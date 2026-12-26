@@ -107,7 +107,11 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.inferred,
           effect.spin,
           effect.code,
+          effect.undecided,
         );
+        return;
+      case 'record-wait':
+        replayRecorder?.recordWait();
         return;
       case 'record-empty-poor':
         replayRecorder?.recordEmptyPoor();
@@ -205,6 +209,8 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.channel,
           undefined,
           effect.signedDeltaMs,
+          effect.poor,
+          effect.emptyPoorDeltaMs,
         );
         // beatoraja's GUIDE SE: the judgment's sound, from an audio session that has the sound set's.
         if (audioSession?.playGuideSound !== undefined) {

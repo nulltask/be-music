@@ -71,10 +71,13 @@ describe('clear lamp ranks', () => {
 });
 
 describe('isFullCombo', () => {
-  it('honors final combo eligibility without granting an incomplete play a full combo', () => {
+  it("follows the play's own verdict where it gives one, whatever the note count says", () => {
     expect(isFullCombo({ ...score(100, 0, 0), fullCombo: false })).toBe(false);
     expect(isFullCombo({ ...score(100, 0, 0), fullCombo: true })).toBe(true);
-    expect(isFullCombo({ ...score(99, 0, 0), fullCombo: true })).toBe(false);
+    // A `#CONDITIONAL` branch with more notes than the default's, some of them missed, and one with fewer, all hit.
+    expect(isFullCombo({ ...score(101, 0, 0), fullCombo: false })).toBe(false);
+    expect(isFullCombo({ ...score(99, 0, 0), fullCombo: true })).toBe(true);
+    expect(isFullCombo(score(99, 0, 0))).toBe(false);
   });
 
   it('needs every note judged GOOD or better', () => {
@@ -173,6 +176,12 @@ describe('resolveCourseClearLamp', () => {
 
   it('is FAILED when the run did not clear', () => {
     expect(resolveCourseClearLamp(run({ cleared: false, maxCombo: 100 }))).toBe('FAILED');
+  });
+
+  it("follows the run's own full-combo verdict over its note count", () => {
+    expect(resolveCourseClearLamp(run({ maxCombo: 100 }))).toBe('FULL_COMBO');
+    expect(resolveCourseClearLamp(run({ maxCombo: 101, fullCombo: false }))).toBe('NORMAL');
+    expect(resolveCourseClearLamp(run({ maxCombo: 98, fullCombo: true }))).toBe('FULL_COMBO');
   });
 
   it('follows the gauge pick under LR2: EASY, HARD, and NORMAL for GROOVE and DEATH', () => {

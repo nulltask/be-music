@@ -97,7 +97,6 @@ export function createUIFramePublisher(params: {
   const {
     uiEnabled,
     uiSignals,
-    totalSeconds,
     summary,
     summary2P,
     notes,
@@ -105,7 +104,6 @@ export function createUIFramePublisher(params: {
     invisibleNotes,
     audioBackend,
     resolveDebugActiveAudioState,
-    reversal,
     resolveClock,
     resolveHCNLanes,
     resolveKeyBoundBGA,
@@ -119,6 +117,7 @@ export function createUIFramePublisher(params: {
       return;
     }
     const debugState = resolveDebugActiveAudioState(seconds);
+    const reversal = params.reversal;
     const anchor = params.reversalAnchor ?? reversal;
     const displayBeat =
       anchor !== undefined && seconds > anchor.seconds ? mirrorBeatAtTempoReversal(anchor, seconds, beat) : undefined;
@@ -129,7 +128,7 @@ export function createUIFramePublisher(params: {
       displayBeat,
       reversalSeconds: reversal?.seconds,
       reversalActivation: Number.isFinite(anchor?.seconds) ? anchor : undefined,
-      totalSeconds,
+      totalSeconds: params.totalSeconds,
       summary,
       ...(summary2P !== undefined ? { summary2P } : {}),
       notes,

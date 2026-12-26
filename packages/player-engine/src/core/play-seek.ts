@@ -1,5 +1,12 @@
+import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.ts';
-import { resetConditionalPlay } from './conditional-play.ts';
+import {
+  advanceConditionalPlay,
+  conditionalPlayValues,
+  isConditionalSoundPlayed,
+  nextConditionalSeconds,
+  resetConditionalPlay,
+} from './conditional-play.ts';
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
@@ -7,7 +14,7 @@ import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import type { JudgeCoreEffectSink } from './judge-core-types.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
-import type { PlayerUIFrameSummary, PlayerUISeekJudgment } from './ui-signal-bus.ts';
+import type { PlayerUIFrameSummary, PlayerUISeekJudgment, PlayerUISeekSnapshot } from './ui-signal-bus.ts';
 
 /**
  * Seeking: a command to the running play, handled by the play loop between two ticks (ADR 0016). The play is never
@@ -48,6 +55,7 @@ export function createSeekRebuildSink(summary: Readonly<PlayerUIFrameSummary>): 
         combo: effect.combo,
         ...(effect.channel !== undefined ? { channel: effect.channel } : {}),
         ...(effect.signedDeltaMs !== undefined ? { deltaMs: effect.signedDeltaMs } : {}),
+        ...(effect.poor !== undefined ? { poor: effect.poor } : {}),
         seconds,
         ...(summary.gauge !== undefined ? { gauge: summary.gauge.current } : {}),
         exScore: summary.exScore,
@@ -84,6 +92,25 @@ export function clampSeekSeconds(session: PlaySession, seconds: number): number 
   return Math.max(0, Math.min(seconds, endSeconds));
 }
 
+/** What a seek rebuilt one player to: its summary and combos there, copied, and the judgments it made before. */
+function createSeekSnapshot(
+  player: Pick<PlaySession, 'score' | 'summary'>,
+  judgments: PlayerUISeekJudgment[],
+): PlayerUISeekSnapshot {
+  const { gauge, course, ...counts } = player.summary;
+  const { combo, maxCombo } = player.score.scoreTracker;
+  return {
+    summary: {
+      ...counts,
+      ...(gauge !== undefined ? { gauge: { ...gauge } } : {}),
+      ...(course !== undefined ? { course: { ...course } } : {}),
+    },
+    combo,
+    maxCombo,
+    judgments,
+  };
+}
+
 /**
  * Applies a seek to chart second `seconds` at play-clock time `nowMs`, when the judge can seek; returns the second it
  * went to, or `undefined` when it could not. The audio session stops what plays and resets its gains (`seek`), the
@@ -105,7 +132,7 @@ export function applySeek(
   judgeFromSeconds?: number,
 ): number | undefined {
   if (judge.seek === undefined) return undefined;
-  const { audioSession, uiEnabled, uiSignals, summary } = session;
+  const { audioSession, uiEnabled, uiSignals, secondPlayer } = session;
   const target = clampSeekSeconds(session, seconds);
   const from = judgeFromSeconds === undefined ? target : Math.min(target, clampSeekSeconds(session, judgeFromSeconds));
   session.replayRecorder?.discard();
@@ -117,18 +144,29 @@ export function applySeek(
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
   const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   session.volumeChanges.seek(soundsFrom);
-  session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) =>
-    audioSession?.triggerEventAt?.(sound.event, offsetSeconds),
-  );
+  const resumeBackground = (): void =>
+    session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
+      if (
+        firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
+        isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds)
+      )
+        audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
+    });
+  // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
+  if (!session.conditional) resumeBackground();
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
   // the ones already due partway; a live play has no presses before the seek to sound.
   session.chainSounds.clear();
   session.tempoClock.rebase(nowMs, target);
+  if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
   session.resetScore();
   resetPlayNotes(session.playbackChart);
   // The rebuilt judge takes the `#CONDITIONAL` blocks again as it passes them.
-  if (session.conditional !== undefined) resetConditionalPlay(session.conditional, session.playbackChart);
+  for (const conditional of [session.conditional, session.secondPlayer?.conditional]) {
+    if (conditional !== undefined) resetConditionalPlay(conditional, session.playbackChart);
+  }
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
+  if (session.conditional) resumeBackground();
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
 
@@ -136,20 +174,15 @@ export function applySeek(
   uiSignals.drainCommands();
   session.activeStateSignals?.drainPendingJudgeCombos();
   if (uiEnabled) {
-    const { gauge, course, ...counts } = summary;
     uiSignals.pushCommand({
       kind: 'seek',
       generation,
       seconds: target,
       snapshot: {
-        summary: {
-          ...counts,
-          ...(gauge !== undefined ? { gauge: { ...gauge } } : {}),
-          ...(course !== undefined ? { course: { ...course } } : {}),
-        },
-        combo: session.score.scoreTracker.combo,
-        maxCombo: session.score.scoreTracker.maxCombo,
-        judgments: rebuilt.judgments,
+        ...createSeekSnapshot(session, rebuilt.judgments),
+        ...(secondPlayer !== undefined
+          ? { secondPlayer: createSeekSnapshot(secondPlayer, rebuilt.judgments2P ?? []) }
+          : {}),
       },
     });
     for (const held of rebuilt.heldLongNotes) {
@@ -176,6 +209,28 @@ export function applySeek(
   session.tracer.flushUntil(target);
   session.publishUIFrame(target, session.beatAtSeconds(target));
   return target;
+}
+
+/**
+ * The chart second a PRACTICE play starts at (`play`) or goes back to (`loop`). The `#CONDITIONAL` blocks ahead of it
+ * can change the tempo there, so they are taken first, with the score the play starts with: the start stays where it is
+ * in the score. The seek there takes the blocks again.
+ */
+export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'): number {
+  const { conditional, playbackChart, score, summary } = session;
+  if (conditional?.practiceStart === undefined)
+    return from === 'play' ? session.startAtSeconds : session.practiceLoopStartSeconds;
+  session.resetScore();
+  conditional.isClosed = undefined;
+  resetConditionalPlay(conditional, playbackChart);
+  const { combo, maxCombo } = score.scoreTracker;
+  const values = conditionalPlayValues(conditional, summary, combo, maxCombo);
+  for (let cursor = 0; ;) {
+    const blockSeconds = nextConditionalSeconds(conditional, cursor);
+    const startSeconds = conditional.practiceStart[from];
+    if (blockSeconds === undefined || blockSeconds >= startSeconds) return startSeconds;
+    cursor = advanceConditionalPlay(conditional, playbackChart, cursor, blockSeconds, () => values);
+  }
 }
 
 /** What the play loop knows on a tick when it asks whether a looping PRACTICE play goes back to its start. */
@@ -219,6 +274,6 @@ export function restartPractice(
   nowMs: number,
   overshootSeconds = 0,
 ): number | undefined {
-  const loopStart = session.practiceLoopStartSeconds;
+  const loopStart = resolvePracticeStart(session, 'loop');
   return applySeek(session, judge, loopStart + Math.max(0, overshootSeconds), nowMs, loopStart);
 }

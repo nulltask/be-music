@@ -12,6 +12,7 @@ import { isOnePlayerBattleMode } from './core/battle-mode.ts';
 import type { PreparedPlaybackChartData } from './core/bootstrap.ts';
 import { arrangeChartPlayLanes } from './core/chart-play-lanes.ts';
 import type { ChartPlayArrangement, ChartPlaySelection } from './core/chart-play-options.ts';
+import { resolveConditionalPlayBlocks } from './core/conditional-play.ts';
 import { resolveLaneOptionChannels } from './core/lane-layout.ts';
 import { collectLR2SortObjects } from './lane-lr2-sort-objects.ts';
 import { createBeatorajaLaneRandom, parseLaneRandomSeed } from './lane-random-source.ts';
@@ -73,7 +74,9 @@ export function arrangeChartLanes(
 ): ChartLaneArrangementResult {
   const { selection: lanes } = options;
   const ruleset = options.ruleset ?? 'lr2';
-  const playVariant = prepared.resolvedChart.playVariant;
+  // Both pedal encodings have one seven-key side and a dedicated, fixed pedal.
+  const pedal = prepared.laneDisplayMode === 'FOOTPEDAL';
+  const playVariant = pedal ? '7' : prepared.resolvedChart.playVariant;
   // KaleidBeat dummy taps and long notes take the lane options with the notes, placed as invisible objects are.
   const invisibleObjects =
     prepared.dummyNotes === undefined
@@ -86,7 +89,7 @@ export function arrangeChartLanes(
     Array<{ channel: string }>,
   ];
   const battleDuplicated = isDuplicatedBattle(prepared.battleMode ?? 'OFF');
-  const dpFlipped = applyDPFlip(prepared, options, battleDuplicated, arrays);
+  const dpFlipped = !pedal && applyDPFlip(prepared, options, battleDuplicated, arrays);
   const seeds: { p1?: string; p2?: string } = {};
   const laneChannels = (side: LaneSide) => resolveLaneOptionChannels(side, playVariant, prepared.laneBindings);
   const laneRandom = (side: LaneSide): (() => number) =>
@@ -111,8 +114,13 @@ export function arrangeChartLanes(
     applyBattleRandomMode(battleRandom, laneChannels('1P'), laneChannels('2P'), laneRandom('1P'), ...arrays);
 
   const lr2Sort = collectLR2SortInput(prepared, lanes, ruleset, playVariant, options.course === true, arrays);
+  const conditionalBlocks = resolveConditionalPlayBlocks(
+    prepared.resolvedChart.source.bms.conditionalBlocks ?? [],
+    prepared.resolvedChart,
+  );
   for (const side of ['1P', '2P'] as const) {
     const first = side === '1P';
+    if (pedal && !first) continue;
     const selected = (first ? lanes.random1P : lanes.random2P) ?? 'OFF';
     applyRandomMode(
       notes,
@@ -131,6 +139,7 @@ export function arrangeChartLanes(
         side,
         flipped: dpFlipped,
         playVariant,
+        conditionalBlocks,
         ...lr2Sort,
       },
       mines,

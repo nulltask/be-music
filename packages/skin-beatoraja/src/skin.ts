@@ -5,11 +5,13 @@
 // custom-option / custom-file picks.
 
 import { dirname, normalizePath } from '@be-music/shared-utils/core';
+import { resolveBeatorajaSkinConditions } from './conditions.ts';
 import { asLoadedBytes, findCaseInsensitivePath, type BeatorajaSkinFileEntry } from './file-lookup.ts';
 import { headerFromBeatorajaSkinJSON, parseBeatorajaSkinJSON } from './json.ts';
 import { evaluateBeatorajaLuaSkin, type BeatorajaLuaModuleSource, type BeatorajaLuaRuntimeContext } from './lua.ts';
+import { resolveBeatorajaWildcardPath } from './resolver.ts';
 import { normalizeBeatorajaSkinCustomOffsets } from './types.ts';
-import type { BeatorajaSkin, BeatorajaSkinConfig, BeatorajaSkinHeader } from './types.ts';
+import type { BeatorajaSkin, BeatorajaSkinConfig, BeatorajaSkinFilepath, BeatorajaSkinHeader } from './types.ts';
 
 export type BeatorajaSkinFormat = 'json' | 'lua';
 
@@ -65,8 +67,9 @@ export type LoadBeatorajaSkinResult =
 /**
  * Read the entry file and return either the full skin tree or just the header schema, depending on
  * {@link LoadBeatorajaSkinOptions.skinConfig}. The Lua path runs `evaluateBeatorajaLuaSkin` with `skin_config = nil`
- * for header discovery and a populated config for the second phase. JSON skins always return the full skin (the
- * `if`/`values` conditional resolution still happens at render time).
+ * for header discovery and a populated config for the second phase. JSON skins always return the full skin, its
+ * conditional parts resolved for the options of the config ({@link resolveBeatorajaSkinConditions}) or, without one, as
+ * written.
  */
 export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeatorajaSkinResult {
   const format = detectBeatorajaSkinFormat(options.entryPath);
@@ -87,7 +90,13 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
       const skin = parseBeatorajaSkinJSON(entryBytes);
       // Callers can mutate the skin and its header independently.
       const header = structuredClone(headerFromBeatorajaSkinJSON(skin));
-      return { ok: true, header, skin, format };
+      const { skinConfig } = options;
+      return {
+        ok: true,
+        header,
+        skin: skinConfig === undefined ? skin : resolveBeatorajaSkinConditions(skin, skinConfig.option),
+        format,
+      };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       return { ok: false, error: { message: `failed to parse JSON skin '${options.entryPath}': ${message}` } };
@@ -110,6 +119,16 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
           ...options.skinConfig,
           offset: options.skinConfig.customOffset,
         };
+  // The skin's own `filepath[]`, for the paths `get_path` is asked for while the skin runs. Only a skin that asks for a
+  // `*` needs it, so the header pass that yields it waits until then.
+  let schema: ReadonlyArray<BeatorajaSkinFilepath> | undefined;
+  const filepathSchema = (): ReadonlyArray<BeatorajaSkinFilepath> => {
+    if (schema === undefined) {
+      const headerPass = loadBeatorajaSkin({ entryPath: options.entryPath, files: options.files });
+      schema = (headerPass.ok ? headerPass.header.filepath : undefined) ?? [];
+    }
+    return schema;
+  };
   const evalResult = evaluateBeatorajaLuaSkin({
     entry: entryBytes,
     entryName: entryKey,
@@ -120,11 +139,14 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
     // `dofile(skin_config.get_path("Play/lua/sp/info.lua"))` (the ModernChic pattern)
     // resolves to a path the skin built up via `get_path` — `${baseDir}/${rel}` after our
     // `setupSkinConfig` joins them. Look that up against the bundle's file map.
+    resolveWildcard: (path) =>
+      resolveBeatorajaWildcardPath(options.files, entryKey, path, options.skinConfig?.file, filepathSchema()),
     dofileResolver: (path) => {
       const key = findCaseInsensitivePath(options.files, normalizePath(path));
       if (key === undefined) return undefined;
       return asLoadedBytes(options.files.get(key));
     },
+    bundlePaths: () => options.files.keys(),
   });
   if (!evalResult.ok) {
     return { ok: false, error: { message: evalResult.error.message } };
@@ -163,18 +185,21 @@ export function collectBeatorajaLuaModules(
 ): BeatorajaLuaModuleSource[] {
   const baseDirNorm = normalizeDir(baseDir);
   const parentDirNorm = normalizeDir(dirname(baseDir));
+  // An entry at the bundle root has no directory of its own: every file sits below it.
+  const insidePrefix = baseDirNorm === '' ? '' : `${baseDirNorm}/`;
   const seen = new Map<string, BeatorajaLuaModuleSource>();
   for (const [path, entry] of files) {
     const lower = path.toLowerCase();
     if (!lower.endsWith('.lua')) continue;
     const lastSlash = lower.lastIndexOf('/');
     const fileDir = lastSlash >= 0 ? lower.slice(0, lastSlash) : '';
+    const isInside = fileDir === baseDirNorm || fileDir.startsWith(insidePrefix);
     let moduleKey: string | undefined;
-    if (fileDir === baseDirNorm || fileDir.startsWith(`${baseDirNorm}/`)) {
+    if (isInside) {
       // Inside (or a sub-directory of) the entry directory — strip the prefix to form the module key.
       // Use the lowercase form so the key is case-insensitive against `require()` lookups (the
       // resolver also lowercases incoming names).
-      const relative = fileDir === baseDirNorm ? '' : fileDir.slice(baseDirNorm.length + 1);
+      const relative = fileDir === baseDirNorm ? '' : fileDir.slice(insidePrefix.length);
       const fileName = lastSlash >= 0 ? lower.slice(lastSlash + 1) : lower;
       const stem = fileName.slice(0, -'.lua'.length);
       moduleKey = relative === '' ? stem : `${relative}/${stem}`;
@@ -187,7 +212,6 @@ export function collectBeatorajaLuaModules(
     } else {
       continue;
     }
-    const isInside = fileDir === baseDirNorm || fileDir.startsWith(`${baseDirNorm}/`);
     if (seen.has(moduleKey) && !isInside) {
       // Same-key collision: a module already inside `baseDir` wins over the parent-directory fallback.
       continue;
@@ -208,15 +232,17 @@ function normalizeDir(dir: string): string {
 /**
  * Extract a `BeatorajaSkinHeader` from a record-shaped object — the only header fields are the well-known
  * top-level keys. Used both by the JSON loader and the Lua header pass; they hand in the same shape so the
- * picker logic can be shared.
+ * picker logic can be shared. A file without a `type` is of no screen, and the canvas is 1280x720 unless the skin says
+ * otherwise (`JsonSkin.Skin`).
  */
 export function extractBeatorajaSkinHeader(obj: Readonly<Record<string, unknown>>): BeatorajaSkinHeader {
+  const type = typeof obj.type === 'number' ? obj.type : -1;
   return {
-    type: typeof obj.type === 'number' ? obj.type : 0,
+    type,
     name: typeof obj.name === 'string' ? obj.name : undefined,
     author: typeof obj.author === 'string' ? obj.author : undefined,
-    w: typeof obj.w === 'number' ? obj.w : 0,
-    h: typeof obj.h === 'number' ? obj.h : 0,
+    w: typeof obj.w === 'number' ? obj.w : 1280,
+    h: typeof obj.h === 'number' ? obj.h : 720,
     playstart: typeof obj.playstart === 'number' ? obj.playstart : undefined,
     loadstart: typeof obj.loadstart === 'number' ? obj.loadstart : undefined,
     loadend: typeof obj.loadend === 'number' ? obj.loadend : undefined,
@@ -227,7 +253,7 @@ export function extractBeatorajaSkinHeader(obj: Readonly<Record<string, unknown>
     finishmargin: typeof obj.finishmargin === 'number' ? obj.finishmargin : undefined,
     property: Array.isArray(obj.property) ? (obj.property as BeatorajaSkinHeader['property']) : undefined,
     filepath: Array.isArray(obj.filepath) ? (obj.filepath as BeatorajaSkinHeader['filepath']) : undefined,
-    offset: normalizeBeatorajaSkinCustomOffsets(obj.offset),
+    offset: normalizeBeatorajaSkinCustomOffsets(obj.offset, type),
     category: Array.isArray(obj.category) ? (obj.category as BeatorajaSkinHeader['category']) : undefined,
   };
 }

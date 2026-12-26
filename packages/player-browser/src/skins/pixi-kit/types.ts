@@ -79,6 +79,8 @@ export interface PixiGameplaySkin {
 export interface PixiLanesContext {
   graphics: Graphics;
   lanes: readonly BeMusicLaneFrame[];
+  /** Where the lanes stand on the stage, for what a skin draws under the judgement line. */
+  layout?: BeMusicGameplayLayout;
   /** Fractional beat position in [0, 1). */
   beatPhase: number;
   nowMs: number;

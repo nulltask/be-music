@@ -8,14 +8,12 @@
 //   - `stop`: beat of every STOP event (channel `09`)
 //   - `time`: time-tick beats — every wall-second from 0..totalSeconds, mapped to chart beats
 //
-// Beat math mirrors the engine's resolver: each measure has a `length` (1.0 = 4 beats by
-// default; `chart.measures[].length` overrides). Measure-start beats accumulate by summing prior
-// measures' lengths × 4. Within a measure, `event.position = [num, denom]` becomes a fractional
-// position multiplied by the measure's length.
+// The beats are the engine's, from the shared beat resolver: a measure is `length` × 4 beats, and
+// `event.position` is a fraction of its own measure.
 
+import { createBeatResolver } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import {
-  beatorajaEventBeat,
   computeBeatorajaMeasureBaseBeats,
   hasBeatorajaEventValue,
   isBeatorajaBPMEventChannel,
@@ -43,8 +41,7 @@ export function computeBeatorajaChartMarkers(
   chart: BeMusicJSON,
   options: { timeIntervalSec?: number; totalSeconds?: number; beatToSeconds?: (beat: number) => number } = {},
 ): BeatorajaMarkerBeats {
-  // 1. Build per-measure base beats. We need this for BPM / STOP event positions too, so it's
-  //    computed unconditionally even when only the `group` markers are wanted.
+  // 1. Build per-measure base beats.
   const measureBaseBeat = computeBeatorajaMeasureBaseBeats(chart);
 
   // 2. Section lines — beat 0 of every measure that exists in the chart.
@@ -59,14 +56,13 @@ export function computeBeatorajaChartMarkers(
   //    care WHEN the event fires.
   const bpm: number[] = [];
   const stop: number[] = [];
+  const { eventToBeat } = createBeatResolver(chart);
   for (const event of chart.events ?? []) {
     if (!hasBeatorajaEventValue(event.value)) continue;
-    const beat = beatorajaEventBeat(event, measureBaseBeat);
-    if (beat === undefined) continue;
     if (isBeatorajaBPMEventChannel(event.channel)) {
-      bpm.push(beat);
+      bpm.push(eventToBeat(event));
     } else if (isBeatorajaStopEventChannel(event.channel)) {
-      stop.push(beat);
+      stop.push(eventToBeat(event));
     }
   }
   bpm.sort((a, b) => a - b);

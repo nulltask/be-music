@@ -1,5 +1,6 @@
 import { resolveLandmineDamageBase } from '@be-music/chart-model';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
+import { conditionalClock } from './conditional-play.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { insertPendingAutoLongNote, resolvePlayableLongNoteMode } from './judge-rules.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
@@ -74,7 +75,10 @@ export function createPlayJudgeCore(
       // LR2 negative-BPM reversal (#134): timing stays monotonic (the resolver integrates |BPM|), but from this chart
       // time on LR2's event pump freezes and presses are judged on the mirrored clock. The realtime audio streams are
       // already cut there (`collectRealtimeAudioTriggers` / `collectRealtimeAudioVolumeEvents`).
-      reversalSeconds: session.resolvedChart.reversal?.seconds,
+      get reversalSeconds() {
+        const active = conditionalClock(session.conditional)?.reversal;
+        return (active ? active.point : session.resolvedChart.reversal)?.seconds;
+      },
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
@@ -88,7 +92,7 @@ export function createPlayJudgeCore(
 export function judgeCoreJudge(
   session: PlaySession,
   judgeCore: JudgeCoreState,
-): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'settledThroughSeconds'> {
+): Pick<PlayJudge, 'isSettled' | 'isClosed' | 'finish' | 'abort' | 'settledThroughSeconds'> {
   const empty: readonly PlayerHCNLaneState[] = [];
   session.readHCNLanes = (seconds) => {
     if (judgeCore.hcnPassing.size === 0 && judgeCore.pendingAutoScratchLongNotes.length === 0) return empty;
@@ -115,6 +119,7 @@ export function judgeCoreJudge(
     isClosed: () => isJudgingClosed(judgeCore),
     finish: () =>
       runJudgeCoreStep(judgeCore, { kind: 'finish', totalSeconds: session.totalSeconds }, session.applyJudgeEffect),
+    abort: () => runJudgeCoreStep(judgeCore, { kind: 'abort' }, session.applyJudgeEffect),
     settledThroughSeconds: () => judgeCore.advancedThroughSeconds,
   };
 }
@@ -216,6 +221,7 @@ function createManualJudge(session: PlaySession): PlayJudge {
     judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo);
     judgeCore.combo = handover.combo;
     judgeCore.advancedThroughSeconds = handover.fromSeconds;
+    judgeCore.settledThroughSeconds = handover.fromSeconds;
     // The long notes AUTO was holding end by themselves, as AUTO SCRATCH's do.
     for (const held of handover.longNotes) {
       insertPendingAutoLongNote(judgeCore.pendingAutoScratchLongNotes, held.note, held.endSeconds);
@@ -230,12 +236,18 @@ function createManualJudge(session: PlaySession): PlayJudge {
     isSettled: () => (auto ?? coreJudge).isSettled(),
     isClosed: () => (auto ?? coreJudge).isClosed(),
     finish: () => (auto ?? coreJudge).finish(),
+    abort: () => (auto ?? coreJudge).abort?.(),
     settledThroughSeconds: () => (auto ?? coreJudge).settledThroughSeconds(),
+    advanceTo: (seconds) => {
+      if (auto !== undefined) auto.advanceTo!(seconds);
+      else step({ kind: 'advance', nowSec: seconds, nowMs: seconds * judgeCore.config.judgeMsPerChartSecond });
+    },
     setAutoPlay,
     seek: (seconds) => {
       // AUTO rebuilds its judgments from the start, as an AUTO play does.
       if (auto !== undefined) return auto.seek!(seconds);
       keyState.stop();
+      // The `#CONDITIONAL` blocks passed take their branches here, so the seek starts the sounds still ringing by them.
       judgeCore = createPlayJudgeCore(session, 1000 / tempoClock.initialTempo, seconds);
       coreJudge = judgeCoreJudge(session, judgeCore);
       keyState = createKeyState();
@@ -284,17 +296,16 @@ function createManualJudge(session: PlaySession): PlayJudge {
         });
         const releasedChannels = mapInputChannels(command.releaseTokens);
         if (releasedChannels.size > 0) {
-          const releaseNowMs = clock.nowMs();
+          // The release is judged and recorded at the key event's own instant, like a press.
+          const releasedAtMs = stampMs(clock.nowMs(), command.pressedAt);
           const releaseSource = command.source ?? keyboardInputSource(command.releaseTokens);
           step({
             kind: 'release',
             channels: releasedChannels,
             tokens: command.releaseTokens,
             ...(releaseSource !== undefined ? { source: releaseSource } : {}),
-            nowSec: tempoClock.chartSecondsAt(releaseNowMs),
-            nowMs: tempoClock.initialTempoMsAt(releaseNowMs),
-            // The replay records the release at the key event's own instant, like a press.
-            recordSec: tempoClock.chartSecondsAt(stampMs(releaseNowMs, command.pressedAt)),
+            nowSec: tempoClock.chartSecondsAt(releasedAtMs),
+            nowMs: tempoClock.initialTempoMsAt(releasedAtMs),
             ...(command.code !== undefined ? { code: command.code } : {}),
           });
         }
@@ -305,7 +316,8 @@ function createManualJudge(session: PlaySession): PlayJudge {
       }
       // The runtime adapter (web / node) stamps the OS-level key event as `pressedAt`; moving the playback clock back by
       // the wall-clock delta judges the press at the player's true timing instead of the engine's drain time (see
-      // `resolveJudgeNowMsFromPressedAt` for the bounds), and no earlier than the command drained before it.
+      // `resolveJudgeNowMsFromPressedAt` for the bounds), and no earlier than the command drained before it. The judge
+      // core moves it past the timed judgments it has settled since (`resolveInputSeconds`).
       const pressedAtMs = stampMs(clock.nowMs(), command.pressedAt);
       const nowSec = tempoClock.chartSecondsAt(pressedAtMs);
       if (!uiEnabled) {

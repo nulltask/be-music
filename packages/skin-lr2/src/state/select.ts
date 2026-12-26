@@ -1,10 +1,8 @@
 import type { CourseDraft, LR2RandomMixSettings, NonstopConnection } from '@be-music/player-engine/course';
-import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   canStartCourse,
   resolveCourseView,
   resolveLibraryChartDifficultyValue,
-  resolveListedChart,
   type CourseView,
   type DifficultyFilter,
   type LibraryChart,
@@ -14,14 +12,8 @@ import {
 } from '@be-music/player-scene-model';
 import { LR2_BUTTON, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import type { LR2BarBodyKind, LR2BarBodySource, LR2BarLevelKind } from '../skin.ts';
-import {
-  lr2PlayLevel,
-  resolveLR2ChartFeatures,
-  resolveLR2ChartText,
-  resolveLR2DifficultyOp,
-  resolveLR2JudgeRankOp,
-  resolveLR2KeyModeOp,
-} from './chart.ts';
+import { isLR2CatalogGap, lr2ChartNotes, lr2UnansweredNumber } from './chart-facts.ts';
+import { lr2PlayLevel, resolveLR2KeyModeOp } from './chart.ts';
 import {
   resolveLR2CourseConnectionText,
   resolveLR2CourseDraftInfo,
@@ -33,20 +25,31 @@ import {
   resolveLR2RandomMixButtonState,
   resolveLR2RandomMixText,
   resolveLR2CourseNumber,
-  resolveLR2CourseOps,
   resolveLR2CourseStageDifficultyOps,
   resolveLR2CourseText,
 } from './course.ts';
 import {
+  LR2_BUTTON_OPTIONS,
   LR2_DIFFICULTY_FILTER_BUTTONS,
   resolveLR2OptionButton,
-  resolveLR2OptionNumber,
   resolveLR2OptionSlider,
-  resolveLR2OptionText,
-  resolveLR2PlayOptionOps,
 } from './options.ts';
 import { resolveLR2LampOp } from './records.ts';
-import { lr2TimerUpdate, type LR2Clock, type LR2SceneState, type LR2TimerUpdate } from './scene-state.ts';
+import {
+  isLR2HostNumber,
+  lr2ClockNumber,
+  lr2TimerUpdate,
+  type LR2Clock,
+  type LR2SceneState,
+  type LR2TimerUpdate,
+} from './scene-state.ts';
+import {
+  resolveLR2SongSceneBargraph,
+  resolveLR2SongSceneNumber,
+  resolveLR2SongSceneOps,
+  resolveLR2SongSceneText,
+  type LR2SongSceneInput,
+} from './song-scene.ts';
 
 /** The course being made on the select screen, when the player makes courses (LR2's course maker). */
 export interface LR2CourseMakerInput {
@@ -60,22 +63,17 @@ export interface LR2CourseMakerInput {
   readonly randomMixSettings?: LR2RandomMixSettings;
 }
 
-/** What the LR2 select screen shows: the bar under the cursor, the player's options and records, the screen's state. */
-export interface LR2SelectInput {
+/**
+ * What the LR2 select screen shows: the bar under the cursor with what the player has on it (the record, the rival, the
+ * folder's charts, the ranking), the player's options, the screen's state.
+ */
+export interface LR2SelectInput extends Omit<LR2SongSceneInput, 'course' | 'courseNotes' | 'options'> {
   /** The bar under the cursor (a session reads it with `focusedEntry(library, browse)`); none on an empty list. */
   readonly focused?: LibraryEntry;
   /** The player's play options: the option ops, the option panel's labels, buttons and sliders. */
   readonly options: PlayOptions;
-  /** The player's best record on the focused chart or course: its clear lamp (ops 100-105). */
-  readonly record?: { readonly lamp?: ClearLamp };
   /** The option panels open (1-9): ops 21-29, or op 20 while none is. */
   readonly openPanels?: Iterable<number>;
-  /** The skin's `#CUSTOMOPTION` choices: their ops (900-999). */
-  readonly customOps?: Iterable<number>;
-  /** Whether the focused chart's folder has a text (readme) file (ops 174 / 175). */
-  readonly readme?: boolean;
-  /** The focused chart's lowest and highest BPM over its tempo map (numbers 90 / 91). */
-  readonly bpmRange?: { readonly min: number; readonly max: number };
   /** The search word shown (text 30). */
   readonly searchText?: string;
   /** The cursor's place in the list as it is drawn, 0..1 (slider 1): a sliding list lags the cursor. */
@@ -88,94 +86,62 @@ export interface LR2SelectInput {
   readonly fps?: number;
 }
 
-/** The LR2 select screen's state: a {@link LR2SceneState} and the cell each button draws. */
+/** The LR2 select screen's state: a {@link LR2SceneState}, the cell each button draws and the fill of each bar graph. */
 export interface LR2SelectState extends LR2SceneState {
   /** The cell a `#SRC_BUTTON` of this `type` draws (`LR2_BUTTON`); the caller clamps it to the button's cells. */
   button(type: number): number | undefined;
+  /** How full a `#SRC_BARGRAPH` of this `type` is, 0..1; `undefined` leaves it undrawn. */
+  bargraph(type: number): number | undefined;
 }
 
-/** Ops the select screen always lights: no AUTOPLAY, GHOST, internet ranking, EXTRA MODE, score saving or replay. */
-const SELECT_BASE_OPS: readonly number[] = [
-  LR2_OP.AUTOPLAY_OFF,
-  LR2_OP.GHOST_OFF,
-  LR2_OP.OFFLINE,
-  LR2_OP.EXTRA_MODE_OFF,
-  LR2_OP.SCORE_SAVE_OFF,
-  LR2_OP.CLEAR_SAVE_OFF,
-  LR2_OP.LOADED,
-  LR2_OP.REPLAY_OFF,
-];
-
-/** The chart ops of a bar that is not a chart: nothing the chart ops report, an undefined 7-key chart, no lamp. */
-const NO_CHART_OPS: readonly number[] = [
-  LR2_OP.NO_BGA,
-  LR2_OP.NO_LN,
-  LR2_OP.NO_TEXT,
-  LR2_OP.NO_BPM_CHANGE,
-  LR2_OP.NO_RANDOM,
-  LR2_OP.NO_STAGEFILE,
-  LR2_OP.NO_BANNER,
-  LR2_OP.NO_BACKBMP,
-  LR2_OP.NO_REPLAY,
-  LR2_OP.JUDGE_NORMAL,
-  LR2_OP.LAMP_NO_PLAY,
-  LR2_OP.DIFFICULTY_UNDEFINED,
-  LR2_OP.KEYS_7,
-];
-
-/**
- * The chart ops of a focused chart: the bar, its key mode, features, judge rank, difficulty, images and lamp. The judge
- * rank is the one a play starts with (`resolveListedChart`); the images are the chart's own, which every screen loads.
- */
-function chartOps(chart: LibraryChart, readme: boolean, lamp: ClearLamp | undefined): number[] {
-  const features = resolveLR2ChartFeatures(chart.chart);
-  const metadata = chart.chart.metadata;
-  return [
-    LR2_OP.SONG_BAR,
-    LR2_OP.PLAYABLE_BAR,
-    resolveLR2KeyModeOp(chart),
-    features.bga ? LR2_OP.HAS_BGA : LR2_OP.NO_BGA,
-    features.longNote ? LR2_OP.HAS_LN : LR2_OP.NO_LN,
-    readme ? LR2_OP.HAS_TEXT : LR2_OP.NO_TEXT,
-    features.bpmChange ? LR2_OP.HAS_BPM_CHANGE : LR2_OP.NO_BPM_CHANGE,
-    features.random ? LR2_OP.HAS_RANDOM : LR2_OP.NO_RANDOM,
-    resolveLR2JudgeRankOp(resolveListedChart(chart.chart).metadata.rank),
-    resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(chart)),
-    metadata.stageFile ? LR2_OP.HAS_STAGEFILE : LR2_OP.NO_STAGEFILE,
-    metadata.banner ? LR2_OP.HAS_BANNER : LR2_OP.NO_BANNER,
-    metadata.backBMP ? LR2_OP.HAS_BACKBMP : LR2_OP.NO_BACKBMP,
-    LR2_OP.NO_REPLAY,
-    resolveLR2LampOp(lamp),
-  ];
+/** The bar under the cursor: its chart or course, and the input as the shared resolvers read it. */
+interface SelectBar {
+  readonly chart?: LibraryChart;
+  readonly course?: CourseView;
+  readonly scene: LR2SongSceneInput;
 }
 
-function selectOps(input: LR2SelectInput, chart: LibraryChart | undefined, course: CourseView | undefined): number[] {
-  const ops = [...SELECT_BASE_OPS];
+function selectBar(input: LR2SelectInput): SelectBar {
+  const focused = input.focused;
+  if (focused?.kind === 'chart') return { chart: focused.chart, scene: input };
+  if (focused?.kind !== 'course') {
+    // A folder has no record, rival or ranking of its own.
+    const { record: _record, rival: _rival, ranking: _ranking, ...scene } = input;
+    return { scene };
+  }
+  const courseNotes = focused.course.stages.reduce(
+    (notes, { chart }) => notes + ((chart !== undefined ? lr2ChartNotes(chart) : undefined) ?? 0),
+    0,
+  );
+  return { course: resolveCourseView(focused.course), scene: { ...input, courseNotes } };
+}
+
+function selectOps(input: LR2SelectInput, bar: SelectBar): Set<number> {
+  const { chart, course, scene } = bar;
+  // The course ops come from the scene helper with the course; the chart's own are off on its bar.
+  const ops = resolveLR2SongSceneOps(chart, course !== undefined ? { ...scene, course } : scene, {
+    // The course's gauge is a play's: the option shows on select.
+    course: false,
+  });
+  // LR2 lights LOADED off the play's READY timer, which runs on the play screen only.
+  ops.add(LR2_OP.LOADING);
   // Op 20 while no option panel is open, 21-29 while panel 1-9 is.
-  let panelOpen = false;
   for (const panel of input.openPanels ?? []) {
     if (panel < 1 || panel > 9) continue;
-    ops.push(LR2_OP.PANEL1 + panel - 1);
-    panelOpen = true;
+    ops.add(LR2_OP.PANEL1 + panel - 1);
+    ops.delete(LR2_OP.NO_PANEL);
   }
-  if (!panelOpen) ops.push(LR2_OP.NO_PANEL);
-  for (const op of input.customOps ?? []) ops.push(op);
-  ops.push(...resolveLR2PlayOptionOps(input.options));
-  ops.push(...(chart !== undefined ? chartOps(chart, input.readme === true, input.record?.lamp) : NO_CHART_OPS));
   // A folder bar lights op 1 (OpenLR2 `GetOptionFlag_dst`: LR2's folder, level-folder and custom-folder bars).
-  if (input.focused?.kind === 'folder') ops.push(LR2_OP.FOLDER_BAR);
+  if (input.focused?.kind === 'folder') ops.add(LR2_OP.FOLDER_BAR);
   // Ops 700-745: the difficulty of the selected course's stages 1-5 (the `x0` ops on any other bar, as LR2 reads 0).
-  ops.push(...resolveLR2CourseStageDifficultyOps(course));
+  for (const op of resolveLR2CourseStageDifficultyOps(course)) ops.add(op);
   if (input.courseMaker !== undefined) {
-    ops.push(...resolveLR2CourseMakerOps(input.courseMaker.draft, course?.stages.length));
+    for (const op of resolveLR2CourseMakerOps(input.courseMaker.draft, course?.stages.length)) ops.add(op);
   }
-  if (course !== undefined && input.focused?.kind === 'course') {
-    ops.push(LR2_OP.COURSE_BAR);
-    if (canStartCourse(input.focused.course)) ops.push(LR2_OP.PLAYABLE_BAR);
+  if (input.focused?.kind === 'course') {
+    if (canStartCourse(input.focused.course)) ops.add(LR2_OP.PLAYABLE_BAR);
     // The course's best lamp (ops 100-105), from the player's record on it as LR2 keeps one per course.
-    const noPlay = ops.indexOf(LR2_OP.LAMP_NO_PLAY);
-    if (noPlay >= 0) ops.splice(noPlay, 1);
-    ops.push(resolveLR2LampOp(input.record?.lamp), ...resolveLR2CourseOps(course));
+    ops.add(resolveLR2LampOp(input.record?.lamp));
   }
   return ops;
 }
@@ -190,20 +156,11 @@ function focusedCourseRelease(input: LR2SelectInput): boolean | undefined {
   return input.focused?.kind === 'course' ? input.focused.course.definition.release : undefined;
 }
 
-function selectText(
-  st: number,
-  input: LR2SelectInput,
-  chart: LibraryChart | undefined,
-  course: CourseView | undefined,
-): string | undefined {
+function selectText(st: number, input: LR2SelectInput, bar: SelectBar): string | undefined {
+  const { chart, course, scene } = bar;
   switch (st) {
     case LR2_TEXT.SEARCH_WORD:
       return input.searchText ?? '';
-    case LR2_TEXT.RIVAL:
-      // No rival or internet ranking: LR2's "no target".
-      return 'NO TARGET';
-    case LR2_TEXT.PLAYER:
-      return 'PLAYER';
     case LR2_TEXT.SKIN_NAME:
       return 'LR2 SELECT';
     case LR2_TEXT.SKIN_AUTHOR:
@@ -219,123 +176,49 @@ function selectText(
     resolveLR2CourseIRText(st, focusedCourseRelease(input)) ??
     (maker !== undefined ? resolveLR2CourseMakerText(st, maker.defaultConnection) : undefined) ??
     (maker?.randomMixSettings !== undefined ? resolveLR2RandomMixText(st, maker.randomMixSettings) : undefined) ??
-    resolveLR2OptionText(st, input.options, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined) ??
-    (chart !== undefined ? resolveLR2ChartText(st, chart) : undefined)
+    resolveLR2SongSceneText(st, chart, scene, undefined, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined)
   );
 }
 
-function clockNumber(num: number, clock: LR2Clock | undefined): number | undefined {
-  switch (num) {
-    case LR2_NUM.YEAR:
-      return clock?.year;
-    case LR2_NUM.MONTH:
-      return clock?.month;
-    case LR2_NUM.DAY:
-      return clock?.day;
-    case LR2_NUM.HOUR:
-      return clock?.hour;
-    case LR2_NUM.MINUTE:
-      return clock?.minute;
-    case LR2_NUM.SECOND:
-      return clock?.second;
-    default:
-      return undefined;
-  }
+/** The BPM of a chart not playing (160): its `#DISPLAYBPM`, else the one it starts at. */
+function startBPM(chart: LibraryChart): number | undefined {
+  const displayBPM = Number(chart.chart.bms.displayBPM);
+  if (Number.isFinite(displayBPM) && displayBPM > 0) return Math.round(displayBPM);
+  return chart.catalogStats === undefined ? chart.bpm : chart.catalogStats.bpm?.initial;
 }
 
-/** The player's totals (30-41): no play history is kept yet, so each reads 0. */
-function isPlayerTotal(num: number): boolean {
-  return num >= LR2_NUM.TOTAL_PLAY_COUNT && num <= LR2_NUM.TRIAL_LEVEL_PREVIOUS;
-}
-
-/** The best record's numbers (70-89) that need a score history, which is not kept yet: each reads 0. */
-const BEST_RECORD_NUMBERS: ReadonlySet<number> = new Set([
-  LR2_NUM.BEST_SCORE,
-  LR2_NUM.BEST_EXSCORE,
-  LR2_NUM.BEST_RATE,
-  LR2_NUM.BEST_MAX_COMBO,
-  LR2_NUM.BEST_MIN_BP,
-  LR2_NUM.PLAY_COUNT,
-  LR2_NUM.CLEAR_COUNT,
-  LR2_NUM.FAIL_COUNT,
-  LR2_NUM.BEST_PERFECT,
-  LR2_NUM.BEST_GREAT,
-  LR2_NUM.BEST_GOOD,
-  LR2_NUM.BEST_BAD,
-  LR2_NUM.BEST_POOR,
-  LR2_NUM.BEST_PERFECT_RATE,
-  LR2_NUM.BEST_GREAT_RATE,
-  LR2_NUM.BEST_GOOD_RATE,
-  LR2_NUM.BEST_BAD_RATE,
-  LR2_NUM.BEST_POOR_RATE,
-]);
-
-function chartNumber(num: number, chart: LibraryChart, input: LR2SelectInput): number | undefined {
-  if (BEST_RECORD_NUMBERS.has(num)) return 0;
-  const catalog = chart.catalogStats;
-  const notes = catalog === undefined ? chart.totalNotes : catalog.noteCount;
-  const bpmRange = catalog === undefined ? input.bpmRange : catalog.bpm;
-  switch (num) {
-    case LR2_NUM.EXSCORE_MAX:
-      return notes === undefined ? undefined : notes * 2;
-    case LR2_NUM.TOTAL_NOTES:
-      return notes;
-    case LR2_NUM.MAX_BPM:
-      return bpmRange === undefined ? undefined : Math.round(bpmRange.max);
-    case LR2_NUM.MIN_BPM:
-      return bpmRange === undefined ? undefined : Math.round(bpmRange.min);
-    case LR2_NUM.FOLDER_LEVEL_BEGINNER:
-    case LR2_NUM.FOLDER_LEVEL_NORMAL:
-    case LR2_NUM.FOLDER_LEVEL_HYPER:
-    case LR2_NUM.FOLDER_LEVEL_ANOTHER:
-    case LR2_NUM.FOLDER_LEVEL_INSANE:
-      // No folder of a chart's difficulties yet: the chart's own level under its difficulty's number.
-      return resolveLibraryChartDifficultyValue(chart) === num - LR2_NUM.FOLDER_LEVEL_BEGINNER + 1
-        ? lr2PlayLevel(chart)
-        : undefined;
-    case LR2_NUM.BPM:
-      // The chart is not playing: its start BPM.
-      return catalog === undefined ? chart.bpm : catalog.bpm?.initial;
-    default:
-      // The internet ranking (92-94) and the rest: not bound.
-      return undefined;
-  }
-}
-
-function selectNumber(
-  num: number,
-  input: LR2SelectInput,
-  chart: LibraryChart | undefined,
-  course: CourseView | undefined,
-): number | undefined {
-  const courseNumber = course !== undefined ? resolveLR2CourseNumber(num, course) : undefined;
-  if (courseNumber !== undefined) return courseNumber;
+function selectNumber(num: number, input: LR2SelectInput, bar: SelectBar): number | undefined {
+  const { chart, course, scene } = bar;
   if (num === LR2_NUM.FPS) return input.fps;
-  if (num >= LR2_NUM.YEAR && num <= LR2_NUM.SECOND) return clockNumber(num, input.clock);
-  if (isPlayerTotal(num)) return 0;
-  const optionNumber = resolveLR2OptionNumber(num, input.options);
-  if (optionNumber !== undefined) return optionNumber;
-  return chart !== undefined ? chartNumber(num, chart, input) : undefined;
+  if (isLR2HostNumber(num)) return lr2ClockNumber(num, input.clock);
+  if (isLR2CatalogGap(num, chart)) return undefined;
+  if (num === LR2_NUM.BPM && chart !== undefined) return startBPM(chart);
+  return (
+    (course !== undefined ? resolveLR2CourseNumber(num, course) : undefined) ??
+    resolveLR2SongSceneNumber(num, chart, scene) ??
+    // The player's totals (30-41) among the rest: no play history is kept.
+    lr2UnansweredNumber(num)
+  );
 }
 
 /**
- * The LR2 select screen's state for the bar under the cursor: the select ops (the base ops, the option ops, the
- * focused chart's ops, a course bar's course ops and stage difficulties, the course maker's ops, the open panels and
- * the skin's custom options), the numbers (the clock, the options, the focused chart and course), the texts (the
- * focused chart, the option panel, the course and the course being made, the search word) and the button cells and
- * sliders.
+ * The LR2 select screen's state for the bar under the cursor: the select ops (the option ops, the focused chart's or
+ * course's and what the player has on it, the course stages' difficulties, the course maker's ops, the open panels and
+ * the skin's custom options), the numbers (the clock, the options, the focused chart, its best record and folder, the
+ * rival, the course), the texts (the focused chart, the option panel, the course and the course being made, the search
+ * word), the button cells, the sliders and the bar graphs (the levels and the best record).
  */
 export function resolveLR2SelectState(input: LR2SelectInput): LR2SelectState {
-  const focused = input.focused;
-  const chart = focused?.kind === 'chart' ? focused.chart : undefined;
-  const course = focused?.kind === 'course' ? resolveCourseView(focused.course) : undefined;
+  const bar = selectBar(input);
+  const { course } = bar;
   const maker = input.courseMaker;
   return {
-    ops: new Set(selectOps(input, chart, course)),
-    number: (num) => selectNumber(num, input, chart, course),
-    text: (st) => selectText(st, input, chart, course),
+    ops: selectOps(input, bar),
+    number: (num) => selectNumber(num, input, bar),
+    text: (st) => selectText(st, input, bar),
     slider: (type) =>
       type === LR2_SLIDER.SELECT_POSITION ? input.listPosition : resolveLR2OptionSlider(type, input.options),
+    bargraph: (type) => resolveLR2SongSceneBargraph(type, bar.chart, bar.scene),
     button: (type) =>
       resolveLR2CourseIRButtonState(type, focusedCourseRelease(input)) ??
       (maker !== undefined ? resolveLR2CourseMakerButtonState(type, course, maker.defaultConnection) : undefined) ??
@@ -364,42 +247,18 @@ export type LR2SelectButtonAction =
   /** Play the selected bar, with AUTOPLAY, or its replay; show the chart's text file; open the key config or skins. */
   | { readonly kind: 'play' | 'autoplay' | 'replay' | 'read-text' | 'key-config' | 'skin-select' };
 
-/** The play option each LR2 option button cycles. */
-const CYCLE_BUTTONS: Readonly<Record<number, LR2CycledOption>> = {
-  [LR2_BUTTON.DIFFICULTY_FILTER]: 'difficultyFilter',
-  [LR2_BUTTON.KEY_MODE_FILTER]: 'keysFilter',
-  [LR2_BUTTON.SORT]: 'sort',
-  [LR2_BUTTON.GAUGE_1P]: 'gauge1P',
-  [LR2_BUTTON.GAUGE_2P]: 'gauge2P',
-  [LR2_BUTTON.RANDOM_1P]: 'random1P',
-  [LR2_BUTTON.RANDOM_2P]: 'random2P',
-  [LR2_BUTTON.AUTO_SCRATCH_1P]: 'autoScratch1P',
-  [LR2_BUTTON.AUTO_SCRATCH_2P]: 'autoScratch2P',
-  [LR2_BUTTON.LANE_COVER]: 'laneCover',
-  [LR2_BUTTON.EFFECT_1P]: 'hiddenSudden1P',
-  [LR2_BUTTON.EFFECT_2P]: 'hiddenSudden2P',
-  [LR2_BUTTON.FLIP]: 'dpFlip',
-  [LR2_BUTTON.BATTLE]: 'battleMode',
-  [LR2_BUTTON.HS_FIX]: 'hsFix',
-  [LR2_BUTTON.SCORE_GRAPH]: 'scoreGraph',
-  [LR2_BUTTON.BGA]: 'bga',
-  [LR2_BUTTON.BGA_SIZE]: 'bgaSize',
-  [LR2_BUTTON.JUDGE_AUTO_ADJUST]: 'judgeTimingAutoAdjust',
-};
-
 /**
  * What an LR2 select button does (`#SRC_BUTTON` `type`): toggle a panel (1-9), step a hi-speed (57 / 58) or the judge
- * timing (74), cycle a play
- * option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75), set the difficulty filter (91-96), or play, play with AUTOPLAY,
- * show the text file, replay, or open the key config or skin select (15, 16, 17, 19, 13, 14). `undefined` for any other
- * button, the course maker's included (`resolveLR2CourseMakerAction`).
+ * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75, 77), set the difficulty filter
+ * (91-96), or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17,
+ * 19, 13, 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
  */
 export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | undefined {
   if (type >= LR2_BUTTON.PANEL1 && type <= LR2_BUTTON.PANEL9) return { kind: 'panel', panel: type };
   if (type === LR2_BUTTON.HISPEED_1P) return { kind: 'hi-speed', side: '1P' };
   if (type === LR2_BUTTON.HISPEED_2P) return { kind: 'hi-speed', side: '2P' };
   if (type === LR2_BUTTON.JUDGE_TIMING) return { kind: 'judge-timing' };
-  const option = CYCLE_BUTTONS[type];
+  const option: LR2CycledOption | undefined = LR2_BUTTON_OPTIONS[type];
   if (option !== undefined) return { kind: 'cycle-option', option };
   const difficulty = LR2_DIFFICULTY_FILTER_BUTTONS[type];
   if (difficulty !== undefined) return { kind: 'set-difficulty-filter', value: difficulty };
@@ -477,7 +336,11 @@ export type LR2SelectTimerEvent =
   /** Option panel 1-9 opens or closes: its open timer (21-29) runs while it is open, its close timer (31-39) from then. */
   | { readonly kind: 'panel'; readonly panel: number; readonly open: boolean; readonly at: number }
   /** Making a course starts (timer 17) or ends (timer 18). */
-  | { readonly kind: 'course-making'; readonly making: boolean; readonly at: number };
+  | { readonly kind: 'course-making'; readonly making: boolean; readonly at: number }
+  /** The list has slid to the cursor: timer 10, which runs while the bars move, stops. */
+  | { readonly kind: 'list-stop'; readonly at: number }
+  /** The chart's text (readme) opens (timer 15) or closes (timer 16). */
+  | { readonly kind: 'read-text'; readonly open: boolean; readonly at: number };
 
 /** The LR2 timers a moment of the select screen starts and stops. */
 export function resolveLR2SelectTimers(event: LR2SelectTimerEvent): LR2TimerUpdate {
@@ -503,5 +366,11 @@ export function resolveLR2SelectTimers(event: LR2SelectTimerEvent): LR2TimerUpda
       return event.making
         ? lr2TimerUpdate([LR2_TIMER.COURSE_MAKING_START], event.at, [LR2_TIMER.COURSE_MAKING_END])
         : lr2TimerUpdate([LR2_TIMER.COURSE_MAKING_END], event.at, [LR2_TIMER.COURSE_MAKING_START]);
+    case 'list-stop':
+      return lr2TimerUpdate([], event.at, [LR2_TIMER.SONG_BAR_MOVE]);
+    case 'read-text':
+      return event.open
+        ? lr2TimerUpdate([LR2_TIMER.READ_TEXT_OPEN], event.at, [LR2_TIMER.READ_TEXT_CLOSE])
+        : lr2TimerUpdate([LR2_TIMER.READ_TEXT_CLOSE], event.at, [LR2_TIMER.READ_TEXT_OPEN]);
   }
 }

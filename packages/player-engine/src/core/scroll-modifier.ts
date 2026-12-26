@@ -14,7 +14,10 @@ export function isSoftLanding(modifier: ScrollModifier | undefined): modifier is
  * its section with first-BPM * time / 60, its BPM/scroll with the first values and its STOP with zero.
  * This is a resolved-chart transformation, before LN/mine modifiers; source events remain untouched.
  */
-export function removeScrollChanges(source: ResolvedChart): { chart: ResolvedChart; changed: boolean } {
+export function removeScrollChanges(
+  source: ResolvedChart,
+  preserveReversal = false,
+): { chart: ResolvedChart; changed: boolean } {
   const bpm = source.timing.bpmAtBeat(0);
   if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Scroll REMOVE requires a positive initial BPM.');
   const scroll = initialScroll(source);
@@ -24,7 +27,13 @@ export function removeScrollChanges(source: ResolvedChart): { chart: ResolvedCha
     source.scroll.some((point) => point.beat > 0 && point.speed !== scroll);
   const toBeat = (seconds: number): number => (seconds * bpm) / 60;
   const mapBeat = (beat: number): number => toBeat(source.timing.beatToSeconds(beat));
+  // The selected branch still gates LR2 progression on the original event's time.
+  const reversal =
+    preserveReversal && source.reversal
+      ? { seconds: source.reversal.seconds, beat: toBeat(source.reversal.seconds) }
+      : undefined;
   const timing: TimingResolver = {
+    reversal,
     tempoPoints: [{ beat: 0, seconds: 0, bpm }],
     stopPoints: [],
     beatToSeconds: (beat) => (beat * 60) / bpm,
@@ -44,7 +53,7 @@ export function removeScrollChanges(source: ResolvedChart): { chart: ResolvedCha
       eventToBeat: (event) => toBeat(source.timing.eventToSeconds(event)),
     },
     timing,
-    reversal: undefined,
+    reversal,
     notes: mapNotes(source.notes),
     shadowedNotes: mapNotes(source.shadowedNotes),
     mines: mapNotes(source.mines),
@@ -216,4 +225,38 @@ function scrollAt(timeline: readonly ScrollTimelinePoint[], beat: number): numbe
     speed = point.speed;
   }
   return speed;
+}
+
+/** Locate a stored beat before a branch resizes measures. */
+export function measurePosition(base: ResolvedChart['beatResolver'], beat: number): [number, number] {
+  let lo = 0,
+    hi = 1;
+  while (base.measureToBeat(hi) <= beat && hi < Number.MAX_SAFE_INTEGER) hi *= 2;
+  while (hi - lo > 1) {
+    const mid = Math.floor((hi + lo) / 2);
+    if (base.measureToBeat(mid) <= beat) lo = mid;
+    else hi = mid;
+  }
+  const start = base.measureToBeat(lo);
+  return [lo, (beat - start) / (base.measureToBeat(hi) - start)];
+}
+
+/** Keep the original random draws anchored to score positions on the selected branch. */
+export function applyBranchScroll(
+  active: ResolvedChart,
+  prepared: Pick<
+    import('./bootstrap.ts').PreparedPlaybackChartData,
+    'scrollModifierApplied' | 'scrollModifierTimeline' | 'resolvedChart'
+  >,
+): ResolvedChart {
+  if (prepared.scrollModifierApplied === 'REMOVE') return removeScrollChanges(active, true).chart;
+  const timeline = prepared.scrollModifierTimeline;
+  if (!timeline) return active;
+  const base = prepared.resolvedChart.beatResolver;
+  return withChartOverrides(active, {
+    scroll: timeline.map(({ beat, speed }) => ({
+      beat: active.beatResolver.measureToBeat(...measurePosition(base, beat)),
+      speed,
+    })),
+  });
 }

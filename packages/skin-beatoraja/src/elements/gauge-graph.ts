@@ -1,44 +1,23 @@
-// Strict-typed normalization for beatoraja `gaugegraph[]` declarations.
+// Strict-typed normalization for beatoraja `gaugegraph[]` declarations (`JsonSkin.GaugeGraph`).
 //
-// `gaugegraph` plots the chart's gauge value (0..100) over chart time on the result screen — a
-// line chart of the player's gauge across the run. Authors typically point this at a destination
-// rect that occupies a strip beneath the score readouts so the player can eyeball where the gauge
-// dipped or recovered.
-//
-// The declaration is `{id, color?}`. The optional `color[]` is a flat list of 24 hex strings
-// (`"ff8888"` style — no `#`); two colors per gauge type × 12 entries to cover beatoraja's full
-// gauge type set (ASSIST_EASY, EASY, NORMAL, HARD, EXHARD, HAZARD, CLASS, EXCLASS, EXHARDCLASS,
-// then three padding entries). The first half of the pair is the lit-state color, the second is
-// the dim/background color. Skins that omit `color[]` leave the renderer free to pick a default.
-//
-// Like bpmgraph, the renderer pulls the actual gauge polyline from a host callback —
-// `resolveGaugeGraphPoints()` returns `{x, y}` points in `[0, 1]²` (x = chart progress, y =
-// gauge / 100). Without the callback the graph hides itself.
+// `gaugegraph` draws the gauge over the play on the result screen (`SkinGaugeGraphObject`): a backdrop in two colours,
+// parted at the clear border, and the gauge as a line that changes its colour there. The colours go by the gauge the
+// play ran on. The renderer reads the gauge from a host callback (`resolveGaugeGraph()`), and hides the graph without it.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { gaugeGraphColor, type BeatorajaGraphColor } from './color.ts';
 import type { BeatorajaImageId } from './image.ts';
 
 export interface BeatorajaGaugeGraphElement {
   /** Destination id this gaugegraph targets. Same id space as `image[]` / `graph[]` / `text[]`. */
   id: BeatorajaImageId;
   /**
-   * Optional 24-entry hex color list (no `#` prefix). Pairs (`[lit, dim]`) per gauge variant in
-   * beatoraja's `GrooveGauge` order. The renderer picks the lit color of the player's actual
-   * gauge type for the foreground line and the dim color for the backdrop. Author-omitted →
-   * empty array; the renderer falls back to a single neutral color.
-   *
-   * Legacy field — newer skins should author the named per-gauge color fields below
-   * ({@link assistClearBGColor} etc.). The legacy `color` array still wins on collision so
-   * authors that haven't migrated keep working.
+   * The colours of `color[]` (`RRGGBB`, or `RRGGBBAA` for one that lets through what is under the graph): four for each
+   * of the six kinds of gauge ({@link resolveBeatorajaGaugeGraphColors}), in the order of
+   * {@link BeatorajaGaugeGraphColors}. With one or more of them, the fields below are not read.
    */
   colors: ReadonlyArray<string>;
-  /**
-   * Per-gauge-mode background and line colors (audit 3.3). Beatoraja's `JSONSkin.GaugeGraph`
-   * declares 14 named color fields plus `borderlineColor` / `borderColor`; defaults below
-   * mirror the upstream values. Hex strings without `#` prefix to match beatoraja's
-   * convention. The renderer picks the pair matching the player's actual gauge type at draw
-   * time.
-   */
+  /** The colours by name, read without `color[]`; the defaults are `JsonSkin.GaugeGraph`'s. */
   assistClearBGColor: string;
   assistAndEasyFailBGColor: string;
   grooveFailBGColor: string;
@@ -74,7 +53,6 @@ function normalizeOne(entry: NormalizedElement): BeatorajaGaugeGraphElement | un
   return {
     id,
     colors: stringArray(f.color),
-    // Defaults mirror beatoraja's `JSONSkin.GaugeGraph` declarations (audit 3.3).
     assistClearBGColor: stringField(f.assistClearBGColor, '440044'),
     assistAndEasyFailBGColor: stringField(f.assistAndEasyFailBGColor, '004444'),
     grooveFailBGColor: stringField(f.grooveFailBGColor, '004400'),
@@ -104,4 +82,49 @@ function stringArray(input: unknown): ReadonlyArray<string> {
     if (typeof v === 'string' && v.length > 0) out.push(v);
   }
   return out;
+}
+
+/** The colours a gauge graph is drawn in for one kind of gauge. */
+export interface BeatorajaGaugeGraphColors {
+  /** The line at and above the clear border. */
+  readonly borderLine: BeatorajaGraphColor;
+  /** The backdrop from the clear border up, painted over `fill`. */
+  readonly borderFill: BeatorajaGraphColor;
+  /** The line below the border. */
+  readonly line: BeatorajaGraphColor;
+  /** The whole backdrop. */
+  readonly fill: BeatorajaGraphColor;
+}
+
+/** Which of the six colour sets a gauge takes (`SkinGaugeGraphObject.typetable`): the class gauges share three. */
+const GAUGE_COLOR_SETS = [0, 1, 2, 3, 4, 5, 3, 4, 5, 3] as const;
+
+/** The colours `element` draws the gauge `mode` (`BEATORAJA_GAUGE_MODE`) in. */
+export function resolveBeatorajaGaugeGraphColors(
+  element: BeatorajaGaugeGraphElement,
+  mode: number,
+): BeatorajaGaugeGraphColors {
+  const set = GAUGE_COLOR_SETS[mode] ?? 2;
+  if (element.colors.length > 0) {
+    const part = (index: number): BeatorajaGraphColor => gaugeGraphColor(element.colors[set * 4 + index]);
+    return { borderLine: part(0), borderFill: part(1), line: part(2), fill: part(3) };
+  }
+  const named = [
+    [element.assistClearLineColor, element.assistClearBGColor],
+    [element.assistAndEasyFailLineColor, element.assistAndEasyFailBGColor],
+    [element.grooveFailLineColor, element.grooveFailBGColor],
+    [element.grooveClearAndHardLineColor, element.grooveClearAndHardBGColor],
+    [element.exHardLineColor, element.exHardBGColor],
+    [element.hazardLineColor, element.hazardBGColor],
+  ] as const;
+  const line = gaugeGraphColor(named[set][0]);
+  const fill = gaugeGraphColor(named[set][1]);
+  // The gauges without a border to reach have one colour each for the line and the backdrop.
+  if (set >= 3) return { borderLine: line, borderFill: fill, line, fill };
+  return {
+    borderLine: gaugeGraphColor(element.borderlineColor),
+    borderFill: gaugeGraphColor(element.borderColor),
+    line,
+    fill,
+  };
 }

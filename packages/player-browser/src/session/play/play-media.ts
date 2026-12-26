@@ -11,6 +11,7 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
 import {
   resolveLRXBGAProgram,
   type BGAOverflow,
+  type ResolvedChart,
   type TimedSampleTrigger,
   type TimingResolver,
 } from '@be-music/chart-model';
@@ -43,7 +44,8 @@ import { createNonstopStageMixer, type NonstopStageMixer } from '../../runtime/n
 import { createPlayAudioGraph } from '../../runtime/play-audio-graph.ts';
 import { chartToElapsedSeconds, resolveSamplePlaybackRate, stretchSlicePlayback } from '../../runtime/play-tempo.ts';
 import { createWebAudioSession, decodedSampleKey, type WebAudioSession } from '../../runtime/web-audio-session.ts';
-import { clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
+import { buildBGATimeline, clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import type { PlayDisposeOptions, PlaySessionOptions } from './play-options.ts';
 import { resolveGameplayAudioTailCleanupDelayMs } from './result-delay.ts';
 
@@ -76,6 +78,7 @@ export interface PlayMediaContext {
   readonly chart: LibraryChart | undefined;
   readonly source: BrowserAssetSource | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
+  readonly conditionalChart?: BeMusicJSON;
   /** The chart the engine plays (`prepareChart`), prepared before the samples decode. */
   readonly preparedChart:
     | Pick<PreparedPlaybackChartData, 'resolvedChart' | 'practicePlayStartSeconds' | 'totalSeconds'>
@@ -316,6 +319,9 @@ export function practiceSampleWindow(
  */
 function practiceBGATimeline(ctx: PlayMediaContext): PlayMediaContext['bgaTimeline'] {
   const window = practiceSampleWindow(ctx)?.window;
+  // Preload every candidate asset. Only the selected timeline reaches the renderer.
+  if (ctx.conditionalChart && ctx.preparedChart)
+    return buildBGATimeline(ctx.conditionalChart, ctx.preparedChart.resolvedChart.timing);
   if (window === undefined) return ctx.bgaTimeline;
   const { base, layer, layer2, poor } = ctx.bgaTimeline;
   return {
@@ -455,6 +461,7 @@ export interface PlayMediaTeardownContext extends PlayMediaContext {
   readonly chartEnded: boolean;
   readonly notes: readonly TimedPlayableNote[];
   readonly autoSampleTriggers: readonly TimedSampleTrigger[];
+  readonly activePlayChart?: ResolvedChart | undefined;
   currentSeconds(): number;
 }
 
@@ -474,7 +481,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
       ? chartToElapsedSeconds(
           resolveGameplayAudioTailCleanupDelayMs({
             chart: audioTailChart,
-            notes: ctx.notes,
+            notes: selectNotesInPlay(ctx, ctx.notes),
             autoSampleTriggers: ctx.autoSampleTriggers,
             decodedSamples: ctx.decodedSamples,
             bmsonSlicePlayback: ctx.bmsonSlicePlayback,

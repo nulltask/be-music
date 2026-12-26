@@ -8,7 +8,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
-import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
+import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
   createDecideScene,
   type ControlSettings,
@@ -26,6 +26,7 @@ import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts'
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import { settleDecidePreload, type DecidePreload } from '../decide-handoff.ts';
@@ -91,6 +92,10 @@ export interface DecideRouteDeps {
   readonly playOptions: Pick<PlayOptionsService, 'current'>;
   /** The Options dialog's auto play, and the tempo the status line shows. */
   readonly guiState: Pick<PlayerGUIState, 'autoPlay' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'>;
+  /** What the player and the library have on a chart, which the screens of a classic skin show. */
+  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  /** The signed-in player's name, which a classic skin shows. */
+  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
   readonly audio: AudioService;
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
@@ -141,6 +146,8 @@ export class DecideRoute {
   private readonly beatoraja: DecideRouteDeps['beatoraja'];
   private readonly playOptions: DecideRouteDeps['playOptions'];
   private readonly guiState: DecideRouteDeps['guiState'];
+  private readonly chartFacts: DecideRouteDeps['chartFacts'];
+  private readonly scoreboard: DecideRouteDeps['scoreboard'];
   private readonly audio: DecideRouteDeps['audio'];
   private readonly beatorajaSkinOptions: DecideRouteDeps['beatorajaSkinOptions'];
   private readonly lastPlay: DecideRouteDeps['lastPlay'];
@@ -171,6 +178,8 @@ export class DecideRoute {
     this.beatoraja = deps.beatoraja;
     this.playOptions = deps.playOptions;
     this.guiState = deps.guiState;
+    this.chartFacts = deps.chartFacts;
+    this.scoreboard = deps.scoreboard;
     this.audio = deps.audio;
     this.beatorajaSkinOptions = deps.beatorajaSkinOptions;
     this.lastPlay = deps.lastPlay;
@@ -334,6 +343,8 @@ export class DecideRoute {
         autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
         practice: overrides.practice ?? this.playOptions.current.practice,
       },
+      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
+      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       source: resolveChartSource(this.library.collection, chartEntry),
       // The LR2 / built-in select screen plays the theme's decide jingle as the chart is picked, and lets it ring on
       // into the play, so those screens play none of their own. The beatoraja screen plays its theme's decide sound.

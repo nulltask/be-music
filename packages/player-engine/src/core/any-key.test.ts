@@ -2,37 +2,39 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveRuleset, rulesetChartFactsFromChart } from '../ruleset/index.ts';
-import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, selectAnyKeyLane } from './any-key.ts';
+import { AnyKeyRoutes, anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import {
   createJudgeCoreState,
-  resolveAnyKeyPressChannels,
+  resolveAnyKeyPressRoute,
   stepJudgeCore,
   type JudgeCoreEffect,
   type JudgeCoreState,
 } from './judge-core.ts';
 import { createScoreTracker } from './scoring.ts';
 
-describe('selectAnyKeyLane', () => {
+describe('preferAnyKeyCandidate', () => {
+  const bestLane = (candidates: readonly AnyKeyCandidate[]): string =>
+    candidates.reduce((best, candidate) => (preferAnyKeyCandidate(best, candidate) ? candidate : best)).channel;
+
   test('takes the nearest note on any lane, early or late', () => {
     expect(
-      selectAnyKeyLane([
+      bestLane([
         { channel: '11', noteTimeUs: 900_000, dmUs: -100_000 },
         { channel: '16', noteTimeUs: 1_030_000, dmUs: 30_000 },
         { channel: '13', noteTimeUs: 1_080_000, dmUs: 80_000 },
       ]),
     ).toBe('16');
-    expect(selectAnyKeyLane([])).toBeUndefined();
   });
 
   test('breaks a tie on the earlier note, then the lower channel, whatever the order', () => {
     const early = { channel: '15', noteTimeUs: 980_000, dmUs: -20_000 };
     const late = { channel: '12', noteTimeUs: 1_020_000, dmUs: 20_000 };
-    expect(selectAnyKeyLane([late, early])).toBe('15');
-    expect(selectAnyKeyLane([early, late])).toBe('15');
+    expect(bestLane([late, early])).toBe('15');
+    expect(bestLane([early, late])).toBe('15');
     const left = { channel: '12', noteTimeUs: 1_000_000, dmUs: 0 };
     const right = { channel: '14', noteTimeUs: 1_000_000, dmUs: 0 };
-    expect(selectAnyKeyLane([right, left])).toBe('12');
+    expect(bestLane([right, left])).toBe('12');
     expect(preferAnyKeyCandidate(left, right)).toBe(false);
     expect(preferAnyKeyCandidate(right, left)).toBe(true);
   });
@@ -140,7 +142,6 @@ describe('ANY KEY in the judge core', () => {
         tokens: [token],
         nowSec: seconds,
         nowMs: seconds * 1000,
-        recordSec: seconds,
       }),
     ];
 
@@ -167,7 +168,7 @@ describe('ANY KEY in the judge core', () => {
 
   test('skips auto-played lanes and falls back to the key’s own lane with nothing in reach', () => {
     const state = createCore({ autoScratch: true });
-    expect(resolveAnyKeyPressChannels(state, new Set(['11']), 3)).toEqual(new Set(['11']));
-    expect(resolveAnyKeyPressChannels(state, new Set(['11']), 1.49)).toEqual(new Set(['14']));
+    expect(resolveAnyKeyPressRoute(state, new Set(['11']), 3).channels).toEqual(new Set(['11']));
+    expect(resolveAnyKeyPressRoute(state, new Set(['11']), 1.49).channels).toEqual(new Set(['14']));
   });
 });

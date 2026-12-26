@@ -1,7 +1,7 @@
 import { DEFAULT_LR2_RANDOM_MIX_SETTINGS } from '@be-music/player-engine/course';
 import { DEFAULT_PLAY_OPTIONS, type LibraryEntry } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { LR2_BUTTON, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
+import { LR2_BARGRAPH, LR2_BUTTON, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import type { LR2BarBodyKind, LR2BarBodySource } from '../skin.ts';
 import {
   pickLR2BarBody,
@@ -31,23 +31,37 @@ describe('resolveLR2SelectState ops', () => {
       LR2_OP.AUTOPLAY_OFF,
       LR2_OP.OFFLINE,
       LR2_OP.EXTRA_MODE_OFF,
-      LR2_OP.LOADED,
+      // LR2 lights LOADED (81) off the play's READY timer only.
+      LR2_OP.LOADING,
       LR2_OP.BGA_ON,
       LR2_OP.BGA_EXTEND,
       LR2_OP.SCORE_GRAPH_ON,
       LR2_OP.GAUGE_1P_NORMAL,
-      LR2_OP.DIFFICULTY_FILTER_OFF,
+      // The filter can be used whatever it is set to (OpenLR2 `GetOptionFlag_dst` 46 / 47).
+      LR2_OP.DIFFICULTY_FILTER_ON,
+      LR2_OP.SCORE_SAVE_ON,
+      LR2_OP.CLEAR_SAVE_NORMAL,
       LR2_OP.NO_BGA,
       LR2_OP.NO_LN,
       LR2_OP.NO_TEXT,
-      LR2_OP.KEYS_7,
-      LR2_OP.LAMP_NO_PLAY,
+      LR2_OP.NO_REPLAY,
       LR2_OP.DIFFICULTY_UNDEFINED,
       LR2_OP.COURSE_STAGE_DIFFICULTY,
     ]) {
-      expect(ops.has(op)).toBe(true);
+      expect(ops.has(op), `op ${op}`).toBe(true);
     }
-    expect(ops.has(LR2_OP.SONG_BAR)).toBe(false);
+    // A bar that is not a chart has no key mode, judge rank, lamp or level.
+    for (const op of [
+      LR2_OP.SONG_BAR,
+      LR2_OP.LOADED,
+      LR2_OP.DIFFICULTY_FILTER_OFF,
+      LR2_OP.KEYS_7,
+      LR2_OP.JUDGE_NORMAL,
+      LR2_OP.LAMP_NO_PLAY,
+      LR2_OP.LEVEL_WITHIN,
+    ]) {
+      expect(ops.has(op), `op ${op}`).toBe(false);
+    }
   });
 
   it('lights the focused chart’s ops: its bar, key mode, features, judge rank, difficulty and lamp', () => {
@@ -139,8 +153,9 @@ describe('resolveLR2SelectState ops', () => {
       },
       customOps: [901, 915],
     });
+    // AUTOPLAY ONLY lights neither BGA op outside AUTOPLAY and replays.
+    expect(ops.has(LR2_OP.BGA_OFF) || ops.has(LR2_OP.BGA_ON)).toBe(false);
     for (const op of [
-      LR2_OP.BGA_OFF,
       LR2_OP.BGA_NORMAL,
       LR2_OP.SCORE_GRAPH_OFF,
       LR2_OP.AUTO_SCRATCH_1P_ON,
@@ -206,8 +221,25 @@ describe('resolveLR2SelectState numbers', () => {
     expect(state.number(LR2_NUM.HISPEED_1P)).toBe(230);
     expect(state.number(LR2_NUM.HISPEED_2P)).toBe(230);
     expect(state.number(LR2_NUM.TOTAL_PLAY_COUNT)).toBe(0);
-    expect(state.number(LR2_NUM.TOTAL_NOTES)).toBeUndefined();
+    // LR2 reads 0 for the notes of a bar that is not a chart, and -1 for its BPM and folder levels.
+    expect(state.number(LR2_NUM.TOTAL_NOTES)).toBe(0);
+    expect(state.number(LR2_NUM.MAX_BPM)).toBe(-1);
+    expect(state.number(LR2_NUM.FOLDER_LEVEL_BEGINNER)).toBe(-1);
+    expect(state.number(LR2_NUM.COURSE_STAGE1_LEVEL)).toBe(-1);
+    expect(state.number(9999)).toBeUndefined();
     expect(resolveLR2SelectState({ options: DEFAULT_PLAY_OPTIONS }).number(LR2_NUM.YEAR)).toBeUndefined();
+  });
+
+  it('shows the declared BPM without changing the catalog tempo', () => {
+    const chart = makeChartWith({}, { bpm: 120 });
+    chart.chart.bms.displayBPM = '150';
+    const state = resolveLR2SelectState({
+      focused: { kind: 'chart', chart },
+      options: DEFAULT_PLAY_OPTIONS,
+      bpmRange: { min: 90, max: 180 },
+    });
+    for (const id of [LR2_NUM.BPM, LR2_NUM.MIN_BPM, LR2_NUM.MAX_BPM]) expect(state.number(id)).toBe(150);
+    expect(chart.bpm).toBe(120);
   });
 
   it('reads the focused chart: its notes, BPM range, level under its difficulty and start BPM', () => {
@@ -225,9 +257,10 @@ describe('resolveLR2SelectState numbers', () => {
     expect(state.number(LR2_NUM.MIN_BPM)).toBe(75);
     expect(state.number(LR2_NUM.MAX_BPM)).toBe(300);
     expect(state.number(LR2_NUM.FOLDER_LEVEL_NORMAL)).toBe(7);
-    expect(state.number(LR2_NUM.FOLDER_LEVEL_HYPER)).toBeUndefined();
+    // A difficulty the folder does not have.
+    expect(state.number(LR2_NUM.FOLDER_LEVEL_HYPER)).toBe(-1);
     expect(state.number(LR2_NUM.BPM)).toBe(150);
-    expect(state.number(LR2_NUM.IR_RANK)).toBeUndefined();
+    expect(state.number(LR2_NUM.IR_RANK)).toBe(0);
   });
 
   it('uses a catalog’s note count and BPM without exposing the placeholder numbers', () => {
@@ -251,6 +284,97 @@ describe('resolveLR2SelectState numbers', () => {
   });
 });
 
+describe('resolveLR2SelectState bars and records', () => {
+  const chart = makeChartWith({ channels: ['11', '18'], difficulty: 3 }, { totalNotes: 200, playLevel: 11 });
+
+  it('reads the record, the folder and the rival of the chart under the cursor', () => {
+    const state = resolveLR2SelectState({
+      focused: { kind: 'chart', chart },
+      options: DEFAULT_PLAY_OPTIONS,
+      record: { lamp: 'HARD', exScore: 320, maxCombo: 150, missCount: 9, playCount: 8 },
+      siblings: [
+        { chart, lamp: 'HARD' },
+        { chart: makeChartWith({ channels: ['11', '18'], difficulty: 4 }, { playLevel: 13 }) },
+      ],
+      rival: { name: 'R', exScore: 300, lamp: 'NORMAL' },
+      replayExists: true,
+    });
+    for (const op of [
+      LR2_OP.BEST_RANK_AAA + 1,
+      LR2_OP.HAS_REPLAY,
+      LR2_OP.LEVEL_WITHIN,
+      LR2_OP.LEVEL_WITHIN_BEGINNER + 2,
+      LR2_OP.LEVEL_OVER_BEGINNER + 3,
+      LR2_OP.FOLDER_NO_BEGINNER,
+      LR2_OP.FOLDER_HAS_BEGINNER + 2,
+      LR2_OP.FOLDER_HAS_BEGINNER + 3,
+      LR2_OP.FOLDER_ONE_BEGINNER + 3,
+      // HARD on the HYPER, NO PLAY on the ANOTHER.
+      LR2_OP.FOLDER_DIFFICULTY_LAMP + 24,
+      LR2_OP.FOLDER_DIFFICULTY_LAMP + 30,
+      LR2_OP.RIVAL_SCORE_SHOWN,
+    ]) {
+      expect(state.ops.has(op), `op ${op}`).toBe(true);
+    }
+    expect(state.number(LR2_NUM.BEST_EXSCORE)).toBe(320);
+    expect(state.number(LR2_NUM.BEST_RATE)).toBe(80);
+    expect(state.number(LR2_NUM.BEST_MIN_BP)).toBe(9);
+    expect(state.number(LR2_NUM.PLAY_COUNT)).toBe(8);
+    expect(state.number(LR2_NUM.FOLDER_LEVEL_ANOTHER)).toBe(13);
+    expect(state.number(LR2_NUM.RIVAL_EXSCORE_DIFF)).toBe(20);
+    expect(state.bargraph(LR2_BARGRAPH.BEST_EXSCORE)).toBe(0.8);
+    expect(state.bargraph(LR2_BARGRAPH.FOLDER_LEVEL_HYPER)).toBeCloseTo(11 / 12);
+    expect(state.bargraph(LR2_BARGRAPH.FOLDER_LEVEL_ANOTHER)).toBe(1);
+    expect(state.bargraph(LR2_BARGRAPH.FOLDER_LEVEL_BEGINNER)).toBe(0);
+    expect(state.bargraph(99)).toBeUndefined();
+  });
+
+  it('adds the double key mode of D-BATTLE and SP TO DP to a single chart’s', () => {
+    const keyModes = (battleMode: 'OFF' | 'D-BATTLE' | 'TWO-PLAYER') =>
+      [
+        ...resolveLR2SelectState({
+          focused: { kind: 'chart', chart },
+          options: { ...DEFAULT_PLAY_OPTIONS, battleMode },
+        }).ops,
+      ].filter((op) => op >= 160 && op <= 164);
+    expect(keyModes('OFF')).toEqual([LR2_OP.KEYS_7]);
+    expect(keyModes('TWO-PLAYER')).toEqual([LR2_OP.KEYS_7]);
+    expect(keyModes('D-BATTLE')).toEqual([LR2_OP.KEYS_7, LR2_OP.KEYS_14]);
+  });
+
+  it('reads a course bar’s record over its stages’ notes', () => {
+    const course = makeCourse({
+      stages: [
+        { title: 'a', chart },
+        { title: 'b', chart: makeChart({ totalNotes: 300 }) },
+      ],
+    });
+    const state = resolveLR2SelectState({
+      focused: { kind: 'course', course },
+      options: DEFAULT_PLAY_OPTIONS,
+      record: { lamp: 'NORMAL', exScore: 750 },
+    });
+    expect(state.number(LR2_NUM.TOTAL_NOTES)).toBe(500);
+    expect(state.number(LR2_NUM.BEST_RATE)).toBe(75);
+    expect(state.bargraph(LR2_BARGRAPH.BEST_EXSCORE)).toBe(0.75);
+    expect(state.ops.has(LR2_OP.LAMP_NORMAL)).toBe(true);
+    expect(state.ops.has(LR2_OP.COURSE_BAR)).toBe(true);
+    expect(state.ops.has(LR2_OP.SONG_BAR)).toBe(false);
+    // The option panel's gauge, not the course's.
+    expect(state.ops.has(LR2_OP.GAUGE_1P_NORMAL)).toBe(true);
+  });
+
+  it('reads nothing of a record on a folder bar', () => {
+    const state = resolveLR2SelectState({
+      focused: { kind: 'folder', folder: { label: 'Folder', charts: [] } },
+      options: DEFAULT_PLAY_OPTIONS,
+      record: { lamp: 'HARD', exScore: 320 },
+    });
+    expect(state.number(LR2_NUM.BEST_EXSCORE)).toBe(0);
+    expect([...state.ops].filter((op) => op >= 100 && op <= 117)).toEqual([]);
+  });
+});
+
 describe('resolveLR2SelectState texts', () => {
   it('reads the search word, the player and the option panel', () => {
     const state = resolveLR2SelectState({
@@ -259,7 +383,8 @@ describe('resolveLR2SelectState texts', () => {
       searchText: 'abc',
     });
     expect(state.text(LR2_TEXT.SEARCH_WORD)).toBe('abc');
-    expect(state.text(LR2_TEXT.RIVAL)).toBe('NO TARGET');
+    // LR2 names the target of the options here.
+    expect(state.text(LR2_TEXT.RIVAL)).toBe('RANK AAA');
     expect(state.text(LR2_TEXT.OPTION_PLAY_STYLE)).toBe('7KEYS');
     expect(state.text(LR2_TEXT.OPTION_BGA)).toBe('AUTOPLAY');
     expect(state.text(LR2_TEXT.OPTION_ASSIST_1P)).toBe('AUTOSCRATCH');
@@ -321,7 +446,10 @@ describe('resolveLR2SelectState sliders and buttons', () => {
     });
     expect(state.slider(LR2_SLIDER.SELECT_POSITION)).toBe(0.25);
     expect(state.slider(LR2_SLIDER.HISPEED_1P)).toBe(0);
-    expect(state.slider(LR2_SLIDER.LANE_COVER_2P)).toBe(0.4);
+    // The lane cover is off: LR2's slider rests at 0 until it is on.
+    expect(state.slider(LR2_SLIDER.LANE_COVER_2P)).toBe(0);
+    const covered = resolveLR2SelectState({ options: { ...DEFAULT_PLAY_OPTIONS, shutter: 0.4, laneCover: true } });
+    expect(covered.slider(LR2_SLIDER.LANE_COVER_2P)).toBe(0.4);
     expect(state.slider(LR2_SLIDER.PLAY_PROGRESS)).toBeUndefined();
   });
 
@@ -476,6 +604,7 @@ describe('resolveLR2SelectButton', () => {
       kind: 'set-difficulty-filter',
       value: 'INSANE',
     });
+    expect(resolveLR2SelectButton(LR2_BUTTON.TARGET)).toEqual({ kind: 'cycle-option', option: 'scoreTarget' });
     expect(resolveLR2SelectButton(LR2_BUTTON.AUTOPLAY)).toEqual({ kind: 'autoplay' });
     expect(resolveLR2SelectButton(LR2_BUTTON.READ_TEXT)).toEqual({ kind: 'read-text' });
   });
@@ -516,6 +645,18 @@ describe('resolveLR2SelectTimers', () => {
   it('starts timer 17 as making a course starts and 18 as it ends', () => {
     expect(resolveLR2SelectTimers({ kind: 'course-making', making: true, at: 3 }).start.get(17)).toBe(3);
     expect(resolveLR2SelectTimers({ kind: 'course-making', making: false, at: 3 }).stop).toEqual([17]);
+  });
+
+  it('stops timer 10 once the list rests, and runs 15 while the readme is open and 16 from when it closes', () => {
+    expect(resolveLR2SelectTimers({ kind: 'list-stop', at: 4 })).toEqual({ start: new Map(), stop: [10] });
+    expect(resolveLR2SelectTimers({ kind: 'read-text', open: true, at: 4 })).toEqual({
+      start: new Map([[15, 4]]),
+      stop: [16],
+    });
+    expect(resolveLR2SelectTimers({ kind: 'read-text', open: false, at: 6 })).toEqual({
+      start: new Map([[16, 6]]),
+      stop: [15],
+    });
   });
 });
 
@@ -587,7 +728,8 @@ it('reads a source-qualified gauge by its gauge type (ADR 0019)', () => {
   expect(state.ops).toContain(LR2_OP.GAUGE_1P_RED);
   expect(state.button(LR2_BUTTON.GAUGE_2P)).toBe(4);
   expect(state.text(LR2_TEXT.OPTION_GAUGE_2P)).toBe('P-ATTACK');
-  expect(state.ops).toContain(LR2_OP.GAUGE_2P_NORMAL);
+  // Every gauge but GROOVE and EASY is a red one (OpenLR2 `GetOptionFlag_dst` 42-45).
+  expect(state.ops).toContain(LR2_OP.GAUGE_2P_RED);
 });
 
 it('uses the original EASY cell for an externally selected ASSIST EASY gauge', () => {

@@ -91,14 +91,17 @@ describe('assertPreparedChartModifiers', () => {
 });
 
 describe('removeSessionMines', () => {
-  it('empties the shared mine array and counts the mines as changes under REMOVE only', () => {
+  it('empties the shared mine arrays and counts the mines as changes under REMOVE only', () => {
     const landmineNotes = [{}, {}] as PreparedPlaybackChartData['landmineNotes'];
-    const prepared = chart({ landmineNotes, mineModifierChangeCount: 1 });
+    const renderLandmineNotes = [...landmineNotes];
+    const prepared = chart({ landmineNotes, renderLandmineNotes, mineModifierChangeCount: 1 });
     removeSessionMines(prepared, {});
     expect(landmineNotes).toHaveLength(2);
     removeSessionMines(prepared, { mineModifier: 'REMOVE' });
     expect(prepared.landmineNotes).toBe(landmineNotes);
     expect(landmineNotes).toHaveLength(0);
+    expect(prepared.renderLandmineNotes).toBe(renderLandmineNotes);
+    expect(renderLandmineNotes).toHaveLength(0);
     expect(prepared.mineModifierChangeCount).toBe(3);
   });
 });

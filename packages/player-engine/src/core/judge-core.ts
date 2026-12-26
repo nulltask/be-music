@@ -1,10 +1,22 @@
+import {
+  abandonConditionalBlocks,
+  advanceJudgeConditionalBlocks,
+  countRemainingNotes,
+  readEmptyPoorNotes,
+} from './judge-core-conditional.ts';
 import { createJudgedZoneStates } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
-import { advanceJudgeState, finishJudgeState, nextTimedJudgmentUs } from './judge-core-advance.ts';
-import { markScorableJudged, markLandmineJudged, markInvisibleJudged } from './judge-core-score.ts';
-import { handleLanePress, handleLaneRelease, resolveAnyKeyPressChannels } from './judge-core-press.ts';
+import {
+  advanceJudgeState,
+  advanceJudgeStateThrough,
+  finishJudgeState,
+  nextTimedJudgmentUs,
+} from './judge-core-advance.ts';
+import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
+import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
+import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
 import {
   createInputSourceLookup,
@@ -50,30 +62,18 @@ export {
   toJudgeClock,
 } from './judge-core-score.ts';
 export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-advance.ts';
-export { hasPressCandidate, resolveAnyKeyPressChannels } from './judge-core-press.ts';
-
-function countUnjudged(notes: readonly { judged?: boolean }[]): number {
-  let count = 0;
-  for (const note of notes) if (note.judged !== true) count += 1;
-  return count;
-}
+export { resolveAnyKeyPressRoute } from './judge-core-any-key.ts';
+export { hasPressCandidate } from './judge-core-press.ts';
 
 /** Builds the initial judge state of a play. */
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
-  const scorableNoteSecondsByChannel = new Map<string, number[]>();
-  for (const note of config.scorableNotes) {
-    // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it.
-    if (note.zone !== undefined) continue;
-    const noteTimes = scorableNoteSecondsByChannel.get(note.channel);
-    if (noteTimes) {
-      noteTimes.push(note.seconds);
-    } else {
-      scorableNoteSecondsByChannel.set(note.channel, [note.seconds]);
-    }
-  }
+  // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge. This
+  // also puts the notes on the starting clock, which the times read below depend on.
+  const conditionalCursor =
+    config.conditional === undefined
+      ? 0
+      : startConditionalPlay(config.conditional, config, () => isJudgingClosed(state));
   const judgedZones = createJudgedZoneStates(config);
-  // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge.
-  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
   const state: JudgeCoreState = {
     config,
     summary: score.summary,
@@ -90,11 +90,12 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     laneHolds: new Map(),
     anyKeyRoutes: new AnyKeyRoutes(),
     advancedThroughSeconds: 0,
+    settledThroughSeconds: Number.NEGATIVE_INFINITY,
     pendingAutoScratchLongNotes: [],
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
       : [],
-    scorableNoteSecondsByChannel,
+    scorableNoteSecondsByChannel: readEmptyPoorNotes(config),
     autoScratchCursor: 0,
     scorableMissCursor: 0,
     landmineExpireCursor: 0,
@@ -102,18 +103,23 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     hcnPassing: new Map(),
     invisibleExpireCursor: 0,
     // The notes not judged yet: all of them, but for a core that takes the lanes over partway (`PlayJudge.setAutoPlay`).
-    remainingScorableNotes: countUnjudged(config.scorableNotes),
-    remainingLandmineNotes: countUnjudged(config.landmineNotes),
-    remainingInvisibleNotes: countUnjudged(config.invisibleNotes),
+    ...countRemainingNotes(config),
     ...(config.ruleset.laneSound === 'plugout' ? { plugoutLaneSounds: createPlugoutLaneSoundState() } : {}),
     ...(judgedZones !== undefined
       ? { judgedZones, judgedZoneByNote: new Map(judgedZones.map((zone) => [zone.note, zone])) }
       : {}),
     judgedZoneCursor: 0,
     conditionalCursor,
+    waitingInputs: [],
+    judgesWaitingInput: false,
   };
   const from = config.practiceFromSeconds;
-  if (from !== undefined && Number.isFinite(from) && from > 0) {
+  if (from === undefined || !Number.isFinite(from)) return state;
+  // The `#CONDITIONAL` blocks passed take their branches first, by the values of a play that has judged nothing: these
+  // decide which notes lie before the start, and when. A start at 0 skips nothing but can pass a block there, whose
+  // sounds a seek then starts by its branch.
+  advanceJudgeConditionalBlocks(state, from, () => {});
+  if (from > 0) {
     for (const note of config.scorableNotes) {
       if (note.seconds < from) {
         markScorableJudged(state, note);
@@ -124,6 +130,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     for (const note of config.landmineNotes) if (note.seconds < from) markLandmineJudged(state, note);
     for (const note of config.invisibleNotes) if (note.seconds < from) markInvisibleJudged(state, note);
     state.advancedThroughSeconds = from;
+    state.settledThroughSeconds = from;
   }
   return state;
 }
@@ -136,32 +143,62 @@ function inputKeys(tokens: readonly string[] | undefined, source: InputSource | 
   return source === undefined ? (tokens ?? []) : [inputSourceKey(source)];
 }
 
+/**
+ * The instant a key event stamped `atSec` is judged and recorded at: its own, or right after the last timed judgment a
+ * live play already settled when that lies later. A key event can reach the engine after a tick that ran past its stamp.
+ * What the tick settled stays settled, as in LR2 and beatoraja, so the event comes after it here and in the replay.
+ */
+export function resolveInputSeconds(state: JudgeCoreState, atSec: number): number {
+  return Math.max(atSec, state.settledThroughSeconds);
+}
+
+/**
+ * Brings the judge to a key event before it is applied, and returns the event at the instant it is judged at
+ * ({@link resolveInputSeconds}). A live play drains an event after its last `advance`, so timed judgments due before it
+ * can still be open: they come first in time and settle here. An event stamped before that `advance` finds nothing
+ * settled in between, so the judge goes back to it, and what the event itself makes due is settled from there. A replay
+ * has already advanced to the event.
+ */
+function settleBeforeInput<Input extends { nowSec: number; nowMs: number }>(
+  state: JudgeCoreState,
+  input: Input,
+  emit: JudgeCoreEffectSink,
+): Input {
+  const msPerSecond = state.config.judgeMsPerChartSecond;
+  const atSec = resolveInputSeconds(state, input.nowSec);
+  if (atSec > state.advancedThroughSeconds) advanceJudgeStateThrough(state, atSec, atSec * msPerSecond, emit);
+  else state.advancedThroughSeconds = atSec;
+  return atSec === input.nowSec
+    ? input
+    : { ...input, nowSec: atSec, nowMs: input.nowMs + (atSec - input.nowSec) * msPerSecond };
+}
+
 /** Applies one input to the state, delivering the effects to `emit` in the order they happen. */
-export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, emit: JudgeCoreEffectSink): void {
+export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, emit: JudgeCoreEffectSink): void {
+  const input = step.kind === 'press' || step.kind === 'release' ? settleBeforeInput(state, step, emit) : step;
   switch (input.kind) {
     case 'advance':
-      advanceJudgeState(state, input.nowSec, input.nowMs, emit);
+      advanceJudgeStateThrough(state, input.nowSec, input.nowMs, emit);
       return;
-    case 'press':
+    case 'press': {
+      // A block at the very instant the judge already stands at, such as the start of the play, settles nothing above.
+      advanceJudgeConditionalBlocks(state, input.nowSec, emit);
       if (input.spin !== undefined)
         emit({ kind: 'ui', command: { kind: 'scratch-spin', channels: [...input.channels], spin: input.spin } });
-      if (state.config.anyKey === true) {
-        pressAnyKey(state, input, emit);
-        return;
-      }
-      handleLanePress(
-        state,
-        input.channels,
-        inputKeys(input.tokens, input.source),
-        input.nowMs,
-        input.nowSec,
-        emit,
-        input.channels,
-        input.source,
-        input.spin,
-        input.code,
-      );
+      const press: LanePressInput = {
+        channels: input.channels,
+        recordedChannels: input.channels,
+        tokens: inputKeys(input.tokens, input.source),
+        nowMs: input.nowMs,
+        nowSec: input.nowSec,
+        ...(input.source !== undefined ? { source: input.source } : {}),
+        ...(input.spin !== undefined ? { spin: input.spin } : {}),
+        ...(input.code !== undefined ? { code: input.code } : {}),
+      };
+      if (state.config.anyKey === true) pressAnyKey(state, press, emit);
+      else handleLanePress(state, press, emit);
       return;
+    }
     case 'hold':
       holdLanes(
         state,
@@ -175,19 +212,18 @@ export function runJudgeCoreStep(state: JudgeCoreState, input: JudgeCoreInput, e
     case 'release': {
       const keyed = { ...input, tokens: inputKeys(input.tokens, input.source) };
       if (state.config.anyKey === true) {
-        const keys = anyKeyRouteKeys(keyed.tokens, input.channels);
-        handleLaneRelease(
-          state,
-          { ...keyed, channels: state.anyKeyRoutes.release(keys, input.channels) },
-          emit,
-          input.channels,
-        );
+        releaseAnyKey(state, keyed, emit);
         return;
       }
       handleLaneRelease(state, keyed, emit);
       return;
     }
+    case 'abort':
+      abandonConditionalBlocks(state, emit);
+      return;
     case 'finish':
+      // A play that ended on failure still owes the presses made before it.
+      if (isJudgingClosed(state)) abandonConditionalBlocks(state, emit);
       finishJudgeState(state, input.totalSeconds, emit);
       return;
   }
@@ -206,35 +242,6 @@ function holdLanes(
       emit({ kind: 'ui', command: { kind: 'press-lane', channel } });
     }
   }
-}
-
-/**
- * An ANY KEY press (#751): routed to the lane of the nearest note in reach (`resolveAnyKeyPressChannels`), which its keys
- * then hold down until they come up. The key's own `hold` may arrive before the press (a replay) or after it (live
- * input), so the press holds the routed lane itself and a `hold` holds only lanes its keys were already routed to. The
- * replay records the keys' own lanes, so a simulation routes the press again.
- */
-function pressAnyKey(
-  state: JudgeCoreState,
-  input: Extract<JudgeCoreInput, { kind: 'press' }>,
-  emit: JudgeCoreEffectSink,
-): void {
-  const lanes = resolveAnyKeyPressChannels(state, input.channels, input.nowSec);
-  const keys = inputKeys(input.tokens, input.source);
-  state.anyKeyRoutes.route(anyKeyRouteKeys(keys, input.channels), lanes);
-  holdLanes(state, lanes, false, emit);
-  handleLanePress(
-    state,
-    lanes,
-    keys,
-    input.nowMs,
-    input.nowSec,
-    emit,
-    input.channels,
-    input.source,
-    input.spin,
-    input.code,
-  );
 }
 
 /** {@link runJudgeCoreStep} collecting the effects into an array — `step(state, input) → effects`. */
@@ -371,7 +378,6 @@ function processReplayEventsUntil(
           tokens,
           nowSec: eventSec,
           nowMs: eventMs,
-          recordSec: eventSec,
           ...(source !== undefined ? { source } : {}),
           ...(event.inferred === true ? { inferred: true } : {}),
           ...(event.code !== undefined ? { code: event.code } : {}),

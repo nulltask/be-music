@@ -1,22 +1,27 @@
 import {
+  BEATORAJA_NUM,
   BEATORAJA_OP,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_STARTINPUT,
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
+import { resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
+import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
+import type { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import type { ResultFrame, ResultIntent } from '../types.ts';
 import {
   BeatorajaResultView,
+  createBeatorajaResultLoadState,
   readBeatorajaResult,
   resolveBeatorajaResultPointerIntent,
   resolveBeatorajaResultTiming,
@@ -85,6 +90,12 @@ function frame(overrides: Partial<ResultFrame> = {}): ResultFrame {
   };
 }
 
+/** The resolvers the view gave its skin view. */
+function skinViewOptions(view: BeatorajaResultView): BeatorajaPlaySkinViewOptions {
+  const { stage } = view as unknown as { stage: { view: { lua: { options: BeatorajaPlaySkinViewOptions } } } };
+  return stage.view.lua.options;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -109,6 +120,38 @@ describe('BeatorajaResultView', () => {
     view.dispose();
   });
 
+  it('compares the run with the record before it, and names the player', async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    const options = skinViewOptions(view);
+    await view.attach(HOST, () => {});
+    view.draw(frame());
+    const number = (id: number) => options.resolveNumberValue?.(id);
+    const ref = (id: number) => options.resolveRefValue?.(id);
+    // Without a record there is one of nothing, which beatoraja's result compares with too.
+    expect([number(170), ref(371)]).toEqual([0, 0]);
+    // The gauge the run ended on (NORMAL), and the lamp it got.
+    expect([ref(40), ref(370)]).toEqual([2, 1]);
+    const chartFacts = { siblings: [], readme: false, replayExists: [] } as unknown as NonNullable<
+      ResultFrame['chartFacts']
+    >;
+    view.draw(frame({ chartFacts: { ...chartFacts, record: { lamp: 'HARD', exScore: 15 } }, playerName: 'DJ TEST' }));
+    expect([number(170), number(172), ref(371)]).toEqual([15, 5, 6]);
+    expect(options.resolveTextContent?.(2)).toBe('DJ TEST');
+    // A record the host names for this result goes before the library's, which may be of another arrangement.
+    view.draw(
+      frame({
+        chartFacts: { ...chartFacts, record: { lamp: 'HARD', exScore: 15 } },
+        previousBest: { lamp: 'EASY', exScore: 12 },
+      }),
+    );
+    expect([number(170), ref(371)]).toEqual([12, 4]);
+    // A chart never played before has a record of nothing.
+    view.draw(frame({ chartFacts }));
+    expect(ref(371)).toBe(0);
+    view.dispose();
+  });
+
   it('presses on at a tap on the canvas, while attached; a mouse click asks for nothing', async () => {
     const { host, canvas } = createHost();
     const intents: ResultIntent[] = [];
@@ -130,6 +173,53 @@ describe('BeatorajaResultView', () => {
     view.dispose();
     canvas.dispatchEvent(pointerDown('touch'));
     expect(intents).toHaveLength(3);
+  });
+
+  it("compares the run with the frame's previous record: its lamp on 371 and the differences from it", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const drawn = (previousBest?: ResultFrame['previousBest']) => {
+      view.draw(frame(previousBest !== undefined ? { previousBest } : {}));
+      // What the skin's own Lua reads: the numbers and image indices the view resolves.
+      const { lua } = (view as unknown as { stage: { view: { lua: BeatorajaSkinLuaContext } } }).stage.view;
+      const state = lua.buildLuaRuntimeContext(update.mock.calls.at(-1)![0] as BeatorajaRenderContext);
+      return {
+        lamps: [370, 371].map((ref) => state.eventIndex?.(ref)),
+        numbers: [150, 152, 173, 175, 176, 178, 371].map((ref) => state.number?.(ref)),
+      };
+    };
+    const nothing = [undefined, undefined, undefined, undefined];
+    expect(drawn()).toEqual({ lamps: [1, 0], numbers: [0, 20, ...nothing, 0] });
+    expect(drawn({ lamp: 'EASY', exScore: 14, maxCombo: 6, missCount: 2 })).toEqual({
+      lamps: [1, 4],
+      numbers: [14, 6, 6, 4, 2, -2, 4],
+    });
+    expect(drawn({ lamp: 'ASSIST_EASY' })).toEqual({ lamps: [1, 2], numbers: [0, 20, ...nothing, 2] });
+    view.dispose();
+  });
+
+  it("lights the ops of the frame's previous record, again for another one", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const recordOps = (previousBest?: ResultFrame['previousBest']) => {
+      view.draw(frame(previousBest !== undefined ? { previousBest } : {}));
+      const { activeOps } = update.mock.calls.at(-1)![0] as BeatorajaRenderContext;
+      return [...activeOps]
+        .filter((op) => (op >= 320 && op <= 335) || (op >= 1330 && op <= 1335))
+        .sort((a, b) => a - b);
+    };
+    const first = recordOps();
+    expect(first).toEqual([327, 330, 331, 332, 335]);
+    // The same result compared with a record it equals (EX score 20, max combo 10, BP 0), then with a better one.
+    const equalled = recordOps({ lamp: 'EASY', exScore: 20, maxCombo: 10, missCount: 0 });
+    expect(equalled.filter((op) => op >= 330)).toEqual([1330, 1331, 1332, 1335]);
+    expect(recordOps({ lamp: 'HARD', exScore: 40, maxCombo: 20, missCount: 0 }).filter((op) => op >= 330)).toEqual([
+      1332,
+    ]);
+    expect(recordOps()).toEqual(first);
+    view.dispose();
   });
 
   it('lights the replay slot ops of the frame, again when a slot changes', async () => {
@@ -179,26 +269,84 @@ describe('resolveBeatorajaResultPointerIntent', () => {
   });
 });
 
+describe('createBeatorajaResultLoadState', () => {
+  it('reads the result as the screen will, and starts nothing', () => {
+    const state = createBeatorajaResultLoadState({ result: RESULT, playerName: 'DJ' });
+    const reading = readBeatorajaResult(RESULT, undefined, {}, { playerName: 'DJ' });
+    for (const id of [BEATORAJA_NUM.PERFECT, BEATORAJA_NUM.POOR, BEATORAJA_NUM.BEST_SCORE])
+      expect(state.number?.(id)).toBe(resolveBeatorajaResultNumber(id, reading.input));
+    expect(state.text?.(2)).toBe('DJ');
+    expect(state.option?.(BEATORAJA_OP.RESULT_FAIL)).toBe(true);
+    expect(state.option?.(BEATORAJA_OP.RESULT_CLEAR)).toBe(false);
+    expect(state).not.toHaveProperty('setTimer');
+    expect(state).not.toHaveProperty('eventExec');
+  });
+});
+
 describe('readBeatorajaResult', () => {
   const SKIN = { name: 'Skin', author: 'Author' };
 
-  it("reads the result, the chart's #TOTAL and note kinds as played, and the timings for the distribution graph", () => {
+  it("reads the result, the chart's #TOTAL, note kinds and notes per second as played", () => {
     const playChart = parseChart(['#TOTAL 300', '#BPM 150', '#00111:0101', '#00156:01', '#00116:01'].join('\n'), 'bms');
     const reading = readBeatorajaResult(RESULT, playChart, SKIN);
     expect(reading.input.result).toBe(RESULT);
     expect(reading.input.chartTotal).toBe(300);
     expect(reading.input.breakdown).toMatchObject({ normal: 2, scratch: 1 });
-    expect(reading.input.chart).toMatchObject({ title: 'Chart', directory: 'song' });
+    expect(reading.input.chart).toMatchObject({ title: 'Chart' });
     expect(reading.input.skin).toEqual(SKIN);
     expect(reading.ops).toContain(BEATORAJA_OP.RESULT_FAIL);
-    expect(reading.bpmCurve.length).toBeGreaterThan(0);
-    expect(reading.timings).toEqual([{ deltaMs: -12, kind: 'PERFECT' }]);
+    expect(reading.distribution?.buckets.flat().reduce((sum, count) => sum + count, 0)).toBe(3);
+    // A result without the judgments (a course run's) has no graphs of them.
+    expect(reading.judgeStates).toBeUndefined();
+    expect(reading.timingDistribution).toBeUndefined();
+  });
+
+  it('counts the judgments per second and per ms, an autoplayed note as on time', () => {
+    const playChart = parseChart(['#BPM 240', '#00111:0101', '#00212:01'].join('\n'), 'bms');
+    const judgments: PlayResult['judgments'] = [
+      { judge: 'PERFECT', seconds: 0.99, deltaMs: -10, channel: '11' },
+      { judge: 'PERFECT', seconds: 1.5, channel: '11' },
+      { judge: 'POOR', seconds: 2.25, deltaMs: 250, channel: '12' },
+    ];
+    const reading = readBeatorajaResult({ ...RESULT, judgments }, playChart, SKIN);
+    expect(reading.judgeStates?.graph(1)?.buckets).toEqual([
+      [0, 0, 0, 0, 0, 0],
+      [0, 2, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 1],
+    ]);
+    const counts = reading.timingDistribution!.counts;
+    expect(counts.flatMap((count, index) => (count > 0 ? [[index - 150, count]] : []))).toEqual([
+      [0, 1],
+      [10, 1],
+    ]);
+  });
+
+  it("feeds the skin's SCORE, MAX COMBO and MISS COUNT (71, 75, 76) from the run, a course run's BP from its own", () => {
+    const score = { ...RESULT.score, perfect: 4, bad: 1, poor: 2, emptyPoor: 1, exScore: 8, score: 8 };
+    const numbersOf = (result: PlayResult) =>
+      [71, 75, 76].map((id) => resolveBeatorajaResultNumber(id, readBeatorajaResult(result, undefined, SKIN).input));
+    // The 3 notes the failed play never judged count in its BP.
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4 })).toEqual([8, 4, 7]);
+    const courseRun = { stagesPlayed: 1, missCount: 27 };
+    expect(numbersOf({ ...RESULT, score, maxCombo: 4, run: 'course', courseRun })).toEqual([8, 4, 27]);
+  });
+
+  it('plots the BPM the play ran at: flat after scroll REMOVE, else the changes the chart writes', () => {
+    const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'].join('\n'), 'bms');
+    const tempoOf = (result: PlayResult) =>
+      readBeatorajaResult(result, playChart, SKIN).distribution?.bpmSegments.map(({ bpm }) => bpm);
+    expect(tempoOf(RESULT)).toEqual([60, 240]);
+    expect(tempoOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([60]);
+    // ADD changes the SCROLL values and keeps the BPM changes.
+    expect(tempoOf({ ...RESULT, scrollModifier: 'ADD' })).toEqual([60, 240]);
+    // A replay played back brings no replay of its own, only what it ran with.
+    expect(tempoOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
   });
 
   it('reads nothing of the chart without the chart as played', () => {
     const reading = readBeatorajaResult(RESULT, undefined, SKIN);
     expect(reading.input).not.toHaveProperty('chartTotal');
     expect(reading.input.breakdown).toBeUndefined();
-    expect(reading.bpmCurve).toEqual([]);
+    expect(reading.distribution).toBeUndefined();
   });
 });

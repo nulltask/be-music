@@ -1,4 +1,5 @@
 import { linkJudgedZones } from './judged-zones.ts';
+import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
 import { addConditionalAlternatives } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
@@ -33,6 +34,7 @@ import {
   resolvePracticeRange,
 } from './practice.ts';
 import { isDuplicatedBattleMode, resolveEffectiveBattleMode } from './battle-mode.ts';
+import { isTwoPlayerChart } from './two-player.ts';
 import { convertLR2SPToDPChart } from './lr2-sp-to-dp-chart.ts';
 import type { EffectiveBattleMode } from './battle-mode.ts';
 import { convertLR2ExtraChart } from './lr2-extra-chart.ts';
@@ -127,6 +129,7 @@ export interface PreparedPlaybackChartData {
   practicePlayStartSeconds?: number;
   /** Where a looping PRACTICE play goes back to: the head of the rest bars before the range, or the range itself. */
   practiceLoopStartSeconds?: number;
+  practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
   practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
   practiceChangedObjectCount?: number;
@@ -164,7 +167,15 @@ export interface PreparedPlaybackChartData {
    * retires each one as it reaches the judgment line. Absent when the chart has none.
    */
   dummyNotes?: TimedPlayableNote[];
+  /**
+   * What the playfield draws, in beat order: `notes` with the dummy notes and a PRACTICE loop's next round, the mines and
+   * the invisible notes. The judge walks `scorableNotes`, `landmineNotes` and `invisibleNotes` in time order. The two
+   * orders differ when the branches of a `#CONDITIONAL` block run at other tempos, so a chart with blocks has arrays of
+   * its own for the drawn mines and invisible notes.
+   */
   renderNotes: TimedPlayableNote[];
+  renderLandmineNotes: TimedLandmineNote[];
+  renderInvisibleNotes: TimedPlayableNote[];
   totalSeconds: number;
   /**
    * `totalSeconds` is the chart's own end (an LRX chart's, `resolveLRXPlayEndSeconds`): option text, BGA and audio
@@ -183,6 +194,18 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
+  /**
+   * Refresh host timelines after a branch switch or seek. `branches` holds the branch in play of each `#CONDITIONAL`
+   * block, as `resolveConditionalBranches` gives it. In a two-player play it is the 1P player's, whose branches `active`
+   * is made of, and `secondPlayerBranches` holds the 2P player's, who plays the notes of their own.
+   */
+  onConditionalTimeline?: (
+    active: ResolvedChart,
+    branches: readonly (number | undefined)[],
+    secondPlayerBranches?: readonly (number | undefined)[],
+  ) => void;
+  conditionalTimeline?: BeMusicJSON;
+  conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
 }
 
 export interface InitializedPlayerUIRuntime {
@@ -356,14 +379,15 @@ export function preparePlaybackChart(
   const converted = convertPlaybackChart(resolved, options, random);
   const { lr2ExtraMode, lr2Extra, battleSourceVariant, chartNotes, battleMode, battleAssist1P, battleAssist2P } =
     converted;
-  const { battle, scrollAddition, softLanding, scrollResult } = converted;
+  const { battle, scrollAddition, softLanding, scrollResult, conditionalTimeline, conditionalTimings } = converted;
   const placed = placePlaybackNotes(converted, options, random);
   const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
   const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
     placed;
-  const laid = layOutPlaybackChart(placed, options, auxiliaryPlaybackEndSeconds);
+  const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
   resolved = laid.chart;
-  const { totalSeconds, practiceRange, practice, practiceWindow, fixedEnd, laneSoundNotes, renderNotes } = laid;
+  const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
+  const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
   const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
 
   return {
@@ -384,6 +408,7 @@ export function preparePlaybackChart(
       ? {
           practicePlayStartSeconds: practiceWindow?.firstStartSeconds ?? 0,
           practiceLoopStartSeconds: practiceWindow?.startSeconds ?? 0,
+          practicePreviewShift: loopShift,
           practiceStartSeconds: practiceRange.startMs / 1000,
           practiceEndSeconds: practiceRange.endMs / 1000,
           practiceSourceNotes: practice.sourceNotes,
@@ -429,6 +454,8 @@ export function preparePlaybackChart(
     invisibleNotes,
     ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
     renderNotes,
+    renderLandmineNotes,
+    renderInvisibleNotes,
     totalSeconds,
     ...(fixedEnd ? { fixedEnd } : {}),
     laneBindings,
@@ -438,6 +465,8 @@ export function preparePlaybackChart(
     inputTokenToChannels,
     shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
     resolvedChart: resolved,
+    ...(conditionalTimeline ? { conditionalTimeline } : {}),
+    ...(conditionalTimings ? { conditionalTimings } : {}),
     ...(scrollAddition
       ? {
           scrollSection: scrollAddition.section,
@@ -461,21 +490,6 @@ function convertPlaybackChart(
   options: PreparePlaybackChartOptions,
   random: (() => number) | undefined,
 ) {
-  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
-  // dormant until their block takes them (`conditional-play.ts`).
-  if (options.conditionalChart !== undefined) {
-    resolved = addConditionalAlternatives(resolved, options.conditionalChart, {
-      randomDraws: resolved.randomDraws,
-      chartPath: options.laneModeExtension,
-      playVariant: resolved.playVariant,
-      inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
-    });
-  }
-  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
-  const lr2Extra = lr2ExtraMode
-    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
-    : undefined;
-  resolved = lr2Extra?.chart ?? resolved;
   const battleSourceVariant = resolved.playVariant;
   const chartNotesLegacy = options.chartNotesLegacy === true;
   const chartNotes = resolveChartNotesOption(
@@ -493,6 +507,33 @@ function convertPlaybackChart(
         options.course !== undefined,
         resolved.sourceFormat === 'bms' ? resolved.source.bms.player : undefined,
       );
+  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
+  // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimeline: BeMusicJSON | undefined;
+  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
+  if (options.conditionalChart !== undefined) {
+    const alternatives = addConditionalAlternatives(
+      resolved,
+      options.conditionalChart,
+      {
+        randomDraws: resolved.randomDraws,
+        // Channel 17 is what the default chart, whose lanes are bound, plays it as: the pedal or a FREE ZONE.
+        ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
+        playVariant: resolved.playVariant,
+        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+      },
+      // The players of a two-player play can take different branches on one clock, so no branch comes timed on its own.
+      options.practice !== undefined || options.scrollModifier === 'REMOVE' || isTwoPlayerChart({ battleMode }),
+    );
+    resolved = alternatives.chart;
+    conditionalTimeline = alternatives.carry;
+    conditionalTimings = alternatives.timings;
+  }
+  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
+  const lr2Extra = lr2ExtraMode
+    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
+    : undefined;
+  resolved = lr2Extra?.chart ?? resolved;
   if (battleMode === 'COUPLE' && (resolved.playVariant === '5' || resolved.playVariant === '7')) {
     const playVariant = resolved.playVariant === '5' ? '10' : '14';
     resolved = withChartOverrides(resolved, { playVariant, layouts: getPlayModeLayouts(playVariant) });
@@ -525,7 +566,9 @@ function convertPlaybackChart(
       })
     : undefined;
   const scrollResult =
-    scrollAddition ?? softLanding ?? (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved) : undefined);
+    scrollAddition ??
+    softLanding ??
+    (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved, !!conditionalTimeline) : undefined);
   resolved = scrollResult?.chart ?? resolved;
   return {
     chart: resolved,
@@ -541,6 +584,8 @@ function convertPlaybackChart(
     scrollAddition,
     softLanding,
     scrollResult,
+    conditionalTimeline,
+    conditionalTimings,
   };
 }
 
@@ -687,20 +732,54 @@ function placePlaybackNotes(
   };
 }
 
+/** The 7-key bindings of a foot pedal chart, with the pedal on its own key and the scratch lane last. */
+export function createFootPedalLaneBindings(
+  channels: readonly string[],
+  pedal: string,
+  options: NonNullable<Parameters<typeof createLaneBindings>[1]>,
+): LaneBinding[] {
+  const pedalKeys = options.laneKeys?.footPedal;
+  const laneBindings = createLaneBindings(['16', ...channels.filter((channel) => channel !== pedal)], {
+    ...options,
+    playVariant: '7',
+    playSide: '1P',
+    laneKeys: { beat: pedalKeys },
+  });
+  const assigned = (pedalKeys?.fp ?? options.laneKeys?.beat?.fp)?.filter(Boolean);
+  const used = new Set(laneBindings.flatMap((binding) => binding.inputTokens));
+  const fallback = ['b', 'a', 'g', 'p', 'u', 'i', 'o'].find((token) => !used.has(token)) ?? 'b';
+  const tokens = assigned?.length ? [...assigned] : [fallback];
+  laneBindings.push({ channel: pedal, keyLabel: tokens[0]!, inputTokens: tokens, side: '1P', isScratch: false });
+  const scratch = laneBindings.findIndex((binding) => binding.channel === '16');
+  if (scratch >= 0) laneBindings.push(...laneBindings.splice(scratch, 1));
+  return laneBindings;
+}
+
+/**
+ * Where a chart's text holds its play open until: one chart second to present the final selection, even after the last
+ * playable note.
+ */
+export function resolveChartTextEndSeconds(chart: Pick<ResolvedChart, 'source' | 'timing' | 'reversal'>): number {
+  const last = buildChartTextTimeline(chart.source, chart.timing)
+    .cues.filter((cue) => cue.seconds <= (chart.reversal?.seconds ?? Infinity))
+    .at(-1);
+  return last === undefined ? 0 : last.seconds + 1;
+}
+
 /** The play's length, its PRACTICE range and the lanes the notes are bound to. */
 function layOutPlaybackChart(
+  { battleMode, chartNotes }: ReturnType<typeof convertPlaybackChart>,
   placed: ReturnType<typeof placePlaybackNotes>,
   options: PreparePlaybackChartOptions,
   auxiliaryPlaybackEndSeconds: number,
 ) {
   let resolved = placed.chart;
   const { playVariant, notes, landmineNotes, dummyNotes, invisibleNotes } = placed;
-  // Leave one chart second to present the final selection, even after the last playable note.
-  const lastTextCue = buildChartTextTimeline(resolved.source, resolved.timing)
-    .cues.filter((cue) => cue.seconds <= (resolved.reversal?.seconds ?? Infinity))
-    .at(-1);
-  const lastTextSeconds = lastTextCue === undefined ? 0 : lastTextCue.seconds + 1;
-  let totalSeconds = Math.max(resolved.lastNoteSeconds, auxiliaryPlaybackEndSeconds, lastTextSeconds);
+  let totalSeconds = Math.max(
+    resolved.lastNoteSeconds,
+    auxiliaryPlaybackEndSeconds,
+    resolveChartTextEndSeconds(resolved),
+  );
   for (const note of notes) totalSeconds = Math.max(totalSeconds, note.endSeconds ?? note.seconds);
   for (const mine of landmineNotes) totalSeconds = Math.max(totalSeconds, mine.seconds);
   // An LRX chart plays for as long as plugout plays it: to its end-of-song note, else 3 s past its last sound note,
@@ -732,10 +811,7 @@ function layOutPlaybackChart(
       ? resolvePracticeLoopShift(resolved, options.practice, practiceWindow)
       : undefined;
   const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
-  const renderNotes =
-    dummyNotes.length > 0
-      ? [...playedRenderNotes, ...dummyNotes].sort((left, right) => left.beat - right.beat)
-      : playedRenderNotes;
+  const renderNotes = inBeatOrder(dummyNotes.length > 0 ? [...playedRenderNotes, ...dummyNotes] : playedRenderNotes);
   const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
   const laneModeOptions = {
     player: resolved.source.bms.player,
@@ -744,10 +820,13 @@ function layOutPlaybackChart(
     laneKeys: options.laneKeys,
     playSide: options.playSide,
   };
-  const laneBindings = createLaneBindings(channels, laneModeOptions);
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const laneBindings = pedal
+    ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
+    : createLaneBindings(channels, laneModeOptions);
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
-  const laneDisplayMode = resolveLaneDisplayMode(channels, laneModeOptions);
+  const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
   // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
@@ -759,9 +838,13 @@ function layOutPlaybackChart(
     practiceRange,
     practice,
     practiceWindow,
+    loopShift,
     fixedEnd,
     laneSoundNotes,
     renderNotes,
+    // The judge puts its own lists in another order when a branch moves the notes (`orderNotesByTime`).
+    renderLandmineNotes: inBeatOrder(options.conditionalChart ? [...landmineNotes] : landmineNotes),
+    renderInvisibleNotes: inBeatOrder(options.conditionalChart ? [...invisibleNotes] : invisibleNotes),
     laneBindings,
     laneDisplayMode,
     activeFreeZoneChannels,
@@ -861,21 +944,6 @@ export async function initializePlayerUIRuntime({
     uiEnabled,
     activeStateSignals: uiEnabled ? stateSignals : undefined,
   };
-}
-
-function compareLaneSoundNotes(left: TimedPlayableNote, right: TimedPlayableNote): number {
-  if (left.seconds !== right.seconds) {
-    return left.seconds - right.seconds;
-  }
-  const leftSourceChannel = normalizeChannel(left.event.channel);
-  const rightSourceChannel = normalizeChannel(right.event.channel);
-  if (leftSourceChannel !== rightSourceChannel) {
-    return leftSourceChannel < rightSourceChannel ? -1 : 1;
-  }
-  if (left.event.value !== right.event.value) {
-    return left.event.value < right.event.value ? -1 : 1;
-  }
-  return 0;
 }
 
 export function collectUniqueNoteChannels(

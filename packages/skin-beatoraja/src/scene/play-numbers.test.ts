@@ -32,6 +32,20 @@ describe('resolveBeatorajaPlayNumber — hi-speed and covers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.HISPEED_AFTERDOT, input({ hiSpeed: 1.555 }))).toBe(55);
   });
 
+  it('casts the hi-speed on the float beatoraja keeps', () => {
+    // `(int) (hispeed * 100)`: 1.05f is 1.04999995 and reads 104, 1.15f * 100 rounds up to 115 where a double gives 114.
+    const read = (hiSpeed: number) =>
+      [BEATORAJA_NUM.HISPEED_LR2, BEATORAJA_NUM.HISPEED, BEATORAJA_NUM.HISPEED_AFTERDOT].map((id) =>
+        resolveBeatorajaPlayNumber(id, input({ hiSpeed })),
+      );
+    expect(read(1.05)).toEqual([104, 1, 4]);
+    expect(read(1.15)).toEqual([115, 1, 15]);
+    expect(read(2.25)).toEqual([225, 2, 25]);
+    // Ten 0.1 steps from 2 add up to 3.000000000000001, and ten down from 3 to 1.9999999999999991: a float has neither.
+    expect(read(3.000000000000001)).toEqual([300, 3, 0]);
+    expect(read(1.9999999999999991)).toEqual([200, 2, 0]);
+  });
+
   it('reads the lane cover and LIFT in per mille, the lane cover of the lane above the LIFT', () => {
     // IntegerPropertyFactory: (int) (lanecover * 1000) and (int) (lift * 1000).
     const numbers = input({ cover: cover({ sudden: 0.25, suddenOn: true, lift: 0.104 }) });
@@ -57,6 +71,32 @@ describe('resolveBeatorajaPlayNumber — hi-speed and covers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.HIDDEN1, numbers)).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGETIMING, numbers)).toBe(0);
   });
+
+  it('reads an absolute cover of the whole lane while the LIFT is off, and the LIFT it keeps', () => {
+    // The floating hi-speed's cover with the default LIFT of 0.1: off, it raises nothing.
+    const at = (liftOn: boolean) => {
+      const numbers = input({
+        chart: { bpm: 120, minBPM: 120, maxBPM: 120 },
+        cover: cover({ sudden: 0.3, suddenOn: true, lift: 0.1, liftOn, absolute: true }),
+      });
+      return [BEATORAJA_NUM.LANECOVER1, BEATORAJA_NUM.LIFT1, BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map(
+        (id) => resolveBeatorajaPlayNumber(id, numbers),
+      );
+    };
+    expect(at(false)).toEqual([300, 100, 1400, 840]);
+    // 0.3 / 0.9 of the lane above the LIFT.
+    expect(at(true)).toEqual([333, 100, 1333, 799]);
+  });
+
+  it('reads the setting a sliding cover moves to, as beatoraja has no slide', () => {
+    // Both switched off and halfway down: `getLanecover()` and `getLiftRegion()` keep the setting throughout.
+    const numbers = input({
+      cover: cover({ sudden: 0.2, suddenOn: true, lift: 0.05, liftOn: true }),
+      settledCover: cover({ sudden: 0.3, suddenOn: false, lift: 0.1, liftOn: false }),
+    });
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LANECOVER1, numbers)).toBe(300);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LIFT1, numbers)).toBe(100);
+  });
 });
 
 describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
@@ -72,8 +112,8 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, covered)).toBe(923);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_LANECOVER_ON, covered)).toBe(923);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_LANECOVER_OFF, covered)).toBe(1846);
-    // Green: three fifths of the rounded white number.
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN, input())).toBe(1108);
+    // Green: `1846 * 3 / 5` on ints is 1107, where 1313 and 1315 round 1107.6.
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN, input())).toBe(1107);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN_LANECOVER_ON, covered)).toBe(554);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN_LANECOVER_OFF, covered)).toBe(1108);
   });
@@ -95,11 +135,121 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_ON, covered)).toBe(300);
   });
 
+  /** 1312-1327 in id order: white and green with the lane cover, then without, at each of the four BPMs. */
+  const variants = (numbers: BeatorajaPlayNumberInput): (number | undefined)[] => {
+    const ids = BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_OFF - BEATORAJA_NUM.DURATION_LANECOVER_ON + 1;
+    return Array.from({ length: ids }, (_, index) =>
+      resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_LANECOVER_ON + index, numbers),
+    );
+  };
+  const everyBPM = (bpm: number) => ({ bpm, mainBPM: bpm, minBPM: bpm, maxBPM: bpm });
+  const fourTimes = (values: readonly number[]) => [...values, ...values, ...values, ...values];
+
+  it('takes the kept lane cover off 1312-1327 while the cover is off, where 312 / 313 leave it out', () => {
+    // `LaneRenderer.getLanecover()` is the stored cover, on or off; `currentduration` asks `isEnablelanecover()`.
+    const chart = { bpm: 150, mainBPM: 120, minBPM: 60, maxBPM: 240 };
+    const at = (suddenOn: boolean) => input({ chart, cover: cover({ sudden: 0.5, suddenOn, lift: 0.3 }) });
+    const expected = [
+      [800, 480, 1600, 960],
+      [1000, 600, 2000, 1200],
+      [2000, 1200, 4000, 2400],
+      [500, 300, 1000, 600],
+    ].flat();
+    expect(variants(at(true))).toEqual(expected);
+    expect(variants(at(false))).toEqual(expected);
+    const current = (numbers: BeatorajaPlayNumberInput) =>
+      [BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map((id) => resolveBeatorajaPlayNumber(id, numbers));
+    expect(current(at(true))).toEqual([800, 480]);
+    expect(current(at(false))).toEqual([1600, 960]);
+  });
+
+  it('rounds the green numbers of 1312-1327 once, on the floats beatoraja keeps', () => {
+    // 240000 / 140 = 1714.29 and × 0.6 = 1028.57: three fifths of the rounded 1714 would read 1028.
+    // × 0.75 = 1285.71 and × 0.6 = 771.43: three fifths of the rounded 1286 would read 772.
+    const covered = cover({ sudden: 0.25, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(140), cover: covered }))).toEqual(fourTimes([1286, 771, 1714, 1029]));
+    // 1875 × (1 - 0.06f) is 1762.4999955, where 1875 × 0.94 is 1762.5.
+    const tie = cover({ sudden: 0.06, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(128), cover: tie }))).toEqual(fourTimes([1762, 1057, 1875, 1125]));
+  });
+
+  it('computes 312 on the floats beatoraja keeps, and 313 from it', () => {
+    const read = (bpm: number, hiSpeed: number, sudden: number) => {
+      const numbers = input({ hiSpeed, chart: everyBPM(bpm), cover: cover({ sudden, suddenOn: true }) });
+      return [BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map((id) =>
+        resolveBeatorajaPlayNumber(id, numbers),
+      );
+    };
+    // The cover: 1875 × (1 - 0.06f) is 1762.4999955, where 1875 × 0.94 is 1762.5. 1762 * 3 / 5 is 1057.2.
+    expect(read(128, 1, 0.06)).toEqual([1762, 1057]);
+    // The hi-speed: 1000 / 1.6f is 624.99998..., where 1000 / 1.6 is 625, and half of it 312.5.
+    expect(read(240, 1.6, 0.5)).toEqual([312, 187]);
+  });
+
+  it('takes an absolute cover off 1312-1327 as the part of the lane above the LIFT it covers', () => {
+    // 0.3 of the whole lane is half of the 0.6 above a LIFT of 0.4, and 0.3 of the lane while that LIFT is off.
+    const absolute = cover({ sudden: 0.3, lift: 0.4, absolute: true });
+    const read = (overrides: Partial<LaneCoverState>) =>
+      variants(input({ chart: everyBPM(120), cover: { ...absolute, ...overrides } }));
+    expect(read({ liftOn: true })).toEqual(fourTimes([1000, 600, 2000, 1200]));
+    expect(read({ liftOn: false })).toEqual(fourTimes([1400, 840, 2000, 1200]));
+    expect(read({ liftOn: false, suddenOn: true })).toEqual(fourTimes([1400, 840, 2000, 1200]));
+  });
+
+  it('reads the setting a sliding cover moves to on 1312-1327', () => {
+    // Halfway down after the player switched a cover of 0.5 off: beatoraja keeps 0.5 throughout.
+    const numbers = input({
+      chart: everyBPM(120),
+      cover: cover({ sudden: 0.2, suddenOn: true }),
+      settledCover: cover({ sudden: 0.5, suddenOn: false }),
+    });
+    expect(variants(numbers)).toEqual(fourTimes([1000, 600, 2000, 1200]));
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, numbers)).toBe(1600);
+  });
+
+  it('divides 312 / 313 by the scroll rate at the playhead, judge timing included, and leaves 1312-1327 alone', () => {
+    // 120 BPM: SCROLL 0.5 from 2 s, 0 from 4 s, -1 from 6 s, then 1 with SPEED ramping from 1 at 8 s to 2 at 10 s.
+    const scrollRateAt = (timeMs: number): number => {
+      if (timeMs < 2000) return 1;
+      if (timeMs < 4000) return 0.5;
+      if (timeMs < 6000) return 0;
+      if (timeMs < 8000) return -1;
+      return 1 + Math.min(1, (timeMs - 8000) / 2000);
+    };
+    const chart = { bpm: 120, minBPM: 120, maxBPM: 120, scrollRateAt };
+    const at = (currentSeconds: number, overrides: Partial<BeatorajaPlayNumberInput> = {}) => {
+      const numbers = input({ chart, clock: { currentSeconds, totalSeconds: 60 }, ...overrides });
+      const read = (id: number) => resolveBeatorajaPlayNumber(id, numbers);
+      return [read(BEATORAJA_NUM.DURATION), read(BEATORAJA_NUM.DURATION_GREEN)];
+    };
+    expect(at(1)).toEqual([2000, 1200]);
+    expect(at(3)).toEqual([4000, 2400]);
+    // `nscroll > 0 ? … : 0`: a lane that stands still or runs backwards shows 0.
+    expect(at(5)).toEqual([0, 0]);
+    expect(at(7)).toEqual([0, 0]);
+    // 2000 / 1.5 = 1333.3; 1333 * 3 / 5 = 799.8, truncated.
+    expect(at(9)).toEqual([1333, 799]);
+    expect(at(11)).toEqual([1000, 600]);
+    expect(at(3, { cover: cover({ sudden: 0.25, suddenOn: true }) })).toEqual([3000, 1800]);
+    expect(at(1.95, { judgeTimingMs: 100 })).toEqual([4000, 2400]);
+    // Before the first frame the lane stands at the chart's start.
+    expect(at(0, { clock: undefined })).toEqual([2000, 1200]);
+
+    // The variants divide by the BPM and the hi-speed alone (`createDurationLanecoverProperty`).
+    const still = input({ chart, clock: { currentSeconds: 5, totalSeconds: 60 } });
+    for (let id = BEATORAJA_NUM.DURATION_LANECOVER_ON; id <= BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_OFF; id += 1)
+      expect(resolveBeatorajaPlayNumber(id, still)).toBe(id % 2 === 0 ? 2000 : 1200);
+  });
+
   it('reads 0 for a BPM or hi-speed that is not positive', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, input({ chart: { bpm: 0, minBPM: 0, maxBPM: 0 } }))).toBe(
       0,
     );
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION, input({ hiSpeed: 0 }))).toBe(0);
+    // beatoraja divides by it there: the infinity overflows its `(int)` cast to -1.
+    const covered = cover({ sudden: 0.5, suddenOn: true });
+    expect(variants(input({ chart: everyBPM(0), cover: covered }))).toEqual(fourTimes([0, 0, 0, 0]));
+    expect(variants(input({ hiSpeed: 0, cover: covered }))).toEqual(fourTimes([0, 0, 0, 0]));
   });
 });
 
@@ -115,7 +265,8 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
   it('reads the chart BPMs and #PLAYLEVEL', () => {
     const numbers = input({ chart: { ...chart, minBPM: 89.6, maxBPM: 240.4 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAXBPM, numbers)).toBe(240);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MINBPM, numbers)).toBe(90);
+    // beatoraja keeps the chart's BPMs as ints: 89.6 is 89.
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MINBPM, numbers)).toBe(89);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAINBPM, numbers)).toBe(150);
     // The main BPM falls back on the header BPM.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.MAINBPM, input({ chart: { ...chart, mainBPM: 0 } }))).toBe(120);
@@ -142,11 +293,12 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
   });
 
   it('times the play, the time left and the song from the engine clock', () => {
+    // The time left counts the 5 s a play goes on after its last note, and a second more: 190 + 5 - 125.5 + 1 = 70.5.
     const numbers = input({ clock: { currentSeconds: 125.5, totalSeconds: 190 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_MINUTE, numbers)).toBe(2);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_SECOND, numbers)).toBe(5);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_MINUTE, numbers)).toBe(1);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, numbers)).toBe(4);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, numbers)).toBe(10);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, numbers)).toBe(3);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_SECOND, numbers)).toBe(10);
     // Past the end the time left stays at 0; before the first frame everything reads 0.
@@ -197,6 +349,17 @@ describe('resolveBeatorajaPlayNumber — score rates', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE_AFTERDOT, odd)).toBe(33);
   });
 
+  it("reads the running EX score on 71, twice the chart's notes on 72, and the distance to the next rank on 154", () => {
+    const read = (numbers: ReturnType<typeof input>) =>
+      [71, 72, 154, 171].map((id) => resolveBeatorajaPlayNumber(id, numbers));
+    // 68 of 200 is 34 %, below the step at 12/27: 12/27 of the 80 points judged so far less 34 % of them is 8.3….
+    expect(read(input({ score }))).toEqual([68, 200, 9, 68]);
+    expect(read(input())).toEqual([0, 0, 0, 0]);
+    // 155 / 156 rate the EX score over every note, as 115 / 116.
+    const odd = input({ score: { ...score, total: 3, exScore: 5 } });
+    expect([155, 156].map((id) => resolveBeatorajaPlayNumber(id, odd))).toEqual([83, 33]);
+  });
+
   it('reads 100 % before the first note is judged and 0 before the engine reports a score', () => {
     const start = input({ score: { ...score, perfect: 0, great: 0, good: 0, exScore: 0 } });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE, start)).toBe(100);
@@ -206,26 +369,37 @@ describe('resolveBeatorajaPlayNumber — score rates', () => {
 });
 
 describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
-  it("reads each plate's combo at its latest judgment and the latest offset, truncated", () => {
-    const numbers = input({ plateCombos: [12, 0, 7], lastJudgeDeltaMs: -12.7, maxCombo: 40 });
+  it("reads each plate's combo and offset at its latest judgment, the offset truncated", () => {
+    const numbers = input({ plateCombos: [12, 0, 7], plateDeltasMs: [-12.7, 140.9, -0.4], maxCombo: 40 });
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_1P, numbers)).toBe(12);
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_2P, numbers)).toBe(0);
     expect(resolveBeatorajaPlayNumber(SYNTHETIC_NUM_JUDGE_COMBO_3P, numbers)).toBe(7);
     // An early press (a negative offset here) reads positive, as beatoraja's judge timing does.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_1P_OFFSET_MS, numbers)).toBe(12);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_1P_OFFSET_MS, input())).toBe(0);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_2P_OFFSET_MS, numbers)).toBe(-140);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGE_3P_OFFSET_MS, numbers)).toBe(0);
+    for (const id of [525, 526, 527]) expect(resolveBeatorajaPlayNumber(id, input())).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.BEST_MAXCOMBO, numbers)).toBe(40);
   });
 
-  it('reads 0 for the records and targets nothing feeds, and the score numbers through the shared table', () => {
+  it('reads 0 without a record, hides without a target, and the score numbers through the shared table', () => {
     for (const id of [
       BEATORAJA_NUM.BEST_SCORE,
-      BEATORAJA_NUM.PLAYCOUNT,
-      BEATORAJA_NUM.TARGET_SCORE,
-      BEATORAJA_NUM.DIFF_EXSCORE,
+      BEATORAJA_NUM.HIGHSCORE,
+      BEATORAJA_NUM.BEST_RATE,
       BEATORAJA_NUM.TOTALPLAYTIME_HOUR,
     ]) {
       expect(resolveBeatorajaPlayNumber(id, input())).toBe(0);
+    }
+    for (const id of [
+      BEATORAJA_NUM.TARGET_SCORE,
+      BEATORAJA_NUM.DIFF_EXSCORE,
+      BEATORAJA_NUM.TARGET_SCORE_RATE,
+      // The play counts and the miss count belong to the select and result screens.
+      BEATORAJA_NUM.PLAYCOUNT,
+      BEATORAJA_NUM.BEST_MISSCOUNT,
+    ]) {
+      expect(resolveBeatorajaPlayNumber(id, input())).toBeUndefined();
     }
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.COMBO, input({ combo: 9 }))).toBe(9);
     expect(resolveBeatorajaPlayNumber(99_999, input())).toBeUndefined();
@@ -238,7 +412,31 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
     // 455 / 600 = 75.83 %.
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, paced)).toBe(75);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE_AFTERDOT, paced)).toBe(83);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, input({ score }))).toBe(0);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TARGET_SCORE_RATE, input({ score }))).toBeUndefined();
+  });
+
+  it("reads each plate's own offset, the volumes and the chart's note kinds", () => {
+    const numbers = input({
+      plateDeltasMs: [-12.7, 0, 4],
+      volumes: { system: 1, key: 0.29, background: 0.5 },
+      chart: {
+        bpm: 130,
+        minBPM: 130,
+        maxBPM: 130,
+        noteBreakdown: { normal: 600, ln: 100, scratch: 70, bss: 7 },
+        density: {
+          peak: { whole: 21, afterDot: 4 },
+          end: { whole: 9, afterDot: 0 },
+          average: { whole: 6, afterDot: 5 },
+        },
+      },
+    });
+    const read = (id: number): number | undefined => resolveBeatorajaPlayNumber(id, numbers);
+    expect([525, 526, 527].map(read)).toEqual([12, 0, -4]);
+    // (int)(0.29f * 100) is 29 on beatoraja's floats, not the 28 a double gives.
+    expect([57, 58, 59].map(read)).toEqual([100, 29, 50]);
+    expect([350, 351, 352, 353, 360, 361, 364].map(read)).toEqual([600, 100, 70, 7, 21, 4, 6]);
+    expect(resolveBeatorajaPlayNumber(57, input())).toBeUndefined();
   });
 });
 

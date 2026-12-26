@@ -12,6 +12,7 @@ import {
   type JudgmentTiming,
   type PlayFrameInput,
   type PlayJudgeInput,
+  type PlayJudgment,
   type PlayScoreInput,
   type PlaySeekSnapshot,
   type ScoreHistorySample,
@@ -59,6 +60,11 @@ export interface PlayState {
   readonly scoreHistory: readonly ScoreHistorySample[];
   /** Every timed judgment, oldest first. */
   readonly judgeTimings: readonly JudgmentTiming[];
+  /**
+   * The judgment of every note so far, oldest first: beside the timed ones the autoplayed notes, but no empty POOR,
+   * which judges no note.
+   */
+  readonly judgments: readonly PlayJudgment[];
   readonly earlyLate: Readonly<Record<JudgmentKind, EarlyLateCount>>;
   /** The signed offset of the latest timed judgment; absent before the first. */
   readonly lastJudgeDeltaMs?: number;
@@ -95,6 +101,7 @@ export function createPlayState(init: PlayStateInit = {}): PlayState {
     gaugeHistory: seeded ? [{ progress: 0, value: gauge }] : [],
     scoreHistory: seeded ? [{ progress: 0, exScore: 0 }] : [],
     judgeTimings: [],
+    judgments: [],
     earlyLate: NO_EARLY_LATE,
     view: {
       hiSpeed: init.view?.hiSpeed ?? createHiSpeedState(),
@@ -209,6 +216,17 @@ function frameCourseCombo(
   return { combo: course.combo, maxCombo, stageCombo };
 }
 
+/** The judgment of a note a judgment stands for: none for a readout reset or a POOR that takes no note. */
+function noteJudgment(judge: PlayJudgeInput, seconds: number): PlayJudgment | undefined {
+  if (!isJudgmentKind(judge.judge) || judge.poor !== undefined) return undefined;
+  return {
+    judge: judge.judge,
+    seconds,
+    ...(judge.deltaMs !== undefined && Number.isFinite(judge.deltaMs) ? { deltaMs: judge.deltaMs } : {}),
+    ...(judge.channel !== undefined ? { channel: judge.channel } : {}),
+  };
+}
+
 function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, atMs: number): PlayState {
   // The engine publishes READY to reset its readouts; it is no judgment.
   if (judge.judge === 'READY') return state;
@@ -220,6 +238,8 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
     ...sample(state, seconds),
   };
   if (state.courseCombo !== undefined) next.courseCombo = reduceCourseCombo(state.courseCombo, combo);
+  const judgment = noteJudgment(judge, seconds);
+  if (judgment !== undefined) next.judgments = [...state.judgments, judgment];
   const deltaMs = judge.deltaMs;
   if (deltaMs !== undefined && Number.isFinite(deltaMs) && isJudgmentKind(judge.judge)) {
     const timing: JudgmentTiming = { atMs, deltaMs, judge: judge.judge };
@@ -240,14 +260,18 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
 function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
   // Every note judged GOOD or better and none BAD or POOR: the combo never broke, so it reached every note, even where
   // the engine published no combo for some of them (an autoplayed chord).
-  const judged = summary.perfect + summary.great + summary.good + summary.bad + summary.poor;
-  const fullCombo = summary.total > 0 && judged >= summary.total && summary.bad === 0 && summary.poor === 0;
-  if (summary.fullCombo === false || !fullCombo || state.maxCombo >= summary.total) return state;
-  const combo = Math.max(state.combo, summary.total);
+  const hits = summary.perfect + summary.great + summary.good;
+  const fullCombo =
+    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && summary.bad === 0 && summary.poor === 0);
+  // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
+  // more or fewer than its total.
+  const notes = summary.fullCombo === true ? hits : summary.total;
+  if (!fullCombo || state.maxCombo >= notes) return state;
+  const combo = Math.max(state.combo, notes);
   return {
     ...state,
     combo,
-    maxCombo: summary.total,
+    maxCombo: notes,
     ...(state.courseCombo !== undefined ? { courseCombo: reduceCourseCombo(state.courseCombo, combo) } : {}),
   };
 }
@@ -268,6 +292,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   const gaugeHistory: GaugeHistorySample[] = startGauge !== undefined ? [{ progress: 0, value: startGauge }] : [];
   const scoreHistory: ScoreHistorySample[] = startGauge !== undefined ? [{ progress: 0, exScore: 0 }] : [];
   const judgeTimings: JudgmentTiming[] = [];
+  const judgments: PlayJudgment[] = [];
   const earlyLate: Record<JudgmentKind, EarlyLateCount> = { ...NO_EARLY_LATE };
   let lastJudgeDeltaMs: number | undefined;
   let gaugeValue = startGauge ?? 0;
@@ -278,6 +303,8 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     const progress = playProgress(state, judgment.seconds);
     gaugeHistory.push({ progress, value: gaugeValue });
     scoreHistory.push({ progress, exScore: judgment.exScore });
+    const ofNote = noteJudgment(judgment, judgment.seconds);
+    if (ofNote !== undefined) judgments.push(ofNote);
     const deltaMs = judgment.deltaMs;
     if (deltaMs === undefined || !Number.isFinite(deltaMs) || !isJudgmentKind(judgment.judge)) continue;
     const timing: JudgmentTiming = {
@@ -318,6 +345,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     gaugeHistory,
     scoreHistory,
     judgeTimings,
+    judgments,
     earlyLate,
     ...(lastJudgeDeltaMs !== undefined ? { lastJudgeDeltaMs } : {}),
   };

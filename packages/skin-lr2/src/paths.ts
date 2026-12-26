@@ -9,7 +9,7 @@ export type LR2SkinKind = 'play' | 'select' | 'result' | 'decide' | 'courseResul
  * `play_N.lr2skin` variant hint for the play-skin loader. `7-battle` / `5-battle` are LR2's BATTLE play skins
  * (`#INFORMATION` types 12 / 13), which LR2 plays a two-player BATTLE on.
  */
-export type LR2PlayVariant = '5' | '7' | '9' | '10' | '14' | '7-battle' | '5-battle';
+export type LR2PlayVariant = '5' | '7' | '9' | '10' | '14' | 'fp' | '7-battle' | '5-battle';
 
 /** The play variants of LR2's BATTLE play skins. */
 export function isLR2BattlePlayVariant(variant: LR2PlayVariant | undefined): variant is '7-battle' | '5-battle' {
@@ -39,6 +39,7 @@ export const LR2_SKIN_INFORMATION_TYPE = {
   PLAY_14KEYS: 2,
   PLAY_10KEYS: 3,
   PLAY_9KEYS: 4,
+  PLAY_FOOTPEDAL: 19,
   MUSIC_SELECT: 5,
   DECIDE: 6,
   RESULT: 7,
@@ -58,7 +59,7 @@ export type LR2SkinInformationType = (typeof LR2_SKIN_INFORMATION_TYPE)[keyof ty
  * for variant-aware play-skin scoring).
  */
 export function informationTypeToKind(type: number): LR2SkinKind | undefined {
-  if ((type >= 0 && type <= 4) || type === 12 || type === 13) return 'play';
+  if ((type >= 0 && type <= 4) || type === 12 || type === 13 || type === 19) return 'play';
   if (type === 5) return 'select';
   if (type === 6) return 'decide';
   if (type === 7) return 'result';
@@ -76,6 +77,8 @@ export function informationTypeToPlayVariant(type: number): LR2PlayVariant | und
       return '7';
     case LR2_SKIN_INFORMATION_TYPE.PLAY_5KEYS:
       return '5';
+    case LR2_SKIN_INFORMATION_TYPE.PLAY_FOOTPEDAL:
+      return 'fp';
     case LR2_SKIN_INFORMATION_TYPE.PLAY_9KEYS:
       return '9';
     case LR2_SKIN_INFORMATION_TYPE.PLAY_10KEYS:
@@ -214,6 +217,7 @@ export function scoreSkinPath(
   const declaredVariant = options.type === undefined ? undefined : informationTypeToPlayVariant(options.type);
   // A BATTLE play skin is only ever the BATTLE one (a 5KEY BATTLE takes the 7KEY one as LR2's SetFirstSkin_5kb does);
   // the host loads a BATTLE variant only when the theme declares one.
+  if (options.variant === 'fp' || declaredVariant === 'fp') return options.variant === declaredVariant ? -1 : 100;
   if (isLR2BattlePlayVariant(options.variant) || isLR2BattlePlayVariant(declaredVariant)) {
     if (declaredVariant === options.variant) return -1;
     if (options.variant === '5-battle' && declaredVariant === '7-battle') return 0;

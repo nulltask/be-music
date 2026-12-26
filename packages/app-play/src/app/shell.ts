@@ -11,6 +11,7 @@ import {
   FullscreenEscapeLock,
   getFullscreenElement,
   type KeyboardLockNavigatorLike,
+  PhoneTapFullscreen,
   playerFullscreenElement,
   shouldCaptureFullscreenEscape,
   toggleFullscreen,
@@ -149,37 +150,46 @@ export class PlayerShell {
     let lastPointerType = 'mouse';
     let previousPressHandled = false;
     let lastPressHandled = false;
-    let autoFullscreenTried = false;
+    const phoneTap = new PhoneTapFullscreen(this.deviceProfile.phone);
     stage.addEventListener('pointerdown', (event) => {
       lastPointerType = event.pointerType;
       if (event.isPrimary && event.button === 0) {
         previousPressHandled = lastPressHandled;
         lastPressHandled = event.defaultPrevented;
+        phoneTap.press({
+          pointerType: event.pointerType,
+          onDropCard: event.target instanceof Element && event.target.closest('.drop-card') !== null,
+          inGameplay: this.elements.shell.classList.contains('in-gameplay'),
+        });
       }
-      // A phone gives the stage the whole screen on the first tap: the browser bars eat a large share of a landscape
-      // phone's height, and the stage is fitted to that height. The play surface (`#main`) goes fullscreen. It holds
-      // the Options dialog, and the site header and the site footer sit outside it. Once only, so leaving fullscreen
-      // sticks. iPhone Safari has no element fullscreen and simply stays windowed.
-      if (this.deviceProfile.phone && event.pointerType === 'touch' && !autoFullscreenTried) {
-        autoFullscreenTried = true;
-        void enterTouchFullscreen(playerFullscreenElement(document));
-      }
+    });
+    // A phone gives the stage the whole screen on the first tap: the browser bars eat a large share of a landscape
+    // phone's height, and the stage is fitted to that height. The play surface (`#main`) goes fullscreen. It holds the
+    // Options dialog, and the site header and the site footer sit outside it. iPhone Safari has no element fullscreen
+    // and simply stays windowed.
+    stage.addEventListener('click', () => {
+      if (phoneTap.tap()) void enterTouchFullscreen(playerFullscreenElement(document));
     });
     stage.addEventListener('dblclick', (event) => {
       if (!isStageBackground(event.target) || previousPressHandled || lastPressHandled) return;
       event.preventDefault();
       // Double taps are lane presses during play, not a fullscreen toggle.
       if (lastPointerType !== 'mouse' && this.elements.shell.classList.contains('in-gameplay')) return;
+      if (phoneTap.ownsDoubleTap()) return;
       void toggleFullscreen(playerFullscreenElement(document));
     });
     // Every way in or out of fullscreen (double-click, the Options dialog toggle, the phone's first tap, the browser's own
-    // exit) fires `fullscreenchange`, so the lock follows it from here.
+    // exit) fires `fullscreenchange`, so the lock and the phone's tap follow it from here.
     const escapeLock = new FullscreenEscapeLock(navigator as KeyboardLockNavigatorLike, (error) =>
       fullscreenLog.debug('Escape key lock refused', error),
     );
-    const syncEscapeLock = (): void => void escapeLock.sync(getFullscreenElement() !== null);
-    document.addEventListener('fullscreenchange', syncEscapeLock);
-    document.addEventListener('webkitfullscreenchange', syncEscapeLock);
+    const onFullscreenChange = (): void => {
+      const fullscreen = getFullscreenElement() !== null;
+      if (fullscreen) phoneTap.noteEntered();
+      void escapeLock.sync(fullscreen);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
     window.addEventListener(
       'keydown',
       (event) => {

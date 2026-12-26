@@ -161,7 +161,7 @@
       "1400.000 BAD combo=0 ch=12 delta=-608 gauge=42.666666",
       "1516.667 PERFECT combo=1 ch=11 delta=0 gauge=69.333332",
       "2376.667 BAD combo=0 ch=16 delta=-125 gauge=65.333332",
-      "2610.000 POOR combo=0 ch=14 delta=110 gauge=59.333332",
+      "2610.000 POOR combo=0 ch=14 delta=100.001 gauge=59.333332",
       "3600.000 GOOD combo=1 ch=15 delta=100 gauge=72.666665"
     ],
     "ui": [
@@ -188,7 +188,7 @@
       "2010.000 long-note-start 16 beat=4 mode=ln",
       "2376.667 long-note-end 16 outcome=dropped",
       "2376.667 release-lane 16",
-      "2610.000 trigger-poor-bga seconds=2.61",
+      "2610.000 trigger-poor-bga seconds=2.600001",
       "3600.000 flash-lane 15",
       "3600.000 flash-lane 15",
       "3600.000 clear-poor-bga"

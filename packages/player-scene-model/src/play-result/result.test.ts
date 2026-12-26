@@ -73,7 +73,16 @@ describe('playResultFromPlayState', () => {
     ]);
     expect(result.scoreHistory.at(-1)).toEqual({ progress: 0.9, exScore: 7 });
     expect(result.judgeTimings).toHaveLength(2);
+    expect(result.judgments?.map(({ seconds }) => seconds)).toEqual([10, 60]);
+    expect(result.judgeWindows).toBeUndefined();
     expect(result.earlyLate?.PERFECT).toEqual({ early: 1, late: 1 });
+  });
+
+  test('keeps the judge windows the play was judged by', () => {
+    const window = { earlyMs: 21, lateMs: 21 };
+    const judgeWindows = { perfect: window, great: window, good: window, bad: window };
+    const result = playResultFromPlayState(played(), { chart: chartEntry, score, seconds: 90, judgeWindows });
+    expect(result.judgeWindows).toBe(judgeWindows);
   });
 
   test('shows an LR2 full combo as cleared even when the physical gauge is below its border', () => {
@@ -103,6 +112,13 @@ describe('playResultFromPlayState', () => {
     expect(playResultFromPlayState(played(frame(7, 40)), { chart: chartEntry, score, seconds: 100 }).lamp).toBe(
       'FAILED',
     );
+  });
+
+  test('keeps the scroll modifier the play ran with, and none for a play without one', () => {
+    const facts = { chart: chartEntry, score, seconds: 100 };
+    expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'REMOVE' }).scrollModifier).toBe('REMOVE');
+    expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'OFF' })).not.toHaveProperty('scrollModifier');
+    expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifier');
   });
 
   test('carries the run and the course a stage belongs to, and the play time apart from the chart time', () => {

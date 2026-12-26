@@ -1,8 +1,7 @@
 import { LR2_GAUGE_TYPES, gaugePickType } from '@be-music/player-engine/ruleset';
 /**
- * The LR2 family's select view: an LR2 select skin's `#SRC_*` / `#DST_*` frame, its bar list (`#SRC_BAR_BODY` slots
- * around `#BAR_CENTER`, drawn by `select-bars.ts`), buttons, panels, sliders, numbers, texts and mouse cursor, over the
- * select session's frames.
+ * The LR2 family's select view: an LR2 select skin's `#SRC_*` / `#DST_*` elements and its bar list (`select-bars.ts`),
+ * drawn in the order the skin declares them, over the select session's frames.
  * The skin's ops, numbers, texts, button cells and sliders come from `resolveLR2SelectState`, its buttons' actions from
  * `resolveLR2SelectButton` / `resolveLR2CourseMakerAction`, and its timers from `resolveLR2SelectTimers`, started by
  * what the frames report (the screen's entry, cursor moves, option panels, the course being made). The LR2 ids stay in
@@ -10,19 +9,15 @@ import { LR2_GAUGE_TYPES, gaugePickType } from '@be-music/player-engine/ruleset'
  */
 
 import type { BeMusicSelectLayout } from '@be-music/player-skin-sdk';
-import { Color, Container, Graphics, Sprite, Texture } from 'pixi.js';
-import type {
-  LR2ButtonElement,
-  LR2DestinationRect,
-  LR2ImageElement,
-  LR2ImageRect,
-  LR2MouseCursorElement,
-  LR2NumberElement,
-  LR2OnMouseElement,
-  LR2Skin,
-  LR2SliderElement,
-  LR2SpecialGraphic,
-  LR2TextElement,
+import { Color, Container, Graphics, type Sprite, type Texture } from 'pixi.js';
+import {
+  loadedLR2Skin,
+  type LR2ButtonElement,
+  type LR2DestinationRect,
+  type LR2ImageRect,
+  type LR2OnMouseElement,
+  type LR2Skin,
+  type LR2SpecialGraphic,
 } from '@be-music/skin-lr2';
 import { LR2_TEXT, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
@@ -34,14 +29,13 @@ import {
   resolveLR2SelectButton,
   resolveLR2SelectState,
   resolveLR2SelectTimers,
-  type LR2Clock,
   type LR2SelectState,
   type LR2TimerUpdate,
 } from '@be-music/skin-lr2/state';
 import { HS_FIX_CYCLE, nextChoice, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import { COURSE_NAME_PROMPT } from '../../collection/course-maker.ts';
-import { hasReadtextForChart } from '../../collection/readtext.ts';
+import { resolveSceneChartFacts, type SceneChartFacts } from '../../collection/chart-facts.ts';
 import { resolveChartBPMRange } from '../../chart/bpm-range.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
@@ -58,29 +52,33 @@ import { PerfTracker } from '../shared/perf.ts';
 import { disposeChildren } from '../../stage/pixi-utils.ts';
 import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import type { LR2DestinationElement } from '../../skin/lr2/keyframes.ts';
+import { createLR2CellSprite, normalizeRect, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
 import {
-  applyDestinationToSprite,
-  containerSpriteSink,
-  createCroppedTexture,
-  evaluateElementDestination,
-  makeLR2SliderSprite,
-  makeLR2StaticImageSprite,
-  normalizeRect,
-  pickAnimatedCell,
-  renderNumberElement,
-} from '../../skin/lr2/render.ts';
-import { isDestinationVisible, makeLR2TextSprite } from '../../skin/lr2/scene-render.ts';
+  listLR2SceneElements,
+  resolveLR2SceneDestination,
+  toLR2SceneElements,
+  type LR2SceneElement,
+} from '../../skin/lr2/scene-elements.ts';
 import {
   collectSelectSkinTexturePaths,
   LR2ChartGraphicTextureStore,
   LR2SkinTextureStore,
-  resolveSolidSpecialGraphicTexture,
 } from '../../skin/lr2/scene-textures.ts';
 import { renderEmptyStateHint } from '../built-in/select-empty-hint.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from '../shared/select-pointer.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
-import { clampSlot, renderLR2SelectBars, wrapIndex, type LR2SelectBarsContext } from './select-bars.ts';
+import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
+import { beatorajaButtonIntents, SelectIds, withBeatorajaIds } from './dialect-state.ts';
+import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import {
+  evaluateLR2BarSlot,
+  listLR2SelectBarElements,
+  resolveLR2SelectBars,
+  type LR2SelectBar,
+  type LR2SelectBarsContext,
+} from './select-bars.ts';
 
 /**
  * The song-list window a pulled list settles by: the geometry of the built-in select list the LR2 select has always
@@ -92,18 +90,18 @@ const log = logger('select');
 
 const BG = new Color('#050912');
 
-/**
- * One entry of the skin's chrome, in its declaration order across kinds (`#SRC_IMAGE`, `#SRC_NUMBER`, `#SRC_TEXT`,
- * `#SRC_BUTTON`, `#SRC_ONMOUSE`, `#SRC_SLIDER`): LR2 paints a later declaration on top. `layerIsForeground` caches
- * whether it was declared after the bar list.
- */
-type SortedSelectChromeEntry =
-  | { kind: 'image'; order: number; layerIsForeground: boolean; element: LR2ImageElement }
-  | { kind: 'number'; order: number; layerIsForeground: boolean; element: LR2NumberElement }
-  | { kind: 'text'; order: number; layerIsForeground: boolean; element: LR2TextElement }
-  | { kind: 'button'; order: number; layerIsForeground: boolean; element: LR2ButtonElement }
-  | { kind: 'onMouse'; order: number; layerIsForeground: boolean; element: LR2OnMouseElement }
-  | { kind: 'slider'; order: number; layerIsForeground: boolean; element: LR2SliderElement };
+/** How long LR2 shows the skin's mouse cursor after the pointer last moved, and how long it then fades. */
+const MOUSE_CURSOR_SHOWN_MS = 10_000;
+const MOUSE_CURSOR_FADE_MS = 500;
+
+/** What the select elements read on one frame. */
+interface LR2SelectContext extends LR2SelectBarsContext {
+  readonly state: LR2SelectState;
+  /** The pointer in design pixels, while it is on the canvas. */
+  readonly pointer: { readonly x: number; readonly y: number } | undefined;
+  /** The opacity of the skin's mouse cursor. */
+  readonly mouseCursorAlpha: number;
+}
 
 const NO_ENTRIES: readonly LibraryEntry[] = [];
 const EMPTY_LIBRARY: BrowserChartCollection = { sources: [], charts: [], errors: [] };
@@ -120,16 +118,10 @@ export class LR2SelectView implements SelectView {
   private readonly designClipMask = new Graphics();
   private readonly viewportBackground = new Graphics();
   private readonly background = new Graphics();
-  /** The skin's chrome declared before the bar list. Cleared every frame. */
+  /** The skin's elements and its bar list. Cleared every frame. */
   private readonly skinLayer: Container = new Container();
-  /** The bar list. Slides by {@link listScrollOffset} after a cursor move. */
-  private readonly listLayer: Container = new Container();
-  /** The skin's chrome declared after the bar list (e.g. the list's scroll slider), on top of it. */
-  private readonly skinForegroundLayer: Container = new Container();
   private readonly readme: SelectReadmeDialog = new SelectReadmeDialog();
   private readonly pointer: SelectPointer;
-  /** What the bar list reads and draws into ({@link renderLR2SelectBars}). */
-  private readonly bars: LR2SelectBarsContext;
   /** Per-frame timing, logged every second with `?perf` or `globalThis.__BE_MUSIC_PERF__ = true`. */
   private readonly perf: PerfTracker = new PerfTracker('select');
   private kit: LR2Kit;
@@ -146,15 +138,26 @@ export class LR2SelectView implements SelectView {
   private enteredAtMs = Number.NaN;
   /**
    * When each LR2 timer the screen drives last started, on the frame clock: 0 at the entry, 10-13 on cursor moves,
-   * 21-29 / 31-39 as the option panels open and close, 17 / 18 as a course starts and stops being made. A missing one
+   * 21-29 / 31-39 as the option panels open and close, 15 / 16 as the text file does, 17 / 18 as a course starts and
+   * stops being made. A missing one
    * has not started (elapsed 0, inactive); starting one again replays the keyframes anchored to it.
    */
   private readonly timerStartedAt = new Map<number, number>();
   /** Whether a course was being made at the last frame, to start timer 17 / 18 as making starts and ends. */
   private makingCourse = false;
+  /** Whether the text file was shown at the last frame, to start timer 15 / 16 as it opens and closes. */
+  private readingText = false;
+  private readonly frameRate = new LR2FrameRate();
+  /** beatoraja's ids, for a skin of its LR2 dialect. */
+  private beatorajaIds: SelectIds | undefined;
+  private dialectCharts: LR2DialectCharts | undefined;
+  /** What {@link chartFacts} resolved last, and what for: the frames of one revision show the same. */
+  private chartFactsCache:
+    | { readonly chart: LibraryChart; readonly revision: number; readonly facts: SceneChartFacts }
+    | undefined;
   /**
-   * The bar list's slide after a cursor move, in design pixels: the bars stay where they were (`+slot` for a step
-   * down) and ease back to their places over a few frames.
+   * How far the bar list still is from the cursor after a move, in bars: the bars stay where they were (`+1` for a step
+   * down) and ease to their places over a few frames.
    */
   private listScrollOffset = 0;
   private lastScrollUpdate = 0;
@@ -167,9 +170,10 @@ export class LR2SelectView implements SelectView {
   /** The pointer in design pixels, `-1` while it is off the canvas (`#SRC_ONMOUSE`, `#SRC_MOUSECURSOR`). */
   private mouseX = -1;
   private mouseY = -1;
-  /** The skin's chrome in declaration order, built once per skin ({@link ensureSortedChromeEntries}). */
-  private sortedChromeEntries: SortedSelectChromeEntry[] = [];
-  private sortedChromeSkinRef: LR2Skin | undefined;
+  /** When the pointer last moved, on the frame clock. */
+  private mouseMovedAt = Number.NEGATIVE_INFINITY;
+  /** The skin's elements and bar list in the order it declares them, built once per skin. */
+  private elements: readonly LR2SceneElement<LR2SelectContext>[] | undefined;
   /** The skin's images, loaded on the first attach; a frame skips what is still loading. */
   private readonly skinTextures = new LR2SkinTextureStore();
   /** The skin's `#LR2FONT` fonts by index, once loaded; text draws with a system font until then. */
@@ -180,7 +184,11 @@ export class LR2SelectView implements SelectView {
   public constructor(kit: LR2Kit) {
     this.kit = kit;
     this.pointer = new SelectPointer(LR2SelectView.createPointerContext(this));
-    this.bars = LR2SelectView.createBarsContext(this);
+  }
+
+  /** Whether the view draws `skin`, whatever state it was read for. */
+  public drawsSkin(skin: LR2Skin): boolean {
+    return loadedLR2Skin(skin) === loadedLR2Skin(this.kit.skin);
   }
 
   /** Takes another LR2 select skin: its images and fonts load again, and the next frame draws with it. */
@@ -189,8 +197,10 @@ export class LR2SelectView implements SelectView {
     this.kit = kit;
     this.skinTextures.clear();
     this.bitmapFonts = new Map();
-    this.sortedChromeSkinRef = undefined;
-    this.sortedChromeEntries = [];
+    this.elements = undefined;
+    this.beatorajaIds = undefined;
+    this.dialectCharts?.destroy();
+    this.dialectCharts = undefined;
     if (this.built) this.loadSkin(kit.skin);
   }
 
@@ -244,6 +254,7 @@ export class LR2SelectView implements SelectView {
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
+    this.dialectCharts?.destroy();
     try {
       this.skinTextures.dispose();
       this.chartGraphicTextures.dispose();
@@ -291,7 +302,6 @@ export class LR2SelectView implements SelectView {
     this.perf.time('render', () => this.render(frame));
     const report = this.perf.endFrame(() => ({
       skin: this.skinLayer.children.length,
-      list: this.listLayer.children.length,
       charts: frame.library.charts.length,
     }));
     if (report) log.debug('perf', report);
@@ -354,19 +364,9 @@ export class LR2SelectView implements SelectView {
     this.viewportBackground.label = 'select/viewport-bg';
     this.background.label = 'select/background';
     this.skinLayer.label = 'select/skin';
-    this.listLayer.label = 'select/list';
-    this.skinForegroundLayer.label = 'select/skin-fg';
     this.designClipMask.label = 'select/design-clip';
     this.root.addChild(this.viewportBackground, this.designRoot);
-    // Back to front: the background, the chrome declared before the bars, the bars, the chrome declared after them,
-    // the clip. An LR2 option panel is chrome gated by its `panel` field, not a layer of its own.
-    this.designRoot.addChild(
-      this.background,
-      this.skinLayer,
-      this.listLayer,
-      this.skinForegroundLayer,
-      this.designClipMask,
-    );
+    this.designRoot.addChild(this.background, this.skinLayer, this.designClipMask);
     this.designRoot.mask = this.designClipMask;
   }
 
@@ -404,9 +404,8 @@ export class LR2SelectView implements SelectView {
       this.cachedDesignHeight = skin.height;
     }
     // The skin's sprites are built anew every frame; `disposeChildren` frees what Pixi keeps for the old ones.
+    this.dialectCharts?.release();
     disposeChildren(this.skinLayer);
-    disposeChildren(this.listLayer);
-    disposeChildren(this.skinForegroundLayer);
     // The slide eases back with a time constant of about 80 ms, frame-rate independent; steps in quick succession add
     // onto what is left of it.
     if (this.lastScrollUpdate === 0) this.lastScrollUpdate = this.nowMs;
@@ -414,15 +413,18 @@ export class LR2SelectView implements SelectView {
     this.lastScrollUpdate = this.nowMs;
     if (this.listScrollOffset !== 0) {
       this.listScrollOffset *= Math.exp(-dt / 80);
-      if (Math.abs(this.listScrollOffset) < 0.5) this.listScrollOffset = 0;
+      if (Math.abs(this.listScrollOffset) < 0.01) {
+        this.listScrollOffset = 0;
+        this.applyLR2Timers(resolveLR2SelectTimers({ kind: 'list-stop', at: this.nowMs }));
+      }
     }
-    this.listLayer.y = this.listScrollOffset;
     this.syncCourseMakerTimers(frame);
+    this.syncReadTextTimers(frame);
     // The state is resolved once per frame for every element: its ops reflect the focused chart's features (long
     // notes, BPM changes, BACKBMP, …) onto the frame's static elements, which LR2 skins gate with ops 70-195.
+    this.frameRate.tick(frame.clock.nowMs);
     const state = this.perf.time('computeOps', () => this.computeState(skin, frame));
-    this.perf.time('renderSkinFrame', () => this.renderSkinFrame(skin, state));
-    this.perf.time('renderSkinBars', () => renderLR2SelectBars(this.bars, skin, state.ops));
+    this.perf.time('renderSkinFrame', () => this.renderSkinFrame(skin, frame, state));
     // With nothing loaded, a hint over the skin says what to drop.
     if (frame.library.charts.length === 0) {
       renderEmptyStateHint({ skinLayer: this.skinLayer, collection: frame.library }, skin.width, skin.height);
@@ -437,19 +439,16 @@ export class LR2SelectView implements SelectView {
   private computeState(skin: LR2Skin, frame: SelectFrame): LR2SelectState {
     const focused = frame.entries[frame.cursor];
     const chartEntry = focused?.kind === 'chart' ? focused.chart : undefined;
+    const courseRecord = focused?.kind === 'course' ? frame.records.course(focused.course) : undefined;
     const maker = frame.courseMaker;
-    return resolveLR2SelectState({
+    const state = resolveLR2SelectState({
       ...(focused !== undefined ? { focused } : {}),
       options: frame.playOptions,
-      record:
-        focused?.kind === 'chart'
-          ? { lamp: frame.records.chart(focused.chart)?.lamp }
-          : focused?.kind === 'course'
-            ? { lamp: frame.records.course(focused.course)?.lamp }
-            : {},
+      ...(chartEntry !== undefined ? this.chartFacts(frame, chartEntry) : {}),
+      ...(courseRecord !== undefined ? { record: courseRecord } : {}),
       openPanels: frame.panel !== undefined ? [frame.panel] : [],
-      customOps: skin.customOptions.map((option) => option.defaultOp),
-      readme: chartEntry !== undefined && hasReadtextForChart(frame.library, chartEntry),
+      customOps: skin.customOps,
+      ...(frame.playerName !== undefined ? { playerName: frame.playerName } : {}),
       ...(chartEntry !== undefined ? { bpmRange: resolveChartBPMRange(chartEntry.chart) } : {}),
       // The search word is the typed query, left to the host's field while the player types in it.
       searchText: frame.searchEditing ? '' : frame.browse.searchText,
@@ -465,9 +464,27 @@ export class LR2SelectView implements SelectView {
           }
         : {}),
       clock: lr2ClockNow(),
-      // The view samples no frame rate of its own; 60 rather than a blank panel.
-      fps: 60,
+      fps: this.frameRate.value,
     });
+    if (skin.dialect !== 'beatoraja') return state;
+    this.beatorajaIds ??= new SelectIds(skin);
+    this.dialectCharts ??= new LR2DialectCharts(this.beatorajaIds.charts);
+    return withBeatorajaIds(state, this.beatorajaIds.read(frame));
+  }
+
+  /**
+   * What the player and the library have on `chart`, resolved once per change of the frame: listing its folder and
+   * looking for its text file walk the library.
+   */
+  private chartFacts(frame: SelectFrame, chart: LibraryChart): SceneChartFacts {
+    const cached = this.chartFactsCache;
+    if (cached?.chart === chart && cached.revision === frame.revision) return cached.facts;
+    const facts = resolveSceneChartFacts(frame.library, chart, {
+      recordOf: (each) => frame.records.chart(each),
+      replayExists: frame.replaySlots?.exists.includes(true) ?? false,
+    });
+    this.chartFactsCache = { chart, revision: frame.revision, facts };
+    return facts;
   }
 
   // ---------------------------------------------------------------------------------------------------------------------
@@ -498,7 +515,7 @@ export class LR2SelectView implements SelectView {
    */
   private noteCursorChange(delta: number, atMs: number): void {
     this.applyLR2Timers(resolveLR2SelectTimers({ kind: 'cursor', delta, at: atMs }));
-    this.listScrollOffset += delta * this.estimateSlotHeight();
+    this.listScrollOffset += delta;
   }
 
   /** Starts LR2's timer 17 when making a course begins (OpenLR2 L12151) and timer 18 when it ends (L11067, L11090). */
@@ -509,44 +526,36 @@ export class LR2SelectView implements SelectView {
     this.applyLR2Timers(resolveLR2SelectTimers({ kind: 'course-making', making, at: this.nowMs }));
   }
 
-  /**
-   * The DST of an element at this moment: its keyframes interpolated by the time since their timer started, or its
-   * one destination.
-   */
-  private evaluateElementDst(element: {
-    destination: LR2DestinationRect;
-    keyframes: LR2DestinationRect[];
-  }): LR2DestinationRect {
-    return evaluateElementDestination(element, (timer) => this.elapsedSinceTimer(timer));
+  /** Starts LR2's timer 15 when the text file opens and timer 16 when it closes. */
+  private syncReadTextTimers(frame: SelectFrame): void {
+    const open = frame.readText !== undefined;
+    if (open === this.readingText) return;
+    this.readingText = open;
+    this.applyLR2Timers(resolveLR2SelectTimers({ kind: 'read-text', open, at: this.nowMs }));
   }
 
   /** How long ago `timer` started, in ms, or 0 when it has not; timer 1 starts `#STARTINPUT` after the entry. */
-  private elapsedSinceTimer(timer: number): number {
+  private readonly elapsedSinceTimer = (timer: number): number => {
     if (timer === LR2_TIMER.START_INPUT) {
       return Math.max(0, this.nowMs - (this.enteredAtMs + (this.kit.skin.timing.startInput ?? 0)));
     }
     const startedAt = this.timerStartedAt.get(timer);
     return startedAt === undefined ? 0 : Math.max(0, this.nowMs - startedAt);
-  }
+  };
 
   /**
    * Whether `timer` runs, so the elements anchored to it draw (`isDestinationVisible`): timer 0 always, timer 1 after
-   * `#STARTINPUT`, the list timers (10-13) once started, a panel's open timer (21-29) while it is open, its close timer
-   * (31-39) once started, and the course-maker timers (17 / 18) once started. The play timers never run here. An
-   * arrow, so it can be handed to the free helpers.
+   * `#STARTINPUT`, a panel's open timer (21-29) while it is open, and any other from when the screen starts it
+   * (`resolveLR2SelectTimers`) until it stops it. The play timers never run here. An arrow, so it can be handed to the
+   * free helpers.
    */
   private readonly timerActive = (timer: number): boolean => {
     if (timer === LR2_TIMER.SCENE_START) return true;
     if (timer === LR2_TIMER.START_INPUT) return this.nowMs - this.enteredAtMs >= (this.kit.skin.timing.startInput ?? 0);
-    if (timer >= LR2_TIMER.SONG_BAR_MOVE && timer <= LR2_TIMER.SONG_BAR_DOWN) return this.timerStartedAt.has(timer);
     if (timer >= LR2_TIMER.PANEL1_OPEN && timer <= LR2_TIMER.PANEL9_OPEN) {
       return this.frame?.panel === timer - LR2_TIMER.PANEL1_OPEN + 1;
     }
-    if (timer >= LR2_TIMER.PANEL1_CLOSE && timer <= LR2_TIMER.PANEL9_CLOSE) return this.timerStartedAt.has(timer);
-    if (timer === LR2_TIMER.COURSE_MAKING_START || timer === LR2_TIMER.COURSE_MAKING_END) {
-      return this.timerStartedAt.has(timer);
-    }
-    return false;
+    return this.timerStartedAt.has(timer);
   };
 
   // ---------------------------------------------------------------------------------------------------------------------
@@ -566,28 +575,6 @@ export class LR2SelectView implements SelectView {
       .catch((error: unknown) => log.warn('skin fonts failed to load', error));
   }
 
-  /**
-   * The vertical pitch between bar slots, for a one-bar slide: the median gap between adjacent slots, as the LR2
-   * default skins put the center slot at a different gap from the evenly spaced others.
-   */
-  private estimateSlotHeight(): number {
-    const ys: number[] = [];
-    for (const slot of this.kit.skin.barLayout.slots) {
-      const dst = slot.off ?? slot.on;
-      if (dst) ys.push(dst.y);
-    }
-    ys.sort((left, right) => left - right);
-    if (ys.length < 2) return 30;
-    const deltas: number[] = [];
-    for (let index = 1; index < ys.length; index += 1) {
-      const dy = Math.abs(ys[index]! - ys[index - 1]!);
-      if (dy > 0) deltas.push(dy);
-    }
-    if (deltas.length === 0) return 30;
-    deltas.sort((left, right) => left - right);
-    return deltas[Math.floor(deltas.length / 2)]!;
-  }
-
   // ---------------------------------------------------------------------------------------------------------------------
   // Pointer
   // ---------------------------------------------------------------------------------------------------------------------
@@ -601,12 +588,12 @@ export class LR2SelectView implements SelectView {
     const skin = this.kit.skin;
     const frame = this.frame;
     if (frame === undefined) return undefined;
-    const ops = this.computeState(skin, frame).ops;
+    const state = this.computeState(skin, frame);
     const isDefaultTheme = skin.width === 1280 && skin.height === 720;
     for (const text of skin.texts) {
       if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
-      const dst = this.evaluateElementDst(text);
-      if (!isDestinationVisible(dst, ops, this.timerActive)) continue;
+      const dst = this.destinationOf(state, text);
+      if (dst === undefined) continue;
       const rect = normalizeRect(dst);
       const width = rect.w >= 40 ? rect.w : isDefaultTheme ? Math.max(40, 920 - rect.x) : 320;
       return { x: rect.x, y: rect.y, width, height: Math.max(rect.h, 16) };
@@ -622,19 +609,20 @@ export class LR2SelectView implements SelectView {
   private handlePointerDown(x: number, y: number): void {
     const skin = this.kit.skin;
     if (this.frame === undefined || this.handleSkinHitTest(skin, x, y)) return;
-    const layout = skin.barLayout;
-    const center = clampSlot(layout.center, layout.slots.length);
-    const available = layout.available > 0 ? layout.available : layout.slots.length;
-    for (const slot of layout.slots.slice(0, available)) {
-      const dst = slot.off ?? slot.on;
-      if (!dst || !containsPoint(dst, x, y)) continue;
-      const offset = slot.index - center;
-      const target = wrapIndex(this.cursor + offset, this.entries.length);
-      if (target === undefined) return;
-      if (target !== this.cursor) this.emit?.({ type: 'browse', command: { type: 'move', delta: offset } });
-      this.emit?.({ type: 'activate' });
+    const { available, center } = skin.barLayout;
+    const bar = this.resolveBars(this.computeState(skin, this.frame)).find((each) =>
+      containsPoint(each.restRect, x, y),
+    );
+    if (bar?.entryIndex === undefined) return;
+    // A slot outside `#BAR_AVAILABLE` scrolls the list, twice as far as it lies from the range.
+    const outside =
+      available === undefined ? 0 : Math.min(0, bar.slot - available.from) + Math.max(0, bar.slot - available.to);
+    if (outside !== 0) {
+      this.emit?.({ type: 'browse', command: { type: 'move', delta: outside * 2 } });
       return;
     }
+    if (bar.slot !== center) this.emit?.({ type: 'browse', command: { type: 'move', delta: bar.slot - center } });
+    this.emit?.({ type: 'activate' });
   }
 
   /**
@@ -644,17 +632,17 @@ export class LR2SelectView implements SelectView {
    * during a slide-in hits what the player sees). Returns whether the click was taken.
    */
   private handleSkinHitTest(skin: LR2Skin, x: number, y: number): boolean {
-    const ops = this.computeState(skin, this.frame!).ops;
+    const state = this.computeState(skin, this.frame!);
     for (const button of skin.buttons) {
       if (button.click !== 1 || !this.isPanelOpen(button.panel)) continue;
-      const dst = this.evaluateElementDst(button);
-      if (!isDestinationVisible(dst, ops, this.timerActive) || !containsPoint(dst, x, y)) continue;
+      const dst = this.destinationOf(state, button);
+      if (dst === undefined || !containsPoint(dst, x, y)) continue;
       // LR2's value buttons step up on their right half and down on their left half (`ButtonByInput`).
       const rect = normalizeRect(dst);
       this.dispatchButtonClick(button, x >= rect.x + rect.w / 2 ? 1 : -1);
       return true;
     }
-    if (this.frame?.courseMaker !== undefined && this.hitsCourseName(skin, ops, x, y)) {
+    if (this.frame?.courseMaker !== undefined && this.hitsCourseName(skin, state, x, y)) {
       this.emit?.({ type: 'course-maker', action: { kind: 'name' } });
       return true;
     }
@@ -662,8 +650,8 @@ export class LR2SelectView implements SelectView {
       // Any `st = 30` text, not only an `edit = 1` one: the LR2 default theme draws its search box as an image with a
       // plain search-word text on it. A stray click on a search readout only opens the host's field.
       if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
-      const dst = this.evaluateElementDst(text);
-      if (!isDestinationVisible(dst, ops, this.timerActive) || !containsPoint(dst, x, y)) continue;
+      const dst = this.destinationOf(state, text);
+      if (dst === undefined || !containsPoint(dst, x, y)) continue;
       this.emit?.({ type: 'search' });
       return true;
     }
@@ -688,6 +676,16 @@ export class LR2SelectView implements SelectView {
         emit({ type: 'course-maker', action: { ...maker, step: direction } });
       else emit({ type: 'course-maker', action: maker });
       return;
+    }
+    if (this.kit.skin.dialect === 'beatoraja' && this.frame !== undefined) {
+      // beatoraja's `plusonly`: 1 steps on, 2 or a negative steps back, 0 by the half clicked.
+      const { plusOnly } = button;
+      const step = plusOnly === 2 || plusOnly < 0 ? -1 : plusOnly > 0 ? 1 : direction;
+      const intents = beatorajaButtonIntents(button.type, step, this.frame);
+      if (intents !== undefined) {
+        for (const intent of intents) emit(intent);
+        return;
+      }
     }
     const action = resolveLR2SelectButton(button.type);
     if (action === undefined) return;
@@ -776,12 +774,12 @@ export class LR2SelectView implements SelectView {
   }
 
   /** Whether a click lands on the course name (text 170) while it can be edited: making a course, or on one's own. */
-  private hitsCourseName(skin: LR2Skin, ops: ReadonlySet<number>, x: number, y: number): boolean {
+  private hitsCourseName(skin: LR2Skin, state: LR2SelectState, x: number, y: number): boolean {
     if (this.frame?.courseMaker?.draft === undefined && this.focusedCourse()?.editable !== true) return false;
     return skin.texts.some((text) => {
       if (text.st !== LR2_TEXT.COURSE_TITLE || !this.isPanelOpen(text.panel)) return false;
-      const dst = this.evaluateElementDst(text);
-      return isDestinationVisible(dst, ops, this.timerActive) && containsPoint(dst, x, y);
+      const dst = this.destinationOf(state, text);
+      return dst !== undefined && containsPoint(dst, x, y);
     });
   }
 
@@ -821,12 +819,14 @@ export class LR2SelectView implements SelectView {
       },
       set mouseX(value: number) {
         view.mouseX = value;
+        view.mouseMovedAt = view.nowMs;
       },
       get mouseY(): number {
         return view.mouseY;
       },
       set mouseY(value: number) {
         view.mouseY = value;
+        view.mouseMovedAt = view.nowMs;
       },
       resolveDesignSize: size,
       currentEntries: () => view.entries,
@@ -843,369 +843,98 @@ export class LR2SelectView implements SelectView {
     };
   }
 
+  /** Where an element stands now, or `undefined` while it does not show. */
+  private destinationOf(state: LR2SelectState, element: LR2DestinationElement): LR2DestinationRect | undefined {
+    return resolveLR2SceneDestination({ ...this.sceneClock, state }, element);
+  }
+
   // ---------------------------------------------------------------------------------------------------------------------
   // Drawing
   // ---------------------------------------------------------------------------------------------------------------------
 
-  /**
-   * Returns the cached, declaration-order-sorted entry list for `skin`. Rebuilds on the first call after a skin swap
-   * (detected by reference identity against {@link sortedChromeSkinRef}) — the LR2 skin shape is immutable per
-   * `setSkin`, so reference equality is a sufficient invalidation key.
-   *
-   * The build merges every chrome-element kind into one array, records each entry's pre-resolved layer choice, and
-   * stable-sorts by `declarationOrder` so the final paint order on each Pixi container
-   * matches the CSV's left-to-right declaration sequence.
-   */
-  private ensureSortedChromeEntries(skin: LR2Skin): readonly SortedSelectChromeEntry[] {
-    if (this.sortedChromeSkinRef === skin) {
-      return this.sortedChromeEntries;
-    }
-    const barOrder = skin.barLayout.declarationOrder;
-    const isForeground = (declarationOrder: number): boolean => barOrder !== undefined && declarationOrder > barOrder;
-    const entries: SortedSelectChromeEntry[] = [];
-    for (const element of skin.images) {
-      entries.push({
-        kind: 'image',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    for (const element of skin.numbers) {
-      entries.push({
-        kind: 'number',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    for (const element of skin.texts) {
-      entries.push({
-        kind: 'text',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    for (const element of skin.buttons) {
-      entries.push({
-        kind: 'button',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    for (const element of skin.onMouseElements) {
-      entries.push({
-        kind: 'onMouse',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    for (const element of skin.sliders) {
-      entries.push({
-        kind: 'slider',
-        order: element.declarationOrder,
-        layerIsForeground: isForeground(element.declarationOrder),
-        element,
-      });
-    }
-    entries.sort((a, b) => a.order - b.order);
-    this.sortedChromeEntries = entries;
-    this.sortedChromeSkinRef = skin;
-    return entries;
+  /** The clock of the skin's elements. */
+  private get sceneClock(): Pick<LR2SelectContext, 'elapsedSinceTimer' | 'timerActive'> {
+    return { elapsedSinceTimer: this.elapsedSinceTimer, timerActive: this.timerActive };
+  }
+
+  /** Draws the skin's elements and bar list in the order the skin declares them (a later one paints on top). */
+  private renderSkinFrame(skin: LR2Skin, frame: SelectFrame, state: LR2SelectState): void {
+    this.elements ??= listLR2SceneElements<LR2SelectContext>(skin, [
+      ...listLR2SelectBarElements<LR2SelectContext>(skin.barLayout),
+      ...listLR2DialectCharts<LR2SelectContext>(skin, () => this.dialectCharts),
+      ...toLR2SceneElements<LR2SelectContext, (typeof skin.onMouseElements)[number]>(
+        skin.onMouseElements,
+        (ctx, layer, element, dst) => {
+          if (!this.isPanelOpen(element.panel) || !isPointerOver(ctx.pointer, element, dst)) return;
+          const sprite = makePictureSprite(ctx, element.source, dst, 'onmouse');
+          if (sprite) layer.addChild(sprite);
+        },
+      ),
+      ...toLR2SceneElements<LR2SelectContext, (typeof skin.mouseCursors)[number]>(
+        skin.mouseCursors,
+        (ctx, layer, cursor, dst) => {
+          const { pointer } = ctx;
+          if (pointer === undefined || ctx.mouseCursorAlpha <= 0) return;
+          const at = { ...dst, x: dst.x + pointer.x, y: dst.y + pointer.y };
+          const sprite = makePictureSprite(ctx, cursor.source, at, 'mouse-cursor');
+          if (sprite === undefined) return;
+          sprite.alpha *= ctx.mouseCursorAlpha;
+          layer.addChild(sprite);
+        },
+      ),
+    ]);
+    const idleMs = this.nowMs - this.mouseMovedAt;
+    const context: LR2SelectContext = {
+      ...this.sceneClock,
+      skin,
+      state,
+      textures: this.skinTextures.asReadonlyMap(),
+      bitmapFonts: this.bitmapFonts,
+      resolveSpecialGraphicTexture: this.resolveSpecialGraphicTexture,
+      bars: this.resolveBars(state),
+      entries: frame.entries,
+      records: frame.records,
+      pointer: this.mouseX >= 0 && this.mouseY >= 0 ? { x: this.mouseX, y: this.mouseY } : undefined,
+      mouseCursorAlpha: Math.min(1, 1 - (idleMs - MOUSE_CURSOR_SHOWN_MS) / MOUSE_CURSOR_FADE_MS),
+    };
+    for (const element of this.elements) element.draw(context, this.skinLayer);
+  }
+
+  /** The bars of the list on this frame. */
+  private resolveBars(state: LR2SelectState): LR2SelectBar[] {
+    const { barLayout, dialect } = this.kit.skin;
+    const scene = { ...this.sceneClock, state };
+    return resolveLR2SelectBars({
+      layout: barLayout,
+      dialect,
+      count: this.entries.length,
+      position: this.listPosition,
+      evaluate: (placement) => evaluateLR2BarSlot(scene, dialect, placement),
+    });
+  }
+
+  /** The place in the list the focused slot shows now, with a fraction while the list moves after the cursor. */
+  private get listPosition(): number {
+    return this.cursor - this.listScrollOffset;
   }
 
   /**
-   * Renders the skin's static `#IMAGE` decorations (background, frame panels, banner area, etc.) plus the song-info
-   * NUMBER / TEXT panels that depend on the currently-selected bar, from the select screen's LR2 state.
-   */
-  private renderSkinFrame(skin: LR2Skin, state: LR2SelectState): void {
-    const ops = state.ops;
-    // Walk the pre-sorted chrome entry list and dispatch by kind. The order, layer choice, and the entry list itself
-    // are all static for a given skin (skin shape doesn't change between frames), so we cache the merged sorted list in
-    // `ensureSortedChromeEntries` and reuse it every render. The previous implementation built a fresh `work[]` of
-    // `{order, layer, paint: () => …}` closures per element per frame and then `.sort()`d it — for the LR2 default skin
-    // that's ~hundreds of allocations + sort comparator calls per `requestAnimationFrame` tick.
-    const entries = this.ensureSortedChromeEntries(skin);
-    const skinTextures = this.skinTextures.asReadonlyMap();
-    for (let i = 0; i < entries.length; i += 1) {
-      const entry = entries[i]!;
-      const layer = entry.layerIsForeground ? this.skinForegroundLayer : this.skinLayer;
-      switch (entry.kind) {
-        case 'image': {
-          // Visibility uses the interpolated DST so an alpha=0 keyframe still keeps the element technically visible —
-          // only the per-DST op gating (and timer activity) controls hidden vs shown.
-          if (!isDestinationVisible(this.evaluateElementDst(entry.element), ops, this.timerActive)) break;
-          const sprite = this.makeStaticImageSprite(entry.element);
-          if (sprite) layer.addChild(sprite);
-          break;
-        }
-        case 'number': {
-          // Song-info NUMBER panels: BPM, total notes, play level. The gameplay-only numbers (score, gauge, judges, …)
-          // leave their slots blank here, as LR2 does off-stage.
-          const dst = this.evaluateElementDst(entry.element);
-          if (!isDestinationVisible(dst, ops, this.timerActive)) break;
-          const value = state.number(entry.element.source.num);
-          if (value === undefined) break;
-          renderNumberElement(containerSpriteSink(layer), entry.element, value, skinTextures, dst);
-          break;
-        }
-        case 'text': {
-          // TEXT panels — title / artist / genre / level label / etc. The `panel` field hides labels scoped to closed
-          // option panels.
-          if (!this.isPanelOpen(entry.element.panel)) break;
-          const dst = this.evaluateElementDst(entry.element);
-          if (!isDestinationVisible(dst, ops, this.timerActive)) break;
-          const value = state.text(entry.element.st);
-          if (value === undefined || value.length === 0) break;
-          layer.addChild(
-            makeLR2TextSprite(value, entry.element, dst, {
-              bitmapFonts: this.bitmapFonts,
-              systemFontSizes: skin.systemFontSizes,
-            }),
-          );
-          break;
-        }
-        case 'button': {
-          // BUTTON panels — sort / filter / panel-toggle / play / replay / option buttons etc. We render the cell that
-          // matches the button's current state; click handling lands separately.
-          if (!this.isPanelOpen(entry.element.panel)) break;
-          if (!isDestinationVisible(this.evaluateElementDst(entry.element), ops, this.timerActive)) break;
-          this.renderButtonElement(entry.element, layer, state);
-          break;
-        }
-        case 'onMouse': {
-          // ONMOUSE — hover overlays. Drawn on top of buttons / images when the pointer is inside the SRC's hit-test
-          // rect (relative to the DST top-left).
-          if (!this.isPanelOpen(entry.element.panel)) break;
-          const dst = this.evaluateElementDst(entry.element);
-          if (!isDestinationVisible(dst, ops, this.timerActive)) break;
-          if (!this.isPointerInHitRect(dst, entry.element)) break;
-          const sprite = this.makeSlicedSprite(entry.element.source, dst, 'onmouse');
-          if (sprite) layer.addChild(sprite);
-          break;
-        }
-        case 'slider': {
-          // SLIDER — runtime-positioned indicator knobs.
-          const dst = this.evaluateElementDst(entry.element);
-          if (!isDestinationVisible(dst, ops, this.timerActive)) break;
-          const value = state.slider(entry.element.type);
-          if (value === undefined) break;
-          const sprite = makeLR2SliderSprite(entry.element, dst, value, skinTextures);
-          if (sprite) layer.addChild(sprite);
-          break;
-        }
-      }
-    }
-
-    // MOUSECURSOR — replaces the system cursor with the skin's sprite. Always lands on the foreground layer regardless
-    // of its CSV declaration order: a custom cursor that sat behind the bar list would defeat the point of having a
-    // custom cursor in the first place.
-    if (this.mouseX >= 0 && this.mouseY >= 0) {
-      for (const cursor of skin.mouseCursors) {
-        const dst = this.evaluateElementDst(cursor);
-        if (!isDestinationVisible(dst, ops, this.timerActive)) {
-          continue;
-        }
-        const sprite = this.makeMouseCursorSprite(cursor, dst);
-        if (sprite) {
-          this.skinForegroundLayer.addChild(sprite);
-        }
-      }
-    }
-  }
-
-  /**
-   * The cursor's place in the list for the list-position slider (`#SRC_SLIDER` type 1): the **visual** cursor index over
-   * the list, lagging the discrete `selectedIndex` by the smooth-scroll offset so the knob slides in lockstep with the
-   * bars (LR2 defines no slider easing — `#SRC_SLIDER` / `#DST_SLIDER` only give the rail — so the smoothing comes from
-   * the runtime).
-   *
-   * Convention: `listScrollOffset` is positive while the bars are still at their previous slot (right after a `down`
-   * press the offset is `+slotHeight` and decays toward 0), so the apparent index is `selectedIndex - listScrollOffset /
-   * slotHeight`. A list of one bar or none pins to 0.
+   * Where the list stands for the list-position slider (`#SRC_SLIDER` type 1), 0..1: the knob moves with the bars. A
+   * list of one bar or none pins to 0.
    */
   private resolveListPosition(entryCount: number): number {
     if (entryCount <= 1) return 0;
-    const slotHeight = this.estimateSlotHeight();
-    const visualIndex = slotHeight > 0 ? this.cursor - this.listScrollOffset / slotHeight : this.cursor;
-    return Math.max(0, Math.min(1, visualIndex / (entryCount - 1)));
+    return Math.max(0, Math.min(1, this.listPosition / (entryCount - 1)));
   }
 
   /**
-   * Tests whether the current pointer position lies inside the `#SRC_ONMOUSE` hit-test rectangle. The hit rect is
-   * anchored at the DST top-left with `(x2, y2)` as the offset, per LR2 spec.
+   * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`) for the focused chart; the
+   * first miss starts loading it, and a later frame draws it.
    */
-  private isPointerInHitRect(dst: LR2DestinationRect, onMouse: LR2OnMouseElement): boolean {
-    if (this.mouseX < 0 || this.mouseY < 0) {
-      return false;
-    }
-    const rectX = dst.x + onMouse.hitOffsetX;
-    const rectY = dst.y + onMouse.hitOffsetY;
-    const rectW = onMouse.hitWidth > 0 ? onMouse.hitWidth : (dst.w ?? 0);
-    const rectH = onMouse.hitHeight > 0 ? onMouse.hitHeight : (dst.h ?? 0);
-    return this.mouseX >= rectX && this.mouseX < rectX + rectW && this.mouseY >= rectY && this.mouseY < rectY + rectH;
-  }
-
-  /**
-   * Builds a sprite from a source rect + interpolated DST. Used by ONMOUSE rendering and the BAR_FLASH overlay.
-   * Animation cells (`source.cycle > 0`) are picked via `pickAnimatedCell` so spinner / pulse sprites animate
-   * correctly.
-   */
-  private makeSlicedSprite(source: LR2ImageRect, dst: LR2DestinationRect, label?: string): Sprite | undefined {
-    const baseTexture = this.skinTextures.get(source.imagePath);
-    if (!baseTexture) {
-      return undefined;
-    }
-    const rect = normalizeRect(dst);
-    if (rect.w <= 0 || rect.h <= 0) {
-      return undefined;
-    }
-    const elapsed = this.elapsedSinceTimer(source.timer);
-    const cell = pickAnimatedCell(source, elapsed, dst.loop, {
-      width: baseTexture.width,
-      height: baseTexture.height,
-    });
-    if (cell.w <= 0 || cell.h <= 0) return undefined;
-    const cropped = createCroppedTexture(baseTexture, cell);
-    if (!cropped) return undefined;
-    const sprite = new Sprite(cropped);
-    sprite.label = label ?? `sliced[${source.imagePath}]`;
-    sprite.position.set(rect.x, rect.y);
-    sprite.width = rect.w;
-    sprite.height = rect.h;
-    applyDestinationToSprite(sprite, dst);
-    return sprite;
-  }
-
-  /**
-   * Renders the skin's custom cursor at the live pointer position. The DST `(x, y)` is the offset from the actual mouse
-   * (typically `(0, 0)` so the cursor's top-left tracks the pointer exactly).
-   */
-  private makeMouseCursorSprite(cursor: LR2MouseCursorElement, dst: LR2DestinationRect): Sprite | undefined {
-    const baseTexture = this.skinTextures.get(cursor.source.imagePath);
-    if (!baseTexture) {
-      return undefined;
-    }
-    const rect = normalizeRect(dst);
-    if (rect.w <= 0 || rect.h <= 0) {
-      return undefined;
-    }
-    const elapsed = this.elapsedSinceTimer(cursor.source.timer);
-    const cell = pickAnimatedCell(cursor.source, elapsed, dst.loop, {
-      width: baseTexture.width,
-      height: baseTexture.height,
-    });
-    if (cell.w <= 0 || cell.h <= 0) return undefined;
-    const cropped = createCroppedTexture(baseTexture, cell);
-    if (!cropped) return undefined;
-    const sprite = new Sprite(cropped);
-    sprite.label = 'mouse-cursor';
-    sprite.position.set(this.mouseX + rect.x, this.mouseY + rect.y);
-    sprite.width = rect.w;
-    sprite.height = rect.h;
-    applyDestinationToSprite(sprite, dst);
-    return sprite;
-  }
-
-  /**
-   * Renders a single `#SRC_BUTTON` element by cropping its cell sheet to the cell of the value it shows
-   * (`LR2SelectState.button`; 0 for a button without one), clamped to its cells.
-   */
-  private renderButtonElement(button: LR2ButtonElement, target: Container, state: LR2SelectState): void {
-    const baseTexture = this.skinTextures.get(button.source.imagePath);
-    if (!baseTexture) {
-      return;
-    }
-    const dst = this.evaluateElementDst(button);
-    const rect = normalizeRect(dst);
-    if (rect.w <= 0 || rect.h <= 0) {
-      return;
-    }
-    // LR2 "no-graphic" button — when both `w` and `h` are 0 the skin author is declaring a clickable rect with no
-    // visible body (the matching #SRC_TEXT label is what paints). The button may still carry non-zero `divx` / `divy`
-    // to indicate state count (LANE COVER uses `divx=1, divy=2` for ON/OFF), so we key only on the zero source-rect
-    // bounds. Without this short-circuit, our `w==0` fallback would treat the source as "use the full texture" and
-    // render the entire skin atlas squashed into the small button rect.
-    if (button.source.w === 0 && button.source.h === 0) {
-      return;
-    }
-    const divx = Math.max(1, button.source.divx);
-    const divy = Math.max(1, button.source.divy);
-    const cellWidth = button.source.w > 0 ? button.source.w / divx : baseTexture.width / divx;
-    const cellHeight = button.source.h > 0 ? button.source.h / divy : baseTexture.height / divy;
-    if (cellWidth <= 0 || cellHeight <= 0) {
-      return;
-    }
-    const stateIndex = Math.max(0, Math.min(state.button(button.type) ?? 0, divx * divy - 1));
-    const cellX = stateIndex % divx;
-    const cellY = Math.floor(stateIndex / divx);
-    const cellTexture =
-      createCroppedTexture(baseTexture, {
-        x: button.source.x + cellWidth * cellX,
-        y: button.source.y + cellHeight * cellY,
-        w: cellWidth,
-        h: cellHeight,
-      }) ?? baseTexture;
-    const sprite = new Sprite(cellTexture);
-    sprite.label = `button[type=${button.type},state=${stateIndex}]`;
-    sprite.position.set(rect.x, rect.y);
-    sprite.width = rect.w;
-    sprite.height = rect.h;
-    applyDestinationToSprite(sprite, dst);
-    target.addChild(sprite);
-  }
-
-  private makeStaticImageSprite(image: LR2ImageElement) {
-    return makeLR2StaticImageSprite(image, this.evaluateElementDst(image), {
-      textures: this.skinTextures.asReadonlyMap(),
-      elapsedSinceTimer: (timer) => this.elapsedSinceTimer(timer),
-      resolveSpecialGraphicTexture: (path) => this.resolveSpecialGraphicTexture(path),
-    });
-  }
-
-  /**
-   * Returns the live texture bound to one of LR2's runtime-resolved graphic slots (BACKBMP / BANNER / STAGEFILE / black
-   * / white). Triggers an async load on first miss, returning `undefined` until the asset is decoded; the next
-   * `render()` tick will pick up the cached texture.
-   */
-  private resolveSpecialGraphicTexture(path: LR2SpecialGraphic): Texture | undefined {
-    const solidTexture = resolveSolidSpecialGraphicTexture(path);
-    if (solidTexture) {
-      return solidTexture;
-    }
+  private readonly resolveSpecialGraphicTexture = (path: LR2SpecialGraphic): Texture | undefined => {
     const chartEntry = this.focusedChart();
-    if (!chartEntry) {
-      return undefined;
-    }
-    return this.chartGraphicTextures.resolve(this.library, chartEntry, path, () => undefined);
-  }
-
-  /** What the bar list reads and draws into: the list layer, the skin's images and fonts, the frame and its timers. */
-  private static createBarsContext(view: LR2SelectView): LR2SelectBarsContext {
-    return {
-      listLayer: view.listLayer,
-      skinTextures: view.skinTextures,
-      get bitmapFonts(): ReadonlyMap<number, LR2LoadedFont> {
-        return view.bitmapFonts;
-      },
-      get entries(): readonly LibraryEntry[] {
-        return view.entries;
-      },
-      get cursor(): number {
-        return view.cursor;
-      },
-      get frame(): SelectFrame | undefined {
-        return view.frame;
-      },
-      elapsedSinceTimer: (timer) => view.elapsedSinceTimer(timer),
-      evaluateElementDst: (element) => view.evaluateElementDst(element),
-      timerActive: view.timerActive,
-      makeSlicedSprite: (source, dst, label) => view.makeSlicedSprite(source, dst, label),
-    };
-  }
+    return chartEntry && this.chartGraphicTextures.resolve(this.library, chartEntry, path, () => undefined);
+  };
 }
 
 export interface LR2DefaultSearchBoxHitTestInput {
@@ -1229,20 +958,36 @@ export function isInsideLR2DefaultSearchBox(input: LR2DefaultSearchBoxHitTestInp
   return input.x >= 0 && input.x <= 920 && input.y >= 540 && input.y <= 582;
 }
 
-function containsPoint(rect: LR2DestinationRect, x: number, y: number): boolean {
-  const r = normalizeRect(rect);
-  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** Whether the pointer is over an `#SRC_ONMOUSE`'s own rect, which its source places from the picture's top left. */
+function isPointerOver(
+  pointer: LR2SelectContext['pointer'],
+  element: LR2OnMouseElement,
+  dst: LR2DestinationRect,
+): boolean {
+  if (pointer === undefined) return false;
+  const area = {
+    x: dst.x + element.hitOffsetX,
+    y: dst.y + element.hitOffsetY,
+    w: element.hitWidth,
+    h: element.hitHeight,
+  };
+  return containsPoint(area, pointer.x, pointer.y);
 }
 
-/** The time now on the local clock, for the clock numbers (21-26). */
-function lr2ClockNow(): LR2Clock {
-  const now = new Date();
-  return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-    day: now.getDate(),
-    hour: now.getHours(),
-    minute: now.getMinutes(),
-    second: now.getSeconds(),
-  };
+/** A sprite of a source's current cell at `dst`, animated by the source's own timer. */
+function makePictureSprite(
+  ctx: LR2SelectContext,
+  source: LR2ImageRect,
+  dst: LR2DestinationRect,
+  label: string,
+): Sprite | undefined {
+  const texture = ctx.textures.get(source.imagePath);
+  if (texture === undefined) return undefined;
+  const cell = pickAnimatedCell(source, ctx.elapsedSinceTimer(source.timer), texture);
+  return createLR2CellSprite(resolveLR2CellTexture(source.imagePath, texture, cell), dst, dst, label);
+}
+
+function containsPoint(rect: Pick<LR2DestinationRect, 'x' | 'y' | 'w' | 'h'>, x: number, y: number): boolean {
+  const r = normalizeRect(rect);
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }

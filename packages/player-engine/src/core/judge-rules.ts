@@ -173,3 +173,10 @@ export function insertPendingAutoLongNote(
   }
   pendingNotes.splice(insertIndex, 0, { endSeconds, note });
 }
+
+/** Reads the tails of the pending auto long notes again, after a `#CONDITIONAL` branch moved them. */
+export function refreshPendingAutoLongNotes(pendingNotes: PendingAutoLongNoteState[]): void {
+  for (const pending of pendingNotes)
+    pending.endSeconds = resolveLongNoteEndSeconds(pending.note) ?? pending.endSeconds;
+  pendingNotes.sort((left, right) => left.endSeconds - right.endSeconds);
+}

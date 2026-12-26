@@ -46,6 +46,24 @@ describe('placeLanesOn2PSide', () => {
   });
 });
 
+describe('a foot pedal chart on the 2P side', () => {
+  it('puts the pedal on the left of the keys and leaves the rest as 7 KEY has it', () => {
+    const channels = ['11', '12', '13', '14', '15', '18', '19', '26', '16'];
+    const seven = resolveGameplayLaneGeometry(SP7, 8, '7', 'standard', cabinetStage, false, '2P');
+    const pedal = resolveGameplayLaneGeometry(channels, 9, '14', 'standard', cabinetStage, false, '2P', '26');
+    const byX = [...pedal.lanes].sort((a, b) => a.x - b.x);
+    expect(byX.map((lane) => lane.channel)).toEqual(['26', '11', '12', '13', '14', '15', '18', '19', '16']);
+    for (let index = 1; index < byX.length; index += 1) {
+      expect(byX[index]!.x).toBeCloseTo(byX[index - 1]!.x + byX[index - 1]!.w);
+    }
+    expect(pedal.playSide).toBe('2P');
+    expect(pedal.right).toBeCloseTo(seven.right);
+    for (const lane of seven.lanes) {
+      expect(pedal.lanes.find((entry) => entry.channel === lane.channel)!.x).toBeCloseTo(lane.x);
+    }
+  });
+});
+
 describe('resolveGameplayLaneGeometry on the 2P side', () => {
   for (const [label, channels, variant] of [
     ['7 KEY', SP7, '7'],

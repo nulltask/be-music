@@ -31,6 +31,10 @@ export type PlayMoment =
       readonly channel?: string;
       /** The signed offset (ms, > 0 late), when the judgment has a timing. */
       readonly deltaMs?: number;
+      /** The POOR is an empty one: a press on `channel` that judged no note. */
+      readonly emptyPoor?: true;
+      /** How late (ms, < 0 early) an empty POOR's press is for the nearest note in reach; it has no `deltaMs`. */
+      readonly emptyPoorDeltaMs?: number;
       /** The running combo after the judgment. */
       readonly combo: number;
     }
@@ -40,7 +44,8 @@ export type PlayMoment =
   | { readonly kind: 'lane-command'; readonly command: PlayerUICommand }
   /**
    * The play sought to chart second `seconds`, its gauge `gauge` percent there: what the view showed of the run before
-   * (its per-judgment timers, lane effects) is void, and `judgments` are the ones the engine rebuilt before `seconds`.
+   * (its per-judgment timers, lane effects) is void, and `judgments` are the ones the engine rebuilt before `seconds`,
+   * both players' in a two-player play.
    */
   | {
       readonly kind: 'seek';

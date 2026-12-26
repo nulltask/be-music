@@ -11,22 +11,16 @@
 //
 // Cached per-chart; the result is stable for the chart's lifetime.
 
+import { createBeatResolver } from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
-import {
-  beatorajaEventBeat,
-  collectBeatorajaChartTimingEntries,
-  computeBeatorajaMeasureBaseBeats,
-  hasBeatorajaEventValue,
-  resolveBeatorajaInitialBPM,
-} from './timing.ts';
+import { collectBeatorajaChartTimingEntries, hasBeatorajaEventValue, resolveBeatorajaInitialBPM } from './timing.ts';
 
 /**
  * Compute the chart's wallclock duration in seconds. Returns 0 when the chart has no sound
  * events (no audible content → length 0).
  */
 export function computeBeatorajaChartTotalSeconds(chart: BeMusicJSON): number {
-  const measureBaseBeat = computeBeatorajaMeasureBaseBeats(chart);
-  if (measureBaseBeat.length === 0) return 0;
+  const { eventToBeat } = createBeatResolver(chart);
 
   // Find the latest sound-emitting event's beat — that's where the audible chart ends. We
   // include BGM autoplay (`01`) in addition to playable / scratch / LN notes so charts that end
@@ -35,15 +29,15 @@ export function computeBeatorajaChartTotalSeconds(chart: BeMusicJSON): number {
   for (const event of chart.events ?? []) {
     if (!isSoundEmittingEvent(event)) continue;
     if (!hasBeatorajaEventValue(event.value)) continue;
-    const beat = beatorajaEventBeat(event, measureBaseBeat);
-    if (beat !== undefined && beat > endBeat) endBeat = beat;
+    const beat = eventToBeat(event);
+    if (beat > endBeat) endBeat = beat;
   }
   if (endBeat <= 0) return 0;
 
   // Build the BPM segment list — beat → bpm transitions. Initial BPM is `metadata.bpm` (fall
   // back to 130 — beatoraja's default for malformed headers).
   const initialBPM = resolveBeatorajaInitialBPM(chart);
-  const transitions = collectBeatorajaChartTimingEntries(chart, measureBaseBeat);
+  const transitions = collectBeatorajaChartTimingEntries(chart, eventToBeat);
 
   // Walk the segment list. `seconds` accumulates wallclock duration; `beat` is the running
   // chart-beat cursor; `bpm` is the active tempo.

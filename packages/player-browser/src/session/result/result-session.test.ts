@@ -6,6 +6,7 @@ import type {
   ReplaySlotState,
   SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ResultViewTiming } from '../../view/types.ts';
 import type { SessionKeyEvent } from '../session-scene.ts';
@@ -99,6 +100,7 @@ function createSession(
     retry?: boolean;
     timing?: Partial<ResultViewTiming>;
     playChart?: ReturnType<typeof createEmptyJSON>;
+    previousBest?: BeMusicChartBestRecord;
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
@@ -116,6 +118,7 @@ function createSession(
     result: options.result ?? playResult(),
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
+    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds ?? ALL_JINGLES,
     audio,
     timing: { inputDelayMs: 1500, fadeOutMs: 0, ...options.timing },
@@ -167,6 +170,33 @@ describe('ResultSession', () => {
     });
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS - 1)).not.toHaveProperty('graphShownAtMs');
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS + 16).graphShownAtMs).toBe(2500 + RESULT_GRAPH_DRAW_MS);
+  });
+
+  it("draws the graphs when the skin says, and waits for each step as long as it says (LR2's #STARTINPUT)", () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 }, updateDelayMs: 600, leaveDelayMs: 400 },
+    });
+    session.enter(1000);
+    expect(session.frame(1000)).toMatchObject({ inputOpenAtMs: 1300, graphStartAtMs: 1500 });
+    expect(session.frame(2999)).not.toHaveProperty('graphShownAtMs');
+    expect(session.frame(3010).graphShownAtMs).toBe(3000);
+    session.handleKey(key('Enter', 3599));
+    expect(session.frame(3599)).not.toHaveProperty('updateShownAtMs');
+    session.handleKey(key('Enter', 3600));
+    expect(session.frame(3600).updateShownAtMs).toBe(3600);
+    session.handleKey(key('Enter', 3999));
+    expect(on.continue).not.toHaveBeenCalled();
+    session.handleKey(key('Enter', 4000));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips graphs the skin times with a press once input is open', () => {
+    const { session } = createSession({ timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 } } });
+    session.enter(0);
+    session.handleKey(key('Enter', 299));
+    expect(session.frame(299)).not.toHaveProperty('graphShownAtMs');
+    session.handleKey(key('Enter', 700));
+    expect(session.frame(700).graphShownAtMs).toBe(700);
   });
 
   it('steps on with Enter, Space or a click once input is open: graphs, record update, then continue', () => {
@@ -253,6 +283,14 @@ describe('ResultSession', () => {
     session.enter(0);
     expect(session.frame(0).playChart).toBe(playChart);
     expect(createSession().session.frame(0)).not.toHaveProperty('playChart');
+  });
+
+  it('carries the best record from before the play, when there was one', () => {
+    const previousBest = { lamp: 'EASY' as const, exScore: 10 };
+    const { session } = createSession({ previousBest });
+    session.enter(0);
+    expect(session.frame(0).previousBest).toBe(previousBest);
+    expect(createSession().session.frame(0)).not.toHaveProperty('previousBest');
   });
 
   it('retries on a bare R once input is open, on a run that offers it', () => {

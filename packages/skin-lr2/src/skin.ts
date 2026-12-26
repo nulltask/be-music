@@ -3,6 +3,7 @@ import { asLoadedBytes, readFilesIntoBytesMap } from './file-lookup.ts';
 import type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
 import {
   informationTypeToKind,
+  LR2_SKIN_INFORMATION_TYPE,
   informationTypeToPlayVariant,
   isSkinPathOfKind,
   peekLR2SkinInformationType,
@@ -10,8 +11,6 @@ import {
   type LR2PlayVariant,
   type LR2SkinKind,
 } from './paths.ts';
-import { LR2_SPECIAL_GRAPHIC, type LR2SpecialGraphic } from './special-graphic.ts';
-import { LR2_GR } from './ids/graphics.ts';
 import { LR2_OP } from './ids/ops.ts';
 import { createBarLayout } from './skin/bar-layout.ts';
 import { autoDetectCanvasFromObservedCoordinates } from './skin/canvas.ts';
@@ -21,7 +20,7 @@ import {
   createButtonElements,
   createGaugeChartElements,
   createGrooveGaugeElements,
-  createJudge2PElements,
+  createImageElements,
   createJudgeElements,
   createJudgeLineElements,
   createMeasureLineElements,
@@ -31,12 +30,15 @@ import {
   createOnMouseElements,
   createReadmeElements,
   createScoreChartElements,
+  createBeatorajaChartElements,
   createSliderElements,
   createTextElements,
+  resolveImagePath,
 } from './skin/elements.ts';
 import type { ParseContext } from './skin/parse-context.ts';
+import { applyBeatorajaDialect, applyFlipSide, dropUnreadConditions } from './skin/post-process.ts';
 import { readLR2Path } from './skin/read.ts';
-import type { LR2Skin, LR2SkinResources } from './skin/types.ts';
+import type { LR2Skin, LR2SkinDialect, LR2SkinOrigin, LR2SkinResources } from './skin/types.ts';
 
 export { resolveLR2AssetBytes } from './assets.ts';
 export { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from './special-graphic.ts';
@@ -56,9 +58,8 @@ export interface LoadLR2SkinOptions {
    */
   playVariant?: LR2PlayVariant;
   /**
-   * Ops to hold true while the skin's `#IF` / `#ELSEIF` chains are evaluated, on top of the parse-time defaults. LR2
-   * reads a skin each time its scene starts, so a scene state that never changes during the scene (a course stage's
-   * ops 280-293, say) can gate whole `#IF` blocks; pass them here to parse the skin as LR2 would for that state.
+   * Ops to hold true while the skin's `#IF` / `#ELSEIF` chains are evaluated, on top of the parse-time defaults. A
+   * host that knows the scene's whole state reads the skin for it with {@link readLR2SkinForState} instead.
    */
   parseOps?: Iterable<number>;
 }
@@ -106,49 +107,91 @@ export function loadLR2SkinFromSourceFiles(
     if (declaredType !== undefined) return false;
     return isSkinPathOfKind(path, kind);
   });
-  // Falling back to ANY `.lr2skin` is only safe for `play`: a single-skin bundle is most often a play skin (the
-  // gameplay scene has been the only consumer for most of this loader's lifetime). For `select` and `result` we'd
-  // otherwise pick up `play_7.lr2skin` and parse it as a select / result skin — every DST element gates on
-  // play-specific ops and timers, so the resulting "skin" renders as a blank canvas. Cleaner to return `undefined` and
-  // let the caller fall through to its built-in panel than silently feed the wrong CSV through the parser.
-  const candidates = filtered.length > 0 ? filtered : kind === 'play' ? lr2SkinPaths : [];
+  // Only `play` falls back to a `.lr2skin` that says nothing of its scene: a single-skin bundle is most often a play
+  // skin. One that declares another scene is never the play skin (a theme of a decide skin alone plays on the host's own
+  // screen), and the other kinds return `undefined`, so the host shows its built-in one.
+  const undeclared = kind === 'play' ? lr2SkinPaths.filter((path) => !skinTypeByPath.has(path)) : [];
+  const candidates = filtered.length > 0 ? filtered : undeclared;
   const variant = kind === 'play' ? options.playVariant : undefined;
   const entryPath =
     candidates
-      .slice()
+      .filter((path) => variant === undefined || (skinTypeByPath.get(path) === 19) === (variant === 'fp'))
       .sort(
         (left, right) =>
           scoreSkinPath(left, kind, { variant, type: skinTypeByPath.get(left) }) -
             scoreSkinPath(right, kind, { variant, type: skinTypeByPath.get(right) }) || left.localeCompare(right, 'ja'),
       )[0] ??
-    // Last-resort `.csv` lookup mirrors the play-only "single-CSV bundle" behavior. Skipped for non-play kinds for the
-    // same reason as above.
-    (kind === 'play' ? [...sourceFiles.keys()].find((path) => path.toLowerCase().endsWith('.csv')) : undefined);
+    // A bundle of a play skin's CSV alone, without a `.lr2skin`.
+    (kind === 'play' && lr2SkinPaths.length === 0
+      ? [...sourceFiles.keys()].find((path) => path.toLowerCase().endsWith('.csv'))
+      : undefined);
   if (!entryPath) {
     return undefined;
   }
 
-  const context: ParseContext = {
+  const informationType = skinTypeByPath.get(entryPath);
+  return readLR2SkinEntry(sourceFiles, {
+    entryPath,
+    ...(informationType !== undefined ? { informationType } : {}),
+    ...(options.resources !== undefined ? { inherited: options.resources } : {}),
+    stateOps: [
+      ...defaultParseOps(informationTypeToPlayVariant(informationType ?? -1) ?? variant),
+      ...(options.parseOps ?? []),
+    ],
+  });
+}
+
+/**
+ * The skin as LR2 reads it for a scene in the state `stateOps`: the ops (below 900) that hold as the scene starts. LR2
+ * reads a skin each time its scene starts and evaluates its `#IF` rows on the options, the chart and the result of that
+ * moment, which decide the skin's elements, its timing and even the numbers of its images. Returns the skin as loaded
+ * when every condition it was read with holds the same.
+ */
+export function readLR2SkinForState(skin: LR2Skin, stateOps: ReadonlySet<number>): LR2Skin {
+  const loaded = loadedLR2Skin(skin);
+  const { origin } = loaded;
+  if (origin === undefined || [...origin.conditions].every(([op, held]) => stateOps.has(op) === held)) return loaded;
+  const read = readLR2SkinEntry(loaded.files, {
+    entryPath: origin.entryPath,
+    ...(loaded.informationType !== undefined ? { informationType: loaded.informationType } : {}),
+    ...(origin.inherited !== undefined ? { inherited: origin.inherited } : {}),
+    stateOps,
+  });
+  return { ...read, origin: { ...origin, loaded } };
+}
+
+/** The skin `skin` was loaded as, before {@link readLR2SkinForState} read it for a scene: two readings share it. */
+export function loadedLR2Skin(skin: LR2Skin): LR2Skin {
+  return skin.origin?.loaded ?? skin;
+}
+
+/** One `.lr2skin` to read, and the state its `#IF` rows are evaluated in. */
+interface LR2SkinEntry extends Omit<LR2SkinOrigin, 'conditions' | 'loaded'> {
+  readonly informationType?: number;
+  /** The ops that hold as the skin is read. */
+  readonly stateOps: Iterable<number>;
+}
+
+function readLR2SkinEntry(
+  sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
+  { entryPath, informationType, inherited, stateOps }: LR2SkinEntry,
+): LR2Skin {
+  const sceneOps = [...stateOps].filter((op) => op < 900);
+  const createContext = (dialect: LR2SkinDialect): ParseContext => ({
     imagePaths: [],
     lr2FontPaths: [],
-    systemFontSizes: [],
+    systemFonts: [],
     imageSources: [],
     imageDstGroups: [],
     noteSources: new Map(),
-    nowJudge1PSources: [],
-    nowJudge1PDstGroups: [],
-    nowJudge2PSources: [],
-    nowJudge2PDstGroups: [],
+    nowJudges: { '1P': [], '2P': [], '3P': [] },
     numberSources: [],
     numberDstGroups: [],
-    grooveGaugeSources: [],
-    grooveGaugeDstGroups: [],
-    nowComboSources: [],
-    nowComboDstGroups: [],
-    judgeLineSources: [],
-    judgeLineDstGroups: [],
-    measureLineSources: [],
-    measureLineDstGroups: [],
+    grooveGauges: [],
+    beatorajaGauges: [],
+    nowCombos: { '1P': [], '2P': [], '3P': [] },
+    judgeLines: [],
+    measureLines: [],
     bgaSources: [],
     bgaDstGroups: [],
     textSources: [],
@@ -157,68 +200,77 @@ export function loadLR2SkinFromSourceFiles(
     bargraphDstGroups: [],
     sliderSources: [],
     sliderDstGroups: [],
-    gaugeChartSources: [],
-    gaugeChartDstGroups: [],
-    scoreChartSources: [],
-    scoreChartDstGroups: [],
+    gaugeCharts: { '1P': [], '2P': [] },
+    scoreCharts: [],
+    beatorajaCharts: [],
     buttonSources: [],
     buttonDstGroups: [],
     onMouseSources: [],
     onMouseDstGroups: [],
-    readmeSources: [],
-    readmeDstGroups: [],
+    readmes: [],
     mouseCursorSources: [],
     mouseCursorDstGroups: [],
-    barFlashDst: [],
-    barRivalSources: [],
-    barRivalDst: [],
-    barMyLampSources: [],
-    barMyLampDst: [],
-    barRivalLampSources: [],
-    barRivalLampDst: [],
+    barFlash: { destinations: [] },
+    barRivals: [],
+    barMyLamps: [],
+    barRivalLamps: [],
     barBodySources: [],
     barBodyOffDstGroups: [],
     barBodyOnDstGroups: [],
     barCenter: 0,
-    barAvailable: 0,
-    barTitleDst: [],
-    barLevelSources: [],
-    barLevelDst: [],
-    barLampSources: [],
-    barLampDst: [],
-    barRankSources: [],
-    barRankDst: [],
+    barAvailable: undefined,
+    barTitles: [],
+    barLevels: [],
+    barLamps: [],
+    barRanks: [],
     laneRects: [],
     customOptions: [],
     customFiles: [],
-    customFileLookup: new Map(),
-    trueOps: new Set([
-      ...defaultParseOps(informationTypeToPlayVariant(skinTypeByPath.get(entryPath) ?? -1) ?? variant),
-      ...(options.parseOps ?? []),
-    ]),
+    customFileEntries: [],
+    trueOps: new Set([...sceneOps, ...(dialect === 'beatoraja' ? [BEATORAJA_JUDGE_DETAIL_OFF] : [])]),
+    stateConditions: new Map(),
+    ownOps: new Set(),
     timing: {},
     scratchFlip: {
+      scratchSide1P: 0,
+      scratchSide2P: 1,
       flipSide: false,
-      flipResult: false,
-      disableFlip: false,
       reloadBanner: false,
     },
+    noBGA: false,
+    dialect,
     name: basename(entryPath),
     width: 640,
     height: 480,
     explicitResolution: false,
     observedDstCorners: [],
+    observedOriginSizes: [],
     nextDeclarationOrder: 0,
-  };
-  readLR2Path(sourceFiles, entryPath, context, new Set());
+    destinationOrders: new Map(),
+  });
+  let context = createContext('lr2');
+  readLR2Path(sourceFiles, entryPath, context);
+  if (context.dialect === 'beatoraja') {
+    // The dialect shows only as the rows are read, and the two read a negated `#IF` differently.
+    context = createContext('beatoraja');
+    readLR2Path(sourceFiles, entryPath, context);
+  }
+  if (context.scratchFlip.flipSide) {
+    applyFlipSide(context);
+  }
+  if (context.dialect === 'beatoraja') {
+    applyBeatorajaDialect(context);
+  } else {
+    dropUnreadConditions(context);
+  }
   // CONTINUE keeps the previous scene's resource at the same slot; it is never a filename.
-  for (const [paths, inherited] of [
-    [context.imagePaths, options.resources?.images],
-    [context.lr2FontPaths, options.resources?.fonts],
+  for (const [paths, before] of [
+    [context.imagePaths, inherited?.images],
+    [context.lr2FontPaths, inherited?.fonts],
   ] as const) {
     const declared = paths.length;
-    for (let index = 0; index < Math.max(declared, inherited?.length ?? 0); index += 1) {
-      if (index >= declared || paths[index]?.toUpperCase() === 'CONTINUE') paths[index] = inherited?.[index] ?? '';
+    for (let index = 0; index < Math.max(declared, before?.length ?? 0); index += 1) {
+      if (index >= declared || paths[index]?.toUpperCase() === 'CONTINUE') paths[index] = before?.[index] ?? '';
     }
   }
   // Auto-detect the design canvas when the skin omits `#RESOLUTION`. LITONE4 (and many other 1280×720 / 1920×1080
@@ -227,7 +279,7 @@ export function loadLR2SkinFromSourceFiles(
   // and just snaps to the smallest standard canvas (640×480, 1280×720, 1920×1080, 2560×1440) that contains the
   // 90 % percentile of observed DST corner coordinates. See {@link autoDetectCanvasFromObservedCoordinates}.
   if (!context.explicitResolution && context.observedDstCorners.length > 0) {
-    const detected = autoDetectCanvasFromObservedCoordinates(context.observedDstCorners);
+    const detected = autoDetectCanvasFromObservedCoordinates(context.observedDstCorners, context.observedOriginSizes);
     if (detected !== undefined) {
       context.width = detected.width;
       context.height = detected.height;
@@ -235,60 +287,45 @@ export function loadLR2SkinFromSourceFiles(
   }
 
   return {
+    informationType,
+    origin: {
+      entryPath,
+      ...(inherited !== undefined ? { inherited } : {}),
+      conditions: context.stateConditions,
+    },
     name: context.name,
     resources: { images: [...context.imagePaths], fonts: [...context.lr2FontPaths] },
     width: context.width,
     height: context.height,
-    images: context.imageSources.flatMap((source, index) => {
-      const dstGroup = context.imageDstGroups[index];
-      if (!dstGroup || dstGroup.length === 0) {
-        return [];
-      }
-      // LR2 reserves a few special gr indices for textures that are resolved at runtime instead of from `#IMAGE`
-      // declarations: 100 = STAGEFILE, 101 = BACKBMP, 102 = BANNER, 105 = skin-select thumbnail, 110 = solid black, 111
-      // = solid white. We mark them with a sentinel path so the renderer can swap in the appropriate texture (per-song
-      // banner, generated 1-dot, etc.) without needing to pre-register them in the `#IMAGE` table.
-      const specialPath = specialGraphicPath(source.gr);
-      const imagePath = specialPath ?? context.imagePaths[source.gr];
-      if (!imagePath) {
-        return [];
-      }
-      // LR2: a sequence of consecutive `#DST_IMAGE` lines after one `#SRC_IMAGE` defines an animation. We expose every
-      // keyframe so the renderer can interpolate; the `destination` field is the final (latest-`time`) keyframe, used
-      // for visibility checks and as the fallback for static elements.
-      const destination = dstGroup[dstGroup.length - 1]!;
-      return [
-        {
-          source: { ...source, imagePath },
-          destination,
-          keyframes: [...dstGroup],
-          declarationOrder: source.declarationOrder,
-        },
-      ];
-    }),
+    dialect: context.dialect,
+    images: createImageElements(context),
     laneRects: context.laneRects,
+    noteDeclarationOrder: context.noteDeclarationOrder,
     notes: Object.fromEntries(
       [...context.noteSources.entries()].map(([kind, sources]) => [
         kind,
         sources.map((source) => ({
           ...source,
-          imagePath: context.imagePaths[source.gr] ?? '',
+          imagePath: resolveImagePath(context, source.gr) ?? '',
         })),
       ]),
     ) as LR2Skin['notes'],
-    judges: createJudgeElements(context),
-    judges2P: createJudge2PElements(context),
+    judges: createJudgeElements(context, '1P'),
+    judges2P: createJudgeElements(context, '2P'),
+    judges3P: createJudgeElements(context, '3P'),
     numbers: createNumberElements(context),
-    grooveGauges: createGrooveGaugeElements(context),
+    grooveGauges: createGrooveGaugeElements(context, informationType === LR2_SKIN_INFORMATION_TYPE.PLAY_9KEYS),
     nowCombos: createNowComboElements(context),
     judgeLines: createJudgeLineElements(context),
     measureLines: createMeasureLineElements(context),
     bgas: createBGAElements(context),
+    noBGA: context.noBGA,
     texts: createTextElements(context),
     bargraphs: createBarGraphElements(context),
     sliders: createSliderElements(context),
     gaugeCharts: createGaugeChartElements(context),
     scoreCharts: createScoreChartElements(context),
+    ...(context.dialect === 'beatoraja' ? { beatorajaCharts: createBeatorajaChartElements(context) } : {}),
     buttons: createButtonElements(context),
     onMouseElements: createOnMouseElements(context),
     readmes: createReadmeElements(context),
@@ -297,32 +334,17 @@ export function loadLR2SkinFromSourceFiles(
     scratchFlip: { ...context.scratchFlip },
     barLayout: createBarLayout(context),
     customOptions: context.customOptions,
+    customOps: [...context.trueOps].filter((op) => op >= 900 && op < 1000).sort((left, right) => left - right),
     customFiles: context.customFiles,
     lr2FontPaths: context.lr2FontPaths,
-    systemFontSizes: context.systemFontSizes,
-    transparentColor: context.transparentColor,
+    systemFonts: context.systemFonts,
+    transparentColor: context.dialect === 'lr2' ? (context.transparentColor ?? { r: 0, g: 255, b: 0 }) : undefined,
     files: sourceFiles,
   };
 }
 
-function specialGraphicPath(gr: number): LR2SpecialGraphic | undefined {
-  switch (gr) {
-    case LR2_GR.STAGEFILE:
-      return LR2_SPECIAL_GRAPHIC.STAGEFILE;
-    case LR2_GR.BACKBMP:
-      return LR2_SPECIAL_GRAPHIC.BACKBMP;
-    case LR2_GR.BANNER:
-      return LR2_SPECIAL_GRAPHIC.BANNER;
-    case LR2_GR.SKIN_THUMBNAIL:
-      return LR2_SPECIAL_GRAPHIC.SKIN_THUMBNAIL;
-    case LR2_GR.BLACK:
-      return LR2_SPECIAL_GRAPHIC.BLACK;
-    case LR2_GR.WHITE:
-      return LR2_SPECIAL_GRAPHIC.WHITE;
-    default:
-      return undefined;
-  }
-}
+/** beatoraja's own option of an LR2 skin's judge detail, OFF (1997; 1998 FAST/SLOW, 1999 milliseconds). */
+const BEATORAJA_JUDGE_DETAIL_OFF = 1997;
 
 /**
  * Static ops that are conventionally true at parse time so that `#IF` / `#ELSEIF` chains in the LR2 default skins
@@ -346,6 +368,7 @@ function defaultParseOps(variant: LR2PlayVariant = '7'): Set<number> {
     LR2_OP.RESULT_FAIL,
     LR2_OP.GHOST_OFF,
     LR2_OP.SCORE_GRAPH_OFF,
+    LR2_OP.BGA_NORMAL,
     LR2_OP.BGA_OFF,
     LR2_OP.GAUGE_1P_NORMAL,
     LR2_OP.GAUGE_2P_NORMAL,
@@ -354,10 +377,11 @@ function defaultParseOps(variant: LR2PlayVariant = '7'): Set<number> {
     LR2_OP.AUTO_SCRATCH_1P_OFF,
     LR2_OP.AUTO_SCRATCH_2P_OFF,
     LR2_OP.SCORE_SAVE_ON,
-    LR2_OP.LOADED,
+    // LR2 reads a skin before the chart has loaded, and holds this op on every other screen.
+    LR2_OP.LOADING,
     LR2_OP.REPLAY_OFF,
     // Includes can be gated by the skin's key mode (WMIX has distinct SP and DP layouts).
-    LR2_OP[`KEYS_${variant === '7-battle' ? '7' : variant === '5-battle' ? '5' : variant}`],
+    LR2_OP[`KEYS_${variant === 'fp' ? '9' : variant === '7-battle' ? '7' : variant === '5-battle' ? '5' : variant}`],
     LR2_OP.NO_BGA,
     LR2_OP.NO_LN,
     LR2_OP.NO_TEXT,

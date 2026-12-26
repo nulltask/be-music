@@ -6,8 +6,11 @@ vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
   (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
 );
 
+import { resolveChart } from '@be-music/chart-model';
 import { parseBmson, parseChart } from '../../chart-parser/src/index.ts';
+import { preparePlaybackChart } from './core/bootstrap.ts';
 import { resolvePlayChart, resolveChartRulesetFacts } from './index.ts';
+import { arrangeChartLanes } from './lane-arrangement.ts';
 import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from './replay/index.ts';
 import { resetAudioSinkState } from './test-support/player-fixtures.ts';
 
@@ -52,6 +55,12 @@ describe('#CONDITIONAL in play', () => {
     const summary = await autoPlay(chart, { ...base, auto: true, randomDraws, conditionalChart: all });
     expect(summary.perfect).toBe(7);
     expect(summary.poor).toBe(0);
+  });
+
+  test('AUTO counts a tap 250 ms before the block and excludes taps at the block', async () => {
+    const source = conditionalChart('COMBO==4').replace('#00111', '#00211');
+    const { chart, conditionalChart: all } = resolvePlayChart(parseChart(source), { conditionalBranches: true });
+    expect((await autoPlay(chart, { ...base, auto: true, conditionalChart: all })).perfect).toBe(7);
   });
 
   test('a bmson chart plays its conditional_blocks branches', async () => {
@@ -142,5 +151,87 @@ describe('#CONDITIONAL in play', () => {
       replayInputs: [],
     });
     expect(summary.poor).toBe(7);
+  });
+
+  test.each([
+    { taken: 0, name: 'the branch taken after four misses' },
+    { taken: 1, name: '#DEFAULT' },
+  ])('S-RANDOM lanes the branches share replay as played: $name', async ({ taken }) => {
+    // At the block, five notes of one branch and six of the other fall in one row.
+    const source = [
+      '#BPM 240',
+      '#RANK 2',
+      '#LNTYPE 1',
+      '#WAV01 a.wav',
+      '#00111:01010101',
+      '#CONDITIONAL 3',
+      '#WHEN MISS>=4',
+      ...['11', '12', '13', '14'].map((channel) => `#003${channel}:0101`),
+      '#00355:0101',
+      '#DEFAULT',
+      ...['12', '13', '14', '15', '18', '19'].map((channel) => `#003${channel}:01`),
+      '#ENDCONDITIONAL',
+    ].join('\n');
+    const {
+      chart,
+      randomDraws,
+      conditionalChart: all,
+    } = resolvePlayChart(parseChart(source), { conditionalBranches: true });
+    const prepared = preparePlaybackChart(resolveChart(chart, { randomDraws, playVariant: '7' }), {
+      conditionalChart: all,
+    });
+    arrangeChartLanes(prepared, {
+      selection: { random1P: 'lr2:S-RANDOM' },
+      ruleset: 'lr2',
+      randomSeed1P: '5',
+      random: () => 0,
+    });
+    // Play the notes of the branch, and those before it only for #DEFAULT.
+    const played = prepared.notes.filter(({ event: { conditional: tag } }) =>
+      tag === undefined ? taken === 1 : tag.branch === taken,
+    );
+    const inputs = played
+      .flatMap((note) => [
+        { action: 'down' as const, seconds: note.seconds, channels: [note.channel] },
+        { action: 'up' as const, seconds: note.endSeconds ?? note.seconds + 0.05, channels: [note.channel] },
+      ])
+      .sort((a, b) => a.seconds - b.seconds)
+      .map(({ seconds, ...input }, seq) => ({ ...input, seq, timeUs: Math.round(seconds * 1_000_000), source: 0 }));
+    let replay: BeMusicReplay | undefined;
+    const summary = await manualPlay(chart, {
+      ...base,
+      judgeRuleset: 'lr2',
+      randomDraws,
+      conditionalChart: all,
+      preparedChart: prepared,
+      replayInputs: inputs,
+      onReplayRecorded: (recorded) => {
+        replay = recorded;
+      },
+    });
+    expect(summary).toMatchObject({ perfect: played.length, poor: taken === 0 ? 4 : 0, bad: 0, good: 0, great: 0 });
+
+    const parsed = parseReplay(serializeReplay(replay!));
+    expect(parsed.chart.conditionalBlocks?.map(({ branch }) => branch)).toEqual([taken]);
+    const lane = (channel: string, sourceChannel: string, timeUs: number, branch: number | undefined) =>
+      `${timeUs} ${branch ?? '-'} ${sourceChannel}>${channel}`;
+    expect(
+      parsed.chart.notes
+        .map((note) => lane(note.channel, note.sourceChannel ?? note.channel, note.timeUs, note.conditional?.branch))
+        .sort(),
+    ).toEqual(
+      prepared.notes
+        .map((note) =>
+          lane(
+            note.channel,
+            note.event.channel.replace(/^5/, '1'),
+            Math.round(note.seconds * 1_000_000),
+            note.event.conditional?.branch,
+          ),
+        )
+        .sort(),
+    );
+    const { judge } = simulateReplay(parsed, { ruleset: 'lr2' });
+    expect(judge).toMatchObject({ pgreat: summary.perfect, poor: summary.poor, bad: 0, good: 0, great: 0 });
   });
 });

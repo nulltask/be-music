@@ -63,6 +63,68 @@ describe('course results', () => {
     expect(full).toMatchObject({ fullCombo: true, lamp: 'FULL_COMBO' });
   });
 
+  test.each(['lr2/0', 'beatoraja/0'])(
+    'a stage with `#CONDITIONAL` blocks makes a %s course full combo by the notes it played, not by its note count',
+    (ruleset) => {
+      const plain = stageResult({ ruleset });
+      const stage = (hits: number, missed: number, fullCombo: boolean): ReplayRulesetResult =>
+        stageResult({
+          ruleset,
+          judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: missed, emptyPoor: 0 },
+          fullCombo,
+          maxCombo: hits,
+          course: { combo: missed > 0 ? 0 : 10 + hits, maxCombo: 10 + hits },
+        });
+      const course = (conditional: ReplayRulesetResult) =>
+        aggregateCourseResult(ruleset, COURSE, [plain, conditional], [10, 10], 'GROOVE');
+      // Every note of a shorter and of a longer branch hit.
+      for (const hits of [7, 13]) {
+        expect(course(stage(hits, 0, true))).toMatchObject({
+          noteCount: 20,
+          fullCombo: true,
+          gauge: { cleared: true },
+          lamp: 'FULL_COMBO',
+        });
+      }
+      // A longer branch whose hits make up for the note missed.
+      const missed = course(stage(12, 1, false));
+      expect(missed.fullCombo).toBe(false);
+      expect(missed.lamp).not.toBe('FULL_COMBO');
+    },
+  );
+
+  test.each(['lr2/0', 'beatoraja/0'])(
+    'a stage with `#CONDITIONAL` blocks leaves a %s course the notes it played and did not judge',
+    (ruleset) => {
+      const plain = stageResult({ ruleset });
+      const stage = (hits: number, playedNoteCount?: number): ReplayRulesetResult =>
+        stageResult({
+          ruleset,
+          judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: 1, emptyPoor: 0 },
+          fullCombo: false,
+          ...(playedNoteCount !== undefined ? { playedNoteCount } : {}),
+          course: { combo: 0, maxCombo: 10 + hits },
+        });
+      const course = (conditional: ReplayRulesetResult) =>
+        aggregateCourseResult(ruleset, COURSE, [plain, conditional], [10, 10], 'GROOVE');
+      // A shorter and a longer branch played to their end with one POOR each.
+      for (const hits of [6, 12]) {
+        expect(course(stage(hits, hits + 1))).toMatchObject({
+          noteCount: 20,
+          missCount: 1,
+          gauge: { cleared: true },
+          lamp: 'NORMAL',
+        });
+      }
+      // Two notes of the longer branch never judged, though the judgments reach the note count.
+      const unfinished = course(stage(9, 12));
+      expect(unfinished.missCount).toBe(3);
+      expect(unfinished.lamp).toBe(ruleset === 'lr2/0' ? 'FAILED' : 'NORMAL');
+      // An older result, which does not say how many notes it played, is still measured against its note count.
+      expect(course(stage(6)).missCount).toBe(4);
+    },
+  );
+
   test('resolveCourseLamp follows the LR2 pick, the beatoraja class gauge, and full-combo upgrades', () => {
     const base = {
       judge: { pgreat: 5, great: 1, good: 1, bad: 1, poor: 0, emptyPoor: 0 },

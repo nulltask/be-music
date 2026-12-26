@@ -4,7 +4,9 @@
  * come in as `engine`. Ported from the removed `BeatorajaRuntimeAdapter` tests (`skin/beatoraja/runtime-adapter.test.ts`).
  */
 
+import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
+import { manualPlay } from '@be-music/player-engine';
 import type { PlayerUICommand } from '@be-music/player-engine/signals';
 import {
   createPlayState,
@@ -14,7 +16,7 @@ import {
   type PlayEvent,
   type PlayState,
 } from '@be-music/player-scene-model';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   BEATORAJA_NUM,
   BEATORAJA_OP,
@@ -27,6 +29,8 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_1P,
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
+  TIMER_ENDOFNOTE_1P,
+  TIMER_ENDOFNOTE_2P,
   TIMER_FADEOUT,
   TIMER_PLAY,
   TIMER_PREVIEW,
@@ -34,6 +38,9 @@ import {
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
 } from '@be-music/skin-beatoraja';
+import { drainWebUISignals } from '../../runtime/web-ui-runtime.ts';
+import { prepareChart } from '../../session/play/play-chart.ts';
+import { PlaySession } from '../../session/play/play-session.ts';
 import { playViewEventFromMoment } from '../../session/play/play-view-events.ts';
 import type { PlayViewEvent } from '../types.ts';
 import {
@@ -42,6 +49,7 @@ import {
   type BeatorajaPlayEngineInput,
   type BeatorajaPlaySummaryInput,
 } from './play-bridge.ts';
+import { resolveBeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 /** No covers on 1P, as a beatoraja play starts. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
@@ -112,10 +120,18 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
       update(event !== undefined ? [event] : []);
     },
     /** A judgment the engine published: the play state takes it, and the session's judge moment goes to the bridge. */
-    judge(judgment: { judge: string; combo: number; channel?: string; deltaMs?: number }): void {
+    judge(judgment: {
+      judge: string;
+      combo: number;
+      channel?: string;
+      deltaMs?: number;
+      emptyPoor?: true;
+      emptyPoorDeltaMs?: number;
+    }): void {
+      const { emptyPoor, ...played } = judgment;
       state = reducePlayState(state, {
         type: 'judge',
-        judge: judgment,
+        judge: { ...played, ...(emptyPoor === true ? { poor: 'empty' } : {}) },
         seconds: engine?.currentSeconds ?? 0,
         atMs: now,
       });
@@ -127,6 +143,8 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
         judge: judgment.judge,
         ...(judgment.channel !== undefined ? { channel: judgment.channel } : {}),
         ...(judgment.deltaMs !== undefined ? { deltaMs: judgment.deltaMs } : {}),
+        ...(judgment.emptyPoor === true ? { emptyPoor: true } : {}),
+        ...(judgment.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: judgment.emptyPoorDeltaMs } : {}),
         combo: judgment.combo,
       });
       update(event !== undefined ? [event] : []);
@@ -146,6 +164,27 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
         },
       });
       update();
+    },
+    /** The play sought: the state is rebuilt from the judgments kept, and the bridge gets the event. */
+    seek(
+      seconds: number,
+      gauge: number,
+      judgments: Extract<PlayViewEvent, { kind: 'seek' }>['judgments'],
+      atMs: number,
+    ): void {
+      const summary = engine?.summary ?? engineOf({ currentSeconds: seconds, totalSeconds: 100 }).summary;
+      state = reducePlayState(state, {
+        type: 'seek',
+        snapshot: {
+          combo: 0,
+          maxCombo: 0,
+          summary: { exScore: summary.exScore },
+          judgments: judgments.map((judgment) => ({ ...judgment, combo: 0, exScore: 0 })),
+        },
+        seconds,
+        atMs,
+      });
+      update([{ kind: 'seek', seconds, gauge, judgments, atMs }]);
     },
     /** A change of the play state (a cover, the hi-speed). */
     play(event: PlayEvent | LaneCoverCommand): void {
@@ -387,6 +426,22 @@ describe('BeatorajaPlayBridge — lane events', () => {
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
   });
 
+  it('leaves the LN-hold timer of a held long note alone on an empty POOR of its lane', () => {
+    // LR2 charges an empty POOR for a press on a lane whose long note is held (two keys on one lane): the hold goes on.
+    const harness = createHarness();
+    harness.advance(100);
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
+    harness.advance(200);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '19', emptyPoor: true });
+    harness.advance(1000);
+    harness.update();
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
+    // The tail's own judgment still plays the bomb.
+    harness.command({ kind: 'release-lane', channel: '19' });
+    harness.judge({ judge: 'PERFECT', combo: 2, channel: '19' });
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(1300);
+  });
+
   it('does NOT re-stamp the LN-hold timer for tap-note verdicts (no LN context)', () => {
     const harness = createHarness();
     harness.advance(100);
@@ -410,7 +465,7 @@ describe('BeatorajaPlayBridge — lane events', () => {
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
   });
 
-  it('ignores the long-note start / end commands (the LN-hold state stays on hold-lane / release-lane)', () => {
+  it('keeps the LN-hold state on hold-lane / release-lane, not the long-note start / end commands', () => {
     const harness = createHarness();
     harness.advance(1000);
     harness.command({ kind: 'hold-lane-until-beat', channel: '11', beat: 64 });
@@ -484,6 +539,22 @@ describe('BeatorajaPlayBridge — lane events', () => {
     expect(harness.bridge.getTimerStart(keyOnTimerId(2, 7)!)).toBeUndefined();
     expect(harness.bridge.getTimerStart(keyOnTimerId(2, 8)!)).toBeUndefined();
     expect(harness.bridge.getTimerStart(keyOnTimerId(2, 9)!)).toBeUndefined();
+  });
+
+  it("shows a break on POPN 9 KEY's third plate as its own, and none of it on the first plate", () => {
+    const harness = createHarness({ chartPlayVariant: '9' });
+    harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '25', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    const { P1_JUDGE_BAD, P1_JUDGE_MISS, P3_JUDGE_BAD, P3_JUDGE_POOR, P3_JUDGE_MISS } = BEATORAJA_OP;
+    const lit = () =>
+      [P1_JUDGE_BAD, P1_JUDGE_MISS, P3_JUDGE_BAD, P3_JUDGE_POOR, P3_JUDGE_MISS].filter((op) =>
+        harness.bridge.hasOp(op),
+      );
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_MISS]);
+    harness.judge({ judge: 'POOR', combo: 0, channel: '25', deltaMs: 200 });
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_POOR]);
+    harness.judge({ judge: 'BAD', combo: 0, channel: '25', deltaMs: 100 });
+    expect(lit()).toEqual([P1_JUDGE_BAD, P3_JUDGE_BAD]);
   });
 
   it('9K judgments dispatch per judge plate (PMS-STD lane groups → plate 1/2/3)', () => {
@@ -608,17 +679,17 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(harness.bridge.getTimerStart(bombTimerId(1, 3)!)).toBeUndefined();
   });
 
-  it('does NOT restart the combo timer on combo-break verdicts (BAD / POOR)', () => {
+  it('restarts the combo timer on every judgment, a combo break included, as `updateMicro` does', () => {
     const harness = createHarness();
     harness.advance(50);
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '11' });
     expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(50);
     harness.advance(100);
     harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
-    expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(50);
+    expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(150);
     harness.advance(50);
     harness.judge({ judge: 'POOR', combo: 0, channel: '11' });
-    expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(50);
+    expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(200);
     harness.advance(100);
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '11' });
     expect(harness.bridge.getTimerStart(comboTimerId(1))).toBe(300);
@@ -650,6 +721,49 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(harness.bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_3P)).toBe(9);
   });
 
+  it.each([
+    ['17', '7'],
+    ['26', '14'],
+  ] as const)("lights a pedal chart's lanes where the skin draws them (pedal %s)", (channel, chartPlayVariant) => {
+    const lit = (skinType: number, judgePlates: number, played: string) => {
+      const harness = createHarness({ chartPlayVariant, footPedal: { channel, skinType, judgePlates } });
+      harness.judge({ judge: 'PERFECT', combo: 6, channel: played });
+      return {
+        bombs: [1, 2].flatMap((side) =>
+          [0, 1, 7, 8, 9].flatMap((lane) =>
+            harness.bridge.getTimerStart(bombTimerId(side as 1 | 2, lane)!) !== undefined ? [`${side}P ${lane}`] : [],
+          ),
+        ),
+        plates: [SYNTHETIC_NUM_JUDGE_COMBO_1P, SYNTHETIC_NUM_JUDGE_COMBO_2P, SYNTHETIC_NUM_JUDGE_COMBO_3P].map((ref) =>
+          harness.bridge.resolveNumberValue(ref),
+        ),
+      };
+    };
+    // A FOOTPEDAL skin, with one judge plate and with the three of 9 KEY.
+    expect(lit(19, 1, channel)).toEqual({ bombs: ['1P 8'], plates: [6, 0, 0] });
+    expect(lit(19, 1, '16')).toEqual({ bombs: ['1P 9'], plates: [6, 0, 0] });
+    expect(lit(4, 3, channel)).toEqual({ bombs: ['1P 8'], plates: [0, 0, 6] });
+    expect(lit(4, 3, '11')).toEqual({ bombs: ['1P 1'], plates: [6, 0, 0] });
+    // A 14KEYS skin: the pedal is the 2P scratch, judged on the player's own plate.
+    expect(lit(2, 2, channel)).toEqual({ bombs: ['2P 0'], plates: [6, 0, 0] });
+    expect(lit(2, 2, '16')).toEqual({ bombs: ['1P 0'], plates: [6, 0, 0] });
+  });
+
+  it("gives a pedal chart the lane judgment values of the skin's lanes", () => {
+    const play = (skinType: number) =>
+      createHarness({ chartPlayVariant: '7', footPedal: { channel: '17', skinType, judgePlates: 1 } });
+    // A 14KEYS skin: the pedal is the 2P scratch (510).
+    const double = play(2);
+    expect(double.bridge.resolveRefValue(510)).toBe(0);
+    double.judge({ judge: 'PERFECT', combo: 1, channel: '17' });
+    expect(double.bridge.resolveRefValue(510)).toBe(1);
+    // A 9KEYS skin has no 2P side: the pedal is its lane 8.
+    const nine = play(4);
+    expect(nine.bridge.resolveRefValue(510)).toBe(-1);
+    nine.judge({ judge: 'PERFECT', combo: 1, channel: '17' });
+    expect(nine.bridge.resolveRefValue(508)).toBe(1);
+  });
+
   it('keeps each plate its own combo when two judgments land in one frame', () => {
     // The judge event carries its own combo, so a DP chord judged in one frame shows each side's.
     const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '14', baseOps: new Set() });
@@ -665,38 +779,209 @@ describe('BeatorajaPlayBridge — judgments', () => {
     expect(bridge.resolveNumberValue(SYNTHETIC_NUM_JUDGE_COMBO_2P)).toBe(4);
   });
 
-  it('per-lane keybeam ref encodes the latest verdict as judgeIndex+1 within the window', () => {
-    // Drives the keybeam and bomb imagesets (`ref = 500 + lane`).
-    const harness = createHarness();
+  it.each([
+    ['PERFECT', 1, 1],
+    ['GREAT', 2, 3],
+    ['GOOD', 4, 5],
+    ['BAD', 6, 7],
+  ])('gives the lane of a FAST and a SLOW %s its value on refs 500-519', (judge, fast, slow) => {
+    // The key beam and bomb imagesets read them (`ref = 500 + lane`).
+    const harness = createHarness({ chartPlayVariant: '14' });
     expect(harness.bridge.resolveRefValue(503)).toBe(0);
-    harness.advance(100);
+    harness.judge({ judge, combo: 1, channel: '13', deltaMs: -8 });
+    harness.judge({ judge, combo: 1, channel: '26', deltaMs: 8 });
+    expect(harness.bridge.resolveRefValue(503)).toBe(fast);
+    expect(harness.bridge.resolveRefValue(510)).toBe(slow);
+    // AUTO PLAY judges without a timing.
+    harness.judge({ judge, combo: 1, channel: '13' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(slow);
+  });
+
+  it('keeps the value of a lane however long, and through a missed POOR', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'PERFECT', combo: 1, channel: '14' });
+    harness.advance(10_000);
+    harness.update();
+    expect(harness.bridge.resolveRefValue(504)).toBe(1);
+    harness.judge({ judge: 'POOR', combo: 0, channel: '14', deltaMs: 200 });
+    expect(harness.bridge.resolveRefValue(504)).toBe(1);
+  });
+
+  it('puts a lane back to 0 on a press that judges nothing, and to the judgment of one that does', () => {
+    const harness = createHarness();
+    harness.command({ kind: 'flash-lane', channel: '13' });
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '13' });
+    harness.judge({ judge: 'PERFECT', combo: 2, channel: '14' });
     expect(harness.bridge.resolveRefValue(503)).toBe(1);
+    harness.command({ kind: 'release-lane', channel: '13' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(1);
+    harness.command({ kind: 'press-lane', channel: '13' });
+    harness.command({ kind: 'flash-lane', channel: '13' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(0);
+    expect(harness.bridge.resolveRefValue(504)).toBe(1);
+  });
+
+  it("shows an empty POOR on the plate of the lane pressed, and gives the lane beatoraja's value of a MISS", () => {
+    const harness = createHarness({ chartPlayVariant: '14' });
+    harness.advance(100);
+    harness.judge({ judge: 'GREAT', combo: 4, channel: '13' });
     harness.advance(50);
-    harness.judge({ judge: 'GREAT', combo: 2, channel: '13' });
-    expect(harness.bridge.resolveRefValue(503)).toBe(2);
-    harness.advance(20);
-    harness.judge({ judge: 'GOOD', combo: 3, channel: '13' });
+    harness.judge({ judge: 'POOR', combo: 4, channel: '23', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_MISS)).toBe(true);
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_POOR)).toBe(false);
+    expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_GREAT)).toBe(true);
+    expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBe(150);
+    expect(harness.bridge.getTimerStart(judgeTimerId(1))).toBe(100);
+    expect(harness.bridge.resolveRefValue(513)).toBe(10);
     expect(harness.bridge.resolveRefValue(503)).toBe(3);
-    harness.advance(20);
-    harness.judge({ judge: 'BAD', combo: 0, channel: '13' });
-    expect(harness.bridge.resolveRefValue(503)).toBe(4);
-    harness.advance(20);
-    harness.judge({ judge: 'POOR', combo: 0, channel: '13' });
+    harness.judge({ judge: 'POOR', combo: 4, channel: '13', emptyPoor: true, emptyPoorDeltaMs: 140 });
+    expect(harness.bridge.resolveRefValue(503)).toBe(11);
+  });
+
+  it('holds 8 on a lane from the head of an LN to the judgment of its tail', () => {
+    const harness = createHarness();
+    harness.command({ kind: 'flash-lane', channel: '13' });
+    harness.command({ kind: 'long-note-start', channel: '13', beat: 8, mode: 'ln' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(8);
+    // A key let go within the release margin and pressed again is still the long note's.
+    harness.command({ kind: 'release-lane', channel: '13' });
+    harness.command({ kind: 'flash-lane', channel: '13' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(8);
+    harness.command({ kind: 'long-note-end', channel: '13', outcome: 'complete' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(8);
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '13', deltaMs: -20 });
+    expect(harness.bridge.resolveRefValue(503)).toBe(2);
+    harness.command({ kind: 'flash-lane', channel: '13' });
+    expect(harness.bridge.resolveRefValue(503)).toBe(0);
+  });
+
+  it.each(['cn', 'hcn'] as const)("keeps the head's judgment on a lane while a %s is held", (mode) => {
+    const harness = createHarness();
+    harness.command({ kind: 'flash-lane', channel: '13' });
+    harness.command({ kind: 'long-note-start', channel: '13', beat: 8, mode });
+    expect(harness.bridge.resolveRefValue(503)).toBe(0);
+    harness.judge({ judge: 'GOOD', combo: 1, channel: '13', deltaMs: 60 });
+    harness.command({ kind: 'flash-lane', channel: '13' });
     expect(harness.bridge.resolveRefValue(503)).toBe(5);
   });
 
-  it('per-lane keybeam ref decays to 0 once the verdict ages past the 250 ms window', () => {
+  it('starts the lanes at 0 again after a seek, and at 8 the LNs held across it', () => {
     const harness = createHarness();
-    harness.advance(100);
+    harness.judge({ judge: 'PERFECT', combo: 1, channel: '13' });
+    harness.command({ kind: 'long-note-start', channel: '14', beat: 8, mode: 'ln' });
+    harness.update([
+      { kind: 'seek', seconds: 2, gauge: 50, judgments: [], atMs: 200 },
+      { kind: 'long-note-start', channel: '15', beat: 8, mode: 'ln' },
+    ]);
+    expect([503, 504, 505].map((ref) => harness.bridge.resolveRefValue(ref))).toEqual([0, 0, 8]);
+    // The long note dropped by the seek no longer holds its lane.
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '14' });
     expect(harness.bridge.resolveRefValue(504)).toBe(1);
-    harness.advance(250);
-    harness.update();
-    expect(harness.bridge.resolveRefValue(504)).toBe(1);
-    harness.advance(1);
-    harness.update();
+    harness.command({ kind: 'flash-lane', channel: '14' });
     expect(harness.bridge.resolveRefValue(504)).toBe(0);
+  });
+
+  it('follows a play of the engine: an empty POOR, a hit, a press near no note and a held LN', async () => {
+    vi.useFakeTimers();
+    try {
+      // 120 BPM: a note on key 1 at 1.0 s and an LN on key 2 from 2.0 s to 3.0 s.
+      const chart = parseBMS('#PLAYER 1\n#BPM 120\n#TOTAL 300\n#LNTYPE 1\n#WAV01 a.wav\n#00011:0001\n#00152:0101');
+      const harness = createHarness();
+      let drain = (): void => {};
+      const run = manualPlay(chart, {
+        judgeRuleset: 'beatoraja',
+        leadInMs: 0,
+        audio: false,
+        writeOutput: () => {},
+        createInputRuntime: ({ inputSignals, inputTokenToChannels }) => {
+          const tokenOf = (lane: string): string =>
+            [...inputTokenToChannels].find(([, channels]) => channels.includes(lane))![0];
+          const key = (atMs: number, lane: string, holdMs: number): void => {
+            const token = tokenOf(lane);
+            setTimeout(() => {
+              inputSignals.pushCommand({ kind: 'lane-input', tokens: [token] });
+              inputSignals.pushCommand({
+                kind: 'kitty-state',
+                pressTokens: [token],
+                repeatTokens: [],
+                releaseTokens: [],
+              });
+            }, atMs);
+            setTimeout(
+              () =>
+                inputSignals.pushCommand({
+                  kind: 'kitty-state',
+                  pressTokens: [],
+                  repeatTokens: [],
+                  releaseTokens: [token],
+                }),
+              atMs + holdMs,
+            );
+          };
+          return {
+            reportsKeyReleases: true,
+            start: () => {
+              for (const atMs of [600, 1000, 1130, 1700]) key(atMs, '11', 50);
+              key(2000, '12', 1000);
+            },
+            stop: () => {},
+          };
+        },
+        createUIRuntime: async ({ uiSignals, stateSignals }) => {
+          drain = () =>
+            void drainWebUISignals(
+              uiSignals,
+              {
+                onCommand: (command) => harness.command(command),
+                onJudgeCombo: ({ judge, combo, channel, deltaMs, poor, emptyPoorDeltaMs }) =>
+                  harness.judge({
+                    judge,
+                    combo,
+                    ...(channel !== undefined ? { channel } : {}),
+                    ...(deltaMs !== undefined ? { deltaMs } : {}),
+                    ...(poor === 'empty' ? { emptyPoor: true } : {}),
+                    ...(emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs } : {}),
+                  }),
+              },
+              { stateSignals },
+            );
+          return {
+            tuiEnabled: true,
+            start: () => {},
+            stop: () => {},
+            dispose: () => {},
+            triggerPoor: () => {},
+            clearPoor: () => {},
+          };
+        },
+      });
+      const seen: string[] = [];
+      const timings: string[] = [];
+      for (let ms = 0; ms < 4000; ms += 10) {
+        await vi.advanceTimersByTimeAsync(10);
+        drain();
+        const values = `${harness.bridge.resolveRefValue(501)} ${harness.bridge.resolveRefValue(502)}`;
+        if (values !== seen.at(-1)) seen.push(values);
+        const { activeOps } = harness.update();
+        const timing = activeOps.has(1242) ? 'FAST' : activeOps.has(1243) ? 'SLOW' : '-';
+        const shown = `${timing} ${harness.bridge.resolveNumberValue(525)}`;
+        if (shown !== timings.at(-1)) timings.push(shown);
+      }
+      // Key 1: 400 ms early, on time, 130 ms late, near nothing. Key 2: held, then its tail.
+      expect(seen).toEqual(['0 0', '10 0', '1 0', '11 0', '0 0', '0 8', '0 1']);
+      // The plate keeps the last judgment's timing through the press near nothing, until the LN's.
+      expect(timings).toEqual(['- 0', 'FAST 400', '- 0', 'SLOW -130', '- 0']);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await run;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads -1 on a lane the play variant lacks', () => {
+    const { bridge } = createHarness({ chartPlayVariant: '5' });
+    expect([500, 505, 506].map((ref) => bridge.resolveRefValue(ref))).toEqual([0, 0, 0]);
+    expect([507, 510, 515].map((ref) => bridge.resolveRefValue(ref))).toEqual([-1, -1, -1]);
   });
 
   it('per-lane keybeam ref is independent across lanes (one PERFECT does not light the others)', () => {
@@ -799,6 +1084,25 @@ describe('BeatorajaPlayBridge — lane cover (the play state’s 1P cover)', () 
     expect(harness.bridge.resolveSliderValue(4)).toBe(1);
   });
 
+  it('holds the lane cover and LIFT numbers (14, 314) at the setting while the drawn ones slide off and on', () => {
+    // `LaneRenderer.getLanecover()` and `getLiftRegion()` are the stored heights, whether or not they are shown.
+    const harness = createHarness({ coverTransitionMs: 100 });
+    harness.play(setCover({ sudden: 0.3, suddenOn: true, lift: 0.1, liftOn: true }));
+    harness.advance(100);
+    harness.update();
+    const read = () => [14, 314].map((id) => harness.bridge.resolveNumberValue(id));
+    expect(read()).toEqual([300, 100]);
+    for (const direction of ['off', 'on']) {
+      harness.play({ type: 'cover-toggle', part: 'sudden' });
+      harness.play({ type: 'cover-toggle', part: 'lift' });
+      for (let elapsed = 0; elapsed <= 100; elapsed += 25) {
+        expect(read(), `${elapsed} ms after switching ${direction}`).toEqual([300, 100]);
+        harness.advance(25);
+        harness.update();
+      }
+    }
+  });
+
   it('ignores non-finite moves', () => {
     const harness = createHarness();
     harness.play({ type: 'cover-adjust', part: 'sudden', delta: 0.4 });
@@ -831,15 +1135,15 @@ describe('BeatorajaPlayBridge — timing samples', () => {
     expect(harness.bridge.resolveTimingSamples()).toEqual([{ deltaMs: -3, kind: 'PERFECT' }]);
   });
 
-  it('keeps the latest 50 — drops the oldest past that', () => {
+  it('keeps the latest 100 (`recentJudges`), dropping the oldest past that', () => {
     const harness = createHarness();
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 110; i += 1) {
       harness.judge({ judge: 'PERFECT', combo: i + 1, channel: '11', deltaMs: i });
     }
     const samples = harness.bridge.resolveTimingSamples();
-    expect(samples).toHaveLength(50);
+    expect(samples).toHaveLength(100);
     expect(samples[0]?.deltaMs).toBe(10);
-    expect(samples[samples.length - 1]?.deltaMs).toBe(59);
+    expect(samples[samples.length - 1]?.deltaMs).toBe(109);
     // The same list until a new judgment comes.
     expect(harness.bridge.resolveTimingSamples()).toBe(samples);
   });
@@ -850,7 +1154,7 @@ describe('BeatorajaPlayBridge — FAST / SLOW gate ops (1242 / 1243)', () => {
     const harness = createHarness();
     expect(harness.update().activeOps.has(1242)).toBe(false);
     expect(harness.update().activeOps.has(1243)).toBe(false);
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -8 });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -28 });
     expect(harness.update().activeOps.has(1242)).toBe(true);
     expect(harness.update().activeOps.has(1243)).toBe(false);
     harness.judge({ judge: 'GREAT', combo: 2, channel: '11', deltaMs: 22 });
@@ -858,21 +1162,71 @@ describe('BeatorajaPlayBridge — FAST / SLOW gate ops (1242 / 1243)', () => {
     expect(harness.update().activeOps.has(1243)).toBe(true);
   });
 
-  it('clears both EARLY and LATE on a perfect-on-time hit (deltaMs === 0)', () => {
-    const harness = createHarness();
-    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
-    expect(harness.update().activeOps.has(1243)).toBe(true);
-    harness.judge({ judge: 'PERFECT', combo: 2, channel: '11', deltaMs: 0 });
-    expect(harness.update().activeOps.has(1242)).toBe(false);
-    expect(harness.update().activeOps.has(1243)).toBe(false);
+  it('clears both EARLY and LATE on a PERFECT, early, late, on time or by AUTO PLAY, and shows its offset', () => {
+    for (const [deltaMs, number] of [
+      [-8, 8],
+      [8, -8],
+      [0, 0],
+      [undefined, 0],
+    ] as const) {
+      const harness = createHarness();
+      harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+      expect(timingOf(harness)).toEqual([false, true, -22]);
+      harness.judge({ judge: 'PERFECT', combo: 2, channel: '11', ...(deltaMs !== undefined ? { deltaMs } : {}) });
+      expect(timingOf(harness)).toEqual([false, false, number]);
+    }
   });
 
-  it('preserves the prior gate when a publish has no deltaMs (READY / AUTO PLAY / mine BAD)', () => {
+  it('preserves the prior gate when a publish other than a PERFECT has no deltaMs (READY / mine BAD)', () => {
     const harness = createHarness();
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -8 });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -28 });
     expect(harness.update().activeOps.has(1242)).toBe(true);
     harness.judge({ judge: 'BAD', combo: 0, channel: '11' });
     expect(harness.update().activeOps.has(1242)).toBe(true);
+  });
+
+  /** The FAST and SLOW ops lit and the timing number, of the 1P plate or the 2P one. */
+  function timingOf(harness: ReturnType<typeof createHarness>, plate: 1 | 2 = 1): [boolean, boolean, number] {
+    const [early, late, number] = plate === 1 ? [1242, 1243, 525] : [1262, 1263, 526];
+    return [harness.bridge.hasOp(early), harness.bridge.hasOp(late), harness.bridge.resolveNumberValue(number) ?? NaN];
+  }
+
+  it('follows the press of an empty POOR, early or late, in place of the judgment before it', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    expect(timingOf(harness)).toEqual([false, true, -22]);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300.5 });
+    expect(timingOf(harness)).toEqual([true, false, 300]);
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: 140 });
+    expect(timingOf(harness)).toEqual([false, true, -140]);
+  });
+
+  it('shows a missed POOR as late', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: -22 });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11', deltaMs: 281 });
+    expect(timingOf(harness)).toEqual([false, true, -281]);
+  });
+
+  it('counts an empty POOR as neither FAST nor SLOW and leaves the timing graphs alone', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    const { earlyLate, judgeTimings } = harness.state();
+    harness.judge({ judge: 'POOR', combo: 1, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(harness.state().earlyLate).toEqual(earlyLate);
+    expect(harness.state().judgeTimings).toEqual(judgeTimings);
+    expect(harness.bridge.resolveTimingSamples()).toEqual([{ deltaMs: 22, kind: 'GREAT' }]);
+  });
+
+  it('keeps the timing of each plate, and drops them on a seek', () => {
+    const harness = createHarness({ chartPlayVariant: '14' });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 22 });
+    harness.judge({ judge: 'POOR', combo: 1, channel: '21', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(timingOf(harness)).toEqual([false, true, -22]);
+    expect(timingOf(harness, 2)).toEqual([true, false, 300]);
+    harness.update([{ kind: 'seek', seconds: 2, gauge: 50, judgments: [], atMs: 200 }]);
+    expect(timingOf(harness)).toEqual([false, false, 0]);
+    expect(timingOf(harness, 2)).toEqual([false, false, 0]);
   });
 });
 
@@ -895,11 +1249,12 @@ describe('BeatorajaPlayBridge — slider type=6 (SLIDER_MUSIC_PROGRESS)', () => 
     expect(bridge.resolveSliderValue(6)).toBe(0);
   });
 
-  it('returns currentSeconds / totalSeconds clamped to [0, 1]', () => {
+  it('returns the time over the chart and the 5 s after it, clamped to [0, 1]', () => {
     const harness = createHarness();
     harness.frame({ currentSeconds: 0, totalSeconds: 100 });
     expect(harness.bridge.resolveSliderValue(6)).toBe(0);
-    harness.frame({ currentSeconds: 25, totalSeconds: 100 });
+    // `createMusicProgress` divides by the play time, which ends 5 s past the last note.
+    harness.frame({ currentSeconds: 26.25, totalSeconds: 100 });
     expect(harness.bridge.resolveSliderValue(6)).toBe(0.25);
     // Past the end (the last long note's tail): pinned at 1.
     harness.frame({ currentSeconds: 110, totalSeconds: 100 });
@@ -935,41 +1290,6 @@ describe('BeatorajaPlayBridge — JUDGE_1P_OFFSET_MS (ref 525)', () => {
     expect(harness.bridge.resolveNumberValue(525)).toBe(3);
     harness.judge({ judge: 'GREAT', combo: 2, channel: '11', deltaMs: 19.4 });
     expect(harness.bridge.resolveNumberValue(525)).toBe(-19);
-  });
-});
-
-describe('BeatorajaPlayBridge — judgegraph type=2 (early/late histogram)', () => {
-  it('returns undefined when no judgements have fired yet', () => {
-    const harness = createHarness();
-    harness.frame({ currentSeconds: 0, totalSeconds: 100, summary: { total: 100 } });
-    expect(harness.bridge.resolveJudgeGraphBars(2)).toBeUndefined();
-  });
-
-  it('bins recent timings into 21 cells covering ±100 ms (10 ms each)', () => {
-    const harness = createHarness();
-    harness.frame({ currentSeconds: 0, totalSeconds: 100, summary: { perfect: 1 } });
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: 0 });
-    harness.judge({ judge: 'GREAT', combo: 2, channel: '11', deltaMs: -35 });
-    harness.judge({ judge: 'GREAT', combo: 3, channel: '11', deltaMs: 45 });
-    const bars = harness.bridge.resolveJudgeGraphBars(2);
-    expect(bars).toBeDefined();
-    expect(bars!.length).toBe(21);
-    // Bin index = floor((delta + 100) / 10).
-    expect(bars![10]).toBe(1);
-    expect(bars![6]).toBe(1);
-    expect(bars![14]).toBe(1);
-    expect(bars![0]).toBe(0);
-    expect(bars![20]).toBe(0);
-  });
-
-  it('saturates samples beyond ±100 ms into the edge bins', () => {
-    const harness = createHarness();
-    harness.frame({ currentSeconds: 0, totalSeconds: 100 });
-    harness.judge({ judge: 'BAD', combo: 0, channel: '11', deltaMs: -250 });
-    harness.judge({ judge: 'BAD', combo: 0, channel: '11', deltaMs: 200 });
-    const bars = harness.bridge.resolveJudgeGraphBars(2);
-    expect(bars![0]).toBe(1);
-    expect(bars![20]).toBe(1);
   });
 });
 
@@ -1047,8 +1367,11 @@ describe('BeatorajaPlayBridge — lift and HIDDEN+', () => {
       harness.judge({ judge: 'PERFECT', combo: i, channel: '11' });
     }
     expect(harness.bridge.resolveOffset(20001)).toMatchObject({ x: -81 });
-    // 2P with its own metrics: 60 × 3 / 2 = 90, on the play's one max combo.
-    expect(harness.bridge.resolveOffset(20002)).toMatchObject({ x: -90 });
+    // 2P has its own metrics and its own combo, still none: 60 × 1 / 2 = 30.
+    expect(harness.bridge.resolveOffset(20002)).toMatchObject({ x: -30 });
+    // After a break the word follows the combo it shows, not the best one.
+    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11' });
+    expect(harness.bridge.resolveOffset(20001)).toMatchObject({ x: -27 });
   });
 
   it('lets a host setOffset(3, ...) win while the LIFT is 0', () => {
@@ -1306,13 +1629,19 @@ describe('BeatorajaPlayBridge — POOR BGA tracking', () => {
   });
 });
 
+/** A chart with this header and no events. */
+function metadataChart(metadata: Partial<BeMusicJSON['metadata']>): BeMusicJSON {
+  const chart = createEmptyJSON('bms');
+  return { ...chart, metadata: { ...chart.metadata, ...metadata } };
+}
+
 describe('BeatorajaPlayBridge — resolveTextContent', () => {
   it('resolves prop.lua text refs from the parsed chart metadata', () => {
     const { bridge } = createHarness({
       chart: {
-        metadata: { title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' },
-        bmson: { info: { subartists: ['obj:and you'] } },
-      } as unknown as BeMusicJSON,
+        ...metadataChart({ title: 'Demo Title', subtitle: '[ANOTHER]', genre: 'Electro', artist: 'me' }),
+        bmson: { info: { subartists: ['obj:and you'] } } as unknown as BeMusicJSON['bmson'],
+      },
     });
     expect(bridge.resolveTextContent(10)).toBe('Demo Title');
     expect(bridge.resolveTextContent(11)).toBe('[ANOTHER]');
@@ -1324,44 +1653,34 @@ describe('BeatorajaPlayBridge — resolveTextContent', () => {
   });
 
   it('returns undefined for unknown refs (the text node renders empty)', () => {
-    const { bridge } = createHarness({ chart: { metadata: { title: 'X' } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ title: 'X' }) });
     expect(bridge.resolveTextContent(9999)).toBeUndefined();
   });
 });
 
 describe("BeatorajaPlayBridge — the play state's graphs", () => {
-  it("reads the score graph and the timings off the play state's judgments", () => {
+  it("reads the timings off the play state's judgments", () => {
     const harness = createHarness();
     harness.frame({ currentSeconds: 10, totalSeconds: 100, summary: { total: 2, exScore: 2 } });
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '11', deltaMs: -4 });
     expect(harness.state().scoreHistory).toHaveLength(1);
     expect(harness.bridge.resolveTimingSamples()).toHaveLength(1);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBeDefined();
   });
 
-  it('reuses normalized score points until a new judge sample lands', () => {
+  it('fills the score graph (110) to the rate over all the notes, and 111 over the notes judged', () => {
+    // beatoraja draws `graph[]` 110 as a bar; it has no line graph of the score.
     const harness = createHarness();
-    harness.frame({ currentSeconds: 10, totalSeconds: 100, summary: { total: 2, exScore: 2 } });
-    harness.judge({ judge: 'PERFECT', combo: 1, channel: '11' });
-    const first = harness.bridge.resolveGraphPolyline(110);
-    expect(first).toEqual([{ x: 0.1, y: 0.5 }]);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBe(first);
-
-    harness.frame({ currentSeconds: 20, totalSeconds: 100, summary: { total: 2, exScore: 4 } });
-    harness.judge({ judge: 'PERFECT', combo: 2, channel: '11' });
-    const second = harness.bridge.resolveGraphPolyline(110);
-    expect(second).not.toBe(first);
-    expect(second).toEqual([
-      { x: 0.1, y: 0.5 },
-      { x: 0.2, y: 1 },
-    ]);
-    expect(harness.bridge.resolveGraphPolyline(110)).toBe(second);
+    harness.frame({ currentSeconds: 10, totalSeconds: 100, summary: { total: 4, perfect: 1, exScore: 2 } });
+    expect(harness.bridge.resolveGraphValue(110)).toBe(0.25);
+    expect(harness.bridge.resolveGraphValue(111)).toBe(1);
+    harness.frame({ currentSeconds: 20, totalSeconds: 100, summary: { total: 4, perfect: 1, bad: 1, exScore: 2 } });
+    expect(harness.bridge.resolveGraphValue(111)).toBe(0.5);
   });
 });
 
-// judgegraph type 1 (TYPE_JUDGE): upstream `SkinNoteDistributionGraph`'s per-second stacks of each note's judge state,
-// moved by the frame's judge events.
-describe('BeatorajaPlayBridge — judgegraph type=1 (per-second judge state)', () => {
+// judgegraph types 1 (TYPE_JUDGE) and 2 (TYPE_EARLYLATE): `SkinNoteDistributionGraph`'s per-second stacks of each note's
+// judge state, which follow the play state's judgments.
+describe('BeatorajaPlayBridge — judgegraph types 1 and 2 (per-second judge state)', () => {
   function makeJudgeChart(
     events: ReadonlyArray<{ channel: string; pos?: [number, number]; measure?: number }>,
   ): BeMusicJSON {
@@ -1383,10 +1702,17 @@ describe('BeatorajaPlayBridge — judgegraph type=1 (per-second judge state)', (
     expect(bridge.resolveJudgeStateBuckets(1)).toBeUndefined();
   });
 
-  it('returns undefined for type values other than 1', () => {
-    const { bridge } = createHarness({ chart: makeJudgeChart([{ channel: '11', pos: [0, 1] }]) });
-    expect(bridge.resolveJudgeStateBuckets(0)).toBeUndefined();
-    expect(bridge.resolveJudgeStateBuckets(2)).toBeUndefined();
+  it('leaves the note kinds (type 0) to the chart, and parts type 2 into early and late', () => {
+    const chart = makeJudgeChart([
+      { channel: '11', pos: [0, 1] },
+      { channel: '12', pos: [0, 1] },
+    ]);
+    const harness = createHarness({ chart });
+    expect(harness.bridge.resolveJudgeStateBuckets(0)).toBeUndefined();
+    harness.frame({ currentSeconds: 0.03, totalSeconds: 100 });
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 30 });
+    harness.judge({ judge: 'GOOD', combo: 2, channel: '12', deltaMs: -30 });
+    expect(harness.bridge.resolveJudgeStateBuckets(2)!.buckets[0]).toEqual([0, 0, 0, 1, 0, 0, 1, 0, 0, 0]);
   });
 
   it('initialises all judgeable notes into the unjudged (state 0) slot per chart-second', () => {
@@ -1449,6 +1775,39 @@ describe('BeatorajaPlayBridge — judgegraph type=1 (per-second judge state)', (
     expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([0, 0, 1, 0, 0, 0]);
   });
 
+  it('leaves every note as it was on an empty POOR, and counts a missed POOR', () => {
+    const chart = makeJudgeChart([
+      { channel: '11', pos: [0, 1] },
+      { channel: '11', pos: [1, 4] },
+    ]);
+    const harness = createHarness({ chart });
+    harness.frame({ currentSeconds: 0.2, totalSeconds: 100 });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([2, 0, 0, 0, 0, 0]);
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11' });
+    expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([1, 0, 0, 0, 0, 1]);
+  });
+
+  it('rebuilds the notes from the judgments before a seek, but for the empty POORs', () => {
+    const chart = makeJudgeChart([
+      { channel: '11', pos: [0, 1] },
+      { channel: '11', pos: [1, 4] },
+      { channel: '11', pos: [2, 4] },
+    ]);
+    const harness = createHarness({ chart });
+    harness.frame({ currentSeconds: 0.2, totalSeconds: 100 });
+    harness.judge({ judge: 'BAD', combo: 0, channel: '11', deltaMs: 180 });
+    const judgments = [
+      { judge: 'GREAT', seconds: 0.03, deltaMs: 30, channel: '11' },
+      { judge: 'POOR', seconds: 0.2, poor: 'empty' as const, channel: '11' },
+      { judge: 'POOR', seconds: 1.3, deltaMs: 300, channel: '11' },
+    ];
+    harness.seek(2, 50, judgments, 200);
+    const { buckets } = harness.bridge.resolveJudgeStateBuckets(1)!;
+    expect(buckets[0]).toEqual([1, 0, 1, 0, 0, 0]);
+    expect(buckets[1]).toEqual([0, 0, 0, 0, 0, 1]);
+  });
+
   it('skips unjudged kinds (READY / unknown) without mutating buckets', () => {
     const harness = createHarness({ chart: makeJudgeChart([{ channel: '11', pos: [0, 1] }]) });
     harness.frame({ currentSeconds: 0.1, totalSeconds: 100 });
@@ -1480,21 +1839,42 @@ describe('BeatorajaPlayBridge — resolveNumberValue HISPEED', () => {
 describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   it('matches upstream `LaneRenderer.getCurrentDuration()` for the no-cover case', () => {
     // BPM 140, hi-speed 3.42: 240000 / 140 / 3.42 = 501.05 → 501.
-    const harness = createHarness({ chart: { metadata: { bpm: 140 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 140 }) });
     harness.play({ type: 'hi-speed-set', value: 3.42 });
     expect(harness.bridge.resolveNumberValue(312)).toBe(501);
   });
 
   it('shrinks proportionally to lanecover for the LANECOVER_ON variant', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     harness.play(setCover({ sudden: 0.5, suddenOn: true }));
     expect(harness.bridge.resolveNumberValue(312)).toBe(923);
     expect(harness.bridge.resolveNumberValue(1314)).toBe(1846);
   });
 
+  it('holds the LANECOVER_ON variants at the kept cover while the drawn one slides off', () => {
+    const harness = createHarness({ chart: metadataChart({ bpm: 120 }), coverTransitionMs: 200 });
+    harness.play({ type: 'hi-speed-set', value: 1.0 });
+    harness.play(setCover({ sudden: 0.5, suddenOn: true }));
+    harness.advance(200);
+    harness.update();
+    const read = () => [312, 1312, 1313].map((id) => harness.bridge.resolveNumberValue(id));
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.play({ type: 'cover-toggle', part: 'sudden' });
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.advance(100);
+    harness.update();
+    const [midway, ...kept] = read();
+    expect(midway).toBeGreaterThan(1000);
+    expect(midway).toBeLessThan(2000);
+    expect(kept).toEqual([1000, 600]);
+    harness.advance(100);
+    harness.update();
+    expect(read()).toEqual([2000, 1000, 600]);
+  });
+
   it('does NOT factor lift into the DURATION readout (mirrors upstream)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const before = harness.bridge.resolveNumberValue(312);
     harness.play(setCover({ lift: 0.5 }));
@@ -1502,16 +1882,17 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
   });
 
   it('returns 60% of the white duration for DURATION_GREEN (313)', () => {
-    const harness = createHarness({ chart: { metadata: { bpm: 130 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
     const white = harness.bridge.resolveNumberValue(312);
     const green = harness.bridge.resolveNumberValue(313);
     expect(white).toBe(1846);
-    expect(green).toBe(Math.round((1846 * 3) / 5));
+    // `getCurrentDuration() * 3 / 5` on Java ints: 1107.6 drops its fraction.
+    expect(green).toBe(1107);
   });
 
   it("returns 0 when the chart's BPM is 0 / missing (defensive guard)", () => {
-    const { bridge } = createHarness({ chart: { metadata: { bpm: 0 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ bpm: 0 }) });
     expect(bridge.resolveNumberValue(312)).toBe(0);
   });
 });
@@ -1636,7 +2017,7 @@ describe('BeatorajaPlayBridge — timing visualizer windows', () => {
 describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   it('reports the effective TOTAL the gauge runs on once a frame arrives', () => {
     // beatoraja's ref 368 reads the TOTAL after `BMSPlayerRule.validate`: a bmson `total: 100` shows the resolved one.
-    const harness = createHarness({ chart: { metadata: { total: 100 } } as unknown as BeMusicJSON });
+    const harness = createHarness({ chart: metadataChart({ total: 100 }) });
     harness.frame({
       summary: { gauge: { current: 20, max: 100, clearThreshold: 80, effectiveTotal: 260.5 } },
     });
@@ -1644,7 +2025,7 @@ describe('BeatorajaPlayBridge — chart TOTAL (368)', () => {
   });
 
   it('falls back to the chart header before the first frame', () => {
-    const { bridge } = createHarness({ chart: { metadata: { total: 320 } } as unknown as BeMusicJSON });
+    const { bridge } = createHarness({ chart: metadataChart({ total: 320 }) });
     expect(bridge.resolveNumberValue(368)).toBe(320);
   });
 });
@@ -1785,4 +2166,197 @@ it('generic keyboards borrow SP theme gates and keep second-bank judgments on th
   expect(harness.bridge.getTimerStart(judgeTimerId(2))).toBeUndefined();
   expect(harness.bridge.hasOp(BEATORAJA_OP.P1_JUDGE_PERFECT)).toBe(true);
   expect(harness.bridge.hasOp(BEATORAJA_OP.P2_JUDGE_PERFECT)).toBe(false);
+});
+
+it('gives the first nine lanes of a generic keyboard the 1P lane judgment values', () => {
+  const harness = createHarness({ chartPlayVariant: 'generic-70' });
+  const values = () => Array.from({ length: 20 }, (_, index) => harness.bridge.resolveRefValue(500 + index));
+  const none = Array.from({ length: 10 }, () => -1);
+  expect(values()).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...none]);
+  // Lanes 1, 9 and 10, then one of the second bank: the refs reach lane 9, and the keyboard has one side.
+  for (const channel of ['11', '19', '1A', '2Z']) harness.judge({ judge: 'PERFECT', combo: 1, channel });
+  expect(values()).toEqual([0, 1, 0, 0, 0, 0, 0, 0, 0, 1, ...none]);
+});
+
+describe('BeatorajaPlayBridge — scroll REMOVE', () => {
+  // 240 BPM from beat 4: the note at beat 8 comes at 3 seconds, which 120 BPM puts at beat 6.
+  const chart = parseBMS(['#BPM 120', '#BPM01 240', '#00108:01', '#00109:01', '#00211:01'].join('\n'));
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const readouts = (harness: ReturnType<typeof createHarness>) =>
+    [MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION].map((id) => harness.bridge.resolveNumberValue(id));
+
+  it("shows the play's one BPM, and its note duration, in place of the chart's tempo map", () => {
+    const off = createHarness({ chart });
+    const removed = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    for (const harness of [off, removed]) harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    // A lane of four beats at hi-speed 2.
+    expect(readouts(off)).toEqual([240, 120, 240, 240, 500]);
+    expect(readouts(removed)).toEqual([120, 120, 120, 120, 1000]);
+    for (const op of [BEATORAJA_OP.HAS_BPMCHANGE, BEATORAJA_OP.HAS_BPMSTOP]) {
+      expect(off.bridge.hasOp(op)).toBe(true);
+      expect(removed.bridge.hasOp(op)).toBe(false);
+    }
+  });
+
+  it('ends the notes on the beat the play has the last note at', () => {
+    const harness = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 3, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(500);
+  });
+});
+
+describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
+  // The branch taken doubles the tempo from beat 4 on, scrolls at half the rate and ends the notes at beat 6.
+  const chart = parseBMS(['#BPM 120', '#00011:01', '#00211:01'].join('\n'));
+  const path = parseBMS(
+    ['#BPM 120', '#BPM01 240', '#SCROLL01 0.5', '#00011:01', '#00108:01', '#001SC:01', '#00111:0001'].join('\n'),
+  );
+  const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
+  const scrollOf = (source: BeMusicJSON) => resolveBeatorajaPlayScroll(source, { resolvedPlayChart: undefined });
+
+  it('takes the current BPM and the note duration from the path, and the main BPM from the chart', () => {
+    const { bridge, frame } = createHarness({ chart, scroll: scrollOf(chart) });
+    const read = (ids: readonly number[]) => ids.map((id) => bridge.resolveNumberValue(id));
+    frame({ currentSeconds: 2.5, currentBeat: 6 });
+    // A lane of four beats at hi-speed 2.
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    bridge.followPath(path, scrollOf(path));
+    frame({ currentSeconds: 1.5, currentBeat: 3 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+    frame({ currentSeconds: 2.25, currentBeat: 5 });
+    // Twice the tempo at half the scroll rate.
+    expect(read([NOWBPM, DURATION])).toEqual([240, 1000]);
+    expect(read([MAINBPM, MINBPM, MAXBPM])).toEqual([120, 120, 120]);
+    bridge.followPath(chart, scrollOf(chart));
+    frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
+  });
+
+  it('ends the notes at the last note of the path', () => {
+    const harness = createHarness({ chart, scroll: scrollOf(chart) });
+    harness.bridge.followPath(path, scrollOf(path));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.4, currentBeat: 5.6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2.5, currentBeat: 6 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBe(1000);
+  });
+
+  it("ends each player's notes at the last note of their own branches", () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00111:01', '#00021:01', '#00321:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    // The 1P player's branch has the 2P side end at beat 12, the branch the 2P player took at beat 8.
+    const second = parseBMS(['#BPM 120', '#00021:01', '#00221:01'].join('\n'));
+    harness.bridge.followPath(sides, scrollOf(sides), second.events);
+    const ends = () => [TIMER_ENDOFNOTE_1P, TIMER_ENDOFNOTE_2P].map((id) => harness.bridge.getTimerStart(id));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2, currentBeat: 4 });
+    expect(ends()).toEqual([500, undefined]);
+    harness.advance(500);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(ends()).toEqual([500, 1000]);
+  });
+
+  it('never ends the notes of a player whose branches have none', () => {
+    const sides = parseBMS(['#BPM 120', '#00011:01', '#00121:01'].join('\n'));
+    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    harness.bridge.followPath(sides, scrollOf(sides), []);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_2P)).toBeUndefined();
+  });
+});
+
+describe('BeatorajaPlayBridge — white and green numbers on a chart that scrolls', () => {
+  // 120 BPM, a measure every two seconds: SCROLL 0.5, 0, -1 and 0.5 again, then SPEED from 1 at 8 s to 2 at 10 s.
+  const chart = parseBMS(
+    [
+      '#BPM 120',
+      '#SCROLL01 0.5',
+      '#SCROLL02 0',
+      '#SCROLL03 -1',
+      '#SPEED01 1',
+      '#SPEED02 2',
+      '#00111:01',
+      '#001SC:01',
+      '#002SC:02',
+      '#003SC:03',
+      '#004SC:01',
+      '#004SP:01',
+      '#005SP:02',
+      '#00611:01',
+    ].join('\n'),
+  );
+  const { DURATION, DURATION_GREEN, DURATION_LANECOVER_ON } = BEATORAJA_NUM;
+  const whiteNumbers = (
+    options: ConstructorParameters<typeof PlaySession>[0],
+    scrollOptions: { readonly ignoreSpeed?: boolean } = {},
+  ) => {
+    const play = new PlaySession({ judgeRuleset: 'beatoraja', ...options });
+    play.chart = {
+      id: 'scroll',
+      sourceId: 'scroll',
+      sourceLabel: 'Scroll',
+      sourceKind: 'directory',
+      chartPath: 'scroll.bms',
+      directoryLabel: '',
+      fileLabel: 'scroll.bms',
+      title: 'Scroll',
+      totalNotes: 2,
+      chart,
+    };
+    prepareChart(play, play.chart);
+    const harness = createHarness({ chart, scroll: resolveBeatorajaPlayScroll(chart, play, scrollOptions) });
+    return [1, 3, 5, 7, 9, 11].map((currentSeconds) => {
+      harness.frame({ currentSeconds, currentBeat: currentSeconds * 2 });
+      const white = harness.bridge.resolveNumberValue(DURATION)!;
+      expect(harness.bridge.resolveNumberValue(DURATION_GREEN)).toBe(Math.trunc((white * 3) / 5));
+      expect(harness.bridge.resolveNumberValue(DURATION_LANECOVER_ON)).toBe(1000);
+      return white;
+    });
+  };
+
+  it('follows the SCROLL and SPEED in effect, 0 while the chart stands still or runs backwards', () => {
+    // A lane of four beats at hi-speed 2 is 1000 ms.
+    expect(whiteNumbers({})).toEqual([1000, 2000, 0, 0, 1333, 1000]);
+  });
+
+  it('drops the SCROLL that scroll REMOVE removes, and keeps the SPEED as beatoraja does', () => {
+    expect(whiteNumbers({ scrollModifier: 'REMOVE' })).toEqual([1000, 1000, 1000, 1000, 667, 500]);
+  });
+
+  it('leaves SPEED out while Visual CONSTANT draws the lane', () => {
+    expect(whiteNumbers({}, { ignoreSpeed: true })).toEqual([1000, 2000, 0, 0, 2000, 2000]);
+  });
+});
+
+describe('what the play reads of the player', () => {
+  const player = {
+    playerName: 'DJ TEST',
+    record: { lamp: 'HARD' as const, exScore: 150, missCount: 12, maxCombo: 88, playCount: 3 },
+    heldButtons: { start: true, select: false },
+    volumes: { key: 0.5, bgm: 0.25 },
+  };
+
+  it('compares with the best record, and gives it to Lua', () => {
+    const { bridge, state } = createHarness();
+    expect(bridge.resolveBestRecord()).toBeUndefined();
+    bridge.update({ nowMs: 0, state: state(), events: [], ...player });
+    expect(bridge.resolveNumberValue(BEATORAJA_NUM.HIGHSCORE)).toBe(150);
+    expect(bridge.resolveBestRecord()).toEqual({ clear: 6, missCount: 12, maxCombo: 88, playCount: 3 });
+  });
+
+  it('reads the volumes, the system one whole, and START and SELECT', () => {
+    const { bridge, state } = createHarness();
+    expect(bridge.resolveHeldButtons()).toEqual({ start: false, select: false });
+    bridge.update({ nowMs: 0, state: state(), events: [], ...player });
+    expect([17, 18, 19].map((type) => bridge.resolveSliderValue(type))).toEqual([1, 0.5, 0.25]);
+    expect(bridge.resolveHeldButtons()).toEqual({ start: true, select: false });
+    expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(true);
+    bridge.update({ nowMs: 10, state: state(), events: [], ...player, heldButtons: { start: false, select: false } });
+    expect(bridge.hasOp(BEATORAJA_OP.LANECOVER1_CHANGING)).toBe(false);
+  });
 });

@@ -7,6 +7,7 @@ import {
   type ChartDiagnostic,
   type BeMusicJSON,
   type BeMusicSourceFormat,
+  type BMSControlFlowEntry,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -56,6 +57,8 @@ export interface ResolveChartOptions {
   randomDraws?: RandomDraws;
   /** The chart's path or extension (`.pms` names 9 KEY). Only consulted when `playVariant` is omitted. */
   chartPath?: string;
+  /** A replay retains the original lane interpretation even if the file moved. */
+  recordedLaneMode?: string;
   /** The play variant, when the host already decided it. Defaults to `resolveChartPlayVariant` over the chart. */
   playVariant?: ChartPlayVariant;
   /**
@@ -118,6 +121,8 @@ export interface ResolvedChart {
   readonly hasUnresolvedControlFlow: boolean;
   /** The object-ID base (`#BASE 62` or 36) keysound and resource keys are normalized under. */
   readonly idBase: 36 | 62;
+  /** KaleidBeat pedal input, distinct from scratch and BM98 FREE ZONE. */
+  readonly footPedalChannel?: '17' | '26';
   readonly playVariant: ChartPlayVariant;
   /** The play-mode table layouts of `playVariant` (two for 9 KEY: PMS-STD and BME-type). */
   readonly layouts: ReadonlyArray<PlayModeLayout>;
@@ -164,6 +169,47 @@ export interface ResolvedChart {
   readonly lastNoteSeconds: number;
 }
 
+// Qwilight BMSCompiler.GetBMSInput packs sparse lanes into an ordinary scratchless keyboard.
+// Keep the input document intact so writing BMS still uses the authored channel numbers.
+export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
+  const count = chart.bms.keyMode;
+  if (chart.sourceFormat !== 'bms' || !count) return chart;
+  const lanes = count === 4 ? '1245' : count === 6 ? '123589' : '61234589';
+  /** The packed channel; the channel itself for one that is no lane, `undefined` for a lane the keyboard leaves out. */
+  const pack = (raw: string): string | undefined => {
+    const channel = normalizeChannel(raw);
+    if (!/^[1-6D-O][1-9]$/.test(channel)) return raw;
+    const slot = lanes.indexOf(channel[1]!);
+    if (slot < 0 || !'135DFHJLN'.includes(channel[0]!)) return undefined;
+    return channel[0]! + String(slot + 1);
+  };
+  const packEvents = (source: readonly BeMusicEvent[]): BeMusicEvent[] => {
+    const events: BeMusicEvent[] = [];
+    for (const event of source) {
+      const channel = pack(event.channel);
+      if (channel !== undefined) events.push(channel === event.channel ? event : { ...event, channel });
+    }
+    return events;
+  };
+  const events = packEvents(chart.events);
+  const bms = {
+    ...chart.bms,
+    // The lines inside `#RANDOM` / `#SWITCH` / `#CONDITIONAL` hold the same keyboard's lanes.
+    controlFlow: chart.bms.controlFlow.flatMap((entry): BMSControlFlowEntry[] => {
+      if (entry.kind !== 'object') return [entry];
+      const channel = pack(entry.channel);
+      return channel === undefined ? [] : [{ ...entry, channel, events: packEvents(entry.events) }];
+    }),
+  };
+  delete bms.keyMode;
+  return {
+    ...chart,
+    bms,
+    events,
+    bmson: { ...chart.bmson, info: { ...chart.bmson.info, modeHint: `generic-${count}keys` } },
+  };
+}
+
 /**
  * The single Source → Resolved step: resolves `chart` for play and returns its {@link ResolvedChart}.
  *
@@ -172,7 +218,7 @@ export interface ResolvedChart {
  * flow only.
  */
 export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = {}): ResolvedChart {
-  return new LazyResolvedChart(chart, options);
+  return new LazyResolvedChart(normalizeQwilightKeyboard(chart), options);
 }
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
@@ -188,6 +234,40 @@ export interface ScoredNoteCount {
 /** Notes carry their time in seconds; counting them needs none, so this stands in for a BPM / STOP timing resolver. */
 const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
 
+// KaleidBeat format manual: PMS wins. A bare extension cannot distinguish a nanasi pedal from BM98 FREE ZONE.
+export function detectFootPedal(
+  chart: {
+    sourceFormat?: string;
+    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    events: readonly { channel: string }[];
+  },
+  variant: ChartPlayVariant,
+  path?: string,
+): '17' | '26' | undefined {
+  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (!['5', '7', '10', '14'].includes(variant) || /\.pms$/i.test(path ?? '')) return undefined;
+  let key = false,
+    secondKey = false,
+    secondScratch = false,
+    secondZone = false,
+    zone = false;
+  for (const { channel } of chart.events) {
+    if (/^[15][1-589]$/.test(channel)) key = true;
+    if (/^[26][1-589]$/.test(channel)) secondKey = true;
+    if (channel === '26' || channel === '66') secondScratch = true;
+    if (channel === '27' || channel === '67') secondZone = true;
+    if (channel === '17' || channel === '57') zone = true;
+  }
+  if (secondKey || secondZone) return undefined;
+  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
+  return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
+}
+
+/** Whether a chart's file or folder name marks channel 17 as nanasi's foot pedal. */
+export function hasFootPedalPath(path: string | undefined): boolean {
+  return /fp|pedal/i.test(path ?? '');
+}
+
 /**
  * How many notes a chart scores, as `resolveChart(chart, options).notes` counts them without its FREE ZONE notes, and
  * the play variant that decided FREE ZONE. A song list needs only the count, so this resolves the same judged notes
@@ -197,6 +277,7 @@ export function countScoredNotes(
   chart: BeMusicJSON,
   options: Omit<ResolveChartOptions, 'randomDraws'> = {},
 ): ScoredNoteCount {
+  chart = normalizeQwilightKeyboard(chart);
   const playVariant =
     options.playVariant ??
     resolveChartPlayVariant({
@@ -214,6 +295,11 @@ export function countScoredNotes(
     sortedEvents: context.sortedEvents,
     idBase: resolveBMSBase(chart),
     resolvePlayVariant: () => playVariant,
+    freeZone:
+      (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
+      detectFootPedal(chart, playVariant, options.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : options.chartPath) === '17'
+        ? false
+        : undefined,
     inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
   });
   let count = 0;
@@ -237,8 +323,10 @@ class LazyResolvedChart implements ResolvedChart {
   readonly timing: TimingResolver;
   readonly reversal: TempoReversalPoint | undefined;
   private readonly playVariantInput: ChartPlayVariant | undefined;
+  private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
+  private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
   private judgedCache: ResolvedNoteLists | undefined;
   private diagnosticsCache: ChartDiagnostic[] | undefined;
   private readonly droppedStackedNotes: BeMusicEvent[] = [];
@@ -262,6 +350,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.idBase = resolveBMSBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
+    this.recordedLaneMode = options.recordedLaneMode;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -289,6 +378,24 @@ class LazyResolvedChart implements ResolvedChart {
         lrx: this.source.lrx,
       });
     return this.playVariantCache;
+  }
+
+  get footPedalChannel() {
+    if (this.footPedalCache === undefined) {
+      const recorded = this.recordedLaneMode;
+      this.footPedalCache = {
+        channel:
+          recorded !== undefined && recorded !== 'FOOTPEDAL'
+            ? undefined
+            : detectFootPedal(
+                // A recorded pedal is one whatever the chart says of its channel 26.
+                recorded === 'FOOTPEDAL' ? { sourceFormat: 'bms', events: this.source.events } : this.source,
+                this.playVariant,
+                recorded === 'FOOTPEDAL' ? 'FP' : this.chartPath,
+              ),
+      };
+    }
+    return this.footPedalCache.channel;
   }
 
   get layouts(): ReadonlyArray<PlayModeLayout> {
@@ -402,6 +509,7 @@ class LazyResolvedChart implements ResolvedChart {
       sortedEvents: this.sortedEvents,
       idBase: this.idBase,
       resolvePlayVariant: () => this.playVariant,
+      freeZone: this.footPedalChannel === '17' ? false : undefined,
       inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing,
     };
   }

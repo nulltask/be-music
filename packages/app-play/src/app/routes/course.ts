@@ -30,6 +30,7 @@ import {
   type RandomMixSaveRequest,
 } from '../../random-mix-save.ts';
 import { playerText } from '../../player-copy.ts';
+import type { BestRecord } from '@be-music/player-engine/records';
 import type {
   BeMusicCourseReplay,
   BeMusicReplay,
@@ -88,7 +89,7 @@ export interface CourseRouteDeps {
   /** The chart hashes a random course's stage filters match, and the course's best record. */
   readonly records: Pick<
     RecordsService,
-    'resolveChartHashes' | 'peekChartBestRecord' | 'recordCourseResult' | 'recordDanRank'
+    'resolveChartHashes' | 'peekChartBestRecord' | 'peekCourseRecord' | 'recordCourseResult' | 'recordDanRank'
   >;
   /**
    * The course maker, which a NEW COURSE bar starts and which keeps a RANDOM MIX's conditions, LR2 settings and last
@@ -166,6 +167,8 @@ export interface CourseRouteDeps {
       run: 'course';
       course: { info: CourseView; result?: CourseResultLog };
       replaySlots?: ResultReplaySlots;
+      /** The course's best record from before the run. */
+      previousBest?: BestRecord;
     },
   ) => Promise<boolean>;
   /** Re-enables the options a play latched, once its result shows. */
@@ -560,6 +563,7 @@ export class CourseRoute {
       return;
     }
     let replaySlots: ResultReplaySlots | undefined;
+    let kept: { previous: BestRecord | undefined } | undefined;
     if (courseLog !== undefined && replay) {
       // A course replay shows its course's replay slots and saves into none, as a single replay does.
       replaySlots = this.courseReplaySlots(courseLog, result, undefined, true);
@@ -571,7 +575,7 @@ export class CourseRoute {
       this.scoreboard.maybeSubmitCourse(courseLog, run.stages);
     } else if (courseLog !== undefined && !replay) {
       const update = resolveCourseBestRecordUpdate(courseLog, result, courseBestRecordKey(course));
-      const kept = this.records.recordCourseResult(update);
+      kept = this.records.recordCourseResult(update);
       // A cleared GRADE course named after a dan raises the player's dan rank in its key mode.
       this.records.recordDanRank(resolveCourseDanRankUpdate(course, courseLog, result));
       // The run saves into its course's replay slots only when it kept a record, as beatoraja's `CourseResult` does.
@@ -600,6 +604,14 @@ export class CourseRoute {
         practice: run.practice,
         fromReplay: active.replay !== undefined,
       });
+      // The record the run was merged into, as it was before; the stored one when the run kept none (a course replay, an
+      // AUTO run). A RANDOM MIX is drawn anew each time and has none.
+      const previousBest =
+        kept !== undefined
+          ? kept.previous
+          : active.unkept === true
+            ? undefined
+            : this.records.peekCourseRecord(course, runResult.judgeRuleset);
       const mounted = await this.showBeatorajaResult(runResult, {
         run: 'course',
         course: {
@@ -607,6 +619,7 @@ export class CourseRoute {
           ...(courseLog !== undefined ? { result: { log: courseLog, native: result } } : {}),
         },
         ...(replaySlots !== undefined ? { replaySlots } : {}),
+        ...(previousBest !== undefined ? { previousBest } : {}),
       });
       if (mounted) {
         this.unlockReplayOptions();

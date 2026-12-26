@@ -23,19 +23,22 @@ export function mirrorRect<T extends Pick<BeMusicRect, 'x' | 'w'>>(rect: T, stag
 /**
  * The single-play lanes of `lanes` (laid out for the 1P side, from `left` to `right`) moved to the 2P side of a stage
  * `stageWidth` wide: the bank is reflected across the stage's centre and the scratch goes to its right edge, while the
- * keys keep their left-to-right order, as the 2P side of a cabinet has them.
+ * keys keep their left-to-right order, as the 2P side of a cabinet has them. A foot pedal's lane goes to the left edge.
  */
-export function placeLanesOn2PSide<T extends Pick<FallbackLaneLayoutRect, 'x' | 'w' | 'isScratch'>>(
+export function placeLanesOn2PSide<T extends Pick<FallbackLaneLayoutRect, 'x' | 'w' | 'isScratch' | 'isPedal'>>(
   lanes: readonly T[],
   left: number,
   right: number,
   stageWidth: number,
 ): { lanes: T[]; left: number; right: number } {
-  const keys = lanes.filter((lane) => !lane.isScratch);
+  const keys = lanes.filter((lane) => !lane.isScratch && !lane.isPedal);
   const keysLeft = keys.length > 0 ? Math.min(...keys.map((lane) => lane.x)) : left;
-  const shift = stageWidth - right - keysLeft;
+  const keysRight = keys.length > 0 ? Math.max(...keys.map((lane) => lane.x + lane.w)) : right;
+  const shift = stageWidth - keysRight - keysLeft;
   return {
-    lanes: lanes.map((lane) => (lane.isScratch ? mirrorRect(lane, stageWidth) : { ...lane, x: lane.x + shift })),
+    lanes: lanes.map((lane) =>
+      lane.isScratch || lane.isPedal ? mirrorRect(lane, stageWidth) : { ...lane, x: lane.x + shift },
+    ),
     left: stageWidth - right,
     right: stageWidth - left,
   };

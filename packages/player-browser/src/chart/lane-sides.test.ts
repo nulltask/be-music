@@ -10,6 +10,14 @@ describe('isChannelOnSide', () => {
     expect(isChannelOnSide('11', '2P')).toBe(false);
   });
 
+  test('puts a foot pedal on the 1P side, whichever channel it is on', () => {
+    expect(isChannelOnSide('26', '1P', '26')).toBe(true);
+    expect(isChannelOnSide('26', '2P', '26')).toBe(false);
+    expect(isChannelOnSide('17', '1P', '17')).toBe(true);
+    // The other channels keep theirs.
+    expect(isChannelOnSide('21', '2P', '26')).toBe(true);
+  });
+
   test('puts channels that are not lanes on neither side', () => {
     for (const channel of ['01', '1', '111']) {
       expect(isChannelOnSide(channel, '1P')).toBe(false);
@@ -27,6 +35,10 @@ describe('resolveLaneSides', () => {
 
   test('a 9 KEY chart lays lanes on both sides of the channel numbering', () => {
     expect(resolveLaneSides(['11', '12', '13', '14', '15', '22', '23', '24', '25'])).toEqual(['1P', '2P']);
+  });
+
+  test('a foot pedal chart is one side', () => {
+    expect(resolveLaneSides(['11', '12', '26', '16'], '26')).toEqual(['1P']);
   });
 
   test('no lanes, no sides', () => {

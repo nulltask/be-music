@@ -1,69 +1,7 @@
-import { resolveLaneCover, type LaneCoverState } from '@be-music/player-scene-model';
+import type { LaneCoverState } from '@be-music/player-scene-model';
 import { BEATORAJA_OP, type BeatorajaSide } from '../runtime-ids.ts';
 import { beatorajaGaugeModeFromString } from '../elements/gauge.ts';
-
-/**
- * What a chart has, for the ops that show or hide chrome by it. A trait left out lights neither of its ops (the select
- * screen reads no `#TEXT`, the play screen no `#RANDOM`).
- */
-export interface BeatorajaChartTraits {
-  readonly longNote?: boolean;
-  readonly bpmChange?: boolean;
-  /** STOPs: `HAS_BPMSTOP` (1177) has no "none" op. */
-  readonly stop?: boolean;
-  readonly text?: boolean;
-  readonly bga?: boolean;
-  readonly random?: boolean;
-  readonly stageFile?: boolean;
-  readonly banner?: boolean;
-  readonly backBMP?: boolean;
-}
-
-function pick(ops: number[], value: boolean | undefined, has: number, none: number | undefined): void {
-  if (value === true) ops.push(has);
-  else if (value === false && none !== undefined) ops.push(none);
-}
-
-/**
- * The chart-trait ops (`HAS_LN` / `NO_LN`, `HAS_BPMCHANGE` / `NO_BPMCHANGE`, `HAS_BPMSTOP`, `HAS_TEXT` / `NO_TEXT`,
- * `HAS_BGA` / `NO_BGA`, `HAS_RANDOMSEQUENCE` / `NO_RANDOMSEQUENCE`, and the STAGEFILE / BANNER / BACKBMP pairs) for the
- * traits given.
- */
-export function resolveBeatorajaChartTraitOps(traits: BeatorajaChartTraits): number[] {
-  const ops: number[] = [];
-  pick(ops, traits.longNote, BEATORAJA_OP.HAS_LN, BEATORAJA_OP.NO_LN);
-  pick(ops, traits.bpmChange, BEATORAJA_OP.HAS_BPMCHANGE, BEATORAJA_OP.NO_BPMCHANGE);
-  pick(ops, traits.stop, BEATORAJA_OP.HAS_BPMSTOP, undefined);
-  pick(ops, traits.text, BEATORAJA_OP.HAS_TEXT, BEATORAJA_OP.NO_TEXT);
-  pick(ops, traits.bga, BEATORAJA_OP.HAS_BGA, BEATORAJA_OP.NO_BGA);
-  pick(ops, traits.random, BEATORAJA_OP.HAS_RANDOMSEQUENCE, BEATORAJA_OP.NO_RANDOMSEQUENCE);
-  pick(ops, traits.stageFile, BEATORAJA_OP.HAS_STAGEFILE, BEATORAJA_OP.NO_STAGEFILE);
-  pick(ops, traits.banner, BEATORAJA_OP.HAS_BANNER, BEATORAJA_OP.NO_BANNER);
-  pick(ops, traits.backBMP, BEATORAJA_OP.HAS_BACKBMP, BEATORAJA_OP.NO_BACKBMP);
-  return ops;
-}
-
-/** The key-mode op (`KEYSONG_*`: 160-164, 1160 / 1161) of a play variant (`'7'`, `'14'`, `'24'`, `'48'`, …). */
-export function beatorajaKeysongOp(playVariant: string | undefined): number | undefined {
-  switch (playVariant) {
-    case '5':
-      return BEATORAJA_OP.KEYSONG_5K;
-    case '7':
-      return BEATORAJA_OP.KEYSONG_7K;
-    case '9':
-      return BEATORAJA_OP.KEYSONG_9K;
-    case '10':
-      return BEATORAJA_OP.KEYSONG_10K;
-    case '14':
-      return BEATORAJA_OP.KEYSONG_14K;
-    case '24':
-      return BEATORAJA_OP.KEYSONG_24K;
-    case '48':
-      return BEATORAJA_OP.KEYSONG_24K_DP;
-    default:
-      return undefined;
-  }
-}
+import { beatorajaKeysongOp, resolveBeatorajaChartOps, type BeatorajaChartTraits } from './chart-ops.ts';
 
 /**
  * Gauge frame conditions from beatoraja's runtime class: groove (42) for classes 0–2, hard (43) for 3–8,
@@ -82,23 +20,38 @@ export function resolveBeatorajaGaugeTypeOps(type: string | undefined): number[]
 export interface BeatorajaPlayStartInput {
   readonly playVariant: string;
   readonly autoPlay: boolean;
-  /** The chart's traits; none lit without a chart. */
+  /** The play is a replay's. */
+  readonly replay?: boolean;
+  /** The play shows the chart's BGA; neither BGA op is lit when absent. */
+  readonly bga?: boolean;
+  /** The chart's traits; without them (no chart) only the key-mode op of the chart's own is lit. */
   readonly traits?: BeatorajaChartTraits;
+  /** `#DIFFICULTY`. */
+  readonly difficulty?: number;
+  /** `#RANK`, or a rank in percent. */
+  readonly judgeRank?: number;
 }
 
 /**
  * The ops a play skin starts a play with, before the engine's first frame: the autoplay op (`AUTOPLAY_ON` or
- * `AUTOPLAY_OFF`), `NOW_LOADING`, the key-mode op and the chart-trait ops. `NOW_LOADING` gives way to
- * `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
+ * `AUTOPLAY_OFF`), the replay's (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither),
+ * the BGA's (`BGA_ON` or `BGA_OFF`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING`
+ * gives way to `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
  */
 export function resolveBeatorajaPlayStartOps(input: BeatorajaPlayStartInput): number[] {
   const ops: number[] = [
     input.autoPlay ? BEATORAJA_OP.AUTOPLAY_ON : BEATORAJA_OP.AUTOPLAY_OFF,
     BEATORAJA_OP.NOW_LOADING,
   ];
-  const keysong = beatorajaKeysongOp(input.playVariant);
-  if (keysong !== undefined) ops.push(keysong);
-  if (input.traits !== undefined) ops.push(...resolveBeatorajaChartTraitOps(input.traits));
+  if (input.replay === true) ops.push(BEATORAJA_OP.REPLAY_PLAYING);
+  else if (!input.autoPlay) ops.push(BEATORAJA_OP.REPLAY_OFF);
+  if (input.bga !== undefined) ops.push(input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF);
+  const { traits } = input;
+  if (traits !== undefined) ops.push(...resolveBeatorajaChartOps({ ...input, traits }));
+  else {
+    const keysong = beatorajaKeysongOp(input.playVariant);
+    if (keysong !== undefined) ops.push(keysong);
+  }
   return ops;
 }
 
@@ -130,35 +83,39 @@ export function resolveBeatorajaJudgeDisplayOps(
   return judgeTimingAutoAdjust === 'LR2-SILENT' || chartHidesJudge ? [BEATORAJA_OP.JUDGE_DISPLAY_HIDDEN] : [];
 }
 
-/** The lane cover ops a play skin keeps up to date (`LANECOVER1_CHANGING`, `LANECOVER1_ON`, `LIFT1_ON`). */
+/** The lane cover ops a play skin keeps up to date (270-273). */
 export const BEATORAJA_COVER_OPS: readonly number[] = [
   BEATORAJA_OP.LANECOVER1_CHANGING,
   BEATORAJA_OP.LANECOVER1_ON,
   BEATORAJA_OP.LIFT1_ON,
+  BEATORAJA_OP.HIDDEN1_ON,
 ];
 
 /**
- * The lane cover ops lit for the 1P covers: `LANECOVER1_ON` (271) while the lane cover is drawn, `LIFT1_ON` (272) while
- * the LIFT is raised, and `LANECOVER1_CHANGING` (270) while `changing` (the player moved a cover a moment ago; skins
- * gate the cover's percentage popup on it).
+ * The lane cover ops lit for the 1P covers: `LANECOVER1_ON` (271), `LIFT1_ON` (272) and `HIDDEN1_ON` (273) while the
+ * lane cover, the LIFT and HIDDEN+ are switched on, however far they come (`PlayConfig.isEnable…`), and
+ * `LANECOVER1_CHANGING` (270) while `changing` (START or SELECT held, or the player moved a cover a moment ago; skins
+ * gate the cover's readouts on it).
  */
 export function resolveBeatorajaCoverOps(cover: LaneCoverState | undefined, changing: boolean): number[] {
   const ops: number[] = [];
   if (changing) ops.push(BEATORAJA_OP.LANECOVER1_CHANGING);
   if (cover !== undefined) {
-    const drawn = resolveLaneCover(cover);
-    if (drawn.sudden > 0) ops.push(BEATORAJA_OP.LANECOVER1_ON);
-    if (drawn.lift > 0) ops.push(BEATORAJA_OP.LIFT1_ON);
+    if (cover.suddenOn) ops.push(BEATORAJA_OP.LANECOVER1_ON);
+    if (cover.liftOn ?? cover.lift > 0) ops.push(BEATORAJA_OP.LIFT1_ON);
+    if (cover.hiddenOn) ops.push(BEATORAJA_OP.HIDDEN1_ON);
   }
   return ops;
 }
 
 /**
  * The FAST / SLOW op of a judge plate for a timed judgment (`_1p_early` 1242 / `_1p_late` 1243, 1262 / 1263 for 2P,
- * 1362 / 1363 for POPN 9 KEY's third plate): early below 0 ms, late above. `undefined` on time (0 ms).
+ * 1362 / 1363 for POPN 9 KEY's third plate): early below 0 ms, late above. `undefined` on time: less than 1 ms off, as
+ * beatoraja compares whole milliseconds (`JudgeManager` L690). A PERFECT lights neither op, whatever its offset:
+ * `resolveBeatorajaJudgeEffect` leaves it out.
  */
 export function beatorajaFastSlowOp(plate: BeatorajaSide, deltaMs: number): number | undefined {
-  if (deltaMs === 0) return undefined;
+  if (Math.trunc(deltaMs) === 0) return undefined;
   const isEarly = deltaMs < 0;
   if (plate === 1) return isEarly ? BEATORAJA_OP.P1_JUDGE_EARLY : BEATORAJA_OP.P1_JUDGE_LATE;
   if (plate === 2) return isEarly ? BEATORAJA_OP.P2_JUDGE_EARLY : BEATORAJA_OP.P2_JUDGE_LATE;

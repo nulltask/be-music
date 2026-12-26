@@ -1,6 +1,13 @@
 import type { ChartOptionProgram, ChartPlayOptionProgram, PlayerChartPlayOptions } from '@be-music/chart-model';
 import { parseChartOptionProgram, parseChartPlayOptionProgram } from './chart-options.ts';
 import {
+  isReplayNotePlayed,
+  assertConditionalTags,
+  parseConditionalBlocks,
+  parseConditionalTag,
+  type ReplayConditionalBlock,
+} from './conditional-blocks.ts';
+import {
   clampCustomJudgeRate,
   DEFAULT_BEATORAJA_CUSTOM_JUDGE,
   type BeatorajaCustomJudge,
@@ -60,6 +67,12 @@ import {
 } from './input-sources.ts';
 
 export { ReplayParseError } from './parse.ts';
+export {
+  isReplayDefaultNote,
+  isReplayNotePlayed,
+  resolveReplayConditionalBranch,
+  type ReplayConditionalBlock,
+} from './conditional-blocks.ts';
 export type { ReplayAnalogScratch, ReplayInputSource } from './input-sources.ts';
 export { parseReplayAnalogScratch, parseReplayInputSources } from './input-sources.ts';
 
@@ -101,6 +114,12 @@ export interface ReplayNote {
   timeUs: number;
   /** Long-note / freezone tail. Present only when `type` is `'long'` or `'freezone'`. */
   endTimeUs?: number;
+  /**
+   * The tail as played, when a `#CONDITIONAL` branch taken after the head moved it to another time: the time to judge
+   * and draw the note by. {@link endTimeUs} then keeps the tail of the chart with its `#DEFAULT` branches, the chart the
+   * fingerprints are taken of.
+   */
+  playedEndTimeUs?: number;
   /** The mode a `type: 'long'` note was played in (1: LN / 2: CN / 3: HCN / 4: HLN), after the Long Note Override. */
   lnMode?: LongNoteMode;
   /** The mode the note had before the Long Note Override changed it ({@link ReplayPlay.longNoteOverride}). */
@@ -117,13 +136,10 @@ export interface ReplayNote {
    */
   uncounted?: true;
   /**
-   * On a `freezone` note: a judged FREE ZONE (BM98's `17` / `27` objects or KaleidBeat's `SF`-`SI` objects), from
-   * `timeUs` to `endTimeUs`. It is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`) and
-   * counts as one note.
+   * On a `freezone` note: a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects), from `timeUs` to `endTimeUs`. It is one
+   * judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`) and counts as one note.
    */
   zone?: true;
-  /** On a {@link zone}: `'bm98'` when BM98's `17` / `27` objects placed it; absent for KaleidBeat's `SF`-`SI`. */
-  zoneRule?: 'bm98';
   /**
    * On a `normal` note: an inner note of the judged FREE ZONE that holds its time on its lane (the first by start). A
    * press that hits it counts towards the zone; it is not judged or counted itself.
@@ -131,44 +147,30 @@ export interface ReplayNote {
   zoneInner?: true;
   /**
    * A note of a KaleidBeat `#CONDITIONAL` branch: `block` indexes `chart.conditionalBlocks`, `branch` the block's
-   * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}).
+   * branches. Whether it was played follows from the branch its block took ({@link isReplayNotePlayed}). `clock` marks a
+   * note outside every branch that the tempo of a branch moved, on the lanes of either player: it is recorded where it
+   * was and where it went, and the 1P player's branch of `block` decides which was played.
    */
-  conditional?: { block: number; branch: number };
-}
-
-/** A KaleidBeat `#CONDITIONAL` block of a replay's chart. */
-export interface ReplayConditionalBlock {
-  /** Chart µs from which the branch taken replaces the default; before it the default branch's notes are played. */
-  timeUs: number;
-  /** The index of the block's `#DEFAULT` branch. */
-  defaultBranch: number;
-  /** The branch the play took; absent when the play ended before the block was evaluated. */
-  branch?: number;
-}
-
-/** Whether `note` is part of the chart with its `#DEFAULT` branches, the chart the fingerprints are taken of. */
-export function isReplayDefaultNote(
-  note: Pick<ReplayNote, 'conditional'>,
-  blocks: readonly ReplayConditionalBlock[] | undefined,
-): boolean {
-  const tag = note.conditional;
-  return tag === undefined || blocks?.[tag.block]?.defaultBranch === tag.branch;
+  conditional?: { block: number; branch: number; clock?: true };
+  /**
+   * The chart µs from which the note was at `timeUs`: the time of the last `#CONDITIONAL` block whose branch moved it.
+   * A press before it saw the note somewhere else.
+   */
+  movedAtUs?: number;
 }
 
 /**
- * Whether the play played `note`: every note outside a `#CONDITIONAL` branch, a `#DEFAULT` note before its block's time,
- * and from its time on a note of the branch the block took (the default when the play never evaluated it).
+ * Where the last note the play played ends, in chart microseconds: a long note at its tail as played. The notes of the
+ * `#CONDITIONAL` branches not taken count for nothing. `undefined` when it played none.
  */
-export function isReplayNotePlayed(
-  note: Pick<ReplayNote, 'conditional' | 'timeUs'>,
-  blocks: readonly ReplayConditionalBlock[] | undefined,
-): boolean {
-  const tag = note.conditional;
-  if (tag === undefined) return true;
-  const block = blocks?.[tag.block];
-  if (block === undefined) return false;
-  if (note.timeUs < block.timeUs) return tag.branch === block.defaultBranch;
-  return tag.branch === (block.branch ?? block.defaultBranch);
+export function resolveReplayNotesEndUs(chart: Pick<ReplayChart, 'notes' | 'conditionalBlocks'>): number | undefined {
+  let last: number | undefined;
+  for (const note of chart.notes) {
+    if (!isReplayNotePlayed(note, chart.conditionalBlocks)) continue;
+    const endUs = note.playedEndTimeUs ?? note.endTimeUs ?? note.timeUs;
+    if (last === undefined || endUs > last) last = endUs;
+  }
+  return last;
 }
 
 export type ReplayInputAction = 'down' | 'up';
@@ -207,6 +209,13 @@ export interface ReplayInputEvent {
    * grace. Diagnostic only: replays and simulators read it as any release.
    */
   inferred?: true;
+  /**
+   * On a `down` within a second of the next `#CONDITIONAL` block: what the notes of the replay, which are those of the
+   * branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose notes it could
+   * reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty POOR is measured
+   * against.
+   */
+  undecided?: { waited?: true; noteTimeUs?: number };
 }
 
 /**
@@ -325,6 +334,18 @@ export interface ReplayChart {
    */
   conditionalLamp?: number;
   notes: ReplayNote[];
+  /**
+   * The notes as the play laid them out, before the `#CONDITIONAL` branches it took moved, replaced or left out any of
+   * {@link notes}. Recorded only when they did: a playback finds the lane of each note of a freshly prepared chart here
+   * ({@link resolveReplayArrangedNotes}). Re-judging reads from them where a press before a block saw a note, but judges
+   * none of them.
+   */
+  arrangedNotes?: ReplayNote[];
+}
+
+/** The notes of a recorded chart as its play laid them out: those a freshly prepared chart is matched with. */
+export function resolveReplayArrangedNotes(chart: Pick<ReplayChart, 'notes' | 'arrangedNotes'>): ReplayNote[] {
+  return chart.arrangedNotes ?? chart.notes;
 }
 
 export interface ReplayPlay {
@@ -540,8 +561,19 @@ export interface ReplayRulesetResult {
    * (beatoraja CN/HCN, That-Which-Must-Not-Be-Named CN) count a long note's head and tail as two judgments, LN styles as one.
    */
   noteCount: number;
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /**
+   * Whether the play is a full combo, where the counts against `noteCount` cannot tell: a mode whose empty POOR breaks
+   * combo (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
+   * and in older results: the counts decide.
+   */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play had to make, on a chart with `#CONDITIONAL` blocks: `noteCount`, which counts the
+   * `#DEFAULT` branches, with the notes of the branches taken in their place (a block never evaluated counts as its
+   * `#DEFAULT` branch). BP and an LR2 course's clear count the unjudged notes against it. Absent otherwise, and in older
+   * results.
+   */
+  playedNoteCount?: number;
   maxCombo: number;
   /** LR2 mine hits included in judge.poor, excluded from the judged-note count. */
   minePoor?: number;
@@ -697,7 +729,7 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (!Array.isArray(notesRaw)) {
     throw new ReplayParseError('chart.notes: expected an array');
   }
-  const notes = notesRaw.map((note, index) => parseNote(note, index));
+  const notes = notesRaw.map((note, index) => parseNote(note, `chart.notes[${index}]`));
 
   const lnMode = chart.lnMode;
   if (!isLongNoteMode(lnMode)) {
@@ -753,9 +785,15 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   ] as const) {
     if (parsed[key] === undefined) delete parsed[key];
   }
+  if (chart.arrangedNotes !== undefined) {
+    if (!Array.isArray(chart.arrangedNotes)) throw new ReplayParseError('chart.arrangedNotes: expected an array');
+    parsed.arrangedNotes = chart.arrangedNotes.map((note, index) => parseNote(note, `chart.arrangedNotes[${index}]`));
+  }
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
+  assertConditionalTags(notes, parsed.conditionalBlocks);
+  assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
   if (chart.conditionalLamp !== undefined)
-    parsed.conditionalLamp = expectIndex(chart.conditionalLamp, 'chart.conditionalLamp');
+    parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
     throw new ReplayParseError('chart.bmd: expected a boolean');
   if (chart.bmd === true) parsed.bmd = true;
@@ -763,26 +801,6 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (chart.chartPlayOptions !== undefined)
     parsed.chartPlayOptions = parseChartPlayOptionProgram(chart.chartPlayOptions);
   return parsed;
-}
-
-function expectIndex(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
-    throw new ReplayParseError(`${path}: expected a non-negative integer`);
-  return value;
-}
-
-function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
-  if (!Array.isArray(value)) throw new ReplayParseError('chart.conditionalBlocks: expected an array');
-  return value.map((entry, index) => {
-    const path = `chart.conditionalBlocks[${index}]`;
-    const record = expectRecord(entry, path);
-    const block: ReplayConditionalBlock = {
-      timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
-      defaultBranch: expectIndex(record.defaultBranch, `${path}.defaultBranch`),
-    };
-    if (record.branch !== undefined) block.branch = expectIndex(record.branch, `${path}.branch`);
-    return block;
-  });
 }
 
 function parseJudgeRankTimeline(value: unknown): ReplayJudgeRank['timeline'] {
@@ -829,42 +847,51 @@ function parseStageRanks(value: unknown): ReplayJudgeRank['stageRanks'] {
 
 const REPLAY_NOTE_TYPES: ReadonlySet<string> = new Set(['normal', 'long', 'mine', 'invisible', 'freezone', 'potion']);
 
-function parseNote(value: unknown, index: number): ReplayNote {
-  const record = expectRecord(value, `chart.notes[${index}]`);
+function parseNote(value: unknown, path: string): ReplayNote {
+  const record = expectRecord(value, path);
   const type = record.type;
   if (typeof type !== 'string' || !REPLAY_NOTE_TYPES.has(type)) {
-    throw new ReplayParseError(`chart.notes[${index}].type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
+    throw new ReplayParseError(`${path}.type: expected one of ${[...REPLAY_NOTE_TYPES].join(' | ')}`);
   }
   const note: ReplayNote = {
-    id: expectFiniteNumber(record.id, `chart.notes[${index}].id`),
-    channel: expectString(record.channel, `chart.notes[${index}].channel`),
+    id: expectFiniteNumber(record.id, `${path}.id`),
+    channel: expectString(record.channel, `${path}.channel`),
     type: type as ReplayNoteType,
-    timeUs: expectFiniteNumber(record.timeUs, `chart.notes[${index}].timeUs`),
+    timeUs: expectFiniteNumber(record.timeUs, `${path}.timeUs`),
   };
   if (record.sourceChannel !== undefined) {
     if (typeof record.sourceChannel !== 'string' || !/^[12][0-9A-Z]$/.test(record.sourceChannel))
-      throw new ReplayParseError(`chart.notes[${index}].sourceChannel: expected a normalized playable lane`);
+      throw new ReplayParseError(`${path}.sourceChannel: expected a normalized playable lane`);
     note.sourceChannel = record.sourceChannel;
   }
-  const endTimeUs = optionalFiniteNumber(record.endTimeUs, `chart.notes[${index}].endTimeUs`);
+  const endTimeUs = optionalFiniteNumber(record.endTimeUs, `${path}.endTimeUs`);
   if (endTimeUs !== undefined) note.endTimeUs = endTimeUs;
+  if (record.playedEndTimeUs !== undefined) {
+    const playedEndTimeUs = record.playedEndTimeUs as number;
+    if (endTimeUs === undefined || !Number.isSafeInteger(playedEndTimeUs) || playedEndTimeUs < note.timeUs) {
+      throw new ReplayParseError(
+        `${path}.playedEndTimeUs: expected integer microseconds from the head on, on a note with a tail`,
+      );
+    }
+    note.playedEndTimeUs = playedEndTimeUs;
+  }
   if (record.lnMode !== undefined) {
     if (!isLongNoteMode(record.lnMode)) {
-      throw new ReplayParseError(`chart.notes[${index}].lnMode: expected 1 | 2 | 3 | 4`);
+      throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
     }
     note.lnMode = record.lnMode;
   }
   if (record.sourceLNMode !== undefined) {
     if (!isLongNoteMode(record.sourceLNMode) || type !== 'long' || note.lnMode === undefined)
-      throw new ReplayParseError(`chart.notes[${index}].sourceLNMode: expected 1 | 2 | 3 | 4 on a long note`);
+      throw new ReplayParseError(`${path}.sourceLNMode: expected 1 | 2 | 3 | 4 on a long note`);
     note.sourceLNMode = record.sourceLNMode;
   }
-  const damage = optionalFiniteNumber(record.damage, `chart.notes[${index}].damage`);
+  const damage = optionalFiniteNumber(record.damage, `${path}.damage`);
   if (damage !== undefined) note.damage = damage;
-  const recovery = optionalFiniteNumber(record.recovery, `chart.notes[${index}].recovery`);
+  const recovery = optionalFiniteNumber(record.recovery, `${path}.recovery`);
   if (recovery !== undefined) {
     if (type !== 'potion' || recovery < 0)
-      throw new ReplayParseError(`chart.notes[${index}].recovery: expected a potion's recovery, 0 or more`);
+      throw new ReplayParseError(`${path}.recovery: expected a potion's recovery, 0 or more`);
     note.recovery = recovery;
   }
   if (record.generatedLongNote !== undefined) {
@@ -876,14 +903,12 @@ function parseNote(value: unknown, index: number): ReplayNote {
       !Number.isSafeInteger(note.endTimeUs) ||
       !(note.endTimeUs! > note.timeUs)
     )
-      throw new ReplayParseError(
-        `chart.notes[${index}].generatedLongNote: expected a timed long note with a resolved mode`,
-      );
+      throw new ReplayParseError(`${path}.generatedLongNote: expected a timed long note with a resolved mode`);
     note.generatedLongNote = true;
   }
   if (record.uncounted !== undefined) {
     if (record.uncounted !== true || (type !== 'normal' && type !== 'long'))
-      throw new ReplayParseError(`chart.notes[${index}].uncounted: expected true on a judged note`);
+      throw new ReplayParseError(`${path}.uncounted: expected true on a judged note`);
     note.uncounted = true;
   }
   if (record.zone !== undefined) {
@@ -895,29 +920,21 @@ function parseNote(value: unknown, index: number): ReplayNote {
       !Number.isSafeInteger(note.endTimeUs) ||
       !(note.endTimeUs! > note.timeUs)
     )
-      throw new ReplayParseError(`chart.notes[${index}].zone: expected true on a timed FREE ZONE note of 17 or 27`);
+      throw new ReplayParseError(`${path}.zone: expected true on a timed FREE ZONE note of 17 or 27`);
     note.zone = true;
-  }
-  if (record.zoneRule !== undefined) {
-    if (record.zoneRule !== 'bm98' || note.zone !== true)
-      throw new ReplayParseError(`chart.notes[${index}].zoneRule: expected 'bm98' on a judged FREE ZONE`);
-    note.zoneRule = 'bm98';
   }
   if (record.zoneInner !== undefined) {
     if (record.zoneInner !== true || type !== 'normal')
-      throw new ReplayParseError(`chart.notes[${index}].zoneInner: expected true on a normal note`);
+      throw new ReplayParseError(`${path}.zoneInner: expected true on a normal note`);
     note.zoneInner = true;
   }
   if (record.conditional !== undefined) {
-    const tag = expectRecord(record.conditional, `chart.notes[${index}].conditional`);
-    note.conditional = {
-      block: expectIndex(tag.block, `chart.notes[${index}].conditional.block`),
-      branch: expectIndex(tag.branch, `chart.notes[${index}].conditional.branch`),
-    };
+    note.conditional = parseConditionalTag(record.conditional, `${path}.conditional`);
   }
+  if (record.movedAtUs !== undefined) note.movedAtUs = expectFiniteNumber(record.movedAtUs, `${path}.movedAtUs`);
   if (record.silent !== undefined) {
     if (type !== 'mine' || typeof record.silent !== 'boolean')
-      throw new ReplayParseError(`chart.notes[${index}].silent: expected a mine boolean`);
+      throw new ReplayParseError(`${path}.silent: expected a mine boolean`);
     note.silent = record.silent;
   }
   return note;
@@ -962,8 +979,21 @@ function parseInputs(value: unknown): ReplayInputEvent[] {
       }
       event.inferred = true;
     }
+    if (record.undecided !== undefined) {
+      if (action !== 'down') throw new ReplayParseError(`inputs[${index}].undecided: expected on a 'down' only`);
+      event.undecided = parseUndecidedPress(record.undecided, `inputs[${index}].undecided`);
+    }
     return event;
   });
+}
+
+function parseUndecidedPress(value: unknown, path: string): NonNullable<ReplayInputEvent['undecided']> {
+  const { waited, noteTimeUs } = expectRecord(value, path);
+  if (waited !== undefined && waited !== true) throw new ReplayParseError(`${path}.waited: expected true`);
+  return {
+    ...(waited === true ? { waited } : {}),
+    ...(noteTimeUs !== undefined ? { noteTimeUs: expectFiniteNumber(noteTimeUs, `${path}.noteTimeUs`) } : {}),
+  };
 }
 
 function parseControlInputs(value: unknown): ReplayControlInputEvent[] {

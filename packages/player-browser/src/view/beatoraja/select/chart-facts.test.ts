@@ -10,6 +10,7 @@ describe('select LN mode facts', () => {
     for (const format of ['bms', 'bmson'] as const) {
       for (const mode of [1, 2, 3]) {
         const chart = createEmptyJSON(format);
+        chart.bms.displayBPM = '150';
         if (format === 'bms') chart.bms.lnMode = mode;
         else chart.bmson.info.lnType = mode;
         const entry: LibraryChart = {
@@ -24,6 +25,8 @@ describe('select LN mode facts', () => {
           totalNotes: 0,
           chart,
         };
+        expect(selectChartFacts(entry).mainBPM).toBe(150);
+        expect(selectChartFacts(entry).bpmRange).toEqual({ min: 150, max: 150 });
         expect(selectChartFacts(entry).lnMode).toBe(mode);
       }
     }
@@ -90,4 +93,23 @@ test('reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
   expect(inBlock.traits.stop).toBe(true);
   expect(inBlock).toMatchObject({ judgeRank: 0, total: 500, lnMode: 2 });
   expect(read(`${header}\n#CONDITIONAL 2\n#WHEN MISS>=1\n${lines}\n#ENDCONDITIONAL`)).toEqual(read(header));
+});
+
+test('cuts the BPM range to whole BPM, and reads #DEFEXRANK over #RANK', () => {
+  const entryOf = (source: string): LibraryChart => ({
+    id: source,
+    sourceId: 'source',
+    sourceLabel: 'Source',
+    sourceKind: 'files',
+    chartPath: 'chart.bms',
+    directoryLabel: '',
+    fileLabel: 'chart.bms',
+    title: 'Chart',
+    totalNotes: 0,
+    chart: parseChart(source, 'bms'),
+  });
+  const facts = selectChartFacts(entryOf('#BPM 150.9\n#BPM01 99.5\n#RANK 1\n#DEFEXRANK 120\n#00108:01\n#00111:01'));
+  expect(facts.bpmRange).toEqual({ min: 99, max: 150 });
+  expect(facts.judgeRank).toBe(120);
+  expect(selectChartFacts(entryOf('#BPM 150\n#RANK 1\n#00111:01')).judgeRank).toBe(1);
 });

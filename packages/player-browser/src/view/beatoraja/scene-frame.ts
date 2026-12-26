@@ -13,14 +13,16 @@ import {
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
   type BeatorajaSkin,
+  type BeatorajaSkinOffsetValue,
 } from '@be-music/skin-beatoraja';
 import {
+  resolveBeatorajaPlayerText,
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
   type BeatorajaChartTextInput,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveNonstopSongInfoState } from '@be-music/player-engine/course';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart } from '@be-music/player-scene-model';
 import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -66,7 +68,6 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
       genre: chartEntry.genre,
       artist: chartEntry.artist,
       subartist: extractChartSubartist(chartEntry.chart),
-      directory: chartEntry.directoryLabel,
     };
     SONG_TEXTS.set(chartEntry, { chart: chartEntry.chart, text });
   }
@@ -74,34 +75,38 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
 }
 
 /**
- * The song and skin texts of the decide and result screens (`@be-music/skin-beatoraja/scene`); the difficulty-table
- * texts read `tableTextFallback`.
+ * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's and the skin's own.
+ * Before a course stage the title and the full title are the course's, as beatoraja's `MusicDecide` shows them.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
   options: {
     chart?: LibraryChart;
     skin: BeatorajaSkin;
-    tableTextFallback?: string;
+    playerName?: string;
+    course?: Pick<CourseView, 'title'>;
   },
 ): string | undefined {
-  switch (refOp) {
-    case BEATORAJA_TEXT.TABLE_NAME:
-    case BEATORAJA_TEXT.TABLE_LEVEL:
-    case BEATORAJA_TEXT.TABLE_FULL:
-      return options.tableTextFallback;
+  if (options.course !== undefined && (refOp === BEATORAJA_TEXT.TITLE || refOp === BEATORAJA_TEXT.FULLTITLE)) {
+    return options.course.title;
   }
   return (
+    resolveBeatorajaPlayerText(refOp, options) ??
     resolveBeatorajaChartTextOf(refOp, beatorajaChartTextOf(options.chart)) ??
     resolveBeatorajaSkinText(refOp, options.skin)
   );
 }
 
+/** `OFFSET_ALL`: a move of the whole skin, and by how much it grows from its bottom left, in percent of its canvas. */
+export type BeatorajaOverallOffset = Readonly<Pick<BeatorajaSkinOffsetValue, 'x' | 'y' | 'w' | 'h'>>;
+
+/** Scales the skin's canvas to fit the screen and centres it, moved by the player's `overall` offset (`Skin.transform`). */
 export function fitBeatorajaViewToStage(
   host: PixiSceneHost | undefined,
   view: BeatorajaStageView,
   backdrop: Graphics,
   previous: BeatorajaStageFitState,
+  overall: BeatorajaOverallOffset = { x: 0, y: 0, w: 0, h: 0 },
 ): BeatorajaStageFitState | undefined {
   if (!host) return undefined;
   const { width, height } = host.app.screen;
@@ -110,9 +115,9 @@ export function fitBeatorajaViewToStage(
   const scale = Math.min(width / view.width, height / view.height);
   if (!Number.isFinite(scale) || scale <= 0) return undefined;
   const c = view.container;
-  c.scale.set(scale, scale);
-  c.x = (width - view.width * scale) / 2;
-  c.y = (height - view.height * scale) / 2;
+  c.scale.set((scale * (100 + overall.w)) / 100, (scale * (100 + overall.h)) / 100);
+  c.x = (width - view.width * scale) / 2 + (view.width * scale * overall.x) / 100;
+  c.y = (height - view.height * scale) / 2 - (view.height * scale * (overall.y + overall.h)) / 100;
   backdrop.clear().rect(0, 0, width, height).fill(0x000000);
   return { width, height };
 }
@@ -189,18 +194,35 @@ export function resolveBeatorajaSceneTimers(
 export class BeatorajaSkinStage {
   public readonly root: Container = new Container();
   public readonly view: BeatorajaPlaySkinView;
+  private readonly overallOffset: BeatorajaOverallOffset | undefined;
   private readonly backdrop: Graphics = new Graphics();
+  /** Hears every pointer move over the screen and is never hit itself: it has nothing to draw and no hit area. */
+  private readonly pointerListener = new Container({ label: 'pointer-listener', eventMode: 'static' });
+  private pointerPosition = { x: -1, y: -1 };
   private fit: BeatorajaStageFitState = { width: 0, height: 0 };
   private disposed = false;
 
-  public constructor(view: BeatorajaPlaySkinView) {
+  public constructor(view: BeatorajaPlaySkinView, overallOffset?: BeatorajaOverallOffset) {
     this.view = view;
-    this.root.addChild(this.backdrop, view.container);
+    this.overallOffset = overallOffset;
+    this.pointerListener.on('globalpointermove', (event) => {
+      const { x, y } = view.container.toLocal(event.global);
+      this.pointerPosition = { x, y };
+    });
+    this.root.addChild(this.pointerListener, this.backdrop, view.container);
+  }
+
+  /**
+   * The pointer on the skin's canvas, for the destinations drawn under it alone (`mouseRect`). Off the canvas until it
+   * first moves, so nothing shows as pointed at on a screen no pointer has touched.
+   */
+  public get pointer(): { readonly x: number; readonly y: number } {
+    return this.pointerPosition;
   }
 
   /** Fits the skin's canvas to `host`'s screen, when the screen's size changed since the last fit. */
   public fitTo(host: PixiSceneHost): void {
-    const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit);
+    const fitted = fitBeatorajaViewToStage(host, this.view, this.backdrop, this.fit, this.overallOffset);
     if (fitted !== undefined) this.fit = fitted;
   }
 
@@ -214,6 +236,7 @@ export class BeatorajaSkinStage {
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
     this.view.dispose();
+    if (!this.pointerListener.destroyed) this.pointerListener.destroy();
     if (!this.backdrop.destroyed) this.backdrop.destroy({ children: false, context: true });
     if (!this.root.destroyed) this.root.destroy({ children: false });
   }

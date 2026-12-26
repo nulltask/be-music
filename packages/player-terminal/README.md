@@ -56,6 +56,9 @@ Run these commands from the repository root.
 # Autoplay
 pnpm run player chart.bms --auto
 
+# Use KaleidBeat 1.0.4 branch and keyboard handling
+pnpm run player chart.bms --auto --chart-compatibility kaleidbeat-1.0.4
+
 # Autoplay scratch only (16ch/26ch)
 pnpm run player chart.bms --auto-scratch
 

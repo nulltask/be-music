@@ -1,6 +1,7 @@
 import { resolveClearLamp, resolveMissCount, type ClearLamp, type PlayClearLampFacts } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import type { ReplayRulesetResult } from './format.ts';
+import { resolveResultPlayedNoteCount } from './played-note-count.ts';
 
 /**
  * The clear lamp of one play's result under `ruleset` (a simulated result, or the engine's own), by the one clear-lamp
@@ -28,13 +29,13 @@ export function resolveRulesetResultLamp(
 /**
  * The BP of one play's result (or one course stage's) under any ruleset (`resolveMissCount`): its BADs, POORs and empty
  * POORs, plus the notes a play that failed or was given up mid-way never judged, as LR2 and beatoraja count them
- * (OpenLR2 L9436-L9439, beatoraja `BMSPlayer` L915). A mine POOR (`minePoor`, which LR2 counts in its POOR) judges no
- * note.
+ * (OpenLR2 L9436-L9439, beatoraja `BMSPlayer` L915). On a chart with `#CONDITIONAL` blocks those are notes of the branches
+ * the play took (`playedNoteCount`). A mine POOR (`minePoor`, which LR2 counts in its POOR) judges no note.
  */
 export function resolveRulesetResultMissCount(
-  result: Pick<ReplayRulesetResult, 'judge' | 'noteCount' | 'minePoor'>,
+  result: Pick<ReplayRulesetResult, 'judge' | 'noteCount' | 'minePoor' | 'fullCombo' | 'playedNoteCount'>,
 ): number {
   const { pgreat, great, good, bad, poor } = result.judge;
   const judged = pgreat + great + good + bad + poor - (result.minePoor ?? 0);
-  return resolveMissCount(result.judge, result.noteCount - judged);
+  return resolveMissCount(result.judge, resolveResultPlayedNoteCount(result) - judged);
 }

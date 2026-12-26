@@ -975,6 +975,8 @@ textarea {
   position: absolute;
   inset: 0;
   display: none;
+  /* The row is the stage's height, not the card's, so the card's `max-height` has something to resolve against. */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   pointer-events: none;
   z-index: 2;
@@ -1003,12 +1005,18 @@ textarea {
 
 .drop-card-close {
   position: absolute;
+  z-index: 1;
   inset-block-start: 0.625rem;
   inset-inline-end: 0.625rem;
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
   pointer-events: auto;
+}
+
+/* The card's own colour, so the content scrolling under the button does not show through it. */
+.drop-card-close:not(:hover) {
+  background: var(--card);
 }
 
 .shell:not(.drop-prompt-open) .drop-card-close {
@@ -1027,8 +1035,10 @@ textarea {
 
 .drop-card {
   position: relative;
-  align-items: center;
   width: min(32rem, calc(100% - 3rem));
+  /* Never taller than the stage: past that the card would run under the site header, its close button with it. */
+  max-height: calc(100% - 1.5rem);
+  padding: 0;
   text-align: center;
   /*
    * Initial entry animation. The state-driven property changes
@@ -1059,6 +1069,47 @@ textarea {
     background 220ms ease-out,
     border-color 220ms ease-out,
     box-shadow 220ms ease-out;
+}
+
+/* The card's content, with the padding and gap of a Basecoat card. It scrolls when the card is at its `max-height`. */
+.drop-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 0;
+  padding-block: 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drop-card-body > * {
+  flex: none;
+}
+/*
+ * A landscape phone: without the icon and with tighter gaps, the Scoreboard row under the load buttons shows that the card
+ * goes on. The sides keep the scrolling content clear of the close button.
+ */
+@media (max-height: 30rem) {
+  .drop-card-body {
+    gap: 0.75rem;
+    padding: 1rem 3.5rem;
+  }
+  .drop-card-body > .drop-icon {
+    display: none;
+  }
+}
+
+/* The open card takes the pointer, so a swipe or the wheel anywhere on it scrolls it and not the song list behind. */
+.shell.drop-prompt-open .drop-card {
+  pointer-events: auto;
+}
+
+/* On a small screen the fullscreen buttons (`.fullscreen-actions`) reach over the card's corner; it opens below them. */
+@media (max-width: 50rem) and (max-height: 40rem) {
+  .player-main:fullscreen .drop,
+  .player-main:-webkit-full-screen .drop {
+    padding-top: 2.75rem;
+  }
 }
 
 .drop-icon {

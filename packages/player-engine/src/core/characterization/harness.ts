@@ -9,7 +9,12 @@ import {
   type PlayerSummary,
 } from '../engine-types.ts';
 import type { PlayerInputCommand } from '../input-signal-bus.ts';
-import type { PlayerUICommand, PlayerUIFrameNote, PlayerUIFramePayload } from '../ui-signal-bus.ts';
+import type {
+  PlayerUICommand,
+  PlayerUIFrameNote,
+  PlayerUIFramePayload,
+  PlayerUISeekSnapshot,
+} from '../ui-signal-bus.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from '../../replay/format.ts';
 import { findReplayNotSimulatedReason, type ReplayNotSimulatedReason } from '../../replay/rejudge.ts';
 import { REPLAY_SIMULATOR_RULESETS, simulateReplay } from '../../replay/simulate.ts';
@@ -69,6 +74,8 @@ export interface TestAudioSessionOptions {
    * while the wall clock (`pressedAt`) moves smoothly. Without it the audible clock moves smoothly too.
    */
   quantumMs?: number;
+  onTrigger?: (event: BeMusicEvent) => void;
+  onSchedule?: (event: BeMusicEvent, seconds: number) => void;
   /** Whether the session places the realtime sounds at their due time (`scheduleEventAt`), as the web session does. */
   schedulesAhead?: boolean;
 }
@@ -97,6 +104,7 @@ export interface CharacterizationPlay {
    */
   captureAt?: readonly number[];
   /** Observe a frame synchronously without retaining its mutable notes or summary. */
+  onJudgment?: (cue: { judge: string; combo: number; channel?: string; deltaMs?: number }, gauge: unknown) => void;
   onFrame?: (frame: Readonly<PlayerUIFramePayload>) => void;
 }
 
@@ -116,6 +124,8 @@ export interface PlayObservation {
   audio: string[];
   /** Judgment cues (`publishJudgeCombo`), with the gauge as it stood then. */
   judges: string[];
+  /** How late (ms, < 0 early) the press of each empty POOR was for its nearest note. */
+  emptyPoorDeltasMs: number[];
   /** UI commands (lane flashes, long notes, POOR BGA). */
   ui: string[];
   /**
@@ -181,8 +191,8 @@ export interface PlayTimeSource {
 }
 
 /** Runs a play on a fresh virtual clock. */
-export function virtualTime(): PlayTimeSource {
-  const clock = createVirtualClock();
+export function virtualTime(timerQuantumMs?: number): PlayTimeSource {
+  const clock = createVirtualClock({ timerQuantumMs });
   return {
     now: () => clock.now(),
     wallClockAt: (ms) => clock.wallClockNow() - clock.now() + ms,
@@ -209,6 +219,15 @@ const formatMs = (ms: number): string => ms.toFixed(3);
 
 const formatNumber = (value: number | undefined): string =>
   value === undefined ? '-' : String(Math.round(value * 1e6) / 1e6);
+
+const formatSeekSnapshot = ({ summary, combo, maxCombo, judgments }: PlayerUISeekSnapshot): string => {
+  const last = judgments.at(-1);
+  return (
+    `combo=${combo} maxCombo=${maxCombo} exScore=${summary.exScore} gauge=${formatNumber(summary.gauge?.current)}` +
+    ` judgments=${judgments.length}` +
+    `${last === undefined ? '' : ` last=${last.judge}@${formatNumber(last.seconds)}#${last.combo}`}`
+  );
+};
 
 const formatEvent = (event: BeMusicEvent): string =>
   `${event.channel}:${event.value}@${event.measure}+${event.position[0]}/${event.position[1]}`;
@@ -254,11 +273,16 @@ function createTestAudioSession(
             scheduledSeconds: (outputMs() + (startedAtMs === undefined ? 0 : (options.writeAheadMs ?? 0))) / 1000,
           }),
         }),
-    triggerEvent: (event) => entry(`trigger ${formatEvent(event)}`),
+    triggerEvent: (event) => {
+      options.onTrigger?.(event);
+      entry(`trigger ${formatEvent(event)}`);
+    },
     ...(options.schedulesAhead === true
       ? {
-          scheduleEventAt: (event: BeMusicEvent, outputSeconds: number) =>
-            entry(`schedule ${formatEvent(event)} @${formatNumber(outputSeconds)}`),
+          scheduleEventAt: (event: BeMusicEvent, outputSeconds: number) => {
+            options.onSchedule?.(event, outputSeconds);
+            entry(`schedule ${formatEvent(event)} @${formatNumber(outputSeconds)}`);
+          },
         }
       : {}),
     seek: (seconds) => entry(`seek ${formatNumber(seconds)}`),
@@ -312,6 +336,17 @@ function scriptCommands(
   }));
 }
 
+function formatJudgeCue(
+  judge: string,
+  combo: number,
+  channel: string | undefined,
+  deltaMs: number | undefined,
+): string {
+  const lane = channel === undefined ? '' : ` ch=${channel}`;
+  const delta = deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`;
+  return `${judge} combo=${combo}${lane}${delta}`;
+}
+
 /** Runs one play and collects what it showed. */
 export async function observePlay(
   play: CharacterizationPlay,
@@ -319,6 +354,7 @@ export async function observePlay(
 ): Promise<PlayObservation> {
   const audio: string[] = [];
   const judges: string[] = [];
+  const emptyPoorDeltasMs: number[] = [];
   const ui: string[] = [];
   const host: string[] = [];
   const log: string[] = [];
@@ -412,24 +448,21 @@ export async function observePlay(
   function observeUI(context: CreatePlayerUIRuntimeContext): void {
     const { stateSignals, uiSignals } = context;
     const publishJudgeCombo = stateSignals.publishJudgeCombo;
-    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs) => {
+    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs, poor, emptyPoorDeltaMs) => {
       const gauge = uiSignals.getFrame().summary.gauge;
-      judges.push(
-        `${now()} ${judge} combo=${combo}${channel === undefined ? '' : ` ch=${channel}`}` +
-          `${deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`} gauge=${formatNumber(gauge?.current)}`,
-      );
-      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs);
+      play.onJudgment?.({ judge, combo, channel, deltaMs }, gauge);
+      judges.push(`${now()} ${formatJudgeCue(judge, combo, channel, deltaMs)} gauge=${formatNumber(gauge?.current)}`);
+      if (emptyPoorDeltaMs !== undefined) emptyPoorDeltasMs.push(emptyPoorDeltaMs);
+      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs, poor, emptyPoorDeltaMs);
     };
     const pushCommand = uiSignals.pushCommand;
     uiSignals.pushCommand = (uiCommand: PlayerUICommand) => {
       if (uiCommand.kind === 'seek') {
         const { generation, seconds, snapshot } = uiCommand;
-        const last = snapshot.judgments.at(-1);
+        const second = snapshot.secondPlayer;
         ui.push(
-          `${now()} seek generation=${generation} seconds=${formatNumber(seconds)} combo=${snapshot.combo}` +
-            ` maxCombo=${snapshot.maxCombo} exScore=${snapshot.summary.exScore}` +
-            ` gauge=${formatNumber(snapshot.summary.gauge?.current)} judgments=${snapshot.judgments.length}` +
-            `${last === undefined ? '' : ` last=${last.judge}@${formatNumber(last.seconds)}#${last.combo}`}`,
+          `${now()} seek generation=${generation} seconds=${formatNumber(seconds)} ${formatSeekSnapshot(snapshot)}` +
+            `${second === undefined ? '' : ` 2P: ${formatSeekSnapshot(second)}`}`,
         );
         pushCommand(uiCommand);
         return;
@@ -508,18 +541,23 @@ export async function observePlay(
     ...(replay === undefined ? {} : { replay, ...simulateReadableRulesets(replay) }),
     audio,
     judges,
+    emptyPoorDeltasMs,
     ui,
     frames,
     host,
     log,
     ...(play.captureAt === undefined ? {} : { captured }),
-    // The HIGH-SPEED hint names the host platform's modifier key (Option on macOS, Alt elsewhere).
-    output: outputChunks
-      .join('')
-      .split('\n')
-      .filter((line) => line.length > 0)
-      .map((line) => line.replace(/\b(?:Option|Alt)\+/g, '<Alt/Option>+')),
+    output: normalizedOutput(outputChunks),
   };
+}
+
+function normalizedOutput(outputChunks: string[]) {
+  // The HIGH-SPEED hint names the host platform's modifier key (Option on macOS, Alt elsewhere).
+  return outputChunks
+    .join('')
+    .split('\n')
+    .filter((line) => line.length > 0)
+    .map((line) => line.replace(/\b(?:Option|Alt)\+/g, '<Alt/Option>+'));
 }
 
 /** Parts of a play that often repeat an earlier play's of the same case; a repeat is written as a reference. */
@@ -540,7 +578,9 @@ const SHARED_PARTS: ReadonlyArray<readonly string[]> = [
 export function snapshotOf(plays: Readonly<Record<string, PlayObservation>>): Record<string, unknown> {
   const result: Record<string, Record<string, unknown>> = {};
   for (const [name, observation] of Object.entries(plays)) {
-    const play = roundNumbers(observation) as Record<string, unknown>;
+    // The timing of an empty POOR has its own test (`empty-poor-cue.test.ts`).
+    const { emptyPoorDeltasMs: _emptyPoorDeltasMs, ...compared } = observation;
+    const play = roundNumbers(compared) as Record<string, unknown>;
     if (observation.replay !== undefined) {
       const { createdAt: _createdAt, recorder: _recorder, ...replay } = play.replay as Record<string, unknown>;
       play.replay = replay;

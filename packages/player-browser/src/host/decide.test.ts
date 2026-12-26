@@ -183,10 +183,15 @@ function lr2DecideSkin(timing: LR2Skin['timing'] = {}): LR2Skin {
     height: 480,
     timing,
     images: [],
+    buttons: [],
     numbers: [],
     texts: [],
+    bargraphs: [],
+    sliders: [],
+    onMouseElements: [],
+    mouseCursors: [],
     lr2FontPaths: [],
-    systemFontSizes: [],
+    systemFonts: [],
     files: new Map(),
   } as unknown as LR2Skin;
 }

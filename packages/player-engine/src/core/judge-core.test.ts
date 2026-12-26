@@ -11,11 +11,13 @@ import {
 import { simulateReplay } from '../replay/simulate.ts';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import type { ConditionalPlay } from './conditional-play.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
   createJudgeCoreState,
   isJudgeCoreSettled,
+  resolveInputSeconds,
   resolveJudgeInputChannels,
   runJudgeCoreStep,
   clampToReversal,
@@ -67,6 +69,7 @@ function createCore(
     endOnFailure?: boolean;
     practiceFromSeconds?: number;
     omitTraceEffects?: boolean;
+    conditional?: ConditionalPlay;
   } = {},
 ): JudgeCoreState {
   const source = structuredClone(json);
@@ -92,6 +95,7 @@ function createCore(
       idBase: resolveBMSBase(source),
       sourceFormat: source.sourceFormat,
       reversalSeconds: resolved.reversal?.seconds,
+      ...(options.conditional !== undefined ? { conditional: options.conditional } : {}),
     },
     {
       ...createInitialPlayerSummary(config, config.noteCount),
@@ -192,6 +196,38 @@ describe('judge core', () => {
     });
   });
 
+  test('a press stamped before a judgment that already settled is judged and recorded right after it', () => {
+    // The tap at 1 s is missed once time has moved past 1.2 s; the press at 1.19 s reaches the core after that.
+    const state = createCore(NOTES);
+    stepJudgeCore(state, advance(1.19));
+    expect(resolveInputSeconds(state, 1.19)).toBe(1.19);
+    stepJudgeCore(state, advance(1.21));
+    expect(state.summary.poor).toBe(1);
+    expect(resolveInputSeconds(state, 1.19)).toBe(1.200001);
+    expect(resolveInputSeconds(state, 1.205)).toBe(1.205);
+
+    const effects = stepJudgeCore(state, press(1.19, '11'));
+    expect(effects.find((effect) => effect.kind === 'record-input')).toMatchObject({ seconds: 1.200001 });
+    expect(state.summary).toMatchObject({ poor: 1, bad: 0 });
+  });
+
+  test('a press stamped before the last advance keeps its instant while nothing settled in between', () => {
+    const state = createCore(NOTES);
+    stepJudgeCore(state, advance(1.05));
+    const effects = stepJudgeCore(state, press(1.001, '11'));
+    expect(effects.find((effect) => effect.kind === 'record-input')).toMatchObject({ seconds: 1.001 });
+    expect(state.summary.perfect).toBe(1);
+    expect(state.advancedThroughSeconds).toBe(1.001);
+  });
+
+  test('a replay applies each input at its recorded instant, however its advances are spaced', () => {
+    const state = createCore(NOTES);
+    const run = createJudgeCoreReplay(inputs([1_250_000, 'down', '11'], [1_260_000, 'up', '11']));
+    advanceJudgeCoreReplay(state, run, 3.5, () => undefined);
+    expect(state.summary.poor).toBeGreaterThan(0);
+    expect(state.settledThroughSeconds).toBe(Number.NEGATIVE_INFINITY);
+  });
+
   test('omitting trace effects drops only the traces', () => {
     const inputs = [press(1, '11'), advance(1.5), press(2.2, '12'), advance(2.6), press(3.4, '13'), advance(4)];
     const play = (omitTraceEffects: boolean) => {
@@ -259,13 +295,17 @@ describe('judge core', () => {
     expect(state.activeLongNotes.size).toBe(0);
   });
 
-  test.each(['beatoraja', '____'] as const)('%s does not reuse a BAD press', (ruleset) => {
+  test.each([
+    ['beatoraja', 100],
+    ['____', 150],
+  ] as const)('%s does not reuse a BAD press', (ruleset, lateMs) => {
+    // The offset is a BAD under the ruleset, and the next tap lies right under the press.
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1000], value: '01' },
-      { measure: 1, channel: '11', position: [150, 1000], value: '02' },
+      { measure: 1, channel: '11', position: [lateMs, 1000], value: '02' },
     ]);
     const state = createCore(json, ruleset);
-    stepJudgeCore(state, press(1.15, '11'));
+    stepJudgeCore(state, press(1 + lateMs / 1000, '11'));
     expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(1);
     expect(state.summary.bad + state.summary.perfect).toBe(1);
   });
@@ -292,7 +332,6 @@ describe('judge core', () => {
       tokens: [],
       nowSec: 1.5,
       nowMs: 1500,
-      recordSec: 1.5,
     });
 
     expect(state.summary.bad).toBe(1);
@@ -314,7 +353,6 @@ describe('judge core', () => {
       tokens: [],
       nowSec: 1.5,
       nowMs: 1500,
-      recordSec: 1.5,
     });
     expect(effects.find((effect) => effect.kind === 'judge-combo')).toMatchObject({
       judge: 'BAD',
@@ -401,14 +439,13 @@ describe('judge core', () => {
           const [ms, action, token] = events[cursor]!;
           const tokens = token === undefined ? [] : [token];
           cursor += 1;
-          const channels = new Set(['12']);
+          const input = { channels: new Set(['12']), tokens, nowSec: ms / 1000, nowMs: ms };
           if (action === 'down') {
-            runJudgeCoreStep(state, { kind: 'hold', channels }, sink);
-            runJudgeCoreStep(state, { kind: 'press', channels, tokens, nowSec: ms / 1000, nowMs: ms }, sink);
+            // The manual strategy sends a key's press, then the hold.
+            runJudgeCoreStep(state, { kind: 'press', ...input }, sink);
+            runJudgeCoreStep(state, { kind: 'hold', channels: input.channels }, sink);
           } else {
-            // A release is drained at the frame; the replay keeps its own instant.
-            const release = { kind: 'release', channels, tokens, nowSec: frameMs / 1000, nowMs: frameMs } as const;
-            runJudgeCoreStep(state, { ...release, recordSec: ms / 1000 }, sink);
+            runJudgeCoreStep(state, { kind: 'release', ...input }, sink);
           }
         }
         runJudgeCoreStep(state, advance(frameMs / 1000), sink);
@@ -653,7 +690,6 @@ describe('judge core', () => {
       tokens: [],
       nowSec: 2.4,
       nowMs: 2400,
-      recordSec: 2.4,
     });
     stepJudgeCore(state, advance(2.45));
     expect(state.summary.bad).toBe(1);
@@ -726,6 +762,71 @@ describe('practice start', () => {
     expect(state.summary.exScore).toBe(0);
     expect(state.summary.poor).toBe(0);
     expect(isJudgeCoreSettled(state)).toBe(true);
+  });
+
+  describe('past a `#CONDITIONAL` block', () => {
+    // A block at 3 s: its first branch has a tap, a mine and an invisible note on key 3 at 3 and at 3.5 s, its default a
+    // tap on key 1 at 3 s. Taps outside it at 1 and 5 s.
+    const lanes = ['13', 'D3', '33'];
+    const branches = chart([
+      { measure: 1, channel: '12', position: [0, 1], value: '01' },
+      ...lanes.flatMap((channel) =>
+        ([0, 1] as const).map((half): BeMusicJSON['events'][number] => ({
+          measure: 3,
+          channel,
+          position: [half, 2],
+          value: '01',
+          conditional: { block: 0, branch: 0 },
+        })),
+      ),
+      { measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } },
+      { measure: 5, channel: '12', position: [0, 1], value: '01' },
+    ]);
+    const conditional = (when: string): ConditionalPlay => ({
+      blocks: [{ seconds: 3, branches: [{ when }, { default: true }], defaultBranch: 1 }],
+      startSeconds: [3],
+      lamp: 0,
+      auto: false,
+      noteCount: 3,
+      selections: [undefined],
+    });
+
+    test.each([
+      ['its first branch, from between its notes', 'MISS<1', 3.4, 0, [2, 1, 1]],
+      ['its first branch, from a note of it', 'MISS<1', 3.5, 0, [2, 1, 1]],
+      ['its first branch, from after its notes', 'MISS<1', 4, 0, [1, 0, 0]],
+      ['its first branch, from the block', 'MISS<1', 3, 0, [3, 2, 2]],
+      ['its default branch', 'MISS>0', 3.4, 1, [1, 0, 0]],
+    ])('leaves the notes of %s on', (_name, when, from, branch, left) => {
+      const play = conditional(when);
+      const state = createCore(branches, 'lr2', { practiceFromSeconds: from, conditional: play });
+      expect(play.selections).toEqual([branch]);
+      expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual(left);
+      const { scorableNotes, landmineNotes, invisibleNotes } = state.config;
+      const unjudged = [scorableNotes, landmineNotes, invisibleNotes].map((notes) =>
+        notes.filter((note) => note.judged !== true),
+      );
+      expect(unjudged.map((notes) => notes.length)).toEqual(left);
+      expect(unjudged.flat().every((note) => note.seconds >= from && note.conditionalHidden !== true)).toBe(true);
+      // Only the taps left are missed, and then nothing is left to judge.
+      stepJudgeCore(state, advance(6));
+      expect(state.summary.poor).toBe(left[0]);
+      expect(isJudgeCoreSettled(state)).toBe(true);
+    });
+
+    test('leaves a block just ahead of the start to take its branch at its time', () => {
+      const play = conditional('MISS<1');
+      const state = createCore(branches, 'lr2', { practiceFromSeconds: 2.9, conditional: play });
+      // Until then the default branch stands: its tap and the one at 5 s.
+      expect(play.selections).toEqual([undefined]);
+      expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual([
+        2, 0, 0,
+      ]);
+      stepJudgeCore(state, advance(6));
+      expect(play.selections).toEqual([0]);
+      expect(state.summary.poor).toBe(3);
+      expect(isJudgeCoreSettled(state)).toBe(true);
+    });
   });
 });
 
@@ -842,7 +943,7 @@ describe('bmson layered input audio', () => {
     runJudgeCoreStep(state, press(1, '11'), (effect) => effects.push(effect));
     runJudgeCoreStep(
       state,
-      { kind: 'release', channels: new Set(['11']), tokens: [], nowSec: 1.2, nowMs: 1200, recordSec: 1.2 },
+      { kind: 'release', channels: new Set(['11']), tokens: [], nowSec: 1.2, nowMs: 1200 },
       (effect) => effects.push(effect),
     );
     expect(effects.filter((effect) => effect.kind === 'sound')).toHaveLength(2);
@@ -899,7 +1000,6 @@ describe('bmson LN end keysounds', () => {
       tokens: [],
       nowSec: seconds,
       nowMs: seconds * 1000,
-      recordSec: seconds,
     };
   }
 

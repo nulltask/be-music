@@ -16,15 +16,18 @@ import {
   burstGrainCount,
   judgmentParticleMultiplier,
 } from './burst-budget.ts';
-import { drawReticle, sharedShapeBatch } from './draw.ts';
-import { SYN_GLOW_SIZE, synGlowTexture } from './style.ts';
+import { buttonKeyAlpha, drawButtonKey, drawReticle, sharedShapeBatch } from './draw.ts';
+import { SYN_GLOW_SIZE, SYN_LIME, SYN_VOID, synGlowTexture } from './style.ts';
 import {
   audioDrive,
   type BeMusicBomb,
   type BeMusicButtonColor,
   BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
+  buttonLaneColor,
   buttonNoteBars,
   buttonNoteBody,
+  type BeMusicGameplayLayout,
   type BeMusicLaneKind,
   comboTier,
   effectProfile,
@@ -42,6 +45,8 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
 } from '@be-music/player-skin-sdk';
 import {
   type PixiBombsContext,
@@ -75,7 +80,13 @@ const LIGHTS: Record<BeMusicLaneKind, LaneLight> = {
   scratch: SCRATCH_LIGHT,
   'wheel-up': SCRATCH_LIGHT,
   'wheel-down': SCRATCH_LIGHT,
+  pedal: { body: 0xb6f03c, glow: SYN_LIME, hue: 0.22 },
 };
+
+/** The colour a lane's beam, rail, key and hold glow burn in: in 9 KEY its button's, as its notes. */
+function laneGlow({ kind, button }: Pick<BeMusicLaneFrame, 'kind' | 'button'>): number {
+  return button ? BUTTON_NOTE_LOOKS[button].face : LIGHTS[kind].glow;
+}
 
 export const SYNESTHESIA_BOMB_DURATION_MS = 620;
 
@@ -97,9 +108,35 @@ export function synesthesiaBombCrossAngle(nowMs: number, amount: number): number
   return -2 * Math.PI * turns;
 }
 
+/** Near-black bed of the lanes. */
+const LANE_BED = 0x050201;
+
+/**
+ * The key under a 9 KEY lane, round like the controller's buttons. The cabinet layout has its own keys further down
+ * (`cabinet.ts`), so nothing goes here. A portrait stage has room for a whole button under the notes on the line; the
+ * landscape touch layout only for a low bar with round ends, which those notes cover.
+ */
+function drawButtonLaneKey(
+  graphics: Graphics,
+  { x, w, bottom, beam }: BeMusicLaneFrame,
+  color: number,
+  layout: BeMusicGameplayLayout | undefined,
+): void {
+  if (layout?.orientation === 'portrait') {
+    const y = bottom + resolveButtonNoteHeight(w) / 2;
+    const key = buttonKeyCircle(x, w, y, Math.min(w, layout.stage.height - y));
+    drawButtonKey(graphics, key, color, beam);
+  } else if (layout?.mode !== 'standard') {
+    const bar = [x + 1, bottom + 3, Math.max(2, w - 2), 10, 5] as const;
+    graphics.roundRect(...bar).fill({ color: SYN_VOID, alpha: 0.85 });
+    graphics.roundRect(...bar).fill({ color, alpha: buttonKeyAlpha(beam) });
+  }
+}
+
 export function renderSynesthesiaLanes({
   graphics,
   lanes,
+  layout,
   beatPhase,
   nowMs,
   combo,
@@ -119,17 +156,24 @@ export function renderSynesthesiaLanes({
   let gridLeft = Number.POSITIVE_INFINITY;
   for (const lane of lanes) {
     const { x, w, top, bottom } = lane;
-    const light = LIGHTS[lane.kind];
+    const glow = laneGlow(lane);
     const laneHeight = Math.max(1, bottom - top);
     gridTop = Math.min(gridTop, top);
     gridBottom = Math.max(gridBottom, bottom);
     gridLeft = Math.min(gridLeft, x);
 
     // Near-black bed, so the particle world behind the playfield reads only as a faint depth cue; white-key lanes take
-    // a warmer, lifted bed so they read apart from the black keys and the scratch.
+    // a warmer, lifted bed so they read apart from the black keys and the scratch. A 9 KEY lane is tinted its button's
+    // colour instead.
     graphics
       .rect(x, top, w, laneHeight)
-      .fill(lane.kind === 'white' ? { color: 0x180c06, alpha: 0.88 } : { color: 0x050201, alpha: 0.8 });
+      .fill(
+        lane.button
+          ? { color: buttonLaneColor(lane.button, LANE_BED), alpha: 0.88 }
+          : lane.kind === 'white'
+            ? { color: 0x180c06, alpha: 0.88 }
+            : { color: LANE_BED, alpha: 0.8 },
+      );
 
     // Key beam: a column of the lane's light, near solid at the judgement line and easing out up the lane, so a press
     // reads clearly while the notes still on their way down keep their contrast.
@@ -138,7 +182,7 @@ export function renderSynesthesiaLanes({
       const beamAlpha = lane.beam * lane.beam * (3 - 2 * lane.beam);
       graphics
         .rect(x, bottom - beamHeight, w, beamHeight)
-        .fill({ fill: keyBeamGradient(light.glow), alpha: beamAlpha * 0.9 });
+        .fill({ fill: keyBeamGradient(glow), alpha: beamAlpha * 0.9 });
       const coreHeight = Math.min(laneHeight, 26);
       graphics
         .rect(x, bottom - coreHeight, w, coreHeight)
@@ -146,17 +190,20 @@ export function renderSynesthesiaLanes({
     }
 
     // Fill the beam edge to edge, then redraw the rail so it remains a crisp boundary.
-    graphics.rect(x, top, 1, laneHeight).fill({ fill: resolveColumnGradient(light.glow), alpha: 0.5 });
+    graphics.rect(x, top, 1, laneHeight).fill({ fill: resolveColumnGradient(glow), alpha: 0.5 });
+
+    if (lane.button) {
+      drawButtonLaneKey(graphics, lane, glow, layout);
+      continue;
+    }
 
     // Key caps: a glass sliver that lights up in the lane's colour on press.
     const pressed = lane.beam > 0.6;
-    graphics
-      .rect(x + 1, bottom + 4, Math.max(2, w - 2), 10)
-      .fill({ color: pressed ? light.glow : 0x140804, alpha: 0.9 });
-    graphics.rect(x + 1, bottom + 13, Math.max(2, w - 2), 1).fill({ color: light.glow, alpha: pressed ? 1 : 0.45 });
+    graphics.rect(x + 1, bottom + 4, Math.max(2, w - 2), 10).fill({ color: pressed ? glow : 0x140804, alpha: 0.9 });
+    graphics.rect(x + 1, bottom + 13, Math.max(2, w - 2), 1).fill({ color: glow, alpha: pressed ? 1 : 0.45 });
     // A wheel lane's cap carries the way it turns.
     const arrow = wheelArrowPoints(lane.kind, x + w / 2, bottom + 8.5, Math.min(3.5, (w - 2) / 3));
-    if (arrow) graphics.poly(arrow).fill({ color: pressed ? 0x140804 : light.glow, alpha: 0.95 });
+    if (arrow) graphics.poly(arrow).fill({ color: pressed ? 0x140804 : glow, alpha: 0.95 });
   }
   if (lanes.length === 0) return;
   // Close each play side's grid on its right edge (each lane only draws its left hairline).
@@ -323,13 +370,13 @@ export function renderSynesthesiaLongNote({
   if (button) drawButtonNote(graphics, bodyX, top, bodyW, noteHeight, button, tailAlpha);
   else drawNote(graphics, bodyX, top, bodyW, noteHeight, light, tailAlpha);
   if (marks.backSpin || marks.release) {
-    // How the tail is taken, dark-rimmed white over the tail cap: a hollow chevron pointing back up the lane on a
-    // back-spin scratch — spin it back there — and a solid triangle where the release is judged — let go there.
+    // How the tail is taken, dark-rimmed over the tail cap and pointing down at it: a hollow chevron on a back-spin
+    // scratch — spin it back there — and a solid triangle where the release is judged — let go there.
     const tailMark = marks.backSpin
       ? backSpinChevron(bodyX, bodyW, top, noteHeight)
       : releaseTriangle(bodyX, bodyW, top + capBottom, noteHeight, whiteLaneWidth);
-    graphics.poly(tailMark).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
-    graphics.poly(tailMark).fill(0xffffff);
+    graphics.poly(tailMark).stroke({ ...TAIL_MARK_RIM, join: 'round' });
+    graphics.poly(tailMark).fill(TAIL_MARK_COLOR);
   }
 }
 
@@ -532,7 +579,7 @@ function renderSynesthesiaHolds(
   for (const lane of lanes) {
     if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
     const ageMs = nowMs - lane.holdStartedAtMs;
-    const light = LIGHTS[lane.kind];
+    const color = laneGlow(lane);
     const centerX = lane.x + lane.w / 2;
     const halo = pool.acquireSprite();
     halo.texture = glow;
@@ -541,7 +588,7 @@ function renderSynesthesiaHolds(
     halo.width = Math.max(14, lane.w) * 1.8;
     halo.height = Math.max(10, lane.w) * 1.4;
     halo.position.set(centerX, lane.bottom - 2);
-    halo.tint = light.glow;
+    halo.tint = color;
     halo.alpha = 0.65 + 0.25 * Math.sin(ageMs / 90);
     if (amount <= 0) continue;
     // The embers stay on the held note, under its end and inside its width, so the end stays easy to see.
@@ -563,7 +610,7 @@ function renderSynesthesiaHolds(
         lane.bottom - spark.rise,
       );
       // White-hot when born, cooling into the lane's colour as it rises.
-      ember.tint = spark.alpha > 0.7 ? 0xffffff : light.glow;
+      ember.tint = spark.alpha > 0.7 ? 0xffffff : color;
       ember.alpha = spark.alpha;
     }
   }

@@ -225,17 +225,18 @@ describe('playfield painters', () => {
     expect(hln.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 0.4');
     // BSS: a filled chevron polygon after the caps.
     expect(bss.slice(0, 4)).toEqual(cn);
-    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'fill #ffffff 1']));
+    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'stroke', 'fill #7dff00 1']));
     expect(bss.filter((call) => call.startsWith('lineTo'))).toHaveLength(5);
-    // A tail judged on the release: a filled triangle clear above the tail cap (12..20).
+    // A tail judged on the release: a filled triangle in a dark rim, pointing down, clear above the tail cap (12..20).
     const release = paint({ ...base, kind: 'white', mode: 'cn', releaseTail: true });
     expect(release.slice(4)).toEqual([
       'beginPath',
-      'moveTo 8,10',
-      expect.stringMatching(/^lineTo 20,0\.[34]/u),
-      'lineTo 32,10',
+      expect.stringMatching(/^moveTo 8,0\.[34]/u),
+      'lineTo 20,10',
+      expect.stringMatching(/^lineTo 32,0\.[34]/u),
       'closePath',
-      'fill #ffffff 1',
+      'stroke',
+      'fill #7dff00 1',
     ]);
   });
 
@@ -283,6 +284,20 @@ describe('playfield painters', () => {
       'fillRect 10,0,20,100 #202d40 1',
       'fillRect 10,0,20,100 #e5efff 0.15',
       'fillRect 10,96,20,4 #abcaff 1',
+    ]);
+  });
+
+  it("tints a 9 KEY lane, its beam and its hold with the colour of the lane's button", () => {
+    const ctx = recorder();
+    paintLanes(ctx, {
+      lanes: [
+        { channel: '15', kind: 'white', button: 'red', x: 10, w: 20, top: 0, bottom: 100, beam: 0.5, holding: true },
+      ],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 10,0,20,100 #382836 1',
+      'fillRect 10,0,20,100 #ff5252 0.15',
+      'fillRect 10,96,20,4 #ff5252 1',
     ]);
   });
 

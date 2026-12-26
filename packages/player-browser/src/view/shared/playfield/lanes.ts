@@ -5,9 +5,9 @@
 
 import { resolveLiftedLane } from '@be-music/player-scene-model';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../../stage/design.ts';
-import { PLAYFIELD } from '@be-music/player-skin-sdk';
+import { PLAYFIELD, resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { BeMusicLaneFrame } from '../../../skin/be-music/types.ts';
 import { renderDefaultLanes } from './default-playfield.ts';
 import { resolveLaneGeometry } from '../../built-in/play-chrome.ts';
@@ -39,10 +39,7 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
     const w = themeLane ? themeLane.w : Math.max(4, (fallbackLane?.w ?? PLAYFIELD.w) * fallbackScaleX);
     const top = themeLane ? themeLane.top : fallbackTop * fallbackScaleY;
     const originalBottom = themeLane ? themeLane.bottom : fallbackBottom * fallbackScaleY;
-    const side =
-      ctx.play.chartPlayVariant !== '9' && !ctx.play.chartPlayVariant?.startsWith('generic-') && channel.startsWith('2')
-        ? '2P'
-        : '1P';
+    const side = resolvePlayLaneSide(ctx.play, channel);
     const lift = ctx.drawsLift ? (ctx.play.resolveLaneCovers().find((cover) => cover.side === side)?.lift ?? 0) : 0;
     const lane = ctx.drawsLift
       ? resolveLiftedLane(
@@ -60,13 +57,12 @@ export function renderLanes(ctx: PlayfieldContext, width: number, height: number
       // the "scratch lane is too red" / "judgement line is white" problem we want to avoid. Skip them here.
       return;
     }
+    const laneIndex = resolveLR2LaneIndex(channel, ctx.play.chartPlayVariant);
+    const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
     skinlessLanes.push({
       channel,
-      kind: resolveBeMusicLaneKind(
-        channel,
-        resolveLR2LaneIndex(channel, ctx.play.chartPlayVariant),
-        ctx.play.chartPlayVariant,
-      ),
+      kind: resolvePlayLaneKind(ctx.play, channel, laneIndex),
+      ...(button !== undefined ? { button } : {}),
       x,
       w,
       top,

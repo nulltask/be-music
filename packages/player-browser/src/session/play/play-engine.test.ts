@@ -1,3 +1,4 @@
+import { parseBMS } from '@be-music/chart-parser';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { PlaySession } from './play-session.ts';
 import {
@@ -7,7 +8,7 @@ import {
   type PlayerUIFramePayload,
   createPlayerStateSignals,
 } from '@be-music/player-engine/signals';
-import type { PlayerSummary } from '@be-music/player-engine';
+import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
 import { courseStageRecordPlayFromResult, recordPlayFromResult } from '@be-music/player-engine/records';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import {
@@ -39,6 +40,7 @@ function createPlay(options: {
   courseCarryIn?: { combo: number; maxCombo: number };
   judgeRuleset?: 'lr2' | 'beatoraja' | '____';
   chartPlayVariant?: string;
+  footPedalChannel?: string;
   replay?: BeMusicReplay;
 }) {
   const judgeRuleset = options.judgeRuleset ?? 'lr2';
@@ -83,6 +85,7 @@ function createPlay(options: {
     lastPoorAt: 0,
     judgeSideState: { '1P': { judge: '', until: 0, combo: 0 }, '2P': { judge: '', until: 0, combo: 0 } },
     chartPlayVariant: options.chartPlayVariant ?? '7',
+    footPedalChannel: options.footPedalChannel,
     longNotes: new LongNoteTracker(),
     lanePressedAt: new Map<string, number>(),
     laneReleasedAt: new Map<string, number>(),
@@ -331,6 +334,86 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 1 });
   });
 
+  test("a 2P empty POOR of a two-player play goes to the 2P player's plate and state alone", async () => {
+    const play = createPlay({ total: 1 });
+    play.ctx.secondPlayer = {
+      score: createEmptyScore(1),
+      playState: createPlayState({ totalSeconds: CHART_SECONDS }),
+    };
+    play.step(0.1, {}, [{ judge: 'PERFECT', combo: 3, channel: '11' }]);
+    play.ctx.sharedEngineLastJudgeComboTick = 0;
+    // The engine plays one note, on key 1 at 1.0 s. The 2P player alone presses it, 600 ms early: past BAD, inside
+    // LR2's empty-POOR reach.
+    const run = manualPlay(parseBMS('#PLAYER 1\n#BPM 120\n#WAV01 a.wav\n#00011:0001'), {
+      judgeRuleset: 'lr2',
+      battleMode: 'TWO-PLAYER',
+      leadInMs: 0,
+      tui: false,
+      audio: false,
+      writeOutput: () => {},
+      createInputRuntime: ({ inputSignals, inputTokenToChannels }) => {
+        const [token] = [...inputTokenToChannels].find(([, channels]) => channels.includes('21'))!;
+        const press = (): void => {
+          inputSignals.pushCommand({ kind: 'lane-input', tokens: [token] });
+          inputSignals.pushCommand({ kind: 'kitty-state', pressTokens: [token], repeatTokens: [], releaseTokens: [] });
+        };
+        return { reportsKeyReleases: true, start: () => void setTimeout(press, 400), stop: () => {} };
+      },
+      createUIRuntime: async ({ uiSignals, stateSignals }) => {
+        play.ctx.sharedEngineSignals = { uiSignals, stateSignals };
+        return {
+          tuiEnabled: true,
+          start: () => {},
+          stop: () => {},
+          dispose: () => {},
+          triggerPoor: () => {},
+          clearPoor: () => {},
+        };
+      },
+    });
+    await vi.advanceTimersByTimeAsync(700);
+    drainSharedEngineSignals(play.ctx);
+    expect(play.ctx.score.emptyPoor).toBe(0);
+    expect(play.ctx.secondPlayer.score.emptyPoor).toBe(1);
+    expect(play.ctx.judgeSideState['2P'].judge).toBe('POOR');
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 3 });
+    // The judgment is a sample of the 2P player's graphs.
+    expect(play.ctx.secondPlayer.playState.scoreHistory).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await run;
+  });
+
+  test("each plate of a two-player play shows its own player's combo", () => {
+    const play = createPlay({ total: 8 });
+    play.ctx.secondPlayer = {
+      score: createEmptyScore(8),
+      playState: createPlayState({ totalSeconds: CHART_SECONDS }),
+    };
+    play.step(1, { counts: { total: 8 } }, [
+      { judge: 'PERFECT', combo: 7, channel: '11' },
+      { judge: 'PERFECT', combo: 2, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 7 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'PERFECT', combo: 2 });
+    // One player's break leaves the other's combo alone.
+    play.step(2, { counts: { total: 8 } }, [
+      { judge: 'BAD', combo: 0, channel: '11' },
+      { judge: 'GREAT', combo: 3, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'BAD', combo: 0 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'GREAT', combo: 3 });
+  });
+
+  test('both plates of a one-player double play show its one combo, the course combo included', () => {
+    const play = createPlay({ total: 8, chartPlayVariant: '14', courseCarryIn: { combo: 5, maxCombo: 5 } });
+    play.step(1, { counts: { total: 8 } }, [
+      { judge: 'PERFECT', combo: 1, channel: '11' },
+      { judge: 'PERFECT', combo: 2, channel: '21' },
+    ]);
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 1, courseCombo: 6 });
+    expect(play.ctx.judgeSideState['2P']).toMatchObject({ judge: 'PERFECT', combo: 2, courseCombo: 7 });
+  });
+
   test('a course stage runs the course combo on from the one carried in', () => {
     const play = createPlay({ total: 4, courseCarryIn: { combo: 5, maxCombo: 10 } });
     play.step(1, {}, [{ judge: 'PERFECT', combo: 1 }]);
@@ -353,6 +436,22 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
   });
 
+  test("the full combo event follows the engine's verdict where it gives one", () => {
+    // A branch longer than the default's: the combo reaches the note count with notes still to come.
+    const longer = createPlay({ total: 2 });
+    longer.step(1, { counts: { total: 2, perfect: 2, fullCombo: false } }, [{ judge: 'PERFECT', combo: 2 }]);
+    expect(longer.events).not.toContain('full-combo');
+    longer.step(2, { counts: { total: 2, perfect: 3, fullCombo: true } }, [{ judge: 'PERFECT', combo: 3 }]);
+    longer.step(3, { counts: { total: 2, perfect: 3, fullCombo: true } });
+    expect(longer.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+    // A branch without notes, taken after the last judgment.
+    const shorter = createPlay({ total: 4 });
+    shorter.step(1, { counts: { total: 4, perfect: 2, fullCombo: false } }, [{ judge: 'PERFECT', combo: 2 }]);
+    expect(shorter.events).not.toContain('full-combo');
+    shorter.step(2, { counts: { total: 4, perfect: 2, fullCombo: true } });
+    expect(shorter.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+  });
+
   test('the result is read off the play state, its graphs ending at the playhead', () => {
     const play = createPlay({ total: 4 });
     play.step(1, { exScore: 2, gauge: 22, counts: { perfect: 1 } }, [{ judge: 'PERFECT', combo: 1, deltaMs: 5 }]);
@@ -371,6 +470,10 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
       { progress: 0.8, value: 18 },
     ]);
     expect(result.judgeTimings).toEqual([{ atMs: 1000, deltaMs: 5, judge: 'PERFECT' }]);
+    expect(result.judgments).toEqual([
+      { judge: 'PERFECT', seconds: 1, deltaMs: 5 },
+      { judge: 'POOR', seconds: 6 },
+    ]);
     expect(result.earlyLate?.PERFECT).toEqual({ early: 0, late: 1 });
     expect(result.judgeRuleset).toBe('lr2');
     expect(result.lamp).toBe('FAILED');
@@ -416,6 +519,10 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.ctx.score.fullCombo).toBe(false);
     applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8 }, 30));
     expect(play.ctx.score).not.toHaveProperty('fullCombo');
+    applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8, playedNoteCount: 7 }, 30));
+    expect(play.ctx.score.playedNoteCount).toBe(7);
+    applyFinalSummary(play.ctx, summary({ perfect: 4, exScore: 8 }, 30));
+    expect(play.ctx.score).not.toHaveProperty('playedNoteCount');
 
     expect(play.state().maxCombo).toBe(4);
     expect(play.state().combo).toBe(4);
@@ -431,6 +538,25 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(play.state().maxCombo).toBe(4);
     expect(play.state().courseCombo).toMatchObject({ combo: 6, maxCombo: 6 });
     expect(getResultData(play.ctx)!.maxCombo).toBe(4);
+  });
+
+  test("a two-player play's result takes each player's full combo from that player's own verdict", () => {
+    const play = createPlay({ total: 4, judgeRuleset: 'beatoraja' });
+    const second = { score: createEmptyScore(4), playState: createPlayState({ totalSeconds: CHART_SECONDS }) };
+    play.ctx.secondPlayer = second;
+    // Both players hit every note; the 2P player's empty POOR after the first broke that player's combo alone.
+    applyFinalSummary(play.ctx, {
+      ...summary({ perfect: 4, exScore: 8, combo: 4, maxCombo: 4 }, 100),
+      secondPlayer: summary({ perfect: 4, exScore: 8, emptyPoor: 1, combo: 3, maxCombo: 3, fullCombo: false }, 98),
+    });
+    const result = getResultData(play.ctx)!;
+    expect(result).toMatchObject({ lamp: 'MAX', maxCombo: 4 });
+    expect(result.score).not.toHaveProperty('fullCombo');
+    expect(result.secondPlayer).toMatchObject({
+      lamp: 'NORMAL',
+      maxCombo: 3,
+      score: { emptyPoor: 1, fullCombo: false },
+    });
   });
 
   test('a play that broke its combo keeps the longest combo it reached', () => {
@@ -461,6 +587,21 @@ describe('the BP a play records from its result', () => {
     expect(result.score.emptyPoor).toBe(3);
     expect(recordPlayFromResult(result).missCount).toBe(6);
     expect(courseStageRecordPlayFromResult(result).missCount).toBe(6);
+  });
+
+  test('counts the unjudged notes of the `#CONDITIONAL` branches played, in a record and in a course stage', () => {
+    // A shorter branch played to its end, and one with a note left.
+    for (const [playedNoteCount, missCount] of [
+      [6, 6],
+      [7, 7],
+    ] as const) {
+      const play = createPlay({ total: 9, courseCarryIn: { combo: 0, maxCombo: 0 } });
+      applyFinalSummary(play.ctx, summary({ ...counts, total: 9, fullCombo: false, playedNoteCount }, 30));
+      const result = getResultData(play.ctx)!;
+      expect(result.score.total).toBe(9);
+      expect(recordPlayFromResult(result).missCount).toBe(missCount);
+      expect(result.stageOutcome).toMatchObject({ noteCount: 9, playedNoteCount });
+    }
   });
 });
 
@@ -646,5 +787,24 @@ describe('ESC on a play whose notes are all judged', () => {
     Object.assign(h.ctx.options, { practiceRange: { startSeconds: 0 } });
     h.judgedAt(4.2, 4);
     expect(finishPlayOnExit(h.ctx)).toBe(false);
+  });
+});
+
+describe('the side and lane class a judgment shows on', () => {
+  test.each([
+    ['14 KEY, 2P scratch', { chartPlayVariant: '14' }, '26', '2P', 'scratch'],
+    ['14 KEY, 2P key', { chartPlayVariant: '14' }, '21', '2P', 'keys'],
+    ['7 KEY scratch', { chartPlayVariant: '7' }, '16', '1P', 'scratch'],
+    ['foot pedal on 26', { chartPlayVariant: '14', footPedalChannel: '26' }, '26', '1P', 'keys'],
+    ['foot pedal on 17', { chartPlayVariant: '7', footPedalChannel: '17' }, '17', '1P', 'keys'],
+    ['the key an 8-key keyboard has on 16', { chartPlayVariant: 'generic-8' }, '16', '1P', 'keys'],
+    ['a 2x key of a 70-key keyboard', { chartPlayVariant: 'generic-70' }, '21', '1P', 'keys'],
+  ] as const)('%s', (_label, chart, channel, side, lane) => {
+    const { ctx, step } = createPlay({ total: 2, ...chart });
+    step(1, {}, [{ judge: 'GREAT', combo: 1, channel, deltaMs: -8 }]);
+    expect(ctx.judgeSideState[side].judge).toBe('GREAT');
+    expect(ctx.judgeSideState[side === '1P' ? '2P' : '1P'].judge).toBe('');
+    expect(ctx.judgeSideState[side].timings).toMatchObject({ [lane]: { judge: 'GREAT', deltaMs: -8 } });
+    expect(ctx.judgeSideState[side].timings?.[lane === 'keys' ? 'scratch' : 'keys']).toBeUndefined();
   });
 });

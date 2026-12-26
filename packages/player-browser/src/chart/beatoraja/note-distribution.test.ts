@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import { computeBeatorajaChartNoteDistribution, NOTE_DISTRIBUTION_CATEGORIES } from './note-distribution.ts';
+import {
+  computeBeatorajaChartNoteDistribution,
+  holdBeatorajaDistributionBPM,
+  NOTE_DISTRIBUTION_CATEGORIES,
+  trackBeatorajaJudgeStates,
+} from './note-distribution.ts';
 
 function makeChart(
   events: ReadonlyArray<{ measure?: number; channel: string; value?: string; pos?: [number, number] }>,
@@ -92,6 +98,30 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.bpmSegments[1]?.timeMs).toBeCloseTo(2000, 0);
   });
 
+  it.each([
+    { name: 'half-length', length: 0.5, changeMs: 500, noteMs: 750 },
+    { name: '6/4', length: 1.5, changeMs: 1500, noteMs: 2250 },
+  ])('times the events inside a $name measure by its length', ({ length, changeMs, noteMs }) => {
+    // At 120 BPM, then 240 from the middle of measure 0; the note opens measure 1.
+    const chart = makeChart(
+      [
+        { channel: '08', value: 'XX', pos: [1, 2] },
+        { channel: '11', measure: 1 },
+      ],
+      120,
+      { bpm: { XX: 240 } },
+    );
+    chart.measures = [{ index: 0, length }];
+    const out = computeBeatorajaChartNoteDistribution(chart);
+    expect(out.bpmSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: changeMs, bpm: 240 },
+    ]);
+    expect(out.totalMs).toBe(noteMs);
+    const { timing } = resolveChart(chart);
+    expect(chart.events.map((event) => timing.eventToSeconds(event) * 1000)).toEqual([changeMs, noteMs]);
+  });
+
   it('picks mainBPM as the BPM with the highest note count', () => {
     // 1 note at 120 BPM, BPM change at beat 2, then 5 notes at 180.
     const chart = makeChart(
@@ -156,11 +186,107 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(restored?.timeMs).toBeCloseTo(4000, 0);
   });
 
+  it('counts the seconds a long note spans, its end apart from its body, and `#LNOBJ` ends as ends', () => {
+    // At 120 BPM a measure is 2 s: a long note over measures 0-1 (3 s), and an `#LNOBJ` pair in measure 2.
+    const chart = makeChart(
+      [
+        { channel: '51', pos: [0, 1] },
+        { channel: '51', pos: [1, 2], measure: 1 },
+        { channel: '12', pos: [0, 1], measure: 2 },
+        { channel: '12', pos: [1, 2], measure: 2, value: 'ZZ' },
+      ],
+      120,
+      undefined,
+      ['ZZ'],
+    );
+    const { buckets, judgedNotes } = computeBeatorajaChartNoteDistribution(chart);
+    const { KEY_LN_BODY, KEY_LN_END } = NOTE_DISTRIBUTION_CATEGORIES;
+    expect(buckets.map((bucket) => bucket[KEY_LN_BODY])).toEqual([1, 1, 1, 0, 1, 0]);
+    expect(buckets.map((bucket) => bucket[KEY_LN_END])).toEqual([0, 0, 0, 1, 0, 1]);
+    // Under LN the head's judgment is the long note's only one.
+    expect(judgedNotes).toEqual([
+      { channel: '11', startMs: 0, endMs: 3000 },
+      { channel: '12', startMs: 4000, endMs: 5000 },
+    ]);
+  });
+
+  it("lists a CN's end as a note of its own, and no mine", () => {
+    const chart = makeChart([
+      { channel: '51', pos: [0, 1] },
+      { channel: '51', pos: [1, 2] },
+      { channel: 'D2', pos: [0, 1] },
+    ]);
+    chart.bms.lnMode = 2;
+    const { buckets, judgedNotes } = computeBeatorajaChartNoteDistribution(chart);
+    expect(judgedNotes).toEqual([
+      { channel: '11', startMs: 0, endMs: 0, head: true },
+      { channel: '11', startMs: 1000, endMs: 1000 },
+    ]);
+    expect(buckets.map((bucket) => bucket[NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END])).toEqual([0, 0]);
+  });
+
+  it('tells a 9-key chart, which has no scratch', () => {
+    const chart = makeChart([{ channel: '11' }, { channel: '16' }]);
+    for (const options of [{ chartPath: 'chart.pms' }, { playVariant: '9' }] as const) {
+      const { popn, buckets } = computeBeatorajaChartNoteDistribution(chart, options);
+      expect(popn).toBe(true);
+      expect(buckets[0]?.[NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL]).toBe(2);
+    }
+    expect(computeBeatorajaChartNoteDistribution(chart).popn).toBe(false);
+  });
+
   it('returns sane defaults for an empty chart', () => {
     const chart = makeChart([]);
     const out = computeBeatorajaChartNoteDistribution(chart);
     expect(out.buckets).toEqual([]);
     expect(out.maxCount).toBe(20);
     expect(out.totalMs).toBe(0);
+  });
+});
+
+describe('holdBeatorajaDistributionBPM', () => {
+  it('drops the BPM changes and STOPs, and keeps every note at its time', () => {
+    const distribution = computeBeatorajaChartNoteDistribution(
+      makeChart(
+        [
+          { channel: '08', value: 'XX', measure: 1 },
+          { channel: '09', value: 'XX', measure: 1 },
+          { channel: '11', measure: 2 },
+        ],
+        120,
+        { bpm: { XX: 240 }, stop: { XX: 192 } },
+      ),
+    );
+    const held = holdBeatorajaDistributionBPM(distribution, 120);
+    expect(held).toMatchObject({ bpmSegments: [{ timeMs: 0, bpm: 120 }], mainBPM: 120, minBPM: 120, maxBPM: 120 });
+    expect(held.buckets).toBe(distribution.buckets);
+    expect(held.totalMs).toBe(distribution.totalMs);
+  });
+
+  it('holds the BPM the chart starts at without one given', () => {
+    const chart = makeChart(
+      [
+        { channel: '08', value: 'XX', measure: 0 },
+        { channel: '09', value: 'XX', measure: 0 },
+        { channel: '08', value: 'YY', measure: 1 },
+        { channel: '11', measure: 2 },
+      ],
+      120,
+      { bpm: { XX: 240, YY: 60 }, stop: { XX: 192 } },
+    );
+    expect(holdBeatorajaDistributionBPM(computeBeatorajaChartNoteDistribution(chart)).mainBPM).toBe(240);
+  });
+});
+
+describe('trackBeatorajaJudgeStates', () => {
+  it("starts with every judged note of the chart unjudged, in the note graph's seconds and height", () => {
+    const distribution = computeBeatorajaChartNoteDistribution(
+      makeChart([{ channel: '11' }, { channel: '12' }, { channel: 'D1' }, { channel: '11', measure: 1 }]),
+    );
+    const graph = trackBeatorajaJudgeStates(distribution).graph(1);
+    expect(graph?.buckets.map((bucket) => bucket[0])).toEqual([2, 0, 1]);
+    expect(graph?.buckets.flat().reduce((sum, count) => sum + count, 0)).toBe(3);
+    expect(graph?.totalMs).toBe(distribution.totalMs);
+    expect(graph?.popn).toBe(false);
   });
 });

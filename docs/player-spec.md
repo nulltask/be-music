@@ -309,18 +309,18 @@ bmson `key_channels` (beatoraja's hidden notes) are read as invisible notes, and
 
 FREE ZONE (`17` / `27`) applies only to the That-Which-Must-Not-Be-Named families. Under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary key columns, so they keep whatever length the chart authored (a plain tap stays a tap).
 
-In those families Be-Music places the zones as BM98 does and judges them as it judges KaleidBeat's `SF`–`SI` zones, in every judge ruleset. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX), so BM98 is the reference for where the zones are.
+In those families a zone is drawn and nothing else, under every judge ruleset:
 
-- Each object is one beat long. An object that starts before the running zone's end plus 6/40 of a beat extends the zone to one beat after itself, so objects close together make one zone. A `#LNOBJ` end or a bmson `l` on the object is ignored, and the object value only sounds as a keysound fallback.
-- The zone is one judged note of the scratch lane beside its column (`17` → `16`, `27` → `26`). The taps of the scratch lane from its start to its end, both included, are its **inner notes** and are not counted. Long notes are not inner notes.
-- The zone is judged as KaleidBeat's are ([KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone)): a PGREAT when every inner note was hit, a GREAT when it was pressed at all, and a missed POOR otherwise. Full AUTO plays it PGREAT. A press inside it that reaches no note charges no empty POOR.
-- Every view draws the zone on the scratch lane as a pale filled band with no line at either end, not as a long note, under its inner notes, and drops it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`. BM98's zones and KaleidBeat's look the same.
+- Nobody judges the zone. It counts toward no note count, score or gauge, and its object value only sounds as a keysound fallback.
+- The scratch notes inside it (`16` / `26`) are ordinary notes: each one is judged and counted.
+- A scratch press during it is judged as any other press and can charge an empty `POOR`.
+- Each object is one beat long. A `#LNOBJ` end or a bmson `l` on the object is ignored. Objects that overlap, or that start no more than 6/40 of a beat after the previous one ends, draw as one continuous zone.
+- The player views draw the zone on the scratch lane beside its column (`17` → `16`, `27` → `26`) as a pale filled band with no line at either end, not as a long note, under the scratch notes, and drop it once its end has passed. A Be-Music Skin gets it as `frame.freeZones`.
+- A NONSTOP course stitched into one chart leaves the zones out.
 
-Be-Music's choices where it departs from BM98:
+This departs from BM98 on purpose. BM98 judges a zone as one note and does not count the scratch notes inside it. LR2 and beatoraja drop channel `17` / `27` from 7-key and 14-key charts and count those scratch notes one by one, and That-Which-Must-Not-Be-Named never had FREE ZONE (it belongs to beatmania 1st / 2ndMIX). Be-Music takes its note counts from LR2 and beatoraja, so that a chart has the same notes, `EX-SCORE` and gauge as there, and only the drawing from BM98.
 
-- BM98 judges a zone best, intermediate or miss by how its scratches landed. Be-Music uses KaleidBeat's judgment for both kinds of zone instead, so a FREE ZONE scores alike wherever it comes from.
-- The inner notes end at the zone's end: a tap in the 6/40-beat slack after it is judged and counted on its own.
-- A replay records the merged zones with `zoneRule: 'bm98'`. The fingerprint lists the `17` / `27` objects as written.
+A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it looks the same but is one judged note of the scratch lane beside its column, a PGREAT when every tap inside it was hit, a GREAT when it was pressed at all and a missed POOR otherwise, and the taps inside it are not counted. See [KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone).
 
 ## Lane mode and input
 
@@ -372,9 +372,11 @@ For reverse scratch, 1P uses left `Ctrl` and 2P uses right `Ctrl`. On macOS, use
 Distinguishing between left/right `Ctrl` and left/right `Option` is done using the kitty keyboard protocol.
 If you fall back to a terminal that does not support kitty, side-specific input of reverse scratch is not guaranteed.
 
-`generic-Nkeys` bmson charts use `N KEY GENERIC` with 1–70 equal-width normal keys on one side. The declared count remains authoritative for sparse charts and takes precedence over channel-based mode detection. Channels `16` / `17` / `26` / `27` are ordinary keys; there is no scratch, wheel, FREE ZONE alias or DP bank. Default tokens use the existing 28-key pool, then digits `1..0`, `t y - = [ ] \` and backquote, followed by `F1..F24`. Browser input recognizes those codes; a bound F5 is a lane key, and an unbound F5 restarts. Terminal stateful function-key events retain press, repeat and release through kitty and Win32 input modes. Large layouts need suitable hardware or custom input and a sufficiently wide terminal; a binding does not imply that a conventional keyboard can press a full chord.
+`generic-Nkeys` bmson charts use `N KEY GENERIC` with 1–70 normal keys on one side. The declared count remains authoritative for sparse charts and takes precedence over channel-based mode detection. Channels `16` / `17` / `26` / `27` are ordinary keys; there is no scratch, wheel, FREE ZONE alias or DP bank. Default tokens use the existing 28-key pool, then digits `1..0`, `t y - = [ ] \` and backquote, followed by `F1..F24`. Browser input recognizes those codes; a bound F5 is a lane key, and an unbound F5 restarts. Terminal stateful function-key events retain press, repeat and release through kitty and Win32 input modes. Large layouts need suitable hardware or custom input and a sufficiently wide terminal; a binding does not imply that a conventional keyboard can press a full chord.
 
-Native, Canvas and LR2 use uniform fallback columns. A beatoraja skin contributes its note-area bounds, divided into N equal columns with normal-key fallback notes, rather than assigning its scratch image to a generic key. Terminal uses normal white-key coloring. In the beatoraja ruleset, generic layouts use keyboard judgment windows and default TOTAL independently of N. Beat-specific BATTLE / SP TO DP conversions remain unavailable. A NONSTOP course may retain one generic count throughout; a different generic count or a beat/keyboard stage is rejected as `generic-layout-mismatch`. These Be-Music policies are recorded in [ADR 0023](./adr/0023-generic-bmson-keyboards.md).
+Native, Canvas and LR2 place a keyboard of up to 8 keys where a 7 KEY side goes and colour its keys white and black inwards from both edges, alike for both hands (4 KEY: white, black, black, white; 6 KEY: white, black, white, white, black, white). The two colours are as wide in proportion as 7 KEY's, and at most 1.75 times as wide. A larger keyboard has uniform white fallback columns. A beatoraja skin contributes its note-area bounds, divided into N equal columns with normal-key fallback notes, rather than assigning its scratch image to a generic key. Terminal uses normal white-key coloring. In the beatoraja ruleset, generic layouts use keyboard judgment windows and default TOTAL independently of N. Beat-specific BATTLE / SP TO DP conversions remain unavailable. A NONSTOP course may retain one generic count throughout; a different generic count or a beat/keyboard stage is rejected as `generic-layout-mismatch`. These Be-Music policies are recorded in [ADR 0023](./adr/0023-generic-bmson-keyboards.md).
+
+A nanasi pedal chart (FOOTPEDAL) is drawn on the built-in skins as a 7 KEY side with a lane for the pedal on the other side of the keys from the scratch: scratch, keys, pedal on the 1P side and pedal, keys, scratch on the 2P side. The pedal has its own colour and its judgments show on the player's one judgment display, whether the chart has it on channel `17` or `26`. The side-by-side ghost has no room for the pedal's lane, so it is not shown.
 
 ### Play-mode table
 
@@ -412,7 +414,7 @@ New plays offer OFF, MIRROR, RANDOM and S-RANDOM. SCATTER is disabled until its 
 | Insufficient jack spacing | No jack threshold                                                    | Use the oldest available destinations, choosing ties randomly                 |
 | Mines and hidden notes    | Mines choose free destinations; hidden notes follow their source map | Follow the timeline permutation without updating jack times                   |
 
-The selected judge ruleset controls these rules independently of the drawing family. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
+The selected judge ruleset controls these rules independently of the drawing family. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. A chart with `#CONDITIONAL` branches is arranged once, with the notes of every branch. When they do not all fit, LR2 S-RANDOM, SCATTER and CONVERGE draw again with notes that no play shows together sharing a lane, and fail when the notes of one play alone do not fit. LR2 has no `#CONDITIONAL`, so this rule is Be-Music's own. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
 
 ## Known unsupported
 

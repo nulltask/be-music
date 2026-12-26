@@ -37,6 +37,7 @@ import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { BeMusicGameplayBinding, resolveBeMusicSkinStage } from '../../skin/be-music/binding.ts';
 import { ChartImageCache } from '../../skin/be-music/chart-images.ts';
+import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicStage } from '../../skin/be-music/types.ts';
 import { DEFAULT_BOMB_DURATION_MS } from '../shared/playfield/default-playfield.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
@@ -185,6 +186,7 @@ export class BuiltInPlayView
       {
         laneChannels: this.play.laneChannels,
         playVariant: this.play.chartPlayVariant,
+        ...(this.play.footPedalChannel !== undefined ? { footPedalChannel: this.play.footPedalChannel } : {}),
         layoutMode: this.layoutMode,
       },
     );
@@ -290,7 +292,7 @@ export class BuiltInPlayView
     // A skin drawing through the player's renderer or on its DOM screen draws the frame just collected now.
     const overlayLanes = Array.from(this.play.laneX, ([channel, lane]) => ({
       ...lane,
-      side: this.play.chartPlayVariant === '9' || !channel.startsWith('2') ? ('1P' as const) : ('2P' as const),
+      side: resolvePlayLaneSide(this.play, channel),
     }));
     this.displayInfo.update(
       resolveDisplayAreaLabels({

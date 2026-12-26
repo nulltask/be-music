@@ -26,6 +26,10 @@ export interface PlayerUIFrameSummary {
   combo?: number;
   /** The highest combo so far (`PlayerSummary.maxCombo`). */
   maxCombo?: number;
+  /** Whether the play is a full combo so far, where the counts cannot tell (`PlayerSummary.fullCombo`). */
+  fullCombo?: boolean;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make (`PlayerSummary.playedNoteCount`). */
+  playedNoteCount?: number;
   gauge?: PlayerGaugeSummary;
   /** A course stage's course-wide combo and max combo (`PlayerSummary.course`). */
   course?: { combo: number; maxCombo: number };
@@ -170,6 +174,8 @@ export interface PlayerUISeekJudgment {
   channel?: string;
   /** Signed timing offset (positive = late), as on a judge cue; absent for AUTO judgments and misses. */
   deltaMs?: number;
+  /** A POOR that takes no note, as on a judge cue; absent for a POOR on a note. */
+  poor?: 'empty' | 'remaining';
   /** The chart second the judgment was made at. */
   seconds: number;
   /** The gauge right after it. */
@@ -180,13 +186,16 @@ export interface PlayerUISeekJudgment {
 
 /**
  * What a seek rebuilt the play to: its summary at the second sought (the combo and max combo with it) and every
- * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them.
+ * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them. Each
+ * player of a two-player play has a snapshot of its own; a double play has one player, whose judgments are both sides'.
  */
 export interface PlayerUISeekSnapshot {
   summary: PlayerUIFrameSummary;
   combo: number;
   maxCombo: number;
   judgments: PlayerUISeekJudgment[];
+  /** The 2P player's, in a two-player play; the snapshot itself is then the 1P player's. */
+  secondPlayer?: Omit<PlayerUISeekSnapshot, 'secondPlayer'>;
 }
 
 /**

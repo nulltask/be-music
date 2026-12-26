@@ -1112,9 +1112,9 @@
     "judges": [
       "0.000 READY combo=0 gauge=20",
       "500.000 GOOD combo=1 ch=11 delta=-100 gauge=27.272727",
-      "780.000 POOR combo=1 gauge=25.272727",
-      "1316.667 POOR combo=0 ch=12 delta=216.666667 gauge=19.272727",
-      "1810.000 POOR combo=0 ch=11 delta=210 gauge=13.272727"
+      "780.000 POOR combo=1 ch=12 gauge=25.272727",
+      "1316.667 POOR combo=0 ch=12 delta=200.001 gauge=19.272727",
+      "1810.000 POOR combo=0 ch=11 delta=200.001 gauge=13.272727"
     ],
     "ui": [
       "300.000 seek generation=1 seconds=2.2 combo=0 maxCombo=0 exScore=0 gauge=20 judgments=0",
@@ -1131,7 +1131,7 @@
       "940.000 flash-lane 13",
       "940.000 press-lane 13",
       "1000.000 release-lane 13",
-      "1316.667 trigger-poor-bga seconds=3.216667",
+      "1316.667 trigger-poor-bga seconds=3.200001",
       "1370.000 scratch-spin channels=16 spin=cw",
       "1370.000 flash-lane 16",
       "1370.000 press-lane 16",
@@ -1142,7 +1142,7 @@
       "1500.000 press-lane 15",
       "1560.000 release-lane 14",
       "1560.000 release-lane 15",
-      "1810.000 trigger-poor-bga seconds=3.71",
+      "1810.000 trigger-poor-bga seconds=3.700001",
       "2000.000 flash-lane 19",
       "2000.000 press-lane 19",
       "2060.000 release-lane 19",

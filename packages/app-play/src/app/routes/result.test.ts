@@ -1,5 +1,6 @@
 import { createMemoryReplaySlotBackend, ReplaySlotStore } from '../../services/replay-slots.ts';
 import { createEmptyJSON } from '@be-music/chart-source';
+import { parseChart } from '@be-music/chart-parser';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
@@ -29,13 +30,17 @@ import { activeCourseInfo } from '../../course-flow.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { resolveResultSoundSet, type LR2ResultJingles } from '../../result-jingles.ts';
 import { CourseRunService } from '../../services/courses.ts';
+import { RecordsService } from '../../services/records.ts';
 import { resultFromCourseLog, resultFromData } from '../../test-hook.ts';
 import type { PlayerScene } from '../../types.ts';
 import { SceneRouter } from '../scene-router.ts';
 import type { LastPlay } from './play.ts';
 import { ResultRoute, withSameArrangement, type ResultRouteDeps } from './result.ts';
 
-vi.mock('@be-music/player-browser/host', () => ({ createResultScene: vi.fn() }));
+vi.mock('@be-music/player-browser/host', () => ({
+  createBeatorajaResultLoadState: vi.fn((load: unknown) => ({ load })),
+  createResultScene: vi.fn(),
+}));
 
 type Family = ResultSceneKit['family'];
 
@@ -127,7 +132,9 @@ interface FakeResult {
  * The result route on a real scene router over a fake stage, with a play on the stage and fake services. `family` is
  * the theme loaded: LR2 (with a result skin), beatoraja (with one) or none.
  */
-async function harness(options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPlay?: LastPlay } = {}) {
+async function harness(
+  options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPlay?: LastPlay; playerName?: string } = {},
+) {
   const stage: (PlayerScene | undefined)[] = [];
   const onInterrupt = vi.fn();
   const router = new SceneRouter<PlayerScene, PlayScene, SelectScene>({
@@ -172,6 +179,7 @@ async function harness(options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPla
     records: {
       recordActivePlay: vi.fn<ResultRouteDeps['records']['recordActivePlay']>(),
       recordActiveCourseStage: vi.fn<ResultRouteDeps['records']['recordActiveCourseStage']>(),
+      peekPlayRecord: vi.fn<ResultRouteDeps['records']['peekPlayRecord']>(),
     },
     courses,
     courseRoute: { continueCourse: vi.fn<ResultRouteDeps['courseRoute']['continueCourse']>(() => true) },
@@ -179,9 +187,6 @@ async function harness(options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPla
     lr2: {
       resultSkin: family === 'lr2' ? LR2_RESULT : undefined,
       courseResultSkin: family === 'lr2' ? LR2_COURSE_RESULT : undefined,
-      courseLR2Skin: vi.fn(
-        (mounted: LR2Skin | undefined) => mounted && ({ name: `${mounted.name} (course)` } as LR2Skin),
-      ),
       resultJingles: vi.fn(() => LR2_JINGLES),
     },
     beatoraja: {
@@ -192,7 +197,10 @@ async function harness(options: { family?: 'lr2' | 'beatoraja' | 'none'; lastPla
     },
     builtIn: { builtInKit: BUILT_IN_KIT },
     replayAutoSave: { savePlay: vi.fn<ResultRouteDeps['replayAutoSave']['savePlay']>() },
-    scoreboard: { maybeSubmit: vi.fn<ResultRouteDeps['scoreboard']['maybeSubmit']>() },
+    scoreboard: {
+      maybeSubmit: vi.fn<ResultRouteDeps['scoreboard']['maybeSubmit']>(),
+      ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    },
     audio: {} as AudioService,
     testHook: { recordReplay: vi.fn(), recordResult: vi.fn() },
     lastPlay: vi.fn<ResultRouteDeps['lastPlay']>(() => options.lastPlay),
@@ -249,6 +257,15 @@ describe('ResultRoute.showResult: a single play', () => {
     expect(h.deps.replayAutoSave.savePlay).toHaveBeenCalledWith(data.replay);
     expect(h.deps.scoreboard.maybeSubmit).toHaveBeenCalledWith(data.replay, chartEntry('a'), data.score.exScore);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
+  });
+
+  test('the screen names the signed-in player', async () => {
+    const h = await harness();
+    await h.route.showResult(resultOf(chartEntry('a')));
+    expect(shown(h).options).not.toHaveProperty('playerName');
+    const signedIn = await harness({ playerName: 'NAME' });
+    await signedIn.route.showResult(resultOf(chartEntry('a')));
+    expect(shown(signedIn).options.playerName).toBe('NAME');
   });
 
   test('on an LR2 theme the result shows on its result skin, and a fail names the fail jingle', async () => {
@@ -312,8 +329,8 @@ describe('ResultRoute.showResult: a course', () => {
       data.replay,
     );
     const info = activeCourseInfo(active);
-    expect(h.deps.lr2.courseLR2Skin).toHaveBeenCalledWith(LR2_RESULT, info, { kind: 'result' });
     const result = shown(h);
+    expect(result.kit).toMatchObject({ family: 'lr2', skin: LR2_RESULT });
     expect(result.options).toMatchObject({ run: 'stage', result: { ...data, course: info } });
     // No quick retry in a course, and its stages are saved and ranked as the course.
     expect(result.options.on.retry).toBeUndefined();
@@ -354,7 +371,7 @@ describe('ResultRoute.showResult: a course', () => {
     const info = resolveCourseView(course());
     const data = resultOf(chartEntry('a'));
     await h.route.showResult(data, { course: info, courseLog: COURSE_LOG });
-    expect(h.deps.lr2.courseLR2Skin).toHaveBeenCalledWith(LR2_COURSE_RESULT, info, { kind: 'courseResult' });
+    expect(shown(h).kit).toMatchObject({ family: 'lr2', skin: LR2_COURSE_RESULT });
     expect(shown(h).options.run).toBe('course');
     expect(h.deps.testHook.recordReplay).not.toHaveBeenCalled();
     expect(h.deps.testHook.recordResult).toHaveBeenCalledWith(
@@ -392,7 +409,10 @@ describe('ResultRoute: the beatoraja result', () => {
     h.route.lastBeatorajaChart = { resolved: PLAYED, chartPath: 'a.bms' };
     const data = resultOf(chartEntry('a'));
     expect(await h.route.showBeatorajaResult(data, { run: 'single' })).toBe(true);
-    expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledWith(chartEntry('a'), false);
+    // The skin's script reads the result as the skin loads.
+    expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledWith(chartEntry('a'), false, {
+      load: { result: data, playChart: PLAYED.chart },
+    });
     const result = shown(h);
     expect(result.kit).toBe(BEATORAJA_KIT);
     expect(result.options).toMatchObject({
@@ -436,7 +456,9 @@ describe('ResultRoute: the beatoraja result', () => {
       run: 'course',
       course: { info, result: COURSE_LOG },
     });
-    expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledWith(chartEntry('a'), true);
+    expect(h.deps.beatoraja.loadBeatorajaResultKit).toHaveBeenCalledWith(chartEntry('a'), true, {
+      load: { result: { ...resultOf(chartEntry('a')), course: info } },
+    });
     expect(shown(h).options).not.toHaveProperty('playChart');
     expect(shown(h).options.result.course).toEqual(info);
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Result (beatoraja): Dan · ex=18 maxCombo=10');
@@ -445,7 +467,30 @@ describe('ResultRoute: the beatoraja result', () => {
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
   });
 
-  test('a single play on the beatoraja play screen is kept, saved and ranked; without a result skin it goes back to select', async () => {
+  test('a play shows on the theme’s result skin whichever family drew it, with the chart as it played it', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    // The play on the stage is the built-in one (`harness`): a theme of a result skin alone.
+    await h.route.showPlayResult(resultOf(chartEntry('a')), { courseStage: false, played: PLAYED });
+    expect(shown(h).kit).toBe(BEATORAJA_KIT);
+    expect(shown(h).options).toMatchObject({ run: 'single', playChart: PLAYED.chart });
+    expect(h.deps.records.recordActivePlay).toHaveBeenCalledOnce();
+  });
+
+  test('a play shows on the LR2 or built-in result when that is the family of the result screen', async () => {
+    const lr2 = await harness({ family: 'lr2' });
+    await lr2.route.showPlayResult(resultOf(chartEntry('a')), { courseStage: false, played: PLAYED });
+    expect(shown(lr2).kit).toEqual({ family: 'lr2', skin: LR2_RESULT });
+    // The graphs of a skin of beatoraja's LR2 dialect plot it.
+    expect(shown(lr2).options.playChart).toBe(PLAYED.chart);
+    // A beatoraja theme without a result skin, too: beatoraja shows its default one.
+    const none = await harness();
+    await none.route.showPlayResult(resultOf(chartEntry('a')), { courseStage: false, played: PLAYED });
+    expect(shown(none).kit).toBe(BUILT_IN_KIT);
+    expect(none.deps.showSelect).not.toHaveBeenCalled();
+    expect(none.deps.records.recordActivePlay).toHaveBeenCalledOnce();
+  });
+
+  test('a single play is kept, saved and ranked; when the result skin does not load it goes back to select', async () => {
     const h = await harness();
     const data = resultOf(chartEntry('a'));
     await h.route.showBeatorajaPlayResult(data, false);
@@ -457,7 +502,7 @@ describe('ResultRoute: the beatoraja result', () => {
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
   });
 
-  test('a course stage on the beatoraja play screen is recorded on the run, and goes on when no result skin shows it', async () => {
+  test('a course stage is recorded on the run, and goes on when the result skin does not load', async () => {
     const h = await harness();
     h.deps.courses.beginRun(course());
     const data = resultOf(chartEntry('a'));
@@ -475,6 +520,88 @@ describe('ResultRoute: the beatoraja result', () => {
     await themed.route.showBeatorajaPlayResult(data, true);
     expect(shown(themed).options).toMatchObject({ run: 'stage', result: { course: activeCourseInfo(running) } });
     expect(themed.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
+  });
+});
+
+describe('ResultRoute: the record a beatoraja result is compared with', () => {
+  const PREVIOUS = { lamp: 'EASY' as const, exScore: 12, maxCombo: 6, missCount: 4 };
+  const STORED = { lamp: 'HARD' as const, exScore: 16, maxCombo: 9, missCount: 1 };
+
+  test('a play is compared with the record it was merged into, and a first play with none', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    h.deps.records.peekPlayRecord.mockReturnValue(STORED);
+    h.deps.records.recordActivePlay.mockReturnValueOnce({ previous: PREVIOUS });
+    await h.route.showBeatorajaPlayResult(resultOf(chartEntry('a')), false);
+    expect(shown(h).options.previousBest).toBe(PREVIOUS);
+    h.deps.records.recordActivePlay.mockReturnValueOnce({ previous: undefined });
+    await h.route.showBeatorajaPlayResult(resultOf(chartEntry('a')), false);
+    expect(shown(h).options).not.toHaveProperty('previousBest');
+    // The stored record already holds the play by then.
+    expect(h.deps.records.peekPlayRecord).not.toHaveBeenCalled();
+  });
+
+  test('a play that kept no record is compared with the stored one, by the options of the replay it played', async () => {
+    const replay = { play: { mode: 'manual', battleMode: 'D-BATTLE' } } as unknown as BeMusicReplay;
+    const h = await harness({
+      family: 'beatoraja',
+      lastPlay: { chart: chartEntry('a'), overrides: { autoPlay: false, replay } },
+    });
+    h.deps.records.peekPlayRecord.mockReturnValue(STORED);
+    const { replay: _none, ...played } = resultOf(chartEntry('a'));
+    await h.route.showBeatorajaPlayResult({ ...played, fromReplay: true, judgeRuleset: 'beatoraja' }, false);
+    expect(h.deps.records.peekPlayRecord).toHaveBeenCalledWith(chartEntry('a'), 'beatoraja', replay);
+    expect(shown(h).options.previousBest).toBe(STORED);
+  });
+
+  test('a course stage is compared with the record of its chart from before the stage', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    h.deps.courses.beginRun(course());
+    h.deps.records.peekPlayRecord.mockReturnValue(STORED);
+    h.deps.records.recordActiveCourseStage.mockReturnValueOnce({ previous: PREVIOUS });
+    const data = { ...resultOf(chartEntry('a')), judgeRuleset: 'lr2' };
+    await h.route.showBeatorajaPlayResult(data, true);
+    expect(shown(h).options.previousBest).toBe(PREVIOUS);
+    // A stage that counted for no record (an AUTO course) reads the stored one.
+    await h.route.showBeatorajaPlayResult(data, true);
+    expect(h.deps.records.peekPlayRecord).toHaveBeenCalledExactlyOnceWith(chartEntry('a'), 'lr2');
+    expect(shown(h).options.previousBest).toBe(STORED);
+  });
+
+  test('a course stage without its chart’s NOTES COPY is compared with no record: that is of the double-play chart', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    h.deps.courses.beginRun(course());
+    h.deps.records.peekPlayRecord.mockReturnValue(STORED);
+    const copied = chartEntry('a');
+    copied.chart = parseChart('#OPTION 774:NOTES_COPY\n#00111:01', 'bms');
+    await h.route.showBeatorajaPlayResult(resultOf(copied), true);
+    expect(shown(h).options).not.toHaveProperty('previousBest');
+  });
+
+  test('an LR2 result is handed no previous record', async () => {
+    const h = await harness({ family: 'lr2' });
+    h.deps.records.recordActivePlay.mockReturnValueOnce({ previous: PREVIOUS });
+    await h.route.showResult(resultOf(chartEntry('a')));
+    expect(shown(h).options).not.toHaveProperty('previousBest');
+    expect(h.deps.records.peekPlayRecord).not.toHaveBeenCalled();
+  });
+
+  test('the record is read before the play updates it', async () => {
+    const records = new RecordsService({
+      collection: () => ({ sources: [], charts: [], errors: [] }),
+      judgeRuleset: () => 'lr2',
+    });
+    const h = await harness({ family: 'beatoraja' });
+    h.deps.records.recordActivePlay.mockImplementation((play, replay) => records.recordActivePlay(play, replay));
+    h.deps.records.peekPlayRecord.mockImplementation((...asked) => records.peekPlayRecord(...asked));
+    records.chartBestRecords.set('lr2:path:a.bms', PREVIOUS);
+    records.activePlayRecordKey = 'lr2:path:a.bms';
+    const { replay: _none, ...data } = resultOf(chartEntry('a'));
+    await h.route.showBeatorajaPlayResult(data, false);
+    expect(shown(h).options.previousBest).toEqual(PREVIOUS);
+    expect(records.chartBestRecords.get('lr2:path:a.bms')).toMatchObject({ exScore: 18, maxCombo: 10, missCount: 0 });
+    // Played back, the run is compared with what it left.
+    await h.route.showBeatorajaPlayResult({ ...data, fromReplay: true }, false);
+    expect(shown(h).options.previousBest).toMatchObject({ exScore: 18, maxCombo: 10, missCount: 0 });
   });
 });
 

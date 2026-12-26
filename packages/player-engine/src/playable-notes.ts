@@ -1,7 +1,6 @@
 import {
   resolveChart,
   type ChartPlayVariant,
-  type JudgedZoneRule,
   type LongNoteMode,
   type ResolvedChainSound,
   type ResolvedNote,
@@ -35,10 +34,10 @@ export interface TimedPlayableNote {
   invisible?: true;
   /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
   dummy?: true;
+  /** The note is an object of the FREE ZONE channels (`17` / `27`): drawn as a zone, never judged (`ResolvedNote.freeZone`). */
+  freeZone?: true;
   /** The note is a judged FREE ZONE drawn on its column (`ResolvedNote.judgedZone`); {@link zone} is what is judged. */
   judgedZone?: true;
-  /** Which objects placed a judged FREE ZONE drawn on its column (`ResolvedNote.zoneRule`). */
-  zoneRule?: JudgedZoneRule;
   /** The note was resolved inside a judged FREE ZONE (`ResolvedNote.zoneInner`). */
   zoneInner?: true;
   /**
@@ -191,9 +190,9 @@ export function toTimedPlayableNote(note: ResolvedNote): TimedPlayableNote {
     note.endSeconds,
     note.lnMode,
   );
-  // Only the notes of a chart with judged FREE ZONEs carry these keys.
+  // Only the notes of a chart with FREE ZONEs carry these keys.
+  if (note.freeZone === true) timed.freeZone = true;
   if (note.judgedZone === true) timed.judgedZone = true;
-  if (note.zoneRule !== undefined) timed.zoneRule = note.zoneRule;
   if (note.zoneInner === true) timed.zoneInner = true;
   return timed;
 }

@@ -1,3 +1,4 @@
+import { LaneRoomError } from './lane-branches.ts';
 import { randomizeLR2DoubleNotes, type LR2DoubleRandomOptions } from './lane-lr2-double.ts';
 import type { SRandomNote } from './lane-random.ts';
 
@@ -61,10 +62,13 @@ export function randomizeLR2ConvergeNotes(
       if (visible || target === undefined) {
         if (!used.has(options.target)) target = options.target;
         else {
-          const free = (options.outside === undefined ? lanes : [...lanes, options.outside]).filter(
-            (lane) => !used.has(lane),
-          );
-          if (free.length === 0) throw new RangeError('CONVERGE has more simultaneous events than available lanes.');
+          const destinations = options.outside === undefined ? lanes : [...lanes, options.outside];
+          const free = destinations.filter((lane) => !used.has(lane));
+          if (free.length === 0) {
+            // The notes of the branches can fill the row; a hidden object then stays where it is.
+            if (!visible) return note.channel;
+            throw new LaneRoomError('CONVERGE has more simultaneous events than available lanes.', destinations.length);
+          }
           const draw = options.random();
           if (!Number.isFinite(draw) || draw < 0 || draw >= 1)
             throw new RangeError('Lane randomness must be in [0, 1).');

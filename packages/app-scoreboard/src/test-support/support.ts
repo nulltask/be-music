@@ -124,7 +124,7 @@ export function makeReplay(
     timeUs: Math.round(note.seconds * 1e6),
     ...(note.kind !== 'ln' || note.endSeconds === undefined
       ? { type: 'normal' }
-      : note.judgedZone === true
+      : note.freeZone === true
         ? { type: 'freezone', endTimeUs: Math.round(note.endSeconds * 1e6) }
         : { type: 'long', endTimeUs: Math.round(note.endSeconds * 1e6), lnMode: note.lnMode ?? resolved.lnMode }),
   }));

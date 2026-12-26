@@ -95,6 +95,20 @@ describe('buildGhostTimeline', () => {
     );
     expect(timeline.notes[0]).toMatchObject({ seconds: 1, endSeconds: 2, longNoteMode: 1, settledAtSeconds: 2 });
   });
+
+  test('a long note whose tail a branch moved ends where it was played', () => {
+    const long: ReplayNote = { id: 0, channel: '11', type: 'long', timeUs: 1_000_000, endTimeUs: 3_000_000, lnMode: 1 };
+    const timeline = buildGhostTimeline(
+      makeGhostReplay(
+        [{ ...long, playedEndTimeUs: 2_000_000 }],
+        [
+          { timeUs: 1_000_000, action: 'down', channels: ['11'], source: 0 },
+          { timeUs: 2_000_000, action: 'up', channels: ['11'], source: 0 },
+        ],
+      ),
+    );
+    expect(timeline.notes[0]).toMatchObject({ endSeconds: 2, settledAtSeconds: 2 });
+  });
 });
 
 describe('findGhostStepAt', () => {
@@ -130,5 +144,16 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
     const timeline = buildGhostTimeline(replay);
     expect(timeline.notes.map((note) => note.channel)).toEqual(['11', '11']);
     expect(timeline.noteCount).toBe(2);
+  });
+
+  test('keeps each side of a two-player play to the branch its player took', () => {
+    const branches = (channel: string) => [
+      { ...tap(3_000_000, `${channel}1`), conditional: { block: 0, branch: 0 } },
+      { ...tap(3_000_000, `${channel}2`), conditional: { block: 0, branch: 1 } },
+    ];
+    const replay = makeGhostReplay([...branches('1'), ...branches('2')], []);
+    replay.play.battleMode = 'TWO-PLAYER';
+    replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
+    expect(buildGhostTimeline(replay).notes.map((note) => note.channel)).toEqual(['11', '22']);
   });
 });
