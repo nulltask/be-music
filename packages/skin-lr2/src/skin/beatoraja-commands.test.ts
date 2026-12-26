@@ -215,16 +215,7 @@ describe('the settings of a play skin', () => {
       [40, 'Lane'],
       [41, 'Lane2'],
     ]);
-    expect(skin.customOffsets[4]).toEqual({
-      id: 40,
-      name: 'Lane',
-      x: false,
-      y: false,
-      w: false,
-      h: false,
-      r: false,
-      a: true,
-    });
+    expect(skin.customOffsets[4]).toEqual({ id: 40, name: 'Lane', axes: ['a'] });
     expect(
       loadRows(['#INFORMATION,7,test,me,', '#CUSTOMOFFSET,Graph,43,0,0,0,0,0,1'], [], 'result').customOffsets,
     ).toHaveLength(1);

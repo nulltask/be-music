@@ -10,19 +10,6 @@ interface DialectPlacement {
   declarationOrder: number;
 }
 
-/** One `#CUSTOMOFFSET`: an offset the player can set, and which of its values the skin offers. */
-export interface LR2CustomOffset {
-  name: string;
-  /** The id destinations name it by, 1-199. */
-  id: number;
-  x: boolean;
-  y: boolean;
-  w: boolean;
-  h: boolean;
-  r: boolean;
-  a: boolean;
-}
-
 /** An option beatoraja adds to a play skin of its dialect: BGA Size, Ghost, Score Graph and Judge Detail. */
 export type LR2BuiltInPlayOption = 'bgaSize' | 'ghost' | 'scoreGraph' | 'judgeDetail';
 
