@@ -5,7 +5,8 @@
  * A host keeps one {@link BeatorajaSceneKitCaches} and calls {@link loadBeatorajaSceneKit} each time it makes a
  * beatoraja scene:
  *
- * 1. JSON skins return their header and full definition in one load. A Lua skin first returns its header
+ * 1. JSON skins return their header and full definition in one load, unless they include a file the player picks. A Lua
+ *    skin first returns its header
  *    (`property[]`, `filepath[]`, `offset[]`), whose defaults seed the player's options for the entry
  *    ({@link resolveBeatorajaSkinConfig}). It then runs `main()` with those options to build its `source[]` and
  *    `destination[]`. Options supplied by the host skip the header pass.
@@ -206,7 +207,7 @@ export async function loadBeatorajaSceneKit(
     if (!headerLoad.ok) return { ok: false, stage: 'header', message: headerLoad.error.message };
     header = headerLoad.header;
     skinConfig = resolveBeatorajaSkinConfig(caches, entryPath, header, files);
-    if (headerLoad.format === 'json') load = headerLoad;
+    if (headerLoad.format === 'json' && headerLoad.needsFilePicks !== true) load = headerLoad;
   }
   const runtimeContext = options.runtimeContext?.(skinConfig);
   load ??= loadBeatorajaSkin({
