@@ -492,6 +492,32 @@ export type LR2BarRivalKind = 'win' | 'lose' | 'draw' | 'noplay';
 export type LR2BarRivalPart = LR2BarPart<LR2BarRivalKind>;
 
 /**
+ * A part of a bar that beatoraja adds to the format, by its command's index. `#SRC_BAR_LABEL`: 0 LN, 1 `#RANDOM`, 2
+ * mines, 3 CN, 4 HCN. `#SRC_BAR_TROPHY`: 0 bronze, 1 silver, 2 gold.
+ */
+export interface LR2BarIndexedPart {
+  index: number;
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/**
+ * beatoraja's `#SRC_BAR_GRAPH`: how a folder's charts share out over the clear lamps (type 0, 11 cells from NO PLAY to
+ * MAX) or over the ranks (any other type, 28 cells). Cells past one set are further frames.
+ */
+export interface LR2BarGraphPart {
+  distribution: 'lamp' | 'rank';
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/**
  * `#SRC_README` + `#DST_README`. Scrollable text viewer used by the `READTEXT` button on the select screen. The
  * renderer is gated on a "readme open" state we don't yet model, so the parser stores the entry but the select view
  * doesn't draw it.
@@ -634,6 +660,12 @@ export interface LR2BarLayout {
   title?: LR2BarTitleElement;
   /** `#SRC_BAR_TITLE,1`: the title of a chart added within the new-song period. */
   newTitle?: LR2BarTitleElement;
+  /**
+   * Every `#SRC_BAR_TITLE` by index, a hole where the skin has none. LR2 draws the two above; beatoraja goes by the kind
+   * of the bar: 2 a chart, 3 a new one, 4 a folder, 5 a new one, 6 a table, 7 a course, 8 a missing chart or course, 9 a
+   * command, 10 a search.
+   */
+  titles: readonly (LR2BarTitleElement | undefined)[];
   /** `#SRC_BAR_LEVEL` digits per difficulty. */
   levels: LR2BarLevelPart[];
   /** `#SRC_BAR_LAMP` pictures per clear lamp. */
@@ -651,6 +683,12 @@ export interface LR2BarLayout {
   myLamps: LR2BarLampPart[];
   /** `#SRC_BAR_RIVAL_LAMP`: the rival's lamp on a chart the rival has played. */
   rivalLamps: LR2BarLampPart[];
+  /** beatoraja's `#SRC_BAR_LABEL`: what a chart holds. */
+  labels: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_TROPHY`: the best trophy of a course. */
+  trophies: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_GRAPH`, on folders. */
+  graph?: LR2BarGraphPart;
 }
 
 /**

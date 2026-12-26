@@ -126,6 +126,46 @@ describe('song-select bars', () => {
     expect(skin.barLayout.newTitle).toMatchObject({ font: 3, alignment: 'right', destination: { x: 9 } });
   });
 
+  it('keeps every title of a skin of beatoraja’s dialect by its index', () => {
+    const title = (index: number) => [
+      `#SRC_BAR_TITLE,${index},${index},0,0`,
+      `#DST_BAR_TITLE,${index},0,${10 + index},0,100,20,0,${DST_TAIL}`,
+    ];
+    const { titles } = loadRows(...title(0), ...title(3), ...title(10)).barLayout;
+    expect(titles).toHaveLength(11);
+    expect([0, 1, 3, 10].map((index) => titles[index]?.destination.x)).toEqual([10, undefined, 13, 20]);
+  });
+
+  it('reads the labels, trophies and folder graph beatoraja adds', () => {
+    const skin = loadRows(
+      '#IMAGE,a.png',
+      ...pair('BAR_LABEL', 0, 1, 11),
+      ...pair('BAR_LABEL', 4, 2, 14),
+      ...pair('BAR_TROPHY', 2, 3, 22),
+      '#SRC_BAR_GRAPH,0,0,700,0,11,60,11,6,192,0',
+      `#DST_BAR_GRAPH,0,0,33,48,640,10,0,${DST_TAIL}`,
+    );
+    expect(skin.dialect).toBe('beatoraja');
+    const { labels, trophies, graph } = skin.barLayout;
+    expect(labels.map(({ index, source, destination }) => [index, source.y, destination.x])).toEqual([
+      [0, 1, 11],
+      [4, 2, 14],
+    ]);
+    expect(trophies.map(({ index, destination }) => [index, destination.x])).toEqual([[2, 22]]);
+    expect(graph).toMatchObject({
+      distribution: 'lamp',
+      source: { divx: 11, divy: 6, cycle: 192 },
+      destination: { x: 33, y: 48, w: 640, h: 10 },
+    });
+  });
+
+  it('counts the ranks for any other type of folder graph, and has none without a place', () => {
+    const source = '#SRC_BAR_GRAPH,1,0,0,0,28,1,28,1,0,0';
+    const placed = loadRows('#IMAGE,a.png', source, `#DST_BAR_GRAPH,0,0,0,0,10,10,0,${DST_TAIL}`);
+    expect(placed.barLayout.graph?.distribution).toBe('rank');
+    expect(loadRows('#IMAGE,a.png', source).barLayout.graph).toBeUndefined();
+  });
+
   it('gives each part of a bar its own place in the drawing order', () => {
     const skin = loadRows(
       '#IMAGE,a.png',

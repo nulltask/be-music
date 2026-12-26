@@ -1,28 +1,19 @@
-import { LR2_BAR_LAMP_KINDS } from '../ids/bar.ts';
+import { LR2_BAR_LAMP_KINDS, LR2_BAR_LEVEL_KINDS } from '../ids/bar.ts';
 import { digitsOf, imageRectOf, placementOf, slotElements } from './elements.ts';
 import type { IndexedSlot, ParseContext, SourceRect } from './parse-context.ts';
 import type {
   LR2BarBodySlot,
   LR2BarBodySource,
   LR2BarFlashElement,
+  LR2BarGraphPart,
+  LR2BarIndexedPart,
   LR2BarLampKind,
   LR2BarLayout,
-  LR2BarLevelKind,
   LR2BarPart,
   LR2BarRankKind,
   LR2BarRivalKind,
   LR2BarTitleElement,
 } from './types.ts';
-
-const BAR_LEVEL_KINDS: readonly LR2BarLevelKind[] = [
-  'undefined',
-  'beginner',
-  'normal',
-  'hyper',
-  'another',
-  'insane',
-  'irRanking',
-];
 
 const BAR_RANK_KINDS: readonly LR2BarRankKind[] = ['noplay', 'F', 'E', 'D', 'C', 'B', 'A', 'AA', 'AAA'];
 
@@ -69,12 +60,13 @@ export function createBarLayout(context: ParseContext): LR2BarLayout {
     available: context.barAvailable,
     title: createTitle(context, 0),
     newTitle: createTitle(context, 1),
+    titles: Array.from({ length: context.barTitles.length }, (_, index) => createTitle(context, index)),
     levels: slotElements(
       context,
       context.barLevels,
       (entry) => entry.source,
       (entry, source, placement, index) => {
-        const kind = BAR_LEVEL_KINDS[index];
+        const kind = LR2_BAR_LEVEL_KINDS[index];
         return kind === undefined
           ? undefined
           : {
@@ -91,6 +83,9 @@ export function createBarLayout(context: ParseContext): LR2BarLayout {
     rivalIndicators: createParts(context, context.barRivals, BAR_RIVAL_KINDS),
     myLamps: createParts(context, context.barMyLamps, lampKinds),
     rivalLamps: createParts(context, context.barRivalLamps, lampKinds),
+    labels: createIndexedParts(context, context.barLabels),
+    trophies: createIndexedParts(context, context.barTrophies),
+    graph: createGraph(context),
   };
 }
 
@@ -108,6 +103,22 @@ function createParts<Kind extends string>(
       return kind === undefined ? undefined : { kind, source, ...placement };
     },
   );
+}
+
+function createIndexedParts(context: ParseContext, slots: readonly IndexedSlot<SourceRect>[]): LR2BarIndexedPart[] {
+  return slotElements(
+    context,
+    slots,
+    (source) => source,
+    (_entry, source, placement, index) => ({ index, source, ...placement }),
+  );
+}
+
+function createGraph(context: ParseContext): LR2BarGraphPart | undefined {
+  const { source, destinations } = context.barGraph;
+  const placement = placementOf(context, destinations);
+  const image = source ? imageRectOf(context, source.source) : undefined;
+  return source && image && placement ? { distribution: source.distribution, source: image, ...placement } : undefined;
 }
 
 function createTitle(context: ParseContext, index: number): LR2BarTitleElement | undefined {

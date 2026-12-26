@@ -85,6 +85,14 @@ export {
   type LR2SelectTimerEvent,
 } from './select.ts';
 export {
+  isLR2NewChart,
+  pickLR2DialectBarBody,
+  resolveLR2BarLamps,
+  resolveLR2BarRival,
+  resolveLR2DialectBarLamps,
+  type LR2BarLamps,
+} from './select-bars.ts';
+export {
   resolveLR2ListSlider,
   resolveLR2SliderChange,
   resolveLR2SliderGrip,

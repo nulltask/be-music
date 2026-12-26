@@ -103,6 +103,31 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
       lr2StateAPI.resolveLR2BarLamp('EX_HARD');
     },
   });
+  define('skin-lr2.state.isLR2NewChart', {
+    run: () => {
+      lr2StateAPI.isLR2NewChart({ addedAtMs: 1_000 }, 60_000);
+    },
+  });
+  define('skin-lr2.state.pickLR2DialectBarBody', {
+    run: () => {
+      lr2StateAPI.pickLR2DialectBarBody(BENCH_BAR_BODIES, 1);
+    },
+  });
+  define('skin-lr2.state.resolveLR2BarLamps', {
+    run: () => {
+      lr2StateAPI.resolveLR2BarLamps('HARD', { exScore: 100, lamp: 'NORMAL' });
+    },
+  });
+  define('skin-lr2.state.resolveLR2BarRival', {
+    run: () => {
+      lr2StateAPI.resolveLR2BarRival(100, 200);
+    },
+  });
+  define('skin-lr2.state.resolveLR2DialectBarLamps', {
+    run: () => {
+      lr2StateAPI.resolveLR2DialectBarLamps({ lamps: [], myLamps: [], rivalLamps: [] }, 7, 6);
+    },
+  });
   define('skin-lr2.state.resolveLR2BarLevel', {
     run: () => {
       lr2StateAPI.resolveLR2BarLevel(BENCH_CHART);

@@ -67,6 +67,12 @@ interface BGASourceEntry {
   noPoor: boolean;
 }
 
+/** beatoraja's `#SRC_BAR_GRAPH`: the cells of a folder's distribution and what it counts. */
+export interface FolderGraphSourceEntry {
+  source: SourceRect;
+  distribution: 'lamp' | 'rank';
+}
+
 interface TextSourceEntry {
   font: number;
   st: number;
@@ -207,6 +213,12 @@ export interface ParseContext {
   barMyLamps: IndexedSlot<SourceRect>[];
   /** `#SRC_BAR_RIVAL_LAMP` by clear lamp. */
   barRivalLamps: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_LABEL` by label. */
+  barLabels: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_TROPHY` by trophy. */
+  barTrophies: IndexedSlot<SourceRect>[];
+  /** beatoraja's `#SRC_BAR_GRAPH` / `#DST_BAR_GRAPH`; the last source counts. */
+  barGraph: IndexedSlot<FolderGraphSourceEntry>;
   /**
    * Song-select bar `#SRC_BAR_BODY` definitions (one per kind id 0..9). Sparse — only kinds the skin actually defines
    * have an entry.
@@ -223,7 +235,7 @@ export interface ParseContext {
   barCenter: number;
   /** `#BAR_AVAILABLE,from,to`: the slots a click can move the focus to. */
   barAvailable: { from: number; to: number } | undefined;
-  /** `#SRC_BAR_TITLE` by index (0 a chart's title, 1 a newly added chart's). */
+  /** `#SRC_BAR_TITLE` by index (0 a chart's title, 1 a newly added chart's, 2-10 beatoraja's kinds of bar). */
   barTitles: IndexedSlot<BarTitleSourceEntry>[];
   /** `#SRC_BAR_LEVEL` by difficulty. */
   barLevels: IndexedSlot<DigitsSourceEntry>[];
