@@ -117,11 +117,19 @@ export function beatorajaUnplayedNumber(id: number): 0 | undefined {
 
 type EarlyLateJudge = keyof NonNullable<BeatorajaEarlyLate>;
 
+/** The judgments of the early / late rows in order: 410 / 411 PERFECT … 418 / 419 POOR; MISS is 421 / 422. */
+const EARLY_LATE_ROWS: readonly EarlyLateJudge[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
+
 function early({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
   // The counts have no side for an empty POOR. Its window reaches much further before a note than after it (beatoraja's
   // -150 .. +500 ms; LR2 has only the early part), so one without a side counts as early and 421 + 422 stays 420.
   if (judge === 'MISS' && earlyLate?.MISS === undefined) return score?.emptyPoor ?? 0;
-  return earlyLate?.[judge]?.early ?? 0;
+  const counts = earlyLate?.[judge];
+  if (counts === undefined) return 0;
+  // beatoraja counts a judgment early unless it was late (`addJudgeCount(judge, mfast >= 0, 1)`): one right on time and
+  // an autoplayed note are among them. LR2's mine POOR judges no note.
+  const minePoor = judge === 'POOR' ? (score?.minePoor ?? 0) : 0;
+  return Math.max(counts.early, judgeCount(score, EARLY_LATE_ROWS.indexOf(judge)) - minePoor - counts.late);
 }
 
 function late({ earlyLate }: BeatorajaScoreNumberInput, judge: EarlyLateJudge): number {
@@ -149,8 +157,9 @@ function judgeCount(score: BeatorajaScoreInput | undefined, index: number): numb
  * - 75, 105 and 174 are the run's max combo. 80-84 count its judgments as 110-114 do, 85-89 in percent of its notes.
  * - The gauge (107 / 407) is the gauge's own value, not a percentage of its maximum: a 120 gauge at 114 reads 114.
  * - `MISS` (420) reads empty POORs separately from note POORs, with their own early / late rows (421 / 422).
- * - The early / late totals (423 / 424) count every judgment but PERFECT, a missed note among the late ones. LR2's FAST
- *   / SLOW counts (GREAT and GOOD alone) stand in without early / late counts.
+ * - The early / late rows (410-419) and totals (423 / 424) count a judgment that was not late as early, one right on
+ *   time too. The totals count every judgment but PERFECT, a missed note among the late ones; LR2's FAST / SLOW counts
+ *   (GREAT and GOOD alone) stand in without early / late counts.
  * - `COMBOBREAK` (425) counts BAD + POOR; 426 adds empty POORs to POOR and 427 adds them to BAD + POOR.
  */
 export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNumberInput): number | undefined {
@@ -230,9 +239,6 @@ export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNum
       return undefined;
   }
 }
-
-/** The judgments of the early / late rows in order: 410 / 411 PERFECT … 418 / 419 POOR; MISS is 421 / 422. */
-const EARLY_LATE_ROWS: readonly EarlyLateJudge[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
 
 function resolveEarlyLateNumber(id: number, input: BeatorajaScoreNumberInput): number {
   if (id === BEATORAJA_NUM.EARLY_MISS) return early(input, 'MISS');

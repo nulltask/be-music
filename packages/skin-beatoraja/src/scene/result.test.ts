@@ -66,17 +66,18 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.MAXCOMBO_LIVE, result)).toBe(8);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.GROOVEGAUGE, result)).toBe(64);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.BMS_TOTAL, result)).toBe(300);
-    // The early / late judgments but PERFECT: a GOOD early, a BAD and a POOR late.
-    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTALEARLY, result)).toBe(1);
+    // The early / late judgments but PERFECT: two GREATs that were not late and a GOOD early, a BAD and a POOR late.
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTALEARLY, result)).toBe(3);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTALLATE, result)).toBe(2);
   });
 
   it('counts the early / late rows from the timings, the MISS rows the empty POORs', () => {
     const { score } = facts();
     const result = input({ result: facts({ score: { ...score, emptyPoor: 5 } }) });
-    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_PERFECT, result)).toBe(1);
+    // Of the 6 PERFECTs one was late; the notes without a timing were autoplayed, which counts as early.
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_PERFECT, result)).toBe(5);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_PERFECT, result)).toBe(1);
-    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_GREAT, result)).toBe(0);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_GREAT, result)).toBe(2);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_GOOD, result)).toBe(1);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_BAD, result)).toBe(1);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_POOR, result)).toBe(1);
