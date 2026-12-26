@@ -348,6 +348,10 @@ of its own latest judgment [V]
     it is 0.
   - 107 (`level_hyper`) is a tenth of the level of the HYPER chart under the cursor on the select screen, whatever the
     key mode, and 0 on any other bar and screen. A level above 10 fills the bar; beatoraja draws it past the bar's box.
+- The judge-state graph (`judgegraph[]` type 1) moves a note to its judgment when the judgment takes the note. An empty
+  POOR takes none, so it leaves the graph as it was, in a play and in the graph a seek rebuilds. beatoraja's
+  `SkinNoteDistributionGraph` reads each note's state, which `JudgeManager.updateMicro` sets only for a judgment that
+  `JudgeProperty.judgeVanish` marks.
 - Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The early / late rows (421 / 422) read the `MISS` entry, else POOR's; the play bridge passes an empty `MISS` entry, so those rows read 0 during a play.
 - A result reads its max combo as the combo (104) too.
 - On a result, numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the finished run's EX score, max combo and

@@ -287,6 +287,7 @@ beatoraja と違うのは次の点です。
   - 110（`scorerate`）は、play と result で、全 note に対する EX score の rate です。note のない譜面の result では、115 / 116 が 100 % になるのと同じく、棒がいっぱいになります。
   - 115（`targetscorerate`）は、play で、ターゲットの最終的な EX score を全 note に対する rate にした値です。ターゲットがなければ 0 です。
   - 107（`level_hyper`）は、選曲画面でカーソルが HYPER の譜面にあるとき、鍵盤数によらず、そのレベルの 10 分の 1 です。ほかの bar とほかの画面では 0 です。レベルが 10 を超えると、棒は枠いっぱいで止まります。beatoraja では枠からはみ出します。
+- 判定状態グラフ（`judgegraph[]` の type 1）は、判定がノートを消費したときに、そのノートを判定の欄に移します。空POOR はノートを消費しないので、グラフは変わりません。シークの後に作り直すグラフでも同じです。beatoraja の `SkinNoteDistributionGraph` は各ノートの状態を読み、`JudgeManager.updateMicro` は `JudgeProperty.judgeVanish` が true の判定でだけノートの状態を変えます。
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。early / late（421 / 422）は `MISS` の項目を、なければ POOR のものを読みます。play bridge は空の `MISS` の項目を渡すので、play 中のこれらの行は 0 です。
 - result は max combo を combo（104）としても読みます。
 - result の number 71・75・76（と同じ値の 171・174・177）は、終わったプレイの EX スコア・最大コンボ・BP です。beatoraja の `createScoreProperty`・`createMaxComboProperty`・`createMissCountProperty` が `AbstractResult.getNewScore()` を読むのと同じです。LR2 では自己ベストの値です。BP は `ScoreData.getMinbp()` で、BAD・POOR・空 POOR（beatoraja の MISS）に、途中で終わったプレイが判定しなかったノーツを足したものです（`BMSPlayer.createScoreData`）。プレイが自己ベストに残す BP と同じ値で、コースの result では到達しなかったステージのノーツも数えます（`courseRun.missCount`）。play は 71 でその時点の EX スコア、75 で最大コンボを読み、76 は 0 です。

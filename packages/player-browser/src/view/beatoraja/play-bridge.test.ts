@@ -1784,6 +1784,39 @@ describe('BeatorajaPlayBridge — judgegraph type=1 (per-second judge state)', (
     expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([0, 0, 1, 0, 0, 0]);
   });
 
+  it('leaves every note as it was on an empty POOR, and counts a missed POOR', () => {
+    const chart = makeJudgeChart([
+      { channel: '11', pos: [0, 1] },
+      { channel: '11', pos: [1, 4] },
+    ]);
+    const harness = createHarness({ chart });
+    harness.frame({ currentSeconds: 0.2, totalSeconds: 100 });
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11', emptyPoor: true, emptyPoorDeltaMs: -300 });
+    expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([2, 0, 0, 0, 0, 0]);
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11' });
+    expect(harness.bridge.resolveJudgeStateBuckets(1)!.buckets[0]).toEqual([1, 0, 0, 0, 0, 1]);
+  });
+
+  it('rebuilds the notes from the judgments before a seek, but for the empty POORs', () => {
+    const chart = makeJudgeChart([
+      { channel: '11', pos: [0, 1] },
+      { channel: '11', pos: [1, 4] },
+      { channel: '11', pos: [2, 4] },
+    ]);
+    const harness = createHarness({ chart });
+    harness.frame({ currentSeconds: 0.2, totalSeconds: 100 });
+    harness.judge({ judge: 'BAD', combo: 0, channel: '11', deltaMs: 180 });
+    const judgments = [
+      { judge: 'GREAT', seconds: 0.03, deltaMs: 30 },
+      { judge: 'POOR', seconds: 0.2, poor: 'empty' as const },
+      { judge: 'POOR', seconds: 1.3 },
+    ];
+    harness.update([{ kind: 'seek', seconds: 2, gauge: 50, judgments, atMs: 200 }]);
+    const { buckets } = harness.bridge.resolveJudgeStateBuckets(1)!;
+    expect(buckets[0]).toEqual([1, 0, 1, 0, 0, 0]);
+    expect(buckets[1]).toEqual([0, 0, 0, 0, 0, 1]);
+  });
+
   it('skips unjudged kinds (READY / unknown) without mutating buckets', () => {
     const harness = createHarness({ chart: makeJudgeChart([{ channel: '11', pos: [0, 1] }]) });
     harness.frame({ currentSeconds: 0.1, totalSeconds: 100 });
