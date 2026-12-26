@@ -15,6 +15,16 @@ export interface BeatorajaSongNumberInput {
 
 const positive = (bpm: number | undefined): number | undefined => (bpm !== undefined && bpm > 0 ? bpm : undefined);
 
+/** Whether a number is a chart's level: 96, or a difficulty's own folder level (45-49), which beatoraja reads alike. */
+export function isBeatorajaLevelNumber(id: number): boolean {
+  return id === BEATORAJA_NUM.PLAYLEVEL || (id >= BEATORAJA_NUM.FOLDER_BEGINNER && id <= BEATORAJA_NUM.FOLDER_INSANE);
+}
+
+/** `#RANK` or the rank in percent (400); beatoraja's parser starts a chart without one at 2, NORMAL. */
+export function beatorajaJudgeRankNumber(judgeRank: number | undefined): number {
+  return judgeRank !== undefined && Number.isFinite(judgeRank) ? Math.trunc(judgeRank) : 2;
+}
+
 /** `#PLAYLEVEL` as a whole number: a number truncated, text parsed; `undefined` without a readable one. */
 export function beatorajaPlayLevelNumber(level: number | string | undefined): number | undefined {
   const parsed = typeof level === 'number' ? Math.trunc(level) : Number.parseInt(level ?? '', 10);
@@ -23,11 +33,13 @@ export function beatorajaPlayLevelNumber(level: number | string | undefined): nu
 
 /**
  * The numbers of the chart a decide or a result screen is about (`SongData`, `SongInformation`): the BPMs (90-92),
- * truncated as beatoraja's `int`s, `#PLAYLEVEL` (96, 0 without a readable one), the length (1163 / 1164), the note
- * kinds and the densities (350-353, 360-365). `undefined` for another id, or for one the chart does not say.
+ * truncated as beatoraja's `int`s, `#PLAYLEVEL` (96 and 45-49, 0 without a readable one), the judge rank (400), the
+ * length (1163 / 1164), the note kinds and the densities (350-353, 360-365). `undefined` for another id, or for one the
+ * chart does not say.
  */
 export function beatorajaSongNumber(id: number, song: BeatorajaSongNumberInput): number | undefined {
   const facts = song.facts;
+  if (isBeatorajaLevelNumber(id)) return beatorajaPlayLevelNumber(song.playLevel) ?? 0;
   const whole = (bpm: number | undefined): number | undefined => (bpm !== undefined ? Math.trunc(bpm) : undefined);
   switch (id) {
     case BEATORAJA_NUM.MAINBPM:
@@ -36,8 +48,8 @@ export function beatorajaSongNumber(id: number, song: BeatorajaSongNumberInput):
       return whole(facts?.bpmRange?.max ?? song.bpm);
     case BEATORAJA_NUM.MINBPM:
       return whole(facts?.bpmRange?.min ?? song.bpm);
-    case BEATORAJA_NUM.PLAYLEVEL:
-      return beatorajaPlayLevelNumber(song.playLevel) ?? 0;
+    case BEATORAJA_NUM.JUDGERANK:
+      return beatorajaJudgeRankNumber(facts?.judgeRank);
     case BEATORAJA_NUM.SONGLENGTH_MINUTE:
     case BEATORAJA_NUM.SONGLENGTH_SECOND:
       return beatorajaSongLength(id, facts?.lengthSeconds);

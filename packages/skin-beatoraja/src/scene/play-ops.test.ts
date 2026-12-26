@@ -9,12 +9,17 @@ import {
   resolveBeatorajaCoverOps,
   resolveBeatorajaJudgeDisplayOps,
   resolveBeatorajaPlayStartOps,
+  resolveBeatorajaPoorBGAOps,
   resolveBeatorajaGaugeTypeOps,
 } from './play-ops.ts';
 
 describe('resolveBeatorajaPlayStartOps', () => {
+  // Every screen's ops: no online ranking, a play that saves its score, no result flip.
+  const SCREEN = [50, 61, 62, 350];
+
   it('starts loading with the autoplay, gauge, key-mode and trait ops', () => {
     expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: false, traits: { longNote: false } })).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.AUTOPLAY_OFF,
       BEATORAJA_OP.NOW_LOADING,
       BEATORAJA_OP.REPLAY_OFF,
@@ -25,6 +30,7 @@ describe('resolveBeatorajaPlayStartOps', () => {
       BEATORAJA_OP.JUDGE_NORMAL,
     ]);
     expect(resolveBeatorajaPlayStartOps({ playVariant: '48', autoPlay: true })).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.AUTOPLAY_ON,
       BEATORAJA_OP.NOW_LOADING,
       BEATORAJA_OP.KEYSONG_24K_DP,
@@ -43,6 +49,7 @@ describe('resolveBeatorajaPlayStartOps', () => {
       judgeRank: 1,
     });
     expect(ops).toEqual([
+      ...SCREEN,
       BEATORAJA_OP.AUTOPLAY_OFF,
       BEATORAJA_OP.NOW_LOADING,
       BEATORAJA_OP.REPLAY_PLAYING,
@@ -150,4 +157,13 @@ it.each([
   [undefined, []],
 ] as const)('shares the gauge renderer mapping for %s', (type, expected) => {
   expect(resolveBeatorajaGaugeTypeOps(type)).toEqual(expected);
+});
+
+describe('resolveBeatorajaPoorBGAOps', () => {
+  it("lights one op of each player's pair, the 2P side's only when two players play", () => {
+    expect(resolveBeatorajaPoorBGAOps({ p1: false })).toEqual([BEATORAJA_OP.P1_POOR_BGA_OFF]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: true })).toEqual([BEATORAJA_OP.P1_POOR_BGA_ON]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: true, p2: false })).toEqual([248, 267]);
+    expect(resolveBeatorajaPoorBGAOps({ p1: false, p2: true })).toEqual([247, 268]);
+  });
 });

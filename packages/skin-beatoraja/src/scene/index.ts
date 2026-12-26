@@ -18,7 +18,9 @@
  *   {@link resolveBeatorajaSelectText}, {@link resolveBeatorajaSelectRefValue},
  *   {@link resolveBeatorajaSelectGraphValue}, from the focused library entry and its best record; and what each bar of
  *   the song list draws ({@link resolveBeatorajaBarValue}, {@link resolveBeatorajaBarLabels}, …).
- * - Every screen: a chart's ops ({@link resolveBeatorajaChartOps}). The numbers the screens share (a chart's, the clock
+ * - Every screen: a chart's ops ({@link resolveBeatorajaChartOps}), the screen's own ({@link
+ *   resolveBeatorajaScreenOps})
+ *   and texts ({@link resolveBeatorajaScreenText}). The numbers the screens share (a chart's, the clock
  *   and the volumes, a score against the best record and the target) come through each screen's own resolver.
  * - Course: the course bar, stage and text ids from a `CourseView` / `LibraryCourse`.
  * - Replay slots: the slot ops of the select and result screens and the replay buttons.
@@ -34,6 +36,11 @@ export * from './play-numbers.ts';
 export * from './play-ops.ts';
 export * from './play-text.ts';
 export * from './play-timers.ts';
+export { resolveBeatorajaSplitJudge, type BeatorajaSplitJudge, type BeatorajaSplitTimings } from './split-judge.ts';
+export * from './play-style.ts';
+export * from './screen-text.ts';
+export * from './screen-ops.ts';
+export * from './list-buttons.ts';
 export * from './play-graphs.ts';
 export * from './decide.ts';
 export * from './result.ts';

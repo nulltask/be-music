@@ -1,4 +1,4 @@
-import type { ReplaySlotState } from '@be-music/player-scene-model';
+import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule, type ReplaySlotState } from '@be-music/player-scene-model';
 import { BEATORAJA_BUTTON, BEATORAJA_REPLAY_SLOT_OP } from '../runtime-ids.ts';
 
 /** The replay buttons, by slot: `replay1`-`replay4` of beatoraja's `EventFactory` (19, 316-318). */
@@ -16,6 +16,28 @@ const REPLAY_BUTTONS: readonly number[] = [
 export function beatorajaReplayButtonSlot(act: number): number | undefined {
   const slot = REPLAY_BUTTONS.indexOf(act);
   return slot >= 0 ? slot : undefined;
+}
+
+/**
+ * The replay slot (0-3) whose auto-save rule a button steps and an image shows (321-324); `undefined` for another id.
+ */
+export function beatorajaReplayAutoSaveSlot(id: number): number | undefined {
+  const { REPLAY_AUTO_SAVE, REPLAY_AUTO_SAVE4 } = BEATORAJA_BUTTON;
+  return id >= REPLAY_AUTO_SAVE && id <= REPLAY_AUTO_SAVE4 ? id - REPLAY_AUTO_SAVE : undefined;
+}
+
+/**
+ * The image of a replay slot's auto-save rule (321-324): its place in beatoraja's `ReplayAutoSaveConstraint`, which
+ * `REPLAY_AUTO_SAVE_RULES` follows. 0 (never) for a slot without a rule, `undefined` for another id.
+ */
+export function beatorajaReplayAutoSaveIndex(
+  id: number,
+  rules: readonly ReplayAutoSaveRule[] | undefined,
+): number | undefined {
+  const slot = beatorajaReplayAutoSaveSlot(id);
+  if (slot === undefined) return undefined;
+  const rule = rules?.[slot];
+  return rule !== undefined ? Math.max(0, REPLAY_AUTO_SAVE_RULES.indexOf(rule)) : 0;
 }
 
 /**

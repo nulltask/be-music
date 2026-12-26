@@ -1,0 +1,26 @@
+import { BEATORAJA_OP } from '../runtime-ids.ts';
+import { resolveBeatorajaPlayStyleOps, type BeatorajaPlayStyle } from './play-style.ts';
+
+/** What the ops every screen lights read. */
+export interface BeatorajaScreenOpInput {
+  /** Whether the play the screen is about may better the record's score; an assisted one may not. Yes when absent. */
+  readonly savesScore?: boolean;
+  /** How the play is played; SINGLE when absent. */
+  readonly playStyle?: BeatorajaPlayStyle;
+}
+
+/**
+ * The ops every screen lights: `OFFLINE` (50: no online ranking of beatoraja's kind), whether the play saves its score
+ * (60 when not, 61 when it does), the play style (10-13) and the result flip, which beatoraja has off always (350).
+ * beatoraja lights `NO_SAVE_CLEAR` (62) with 61, though its name says the opposite, and has no 63-66.
+ */
+export function resolveBeatorajaScreenOps(input: BeatorajaScreenOpInput = {}): number[] {
+  return [
+    BEATORAJA_OP.OFFLINE,
+    ...(input.savesScore === false
+      ? [BEATORAJA_OP.DISABLE_SAVE_SCORE]
+      : [BEATORAJA_OP.ENABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR]),
+    BEATORAJA_OP.DISABLE_RESULT_FLIP,
+    ...resolveBeatorajaPlayStyleOps(input.playStyle ?? 'SINGLE'),
+  ];
+}

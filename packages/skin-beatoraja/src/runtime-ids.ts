@@ -91,6 +91,13 @@ export const TIMER_JUDGE_2P: typeof LR2_TIMER.JUDGE_2P = LR2_TIMER.JUDGE_2P;
  */
 export const TIMER_JUDGE_3P = 247;
 
+/**
+ * SkinProperty `TIMER_JUDGE_1P_KEYS = 240` … `TIMER_JUDGE_3P_SCRATCH = 245`: a judge plate's timer split between its
+ * keys (240-242, by plate) and its scratch (243-245).
+ */
+export const TIMER_JUDGE_1P_KEYS = 240;
+export const TIMER_JUDGE_1P_SCRATCH = 243;
+
 /** prop.lua `combo_1p` / `combo_2p` / `combo_3p` — restarts when the combo counter advances. */
 export const TIMER_COMBO_1P = 446;
 export const TIMER_COMBO_2P = 447;
@@ -324,9 +331,8 @@ export const BEATORAJA_OP = {
   // hidden, OFFLINE-gated chrome shows.
   OFFLINE: LR2_OP.OFFLINE as typeof LR2_OP.OFFLINE,
   ONLINE: LR2_OP.ONLINE as typeof LR2_OP.ONLINE,
-  // Save-state ops — declare whether the DB will save this run's score / clear lamp. Without a
-  // score DB we permanently fire DISABLE_SAVE_SCORE / NO_SAVE_CLEAR; chrome that gates on the
-  // ENABLE_* / *_SAVE_CLEAR variants stays hidden.
+  // Save-state ops: whether the play may better the record's score. beatoraja lights 60 when it may
+  // not, and 61 and 62 both when it may; it has no property for the clear-save ops 63-66.
   DISABLE_SAVE_SCORE: LR2_OP.SCORE_SAVE_OFF as typeof LR2_OP.SCORE_SAVE_OFF,
   ENABLE_SAVE_SCORE: LR2_OP.SCORE_SAVE_ON as typeof LR2_OP.SCORE_SAVE_ON,
   NO_SAVE_CLEAR: LR2_OP.CLEAR_SAVE_OFF as typeof LR2_OP.CLEAR_SAVE_OFF,
@@ -367,6 +373,22 @@ export const BEATORAJA_OP = {
   /** prop.lua `_1p_late = 1243` (current judge was on the late side of its window). */
   P1_JUDGE_LATE: 1243,
 
+  /**
+   * SkinProperty `OPTION_1P_KEYS_EARLY = 1244` … `OPTION_1P_SCRATCH_LATE = 1247`: the early / late pair for the keys
+   * alone and the scratch alone; the second and third plates' are 1264-1267 and 1364-1367.
+   */
+  P1_KEYS_EARLY: 1244,
+  P1_KEYS_LATE: 1245,
+  P1_SCRATCH_EARLY: 1246,
+  P1_SCRATCH_LATE: 1247,
+  /**
+   * SkinProperty `OPTION_1P_POORBGA_OFF = 247` / `_ON = 248`: whether the POOR BGA shows; the 2P side's in a BATTLE.
+   */
+  P1_POOR_BGA_OFF: 247,
+  P1_POOR_BGA_ON: 248,
+  P2_POOR_BGA_OFF: 267,
+  P2_POOR_BGA_ON: 268,
+
   // ─── 2P last-judge op (prop.lua `_2p_*`) ─────────────────────────────────────────────────────
   P2_JUDGE_PERFECT: LR2_OP.JUDGE_2P_PERFECT as typeof LR2_OP.JUDGE_2P_PERFECT,
   P2_JUDGE_GREAT: LR2_OP.JUDGE_2P_GREAT as typeof LR2_OP.JUDGE_2P_GREAT,
@@ -379,6 +401,10 @@ export const BEATORAJA_OP = {
   P2_JUDGE_EARLY: 1262,
   /** prop.lua `_2p_late = 1263`. */
   P2_JUDGE_LATE: 1263,
+  P2_KEYS_EARLY: 1264,
+  P2_KEYS_LATE: 1265,
+  P2_SCRATCH_EARLY: 1266,
+  P2_SCRATCH_LATE: 1267,
 
   // ─── 3P last-judge op (prop.lua `_3p_*`) ─────────────────────────────────────────────────────
   // Only addressed under POPN-9 (`judgenow.length >= 3` in the upstream sense). beatoraja 0.9 names every judgment of
@@ -399,6 +425,10 @@ export const BEATORAJA_OP = {
   P3_JUDGE_EARLY: 1362,
   /** prop.lua `_3p_late = 1363`. */
   P3_JUDGE_LATE: 1363,
+  P3_KEYS_EARLY: 1364,
+  P3_KEYS_LATE: 1365,
+  P3_SCRATCH_EARLY: 1366,
+  P3_SCRATCH_LATE: 1367,
 
   // ─── Live rank ops (prop.lua `_1p_aaa = 200` ... `_1p_f = 207`) ────────────────────────────
   // Set live during gameplay from the EX score over the notes judged so far (beatoraja
@@ -457,6 +487,10 @@ export const BEATORAJA_OP = {
   RESULT_RANK_F_1P: LR2_OP.RESULT_RANK_F as typeof LR2_OP.RESULT_RANK_F,
   /** prop.lua `result_0_1p = 308`: LR2's op for an EX score of 0. beatoraja never lights it. */
   RESULT_RANK_ZERO_1P: LR2_OP.RESULT_RANK_0 as typeof LR2_OP.RESULT_RANK_0,
+  /**
+   * The first of the target's result ranks (`OPTION_RESULT_AAA_2P` … `F_2P`, 310-317), in the order of the player's.
+   */
+  RESULT_RANK_AAA_2P: LR2_OP.RESULT_RANK_2P_AAA as typeof LR2_OP.RESULT_RANK_2P_AAA,
 
   // ─── Per-judge "exists" gates (prop.lua `perfect_exist = 2241` …) ─────────────────────────
   // Active when at least one judgement of that kind has been observed this run. Skins use these
@@ -644,6 +678,20 @@ export const BEATORAJA_OP = {
   LIFT1_ON: 272,
   HIDDEN1_ON: 273,
 
+  // ─── Play style and rival (10-13, 350-351, 624-625) ──────────────────────────────────────────
+  /** SkinProperty `OPTION_PLAYSTYLE_DOUBLE = 10` … `OPTION_PLAYSTYLE_BATTLE_OR_GHOST_BATTLE = 13`. */
+  PLAYSTYLE_DOUBLE: LR2_OP.DOUBLE as typeof LR2_OP.DOUBLE,
+  PLAYSTYLE_BATTLE: LR2_OP.BATTLE as typeof LR2_OP.BATTLE,
+  PLAYSTYLE_DOUBLE_OR_BATTLE: LR2_OP.DOUBLE_OR_BATTLE as typeof LR2_OP.DOUBLE_OR_BATTLE,
+  PLAYSTYLE_BATTLE_OR_GHOST_BATTLE: LR2_OP.GHOST_BATTLE_OR_BATTLE as typeof LR2_OP.GHOST_BATTLE_OR_BATTLE,
+  /** SkinProperty `OPTION_DISABLE_RESULTFLIP = 350` / `_ENABLE_ = 351`: beatoraja's results never flip. */
+  DISABLE_RESULT_FLIP: 350,
+  /**
+   * SkinProperty `OPTION_NOT_COMPARE_RIVAL = 624` / `OPTION_COMPARE_RIVAL = 625`: a rival is picked on music select.
+   */
+  NOT_COMPARE_RIVAL: 624,
+  COMPARE_RIVAL: 625,
+
   /** SkinProperty `OPTION_CONSTANT`: the player's CONSTANT setting is on (LR2 uses 400 for its key-config page). */
   CONSTANT: 400,
 
@@ -762,6 +810,8 @@ export const BEATORAJA_REPLAY_SLOT_OP = {
  * highlight while the click is in flight.
  */
 export const BEATORAJA_BUTTON = {
+  /** SkinProperty `BUTTON_DIFFICULTY = 10`: cycle the difficulty filter. */
+  DIFFICULTY_FILTER: LR2_BUTTON.DIFFICULTY_FILTER as typeof LR2_BUTTON.DIFFICULTY_FILTER,
   /** Cycle keymode filter (5K / 7K / 9K / 10K / 14K / 24K / 24K-DP / ALL). */
   MODE: LR2_BUTTON.KEY_MODE_FILTER as typeof LR2_BUTTON.KEY_MODE_FILTER,
   /** Cycle sort order (default / title / artist / level / bpm / etc.). */
@@ -790,6 +840,16 @@ export const BEATORAJA_BUTTON = {
   BGA: LR2_BUTTON.BGA as typeof LR2_BUTTON.BGA,
   /** Adjust note offset by ±1 ms (Shift = decrement). */
   JUDGE_TIMING: 74,
+  /** Step the hi-speed: 57 the 1P side's, 58 the 2P side's. */
+  HISPEED_1P: LR2_BUTTON.HISPEED_1P as typeof LR2_BUTTON.HISPEED_1P,
+  HISPEED_2P: LR2_BUTTON.HISPEED_2P as typeof LR2_BUTTON.HISPEED_2P,
+  /** Step the note display time by a millisecond. */
+  DURATION: 59,
+  /** The event `songbar_sort`: steps the sort order as {@link SORT} does. */
+  SONGBAR_SORT: 312,
+  /** SkinProperty `BUTTON_AUTOSAVEREPLAY_1 = 321` … `_4 = 324`: step the rule a replay slot is saved by. */
+  REPLAY_AUTO_SAVE: 321,
+  REPLAY_AUTO_SAVE4: 324,
   /** Open target-score picker. */
   TARGET: 77,
   /** Cycle hispeed-fix mode. */
