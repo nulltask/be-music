@@ -94,6 +94,15 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), failed, courseLog()).courseRun?.missCount).toBe(28);
   });
 
+  test('tells the mine POORs apart, which judge no note', () => {
+    const judge = { ...result.judge, pgreat: 34, poor: 5 };
+    expect(playResultFromCourseRun(course(), { ...result, judge, minePoor: 3 }, courseLog()).score).toMatchObject({
+      poor: 5,
+      minePoor: 3,
+    });
+    expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('minePoor');
+  });
+
   test('keeps the EX score where the ruleset scores with it', () => {
     expect(playResultFromCourseRun(course(), result, courseLog('beatoraja')).score.score).toBe(72);
   });
@@ -138,6 +147,29 @@ describe('playResultFromCourseRun', () => {
     const stage = { gaugeHistory: [{ progress: 0, value: 100 }], scoreHistory: [] };
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
+  });
+
+  test('adds the early and late counts of the stages up, or leaves them out when a stage kept none', () => {
+    const none = { early: 0, late: 0 };
+    const counts = (early: number, late: number) => ({
+      PERFECT: { early, late },
+      GREAT: none,
+      GOOD: none,
+      BAD: none,
+      POOR: { early: 0, late },
+    });
+    const graphs = { gaugeHistory: [], scoreHistory: [] };
+    const first = { ...graphs, earlyLate: counts(3, 1) };
+    const second = { ...graphs, earlyLate: counts(4, 5) };
+    const read = (stageHistories: readonly (typeof graphs)[], history: typeof graphs = second) =>
+      playResultFromCourseRun(course(), result, courseLog(), history, { stageHistories }).earlyLate;
+    expect(read([first, second])).toEqual(counts(7, 6));
+    expect(read([first])).toEqual(counts(3, 1));
+    expect(read([first, graphs])).toBeUndefined();
+    expect(read([])).toBeUndefined();
+    // The last stage's own counts are not the run's; a NONSTOP run is one stitched play.
+    expect(playResultFromCourseRun(course(), result, courseLog(), second)).not.toHaveProperty('earlyLate');
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), second).earlyLate).toEqual(counts(4, 5));
   });
 });
 
