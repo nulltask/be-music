@@ -1,18 +1,13 @@
 import { dirname } from '@be-music/shared-utils/core';
 import { asLoadedBytes } from '../file-lookup.ts';
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
-import { normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
+import { listLR2PatternFiles, listLR2PatternFolder, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
 import { decodeText, parseRows } from '../csv.ts';
 import {
   appendDestinationKeyframe,
   clampColorByte,
   parseBarBodyKind,
   parseBarGraphMuki,
-  parseBarLampKind,
-  parseBarLevelKind,
-  parseBarRankKind,
-  parseBarRivalKind,
-  parseDestination,
   parseNowComboAlignment,
   parseNumberAlignment,
   parseSliderMuki,
@@ -20,20 +15,24 @@ import {
   parseTextAlignment,
   toNumber,
 } from './fields.ts';
+import { readBeatorajaChartCommand } from './beatoraja-charts.ts';
+import { readBeatorajaCommand } from './beatoraja-commands.ts';
+import { parseBeatorajaDigitColumns, parseBeatorajaGauge } from './beatoraja-dialect.ts';
+import { indexedSlot } from './parse-context.ts';
 import type {
   BarBodySourceEntry,
-  BarLampSourceEntry,
-  BarLevelSourceEntry,
-  BarRankSourceEntry,
-  BarRivalSourceEntry,
+  DigitsSourceEntry,
+  IndexedSlot,
   ParseContext,
+  PerJudgeRegion,
+  SourceRect,
 } from './parse-context.ts';
-import type { LR2Skin } from './types.ts';
+import { LR2_OP } from '../ids/ops.ts';
+import type { LR2DestinationRect, LR2Skin } from './types.ts';
 
 interface ConditionalFrame {
   active: boolean;
   anyMatched: boolean;
-  parentActive: boolean;
 }
 
 const NOTE_COMMANDS: Record<string, keyof LR2Skin['notes']> = {
@@ -74,36 +73,79 @@ const NOTE_COMMANDS: Record<string, keyof LR2Skin['notes']> = {
   '#SRC_POTION': 'potion',
 };
 
+/**
+ * Commands only beatoraja's reader of LR2 skins knows. A skin that uses one was written for beatoraja, which reads some
+ * shared columns in its own way (see `applyBeatorajaDialect`).
+ */
+const BEATORAJA_COMMANDS: ReadonlySet<string> = new Set([
+  '#STRETCH',
+  '#IMAGESET',
+  '#SRC_IMAGESET',
+  '#CUSTOMOFFSET',
+  '#CUSTOMOPTION_ADDITION_SETTING',
+  '#SRC_SLIDER_REFNUMBER',
+  '#SRC_BARGRAPH_REFNUMBER',
+  '#SRC_NOTECHART_1P',
+  '#SRC_NOTECHART',
+  '#SRC_BPMCHART',
+  '#SRC_TIMING_1P',
+  '#SRC_TIMINGCHART_1P',
+  '#SRC_HIDDEN',
+  '#SRC_LIFT',
+  '#SRC_GROOVEGAUGE_EX',
+  '#SRC_NOWJUDGE_3P',
+  '#SRC_NOWCOMBO_3P',
+  '#SRC_BAR_LABEL',
+  '#SRC_BAR_TROPHY',
+  '#SRC_BAR_GRAPH',
+  '#DST_NOTE2',
+  '#DST_NOTE_EXPANSION_RATE',
+  '#DST_PM_CHARA_1P',
+  '#DST_PM_CHARA_2P',
+  '#DST_PM_CHARA_ANIMATION',
+  '#SRC_PM_CHARA_IMAGE',
+  '#JUDGETIMER',
+  '#FINISHMARGIN',
+]);
+
+/**
+ * Reads one file of a skin into `context`, following its `#INCLUDE`s. `including` holds the files being read right now,
+ * so that a file which includes itself ends; LR2 reads a file again each time a skin includes it.
+ */
 export function readLR2Path(
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
   path: string,
   context: ParseContext,
-  visited: Set<string>,
+  including: ReadonlySet<string> = new Set(),
 ): void {
-  if (visited.has(path)) {
+  if (including.has(path)) {
     return;
   }
-  visited.add(path);
   // `.lr2skin` / `.csv` files are CSV text, never audio, so the map entry is always a `Uint8Array` here.
   // `asLoadedBytes` narrows the union type without any runtime cost.
   const bytes = asLoadedBytes(sourceFiles.get(path));
   if (!bytes) {
     return;
   }
+  const files: ReadonlySet<string> = new Set([...including, path]);
 
   const ifStack: ConditionalFrame[] = [];
-  const isActive = (): boolean => ifStack.every((frame) => frame.active);
+  // Only the innermost block counts in LR2 (OpenLR2 `ReadSkin`), and beatoraja knows no other. Skins lean on it: they set
+  // one `#IF` after another without an `#ENDIF`, so a later one holds where an earlier one did not.
+  const isActive = (): boolean => ifStack.at(-1)?.active ?? true;
 
   for (const row of parseRows(decodeText(bytes))) {
     const command = row[0]?.toUpperCase();
     if (!command) {
       continue;
     }
+    if (BEATORAJA_COMMANDS.has(command)) {
+      context.dialect = 'beatoraja';
+    }
 
     if (command === '#IF') {
-      const parentActive = isActive();
-      const matched = parentActive && evaluateOps(row.slice(1), context.trueOps);
-      ifStack.push({ active: matched, anyMatched: matched, parentActive });
+      const matched = evaluateOps(row.slice(1), context);
+      ifStack.push({ active: matched, anyMatched: matched });
       continue;
     }
     if (command === '#ELSEIF') {
@@ -111,10 +153,10 @@ export function readLR2Path(
       if (!top) {
         continue;
       }
-      if (top.anyMatched || !top.parentActive) {
+      if (top.anyMatched) {
         top.active = false;
       } else {
-        const matched = evaluateOps(row.slice(1), context.trueOps);
+        const matched = evaluateOps(row.slice(1), context);
         top.active = matched;
         top.anyMatched = matched;
       }
@@ -125,7 +167,7 @@ export function readLR2Path(
       if (!top) {
         continue;
       }
-      top.active = !top.anyMatched && top.parentActive;
+      top.active = !top.anyMatched;
       top.anyMatched = true;
       continue;
     }
@@ -145,14 +187,20 @@ export function readLR2Path(
       registerCustomOption(context, row);
       continue;
     }
-    if (command === '#CUSTOMFILE') {
+    if (command === '#CUSTOMFILE' || command === '#CUSTOMFOLDER') {
       registerCustomFile(context, sourceFiles, dirname(path), row);
       continue;
     }
     // Each reader handles its own commands and reports whether it did; any other command is ignored.
-    if (readHeaderCommand(sourceFiles, path, context, visited, command, row)) continue;
+    if (context.dialect === 'beatoraja') {
+      const expandPath = (rawPath: string): string => expandCustomFile(context, sourceFiles, dirname(path), rawPath);
+      if (readBeatorajaCommand(context, command, row, expandPath)) continue;
+      if (readBeatorajaChartCommand(context, command, row)) continue;
+    }
+    if (readHeaderCommand(sourceFiles, path, context, files, command, row)) continue;
     if (readImageCommand(context, command, row)) continue;
     if (readWidgetCommand(context, command, row)) continue;
+    if (readBeatorajaChartCommand(context, command, row)) continue;
     readSelectBarCommand(context, command, row);
   }
 }
@@ -162,12 +210,20 @@ function readHeaderCommand(
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
   path: string,
   context: ParseContext,
-  visited: Set<string>,
+  files: ReadonlySet<string>,
   command: string,
   row: string[],
 ): boolean {
   if (command === '#INFORMATION') {
     context.name = row[2] || context.name;
+    // OpenLR2 takes the screen's size from the 6th and 7th columns when both are given, at least 640 × 480.
+    const width = Math.trunc(toNumber(row[6], 0));
+    const height = Math.trunc(toNumber(row[7], 0));
+    if (width !== 0 && height !== 0) {
+      context.width = Math.max(width, 640);
+      context.height = Math.max(height, 480);
+      context.explicitResolution = true;
+    }
   } else if (command === '#RESOLUTION') {
     // beatoraja's LR2 dialect uses 0=SD, 1=HD, 2=FHD, 3=UHD. Also retain the explicit width,height form.
     const indexedSizes = [
@@ -185,10 +241,14 @@ function readHeaderCommand(
       context.height = height;
       context.explicitResolution = true;
     }
-  } else if (command === '#IMAGE') {
-    const normalized = normalizeLR2Path(row[1] ?? '');
-    const expanded = context.customFileLookup.get(normalized.toLowerCase()) ?? normalized;
-    context.imagePaths.push(expanded);
+  } else if (command.startsWith('#IMAGE') && command !== '#IMAGESET') {
+    // LR2 compares only the command's first letters, and skins rely on it: `#IMAGEdummy,...` takes an image slot without
+    // naming a picture.
+    context.imagePaths.push(
+      command === '#IMAGE' ? expandCustomFile(context, sourceFiles, dirname(path), row[1] ?? '') : 'CONTINUE',
+    );
+  } else if (command === '#HELPFILE') {
+    if (context.helpFiles.length < 10) context.helpFiles.push(row[1] ?? '');
   } else if (command === '#LR2FONT') {
     // `#LR2FONT,relativePath[,1=force-bitmap]` is the **bitmap
     // font** registry. It's indexed independently from the
@@ -209,9 +269,7 @@ function readHeaderCommand(
     // theme — its `select.csv` uses `font=4` for the PLAY
     // OPTION text expecting `#LR2FONT[4]` (= optionfont) to
     // render the value, not the 5th global declaration.
-    const normalized = normalizeLR2Path(row[1] ?? '');
-    const expanded =
-      normalized.length > 0 ? (context.customFileLookup.get(normalized.toLowerCase()) ?? normalized) : '';
+    const expanded = expandCustomFile(context, sourceFiles, dirname(path), row[1] ?? '');
     // Resolve against the actual dropped tree, including DXA entries flattened by the theme loader.
     // Standalone distributions can omit the LR2files/Theme prefix used by their CSV declarations.
     context.lr2FontPaths.push(
@@ -220,12 +278,17 @@ function readHeaderCommand(
         : expanded,
     );
   } else if (command === '#FONT') {
-    // `#FONT,size,thick,style,name` — system-font fallback registry. See the `#LR2FONT` block above for the per-kind
-    // indexing rationale. LR2 ignores the name and uses the user's SET UP option, so we only capture the size for our
-    // render-time text-style decision.
-    const size = Math.max(1, Math.trunc(toNumber(row[1], 12)));
-    context.systemFontSizes.push(size);
-  } else if (command === '#TRANSCOLOR') {
+    // `#FONT,size,thickness,type,name` — system-font fallback registry. See the `#LR2FONT` block above for the per-kind
+    // indexing rationale. LR2 ignores the name and uses the user's SET UP option. The thickness is 0-9; types 1 and 3
+    // draw an edge.
+    const thickness = Math.trunc(toNumber(row[2], 0));
+    const type = Math.trunc(toNumber(row[3], 0));
+    context.systemFonts.push({
+      size: Math.max(1, Math.trunc(toNumber(row[1], 12))),
+      weight: thickness >= 1 && thickness <= 9 ? thickness * 100 : undefined,
+      edged: type === 1 || type === 3,
+    });
+  } else if (command === '#TRANSCOLOR' || command === '#TRANSCLOLR' || command === '#TRANSCLOLOR') {
     const r = clampColorByte(toNumber(row[1], 0));
     const g = clampColorByte(toNumber(row[2], 0));
     const b = clampColorByte(toNumber(row[3], 0));
@@ -248,11 +311,15 @@ function readHeaderCommand(
         break;
       case '#STARTINPUT':
         context.timing.startInput = ms;
+        if (row[2]) context.timing.startInputRank = Math.max(0, Math.trunc(toNumber(row[2], 0)));
+        if (row[3]) context.timing.startInputUpdate = Math.max(0, Math.trunc(toNumber(row[3], 0)));
         break;
       case '#FADEOUT':
         context.timing.fadeOut = ms;
         break;
       case '#CLOSE':
+      case '#SKIP':
+        // LR2 reads `#SKIP` into the same value.
         context.timing.close = ms;
         break;
       case '#LOADSTART':
@@ -264,51 +331,48 @@ function readHeaderCommand(
       case '#PLAYSTART':
         context.timing.playStart = ms;
         break;
-      case '#SKIP':
-        context.timing.skip = ms;
-        break;
     }
   } else if (command === '#SETOPTION') {
-    // `#SETOPTION,opCode` — overrides a CUSTOMOPTION's default by marking that op true at parse time. LR2 uses this
-    // to lock a skin into a specific branch even when the user hasn't selected the matching option (e.g. force the
-    // wide-lane layout when the skin author wants it as the default).
+    // `#SETOPTION,op,value` turns an op on or off for the rest of the skin and for its scene.
     const op = Math.trunc(toNumber(row[1], 0));
-    if (op > 0) {
-      context.trueOps.add(op);
-    } else if (op < 0) {
-      context.trueOps.delete(-op);
+    if (op > 0 && op < 1000) {
+      context.ownOps.add(op);
+      if (toNumber(row[2], 0) !== 0) {
+        context.trueOps.add(op);
+      } else {
+        context.trueOps.delete(op);
+      }
     }
-  } else if (command === '#SCRATCH') {
-    // `#SCRATCH,1P,2P` — flag (0/1) per side for "has scratch lane".
-    context.scratchFlip.scratch1P = Math.max(0, Math.trunc(toNumber(row[1], 0)));
-    context.scratchFlip.scratch2P = Math.max(0, Math.trunc(toNumber(row[2], 0)));
+  } else if (command === '#SCRATCHSIDE') {
+    // `#SCRATCHSIDE,1P,2P` — 1 when that side's scratch lane stands on the right.
+    context.scratchFlip.scratchSide1P = toNumber(row[1], 0) === 1 ? 1 : 0;
+    context.scratchFlip.scratchSide2P = toNumber(row[2], 0) === 1 ? 1 : 0;
   } else if (command === '#FLIPSIDE') {
-    // Marker — the skin declares itself flippable.
+    // Applied once the whole skin is read (`applyFlipSide`).
     context.scratchFlip.flipSide = true;
-  } else if (command === '#FLIPRESULT') {
-    // Flip should persist into the result scene.
-    context.scratchFlip.flipResult = true;
-  } else if (command === '#DISABLEFLIP') {
-    // Skin opts out of flip. Mutually exclusive with `#FLIPSIDE`, but we honor whichever directive appears latest.
-    context.scratchFlip.disableFlip = true;
+  } else if (command === '#FLIPRESULT' || command === '#DISABLEFLIP') {
+    // The last of the two decides, and they set the ops a skin's own `#IF` can read.
+    const flip = command === '#FLIPRESULT';
+    context.scratchFlip.flipResult = flip;
+    context.ownOps.add(LR2_OP.RESULT_FLIP_OFF).add(LR2_OP.RESULT_FLIP_ON);
+    context.trueOps.delete(flip ? LR2_OP.RESULT_FLIP_OFF : LR2_OP.RESULT_FLIP_ON);
+    context.trueOps.add(flip ? LR2_OP.RESULT_FLIP_ON : LR2_OP.RESULT_FLIP_OFF);
+  } else if (command === '#NOBGA') {
+    context.noBGA = true;
   } else if (command === '#RELOADBANNER') {
     // Banner reloads on cursor move (BACKBMP / BANNER refresh). We always reload anyway, so this just records the
     // intent.
     context.scratchFlip.reloadBanner = true;
   } else if (command === '#INCLUDE') {
-    // `#INCLUDE` honors `#CUSTOMFILE` wildcard substitutions the same way `#IMAGE` / `#LR2FONT` do. LITONE4's
-    // `Select/select.lr2skin` declares `#CUSTOMFILE,全体色,...¥Select¥csv¥*.csv,blue,` then `#INCLUDE,...¥Select¥csv¥*.csv,`
-    // — without the customFileLookup pre-check the wildcard reaches `resolveLR2IncludePath` literally and the
-    // include resolves to nothing (no file in the bundle matches `*.csv` directly). Symptom was an empty select
-    // skin (`images.length === 0`, `barLayout.slots === 0`) which fell back to the default-family chrome.
-    // Pre-expansion lets the resolver see the real path (`Select/csv/blue.csv`) and the rest of the CSV walk
-    // proceeds normally. Falls through to the regular include resolution when the pattern isn't a customFile
-    // wildcard (= every LR2 theme that pre-dates LITONE4's wildcard-include trick).
-    const rawInclude = row[1] ?? '';
-    const customExpanded = context.customFileLookup.get(normalizeLR2Path(rawInclude).toLowerCase());
-    const includePath = customExpanded ?? resolveLR2IncludePath(sourceFiles, dirname(path), rawInclude);
+    // `#INCLUDE` honors `#CUSTOMFILE` substitutions the same way `#IMAGE` / `#LR2FONT` do: LITONE4's select skin picks
+    // its whole layout through `#INCLUDE,...¥Select¥csv¥*.csv`.
+    const includePath = resolveLR2IncludePath(
+      sourceFiles,
+      dirname(path),
+      expandCustomFile(context, sourceFiles, dirname(path), row[1] ?? ''),
+    );
     if (includePath) {
-      readLR2Path(sourceFiles, includePath, context, visited);
+      readLR2Path(sourceFiles, includePath, context, files);
     }
   } else {
     return false;
@@ -319,39 +383,25 @@ function readHeaderCommand(
 /** Images, judgments, numbers, the gauge, combo, judge lines, lines and the BGA. */
 function readImageCommand(context: ParseContext, command: string, row: string[]): boolean {
   if (command === '#SRC_IMAGE') {
-    context.imageSources.push(parseSource(row, context));
+    context.imageSources.push(parseSource(row));
     context.imageDstGroups.push([]);
   } else if (command === '#DST_IMAGE') {
     const group = context.imageDstGroups.at(-1);
     if (group) {
       appendDestinationKeyframe(group, row, context);
     }
-  } else if (command === '#SRC_NOWJUDGE_1P') {
-    const id = toNumber(row[1], 0);
-    if (context.nowJudge1PSources[id] === undefined) {
-      context.nowJudge1PSources[id] = parseSource(row, context);
-    }
-  } else if (command === '#DST_NOWJUDGE_1P') {
-    const id = toNumber(row[1], 0);
-    const group = context.nowJudge1PDstGroups[id] ?? [];
-    appendDestinationKeyframe(group, row, context);
-    context.nowJudge1PDstGroups[id] = group;
-  } else if (command === '#SRC_NOWJUDGE_2P') {
-    const id = toNumber(row[1], 0);
-    if (context.nowJudge2PSources[id] === undefined) {
-      context.nowJudge2PSources[id] = parseSource(row, context);
-    }
-  } else if (command === '#DST_NOWJUDGE_2P') {
-    const id = toNumber(row[1], 0);
-    const group = context.nowJudge2PDstGroups[id] ?? [];
-    appendDestinationKeyframe(group, row, context);
-    context.nowJudge2PDstGroups[id] = group;
+  } else if (/^#SRC_NOWJUDGE_[123]P$/.test(command)) {
+    // #SRC_NOWJUDGE_*,index,gr,x,y,w,h,divx,divy,cycle,timer,noshift
+    setSlotSource(context.nowJudges[judgeRegionOf(command)], row, JUDGE_SLOT_COUNT, {
+      source: parseSource(row),
+      noShift: toNumber(row[11], 0) !== 0,
+    });
+  } else if (/^#DST_NOWJUDGE_[123]P$/.test(command)) {
+    addSlotDestination(context, context.nowJudges[judgeRegionOf(command)], row, JUDGE_SLOT_COUNT);
   } else if (command === '#SRC_NUMBER') {
     context.numberSources.push({
-      source: parseSource(row, context),
+      ...parseDigitsSource(row, parseNumberAlignment),
       num: toNumber(row[11], 0),
-      alignment: parseNumberAlignment(row[12]),
-      padding: Math.max(0, Math.trunc(toNumber(row[13], 0))),
     });
     context.numberDstGroups.push([]);
   } else if (command === '#DST_NUMBER') {
@@ -359,61 +409,42 @@ function readImageCommand(context: ParseContext, command: string, row: string[])
     if (group) {
       appendDestinationKeyframe(group, row, context);
     }
-  } else if (command === '#SRC_GROOVEGAUGE') {
-    context.grooveGaugeSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-      addX: toNumber(row[11], 0),
-      addY: toNumber(row[12], 0),
-    });
-    context.grooveGaugeDstGroups.push([]);
+  } else if (command === '#SRC_GROOVEGAUGE' || command === '#SRC_GROOVEGAUGE_EX') {
+    const source = parseSource(row);
+    const ex = command === '#SRC_GROOVEGAUGE_EX';
+    context.beatorajaGauges.push(parseBeatorajaGauge(row, source, ex));
+    // LR2 keeps one gauge per player, and does not know the `_EX` form.
+    if (!ex) {
+      setSlotSource(context.grooveGauges, row, 2, {
+        source,
+        addX: toNumber(row[11], 0),
+        addY: toNumber(row[12], 0),
+      });
+    }
   } else if (command === '#DST_GROOVEGAUGE') {
-    const group = context.grooveGaugeDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
-  } else if (command === '#SRC_NOWCOMBO_1P' || command === '#SRC_NOWCOMBO_2P') {
+    const gauge = context.beatorajaGauges.at(-1);
+    if (gauge) appendDestinationKeyframe(gauge.destinations, row, context);
+    addSlotDestination(context, context.grooveGauges, row, 2);
+  } else if (/^#SRC_NOWCOMBO_[123]P$/.test(command)) {
     // #SRC_NOWCOMBO_*,index,gr,x,y,w,h,divx,divy,cycle,timer,(null),align,keta
-    context.nowComboSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-      alignment: parseNowComboAlignment(row[12]),
-      padding: Math.max(0, Math.trunc(toNumber(row[13], 0))),
-      side: command === '#SRC_NOWCOMBO_1P' ? '1P' : '2P',
-    });
-    context.nowComboDstGroups.push([]);
-  } else if (command === '#DST_NOWCOMBO_1P' || command === '#DST_NOWCOMBO_2P') {
-    // The DST attaches to the most recent SRC entry — we don't re-check the side here because the SRC ordering
-    // already pinned it: a `#DST_NOWCOMBO_1P` after a `#SRC_NOWCOMBO_2P` would be a malformed skin and is handled by
-    // the same permissive "extend the last group" semantics LR2 itself uses.
-    const group = context.nowComboDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
+    setSlotSource(
+      context.nowCombos[judgeRegionOf(command)],
+      row,
+      JUDGE_SLOT_COUNT,
+      parseDigitsSource(row, parseNowComboAlignment),
+    );
+  } else if (/^#DST_NOWCOMBO_[123]P$/.test(command)) {
+    addSlotDestination(context, context.nowCombos[judgeRegionOf(command)], row, JUDGE_SLOT_COUNT);
   } else if (command === '#SRC_JUDGELINE') {
     // #SRC_JUDGELINE,index,gr,x,y,w,h,divx,divy,cycle,timer,op1,op2,op3
-    context.judgeLineSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-    });
-    context.judgeLineDstGroups.push([]);
+    setSlotSource(context.judgeLines, row, 2, parseSource(row));
   } else if (command === '#DST_JUDGELINE') {
-    const group = context.judgeLineDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
+    addSlotDestination(context, context.judgeLines, row, 2);
   } else if (command === '#SRC_LINE') {
     // #SRC_LINE,index,gr,x,y,w,h,divx,divy,cycle,timer,op1,op2,op3
-    context.measureLineSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-    });
-    context.measureLineDstGroups.push([]);
+    setSlotSource(context.measureLines, row, 2, parseSource(row));
   } else if (command === '#DST_LINE') {
-    const group = context.measureLineDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
+    addSlotDestination(context, context.measureLines, row, 2);
   } else if (command === '#SRC_BGA') {
     // #SRC_BGA,(NULL),(NULL),…(unused),nobase,nolayer,nopoor Columns 11/12/13 are the per-DST suppression flags;
     // everything before them is a placeholder kept for SRC-row format symmetry.
@@ -445,8 +476,6 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       edit: Math.max(0, Math.trunc(toNumber(row[5], 0))),
       // `panel` may legitimately be negative (-1 = "only when no panel open") so we keep the sign.
       panel: Math.trunc(toNumber(row[6], 0)),
-      // TEXT bypasses `parseSource` (no SourceRect) so stamp the CSV-stream order on the entry directly.
-      declarationOrder: context.nextDeclarationOrder++,
     });
     context.textDstGroups.push([]);
   } else if (command === '#DST_TEXT') {
@@ -457,7 +486,7 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
   } else if (command === '#SRC_BARGRAPH') {
     // #SRC_BARGRAPH,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,type,muki
     context.bargraphSources.push({
-      source: parseSource(row, context),
+      source: parseSource(row),
       type: Math.max(0, Math.trunc(toNumber(row[11], 0))),
       muki: parseBarGraphMuki(row[12]),
     });
@@ -468,13 +497,13 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       appendDestinationKeyframe(group, row, context);
     }
   } else if (command === '#SRC_SLIDER') {
-    // #SRC_SLIDER,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,muki,range,type,disable `parseSource` already stamps
-    // `source.declarationOrder` for the z-order stratification — no need for a second counter on the entry itself.
+    // #SRC_SLIDER,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,muki,range,type,disable
     context.sliderSources.push({
-      source: parseSource(row, context),
+      source: parseSource(row),
       muki: parseSliderMuki(row[11]),
       range: Math.max(0, Math.trunc(toNumber(row[12], 0))),
       type: Math.max(0, Math.trunc(toNumber(row[13], 0))),
+      disabled: Math.trunc(toNumber(row[14], 0)) !== 0,
     });
     context.sliderDstGroups.push([]);
   } else if (command === '#DST_SLIDER') {
@@ -483,63 +512,26 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       appendDestinationKeyframe(group, row, context);
     }
   } else if (command === '#SRC_GAUGECHART_1P' || command === '#SRC_GAUGECHART_2P') {
-    // #SRC_GAUGECHART_*,index,gr,x,y,w,h,divx,divy,cycle,timer,field_w,field_h,start,end The LR2 spec puts `index` at
-    // row[1] (where #SRC_IMAGE has the `(NULL)` placeholder), and the per-chart-area / animation fields at
-    // row[11..14]. `parseSource` already reads gr/x/y/w/h/ /divx/divy/cycle/timer from row[2..10] which aligns; we
-    // only need to pull the chart-specific extras separately.
-    context.gaugeChartSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-      fieldWidth: Math.max(0, Math.trunc(toNumber(row[11], 0))),
-      fieldHeight: Math.max(0, Math.trunc(toNumber(row[12], 0))),
-      start: Math.max(0, Math.trunc(toNumber(row[13], 0))),
-      end: Math.max(0, Math.trunc(toNumber(row[14], 0))),
-      side: command === '#SRC_GAUGECHART_2P' ? '2P' : '1P',
-    });
-    context.gaugeChartDstGroups.push([]);
+    // #SRC_GAUGECHART_*,index,gr,x,y,w,h,divx,divy,cycle,timer,field_w,field_h,start,end
+    setSlotSource(context.gaugeCharts[playerOf(command)], row, 2, parseChartSource(row));
   } else if (command === '#DST_GAUGECHART_1P' || command === '#DST_GAUGECHART_2P') {
-    // The DST keyframe attaches to the most-recently-pushed SRC of the matching side. The LR2 default skins
-    // interleave 1P / 2P SRC + DST so "last SRC of this side" picks the right group.
-    const targetSide = command === '#DST_GAUGECHART_2P' ? '2P' : '1P';
-    let lastSideIndex = -1;
-    for (let index = context.gaugeChartSources.length - 1; index >= 0; index -= 1) {
-      if (context.gaugeChartSources[index]!.side === targetSide) {
-        lastSideIndex = index;
-        break;
-      }
-    }
-    if (lastSideIndex >= 0) {
-      const group = context.gaugeChartDstGroups[lastSideIndex];
-      if (group) {
-        appendDestinationKeyframe(group, row, context);
-      }
-    }
+    addSlotDestination(context, context.gaugeCharts[playerOf(command)], row, 2);
   } else if (command === '#SRC_SCORECHART') {
     // Same layout as `#SRC_GAUGECHART_*` minus the side dimension (the spec uses `index` for current/best/target
     // instead).
-    context.scoreChartSources.push({
-      source: parseSource(row, context),
-      index: Math.max(0, Math.trunc(toNumber(row[1], 0))),
-      fieldWidth: Math.max(0, Math.trunc(toNumber(row[11], 0))),
-      fieldHeight: Math.max(0, Math.trunc(toNumber(row[12], 0))),
-      start: Math.max(0, Math.trunc(toNumber(row[13], 0))),
-      end: Math.max(0, Math.trunc(toNumber(row[14], 0))),
-    });
-    context.scoreChartDstGroups.push([]);
+    setSlotSource(context.scoreCharts, row, 3, parseChartSource(row));
   } else if (command === '#DST_SCORECHART') {
-    const group = context.scoreChartDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
+    addSlotDestination(context, context.scoreCharts, row, 3);
   } else if (command === '#SRC_BUTTON') {
-    // #SRC_BUTTON,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,type,click,panel,plusonly `plusonly` is optional in the LR2
-    // spec — `toNumber(..., 0)` keeps it at 0 (= both directions allowed) when the column is missing.
+    // #SRC_BUTTON,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,type,click,panel,plusonly(,length) `plusonly` is optional in
+    // the LR2 spec: a missing column is 0, both directions. `length` is beatoraja's.
     context.buttonSources.push({
-      source: parseSource(row, context),
+      source: parseSource(row),
       type: Math.max(0, Math.trunc(toNumber(row[11], 0))),
       click: Math.max(0, Math.trunc(toNumber(row[12], 0))),
       panel: Math.trunc(toNumber(row[13], 0)),
       plusOnly: Math.trunc(toNumber(row[14], 0)),
+      length: Math.max(0, Math.trunc(toNumber(row[15], 0))),
     });
     context.buttonDstGroups.push([]);
   } else if (command === '#DST_BUTTON') {
@@ -550,7 +542,7 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
   } else if (command === '#SRC_ONMOUSE') {
     // #SRC_ONMOUSE,(NULL),gr,x,y,w,h,divx,divy,cycle,timer,panel,x2,y2,w2,h2
     context.onMouseSources.push({
-      source: parseSource(row, context),
+      source: parseSource(row),
       panel: Math.trunc(toNumber(row[11], 0)),
       hitOffsetX: Math.trunc(toNumber(row[12], 0)),
       hitOffsetY: Math.trunc(toNumber(row[13], 0)),
@@ -564,26 +556,32 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       appendDestinationKeyframe(group, row, context);
     }
   } else if (command === '#SRC_README') {
-    // #SRC_README,(NULL),font,(NULL),(NULL),kankaku
-    context.readmeSources.push({
+    // #SRC_README,index,font,(NULL),(NULL),kankaku
+    setSlotSource(context.readmes, row, 2, {
       font: Math.max(0, Math.trunc(toNumber(row[2], 0))),
       lineSpacing: Math.max(0, Math.trunc(toNumber(row[5], 0))),
     });
-    context.readmeDstGroups.push([]);
   } else if (command === '#DST_README') {
-    const group = context.readmeDstGroups.at(-1);
-    if (group) {
-      appendDestinationKeyframe(group, row, context);
-    }
+    addSlotDestination(context, context.readmes, row, 2);
   } else if (command in NOTE_COMMANDS) {
     const kind = NOTE_COMMANDS[command]!;
     const lane = toNumber(row[1], 0);
     const sources = context.noteSources.get(kind) ?? [];
-    sources[lane] = parseSource(row, context);
+    sources[lane] = parseSource(row);
     context.noteSources.set(kind, sources);
   } else if (command === '#DST_NOTE') {
-    const lane = toNumber(row[1], 0);
-    context.laneRects[lane] = parseDestination(row);
+    // LR2 places a lane's notes by the first row.
+    const lane = Math.trunc(toNumber(row[1], 0));
+    if (lane >= 0 && context.laneRects[lane] === undefined) {
+      const group: LR2DestinationRect[] = [];
+      appendDestinationKeyframe(group, row, context);
+      const rect = group[0]!;
+      // beatoraja reads the offsets of the notes from the first lane it places.
+      const placed = context.laneRects.find((other) => other !== undefined);
+      if (placed?.offsets !== undefined) rect.offsets = placed.offsets;
+      context.laneRects[lane] = rect;
+      context.noteDeclarationOrder ??= context.destinationOrders.get(group);
+    }
   } else if (command === '#DST_POTION') {
     // KaleidBeat's potion: drawn in the lane `#DST_NOTE` places, as every note part is.
   } else {
@@ -596,7 +594,7 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
 function readSelectBarCommand(context: ParseContext, command: string, row: string[]): boolean {
   if (command === '#SRC_MOUSECURSOR') {
     // #SRC_MOUSECURSOR,(NULL),gr,x,y,w,h,divx,divy,cycle,timer
-    context.mouseCursorSources.push(parseSource(row, context));
+    context.mouseCursorSources.push(parseSource(row));
     context.mouseCursorDstGroups.push([]);
   } else if (command === '#DST_MOUSECURSOR') {
     const group = context.mouseCursorDstGroups.at(-1);
@@ -604,67 +602,46 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
       appendDestinationKeyframe(group, row, context);
     }
   } else if (command === '#SRC_BAR_FLASH') {
-    // Spec only allows one — last wins. Used as the focused-bar pulse / glow overlay; DST coordinates are relative to
-    // the focused bar's `BAR_BODY_ON` rect.
-    context.barFlashSource = parseSource(row, context);
+    // The focused-bar pulse / glow overlay; DST coordinates are relative to the focused bar's `BAR_BODY_ON` rect.
+    context.barFlash.source = parseSource(row);
   } else if (command === '#DST_BAR_FLASH') {
-    appendDestinationKeyframe(context.barFlashDst, row, context);
+    appendDestinationKeyframe(context.barFlash.destinations, row, context);
   } else if (command === '#SRC_BAR_RIVAL') {
-    // #SRC_BAR_RIVAL,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=WIN / 1=LOSE / 2=DRAW (3=NOT PLAYED is
-    // recommended omitted by the spec; we accept it but don't model it).
-    const kind = parseBarRivalKind(row[1]);
-    if (kind) {
-      const entry: BarRivalSourceEntry = { kind, source: parseSource(row, context) };
-      const existingIndex = context.barRivalSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barRivalSources[existingIndex] = entry;
-      } else {
-        context.barRivalSources.push(entry);
-      }
-    }
+    // #SRC_BAR_RIVAL,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=WIN / 1=LOSE / 2=DRAW / 3=NOT PLAYED
+    setSlotSource(context.barRivals, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_RIVAL') {
-    appendDestinationKeyframe(context.barRivalDst, row, context);
+    addSlotDestination(context, context.barRivals, row, BAR_PART_COUNT);
   } else if (command === '#SRC_BAR_MY_LAMP') {
-    // Rival-mode self lamp. Same kind enum as `#SRC_BAR_LAMP`.
-    const kind = parseBarLampKind(row[1]);
-    if (kind) {
-      const entry: BarLampSourceEntry = { kind, source: parseSource(row, context) };
-      const existingIndex = context.barMyLampSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barMyLampSources[existingIndex] = entry;
-      } else {
-        context.barMyLampSources.push(entry);
-      }
-    }
+    setSlotSource(context.barMyLamps, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_MY_LAMP') {
-    appendDestinationKeyframe(context.barMyLampDst, row, context);
+    addSlotDestination(context, context.barMyLamps, row, BAR_PART_COUNT);
   } else if (command === '#SRC_BAR_RIVAL_LAMP') {
-    // Rival-mode opponent lamp. Same kind enum.
-    const kind = parseBarLampKind(row[1]);
-    if (kind) {
-      const entry: BarLampSourceEntry = { kind, source: parseSource(row, context) };
-      const existingIndex = context.barRivalLampSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barRivalLampSources[existingIndex] = entry;
-      } else {
-        context.barRivalLampSources.push(entry);
-      }
-    }
+    setSlotSource(context.barRivalLamps, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_RIVAL_LAMP') {
-    appendDestinationKeyframe(context.barRivalLampDst, row, context);
+    addSlotDestination(context, context.barRivalLamps, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_LABEL') {
+    // #SRC_BAR_LABEL,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=LN / 1=#RANDOM / 2=mines / 3=CN / 4=HCN
+    setSlotSource(context.barLabels, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_LABEL') {
+    addSlotDestination(context, context.barLabels, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_TROPHY') {
+    // #SRC_BAR_TROPHY,index,gr,x,y,w,h,divx,divy,cycle,timer index 0=bronze / 1=silver / 2=gold
+    setSlotSource(context.barTrophies, row, BAR_PART_COUNT, parseSource(row));
+  } else if (command === '#DST_BAR_TROPHY') {
+    addSlotDestination(context, context.barTrophies, row, BAR_PART_COUNT);
+  } else if (command === '#SRC_BAR_GRAPH') {
+    // #SRC_BAR_GRAPH,type,gr,x,y,w,h,divx,divy,cycle,timer type 0=clear lamps, anything else=ranks
+    const distribution = Math.trunc(toNumber(row[1], 0)) === 0 ? 'lamp' : 'rank';
+    context.barGraph.source = { source: parseSource(row), distribution };
+  } else if (command === '#DST_BAR_GRAPH') {
+    appendDestinationKeyframe(context.barGraph.destinations, row, context);
   } else if (command === '#SRC_BAR_BODY') {
     // #SRC_BAR_BODY,kind,gr,x,y,w,h,divx,divy,cycle,timer
     const kind = parseBarBodyKind(row[1]);
     if (kind) {
-      // Stamp the FIRST `#SRC_BAR_BODY` we see — that's the anchor `LR2BarLayout.declarationOrder` ends up at, and
-      // every chrome element compared against it. Later bar-body declarations (e.g. inside an #IF branch overriding
-      // the kind) don't shift the anchor — the bar list as a whole is "declared" at its first slot.
-      if (context.barLayoutDeclarationOrder === undefined) {
-        context.barLayoutDeclarationOrder = context.nextDeclarationOrder++;
-      }
       // Last definition for a given kind wins, mirroring LR2's "later #IF branch overrides earlier" convention.
       const existingIndex = context.barBodySources.findIndex((entry) => entry.kind === kind);
-      const entry: BarBodySourceEntry = { kind, source: parseSource(row, context) };
+      const entry: BarBodySourceEntry = { kind, source: parseSource(row) };
       if (existingIndex >= 0) {
         context.barBodySources[existingIndex] = entry;
       } else {
@@ -684,66 +661,45 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
   } else if (command === '#BAR_CENTER') {
     context.barCenter = Math.max(0, Math.trunc(toNumber(row[1], 0)));
   } else if (command === '#BAR_AVAILABLE') {
-    context.barAvailable = Math.max(0, Math.trunc(toNumber(row[1], 0)));
+    // #BAR_AVAILABLE,from,to
+    context.barAvailable = {
+      from: Math.max(0, Math.trunc(toNumber(row[1], 0))),
+      to: Math.max(0, Math.trunc(toNumber(row[2], 0))),
+    };
   } else if (command === '#SRC_BAR_TITLE') {
-    // #SRC_BAR_TITLE,(NULL),font,(NULL)... — only the font index is meaningful; everything else is a placeholder kept
-    // for SRC-row format symmetry with #SRC_TEXT.
-    context.barTitleSource = { font: Math.max(0, Math.trunc(toNumber(row[2], 0))) };
+    // #SRC_BAR_TITLE,index,font,(NULL),align index 0 = a title / 1 = the title of a newly added chart /
+    // 2-10 = beatoraja's kinds of bar
+    setSlotSource(context.barTitles, row, BAR_PART_COUNT, {
+      font: Math.max(0, Math.trunc(toNumber(row[2], 0))),
+      alignment: parseTextAlignment(row[4]),
+    });
   } else if (command === '#DST_BAR_TITLE') {
-    appendDestinationKeyframe(context.barTitleDst, row, context);
+    addSlotDestination(context, context.barTitles, row, BAR_PART_COUNT);
   } else if (command === '#SRC_BAR_LEVEL') {
     // #SRC_BAR_LEVEL,index,gr,x,y,w,h,divx,divy,cycle,timer,(null),align,keta
-    const kind = parseBarLevelKind(row[1]);
-    if (kind) {
-      const entry: BarLevelSourceEntry = {
-        kind,
-        source: parseSource(row, context),
-        alignment: parseNumberAlignment(row[12]),
-        padding: Math.max(0, Math.trunc(toNumber(row[13], 0))),
-      };
-      const existingIndex = context.barLevelSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barLevelSources[existingIndex] = entry;
-      } else {
-        context.barLevelSources.push(entry);
-      }
-    }
+    setSlotSource(context.barLevels, row, BAR_PART_COUNT, parseDigitsSource(row, parseNumberAlignment));
   } else if (command === '#DST_BAR_LEVEL') {
-    appendDestinationKeyframe(context.barLevelDst, row, context);
+    addSlotDestination(context, context.barLevels, row, BAR_PART_COUNT);
   } else if (command === '#SRC_BAR_LAMP') {
     // #SRC_BAR_LAMP,index,gr,x,y,w,h,divx,divy,cycle,timer
-    const kind = parseBarLampKind(row[1]);
-    if (kind) {
-      const entry: BarLampSourceEntry = { kind, source: parseSource(row, context) };
-      const existingIndex = context.barLampSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barLampSources[existingIndex] = entry;
-      } else {
-        context.barLampSources.push(entry);
-      }
-    }
+    setSlotSource(context.barLamps, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_LAMP') {
-    appendDestinationKeyframe(context.barLampDst, row, context);
+    addSlotDestination(context, context.barLamps, row, BAR_PART_COUNT);
   } else if (command === '#SRC_BAR_RANK') {
     // #SRC_BAR_RANK,index,gr,x,y,w,h,divx,divy,cycle,timer
-    const kind = parseBarRankKind(row[1]);
-    if (kind) {
-      const entry: BarRankSourceEntry = { kind, source: parseSource(row, context) };
-      const existingIndex = context.barRankSources.findIndex((existing) => existing.kind === kind);
-      if (existingIndex >= 0) {
-        context.barRankSources[existingIndex] = entry;
-      } else {
-        context.barRankSources.push(entry);
-      }
-    }
+    setSlotSource(context.barRanks, row, BAR_PART_COUNT, parseSource(row));
   } else if (command === '#DST_BAR_RANK') {
-    appendDestinationKeyframe(context.barRankDst, row, context);
+    addSlotDestination(context, context.barRanks, row, BAR_PART_COUNT);
   } else {
     return false;
   }
   return true;
 }
 
+/**
+ * `#CUSTOMOPTION,name,op,label,...`: choice `n` holds op `op + n`. The player's pick holds, or the first choice when
+ * nothing is picked or the pick is not among them (LR2 checks the saved op the same way).
+ */
 function registerCustomOption(context: ParseContext, row: string[]): void {
   const name = (row[1] ?? '').trim();
   const defaultOp = toNumber(row[2], 0);
@@ -751,10 +707,16 @@ function registerCustomOption(context: ParseContext, row: string[]): void {
   if (!name || defaultOp <= 0 || labels.length === 0) {
     return;
   }
-  context.customOptions.push({ name, defaultOp, numChoices: labels.length });
-  context.trueOps.add(defaultOp);
+  const picked = context.config.options?.[name];
+  const op = picked !== undefined && picked >= defaultOp && picked < defaultOp + labels.length ? picked : defaultOp;
+  context.customOptions.push({ name, defaultOp, numChoices: labels.length, labels, op });
+  context.trueOps.add(op);
 }
 
+/** What a `#CUSTOMFILE` holds, as the player's pick or as the skin's default, for another file at each screen start. */
+export const LR2_RANDOM_FILE = 'RANDOM';
+
+/** `#CUSTOMFILE,name,pattern,default` and `#CUSTOMFOLDER`, which stands for a folder inside a longer path. */
 function registerCustomFile(
   context: ParseContext,
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
@@ -762,32 +724,166 @@ function registerCustomFile(
   row: string[],
 ): void {
   const name = (row[1] ?? '').trim();
-  const pattern = (row[2] ?? '').trim();
-  const defaultName = (row[3] ?? '').trim();
-  if (!name || !pattern || !defaultName) {
+  const declared = normalizeLR2Path((row[2] ?? '').trim());
+  const pattern = dropPatternTag(declared);
+  const value = (row[3] ?? '').trim();
+  if (!name || !pattern || !value) {
     return;
   }
-  const expanded = pattern.replaceAll('*', defaultName);
-  const resolvedPath = resolveLR2IncludePath(sourceFiles, baseDirectory, expanded);
-  if (resolvedPath) {
-    context.customFiles.push({ name, path: resolvedPath });
-    context.customFileLookup.set(normalizeLR2Path(pattern).toLowerCase(), resolvedPath);
+  const files = pattern.endsWith('*')
+    ? listLR2PatternFolder(sourceFiles, pattern)
+    : listLR2PatternFiles(sourceFiles, pattern);
+  const named = (wanted: string | undefined) => (wanted === undefined ? undefined : findCustomFile(files, wanted));
+  // LR2 lists no choice of a `#CUSTOMFOLDER` for the player.
+  const choices = row[0]?.trim().toUpperCase() === '#CUSTOMFOLDER' ? [] : files.map((file) => file.value);
+  const picked = choices.length > 0 ? context.config.files?.[name] : undefined;
+  // A pick that is gone falls back to the skin's default, as in LR2.
+  const wanted = picked === LR2_RANDOM_FILE || named(picked) !== undefined ? picked! : value;
+  const random = choices.length > 0 && wanted.toUpperCase() === LR2_RANDOM_FILE && named(wanted) === undefined;
+  // A default that is not among the choices (a renamed file) shows nothing in LR2 until the player picks one. Be-Music
+  // takes the first.
+  const choice = random ? files[context.pickRandomFile(name, choices)] : (named(wanted) ?? files[0]);
+  if (choice !== undefined) {
+    context.customFiles.push({ name, path: choice.path, choices, value: choice.value, random });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), ...choice });
+    return;
+  }
+  const expanded = pattern.replaceAll('*', value);
+  const path = resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? resolveFolder(sourceFiles, expanded);
+  if (path !== undefined) {
+    context.customFiles.push({ name, path, choices, value, random: false });
+    context.customFileEntries.push({ pattern: declared.toLowerCase(), value, path });
   }
 }
 
-function evaluateOps(values: string[], trueOps: ReadonlySet<number>): boolean {
-  for (const value of values) {
-    const op = toNumber(value, 0);
-    if (op === 0) {
-      continue;
-    }
-    if (op > 0) {
-      if (!trueOps.has(op)) {
-        return false;
+/** The file or folder `wanted` names, with or without its extension: LR2 names a file up to its first `.`. */
+function findCustomFile<T extends { readonly value: string }>(files: readonly T[], wanted: string): T | undefined {
+  const lower = wanted.toLowerCase();
+  return (
+    files.find((file) => file.value.toLowerCase() === lower) ??
+    files.find((file) => file.value.toLowerCase().replace(/\.[^.]*$/u, '') === lower)
+  );
+}
+
+/** The folder in the dropped tree that a path written from LR2's own folder names, or `undefined` when it has no file. */
+function resolveFolder(files: ReadonlyMap<string, LR2SkinFileEntry>, path: string): string | undefined {
+  for (let suffix = path.toLowerCase(); suffix; suffix = suffix.slice(suffix.indexOf('/') + 1)) {
+    for (const key of files.keys()) {
+      const lowerKey = `/${key.toLowerCase()}`;
+      const index = lowerKey.indexOf(`/${suffix}/`);
+      if (index >= 0) {
+        return key.slice(0, index + suffix.length);
       }
-    } else if (trueOps.has(-op)) {
-      return false;
     }
+    if (!suffix.includes('/')) {
+      break;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Puts the choice of a `#CUSTOMFILE` into a path that starts with its pattern. LR2 takes the first one that fits and
+ * keeps what follows the pattern, so `Note/*` also places `Note/*` + `/long.png`.
+ */
+function expandCustomFile(
+  context: ParseContext,
+  sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
+  baseDirectory: string,
+  rawPath: string,
+): string {
+  const normalized = normalizeLR2Path(rawPath);
+  const lower = normalized.toLowerCase();
+  const entry = context.customFileEntries.find(({ pattern }) => lower.startsWith(pattern));
+  if (!entry || !normalized.includes('*')) {
+    return normalized;
+  }
+  if (lower === entry.pattern) {
+    return entry.path;
+  }
+  const expanded = dropPatternTag(normalized).replaceAll('*', entry.value);
+  return resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? expanded;
+}
+
+/**
+ * A `#CUSTOMFILE` pattern without the `|...|` after its `*`. The text between the bars only tells two patterns over one
+ * folder apart (`chara/*|1P|`, `chara/*|2P|`); no Windows file name has a bar, so LR2 finds nothing by such a pattern.
+ */
+function dropPatternTag(path: string): string {
+  return path.replace(/\|.*\|/u, '');
+}
+
+/** How many indices LR2 accepts for the parts of a song-select bar; beatoraja reads one more lamp. */
+const BAR_PART_COUNT = 11;
+
+/** The judgments of `#SRC_NOWJUDGE_*`: LR2's six (0-5), and the PERFECT of a full gauge beatoraja adds (6). */
+const JUDGE_SLOT_COUNT = 7;
+
+/** The place a `#SRC_NOWJUDGE_*` or `#SRC_NOWCOMBO_*` command names: one of the two players, or beatoraja's third. */
+function judgeRegionOf(command: string): keyof PerJudgeRegion<unknown> {
+  return command.endsWith('_3P') ? '3P' : playerOf(command);
+}
+
+/** `#SRC_*,index,gr,x,y,w,h,divx,divy,cycle,timer,num,align,keta`, then beatoraja's `zeropadding,space`. */
+function parseDigitsSource(row: string[], parseAlignment: typeof parseNumberAlignment): DigitsSourceEntry {
+  return {
+    source: parseSource(row),
+    alignment: parseAlignment(row[12]),
+    padding: Math.max(0, Math.trunc(toNumber(row[13], 0))),
+    beatorajaColumns: parseBeatorajaDigitColumns(row),
+  };
+}
+
+function playerOf(command: string): '1P' | '2P' {
+  return command.endsWith('_2P') ? '2P' : '1P';
+}
+
+function setSlotSource<T>(slots: IndexedSlot<T>[], row: string[], count: number, source: T): void {
+  const slot = indexedSlot(slots, Math.trunc(toNumber(row[1], 0)), count);
+  if (slot) {
+    slot.source = source;
+  }
+}
+
+function addSlotDestination<T>(context: ParseContext, slots: IndexedSlot<T>[], row: string[], count: number): void {
+  const slot = indexedSlot(slots, Math.trunc(toNumber(row[1], 0)), count);
+  if (slot) {
+    appendDestinationKeyframe(slot.destinations, row, context);
+  }
+}
+
+function parseChartSource(row: string[]): {
+  source: SourceRect;
+  fieldWidth: number;
+  fieldHeight: number;
+  start: number;
+  end: number;
+} {
+  return {
+    source: parseSource(row),
+    fieldWidth: Math.max(0, Math.trunc(toNumber(row[11], 0))),
+    fieldHeight: Math.max(0, Math.trunc(toNumber(row[12], 0))),
+    start: Math.max(0, Math.trunc(toNumber(row[13], 0))),
+    end: Math.max(0, Math.trunc(toNumber(row[14], 0))),
+  };
+}
+
+/**
+ * Whether every op of an `#IF` row holds. A blank column and op 0 always do. A row with a negated op never holds in
+ * LR2, while beatoraja negates it.
+ */
+function evaluateOps(
+  values: string[],
+  context: Pick<ParseContext, 'trueOps' | 'stateConditions' | 'ownOps' | 'dialect'>,
+): boolean {
+  for (const value of values.slice(0, 9)) {
+    const op = toNumber(value, 0);
+    if (op === 0) continue;
+    if (op < 0 && context.dialect === 'lr2') return false;
+    const id = Math.abs(op);
+    const held = context.trueOps.has(id);
+    if (id < 900 && !context.ownOps.has(id)) context.stateConditions.set(id, held);
+    if (held !== op > 0) return false;
   }
   return true;
 }

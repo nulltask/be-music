@@ -434,7 +434,7 @@ export interface BeMusicGameplayRuntime {
   keyBeams?: Readonly<Record<string, number>>;
   /** Side occupied by a replay ghost, when presented beside the live play. */
   ghostSide?: BeMusicSide;
-  /** Active compat ruleset id (`lr2` / `beatoraja` / `____`). */
+  /** Active compat ruleset id (`lr2` / `beatoraja` / `dx`). */
   rulesetLabel?: string;
   /** Ruleset-scoped gauge id (`GROOVE` / `HARD` / `HAZARD` / ...) labelling the gauge. */
   gaugeLabel?: string;

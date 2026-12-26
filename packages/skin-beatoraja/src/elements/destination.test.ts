@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test';
 import {
   applyBeatorajaOffsetAlpha,
+  beatorajaOffsetShift,
   centerToAnchor,
   normalizeBeatorajaDestinations,
   sampleBeatorajaDestination,
@@ -399,6 +400,22 @@ describe('sampleBeatorajaDestination', () => {
     expect(wrapped?.x).toBe(50); // 1500 % 1000 = 500 → halfway between x=0 and x=100
   });
 
+  it('stays on the last frame with a loop at its time, and falls back to the first with one past it', () => {
+    const sampleAt = (loop: number, elapsed: number) => {
+      const dst = [
+        { time: 0, x: 10, y: 0, w: 1, h: 1 },
+        { time: 1000, x: 100 },
+      ];
+      const [group] = normalizeBeatorajaDestinations([{ id: 'end', loop, dst }]);
+      return sampleBeatorajaDestination(group!, elapsed)?.x;
+    };
+    expect(sampleAt(1000, 1000)).toBe(100);
+    expect(sampleAt(1000, 1500)).toBe(100);
+    expect(sampleAt(3000, 1000)).toBe(100);
+    expect(sampleAt(3000, 1500)).toBe(10);
+    expect(sampleAt(3000, 9000)).toBe(10);
+  });
+
   describe('acc easing curves', () => {
     function makeGroup(acc: number) {
       return normalizeBeatorajaDestinations([
@@ -729,5 +746,81 @@ describe('destination.stretch (audit 2.12)', () => {
       { id: 'bg', stretch: -1, dst: [{ time: 0, x: 0, y: 0, w: 100, h: 100 }] },
     ]);
     expect(groups[0]!.stretch).toBe(0);
+  });
+});
+
+describe('the fields beatoraja 0.9 added to a destination', () => {
+  const one = (fields: Record<string, unknown>) => normalizeBeatorajaDestinations([{ id: 'a', ...fields }])[0]!;
+
+  it('reads a clip once all four sides are given, each carried from the keyframe before', () => {
+    const { dst } = one({
+      dst: [
+        { time: 0, x: 0, y: 0, w: 10, h: 10, clip_x: 1, clip_y: 2, clip_w: 3 },
+        { time: 100, clip_h: 4 },
+        { time: 200, clip_x: 21 },
+      ],
+    });
+    expect(dst.map((keyframe) => keyframe.clip)).toEqual([
+      undefined,
+      { x: 1, y: 2, w: 3, h: 4 },
+      { x: 21, y: 2, w: 3, h: 4 },
+    ]);
+  });
+
+  it('moves a clip between keyframes, and holds it toward one without a clip', () => {
+    const at = (dst: object[], elapsed: number) => sampleBeatorajaDestination(one({ loop: -1, dst }), elapsed)?.clip;
+    const clip = { clip_x: 0, clip_y: 0, clip_w: 10, clip_h: 10 };
+    const moving = [
+      { time: 0, x: 0, y: 0, w: 10, h: 10, ...clip },
+      { time: 100, clip_x: 40, clip_h: 30 },
+    ];
+    expect(at(moving, 50)).toEqual({ x: 20, y: 0, w: 10, h: 20 });
+    const late = [
+      { time: 0, x: 0, y: 0, w: 10, h: 10 },
+      { time: 100, ...clip },
+    ];
+    expect(at(late, 50)).toBeUndefined();
+    expect(at(late, 100)).toEqual({ x: 0, y: 0, w: 10, h: 10 });
+  });
+
+  it('keeps the Lua functions among `op` beside its codes', () => {
+    const condition = { kind: 'beatoraja-lua-function', evaluate: () => true, dispose: () => {} };
+    const group = one({ op: [32, condition], dst: [{ time: 0, x: 0, y: 0, w: 1, h: 1 }] });
+    expect(group.op).toEqual([32]);
+    expect(group.opFunctions).toEqual([condition]);
+    expect(one({ op: [32], dst: [{ time: 0 }] }).opFunctions).toBeUndefined();
+  });
+
+  it('reads `offsetcenter`, 1 to 9', () => {
+    const center = (offsetcenter: unknown) => one({ offsetcenter, dst: [{ time: 0 }] }).offsetCenter;
+    expect([undefined, 0, 5, 9, 10, -1].map(center)).toEqual([undefined, undefined, 5, 9, undefined, undefined]);
+  });
+
+  it('tells a `stretch` of 0 from none', () => {
+    const stretch = (fields: object) => {
+      const { stretch: mode, hasStretch } = one({ ...fields, dst: [{ time: 0 }] });
+      return [mode, hasStretch];
+    };
+    expect(stretch({})).toEqual([0, undefined]);
+    expect(stretch({ stretch: -1 })).toEqual([0, undefined]);
+    expect(stretch({ stretch: 0 })).toEqual([0, true]);
+    expect(stretch({ stretch: 1 })).toEqual([1, true]);
+  });
+});
+
+describe('beatorajaOffsetShift', () => {
+  const offset = { x: 5, y: 3, w: 40, h: 20 };
+
+  it('keeps the named point of the rect in place as the size grows', () => {
+    const shift = (offsetCenter?: number) => beatorajaOffsetShift({ relative: false, offsetCenter }, offset);
+    expect(shift()).toEqual({ x: -15, y: -7 });
+    expect(shift(1)).toEqual({ x: 5, y: 3 });
+    expect(shift(6)).toEqual({ x: -35, y: -7 });
+    expect(shift(9)).toEqual({ x: -35, y: -17 });
+  });
+
+  it('gives a relative rect the size alone', () => {
+    expect(beatorajaOffsetShift({ relative: true }, offset)).toEqual({ x: 0, y: 0 });
+    expect(beatorajaOffsetShift({ relative: true, offsetCenter: 5 }, offset)).toEqual({ x: -20, y: -10 });
   });
 });

@@ -10,16 +10,23 @@ import {
   type ChartFileHashes,
 } from '@be-music/player-browser/collection';
 import {
+  addPlayToTotals,
+  applyRecordPolicyLamp,
   mergeBestRecord,
   mergeCourseStageRecord,
+  resolveLR2ClearOptions,
   resolveReplayRecordPolicy,
   type AssistReplay,
   type BestRecord,
   type DanRank,
+  type LR2ClearOptionsReplay,
+  type LR2RecordSlot,
+  type PlayerTotals,
   type RecordPlay,
+  type RecordPolicy,
 } from '@be-music/player-engine/records';
 import { isRulesetId, type RulesetId } from '@be-music/player-engine/ruleset';
-import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import { isAutoPlayResult, type LibraryChart, type LibraryCourse, type PlayResult } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord, BeMusicDanRank } from '@be-music/player-skin-sdk';
 import {
   BestRecordKeyIndex,
@@ -34,6 +41,13 @@ import {
   unreadScoreProfiles,
 } from '../chart-best-records.ts';
 import { courseBestRecordKey } from '../course-result.ts';
+import {
+  addResultToTotals,
+  readStoredPlayerTotals,
+  storePlayerTotals,
+  type TotaledPlayKind,
+  type TotaledPlayResult,
+} from '../player-totals.ts';
 import { listDanRanks, mergeDanRank, readStoredDanRanks, storeDanRanks } from '../dan-ranks.ts';
 
 export interface RecordsServiceOptions {
@@ -41,7 +55,14 @@ export interface RecordsServiceOptions {
   readonly collection: () => BrowserChartCollection;
   /** The judge ruleset whose records the select screen shows (Options dialog → Judgment windows). */
   readonly judgeRuleset: () => RulesetId;
+  /** The wall clock, in ms since the epoch, a record's last play is dated by. */
+  readonly now?: () => number;
 }
+
+const LR2_RECORD_SLOTS: readonly LR2RecordSlot[] = ['d-battle', 'sp-to-dp', 'extra'];
+
+/** What a record reads of a play's replay. */
+export type RecordReplay = AssistReplay & LR2ClearOptionsReplay;
 
 /** The judge ruleset a result names (`PlayResult.judgeRuleset`), LR2's when it names none, as a replay's. */
 function playedRuleset(judgeRuleset: string | undefined): RulesetId {
@@ -56,6 +77,10 @@ export class RecordsService {
   private readonly recordKeys = new BestRecordKeyIndex(this.chartBestRecords);
   /** The highest dan cleared per judge ruleset and key mode (`danRankKey`), persisted in `localStorage`. */
   public readonly danRanks: Map<string, DanRank> = readStoredDanRanks();
+  /** What the player has played on this device over every chart and ruleset, persisted in `localStorage`. */
+  private totals: PlayerTotals = readStoredPlayerTotals();
+  /** The results counted into the totals, so that one shown on a second screen counts once. */
+  private readonly totaled = new WeakSet<object>();
   /** {@link currentDanRanks}'s answer, kept until a rank changes or the judge ruleset does. */
   private danRankList: { ruleset: RulesetId; list: readonly BeMusicDanRank[] } | undefined;
   /**
@@ -74,10 +99,12 @@ export class RecordsService {
   private readonly chartHashPending = new Map<string, Promise<ChartFileHashes | undefined>>();
   private readonly collection: () => BrowserChartCollection;
   private readonly judgeRuleset: () => RulesetId;
+  private readonly now: () => number;
 
   public constructor(options: RecordsServiceOptions) {
     this.collection = options.collection;
     this.judgeRuleset = options.judgeRuleset;
+    this.now = options.now ?? Date.now;
   }
 
   /**
@@ -144,6 +171,29 @@ export class RecordsService {
     return this.currentRulesetRecords().get(chartBestRecordKey(chartEntry, hashes?.sha256));
   }
 
+  /** A chart's hashes when they are known already, without hashing it. */
+  public peekChartHashes(chartEntry: LibraryChart): ChartFileHashes | undefined {
+    return seededChartFileHashes(chartEntry.chart) ?? this.chartHashCache.get(chartEntry.id) ?? undefined;
+  }
+
+  /**
+   * The chart's records of the plays LR2 keeps a lamp of their own for (D-BATTLE, SP TO DP, EXTRA MODE), under the
+   * current judge ruleset; `undefined` without any. Like {@link peekChartBestRecord} it hashes nothing.
+   */
+  public separateLampRecords(chartEntry: LibraryChart): Partial<Record<LR2RecordSlot, BestRecord>> | undefined {
+    if (this.chartBestRecords.size === 0) return undefined;
+    const key = rulesetRecordKey(
+      this.judgeRuleset(),
+      chartBestRecordKey(chartEntry, this.peekChartHashes(chartEntry)?.sha256),
+    );
+    let found: Partial<Record<LR2RecordSlot, BestRecord>> | undefined;
+    for (const slot of LR2_RECORD_SLOTS) {
+      const record = this.chartBestRecords.get(this.recordKeys.resolve(slotRecordKey(key, slot)));
+      if (record !== undefined) found = { ...found, [slot]: record };
+    }
+    return found;
+  }
+
   /** The best records of the current judge ruleset, by chart or course key: the ones the select screen shows. */
   public currentRulesetRecords(): { get(key: string): BeMusicChartBestRecord | undefined } {
     return rulesetRecords(
@@ -196,7 +246,7 @@ export class RecordsService {
    * Records the running play's result under its chart, when the play counts ({@link playRecordKey}). Returns the record
    * as it was before the play (`previous`, absent for a first play), or `undefined` when the play did not count.
    */
-  public recordActivePlay(play: RecordPlay, replay?: AssistReplay): { previous: BestRecord | undefined } | undefined {
+  public recordActivePlay(play: RecordPlay, replay?: RecordReplay): { previous: BestRecord | undefined } | undefined {
     const key = this.activePlayRecordKey;
     this.activePlayRecordKey = undefined;
     return key === undefined ? undefined : this.recordPlayUnder(key, play, replay);
@@ -215,20 +265,68 @@ export class RecordsService {
   /**
    * Records a play under `key` by its record policy (`resolveReplayRecordPolicy`, #602): a play whose options' source
    * saves nothing keeps no record, an LR2 separate-lamp play keeps its own slot ({@link slotRecordKey}), and an assisted
-   * play moves only its limited lamp and its play count. Without a replay the play counts as unassisted.
+   * play moves only its limited lamp, its counts and the options it cleared with. Without a replay the play counts as
+   * unassisted, and says nothing of its options.
    */
   public recordPlayUnder(
     key: string,
     play: RecordPlay,
-    replay?: AssistReplay,
+    replay?: RecordReplay,
   ): { previous: BestRecord | undefined } | undefined {
     const policy = replay === undefined ? undefined : resolveReplayRecordPolicy(replay, recordKeyRuleset(key));
     if (policy !== undefined && !policy.keepsRecord) return undefined;
     const slotKey = slotRecordKey(key, policy?.recordSlot ?? 'main');
     const previous = this.chartBestRecords.get(slotKey);
-    this.chartBestRecords.set(slotKey, mergeBestRecord(previous, play, policy));
+    // A separate lamp's play says which lamp it is by its slot, not by its options (LR2's ops 143-145).
+    const kept =
+      policy?.recordSlot === undefined || policy.recordSlot === 'main'
+        ? this.dated(play, replay, policy)
+        : this.dated(play);
+    this.chartBestRecords.set(slotKey, mergeBestRecord(previous, kept, policy));
     storeChartBestRecords(this.chartBestRecords);
     return { previous };
+  }
+
+  /** The player's totals as they stand now. */
+  public get playerTotals(): PlayerTotals {
+    return this.totals;
+  }
+
+  /**
+   * Counts a finished play, or a stage of a running course, into the player's totals, once per result. LR2 counts every
+   * play the player made, one at another tempo too, but no AUTO play, replay or play whose options save nothing
+   * (`isNosave`); a practice play counts for nothing either.
+   */
+  public countPlay(
+    result: TotaledPlayResult & Pick<PlayResult, 'practice' | 'fromReplay' | 'autoPlay' | 'replay' | 'judgeRuleset'>,
+    kind: TotaledPlayKind = 'play',
+  ): void {
+    if (this.totaled.has(result) || result.practice === true || result.fromReplay === true) return;
+    if (isAutoPlayResult(result)) return;
+    const { replay } = result;
+    if (replay !== undefined && !resolveReplayRecordPolicy(replay, playedRuleset(result.judgeRuleset)).keepsRecord)
+      return;
+    this.totaled.add(result);
+    this.keepTotals(addResultToTotals(this.totals, result, kind));
+  }
+
+  /** Counts a course run that ended as one play; its stages counted their judgments and time as they were played. */
+  public countCourseRun(cleared: boolean): void {
+    this.keepTotals(addPlayToTotals(this.totals, { cleared }));
+  }
+
+  private keepTotals(totals: PlayerTotals): void {
+    this.totals = totals;
+    storePlayerTotals(totals);
+  }
+
+  /** `play` with its date, and with the options it cleared with when its replay is there. */
+  private dated(play: RecordPlay, replay?: RecordReplay, policy?: Pick<RecordPolicy, 'lamp'>): RecordPlay {
+    const lr2ClearOptions =
+      replay === undefined
+        ? play.lr2ClearOptions
+        : resolveLR2ClearOptions(replay, policy === undefined ? play.lamp : applyRecordPolicyLamp(play.lamp, policy));
+    return { ...play, playedAtMs: this.now(), ...(lr2ClearOptions !== undefined ? { lr2ClearOptions } : {}) };
   }
 
   /**
@@ -238,7 +336,7 @@ export class RecordsService {
    */
   public recordActiveCourseStage(
     play: RecordPlay,
-    replay?: AssistReplay,
+    replay?: RecordReplay,
   ): { previous: BestRecord | undefined } | undefined {
     const key = this.activeStageRecordKey;
     this.activeStageRecordKey = undefined;
@@ -247,7 +345,7 @@ export class RecordsService {
       return undefined;
     }
     const previous = this.chartBestRecords.get(key);
-    this.chartBestRecords.set(key, mergeCourseStageRecord(previous, play));
+    this.chartBestRecords.set(key, mergeCourseStageRecord(previous, this.dated(play, replay)));
     storeChartBestRecords(this.chartBestRecords);
     return { previous };
   }
@@ -268,7 +366,7 @@ export class RecordsService {
       this.chartBestRecords.delete(stored);
       this.recordKeys.reset();
     }
-    this.chartBestRecords.set(moves ? update.key : stored, mergeBestRecord(previous, update.play));
+    this.chartBestRecords.set(moves ? update.key : stored, mergeBestRecord(previous, this.dated(update.play)));
     storeChartBestRecords(this.chartBestRecords);
     return { previous };
   }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { BEATORAJA_OP } from '../runtime-ids.ts';
-import { expandBeatorajaJudgeDestinations, normalizeBeatorajaJudges } from './judge.ts';
+import { normalizeBeatorajaDestinations } from './destination.ts';
+import {
+  expandBeatorajaJudgeDestinations,
+  normalizeBeatorajaJudges,
+  placeBeatorajaJudgeDestinations,
+} from './judge.ts';
 
 /** The gate every expanded judge image and number carries: off while the play hides the judgment display. */
 const HIDDEN = -BEATORAJA_OP.JUDGE_DISPLAY_HIDDEN;
@@ -113,8 +118,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
   it('uses the 3P op block when index === 2 (POPN-9 third judge plate)', () => {
     // Upstream `play9.json` authors `id: 2012, index: 2` for the right-most judge plate over
     // POPN-9's single playfield. Each per-tier image gets the matching `_3p_*` op:
-    //   PG → 361, GR → 362, GD → 363. BAD / POOR / MISS take synthetic ops
-    //   (`SkinProperty.java` defines no `_3p_bad/poor/miss`).
+    //   PG → 361 … MISS → 366 (`SkinProperty.OPTION_3P_*`).
     const judges = normalizeBeatorajaJudges([
       {
         id: 2012,
@@ -134,10 +138,9 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect(expanded[0]).toMatchObject({ id: 'judgef-pg', op: [361, HIDDEN] });
     expect(expanded[1]).toMatchObject({ id: 'judgef-gr', op: [362, HIDDEN] });
     expect(expanded[2]).toMatchObject({ id: 'judgef-gd', op: [363, HIDDEN] });
-    // The third plate's own BAD / POOR / MISS, not the 1P plate's (244-246).
-    expect(expanded[3]).toMatchObject({ id: 'judgef-bd', op: [BEATORAJA_OP.P3_JUDGE_BAD, HIDDEN] });
-    expect(expanded[4]).toMatchObject({ id: 'judgef-pr', op: [BEATORAJA_OP.P3_JUDGE_POOR, HIDDEN] });
-    expect(expanded[5]).toMatchObject({ id: 'judgef-ms', op: [BEATORAJA_OP.P3_JUDGE_MISS, HIDDEN] });
+    expect(expanded[3]).toMatchObject({ id: 'judgef-bd', op: [364, HIDDEN] });
+    expect(expanded[4]).toMatchObject({ id: 'judgef-pr', op: [365, HIDDEN] });
+    expect(expanded[5]).toMatchObject({ id: 'judgef-ms', op: [366, HIDDEN] });
   });
 
   it('clones the combo value with SYNTHETIC_NUM_JUDGE_COMBO_3P for plate 3 (per-plate ref)', () => {
@@ -181,24 +184,22 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect((judgenDest as { id: string } | undefined)?.id).toBe('judgen-pg__plate3');
   });
 
-  it('mutates the value in place for plate 1 (single-plate idiom — no aliasing risk)', () => {
-    // Plate 1 (`judge.index === 0`) keeps the in-place mutation since there's exactly one
-    // plate-1 entry per chart and the value isn't aliased across plates. Documents the
-    // intentional asymmetry between plate 1 (mutate) and plates 2 / 3 (clone) so a future
-    // refactor doesn't accidentally start cloning every plate.
+  it('clones the combo value for plate 1 as well, so the skin keeps its own number', () => {
+    // beatoraja builds the judge a `SkinNumber` of its own: another destination of the same value still shows what its
+    // `ref` names (75, the max combo), while the plate shows the combo of its latest judgment.
     const judges = normalizeBeatorajaJudges([
       { id: 2010, index: 0, images: [{ id: 'judgef-pg' }], numbers: [{ id: 'judgen-pg' }] },
     ]);
     const valueElement = { id: 'judgen-pg', digit: 6, align: 0, ref: 75 };
     const valuesById = new Map([['judgen-pg', valueElement]]);
-    expandBeatorajaJudgeDestinations(
+    const expanded = expandBeatorajaJudgeDestinations(
       judges,
       valuesById as unknown as Parameters<typeof expandBeatorajaJudgeDestinations>[1],
     );
-    expect(valueElement.ref).toBe(20101); // SYNTHETIC_NUM_JUDGE_COMBO_1P
-    expect(valueElement.align).toBe(2);
-    // No clone entries — plate 1 mutated in place.
-    expect([...valuesById.keys()]).toEqual(['judgen-pg']);
+    expect(valueElement).toEqual({ id: 'judgen-pg', digit: 6, align: 0, ref: 75 });
+    expect(expanded[0]).toMatchObject({ id: 'judgen-pg__plate1' });
+    // SYNTHETIC_NUM_JUDGE_COMBO_1P, centred.
+    expect(valuesById.get('judgen-pg__plate1')).toMatchObject({ ref: 20101, align: 2, digit: 6 });
   });
 
   it('preserves an existing op gate by appending the judge op (AND semantics)', () => {
@@ -248,7 +249,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect(expanded[0]).toMatchObject({ id: 'pg-count-only', op: [241, HIDDEN] });
   });
 
-  it('keeps parent positional offsets on relative combo numbers separately from their own offsets', () => {
+  it('hands a combo number the word it stands from, apart from its own offsets', () => {
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -257,19 +258,15 @@ describe('expandBeatorajaJudgeDestinations', () => {
         numbers: [{ id: 'count', offset: 10, dst: [{ x: 200, y: 0, w: 40, h: 40 }] }],
       },
     ]);
-    const count = expandBeatorajaJudgeDestinations(judges)[1]!;
-    expect(count.parentOffsets).toEqual([3, 10]);
+    const count = expandBeatorajaJudgeDestinations(judges)[0]!;
+    expect(count.parent).toBe(judges[0]!.images[0]);
     expect(count.offset).toBe(10);
+    expect(count.relative).toBe(true);
   });
 
-  it('folds judge.numbers[i].dst into judge.images[i].dst per layout variant', () => {
-    // Beatoraja's `SkinJudge.draw()` paints `numbers[i]` at `(parent.x + child.x, parent.y +
-    // child.y)`. Default `play5.json` authors `judgef-pg.dst = {x:70, y:240}` (1P layout
-    // gated on `if[920]`) / `{x:1010, y:240}` (2P gated on `if[921]`) and `judgen-pg.dst =
-    // {x:200, y:0, w:40, h:40}`. The folded output should pin the number at `(70+200, 240+0)`
-    // for 1P and `(1010+200, 240+0)` for 2P — NOT at the literal `(200, 0)` (which would put
-    // the digit at Y-UP `y=0` = bottom of canvas next to DURATION). Pure-time fade-out kfs
-    // (no x/y) pass through unchanged.
+  it('leaves the place of a number to the word, whose layout variants are its own', () => {
+    // Default `play5.json` authors `judgef-pg.dst = {x:70, y:240}` (1P layout, `if[920]`) / `{x:1010, y:240}` (2P,
+    // `if[921]`) and `judgen-pg.dst = {x:200, y:0, w:40, h:40}`: the number stands 200 px right of either.
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -285,28 +282,27 @@ describe('expandBeatorajaJudgeDestinations', () => {
             ],
           },
         ],
-        numbers: [
-          {
-            id: 'judgen-pg',
-            timer: 46,
-            dst: [{ time: 0, x: 200, y: 0, w: 40, h: 40 }, { time: 500 }],
-          },
-        ],
+        numbers: [{ id: 'judgen-pg', timer: 46, dst: [{ time: 0, x: 200, y: 0, w: 40, h: 40 }, { time: 500 }] }],
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
     // 1 image + 1 number = 2 destinations
     expect(expanded).toHaveLength(2);
-    const number = expanded[1]! as Record<string, unknown>;
-    expect(number.id).toBe('judgen-pg');
-    expect(number.dst).toEqual([
-      // 1P-gated keyframe — `(70+200, 240+0, 40, 40)`
-      { if: [920], value: { time: 0, x: 270, y: 240, w: 40, h: 40 } },
-      // 2P-gated keyframe — `(1010+200, 240+0, 40, 40)`
-      { if: [921], value: { time: 0, x: 1210, y: 240, w: 40, h: 40 } },
-      // Pure-time fade-out passes through unchanged
-      { time: 500 },
-    ]);
+    for (const [op, wordX] of [
+      [920, 70],
+      [921, 1010],
+    ] as const) {
+      const [number] = normalizeBeatorajaDestinations(expanded, new Set([op]));
+      expect(number).toMatchObject({ id: 'judgen-pg', relative: true });
+      expect(number!.dst.map(({ time, x, y, w }) => [time, x, y, w])).toEqual([
+        [0, 200, 0, 40],
+        [500, 200, 0, 40],
+      ]);
+      expect(number!.parent?.dst.map(({ x, y }) => [x, y])).toEqual([
+        [wordX, 240],
+        [wordX, 240],
+      ]);
+    }
   });
 
   it('applies upstream pre-shift (ckf.w * digit / 2) and forces align=2 on judge.numbers values', () => {
@@ -316,8 +312,8 @@ describe('expandBeatorajaJudgeDestinations', () => {
     // hard-coded, ignoring any authored `value.align`.
     //
     // For default `play5.json`'s judge.numbers[0] = {x:200, y:0, w:40, h:40} with the matching
-    // value `judgen-pg` (digit:6), the pre-shift is `40 * 6 / 2 = 120`, so the folded x for
-    // the 1P parent (`judgef-pg.dst.x = 70`) is `70 + 200 - 120 = 150`. Without the pre-shift
+    // value `judgen-pg` (digit:6), the pre-shift is `40 * 6 / 2 = 120`, so the number stands
+    // `200 - 120 = 80` right of the word. Without the pre-shift
     // + align=2 override, "GREAT 46" rendered with a 160 px gap between word and digits.
     const judges = normalizeBeatorajaJudges([
       {
@@ -351,21 +347,22 @@ describe('expandBeatorajaJudgeDestinations', () => {
       zeropadding: 0,
       space: 0,
       ref: 75,
-      align: 0, // authored as RIGHT — should be mutated to 2 (CENTER)
+      align: 0, // authored as RIGHT — the plate's copy is centred (2)
       offsets: [] as readonly number[],
       cycle: 0,
       ifCodes: [] as readonly number[],
     };
     const valuesById = new Map([['judgen-pg' as string | number, valueElement]]);
     const expanded = expandBeatorajaJudgeDestinations(judges, valuesById);
-    const number = expanded[1]! as Record<string, unknown>;
-    expect(number.id).toBe('judgen-pg');
+    const number = expanded[0]! as Record<string, unknown>;
+    expect(number.id).toBe('judgen-pg__plate1');
     expect(number.dst).toEqual([
-      // 70 (parent) + 200 (child) - 120 (preShift = 40*6/2) = 150
-      { if: [920], value: { time: 0, x: 150, y: 240, w: 40, h: 40 } },
+      // 200 (child) - 120 (preShift = 40*6/2) = 80, from the word's corner
+      { time: 0, x: 80, y: 0, w: 40, h: 40 },
     ]);
-    // Value declaration's align is mutated to 2 (CENTER) for the SkinNumber render path.
-    expect(valueElement.align).toBe(2);
+    // The plate's own copy of the value is centred (2) for the SkinNumber render path; the authored one is not touched.
+    expect(valuesById.get('judgen-pg__plate1')?.align).toBe(2);
+    expect(valueElement.align).toBe(0);
   });
 
   it('appends synthetic judge-word-shift offset id on judgef-* destinations when shift=true', () => {
@@ -385,7 +382,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
-    const judgef = expanded[0]! as Record<string, unknown>;
+    const judgef = expanded[1]! as Record<string, unknown>;
     expect(judgef.id).toBe('judgef-pg');
     expect(judgef.offsets).toEqual([20001]); // 1P judge-word-shift synthetic id
   });
@@ -401,7 +398,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
-    const judgef = expanded[0]! as Record<string, unknown>;
+    const judgef = expanded[1]! as Record<string, unknown>;
     expect(judgef.offsets).toEqual([20002]); // 2P
   });
 
@@ -416,17 +413,15 @@ describe('expandBeatorajaJudgeDestinations', () => {
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
-    const judgef = expanded[0]! as Record<string, unknown>;
+    const judgef = expanded[1]! as Record<string, unknown>;
     // `offsets` is either undefined or empty — no synthetic id.
     const offsets = (judgef.offsets as number[] | undefined) ?? [];
     expect(offsets.includes(20001) || offsets.includes(20002)).toBe(false);
   });
 
-  it('passes the child through unchanged when the matching parent has no positioned dst', () => {
+  it('leaves a number its own place when the word has no position', () => {
     // Some skins author `judge.images[i]` with empty / time-only dst (e.g. an animation hold
-    // with no spatial keyframe). Folding has nothing to add to in that case — the child's
-    // own dst stays as authored. Verifies the fold doesn't drop kfs when there's no parent
-    // position to combine with.
+    // with no spatial keyframe), which stands at the canvas's corner.
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -436,67 +431,140 @@ describe('expandBeatorajaJudgeDestinations', () => {
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
-    const number = expanded[1]! as Record<string, unknown>;
+    const number = expanded[0]! as Record<string, unknown>;
     expect(number.dst).toEqual([{ time: 0, x: 100, y: 200, w: 40, h: 40 }]);
   });
 
-  // Mirrors upstream `JsonPlaySkinObjectLoader.java:220-221`:
-  //   for (JSONSkin.Judgment judge : sk.judge) {
-  //       if (dst.id.equals(judge.id)) { ... instantiate ... }
-  //   }
-  // Only judges whose id matches a destination id get instantiated. The previous TS impl
-  // expanded every parts.judge entry regardless — visible as 2-3 stacked judge sprites on
-  // ModernChic where 5 alternate-layout judge entries (`def`, `laneCoverRest_{1,2}`,
-  // `constantRest_{1,2}`) were all painting simultaneously even though `parts.destination`
-  // referenced just one.
-  it('skips judge entries whose id is not in the referencedJudgeIds set', () => {
+  it('draws the numbers before the words, as `SkinJudge.draw` does', () => {
     const judges = normalizeBeatorajaJudges([
       {
-        id: 'def',
+        id: 2010,
         index: 0,
-        images: [{ id: 'judgef-pg', dst: [{ time: 0, x: 0, y: 0, w: 100, h: 100 }] }],
-        numbers: [],
-      },
-      {
-        id: 'laneCoverRest_1',
-        index: 0,
-        images: [{ id: 'judgef-pg', dst: [{ time: 0, x: 0, y: 0, w: 100, h: 100 }] }],
-        numbers: [],
-      },
-      {
-        id: 'constantRest_2',
-        index: 0,
-        images: [{ id: 'judgef-pg', dst: [{ time: 0, x: 0, y: 0, w: 100, h: 100 }] }],
-        numbers: [],
+        images: [{ id: 'word-pg' }, { id: 'word-gr' }],
+        numbers: [{ id: 'count-pg' }, { id: 'count-gr' }],
       },
     ]);
-    // parts.destination references only `def`; the other two layouts must be skipped.
-    const referenced = new Set(['def']);
-    const expanded = expandBeatorajaJudgeDestinations(judges, undefined, referenced);
-    // 6 image destinations from `def` (one per judge tier PG/GR/GD/BD/PR/MS — though we only
-    // authored one image, the expansion processes images.length entries). The two unreferenced
-    // entries contribute 0 destinations each.
-    expect(expanded).toHaveLength(judges[0]!.images.length);
+    expect(expandBeatorajaJudgeDestinations(judges).map((d) => d.id)).toEqual([
+      'count-pg',
+      'count-gr',
+      'word-pg',
+      'word-gr',
+    ]);
   });
 
-  it('expands every judge entry when no referencedJudgeIds set is supplied (legacy fallback)', () => {
-    // Hosts that haven't wired the destination scan yet (or older tests) keep working — the
-    // filter only activates when an explicit set is passed.
+  it('shifts only the words that show a combo beside them', () => {
+    const ids = ['pg', 'gr', 'gd', 'bd', 'pr', 'ms', 'pg2'];
     const judges = normalizeBeatorajaJudges([
-      {
-        id: 'a',
-        index: 0,
-        images: [{ id: 'judgef-pg', dst: [{ time: 0, x: 0, y: 0, w: 1, h: 1 }] }],
-        numbers: [],
-      },
-      {
-        id: 'b',
-        index: 0,
-        images: [{ id: 'judgef-pg', dst: [{ time: 0, x: 0, y: 0, w: 1, h: 1 }] }],
-        numbers: [],
-      },
+      { id: 2010, index: 0, shift: true, images: ids.map((id) => ({ id })), numbers: [] },
     ]);
-    const expanded = expandBeatorajaJudgeDestinations(judges);
-    expect(expanded.length).toBe(judges[0]!.images.length + judges[1]!.images.length);
+    const shifted = expandBeatorajaJudgeDestinations(judges).filter((d) => d.offsets !== undefined);
+    expect(shifted.map((d) => d.id)).toEqual(['pg', 'gr', 'gd', 'pg2']);
+  });
+
+  describe('the combo number of a full gauge', () => {
+    const at = (id: string, x: number) => ({ id, dst: [{ time: 0, x, y: 0, w: 10, h: 10 }] });
+    const expand = (images: number, numbers: number) =>
+      expandBeatorajaJudgeDestinations(
+        normalizeBeatorajaJudges([
+          {
+            id: 2010,
+            index: 0,
+            images: Array.from({ length: images }, (_, i) => at(`word${i}`, 100 * i)),
+            numbers: Array.from({ length: numbers }, (_, i) => at(`count${i}`, i)),
+          },
+        ]),
+      )
+        .filter((d) => String(d.id).startsWith('count'))
+        .map((d) => {
+          const x = (record: unknown): number => (record as { dst: Array<{ x: number }> }).dst[0]!.x;
+          return { id: d.id, op: d.op, x: x(d) + x(d.parent) };
+        });
+
+    it('takes slot 6 beside the word of slot 6', () => {
+      expect(expand(7, 7)).toEqual([
+        { id: 'count0', op: [241, -90100, HIDDEN], x: 0 },
+        { id: 'count1', op: [242, HIDDEN], x: 101 },
+        { id: 'count2', op: [243, HIDDEN], x: 202 },
+        { id: 'count6', op: [241, 90100, HIDDEN], x: 606 },
+      ]);
+    });
+
+    it("keeps PERFECT's number when slot 6 has none, beside the word that shows", () => {
+      expect(expand(7, 6).at(-1)).toEqual({ id: 'count0', op: [241, 90100, HIDDEN], x: 600 });
+    });
+
+    it('needs no second number without a slot 6', () => {
+      expect(expand(6, 6).map((d) => d.id)).toEqual(['count0', 'count1', 'count2']);
+    });
+  });
+});
+
+describe('placeBeatorajaJudgeDestinations', () => {
+  const judge = (id: string, index = 0) => ({ id, index, images: [{ id: `${id}-word` }], numbers: [] });
+  const ids = (destinations: ReadonlyArray<unknown>) => destinations.map((d) => (d as { id: unknown }).id);
+
+  it('puts the judge where the skin names it, below what comes after', () => {
+    const placed = placeBeatorajaJudgeDestinations(
+      [{ id: 'lane' }, { id: 2010 }, { id: 'cover' }],
+      normalizeBeatorajaJudges([{ ...judge('x'), id: 2010 }]),
+    );
+    expect(ids(placed)).toEqual(['lane', 'x-word', 'cover']);
+  });
+
+  it('leaves out a judge no destination names', () => {
+    // ModernChic declares `def`, `laneCoverRest_{1,2}` and `constantRest_{1,2}` and names the layout the player chose.
+    const judges = normalizeBeatorajaJudges([judge('def'), judge('laneCoverRest_1'), judge('constantRest_2')]);
+    expect(ids(placeBeatorajaJudgeDestinations([{ id: 'def' }], judges))).toEqual(['def-word']);
+  });
+
+  it('keeps a judge inside the condition it was written in', () => {
+    // Default `play5.json` writes the anchor in a block for each play side.
+    const placed = placeBeatorajaJudgeDestinations(
+      [
+        { if: [920], values: [{ id: 'a' }, { id: 'def' }] },
+        { if: [921], value: { id: 'def' } },
+      ],
+      normalizeBeatorajaJudges([judge('def')]),
+    ) as Array<{ if: number[]; values: unknown[] }>;
+    expect(placed.map((entry) => [entry.if, ids(entry.values)])).toEqual([
+      [[920], ['a', 'def-word']],
+      [[921], ['def-word']],
+    ]);
+  });
+
+  it('adds the conditions of an anchor that has keyframes, and ignores them without', () => {
+    const judges = normalizeBeatorajaJudges([judge('def')]);
+    const dst = [{ time: 0, x: 0, y: 0, w: 1, h: 1 }];
+    expect(placeBeatorajaJudgeDestinations([{ id: 'def', op: [32], dst }], judges)).toMatchObject([
+      { op: [241, HIDDEN, 32] },
+    ]);
+    expect(placeBeatorajaJudgeDestinations([{ id: 'def', op: [32] }], judges)).toMatchObject([{ op: [241, HIDDEN] }]);
+  });
+
+  it('returns nothing for a missing destination list and the list itself without judges', () => {
+    expect(placeBeatorajaJudgeDestinations(undefined, normalizeBeatorajaJudges([judge('def')]))).toEqual([]);
+    const destinations = [{ id: 'a' }];
+    expect(placeBeatorajaJudgeDestinations(destinations, [])).toBe(destinations);
+  });
+});
+
+describe('what a judge passes on to its words and numbers', () => {
+  const dst = [{ time: 0, x: 0, y: 0, w: 10, h: 10, clip_x: 0, clip_y: 0, clip_w: 5, clip_h: 5 }];
+  const judges = normalizeBeatorajaJudges([
+    { id: 'judge', index: 0, images: [{ id: 'word', dst }], numbers: [{ id: 'count', dst }] },
+  ]);
+
+  it('leaves their clip out: `SkinJudge` draws them past the one of its own object', () => {
+    const groups = normalizeBeatorajaDestinations(expandBeatorajaJudgeDestinations(judges));
+    expect(groups.map((group) => group.dst[0]!.clip)).toEqual([undefined, undefined]);
+  });
+
+  it('puts the Lua conditions of its destination on both', () => {
+    const condition = { kind: 'beatoraja-lua-function', evaluate: () => true, dispose: () => {} };
+    const placed = placeBeatorajaJudgeDestinations([{ id: 'judge', op: [32, condition], dst: [{}] }], judges);
+    for (const group of normalizeBeatorajaDestinations(placed)) {
+      expect(group.op).toContain(32);
+      expect(group.opFunctions).toEqual([condition]);
+    }
   });
 });

@@ -79,7 +79,12 @@ describe('resolveBeatorajaScoreNumber', () => {
 
   it('reads the gauge and the TOTAL it runs on', () => {
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.GROOVEGAUGE, input())).toBe(76);
-    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT, input())).toBe(50);
+    // `GROOVEGAUGE_AFTERDOT` is one digit there: 76.5 reads 76 and 5.
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.GROOVEGAUGE_AFTERDOT, input())).toBe(5);
+    // The gauge's own value, not a percentage of a maximum of 120.
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.GROOVEGAUGE, input({ gauge: { current: 114, max: 120 } }))).toBe(
+      114,
+    );
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.BMS_TOTAL, input())).toBe(260);
     // Before a gauge reports one, the chart header as written; 0 without either.
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.BMS_TOTAL, input({ gauge: undefined }))).toBe(300);
@@ -103,12 +108,25 @@ describe('resolveBeatorajaScoreNumber', () => {
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.COMBOBREAK, numbers)).toBe(10);
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.BAD_PLUS_POOR_PLUS_MISS, numbers)).toBe(10);
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.POOR_PLUS_MISS, numbers)).toBe(6);
-    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALEARLY, numbers)).toBe(12);
-    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALLATE, numbers)).toBe(18);
+    // Every judgment but PERFECT: 3 + 5 + 7 + 9 early, 4 + 6 + 8 + 10 late.
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALEARLY, numbers)).toBe(24);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALLATE, numbers)).toBe(28);
+    // LR2's FAST / SLOW counts stand in without the early / late ones.
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALEARLY, input({ earlyLate: undefined }))).toBe(12);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALLATE, input({ earlyLate: undefined }))).toBe(18);
   });
 
-  it("reads each judgment's early / late count, MISS reading POOR's unless it has its own", () => {
-    const numbers = input();
+  it("reads the run's own score, maximum, combo and judgments on the best record's ids", () => {
+    const read = (id: number): number | undefined => resolveBeatorajaScoreNumber(id, input());
+    expect([71, 72, 75, 105, 174].map(read)).toEqual([140, 200, 57, 57, 57]);
+    expect([80, 81, 82, 83, 84].map(read)).toEqual([60, 20, 10, 4, 6]);
+    expect([85, 86, 87, 88, 89].map(read)).toEqual([60, 20, 10, 4, 6]);
+    expect([155, 156].map(read)).toEqual([70, 0]);
+    expect(resolveBeatorajaScoreNumber(85, input({ score: undefined }))).toBeUndefined();
+  });
+
+  it("reads each judgment's early / late count, MISS the empty POORs as early unless it has its own", () => {
+    const numbers = input({ score: { ...SCORE, emptyPoor: 7 } });
     expect(
       [
         BEATORAJA_NUM.EARLY_PERFECT,
@@ -124,7 +142,7 @@ describe('resolveBeatorajaScoreNumber', () => {
         BEATORAJA_NUM.EARLY_MISS,
         BEATORAJA_NUM.LATE_MISS,
       ].map((id) => resolveBeatorajaScoreNumber(id, numbers)),
-    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9, 10]);
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 7, 0]);
     const withMiss = input({ earlyLate: { POOR: { early: 9, late: 10 }, MISS: { early: 0, late: 0 } } });
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.EARLY_MISS, withMiss)).toBe(0);
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.LATE_MISS, withMiss)).toBe(0);
@@ -236,9 +254,11 @@ describe('resolveBeatorajaPlayScoreOps', () => {
 
   it('lights the rank and now-rank ops of the EX score with the judgment-exists ops', () => {
     const ops = resolveBeatorajaPlayScoreOps(SCORE, { current: 50, max: 100, clearThreshold: 80 });
-    // 70 % is rank A (6/9 ≈ 66.7 %): the 1P and now-rank ops name it, the generic ones light it and every rank below.
+    // 70 % is rank A (6/9 ≈ 66.7 %): the 1P, now-rank and result ops name it, the generic ones light it and every rank
+    // below.
     expect(ops).toContain(BEATORAJA_OP.P1_RANK_A);
     expect(ops).toContain(BEATORAJA_OP.NOW_A_1P);
+    expect(ops).toContain(BEATORAJA_OP.RESULT_RANK_A_1P);
     expect(ops.filter((op) => op >= BEATORAJA_OP.RANK_AAA && op <= BEATORAJA_OP.RANK_F)).toEqual([
       BEATORAJA_OP.RANK_A,
       BEATORAJA_OP.RANK_B,
@@ -254,9 +274,11 @@ describe('resolveBeatorajaPlayScoreOps', () => {
         BEATORAJA_OP.GOOD_EXIST,
         BEATORAJA_OP.BAD_EXIST,
         BEATORAJA_OP.POOR_EXIST,
-        BEATORAJA_OP.MISS_EXIST,
       ]),
     );
+    // MISS is the empty POORs, not the missed notes.
+    expect(ops).not.toContain(BEATORAJA_OP.MISS_EXIST);
+    expect(resolveBeatorajaPlayScoreOps({ ...SCORE, emptyPoor: 1 }, undefined)).toContain(BEATORAJA_OP.MISS_EXIST);
     expect(ops).not.toContain(BEATORAJA_OP.GAUGE_NOW_AT_MAX_1P);
   });
 

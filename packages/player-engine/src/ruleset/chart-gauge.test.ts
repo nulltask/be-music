@@ -6,7 +6,7 @@ test('no GAMELEVEL or EXTRA selects nothing', () => {
   expect(resolveChartGaugeType({}, 'beatoraja')).toBeUndefined();
 });
 
-// Rows: GAMELEVEL / EXTRA; columns: lr2, beatoraja, ____.
+// Rows: GAMELEVEL / EXTRA; columns: lr2, beatoraja, dx.
 test.each([
   ['BEGINNER', undefined, 'EASY', 'EASY', 'EASY'],
   ['BEGINNER', 'EASY', 'EASY', 'ASSIST-EASY', 'ASSIST-EASY'],
@@ -23,9 +23,9 @@ test.each([
   ['HYPER', 'VERYHARD', 'HARD', 'EX-HARD', 'EX-HARD'],
   ['DANGER', undefined, 'DEATH', 'DEATH', 'EX-HARD'],
   ['DANGER', 'VERYHARD', 'DEATH', 'DEATH', 'EX-HARD'],
-] as const)('%s / EXTRA %s → lr2 %s, beatoraja %s, ____ %s', (gameLevel, extra, lr2, beatoraja, ac) => {
+] as const)('%s / EXTRA %s → lr2 %s, beatoraja %s, dx %s', (gameLevel, extra, lr2, beatoraja, ac) => {
   const options = { ...(gameLevel ? { gameLevel } : {}), ...(extra ? { extra } : {}) };
   expect(resolveChartGaugeType(options, 'lr2')).toBe(lr2);
   expect(resolveChartGaugeType(options, 'beatoraja')).toBe(beatoraja);
-  expect(resolveChartGaugeType(options, '____')).toBe(ac);
+  expect(resolveChartGaugeType(options, 'dx')).toBe(ac);
 });

@@ -90,6 +90,7 @@ import { relabelOptions } from './labels.ts';
 import { buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
+import type { SceneSettingOption } from '../../services/scene-settings.ts';
 import { describeLiveOutputLatency, describeOutputLatency } from '../../services/output-latency-status.ts';
 import {
   createOutputLatencyMonitor,
@@ -215,6 +216,19 @@ export interface OptionsDialogDeps {
   /** Loads a play entry again with other options and hands it to the beatoraja play on the stage. */
   applyBeatorajaPlaySkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void>;
 }
+/** Opens the dialog and scrolls to the folder `id`. Returns whether the layout has it. */
+function openOptionsAt({ gui, layout }: Pick<OptionsDialog, 'gui' | 'layout'>, id: string): boolean {
+  if (gui === undefined || layout === undefined) return false;
+  const path = layout.path(id);
+  if (path.length === 0) return false;
+  const folder = layout.folder(id).element;
+  if (folder.closest('[data-option-omitted]') !== null) return false;
+  gui.expanded = true;
+  for (const step of path) layout.tabs(step.tabs).select(step.page);
+  folder.scrollIntoView({ block: 'start' });
+  return true;
+}
+
 /**
  * The Options dialog, opened from the header's Settings button. {@link buildGUI} makes it; then the app reaches it
  * through the methods it calls on a change of its own: a theme load rebuilds the pickers, a status line repaints the
@@ -299,6 +313,10 @@ export class OptionsDialog {
   public readonly playOptionControllers: { disabled: boolean; refresh?: () => void }[] = [];
   /** The "Hi-speed" slider — left enabled during a play (it applies live) and repainted by {@link refreshHiSpeed}. */
   public hiSpeedController: PaneBinding | undefined;
+  /** The options a skin's own controls change too (`scene-settings.ts`). */
+  public readonly sceneSettingControllers: Partial<Record<SceneSettingOption, { refresh(): void }>> = {};
+  /** The "Key config" pages: the screens' keys, then each lane group's. */
+  public keyConfigTabs: { select(index: number): void } | undefined;
   public judgeTimingController: PaneBinding | undefined;
   public judgeTimingAutoAdjustController: PaneBinding | undefined;
   public hsFixController: OptionBinding<PlayOptions['hsFix']> | undefined;
@@ -505,15 +523,15 @@ export class OptionsDialog {
   }
   /** Opens and scrolls to the LR2 mania section at its current location in the layout. */
   public openLR2ManiaOptions(): void {
-    const { gui, layout } = this;
-    if (gui === undefined || layout === undefined) return;
-    const path = layout.path('lr2Mania');
-    if (path.length === 0) return;
-    const folder = layout.folder('lr2Mania').element;
-    if (folder.closest('[data-option-omitted]') !== null) return;
-    gui.expanded = true;
-    for (const step of path) layout.tabs(step.tabs).select(step.page);
-    folder.scrollIntoView({ block: 'start' });
+    openOptionsAt(this, 'lr2Mania');
+  }
+  /** Opens and scrolls to the lanes' keys: the first lane group's page, after the screens' keys. */
+  public openKeyConfig(): void {
+    if (openOptionsAt(this, 'keys')) this.keyConfigTabs?.select(1);
+  }
+  /** Shows the value an option was given on a screen. */
+  public refreshSceneSetting(option: SceneSettingOption): void {
+    this.sceneSettingControllers[option]?.refresh();
   }
   /**
    * Builds the Options dialog (`#options-modal`) and wires every controller to the gameplay / scene state. Centralizing
@@ -791,10 +809,10 @@ export class OptionsDialog {
       this.quickHsFixController.unavailable = this.guiState.classicHiSpeed || normal || floating;
     if (this.classicSpeedController)
       this.classicSpeedController.unavailable = !this.guiState.classicHiSpeed || floating;
-    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== '____';
+    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== 'dx';
     const ruleset = this.guiState.judgeRuleset;
     const beatoraja = ruleset === 'beatoraja';
-    // BATTLE names LR2's two-player play and the beatoraja / ???? one-player copy, so each carries its source
+    // BATTLE names LR2's two-player play and the beatoraja / DX Mode one-player copy, so each carries its source
     // (ADR 0019); the choices are grouped by source, the judge ruleset's own first.
     const battleChoices = battleModeItems(ruleset);
     const battleMode = this.keepChoice(

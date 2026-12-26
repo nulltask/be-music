@@ -69,7 +69,7 @@ describe('verifyReplayChart', () => {
     (name) => CHART_FILE.test(name) && name !== 'negative-bpm-undefined-slot.bms' && name !== 'nonpositive-bpm.bms',
   );
 
-  const rulesets = ['lr2', 'beatoraja', '____'] as const;
+  const rulesets = ['lr2', 'beatoraja', 'dx'] as const;
   const corpus = files.flatMap((name) => rulesets.map((ruleset) => [name, ruleset] as const));
 
   test.each(corpus)('a recorded play of %s under %s matches its play document', async (name, ruleset) => {
@@ -433,7 +433,7 @@ describe('verifyReplayChart', () => {
 describe('verifyReplayChart with the Long Note Override', () => {
   const source = bms(['#LNTYPE 1', '#LNMODE 2', '#WAV01 a.wav', '#00151:0101', '#00152:0101', '#00213:01']);
 
-  test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+  test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     'a forced play under %s matches its chart',
     async (ruleset) => {
       const { replay, playDocument } = await record(source, undefined, { longNoteOverride: 'FORCE_LN' }, ruleset);

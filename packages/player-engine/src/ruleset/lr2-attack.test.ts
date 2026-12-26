@@ -73,7 +73,7 @@ test('P.ATTACK uses the same table on all course kinds and preserves carried gau
 });
 
 test('P.ATTACK is rejected by other source rulesets instead of becoming a custom gauge or CLASS', () => {
-  for (const ruleset of ['beatoraja', '____'] as const) {
+  for (const ruleset of ['beatoraja', 'dx'] as const) {
     expect(() => resolveRuleset(facts, ruleset, { selectedGauge: 'P-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveRuleset(facts, ruleset, { gauge: 'P-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveCourseGaugeId(ruleset, 'expert', 'P-ATTACK')).toThrow(/only for LR2/);
@@ -141,7 +141,7 @@ test('G.ATTACK expert/nonstop gauges use stage damage and carry HP, while grade 
 });
 
 test('G.ATTACK cannot become a custom gauge under another reference ruleset', () => {
-  for (const ruleset of ['beatoraja', '____'] as const) {
+  for (const ruleset of ['beatoraja', 'dx'] as const) {
     expect(() => resolveRuleset(facts, ruleset, { selectedGauge: 'G-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveRuleset(facts, ruleset, { gauge: 'G-ATTACK' })).toThrow(/only for LR2/);
     expect(() => resolveCourseGaugeId(ruleset, 'expert', 'G-ATTACK')).toThrow(/only for LR2/);

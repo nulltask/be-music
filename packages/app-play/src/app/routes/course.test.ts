@@ -167,6 +167,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
       peekChartBestRecord: vi.fn<CourseRouteDeps['records']['peekChartBestRecord']>(() => undefined),
       peekCourseRecord: vi.fn<CourseRouteDeps['records']['peekCourseRecord']>(() => undefined),
       recordCourseResult: vi.fn<CourseRouteDeps['records']['recordCourseResult']>(),
+      countCourseRun: vi.fn<CourseRouteDeps['records']['countCourseRun']>(),
       recordDanRank: vi.fn<CourseRouteDeps['records']['recordDanRank']>(),
     },
     courseMaker: { maker },
@@ -579,6 +580,7 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(options.run).toBe('course');
     expect(options.course.info).toMatchObject({ title: 'Dan' });
     expect(data.courseRun?.stageHistories).toHaveLength(2);
+    expect(options).not.toHaveProperty('playChart');
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();
   });
@@ -605,6 +607,19 @@ describe('CourseRoute: the stages and the course result', () => {
     // An AUTO run keeps no record, and is compared with the stored one.
     expect((await finish(true)).previousBest).toBe(STORED);
     expect(h.deps.records.peekCourseRecord).toHaveBeenCalledExactlyOnceWith(grade(), 'lr2');
+  });
+
+  test('a course result on a beatoraja skin reads the chart of the stage last played, as its scroll modifier left it', async () => {
+    const h = harness({ family: 'beatoraja' });
+    await startFirstStage(h);
+    const active = h.courses.active!;
+    active.run.recordStage(stageLog(70));
+    active.run.recordStage(stageLog(60), { gaugeHistory: [], scoreHistory: [], scrollModifier: 'REMOVE' });
+    active.lastStageChart = createEmptyJSON('bms');
+    await h.route.showCourseResult();
+    const [data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
+    expect(options.playChart).toBe(active.lastStageChart);
+    expect(data.scrollModifier).toBe('REMOVE');
   });
 
   test('a beatoraja theme with no result skin to show leaves the course result to the LR2 or built-in screen', async () => {

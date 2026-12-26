@@ -21,7 +21,7 @@ export {
   resolveLR2DefaultTotal,
   resolveLR2HardDamageMultiplier,
   resolveRulesetConfig,
-  resolve____GaugeUnit,
+  resolveDXGaugeUnit,
   simulateReplay,
   simulateReplayRulesets,
   type BeatorajaJudgeAlgorithm,

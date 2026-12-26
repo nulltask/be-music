@@ -283,9 +283,9 @@ describe('resolvePlaySceneOptions: a single play', () => {
 });
 
 describe('resolvePlaySceneOptions: ANY KEY', () => {
-  test('passes ANY KEY on with the ____ judge rules only, and a replay plays with its own recorded switch', () => {
+  test('passes ANY KEY on with the dx judge rules only, and a replay plays with its own recorded switch', () => {
     expect(
-      resolvePlaySceneOptions(input({ guiState: gui({ anyKey: true, judgeRuleset: '____' }) })).settings.anyKey,
+      resolvePlaySceneOptions(input({ guiState: gui({ anyKey: true, judgeRuleset: 'dx' }) })).settings.anyKey,
     ).toBe(true);
     expect(
       resolvePlaySceneOptions(input({ guiState: gui({ anyKey: true, judgeRuleset: 'lr2' }) })).settings.anyKey,

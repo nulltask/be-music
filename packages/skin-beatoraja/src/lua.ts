@@ -7,21 +7,41 @@
 // again with `skin_config` populated by the user's choices. Both runs return a Lua table whose shape is identical to
 // a `.json` skin's top-level object.
 //
-// We embed Fengari via the browser-friendly `fengari-web` wrapper (a Lua 5.3 interpreter in pure JS). `fengari-web`
+// beatoraja runs them on LuaJ, a Lua 5.2. We embed Fengari, a Lua 5.3 interpreter in pure JS, and give it LuaJ's numbers
+// (`scripts/patch-fengari.ts`) and what else a skin can tell apart (`lua-base.ts`).
+//
+// Fengari comes in the browser-friendly `fengari-web` wrapper. `fengari-web`
 // ships a prebundled UMD that strips Node-only references (`process`, `os.platform()`, etc.) so the evaluator runs
 // hermetically in any browser without host-side polyfills. The same module also runs under Node for the Vitest
 // suite — UMDs work in both environments.
 //
 // `fengari-web` only exposes `lua` / `lauxlib` / `lualib` (not the individual `luaopen_*` symbols), so the sandbox
 // uses the "open everything, then strip dangerous globals" approach: `luaL_openlibs` enables the full standard
-// library, then we nil-out `package` / `io` / `os` / `debug` / `coroutine` from `_G` before the skin script runs.
-// The reference beatoraja themes only use `base` / `table` / `string` / `math` so the strip is non-disruptive.
+// library, then we nil-out `package` / `io` / `os` / `debug` from `_G` before the skin script runs. Stand-ins that reach
+// only the skin's own files take the place of `package`, `io` and `os`, and of the functions that load code.
 
-import { normalizePath } from '@be-music/shared-utils/core';
+import { basename, normalizePath } from '@be-music/shared-utils/core';
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
-import { logLuaDofile, logLuaRequire } from './lua-diagnostics.ts';
-import { createLuaVirtualFiles, pushLuaVirtualFileOps, pushLuaVirtualIO } from './lua-io.ts';
+import { setupLuaBase } from './lua-base.ts';
+import { logLuaDofile } from './lua-diagnostics.ts';
+import {
+  createLuaVirtualFiles,
+  pushLuaFileFunctions,
+  pushLuaVirtualFileOps,
+  pushLuaVirtualIO,
+  type LuaBundleFiles,
+  type LuaVirtualFiles,
+} from './lua-io.ts';
+import { pushGdxClass, type BeatorajaLuaInput } from './lua-input.ts';
+import { JAVA_FILE_CLASS, pushJavaFile } from './lua-java-file.ts';
+import { LuaInstructionLimit } from './lua-limits.ts';
+import { setupLuaLoad } from './lua-load.ts';
+import { pushBeatorajaMainState } from './lua-main-state.ts';
+import { readFromWorkingDirectory, setupLuaPackage } from './lua-package.ts';
+import { printedValue } from './elements/convert.ts';
+import { EVENT_UTIL_LUA_SOURCE, NUMBER_FORMAT_LUA_SOURCE, TIMER_UTIL_LUA_SOURCE } from './lua-util-modules.ts';
+import { pushJSValueAsLua } from './lua-values.ts';
 
 const { lauxlib, lua, lualib, to_luastring } = fengariWeb;
 const {
@@ -38,23 +58,19 @@ const {
   lua_close,
   lua_createtable,
   lua_getfield,
+  lua_getglobal,
   lua_gettop,
   lua_isinteger,
   lua_next,
   lua_pcall,
   lua_pop,
-  lua_pushboolean,
-  lua_pushinteger,
   lua_pushjsfunction,
   lua_pushnil,
   lua_pushnumber,
   lua_pushstring,
   lua_pushvalue,
-  lua_rawequal,
   lua_rawgeti,
   lua_rawlen,
-  lua_rawseti,
-  lua_remove,
   lua_settop,
   lua_setfield,
   lua_setglobal,
@@ -62,11 +78,24 @@ const {
   lua_toboolean,
   lua_tojsstring,
   lua_tonumber,
-  lua_tostring,
   lua_type,
 } = lua;
-const { luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
+const { luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, luaL_unref } = lauxlib;
 const { luaL_openlibs } = lualib;
+
+export { BEATORAJA_LUA_NUMBER_UNSET, BEATORAJA_LUA_TIMER_OFF_VALUE } from './lua-values.ts';
+export type { BeatorajaLuaInput } from './lua-input.ts';
+
+/**
+ * How many instructions a skin may take to load, and one of its functions in a frame: some seconds and one second. The
+ * largest skins seen load in a few hundred thousand.
+ */
+const INSTRUCTIONS: BeatorajaLuaInstructions = { load: 100_000_000, call: 10_000_000 };
+
+export interface BeatorajaLuaInstructions {
+  readonly load: number;
+  readonly call: number;
+}
 
 export interface BeatorajaLuaOffsetValue {
   x: number;
@@ -78,7 +107,9 @@ export interface BeatorajaLuaOffsetValue {
 }
 
 export interface BeatorajaLuaRuntimeContext {
+  /** Whether an op is lit. Lua's `option(-id)` is asked as `option(id)` and negated. */
   option?: (id: number) => boolean;
+  /** `undefined` for a number without a value now, which a skin reads as beatoraja's `Integer.MIN_VALUE`. */
   number?: (id: number) => number | undefined;
   floatNumber?: (id: number) => number | undefined;
   text?: (id: number) => string | undefined;
@@ -103,6 +134,20 @@ export interface BeatorajaLuaRuntimeContext {
   judge?: (judge: number) => number | undefined;
   gauge?: () => number | undefined;
   gaugeType?: () => number | undefined;
+  /** The player's stored record of the chart, during play: the clear lamp's number, and `undefined` without one. */
+  clearBest?: () => number | undefined;
+  minBPBest?: () => number | undefined;
+  maxComboBest?: () => number | undefined;
+  playCount?: () => number | undefined;
+  clearCount?: () => number | undefined;
+  /** The keyboard and the pointer in this frame, for `key_pressed`, `mouse_x` and their kind. */
+  input?: () => BeatorajaLuaInput | undefined;
+  /** Whether the player's input `index` is held (`input_pressed`): the keys of the play mode in order. */
+  inputPressed?: (index: number) => boolean;
+  startPressed?: () => boolean;
+  selectPressed?: () => boolean;
+  /** The size `screen_width` / `screen_height` report. */
+  screenSize?: () => { readonly width: number; readonly height: number };
   /**
    * Play a one-shot SFX at `path` at the given volume (0..1, default 1). Mirrors beatoraja's
    * {@code main_state.audio_play(path, volume)}. ModernChic uses this for menu-confirm clicks
@@ -172,7 +217,9 @@ export interface BeatorajaLuaSkinConfig {
   offset?: number | Readonly<Record<string, Partial<BeatorajaLuaOffsetValue>>>;
   /** Selected option per `property[].name` → option `op` integer. */
   option?: Readonly<Record<string, number>>;
-  /** Selected file per `filepath[].name` → resolved relative path. */
+  /** The player's value per `number[].name` (`skin_config.number`). */
+  number?: Readonly<Record<string, number>>;
+  /** Selected file or folder per `filepath[].name`, as a path; `skin_config.file_path` lists its name alone. */
   file?: Readonly<Record<string, string>>;
 }
 
@@ -211,6 +258,19 @@ export interface EvaluateBeatorajaLuaSkinOptions {
    */
   dofileResolver?: (path: string) => Uint8Array | undefined;
   /**
+   * Turns a path with a `*` into the one it stands for, relative to the skin's folder like the path itself, for
+   * `skin_config.get_path`.
+   */
+  resolveWildcard?: (path: string) => string | undefined;
+  /** The default of one of the skin's `number[]`, for `skin_config.number[name]` when `skinConfig` has no value of it. */
+  defaultNumber?: (name: string) => number | undefined;
+  /** How many instructions the skin may take; see {@link INSTRUCTIONS} for the default. */
+  instructions?: BeatorajaLuaInstructions;
+  /** Goes over what the skin returned while its Lua state still takes the scripts in it. */
+  readScripts?: (value: LuaValue, compile: BeatorajaLuaScriptCompiler) => LuaValue;
+  /** Every path of the skin's bundle, for `main_state.file_list` and `file_exists`. */
+  bundlePaths?: () => Iterable<string>;
+  /**
    * Base directory for relative-path resolution inside the Lua sandbox. `skin_config:get_path(rel)`
    * concatenates `${skinBaseDir}/${rel}` so the returned string can later be passed straight back
    * to `dofile`. Defaults to an empty string (then `get_path` returns `rel` verbatim).
@@ -244,43 +304,77 @@ export interface BeatorajaLuaEvaluationError {
   message: string;
 }
 
+/**
+ * How a script in the place of a property becomes a function: an `expression` gives a value, a `timer` is one that may
+ * also give the function to ask each time, and a `statement` is run for what it does.
+ */
+export type BeatorajaLuaScriptKind = 'expression' | 'timer' | 'statement';
+
+/** Makes a function of a script, or gives `undefined` for one that does not compile. */
+export type BeatorajaLuaScriptCompiler = (
+  kind: BeatorajaLuaScriptKind,
+  source: string,
+) => BeatorajaLuaFunctionValue | undefined;
+
 export type BeatorajaLuaEvaluationResult =
   | { ok: true; value: LuaValue }
   | { ok: false; error: BeatorajaLuaEvaluationError };
-
-export const BEATORAJA_LUA_TIMER_OFF_VALUE = -9223372036854775808;
-
-// `a: 0` matches `ZERO_BEATORAJA_OFFSET.a = 0` and Java's `float` field default — additive
-// alpha math treats 0 as no-change. Previously 255 (multiplicative no-op under the old
-// semantics); after the switch to additive alpha, 255 is a +1.0 max-brightness delta and
-// would cap every alpha to 1.0 inside any Lua-driven offset readout.
-const ZERO_LUA_OFFSET: Readonly<BeatorajaLuaOffsetValue> = Object.freeze({
-  x: 0,
-  y: 0,
-  w: 0,
-  h: 0,
-  r: 0,
-  a: 0,
-});
 
 class LuaRuntimeOwner {
   private refs = 0;
   private closed = false;
   context: BeatorajaLuaRuntimeContext | undefined;
+  /** What the skin wrote, shared by `io`, `os` and `main_state.file_*`. */
+  readonly files: LuaVirtualFiles = createLuaVirtualFiles();
+  readonly bundle: LuaBundleFiles | undefined;
   readonly L: lua_State;
+  private readonly limit: LuaInstructionLimit;
+  private readonly instructions: BeatorajaLuaInstructions;
 
-  constructor(L: lua_State) {
+  /** Call it after the libraries are open. */
+  constructor(L: lua_State, bundle: LuaBundleFiles | undefined, instructions: BeatorajaLuaInstructions) {
     this.L = L;
+    this.bundle = bundle;
+    this.instructions = instructions;
+    this.limit = new LuaInstructionLimit(L);
   }
+
+  /** Calls what is on top of the stack to load the skin, and leaves one value or the error. */
+  load(): number {
+    return this.limit.run(this.instructions.load, () => lua_pcall(this.L, 0, 1, 0));
+  }
+
+  /** `SkinLuaAccessor.loadBooleanProperty(String)` and its kind. */
+  readonly compile: BeatorajaLuaScriptCompiler = (kind, source) => {
+    const { L } = this;
+    const top = lua_gettop(L);
+    const chunk = to_luastring(kind === 'statement' ? source : `return ${source}`);
+    let status = luaL_loadbufferx(L, chunk, chunk.length, chunk, to_luastring('t'));
+    if (status === LUA_OK && kind === 'timer') {
+      lua_pushvalue(L, -1);
+      status = this.limit.run(this.instructions.call, () => lua_pcall(L, 0, 1, 0));
+      // What is no function is the timer's value: the script itself is asked each time.
+      if (status === LUA_OK && lua_type(L, -1) !== LUA_TFUNCTION) lua_pop(L, 1);
+    }
+    const value = status === LUA_OK ? this.makeFunction(luaL_ref(L, LUA_REGISTRYINDEX)) : undefined;
+    // eslint-disable-next-line no-console
+    if (value === undefined) console.warn(`[beatoraja-lua] a script in the skin failed: ${lua_tojsstring(L, -1)}`);
+    lua_settop(L, top);
+    return value;
+  };
 
   makeFunction(ref: number): BeatorajaLuaFunctionValue {
     this.refs += 1;
     let disposed = false;
+    // A function that never ends would hold up every frame, so it is not called again.
+    let isEndless = false;
     return {
       kind: 'beatoraja-lua-function',
       evaluate: (context, args) => {
-        if (disposed || this.closed) return undefined;
-        return this.evaluateFunction(ref, context, args ?? []);
+        if (disposed || isEndless || this.closed) return undefined;
+        const value = this.limit.run(this.instructions.call, () => this.evaluateFunction(ref, context, args ?? []));
+        isEndless = this.limit.exceeded;
+        return value;
       },
       dispose: () => {
         if (disposed || this.closed) return;
@@ -342,9 +436,7 @@ export function evaluateBeatorajaLuaBoolean(
   context?: BeatorajaLuaRuntimeContext,
 ): boolean | undefined {
   const result = value.evaluate(context);
-  if (typeof result === 'boolean') return result;
-  if (typeof result === 'number') return result !== 0;
-  return undefined;
+  return result === undefined ? undefined : result !== null && result !== false;
 }
 
 export function evaluateBeatorajaLuaNumber(
@@ -360,7 +452,7 @@ export function evaluateBeatorajaLuaString(
   context?: BeatorajaLuaRuntimeContext,
 ): string | undefined {
   const result = value.evaluate(context);
-  return typeof result === 'string' ? result : undefined;
+  return result === null ? 'nil' : printedValue(result);
 }
 
 /**
@@ -369,24 +461,10 @@ export function evaluateBeatorajaLuaString(
  * call sites want to surface the error to the user as a load failure.
  */
 export function evaluateBeatorajaLuaSkin(options: EvaluateBeatorajaLuaSkinOptions): BeatorajaLuaEvaluationResult {
-  const L = luaL_newstate();
-  const owner = new LuaRuntimeOwner(L);
+  const owner = openLuaRuntime(options);
+  const { L } = owner;
   let retainedByReturnValue = false;
   try {
-    openSkinSandbox(L);
-    setupCustomRequire(L, options.modules, owner, options.skinConfig !== undefined);
-    setupSkinConfig(L, options.skinConfig, options.skinBaseDir ?? '');
-    setupDofile(L, options.dofileResolver);
-    setupCompatStubs(L, owner);
-
-    // Wire the host's runtime context (if any) so `main_state.option(...)` / `.number(...)` /
-    // etc. invoked at skin-load time see chart-aware values rather than the stub fallbacks.
-    // Theme code like ModernChic decide's `CUSTOM.NUM.diffRGB()` reads difficulty ops at the
-    // top level of `main()` to pre-compute per-difficulty colors — without a context the
-    // accessor returns `false`, the function falls through to `nil`, and downstream indexing
-    // (`RGB[1]`) crashes the entire eval.
-    owner.context = options.runtimeContext;
-
     const entryName = options.entryName ?? 'skin.luaskin';
     const loadStatus = luaL_loadbufferx(
       L,
@@ -399,17 +477,87 @@ export function evaluateBeatorajaLuaSkin(options: EvaluateBeatorajaLuaSkinOption
       return errorResultFromTop(L);
     }
 
-    const callStatus = lua_pcall(L, 0, 1, 0);
+    const callStatus = owner.load();
     if (callStatus !== LUA_OK) {
       return errorResultFromTop(L);
     }
 
-    const value = popLuaValue(L, owner);
+    const returned = popLuaValue(L, owner);
+    const value = options.readScripts?.(returned, owner.compile) ?? returned;
     retainedByReturnValue = owner.hasRetainedFunctions();
     return { ok: true, value };
   } finally {
     if (!retainedByReturnValue) owner.close();
   }
+}
+
+/** What the scripts of a JSON skin see: the functions of the modules a Lua skin requires, as globals. */
+const JSON_GLOBALS_LUA_SOURCE = `
+for _, name in ipairs({ "main_state", "timer_util", "event_util" }) do
+  for key, value in pairs(require(name)) do _G[key] = value end
+end
+`;
+
+/**
+ * Runs `read` with a compiler for the scripts of a JSON skin (`JSONSkinLoader`). The Lua state opens with the first
+ * script and stays open as long as one of its functions is kept.
+ */
+export function readBeatorajaJSONSkinScripts<T>(
+  options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' | 'entryName' | 'readScripts'>,
+  read: (compile: BeatorajaLuaScriptCompiler) => T,
+): T {
+  let owner: LuaRuntimeOwner | undefined;
+  const open = (): LuaRuntimeOwner => {
+    const opened = openLuaRuntime(options);
+    luaL_dostring(opened.L, to_luastring(JSON_GLOBALS_LUA_SOURCE));
+    return opened;
+  };
+  try {
+    return read((kind, source) => {
+      owner ??= open();
+      return owner.compile(kind, source);
+    });
+  } finally {
+    if (owner?.hasRetainedFunctions() === false) owner.close();
+  }
+}
+
+/** A Lua state with the sandbox, the skin's options and the host's context in place, before any of the skin ran. */
+function openLuaRuntime(options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' | 'entryName'>): LuaRuntimeOwner {
+  const L = luaL_newstate();
+  const dofileResolver = options.dofileResolver;
+  openSkinSandbox(L);
+  const owner = new LuaRuntimeOwner(
+    L,
+    {
+      root: options.skinBaseDir ?? '',
+      paths: options.bundlePaths ?? (() => []),
+      read: (path) => dofileResolver?.(path),
+    },
+    options.instructions ?? INSTRUCTIONS,
+  );
+  luaL_dostring(L, to_luastring(NUMBER_FORMAT_LUA_SOURCE));
+  setupSkinConfig(L, options);
+  setupDofile(L, dofileResolver);
+  setupLuaLoad(L, (path) =>
+    dofileResolver === undefined ? undefined : readFromWorkingDirectory(dofileResolver, normalizePath(path)),
+  );
+  setupCompatStubs(L, owner);
+  setupLuaPackage(L, {
+    baseDir: options.skinBaseDir ?? '',
+    modules: options.modules,
+    read: (path) => dofileResolver?.(path),
+    pushBuiltin: (state, name) => pushBuiltinLuaModule(state, name, owner, options.skinConfig !== undefined),
+  });
+
+  // Wire the host's runtime context (if any) so `main_state.option(...)` / `.number(...)` /
+  // etc. invoked at skin-load time see chart-aware values rather than the stub fallbacks.
+  // Theme code like ModernChic decide's `CUSTOM.NUM.diffRGB()` reads difficulty ops at the
+  // top level of `main()` to pre-compute per-difficulty colors — without a context the
+  // accessor returns `false`, the function falls through to `nil`, and downstream indexing
+  // (`RGB[1]`) crashes the entire eval.
+  owner.context = options.runtimeContext;
+  return owner;
 }
 
 function openSkinSandbox(L: lua_State): void {
@@ -419,302 +567,27 @@ function openSkinSandbox(L: lua_State): void {
   // open-time because `fengari-web` doesn't expose individual `luaopen_*` symbols.)
   luaL_openlibs(L);
 
-  // Strip libraries the skin author has no legitimate reason to touch. Setting these to nil also clears the
-  // matching `package.loaded` entry (irrelevant once `package` itself is nilled, but harmless).
+  // Strip what reaches out of the sandbox; stand-ins take the place of most of it.
   for (const removed of [
     'package',
     'io',
     'os',
     'debug',
-    'coroutine',
-    // `require` and friends rely on `package` — nil them out now that the library is gone so a skin author who
-    // tests `if require then …` gets a deterministic answer.
+    // `lua-package.ts` puts its own `package` and `require` in place once the other globals stand.
     'require',
     'dofile',
     'loadfile',
     'load',
-    'loadstring',
-    'collectgarbage',
   ]) {
     lua_pushnil(L);
     lua_setglobal(L, to_luastring(removed));
   }
-}
-
-const REGISTRY_MODULE_CACHE = '__be_music_beatoraja_module_cache';
-const REGISTRY_MODULE_LOADING = '__be_music_beatoraja_module_loading';
-const REGISTRY_MODULE_SOURCES = '__be_music_beatoraja_module_sources';
-
-/**
- * Built-in Lua sources for beatoraja's `timer_util` / `event_util` helper modules. The reference
- * player exposes these as JVM classes (`bms.player.beatoraja.skin.lua.{TimerUtility,EventUtility}`)
- * registered at runtime. Community Lua skins call into them WITHOUT bundling a fallback `.lua`,
- * so a host without these baked in fails on `require("timer_util")` (returns nil → indexing
- * `timer_util.timer_observe_boolean` crashes).
- *
- * `timer_util` is the heaviest user — ModernChic's Result/Select scenes call
- * `timer_util.timer_observe_boolean(boolFn)` 80+ times to gate destination animations on
- * Lua-evaluated booleans (e.g. "is the IR ranking visible right now?", "did the section's
- * win/loss flag flip?"). Without it the Result info-menu tab switching is dead.
- *
- * `event_util` returns table descriptors that the engine pairs with `customEvents` (audit 2.2)
- * to fire actions when conditions change. We don't yet wire `customEvents` — these helpers
- * still return well-formed descriptors so call sites don't crash; the actual side effect is
- * deferred until the customEvents pipeline lands.
- */
-const TIMER_UTIL_LUA_SOURCE = `
-local main_state = require("main_state")
-local M = {}
-
--- timer_observe_boolean(boolFn): a TimerProperty driven by a boolean.
--- Returns a closure that the destination renderer calls each frame. When boolFn() flips
--- false → true, the closure stamps "now" as the timer start and returns it for as long
--- as boolFn stays true. When it flips back, the start resets and the closure returns
--- timer_off_value (= "timer not started" sentinel — destinations gate on this).
-function M.timer_observe_boolean(boolFn)
-  local startMicros = nil
-  return function()
-    if boolFn() then
-      if startMicros == nil then startMicros = main_state.time() end
-      return startMicros
-    else
-      startMicros = nil
-      return main_state.timer_off_value
-    end
-  end
-end
-
--- now_timer(): a TimerProperty fixed at the current time. Used by skins that want a
--- one-shot baseline (e.g. "the moment a panel was created").
-function M.now_timer()
-  local stamp = main_state.time()
-  return function() return stamp end
-end
-
--- is_timer_on(id) / is_timer_off(id): convenience predicates wrapping main_state.timer.
-function M.is_timer_on(id)
-  return main_state.timer(id) ~= main_state.timer_off_value
-end
-function M.is_timer_off(id)
-  return main_state.timer(id) == main_state.timer_off_value
-end
-
--- timer_function(fn): adopts an arbitrary Lua function as a TimerProperty. Beatoraja's
--- impl is a passthrough — the function is expected to return microsecond timestamps
--- itself. We do the same; identity helps Lua skins that pre-build TimerProperty wrappers
--- via this helper for consistency with the boolean/timer variants.
-function M.timer_function(fn)
-  return fn
-end
-
--- new_passive_timer(): creates a manually-managed timer the script can stamp. Returns
--- four closures matching beatoraja's signature: (read, set, get, reset).
-function M.new_passive_timer()
-  local t = main_state.timer_off_value
-  local read = function() return t end
-  local set = function(v) t = v or main_state.time() end
-  local get = function() return t end
-  local reset = function() t = main_state.timer_off_value end
-  return read, set, get, reset
-end
-
-return M
-`;
-
-const EVENT_UTIL_LUA_SOURCE = `
-local M = {}
-
--- event_observe_turn_true(boolFn, action): fires action() when boolFn flips false → true.
--- Beatoraja's pipeline iterates the 'customEvents' table each frame, calling action when
--- the condition just turned true. We return a descriptor table that customEvents
--- consumers (audit 2.2 — not yet wired) can pick up.
-function M.event_observe_turn_true(boolFn, action)
-  local last = false
-  return {
-    condition = function()
-      local now = boolFn() and true or false
-      local fire = now and not last
-      last = now
-      return fire
-    end,
-    action = action,
-  }
-end
-
--- event_observe_timer(timerId, action): fires when the engine timer changes state. We
--- can't observe arbitrary timer transitions without engine cooperation, so the descriptor
--- delegates to event_observe_turn_true keyed on "timer is currently on".
-local main_state = require("main_state")
-function M.event_observe_timer_on(timerId, action)
-  return M.event_observe_turn_true(function()
-    return main_state.timer(timerId) ~= main_state.timer_off_value
-  end, action)
-end
-function M.event_observe_timer_off(timerId, action)
-  return M.event_observe_turn_true(function()
-    return main_state.timer(timerId) == main_state.timer_off_value
-  end, action)
-end
-function M.event_observe_timer(timerId, action)
-  -- Fires on EITHER edge — return both descriptors so customEvents iteration sees them.
-  return {
-    M.event_observe_timer_on(timerId, action),
-    M.event_observe_timer_off(timerId, action),
-  }
-end
-
--- event_min_interval(action, minIntervalMs): rate-limits action so it fires at most once
--- per interval. Implemented as a wrapper that compares against the last invocation time.
-function M.event_min_interval(action, minIntervalMs)
-  local lastFireMicros = nil
-  local intervalMicros = (minIntervalMs or 0) * 1000
-  return function(...)
-    local now = main_state.time()
-    if lastFireMicros == nil or now - lastFireMicros >= intervalMicros then
-      lastFireMicros = now
-      return action(...)
-    end
-  end
-end
-
-return M
-`;
-
-/** UTF-8-encode a Lua source string for fengari's byte-oriented loader. */
-function encodeLuaSource(src: string): Uint8Array {
-  return new TextEncoder().encode(src);
-}
-
-const TIMER_UTIL_BYTES = encodeLuaSource(TIMER_UTIL_LUA_SOURCE);
-const EVENT_UTIL_BYTES = encodeLuaSource(EVENT_UTIL_LUA_SOURCE);
-
-function setupCustomRequire(
-  L: lua_State,
-  modules: ReadonlyArray<BeatorajaLuaModuleSource>,
-  owner: LuaRuntimeOwner,
-  exposeMainState: boolean,
-): void {
-  // Registry sources table: { [name]: source }. Seeded with the bundled theme modules first,
-  // then the built-in `timer_util` / `event_util` helpers — bundled modules win on collision so
-  // a theme that ships its own `timer_util.lua` overrides ours.
-  lua_createtable(L, 0, modules.length + 2);
-  const seenModules = new Set<string>();
-  for (const m of modules) {
-    lua_pushstring(L, m.source);
-    lua_setfield(L, -2, to_luastring(m.name));
-    seenModules.add(m.name);
-  }
-  if (!seenModules.has('timer_util')) {
-    lua_pushstring(L, TIMER_UTIL_BYTES);
-    lua_setfield(L, -2, to_luastring('timer_util'));
-  }
-  if (!seenModules.has('event_util')) {
-    lua_pushstring(L, EVENT_UTIL_BYTES);
-    lua_setfield(L, -2, to_luastring('event_util'));
-  }
-  lua_setfield(L, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_SOURCES));
-
-  // Module cache so `require("x")` returns the same table on subsequent calls.
-  lua_createtable(L, 0, 0);
-  lua_setfield(L, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_CACHE));
-  lua_createtable(L, 0, 0);
-  lua_setfield(L, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_LOADING));
-
-  const requireFn: LuaCFunction = (state) => {
-    if (lua_type(state, 1) !== LUA_TSTRING) {
-      luaL_error(state, to_luastring("bad argument #1 to 'require' (string expected)"));
-      return 0;
-    }
-    // Beatoraja's Lua loader accepts both `/` and `.` as path separators (`require("result.util")` and
-    // `require("result/util")` are equivalent). Normalize to `/` so the module table lookup hits the
-    // collector's canonical key. Also lowercase to match the collector's case-insensitive convention
-    // — `collectBeatorajaLuaModules` keys everything by lowercased path so a Windows-authored skin
-    // that uses `require("Root.customfunction")` (case-mixed) still resolves to
-    // `root/customfunction.lua` on every host (Linux file-name case is identity, macOS HFS+ may
-    // preserve, Windows is insensitive — normalising both sides removes the ambiguity).
-    const rawName = lua_tojsstring(state, 1);
-    const name = rawName.replace(/\./g, '/').toLowerCase();
-
-    // Cache hit?
-    lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_CACHE));
-    lua_getfield(state, -1, to_luastring(name));
-    if (lua_toboolean(state, -1)) {
-      lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_LOADING));
-      const loading = lua_rawequal(state, -1, -2);
-      lua_pop(state, 1);
-      if (loading) {
-        luaL_error(state, to_luastring(`loop or previous error loading module '${rawName}'`));
-        return 0;
-      }
-      // Stack: ..., cache, value. Drop the cache from beneath the value.
-      lua_remove(state, -2);
-      return 1;
-    }
-    lua_pop(state, 2); // pop nil + cache table
-
-    // Built-in module check — `main_state` and friends. These are emulated host-provided tables; if the
-    // module name matches one we synthesize, push the table and cache it.
-    if (pushBuiltinLuaModule(state, name, owner, exposeMainState)) {
-      lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_CACHE));
-      lua_pushvalue(state, -2); // duplicate the synthesized table
-      lua_setfield(state, -2, to_luastring(name));
-      lua_pop(state, 1); // pop cache table; module remains on top
-      logLuaRequire(name, 'builtin');
-      return 1;
-    }
-
-    // Source lookup.
-    lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_SOURCES));
-    lua_getfield(state, -1, to_luastring(name));
-    if (lua_type(state, -1) !== LUA_TSTRING) {
-      lua_pop(state, 2); // pop nil + sources table
-      // LuaJ raises here, so pcall(require, optionalModule) can select the skin's fallback.
-      logLuaRequire(name, 'missing');
-      luaL_error(state, to_luastring(`module '${rawName}' not found`));
-      return 0;
-    }
-    const sourceBytes = readBytesFromTop(state);
-    lua_pop(state, 2); // pop string + sources table
-    logLuaRequire(name, 'module');
-
-    const loadStatus = luaL_loadbufferx(
-      state,
-      sourceBytes,
-      sourceBytes.length,
-      to_luastring(`@${name}`),
-      to_luastring('t'),
-    );
-    if (loadStatus !== LUA_OK) {
-      // Error message already on top of stack.
-      luaL_error(state, to_luastring(`failed to load '${name}': ${lua_tojsstring(state, -1)}`));
-      return 0;
-    }
-    // Match LuaJ PackageLib: recursive imports and retries after an execution error report the loading sentinel.
-    lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_LOADING));
-    lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_CACHE));
-    lua_pushvalue(state, -2);
-    lua_setfield(state, -2, to_luastring(name));
-    lua_pop(state, 2);
-
-    lua_pushstring(state, to_luastring(rawName));
-    lua_pushstring(state, to_luastring(`${name}.lua`));
-    lua_call(state, 2, 1);
-
-    // A module without a return value loads once and exports true. A false export reloads on the next require.
-    if (lua_type(state, -1) === LUA_TNIL) {
-      lua_pop(state, 1);
-      lua_pushboolean(state, true);
-    }
-    lua_getfield(state, LUA_REGISTRYINDEX, to_luastring(REGISTRY_MODULE_CACHE));
-    lua_pushvalue(state, -2); // duplicate result above cache table
-    lua_setfield(state, -2, to_luastring(name));
-    lua_pop(state, 1); // pop cache table; result remains on top.
-
-    return 1;
-  };
-
-  lua_pushjsfunction(L, requireFn);
-  lua_setglobal(L, to_luastring('require'));
+  setupLuaBase(L);
+  // All beatoraja leaves of `debug` (`LegacySkinLuaApi`).
+  lua_createtable(L, 0, 1);
+  lua_getglobal(L, to_luastring('getmetatable'));
+  lua_setfield(L, -2, to_luastring('getmetatable'));
+  lua_setglobal(L, to_luastring('debug'));
 }
 
 /** Execute a bundled Lua file on every call, preserving all return values like LuaJ's BaseLib.dofile. */
@@ -734,7 +607,7 @@ function setupDofile(L: lua_State, resolver: ((path: string) => Uint8Array | und
       luaL_error(state, to_luastring(`cannot open '${path}': dofile is not wired (no resolver)`));
       return 0;
     }
-    const bytes = resolver(path);
+    const bytes = readFromWorkingDirectory(resolver, path);
     if (bytes === undefined) {
       // eslint-disable-next-line no-console
       console.warn(`[beatoraja-lua] dofile(${JSON.stringify(path)}) FAILED: file not in skin bundle`);
@@ -822,44 +695,53 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   pushClosureField(L, 'date', osDateFn);
   pushClosureField(L, 'execute', noOpReturnNil);
   // `os.remove` / `os.rename` act on the same in-memory files as `io`.
-  const files = createLuaVirtualFiles();
-  pushLuaVirtualFileOps(L, files);
+  pushLuaVirtualFileOps(L, owner.files);
   pushClosureField(L, 'getenv', noOpReturnNil);
   lua_setglobal(L, to_luastring('os'));
 
   // ── `io` ────────────────────────────────────────────────────────────────────────
   // Files live in memory for this runtime only (`lua-io.ts`): a file exists once the skin has written it and reads
   // back what was written; opening one it never wrote for reading fails as Lua specifies. Nothing is persisted.
-  pushLuaVirtualIO(L, files);
+  pushLuaVirtualIO(L, owner.files);
   lua_setglobal(L, to_luastring('io'));
 
   // ── `luajava` ───────────────────────────────────────────────────────────────────
-  // Common in Java-side beatoraja themes that bind `java.io.File` for filesystem
-  // walks. We return a deeply-stubbed object so chained calls
-  // (`luajava.new(File, path):isDirectory()`) keep returning safe defaults instead of
-  // raising. The stubs are exposed both as a global AND as a require-able module to
-  // match how beatoraja's Lua bridge surfaces it.
-  pushLuajavaStub(L);
+  // No Java class is reachable. `java.io.File` is a view of the skin's own files (`lua-java-file.ts`) and libGDX's `Gdx`
+  // and `Input` read the frame's input (`lua-input.ts`); any other class gives an empty table, whose missing methods
+  // raise as an optional feature's `pcall` expects. It is a global and a module, as in beatoraja (`lua-package.ts` lists
+  // it in `package.loaded`).
+  pushLuajavaStub(L, owner);
   lua_setglobal(L, to_luastring('luajava'));
 }
 
-function pushLuajavaStub(L: lua_State): void {
-  lua_createtable(L, 0, 2);
-  // bindClass(name) → opaque table that lua_new can use as a "class" handle. The name
-  // is captured for diagnostics but doesn't affect behaviour — every method call on
-  // the resulting instance returns nil.
-  pushClosureField(L, 'bindClass', () => {
-    lua_createtable(L, 0, 0);
+/** The field a stand-in class keeps its name in. */
+const JAVA_CLASS_NAME_FIELD = '__class';
+
+function pushLuajavaStub(L: lua_State, owner: LuaRuntimeOwner): void {
+  const stringAt = (state: lua_State, index: number): string =>
+    lua_type(state, index) === LUA_TSTRING ? lua_tojsstring(state, index) : '';
+  const pushInstance = (state: lua_State, className: string): number => {
+    if (className === JAVA_FILE_CLASS) pushJavaFile(state, stringAt(state, 2), owner.files, owner.bundle);
+    else lua_createtable(state, 0, 0);
+    return 1;
+  };
+  lua_createtable(L, 0, 3);
+  pushClosureField(L, 'bindClass', (state) => {
+    const className = stringAt(state, 1);
+    if (pushGdxClass(state, className, owner)) return 1;
+    lua_createtable(state, 0, 1);
+    lua_pushstring(state, to_luastring(className));
+    lua_setfield(state, -2, to_luastring(JAVA_CLASS_NAME_FIELD));
     return 1;
   });
-  pushClosureField(L, 'new', () => {
-    // Return a deeply-stubbed instance: every method call returns nil; `tostring`
-    // returns a placeholder. The fengari surface doesn't let us trap arbitrary
-    // method names cheaply, so we just hand back an empty table — most theme code
-    // chains via `pcall` so a "method missing" error gets swallowed.
-    lua_createtable(L, 0, 0);
-    return 1;
+  pushClosureField(L, 'new', (state) => {
+    if (lua_type(state, 1) !== LUA_TTABLE) return pushInstance(state, '');
+    lua_getfield(state, 1, to_luastring(JAVA_CLASS_NAME_FIELD));
+    const className = stringAt(state, -1);
+    lua_pop(state, 1);
+    return pushInstance(state, className);
   });
+  pushClosureField(L, 'newInstance', (state) => pushInstance(state, stringAt(state, 1)));
 }
 
 function pushClosureField(L: lua_State, key: string, fn: LuaCFunction): void {
@@ -963,184 +845,32 @@ function dayOfYear(d: Date, useUTC: boolean): number {
 function pushBuiltinLuaModule(L: lua_State, name: string, owner: LuaRuntimeOwner, exposeMainState: boolean): boolean {
   switch (name) {
     case 'main_state':
-      pushMainStateStub(L, owner, exposeMainState);
+      pushBeatorajaMainState(L, owner, exposeMainState);
+      if (exposeMainState) pushLuaFileFunctions(L, owner.files, owner.bundle);
       return true;
-    case 'luajava':
-      // Same stub `setupCompatStubs` exposes as a global. Themes commonly do
-      // `local luajava = require("luajava")` (the canonical access pattern in
-      // beatoraja's Java bridge), so we hand back the same surface here too.
-      pushLuajavaStub(L);
+    case 'timer_util':
+      runLuaSource(L, name, TIMER_UTIL_LUA_SOURCE);
+      return true;
+    case 'event_util':
+      runLuaSource(L, name, EVENT_UTIL_LUA_SOURCE);
       return true;
     default:
-      // `timer_util` and `event_util` are seeded as Lua-source modules in
-      // `setupCustomRequire` — the regular require path handles them, no special case here.
       return false;
   }
 }
 
-function pushMainStateStub(L: lua_State, owner: LuaRuntimeOwner, exposeMainState: boolean): void {
-  if (!exposeMainState) {
-    lua_createtable(L, 0, 0);
-    return;
+/** Runs one of the modules written in Lua and leaves what it returns on the stack. */
+function runLuaSource(L: lua_State, name: string, source: string): void {
+  const bytes = to_luastring(source);
+  if (luaL_loadbufferx(L, bytes, bytes.length, to_luastring(`@${name}`), to_luastring('t')) !== LUA_OK) {
+    luaL_error(L, to_luastring(lua_tojsstring(L, -1)));
   }
-  // Method names from `MainStateAccessor.export()`. Each is a JS callback that pops its arguments and
-  // pushes a default value matching the original Java return type. Stubs are pure — no side effects on
-  // engine state — which is the right behavior for skin-render purposes (the skin's `main()` typically
-  // calls these to materialize defaults at evaluation time, not to drive runtime).
-  lua_createtable(L, 0, 32);
-
-  const numberArg = (state: lua_State, index = 1): number => {
-    const value = lua_tonumber(state, index);
-    return Number.isFinite(value) ? Math.trunc(value) : 0;
-  };
-  const numberOrZero = (value: number | undefined): number =>
-    typeof value === 'number' && Number.isFinite(value) ? value : 0;
-
-  const setNumberAccessor = (
-    key: string,
-    resolve: (ctx: BeatorajaLuaRuntimeContext, state: lua_State) => number | undefined,
-  ): void => {
-    lua_pushjsfunction(L, (state) => {
-      lua_pushnumber(state, numberOrZero(resolve(owner.context ?? {}, state)));
-      return 1;
-    });
-    lua_setfield(L, -2, to_luastring(key));
-  };
-  const setBooleanAccessor = (
-    key: string,
-    resolve: (ctx: BeatorajaLuaRuntimeContext, state: lua_State) => boolean | undefined,
-  ): void => {
-    lua_pushjsfunction(L, (state) => {
-      lua_pushboolean(state, resolve(owner.context ?? {}, state) ? 1 : 0);
-      return 1;
-    });
-    lua_setfield(L, -2, to_luastring(key));
-  };
-  const setStringAccessor = (
-    key: string,
-    resolve: (ctx: BeatorajaLuaRuntimeContext, state: lua_State) => string | undefined,
-  ): void => {
-    lua_pushjsfunction(L, (state) => {
-      lua_pushstring(state, to_luastring(resolve(owner.context ?? {}, state) ?? ''));
-      return 1;
-    });
-    lua_setfield(L, -2, to_luastring(key));
-  };
-  const setBooleanCommand = (
-    key: string,
-    run: (ctx: BeatorajaLuaRuntimeContext, state: lua_State) => boolean | undefined,
-  ): void => {
-    lua_pushjsfunction(L, (state) => {
-      lua_pushboolean(state, run(owner.context ?? {}, state) === false ? 0 : 1);
-      return 1;
-    });
-    lua_setfield(L, -2, to_luastring(key));
-  };
-
-  // Generic accessors.
-  setBooleanAccessor('option', (ctx, state) => ctx.option?.(numberArg(state)) ?? false);
-  setNumberAccessor('number', (ctx, state) => ctx.number?.(numberArg(state)));
-  setNumberAccessor('float_number', (ctx, state) => ctx.floatNumber?.(numberArg(state)));
-  setStringAccessor('text', (ctx, state) => ctx.text?.(numberArg(state)));
-  lua_pushjsfunction(L, (state) => {
-    const offset = owner.context?.offset?.(numberArg(state)) ?? ZERO_LUA_OFFSET;
-    pushJSValueAsLua(state, {
-      x: numberOrZero(offset.x),
-      y: numberOrZero(offset.y),
-      w: numberOrZero(offset.w),
-      h: numberOrZero(offset.h),
-      r: numberOrZero(offset.r),
-      a: numberOrZero(offset.a ?? ZERO_LUA_OFFSET.a),
-    });
-    return 1;
-  });
-  lua_setfield(L, -2, to_luastring('offset'));
-  setNumberAccessor('timer', (ctx, state) => ctx.timer?.(numberArg(state)) ?? BEATORAJA_LUA_TIMER_OFF_VALUE);
-  setNumberAccessor('time', (ctx) => ctx.time?.());
-  setNumberAccessor('event_index', (ctx, state) => ctx.eventIndex?.(numberArg(state)));
-
-  // Setters / commands — no return value.
-  setBooleanCommand('set_timer', (ctx, state) => ctx.setTimer?.(numberArg(state, 1), lua_tonumber(state, 2)));
-  setBooleanCommand('event_exec', (ctx, state) => {
-    const id = numberArg(state, 1);
-    const top = lua_gettop(state);
-    const args: number[] = [];
-    for (let i = 2; i <= top; i += 1) args.push(numberArg(state, i));
-    return ctx.eventExec?.(id, args);
-  });
-
-  // (audit 3.13) `is_event_active` was a phantom binding — never present in beatoraja's
-  // `MainStateAccessor`. Skins that wrote against it would behave one way in our runtime
-  // (always false) and crash with `attempt to call a nil value` in real beatoraja, encouraging
-  // a non-portable surface. Drop the binding so portability tests catch the issue early.
-
-  // Constant: the "timer not started" sentinel beatoraja uses (`Long.MIN_VALUE` on the Java side).
-  lua_pushnumber(L, BEATORAJA_LUA_TIMER_OFF_VALUE);
-  lua_setfield(L, -2, to_luastring('timer_off_value'));
-
-  // Convenience numeric accessors — same default as `number`.
-  setNumberAccessor('rate', (ctx) => ctx.rate?.());
-  setNumberAccessor('exscore', (ctx) => ctx.exscore?.());
-  setNumberAccessor('rate_best', (ctx) => ctx.rateBest?.());
-  setNumberAccessor('exscore_best', (ctx) => ctx.exscoreBest?.());
-  setNumberAccessor('rate_rival', (ctx) => ctx.rateRival?.());
-  setNumberAccessor('exscore_rival', (ctx) => ctx.exscoreRival?.());
-  setNumberAccessor('volume_sys', (ctx) => ctx.volumeSys?.());
-  setBooleanCommand('set_volume_sys', (ctx, state) => ctx.setVolumeSys?.(lua_tonumber(state, 1)));
-  setNumberAccessor('volume_key', (ctx) => ctx.volumeKey?.());
-  setBooleanCommand('set_volume_key', (ctx, state) => ctx.setVolumeKey?.(lua_tonumber(state, 1)));
-  setNumberAccessor('volume_bg', (ctx) => ctx.volumeBg?.());
-  // (audit 3.13) `volume_bgm` was a phantom alias — beatoraja's `MainStateAccessor` only
-  // exposes `volume_bg`. The alias encouraged skin authors to write against a non-portable
-  // surface that would crash in real beatoraja. Removed.
-  setBooleanCommand('set_volume_bg', (ctx, state) => ctx.setVolumeBg?.(lua_tonumber(state, 1)));
-  setNumberAccessor('judge', (ctx, state) => ctx.judge?.(numberArg(state)));
-  setNumberAccessor('gauge', (ctx) => ctx.gauge?.());
-  setNumberAccessor('gauge_type', (ctx) => ctx.gaugeType?.());
-
-  // Audio API (`audio_play`, `audio_loop`, `audio_stop`). Beatoraja's
-  // `MainStateAccessor.audio_*` is the most-called Lua surface in ModernChic — every panel
-  // open / close / song change triggers an `audio_play` (`Root/customsound.lua` 80+ sites).
-  // Without these defined, the Lua call site hits `attempt to call a nil value` and either
-  // crashes the eval (when not pcall'd) or silently disables the panel (when pcall'd). The
-  // runtime defines the functions unconditionally even when the host hasn't wired audio so
-  // the call returns false instead of crashing; hosts that DO want SE patch in the
-  // `audioPlay/Loop/Stop` callbacks via `runtimeContext`.
-  const stringArg = (state: lua_State, idx = 1): string => {
-    if (lua_type(state, idx) !== LUA_TSTRING) return '';
-    return lua_tojsstring(state, idx);
-  };
-  const optionalNumberArg = (state: lua_State, idx: number, fallback: number): number => {
-    if (lua_type(state, idx) !== LUA_TNUMBER) return fallback;
-    const v = lua_tonumber(state, idx);
-    return Number.isFinite(v) ? v : fallback;
-  };
-  lua_pushjsfunction(L, (state) => {
-    const path = stringArg(state, 1);
-    const vol = optionalNumberArg(state, 2, 1);
-    const ok = path.length > 0 ? owner.context?.audioPlay?.(path, vol) : false;
-    lua_pushboolean(state, ok ? 1 : 0);
-    return 1;
-  });
-  lua_setfield(L, -2, to_luastring('audio_play'));
-  lua_pushjsfunction(L, (state) => {
-    const path = stringArg(state, 1);
-    const vol = optionalNumberArg(state, 2, 1);
-    const ok = path.length > 0 ? owner.context?.audioLoop?.(path, vol) : false;
-    lua_pushboolean(state, ok ? 1 : 0);
-    return 1;
-  });
-  lua_setfield(L, -2, to_luastring('audio_loop'));
-  lua_pushjsfunction(L, (state) => {
-    const path = stringArg(state, 1);
-    const ok = path.length > 0 ? owner.context?.audioStop?.(path) : false;
-    lua_pushboolean(state, ok ? 1 : 0);
-    return 1;
-  });
-  lua_setfield(L, -2, to_luastring('audio_stop'));
+  lua_call(L, 0, 1);
 }
 
-function setupSkinConfig(L: lua_State, config: BeatorajaLuaSkinConfig | undefined, skinBaseDir: string): void {
+function setupSkinConfig(L: lua_State, options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry'>): void {
+  const config = options.skinConfig;
+  const skinBaseDir = options.skinBaseDir ?? '';
   if (config === undefined) {
     lua_pushnil(L);
     lua_setglobal(L, to_luastring('skin_config'));
@@ -1168,6 +898,15 @@ function setupSkinConfig(L: lua_State, config: BeatorajaLuaSkinConfig | undefine
 
   pushJSValueAsLua(L, config.file ?? {});
   lua_setfield(L, -2, to_luastring('file'));
+  // beatoraja's own table of the picks: the file's (or folder's) name alone, which skins put after its folder.
+  const fileNames = Object.entries(config.file ?? {}).map(([name, path]) => [name, basename(path)]);
+  pushJSValueAsLua(L, Object.fromEntries(fileNames));
+  lua_setfield(L, -2, to_luastring('file_path'));
+  // The ops of the picked options as a list.
+  pushJSValueAsLua(L, Object.values(config.option ?? {}));
+  lua_setfield(L, -2, to_luastring('enabled_options'));
+  pushNumberTable(L, config.number, options.defaultNumber);
+  lua_setfield(L, -2, to_luastring('number'));
 
   // offset table with __index → default-zero record.
   // Pre-populate with anything the host already provided (e.g. from the user's slider
@@ -1191,6 +930,8 @@ function setupSkinConfig(L: lua_State, config: BeatorajaLuaSkinConfig | undefine
         break;
       }
     }
+    // A path with a `*` is the player's pick for it, as `source[]` paths are.
+    if (rel.includes('*')) rel = options.resolveWildcard?.(rel) ?? rel;
     const joined = skinBaseDir.length > 0 && rel.length > 0 ? `${skinBaseDir}/${rel}` : rel;
     lua_pushstring(state, to_luastring(joined));
     return 1;
@@ -1237,6 +978,27 @@ function pushOffsetTable(L: lua_State, populated: BeatorajaLuaSkinConfig['offset
   lua_setmetatable(L, -2);
 }
 
+/** Pushes `skin_config.number`: the player's numbers by name, and the skin's default of one without a value. */
+function pushNumberTable(
+  L: lua_State,
+  values: BeatorajaLuaSkinConfig['number'],
+  defaultNumber: EvaluateBeatorajaLuaSkinOptions['defaultNumber'],
+): void {
+  pushJSValueAsLua(L, values ?? {});
+  if (defaultNumber === undefined) return;
+  lua_createtable(L, 0, 1);
+  const indexFn: LuaCFunction = (state) => {
+    pushJSValueAsLua(
+      state,
+      lua_type(state, 2) === LUA_TSTRING ? (defaultNumber(lua_tojsstring(state, 2)) ?? null) : null,
+    );
+    return 1;
+  };
+  lua_pushjsfunction(L, indexFn);
+  lua_setfield(L, -2, to_luastring('__index'));
+  lua_setmetatable(L, -2);
+}
+
 function sanitizeOffsetValue(value: Partial<BeatorajaLuaOffsetValue>): BeatorajaLuaOffsetValue {
   const num = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
   return {
@@ -1247,47 +1009,6 @@ function sanitizeOffsetValue(value: Partial<BeatorajaLuaOffsetValue>): Beatoraja
     r: num(value.r, 0),
     a: num(value.a, 0),
   };
-}
-
-function pushJSValueAsLua(L: lua_State, value: unknown): void {
-  if (value === null || value === undefined) {
-    lua_pushnil(L);
-    return;
-  }
-  if (typeof value === 'boolean') {
-    lua_pushboolean(L, value ? 1 : 0);
-    return;
-  }
-  if (typeof value === 'number') {
-    if (Number.isInteger(value)) {
-      lua_pushinteger(L, value);
-    } else {
-      lua_pushnumber(L, value);
-    }
-    return;
-  }
-  if (typeof value === 'string') {
-    lua_pushstring(L, to_luastring(value));
-    return;
-  }
-  if (Array.isArray(value)) {
-    lua_createtable(L, value.length, 0);
-    for (let i = 0; i < value.length; i += 1) {
-      pushJSValueAsLua(L, value[i]);
-      lua_rawseti(L, -2, i + 1);
-    }
-    return;
-  }
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>);
-    lua_createtable(L, 0, entries.length);
-    for (const [key, v] of entries) {
-      pushJSValueAsLua(L, v);
-      lua_setfield(L, -2, to_luastring(key));
-    }
-    return;
-  }
-  lua_pushnil(L);
 }
 
 function popLuaValue(L: lua_State, owner: LuaRuntimeOwner): LuaValue {
@@ -1391,12 +1112,6 @@ function tableHasOnlyArrayKeys(L: lua_State, idx: number, expectedLen: number): 
 function absoluteIndex(L: lua_State, relIdx: number): number {
   if (relIdx > 0 || relIdx <= LUA_REGISTRYINDEX) return relIdx;
   return lua_gettop(L) + relIdx + 1;
-}
-
-function readBytesFromTop(L: lua_State): Uint8Array {
-  // `lua_tostring` returns a fengari-internal byte view that may be reused; copy before further stack mutations.
-  const view = lua_tostring(L, -1);
-  return new Uint8Array(view);
 }
 
 function errorResultFromTop(L: lua_State): BeatorajaLuaEvaluationResult {

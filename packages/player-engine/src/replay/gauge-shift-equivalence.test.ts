@@ -47,11 +47,11 @@ test('AC SURVIVAL TO GROOVE continues on NORMAL after EX-HARD empties, in the li
   const misses = chart(
     Array.from({ length: 8 }, (_, index) => ({ measure: index + 1, channel: '11', position: [0, 1], value: '01' })),
   );
-  const run = await runRecordedPlay(misses, [], '____', { gauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
+  const run = await runRecordedPlay(misses, [], 'dx', { gauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
   const replay = parseReplay(serializeReplay(run.replay));
   expect(run.summary.gauge?.type).toBe('NORMAL');
   expect(replay.play.endOnFailure).toBeUndefined();
-  expect(simulateReplay(replay, { ruleset: '____' }).gauge).toEqual(replay.results!.native!.gauge);
+  expect(simulateReplay(replay, { ruleset: 'dx' }).gauge).toEqual(replay.results!.native!.gauge);
 });
 
 test('LR2 SELECT TO UNDER never shifts above the picked gauge', async () => {

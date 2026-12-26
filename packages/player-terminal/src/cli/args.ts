@@ -493,7 +493,7 @@ export function printUsage(): void {
       '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
       '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
       '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
-      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | ____ | plugout',
+      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
       `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
       "                         or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
       '  --no-end-on-failure    Keep playing after a survival gauge empties (default: the play ends there)',

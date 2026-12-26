@@ -8,7 +8,7 @@ const chart = (): ReturnType<typeof parseBMS> => parseBMS('#BPM 120\n#TOTAL 200\
 // Long-note addition is offered under every judge ruleset (#774). The added long notes keep the kind
 // the option names under each of them (ADR 0063): an LN is judged once, a CN and an HCN at the head and the tail.
 test.each(
-  (['lr2', 'beatoraja', '____', 'plugout'] as const).flatMap((ruleset) => [
+  (['lr2', 'beatoraja', 'dx', 'plugout'] as const).flatMap((ruleset) => [
     [ruleset, 'ADD_LN', 1] as const,
     [ruleset, 'ADD_CN', 2] as const,
     [ruleset, 'ADD_HCN', 2] as const,

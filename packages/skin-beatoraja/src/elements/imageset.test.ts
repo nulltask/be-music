@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
+import { evaluateBeatorajaLuaSkin } from '../lua.ts';
 import { normalizeBeatorajaImagesets } from './imageset.ts';
 
 describe('normalizeBeatorajaImagesets', () => {
@@ -39,4 +40,17 @@ describe('normalizeBeatorajaImagesets', () => {
     // null and `true` get dropped; 42 stays (numeric ids are valid for image refs).
     expect(out[0]?.images).toEqual(['valid', 42, 'also-valid']);
   });
+});
+
+it('keeps an `act` written as a Lua function, which a click runs', () => {
+  const parsed = evaluateBeatorajaLuaSkin({
+    entry: new TextEncoder().encode('return { act = function() end }'),
+    modules: [],
+    skinConfig: {},
+  });
+  if (!parsed.ok) throw new Error('Expected a skin');
+  const { act } = parsed.value as { act: unknown };
+  const [entry] = normalizeBeatorajaImagesets([{ id: 'button', images: ['a'], act }]);
+  expect(entry!.actFunction).toBe(act);
+  expect(entry!.act).toBe(0);
 });

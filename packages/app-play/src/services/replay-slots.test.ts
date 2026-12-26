@@ -147,6 +147,25 @@ describe('auto-save rules', () => {
     expect(qualifiesReplayAutoSave('score-update-or-equal', undefined, first)).toBe(true);
   });
 
+  test("LR2's own rules look at the play alone, and keep none that scored nothing", () => {
+    const best = { lamp: 'MAX' as const, exScore: 2000, maxCombo: 999, missCount: 0 };
+    const saves = (rule: 'lr2:clear' | 'lr2:full-combo', lamp: RecordPlay['lamp'], exScore = 100) =>
+      qualifiesReplayAutoSave(rule, best, { lamp, exScore, maxCombo: 1, missCount: 9 });
+    expect((['FAILED', 'ASSIST_EASY', 'EASY', 'EX_HARD'] as const).map((lamp) => saves('lr2:clear', lamp))).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect((['EX_HARD', 'FULL_COMBO', 'PERFECT'] as const).map((lamp) => saves('lr2:full-combo', lamp))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(saves('lr2:clear', 'EASY', 0)).toBe(false);
+    expect(saves('lr2:full-combo', 'FULL_COMBO', 0)).toBe(false);
+  });
+
   test('picks the slots whose rule the play meets', () => {
     expect(resolveReplayAutoSaveSlots(['always', 'never', 'score-update', 'clear-update'], previous, better)).toEqual([
       0, 2, 3,

@@ -14,7 +14,7 @@ import {
 import { isRulesetId, RULESET_IDS } from '@be-music/player-engine/ruleset';
 
 /**
- * `bms-replay` — re-derives LR2 / beatoraja / That-Which-Must-Not-Be-Named scores from a recorded replay (`*.bmplay.json`).
+ * `bms-replay` — re-derives LR2 / beatoraja / DX Mode scores from a recorded replay (`*.bmplay.json`).
  *
  * The replay is an input replay: the resolved chart, every raw key press / release, and the play settings. Each
  * ruleset simulator replays the same input stream through its own judge windows, note-selection algorithm,
@@ -35,7 +35,7 @@ const USAGE = `Usage: bms-replay [options] <file.bmplay.json> [...more files]
 Re-derives LR2 / beatoraja / That-Which-Must-Not-Be-Named results from a recorded Be-Music replay.
 
 Options:
-  --ruleset=<list>    Comma-separated rulesets to simulate: lr2, beatoraja, ____, plugout, all (default: all)
+  --ruleset=<list>    Comma-separated rulesets to simulate: lr2, beatoraja, dx, plugout, all (default: all)
   --gauge=<id>        Override the simulated gauge (ruleset-scoped id, e.g. GROOVE / NORMAL / HARD / EX-HARD)
   --algorithm=<name>  beatoraja note-selection algorithm: combo (default) / duration / lowest / score
   --json              Emit the raw result objects as JSON instead of the text table
@@ -137,7 +137,7 @@ export function buildReplayReport(fileLabel: string, replay: BeMusicReplay, rows
   ].join(' ');
   lines.push(header);
   for (const { label, result, outcome, note } of rows) {
-    const shownLabel = pad(label.replace(/^____(?=\/|$)/, '????'), 14);
+    const shownLabel = pad(label.replace(/^dx(?=\/|$)/, 'DX Mode'), 14);
     if (result === undefined) {
       lines.push(`${shownLabel} not simulated${note !== undefined ? ` (${note})` : ''}`);
       continue;

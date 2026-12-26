@@ -139,10 +139,18 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
   const { classes, shell } = fakeShell();
   const courses = new CourseRunService();
   const playOptions = new PlayOptionsService({ hiSpeed: 2 });
-  const lr2: { selectSkin: LR2Skin | undefined } = { selectSkin: undefined };
+  const lr2: { selectSkin: LR2Skin | undefined; startingSkin: (skin: LR2Skin) => LR2Skin } = {
+    selectSkin: undefined,
+    startingSkin: (skin) => skin,
+  };
   const deps = {
     router,
     controls: () => ({}),
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      replayAutoSave: { read: () => [], set: vi.fn() },
+      savesScore: vi.fn<SelectRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     showExitMenu: vi.fn(),
     closeWindow: vi.fn(),
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
@@ -222,8 +230,14 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       refreshRecordConsequence: vi.fn(() => 'record'),
       scheduleFirstRunResolutionDetect: vi.fn(),
       setGhostAvailability: vi.fn(),
+      openKeyConfig: vi.fn(),
     },
-    beatorajaSkinOptions: { refreshBeatorajaSelectSkinOptions: vi.fn(), clear: vi.fn() },
+    beatorajaSkinOptions: {
+      refreshBeatorajaSelectSkinOptions: vi.fn(),
+      refreshLR2SelectSkinOptions: vi.fn(),
+      open: vi.fn(),
+      clear: vi.fn(),
+    },
     playStatusShown: vi.fn(() => false),
     showChartDiagnostics: vi.fn(),
     offerLibraryAdd: vi.fn(),
@@ -236,6 +250,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     showDecide: vi.fn<SelectRouteDeps['showDecide']>(async () => {}),
     chartSummaries: { around: vi.fn(), lookup: vi.fn() },
     scoreboardSorts: { available: () => [], wanted: vi.fn() },
+    scoreboard: { playerName: 'NAME' },
     replaySlots: { exists: vi.fn(() => [false, false, false, false]), targetOf: vi.fn(() => undefined) },
     replaySlotsPanel: { showSelect: vi.fn() },
     startReplayFromSlot: vi.fn<SelectRouteDeps['startReplayFromSlot']>(() => true),
@@ -262,6 +277,19 @@ function lastMade(h: ReturnType<typeof harness>): FakeSelect {
 }
 
 describe('SelectRoute: the first select screen', () => {
+  test.each([
+    ['built-in', false],
+    ['lr2', true],
+    ['beatoraja', true],
+  ] as const)('a %s screen reads the Scoreboard’s summaries signed in only: %s', async (family, signedInOnly) => {
+    const h = harness();
+    h.setFamily(family);
+    await h.route.showSelect();
+    const chart = { id: 'a' } as LibraryChart;
+    lastMade(h).options.on.around?.([chart], []);
+    expect(h.deps.chartSummaries.around).toHaveBeenCalledWith([chart], [], signedInOnly);
+  });
+
   test('it starts from the play options in force, the library and the cursor, with its family’s sounds', async () => {
     const h = harness();
     h.route.lastSelectNavigation = AT_FOLDER;
@@ -277,12 +305,14 @@ describe('SelectRoute: the first select screen', () => {
     expect(scene.options.sounds).toEqual({ selectBGM: { path: 'built-in.ogg' } });
     expect(scene.options.audio).toBe(h.deps.audio);
     expect(scene.options.courseMaker).toBe(h.deps.courseMaker.maker);
+    expect(scene.options.playerName?.()).toBe('NAME');
     // The router shows it as its select scene, and keeps it.
     expect(h.router.current).toBe(scene);
     expect(h.router.select).toBe(scene);
     expect(h.stage).toEqual([scene]);
     expect(h.deps.optionsDialog.scheduleFirstRunResolutionDetect).toHaveBeenCalledOnce();
     expect(h.deps.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions).not.toHaveBeenCalled();
+    expect(h.deps.beatorajaSkinOptions.clear).toHaveBeenCalledOnce();
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect([...h.classes]).toEqual([]);
   });
@@ -301,6 +331,7 @@ describe('SelectRoute: the first select screen', () => {
     h.setFamily('lr2');
     await h.route.showSelect();
     expect(lastMade(h).kit).toEqual({ family: 'lr2', skin: LR2_SKIN });
+    expect(h.deps.beatorajaSkinOptions.refreshLR2SelectSkinOptions).toHaveBeenCalledOnce();
     expect(lastMade(h).options.sounds).toEqual({ selectBGM: { path: 'lr2.ogg' } });
   });
 
@@ -716,6 +747,20 @@ describe('SelectRoute: what the screen tells the app', () => {
     expect(vi.mocked(h.deps.setStatus).mock.calls.length).toBe(calls);
   });
 
+  test('it takes the settings a skin’s own controls change, and KEY CONFIG opens the Options dialog there', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { options } = lastMade(h);
+    expect(options).toMatchObject({
+      volumes: h.deps.sceneSettings.volumes,
+      replayAutoSave: h.deps.sceneSettings.replayAutoSave,
+    });
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    expect(options.savesScore!()).toBe(false);
+    options.on.keyConfig!();
+    expect(h.deps.optionsDialog.openKeyConfig).toHaveBeenCalledOnce();
+  });
+
   test('Escape at the root asks first, and staying keeps the screen', async () => {
     const h = harness();
     await h.route.showSelect();
@@ -758,6 +803,13 @@ describe('SelectRoute: what the screen tells the app', () => {
     skinConfigChange(config);
     expect(h.deps.beatoraja.beatorajaKitCaches.skinConfigs.get('select/select.json')).toBe(config);
     expect(h.deps.beatoraja.applyBeatorajaSelectSkinConfig).toHaveBeenCalledWith('select/select.json', config);
+  });
+
+  test('a skin’s own button for its options opens their panel', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    lastMade(h).options.on.skinConfig?.();
+    expect(h.deps.beatorajaSkinOptions.open).toHaveBeenCalledOnce();
   });
 
   test('its bars show the records of the judge ruleset in force, and a skin’s search box opens the search field', async () => {

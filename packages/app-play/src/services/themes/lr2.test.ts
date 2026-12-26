@@ -1,8 +1,10 @@
-import { loadLR2ThemeSkinsFromFiles, type LR2Skin, type LR2ThemeSkins } from '@be-music/skin-lr2';
-import { resolveLR2CourseOps } from '@be-music/skin-lr2/state';
-import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
-import { resolveCourseView, type CourseView, type LibraryCourse } from '@be-music/player-scene-model';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import {
+  loadLR2SkinFromSourceFiles,
+  loadLR2ThemeSkinsFromFiles,
+  type LR2Skin,
+  type LR2ThemeSkins,
+} from '@be-music/skin-lr2';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import type { LoadingOverlayElements } from '../../loading-overlay.ts';
 import { nameJingle } from '../../test-hook.ts';
 import { LR2ThemeService, type LR2ThemeServiceOptions } from './lr2.ts';
@@ -62,16 +64,6 @@ function harness(): { service: LR2ThemeService; options: LR2ThemeServiceOptions 
 /** The paths of the files the theme loader was handed on its `call`-th load. */
 function mountedPaths(call = 0): string[] {
   return [...loadThemeSkins.mock.calls[call]![0]].map((file) => (file as File).webkitRelativePath);
-}
-
-function courseView(stageIndex?: number): CourseView {
-  const definition = parseBeatorajaCourseData({
-    name: 'Dan',
-    hash: [{ md5: '1'.repeat(32) }, { md5: '2'.repeat(32) }],
-    constraint: ['grade'],
-  })!;
-  const course: LibraryCourse = { id: 'dan#0', definition, stages: [{ title: 'a' }, { title: 'b' }], playable: true };
-  return resolveCourseView(course, stageIndex);
 }
 
 const ALPHA = ['drop/LR2files/Theme/Alpha/play.lr2skin', 'drop/LR2files/Theme/Alpha/img/frame.png'];
@@ -188,26 +180,6 @@ describe('LR2ThemeService.mountLR2Theme', () => {
   });
 });
 
-describe('LR2ThemeService.courseLR2Skin', () => {
-  test("parses the mounted theme's skin again with the course ops, falling back to the skin as mounted", async () => {
-    const { service } = harness();
-    const mounted = skin('result');
-    expect(service.courseLR2Skin(mounted, courseView(), { kind: 'result' })).toBe(mounted);
-
-    const reparsed = skin('result (course)');
-    const loadSkin = vi.fn(() => reparsed);
-    loadThemeSkins.mockImplementationOnce(async () => themeSkins({ loadSkin }));
-    await service.mountLR2Theme(ALPHA.map(dropped), 'Alpha');
-    const stage = courseView(1);
-    expect(service.courseLR2Skin(mounted, stage, { kind: 'result' })).toBe(reparsed);
-    expect(loadSkin).toHaveBeenCalledWith({ kind: 'result', parseOps: resolveLR2CourseOps(stage) });
-
-    loadSkin.mockReturnValueOnce(undefined as never);
-    expect(service.courseLR2Skin(mounted, stage, { kind: 'result' })).toBe(mounted);
-    expect(service.courseLR2Skin(undefined, stage, { kind: 'result' })).toBeUndefined();
-  });
-});
-
 test('preloads without replacing the active LR2 theme, then activates without parsing again', async () => {
   const { service } = harness();
   await service.loadTheme(ALPHA.map(dropped));
@@ -222,4 +194,61 @@ test('preloads without replacing the active LR2 theme, then activates without pa
   expect(service.selectSkin).toBe(replacement.selectSkin);
   expect(service.hasPendingTheme()).toBe(false);
   expect(loadThemeSkins).toHaveBeenCalledTimes(count);
+});
+
+describe('LR2ThemeService skin picks', () => {
+  /** A play skin with a side option and a bomb file, whose default is `fallback`. */
+  function pickable(fallback = 'a'): LR2Skin {
+    const rows = [
+      '#CUSTOMOPTION,SIDE,900,LEFT,RIGHT',
+      `#CUSTOMFILE,BOMB,LR2files\\Theme\\Alpha\\bomb\\*.png,${fallback}`,
+    ].join('\n');
+    const files = { 'LR2files/Theme/Alpha/play.lr2skin': rows, 'Alpha/bomb/a.png': '', 'Alpha/bomb/b.png': '' };
+    return loadLR2SkinFromSourceFiles(
+      new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)])),
+    )!;
+  }
+
+  function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+    const values = new Map<string, string>();
+    return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => void values.set(key, value) };
+  }
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  test('a pick reads its skin again, leaves the others, and holds for the theme loaded after a reload', async () => {
+    vi.stubGlobal('window', { localStorage: memoryStorage() });
+    const play = pickable();
+    loadThemeSkins.mockImplementation(async () => themeSkins({ playSkins: { '7': play } }));
+    const { service } = harness();
+    await service.loadTheme(ALPHA.map(dropped));
+    expect(service.playSkins['7']).toBe(play);
+    const { selectSkin } = service;
+
+    service.setSkinConfig('LR2files/Theme/Alpha/play.lr2skin', { options: { SIDE: 901 }, files: { BOMB: 'b' } });
+    expect(service.playSkins['7']?.customOps).toEqual([901]);
+    expect(service.playSkins['7']?.customFiles[0]?.path).toBe('Alpha/bomb/b.png');
+    expect(service.selectSkin).toBe(selectSkin);
+
+    const { service: reloaded } = harness();
+    await reloaded.loadTheme(ALPHA.map(dropped));
+    expect(reloaded.playSkins['7']?.customOps).toEqual([901]);
+  });
+
+  test('a screen that starts draws the RANDOM files of its skin again', async () => {
+    vi.stubGlobal('window', { localStorage: memoryStorage() });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    loadThemeSkins.mockImplementation(async () => themeSkins({ playSkins: { '7': pickable('RANDOM') } }));
+    const { service } = harness();
+    await service.loadTheme(ALPHA.map(dropped));
+    const mounted = service.playSkins['7']!;
+    expect(mounted.customFiles[0]?.value).toBe('a');
+    random.mockReturnValue(0.9);
+    const starting = service.startingSkin(mounted);
+    expect(starting.customFiles[0]?.value).toBe('b');
+    expect(service.playSkins['7']).toBe(starting);
+    // A skin without one starts as it is.
+    expect(service.startingSkin(service.selectSkin!)).toBe(service.selectSkin);
+    random.mockRestore();
+  });
 });

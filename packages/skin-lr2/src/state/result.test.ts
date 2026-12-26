@@ -1,8 +1,20 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import type { CourseView, PlayResult } from '@be-music/player-scene-model';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  DEFAULT_PLAY_OPTIONS,
+  type CourseView,
+  type JudgmentKind,
+  type PlayResult,
+} from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { LR2_NUM, LR2_OP, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
-import { resolveLR2GraphReveal, resolveLR2ResultState, resolveLR2ResultTimers } from './result.ts';
+import { LR2_BARGRAPH, LR2_BUTTON, LR2_NUM, LR2_OP, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
+import type { LR2BestRecord } from './chart-facts.ts';
+import {
+  resolveLR2GraphReveal,
+  resolveLR2ResultState,
+  resolveLR2ResultTimers,
+  showsLR2RankingCounts,
+} from './result.ts';
 
 /** The facts of the skins a result is shown with: the played skin's `#FLIPRESULT` and the result skin's options. */
 interface SkinFacts {
@@ -98,6 +110,12 @@ function makeResult(overrides: ResultOverrides = {}): PlayResult {
     scoreHistory: [],
     ...(overrides.lamp !== undefined ? { lamp: overrides.lamp } : {}),
   };
+}
+
+/** The early and late hits of a result, with those not given at 0. */
+function earlyLate(counts: Partial<Record<JudgmentKind, [early: number, late: number]>>): PlayResult['earlyLate'] {
+  const of = (kind: JudgmentKind) => ({ early: counts[kind]?.[0] ?? 0, late: counts[kind]?.[1] ?? 0 });
+  return { PERFECT: of('PERFECT'), GREAT: of('GREAT'), GOOD: of('GOOD'), BAD: of('BAD'), POOR: of('POOR') };
 }
 
 describe('resolveLR2ResultState ops', () => {
@@ -210,28 +228,53 @@ describe('resolveLR2ResultState ops', () => {
       expect(ops.has(LR2_OP.UPDATED_RANK_AAA + 7)).toBe(true);
     });
 
-    it('always sets PREV rank slot to 0 (no history yet)', () => {
-      // Until score persistence lands, every play is "first time" so the previous rank reads as rank-0 / "0 tier".
-      const ops = resultOps(makeResult({ total: 100, exScore: 200 }), makeSkin());
-      expect(ops.has(LR2_OP.PREVIOUS_RANK_0)).toBe(true);
+    it('reads EX score 0 and an empty chart as 308, with no updated rank for a chart without notes', () => {
+      // OpenLR2 `GetOptionFlag_dst` 300-308 and 340-347.
+      const zero = resultOps(makeResult({ total: 100, exScore: 0 }), makeSkin());
+      expect(zero.has(LR2_OP.RESULT_RANK_AAA + 8)).toBe(true);
+      expect(zero.has(LR2_OP.RESULT_RANK_F)).toBe(false);
+      const empty = resultOps(makeResult({ total: 0, exScore: 0 }), makeSkin());
+      expect(empty.has(LR2_OP.RESULT_RANK_AAA + 8)).toBe(true);
+      expect([...empty].filter((op) => op >= 340 && op <= 347)).toEqual([]);
     });
 
-    it('falls back to AAA when total <= 0 (empty chart)', () => {
-      // With total=0 the rate divisor is undefined; the implementation returns AAA so the rank panel still renders with
-      // something.
-      const ops = resultOps(makeResult({ total: 0, exScore: 0 }), makeSkin());
-      expect(ops.has(LR2_OP.RESULT_RANK_AAA)).toBe(true);
+    it('lights the rank before the play (320-327) only against a record', () => {
+      const previous = (record?: LR2BestRecord) =>
+        [
+          ...resolveLR2ResultState({
+            result: makeResult({ total: 100, exScore: 200 }),
+            ...(record !== undefined ? { record } : {}),
+          }).ops,
+        ].filter((op) => op >= 320 && op <= 328);
+      expect(previous()).toEqual([]);
+      expect(previous({ lamp: 'EASY', exScore: 160 })).toEqual([LR2_OP.PREVIOUS_RANK_AA]);
+      expect(previous({ lamp: 'FAILED', exScore: 0 })).toEqual([LR2_OP.PREVIOUS_RANK_F]);
     });
   });
 
-  // -- Updated flags (op 330..335) --------------------------------- Without persisted score history every play is
-  // treated as an update — keeps the LR2 default skin's congratulatory artwork visible. When persistence lands these
-  // tests will need updating.
+  // -- Updated flags (op 330..335) --------------------------------- The play against the record from before it.
   describe('updated flags', () => {
-    it('sets SCORE_UPDATED and RANK_UPDATED on every result', () => {
-      const ops = resultOps(makeResult(), makeSkin());
-      expect(ops.has(LR2_OP.SCORE_UPDATED)).toBe(true);
-      expect(ops.has(LR2_OP.RANK_UPDATED)).toBe(true);
+    const updates = (result: PlayResult, record?: LR2BestRecord) =>
+      [...resolveLR2ResultState({ result, ...(record !== undefined ? { record } : {}) }).ops]
+        .filter((op) => op >= 330 && op <= 335)
+        .sort((a, b) => a - b);
+    const played = (exScore: number, maxCombo: number, bad: number): PlayResult => ({
+      ...makeResult({ total: 100, exScore, perfect: 100 - bad, bad }),
+      maxCombo,
+    });
+
+    it('lights only the EX score and the max combo on a first play: there was no rank and no BAD + POOR to beat', () => {
+      expect(updates(played(150, 40, 5))).toEqual([LR2_OP.SCORE_UPDATED, LR2_OP.MAX_COMBO_UPDATED]);
+      expect(updates(makeResult())).toEqual([]);
+    });
+
+    it('lights each best the play beat, and none it only equalled', () => {
+      const record = { lamp: 'EASY' as const, exScore: 150, maxCombo: 40, missCount: 5 };
+      expect(updates(played(150, 40, 5), record)).toEqual([]);
+      expect(updates(played(151, 40, 5), record)).toEqual([LR2_OP.SCORE_UPDATED]);
+      expect(updates(played(100, 41, 5), record)).toEqual([LR2_OP.MAX_COMBO_UPDATED]);
+      expect(updates(played(100, 10, 4), record)).toEqual([LR2_OP.MIN_BP_UPDATED]);
+      expect(updates(played(180, 40, 5), record)).toEqual([LR2_OP.SCORE_UPDATED, LR2_OP.RANK_UPDATED]);
     });
   });
 
@@ -312,16 +355,17 @@ describe('resolveLR2ResultState ops', () => {
 
   // -- Difficulty (op 150..155) ------------------------------------ The default skin's `#IF,400,152` (7+14K NORMAL)
   // per-difficulty panel relies on this. Verify each chart difficulty maps to the matching slot, and that "no
-  // difficulty declared" doesn't leave every panel blank (it falls back to NORMAL).
+  // difficulty declared" reads as LR2's undefined (150).
   describe('difficulty echo', () => {
     it('sets DIFFICULTY_HYPER (153) for difficulty=3', () => {
       const ops = resultOps(makeResult({ difficulty: 3 }), makeSkin());
       expect(ops.has(LR2_OP.DIFFICULTY_HYPER)).toBe(true);
     });
 
-    it('falls back to DIFFICULTY_NORMAL when no difficulty is named or estimated', () => {
+    it('lights DIFFICULTY_UNDEFINED when no difficulty is named or estimated', () => {
       const ops = resultOps(makeResult({ difficulty: undefined, total: 0 }), makeSkin());
-      expect(ops.has(LR2_OP.DIFFICULTY_NORMAL)).toBe(true);
+      expect(ops.has(LR2_OP.DIFFICULTY_UNDEFINED)).toBe(true);
+      expect(ops.has(LR2_OP.DIFFICULTY_NORMAL)).toBe(false);
     });
 
     it('lights the difficulty estimated from the note count when the chart names none', () => {
@@ -350,6 +394,148 @@ describe('resolveLR2ResultState ops', () => {
   });
 });
 
+describe('resolveLR2ResultState ops off the play', () => {
+  it('lights what LR2 keeps lit from select on: the bar, the options and the player’s facts on the chart', () => {
+    const { ops } = resolveLR2ResultState({
+      result: { ...makeResult({ difficulty: 3, total: 100, exScore: 150 }), gaugeType: 'HARD' },
+      options: { ...DEFAULT_PLAY_OPTIONS, bga: 'OFF', scoreGraph: true },
+      readme: true,
+      ranking: { players: 10, clearedPlayers: 4, myRank: 2 },
+    });
+    for (const op of [
+      LR2_OP.SONG_BAR,
+      LR2_OP.PLAYABLE_BAR,
+      LR2_OP.NO_PANEL,
+      LR2_OP.BGA_OFF,
+      LR2_OP.SCORE_GRAPH_ON,
+      LR2_OP.GAUGE_1P_RED,
+      LR2_OP.EXTRA_MODE_OFF,
+      LR2_OP.AUTO_SCRATCH_1P_OFF,
+      LR2_OP.HAS_TEXT,
+      LR2_OP.ONLINE,
+      LR2_OP.LOADING,
+      LR2_OP.NO_STAGEFILE,
+      LR2_OP.RANKING_HIDDEN,
+    ]) {
+      expect(ops.has(op), `op ${op}`).toBe(true);
+    }
+    expect(ops.has(LR2_OP.LOADED)).toBe(false);
+  });
+
+  it('lights the secured ranks, the gauge range and who won', () => {
+    const { ops } = resolveLR2ResultState({
+      result: makeResult({ total: 100, exScore: 120, perfect: 60 }),
+      target: { exScore: 178 },
+    });
+    for (const op of [223, 226, 303, 310, 343, LR2_OP.RESULT_LOSE, LR2_OP.GAUGE_1P_0_9 + 8, LR2_OP.RANK_1P_AAA]) {
+      expect(ops.has(op), `op ${op}`).toBe(true);
+    }
+    expect(ops.has(222)).toBe(false);
+    // A target judges no note and has no gauge.
+    expect([...ops].some((op) => (op >= 210 && op <= 217) || (op >= 250 && op <= 260))).toBe(false);
+  });
+
+  it('saves nothing of an AUTO play, and lights a saved play’s lamp over the record’s', () => {
+    const record = { lamp: 'EASY' as const, exScore: 100 };
+    const lamps = (result: PlayResult) =>
+      [...resolveLR2ResultState({ result, record }).ops].filter((op) => op >= 100 && op <= 105);
+    const result = { ...makeResult({ exScore: 150, bad: 1 }), lamp: 'HARD' as const };
+    expect(lamps(result)).toEqual([LR2_OP.LAMP_HARD]);
+    expect(lamps({ ...result, autoPlay: true })).toEqual([LR2_OP.LAMP_EASY]);
+    expect(lamps({ ...result, lamp: 'FAILED' })).toEqual([LR2_OP.LAMP_EASY]);
+  });
+});
+
+describe('resolveLR2ResultState against a record', () => {
+  const result: PlayResult = {
+    ...makeResult({ total: 100, exScore: 150, perfect: 60, bad: 2, poor: 5, emptyPoor: 3 }),
+    judgedPoor: 2,
+    maxCombo: 77,
+  };
+  const withGreats = { ...result, score: { ...result.score, great: 30, score: 140_000 } };
+  const record = { lamp: 'EASY' as const, exScore: 120, maxCombo: 90, missCount: 20, playCount: 4 };
+  // 94 notes judged, 6 never reached: 6 + 2 BAD + 5 POOR, the empty ones among them.
+  it.each([
+    [LR2_NUM.RESULT_EXSCORE_BEFORE, 120, 0],
+    [LR2_NUM.RESULT_EXSCORE, 150, 150],
+    [LR2_NUM.RESULT_EXSCORE_DIFF, 30, 150],
+    [LR2_NUM.RESULT_MAX_COMBO_BEFORE, 90, 0],
+    [LR2_NUM.RESULT_MAX_COMBO, 77, 77],
+    [LR2_NUM.RESULT_MAX_COMBO_DIFF, -13, 77],
+    [LR2_NUM.RESULT_MIN_BP_BEFORE, 20, 0],
+    [LR2_NUM.RESULT_MIN_BP, 13, 13],
+    [LR2_NUM.RESULT_MIN_BP_DIFF, -7, 13],
+    [LR2_NUM.RESULT_RATE_BEFORE, 60, 0],
+    [LR2_NUM.RESULT_RATE_BEFORE_AFTERDOT, 0, 0],
+    // The best record is the one after the play.
+    [LR2_NUM.BEST_EXSCORE, 150, 150],
+    [LR2_NUM.BEST_MAX_COMBO, 90, 77],
+    [LR2_NUM.BEST_MIN_BP, 13, 13],
+    [LR2_NUM.PLAY_COUNT, 5, 1],
+    [LR2_NUM.BEST_PERFECT, 60, 60],
+    [LR2_NUM.POOR, 5, 5],
+    // The pace to beat is the record the play met.
+    [LR2_NUM.HIGH_SCORE, 120, 0],
+    [LR2_NUM.HIGH_SCORE_DIFF, 30, 150],
+  ])('reads number %i as %i, and as %i on a first play', (num, value, first) => {
+    expect(resolveLR2ResultState({ result: withGreats, record }).number(num)).toBe(value);
+    expect(resolveLR2ResultState({ result: withGreats }).number(num)).toBe(first);
+  });
+
+  it('reads the play against its target, and fills the second player with it', () => {
+    const state = resolveLR2ResultState({ result: withGreats, target: { exScore: 160, name: 'GHOST' } });
+    expect(state.number(LR2_NUM.TARGET_SCORE)).toBe(160);
+    expect(state.number(LR2_NUM.TARGET_SCORE_DIFF)).toBe(-10);
+    expect(state.number(LR2_NUM.EXSCORE_DIFF)).toBe(-10);
+    expect(state.number(LR2_NUM.EXSCORE_2P)).toBe(160);
+    expect(state.text(LR2_TEXT.RIVAL)).toBe('GHOST');
+    expect(state.bargraph(LR2_BARGRAPH.TARGET_SCORE)).toBe(0.8);
+    expect(state.bargraph(LR2_BARGRAPH.TARGET_SCORE_FINAL)).toBe(0.8);
+  });
+
+  it('swaps the players on a flipped result, and keeps the record’s numbers on the play', () => {
+    const state = resolveLR2ResultState({ result: withGreats, record, target: { exScore: 160 }, flipResult: true });
+    expect(state.number(LR2_NUM.EXSCORE)).toBe(160);
+    expect(state.number(LR2_NUM.EXSCORE_2P)).toBe(150);
+    expect(state.number(LR2_NUM.PERFECT_2P)).toBe(60);
+    expect(state.number(LR2_NUM.GAUGE_2P)).toBe(80);
+    expect(state.number(LR2_NUM.RESULT_EXSCORE)).toBe(150);
+    expect(state.number(LR2_NUM.RESULT_EXSCORE_DIFF)).toBe(30);
+    expect(state.ops.has(LR2_OP.RESULT_WIN)).toBe(true);
+    expect(state.ops.has(LR2_OP.GAUGE_2P_0_9 + 8)).toBe(true);
+    // 150 of 200 is A, the rank of the play whose record it is.
+    expect(state.ops.has(LR2_OP.UPDATED_RANK_AAA + 2)).toBe(true);
+  });
+
+  it('tells the internet ranking’s lamp counts by the shares a skin draws beside them', () => {
+    const skin = (...nums: number[]) => ({ numbers: nums.map((num) => ({ source: { num } })) });
+    expect(showsLR2RankingCounts(skin(212, 213))).toBe(true);
+    expect(showsLR2RankingCounts(skin(219))).toBe(true);
+    expect(showsLR2RankingCounts(skin(200, 212, 214, 216, 218, 221))).toBe(false);
+  });
+
+  it('reads OpenLR2’s FAST / SLOW, combo breaks and notes judged', () => {
+    const state = resolveLR2ResultState({
+      result: { ...withGreats, earlyLate: earlyLate({ GREAT: [20, 10], BAD: [0, 2] }) },
+    });
+    expect([212, 214, 216, 218].map((num) => state.number(num))).toEqual([20, 12, 4, 94]);
+    // A skin that draws the internet ranking's lamp counts there gets those, of which there are none.
+    const ranking = resolveLR2ResultState({ result: withGreats, rankingCounts: true });
+    expect([212, 214, 216, 218].map((num) => ranking.number(num))).toEqual([0, 0, 0, 0]);
+    // A result without them has the FAST and SLOW the play counted.
+    const counted = resolveLR2ResultState({ result: { ...withGreats, fast: 3, slow: 1 } });
+    expect(counted.bargraph(LR2_BARGRAPH.FAST_1P)).toBe(0.75);
+  });
+
+  it('answers the options’ buttons, labels and numbers', () => {
+    const state = resolveLR2ResultState({ result, options: { ...DEFAULT_PLAY_OPTIONS, random1P: 'RANDOM' } });
+    expect(state.button(LR2_BUTTON.RANDOM_1P)).toBe(2);
+    expect(state.text(LR2_TEXT.OPTION_RANDOM_1P)).toBe('RANDOM');
+    expect(state.number(LR2_NUM.HISPEED_1P)).toBe(Math.round(DEFAULT_PLAY_OPTIONS.hiSpeed * 100));
+    expect(resolveLR2ResultState({ result }).button(LR2_BUTTON.RANDOM_1P)).toBeUndefined();
+  });
+});
+
 describe('resolveLR2ResultState values', () => {
   it('reads this play’s score, counts, rates, combo and time; nothing before it', () => {
     const result = { ...makeResult({ total: 100, exScore: 150, perfect: 60, bad: 2, poor: 3 }), maxCombo: 77 };
@@ -362,14 +548,16 @@ describe('resolveLR2ResultState values', () => {
     expect(state.number(LR2_NUM.BEST_PERFECT_RATE)).toBe(60);
     expect(state.number(LR2_NUM.MAX_COMBO)).toBe(77);
     expect(state.number(LR2_NUM.COMBO)).toBe(77);
-    expect(state.number(LR2_NUM.RESULT_MIN_BP)).toBe(5);
-    expect(state.number(LR2_NUM.RESULT_MIN_BP_BEFORE)).toBe(100);
-    expect(state.number(LR2_NUM.RESULT_MIN_BP_DIFF)).toBe(95);
+    // The 35 notes never reached count, and nothing before the play reads 0 (OpenLR2 `SetObjectValue_Num` 176-178).
+    expect(state.number(LR2_NUM.RESULT_MIN_BP)).toBe(40);
+    expect(state.number(LR2_NUM.RESULT_MIN_BP_BEFORE)).toBe(0);
+    expect(state.number(LR2_NUM.RESULT_MIN_BP_DIFF)).toBe(40);
     expect(state.number(LR2_NUM.RESULT_EXSCORE_BEFORE)).toBe(0);
     expect(state.number(LR2_NUM.GAUGE)).toBe(80);
     expect(state.number(LR2_NUM.PLAY_MINUTE)).toBe(1);
     expect(state.number(LR2_NUM.PLAY_SECOND)).toBe(0);
-    expect(state.number(LR2_NUM.IR_RANK)).toBeUndefined();
+    // No internet ranking: LR2 draws 0.
+    expect(state.number(LR2_NUM.IR_RANK)).toBe(0);
   });
 
   it('truncates the best record’s rates (73, 85-89) as LR2 draws them', () => {
@@ -402,9 +590,39 @@ describe('resolveLR2ResultState values', () => {
     expect(state.text(LR2_TEXT.TITLE)).toBe('Test');
   });
 
+  it('reads what became of the play in the internet ranking, and the place it moved to', () => {
+    const state = resolveLR2ResultState({
+      result: makeResult(),
+      ranking: { players: 10, clearedPlayers: 5, myRank: 2, previousRank: 4 },
+      rankingMessage: 'Score sent',
+    });
+    expect(state.text(LR2_TEXT.TITLE_ALT)).toBe('Score sent');
+    expect(state.number(LR2_NUM.RESULT_IR_RANK)).toBe(2);
+    expect(state.number(LR2_NUM.RESULT_IR_RANK_BEFORE)).toBe(4);
+    expect(state.ops.has(LR2_OP.IR_RANK_UPDATED)).toBe(true);
+    expect(resolveLR2ResultState({ result: makeResult() }).ops.has(LR2_OP.IR_RANK_UPDATED)).toBe(false);
+  });
+
+  it('lights the options the play cleared with beside the ones the record had', () => {
+    const replay = {
+      chart: { notes: [] },
+      play: { mode: 'manual', gauge: 'HARD', randomLane: { p1: 'MIRROR' } },
+    } as unknown as BeMusicReplay;
+    const { ops } = resolveLR2ResultState({
+      result: { ...makeResult({ cleared: true, total: 100, exScore: 150 }), lamp: 'HARD', replay },
+      record: { lamp: 'EASY', lr2ClearOptions: 1 << 3 },
+    });
+    expect([...ops].filter((op) => op >= 118 && op <= 145).sort((a, b) => a - b)).toEqual([
+      LR2_OP.CLEARED_HARD,
+      LR2_OP.CLEARED_EASY,
+      LR2_OP.CLEARED_MIRROR,
+      LR2_OP.CLEARED_NO_EFFECT,
+    ]);
+  });
+
   it('draws the chart’s texts, the INSANE level among them', () => {
     const state = resolveLR2ResultState({ result: makeResult({ difficulty: 5 }) });
-    expect(state.text(LR2_TEXT.RIVAL)).toBe('TARGET');
+    expect(state.text(LR2_TEXT.RIVAL)).toBe('NO TARGET');
     expect(state.text(LR2_TEXT.TITLE)).toBe('Test');
     // Text 20 is the internet ranking's message on the result screen: none without one.
     expect(state.text(LR2_TEXT.TITLE_ALT)).toBe('');
@@ -420,17 +638,19 @@ describe('resolveLR2ResultState values', () => {
     expect(state.bargraph(1)).toBe(0.25);
     expect(state.bargraph(2)).toBe(1);
     expect(state.bargraph(10)).toBe(0.25);
-    expect(state.bargraph(6)).toBeUndefined();
+    // Graphs with nothing to show are empty, which LR2 does not draw.
+    expect(state.bargraph(6)).toBe(0);
     expect(state.bargraph(25)).toBe(0.25);
-    expect(state.bargraph(13)).toBeUndefined();
+    expect(state.bargraph(13)).toBe(0);
     expect(state.slider(6)).toBe(0.25);
     expect(state.slider(9)).toBeUndefined();
-    expect(state.bargraph(3)).toBeUndefined();
+    expect(state.bargraph(3)).toBe(0);
+    expect(state.bargraph(99)).toBeUndefined();
   });
 
-  it('leaves the best record and the target undrawn, and draws the 2P graphs of a BATTLE play', () => {
+  it('leaves the best record and the target empty, and draws the 2P graphs of a BATTLE play', () => {
     const solo = resolveLR2ResultState({ result: { ...makeResult({ total: 100, exScore: 50 }), maxCombo: 25 } });
-    for (const type of [12, 13, 14, 15, 30, 37]) expect(solo.bargraph(type)).toBeUndefined();
+    for (const type of [12, 13, 14, 15, 30, 37]) expect(solo.bargraph(type)).toBe(0);
 
     const secondPlayer = { ...makeResult({ total: 100, exScore: 150 }), maxCombo: 80 };
     const battle = resolveLR2ResultState({
@@ -439,8 +659,8 @@ describe('resolveLR2ResultState values', () => {
     expect(battle.bargraph(14)).toBe(0.75);
     expect(battle.bargraph(37)).toBe(0.75);
     expect(battle.bargraph(35)).toBe(0.8);
-    expect(battle.bargraph(12)).toBeUndefined();
-    expect(battle.bargraph(15)).toBeUndefined();
+    expect(battle.bargraph(12)).toBe(0);
+    expect(battle.bargraph(15)).toBe(0);
   });
 });
 
@@ -458,6 +678,19 @@ describe('resolveLR2ResultTimers', () => {
       [LR2_TIMER.START_INPUT, 1300],
       [LR2_TIMER.RESULT_GRAPH_START, 1300],
     ]);
+  });
+
+  it('runs timer 150 from where the skin starts its graphs, input open or not', () => {
+    const graphs = { graphStartAtMs: 1100 };
+    expect(resolveLR2ResultTimers({ ...frame(1099), ...graphs }).has(LR2_TIMER.RESULT_GRAPH_START)).toBe(false);
+    const timers = resolveLR2ResultTimers({ ...frame(1200), ...graphs });
+    expect(timers.get(LR2_TIMER.RESULT_GRAPH_START)).toBe(1100);
+    expect(timers.has(LR2_TIMER.START_INPUT)).toBe(false);
+  });
+
+  it('runs timer 2 from when the screen leaves', () => {
+    expect(resolveLR2ResultTimers(frame(5000)).has(LR2_TIMER.FADE_OUT)).toBe(false);
+    expect(resolveLR2ResultTimers({ ...frame(5000), leaving: { atMs: 4900 } }).get(LR2_TIMER.FADE_OUT)).toBe(4900);
   });
 
   it('runs timer 151 from when the graphs showed and timer 152 from when the record update did', () => {

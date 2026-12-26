@@ -68,6 +68,25 @@ function createSession(
   return { session, audio, on };
 }
 
+describe('the settings of a skin’s own controls', () => {
+  it('shows the player’s volumes and whether the play may better the record, and sets a volume a view asks for', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const session = new DecideSession({
+      chart: CHART,
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      volumes,
+      savesScore: false,
+      on: { continue: vi.fn(), cancel: vi.fn() },
+    });
+    session.enter(0);
+    expect(session.frame(0)).toMatchObject({ volumes: volumes.read(), savesScore: false });
+    session.dispatch({ type: 'set-volume', channel: 'bgm', value: 0.75 });
+    expect(volumes.set.mock.calls).toEqual([['bgm', 0.75]]);
+  });
+});
+
 describe('resolveDecideKeyAction', () => {
   it('continues on Enter and Space', () => {
     expect(resolveDecideKeyAction({ code: 'Enter', repeat: false })).toBe('continue');

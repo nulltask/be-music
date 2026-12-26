@@ -75,6 +75,7 @@ describe('defaultBeatorajaSkinConfig', () => {
       option: { 'Lane Cover': 901 },
       file: { Parts: 'skin/parts/b.png' },
       customOffset: {},
+      customNumber: {},
     });
   });
 
@@ -113,6 +114,23 @@ describe('createBeatorajaSkinLoadContext', () => {
   it('lights DIFFICULTY_UNDEFINED for a chart without a difficulty', () => {
     const context = createBeatorajaSkinLoadContext({ skinConfig: {} });
     expect(context.option?.(BEATORAJA_OP.DIFFICULTY_UNDEFINED)).toBe(true);
+  });
+
+  it("reads the numbers, the texts and the other ops off the screen's state", () => {
+    const state = {
+      number: (id: number) => (id === 71 ? 1234 : undefined),
+      text: () => 'Title',
+      option: (id: number) => id === 300,
+    };
+    const context = createBeatorajaSkinLoadContext({ difficulty: 1, skinConfig: { option: { Mode: 911 } }, state });
+    expect(context.number?.(71)).toBe(1234);
+    expect(context.text?.(12)).toBe('Title');
+    expect([300, 911, BEATORAJA_OP.DIFFICULTY_BEGINNER, 301].map((id) => context.option?.(id))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
   });
 
   it('routes the Lua sounds to the skin audio, and leaves them out without one', () => {

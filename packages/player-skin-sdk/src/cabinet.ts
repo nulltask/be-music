@@ -609,6 +609,14 @@ function aaaLine(max: number): number {
   return Math.ceil((max * 8) / 9);
 }
 
+/**
+ * A judge ruleset ({@link BeMusicGameplayRuntime.rulesetLabel}) in a HUD's capitals: `LR2`, `BEATORAJA`, and `DX MODE` for
+ * `dx`, whose name is not its id.
+ */
+export function formatRulesetLabel(ruleset: string): string {
+  return ruleset === 'dx' ? 'DX MODE' : ruleset.toUpperCase();
+}
+
 /** The longest pacemaker name the score graph's box holds after the word PACEMAKER, in characters. */
 export const PACEMAKER_NAME_LIMIT = 9;
 

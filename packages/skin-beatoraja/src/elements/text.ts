@@ -10,6 +10,7 @@
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
+import { finiteNumber, numberField, stringField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinFontId } from '../types.ts';
 
@@ -43,11 +44,8 @@ export interface BeatorajaTextElement {
   /** Rendering alignment. Defaults to `'left'`. */
   align: BeatorajaTextAlign;
   /**
-   * Beatoraja's `overflow` flag controls how text wider than its destination box is handled. The
-   * surveyed skins (GdbG_Skin, ModernChic) only ever author `overflow = 1` (= shrink-to-fit, the
-   * mode that scales the rendered text down by `dst.w / measured.w` so it stays inside the box);
-   * other values (`0` = no handling, `2` = clip in the upstream Java) are uncommon in practice but
-   * preserved verbatim here so the renderer can branch on them. Defaults to `0`.
+   * How a text wider than its destination is handled: `0` (the default) runs over it, `1` is drawn narrower to fit, and
+   * `2` ends at the last letter that fits. {@link wrapping} goes first.
    */
   overflow: number;
   /**
@@ -79,10 +77,22 @@ export interface BeatorajaTextRGBA {
   alpha: number;
 }
 
+/** `font[].type` of a `.fnt` font: its pages as they are, or distances to the glyphs' edges (1, 2 with colours). */
+export type BeatorajaFontType = 0 | 1 | 2;
+
+/** One entry of a font's `fallback`, for the characters the fonts before it do not have. */
+export interface BeatorajaFontFallback {
+  /** Path relative to the skin file. */
+  path: string;
+  type: BeatorajaFontType;
+}
+
 export interface BeatorajaFontElement {
   id: BeatorajaSkinFontId;
   /** Path relative to the skin file. */
   path: string;
+  type: BeatorajaFontType;
+  fallback: readonly BeatorajaFontFallback[];
 }
 
 export function normalizeBeatorajaTexts(input: unknown): BeatorajaTextElement[] {
@@ -100,7 +110,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaTextElement | undefine
   const id = f.id;
   if (typeof id !== 'string' && typeof id !== 'number') return undefined;
   const valueProperty = stringPropertyField(f.value);
-  const constantText = typeof f.constantText === 'string' ? f.constantText : undefined;
+  const constantText = stringField(f, 'constantText');
   return {
     id,
     fontId: fontIdField(f, 'font', 0),
@@ -163,11 +173,6 @@ function alignField(value: unknown): BeatorajaTextAlign {
   return 'left';
 }
 
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-}
-
 function stringPropertyField(value: unknown): BeatorajaStringPropertyRef | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (isBeatorajaLuaFunctionValue(value)) return value;
@@ -201,7 +206,26 @@ export function normalizeBeatorajaFonts(input: unknown): BeatorajaFontElement[] 
     if (typeof id === 'number' && !Number.isFinite(id)) continue;
     if (typeof id === 'string' && id.length === 0) continue;
     if (typeof path !== 'string' || path.length === 0) continue;
-    out.push({ id, path });
+    out.push({ id, path, type: fontTypeField(obj.type), fallback: normalizeFontFallbacks(obj.fallback) });
   }
   return out;
+}
+
+/** `fallback`: paths, or objects with a `path` (`value` too, or the first text among its fields) and a `type`. */
+function normalizeFontFallbacks(input: unknown): BeatorajaFontFallback[] {
+  const entries: readonly unknown[] = Array.isArray(input) ? input : input === undefined ? [] : [input];
+  return entries.flatMap((entry) => {
+    if (typeof entry === 'string') return entry === '' ? [] : [{ path: entry, type: 0 as const }];
+    if (entry === null || typeof entry !== 'object') return [];
+    const record = entry as Readonly<Record<string, unknown>>;
+    const path = [record.path, record.value, ...Object.values(record)].find(
+      (value): value is string => typeof value === 'string' && value !== '',
+    );
+    return path === undefined ? [] : [{ path, type: fontTypeField(record.type) }];
+  });
+}
+
+function fontTypeField(value: unknown): BeatorajaFontType {
+  const type = finiteNumber(value);
+  return type === 1 || type === 2 ? type : 0;
 }

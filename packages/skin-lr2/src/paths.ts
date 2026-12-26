@@ -67,6 +67,11 @@ export function informationTypeToKind(type: number): LR2SkinKind | undefined {
   return undefined;
 }
 
+/** Whether an `#INFORMATION` type is a play skin of a two-player BATTLE. */
+export function isBattleInformationType(type: number | undefined): boolean {
+  return type === LR2_SKIN_INFORMATION_TYPE.PLAY_7KEYS_BATTLE || type === LR2_SKIN_INFORMATION_TYPE.PLAY_5KEYS_BATTLE;
+}
+
 /**
  * Maps a play-kind `#INFORMATION` type (0..4) onto its canonical {@link LR2PlayVariant}. Returns `undefined` for
  * non-play codes — callers that need the play variant should branch on {@link informationTypeToKind} first.

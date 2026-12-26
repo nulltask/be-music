@@ -15,6 +15,8 @@ import {
 import { resolveHiddenNoteChannels } from '../shared/playfield/hidden-note-channels.ts';
 import { resolveLaneDim } from '../shared/playfield/lane-brightness.ts';
 import { resolveConstantVisibility, resolveWhiteNumber, resolveLaneCover } from '@be-music/player-scene-model';
+import { resolveBeatorajaAssignedLane, type BeatorajaLaneMove } from '@be-music/skin-beatoraja/scene';
+import { resolvePreparedLaneMoves, type PreparedLaneNotes } from './play/lane-moves.ts';
 /**
  * The beatoraja family's play screen: a beatoraja play skin (`play_<variant>`) drawn by `BeatorajaPlaySkinView` with the
  * play's notes, lane markers and BGA spliced in where the skin authors them (`BeatorajaPlayStage`), its canvas fitted
@@ -37,29 +39,29 @@ import {
   compilePomyuChara,
   normalizeBeatorajaNote,
   normalizeBeatorajaSliders,
+  OFFSET_ALL,
   type BeatorajaSkin,
   type BeatorajaSkinConfig,
-  type BeatorajaSkinCustomOffset,
 } from '@be-music/skin-beatoraja';
 import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   createBeatAtSecondsResolverFromTimingResolver,
-  resolveChartPlayfieldVisual,
+  resolveChart,
   type ChartPlayVariant,
 } from '@be-music/chart-model';
 import type { PlayerGaugeSummary, PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
+import type { RulesetId, ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView, HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import { BEATORAJA_HI_SPEED_SCALE } from '@be-music/player-scene-model';
 import { Container, Text, type Texture } from 'pixi.js';
-import { computeBeatorajaBPMCurve, type BPMCurvePoint } from '../../chart/beatoraja/bpm-curve.ts';
+import { computeBeatorajaBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
+import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { flipDPChart } from '../../chart/beatoraja/dp-flip.ts';
 import { computeBeatorajaChartMarkers } from '../../chart/beatoraja/markers.ts';
 import {
   computeBeatorajaChartNoteDistribution,
-  holdBeatorajaDistributionBPM,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -82,8 +84,10 @@ import type {
   PlayViewTiming,
   PlayfieldSkin,
 } from '../types.ts';
-import { resolveBeatorajaOptionRef } from './option-refs.ts';
-import { BeatorajaPlayBridge, type BeatorajaPlayEngineInput } from './play-bridge.ts';
+import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
+import { BeatorajaPlayBridge } from './play-bridge.ts';
+import { beatorajaPlayBridgeFrame, beatorajaPlayBridgeStart } from './play-bridge-frame.ts';
+import { resolveBGASizeStretch } from './play/bga-surface.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
 import {
   resolveBeatorajaPlayScroll,
@@ -91,7 +95,8 @@ import {
   type BeatorajaPreparedScroll,
 } from './play/scroll-placement.ts';
 import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
-import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
+import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs, resolveSkinCustomOffsets } from './scene-frame.ts';
+import { beatorajaVolumeIntent } from './volumes.ts';
 
 const log = logger('beatoraja-gameplay');
 
@@ -168,7 +173,24 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   /** An LRX chart's composited BGA, shown when no camera is. */
   readonly lrxBGA?: BGAFeed | undefined;
   /** The play's Visual CONSTANT switch and the course's NO_SPEED lock, which decide whether `#SPEED` scrolls. */
-  readonly options?: { readonly visualConstant?: boolean; readonly hiSpeedLocked?: boolean };
+  readonly options?: {
+    readonly visualConstant?: boolean;
+    readonly hiSpeedLocked?: boolean;
+    /** The ruleset that judges the play, LR2's by default. */
+    readonly judgeRuleset?: RulesetId;
+    /** Which plays show the BGA; every play by default. */
+    readonly bga?: PlayFrame['playOptions']['bga'];
+    /** How the BGA fills a destination without a `stretch`. */
+    readonly bgaSize?: 'NORMAL' | 'EXTEND';
+    /** The replay played back, when the play is one's. */
+    readonly replay?: unknown;
+    /** The BATTLE option. */
+    readonly battleMode?: PlayFrame['playOptions']['battleMode'];
+  };
+  /** The prepared play: what a lane option did to the notes, for the skin's assigned lanes. */
+  readonly preparedChart?:
+    | (NonNullable<BeatorajaPreparedScroll['preparedChart']> & PreparedLaneNotes & { readonly battleMode?: string })
+    | undefined;
   readonly notes: readonly PlayerUIFrameNote[];
   /** The notes the lanes draw before the engine's first frame: `notes`, and a seamless PRACTICE loop's next round. */
   readonly drawNotes: readonly PlayerUIFrameNote[];
@@ -240,7 +262,7 @@ export interface BeatorajaPlayViewOptions {
 interface PreparedChart {
   readonly chart: BeMusicJSON;
   readonly analysis: BeatorajaChartNoteDistribution;
-  readonly bpmCurve: readonly BPMCurvePoint[];
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
   readonly layout: BeatorajaPlayChartLayout;
 }
 
@@ -272,6 +294,7 @@ export class BeatorajaPlayView implements PlayView {
   private prepared: PreparedChart | undefined;
   private bridge: BeatorajaPlayBridge | undefined;
   private playOptions: PlayFrame['playOptions'] | undefined;
+  private laneMoves: readonly BeatorajaLaneMove[] | undefined;
   private stage: BeatorajaPlayStage | undefined;
   private host: PixiSceneHost | undefined;
   /** The host the play loads on, for the GPU upload of its BGA before the view is attached. */
@@ -369,12 +392,11 @@ export class BeatorajaPlayView implements PlayView {
     const guideEvents = resolvedPlay?.timing
       ? collectBPMGuideEvents(resolvedPlay.timing, resolvedPlay.scroll, resolvedPlay.speed)
       : [];
-    const distribution = computeBeatorajaChartNoteDistribution(chart);
     this.prepared = {
       chart,
-      analysis:
-        scroll.steadyBPM === undefined ? distribution : holdBeatorajaDistributionBPM(distribution, scroll.steadyBPM),
-      bpmCurve: computeBeatorajaBPMCurve(chart),
+      analysis: computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant }),
+      // The chart the engine plays has its scroll modifier applied.
+      bpmGraph: computeBeatorajaBPMGraph(resolvedPlay ?? resolveChart(chart)),
       layout: {
         variant: play.chartPlayVariant,
         footPedalChannel: play.footPedalChannel,
@@ -438,30 +460,33 @@ export class BeatorajaPlayView implements PlayView {
     const laneHeight = normalizeBeatorajaSliders((skin as { slider?: unknown }).slider).find(
       (s) => s.type === 4,
     )?.range;
+    const { play } = this;
+    const judgePlates = countJudgePlates(skin);
+    const bombJudge = Number((skin as { judgetimer?: unknown }).judgetimer ?? Number.NaN);
     const bridge = new BeatorajaPlayBridge({
-      chartPlayVariant: this.play.chartPlayVariant,
+      ...beatorajaPlayBridgeStart(play, this.options.autoPlay === true),
       ...(this.play.footPedalChannel !== undefined
         ? {
             footPedal: {
               channel: this.play.footPedalChannel,
               skinType: Number(skin.type),
-              judgePlates: countJudgePlates(skin),
+              judgePlates,
             },
           }
         : {}),
       baseOps: resolveSkinConfigOps(skinConfig, this.options.course),
-      autoPlay: this.options.autoPlay === true,
+      judgePlates,
+      ...(Number.isFinite(bombJudge) ? { bombJudge } : {}),
       chart,
       scroll,
       skinHeaderName: skin.name,
       skinHeaderAuthor: skin.author,
-      directoryLabel: this.play.chart?.directoryLabel,
       ...(this.options.course !== undefined ? { courseInfo: this.options.course } : {}),
       ...(laneHeight !== undefined ? { laneHeight } : {}),
       judgeComboMetrics: readJudgeComboMetrics(skin),
       ...(this.options.skinSounds !== undefined ? { skinSounds: this.options.skinSounds } : {}),
     });
-    applyCustomOffsets(bridge, skin.offset, skinConfig?.customOffset);
+    for (const [id, value] of resolveSkinCustomOffsets({ skin, skinConfig })) bridge.setOffset(id, value);
     return bridge;
   }
 
@@ -482,10 +507,18 @@ export class BeatorajaPlayView implements PlayView {
           // The chart as played, its undefined long notes given the player's LN MODE.
           const playedChart = this.play.resolvedChart ?? this.play.chart?.chart;
           return (
+            // Both gauge images show the gauge the play runs on, not the option picked.
+            (isGaugeRef(ref, 2) ? bridge.resolveGaugeState()?.mode : undefined) ??
             resolveBeatorajaOptionRef(ref, {
               ...(playedChart !== undefined ? { chart: playedChart } : {}),
               ...(this.playOptions !== undefined ? { playOptions: this.playOptions } : {}),
-            }) ?? bridge.resolveRefValue(ref)
+            }) ??
+            resolveBeatorajaAssignedLane(ref, {
+              playVariant: this.play.chartPlayVariant,
+              ...(this.playOptions !== undefined ? { playOptions: this.playOptions } : {}),
+              moves: () => this.resolveLaneMoves(),
+            }) ??
+            bridge.resolveRefValue(ref)
           );
         },
         resolveTextContent: (ref) => bridge.resolveTextContent(ref),
@@ -493,26 +526,25 @@ export class BeatorajaPlayView implements PlayView {
         resolveFontFamily: kit.fonts !== undefined ? (id) => kit.fonts!.family(id) : undefined,
         resolveFontKind: kit.fonts !== undefined ? (id) => kit.fonts!.kind(id) : undefined,
         resolveGraphValue: (type) => bridge.resolveGraphValue(type),
-        resolveGraphPolyline: (type) => bridge.resolveGraphPolyline(type),
+        resolveFloatValue: (id) => bridge.resolveFloatValue(id),
+        resolveBestRecord: () => bridge.resolveBestRecord(),
+        resolveHeldButtons: () => bridge.resolveHeldButtons(),
+        resolveInputHeld: (index) => bridge.isInputHeld(index),
+        screenSize: () =>
+          this.host !== undefined
+            ? { width: this.host.app.screen.width, height: this.host.app.screen.height }
+            : undefined,
         resolveSliderValue: (type) => bridge.resolveSliderValue(type),
         resolveGaugePercent: () => bridge.resolveGaugePercent(),
-        resolveBPMGraphPoints: () => prepared.bpmCurve,
-        resolveBPMGraphData: () =>
-          analysis.bpmSegments.length === 0 || analysis.totalMs <= 0
-            ? undefined
-            : {
-                segments: analysis.bpmSegments,
-                mainBPM: analysis.mainBPM,
-                minBPM: analysis.minBPM,
-                maxBPM: analysis.maxBPM,
-                totalMs: analysis.totalMs,
-              },
-        resolveJudgeGraphBars: (type) => bridge.resolveJudgeGraphBars(type),
+        resolveChangedModeGauges: () =>
+          changedModeGauges(
+            this.play.preparedChart ?? {},
+            this.play.gaugeState.source ?? this.play.options?.judgeRuleset ?? 'lr2',
+            this.play.chartPlayVariant,
+          ),
+        resolveBPMGraphData: () => prepared.bpmGraph,
         resolveJudgeStateBuckets: (type) => bridge.resolveJudgeStateBuckets(type),
-        resolveNoteDistribution: () =>
-          analysis.buckets.length === 0
-            ? undefined
-            : { buckets: analysis.buckets, maxCount: analysis.maxCount, totalMs: analysis.totalMs },
+        resolveNoteDistribution: () => analysis,
         resolveTimingSamples: () => bridge.resolveTimingSamples(),
         resolveTimingJudgeWindows: () => bridge.resolveTimingJudgeWindows(),
         // The playhead on `bpmgraph` / `notes-graph`, from the engine's frame; hidden before its first.
@@ -523,7 +555,12 @@ export class BeatorajaPlayView implements PlayView {
         chartImageProvider: (id) => this.chartImages.resolve(id),
         pomyuCharaProvider: () => this.chartImages.pomyuChara(),
         onButtonAction: (act, modifiers) => this.handleSkinButton(act, modifiers),
+        onSetRate: (id, value) => {
+          const intent = beatorajaVolumeIntent(id, value);
+          if (intent !== undefined) this.emit?.(intent);
+        },
       },
+      bridge.resolveOffset(OFFSET_ALL),
     );
     if (previous !== undefined) {
       previous.dispose();
@@ -531,6 +568,14 @@ export class BeatorajaPlayView implements PlayView {
     }
     this.stage = stage;
     this.root.addChildAt(stage.root, 0);
+  }
+
+  /** What the lane options did to the notes; a 7 to 9 conversion moves them to lanes the chart has not. */
+  private resolveLaneMoves(): readonly BeatorajaLaneMove[] {
+    const prepared = this.play.preparedChart;
+    if (prepared?.notes === undefined) return [];
+    this.laneMoves ??= resolvePreparedLaneMoves(prepared, this.play.chartPlayVariant, this.options.dpFlip === true);
+    return this.laneMoves;
   }
 
   /** The session's BGA as the BGA layer draws it: the base track over the base textures, the layer over its own. */
@@ -544,6 +589,7 @@ export class BeatorajaPlayView implements PlayView {
       videos: new Map([...play.bgaVideos].map(([key, { video }]) => [key, video] as const)),
       cues: play.bgaTimeline,
       poorBGAMode: play.poorBGAMode,
+      defaultStretch: resolveBGASizeStretch(play.options?.bgaSize),
       ...(play.bgaOverflow !== undefined ? { overflow: play.bgaOverflow } : {}),
       chartOptionProgram: this.options.chartOptionProgram,
       ...(nonstop !== undefined && play.nonstopBGATimelines !== undefined
@@ -594,24 +640,7 @@ export class BeatorajaPlayView implements PlayView {
     const paused = frame.stage === 'paused';
     if (this.wasPaused && !paused) stage.resumeBGA();
     this.wasPaused = paused;
-    const context = bridge.update({
-      judgeTimingMs: frame.playOptions.judgeTimingMs,
-      visualConstant: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
-      judgeTimingAutoAdjust: frame.playOptions.judgeTimingAutoAdjust,
-      hideJudgeDisplay: frame.playOptions.judgeDisplay === 'OFF',
-      chartPlayfield: resolveChartPlayfieldVisual(
-        play.engineFrame?.chartOptions,
-        play.engineFrame?.currentSeconds ?? frame.seconds,
-      ),
-      nowMs: play.playClock(),
-      hostNowMs: frame.clock.nowMs,
-      state: frame.state,
-      ...withEngine(this.engineInput()),
-      ...(play.judgeWindows !== undefined ? { judgeWindows: play.judgeWindows } : {}),
-      events: frame.events,
-      exiting: play.exiting,
-      scoreTargets: frame.scoreTargets,
-    });
+    const context = bridge.update(beatorajaPlayBridgeFrame(play, frame, this.loaded));
     // The notes stand at the chart's start from READY until the engine's first frame, as the engine's lead-in held them.
     const engineFrame = play.engineFrame;
     const clock =
@@ -637,6 +666,8 @@ export class BeatorajaPlayView implements PlayView {
       hiddenNoteChannels: resolveHiddenNoteChannels(frame.playOptions.autoScratchNotes, play.autoScratchChannels),
       ...(frame.playOptions.showJudgeArea && play.judgeWindows !== undefined ? { judgeArea: play.judgeWindows } : {}),
       markProcessedNotes: frame.playOptions.markProcessedNotes,
+      judgments: frame.state.judgments,
+      ...(play.judgeWindows !== undefined ? { judgeWindows: play.judgeWindows } : {}),
       laneDim: resolveLaneDim(frame.playOptions.laneBrightness),
       constant: resolveConstantVisibility({
         enabled: frame.playOptions.visualConstant || chartDeclaredOptions(play.resolvedChart).constant,
@@ -706,29 +737,6 @@ export class BeatorajaPlayView implements PlayView {
     this.fadeIndicator();
   }
 
-  /**
-   * The engine's frame as the bridge reads it, with the song's length the play state's graphs run over; from READY
-   * until the engine's first frame, the chart's start with the play's starting score and gauge.
-   */
-  private engineInput(): BeatorajaPlayEngineInput | undefined {
-    const play = this.play;
-    const frame = play.engineFrame;
-    const totalSeconds = play.resolveChartDurationSeconds();
-    if (frame !== undefined) {
-      return {
-        currentSeconds: frame.currentSeconds,
-        currentBeat: frame.currentBeat,
-        totalSeconds,
-        ...(frame.reversalSeconds !== undefined ? { reversalSeconds: frame.reversalSeconds } : {}),
-        summary: frame.summary,
-        hcnLanes: frame.hcnLanes,
-        judgedNoteCount: frame.judgedNoteCount,
-      };
-    }
-    if (!this.loaded) return undefined;
-    return { currentSeconds: 0, currentBeat: 0, totalSeconds, summary: { ...play.score, gauge: play.gaugeState } };
-  }
-
   /** Uploads `textures` to the GPU through the host's renderer, when the view has a host. */
   public uploadTextures(textures: Iterable<Texture | undefined>, isCancelled: () => boolean): Promise<void> {
     return uploadTextures((this.host ?? this.uploadHost)?.app.renderer, textures, isCancelled);
@@ -753,7 +761,7 @@ export class BeatorajaPlayView implements PlayView {
     const bridge = this.bridge;
     if (bridge === undefined) return;
     bridge.setBaseOps(resolveSkinConfigOps(kit.kit.skinConfig, this.options.course));
-    applyCustomOffsets(bridge, kit.kit.skin.offset, kit.kit.skinConfig?.customOffset);
+    for (const [id, value] of resolveSkinCustomOffsets(kit.kit)) bridge.setOffset(id, value);
     this.buildStage();
     log.info('beatoraja play skin replaced', {
       canvas: { w: this.stage?.width, h: this.stage?.height },
@@ -884,34 +892,6 @@ export class BeatorajaPlayView implements PlayView {
     else if (elapsed < INDICATOR_HOLD_MS + INDICATOR_FADE_MS) {
       indicator.alpha = 1 - (elapsed - INDICATOR_HOLD_MS) / INDICATOR_FADE_MS;
     } else indicator.visible = false;
-  }
-}
-
-function withEngine(engine: BeatorajaPlayEngineInput | undefined): { engine?: BeatorajaPlayEngineInput } {
-  return engine !== undefined ? { engine } : {};
-}
-
-/**
- * Hands the bridge the player's custom offsets (`BeatorajaSkinConfig.customOffset`) by the skin's offset ids
- * (`header.offset[]`): the axes each slot exposes, so a destination that lists the id (`offsets: [50]`) moves.
- */
-export function applyCustomOffsets(
-  bridge: Pick<BeatorajaPlayBridge, 'setOffset'>,
-  schema: ReadonlyArray<BeatorajaSkinCustomOffset> | undefined,
-  picks: BeatorajaSkinConfig['customOffset'],
-): void {
-  if (schema === undefined || schema.length === 0 || picks === undefined) return;
-  for (const slot of schema) {
-    const axes = picks[slot.name];
-    if (axes === undefined) continue;
-    const next: Partial<{ x: number; y: number; w: number; h: number; r: number; a: number }> = {};
-    if (slot.x && axes.x !== undefined) next.x = axes.x;
-    if (slot.y && axes.y !== undefined) next.y = axes.y;
-    if (slot.w && axes.w !== undefined) next.w = axes.w;
-    if (slot.h && axes.h !== undefined) next.h = axes.h;
-    if (slot.r && axes.r !== undefined) next.r = axes.r;
-    if (slot.a && axes.a !== undefined) next.a = axes.a;
-    bridge.setOffset(slot.id, next);
   }
 }
 

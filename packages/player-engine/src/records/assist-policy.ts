@@ -138,10 +138,10 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   const autoScratch1P = play.autoScratch1P ?? play.autoScratch;
   const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart.notes);
   if (autoScratch1P || autoScratch2P)
-    add({ option: 'auto-scratch', source: playedRuleset === '____' ? '____' : 'lr2', assistClass: 'light' });
+    add({ option: 'auto-scratch', source: playedRuleset === 'dx' ? 'dx' : 'lr2', assistClass: 'light' });
 
   // ANY KEY is the PC edition's assist, and the PC edition saves no play data from it (NO PLAY).
-  if (play.anyKey === true) add({ option: 'any-key', source: '____', assistClass: 'no-save' });
+  if (play.anyKey === true) add({ option: 'any-key', source: 'dx', assistClass: 'no-save' });
   if (play.judgeWindowOverrideMs !== undefined)
     add({ option: 'judge-window-override', source: 'be-music', assistClass: 'assist' });
   if (play.customJudge !== undefined && isCustomJudgeAssist(play.customJudge))
@@ -186,8 +186,8 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
       // beatoraja's BATTLE is LIGHT_ASSIST (`BMSPlayer` L252); That-Which-Must-Not-Be-Named's saves no score data. A
       // qualified value keeps its source; a bare one is the played ruleset's (LR2 defines no one-player BATTLE).
       add(
-        sourceOf(battle.source, playedRuleset) === '____'
-          ? { option: 'BATTLE', source: '____', assistClass: 'no-save' }
+        sourceOf(battle.source, playedRuleset) === 'dx'
+          ? { option: 'BATTLE', source: 'dx', assistClass: 'no-save' }
           : { option: 'BATTLE', source: 'beatoraja', assistClass: 'light' },
       );
       break;
@@ -225,7 +225,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   // LEGACY NOTE assists only a chart it converted: a chart without charge notes keeps its standard lamp (RemyWiki's
   // IIDX Glossary; the official page names no lamp). A replay recorded before the count was stored reads as converted.
   if (longNotes === 'LEGACY' && (play.longNoteModifierChangeCount ?? 1) > 0)
-    add({ option: 'long-note:LEGACY', source: '____', assistClass: 'light' });
+    add({ option: 'long-note:LEGACY', source: 'dx', assistClass: 'light' });
   else if (longNotes === 'REMOVE' && (play.longNoteModifierChangeCount ?? 0) > 0)
     add({ option: 'long-note:REMOVE', source: 'beatoraja', assistClass: 'assist' });
   else if (
@@ -290,7 +290,7 @@ export interface RecordPolicy {
  *   D-BATTLE excepted, as LR2's `isForceEasy` exempts it).
  * - `beatoraja` (`BMSPlayer.createScoreData`, `PlayDataAccessor.updateScore`): a cleared LIGHT_ASSIST play is LIGHT ASSIST
  *   EASY and an ASSIST one ASSIST EASY; `updateScore` is off, so only the lamp and play count update.
- * - `____`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
+ * - `dx`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
  *   score open and both LR2 and beatoraja block it.
  *
  * `no-save` keeps nothing under any ruleset. A course run with any assisted stage keeps no course record (LR2's

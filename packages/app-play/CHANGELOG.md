@@ -70,7 +70,7 @@
   
   Chart files are kept between visits and checked against the server index, and a server that does not allow other sites to read it is read through the player's proxy (remembered, so it is tried directly only once). A damaged saved server list falls back to the public servers.
 - dd1ed36: Help's Keyboard tab lists which gamepad and IIDX controller button is which key, turntable direction, START and SELECT, for the play and for the select, decide and result screens, which now take a gamepad.
-- 94b5e2d: The Options dialog's Gauge and Gauge 2P now list the other sources' gauges after the judge ruleset's own, named with their source (HARD (LR2), EX-HARD (beatoraja), ASSISTED EASY (????)). Such a pick is saved and restored, stays selected across a change of judge ruleset, and plays on its source's gauge whichever ruleset judges.
+- 94b5e2d: The Options dialog's Gauge and Gauge 2P now list the other sources' gauges after the judge ruleset's own, named with their source (HARD (LR2), EX-HARD (beatoraja), ASSISTED EASY (DX Mode)). Such a pick is saved and restored, stays selected across a change of judge ruleset, and plays on its source's gauge whichever ruleset judges.
 - 46796b5: NONSTOP courses of LRX charts play as one stitched LRX chart, and a course that mixes LRX with other formats, or LRX lane types, says so.
 - f45d61a: List Toy Musical 3's chart lists (`.n2x`) in a dropped folder as EXPERT courses, one per list, playing every listed chart in order whatever its unlock conditions. A list naming a chart the drop does not hold lists the course but cannot start it.
 - ee883df: The View tab's Effects page of the Options dialog sets BGA (OFF, ON, AUTOPLAY ONLY), BGA size and Score graph for every skin. Only an LR2 select skin's buttons could change them before, and they are now kept with the other options.
@@ -124,7 +124,7 @@
 - a15f307: Add the LR2 mania options, AC and beatoraja display options, score targets, GUIDE SE and a renderer choice, and fix NONSTOP and RANDOM MIX starts.
   
   - Add **Lane brightness (AC)** and **Judgment display (AC)** to Options → View → Effects.
-  - List the new **BATTLE (????)**, **M-RAN 1P** and **M-RAN 2P** select keys in the Keys tab and its help.
+  - List the new **BATTLE (DX Mode)**, **M-RAN 1P** and **M-RAN 2P** select keys in the Keys tab and its help.
   - Add **Auto scratch notes (AC)** to Options → View: Show or Hide the scratch notes AUTO SCRATCH plays. It applies live and is saved with the other settings.
   - Add **Show judge area (beatoraja)** and **Mark processed notes (beatoraja)** to Options → View → Effects. Both apply live and are saved with the other settings.
   - Add **GUIDE SE (beatoraja)** to the Options dialog's Play → Assist page: a beatoraja sound set's sound plays at each judgment.
@@ -135,10 +135,10 @@
   - Under LR2 rules the Gauge list offers DEATH corrected, LR2's HAZARD clearing by survival, while DEATH now needs HP 80 at the end of a single chart as in LR2. DEATH corrected is also among the LR2 PRACTICE gauge choices.
   - Add **ADD NOTES (LR2)**, **LOUDNESS (LR2)**, **ADD LONGNOTES (LR2)** and **ADD MINES (LR2)** to Options → Play options. They are locked during play and saved with the other settings.
   - Add an **LR2 mania options** section to Options → View → Effects with ACCELERATION, EARTHQUAKE, TORNADO, SUPERLOOP, CHAR, HEARTBEAT, NABEATSU, SINCURVE, WAVE, SPIRAL effect, SIDEJUMP. The options apply live and are saved with the other settings.
-  - The Options dialog offers S-RANDOM 9KEY corrected (LR2) and CONVERGE corrected (LR2), the corrected forms of LR2's S-RANDOM and CONVERGE, while S-RANDOM (LR2 / ????) and CONVERGE (LR2) now reproduce LR2's nine-key draw onto the 2P scratch and CONVERGE's 2P target one lane to the right.
+  - The Options dialog offers S-RANDOM 9KEY corrected (LR2) and CONVERGE corrected (LR2), the corrected forms of LR2's S-RANDOM and CONVERGE, while S-RANDOM (LR2 / DX Mode) and CONVERGE (LR2) now reproduce LR2's nine-key draw onto the 2P scratch and CONVERGE's 2P target one lane to the right.
   - Add **SOFTLANDING LEVEL 1 (LR2)** and **SOFTLANDING LEVEL 2 (LR2)** to the scroll selector. The selector is now labelled **Scroll**, and its beatoraja choices read **REMOVE (beatoraja)** and **ADD (beatoraja)**.
   - Open the Options dialog on its LR2 mania options section with F2 on the select screen under the LR2 key map, the key LR2 shows its mania panel with.
-  - The Options dialog lists RANDOM once instead of once per source, since LR2, beatoraja and ???? shuffle the keys alike, and lists S-RANDOM as S-RANDOM (LR2 / ????) and S-RANDOM (beatoraja). Saved settings holding a per-source RANDOM or ????'s S-RANDOM keep working.
+  - The Options dialog lists RANDOM once instead of once per source, since LR2, beatoraja and DX Mode shuffle the keys alike, and lists S-RANDOM as S-RANDOM (LR2 / DX Mode) and S-RANDOM (beatoraja). Saved settings holding a per-source RANDOM or DX Mode's S-RANDOM keep working.
   - Show the song being played in a NONSTOP play with the built-in skins: the title, artist and genre now follow each stage, crossfading as the next stage begins, instead of showing the course's title throughout.
   - Keep parsed charts in this browser (IndexedDB `be-music-charts`), keyed by the SHA-256 of each chart file, so a folder dropped again, or reloaded, lists its charts without parsing them again. A new build clears what an earlier build parsed. The Local data viewer lists the new database.
   - Once a RANDOM MIX run is over, played through or given up, and its result left, the select screen offers to save it: the dialog names the course by the date and time the run ended (editable), lists every stage drawn, and shows the settings the run started with, read-only. Saving keeps the course as one of your own, which the next draw no longer replaces. A NONSTOP RANDOM MIX now takes 1-99 stages, as an EXPERT one does, and a RANDOM MIX of any counted length is kept as its folder's newest course (only an endless run is not); your courses now keep every stage. Exporting your courses as `.lr2crs` writes each course's first five stages, the ones LR2 plays. A course result with more stages than the skin lists scrolls its stage list so every stage is shown.
@@ -257,7 +257,7 @@
 
 ### Minor Changes
 
-- 1b8b0b6: New play option Debug Menu → Play options → **ANY KEY (PC)** (off by default, shown with the ???? judge rules only): whichever key you press takes the nearest note on any lane, the scratch included, and a long note stays held until that key is released. As on the PC edition, a play with it saves no record and is stored unranked on the Scoreboard. It is disabled during a play, and a replay plays back with the switch it recorded.
+- 1b8b0b6: New play option Debug Menu → Play options → **ANY KEY (PC)** (off by default, shown with the DX Mode judge rules only): whichever key you press takes the nearest note on any lane, the scratch included, and a long note stays held until that key is released. As on the PC edition, a play with it saves no record and is stored unranked on the Scoreboard. It is disabled during a play, and a replay plays back with the switch it recorded.
 - 64ccdf5: The player now keeps a dan rank: clearing a GRADE course named after a dan (`七段`, `発狂皆伝`, …) keeps the highest dan per judge ruleset and key mode, and the select screen of a be-music skin shows it. Only runs played from now on count; earlier course records are not read back.
 - 3274fae: New replay ghost in Debug Menu → Play options → Replay / ghost (off by default):
   
@@ -282,7 +282,7 @@
 - e90a500: The player shows a Beta badge beside its title and in the corner of the embed preview, and the start screen and Help say Public Beta and that data may be deleted without notice, in English and Japanese.
 - e15d741: The Debug Menu offers play options under every judge ruleset instead of only their source's:
   
-  - Every lane and battle option, grouped by source with the ruleset's own first: RANDOM, S-RANDOM and CONVERGE once per source (RANDOM (LR2), RANDOM (beatoraja), ...), BATTLE (LR2) two-player play also under beatoraja rules, and BATTLE (beatoraja) and BATTLE (????) apart. Saved settings with a bare RANDOM, S-RANDOM, CONVERGE or BATTLE are read as the qualified value of the ruleset they were saved with.
+  - Every lane and battle option, grouped by source with the ruleset's own first: RANDOM, S-RANDOM and CONVERGE once per source (RANDOM (LR2), RANDOM (beatoraja), ...), BATTLE (LR2) two-player play also under beatoraja rules, and BATTLE (beatoraja) and BATTLE (DX Mode) apart. Saved settings with a bare RANDOM, S-RANDOM, CONVERGE or BATTLE are read as the qualified value of the ruleset they were saved with.
   - ADD LN / CN / HCN / ALL and their add rate.
   - Seed 1P / 2P, since every lane option is now seeded.
   - PRACTICE: GAUGE TYPE lists the ruleset's own gauges, GAUGE CATEGORY shows under beatoraja only, and JUDGERANK and TOTAL hide under AC.
@@ -343,7 +343,7 @@
 
 ### Patch Changes
 
-- 745a0db: Display `????` in the judgment ruleset selector and store new best records under `____`.
+- 745a0db: Rename the That-Which-Must-Not-Be-Named ruleset in the judgment ruleset selector, and store new best records under its new id.
 - 823a99e: The player's HTML chrome (dialogs, buttons, cards, inputs, the embed overlay, drop, help, search and the Debug Menu) uses Basecoat and its primary and destructive colors, the same components as the other services, instead of the old gold accent. The playfield stays on the skin.
 - a82ec63: Allow intended-placement NONSTOP courses to include bmson stages and identify the mixed stitched play as a bmson chart.
 - 48f2fe2: Type `?` and an SQL filter in the select screen's search to list the charts it selects, such as `?level >= 12 AND score.clear < 5` (beatoraja's random-course filters, with `score.` and `information.` columns). While the filter does not parse, the search field is marked and the reason shows under it. Random courses now filter by the player's best records too.

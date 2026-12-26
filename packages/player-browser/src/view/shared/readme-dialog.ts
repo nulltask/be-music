@@ -41,7 +41,7 @@ export class SelectReadmeDialog {
     if (element === undefined) return;
     this.shown = readText;
     element.subheading =
-      readText === undefined ? '' : [readText.chart.title, readText.chart.subtitle].filter(Boolean).join(' ');
+      readText?.chart === undefined ? '' : [readText.chart.title, readText.chart.subtitle].filter(Boolean).join(' ');
     element.tabs = readText?.files.map((file) => file.name) ?? [];
     element.selectedTab = readText?.selected ?? 0;
     element.text = readText?.files[readText.selected]?.text;

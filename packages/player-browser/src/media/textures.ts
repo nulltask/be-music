@@ -280,7 +280,9 @@ async function wrapVideoTexture(
     return undefined;
   }
 
-  const source = new VideoSource({ resource: video, autoPlay: false, autoLoad: true });
+  const source = new VideoSource({ resource: video, autoPlay: false, autoLoad: false });
+  // Loading rejects when a scene that closes lets go of the texture in the meantime.
+  void source.load().catch(() => undefined);
   // BGA video should look as the artist authored it; nearest-pixel sampling matches our per-skin default for low-res
   // BGA frames and avoids the smeary look the GPU's bilinear gives on 256x256 BMS-spec frames scaled up to 800px+
   // playfields.
@@ -898,6 +900,19 @@ export function registerImageDecoder(extension: string, decoder: ImageDecoder): 
   imageDecoders.set(extension.toLowerCase(), decoder);
 }
 
+/** Whether the picture at `lowerPath` needs one of Be-Music's own decoders because browsers don't read its format. */
+function needsImageDecoder(lowerPath: string): boolean {
+  return lowerPath.endsWith('.cim') || resolveImageDecoder(lowerPath) !== undefined;
+}
+
+async function decodeRegisteredImage(lowerPath: string, bytes: Uint8Array): Promise<DecodedImageData | undefined> {
+  if (lowerPath.endsWith('.cim')) {
+    const { decodeCIM } = await import('./cim.ts');
+    return decodeCIM(bytes);
+  }
+  return resolveImageDecoder(lowerPath)?.(bytes);
+}
+
 function resolveImageDecoder(lowerPath: string): ImageDecoder | undefined {
   for (const [extension, decoder] of imageDecoders) {
     if (lowerPath.endsWith(extension)) return decoder;
@@ -910,7 +925,10 @@ export interface LoadTextureOptions {
   bmsColorKey?: BmsARGB;
   /** SWBGA transparent color compares decoded RGBA, including inserted opaque alpha. */
   swBGAColorKey?: BmsARGB;
-  /** Skin-declared `#TRANSCOLOR` chroma key (rare on BGA assets, common on UI sprites). */
+  /**
+   * An LR2 skin's `#TRANSCOLOR`. It makes that colour transparent in a picture without an alpha channel; one with an
+   * alpha channel is drawn by its alpha alone, so a skin may paint with the key colour there.
+   */
   transparentColor?: { r: number; g: number; b: number };
   /**
    * Treat pure-black pixels as transparent. Mirrors the BMS BGA "layer" convention
@@ -962,14 +980,13 @@ export async function loadTextureFromBytes(
   if (lower.endsWith('.tga')) {
     return decodeTGATexture(bytes, options, path);
   }
-  const decoder = resolveImageDecoder(lower);
-  if (decoder) {
+  if (needsImageDecoder(lower)) {
     // Formats browsers can't decode natively (e.g. DDS, registered by the LR2 family) go through a registered
     // in-tree decoder. It yields an RGBA buffer that we wrap in `ImageData` and feed `createImageBitmap`, so the rest
     // of the texture pipeline (chroma key, nearest sampling, blob-url tracking) stays uniform with the PNG / BMP / JPG
     // branches. A decoder returning `undefined` (unsupported variant) falls through to the blob path below, which then
     // fails gracefully via `createImageBitmap`'s exception handling.
-    const decoded = decoder(bytes);
+    const decoded = await decodeRegisteredImage(lower, bytes);
     if (decoded) {
       return loadTextureFromImageData(decoded.rgba, decoded.width, decoded.height, path, options, hasAlphaChannel);
     }
@@ -1021,12 +1038,16 @@ async function loadTextureFromImageData(
     const imageData = new ImageData(new Uint8ClampedArray(ownedBuffer), width, height);
     const imageBitmap = await createImageBitmap(imageData);
     let finalBitmap = imageBitmap;
-    if (options.transparentColor || (options.keyOutBlack && !options.bmsColorKey && !options.swBGAColorKey)) {
+    if (
+      (options.transparentColor && !hasAlphaChannel) ||
+      (options.keyOutBlack && !options.bmsColorKey && !options.swBGAColorKey)
+    ) {
       const keyedBitmap = await applyChromaKeyToBitmap(
         imageBitmap,
         options.bmsColorKey || options.swBGAColorKey
           ? { ...options, bmsColorKey: undefined, swBGAColorKey: undefined, keyOutBlack: false }
           : options,
+        hasAlphaChannel,
       );
       if (keyedBitmap) {
         imageBitmap.close();
@@ -1064,7 +1085,7 @@ export async function loadImageBitmapFromBytes(path: string, bytes: Uint8Array):
       const imageData = decodeTGAImageData(bytes);
       return imageData ? await createImageBitmap(imageData) : undefined;
     }
-    const decoded = resolveImageDecoder(lower)?.(bytes);
+    const decoded = needsImageDecoder(lower) ? await decodeRegisteredImage(lower, bytes) : undefined;
     if (decoded) {
       // Copy into an `ArrayBuffer`-backed view: `ImageData` rejects views typed over `ArrayBufferLike`.
       const pixels = new Uint8ClampedArray(new ArrayBuffer(decoded.rgba.byteLength));
@@ -1101,7 +1122,12 @@ async function loadTextureFromBlob(
   try {
     const imageBitmap = await createImageBitmap(blob);
     let finalBitmap = imageBitmap;
-    if (options.transparentColor || options.keyOutBlack || options.bmsColorKey || options.swBGAColorKey) {
+    if (
+      (options.transparentColor && !hasAlphaChannel) ||
+      options.keyOutBlack ||
+      options.bmsColorKey ||
+      options.swBGAColorKey
+    ) {
       const keyedBitmap = await applyChromaKeyToBitmap(imageBitmap, options, hasAlphaChannel);
       if (keyedBitmap) {
         imageBitmap.close();
@@ -1145,7 +1171,7 @@ async function applyChromaKeyToBitmap(
   const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
   const { data } = imageData;
   applyBGAColorKeys(data, options, hasAlphaChannel);
-  const transparent = options.transparentColor;
+  const transparent = hasAlphaChannel ? undefined : options.transparentColor;
   const keyOutBlack =
     options.keyOutBlack === true && options.bmsColorKey === undefined && options.swBGAColorKey === undefined;
   for (let index = 0; index < data.length; index += 4) {
@@ -1181,7 +1207,7 @@ async function decodeTGATexture(
  * `undefined` for truncated files and variants it doesn't handle (colour-mapped, 15/16-bit).
  */
 function decodeTGAImageData(bytes: Uint8Array, options: LoadTextureOptions = {}): ImageData | undefined {
-  const transparentColor = options.transparentColor;
+  const transparentColor = sourceHasAlphaChannel(bytes, '.tga') ? undefined : options.transparentColor;
   const keyOutBlack =
     options.keyOutBlack === true && options.bmsColorKey === undefined && options.swBGAColorKey === undefined;
   if (bytes.length < 18) {
@@ -1305,7 +1331,20 @@ function sourceHasAlphaChannel(bytes: Uint8Array, path: string): boolean {
   if (bytes.length >= 128 && view.getUint32(0, true) === 0x20534444)
     return (view.getUint32(80, true) & 1) !== 0 && view.getUint32(104, true) !== 0;
   if (path.endsWith('.tga') && bytes.length >= 18) return bytes[16] === 32 && (bytes[17]! & 15) !== 0;
+  if (bytes.length >= 33 && view.getUint32(0) === 0x89504e47) return pngHasAlpha(view);
   return true;
+}
+
+/** Whether a PNG has an alpha channel: its colour type says so, or a `tRNS` chunk before the pixels gives one. */
+function pngHasAlpha(view: DataView): boolean {
+  const colorType = view.getUint8(25);
+  if (colorType === 4 || colorType === 6) return true;
+  for (let offset = 33; offset + 8 <= view.byteLength; offset += view.getUint32(offset) + 12) {
+    const chunk = view.getUint32(offset + 4);
+    if (chunk === 0x74524e53) return true;
+    if (chunk === 0x49444154) return false;
+  }
+  return false;
 }
 
 const ascii = (bytes: Uint8Array, start: number, length: number) =>

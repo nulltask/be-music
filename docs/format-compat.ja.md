@@ -162,8 +162,8 @@ flowchart LR
 - FREE ZONE、`#LNTYPE 2`、24 / 48 KEY の拡張チャンネル、BMS でのホイール表記を実装する。いずれも LR2 や beatoraja では遊べない（[§2.4](./format-compat-bms.ja.md#24-レーンモードとチャンネル配置)、[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
 - LR2 も beatoraja も読まないものも使う：`#STP`、`#WAVCMD` / `#EXWAVxx` の音量、`#PATH_WAV`、`0A` の第 2 レイヤー、browser と terminal の `#BGA` の切り出し。EXBMP 静止画・不透明動画の透過色指定、各面への ARGB、キー連動 SWBGA も描画する。NONSTOP は SWBGA のリソースも変換し、開始と表示を各ステージ内に制限する。`lr2` ルールセットは、実際の LR2 が無視する `#DEFEXRANK` と `#EXRANKxx` も適用する（[§2.9](./format-compat-bms.ja.md#29-stop-と-stp)、[§2.12](./format-compat-bms.ja.md#212-判定ランク)、[§2.15](./format-compat-bms.ja.md#215-音声系コマンドとキー音)、[§2.17](./format-compat-bms.ja.md#217-bga)）。
 - 前にノートのない `#LNOBJ` の終点と、終点のない `5x` / `6x` の始点は、LR2 と同じく単押しとして遊ぶ。beatoraja は捨てる（[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
-- ロングノートの判定方法、判定幅、TOTAL の既定値、ゲージの曲線は、譜面のパーサではなく選んだルールセット（`lr2`、`beatoraja`、`____`）が決める（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[§2.12](./format-compat-bms.ja.md#212-判定ランク)、[§2.13](./format-compat-bms.ja.md#213-total)）。
-- 地雷：ダメージは 36 進の値そのもの（LR2 / beatoraja と同じで、nanasi の半分にする規則ではない）、爆発は判定 ruleset のモデル（`lr2` と `____` は LR2、`beatoraja` は beatoraja）、既定値は 4 %。ノートと同じ位置や LN の中の地雷は、beatoraja は捨てるが LR2 と同じく残す（BMS でも bmson でも）（[§2.6](./format-compat-bms.ja.md#26-地雷)、[§3.5](./format-compat-bmson.ja.md#35-地雷と隠しノート)）。
+- ロングノートの判定方法、判定幅、TOTAL の既定値、ゲージの曲線は、譜面のパーサではなく選んだルールセット（`lr2`、`beatoraja`、`dx`）が決める（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[§2.12](./format-compat-bms.ja.md#212-判定ランク)、[§2.13](./format-compat-bms.ja.md#213-total)）。
+- 地雷：ダメージは 36 進の値そのもの（LR2 / beatoraja と同じで、nanasi の半分にする規則ではない）、爆発は判定 ruleset のモデル（`lr2` と `dx` は LR2、`beatoraja` は beatoraja）、既定値は 4 %。ノートと同じ位置や LN の中の地雷は、beatoraja は捨てるが LR2 と同じく残す（BMS でも bmson でも）（[§2.6](./format-compat-bms.ja.md#26-地雷)、[§3.5](./format-compat-bmson.ja.md#35-地雷と隠しノート)）。
 - HS-FIX の `AVERAGE` は、BPM × N + STOP のギミックで偏る時間平均ではなく、beatoraja の `MAINBPM` と同じメイン BPM（最も多くのノートが置かれた BPM）に合わせる。同数のときは先に現れる BPM を選ぶ（beatoraja はハッシュマップの順序）（[ブラウザプレイヤー — HS-FIX](./player-browser.ja.md#hs-fix)）。
 - 小節線は beatoraja と同じく最後の小節まで各小節の頭に引き、その後には足さない。bmson の `lines` はそのまま引く（[§3.3](./format-compat-bmson.ja.md#33-lines-と-resolution-と-y)）。
 - `#BPM` のない譜面は BM98 の 130 で遊ぶ。LR2 はスクロールせず、beatoraja は譜面を読まない（[§2.8](./format-compat-bms.ja.md#28-bpm)）。
@@ -361,6 +361,6 @@ LRX は plugout4 -ARCADE EDITION-（2012 年）の譜面形式で、プレイヤ
 - **Be-Music** 判定、ゲージ、チェインノーツ、音、BGA は `plugout4.exe` で読んだ内容に従い、テストで確かめている。動いている plugout と同じプレイを並べて比べてはいない
 - **理由** plugout の入力と結果を記録したものがない
 
-`plugout` ruleset では、BMS と bmson の譜面に plugout にはなかった規則も当てはめます。ランクのない譜面は最も近い plugout のランクに、地雷は LR2 に従います（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。`lr2`、`beatoraja`、`____` では、LRX 譜面はその ruleset で判定し、plugout のようには判定しません。
+`plugout` ruleset では、BMS と bmson の譜面に plugout にはなかった規則も当てはめます。ランクのない譜面は最も近い plugout のランクに、地雷は LR2 に従います（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。`lr2`、`beatoraja`、`dx` では、LRX 譜面はその ruleset で判定し、plugout のようには判定しません。
 
 [bm-lrx]: ../packages/chart-parser/src/core/lrx.ts

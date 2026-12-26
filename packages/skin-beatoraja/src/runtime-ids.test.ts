@@ -162,13 +162,13 @@ describe('judgeOpForKind — match prop.lua _1p_* / _2p_*', () => {
     expect(judgeOpForKind(2, 'MISS')).toBe(266);
   });
 
-  it("maps POPN 9 KEY's third plate to prop.lua _3p_* and, for the kinds it lacks, synthetic ops", () => {
+  it("maps POPN 9 KEY's third plate to prop.lua _3p_* and, for the kinds it lacks, SkinProperty's OPTION_3P_*", () => {
     expect(judgeOpForKind(3, 'PERFECT')).toBe(361);
     expect(judgeOpForKind(3, 'GREAT')).toBe(362);
     expect(judgeOpForKind(3, 'GOOD')).toBe(363);
-    expect(judgeOpForKind(3, 'BAD')).toBe(90103);
-    expect(judgeOpForKind(3, 'POOR')).toBe(90104);
-    expect(judgeOpForKind(3, 'MISS')).toBe(90105);
+    expect(judgeOpForKind(3, 'BAD')).toBe(364);
+    expect(judgeOpForKind(3, 'POOR')).toBe(365);
+    expect(judgeOpForKind(3, 'MISS')).toBe(366);
     expect(judgeOpForKind(3, 'READY')).toBeUndefined();
   });
 
@@ -250,15 +250,16 @@ describe('LR2-compatible ids — taken from @be-music/skin-lr2/ids', () => {
   it('keeps beatoraja-only ops out of the LR2 table', () => {
     const lr2Ops = new Set<number>(Object.values(LR2_OP));
     for (const op of [
-      BEATORAJA_OP.LEVEL_BEGINNER,
       BEATORAJA_OP.JUDGE_VERYEASY,
-      BEATORAJA_OP.RANK_AAA,
       BEATORAJA_OP.GRADEBAR_CLASS,
       BEATORAJA_OP.P1_BAND_BORDER_OR_MORE,
       BEATORAJA_OP.GAUGE_NOW_AT_MAX_1P,
     ]) {
       expect(lr2Ops.has(op)).toBe(false);
     }
+    // LR2 has these two under its own names, with the same number.
+    expect(BEATORAJA_OP.LEVEL_BEGINNER).toBe(LR2_OP.LEVEL_WITHIN_BEGINNER);
+    expect(BEATORAJA_OP.RANK_AAA).toBe(LR2_OP.RANK_SECURED_AAA);
   });
 
   it('names LR2 timers, numbers, texts and buttons under beatoraja names', () => {

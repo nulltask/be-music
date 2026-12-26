@@ -10,9 +10,15 @@ import {
 } from '@be-music/player-engine/replay';
 import { clearLampOrder, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type { BestRecord, RecordPlay } from '@be-music/player-engine/records';
-import { REPLAY_SLOT_COUNT, type LibraryChart, type LibraryCourse } from '@be-music/player-scene-model';
+import {
+  REPLAY_AUTO_SAVE_RULES,
+  REPLAY_SLOT_COUNT,
+  type LibraryChart,
+  type LibraryCourse,
+  type ReplayAutoSaveRule,
+} from '@be-music/player-scene-model';
 
-export { REPLAY_SLOT_COUNT };
+export { REPLAY_AUTO_SAVE_RULES, REPLAY_SLOT_COUNT, type ReplayAutoSaveRule };
 
 /** The budget for compressed replay history. */
 export const REPLAY_SLOT_BUDGET_BYTES = 500 * 1024 * 1024;
@@ -151,28 +157,6 @@ export function libraryCourseReplaySlotTarget(
 }
 
 /**
- * The rules beatoraja's result applies to each slot on entry (`ReplayAutoSaveConstraint`), against the best record as
- * it was before the play: never, on a better (or equal) EX score, fewer (or as few) BP, a better (or equal) max combo,
- * a better (or equal) clear lamp, any of those better, or always.
- */
-export const REPLAY_AUTO_SAVE_RULES = [
-  'never',
-  'score-update',
-  'score-update-or-equal',
-  'miss-count-update',
-  'miss-count-update-or-equal',
-  'max-combo-update',
-  'max-combo-update-or-equal',
-  'clear-update',
-  'clear-update-or-equal',
-  'any-update',
-  'always',
-] as const;
-
-/** A slot's auto-save rule (see {@link REPLAY_AUTO_SAVE_RULES}). */
-export type ReplayAutoSaveRule = (typeof REPLAY_AUTO_SAVE_RULES)[number];
-
-/**
  * The four slots' rules until the player picks others, so every slot keeps something by itself: the best EX score
  * (slot 1), the best clear lamp (slot 2), the fewest BP (slot 3) and the latest play (slot 4). beatoraja ships them all
  * as NOTHING; Be-Music saves by default, with beatoraja's own rules.
@@ -238,6 +222,11 @@ export function qualifiesReplayAutoSave(
       );
     case 'always':
       return true;
+    // LR2 keeps no replay of a play that scored nothing.
+    case 'lr2:clear':
+      return play.exScore > 0 && clearLampOrder(play.lamp) > clearLampOrder('FAILED');
+    case 'lr2:full-combo':
+      return play.exScore > 0 && clearLampOrder(play.lamp) >= clearLampOrder('FULL_COMBO');
   }
 }
 

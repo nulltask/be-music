@@ -1,5 +1,6 @@
 import type { RulesetId } from './definitions.ts';
-import { resolve____Gauge, resolveBeatorajaGauge, resolveLR2Gauge, type GaugeSpec } from './gauge-tables.ts';
+import { resolveDXGauge, resolveBeatorajaGauge, resolveLR2Gauge, type GaugeSpec } from './gauge-tables.ts';
+import { resolveGaugeTypes } from './gauge-type.ts';
 import { resolvePlugoutGauge } from './plugout.ts';
 
 // A gauge's clear border depends on neither, so any chart's will do.
@@ -15,7 +16,7 @@ function gaugeOf(source: RulesetId, gaugeId: string, laneMode: string): GaugeSpe
     case 'plugout':
       return resolvePlugoutGauge(gaugeId, ANY_TOTAL, ANY_NOTE_COUNT);
     default:
-      return resolve____Gauge(gaugeId, ANY_NOTE_COUNT);
+      return resolveDXGauge(gaugeId, ANY_NOTE_COUNT);
   }
 }
 
@@ -28,4 +29,19 @@ function gaugeOf(source: RulesetId, gaugeId: string, laneMode: string): GaugeSpe
 export function resolveGaugeClearPercent(source: RulesetId, gaugeId: string, laneMode: string): number | undefined {
   const spec = gaugeOf(source, gaugeId, laneMode);
   return spec.id !== gaugeId || spec.survival || spec.border <= 0 ? undefined : (spec.border / spec.max) * 100;
+}
+
+/** A gauge's maximum and the value it clears at, 0 for one that clears by surviving. */
+export interface GaugeBorder {
+  readonly max: number;
+  readonly border: number;
+}
+
+/** The maximum and the clear border of every gauge `source` offers a single play on `laneMode`, in its menu's order. */
+export function resolveGaugeBorders(source: RulesetId, laneMode: string): readonly GaugeBorder[] {
+  return resolveGaugeTypes(source).map((type) => {
+    // The sources but LR2 call the default gauge by another name, and take it for a name they do not know.
+    const { max, border, survival } = gaugeOf(source, type, laneMode);
+    return { max, border: survival ? 0 : border };
+  });
 }

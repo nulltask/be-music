@@ -23,6 +23,29 @@ export interface JudgmentTiming {
   channel?: string;
 }
 
+/** One judgment of a note, timed or not: an autoplayed note has no timing. */
+export interface PlayJudgment {
+  judge: JudgmentKind;
+  /** The chart second it was made at. */
+  seconds: number;
+  /** Signed offset (ms): > 0 late, < 0 early; absent for an autoplayed note. A missed note's is how late it was given up. */
+  deltaMs?: number;
+  /** Lane channel of the judged note. */
+  channel?: string;
+}
+
+/** How early and how late a press may be for a judgment, both as positive ms. */
+export interface PlayJudgeWindow {
+  readonly earlyMs: number;
+  readonly lateMs: number;
+}
+
+/** The judge windows of a play's key lanes, as its ruleset and its chart's rank set them. */
+export type PlayJudgeWindows = Readonly<Record<'perfect' | 'great' | 'good' | 'bad', PlayJudgeWindow>> & {
+  /** The window of an empty POOR, when the ruleset has one. */
+  readonly emptyPoor?: PlayJudgeWindow;
+};
+
 /**
  * One sample of the gauge graph. `progress` is the chart-time fraction (0 = the start, 1 = the end of the chart); `value`
  * is the gauge in percent (0..100) at that moment.
@@ -108,6 +131,8 @@ export interface PlayJudgeInput {
   readonly channel?: string;
   /** Signed offset (ms), when the judgment has a timing (not an autoplayed note, a mine or a miss). */
   readonly deltaMs?: number;
+  /** A POOR that takes no note: an empty POOR, or the one that sums up the notes a stopped play left. */
+  readonly poor?: 'empty' | 'remaining';
 }
 
 /**

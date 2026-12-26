@@ -8,12 +8,19 @@ import {
   type LR2PlaySkinMap,
   type LR2PlayVariant,
   type LR2Skin,
+  type LR2SkinConfig,
   type LR2ThemeSkins,
 } from '@be-music/skin-lr2';
-import { resolveLR2CourseOps } from '@be-music/skin-lr2/state';
-import type { CourseView, SystemSoundSet } from '@be-music/player-scene-model';
+import type { SystemSoundSet } from '@be-music/player-scene-model';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
 import type { LR2ResultJingles } from '../../result-jingles.ts';
+import {
+  configureLR2Skins,
+  readStoredLR2SkinConfigs,
+  setStoredLR2SkinConfig,
+  storeLR2SkinConfigs,
+  type LR2ScreenSkins,
+} from './lr2-skin-config.ts';
 
 export interface LR2ThemeServiceOptions {
   /** The loading overlay a theme load reports its progress on. */
@@ -24,6 +31,9 @@ export interface LR2ThemeServiceOptions {
   /** Rebuilds the Options dialog's "LR2 theme" picker from {@link LR2ThemeService.availableLR2Themes}. */
   readonly rebuildLR2ThemePicker: () => void;
 }
+
+/** Whether another file can come up for `file` the next time its skin is read. */
+const redrawn = (file: LR2Skin['customFiles'][number]) => file.random && file.choices.length > 1;
 
 /** The LR2 themes dropped so far and the one mounted: its skins for every screen, its BGM and its system sounds. */
 export class LR2ThemeService {
@@ -58,11 +68,6 @@ export class LR2ThemeService {
   public resultSkin: LR2Skin | undefined;
   /** LR2 course-result skin (`#INFORMATION` type 15); the course result falls back to {@link resultSkin} without it. */
   public courseResultSkin: LR2Skin | undefined;
-  /**
-   * Re-parses one of the mounted LR2 theme's skins with extra parse-time ops (`LR2ThemeSkins.loadSkin`): a course stage
-   * plays on its skins parsed with the course ops, as LR2 reads a skin at each scene start.
-   */
-  private loadLR2ThemeSkin: LR2ThemeSkins['loadSkin'] | undefined;
   /**
    * LR2 Decide-screen skin (the brief splash between song select and gameplay). Loaded from
    * `Theme/<name>/Decide/decide.lr2skin` by `loadLR2ThemeSkinsFromFiles`. When undefined, the host skips the splash and
@@ -99,6 +104,8 @@ export class LR2ThemeService {
     optionClose?: Uint8Array;
     optionChange?: Uint8Array;
   } = {};
+  /** The player's picks per skin file, the themes not mounted included. */
+  private readonly skinConfigs = readStoredLR2SkinConfigs();
   private readonly elements: LR2ThemeServiceOptions['elements'];
   private readonly setStatus: LR2ThemeServiceOptions['setStatus'];
   private readonly rebuildSkinFamilyPicker: LR2ThemeServiceOptions['rebuildSkinFamilyPicker'];
@@ -194,15 +201,7 @@ export class LR2ThemeService {
   }
 
   private applyTheme(loadedTheme: LR2ThemeSkins, themeName: string | undefined): void {
-    for (const variant of Object.keys(this.playSkins) as LR2PlayVariant[]) {
-      delete this.playSkins[variant];
-    }
-    Object.assign(this.playSkins, loadedTheme.playSkins);
-    this.selectSkin = loadedTheme.selectSkin;
-    this.resultSkin = loadedTheme.resultSkin;
-    this.courseResultSkin = loadedTheme.courseResultSkin;
-    this.loadLR2ThemeSkin = loadedTheme.loadSkin;
-    this.decideSkin = loadedTheme.decideSkin;
+    this.mountSkins(configureLR2Skins(loadedTheme, this.skinConfigs, Math.random));
     this.selectBGMBytes = loadedTheme.selectBGM?.bytes;
     this.decideBGMBytes = loadedTheme.decideBGM?.bytes;
     this.clearBGMBytes = loadedTheme.clearBGM?.bytes;
@@ -235,17 +234,44 @@ export class LR2ThemeService {
     this.rebuildLR2ThemePicker();
   }
 
+  private mountSkins(skins: LR2ScreenSkins): void {
+    for (const variant of Object.keys(this.playSkins) as LR2PlayVariant[]) {
+      delete this.playSkins[variant];
+    }
+    Object.assign(this.playSkins, skins.playSkins);
+    this.selectSkin = skins.selectSkin;
+    this.resultSkin = skins.resultSkin;
+    this.courseResultSkin = skins.courseResultSkin;
+    this.decideSkin = skins.decideSkin;
+  }
+
   /**
-   * An LR2 skin for a course scene: the theme's skin parsed again with the course ops (290 + kind, 280-289 for a stage),
-   * so its `#IF` blocks gated on them are taken as LR2 would. Falls back to the skin as mounted.
+   * Keeps what the player picked for the skin file at `entryPath` and reads the theme's skins again with it. The screens
+   * take their skin from here as they start; the caller hands the new one to a screen that is showing.
    */
-  public courseLR2Skin(
-    mounted: LR2Skin | undefined,
-    courseInfo: CourseView,
-    options: Omit<Parameters<LR2ThemeSkins['loadSkin']>[0], 'parseOps'>,
-  ): LR2Skin | undefined {
-    if (mounted === undefined || this.loadLR2ThemeSkin === undefined) return mounted;
-    return this.loadLR2ThemeSkin({ ...options, parseOps: resolveLR2CourseOps(courseInfo) }) ?? mounted;
+  public setSkinConfig(entryPath: string, config: LR2SkinConfig): void {
+    setStoredLR2SkinConfig(this.skinConfigs, entryPath, config);
+    storeLR2SkinConfigs(this.skinConfigs);
+    this.mountSkins(
+      configureLR2Skins(this, this.skinConfigs, Math.random, (skin) => skin.origin?.entryPath === entryPath),
+    );
+  }
+
+  /**
+   * The skin a screen starts with: `skin`, one of this theme's, with its files on `RANDOM` drawn again, as LR2 does each
+   * time it reads a skin.
+   */
+  public startingSkin(skin: LR2Skin): LR2Skin {
+    if (skin.origin === undefined || !skin.customFiles.some(redrawn)) return skin;
+    const { entryPath } = skin.origin;
+    const variant = (Object.keys(this.playSkins) as LR2PlayVariant[]).find((key) => this.playSkins[key] === skin);
+    const slot = (['selectSkin', 'decideSkin', 'resultSkin', 'courseResultSkin'] as const).find(
+      (key) => this[key] === skin,
+    );
+    this.mountSkins(
+      configureLR2Skins(this, this.skinConfigs, Math.random, (other) => other.origin?.entryPath === entryPath),
+    );
+    return (variant !== undefined ? this.playSkins[variant] : slot !== undefined ? this[slot] : undefined) ?? skin;
   }
 
   /** The select screen's sounds from the LR2 theme: its select BGM, decide jingle and cues (by bytes); none without one. */

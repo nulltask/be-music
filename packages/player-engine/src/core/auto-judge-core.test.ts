@@ -128,7 +128,7 @@ describe('auto judge core', () => {
   });
 
   test("a charge note's head takes its combo at the head time and its tail at the tail time", () => {
-    const { effects } = run('____', [1, 1.5, 2.5], false, longNoteChart(2));
+    const { effects } = run('dx', [1, 1.5, 2.5], false, longNoteChart(2));
     const combos = effects.flatMap((effect) =>
       effect.kind === 'combo' ? [[effect.seconds, effect.value, effect.channel]] : [],
     );

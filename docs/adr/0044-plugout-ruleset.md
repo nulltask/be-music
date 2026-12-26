@@ -4,7 +4,7 @@
 
 LRX charts come from plugout4 -ARCADE EDITION- ([ADR 0043](./0043-lrx-charts.md)), whose judging differs from LR2's and beatoraja's on every surface a ruleset owns. Its judge windows are fixed per rank. A long note's end is a release with its own rules. It has eight gauges, four of them EX variants, plus course gauges with a carry and a life count. Its score is out of 100,000, and its lamps stop at PERFECT. Read through `#RANK` and an absolute TOTAL under `lr2`, an LRX chart plays, but not as plugout plays it.
 
-Be-Music adds a fourth judge ruleset, `plugout` (revision `plugout/0`), beside `lr2`, `beatoraja` and `____`. Its rules were read in `plugout4.exe` and are cited by address in [`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts). Like the others, it plays any chart, and it is selectable for BMS and bmson too. The live engine and the replay simulator share its tables, and the Scoreboard simulates every play under it as it does under the other three.
+Be-Music adds a fourth judge ruleset, `plugout` (revision `plugout/0`), beside `lr2`, `beatoraja` and `dx`. Its rules were read in `plugout4.exe` and are cited by address in [`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts). Like the others, it plays any chart, and it is selectable for BMS and bmson too. The live engine and the replay simulator share its tables, and the Scoreboard simulates every play under it as it does under the other three.
 
 ## What the ruleset holds
 
@@ -15,7 +15,7 @@ Be-Music adds a fourth judge ruleset, `plugout` (revision `plugout/0`), beside `
 - **TOTAL**: an authored TOTAL is absolute. Otherwise it is LR2's note-count curve without its ×0.8, truncated. bmson `total` is a percentage of that, as under the other rulesets.
 - **Score**: `100000·PG/n + 50000·GR/n + 25000·GD/n`, each term integer-divided. EX-SCORE is kept beside it.
 - **Lamps** (0x43a7d0, from the final gauge once every note is judged): NORMAL, EASY and HARD from the gauge type; a HAZARD clear is FULL COMBO, an EX-HAZARD clear PERFECT. A full combo tops out at PERFECT, which also needs no empty POOR. There is no MAX.
-- **Mines**: plugout has none, so the ruleset imports LR2's policy, as `____` does.
+- **Mines**: plugout has none, so the ruleset imports LR2's policy, as `dx` does.
 - **A survival gauge at 0** stays at 0: a judgment that starts from 0 leaves it there (0x43a4f1), so it never recovers. In single play nothing ends the play: the single-play gauge path raises no event (the course gauges' do, 0x43a41f, 0x43a4ba), so the chart plays to its end and fails on its final gauge. A single play on plugout's gauges therefore plays on whatever the gauge auto-shift policy says (`resolveGaugeEndOnFailure`); a course stage keeps the policy.
 - **A chain note that starts its lane** is judged: the lane's judge cursor starts on it (0x43c000) although the note count leaves chain notes out (0x43c071). The ruleset judges it and leaves it out of its count (`ReplayNote.uncounted`); the other rulesets count it.
 - **DJ LEVEL**: plugout's rank letters (AAA, AA, A …) use the EX score's ninths, as DJ LEVEL does (0x43a770).

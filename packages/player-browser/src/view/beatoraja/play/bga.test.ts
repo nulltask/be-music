@@ -1,8 +1,10 @@
 import { keyBoundBGAResourceKey } from '../../../chart/key-bound-bga.ts';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import type { BGAOverflow } from '@be-music/chart-model';
 import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { BeatorajaBGALayer } from './bga.ts';
+import { resolveBGASizeStretch, resolveBGAStretchRect } from './bga-surface.ts';
 
 function fakeTexture(width = 1, height = 1): Texture {
   return new Texture({ source: new TextureSource({ resource: new Uint8Array(width * height * 4), width, height }) });
@@ -656,4 +658,116 @@ it('lets a large still image spill out of the destination unclipped when the BGA
   expect(draw(false)).toEqual([-60, 360, 640, 480]);
   expect(draw(true)).toEqual([-60, 240, 640, 480]);
   texture.destroy(true);
+});
+
+/** A skin with one BGA destination per entry of `rects`, each with its own extra fields. */
+function skinWithBGAs(...rects: { x: number; y: number; w: number; h: number; extra?: object }[]): BeatorajaSkin {
+  return {
+    ...skin(),
+    destination: rects.map(({ extra, ...rect }) => ({
+      id: 'bga',
+      timer: 0,
+      loop: -1,
+      offset: 0,
+      dst: [{ time: 0, ...rect, a: 255, r: 255, g: 255, b: 255 }],
+      ...extra,
+    })),
+  } as BeatorajaSkin;
+}
+
+const childOf = (container: { children: readonly unknown[] }, label: string) =>
+  (container.children as Sprite[]).find((child) => child.label === label);
+
+it('draws the picture in every BGA destination whose ops pass, and plays its video once', () => {
+  const video = fakeVideo();
+  const layer = new BeatorajaBGALayer({
+    skin: skinWithBGAs(
+      { x: 0, y: 0, w: 1280, h: 720 },
+      { x: 100, y: 120, w: 320, h: 240, extra: { op: [921] } },
+      { x: 700, y: 120, w: 320, h: 240, extra: { op: [920] } },
+    ),
+    textures: new Map([['01', fakeTexture()]]),
+    videoElements: new Map([['01', video as unknown as HTMLVideoElement]]),
+    cues: { base: [{ seconds: 0, bmpKey: '01' }], layer: [], poor: [] },
+  });
+  expect(layer.containers).toHaveLength(3);
+  layer.update(1, { activeOps: new Set([921]), getTimerStart: () => 0, nowMs: 0 }, false);
+  const bases = layer.containers.map((container) => childOf(container, 'bga/base')!);
+  expect(bases.map((sprite) => sprite.visible)).toEqual([true, true, false]);
+  expect([bases[0]!.width, bases[1]!.x]).toEqual([1280, 100]);
+  expect(video.play).toHaveBeenCalledOnce();
+  layer.dispose();
+});
+
+it('plays no video for a skin that places no BGA', () => {
+  const video = fakeVideo();
+  const layer = new BeatorajaBGALayer({
+    skin: skinWithBGAs(),
+    textures: new Map([['01', fakeTexture()]]),
+    videoElements: new Map([['01', video as unknown as HTMLVideoElement]]),
+    cues: { base: [{ seconds: 0, bmpKey: '01' }], layer: [], poor: [] },
+  });
+  layer.update(1, { activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 }, false);
+  expect(video.play).not.toHaveBeenCalled();
+  layer.dispose();
+});
+
+it('fits the picture into the destination by its stretch, without black beside it', () => {
+  const texture = fakeTexture(640, 480);
+  const layer = new BeatorajaBGALayer({
+    skin: skinWithBGAs(
+      { x: 0, y: 0, w: 640, h: 240, extra: { stretch: 1 } },
+      { x: 0, y: 0, w: 640, h: 240, extra: { stretch: 3 } },
+    ),
+    textures: new Map([['wide', texture]]),
+    cues: { base: [{ seconds: 2, bmpKey: 'wide' }], layer: [], poor: [] },
+  });
+  const context = { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 };
+  // No image yet: the destination is black.
+  layer.update(0, context, false);
+  expect(childOf(layer.container, 'bga/background')?.visible).toBe(true);
+  layer.update(2, context, false);
+  const [inner, outer] = layer.containers.map((container) => childOf(container, 'bga/base')!) as [Sprite, Sprite];
+  expect([inner.x, inner.y, inner.width, inner.height]).toEqual([160, 480, 320, 240]);
+  expect(inner.mask ?? null).toBeNull();
+  expect(childOf(layer.container, 'bga/background')?.visible).toBe(false);
+  // FIT_OUTER_TRIMMED covers the destination and is cut to it.
+  expect([outer.x, outer.y, outer.width, outer.height]).toEqual([0, 360, 640, 480]);
+  expect(outer.mask).toBe(childOf(layer.containers[1]!, 'bga/clip'));
+  layer.dispose();
+  texture.destroy(true);
+});
+
+it("places the picture by the player's BGA size where the skin sets no stretch", () => {
+  const wide = fakeTexture(640, 480);
+  const place = (size: 'NORMAL' | 'EXTEND', extra: object, overflow?: BGAOverflow): unknown => {
+    const layer = new BeatorajaBGALayer({
+      skin: skinWithBGAs({ x: 0, y: 0, w: 1280, h: 720, extra }),
+      textures: new Map([['wide', wide]]),
+      cues: { base: [{ seconds: 0, bmpKey: 'wide' }], layer: [], poor: [] },
+      defaultStretch: resolveBGASizeStretch(size),
+      ...(overflow === undefined ? {} : { overflow }),
+    });
+    layer.update(0, { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 }, false);
+    const { x, y, width, height } = childOf(layer.container, 'bga/base')! as Sprite;
+    layer.dispose();
+    return [x, y, width, height];
+  };
+  expect(place('EXTEND', {})).toEqual([160, 0, 960, 720]);
+  expect(place('NORMAL', {})).toEqual([320, 120, 640, 480]);
+  expect(place('NORMAL', { stretch: 0 })).toEqual([0, 0, 1280, 720]);
+  // An overflowing BGA is measured against the whole destination.
+  expect(place('EXTEND', {}, { baseWidth: 320, baseHeight: 240, up: false })).toEqual([-640, 0, 2560, 1440]);
+  wide.destroy(true);
+});
+
+describe('resolveBGAStretchRect', () => {
+  const rect = { x: 0, y: 0, w: 640, h: 240 };
+  it('counts a still image that fits the BMS canvas as 256x256 and a video as its own size', () => {
+    expect(resolveBGAStretchRect(256, 128, rect, 1, false)).toEqual({ x: 200, y: 0, w: 240, h: 240 });
+    expect(resolveBGAStretchRect(256, 128, rect, 1, true)).toEqual({ x: 80, y: 0, w: 480, h: 240 });
+  });
+  it('fills the rect without a stretch', () => {
+    expect(resolveBGAStretchRect(1024, 128, rect, 0, false)).toEqual(rect);
+  });
 });

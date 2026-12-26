@@ -1,346 +1,357 @@
 /**
- * The bar list of an LR2 select skin, drawn for one frame: each `#DST_BAR_BODY_OFF` / `_ON` slot around `#BAR_CENTER`
- * with its `#SRC_BAR_BODY`, title (`#SRC_BAR_TITLE`, or a system-font fallback), level (`#SRC_BAR_LEVEL`), lamp
- * (`#SRC_BAR_LAMP`) and, on the focused bar, `#SRC_BAR_FLASH`.
- *
- * The functions read the view through {@link LR2SelectBarsContext}; the LR2 select view passes its members.
+ * The bar list of an LR2 select skin: where each bar of the frame stands ({@link resolveLR2SelectBars}), and the skin's
+ * bodies, titles, levels, lamps and flash as scene elements ({@link listLR2SelectBarElements}). What each bar shows comes
+ * from `select-bar-facts.ts`.
  */
 
 import type {
-  LR2BarFlashElement,
-  LR2BarLampSource,
-  LR2BarLevelSource,
+  LR2BarGraphPart,
+  LR2BarIndexedPart,
+  LR2BarLayout,
   LR2BarTitleElement,
   LR2DestinationRect,
   LR2ImageRect,
-  LR2NumberElement,
-  LR2Skin,
-  LR2TextElement,
+  LR2SkinDialect,
 } from '@be-music/skin-lr2';
-import { pickLR2BarBody, resolveLR2BarLamp, resolveLR2BarLevel } from '@be-music/skin-lr2/state';
-import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
-import { Color, Sprite, Text, TextStyle, type Container, type Texture } from 'pixi.js';
-import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import { pickLR2BarBody } from '@be-music/skin-lr2/state';
+import type { LibraryEntry } from '@be-music/player-scene-model';
+import type { Container } from 'pixi.js';
+import { evaluateKeyframes, mixDestinations, type LR2DestinationElement } from '../../skin/lr2/keyframes.ts';
 import {
-  applyDestinationToSprite,
   containerSpriteSink,
-  createCroppedTexture,
-  evaluateKeyframes,
-  normalizeRect,
-  pickAnimatedCell,
+  createLR2CellSprite,
+  makeLR2StaticImageSprite,
   renderNumberElement,
+  resolveLR2CellTexture,
+  resolveSourceCell,
 } from '../../skin/lr2/render.ts';
-import { clampFontSize, isDestinationVisible, makeLR2TextSprite } from '../../skin/lr2/scene-render.ts';
-import type { LR2SkinTextureStore } from '../../skin/lr2/scene-textures.ts';
-import { LR2_TEXT_FALLBACK_FONT } from '../shared/fonts.ts';
-import type { SelectFrame } from '../types.ts';
+import {
+  resolveLR2SceneDestination,
+  type LR2SceneContext,
+  type LR2SceneElement,
+} from '../../skin/lr2/scene-elements.ts';
+import { makeLR2TextSprite } from '../../skin/lr2/scene-render.ts';
+import type { LR2BarFacts } from './select-bar-facts.ts';
 
-const TEXT = new Color('#f6f2e8');
+/** The opacity of a folder that cannot be opened now. */
+const DISABLED_FOLDER_ALPHA = 0.45;
 
-/** What the bars read and draw into: the LR2 select view's members of these names. */
-export interface LR2SelectBarsContext {
-  /** The layer the bars are drawn into. */
-  readonly listLayer: Container;
-  readonly skinTextures: LR2SkinTextureStore;
-  /** The skin's `#LR2FONT` fonts by index, once loaded. */
-  readonly bitmapFonts: ReadonlyMap<number, LR2LoadedFont>;
-  readonly entries: readonly LibraryEntry[];
-  readonly cursor: number;
-  /** The last frame drawn, for the player's records. */
-  readonly frame: SelectFrame | undefined;
-  /** How long ago `timer` started, in ms. */
-  elapsedSinceTimer(timer: number): number;
-  /** The DST of an element at this moment. */
-  evaluateElementDst(element: { destination: LR2DestinationRect; keyframes: LR2DestinationRect[] }): LR2DestinationRect;
-  /** Whether `timer` runs, so the elements anchored to it draw. An arrow, so it can be handed on unbound. */
-  readonly timerActive: (timer: number) => boolean;
-  /** A sprite of `source`'s current cell at `dst`. */
-  makeSlicedSprite(source: LR2ImageRect, dst: LR2DestinationRect, label?: string): Sprite | undefined;
+/** One bar of the list on this frame. */
+export interface LR2SelectBar {
+  /** The slot of the skin it leaves (`#DST_BAR_BODY_*` index). */
+  readonly slot: number;
+  /** The entry it shows, by its place in the list; `undefined` while the list is empty. */
+  readonly entryIndex: number | undefined;
+  /** Whether it stands in the focused slot (`#BAR_CENTER`). */
+  readonly focused: boolean;
+  /** Where it stands now. */
+  readonly rect: LR2DestinationRect;
+  /** Where its slot is while the list rests. */
+  readonly restRect: LR2DestinationRect;
+}
+
+/** What {@link resolveLR2SelectBars} reads. */
+export interface LR2SelectBarsInput {
+  readonly layout: Pick<LR2BarLayout, 'slots' | 'center'>;
+  readonly dialect: LR2SkinDialect;
+  /** How many entries the list has. */
+  readonly count: number;
+  /** The entry in the focused slot, with a fraction while the list moves: 3.25 is a quarter of the way from 3 to 4. */
+  readonly position: number;
+  /** Where a slot stands now, or `undefined` while it is hidden. */
+  readonly evaluate: (placement: LR2DestinationElement) => LR2DestinationRect | undefined;
 }
 
 /**
- * Populates the skin's `#DST_BAR_BODY_OFF` / `_ON` slots with songs from the current collection, with the
- * `selectedIndex` song landing at the `BAR_CENTER` slot. Slots outside `BAR_AVAILABLE` still render (LR2 spec: they
- * decorate the scroll edges) but no song is mapped to them.
- */
-export function renderLR2SelectBars(ctx: LR2SelectBarsContext, skin: LR2Skin, ops: ReadonlySet<number>): void {
-  const layout = skin.barLayout;
-  if (layout.slots.length === 0) {
-    return;
-  }
-  const slotCount = layout.slots.length;
-  const center = clampSlot(layout.center, slotCount);
-  // Choose the OFF/ON state per slot — only the center slot uses ON.
-  const entries = ctx.entries;
-  for (const slot of layout.slots) {
-    const offset = slot.index - center;
-    // Wrap so off-edge slots show entries from the opposite end. E.g. with 3 entries and a slot below the cursor's
-    // "current+3" position, the slot displays `entries[0]` again — matching LR2's circular rail rendering.
-    const targetIndex = wrapIndex(ctx.cursor + offset, entries.length);
-    const entry = targetIndex !== undefined ? entries[targetIndex] : undefined;
-    const isCenter = slot.index === center;
-    // Interpolate the slot's keyframe chain instead of pinning to the final keyframe. The skin typically anchors
-    // `#DST_BAR_BODY` animations to timer 11 (song change), which we re-stamp on every cursor move via
-    // `noteCursorChange`, so the bars slide into their new positions over the keyframe duration.
-    const keyframes = isCenter && slot.onKeyframes.length > 0 ? slot.onKeyframes : slot.offKeyframes;
-    const fallbackDst = isCenter && slot.on ? slot.on : (slot.off ?? slot.on);
-    if (!fallbackDst) continue;
-    const dst =
-      keyframes.length > 1 ? evaluateKeyframes(keyframes, ctx.elapsedSinceTimer(fallbackDst.timer)) : fallbackDst;
-    if (!isDestinationVisible(dst, ops, ctx.timerActive)) {
-      continue;
-    }
-    const firstChild = ctx.listLayer.children.length;
-    const body = pickLR2BarBody(layout.bodies, entry);
-    if (body) {
-      const texture = ctx.skinTextures.get(body.source.imagePath);
-      if (texture) {
-        const label = `bar-body[slot=${slot.index},kind=${body.kind}${isCenter ? ',center' : ''}]`;
-        const sprite = makeBarBodySprite(ctx, texture, body.source, dst, label);
-        if (sprite) {
-          ctx.listLayer.addChild(sprite);
-        }
-      }
-    }
-    if (entry) {
-      // BAR_TITLE DST x/y are RELATIVE to the bar's top-left (`bar.txt`: DST coordinates are specified relative to the bar's xy origin).
-      drawBarTitleText(ctx, entry, dst, layout.title, skin);
-    }
-    // BAR_LEVEL: per-bar level number for SONG entries only. Folder entries don't carry a level so they leave the
-    // slot blank.
-    if (entry?.kind === 'chart' && layout.levels.length > 0 && layout.levelDestination) {
-      drawBarLevel(ctx, entry.chart, dst, layout.levels, layout.levelDestination);
-    }
-    // BAR_FLASH: focused-bar overlay. DST is relative to the bar (like BAR_TITLE), so we add the bar's xy onto the
-    // flash DST before drawing.
-    if (isCenter && layout.flash) {
-      drawBarFlash(ctx, layout.flash, dst);
-    }
-    // BAR_LAMP: a song or course bar's best lamp from the player's records, placed relative to the bar like
-    // BAR_TITLE. BAR_RANK is not drawn yet.
-    if (entry !== undefined && layout.lamps.length > 0 && layout.lampDestination !== undefined) {
-      drawBarLamp(ctx, entry, dst, layout.lamps, layout.lampDestination);
-    }
-    if (entry?.kind === 'folder' && entry.folder.disabled) {
-      for (let i = firstChild; i < ctx.listLayer.children.length; i++) ctx.listLayer.children[i]!.alpha *= 0.45;
-    }
-  }
-}
-
-/**
- * Draws the `#SRC_BAR_LAMP` of a song or course bar for its best lamp (LR2 draws NO PLAY too, as its own lamp). A skin
- * without that lamp's art draws nothing; folder bars have no lamp here.
- */
-function drawBarLamp(
-  ctx: LR2SelectBarsContext,
-  entry: LibraryEntry,
-  bar: LR2DestinationRect,
-  lamps: ReadonlyArray<LR2BarLampSource>,
-  lampDst: LR2DestinationRect,
-): void {
-  if (entry.kind === 'folder') return;
-  const record =
-    entry.kind === 'chart' ? ctx.frame?.records.chart(entry.chart) : ctx.frame?.records.course(entry.course);
-  const kind = resolveLR2BarLamp(record?.lamp);
-  const lamp = lamps.find((source) => source.kind === kind);
-  if (lamp === undefined) return;
-  const absoluteDst: LR2DestinationRect = { ...lampDst, x: bar.x + lampDst.x, y: bar.y + lampDst.y };
-  const sprite = ctx.makeSlicedSprite(lamp.source, absoluteDst, `bar-lamp[${kind}]`);
-  if (sprite) ctx.listLayer.addChild(sprite);
-}
-
-/**
- * Renders the `#SRC_BAR_FLASH` overlay on the focused bar. The DST coordinates in the flash element are **relative**
- * to the focused bar's `BAR_BODY_ON` rect, mirroring how BAR_TITLE / BAR_LEVEL place themselves. We compose the
- * absolute DST and then delegate to `makeSlicedSprite` so any animation cycle / cell cycling is honored.
- */
-function drawBarFlash(ctx: LR2SelectBarsContext, flash: LR2BarFlashElement, bar: LR2DestinationRect): void {
-  const flashDst = ctx.evaluateElementDst(flash);
-  const absoluteDst: LR2DestinationRect = {
-    ...flashDst,
-    x: bar.x + flashDst.x,
-    y: bar.y + flashDst.y,
-  };
-  const sprite = ctx.makeSlicedSprite(flash.source, absoluteDst, 'bar-flash');
-  if (sprite) {
-    ctx.listLayer.addChild(sprite);
-  }
-}
-
-/**
- * Renders the per-bar level number sprite for `song`. Picks the `#SRC_BAR_LEVEL` entry whose kind matches the chart's
- * `#DIFFICULTY` field (1=BEGINNER..5=INSANE), falling back to the "undefined" kind when no specific entry is
- * available. The DST offset is added on top of the bar's own xy because LR2 scopes BAR_LEVEL coordinates to the bar's
- * top-left.
- */
-function drawBarLevel(
-  ctx: LR2SelectBarsContext,
-  chartEntry: LibraryChart,
-  bar: LR2DestinationRect,
-  levels: ReadonlyArray<LR2BarLevelSource>,
-  levelDst: LR2DestinationRect,
-): void {
-  const barLevel = resolveLR2BarLevel(chartEntry);
-  if (barLevel === undefined) {
-    return;
-  }
-  const playLevel = barLevel.level;
-  const level =
-    levels.find((entry) => entry.kind === barLevel.kind) ??
-    levels.find((entry) => entry.kind === 'undefined') ??
-    levels[0];
-  if (!level) {
-    return;
-  }
-  // Translate the relative DST into absolute coordinates on the bar.
-  const absoluteDst: LR2DestinationRect = {
-    ...levelDst,
-    x: bar.x + levelDst.x,
-    y: bar.y + levelDst.y,
-  };
-  const fakeNumberElement: LR2NumberElement = {
-    source: level.source,
-    destination: absoluteDst,
-    keyframes: [absoluteDst],
-    // Synthetic element built per-frame for digit rendering; never enters the pre/post-bar layer routing, so a `-1`
-    // sentinel is fine here. The renderer pumps it directly through `renderNumberElement` rather than the chrome
-    // dispatcher.
-    declarationOrder: -1,
-  };
-  // Suppress leading zeros — `keta` on BAR_LEVEL means "max number of digits" (slot reservation for centering math),
-  // NOT "force pad to that width". Without this flag a level of 7 would render as "07" inside a 2-digit field,
-  // pushing the visible "7" half a field-width to the right and leaving a stray "0" at the left edge of the bar —
-  // visibly offset from where the LR2 default skin places it. Centering math still uses the full field width so
-  // single-digit numbers sit at the field's middle.
-  renderNumberElement(
-    containerSpriteSink(ctx.listLayer),
-    fakeNumberElement,
-    playLevel,
-    ctx.skinTextures.asReadonlyMap(),
-    absoluteDst,
-    { suppressLeadingZeros: true },
-  );
-}
-
-function makeBarBodySprite(
-  ctx: LR2SelectBarsContext,
-  texture: Texture,
-  source: LR2ImageRect,
-  destination: LR2DestinationRect,
-  label?: string,
-): Sprite | undefined {
-  const rect = normalizeRect(destination);
-  if (rect.w <= 0 || rect.h <= 0) {
-    return undefined;
-  }
-  // BAR_BODY may animate (glow rotation, focus pulse) via the source's `cycle` ms over its `divx * divy` cells. We
-  // resolve the active cell here so the bar sprite changes frame over time when the skin defines an animation.
-  const elapsed = ctx.elapsedSinceTimer(source.timer);
-  const cell = pickAnimatedCell(source, elapsed, destination.loop);
-  const cropped = createCroppedTexture(texture, cell) ?? texture;
-  const sprite = new Sprite(cropped);
-  sprite.label = label ?? 'bar-body';
-  sprite.position.set(rect.x, rect.y);
-  sprite.width = rect.w;
-  sprite.height = rect.h;
-  applyDestinationToSprite(sprite, destination);
-  return sprite;
-}
-
-/**
- * Draws the song title at the `BAR_TITLE` destination (xy relative to the bar's top-left).
+ * The bars of a frame, as LR2 places them (OpenLR2 `Proc_Songselect_Draw`). The list is a ring: a slot past either end
+ * shows the entries from the other one. While the list moves, a bar goes from its slot to the one before it, in
+ * position, size and colour, so a list drawn on a curve follows the curve.
  *
- * When the skin defines `#SRC_BAR_TITLE` and the matching `#LR2FONT` payload has decoded, we route through
- * `makeLR2TextSprite` so the title renders with the skin's authored bitmap font (the LR2 default's 14 px pixel-art
- * face for the bar list, glyph-tinted per `#DST_BAR_TITLE`'s RGBA). Otherwise we fall back to a system-font `Text` —
- * either while fonts are still loading, or for skins that omit `#SRC_BAR_TITLE` entirely.
- *
- * No artist sub-line: LR2's bar list shows just the title (or folder name). Per-song artist / genre live in the
- * dedicated info panel populated by the skin's `#SRC_TEXT` slots — not the bar list itself.
+ * LR2 therefore draws a slot only with the one before it; its first slot is where a leaving bar goes. beatoraja draws
+ * every slot, the first one at rest.
  */
-function drawBarTitleText(
-  ctx: LR2SelectBarsContext,
-  entry: LibraryEntry,
-  bar: LR2DestinationRect,
-  titleElement: LR2BarTitleElement | undefined,
-  skin: LR2Skin,
-): void {
-  const titleRect = titleElement?.destination ?? { x: 12, y: 8, w: bar.w - 24, h: 20 };
-  const x = bar.x + titleRect.x;
-  const y = bar.y + titleRect.y;
-  const w = Math.max(1, titleRect.w);
-  const h = Math.max(1, titleRect.h);
-  const primaryText =
-    entry.kind === 'chart'
-      ? entry.chart.title
-      : entry.kind === 'course'
-        ? entry.course.definition.name
-        : entry.folder.label;
-  if (titleElement) {
-    // Build a synthetic `LR2TextElement` carrying just the fields `makeLR2TextSprite` reads — font index, alignment
-    // (BAR_TITLE has no LR2-spec alignment field, so left-anchor is the conventional rendering), and the absolute
-    // `destination` on the bar's coordinate frame. Going through `makeLR2TextSprite` means the bitmap-font path
-    // automatically engages once `#LR2FONT` payloads finish decoding, mirroring how the chrome-text path works.
-    const synthetic: LR2TextElement = {
-      font: titleElement.font,
-      // 0 = freeform string. The bar list never queries `st` for text resolution since we pass the value directly,
-      // and `makeLR2BitmapTextSprite` only uses it for a debug label — any non-clashing value is fine.
-      st: 0,
-      alignment: 'left',
-      edit: 0,
-      panel: 0,
-      destination: { ...titleElement.destination, x, y, w, h },
-      keyframes: [],
-      declarationOrder: 0,
-    };
-    const sprite = makeLR2TextSprite(primaryText, synthetic, synthetic.destination, {
-      bitmapFonts: ctx.bitmapFonts,
-      systemFontSizes: skin.systemFontSizes,
+export function resolveLR2SelectBars(input: LR2SelectBarsInput): LR2SelectBar[] {
+  const { layout, count, evaluate } = input;
+  const slots = new Map(layout.slots.map((slot) => [slot.index, slot]));
+  const base = Math.floor(input.position);
+  const progress = input.position - base;
+  const rectOf = (index: number): LR2DestinationRect | undefined => {
+    const slot = slots.get(index);
+    const placement = index === layout.center ? slot?.on : slot?.off;
+    return placement && evaluate(placement);
+  };
+  const bars: LR2SelectBar[] = [];
+  for (const { index, off } of layout.slots) {
+    const restRect = off && rectOf(index);
+    if (restRect === undefined) continue;
+    const previous = slots.get(index - 1)?.off && rectOf(index - 1);
+    if (previous === undefined && input.dialect === 'lr2') continue;
+    bars.push({
+      slot: index,
+      entryIndex: wrapIndex(base + index - layout.center, count),
+      focused: index === layout.center,
+      rect: previous !== undefined && progress > 0 ? mixDestinations(restRect, previous, progress) : restRect,
+      restRect,
     });
-    sprite.label = `bar-title[${entry.kind}=${primaryText}]`;
-    ctx.listLayer.addChild(sprite);
-    return;
   }
-  // No `#SRC_BAR_TITLE` — fall back to a basic font-backed `Text`. LR2 default skins use pixel-art fonts (typically
-  // 12 px tall) for BAR_TITLE; Pixi `Text` is taller pixel-for-pixel, so cap the font size
-  // at 14 px and leave 2 px breathing room below `h`.
-  const titleFontSize = clampFontSize(h - 2, 8, 14);
-  // No `wordWrap` — LR2 spec auto-shrinks long titles horizontally rather than wrapping (`docs/LR2SkinHelp.md` line
-  // 1343). The squeeze below mirrors that.
-  const titleText = new Text({
-    text: primaryText,
-    style: new TextStyle({
-      fill: TEXT,
-      fontSize: titleFontSize,
-      // A regular weight reads cleaner at small sizes than the heavy title face.
-      fontWeight: '500',
-      fontFamily: LR2_TEXT_FALLBACK_FONT,
-      // Outlined text — LR2 reference skins bake a 1–2 px black outline into their bar-title bitmaps so titles
-      // read cleanly against the colored BAR_BODY artwork. Match that by stroking the fallback.
-      stroke: { color: 0x000000, width: 2, alignment: 0.5, join: 'round' },
-    }),
-  });
-  titleText.label = `bar-title[${entry.kind}=${primaryText}]`;
-  titleText.position.set(x, y);
-  if (w > 0 && titleText.width > w) {
-    titleText.scale.x = w / titleText.width;
-  }
-  ctx.listLayer.addChild(titleText);
+  return bars;
 }
 
-/** `value` as a slot index of a bar layout with `slotCount` slots: truncated and clamped, 0 when there are none. */
-export function clampSlot(value: number, slotCount: number): number {
-  if (slotCount <= 0) return 0;
-  return Math.min(slotCount - 1, Math.max(0, Math.trunc(value)));
+/** The row pitch of a list whose slots do not tell one, in design pixels. */
+const DEFAULT_ROW_PITCH = 30;
+
+/**
+ * How far apart the skin places the rows around the focused one, in design pixels: how far a swipe goes per bar. A bar
+ * at rest stands on its last row.
+ */
+export function resolveLR2ListRowPitch({ slots, center }: Pick<LR2BarLayout, 'slots' | 'center'>): number {
+  const topOf = (index: number): number | undefined =>
+    slots.find((slot) => slot.index === index)?.off?.keyframes.at(-1)?.y;
+  for (const [from, to] of [
+    [center - 1, center + 1],
+    [center + 1, center + 2],
+    [center - 2, center - 1],
+  ] as const) {
+    const [top, bottom] = [topOf(from), topOf(to)];
+    const pitch = top !== undefined && bottom !== undefined ? Math.abs(bottom - top) / (to - from) : 0;
+    if (pitch > 0) return pitch;
+  }
+  return DEFAULT_ROW_PITCH;
+}
+
+/** A bar of the frame with what it shows; without a chart, folder or course while the list is empty. */
+export interface LR2ShownBar extends LR2SelectBar {
+  readonly facts?: LR2BarFacts;
+}
+
+/** What the bar elements read, besides the scene. */
+export interface LR2SelectBarsContext extends LR2SceneContext {
+  readonly bars: readonly LR2ShownBar[];
+}
+
+/** The order beatoraja draws a bar's labels in: the long notes', the mines', `#RANDOM`'s. */
+const LABEL_ORDER: readonly number[] = [0, 3, 4, 2, 1];
+
+type BarElement<Context extends LR2SelectBarsContext> = LR2SceneElement<Context>;
+
+/**
+ * The bar list as scene elements: one for each slot's body, then one for each part that draws on the bars.
+ *
+ * LR2 draws each part at its own place in the skin's declaration order. beatoraja draws the whole list where the skin
+ * first places a bar, part by part: the bodies, the folders' distributions, the titles, trophies, lamps, levels and
+ * labels. It draws no flash and no mark against the rival.
+ */
+export function listLR2SelectBarElements<Context extends LR2SelectBarsContext>(
+  layout: LR2BarLayout,
+  dialect: LR2SkinDialect,
+): LR2SceneElement<Context>[] {
+  const bodies = listBodies<Context>(layout);
+  const titles = (dialect === 'beatoraja' ? layout.titles : [layout.title, layout.newTitle]).flatMap(
+    (title, index): BarElement<Context>[] => (title !== undefined ? [barTitle(title, index)] : []),
+  );
+  const levels = layout.levels.map((level): BarElement<Context> =>
+    barPart(level, (ctx, layer, bar, dst) => {
+      const shown = bar.facts?.level;
+      if (shown?.kind !== level.kind) return;
+      renderNumberElement(containerSpriteSink(layer), level, shown.level, dst, ctx);
+    }),
+  );
+  const lamps = [
+    ...layout.lamps.map((lamp): BarElement<Context> =>
+      barPicture(lamp, `bar-lamp[${lamp.kind}]`, ({ lamps }) => lamps.lamp === lamp.kind),
+    ),
+    ...layout.myLamps.map((lamp): BarElement<Context> =>
+      barPicture(lamp, `bar-my-lamp[${lamp.kind}]`, ({ lamps }) => lamps.myLamp === lamp.kind),
+    ),
+    ...layout.rivalLamps.map((lamp): BarElement<Context> =>
+      barPicture(lamp, `bar-rival-lamp[${lamp.kind}]`, ({ lamps }) => lamps.rivalLamp === lamp.kind),
+    ),
+  ];
+  if (dialect === 'lr2') {
+    const marks = layout.rivalIndicators.map((mark): BarElement<Context> =>
+      barPicture(mark, `bar-rival[${mark.kind}]`, ({ rival }) => rival === mark.kind),
+    );
+    return [...bodies, ...titles, ...levels, ...lamps, ...marks, ...listFlash<Context>(layout)];
+  }
+  const order = Math.min(...layout.slots.flatMap(({ off }) => (off !== undefined ? [off.declarationOrder] : [])));
+  return [
+    ...bodies,
+    ...(layout.graph !== undefined ? [barDistribution<Context>(layout.graph)] : []),
+    ...titles,
+    ...layout.trophies.map((trophy): BarElement<Context> =>
+      barPicture(trophy, `bar-trophy[${trophy.index}]`, (facts) => facts.trophy === trophy.index),
+    ),
+    ...lamps,
+    ...levels,
+    ...LABEL_ORDER.flatMap((index) => layout.labels.filter((label) => label.index === index)).map(
+      (label): BarElement<Context> =>
+        barPicture(label, `bar-label[${label.index}]`, ({ labels }) => labels.includes(label.index)),
+    ),
+  ].map((element) => ({ ...element, order }));
+}
+
+function listBodies<Context extends LR2SelectBarsContext>(layout: LR2BarLayout): BarElement<Context>[] {
+  return layout.slots.flatMap((slot): BarElement<Context>[] => {
+    const placement = slot.index === layout.center ? slot.on : slot.off;
+    if (placement === undefined) return [];
+    return [
+      {
+        order: placement.declarationOrder,
+        draw: (ctx, layer) => {
+          const bar = ctx.bars.find((candidate) => candidate.slot === slot.index);
+          if (bar !== undefined) drawBarBody(ctx, layer, layout, bar);
+        },
+      },
+    ];
+  });
+}
+
+/** The title of the bars that take their look from `#SRC_BAR_TITLE,index`. */
+function barTitle<Context extends LR2SelectBarsContext>(title: LR2BarTitleElement, index: number): BarElement<Context> {
+  const text = { ...title, st: 0, edit: 0, panel: 0 };
+  return barPart(title, (ctx, layer, bar, dst) => {
+    const { facts } = bar;
+    if (facts === undefined || facts.titleIndex !== index || facts.title === '') return;
+    const node = makeLR2TextSprite(facts.title, text, dst, {
+      bitmapFonts: ctx.bitmapFonts,
+      systemFonts: ctx.skin.systemFonts,
+    });
+    node.label = `bar-title[${facts.entry.kind}=${facts.title}]`;
+    node.alpha *= barAlphaOf(facts.entry);
+    layer.addChild(node);
+  });
+}
+
+/** A picture drawn on the bars `shows` picks. */
+function barPicture<Context extends LR2SelectBarsContext>(
+  part: Pick<LR2BarIndexedPart, 'source' | 'destination' | 'keyframes' | 'declarationOrder'>,
+  label: string,
+  shows: (facts: LR2BarFacts) => boolean,
+): BarElement<Context> {
+  return barPart(part, (ctx, layer, { facts }, dst) => {
+    if (facts === undefined || !shows(facts)) return;
+    const sprite = makeLR2StaticImageSprite(part, dst, ctx);
+    if (sprite === undefined) return;
+    sprite.label = label;
+    layer.addChild(sprite);
+  });
+}
+
+/** beatoraja's `#SRC_BAR_GRAPH`: a folder's charts by lamp or rank, the best from the left. */
+function barDistribution<Context extends LR2SelectBarsContext>(graph: LR2BarGraphPart): BarElement<Context> {
+  const { source } = graph;
+  return barPart(graph, (ctx, layer, { facts }, dst) => {
+    const texture = ctx.textures.get(source.imagePath);
+    if (texture === undefined || facts?.distribution === undefined) return;
+    const elapsed = ctx.elapsedSinceTimer(source.timer);
+    for (const { cell, rect } of layoutLR2BarDistribution(source, facts.distribution, dst, elapsed)) {
+      const cropped = resolveLR2CellTexture(source.imagePath, texture, resolveSourceCell(source, cell, texture));
+      const sprite = createLR2CellSprite(cropped, rect, dst, `bar-graph[${graph.distribution},cell=${cell}]`);
+      if (sprite !== undefined) layer.addChild(sprite);
+    }
+  });
 }
 
 /**
- * Maps any integer (including negatives or values past the end) into `[0, count)` by modular arithmetic. Returns
- * `undefined` when the list is empty so the caller can decide what to draw (or skip).
- *
- * Used by both the cursor → slot mapping and click hit-tests so the bar list behaves like a circular rail — scrolling
- * past the end wraps to the start, and slots above / below the cursor that would normally land in negative-index
- * territory show entries from the opposite end of the list instead of being blank.
+ * The bands of a folder's distribution on `dst` (`SkinDistributionGraph.draw`): the best lamp or rank from the left,
+ * each as wide as its share of the charts, with the cell of `source` it shows. The cells are dealt out over the bands,
+ * so a second set of them is a second frame, and fewer cells than bands draw nothing.
+ */
+export function layoutLR2BarDistribution(
+  source: Pick<LR2ImageRect, 'divx' | 'divy' | 'cycle'>,
+  counts: readonly number[],
+  dst: LR2DestinationRect,
+  elapsedMs: number,
+): { readonly cell: number; readonly rect: LR2DestinationRect }[] {
+  const bands = counts.length;
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  const frames = Math.floor((source.divx * source.divy) / bands);
+  if (total === 0 || frames < 1) return [];
+  const elapsed = Math.trunc(elapsedMs);
+  const frame = source.cycle > 0 && elapsed > 0 ? Math.trunc(((elapsed % source.cycle) * frames) / source.cycle) : 0;
+  const out: { cell: number; rect: LR2DestinationRect }[] = [];
+  let before = 0;
+  for (let band = bands - 1; band >= 0; band -= 1) {
+    const count = counts[band]!;
+    if (count === 0) continue;
+    const rect = { ...dst, x: dst.x + (before * dst.w) / total, w: (count * dst.w) / total };
+    out.push({ cell: frame * bands + band, rect });
+    before += count;
+  }
+  return out;
+}
+
+/** LR2's flash on the focused slot. */
+function listFlash<Context extends LR2SelectBarsContext>({ flash }: LR2BarLayout): BarElement<Context>[] {
+  if (flash === undefined) return [];
+  return [
+    {
+      order: flash.declarationOrder,
+      draw: (ctx, layer) => {
+        const bar = ctx.bars.find((candidate) => candidate.focused);
+        const dst = bar && resolveLR2SceneDestination(ctx, flash);
+        if (dst === undefined) return;
+        // The flash marks the slot, not the bar: it stays while the bars move through.
+        const sprite = makeLR2StaticImageSprite(flash, offsetBy(dst, bar!.restRect), ctx);
+        if (sprite === undefined) return;
+        sprite.label = 'bar-flash';
+        layer.addChild(sprite);
+      },
+    },
+  ];
+}
+
+/** A part drawn on every bar that has one. Its destination is relative to the bar's top left. */
+function barPart<Context extends LR2SelectBarsContext>(
+  part: LR2DestinationElement & { readonly declarationOrder: number },
+  draw: (ctx: Context, layer: Container, bar: LR2ShownBar, dst: LR2DestinationRect) => void,
+): LR2SceneElement<Context> {
+  return {
+    order: part.declarationOrder,
+    draw: (ctx, layer) => {
+      const dst = resolveLR2SceneDestination(ctx, part);
+      if (dst === undefined) return;
+      for (const bar of ctx.bars) draw(ctx, layer, bar, offsetBy(dst, bar.rect));
+    },
+  };
+}
+
+function drawBarBody(ctx: LR2SelectBarsContext, layer: Container, layout: LR2BarLayout, bar: LR2ShownBar): void {
+  const { facts } = bar;
+  const body = facts !== undefined ? facts.body : pickLR2BarBody(layout.bodies, undefined);
+  if (body === undefined) return;
+  const element = { source: body.source, destination: bar.rect, keyframes: [], declarationOrder: 0 };
+  const sprite = makeLR2StaticImageSprite(element, bar.rect, ctx);
+  if (sprite === undefined) return;
+  sprite.label = `bar-body[slot=${bar.slot},kind=${body.kind}${bar.focused ? ',center' : ''}]`;
+  if (facts !== undefined) sprite.alpha *= barAlphaOf(facts.entry);
+  layer.addChild(sprite);
+}
+
+function barAlphaOf(entry: LibraryEntry): number {
+  return entry.kind === 'folder' && entry.folder.disabled ? DISABLED_FOLDER_ALPHA : 1;
+}
+
+function offsetBy(dst: LR2DestinationRect, bar: LR2DestinationRect): LR2DestinationRect {
+  return { ...dst, x: dst.x + bar.x, y: dst.y + bar.y };
+}
+
+/**
+ * Where a slot of the list stands. LR2 reads a bar's rows on the scene's own timer (0) and checks no op; beatoraja
+ * gives the bars the timer and the ops of their rows.
+ */
+export function evaluateLR2BarSlot(
+  ctx: Pick<LR2SceneContext, 'state' | 'timerActive' | 'elapsedSinceTimer'>,
+  dialect: LR2SkinDialect,
+  placement: LR2DestinationElement,
+): LR2DestinationRect | undefined {
+  return dialect === 'lr2'
+    ? evaluateKeyframes(placement.keyframes, ctx.elapsedSinceTimer(0))
+    : resolveLR2SceneDestination(ctx, placement);
+}
+
+/**
+ * Maps any integer, negative or past the end, into `[0, count)`: the list is a ring. `undefined` when it is empty.
  */
 export function wrapIndex(target: number, count: number): number | undefined {
   if (count <= 0) return undefined;

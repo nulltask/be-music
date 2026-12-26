@@ -38,7 +38,7 @@ function createPlay(options: {
   total: number;
   autoPlay?: boolean;
   courseCarryIn?: { combo: number; maxCombo: number };
-  judgeRuleset?: 'lr2' | 'beatoraja' | '____';
+  judgeRuleset?: 'lr2' | 'beatoraja' | 'dx';
   chartPlayVariant?: string;
   footPedalChannel?: string;
   replay?: BeMusicReplay;
@@ -470,6 +470,10 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
       { progress: 0.8, value: 18 },
     ]);
     expect(result.judgeTimings).toEqual([{ atMs: 1000, deltaMs: 5, judge: 'PERFECT' }]);
+    expect(result.judgments).toEqual([
+      { judge: 'PERFECT', seconds: 1, deltaMs: 5 },
+      { judge: 'POOR', seconds: 6 },
+    ]);
     expect(result.earlyLate?.PERFECT).toEqual({ early: 0, late: 1 });
     expect(result.judgeRuleset).toBe('lr2');
     expect(result.lamp).toBe('FAILED');
@@ -573,7 +577,7 @@ describe('the BP a play records from its result', () => {
   test.each([
     { judgeRuleset: 'lr2', displayedPoor: 5 },
     { judgeRuleset: 'beatoraja', displayedPoor: 2 },
-    { judgeRuleset: '____', displayedPoor: 2 },
+    { judgeRuleset: 'dx', displayedPoor: 2 },
   ] as const)('counts each empty POOR once under $judgeRuleset', ({ judgeRuleset, displayedPoor }) => {
     const play = createPlay({ total: 6, judgeRuleset });
     applyFinalSummary(play.ctx, summary(counts, 30));

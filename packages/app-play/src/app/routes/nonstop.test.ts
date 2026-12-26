@@ -128,6 +128,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
         md5: `${chart.id}-md5`,
       })),
       recordCourseResult: vi.fn<NonstopRouteDeps['records']['recordCourseResult']>(),
+      countPlay: vi.fn<NonstopRouteDeps['records']['countPlay']>(),
       peekCourseRecord: vi.fn<NonstopRouteDeps['records']['peekCourseRecord']>(() => undefined),
     },
     guiState: { nonstopPlacement: 'lr2' as const },
@@ -259,6 +260,14 @@ describe('NonstopRoute: the run’s result', () => {
     expect(options.playChart).toBe(resolved.chart);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();
+  });
+
+  test('the LR2 and built-in results get the stitched chart as played too', async () => {
+    const h = harness();
+    const nonstop = await playing(h);
+    const resolved = { chart: { notes: [] } } as unknown as ResolvedPlayChart;
+    await h.route.showNonstopCourseResult(nonstop, REPLAY, undefined, resolved);
+    expect(h.deps.showResult.mock.calls[0]![1]!.playChart).toBe(resolved.chart);
   });
 
   test('on a beatoraja theme it is compared with the course’s record from before it', async () => {

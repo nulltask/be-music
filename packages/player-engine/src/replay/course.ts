@@ -1,5 +1,5 @@
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
-import { resolve____RankLabel } from '../ruleset/score.ts';
+import { resolveDXRankLabel } from '../ruleset/score.ts';
 import { countJudgmentUnits, mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
 import { isLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
@@ -295,7 +295,7 @@ export function aggregateCourseResult(
     ...(minePoor > 0 ? { minePoor } : {}),
     ...(partial.fullCombo !== undefined ? { fullCombo: partial.fullCombo } : {}),
 
-    djLevel: resolve____RankLabel(exScore, noteCount),
+    djLevel: resolveDXRankLabel(exScore, noteCount),
     gauge,
     stagesPlayed: stageResults.length,
     lamp: resolveCourseLamp(ruleset.split('/')[0]!, partial, pick),
@@ -445,7 +445,7 @@ function nonstopCourseResult(
     ...(run.minePoor !== undefined ? { minePoor: run.minePoor } : {}),
     ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),
 
-    djLevel: resolve____RankLabel(run.exScore, noteCount),
+    djLevel: resolveDXRankLabel(run.exScore, noteCount),
     gauge,
     stagesPlayed: courseLog.stages.filter((entry) => entry.played).length,
     lamp: resolveCourseLamp(
