@@ -239,24 +239,22 @@ function chartNumber(id: number, input: BeatorajaSelectInput): number | undefine
   }
 }
 
-/** The highest `#PLAYLEVEL` a level bar fills at, per play variant (`FloatPropertyFactory.getLevelRate`). */
-const MAX_LEVELS: Readonly<Record<string, number>> = {
-  '5': 9,
-  '10': 9,
-  '7': 12,
-  '14': 12,
-  '9': 50,
-  '24': 10,
-  '48': 10,
-};
+/**
+ * The `#PLAYLEVEL` a level bar fills at. `FloatPropertyFactory.getLevelRate` names a maximum per mode (9 for 5 and 10
+ * keys, 12 for 7 and 14, 50 for 9, 10 for 24 and 48), but its cases fall through to the last one, so every mode gets
+ * that one's.
+ */
+const MAX_LEVEL = 10;
+/** The play variants the level bars know; any other leaves them empty. */
+const LEVEL_BAR_VARIANTS: ReadonlySet<string> = new Set(['5', '7', '9', '10', '14', '24', '48']);
 
 /** The level bars: 103 any difficulty, 105 BEGINNER … 109 INSANE its own only. */
 function levelRate(type: number, input: BeatorajaSelectInput): number {
   if (input.focused?.kind !== 'chart') return 0;
   const difficulty = type === 103 ? undefined : type - 104;
   if (difficulty !== undefined && input.chart?.difficulty !== difficulty) return 0;
-  const maximum = MAX_LEVELS[input.chart?.playVariant ?? ''];
-  return maximum !== undefined ? (beatorajaPlayLevelNumber(input.focused.chart.playLevel) ?? 0) / maximum : 0;
+  if (!LEVEL_BAR_VARIANTS.has(input.chart?.playVariant ?? '')) return 0;
+  return (beatorajaPlayLevelNumber(input.focused.chart.playLevel) ?? 0) / MAX_LEVEL;
 }
 
 /**
