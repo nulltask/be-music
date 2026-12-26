@@ -3,7 +3,6 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import {
   computeBeatorajaChartNoteDistribution,
-  holdBeatorajaDistributionBPM,
   NOTE_DISTRIBUTION_CATEGORIES,
   trackBeatorajaJudgeStates,
 } from './note-distribution.ts';
@@ -139,8 +138,6 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     );
     const out = computeBeatorajaChartNoteDistribution(chart);
     expect(out.mainBPM).toBe(180);
-    expect(out.minBPM).toBe(120);
-    expect(out.maxBPM).toBe(180);
   });
 
   it("counts only the judged notes toward mainBPM, as beatoraja's TimeLine.getTotalNotes does", () => {
@@ -241,40 +238,6 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.buckets).toEqual([]);
     expect(out.maxCount).toBe(20);
     expect(out.totalMs).toBe(0);
-  });
-});
-
-describe('holdBeatorajaDistributionBPM', () => {
-  it('drops the BPM changes and STOPs, and keeps every note at its time', () => {
-    const distribution = computeBeatorajaChartNoteDistribution(
-      makeChart(
-        [
-          { channel: '08', value: 'XX', measure: 1 },
-          { channel: '09', value: 'XX', measure: 1 },
-          { channel: '11', measure: 2 },
-        ],
-        120,
-        { bpm: { XX: 240 }, stop: { XX: 192 } },
-      ),
-    );
-    const held = holdBeatorajaDistributionBPM(distribution, 120);
-    expect(held).toMatchObject({ bpmSegments: [{ timeMs: 0, bpm: 120 }], mainBPM: 120, minBPM: 120, maxBPM: 120 });
-    expect(held.buckets).toBe(distribution.buckets);
-    expect(held.totalMs).toBe(distribution.totalMs);
-  });
-
-  it('holds the BPM the chart starts at without one given', () => {
-    const chart = makeChart(
-      [
-        { channel: '08', value: 'XX', measure: 0 },
-        { channel: '09', value: 'XX', measure: 0 },
-        { channel: '08', value: 'YY', measure: 1 },
-        { channel: '11', measure: 2 },
-      ],
-      120,
-      { bpm: { XX: 240, YY: 60 }, stop: { XX: 192 } },
-    );
-    expect(holdBeatorajaDistributionBPM(computeBeatorajaChartNoteDistribution(chart)).mainBPM).toBe(240);
   });
 });
 

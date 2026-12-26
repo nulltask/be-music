@@ -467,6 +467,25 @@ describe('ResultRoute: the beatoraja result', () => {
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
   });
 
+  test('a course run’s result plots the chart it is given, and never the last play’s on its own', async () => {
+    const h = await harness({ family: 'beatoraja' });
+    h.route.lastBeatorajaChart = { resolved: PLAYED, chartPath: 'a.bms' };
+    const info = resolveCourseView(course());
+    const stage = createEmptyJSON('bms');
+    await h.route.showBeatorajaResult(resultOf(chartEntry('a')), {
+      run: 'course',
+      course: { info, result: COURSE_LOG },
+      playChart: stage,
+    });
+    expect(shown(h).options.playChart).toBe(stage);
+
+    // A practice course run keeps no course replay, and its result still is not the first stage's.
+    const practice = await harness({ family: 'beatoraja' });
+    practice.route.lastBeatorajaChart = { resolved: PLAYED, chartPath: 'a.bms' };
+    await practice.route.showBeatorajaResult(resultOf(chartEntry('a')), { run: 'course', course: { info } });
+    expect(shown(practice).options).not.toHaveProperty('playChart');
+  });
+
   test('a play shows on the theme’s result skin whichever family drew it, with the chart as it played it', async () => {
     const h = await harness({ family: 'beatoraja' });
     // The play on the stage is the built-in one (`harness`): a theme of a result skin alone.

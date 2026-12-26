@@ -331,16 +331,19 @@ describe('readBeatorajaResult', () => {
     expect(numbersOf({ ...RESULT, score, maxCombo: 4, run: 'course', courseRun })).toEqual([8, 4, 27]);
   });
 
-  it('plots the BPM the play ran at: flat after scroll REMOVE, else the changes the chart writes', () => {
+  it('plots the chart as the play ran it: flat after scroll REMOVE, at the drawn SCROLL values after ADD', () => {
     const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'].join('\n'), 'bms');
-    const tempoOf = (result: PlayResult) =>
-      readBeatorajaResult(result, playChart, SKIN).distribution?.bpmSegments.map(({ bpm }) => bpm);
-    expect(tempoOf(RESULT)).toEqual([60, 240]);
-    expect(tempoOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([60]);
-    // ADD changes the SCROLL values and keeps the BPM changes.
-    expect(tempoOf({ ...RESULT, scrollModifier: 'ADD' })).toEqual([60, 240]);
+    const valuesOf = (result: PlayResult) =>
+      readBeatorajaResult(result, playChart, SKIN).bpmGraph?.segments.map((segment) => segment.bpm);
+    expect(valuesOf(RESULT)).toEqual([60, 240]);
+    expect(valuesOf({ ...RESULT, scrollModifier: 'REMOVE' })).toEqual([60]);
     // A replay played back brings no replay of its own, only what it ran with.
-    expect(tempoOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
+    expect(valuesOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
+    const scrollModifierTimeline = [
+      { beat: 0, speed: 1 },
+      { beat: 4, speed: 1.5 },
+    ];
+    expect(valuesOf({ ...RESULT, scrollModifier: 'ADD', scrollModifierTimeline })).toEqual([60, 90, 360]);
   });
 
   it('reads nothing of the chart without the chart as played', () => {
@@ -348,5 +351,6 @@ describe('readBeatorajaResult', () => {
     expect(reading.input).not.toHaveProperty('chartTotal');
     expect(reading.input.breakdown).toBeUndefined();
     expect(reading.distribution).toBeUndefined();
+    expect(reading.bpmGraph).toBeUndefined();
   });
 });

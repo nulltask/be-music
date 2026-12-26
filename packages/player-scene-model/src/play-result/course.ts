@@ -1,3 +1,4 @@
+import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engine/ruleset';
@@ -16,6 +17,8 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   playSeconds?: number;
   /** The scroll modifier the stage ran with (its result's `scrollModifier`), when it had one. */
   scrollModifier?: ScrollModifier;
+  /** The SCROLL values that modifier drew (its result's `scrollModifierTimeline`). */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The options the stage ran with (its result's `playOptions`), when known. */
   playOptions?: PlayOptions;
 }
@@ -27,7 +30,8 @@ export const EMPTY_COURSE_STAGE_HISTORY: CourseStageHistory = { gaugeHistory: []
  * Every stage's graphs joined into one over the whole course, as beatoraja's course result draws its graphs
  * (`CourseResult.create`): each stage takes a share of the width by its `weights` (its length), the EX score runs on
  * from the stages before it, and a stage the run never reached reads a gauge of 0 (beatoraja fills it with zeros) with
- * the EX score where the run left it.
+ * the EX score where the run left it. The scroll modifier is the last stage's: beatoraja's course result still holds that
+ * stage's chart, whose BPM graph it draws.
  */
 export function joinCourseStageHistories(
   stages: readonly CourseStageHistory[],
@@ -57,7 +61,17 @@ export function joinCourseStageHistories(
     }
     start += width;
   });
-  return { gaugeHistory, scoreHistory };
+  return { gaugeHistory, scoreHistory, ...scrollOf(stages.at(-1)) };
+}
+
+function scrollOf(
+  history: CourseStageHistory | undefined,
+): Pick<CourseStageHistory, 'scrollModifier' | 'scrollModifierTimeline'> {
+  const { scrollModifier, scrollModifierTimeline } = history ?? {};
+  return {
+    ...(scrollModifier !== undefined ? { scrollModifier } : {}),
+    ...(scrollModifierTimeline !== undefined ? { scrollModifierTimeline } : {}),
+  };
 }
 
 /**
@@ -138,7 +152,7 @@ export function playResultFromCourseRun(
     },
     gaugeHistory: [...history.gaugeHistory],
     scoreHistory: [...history.scoreHistory],
-    ...(history.scrollModifier !== undefined ? { scrollModifier: history.scrollModifier } : {}),
+    ...scrollOf(history),
     ...(history.playOptions !== undefined ? { playOptions: history.playOptions } : {}),
     lamp: result.lamp,
     gaugeType: result.gauge.type,

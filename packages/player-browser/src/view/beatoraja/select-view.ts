@@ -294,7 +294,7 @@ export class BeatorajaSelectView implements SelectView {
       resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
       // The focused chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER` (-100 / -101 / -102), its BPM and notes graphs.
       chartImageProvider: (id) => this.chartImages.resolveChartImageForFocus(id),
-      resolveBPMGraphData: () => this.chartImages.resolveNoteDistributionForFocus(),
+      resolveBPMGraphData: () => this.chartImages.resolveBPMGraphDataForFocus(),
       resolveNoteDistribution: () => this.chartImages.resolveNoteDistributionForFocus(),
     });
     const stage = new BeatorajaSkinStage(view);

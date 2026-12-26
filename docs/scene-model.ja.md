@@ -324,9 +324,10 @@ flowchart LR
 `PlayResult` は、どの結果画面も読む唯一の結果の型です。単独のプレイ、コースのステージ、EXPERT / GRADE のコース全体、
 NONSTOP のプレイ（`run`：`single`・`stage`・`course`・`nonstop`）のいずれも表します。スコアとゲージの判定、唯一の
 クリアランプの規則によるランプ、グラフ、すべてのノーツの判定、判定タイミングと早い / 遅いの数、鍵盤レーンの判定幅
-（`judgeWindows`）、リプレイ、プレイに掛けたスクロールの modifier（`scrollModifier`）、終わった時点のオプションと
-ターゲット（`playOptions`・`target`）、プレイスキンが結果画面を左右反転させるか（`flipResult`）、ステージやコースが
-属するコース（`course`、コースの表示用モデル）を持ちます。
+（`judgeWindows`）、リプレイ、プレイに掛けたスクロールの modifier（`scrollModifier`）とそれが抽選した SCROLL の値
+（`scrollModifierTimeline`）、終わった時点のオプションとターゲット（`playOptions`・`target`）、プレイスキンが結果画面を
+左右反転させるか（`flipResult`）、ステージやコースが属するコース（`course`、コースの表示用モデル）を持ちます。コース
+全体の modifier は、最後に遊んだステージのものです。
 `@be-music/player-skin-sdk` はこれを `BeMusicResultData` として export します。
 
 - `playResultFromPlayState` はプレイの結果を最後のプレイ状態から読みます。

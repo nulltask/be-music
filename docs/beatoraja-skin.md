@@ -544,7 +544,9 @@ What it draws differently from beatoraja:
 - A `bga` destination without a `stretch` keeps the picture's aspect ratio; beatoraja takes the setting of the player.
 - The outline and shadow of a distance-field `.fnt` font, and the shadow of any `.fnt` font, are not drawn.
 - The combo digits follow the place the judge word has, not a word that moves over time.
-- A chart's graphs end at its last note or tempo change, and the BPM graph leaves `#SCROLL` out.
+- A chart's note and judge graphs end at its last note or tempo change.
+- The BPM graph starts at the chart's own time 0; beatoraja first puts up to a second in front of a chart whose first note
+  comes sooner.
 - The gauge keeps the number of cells its skin sets when the gauge changes during a play.
 - A click on a bar moves the cursor to it, and a click on the bar under the cursor opens it; beatoraja opens a bar on the first
   click. A moving bar is not cut to whole pixels.

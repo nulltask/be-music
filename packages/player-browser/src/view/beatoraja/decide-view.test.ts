@@ -1,4 +1,5 @@
 import { BEATORAJA_OP, TIMER_FADEOUT, TIMER_STARTINPUT, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import { parseChart } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
@@ -122,6 +123,17 @@ describe('BeatorajaDecideView', () => {
     expect(skinSounds.play).toHaveBeenCalledWith('se/open.wav', 0.5);
     expect(skinSounds.loop).toHaveBeenCalledWith('se/loop.wav', 1);
     expect(skinSounds.stop).toHaveBeenCalledWith('se/loop.wav');
+    view.dispose();
+  });
+
+  it("hands a skin's bpmgraph the BPM changes the chart writes, whatever scroll modifier the play will use", async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01'].join('\n'), 'bms');
+    const view = createView();
+    await view.attach(HOST);
+    view.draw(frame({ playChart, playOptions: { ...DEFAULT_PLAY_OPTIONS, scrollModifier: 'REMOVE' } }));
+    const graph = skinViewOptions(view).resolveBPMGraphData?.();
+    expect(graph?.segments.map((segment) => segment.bpm)).toEqual([60, 240]);
     view.dispose();
   });
 

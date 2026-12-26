@@ -34,10 +34,10 @@ import {
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
 import { Point, type Container, type Renderer } from 'pixi.js';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import {
   computeBeatorajaChartNoteDistribution,
-  holdBeatorajaDistributionBPM,
   trackBeatorajaJudgeStates,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
@@ -101,7 +101,9 @@ export interface BeatorajaResultReading {
   readonly input: BeatorajaResultInput;
   /** The run's ops (rank, verdict, lamp, judgments, course stage) and those that compare it with the record before it. */
   readonly ops: readonly number[];
-  /** The notes per second and the tempo of the chart as played; absent without it. */
+  /** The BPM graph of the chart as the play ran it; absent without the chart as played. */
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
+  /** The notes per second of the chart as played; absent without it. */
   readonly distribution: BeatorajaChartNoteDistribution | undefined;
   /** The judge graphs of the play; absent without the chart or the judgments (a course run's result has none). */
   readonly judgeStates: BeatorajaJudgeStateTracker | undefined;
@@ -240,7 +242,7 @@ export class BeatorajaResultView implements ResultView {
         ),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
-        resolveBPMGraphData: () => this.reading?.distribution,
+        resolveBPMGraphData: () => this.reading?.bpmGraph,
         resolveNoteDistribution: () => this.reading?.distribution,
         resolveJudgeStateBuckets: (type) => this.reading?.judgeStates?.graph(type),
         resolveGaugeGraph: () =>
@@ -411,10 +413,11 @@ export class BeatorajaResultView implements ResultView {
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
  * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
  * library's facts of the chart, the play options, the player's name, the chart's song texts and the skin's own; with
- * the run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them.
- * After a play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote
- * into the song data, and the result screen's `SkinBPMGraph` reads it from there. `player` is what the host says of the
- * player: the name and the record from before the play, which the skin compares the run with.
+ * the run's ops, the BPM graph and the timings as the timing distribution graph reads them. The BPM graph is that of
+ * the chart as its scroll modifier left it, flat after REMOVE and with the drawn SCROLL values after ADD: beatoraja's
+ * `BMSPlayer` puts the chart its modifiers rewrote into the song data, and the result screen's `SkinBPMGraph` reads it
+ * from there. `player` is what the host says of the player: the name and the record from before the play, which the skin
+ * compares the run with.
  */
 export function readBeatorajaResult(
   result: PlayResult,
@@ -448,13 +451,16 @@ export function readBeatorajaResult(
     skin: { name: skin.name, author: skin.author },
   };
   const { judgments } = result;
+  let bpmGraph: BeatorajaBPMGraph | undefined;
   let distribution: BeatorajaChartNoteDistribution | undefined;
   let judgeStates: BeatorajaJudgeStateTracker | undefined;
   if (playChart !== undefined) {
-    const counted = computeBeatorajaChartNoteDistribution(playChart, { chartPath: result.chart.chartPath });
-    distribution = result.scrollModifier === 'REMOVE' ? holdBeatorajaDistributionBPM(counted) : counted;
+    const { chartPath } = result.chart;
+    const { scrollModifier, scrollModifierTimeline } = result;
+    bpmGraph = computeBeatorajaShownBPMGraph(playChart, { chartPath, scrollModifier, scrollModifierTimeline });
+    distribution = computeBeatorajaChartNoteDistribution(playChart, { chartPath });
     if (judgments !== undefined) {
-      judgeStates = trackBeatorajaJudgeStates(counted);
+      judgeStates = trackBeatorajaJudgeStates(distribution);
       judgeStates.follow(judgments);
     }
   }
@@ -468,6 +474,7 @@ export function readBeatorajaResult(
     },
     input,
     ops: resolveBeatorajaResultOps(input),
+    bpmGraph,
     distribution,
     judgeStates,
     // An autoplayed note has no offset: beatoraja's autoplay presses it on time.

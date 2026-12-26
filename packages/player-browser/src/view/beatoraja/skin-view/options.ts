@@ -4,7 +4,7 @@ import type { BeatorajaGaugeGraph, BeatorajaNoteGraph } from '@be-music/skin-bea
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import type { BPMGraphData } from './graph-layout.ts';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import type { TimingDistribution, TimingWindows } from './timing-layout.ts';
 
 export interface BeatorajaPlaySkinViewOptions {
@@ -95,9 +95,9 @@ export interface BeatorajaPlaySkinViewOptions {
   /** The chart's notes per second by judgment, for `judgegraph` types 1 and 2; `undefined` hides the graph. */
   resolveJudgeStateBuckets?: (type: number) => BeatorajaNoteGraph | undefined;
   /**
-   * The chart's tempo for `bpmgraph` destinations, the same object for one chart; `undefined` hides the graph.
+   * The chart's BPM × SCROLL for `bpmgraph` destinations, the same object for one chart; `undefined` hides the graph.
    */
-  resolveBPMGraphData?: () => BPMGraphData | undefined;
+  resolveBPMGraphData?: () => BeatorajaBPMGraph | undefined;
   /**
    * The gauge over the play for `gaugegraph` destinations, the same object for one play; `undefined` hides the graph.
    */
