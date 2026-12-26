@@ -9,7 +9,12 @@ import {
   type PlayerSummary,
 } from '../engine-types.ts';
 import type { PlayerInputCommand } from '../input-signal-bus.ts';
-import type { PlayerUICommand, PlayerUIFrameNote, PlayerUIFramePayload } from '../ui-signal-bus.ts';
+import type {
+  PlayerUICommand,
+  PlayerUIFrameNote,
+  PlayerUIFramePayload,
+  PlayerUISeekSnapshot,
+} from '../ui-signal-bus.ts';
 import type { BeMusicReplay, ReplayRulesetResult } from '../../replay/format.ts';
 import { findReplayNotSimulatedReason, type ReplayNotSimulatedReason } from '../../replay/rejudge.ts';
 import { REPLAY_SIMULATOR_RULESETS, simulateReplay } from '../../replay/simulate.ts';
@@ -212,6 +217,15 @@ const formatMs = (ms: number): string => ms.toFixed(3);
 
 const formatNumber = (value: number | undefined): string =>
   value === undefined ? '-' : String(Math.round(value * 1e6) / 1e6);
+
+const formatSeekSnapshot = ({ summary, combo, maxCombo, judgments }: PlayerUISeekSnapshot): string => {
+  const last = judgments.at(-1);
+  return (
+    `combo=${combo} maxCombo=${maxCombo} exScore=${summary.exScore} gauge=${formatNumber(summary.gauge?.current)}` +
+    ` judgments=${judgments.length}` +
+    `${last === undefined ? '' : ` last=${last.judge}@${formatNumber(last.seconds)}#${last.combo}`}`
+  );
+};
 
 const formatEvent = (event: BeMusicEvent): string =>
   `${event.channel}:${event.value}@${event.measure}+${event.position[0]}/${event.position[1]}`;
@@ -433,12 +447,10 @@ export async function observePlay(
     uiSignals.pushCommand = (uiCommand: PlayerUICommand) => {
       if (uiCommand.kind === 'seek') {
         const { generation, seconds, snapshot } = uiCommand;
-        const last = snapshot.judgments.at(-1);
+        const second = snapshot.secondPlayer;
         ui.push(
-          `${now()} seek generation=${generation} seconds=${formatNumber(seconds)} combo=${snapshot.combo}` +
-            ` maxCombo=${snapshot.maxCombo} exScore=${snapshot.summary.exScore}` +
-            ` gauge=${formatNumber(snapshot.summary.gauge?.current)} judgments=${snapshot.judgments.length}` +
-            `${last === undefined ? '' : ` last=${last.judge}@${formatNumber(last.seconds)}#${last.combo}`}`,
+          `${now()} seek generation=${generation} seconds=${formatNumber(seconds)} ${formatSeekSnapshot(snapshot)}` +
+            `${second === undefined ? '' : ` 2P: ${formatSeekSnapshot(second)}`}`,
         );
         pushCommand(uiCommand);
         return;

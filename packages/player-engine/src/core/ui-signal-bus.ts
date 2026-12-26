@@ -184,13 +184,16 @@ export interface PlayerUISeekJudgment {
 
 /**
  * What a seek rebuilt the play to: its summary at the second sought (the combo and max combo with it) and every
- * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them.
+ * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them. Each
+ * player of a two-player play has a snapshot of its own; a double play has one player, whose judgments are both sides'.
  */
 export interface PlayerUISeekSnapshot {
   summary: PlayerUIFrameSummary;
   combo: number;
   maxCombo: number;
   judgments: PlayerUISeekJudgment[];
+  /** The 2P player's, in a two-player play; the snapshot itself is then the 1P player's. */
+  secondPlayer?: Omit<PlayerUISeekSnapshot, 'secondPlayer'>;
 }
 
 /**

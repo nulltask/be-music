@@ -14,7 +14,7 @@ import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import type { JudgeCoreEffectSink } from './judge-core-types.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
-import type { PlayerUIFrameSummary, PlayerUISeekJudgment } from './ui-signal-bus.ts';
+import type { PlayerUIFrameSummary, PlayerUISeekJudgment, PlayerUISeekSnapshot } from './ui-signal-bus.ts';
 
 /**
  * Seeking: a command to the running play, handled by the play loop between two ticks (ADR 0016). The play is never
@@ -91,6 +91,25 @@ export function clampSeekSeconds(session: PlaySession, seconds: number): number 
   return Math.max(0, Math.min(seconds, endSeconds));
 }
 
+/** What a seek rebuilt one player to: its summary and combos there, copied, and the judgments it made before. */
+function createSeekSnapshot(
+  player: Pick<PlaySession, 'score' | 'summary'>,
+  judgments: PlayerUISeekJudgment[],
+): PlayerUISeekSnapshot {
+  const { gauge, course, ...counts } = player.summary;
+  const { combo, maxCombo } = player.score.scoreTracker;
+  return {
+    summary: {
+      ...counts,
+      ...(gauge !== undefined ? { gauge: { ...gauge } } : {}),
+      ...(course !== undefined ? { course: { ...course } } : {}),
+    },
+    combo,
+    maxCombo,
+    judgments,
+  };
+}
+
 /**
  * Applies a seek to chart second `seconds` at play-clock time `nowMs`, when the judge can seek; returns the second it
  * went to, or `undefined` when it could not. The audio session stops what plays and resets its gains (`seek`), the
@@ -112,7 +131,7 @@ export function applySeek(
   judgeFromSeconds?: number,
 ): number | undefined {
   if (judge.seek === undefined) return undefined;
-  const { audioSession, uiEnabled, uiSignals, summary } = session;
+  const { audioSession, uiEnabled, uiSignals, secondPlayer } = session;
   const target = clampSeekSeconds(session, seconds);
   const from = judgeFromSeconds === undefined ? target : Math.min(target, clampSeekSeconds(session, judgeFromSeconds));
   session.replayRecorder?.discard();
@@ -154,20 +173,15 @@ export function applySeek(
   uiSignals.drainCommands();
   session.activeStateSignals?.drainPendingJudgeCombos();
   if (uiEnabled) {
-    const { gauge, course, ...counts } = summary;
     uiSignals.pushCommand({
       kind: 'seek',
       generation,
       seconds: target,
       snapshot: {
-        summary: {
-          ...counts,
-          ...(gauge !== undefined ? { gauge: { ...gauge } } : {}),
-          ...(course !== undefined ? { course: { ...course } } : {}),
-        },
-        combo: session.score.scoreTracker.combo,
-        maxCombo: session.score.scoreTracker.maxCombo,
-        judgments: rebuilt.judgments,
+        ...createSeekSnapshot(session, rebuilt.judgments),
+        ...(secondPlayer !== undefined
+          ? { secondPlayer: createSeekSnapshot(secondPlayer, rebuilt.judgments2P ?? []) }
+          : {}),
       },
     });
     for (const held of rebuilt.heldLongNotes) {
