@@ -246,8 +246,8 @@ export const en = {
       'Only you can see it. It is out of the course rankings, your personal bests and every list until you show it again.',
     unrankedTitle: 'This run is not ranked',
     legacyLongNotesTitle: 'Some rulesets do not rank this play',
-    legacyLongNotes: (r: string) =>
-      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${r} counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
+    legacyLongNotes: (rulesets: readonly string[]) =>
+      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${rulesets.join(' and ')} rules counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
     unrankedReasons: {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',
@@ -535,8 +535,8 @@ export const en = {
       'Only you can see it. It is out of the rankings, your personal bests, your figures and every list until you show it again.',
     unrankedTitle: 'This play is not ranked',
     legacyLongNotesTitle: 'Some rulesets do not rank this play',
-    legacyLongNotes: (r: string) =>
-      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${r} counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
+    legacyLongNotes: (rulesets: readonly string[]) =>
+      `This play was recorded when its ruleset changed the chart’s long notes. Its score under ${rulesets.join(' and ')} rules counts other judgments than a play of the same chart today, so it stays saved but does not count toward those rankings or personal bests.`,
     unrankedReasons: {
       'bmson-total':
         'This bmson play used TOTAL 0 with gauge recovery disabled. It stays saved but does not count toward rankings or personal bests.',

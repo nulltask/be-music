@@ -130,6 +130,21 @@ test('the score page says which rulesets do not rank an old replay', async () =>
   expect(await page({ longNoteSemantics: 1 })).not.toContain('Some rulesets do not rank this play');
 });
 
+test('the note names the rulesets in the language of the page', async () => {
+  const cookie = await signInAnonymously(fetchApp);
+  // That-Which-Must-Not-Be-Named's rules changed an LN, and LR2's an HLN's ticks as well.
+  for (const [lnMode, english, japanese] of [
+    [1, 'Its score under DX Mode rules counts', '。DX Mode ルールでは現在の'],
+    [4, 'Its score under LR2 and DX Mode rules counts', '。LR2・DX Mode ルールでは現在の'],
+  ] as const) {
+    const { scoreId } = await submit(cookie, longNoteChart(lnMode), 9);
+    const page = async (language: string) =>
+      (await fetchApp(`/scores/${scoreId}`, { headers: { cookie: `lb-lang=${language}` } })).text();
+    expect(await page('en')).toContain(english);
+    expect(await page('ja')).toContain(japanese);
+  }
+});
+
 test('the migration marks the stored results a submission marks today, and rebuilds the bests they set', async () => {
   const [first, second] = [await signInAnonymously(fetchApp), await signInAnonymously(fetchApp)];
   const plain = makeChart(['#00111:01010101', '#00211:01010101', '#00311:0101']);
