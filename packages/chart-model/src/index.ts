@@ -52,6 +52,7 @@ export {
   type ConditionalPlayState,
   type ConditionalVariable,
 } from './conditional.ts';
+export { settleConditionalTiming } from './conditional-timing.ts';
 
 export {
   createTimingBuildContext,

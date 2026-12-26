@@ -778,6 +778,18 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.findConditionalDefaultBranch(conditionalBlock);
     },
   });
+  const conditionalTempoChanges = Array.from({ length: 64 }, (_, index) => ({
+    measure: 64 + (index % 4),
+    channel: '08',
+    position: [index % 8, 8] as const,
+    value: '01',
+    conditional: { block: 0, branch: index % 3 },
+  }));
+  define('chart-model.settleConditionalTiming', {
+    run: () => {
+      chartAPI.settleConditionalTiming(conditionalTempoChanges, [conditionalBlock]);
+    },
+  });
   define('chart-model.evaluateControlFlow', {
     run: (fixtures) => {
       chartAPI.evaluateControlFlow(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
