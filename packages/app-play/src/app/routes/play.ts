@@ -604,6 +604,7 @@ export class PlayRoute {
     }
     const exit = resolveGameplayExit({ courseStage: active !== undefined, nonstop: nonstop !== undefined });
     if (exit === 'give-up-course') {
+      active!.lastStageChart = view?.resolved?.chart;
       void (async () => {
         const replay = await view?.waitForReplay();
         const progress = view?.progress();
@@ -702,6 +703,9 @@ export class PlayRoute {
       const resolved = this.gameplayView?.resolved;
       void this.nonstopRoute.showNonstopCourseResult(nonstop, result.replay, result, resolved);
       return;
+    }
+    if (courseStage !== undefined && this.activeCourse !== undefined) {
+      this.activeCourse.lastStageChart = this.gameplayView?.resolved?.chart;
     }
     // A course stage with stage results skipped (or an auto-played one the course goes on after, as LR2 skips it)
     // goes straight on to the next stage (or the course result). So does the stage a course replay's run gave up,

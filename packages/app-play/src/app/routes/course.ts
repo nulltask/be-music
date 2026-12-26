@@ -57,6 +57,7 @@ import {
   planCourseStart,
   resolveCourseBestRecordUpdate,
   resolveCourseDanRankUpdate,
+  type ActiveCourse,
   type CourseStagePlay,
   type EndlessRandomMix,
 } from '../../course-flow.ts';
@@ -166,6 +167,8 @@ export interface CourseRouteDeps {
     options: {
       run: 'course';
       course: { info: CourseView; result?: CourseResultLog };
+      /** The chart of the stage last played ({@link ActiveCourse.lastStageChart}). */
+      playChart?: ActiveCourse['lastStageChart'];
       replaySlots?: ResultReplaySlots;
       /** The course's best record from before the run. */
       previousBest?: BestRecord;
@@ -618,6 +621,7 @@ export class CourseRoute {
           info: courseInfo,
           ...(courseLog !== undefined ? { result: { log: courseLog, native: result } } : {}),
         },
+        ...(active.lastStageChart !== undefined ? { playChart: active.lastStageChart } : {}),
         ...(replaySlots !== undefined ? { replaySlots } : {}),
         ...(previousBest !== undefined ? { previousBest } : {}),
       });

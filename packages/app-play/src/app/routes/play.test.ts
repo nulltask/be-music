@@ -728,6 +728,8 @@ describe('PlayRoute: where a play leads', () => {
     // The course asked for its next stage: the run goes on.
     expect(h.onInterrupt).not.toHaveBeenCalled();
     expect(h.deps.results.showResult).not.toHaveBeenCalled();
+    // The course result reads the chart of the stage last played.
+    expect(active.lastStageChart).toBe(play.resolved.chart);
   });
 
   test('a course stage whose result shows goes to the result screen', async () => {
@@ -737,6 +739,7 @@ describe('PlayRoute: where a play leads', () => {
     play.options.on.finish(resultOf(chartEntry('a')), undefined);
     expect(h.deps.results.showResult).toHaveBeenCalledOnce();
     expect(h.deps.courseRoute.continueCourse).not.toHaveBeenCalled();
+    expect(active.lastStageChart).toBe(play.resolved.chart);
   });
 
   test('Escape leaves a single play for the select screen', async () => {
@@ -831,6 +834,7 @@ describe('PlayRoute: where a play leads', () => {
     expect(h.deps.courses.active).toBe(active);
     // A stage with no result to go on from ends the run.
     expect(active.run.finished).toBe(true);
+    expect(active.lastStageChart).toBe(play.resolved.chart);
     expect(h.deps.showSelect).not.toHaveBeenCalled();
   });
 
