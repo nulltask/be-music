@@ -156,6 +156,7 @@ export function readLR2SkinForState(skin: LR2Skin, stateOps: ReadonlySet<number>
     ...(loaded.informationType !== undefined ? { informationType: loaded.informationType } : {}),
     ...(origin.inherited !== undefined ? { inherited: origin.inherited } : {}),
     stateOps,
+    canvas: { width: loaded.width, height: loaded.height },
   });
   return { ...read, origin: { ...origin, loaded } };
 }
@@ -170,11 +171,16 @@ interface LR2SkinEntry extends Omit<LR2SkinOrigin, 'conditions' | 'loaded'> {
   readonly informationType?: number;
   /** The ops that hold as the skin is read. */
   readonly stateOps: Iterable<number>;
+  /**
+   * The canvas the skin was loaded with, on one read again: LR2's screen keeps its size, and the destinations of one
+   * state alone may not show it.
+   */
+  readonly canvas?: { readonly width: number; readonly height: number };
 }
 
 function readLR2SkinEntry(
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
-  { entryPath, informationType, inherited, stateOps }: LR2SkinEntry,
+  { entryPath, informationType, inherited, stateOps, canvas }: LR2SkinEntry,
 ): LR2Skin {
   const sceneOps = [...stateOps].filter((op) => op < 900);
   const createContext = (dialect: LR2SkinDialect): ParseContext => ({
@@ -278,8 +284,9 @@ function readLR2SkinEntry(
   // point every DST coordinate overflows and the chrome appears clipped. The detector ignores aspect-ratio nuance
   // and just snaps to the smallest standard canvas (640×480, 1280×720, 1920×1080, 2560×1440) that contains the
   // 90 % percentile of observed DST corner coordinates. See {@link autoDetectCanvasFromObservedCoordinates}.
-  if (!context.explicitResolution && context.observedDstCorners.length > 0) {
-    const detected = autoDetectCanvasFromObservedCoordinates(context.observedDstCorners, context.observedOriginSizes);
+  if (!context.explicitResolution) {
+    const detected =
+      canvas ?? autoDetectCanvasFromObservedCoordinates(context.observedDstCorners, context.observedOriginSizes);
     if (detected !== undefined) {
       context.width = detected.width;
       context.height = detected.height;

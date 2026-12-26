@@ -250,8 +250,8 @@ export interface ParseContext {
   width: number;
   height: number;
   /**
-   * `true` once the parser has seen an valid `#RESOLUTION,<index>` or `#RESOLUTION,<w>,<h>` directive. When the skin omits the directive
-   * entirely we leave this `false` and {@link autoDetectCanvasFromObservedCoordinates} kicks in at the end of the
+   * `true` once the parser has seen a valid `#RESOLUTION,<index>` or `#RESOLUTION,<w>,<h>` directive, or an
+   * `#INFORMATION` row with the screen's size. When the skin omits both we leave this `false` and {@link autoDetectCanvasFromObservedCoordinates} kicks in at the end of the
    * parse, snapping {@link width} / {@link height} to the smallest standard canvas that contains the bulk of the
    * skin's authored DST coordinates. LR2 themes from the 1280×720 / 1920×1080 era frequently ship without
    * `#RESOLUTION` (LITONE4 is the smoking gun — every coord is in 1920×1080 space, header is empty), so the
