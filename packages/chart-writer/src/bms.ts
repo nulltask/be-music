@@ -1,6 +1,7 @@
 import {
   resolveGenericBmsonKeyCount,
   createBeatResolver,
+  isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
   sortEvents,
@@ -503,8 +504,27 @@ function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSObj
   return true;
 }
 
+/**
+ * The order of the last line outside control flow that places a BPM, STOP, SCROLL or SPEED object, by
+ * {@link timingObjectKey}, of the lines whose order the parser kept.
+ */
+function lastTimingLines(events: readonly BeMusicEvent[]): Map<string, number> {
+  const last = new Map<string, number>();
+  for (const event of events) {
+    if (event.bmsLineOrder === undefined || !isFileOrderChannel(event.channel)) continue;
+    const key = timingObjectKey(event);
+    last.set(key, Math.max(event.bmsLineOrder, last.get(key) ?? -1));
+  }
+  return last;
+}
+
+function timingObjectKey({ measure, channel, position }: BeMusicEvent): string {
+  return `${measure}:${channel}:${position[0] / position[1]}`;
+}
+
 function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
   const base = resolveJSONBase(json);
+  const timingLines = lastTimingLines(json.events);
   for (const entry of json.bms.controlFlow) {
     if (entry.kind === 'directive') {
       lines.push(entry.value ? `#${entry.command} ${entry.value}` : `#${entry.command}`);
@@ -526,7 +546,12 @@ function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
       lines.push(`#${toMeasure(entry.measure)}${normalizeChannel(entry.channel)}:${formatNumber(entry.measureLength)}`);
       continue;
     }
-    const serialized = serializeControlFlowObjectEvents(entry.measure, entry.channel, entry.events, base);
+    // This layout writes the branches last, so a BPM, STOP, SCROLL or SPEED object that a later line outside them replaces
+    // would win on re-parse. It never takes effect, so it is left out, as an overridden header is.
+    const events = entry.events.filter(
+      (event) => (timingLines.get(timingObjectKey(event)) ?? -1) <= (event.bmsLineOrder ?? -1),
+    );
+    const serialized = serializeControlFlowObjectEvents(entry.measure, entry.channel, events, base);
     if (serialized) {
       lines.push(serialized);
     }

@@ -115,7 +115,10 @@ export interface BeMusicEvent {
   channel: string;
   position: BeMusicPosition;
   value: string;
-  /** Relative BMS source line order for objects on normal note channels. */
+  /**
+   * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), BPM, STOP, SCROLL and SPEED objects when the
+   * file has several lines of their measure and channel, inside control flow or not: the later line wins a position.
+   */
   bmsLineOrder?: number;
   bmson?: BmsonEventExtensions;
   /** LRX note values (sound parameters, long-note length, chain notes); only on events of an LRX chart. */

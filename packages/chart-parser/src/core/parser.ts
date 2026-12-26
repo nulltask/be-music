@@ -11,6 +11,7 @@ import {
   collectUndrawnControlFlow,
   drawRandomOutcomes,
   hasConditionalBlock,
+  isFileOrderChannel,
   sortEventsInPlace,
   type RandomDraws,
 } from '@be-music/chart-model';
@@ -83,9 +84,10 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     json.bms.base = 62;
   }
 
-  // The first object line of each normal-channel measure, with the events it made (its preserved entry's and, outside
-  // control flow, their copies in `json.events`), so a duplicate line can stamp both with their line orders.
-  const firstNormalObjectLines = new Map<
+  // The first object line of each measure and channel where the later line wins a position, with the events it made (its
+  // preserved entry's and, outside control flow, their copies in `json.events`), so a duplicate line can stamp both with
+  // their line orders.
+  const firstObjectLines = new Map<
     number,
     { order: number; events: BeMusicJSON['events'] | undefined; copyStart: number | undefined }
   >();
@@ -112,11 +114,12 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       json.preservation.bms.sourceLines.push(entry);
       const captured = controlFlowCaptureStack.length > 0;
       const copyStart = captured ? undefined : json.events.length;
-      if (channel[0] === '1' || channel[0] === '2') {
-        const key = measure * 256 + (channel[0] === '2' ? 128 : 0) + channel.charCodeAt(1);
-        const first = firstNormalObjectLines.get(key);
+      // Where the later line wins a position, a line needs its order: the lines of a branch are applied after the others.
+      if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel)) {
+        const key = measure * 0x10000 + channel.charCodeAt(0) * 0x100 + channel.charCodeAt(1);
+        const first = firstObjectLines.get(key);
         if (first === undefined) {
-          firstNormalObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
+          firstObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
         } else {
           if (first.events !== undefined) {
             for (let index = 0; index < first.events.length; index += 1) {
