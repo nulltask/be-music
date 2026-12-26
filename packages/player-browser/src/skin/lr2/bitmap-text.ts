@@ -2,6 +2,7 @@ import { Container, Sprite, Texture, Rectangle } from 'pixi.js';
 import type { LR2DestinationRect, LR2TextElement } from '@be-music/skin-lr2';
 import { stringToLR2CharCodes, type LR2BitmapFont, type LR2FontGlyph } from '@be-music/skin-lr2';
 import { mapLR2BlendMode, resolveLR2DrawAlpha } from './blend.ts';
+import { filterLR2Texture } from './render.ts';
 
 /**
  * Loaded LR2 font payload — the parsed `.lr2font` metadata plus one Pixi `Texture` per `#T <gr>` image declaration. The
@@ -81,7 +82,7 @@ export function makeLR2BitmapTextSprite(
   for (const glyph of glyphs) {
     const baseTexture = loaded.textures.get(glyph.gr);
     if (baseTexture && glyph.w > 0 && glyph.h > 0) {
-      const sprite = new Sprite(getGlyphTexture(baseTexture, glyph));
+      const sprite = new Sprite(filterLR2Texture(getGlyphTexture(baseTexture, glyph), dst));
       sprite.position.set(x, 0);
       sprite.tint = tint;
       sprite.blendMode = blendMode;

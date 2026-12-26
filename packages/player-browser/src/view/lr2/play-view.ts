@@ -50,7 +50,12 @@ import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { LR2TextureRetainer } from './texture-retainer.ts';
 import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
-import { collectPlaySkinTexturePaths, LR2_SOLID_TEXTURES } from '../../skin/lr2/scene-textures.ts';
+import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import {
+  collectPlaySkinTexturePaths,
+  listPlaySkinTextures,
+  LR2_SOLID_TEXTURES,
+} from '../../skin/lr2/scene-textures.ts';
 import { loadSkinAssetTexture, loadTextureFromBytes } from '../../skin/lr2/textures.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
 import { PlayLayers } from '../shared/play-layers.ts';
@@ -173,6 +178,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** The skin's images by path, and the chart's images under LR2's special paths; destroyed with the view. */
   public readonly textures: Map<string, Texture> = new Map();
   private fontSheets: Texture[] = [];
+  private fonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
   /** Where this view's textures go when the play switches family, so the same bytes are not decoded again. */
   private textureRetainer: LR2TextureRetainer | undefined;
   /** The frame's LR2 state (`resolveLR2PlayState`). */
@@ -317,7 +323,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.initializeSetup();
     await Promise.all([this.loadSkin(), this.loadFonts()]);
     if (this.isGone()) return;
-    await this.uploadTextures([...this.textures.values(), ...this.fontSheets], () => this.isGone());
+    await this.uploadTextures(listPlaySkinTextures(this.skin, this.textures, this.fonts), () => this.isGone());
   }
 
   public attach(host: PixiSceneHost, emit: IntentSink<PlayIntent>): void {
@@ -817,6 +823,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         return;
       }
       this.fontSheets = sheets;
+      this.fonts = fonts;
       this.text.setFonts(fonts);
     } catch (error) {
       log.warn('Bitmap font loading failed; using system fonts', error);

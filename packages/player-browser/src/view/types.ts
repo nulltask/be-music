@@ -702,6 +702,8 @@ export interface PlayfieldBGATarget {
   readonly noBase: boolean;
   readonly noLayer: boolean;
   readonly noPoor: boolean;
+  /** Samples the BGA bilinearly instead of by the nearest pixel. */
+  readonly smooth?: boolean;
   /** Applies the rect's alpha, tint and blend (and rotation) to the BGA sprite once it is placed and sized. */
   applyToSprite(sprite: Sprite): void;
 }
