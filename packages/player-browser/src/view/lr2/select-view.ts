@@ -608,8 +608,7 @@ export class LR2SelectView implements SelectView {
 
   /**
    * The search box of the skin: the visible `#SRC_TEXT st=30`, where its text is drawn. Its DST often hugs the text and
-   * collapses when empty, so a narrow one is widened (to the LR2 default theme's box on that theme). The default theme's
-   * box stands in when no such text is visible.
+   * collapses when empty, so a narrow one is widened. `undefined` when no such text is visible.
    */
   private designSearchFieldRect(): { x: number; y: number; width: number; height: number } | undefined {
     const skin = this.kit.skin;
