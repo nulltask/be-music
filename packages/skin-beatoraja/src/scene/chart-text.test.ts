@@ -28,7 +28,16 @@ describe('resolveBeatorajaChartText', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.FULLARTIST, SONG)).toBe('Artist obj: Charter');
   });
 
-  it('reads the folder and the difficulty table empty, which only the select screen knows', () => {
+  it('reads the difficulty table the play was picked from', () => {
+    const picked = { ...SONG, table: { name: 'Insane', level: '★12' } };
+    expect(
+      [BEATORAJA_TEXT.TABLE_NAME, BEATORAJA_TEXT.TABLE_LEVEL, BEATORAJA_TEXT.TABLE_FULL].map((id) =>
+        resolveBeatorajaChartText(id, picked),
+      ),
+    ).toEqual(['Insane', '★12', 'Insane ★12']);
+  });
+
+  it('reads the folder empty, which only the select screen knows, and the table of a play picked elsewhere', () => {
     for (const id of [
       BEATORAJA_TEXT.DIRECTORY,
       BEATORAJA_TEXT.TABLE_NAME,

@@ -11,6 +11,8 @@ export interface BeatorajaChartTextInput {
   /** The hashes of the chart's file, in lowercase hex, when the host knows them. */
   readonly md5?: string;
   readonly sha256?: string;
+  /** The difficulty table and its level the play was picked from, as they are listed. */
+  readonly table?: { readonly name: string; readonly level: string };
 }
 
 /** What a skin's own texts read: the skin header's name and author. */
@@ -36,9 +38,9 @@ export function joinBeatorajaText(...parts: readonly (string | undefined)[]): st
 /**
  * A song text (`text[].ref`, `StringPropertyFactory`) of a chart, or `undefined` for another id: the title (10), the
  * subtitle (11), the full title (12, title and subtitle), the genre (13), the artist (14), the sub-artist (15) and the
- * full artist (16, artist and sub-artist), and the hashes of its file (1030 MD5, 1031 SHA-256). Each reads empty without a chart or without the field. The folder (1000)
- * reads empty off the select screen, as beatoraja's does, and so do the difficulty table's name and level (1001-1003):
- * Be-Music knows of no table a play was picked from.
+ * full artist (16, artist and sub-artist), the hashes of its file (1030 MD5, 1031 SHA-256), and the difficulty table the
+ * play was picked from: its name (1001), the level (1002) and both (1003). Each reads empty without a chart or without
+ * the field. The folder (1000) reads empty off the select screen, as beatoraja's does.
  */
 export function resolveBeatorajaChartText(
   id: number,
@@ -63,10 +65,13 @@ export function resolveBeatorajaChartText(
       return chartEntry?.md5 ?? '';
     case BEATORAJA_TEXT.SONG_HASH_SHA256:
       return chartEntry?.sha256 ?? '';
-    case BEATORAJA_TEXT.DIRECTORY:
     case BEATORAJA_TEXT.TABLE_NAME:
+      return chartEntry?.table?.name ?? '';
     case BEATORAJA_TEXT.TABLE_LEVEL:
+      return chartEntry?.table?.level ?? '';
     case BEATORAJA_TEXT.TABLE_FULL:
+      return joinBeatorajaText(chartEntry?.table?.name, chartEntry?.table?.level);
+    case BEATORAJA_TEXT.DIRECTORY:
       return '';
     default:
       return undefined;
