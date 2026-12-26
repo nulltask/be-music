@@ -2,7 +2,6 @@ import { and, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
 import { course, courseScore, courseScoreResult, profile, user } from '../db/schema.ts';
-import { storedRuleset } from '../db/stored-ruleset.ts';
 import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 
 /** One course run in a list of the latest runs, with its figures under the list's ruleset. */
@@ -70,7 +69,7 @@ export async function loadRecentCourseRuns(db: Database, filter: RecentCourseRun
     .as('page');
   const anonymous = filter.includeAnonymous ? sql`` : sql`and coalesce(u.is_anonymous, 0) = 0`;
   const ranking = sql`from course_best_score b join "user" u on u.id = b.user_id
-    where b.course_fingerprint = ${courseScore.courseFingerprint} and b.ruleset = ${storedRuleset(filter.ruleset)}
+    where b.course_fingerprint = ${courseScore.courseFingerprint} and b.ruleset = ${filter.ruleset}
       and b.assisted = ${courseScore.assisted} ${anonymous}`;
   const rows = await db
     .select({

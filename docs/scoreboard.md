@@ -34,7 +34,6 @@ See [Services](./services.md) for the architecture and authentication data flow.
   `devel` (docs/services.md section 2).
 - **Migrations run before the deploy**, so every migration must work with the code that is still running
   (expand → switch → contract). D1 has no rollback.
-- **DX Mode keeps its earlier id in the database** (`LEGACY_DX_RULESET_ID`, [ADR 0067](./adr/0067-dx-mode-ruleset.md)). The ruleset columns translate it to `dx`; hand-written SQL binds `storedRuleset(id)` (`src/db/stored-ruleset.ts`).
 - **Previews must never reach production data.** The preview Workers bind the preview Scoreboard, and the
   Scoreboard Workers keep their Preview URLs off.
 - **Secrets** (`BETTER_AUTH_SECRET`, OAuth client secrets) are set per environment. Their values live in 1Password; the

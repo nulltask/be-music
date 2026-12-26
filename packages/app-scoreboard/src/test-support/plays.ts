@@ -1,5 +1,4 @@
 import { clearLampRank } from '@be-music/player-engine/ruleset';
-import { storedRuleset } from '../db/stored-ruleset.ts';
 import type { Env } from '../env.ts';
 import { ORIGIN, signInAnonymously } from './support.ts';
 
@@ -65,25 +64,13 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
     const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false, replay = 'public' } = play;
     const id = `score-${(scores += 1)}`;
     const rank = clearLampRank(lamp);
-    const stored = storedRuleset(ruleset);
     await env()
       .DB.prepare(
         `insert into score (id, submission_id, user_id, chart_fingerprint, play_fingerprint, played_ruleset, gauge, assisted,
        assist_flags, verification, server_engine, replay_key, hidden, unranked, replay_visibility, created_at, updated_at)
      values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?10, ?8, ?8)`,
       )
-      .bind(
-        id,
-        player.userId,
-        fingerprint,
-        stored,
-        assisted ? 1 : 0,
-        hidden ? 1 : 0,
-        unranked,
-        at,
-        storedRuleset(gaugePick),
-        replay,
-      )
+      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at, gaugePick, replay)
       .run();
     await env()
       .DB.prepare(
@@ -92,7 +79,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
       )
       .bind(
         id,
-        stored,
+        ruleset,
         ex,
         rank,
         gaugeType,
@@ -107,7 +94,7 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
        best_ex_at, best_lamp, best_lamp_score_id, min_miss, min_miss_score_id, play_count, played_here, updated_at)
      values (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?6, 5, ?6, 1, 1, ?7)`,
       )
-      .bind(player.userId, fingerprint, stored, assisted ? 1 : 0, ex, id, at, rank)
+      .bind(player.userId, fingerprint, ruleset, assisted ? 1 : 0, ex, id, at, rank)
       .run();
     return id;
   }

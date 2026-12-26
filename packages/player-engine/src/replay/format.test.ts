@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '../ruleset/definitions.ts';
 import {
   isReplayDefaultNote,
   isReplayNotePlayed,
@@ -1360,33 +1359,18 @@ test('the long-note semantics and the Long Note Override survive serialization, 
     );
 });
 
-describe("DX Mode's earlier id in a replay (ADR 0067)", () => {
-  /** A replay as it is written today, and the same one as it was written under {@link LEGACY_DX_RULESET_ID}. */
-  function pair(): { today: BeMusicReplay; earlier: string } {
-    const today = makeReplay();
-    Object.assign(today.play, {
-      judgeRuleset: 'dx',
-      gauge: 'dx:EX-HARD',
-      gauge2P: 'dx:HARD',
-      battleMode: 'dx:BATTLE',
-      randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
-      options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
-      optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
-    });
-    const { native } = today.results!;
-    today.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
-    const text = serializeReplay(today);
-    return { today, earlier: text.replaceAll(/"dx(?=["/:])/g, `"${LEGACY_DX_RULESET_ID}`) };
-  }
-
-  test('reads as the id of today, wherever the replay names the ruleset', () => {
-    const { today, earlier } = pair();
-    expect(earlier).toContain(`"${LEGACY_DX_RULESET_ID}:BATTLE"`);
-    expect(parseReplay(earlier)).toEqual(parseReplay(serializeReplay(today)));
-    expect(parseReplay(earlier)).toEqual(today);
+test('keeps DX Mode wherever a replay names the ruleset', () => {
+  const replay = makeReplay();
+  Object.assign(replay.play, {
+    judgeRuleset: 'dx',
+    gauge: 'dx:EX-HARD',
+    gauge2P: 'dx:HARD',
+    battleMode: 'dx:BATTLE',
+    randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
+    options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
+    optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
   });
-
-  test('is not written again', () => {
-    expect(serializeReplay(parseReplay(pair().earlier))).not.toContain(LEGACY_DX_RULESET_ID);
-  });
+  const { native } = replay.results!;
+  replay.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
+  expect(parseReplay(serializeReplay(replay))).toEqual(replay);
 });

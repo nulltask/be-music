@@ -4,7 +4,6 @@ import { countJudgmentUnits, mapLongNoteCounts, type RulesetChartFacts } from '.
 import { isLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { hasLegacyLongNoteStructure, hasNativeLongNotes, legacyLongNoteMode } from './legacy-long-notes.ts';
-import { renameLegacyRuleset } from '../ruleset/definitions.ts';
 import { resolveRuleset, type RulesetId } from '../ruleset/index.ts';
 import {
   CLEAR_LAMPS,
@@ -797,7 +796,7 @@ function parseCourseResults(results: Record<string, unknown>): Record<string, Re
     };
     const trophy = optionalString(record.trophy, `${path}.trophy`);
     if (trophy !== undefined) result.trophy = trophy;
-    parsed[renameLegacyRuleset(key)] = result;
+    parsed[key] = result;
   }
   return parsed;
 }

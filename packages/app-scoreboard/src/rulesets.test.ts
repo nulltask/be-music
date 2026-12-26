@@ -1,20 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { isOn } from './http/query.ts';
-import { byRulesetOrder, isRuleset, PLAYED_RULESET_IDS, rankedResults, readRuleset, RULESET_IDS } from './rulesets.ts';
+import { byRulesetOrder, isRuleset, PLAYED_RULESET_IDS, rankedResults, RULESET_IDS } from './rulesets.ts';
 
 describe('rulesets', () => {
   test('isRuleset accepts exactly the ranked rulesets', () => {
     expect(RULESET_IDS.every((id) => isRuleset(id))).toBe(true);
     expect(isRuleset('LR2')).toBe(false);
     expect(isRuleset(undefined)).toBe(false);
-  });
-
-  test("readRuleset takes a ranked ruleset, by DX Mode's earlier id too", () => {
-    expect(RULESET_IDS.map(readRuleset)).toEqual([...RULESET_IDS]);
-    expect(readRuleset(LEGACY_DX_RULESET_ID)).toBe('dx');
-    for (const value of ['plugout', `${LEGACY_DX_RULESET_ID}:HARD`, '', undefined])
-      expect(readRuleset(value)).toBeUndefined();
   });
 
   test('byRulesetOrder sorts into display order', () => {

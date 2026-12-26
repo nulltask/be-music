@@ -11,7 +11,7 @@ import {
   type RulesetId,
   type ReplayRulesetResult,
 } from '@be-music/player-engine/replay';
-import { isRulesetId, renameLegacyRuleset, RULESET_IDS } from '@be-music/player-engine/ruleset';
+import { isRulesetId, RULESET_IDS } from '@be-music/player-engine/ruleset';
 
 /**
  * `bms-replay` — re-derives LR2 / beatoraja / DX Mode scores from a recorded replay (`*.bmplay.json`).
@@ -63,7 +63,7 @@ export function parseReplayCLIArgs(argv: readonly string[]): ReplayCLIArgs {
       } else {
         const parsed: RulesetId[] = [];
         for (const entry of value.split(',')) {
-          const id = renameLegacyRuleset(entry.trim());
+          const id = entry.trim();
           if (isRulesetId(id)) {
             parsed.push(id);
           } else if (id.length > 0) {

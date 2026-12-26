@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import type { BestRecord } from '@be-music/player-engine/records';
 import type { LibraryChart } from '@be-music/player-scene-model';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { seedPlaceholderChartFingerprint } from './services/library-chart-fingerprint.ts';
 import {
   BestRecordKeyIndex,
@@ -281,17 +280,4 @@ describe('BestRecordKeyIndex', () => {
     records.clear();
     expect(keys.resolve('lr2:v1:?:sha256:abc')).toBe('lr2:v1:?:sha256:abc');
   });
-});
-
-it("reads a record stored under DX Mode's earlier id (ADR 0067)", () => {
-  const stored = serializeChartBestRecords(
-    new Map([
-      [`${LEGACY_DX_RULESET_ID}:sha256:abc`, { lamp: 'HARD' as const }],
-      ['lr2:sha256:abc', { lamp: 'EASY' as const }],
-    ]),
-  );
-  const records = parseChartBestRecords(stored);
-  expect([...records.keys()]).toEqual(['dx:sha256:abc', 'lr2:sha256:abc']);
-  expect(records.get('dx:sha256:abc')).toEqual({ lamp: 'HARD' });
-  expect(serializeChartBestRecords(records)).not.toContain(LEGACY_DX_RULESET_ID);
 });

@@ -10,7 +10,6 @@ import {
 } from '@be-music/player-engine/display';
 import {
   isGaugePick,
-  renameLegacyRuleset,
   RULESET_IDS,
   type GaugePick,
   type GaugeType,
@@ -105,7 +104,7 @@ export function parseArgs(rawArgs: string[]): CLIArgs {
 const CLI_GAUGES: readonly GaugeType[] = ['GROOVE', 'EASY', 'HARD', 'DEATH', 'DEATH-CORRECTED'];
 
 function parseCLIRuleset(rawValue: string): RulesetId {
-  const value = renameLegacyRuleset(rawValue.trim().toLowerCase());
+  const value = rawValue.trim().toLowerCase();
   const match = RULESET_IDS.find((ruleset) => ruleset === value);
   if (!match) {
     throw new Error(`Unknown --ruleset "${rawValue}". Expected one of: ${RULESET_IDS.join(', ')}.`);
@@ -118,9 +117,7 @@ function parseCLIGauge(rawValue: string): GaugePick {
   const colon = trimmed.indexOf(':');
   if (colon >= 0) {
     // `<source>:<NAME>`: that source's gauge, whatever ruleset judges (`lr2:HARD`, `beatoraja:EX-HARD`).
-    const qualified = renameLegacyRuleset(
-      `${trimmed.slice(0, colon).toLowerCase()}:${trimmed.slice(colon + 1).toUpperCase()}`,
-    );
+    const qualified = `${trimmed.slice(0, colon).toLowerCase()}:${trimmed.slice(colon + 1).toUpperCase()}`;
     if (!isGaugePick(qualified)) {
       throw new Error(
         `Unknown --gauge "${rawValue}". A qualified gauge is <source>:<NAME>, a gauge the source defines (lr2:HARD).`,

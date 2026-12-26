@@ -194,7 +194,7 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
         first: min(score.createdAt),
         last: max(score.createdAt),
         ...Object.fromEntries(
-          PLAYED_RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${eq(score.playedRuleset, id)})`]),
+          PLAYED_RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${score.playedRuleset} = ${id})`]),
         ),
         playTimeMs: sql<number | null>`sum(case when ${hasResult} then ${score.durationMs} end)`,
         notes: sql<number | null>`sum(${scoreResult.noteCount})`,

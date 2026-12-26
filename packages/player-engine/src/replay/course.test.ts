@@ -1,6 +1,5 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '../ruleset/definitions.ts';
 import { manualPlay } from '../index.ts';
 import type { PlayerOptions } from '../core/engine.ts';
 import {
@@ -402,17 +401,6 @@ describe('course replays', () => {
     expect(parseCourseReplay({ ...json, course: { ...json.course, release: false } }).course.release).toBe(false);
     expect(parseCourseReplay({ ...json, course: { ...json.course, release: true } }).course.release).toBeUndefined();
     expect(() => parseCourseReplay({ ...json, course: { ...json.course, release: 'no' } })).toThrow(/course.release/u);
-  });
-
-  test("reads a run whose results name DX Mode's earlier id (ADR 0067)", async () => {
-    const played = await playStage([], { kind: 'grade' }, { gauge: 'DEATH', judgeRuleset: 'dx' } as const);
-    const log = createCourseReplay({ course: COURSE, stages: [{ played: true, replay: played }] });
-    log.results = { dx: simulateCourseReplay(log, { ruleset: 'dx' }) };
-    const text = serializeCourseReplay(log);
-    const earlier = text.replaceAll(/"dx(?=["/:])/g, `"${LEGACY_DX_RULESET_ID}`);
-    expect(earlier).toContain(`"${LEGACY_DX_RULESET_ID}/0"`);
-    expect(parseCourseReplay(earlier)).toEqual(parseCourseReplay(text));
-    expect(Object.keys(parseCourseReplay(earlier).results ?? {})).toEqual(['dx']);
   });
 
   test('resolveCourseReplayFilename names the file after the course and the time', () => {

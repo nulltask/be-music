@@ -14,21 +14,22 @@ The ruleset is **DX Mode**. Its id is `dx`, its revision `dx/0`, and an option v
 
 The game keeps its name, That-Which-Must-Not-Be-Named, where a document or a comment states a fact about the game. Code names of the game's own things that no ruleset owns, such as lane layouts and DJ LEVEL ninths, use `DX` as well (`DX_LANE_WIDTHS`, `resolveDXRankLabel`).
 
-The earlier id and label are gone from the code, the interface and the documentation, the changelogs and earlier ADRs included. The id is spelled in one constant, `LEGACY_DX_RULESET_ID` (`@be-music/player-engine/ruleset`), for data stored under it, and in the migration `0028_legacy_long_notes.sql`, which reads rows stored under it.
+The earlier id and label are gone: from the code, the interface and the documentation, the changelogs and earlier ADRs included. Nothing reads the earlier id. Supporting it would have kept a second name in every reader of a replay, a setting, a request and a database row.
 
-Read the earlier id. `renameLegacyRuleset` (same module) turns it into `dx` at the start of a value: alone, before a `:` or before a `/`. Every reader calls it before it checks an id:
+The Scoreboard's rows are renamed instead. The migration `0029_dx_mode.sql` rewrites the ruleset, the revision, the gauge and the lane option of every play, course run, best and event. No figure, best or rank changes. It and `0028_legacy_long_notes.sql`, which runs before it and reads the same rows, are the only files besides their tests that spell the earlier id.
 
-- the replay and course replay parsers, for the ruleset, option sources, recorded options and cached results
-- Play's stored settings, best records, dan ranks and last seen passings
-- the Scoreboard's API, ranking embeds, event form, ruleset switch and cookie
-- `bms-player --ruleset` and `--gauge`, and `bms-replay --ruleset`
+Migrations run before the deploy, so for the minutes in between, the running Worker looks DX Mode up by an id that no row has any more, and stores new plays under it. Its DX Mode rankings are empty until the new Worker is up. The migration can run again: a second run after the deploy renames what was stored in between and folds the bests of those plays again.
 
-The Scoreboard's database keeps the earlier id. Migrations run before the deploy, while the running Worker still looks its rows up by that id, so a migration that rewrote them would hide every DX Mode record until the new Worker was up, and a rollback would hide them again. The columns that name a ruleset translate it instead (`rulesetText`, `packages/app-scoreboard/src/db/stored-ruleset.ts`): `dx` is stored as the earlier id and read back as `dx`. A hand-written query binds `storedRuleset(id)`. No row, figure, best or rank changes, and the replay files in R2 stay as they were uploaded.
+```bash
+pnpm --filter @be-music/app-scoreboard exec cf d1 query <database-id> --sql="$(cat packages/app-scoreboard/migrations/0029_dx_mode.sql)"
+```
 
 ## Consequences
 
+- A replay played under the ruleset before this change, or with a gauge or a BATTLE it was the source of, no longer opens in Play or in `bms-replay`, and cannot be submitted. The files in R2 stay as they were uploaded. A replay that names the earlier id only in its lane option still opens: the lanes themselves are recorded.
+- The Scoreboard's hourly backfill reads the chart file, the length and the lane option of older plays from their replays. It marks a play whose replay it cannot read as unknown, so older DX Mode plays that it had not reached yet keep an unknown length and lane option.
+- Play drops a stored judge ruleset, option, best record or dan rank under the earlier id. The settings fall back to their defaults, LR2 for the ruleset, and the records start again. The Scoreboard keeps its own bests.
+- A link to a ranking embed that names the earlier id answers 400, and the Scoreboard's ruleset cookie falls back to LR2.
 - A reader from before this change rejects a replay that names `dx`, as it rejects any ruleset it does not know. Deploy the Scoreboard before Play, so that no Play build submits a ruleset its server cannot read.
 - The Scoreboard's API answers `dx` where it answered the earlier id. A client that compares the id has to follow.
-- A query on the Scoreboard's database, by hand or in new raw SQL, has to use `storedRuleset`, or the earlier id itself, for DX Mode. `stored-ruleset.test.ts` compares each list under DX Mode with the same list under LR2, so a query that forgets it fails there.
 - The exported names with the earlier id in them change (`resolveDXRankLabel`, `usesDXLaneWidths`), and a skin or a host that imports one has to follow.
-- Rewriting the rows later stays possible, in steps that each work with the running code: read both ids, write `dx`, rewrite the rows, then drop the translation.

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import { LEGACY_DX_RULESET_ID } from '@be-music/player-engine/ruleset';
 import { courseBody, courseRun, stageChart, submitCourse } from './test-support/courses.ts';
 import { createApp } from './app.ts';
 import type { Env } from './env.ts';
@@ -46,12 +45,6 @@ describe('normalizeEventInput', () => {
         endsAt: NOW + HOUR,
         chartFingerprints: ['a', 'b'],
       },
-    });
-  });
-
-  test("takes DX Mode's earlier id", () => {
-    expect(normalizeEventInput({ ...input, ruleset: LEGACY_DX_RULESET_ID }, NOW)).toMatchObject({
-      event: { ruleset: 'dx' },
     });
   });
 
