@@ -5,8 +5,9 @@ import {
   type ConditionalPlayState,
   type ResolvedChart,
 } from '@be-music/chart-model';
-import type { BMSConditionalBlock, BeMusicConditionalTag } from '@be-music/chart-source';
+import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent } from '@be-music/chart-source';
 import { baselineBranch } from './conditional-branches.ts';
+import { laneObjectKey } from './conditional-shared-objects.ts';
 import { resolveMissCount } from '../ruleset/clear-lamp.ts';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { JudgeCoreSummary } from './judge-core-types.ts';
@@ -23,7 +24,7 @@ export interface ConditionalPlayBlock {
    */
   seconds: number;
   readonly branches: readonly ConditionalBranch[];
-  /** The `#DEFAULT` branch's index. */
+  /** The `#DEFAULT` branch's index, or that of the empty branch past the last one without a `#DEFAULT`. */
   readonly defaultBranch: number;
 }
 
@@ -36,6 +37,17 @@ export interface ConditionalPlay {
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
+  /**
+   * Puts the notes in play that the chart of the branches taken has, after the choice at `block`, or those of the start.
+   * Set when the tags do not tell them (`conditional-settled-notes.ts`).
+   */
+  settleNotes?: (notes: ConditionalPlayNotes, block?: number) => void;
+  /** The last block at whose choice {@link settleNotes} put a note in play or out of it, by note. */
+  settledAt?: Map<TimedPlayableNote | TimedLandmineNote, number>;
+  /** Whether a background sound of a lane object is in play, by its event, where {@link settleNotes} decided it. */
+  soundsInPlay?: Map<BeMusicEvent, boolean>;
+  /** The objects of the notes judged before their block replaced them. They have sounded. */
+  heardEarly?: Set<string>;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
   /**
@@ -112,7 +124,7 @@ export function resolveConditionalPlayBlocks(
       seconds: resolved.timing.beatToSeconds(beat),
       branches: block.branches,
       ...(block.parent ? { parent: block.parent } : {}),
-      defaultBranch: baselineBranch(blocks, index) ?? 0,
+      defaultBranch: baselineBranch(blocks, index),
     };
   });
 }
@@ -185,6 +197,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.earlyHeads?.clear();
   conditional.judgedTails?.clear();
   conditional.movedAtSeconds?.clear();
+  conditional.heardEarly?.clear();
   delete conditional.textEndSeconds;
   retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
@@ -412,8 +425,9 @@ function evaluateConditionalBlock(
 /** Puts the notes on the clock of the branches taken, from block `index` on or from the start, and back in time order. */
 function retimeConditionalNotes(conditional: ConditionalPlay, notes: ConditionalPlayNotes, index?: number): void {
   // Only the 1P player's branches move the clock of a two-player play.
+  if (conditional.clock === undefined) conditional.rebuildTiming?.(index);
+  conditional.settleNotes?.(notes, index);
   if (conditional.clock !== undefined) return;
-  conditional.rebuildTiming?.(index);
   for (const list of conditional.shared?.lists ?? [notes]) {
     orderNotesByTime(list);
     rewindDummyNotes(list.dummyNotes);
@@ -490,6 +504,7 @@ function switchConditionalBlocks(
     if (!judgedEarly(note)) continue;
     if (leaves(note.event.conditional)) {
       occupied.add(slot(note));
+      (conditional.heardEarly ??= new Set()).add(laneObjectKey(note.event));
       (conditional.earlyHeads ??= new Map()).set(note, 'keep');
     } else if (conditional.earlyHeads?.has(note) !== true) {
       (conditional.earlyHeads ??= new Map()).set(note, 'hold');
@@ -521,15 +536,22 @@ function switchConditionalBlocks(
 }
 
 /**
- * Whether a sound of `tag` at `seconds` plays: always for an untagged sound; before its block's time only for the
- * `#DEFAULT` branch; from it on only for the branch its block took, once taken.
+ * Whether the sound of `event` at `seconds` plays: always for an untagged sound; before its block's time only for the
+ * `#DEFAULT` branch; from it on only for the branch its block took, once taken. An object that made way to the note of a
+ * branch sounds in the background, unless a press ahead of the block sounded it.
  */
 export function isConditionalSoundPlayed(
   conditional: ConditionalPlay | undefined,
-  tag: BeMusicConditionalTag | undefined,
+  event: BeMusicEvent,
   seconds: number,
 ): boolean {
-  if (tag === undefined || conditional === undefined) return true;
+  if (conditional === undefined) return true;
+  const { heardEarly, soundsInPlay } = conditional;
+  if (heardEarly !== undefined && heardEarly.size > 0 && heardEarly.has(laneObjectKey(event))) return false;
+  const settled = soundsInPlay?.get(event);
+  if (settled !== undefined) return settled;
+  const tag = event.conditional;
+  if (tag === undefined) return true;
   const block = conditional.blocks[tag.block];
   if (block === undefined) return false;
   if (!isFromBlockOn({ seconds }, block.seconds)) return tag.branch === block.defaultBranch;

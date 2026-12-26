@@ -5,6 +5,7 @@ import {
   type ResolvedChart,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
+import { laneObjectKey } from './conditional-shared-objects.ts';
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import { normalizeChannel, type BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '../playable-notes.ts';
@@ -198,22 +199,22 @@ export function collectRealtimeAudioTriggers(
 /**
  * Adds the play-lane triggers of `shadowedNotes` to `target` (kept sorted by time). Notes are matched to triggers by
  * channel, position and value rather than by identity, because a host-prepared chart may come from another resolution
- * of the same chart than the one the engine collects triggers from.
+ * of the same chart than the one the engine collects triggers from. Returns the triggers added.
  */
 export function appendShadowedNoteTriggers(
   target: Array<TimedSampleTrigger & RealtimeAudioTrigger>,
   resolved: ResolvedChart,
   shadowedNotes: readonly TimedPlayableNote[] | undefined,
-): void {
+): ReadonlySet<TimedSampleTrigger> {
+  const added = new Set<TimedSampleTrigger>();
   if (!shadowedNotes || shadowedNotes.length === 0) {
-    return;
+    return added;
   }
   const pendingByKey = new Map<string, number>();
   for (const note of shadowedNotes) {
     const key = createEventMatchKey(note.event);
     pendingByKey.set(key, (pendingByKey.get(key) ?? 0) + 1);
   }
-  let appended = false;
   for (const trigger of collectRealtimeAudioTriggers(resolved, isPlayLaneSoundChannel)) {
     const key = createEventMatchKey(trigger.event);
     const pending = pendingByKey.get(key) ?? 0;
@@ -222,13 +223,17 @@ export function appendShadowedNoteTriggers(
     }
     pendingByKey.set(key, pending - 1);
     target.push(trigger);
-    appended = true;
+    added.add(trigger);
   }
-  if (appended) {
+  if (added.size > 0) {
     target.sort((left, right) => left.seconds - right.seconds);
   }
+  return added;
 }
 
 function createEventMatchKey(event: BeMusicEvent): string {
-  return `${normalizeChannel(event.channel)}:${event.measure}:${event.position[0]}/${event.position[1]}:${event.value}`;
+  const { channel, measure, position, value, conditional: tag } = event;
+  // An object a `#CONDITIONAL` branch replaces is a note in the other branches.
+  if (tag !== undefined) return `${tag.block}/${tag.branch}/${laneObjectKey(event)}`;
+  return `${normalizeChannel(channel)}:${measure}:${position[0]}/${position[1]}:${value}`;
 }

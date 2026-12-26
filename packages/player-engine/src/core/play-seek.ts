@@ -147,7 +147,7 @@ export function applySeek(
     session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
       if (
         firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
-        isConditionalSoundPlayed(session.conditional, sound.event.conditional, sound.seconds)
+        isConditionalSoundPlayed(session.conditional, sound.event, sound.seconds)
       )
         audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
     });

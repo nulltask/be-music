@@ -277,6 +277,7 @@ The other notes are not judged, drawn, or counted in `summary.total`. For BMS, t
 For bmson, one judged note holds all constituent source events in `soundEvents`, including the representative `event`. Every slice sounds on that note's press, including early/late input, lane fallback and replay; a missed note sounds none. AUTO schedules all constituent slices at chart time. Only notes with the same length as the first sound channel's note layer onto it. A note of another length, including a tap stacked on a long note, is dropped with its sound, as beatoraja does ([BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306), which logs a warning); the chart still loads.
 The resolved chart returns the remaining source notes as `shadowedNotes` for inspection (`extractTimedNotes` too); a bmson host must not schedule them as BGM.
 Landmines and invisible notes are not collapsed.
+With `#CONDITIONAL` blocks, the notes of the branches taken count as lines of the chart: which note a place holds is settled at each choice ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#conditional)).
 
 ### Landmines
 

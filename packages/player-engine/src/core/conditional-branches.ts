@@ -9,6 +9,16 @@ import {
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
 import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import {
+  LANE_OBJECT_LISTS,
+  chartPosition,
+  collectSharedObjects,
+  findMeetingBlocks,
+  isLaneObject,
+  laneObjectKey,
+  selectContestedObjects,
+  type LaneObject,
+} from './conditional-shared-objects.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
 /*
@@ -17,22 +27,33 @@ import { withChartOverrides } from './resolved-chart-overrides.ts';
  * count, and the notes of the other branches are added to it as alternatives that wait until their block picks them.
  */
 
-// The extra empty branch keeps an inactive subtree out of the default count and replay layout.
-export function baselineBranch(blocks: readonly BMSConditionalBlock[], index: number): number | undefined {
-  const block = blocks[index];
-  if (!block) return undefined;
+/**
+ * The branch `block` takes when no condition holds: its `#DEFAULT`, or without one the empty branch past its last, as an
+ * `#IF` that does not hold plays nothing.
+ */
+function defaultBranchOf(block: BMSConditionalBlock): number {
+  return findConditionalDefaultBranch(block) ?? block.branches.length;
+}
+
+/** A branch `block` never takes: past the empty one that stands for a missing `#DEFAULT` and for a closed block. */
+export function unpickedBranch(block: { readonly branches: readonly unknown[] }): number {
+  return block.branches.length + 1;
+}
+
+/**
+ * The branch block `index` is counted and started on. The empty branch past its last keeps a block inside a branch that
+ * is not the default out of the default count and replay layout.
+ */
+export function baselineBranch(blocks: readonly BMSConditionalBlock[], index: number): number {
+  const block = blocks[index]!;
   let parent = block.parent;
   while (parent) {
-    if (
-      parent.block >= index ||
-      !blocks[parent.block] ||
-      findConditionalDefaultBranch(blocks[parent.block]!) !== parent.branch
-    )
+    if (parent.block >= index || !blocks[parent.block] || defaultBranchOf(blocks[parent.block]!) !== parent.branch)
       return block.branches.length;
     index = parent.block;
     parent = blocks[index]!.parent;
   }
-  return findConditionalDefaultBranch(block);
+  return defaultBranchOf(block);
 }
 
 /** Whether `event` belongs to a branch of a `#CONDITIONAL` block other than its default: an alternative. */
@@ -53,7 +74,7 @@ export function isConditionalAlternative(
 export function resolveConditionalBranches(
   blocks: readonly BMSConditionalBlock[] | undefined,
   selections: readonly (number | undefined)[] = [],
-): readonly (number | undefined)[] {
+): readonly number[] {
   return blocks?.map((_, index) => selections[index] ?? baselineBranch(blocks, index)) ?? [];
 }
 
@@ -95,10 +116,6 @@ interface TimingInterval {
   until: number;
 }
 
-function position(event: BeMusicEvent): number {
-  return event.measure + event.position[0] / event.position[1];
-}
-
 /**
  * The BPM `timing` arrives at `beat` with. A change at `beat` itself does not count: at a block it can belong to a branch
  * the play does not take, and then the BPM from before the block goes on.
@@ -125,7 +142,7 @@ function timingIntervals(
   for (const event of all.events) {
     if (!event.conditional) continue;
     const block = event.conditional.block;
-    const at = position(event);
+    const at = chartPosition(event);
     if (at >= (blocks[block + 1]?.measure ?? Infinity)) return undefined;
     if (!['03', '08', '09'].includes(event.channel)) continue;
     starts.set(block, Math.min(at, starts.get(block) ?? Infinity));
@@ -133,8 +150,7 @@ function timingIntervals(
   const intervals: TimingInterval[] = [];
   for (const [block, after] of starts) {
     const current = blocks[block]!;
-    const fallback = findConditionalDefaultBranch(current);
-    if (fallback === undefined) return [];
+    const fallback = defaultBranchOf(current);
     const until = blocks[block + 1]?.measure ?? Infinity;
     if (Number.isFinite(until)) {
       const measure = Math.floor(until);
@@ -172,7 +188,8 @@ function crossesInterval(
         if (endBeat === undefined) return false;
         // The branch that changes the tempo resolves its own long notes on its clock.
         return starts.some(
-          ({ block, after, beat }) => event.conditional?.block !== block && position(event) <= after && endBeat > beat,
+          ({ block, after, beat }) =>
+            event.conditional?.block !== block && chartPosition(event) <= after && endBeat > beat,
         );
       }),
     );
@@ -216,9 +233,11 @@ function collectConditionalChanges(
         });
         const tag = event.conditional;
         if (tag) return [on(change, timings.get(tag.block)?.get(tag.branch) ?? resolved.timing)];
-        const interval = intervals.find((range) => position(event) > range.after && position(event) < range.until);
+        const interval = intervals.find(
+          (range) => chartPosition(event) > range.after && chartPosition(event) < range.until,
+        );
         if (!interval) return [on(change, resolved.timing)];
-        const fallback = findConditionalDefaultBranch(all.bms.conditionalBlocks![interval.block]!)!;
+        const fallback = defaultBranchOf(all.bms.conditionalBlocks![interval.block]!);
         return [[fallback, resolved.timing] as const, ...(timings.get(interval.block) ?? [])].map(([branch, timing]) =>
           on(tagInterval(change, interval, branch), timing),
         );
@@ -231,32 +250,96 @@ function collectConditionalChanges(
 
 function tagInterval<T extends { event: BeMusicEvent }>(item: T, interval: TimingInterval, branch: number): T {
   const { event } = item;
-  if (event.conditional || position(event) <= interval.after || position(event) >= interval.until) return item;
+  if (event.conditional || chartPosition(event) <= interval.after || chartPosition(event) >= interval.until)
+    return item;
   return { ...item, event: { ...event, conditional: { block: interval.block, branch } } };
+}
+
+/** What {@link addConditionalAlternatives} makes of a chart. */
+export interface ConditionalAlternatives {
+  readonly chart: ResolvedChart;
+  /** The chart of every branch, when a play has to follow its branches on a live clock. */
+  readonly carry?: BeMusicJSON | undefined;
+  /** Whether the play settles its notes at each choice: their tags do not tell all of what the branches do to them. */
+  readonly settles?: boolean;
+  readonly timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>> | undefined;
+  readonly changes?: ConditionalChanges | undefined;
 }
 
 /**
  * Adds the notes, mines, invisible objects and BGM of `all`'s alternative branches to `resolved` (the chart of its
  * default content). Each alternative is resolved on the chart its branch makes in place of its block's default, with
- * the other blocks at their defaults, so its long notes pair and its notes stack as they would were it the default.
+ * the other blocks at their defaults, so its long notes pair and its notes stack as they would were it the default. A
+ * note outside a block that its branches change is there once for each branch, tagged with it.
  */
 export function addConditionalAlternatives(
   resolved: ResolvedChart,
   all: BeMusicJSON,
   options: ResolveChartOptions,
   useLiveClock = false,
-): {
-  chart: ResolvedChart;
-  carry?: BeMusicJSON;
-  timings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
-  changes?: ConditionalChanges;
-} {
+): ConditionalAlternatives {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return { chart: resolved };
-  const cache = new Map<string, ResolvedChart>();
-  const resolveAlternative = (block: number, branch: number) => {
-    const key = block + '/' + branch;
-    const cached = cache.get(key);
+  const resolveAlternative = createAlternativeResolver(resolved, all, blocks, options);
+  const intervalsForChart = timingIntervals(all, blocks, resolved, resolveAlternative);
+  const dynamicOptions = all.events.some(
+    (event) => event.channel === 'A6' && (event.conditional || intervalsForChart?.length),
+  );
+  const liveScroll = useLiveClock && all.events.some((event) => event.conditional && event.channel === 'SC');
+  const plan =
+    dynamicOptions || liveScroll || (useLiveClock && intervalsForChart?.length) ? undefined : intervalsForChart;
+  const collect = (intervals: readonly TimingInterval[] | undefined) =>
+    collectAlternatives(resolved, all, blocks, intervals, resolveAlternative);
+  const meeting = findMeetingBlocks(all);
+  let alternatives = collect(meeting.length > 0 ? undefined : plan);
+  const settles = meeting.length > 0 || alternatives.settles;
+  // The notes a play settles follow a live clock, so no branch comes timed on its own.
+  if (alternatives.settles && meeting.length === 0 && plan !== undefined) alternatives = collect(undefined);
+  if (settles && blocks.length > 1) addUnmetObjects(alternatives.lists, meeting, all, blocks, resolved, options);
+  const intervals = settles ? undefined : plan;
+  const { lists, timings } = alternatives;
+  const changes = collectConditionalChanges(all, resolved, options, intervals ?? [], timings);
+  const carry = intervals === undefined ? all : undefined;
+  if (!alternatives.added) return { chart: resolved, carry, changes };
+  const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
+    (!intervals?.length ? 0 : left.seconds - right.seconds) ||
+    left.beat - right.beat ||
+    (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
+  const { sampleTriggers, ...notes } = lists;
+  for (const list of Object.values(notes)) list.sort(byTime);
+  sampleTriggers.sort((left, right) => left.seconds - right.seconds);
+  return {
+    carry,
+    settles,
+    changes,
+    timings: timings.size ? timings : undefined,
+    chart: withChartOverrides(resolved, lists),
+  };
+}
+
+/** Resolves the chart a branch makes in place of its block's default, with the other blocks at their defaults. */
+type AlternativeResolver = {
+  (block: number, branch: number): ResolvedChart;
+  /** Lets go of the charts of the branches of `block`. */
+  forget: (block: number) => void;
+};
+
+function createAlternativeResolver(
+  resolved: ResolvedChart,
+  all: BeMusicJSON,
+  blocks: readonly BMSConditionalBlock[],
+  options: ResolveChartOptions,
+): AlternativeResolver {
+  const filled = new Set<string>();
+  for (const { conditional: tag } of all.events) if (tag) filled.add(tag.block + '/' + tag.branch);
+  // Every branch without an object makes the same chart.
+  const cache = new Map<number, Map<number, ResolvedChart>>();
+  const resolve = (block: number, branch: number): ResolvedChart => {
+    const charts = cache.get(block) ?? new Map<number, ResolvedChart>();
+    cache.set(block, charts);
+    const nests = blocks.some(({ parent }) => parent?.block === block);
+    const slot = nests || filled.has(block + '/' + branch) ? branch : -1;
+    const cached = charts.get(slot);
     if (cached) return cached;
     // Resolve on the path to this branch, so a sibling's default cannot shadow the same lane.
     const path = new Map([[block, branch]]);
@@ -269,102 +352,207 @@ export function addConditionalAlternatives(
     for (const [index, current] of blocks.entries()) {
       const owner = current.parent;
       choices.push(
-        owner && choices[owner.block] !== owner.branch
-          ? undefined
-          : (path.get(index) ?? findConditionalDefaultBranch(current)),
+        owner && choices[owner.block] !== owner.branch ? undefined : (path.get(index) ?? defaultBranchOf(current)),
       );
     }
     const events = all.events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch);
     const chart = resolveChart({ ...all, measures: resolved.source.measures, events }, options);
-    cache.set(key, chart);
+    charts.set(slot, chart);
     return chart;
   };
-  const intervalsForChart = timingIntervals(all, blocks, resolved, resolveAlternative);
-  const dynamicOptions = all.events.some(
-    (event) => event.channel === 'A6' && (event.conditional || intervalsForChart?.length),
-  );
-  const liveScroll = useLiveClock && all.events.some((event) => event.conditional && event.channel === 'SC');
-  const plan =
-    dynamicOptions || liveScroll || (useLiveClock && intervalsForChart?.length) ? undefined : intervalsForChart;
-  const carry = plan === undefined ? all : undefined;
-  const intervals = plan ?? [];
-  const timings = new Map<number, Map<number, ResolvedChart['timing']>>();
-  const defaults = <T extends { event: BeMusicEvent }>(items: readonly T[]): T[] =>
-    items.map((item) => {
-      const interval = intervals.find(
-        (range) => position(item.event) > range.after && position(item.event) < range.until,
-      );
-      return interval ? tagInterval(item, interval, findConditionalDefaultBranch(blocks[interval.block]!)!) : item;
-    });
-  const notes: ResolvedNote[] = defaults(resolved.notes);
-  const mines: ResolvedNote[] = defaults(resolved.mines);
-  const potions: ResolvedNote[] = defaults(resolved.potions);
-  const invisibleNotes: ResolvedNote[] = defaults(resolved.invisibleNotes);
-  const dummyNotes: ResolvedNote[] = defaults(resolved.dummyNotes);
-  const shadowedNotes: ResolvedNote[] = defaults(resolved.shadowedNotes);
-  const sampleTriggers: TimedSampleTrigger[] = defaults(resolved.sampleTriggers);
-  let added = false;
-  for (let block = 0; block < blocks.length; block += 1) {
-    const defaultBranch = baselineBranch(blocks, block);
-    for (let branch = 0; branch < blocks[block]!.branches.length; branch += 1) {
-      if (branch === defaultBranch) continue;
+  return Object.assign(resolve, { forget: (block: number) => void cache.delete(block) });
+}
 
-      const isAlternative = (event: BeMusicEvent): boolean =>
-        event.conditional?.block === block && event.conditional.branch === branch;
-      const interval = intervals.find((range) => range.block === block);
-      if (!interval && !all.events.some(isAlternative)) continue;
-      const alternative = resolveAlternative(block, branch);
-      cache.delete(block + '/' + branch);
+type LaneObjects = {
+  notes: ResolvedNote[];
+  mines: ResolvedNote[];
+  potions: ResolvedNote[];
+  invisibleNotes: ResolvedNote[];
+  dummyNotes: ResolvedNote[];
+  shadowedNotes: ResolvedNote[];
+  sampleTriggers: TimedSampleTrigger[];
+};
+
+/**
+ * The objects of the default chart and of every other branch, tagged with the branch they are played in. On the clocks
+ * of the branches (`intervals`), or on the default one when a play follows its branches on a live clock.
+ */
+function collectAlternatives(
+  resolved: ResolvedChart,
+  all: BeMusicJSON,
+  blocks: readonly BMSConditionalBlock[],
+  intervals: readonly TimingInterval[] | undefined,
+  resolveAlternative: AlternativeResolver,
+): {
+  lists: LaneObjects;
+  timings: Map<number, Map<number, ResolvedChart['timing']>>;
+  added: boolean;
+  settles: boolean;
+} {
+  const shared = collectSharedObjects(resolved, blocks);
+  const timings = new Map<number, Map<number, ResolvedChart['timing']>>();
+  const added = Object.fromEntries(LANE_OBJECT_LISTS.map((list) => [list, []])) as unknown as LaneObjects;
+  let adds = false;
+  let crossesClock = false;
+  const intervalOf = (event: BeMusicEvent): TimingInterval | undefined =>
+    event.conditional
+      ? undefined
+      : intervals?.find((range) => chartPosition(event) > range.after && chartPosition(event) < range.until);
+  for (let block = 0; block < blocks.length; block += 1) {
+    const own = all.events.filter((event) => event.conditional?.block === block);
+    const interval = intervals?.find((range) => range.block === block);
+    const defaultBranch = baselineBranch(blocks, block);
+    const onLanes = own.some(isLaneObject);
+    const alternatives = blocks[block]!.branches.flatMap((_, branch) =>
+      branch !== defaultBranch &&
+      (interval !== undefined || onLanes || own.some(({ conditional }) => conditional!.branch === branch))
+        ? [{ branch, chart: resolveAlternative(block, branch) }]
+        : [],
+    );
+    if (onLanes) for (const { chart } of alternatives) shared.compare(block, chart);
+    for (const { branch, chart } of alternatives) {
       if (interval) {
         const choices = timings.get(block) ?? new Map<number, ResolvedChart['timing']>();
-        choices.set(branch, alternative.timing);
+        choices.set(branch, chart.timing);
         timings.set(block, choices);
       }
-      const pick = <Item extends { event: BeMusicEvent }>(items: ReadonlyArray<Item>, into: Item[]): void => {
-        for (const item of items) {
-          const candidate = !interval ? item : tagInterval(item, interval, branch);
-          if (!isAlternative(candidate.event)) continue;
-          if (!carry) {
-            into.push(candidate);
-            continue;
-          }
-          // Keep all candidates in beat order on one clock until the first choice.
-          const endBeat = 'endBeat' in candidate ? candidate.endBeat : undefined;
-          into.push({
-            ...candidate,
-            seconds: resolved.timing.eventToSeconds(candidate.event),
-            ...(typeof endBeat === 'number' ? { endSeconds: resolved.timing.beatToSeconds(endBeat) } : {}),
-          });
+      for (const list of LANE_OBJECT_LISTS) {
+        const into: LaneObject[] = added[list];
+        for (const item of chart[list]) {
+          const { event } = item;
+          const isDecided = shared.isDecidedBy(block, list, item);
+          const clock = intervalOf(event);
+          const isOwn = event.conditional?.block === block && event.conditional.branch === branch;
+          if (!isOwn && !isDecided && clock?.block !== block) continue;
+          if (isDecided && clock !== undefined && clock.block !== block) crossesClock = true;
+          const tagged = isOwn ? item : { ...item, event: { ...event, conditional: { block, branch } } };
+          into.push(intervals === undefined ? onDefaultClock(tagged, resolved.timing) : tagged);
         }
-      };
-      pick(alternative.notes, notes);
-      pick(alternative.mines, mines);
-      pick(alternative.potions, potions);
-      pick(alternative.invisibleNotes, invisibleNotes);
-      pick(alternative.dummyNotes, dummyNotes);
-      pick(alternative.shadowedNotes, shadowedNotes);
-      pick(alternative.sampleTriggers, sampleTriggers);
-      added = true;
+      }
+      adds = true;
+    }
+    resolveAlternative.forget(block);
+  }
+  const lists = Object.fromEntries(
+    LANE_OBJECT_LISTS.map((list) => {
+      const standing = (resolved[list] as readonly LaneObject[]).map((item) => {
+        const { event } = item;
+        if (event.conditional) return item;
+        const block = shared.decidingBlock(list, item);
+        const clock = intervalOf(event);
+        if (block !== undefined && clock !== undefined && clock.block !== block) crossesClock = true;
+        const owner = block ?? clock?.block;
+        if (owner === undefined) return item;
+        return { ...item, event: { ...event, conditional: { block: owner, branch: baselineBranch(blocks, owner) } } };
+      });
+      return [list, [...standing, ...added[list]]];
+    }),
+  ) as unknown as LaneObjects;
+  return { lists, timings, added: adds, settles: shared.settles || crossesClock };
+}
+
+/** `item` on the default clock: a play keeps every candidate in beat order on one clock until its first choice. */
+function onDefaultClock<Item extends LaneObject>(item: Item, timing: ResolvedChart['timing']): Item {
+  const endBeat = 'endBeat' in item ? item.endBeat : undefined;
+  return {
+    ...item,
+    seconds: timing.eventToSeconds(item.event),
+    ...(typeof endBeat === 'number' ? { endSeconds: timing.beatToSeconds(endBeat) } : {}),
+  };
+}
+
+/**
+ * Adds the objects, or the kinds of them, that no chart with one branch switched has: they lose their place to a
+ * `#DEFAULT` object of another block, or are a long note only where several `meeting` blocks leave their defaults.
+ * They wait for the play to settle its notes, tagged with a branch no block takes.
+ */
+function addUnmetObjects(
+  lists: LaneObjects,
+  meeting: ReadonlyArray<readonly [number, number]>,
+  all: BeMusicJSON,
+  blocks: readonly BMSConditionalBlock[],
+  resolved: ResolvedChart,
+  options: ResolveChartOptions,
+): void {
+  const objects = selectContestedObjects(all);
+  if (objects.length === 0) return;
+  const kindOf = (item: LaneObject): string =>
+    `${laneObjectKey(item.event)}/${'kind' in item ? `${item.kind}/${item.endBeat !== undefined}` : ''}`;
+  const known = new Map(LANE_OBJECT_LISTS.map((list) => [list, new Set(lists[list].map(kindOf))]));
+  const first = Math.min(...blocks.map(({ measure }) => measure));
+  const tags = new Map<string, BeMusicConditionalTag>();
+  for (const event of objects)
+    if (event.conditional) tags.set(`${event.conditional.block}/${event.conditional.branch}`, event.conditional);
+  // An added note brings its sound with it, also where another version of the object has one.
+  const sounded = new Set<string>();
+  const single = [...tags.values()];
+  for (const together of [[], ...single.map((tag) => [tag]), ...combineMeetingBranches(blocks, single, meeting)]) {
+    const path = new Set<string>();
+    for (const tag of together)
+      for (let at: BeMusicConditionalTag | undefined = tag; at !== undefined; at = blocks[at.block]?.parent)
+        path.add(`${at.block}/${at.branch}`);
+    // The tempo does not matter: the objects go on the default clock.
+    const events = objects.filter(({ conditional: tag }) => !tag || path.has(`${tag.block}/${tag.branch}`));
+    const chart = resolveChart({ ...all, measures: resolved.source.measures, events }, options);
+    const unmet = new Set<string>();
+    for (const list of LANE_OBJECT_LISTS) {
+      const into: LaneObject[] = lists[list];
+      for (const item of chart[list]) {
+        const { event } = item;
+        const kind = kindOf(item);
+        const key = `${laneObjectKey(event)}/${event.conditional?.block}`;
+        const sounds = list === 'sampleTriggers' && unmet.has(key) && !sounded.has(key);
+        if (chartPosition(event) < first || (known.get(list)!.has(kind) && !sounds)) continue;
+        known.get(list)!.add(kind);
+        (list === 'sampleTriggers' ? sounded : unmet).add(key);
+        const block = event.conditional?.block ?? 0;
+        const conditional = { block, branch: unpickedBranch(blocks[block]!) };
+        into.push(onDefaultClock({ ...item, event: { ...event, conditional } }, resolved.timing));
+      }
     }
   }
-  const changes = collectConditionalChanges(all, resolved, options, intervals, timings);
-  if (!added) return { chart: resolved, carry, changes };
-  const byTime = (left: ResolvedNote, right: ResolvedNote): number =>
-    (!intervals.length ? 0 : left.seconds - right.seconds) ||
-    left.beat - right.beat ||
-    (left.channel < right.channel ? -1 : left.channel > right.channel ? 1 : 0);
-  return {
-    carry,
-    changes,
-    timings: timings.size ? timings : undefined,
-    chart: withChartOverrides(resolved, {
-      notes: notes.sort(byTime),
-      mines: mines.sort(byTime),
-      potions: potions.sort(byTime),
-      invisibleNotes: invisibleNotes.sort(byTime),
-      dummyNotes: dummyNotes.sort(byTime),
-      shadowedNotes: shadowedNotes.sort(byTime),
-      sampleTriggers: sampleTriggers.sort((left, right) => left.seconds - right.seconds),
-    }),
+}
+
+/** Beyond this many ways for blocks that meet to take their branches, each two of them are looked at alone. */
+const MAX_TOGETHER = 256;
+
+/** The branches to look at together: every way each group of blocks that meet can take theirs. */
+function combineMeetingBranches(
+  blocks: readonly BMSConditionalBlock[],
+  tags: readonly BeMusicConditionalTag[],
+  meeting: ReadonlyArray<readonly [number, number]>,
+): BeMusicConditionalTag[][] {
+  const groups: Array<Set<number>> = [];
+  for (const pair of meeting) {
+    const joined = groups.filter((group) => pair.some((block) => group.has(block)));
+    for (const group of joined) groups.splice(groups.indexOf(group), 1);
+    groups.push(new Set([...pair, ...joined.flatMap((group) => [...group])]));
+  }
+  const waysOf = (group: ReadonlySet<number>): BeMusicConditionalTag[][] => {
+    let ways: BeMusicConditionalTag[][] = [[]];
+    // A block comes after the one it is nested in.
+    for (const block of [...group].sort((left, right) => left - right)) {
+      const { branches, parent } = blocks[block]!;
+      const full = new Set([
+        ...tags.filter((tag) => tag.block === block).map(({ branch }) => branch),
+        ...[...group].map((other) => blocks[other]!.parent).flatMap((tag) => (tag?.block === block ? tag.branch : [])),
+      ]);
+      const options = [...full].map((branch) => [{ block, branch }]);
+      const canBeEmpty = full.size < branches.length || findConditionalDefaultBranch(blocks[block]!) === undefined;
+      ways = ways.flatMap((way) => {
+        const isReached =
+          parent === undefined ||
+          !group.has(parent.block) ||
+          way.some((tag) => tag.block === parent.block && tag.branch === parent.branch);
+        return isReached ? [...(canBeEmpty ? [[]] : []), ...options].map((tag) => [...way, ...tag]) : [way];
+      });
+    }
+    return ways;
   };
+  return groups.flatMap((group) => {
+    const ways = waysOf(group);
+    return ways.length <= MAX_TOGETHER
+      ? ways
+      : meeting.filter(([block]) => group.has(block)).flatMap((pair) => waysOf(new Set(pair)));
+  });
 }
