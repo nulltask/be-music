@@ -680,18 +680,23 @@ export function startWaiting(
 ): WaitedPress {
   emit({ kind: 'record-wait' });
   return {
-    sounded: playLaneSound(state, channels, judgeSec, nowSec, emit),
+    sounded: playLaneSound(state, channels, judgeSec, nowSec, emit, true),
     emptyPoor: findEmptyPoorPress(state, ownChannels, judgeSec),
   };
 }
 
-/** Plays the lane keysound of a press that judges no note, and returns the note it is the sound of. */
+/**
+ * Plays the lane keysound of a press that judges no note, and returns the note it is the sound of. The notes of a
+ * `#CONDITIONAL` branch not in play are not on the lane; a press that waits for a block (`waits`) also finds those the
+ * block can still bring in.
+ */
 export function playLaneSound(
   state: JudgeCoreState,
   judgedChannels: ReadonlySet<string>,
   judgeSec: number,
   nowSec: number,
   emit: JudgeCoreEffectSink,
+  waits = false,
 ): TimedPlayableNote | undefined {
   const { config } = state;
   const fallback =
@@ -702,6 +707,7 @@ export function playLaneSound(
           judgedChannels,
           judgeSec,
           maxJudgeEarlyReachSeconds(config, judgeSec),
+          (note) => note.conditionalHidden !== true || (waits && awaitsBranch(state, note)),
         );
   if (fallback) {
     for (const event of fallback.soundEvents ?? [fallback.event])
