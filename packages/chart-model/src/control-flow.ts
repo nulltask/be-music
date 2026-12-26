@@ -117,6 +117,7 @@ export function evaluateControlFlow(source: ControlFlowSource, draws: RandomDraw
 
 /** The `#CONDITIONAL` blocks a control flow reaches under some draws, and the object lines of each of their branches. */
 export interface ConditionalBranchLines {
+  /** In the order a play reaches them: by position, those at one position in file order. */
   readonly blocks: BMSConditionalBlock[];
   /** In file order, with the index of the block in `blocks` and of the branch in its `branches`. */
   readonly lines: Array<{ entry: BMSControlFlowObjectEntry; block: number; branch: number }>;
@@ -197,18 +198,23 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
     );
   }
   alignBlockPositions(blocks, lines);
-  if (blocks.some((block) => block.parent)) {
-    // Siblings in separate branches can appear in either time order. Stable ties keep parents first.
-    const order = blocks.map((_, i) => i).sort((a, b) => blocks[a]!.measure - blocks[b]!.measure);
-    const index: number[] = [];
-    order.forEach((old, i) => {
-      index[old] = i;
-    });
-    for (const { parent } of blocks) if (parent) parent.block = index[parent.block]!;
-    for (const line of lines) line.block = index[line.block]!;
-    return { blocks: order.map((i) => blocks[i]!), lines };
-  }
-  return { blocks, lines };
+  return orderBlocksByTime(blocks, lines);
+}
+
+/**
+ * Lists the blocks in the order a play reaches them, whatever order the file has them in, as object lines are read. The
+ * sort is stable: blocks at one position keep the order of the file, and a parent, which is never behind a block nested
+ * in it, stays ahead of it.
+ */
+function orderBlocksByTime(
+  blocks: BMSConditionalBlock[],
+  lines: ConditionalBranchLines['lines'],
+): ConditionalBranchLines {
+  const order = blocks.map((_, index) => index).sort((left, right) => blocks[left]!.measure - blocks[right]!.measure);
+  const placeOf = new Map(order.map((from, to) => [from, to]));
+  for (const { parent } of blocks) if (parent) parent.block = placeOf.get(parent.block)!;
+  for (const line of lines) line.block = placeOf.get(line.block)!;
+  return { blocks: order.map((from) => blocks[from]!), lines };
 }
 
 /** How far past the objects it means a block's position can be, in measures: the error of six decimal places. */
