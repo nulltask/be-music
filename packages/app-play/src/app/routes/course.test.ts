@@ -229,7 +229,12 @@ describe('CourseRoute: starting a course', () => {
     expect(decideSong).toMatchObject({ id: 'a', title: 'Dan' });
     expect(decideSong).not.toHaveProperty('subtitle');
     expect(overrides).toEqual({});
-    expect(h.decided().course).toMatchObject({ title: 'Dan', stageIndex: 0, stages: [{}, {}] });
+    // A beatoraja skin shows the first stage's subtitle, which it reads off the course.
+    expect(h.decided().course).toMatchObject({
+      title: 'Dan',
+      stageIndex: 0,
+      stages: [{ subtitle: 'a [ANOTHER]' }, {}],
+    });
     expect(h.deps.playChart).not.toHaveBeenCalled();
 
     await h.decided().start();
