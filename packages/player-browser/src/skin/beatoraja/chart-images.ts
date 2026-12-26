@@ -19,7 +19,7 @@ import { loadTextureFromBytes } from '../lr2/textures.ts';
 
 const log = logger('beatoraja-tex');
 
-/** A chart's images, decoded; an image the chart lacks, or one that would not decode, is left out. */
+/** A chart's images, decoded; an image the chart lacks, or one that cannot be read or decoded, is left out. */
 export interface BeatorajaChartImages {
   stageFile?: Texture;
   backBMP?: Texture;
@@ -58,7 +58,8 @@ export function resolveBeatorajaChartImage(
  */
 /**
  * Decodes one of a chart's images (`#STAGEFILE`, `#BACKBMP`, `#BANNER`) from `source`: next to the chart (a leading
- * slash dropped), then at the source's root. A missing or malformed image is `undefined`.
+ * slash dropped), then at the source's root. A missing or malformed image is `undefined`, and so is one that is listed
+ * but cannot be read (a Bemuse server answers 404 for an image its chart names).
  */
 export async function loadBeatorajaChartImage(
   chartPath: string,
@@ -72,12 +73,12 @@ export async function loadBeatorajaChartImage(
   for (const candidate of candidates) {
     const entry = source.files.get(candidate);
     if (entry === undefined) continue;
-    const bytes = await loadAssetBytes(entry);
-    if (bytes === undefined) continue;
     try {
+      const bytes = await loadAssetBytes(entry);
+      if (bytes === undefined) continue;
       return await loadTextureFromBytes(candidate, bytes);
     } catch (error) {
-      log.info('chart image decode failed', { path: candidate, error });
+      log.info('chart image load failed', { path: candidate, error });
       return undefined;
     }
   }

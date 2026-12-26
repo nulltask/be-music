@@ -37,7 +37,6 @@ import { gaugePickType, type GaugeType } from '@be-music/player-engine/ruleset';
 import type { CourseView, PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
-import { loadAssetBytes, resolveChartImageAsset } from '../../collection/collection.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
@@ -55,9 +54,10 @@ import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import {
   collectPlaySkinTexturePaths,
   listPlaySkinTextures,
+  loadLR2ChartImage,
   LR2_SOLID_TEXTURES,
 } from '../../skin/lr2/scene-textures.ts';
-import { loadSkinAssetTexture, loadTextureFromBytes } from '../../skin/lr2/textures.ts';
+import { loadSkinAssetTexture } from '../../skin/lr2/textures.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
 import { PlayLayers } from '../shared/play-layers.ts';
 import type { PlayChrome, PlayfieldRuntime } from '../shared/playfield/context.ts';
@@ -963,7 +963,8 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
 
   /**
    * The chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER` under LR2's special paths, for skin elements on `gr=100/101/102`.
-   * A chart without one (or one that fails to decode) leaves the skin's "absent" branch (ops 190 / 192 / 194) to draw.
+   * A chart without one (or one that cannot be read or decoded) leaves the skin's "absent" branch (ops 190 / 192 / 194)
+   * to draw.
    */
   private async loadChartGraphics(): Promise<void> {
     const chartEntry = this.play.chart;
@@ -985,20 +986,13 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     if (meta.banner) candidates.push({ key: LR2_SPECIAL_GRAPHIC.BANNER, assetPath: meta.banner });
     await Promise.all(
       candidates.map(async ({ key, assetPath }) => {
-        // The chart's files are read on demand; the image-aware lookup finds a `.bmp` declared but bundled as `.png`.
-        const bytes = await loadAssetBytes(resolveChartImageAsset(source, chartEntry.chartPath, assetPath));
-        if (!bytes) return;
-        try {
-          const texture = await loadTextureFromBytes(assetPath, bytes);
-          if (!texture) return;
-          if (this.isGone()) {
-            this.releaseUnownedTexture(key, texture);
-            return;
-          }
-          this.textures.set(key, texture);
-        } catch {
-          // A decode failure leaves the skin's "asset absent" branch to draw.
+        const texture = await loadLR2ChartImage(source, chartEntry.chartPath, assetPath);
+        if (!texture) return;
+        if (this.isGone()) {
+          this.releaseUnownedTexture(key, texture);
+          return;
         }
+        this.textures.set(key, texture);
       }),
     );
   }

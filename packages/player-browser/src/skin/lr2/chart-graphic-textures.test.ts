@@ -13,7 +13,7 @@ vi.mock('./textures.ts', async (importOriginal) => ({
   loadTextureFromBytes: mocks.loadTextureFromBytes,
 }));
 
-const { LR2ChartGraphicTextureStore } = await import('./scene-textures.ts');
+const { LR2ChartGraphicTextureStore, loadLR2ChartImage } = await import('./scene-textures.ts');
 
 const SOURCE: BrowserAssetSource = {
   id: 'src',
@@ -94,5 +94,29 @@ describe('LR2ChartGraphicTextureStore', () => {
     await vi.waitFor(() => expect(draw(names[1]!)).toBeDefined());
     store.dispose();
     expect(new Set(destroyed)).toEqual(new Set(names));
+  });
+});
+
+describe('loadLR2ChartImage', () => {
+  beforeEach(() => {
+    mocks.loadTextureFromBytes.mockReset();
+    mocks.loadTextureFromBytes.mockImplementation(async (path: string) => ({ label: path }) as unknown as Texture);
+  });
+
+  test("decodes an image next to the chart, under another extension than the chart's too", async () => {
+    expect((await loadLR2ChartImage(SOURCE, 'track/a.bms', 'banner.png'))?.label).toBe('banner.png');
+    expect(await loadLR2ChartImage(SOURCE, 'track/a.bms', 'banner.bmp')).toBeDefined();
+  });
+
+  test('gives nothing for an image that is missing, unreadable or malformed', async () => {
+    const unreadable = Object.assign(new File([], 'back.png'), {
+      arrayBuffer: () => Promise.reject(new Error('HTTP 404')),
+    });
+    const source = { ...SOURCE, files: new Map([...SOURCE.files, ['track/back.png', unreadable] as const]) };
+    expect(await loadLR2ChartImage(source, 'track/a.bms', 'missing.png')).toBeUndefined();
+    expect(await loadLR2ChartImage(source, 'track/a.bms', 'back.png')).toBeUndefined();
+    expect(mocks.loadTextureFromBytes).not.toHaveBeenCalled();
+    mocks.loadTextureFromBytes.mockRejectedValueOnce(new Error('malformed'));
+    expect(await loadLR2ChartImage(source, 'track/a.bms', 'banner.png')).toBeUndefined();
   });
 });
