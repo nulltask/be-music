@@ -13,3 +13,9 @@ Read and resolve LR2 skins closer to LR2 and OpenLR2, checked against the skins 
 - Keep the canvas a skin was loaded with when a scene reads it again. An HD skin without a `#RESOLUTION` could turn into a 640×480 one in a state that shows few elements, such as 3R's decide screen on a chart without a stage file. The size OpenLR2 reads from an `#INFORMATION` row counts too.
 - Swap every part of a `#FLIPSIDE` skin, and read `#SCRATCHSIDE`, `#NOBGA`, `#SCENETIME` and `#CUSTOMFOLDER`.
 - Leave a theme without a play skin without one. A theme of a decide skin alone was played on that skin, with nothing but notes on the screen.
+- Read a skin with the `#CUSTOMOPTION`, `#CUSTOMFILE` and `#CUSTOMOFFSET` values a player picked (`readLR2SkinWithConfig`, `LR2SkinConfig`), and draw RANDOM afresh each time a scene reads the skin.
+- Show what the player has done and set: the judgments, score, clears and fails of the best record, the totals over every play, the options a chart was cleared with, the volumes (57-59) and the replay save rule (text 81).
+- Show the internet ranking and the rival of a chart, with the rival's lamp beside the player's on the bars.
+- Answer more buttons (13, 14, 19, 76, 77, 83, 90, 200-209 and 331), and say where the pointer holds a slider and what it sets there (`resolveLR2SliderGrip`, `resolveLR2SliderChange`, `resolveLR2ListSlider`).
+- Read `#HELPFILE` (`readLR2HelpFile`) and the bar titles for new charts (`isLR2NewChart`).
+- Read the rest of beatoraja's commands on a skin written for it: the lane covers and LIFT, image sets, number ranges, missed and growing notes, PMS characters, bar labels, trophies and graphs, and its built-in offsets and Judge Detail option.
