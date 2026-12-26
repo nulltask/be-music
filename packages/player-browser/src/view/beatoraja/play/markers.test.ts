@@ -1,6 +1,6 @@
 import { Texture, TextureSource, type Container, type Sprite } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
-import type { BeatorajaImageElement, BeatorajaImageId } from '@be-music/skin-beatoraja';
+import { TIMER_PLAY, TIMER_PREVIEW, type BeatorajaImageElement, type BeatorajaImageId } from '@be-music/skin-beatoraja';
 import { resolveConstantAlpha, resolveConstantVisibility } from '@be-music/player-scene-model';
 import { BeatorajaMarkerLayer } from './markers.ts';
 import { resolveNoteDrawWindow } from '../../../chart/note-draw-window.ts';
@@ -44,9 +44,13 @@ function makeImages(): ReadonlyMap<BeatorajaImageId, BeatorajaImageElement> {
   return map;
 }
 
-/** What a frame draws with: the scene at `nowMs`, with no timer started but those given. */
-function contextAt(nowMs: number, context: Partial<BeatorajaRenderContext> = {}): BeatorajaRenderContext {
-  return { nowMs, activeOps: new Set(), getTimerStart: () => undefined, ...context };
+/** What a frame draws with: a play that started with its scene, at `nowMs`, with no other timer but those given. */
+function contextAt(
+  nowMs: number,
+  context: Partial<BeatorajaRenderContext> = {},
+  timers: Readonly<Record<number, number>> = { [TIMER_PLAY]: 0 },
+): BeatorajaRenderContext {
+  return { nowMs, activeOps: new Set(), getTimerStart: (id) => timers[id], ...context };
 }
 
 /** The bottom edge of a drawn marker, which its bar line stands on. */
@@ -120,6 +124,40 @@ describe('BeatorajaMarkerLayer — barline alignment vs lane bottom (upstream `y
       markers: { group: [1], bpm: [], stop: [], time: [] },
     });
     expect(shownBottoms(layer.container)).toEqual([LANE_BOTTOM_Y_PIXI - 212, LANE_BOTTOM_Y_PIXI - 112]);
+  });
+
+  it('shows the bar lines of the beats in the lane under LIFT, wherever each of them draws', () => {
+    const layer = new BeatorajaMarkerLayer({
+      // katandps_SSSkin's: no `offset`, so LIFT leaves it where it is.
+      group: [{ id: 'section-line', dst: [{ x: 0, y: 100, w: 500, h: 2 }] }],
+      bpm: [],
+      stop: [],
+      time: [],
+      images: makeImages(),
+      textures: fakeTextureCache(),
+      canvasHeight,
+    });
+    // The lane is 900 px high, 600 px once lifted, which holds the beats 0 to 6 at 100 px each.
+    for (const rules of ['lr2', 'beatoraja'] as const) {
+      layer.update({
+        context: contextAt(0),
+        currentBeat: 0,
+        judgementY: 600,
+        laneTopY: 0,
+        pixelsPerBeat: 100,
+        markers: { group: [0, 1, 2, 3, 4, 5, 6, 7, 8], bpm: [], stop: [], time: [] },
+        window: resolveNoteDrawWindow({
+          rules,
+          currentBeat: 0,
+          nowSeconds: 0,
+          laneBeats: 6,
+          overscanBeats: 0,
+          stageBottomY: canvasHeight,
+        }),
+        secondsAt: (beat) => beat,
+      });
+      expect(shownBottoms(layer.container)).toEqual([900, 800, 700, 600, 500, 400, 300]);
+    }
   });
 
   it('barline at upcoming beat scrolls upward by `(beat - currentBeat) * pixelsPerBeat` plus the lane offset', () => {
@@ -210,9 +248,10 @@ describe('BeatorajaMarkerLayer — a marker is a destination', () => {
       textures: fakeTextureCache(),
       canvasHeight,
     });
-    return (context: BeatorajaRenderContext): Sprite[] => {
+    return (context: BeatorajaRenderContext, judgeTimingMs?: number): Sprite[] => {
       layer.update({
         context,
+        ...(judgeTimingMs === undefined ? {} : { judgeTimingMs }),
         currentBeat: 0,
         judgementY: 800,
         laneTopY: 0,
@@ -237,6 +276,26 @@ describe('BeatorajaMarkerLayer — a marker is a destination', () => {
     expect(shown).toMatchObject({ alpha: 1, tint: 0x804020 });
   });
 
+  it('runs its keyframes from the start of the play, moved by the judge timing', () => {
+    const draw = markerOf({
+      loop: 250,
+      dst: [
+        { time: 0, x: 0, y: 200, w: 500, h: 2, a: 0 },
+        { time: 250, a: 255 },
+      ],
+    });
+    const alphaAt = (nowMs: number, timers: Readonly<Record<number, number>>, judgeTimingMs?: number) =>
+      draw(contextAt(nowMs, {}, timers), judgeTimingMs)[0]?.alpha;
+    // The play starts 3 s into the scene: the bar lines are still to fade in.
+    expect(alphaAt(3000, { [TIMER_PLAY]: 3000 })).toBeUndefined();
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 })).toBeCloseTo(0.5, 1);
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 }, -75)).toBeCloseTo(0.2, 1);
+    expect(alphaAt(3125, { [TIMER_PLAY]: 3000 }, 125)).toBe(1);
+    // Before it, from the preview, and at a standstill without one.
+    expect(alphaAt(1125, { [TIMER_PREVIEW]: 1000 })).toBeCloseTo(0.5, 1);
+    expect(alphaAt(1125, {})).toBeUndefined();
+  });
+
   it('waits for its first keyframe', () => {
     const draw = markerOf({ loop: 2000, dst: [{ time: 1800, x: 0, y: 200, w: 500, h: 3 }, { time: 2000 }] });
     expect(draw(contextAt(1000))).toEqual([]);
@@ -244,8 +303,8 @@ describe('BeatorajaMarkerLayer — a marker is a destination', () => {
   });
 
   it('shows by its `op`, `draw` and timer, and blends as authored', () => {
-    const draw = markerOf({ op: [900], timer: 41, blend: 2 });
-    const started = { getTimerStart: (id: number) => (id === 41 ? 100 : undefined) };
+    const draw = markerOf({ op: [900], timer: 40, blend: 2 });
+    const started = { getTimerStart: (id: number) => (id === 40 ? 100 : id === TIMER_PLAY ? 0 : undefined) };
     expect(draw(contextAt(200, started))).toEqual([]);
     expect(draw(contextAt(200, { activeOps: new Set([900]) }))).toEqual([]);
     const [shown] = draw(contextAt(200, { ...started, activeOps: new Set([900]) }));
