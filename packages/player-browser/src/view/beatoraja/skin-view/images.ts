@@ -235,7 +235,8 @@ export class BeatorajaImageRenderer {
   private buildPmCharaDrawing(entry: PmCharaEntry, source: BeatorajaPomyuChara): PmCharaDrawing {
     const { type, side, color } = entry.element;
     const layers = new Container();
-    this.container.addChildAt(layers, this.container.getChildIndex(entry.sprite) + 1);
+    const parent = entry.sprite.parent ?? this.container;
+    parent.addChildAt(layers, parent.getChildIndex(entry.sprite) + 1);
     const available = new Set(source.textures.keys());
     const motions = compilePomyuChara(source.file, { color, available });
     const drawing: PmCharaDrawing = { source, size: source.file.size, layers, parts: [], still: undefined };
