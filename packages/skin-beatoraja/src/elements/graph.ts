@@ -35,7 +35,8 @@
 //   - `6`  — 2P groove gauge percentage
 //   - `2`  — chart-time progress (0..1, currentSeconds / totalSeconds)
 //   - `102`— load progress
-//   - `110`/`113`/`115` — score-history polylines (current / best / target). These are
+//   - `112`/`113` — the score rate of the record from before the run, on a result
+//   - `110`/`115` — score-history polylines (current / target). These are
 //      polyline-style and don't fit the "scale a sub-rect" model — the renderer hides them
 //      until per-frame history tracking ships.
 //

@@ -297,10 +297,19 @@ Be-Music differs from beatoraja in these points:
   `AbstractResult.getOldScore()` does: the record's EX score (150, 170), max combo (173), BP (176) and clear lamp (371,
   as a number and as an image's `ref`), and the run less the record (152 and 172, 175, 178), which is negative for a
   worse run. Without a record the EX score and the lamp read 0 (NO PLAY), 152 and 172 the run's whole EX score, and 173,
-  175, 176 and 178 draw nothing; so do they for a record that keeps no max combo or BP. A course result compares the run
+  175, 176 and 178 draw nothing; so do they for a record that keeps no max combo or BP. 183 / 184 and the graphs 112 and
+  113 are the record's EX score as a rate of every note, 0 without a record. A course result compares the run
   with the course's record, and a stage's with its chart's. The player reads the record before the run updates it
   (`MusicResult` / `CourseResult.updateScoreDatabase`), and a run that keeps no record, such as a replay or AUTO, is
   compared with the stored one.
+- The same record lights a result's ops: the rank of its EX score over the chart's notes (320 AAA … 327 F, one of them),
+  and whether the run beat or equalled its EX score (330 / 1330), max combo (331 / 1331), BP (332 / 1332) and score rate
+  (335 / 1335), each on its own. 335 and 1335 are beatoraja's `OPTION_UPDATE_SCORERANK` and `OPTION_DRAW_SCORERANK`, but
+  they compare the rates (`getNowRate`, `getBestScoreRate`) and not the letters, so they follow 330 and 1330. beatoraja
+  compares a first play with an empty `ScoreData`, whose EX score and max combo are 0 and whose `minbp` is
+  `Integer.MAX_VALUE`: a first play lights 332 always, 330, 331 and 335 (1330, 1331 and 1335 for a score or a max combo
+  of 0), and 327, the rank of a record of 0. What a record leaves out, as one that keeps a lamp alone does, compares the
+  same way. A chart without notes lights no rank and neither 335 nor 1335.
 - On a play and a result, 72 is the highest EX score (the notes × 2) and 155 / 156 the rate over every note, as 115 / 116.
   154 is the EX score left to the next rank on 27ths, or to the highest EX score from AAA on
   (`beatorajaNextRankDistance`), as `ScoreDataProperty.getNextRank`: the rate over every note picks the rank, and the
@@ -343,12 +352,11 @@ Be-Music differs from beatoraja in these points:
 ### Known gaps
 
 - During a play the best record reaches only the score timers (348-352): its EX score (150, 170), the difference from it
-  (152, 172) and its other numbers (76-89) read 0 or nothing.
+  (152, 172), its score rate (183, 184, and graphs 112 and 113) and its other numbers (76-89) read 0 or nothing, and its
+  rank ops (320-327) and the ops that compare the rate with it (335, 1335) are never lit.
 - The target reaches only the score timers and numbers 121-123 of a play: its other numbers (108, 128, 135, 136, 151,
-  153, 157, 158), and all of them on a result, read 0 or nothing.
-- A result reads the record from before the run on its numbers and its clear lamp only: the record's score rate (183,
-  184, and graphs 112 and 113), its rank ops (320-327) and the ops of an updated or equalled record (330-332, 335 and
-  1330-1332, 1335) read 0 or nothing.
+  153, 157, 158), and all of them on a result, read 0 or nothing. So do its graphs (114, 115), and the ops that compare
+  the run with it (336, 1336 and 352-354) are never lit.
 
 ## Browser player wiring
 
