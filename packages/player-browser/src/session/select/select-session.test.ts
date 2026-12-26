@@ -529,6 +529,16 @@ describe('SelectSession README dialog', () => {
     expect(cues()).toEqual(['optionOpen', 'optionClose']);
   });
 
+  it('shows a help text of the skin, without a chart', () => {
+    const { intent, key, advance, cues } = createSession({});
+    const file = { name: 'GENERAL.txt', text: 'help' };
+    intent({ type: 'skin-text', file });
+    expect(advance(10).readText).toEqual({ files: [file], selected: 0 });
+    key('Escape');
+    expect(advance(10).readText).toBeUndefined();
+    expect(cues()).toEqual(['optionChange', 'optionClose']);
+  });
+
   it('opens on the likeliest README of several text files and switches between them on ← and → and the tabs', async () => {
     const library = makeLibrary({
       'pack/readme_bga.txt': new TextEncoder().encode('BGA notes'),

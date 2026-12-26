@@ -304,3 +304,8 @@ function folderMenu(buttons: readonly ControlButton[], browse?: BrowseState): Se
   } else return { type: 'swallow' };
   return { type: 'browse', command: { type: 'folder-filter', filter } };
 }
+
+/** AC's one-player BATTLE switched by its key: on from any other battle mode, off from itself. */
+export function toggleACBattle(battleMode: PlayOptions['battleMode']): PlayOptions['battleMode'] {
+  return battleMode === '____:BATTLE' ? 'OFF' : '____:BATTLE';
+}
