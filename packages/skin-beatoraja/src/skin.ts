@@ -7,9 +7,10 @@
 import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import { resolveBeatorajaSkinConditions } from './conditions.ts';
 import { asLoadedBytes, findCaseInsensitivePath, type BeatorajaSkinFileEntry } from './file-lookup.ts';
-import { headerFromBeatorajaSkinJSON, parseBeatorajaSkinJSON } from './json.ts';
+import { resolveBeatorajaSkinIncludes } from './includes.ts';
+import { headerFromBeatorajaSkinJSON, parseBeatorajaIncludedJSON, parseBeatorajaSkinJSON } from './json.ts';
 import { evaluateBeatorajaLuaSkin, type BeatorajaLuaModuleSource, type BeatorajaLuaRuntimeContext } from './lua.ts';
-import { resolveBeatorajaWildcardPath } from './resolver.ts';
+import { resolveBeatorajaWildcardPath, resolveSourcePath } from './resolver.ts';
 import {
   clampBeatorajaSkinCustomNumber,
   normalizeBeatorajaSkinCustomNumbers,
@@ -62,6 +63,11 @@ export type LoadBeatorajaSkinResult =
        */
       skin?: BeatorajaSkin;
       format: BeatorajaSkinFormat;
+      /**
+       * A JSON skin loaded without options includes a file the player picks (`filepath[]`): `skin` holds the first match,
+       * so load it again with the options.
+       */
+      needsFilePicks?: true;
     }
   | {
       ok: false;
@@ -91,15 +97,21 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
 
   if (format === 'json') {
     try {
-      const skin = parseBeatorajaSkinJSON(entryBytes);
-      // Callers can mutate the skin and its header independently.
-      const header = structuredClone(headerFromBeatorajaSkinJSON(skin));
       const { skinConfig } = options;
+      const parsed = parseBeatorajaSkinJSON(entryBytes);
+      const plain = includeFiles(parsed, entryKey, options.files);
+      // Callers can mutate the skin and its header independently.
+      const header = structuredClone(headerFromBeatorajaSkinJSON(plain.skin));
+      const skin =
+        plain.usesPicks && skinConfig !== undefined
+          ? includeFiles(parsed, entryKey, options.files, skinConfig.file, header.filepath).skin
+          : plain.skin;
       return {
         ok: true,
         header,
         skin: skinConfig === undefined ? skin : resolveBeatorajaSkinConditions(skin, skinConfig.option),
         format,
+        ...(plain.usesPicks && skinConfig === undefined ? { needsFilePicks: true } : {}),
       };
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
@@ -173,6 +185,29 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
     skin: options.skinConfig === undefined ? undefined : skin,
     format,
   };
+}
+
+/**
+ * A JSON skin with the files it includes. `usesPicks` tells that a path has a `*`, whose file is the player's pick for
+ * it as in `source[]`.
+ */
+function includeFiles(
+  skin: BeatorajaSkin,
+  entryKey: string,
+  files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
+  picks?: BeatorajaSkinConfig['file'],
+  filepathSchema?: ReadonlyArray<BeatorajaSkinFilepath>,
+): { readonly skin: BeatorajaSkin; readonly usesPicks: boolean } {
+  let usesPicks = false;
+  const included = resolveBeatorajaSkinIncludes(skin, entryKey, (path, from) => {
+    usesPicks ||= path.includes('*');
+    const key = resolveSourcePath(files, from, path, picks, filepathSchema);
+    const bytes = key === undefined ? undefined : asLoadedBytes(files.get(key));
+    return key === undefined || bytes === undefined
+      ? undefined
+      : { path: key, value: parseBeatorajaIncludedJSON(bytes) };
+  });
+  return { skin: included, usesPicks };
 }
 
 /**
