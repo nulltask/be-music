@@ -5,6 +5,7 @@ import {
   buttonNoteBody,
   fillButtonNote,
   fillRoundBar,
+  fillTailMark,
   FREE_ZONE_LOOK,
   hellChargeZigzag,
   layoutTabularRun,
@@ -14,7 +15,6 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
-  TAIL_MARK_COLOR,
   type BeMusicLaneKind,
   type BeMusicNote,
   type BeMusicRect,
@@ -37,6 +37,7 @@ export type BeMusicPlayfieldPaintContext = Pick<
   | 'strokeStyle'
   | 'globalAlpha'
   | 'lineWidth'
+  | 'lineJoin'
   | 'font'
   | 'textAlign'
   | 'fillRect'
@@ -288,11 +289,10 @@ export function paintNotes(ctx: BeMusicPlayfieldPaintContext, data: BeMusicNotes
     paintCap(ctx, note, note.top, noteHeight, marks.judgedTail ? capAlpha : capAlpha * 0.4);
     if (marks.backSpin || marks.release) {
       ctx.globalAlpha = capAlpha;
-      ctx.fillStyle = hexColor(TAIL_MARK_COLOR);
       const points = marks.backSpin
         ? backSpinChevron(note.x, note.w, note.top, noteHeight)
         : releaseTriangle(note.x, note.w, note.top + capBottom, noteHeight, data.whiteLaneWidth);
-      fillPolygon(ctx, points);
+      fillTailMark(ctx, points);
     }
     ctx.globalAlpha = 1;
   }
