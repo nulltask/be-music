@@ -61,6 +61,7 @@ import {
   type BeatorajaRenderContext,
 } from '../../skin/beatoraja/render.ts';
 import { playBeatorajaMovies, withMoviePicture } from '../../skin/beatoraja/movies.ts';
+import { setTextureSmoothing } from '../../stage/smooth-texture.ts';
 import { BeatorajaChartGraphRenderer, type BPMGraphEntry, type JudgeGraphEntry } from './skin-view/chart-graphs.ts';
 import { bindBeatorajaButton, type BeatorajaButtonPress } from './skin-view/buttons.ts';
 import { BeatorajaClipMask, hasBeatorajaClip } from './skin-view/clip.ts';
@@ -472,6 +473,8 @@ export class BeatorajaPlaySkinView {
     // chrome over the song bars).
     let noteAnchorIndex: number | undefined;
     let songListAnchorIndex: number | undefined;
+    // The destinations below smooth what they filter (`applyTextureFilterMode`).
+    for (const texture of options.textures.values()) setTextureSmoothing(texture, false);
     const bgaAnchors: BGAAnchor[] = [];
     const bgaSlots: Container[] = [];
 

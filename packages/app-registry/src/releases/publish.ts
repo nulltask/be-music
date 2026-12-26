@@ -93,7 +93,9 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
 
 /**
  * The chart IDs an update keeps: a chart of the new Release takes the ID of the earlier Releases' chart at the same
- * path, or else of the one with the same bytes, so courses and scores keep pointing at it (section 4.2).
+ * path, or else of the one with the same bytes, so courses and scores keep pointing at it (section 4.2). Every path is
+ * matched before any bytes, so a copy of the earlier file at another path does not take the ID of the chart that kept
+ * its path, and the latest Release's match comes first.
  */
 async function carriedChartIds(
   c: RegistryData,
@@ -104,24 +106,23 @@ async function carriedChartIds(
     `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
      from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        join releases r on r.id = rc.release_id
-     where r.distribution_id = ? order by r.revision desc`,
+     where r.distribution_id = ? order by r.revision desc, rc.source_path`,
   )
     .bind(distributionId)
     .all<{ path: string; sha256: string; chart_id: string }>();
-  const byPath = new Map<string, string>();
-  const bySHA256 = new Map<string, string>();
-  for (const row of rows.results) {
-    if (!byPath.has(row.path)) byPath.set(row.path, row.chart_id);
-    if (!bySHA256.has(row.sha256)) bySHA256.set(row.sha256, row.chart_id);
-  }
   const carried = new Map<string, string>();
   const taken = new Set<string>();
-  for (const chart of charts) {
-    const id = byPath.get(chart.sourcePath) ?? bySHA256.get(chart.sha256);
-    if (id === undefined || taken.has(id)) continue;
-    carried.set(chart.chartId, id);
-    taken.add(id);
-  }
+  const carry = (matches: (chart: (typeof charts)[number], row: (typeof rows.results)[number]) => boolean) => {
+    for (const row of rows.results) {
+      if (taken.has(row.chart_id)) continue;
+      const chart = charts.find((candidate) => !carried.has(candidate.chartId) && matches(candidate, row));
+      if (chart === undefined) continue;
+      carried.set(chart.chartId, row.chart_id);
+      taken.add(row.chart_id);
+    }
+  };
+  carry((chart, row) => chart.sourcePath === row.path);
+  carry((chart, row) => chart.sha256 === row.sha256);
   return carried;
 }
 

@@ -134,6 +134,8 @@ describe('isVideoExtension', () => {
   it('recognizes browser/video BGA extensions case-insensitively', () => {
     expect(isVideoExtension('movie.MPG')).toBe(true);
     expect(isVideoExtension('movie.webm')).toBe(true);
+    expect(isVideoExtension('movie.m1v')).toBe(true);
+    expect(isVideoExtension('movie.M2V')).toBe(true);
     expect(isVideoExtension('image.png')).toBe(false);
   });
 });

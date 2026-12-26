@@ -139,10 +139,7 @@ export class BrowserChartCollectionStore {
       incoming.sources.map(({ id }, index) => [id, options.replaceSourceIds?.[index] ?? prefix + id]),
     );
     const remapId = (id: string) => sourceIds.get(id) ?? prefix + id;
-    const remappedSources: BrowserAssetSource[] = incoming.sources.map((source) => ({
-      ...source,
-      id: remapId(source.id),
-    }));
+    const remappedSources = incoming.sources.map((source) => withSourceId(source, remapId(source.id)));
     const remappedCharts: LibraryChart[] = incoming.charts.map((chart) => ({
       ...chart,
       sourceId: remapId(chart.sourceId),
@@ -719,6 +716,14 @@ async function linkPatchTargets(
     if (target && target !== chart.chartPath) targets.set(chart.chartPath, target);
   }
   patchTargets.set(source, targets);
+}
+
+/** `source` under another id, keeping the targets its difficulty patches were linked to. */
+function withSourceId(source: BrowserAssetSource, id: string): BrowserAssetSource {
+  const renamed = { ...source, id };
+  const targets = patchTargets.get(source);
+  if (targets !== undefined) patchTargets.set(renamed, targets);
+  return renamed;
 }
 
 function assetOrigins(source: BrowserAssetSource, chartPath: string): string[] {

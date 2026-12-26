@@ -672,7 +672,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     const current = this.familySlot.current;
     if (viewDrawsKit(current, kit)) {
       current.updateKit(kit);
-      this.play.options.coverKeys = kit.family === 'beatoraja';
+      this.play.options.coverKeys = takesCoverKeys(kit);
       this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
       return;
     }
@@ -704,7 +704,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
       this.retire(next);
       return;
     }
-    this.play.options.coverKeys = kit.family === 'beatoraja';
+    this.play.options.coverKeys = takesCoverKeys(kit);
     this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
     if (next.view instanceof LR2PlayView || next.view instanceof BeatorajaPlayView) next.view.joinRunningPlay();
     this.retire(current);
@@ -784,7 +784,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
   const play = new PlaySession(
     {
       ...settings,
-      ...(kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id) ? { coverKeys: true } : {}),
+      ...(takesCoverKeys(kit) ? { coverKeys: true } : {}),
       controlScheme: resolveControlScheme(kit.family, settings.builtInControlScheme),
       ...(playOptions.windowHold ? { windowHold: true } : {}),
       // beatoraja's GUIDE SE: the sound set's judgment sounds, when the player turned them on.
@@ -860,7 +860,6 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
       ...(options.skipIntro === true ? { skipIntro: true } : {}),
       ...(options.autoPlaySwitch === true ? { autoPlaySwitch: true } : {}),
-      ...(kit.family === 'beatoraja' ? BEATORAJA_PLAY_SETTINGS : {}),
       ...(course !== undefined
         ? {
             course: course.stage,
@@ -958,12 +957,13 @@ function completePlayResult(
 const NO_KEYS = { addEventListener: (): void => {}, removeEventListener: (): void => {} };
 
 /**
- * What a beatoraja play runs with over the host's settings: beatoraja's cover keys. The lane options (RANDOM, MIRROR,
- * S-RANDOM), HS-FIX and the lane covers it starts with are the host's, as on every family.
+ * Whether a play that `kit` draws takes the lane cover keys: under a beatoraja skin, and under a built-in one that draws
+ * the covers. The lane options (RANDOM, MIRROR, S-RANDOM), HS-FIX and the lane covers it starts with are the host's on
+ * every family.
  */
-const BEATORAJA_PLAY_SETTINGS: Pick<PlaySessionOptions, 'coverKeys'> = {
-  coverKeys: true,
-};
+function takesCoverKeys(kit: PlaySceneKit): boolean {
+  return kit.family === 'beatoraja' || (kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id));
+}
 
 /**
  * PRACTICE for a single fresh play, under every judge ruleset (#933): the bars picked and the rules read under the ruleset

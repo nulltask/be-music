@@ -559,7 +559,7 @@ describe('resolveChartImageAsset', () => {
 
   test('handles every supported video extension with a still fallback', () => {
     const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-    const VIDEO_EXTENSIONS = ['mpg', 'mpeg', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv'];
+    const VIDEO_EXTENSIONS = ['mpg', 'mpeg', 'm1v', 'm2v', 'mp4', 'm4v', 'avi', 'mov', 'wmv', 'webm', 'mkv'];
     for (const ext of VIDEO_EXTENSIONS) {
       const source = makeAssetSource({ 'Song/clip.png': PNG_BYTES });
       expect(resolveChartImageAsset(source, 'Song/main.bms', `clip.${ext}`)).toBe(PNG_BYTES);
@@ -810,6 +810,26 @@ test.each([false, true])('TARGETHASH locates one original chart for missing patc
     expect(resolveChartBGAAsset(source, path, 'bg.png')?.key).toBe(duplicate ? undefined : 'Pack/Base/bg.png');
     expect(resolveChartAsset(source, path, 'bg.png') !== undefined).toBe(!duplicate);
   }
+});
+
+test.each([
+  ['added', {}],
+  ['taking the place of a source', { replaceSourceIds: ['added'] }],
+])('a difficulty patch keeps its TARGETHASH target in a drop %s', async (_case, options) => {
+  const original = '#BPM 120\n#00111:01';
+  const hash = await computeSHA256Hex(new TextEncoder().encode(original));
+  const store = new BrowserChartCollectionStore();
+  const { charts, sources } = await store.appendFromFiles(
+    [
+      makeFile('Pack/Base/song.bms', original),
+      makeFile('Pack/Base/kick.ogg', 'audio'),
+      makeFile('Pack/Patch/hard.bmc', `#TARGETHASH ${hash}\n#00112:01`),
+    ],
+    options,
+  );
+  const patch = charts.find((chart) => chart.chartPath.endsWith('hard.bmc'))!;
+  const source = sources.find(({ id }) => id === patch.sourceId)!;
+  expect(resolveChartAudioAsset(source, patch.chartPath, 'kick.wav')).toBe(source.files.get('Pack/Base/kick.ogg'));
 });
 
 test('finding the patches of a collection leaves the deferred fields of its charts unread', async () => {

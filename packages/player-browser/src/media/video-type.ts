@@ -30,10 +30,10 @@ export function guessVideoMIMEType(path: string): string {
   if (lower.endsWith('.webm')) return 'video/webm';
   if (lower.endsWith('.ogv') || lower.endsWith('.ogg')) return 'video/ogg';
   if (lower.endsWith('.mov')) return 'video/quicktime';
-  // Older BMS archives sometimes ship `.mpg` / `.mpeg` / `.avi` / `.wmv` — modern browsers won't decode those so the
-  // video element will fire `error` and `loadVideoTexture` returns `undefined`. We still tag a sensible MIME
-  // type so the rare browser-supported codec works.
-  if (lower.endsWith('.mpg') || lower.endsWith('.mpeg')) return 'video/mpeg';
+  // Older BMS archives sometimes ship `.mpg` / `.mpeg` / `.m1v` / `.m2v` / `.avi` / `.wmv` — modern browsers won't
+  // decode those so the video element will fire `error` and `loadVideoTexture` returns `undefined`. We still tag a
+  // sensible MIME type so the rare browser-supported codec works.
+  if (/\.(?:mpe?g|m[12]v)$/u.test(lower)) return 'video/mpeg';
   return 'video/mp4';
 }
 

@@ -171,6 +171,9 @@ function buildUnicodeToSJISTable(): Map<number, number> {
   ];
   for (const [highStart, highEnd] of ranges) {
     for (let high = highStart; high <= highEnd; high += 1) {
+      // NEC's copy of the IBM extension characters (0xED, 0xEE). Windows encodes them as IBM's own codes (0xFA..0xFC),
+      // so those are the ones LR2 looks up and its fonts carry.
+      if (high === 0xed || high === 0xee) continue;
       for (let low = 0x40; low <= 0xfc; low += 1) {
         if (low === 0x7f) continue; // SJIS reserves 0x7F.
         buffer[0] = high;

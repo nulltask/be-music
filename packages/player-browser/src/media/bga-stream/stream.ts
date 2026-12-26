@@ -368,7 +368,9 @@ export function pickInputExtension(path: string): string {
   const dotIndex = lower.lastIndexOf('.');
   if (dotIndex < 0) return '.mpg';
   const ext = lower.slice(dotIndex);
-  if (['.mpg', '.mpeg', '.avi', '.wmv', '.mov', '.mp4', '.webm', '.mkv', '.ogv', '.ogg'].includes(ext)) {
+  if (
+    ['.mpg', '.mpeg', '.m1v', '.m2v', '.avi', '.wmv', '.mov', '.mp4', '.webm', '.mkv', '.ogv', '.ogg'].includes(ext)
+  ) {
     return ext;
   }
   return '.mpg';
