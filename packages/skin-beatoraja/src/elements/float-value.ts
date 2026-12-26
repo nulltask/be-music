@@ -8,12 +8,16 @@
 // the displayed percentage).
 //
 // Composer below mirrors beatoraja's `SkinNumber` draw path for floats: integer half (right-
-// aligned to its digit count) + dot cell + fractional half (left-aligned, zero-padded). The
-// dot cell index is derived from the strip's `divx`: a 12-cell strip uses cell 11, a 24-cell
-// signed dual-strip uses cell 11 (positive) or cell 23 (negative), digits-only strips hide
-// the dot slot.
+// aligned to its digit count) + dot cell + fractional half (left-aligned, zero-padded). How
+// many cells the strip has in all tells which of them is the dot ({@link floatDigitSheet}).
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import {
+  beatorajaDigitCellCount,
+  beatorajaDigitCellRect,
+  beatorajaDigitFrameAt,
+  type BeatorajaDigitSheet,
+} from './digit-sheet.ts';
 import { integerPropertyField, numberArrayField, numberField, positiveIntField, sourceIdValueField } from './fields.ts';
 import type { BeatorajaImageId } from './image.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
@@ -29,7 +33,7 @@ export interface BeatorajaFloatValueElement {
   y: number;
   w: number;
   h: number;
-  /** Cell grid. Same convention as `value[]` — `divx >= 11` carries a sign cell, etc. */
+  /** Cell grid. The cells count row by row; how many there are tells their layout. */
   divx: number;
   divy: number;
   /** Integer-portion digit count (whole number to the LEFT of the decimal point). */
@@ -42,8 +46,7 @@ export interface BeatorajaFloatValueElement {
    */
   gain: number;
   /**
-   * `true` to always render the leading `+` / `-` sign. `false` (default) hides the `+` for
-   * non-negative values. Negative values always render the sign regardless.
+   * `true` gives the number a slot for its sign, which only a strip in frames of 26 cells has a picture of.
    */
   isSignvisible: boolean;
   /** Inter-digit gap, same as `value[].space`. */
@@ -67,8 +70,7 @@ export interface BeatorajaFloatValueElement {
   /**
    * Animation cycle in milliseconds — same semantics as {@link BeatorajaValueElement.cycle}.
    * Mirrors upstream `SkinNumber`'s `cycle` argument piped to `SkinSourceImageSet`. When
-   * `cycle > 0` the source picks one of `divy` rows per frame via
-   * `(time * divy / cycle) % divy` (`SkinSourceImageSet.java:87`); `0` keeps row 0.
+   * `cycle > 0` the strip goes through its frames once in that time; `0` keeps the first.
    */
   cycle: number;
   /** `if` codes that gate visibility (from `if`/`values` flattening). */
@@ -120,6 +122,29 @@ function normalizeOne(entry: NormalizedElement): BeatorajaFloatValueElement | un
   };
 }
 
+/** A `floatvalue[]` strip's layout. */
+interface FloatDigitSheet extends BeatorajaDigitSheet {
+  /** Whether a frame has a cell for the sign, {@link SIGNSYMBOL}. */
+  readonly signed?: true;
+  /** Whether a frame lacks {@link REVERSEZERO}: a zero stands in for it and the decimal point is cell 10. */
+  readonly short?: true;
+}
+
+const FLOAT_SHEETS: ReadonlyArray<Omit<FloatDigitSheet, 'frames'>> = [
+  { size: 26, negative: 13, signed: true },
+  { size: 24, negative: 12 },
+  { size: 22, negative: 11, short: true },
+  { size: 12 },
+  { size: 11, short: true },
+];
+
+/** The first layout whose frames the cells fill (`JsonSkinObjectLoader`), else as many frames of 12 as they make. */
+function floatDigitSheet(element: Pick<BeatorajaFloatValueElement, 'divx' | 'divy'>): FloatDigitSheet {
+  const cells = beatorajaDigitCellCount(element);
+  const sheet = FLOAT_SHEETS.find(({ size }) => cells % size === 0) ?? { size: 12 };
+  return { ...sheet, frames: Math.floor(cells / sheet.size) };
+}
+
 // ─── FloatFormatter cell-glyph constants ────────────────────────────────────────────────────
 // Mirror `FloatFormatter.java:21-23` cell index conventions. Used as the digit values written
 // into the formatter's `digits[]` array, then read back as cell indices on the source strip.
@@ -157,14 +182,13 @@ const KETAMAX = 8; // max combined int+frac digit count per `FloatFormatter.java
  * 4. Post-walk: if `nowketa == 1`, write SIGNSYMBOL (signed positive) or the final digit.
  * 5. Slots with `digits[i] == -1` map to `hidden: true` (= upstream's null currentImages).
  *
- * Cell index translation (per `JSONSkinObjectLoader.java:173-300`):
+ * Cell index translation (per `JSONSkinObjectLoader.java:173-300`), by the strip's layout ({@link floatDigitSheet}):
  *   - 0..9 → digit cells in active half.
- *   - 10 (REVERSEZERO) → cell 10 of active half.
- *   - 11 (DECIMALPOINT) → cell 11 of active half.
- *   - 12 (SIGNSYMBOL) → cell 12 of active half (only present on 26-cell-per-half strips).
+ *   - 10 (REVERSEZERO) → cell 10 of active half, or cell 0 in frames of 22 and 11, which have none.
+ *   - 11 (DECIMALPOINT) → cell 11 of active half, or cell 10 in those.
+ *   - 12 (SIGNSYMBOL) → cell 12 of active half (only frames of 26 have it).
  *
- * For 24-cell signed dual-strip (`divx % 24 == 0`), the "active half" is the positive half
- * (cells 0..halfDivx-1) when value ≥ 0, else the negative half (cells halfDivx..divx-1).
+ * Frames of 26, 24 and 22 cells have a half for a negative value behind the one for the others.
  *
  * `gain` is applied before formatting (`displayValue = value * gain`). Skins authoring
  * `gain = 0.01` get percentage display (raw 9876 → 98.76); `gain = 1` is the pass-through
@@ -174,11 +198,7 @@ export function composeBeatorajaFloatValueCells(
   element: BeatorajaFloatValueElement,
   value: number,
   /**
-   * Animation frame index — selects which `divy` row the digit cells crop from. Defaults to
-   * `0` (= row 0). Caller computes the index via {@link floatValueFrameAt}. Indices are
-   * clamped to `[0, divy-1]`; the 24-cell signed-dual-strip mode pins frame to 0 because its
-   * "rows" encode positive/negative half rather than animation frames (matches the
-   * value-element composer's policy — see `composeBeatorajaValueCells` for the parallel doc).
+   * The frame of the strip's animation the digits come from ({@link floatValueFrameAt}), kept within those it has.
    */
   frameIndex: number = 0,
 ): BeatorajaValueDigitCell[] {
@@ -188,26 +208,10 @@ export function composeBeatorajaFloatValueCells(
   const isNegative = rawValue < 0;
   const absValue = Math.abs(rawValue);
 
-  // Mirror `FloatFormatter` constructor (`FloatFormatter.java:55-71`).
-  const tempIketa = Math.max(0, Math.trunc(element.iketa));
-  const tempFketa = Math.max(0, Math.trunc(element.fketa));
-  const sign = element.isSignvisible ? 1 : 0;
+  const sheet = floatDigitSheet(element);
+  const { sign, iketa, fketa, length } = floatSlots(element, sheet);
   const zeropadding = element.zeropadding >= 2 ? 2 : element.zeropadding >= 1 ? 1 : 0;
-  let iketa: number;
-  let fketa: number;
-  if (tempIketa >= KETAMAX || tempFketa >= KETAMAX || tempIketa + tempFketa >= KETAMAX) {
-    fketa = Math.min(tempFketa, KETAMAX);
-    iketa = KETAMAX - fketa;
-  } else {
-    iketa = tempIketa;
-    fketa = tempFketa;
-  }
-  const length = sign + iketa + fketa + (fketa !== 0 ? 1 : 0);
-
-  const divx = Math.max(1, element.divx);
-  const isSignedDualStrip = divx % 24 === 0;
-  const halfDivx = isSignedDualStrip ? divx / 2 : divx;
-  const activeHalfOffset = isSignedDualStrip && isNegative ? halfDivx : 0;
+  const activeHalfOffset = isNegative ? (sheet.negative ?? 0) : 0;
 
   // ─── Run FloatFormatter.calcuateAndGetDigits (`FloatFormatter.java:73-128`) ──────────────
   const digits = Array.from({ length: length + 1 }, () => -1);
@@ -253,85 +257,41 @@ export function composeBeatorajaFloatValueCells(
   }
 
   // ─── Map digits[1..length] to cells[0..length-1] (`SkinFloat.java:177-184`) ──────────────
-  const cellW = Math.floor(element.w / divx);
-  const divy = Math.max(1, element.divy);
-  const cellH = Math.floor(element.h / divy);
-  // Clamp the requested animation frame into `[0, divy-1]`. 24-cell dual-strip pins frame=0
-  // because its rows are positive/negative-half cells, not animation frames — see the
-  // {@link frameIndex} doc for the rationale.
-  const frame =
-    isSignedDualStrip || divy <= 1
-      ? 0
-      : Math.min(divy - 1, Math.max(0, Math.trunc(Number.isFinite(frameIndex) ? frameIndex : 0)));
-  const yWithFrame = element.y + frame * cellH;
-  const cells: BeatorajaValueDigitCell[] = Array.from({ length }, () => ({
-    x: 0,
-    y: yWithFrame,
-    w: cellW,
-    h: cellH,
-    cell: -1,
-    hidden: true,
-  }));
-  for (let i = 0; i < length; i += 1) {
-    const digitValue = digits[i + 1] ?? -1;
-    if (digitValue === -1) {
-      cells[i] = { x: 0, y: yWithFrame, w: cellW, h: cellH, cell: -1, hidden: true };
-      continue;
-    }
-    // Translate digit value (0..12) into a cell index in the active half. Unmapped values
-    // (rare) fall through to digit clamping at halfDivx-1.
-    const cellInHalf = digitValue >= 0 && digitValue < halfDivx ? digitValue : halfDivx - 1;
-    const cell = cellInHalf + activeHalfOffset;
-    cells[i] = {
-      x: element.x + cell * cellW,
-      y: yWithFrame,
-      w: cellW,
-      h: cellH,
-      cell,
-      hidden: false,
-    };
-  }
-  return cells;
+  return digits.slice(1).map((digit) => {
+    const hidden = digit === -1 || sheet.frames === 0;
+    const inHalf = sheet.short !== true ? digit : digit === REVERSEZERO ? 0 : digit === DECIMALPOINT ? 10 : digit;
+    const cell = hidden ? -1 : inHalf + activeHalfOffset;
+    return { ...beatorajaDigitCellRect(element, sheet, frameIndex, Math.max(0, cell)), cell, hidden };
+  });
 }
 
-/**
- * Pick the displayed animation frame index for a `floatvalue[]` strip at a given elapsed-time
- * tick. Same formula as {@link valueFrameAt} on the integer-value side — both mirror upstream
- * `SkinSourceImageSet.getImageIndex` which is shared between `SkinNumber` and `SkinFloat`.
- *
- * Returns `0` when `cycle <= 0` (animation disabled), `divy <= 1` (single-row strip), or
- * `elapsedMs` is non-finite / negative (pre-roll guard mirroring upstream's `if (time < 0)
- * return 0;`).
- */
+/** The frame of a `floatvalue[]` strip's animation at `elapsedMs`; {@link beatorajaDigitFrameAt} over its own layout. */
 export function floatValueFrameAt(element: BeatorajaFloatValueElement, elapsedMs: number): number {
-  if (element.cycle <= 0) return 0;
-  const length = Math.max(1, Math.trunc(element.divy));
-  if (length <= 1) return 0;
-  if (!Number.isFinite(elapsedMs) || elapsedMs < 0) return 0;
-  const t = Math.floor(elapsedMs) % element.cycle;
-  return Math.min(length - 1, Math.floor((t * length) / element.cycle));
+  return beatorajaDigitFrameAt(floatDigitSheet(element), element.cycle, elapsedMs);
 }
 
 /**
  * Total slot count for {@link composeBeatorajaFloatValueCells}. The renderer pre-allocates one
  * sprite per slot at build time before any value resolves, so it needs the count without
- * actually formatting a value. Mirrors `FloatFormatter.java:67`'s `length = sign + iketa +
- * fketa + (fketa != 0 ? 1 : 0)` after the iketa/fketa KETAMAX clamp.
+ * actually formatting a value.
  */
 export function beatorajaFloatValueSlotCount(element: BeatorajaFloatValueElement): number {
-  const tempIketa = Math.max(0, Math.trunc(element.iketa));
-  const tempFketa = Math.max(0, Math.trunc(element.fketa));
-  const sign = element.isSignvisible ? 1 : 0;
-  let iketa: number;
-  let fketa: number;
-  if (tempIketa >= KETAMAX || tempFketa >= KETAMAX || tempIketa + tempFketa >= KETAMAX) {
-    fketa = Math.min(tempFketa, KETAMAX);
+  return floatSlots(element, floatDigitSheet(element)).length;
+}
+
+/** The slots of the sign, the whole part and the fraction, as the constructor of `FloatFormatter` settles them. */
+function floatSlots(
+  element: BeatorajaFloatValueElement,
+  sheet: FloatDigitSheet,
+): { readonly sign: 0 | 1; readonly iketa: number; readonly fketa: number; readonly length: number } {
+  const sign = element.isSignvisible && sheet.signed === true ? 1 : 0;
+  let iketa = Math.max(0, Math.trunc(element.iketa));
+  let fketa = Math.max(0, Math.trunc(element.fketa));
+  if (iketa + fketa >= KETAMAX) {
+    fketa = Math.min(fketa, KETAMAX);
     iketa = KETAMAX - fketa;
-  } else {
-    iketa = tempIketa;
-    fketa = tempFketa;
   }
-  return sign + iketa + fketa + (fketa !== 0 ? 1 : 0);
+  return { sign, iketa, fketa, length: sign + iketa + fketa + (fketa !== 0 ? 1 : 0) };
 }
 
 /**
