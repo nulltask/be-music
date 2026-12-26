@@ -69,7 +69,7 @@ export interface NonstopRouteDeps {
   readonly showDecide: (
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
-    then: { start: () => Promise<void> },
+    then: { start: () => Promise<void>; replay?: boolean },
   ) => Promise<void>;
   /** Plays the stitched chart, with the course's AUTO when it was started with one, or a run's recorded replay. */
   readonly playChart: (
@@ -220,7 +220,11 @@ export class NonstopRoute {
           });
     // The decide screen names the course (the stitched song's title); a quick retry skips it, as LR2's does.
     if (options.decide === true) {
-      await this.showDecide(prepared.prepared.chart, {}, { start: play });
+      await this.showDecide(
+        prepared.prepared.chart,
+        {},
+        { start: play, ...(run !== undefined ? { replay: true } : {}) },
+      );
       return;
     }
     await play();

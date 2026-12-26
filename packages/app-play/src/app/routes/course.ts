@@ -149,7 +149,7 @@ export interface CourseRouteDeps {
   readonly showDecide: (
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
-    then: { start: () => Promise<void>; cancel?: () => void; shown?: () => void },
+    then: { start: () => Promise<void>; replay?: boolean; cancel?: () => void; shown?: () => void },
   ) => Promise<void>;
   /** Plays a course stage, with the course's AUTO when it was started with one, or its recorded replay. */
   readonly playChart: (
@@ -495,7 +495,7 @@ export class CourseRoute {
     await this.showDecide(
       courseDecideSong(course, first),
       {},
-      { start: () => this.playNextCourseStage(), cancel: () => this.courses.cancelRun(active) },
+      { start: () => this.playNextCourseStage(), replay: true, cancel: () => this.courses.cancelRun(active) },
     );
   }
 
