@@ -11,6 +11,7 @@ import {
 import { simulateReplay } from '../replay/simulate.ts';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
+import type { ConditionalPlay } from './conditional-play.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
@@ -68,6 +69,7 @@ function createCore(
     endOnFailure?: boolean;
     practiceFromSeconds?: number;
     omitTraceEffects?: boolean;
+    conditional?: ConditionalPlay;
   } = {},
 ): JudgeCoreState {
   const source = structuredClone(json);
@@ -93,6 +95,7 @@ function createCore(
       idBase: resolveBMSBase(source),
       sourceFormat: source.sourceFormat,
       reversalSeconds: resolved.reversal?.seconds,
+      ...(options.conditional !== undefined ? { conditional: options.conditional } : {}),
     },
     {
       ...createInitialPlayerSummary(config, config.noteCount),
@@ -759,6 +762,56 @@ describe('practice start', () => {
     expect(state.summary.exScore).toBe(0);
     expect(state.summary.poor).toBe(0);
     expect(isJudgeCoreSettled(state)).toBe(true);
+  });
+
+  describe('past a `#CONDITIONAL` block', () => {
+    // A block at 3 s: its first branch has a tap, a mine and an invisible note on key 3 at 3 and at 3.5 s, its default a
+    // tap on key 1 at 3 s. Taps outside it at 1 and 5 s.
+    const lanes = ['13', 'D3', '33'];
+    const branches = chart([
+      { measure: 1, channel: '12', position: [0, 1], value: '01' },
+      ...lanes.flatMap((channel) =>
+        ([0, 1] as const).map((half): BeMusicJSON['events'][number] => ({
+          measure: 3,
+          channel,
+          position: [half, 2],
+          value: '01',
+          conditional: { block: 0, branch: 0 },
+        })),
+      ),
+      { measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } },
+      { measure: 5, channel: '12', position: [0, 1], value: '01' },
+    ]);
+    const conditional = (when: string): ConditionalPlay => ({
+      blocks: [{ seconds: 3, branches: [{ when }, { default: true }], defaultBranch: 1 }],
+      lamp: 0,
+      auto: false,
+      noteCount: 3,
+      selections: [undefined],
+    });
+
+    test.each([
+      ['its first branch, from between its notes', 'MISS<1', 3.4, 0, [2, 1, 1]],
+      ['its first branch, from a note of it', 'MISS<1', 3.5, 0, [2, 1, 1]],
+      ['its first branch, from after its notes', 'MISS<1', 4, 0, [1, 0, 0]],
+      ['its first branch, from just before the block', 'MISS<1', 2.9, 0, [3, 2, 2]],
+      ['its default branch', 'MISS>0', 3.4, 1, [1, 0, 0]],
+    ])('leaves the notes of %s on', (_name, when, from, branch, left) => {
+      const play = conditional(when);
+      const state = createCore(branches, 'lr2', { practiceFromSeconds: from, conditional: play });
+      expect(play.selections).toEqual([branch]);
+      expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual(left);
+      const { scorableNotes, landmineNotes, invisibleNotes } = state.config;
+      const unjudged = [scorableNotes, landmineNotes, invisibleNotes].map((notes) =>
+        notes.filter((note) => note.judged !== true),
+      );
+      expect(unjudged.map((notes) => notes.length)).toEqual(left);
+      expect(unjudged.flat().every((note) => note.seconds >= from && note.conditionalHidden !== true)).toBe(true);
+      // Only the taps left are missed, and then nothing is left to judge.
+      stepJudgeCore(state, advance(6));
+      expect(state.summary.poor).toBe(left[0]);
+      expect(isJudgeCoreSettled(state)).toBe(true);
+    });
   });
 });
 
