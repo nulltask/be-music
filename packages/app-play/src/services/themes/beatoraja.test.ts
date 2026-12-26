@@ -37,6 +37,7 @@ function entry(type: number, entryPath: string): BeatorajaSkinEntry {
 }
 
 const SELECT = entry(BEATORAJA_SKIN_TYPE.MUSIC_SELECT, 'skin/select.luaskin');
+const SELECT_JSON = entry(BEATORAJA_SKIN_TYPE.MUSIC_SELECT, 'skin/select.json');
 const DECIDE = entry(BEATORAJA_SKIN_TYPE.DECIDE, 'skin/decide.luaskin');
 const DECIDE_B = entry(BEATORAJA_SKIN_TYPE.DECIDE, 'skin/decide-b.luaskin');
 const RESULT = entry(BEATORAJA_SKIN_TYPE.RESULT, 'skin/result.luaskin');
@@ -296,13 +297,27 @@ describe('BeatorajaThemeService kits', () => {
     expect([300, 301].map((id) => state.option?.(id))).toEqual([true, false]);
   });
 
-  test('the select entry is loaded once per theme and entry, and taken again on each return', async () => {
-    const { service, options } = harness();
+  test('a Lua select entry is loaded again on each return, so its own timers start over', async () => {
+    const { service } = harness();
     await drop(service, FULL());
     const first = await service.loadBeatorajaSelectKit();
+    const second = await service.loadBeatorajaSelectKit();
+    expect(second).not.toBe(first);
+    expect(service.beatorajaSelectKit?.kit).toBe(second);
+    expect(loadKit).toHaveBeenCalledTimes(2);
+    // Its textures and options are the kept ones.
+    expect(loadKit.mock.calls[1]![0].caches).toBe(service.beatorajaKitCaches);
+    expect(loadKit.mock.calls[1]![0].reloadTextures).toBeUndefined();
+  });
+
+  test('a JSON select entry is loaded once per theme and entry, and taken again on each return', async () => {
+    const { service, options } = harness();
+    const theme = (): BeatorajaThemeBundle => bundle([SELECT_JSON, DECIDE], { selectSkin: SELECT_JSON });
+    await drop(service, theme());
+    const first = await service.loadBeatorajaSelectKit();
     expect(await service.loadBeatorajaSelectKit()).toBe(first);
-    expect(service.beatorajaSelectKit?.entryPath).toBe(SELECT.entryPath);
-    await drop(service, FULL());
+    expect(service.beatorajaSelectKit?.entryPath).toBe(SELECT_JSON.entryPath);
+    await drop(service, theme());
     expect(await service.loadBeatorajaSelectKit()).not.toBe(first);
     expect(loadKit).toHaveBeenCalledTimes(2);
     await drop(service, bundle([DECIDE], { decideSkin: DECIDE }));
