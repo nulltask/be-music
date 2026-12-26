@@ -202,8 +202,8 @@ export interface GaugeGraphData {
   readonly sections: readonly number[];
 }
 
-/** The width of a gauge graph's line (`SkinGaugeGraphObject.lineWidth`). */
-const GAUGE_LINE_WIDTH = 2;
+/** The width of a gauge graph's line (`SkinGaugeGraphObject.lineWidth`), where the skin sets none. */
+export const GAUGE_LINE_WIDTH = 2;
 
 /** A gauge graph's backdrop: one colour over all of it, and another over that from the clear border up. */
 export function layoutGaugeGraphBackdrop(
@@ -218,14 +218,25 @@ export function layoutGaugeGraphBackdrop(
   return rects;
 }
 
-/** The gauge's line, in steps and in two colours parted at the border, over the lines between a course's stages. */
+/**
+ * How wide a line of `width` skin pixels is drawn on a canvas showing the skin at `scale`: at least a pixel of the
+ * canvas, since a thinner one falls between two and goes missing.
+ */
+export function visibleLineWidth(width: number, scale: number): number {
+  return width > 0 && scale > 0 ? Math.max(width, 1 / scale) : Math.max(0, width);
+}
+
+/**
+ * The gauge's line, `line` wide, in steps and in two colours parted at the border, over the lines between a course's
+ * stages.
+ */
 export function layoutGaugeGraphLine(
   { border, points, sections }: GaugeGraphData,
   colors: BeatorajaGaugeGraphColors,
   width: number,
   height: number,
+  line = GAUGE_LINE_WIDTH,
 ): GraphRect[] {
-  const line = GAUGE_LINE_WIDTH;
   const rects: GraphRect[] = sections.map((progress) => ({
     x: Math.trunc(width * progress),
     y: 0,

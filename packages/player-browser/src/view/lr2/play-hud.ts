@@ -365,5 +365,6 @@ function collectMaxKeyframeTimePerTimer(skin: LR2Skin, minTimer: number, maxTime
   for (const text of skin.texts) visit(text);
   for (const bargraph of skin.bargraphs) visit(bargraph);
   for (const slider of skin.sliders) visit(slider);
+  for (const imageSet of skin.dialectElements?.imageSets ?? []) visit(imageSet);
   return result;
 }

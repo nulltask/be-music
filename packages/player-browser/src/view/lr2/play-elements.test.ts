@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { ImageSource, Texture } from 'pixi.js';
 import { loadLR2SkinFromSourceFiles } from '@be-music/skin-lr2';
+import type { PlayfieldLongNoteLook } from '../types.ts';
+import { listLR2OwnCovers } from './dialect-play.ts';
 import {
   collectLR2BGAReadouts,
   collectLR2BGATargets,
+  resolveBeatorajaDialectNoteCell,
+  resolveLR2LaneRect,
   resolveLR2MeasureLines,
   resolveLR2NoteCell,
   type LR2PlayElementsContext,
@@ -36,6 +40,45 @@ describe('LR2 measure-line geometry', () => {
   });
   it('draws a line whatever its condition on an LR2 skin, as LR2 reads none for lines', () => {
     expect(resolveLR2MeasureLines(context(162))).toHaveLength(1);
+  });
+});
+
+describe("notes on a skin of beatoraja's dialect", () => {
+  const COVER = ['#SRC_SLIDER,0,0,0,0,1,1,1,1,0,0,2,482,4,0', '#DST_SLIDER,0,0,75,-482,432,582,0,255,255,255,255'];
+  const box = { width: 90, height: 12, dx: 0, dy: 0 };
+  const skinOf = (...rows: string[]) => context(0, rows).skin;
+
+  it('begins the lanes under the lane cover', () => {
+    const stage = { width: 640, height: 480 };
+    const top = (skin: LR2PlayElementsContext['skin']) => {
+      const lane = resolveLR2LaneRect({ ...skin, width: 640, height: 480 }, 0, stage)!;
+      return [lane.top, lane.bottom];
+    };
+    expect(top(skinOf('#STRETCH,1', ...COVER))).toEqual([100, 725]);
+    expect(top(skinOf(...COVER))).toEqual([0, 725]);
+  });
+
+  it('takes the size of #DST_NOTE, leaving a long body and the end of a plain long note their own', () => {
+    const base = context(0, ['#STRETCH,1']);
+    const source = base.skin.notes.note?.[0];
+    const notes = { note: [source], lnbody: [source], lnend: [source] };
+    const ctx = {
+      ...base,
+      skin: { ...base.skin, notes },
+      dialect: { noteBox: () => box },
+    } as unknown as LR2PlayElementsContext;
+    expect(resolveBeatorajaDialectNoteCell(ctx, 'note', 0)).toMatchObject(box);
+    expect(resolveBeatorajaDialectNoteCell(ctx, 'lnbody', 0)).toMatchObject({ headInset: 12 });
+    const end = (family: 'ln' | 'cn') =>
+      resolveBeatorajaDialectNoteCell(ctx, 'lnend', 0, { family } as PlayfieldLongNoteLook)?.texture;
+    expect(end('cn')).toBeDefined();
+    expect(end('ln')).toBeUndefined();
+  });
+
+  it('counts the covers the skin has a picture for, and LIFT always', () => {
+    const hidden = ['#SRC_HIDDEN,0,0,0,0,1,1,1,1,0,0,0', '#DST_HIDDEN,0,0,75,722,432,480,0,255,255,255,255'];
+    expect([...listLR2OwnCovers(skinOf('#STRETCH,1'))]).toEqual(['lift']);
+    expect([...listLR2OwnCovers(skinOf('#STRETCH,1', ...COVER, ...hidden))]).toEqual(['lift', 'sudden', 'hidden']);
   });
 });
 

@@ -19,8 +19,13 @@ export type LR2JudgeRegionState = Pick<
 const REGIONS: readonly LR2JudgeRegion[] = ['1P', '2P', '3P'];
 const POPN_LANES = 9;
 
-/** Each place's judgment timer, and the timer beatoraja starts with it for the combo. */
-const JUDGE_TIMERS: Record<LR2JudgeRegion, number> = { '1P': LR2_TIMER.JUDGE_1P, '2P': LR2_TIMER.JUDGE_2P, '3P': 247 };
+/** Each place's judgment timer. */
+export const JUDGE_REGION_TIMERS: Readonly<Record<LR2JudgeRegion, number>> = {
+  '1P': LR2_TIMER.JUDGE_1P,
+  '2P': LR2_TIMER.JUDGE_2P,
+  '3P': 247,
+};
+/** The timer beatoraja starts with it for the combo. */
 const COMBO_TIMERS: Record<LR2JudgeRegion, number> = { '1P': 446, '2P': 447, '3P': 448 };
 
 /** How many places a skin splits one player's judgments into: more than one on a 9-key skin of beatoraja's dialect. */
@@ -45,7 +50,7 @@ export function resolveLR2JudgeRegion(lane: number, regions: number): LR2JudgeRe
 export function resolveBeatorajaJudgeTimers(region: LR2JudgeRegion, regions: number, at: number): LR2TimerUpdate {
   return {
     start: new Map([
-      [JUDGE_TIMERS[region], at],
+      [JUDGE_REGION_TIMERS[region], at],
       [COMBO_TIMERS[region], at],
     ]),
     stop: regions >= 3 ? REGIONS.filter((other) => other !== region).map((other) => COMBO_TIMERS[other]) : [],

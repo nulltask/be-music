@@ -156,6 +156,8 @@ describe('layoutBeatorajaGauge', () => {
     type: 0,
     range: 0,
     cycleMs: 33,
+    riseStartMs: 0,
+    riseEndMs: 0,
     ...overrides,
   });
   const element = (overrides: object = {}) =>

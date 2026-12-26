@@ -1,5 +1,8 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
 import type { LR2SkinConfig } from './config.ts';
+import type { LR2DialectElements, LR2NumberRange } from './dialect-types.ts';
+
+export type * from './dialect-types.ts';
 
 export interface LR2ImageRect {
   imagePath: string;
@@ -61,6 +64,11 @@ export interface LR2DestinationRect {
    * turntable's `#DST_IMAGE` to mean "spin this sprite at the scratch rate". Most other elements leave it 0.
    */
   op4: number;
+  /**
+   * The ids of the offsets the element follows, on a skin of beatoraja's dialect: the LIFT, the covers and what the
+   * player set (`LR2Skin.customOffsets`). Absent when it follows none.
+   */
+  offsets?: readonly number[];
 }
 
 export interface LR2ImageElement {
@@ -182,6 +190,9 @@ export interface LR2BeatorajaGauge {
   range: number;
   /** The time between two steps of the animation, in ms. */
   cycleMs: number;
+  /** When a result screen's gauge starts filling up from its minimum, and when it reaches the final value, in ms. */
+  riseStartMs: number;
+  riseEndMs: number;
 }
 
 /** `maxPerfect` is the PERFECT of a full gauge, which beatoraja's dialect declares at index 6. */
@@ -303,9 +314,11 @@ export interface LR2BarGraphElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Bargraph type code (see lr2skinhelp/bargraph.txt). */
+  /** Bargraph type code (see lr2skinhelp/bargraph.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2BarGraphMuki;
+  /** `#SRC_BARGRAPH_REFNUMBER`, on a skin of beatoraja's dialect: the bar follows a number. */
+  numberRange?: LR2NumberRange;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -321,13 +334,15 @@ export interface LR2SliderElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Slider type code (see lr2skinhelp/slider.txt). */
+  /** Slider type code (see lr2skinhelp/slider.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2SliderMuki;
   /** Travel range in design pixels. */
   range: number;
   /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
   disabled: boolean;
+  /** `#SRC_SLIDER_REFNUMBER`, on a skin of beatoraja's dialect: the knob follows a number. */
+  numberRange?: LR2NumberRange;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -395,18 +410,22 @@ export interface LR2ScoreChartElement {
 }
 
 /** Which of beatoraja's graphs a {@link LR2BeatorajaChartElement} is. */
-export type LR2BeatorajaChartKind = 'note' | 'bpm' | 'timing' | 'timing-distribution';
+export type LR2BeatorajaChartKind = 'note' | 'bpm' | 'timing' | 'timing-distribution' | 'gauge';
 
 /**
  * A graph only beatoraja's reader of LR2 skins knows: `#SRC_NOTECHART(_1P)` (`note`), `#SRC_BPMCHART` (`bpm`),
  * `#SRC_TIMING_1P` (`timing`) and `#SRC_TIMINGCHART_1P` (`timing-distribution`), each with its `#DST_*` rows. The rows
  * place the graph's bottom left corner and the source gives its size, so the rects here are already the graph's box.
+ *
+ * beatoraja draws `#SRC_GAUGECHART_1P` / `_2P` as a graph of its own too (`gauge`), so a skin of its dialect has them
+ * here and none in `LR2Skin.gaugeCharts`.
  */
 export interface LR2BeatorajaChartElement {
   kind: LR2BeatorajaChartKind;
   /**
    * The source's columns under the names beatoraja's JSON skins give them (`judgegraph`, `bpmgraph`, `timingvisualizer`
-   * and `timingdistributiongraph`). The colours are the skin's text.
+   * and `timingdistributiongraph`). The colours are the skin's text. A gauge graph has `lineWidth`, `delay` (the ms its
+   * line takes to show) and `player` (0 the 1P, 1 the 2P of a BATTLE).
    */
   style: Readonly<Record<string, number | string>>;
   destination: LR2DestinationRect;
@@ -869,6 +888,8 @@ export interface LR2Skin {
   scoreCharts: LR2ScoreChartElement[];
   /** The graphs of a skin of beatoraja's dialect; absent on any other. */
   beatorajaCharts?: LR2BeatorajaChartElement[];
+  /** The rest of what only beatoraja reads, on a skin of its dialect; absent on any other. */
+  dialectElements?: LR2DialectElements;
   buttons: LR2ButtonElement[];
   onMouseElements: LR2OnMouseElement[];
   /** The paths of the `#HELPFILE` texts, which help buttons 200-209 show by their place (`readLR2HelpFile`). */
@@ -893,8 +914,12 @@ export interface LR2Skin {
    */
   customOps: number[];
   customFiles: LR2CustomFile[];
+  /**
+   * The offsets the player can set, on a skin of beatoraja's dialect: beatoraja's own on a play skin, then those of
+   * `#CUSTOMOFFSET`. Empty on any other.
+   */
   customOffsets: readonly LR2CustomOffset[];
-  /** What the player picked for the skin, when anything was. */
+  /** What the player picked for the skin; its `offsets` move the elements that name them. */
   config?: LR2SkinConfig;
   /**
    * `#LR2FONT,path` declarations in CSV-stream order. Each entry is the resolved relative path (post-CUSTOMFILE

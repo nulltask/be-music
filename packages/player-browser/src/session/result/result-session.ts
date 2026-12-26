@@ -325,11 +325,15 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
     };
   }
 
-  /** Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up. */
+  /**
+   * Moves the clock on to `atMs`: the graphs finish drawing by themselves once their time is up, and the record update
+   * shows with them where the skin has no step for it (`showsUpdateWithGraphs`).
+   */
   private advanceTo(atMs: number): void {
     this.nowMs = Math.max(this.nowMs, atMs);
     const drawnAtMs = this.graphEndAtMs;
     if (this.graphShownAtMs === undefined && this.nowMs >= drawnAtMs) this.graphShownAtMs = drawnAtMs;
+    if (this.options.timing.showsUpdateWithGraphs === true) this.updateShownAtMs ??= this.graphShownAtMs;
   }
 
   /**

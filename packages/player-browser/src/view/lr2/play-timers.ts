@@ -22,6 +22,7 @@ import {
 } from '@be-music/skin-lr2/state';
 import { resolveSideRelativeLaneIndex } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
 import { resolveScratchSideSlot } from '../../chart/scratch-side.ts';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
@@ -66,6 +67,9 @@ export interface LR2PlayTimerPlayer {
   readonly gauge: number;
 }
 
+/** The judgments a `#JUDGETIMER` counts, from 0 on. */
+const BOMB_JUDGES: readonly JudgmentKind[] = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'];
+
 type TimerHandle = ReturnType<typeof setTimeout>;
 
 /** The LR2 play screen's timers. See the module comment. */
@@ -99,7 +103,7 @@ export class LR2PlayTimers {
   public setSpans(skin: LR2Skin): void {
     this.skin = skin;
     this.keyOffTimers.clear();
-    for (const image of skin.images) {
+    for (const image of [...skin.images, ...(skin.dialectElements?.imageSets ?? [])]) {
       const timer = image.destination.timer;
       if (timer >= LR2_TIMER.KEY_OFF_1P && timer < LR2_TIMER.KEY_OFF_2P + LR2_LANE_TIMER_BANK_SIZE) {
         this.keyOffTimers.add(timer);
@@ -192,14 +196,16 @@ export class LR2PlayTimers {
             ? resolveBeatorajaJudgeTimers(this.judgeRegion(event), this.judgeRegions, event.atMs)
             : resolveLR2PlayTimers({ kind: 'judge', side: event.side, at: event.atMs }),
         );
+        if (this.bombJudge !== undefined && event.channel !== undefined && this.setsBombOff(event)) {
+          this.startBomb(event.channel, event.atMs);
+        }
         return;
       case 'gauge':
         this.apply(resolveLR2PlayTimers({ kind: 'gauge', previous: event.previous, next: event.next, at: event.atMs }));
         return;
       case 'bomb':
-        this.apply(
-          resolveLR2PlayTimers({ kind: 'lane', bank: 'bomb', lane: this.lane(event.channel), at: event.atMs }),
-        );
+        // A skin that moves the worst judgment with a bomb has its bombs from the judgments themselves.
+        if (this.bombJudge === undefined) this.startBomb(event.channel, event.atMs);
         return;
       case 'lane': {
         const timer = this.laneTimer('key-off', event.channel);
@@ -256,8 +262,28 @@ export class LR2PlayTimers {
     this.apply({ start: new Map(start.map((timer) => [timer, at])), stop });
   }
 
+  /**
+   * The worst judgment that sets a bomb off, on a skin that moves it (`#JUDGETIMER`): 0 a PERFECT, 3 a BAD. By itself it
+   * is a GREAT, as LR2 has it.
+   */
+  private get bombJudge(): number | undefined {
+    const judge = this.skin?.dialectElements?.judgeTimer;
+    return judge === 1 ? undefined : judge;
+  }
+
+  private setsBombOff(event: Extract<PlayViewEvent, { kind: 'judge' }>): boolean {
+    const judge = event.emptyPoor === true ? -1 : BOMB_JUDGES.indexOf(event.judge);
+    return judge >= 0 && judge <= (this.bombJudge ?? -1);
+  }
+
+  private startBomb(channel: string, at: number): void {
+    this.apply(resolveLR2PlayTimers({ kind: 'lane', bank: 'bomb', lane: this.lane(channel), at }));
+  }
+
   /** `channel`'s bomb went out: its bomb timer stops with it. */
   public bombRetired(channel: string): void {
+    // One a judgment set off runs on, as beatoraja's does.
+    if (this.bombJudge !== undefined) return;
     const timer = this.laneTimer('bomb', channel);
     if (timer !== undefined) this.started.delete(timer);
   }

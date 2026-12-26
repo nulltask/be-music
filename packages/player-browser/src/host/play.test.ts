@@ -7,7 +7,7 @@ import {
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON } from '@be-music/chart-source';
-import type { LR2Skin } from '@be-music/skin-lr2';
+import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
@@ -323,6 +323,16 @@ describe('resolveLR2PlayTiming', () => {
       closeMs: 0,
     });
     expect(resolveLR2PlayTiming({ timing: { loadEnd: -5, fadeOut: -1 } }).fadeOutMs).toBe(0);
+  });
+
+  it("ends as beatoraja's play does where a skin of its dialect gives a #FINISHMARGIN", () => {
+    const load = (lines: string[]) =>
+      loadLR2SkinFromSourceFiles(new Map([['play/skin.lr2skin', new TextEncoder().encode(lines.join('\n'))]]))!;
+    expect(resolveLR2PlayTiming(load(['#STRETCH,1', '#FINISHMARGIN,3000']))).toMatchObject({
+      musicEndDelayMs: 5000,
+      finishMarginMs: 3000,
+    });
+    expect(resolveLR2PlayTiming(load(['#STRETCH,1']))).not.toHaveProperty('finishMarginMs');
   });
 });
 
