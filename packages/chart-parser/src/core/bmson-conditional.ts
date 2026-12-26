@@ -16,7 +16,10 @@ export interface BmsonConditionalBranchSource {
   readonly fields: Readonly<Record<string, unknown>>;
 }
 
-/** The blocks of `document.conditional_blocks`; a block without a pulse or a branch list, or a branch that is neither `when` nor `default`, is left out. */
+/**
+ * The blocks of `document.conditional_blocks` in the order a play reaches them: by pulse, those at one pulse in the order
+ * of the document. A block without a pulse or a branch list, or a branch that is neither `when` nor `default`, is left out.
+ */
 export function readBmsonConditionalBlocks(document: unknown): BmsonConditionalBlockSource[] {
   if (!isRecord(document) || !Array.isArray(document.conditional_blocks)) return [];
   const blocks: BmsonConditionalBlockSource[] = [];
@@ -31,7 +34,7 @@ export function readBmsonConditionalBlocks(document: unknown): BmsonConditionalB
     }
     if (branches.length > 0) blocks.push({ y: raw.y, branches });
   }
-  return blocks;
+  return blocks.sort((left, right) => left.y - right.y);
 }
 
 /** The blocks as `bms.conditionalBlocks` lists them: the pulse as a measure, its fraction the position in it. */
