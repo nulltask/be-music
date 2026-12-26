@@ -17,6 +17,7 @@ export {
   type LR2NoteSourceKind,
 } from './skin/note-materials.ts';
 export * from './play-skin.ts';
+export { JUDGE_DETAIL_LABELS, JUDGE_DETAIL_OFF_OP } from './skin/beatoraja-offsets.ts';
 export * from './skin.ts';
 export type * from './skin/config.ts';
 export * from './tga.ts';

@@ -3,6 +3,7 @@ import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
+import type { PlayViewEvent } from '../types.ts';
 import { LR2_BOMB_FALLBACK_MS, LR2PlayTimers, type LR2PlayTimerSource } from './play-timers.ts';
 
 /** A running play the timers read: its play clock, intro, beat and key beams are the test's to set. */
@@ -185,6 +186,37 @@ describe('LR2PlayTimers', () => {
     timers.bombRetired('13');
     expect(timers.isActive(LR2_TIMER.BOMB_1P + 3)).toBe(false);
     expect(timers.isActive(LR2_TIMER.BOMB_2P)).toBe(true);
+  });
+
+  test("a skin's #JUDGETIMER sets the bombs off from the judgments up to it", () => {
+    const skin = (judgeTimer: number) =>
+      ({ ...skinWithSpans([], 0), dialect: 'beatoraja', dialectElements: { judgeTimer } }) as unknown as LR2Skin;
+    const bombOf = (judgeTimer: number, event: Partial<Extract<PlayViewEvent, { kind: 'judge' }>>) => {
+      const { timers } = createPlay();
+      timers.setSpans(skin(judgeTimer));
+      const judged = { kind: 'judge', judge: 'GREAT', side: '1P', channel: '11', atMs: 10, ...event } as const;
+      timers.handle(judged, undefined);
+      return timers.isActive(51);
+    };
+    expect([0, 2, 3].map((judgeTimer) => bombOf(judgeTimer, { judge: 'GOOD' }))).toEqual([false, true, true]);
+    expect([0, 2].map((judgeTimer) => bombOf(judgeTimer, { judge: 'GREAT' }))).toEqual([false, true]);
+    expect(bombOf(0, { judge: 'PERFECT' })).toBe(true);
+    expect(bombOf(3, { judge: 'BAD' })).toBe(true);
+    expect(bombOf(3, { judge: 'POOR' })).toBe(false);
+    expect(bombOf(3, { judge: 'POOR', emptyPoor: true })).toBe(false);
+
+    // The playfield's own bombs, for a PERFECT and a GREAT, neither start nor stop these.
+    const { timers } = createPlay();
+    timers.setSpans(skin(0));
+    timers.handle({ kind: 'bomb', channel: '11', atMs: 10 }, undefined);
+    expect(timers.isActive(51)).toBe(false);
+    timers.handle({ kind: 'judge', judge: 'PERFECT', side: '1P', channel: '11', atMs: 20 }, undefined);
+    timers.bombRetired('11');
+    expect(timers.startedAt(51)).toBe(20);
+    // GREAT is what LR2 has: the playfield's bombs.
+    timers.setSpans(skin(1));
+    timers.handle({ kind: 'bomb', channel: '12', atMs: 30 }, undefined);
+    expect(timers.startedAt(52)).toBe(30);
   });
 
   test("a bomb lasts the skin's span on its timer, else LR2's 150 ms", () => {

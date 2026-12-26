@@ -7,9 +7,10 @@
  * LR2's state answers those; beatoraja answers the shared ops it lights by a rule of its own.
  */
 
-import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
+import { BEATORAJA_BUTTON, OFFSET_LANECOVER } from '@be-music/skin-beatoraja';
 import {
   beatorajaClearLampOp,
+  beatorajaLaneJudgeRef,
   beatorajaReplayButtonSlot,
   resolveBeatorajaOptionButton,
   resolveBeatorajaDecideNumber,
@@ -28,7 +29,7 @@ import {
   type LibraryEntry,
   type PlayOptions,
 } from '@be-music/player-scene-model';
-import type { LR2Skin } from '@be-music/skin-lr2';
+import type { LR2Skin, LR2SkinOffset } from '@be-music/skin-lr2';
 import { LR2_OP } from '@be-music/skin-lr2/ids';
 import type { LR2SceneState } from '@be-music/skin-lr2/state';
 import {
@@ -37,6 +38,7 @@ import {
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
+import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import { resolveBeatorajaPlayScroll, type BeatorajaPreparedScroll } from '../beatoraja/play/scroll-placement.ts';
 import { BeatorajaPlayBridge } from '../beatoraja/play-bridge.ts';
 import {
@@ -59,8 +61,10 @@ export interface BeatorajaIdReader {
   readonly ops: Iterable<number>;
   number(id: number): number | undefined;
   text(id: number): string | undefined;
-  /** The cell of a button that shows an option or a lamp. */
+  /** The cell of a button that shows an option or a lamp, or the picture of an image set. */
   button(type: number): number | undefined;
+  /** How far a slider is (0..1), where beatoraja has it otherwise than LR2. */
+  slider?(type: number): number | undefined;
 }
 
 const LR2_OPS: ReadonlySet<number> = new Set<number>(Object.values(LR2_OP));
@@ -130,6 +134,9 @@ export function withBeatorajaIds<State extends LR2SceneState & { button(type: nu
     number: (num: number) => beatoraja.number(num) ?? state.number(num),
     text: (st: number) => state.text(st) ?? beatoraja.text(st),
     button: (type: number) => beatoraja.button(type) ?? state.button(type),
+    ...(beatoraja.slider !== undefined
+      ? { slider: (type: number) => beatoraja.slider?.(type) ?? state.slider(type) }
+      : {}),
   };
 }
 
@@ -280,17 +287,31 @@ export class SelectIds {
   }
 }
 
+/** The lane covers' slider types (`SLIDER_LANECOVER`, `SLIDER_LANECOVER2`). beatoraja's follow SUDDEN+ above the LIFT. */
+const LANE_COVER_SLIDERS: ReadonlySet<number> = new Set([4, 5]);
+/** `OFFSET_LANECOVER_2P`: outside a two-player play the 1P side's. */
+const OFFSET_LANECOVER_2P = 6;
+
 /** beatoraja's ids during a play, through the bridge the beatoraja play screen reads. */
 export class PlayIds {
   private readonly bridge: BeatorajaPlayBridge;
+  private current: BeatorajaRenderContext | undefined;
   /** What the skin's graphs show: the chart, where the play is in it, and the judgments so far. */
   public readonly charts: LR2DialectChartSources;
 
-  /** `judgePlates` is how many judgments the skin shows at once. */
+  /**
+   * `judgePlates` is how many judgments the skin shows at once, `laneHeight` how tall its lanes are, which the covers
+   * move along, and `bombJudge` the worst judgment that sets a bomb off.
+   */
   public constructor(
     skin: Pick<LR2Skin, 'name'>,
     play: BeatorajaPlayBridgeSource & BeatorajaPreparedScroll & Pick<PlayfieldRuntime, 'chartPlayVariant'>,
-    options: { readonly autoPlay: boolean; readonly judgePlates: number },
+    options: {
+      readonly autoPlay: boolean;
+      readonly judgePlates: number;
+      readonly laneHeight?: number;
+      readonly bombJudge?: number;
+    },
   ) {
     const chart = play.resolvedChart ?? play.chart?.chart;
     const scroll = chart !== undefined ? resolveBeatorajaPlayScroll(chart, play) : undefined;
@@ -319,6 +340,8 @@ export class PlayIds {
       ...beatorajaPlayBridgeStart(play, options.autoPlay),
       baseOps: new Set(),
       judgePlates: options.judgePlates,
+      ...(options.laneHeight !== undefined ? { laneHeight: options.laneHeight } : {}),
+      ...(options.bombJudge !== undefined ? { bombJudge: options.bombJudge } : {}),
       ...(chart !== undefined && scroll !== undefined ? { chart, scroll } : {}),
       skinHeaderName: skin.name,
     });
@@ -326,17 +349,35 @@ export class PlayIds {
 
   /** Follows a frame of the play, and reads it. */
   public read(play: BeatorajaPlayBridgeSource, frame: PlayFrame, loaded: boolean): BeatorajaIdReader {
-    const { activeOps } = this.bridge.update(beatorajaPlayBridgeFrame(play, frame, loaded));
+    this.current = this.bridge.update(beatorajaPlayBridgeFrame(play, frame, loaded));
     return {
-      ops: activeOps,
+      ops: this.current.activeOps,
       number: (id) => this.bridge.resolveNumberValue(id),
       text: (id) => this.bridge.resolveTextContent(id),
       button: (type) =>
-        resolveBeatorajaOptionRef(type, {
-          ...(play.resolvedChart !== undefined ? { chart: play.resolvedChart } : {}),
-          playOptions: frame.playOptions,
-        }),
+        beatorajaLaneJudgeRef(type) !== undefined
+          ? this.bridge.resolveRefValue(type)
+          : resolveBeatorajaOptionRef(type, {
+              ...(play.resolvedChart !== undefined ? { chart: play.resolvedChart } : {}),
+              playOptions: frame.playOptions,
+            }),
+      slider: (type) => (LANE_COVER_SLIDERS.has(type) ? this.bridge.resolveSliderValue(type) : undefined),
     };
+  }
+
+  /** The play's timers and conditions in the frame {@link read} last; absent before the first. */
+  public get frame(): BeatorajaRenderContext | undefined {
+    return this.current;
+  }
+
+  /** Takes how long the play motions of the skin's characters run (timers 900-907). */
+  public setCharacterMotions(durationsMs: readonly number[]): void {
+    this.bridge.setPmCharaMotionDurationsMs(durationsMs);
+  }
+
+  /** How far LIFT, SUDDEN+ and HIDDEN+ move what follows them, in the skin's pixels. */
+  public coverOffset(id: number): LR2SkinOffset | undefined {
+    return this.bridge.resolveOffset(id === OFFSET_LANECOVER_2P ? OFFSET_LANECOVER : id);
   }
 
   /** Joins a play that runs already, as {@link BeatorajaPlayBridge.joinRunning} does. */
