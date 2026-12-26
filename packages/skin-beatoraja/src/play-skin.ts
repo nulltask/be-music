@@ -8,14 +8,14 @@ import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import {
   collectBeatorajaLuaModules,
   detectBeatorajaSkinFormat,
-  extractBeatorajaSkinHeader,
   loadBeatorajaSkin,
+  readBeatorajaLuaSkinHeader,
 } from './skin.ts';
 import type { LoadBeatorajaSkinResult } from './skin.ts';
 import { playVariantForSkinType, sceneForSkinType } from './types.ts';
 import type { BeatorajaPlayVariant, BeatorajaSkinConfig, BeatorajaSkinHeader } from './types.ts';
 import { asLoadedBytes, type BeatorajaSkinFileEntry } from './file-lookup.ts';
-import { evaluateBeatorajaLuaSkin, type BeatorajaLuaModuleSource } from './lua.ts';
+import type { BeatorajaLuaModuleSource } from './lua.ts';
 import { parseBeatorajaSkinJSONHeader } from './json.ts';
 
 /**
@@ -92,7 +92,7 @@ export function discoverBeatorajaTheme(
       continue;
     }
     try {
-      const header = readHeader(bytes, path, format, modulesFor);
+      const header = readHeader(bytes, path, format, files, modulesFor);
       // A theme folder may be dropped directly, losing the enclosing skin/ directory. Admit its JSON headers
       // by shape while keeping unrelated player/practice JSON quiet in a whole-installation drop.
       if (
@@ -152,19 +152,13 @@ function readHeader(
   bytes: Uint8Array,
   entryPath: string,
   format: 'json' | 'lua',
+  files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
   modulesFor: (entryPath: string) => readonly BeatorajaLuaModuleSource[],
 ): BeatorajaSkinHeader {
   if (format === 'json') {
     return parseBeatorajaSkinJSONHeader(bytes);
   }
-  const result = evaluateBeatorajaLuaSkin({ entry: bytes, entryName: entryPath, modules: modulesFor(entryPath) });
-  if (!result.ok) {
-    throw new Error(result.error.message);
-  }
-  if (result.value === null || typeof result.value !== 'object' || Array.isArray(result.value)) {
-    throw new Error('Lua skin returned a non-object header');
-  }
-  return extractBeatorajaSkinHeader(result.value as Readonly<Record<string, unknown>>);
+  return readBeatorajaLuaSkinHeader(bytes, { entryPath, files }, modulesFor(entryPath));
 }
 
 function buildTheme(entries: ReadonlyArray<BeatorajaSkinEntry>): BeatorajaTheme {
