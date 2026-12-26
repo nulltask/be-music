@@ -10,6 +10,18 @@ const BAR_CONTEXT = {
   closePath: () => {},
   fill: () => {},
 };
+const MARK_CONTEXT = {
+  fillStyle: '' as unknown,
+  strokeStyle: '' as unknown,
+  lineWidth: 1,
+  lineJoin: 'miter',
+  beginPath: () => {},
+  moveTo: () => {},
+  lineTo: () => {},
+  closePath: () => {},
+  stroke: () => {},
+  fill: () => {},
+};
 const BENCH_CHART = parseChart(
   ['#BPM 150', '#WAV01 a.wav', '#00111:01010101', '#00112:00010001', '#00216:01000000', '#00311:01000000'].join('\n'),
   'bms',
@@ -321,6 +333,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
   define('player-skin-sdk.releaseTriangle', {
     run: () => {
       skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
+    },
+  });
+  define('player-skin-sdk.fillTailMark', {
+    run: () => {
+      skinSdkAPI.fillTailMark(MARK_CONTEXT, [108, 180, 120, 190, 132, 180]);
     },
   });
   define('player-skin-sdk.resolveButtonColor', {
