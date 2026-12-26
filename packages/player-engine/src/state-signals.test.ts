@@ -18,12 +18,14 @@ describe('player state signals', () => {
 
   test('says of a POOR what it stands for, until the next publish', () => {
     const signals = createPlayerStateSignals(1);
-    signals.publishJudgeCombo('POOR', 4, '21', 100, undefined, 'empty');
-    expect(signals.getJudgeCombo().poor).toBe('empty');
+    signals.publishJudgeCombo('POOR', 4, '21', 100, undefined, 'empty', -300);
+    expect(signals.getJudgeCombo()).toMatchObject({ poor: 'empty', emptyPoorDeltaMs: -300 });
+    expect(signals.getJudgeCombo().deltaMs).toBeUndefined();
     signals.publishJudgeCombo('POOR', 0, '21', 200, 300);
     expect(signals.getJudgeCombo().poor).toBeUndefined();
+    expect(signals.getJudgeCombo().emptyPoorDeltaMs).toBeUndefined();
     expect(signals.drainPendingJudgeCombos()).toEqual([
-      { judge: 'POOR', combo: 4, channel: '21', poor: 'empty', updatedAtMs: 100 },
+      { judge: 'POOR', combo: 4, channel: '21', poor: 'empty', emptyPoorDeltaMs: -300, updatedAtMs: 100 },
       { judge: 'POOR', combo: 0, channel: '21', deltaMs: 300, updatedAtMs: 200 },
     ]);
   });

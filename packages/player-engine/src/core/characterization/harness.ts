@@ -119,6 +119,8 @@ export interface PlayObservation {
   audio: string[];
   /** Judgment cues (`publishJudgeCombo`), with the gauge as it stood then. */
   judges: string[];
+  /** How late (ms, < 0 early) the press of each empty POOR was for its nearest note. */
+  emptyPoorDeltasMs: number[];
   /** UI commands (lane flashes, long notes, POOR BGA). */
   ui: string[];
   /**
@@ -320,6 +322,17 @@ function scriptCommands(
   }));
 }
 
+function formatJudgeCue(
+  judge: string,
+  combo: number,
+  channel: string | undefined,
+  deltaMs: number | undefined,
+): string {
+  const lane = channel === undefined ? '' : ` ch=${channel}`;
+  const delta = deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`;
+  return `${judge} combo=${combo}${lane}${delta}`;
+}
+
 /** Runs one play and collects what it showed. */
 export async function observePlay(
   play: CharacterizationPlay,
@@ -327,6 +340,7 @@ export async function observePlay(
 ): Promise<PlayObservation> {
   const audio: string[] = [];
   const judges: string[] = [];
+  const emptyPoorDeltasMs: number[] = [];
   const ui: string[] = [];
   const host: string[] = [];
   const log: string[] = [];
@@ -420,14 +434,12 @@ export async function observePlay(
   function observeUI(context: CreatePlayerUIRuntimeContext): void {
     const { stateSignals, uiSignals } = context;
     const publishJudgeCombo = stateSignals.publishJudgeCombo;
-    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs, poor) => {
+    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs, poor, emptyPoorDeltaMs) => {
       const gauge = uiSignals.getFrame().summary.gauge;
       play.onJudgment?.({ judge, combo, channel, deltaMs }, gauge);
-      judges.push(
-        `${now()} ${judge} combo=${combo}${channel === undefined ? '' : ` ch=${channel}`}` +
-          `${deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`} gauge=${formatNumber(gauge?.current)}`,
-      );
-      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs, poor);
+      judges.push(`${now()} ${formatJudgeCue(judge, combo, channel, deltaMs)} gauge=${formatNumber(gauge?.current)}`);
+      if (emptyPoorDeltaMs !== undefined) emptyPoorDeltasMs.push(emptyPoorDeltaMs);
+      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs, poor, emptyPoorDeltaMs);
     };
     const pushCommand = uiSignals.pushCommand;
     uiSignals.pushCommand = (uiCommand: PlayerUICommand) => {
@@ -517,6 +529,7 @@ export async function observePlay(
     ...(replay === undefined ? {} : { replay, ...simulateReadableRulesets(replay) }),
     audio,
     judges,
+    emptyPoorDeltasMs,
     ui,
     frames,
     host,
@@ -553,7 +566,9 @@ const SHARED_PARTS: ReadonlyArray<readonly string[]> = [
 export function snapshotOf(plays: Readonly<Record<string, PlayObservation>>): Record<string, unknown> {
   const result: Record<string, Record<string, unknown>> = {};
   for (const [name, observation] of Object.entries(plays)) {
-    const play = roundNumbers(observation) as Record<string, unknown>;
+    // The timing of an empty POOR has its own test (`empty-poor-cue.test.ts`).
+    const { emptyPoorDeltasMs: _emptyPoorDeltasMs, ...compared } = observation;
+    const play = roundNumbers(compared) as Record<string, unknown>;
     if (observation.replay !== undefined) {
       const { createdAt: _createdAt, recorder: _recorder, ...replay } = play.replay as Record<string, unknown>;
       play.replay = replay;
