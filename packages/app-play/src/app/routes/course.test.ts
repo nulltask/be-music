@@ -586,6 +586,29 @@ describe('CourseRoute: the stages and the course result', () => {
     expect(h.deps.showResult).not.toHaveBeenCalled();
   });
 
+  test.each(['built-in', 'beatoraja'] as const)(
+    'a %s course result adds its stages’ early and late hits up',
+    async (family) => {
+      const h = harness({ family });
+      await startFirstStage(h);
+      const none = { early: 0, late: 0 };
+      const history = (early: number, late: number) => ({
+        gaugeHistory: [],
+        scoreHistory: [],
+        earlyLate: { PERFECT: { early, late }, GREAT: { early: late, late: early }, GOOD: none, BAD: none, POOR: none },
+      });
+      h.courses.active!.run.recordStage(stageLog(70), history(3, 1));
+      h.courses.active!.run.recordStage(stageLog(60), history(4, 5));
+      await h.route.showCourseResult();
+      const show = family === 'beatoraja' ? h.deps.showBeatorajaResult : h.deps.showResult;
+      expect(show.mock.calls[0]![0].earlyLate).toMatchObject({
+        PERFECT: { early: 7, late: 6 },
+        GREAT: { early: 6, late: 7 },
+        POOR: none,
+      });
+    },
+  );
+
   test('a beatoraja theme compares the course run with the course’s record from before it', async () => {
     const PREVIOUS = { lamp: 'EASY' as const, exScore: 30, maxCombo: 12, missCount: 8 };
     const STORED = { lamp: 'HARD' as const, exScore: 40, maxCombo: 20, missCount: 0 };

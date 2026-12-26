@@ -650,6 +650,7 @@ export class CourseRoute {
     await this.showResult(
       buildCourseResultData(course, result, courseLog, histories.at(-1), {
         playSeconds,
+        stageHistories: histories,
         practice: run.practice,
         fromReplay: active.replay !== undefined,
       }),
