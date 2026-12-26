@@ -224,11 +224,14 @@ async function playChart(
     tracer.flushUntil(tick.nowSec);
     // Queue audio against the write head, then judge and render against what is actually audible.
     session.volumeChanges.triggerUntil(tick.scheduledSec);
-    session.backgroundAudio.triggerUntil(tick.scheduledSec);
+    if (session.conditional === undefined) session.backgroundAudio.triggerUntil(tick.scheduledSec);
     // A chain note waits on the clock its press was judged on, so it sounds as long after the press's keysound as it
     // follows its note in the chart.
     session.chainSounds.triggerUntil(tick.nowSec);
     judge.judge(tick);
+    // On a chart with `#CONDITIONAL` blocks the background sounds wait for the judge: the tick that takes a block's
+    // branch can reach the block's sounds too, at the chart's start or after a stall.
+    if (session.conditional !== undefined) session.backgroundAudio.triggerUntil(tick.scheduledSec);
     publishUIFrame(tick.nowSec, beatAtSeconds(tick.nowSec));
     lastFrameSeconds = tick.nowSec;
 
