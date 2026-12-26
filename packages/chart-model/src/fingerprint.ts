@@ -1,3 +1,5 @@
+import { conditionalReversalPaths } from './conditional-reversals.ts';
+import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 /**
  * Be-Music Fingerprint (`bmfp0`) — identifies a chart by what the player plays and sees in the lanes rather than by its
  * bytes. The normative definition is `docs/fingerprint-spec.md`; this module is its public API and the modules
@@ -8,7 +10,7 @@ import {
   bucketEvents,
   computeChartItems,
   flattenItems,
-  resolveLaneModeExtension,
+  resolveLaneModeSource,
   withEventTimes,
 } from './fingerprint-items.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
@@ -61,8 +63,12 @@ export function createPlayFingerprintDocument(
   options: BeMusicFingerprintOptions,
 ): BeMusicPlayFingerprintDocument {
   return withEventTimes(() => {
-    const items = flattenItems(computeChartItems(json, bucketEvents(json.events)));
-    return assemblePlayDocument(items, resolveLaneModeExtension(options.chartPath));
+    const played = normalizeQwilightKeyboard(json);
+    const items = flattenItems(computeChartItems(played, bucketEvents(played.events)));
+    const document = assemblePlayDocument(items, resolveLaneModeSource(options.chartPath, played));
+    const paths = conditionalReversalPaths(json);
+    if (paths) document.conditionalReversals = paths;
+    return document;
   });
 }
 
@@ -75,7 +81,12 @@ export function createChartFingerprintDocument(
   json: BeMusicJSON,
   options: BeMusicFingerprintOptions,
 ): BeMusicFingerprintDocument {
-  return withEventTimes(() => buildChartModel(json, resolveLaneModeExtension(options.chartPath)).document);
+  return withEventTimes(() => {
+    const document = buildChartModel(json, options.chartPath).document;
+    const paths = conditionalReversalPaths(json);
+    if (paths && !('random' in document)) document.conditionalReversals = paths;
+    return document;
+  });
 }
 
 /**

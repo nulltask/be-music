@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import { parseBmson, parseChart } from '@be-music/chart-parser';
 import { stringifyBmson, stringifyBMS } from '@be-music/chart-writer';
 import {
+  MAX_COMPACT_GENERIC_KEYS,
   MAX_GENERIC_BMSON_KEYS,
   resolveGenericBmsonKeyCount,
   resolveBmsonModeHintLayout,
@@ -96,6 +97,24 @@ test.each([1, 6, 7, 8, 9, 10, 14, 24, 35, 36, 48, 70])(
   },
 );
 
+test('colours the keys of a compact generic keyboard alike from both edges, and leaves larger ones white', () => {
+  const tones = (count: number) =>
+    getPlayModeLayouts(`generic-${count}`)[0]!
+      .lanes.map((lane) => (lane.tone === 'white' ? 'W' : 'B'))
+      .join('');
+  expect([1, 2, 3, 4, 5, 6, 7, 8].map(tones)).toEqual([
+    'W',
+    'WW',
+    'WBW',
+    'WBBW',
+    'WBWBW',
+    'WBWWBW',
+    'WBWBWBW',
+    'WBWBBWBW',
+  ]);
+  for (const count of [MAX_COMPACT_GENERIC_KEYS + 1, 36, 70]) expect(tones(count)).toBe('W'.repeat(count));
+});
+
 test('generic layout identity contributes to chart and play fingerprints even with identical sparse notes', () => {
   const a = chart(6),
     b = chart(8);
@@ -117,4 +136,23 @@ test('rejects BMS export rather than changing generic keys into scratch and FREE
 test('rejects unsupported generic host variants explicitly', () => {
   for (const variant of ['generic-0', 'generic-71', 'generic-1.5'] as const)
     expect(() => getPlayModeLayouts(variant)).toThrow();
+});
+
+test.each([
+  [4, '15'],
+  [6, '19'],
+  [8, '19'],
+] as const)('preserves the empty columns of a sparse %iK BMS in bmson', (count, channel) => {
+  const body = '#BPM 120\n#WAV01 a.wav\n#001' + channel + ':01';
+  const source = parseChart('#' + count + 'K\n' + body, 'bms');
+  const converted = parseBmson(stringifyBmson(source));
+  const options = { chartPath: undefined };
+  expect(computePlayFingerprint(source, options)).toBe(computePlayFingerprint(resolveChart(source).source, options));
+  expect(computeChartFingerprint(source, options)).toBe(computePlayFingerprint(source, options));
+  expect(converted.bmson.info.modeHint).toBe('generic-' + count + 'keys');
+  expect(resolveChart(converted).notes.map((n) => n.channel)).toEqual(['1' + count]);
+  expect(computePlayFingerprint(source, { chartPath: undefined })).not.toBe(
+    computePlayFingerprint(parseChart(body, 'bms'), { chartPath: undefined }),
+  );
+  expect(() => stringifyBmson(parseChart('#' + count + 'K\n' + body + '\n#00221:01', 'bms'))).toThrow(/outside/);
 });

@@ -1,9 +1,9 @@
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
-import type { ConditionalPlay } from './conditional-play.ts';
+import { shareConditionalClock, type ConditionalPlay } from './conditional-play.ts';
 import type { JudgeCoreScore } from './judge-core-types.ts';
 import type { PlayerSummary } from './engine-types.ts';
 import type { PlaySession } from './play-session.ts';
-import type { JudgeStrategy, PlayJudge } from './play-strategy.ts';
+import type { JudgeStrategy, PlayJudge, PlayJudgeSeek } from './play-strategy.ts';
 import type { RulesetConfig } from '../ruleset/definitions.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 
@@ -11,8 +11,8 @@ import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
  * Two players on one chart: LR2 BATTLE (`battle` 1) and That-Which-Must-Not-Be-Named two-player play. Each side of
  * the duplicated chart is its own player, with its own judgments, combo, score and gauge; the chart, its clock and its
  * audio are shared. Each side is judged by the play's own strategy on a view of the session that sees only that side.
- * Each player takes the branches of the chart's `#CONDITIONAL` blocks by their own values; the shared background audio
- * follows the 1P player's.
+ * Each player takes the branches of the chart's `#CONDITIONAL` blocks by their own values. What the players share follows
+ * the 1P player's branches: the clock (tempo, STOPs, measure lengths, reversal), the scroll and the background audio.
  */
 
 /** The second player of a two-player play: its ruleset (its gauge and its notes' TOTAL), score and summary. */
@@ -89,23 +89,44 @@ function sideSession(
 /**
  * One judge for both players: each side's judge from `strategy`, ticked, sought and finished together. The play ends
  * when both sides are settled, or when judging closed for both (LR2 stops once both players have failed).
+ *
+ * The 1P player's branches of the chart's `#CONDITIONAL` blocks move the clock for both. The 2P judge goes first and
+ * brings the 1P one to each block it reaches, so both cross a block at its time and on the clock its branch sets.
  */
 export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySession, second: SecondPlayer): PlayJudge {
+  const judges: PlayJudge[] = [];
+  const advanceFirst = (seconds: number): void => judges[0]?.advanceTo?.(seconds);
+  let lead = advanceFirst;
   const views = [sideSession(session, 1, session), sideSession(session, 2, second)] as const;
-  const judges = views.map((view) => strategy.createJudge(view));
+  if (session.conditional !== undefined && second.conditional !== undefined) {
+    shareConditionalClock(
+      [session.conditional, second.conditional],
+      session.playbackChart,
+      [views[0].playbackChart, views[1].playbackChart],
+      (seconds) => lead(seconds),
+    );
+  }
+  for (const view of views) judges.push(strategy.createJudge(view));
+  const order = session.conditional === undefined ? judges : [...judges].reverse();
   const empty: readonly PlayerHCNLaneState[] = [];
   session.readHCNLanes = (seconds) => {
     const lanes = views.flatMap((view) => view.readHCNLanes?.(seconds) ?? empty);
     return lanes.length === 0 ? empty : lanes;
   };
-  const each = (run: (judge: PlayJudge) => void): void => judges.forEach(run);
+  const each = (run: (judge: PlayJudge) => void): void => order.forEach(run);
   return {
     beforeAudio: (tick) => each((judge) => judge.beforeAudio?.(tick)),
     judge: (tick) => each((judge) => judge.judge(tick)),
     ...(judges.every((judge) => judge.seek !== undefined)
       ? {
           seek: (seconds: number) => {
-            const rebuilt = judges.map((judge) => judge.seek!(seconds));
+            let secondSeek: PlayJudgeSeek | undefined;
+            const firstSeek = judges[0]!.seek!(seconds, (advanceTo) => {
+              lead = advanceTo;
+              secondSeek = judges[1]!.seek!(seconds);
+              lead = advanceFirst;
+            });
+            const rebuilt = [firstSeek, secondSeek ?? judges[1]!.seek!(seconds)];
             return {
               bmsonBGAInputs: rebuilt
                 .flatMap((part) => part.bmsonBGAInputs ?? [])
@@ -128,6 +149,7 @@ export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySessi
     isClosed: () => judges.every((judge) => judge.isClosed()),
     beforeFinish: () => each((judge) => judge.beforeFinish?.()),
     finish: () => each((judge) => judge.finish()),
+    abort: () => each((judge) => judge.abort?.()),
     settledThroughSeconds: () => Math.max(...judges.map((judge) => judge.settledThroughSeconds())),
   };
 }

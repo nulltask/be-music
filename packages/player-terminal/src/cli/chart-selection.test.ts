@@ -118,7 +118,9 @@ describe('chart selection', () => {
   });
 
   test('buildChartSelectionEntries: counts the notes a play scores (no FREE ZONE, .pms channel 17 is a key)', async () => {
-    const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-notes-'));
+    // Not mkdtemp: `fp` among its random letters would make channel 17 a foot pedal.
+    const chartDir = join(tmpdir(), `be-music-chart-selection-notes-${process.pid}`);
+    await mkdir(chartDir, { recursive: true });
     tempDirectories.push(chartDir);
     const body = ['#BPM 120', '#00111:01', '#00116:01', '#00117:01', '#00118:01'].join('\n');
     const bmsPath = join(chartDir, 'free-zone.bms');

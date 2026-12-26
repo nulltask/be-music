@@ -404,3 +404,32 @@ describe('chartPathsToRead', () => {
     ]);
   });
 });
+
+test.each(['bmc', 'bmd'])(
+  'Registry scan and file identification agree on path-dependent %s pedal charts',
+  async (extension) => {
+    const { identifyChartFile } = await import('../charts/identify.ts');
+    const fingerprints = new Set<string>();
+    const hashes = new Set<string>();
+    for (const dir of ['FP', 'normal']) {
+      const chart = chartFile(
+        dir + '/song.' + extension,
+        '#TITLE Test\n#BPM 120\n#WAV01 tap.wav\n#00111:01\n#00217:01',
+      );
+      const { file, bytes } = chart;
+      const report = analyzeDraftFiles({
+        generation: 1,
+        files: [file, asset(dir + '/tap.wav')],
+        chartBytes: new Map([[file.path, bytes]]),
+      });
+      const scanned = report.charts[0]!;
+      expect(identifyChartFile(file.path, bytes)).toMatchObject({
+        identity: { chartFingerprint: scanned.chartFingerprint, sha256: file.sha256 },
+      });
+      fingerprints.add(scanned.chartFingerprint);
+      hashes.add(file.sha256);
+    }
+    expect(fingerprints.size).toBe(2);
+    expect(hashes.size).toBe(1);
+  },
+);

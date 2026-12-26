@@ -79,7 +79,8 @@ export function drawRandomOutcomes(source: ControlFlowSource, random: () => numb
  * - A line is active when every `#IF` and `#SWITCH` frame on the stack is active. Header lines inside a taken
  *   branch (`#WAVxx`, `#BPM`, …) take effect for the whole chart, exactly like ones outside control flow.
  * - A KaleidBeat `#CONDITIONAL` block adds a frame that is active only inside its first `#DEFAULT` branch; `#WHEN` /
- *   `#ELSEWHEN` branches are never taken, because their conditions read values of the play in progress.
+ *   `#ELSEWHEN` branches are never taken, because their conditions read values of the play in progress. A measure length
+ *   of a measure that has begun when the block is evaluated is ignored, in every branch.
  *
  * @throws RangeError when `draws` was not drawn for this control flow (another line count, command, range, or a
  *   value outside the line's outcomes).
@@ -102,7 +103,7 @@ export function evaluateControlFlow(source: ControlFlowSource, draws: RandomDraw
       applyBranchCommand(stack, entry.command, entry.value, index);
       continue;
     }
-    if (isControlFlowActive(stack)) {
+    if (isControlFlowActive(stack) && !resizesBegunMeasure(stack, entry)) {
       active.push(entry);
     }
   }
@@ -126,9 +127,10 @@ export interface ConditionalBranchLines {
  * branch, `#WHEN` / `#ELSEWHEN` ones included. {@link evaluateControlFlow} lists only the `#DEFAULT` lines among its
  * active lines; this lists them again here, with their branch.
  *
- * A block is reached where every `#IF` / `#SWITCH` frame around it is active. A block inside another block's branch is
- * reached only in that block's `#DEFAULT` branch, and an object line belongs to the innermost block around it. Lines
- * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0.
+ * A block is reached where every `#IF` / `#SWITCH` frame around it is active. Nested blocks name their enclosing branch.
+ * An object line belongs to its innermost block. Lines
+ * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0, and
+ * one written at a position rounded up (`2.666667`) at the objects it means.
  *
  * @throws RangeError when `draws` was not drawn for this control flow, as {@link evaluateControlFlow} does.
  */
@@ -141,11 +143,8 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
   let drawIndex = 0;
   const entries = source.bms.controlFlow;
   const innermostConditional = (): ConditionalControlFrame | undefined => getCurrentFrame(stack, 'conditional');
-  // Active apart from the innermost `#CONDITIONAL` frame, which picks the branch instead.
-  const reachable = (): boolean => {
-    const innermost = innermostConditional();
-    return stack.every((frame) => frame.type === 'random' || frame === innermost || frame.active);
-  };
+  const reachable = () =>
+    stack.every((frame) => frame.type === 'random' || frame.type === 'conditional' || frame.active);
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!;
     if (entry.kind === 'directive') {
@@ -157,13 +156,19 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
         continue;
       }
       if (entry.command === 'CONDITIONAL') {
-        // Reached when every frame around it is active, the enclosing block's in its default branch.
-        const reached = stack.every((frame) => frame.type === 'random' || frame.active);
+        const outer = innermostConditional();
+        const owner = outer && blockOfFrame.get(outer);
+        const parent = owner === undefined ? undefined : { block: owner, branch: blocks[owner]!.branches.length - 1 };
+        const reached = reachable() && (!outer || (parent !== undefined && parent.branch >= 0));
         applyBranchCommand(stack, entry.command, entry.value, index);
         if (reached) {
-          const measure = Number(entry.value?.trim());
-          blockOfFrame.set(stack[stack.length - 1]!, blocks.length);
-          blocks.push({ measure: Number.isFinite(measure) && measure >= 0 ? measure : 0, branches: [] });
+          const frame = innermostConditional()!;
+          blockOfFrame.set(frame, blocks.length);
+          blocks.push({
+            measure: frame.measure,
+            branches: [],
+            ...(parent ? { parent } : {}),
+          });
         }
         continue;
       }
@@ -179,7 +184,7 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
       applyBranchCommand(stack, entry.command, entry.value, index);
       continue;
     }
-    if (entry.kind !== 'object' || !reachable()) continue;
+    if (entry.kind !== 'object' || !reachable() || resizesBegunMeasure(stack, entry)) continue;
     const frame = innermostConditional();
     const block = frame === undefined ? undefined : blockOfFrame.get(frame);
     if (block === undefined) continue;
@@ -191,7 +196,38 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
       `RandomDraws do not match the control flow: the chart has ${drawIndex} #RANDOM / #SWITCH lines, the draws ${draws.length}.`,
     );
   }
+  alignBlockPositions(blocks, lines);
+  if (blocks.some((block) => block.parent)) {
+    // Siblings in separate branches can appear in either time order. Stable ties keep parents first.
+    const order = blocks.map((_, i) => i).sort((a, b) => blocks[a]!.measure - blocks[b]!.measure);
+    const index: number[] = [];
+    order.forEach((old, i) => {
+      index[old] = i;
+    });
+    for (const { parent } of blocks) if (parent) parent.block = index[parent.block]!;
+    for (const line of lines) line.block = index[line.block]!;
+    return { blocks: order.map((i) => blocks[i]!), lines };
+  }
   return { blocks, lines };
+}
+
+/** How far past the objects it means a block's position can be, in measures: the error of six decimal places. */
+const BLOCK_POSITION_ERROR = 1e-6;
+
+/**
+ * Moves each block that is just past objects of a branch back to them. An object's position is a fraction and a block's
+ * a decimal number, so a block at two thirds of a measure is written past it (`2.666667`). Left there, the objects at
+ * that position would be ahead of the block: only those of `#DEFAULT` would ever play.
+ */
+function alignBlockPositions(blocks: BMSConditionalBlock[], lines: ConditionalBranchLines['lines']): void {
+  const positions = lines.flatMap(({ entry }) =>
+    entry.events.map(({ measure, position }) => measure + position[0] / position[1]),
+  );
+  for (const block of blocks) {
+    const { measure } = block;
+    for (const position of positions)
+      if (position < block.measure && measure - position < BLOCK_POSITION_ERROR) block.measure = position;
+  }
 }
 
 /** Whether `source` holds a KaleidBeat `#CONDITIONAL` block, wherever it is in the control flow. */
@@ -233,7 +269,10 @@ export function collectUndrawnControlFlow(source: ControlFlowSource): UndrawnCon
       continue;
     }
     if (stack.length > 0 && getCurrentFrame(stack, 'conditional') === undefined) continue;
-    if (stack.every((frame) => frame.type === 'random' || (frame.type === 'conditional' && frame.active))) {
+    if (
+      stack.every((frame) => frame.type === 'random' || (frame.type === 'conditional' && frame.active)) &&
+      !resizesBegunMeasure(stack, entry)
+    ) {
       lines.push(entry);
     }
   }
@@ -282,6 +321,11 @@ export interface SwitchControlFrame extends ControlFrameBase {
  */
 export interface ConditionalControlFrame extends ControlFrameBase {
   type: 'conditional';
+  /**
+   * The measure the block is evaluated at, its fraction the position in it: 0 when it cannot be read, and never before
+   * the block around it.
+   */
+  measure: number;
   active: boolean;
   /** A `#DEFAULT` branch was already taken; a second one in the block is ignored. */
   matched: boolean;
@@ -446,10 +490,18 @@ export function applyBranchCommand(
     case 'ENDSW':
       removeCurrentFrame(stack, 'switch');
       return;
-    case 'CONDITIONAL':
-      // Lines between `#CONDITIONAL` and its first branch belong to no branch.
-      stack.push({ type: 'conditional', active: false, matched: false, origin });
+    case 'CONDITIONAL': {
+      const measure = Number(rawValue?.trim());
+      stack.push({
+        type: 'conditional',
+        measure: Math.max(Number.isFinite(measure) ? measure : 0, getCurrentFrame(stack, 'conditional')?.measure ?? 0),
+        // Lines between `#CONDITIONAL` and its first branch belong to no branch.
+        active: false,
+        matched: false,
+        origin,
+      });
       return;
+    }
     case 'WHEN':
     case 'ELSEWHEN': {
       const frame = getCurrentFrame(stack, 'conditional');
@@ -497,6 +549,16 @@ export function isControlFlowActive(stack: ReadonlyArray<ControlFlowFrame>): boo
     }
   }
   return true;
+}
+
+/**
+ * Whether `entry` sets the length of a measure that has begun when the `#CONDITIONAL` block it is in is evaluated. The
+ * measure keeps its length: the decision cannot resize what was played.
+ */
+export function resizesBegunMeasure(stack: ReadonlyArray<ControlFlowFrame>, entry: ActiveControlFlowEntry): boolean {
+  if (entry.kind !== 'object' || entry.measureLength === undefined) return false;
+  const frame = getCurrentFrame(stack, 'conditional');
+  return frame !== undefined && entry.measure < frame.measure;
 }
 
 /** The value of the innermost `#RANDOM` / `#SETRANDOM` frame, which `#IF` / `#ELSEIF` compare with. */

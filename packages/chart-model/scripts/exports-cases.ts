@@ -778,6 +778,18 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.findConditionalDefaultBranch(conditionalBlock);
     },
   });
+  const conditionalTempoChanges = Array.from({ length: 64 }, (_, index) => ({
+    measure: 64 + (index % 4),
+    channel: '08',
+    position: [index % 8, 8] as const,
+    value: '01',
+    conditional: { block: 0, branch: index % 3 },
+  }));
+  define('chart-model.settleConditionalTiming', {
+    run: () => {
+      chartAPI.settleConditionalTiming(conditionalTempoChanges, [conditionalBlock]);
+    },
+  });
   define('chart-model.evaluateControlFlow', {
     run: (fixtures) => {
       chartAPI.evaluateControlFlow(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
@@ -1017,6 +1029,28 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       resolved.invisibleNotes;
       resolved.sampleTriggers;
       /* eslint-enable no-unused-expressions */
+    },
+  });
+  define('chart-model.readConditionalReversalPaths', {
+    run: () => {
+      chartAPI.readConditionalReversalPaths([
+        { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 100 }], reversalTimeUs: 200 },
+      ]);
+    },
+  });
+  define('chart-model.conditionalReversalPaths', {
+    run: (fixtures) => {
+      chartAPI.conditionalReversalPaths(fixtures.controlFlowJSON);
+    },
+  });
+  define('chart-model.detectFootPedal', {
+    run: (fixtures) => {
+      chartAPI.detectFootPedal(fixtures.sampleBmsJSON, '7', 'song.bms');
+    },
+  });
+  define('chart-model.hasFootPedalPath', {
+    run: () => {
+      chartAPI.hasFootPedalPath('songs/FP/song.bms');
     },
   });
   define('chart-model.countScoredNotes', {

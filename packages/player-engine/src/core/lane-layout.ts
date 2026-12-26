@@ -138,7 +138,7 @@ export interface LaneModeOptions {
  * The lanes a player's own keys cover. The beatmania-style layouts (5 / 7 / 10 / 14 KEY) share their keys lane by lane
  * (`beat`, by channel), and the 9 KEY layouts by key number (`popn`, `1`..`9`); the 24 / 48 KEY layouts keep theirs.
  */
-export type LaneKeyGroup = 'beat' | 'popn';
+export type LaneKeyGroup = 'beat' | 'popn' | 'footPedal';
 
 /** A player's own lane keys: for each group and lane (a channel, or a key number), the input tokens it takes. */
 export type LaneKeyOverrides = Partial<Record<LaneKeyGroup, Readonly<Record<string, readonly string[]>>>>;
@@ -377,6 +377,12 @@ export const LANE_KEY_CONFIG: Readonly<Record<LaneKeyGroup, readonly LaneKeyConf
       defaultToken: _____DEFAULT_KEYS[channel]!.token,
     }),
   ),
+  footPedal: ['11', '12', '13', '14', '15', '18', '19', 'fp', '16'].map((id) => ({
+    id,
+    side: '1P',
+    scratch: id === '16',
+    defaultToken: id === 'fp' ? 'b' : _____DEFAULT_KEYS[id]!.token,
+  })),
   popn: POPN_DEFAULT_KEYS.map((token, index) => ({
     id: String(index + 1),
     side: '1P',

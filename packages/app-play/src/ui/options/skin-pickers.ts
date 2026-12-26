@@ -45,6 +45,7 @@ export function rebuildBeatorajaSkinPickers(this: OptionsDialog): void {
   }> = [
     { typeCode: BEATORAJA_SKIN_TYPE.PLAY_5KEYS, label: 'Play 5K', best: theme.playSkins['5'] },
     { typeCode: BEATORAJA_SKIN_TYPE.PLAY_7KEYS, label: 'Play 7K', best: theme.playSkins['7'] },
+    { typeCode: BEATORAJA_SKIN_TYPE.PLAY_FOOTPEDAL, label: 'FOOTPEDAL', best: theme.playSkins.fp },
     { typeCode: BEATORAJA_SKIN_TYPE.PLAY_9KEYS, label: 'Play 9K', best: theme.playSkins['9'] },
     { typeCode: BEATORAJA_SKIN_TYPE.PLAY_10KEYS, label: 'Play 10K', best: theme.playSkins['10'] },
     { typeCode: BEATORAJA_SKIN_TYPE.PLAY_14KEYS, label: 'Play 14K', best: theme.playSkins['14'] },

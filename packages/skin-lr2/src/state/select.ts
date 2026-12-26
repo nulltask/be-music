@@ -272,6 +272,10 @@ const BEST_RECORD_NUMBERS: ReadonlySet<number> = new Set([
 
 function chartNumber(num: number, chart: LibraryChart, input: LR2SelectInput): number | undefined {
   if (BEST_RECORD_NUMBERS.has(num)) return 0;
+  if (num === LR2_NUM.BPM || num === LR2_NUM.MIN_BPM || num === LR2_NUM.MAX_BPM) {
+    const displayBPM = Number(chart.chart.bms.displayBPM);
+    if (Number.isFinite(displayBPM) && displayBPM > 0) return Math.round(displayBPM);
+  }
   const catalog = chart.catalogStats;
   const notes = catalog === undefined ? chart.totalNotes : catalog.noteCount;
   const bpmRange = catalog === undefined ? input.bpmRange : catalog.bpm;

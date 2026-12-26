@@ -113,6 +113,8 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/core/auto-judge-core.ts',
   'packages/player-engine/src/ruleset/**/*.ts',
   'packages/player-engine/src/replay/simulate.ts',
+  'packages/player-engine/src/replay/simulate-lane.ts',
+  'packages/player-engine/src/replay/simulate-zone.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',
   'packages/player-scene-model/src/**/*.ts',

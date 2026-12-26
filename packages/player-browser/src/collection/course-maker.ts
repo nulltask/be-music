@@ -32,7 +32,7 @@ import {
 } from '@be-music/player-engine/course';
 import {
   resolveLibraryChartDifficulty,
-  resolveLibraryChartPlayVariant,
+  resolveLibraryChartKeyMode,
   type LibraryChart,
   type LibraryCourse,
   type LibraryFolder,
@@ -191,7 +191,7 @@ export class CourseMaker {
     if (draft === undefined) return { ok: false, reason: 'not-making' };
     const result = appendCourseDraftStage(draft, {
       md5: md5 ?? '',
-      keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+      keyMode: resolveLibraryChartKeyMode(chartEntry),
       title: chartEntry.title,
       ...(chartEntry.subtitle !== undefined ? { subtitle: chartEntry.subtitle } : {}),
       ...(chartEntry.artist !== undefined ? { artist: chartEntry.artist } : {}),
@@ -494,7 +494,7 @@ export function createRandomMixChart(
     chart: chartEntry,
     md5: md5.toLowerCase(),
     folder: `${chartEntry.sourceId}/${slash < 0 ? '' : chartEntry.chartPath.slice(0, slash)}`,
-    keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+    keyMode: resolveLibraryChartKeyMode(chartEntry),
     level: Number.isFinite(level) ? Math.trunc(level) : 0,
     minBPM: Math.trunc(bpm.min),
     maxBPM: Math.trunc(bpm.max),
@@ -523,7 +523,7 @@ export function createRandomMixCandidate(
   return {
     chart: chartEntry,
     folder: `${chartEntry.sourceId}/${slash < 0 ? '' : chartEntry.chartPath.slice(0, slash)}`,
-    keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+    keyMode: resolveLibraryChartKeyMode(chartEntry),
     level: Number.isFinite(level) ? Math.trunc(level) : 0,
     ...(difficulty === undefined
       ? {}

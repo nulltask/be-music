@@ -1,4 +1,4 @@
-import { resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
+import { resolveChart, resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
@@ -37,6 +37,14 @@ import { intrinsicWAVGains } from './wav-gain.ts';
 import { DEFAULT_BMSON_RESOLUTION, resolveExactBmsonResolution } from './bmson-output-resolution.ts';
 
 export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions = {}): string {
+  if (json.sourceFormat === 'bms' && json.bms.keyMode) {
+    const packed = resolveChart(json).source;
+    if (packed.events.length !== json.events.length)
+      throw new RangeError(
+        'The chart contains objects outside its declared keyboard. Export Be-Music JSON to keep them.',
+      );
+    json = packed;
+  }
   if (intrinsicWAVGains(json).length)
     throw new RangeError('Intrinsic WAV gain cannot be represented by bmson; export Be-Music JSON.');
   const resolution = resolveBmsonResolutionForOutput(json, options);
@@ -91,6 +99,9 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     ...(objects.scrollEvents.length > 0 ? { scroll_events: objects.scrollEvents } : {}),
     sound_channels: [...soundChannels.values()],
   };
+  if (resolution !== sourceResolution && Array.isArray(bmson.conditional_blocks)) {
+    bmson.conditional_blocks = rescaleConditionalBlocks(bmson.conditional_blocks, sourceResolution, resolution);
+  }
   if (keyChannels.size > 0) {
     bmson.key_channels = [...keyChannels.values()];
   }
@@ -620,6 +631,9 @@ function createBmsonInfoForOutput(
     resolution,
   };
 
+  if (json.bms.targetHash !== undefined) output.target_hash = json.bms.targetHash;
+  const displayBPM = Number(json.bms.displayBPM);
+  if (Number.isFinite(displayBPM) && displayBPM > 0) output.display_bpm = displayBPM;
   const subartists = normalizeBmsonSubartistsForOutput(info.subartists);
   if (subartists !== undefined) {
     output.subartists = subartists;
@@ -1074,4 +1088,52 @@ function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
   const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;
   return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
+}
+
+// Only visit the fields whose units are pulses. Unknown vendor objects can also contain a y.
+function rescaleConditionalBlocks(blocks: unknown[], source: number, target: number): unknown[] {
+  const pulse = (value: number) => Math.round((value * target) / source);
+  type Fields = Record<string, unknown>;
+  function mapFields(value: unknown, convert: (item: Fields) => Fields): unknown {
+    if (!Array.isArray(value)) return value;
+    return value.map((item: unknown) =>
+      item && typeof item === 'object' && !Array.isArray(item) ? convert({ ...item }) : item,
+    );
+  }
+  function position(item: Fields): Fields {
+    if (typeof item.y === 'number') item.y = pulse(item.y);
+    return item;
+  }
+  function note(item: Fields): Fields {
+    if (typeof item.y === 'number' && typeof item.l === 'number' && item.l > 0) {
+      item.l = pulse(item.y + item.l) - pulse(item.y);
+      if (item.l === 0) throw new RangeError('The output resolution collapses a conditional long note to a tap.');
+    }
+    return position(item);
+  }
+  function branch(item: Fields): Fields {
+    for (const key of ['bpm_events', 'scroll_events', 'speed_events', 'judge_rank_events', 'text_events']) {
+      if (key in item) item[key] = mapFields(item[key], position);
+    }
+    for (const key of ['dummy_notes', 'dummy_mine_notes', 'potion_notes', 'dummy_potion_notes']) {
+      if (key in item) item[key] = mapFields(item[key], note);
+    }
+    if ('stop_events' in item)
+      item.stop_events = mapFields(item.stop_events, (event) => {
+        if (typeof event.duration === 'number') event.duration = pulse(event.duration);
+        return position(event);
+      });
+    for (const key of ['sound_channels', 'key_channels', 'mine_channels', 'free_zone_channels']) {
+      if (key in item)
+        item[key] = mapFields(item[key], (channel) => {
+          if ('notes' in channel) channel.notes = mapFields(channel.notes, note);
+          return channel;
+        });
+    }
+    return item;
+  }
+  return mapFields(blocks, (block) => {
+    if ('branches' in block) block.branches = mapFields(block.branches, branch);
+    return position(block);
+  }) as unknown[];
 }

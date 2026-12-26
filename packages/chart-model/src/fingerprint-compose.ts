@@ -14,7 +14,6 @@ import {
   parseRational,
   parseTimeline,
   parseTotal,
-  resolveLaneModeExtension,
   type FlatItems,
 } from './fingerprint-items.ts';
 import {
@@ -43,7 +42,7 @@ export function createOutcomeComposer(
   json: BeMusicJSON,
   options: BeMusicFingerprintOptions,
 ): (draws: RandomDraws) => BeMusicPlayFingerprintDocument {
-  const model = buildChartModel(json, resolveLaneModeExtension(options.chartPath));
+  const model = buildChartModel(json, options.chartPath);
   return (draws) => {
     if (!model.topFlat || !model.analysis) {
       return model.document as BeMusicPlayFingerprintDocument;
@@ -62,7 +61,7 @@ export function createOutcomeComposer(
       }
       applyDelta(items, tree.delta);
     }
-    return assemblePlayDocument(items, model.extension);
+    return assemblePlayDocument(items, model.source);
   };
 }
 
@@ -130,7 +129,8 @@ function composeOutcome(
   for (const delta of deltas) {
     applyDelta(items, delta);
   }
-  return assemblePlayDocument(items, document.lanes.extension);
+  const { extension, footPedal } = document.lanes;
+  return assemblePlayDocument(items, { extension, ...(Array.isArray(footPedal) ? { footPedal } : {}) });
 }
 
 /** Whether a play document is one of the outcomes of a chart document ({@link matchChartDocumentOutcome}). */

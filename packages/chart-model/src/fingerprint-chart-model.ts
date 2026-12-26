@@ -1,3 +1,4 @@
+import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 import { parseHDXLongNoteMode } from './hdx-long-note-mode.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 /**
@@ -44,7 +45,8 @@ import {
   type FlatItems,
   type FpTime,
   type HeaderItems,
-  type LaneModeExtension,
+  type LaneModeSource,
+  resolveLaneModeSource,
   type TimelineItem,
 } from './fingerprint-items.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
@@ -75,6 +77,7 @@ import {
   subtractKeyed,
   timeKey,
 } from './fingerprint-delta.ts';
+import { selectReachableFootPedals } from './fingerprint-foot-pedal.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Chart model: segments, factors, decision trees
@@ -118,15 +121,20 @@ interface ChartModel {
   /** Content every outcome plays, after hoisting, before the state-dependent drops. */
   topFlat?: FlatItems;
   factors: FactorModel[];
-  extension: LaneModeExtension;
+  source: LaneModeSource;
 }
 
-export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension): ChartModel {
+/** Headers that change which lanes every object of the chart is on (`normalizeQwilightKeyboard`). */
+const KEYBOARD_COMMANDS: ReadonlySet<string> = new Set(['4K', '6K', '8K']);
+
+export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefined): ChartModel {
+  const json = normalizeQwilightKeyboard(chart);
+  const source = resolveLaneModeSource(chartPath, json);
   const entries = json.bms.controlFlow;
   const topBuckets = bucketEvents(json.events);
   const topItems = computeChartItems(json, topBuckets);
   if (entries.length === 0) {
-    return { document: assemblePlayDocument(flattenItems(topItems), extension), factors: [], extension };
+    return { document: assemblePlayDocument(flattenItems(topItems), source), factors: [], source };
   }
 
   const analysis = analyzeControlFlow(entries);
@@ -155,8 +163,17 @@ export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension)
       hulls: new Map(),
     };
     collectStaticKeys(model, entries, context.base);
+    // A keyboard declared inside a branch moves every lane of the chart, which no delta describes: such a segment is
+    // opaque, so its outcomes are left undecided instead of being taken for another chart's.
+    const declaresKeyboard = entries
+      .slice(segment.start, segment.end)
+      .some(
+        (entry) =>
+          entry.kind === 'header' && KEYBOARD_COMMANDS.has(entry.command) && entry.overriddenByLaterHeader !== true,
+      );
     if (
       segment.root &&
+      !declaresKeyboard &&
       countOutcomePaths(segment.root, FINGERPRINT_FACTOR_OUTCOME_LIMIT) <= FINGERPRINT_FACTOR_OUTCOME_LIMIT
     ) {
       model.paths = enumeratePaths(segment.root);
@@ -214,10 +231,19 @@ export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension)
     (factor) => factor.opaque !== undefined || (factor.tree && !isEmptyTree(factor.tree)),
   );
   if (liveFactors.length === 0) {
-    return { document: assemblePlayDocument(topFlat, extension), analysis, topFlat, factors: [], extension };
+    return { document: assemblePlayDocument(topFlat, source), analysis, topFlat, factors: [], source };
   }
-  const document = assembleChartDocument(topFlat, liveFactors, extension, analysis, context.measureLimit);
-  return { document, analysis, topFlat, factors: liveFactors, extension };
+  const footPedal = selectReachableFootPedals(
+    source.footPedal ?? [],
+    topFlat,
+    liveFactors.map((factor) => (factor.tree ? [...treeLeaves(factor.tree)] : undefined)),
+  );
+  const reachable: LaneModeSource = {
+    extension: source.extension,
+    ...(footPedal.length > 0 ? { footPedal } : {}),
+  };
+  const document = assembleChartDocument(topFlat, liveFactors, reachable, analysis, context.measureLimit);
+  return { document, analysis, topFlat, factors: liveFactors, source: reachable };
 }
 
 const STP_MEASURE_PATTERN = /^\s*(\d{3})/;
@@ -825,7 +851,7 @@ function formatTree(tree: DeltaTree & { kind: 'node' }, analysis: ControlFlowAna
 function assembleChartDocument(
   top: FlatItems,
   factors: ReadonlyArray<FactorModel>,
-  extension: LaneModeExtension,
+  source: LaneModeSource,
   analysis: ControlFlowAnalysis,
   count: number,
 ): BeMusicChartFingerprintDocument {
@@ -870,7 +896,7 @@ function assembleChartDocument(
   return {
     v: FINGERPRINT_VERSION,
     lanes: {
-      extension,
+      ...source,
       player3: header.player3,
       ...(header.modeHint !== null ? { modeHint: header.modeHint } : {}),
       ...(header.lrxLaneType !== null ? { lrxLaneType: header.lrxLaneType } : {}),

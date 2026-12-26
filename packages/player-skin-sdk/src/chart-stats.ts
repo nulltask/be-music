@@ -1,5 +1,5 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { isHeldLongNote, resolveChart } from '@be-music/chart-model';
+import { detectFootPedal, isHeldLongNote, resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
 import { resolveLibraryChartPlayVariant, resolveListedChart } from '@be-music/player-scene-model';
 import type { LibraryChart } from './chart.ts';
 
@@ -154,8 +154,25 @@ export function resolveChartRowFacts(
 
 /**
  * `'7 KEYS'`-style mode label for a chart's play variant (`resolveLibraryChartPlayVariant`): the one its loader
- * recorded, as a catalog row's before its chart is read, else the one its events resolve to.
+ * recorded, as a catalog row's before its chart is read, else the one its events resolve to. A generic keyboard is named
+ * by its key count (`'4 KEYS'`), and a nanasi pedal chart by what it is played with (`'7K+PEDAL'`).
  */
 export function formatPlayVariantLabel(chartEntry: Pick<LibraryChart, 'chartPath' | 'chart'>): string {
-  return `${resolveLibraryChartPlayVariant(chartEntry)} KEYS`;
+  const variant = resolveLibraryChartPlayVariant(chartEntry);
+  if (hasFootPedal(chartEntry, variant)) return '7K+PEDAL';
+  return `${variant.startsWith('generic-') ? variant.slice('generic-'.length) : variant} KEYS`;
+}
+
+/** Whether a chart has a foot pedal, by chart: telling unpacks its events, and the select screen asks every frame. */
+const FOOT_PEDALS = new WeakMap<BeMusicJSON, { chartPath: string; variant: ChartPlayVariant; pedal: boolean }>();
+
+function hasFootPedal(
+  { chart, chartPath }: Pick<LibraryChart, 'chartPath' | 'chart'>,
+  variant: ChartPlayVariant,
+): boolean {
+  const cached = FOOT_PEDALS.get(chart);
+  if (cached !== undefined && cached.chartPath === chartPath && cached.variant === variant) return cached.pedal;
+  const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath) !== undefined;
+  FOOT_PEDALS.set(chart, { chartPath, variant, pedal });
+  return pedal;
 }

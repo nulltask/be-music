@@ -44,7 +44,11 @@ import {
   type ChartPlaySelection,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { hasNativeLongNotes, resolveChartPlayProgram } from '@be-music/player-engine/replay';
+import {
+  hasNativeLongNotes,
+  resolveChartPlayProgram,
+  resolveReplayArrangedNotes,
+} from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
   applySevenToNine,
@@ -56,6 +60,7 @@ import {
 import {
   createScrollDistanceMapper,
   createLR2ConstantScrollMapper,
+  resolveConditionalBranches,
   type ScrollDistanceMapperLike,
   type TimedLandmineNote,
   type TimedPlayableNote,
@@ -69,6 +74,7 @@ import {
 } from '@be-music/player-engine/ruleset';
 import { collectChartVolumeMultipliers } from '../../chart/play-audio.ts';
 import { resolvePoorBGAFallbackKey } from '../../chart/play-bga.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 import {
   splitNonstopBGATimeline,
@@ -184,6 +190,10 @@ export interface PlayChartContext {
   chart: LibraryChart | undefined;
   resolvedChart: BeMusicJSON | undefined;
   resolvedPlayChart: ResolvedChart | undefined;
+  /** The chart on the path its `#CONDITIONAL` blocks have picked so far. */
+  activePlayChart: ResolvedChart | undefined;
+  /** In a two-player play, the events of {@link conditionalChart} the 2P player's branches leave in play. */
+  secondPlayerEvents?: readonly BeMusicEvent[] | undefined;
   randomDraws: RandomDraws | undefined;
   /** The chart with every KaleidBeat `#CONDITIONAL` branch, when it has blocks the play takes (`resolvePlayChart`). */
   conditionalChart?: BeMusicJSON | undefined;
@@ -211,10 +221,10 @@ export interface PlayChartContext {
   mineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
   maxLongNoteBeatSpan: number;
-  chartLastNoteEndSeconds: number;
   chartDurationSeconds: number;
   laneChannels: string[];
   chartPlayVariant: ChartPlayVariant;
+  footPedalChannel: string | undefined;
   battleSourceVariant: ChartPlayVariant | undefined;
   playSide: PlaySide | undefined;
   touchTokenByChannel: Map<string, string> | undefined;
@@ -337,7 +347,13 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
   const prepared = preparePlaybackChart(
-    resolveChart(resolved, { randomDraws, playVariant: sourceVariant, inferBmsLNTypeWhenMissing: false }),
+    resolveChart(resolved, {
+      chartPath: ctx.chart?.chartPath,
+      recordedLaneMode: arrangement?.chart.laneMode,
+      randomDraws,
+      playVariant: sourceVariant,
+      inferBmsLNTypeWhenMissing: false,
+    }),
     {
       ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
       ...(conditionalChart !== undefined ? { conditionalChart } : {}),
@@ -349,10 +365,11 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
   ctx.notes = prepared.notes;
-  // The same notes, and past a seamless PRACTICE loop's end the next round's: drawn only.
+  // The same notes, and past a seamless PRACTICE loop's end the next round's: drawn only. The mines and the invisible
+  // notes are the engine's too, in the order they are drawn in.
   ctx.drawNotes = prepared.renderNotes;
-  ctx.mineNotes = prepared.landmineNotes;
-  ctx.invisibleNotes = prepared.invisibleNotes;
+  ctx.mineNotes = prepared.renderLandmineNotes;
+  ctx.invisibleNotes = prepared.renderInvisibleNotes;
   const sevenToNine = resolveSevenToNine(ctx.options, arrangement);
   if (arrangement !== undefined) {
     ctx.randomSeeds = resolveRecordedSeeds(arrangement);
@@ -360,7 +377,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     // lane transforms the recorded channels go onto the freshly prepared notes. A mismatch means the loaded chart is
     // not the one the replay was recorded against — a prepare failure rather than replaying garbage.
     applySevenToNine(prepared, sevenToNine);
-    const arranged = applyReplayArrangement(arrangement.chart.notes, prepared);
+    const arranged = applyReplayArrangement(resolveReplayArrangedNotes(arrangement.chart), prepared);
     if (!arranged.ok) throw new Error(`replay replay chart mismatch: ${arranged.reason}`);
   } else {
     ctx.randomSeeds = arrangeChartLanes(prepared, {
@@ -379,9 +396,11 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   }
   const resolvedPlay = prepared.resolvedChart;
   ctx.resolvedPlayChart = resolvedPlay;
+  ctx.activePlayChart = undefined;
+  ctx.secondPlayerEvents = undefined;
   adoptChartLayout(ctx, prepared);
-  adoptChartTimelines(ctx, resolved, resolvedPlay);
-  ctx.chartDurationSeconds = Math.max(ctx.chartLastNoteEndSeconds, ctx.autoSampleTriggers.at(-1)?.seconds ?? 0);
+  adoptChartTimelines(ctx, resolved, resolvedPlay, resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks));
+  adoptPlayLength(ctx);
   // Initialize gauge with the actual playable-note count and the chart's #TOTAL value so PG/GR gain matches LR2: a
   // long chart with TOTAL=300 and 1000 notes gets +0.3 per PG/GR, while a short TOTAL=160 100-note chart gets +1.6
   // per PG/GR.
@@ -404,6 +423,38 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.scrollHiSpeed.jump(ctx.playState.view.hiSpeed.drawn);
   resetPlayProgress(ctx);
   adoptChartBGA(ctx, resolved, resolvedPlay);
+  if (conditionalChart) {
+    if (
+      !isSilentJudgeTimingPlay(ctx.options) &&
+      conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
+    )
+      ctx.hasBGA = true;
+    prepared.onConditionalTimeline = (active, branches, secondPlayerBranches) => {
+      ctx.activePlayChart = active;
+      ctx.secondPlayerEvents =
+        secondPlayerBranches &&
+        conditionalChart.events.filter(
+          ({ conditional: tag }) => tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
+        );
+      ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, active.timing);
+      adoptPlayLength(ctx);
+      ctx.timingResolver = active.timing;
+      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
+      ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
+      ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
+      ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
+      // A branch that lengthens a measure lengthens the long notes across it.
+      ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
+      // The beatoraja layer retains the cue object it received when mounted.
+      const mounted = ctx.bgaTimeline;
+      const hadBGA = ctx.hasBGA;
+      adoptChartBGA(ctx, active.source, active);
+      // A branch still ahead may bring the only BGA.
+      ctx.hasBGA ||= hadBGA;
+      delete mounted.opacity;
+      ctx.bgaTimeline = Object.assign(mounted, ctx.bgaTimeline);
+    };
+  }
 }
 
 /**
@@ -556,12 +607,13 @@ function resolvePlaybackPreparation(
   const { options } = ctx;
   const play = arrangement?.play;
   const chartNotes = chartPlayProgram?.options.notes;
+  const recordedNotes = arrangement && resolveReplayArrangedNotes(arrangement.chart);
   // A recorded copy's 2P side (a duplicated BATTLE, a chart NOTES COPY) is rebuilt from the 1P side's placements.
   const modifierNotes =
     arrangement !== undefined &&
     (isDuplicatedBattle(play!.battleMode ?? 'OFF') || chartNotes === 'COPY' || chartNotes === 'DBLCOPY')
-      ? arrangement.chart.notes.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
-      : arrangement?.chart.notes;
+      ? recordedNotes!.filter((note) => !(note.sourceChannel ?? note.channel).startsWith('2'))
+      : recordedNotes;
   const common = {
     laneModeExtension: extractChartExtension(ctx.chart?.chartPath),
     laneKeys: options.laneKeys,
@@ -642,10 +694,23 @@ function resolvePlaybackPreparation(
         }
       : {}),
     // A replay rebuilds its 2P mines only when it recorded them.
-    twoPlayerMines: arrangement!.chart.notes.some(
+    twoPlayerMines: recordedNotes!.some(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */
+function longestNoteBeatSpan(notes: PlayChartContext['notes']): number {
+  return notes.reduce((max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)), 0);
+}
+
+/** How long the chart plays: to its last note, mine or background sound of the `#CONDITIONAL` branches in play. */
+function adoptPlayLength(ctx: PlayChartContext): void {
+  let end = ctx.autoSampleTriggers.at(-1)?.seconds ?? 0;
+  for (const note of selectNotesInPlay(ctx, ctx.notes)) end = Math.max(end, note.endSeconds ?? note.seconds);
+  for (const mine of selectNotesInPlay(ctx, ctx.mineNotes)) end = Math.max(end, mine.seconds);
+  ctx.chartDurationSeconds = end;
 }
 
 /**
@@ -654,22 +719,17 @@ function resolvePlaybackPreparation(
  * also decides channel `17` (a lane in 9 KEY, FREE ZONE elsewhere).
  */
 function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChartData): void {
-  ctx.maxLongNoteBeatSpan = ctx.notes.reduce(
-    (max, note) => (note.endBeat === undefined ? max : Math.max(max, note.endBeat - note.beat)),
-    0,
-  );
-  const lastNoteEnd = ctx.notes.reduce((acc, note) => Math.max(acc, note.endSeconds ?? note.seconds), 0);
-  ctx.chartLastNoteEndSeconds = ctx.mineNotes.reduce((end, mine) => Math.max(end, mine.seconds), lastNoteEnd);
-  ctx.chartDurationSeconds = ctx.chartLastNoteEndSeconds;
+  ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
   ctx.chartEnded = false;
   ctx.chartPlayVariant = prepared.resolvedChart.playVariant;
+  ctx.footPedalChannel = prepared.laneDisplayMode === 'FOOTPEDAL' ? prepared.resolvedChart.footPedalChannel : undefined;
   ctx.battleSourceVariant =
     prepared.battleMode !== undefined && prepared.battleMode !== 'OFF' ? prepared.battleSourceVariant : undefined;
   ctx.playSide = ctx.options.playSide;
   // Keep the source PMS layout even when an arrangement empties its distinguishing channels.
   // Original LR2 SCATTER may place an object outside it; that object must not create a tenth input/display lane.
   ctx.laneChannels =
-    ctx.chartPlayVariant === '9'
+    ctx.chartPlayVariant === '9' || ctx.footPedalChannel !== undefined
       ? prepared.laneBindings.map((binding) => binding.channel)
       : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the
@@ -680,8 +740,33 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
     : new Set();
 }
 
+/**
+ * The background sounds of a play, by time: those of the `#CONDITIONAL` `branches` in play, on the clock (`timing`) of
+ * the chart they make.
+ */
+function collectAutoSampleTriggers(
+  chart: ResolvedChart,
+  branches: readonly (number | undefined)[],
+  timing: ResolvedChart['timing'],
+): TimedSampleTrigger[] {
+  return chart.sampleTriggers
+    .filter(({ channel, event: { conditional: tag } }) => {
+      if (isPlayableInputChannel(channel)) return false;
+      return tag === undefined || branches[tag.block] === tag.branch;
+    })
+    .map((trigger) =>
+      timing === chart.timing ? trigger : { ...trigger, seconds: timing.eventToSeconds(trigger.event) },
+    )
+    .sort((left, right) => left.seconds - right.seconds);
+}
+
 /** The chart's timing, scroll and sample timelines the play reads each frame. */
-function adoptChartTimelines(ctx: PlayChartContext, resolved: BeMusicJSON, resolvedPlay: ResolvedChart): void {
+function adoptChartTimelines(
+  ctx: PlayChartContext,
+  resolved: BeMusicJSON,
+  resolvedPlay: ResolvedChart,
+  branches: readonly (number | undefined)[],
+): void {
   const resolver = resolvedPlay.timing;
   ctx.timingResolver = resolver;
   ctx.bpmGuideEvents = collectBPMGuideEvents(resolver, resolvedPlay.scroll, resolvedPlay.speed);
@@ -689,9 +774,7 @@ function adoptChartTimelines(ctx: PlayChartContext, resolved: BeMusicJSON, resol
   ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolver);
   ctx.scrollMapper = resolveScrollMapper(ctx.options, resolvedPlay);
   ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(resolvedPlay);
-  ctx.autoSampleTriggers = resolvedPlay.sampleTriggers
-    .filter((trigger) => !isPlayableInputChannel(trigger.channel))
-    .sort((left, right) => left.seconds - right.seconds);
+  ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, resolver);
   // Use the model's source-channel slicing, including boundaries whose up event has no matching LN.
   // Recomputing from displayed notes would omit those silent boundaries and lengthen the preceding slice.
   ctx.bmsonSlicePlayback =
@@ -854,7 +937,7 @@ function createChartPlayState(
  * and off for a play that starts without them (`coverStart: 'none'`).
  */
 function resolveStartingCovers(ctx: PlayChartContext): LaneCoverState[] {
-  const sides = resolveLaneSides(ctx.laneChannels);
+  const sides = resolveLaneSides(ctx.laneChannels, ctx.footPedalChannel);
   if (ctx.options.coverStart === 'none' || ctx.options.hiSpeedLocked === true) {
     return sides.map((side) => ({ side, sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 }));
   }

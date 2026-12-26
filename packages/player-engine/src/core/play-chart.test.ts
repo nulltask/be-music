@@ -49,6 +49,9 @@ describe('resolveChartRulesetFacts', () => {
     ['9 KEY (PMS-STD)', '#00111:01\n#00122:01\n#001D1:01\n#00232:01', '.pms'],
     ['5 KEY SP', '#001D1:01\n#00232:01', '.bms'],
     ['UNKNOWN', '#TITLE Empty', '.bms'],
+    // A nanasi pedal chart scores its pedal lane, long notes included, where a FREE ZONE would not count.
+    ['FOOTPEDAL', '#LNTYPE 1\n#00111:01\n#00117:01010101\n#00257:0101', 'songs/FP/a.bms'],
+    ['FOOTPEDAL', '#LNTYPE 1\n#00111:01\n#00126:01010101\n#00266:0101', 'songs/a.bms'],
   ])('matches playback facts for %s', (laneMode, input, laneModeExtension) => {
     const json = parseChart(input, 'bms');
     const options = { laneModeExtension };

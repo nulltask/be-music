@@ -33,6 +33,11 @@ describe('resolveGhostSide', () => {
     expect(resolveGhostSide(['11'], '24')).toBeUndefined();
     expect(resolveGhostSide([], '7')).toBeUndefined();
   });
+
+  test('has no room beside a foot pedal chart, on either pedal channel', () => {
+    expect(resolveGhostSide([...SEVEN_KEY, '17'], '7', '17')).toBeUndefined();
+    expect(resolveGhostSide([...SEVEN_KEY, '26'], '14', '26')).toBeUndefined();
+  });
 });
 
 describe('toGhostChannel', () => {

@@ -7,6 +7,8 @@ import {
   type BeMusicReplay,
   type ReplayRulesetResult,
 } from '../../replay/index.ts';
+import { resolveChart } from '@be-music/chart-model';
+import { preparePlaybackChart } from '../bootstrap.ts';
 import type { PlayerOptions } from '../engine-types.ts';
 import { resolvePlayChart } from '../play-chart.ts';
 import { command, observePlay, tap, type CharacterizationPlay, type ScriptStep } from './harness.ts';
@@ -197,4 +199,27 @@ test('a seek past a block takes it again for both players', async () => {
   expect(straight.observed.summary!.secondPlayer).toMatchObject({ playedNoteCount: 7, perfect: 7, fullCombo: true });
   expect(sought.observed.summary).toMatchObject({ playedNoteCount: 7, perfect: 7, fullCombo: true });
   expect(sought.observed.summary!.secondPlayer).toMatchObject({ playedNoteCount: 7, perfect: 7, fullCombo: true });
+});
+
+test.each([
+  ['1P', [[0, 1]]],
+  ['2P', [[1, 0]]],
+  ['neither', []],
+] as const)("the host hears of each player's branches: %s misses", async (misses, reports) => {
+  const { chart, conditionalChart } = chartWith('MISS>0');
+  const preparedChart = preparePlaybackChart(
+    resolveChart(chart),
+    { conditionalChart, battleMode: 'TWO-PLAYER', judgeRuleset: 'lr2' },
+    0,
+    () => 0.5,
+  );
+  const heard: unknown[] = [];
+  preparedChart.onConditionalTimeline = (_active, branches, secondPlayerBranches) =>
+    heard.push([...branches, ...secondPlayerBranches!]);
+  await play('lr2', {
+    script: [...(misses === '1P' ? missed(1) : clean(1)), ...(misses === '2P' ? missed(2) : clean(2))],
+    options: { preparedChart },
+  });
+  // The default path comes first, as the play starts.
+  expect(heard).toEqual([[1, 1], ...reports]);
 });

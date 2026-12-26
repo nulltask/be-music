@@ -24,7 +24,11 @@ function createReplayJudge(session: PlaySession): PlayJudge {
     isSettled: () => coreJudge.isSettled(),
     isClosed: () => coreJudge.isClosed(),
     finish: () => coreJudge.finish(),
-    seek: (seconds) => {
+    abort: () => coreJudge.abort?.(),
+    advanceTo: (seconds) => {
+      advanceJudgeCoreReplay(judgeCore, replay, seconds, applyJudgeEffect);
+    },
+    seek: (seconds, alongside) => {
       judgeCore = createPlayJudgeCore(session, 1000);
       coreJudge = judgeCoreJudge(session, judgeCore);
       replay = createJudgeCoreReplay(session.options.replayInputs ?? [], session.options.replayInputSources);
@@ -32,7 +36,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
       // Rebuild silently, retaining keysounds not cut by a later stop on their lane.
       const sounds = new Map<string, Array<Extract<JudgeCoreEffect, { kind: 'sound' }>>>();
       const chains: Array<Extract<JudgeCoreEffect, { kind: 'chain-sounds' }>> = [];
-      advanceJudgeCoreReplay(judgeCore, replay, seconds, (effect) => {
+      const emit = (effect: JudgeCoreEffect): void => {
         rebuilt.emit(effect);
         if (effect.kind === 'sound') {
           const lane = sounds.get(effect.channel) ?? [];
@@ -40,7 +44,10 @@ function createReplayJudge(session: PlaySession): PlayJudge {
           sounds.set(effect.channel, lane);
         } else if (effect.kind === 'stop-sound') sounds.delete(effect.channel);
         else if (effect.kind === 'chain-sounds') chains.push(effect);
-      });
+      };
+      const rebuildTo = (at: number): void => advanceJudgeCoreReplay(judgeCore, replay, at, emit);
+      alongside?.(rebuildTo);
+      rebuildTo(seconds);
       for (const lane of sounds.values()) {
         for (const sound of lane)
           session.audioSession?.triggerEventAt?.(sound.event, Math.max(0, seconds - sound.seconds));

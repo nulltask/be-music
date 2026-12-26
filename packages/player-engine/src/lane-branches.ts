@@ -9,6 +9,7 @@
  * together never share one.
  */
 import type { BeMusicConditionalTag } from '@be-music/chart-source';
+import { isFromBlockOn } from './core/conditional-play.ts';
 import type { SRandomNote } from './lane-random.ts';
 
 /** A lane option has no lane left for an object: more objects at one time than the lanes it can place them on. */
@@ -46,7 +47,7 @@ export function resolveLaneBranchPath(
   for (let at = tag; at !== undefined; at = blocks[at.block]!.parent) {
     const block = blocks[at.block];
     if (block === undefined) return undefined;
-    if (seconds >= block.seconds) path.set(at.block, at.branch);
+    if (isFromBlockOn({ seconds }, block.seconds)) path.set(at.block, at.branch);
     else if (at.branch !== block.defaultBranch) return undefined;
   }
   return path;

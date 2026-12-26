@@ -1,49 +1,104 @@
 import { advanceConditionalPlay, conditionalPlayValues } from './conditional-play.ts';
-import { markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
-import type { JudgeCoreState } from './judge-core-types.ts';
-
-/** A cursor over notes sorted by time, moved back to the first note at or after `seconds`. */
-function rewindCursor(cursor: number, notes: ReadonlyArray<{ seconds: number }>, seconds: number): number {
-  let next = Math.min(cursor, notes.length);
-  while (next > 0 && notes[next - 1]!.seconds >= seconds) next -= 1;
-  return next;
-}
+import { toJudgeUs } from './judge-core-score.ts';
+import type { JudgeCoreConfig, JudgeCoreEffectSink, JudgeCoreState } from './judge-core-types.ts';
+import { refreshJudgedZoneTimes } from './judge-core-zone.ts';
+import { compareJudgedNotes } from './note-order.ts';
+import { refreshPlugoutHiddenSounds } from './plugout-lane-sound.ts';
+import { refreshPendingAutoLongNotes, resolveLongNoteEndSeconds } from './judge-rules.ts';
 
 /**
  * Evaluates the KaleidBeat `#CONDITIONAL` blocks the judge has reached at `nowSec` and switches their notes
- * (`conditional-play.ts`). A woken note takes its place among the notes left to judge again, and the cursors that
- * skipped it while it was judged move back to it.
+ * (`conditional-play.ts`). A woken note takes its place among the notes left to judge again. The presses that waited for
+ * the blocks are judged last, so no condition counts a press its own branch decides.
  */
-export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: number): void {
+export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  const conditional = config.conditional;
+  const { conditional } = config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
-  let wokenFrom = Infinity;
-  state.conditionalCursor = advanceConditionalPlay(
-    conditional,
-    config,
-    state.conditionalCursor,
-    nowSec,
-    () => conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
-    {
-      wake(note, list) {
-        if (!note.judged) return;
-        note.judged = false;
-        wokenFrom = Math.min(wokenFrom, note.seconds);
-        if (list === 'scorable') state.remainingScorableNotes += 1;
-        else if (list === 'landmine') state.remainingLandmineNotes += 1;
-        else state.remainingInvisibleNotes += 1;
-      },
-      retire(note, list) {
-        if (list === 'scorable') markScorableJudged(state, note as Parameters<typeof markScorableJudged>[1]);
-        else if (list === 'landmine') markLandmineJudged(state, note as Parameters<typeof markLandmineJudged>[1]);
-        else markInvisibleJudged(state, note as Parameters<typeof markInvisibleJudged>[1]);
-      },
-    },
+  const cursor = state.conditionalCursor;
+  state.conditionalCursor = advanceConditionalPlay(conditional, config, cursor, nowSec, () =>
+    conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
   );
-  if (wokenFrom === Infinity) return;
-  state.scorableMissCursor = rewindCursor(state.scorableMissCursor, config.scorableNotes, wokenFrom);
-  state.autoScratchCursor = rewindCursor(state.autoScratchCursor, state.autoScratchNotes, wokenFrom);
-  state.landmineExpireCursor = rewindCursor(state.landmineExpireCursor, config.landmineNotes, wokenFrom);
-  state.invisibleExpireCursor = rewindCursor(state.invisibleExpireCursor, config.invisibleNotes, wokenFrom);
+  if (state.conditionalCursor === cursor) return;
+  Object.assign(state, countRemainingNotes(config));
+  refreshNoteTimes(state);
+  // The cursors skipped the woken notes while they were judged, and a branch's tempo can change the order of the notes.
+  // They only save time: from the start they pass the judged notes again.
+  state.autoScratchNotes.sort(compareJudgedNotes);
+  state.scorableMissCursor = 0;
+  state.autoScratchCursor = 0;
+  state.landmineExpireCursor = 0;
+  state.invisibleExpireCursor = 0;
+  refreshPlugoutHiddenSounds(state);
+  judgeWaitingInputs(state, emit);
+}
+
+/** The notes left to judge: those not judged yet, without the ones of the branches not in play. */
+export function countRemainingNotes(
+  config: Pick<JudgeCoreConfig, 'scorableNotes' | 'landmineNotes' | 'invisibleNotes'>,
+): Pick<JudgeCoreState, 'remainingScorableNotes' | 'remainingLandmineNotes' | 'remainingInvisibleNotes'> {
+  const count = (notes: readonly { judged?: boolean }[]): number =>
+    notes.reduce((left, note) => left + (note.judged === true ? 0 : 1), 0);
+  return {
+    remainingScorableNotes: count(config.scorableNotes),
+    remainingLandmineNotes: count(config.landmineNotes),
+    remainingInvisibleNotes: count(config.invisibleNotes),
+  };
+}
+
+/** Judges the inputs that waited for a block, in the order they happened. Each may wait again, for the next one. */
+function judgeWaitingInputs(state: JudgeCoreState, emit: JudgeCoreEffectSink): void {
+  if (state.waitingInputs.length === 0) return;
+  const waiting = state.waitingInputs;
+  state.waitingInputs = [];
+  for (const input of waiting) {
+    state.judgesWaitingInput = input.closed !== true;
+    input.judge(emit);
+  }
+  state.judgesWaitingInput = false;
+}
+
+/**
+ * Judges the inputs still waiting when the play is aborted or ends on failure. The blocks ahead pick no branch, so the
+ * notes in play stand, as in a re-judged replay of the play.
+ */
+export function abandonConditionalBlocks(state: JudgeCoreState, emit: JudgeCoreEffectSink): void {
+  const { conditional } = state.config;
+  if (conditional === undefined || state.waitingInputs.length === 0) return;
+  state.conditionalCursor = conditional.blocks.length;
+  judgeWaitingInputs(state, emit);
+}
+
+/** The lanes' reference notes for an empty POOR: the times of the notes in play, judged or not. */
+export function readEmptyPoorNotes({
+  scorableNotes,
+}: Pick<JudgeCoreConfig, 'scorableNotes'>): JudgeCoreState['scorableNoteSecondsByChannel'] {
+  const byChannel = new Map<string, number[]>();
+  for (const note of scorableNotes) {
+    // A judged FREE ZONE's note is no reference for an empty POOR: no press is judged against it. Nor are the notes of
+    // a `#CONDITIONAL` branch not in play, which are not on the lane.
+    if (note.zone !== undefined || note.conditionalHidden === true) continue;
+    const lane = byChannel.get(note.channel);
+    if (lane === undefined) byChannel.set(note.channel, [note.seconds]);
+    else lane.push(note.seconds);
+  }
+  return byChannel;
+}
+
+/**
+ * Reads again the note times the state holds copies of, after a block picked its notes and perhaps their tempo: the
+ * tails of the long notes being held, the lanes' reference notes for an empty POOR, and the judged FREE ZONEs.
+ */
+function refreshNoteTimes(state: JudgeCoreState): void {
+  for (const hold of state.activeLongNotes.values())
+    hold.endSeconds = resolveLongNoteEndSeconds(hold.note) ?? hold.endSeconds;
+  for (const first of state.hcnPassing.values()) {
+    for (let passing: typeof first | undefined = first; passing !== undefined; passing = passing.next) {
+      const endSeconds = resolveLongNoteEndSeconds(passing.note);
+      if (endSeconds !== undefined) passing.endUs = toJudgeUs(endSeconds);
+    }
+  }
+  refreshPendingAutoLongNotes(state.pendingAutoScratchLongNotes);
+  state.scorableNoteSecondsByChannel = readEmptyPoorNotes(state.config);
+  refreshJudgedZoneTimes(state);
 }

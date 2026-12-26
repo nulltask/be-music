@@ -1,4 +1,5 @@
 import {
+  conditionalReversalPaths,
   collectConditionalBranches,
   evaluateControlFlow,
   type ActiveControlFlowEntry,
@@ -50,6 +51,8 @@ export function resolveControlFlow(
   options: ResolveControlFlowOptions,
 ): BeMusicJSON {
   const json = cloneJSON(input);
+  const paths = conditionalReversalPaths(input);
+  if (paths) json.bms.conditionalReversals = paths;
   // Evaluated on the copy so the applied events never share `position` / `bmson` objects with `input`. Draws that do
   // not belong to this chart throw here, including for a chart without control flow handed non-empty draws.
   const activeEntries = evaluateControlFlow(json, draws);
@@ -79,6 +82,15 @@ export function resolveControlFlow(
   if (conditional !== undefined && conditional.blocks.length > 0) {
     json.bms.conditionalBlocks = conditional.blocks;
     for (const line of conditional.lines) {
+      if (line.entry.measureLength !== undefined) {
+        const block = conditional.blocks[line.block]!;
+        (block.measureLengths ??= []).push({
+          branch: line.branch,
+          index: line.entry.measure,
+          length: line.entry.measureLength,
+        });
+        continue;
+      }
       applyActiveControlFlowEntry(json, line.entry, options.applyHeader, measureByIndex, {
         block: line.block,
         branch: line.branch,

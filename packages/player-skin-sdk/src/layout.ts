@@ -1,7 +1,7 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { resolveButtonColor } from './button-notes.ts';
-import { resolveBeMusicLaneKind } from './lane-geometry.ts';
+import { resolveBeMusicLaneKind, resolveLanePlayVariant } from './lane-geometry.ts';
 import { resolvePlaySideBGARect } from './play-side.ts';
 import { resolveGameplayLaneGeometry } from './touch-layout.ts';
 import type { BeMusicGameplayLayout, BeMusicSide, BeMusicStage, GameplayLayoutMode } from './types.ts';
@@ -13,6 +13,8 @@ export interface GameplayLayoutInput {
   laneChannels?: readonly string[];
   laneCount?: number;
   playVariant?: ChartPlayVariant;
+  /** The foot pedal's channel in a nanasi pedal chart, which is laid out as 7 KEY with a pedal lane beside the keys. */
+  footPedalChannel?: string;
   /**
    * `'touch'` asks for the touch layout (see {@link resolveGameplayLaneGeometry}); play modes it does not cover keep the
    * standard one. Defaults to `'standard'`.
@@ -32,7 +34,8 @@ export interface GameplayLayoutInput {
  */
 export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusicStage): BeMusicGameplayLayout {
   const channels = input.laneChannels;
-  const variant = input.playVariant;
+  const pedal = input.footPedalChannel;
+  const variant = resolveLanePlayVariant(input.playVariant, pedal);
   const { mode, orientation, lanes, left, right, top, judgementY, twoPlayer, playSide } = resolveGameplayLaneGeometry(
     channels,
     input.laneCount ?? channels?.length,
@@ -41,6 +44,7 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
     stage,
     input.twoPlayer,
     input.playSide,
+    pedal,
   );
   const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
   const layoutLanes = lanes.map((lane, index) => {
@@ -54,7 +58,7 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
     return {
       channel,
       kind: channel
-        ? resolveBeMusicLaneKind(channel, laneIndex, variant)
+        ? resolveBeMusicLaneKind(channel, laneIndex, variant, pedal)
         : index === 0
           ? ('scratch' as const)
           : ('white' as const),

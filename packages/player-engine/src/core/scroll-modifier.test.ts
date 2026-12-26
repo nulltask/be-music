@@ -1,7 +1,7 @@
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { createBeatAtSecondsResolverFromTimingResolver, resolveChart } from '@be-music/chart-model';
-import { removeScrollChanges } from './scroll-modifier.ts';
+import { applyBranchScroll, measurePosition, removeScrollChanges } from './scroll-modifier.ts';
 import { preparePlaybackChart } from './bootstrap.ts';
 
 const text =
@@ -93,4 +93,33 @@ test('bmson LN endpoints and STOP gaps use the same absolute-time coordinate tra
       trigger.sampleDurationSeconds,
     ]),
   );
+});
+
+test('a resized measure moves drawn scroll anchors without consuming more randomness', () => {
+  const base = resolveChart(parseChart('#BPM 120\n#00211:01', 'bms'));
+  const active = resolveChart(parseChart('#BPM 120\n#00102:0.5\n#00103:F0\n#00211:01', 'bms'));
+  const timeline = [
+    { beat: 0, speed: 1 },
+    { beat: 6, speed: 0.75 },
+    { beat: 8, speed: 1.5 },
+  ];
+  expect(measurePosition(base.beatResolver, 6)).toEqual([1, 0.5]);
+  expect(applyBranchScroll(active, { resolvedChart: base })).toBe(active);
+  for (const scrollModifierApplied of ['ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'] as const) {
+    const chart = applyBranchScroll(active, {
+      resolvedChart: base,
+      scrollModifierApplied,
+      scrollModifierTimeline: timeline,
+    });
+    expect(chart.scroll).toEqual([
+      { beat: 0, speed: 1 },
+      { beat: 5, speed: 0.75 },
+      { beat: 6, speed: 1.5 },
+    ]);
+    expect(chart.timing).toBe(active.timing);
+  }
+  expect(timeline[2]?.beat).toBe(8);
+  const removed = applyBranchScroll(active, { resolvedChart: base, scrollModifierApplied: 'REMOVE' });
+  expect(removed.notes[0]).toMatchObject({ beat: 5, seconds: 2.5 });
+  expect(removed.timing.bpmAtBeat(5)).toBe(120);
 });

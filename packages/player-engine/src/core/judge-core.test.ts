@@ -784,6 +784,7 @@ describe('practice start', () => {
     ]);
     const conditional = (when: string): ConditionalPlay => ({
       blocks: [{ seconds: 3, branches: [{ when }, { default: true }], defaultBranch: 1 }],
+      startSeconds: [3],
       lamp: 0,
       auto: false,
       noteCount: 3,
@@ -794,7 +795,7 @@ describe('practice start', () => {
       ['its first branch, from between its notes', 'MISS<1', 3.4, 0, [2, 1, 1]],
       ['its first branch, from a note of it', 'MISS<1', 3.5, 0, [2, 1, 1]],
       ['its first branch, from after its notes', 'MISS<1', 4, 0, [1, 0, 0]],
-      ['its first branch, from just before the block', 'MISS<1', 2.9, 0, [3, 2, 2]],
+      ['its first branch, from the block', 'MISS<1', 3, 0, [3, 2, 2]],
       ['its default branch', 'MISS>0', 3.4, 1, [1, 0, 0]],
     ])('leaves the notes of %s on', (_name, when, from, branch, left) => {
       const play = conditional(when);
@@ -810,6 +811,20 @@ describe('practice start', () => {
       // Only the taps left are missed, and then nothing is left to judge.
       stepJudgeCore(state, advance(6));
       expect(state.summary.poor).toBe(left[0]);
+      expect(isJudgeCoreSettled(state)).toBe(true);
+    });
+
+    test('leaves a block just ahead of the start to take its branch at its time', () => {
+      const play = conditional('MISS<1');
+      const state = createCore(branches, 'lr2', { practiceFromSeconds: 2.9, conditional: play });
+      // Until then the default branch stands: its tap and the one at 5 s.
+      expect(play.selections).toEqual([undefined]);
+      expect([state.remainingScorableNotes, state.remainingLandmineNotes, state.remainingInvisibleNotes]).toEqual([
+        2, 0, 0,
+      ]);
+      stepJudgeCore(state, advance(6));
+      expect(play.selections).toEqual([0]);
+      expect(state.summary.poor).toBe(3);
       expect(isJudgeCoreSettled(state)).toBe(true);
     });
   });

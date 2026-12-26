@@ -1,5 +1,6 @@
-import type { TimedPlayableNote } from '../playable-notes.ts';
+import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
+import { isSideChannel } from '../core/two-player.ts';
 import {
   hasChartPlayOptions,
   resolveLandmineDamageBase,
@@ -36,7 +37,7 @@ import {
   type RandomDraws,
 } from '@be-music/chart-model';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
-import { resolveBMSBase, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts } from '../ruleset/index.ts';
@@ -158,8 +159,9 @@ export interface ReplayRecorderPlaySettings {
  * the MD5 of the same bytes, the key LR2 and LR2IR use.
  * `sourceChart` is the chart as loaded, before `#RANDOM` / `#SWITCH` resolution and before any lane option; hosts that
  * resolve control flow or rewrite lanes on the chart themselves pass it so the fingerprints describe the chart, not
- * their working copy. Without it the engine uses the chart it was given. `recorder` identifies the host application;
- * the engine version is added by the recorder itself.
+ * their working copy. Without it the engine uses the chart it was given. `chartPath` is that chart's path as the host
+ * fingerprints it: the fingerprints read the lane mode and nanasi's foot pedal from it, and nothing else does.
+ * `recorder` identifies the host application; the engine version is added by the recorder itself.
  */
 export type ReplayRecordingOptions = Pick<
   ReplayRecorderPlaySettings,
@@ -168,6 +170,7 @@ export type ReplayRecordingOptions = Pick<
   chartSHA256?: string;
   chartMD5?: string;
   sourceChart?: BeMusicJSON;
+  chartPath?: string;
   recorder?: Omit<ReplayRecorderInfo, 'engine'>;
   /** Record each input source's device name (`ReplayRecorderOptions.includeDeviceNames`). Off by default. */
   includeDeviceNames?: boolean;
@@ -184,6 +187,11 @@ export interface ReplayRecorderOptions {
   chartSHA256?: string;
   /** MD5 (lowercase hex) of the source chart file bytes, when the host computed one. */
   chartMD5?: string;
+  /**
+   * The source chart's path (`ReplayRecordingOptions.chartPath`), the fingerprints' lane-mode and pedal input. Without
+   * it the recorder goes by {@link laneModeExtension} and the lane mode played.
+   */
+  chartPath?: string;
   /**
    * The chart file's extension (`PlayerOptions.laneModeExtension`), the fingerprint's lane-mode input. Without it the
    * recorder infers `.pms` from a 9 KEY lane mode.
@@ -243,6 +251,8 @@ export interface ReplayRecorder {
    * Records a press or release from `source` (numbered into `play.inputSources`); `inferred` marks a release the engine
    * inferred from input without releases, `spin` the way a scratch press turned the turntable, `code` the physical
    * input (`ReplayInputEvent.code`). An input without a source is recorded under {@link UNKNOWN_INPUT_SOURCE}.
+   * `undecided` is what a press shortly before a `#CONDITIONAL` block had ahead on its lanes, in chart seconds
+   * (`ReplayInputEvent.undecided`).
    */
   recordInput(
     action: ReplayInputAction,
@@ -252,7 +262,10 @@ export interface ReplayRecorder {
     inferred?: boolean,
     spin?: ScratchSpin,
     code?: string,
+    undecided?: { noteSeconds?: number },
   ): void;
+  /** The press recorded last waits for a `#CONDITIONAL` block (`ReplayInputEvent.undecided`). */
+  recordWait(): void;
   /** Counts an LR2-style empty POOR — cached into the native result for diagnostics. */
   recordEmptyPoor(): void;
   /** Records a press or release of a control button (`ReplayControlInputEvent`) at a chart time. */
@@ -273,12 +286,15 @@ export interface ReplayRecorder {
 export const UNKNOWN_INPUT_SOURCE: InputSource = { kind: 'button', device: 'controller', label: 'unknown' };
 
 export function createReplayRecorder(options: ReplayRecorderOptions): ReplayRecorder {
-  const chart = buildReplayChart(options);
+  const branchHeads = options.conditional ? new Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>() : undefined;
+  const chart = buildReplayChart(options, branchHeads);
   const inputs: ReplayInputEvent[] = [];
   const inputSources = createInputSourceTable({ deviceNames: options.includeDeviceNames === true });
   let discarded = false;
   let seq = 0;
   let emptyPoorCount = 0;
+  /** The last input, when it is a press that was recorded. */
+  let lastPress: ReplayInputEvent | undefined;
   const viewChanges: ReplayViewChange[] = [];
   const controlInputs: ReplayControlInputEvent[] = [];
   const initialOptions = options.play.options === undefined ? undefined : parseReplayOptionState(options.play.options);
@@ -298,7 +314,8 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       tempoChanges.length = 0;
       emptyPoorCount = 0;
     },
-    recordInput: (action, timeSeconds, source, channels, inferred, spin, code): void => {
+    recordInput: (action, timeSeconds, source, channels, inferred, spin, code, undecided): void => {
+      lastPress = undefined;
       if (discarded) return;
       const channelList = [...channels];
       if (channelList.length === 0) {
@@ -320,7 +337,15 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       if (spin !== undefined && action === 'down') {
         event.spin = spin;
       }
+      if (undecided !== undefined && action === 'down') {
+        const { noteSeconds } = undecided;
+        event.undecided = noteSeconds === undefined ? {} : { noteTimeUs: secondsToMicroseconds(noteSeconds) };
+      }
       inputs.push(event);
+      if (action === 'down') lastPress = event;
+    },
+    recordWait: (): void => {
+      if (lastPress !== undefined) lastPress.undecided = { waited: true, ...lastPress.undecided };
     },
     recordEmptyPoor: (): void => {
       if (discarded) return;
@@ -372,9 +397,10 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       secondPlayer,
     }): BeMusicReplay => {
       if (discarded) throw new Error('Cannot finalize a discarded practice replay');
+      recordSelectedTimeline(chart, options, reversalActivationSeconds);
+      if (branchHeads) recordSelectedNotes(chart, options, branchHeads);
       const play = buildReplayPlay(
         options,
-        chart,
         {
           summary,
           maxCombo,
@@ -382,7 +408,6 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
           abortedAtSeconds,
           completedAtReversal,
           exitedReversal,
-          reversalActivationSeconds,
           secondPlayer,
         },
         {
@@ -443,19 +468,17 @@ interface RecordedPlayChanges {
 
 /**
  * The replay's `play` section: the play settings, the end of the play and the changes recorded during it, in the
- * replay's key order. Also records on `chart` the reversal's activation and the branch each `#CONDITIONAL` block took.
+ * replay's key order.
  */
 function buildReplayPlay(
   options: ReplayRecorderOptions,
-  chart: ReplayChart,
   {
     aborted,
     abortedAtSeconds,
     completedAtReversal,
     exitedReversal,
-    reversalActivationSeconds,
     secondPlayer,
-  }: ReplayRecorderFinalizeInput,
+  }: Omit<ReplayRecorderFinalizeInput, 'reversalActivationSeconds'>,
   recorded: RecordedPlayChanges,
 ): ReplayPlay {
   const play: ReplayPlay = {
@@ -477,21 +500,6 @@ function buildReplayPlay(
   if (options.play.randomDraws !== undefined && options.play.randomDraws.length > 0) {
     play.randomDraws = options.play.randomDraws.map((draw) => ({ ...draw }));
   }
-  if (
-    reversalActivationSeconds !== undefined &&
-    Number.isFinite(reversalActivationSeconds) &&
-    chart.reversalTimeUs !== undefined
-  ) {
-    chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
-  }
-  // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
-  chart.conditionalBlocks?.forEach((block, index) => {
-    const branch = options.conditional?.selections[index];
-    if (branch !== undefined) block.branch = branch;
-    if (options.conditional2P === undefined) return;
-    const branch2P = options.conditional2P.selections[index];
-    block.secondPlayer = branch2P !== undefined ? { branch: branch2P } : {};
-  });
   if (completedAtReversal) play.completedAtReversal = true;
   if (aborted === true) {
     play.aborted = true;
@@ -514,7 +522,8 @@ function buildReplayPlay(
   if (options.play.scrollRate !== undefined) play.scrollRate = options.play.scrollRate;
   if (options.play.scrollModifierTimeline !== undefined)
     play.scrollModifierTimeline = options.play.scrollModifierTimeline.map((point) => ({ ...point }));
-  if (options.play.scrollModifierChanged !== undefined) play.scrollModifierChanged = options.play.scrollModifierChanged;
+  if (options.play.scrollModifierChanged !== undefined)
+    play.scrollModifierChanged = options.conditional?.scrollModifierChanged ?? options.play.scrollModifierChanged;
   if (options.play.mineModifier !== undefined) play.mineModifier = options.play.mineModifier;
   if (options.play.mineModifierChangeCount !== undefined)
     play.mineModifierChangeCount = options.play.mineModifierChangeCount;
@@ -565,19 +574,22 @@ function buildReplayPlay(
   return play;
 }
 
-/** `entry` with the `#CONDITIONAL` branch `note` belongs to, if any. */
-function withConditionalTag(entry: ReplayNote, note: { event: BeMusicEvent }): ReplayNote {
-  const tag = note.event.conditional;
-  if (tag !== undefined) entry.conditional = { block: tag.block, branch: tag.branch };
-  return entry;
-}
-
-function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
+function buildReplayChart(
+  options: ReplayRecorderOptions,
+  branchHeads?: Map<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): ReplayChart {
   const { json, chart } = options;
   const idBase = resolveBMSBase(json);
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
+  function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
+    // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
+    const tag = options.conditional && note.event.conditional;
+    if (tag) entry.conditional = { block: tag.block, branch: tag.branch };
+    if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
+    return entry;
+  }
   // The judged FREE ZONEs as the play links them: the notes they are drawn as, and their inner notes.
   const zoneColumns = new Set<TimedPlayableNote>();
   const zoneInnerNotes = new Set<TimedPlayableNote>();
@@ -755,20 +767,15 @@ function buildReplayChart(options: ReplayRecorderOptions): ReplayChart {
   if (resolved.total.value !== undefined) {
     result.total = resolved.total.value;
   }
-  if (
-    options.chartOptions &&
-    (Object.keys(options.chartOptions.initial).length > 0 || options.chartOptions.cues.length > 0)
-  )
-    result.chartOptions = structuredClone(options.chartOptions);
   if (hasChartPlayOptions(options.chartPlayOptions))
     result.chartPlayOptions = structuredClone(options.chartPlayOptions);
   return result;
 }
 
 /**
- * Chart and play fingerprints (`bmfp0:…`) of the play. Their lane-mode input is the chart's extension, which the
- * engine passes as `laneModeExtension`; without it, a 9 KEY play stands in for `.pms` (it is 9 KEY exactly when the
- * chart is `.pms` or its content says so).
+ * Chart and play fingerprints (`bmfp0:…`) of the play. Their lane-mode input is the source chart's path, or its
+ * extension, which the engine passes as `laneModeExtension`; without either, a 9 KEY play stands in for `.pms` (it is
+ * 9 KEY exactly when the chart is `.pms` or its content says so).
  *
  * The source chart rebuilds both whatever the host did to its working copy (a DP flip baked into the chart JSON, the
  * control flow resolved away), provided `play.randomDraws` were drawn for its control flow. Without a usable source the
@@ -781,7 +788,10 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
   playFingerprint?: string;
 } {
   const chartPath =
-    options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined);
+    options.chartPath ??
+    (options.chart.laneDisplayMode === 'FOOTPEDAL'
+      ? 'pedal.bms'
+      : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined)));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;
@@ -884,4 +894,126 @@ function compareReplayNotes(left: ReplayNote, right: ReplayNote): number {
 
 function secondsToMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
+}
+
+function recordSelectedTimeline(
+  chart: ReplayChart,
+  options: ReplayRecorderOptions,
+  reversalActivationSeconds?: number,
+): void {
+  // A branch can change both the A6 cues and their effective times during play.
+  if (options.chartOptions && (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length))
+    chart.chartOptions = structuredClone(options.chartOptions);
+  if (options.conditional?.reversal) {
+    const point = options.conditional.reversal.point;
+    if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
+    else delete chart.reversalTimeUs;
+  }
+  if (
+    reversalActivationSeconds !== undefined &&
+    Number.isFinite(reversalActivationSeconds) &&
+    chart.reversalTimeUs !== undefined
+  ) {
+    chart.reversalActivationUs = secondsToMicroseconds(reversalActivationSeconds);
+  }
+  // The branch each `#CONDITIONAL` block took; a block the play never reached keeps none.
+  chart.conditionalBlocks?.forEach((block, index) => {
+    const branch = options.conditional?.selections[index];
+    if (branch !== undefined) block.branch = branch;
+    // A branch's tempo moves the blocks after it, and an ancestor's choice closes a nested one with it.
+    if (options.conditional) block.timeUs = secondsToMicroseconds(options.conditional.blocks[index]!.seconds);
+    if (options.conditional2P === undefined) return;
+    const branch2P = options.conditional2P.selections[index];
+    const timeUs2P = secondsToMicroseconds(options.conditional2P.blocks[index]!.seconds);
+    block.secondPlayer = {
+      ...(branch2P !== undefined ? { branch: branch2P } : {}),
+      ...(timeUs2P !== block.timeUs ? { timeUs: timeUs2P } : {}),
+    };
+  });
+}
+
+/** Writes the notes as the branches taken played them: their early hits, and their times on the clock of those branches. */
+function recordSelectedNotes(
+  chart: ReplayChart,
+  options: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): void {
+  // A playback lays its notes out before any branch is taken, so it needs them as they stood then.
+  const arranged = chart.notes.map((note) => ({ ...note }));
+  let changed = false;
+  // Encode early hits as unconditional heads and remove the displaced alternatives.
+  const { conditional, conditional2P } = options;
+  const earlyHeads = [...(conditional?.earlyHeads ?? []), ...(conditional2P?.earlyHeads ?? [])];
+  if (earlyHeads.length > 0) {
+    const omitted = new Set<ReplayNote>();
+    for (const [note, action] of earlyHeads) {
+      const entry = branchHeads.get(note);
+      if (!entry) continue;
+      if (action === 'keep') delete entry.conditional;
+      else if (action === 'omit') omitted.add(entry);
+      changed = true;
+    }
+    chart.notes = chart.notes.filter((note) => !omitted.has(note));
+    chart.notes.forEach((note, index) => {
+      note.id = index;
+    });
+  }
+  if (conditional?.rebuildTiming && chart.conditionalBlocks) {
+    const blocks = chart.conditionalBlocks;
+    const first = blocks.findIndex((block) => block.branch !== undefined && block.branch !== block.defaultBranch);
+    if (first >= 0) {
+      const anchor = blocks[first]!;
+      for (const [note, entry] of branchHeads) {
+        const timeUs = secondsToMicroseconds(note.seconds);
+        const endTimeUs =
+          'endSeconds' in note && note.endSeconds !== undefined && entry.endTimeUs !== undefined
+            ? secondsToMicroseconds(note.endSeconds)
+            : entry.endTimeUs;
+        const movedAtSeconds = conditional.movedAtSeconds?.get(note);
+        const movedAtUs = movedAtSeconds === undefined ? undefined : secondsToMicroseconds(movedAtSeconds);
+        if (timeUs === entry.timeUs && endTimeUs === entry.endTimeUs) {
+          // A later branch can bring the note back to where it started.
+          if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+          continue;
+        }
+        changed = true;
+        const tag = entry.conditional;
+        const owner = tag ? blocks[tag.block] : undefined;
+        // The 2P player takes branches of their own, but the 1P player's moved the note.
+        const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+        const onClock = (branch: number): ReplayNote['conditional'] => ({ block: first, branch, clock: true });
+        // The default layout remains available to the fingerprint verifier. A
+        // changed shared head belongs to the first choice that left that path.
+        if (!tag || tag.branch === owner?.defaultBranch) {
+          if (timeUs === entry.timeUs) {
+            // Only the tail lies behind the choice: the note is played either way, its head possibly before it.
+            entry.playedEndTimeUs = endTimeUs;
+            if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+            continue;
+          }
+          const taken = tag && player.selections[tag.block];
+          // The block's branch replaces the notes from its time on; the ones before it are played.
+          if (
+            owner &&
+            taken !== undefined &&
+            taken !== owner.defaultBranch &&
+            timeUs >= secondsToMicroseconds(player.blocks[tag!.block]!.seconds)
+          ) {
+            entry.conditional = onClock(anchor.defaultBranch);
+            continue;
+          }
+          chart.notes.push({ ...entry, conditional: onClock(anchor.defaultBranch) });
+          entry.conditional = onClock(anchor.branch!);
+        }
+        if (movedAtUs !== undefined) entry.movedAtUs = movedAtUs;
+        entry.timeUs = timeUs;
+        if (endTimeUs !== undefined) entry.endTimeUs = endTimeUs;
+      }
+      chart.notes.sort(compareReplayNotes);
+      chart.notes.forEach((note, id) => {
+        note.id = id;
+      });
+    }
+  }
+  if (changed) chart.arrangedNotes = arranged;
 }

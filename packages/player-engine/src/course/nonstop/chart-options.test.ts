@@ -129,3 +129,76 @@ test('HDX BGA placement changes with stage ownership, including a stage without 
     result.map.stages.map(({ windowStart }) => resolveChartOptionsAt(program, Math.round(windowStart * 1e6)).bgaMode),
   ).toEqual([2, undefined, 0]);
 });
+
+// The modern 774 IDs in docs/research/chart-authored-options.md. Exercise the
+// parser and NONSTOP placement together, including the initial-only families.
+const families = [
+  { prefix: 'HI-SPEED_', timed: true, values: ['x2.00'] },
+  {
+    prefix: 'CHANGE-HS_',
+    timed: true,
+    values:
+      'OFF ACCEL BRAKE LINE NAZO NAZO2 RANDOM COMBO-UP COMBO-DN COMBO-RD LINENAZO WARP S-WARP LINE2 LINEACCEL CHAOS RANDOM2'.split(
+        ' ',
+      ),
+  },
+  {
+    prefix: 'HIDDEN_',
+    timed: true,
+    values:
+      'OFF HIDDEN HIDDEN2 HIDDEN3 SUDDEN SUDDEN2 SUDDEN3 M-SUDDEN HID-SUD HID-SUD2 HID-SUD3 MIST DEEPMIST BLINK BLINK2 STEALTH'.split(
+        ' ',
+      ),
+  },
+  { prefix: 'RANDOM_', timed: false, values: 'OFF MIRROR RANDOM RANDOM+ ALL ALL+'.split(' ') },
+  { prefix: 'NOTES_', timed: false, values: 'OFF DOUBLE COPY DBLCOPY'.split(' ') },
+  {
+    prefix: 'CRAZY_',
+    timed: true,
+    values:
+      'OFF STAR SPIN CLONE CLONE2 S-CLONE LINEMOVE LINEMOVE2 XWAVE XWAVE2 YWAVE YWAVE2 XYWAVE XYWAVE2 3DWAVE 3DWAVE2 HIDJUDGE DARK DARK2 REVERSE SMALL BIG FADEIN FADEOUT RD-SIZE'.split(
+        ' ',
+      ),
+  },
+  { prefix: 'CRAZY_', timed: false, values: 'GOOD2BAD GREAT2BAD HELLJUDGE ADDMINE'.split(' ') },
+  { prefix: 'GAMELEVEL_', timed: false, values: 'BEGINNER NORMAL HYPER DANGER'.split(' ') },
+  { prefix: 'EXTRA_', timed: false, values: 'OFF EASY HARD VERYHARD'.split(' ') },
+];
+for (const { prefix, timed, values } of families) {
+  test.each(values)(`A6 774:${prefix}%s respects the stage boundary`, (value) => {
+    const declaration = '774:' + prefix + value;
+    const seed = timed && value === 'OFF' ? ['#OPTION 774:' + prefix + values[1]] : [];
+    const source = parseBMS(
+      ['#BPM 120', ...seed, '#CHANGEOPTION01 ' + declaration, '#001A6:01', '#00211:01', '#00411:01'].join('\n'),
+    );
+    const placed = placeNonstopChartOptions(
+      resolveChart(source),
+      { offsetSeconds: 4, rate: 2 },
+      { start: 4, end: 8 },
+      1,
+    );
+    if (!timed) {
+      expect(placed.diagnostics).toMatchObject([
+        { code: 'initial-only-option', declaration, stage: 1, seconds: 5, sourceSeconds: 2 },
+      ]);
+      expect(placed.hasOperations).toBe(false);
+      return;
+    }
+    expect(placed.diagnostics).toEqual([]);
+    if (value === 'OFF') {
+      expect(placed.cues[0]?.state).not.toEqual({});
+      expect(placed.cues[1]).toEqual({ timeUs: 5000000, state: {} });
+      return;
+    }
+    expect(placed.cues[1]?.timeUs).toBe(5000000);
+    expect(placed.hasOperations).toBe(true);
+    const result = stitchNonstopCourse([{ chart: source }, { chart: parseBMS('#BPM 120\n#00211:01\n#00411:01') }], {
+      connections: ['cut'],
+    });
+    if (!result.ok) throw new Error(result.reason);
+    const boundary = Math.round(result.map.stages[1]!.windowStart * 1e6);
+    const program = result.map.chartOptions!;
+    expect(resolveChartOptionsAt(program, boundary - 1)).not.toEqual({});
+    expect(resolveChartOptionsAt(program, boundary)).toEqual({});
+  });
+}
