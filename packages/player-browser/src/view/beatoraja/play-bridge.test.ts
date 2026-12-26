@@ -445,39 +445,88 @@ describe('BeatorajaPlayBridge — lane events', () => {
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(2000);
   });
 
-  it('re-stamps the LN-hold timer on the tail verdict (ModernChic lnbomb fix)', () => {
-    // ModernChic's `Play/lua/sp/bomb.lua` keys its LN bomb on `HOLD_1P_KEY*` with a 160 ms cycle: the tail's judgment
-    // restarts the hold timer (upstream `JudgeManager` stamps it on every LN tail), so the bomb plays at the tail. The
-    // engine sends the release before the tail's judgment.
+  it("runs the LN-hold timer from the head to the tail, and not on the tail's judgment", () => {
+    // beatoraja's `switchTimer(timerHold, processing != null)`: ModernChic's `lnbomb` loops while the note is held.
     const harness = createHarness();
     harness.advance(100);
     harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 32, mode: 'ln' });
+    harness.advance(2000);
+    harness.update();
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
-    harness.advance(200);
+    harness.command({ kind: 'long-note-end', channel: '19', outcome: 'complete' });
     harness.command({ kind: 'release-lane', channel: '19' });
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '19' });
-    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(300);
-    // The combo timer (446 = 1P) restarts with it, so the combo digits animate at the tail too.
-    expect(harness.bridge.getTimerStart(446)).toBe(300);
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
+    // The tail's bomb and combo timers start on its judgment, as a tap's do.
+    expect(harness.bridge.getTimerStart(bombTimerId(1, 7)!)).toBe(2100);
+    expect(harness.bridge.getTimerStart(446)).toBe(2100);
   });
 
-  it('auto-deactivates the re-stamped LN-hold timer after the bomb-hold window', () => {
-    // The re-stamped hold timer must go off so a destination with `loop = 0` (ModernChic's lnbomb) stops after its
-    // cycle; the window is 320 ms (`LN_TAIL_BOMB_HOLD_MS`). The bridge ends it on the first frame past the window.
+  it.each(['cn', 'hcn'] as const)("keeps the LN-hold timer of a held %s through its head's judgment", (mode) => {
     const harness = createHarness();
     harness.advance(100);
     harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
-    harness.advance(200);
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 32, mode });
+    harness.judge({ judge: 'PERFECT', combo: 1, channel: '19' });
+    harness.advance(1000);
+    harness.update();
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
+  });
+
+  it('keeps the LN-hold timer of a long note that starts right after another on its lane', () => {
+    const harness = createHarness();
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 4 });
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 0, mode: 'ln' });
+    harness.advance(500);
+    harness.command({ kind: 'long-note-end', channel: '19', outcome: 'complete' });
     harness.command({ kind: 'release-lane', channel: '19' });
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '19' });
-    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(300);
-    harness.advance(319);
+    harness.advance(100);
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 12 });
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 5, mode: 'ln' });
+    harness.advance(1000);
     harness.update();
-    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(300);
-    harness.advance(1);
-    harness.update();
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(600);
+  });
+
+  it('keeps the LN-hold timer through a release the long note outlives', () => {
+    // A key let go early and pressed again within the ruleset's release margin: beatoraja still processes the note.
+    const harness = createHarness();
+    harness.advance(100);
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 32, mode: 'ln' });
+    harness.advance(500);
+    harness.command({ kind: 'release-lane', channel: '19' });
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
+    expect(harness.bridge.isLaneLNHeld('19')).toBe(true);
+    expect(harness.bridge.getTimerStart(keyOffTimerId(1, 7)!)).toBe(600);
+    harness.command({ kind: 'press-lane', channel: '19' });
+    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
+    harness.command({ kind: 'long-note-end', channel: '19', outcome: 'dropped' });
+    harness.command({ kind: 'release-lane', channel: '19' });
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBeUndefined();
+  });
+
+  it('runs the LN-hold timer of a let-go HCN again while it gains', () => {
+    const harness = createHarness();
+    const timer = lnHoldTimerId(1, 7)!;
+    harness.command({ kind: 'hold-lane-until-beat', channel: '19', beat: 64 });
+    harness.command({ kind: 'long-note-start', channel: '19', beat: 32, mode: 'hcn' });
+    harness.command({ kind: 'hell-charge', channel: '19', beat: 32, state: 'gaining' });
+    harness.advance(500);
+    harness.command({ kind: 'hell-charge', channel: '19', beat: 32, state: 'draining' });
+    expect(harness.bridge.getTimerStart(timer)).toBe(0);
+    harness.command({ kind: 'long-note-end', channel: '19', outcome: 'dropped' });
+    harness.command({ kind: 'release-lane', channel: '19' });
+    expect(harness.bridge.getTimerStart(timer)).toBeUndefined();
+    harness.advance(500);
+    harness.command({ kind: 'hell-charge', channel: '19', beat: 32, state: 'gaining' });
+    expect(harness.bridge.getTimerStart(timer)).toBe(1000);
+    harness.advance(500);
+    harness.command({ kind: 'hell-charge', channel: '19', beat: 32, state: 'passed' });
+    expect(harness.bridge.getTimerStart(timer)).toBeUndefined();
   });
 
   it('leaves the LN-hold timer of a held long note alone on an empty POOR of its lane', () => {
@@ -490,13 +539,9 @@ describe('BeatorajaPlayBridge — lane events', () => {
     harness.advance(1000);
     harness.update();
     expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(100);
-    // The tail's own judgment still plays the bomb.
-    harness.command({ kind: 'release-lane', channel: '19' });
-    harness.judge({ judge: 'PERFECT', combo: 2, channel: '19' });
-    expect(harness.bridge.getTimerStart(lnHoldTimerId(1, 7)!)).toBe(1300);
   });
 
-  it('does NOT re-stamp the LN-hold timer for tap-note verdicts (no LN context)', () => {
+  it('does not start the LN-hold timer for tap-note verdicts (no LN context)', () => {
     const harness = createHarness();
     harness.advance(100);
     harness.judge({ judge: 'PERFECT', combo: 1, channel: '19' });
@@ -1517,43 +1562,61 @@ describe('BeatorajaPlayBridge — lift and HIDDEN+', () => {
 });
 
 describe('BeatorajaPlayBridge — rhythm timer', () => {
-  it('stamps the rhythm timer (140) on the very first engine frame and on every beat boundary', () => {
-    const harness = createHarness();
+  /** 120 BPM with a 3/4 first measure: bar lines at beats 0, 3 and 7. */
+  const chart = parseBMS('#BPM 120\n#00002:0.75\n#00011:01\n#00111:01\n#00211:01');
+  const elapsed = (harness: ReturnType<typeof createHarness>, nowMs: number): number =>
+    nowMs - harness.bridge.getTimerStart(140)!;
+
+  it('starts with the play and counts 1,000 ms a beat from every bar line', () => {
+    const harness = createHarness({ chart });
     harness.advance(100);
-    harness.frame({ currentBeat: 0.0 });
-    expect(harness.bridge.getTimerStart(140)).toBe(100);
-    harness.advance(50);
-    harness.frame({ currentBeat: 0.7 });
-    expect(harness.bridge.getTimerStart(140)).toBe(100);
-    harness.advance(50);
-    harness.frame({ currentBeat: 1.05 });
-    expect(harness.bridge.getTimerStart(140)).toBe(200);
-    harness.advance(100);
-    harness.frame({ currentBeat: 1.8 });
-    expect(harness.bridge.getTimerStart(140)).toBe(200);
-    harness.advance(50);
-    harness.frame({ currentBeat: 2.0 });
-    expect(harness.bridge.getTimerStart(140)).toBe(350);
+    harness.frame({ currentBeat: 0 });
+    expect(harness.bridge.getTimerStart(140)).toBeUndefined();
+    harness.update([{ kind: 'play-start', atMs: 100 }]);
+    expect(elapsed(harness, 100)).toBe(0);
+    harness.advance(750);
+    harness.frame({ currentSeconds: 0.75, currentBeat: 1.5 });
+    expect(elapsed(harness, 850)).toBeCloseTo(1500);
+    harness.advance(750);
+    harness.frame({ currentSeconds: 1.5, currentBeat: 3 });
+    expect(elapsed(harness, 1600)).toBe(0);
+    harness.advance(1000);
+    harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
+    expect(elapsed(harness, 2600)).toBeCloseTo(2000);
   });
 
-  it('re-stamps when the engine seeks backwards (reverse beat motion is also a boundary)', () => {
-    const harness = createHarness();
-    harness.advance(100);
-    harness.frame({ currentBeat: 5.5 });
-    expect(harness.bridge.getTimerStart(140)).toBe(100);
-    harness.advance(50);
-    harness.frame({ currentBeat: 2.3 });
-    expect(harness.bridge.getTimerStart(140)).toBe(150);
+  it('stands as far into the bar as the beat sought, and goes on from there', () => {
+    const harness = createHarness({ chart });
+    harness.update([{ kind: 'play-start', atMs: 0 }]);
+    harness.advance(3000);
+    harness.frame({ currentSeconds: 3, currentBeat: 6 });
+    harness.frame({ currentSeconds: 2, currentBeat: 4 });
+    harness.seek(2, 50, [], 3000);
+    expect(elapsed(harness, 3000)).toBeCloseTo(1000);
+    harness.advance(250);
+    harness.frame({ currentSeconds: 2.25, currentBeat: 4.5 });
+    expect(elapsed(harness, 3250)).toBeCloseTo(1500);
+  });
+
+  it('counts no further beats once the play has failed', () => {
+    const harness = createHarness({ chart });
+    harness.update([{ kind: 'play-start', atMs: 0 }]);
+    harness.advance(500);
+    harness.frame({ currentSeconds: 0.5, currentBeat: 1 });
+    const start = harness.bridge.getTimerStart(140);
+    harness.update([{ kind: 'exit-close', atMs: 500 }]);
+    harness.advance(1000);
+    harness.frame({ currentSeconds: 1.5, currentBeat: 3 });
+    expect(harness.bridge.getTimerStart(140)).toBe(start);
   });
 
   it('ignores non-finite beat values (NaN / Infinity from a degenerate frame)', () => {
-    const harness = createHarness();
-    harness.advance(100);
+    const harness = createHarness({ chart });
+    harness.update([{ kind: 'play-start', atMs: 0 }]);
     harness.frame({ currentBeat: 0 });
-    expect(harness.bridge.getTimerStart(140)).toBe(100);
     harness.advance(50);
-    harness.frame({ currentBeat: Number.NaN });
-    expect(harness.bridge.getTimerStart(140)).toBe(100);
+    harness.frame({ currentSeconds: 0, currentBeat: Number.NaN });
+    expect(elapsed(harness, 50)).toBe(0);
   });
 });
 

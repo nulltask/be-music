@@ -18,7 +18,6 @@ import {
   TIMER_PLAY,
   TIMER_PREVIEW,
   TIMER_READY,
-  TIMER_RHYTHM,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
   type BeatorajaSide,
@@ -73,15 +72,15 @@ export function resolveBeatorajaLanePlacement(
 export type BeatorajaLaneAction =
   /** A key goes down. */
   | 'press'
-  /** A key comes up, ending a long note held on it. */
+  /** A key comes up. */
   | 'release'
   /** The engine pressed for the player (AUTO PLAY), or a press it saw: the key flashes. */
   | 'flash'
   /** The flash ends. */
   | 'flash-end'
-  /** A long note is held (its head, or its tail judged: the hold bomb plays again). */
+  /** A long note is held from its head on, or a hell charge note past its head gains again. */
   | 'hold'
-  /** The hold bomb a long note's tail played is over. */
+  /** The long note is over, or no longer gains. */
   | 'hold-end';
 
 function laneTimer(
@@ -95,9 +94,9 @@ function laneTimer(
 
 /**
  * The lane timers an action on a lane starts and stops (beatoraja `KeyInputProccessor`, `JudgeManager`): a press starts
- * the key-on timer and stops the key-off one, a release the reverse and also stops the long-note hold timer, a flash
- * starts the key-on timer until its end, and a hold starts the hold timer until its end. A channel with no lane changes
- * nothing.
+ * the key-on timer and stops the key-off one, a release the reverse, a flash starts the key-on timer until its end, and
+ * a hold starts the hold timer until its end. A release leaves the hold timer alone: the long note may outlive it by the
+ * ruleset's release margin. A channel with no lane changes nothing.
  */
 export function resolveBeatorajaLaneTimers(
   action: BeatorajaLaneAction,
@@ -109,11 +108,6 @@ export function resolveBeatorajaLaneTimers(
     case 'flash':
       return { start: laneTimer(keyOnTimerId, placement), startOnce: [], stop: laneTimer(keyOffTimerId, placement) };
     case 'release':
-      return {
-        start: laneTimer(keyOffTimerId, placement),
-        startOnce: [],
-        stop: [...laneTimer(keyOnTimerId, placement), ...laneTimer(lnHoldTimerId, placement)],
-      };
     case 'flash-end':
       return { start: laneTimer(keyOffTimerId, placement), startOnce: [], stop: laneTimer(keyOnTimerId, placement) };
     case 'hold':
@@ -262,8 +256,6 @@ function judgeTiming(plate: BeatorajaSide, judge: BeatorajaJudgeInput): Beatoraj
 export interface BeatorajaFrameTimerInput {
   /** The chart beat of this frame. */
   readonly beat: number;
-  /** The beat of the frame before, if there was one. */
-  readonly previousBeat?: number;
   /** The gauge of this frame. */
   readonly gauge?: { readonly current: number; readonly max: number };
   /** The gauge value of the frame before, if it had one. */
@@ -273,19 +265,17 @@ export interface BeatorajaFrameTimerInput {
 }
 
 /**
- * The timers an engine frame starts: the rhythm timer (140) on the first frame and whenever the beat crosses a whole
- * beat either way; once each, the failure timer (3) when the gauge drops from above 0 to 0 (a survival gauge failing
- * mid-play), and each side's end-of-notes timer (143 / 144) once the beat passes its last note. The full-gauge timer
- * (44) starts on each transition to maximum, keeps its age while full and stops below maximum.
- * A non-finite beat starts no beat timer.
+ * The timers an engine frame starts: once each, the failure timer (3) when the gauge drops from above 0 to 0 (a survival
+ * gauge failing mid-play), and each side's end-of-notes timer (143 / 144) once the beat passes its last note. The
+ * full-gauge timer (44) starts on each transition to maximum, keeps its age while full and stops below maximum.
+ * A non-finite beat starts no beat timer. The rhythm timer (140) runs apart ({@link advanceBeatorajaRhythm}).
  */
 export function resolveBeatorajaFrameTimers(input: BeatorajaFrameTimerInput): BeatorajaTimerChanges {
   const start: number[] = [];
   const startOnce: number[] = [];
   const stop: number[] = [];
-  const { beat, previousBeat, gauge } = input;
+  const { beat, gauge } = input;
   if (Number.isFinite(beat)) {
-    if (previousBeat === undefined || Math.floor(beat) !== Math.floor(previousBeat)) start.push(TIMER_RHYTHM);
     for (const side of [1, 2] as const) {
       const lastBeat = input.lastNoteBeats?.[side];
       if (lastBeat !== undefined && beat >= lastBeat) startOnce.push(endOfNoteTimerId(side));
@@ -299,6 +289,49 @@ export function resolveBeatorajaFrameTimers(input: BeatorajaFrameTimerInput): Be
     } else stop.push(TIMER_GAUGE_MAX_1P);
   }
   return start.length === 0 && startOnce.length === 0 && stop.length === 0 ? NO_TIMERS : { start, startOnce, stop };
+}
+
+/** Where the rhythm timer (140) stands at a frame. */
+export interface BeatorajaRhythm {
+  /** What the timer has counted since the last bar line, in ms: 1,000 to a beat. */
+  readonly elapsedMs: number;
+  /** The bar lines passed. */
+  readonly bars: number;
+  /** The chart second counted to. */
+  readonly seconds: number;
+}
+
+/** What the rhythm timer reads of an engine frame. */
+export interface BeatorajaRhythmInput {
+  /** The chart second of the frame. */
+  readonly seconds: number;
+  /** The chart beat of the frame. */
+  readonly beat: number;
+  /** The tempo there. */
+  readonly bpm: number;
+  /** The beats of the chart's bar lines, ascending. */
+  readonly barBeats: readonly number[];
+}
+
+/**
+ * The rhythm timer (140, `TIMER_RHYTHM`) at a frame, as beatoraja's `RhythmTimerProcessor` counts it: from 0 at every bar
+ * line, 1,000 ms to a beat at the tempo of the moment, through STOPs too. `previous` is where it stood the frame before;
+ * without it (the play starts, or has sought) the timer stands as far into the bar as the beat is.
+ */
+export function advanceBeatorajaRhythm(
+  previous: BeatorajaRhythm | undefined,
+  input: BeatorajaRhythmInput,
+): BeatorajaRhythm {
+  const { seconds, beat, bpm, barBeats } = input;
+  let bars = previous?.bars ?? 0;
+  while (bars < barBeats.length && barBeats[bars]! <= beat) bars += 1;
+  if (previous === undefined) {
+    const bar = bars > 0 ? barBeats[bars - 1]! : 0;
+    return { elapsedMs: Number.isFinite(beat) ? Math.max(0, beat - bar) * 1000 : 0, bars, seconds };
+  }
+  if (bars !== previous.bars) return { elapsedMs: 0, bars, seconds };
+  const elapsedMs = previous.elapsedMs + ((Math.max(0, seconds - previous.seconds) * Math.max(0, bpm)) / 60) * 1000;
+  return { elapsedMs: Number.isFinite(elapsedMs) ? elapsedMs : previous.elapsedMs, bars, seconds };
 }
 
 /** The scene's timers, which a seek leaves running: the scene start, input, fade-out, failure, READY, play and preview. */
@@ -326,10 +359,11 @@ export interface BeatorajaSeekTimerInput {
 
 /**
  * The timers a seek changes: every running timer but the scene's stops — the judgments' (judge, combo, bombs, gauge
- * sparkle, full combo), the lanes' (key on and off, long-note holds), the end of the notes and the full gauge — and a
- * host lets the ones that start once per play start again; then the rhythm timer (140) starts, and, once each, the full
- * gauge (44) when the gauge is full and each side's end of the notes (143 / 144) when the beat is past its last note.
- * The long notes held across the second sought start their hold timers again as the play announces them.
+ * sparkle, full combo), the lanes' (key on and off, long-note holds), the rhythm timer, the end of the notes and the
+ * full gauge — and a host lets the ones that start once per play start again; then, once each, the full gauge (44) starts
+ * when the gauge is full and each side's end of the notes (143 / 144) when the beat is past its last note. The long notes
+ * held across the second sought start their hold timers again as the play announces them, and the rhythm timer (140)
+ * counts from there ({@link advanceBeatorajaRhythm}).
  */
 export function resolveBeatorajaSeekTimers(input: BeatorajaSeekTimerInput): BeatorajaTimerChanges {
   const stop = [...input.started].filter((timer) => !BEATORAJA_SCENE_TIMERS.has(timer));
@@ -342,5 +376,5 @@ export function resolveBeatorajaSeekTimers(input: BeatorajaSeekTimerInput): Beat
       if (lastBeat !== undefined && beat >= lastBeat) startOnce.push(endOfNoteTimerId(side));
     }
   }
-  return { start: Number.isFinite(beat) ? [TIMER_RHYTHM] : [], startOnce, stop };
+  return { start: [], startOnce, stop };
 }
