@@ -30,8 +30,8 @@ export function renderMineNote(
     sprite.texture =
       potion && potionCell === undefined ? (resolveInvertedTexture(cell.texture) ?? cell.texture) : cell.texture;
     sprite.label = drawLabel(ctx, 'mine', laneIndex, channel);
-    sprite.x = lane.x + (lane.w - cell.width) / 2;
-    sprite.y = y - cell.height;
+    sprite.x = lane.x + (lane.w - cell.width) / 2 + (cell.dx ?? 0);
+    sprite.y = y - cell.height + (cell.dy ?? 0);
     sprite.width = cell.width;
     sprite.height = cell.height;
     return;
