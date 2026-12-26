@@ -85,7 +85,7 @@ import type {
   SelectViewEvent,
 } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
-import { resolveSelectKeyAction } from './select-keys.ts';
+import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
 import { nextDifficultyIndex } from './select-difficulty.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
@@ -817,6 +817,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'readtext-tab':
         this.selectReadText(intent.index);
         return;
+      case 'skin-text':
+        this.showReadText({ files: [intent.file], selected: 0 }, 'optionChange');
+        return;
       case 'course-maker':
         this.runCourseMaker(intent.action);
         return;
@@ -1435,10 +1438,15 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         return;
       }
       // The likeliest README comes first.
-      this.readText = { chart, files, selected: 0 };
-      this.playCue('optionOpen');
-      this.changed();
+      this.showReadText({ chart, files, selected: 0 }, 'optionOpen');
     });
+  }
+
+  private showReadText(readText: SelectReadText, cue: SystemSoundSlot): void {
+    this.readTextLookup += 1;
+    this.readText = readText;
+    this.playCue(cue);
+    this.changed();
   }
 
   /** Shows the README dialog's text file at `index`, wrapping around either end. */
@@ -1489,9 +1497,4 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (chart === undefined || source === undefined) this.options.audio.preview.focus(undefined);
     else this.options.audio.preview.focus({ chart: chart, source }, this);
   }
-}
-
-/** AC's one-player BATTLE switched by its key: on from any other battle mode, off from itself. */
-export function toggleACBattle(battleMode: PlayOptions['battleMode']): PlayOptions['battleMode'] {
-  return battleMode === '____:BATTLE' ? 'OFF' : '____:BATTLE';
 }

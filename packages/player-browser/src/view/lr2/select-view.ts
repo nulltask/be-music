@@ -1,9 +1,8 @@
-import { LR2_GAUGE_TYPES, gaugePickType } from '@be-music/player-engine/ruleset';
 /**
  * The LR2 family's select view: an LR2 select skin's `#SRC_*` / `#DST_*` elements and its bar list (`select-bars.ts`),
  * drawn in the order the skin declares them, over the select session's frames.
  * The skin's ops, numbers, texts, button cells and sliders come from `resolveLR2SelectState`, its buttons' actions from
- * `resolveLR2SelectButton` / `resolveLR2CourseMakerAction`, and its timers from `resolveLR2SelectTimers`, started by
+ * `resolveLR2ButtonIntents`, and its timers from `resolveLR2SelectTimers`, started by
  * what the frames report (the screen's entry, cursor moves, option panels, the course being made). The LR2 ids stay in
  * this view: the session sees intents.
  */
@@ -12,6 +11,7 @@ import type { BeMusicSelectLayout } from '@be-music/player-skin-sdk';
 import { Color, Container, Graphics, type Sprite, type Texture } from 'pixi.js';
 import {
   loadedLR2Skin,
+  readLR2HelpFile,
   type LR2ButtonElement,
   type LR2DestinationRect,
   type LR2ImageRect,
@@ -22,23 +22,18 @@ import {
 } from '@be-music/skin-lr2';
 import { LR2_TEXT, LR2_TIMER } from '@be-music/skin-lr2/ids';
 import {
-  resolveLR2CourseMakerAction,
   resolveLR2ListSlider,
   resolveLR2SliderChange,
   resolveLR2SliderGrip,
-  LR2_BATTLE_CYCLE,
-  LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
-  stepLR2JudgeTiming,
-  stepLR2LaneOption,
-  resolveLR2SelectButton,
   resolveLR2SelectState,
   resolveLR2SelectTimers,
   type LR2SelectState,
   type LR2TimerUpdate,
 } from '@be-music/skin-lr2/state';
-import { HS_FIX_CYCLE, nextChoice, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
+import { isFavorite, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import { COURSE_NAME_PROMPT } from '../../collection/course-maker.ts';
+import { decodeReadtextBytes } from '../../collection/readtext.ts';
 import { resolveSceneChartFacts, type SceneChartFacts } from '../../collection/chart-facts.ts';
 import { resolveChartBPMRange } from '../../chart/bpm-range.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
@@ -72,10 +67,11 @@ import {
 import { renderEmptyStateHint } from '../built-in/select-empty-hint.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from '../shared/select-pointer.ts';
-import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
+import type { IntentSink, SelectFrame, SelectIntent, SelectText, SelectView } from '../types.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
-import { beatorajaButtonIntents, SelectIds, withBeatorajaIds } from './dialect-state.ts';
+import { SelectIds, withBeatorajaIds } from './dialect-state.ts';
 import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import { resolveLR2ButtonIntents } from './select-buttons.ts';
 import {
   evaluateLR2BarSlot,
   listLR2SelectBarElements,
@@ -459,7 +455,9 @@ export class LR2SelectView implements SelectView {
     const state = resolveLR2SelectState({
       ...(focused !== undefined ? { focused } : {}),
       options: frame.playOptions,
-      ...(chartEntry !== undefined ? this.chartFacts(frame, chartEntry) : {}),
+      ...(chartEntry !== undefined
+        ? { ...this.chartFacts(frame, chartEntry), favorite: isFavorite(frame.browse, chartEntry.id) }
+        : {}),
       ...(courseRecord !== undefined ? { record: courseRecord } : {}),
       openPanels: frame.panel !== undefined ? [frame.panel] : [],
       customOps: skin.customOps,
@@ -737,114 +735,16 @@ export class LR2SelectView implements SelectView {
     return false;
   }
 
-  /**
-   * Runs a clicked `#SRC_BUTTON` as an intent: a course-maker button (`resolveLR2CourseMakerAction`), or its LR2 action
-   * (`resolveLR2SelectButton`): toggle a panel, step the hi-speed (`plusOnly` picks the direction), step or set a play
-   * option, play the focused bar (PLAY / AUTOPLAY on a course bar start the course) or show its text file. The key
-   * config, skin select and replay buttons are not implemented: a click does nothing rather than the wrong thing.
-   */
-  private dispatchButtonClick(button: LR2ButtonElement, direction: 1 | -1): void {
-    const emit = (intent: SelectIntent): void => this.emit?.(intent);
-    const maker = resolveLR2CourseMakerAction(button.type);
-    if (maker !== undefined && this.frame?.courseMaker !== undefined) {
-      if (maker.kind === 'connection' || maker.kind === 'default-connection' || maker.kind === 'random-mix')
-        emit({ type: 'course-maker', action: { ...maker, step: direction } });
-      else emit({ type: 'course-maker', action: maker });
-      return;
-    }
-    if (this.kit.skin.dialect === 'beatoraja' && this.frame !== undefined) {
-      // beatoraja's `plusonly`: 1 steps on, 2 or a negative steps back, 0 by the half clicked.
-      const { plusOnly } = button;
-      const step = plusOnly === 2 || plusOnly < 0 ? -1 : plusOnly > 0 ? 1 : direction;
-      const intents = beatorajaButtonIntents(button.type, step, this.frame);
-      if (intents !== undefined) {
-        for (const intent of intents) emit(intent);
-        return;
-      }
-    }
-    const action = resolveLR2SelectButton(button.type);
-    if (action === undefined) return;
-    switch (action.kind) {
-      case 'panel':
-        // Clickable without a focused chart: the LR2 default skin's OPTION launcher works before any is selected.
-        emit({ type: 'panel', panel: action.panel });
-        return;
-      case 'hi-speed':
-        // Both sides step the one hi-speed.
-        emit({ type: 'play-option', key: 'hiSpeed', step: button.plusOnly === -1 ? -1 : 1 });
-        return;
-      case 'judge-timing': {
-        // `plusOnly` fixes the direction; without it the half clicked picks it.
-        const current = this.frame?.playOptions?.judgeTimingMs ?? 0;
-        const next = stepLR2JudgeTiming(current, button.plusOnly > 0 ? 1 : button.plusOnly < 0 ? -1 : direction);
-        if (next !== current) emit({ type: 'set-play-option', key: 'judgeTimingMs', value: next });
-        return;
-      }
-      case 'cycle-option':
-        if (action.option === 'gauge1P' || action.option === 'gauge2P') {
-          // The button steps LR2's own cells: a source-qualified pick steps on from its gauge type, to a bare gauge.
-          const gauge = gaugePickType(this.frame?.playOptions[action.option] ?? 'GROOVE');
-          // The corrected gauge shares the skin's HAZARD cell, so the button steps from that cell.
-          emit({
-            type: 'set-play-option',
-            key: action.option,
-            value: nextChoice(LR2_GAUGE_TYPES, gauge === 'DEATH-CORRECTED' ? 'DEATH' : gauge),
-          });
-          return;
-        }
-        if (action.option === 'battleMode') {
-          emit({
-            type: 'set-play-option',
-            key: 'battleMode',
-            value: nextChoice(LR2_BATTLE_CYCLE, this.frame?.playOptions.battleMode ?? 'OFF', direction),
-          });
-          return;
-        }
-        if (action.option === 'judgeTimingAutoAdjust') {
-          emit({
-            type: 'set-play-option',
-            key: 'judgeTimingAutoAdjust',
-            value: nextChoice(
-              LR2_JUDGE_TIMING_AUTO_ADJUST_CYCLE,
-              this.frame?.playOptions.judgeTimingAutoAdjust ?? 'OFF',
-              direction,
-            ),
-          });
-          return;
-        }
-        if (action.option === 'random1P' || action.option === 'random2P') {
-          // LR2's RANDOM buttons step LR2's own lane options only (ADR 0019); the Options dialog offers every source's.
-          emit({
-            type: 'set-play-option',
-            key: action.option,
-            value: stepLR2LaneOption(this.frame?.playOptions[action.option], direction),
-          });
-          return;
-        }
-        if (action.option === 'hsFix') {
-          emit({
-            type: 'set-play-option',
-            key: 'hsFix',
-            value: nextChoice(HS_FIX_CYCLE, this.frame?.playOptions.hsFix ?? 'OFF'),
-          });
-          return;
-        }
-        emit({ type: 'play-option', key: action.option, step: 1 });
-        return;
-      case 'set-difficulty-filter':
-        emit({ type: 'set-play-option', key: 'difficultyFilter', value: action.value });
-        return;
-      case 'play':
-        emit({ type: 'start', autoPlay: false });
-        return;
-      case 'autoplay':
-        emit({ type: 'start', autoPlay: true });
-        return;
-      case 'read-text':
-        emit({ type: 'readtext' });
-        return;
-      default:
-        return;
+  /** Sends what a click on `button` asks for (`resolveLR2ButtonIntents`); `half` is the side of it clicked. */
+  private dispatchButtonClick(button: LR2ButtonElement, half: 1 | -1): void {
+    if (this.frame === undefined) return;
+    const { skin } = this.kit;
+    const helpText = (file: number): SelectText | undefined => {
+      const help = readLR2HelpFile(skin, file);
+      return help && { name: help.name, text: decodeReadtextBytes(help.bytes) };
+    };
+    for (const intent of resolveLR2ButtonIntents(button, half, this.frame, { dialect: skin.dialect, helpText })) {
+      this.emit?.(intent);
     }
   }
 

@@ -171,10 +171,17 @@ export type SelectCourseMakerAction =
   | { readonly kind: 'default-connection'; readonly step: 1 | -1 }
   | { readonly kind: 'random-mix'; readonly setting: LR2RandomMixSetting; readonly step: 1 | -1 };
 
+/** A text file, decoded. */
+export interface SelectText {
+  readonly name: string;
+  readonly text: string;
+}
+
 /** The README dialog's texts: the text files of a chart's folder, the likeliest README first, and the one shown. */
 export interface SelectReadText {
-  readonly chart: LibraryChart;
-  readonly files: readonly { readonly name: string; readonly text: string }[];
+  /** The chart they lie beside; absent for a help text of the skin. */
+  readonly chart?: LibraryChart;
+  readonly files: readonly SelectText[];
   /** The file shown: an index into {@link files}. */
   readonly selected: number;
 }
@@ -254,6 +261,8 @@ export type SelectIntent =
   | { readonly type: 'readtext' }
   /** Show another of the README dialog's text files (an index into `SelectReadText`'s `files`). */
   | { readonly type: 'readtext-tab'; readonly index: number }
+  /** Show a help text of the skin in the README dialog (LR2's `#HELPFILE`). */
+  | { readonly type: 'skin-text'; readonly file: SelectText }
   /** The course maker (LR2's buttons and course name). */
   | { readonly type: 'course-maker'; readonly action: SelectCourseMakerAction }
   /** Open the skin's options. */
