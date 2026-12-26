@@ -375,6 +375,7 @@ export class BeatorajaPlayStage {
         : undefined;
     this.markerLayer.update({
       context: drawn,
+      judgeTimingMs: playback.judgeTimingMs,
       currentBeat,
       distance: layout.scrollMapper ? placement.distance : undefined,
       judgementY: laneBounds.bottomY,

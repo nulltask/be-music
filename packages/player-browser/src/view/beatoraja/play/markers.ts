@@ -8,7 +8,7 @@
 // The renderer paints one sprite per (marker kind × event) at the matching beat, scrolled to the
 // judgement line by the same hispeed math the note layer uses. Markers outside the visible lane
 // area are culled. A marker is a destination like any other: its conditions, timer, keyframes and
-// offsets say whether, where and in which colour it shows this frame.
+// offsets say whether, where and in which colour it shows this frame. Only its clock is the play's, not the scene's.
 
 import { Container, Sprite, Texture } from 'pixi.js';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
@@ -16,6 +16,8 @@ import {
   imageFrameAt,
   imageFrameRect,
   normalizeBeatorajaDestinations,
+  TIMER_PLAY,
+  TIMER_PREVIEW,
   type BeatorajaDestinationGroup,
   type BeatorajaImageElement,
   type BeatorajaImageId,
@@ -107,6 +109,8 @@ export class BeatorajaMarkerLayer {
   update(args: {
     /** What the skin's elements draw with this frame, its Lua included. */
     context: BeatorajaRenderContext;
+    /** The player's judge timing, which moves the markers' clock as it moves the notes; 0 by default. */
+    judgeTimingMs?: number;
     currentBeat: number;
     /** The lanes' bottom as they stand, lifted by LIFT: where a marker of the current beat is at its authored place. */
     judgementY: number;
@@ -140,6 +144,7 @@ export class BeatorajaMarkerLayer {
   }): void {
     const distance = args.distance ?? ((beat: number): number => beat - args.currentBeat);
     const { window, secondsAt } = args;
+    const context = { ...args.context, nowMs: markerClockMs(args.context, args.judgeTimingMs) };
     const drawBottom = window ? resolveDrawBottom(window, args.judgementY) : args.judgementY;
     // Under LR2's rules a marker goes once the playhead has passed it; a pixel of slack keeps the one just crossed for a
     // frame, on the line.
@@ -176,11 +181,12 @@ export class BeatorajaMarkerLayer {
       const firstIndex = lr2 ? findFirstIndexNumberAtOrAfter(beats, passedBeat) : 0;
       const stopsAtTop = lr2 && args.pixelsPerBeat > 0;
       for (const prototype of kind) {
-        const pose = this.poseAt(prototype, args.context);
+        const pose = this.poseAt(prototype, context);
         if (pose === undefined) continue;
         // beatoraja moves the marker by how far the beat is from the lanes' bottom (`line.draw(sprite, time, main, 0,
         // (int) (y - hl))`, `LaneRenderer.java`), so one authored above it (ModernChic's bar lines, 12 px up, cross the
-        // note heads through their middle) stays above it. LIFT moves the marker only by an `offset` of its own.
+        // note heads through their middle) stays above it. LIFT moves the marker only by an `offset` of its own, and the
+        // beat alone tells whether it is in the lane, wherever its marker draws.
         const authoredBottom = pose.rect.y + pose.rect.height;
         for (let beatIndex = firstIndex; beatIndex < beats.length; beatIndex += 1) {
           const beat = beats[beatIndex]!;
@@ -194,13 +200,10 @@ export class BeatorajaMarkerLayer {
           const scrollY = window
             ? resolveDrawY(window, args.judgementY - distance(beat) * args.pixelsPerBeat, args.judgementY)
             : args.judgementY - distance(beat) * args.pixelsPerBeat;
+          // The 24-pixel slack matches the note layer's culling so markers don't pop in/out at the edge.
+          if (stopsAtTop && scrollY < args.laneTopY - 24) break;
+          if (scrollY < args.laneTopY - 24 || scrollY > drawBottom + 24) continue;
           const y = authoredBottom + scrollY - args.judgementY;
-          if (stopsAtTop && y < args.laneTopY - 24) break;
-          // Cull markers outside the lane area. Test against the OFFSET y so a marker that sits
-          // well above the lane bottom (e.g., a hypothetical "ceiling marker") doesn't get
-          // culled prematurely. 24-pixel slack matches the note layer's culling so markers
-          // don't pop in/out at the edge.
-          if (y < args.laneTopY - 24 || y > drawBottom + 24) continue;
           const alpha = args.alphaAt && secondsAt ? args.alphaAt(secondsAt(beat)) : 1;
           if (alpha <= 0) continue;
           const sprite = this.acquireSprite(used);
@@ -266,6 +269,15 @@ export class BeatorajaMarkerLayer {
       this.spritePool[i]!.visible = false;
     }
   }
+}
+
+/**
+ * The time the markers' keyframes run on: `LaneRenderer.drawLane` counts it from the start of the play, before that from
+ * the start of the preview (0 without one), and adds the judge timing. A marker that fades in does so as the play starts.
+ */
+function markerClockMs(context: BeatorajaRenderContext, judgeTimingMs = 0): number {
+  const startedAt = context.getTimerStart(TIMER_PLAY) ?? context.getTimerStart(TIMER_PREVIEW);
+  return (startedAt === undefined ? 0 : context.nowMs - startedAt) + judgeTimingMs;
 }
 
 /** The markers of a kind whose image the skin has. */
