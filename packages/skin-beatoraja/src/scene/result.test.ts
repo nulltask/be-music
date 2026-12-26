@@ -150,6 +150,49 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(read([152, 172])).toEqual([14, 14]);
     // The record's max combo and BP, and the differences from them, draw nothing.
     expect(read([173, 175, 176, 178])).toEqual([undefined, undefined, undefined, undefined]);
+    // The run is a HARD clear, and the record NO PLAY.
+    expect(read([370, 371])).toEqual([6, 0]);
+  });
+
+  it('compares the run with the record from before it', () => {
+    const previousBest = { lamp: 'EASY' as const, exScore: 10, maxCombo: 9, missCount: 4 };
+    const read = (ids: readonly number[], overrides: Partial<BeatorajaResultInput> = {}) =>
+      ids.map((id) => resolveBeatorajaResultNumber(id, input({ previousBest, ...overrides })));
+    expect(read([150, 170, 173, 176])).toEqual([10, 10, 9, 4]);
+    // The run (EX score 14, max combo 8, BP 1) less the record: a worse run reads below 0.
+    expect(read([152, 172, 175, 178])).toEqual([4, 4, -1, -3]);
+    expect(read([370, 371])).toEqual([6, 4]);
+    // The run's own numbers stay the run's.
+    expect(read([71, 75, 76, 171, 174, 177])).toEqual([14, 8, 1, 14, 8, 1]);
+    // A course run is compared with the course's record by its own BP.
+    const course = facts({ courseRun: { missCount: 9 } });
+    expect(read([152, 175, 178], { result: course })).toEqual([4, -1, 5]);
+  });
+
+  it('draws no max combo or BP of a record that keeps none', () => {
+    const read = (previousBest: BeatorajaResultInput['previousBest']) =>
+      [150, 152, 173, 175, 176, 178].map((id) => resolveBeatorajaResultNumber(id, input({ previousBest })));
+    // An assisted play may leave a lamp alone.
+    const nothing = [undefined, undefined, undefined, undefined];
+    expect(read({ lamp: 'ASSIST_EASY' })).toEqual([0, 14, ...nothing]);
+    // beatoraja reads a max combo of 0 as none, and a BP of 0 as a BP.
+    expect(read({ lamp: 'FAILED', exScore: 0, maxCombo: 0, missCount: 0 })).toEqual([
+      0,
+      14,
+      undefined,
+      undefined,
+      0,
+      1,
+    ]);
+  });
+
+  it('reads the highest EX score, the distance to the next rank and the rate again on 72 and 154-156', () => {
+    // 14 of 20 is 70 %: AA (21/27, 77.7 %) takes 16.
+    expect([72, 154, 155, 156].map((id) => resolveBeatorajaResultNumber(id, input()))).toEqual([20, 2, 70, 0]);
+    const score = { total: 3, perfect: 2, great: 1, good: 0, bad: 0, poor: 0, exScore: 5, score: 5 };
+    const third = input({ result: facts({ score }) });
+    // The same rate as 115 / 116: 5 of 6 is 83.33 %.
+    expect([115, 116, 155, 156].map((id) => resolveBeatorajaResultNumber(id, third))).toEqual([83, 33, 83, 33]);
   });
 
   it('reads 0 for the numbers nothing feeds yet', () => {

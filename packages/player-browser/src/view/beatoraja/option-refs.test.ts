@@ -25,4 +25,9 @@ describe('beatoraja option images on the decide, play and result screens', () =>
     expect(resolveBeatorajaOptionRef(BEATORAJA_BUTTON.HSFIX, { playOptions: { hsFix: 'MAXBPM' } })).toBe(2);
     expect(resolveBeatorajaOptionRef(12345, {})).toBeUndefined();
   });
+
+  test('shows the lamp of the record a result passes on 371', () => {
+    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD', previousLamp: 'EASY' })).toBe(4);
+    expect(resolveBeatorajaOptionRef(371, { lamp: 'HARD' })).toBeUndefined();
+  });
 });

@@ -1,5 +1,5 @@
 import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
-import { recordPlayFromResult } from '@be-music/player-engine/records';
+import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
@@ -19,6 +19,7 @@ import {
 } from '../runtime-ids.ts';
 import { beatorajaClearLampOp } from './clear-lamp.ts';
 import { resolveBeatorajaCourseStageOps, resolveBeatorajaCourseText } from './course.ts';
+import { resolveBeatorajaOptionIndex } from './option-index.ts';
 import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaNoteBreakdown, BeatorajaScoreInput } from './inputs.ts';
 import {
   beatorajaJudgeCountBars,
@@ -72,6 +73,8 @@ export interface BeatorajaResultFacts {
 /** What a result skin reads. */
 export interface BeatorajaResultInput {
   readonly result: BeatorajaResultFacts;
+  /** The player's best record on the chart (or the course) from before the run; absent when none was stored. */
+  readonly previousBest?: Pick<BestRecord, 'lamp' | 'exScore' | 'maxCombo' | 'missCount'>;
   /** The gauge the play ended on as the engine reports it (its border, TOTAL and type); else the result's gauge. */
   readonly gauge?: BeatorajaGaugeInput;
   /** The chart's `#TOTAL` as written. */
@@ -211,6 +214,12 @@ function resultMissCount(result: BeatorajaResultFacts): number {
   );
 }
 
+/** The max combo of the record from before the run, `undefined` when it has none (beatoraja asks for more than 0). */
+function previousMaxCombo(input: BeatorajaResultInput): number | undefined {
+  const maxCombo = input.previousBest?.maxCombo ?? 0;
+  return maxCombo > 0 ? maxCombo : undefined;
+}
+
 /**
  * A result skin's number (`value[].ref`): the score numbers ({@link resolveBeatorajaScoreNumber}) of the run, the
  * combo (104) as the run's max combo, and the mean and standard deviation of the timings (374-377, as their whole
@@ -218,42 +227,53 @@ function resultMissCount(result: BeatorajaResultFacts): number {
  *
  * Numbers 71, 75 and 76 (and their copies 171, 174 and 177) are the run's EX score, max combo and BP: on a result
  * beatoraja's `IntegerPropertyFactory` reads them from `AbstractResult.getNewScore()`, where LR2's 71, 75 and 76 are the
- * best record's.
+ * best record's. The clear lamp as a number (370) is the run's too.
  *
- * No record from before the run reaches a result yet, so the numbers compared with one read as beatoraja's do without a
- * stored record: its EX score (150, 170) is 0 and the difference from it (152, 172) the run's whole EX score, while its
- * max combo and BP and the differences from them (173, 175, 176, 178) are `undefined`, which draws nothing
- * (`Integer.MIN_VALUE`). Every other id reads 0: the target and rival numbers have nothing to read either.
+ * The numbers compared with the record from before the run ({@link BeatorajaResultInput.previousBest}, beatoraja's
+ * `getOldScore()`) are its EX score (150, 170), max combo (173), BP (176) and clear lamp (371), and the run less the
+ * record: 152 and 172, 175 and 178. Without a record its EX score and lamp are 0 and the EX score's difference is the
+ * run's whole EX score, while its max combo and BP and the differences from them are `undefined`, which draws nothing
+ * (`Integer.MIN_VALUE`); so they are for a record that keeps no max combo or BP, as an assisted play's is. Every other
+ * id reads 0: the target and rival numbers have nothing to read.
  */
 export function resolveBeatorajaResultNumber(id: number, input: BeatorajaResultInput): number | undefined {
+  const { result, previousBest } = input;
   switch (id) {
-    case BEATORAJA_NUM.BEST_SCORE:
-    case BEATORAJA_NUM.SCORE3:
-    case BEATORAJA_NUM.DIFF_HIGHSCORE:
-    case BEATORAJA_NUM.DIFF_HIGHSCORE2:
-      return input.result.score.exScore;
-    case BEATORAJA_NUM.BEST_MAXCOMBO:
-    case BEATORAJA_NUM.MAXCOMBO3:
-      return input.result.maxCombo;
     case BEATORAJA_NUM.BEST_MISSCOUNT:
     case BEATORAJA_NUM.MISSCOUNT2:
-      return resultMissCount(input.result);
+      return resultMissCount(result);
     case BEATORAJA_NUM.HIGHSCORE:
     case BEATORAJA_NUM.HIGHSCORE2:
-      return 0;
+      return previousBest?.exScore ?? 0;
+    case BEATORAJA_NUM.DIFF_HIGHSCORE:
+    case BEATORAJA_NUM.DIFF_HIGHSCORE2:
+      return result.score.exScore - (previousBest?.exScore ?? 0);
     case BEATORAJA_NUM.TARGET_MAXCOMBO:
-    case BEATORAJA_NUM.DIFF_MAXCOMBO:
+      return previousMaxCombo(input);
+    case BEATORAJA_NUM.DIFF_MAXCOMBO: {
+      const maxCombo = previousMaxCombo(input);
+      return maxCombo !== undefined ? result.maxCombo - maxCombo : undefined;
+    }
     case BEATORAJA_NUM.TARGET_MISSCOUNT:
+      return previousBest?.missCount;
     case BEATORAJA_NUM.DIFF_MISSCOUNT:
-      return undefined;
+      return previousBest?.missCount !== undefined ? resultMissCount(result) - previousBest.missCount : undefined;
+    case BEATORAJA_NUM.CLEAR:
+    case BEATORAJA_NUM.TARGET_CLEAR:
+      return (
+        resolveBeatorajaOptionIndex(id, {
+          ...(result.lamp !== undefined ? { lamp: result.lamp } : {}),
+          ...(previousBest !== undefined ? { previousLamp: previousBest.lamp } : {}),
+        }) ?? 0
+      );
     case BEATORAJA_NUM.AVERAGE_TIMING:
     case BEATORAJA_NUM.AVERAGE_TIMING_AFTERDOT: {
-      const mean = Math.abs(beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS).mean);
+      const mean = Math.abs(beatorajaTimingStats(result.judgeTimings ?? NO_TIMINGS).mean);
       return id === BEATORAJA_NUM.AVERAGE_TIMING ? Math.floor(mean) : afterDot(mean);
     }
     case BEATORAJA_NUM.STDDEV_TIMING:
     case BEATORAJA_NUM.STDDEV_TIMING_AFTERDOT: {
-      const { stddev } = beatorajaTimingStats(input.result.judgeTimings ?? NO_TIMINGS);
+      const { stddev } = beatorajaTimingStats(result.judgeTimings ?? NO_TIMINGS);
       return id === BEATORAJA_NUM.STDDEV_TIMING ? Math.floor(stddev) : afterDot(stddev);
     }
     default:

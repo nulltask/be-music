@@ -33,6 +33,7 @@ import {
   type SystemSound,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { ResultFrame, ResultIntent, ResultViewTiming, SceneLeaving } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
@@ -73,6 +74,8 @@ export interface ResultSessionOptions {
   readonly result: PlayResult;
   /** The chart as the play played it, for the skin's chart graphs; the frame carries it. */
   readonly playChart?: BeMusicJSON;
+  /** The player's best record on the chart (or the course) from before the play; the frame carries it. */
+  readonly previousBest?: BeMusicChartBestRecord;
   /** Which play the result is of; the result's own `run` without one. Decides the jingles and the quick retry. */
   readonly run?: PlayRunKind;
   /** The theme's sounds: the result jingles are read from them. */
@@ -276,6 +279,7 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       result: this.shownResult,
       ...(this.options.playChart !== undefined ? { playChart: this.options.playChart } : {}),
+      ...(this.options.previousBest !== undefined ? { previousBest: this.options.previousBest } : {}),
       presentation: this.presentation,
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.graphShownAtMs !== undefined ? { graphShownAtMs: this.graphShownAtMs } : {}),

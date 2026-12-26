@@ -128,6 +128,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
         md5: `${chart.id}-md5`,
       })),
       recordCourseResult: vi.fn<NonstopRouteDeps['records']['recordCourseResult']>(),
+      peekCourseRecord: vi.fn<NonstopRouteDeps['records']['peekCourseRecord']>(() => undefined),
     },
     guiState: { nonstopPlacement: 'lr2' as const },
     replayAutoSave: { saveCourse: vi.fn<NonstopRouteDeps['replayAutoSave']['saveCourse']>() },
@@ -258,6 +259,33 @@ describe('NonstopRoute: the run’s result', () => {
     expect(options.playChart).toBe(resolved.chart);
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();
+  });
+
+  test('on a beatoraja theme it is compared with the course’s record from before it', async () => {
+    const previous = { lamp: 'EASY' as const, exScore: 30, maxCombo: 12, missCount: 8 };
+    const stored = { lamp: 'HARD' as const, exScore: 38, maxCombo: 20, missCount: 0 };
+    const h = harness({ family: 'beatoraja' });
+    h.deps.records.peekCourseRecord.mockReturnValue(stored);
+    const nonstop = await playing(h);
+    const shownWith = () => h.deps.showBeatorajaResult.mock.calls.at(-1)![1];
+    h.deps.records.recordCourseResult.mockReturnValueOnce({ previous });
+    await h.route.showNonstopCourseResult(nonstop, REPLAY);
+    expect(shownWith().previousBest).toBe(previous);
+    h.deps.records.recordCourseResult.mockReturnValueOnce({ previous: undefined });
+    await h.route.showNonstopCourseResult(nonstop, REPLAY);
+    expect(shownWith()).not.toHaveProperty('previousBest');
+    expect(h.deps.records.peekCourseRecord).not.toHaveBeenCalled();
+    // A run that kept none (AUTO), a run played back and a practice run read the stored one, of the same placement.
+    await h.route.showNonstopCourseResult(nonstop, REPLAY);
+    expect(shownWith().previousBest).toBe(stored);
+    await h.route.showNonstopCourseResult({ ...nonstop, replay: nonstopLog() }, REPLAY);
+    expect(shownWith().previousBest).toBe(stored);
+    const practice = { practice: true, chart: chartEntry('a'), judgeRuleset: 'lr2' } as unknown as PlayResult;
+    await h.route.showNonstopCourseResult(nonstop, undefined, practice);
+    expect(shownWith().previousBest).toBe(stored);
+    expect(h.deps.records.peekCourseRecord.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [nonstop.course, 'lr2', 'lr2']),
+    );
   });
 
   test('a practice NONSTOP run preserves retry and skips course record, ranking and replay writes', async () => {
