@@ -875,27 +875,17 @@ export function computeJudgeExistOps(args: {
 }
 
 /**
- * Per-lane "last judgement" image-ref base. The default skin's keybeam imageset references this
- * via `value_judge(i)` returning `500 + lane` (lane 0 = scratch, lane 1..7 = keys 1..7), expecting
- * a frame index that picks between `keybeam-w` (frame 0, neutral) and `keybeam-w-pg` (frame 1,
- * perfect-flash) as the player hits notes:
+ * Per-lane judgment value refs (`VALUE_JUDGE_*`): base + lane, lane 0 the scratch. A default skin's `value_judge(i)`
+ * returns them for its key beams and bombs:
  *
  *   { id = "keybeam1", ref = 501, images = { "keybeam-w", "keybeam-w-pg" } }
  *
- * Beatoraja's reference theme returns `0` when there's been no recent judgement on the lane and
- * `1` (= "perfect flash") only when the latest verdict on that lane was PERFECT within a short
- * window (~500 ms). Values are clamped against `images.length - 1` by the renderer, so 2-frame
- * imagesets collapse to a binary "neutral" / "perfect" toggle. Imagesets with more frames could
- * use the same ref to distinguish PERFECT vs GREAT, but neither default nor the surveyed
- * community skins exercise that path today.
+ * `beatorajaLaneJudgeValue` gives the values. A value past the end of the list shows image 0, so this key beam lights
+ * on PERFECT (1) alone; POPN 9 KEY's has two more images for GREAT (2 FAST, 3 SLOW).
  */
 export const JUDGE_LANE_REF_1P_BASE = 500;
 export const JUDGE_LANE_REF_2P_BASE = 510;
-/**
- * Inclusive upper bound for either side's lane-judge ref range. Matches beatoraja's 9-key
- * extension layout (lanes 0..9 ⇒ refs 500..509 / 510..519). Used by the adapter to short-circuit
- * the per-lane resolver before the generic ref-table lookup.
- */
+/** How many lanes each side's refs cover: 500-509 and 510-519, as many as POPN 9 KEY needs. */
 export const JUDGE_LANE_REF_RANGE = 10;
 
 /**
@@ -960,12 +950,7 @@ export function judgeOpForKind(side: BeatorajaSide, kind: string): number | unde
   }
 }
 
-/**
- * Whether a parsed engine judge string is a PERFECT verdict. Drives the per-lane keybeam
- * "perfect flash" gate (refs {@link JUDGE_LANE_REF_1P_BASE}..) — only PERFECT lights the
- * highlighted frame; every other verdict (including GREAT) keeps the keybeam neutral.
- * Case-insensitive — the engine emits upper-case strings but this stays defensive.
- */
+/** Whether a parsed engine judge string is a PERFECT verdict. Case-insensitive. */
 export function isPerfectJudge(kind: string): boolean {
   return kind.toUpperCase() === 'PERFECT';
 }

@@ -42,12 +42,13 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   BEATORAJA_COVER_OPS,
+  BEATORAJA_LANE_HOLD_VALUE,
   BEATORAJA_PLAY_STARTED_OPS,
   beatorajaGaugePercent,
-  beatorajaLaneJudgeImage,
   beatorajaLaneJudgeRef,
   beatorajaWallClockOf,
   createBeatorajaJudgeStateGraph,
+  initialBeatorajaLaneJudgeValues,
   resolveBeatorajaConstantOps,
   resolveBeatorajaJudgeDisplayOps,
   resolveBeatorajaCoverOps,
@@ -83,7 +84,7 @@ import {
 import { CHART_PLAYFIELD_IDENTITY, type ChartPlayfieldVisual, type ChartPlayVariant } from '@be-music/chart-model';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
-import { resolvePedalSkinLane } from '../../chart/pedal-lane.ts';
+import { resolvePedalSkinLane, resolvePedalSkinLayout } from '../../chart/pedal-lane.ts';
 import {
   applyChartLaneCovers,
   LaneCoverTransition,
@@ -257,10 +258,6 @@ function firstPlayerCover(covers: readonly LaneCoverState[]): LaneCoverState {
   return covers.find((cover) => cover.side === '1P') ?? covers[0] ?? NO_COVER;
 }
 
-function createEmptyLaneJudgeRing(): Array<{ kind: number; at: number }> {
-  return Array.from({ length: JUDGE_LANE_REF_RANGE }, () => ({ kind: -1, at: 0 }));
-}
-
 function resolveJudgeComboMetric(preferred: { width?: number; space?: number } | undefined): BeatorajaComboDigitMetric {
   const width =
     typeof preferred?.width === 'number' && Number.isFinite(preferred.width) && preferred.width > 0
@@ -307,12 +304,12 @@ export class BeatorajaPlayBridge {
     2: { lastJudgeOp: undefined, lastFastSlowOp: undefined },
     3: { lastJudgeOp: undefined, lastFastSlowOp: undefined },
   };
-  /** Per side and lane, the latest judgment's place in beatoraja's order and when it came (refs 500-519). */
-  private readonly lastJudgeOnLane: Record<BeatorajaSide, Array<{ kind: number; at: number }>> = {
-    1: createEmptyLaneJudgeRing(),
-    2: createEmptyLaneJudgeRing(),
-    3: createEmptyLaneJudgeRing(),
-  };
+  /**
+   * Per side and lane, the value of refs 500-519. It has no time limit: a judgment sets it
+   * ({@link beatorajaLaneJudgeValue}), the head of an LN sets it to {@link BEATORAJA_LANE_HOLD_VALUE}, and a press that
+   * judges nothing sets it back to 0.
+   */
+  private readonly laneJudgeValues: Record<BeatorajaSide, number[]>;
   private readonly placements = new Map<string, BeatorajaLanePlacement>();
   /** Chart seconds of the last miss (the engine's `trigger-poor-bga`), which starts the miss layer's window. */
   private lastMissSeconds: number | undefined;
@@ -323,6 +320,11 @@ export class BeatorajaPlayBridge {
    * hold flag above is already gone; this one restarts the hold timer for the tail's bomb.
    */
   private readonly lnTailVerdictLatch = new Set<string>();
+  /**
+   * Lanes with a long note the engine has not ended yet. A key let go within the ruleset's release margin keeps the
+   * lane here, though not in the held flag above.
+   */
+  private readonly openLongNotes = new Set<string>();
   /** Lanes the player presses now, which a flash's end leaves alone. */
   private readonly pressedChannels = new Set<string>();
   /** Flashes and tail bombs still to end, by when. */
@@ -370,6 +372,11 @@ export class BeatorajaPlayBridge {
     this.pmCharaMotionDurationsMs = options.pmCharaMotionDurationsMs;
     this.chartPlayVariant = options.chartPlayVariant;
     this.footPedal = options.footPedal;
+    this.laneJudgeValues = {
+      1: this.initialLaneJudgeValues(1),
+      2: this.initialLaneJudgeValues(2),
+      3: this.initialLaneJudgeValues(3),
+    };
     this.baseOps = options.baseOps;
     this.activeOps = new Set(options.baseOps);
     const skinSounds = options.skinSounds;
@@ -625,6 +632,14 @@ export class BeatorajaPlayBridge {
         this.lnHoldHeldByChannel.add(event.channel);
         this.lnTailVerdictLatch.add(event.channel);
         return;
+      case 'long-note-start':
+        // An LN's head is not judged until the tail; a CN's or HCN's sets the lane's value with its own judgment.
+        this.openLongNotes.add(event.channel);
+        if (event.mode === 'ln') this.setLaneJudgeValue(event.channel, BEATORAJA_LANE_HOLD_VALUE);
+        return;
+      case 'long-note-end':
+        this.openLongNotes.delete(event.channel);
+        return;
       case 'poor-bga':
         // beatoraja times its miss layer from the miss alone: a later judgment (`clear-poor-bga`) does not end it.
         if (event.shown && event.seconds !== undefined) this.lastMissSeconds = event.seconds;
@@ -642,7 +657,7 @@ export class BeatorajaPlayBridge {
 
   /**
    * The play sought: every timer but the scene's stops and the once-per-play ones may start again
-   * ({@link resolveBeatorajaSeekTimers}); the plates' judgment and FAST / SLOW ops, the lanes' latest judgments, the held
+   * ({@link resolveBeatorajaSeekTimers}); the plates' judgment and FAST / SLOW ops, the lanes' judgment values, the held
    * long notes, the flashes still to end and the miss window go; and the judge-state graph is rebuilt from the
    * judgments before the second sought. The long notes held across it come next, as their own events.
    */
@@ -663,8 +678,9 @@ export class BeatorajaPlayBridge {
       if (ops.lastFastSlowOp !== undefined) this.activeOps.delete(ops.lastFastSlowOp);
       ops.lastJudgeOp = undefined;
       ops.lastFastSlowOp = undefined;
-      this.lastJudgeOnLane[plate] = createEmptyLaneJudgeRing();
+      this.laneJudgeValues[plate] = this.initialLaneJudgeValues(plate);
     }
+    this.openLongNotes.clear();
     this.lnHoldHeldByChannel.clear();
     this.lnTailVerdictLatch.clear();
     this.pressedChannels.clear();
@@ -803,6 +819,19 @@ export class BeatorajaPlayBridge {
     return { side: lane.side, plate: 1, lane: lane.slot };
   }
 
+  /** A side's lane values before any press; a pedal chart has the lanes the skin gives it. */
+  private initialLaneJudgeValues(side: BeatorajaSide): number[] {
+    const variant =
+      this.footPedal === undefined ? this.chartPlayVariant : resolvePedalSkinLayout(this.footPedal.skinType);
+    return initialBeatorajaLaneJudgeValues(variant, side);
+  }
+
+  /** Sets a lane's value (refs 500-519); a channel without a lane, or past the refs' lanes, has none. */
+  private setLaneJudgeValue(channel: string, value: number): void {
+    const { side, lane } = this.placementOf(channel);
+    if (lane !== undefined && lane < JUDGE_LANE_REF_RANGE) this.laneJudgeValues[side][lane] = value;
+  }
+
   private applyLaneAction(action: BeatorajaLaneAction, channel: string): void {
     this.applyTimers(resolveBeatorajaLaneTimers(action, this.placementOf(channel)));
   }
@@ -824,6 +853,9 @@ export class BeatorajaPlayBridge {
         // The key beam flashes, then comes off on its own, unless a real press or a long note took the lane meanwhile.
         this.applyLaneAction('flash', channel);
         this.pending.push({ atMs: this.nowMs + FLASH_LANE_HOLD_MS, channel, action: 'flash-end' });
+        // The engine flashes a lane on every press and publishes the press's judgment after it, so the 0 stays only
+        // when the press judged nothing (beatoraja `JudgeManager.java` L462). A press during a long note belongs to it.
+        if (!this.openLongNotes.has(channel)) this.setLaneJudgeValue(channel, 0);
         return;
     }
   }
@@ -848,7 +880,7 @@ export class BeatorajaPlayBridge {
 
   /**
    * A judgment: the plate's judgment and FAST / SLOW ops, the timers it starts ({@link resolveBeatorajaJudgeEffect}),
-   * the plate's combo, the lane's latest judgment, a long note's tail bomb and the judge-state graph.
+   * the plate's combo, the lane's judgment value, a long note's tail bomb and the judge-state graph.
    */
   private applyJudge(event: Extract<PlayViewEvent, { kind: 'judge' }>): void {
     this.hasJudgment = true;
@@ -860,6 +892,8 @@ export class BeatorajaPlayBridge {
       judge: event.judge,
       combo,
       ...(event.deltaMs !== undefined ? { deltaMs: event.deltaMs } : {}),
+      ...(event.emptyPoor === true ? { emptyPoor: true } : {}),
+      ...(event.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: event.emptyPoorDeltaMs } : {}),
     };
     const fullCombo = this.engine?.summary.fullCombo;
     const effect = resolveBeatorajaJudgeEffect(judge, placement, this.engine?.summary.total ?? 0, {
@@ -893,17 +927,7 @@ export class BeatorajaPlayBridge {
       this.applyLaneAction('hold', channel);
       this.pending.push({ atMs: this.nowMs + LN_TAIL_BOMB_HOLD_MS, channel, action: 'hold-end' });
     }
-    const lane = placement?.lane;
-    if (
-      placement !== undefined &&
-      lane !== undefined &&
-      lane < JUDGE_LANE_REF_RANGE &&
-      effect.laneJudge !== undefined
-    ) {
-      // beatoraja's value of an empty POOR (10 / 11) is past a key beam's images, so the lane goes back to the first one.
-      const kind = event.emptyPoor === true ? -1 : effect.laneJudge;
-      this.lastJudgeOnLane[placement.side][lane] = { kind, at: this.nowMs };
-    }
+    if (channel !== undefined && effect.laneJudge !== undefined) this.setLaneJudgeValue(channel, effect.laneJudge);
     if (this.judgeState !== undefined) {
       // The note's chart time: the engine frame's time less the judgment's offset (beatoraja reads each note's state).
       const noteMs = (this.engine?.currentSeconds ?? 0) * 1000 - (event.deltaMs ?? 0);
@@ -1012,14 +1036,13 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * An `image[].ref` / `imageset[].ref` frame: the key beam and bomb images of each lane's latest judgment (refs
-   * 500-519, {@link beatorajaLaneJudgeImage}); 0 for any other ref.
+   * An `image[].ref` / `imageset[].ref` value: each lane's judgment value, which picks its key beam and bomb images
+   * (refs 500-519); 0 for any other ref.
    */
   public resolveRefValue(refOp: number): number {
     const ref = beatorajaLaneJudgeRef(refOp);
     if (ref === undefined) return 0;
-    const slot = this.lastJudgeOnLane[ref.side][ref.lane];
-    return slot !== undefined ? beatorajaLaneJudgeImage(slot.kind, this.nowMs - slot.at) : 0;
+    return this.laneJudgeValues[ref.side][ref.lane]!;
   }
 
   /**

@@ -359,7 +359,7 @@ function publishJudge(
   ctx: PlayEngineContext,
   judge: JudgmentKind,
   seconds: number,
-  state: Readonly<Pick<PlayerJudgeComboSignalState, 'channel' | 'deltaMs' | 'combo' | 'poor'>>,
+  state: Readonly<Pick<PlayerJudgeComboSignalState, 'channel' | 'deltaMs' | 'combo' | 'poor' | 'emptyPoorDeltaMs'>>,
   playState: Readonly<Pick<PlayState, 'combo' | 'courseCombo'>>,
 ): void {
   const until = seconds + 0.6;
@@ -382,6 +382,7 @@ function publishJudge(
     ...(channel !== undefined ? { channel } : {}),
     ...(typeof state.deltaMs === 'number' && Number.isFinite(state.deltaMs) ? { deltaMs: state.deltaMs } : {}),
     ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
+    ...(state.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: state.emptyPoorDeltaMs } : {}),
     combo: state.combo,
   });
   // Snapshot the verdict + combo for this side so DP rendering shows each lane group's *own* combo number — frozen at

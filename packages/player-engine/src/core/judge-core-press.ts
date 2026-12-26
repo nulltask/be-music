@@ -299,17 +299,25 @@ function applyLR2RejudgeChain(
   }
 }
 
+/** The lane a note-less press charges an empty POOR on, and how late (ms, < 0 early) the press is for its nearest note. */
+export interface EmptyPoorPress {
+  readonly channel: string;
+  readonly signedDeltaMs: number;
+}
+
 /**
  * The first pressed lane with a note near enough for a note-less press to charge an empty POOR, if any. The reach is the
  * ruleset's own miss (`ms`) window, which is not symmetric: LR2's is early-only, beatoraja's reaches 500 ms early and
- * 150 ms late. Both neighbours of the press are tested, since the late side matters where the ruleset has one. The notes
- * are those in play at the press: a `#CONDITIONAL` block ahead has its `#DEFAULT` notes on the lane until then.
+ * 150 ms late. Both neighbours of the press are tested, since the late side matters where the ruleset has one, and the
+ * nearer one in reach times the press (the earlier note on a tie), as beatoraja picks its note (`JudgeManager.java`
+ * L384-L418). The notes are those in play at the press: a `#CONDITIONAL` block ahead has its `#DEFAULT` notes on the
+ * lane until then.
  */
-export function findEmptyPoorLane(
+function findEmptyPoorPress(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
-): string | undefined {
+): EmptyPoorPress | undefined {
   for (const channel of channels) {
     const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
     if (!noteTimes) {
@@ -320,15 +328,22 @@ export function findEmptyPoorLane(
       continue;
     }
     const index = findFirstIndexNumberAtOrAfter(noteTimes, nowSec);
+    let nearestUs: number | undefined;
     for (const neighbour of [index - 1, index]) {
       const noteSeconds = noteTimes[neighbour];
       if (noteSeconds === undefined) {
         continue;
       }
       const dmUs = judgeDeltaUs(noteSeconds, nowSec);
-      if (dmUs >= missWindow[0] && dmUs <= missWindow[1]) {
-        return channel;
+      if (dmUs < missWindow[0] || dmUs > missWindow[1]) {
+        continue;
       }
+      if (nearestUs === undefined || Math.abs(dmUs) < Math.abs(nearestUs)) {
+        nearestUs = dmUs;
+      }
+    }
+    if (nearestUs !== undefined) {
+      return { channel, signedDeltaMs: -nearestUs / 1000 };
     }
   }
   return undefined;
@@ -398,8 +413,8 @@ export interface LanePressInput {
 export interface WaitedPress {
   /** The note its lane sounded. */
   readonly sounded: TimedPlayableNote | undefined;
-  /** The lane it charges an empty POOR on when the branch taken has no note for it ({@link findEmptyPoorLane}). */
-  readonly emptyPoorLane: string | undefined;
+  /** The empty POOR it charges when the branch taken has no note for it ({@link findEmptyPoorPress}). */
+  readonly emptyPoor: EmptyPoorPress | undefined;
 }
 
 /** Records a press before any judging, so the replay stays a raw input log. */
@@ -610,8 +625,10 @@ function judgeLanePress(state: JudgeCoreState, press: LanePress, emit: JudgeCore
     // Without a note in the ruleset's miss window, or inside a judged FREE ZONE, the press is harmless: only the lane
     // keysound plays.
     if (zonePress === 'silent') return;
-    const lane = waited === undefined ? findEmptyPoorLane(state, judgedChannels, judgeSec) : waited.emptyPoorLane;
-    if (lane !== undefined && judgedChannels.has(lane)) chargeEmptyPoor(state, lane, nowSec, emit);
+    const emptyPoor = waited === undefined ? findEmptyPoorPress(state, judgedChannels, judgeSec) : waited.emptyPoor;
+    if (emptyPoor !== undefined && judgedChannels.has(emptyPoor.channel)) {
+      chargeEmptyPoor(state, emptyPoor, nowSec, emit);
+    }
     return;
   }
   judgeSelectedPress(state, selected, press, emit);
@@ -664,7 +681,7 @@ export function startWaiting(
   emit({ kind: 'record-wait' });
   return {
     sounded: playLaneSound(state, channels, judgeSec, nowSec, emit),
-    emptyPoorLane: findEmptyPoorLane(state, ownChannels, judgeSec),
+    emptyPoor: findEmptyPoorPress(state, ownChannels, judgeSec),
   };
 }
 
@@ -860,23 +877,28 @@ function applyPressDuringLongNote(
     return;
   }
   const hold = state.activeLongNotes.get(channel)!;
+  const dmUs = judgeDeltaUs(hold.note.seconds, judgeSec);
   if (hold.mode === 1 && !hold.headScored) {
-    const dmUs = judgeDeltaUs(hold.note.seconds, judgeSec);
     const judge = classifyRulesetJudge(dmUs, judgeWindowsFor(config, channel, judgeSec));
     if (judge !== RULESET_JUDGE_NONE) {
       hold.headJudge = { kind: RULESET_JUDGE_KINDS[judge], signedDeltaMs: -dmUs / 1000 };
       return;
     }
   }
-  chargeEmptyPoor(state, channel, nowSec, emit);
+  chargeEmptyPoor(state, { channel, signedDeltaMs: -dmUs / 1000 }, nowSec, emit);
 }
 
 /**
  * Empty POOR (空POOR): a phantom press near a note but outside every judgable window. It costs gauge and fires the POOR
- * cue of the lane pressed, `channel`, without consuming the note, so it never reaches EX-SCORE. Repeatable per note
- * (LR2's `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
+ * cue of the lane pressed without consuming the note, so it never reaches EX-SCORE. Repeatable per note (LR2's
+ * `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
  */
-function chargeEmptyPoor(state: JudgeCoreState, channel: string, nowSec: number, emit: JudgeCoreEffectSink): void {
+function chargeEmptyPoor(
+  state: JudgeCoreState,
+  press: EmptyPoorPress,
+  nowSec: number,
+  emit: JudgeCoreEffectSink,
+): void {
   const { ruleset } = state.config;
   if (isJudgingClosed(state)) {
     return;
@@ -902,7 +924,14 @@ function chargeEmptyPoor(state: JudgeCoreState, channel: string, nowSec: number,
     });
   }
   // The UI maps this back to the LR2 `'poor'` skin slot (NOWJUDGE 0/1 share one kind in our model).
-  emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, channel, poor: 'empty' });
+  emit({
+    kind: 'judge-combo',
+    judge: 'POOR',
+    combo: state.combo,
+    channel: press.channel,
+    poor: 'empty',
+    emptyPoorDeltaMs: press.signedDeltaMs,
+  });
 }
 
 /** A release of `input.channels`; `recordedChannels` are the lanes the replay records (see {@link handleLanePress}). */

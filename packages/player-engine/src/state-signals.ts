@@ -24,6 +24,11 @@ export interface PlayerJudgeComboSignalState {
    * the notes a play that ended early left.
    */
   poor?: 'empty' | 'remaining';
+  /**
+   * How late (ms, < 0 early) the press of an empty POOR is for the nearest note in reach. `deltaMs` stays `undefined`:
+   * the press judges no note, so it counts as neither FAST nor SLOW.
+   */
+  emptyPoorDeltaMs?: number;
   updatedAtMs: number;
 }
 
@@ -58,6 +63,7 @@ export interface PlayerStateSignals {
     updatedAtMs?: number,
     deltaMs?: number,
     poor?: PlayerJudgeComboSignalState['poor'],
+    emptyPoorDeltaMs?: number,
   ) => void;
 }
 
@@ -95,6 +101,7 @@ export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateS
     updatedAtMs = Date.now(),
     deltaMs?: number,
     poor?: PlayerJudgeComboSignalState['poor'],
+    emptyPoorDeltaMs?: number,
   ): void => {
     const sanitizedCombo = Math.max(0, Math.floor(combo));
     const sanitizedDeltaMs = typeof deltaMs === 'number' && Number.isFinite(deltaMs) ? deltaMs : undefined;
@@ -103,6 +110,7 @@ export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateS
     judgeComboState.channel = channel;
     judgeComboState.deltaMs = sanitizedDeltaMs;
     judgeComboState.poor = poor;
+    judgeComboState.emptyPoorDeltaMs = emptyPoorDeltaMs;
     judgeComboState.updatedAtMs = updatedAtMs;
     // Push a fresh snapshot rather than the shared `judgeComboState` reference — a queued consumer that drains
     // late should still see the publish's exact `judge` / `combo` / `channel` / `deltaMs` values, even if
@@ -113,6 +121,7 @@ export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateS
       channel,
       deltaMs: sanitizedDeltaMs,
       ...(poor !== undefined ? { poor } : {}),
+      ...(emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs } : {}),
       updatedAtMs,
     });
     judgeComboTick(judgeComboTick() + 1);
