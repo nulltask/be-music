@@ -187,6 +187,7 @@ async function harness(
     lr2: {
       resultSkin: family === 'lr2' ? LR2_RESULT : undefined,
       courseResultSkin: family === 'lr2' ? LR2_COURSE_RESULT : undefined,
+      startingSkin: (skin: LR2Skin) => skin,
       resultJingles: vi.fn(() => LR2_JINGLES),
     },
     beatoraja: {

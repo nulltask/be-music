@@ -93,6 +93,7 @@ import { RecordsService } from '../services/records.ts';
 import { CourseRunService } from '../services/courses.ts';
 import { BeatorajaThemeService } from '../services/themes/beatoraja.ts';
 import { BuiltInThemeService } from '../services/themes/built-in.ts';
+import type { LR2SkinConfig } from '@be-music/skin-lr2';
 import { LR2ThemeService } from '../services/themes/lr2.ts';
 import { FamilyKits } from './family-kits.ts';
 import { controlSettingsOf } from '../control-keys.ts';
@@ -823,6 +824,7 @@ export class PlayApp {
       practiceNoteShare: (chartEntry) => this.practiceBars.noteShareFor(chartEntry.id),
       showPlayOptionMismatch,
       setPlayOptions: (changes) => this.setPlayOptions(changes),
+      playShown: () => this.beatorajaSkinOptions.showPlay(),
     };
   }
 
@@ -894,7 +896,24 @@ export class PlayApp {
         this.beatoraja.applyBeatorajaPlaySkinConfig(entryPath, config),
       applyBeatorajaSelectSkinConfig: (entryPath, config) =>
         this.beatoraja.applyBeatorajaSelectSkinConfig(entryPath, config),
+      lr2Skins: () => this.lr2,
+      lr2PlaySkin: () => this.playRoute.lr2PlaySkin,
+      applyLR2SkinConfig: (entryPath, config) => this.applyLR2SkinConfig(entryPath, config),
     };
+  }
+
+  /** Keeps the player's picks for an LR2 skin file, and draws the screen showing it with them. */
+  private async applyLR2SkinConfig(entryPath: string, config: LR2SkinConfig): Promise<void> {
+    this.lr2.setSkinConfig(entryPath, config);
+    const { selectSkin } = this.lr2;
+    const select = this.selectView;
+    if (select?.identity.family === 'lr2' && selectSkin?.origin?.entryPath === entryPath) {
+      select.updateKit({ family: 'lr2', skin: selectSkin });
+    }
+    const play = this.gameplayView;
+    if (play?.identity.family === 'lr2' && this.playRoute.lr2PlaySkin?.origin?.entryPath === entryPath) {
+      await this.playRoute.switchPlayFamily(play);
+    }
   }
 
   /** What the test hook reads at each `state()` call: the scenes the router holds, and the services' state. */
@@ -1303,8 +1322,7 @@ export class PlayApp {
   private async switchPlayFamily(play: PlayScene): Promise<void> {
     await this.playRoute.switchPlayFamily(play);
     if (play.disposed || this.router.current !== play) return;
-    if (play.identity.family === 'beatoraja') this.beatorajaSkinOptions.refreshBeatorajaPlaySkinOptions();
-    else this.beatorajaSkinOptions.clear();
+    this.beatorajaSkinOptions.showPlay();
   }
 
   /**
