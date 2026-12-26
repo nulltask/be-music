@@ -1,11 +1,14 @@
 import {
   STAGE_BGA_BAND,
   STAGE_SIDE_COLUMN,
+  buttonKeyCircle,
   isSplitPlayfield,
+  resolveButtonNoteHeight,
   resolveCabinetLayout,
   resolveJudgeWordY,
   type BeMusicGameplayLayout,
   type BeMusicRect,
+  type ButtonKeyCircle,
 } from '@be-music/player-skin-sdk';
 
 /** Where the play HUD's parts sit on the 16:9 stage, and on the 9:16 portrait stage. */
@@ -62,6 +65,26 @@ const SURFACE_LIFT = 2;
 /** How far under the judgement line the surface lies in a well with no floor on the stage, px. */
 const SURFACE_DEPTH = 38;
 
+/** How far the surface lies under the round keys of a 9 KEY well on a portrait stage, px. */
+const SURFACE_UNDER_KEYS = 6;
+
+/**
+ * The round key under a portrait 9 KEY lane whose judgement line is at `line`: as large as the lane is wide, clear of the
+ * notes on the line and inside a stage `stageHeight` tall.
+ */
+export function portraitKeyCircle(x: number, w: number, line: number, stageHeight: number): ButtonKeyCircle {
+  const top = line + resolveButtonNoteHeight(w) / 2;
+  return buttonKeyCircle(x, w, top, Math.min(w, stageHeight - top));
+}
+
+/** The level of the surface in a portrait well: a little under its keys. */
+function portraitSurface({ lanes, playfield: { judgementY }, stage }: BeMusicGameplayLayout): number {
+  const lane = lanes.find(({ button }) => button);
+  if (!lane) return judgementY + SURFACE_DEPTH;
+  const { y, radius } = portraitKeyCircle(lane.x, lane.w, judgementY, stage.height);
+  return y + radius + SURFACE_UNDER_KEYS;
+}
+
 /** The wells under the lanes: one for the playfield, or one per bank where the monitor stands between them. */
 export function resolveWells(layout: BeMusicGameplayLayout): Well[] {
   const { playfield, stage } = layout;
@@ -79,7 +102,7 @@ export function resolveWells(layout: BeMusicGameplayLayout): Well[] {
     y: top,
     w: right - left + 2 * WELL_MARGIN,
     h: bottom - top,
-    surface: portrait ? playfield.judgementY + SURFACE_DEPTH : bottom - SURFACE_LIFT,
+    surface: portrait ? portraitSurface(layout) : bottom - SURFACE_LIFT,
   });
   if (cabinet && isSplitPlayfield(playfield)) {
     return Object.values(playfield.sides).flatMap((side) => (side ? [well(side)] : []));

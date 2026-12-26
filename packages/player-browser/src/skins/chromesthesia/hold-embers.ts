@@ -1,6 +1,6 @@
 import { clampHoldSparkX, holdSeed, holdSparks, type BeMusicLaneFrame } from '@be-music/player-skin-sdk';
 import type { ChildPool } from '../pixi-kit/index.ts';
-import { LANE_LIGHTS } from './style.ts';
+import { laneGlow } from './style.ts';
 import { glowTexture } from './textures.ts';
 
 /**
@@ -27,7 +27,7 @@ export function drawHoldEmbers(
   for (const lane of lanes) {
     if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
     const ageMs = nowMs - lane.holdStartedAtMs;
-    const color = LANE_LIGHTS[lane.kind].glow;
+    const color = laneGlow(lane);
     const centerX = lane.x + lane.w / 2;
     const halo = pool.acquireSprite();
     halo.texture = glow;

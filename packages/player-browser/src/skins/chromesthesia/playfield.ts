@@ -2,6 +2,7 @@ import {
   audioDrive,
   backSpinChevron,
   BUTTON_NOTE_LOOKS,
+  buttonLaneColor,
   buttonNoteBody,
   comboTier,
   effectProfile,
@@ -14,7 +15,10 @@ import {
   resolveLaneRuns,
   resolveLongNoteMarks,
   resolveNoteHeight,
+  TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
   type BeMusicButtonColor,
+  type BeMusicGameplayLayout,
   type BeMusicLaneFrame,
 } from '@be-music/player-skin-sdk';
 import { Texture, type Graphics } from 'pixi.js';
@@ -25,8 +29,9 @@ import {
   type PixiNoteContext,
 } from '../pixi-kit/index.ts';
 import { mixLight, spectrumHex } from './color.ts';
-import { WELL_MARGIN } from './layout.ts';
-import { STAR, INK, LANE_LIGHTS, VOID, type LaneLight } from './style.ts';
+import { portraitKeyCircle, WELL_MARGIN } from './layout.ts';
+import { drawRoundKey } from './keys.ts';
+import { STAR, INK, LANE_LIGHTS, laneGlow, VOID, type LaneLight } from './style.ts';
 import { buttonNoteTexture, NOTE_PAD, noteTexture, quad, riseTexture } from './textures.ts';
 
 /** Beds of the lanes: a white key's a little lighter, so the lanes read apart with nothing in them. */
@@ -43,14 +48,14 @@ const BEAT_H = 64;
  * due. Only the beat shows, as a flat band of light along the line.
  */
 export function renderChromesthesiaLanes(context: PixiLanesContext): void {
-  const { graphics, lanes, beatPhase, nowMs, combo, effects, audio } = context;
+  const { graphics, lanes, layout, beatPhase, nowMs, combo, effects, audio } = context;
   if (lanes.length === 0) return;
   let top = Number.POSITIVE_INFINITY;
   let bottom = 0;
   for (const lane of lanes) {
     top = Math.min(top, lane.top);
     bottom = Math.max(bottom, lane.bottom);
-    drawLane(graphics, lane);
+    drawLane(graphics, lane, layout);
   }
   const runs = resolveLaneRuns(lanes);
   // Each lane draws its left edge; the last one of a bank needs its right one too.
@@ -81,14 +86,38 @@ export function renderChromesthesiaLanes(context: PixiLanesContext): void {
   }
 }
 
-function drawLane(graphics: Graphics, lane: BeMusicLaneFrame): void {
-  const { x, w, top, bottom, kind, beam } = lane;
-  const { glow } = LANE_LIGHTS[kind];
+function drawLane(graphics: Graphics, lane: BeMusicLaneFrame, layout: BeMusicGameplayLayout | undefined): void {
+  const { x, w, top, bottom, kind, button, beam } = lane;
+  const glow = laneGlow(lane);
   const height = Math.max(1, bottom - top);
-  graphics.rect(x, top, w, height).fill({ color: kind === 'white' ? WHITE_BED : DARK_BED, alpha: 0.86 });
+  const bed = button ? buttonLaneColor(button, DARK_BED) : kind === 'white' ? WHITE_BED : DARK_BED;
+  graphics.rect(x, top, w, height).fill({ color: bed, alpha: 0.86 });
   if (beam > 0) graphics.rect(x, top, w, height).fill({ color: glow, alpha: BEAM_ALPHA * beam });
   graphics.rect(x, top, 1, height).fill({ color: glow, alpha: 0.2 });
-  drawKeySliver(graphics, lane, glow);
+  if (button) drawButtonKey(graphics, lane, glow, layout);
+  else drawKeySliver(graphics, lane, glow);
+}
+
+/**
+ * The key under a 9 KEY lane, round like the button it stands for. The cabinet draws its own further down. Under a
+ * portrait lane there is room for the whole button, clear of the notes on the line; under a landscape touch lane only for
+ * a low bar with round ends.
+ */
+function drawButtonKey(
+  graphics: Graphics,
+  { x, w, bottom, beam }: BeMusicLaneFrame,
+  glow: number,
+  layout: BeMusicGameplayLayout | undefined,
+): void {
+  if (layout?.orientation === 'portrait') {
+    drawRoundKey(graphics, portraitKeyCircle(x, w, bottom, layout.stage.height), glow, beam);
+    return;
+  }
+  if (layout?.mode === 'standard') return;
+  const width = Math.max(2, w - 2);
+  const y = bottom + 4 + beam;
+  graphics.roundRect(x + 1, y, width, 10, 5).fill({ color: INK, alpha: 0.9 });
+  graphics.roundRect(x + 1, y, width, 10, 5).fill({ color: glow, alpha: 0.3 + 0.7 * beam });
 }
 
 /** The sliver of glass under a lane that stands for its key where the keys themselves are not drawn. */
@@ -249,11 +278,11 @@ export function renderChromesthesiaLongNote({
     drawNote(graphics, light, x, top, width, height, marks.judgedTail ? 'note' : 'tail', tailAlpha);
   }
   if (marks.backSpin || marks.release) {
-    // Spin it back here: a hollow chevron pointing back up the lane. Let go here: a solid triangle over the tail.
+    // Both point down at the tail. Spin it back here: a hollow chevron. Let go here: a solid triangle.
     const mark = marks.backSpin
       ? backSpinChevron(x, width, top, height)
       : releaseTriangle(x, width, top + capBottom, height, whiteLaneWidth);
-    graphics.poly(mark).stroke({ color: VOID, width: 2, alpha: 0.9 });
-    graphics.poly(mark).fill(0xffffff);
+    graphics.poly(mark).stroke({ ...TAIL_MARK_RIM, join: 'round' });
+    graphics.poly(mark).fill(TAIL_MARK_COLOR);
   }
 }

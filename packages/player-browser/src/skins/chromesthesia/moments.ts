@@ -93,6 +93,7 @@ export function drawMoments(
     totalNotes: runtime.totalNotes ?? 0,
     bad,
     poor,
+    ...(runtime.fullCombo !== undefined ? { fullCombo: runtime.fullCombo } : {}),
   });
   const { enabled, amount } = effectProfile(runtime.effects);
   if (!enabled) return;

@@ -9,7 +9,14 @@ import {
   wideStage,
 } from '@be-music/player-skin-sdk';
 import { gaugeName, readGauge } from './gauge.ts';
-import { GROOVE, resolveGaugeRect, resolveMilestoneSpot, resolvePortraitColumn, resolveWells } from './layout.ts';
+import {
+  GROOVE,
+  portraitKeyCircle,
+  resolveGaugeRect,
+  resolveMilestoneSpot,
+  resolvePortraitColumn,
+  resolveWells,
+} from './layout.ts';
 import { resolveMomentLanes } from './moments.ts';
 import { mineLinkLit } from './playfield.ts';
 
@@ -73,6 +80,18 @@ describe('resolveWells', () => {
     expect(well!.y + well!.h).toBe(tallStage.height);
     // Its surface lies between the judgement line and the foot.
     expect(well!.surface).toBeGreaterThan(layout.playfield.judgementY + 20);
+    expect(well!.surface).toBeLessThan(tallStage.height - 20);
+  });
+
+  it('lies under the round keys of a portrait 9 KEY play', () => {
+    const laneChannels = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
+    const layout = resolveGameplayLayout({ laneChannels, playVariant: '9', layoutMode: 'touch' }, tallStage);
+    const [well] = resolveWells(layout);
+    expect(layout.lanes).toHaveLength(9);
+    for (const { x, w } of layout.lanes) {
+      const key = portraitKeyCircle(x, w, layout.playfield.judgementY, tallStage.height);
+      expect(well!.surface).toBeGreaterThan(key.y + key.radius + 2);
+    }
     expect(well!.surface).toBeLessThan(tallStage.height - 20);
   });
 });
