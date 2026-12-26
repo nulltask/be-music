@@ -102,6 +102,8 @@ const REPLAY_AUTO_SAVE_RULES: readonly OptionHelpChoice[] = [
   ['Better or equal clear lamp', 'Saves when the clear lamp beats or equals the best record.'],
   ['Any of them better', 'Saves when the EX score, BP, max combo or clear lamp is better.'],
   ['Always', "Saves every play that may keep a score, so the slot holds the latest (slot 4's default)."],
+  ['Clear (LR2)', 'Saves every clear, whatever the best record is.'],
+  ['Full combo (LR2)', 'Saves every full combo, whatever the best record is.'],
 ];
 
 export const OPTION_HELP_CHOICES: OptionHelpChoices = {

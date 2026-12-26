@@ -5,6 +5,7 @@ import {
   beatorajaReplayButtonSlot,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaSelectReplayOps,
+  stepBeatorajaReplayAutoSave,
 } from './replay-slots.ts';
 
 describe('replay slot ops', () => {
@@ -29,5 +30,17 @@ describe('replay auto-save rules (321-324)', () => {
     expect(beatorajaReplayAutoSaveIndex(322, ['always'])).toBe(0);
     expect(beatorajaReplayAutoSaveIndex(323, undefined)).toBe(0);
     expect(beatorajaReplayAutoSaveIndex(316, ['always'])).toBeUndefined();
+  });
+
+  it("shows LR2's own rules on the image of a clear lamp as good as the best", () => {
+    expect(beatorajaReplayAutoSaveIndex(321, ['lr2:clear'])).toBe(8);
+    expect(beatorajaReplayAutoSaveIndex(321, ['lr2:full-combo'])).toBe(8);
+  });
+
+  it("steps through beatoraja's rules either way round, from the image shown", () => {
+    expect(stepBeatorajaReplayAutoSave('never', 1)).toBe('score-update');
+    expect(stepBeatorajaReplayAutoSave('never', -1)).toBe('always');
+    expect(stepBeatorajaReplayAutoSave('always', 1)).toBe('never');
+    expect(stepBeatorajaReplayAutoSave('lr2:full-combo', 1)).toBe('any-update');
   });
 });
