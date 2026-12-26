@@ -83,6 +83,7 @@ import type {
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 import { BeatorajaPlayBridge } from './play-bridge.ts';
 import { beatorajaPlayBridgeFrame, beatorajaPlayBridgeStart } from './play-bridge-frame.ts';
+import { resolveBGASizeStretch } from './play/bga-surface.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
 import {
   resolveBeatorajaPlayScroll,
@@ -172,6 +173,8 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
     readonly hiSpeedLocked?: boolean;
     /** Which plays show the BGA; every play by default. */
     readonly bga?: PlayFrame['playOptions']['bga'];
+    /** How the BGA fills a destination without a `stretch`. */
+    readonly bgaSize?: 'NORMAL' | 'EXTEND';
     /** The replay played back, when the play is one's. */
     readonly replay?: unknown;
   };
@@ -569,6 +572,7 @@ export class BeatorajaPlayView implements PlayView {
       videos: new Map([...play.bgaVideos].map(([key, { video }]) => [key, video] as const)),
       cues: play.bgaTimeline,
       poorBGAMode: play.poorBGAMode,
+      defaultStretch: resolveBGASizeStretch(play.options?.bgaSize),
       ...(play.bgaOverflow !== undefined ? { overflow: play.bgaOverflow } : {}),
       chartOptionProgram: this.options.chartOptionProgram,
       ...(nonstop !== undefined && play.nonstopBGATimelines !== undefined
