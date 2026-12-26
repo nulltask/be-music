@@ -406,6 +406,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.evaluateBeatorajaLuaString(fixtures().luaText, BENCH_LUA_CONTEXT);
     },
   });
+  define('skin-beatoraja.gdxKeyOfCode', {
+    run: () => {
+      skinAPI.gdxKeyOfCode('ArrowUp');
+    },
+  });
   define('skin-beatoraja.evaluateBeatorajaLuaSkin', {
     run: () => {
       // The header pass of the default decide skin, as theme discovery runs it.
