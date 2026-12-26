@@ -19,12 +19,15 @@ import {
   resolveBeatorajaPlayerText,
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
+  resolveBeatorajaHostText,
   type BeatorajaChartTextInput,
+  type BeatorajaHostTextInput,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveNonstopSongInfoState } from '@be-music/player-engine/course';
 import type { CourseView, LibraryChart } from '@be-music/player-scene-model';
 import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
+import type { HostChartFacts } from '../../collection/chart-facts.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../media/textures.ts';
 import {
@@ -75,7 +78,8 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
 }
 
 /**
- * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's and the skin's own.
+ * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
+ * the host's.
  * Before a course stage the title and the full title are the course's, as beatoraja's `MusicDecide` shows them.
  */
 export function resolveBeatorajaChartText(
@@ -85,6 +89,8 @@ export function resolveBeatorajaChartText(
     skin: BeatorajaSkin;
     playerName?: string;
     course?: Pick<CourseView, 'title'>;
+    hashes?: HostChartFacts['hashes'];
+    host?: BeatorajaHostTextInput;
   },
 ): string | undefined {
   if (options.course !== undefined && (refOp === BEATORAJA_TEXT.TITLE || refOp === BEATORAJA_TEXT.FULLTITLE)) {
@@ -92,8 +98,9 @@ export function resolveBeatorajaChartText(
   }
   return (
     resolveBeatorajaPlayerText(refOp, options) ??
-    resolveBeatorajaChartTextOf(refOp, beatorajaChartTextOf(options.chart)) ??
-    resolveBeatorajaSkinText(refOp, options.skin)
+    resolveBeatorajaChartTextOf(refOp, { ...beatorajaChartTextOf(options.chart), ...options.hashes }) ??
+    resolveBeatorajaSkinText(refOp, options.skin) ??
+    resolveBeatorajaHostText(refOp, options.host)
   );
 }
 

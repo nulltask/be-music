@@ -24,13 +24,14 @@ import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
 import { handleTouchLaneIntent, heldCoverKeys, heldStartSelect } from './play-input.ts';
 import type { PlaySession } from './play-session.ts';
-import type { GhostPaceScore, GhostPresentation } from './ghost/ghost.ts';
+import type { GhostPaceScore, GhostPresentation, GhostSource } from './ghost/ghost.ts';
 import { canSeekPlay } from './play-seek.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 import { playViewEventFromMoment } from './play-view-events.ts';
 import { changePlayView, updateReplayView } from './play-view-settings.ts';
 import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 import { playChartLayeredSound } from '../chart-sounds.ts';
+import { loadBestScorePace, resolveBestPaceEXScore, type BestScorePace } from './ghost/best-pace.ts';
 
 /**
  * What a play's frames carry besides the play itself: the chart picked, its course stage and the play options; and the
@@ -42,6 +43,8 @@ export interface PlaySceneFacts {
   readonly course?: CourseView;
   readonly playOptions: PlayOptions;
   readonly scoreTargets?: PlayFrame['scoreTargets'];
+  /** The replay of the best record's play, when the host keeps one: the frames pace against it (`best-pace.ts`). */
+  readonly bestScoreReplay?: GhostSource;
   /**
    * The EX score at a ranking target's place on the chart's ranking, or `undefined` when the chart has no ranking (or
    * no host fetches one). Asked once per target the play shows; the target is drawn from when it settles.
@@ -78,11 +81,19 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
   private failureSoundPlayed = false;
   /** Between `enter` and `exit`: a sound read later than that does not play. */
   private onStage = false;
+  /** The course of the best score, once its replay has been read. */
+  private bestPace: BestScorePace | undefined;
 
   public constructor(play: PlaySession, facts: PlaySceneFacts) {
     this.play = play;
     this.facts = facts;
     this.playOptions = facts.playOptions;
+    // Beside the chart's load, and never waited for: the play paces by a share of the best score until it is read.
+    if (facts.bestScoreReplay !== undefined) {
+      void loadBestScorePace(facts.bestScoreReplay, () => !play.disposed).then((pace) => {
+        this.bestPace = pace;
+      });
+    }
   }
 
   /** A moment the play raised for its view (the session's theme `moment`), queued for the next frame. */
@@ -311,11 +322,13 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
     const running = ghost !== undefined && (shows || !ghost.drawsOnPlayfield) ? ghost : undefined;
     running?.update(seconds, play.playClock());
     const playfield = running !== undefined && shows ? running.present(play) : play;
-    const scoreTargets = resolveFrameScoreTargets(
+    const paced = resolveFrameScoreTargets(
       this.resolveHostScoreTargets(playOptions, play.score.total),
       running,
       play.score,
     );
+    const bestPaceEXScore = resolveBestPaceEXScore(this.bestPace, paced?.bestEXScore, play.score);
+    const scoreTargets = bestPaceEXScore !== undefined ? { ...paced, bestPaceEXScore } : paced;
     this.lastFrame = { playOptions, ...(scoreTargets !== undefined ? { scoreTargets } : {}) };
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },

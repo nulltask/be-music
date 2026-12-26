@@ -62,6 +62,7 @@ import {
   resolveBeatorajaSkinTimingMs,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
+import { beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('result');
@@ -315,14 +316,15 @@ export class BeatorajaResultView implements ResultView {
     this.stage.fitTo(host);
     const reading = this.readingOf(frame);
     this.frameRate.tick(frame.clock.nowMs);
-    Object.assign(reading.input, readScreenClock(this.frameRate));
+    Object.assign(reading.input, readScreenClock(this.frameRate), { ranking: frame.ranking });
     this.sceneMs = beatorajaSceneNowMs(frame.clock);
     const timers = resolveBeatorajaSceneTimers(frame, 'entry', 'result');
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
       activeOps: this.opsOf(reading, frame.replaySlots),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
-      getTimerStart: (timerId) => timers.get(timerId),
+      getTimerStart: (timerId) =>
+        timers.get(timerId) ?? beatorajaRankingTimerOnScreen(timerId, frame.ranking, 'result', frame.clock),
       // The gauge the play ended on, so `main_state.gauge_type()` and the gauge slab name it (a course's class gauge
       // included) instead of defaulting to NORMAL.
       resolveGaugeState: () => resolveBeatorajaResultGaugeState(reading.input),
@@ -427,8 +429,10 @@ export function readBeatorajaResult(
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
   const previousBest = player.previousBest ?? chartFacts?.record;
+  const hostInputs = beatorajaHostInputs(chartFacts, playerName);
   const input: BeatorajaResultInput = {
     result,
+    ...hostInputs,
     facts: selectChartFacts(result.chart),
     playLevel: result.chart.playLevel,
     bpm: result.chart.bpm,
@@ -444,7 +448,7 @@ export function readBeatorajaResult(
       breakdown ??= computeBeatorajaNoteBreakdown(playChart);
       return breakdown;
     },
-    ...(chartEntry !== undefined ? { chart: chartEntry } : {}),
+    ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...chartFacts?.hashes } } : {}),
     skin: { name: skin.name, author: skin.author },
   };
   const { judgments } = result;

@@ -30,6 +30,8 @@ import type {
   PlayOptions,
 } from '@be-music/player-scene-model';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
+import type { HostChartFacts } from '../../../collection/chart-facts.ts';
+import { beatorajaHostInputs } from '../host-inputs.ts';
 import { showsChartBGA } from '../screen-clock.ts';
 import { selectChartFacts } from './chart-facts.ts';
 import type { FolderStatus } from './folder-status.ts';
@@ -64,6 +66,8 @@ export interface BeatorajaSelectSkinStateContext {
   readonly replaySlots?: { readonly exists: readonly boolean[]; readonly selected: number };
   /** The best record of a chart or course bar; none for a bar never played. */
   recordOf?(entry: LibraryEntry): BeatorajaSelectRecord | undefined;
+  /** What the host keeps of the focused chart and of the player; the player's alone on another bar. */
+  readonly hostFacts?: HostChartFacts | undefined;
   /** Whether a chart and its music are favourites. */
   favoritesOf?(chart: LibraryChart): { readonly music: boolean; readonly chart: boolean };
   /** A folder's charts by lamp and by rank. */
@@ -138,10 +142,19 @@ export class BeatorajaSelectSkinState {
           : this.ctx.lampOpOf(entry);
     const record = entry !== undefined && entry.kind !== 'folder' ? ctx.recordOf?.(entry) : undefined;
     const folder = entry?.kind === 'folder' ? entry.folder : undefined;
+    const { hostFacts } = ctx;
+    const { host, playerTotals } = beatorajaHostInputs(hostFacts, ctx.playerName);
     return {
       focused: entry,
       position: { index: ctx.currentIndex, count: ctx.entries.length },
       ...(record !== undefined ? { record } : {}),
+      ...(record?.lastPlayedAtMs !== undefined
+        ? { lastPlayed: beatorajaWallClockOf(new Date(record.lastPlayedAtMs)) }
+        : {}),
+      host,
+      ...(playerTotals !== undefined ? { playerTotals } : {}),
+      ...(hostFacts?.ranking !== undefined ? { ranking: hostFacts.ranking } : {}),
+      ...(hostFacts?.hashes !== undefined ? { hashes: hostFacts.hashes } : {}),
       // Counted when the skin asks: a folder can hold the whole library. Getters of the input itself, as a spread would
       // read them.
       get folderLamps() {
@@ -194,6 +207,8 @@ export class BeatorajaSelectSkinState {
         ...(playOptions.longNoteMode !== undefined ? { longNoteMode: playOptions.longNoteMode } : {}),
         hsFix: playOptions.hsFix,
         lampOp: input.lampOp,
+        // On select the lamp to compare with is the rival's.
+        previousLamp: input.ranking?.rival?.lamp,
       }) ??
       resolveBeatorajaPlayOptionIndex(refOp, playOptions) ??
       resolveBeatorajaSelectRefValue(refOp, input)
