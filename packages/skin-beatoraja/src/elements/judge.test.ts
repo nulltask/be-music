@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 import { BEATORAJA_OP } from '../runtime-ids.ts';
+import { normalizeBeatorajaDestinations } from './destination.ts';
 import {
   expandBeatorajaJudgeDestinations,
   normalizeBeatorajaJudges,
@@ -248,7 +249,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect(expanded[0]).toMatchObject({ id: 'pg-count-only', op: [241, HIDDEN] });
   });
 
-  it('keeps parent positional offsets on relative combo numbers separately from their own offsets', () => {
+  it('hands a combo number the word it stands from, apart from its own offsets', () => {
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -258,19 +259,14 @@ describe('expandBeatorajaJudgeDestinations', () => {
       },
     ]);
     const count = expandBeatorajaJudgeDestinations(judges)[0]!;
-    expect(count.parentOffsets).toEqual([3, 10]);
+    expect(count.parent).toBe(judges[0]!.images[0]);
     expect(count.offset).toBe(10);
     expect(count.relative).toBe(true);
   });
 
-  it('folds judge.numbers[i].dst into judge.images[i].dst per layout variant', () => {
-    // Beatoraja's `SkinJudge.draw()` paints `numbers[i]` at `(parent.x + child.x, parent.y +
-    // child.y)`. Default `play5.json` authors `judgef-pg.dst = {x:70, y:240}` (1P layout
-    // gated on `if[920]`) / `{x:1010, y:240}` (2P gated on `if[921]`) and `judgen-pg.dst =
-    // {x:200, y:0, w:40, h:40}`. The folded output should pin the number at `(70+200, 240+0)`
-    // for 1P and `(1010+200, 240+0)` for 2P — NOT at the literal `(200, 0)` (which would put
-    // the digit at Y-UP `y=0` = bottom of canvas next to DURATION). Pure-time fade-out kfs
-    // (no x/y) pass through unchanged.
+  it('leaves the place of a number to the word, whose layout variants are its own', () => {
+    // Default `play5.json` authors `judgef-pg.dst = {x:70, y:240}` (1P layout, `if[920]`) / `{x:1010, y:240}` (2P,
+    // `if[921]`) and `judgen-pg.dst = {x:200, y:0, w:40, h:40}`: the number stands 200 px right of either.
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -286,28 +282,27 @@ describe('expandBeatorajaJudgeDestinations', () => {
             ],
           },
         ],
-        numbers: [
-          {
-            id: 'judgen-pg',
-            timer: 46,
-            dst: [{ time: 0, x: 200, y: 0, w: 40, h: 40 }, { time: 500 }],
-          },
-        ],
+        numbers: [{ id: 'judgen-pg', timer: 46, dst: [{ time: 0, x: 200, y: 0, w: 40, h: 40 }, { time: 500 }] }],
       },
     ]);
     const expanded = expandBeatorajaJudgeDestinations(judges);
     // 1 image + 1 number = 2 destinations
     expect(expanded).toHaveLength(2);
-    const number = expanded[0]! as Record<string, unknown>;
-    expect(number.id).toBe('judgen-pg');
-    expect(number.dst).toEqual([
-      // 1P-gated keyframe — `(70+200, 240+0, 40, 40)`
-      { if: [920], value: { time: 0, x: 270, y: 240, w: 40, h: 40 } },
-      // 2P-gated keyframe — `(1010+200, 240+0, 40, 40)`
-      { if: [921], value: { time: 0, x: 1210, y: 240, w: 40, h: 40 } },
-      // Pure-time fade-out passes through unchanged
-      { time: 500 },
-    ]);
+    for (const [op, wordX] of [
+      [920, 70],
+      [921, 1010],
+    ] as const) {
+      const [number] = normalizeBeatorajaDestinations(expanded, new Set([op]));
+      expect(number).toMatchObject({ id: 'judgen-pg', relative: true });
+      expect(number!.dst.map(({ time, x, y, w }) => [time, x, y, w])).toEqual([
+        [0, 200, 0, 40],
+        [500, 200, 0, 40],
+      ]);
+      expect(number!.parent?.dst.map(({ x, y }) => [x, y])).toEqual([
+        [wordX, 240],
+        [wordX, 240],
+      ]);
+    }
   });
 
   it('applies upstream pre-shift (ckf.w * digit / 2) and forces align=2 on judge.numbers values', () => {
@@ -317,8 +312,8 @@ describe('expandBeatorajaJudgeDestinations', () => {
     // hard-coded, ignoring any authored `value.align`.
     //
     // For default `play5.json`'s judge.numbers[0] = {x:200, y:0, w:40, h:40} with the matching
-    // value `judgen-pg` (digit:6), the pre-shift is `40 * 6 / 2 = 120`, so the folded x for
-    // the 1P parent (`judgef-pg.dst.x = 70`) is `70 + 200 - 120 = 150`. Without the pre-shift
+    // value `judgen-pg` (digit:6), the pre-shift is `40 * 6 / 2 = 120`, so the number stands
+    // `200 - 120 = 80` right of the word. Without the pre-shift
     // + align=2 override, "GREAT 46" rendered with a 160 px gap between word and digits.
     const judges = normalizeBeatorajaJudges([
       {
@@ -362,8 +357,8 @@ describe('expandBeatorajaJudgeDestinations', () => {
     const number = expanded[0]! as Record<string, unknown>;
     expect(number.id).toBe('judgen-pg__plate1');
     expect(number.dst).toEqual([
-      // 70 (parent) + 200 (child) - 120 (preShift = 40*6/2) = 150
-      { if: [920], value: { time: 0, x: 150, y: 240, w: 40, h: 40 } },
+      // 200 (child) - 120 (preShift = 40*6/2) = 80, from the word's corner
+      { time: 0, x: 80, y: 0, w: 40, h: 40 },
     ]);
     // The plate's own copy of the value is centred (2) for the SkinNumber render path; the authored one is not touched.
     expect(valuesById.get('judgen-pg__plate1')?.align).toBe(2);
@@ -424,11 +419,9 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect(offsets.includes(20001) || offsets.includes(20002)).toBe(false);
   });
 
-  it('passes the child through unchanged when the matching parent has no positioned dst', () => {
+  it('leaves a number its own place when the word has no position', () => {
     // Some skins author `judge.images[i]` with empty / time-only dst (e.g. an animation hold
-    // with no spatial keyframe). Folding has nothing to add to in that case — the child's
-    // own dst stays as authored. Verifies the fold doesn't drop kfs when there's no parent
-    // position to combine with.
+    // with no spatial keyframe), which stands at the canvas's corner.
     const judges = normalizeBeatorajaJudges([
       {
         id: 2010,
@@ -482,7 +475,10 @@ describe('expandBeatorajaJudgeDestinations', () => {
         ]),
       )
         .filter((d) => String(d.id).startsWith('count'))
-        .map((d) => ({ id: d.id, op: d.op, x: (d.dst as Array<{ x: number }>)[0]!.x }));
+        .map((d) => {
+          const x = (record: unknown): number => (record as { dst: Array<{ x: number }> }).dst[0]!.x;
+          return { id: d.id, op: d.op, x: x(d) + x(d.parent) };
+        });
 
     it('takes slot 6 beside the word of slot 6', () => {
       expect(expand(7, 7)).toEqual([
@@ -549,5 +545,26 @@ describe('placeBeatorajaJudgeDestinations', () => {
     expect(placeBeatorajaJudgeDestinations(undefined, normalizeBeatorajaJudges([judge('def')]))).toEqual([]);
     const destinations = [{ id: 'a' }];
     expect(placeBeatorajaJudgeDestinations(destinations, [])).toBe(destinations);
+  });
+});
+
+describe('what a judge passes on to its words and numbers', () => {
+  const dst = [{ time: 0, x: 0, y: 0, w: 10, h: 10, clip_x: 0, clip_y: 0, clip_w: 5, clip_h: 5 }];
+  const judges = normalizeBeatorajaJudges([
+    { id: 'judge', index: 0, images: [{ id: 'word', dst }], numbers: [{ id: 'count', dst }] },
+  ]);
+
+  it('leaves their clip out: `SkinJudge` draws them past the one of its own object', () => {
+    const groups = normalizeBeatorajaDestinations(expandBeatorajaJudgeDestinations(judges));
+    expect(groups.map((group) => group.dst[0]!.clip)).toEqual([undefined, undefined]);
+  });
+
+  it('puts the Lua conditions of its destination on both', () => {
+    const condition = { kind: 'beatoraja-lua-function', evaluate: () => true, dispose: () => {} };
+    const placed = placeBeatorajaJudgeDestinations([{ id: 'judge', op: [32, condition], dst: [{}] }], judges);
+    for (const group of normalizeBeatorajaDestinations(placed)) {
+      expect(group.op).toContain(32);
+      expect(group.opFunctions).toEqual([condition]);
+    }
   });
 });
