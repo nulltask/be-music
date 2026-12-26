@@ -118,8 +118,7 @@ export function applySeek(
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
   const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   session.volumeChanges.seek(soundsFrom);
-  // Resume only sounds belonging to the rebuilt choices.
-  const resumeBackground = () =>
+  const resumeBackground = (): void =>
     session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
       if (
         firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
@@ -127,6 +126,7 @@ export function applySeek(
       )
         audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
     });
+  // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
   if (!session.conditional) resumeBackground();
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
   // the ones already due partway; a live play has no presses before the seek to sound.
