@@ -55,6 +55,15 @@ describe('image sets', () => {
   });
 });
 
+describe('the angle of a row', () => {
+  const ROWS = ['#SRC_IMAGE,0,0,0,0,5,5,1,1,0,0', '#DST_IMAGE,0,0,1,1,5,5,0,255,255,255,255,1,0,90'];
+
+  it('turns the other way around than on LR2', () => {
+    expect(loadRows([DIALECT, ...IMAGES, ...ROWS]).images[0]?.keyframes[0]?.angle).toBe(-90);
+    expect(loadRows([...IMAGES, ...ROWS]).images[0]?.keyframes[0]?.angle).toBe(90);
+  });
+});
+
 describe('sliders and bars that follow a number', () => {
   it('keeps the number and its range apart from the types of LR2', () => {
     const skin = loadRows([
