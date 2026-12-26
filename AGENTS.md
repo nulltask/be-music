@@ -3,6 +3,7 @@
 - Install with `pnpm install --frozen-lockfile`; a fresh worktree needs its own install.
 - Before finishing, run `pnpm run check` and the tests for what you changed (`pnpm exec vp test run <path>`); run `pnpm test` for cross-package changes.
 - Leave E2E runs to CI. Adding or editing specs is fine.
+- To free disk space, list the finished worktrees with `pnpm run worktree:prune`. Add `--apply`, which deletes them, only when the user asks for it.
 - Do not run `vp check --fix` over the whole repository: it rewrites unrelated files. The pre-commit hook fixes staged files.
 - Start from `docs/README.md` for specifications and `docs/architecture.md` for the package layers.
 - Open pull requests against `devel` and leave merging to the owner unless told to merge that PR.
