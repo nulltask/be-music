@@ -12,6 +12,7 @@
 
 import { buildBaseOpSet, type BeatorajaLuaRuntimeContext, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import {
+  beatorajaPlannedPlayStyle,
   beatorajaReplayButtonSlot,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultFloat,
@@ -27,9 +28,12 @@ import {
   type BeatorajaResultInput,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import {
+  resolveLibraryChartPlayVariant,
   scrollCourseStages,
   type LibraryChart,
+  type PlayOptions,
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
@@ -45,6 +49,7 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
+import { resolveResultAssignedLane } from './result-lanes.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
 import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
@@ -62,6 +67,7 @@ import {
   resolveBeatorajaSkinTimingMs,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
+import { beatorajaVolumeIntent, beatorajaVolumesOf } from './volumes.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('result');
@@ -160,6 +166,7 @@ function resultSkinResolvers(
           // A result has a record to compare with always: beatoraja's is an empty one without a play before.
           ...(input !== undefined ? { previousLamp: input.previousBest?.lamp ?? 'NO_PLAY' } : {}),
         }) ??
+        (result !== undefined ? resolveResultAssignedLane(ref, result) : undefined) ??
         0
       );
     },
@@ -176,7 +183,7 @@ function resultSkinResolvers(
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */
 export type BeatorajaResultLoadInput = Pick<
   ResultFrame,
-  'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName'
+  'result' | 'playChart' | 'chartFacts' | 'previousBest' | 'playerName' | 'volumes'
 >;
 
 /**
@@ -187,7 +194,7 @@ export type BeatorajaResultLoadInput = Pick<
  */
 export function createBeatorajaResultLoadState(load: BeatorajaResultLoadInput): BeatorajaLuaRuntimeContext {
   const reading = readBeatorajaResult(load.result, load.playChart, {}, load);
-  Object.assign(reading.input, readScreenClock(new FrameRate()));
+  Object.assign(reading.input, readScreenClock(new FrameRate()), { volumes: beatorajaVolumesOf(load.volumes) });
   const lua = new BeatorajaSkinLuaContext(resultSkinResolvers(() => reading));
   const {
     setTimer: _setTimer,
@@ -255,6 +262,10 @@ export class BeatorajaResultView implements ResultView {
           const slot = beatorajaReplayButtonSlot(act);
           if (slot !== undefined) this.emit?.({ type: 'saveReplay', slot });
         },
+        onSetRate: (id, value) => {
+          const intent = beatorajaVolumeIntent(id, value);
+          if (intent !== undefined) this.emit?.(intent);
+        },
       }),
     );
   }
@@ -279,7 +290,7 @@ export class BeatorajaResultView implements ResultView {
 
   /**
    * Gets ready to draw on `host`, once the chart's images have loaded (on the first attach), so the first frame shows
-   * them, then listens for taps on the canvas. A beatoraja result screen takes no mouse clicks.
+   * them, then listens for taps on the canvas. Of a mouse's clicks only those on the skin's buttons and sliders count.
    */
   public async attach(host: PixiSceneHost, emit: IntentSink<ResultIntent>): Promise<void> {
     if (this.disposed) return;
@@ -315,7 +326,7 @@ export class BeatorajaResultView implements ResultView {
     this.stage.fitTo(host);
     const reading = this.readingOf(frame);
     this.frameRate.tick(frame.clock.nowMs);
-    Object.assign(reading.input, readScreenClock(this.frameRate));
+    Object.assign(reading.input, readScreenClock(this.frameRate), { volumes: beatorajaVolumesOf(frame.volumes) });
     this.sceneMs = beatorajaSceneNowMs(frame.clock);
     const timers = resolveBeatorajaSceneTimers(frame, 'entry', 'result');
     const skinSounds = this.options.skinSounds;
@@ -336,15 +347,15 @@ export class BeatorajaResultView implements ResultView {
   }
 
   /**
-   * A tap presses on (the session waits for input to open), unless it lands on one of the skin's buttons, which act on
-   * their own; a mouse click does nothing.
+   * A tap presses on (the session waits for input to open), unless it lands on one of the skin's buttons or sliders,
+   * which act on their own; a mouse click does nothing.
    */
   private readonly handlePointerDown = (event: PointerEvent): void => {
     const intent = resolveBeatorajaResultPointerIntent(event.pointerType);
     if (intent !== undefined && !this.isOverButton(event)) this.emit?.(intent);
   };
 
-  /** Whether `event` lands on an interactive sprite of the skin (an `act` button), by Pixi's own hit test. */
+  /** Whether `event` lands on an `act` button or a slider's track, by Pixi's own hit test. */
   private isOverButton(event: PointerEvent): boolean {
     const events = (this.host?.app as { renderer?: Partial<Pick<Renderer, 'events'>> } | undefined)?.renderer?.events;
     if (events === undefined) return false;
@@ -407,6 +418,16 @@ export class BeatorajaResultView implements ResultView {
   }
 }
 
+/** Whether the play could better the record's score: a practice could not, nor one with an assist on. */
+function savesScore({ practice, replay }: PlayResult): boolean {
+  return practice !== true && (replay === undefined || resolveReplayRecordPolicy(replay).updatesScore);
+}
+
+/** The BATTLE mode a result was played in: two players', the one its replay recorded, else the option's. */
+function battleModeOf({ secondPlayer, replay, playOptions }: PlayResult): PlayOptions['battleMode'] | undefined {
+  return secondPlayer !== undefined ? 'TWO-PLAYER' : (replay?.play.battleMode ?? playOptions?.battleMode);
+}
+
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the record before it and the
  * target, the chart's `#TOTAL` and note kinds (counted the first time a skin asks) from the chart as played, the
@@ -433,8 +454,11 @@ export function readBeatorajaResult(
     playLevel: result.chart.playLevel,
     bpm: result.chart.bpm,
     ...(playOptions !== undefined
-      ? { playConfig: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
+      ? { playConfig: playOptions, options: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay) }
       : {}),
+    savesScore: savesScore(result),
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(result.chart), battleModeOf(result)),
+    ...(result.judgeRuleset !== undefined ? { judgeRuleset: result.judgeRuleset } : {}),
     ...(previousBest !== undefined ? { previousBest } : {}),
     ...(result.target !== undefined ? { target: result.target } : {}),
     ...(playerName !== undefined ? { playerName } : {}),

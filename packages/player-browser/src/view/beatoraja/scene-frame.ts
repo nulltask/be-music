@@ -17,14 +17,15 @@ import {
 } from '@be-music/skin-beatoraja';
 import {
   resolveBeatorajaPlayerText,
-  resolveBeatorajaSkinText,
+  resolveBeatorajaScreenText,
   resolveBeatorajaChartText as resolveBeatorajaChartTextOf,
   type BeatorajaChartTextInput,
 } from '@be-music/skin-beatoraja/scene';
 import { resolveNonstopSongInfoState } from '@be-music/player-engine/course';
-import type { CourseView, LibraryChart } from '@be-music/player-scene-model';
+import type { CourseView, LibraryChart, PlayOptions } from '@be-music/player-scene-model';
 import { Container, Graphics, type Texture } from 'pixi.js';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
+import { seededChartFileHashes } from '../../collection/chart-hash.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../media/textures.ts';
 import {
@@ -56,7 +57,10 @@ interface BeatorajaStageView {
 
 const SONG_TEXTS = new WeakMap<LibraryChart, { chart: LibraryChart['chart']; text: BeatorajaChartTextInput }>();
 
-/** What a beatoraja skin's song texts read of a library chart (read once for each parsed chart its entry takes). */
+/**
+ * What a beatoraja skin's song texts read of a library chart, read once for each parsed chart its entry takes. The
+ * hashes of its file join when they are known, which may be later.
+ */
 export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): BeatorajaChartTextInput | undefined {
   if (chartEntry === undefined) return undefined;
   const kept = SONG_TEXTS.get(chartEntry);
@@ -71,19 +75,28 @@ export function beatorajaChartTextOf(chartEntry: LibraryChart | undefined): Beat
     };
     SONG_TEXTS.set(chartEntry, { chart: chartEntry.chart, text });
   }
+  if (text.md5 === undefined) {
+    const hashes = seededChartFileHashes(chartEntry.chart);
+    if (hashes !== undefined) {
+      text = { ...text, ...hashes };
+      SONG_TEXTS.set(chartEntry, { chart: chartEntry.chart, text });
+    }
+  }
   return text;
 }
 
 /**
- * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's and the skin's own.
- * Before a course stage the title and the full title are the course's, as beatoraja's `MusicDecide` shows them.
+ * The texts of the decide screen (`@be-music/skin-beatoraja/scene`): the player's name, the song's, the skin's own and
+ * the options'. Before a course stage the title and the full title are the course's, as beatoraja's `MusicDecide` shows
+ * them.
  */
 export function resolveBeatorajaChartText(
   refOp: number,
   options: {
     chart?: LibraryChart;
-    skin: BeatorajaSkin;
+    skin: Pick<BeatorajaSkin, 'name' | 'author'>;
     playerName?: string;
+    playOptions?: PlayOptions;
     course?: Pick<CourseView, 'title'>;
   },
 ): string | undefined {
@@ -93,7 +106,7 @@ export function resolveBeatorajaChartText(
   return (
     resolveBeatorajaPlayerText(refOp, options) ??
     resolveBeatorajaChartTextOf(refOp, beatorajaChartTextOf(options.chart)) ??
-    resolveBeatorajaSkinText(refOp, options.skin)
+    resolveBeatorajaScreenText(refOp, { skin: options.skin, options: options.playOptions })
   );
 }
 

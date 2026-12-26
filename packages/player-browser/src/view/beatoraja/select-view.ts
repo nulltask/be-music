@@ -8,12 +8,12 @@
  * timers from the frames: the scene (0) from the entry, the bar change (11) whenever the bar under the cursor changes.
  * The list glides to the cursor, the short way round a wrap.
  *
- * A click on a bar moves the cursor onto it, or takes it when it is the focused one. The skin's buttons come back as
- * intents: PLAY / AUTO / PRACTICE, READ TEXT, the song and chart favourites, the MODE and SORT buttons, which step
- * the key-mode filter and the sort of the browse position (Shift steps back), and the option buttons (RANDOM 1P / 2P,
- * LNMODE, DP option, gauge auto shift, …), which step the play options as beatoraja's select screen does
- * (`resolveBeatorajaOptionButton`; RANDOM through the lane options of the focused chart's play mode); the JUDGE TIMING
- * button steps the skin's timing offset and hands the options to the host.
+ * A click on a bar takes it, a finger's tap moves the cursor onto it first, and any other mouse button closes the
+ * folder (`select/bar-pointer.ts`); the wheel moves the cursor a bar a notch. The skin's buttons come back as intents:
+ * PLAY / AUTO / PRACTICE, READ TEXT, the song and chart favourites, and those of `select/buttons.ts`: the list's
+ * filters and sort, the replays and their auto-save rules, the settings' dialogs and the option buttons, which step the
+ * play options as beatoraja's select screen does; the JUDGE TIMING button steps the skin's timing offset. The sliders
+ * of the list and of the volumes ask for the place in the list and the volume they are dragged to.
  */
 
 import { LR2_OP, LR2_TIMER } from '@be-music/skin-lr2/ids';
@@ -24,25 +24,13 @@ import {
   type BeatorajaSkinConfig,
 } from '@be-music/skin-beatoraja';
 import {
-  BEATORAJA_KEYS_FILTERS,
-  BEATORAJA_SORTS,
   beatorajaClearLampOp,
-  beatorajaKeysFilterIndex,
-  beatorajaReplayButtonSlot,
   resolveBeatorajaFolderDistribution,
-  resolveBeatorajaOptionButton,
   resolveBeatorajaSelectFloat,
   resolveBeatorajaSelectGraphValue,
   resolveBeatorajaSelectSliderValue,
 } from '@be-music/skin-beatoraja/scene';
-import {
-  isFavorite,
-  resolveLibraryChartPlayVariant,
-  type BrowseListOptions,
-  type LibraryChart,
-  type LibraryEntry,
-  type PlayOptions,
-} from '@be-music/player-scene-model';
+import { isFavorite, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
 import { resolveChartSource } from '../../collection/collection.ts';
 import type { BrowserChartCollection } from '../../collection/types.ts';
@@ -58,6 +46,12 @@ import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types
 import { beatorajaSceneNowMs, BeatorajaSkinStage } from './scene-frame.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
 import { BeatorajaSelectChartImages, type BeatorajaSelectChartImagesContext } from './select/chart-images.ts';
+import { BeatorajaListWheel, resolveBeatorajaBarTap, type BeatorajaBarPointer } from './select/bar-pointer.ts';
+import {
+  resolveBeatorajaSelectButton,
+  steppedBeatorajaListOptions,
+  type BeatorajaListOptions,
+} from './select/buttons.ts';
 import { FolderStatusCache } from './select/folder-status.ts';
 import { resolveListPosition, wrapListIndex } from './select/list-position.ts';
 import { BeatorajaSelectRows, type BeatorajaSelectRowsContext } from './select/rows.ts';
@@ -67,6 +61,7 @@ import {
   LONG_NOTE_MODE_INDICES,
   type BeatorajaSelectSkinStateContext,
 } from './select/skin-state.ts';
+import { beatorajaVolumeIntent } from './volumes.ts';
 
 const log = logger('beatoraja-select');
 
@@ -82,6 +77,9 @@ const FRAME_MS = 1000 / 60;
 
 /** The JUDGE TIMING button's range (ms), as beatoraja's judge-offset slider. */
 const JUDGE_TIMING_LIMIT_MS = 500;
+
+/** The song list's slider (`FloatPropertyFactory.RateType` 1): its rate is the cursor's place in the list. */
+const LIST_POSITION_RATE = 1;
 
 /** What the view's parts read and drive on it. */
 type BeatorajaSelectViewContext = BeatorajaSelectRowsContext &
@@ -155,10 +153,11 @@ export class BeatorajaSelectView implements SelectView {
   /** The scene timers started, on the screen's own clock (ms since the entry); a timer not in it has not started. */
   private readonly timerStartedAt = new Map<number, number>();
   /**
-   * The key filter and sort the MODE and SORT buttons step from: the frame's, or what the view last asked for until the
-   * next frame shows the session's, so a second press before that frame steps on rather than asking for the same again.
+   * The list's filters and sort the buttons step from: the frame's, or what the view last asked for until the next
+   * frame shows the session's, so a second press before that frame steps on rather than asking for the same again.
    */
-  private listAsked: Pick<BrowseListOptions, 'keysFilter' | 'sort'> | undefined;
+  private listAsked: BeatorajaListOptions | undefined;
+  private readonly wheel = new BeatorajaListWheel();
 
   public constructor(kit: BeatorajaKit, options: BeatorajaSelectViewOptions = {}) {
     this.kit = kit;
@@ -198,10 +197,14 @@ export class BeatorajaSelectView implements SelectView {
       () => this.emit?.({ type: 'readtext' }),
       (index) => this.emit?.({ type: 'readtext-tab', index }),
     );
+    host.app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    host.app.canvas.addEventListener('contextmenu', this.onContextMenu);
   }
 
   public detach(): void {
     this.readme.detach();
+    this.host?.app.canvas.removeEventListener('wheel', this.onWheel);
+    this.host?.app.canvas.removeEventListener('contextmenu', this.onContextMenu);
     this.host = undefined;
     this.emit = undefined;
   }
@@ -290,6 +293,7 @@ export class BeatorajaSelectView implements SelectView {
       resolveFolderDistribution: (kind) => resolveBeatorajaFolderDistribution(kind, this.skinState.selectInput()),
       screenSize: () => this.host?.app.screen,
       onButtonAction: (act, modifiers) => this.handleButtonAction(act, modifiers?.shift === true),
+      onSetRate: (id, value) => this.setRate(id, value),
       resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
       resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
       // The focused chart's `#STAGEFILE` / `#BACKBMP` / `#BANNER` (-100 / -101 / -102), its BPM and notes graphs.
@@ -390,27 +394,44 @@ export class BeatorajaSelectView implements SelectView {
   // Input
   // ---------------------------------------------------------------------------------------------------------------------
 
+  /** A slider dragged to `value`, or a volume the skin's Lua sets. */
+  private setRate(id: number, value: number): void {
+    if (this.disposed) return;
+    const intent: SelectIntent | undefined =
+      id === LIST_POSITION_RATE ? { type: 'scroll-to', ratio: value } : beatorajaVolumeIntent(id, value);
+    if (intent !== undefined) this.emit?.(intent);
+  }
+
+  /** The wheel moves the cursor, not while an option panel is over the list (`MusicSelectorInputProcessor`). */
+  private readonly onWheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    if (this.disposed || this.frame === undefined || this.frame.panel !== undefined) return;
+    const delta = this.wheel.step(event);
+    if (delta !== 0) this.emit?.({ type: 'browse', command: { type: 'move', delta } });
+  };
+
+  /** The right button closes the folder: the browser's menu stays shut. */
+  private readonly onContextMenu = (event: Event): void => event.preventDefault();
+
   /**
-   * A click on visible row `rowOffset`: the bar shown there (around the glide, wrapped) is taken when it is the focused
-   * one, else the cursor moves onto it by the rows between, so the list glides the way the player clicked.
+   * A tap on visible row `rowOffset`: what `resolveBeatorajaBarTap` says for the bar shown there (around the glide,
+   * wrapped). The cursor moves onto it by the rows between, so the list glides the way the player clicked. Nothing
+   * while an option panel is open, as beatoraja's bars take no click then.
    */
-  private handleRowPointerTap(rowOffset: number): void {
+  private handleRowPointerTap(rowOffset: number, pointer: BeatorajaBarPointer): void {
     const frame = this.frame;
-    if (frame === undefined || this.disposed) return;
+    if (frame === undefined || this.disposed || frame.panel !== undefined) return;
     const total = frame.entries.length;
     if (total === 0) return;
     const { base } = resolveListPosition(this.scrollPosition, frame.cursor);
     const raw = base + (rowOffset - this.rows.centreRowIndex);
-    if (wrapListIndex(raw, total) === frame.cursor) {
-      this.emit?.({ type: 'activate' });
-      return;
-    }
-    this.emit?.({ type: 'browse', command: { type: 'move', delta: raw - frame.cursor } });
+    const delta = wrapListIndex(raw, total) === frame.cursor ? 0 : raw - frame.cursor;
+    for (const intent of resolveBeatorajaBarTap(pointer, delta)) this.emit?.(intent);
   }
 
   /**
-   * A click on one of the skin's buttons (`image[].act`), as an intent. `back` is Shift held: the MODE, SORT, LNMODE
-   * and JUDGE TIMING buttons step back.
+   * A click on one of the skin's buttons (`image[].act`), as an intent. `back` steps back: Shift held, or the half of
+   * the button that does (`skin-view/buttons.ts`).
    */
   private handleButtonAction(act: number, back: boolean): void {
     if (this.disposed) return;
@@ -440,52 +461,20 @@ export class BeatorajaSelectView implements SelectView {
       case BEATORAJA_BUTTON.FAVORITTE_CHART:
         emit({ type: 'browse', command: { type: 'favorite', list: 'charts' } });
         return;
-      case BEATORAJA_BUTTON.MODE: {
-        const list = this.listAsked ?? frame.browse.list;
-        const keysFilter =
-          BEATORAJA_KEYS_FILTERS[
-            stepIndex(beatorajaKeysFilterIndex(list.keysFilter), step, BEATORAJA_KEYS_FILTERS.length)
-          ]!;
-        this.listAsked = { keysFilter, sort: list.sort };
-        emit({ type: 'browse', command: { type: 'list', options: { keysFilter } } });
-        return;
-      }
-      case BEATORAJA_BUTTON.SORT: {
-        const list = this.listAsked ?? frame.browse.list;
-        // By the sort's place in the cycle, not by its image: several sorts share one.
-        const place = Math.max(0, BEATORAJA_SORTS.indexOf(list.sort));
-        const sort = BEATORAJA_SORTS[stepIndex(place, step, BEATORAJA_SORTS.length)]!;
-        this.listAsked = { keysFilter: list.keysFilter, sort };
-        emit({ type: 'browse', command: { type: 'list', options: { sort } } });
-        return;
-      }
-      case BEATORAJA_BUTTON.SKINSELECT:
-        emit({ type: 'skin-config' });
-        return;
       case BEATORAJA_BUTTON.JUDGE_TIMING:
         this.stepJudgeTiming(step);
         return;
       case BEATORAJA_BUTTON.OPEN_IR_WEBSITE:
         openIRWebsite();
         return;
-      // beatoraja's replay1-4 buttons replay the bar from their slot (`getReplayEventConsumer`).
-      case BEATORAJA_BUTTON.REPLAY:
-      case BEATORAJA_BUTTON.REPLAY2:
-      case BEATORAJA_BUTTON.REPLAY3:
-      case BEATORAJA_BUTTON.REPLAY4:
-        emit({ type: 'replay', slot: beatorajaReplayButtonSlot(act)! });
-        return;
       default: {
-        const focused = frame.entries[frame.cursor];
-        const pms = focused?.kind === 'chart' && resolveLibraryChartPlayVariant(focused.chart) === '9';
-        const changed = resolveBeatorajaOptionButton(act, frame.playOptions, back, { pms });
-        if (changed !== undefined) {
-          for (const [key, value] of Object.entries(changed))
-            emit({ type: 'set-play-option', key: key as keyof PlayOptions, value });
-          return;
-        }
-        // The key config and the community extensions (GdbG's volume, 900) do nothing yet.
-        log.debug('button not implemented', { act });
+        const list = this.listAsked ?? frame.browse.list;
+        const { entries, cursor, playOptions } = frame;
+        const intents = resolveBeatorajaSelectButton(act, step, { entries, cursor, playOptions, browse: { list } });
+        // What Be-Music has nothing for (the equalizer and the effects, the ranking's scroll, …) does nothing.
+        if (intents === undefined) log.debug('button not implemented', { act });
+        this.listAsked = { ...list, ...steppedBeatorajaListOptions(act, step, list) };
+        for (const intent of intents ?? []) emit(intent);
         return;
       }
     }
@@ -544,7 +533,7 @@ export class BeatorajaSelectView implements SelectView {
       get scrollPosition(): number {
         return view.scrollPosition;
       },
-      handleRowPointerTap: (rowOffset) => view.handleRowPointerTap(rowOffset),
+      handleRowPointerTap: (rowOffset, pointer) => view.handleRowPointerTap(rowOffset, pointer),
       get searchQuery(): string {
         return view.frame?.browse.searchText ?? '';
       },
@@ -552,7 +541,7 @@ export class BeatorajaSelectView implements SelectView {
         return view.frame?.playerName;
       },
       get list() {
-        return view.frame?.browse.list ?? { keysFilter: 'ALL' as const, sort: 'OFF' as const };
+        return view.frame?.browse.list ?? { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' };
       },
       get playOptions() {
         const options = view.frame?.playOptions;
@@ -575,6 +564,17 @@ export class BeatorajaSelectView implements SelectView {
       get replaySlots() {
         return view.frame?.replaySlots;
       },
+      get replayAutoSave() {
+        return view.frame?.replayAutoSave;
+      },
+      get volumes() {
+        return view.frame?.volumes;
+      },
+      get savesScore() {
+        return view.frame?.savesScore;
+      },
+      rivalOf: (chart) => view.frame?.records.scoreboard?.(chart)?.rival,
+      rivalLampOf: (chart) => view.frame?.records.scoreboard?.(chart)?.rival?.lamp,
       recordOf: (entry) => {
         const records = view.frame?.records;
         if (entry.kind === 'chart') return records?.chart(entry.chart);
@@ -617,11 +617,6 @@ export class BeatorajaSelectView implements SelectView {
       },
     };
   }
-}
-
-/** `index` stepped by `step` round `count` choices. */
-function stepIndex(index: number, step: number, count: number): number {
-  return (((index + step) % count) + count) % count;
 }
 
 /**

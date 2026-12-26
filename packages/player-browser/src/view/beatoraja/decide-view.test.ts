@@ -70,7 +70,7 @@ describe('BeatorajaDecideView', () => {
   it("draws the chart's difficulty, the loading state and the skin's options on the screen's own clock", async () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();
-    await view.attach(HOST);
+    await view.attach(HOST, () => undefined);
     view.draw(frame({ progress: 0.5 }));
     const context = update.mock.calls[0]![0] as BeatorajaRenderContext;
     expect(context.nowMs).toBe(250);
@@ -93,7 +93,7 @@ describe('BeatorajaDecideView', () => {
     const view = createView();
     const options = skinViewOptions(view);
     expect(options.resolveNumberValue?.(96)).toBeUndefined();
-    await view.attach(HOST);
+    await view.attach(HOST, () => undefined);
     const playOptions = { ...DEFAULT_PLAY_OPTIONS, hiSpeed: 2.5, judgeTimingMs: -3, longNoteMode: 'HCN' as const };
     view.draw(
       frame({ chart: { ...CHART, playLevel: 12, bpm: 150 }, playOptions, playerName: 'DJ TEST', progress: 0.25 }),
@@ -109,11 +109,25 @@ describe('BeatorajaDecideView', () => {
     view.dispose();
   });
 
+  it('shows the volumes and asks for the one a slider or the Lua sets', async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    const emit = vi.fn();
+    await view.attach(HOST, emit);
+    view.draw(frame({ volumes: { master: 0.8, key: 0.5, bgm: 0.25 } }));
+    const options = skinViewOptions(view);
+    expect([57, 58, 59].map((id) => options.resolveNumberValue?.(id))).toEqual([80, 50, 25]);
+    options.onSetRate?.(18, 0.4);
+    options.onSetRate?.(1, 0.4);
+    expect(emit.mock.calls).toEqual([[{ type: 'set-volume', channel: 'key', value: 0.4 }]]);
+    view.dispose();
+  });
+
   it("hands the skin's Lua sounds to the sound sink it was given", async () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const skinSounds = { play: vi.fn(() => true), loop: vi.fn(() => true), stop: vi.fn(() => true) };
     const view = createView(skinSounds);
-    await view.attach(HOST);
+    await view.attach(HOST, () => undefined);
     view.draw(frame());
     const context = update.mock.calls[0]![0] as BeatorajaRenderContext;
     context.audioPlay?.('se/open.wav', 0.5);
@@ -129,11 +143,11 @@ describe('BeatorajaDecideView', () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();
     view.draw(frame());
-    await view.attach(HOST);
+    await view.attach(HOST, () => undefined);
     view.detach();
     view.draw(frame());
     view.dispose();
-    await view.attach(HOST);
+    await view.attach(HOST, () => undefined);
     view.draw(frame());
     expect(update).not.toHaveBeenCalled();
   });

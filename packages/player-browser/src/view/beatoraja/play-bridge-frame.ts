@@ -6,8 +6,10 @@
 
 import { resolveChartPlayfieldVisual } from '@be-music/chart-model';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { PlayOptions } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, type PlayOptions } from '@be-music/player-scene-model';
+import { beatorajaPlannedPlayStyle, beatorajaPlayStyle } from '@be-music/skin-beatoraja/scene';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
+import { seededChartFileHashes } from '../../collection/chart-hash.ts';
 import type { PlayFrame } from '../types.ts';
 import type { BeatorajaPlayBridgeFrame, BeatorajaPlayBridgeOptions, BeatorajaPlayEngineInput } from './play-bridge.ts';
 import type { BeatorajaPlayRuntime } from './play-view.ts';
@@ -27,7 +29,12 @@ export type BeatorajaPlayBridgeSource = Pick<
   | 'playClock'
   | 'resolveChartDurationSeconds'
 > & {
-  readonly options?: { readonly bga?: PlayOptions['bga']; readonly replay?: unknown };
+  readonly options?: {
+    readonly bga?: PlayOptions['bga'];
+    readonly replay?: unknown;
+    readonly battleMode?: PlayOptions['battleMode'];
+    readonly judgeRuleset?: string;
+  };
   readonly engineFrame?:
     | Pick<
         PlayerUIFramePayload,
@@ -46,19 +53,32 @@ export type BeatorajaPlayBridgeSource = Pick<
 export function beatorajaPlayBridgeStart(
   play: BeatorajaPlayBridgeSource,
   autoPlay: boolean,
-): Pick<BeatorajaPlayBridgeOptions, 'chartPlayVariant' | 'autoPlay' | 'replay' | 'bga' | 'chartFacts'> {
-  const facts = play.chart !== undefined ? selectChartFacts(play.chart) : undefined;
+): Pick<
+  BeatorajaPlayBridgeOptions,
+  'chartPlayVariant' | 'autoPlay' | 'replay' | 'bga' | 'chartFacts' | 'playStyle' | 'judgeRuleset'
+> {
+  const { chart, options } = play;
+  const facts = chart !== undefined ? selectChartFacts(chart) : undefined;
+  const hashes = chart !== undefined ? seededChartFileHashes(chart.chart) : undefined;
+  // The chart runs as it is played; only whether a second player plays it is the option's to say.
+  const planned = beatorajaPlannedPlayStyle(
+    chart !== undefined ? resolveLibraryChartPlayVariant(chart) : play.chartPlayVariant,
+    options?.battleMode,
+  );
   return {
     chartPlayVariant: play.chartPlayVariant,
     autoPlay,
-    replay: play.options?.replay !== undefined,
-    bga: showsChartBGA(play.options?.bga, autoPlay),
+    replay: options?.replay !== undefined,
+    bga: showsChartBGA(options?.bga, autoPlay),
+    playStyle: beatorajaPlayStyle(play.chartPlayVariant, planned === 'BATTLE'),
+    ...(options?.judgeRuleset !== undefined ? { judgeRuleset: options.judgeRuleset } : {}),
     ...(facts !== undefined
       ? {
           chartFacts: {
             ...(facts.difficulty !== undefined ? { difficulty: facts.difficulty } : {}),
             ...(facts.judgeRank !== undefined ? { judgeRank: facts.judgeRank } : {}),
             ...(facts.traits?.random !== undefined ? { random: facts.traits.random } : {}),
+            ...hashes,
           },
         }
       : {}),
@@ -93,6 +113,8 @@ export function beatorajaPlayBridgeFrame(
     playerName: frame.playerName,
     heldButtons: frame.heldButtons,
     volumes: frame.volumes,
+    savesScore: frame.savesScore,
+    playOptions: frame.playOptions,
   };
 }
 

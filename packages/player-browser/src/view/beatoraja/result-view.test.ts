@@ -9,7 +9,7 @@ import {
 import { resolveBeatorajaResultNumber } from '@be-music/skin-beatoraja/scene';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
-import { resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, resolveResultPresentation, type PlayResult } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
@@ -341,6 +341,19 @@ describe('readBeatorajaResult', () => {
     expect(tempoOf({ ...RESULT, scrollModifier: 'ADD' })).toEqual([60, 240]);
     // A replay played back brings no replay of its own, only what it ran with.
     expect(tempoOf({ ...RESULT, fromReplay: true, scrollModifier: 'REMOVE' })).toEqual([60]);
+  });
+
+  it('reads how it was played: a practice could not better the score, and names the options and the ruleset', () => {
+    const read = (changes: Partial<PlayResult>) =>
+      readBeatorajaResult({ ...RESULT, playOptions: DEFAULT_PLAY_OPTIONS, ...changes }, undefined, SKIN);
+    const saveOps = (changes: Partial<PlayResult>) => read(changes).ops.filter((op) => op >= 60 && op <= 62);
+    expect(saveOps({})).toEqual([61, 62]);
+    expect(saveOps({ practice: true })).toEqual([60]);
+    const { input, ops } = read({ judgeRuleset: 'beatoraja' });
+    expect(input).toMatchObject({ options: DEFAULT_PLAY_OPTIONS, judgeRuleset: 'beatoraja' });
+    expect(ops).not.toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
+    const battle = read({ playOptions: { ...DEFAULT_PLAY_OPTIONS, battleMode: 'D-BATTLE' } });
+    expect(battle.ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
   });
 
   it('reads nothing of the chart without the chart as played', () => {
