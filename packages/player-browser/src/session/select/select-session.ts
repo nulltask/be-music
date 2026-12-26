@@ -31,7 +31,6 @@ import {
   focusedEntry,
   isListPlayOption,
   isScoreboardSort,
-  KEYS_FILTER_CYCLE,
   libraryEntryKey,
   libraryFolderKey,
   nextChoice,
@@ -80,7 +79,7 @@ import type {
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { AROUND_ROWS, chartsAround } from './charts-around.ts';
 import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
-import { steppedPlayOption } from './select-play-options.ts';
+import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
 import {
   readSelectSettings,
   runSettingIntent,
@@ -744,7 +743,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         this.toggleReadText();
         return true;
       case 'play-option':
-        this.stepPlayOption(action.key, action.step);
+        this.stepPanelOption(action.key, action.step);
         return true;
       case 'readtext-scroll':
         this.events.push({ kind: 'readtext-scroll', delta: action.delta });
@@ -1261,13 +1260,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.stepPlayOption(option, 1);
       return;
     }
-    const cycle: readonly string[] =
-      option === 'sort'
-        ? (this.policy.listCycles?.sort ?? SORT_CYCLE)
-        : (this.policy.listCycles?.keysFilter ?? KEYS_FILTER_CYCLE);
-    const current = this.browse.list[option];
-    const next = cycle[(cycle.indexOf(current) + 1) % cycle.length]!;
-    this.applyBrowse({ type: 'list', options: { [option]: next } }, this.now());
+    const options = steppedListOption(this.policy, this.browse.list, option);
+    this.applyBrowse({ type: 'list', options }, this.now());
   }
 
   private togglePanel(panel: number | undefined, atMs: number): void {
@@ -1284,6 +1278,14 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.playCue('optionOpen');
     }
     this.changed();
+  }
+
+  /** Steps a play option from an option panel's key, in the family's own choices where it has them. */
+  private stepPanelOption(key: keyof PlayOptions, step: 1 | -1): void {
+    const chart = focusedChart(this.browseLibrary, this.browse);
+    const changed = this.policy.stepPanelOption?.(key, this.playOptions, step, chart);
+    if (changed === undefined) return this.stepPlayOption(key, step);
+    for (const name of Object.keys(changed) as (keyof PlayOptions)[]) this.setPlayOption(name, changed[name]);
   }
 
   /** Steps a play option through its choices, or the hi-speed by its step. */

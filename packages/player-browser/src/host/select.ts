@@ -17,7 +17,6 @@ import type {
 import type { BrowserChartCollection } from '../collection/types.ts';
 import { logger } from '../logger.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import { SELECT_POLICIES } from '../session/select/select-policy.ts';
 import {
   SelectSession,
   type ScoreboardSortSource,
@@ -35,7 +34,7 @@ import type { SelectFrame, SelectIntent, SelectRecords, SelectView } from '../vi
 import type { LR2Kit, SelectKit } from './family-kit.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
-import { BEATORAJA_KEYS_FILTER_CYCLE, BEATORAJA_SORTS } from '@be-music/skin-beatoraja/scene';
+import { resolveSelectPolicy } from './select-policy.ts';
 
 const log = logger('select');
 
@@ -313,7 +312,6 @@ class FamilySelectScene extends SessionScene<SelectFrame, SelectIntent> implemen
 export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptions): SelectScene {
   // The session asks the view for its skin's launch outro, and a beatoraja view's skin sounds belong to the session.
   let familyView: FamilySelectView | undefined;
-  const scheme = resolveControlScheme(kit.family, options.controls?.builtInScheme);
   const session = new SelectSession({
     library: options.library,
     ...(options.browse !== undefined ? { browse: options.browse } : {}),
@@ -328,13 +326,7 @@ export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptio
     ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
     ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
     ...(options.replayAutoSave !== undefined ? { replayAutoSave: options.replayAutoSave } : {}),
-    policy: {
-      ...SELECT_POLICIES[kit.family],
-      keys: scheme,
-      ...(kit.family === 'beatoraja'
-        ? { listCycles: { sort: BEATORAJA_SORTS, keysFilter: BEATORAJA_KEYS_FILTER_CYCLE } }
-        : {}),
-    },
+    policy: resolveSelectPolicy(kit.family, resolveControlScheme(kit.family, options.controls?.builtInScheme)),
     actions: resolveFamilyControlActions(kit.family, options.controls),
     launchOutroMs: () => familyView?.view.launchOutroMs ?? 0,
     ...(options.now !== undefined ? { now: options.now } : {}),
