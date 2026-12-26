@@ -119,6 +119,7 @@ import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
 import { laneInputs } from './play/lane-inputs.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
+import { resolveJudgePlate } from './play/skin-metrics.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
 import { beatorajaHostChartText, beatorajaHostInputs } from './host-inputs.ts';
 import type { HostChartFacts } from '../../collection/chart-facts.ts';
@@ -332,7 +333,7 @@ export class BeatorajaPlayBridge {
   /** The host's facts and the player's name the texts, totals and ops were last made from. */
   private hostFacts: HostChartFacts | undefined;
   private hostPlayerName: string | undefined;
-  private readonly judgePlates: number;
+  private readonly judgePlates: number | undefined;
   private readonly bombJudge: number | undefined;
   private readonly play: PlayInput;
   private lastNoteBeats: { 1?: number; 2?: number };
@@ -431,7 +432,7 @@ export class BeatorajaPlayBridge {
     this.pmCharaMotionDurationsMs = options.pmCharaMotionDurationsMs;
     this.chartPlayVariant = options.chartPlayVariant;
     this.footPedal = options.footPedal;
-    this.judgePlates = options.judgePlates ?? 1;
+    this.judgePlates = options.judgePlates;
     this.bombJudge = options.bombJudge;
     this.twoPlayer = options.playStyle === 'BATTLE';
     this.judgeRank = options.chartFacts?.judgeRank;
@@ -910,9 +911,11 @@ export class BeatorajaPlayBridge {
 
   private keyboardPlacement(channel: string): BeatorajaLanePlacement {
     const slot = resolveSideKeySlot(channel, this.chartPlayVariant);
-    return this.chartPlayVariant.startsWith('generic-')
-      ? { side: 1, plate: 1, ...(slot >= 0 ? { lane: slot } : {}) }
-      : resolveBeatorajaLanePlacement(channel, this.chartPlayVariant, slot);
+    if (this.chartPlayVariant.startsWith('generic-')) {
+      return { side: 1, plate: 1, ...(slot >= 0 ? { lane: slot } : {}) };
+    }
+    const placement = resolveBeatorajaLanePlacement(channel, this.chartPlayVariant, slot);
+    return { ...placement, plate: resolveJudgePlate(placement, this.chartPlayVariant, this.judgePlates) };
   }
 
   /**
@@ -1007,7 +1010,7 @@ export class BeatorajaPlayBridge {
     const fullCombo = this.engine?.summary.fullCombo;
     const effect = resolveBeatorajaJudgeEffect(judge, placement, this.engine?.summary.total ?? 0, {
       bombs: !this.chartPlayfield.hideBombs,
-      plates: this.judgePlates,
+      plates: this.judgePlates ?? 1,
       ...(this.bombJudge !== undefined ? { bombJudge: this.bombJudge } : {}),
       ...(fullCombo !== undefined ? { fullCombo } : {}),
     });
