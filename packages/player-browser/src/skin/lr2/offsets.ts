@@ -25,8 +25,10 @@ export function lr2ConfigOffsets(skin: Pick<LR2Skin, 'customOffsets' | 'config'>
   for (const offered of skin.customOffsets) {
     const set = config?.offsets?.[offered.id];
     if (set === undefined) continue;
-    const pick = (axis: keyof LR2SkinOffset): number => (offered[axis] ? (set[axis] ?? 0) : 0);
-    values.set(offered.id, { x: pick('x'), y: pick('y'), w: pick('w'), h: pick('h'), r: pick('r'), a: pick('a') });
+    values.set(offered.id, {
+      ...ZERO_LR2_OFFSET,
+      ...Object.fromEntries(offered.axes.map((axis) => [axis, set[axis] ?? 0])),
+    });
   }
   const resolve: LR2OffsetResolver = (id) => values.get(id);
   CONFIG_OFFSETS.set(skin, { config, resolve });

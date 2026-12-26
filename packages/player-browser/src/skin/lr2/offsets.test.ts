@@ -97,7 +97,7 @@ test('sumLR2Offsets adds the offsets it knows', () => {
 });
 
 test('lr2ConfigOffsets keeps to the axes the skin offers', () => {
-  const offered: LR2CustomOffset = { name: 'Notes', id: 30, x: false, y: false, w: false, h: true, r: false, a: false };
+  const offered: LR2CustomOffset = { id: 30, name: 'Notes', axes: ['h'] };
   const resolve = lr2ConfigOffsets({
     customOffsets: [offered],
     config: { offsets: { 30: { x: 5, h: 6 }, 40: { x: 1 } } },

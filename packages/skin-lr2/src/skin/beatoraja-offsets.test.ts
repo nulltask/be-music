@@ -32,14 +32,9 @@ describe('parseOffsetIds', () => {
 describe('parseCustomOffset', () => {
   it('offers what a column turns on or leaves out', () => {
     expect(parseCustomOffset(['#CUSTOMOFFSET', 'BGA', '40', '1', '1', '0', '-1', '0'])).toEqual({
-      name: 'BGA',
       id: 40,
-      x: true,
-      y: true,
-      w: false,
-      h: false,
-      r: false,
-      a: true,
+      name: 'BGA',
+      axes: ['x', 'y', 'a'],
     });
   });
 
@@ -58,7 +53,7 @@ describe('listCustomOffsets', () => {
     const offsets = listCustomOffsets([lane, notes], true);
     expect(offsets.map(({ id }) => id)).toEqual([10, 30, 32, 33, 40]);
     expect(offsets[1]).toBe(notes);
-    expect(offsets[0]).toMatchObject({ x: true, y: true, w: true, h: true, r: false, a: false });
+    expect(offsets[0]?.axes).toEqual(['x', 'y', 'w', 'h']);
   });
 });
 

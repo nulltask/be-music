@@ -1,6 +1,6 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
 import type { LR2SkinConfig } from './config.ts';
-import type { LR2CustomOffset, LR2DialectElements, LR2NumberRange } from './dialect-types.ts';
+import type { LR2DialectElements, LR2NumberRange } from './dialect-types.ts';
 
 export type * from './dialect-types.ts';
 
@@ -109,6 +109,13 @@ export interface LR2CustomOption {
 export interface LR2CustomFile {
   name: string;
   path: string;
+}
+
+/** One `#CUSTOMOFFSET` of a skin of beatoraja's dialect, and the values the skin lets the player set. */
+export interface LR2CustomOffset {
+  id: number;
+  name: string;
+  axes: readonly ('x' | 'y' | 'w' | 'h' | 'r' | 'a')[];
 }
 
 export type LR2NumberAlignment = 'right' | 'left' | 'center';
@@ -860,7 +867,7 @@ export interface LR2Skin {
    * The offsets the player can set, on a skin of beatoraja's dialect: beatoraja's own on a play skin, then those of
    * `#CUSTOMOFFSET`. Empty on any other.
    */
-  customOffsets: LR2CustomOffset[];
+  customOffsets: readonly LR2CustomOffset[];
   /** What the player picked for the skin; its `offsets` move the elements that name them. */
   config?: LR2SkinConfig;
   /**

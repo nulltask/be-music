@@ -3,41 +3,33 @@
  * (`#CUSTOMOFFSET`), and the offsets and options beatoraja adds to every play skin. Source: `LR2SkinHeaderLoader`.
  */
 
-import type { LR2BuiltInPlayOption, LR2CustomOffset } from './dialect-types.ts';
+import type { LR2BuiltInPlayOption } from './dialect-types.ts';
 import { toNumber } from './fields.ts';
 import { OFFSET_LIMIT } from './offset-ids.ts';
-import type { LR2CustomOption } from './types.ts';
+import type { LR2CustomOffset, LR2CustomOption } from './types.ts';
 
 const OFFSET_ALL = 10;
 const OFFSET_NOTES = 30;
 const OFFSET_JUDGE = 32;
 const OFFSET_JUDGE_DETAIL = 33;
 
-/** `#CUSTOMOFFSET,name,id,x,y,w,h,r,a`. A value without a column is offered. */
+/** The axes of an offset, in the order of `#CUSTOMOFFSET`'s columns. */
+const OFFSET_AXES: LR2CustomOffset['axes'] = ['x', 'y', 'w', 'h', 'r', 'a'];
+
+/** `#CUSTOMOFFSET,name,id,x,y,w,h,r,a`. An axis without a column is offered. */
 export function parseCustomOffset(row: readonly string[]): LR2CustomOffset | undefined {
   const id = Math.trunc(toNumber(row[2], 0));
   if (id <= 0 || id >= OFFSET_LIMIT) return undefined;
-  const offers = (column: number): boolean => toNumber(row[column], 1) > 0;
-  return {
-    name: (row[1] ?? '').trim(),
-    id,
-    x: offers(3),
-    y: offers(4),
-    w: offers(5),
-    h: offers(6),
-    r: offers(7),
-    a: offers(8),
-  };
+  const axes = OFFSET_AXES.filter((_axis, index) => toNumber(row[index + 3], 1) > 0);
+  return { id, name: (row[1] ?? '').trim(), axes };
 }
-
-const NOT_OFFERED = { x: false, y: false, w: false, h: false, r: false, a: false };
 
 /** The offsets beatoraja adds to every play skin of its LR2 dialect, under the names it shows. */
 const PLAY_OFFSETS: readonly LR2CustomOffset[] = [
-  { ...NOT_OFFERED, name: 'All offset(%)', id: OFFSET_ALL, x: true, y: true, w: true, h: true },
-  { ...NOT_OFFERED, name: 'Notes offset', id: OFFSET_NOTES, h: true },
-  { ...NOT_OFFERED, name: 'Judge offset', id: OFFSET_JUDGE, x: true, y: true, w: true, h: true, a: true },
-  { ...NOT_OFFERED, name: 'Judge Detail offset', id: OFFSET_JUDGE_DETAIL, x: true, y: true, w: true, h: true, a: true },
+  { id: OFFSET_ALL, name: 'All offset(%)', axes: ['x', 'y', 'w', 'h'] },
+  { id: OFFSET_NOTES, name: 'Notes offset', axes: ['h'] },
+  { id: OFFSET_JUDGE, name: 'Judge offset', axes: ['x', 'y', 'w', 'h', 'a'] },
+  { id: OFFSET_JUDGE_DETAIL, name: 'Judge Detail offset', axes: ['x', 'y', 'w', 'h', 'a'] },
 ];
 
 /**
@@ -46,7 +38,7 @@ const PLAY_OFFSETS: readonly LR2CustomOffset[] = [
  */
 export function listCustomOffsets(declared: readonly LR2CustomOffset[], playSkin: boolean): LR2CustomOffset[] {
   const byId = new Map<number, LR2CustomOffset>();
-  for (const offset of playSkin ? PLAY_OFFSETS : []) byId.set(offset.id, { ...offset });
+  for (const offset of playSkin ? PLAY_OFFSETS : []) byId.set(offset.id, offset);
   for (const offset of declared) byId.set(offset.id, offset);
   return [...byId.values()];
 }
@@ -66,8 +58,11 @@ export function listBuiltInPlayOptions(
   return playSkin ? BUILT_IN_OPTIONS.filter((option) => !removed.has(option)) : [];
 }
 
-/** The choices of beatoraja's Judge Detail: OFF, then EARLY / LATE (1998) and the milliseconds (1999). */
+/** The op of the first choice of beatoraja's Judge Detail; the others follow it (1998, 1999). */
 export const JUDGE_DETAIL_OFF_OP = 1997;
+
+/** The choices of beatoraja's Judge Detail as it names them: nothing, EARLY / LATE, and the milliseconds. */
+export const JUDGE_DETAIL_LABELS: readonly string[] = ['Off', 'EARLY/LATE', '+-ms'];
 
 /**
  * The options beatoraja adds to a play skin that the player picks as the skin's own. The other three follow the play
@@ -75,6 +70,6 @@ export const JUDGE_DETAIL_OFF_OP = 1997;
  */
 export function listPlayCustomOptions(options: readonly LR2BuiltInPlayOption[]): LR2CustomOption[] {
   return options.includes('judgeDetail')
-    ? [{ name: 'Judge Detail', defaultOp: JUDGE_DETAIL_OFF_OP, numChoices: 3 }]
+    ? [{ name: 'Judge Detail', defaultOp: JUDGE_DETAIL_OFF_OP, numChoices: JUDGE_DETAIL_LABELS.length }]
     : [];
 }

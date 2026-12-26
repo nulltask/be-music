@@ -13,7 +13,6 @@ import {
 import type {
   LR2BuiltInPlayOption,
   LR2CharacterElement,
-  LR2CustomOffset,
   LR2DialectElements,
   LR2GuideLineElement,
   LR2ImageSetElement,
@@ -24,7 +23,7 @@ import { imageRectOf, placementOf, slotElements } from './elements.ts';
 import { appendDestinationKeyframe, parseBarGraphMuki, parseSliderMuki, parseSource, toNumber } from './fields.ts';
 import { indexedSlot } from './parse-context.ts';
 import type { IndexedSlot, ParseContext, SourceRect } from './parse-context.ts';
-import type { LR2DestinationRect } from './types.ts';
+import type { LR2CustomOffset, LR2DestinationRect } from './types.ts';
 
 interface ImageSetEntry {
   cells: (SourceRect | undefined)[];
