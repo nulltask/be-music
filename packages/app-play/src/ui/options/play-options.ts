@@ -73,7 +73,7 @@ function buildJudgeRulesetRows(this: OptionsDialog): void {
     selectBinding(this.place('judgeRuleset'), this.guiState, 'judgeRuleset', 'Judgment windows', {
       LR2: 'lr2',
       beatoraja: 'beatoraja',
-      '????': '____',
+      'DX Mode': 'dx',
       plugout: 'plugout',
     }).on('change', () => {
       this.refreshRulesetChoices();
@@ -389,7 +389,7 @@ function buildAssistRows(this: OptionsDialog): void {
         this.setPlayOptions({ guideSE: value });
       }),
   );
-  // The PC edition's ANY KEY (#751), offered with the `____` judge rules (`refreshRulesetChoices`); saves no record.
+  // The PC edition's ANY KEY (#751), offered with the `dx` judge rules (`refreshRulesetChoices`); saves no record.
   this.anyKeyController = trackPlayOption(
     this.place('anyKey').addBinding(this.guiState, 'anyKey', { label: 'ANY KEY (PC)' }),
   );

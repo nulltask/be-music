@@ -4,7 +4,7 @@
 
 LRX 譜面は plugout4 -ARCADE EDITION- のものです（[ADR 0043](./0043-lrx-charts.ja.md)）。その判定は、ruleset が受け持つすべての面で LR2 とも beatoraja とも違います。判定幅はランクごとに固定です。ロングノーツの終点は離す操作で、独自の規則があります。ゲージは 8 種類あり、うち 4 種類は EX 版です。さらに持ち越しとライフ数のあるコースゲージがあります。スコアは 100,000 点満点で、ランプは PERFECT までです。`lr2` の下で `#RANK` と絶対値の TOTAL として読めば LRX 譜面は遊べますが、plugout の遊び方にはなりません。
 
-Be-Music は `lr2`、`beatoraja`、`____` に並ぶ 4 つ目の判定 ruleset として `plugout`（リビジョン `plugout/0`）を加えます。規則は `plugout4.exe` から読み取り、[`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts) にアドレス付きで記しています。ほかの ruleset と同じくどの譜面でも遊べ、BMS や bmson でも選べます。ライブのエンジンとリプレイのシミュレーターは同じ表を使い、Scoreboard はほかの 3 つと同じくすべてのプレイをこの ruleset でもシミュレートします。
+Be-Music は `lr2`、`beatoraja`、`dx` に並ぶ 4 つ目の判定 ruleset として `plugout`（リビジョン `plugout/0`）を加えます。規則は `plugout4.exe` から読み取り、[`plugout.ts`](../../packages/player-engine/src/ruleset/plugout.ts) にアドレス付きで記しています。ほかの ruleset と同じくどの譜面でも遊べ、BMS や bmson でも選べます。ライブのエンジンとリプレイのシミュレーターは同じ表を使い、Scoreboard はほかの 3 つと同じくすべてのプレイをこの ruleset でもシミュレートします。
 
 ## ruleset が持つもの
 
@@ -15,7 +15,7 @@ Be-Music は `lr2`、`beatoraja`、`____` に並ぶ 4 つ目の判定 ruleset �
 - **TOTAL**：譜面に書かれた TOTAL は絶対値です。ないときは LR2 のノーツ数の曲線から ×0.8 を除き、整数に切り捨てた値です。bmson の `total` はほかの ruleset と同じく、その値に対する割合です。
 - **スコア**：`100000·PG/n + 50000·GR/n + 25000·GD/n`。各項を整数で割ります。EX-SCORE も並べて持ちます。
 - **ランプ**（0x43a7d0。全ノーツを判定した後の最終ゲージで決まる）：ゲージの種類から NORMAL、EASY、HARD。HAZARD でのクリアは FULL COMBO、EX-HAZARD でのクリアは PERFECT です。フルコンボは PERFECT が上限で、PERFECT には空 POOR がないことも必要です。MAX はありません。
-- **地雷**：plugout にはないため、`____` と同じく LR2 の方針を取り入れます。
+- **地雷**：plugout にはないため、`dx` と同じく LR2 の方針を取り入れます。
 - **0 になった生存ゲージ**は 0 のままです。0 から始まる判定ではゲージを 0 に戻すので（0x43a4f1）、回復しません。単曲ではプレイを止めるものがありません。単曲のゲージの経路はイベントを起こさず（コースのゲージの経路は起こす。0x43a41f、0x43a4ba）、譜面は最後まで進み、最終ゲージで失敗になります。このため plugout のゲージで遊ぶ単曲は、ゲージオートシフトの方針にかかわらず最後まで続けます（`resolveGaugeEndOnFailure`）。コースのステージは方針に従います。
 - **レーンの先頭のチェインノーツ**は判定します。レーンの判定カーソルはそのノーツから始まりますが（0x43c000）、ノーツ数はチェインノーツを数えません（0x43c071）。この ruleset は判定したうえで数えず（`ReplayNote.uncounted`）、ほかの ruleset は数えます。
 - **DJ LEVEL**：plugout のランク文字（AAA、AA、A …）は、DJ LEVEL と同じく EX スコアの 9 分の 1 刻みです（0x43a770）。

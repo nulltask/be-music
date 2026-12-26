@@ -208,7 +208,7 @@ flowchart TD
     stop --> result[close の時間のあと結果へ]
   ```
 
-- `resolveClearLamp`（`@be-music/player-engine/ruleset`）がクリアランプの唯一の規則です。どのリザルトもこれでプレイのランプを決めます。LR2 / 既定のリザルト（LR2 のリザルトのランプの op 101-105 も、LR2 のランプで）、`beatorajaClearLampOp` を通した beatoraja のリザルトと選曲です。player はどの family のプレイもこれで記録し、スコアボードもこれで順位付けします。判定のルールセットのランプに合わせ、LR2 と 名前を言ってはいけないあのゲームではフルコンボが最上位（PERFECT・MAX なし）、LR2 では DEATH でのクリアを NORMAL にします。
+- `resolveClearLamp`（`@be-music/player-engine/ruleset`）がクリアランプの唯一の規則です。どのリザルトもこれでプレイのランプを決めます。LR2 / 既定のリザルト（LR2 のリザルトのランプの op 101-105 も、LR2 のランプで）、`beatorajaClearLampOp` を通した beatoraja のリザルトと選曲です。player はどの family のプレイもこれで記録し、スコアボードもこれで順位付けします。判定のルールセットのランプに合わせ、LR2 と DX Mode ではフルコンボが最上位（PERFECT・MAX なし）、LR2 では DEATH でのクリアを NORMAL にします。
 
 ## シーンセッションとファミリービュー
 

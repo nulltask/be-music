@@ -35,7 +35,7 @@ test('scroll REMOVE records selection without claiming a change on a constant ch
 });
 
 test('scroll REMOVE plays and records under every judge ruleset', async () => {
-  for (const ruleset of ['lr2', '____'] as const) {
+  for (const ruleset of ['lr2', 'dx'] as const) {
     const run = await runRecordedPlay(parseChart(variable, 'bms'), [], ruleset, { scrollModifier: 'REMOVE' });
     expect(run.replay.play).toMatchObject({
       judgeRuleset: ruleset,

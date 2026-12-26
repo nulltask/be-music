@@ -555,7 +555,7 @@ describe('resolveLR2SelectState sliders and buttons', () => {
     expect(resolveLR2SelectState({ options: { ...DEFAULT_PLAY_OPTIONS, battleMode: 'SP-TO-DP' } }).button(56)).toBe(3);
     // Another source's one-player BATTLE reads as LR2's nearest label (ADR 0019).
     expect(battle('beatoraja:BATTLE', LR2_OP.KEYS_7)).toBe('BATTLE');
-    expect(battle('____:BATTLE', LR2_OP.KEYS_14)).toBe('DISABLE');
+    expect(battle('dx:BATTLE', LR2_OP.KEYS_14)).toBe('DISABLE');
   });
 
   it('reads any source lane option by its bare name on the RANDOM buttons and labels', () => {

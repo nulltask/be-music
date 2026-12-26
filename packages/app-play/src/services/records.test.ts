@@ -145,7 +145,7 @@ describe('RecordsService record lookups', () => {
     ruleset.current = 'beatoraja';
     expect(service.lookupChartBestRecord(chartEntry)?.lamp).toBe('EX_HARD');
     expect(service.currentRulesetRecords().get(`sha256:${ABC_SHA256}`)?.lamp).toBe('EX_HARD');
-    ruleset.current = '____';
+    ruleset.current = 'dx';
     expect(service.lookupChartBestRecord(chartEntry)).toBeUndefined();
   });
 
@@ -280,7 +280,7 @@ describe('RecordsService records a result is compared with', () => {
 
   test("answers the chart's record under the play's own judge ruleset, writing and hashing nothing", async () => {
     const stored = stubStorage();
-    const service = records(library({ 'a.bms': 'abc' }), { current: '____' });
+    const service = records(library({ 'a.bms': 'abc' }), { current: 'dx' });
     const chartEntry = chart('a');
     expect(service.peekPlayRecord(chartEntry, 'lr2')).toBeUndefined();
     service.chartBestRecords.set('lr2:path:a.bms', { lamp: 'EASY' });
@@ -452,9 +452,9 @@ describe('RecordsService record latches', () => {
     });
     expect(service.chartBestRecords.has('lr2:path:c.bms')).toBe(false);
     // That-Which-Must-Not-Be-Named's BATTLE saves nothing.
-    service.activePlayRecordKey = '____:path:d.bms';
-    expect(service.recordActivePlay(PLAY, assisted({ battleMode: 'BATTLE', judgeRuleset: '____' }))).toBeUndefined();
-    expect(service.chartBestRecords.has('____:path:d.bms')).toBe(false);
+    service.activePlayRecordKey = 'dx:path:d.bms';
+    expect(service.recordActivePlay(PLAY, assisted({ battleMode: 'BATTLE', judgeRuleset: 'dx' }))).toBeUndefined();
+    expect(service.chartBestRecords.has('dx:path:d.bms')).toBe(false);
     // An assisted course stage writes nothing into its chart's record.
     service.activeStageRecordKey = 'lr2:path:e.bms';
     service.recordActiveCourseStage(PLAY, assisted({ autoScratch1P: true }));
@@ -542,7 +542,7 @@ describe('RecordsService player totals', () => {
     ['an AUTO play', { replay: { play: { mode: 'auto' } } }],
     [
       'a play that saves nothing',
-      { judgeRuleset: '____', replay: { play: { mode: 'manual', battleMode: 'BATTLE', judgeRuleset: '____' } } },
+      { judgeRuleset: 'dx', replay: { play: { mode: 'manual', battleMode: 'BATTLE', judgeRuleset: 'dx' } } },
     ],
   ])('leaves %s out', (_what, over) => {
     stubStorage();

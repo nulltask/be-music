@@ -77,7 +77,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
-        "judgeRuleset": "____",
+        "judgeRuleset": "dx",
         "endOnFailure": true
       },
       "results": {
@@ -118,8 +118,8 @@
         "djLevel": "C",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":5,"great":1,"good":0,"bad":0,"poor":3,"emptyPoor":0},
         "fast": 1,
         "slow": 0,
@@ -224,7 +224,7 @@
       "last": "4790.000 seconds=4.773333 beat=9.546667"
     },
     "host": [
-      "0.000 ruleset ____/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset dx/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -302,7 +302,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
-        "judgeRuleset": "____",
+        "judgeRuleset": "dx",
         "endOnFailure": true
       },
       "results": "(same as manual)"
@@ -390,7 +390,7 @@
       "last": "4783.333 seconds=4.766667 beat=9.533333"
     },
     "host": [
-      "0.000 ruleset ____/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset dx/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -443,7 +443,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
-        "judgeRuleset": "____",
+        "judgeRuleset": "dx",
         "endOnFailure": true
       },
       "results": {
@@ -484,8 +484,8 @@
         "djLevel": "AAA",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":10,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
@@ -570,7 +570,7 @@
       "last": "4783.333 seconds=4.766667 beat=9.533333"
     },
     "host": [
-      "0.000 ruleset ____/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset dx/0 note={\"judges\":[[-16667,16667],[-33333,33333],[-116667,116667],[-250000,250000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

@@ -46,7 +46,7 @@
 - KaleidBeat の `.bmd` 譜面の合成音 (`--soundfont`。[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音) を参照)
 - 構造化ログ出力 (`~/.be-music/logs/player.ndjson`, `--log-file` で上書き)
 - gameplay、TUI 描画、video BGA decode を分離する Node worker 構成
-- 記録したリプレイから LR2 / beatoraja / 名前を言ってはいけないあのゲームの結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
+- 記録したリプレイから LR2 / beatoraja / DX Mode の結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
 
 ## 使い方
 

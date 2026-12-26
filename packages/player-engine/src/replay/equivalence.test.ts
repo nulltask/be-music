@@ -82,7 +82,7 @@ function reversalScenarioChart(): BeMusicJSON {
   return json;
 }
 
-const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
 // Each test plays its own engine on wall-clock timers at 16x and shares no state, so they wait out their charts together.
 describe.concurrent('engine / simulator equivalence', () => {
@@ -377,7 +377,7 @@ describe.concurrent('engine / simulator equivalence', () => {
 
   // `#EXRANK` changes are recorded whatever ruleset the play ran under, so re-simulating a beatoraja or That-Which-Must-Not-Be-Named log under
   // LR2 uses the windows an LR2 play of the same inputs used.
-  test.each(['beatoraja', '____'] as const)(
+  test.each(['beatoraja', 'dx'] as const)(
     'a %s log re-simulates under lr2 with the #EXRANK changes',
     async (ruleset) => {
       const json = chart([
@@ -1251,7 +1251,7 @@ for (const longNoteModifier of ['LEGACY', 'REMOVE'] as const) {
 test('A-SCR & LEGACY NOTE retains both operations in the recorded effective setup', async () => {
   const json = longNoteChart(2);
   json.events = json.events.filter((event) => event.channel === '11').map((event) => ({ ...event, channel: '16' }));
-  const run = await runRecordedPlay(json, [], '____', {
+  const run = await runRecordedPlay(json, [], 'dx', {
     longNoteModifier: 'LEGACY',
     autoScratch1P: true,
     autoScratch2P: true,
@@ -1259,7 +1259,7 @@ test('A-SCR & LEGACY NOTE retains both operations in the recorded effective setu
   expect(run.replay.play).toMatchObject({ longNoteModifier: 'LEGACY', autoScratch1P: true, autoScratch2P: true });
   expect(run.replay.chart.notes).toEqual([expect.objectContaining({ type: 'normal', channel: '16' })]);
   expect(run.replay.results!.native!.judge).toMatchObject({ pgreat: 1, poor: 0 });
-  expect(simulateReplay(run.replay, { ruleset: '____' }).judge).toEqual(run.replay.results!.native!.judge);
+  expect(simulateReplay(run.replay, { ruleset: 'dx' }).judge).toEqual(run.replay.results!.native!.judge);
 });
 
 for (const judgeAlgorithm of ['combo', 'duration', 'lowest'] as const) {

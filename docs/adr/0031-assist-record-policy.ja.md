@@ -13,7 +13,7 @@
 **2 段階、判定は 1 つ。** `@be-music/player-engine/records` の `classifyReplayAssists` が、リプレイに記録したオプションと譜面の事実から該当するものを集めます。それぞれをオプションの参照元で `light`・`assist`・`no-save` に区分し、プレイは最も重い区分になります。続いて `resolveRecordPolicy` が判定ルールごとに別々の出力を返します。記録を残すか、スコアの項目を更新するか、ランプの規則（上限か置き換えか）、記録の枠、コースでの扱い、Scoreboard での置き場所、リプレイを残すかです。この判定はランタイムに依存せず決定的で、記録した値だけを読みます。ローカルの記録、リザルトのランプ、コースの記録、Scoreboard への送信と再シミュレーションはすべてこれを呼びます。オプションごとの表は[プレイオプション](../play-options.ja.md#アシストと記録の方針)にあります。
 
 - 2 つの参照元が定義する素の値は、ADR 0019 の読み方どおりプレイした判定ルールのものです。譜面の内容で変わる beatoraja の規則は、記録した変更数と BPM の範囲を使います。
-- `light` と `assist` はどの判定ルールでもランプだけを残します。LR2 は EASY まで、beatoraja はクリアを LIGHT ASSIST EASY か ASSIST EASY に、`____` は ASSIST EASY（AC の ASSIST CLEAR）に置き換えます。`no-save` は何も残しません。アシストを受けたステージがあるコースは、コースの記録を残しません。
+- `light` と `assist` はどの判定ルールでもランプだけを残します。LR2 は EASY まで、beatoraja はクリアを LIGHT ASSIST EASY か ASSIST EASY に、`dx` は ASSIST EASY（AC の ASSIST CLEAR）に置き換えます。`no-save` は何も残しません。アシストを受けたステージがあるコースは、コースの記録を残しません。
 - Scoreboard にはこれまでどおり AUTO とリプレイの再生以外のすべてのプレイが届きます。`light` と `assist` はアシストありのランキングに載り、`no-save` のプレイとアシストを受けたコースはランキング対象外として保存します。
 
 **保存するランプの番号は追加専用。** LIGHT ASSIST EASY はランプの順序どおり、`CLEAR_LAMPS` の ASSIST EASY と EASY の間に入ります。保存する番号は MAX の後の 10 で、0〜9 はそれぞれのランプのままです。`clearLampRank` は保存する番号を返し、これはもう順序ではありません。比較には `compareClearLamps` と `compareClearLampRanks` を使い、ランプを並べる SQL は番号 10 を 2 と 3 の間の並べ替えキーに対応させます。beatoraja の ASSIST EASY ゲージでのクリアは、beatoraja の `ClearType` がゲージ 0 を対応させているとおり LIGHT ASSIST EASY になります。

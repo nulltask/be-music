@@ -180,7 +180,7 @@ export function resolveRandomModes(ruleset: RulesetId, duplicatedBattle1P = fals
 /**
  * Whether `mode` is one of {@link resolveRandomModes}'s choices, a bare colliding name (S-RANDOM, CONVERGE) that stored
  * settings and replays from before ADR 0019 hold, read as the judge ruleset's own, or a value since merged into one
- * (`lr2:RANDOM` is RANDOM, `____:S-RANDOM` is `lr2:S-RANDOM`; `canonicalOptionValue` reads it).
+ * (`lr2:RANDOM` is RANDOM, `dx:S-RANDOM` is `lr2:S-RANDOM`; `canonicalOptionValue` reads it).
  */
 export function isRandomModeChoice(mode: unknown, duplicatedBattle1P = false): mode is RandomMode {
   if (typeof mode !== 'string') return false;
@@ -405,7 +405,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
     'SP-TO-DP-CORRECTED',
     'D-BATTLE',
     'beatoraja:BATTLE',
-    '____:BATTLE',
+    'dx:BATTLE',
     'BATTLE-AS',
     'TWO-PLAYER',
   ],

@@ -31,7 +31,7 @@ describe('playResultFromPlayState', () => {
     const facts = { chart: chartEntry, score: { ...score, perfect: 2, great: 1, total: 4 }, seconds: 90, replay };
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'beatoraja' }).lamp).toBe('LIGHT_ASSIST_EASY');
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'lr2' }).lamp).toBe('EASY');
-    expect(playResultFromPlayState(state, { ...facts, judgeRuleset: '____' }).lamp).toBe('ASSIST_EASY');
+    expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'dx' }).lamp).toBe('ASSIST_EASY');
     // A course stage keeps the course's rules; its lamp is the gauge's.
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'beatoraja', run: 'stage' }).lamp).toBe('NORMAL');
   });

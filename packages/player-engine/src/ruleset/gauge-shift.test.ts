@@ -22,14 +22,14 @@ describe('resolveGaugeShiftLadder', () => {
       'EX-HARD',
       'HAZARD',
     ]);
-    expect(resolveGaugeShiftLadder('____')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+    expect(resolveGaugeShiftLadder('dx')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
   });
 
   test('a course shifts along the ruleset’s course gauges', () => {
     expect(resolveGaugeShiftLadder('lr2', 'grade')).toEqual(['GRADE', 'GRADE-HARD', 'GRADE-DEATH']);
     expect(resolveGaugeShiftLadder('lr2', 'expert')).toEqual(['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH']);
     expect(resolveGaugeShiftLadder('lr2', 'nonstop')).toEqual(resolveGaugeShiftLadder('lr2', 'expert'));
-    for (const ruleset of ['beatoraja', '____'] as const)
+    for (const ruleset of ['beatoraja', 'dx'] as const)
       expect(resolveGaugeShiftLadder(ruleset, 'grade')).toEqual(['CLASS', 'EXCLASS', 'EXHARDCLASS']);
   });
 });
@@ -39,8 +39,8 @@ describe('resolveGaugeShiftBottomIndex', () => {
     expect(resolveGaugeShiftBottomIndex('beatoraja', 'ASSIST-EASY')).toBe(0);
     expect(resolveGaugeShiftBottomIndex('beatoraja', 'EASY')).toBe(1);
     expect(resolveGaugeShiftBottomIndex('beatoraja', 'GROOVE')).toBe(2);
-    expect(resolveGaugeShiftBottomIndex('____', 'ASSIST-EASY')).toBe(0);
-    expect(resolveGaugeShiftBottomIndex('____', 'GROOVE')).toBe(2);
+    expect(resolveGaugeShiftBottomIndex('dx', 'ASSIST-EASY')).toBe(0);
+    expect(resolveGaugeShiftBottomIndex('dx', 'GROOVE')).toBe(2);
     expect(resolveGaugeShiftBottomIndex('beatoraja', undefined)).toBe(0);
   });
 
@@ -51,7 +51,7 @@ describe('resolveGaugeShiftBottomIndex', () => {
   });
 
   test('a course starts from its gentlest course gauge whatever the pick', () => {
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
       expect(resolveGaugeShiftBottomIndex(ruleset, 'GROOVE', 'grade')).toBe(0);
   });
 });
@@ -59,7 +59,7 @@ describe('resolveGaugeShiftBottomIndex', () => {
 test('SURVIVAL TO GROOVE falls back to each ruleset’s default recovery gauge', () => {
   expect(resolveGaugeShiftFallbackId('lr2')).toBe('GROOVE');
   expect(resolveGaugeShiftFallbackId('beatoraja')).toBe('NORMAL');
-  expect(resolveGaugeShiftFallbackId('____')).toBe('NORMAL');
+  expect(resolveGaugeShiftFallbackId('dx')).toBe('NORMAL');
 });
 
 describe('resolveRuleset with gauge auto-shift under every ruleset (#933)', () => {
@@ -68,13 +68,7 @@ describe('resolveRuleset with gauge auto-shift under every ruleset (#933)', () =
 
   test('BEST CLEAR runs the ruleset’s whole ladder in parallel', () => {
     expect(ids('lr2', { gaugeAutoShift: 'BEST_CLEAR' })).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH']);
-    expect(ids('____', { gaugeAutoShift: 'BEST_CLEAR' })).toEqual([
-      'ASSISTED-EASY',
-      'EASY',
-      'NORMAL',
-      'HARD',
-      'EX-HARD',
-    ]);
+    expect(ids('dx', { gaugeAutoShift: 'BEST_CLEAR' })).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
     const lr2 = resolveRuleset(facts, 'lr2', { gaugeAutoShift: 'BEST_CLEAR', bottomShiftableGauge: 'GROOVE' });
     expect(lr2.gaugeBank).toMatchObject({ bottomIndex: 1 });
     expect(lr2.gaugeBank?.upperExclusive).toBeUndefined();
@@ -85,7 +79,7 @@ describe('resolveRuleset with gauge auto-shift under every ruleset (#933)', () =
   test('SELECT TO UNDER stops at the picked gauge', () => {
     const lr2 = resolveRuleset(facts, 'lr2', { selectedGauge: 'HARD', gaugeAutoShift: 'SELECT_TO_UNDER' });
     expect(lr2.gaugeBank?.upperExclusive).toBe(3);
-    const ac = resolveRuleset(facts, '____', { selectedGauge: 'EX-HARD', gaugeAutoShift: 'SELECT_TO_UNDER' });
+    const ac = resolveRuleset(facts, 'dx', { selectedGauge: 'EX-HARD', gaugeAutoShift: 'SELECT_TO_UNDER' });
     expect(ac.gaugeBank?.upperExclusive).toBe(5);
   });
 
@@ -105,7 +99,7 @@ describe('resolveRuleset with gauge auto-shift under every ruleset (#933)', () =
       ['GRADE-DEATH', 0],
     ]);
     expect(config.gaugeBank?.bottomIndex).toBe(0);
-    const ac = resolveRuleset(facts, '____', {
+    const ac = resolveRuleset(facts, 'dx', {
       selectedGauge: 'HARD',
       gaugeAutoShift: 'SELECT_TO_UNDER',
       course: { kind: 'grade', initialGauges: { CLASS: 90, EXCLASS: 50 } },
@@ -118,11 +112,11 @@ describe('resolveRuleset with gauge auto-shift under every ruleset (#933)', () =
   test('SURVIVAL TO GROOVE falls back from a survival gauge to the ruleset’s recovery gauge', () => {
     const lr2 = resolveRuleset(facts, 'lr2', { selectedGauge: 'HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
     expect(lr2.gaugeFallback).toEqual(resolveRuleset(facts, 'lr2').gauge);
-    const ac = resolveRuleset(facts, '____', { selectedGauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
-    expect(ac.gaugeFallback).toEqual(resolveRuleset(facts, '____').gauge);
+    const ac = resolveRuleset(facts, 'dx', { selectedGauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
+    expect(ac.gaugeFallback).toEqual(resolveRuleset(facts, 'dx').gauge);
     // AC's EASY can reach 0 without being a survival gauge; it never falls back.
     expect(
-      resolveRuleset(facts, '____', { selectedGauge: 'EASY', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' }).gaugeFallback,
+      resolveRuleset(facts, 'dx', { selectedGauge: 'EASY', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' }).gaugeFallback,
     ).toBeUndefined();
   });
 });

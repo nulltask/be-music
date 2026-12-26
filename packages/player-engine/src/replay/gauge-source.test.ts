@@ -62,14 +62,14 @@ function makeReplay(
 
 describe('parsing', () => {
   test('a replay keeps a qualified gauge for either player', () => {
-    const replay = makeReplay({ gauge: 'lr2:HARD', gauge2P: '____:EASY', judgeRuleset: 'beatoraja' });
+    const replay = makeReplay({ gauge: 'lr2:HARD', gauge2P: 'dx:EASY', judgeRuleset: 'beatoraja' });
     const parsed = parseReplay(JSON.parse(JSON.stringify(replay)));
     expect(parsed.play.gauge).toBe('lr2:HARD');
-    expect(parsed.play.gauge2P).toBe('____:EASY');
+    expect(parsed.play.gauge2P).toBe('dx:EASY');
   });
 
   test('a gauge its source does not define is refused', () => {
-    for (const gauge of ['lr2:EX-HARD', 'beatoraja:P-ATTACK', '____:DEATH', 'other:HARD']) {
+    for (const gauge of ['lr2:EX-HARD', 'beatoraja:P-ATTACK', 'dx:DEATH', 'other:HARD']) {
       const raw = JSON.parse(JSON.stringify(makeReplay()));
       raw.play.gauge = gauge;
       expect(() => parseReplay(raw), gauge).toThrow(/play\.gauge/);
@@ -91,7 +91,7 @@ describe('re-judging', () => {
   test('a qualified gauge is its source’s under every ruleset, where the bare one is not simulated', () => {
     const bare = makeReplay({ gauge: 'P-ATTACK', judgeRuleset: 'lr2' });
     const qualified = makeReplay({ gauge: 'lr2:P-ATTACK', judgeRuleset: 'lr2' });
-    for (const ruleset of ['beatoraja', '____'] as const) {
+    for (const ruleset of ['beatoraja', 'dx'] as const) {
       expect(findReplayNotSimulatedReason(bare, ruleset)).toBe('gauge');
       expect(findReplayNotSimulatedReason(qualified, ruleset)).toBeUndefined();
       const outcome = rejudgeReplay(qualified, { ruleset });
@@ -130,7 +130,7 @@ describe('re-judging', () => {
     expect(resolveRulesetResultLamp({ ...hazard, judge: { ...hazard.judge, pgreat: 9, bad: 1 } }, 'lr2')).toBe(
       'FULL_COMBO',
     );
-    const hard = simulateReplay(makeReplay({ gauge: '____:HARD' }), { ruleset: 'lr2' });
+    const hard = simulateReplay(makeReplay({ gauge: 'dx:HARD' }), { ruleset: 'lr2' });
     expect(resolveRulesetResultLamp({ ...hard, judge: { ...hard.judge, pgreat: 9, bad: 1 } }, 'lr2')).toBe('HARD');
   });
 
@@ -159,7 +159,7 @@ describe('courses', () => {
 
   test('each stage carries the source’s course gauge into the next, under every ruleset', () => {
     const course = makeCourse([stage('lr2:GROOVE', 9), stage('lr2:GROOVE', 10)]);
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const outcome = rejudgeCourseReplay(course, { ruleset });
       expect(outcome.status, ruleset).toBe('simulated');
       if (outcome.status !== 'simulated') continue;

@@ -121,8 +121,8 @@ export function playResultFromCourseRun(
       ? (lastStage.replay.play.judgeRuleset ?? 'lr2')
       : result.ruleset.startsWith('beatoraja')
         ? 'beatoraja'
-        : result.ruleset.startsWith('____')
-          ? '____'
+        : result.ruleset.startsWith('dx')
+          ? 'dx'
           : result.ruleset.startsWith('plugout')
             ? 'plugout'
             : 'lr2';

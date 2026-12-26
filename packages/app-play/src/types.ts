@@ -242,7 +242,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   scoreboardSubmitRule: ScoreboardSubmitRule;
   /**
-   * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / That-Which-Must-Not-Be-Named.
+   * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / DX Mode.
    * It owns every judge rule: the windows, note selection, empty POOR, how a long note is judged (never which kind it is), the gauge and the score.
    * Latched at song start (the Play options folder is disabled during a play) and recorded into the replay.
    */
@@ -376,7 +376,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   autoScratch2P: boolean;
   /**
    * ANY KEY (That-Which-Must-Not-Be-Named PC, #751) for the next play: each press takes the nearest note on any lane.
-   * Offered with the `____` judge rules only; a play with it saves no record.
+   * Offered with the `dx` judge rules only; a play with it saves no record.
    */
   anyKey: boolean;
   /** The player's own lane keys over the defaults (Options → Keys, `lane-keys.ts`); read as each play starts. */

@@ -151,18 +151,18 @@ function alternatingKey(side: PlaySide, laneCode: string, slot: number, channel?
 }
 
 /** That-Which-Must-Not-Be-Named keys of one side: `x1..x5`, then `x8` / `x9` as keys 6 / 7 for the 7-key layouts. */
-function ____Keys(side: PlaySide, keys: 5 | 7): PlayLane[] {
+function dxKeys(side: PlaySide, keys: 5 | 7): PlayLane[] {
   const codes = keys === 7 ? '1234589' : '12345';
   return Array.from(codes, (code, index) => alternatingKey(side, code, index + 1));
 }
 
 /** One That-Which-Must-Not-Be-Named side, in drawing order: the scratch (`x6`) on the outer edge. */
-function ____Side(side: PlaySide, keys: 5 | 7): PlayLane[] {
+function dxSide(side: PlaySide, keys: 5 | 7): PlayLane[] {
   const scratch = lane(side, '6', 'scratch', 0);
-  return side === '1P' ? [scratch, ...____Keys(side, keys)] : [...____Keys(side, keys), scratch];
+  return side === '1P' ? [scratch, ...dxKeys(side, keys)] : [...dxKeys(side, keys), scratch];
 }
 
-const _____FREE_ZONES: Record<PlaySide, PlayFreeZone> = {
+const DX_FREE_ZONES: Record<PlaySide, PlayFreeZone> = {
   '1P': { channel: '17', scratch: '16' },
   '2P': { channel: '27', scratch: '26' },
 };
@@ -188,16 +188,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
     id: '5',
     variant: '5',
     label: '5 KEY SP',
-    lanes: ____Side('1P', 5),
-    freeZones: [_____FREE_ZONES['1P']],
+    lanes: dxSide('1P', 5),
+    freeZones: [DX_FREE_ZONES['1P']],
     bmsonModeHint: 'beat-5k',
   },
   '7': {
     id: '7',
     variant: '7',
     label: '7 KEY SP',
-    lanes: ____Side('1P', 7),
-    freeZones: [_____FREE_ZONES['1P']],
+    lanes: dxSide('1P', 7),
+    freeZones: [DX_FREE_ZONES['1P']],
     bmsonModeHint: 'beat-7k',
   },
   '9-pms': {
@@ -223,16 +223,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
     id: '10',
     variant: '10',
     label: '5 KEY DP',
-    lanes: [...____Side('1P', 5), ...____Side('2P', 5)],
-    freeZones: [_____FREE_ZONES['1P'], _____FREE_ZONES['2P']],
+    lanes: [...dxSide('1P', 5), ...dxSide('2P', 5)],
+    freeZones: [DX_FREE_ZONES['1P'], DX_FREE_ZONES['2P']],
     bmsonModeHint: 'beat-10k',
   },
   '14': {
     id: '14',
     variant: '14',
     label: '14 KEY DP',
-    lanes: [...____Side('1P', 7), ...____Side('2P', 7)],
-    freeZones: [_____FREE_ZONES['1P'], _____FREE_ZONES['2P']],
+    lanes: [...dxSide('1P', 7), ...dxSide('2P', 7)],
+    freeZones: [DX_FREE_ZONES['1P'], DX_FREE_ZONES['2P']],
     bmsonModeHint: 'beat-14k',
   },
   '24': {

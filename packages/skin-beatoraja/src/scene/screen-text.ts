@@ -40,7 +40,7 @@ function sortName(sort: BrowseSort): string {
 const RULESET_NAMES: Readonly<Record<string, string>> = {
   lr2: 'Lunatic Rave 2',
   beatoraja: 'beatoraja',
-  ____: 'That-Which-Must-Not-Be-Named',
+  dx: 'DX Mode',
   plugout: 'plugout',
 };
 

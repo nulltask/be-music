@@ -34,7 +34,7 @@ describe('rulesetRecordKey / rulesetRecords', () => {
 
   it('reads the ruleset back, and keys an LR2 separate lamp beside the ordinary record', () => {
     expect(recordKeyRuleset('lr2:sha256:abc')).toBe('lr2');
-    expect(recordKeyRuleset('____:path:a.bms')).toBe('____');
+    expect(recordKeyRuleset('dx:path:a.bms')).toBe('dx');
     expect(recordKeyRuleset('plugout:sha256:abc')).toBe('plugout');
     expect(recordKeyRuleset('sha256:abc')).toBeUndefined();
     expect(slotRecordKey('lr2:sha256:abc', 'main')).toBe('lr2:sha256:abc');
@@ -57,7 +57,7 @@ describe('rulesetRecordKey / rulesetRecords', () => {
     ]);
     expect(rulesetRecords(records, 'lr2').get('sha256:abc')?.lamp).toBe('FULL_COMBO');
     expect(rulesetRecords(records, 'beatoraja').get('sha256:abc')?.lamp).toBe('MAX');
-    expect(rulesetRecords(records, '____').get('sha256:abc')).toBeUndefined();
+    expect(rulesetRecords(records, 'dx').get('sha256:abc')).toBeUndefined();
   });
 });
 
@@ -66,7 +66,7 @@ describe('parseChartBestRecords / serializeChartBestRecords', () => {
     const records = new Map([
       ['lr2:sha256:abc', { lamp: 'FULL_COMBO' as const, exScore: 900, maxCombo: 450, missCount: 0, playCount: 2 }],
       ['beatoraja:sha256:abc', { lamp: 'MAX' as const, exScore: 910, playCount: 1 }],
-      ['____:path:x.bms', { lamp: 'FAILED' as const, playCount: 1 }],
+      ['dx:path:x.bms', { lamp: 'FAILED' as const, playCount: 1 }],
       ['plugout:sha256:abc', { lamp: 'PERFECT' as const, exScore: 880, playCount: 3 }],
     ]);
     expect(JSON.parse(serializeChartBestRecords(records)).version).toBe(0);
@@ -145,7 +145,7 @@ describe('playRecordKey', () => {
   it('records a played chart under its hash and the judge ruleset it ran under', () => {
     expect(playRecordKey(chartEntry, 'abc', played)).toBe('lr2:sha256:abc');
     expect(playRecordKey(chartEntry, undefined, played)).toBe('lr2:path:Songs/a/main.bms');
-    expect(playRecordKey(chartEntry, 'abc', { ...played, judgeRuleset: '____' })).toBe('____:sha256:abc');
+    expect(playRecordKey(chartEntry, 'abc', { ...played, judgeRuleset: 'dx' })).toBe('dx:sha256:abc');
   });
 
   it('leaves the records alone for auto play, a replay, a course stage and another tempo', () => {

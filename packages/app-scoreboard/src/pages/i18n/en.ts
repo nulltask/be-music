@@ -1,7 +1,7 @@
 /**
  * The Scoreboard pages' English text: the reference catalog. Every other language (ja.ts) has the same shape, so a
  * missing or extra entry fails the type check. Game terms players use as they are — lamp names (CLEAR), judgments
- * (PGREAT), DJ LEVEL, ruleset names (LR2 / beatoraja / That-Which-Must-Not-Be-Named) — stay out of the catalog and are never translated.
+ * (PGREAT), DJ LEVEL, ruleset names (LR2 / beatoraja / DX Mode) — stay out of the catalog and are never translated.
  */
 
 const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
@@ -92,10 +92,10 @@ export const en = {
     notes: {
       lr2: 'LR2’s judgment windows, gauges and lamps',
       beatoraja: 'beatoraja’s, with the PERFECT and MAX lamps',
-      ____: 'That-Which-Must-Not-Be-Named’s, with charge notes',
+      dx: 'That-Which-Must-Not-Be-Named’s, with charge notes',
     },
     meaning:
-      'The Be-Music engine scores each replay under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. The ruleset determines how the score is calculated, regardless of which app you used.',
+      'The Be-Music engine scores each replay under LR2, beatoraja and DX Mode rules. The ruleset determines how the score is calculated, regardless of which app you used.',
     playedWith: (name: string) => `played with ${name}`,
     playedWithTitle: 'The ruleset used during play',
   },
@@ -504,7 +504,7 @@ export const en = {
     eachSet: 'each set of rules',
     rulesLabel: 'the rule sets',
     rulesHelp:
-      'Every play is scored under LR2, beatoraja and That-Which-Must-Not-Be-Named rules. “Selected” shows the ruleset used to display the result. “Played with” shows the ruleset used during play.',
+      'Every play is scored under LR2, beatoraja and DX Mode rules. “Selected” shows the ruleset used to display the result. “Played with” shows the ruleset used during play.',
     selected: 'selected',
     playedWith: 'played with',
     combo: 'Combo',
@@ -545,7 +545,7 @@ export const en = {
       'course-stage':
         'This stage counts toward the course result only. The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
       'no-save':
-        'It used an option whose original game saves no data from the play (such as BATTLE under That-Which-Must-Not-Be-Named rules, or PRACTICE). The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
+        'It used an option whose original game saves no data from the play (such as BATTLE (DX Mode) or PRACTICE). The Scoreboard saves the play but excludes it from rankings, personal bests and all lists.',
     },
     visibility: 'Visibility',
     visibilityShownLead:
@@ -585,13 +585,13 @@ export const en = {
   },
   lampMeanings: {
     1: 'Did not clear.',
-    2: 'Cleared with an ASSIST option (beatoraja) or on the ASSISTED EASY gauge (That-Which-Must-Not-Be-Named), or with ASSIST EASY before LIGHT ASSIST EASY became a separate lamp.',
+    2: 'Cleared with an ASSIST option (beatoraja) or on the ASSISTED EASY gauge (DX Mode), or with ASSIST EASY before LIGHT ASSIST EASY became a separate lamp.',
     10: 'Cleared on the ASSIST EASY gauge, or with a LIGHT ASSIST option (beatoraja).',
     3: 'Cleared on the EASY gauge.',
     4: 'Cleared on GROOVE / NORMAL, or on DEATH or DEATH corrected under LR2 rules.',
     5: 'Cleared on the HARD gauge.',
     6: 'Cleared on EX-HARD.',
-    7: 'No BAD and no missed POOR (empty POORs do not count), or a beatoraja HAZARD gauge clear. The top lamp under LR2 and That-Which-Must-Not-Be-Named.',
+    7: 'No BAD and no missed POOR (empty POORs do not count), or a beatoraja HAZARD gauge clear. The top lamp under LR2 and DX Mode.',
     8: 'A full combo without a GOOD (beatoraja).',
     9: 'Every note a PGREAT (beatoraja).',
     none: 'Not played.',

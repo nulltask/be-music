@@ -49,7 +49,7 @@ describe('replay-cli', () => {
   test('parseReplayCLIArgs: defaults to all rulesets and collects files', () => {
     const args = parseReplayCLIArgs(['a.bmplay.json', 'b.bmplay.json']);
     expect(args.files).toEqual(['a.bmplay.json', 'b.bmplay.json']);
-    expect(args.rulesets).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(args.rulesets).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
     expect(args.json).toBe(false);
     expect(args.help).toBe(false);
     expect(args.gauge).toBeUndefined();
@@ -58,13 +58,13 @@ describe('replay-cli', () => {
 
   test('parseReplayCLIArgs: parses ruleset list, gauge, algorithm, and flags', () => {
     const args = parseReplayCLIArgs([
-      '--ruleset=lr2,____',
+      '--ruleset=lr2,dx',
       '--gauge=hard',
       '--algorithm=lowest',
       '--json',
       'file.bmplay.json',
     ]);
-    expect(args.rulesets).toEqual(['lr2', '____']);
+    expect(args.rulesets).toEqual(['lr2', 'dx']);
     expect(args.gauge).toBe('HARD');
     expect(args.judgeAlgorithm).toBe('lowest');
     expect(args.json).toBe(true);
@@ -72,7 +72,7 @@ describe('replay-cli', () => {
   });
 
   test('parseReplayCLIArgs: --ruleset=all restores every simulator', () => {
-    expect(parseReplayCLIArgs(['--ruleset=all']).rulesets).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(parseReplayCLIArgs(['--ruleset=all']).rulesets).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
   });
 
   test('parseReplayCLIArgs: rejects unknown rulesets, algorithms, and options', () => {
@@ -98,9 +98,9 @@ describe('replay-cli', () => {
     const report = buildReplayReport('file.bmplay.json', makeReplay(), [
       { label: 'lr2/0', result: makeResult() },
       {
-        label: '____/0',
+        label: 'dx/0',
         result: makeResult({
-          ruleset: '____/0',
+          ruleset: 'dx/0',
           score: undefined,
           djLevel: 'A',
           gauge: { type: 'HARD', final: 0, cleared: false, failedMidPlay: true },
@@ -118,10 +118,10 @@ describe('replay-cli', () => {
     expect(lr2Line).toContain('85.00%');
     expect(lr2Line).toContain('170000');
     expect(lr2Line).toContain('84.0% GROOVE CLEAR');
-    const ____Line = lines.find((line) => line.startsWith('????/0'));
-    expect(____Line).toContain('0.0% HARD FAILED(0%)');
+    const dxLine = lines.find((line) => line.startsWith('DX Mode/0'));
+    expect(dxLine).toContain('0.0% HARD FAILED(0%)');
     // No money score for That-Which-Must-Not-Be-Named.
-    expect(____Line).toContain(' - ');
+    expect(dxLine).toContain(' - ');
   });
 
   test('buildReplayReport: marks truncated results and rulesets the replay is not simulated under', () => {

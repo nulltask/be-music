@@ -42,7 +42,7 @@ import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
-import { resolve____RankLabel } from '../ruleset/score.ts';
+import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { GaugePick, GaugeAutoShift, GaugeShiftBottom } from '../ruleset/gauge-type.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
@@ -846,7 +846,7 @@ function buildNativeResult(
     exScore: summary.exScore,
     noteCount: summary.total,
     maxCombo: maxCombo ?? 0,
-    djLevel: resolve____RankLabel(summary.exScore, summary.total),
+    djLevel: resolveDXRankLabel(summary.exScore, summary.total),
     gauge: {
       type: summary.gauge?.type ?? declaredGauge,
       ...(summary.gauge?.source !== undefined ? { source: summary.gauge.source } : {}),

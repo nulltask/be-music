@@ -33,7 +33,7 @@ export const ACTION_LABELS_JA: Readonly<Record<string, string>> = {
   Sort: 'ソート',
   'Key mode filter': '鍵盤数の絞り込み',
   'LN mode': 'LN モード',
-  'BATTLE (????)': 'BATTLE (????)',
+  'BATTLE (DX Mode)': 'BATTLE (DX Mode)',
   'M-RAN 1P': 'M-RAN 1P',
   'M-RAN 2P': 'M-RAN 2P',
   Search: '検索',

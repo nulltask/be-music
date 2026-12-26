@@ -68,8 +68,8 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
     judgeRuleset: ruleset,
     autoScratch1P: state.autoScratch1P,
     autoScratch2P: state.autoScratch2P,
-    // ANY KEY is offered with the `____` judge rules only, and CUSTOM JUDGE with beatoraja's.
-    anyKey: state.anyKey && ruleset === '____',
+    // ANY KEY is offered with the `dx` judge rules only, and CUSTOM JUDGE with beatoraja's.
+    anyKey: state.anyKey && ruleset === 'dx',
     ...(state.customJudge && ruleset === 'beatoraja'
       ? {
           customJudge: {

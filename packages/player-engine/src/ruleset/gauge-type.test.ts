@@ -26,15 +26,15 @@ it('offers EX-HARD only for its source rulesets, separately from HAZARD', () => 
   expect(resolveGaugeTypes('lr2')).not.toContain('EX-HARD');
   expect(resolveGaugeTypes('beatoraja')).toContain('EX-HARD');
   expect(resolveGaugeTypes('beatoraja')).toContain('DEATH');
-  expect(resolveGaugeTypes('____')).toContain('EX-HARD');
-  expect(resolveGaugeTypes('____')).not.toContain('DEATH');
+  expect(resolveGaugeTypes('dx')).toContain('EX-HARD');
+  expect(resolveGaugeTypes('dx')).not.toContain('DEATH');
 });
 
 it('separates source ASSIST EASY from the original LR2 gauge choices', () => {
   expect(isGaugeType('ASSIST-EASY')).toBe(true);
   expect(resolveGaugeTypes('lr2')).not.toContain('ASSIST-EASY');
   expect(resolveGaugeTypes('beatoraja')).toContain('ASSIST-EASY');
-  expect(resolveGaugeTypes('____')).toContain('ASSIST-EASY');
+  expect(resolveGaugeTypes('dx')).toContain('ASSIST-EASY');
 });
 
 it('NONE ends judging when a survival gauge empties and every other policy keeps judging, under every ruleset', () => {

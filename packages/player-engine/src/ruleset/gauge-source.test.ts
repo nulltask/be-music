@@ -16,7 +16,7 @@ describe('gauge picks', () => {
   test('a bare gauge type has no source, a qualified one names it', () => {
     expect(splitGaugePick('HARD')).toEqual({ source: undefined, type: 'HARD' });
     expect(splitGaugePick('lr2:HARD')).toEqual({ source: 'lr2', type: 'HARD' });
-    expect(splitGaugePick('____:ASSIST-EASY')).toEqual({ source: '____', type: 'ASSIST-EASY' });
+    expect(splitGaugePick('dx:ASSIST-EASY')).toEqual({ source: 'dx', type: 'ASSIST-EASY' });
     expect(gaugePickType('beatoraja:EX-HARD')).toBe('EX-HARD');
     expect(gaugePickType('GROOVE')).toBe('GROOVE');
     expect(qualifyGaugePick('lr2', 'DEATH')).toBe('lr2:DEATH');
@@ -27,7 +27,7 @@ describe('gauge picks', () => {
     expect(isGaugePick('beatoraja:DEATH')).toBe(true);
     expect(isGaugePick('lr2:EX-HARD')).toBe(false);
     expect(isGaugePick('beatoraja:P-ATTACK')).toBe(false);
-    expect(isGaugePick('____:DEATH')).toBe(false);
+    expect(isGaugePick('dx:DEATH')).toBe(false);
     expect(isGaugePick('nanasi:HARD')).toBe(false);
     expect(isGaugePick('lr2:')).toBe(false);
     expect(isGaugePick('NOPE')).toBe(false);
@@ -37,7 +37,7 @@ describe('gauge picks', () => {
   test('a bare pick is the judge ruleset’s own; a qualified one keeps its source', () => {
     expect(resolveGaugePickSource('HARD', 'beatoraja')).toBe('beatoraja');
     expect(resolveGaugePickSource('lr2:HARD', 'beatoraja')).toBe('lr2');
-    expect(resolveGaugePickSource('____:EASY', 'lr2')).toBe('____');
+    expect(resolveGaugePickSource('dx:EASY', 'lr2')).toBe('dx');
   });
 });
 
@@ -52,11 +52,11 @@ describe('resolveRuleset with a source-qualified gauge', () => {
 
   test.each([
     ['lr2', 'beatoraja'],
-    ['lr2', '____'],
+    ['lr2', 'dx'],
     ['beatoraja', 'lr2'],
-    ['beatoraja', '____'],
-    ['____', 'lr2'],
-    ['____', 'beatoraja'],
+    ['beatoraja', 'dx'],
+    ['dx', 'lr2'],
+    ['dx', 'beatoraja'],
   ] as const)('%s:HARD under %s judging keeps the gauge and leaves the judging alone', (source, judge) => {
     const own = resolveRuleset(facts, source, { selectedGauge: 'HARD' });
     const native = resolveRuleset(facts, judge, { selectedGauge: 'HARD' });
@@ -82,7 +82,7 @@ describe('resolveRuleset with a source-qualified gauge', () => {
       notes: { normal: 100, long: { 1: 0, 2: 100, 3: 0, 4: 0 } },
     };
     const own = resolveRuleset(charge, 'lr2', { selectedGauge: 'GROOVE' });
-    const crossed = resolveRuleset(charge, '____', { selectedGauge: 'lr2:GROOVE' });
+    const crossed = resolveRuleset(charge, 'dx', { selectedGauge: 'lr2:GROOVE' });
     expect(own.noteCount).toBe(300);
     expect(crossed.noteCount).toBe(300);
     expect(own.gauge.values[0] * own.noteCount).toBeCloseTo(300);
@@ -94,7 +94,7 @@ describe('resolveRuleset with a source-qualified gauge', () => {
     expect(() => resolveRuleset(facts, 'lr2', { selectedGauge: 'beatoraja:P-ATTACK' })).toThrow(/only for LR2/);
     expect(resolveRuleset(facts, 'beatoraja', { selectedGauge: 'lr2:P-ATTACK' }).gauge.id).toBe('P-ATTACK');
     expect(resolveRuleset(facts, 'lr2', { selectedGauge: 'beatoraja:EX-HARD' }).gauge.id).toBe('EX-HARD');
-    expect(resolveRuleset(facts, 'lr2', { selectedGauge: '____:ASSIST-EASY' }).gauge.id).toBe('ASSISTED-EASY');
+    expect(resolveRuleset(facts, 'lr2', { selectedGauge: 'dx:ASSIST-EASY' }).gauge.id).toBe('ASSISTED-EASY');
   });
 
   test('LR2’s mine floor follows the LR2 gauge under another ruleset’s judging', () => {
@@ -114,11 +114,11 @@ describe('resolveRuleset with a source-qualified gauge', () => {
       );
 
     test('shifts along the gauge’s own source’s ladder', () => {
-      expect(ladder('____', 'lr2:HARD')).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH']);
+      expect(ladder('dx', 'lr2:HARD')).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH']);
       expect(ladder('lr2', 'beatoraja:HARD')).toEqual(['ASSIST-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD', 'HAZARD']);
-      expect(ladder('beatoraja', '____:HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+      expect(ladder('beatoraja', 'dx:HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
       // A bare pick still shifts along the judge ruleset's own.
-      expect(ladder('____', 'HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
+      expect(ladder('dx', 'HARD')).toEqual(['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD']);
     });
 
     test('reads the lowest gauge on that source’s ladder', () => {
@@ -154,7 +154,7 @@ describe('resolveRuleset with a source-qualified gauge', () => {
 
     test('auto-shift carries every course gauge of that source', () => {
       const course = { kind: 'grade', initialGauges: { GRADE: 40, 'GRADE-HARD': 12, 'GRADE-DEATH': 0 } } as const;
-      const bank = resolveRuleset(facts, '____', {
+      const bank = resolveRuleset(facts, 'dx', {
         selectedGauge: 'lr2:HARD',
         gaugeAutoShift: 'BEST_CLEAR',
         course,

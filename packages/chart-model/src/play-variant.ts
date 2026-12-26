@@ -42,12 +42,12 @@ const BME_NINE_KEY_CHANNELS: readonly string[] = laneChannelsOf('9-bme');
 /** PMS-STD keys 6..9, authored on the 2P bank (`22..25`). */
 const PMS_STD_2P_CHANNELS: readonly string[] = laneChannelsOf('9-pms').filter((channel) => channel.startsWith('2'));
 /** The That-Which-Must-Not-Be-Named 2P side PMS-STD never uses: `21`, the 6 / 7 keys `28` / `29`, the scratch `26` and the FREE ZONE `27`. */
-const _____ONLY_2P_CHANNELS: readonly string[] = [
+const DX_ONLY_2P_CHANNELS: readonly string[] = [
   ...laneChannelsOf('14'),
   ...PLAY_MODE_LAYOUTS['14'].freeZones.map((zone) => zone.channel),
 ].filter((channel) => channel.startsWith('2') && !PMS_STD_2P_CHANNELS.includes(channel));
 /** The 6 / 7 key columns (`18` / `19` / `28` / `29`): the lanes 14 KEY has and 10 KEY lacks. */
-const _____SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter(
+const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter(
   (channel) => !laneChannelsOf('10').includes(channel),
 );
 
@@ -148,7 +148,7 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   }
   // `#PLAYER 3` is "DP or 9-key", so the POPN-9 reading needs the That-Which-Must-Not-Be-Named 2P side (`21` / `26..29`) to be absent: a
   // double-play chart with a FREE ZONE on `17` stays That-Which-Must-Not-Be-Named DP.
-  const usesOther2P = _____ONLY_2P_CHANNELS.some((c) => channels.has(c));
+  const usesOther2P = DX_ONLY_2P_CHANNELS.some((c) => channels.has(c));
   if (chart.bms?.player === 3 && channels.has('17') && !usesOther2P) {
     return '9';
   }
@@ -173,7 +173,7 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
 
   // Rule 5 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
   // does not complete the mode: beatoraja reads the mode from the lanes in use, and so do we.
-  const uses6or7 = _____SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
+  const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
   if (usesPlayer2) {
     return uses6or7 ? '14' : '10';
   }
