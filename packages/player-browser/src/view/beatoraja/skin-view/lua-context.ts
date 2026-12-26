@@ -137,6 +137,8 @@ export class BeatorajaSkinLuaContext {
       volumeSys: () => this.resolveSliderValue(17),
       volumeKey: () => this.resolveSliderValue(18),
       volumeBg: () => this.resolveSliderValue(19),
+      input: () => frame().input,
+      inputPressed: (index) => this.options.resolveInputHeld?.(index) === true,
       startPressed: () => this.options.resolveHeldButtons?.().start === true,
       selectPressed: () => this.options.resolveHeldButtons?.().select === true,
       screenSize: () => this.options.screenSize?.() ?? this.canvasSize,

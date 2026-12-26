@@ -79,6 +79,8 @@ export interface BeatorajaPlaySkinViewOptions {
     | undefined;
   /** Whether the player holds START and SELECT now, for Lua's `start_pressed` and `select_pressed`. */
   resolveHeldButtons?: () => { readonly start: boolean; readonly select: boolean };
+  /** Whether the player holds the play mode's input `index` (`LaneProperty`), for Lua's `input_pressed`. */
+  resolveInputHeld?: (index: number) => boolean;
   /** The window's size, for Lua's `screen_width` and `screen_height`; the skin's canvas without it. */
   screenSize?: () => { readonly width: number; readonly height: number } | undefined;
   /**

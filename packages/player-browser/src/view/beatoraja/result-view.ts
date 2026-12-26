@@ -329,6 +329,7 @@ export class BeatorajaResultView implements ResultView {
       gaugeFillsUp: true,
       nowMs: beatorajaSceneNowMs(frame.clock),
       mousePosition: this.stage.pointer,
+      input: this.stage.input,
       audioPlay: skinSounds === undefined ? undefined : (path, volume) => skinSounds.play(path, volume),
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
