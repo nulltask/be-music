@@ -33,7 +33,9 @@ import {
   type PlayResult,
   type ReplaySlotState,
 } from '@be-music/player-scene-model';
+import { isRulesetId, resolveGaugePickSource, type GaugeBorder } from '@be-music/player-engine/ruleset';
 import { Point, type Container, type Renderer } from 'pixi.js';
+import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import {
   computeBeatorajaChartNoteDistribution,
@@ -143,6 +145,7 @@ function resultSkinResolvers(
   | 'resolveSliderValue'
   | 'resolveFloatValue'
   | 'resolveGaugePercent'
+  | 'resolveChangedModeGauges'
 > {
   const read = <T>(resolve: (input: BeatorajaResultInput) => T): T | undefined => {
     const reading = readingOf();
@@ -170,7 +173,21 @@ function resultSkinResolvers(
     resolveSliderValue: (type) => read((input) => resolveBeatorajaResultGraphValue(type, input)),
     resolveFloatValue: (id) => read((input) => resolveBeatorajaResultFloat(id, input)),
     resolveGaugePercent: () => read((input) => resolveBeatorajaResultGaugePercent(input)),
+    resolveChangedModeGauges: () => {
+      const result = readingOf()?.result;
+      return result === undefined ? undefined : resultModeGauges(result);
+    },
   };
+}
+
+/** The gauges of the mode a result's play ran in, when its replay tells that an option changed it. */
+function resultModeGauges({
+  replay,
+  judgeRuleset,
+}: Pick<PlayResult, 'replay' | 'judgeRuleset'>): readonly GaugeBorder[] | undefined {
+  if (replay === undefined) return undefined;
+  const ruleset = isRulesetId(judgeRuleset) ? judgeRuleset : 'lr2';
+  return changedModeGauges(replay.play, resolveGaugePickSource(replay.play.gauge, ruleset), replay.chart.laneMode);
 }
 
 /** The result a skin is loaded for ({@link createBeatorajaResultLoadState}): what its {@link ResultFrame} will hold. */

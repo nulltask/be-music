@@ -48,11 +48,12 @@ import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import { createBeatAtSecondsResolverFromTimingResolver, type ChartPlayVariant } from '@be-music/chart-model';
 import type { PlayerGaugeSummary, PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
+import type { RulesetId, ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView, HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import { BEATORAJA_HI_SPEED_SCALE } from '@be-music/player-scene-model';
 import { Container, Text, type Texture } from 'pixi.js';
+import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { flipDPChart } from '../../chart/beatoraja/dp-flip.ts';
 import { computeBeatorajaChartMarkers } from '../../chart/beatoraja/markers.ts';
 import {
@@ -171,6 +172,8 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly options?: {
     readonly visualConstant?: boolean;
     readonly hiSpeedLocked?: boolean;
+    /** The ruleset that judges the play, LR2's by default. */
+    readonly judgeRuleset?: RulesetId;
     /** Which plays show the BGA; every play by default. */
     readonly bga?: PlayFrame['playOptions']['bga'];
     /** How the BGA fills a destination without a `stretch`. */
@@ -183,6 +186,7 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
     | (NonNullable<BeatorajaPreparedScroll['preparedChart']> & {
         readonly notes?: readonly MovedNote[];
         readonly sevenToNineApplied?: boolean;
+        readonly battleMode?: string;
       })
     | undefined;
   readonly notes: readonly PlayerUIFrameNote[];
@@ -529,6 +533,12 @@ export class BeatorajaPlayView implements PlayView {
             : undefined,
         resolveSliderValue: (type) => bridge.resolveSliderValue(type),
         resolveGaugePercent: () => bridge.resolveGaugePercent(),
+        resolveChangedModeGauges: () =>
+          changedModeGauges(
+            this.play.preparedChart ?? {},
+            this.play.gaugeState.source ?? this.play.options?.judgeRuleset ?? 'lr2',
+            this.play.chartPlayVariant,
+          ),
         resolveBPMGraphData: () => analysis,
         resolveJudgeStateBuckets: (type) => bridge.resolveJudgeStateBuckets(type),
         resolveNoteDistribution: () => analysis,
