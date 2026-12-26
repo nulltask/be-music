@@ -1248,6 +1248,17 @@ describe('BeatorajaPlayBridge — timing samples', () => {
     expect(harness.bridge.resolveTimingSamples()).toEqual([{ deltaMs: -3, kind: 'PERFECT' }]);
   });
 
+  it('leaves out the notes nobody pressed, which push no press out of the latest 100 either', () => {
+    const harness = createHarness();
+    harness.judge({ judge: 'GREAT', combo: 1, channel: '11', deltaMs: 20 });
+    for (let i = 0; i < 100; i += 1) harness.judge({ judge: 'POOR', combo: 0, channel: '11', deltaMs: 220 });
+    harness.judge({ judge: 'BAD', combo: 0, channel: '11', deltaMs: -180 });
+    expect(harness.bridge.resolveTimingSamples()).toEqual([
+      { deltaMs: 20, kind: 'GREAT' },
+      { deltaMs: -180, kind: 'BAD' },
+    ]);
+  });
+
   it('keeps the latest 100 (`recentJudges`), dropping the oldest past that', () => {
     const harness = createHarness();
     for (let i = 0; i < 110; i += 1) {

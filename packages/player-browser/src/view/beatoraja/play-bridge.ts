@@ -98,7 +98,6 @@ import { resolvePedalSkinLane, resolvePedalSkinLayout } from '../../chart/pedal-
 import {
   applyChartLaneCovers,
   LaneCoverTransition,
-  recentJudgeTimings,
   type CourseView,
   type JudgmentTiming,
   type LaneCoverState,
@@ -285,6 +284,7 @@ const COVER_CHANGING_WINDOW_MS = 500;
 
 /** Timed judgments the timing visualizer reads. */
 const RECENT_TIMINGS_CAPACITY = 100;
+const NO_TIMINGS: readonly JudgmentTiming[] = [];
 
 /**
  * How long an AUTO PLAY flash keeps the key beam on, as the play session's own key flash; skipped when the lane is
@@ -1243,19 +1243,19 @@ export class BeatorajaPlayBridge {
     return this.cachedNoteBreakdown;
   }
 
-  /** The play state's latest timed judgments ({@link RECENT_TIMINGS_CAPACITY}), oldest first. */
-  private recentTimings(): readonly JudgmentTiming[] {
-    return this.state !== undefined ? recentJudgeTimings(this.state, RECENT_TIMINGS_CAPACITY) : [];
-  }
-
-  /** The latest timed judgments, oldest first (signed offsets, > 0 late), for the timing visualizer. */
+  /**
+   * The latest {@link RECENT_TIMINGS_CAPACITY} timed judgments, oldest first (signed offsets, > 0 late), for the timing
+   * visualizers. A missed note is not among them (`JudgeManager.updateMicro`: `judge < 4`): nobody pressed it.
+   */
   public resolveTimingSamples(): ReadonlyArray<{ deltaMs: number; kind: string }> {
-    const recent = this.recentTimings();
-    if (this.timingSamples.source !== recent) {
-      this.timingSamples = {
-        source: recent,
-        samples: recent.map((timing) => ({ deltaMs: timing.deltaMs, kind: timing.judge })),
-      };
+    const source = this.state?.judgeTimings ?? NO_TIMINGS;
+    if (this.timingSamples.source !== source) {
+      const samples: Array<{ deltaMs: number; kind: string }> = [];
+      for (let index = source.length - 1; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
+        const { deltaMs, judge } = source[index]!;
+        if (judge !== 'POOR') samples.push({ deltaMs, kind: judge });
+      }
+      this.timingSamples = { source, samples: samples.reverse() };
     }
     return this.timingSamples.samples;
   }
