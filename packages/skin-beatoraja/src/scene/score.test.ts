@@ -149,9 +149,18 @@ describe('resolveBeatorajaScoreNumber', () => {
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.LATE_MISS, withMiss)).toBe(0);
   });
 
-  it('leaves the mine POORs, which judge no note, out of the early ones', () => {
+  it('counts a POOR without a side, the tail of a charge note never pressed, as late', () => {
+    const numbers = input({ score: { ...SCORE, poor: 8 } });
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.EARLY_POOR, numbers)).toBe(1);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.LATE_POOR, numbers)).toBe(7);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALEARLY, numbers)).toBe(16);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.TOTALLATE, numbers)).toBe(26);
+  });
+
+  it('leaves the mine POORs, which judge no note, out of the early and the late ones', () => {
     const numbers = input({ score: { ...SCORE, poor: 9, minePoor: 3 } });
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.EARLY_POOR, numbers)).toBe(1);
+    expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.LATE_POOR, numbers)).toBe(5);
     // A judgment the play has counted before its score came in is not lost.
     const behind = input({ score: { ...SCORE, great: 18 } });
     expect(resolveBeatorajaScoreNumber(BEATORAJA_NUM.EARLY_GREAT, behind)).toBe(7);

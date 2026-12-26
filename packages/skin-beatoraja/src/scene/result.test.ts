@@ -83,6 +83,13 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_POOR, result)).toBe(1);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_MISS, result)).toBe(5);
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_MISS, result)).toBe(0);
+    // A run that kept neither counts nor timings has no early or late judgment to show, only its FAST / SLOW counts.
+    const { judgeTimings: _timings, ...untimed } = facts();
+    const none = input({ result: untimed });
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_PERFECT, none)).toBe(0);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.LATE_PERFECT, none)).toBe(0);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTALEARLY, none)).toBe(3);
+    expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.TOTALLATE, none)).toBe(2);
     // A play's own early / late counts win over counting the timings.
     const counted = input({ result: facts({ earlyLate: { PERFECT: { early: 4, late: 5 } } }) });
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.EARLY_PERFECT, counted)).toBe(4);
