@@ -181,6 +181,7 @@ export {
   gaugeExBase,
   normalizeBeatorajaGauge,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaGaugeParts,
   resolveBeatorajaResultGaugeFill,
 } from './elements/gauge.ts';
 
