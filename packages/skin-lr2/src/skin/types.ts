@@ -1,4 +1,8 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
+import type { LR2SkinConfig } from './config.ts';
+import type { LR2DialectElements, LR2NumberRange } from './dialect-types.ts';
+
+export type * from './dialect-types.ts';
 
 export interface LR2ImageRect {
   imagePath: string;
@@ -43,7 +47,7 @@ export interface LR2DestinationRect {
    * destination, 9 = inverted destination, 10 = inverted source, 11 = multiply by alpha.
    */
   blend: number;
-  /** 1 enables bilinear filter on scaling. */
+  /** How the image is sampled when it is scaled: 0 by the nearest pixel, 1 (and any other value) bilinearly. */
   filter: number;
   /** Rotation in degrees (LR2 spec, 360 = full revolution). */
   angle: number;
@@ -60,6 +64,11 @@ export interface LR2DestinationRect {
    * turntable's `#DST_IMAGE` to mean "spin this sprite at the scratch rate". Most other elements leave it 0.
    */
   op4: number;
+  /**
+   * The ids of the offsets the element follows, on a skin of beatoraja's dialect: the LIFT, the covers and what the
+   * player set (`LR2Skin.customOffsets`). Absent when it follows none.
+   */
+  offsets?: readonly number[];
 }
 
 export interface LR2ImageElement {
@@ -95,11 +104,28 @@ export interface LR2CustomOption {
   name: string;
   defaultOp: number;
   numChoices: number;
+  /** The choices' labels: choice `n` is op `defaultOp + n`. */
+  labels: string[];
+  /** The op of the choice the skin was read with. */
+  op: number;
 }
 
 export interface LR2CustomFile {
   name: string;
   path: string;
+  /** What the pattern's `*` can stand for, in name order. Empty for a `#CUSTOMFOLDER`, which LR2 offers no choice of. */
+  choices: string[];
+  /** What the `*` stands for as the skin was read. */
+  value: string;
+  /** `RANDOM` is picked, by the player or as the skin's default: another file each time a screen starts. */
+  random: boolean;
+}
+
+/** One `#CUSTOMOFFSET` of a skin of beatoraja's dialect, and the values the skin lets the player set. */
+export interface LR2CustomOffset {
+  id: number;
+  name: string;
+  axes: readonly ('x' | 'y' | 'w' | 'h' | 'r' | 'a')[];
 }
 
 export type LR2NumberAlignment = 'right' | 'left' | 'center';
@@ -164,6 +190,9 @@ export interface LR2BeatorajaGauge {
   range: number;
   /** The time between two steps of the animation, in ms. */
   cycleMs: number;
+  /** When a result screen's gauge starts filling up from its minimum, and when it reaches the final value, in ms. */
+  riseStartMs: number;
+  riseEndMs: number;
 }
 
 /** `maxPerfect` is the PERFECT of a full gauge, which beatoraja's dialect declares at index 6. */
@@ -258,10 +287,7 @@ export interface LR2TextElement {
   /** Source type — what string to render (10 = title, 14 = artist, …). */
   st: number;
   alignment: LR2TextAlignment;
-  /**
-   * `edit=1` makes the text field clickable for in-place editing. We don't yet ship a text-edit UI, so this is purely
-   * informational for skins that gate UI on it.
-   */
+  /** 1 lets a click on the text edit it: the select screen's search word asks for a search. */
   edit: number;
   /**
    * Panel gate (-1 = only when no panel open, 0 = always, 1..9 = matching panel only). LR2 default skins use this to
@@ -288,9 +314,11 @@ export interface LR2BarGraphElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Bargraph type code (see lr2skinhelp/bargraph.txt). */
+  /** Bargraph type code (see lr2skinhelp/bargraph.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2BarGraphMuki;
+  /** `#SRC_BARGRAPH_REFNUMBER`, on a skin of beatoraja's dialect: the bar follows a number. */
+  numberRange?: LR2NumberRange;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -306,11 +334,15 @@ export interface LR2SliderElement {
   source: LR2ImageRect;
   destination: LR2DestinationRect;
   keyframes: LR2DestinationRect[];
-  /** Slider type code (see lr2skinhelp/slider.txt). */
+  /** Slider type code (see lr2skinhelp/slider.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2SliderMuki;
   /** Travel range in design pixels. */
   range: number;
+  /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
+  disabled: boolean;
+  /** `#SRC_SLIDER_REFNUMBER`, on a skin of beatoraja's dialect: the knob follows a number. */
+  numberRange?: LR2NumberRange;
   /** See {@link LR2ImageElement.declarationOrder}. */
   declarationOrder: number;
 }
@@ -378,18 +410,22 @@ export interface LR2ScoreChartElement {
 }
 
 /** Which of beatoraja's graphs a {@link LR2BeatorajaChartElement} is. */
-export type LR2BeatorajaChartKind = 'note' | 'bpm' | 'timing' | 'timing-distribution';
+export type LR2BeatorajaChartKind = 'note' | 'bpm' | 'timing' | 'timing-distribution' | 'gauge';
 
 /**
  * A graph only beatoraja's reader of LR2 skins knows: `#SRC_NOTECHART(_1P)` (`note`), `#SRC_BPMCHART` (`bpm`),
  * `#SRC_TIMING_1P` (`timing`) and `#SRC_TIMINGCHART_1P` (`timing-distribution`), each with its `#DST_*` rows. The rows
  * place the graph's bottom left corner and the source gives its size, so the rects here are already the graph's box.
+ *
+ * beatoraja draws `#SRC_GAUGECHART_1P` / `_2P` as a graph of its own too (`gauge`), so a skin of its dialect has them
+ * here and none in `LR2Skin.gaugeCharts`.
  */
 export interface LR2BeatorajaChartElement {
   kind: LR2BeatorajaChartKind;
   /**
    * The source's columns under the names beatoraja's JSON skins give them (`judgegraph`, `bpmgraph`, `timingvisualizer`
-   * and `timingdistributiongraph`). The colours are the skin's text.
+   * and `timingdistributiongraph`). The colours are the skin's text. A gauge graph has `lineWidth`, `delay` (the ms its
+   * line takes to show) and `player` (0 the 1P, 1 the 2P of a BATTLE).
    */
   style: Readonly<Record<string, number | string>>;
   destination: LR2DestinationRect;
@@ -473,6 +509,32 @@ export interface LR2BarPart<Kind extends string, Source extends LR2ImageRect = L
 /** `#SRC_BAR_RIVAL` index: how the player's best compares with the rival's. `noplay` is a chart without the player's. */
 export type LR2BarRivalKind = 'win' | 'lose' | 'draw' | 'noplay';
 export type LR2BarRivalPart = LR2BarPart<LR2BarRivalKind>;
+
+/**
+ * A part of a bar that beatoraja adds to the format, by its command's index. `#SRC_BAR_LABEL`: 0 LN, 1 `#RANDOM`, 2
+ * mines, 3 CN, 4 HCN. `#SRC_BAR_TROPHY`: 0 bronze, 1 silver, 2 gold.
+ */
+export interface LR2BarIndexedPart {
+  index: number;
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
+
+/**
+ * beatoraja's `#SRC_BAR_GRAPH`: how a folder's charts share out over the clear lamps (type 0, 11 cells from NO PLAY to
+ * MAX) or over the ranks (any other type, 28 cells). Cells past one set are further frames.
+ */
+export interface LR2BarGraphPart {
+  distribution: 'lamp' | 'rank';
+  source: LR2ImageRect;
+  destination: LR2DestinationRect;
+  keyframes: LR2DestinationRect[];
+  /** See {@link LR2ImageElement.declarationOrder}. */
+  declarationOrder: number;
+}
 
 /**
  * `#SRC_README` + `#DST_README`. Scrollable text viewer used by the `READTEXT` button on the select screen. The
@@ -617,6 +679,12 @@ export interface LR2BarLayout {
   title?: LR2BarTitleElement;
   /** `#SRC_BAR_TITLE,1`: the title of a chart added within the new-song period. */
   newTitle?: LR2BarTitleElement;
+  /**
+   * Every `#SRC_BAR_TITLE` by index, a hole where the skin has none. LR2 draws the two above; beatoraja goes by the kind
+   * of the bar: 2 a chart, 3 a new one, 4 a folder, 5 a new one, 6 a table, 7 a course, 8 a missing chart or course, 9 a
+   * command, 10 a search.
+   */
+  titles: readonly (LR2BarTitleElement | undefined)[];
   /** `#SRC_BAR_LEVEL` digits per difficulty. */
   levels: LR2BarLevelPart[];
   /** `#SRC_BAR_LAMP` pictures per clear lamp. */
@@ -634,6 +702,12 @@ export interface LR2BarLayout {
   myLamps: LR2BarLampPart[];
   /** `#SRC_BAR_RIVAL_LAMP`: the rival's lamp on a chart the rival has played. */
   rivalLamps: LR2BarLampPart[];
+  /** beatoraja's `#SRC_BAR_LABEL`: what a chart holds. */
+  labels: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_TROPHY`: the best trophy of a course. */
+  trophies: LR2BarIndexedPart[];
+  /** beatoraja's `#SRC_BAR_GRAPH`, on folders. */
+  graph?: LR2BarGraphPart;
 }
 
 /**
@@ -721,6 +795,8 @@ export interface LR2SkinOrigin {
   readonly entryPath: string;
   /** The resource slots of the previous scene, for `#IMAGE` / `#LR2FONT` CONTINUE. */
   readonly inherited?: LR2SkinResources;
+  /** The ops the skin was read with. */
+  readonly stateOps: readonly number[];
   /** The scene's ops the skin's `#IF` rows asked for, and whether each held. The skin's own ops are not among them. */
   readonly conditions: ReadonlyMap<number, boolean>;
   /** The skin as it was loaded, on one read again for a scene. */
@@ -812,8 +888,12 @@ export interface LR2Skin {
   scoreCharts: LR2ScoreChartElement[];
   /** The graphs of a skin of beatoraja's dialect; absent on any other. */
   beatorajaCharts?: LR2BeatorajaChartElement[];
+  /** The rest of what only beatoraja reads, on a skin of its dialect; absent on any other. */
+  dialectElements?: LR2DialectElements;
   buttons: LR2ButtonElement[];
   onMouseElements: LR2OnMouseElement[];
+  /** The paths of the `#HELPFILE` texts, which help buttons 200-209 show by their place (`readLR2HelpFile`). */
+  helpFiles: readonly string[];
   /** `#SRC_README` viewer entries. Parsed; renderer integration is TBD. */
   readmes: LR2ReadmeElement[];
   /**
@@ -834,6 +914,13 @@ export interface LR2Skin {
    */
   customOps: number[];
   customFiles: LR2CustomFile[];
+  /**
+   * The offsets the player can set, on a skin of beatoraja's dialect: beatoraja's own on a play skin, then those of
+   * `#CUSTOMOFFSET`. Empty on any other.
+   */
+  customOffsets: readonly LR2CustomOffset[];
+  /** What the player picked for the skin; its `offsets` move the elements that name them. */
+  config?: LR2SkinConfig;
   /**
    * `#LR2FONT,path` declarations in CSV-stream order. Each entry is the resolved relative path (post-CUSTOMFILE
    * substitution).

@@ -63,6 +63,7 @@ import {
 import { playBeatorajaMovies, withMoviePicture } from '../../skin/beatoraja/movies.ts';
 import { BeatorajaChartGraphRenderer, type BPMGraphEntry, type JudgeGraphEntry } from './skin-view/chart-graphs.ts';
 import { bindBeatorajaButton, type BeatorajaButtonPress } from './skin-view/buttons.ts';
+import { BeatorajaClipMask, hasBeatorajaClip } from './skin-view/clip.ts';
 import { applyTextureFilterMode, destroyTextureView, withNaturalSourceSize } from './skin-view/common.ts';
 import { BeatorajaGaugeRenderer, type GaugeEntry } from './skin-view/gauge.ts';
 import {
@@ -90,6 +91,7 @@ import {
 import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
 import { BeatorajaNumberRenderer, type FloatValueEntry, type ValueEntry } from './skin-view/numbers.ts';
 import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
+import type { BeatorajaSliderWrite } from './skin-view/slider-drag.ts';
 import { BeatorajaTextRenderer, type TextEntry } from './skin-view/text.ts';
 import {
   BeatorajaTimingGraphRenderer,
@@ -394,11 +396,14 @@ export class BeatorajaPlaySkinView {
    */
   readonly songListLayerInsertIndex: number;
   private readonly entries: ViewEntry[] = [];
+  /** The entries whose destination has a clip, each in a container of its own. */
+  private readonly clips = new Map<ViewEntry, { readonly slot: Container; readonly mask: BeatorajaClipMask }>();
   /** The BGA's destinations, and how many of `entries` the skin draws before each. */
   private readonly bgaAnchors: readonly BGAAnchor[];
   /** The context the last {@link update} drew with. */
   private renderContext: BeatorajaRenderContext | undefined;
   private readonly onButtonAction: BeatorajaPlaySkinViewOptions['onButtonAction'];
+  private readonly onSetRate: BeatorajaPlaySkinViewOptions['onSetRate'];
   private readonly chartImageProvider: ((syntheticId: number) => Texture | undefined) | undefined;
   private readonly customEvents: ReadonlyArray<BeatorajaCustomEvent>;
   private readonly customEventState: BeatorajaCustomEventState[] = [];
@@ -431,6 +436,7 @@ export class BeatorajaPlaySkinView {
     this.width = typeof rawW === 'number' && Number.isFinite(rawW) && rawW > 0 ? rawW : 1280;
     this.height = typeof rawH === 'number' && Number.isFinite(rawH) && rawH > 0 ? rawH : 720;
     this.onButtonAction = options.onButtonAction;
+    this.onSetRate = options.onSetRate;
     this.chartImageProvider = options.chartImageProvider;
     this.lua = new BeatorajaSkinLuaContext(options, (id, args) => this.runCustomEvent(id, args));
     this.images = new BeatorajaImageRenderer(
@@ -444,8 +450,11 @@ export class BeatorajaPlaySkinView {
     this.texts = new BeatorajaTextRenderer(this.container, options, (property, luaContext) =>
       this.lua.resolveStringProperty(property, luaContext),
     );
-    this.graphs = new BeatorajaGraphRenderer(this.container, options, (property, luaContext) =>
-      this.lua.resolveFloatProperty(property, luaContext),
+    this.graphs = new BeatorajaGraphRenderer(
+      this.container,
+      options,
+      (property, luaContext) => this.lua.resolveFloatProperty(property, luaContext),
+      this.writeSlider,
     );
     this.chartGraphs = new BeatorajaChartGraphRenderer(this.container, options);
     this.timingGraphs = new BeatorajaTimingGraphRenderer(this.container, options);
@@ -490,7 +499,10 @@ export class BeatorajaPlaySkinView {
         songListAnchorIndex = this.container.children.length;
         continue;
       }
+      const firstChild = this.container.children.length;
+      const entryCount = this.entries.length;
       this.mountDestination(group, tables, options.textures);
+      if (this.entries.length > entryCount && hasBeatorajaClip(group)) this.mountClip(firstChild);
     }
 
     // Resolve each layer-anchor's insert position. Anchors were captured during the destination
@@ -522,6 +534,19 @@ export class BeatorajaPlaySkinView {
       songListAnchorFound: songListAnchorIndex !== undefined,
       bgaAnchorCount: bgaAnchors.length,
     });
+  }
+
+  /** Puts what the last destination mounted, from child `firstChild` on, into a container cut to its clip. */
+  private mountClip(firstChild: number): void {
+    const slot = new Container({ label: 'clip-slot' });
+    for (const child of this.container.children.slice(firstChild)) {
+      slot.addChild(child);
+      // A host reorders the lane covers among the skin's own children.
+      const cover = this.laneCoverLayers.indexOf(child);
+      if (cover >= 0) this.laneCoverLayers[cover] = slot;
+    }
+    this.container.addChild(slot);
+    this.clips.set(this.entries.at(-1)!, { slot, mask: new BeatorajaClipMask(slot) });
   }
 
   /** Mounts one destination group as a synthetic image, a non-image element, or a regular image sprite. */
@@ -862,6 +887,12 @@ export class BeatorajaPlaySkinView {
     else this.onButtonAction?.(act, modifiers);
   };
 
+  /** A drag on a slider: a Lua function takes the value here, and a rate is the host's to set. */
+  private readonly writeSlider: BeatorajaSliderWrite = (writer, value) => {
+    if (typeof writer === 'number') this.onSetRate?.(writer, value);
+    else writer.evaluate(this.renderContext?.lua, [value]);
+  };
+
   /**
    * Takes the chart image slot's texture as the host gives it this frame: a new one replaces the entry's base texture,
    * with a source rect of its own size, and none hides the entry.
@@ -913,6 +944,7 @@ export class BeatorajaPlaySkinView {
       const isText = entry.kind === 'text';
       const props = destinationToSpriteProps(entry.group, renderContext, canvasHeight, scratch, isText);
       if (props.visible) scratch = props;
+      this.clips.get(entry)?.mask.set(props.clip);
       switch (entry.kind) {
         case 'image':
           if (entry.chartImageId !== undefined) this.refreshChartImage(entry, entry.chartImageId);
@@ -1081,6 +1113,11 @@ export class BeatorajaPlaySkinView {
       }
     }
     this.entries.length = 0;
+    for (const { slot, mask } of this.clips.values()) {
+      mask.dispose();
+      slot.destroy();
+    }
+    this.clips.clear();
     for (const slot of this.bgaSlots) slot.destroy();
     // Detach the clip mask reference before destroy so Pixi doesn't keep the (already-pending-
     // destruction) Graphics alive through the container's `mask` slot. Destroy the mask

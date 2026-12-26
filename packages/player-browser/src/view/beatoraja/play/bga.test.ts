@@ -1,9 +1,10 @@
 import { keyBoundBGAResourceKey } from '../../../chart/key-bound-bga.ts';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import type { BGAOverflow } from '@be-music/chart-model';
 import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { BeatorajaBGALayer } from './bga.ts';
-import { resolveBGAStretchRect } from './bga-surface.ts';
+import { resolveBGASizeStretch, resolveBGAStretchRect } from './bga-surface.ts';
 
 function fakeTexture(width = 1, height = 1): Texture {
   return new Texture({ source: new TextureSource({ resource: new Uint8Array(width * height * 4), width, height }) });
@@ -735,6 +736,29 @@ it('fits the picture into the destination by its stretch, without black beside i
   expect(outer.mask).toBe(childOf(layer.containers[1]!, 'bga/clip'));
   layer.dispose();
   texture.destroy(true);
+});
+
+it("places the picture by the player's BGA size where the skin sets no stretch", () => {
+  const wide = fakeTexture(640, 480);
+  const place = (size: 'NORMAL' | 'EXTEND', extra: object, overflow?: BGAOverflow): unknown => {
+    const layer = new BeatorajaBGALayer({
+      skin: skinWithBGAs({ x: 0, y: 0, w: 1280, h: 720, extra }),
+      textures: new Map([['wide', wide]]),
+      cues: { base: [{ seconds: 0, bmpKey: 'wide' }], layer: [], poor: [] },
+      defaultStretch: resolveBGASizeStretch(size),
+      ...(overflow === undefined ? {} : { overflow }),
+    });
+    layer.update(0, { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 }, false);
+    const { x, y, width, height } = childOf(layer.container, 'bga/base')! as Sprite;
+    layer.dispose();
+    return [x, y, width, height];
+  };
+  expect(place('EXTEND', {})).toEqual([160, 0, 960, 720]);
+  expect(place('NORMAL', {})).toEqual([320, 120, 640, 480]);
+  expect(place('NORMAL', { stretch: 0 })).toEqual([0, 0, 1280, 720]);
+  // An overflowing BGA is measured against the whole destination.
+  expect(place('EXTEND', {}, { baseWidth: 320, baseHeight: 240, up: false })).toEqual([-640, 0, 2560, 1440]);
+  wide.destroy(true);
 });
 
 describe('resolveBGAStretchRect', () => {

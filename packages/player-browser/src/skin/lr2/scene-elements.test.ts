@@ -84,6 +84,54 @@ describe('listLR2SceneElements', () => {
   });
 });
 
+describe("the elements of beatoraja's dialect", () => {
+  const imageSet = [
+    '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+    '#IMAGESET,0,0,0,0,8,8,1,1',
+    '#IMAGESET,1,0,8,0,8,8,1,1',
+    '#SRC_IMAGESET,0,0,301,2,0,1',
+    `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`,
+  ];
+
+  test('shows the picture of a set that its value picks', () => {
+    const skin = load(...imageSet);
+    const labels = (value: number): string[] => {
+      const layer = new Container();
+      const ctx = contextOf(skin, { button: (type) => (type === 301 ? value : undefined) });
+      for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
+      return layer.children.map((child) => child.label);
+    };
+    expect(labels(1)).toEqual(['imageset[ref=301]']);
+    expect(labels(-1)).toEqual([]);
+  });
+
+  test('moves a slider and fills a bar by a number between two values', () => {
+    const skin = load(
+      '#SRC_SLIDER_REFNUMBER,0,0,0,0,1,1,1,1,0,0,1,100,10,1,0,200',
+      `#DST_SLIDER,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_BARGRAPH_REFNUMBER,0,0,0,0,1,1,1,1,0,0,10,0,0,200',
+      `#DST_BARGRAPH,0,0,0,0,40,10,${dstTail()}`,
+    );
+    const layer = new Container();
+    const ctx = contextOf(skin, { number: (num) => (num === 10 ? 50 : undefined), slider: () => 1 });
+    for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
+    expect(layer.children.map(({ x, width }) => [x, width])).toEqual([
+      [25, 10],
+      [0, 10],
+    ]);
+  });
+
+  test("moves a destination by the player's offset", () => {
+    const skin = load(
+      '#CUSTOMOFFSET,Panel,40',
+      '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+      `#DST_IMAGE,0,0,0,50,10,10,${dstTail()},40`,
+    );
+    const ctx = contextOf({ ...skin, config: { offsets: { 40: { x: 7, y: 5 } } } });
+    expect(resolveLR2SceneDestination(ctx, skin.images[0]!)).toMatchObject({ x: 7, y: 45 });
+  });
+});
+
 describe('resolveLR2SceneDestination', () => {
   test('gives nothing while an op, the timer or the rows hide the element', () => {
     const elementWith = (time: number, tail: string) =>

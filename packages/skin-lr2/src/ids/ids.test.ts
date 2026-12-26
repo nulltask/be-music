@@ -5,6 +5,7 @@ import {
   LR2_BAR_BODY_KINDS,
   LR2_BAR_LAMP,
   LR2_BAR_LAMP_KINDS,
+  LR2_BAR_LEVEL_KINDS,
   LR2_BUTTON,
   LR2_GR,
   LR2_LANE_INDEX_MAX,
@@ -275,5 +276,15 @@ describe('LR2 bar tables', () => {
     expect(LR2_BAR_LAMP_KINDS).toHaveLength(Object.keys(LR2_BAR_LAMP).length);
     expect(LR2_BAR_LAMP_KINDS[LR2_BAR_LAMP.CLEAR]).toBe('clear');
     expect(LR2_BAR_LAMP_KINDS[LR2_BAR_LAMP.FULL_COMBO]).toBe('fullcombo');
+  });
+
+  it('lists each bar level kind at its difficulty, then the internet ranking’s', () => {
+    expect(LR2_BAR_LEVEL_KINDS).toHaveLength(7);
+    expect([1, 3, 5, 6].map((index) => LR2_BAR_LEVEL_KINDS[index])).toEqual([
+      'beginner',
+      'hyper',
+      'insane',
+      'irRanking',
+    ]);
   });
 });

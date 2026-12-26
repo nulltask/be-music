@@ -36,12 +36,14 @@ import type {
 } from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
+import type { GhostSource } from '../session/play/ghost/ghost.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
 import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
 import type { PlayReplayViewScale, PlaySessionTheme } from '../session/play/play-session-theme.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaPlayView } from '../view/beatoraja/play-view.ts';
@@ -174,6 +176,11 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly playOptions?: PlayOptions;
   readonly scoreTargets?: PlayFrame['scoreTargets'];
   /**
+   * The replay of the play `scoreTargets.bestEXScore` was made in, when the host keeps one: an LR2 or a beatoraja skin
+   * then paces the play against that play's course. Read beside the chart; the play does not wait for it.
+   */
+  readonly bestScoreReplay?: GhostSource;
+  /**
    * The EX score at a ranking target's place (`IR_*` in `PlayOptions.scoreTarget`) on the chart's ranking, or
    * `undefined` when the chart has none. Without it a ranking target shows nothing.
    */
@@ -185,6 +192,15 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, which a skin may show beside the chart. */
   readonly playerName?: string;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether the play may better the record's score, which a beatoraja skin shows (ops 60-62): not with an assist on.
+   */
+  readonly savesScore?: boolean;
   /**
    * The host the scene will show on. With it the scene builds its layers as it loads, so the BGA uploads to the GPU
    * behind a decide screen instead of on its first cue.
@@ -406,6 +422,7 @@ function createPlayView(
     return {
       view,
       playfieldSkin: view.playfieldSkin,
+      drawsLift: view.drawsLift,
       prepareOn: (host) => view.prepareOn(host),
       prepareView: () => view.prepare(),
       uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
@@ -891,9 +908,12 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     ...(course?.view !== undefined ? { course: course.view } : {}),
     playOptions,
     ...(options.scoreTargets !== undefined ? { scoreTargets: options.scoreTargets } : {}),
+    ...(options.bestScoreReplay !== undefined ? { bestScoreReplay: options.bestScoreReplay } : {}),
     ...(options.rankingTarget !== undefined ? { rankingTarget: options.rankingTarget } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
     audio: options.audio,
     ...(options.sounds !== undefined ? { sounds: options.sounds } : {}),
     ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['playStop'])),

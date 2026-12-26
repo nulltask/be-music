@@ -9,7 +9,8 @@ import {
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
+import type { HostChartFacts } from '../../collection/chart-facts.ts';
 import 'pixi.js/events';
 import { Container, EventBoundary, FederatedPointerEvent, Graphics } from 'pixi.js';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
@@ -23,6 +24,7 @@ import {
   resolveBeatorajaSceneTimers,
   resolveBeatorajaSkinTimingMs,
   resolveBeatorajaChartText,
+  resolveSkinCustomOffsets,
 } from './scene-frame.ts';
 
 function makeSong(overrides: Partial<LibraryChart> = {}): LibraryChart {
@@ -49,6 +51,23 @@ function makeSong(overrides: Partial<LibraryChart> = {}): LibraryChart {
 
 const skin = { name: 'Skin Name', author: 'Skin Author' } as BeatorajaSkin;
 
+describe('resolveSkinCustomOffsets', () => {
+  const offset = [{ name: 'Grow', id: 50, w: true, h: true }];
+  const customOffset = { Grow: { x: 9, w: 60, h: 40 }, 'Notes offset': { h: 3 }, Gone: { x: 1 } };
+
+  it("reads the player's values by the ids of the skin, on the axes it offers", () => {
+    const offsets = resolveSkinCustomOffsets({ skin: { type: 5, offset }, skinConfig: { customOffset } });
+    expect([...offsets]).toEqual([[50, { x: 0, y: 0, w: 60, h: 40, r: 0, a: 0 }]]);
+    expect(resolveSkinCustomOffsets({ skin: { type: 5, offset } }).size).toBe(0);
+  });
+
+  it('counts the offsets every play skin has on a play', () => {
+    const offsets = resolveSkinCustomOffsets({ skin: { type: 0, offset }, skinConfig: { customOffset } });
+    expect(new Set(offsets.keys())).toEqual(new Set([30, 50]));
+    expect(offsets.get(30)).toMatchObject({ h: 3 });
+  });
+});
+
 describe('resolveBeatorajaChartText', () => {
   it('resolves shared song, skin, and directory text refs', () => {
     const chartEntry = makeSong();
@@ -67,6 +86,16 @@ describe('resolveBeatorajaChartText', () => {
 
   it('reads the difficulty table refs as empty: no table is known', () => {
     expect(resolveBeatorajaChartText(BEATORAJA_TEXT.TABLE_NAME, { skin })).toBe('');
+  });
+
+  it("names the chart's file by the hashes the host knows, and the options", () => {
+    const chartEntry = makeSong();
+    const read = (ref: number, hostFacts?: HostChartFacts) =>
+      resolveBeatorajaChartText(ref, { chart: chartEntry, skin, playOptions: DEFAULT_PLAY_OPTIONS, hostFacts });
+    expect([1030, 1031].map((ref) => read(ref))).toEqual(['', '']);
+    const hashes = { md5: '0'.repeat(32), sha256: '1'.repeat(64) };
+    expect([1030, 1031].map((ref) => read(ref, { hashes }))).toEqual([hashes.md5, hashes.sha256]);
+    expect(read(61)).toBeTruthy();
   });
 
   it("reads the player's name, and the course title before a course stage", () => {
@@ -180,6 +209,8 @@ describe('BeatorajaSkinStage', () => {
     boundary.mapEvent(move);
     // Drawn at twice its size, 100 down the screen.
     expect(stage.pointer).toEqual({ x: 100, y: 100 });
+    // Lua counts from the bottom of the canvas, and has the place on the screen too.
+    expect(stage.input).toMatchObject({ mouseX: 100, mouseY: 400, screenX: 200, screenY: 300 });
     // The listener takes no click of its own.
     expect(boundary.hitTest(200, 300)).toBeFalsy();
   });

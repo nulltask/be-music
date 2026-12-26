@@ -15,7 +15,13 @@ import {
   hiSpeedHundredths,
   type BeatorajaScreenNumberInput,
 } from './screen-numbers.ts';
-import { beatorajaPlayLevelNumber, beatorajaSongLength } from './song-numbers.ts';
+import {
+  beatorajaJudgeRankNumber,
+  beatorajaPlayLevelNumber,
+  beatorajaSongLength,
+  isBeatorajaLevelNumber,
+} from './song-numbers.ts';
+import type { BeatorajaSplitTimings } from './split-judge.ts';
 import type { BeatorajaComparison, BeatorajaDensity, BeatorajaNoteBreakdown } from './inputs.ts';
 import {
   beatorajaNextRankDistance,
@@ -46,6 +52,8 @@ export interface BeatorajaPlayChartFacts {
   readonly scrollRateAt?: (timeMs: number) => number;
   /** `#PLAYLEVEL`, as a number or as written. */
   readonly playLevel?: number | string;
+  /** `#RANK`, or a rank in percent. */
+  readonly judgeRank?: number;
   /** The chart's note kinds (350-353); hidden when absent. */
   readonly noteBreakdown?: BeatorajaNoteBreakdown;
   /** The chart's notes per second (360-365); hidden when absent. */
@@ -78,6 +86,8 @@ export interface BeatorajaPlayNumberInput
    * and POPN 9 KEY's third plate. 0 before a plate has one.
    */
   readonly plateDeltasMs?: readonly [number, number, number];
+  /** The same for each plate's keys and scratch alone (528-533); hidden for one not judged yet. */
+  readonly splitDeltasMs?: BeatorajaSplitTimings;
   /** The combo each judge plate showed at its latest judgment: 1P, 2P and POPN 9 KEY's third plate. */
   readonly plateCombos?: readonly [number, number, number];
 }
@@ -233,7 +243,8 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  * - the score rate (102 / 103) over the notes judged so far, 100 % before the first (beatoraja's `nowrate`; 115 / 116
  *   are over every note), and the distance to the next rank (154) over them too;
  * - the hi-speed (310 its integer part, 311 two decimals, 10 times 100, all truncated from beatoraja's `float`),
- *   the lane cover (of the lane above the LIFT) and the LIFT in per mille (14, 314), both kept while they are off;
+ *   the lane cover (of the lane above the LIFT, and 316 of the whole lane) and the LIFT in per mille (14, 314), both
+ *   kept while they are off. The 2P side's (11, 15, 317) are the 1P side's: Be-Music keeps one for both;
  * - the white and green numbers: 312 / 313 at the BPM, `#SCROLL` and `#SPEED` in effect, less the lane cover while it is
  *   on ({@link currentDuration}), and 1312-1327 at the current, main, lowest and highest BPM, less the lane cover
  *   (kept while it is off) and without it, which leave `#SCROLL` and `#SPEED` out as beatoraja does;
@@ -241,14 +252,21 @@ function mainBPM(chart: BeatorajaPlayChartFacts): number {
  *   the chart's note kinds and densities (350-353, 360-365);
  * - the play, remaining and song time (161-164, 1163 / 1164), loading done (165). The remaining time runs a second
  *   ahead, as beatoraja's does, so it reads 0:00 only once the play is over;
- * - the clock (21-26), the time running (27-29), the frame rate (20) and the volumes (57-59) as given;
+ * - the clock (21-26), the time running (27-29), the frame rate (20), the volumes (57-59) and the player's totals
+ *   (17-19, 30-37, 333) as given;
  * - the best record and the target ({@link resolveBeatorajaComparisonNumber});
- * - each judge plate's latest offset (525-527) and its combo for the judge popup (the synthetic 20101-20103);
- * - 0 for the player's total play time, which nothing feeds. The miss count (76) and the play counts (77-79) hide, as
- *   they do there (`MusicSelector` and `AbstractResult` only).
+ * - each judge plate's latest offset (525-527), its keys' and its scratch's (528-533), and its combo for the judge
+ *   popup (the synthetic 20101-20103).
+ *
+ * The miss count (76) and the play counts (77-79) hide, as they do there (`MusicSelector` and `AbstractResult` only).
  */
 export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumberInput): number | undefined {
   const { chart, clock, hiSpeed } = input;
+  if (isBeatorajaLevelNumber(id)) return beatorajaPlayLevelNumber(chart.playLevel) ?? 0;
+  if (id >= BEATORAJA_NUM.JUDGE_1P_KEYS_OFFSET_MS && id <= BEATORAJA_NUM.JUDGE_3P_SCRATCH_OFFSET_MS) {
+    const deltaMs = input.splitDeltasMs?.[id - BEATORAJA_NUM.JUDGE_1P_KEYS_OFFSET_MS];
+    return deltaMs !== undefined ? plateTiming(deltaMs) : undefined;
+  }
   switch (id) {
     case BEATORAJA_NUM.SCORE_RATE:
     case BEATORAJA_NUM.SCORE_RATE_AFTERDOT: {
@@ -259,11 +277,15 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.HISPEED:
       return castScaledFloat(hiSpeed, 1);
     case BEATORAJA_NUM.HISPEED_LR2:
+    case BEATORAJA_NUM.HISPEED_LR2_2P:
       return hiSpeedHundredths(hiSpeed);
     case BEATORAJA_NUM.HISPEED_AFTERDOT:
       return hiSpeedHundredths(hiSpeed) % 100;
     case BEATORAJA_NUM.LANECOVER1:
+    case BEATORAJA_NUM.LANECOVER2:
       return castScaledFloat(storedLaneCover(input), 1000);
+    case BEATORAJA_NUM.LANECOVER_OF_LANE:
+      return Math.trunc((1 - Math.fround(storedLift(input))) * Math.fround(storedLaneCover(input)) * 1000);
     case BEATORAJA_NUM.LIFT1:
       return castScaledFloat(storedLift(input), 1000);
     case BEATORAJA_NUM.JUDGETIMING:
@@ -274,6 +296,7 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       return input.cover !== undefined ? castScaledFloat(clampUnit(input.cover.hidden), 1000) : 0;
 
     case BEATORAJA_NUM.DURATION:
+    case BEATORAJA_NUM.DURATION_2P:
       return currentDuration(input);
     case BEATORAJA_NUM.DURATION_GREEN:
       // `getCurrentDuration() * 3 / 5` on ints, which drops the fraction.
@@ -315,11 +338,10 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
     case BEATORAJA_NUM.OPERATING_TIME_MINUTE:
     case BEATORAJA_NUM.OPERATING_TIME_SECOND:
     case BEATORAJA_NUM.CURRENT_FPS:
-      return beatorajaScreenNumber(id, input) ?? 0;
     case BEATORAJA_NUM.TOTALPLAYTIME_HOUR:
     case BEATORAJA_NUM.TOTALPLAYTIME_MINUTE:
     case BEATORAJA_NUM.TOTALPLAYTIME_SECOND:
-      return 0;
+      return beatorajaScreenNumber(id, input) ?? 0;
 
     case BEATORAJA_NUM.DIFF_NEXTRANK:
       return input.score !== undefined
@@ -337,8 +359,8 @@ export function resolveBeatorajaPlayNumber(id: number, input: BeatorajaPlayNumbe
       return Math.trunc(chart.minBPM);
     case BEATORAJA_NUM.MAINBPM:
       return Math.trunc(mainBPM(chart));
-    case BEATORAJA_NUM.PLAYLEVEL:
-      return beatorajaPlayLevelNumber(chart.playLevel) ?? 0;
+    case BEATORAJA_NUM.JUDGERANK:
+      return beatorajaJudgeRankNumber(chart.judgeRank);
 
     case SYNTHETIC_NUM_JUDGE_COMBO_1P:
       return input.plateCombos?.[0] ?? 0;

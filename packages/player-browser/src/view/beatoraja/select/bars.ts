@@ -39,6 +39,7 @@ import {
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   resolveLibraryChartDifficultyValue,
+  type LibraryChart,
   type LibraryEntry,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
@@ -62,7 +63,8 @@ import { BeatorajaGraphRenderer, type DistributionGraphEntry } from '../skin-vie
 import { BeatorajaNumberRenderer, type ValueEntry } from '../skin-view/numbers.ts';
 import type { BeatorajaPlaySkinViewOptions } from '../skin-view/options.ts';
 import { BeatorajaTextRenderer, type TextEntry } from '../skin-view/text.ts';
-import { beatorajaBarFeatures, beatorajaBarTitle } from './bar-facts.ts';
+import { beatorajaBarFeatures, beatorajaBarTitle, isNewBar } from './bar-facts.ts';
+import type { BeatorajaBarPointer } from './bar-pointer.ts';
 import type { FolderStatus } from './folder-status.ts';
 import { wrapListIndex, type BeatorajaListPosition } from './list-position.ts';
 
@@ -78,9 +80,13 @@ export interface BeatorajaSongListBarsContext {
   recordOf(
     entry: Extract<LibraryEntry, { readonly kind: 'chart' | 'course' }>,
   ): { readonly lamp: ClearLamp; readonly trophy?: string } | undefined;
+  /** The rival's lamp on a chart, when a rival has a score on it. */
+  rivalLampOf(chart: LibraryChart): ClearLamp | undefined;
   /** The counts of a folder on the list, once they are made. */
   listedFolderStatusOf(folder: LibraryFolder): FolderStatus | undefined;
-  onBarPointerTap(slot: number): void;
+  /** The wall clock, in ms since the epoch: what the library took in within a day has a look of its own. */
+  readonly wallClockMs: number;
+  onBarPointerTap(slot: number, pointer: BeatorajaBarPointer): void;
 }
 
 /** The opacity of a folder that cannot be opened, which beatoraja does not have. */
@@ -111,6 +117,7 @@ interface Bar {
   readonly off: Placed<undefined>;
   readonly sprite: Sprite;
   readonly lamp: Sprite;
+  readonly rivalLamp: Sprite;
   readonly trophy: Sprite;
   /** The long notes', the mines' and `#RANDOM`'s. */
   readonly labels: readonly Sprite[];
@@ -131,6 +138,7 @@ export class BeatorajaSongListBars {
   private readonly levels: readonly (Placed<BeatorajaValueElement> | undefined)[];
   private readonly lamps: readonly (Placed<LoadedImage> | undefined)[];
   private readonly playerLamps: readonly (Placed<LoadedImage> | undefined)[];
+  private readonly rivalLamps: readonly (Placed<LoadedImage> | undefined)[];
   private readonly trophies: readonly (Placed<LoadedImage> | undefined)[];
   private readonly labels: readonly (Placed<LoadedImage> | undefined)[];
   private readonly graph: Placed<BeatorajaGraphElement> | undefined;
@@ -214,6 +222,7 @@ export class BeatorajaSongListBars {
     this.levels = this.place(layout.level, values);
     this.lamps = this.place(layout.lamp, images);
     this.playerLamps = this.place(layout.playerLamp, images);
+    this.rivalLamps = this.place(layout.rivalLamp, images);
     this.trophies = this.place(layout.trophy, images);
     this.labels = this.place(layout.label, images);
     this.graph = this.place([layout.graph], graphs)[0];
@@ -237,6 +246,7 @@ export class BeatorajaSongListBars {
         off,
         sprite: hiddenSprite(this.passes.bars),
         lamp: hiddenSprite(this.passes.lamps),
+        rivalLamp: hiddenSprite(this.passes.lamps),
         trophy: hiddenSprite(this.passes.trophies),
         labels: [0, 1, 2].map(() => hiddenSprite(this.passes.labels)),
         texts: new Map(),
@@ -270,7 +280,8 @@ export class BeatorajaSongListBars {
       const own = slot === center ? bar.on : bar.off;
       if (!own.props.visible) continue;
       const entry = entries[wrapListIndex(position.base + slot - center, entries.length)]!;
-      this.paint(bar, entry, own, this.glide(own.props, slot, position), context);
+      const at = onWholePixels(this.glide(own.props, slot, position), this.ctx.height);
+      this.paint(bar, entry, own, at, context);
     }
   }
 
@@ -320,7 +331,7 @@ export class BeatorajaSongListBars {
       this.graphRenderer.updateDistributionGraphEntry(bar.graph, onBar(this.graph.props), context);
     }
     const lua = context.lua ?? {};
-    const text = this.texts[resolveBeatorajaBarTextIndex(value, this.texts)];
+    const text = this.texts[resolveBeatorajaBarTextIndex(value, this.texts, isNewBar(entry, this.ctx.wallClockMs))];
     if (text !== undefined) {
       const title = entryOf(bar.texts, text.element, () => this.textRenderer.buildTextEntry(text.group, text.element));
       if (title !== undefined) this.textRenderer.updateTextEntry(title, onBar(text.props), lua);
@@ -334,7 +345,12 @@ export class BeatorajaSongListBars {
         : record !== undefined
           ? BEATORAJA_CLEAR_INDICES[record.lamp]
           : 0;
-    drawImage(bar.lamp, this.lamps[lamp] ?? this.playerLamps[lamp]);
+    // Beside a rival the player's lamp has a place of its own. beatoraja's rival is one for the whole list; here it is
+    // the one with a score on the chart, so the other bars show the lamp alone.
+    const rivalLamp = entry.kind === 'chart' ? this.ctx.rivalLampOf(entry.chart) : undefined;
+    const [own, other] = rivalLamp === undefined ? [this.lamps, this.playerLamps] : [this.playerLamps, this.lamps];
+    drawImage(bar.lamp, own[lamp] ?? other[lamp]);
+    if (rivalLamp !== undefined) drawImage(bar.rivalLamp, this.rivalLamps[BEATORAJA_CLEAR_INDICES[rivalLamp]]);
     const level =
       entry.kind === 'chart' && value === BEATORAJA_BAR_VALUE.SONG
         ? this.levels[beatorajaBarLevelIndex(resolveLibraryChartDifficultyValue(entry.chart))]
@@ -384,9 +400,18 @@ export class BeatorajaSongListBars {
     const hit = this.passes.hits.addChild(new Sprite({ texture: Texture.WHITE, alpha: 0, visible: false }));
     hit.eventMode = 'static';
     hit.cursor = 'pointer';
-    hit.on('pointertap', () => this.ctx.onBarPointerTap(slot));
+    hit.on('pointertap', (event) => this.ctx.onBarPointerTap(slot, event));
     return hit;
   }
+}
+
+/**
+ * A bar with its bottom-left corner cut to whole pixels of the skin's canvas, y up (`BarRenderer.prepare`): `(int)` of a
+ * 32-bit float, which also takes off the error of the way here.
+ */
+function onWholePixels(props: BeatorajaSpriteProps, canvasHeight: number): BeatorajaSpriteProps {
+  const bottom = Math.trunc(Math.fround(canvasHeight - props.y - props.height));
+  return { ...props, x: Math.trunc(Math.fround(props.x)), y: canvasHeight - bottom - props.height };
 }
 
 const HIDDEN: BeatorajaSpriteProps = {
@@ -453,7 +478,14 @@ function hiddenSprite(parent: Container): Sprite {
 }
 
 function hide(bar: Bar): void {
-  for (const sprite of [bar.sprite, bar.lamp, bar.trophy, ...bar.labels, ...(bar.graph?.sprites ?? [])]) {
+  for (const sprite of [
+    bar.sprite,
+    bar.lamp,
+    bar.rivalLamp,
+    bar.trophy,
+    ...bar.labels,
+    ...(bar.graph?.sprites ?? []),
+  ]) {
     sprite.visible = false;
   }
   for (const { text, shadow } of bar.texts.values()) {

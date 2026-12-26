@@ -1,5 +1,6 @@
 import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
+import { EMPTY_PLAYER_TOTALS } from '@be-music/player-engine/records';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP } from '@be-music/skin-lr2/ids';
 import { describe, expect, test } from 'vite-plus/test';
@@ -40,6 +41,13 @@ describe('withBeatorajaIds', () => {
     expect(merged.number(LR2_NUM.BEST_EXSCORE)).toBe(9);
     expect(merged.number(410)).toBe(7);
     expect(merged.number(411)).toBeUndefined();
+  });
+
+  test('beatoraja answers a slider first where it has one', () => {
+    const lr2 = { ...state, slider: (type: number) => type / 100 };
+    const merged = withBeatorajaIds(lr2, { ...reader({}), slider: (type) => (type === 4 ? 0.5 : undefined) });
+    expect([4, 6].map((type) => merged.slider(type))).toEqual([0.5, 0.06]);
+    expect(withBeatorajaIds(lr2, reader({})).slider(4)).toBe(0.04);
   });
 
   test('beatoraja’s own ops hold, and an op LR2 has keeps LR2’s answer', () => {
@@ -164,8 +172,153 @@ describe('beatoraja’s ids by screen', () => {
   });
 });
 
+describe('the internet ranking on a CSV skin of beatoraja’s dialect', () => {
+  test('beatoraja rules the ops of the ranking and of the rival, which LR2 lights otherwise', () => {
+    const lr2 = {
+      ops: new Set<number>([601, 602, 603, 605, 607, 608, 610, LR2_OP.AUTOPLAY_ON]),
+      number: () => undefined,
+      text: () => undefined,
+      slider: () => undefined,
+      button: () => undefined,
+    };
+    expect([...withBeatorajaIds(lr2, reader({}, [606, 624])).ops].sort((a, b) => a - b)).toEqual([
+      LR2_OP.AUTOPLAY_ON,
+      606,
+      610,
+      624,
+    ]);
+  });
+
+  test('select, decide and the result read it from their frames', () => {
+    const ranking = {
+      state: 'loaded',
+      players: 20,
+      clearedPlayers: 5,
+      myRank: 3,
+      rival: { name: 'RIVAL', exScore: 3, lamp: 'HARD' },
+    } as const;
+    const hostFacts = { ranking, playerTotals: { ...EMPTY_PLAYER_TOTALS, plays: 12 } };
+    const select = new SelectIds({ name: 'skin' }).read({
+      clock,
+      entries: [{ kind: 'chart', chart }],
+      cursor: 0,
+      revision: 0,
+      playOptions: options,
+      browse: { path: [], searchText: '', list: { keysFilter: 'ALL', sort: 'TITLE' } },
+      records: { chart: () => undefined, course: () => undefined, hostFacts: () => hostFacts },
+    } as unknown as SelectFrame);
+    expect([179, 200, 30].map((id) => select.number(id))).toEqual([3, 20, 12]);
+    expect([...select.ops]).toEqual(expect.arrayContaining([51, 625]));
+
+    const decide = readDecideIds(
+      { clock, chart, playChart: json, playOptions: options, chartFacts: hostFacts } as unknown as DecideFrame,
+      new FrameRate(),
+    );
+    expect(decide.number(30)).toBe(12);
+
+    const result = {
+      chart,
+      cleared: true,
+      lamp: 'HARD',
+      score: { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, exScore: 7, score: 7 },
+      maxCombo: 4,
+      playSeconds: 1,
+    } as unknown as PlayResult;
+    const frame = { clock, result, chartFacts: hostFacts } as unknown as ResultFrame;
+    // The place is the sent play's: none to show before it is sent.
+    expect(new ResultIds({ name: 'skin' }).read(frame).number(179)).toBeUndefined();
+    const sent = { ...ranking, myRank: 2, previousRank: 3, sentAtMs: 0 };
+    const shown = new ResultIds({ name: 'skin' }).read({ ...frame, ranking: sent });
+    expect([179, 182, 200].map((id) => shown.number(id))).toEqual([2, 3, 20]);
+  });
+});
+
 describe('beatorajaButtonIntents', () => {
-  const frame = { entries: [{ kind: 'chart', chart }], cursor: 0, playOptions: options } as unknown as SelectFrame;
+  const frame = {
+    entries: [{ kind: 'chart', chart }],
+    cursor: 0,
+    playOptions: options,
+    browse: { list: { keysFilter: 'ALL', sort: 'TITLE' } },
+  } as unknown as SelectFrame;
+
+  test('an option steps through beatoraja’s choices either way', () => {
+    // 42 is RANDOM: NORMAL, MIRROR, RANDOM, … in beatoraja's order.
+    expect(beatorajaButtonIntents(42, 1, frame)).toEqual([
+      { type: 'set-play-option', key: 'random1P', value: 'MIRROR' },
+    ]);
+    // 308 is LN MODE: LN, CN, HCN.
+    expect(beatorajaButtonIntents(308, -1, frame)).toEqual([
+      { type: 'set-play-option', key: 'longNoteMode', value: 'CN' },
+    ]);
+  });
+
+  test('a replay button asks for its slot, and a panel button is LR2’s', () => {
+    expect(beatorajaButtonIntents(316, 1, frame)).toEqual([{ type: 'replay', slot: 1 }]);
+    expect(beatorajaButtonIntents(1, 1, frame)).toBeUndefined();
+  });
+});
+
+describe('beatoraja’s ids the player answers on every screen', () => {
+  const volumes = { master: 0.8, key: 0.5, bgm: 0.25 };
+
+  test('decide reads the volumes, the options’ names and whether the play may better the record', () => {
+    const frame = { clock, chart, playChart: json, playOptions: options, volumes, savesScore: false };
+    const ids = readDecideIds(frame as unknown as DecideFrame, new FrameRate());
+    expect([57, 58, 59].map((id) => ids.number(id))).toEqual([80, 50, 25]);
+    expect(ids.text(61)).toBeTruthy();
+    const { ops } = withBeatorajaIds(
+      {
+        ops: new Set<number>([61, 62]),
+        number: () => undefined,
+        text: () => undefined,
+        slider: () => undefined,
+        button: () => undefined,
+      },
+      ids,
+    );
+    expect([60, 61, 62].map((op) => ops.has(op))).toEqual([true, false, false]);
+  });
+
+  test('select reads the volumes, the rival and the rules of the replay slots', () => {
+    const frame = {
+      clock,
+      entries: [{ kind: 'chart', chart }],
+      cursor: 0,
+      revision: 0,
+      playOptions: options,
+      browse: { path: [], searchText: '', list: { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' } },
+      records: {
+        chart: () => undefined,
+        course: () => undefined,
+        hostFacts: () => ({ ranking: { state: 'loaded', rival: { name: 'RIVAL', exScore: 1, lamp: 'EASY' } } }),
+      },
+      replayAutoSave: ['never', 'score-update', 'never', 'never'],
+      volumes,
+    } as unknown as SelectFrame;
+    const ids = new SelectIds({ name: 'skin' }).read(frame);
+    expect([57, 58, 59].map((id) => ids.number(id))).toEqual([80, 50, 25]);
+    expect([ids.text(1), ids.button(371)]).toEqual(['RIVAL', 4]);
+    expect(ids.button(321)).toBe(0);
+    expect(ids.button(322)).toBeGreaterThan(0);
+  });
+});
+
+describe('beatorajaButtonIntents', () => {
+  const frame = {
+    entries: [{ kind: 'chart', chart }],
+    cursor: 0,
+    playOptions: options,
+    browse: { list: { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'ALL' } },
+    replayAutoSave: ['never', 'never', 'always', 'never'],
+  } as unknown as SelectFrame;
+
+  test('the key settings and the rules of the replay slots have buttons of their own', () => {
+    expect(beatorajaButtonIntents(13, 1, frame)).toEqual([{ type: 'key-config' }]);
+    expect(beatorajaButtonIntents(323, -1, frame)).toEqual([{ type: 'replay-auto-save', slot: 2, rule: 'any-update' }]);
+    expect(beatorajaButtonIntents(11, 1, frame)).toEqual([
+      { type: 'browse', command: { type: 'list', options: { keysFilter: 'KEYS_7' } } },
+    ]);
+  });
 
   test('an option steps through beatoraja’s choices either way', () => {
     // 42 is RANDOM: NORMAL, MIRROR, RANDOM, … in beatoraja's order.

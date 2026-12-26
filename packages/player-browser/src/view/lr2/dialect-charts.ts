@@ -1,6 +1,6 @@
 /**
  * The graphs of a skin of beatoraja's LR2 dialect (`LR2Skin.beatorajaCharts`): the notes and the tempo over the chart's
- * time, and the timing of the judgments. The renderers of the beatoraja screens draw them, from the same data, where
+ * time, the timing of the judgments, and a result's gauge. The renderers of the beatoraja screens draw them, from the same data, where
  * the skin's `#DST_*` rows place them.
  *
  * A graph is kept from one frame to the next and painted again only when what it shows changes, while the scene views
@@ -10,25 +10,32 @@
 import {
   normalizeBeatorajaBPMGraphs,
   normalizeBeatorajaDestinations,
+  normalizeBeatorajaGaugeGraphs,
   normalizeBeatorajaJudgeGraphs,
   normalizeBeatorajaTimingDistributionGraphs,
   normalizeBeatorajaTimingVisualizers,
   TIMER_PLAY,
   type BeatorajaDestinationGroup,
 } from '@be-music/skin-beatoraja';
+import type { BeatorajaGaugeGraph } from '@be-music/skin-beatoraja/scene';
 import type { LR2BeatorajaChartElement, LR2DestinationRect, LR2Skin } from '@be-music/skin-lr2';
 import { Container } from 'pixi.js';
 import type { BeatorajaRenderContext, BeatorajaSpriteProps } from '../../skin/beatoraja/render.ts';
 import { mapLR2BlendMode, resolveLR2DrawAlpha } from '../../skin/lr2/blend.ts';
 import { toLR2SceneElements, type LR2SceneContext, type LR2SceneElement } from '../../skin/lr2/scene-elements.ts';
 import { BeatorajaChartGraphRenderer, type BeatorajaChartGraphSources } from '../beatoraja/skin-view/chart-graphs.ts';
+import { BeatorajaGraphRenderer } from '../beatoraja/skin-view/graphs.ts';
 import {
   BeatorajaTimingGraphRenderer,
   type BeatorajaTimingGraphSources,
 } from '../beatoraja/skin-view/timing-graphs.ts';
 
 /** What a screen has to show in the graphs; one without data stays hidden. */
-export type LR2DialectChartSources = BeatorajaChartGraphSources & BeatorajaTimingGraphSources;
+export type LR2DialectChartSources = BeatorajaChartGraphSources &
+  BeatorajaTimingGraphSources & {
+    /** A player's gauge over the play; the 2P player has one in a two-player play alone. */
+    readonly resolveGaugeGraph?: (side: '1P' | '2P') => BeatorajaGaugeGraph | undefined;
+  };
 
 /** When a frame is drawn: the time since the scene opened, over which a graph opens, and whether a play runs. */
 export interface LR2DialectChartClock {
@@ -49,8 +56,10 @@ export class LR2DialectCharts {
   private readonly charts = new Map<LR2BeatorajaChartElement, DrawnChart | undefined>();
   private readonly chartGraphs: BeatorajaChartGraphRenderer;
   private readonly timingGraphs: BeatorajaTimingGraphRenderer;
+  private readonly sources: LR2DialectChartSources;
 
   public constructor(sources: LR2DialectChartSources) {
+    this.sources = sources;
     this.chartGraphs = new BeatorajaChartGraphRenderer(this.holder, sources);
     this.timingGraphs = new BeatorajaTimingGraphRenderer(this.holder, sources);
   }
@@ -100,6 +109,20 @@ export class LR2DialectCharts {
         node: entry.graphics,
         update: (props, context) => this.chartGraphs.updateBPMGraphEntry(entry, props, context),
       };
+    }
+    if (kind === 'gauge') {
+      const { lineWidth = 0, delay = 0, player } = style;
+      const side = player === 1 ? '2P' : '1P';
+      const graphs = new BeatorajaGraphRenderer(
+        this.holder,
+        { resolveGaugeGraph: () => this.sources.resolveGaugeGraph?.(side) },
+        () => undefined,
+      );
+      const entry = graphs.buildGaugeGraphEntry(group, normalizeBeatorajaGaugeGraphs([declared])[0]!, {
+        lineWidth: Math.max(0, Number(lineWidth)),
+        delayMs: Number(delay),
+      });
+      return { node: entry.root, update: (props, context) => graphs.updateGaugeGraphEntry(entry, props, context) };
     }
     if (kind === 'timing') {
       const element = normalizeBeatorajaTimingVisualizers([declared])[0]!;

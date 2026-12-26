@@ -47,13 +47,14 @@ export function renderLongNote(
       const sprite = ctx.noteLayerPool.acquireSprite();
       sprite.texture = bodyCell.texture;
       sprite.label = drawLabel(ctx, 'ln-body', laneIndex, channel);
-      sprite.x = lane.x + (lane.w - bodyCell.width) / 2;
+      sprite.x = lane.x + (lane.w - bodyCell.width) / 2 + (bodyCell.dx ?? 0);
       // Shift the body up by one cell-height so the body's bottom edge aligns with the LN_START's bottom edge (=
       // judgement line at the head's just-timing). Without this, the body sticks out ~half a note below the line at
       // perfect timing.
-      sprite.y = top - bodyCell.height;
+      const inset = bodyCell.headInset ?? 0;
+      sprite.y = top - bodyCell.height + inset + (bodyCell.dy ?? 0);
       sprite.width = bodyCell.width;
-      sprite.height = Math.max(1, bottom - top);
+      sprite.height = Math.max(1, bottom - top - inset);
       sprite.alpha = alpha;
     }
   } else {
@@ -98,8 +99,8 @@ export function renderLongNote(
     const sprite = ctx.noteLayerPool.acquireSprite();
     sprite.texture = endCell.texture;
     sprite.label = drawLabel(ctx, 'ln-end', laneIndex, channel);
-    sprite.x = lane.x + (lane.w - endCell.width) / 2;
-    sprite.y = yEnd - endCell.height;
+    sprite.x = lane.x + (lane.w - endCell.width) / 2 + (endCell.dx ?? 0);
+    sprite.y = yEnd - endCell.height + (endCell.dy ?? 0);
     sprite.width = endCell.width;
     sprite.height = endCell.height;
     sprite.alpha = alpha;
@@ -112,8 +113,8 @@ export function renderLongNote(
       const sprite = ctx.noteLayerPool.acquireSprite();
       sprite.texture = startCell.texture;
       sprite.label = drawLabel(ctx, 'ln-start', laneIndex, channel);
-      sprite.x = lane.x + (lane.w - startCell.width) / 2;
-      sprite.y = yStart - startCell.height;
+      sprite.x = lane.x + (lane.w - startCell.width) / 2 + (startCell.dx ?? 0);
+      sprite.y = yStart - startCell.height + (startCell.dy ?? 0);
       sprite.width = startCell.width;
       sprite.height = startCell.height;
       sprite.alpha = alpha;

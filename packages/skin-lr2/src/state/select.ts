@@ -28,12 +28,7 @@ import {
   resolveLR2CourseStageDifficultyOps,
   resolveLR2CourseText,
 } from './course.ts';
-import {
-  LR2_BUTTON_OPTIONS,
-  LR2_DIFFICULTY_FILTER_BUTTONS,
-  resolveLR2OptionButton,
-  resolveLR2OptionSlider,
-} from './options.ts';
+import { LR2_BUTTON_OPTIONS, LR2_DIFFICULTY_FILTER_BUTTONS } from './options.ts';
 import { resolveLR2LampOp } from './records.ts';
 import {
   isLR2HostNumber,
@@ -45,8 +40,10 @@ import {
 } from './scene-state.ts';
 import {
   resolveLR2SongSceneBargraph,
+  resolveLR2SongSceneButton,
   resolveLR2SongSceneNumber,
   resolveLR2SongSceneOps,
+  resolveLR2SongSceneSlider,
   resolveLR2SongSceneText,
   type LR2SongSceneInput,
 } from './song-scene.ts';
@@ -78,6 +75,8 @@ export interface LR2SelectInput extends Omit<LR2SongSceneInput, 'course' | 'cour
   readonly searchText?: string;
   /** The cursor's place in the list as it is drawn, 0..1 (slider 1): a sliding list lags the cursor. */
   readonly listPosition?: number;
+  /** Whether the chart under the cursor is a favourite (button 90). */
+  readonly favorite?: boolean;
   /** The course maker, when the player makes courses. */
   readonly courseMaker?: LR2CourseMakerInput;
   /** The time now (numbers 21-26). */
@@ -106,7 +105,7 @@ function selectBar(input: LR2SelectInput): SelectBar {
   if (focused?.kind === 'chart') return { chart: focused.chart, scene: input };
   if (focused?.kind !== 'course') {
     // A folder has no record, rival or ranking of its own.
-    const { record: _record, rival: _rival, ranking: _ranking, ...scene } = input;
+    const { record: _record, separateLamps: _separate, rival: _rival, ranking: _ranking, ...scene } = input;
     return { scene };
   }
   const courseNotes = focused.course.stages.reduce(
@@ -176,7 +175,8 @@ function selectText(st: number, input: LR2SelectInput, bar: SelectBar): string |
     resolveLR2CourseIRText(st, focusedCourseRelease(input)) ??
     (maker !== undefined ? resolveLR2CourseMakerText(st, maker.defaultConnection) : undefined) ??
     (maker?.randomMixSettings !== undefined ? resolveLR2RandomMixText(st, maker.randomMixSettings) : undefined) ??
-    resolveLR2SongSceneText(st, chart, scene, undefined, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined)
+    // LR2 names the rival whose numbers it shows, and the target of the options without one.
+    resolveLR2SongSceneText(st, chart, scene, scene.rival, chart !== undefined ? resolveLR2KeyModeOp(chart) : undefined)
   );
 }
 
@@ -196,7 +196,6 @@ function selectNumber(num: number, input: LR2SelectInput, bar: SelectBar): numbe
   return (
     (course !== undefined ? resolveLR2CourseNumber(num, course) : undefined) ??
     resolveLR2SongSceneNumber(num, chart, scene) ??
-    // The player's totals (30-41) among the rest: no play history is kept.
     lr2UnansweredNumber(num)
   );
 }
@@ -217,7 +216,7 @@ export function resolveLR2SelectState(input: LR2SelectInput): LR2SelectState {
     number: (num) => selectNumber(num, input, bar),
     text: (st) => selectText(st, input, bar),
     slider: (type) =>
-      type === LR2_SLIDER.SELECT_POSITION ? input.listPosition : resolveLR2OptionSlider(type, input.options),
+      type === LR2_SLIDER.SELECT_POSITION ? input.listPosition : resolveLR2SongSceneSlider(type, input),
     bargraph: (type) => resolveLR2SongSceneBargraph(type, bar.chart, bar.scene),
     button: (type) =>
       resolveLR2CourseIRButtonState(type, focusedCourseRelease(input)) ??
@@ -225,7 +224,8 @@ export function resolveLR2SelectState(input: LR2SelectInput): LR2SelectState {
       (maker?.randomMixSettings !== undefined
         ? resolveLR2RandomMixButtonState(type, maker.randomMixSettings)
         : undefined) ??
-      resolveLR2OptionButton(type, input.options),
+      (type === LR2_BUTTON.FAVORITE ? (input.favorite === true ? 1 : 0) : undefined) ??
+      resolveLR2SongSceneButton(type, input),
   };
 }
 
@@ -242,16 +242,28 @@ export type LR2SelectButtonAction =
   | { readonly kind: 'judge-timing' }
   /** Move a play option to its next choice. */
   | { readonly kind: 'cycle-option'; readonly option: LR2CycledOption }
+  /** Step the rate of the SCORE RATE target (`stepLR2TargetRate`). */
+  | { readonly kind: 'target-rate' }
+  /** Switch LIFT on or off, on both sides. */
+  | { readonly kind: 'lift' }
+  /** Make the chart a favourite, or stop. */
+  | { readonly kind: 'favorite' }
+  /** Show the skin's help text `file` (0-9, `readLR2HelpFile`). */
+  | { readonly kind: 'help'; readonly file: number }
   /** Set the difficulty filter. */
   | { readonly kind: 'set-difficulty-filter'; readonly value: DifficultyFilter }
+  /** Step the rule replays are saved by (`stepLR2ReplaySave`). */
+  | { readonly kind: 'replay-save' }
   /** Play the selected bar, with AUTOPLAY, or its replay; show the chart's text file; open the key config or skins. */
   | { readonly kind: 'play' | 'autoplay' | 'replay' | 'read-text' | 'key-config' | 'skin-select' };
 
 /**
  * What an LR2 select button does (`#SRC_BUTTON` `type`): toggle a panel (1-9), step a hi-speed (57 / 58) or the judge
- * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54, 55, 70, 72, 73, 75, 77), set the difficulty filter
- * (91-96), or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17,
- * 19, 13, 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
+ * timing (74), cycle a play option (10-12, 40-46, 50, 51, 54-56, 70, 72, 73, 75, 77), step the target's rate (76) or
+ * the rule replays are saved by (83),
+ * switch LIFT (331) or the chart's favourite mark (90), set the difficulty filter (91-96), show a help text (200-209),
+ * or play, play with AUTOPLAY, show the text file, replay, or open the key config or skin select (15, 16, 17, 19, 13,
+ * 14). `undefined` for any other button, the course maker's included (`resolveLR2CourseMakerAction`).
  */
 export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | undefined {
   if (type >= LR2_BUTTON.PANEL1 && type <= LR2_BUTTON.PANEL9) return { kind: 'panel', panel: type };
@@ -262,13 +274,24 @@ export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | un
   if (option !== undefined) return { kind: 'cycle-option', option };
   const difficulty = LR2_DIFFICULTY_FILTER_BUTTONS[type];
   if (difficulty !== undefined) return { kind: 'set-difficulty-filter', value: difficulty };
+  if (type >= LR2_BUTTON.HELP_FILE && type < LR2_BUTTON.HELP_FILE + 10) {
+    return { kind: 'help', file: type - LR2_BUTTON.HELP_FILE };
+  }
   switch (type) {
+    case LR2_BUTTON.TARGET_RATE:
+      return { kind: 'target-rate' };
+    case LR2_BUTTON.LIFT:
+      return { kind: 'lift' };
+    case LR2_BUTTON.FAVORITE:
+      return { kind: 'favorite' };
     case LR2_BUTTON.PLAY:
       return { kind: 'play' };
     case LR2_BUTTON.AUTOPLAY:
       return { kind: 'autoplay' };
     case LR2_BUTTON.REPLAY:
       return { kind: 'replay' };
+    case LR2_BUTTON.REPLAY_SAVE:
+      return { kind: 'replay-save' };
     case LR2_BUTTON.READ_TEXT:
       return { kind: 'read-text' };
     case LR2_BUTTON.KEY_CONFIG:
@@ -278,6 +301,15 @@ export function resolveLR2SelectButton(type: number): LR2SelectButtonAction | un
     default:
       return undefined;
   }
+}
+
+/**
+ * Which way a click steps a value button: its `plusOnly` column (1 up, 2 or a negative down), or with 0 the `half`
+ * clicked, the right one up and the left one down (`ButtonByInput`; beatoraja reads the column alike).
+ */
+export function resolveLR2ButtonStep(plusOnly: number, half: 1 | -1): 1 | -1 {
+  if (plusOnly === 2 || plusOnly < 0) return -1;
+  return plusOnly > 0 ? 1 : half;
 }
 
 /** The `#SRC_BAR_BODY` kind LR2 draws for a bar. */

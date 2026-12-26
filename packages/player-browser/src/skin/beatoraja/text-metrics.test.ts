@@ -1,6 +1,11 @@
 import { TextStyle } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
-import { bitmapFontBaseLineOffset, bitmapFontVerticalPadding, measureCapitalTop } from './text-metrics.ts';
+import {
+  bitmapFontBaseLineOffset,
+  bitmapFontVerticalPadding,
+  measureCapitalTop,
+  truncateText,
+} from './text-metrics.ts';
 
 /** Where Pixi draws the top of a glyph `yOffset` down the line, under the text's top (`AbstractBitmapTextPipe`). */
 function pixiGlyphTop(font: { lineHeight: number; fontSize: number }, baseLineOffset: number, yOffset: number): number {
@@ -38,4 +43,23 @@ describe('the base line of a bitmap font', () => {
 
 it('leaves a text where it is without a canvas to measure its font on', () => {
   expect(measureCapitalTop(new TextStyle({ fontSize: 24 }))).toBe(0);
+});
+
+describe('truncateText', () => {
+  const measure = (part: string): number => part.length * 10;
+
+  it('keeps the letters that fit into the width, without a mark in place of the rest', () => {
+    expect(truncateText('abcdef', 35, measure)).toBe('abc');
+    expect(truncateText('abcdef', 60, measure)).toBe('abcdef');
+    expect(truncateText('abcdef', 5, measure)).toBe('');
+    expect(truncateText('', 0, measure)).toBe('');
+  });
+
+  it('ends at the first line that is cut', () => {
+    expect(truncateText('ab\nabcd\nab', 30, measure)).toBe('ab\nabc');
+  });
+
+  it('does not part a letter from its marks', () => {
+    expect(truncateText('ae\u0301', 20, measure)).toBe('a');
+  });
 });

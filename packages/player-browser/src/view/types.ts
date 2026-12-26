@@ -22,6 +22,7 @@ import type {
   BeMusicDanRank,
 } from '@be-music/player-skin-sdk';
 import type {
+  ChartRanking,
   BrowseCommand,
   BrowseEvent,
   BrowseSort,
@@ -37,14 +38,17 @@ import type {
   PlayResult,
   PlaySide,
   PlayState,
+  ReplayAutoSaveRule,
   ReplaySlotState,
   ResultPresentation,
 } from '@be-music/player-scene-model';
 import type { Container, Sprite, Texture } from 'pixi.js';
-import type { SceneChartFacts } from '../collection/chart-facts.ts';
+import type { HostChartFacts, SceneChartFacts } from '../collection/chart-facts.ts';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
+import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { BPMGuideKind } from '../chart/bpm-guide.ts';
 import type { PlayfieldRuntime } from './shared/playfield/context.ts';
 
 /** Where an intent goes: the session the view belongs to. */
@@ -109,6 +113,22 @@ export interface SceneViewTiming {
   readonly escapeWaitsForInput?: boolean;
 }
 
+/** The player's volume settings, 0 to 1 each: the whole mix, the key sounds and the BGM. */
+export interface SceneVolumes {
+  readonly master: number;
+  readonly key: number;
+  readonly bgm: number;
+}
+
+export type SceneVolumeChannel = keyof SceneVolumes;
+
+/** Set one of the player's volumes to `value`, 0 to 1 (a skin's volume slider, or its Lua's `set_volume_*`). */
+export interface SetVolumeIntent {
+  readonly type: 'set-volume';
+  readonly channel: SceneVolumeChannel;
+  readonly value: number;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Select
 // ---------------------------------------------------------------------------------------------------------------------
@@ -129,6 +149,11 @@ export interface SelectRecords {
    * slots: the screen picks one for REPLAY, and a beatoraja skin lights their ops.
    */
   replaySlots?(entry: Exclude<LibraryEntry, { kind: 'folder' }>): readonly boolean[];
+  /**
+   * What the host keeps of the chart under the cursor and of the player, for the classic skins; without a chart (a
+   * folder's or a course's bar) what it keeps of the player alone. Read every frame, so it only looks up what is there.
+   */
+  hostFacts?(chart: LibraryChart | undefined): HostChartFacts;
 }
 
 /**
@@ -171,10 +196,17 @@ export type SelectCourseMakerAction =
   | { readonly kind: 'default-connection'; readonly step: 1 | -1 }
   | { readonly kind: 'random-mix'; readonly setting: LR2RandomMixSetting; readonly step: 1 | -1 };
 
+/** A text file, decoded. */
+export interface SelectText {
+  readonly name: string;
+  readonly text: string;
+}
+
 /** The README dialog's texts: the text files of a chart's folder, the likeliest README first, and the one shown. */
 export interface SelectReadText {
-  readonly chart: LibraryChart;
-  readonly files: readonly { readonly name: string; readonly text: string }[];
+  /** The chart they lie beside; absent for a help text of the skin. */
+  readonly chart?: LibraryChart;
+  readonly files: readonly SelectText[];
   /** The file shown: an index into {@link files}. */
   readonly selected: number;
 }
@@ -222,6 +254,12 @@ export interface SelectFrame {
    * and the one REPLAY plays (−1 for none), as beatoraja's select screen picks it.
    */
   readonly replaySlots?: { readonly exists: readonly boolean[]; readonly selected: number };
+  /** Each replay slot's auto-save rule, when the host keeps them. */
+  readonly replayAutoSave?: readonly ReplayAutoSaveRule[];
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   /** The screen's music (BGM and chart preview), analysed for audio-reactive skins. */
   readonly audio: BeMusicAudioFrame;
 }
@@ -254,10 +292,22 @@ export type SelectIntent =
   | { readonly type: 'readtext' }
   /** Show another of the README dialog's text files (an index into `SelectReadText`'s `files`). */
   | { readonly type: 'readtext-tab'; readonly index: number }
+  /** Show a help text of the skin in the README dialog (LR2's `#HELPFILE`). */
+  | { readonly type: 'skin-text'; readonly file: SelectText }
   /** The course maker (LR2's buttons and course name). */
   | { readonly type: 'course-maker'; readonly action: SelectCourseMakerAction }
+  /**
+   * Put the cursor `ratio` (0 to 1) of the way down the list, without the cursor's cue (a skin's song list slider);
+   * nothing at 1, as in beatoraja.
+   */
+  | { readonly type: 'scroll-to'; readonly ratio: number }
   /** Open the skin's options. */
   | { readonly type: 'skin-config' }
+  /** Open the settings of the lane keys. */
+  | { readonly type: 'key-config' }
+  /** Save the replays of replay slot `slot` (0-3) by `rule`. */
+  | { readonly type: 'replay-auto-save'; readonly slot: number; readonly rule: ReplayAutoSaveRule }
+  | SetVolumeIntent
   /** Leave the select screen. */
   | { readonly type: 'exit' }
   /** The player touched the screen: a gesture the browser lets start sound with. */
@@ -306,13 +356,17 @@ export interface DecideFrame {
    * gone by (the screen stands for the load as it moves on by itself). Absent with neither.
    */
   readonly progress?: number;
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   /** When input opens, on the clock. */
   readonly inputOpenAtMs: number;
   readonly leaving?: SceneLeaving<'play' | 'select'>;
 }
 
 /** What the player asks of the decide screen. */
-export type DecideIntent = { readonly type: 'continue' } | { readonly type: 'cancel' };
+export type DecideIntent = { readonly type: 'continue' } | { readonly type: 'cancel' } | SetVolumeIntent;
 
 export interface DecideView extends FamilyView<DecideFrame, DecideIntent> {
   readonly timing: SceneViewTiming;
@@ -450,6 +504,11 @@ export interface PlayFrame {
    */
   readonly scoreTargets?: {
     readonly bestEXScore?: number;
+    /**
+     * The best record's EX score at the notes the play has judged, for a host that has its replay: an LR2 or a beatoraja
+     * skin paces the play against it, and against a share of `bestEXScore` without it.
+     */
+    readonly bestPaceEXScore?: number;
     readonly targetEXScore?: number;
     readonly targetPaceEXScore?: number;
     readonly targetLabel?: string;
@@ -486,8 +545,13 @@ export interface PlayFrame {
   readonly heldButtons?: { readonly start: boolean; readonly select: boolean };
   /** Whether each side holds START or SELECT now, the buttons that move its lane cover. */
   readonly coverKeysHeld?: Readonly<Record<PlaySide, boolean>>;
-  /** The volumes of the key sounds and the BGM, as linear gains (1 is full, up to 2). */
-  readonly volumes?: { readonly key: number; readonly bgm: number };
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /**
+   * The volumes of the key sounds and the BGM, as linear gains (1 is full, up to 2), and of the whole mix when the host
+   * tells.
+   */
+  readonly volumes?: Omit<SceneVolumes, 'master'> & Partial<Pick<SceneVolumes, 'master'>>;
   /** What happened since the last frame, oldest first. */
   readonly events: readonly PlayViewEvent[];
   /** The play's mix, analysed for audio-reactive skins. */
@@ -516,6 +580,7 @@ export type PlayIntent =
   | { readonly type: 'constant-visibility'; readonly durationMs?: number; readonly fadeMs?: number }
   /** Display-only play options changed during the play (`pickLiveDisplayPlayOptions`); the frames follow at once. */
   | { readonly type: 'display-options'; readonly values: Partial<PlayOptions> }
+  | SetVolumeIntent
   | { readonly type: 'pause' }
   /** Give the play up, as holding ESC does. */
   | { readonly type: 'quit' }
@@ -576,6 +641,12 @@ export interface ResultFrame {
    * folder's charts, its text file, its replays), when the host tells: a classic skin draws them on every screen.
    */
   readonly chartFacts?: SceneChartFacts;
+  /**
+   * The internet ranking the play was sent to, as it stands now: being sent, ranked, or not taken. Absent for a play that
+   * was not sent, or `offline` with the reason in its `message`; `chartFacts.ranking` is the ranking from before the
+   * play.
+   */
+  readonly ranking?: ChartRanking;
   /** The signed-in player's name, when the host has one. */
   readonly playerName?: string;
   /** When input opens, on the clock (LR2's timer 1); the result's graphs start drawing then without `graphStartAtMs`. */
@@ -594,6 +665,8 @@ export interface ResultFrame {
    * the host keeps replay slots.
    */
   readonly replaySlots?: readonly ReplaySlotState[];
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   readonly leaving?: SceneLeaving<'continue' | 'retry'>;
 }
 
@@ -605,7 +678,8 @@ export interface ResultFrame {
 export type ResultIntent =
   | { readonly type: 'continue' }
   | { readonly type: 'retry' }
-  | { readonly type: 'saveReplay'; readonly slot: number };
+  | { readonly type: 'saveReplay'; readonly slot: number }
+  | SetVolumeIntent;
 
 /** When the result screen takes input and how it leaves, as its skin authors it. */
 export interface ResultViewTiming extends SceneViewTiming {
@@ -622,6 +696,8 @@ export interface ResultViewTiming extends SceneViewTiming {
   /** How long after the graphs a press shows the record update, and how long after that one leaves (`#STARTINPUT`). */
   readonly updateDelayMs?: number;
   readonly leaveDelayMs?: number;
+  /** The record update shows with the graphs, without a press of its own: the next one leaves. */
+  readonly showsUpdateWithGraphs?: boolean;
 }
 
 export interface ResultView extends FamilyView<ResultFrame, ResultIntent> {
@@ -677,6 +753,12 @@ export interface PlayfieldCell {
   readonly texture: Texture | undefined;
   readonly width: number;
   readonly height: number;
+  /** How far the part stands right of its lane's middle; 0 without one. */
+  readonly dx?: number;
+  /** How far its bottom edge stands below the note's place in time; 0 without one. */
+  readonly dy?: number;
+  /** A long note's body ends this far above its head's bottom edge, on the head's top; 0 without one. */
+  readonly headInset?: number;
 }
 
 /** A measure line the skin draws, repeated at every measure: its cell and where it sits across the stage. */
@@ -691,6 +773,22 @@ export interface PlayfieldMeasureLine {
   applyToSprite?(sprite: Sprite): void;
 }
 
+/** The covers over the lanes: SUDDEN+ from the top, HIDDEN+ and LIFT from the judgement line. */
+export type PlayfieldCoverKind = 'sudden' | 'hidden' | 'lift';
+
+/** The notes a play missed, for a skin that lets them fall below the judgement line (beatoraja's `#DST_NOTE2`). */
+export interface PlayfieldMissedNotes {
+  /** Whether `note` was judged a BAD or a POOR. */
+  has(note: TimedPlayableNote): boolean;
+  /**
+   * How far below the judgement line of `lane` a note due at `seconds` is at `nowSeconds`, or `undefined` once it has
+   * fallen as far as it goes.
+   */
+  fallOf(seconds: number, nowSeconds: number, lane: PlayfieldLaneRect): number | undefined;
+  /** The cell of a falling note on `channel`. */
+  cell(channel: string): PlayfieldCell | undefined;
+}
+
 /** A rect the chart's BGA is composited into, in design pixels. */
 export interface PlayfieldBGATarget {
   readonly preserveVideoAspect?: boolean;
@@ -702,6 +800,8 @@ export interface PlayfieldBGATarget {
   readonly noBase: boolean;
   readonly noLayer: boolean;
   readonly noPoor: boolean;
+  /** Samples the BGA bilinearly instead of by the nearest pixel. */
+  readonly smooth?: boolean;
   /** Applies the rect's alpha, tint and blend (and rotation) to the BGA sprite once it is placed and sized. */
   applyToSprite(sprite: Sprite): void;
 }
@@ -733,6 +833,12 @@ export interface PlayfieldSkin {
   noteCell(kind: PlayfieldNoteKind, channel: string, look?: PlayfieldLongNoteLook): PlayfieldCell | undefined;
   /** The measure lines this frame, or `undefined` for the playfield's own line. */
   measureLines(): readonly PlayfieldMeasureLine[] | undefined;
+  /** The skin's lines at the chart's changes of `kind` while a guide shows them, or `undefined` for the playfield's. */
+  guideLines?(kind: BPMGuideKind): readonly PlayfieldMeasureLine[] | undefined;
+  /** The covers the skin draws itself. */
+  readonly ownCovers?: ReadonlySet<PlayfieldCoverKind>;
+  /** The missed notes, for a skin that lets them fall below the judgement line. */
+  readonly missedNotes?: PlayfieldMissedNotes;
   /** Pushes this frame's BGA rects; pushing none hides the BGA. */
   bgaTargets(out: PlayfieldBGATarget[]): void;
   /**

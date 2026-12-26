@@ -30,7 +30,7 @@ import {
   type RandomMixSaveRequest,
 } from '../../random-mix-save.ts';
 import { playerText } from '../../player-copy.ts';
-import type { BestRecord } from '@be-music/player-engine/records';
+import { isCourseRunAutoPlayed, type BestRecord } from '@be-music/player-engine/records';
 import type {
   BeMusicCourseReplay,
   BeMusicReplay,
@@ -90,7 +90,12 @@ export interface CourseRouteDeps {
   /** The chart hashes a random course's stage filters match, and the course's best record. */
   readonly records: Pick<
     RecordsService,
-    'resolveChartHashes' | 'peekChartBestRecord' | 'peekCourseRecord' | 'recordCourseResult' | 'recordDanRank'
+    | 'resolveChartHashes'
+    | 'peekChartBestRecord'
+    | 'peekCourseRecord'
+    | 'recordCourseResult'
+    | 'recordDanRank'
+    | 'countCourseRun'
   >;
   /**
    * The course maker, which a NEW COURSE bar starts and which keeps a RANDOM MIX's conditions, LR2 settings and last
@@ -565,6 +570,8 @@ export class CourseRoute {
       await this.showSelect();
       return;
     }
+    if (courseLog !== undefined && !replay && !isCourseRunAutoPlayed(courseLog))
+      this.records.countCourseRun(result.lamp !== 'FAILED');
     let replaySlots: ResultReplaySlots | undefined;
     let kept: { previous: BestRecord | undefined } | undefined;
     if (courseLog !== undefined && replay) {

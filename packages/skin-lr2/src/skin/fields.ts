@@ -1,4 +1,5 @@
 import { LR2_BAR_BODY } from '../ids/bar.ts';
+import { parseOffsetIds } from './offset-ids.ts';
 import type { ParseContext, SourceRect } from './parse-context.ts';
 import type {
   LR2BarBodyKind,
@@ -75,6 +76,13 @@ export function parseDestination(row: string[]): LR2DestinationRect {
 export function appendDestinationKeyframe(group: LR2DestinationRect[], row: string[], context: ParseContext): void {
   const dst = parseDestination(row);
   const first = group[0];
+  if (context.dialect === 'beatoraja') {
+    // The offsets are the element's too, from the first row that names any.
+    const offsets = first?.offsets ?? parseOffsetIds(row);
+    if (offsets !== undefined) for (const keyframe of [...group, dst]) keyframe.offsets = offsets;
+    // beatoraja turns the same angle the other way around.
+    if (dst.angle !== 0) dst.angle = -dst.angle;
+  }
   if (first) {
     dst.timer = first.timer;
     dst.loop = first.loop;
@@ -85,6 +93,11 @@ export function appendDestinationKeyframe(group: LR2DestinationRect[], row: stri
       dst.timer = 0;
     }
     context.destinationOrders.set(group, context.nextDeclarationOrder++);
+  }
+  if (context.dialect === 'beatoraja') {
+    // The filter is the whole element's, from the first row that has one (`SkinObject.setDestination`).
+    const filter = first?.filter === undefined || first.filter === 0 ? dst.filter : first.filter;
+    for (const keyframe of [...group, dst]) keyframe.filter = filter;
   }
   group.push(dst);
   // Feed the right-bottom corner into the canvas auto-detector's sample set. We skip entries with negative `x` or

@@ -1,18 +1,12 @@
 import type { CourseView } from '@be-music/player-scene-model';
 import { resolveBeatorajaCourseText } from './course.ts';
-import {
-  resolveBeatorajaSkinText,
-  resolveBeatorajaChartText,
-  resolveBeatorajaPlayerText,
-  type BeatorajaSkinTextInput,
-  type BeatorajaChartTextInput,
-} from './chart-text.ts';
+import { resolveBeatorajaChartText, resolveBeatorajaPlayerText, type BeatorajaChartTextInput } from './chart-text.ts';
+import { resolveBeatorajaScreenText, type BeatorajaScreenTextInput } from './screen-text.ts';
 
 /** What a play skin's texts read. */
-export interface BeatorajaPlayTextInput {
+export interface BeatorajaPlayTextInput extends Omit<BeatorajaScreenTextInput, 'result'> {
   /** The chart being played. */
   readonly chart?: BeatorajaChartTextInput;
-  readonly skin?: BeatorajaSkinTextInput;
   /** The running course, when the play is one of its stages. */
   readonly course?: CourseView;
   /** The player's name (text 2). */
@@ -23,7 +17,7 @@ export interface BeatorajaPlayTextInput {
 
 /**
  * A play skin's text (`text[].ref`): the running course's stage titles (150-159), the player's and the target's names,
- * the chart's song texts and the skin's own; `undefined` for another id.
+ * the chart's song texts and those of every screen ({@link resolveBeatorajaScreenText}); `undefined` for another id.
  */
 export function resolveBeatorajaPlayText(id: number, input: BeatorajaPlayTextInput): string | undefined {
   if (input.course !== undefined) {
@@ -33,6 +27,6 @@ export function resolveBeatorajaPlayText(id: number, input: BeatorajaPlayTextInp
   return (
     resolveBeatorajaPlayerText(id, input) ??
     resolveBeatorajaChartText(id, input.chart) ??
-    resolveBeatorajaSkinText(id, input.skin)
+    resolveBeatorajaScreenText(id, input)
   );
 }

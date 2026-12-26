@@ -44,4 +44,23 @@ describe('a text', () => {
     const [title] = textNodes({}, { x: 100, y: 50, w: 0, h: 24 });
     expect(title).toMatchObject({ visible: true, x: 100, y: 926 });
   });
+
+  it('has the same shadow in a bitmap font', () => {
+    const rect = { x: 100, y: 50, w: 200, h: 48 };
+    const view = fixtureView(
+      {
+        text: [{ id: 'title', font: 0, size: 24, constantText: 'Title', shadowOffsetX: 3 }],
+        destination: [fixtureDestination('title', rect, { dst: [{ time: 0, ...rect, r: 128, g: 0, b: 0 }] })],
+      },
+      { resolveFontFamily: () => 'fixture', resolveFontKind: () => 'bitmap' },
+    );
+    view.update(fixtureContext());
+    const [shadow, title] = view.renderableChildren as unknown as readonly TextNode[];
+    expect(title).toMatchObject({ x: 100, tint: 0x800000 });
+    expect(shadow).toMatchObject({ x: 103, tint: 0x400000 });
+  });
+
+  it('is composed before it is drawn', () => {
+    expect(textNodes({ constantText: 'e\u0301' })[0]!.text).toBe('\u00e9');
+  });
 });

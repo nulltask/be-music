@@ -137,6 +137,11 @@ export class BeatorajaSkinLuaContext {
       volumeSys: () => this.resolveSliderValue(17),
       volumeKey: () => this.resolveSliderValue(18),
       volumeBg: () => this.resolveSliderValue(19),
+      setVolumeSys: (value) => this.setRate(17, value),
+      setVolumeKey: (value) => this.setRate(18, value),
+      setVolumeBg: (value) => this.setRate(19, value),
+      input: () => frame().input,
+      inputPressed: (index) => this.options.resolveInputHeld?.(index) === true,
       startPressed: () => this.options.resolveHeldButtons?.().start === true,
       selectPressed: () => this.options.resolveHeldButtons?.().select === true,
       screenSize: () => this.options.screenSize?.() ?? this.canvasSize,
@@ -151,6 +156,12 @@ export class BeatorajaSkinLuaContext {
       // frame has landed yet; the Lua bridge defaults to 0 in that case.
       gaugeType: () => frame().resolveGaugeState?.()?.mode,
     };
+  }
+
+  /** Asks the host to set a rate, as a drag on its slider does. */
+  private setRate(id: number, value: number): boolean {
+    this.options.onSetRate?.(id, value);
+    return this.options.onSetRate !== undefined;
   }
 
   /** The same timer overlay is read by Lua and numeric destination timers, including same-frame writes. */

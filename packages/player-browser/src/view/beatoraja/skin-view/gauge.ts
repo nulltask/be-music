@@ -2,6 +2,7 @@ import { Sprite, type Container, type Texture } from 'pixi.js';
 import {
   beatorajaGaugeFlickerAlpha,
   computeBeatorajaGaugeAnimation,
+  resolveBeatorajaGaugeParts,
   imageFrameRect,
   pickBeatorajaGaugeNode,
   resolveBeatorajaResultGaugeFill,
@@ -42,9 +43,12 @@ interface GaugeDiagState {
 export interface GaugeEntry {
   kind: 'gauge';
   group: BeatorajaDestinationGroup;
+  /** The skin's gauge, its `parts` made to fit a play mode the chart options changed. */
   element: BeatorajaGaugeElement;
+  /** Whether `parts` was looked at for that, with the first gauge drawn. */
+  partsChecked: boolean;
   /**
-   * Per-cell sprite pool — sized to `element.parts` at build time. Each cell paints one of the
+   * Per-cell sprite pool — sized to `element.parts`. Each cell paints one of the
    * `nodes[]` images, swapped per frame as the gauge value crosses thresholds. The cells share
    * the destination's keyframe-driven (x, y, w, h) — total width is divided by `parts` for the
    * per-cell width.
@@ -74,10 +78,12 @@ export interface GaugeEntry {
 export class BeatorajaGaugeRenderer {
   private readonly container: Container;
   private readonly resolveGaugePercent: () => number | undefined;
+  private readonly resolveChangedModeGauges: NonNullable<BeatorajaPlaySkinViewOptions['resolveChangedModeGauges']>;
 
   constructor(container: Container, options: BeatorajaPlaySkinViewOptions) {
     this.container = container;
     this.resolveGaugePercent = options.resolveGaugePercent ?? (() => undefined);
+    this.resolveChangedModeGauges = options.resolveChangedModeGauges ?? (() => undefined);
   }
 
   /**
@@ -154,11 +160,26 @@ export class BeatorajaGaugeRenderer {
       kind: 'gauge',
       group,
       element,
+      partsChecked: false,
       cells,
       overlay,
       nodeTextures,
       diag: { initialDeclLogged: false, lastSnapshotKey: '', allHiddenLogged: false },
     };
+  }
+
+  /** Deals the gauge into the cells that fit a changed play mode, the new ones under the overlay. */
+  private fitParts(entry: GaugeEntry): void {
+    entry.partsChecked = true;
+    const gauges = this.resolveChangedModeGauges();
+    if (gauges === undefined) return;
+    const parts = resolveBeatorajaGaugeParts(entry.element.parts, gauges);
+    entry.element = { ...entry.element, parts };
+    while (entry.cells.length < parts) {
+      const sprite = new Sprite({ texture: entry.overlay.texture, alpha: 0 });
+      this.container.addChildAt(sprite, this.container.getChildIndex(entry.overlay));
+      entry.cells.push(sprite);
+    }
   }
 
   /**
@@ -184,6 +205,7 @@ export class BeatorajaGaugeRenderer {
     // `resolveGaugeState` (= the test path or pre-frame state). `mode` defaults to NORMAL
     // (= 2) which produces beatoraja's groove-gauge slab.
     const fullState = context.resolveGaugeState?.();
+    if (!entry.partsChecked && fullState !== undefined) this.fitParts(entry);
     const current = fullState ?? { value: this.resolveGaugePercent() ?? 0, max: 100, border: 80, mode: 2 };
     const state = context.gaugeFillsUp
       ? resolveBeatorajaResultGaugeFill(entry.element, current, context.nowMs)

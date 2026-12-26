@@ -20,6 +20,7 @@ export type {
   BeatorajaSkinFontId,
   BeatorajaSkinFontEntry,
   BeatorajaSkinHeader,
+  BeatorajaSkinCustomNumber,
   BeatorajaSkinProperty,
   BeatorajaSkinPropertyItem,
   BeatorajaSkinSource,
@@ -28,8 +29,11 @@ export type {
 export {
   BEATORAJA_SKIN_TYPE,
   BEATORAJA_PLAY_VARIANTS,
+  buildDefaultSkinConfigNumbers,
   buildDefaultSkinConfigOptions,
+  clampBeatorajaSkinCustomNumber,
   defaultOpForBeatorajaSkinProperty,
+  normalizeBeatorajaSkinCustomNumbers,
   normalizeBeatorajaSkinCustomOffsets,
   playVariantForSkinType,
   sceneForSkinType,
@@ -38,6 +42,8 @@ export type {
   BeatorajaLuaEvaluationError,
   BeatorajaLuaEvaluationResult,
   BeatorajaLuaFunctionValue,
+  BeatorajaLuaInput,
+  BeatorajaLuaInstructions,
   BeatorajaLuaModuleSource,
   BeatorajaLuaOffsetValue,
   BeatorajaLuaRuntimeContext,
@@ -55,6 +61,7 @@ export {
   evaluateBeatorajaLuaString,
   isBeatorajaLuaFunctionValue,
 } from './lua.ts';
+export { gdxKeyOfCode } from './gdx-keys.ts';
 export type { BeatorajaSkinFormat, LoadBeatorajaSkinOptions, LoadBeatorajaSkinResult } from './skin.ts';
 export {
   collectBeatorajaLuaModules,
@@ -110,6 +117,7 @@ export type {
 export type { BeatorajaSkinOffsetValue } from './elements/destination.ts';
 export {
   applyBeatorajaOffsetAlpha,
+  beatorajaOffsetShift,
   centerToAnchor,
   combineBeatorajaOffsets,
   normalizeBeatorajaDestinations,
@@ -118,6 +126,8 @@ export {
 } from './elements/destination.ts';
 export type {
   BeatorajaFontElement,
+  BeatorajaFontFallback,
+  BeatorajaFontType,
   BeatorajaStringPropertyRef,
   BeatorajaTextAlign,
   BeatorajaTextElement,
@@ -171,6 +181,7 @@ export {
   gaugeExBase,
   normalizeBeatorajaGauge,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaGaugeParts,
   resolveBeatorajaResultGaugeFill,
 } from './elements/gauge.ts';
 

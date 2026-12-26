@@ -121,4 +121,34 @@ describe("beatoraja's graphs", () => {
   it('has none on a skin of LR2', () => {
     expect(loadRows('#IMAGE,a.png').beatorajaCharts).toBeUndefined();
   });
+
+  it('reads the gauge graph of the result, in place of the one LR2 draws', () => {
+    const skin = loadRows(
+      '#IMAGE,a.png',
+      '#IMAGESET,0,0,0,0,1,1,1,1',
+      '#SRC_GAUGECHART_1P,0,111,0,0,1,1,1,1,0,0,514,253,500,750',
+      '#DST_GAUGECHART_1P,0,0,64,327,1,1,0,255,255,255,255,1',
+      '#SRC_GAUGECHART_2P,1,111,0,0,1,2,1,1,0,0,514,253,0,1500',
+      '#DST_GAUGECHART_2P,1,0,70,327,1,1,0,255,255,255,255,1',
+    );
+    expect(skin.gaugeCharts).toEqual([]);
+    expect(skin.beatorajaCharts).toEqual([
+      expect.objectContaining({
+        kind: 'gauge',
+        style: expect.objectContaining({ lineWidth: 1, delay: 250, player: 0 }),
+        destination: expect.objectContaining({ x: 64, y: 74, w: 514, h: 253 }),
+      }),
+      expect.objectContaining({ style: expect.objectContaining({ lineWidth: 2, delay: 1500, player: 1 }) }),
+    ]);
+  });
+
+  it("leaves LR2's gauge graph to a skin of LR2", () => {
+    const skin = loadRows(
+      '#IMAGE,a.png',
+      '#SRC_GAUGECHART_1P,0,0,0,0,1,1,1,1,0,0,514,253,500,750',
+      '#DST_GAUGECHART_1P,0,0,64,327,1,1,0,255,255,255,255,1',
+    );
+    expect(skin.gaugeCharts).toHaveLength(1);
+    expect(skin.beatorajaCharts).toBeUndefined();
+  });
 });

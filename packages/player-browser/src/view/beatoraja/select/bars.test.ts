@@ -73,7 +73,7 @@ function setup(
 ) {
   const skin = makeSkin(songlist, rest);
   const sheet = new Texture({ source: new TextureSource({ width: 500, height: 100 }) });
-  const taps: number[] = [];
+  const taps: (readonly [slot: number, button: number])[] = [];
   const parent = new Container();
   const bars = new BeatorajaSongListBars(
     parseBeatorajaSongList(skin)!,
@@ -84,8 +84,10 @@ function setup(
       entries,
       lnMode: 0,
       recordOf: () => undefined,
+      rivalLampOf: () => undefined,
       listedFolderStatusOf: () => undefined,
-      onBarPointerTap: (slot) => taps.push(slot),
+      wallClockMs: 0,
+      onBarPointerTap: (slot, { button }) => taps.push([slot, button]),
       ...overrides,
     },
     parent,
@@ -143,6 +145,16 @@ describe('BeatorajaSongListBars', () => {
       [1, 790, HEIGHT - 376],
       [0, 800, HEIGHT - 356],
     ]);
+  });
+
+  it('cuts a bar on its way, and one that rests between pixels, to whole pixels from the bottom left', () => {
+    const gliding = setup([chart('a'), folder('b')]);
+    gliding.draw(1, 0.33);
+    // The first bar at 786.6 from the left and 373.2 from the bottom.
+    expect(gliding.shown(gliding.barLayer)[0]!.rect).toEqual([786, HEIGHT - 373 - 36, 500, 36]);
+    const resting = setup([chart('a')], { listoff: [0, 1, 2].map(() => at('bar', 800.7, 400.6, 500, 36)) });
+    resting.draw();
+    expect(resting.shown(resting.barLayer)[0]!.rect).toEqual([800, HEIGHT - 400 - 36, 500, 36]);
   });
 
   it('shows the first image for a value past the last, and the rest of a bar whose own image is missing', () => {
@@ -216,6 +228,45 @@ describe('BeatorajaSongListBars', () => {
     expect(shown(lamps).map(({ column }) => column)).toEqual([10, 10, 10]);
   });
 
+  it("draws the rival's lamp beside the player's own on a chart the rival has a score on", () => {
+    const songlist = {
+      lamp: LAMPS.map((id) => at(id, 0, 0, 15, 34)),
+      playerlamp: LAMPS.map((id) => at(id, 0, 19, 15, 17)),
+      rivallamp: LAMPS.map((id) => at(id, 0, 2, 15, 17)),
+      center: 0,
+      liston: [0, 1].map((slot) => at('bar', 0, 400 - slot * 40, 500, 36)),
+    };
+    const rivalLampOf = ({ id }: LibraryChart) => (id === 'a' ? 'EASY' : undefined);
+    const recordOf = () => ({ lamp: 'HARD' }) as const;
+    const { draw, shown, lamps } = setup(
+      [chart('a'), chart('b')],
+      { ...songlist, listoff: songlist.liston },
+      {
+        rivalLampOf,
+        recordOf,
+      },
+    );
+    draw();
+    expect(shown(lamps).map(({ column, rect }) => [column, HEIGHT - rect[1]! - rect[3]!])).toEqual([
+      [16, 419],
+      [14, 402],
+      [16, 360],
+    ]);
+  });
+
+  it("draws the title of a chart taken in within a day in the skin's look for it", () => {
+    const text = [2, 3].map((status) => ({ id: `t${status}`, font: 0, size: 10 + status, constantText: '' }));
+    const entries = [chart('old', { addedAtMs: 0 }), chart('new', { addedAtMs: 100_000_000 })];
+    const looks = ['t2', 't2', 't2', 't3'].map((id) => at(id, 10, 5, 100, 20));
+    const { draw, shownTitles } = setup(entries, { text: looks }, { wallClockMs: 100_000_000 }, { text });
+    draw();
+    expect(shownTitles().map(({ text: title, style }) => [title, style.fontSize])).toEqual([
+      ['new', 13],
+      ['old', 12],
+      ['new', 13],
+    ]);
+  });
+
   it("hangs a course's trophy on its bar", () => {
     const trophy = ['bronze', 'silver', 'gold'].map((id) => at(id, 37, 8, 20, 20));
     const recordOf = () => ({ lamp: 'HARD', trophy: 'silvermedal' }) as const;
@@ -261,8 +312,11 @@ describe('BeatorajaSongListBars', () => {
       [780, HEIGHT - 396, 500, 36],
       [800, HEIGHT - 356, 500, 36],
     ]);
-    for (const hit of hits!.children) hit.emit('pointertap', undefined as never);
-    expect(taps).toEqual([1, 2]);
+    for (const hit of hits!.children) hit.emit('pointertap', { button: 2, pointerType: 'mouse' } as never);
+    expect(taps).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
   });
 
   it('dims a folder that cannot be opened', () => {

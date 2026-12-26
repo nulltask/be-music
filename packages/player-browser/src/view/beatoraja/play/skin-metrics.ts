@@ -1,4 +1,5 @@
 import { flattenBeatorajaElements, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import type { BeatorajaLanePlacement } from '@be-music/skin-beatoraja/scene';
 import { flipRectToPixi } from '../../../skin/beatoraja/render.ts';
 
 // Values the beatoraja play scene reads off its skin at construction: the lane's authored bottom, the judge combo digit
@@ -48,6 +49,21 @@ export function countJudgePlates(skin: BeatorajaSkin): number {
     (plates, { index }) => Math.max(plates, (typeof index === 'number' ? index : 0) + 1),
     0,
   );
+}
+
+/**
+ * The judge plate a lane's judgments show on for a skin of `plates` plates: beatoraja spreads the lanes over the plates
+ * there are (`lane * plates / lanes`, `AbstractJudgeManager`), so a skin of one plate shows every judgment on it.
+ * Without any (`0`) or unknown, the plate of a skin with one for each side, or three for the nine lanes.
+ */
+export function resolveJudgePlate(
+  placement: BeatorajaLanePlacement,
+  playVariant: string,
+  plates: number | undefined,
+): BeatorajaLanePlacement['plate'] {
+  if (plates === 1) return 1;
+  if (plates === 2 && playVariant === '9' && placement.lane !== undefined) return placement.lane <= 5 ? 1 : 2;
+  return placement.plate;
 }
 
 /**
