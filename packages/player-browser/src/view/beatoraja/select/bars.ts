@@ -31,7 +31,6 @@ import {
   beatorajaBarLevelIndex,
   beatorajaBarTrophyIndex,
   beatorajaFolderLampIndex,
-  isBeatorajaBarNew,
   resolveBeatorajaBarLabels,
   resolveBeatorajaBarTextIndex,
   resolveBeatorajaBarValue,
@@ -321,8 +320,7 @@ export class BeatorajaSongListBars {
       this.graphRenderer.updateDistributionGraphEntry(bar.graph, onBar(this.graph.props), context);
     }
     const lua = context.lua ?? {};
-    const isNew = entry.kind === 'chart' && isBeatorajaBarNew(entry.chart.addedAtMs, Date.now());
-    const text = this.texts[resolveBeatorajaBarTextIndex(value, this.texts, isNew)];
+    const text = this.texts[resolveBeatorajaBarTextIndex(value, this.texts)];
     if (text !== undefined) {
       const title = entryOf(bar.texts, text.element, () => this.textRenderer.buildTextEntry(text.group, text.element));
       if (title !== undefined) this.textRenderer.updateTextEntry(title, onBar(text.props), lua);

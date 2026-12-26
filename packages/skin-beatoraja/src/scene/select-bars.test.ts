@@ -40,7 +40,29 @@ describe('resolveBeatorajaBarValue', () => {
   });
 });
 
+describe('isBeatorajaBarNew', () => {
+  it('is a chart taken in within the last day, by whole seconds', () => {
+    const day = 24 * 60 * 60 * 1000;
+    expect([0, day, day + 999, day + 1000].map((nowMs) => isBeatorajaBarNew(0, nowMs))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(isBeatorajaBarNew(undefined, 0)).toBe(false);
+  });
+});
+
 describe('resolveBeatorajaBarTextIndex', () => {
+  it('gives a new song and a folder with one their own look, else the new one of any bar', () => {
+    const look = (value: number, ...indices: number[]) =>
+      resolveBeatorajaBarTextIndex(value, placesAt(...indices), true);
+    expect([look(0, 0, 1, 2, 3, 4, 5), look(1, 0, 1, 2, 3, 4, 5)]).toEqual([3, 5]);
+    expect([look(0, 0, 1, 2, 4), look(1, 0, 1, 2, 4)]).toEqual([1, 1]);
+    // A course, a table's folder or a missing song is never new.
+    expect(look(3, 0, 1, 7)).toBe(7);
+  });
+
   it('picks the look of the bar it is on', () => {
     const texts = placesAt(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
     expect([0, 1, 2, 3, 4, 5, 6].map((value) => resolveBeatorajaBarTextIndex(value, texts))).toEqual([
@@ -51,21 +73,6 @@ describe('resolveBeatorajaBarTextIndex', () => {
   it('falls back to the first look', () => {
     expect([0, 1, 2, 4].map((value) => resolveBeatorajaBarTextIndex(value, placesAt(0, 1)))).toEqual([0, 0, 0, 0]);
   });
-
-  it('shows a new song or folder in its own look, else in the second', () => {
-    const texts = placesAt(0, 1, 2, 3, 4, 5, 6);
-    expect([0, 1, 2].map((value) => resolveBeatorajaBarTextIndex(value, texts, true))).toEqual([3, 5, 6]);
-    expect([0, 1, 2].map((value) => resolveBeatorajaBarTextIndex(value, placesAt(0, 2, 4), true))).toEqual([1, 1, 0]);
-  });
-});
-
-it('isBeatorajaBarNew holds for a day from the second a chart was added, and for none without a date', () => {
-  const addedAtMs = 5_000_900;
-  const day = 24 * 3600 * 1000;
-  expect(isBeatorajaBarNew(addedAtMs, addedAtMs)).toBe(true);
-  expect(isBeatorajaBarNew(addedAtMs, 5_000_999 + day)).toBe(true);
-  expect(isBeatorajaBarNew(addedAtMs, 5_001_000 + day)).toBe(false);
-  expect(isBeatorajaBarNew(undefined, 0)).toBe(false);
 });
 
 it('beatorajaBarLevel is the level as a whole number, 0 without a readable one', () => {

@@ -18,7 +18,6 @@ import {
   beatorajaBarLevelIndex,
   beatorajaBarTrophyIndex,
   beatorajaFolderLampIndex,
-  isBeatorajaBarNew,
   resolveBeatorajaBarLabels,
   resolveBeatorajaBarTextIndex,
   resolveBeatorajaBarValue,
@@ -36,7 +35,7 @@ import {
   resolveLR2DialectBarLamps,
   type LR2BarLamps,
 } from '@be-music/skin-lr2/state';
-import { beatorajaBarFeatures, beatorajaBarTitle } from '../beatoraja/select/bar-facts.ts';
+import { beatorajaBarFeatures, beatorajaBarTitle, isNewBar } from '../beatoraja/select/bar-facts.ts';
 import type { FolderStatus } from '../beatoraja/select/folder-status.ts';
 import type { SelectRecords } from '../types.ts';
 
@@ -110,12 +109,11 @@ export function resolveLR2DialectBarFacts(entry: LibraryEntry, input: LR2Dialect
   const { layout, records, epochMs } = input;
   const value = resolveBeatorajaBarValue(entry);
   const body = pickLR2DialectBarBody(layout.bodies, value);
-  const isNew = entry.kind === 'chart' && isBeatorajaBarNew(entry.chart.addedAtMs, epochMs);
   const base = {
     entry,
     ...(body !== undefined ? { body } : {}),
     title: beatorajaBarTitle(entry),
-    titleIndex: resolveBeatorajaBarTextIndex(value, layout.titles, isNew),
+    titleIndex: resolveBeatorajaBarTextIndex(value, layout.titles, isNewBar(entry, epochMs)),
     labels: layout.labels.length > 0 ? dialectLabels(entry, input) : [],
   };
   if (entry.kind === 'folder') {
