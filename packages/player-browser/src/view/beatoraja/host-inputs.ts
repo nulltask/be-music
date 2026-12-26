@@ -3,6 +3,7 @@
 import type { ChartRanking } from '@be-music/player-scene-model';
 import {
   beatorajaRankingTimerStart,
+  type BeatorajaChartTextInput,
   type BeatorajaHostTextInput,
   type BeatorajaRankingScreen,
   type BeatorajaScreenNumberInput,
@@ -32,6 +33,13 @@ export function beatorajaHostInputs(facts: HostChartFacts | undefined, playerNam
     },
     ...(playerTotals !== undefined ? { playerTotals } : {}),
   };
+}
+
+/** What the texts of a chart read of the host: the hashes of its file and the difficulty table it was picked from. */
+export function beatorajaHostChartText(
+  facts: HostChartFacts | undefined,
+): Pick<BeatorajaChartTextInput, 'md5' | 'sha256' | 'table'> {
+  return { ...facts?.hashes, ...(facts?.table !== undefined ? { table: facts.table } : {}) };
 }
 
 /**

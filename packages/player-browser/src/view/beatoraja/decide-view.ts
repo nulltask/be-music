@@ -144,7 +144,7 @@ export class BeatorajaDecideView implements DecideView {
                   chart: this.frame.chart,
                   course: this.frame.course,
                   playerName: this.frame.playerName,
-                  hashes: this.frame.chartFacts?.hashes,
+                  hostFacts: this.frame.chartFacts,
                   host: this.hostInputs?.host,
                 }
               : {}),

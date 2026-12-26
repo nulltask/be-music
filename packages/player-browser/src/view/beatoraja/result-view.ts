@@ -62,7 +62,7 @@ import {
   resolveBeatorajaSkinTimingMs,
 } from './scene-frame.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
-import { beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
+import { beatorajaHostChartText, beatorajaHostInputs, beatorajaRankingTimerOnScreen } from './host-inputs.ts';
 import { selectChartFacts } from './select/chart-facts.ts';
 
 const log = logger('result');
@@ -448,7 +448,7 @@ export function readBeatorajaResult(
       breakdown ??= computeBeatorajaNoteBreakdown(playChart);
       return breakdown;
     },
-    ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...chartFacts?.hashes } } : {}),
+    ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...beatorajaHostChartText(chartFacts) } } : {}),
     skin: { name: skin.name, author: skin.author },
   };
   const { judgments } = result;
