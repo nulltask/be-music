@@ -281,6 +281,21 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.resolveBeatorajaPlayerText(BEATORAJA_TEXT.TARGET, { playerName: 'Bench', targetName: 'RANK AAA' });
     },
   });
+  define('skin-beatoraja.scene.resolveBeatorajaHostText', {
+    run: () => {
+      sceneAPI.resolveBeatorajaHostText(BEATORAJA_TEXT.VERSION, { version: 'Bench 1.0.0' });
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaOnlineOps', {
+    run: () => {
+      sceneAPI.beatorajaOnlineOps(true);
+    },
+  });
+  define('skin-beatoraja.scene.beatorajaRankingTimerStart', {
+    run: () => {
+      sceneAPI.beatorajaRankingTimerStart(173, { state: 'loaded', sinceMs: 100 }, 'select');
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaSkinText', {
     run: () => {
       sceneAPI.resolveBeatorajaSkinText(BEATORAJA_TEXT.SKIN_NAME, BENCH_RESULT.skin);

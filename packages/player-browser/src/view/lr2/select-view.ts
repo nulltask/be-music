@@ -32,7 +32,13 @@ import {
   type LR2SelectState,
   type LR2TimerUpdate,
 } from '@be-music/skin-lr2/state';
-import { HS_FIX_CYCLE, nextChoice, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
+import {
+  HS_FIX_CYCLE,
+  nextChoice,
+  type ChartRanking,
+  type LibraryChart,
+  type LibraryEntry,
+} from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import { COURSE_NAME_PROMPT } from '../../collection/course-maker.ts';
 import { resolveSceneChartFacts, type SceneChartFacts } from '../../collection/chart-facts.ts';
@@ -71,7 +77,7 @@ import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from 
 import type { IntentSink, SelectFrame, SelectIntent, SelectView } from '../types.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { beatorajaButtonIntents, SelectIds, withBeatorajaIds } from './dialect-state.ts';
-import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow, lr2RankingTimerStart } from './scene-inputs.ts';
 import {
   evaluateLR2BarSlot,
   listLR2SelectBarElements,
@@ -132,6 +138,8 @@ export class LR2SelectView implements SelectView {
   private disposed = false;
   /** The last frame drawn: what the hit tests and the pointer read between frames. */
   private frame: SelectFrame | undefined;
+  /** The internet ranking of the bar under the cursor, for the timers that follow it. */
+  private ranking: ChartRanking | undefined;
   /** The frame clock now, while a frame draws. */
   private nowMs = 0;
   /** When the screen was entered, on the frame clock: timer 0 counts from it and timer 1 after `#STARTINPUT`. */
@@ -441,10 +449,13 @@ export class LR2SelectView implements SelectView {
     const chartEntry = focused?.kind === 'chart' ? focused.chart : undefined;
     const courseRecord = focused?.kind === 'course' ? frame.records.course(focused.course) : undefined;
     const maker = frame.courseMaker;
+    const hostFacts = frame.records.hostFacts?.(chartEntry);
+    this.ranking = hostFacts?.ranking;
     const state = resolveLR2SelectState({
       ...(focused !== undefined ? { focused } : {}),
       options: frame.playOptions,
       ...(chartEntry !== undefined ? this.chartFacts(frame, chartEntry) : {}),
+      ...(hostFacts !== undefined ? lr2ChartFactsOf(hostFacts) : {}),
       ...(courseRecord !== undefined ? { record: courseRecord } : {}),
       openPanels: frame.panel !== undefined ? [frame.panel] : [],
       customOps: skin.customOps,
@@ -539,7 +550,7 @@ export class LR2SelectView implements SelectView {
     if (timer === LR2_TIMER.START_INPUT) {
       return Math.max(0, this.nowMs - (this.enteredAtMs + (this.kit.skin.timing.startInput ?? 0)));
     }
-    const startedAt = this.timerStartedAt.get(timer);
+    const startedAt = this.timerStartedAt.get(timer) ?? this.rankingTimerStart(timer);
     return startedAt === undefined ? 0 : Math.max(0, this.nowMs - startedAt);
   };
 
@@ -555,8 +566,14 @@ export class LR2SelectView implements SelectView {
     if (timer >= LR2_TIMER.PANEL1_OPEN && timer <= LR2_TIMER.PANEL9_OPEN) {
       return this.frame?.panel === timer - LR2_TIMER.PANEL1_OPEN + 1;
     }
-    return this.timerStartedAt.has(timer);
+    return this.timerStartedAt.has(timer) || this.rankingTimerStart(timer) !== undefined;
   };
+
+  /** When a timer that follows the internet ranking began, from the entry on at the earliest. */
+  private rankingTimerStart(timer: number): number | undefined {
+    const startedAt = lr2RankingTimerStart(timer, this.ranking, 'select', this.kit.skin.dialect);
+    return startedAt !== undefined ? Math.max(this.enteredAtMs, startedAt) : undefined;
+  }
 
   // ---------------------------------------------------------------------------------------------------------------------
   // Loading

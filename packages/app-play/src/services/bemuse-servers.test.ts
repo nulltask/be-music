@@ -1,7 +1,9 @@
 import { md5HexOfBytes } from '@be-music/player-browser/collection';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BemuseChunkStore } from './bemuse-chunk-store.ts';
 import {
+  markBemuseCharts,
   keepBemuseLibraryIndex,
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
@@ -392,4 +394,15 @@ test('does not parse an oversized index kept by an earlier client', async () => 
       },
     }),
   ).rejects.toThrow(/larger than/);
+});
+
+test('marks the charts of a Bemuse server’s load, unavailable while offline', () => {
+  const chartsOf = () => [{ sourceId: 'server' }, { sourceId: 'folder' }] as LibraryChart[];
+  const loads = [{ bemuseURL: 'https://example.com/index.json', sourceIds: ['server'] }, { sourceIds: ['folder'] }];
+  const online = chartsOf();
+  markBemuseCharts(online, loads, true);
+  expect(online).toEqual([{ sourceId: 'server', bemuseServer: true, availability: 'online' }, { sourceId: 'folder' }]);
+  const offline = chartsOf();
+  markBemuseCharts(offline, loads, false);
+  expect(offline[0]).toMatchObject({ availability: 'unavailable', unavailableReason: 'offline' });
 });

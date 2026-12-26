@@ -45,7 +45,10 @@ export interface NonstopRouteDeps {
   /** The library: the stages' sources, and the composite source the stitched chart loads from. */
   readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The stages' chart hashes, which their cut-out replays record, and the course's best record. */
-  readonly records: Pick<RecordsService, 'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord'>;
+  readonly records: Pick<
+    RecordsService,
+    'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord' | 'countPlay'
+  >;
   /** Options dialog → Course → NONSTOP placement. */
   readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement'>;
   /** The course replay's auto-save, by the setting latched at the play's start. */
@@ -280,6 +283,7 @@ export class NonstopRoute {
       courseBestRecordKey(nonstop.course, nonstop.prepared.stitched.placement),
     );
     const kept = this.records.recordCourseResult(update);
+    if (fallback !== undefined) this.records.countPlay({ ...fallback, replay, cleared: native.lamp !== 'FAILED' });
     // Saved into the course's replay slots only when the run kept a record, as beatoraja's `CourseResult` does.
     const replaySlots = this.courseReplaySlots(
       courseLog,

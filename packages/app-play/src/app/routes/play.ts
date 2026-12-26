@@ -17,6 +17,7 @@ import {
   type PixiSceneHost,
   type PlayScene,
   type PlaySceneKit,
+  type PlaySceneOptions,
   type PlaySceneSettings,
   type SelectScene,
   type SkinAdjust,
@@ -55,6 +56,7 @@ import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import {
   createGhostSource,
+  createBestScoreReplaySource,
   ghostModeDrawsOnPlayfield,
   toGhostPresentationMode,
   type GhostSourceDeps,
@@ -126,6 +128,7 @@ export interface PlayRouteDeps {
     | 'recordActiveCourseStage'
     | 'takeActivePlayRecordKey'
     | 'recordPlayUnder'
+    | 'countPlay'
   >;
   /** The Scoreboard: a single play given up with ESC is sent as a failed play. */
   readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmit'> & Partial<Pick<ScoreboardPanel, 'playerName'>>;
@@ -360,6 +363,22 @@ export class PlayRoute {
   }
 
   /**
+   * The replay the best score on `chartEntry` was made in, for the pacemakers of the classic skins. The built-in screens
+   * pace by a share of the score.
+   */
+  private resolveBestScoreReplay(
+    chartEntry: LibraryChart,
+    family: PlaySceneKit['family'],
+    bestEXScore: number,
+  ): Pick<PlaySceneOptions, 'bestScoreReplay'> {
+    const replays = this.ghostSources?.replays;
+    if (family === 'built-in' || bestEXScore === 0 || replays === undefined) return {};
+    const target = libraryChartReplaySlotTarget(chartEntry);
+    const source = target && createBestScoreReplaySource(replays, target, bestEXScore);
+    return source !== undefined ? { bestScoreReplay: source } : {};
+  }
+
+  /**
    * The score at a ranking target's place on the chart's Scoreboard ranking, counted from the best record for NEXT;
    * a rival target's among the player's rivals and their own best record, when there is one.
    * The Scoreboard keys charts by their chart fingerprint, so a chart with only a file hash has no ranking.
@@ -520,6 +539,7 @@ export class PlayRoute {
     const source = resolveChartSource(this.library.collection, chartEntry);
     const practiceRange = practicing ? this.practiceRange?.(chartEntry) : undefined;
     const rankingTarget = this.rankingTargetOf(chartEntry);
+    const bestEXScore = this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0;
     const view = createPlayScene(kit, {
       chart: chartEntry,
       allowSeek: 'practice',
@@ -554,12 +574,11 @@ export class PlayRoute {
       // A PRACTICE play paces against the best record cut down to the bars it loops.
       scoreTargets: {
         bestEXScore: practicing
-          ? practiceBestEXScore(
-              this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0,
-              this.practiceNoteShare?.(chartEntry) ?? 1,
-            )
-          : (this.records.lookupChartBestRecord(chartEntry)?.exScore ?? 0),
+          ? practiceBestEXScore(bestEXScore, this.practiceNoteShare?.(chartEntry) ?? 1)
+          : bestEXScore,
       },
+      // A NONSTOP run and a PRACTICE play other notes than the record is of.
+      ...(practicing || nonstop !== undefined ? {} : this.resolveBestScoreReplay(chartEntry, kit.family, bestEXScore)),
       ...(rankingTarget !== undefined ? { rankingTarget } : {}),
       ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
@@ -634,6 +653,8 @@ export class PlayRoute {
           return;
         }
         this.testHook?.recordReplay(replay);
+        if (progress !== undefined)
+          this.records.countPlay({ ...progress, ...(replay ? { replay } : {}) }, 'course-stage');
         this.courses.giveUp(active!, replay, progress);
         this.courseRoute.continueCourse();
       })();
@@ -673,6 +694,11 @@ export class PlayRoute {
       if (recordKey !== undefined || sends) {
         void view?.waitForReplay().then((abortedReplay) => {
           if (recordKey !== undefined) this.records.recordPlayUnder(recordKey, aborted, abortedReplay);
+          this.records.countPlay({
+            ...progress!,
+            cleared: false,
+            ...(abortedReplay !== undefined ? { replay: abortedReplay } : {}),
+          });
           if (sends) this.scoreboard.maybeSubmit(abortedReplay, chartEntry, aborted.exScore);
         });
       }
@@ -722,6 +748,7 @@ export class PlayRoute {
       void (async () => {
         this.testHook?.recordReplay(result.replay);
         if (this.activeCourse !== undefined) recordCourseStage(this.activeCourse, result);
+        this.records.countPlay(result, 'course-stage');
         if (
           !result.practice &&
           (result.replay === undefined ||

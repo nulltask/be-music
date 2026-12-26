@@ -84,7 +84,7 @@ import { LR2PlayText } from './play-text.ts';
 import { LR2PlayTimers, type LR2PlayTimerPlayer } from './play-timers.ts';
 import { LR2DialectCharts } from './dialect-charts.ts';
 import { PlayIds, withBeatorajaIds } from './dialect-state.ts';
-import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow } from './scene-inputs.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
 import { LR2Turntable } from './play-turntable.ts';
 import { readLoadScreenImagePaths } from '../../chart/load-screen-images.ts';
@@ -607,7 +607,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     const bpmRange = play.chartBPMRange;
     const total = play.gaugeState.effectiveTotal;
     return {
-      ...source?.chartFacts,
+      ...(source?.chartFacts !== undefined ? lr2ChartFactsOf(source.chartFacts) : {}),
       ...(bpmRange !== undefined ? { bpmRange: { min: bpmRange.minBPM, max: bpmRange.maxBPM } } : {}),
       ...(source?.playerName !== undefined ? { playerName: source.playerName } : {}),
       ...(total > 0 ? { gaugeTotal: total } : {}),
@@ -745,7 +745,12 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       missShown: { '1P': this.missShownAt('1P', now), '2P': this.missShownAt('2P', now) },
       ...(frame?.coverKeysHeld !== undefined ? { coverKeysHeld: frame.coverKeysHeld } : {}),
       ...(best !== undefined
-        ? { best: { exScore: resolveLinearTargetPace(best, play.score), finalEXScore: best } }
+        ? {
+            best: {
+              exScore: targets?.bestPaceEXScore ?? resolveLinearTargetPace(best, play.score),
+              finalEXScore: best,
+            },
+          }
         : {}),
       ...(target !== undefined ? { target } : {}),
     });

@@ -3,7 +3,7 @@ import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import { joinCourseStageHistories, playResultFromCourseRun } from './course.ts';
+import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -139,6 +139,14 @@ describe('playResultFromCourseRun', () => {
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
   });
+});
+
+test.each([
+  ['lr2', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 200_000],
+  ['plugout', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 100_000],
+  ['beatoraja', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 30],
+])('scores a perfect course run under %s', (ruleset, judge, expected) => {
+  expect(resolveCourseRunScore({ judge, noteCount: 15, exScore: 30 }, ruleset)).toBe(expected);
 });
 
 describe('joinCourseStageHistories', () => {

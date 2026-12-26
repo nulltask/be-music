@@ -36,6 +36,7 @@ import type {
 } from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
+import type { GhostSource } from '../session/play/ghost/ghost.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
 import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
@@ -173,6 +174,11 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   /** The play options as the select screen set them, for the frames a view reads. Defaults to `DEFAULT_PLAY_OPTIONS`. */
   readonly playOptions?: PlayOptions;
   readonly scoreTargets?: PlayFrame['scoreTargets'];
+  /**
+   * The replay of the play `scoreTargets.bestEXScore` was made in, when the host keeps one: an LR2 or a beatoraja skin
+   * then paces the play against that play's course. Read beside the chart; the play does not wait for it.
+   */
+  readonly bestScoreReplay?: GhostSource;
   /**
    * The EX score at a ranking target's place (`IR_*` in `PlayOptions.scoreTarget`) on the chart's ranking, or
    * `undefined` when the chart has none. Without it a ranking target shows nothing.
@@ -891,6 +897,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     ...(course?.view !== undefined ? { course: course.view } : {}),
     playOptions,
     ...(options.scoreTargets !== undefined ? { scoreTargets: options.scoreTargets } : {}),
+    ...(options.bestScoreReplay !== undefined ? { bestScoreReplay: options.bestScoreReplay } : {}),
     ...(options.rankingTarget !== undefined ? { rankingTarget: options.rankingTarget } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),

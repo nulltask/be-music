@@ -15,6 +15,7 @@ import type { BrowseSnapshot, LibraryChart } from '@be-music/player-scene-model'
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { LoadingOverlayElements } from '../loading-overlay.ts';
 import type { PlayAppElements } from '../types.ts';
+import type { ChartDateBook } from './chart-additions.ts';
 
 export interface LibraryServiceOptions {
   /** The loading overlay a URL load shows and every load reports its progress on, and the shell (`.playing`). */
@@ -78,6 +79,8 @@ export interface LibraryLoadOrigin {
   readonly readFiles?: (signal?: AbortSignal) => Promise<BrowserDroppedFile[]>;
   /** The cache keys of the load's chart files, so the ones known unchanged are listed without being read. */
   readonly chartKeys?: ChartCacheKeyBook;
+  /** When the load's chart files were first in the library, where the load is of a remembered folder. */
+  readonly chartDates?: ChartDateBook;
   readonly onChartCacheMiss?: LoadProgressOptions['onChartCacheMiss'];
   readonly bemuseURL?: string;
   /** Opens course and skin files after the first select screen, outside the cached chart restore. */

@@ -128,6 +128,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
         md5: `${chart.id}-md5`,
       })),
       recordCourseResult: vi.fn<NonstopRouteDeps['records']['recordCourseResult']>(),
+      countPlay: vi.fn<NonstopRouteDeps['records']['countPlay']>(),
       peekCourseRecord: vi.fn<NonstopRouteDeps['records']['peekCourseRecord']>(() => undefined),
     },
     guiState: { nonstopPlacement: 'lr2' as const },

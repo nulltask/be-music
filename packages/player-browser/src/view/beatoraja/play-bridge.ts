@@ -66,6 +66,7 @@ import {
   resolveBeatorajaPlayNumber,
   resolveBeatorajaPlayScoreOps,
   resolveBeatorajaPlaySliderValue,
+  beatorajaOnlineOps,
   resolveBeatorajaPlayStartOps,
   resolveBeatorajaPlayText,
   writeBeatorajaPlayOffset,
@@ -114,6 +115,8 @@ import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { PlayViewEvent } from '../types.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
+import { beatorajaHostChartText, beatorajaHostInputs } from './host-inputs.ts';
+import type { HostChartFacts } from '../../collection/chart-facts.ts';
 
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
@@ -207,6 +210,8 @@ export interface BeatorajaPlayBridgeFrame {
   readonly scoreTargets?: PlayFrame['scoreTargets'];
   /** The player's best record on the chart before the play. */
   readonly record?: NonNullable<PlayFrame['chartFacts']>['record'];
+  /** What the host keeps of the chart and the player; a new object when any of it is another. */
+  readonly hostFacts?: HostChartFacts;
   readonly playerName?: string;
   readonly heldButtons?: PlayFrame['heldButtons'];
   readonly volumes?: PlayFrame['volumes'];
@@ -307,6 +312,9 @@ export class BeatorajaPlayBridge {
   private rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: Mutable<BeatorajaPlayTextInput>;
+  /** The host's facts and the player's name the texts, totals and ops were last made from. */
+  private hostFacts: HostChartFacts | undefined;
+  private hostPlayerName: string | undefined;
   private readonly judgePlates: number;
   private readonly bombJudge: number | undefined;
   private readonly play: PlayInput;
@@ -468,6 +476,7 @@ export class BeatorajaPlayBridge {
       // Generic keyboards borrow an SP theme frame; their note geometry and judging keep the generic variant.
       playVariant: this.chartPlayVariant.startsWith('generic-') ? '7' : this.chartPlayVariant,
       autoPlay: options.autoPlay === true,
+      online: false,
       ...(options.replay !== undefined ? { replay: options.replay } : {}),
       ...(options.bga !== undefined ? { bga: options.bga } : {}),
       ...(this.startTraits !== undefined
@@ -573,18 +582,33 @@ export class BeatorajaPlayBridge {
   /** The scores the play runs against, the names, the buttons held and the volumes. */
   private applyFrameFacts(frame: BeatorajaPlayBridgeFrame): void {
     const { play, texts } = this;
-    const { targetEXScore, targetPaceEXScore, targetLabel } = frame.scoreTargets ?? {};
+    const { targetEXScore, targetPaceEXScore, targetLabel, bestPaceEXScore } = frame.scoreTargets ?? {};
     const hasTarget = targetEXScore !== undefined && targetEXScore > 0;
     play.bestEXScore = frame.scoreTargets?.bestEXScore ?? frame.record?.exScore;
+    play.bestPaceEXScore = bestPaceEXScore;
     play.targetEXScore = hasTarget ? targetEXScore : undefined;
     play.targetPaceEXScore = hasTarget ? targetPaceEXScore : undefined;
     texts.playerName = frame.playerName;
     texts.targetName = targetLabel;
+    this.applyHostFacts(frame.hostFacts, frame.playerName);
     this.record = frame.record;
     this.heldButtons = frame.heldButtons;
     // The player has no system volume of its own: what it plays through is the page's.
     play.volumes =
       frame.volumes !== undefined ? { system: 1, key: frame.volumes.key, background: frame.volumes.bgm } : undefined;
+  }
+
+  /** The player's totals, the chart's hashes, the texts about the host, and `ONLINE` or `OFFLINE`. */
+  private applyHostFacts(facts: HostChartFacts | undefined, playerName: string | undefined): void {
+    if (facts === this.hostFacts && playerName === this.hostPlayerName) return;
+    this.hostFacts = facts;
+    this.hostPlayerName = playerName;
+    const { online, host, playerTotals } = beatorajaHostInputs(facts, playerName);
+    this.play.playerTotals = playerTotals;
+    this.texts.host = host;
+    if (this.texts.chart !== undefined) this.texts.chart = { ...this.texts.chart, ...beatorajaHostChartText(facts) };
+    for (const op of beatorajaOnlineOps(!online)) this.activeOps.delete(op);
+    for (const op of beatorajaOnlineOps(online)) this.activeOps.add(op);
   }
 
   private applyAnimationTimers(frame: BeatorajaPlayBridgeFrame): void {

@@ -32,6 +32,7 @@ import {
   resolveResultJingle,
   resolveResultJingles,
   systemSoundSetFromBeatoraja,
+  type ChartRanking,
   type CourseView,
   type LibraryChart,
   type PlayResult,
@@ -89,7 +90,10 @@ export interface ResultRouteDeps {
   /** Reports a replay slot save. */
   readonly setStatus: (text: string) => void;
   /** The best records the play, or the course stage, is kept in. */
-  readonly records: Pick<RecordsService, 'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord'>;
+  readonly records: Pick<
+    RecordsService,
+    'recordActivePlay' | 'recordActiveCourseStage' | 'peekPlayRecord' | 'countPlay' | 'playerTotals'
+  >;
   /** The course run in progress: a stage's result records the stage on it. */
   readonly courses: Pick<CourseRunService, 'active'>;
   /** Plays a course's next stage, or shows its course result, once a stage's result is dismissed. */
@@ -131,6 +135,9 @@ export interface ResultRouteDeps {
   /** Re-enables the options a play latched, once its result shows. */
   readonly unlockReplayOptions: () => void;
 }
+
+/** The ranking a play was sent to, read as it stands ({@link ScoreboardPanel.maybeSubmit}); none until it is sent. */
+type SentRanking = (() => ChartRanking) | undefined;
 
 /** A play's, a course's or a NONSTOP run's result screen, and where it leads. */
 export class ResultRoute {
@@ -299,6 +306,7 @@ export class ResultRoute {
     const active = this.activeCourse;
     if (courseStage && active !== undefined) {
       recordCourseStage(active, data);
+      this.records.countPlay(data, 'course-stage');
       // A stage given up keeps no stage record here, as when it shows no result.
       const keptStage =
         !data.practice &&
@@ -324,6 +332,7 @@ export class ResultRoute {
       this.unlockReplayOptions();
       return;
     }
+    this.records.countPlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =
@@ -337,8 +346,10 @@ export class ResultRoute {
       kept !== undefined
         ? kept.previous
         : this.records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.lastPlay()?.overrides.replay);
+    let sent: SentRanking;
     const mounted = await this.showBeatorajaResult(data, {
       run: 'single',
+      ranking: () => sent?.(),
       replaySlots: this.playReplaySlots(data, kept),
       ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
       ...(previousBest !== undefined ? { previousBest } : {}),
@@ -346,7 +357,7 @@ export class ResultRoute {
     if (!mounted) await this.showSelect();
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
     if (!data.practice) this.replayAutoSave.savePlay(data.replay);
-    if (recorded) this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
+    if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     this.unlockReplayOptions();
   }
 
@@ -373,6 +384,8 @@ export class ResultRoute {
       replaySlots?: ResultReplaySlots;
       /** The best record on the chart, or the course, from before the run, which the skin compares the run with. */
       previousBest?: BestRecord;
+      /** The internet ranking the play is sent to, once it is. */
+      ranking?: () => ChartRanking | undefined;
     },
   ): Promise<boolean> {
     const chartEntry = data.chart;
@@ -447,6 +460,7 @@ export class ResultRoute {
     const resultScene = createResultScene(kit, {
       controls: this.controls(),
       ...shownPlay,
+      ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
       run,
       source: resolveChartSource(this.library.collection, chartEntry),
 
@@ -512,6 +526,7 @@ export class ResultRoute {
     const chartFacts = run === 'single' || run === 'stage' ? this.chartFacts?.(data.chart) : undefined;
     if (courseStage) {
       recordCourseStage(this.activeCourse!, data);
+      this.records.countPlay(data, 'course-stage');
       // A stage given up keeps no stage record here, as when it shows no result.
       if (
         !data.practice &&
@@ -579,6 +594,7 @@ export class ResultRoute {
             // Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
             void this.leaveThen(() => retry(asked));
           };
+    if (run === 'single') this.records.countPlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
     const recorded = !data.practice && data.secondPlayer === undefined;
     const kept =
@@ -592,13 +608,20 @@ export class ResultRoute {
       ? (this.builtIn.recordableKit ?? this.builtIn.builtInKit)
       : this.builtIn.builtInKit;
     const kit: ResultSceneKit = lr2ResultSkin !== undefined ? { family: 'lr2', skin: lr2ResultSkin } : builtInKit;
+    // LR2 has counted the play into the totals by its result; beatoraja reads them on select alone.
+    const shownFacts =
+      chartFacts !== undefined && lr2ResultSkin !== undefined && lr2ResultSkin.dialect !== 'beatoraja'
+        ? { ...chartFacts, playerTotals: this.records.playerTotals }
+        : chartFacts;
+    let sent: SentRanking;
     const resultScene = createResultScene(kit, {
       controls: this.controls(),
       // The LR2 skin shows the course of the result (`result.course`): the stage's course, or the course run.
       result: lr2ResultSkin !== undefined && courseInfo !== undefined ? { ...data, course: courseInfo } : data,
       run,
       ...(mode.playChart !== undefined ? { playChart: mode.playChart } : {}),
-      ...(chartFacts !== undefined ? { chartFacts } : {}),
+      ...(shownFacts !== undefined ? { chartFacts: shownFacts } : {}),
+      ranking: () => sent?.(),
       ...(this.scoreboard.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       source: resolveChartSource(this.library.collection, data.chart),
       sounds: resolveResultSoundSet(resultFamily, themeJingles),
@@ -649,7 +672,7 @@ export class ResultRoute {
     // A course's stages are saved and ranked as the course, not one by one (a NONSTOP run's course log already was).
     if (!data.practice && presentation.quickRetry && mode.nonstop === undefined) {
       this.replayAutoSave.savePlay(data.replay);
-      if (recorded) this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
+      if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     }
     this.unlockReplayOptions();
   }
