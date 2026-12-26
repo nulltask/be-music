@@ -1,5 +1,5 @@
-import { parseBMS } from '@be-music/chart-parser';
-import { autoPlay, manualPlay, type PlayerOptions } from '@be-music/player-engine';
+import { parseBMS, parseChart } from '@be-music/chart-parser';
+import { autoPlay, manualPlay, resolvePlayChart, type PlayerOptions } from '@be-music/player-engine';
 import type { PlayerInputSignalBus } from '@be-music/player-engine/signals';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { createPlayState, type PlayState } from '@be-music/player-scene-model';
@@ -37,7 +37,12 @@ const TIMING: PlayViewTiming = { loadEndOffsetMs: 0, playStartOffsetMs: 0, fadeO
 const TWO_PLAYERS: PlayerOptions = { battleMode: 'TWO-PLAYER', gauge: 'GROOVE', gauge2P: 'HARD' };
 
 /** Runs the chart on the engine under a play session, which drains the engine's signals every 10 ms. */
-function startPlay(input: { driver: 'auto' | 'manual'; player?: 2 | 3; options?: PlayerOptions }) {
+function startPlay(input: {
+  driver: 'auto' | 'manual';
+  player?: 2 | 3;
+  chart?: ReturnType<typeof parseBMS>;
+  options?: PlayerOptions;
+}) {
   const moments: PlayMoment[] = [];
   const play = new PlaySession(
     { autoPlay: input.driver === 'auto' },
@@ -54,7 +59,7 @@ function startPlay(input: { driver: 'auto' | 'manual'; player?: 2 | 3; options?:
   let engineInput: PlayerInputSignalBus | undefined;
   // The play stays open after its last note, as the browser holds it for the outro.
   const hold = new AbortController();
-  const run = (input.driver === 'auto' ? autoPlay : manualPlay)(chart(input.player ?? 2), {
+  const run = (input.driver === 'auto' ? autoPlay : manualPlay)(input.chart ?? chart(input.player ?? 2), {
     judgeRuleset: 'lr2',
     leadInMs: 0,
     tui: false,
@@ -96,6 +101,18 @@ function startPlay(input: { driver: 'auto' | 'manual'; player?: 2 | 3; options?:
     },
   };
 }
+
+/** The recorded input stream of `presses`, each held for 30 ms. */
+const replayPresses = (
+  presses: readonly { atMs: number; channel: string }[],
+): NonNullable<PlayerOptions['replayInputs']> =>
+  presses
+    .flatMap(({ atMs, channel }) => [
+      { timeUs: atMs * 1000, action: 'down' as const, channels: [channel], source: 0 },
+      { timeUs: (atMs + 30) * 1000, action: 'up' as const, channels: [channel], source: 0 },
+    ])
+    .sort((left, right) => left.timeUs - right.timeUs)
+    .map((event, seq) => ({ ...event, seq }));
 
 const exScores = (state: PlayState): number[] => state.scoreHistory.map((sample) => sample.exScore);
 const timings = (state: PlayState) =>
@@ -155,14 +172,10 @@ describe('a two-player play that seeks', () => {
       { atMs: 2995, channel: '21' },
       { atMs: 3005, channel: '11' },
     ];
-    const replayInputs: PlayerOptions['replayInputs'] = presses
-      .flatMap(({ atMs, channel }) => [
-        { timeUs: atMs * 1000, action: 'down' as const, channels: [channel], source: 0 },
-        { timeUs: (atMs + 30) * 1000, action: 'up' as const, channels: [channel], source: 0 },
-      ])
-      .sort((left, right) => left.timeUs - right.timeUs)
-      .map((event, seq) => ({ ...event, seq }));
-    const { play, advance, seek, end } = startPlay({ driver: 'manual', options: { ...TWO_PLAYERS, replayInputs } });
+    const { play, advance, seek, end } = startPlay({
+      driver: 'manual',
+      options: { ...TWO_PLAYERS, replayInputs: replayPresses(presses) },
+    });
     const second = play.secondPlayer!;
     await advance(3300);
     expect(timings(second.playState).map((timing) => timing.deltaMs)).toEqual([35, -5]);
@@ -185,6 +198,75 @@ describe('a two-player play that seeks', () => {
     expect(exScores(second.playState)).toEqual([0, 1]);
     // Both players' timings sit on the one play clock: 1P's 990 ms and 2P's 1035 ms are 45 ms apart.
     expect(second.playState.judgeTimings[0]!.atMs - play.playState.judgeTimings[0]!.atMs).toBeCloseTo(45);
+    await end();
+  });
+
+  test("follows each player's own branch of a #CONDITIONAL block", async () => {
+    // A block at 3 s: its #WHEN branch has four notes on key 3, its #DEFAULT branch one on key 1.
+    const { chart: branching, conditionalChart } = resolvePlayChart(
+      parseChart(
+        [
+          '#PLAYER 1',
+          '#BPM 240',
+          '#TOTAL 300',
+          '#WAV01 a.wav',
+          '#00111:01',
+          '#00211:01',
+          '#CONDITIONAL 3',
+          '#WHEN MISS>0',
+          '#00313:01010101',
+          '#DEFAULT',
+          '#00311:01',
+          '#ENDCONDITIONAL',
+          '#00511:01',
+        ].join('\n'),
+        'bms',
+      ),
+      { conditionalBranches: true },
+    );
+    // 1P misses the note at 1 s and so plays the #WHEN branch, 2P plays #DEFAULT.
+    const replayInputs = replayPresses([
+      { atMs: 1010, channel: '21' },
+      { atMs: 2005, channel: '11' },
+      { atMs: 2010, channel: '21' },
+      { atMs: 3005, channel: '13' },
+      { atMs: 3010, channel: '21' },
+      { atMs: 3255, channel: '13' },
+      { atMs: 3505, channel: '13' },
+      { atMs: 3755, channel: '13' },
+    ]);
+    const input = {
+      driver: 'manual',
+      chart: branching,
+      options: { ...TWO_PLAYERS, conditionalChart, replayInputs },
+    } as const;
+    const straight = startPlay(input);
+    await straight.advance(3600);
+    const reached = [straight.play.playState, straight.play.secondPlayer!.playState] as const;
+    await straight.end();
+    // A miss made live samples the graphs twice, for its judgment and for the POOR image; a rebuilt one once.
+    const once = (values: number[]): number[] => values.filter((_value, index) => index !== 2);
+    const samples = [
+      { exScores: once(exScores(reached[0])), gauges: once(gauges(reached[0])) },
+      { exScores: exScores(reached[1]), gauges: gauges(reached[1]) },
+    ] as const;
+    expect(samples.map((side) => side.exScores)).toEqual([
+      [0, 0, 2, 4, 6, 8],
+      [0, 2, 4, 6],
+    ]);
+
+    const { play, advance, seek, end } = startPlay(input);
+    await advance(4500);
+    seek(3.6);
+    await advance(20);
+    const sought = [play.playState, play.secondPlayer!.playState] as const;
+    for (const side of [0, 1] as const) {
+      expect({ exScores: exScores(sought[side]), gauges: gauges(sought[side]) }).toEqual(samples[side]);
+      expect(timings(sought[side])).toEqual(timings(reached[side]));
+      expect(sought[side].earlyLate).toEqual(reached[side].earlyLate);
+      expect(sought[side].combo).toBe(reached[side].combo);
+      expect(sought[side].maxCombo).toBe(reached[side].maxCombo);
+    }
     await end();
   });
 
