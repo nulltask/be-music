@@ -63,6 +63,12 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveSliderValue?: (type: number) => number | undefined;
   /**
+   * Fired as the player drags a slider that sets a rate of its own, with the rate's id ({@link resolveSliderValue}) and
+   * the value from 0 to 1: the place in the select list (1) and the volumes (17-19), which a skin's Lua sets the same
+   * way (`main_state.set_volume_sys` and its siblings). Without it the sliders only show their values.
+   */
+  onSetRate?: (id: number, value: number) => void;
+  /**
    * Lookup of a Lua `main_state.float_number(id)` and of a graph's or slider's numeric `value`
    * (`FloatPropertyFactory`'s FloatType). Ids it does not answer fall to the slider and graph lookups.
    */

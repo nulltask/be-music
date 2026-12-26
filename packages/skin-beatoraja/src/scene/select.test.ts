@@ -4,12 +4,15 @@ import { BEATORAJA_BUTTON, BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT } from '.
 import {
   BEATORAJA_KEYS_FILTERS,
   BEATORAJA_SORTS,
-  beatorajaKeyModeIndex,
   beatorajaKeysFilterIndex,
-  beatorajaLNModeIndex,
   beatorajaSortIndex,
+} from './list-buttons.ts';
+import {
+  beatorajaKeyModeIndex,
+  beatorajaLNModeIndex,
   resolveBeatorajaSelectBarOps,
   resolveBeatorajaSelectRefValue,
+  resolveBeatorajaSelectScreenOps,
   resolveBeatorajaSelectText,
   type BeatorajaSelectInput,
 } from './select.ts';
@@ -105,11 +108,45 @@ describe('button orders', () => {
   });
 });
 
+describe('resolveBeatorajaSelectScreenOps', () => {
+  it('lights the screen itself on any bar and on none', () => {
+    // The play's own ops, `LOADED` and `REPLAY_OFF`, are not the select screen's.
+    for (const bar of [SONG_BAR, FOLDER_BAR, undefined]) {
+      expect(resolveBeatorajaSelectScreenOps(input(bar))).toEqual([
+        BEATORAJA_OP.OFFLINE,
+        BEATORAJA_OP.ENABLE_SAVE_SCORE,
+        BEATORAJA_OP.NO_SAVE_CLEAR,
+        BEATORAJA_OP.DISABLE_RESULT_FLIP,
+        // Offline there is no ranking to read and no rival to compare with.
+        BEATORAJA_OP.NOT_COMPARE_RIVAL,
+        BEATORAJA_OP.IR_WAITING,
+      ]);
+    }
+  });
+
+  it('lights the assists that keep the score out and the play style', () => {
+    const ops = resolveBeatorajaSelectScreenOps(input(SONG_BAR, { savesScore: false, playStyle: 'BATTLE' }));
+    expect(ops).toEqual([50, 60, 350, 11, 12, 13, BEATORAJA_OP.NOT_COMPARE_RIVAL, BEATORAJA_OP.IR_WAITING]);
+  });
+
+  it("lights the internet ranking's state and the rival on any bar", () => {
+    const rival = { name: 'RIVAL', exScore: 1, lamp: 'EASY' } as const;
+    const ranking = { state: 'loaded', players: 3, rival } as const;
+    expect(resolveBeatorajaSelectScreenOps(input(SONG_BAR, { ranking }))).toEqual([
+      BEATORAJA_OP.ONLINE,
+      BEATORAJA_OP.ENABLE_SAVE_SCORE,
+      BEATORAJA_OP.NO_SAVE_CLEAR,
+      BEATORAJA_OP.DISABLE_RESULT_FLIP,
+      BEATORAJA_OP.COMPARE_RIVAL,
+    ]);
+    expect(resolveBeatorajaSelectScreenOps(input(FOLDER_BAR, { ranking: { state: 'none' } })).slice(-2)).toEqual([
+      BEATORAJA_OP.NOT_COMPARE_RIVAL,
+      BEATORAJA_OP.IR_WAITING,
+    ]);
+  });
+});
+
 describe('resolveBeatorajaSelectBarOps', () => {
-  // The play's own ops, `LOADED` and `REPLAY_OFF`, are not the select screen's.
-  const saving = [BEATORAJA_OP.DISABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR];
-  /** Offline there is no ranking to read and no rival to compare with. */
-  const fixed = [BEATORAJA_OP.OFFLINE, ...saving, BEATORAJA_OP.NOT_COMPARE_RIVAL, BEATORAJA_OP.IR_WAITING];
   /** A bar never played: beatoraja rates its missing record F and its missing score above it. */
   const NEVER_PLAYED = [BEATORAJA_OP.BEST_F_1P, BEATORAJA_OP.UPDATE_SCORERANK];
   /** Every replay slot empty (196, 1196, 1199, 1202). */
@@ -117,7 +154,6 @@ describe('resolveBeatorajaSelectBarOps', () => {
 
   it('lights a chart bar with its key mode, traits, difficulty, judge rank and lamp', () => {
     expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { lampOp: BEATORAJA_OP.CLEAR_LAMP_HARD }))).toEqual([
-      ...fixed,
       BEATORAJA_OP.SONGBAR,
       BEATORAJA_OP.PLAYABLEBAR,
       BEATORAJA_OP.KEYSONG_14K,
@@ -137,23 +173,6 @@ describe('resolveBeatorajaSelectBarOps', () => {
     expect(resolveBeatorajaSelectBarOps(input(SONG_BAR)).at(-7)).toBe(BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
   });
 
-  it("lights the internet ranking's state and the rival on any bar", () => {
-    const rival = { name: 'RIVAL', exScore: 1, lamp: 'EASY' } as const;
-    const ranking = { state: 'loaded', players: 3, rival } as const;
-    const online = [BEATORAJA_OP.ONLINE, ...saving];
-    expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { ranking })).slice(0, 5)).toEqual([
-      ...online,
-      BEATORAJA_OP.COMPARE_RIVAL,
-      BEATORAJA_OP.SONGBAR,
-    ]);
-    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR, { ranking: { state: 'none' } }))).toEqual([
-      ...online,
-      BEATORAJA_OP.NOT_COMPARE_RIVAL,
-      BEATORAJA_OP.IR_WAITING,
-      BEATORAJA_OP.FOLDERBAR,
-    ]);
-  });
-
   it('lights the BGA setting when the host says it', () => {
     expect(resolveBeatorajaSelectBarOps(input(SONG_BAR, { bga: true }))).toContain(BEATORAJA_OP.BGA_ON);
     expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR, { bga: false }))).toContain(BEATORAJA_OP.BGA_OFF);
@@ -167,9 +186,8 @@ describe('resolveBeatorajaSelectBarOps', () => {
   });
 
   it('lights a folder bar and a course bar', () => {
-    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR))).toEqual([...fixed, BEATORAJA_OP.FOLDERBAR]);
+    expect(resolveBeatorajaSelectBarOps(input(FOLDER_BAR))).toEqual([BEATORAJA_OP.FOLDERBAR]);
     expect(resolveBeatorajaSelectBarOps(input(COURSE_BAR))).toEqual([
-      ...fixed,
       BEATORAJA_OP.GRADEBAR,
       BEATORAJA_OP.GRADEBAR_MIRROR,
       BEATORAJA_OP.CLEAR_LAMP_NOPLAY,
@@ -194,6 +212,20 @@ describe('resolveBeatorajaSelectText', () => {
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, bar)).toBe('');
     const ranking = { state: 'loaded', rival: { name: 'RIVAL', exScore: 1, lamp: 'EASY' } } as const;
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.RIVAL, input(SONG_BAR, { ranking }))).toBe('RIVAL');
+    // No target is set.
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TARGET, bar)).toBe('');
+    expect(
+      resolveBeatorajaSelectText(BEATORAJA_TEXT.TARGET, input(SONG_BAR, { options: { scoreTarget: 'RATE_AAA' } })),
+    ).toBe('RANK AAA');
+    // The filters and the sort are the list's own, not the player's saved ones.
+    const saved = input(SONG_BAR, { options: { keysFilter: 'KEYS_9', sort: 'TITLE' } });
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.MODE, saved)).toBe('14KEY');
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SORT, saved)).toBe('BPM');
+    // The hashes are the chart's: none on another bar.
+    const hashes = { md5: 'm', sha256: 's' };
+    expect(resolveBeatorajaSelectText(1030, input(SONG_BAR, { hashes }))).toBe('m');
+    expect(resolveBeatorajaSelectText(1031, input(SONG_BAR, { hashes }))).toBe('s');
+    expect(resolveBeatorajaSelectText(1030, input(FOLDER_BAR, { hashes }))).toBe('');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.PLAYER, input(SONG_BAR, { playerName: 'DJ' }))).toBe('DJ');
   });
 
@@ -312,6 +344,14 @@ describe('resolveBeatorajaSelectRefValue / resolveBeatorajaSelectSliderValue', (
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.LNMODE, input(FOLDER_BAR))).toBe(0);
     expect(resolveBeatorajaSelectRefValue(BEATORAJA_NUM.CLEAR, bar)).toBe(0);
     expect(resolveBeatorajaSelectRefValue(999, bar)).toBe(0);
+  });
+
+  it("picks the difficulty filter's image and each replay slot's auto-save rule", () => {
+    const list = { keysFilter: 'ALL', sort: 'OFF', difficultyFilter: 'BEGINNER' } as const;
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.DIFFICULTY_FILTER, input(SONG_BAR))).toBe(0);
+    expect(resolveBeatorajaSelectRefValue(BEATORAJA_BUTTON.DIFFICULTY_FILTER, input(SONG_BAR, { list }))).toBe(1);
+    const saving = input(FOLDER_BAR, { replayAutoSave: ['always', 'score-update', 'never', 'clear-update'] });
+    expect([321, 322, 323, 324].map((ref) => resolveBeatorajaSelectRefValue(ref, saving))).toEqual([10, 1, 0, 7]);
   });
 
   it('picks the favourite marks of the focused chart, hidden off a chart bar', () => {

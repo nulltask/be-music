@@ -26,6 +26,7 @@ function createSkinView<View>(
     cursor: 0,
     browse: { searchText: '' },
     library: { charts: [] },
+    records: { chart: () => undefined, course: () => undefined },
     playOptions: { hiSpeed: 1, laneCover: false, shutter: 0 },
     searchEditing: false,
     ...frame,

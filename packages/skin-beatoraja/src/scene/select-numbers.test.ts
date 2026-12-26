@@ -166,6 +166,17 @@ describe("the select screen's record numbers", () => {
     const bar = input({ focused: undefined, chart: undefined, playConfig: { hiSpeed: 2.5, noteDurationMs: 500 } });
     expect([310, 311, 10, 312, 313].map((id) => resolveBeatorajaSelectNumber(id, bar))).toEqual([2, 50, 250, 500, 300]);
   });
+
+  it("reads a chart bar's judge rank and level on 400 and 45-49, hidden on another bar", () => {
+    const bar = input({ chart: { ...FACTS, judgeRank: 1 } });
+    expect([400, 45, 49].map((id) => resolveBeatorajaSelectNumber(id, bar))).toEqual([1, 6, 6]);
+    const none = input({ focused: undefined, chart: undefined });
+    expect([400, 45, 49].map((id) => resolveBeatorajaSelectNumber(id, none))).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
 });
 
 describe('resolveBeatorajaSelectRecordOps', () => {

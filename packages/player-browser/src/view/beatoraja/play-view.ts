@@ -16,7 +16,7 @@ import { resolveHiddenNoteChannels } from '../shared/playfield/hidden-note-chann
 import { resolveLaneDim } from '../shared/playfield/lane-brightness.ts';
 import { resolveConstantVisibility, resolveWhiteNumber, resolveLaneCover } from '@be-music/player-scene-model';
 import { resolveBeatorajaAssignedLane, type BeatorajaLaneMove } from '@be-music/skin-beatoraja/scene';
-import { resolveLaneMoves, type MovedNote } from './play/lane-moves.ts';
+import { resolvePreparedLaneMoves, type PreparedLaneNotes } from './play/lane-moves.ts';
 /**
  * The beatoraja family's play screen: a beatoraja play skin (`play_<variant>`) drawn by `BeatorajaPlaySkinView` with the
  * play's notes, lane markers and BGA spliced in where the skin authors them (`BeatorajaPlayStage`), its canvas fitted
@@ -95,6 +95,7 @@ import {
 } from './play/scroll-placement.ts';
 import { countJudgePlates, readJudgeComboMetrics } from './play/skin-metrics.ts';
 import { BeatorajaViewChartImages, resolveBeatorajaFadeOutMs } from './scene-frame.ts';
+import { beatorajaVolumeIntent } from './volumes.ts';
 
 const log = logger('beatoraja-gameplay');
 
@@ -178,14 +179,12 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
     readonly bga?: PlayFrame['playOptions']['bga'];
     /** The replay played back, when the play is one's. */
     readonly replay?: unknown;
+    /** The BATTLE option, and the judge ruleset the play runs under. */
+    readonly battleMode?: PlayFrame['playOptions']['battleMode'];
+    readonly judgeRuleset?: string;
   };
   /** The prepared play: what a lane option did to the notes, for the skin's assigned lanes. */
-  readonly preparedChart?:
-    | (NonNullable<BeatorajaPreparedScroll['preparedChart']> & {
-        readonly notes?: readonly MovedNote[];
-        readonly sevenToNineApplied?: boolean;
-      })
-    | undefined;
+  readonly preparedChart?: (NonNullable<BeatorajaPreparedScroll['preparedChart']> & PreparedLaneNotes) | undefined;
   readonly notes: readonly PlayerUIFrameNote[];
   /** The notes the lanes draw before the engine's first frame: `notes`, and a seamless PRACTICE loop's next round. */
   readonly drawNotes: readonly PlayerUIFrameNote[];
@@ -543,6 +542,10 @@ export class BeatorajaPlayView implements PlayView {
         chartImageProvider: (id) => this.chartImages.resolve(id),
         pomyuCharaProvider: () => this.chartImages.pomyuChara(),
         onButtonAction: (act, modifiers) => this.handleSkinButton(act, modifiers),
+        onSetRate: (id, value) => {
+          const intent = beatorajaVolumeIntent(id, value);
+          if (intent !== undefined) this.emit?.(intent);
+        },
       },
       bridge.resolveOffset(OFFSET_ALL),
     );
@@ -557,8 +560,8 @@ export class BeatorajaPlayView implements PlayView {
   /** What the lane options did to the notes; a 7 to 9 conversion moves them to lanes the chart has not. */
   private resolveLaneMoves(): readonly BeatorajaLaneMove[] {
     const prepared = this.play.preparedChart;
-    if (prepared?.notes === undefined || prepared.sevenToNineApplied === true) return [];
-    this.laneMoves ??= resolveLaneMoves(prepared.notes, this.play.chartPlayVariant, this.options.dpFlip === true);
+    if (prepared?.notes === undefined) return [];
+    this.laneMoves ??= resolvePreparedLaneMoves(prepared, this.play.chartPlayVariant, this.options.dpFlip === true);
     return this.laneMoves;
   }
 

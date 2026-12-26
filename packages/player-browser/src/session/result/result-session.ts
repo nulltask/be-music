@@ -39,6 +39,7 @@ import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { ResultFrame, ResultIntent, ResultViewTiming, SceneLeaving } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { resolveResultKeyAction } from './result-keys.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
@@ -101,6 +102,8 @@ export interface ResultSessionOptions {
   readonly timing: ResultViewTiming;
   /** Each replay slot's state for the frame, read every frame (the host saves asynchronously). */
   readonly replaySlots?: () => readonly ReplaySlotState[];
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
   /** The player's keys for the screen's operations. Defaults to the default keys. */
   readonly actions?: ControlActionMap;
   /**
@@ -290,6 +293,10 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       this.saveReplay(intent.slot, this.nowMs);
       return;
     }
+    if (intent.type === 'set-volume') {
+      setSceneVolume(this.options.volumes, intent);
+      return;
+    }
     this.step(this.nowMs);
   }
 
@@ -313,6 +320,7 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       ...(this.graphShownAtMs !== undefined ? { graphShownAtMs: this.graphShownAtMs } : {}),
       ...(this.updateShownAtMs !== undefined ? { updateShownAtMs: this.updateShownAtMs } : {}),
       ...(this.options.replaySlots !== undefined ? { replaySlots: this.options.replaySlots() } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };
   }

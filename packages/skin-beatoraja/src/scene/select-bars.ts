@@ -40,8 +40,8 @@ export function resolveBeatorajaBarValue(entry: LibraryEntry): number {
 }
 
 /**
- * Whether a chart the library first held at `addedAtMs` still shows as new at `nowMs`, both in ms since the epoch: for a
- * day, counted in whole seconds. One whose date is unknown does not.
+ * Whether a chart the library first held at `addedAtMs` still shows as new at `nowMs`, both in ms since the epoch: for
+ * a day, counted in whole seconds. One whose date is unknown does not.
  */
 export function isBeatorajaBarNew(addedAtMs: number | undefined, nowMs: number): boolean {
   return addedAtMs !== undefined && Math.floor(nowMs / 1000) <= Math.floor(addedAtMs / 1000) + 24 * 3600;

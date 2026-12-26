@@ -38,6 +38,7 @@ import type {
   PlayResult,
   PlaySide,
   PlayState,
+  ReplayAutoSaveRule,
   ReplaySlotState,
   ResultPresentation,
 } from '@be-music/player-scene-model';
@@ -108,6 +109,22 @@ export interface SceneViewTiming {
    * time, as LR2 lets it before `#STARTINPUT`.
    */
   readonly escapeWaitsForInput?: boolean;
+}
+
+/** The player's volume settings, 0 to 1 each: the whole mix, the key sounds and the BGM. */
+export interface SceneVolumes {
+  readonly master: number;
+  readonly key: number;
+  readonly bgm: number;
+}
+
+export type SceneVolumeChannel = keyof SceneVolumes;
+
+/** Set one of the player's volumes to `value`, 0 to 1 (a skin's volume slider, or its Lua's `set_volume_*`). */
+export interface SetVolumeIntent {
+  readonly type: 'set-volume';
+  readonly channel: SceneVolumeChannel;
+  readonly value: number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -235,6 +252,12 @@ export interface SelectFrame {
    * and the one REPLAY plays (−1 for none), as beatoraja's select screen picks it.
    */
   readonly replaySlots?: { readonly exists: readonly boolean[]; readonly selected: number };
+  /** Each replay slot's auto-save rule, when the host keeps them. */
+  readonly replayAutoSave?: readonly ReplayAutoSaveRule[];
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   /** The screen's music (BGM and chart preview), analysed for audio-reactive skins. */
   readonly audio: BeMusicAudioFrame;
 }
@@ -271,8 +294,18 @@ export type SelectIntent =
   | { readonly type: 'skin-text'; readonly file: SelectText }
   /** The course maker (LR2's buttons and course name). */
   | { readonly type: 'course-maker'; readonly action: SelectCourseMakerAction }
+  /**
+   * Put the cursor `ratio` (0 to 1) of the way down the list, without the cursor's cue (a skin's song list slider);
+   * nothing at 1, as in beatoraja.
+   */
+  | { readonly type: 'scroll-to'; readonly ratio: number }
   /** Open the skin's options. */
   | { readonly type: 'skin-config' }
+  /** Open the settings of the lane keys. */
+  | { readonly type: 'key-config' }
+  /** Step replay slot `slot`'s auto-save rule (0-3) through `REPLAY_AUTO_SAVE_RULES`. */
+  | { readonly type: 'replay-auto-save'; readonly slot: number; readonly step: 1 | -1 }
+  | SetVolumeIntent
   /** Leave the select screen. */
   | { readonly type: 'exit' }
   /** The player touched the screen: a gesture the browser lets start sound with. */
@@ -321,13 +354,17 @@ export interface DecideFrame {
    * gone by (the screen stands for the load as it moves on by itself). Absent with neither.
    */
   readonly progress?: number;
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   /** When input opens, on the clock. */
   readonly inputOpenAtMs: number;
   readonly leaving?: SceneLeaving<'play' | 'select'>;
 }
 
 /** What the player asks of the decide screen. */
-export type DecideIntent = { readonly type: 'continue' } | { readonly type: 'cancel' };
+export type DecideIntent = { readonly type: 'continue' } | { readonly type: 'cancel' } | SetVolumeIntent;
 
 export interface DecideView extends FamilyView<DecideFrame, DecideIntent> {
   readonly timing: SceneViewTiming;
@@ -506,8 +543,13 @@ export interface PlayFrame {
   readonly heldButtons?: { readonly start: boolean; readonly select: boolean };
   /** Whether each side holds START or SELECT now, the buttons that move its lane cover. */
   readonly coverKeysHeld?: Readonly<Record<PlaySide, boolean>>;
-  /** The volumes of the key sounds and the BGM, as linear gains (1 is full, up to 2). */
-  readonly volumes?: { readonly key: number; readonly bgm: number };
+  /** Whether the play may better the record's score, when the host tells: an assisted one may not. */
+  readonly savesScore?: boolean;
+  /**
+   * The volumes of the key sounds and the BGM, as linear gains (1 is full, up to 2), and of the whole mix when the host
+   * tells.
+   */
+  readonly volumes?: Omit<SceneVolumes, 'master'> & Partial<Pick<SceneVolumes, 'master'>>;
   /** What happened since the last frame, oldest first. */
   readonly events: readonly PlayViewEvent[];
   /** The play's mix, analysed for audio-reactive skins. */
@@ -536,6 +578,7 @@ export type PlayIntent =
   | { readonly type: 'constant-visibility'; readonly durationMs?: number; readonly fadeMs?: number }
   /** Display-only play options changed during the play (`pickLiveDisplayPlayOptions`); the frames follow at once. */
   | { readonly type: 'display-options'; readonly values: Partial<PlayOptions> }
+  | SetVolumeIntent
   | { readonly type: 'pause' }
   /** Give the play up, as holding ESC does. */
   | { readonly type: 'quit' }
@@ -620,6 +663,8 @@ export interface ResultFrame {
    * the host keeps replay slots.
    */
   readonly replaySlots?: readonly ReplaySlotState[];
+  /** The player's volumes, when the host tells. */
+  readonly volumes?: SceneVolumes;
   readonly leaving?: SceneLeaving<'continue' | 'retry'>;
 }
 
@@ -631,7 +676,8 @@ export interface ResultFrame {
 export type ResultIntent =
   | { readonly type: 'continue' }
   | { readonly type: 'retry' }
-  | { readonly type: 'saveReplay'; readonly slot: number };
+  | { readonly type: 'saveReplay'; readonly slot: number }
+  | SetVolumeIntent;
 
 /** When the result screen takes input and how it leaves, as its skin authors it. */
 export interface ResultViewTiming extends SceneViewTiming {

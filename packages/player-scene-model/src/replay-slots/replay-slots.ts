@@ -13,6 +13,28 @@ export const REPLAY_SLOT_COUNT = 4;
 export type ReplaySlotState = 'none' | 'exists' | 'saved';
 
 /**
+ * The rules beatoraja's result applies to each slot on entry (`ReplayAutoSaveConstraint`, in its order), against the
+ * best record as it was before the play: never, on a better (or equal) EX score, fewer (or as few) BP, a better (or
+ * equal) max combo, a better (or equal) clear lamp, any of those better, or always.
+ */
+export const REPLAY_AUTO_SAVE_RULES = [
+  'never',
+  'score-update',
+  'score-update-or-equal',
+  'miss-count-update',
+  'miss-count-update-or-equal',
+  'max-combo-update',
+  'max-combo-update-or-equal',
+  'clear-update',
+  'clear-update-or-equal',
+  'any-update',
+  'always',
+] as const;
+
+/** A slot's auto-save rule (see {@link REPLAY_AUTO_SAVE_RULES}). */
+export type ReplayAutoSaveRule = (typeof REPLAY_AUTO_SAVE_RULES)[number];
+
+/**
  * The slot the select screen picks when the cursor lands on a bar (beatoraja's `RESET_REPLAY`): the first that holds a
  * replay, or `-1` when none does.
  */

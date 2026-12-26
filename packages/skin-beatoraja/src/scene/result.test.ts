@@ -302,6 +302,11 @@ describe('resolveBeatorajaResultNumber', () => {
 describe('resolveBeatorajaResultOps', () => {
   it('lights the ranks, the verdict, the lamp and the judgment-exists ops', () => {
     expect(resolveBeatorajaResultOps(input())).toEqual([
+      // Every screen's: no online ranking, a play that saved its score, no result flip.
+      BEATORAJA_OP.OFFLINE,
+      BEATORAJA_OP.ENABLE_SAVE_SCORE,
+      BEATORAJA_OP.NO_SAVE_CLEAR,
+      BEATORAJA_OP.DISABLE_RESULT_FLIP,
       BEATORAJA_OP.GAUGE_HARD,
       // The 1P, "now" and result ranks are one property in beatoraja.
       BEATORAJA_OP.P1_RANK_A,
@@ -327,6 +332,12 @@ describe('resolveBeatorajaResultOps', () => {
       BEATORAJA_OP.BEST_F_1P,
       BEATORAJA_OP.UPDATE_SCORERANK,
     ]);
+  });
+
+  it('lights DISABLE_SAVE_SCORE alone for a play that kept its record as it was', () => {
+    const ops = resolveBeatorajaResultOps(input({ savesScore: false, playStyle: 'DOUBLE' }));
+    expect(ops.filter((op) => op >= 60 && op <= 62)).toEqual([BEATORAJA_OP.DISABLE_SAVE_SCORE]);
+    expect(ops).toContain(BEATORAJA_OP.PLAYSTYLE_DOUBLE);
   });
 
   it('leaves the AUTOPLAY ops to the play screen', () => {
@@ -362,6 +373,14 @@ describe('resolveBeatorajaResultOps', () => {
     expect(against(14)).toEqual([BEATORAJA_OP.DRAW_TARGET, BEATORAJA_OP.RESULT_DRAW]);
     expect(against(15)).toEqual([BEATORAJA_OP.RESULT_2P_WIN]);
     expect(against(13)).toEqual([BEATORAJA_OP.UPDATE_TARGET, BEATORAJA_OP.RESULT_1P_WIN]);
+  });
+
+  it("lights the target's own rank with a target, and none without one", () => {
+    const ranks = (overrides: Partial<BeatorajaResultInput>): number[] =>
+      resolveBeatorajaResultOps(input(overrides)).filter((op) => op >= 310 && op <= 317);
+    expect(ranks({})).toEqual([]);
+    // 18, 12 and 0 of 20 points are ranks AAA, B and F.
+    expect([18, 12, 0].map((exScore) => ranks({ target: { exScore } }))).toEqual([[310], [313], [317]]);
   });
 
   it("lights the chart's ops with its facts, and the BGA setting", () => {
@@ -511,6 +530,10 @@ describe('resolveBeatorajaResultText', () => {
     const named = input({ playerName: 'DJ', target: { exScore: 1, name: 'RANK AAA' } });
     expect([1, 2, 3].map((id) => resolveBeatorajaResultText(id, named))).toEqual(['RANK AAA', 'DJ', 'RANK AAA']);
     expect(resolveBeatorajaResultText(BEATORAJA_TEXT.RIVAL, input())).toBe('');
+    // What the run was scored under (1014): its rule and its EX score out of the most.
+    expect(resolveBeatorajaResultText(BEATORAJA_TEXT.SCORING_RULE, input({ judgeRuleset: 'lr2' }))).toBe(
+      'Primary: Lunatic Rave 2 / SCORE 14 / 20',
+    );
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
     const run = input({ chart: chartEntry, result: facts({ course }) });
     expect(resolveBeatorajaResultText(BEATORAJA_TEXT.TITLE, run)).toBe('Dan');

@@ -20,6 +20,7 @@ import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { PlayDisposeOptions } from './play-options.ts';
 import type { PlayFrame, PlayIntent, PlayStage, PlayViewEvent } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
 import { handleTouchLaneIntent, heldCoverKeys, heldStartSelect } from './play-input.ts';
@@ -53,6 +54,10 @@ export interface PlaySceneFacts {
   /** What the player and the library had on the chart as the play started, for the frames. */
   readonly chartFacts?: SceneChartFacts;
   readonly playerName?: string;
+  /** The player's volume settings, for the frames and a skin's volume sliders; the play's own gains without. */
+  readonly volumes?: SceneVolumeSettings;
+  /** Whether the play may better the record's score by its options; a practice may not. */
+  readonly savesScore?: boolean;
   readonly audio?: Pick<AudioService, 'stopOwned' | 'playCue'>;
   readonly sounds?: SystemSoundSet;
   /** The chart's own sounds (KaleidBeat's): its `playStop` plays in place of the theme's, or with it under MIX. */
@@ -163,6 +168,9 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
         if (live !== undefined) this.playOptions = { ...this.playOptions, ...live };
         return;
       }
+      case 'set-volume':
+        setSceneVolume(this.facts.volumes, intent);
+        return;
       case 'pause':
         play.requestTogglePause();
         return;
@@ -353,7 +361,8 @@ export class PlaySceneSession implements SceneSession<PlayFrame, PlayIntent> {
       heldLanes: play.pressedChannels,
       heldButtons: heldStartSelect(play),
       coverKeysHeld: heldCoverKeys(play),
-      volumes: play.audioVolumes,
+      volumes: this.facts.volumes?.read() ?? play.audioVolumes,
+      savesScore: this.facts.savesScore !== false && !play.practice,
       events,
       // Analysed only when a view reads it: only audio-reactive skins do, and the analysis (an FFT and the waveform,
       // every frame) is wasted on the rest and with effects off.

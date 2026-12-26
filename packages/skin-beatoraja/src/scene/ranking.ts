@@ -10,9 +10,9 @@ import {
 /** The screens with a ranking: the select screen reads the focused chart's, a result the one its play was sent to. */
 export type BeatorajaRankingScreen = 'select' | 'result';
 
-/** Whether an internet ranking is read at all: `ONLINE` (51) or `OFFLINE` (50); neither when nobody says. */
-export function beatorajaOnlineOps(online: boolean | undefined): number[] {
-  return online === undefined ? [] : [online ? BEATORAJA_OP.ONLINE : BEATORAJA_OP.OFFLINE];
+/** Whether an internet ranking is read at all: `ONLINE` (51) or `OFFLINE` (50). */
+export function beatorajaOnlineOps(online: boolean): number[] {
+  return [online ? BEATORAJA_OP.ONLINE : BEATORAJA_OP.OFFLINE];
 }
 
 /**
