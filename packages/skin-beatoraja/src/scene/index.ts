@@ -49,6 +49,6 @@ export * from './system-sounds.ts';
 export * from './replay-slots.ts';
 export * from './option-buttons.ts';
 export * from './option-index.ts';
-export { beatorajaRankingTimerStart, type BeatorajaRankingScreen } from './ranking.ts';
+export { beatorajaOnlineOps, beatorajaRankingTimerStart, type BeatorajaRankingScreen } from './ranking.ts';
 export * from './animation-timers.ts';
 export * from './assigned-lanes.ts';
