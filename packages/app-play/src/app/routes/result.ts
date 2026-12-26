@@ -57,6 +57,7 @@ import { describeResultRecord } from '../../services/record-consequence.ts';
 import { resolveResultGaugeGraphs } from '../../services/gauge-graphs.ts';
 import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
 import type { LR2ThemeService } from '../../services/themes/lr2.ts';
@@ -73,6 +74,8 @@ export const disposeKeepingAudioTail: PlayDispose<PlayScene> = (play) => play.di
 export interface ResultRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: Pick<SceneSettings, 'volumes'>;
   /** The scene router: the result takes the stage from the play, and leaves it before the next stage or a retry. */
   readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'show' | 'leave' | 'play'>;
   /** The library: the chart's asset source. */
@@ -147,6 +150,7 @@ export class ResultRoute {
   public lastBeatorajaChart: { resolved: ResolvedPlayChart; chartPath: string } | undefined;
   private readonly router: ResultRouteDeps['router'];
   private readonly controls: ResultRouteDeps['controls'];
+  private readonly sceneSettings: ResultRouteDeps['sceneSettings'];
   private readonly library: ResultRouteDeps['library'];
   private readonly records: ResultRouteDeps['records'];
   private readonly courses: ResultRouteDeps['courses'];
@@ -174,6 +178,7 @@ export class ResultRoute {
     this.setStatus = deps.setStatus;
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.library = deps.library;
     this.records = deps.records;
     this.courses = deps.courses;
@@ -446,6 +451,7 @@ export class ResultRoute {
           };
     const resultScene = createResultScene(kit, {
       controls: this.controls(),
+      volumes: this.sceneSettings.volumes,
       ...shownPlay,
       run,
       source: resolveChartSource(this.library.collection, chartEntry),
@@ -594,6 +600,7 @@ export class ResultRoute {
     const kit: ResultSceneKit = lr2ResultSkin !== undefined ? { family: 'lr2', skin: lr2ResultSkin } : builtInKit;
     const resultScene = createResultScene(kit, {
       controls: this.controls(),
+      volumes: this.sceneSettings.volumes,
       // The LR2 skin shows the course of the result (`result.course`): the stage's course, or the course run.
       result: lr2ResultSkin !== undefined && courseInfo !== undefined ? { ...data, course: courseInfo } : data,
       run,

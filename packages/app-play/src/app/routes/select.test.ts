@@ -143,6 +143,11 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
   const deps = {
     router,
     controls: () => ({}),
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      replayAutoSave: { read: () => [], set: vi.fn() },
+      savesScore: vi.fn<SelectRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     showExitMenu: vi.fn(),
     closeWindow: vi.fn(),
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
@@ -222,6 +227,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
       refreshRecordConsequence: vi.fn(() => 'record'),
       scheduleFirstRunResolutionDetect: vi.fn(),
       setGhostAvailability: vi.fn(),
+      openKeyConfig: vi.fn(),
     },
     beatorajaSkinOptions: { refreshBeatorajaSelectSkinOptions: vi.fn(), clear: vi.fn() },
     playStatusShown: vi.fn(() => false),
@@ -716,6 +722,20 @@ describe('SelectRoute: what the screen tells the app', () => {
     const calls = vi.mocked(h.deps.setStatus).mock.calls.length;
     edit({ hiSpeed: 4 });
     expect(vi.mocked(h.deps.setStatus).mock.calls.length).toBe(calls);
+  });
+
+  test('it takes the settings a skin’s own controls change, and KEY CONFIG opens the Options dialog there', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    const { options } = lastMade(h);
+    expect(options).toMatchObject({
+      volumes: h.deps.sceneSettings.volumes,
+      replayAutoSave: h.deps.sceneSettings.replayAutoSave,
+    });
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    expect(options.savesScore!()).toBe(false);
+    options.on.keyConfig!();
+    expect(h.deps.optionsDialog.openKeyConfig).toHaveBeenCalledOnce();
   });
 
   test('Escape at the root asks first, and staying keeps the screen', async () => {

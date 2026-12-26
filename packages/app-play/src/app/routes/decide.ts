@@ -25,6 +25,7 @@ import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
@@ -71,6 +72,8 @@ export function playingFamily(view: PlayScene): { family?: 'beatoraja' } {
 export interface DecideRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: Pick<SceneSettings, 'volumes' | 'savesScore'>;
   /** The scene router: the select scene it keeps, and the navigation the screen, the play and its load share. */
   readonly router: Pick<
     SceneRouter<PlayerScene, PlayScene, SelectScene>,
@@ -138,6 +141,7 @@ export interface DecideRouteDeps {
 export class DecideRoute {
   private readonly router: DecideRouteDeps['router'];
   private readonly controls: DecideRouteDeps['controls'];
+  private readonly sceneSettings: DecideRouteDeps['sceneSettings'];
   private readonly selectRoute: DecideRouteDeps['selectRoute'];
   private readonly elements: DecideRouteDeps['elements'];
   private readonly library: DecideRouteDeps['library'];
@@ -170,6 +174,7 @@ export class DecideRoute {
   public constructor(deps: DecideRouteDeps) {
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.selectRoute = deps.selectRoute;
     this.elements = deps.elements;
     this.library = deps.library;
@@ -335,14 +340,17 @@ export class DecideRoute {
           void this.showSelect();
         }),
     };
+    const practice = overrides.practice ?? this.playOptions.current.practice;
     const decide = createDecideScene(kit, {
       controls: this.controls(),
       chart: chartEntry,
       playOptions: {
         ...this.playOptions.current,
         autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
-        practice: overrides.practice ?? this.playOptions.current.practice,
+        practice,
       },
+      volumes: this.sceneSettings.volumes,
+      savesScore: this.sceneSettings.savesScore({ practice }),
       ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
       ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       source: resolveChartSource(this.library.collection, chartEntry),

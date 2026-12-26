@@ -60,6 +60,7 @@ import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { FamilyKits } from '../family-kits.ts';
 import type { SceneRouter } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
@@ -67,6 +68,8 @@ import type { CourseRoute } from './course.ts';
 export interface SelectRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: SceneSettings;
   /** Asks whether to leave the select screen (the exit menu, `ui/exit-menu.ts`), then calls back with the answer. */
   readonly closeWindow: () => void;
   readonly showExitMenu: (onChoice: (choice: 'leave' | 'cancel') => void) => void;
@@ -179,6 +182,7 @@ export class SelectRoute {
   private autoPlaylist: LibraryChart[] = [];
   private readonly router: SelectRouteDeps['router'];
   private readonly controls: SelectRouteDeps['controls'];
+  private readonly sceneSettings: SelectRouteDeps['sceneSettings'];
   private readonly showExitMenu: SelectRouteDeps['showExitMenu'];
   private readonly closeWindow: SelectRouteDeps['closeWindow'];
   private readonly elements: SelectRouteDeps['elements'];
@@ -227,6 +231,7 @@ export class SelectRoute {
     this.startReplayFromSlot = deps.startReplayFromSlot;
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.showExitMenu = deps.showExitMenu;
     this.closeWindow = deps.closeWindow;
     this.elements = deps.elements;
@@ -364,7 +369,12 @@ export class SelectRoute {
       courseMaker: this.courseMaker.maker,
       scoreboardSorts: this.scoreboardSorts,
       playerName: () => this.scoreboard?.playerName,
+      volumes: this.sceneSettings.volumes,
+      replayAutoSave: this.sceneSettings.replayAutoSave,
+      savesScore: () => this.sceneSettings.savesScore(),
       on: {
+        // A beatoraja skin's KEY CONFIG button: the Options dialog where the lane keys are set.
+        keyConfig: () => this.optionsDialog.openKeyConfig(),
         // The favourites go with the settings, synced to the account; the Registry charts among them stay listed.
         favorites: (favorites) => {
           const merged = mergeFavoriteEdits(displayedFavorites, favorites, readStoredFavorites());
