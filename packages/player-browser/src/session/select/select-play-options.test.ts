@@ -1,6 +1,6 @@
-import { DEFAULT_PLAY_OPTIONS, type PlayOptions } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, nextChoice, SORT_CYCLE, type PlayOptions } from '@be-music/player-scene-model';
 import { describe, expect, it } from 'vite-plus/test';
-import { steppedPlayOption } from './select-play-options.ts';
+import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
 
 const options = (changes: Partial<PlayOptions>): PlayOptions => ({ ...DEFAULT_PLAY_OPTIONS, ...changes });
 
@@ -22,5 +22,16 @@ describe('steppedPlayOption', () => {
     expect(next).not.toBe('OFF');
     expect(steppedPlayOption(options({ random1P: next }), 'random1P', -1)).toBe('OFF');
     expect(steppedPlayOption(options({ dpFlip: true }), 'dpFlip', 1)).toBe(false);
+  });
+});
+
+describe('steppedListOption', () => {
+  const list = { sort: SORT_CYCLE[0]!, keysFilter: 'ALL' } as const;
+
+  it('steps the option asked for in LR2’s order, or in the policy’s own', () => {
+    expect(steppedListOption({}, list, 'sort')).toEqual({ sort: nextChoice(SORT_CYCLE, list.sort) });
+    const listCycles = { sort: [SORT_CYCLE[2]!, SORT_CYCLE[0]!], keysFilter: ['ALL', 'KEYS_9'] } as const;
+    expect(steppedListOption({ listCycles }, list, 'sort')).toEqual({ sort: SORT_CYCLE[2] });
+    expect(steppedListOption({ listCycles }, list, 'keysFilter')).toEqual({ keysFilter: 'KEYS_9' });
   });
 });

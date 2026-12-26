@@ -39,6 +39,8 @@ import {
   type BrowseState,
   type KeysFilter,
   type Library,
+  type LibraryChart,
+  type PlayOptions,
 } from '@be-music/player-scene-model';
 import type { SceneFamily } from '../../host/family-kit.ts';
 import type { SelectKeyMap } from './select-keys.ts';
@@ -68,6 +70,16 @@ export interface SelectPolicy {
    * (`listOptions: 'browse'`): the skin's own (beatoraja's MODE and SORT). Defaults to LR2's.
    */
   readonly listCycles?: { readonly sort: readonly BrowseSort[]; readonly keysFilter: readonly KeysFilter[] };
+  /**
+   * The play options an option panel's key for `key` sets where the family steps it in choices of its own (beatoraja's,
+   * as the skin's buttons do), with the chart under the cursor. `undefined`, or without it: Be-Music's choices.
+   */
+  readonly stepPanelOption?: (
+    key: keyof PlayOptions,
+    options: PlayOptions,
+    step: 1 | -1,
+    chart: LibraryChart | undefined,
+  ) => Partial<PlayOptions> | undefined;
 }
 
 const LR2_SELECT_POLICY: SelectPolicy = {
