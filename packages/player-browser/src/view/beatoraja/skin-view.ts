@@ -263,7 +263,7 @@ function collectSkinElementTables(skin: BeatorajaPlaySkinViewOptions['skin']): S
     sliderById.has(id) ||
     graphById.has(id);
 
-  // `bpmgraph[]` — chart's BPM curve plotted across a destination box.
+  // `bpmgraph[]` — the chart's BPM × SCROLL plotted across a destination box.
   const bpmGraphById = new Map<BeatorajaImageId, BeatorajaBPMGraphElement>();
   for (const bpmGraph of normalizeBeatorajaBPMGraphs((skin as { bpmgraph?: unknown }).bpmgraph)) {
     if (!claimedBy(bpmGraph.id)) bpmGraphById.set(bpmGraph.id, bpmGraph);

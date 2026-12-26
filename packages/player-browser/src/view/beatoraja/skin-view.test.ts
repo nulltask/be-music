@@ -1,7 +1,8 @@
-import { Texture, TextureSource } from 'pixi.js';
+import { Texture, TextureSource, type Graphics } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import { evaluateBeatorajaLuaSkin, isBeatorajaLuaFunctionValue } from '@be-music/skin-beatoraja';
 import { parsePomyuChara, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import type { BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
 
@@ -784,6 +785,51 @@ describe('BeatorajaPlaySkinView', () => {
     view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 1500 });
     expect((view.renderableChildren[0] as { visible: boolean }).visible).toBe(false);
     view.dispose();
+  });
+
+  describe('bpmgraph[] rendering', () => {
+    const skin: BeatorajaSkin = {
+      type: 7,
+      w: 1280,
+      h: 720,
+      ...({ bpmgraph: [{ id: 'bg' }] } as Partial<BeatorajaSkin>),
+      destination: [{ id: 'bg', dst: [{ time: 0, x: 100, y: 60, w: 200, h: 102, r: 255, g: 0, b: 0 }] }],
+    };
+    const steady: BeatorajaBPMGraph = {
+      segments: [{ timeMs: 0, bpm: 120 }],
+      mainBPM: 120,
+      minBPM: 120,
+      maxBPM: 120,
+      totalMs: 3000,
+    };
+
+    it("draws the host's graph into its destination box in its own colours, again only for another graph", () => {
+      let graph: BeatorajaBPMGraph | undefined = steady;
+      const view = new BeatorajaPlaySkinView({
+        skin,
+        textures: fakeTextureCache([0]),
+        resolveBPMGraphData: () => graph,
+      });
+      const lines = view.renderableChildren[0] as Graphics;
+      const clear = vi.spyOn(lines, 'clear');
+      const update = () => view.update({ activeOps: new Set(), getTimerStart: () => 0, nowMs: 0 });
+      update();
+      update();
+      expect(clear).toHaveBeenCalledOnce();
+      expect(lines).toMatchObject({ visible: true, x: 100, y: 720 - 60 - 102, tint: 0xffffff });
+      // One 2 px line across the box, halfway up it.
+      expect(lines.getLocalBounds()).toMatchObject({ x: 0, y: 50, width: 200, height: 2 });
+
+      graph = { ...steady, segments: [...steady.segments, { timeMs: 1500, bpm: 960 }], maxBPM: 960 };
+      update();
+      expect(clear).toHaveBeenCalledTimes(2);
+      expect(lines.getLocalBounds()).toMatchObject({ x: 0, y: 0, width: 200, height: 52 });
+
+      graph = undefined;
+      update();
+      expect(lines.visible).toBe(false);
+      view.dispose();
+    });
   });
 
   describe('judgegraph[] rendering', () => {

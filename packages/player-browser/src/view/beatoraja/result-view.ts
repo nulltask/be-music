@@ -35,7 +35,7 @@ import {
 } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { Point, type Container, type Renderer } from 'pixi.js';
-import { computeBeatorajaBPMCurve, type BPMCurvePoint } from '../../chart/beatoraja/bpm-curve.ts';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
@@ -91,7 +91,8 @@ export interface BeatorajaResultReading {
   readonly input: BeatorajaResultInput;
   /** The run's ops (rank, verdict, lamp, judgments, course stage) and those that compare it with `previousBest`. */
   readonly ops: readonly number[];
-  readonly bpmCurve: readonly BPMCurvePoint[];
+  /** The BPM graph of the chart as the play ran it; absent without the chart as played. */
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
   /** Every timed judgment, as the timing distribution graph reads them. */
   readonly timings: readonly { deltaMs: number; kind: string }[];
 }
@@ -153,10 +154,7 @@ export class BeatorajaResultView implements ResultView {
         resolveGraphPolyline: (type) => this.read((input) => resolveBeatorajaResultPolyline(type, input)),
         resolveGaugePercent: () => this.read((input) => resolveBeatorajaResultGaugePercent(input)),
         resolveJudgeGraphBars: (type) => this.read((input) => resolveBeatorajaResultJudgeGraph(type, input)),
-        resolveBPMGraphPoints: () => {
-          const curve = this.reading?.bpmCurve;
-          return curve !== undefined && curve.length > 0 ? curve : undefined;
-        },
+        resolveBPMGraphData: () => this.reading?.bpmGraph,
         resolveGaugeGraphPoints: () =>
           this.read((input) => resolveBeatorajaGaugePolyline(input.result.gaugeHistory ?? [])),
         resolveTimingDistribution: () => this.reading?.timings,
@@ -320,10 +318,10 @@ export class BeatorajaResultView implements ResultView {
 /**
  * What a result skin reads of `result` (`BeatorajaResultInput`): the result itself, the chart's `#TOTAL` and note kinds
  * (counted the first time a skin asks) from the chart as played, the chart's song texts and the skin's own; with the
- * run's ops, the BPM graph of the chart as played and the timings as the timing distribution graph reads them. After a
- * play with scroll REMOVE the BPM graph is flat: beatoraja's `BMSPlayer` puts the chart its modifiers rewrote into the
- * song data, and the result screen's `SkinBPMGraph` reads it from there. `previousBest` is the record from before the
- * play, which the skin compares the run with.
+ * run's ops, the BPM graph and the timings as the timing distribution graph reads them. The BPM graph is that of the
+ * chart as its scroll modifier left it, flat after REMOVE and with the drawn SCROLL values after ADD: beatoraja's
+ * `BMSPlayer` puts the chart its modifiers rewrote into the song data, and the result screen's `SkinBPMGraph` reads it
+ * from there. `previousBest` is the record from before the play, which the skin compares the run with.
  */
 export function readBeatorajaResult(
   result: PlayResult,
@@ -351,10 +349,14 @@ export function readBeatorajaResult(
     previousBest,
     input,
     ops: resolveBeatorajaResultOps(input),
-    bpmCurve:
+    bpmGraph:
       playChart !== undefined
-        ? computeBeatorajaBPMCurve(playChart, { holdsBPM: result.scrollModifier === 'REMOVE' })
-        : [],
+        ? computeBeatorajaShownBPMGraph(playChart, {
+            chartPath: result.chart.chartPath,
+            scrollModifier: result.scrollModifier,
+            scrollModifierTimeline: result.scrollModifierTimeline,
+          })
+        : undefined,
     timings: (result.judgeTimings ?? []).map((timing) => ({ deltaMs: timing.deltaMs, kind: timing.judge })),
   };
 }

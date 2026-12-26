@@ -20,7 +20,7 @@ import {
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { Container } from 'pixi.js';
-import { computeBeatorajaBPMCurve, type BPMCurvePoint } from '../../chart/beatoraja/bpm-curve.ts';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -79,7 +79,8 @@ export function resolveBeatorajaDecideTiming(
  */
 interface ChartGraphs {
   readonly chart: BeMusicJSON;
-  readonly bpmCurve: readonly BPMCurvePoint[];
+  /** The chart's own BPM graph: beatoraja applies the play's scroll modifier only once the play starts. */
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
   /** The note-kind bars (`[normal, ln, scratch, bss]`) of the judge graph's type 0. */
   readonly noteKinds: readonly number[];
   /** The BPM the most judged notes sit at (`resolveShownChartMainBPM`); absent without notes. */
@@ -133,10 +134,7 @@ export class BeatorajaDecideView implements DecideView {
         resolveNumberValue: (ref) => (this.input !== undefined ? resolveBeatorajaDecideNumber(ref, this.input) : 0),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
-        resolveBPMGraphPoints: () => {
-          const curve = this.graphs?.bpmCurve;
-          return curve !== undefined && curve.length > 0 ? curve : undefined;
-        },
+        resolveBPMGraphData: () => this.graphs?.bpmGraph,
         // The judge graph's type 0 shows the chart's note kinds (ModernChic's decide pane); the judgment graphs have
         // nothing to show before the play.
         resolveJudgeGraphBars: (type) => (type === 0 ? this.graphs?.noteKinds : undefined),
@@ -229,7 +227,7 @@ function chartGraphsOf(chart: BeMusicJSON, chartPath: string): ChartGraphs {
   const kinds = computeBeatorajaNoteBreakdown(chart);
   return {
     chart,
-    bpmCurve: computeBeatorajaBPMCurve(chart),
+    bpmGraph: computeBeatorajaShownBPMGraph(chart, { chartPath }),
     noteKinds: [kinds.normal, kinds.ln, kinds.scratch, kinds.bss],
     mainBPM: resolveShownChartMainBPM(chart, chartPath),
   };

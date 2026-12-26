@@ -1,6 +1,7 @@
 import type { Texture } from 'pixi.js';
 import type { BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 
@@ -88,14 +89,6 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveGaugePercent?: () => number | undefined;
   /**
-   * Resolve the chart's BPM curve as a polyline in `[0, 1]²`. Each `{x, y}` is a normalized
-   * point inside the bpmgraph's destination box (x = chart progress, y = (bpm − minBPM) /
-   * (maxBPM − minBPM)). The renderer maps these onto the dst rect with `y` inverted (high BPM
-   * paints toward the top of the box). Hosts compute this once per chart and hand it back from
-   * the resolver. Returning `undefined` or an empty array hides every bpmgraph element.
-   */
-  resolveBPMGraphPoints?: () => ReadonlyArray<{ x: number; y: number }> | undefined;
-  /**
    * Resolve a `judgegraph[].type` code into per-bar values for histogram rendering. The renderer
    * normalizes the returned array to `[0, 1]` against its own max and paints equal-width bars
    * stretching upward from the destination's bottom edge.
@@ -126,23 +119,10 @@ export interface BeatorajaPlaySkinViewOptions {
       }
     | undefined;
   /**
-   * Resolve the BPM curve segments + mainbpm reference for `bpmgraph` destinations. Replaces
-   * the legacy `{x, y}` polyline ({@link resolveBPMGraphPoints}); the new shape carries the
-   * raw `(timeMs, bpm)` segments so the renderer can apply upstream's log-scaled,
-   * mainbpm-relative y projection AND color-code segments by BPM identity (mainbpm = green,
-   * minbpm = blue, maxbpm = red, others = yellow, stop = magenta).
-   *
-   * Returning `undefined` falls back to {@link resolveBPMGraphPoints}.
+   * The BPM graph `bpmgraph` destinations draw (`computeBeatorajaBPMGraph`), read every frame: the same object while the
+   * graph stays the same, since another one is drawn anew. `undefined` hides them.
    */
-  resolveBPMGraphData?: () =>
-    | {
-        segments: ReadonlyArray<{ timeMs: number; bpm: number }>;
-        mainBPM: number;
-        minBPM: number;
-        maxBPM: number;
-        totalMs: number;
-      }
-    | undefined;
+  resolveBPMGraphData?: () => BeatorajaBPMGraph | undefined;
   /**
    * Resolve the gauge curve as a polyline in `[0, 1]²`. Each `{x, y}` is a normalized point
    * inside the gaugegraph's destination box (x = chart progress, y = gauge / 100). Result skins
@@ -201,7 +181,7 @@ export interface BeatorajaPlaySkinViewOptions {
   /**
    * Resolve the current playhead position (ms since chart start) for graph cursor overlays.
    * The renderer paints a thin vertical line at this position over `bpmgraph` and `notes-graph`
-   * so the player sees where they are within the chart's BPM curve / density timeline.
+   * so the player sees where they are within the chart's BPM graph / density timeline.
    *
    * Returning `undefined` (or the host omitting the resolver) hides the cursor — that's the
    * select scene case (preview-only graphs have no playhead). The play / decide scenes wire

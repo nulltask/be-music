@@ -4,6 +4,7 @@ import type {
   BeatorajaDestinationGroup,
   BeatorajaJudgeGraphElement,
 } from '@be-music/skin-beatoraja';
+import { layoutBeatorajaBPMGraph, type BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import { NOTE_DISTRIBUTION_COLORS } from '../../../chart/beatoraja/note-distribution.ts';
 import type { destinationToSpriteProps } from '../../../skin/beatoraja/render.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
@@ -13,27 +14,17 @@ export interface BPMGraphEntry {
   kind: 'bpmgraph';
   group: BeatorajaDestinationGroup;
   element: BeatorajaBPMGraphElement;
-  /** Pixi `Graphics` painting the BPM curve. Same rebuild-on-change pattern as polyline-graph. */
+  /** Pixi `Graphics` painting the BPM graph's lines. Same rebuild-on-change pattern as polyline-graph. */
   graphics: Graphics;
   /**
    * Per-frame playhead cursor (thin vertical line at `currentTimeMs / totalMs * width`).
-   * Kept SEPARATE from {@link graphics} so the static curve's signature-cached redraw
+   * Kept SEPARATE from {@link graphics} so the static lines' cached redraw
    * doesn't have to invalidate every tick — only this overlay's `x` position updates.
    * Stays hidden when `resolveCurrentTimeMs` returns undefined (select scene case).
    */
   cursor: Graphics;
-  /**
-   * Last point count painted. The chart's BPM curve is static for the whole session, so the
-   * polyline is built once and reused — `lastPointCount` flipping from `-1` to the actual count
-   * is the "first paint" trigger; subsequent frames short-circuit.
-   */
-  lastPointCount: number;
-  /**
-   * Signature of the most-recent BPM graph data — `${segments.length}|${mainBPM}|...`.
-   * Used by the rich segment-data path to skip rebuilds when the underlying chart data
-   * hasn't changed (cursor moves through a folder still hit the same focused chart).
-   */
-  lastSignature: string;
+  /** The graph and the box size last drawn: the lines are drawn again only when one of them changes. */
+  drawn: { graph: BeatorajaBPMGraph; width: number; height: number } | undefined;
 }
 
 export interface JudgeGraphEntry {
@@ -66,20 +57,11 @@ export interface JudgeGraphEntry {
  */
 export class BeatorajaChartGraphRenderer {
   private readonly container: Container;
-  private readonly resolveBPMGraphPoints: () => ReadonlyArray<{ x: number; y: number }> | undefined;
   private readonly resolveJudgeGraphBars: (type: number) => ReadonlyArray<number> | undefined;
   private readonly resolveNoteDistribution: () =>
     | { buckets: ReadonlyArray<ReadonlyArray<number>>; maxCount: number; totalMs: number }
     | undefined;
-  private readonly resolveBPMGraphData: () =>
-    | {
-        segments: ReadonlyArray<{ timeMs: number; bpm: number }>;
-        mainBPM: number;
-        minBPM: number;
-        maxBPM: number;
-        totalMs: number;
-      }
-    | undefined;
+  private readonly resolveBPMGraphData: () => BeatorajaBPMGraph | undefined;
   private readonly resolveJudgeStateBuckets: (
     type: number,
   ) => { buckets: ReadonlyArray<ReadonlyArray<number>>; maxCount: number; totalMs: number } | undefined;
@@ -87,7 +69,6 @@ export class BeatorajaChartGraphRenderer {
 
   constructor(container: Container, options: BeatorajaPlaySkinViewOptions) {
     this.container = container;
-    this.resolveBPMGraphPoints = options.resolveBPMGraphPoints ?? (() => undefined);
     this.resolveBPMGraphData = options.resolveBPMGraphData ?? (() => undefined);
     this.resolveJudgeGraphBars = options.resolveJudgeGraphBars ?? (() => undefined);
     this.resolveNoteDistribution = options.resolveNoteDistribution ?? (() => undefined);
@@ -96,8 +77,8 @@ export class BeatorajaChartGraphRenderer {
   }
 
   /**
-   * Build a bpmgraph entry — pre-allocates the `Graphics` node; the actual polyline gets drawn
-   * once on first `update()` (the chart's BPM curve is static, so we don't re-stroke per frame).
+   * Build a bpmgraph entry — pre-allocates the `Graphics` node; the lines are drawn on the first `update()` that has a
+   * graph, and again only when the graph or its box changes.
    */
   buildBPMGraphEntry(group: BeatorajaDestinationGroup, element: BeatorajaBPMGraphElement): BPMGraphEntry {
     const graphics = new Graphics();
@@ -109,7 +90,7 @@ export class BeatorajaChartGraphRenderer {
     cursor.rect(-1, 0, 2, 1).fill({ color: 0xffffff, alpha: 0.85 });
     cursor.visible = false;
     this.container.addChild(cursor);
-    return { kind: 'bpmgraph', group, element, graphics, cursor, lastPointCount: -1, lastSignature: '' };
+    return { kind: 'bpmgraph', group, element, graphics, cursor, drawn: undefined };
   }
 
   /**
@@ -128,134 +109,37 @@ export class BeatorajaChartGraphRenderer {
   }
 
   /**
-   * Update a bpmgraph entry. Strokes the chart's BPM polyline once on first paint (the curve is
-   * static for the whole session) and re-positions the `Graphics` to the destination box every
-   * frame after that. Y is inverted (`1 - p.y`) so a high BPM paints toward the top of the box —
-   * matches beatoraja's reference theme convention.
+   * Update a bpmgraph entry: draws the host's graph as beatoraja's `SkinBPMGraph` does ({@link layoutBeatorajaBPMGraph})
+   * and puts it at the destination box. The lines keep their own colours, so the destination's tint is not applied.
    *
-   * Hidden when:
-   *   - The destination's standard `props` say so (op gate, timer not started, alpha 0)
-   *   - The resolver returned `undefined` or fewer than 2 points (no BPM data on this chart)
+   * Hidden when the destination's `props` say so (op gate, timer not started, alpha 0) or the host has no graph (no
+   * chart, or a chart without notes).
    */
   updateBPMGraphEntry(entry: BPMGraphEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
     const graphics = entry.graphics;
-    graphics.visible = props.visible;
-    if (!props.visible) {
+    const graph = props.visible ? this.resolveBPMGraphData() : undefined;
+    graphics.visible = graph !== undefined;
+    if (graph === undefined) {
       entry.cursor.visible = false;
       return;
     }
-    // Prefer the rich segment-data resolver (`{segments, mainBPM, minBPM, maxBPM, totalMs}`);
-    // matches upstream `SkinBPMGraph.draw()` which paints color-coded segments at log-scaled
-    // y positions relative to mainBPM. Falls back to the legacy `[{x, y}]` polyline resolver
-    // when the host hasn't wired the rich data — produces a single white curve instead of
-    // the per-segment color identity, but at least keeps something visible.
-    const data = this.resolveBPMGraphData();
-    if (data === undefined) {
-      this.updateBPMGraphLegacy(entry, props);
-      entry.cursor.visible = false;
-      return;
-    }
-    const { segments, mainBPM, minBPM, maxBPM, totalMs } = data;
-    if (segments.length < 1 || totalMs <= 0 || mainBPM <= 0) {
-      graphics.visible = false;
-      entry.cursor.visible = false;
-      return;
-    }
-    const signature = `${segments.length}|${mainBPM}|${minBPM}|${maxBPM}|${totalMs}`;
-    if (signature !== entry.lastSignature) {
+    // Whole pixels, as beatoraja sizes the graph's texture.
+    const width = Math.trunc(props.width);
+    const height = Math.trunc(props.height);
+    if (entry.drawn?.graph !== graph || entry.drawn.width !== width || entry.drawn.height !== height) {
       graphics.clear();
-      // Log-scale window: BPM is plotted as `log10(bpm / mainBPM)` clamped to [1/8, 8] —
-      // the same range upstream uses (`SkinBPMGraph.minValue = 1/8, maxValue = 8`). Within
-      // this band, mainBPM sits at the middle of the destination box; values doubling
-      // above mainBPM climb toward the top edge, values halving below sink toward the
-      // bottom. Beyond 8x or below 1/8 clamp to the edges.
-      const minRatio = 1 / 8;
-      const maxRatio = 8;
-      const minRatioLog = Math.log10(minRatio);
-      const maxRatioLog = Math.log10(maxRatio);
-      const ratioLogRange = maxRatioLog - minRatioLog;
-      const projectY = (bpm: number): number => {
-        if (bpm <= 0) return props.height; // stop → bottom edge
-        const ratio = Math.min(maxRatio, Math.max(minRatio, bpm / mainBPM));
-        const norm = (Math.log10(ratio) - minRatioLog) / ratioLogRange;
-        // Pixi y grows DOWNWARD; invert so high BPM paints toward the top.
-        return (1 - norm) * props.height;
-      };
-      const colorFor = (bpm: number): number => {
-        if (bpm <= 0) return 0xff00ff; // stop → magenta
-        if (bpm === mainBPM) return 0x00ff00; // main → green
-        if (bpm === minBPM) return 0x0000ff; // min → blue
-        if (bpm === maxBPM) return 0xff0000; // max → red
-        return 0xffff00; // other → yellow
-      };
-      const transitionColor = 0x7f7f7f; // gray
-      const lineWidth = 2;
-      // Walk segments. Each segment's BPM applies from `segments[i].timeMs` until
-      // `segments[i+1].timeMs` (or `totalMs` for the last). Render as a horizontal line at
-      // `projectY(segments[i].bpm)`; render a vertical transition line where the BPM
-      // changes between adjacent segments.
-      for (let i = 0; i < segments.length; i += 1) {
-        const seg = segments[i]!;
-        const next = segments[i + 1];
-        const x1 = (seg.timeMs / totalMs) * props.width;
-        const x2 = ((next?.timeMs ?? totalMs) / totalMs) * props.width;
-        const y = projectY(seg.bpm);
-        // Horizontal line for the segment.
-        graphics.rect(x1, y - lineWidth / 2, Math.max(lineWidth, x2 - x1), lineWidth);
-        graphics.fill({ color: colorFor(seg.bpm), alpha: 1 });
-        // Vertical transition line at the segment boundary (when bpm changes).
-        if (next !== undefined && next.bpm !== seg.bpm) {
-          const yNext = projectY(next.bpm);
-          const yMin = Math.min(y, yNext);
-          const yMax = Math.max(y, yNext);
-          if (yMax - yMin > lineWidth) {
-            graphics.rect(x2 - lineWidth / 2, yMin, lineWidth, yMax - yMin);
-            graphics.fill({ color: transitionColor, alpha: 1 });
-          }
-        }
+      for (const rect of layoutBeatorajaBPMGraph(graph, width, height)) {
+        graphics.rect(rect.x, rect.y, rect.width, rect.height).fill({ color: rect.color });
       }
-      entry.lastSignature = signature;
+      entry.drawn = { graph, width, height };
     }
     graphics.x = props.x;
     graphics.y = props.y;
     graphics.alpha = props.alpha;
-    // Don't tint — segments already author their own colours per BPM identity. Tinting
-    // would multiply through (e.g. yellow segments would go red under a red tint), losing
-    // the color identity. Keep tint at white.
     graphics.tint = 0xffffff;
     graphics.angle = props.angle;
     graphics.blendMode = props.blendMode;
-    this.positionGraphCursor(entry.cursor, props, totalMs);
-  }
-
-  /**
-   * Legacy `{x, y}` polyline path — used when `resolveBPMGraphData` isn't wired (older host
-   * code paths). Single white step curve, no per-segment colours.
-   */
-  private updateBPMGraphLegacy(entry: BPMGraphEntry, props: ReturnType<typeof destinationToSpriteProps>): void {
-    const graphics = entry.graphics;
-    const points = this.resolveBPMGraphPoints();
-    if (points === undefined || points.length < 2) {
-      graphics.visible = false;
-      return;
-    }
-    if (entry.lastPointCount !== points.length) {
-      graphics.clear();
-      const first = points[0]!;
-      graphics.moveTo(first.x * props.width, (1 - first.y) * props.height);
-      for (let i = 1; i < points.length; i += 1) {
-        const p = points[i]!;
-        graphics.lineTo(p.x * props.width, (1 - p.y) * props.height);
-      }
-      graphics.stroke({ color: props.tint, width: 2, alpha: 1 });
-      entry.lastPointCount = points.length;
-    }
-    graphics.x = props.x;
-    graphics.y = props.y;
-    graphics.alpha = props.alpha;
-    graphics.tint = props.tint;
-    graphics.angle = props.angle;
-    graphics.blendMode = props.blendMode;
+    this.positionGraphCursor(entry.cursor, props, graph.totalMs);
   }
 
   /**
