@@ -228,7 +228,7 @@ beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答える�
 - **Play** は lane cover、白数字と緑数字、playhead の BPM、判定の表示ごとのずれ（525-527）、時間を加えます。beatoraja と同じく、lane cover と LIFT の number（14 / 314）は、オンでもオフでもプレイヤーが設定した高さです。効いている `#SCROLL` と `#SPEED`（play の scroll modifier を適用した後の値）に従うのは、これも beatoraja と同じく現在の白数字と緑数字（312 / 313）だけで、`#SCROLL` が 0 か負の間は 0 です。派生の number（1312〜1327）はどちらにも従いません（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。312 / 313 は lane cover がオフの間はその分を引きませんが、派生の「lane cover on」（1312 / 1313 と、そこから 4 つおきの id）は、オフの間もプレイヤーが設定した lane cover の分を引きます。Be-Music では、beatoraja と違って lane cover と LIFT が新しい設定まで滑らかに動きます。その途中の高さに従う number は 312 / 313 だけです。
 - **Result** は play 前の記録とその差（173、175、176、178、371）、平均のずれ（372 / 373）、timing の平均と標準偏差（374-377）を加えます。
 - **Select** はフォーカス中の bar を読みます。chart ならその number と自己ベスト、folder なら chart の数と lamp（300、320-330）、どの bar でもプレイオプションです。遊んでいない bar の score の number は 0 です。レベルのグラフ（103、105-109）は、beatoraja の `getLevelRate` と同じく、どのキーモードでもレベル 10 で満タンになります。
-- **Decide** は chart、オプション、読み込みの進み具合（165）を読み、score の number は 0 です。コースのステージでは、コースの op（290）とステージの op（280-283、最後のステージは 289）も点き、text 150-159 が各ステージの曲名になります。
+- **Decide** は chart、オプション、読み込みの進み具合（165）を読み、score の number は 0 です。コースのステージでは、コースの op（290）とステージの op（280-283、最後のステージは 289）も点き、text 150-159 が各ステージの曲名になります。このとき曲名の text（10・12）はコース名ですが、サブタイトル・ジャンル・アーティスト（11、13-16）は beatoraja の `MusicDecide` と同じく、そのステージの曲のものです。LR2 スキンはコース名だけを表示します。
   select と decide のメイン BPM（92）は play が表示するもの、つまり最も多くの判定ノートが置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`）で、呼び出し側が `mainBPM` として渡します。
   渡されなければヘッダーの BPM を読みます。
 
@@ -335,6 +335,7 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
 - beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。見逃したノートは late で、charge note の終端も同じです。
 - コースの結果は、各ステージの early と late を合計します。内訳のないステージが 1 つでもあれば、これらの number は出さず、423 / 424 は全体の FAST と SLOW を読みます。
+- コースの結果では、平均のずれ（372 / 373）は 0 です。beatoraja の `CourseResult` がこの値を設定しないためです。ステージごとの結果は、そのステージの値を読みます。
 - 判定のずれを示す表示（timing visualizer）と timing の分布が扱うのは、キーを押した判定のずれだけです（`JudgeManager.updateMicro`）。見逃したノートでは変わりません。
 - result は max combo を combo（104）としても読みます。
 - result の number 71・75・76（と同じ値の 171・174・177）は、終わったプレイの EX スコア・最大コンボ・BP です。beatoraja の `createScoreProperty`・`createMaxComboProperty`・`createMissCountProperty` が `AbstractResult.getNewScore()` を読むのと同じです。LR2 では自己ベストの値です。BP は `ScoreData.getMinbp()` で、BAD・POOR・空 POOR（beatoraja の MISS）に、途中で終わったプレイが判定しなかったノーツを足したものです（`BMSPlayer.createScoreData`）。プレイが自己ベストに残す BP と同じ値で、コースの result では到達しなかったステージのノーツも数えます（`courseRun.missCount`）。play は 71 でその時点の EX スコア、75 で最大コンボを読み、76 は何も描きません。選曲画面ではどれも自己ベストの値です。

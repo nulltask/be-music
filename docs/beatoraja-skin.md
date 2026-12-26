@@ -284,6 +284,8 @@ An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in
   105-109) are full at level 10 in every key mode, as beatoraja's `getLevelRate` has it.
 - **Decide** reads the chart, the options and the loading progress (165), and 0 on the score numbers. A course stage also
   lights the course's op (290) and the stage's (280-283, and 289 for the last one), and texts 150-159 name the stages.
+  The title texts (10, 12) are then the course's name, while the subtitle, the genre and the artist (11, 13-16) stay the
+  stage's, as beatoraja's `MusicDecide` shows them. An LR2 skin shows the course's name alone.
 
 On the select and decide screens the main BPM (92) is the one the play shows, the BPM the most judged notes sit at
 (`resolveChartMainBPM` in `@be-music/chart-model`), which the caller passes in (`mainBPM`); without it they read the header
@@ -438,6 +440,8 @@ of its own latest judgment [V]
   autoplayed note do too. LR2's FAST and SLOW leave them out. A missed note is late, the end of a charge note included.
 - A course result adds up the early and late judgments of its stages. When a stage has none kept, it leaves these numbers
   out, and 423 / 424 read the run's FAST and SLOW.
+- A course result reads an average duration (372 / 373) of 0, since beatoraja's `CourseResult` never sets it. A stage's
+  result reads the stage's own.
 - The hit error meter and the timing distribution take the timing of presses alone (`JudgeManager.updateMicro`), so a
   missed note leaves them as they were.
 - A result reads its max combo as the combo (104) too.

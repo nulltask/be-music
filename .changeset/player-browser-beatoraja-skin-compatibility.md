@@ -15,6 +15,7 @@ Draw beatoraja skins closer to beatoraja, checked against its source and the ski
 - Draw the song list as beatoraja does: each bar's own image, title (new charts included), level, lamp, trophy and labels, a rival's lamps, and a folder's lamp and graph. A click opens or starts a bar at once.
 - Show the elements a skin draws under the pointer alone (`mouseRect`) only there.
 - Play the movies a skin uses as images, looped from the start of each screen.
+- Show the first stage's subtitle, genre and artist on the decide screen of a course, below the course's name. They were blank.
 - Go by a destination's `draw` alone where it has an `op` too, and return to the first keyframe when `loop` is past the last one.
 - Keep the files a theme's Lua skins write until another theme is loaded (`BeatorajaSceneKitCaches.writtenFiles`), so a setting a skin stores in one, such as ModernChic's open side menu, is there on its next screen.
 - Step a setting back on Shift or on the side of a button its `click` names, and run a button's Lua function.

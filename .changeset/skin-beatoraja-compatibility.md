@@ -23,6 +23,7 @@ Read and resolve beatoraja skins closer to beatoraja, checked against its source
 - Give a play no score until its first judgment. It started on 100 % and rank AAA.
 - Count a judgment right on time, those of AUTO PLAY included, as early (410-419), and a missed note as late, the end of a charge note included.
 - Light the ops of a course stage on the decide screen (290, 280-283 and 289) and name the course's stages there (texts 150-159).
+- Read an average duration (372, 373) of 0 on a course's result, as beatoraja does. It read 1000 ms.
 - Start the lane judgments of 48 KEYS' 2P side at 0. They read -1, as the lanes a mode lacks do.
 - Give the gauge as many cells as meet the borders of the mode an option changed the play to (`resolveBeatorajaGaugeParts`).
 
