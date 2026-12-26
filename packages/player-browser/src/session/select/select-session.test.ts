@@ -1707,10 +1707,11 @@ describe('the charts around the cursor', () => {
     expect(chartsAround([], 0, 9)).toEqual([]);
   });
 
-  it('reports them on the built-in screen when the cursor or the list changes, and not for a redraw', () => {
+  it.each(['built-in', 'lr2', 'beatoraja'] as const)('reports them on a %s screen, and not for a redraw', (family) => {
     const around = vi.fn<NonNullable<SelectSessionEvents['around']>>();
     const library = makeCollection(['a', 'b', 'c'].map((id) => makeChart(id, 'pack')));
-    const { session, advance } = createSession({ library, policy: SELECT_POLICIES['built-in'], on: { around } });
+    const browse = { folderPath: ['pack'], cursors: [0, 0], focusKey: 'chart:a' };
+    const { session, advance } = createSession({ library, policy: SELECT_POLICIES[family], browse, on: { around } });
     around.mockClear();
     session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
     advance(16);
@@ -1722,13 +1723,6 @@ describe('the charts around the cursor', () => {
     session.refreshRecords();
     advance(16);
     expect(around).toHaveBeenCalledTimes(2);
-  });
-
-  it('reports nothing on an LR2 screen', () => {
-    const around = vi.fn();
-    const { advance } = createSession({ policy: SELECT_POLICIES.lr2, on: { around } });
-    advance(16);
-    expect(around).not.toHaveBeenCalled();
   });
 });
 
