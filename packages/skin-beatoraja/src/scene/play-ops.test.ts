@@ -52,6 +52,12 @@ describe('resolveBeatorajaPlayStartOps', () => {
       BEATORAJA_OP.DIFFICULTY_ANOTHER,
       BEATORAJA_OP.JUDGE_HARD,
     ]);
+    expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, online: true })).toContain(
+      BEATORAJA_OP.ONLINE,
+    );
+    expect(resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, online: false })).toContain(
+      BEATORAJA_OP.OFFLINE,
+    );
     // beatoraja's AUTO PLAY is neither a play nor a replay.
     const auto = resolveBeatorajaPlayStartOps({ playVariant: '7', autoPlay: true, bga: true });
     expect(auto).toContain(BEATORAJA_OP.BGA_ON);

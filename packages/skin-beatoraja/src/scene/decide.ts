@@ -3,6 +3,7 @@ import { resolveLibraryChartDifficultyValue, type LibraryChart } from '@be-music
 import { BEATORAJA_NUM, BEATORAJA_OP } from '../runtime-ids.ts';
 import { beatorajaDifficultyOps, resolveBeatorajaChartOps } from './chart-ops.ts';
 import type { BeatorajaChartFacts } from './inputs.ts';
+import { beatorajaOnlineOps } from './ranking.ts';
 import { beatorajaVolumeRate } from './rates.ts';
 import { beatorajaUnplayedNumber } from './score.ts';
 import {
@@ -28,6 +29,8 @@ export interface BeatorajaDecideInput extends BeatorajaScreenNumberInput {
   readonly progress: number;
   /** Whether the play will show its BGA; neither BGA op is lit when absent. */
   readonly bga?: boolean;
+  /** Whether an internet ranking is read; neither op is lit when absent. */
+  readonly online?: boolean;
   /** The play options the hi-speed, note display time and judge timing numbers show. */
   readonly playConfig?: BeatorajaPlayConfigOptions;
 }
@@ -38,7 +41,7 @@ function clampUnit(value: number): number {
 
 /**
  * The ops the decide screen lights: the chart's ({@link resolveBeatorajaChartOps}; only its difficulty without facts),
- * the BGA's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to
+ * the BGA's, the ranking's, and `NOW_LOADING` while the play loads, then `LOADED` (the loading bar shows on the one, a "press to
  * continue" prompt on the other). beatoraja loads on the play screen and lights those two there alone; Be-Music's
  * decide screen covers the load, so it lights them too.
  */
@@ -48,6 +51,7 @@ export function resolveBeatorajaDecideOps(input: BeatorajaDecideInput): number[]
       ? resolveBeatorajaChartOps(input.facts)
       : beatorajaDifficultyOps(resolveLibraryChartDifficultyValue(input.chart))),
     ...(input.bga !== undefined ? [input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF] : []),
+    ...beatorajaOnlineOps(input.online),
     clampUnit(input.progress) < 1 ? BEATORAJA_OP.NOW_LOADING : BEATORAJA_OP.LOADED,
   ];
 }

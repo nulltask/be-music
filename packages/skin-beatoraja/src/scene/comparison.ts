@@ -10,6 +10,11 @@ function paceOf(finalEXScore: number, total: number, judged: number): number {
   return total > 0 ? Math.trunc((finalEXScore * Math.min(judged, total)) / total) : 0;
 }
 
+/** The best record's EX score by now: its ghost's when it has one, else its share of the whole. */
+function bestPace(comparison: BeatorajaComparison, total: number, judged: number): number {
+  return comparison.bestPaceEXScore ?? paceOf(comparison.bestEXScore ?? 0, total, judged);
+}
+
 /** The target's EX score by now: its ghost's when it has one, else its share of the whole. `undefined` without one. */
 function targetPace(comparison: BeatorajaComparison, total: number, judged: number): number | undefined {
   if (comparison.targetEXScore === undefined) return undefined;
@@ -25,8 +30,8 @@ function comparedRate(exScore: number, total: number): { readonly whole: number;
  * A play's or a result's number that compares its score with the best record and the target (`IntegerPropertyFactory`,
  * `ScoreDataProperty`); `undefined` for another id. `judged` is the notes judged so far (every note on a result).
  *
- * - The best record's EX score (150 / 170) and its rate (183 / 184), and the score against the record's share by now
- *   (152 / 172). A chart without a record reads 0.
+ * - The best record's EX score (150 / 170) and its rate (183 / 184), and the score against the record's by now, its
+ *   ghost's or its share (152 / 172). A chart without a record reads 0.
  * - The target's EX score (121 / 151 / 271) and its rate (122 / 123, 135 / 136, 157 / 158), and the score against its
  *   pace (108 / 128 / 153). They hide without a target (`TargetProperty.isTargetAvailable`).
  * - The distance to the next rank (154, {@link beatorajaNextRankDistance}).
@@ -51,7 +56,7 @@ export function resolveBeatorajaComparisonNumber(
       return comparedRate(best, total).afterDot;
     case BEATORAJA_NUM.DIFF_HIGHSCORE:
     case BEATORAJA_NUM.DIFF_HIGHSCORE2:
-      return exScore - paceOf(best, total, judged);
+      return exScore - bestPace(comparison, total, judged);
     case BEATORAJA_NUM.TARGET_SCORE:
     case BEATORAJA_NUM.TARGET_SCORE2:
     case BEATORAJA_NUM.RIVAL_SCORE:
@@ -99,7 +104,7 @@ export function resolveBeatorajaScoreRateValue(
     case 111:
       return judged > 0 ? (score?.exScore ?? 0) / (judged * 2) : 1;
     case 112:
-      return over(paceOf(comparison.bestEXScore ?? 0, total, judged));
+      return over(bestPace(comparison, total, judged));
     case 113:
       return over(comparison.bestEXScore ?? 0);
     case 114:

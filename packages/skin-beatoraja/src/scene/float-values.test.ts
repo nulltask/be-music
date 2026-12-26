@@ -9,6 +9,7 @@ import {
 } from './float-values.ts';
 import type { BeatorajaChartFacts, BeatorajaScoreInput } from './inputs.ts';
 import type { BeatorajaPlayNumberInput } from './play-numbers.ts';
+import type { BeatorajaSelectInput } from './select.ts';
 
 const DENSITY = {
   peak: { whole: 21, afterDot: 4 },
@@ -45,6 +46,23 @@ const PLAY: BeatorajaPlayNumberInput = {
   chartTotal: 300,
   bestEXScore: 150,
 };
+
+describe('resolveBeatorajaSelectFloat', () => {
+  it("shares out the judgments of the record's best play, and hides them for a record without any", () => {
+    const bar = {
+      focused: { kind: 'chart', chart: { totalNotes: 100 } },
+      folderLabel: '',
+      searchText: '',
+      list: { keysFilter: 'ALL', sort: 'OFF' },
+      judgeTiming: 0,
+    } as unknown as BeatorajaSelectInput;
+    const judgments = { perfect: 60, great: 30, good: 4, bad: 1, poor: 5, emptyPoor: 3 };
+    const read = (record: BeatorajaSelectInput['record']) =>
+      [85, 86, 87, 88, 89].map((id) => resolveBeatorajaSelectFloat(id, { ...bar, record }));
+    expect(read({ exScore: 150, judgments })).toEqual([0.6, 0.3, 0.04, 0.01, 0.05]);
+    expect(read({ exScore: 150 })).toEqual(Array(5).fill(undefined));
+  });
+});
 
 describe('resolveBeatorajaPlayFloat', () => {
   const read = (id: number, input = PLAY) => resolveBeatorajaPlayFloat(id, input);

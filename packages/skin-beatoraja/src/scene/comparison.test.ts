@@ -17,6 +17,8 @@ describe('resolveBeatorajaComparisonNumber', () => {
   it("compares the score with the best record's share by now", () => {
     // 151 of 200 points come to 60.4 by note 40, cut to 60.
     expect(read([150, 170, 152, 172, 183, 184], { bestEXScore: 151 })).toEqual([151, 151, 10, 10, 75, 50]);
+    // A ghost's own pace stands before the share.
+    expect(read([150, 152, 172, 183], { bestEXScore: 151, bestPaceEXScore: 72 })).toEqual([151, -2, -2, 75]);
     // A chart without a record is compared with 0.
     expect(read([150, 170, 152, 172, 183, 184], {})).toEqual([0, 0, 70, 70, 0, 0]);
   });
@@ -48,6 +50,10 @@ describe('resolveBeatorajaScoreRateValue', () => {
     const rate = (type: number): number | undefined => resolveBeatorajaScoreRateValue(type, SCORE, JUDGED, comparison);
     expect([110, 111, 112, 113, 114, 115, 147].map(rate)).toEqual([0.35, 0.875, 0.3, 0.75, 0.36, 0.9, 0.35]);
     expect(rate(116)).toBeUndefined();
+    const ghosts = { ...comparison, bestPaceEXScore: 50, targetPaceEXScore: 80 };
+    expect([112, 113, 114].map((type) => resolveBeatorajaScoreRateValue(type, SCORE, JUDGED, ghosts))).toEqual([
+      0.25, 0.75, 0.4,
+    ]);
   });
 
   it('rates a chart without notes or a score as beatoraja does: 100 % so far, nothing to compare', () => {

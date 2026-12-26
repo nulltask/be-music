@@ -77,6 +77,19 @@ export const BEATORAJA_NUM = {
   /** prop.lua `operating_time_second = 29`. */
   OPERATING_TIME_SECOND: 29,
 
+  // ─── The player's totals (30-37, 333) ─────────────────────────────────────────────────────────
+  /** IntegerPropertyFactory `player_playcount = 30` … `player_poor = 37`: the player's totals over every play. */
+  TOTAL_PLAYCOUNT: LR2_NUM.TOTAL_PLAY_COUNT as typeof LR2_NUM.TOTAL_PLAY_COUNT,
+  TOTAL_CLEARCOUNT: LR2_NUM.TOTAL_CLEAR_COUNT as typeof LR2_NUM.TOTAL_CLEAR_COUNT,
+  TOTAL_FAILCOUNT: LR2_NUM.TOTAL_FAIL_COUNT as typeof LR2_NUM.TOTAL_FAIL_COUNT,
+  TOTAL_PERFECT: LR2_NUM.TOTAL_PERFECT as typeof LR2_NUM.TOTAL_PERFECT,
+  TOTAL_GREAT: LR2_NUM.TOTAL_GREAT as typeof LR2_NUM.TOTAL_GREAT,
+  TOTAL_GOOD: LR2_NUM.TOTAL_GOOD as typeof LR2_NUM.TOTAL_GOOD,
+  TOTAL_BAD: LR2_NUM.TOTAL_BAD as typeof LR2_NUM.TOTAL_BAD,
+  TOTAL_POOR: LR2_NUM.TOTAL_POOR as typeof LR2_NUM.TOTAL_POOR,
+  /** IntegerPropertyFactory `player_notes = 333`: the PERFECT, GREAT, GOOD and BAD totals together. */
+  TOTAL_PLAYNOTES: 333,
+
   // ─── Score block (71-89): the best record on music select, the run on a play and a result ─────
   /**
    * prop.lua `score = 71` (upstream `NUMBER_SCORE`, `createScoreProperty`): the stored best EX score of the focused
@@ -180,6 +193,36 @@ export const BEATORAJA_NUM = {
   BEST_RATE: 183,
   BEST_RATE_AFTERDOT: 184,
   RIVAL_SCORE: 271,
+
+  // ─── Internet ranking (179-182, 200, 220-242) ──────────────────────────────────────────────────
+  /** IntegerPropertyFactory `ir_rank = 179`: the player's place in the ranking. */
+  IR_RANK: LR2_NUM.RESULT_IR_RANK as typeof LR2_NUM.RESULT_IR_RANK,
+  /** `NUMBER_IR_TOTALPLAYER = 180` / `_2 = 200`: the players in the ranking. */
+  IR_TOTALPLAYER: LR2_NUM.RESULT_IR_PLAYERS as typeof LR2_NUM.RESULT_IR_PLAYERS,
+  IR_TOTALPLAYER2: LR2_NUM.IR_PLAYERS_ALT as typeof LR2_NUM.IR_PLAYERS_ALT,
+  /** IntegerPropertyFactory `ir_prevrank = 182`: on a result, the place before the play. */
+  IR_PREVRANK: LR2_NUM.RESULT_IR_RANK_BEFORE as typeof LR2_NUM.RESULT_IR_RANK_BEFORE,
+  /** IntegerPropertyFactory `ir_update_waiting = 220`: the seconds until the select screen reads the ranking. */
+  IR_UPDATE_WAITING: LR2_NUM.IR_REFRESH_WAIT as typeof LR2_NUM.IR_REFRESH_WAIT,
+  /** `ir_totalclear = 226`, `ir_totalclearrate = 227` / `_afterdot = 241`: the players who cleared. */
+  IR_TOTALCLEAR: 226,
+  IR_TOTALCLEARRATE: 227,
+  IR_TOTALCLEARRATE_AFTERDOT: 241,
+  /** `ir_totalfullcombo = 228`, `ir_totalfullcomborate = 229` / `_afterdot = 242`: those with a FULL COMBO or better. */
+  IR_TOTALFULLCOMBO: 228,
+  IR_TOTALFULLCOMBORATE: 229,
+  IR_TOTALFULLCOMBORATE_AFTERDOT: 242,
+
+  // ─── Last play (243-249) ───────────────────────────────────────────────────────────────────────
+  /** IntegerPropertyFactory `lastplay_timestamp = 243`: when the best record was last played, in Unix seconds. */
+  LASTPLAY_TIMESTAMP: 243,
+  /** IntegerPropertyFactory `lastplay_year = 244` … `lastplay_second = 249`, on the local clock. */
+  LASTPLAY_YEAR: 244,
+  LASTPLAY_MONTH: 245,
+  LASTPLAY_DAY: 246,
+  LASTPLAY_HOUR: 247,
+  LASTPLAY_MINUTE: 248,
+  LASTPLAY_SECOND: 249,
 
   // ─── Folder lamps, durations, judge timing (320-330, 372-373, 526-533) ─────────────────────────
   /** SkinProperty `NUMBER_FOLDER_NOPLAY = 320` … `NUMBER_FOLDER_MAX = 330`: a folder's charts per clear lamp. */
@@ -431,4 +474,12 @@ export const BEATORAJA_TEXT = {
   TABLE_LEVEL: 1002,
   /** prop.lua `tablefull = 1003`. `TABLE_NAME` + `" "` + `TABLE_LEVEL` joined. */
   TABLE_FULL: 1003,
+  /** StringPropertyFactory `version = 1010`: the player's name and version. */
+  VERSION: 1010,
+  /** StringPropertyFactory `irname = 1020` / `irUserName = 1021`: the internet ranking and the player's name on it. */
+  IR_NAME: 1020,
+  IR_USER_NAME: 1021,
+  /** StringPropertyFactory `songhashmd5 = 1030` / `songhashsha256 = 1031`: the hashes of the chart's file. */
+  SONG_HASH_MD5: 1030,
+  SONG_HASH_SHA256: 1031,
 } as const;

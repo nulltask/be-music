@@ -2,6 +2,7 @@ import type { LaneCoverState } from '@be-music/player-scene-model';
 import { BEATORAJA_OP, type BeatorajaSide } from '../runtime-ids.ts';
 import { beatorajaGaugeModeFromString } from '../elements/gauge.ts';
 import { beatorajaKeysongOp, resolveBeatorajaChartOps, type BeatorajaChartTraits } from './chart-ops.ts';
+import { beatorajaOnlineOps } from './ranking.ts';
 
 /**
  * Gauge frame conditions from beatoraja's runtime class: groove (42) for classes 0–2, hard (43) for 3–8,
@@ -24,6 +25,8 @@ export interface BeatorajaPlayStartInput {
   readonly replay?: boolean;
   /** The play shows the chart's BGA; neither BGA op is lit when absent. */
   readonly bga?: boolean;
+  /** Whether an internet ranking is read; neither op is lit when absent. */
+  readonly online?: boolean;
   /** The chart's traits; without them (no chart) only the key-mode op of the chart's own is lit. */
   readonly traits?: BeatorajaChartTraits;
   /** `#DIFFICULTY`. */
@@ -35,13 +38,14 @@ export interface BeatorajaPlayStartInput {
 /**
  * The ops a play skin starts a play with, before the engine's first frame: the autoplay op (`AUTOPLAY_ON` or
  * `AUTOPLAY_OFF`), the replay's (`REPLAY_PLAYING`, or `REPLAY_OFF` when the player plays; AUTO PLAY lights neither),
- * the BGA's (`BGA_ON` or `BGA_OFF`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING`
+ * the BGA's (`BGA_ON` or `BGA_OFF`), the ranking's (`ONLINE` or `OFFLINE`), `NOW_LOADING` and the chart's ({@link resolveBeatorajaChartOps}). `NOW_LOADING`
  * gives way to `LOADED` when playback starts ({@link BEATORAJA_PLAY_STARTED_OPS}).
  */
 export function resolveBeatorajaPlayStartOps(input: BeatorajaPlayStartInput): number[] {
   const ops: number[] = [
     input.autoPlay ? BEATORAJA_OP.AUTOPLAY_ON : BEATORAJA_OP.AUTOPLAY_OFF,
     BEATORAJA_OP.NOW_LOADING,
+    ...beatorajaOnlineOps(input.online),
   ];
   if (input.replay === true) ops.push(BEATORAJA_OP.REPLAY_PLAYING);
   else if (!input.autoPlay) ops.push(BEATORAJA_OP.REPLAY_OFF);
