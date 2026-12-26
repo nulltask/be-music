@@ -32,6 +32,20 @@ describe('resolveBeatorajaPlayNumber — hi-speed and covers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.HISPEED_AFTERDOT, input({ hiSpeed: 1.555 }))).toBe(55);
   });
 
+  it('casts the hi-speed on the float beatoraja keeps', () => {
+    // `(int) (hispeed * 100)`: 1.05f is 1.04999995 and reads 104, 1.15f * 100 rounds up to 115 where a double gives 114.
+    const read = (hiSpeed: number) =>
+      [BEATORAJA_NUM.HISPEED_LR2, BEATORAJA_NUM.HISPEED, BEATORAJA_NUM.HISPEED_AFTERDOT].map((id) =>
+        resolveBeatorajaPlayNumber(id, input({ hiSpeed })),
+      );
+    expect(read(1.05)).toEqual([104, 1, 4]);
+    expect(read(1.15)).toEqual([115, 1, 15]);
+    expect(read(2.25)).toEqual([225, 2, 25]);
+    // Ten 0.1 steps from 2 add up to 3.000000000000001, and ten down from 3 to 1.9999999999999991: a float has neither.
+    expect(read(3.000000000000001)).toEqual([300, 3, 0]);
+    expect(read(1.9999999999999991)).toEqual([200, 2, 0]);
+  });
+
   it('reads the lane cover and LIFT in per mille, the lane cover of the lane above the LIFT', () => {
     // IntegerPropertyFactory: (int) (lanecover * 1000) and (int) (lift * 1000).
     const numbers = input({ cover: cover({ sudden: 0.25, suddenOn: true, lift: 0.104 }) });
@@ -56,6 +70,32 @@ describe('resolveBeatorajaPlayNumber — hi-speed and covers', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LANECOVER1, input())).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.HIDDEN1, numbers)).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.JUDGETIMING, numbers)).toBe(0);
+  });
+
+  it('reads an absolute cover of the whole lane while the LIFT is off, and the LIFT it keeps', () => {
+    // The floating hi-speed's cover with the default LIFT of 0.1: off, it raises nothing.
+    const at = (liftOn: boolean) => {
+      const numbers = input({
+        chart: { bpm: 120, minBPM: 120, maxBPM: 120 },
+        cover: cover({ sudden: 0.3, suddenOn: true, lift: 0.1, liftOn, absolute: true }),
+      });
+      return [BEATORAJA_NUM.LANECOVER1, BEATORAJA_NUM.LIFT1, BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map(
+        (id) => resolveBeatorajaPlayNumber(id, numbers),
+      );
+    };
+    expect(at(false)).toEqual([300, 100, 1400, 840]);
+    // 0.3 / 0.9 of the lane above the LIFT.
+    expect(at(true)).toEqual([333, 100, 1333, 799]);
+  });
+
+  it('reads the setting a sliding cover moves to, as beatoraja has no slide', () => {
+    // Both switched off and halfway down: `getLanecover()` and `getLiftRegion()` keep the setting throughout.
+    const numbers = input({
+      cover: cover({ sudden: 0.2, suddenOn: true, lift: 0.05, liftOn: true }),
+      settledCover: cover({ sudden: 0.3, suddenOn: false, lift: 0.1, liftOn: false }),
+    });
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LANECOVER1, numbers)).toBe(300);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LIFT1, numbers)).toBe(100);
   });
 });
 
@@ -131,6 +171,19 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     // 1875 × (1 - 0.06f) is 1762.4999955, where 1875 × 0.94 is 1762.5.
     const tie = cover({ sudden: 0.06, suddenOn: true });
     expect(variants(input({ chart: everyBPM(128), cover: tie }))).toEqual(fourTimes([1762, 1057, 1875, 1125]));
+  });
+
+  it('computes 312 on the floats beatoraja keeps, and 313 from it', () => {
+    const read = (bpm: number, hiSpeed: number, sudden: number) => {
+      const numbers = input({ hiSpeed, chart: everyBPM(bpm), cover: cover({ sudden, suddenOn: true }) });
+      return [BEATORAJA_NUM.DURATION, BEATORAJA_NUM.DURATION_GREEN].map((id) =>
+        resolveBeatorajaPlayNumber(id, numbers),
+      );
+    };
+    // The cover: 1875 × (1 - 0.06f) is 1762.4999955, where 1875 × 0.94 is 1762.5. 1762 * 3 / 5 is 1057.2.
+    expect(read(128, 1, 0.06)).toEqual([1762, 1057]);
+    // The hi-speed: 1000 / 1.6f is 624.99998..., where 1000 / 1.6 is 625, and half of it 312.5.
+    expect(read(240, 1.6, 0.5)).toEqual([312, 187]);
   });
 
   it('takes an absolute cover off 1312-1327 as the part of the lane above the LIFT it covers', () => {
