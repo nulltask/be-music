@@ -3,6 +3,7 @@ import { asLoadedBytes, readFilesIntoBytesMap } from './file-lookup.ts';
 import type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
 import {
   informationTypeToKind,
+  isBattleInformationType,
   LR2_SKIN_INFORMATION_TYPE,
   informationTypeToPlayVariant,
   isSkinPathOfKind,
@@ -261,7 +262,12 @@ function readLR2SkinEntry(
   }
   const playSkin = informationType !== undefined && informationTypeToKind(informationType) === 'play';
   if (context.scratchFlip.flipSide) {
-    applyFlipSide(context);
+    // beatoraja swaps the players in a two-player BATTLE alone.
+    if (context.dialect === 'beatoraja' && !isBattleInformationType(informationType)) {
+      context.scratchFlip.flipSide = false;
+    } else {
+      applyFlipSide(context);
+    }
   }
   if (context.dialect === 'beatoraja') {
     addDefaultGuideLines(context);
