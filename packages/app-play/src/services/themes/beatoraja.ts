@@ -28,6 +28,7 @@ import {
 import {
   BEATORAJA_SKIN_TYPE,
   expandBeatorajaWildcard,
+  type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinConfig,
   type BeatorajaSkinEntry,
   type BeatorajaSkinHeader,
@@ -480,11 +481,13 @@ export class BeatorajaThemeService {
    * The beatoraja theme's result skin for `song`, loaded as a kit, or `undefined` when there is none to show: no
    * beatoraja theme, no result skin in it, or one that failed to load. A course run's result (`courseResult`) takes the
    * theme's COURSE_RESULT skin, falling back to its result skin. The player's pick in the Options dialog wins over the
-   * discovery's.
+   * discovery's. `state` is what the skin's `main()` reads of the result as it loads (`createBeatorajaResultLoadState`):
+   * a skin that works out its layout from the score fails to load without it.
    */
   public async loadBeatorajaResultKit(
     chartEntry: LibraryChart,
     courseResult: boolean,
+    state?: BeatorajaLuaRuntimeContext,
   ): Promise<BeatorajaKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
@@ -511,7 +514,7 @@ export class BeatorajaThemeService {
       files: bundle.files,
       entryPath: selectedEntry.entryPath,
       caches: this.beatorajaKitCaches,
-      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig),
+      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig, state),
     });
     if (!load.ok) {
       gamereplay.warn(`beatoraja result: ${load.message}`);
@@ -557,15 +560,20 @@ export class BeatorajaThemeService {
 
   /**
    * The `main_state` a decide / result skin sees while its `main()` runs: the chart's difficulty ops and the skin
-   * config's ops, with `main_state.audio_*` wired to the audio service's skin sounds, owned by the theme
+   * config's ops, the rest read from `state`, with `main_state.audio_*` wired to the audio service's skin sounds, owned by the theme
    * (`createBeatorajaSkinLoadContext`).
    * ModernChic's decide.lua crashes its whole `main()` without the difficulty ops, and its `Root/customsound.lua` calls
    * the audio accessors from every panel toggle.
    */
-  private buildBeatorajaSkinLoadContext(chartEntry: LibraryChart, skinConfig: BeatorajaSkinConfig) {
+  private buildBeatorajaSkinLoadContext(
+    chartEntry: LibraryChart,
+    skinConfig: BeatorajaSkinConfig,
+    state?: BeatorajaLuaRuntimeContext,
+  ) {
     return createBeatorajaSkinLoadContext({
       difficulty: resolveLibraryChartDifficultyValue(chartEntry),
       skinConfig,
+      ...(state !== undefined ? { state } : {}),
       skinAudio: this.audio.skinSounds.owned(this.themeOwner),
     });
   }

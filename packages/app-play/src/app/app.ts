@@ -46,7 +46,7 @@ import type { BrowseSnapshot, LibraryChart, PlayOptions } from '@be-music/player
 import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import { createAudioService, setMasterVolume, type AudioService } from '@be-music/player-browser/audio';
 import { downloadBlob } from '@be-music/player-browser/recording';
-import { resolveChartSource } from '@be-music/player-browser/collection';
+import { resolveChartSource, resolveSceneChartFacts, type SceneChartFacts } from '@be-music/player-browser/collection';
 import { logger } from '@be-music/player-browser';
 import { BeatorajaSkinOptionsPanel, type BeatorajaSkinOptionsPanelDeps } from '../ui/beatoraja-skin-options.ts';
 import { ScoreboardPanel } from '../scoreboard-ui.ts';
@@ -609,6 +609,7 @@ export class PlayApp {
       library: this.library,
       chartSummaries: this.chartSummaries,
       scoreboardSorts: this.scoreboardSorts,
+      scoreboard: this.scoreboard,
       records: this.records,
       courses: this.courses,
       courseRoute: this.courseRoute,
@@ -688,9 +689,19 @@ export class PlayApp {
     };
   }
 
+  /** What the player and the library have on a chart, for its decide, play and result screens. */
+  private sceneChartFacts(chart: LibraryChart): SceneChartFacts {
+    return resolveSceneChartFacts(this.library.collection, chart, {
+      recordOf: (each) => this.records.peekChartBestRecord(each),
+      replayExists: this.replaySlots.exists({ kind: 'chart', chart }).includes(true),
+    });
+  }
+
   /** What the decide route works with: the services, recording, and the play route it hands the stage to. */
   private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
     return {
+      chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
+      scoreboard: this.scoreboard,
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       selectRoute: this.selectRoute,
@@ -721,6 +732,7 @@ export class PlayApp {
   /** What the result route works with: the records, the course run, the themes, replay saving and the replay slots. */
   private resultRouteDeps(): ConstructorParameters<typeof ResultRoute>[0] {
     return {
+      chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       controls: () => controlSettingsOf(this.guiState),
       router: this.router,
       library: this.library,
@@ -761,6 +773,7 @@ export class PlayApp {
     deviceProfile: DeviceProfile,
   ): ConstructorParameters<typeof PlayRoute>[0] {
     return {
+      chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
       router: this.router,
       selectRoute: this.selectRoute,
       elements,

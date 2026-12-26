@@ -10,8 +10,7 @@ import {
   type LR2Skin,
   type LR2ThemeSkins,
 } from '@be-music/skin-lr2';
-import { resolveLR2CourseOps } from '@be-music/skin-lr2/state';
-import type { CourseView, SystemSoundSet } from '@be-music/player-scene-model';
+import type { SystemSoundSet } from '@be-music/player-scene-model';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
 import type { LR2ResultJingles } from '../../result-jingles.ts';
 
@@ -58,11 +57,6 @@ export class LR2ThemeService {
   public resultSkin: LR2Skin | undefined;
   /** LR2 course-result skin (`#INFORMATION` type 15); the course result falls back to {@link resultSkin} without it. */
   public courseResultSkin: LR2Skin | undefined;
-  /**
-   * Re-parses one of the mounted LR2 theme's skins with extra parse-time ops (`LR2ThemeSkins.loadSkin`): a course stage
-   * plays on its skins parsed with the course ops, as LR2 reads a skin at each scene start.
-   */
-  private loadLR2ThemeSkin: LR2ThemeSkins['loadSkin'] | undefined;
   /**
    * LR2 Decide-screen skin (the brief splash between song select and gameplay). Loaded from
    * `Theme/<name>/Decide/decide.lr2skin` by `loadLR2ThemeSkinsFromFiles`. When undefined, the host skips the splash and
@@ -201,7 +195,6 @@ export class LR2ThemeService {
     this.selectSkin = loadedTheme.selectSkin;
     this.resultSkin = loadedTheme.resultSkin;
     this.courseResultSkin = loadedTheme.courseResultSkin;
-    this.loadLR2ThemeSkin = loadedTheme.loadSkin;
     this.decideSkin = loadedTheme.decideSkin;
     this.selectBGMBytes = loadedTheme.selectBGM?.bytes;
     this.decideBGMBytes = loadedTheme.decideBGM?.bytes;
@@ -233,19 +226,6 @@ export class LR2ThemeService {
     // contributed at least one LR2 skin asset. Also rebuild the LR2 theme picker so it reflects the new options.
     this.rebuildSkinFamilyPicker();
     this.rebuildLR2ThemePicker();
-  }
-
-  /**
-   * An LR2 skin for a course scene: the theme's skin parsed again with the course ops (290 + kind, 280-289 for a stage),
-   * so its `#IF` blocks gated on them are taken as LR2 would. Falls back to the skin as mounted.
-   */
-  public courseLR2Skin(
-    mounted: LR2Skin | undefined,
-    courseInfo: CourseView,
-    options: Omit<Parameters<LR2ThemeSkins['loadSkin']>[0], 'parseOps'>,
-  ): LR2Skin | undefined {
-    if (mounted === undefined || this.loadLR2ThemeSkin === undefined) return mounted;
-    return this.loadLR2ThemeSkin({ ...options, parseOps: resolveLR2CourseOps(courseInfo) }) ?? mounted;
   }
 
   /** The select screen's sounds from the LR2 theme: its select BGM, decide jingle and cues (by bytes); none without one. */

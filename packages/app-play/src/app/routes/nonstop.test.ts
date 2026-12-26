@@ -260,6 +260,14 @@ describe('NonstopRoute: the run’s result', () => {
     expect(h.deps.showResult).not.toHaveBeenCalled();
   });
 
+  test('the LR2 and built-in results get the stitched chart as played too', async () => {
+    const h = harness();
+    const nonstop = await playing(h);
+    const resolved = { chart: { notes: [] } } as unknown as ResolvedPlayChart;
+    await h.route.showNonstopCourseResult(nonstop, REPLAY, undefined, resolved);
+    expect(h.deps.showResult.mock.calls[0]![1]!.playChart).toBe(resolved.chart);
+  });
+
   test('a practice NONSTOP run preserves retry and skips course record, ranking and replay writes', async () => {
     const h = harness();
     const nonstop = await playing(h);
