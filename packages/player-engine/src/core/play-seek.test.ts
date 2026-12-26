@@ -40,6 +40,13 @@ describe('createSeekRebuildSink', () => {
   });
 });
 
+test('seek rebuild tells an empty POOR from a missed note', () => {
+  const sink = createSeekRebuildSink(structuredClone(SUMMARY));
+  sink.emit({ kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11', poor: 'empty' });
+  sink.emit({ kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11', signedDeltaMs: 200 });
+  expect(sink.judgments.map(({ poor }) => poor)).toEqual(['empty', undefined]);
+});
+
 describe('resetPlayNotes', () => {
   test("clears every note's judged mark and long-note visibility, and every mine's", () => {
     const chart = parseChart(
