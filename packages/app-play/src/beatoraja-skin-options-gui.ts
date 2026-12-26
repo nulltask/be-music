@@ -326,6 +326,11 @@ export class BeatorajaSkinOptionsGUI {
   dispose(): void {
     this.disposeGUI();
   }
+  /** Unfolds the panel, when a skin is set. */
+  open(): void {
+    if (this.gui !== undefined) this.gui.expanded = true;
+  }
+
   private disposeGUI(): void {
     if (this.gui !== undefined) {
       this.gui.dispose();

@@ -229,6 +229,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     beatorajaSkinOptions: {
       refreshBeatorajaSelectSkinOptions: vi.fn(),
       refreshLR2SelectSkinOptions: vi.fn(),
+      open: vi.fn(),
       clear: vi.fn(),
     },
     playStatusShown: vi.fn(() => false),
@@ -769,6 +770,13 @@ describe('SelectRoute: what the screen tells the app', () => {
     skinConfigChange(config);
     expect(h.deps.beatoraja.beatorajaKitCaches.skinConfigs.get('select/select.json')).toBe(config);
     expect(h.deps.beatoraja.applyBeatorajaSelectSkinConfig).toHaveBeenCalledWith('select/select.json', config);
+  });
+
+  test('a skin’s own button for its options opens their panel', async () => {
+    const h = harness();
+    await h.route.showSelect();
+    lastMade(h).options.on.skinConfig?.();
+    expect(h.deps.beatorajaSkinOptions.open).toHaveBeenCalledOnce();
   });
 
   test('its bars show the records of the judge ruleset in force, and a skin’s search box opens the search field', async () => {

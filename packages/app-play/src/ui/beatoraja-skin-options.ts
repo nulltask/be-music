@@ -191,6 +191,11 @@ export class BeatorajaSkinOptionsPanel {
     });
   }
 
+  /** Unfolds the panel, when the screen has one: a skin's own button for its options. */
+  public open(): void {
+    this.beatorajaSkinOptionsGUI?.open();
+  }
+
   /** Takes the panel down: the beatoraja screen it was for has gone. */
   public clear(): void {
     this.beatorajaSkinOptionsGUI?.clear();

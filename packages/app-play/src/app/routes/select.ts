@@ -122,7 +122,7 @@ export interface SelectRouteDeps {
   /** The skin-options panel of the beatoraja screen showing. */
   readonly beatorajaSkinOptions: Pick<
     BeatorajaSkinOptionsPanel,
-    'refreshBeatorajaSelectSkinOptions' | 'refreshLR2SelectSkinOptions' | 'clear'
+    'refreshBeatorajaSelectSkinOptions' | 'refreshLR2SelectSkinOptions' | 'open' | 'clear'
   >;
   /** Whether the status line describes a play or result, which the select screen replaces with the library's. */
   readonly playStatusShown: () => boolean;
@@ -464,6 +464,8 @@ export class SelectRoute {
           if (action === 'name') this.courseMaker.panel?.focusName();
           else if (course !== undefined) this.courseMaker.panel?.confirmDelete(course.definition);
         },
+        // A skin's own button for its options.
+        skinConfig: () => this.beatorajaSkinOptions.open(),
         // A beatoraja skin's JUDGE TIMING button: the options are kept for the entry and the skin loaded again with
         // them, which also brings the skin-options panel's readout up to date.
         skinConfigChange: (config) => {
