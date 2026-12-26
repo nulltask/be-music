@@ -1,13 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { parseBMS, parseBmson } from '@be-music/chart-parser/core';
-import {
-  expectSameAudioCalls,
-  playConditional,
-  readAudioCalls,
-  writeOutBranches,
-  type ConditionalPlayRequest,
-} from './characterization/conditional.ts';
+import { playAsWritten, playConditional, readAudioCalls, writeOutBranches } from './characterization/conditional.ts';
 import { command, observePlay, tap, type ScriptStep } from './characterization/harness.ts';
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { isReplayNotePlayed } from '../replay/conditional-blocks.ts';
@@ -35,27 +29,6 @@ const block = (condition: string, when: readonly string[], fallback: readonly st
   ...fallback,
   '#ENDCONDITIONAL',
 ];
-
-/** The sounds of a play by name: those of one frame have no order of their own. */
-const sortSounds = (audio: readonly string[]) =>
-  readAudioCalls(audio).sort(([, left], [, right]) => (left < right ? -1 : left > right ? 1 : 0));
-
-/** Plays `lines`, and the same chart written with branch `picks[n]` of block `n` in place, and compares the two. */
-async function playAsWritten(
-  request: Omit<ConditionalPlayRequest, 'lines'> & { lines: readonly string[]; picks: readonly number[] },
-) {
-  const lines = ['#RANK 3', ...request.lines];
-  const play = await playConditional({ ...request, lines });
-  const written = await playConditional({ ...request, lines: writeOutBranches(lines, request.picks) });
-  expect(play.counts).toEqual(written.counts);
-  expect(play.summary.maxCombo).toBe(written.summary.maxCombo);
-  // The judgments themselves, without the times of the frames that made them.
-  const judgments = (judges: readonly string[]) =>
-    judges.map((judge) => judge.replace(/^\S+ /u, '').replace(/ gauge=.*$/u, ''));
-  expect(judgments(play.judges)).toEqual(judgments(written.judges));
-  expectSameAudioCalls(sortSounds(play.audio), sortSounds(written.audio), 1000);
-  return play;
-}
 
 describe.each(RULESETS)('a long note begun before a block under %s', (judgeRuleset) => {
   const last = tap(5000, '12');

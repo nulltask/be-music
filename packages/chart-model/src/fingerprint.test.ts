@@ -217,6 +217,39 @@ describe('fingerprint invariance', () => {
     expect(playFingerprint(chart('#BPM01 200', '#00303:B4', '#00308:01'))).toBe(playFingerprint(last));
   });
 
+  test('keeps the later line of one time, whether a branch or the chart has it', () => {
+    const definitions = ['#BPM01 180', '#BPM02 200', '#STOP01 96', '#STOP02 192'];
+    const branch = (count: number, ...lines: string[]) => [
+      `#RANDOM ${count}`,
+      '#IF 1',
+      ...lines,
+      '#ENDIF',
+      '#ENDRANDOM',
+    ];
+    const shared = ['#00308:02', '#00409:02'];
+    const own = ['#00308:01', '#00409:01'];
+    const plain = chartFingerprint(chart(...definitions, ...shared));
+    // Under any draw the later lines of the chart replace those of the branch.
+    expect(chartFingerprint(chart(...definitions, ...branch(1, ...own), ...shared))).toBe(plain);
+    expect(chartFingerprint(chart(...definitions, ...branch(2, ...own), ...shared))).toBe(plain);
+    expect(chartFingerprint(chart(...definitions, ...shared, ...branch(1, ...own)))).toBe(
+      chartFingerprint(chart(...definitions, ...own)),
+    );
+    expect(chartFingerprint(chart(...definitions, ...shared, ...branch(2, ...own)))).not.toBe(plain);
+  });
+
+  test('times the reversals of the branches by the later line of one time', () => {
+    const reversals = (...lines: string[]) =>
+      playDocument(chart('#BPM01 180', '#BPM02 200', '#BPM03 -200', '#00508:03', ...lines)).conditionalReversals!.map(
+        ({ reversalTimeUs }) => reversalTimeUs,
+      );
+    const block = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00308:01', '#DEFAULT', '#ENDCONDITIONAL'];
+    const [replaced, fallback] = reversals(...block, '#00308:02');
+    expect(replaced).toBe(fallback);
+    const [taken] = reversals('#00308:02', ...block);
+    expect(taken).toBeGreaterThan(fallback!);
+  });
+
   test('drops an #EXRANK change to the value of the previous one', () => {
     const twice = chart('#EXRANK01 50', '#EXRANK02 50', '#002A0:01', '#003A0:02');
     const once = chart('#EXRANK01 50', '#002A0:01');

@@ -1,4 +1,5 @@
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import { isFileOrderChannel } from './channels.ts';
 
 export interface BeatResolver {
   measureToBeat: (measure: number, position?: number) => number;
@@ -212,10 +213,12 @@ export function compareEvents(left: BeMusicEvent, right: BeMusicEvent): number {
   if (left.channel !== right.channel) {
     return left.channel < right.channel ? -1 : 1;
   }
-  // Duplicate timing objects on one channel and position keep their input (file) order, so the later line wins as in
-  // beatoraja; LR2 leaves the order undefined there (#133). Other channels stay sorted by value.
-  if (FILE_ORDER_CHANNELS.has(left.channel)) {
-    return 0;
+  // Duplicate timing objects on one channel and position keep their file order, so the later line wins as in beatoraja;
+  // LR2 leaves the order undefined there (#133). The line order is compared because a branch's objects come after the
+  // chart's own in the input, wherever their lines stand. Without it the input order is the file order. Other channels
+  // stay sorted by value.
+  if (isFileOrderChannel(left.channel)) {
+    return (left.bmsLineOrder ?? -1) - (right.bmsLineOrder ?? -1);
   }
   if (left.value !== right.value) {
     return left.value < right.value ? -1 : 1;
@@ -244,9 +247,6 @@ function comparePositionsExactly(left: BeMusicEvent['position'], right: BeMusicE
   const rightScaledBigInt = BigInt(rightNumerator) * BigInt(leftDenominator);
   return leftScaledBigInt < rightScaledBigInt ? -1 : leftScaledBigInt > rightScaledBigInt ? 1 : 0;
 }
-
-/** BPM, STOP, SCROLL and SPEED channels, where the last object at a position takes effect. */
-const FILE_ORDER_CHANNELS: ReadonlySet<string> = new Set(['03', '08', '09', 'SC', 'SP']);
 
 function createExactMeasureLengthRecord(json: BeMusicJSON): Record<number, number> {
   const measureLengths: number[] = [];

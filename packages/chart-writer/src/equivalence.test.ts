@@ -53,6 +53,14 @@ describe('areObjectsEqual', () => {
     expect(areObjectsEqual(object, { ...object, channel: '09' })).toBe(false);
     expect(areObjectsEqual(object, { ...object, position: [1, 4] })).toBe(false);
   });
+
+  test('takes no notice of the line an object stands on', () => {
+    expect(areObjectsEqual({ ...object, bmsLineOrder: 3 }, { ...object, bmsLineOrder: 12 })).toBe(true);
+    expect(areObjectsEqual({ ...object, bmsLineOrder: 3 }, object)).toBe(true);
+    const lines = ['#00108:01', '#00108:02'];
+    const [near, far] = [lines, ['#TITLE', ...lines]].map((each) => parseBMS(each.join('\n')).events);
+    expect(near!.every((event, index) => areObjectsEqual(event, far![index]!))).toBe(true);
+  });
 });
 
 describe('areBmsonChartsEquivalent', () => {

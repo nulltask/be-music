@@ -197,6 +197,7 @@ export {
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
   isBMSLongNoteChannel,
+  isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
   isPlayLaneSoundChannel,
