@@ -3,7 +3,7 @@ import type { BeatorajaComparison, BeatorajaScoreInput } from './inputs.ts';
 import { beatorajaNextRankDistance, beatorajaScoreRate, RANK_BORDERS_IN_27THS } from './score.ts';
 
 /** The part of a score the comparison reads. */
-export type BeatorajaComparedScore = Pick<BeatorajaScoreInput, 'exScore' | 'total'>;
+export type BeatorajaComparedScore = Pick<BeatorajaScoreInput, 'exScore' | 'total' | 'emptyPoor'>;
 
 /** What the EX score of `finalEXScore` over the whole chart comes to by the notes judged so far, truncated. */
 function paceOf(finalEXScore: number, total: number, judged: number): number {
@@ -132,14 +132,13 @@ export function resolveBeatorajaComparisonOps(
   const maximum = score.total * 2;
   const rank = RANK_BORDERS_IN_27THS.findIndex((border) => best * 27 >= border * maximum);
   ops.push(BEATORAJA_OP.BEST_AAA_1P + (maximum > 0 ? rank : RANK_BORDERS_IN_27THS.length - 1));
+  let ahead: number;
   // Cross-multiplied, so two equal rates compare equal: score / (judged × 2) against best / maximum.
-  const ahead =
-    judged > 0
-      ? score.exScore * maximum - best * judged * 2
-      : // Nothing judged yet rates 100 %, against a record's 0 % on a chart without notes.
-        maximum > 0
-        ? maximum - best
-        : 1;
+  if (judged > 0) ahead = score.exScore * maximum - best * judged * 2;
+  // A chart without notes rates 100 %, against a record's 0 %.
+  else if (maximum <= 0) ahead = 1;
+  // So does a play with nothing but empty POORs; before the first judgment the rate is 0 %.
+  else ahead = (score.emptyPoor ?? 0) > 0 ? maximum - best : -best;
   if (ahead > 0) ops.push(BEATORAJA_OP.UPDATE_SCORERANK);
   else if (ahead === 0) ops.push(BEATORAJA_OP.DRAW_SCORERANK);
   const target = comparison.targetEXScore;

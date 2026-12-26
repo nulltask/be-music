@@ -16,7 +16,7 @@ import type { BeatorajaComparison, BeatorajaGaugeInput, BeatorajaScoreInput } fr
 import { playProgress } from './play-clock.ts';
 import type { BeatorajaPlayClock } from './play-numbers.ts';
 import type { BeatorajaVolumes } from './screen-numbers.ts';
-import { beatorajaJudgeRate, beatorajaVolumeRate } from './rates.ts';
+import { beatorajaJudgeRate, beatorajaPlayScore, beatorajaVolumeRate } from './rates.ts';
 import { beatorajaNotesJudged } from './score.ts';
 
 /**
@@ -55,7 +55,8 @@ export interface BeatorajaPlayGraphInput extends BeatorajaComparison {
  * - the song's progress (6 and 101; 0 before the first frame) and the loading progress (102, done: the play mounts once
  *   its assets are decoded);
  * - the volumes (17 system, 18 key, 19 BGM);
- * - the score, best and target bars (110-115, 147; {@link resolveBeatorajaScoreRateValue}), the judgments' share of the
+ * - the score, best and target bars (110-115, 147; {@link resolveBeatorajaScoreRateValue}; the score's own 0 before the
+ *   first judgment, {@link beatorajaPlayScore}), the judgments' share of the
  *   notes (140 PERFECT … 144 POOR) and the longest combo's (145).
  */
 export function resolveBeatorajaPlayGraphValue(type: number, input: BeatorajaPlayGraphInput): number | undefined {
@@ -69,10 +70,16 @@ export function resolveBeatorajaPlayGraphValue(type: number, input: BeatorajaPla
     case 102:
       return 1;
     default: {
-      const { score } = input;
+      const score = beatorajaPlayScore(input.score);
+      if (score === undefined && (type === 110 || type === 111)) return 0;
       return (
         beatorajaVolumeRate(type, input.volumes) ??
-        resolveBeatorajaScoreRateValue(type, score, score !== undefined ? beatorajaNotesJudged(score) : 0, input) ??
+        resolveBeatorajaScoreRateValue(
+          type,
+          input.score,
+          score !== undefined ? beatorajaNotesJudged(score) : 0,
+          input,
+        ) ??
         beatorajaJudgeRate(type, score, input.maxCombo ?? 0)
       );
     }

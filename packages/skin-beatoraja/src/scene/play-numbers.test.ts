@@ -354,17 +354,24 @@ describe('resolveBeatorajaPlayNumber — score rates', () => {
       [71, 72, 154, 171].map((id) => resolveBeatorajaPlayNumber(id, numbers));
     // 68 of 200 is 34 %, below the step at 12/27: 12/27 of the 80 points judged so far less 34 % of them is 8.3….
     expect(read(input({ score }))).toEqual([68, 200, 9, 68]);
-    expect(read(input())).toEqual([0, 0, 0, 0]);
+    expect(read(input())).toEqual([undefined, 0, 0, undefined]);
     // 155 / 156 rate the EX score over every note, as 115 / 116.
     const odd = input({ score: { ...score, total: 3, exScore: 5 } });
     expect([155, 156].map((id) => resolveBeatorajaPlayNumber(id, odd))).toEqual([83, 33]);
   });
 
-  it('reads 100 % before the first note is judged and 0 before the engine reports a score', () => {
-    const start = input({ score: { ...score, perfect: 0, great: 0, good: 0, exScore: 0 } });
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE, start)).toBe(100);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TOTAL_RATE, start)).toBe(0);
-    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SCORE_RATE, input())).toBe(0);
+  it("hides the score's own numbers before the first judgment, and rates 100 % while only empty POORs are judged", () => {
+    const start = { ...score, perfect: 0, great: 0, good: 0, exScore: 0 };
+    const scored = [71, 101, 171, 80, 84, 85, 89, 102, 103, 115, 116, 155, 156];
+    const read = (ids: readonly number[], numbers: ReturnType<typeof input>) =>
+      ids.map((id) => resolveBeatorajaPlayNumber(id, numbers));
+    for (const numbers of [input(), input({ score: start })]) {
+      expect(read(scored, numbers)).toEqual(scored.map(() => undefined));
+      // The displayed score, the highest EX score, the combos, the judgment counts and the next rank read 0.
+      expect(read([100, 72, 75, 104, 105, 110, 114, 154, 410, 420, 427], numbers)).toEqual(Array(11).fill(0));
+    }
+    const emptyPoor = input({ score: { ...start, emptyPoor: 1 } });
+    expect(read([71, 72, 102, 103, 115, 116], emptyPoor)).toEqual([0, 200, 100, 0, 0, 0]);
   });
 });
 
@@ -383,12 +390,7 @@ describe('resolveBeatorajaPlayNumber — judge popup and records', () => {
   });
 
   it('reads 0 without a record, hides without a target, and the score numbers through the shared table', () => {
-    for (const id of [
-      BEATORAJA_NUM.BEST_SCORE,
-      BEATORAJA_NUM.HIGHSCORE,
-      BEATORAJA_NUM.BEST_RATE,
-      BEATORAJA_NUM.TOTALPLAYTIME_HOUR,
-    ]) {
+    for (const id of [BEATORAJA_NUM.HIGHSCORE, BEATORAJA_NUM.BEST_RATE, BEATORAJA_NUM.TOTALPLAYTIME_HOUR]) {
       expect(resolveBeatorajaPlayNumber(id, input())).toBe(0);
     }
     for (const id of [

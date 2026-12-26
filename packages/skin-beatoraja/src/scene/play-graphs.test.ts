@@ -87,6 +87,16 @@ describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () 
     expect(resolveBeatorajaPlayGraphValue(115, { clock, score: SCORE })).toBe(0);
   });
 
+  it("rests the score's bars at 0 before the first judgment", () => {
+    const start = { ...SCORE, perfect: 0, great: 0, good: 0, bad: 0, poor: 0, exScore: 0 };
+    const rates = (score?: typeof start & { emptyPoor?: number }) =>
+      [110, 111, 112, 113].map((type) => resolveBeatorajaPlayGraphValue(type, { clock, bestEXScore: 16, score }));
+    expect(rates()).toEqual([0, 0, 0, 0]);
+    expect(rates(start)).toEqual([0, 0, 0, 0.8]);
+    // An empty POOR is a judgment, over no notes yet.
+    expect(rates({ ...start, emptyPoor: 1 })).toEqual([0, 1, 0, 0.8]);
+  });
+
   it('fills the judgment, combo and volume bars', () => {
     const graph = { score: SCORE, maxCombo: 8, volumes: { system: 1, key: 0.5, background: 0.25 } };
     expect([140, 141, 142, 143, 144, 145].map((type) => resolveBeatorajaPlayGraphValue(type, graph))).toEqual([
