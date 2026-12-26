@@ -9,7 +9,7 @@ import {
 import { collectConditionalBranches, isRandomDrawCommand } from './control-flow.ts';
 import { findConditionalDefaultBranch } from './conditional.ts';
 import { settleConditionalTiming } from './conditional-timing.ts';
-import { createBeatResolver } from './beats.ts';
+import { createBeatResolver, replacesMeasureLength } from './beats.ts';
 import { createTimingResolver } from './timing.ts';
 
 /** Bind alternative LR2 reversals to the source, including the time of each decision. */
@@ -35,8 +35,15 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     const collected = collectConditionalBranches(json, []);
     blocks = collected.blocks;
     for (const { entry, block, branch } of collected.lines) {
-      if (entry.measureLength !== undefined)
-        (blocks[block]!.measureLengths ??= []).push({ branch, index: entry.measure, length: entry.measureLength });
+      if (entry.measureLength !== undefined) {
+        const { measure: index, measureLength: length, bmsLineOrder } = entry;
+        (blocks[block]!.measureLengths ??= []).push({
+          branch,
+          index,
+          length,
+          ...(bmsLineOrder !== undefined ? { bmsLineOrder } : {}),
+        });
+      }
       for (const event of entry.events) if (timed(event)) every.push({ ...event, conditional: { block, branch } });
     }
   }
@@ -76,8 +83,13 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
     if (rows.length >= 256 || (rows.length + 1) * (events.length + json.measures.length) > 100000) return false;
     const measures = new Map(json.measures.map((measure) => [measure.index, measure]));
     blocks.forEach((owner, index) => {
-      for (const { index: bar, length, branch } of owner.measureLengths ?? [])
-        if (bar >= owner.measure && branch === choices[index]) measures.set(bar, { index: bar, length });
+      for (const { branch, ...next } of owner.measureLengths ?? [])
+        if (
+          next.index >= owner.measure &&
+          branch === choices[index] &&
+          replacesMeasureLength(next, measures.get(next.index))
+        )
+          measures.set(next.index, next);
     });
     const active = {
       ...json,

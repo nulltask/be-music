@@ -11,16 +11,15 @@ import {
   type BMSControlFlowCommand,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicMeasure,
   normalizeChannel,
   normalizeObjectKey,
 } from '@be-music/chart-source';
-import { sortAndNormalizeEvents, upsertMeasureLength } from './event-utils.ts';
+import { lineOrderOf, sortAndNormalizeEvents, upsertMeasureLength } from './event-utils.ts';
 
 type ControlFlowCommand = BMSControlFlowCommand;
 
 export type ControlFlowCaptureFrameType = 'random' | 'if' | 'switch' | 'conditional';
-
-type MeasureLengthEntry = BeMusicJSON['measures'][number];
 
 export interface ResolveControlFlowOptions {
   /**
@@ -68,7 +67,7 @@ export function resolveControlFlow(
     delete json.bms.options;
     delete json.bms.optionHeadersInControlFlow;
   }
-  const measureByIndex = new Map<number, MeasureLengthEntry>();
+  const measureByIndex = new Map<number, BeMusicMeasure>();
   for (const measure of json.measures) {
     measureByIndex.set(measure.index, measure);
   }
@@ -88,6 +87,7 @@ export function resolveControlFlow(
           branch: line.branch,
           index: line.entry.measure,
           length: line.entry.measureLength,
+          ...lineOrderOf(line.entry.bmsLineOrder),
         });
         continue;
       }
@@ -230,7 +230,7 @@ function applyActiveControlFlowEntry(
   json: BeMusicJSON,
   entry: ActiveControlFlowEntry,
   applyHeader: (json: BeMusicJSON, command: string, commandRaw: string | undefined, value: string) => void,
-  measureByIndex?: Map<number, MeasureLengthEntry>,
+  measureByIndex: Map<number, BeMusicMeasure>,
   conditional?: BeMusicEvent['conditional'],
 ): void {
   if (entry.kind === 'header') {
@@ -242,7 +242,8 @@ function applyActiveControlFlowEntry(
   }
   if (entry.kind === 'object') {
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
-      upsertMeasureLength(json, entry.measure, entry.measureLength, measureByIndex);
+      const next = { index: entry.measure, length: entry.measureLength, ...lineOrderOf(entry.bmsLineOrder) };
+      upsertMeasureLength(json, next, measureByIndex);
     }
     const replayBase: 36 | 62 = json.bms.base === 62 ? 62 : 36;
     for (const event of entry.events) {

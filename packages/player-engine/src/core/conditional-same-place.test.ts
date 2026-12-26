@@ -3,8 +3,8 @@ import { playAsWritten } from './characterization/conditional.ts';
 import { tap } from './characterization/harness.ts';
 
 /*
- * BPM changes and STOPs of the chart and of `#CONDITIONAL` branches at one position: the later line of the file counts,
- * as in the chart written without the blocks. At BPM 240 a measure lasts one second, and the block is at measure 2.
+ * BPM changes and STOPs of the chart and of `#CONDITIONAL` branches at one position, and lengths they set for one measure:
+ * the later line of the file counts, as in the chart written without the blocks. At BPM 240 a measure lasts one second, and the block is at measure 2.
  */
 
 const RULESETS = ['lr2', 'beatoraja'] as const;
@@ -27,6 +27,8 @@ const PAIRS = [
   ['BPM (03)', '#00203:78', '#00203:F0', 6000, 4000],
   ['BPM (08)', '#00208:01', '#00208:02', 6000, 3000],
   ['STOP', '#00209:01', '#00209:02', 5000, 6000],
+  ['a measure length', '#00202:3', '#00202:2', 6000, 5000],
+  ['a measure length of 1', '#00202:3', '#00202:1', 6000, 4000],
 ] as const;
 
 describe.each(RULESETS)('one position under %s', (judgeRuleset) => {
@@ -58,6 +60,28 @@ describe.each(RULESETS)('one position under %s', (judgeRuleset) => {
       });
     expect((await play([...slow, ...fast], 3000)).counts.pgreat).toBe(1);
     expect((await play([...fast, ...slow], 6000)).counts.pgreat).toBe(1);
+  });
+
+  test('of two blocks that set one measure length, the one written later counts, not the one played later', async () => {
+    const near = block(TAKEN, ['#00602:3'], []);
+    const far = block(TAKEN, ['#00602:2'], [], 4);
+    const play = (blocks: readonly string[], picks: readonly number[], noteMs: number) =>
+      playAsWritten({ lines: [...blocks, '#00711:01'], picks, judgeRuleset, script: tap(noteMs, '11') });
+    expect((await play([...near, ...far], [0, 0], 8000)).counts.pgreat).toBe(1);
+    expect((await play([...far, ...near], [0, 0], 9000)).counts.pgreat).toBe(1);
+  });
+
+  test('a line of a draw below the block sets the length of the measure', async () => {
+    const draw = ['#RANDOM 1', '#IF 1', '#00302:2', '#ENDIF', '#ENDRANDOM'];
+    const blocks = block(TAKEN, ['#00302:3'], []);
+    for (const [lines, noteMs] of [
+      [[...blocks, ...draw], 5000],
+      [[...draw, ...blocks], 6000],
+    ] as const) {
+      const script = tap(noteMs, '11');
+      const { counts } = await playAsWritten({ lines: [...lines, '#00411:01'], picks: [0], judgeRuleset, script });
+      expect(counts).toMatchObject({ pgreat: 1, poor: 0 });
+    }
   });
 
   test('a long note held across the position ends on the clock of the later line', async () => {

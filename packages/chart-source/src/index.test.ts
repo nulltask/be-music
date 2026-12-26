@@ -20,6 +20,22 @@ describe('json', () => {
     cloned.resources.wavGain!['01'] = 0;
     expect(source.resources.wavGain['01']).toBe(0.77);
   });
+  test('cloneJSON keeps the order of the lines that set a measure length', () => {
+    const source = createEmptyJSON('bms');
+    source.measures = [
+      { index: 2, length: 0.5, bmsLineOrder: 4 },
+      { index: 3, length: 2 },
+    ];
+    source.bms.controlFlow = [
+      { kind: 'object', measure: 2, channel: '02', events: [], measureLength: 3, bmsLineOrder: 1 },
+    ];
+    const cloned = cloneJSON(source);
+    expect(cloned.measures).toStrictEqual(source.measures);
+    expect(cloned.bms.controlFlow).toStrictEqual(source.bms.controlFlow);
+    cloned.measures[0]!.length = 1;
+    expect(source.measures[0]!.length).toBe(0.5);
+  });
+
   test('cloneJSON copies the LRX blocks independently and adds none to other charts', () => {
     expect('lrx' in cloneJSON(createEmptyJSON())).toBe(false);
     const source = createEmptyJSON('lrx');

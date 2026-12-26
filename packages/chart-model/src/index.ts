@@ -181,6 +181,7 @@ export {
   eventToBeat,
   getMeasureBeats,
   measureToBeat,
+  replacesMeasureLength,
   sortEvents,
   type BeatResolver,
 } from './beats.ts';

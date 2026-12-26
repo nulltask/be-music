@@ -6,8 +6,8 @@ import { resolveBMSControlFlow, resolveBMSControlFlowWithDraws, resolveUndrawnCo
 import { parseBMS } from './parser.ts';
 
 /*
- * Of several BPM, STOP, SCROLL or SPEED objects at one position the one of the later line counts. The lines of a branch
- * are no exception: LR2 and beatoraja read them where they stand in the file.
+ * Of several BPM, STOP, SCROLL or SPEED objects at one position, and of several lengths of one measure, the one of the
+ * later line counts. The lines of a branch are no exception: LR2 and beatoraja read them where they stand in the file.
  */
 
 const HEADER = [
@@ -29,6 +29,8 @@ const PAIRS = [
   ['STOP', '#00209:01', '#00209:02'],
   ['SCROLL', '#002SC:01', '#002SC:02'],
   ['SPEED', '#002SP:01', '#002SP:02'],
+  ['a measure length', '#00202:0.5', '#00202:2'],
+  ['a measure length of 1', '#00202:0.5', '#00202:1'],
   // `08` wins over `03` at one position, whatever the order.
   ['BPM of both channels', '#00208:01', '#00203:F0'],
   ['BPM written on other grids', '#00208:00010000', '#00208:0002'],
@@ -101,4 +103,42 @@ test('only the lines of a measure and channel with several of them have an order
   ]);
   const captured = bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? entry.events : []));
   expect(captured[0]!.bmsLineOrder).toBeGreaterThan(events[0]!.bmsLineOrder!);
+});
+
+describe('the order of the lines that set a measure length', () => {
+  const branch = (...lines: string[]) => ['#RANDOM 1', '#IF 1', ...lines, '#ENDIF', '#ENDRANDOM'];
+
+  test('is kept where one of several is in control flow', () => {
+    const { measures, bms } = parse(['#00202:0.5', ...branch('#00202:3', '#00302:4'), '#00202:2', '#00502:2']);
+    expect(measures).toEqual([
+      { index: 2, length: 2, bmsLineOrder: expect.any(Number) },
+      { index: 5, length: 2 },
+    ]);
+    const captured = bms.controlFlow.flatMap((entry) => (entry.kind === 'object' ? [entry] : []));
+    expect(captured[0]!.bmsLineOrder).toBeLessThan(measures[0]!.bmsLineOrder!);
+    expect(captured[1]!.bmsLineOrder).toBeUndefined();
+  });
+
+  test('is not needed where all of them are outside', () => {
+    expect(parse(['#00202:0.5', '#00202:2', ...branch('#00302:4')]).measures).toEqual([{ index: 2, length: 2 }]);
+  });
+
+  test('stays with the lengths of a chart that keeps every branch', () => {
+    const lines = ['#00502:2', '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00502:3', '#DEFAULT', '#ENDCONDITIONAL'];
+    const all = resolveBMSControlFlowWithDraws(parse(lines), [], { conditionalBranches: true });
+    const outside = all.measures[0]!.bmsLineOrder!;
+    expect(outside).toBeGreaterThanOrEqual(0);
+    expect(all.bms.conditionalBlocks![0]!.measureLengths![0]!.bmsLineOrder).toBeGreaterThan(outside);
+    const saved = parseChart(JSON.stringify(all));
+    expect(saved.measures).toEqual(all.measures);
+    expect(saved.bms.conditionalBlocks).toEqual(all.bms.conditionalBlocks);
+  });
+
+  test('is read from JSON only where it is one', () => {
+    const json = parse(['#00202:0.5']);
+    for (const bmsLineOrder of [-1, 1.5, '3', null]) {
+      const saved = { ...json, measures: [{ index: 2, length: 0.5, bmsLineOrder }] };
+      expect(parseChart(JSON.stringify(saved)).measures).toEqual([{ index: 2, length: 0.5 }]);
+    }
+  });
 });

@@ -14,6 +14,7 @@ import {
   type BeMusicJSON,
   type BMSControlFlowEntry,
 } from '@be-music/chart-source';
+import { replacesMeasureLength } from './beats.ts';
 import { formatRational, isRationalEqual } from './fingerprint-rational.ts';
 import {
   analyzeControlFlow,
@@ -127,10 +128,21 @@ interface ChartModel {
 /** Headers that change which lanes every object of the chart is on (`normalizeQwilightKeyboard`). */
 const KEYBOARD_COMMANDS: ReadonlySet<string> = new Set(['4K', '6K', '8K']);
 
+/** The control flow without the measure lengths that a later line outside it replaces under every outcome. */
+function appliedEntries({ measures, bms }: BeMusicJSON): ReadonlyArray<BMSControlFlowEntry> {
+  const lengths = new Map(measures.map((measure) => [measure.index, measure]));
+  return bms.controlFlow.filter(
+    (entry) =>
+      entry.kind !== 'object' ||
+      entry.measureLength === undefined ||
+      replacesMeasureLength(entry, lengths.get(entry.measure)),
+  );
+}
+
 export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefined): ChartModel {
   const json = normalizeQwilightKeyboard(chart);
   const source = resolveLaneModeSource(chartPath, json);
-  const entries = json.bms.controlFlow;
+  const entries = appliedEntries(json);
   const topBuckets = bucketEvents(json.events);
   const topItems = computeChartItems(json, topBuckets);
   if (entries.length === 0) {
