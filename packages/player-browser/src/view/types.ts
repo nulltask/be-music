@@ -624,6 +624,8 @@ export interface ResultViewTiming extends SceneViewTiming {
   /** How long after the graphs a press shows the record update, and how long after that one leaves (`#STARTINPUT`). */
   readonly updateDelayMs?: number;
   readonly leaveDelayMs?: number;
+  /** The record update shows with the graphs, without a press of its own: the next one leaves. */
+  readonly showsUpdateWithGraphs?: boolean;
 }
 
 export interface ResultView extends FamilyView<ResultFrame, ResultIntent> {

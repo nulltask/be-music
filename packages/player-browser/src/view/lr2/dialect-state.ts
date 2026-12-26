@@ -7,7 +7,7 @@
  * LR2's state answers those; beatoraja answers the shared ops it lights by a rule of its own.
  */
 
-import { BEATORAJA_BUTTON, OFFSET_LANECOVER } from '@be-music/skin-beatoraja';
+import { BEATORAJA_BUTTON, OFFSET_LANECOVER, type BeatorajaGaugeState } from '@be-music/skin-beatoraja';
 import {
   beatorajaClearLampOp,
   beatorajaLaneJudgeRef,
@@ -15,6 +15,8 @@ import {
   resolveBeatorajaOptionButton,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
+  resolveBeatorajaResultGaugeGraph,
+  resolveBeatorajaResultGaugeState,
   resolveBeatorajaResultNumber,
   resolveBeatorajaResultReplayOps,
   resolveBeatorajaResultText,
@@ -177,10 +179,21 @@ export class ResultIds {
       const { timingDistribution: distribution, result } = this.reading ?? {};
       return distribution !== undefined ? { distribution, windows: result?.judgeWindows } : undefined;
     },
+    resolveGaugeGraph: (side) => {
+      const { input, result } = this.reading ?? {};
+      if (input === undefined || side === '1P') return input && resolveBeatorajaResultGaugeGraph(input);
+      const second = result?.secondPlayer;
+      return second && resolveBeatorajaResultGaugeGraph({ ...input, result: second });
+    },
   };
 
   public constructor(skin: Pick<LR2Skin, 'name'>) {
     this.skin = skin;
+  }
+
+  /** The final gauge as beatoraja's gauge draws it, in the frame {@link read} last. */
+  public get gauge(): BeatorajaGaugeState | undefined {
+    return this.reading && resolveBeatorajaResultGaugeState(this.reading.input);
   }
 
   public read(frame: ResultFrame): BeatorajaIdReader {

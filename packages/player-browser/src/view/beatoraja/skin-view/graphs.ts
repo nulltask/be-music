@@ -31,6 +31,7 @@ import {
 import { paintGraphRects, placeGraph } from './graph-canvas.ts';
 import {
   clipGraphRects,
+  GAUGE_LINE_WIDTH,
   graphOpening,
   layoutGaugeGraphBackdrop,
   layoutGaugeGraphLine,
@@ -41,8 +42,14 @@ import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 /** The bands of a folder's distribution: beatoraja's clear lamps, and its 27ths of the maximum score with the maximum. */
 const LAMP_BANDS = 11;
 const RANK_BANDS = 28;
-/** How long a gauge graph takes to open (`SkinGaugeGraphObject.delay`, which no skin sets). */
+/** How long a gauge graph takes to open (`SkinGaugeGraphObject.delay`), where the skin sets nothing. */
 const GAUGE_GRAPH_DELAY_MS = 1500;
+
+/** What a skin in LR2's CSV format sets on a gauge graph; a JSON skin has no say in it. */
+export interface GaugeGraphLook {
+  readonly lineWidth: number;
+  readonly delayMs: number;
+}
 
 export interface GraphEntry {
   kind: 'graph';
@@ -77,6 +84,7 @@ export interface GaugeGraphEntry {
   kind: 'gaugegraph';
   group: BeatorajaDestinationGroup;
   element: BeatorajaGaugeGraphElement;
+  look: GaugeGraphLook;
   root: Container;
   backdrop: Graphics;
   /** The gauge's line, painted again while the graph opens. */
@@ -117,7 +125,11 @@ export class BeatorajaGraphRenderer {
   private readonly resolveGaugeGraph: () => BeatorajaGaugeGraph | undefined;
   private readonly resolveFloatProperty: ResolveFloatProperty;
 
-  constructor(container: Container, options: BeatorajaPlaySkinViewOptions, resolveFloatProperty: ResolveFloatProperty) {
+  constructor(
+    container: Container,
+    options: Partial<BeatorajaPlaySkinViewOptions>,
+    resolveFloatProperty: ResolveFloatProperty,
+  ) {
     this.container = container;
     this.resolveGraphValue = options.resolveGraphValue ?? (() => undefined);
     this.resolveNumberValue = options.resolveNumberValue ?? (() => undefined);
@@ -191,12 +203,16 @@ export class BeatorajaGraphRenderer {
     return { kind: 'slider', group, element, baseTexture, sprite };
   }
 
-  buildGaugeGraphEntry(group: BeatorajaDestinationGroup, element: BeatorajaGaugeGraphElement): GaugeGraphEntry {
+  buildGaugeGraphEntry(
+    group: BeatorajaDestinationGroup,
+    element: BeatorajaGaugeGraphElement,
+    look: GaugeGraphLook = { lineWidth: GAUGE_LINE_WIDTH, delayMs: GAUGE_GRAPH_DELAY_MS },
+  ): GaugeGraphEntry {
     const root = this.container.addChild(new Container());
     root.alpha = 0;
     const backdrop = root.addChild(new Graphics());
     const line = root.addChild(new Graphics());
-    return { kind: 'gaugegraph', group, element, root, backdrop, line, painted: undefined };
+    return { kind: 'gaugegraph', group, element, look, root, backdrop, line, painted: undefined };
   }
 
   /**
@@ -296,21 +312,22 @@ export class BeatorajaGraphRenderer {
 
   /**
    * Draws the gauge over the play (`SkinGaugeGraphObject`): the backdrop at once, the line from the left over the first
-   * {@link GAUGE_GRAPH_DELAY_MS} of the scene. Hidden without a gauge history.
+   * `delayMs` of the scene. Hidden without a gauge history.
    */
   updateGaugeGraphEntry(entry: GaugeGraphEntry, props: BeatorajaSpriteProps, context: BeatorajaRenderContext): void {
-    const { root, element, painted } = entry;
+    const { root, element, look, painted } = entry;
     const graph = props.visible ? this.resolveGaugeGraph() : undefined;
     const width = Math.trunc(props.width);
     const height = Math.trunc(props.height);
     root.visible = graph !== undefined && width > 0 && height > 0;
     if (graph === undefined || !root.visible) return;
-    const limit = Math.trunc(width * graphOpening(context.nowMs, GAUGE_GRAPH_DELAY_MS));
+    const limit = Math.trunc(width * graphOpening(context.nowMs, look.delayMs));
     const isSameSize = painted?.graph === graph && painted.width === width && painted.height === height;
     if (!isSameSize || painted.limit !== limit) {
       const colors = resolveBeatorajaGaugeGraphColors(element, graph.mode);
       if (!isSameSize) paintGraphRects(entry.backdrop, layoutGaugeGraphBackdrop(graph.border, colors, width, height));
-      paintGraphRects(entry.line, clipGraphRects(layoutGaugeGraphLine(graph, colors, width, height), limit));
+      const line = layoutGaugeGraphLine(graph, colors, width, height, look.lineWidth);
+      paintGraphRects(entry.line, clipGraphRects(line, limit));
       entry.painted = { graph, width, height, limit };
     }
     placeGraph(root, { width, height }, entry.group.center, props);

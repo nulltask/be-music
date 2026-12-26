@@ -5,10 +5,13 @@
  * turns a click into a `continue` intent (a press on, as Enter); the session plays the jingle and steps the screen.
  */
 
+import { resolveBeatorajaResultGaugeFill } from '@be-music/skin-beatoraja';
 import {
   loadedLR2Skin,
+  LR2_SKIN_INFORMATION_TYPE,
   type LR2DestinationRect,
   type LR2GaugeChartElement,
+  type LR2GrooveGaugeElement,
   type LR2ScoreChartElement,
   type LR2Skin,
   type LR2SpecialGraphic,
@@ -38,7 +41,12 @@ import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { disposeChildren } from '../../stage/pixi-utils.ts';
 import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
-import { createLR2CellSprite, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
+import {
+  containerSpriteSink,
+  createLR2CellSprite,
+  pickAnimatedCell,
+  resolveLR2CellTexture,
+} from '../../skin/lr2/render.ts';
 import {
   listLR2SceneElements,
   toLR2SceneElements,
@@ -48,12 +56,13 @@ import {
 import {
   LR2ChartGraphicTextureStore,
   LR2SkinTextureStore,
-  collectSceneSkinTexturePaths,
+  collectResultSkinTexturePaths,
 } from '../../skin/lr2/scene-textures.ts';
 import type { IntentSink, ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../types.ts';
 import { layoutLR2ResultGraph, paceLR2ScoreGraph, type LR2ResultGraphInput } from './result-graph.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { ResultIds, withBeatorajaIds } from './dialect-state.ts';
+import { renderBeatorajaGaugeElement } from './play-hud.ts';
 import { LR2FrameRate, lr2SceneInputs } from './scene-inputs.ts';
 
 /** The course stages an LR2 skin lists at once: texts 150-154 and 160-164 name stages 1-5. */
@@ -76,9 +85,22 @@ const LR2_GAUGE_BANDS = [
  * The result skin's timing, 0 for what it leaves out: input opens after the first column of its `#STARTINPUT`, a press
  * shows the record update the second column after the graphs, and one leaves the third column after that. The graphs
  * draw between the `start` and the `end` of the first 1P gauge graph, and the screen fades out over `#FADEOUT`.
+ *
+ * On a skin of beatoraja's dialect the graphs' timers start with the screen, and the second column only says whether
+ * the record update waits for a press: with 0, or on a course's result, it shows at once.
  */
-export function resolveLR2ResultTiming(skin: Pick<LR2Skin, 'timing' | 'gaugeCharts'>): ResultViewTiming {
+export function resolveLR2ResultTiming(
+  skin: Pick<LR2Skin, 'timing' | 'gaugeCharts'> & Partial<Pick<LR2Skin, 'dialect' | 'informationType'>>,
+): ResultViewTiming {
   const { startInput = 0, startInputRank = 0, startInputUpdate = 0, fadeOut = 0 } = skin.timing;
+  if (skin.dialect === 'beatoraja') {
+    return {
+      inputDelayMs: Math.max(0, startInput),
+      fadeOutMs: Math.max(0, fadeOut),
+      graphs: { startMs: 0, endMs: 0 },
+      showsUpdateWithGraphs: startInputRank === 0 || skin.informationType === LR2_SKIN_INFORMATION_TYPE.COURSE_RESULT,
+    };
+  }
   const graph = skin.gaugeCharts.find((chart) => chart.side === '1P' && chart.source.index === 0)?.source;
   return {
     inputDelayMs: Math.max(0, startInput),
@@ -284,7 +306,7 @@ export class LR2ResultView implements ResultView {
 
   private async loadSkinTextures(): Promise<void> {
     const skin = this.kit.skin;
-    await this.skinTextures.preload(skin, collectSceneSkinTexturePaths(skin), () => !this.disposed);
+    await this.skinTextures.preload(skin, collectResultSkinTexturePaths(skin), () => !this.disposed);
   }
 
   private async loadBitmapFonts(): Promise<void> {
@@ -310,6 +332,12 @@ export class LR2ResultView implements ResultView {
         this.drawScoreChart(ctx, layer, chart, dst);
       }),
       ...listLR2DialectCharts<LR2ResultContext>(skin, () => this.dialectCharts),
+      // beatoraja's gauge shows the final gauge here.
+      ...(skin.dialect === 'beatoraja'
+        ? toLR2SceneElements<LR2ResultContext, LR2GrooveGaugeElement>(skin.grooveGauges, (ctx, layer, gauge, dst) => {
+            this.drawBeatorajaGauge(ctx, layer, gauge, dst);
+          })
+        : []),
     ]);
     const context: LR2ResultContext = {
       skin,
@@ -324,6 +352,26 @@ export class LR2ResultView implements ResultView {
       resolveSpecialGraphicTexture: (path) => this.chartGraphicTexture(result, path),
     };
     for (const element of this.elements) element.draw(context, this.skinLayer);
+  }
+
+  /** The final gauge on a skin of beatoraja's dialect, filling up over the time its columns 17 and 18 give. */
+  private drawBeatorajaGauge(
+    ctx: LR2ResultContext,
+    layer: Container,
+    element: LR2GrooveGaugeElement,
+    dst: LR2DestinationRect,
+  ): void {
+    const { beatoraja: gauge, source } = element;
+    const state = this.beatorajaIds?.gauge;
+    if (gauge === undefined || state === undefined) return;
+    const clockMs = this.elapsedSinceTimer(LR2_TIMER.SCENE_START);
+    const rise = { starttime: gauge.riseStartMs, endtime: gauge.riseEndMs };
+    const shown = resolveBeatorajaResultGaugeFill(rise, state, clockMs);
+    const elapsedMs = ctx.elapsedSinceTimer(source.timer);
+    renderBeatorajaGaugeElement(containerSpriteSink(layer), element, gauge, shown, ctx.textures, dst, {
+      elapsedMs,
+      clockMs,
+    });
   }
 
   /**

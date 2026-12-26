@@ -200,6 +200,13 @@ describe('the gauge graph', () => {
     ]);
   });
 
+  it('draws the gauge as wide a line as the skin asks for', () => {
+    const graph = { border: 0, points: [{ progress: 0, value: 1 }], sections: [] };
+    expect(layoutGaugeGraphLine(graph, COLORS, 100, 52, 5)).toEqual([
+      { x: 0, y: 0, width: 100, height: 5, ...COLORS.borderLine },
+    ]);
+  });
+
   it("draws a line where a course's stages meet", () => {
     const graph = { border: 0, points: [{ progress: 0, value: 1 }], sections: [0.25] };
     expect(layoutGaugeGraphLine(graph, COLORS, 100, 52)[0]).toEqual({
