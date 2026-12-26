@@ -372,11 +372,13 @@ export class DropTarget {
           : (fileCount) => applyLoadProgress(this.elements, { phase: 'enumerating', current: fileCount, total: -1 }),
         signal,
       );
+      if (addedAt !== undefined && !restored) loaded.noteAddition(addedAt);
       await this.processIncomingFiles(
         files,
         {
           startup,
           addedAt,
+          chartDates: loaded,
           readFiles: (signal) => loaded.read(undefined, signal),
           chartKeys: loaded,
           ...(cached === undefined
@@ -579,8 +581,9 @@ export class DropTarget {
       // path, and go without.
       const names = new Set(handles.map((handle) => handle.name));
       const sessions = names.size === handles.length ? handles.map((handle) => this.sessionOf(handle)) : [];
+      const addedAt = Date.now();
       await this.processIncomingFiles(files, {
-        addedAt: Date.now(),
+        addedAt,
         ...(entries.length > 0 ? { entries } : {}),
         ...(isFolderDrop && this.elements.shell.classList.contains('drop-prompt-open')
           ? {
@@ -606,7 +609,7 @@ export class DropTarget {
         try {
           await this.rememberLoadedFolders(handles);
           for (const session of sessions) {
-            void session.capture().catch((error: unknown) => console.warn('folder snapshot not kept', error));
+            void session.capture(addedAt).catch((error: unknown) => console.warn('folder snapshot not kept', error));
           }
         } catch (error) {
           this.reportFolderError(error);

@@ -52,6 +52,7 @@ import { limitedFetch, readStoredExternalSources, previewStoredCatalogs } from '
 import {
   bemuseServerFolderLabel,
   keepBemuseLibraryIndex,
+  markBemuseCharts,
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
   readBemuseServerFiles,
@@ -64,6 +65,7 @@ import {
   releaseFingerprintMismatches,
   type RegistryReleaseFiles,
 } from './registry-releases.ts';
+import { dateLibraryCharts } from './chart-additions.ts';
 import { LibraryMembership } from './library-membership.ts';
 import { RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import {
@@ -863,6 +865,8 @@ export class LibraryService {
       .lookUp([...listed, ...registryCourses, { label: '', charts: [], courses: recentCourses }])
       .then((found) => (found ? this.relistCourseFolders() : undefined))
       .catch((error) => dropLog.warn('Registry course stage lookup failed', error));
+    const membership = this.membership.selection(this.collection.charts, this.chartLoads);
+    dateLibraryCharts(this.collection.charts, this.chartLoads, membership.addedAtByChart);
     const { courseFolders, categories } = await composeLibraryFolders(
       {
         charts: this.collection.charts,
@@ -874,7 +878,7 @@ export class LibraryService {
         routes: this.registryRoutes,
         ...this.kept.sources(),
         recentCourses,
-        ...this.membership.selection(this.collection.charts, this.chartLoads),
+        ...membership,
         explore: this.explore.sources(),
         rivals: this.rivals.folders(),
         overtaken: this.rivals.overtaken(),
@@ -1488,13 +1492,6 @@ export class LibraryService {
   private applyChartSettings(): void {
     applyChartLevelEdits(this.collection.charts, readChartLevelEdits(globalThis.localStorage));
     this.bemuseSongs.apply(this.collection.charts);
-    const bemuseSourceIds = new Set(this.chartLoads.flatMap((load) => (load.bemuseURL ? load.sourceIds : [])));
-    for (const chart of this.collection.charts) {
-      if (bemuseSourceIds.has(chart.sourceId)) {
-        chart.bemuseServer = true;
-        chart.availability = globalThis.navigator?.onLine === false ? 'unavailable' : 'online';
-        if (chart.availability === 'unavailable') chart.unavailableReason = 'offline';
-      }
-    }
+    markBemuseCharts(this.collection.charts, this.chartLoads, globalThis.navigator?.onLine !== false);
   }
 }
