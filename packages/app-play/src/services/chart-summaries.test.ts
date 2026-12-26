@@ -172,6 +172,16 @@ describe('ChartSummaries', () => {
     expect(redraw).toHaveBeenCalledTimes(1);
   });
 
+  test('asks for a screen that shows nothing signed out once somebody signs in', async () => {
+    const { summaries, asked, rest } = setUp({ a: summary(12) });
+    summaries.around([chart('a')], [], true);
+    await rest();
+    expect(asked()).toEqual([]);
+    summaries.setPlayer('me');
+    await rest();
+    expect(asked()).toEqual([['a']]);
+  });
+
   test('keeps an answer for a few minutes, a chart without records too', async () => {
     const { summaries, asked, rest, pass } = setUp({ a: summary(1) });
     const charts = [chart('a'), chart('b')];
