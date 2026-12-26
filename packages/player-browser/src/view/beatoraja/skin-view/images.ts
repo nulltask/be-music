@@ -291,12 +291,10 @@ export class BeatorajaImageRenderer {
     sprite.visible = props.visible;
     if (!props.visible) return;
 
-    // `ref` (op-driven frame) takes precedence over `cycle` animation — that's how lamp / judge-icon textures
-    // swap between cells.
-    const frameIndex =
-      entry.image.ref !== 0
-        ? imageRefFrame(entry.image, this.resolveRefValue(entry.image.ref))
-        : imageFrameAt(entry.image, computeAnimationElapsed(entry, context));
+    // `len` groups the cells and `ref` picks the group — that's how lamp / judge-icon textures swap between cells.
+    const { image } = entry;
+    const refValue = image.len > 1 && image.ref !== 0 ? this.resolveRefValue(image.ref) : 0;
+    const frameIndex = imageRefFrame(image, refValue, computeAnimationElapsed(image, context));
     if (frameIndex === undefined) {
       sprite.visible = false;
       return;
@@ -476,18 +474,9 @@ export class BeatorajaImageRenderer {
       sprite.visible = false;
       return;
     }
-    // Frame selection mirrors `updateImageEntry` — when the sub-image carries its own `ref` op,
-    // sample that and let `imageRefFrame` map the op value to a frame index; otherwise advance
-    // by timer / cycle. (Distinct from the OUTER `element.ref` which selects WHICH sub-image is
-    // active — that one already happened in `updateImagesetEntry`.)
-    const frame =
-      sub.image.ref !== 0
-        ? imageRefFrame(sub.image, this.resolveRefValue(sub.image.ref))
-        : imageFrameAt(sub.image, computeImagesetTimerElapsed(sub.image, context));
-    if (frame === undefined) {
-      sprite.visible = false;
-      return;
-    }
+    // Every cell advances by timer / cycle: beatoraja reads neither `len` nor `ref` of an image inside an imageset
+    // (`JsonSkinObjectLoader` L74-L91). The imageset's own `ref` already picked the sub-image in `updateImagesetEntry`.
+    const frame = imageFrameAt(sub.image, computeAnimationElapsed(sub.image, context));
     if (frame !== entry.lastFrame) {
       entry.lastFrame = frame;
       const cell = imageFrameRect(sub.image, frame);
@@ -559,21 +548,14 @@ export class BeatorajaImageRenderer {
 }
 
 /**
- * Per-sub-image animation clock — same lookup as `computeAnimationElapsed` but typed against the
- * sub-image's own `BeatorajaImageElement` instead of the SpriteEntry wrapper. Imageset sub-images
- * animate independently of one another even though they share an enclosing destination.
+ * An image's animation clock. Imageset sub-images animate independently of one another even though they share an
+ * enclosing destination.
  */
-function computeImagesetTimerElapsed(image: BeatorajaImageElement, context: BeatorajaRenderContext): number {
-  const start = imageTimerStart(image, context);
-  if (start === undefined) return 0;
-  return Math.max(0, context.nowMs - start);
-}
-
-function computeAnimationElapsed(entry: SpriteEntry, context: BeatorajaRenderContext): number {
+function computeAnimationElapsed(image: BeatorajaImageElement, context: BeatorajaRenderContext): number {
   // Animation timer defaults to "scene start" when the image's `timer` is 0. Otherwise wait for the named timer to
   // fire before advancing the cycle (mirrors beatoraja's behavior — a key-bomb animation only animates after the
   // matching key-bomb timer started).
-  const start = imageTimerStart(entry.image, context);
+  const start = imageTimerStart(image, context);
   if (start === undefined) return 0;
   return Math.max(0, context.nowMs - start);
 }
