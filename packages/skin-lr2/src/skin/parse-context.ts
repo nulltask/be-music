@@ -1,5 +1,6 @@
 import type { BeatorajaChartEntry } from './beatoraja-charts.ts';
 import type { BeatorajaDigitColumns, BeatorajaGaugeEntry } from './beatoraja-dialect.ts';
+import type { LR2SkinConfig } from './config.ts';
 import type {
   LR2BarBodyKind,
   LR2BarGraphMuki,
@@ -230,6 +231,10 @@ export interface ParseContext {
   laneRects: LR2DestinationRect[];
   /** Declaration index of the first `#DST_NOTE`. */
   noteDeclarationOrder?: number;
+  /** What the player picked for the skin. */
+  config: LR2SkinConfig;
+  /** Which of `count` files the `RANDOM` of `file` takes. */
+  pickRandomFile: (file: string, choices: readonly string[]) => number;
   customOptions: LR2CustomOption[];
   customFiles: LR2CustomFile[];
   /** Every resolved `#CUSTOMFILE`, in declaration order. */

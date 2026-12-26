@@ -1,7 +1,7 @@
 import { dirname } from '@be-music/shared-utils/core';
 import { asLoadedBytes } from '../file-lookup.ts';
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
-import { listLR2PatternFiles, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
+import { listLR2PatternFiles, listLR2PatternFolder, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
 import { decodeText, parseRows } from '../csv.ts';
 import {
   appendDestinationKeyframe,
@@ -654,6 +654,10 @@ function readSelectBarCommand(context: ParseContext, command: string, row: strin
   return true;
 }
 
+/**
+ * `#CUSTOMOPTION,name,op,label,...`: choice `n` holds op `op + n`. The player's pick holds, or the first choice when
+ * nothing is picked or the pick is not among them (LR2 checks the saved op the same way).
+ */
 function registerCustomOption(context: ParseContext, row: string[]): void {
   const name = (row[1] ?? '').trim();
   const defaultOp = toNumber(row[2], 0);
@@ -661,9 +665,14 @@ function registerCustomOption(context: ParseContext, row: string[]): void {
   if (!name || defaultOp <= 0 || labels.length === 0) {
     return;
   }
-  context.customOptions.push({ name, defaultOp, numChoices: labels.length });
-  context.trueOps.add(defaultOp);
+  const picked = context.config.options?.[name];
+  const op = picked !== undefined && picked >= defaultOp && picked < defaultOp + labels.length ? picked : defaultOp;
+  context.customOptions.push({ name, defaultOp, numChoices: labels.length, labels, op });
+  context.trueOps.add(op);
 }
+
+/** What a `#CUSTOMFILE` holds, as the player's pick or as the skin's default, for another file at each screen start. */
+export const LR2_RANDOM_FILE = 'RANDOM';
 
 /** `#CUSTOMFILE,name,pattern,default` and `#CUSTOMFOLDER`, which stands for a folder inside a longer path. */
 function registerCustomFile(
@@ -678,22 +687,39 @@ function registerCustomFile(
   if (!name || !pattern || !value) {
     return;
   }
-  // A pattern that ends with its `*` names folders, which the steps below find.
-  const choices = pattern.endsWith('*') ? [] : listLR2PatternFiles(sourceFiles, pattern);
-  // A default that is not among the choices (a renamed file, or RANDOM) shows nothing in LR2 until the player picks one.
-  // Be-Music has no such setting, so it takes the first.
-  const choice = choices.find((file) => file.value.toLowerCase() === value.toLowerCase()) ?? choices[0];
+  const files = pattern.endsWith('*')
+    ? listLR2PatternFolder(sourceFiles, pattern)
+    : listLR2PatternFiles(sourceFiles, pattern);
+  const named = (wanted: string | undefined) => (wanted === undefined ? undefined : findCustomFile(files, wanted));
+  // LR2 lists no choice of a `#CUSTOMFOLDER` for the player.
+  const choices = row[0]?.trim().toUpperCase() === '#CUSTOMFOLDER' ? [] : files.map((file) => file.value);
+  const picked = choices.length > 0 ? context.config.files?.[name] : undefined;
+  // A pick that is gone falls back to the skin's default, as in LR2.
+  const wanted = picked === LR2_RANDOM_FILE || named(picked) !== undefined ? picked! : value;
+  const random = choices.length > 0 && wanted.toUpperCase() === LR2_RANDOM_FILE && named(wanted) === undefined;
+  // A default that is not among the choices (a renamed file) shows nothing in LR2 until the player picks one. Be-Music
+  // takes the first.
+  const choice = random ? files[context.pickRandomFile(name, choices)] : (named(wanted) ?? files[0]);
   if (choice !== undefined) {
-    context.customFiles.push({ name, path: choice.path });
+    context.customFiles.push({ name, path: choice.path, choices, value: choice.value, random });
     context.customFileEntries.push({ pattern: pattern.toLowerCase(), ...choice });
     return;
   }
   const expanded = pattern.replaceAll('*', value);
   const path = resolveLR2IncludePath(sourceFiles, baseDirectory, expanded) ?? resolveFolder(sourceFiles, expanded);
   if (path !== undefined) {
-    context.customFiles.push({ name, path });
+    context.customFiles.push({ name, path, choices, value, random: false });
     context.customFileEntries.push({ pattern: pattern.toLowerCase(), value, path });
   }
+}
+
+/** The file or folder `wanted` names, with or without its extension: LR2 names a file up to its first `.`. */
+function findCustomFile<T extends { readonly value: string }>(files: readonly T[], wanted: string): T | undefined {
+  const lower = wanted.toLowerCase();
+  return (
+    files.find((file) => file.value.toLowerCase() === lower) ??
+    files.find((file) => file.value.toLowerCase().replace(/\.[^.]*$/u, '') === lower)
+  );
 }
 
 /** The folder in the dropped tree that a path written from LR2's own folder names, or `undefined` when it has no file. */

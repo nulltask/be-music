@@ -200,6 +200,11 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
       lr2SkinAPI.readLR2SkinForState(BENCH_CONDITIONAL_SKIN, new Set([90]));
     },
   });
+  define('skin-lr2.readLR2SkinWithConfig', {
+    run: () => {
+      lr2SkinAPI.readLR2SkinWithConfig(BENCH_CONDITIONAL_SKIN, { options: { SIDE: 901 } });
+    },
+  });
   define('skin-lr2.resolveLR2AssetBytes', {
     run: () => {
       lr2SkinAPI.resolveLR2AssetBytes(BENCH_SKIN, 'parts.tga');

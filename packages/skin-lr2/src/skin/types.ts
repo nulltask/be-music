@@ -1,4 +1,5 @@
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
+import type { LR2SkinConfig } from './config.ts';
 
 export interface LR2ImageRect {
   imagePath: string;
@@ -95,11 +96,28 @@ export interface LR2CustomOption {
   name: string;
   defaultOp: number;
   numChoices: number;
+  /** The choices' labels: choice `n` is op `defaultOp + n`. */
+  labels: string[];
+  /** The op of the choice the skin was read with. */
+  op: number;
 }
 
 export interface LR2CustomFile {
   name: string;
   path: string;
+  /** What the pattern's `*` can stand for, in name order. Empty for a `#CUSTOMFOLDER`, which LR2 offers no choice of. */
+  choices: string[];
+  /** What the `*` stands for as the skin was read. */
+  value: string;
+  /** `RANDOM` is picked, by the player or as the skin's default: another file each time a screen starts. */
+  random: boolean;
+}
+
+/** One `#CUSTOMOFFSET` of a skin of beatoraja's dialect, and the values the skin lets the player set. */
+export interface LR2CustomOffset {
+  id: number;
+  name: string;
+  axes: readonly ('x' | 'y' | 'w' | 'h' | 'r' | 'a')[];
 }
 
 export type LR2NumberAlignment = 'right' | 'left' | 'center';
@@ -721,6 +739,8 @@ export interface LR2SkinOrigin {
   readonly entryPath: string;
   /** The resource slots of the previous scene, for `#IMAGE` / `#LR2FONT` CONTINUE. */
   readonly inherited?: LR2SkinResources;
+  /** The ops the skin was read with. */
+  readonly stateOps: readonly number[];
   /** The scene's ops the skin's `#IF` rows asked for, and whether each held. The skin's own ops are not among them. */
   readonly conditions: ReadonlyMap<number, boolean>;
   /** The skin as it was loaded, on one read again for a scene. */
@@ -834,6 +854,9 @@ export interface LR2Skin {
    */
   customOps: number[];
   customFiles: LR2CustomFile[];
+  customOffsets: readonly LR2CustomOffset[];
+  /** What the player picked for the skin, when anything was. */
+  config?: LR2SkinConfig;
   /**
    * `#LR2FONT,path` declarations in CSV-stream order. Each entry is the resolved relative path (post-CUSTOMFILE
    * substitution).
