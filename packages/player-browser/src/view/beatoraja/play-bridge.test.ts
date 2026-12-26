@@ -866,6 +866,25 @@ describe('BeatorajaPlayBridge — lane cover (the play state’s 1P cover)', () 
     expect(harness.bridge.resolveSliderValue(4)).toBe(1);
   });
 
+  it('holds the lane cover and LIFT numbers (14, 314) at the setting while the drawn ones slide off and on', () => {
+    // `LaneRenderer.getLanecover()` and `getLiftRegion()` are the stored heights, whether or not they are shown.
+    const harness = createHarness({ coverTransitionMs: 100 });
+    harness.play(setCover({ sudden: 0.3, suddenOn: true, lift: 0.1, liftOn: true }));
+    harness.advance(100);
+    harness.update();
+    const read = () => [14, 314].map((id) => harness.bridge.resolveNumberValue(id));
+    expect(read()).toEqual([300, 100]);
+    for (const direction of ['off', 'on']) {
+      harness.play({ type: 'cover-toggle', part: 'sudden' });
+      harness.play({ type: 'cover-toggle', part: 'lift' });
+      for (let elapsed = 0; elapsed <= 100; elapsed += 25) {
+        expect(read(), `${elapsed} ms after switching ${direction}`).toEqual([300, 100]);
+        harness.advance(25);
+        harness.update();
+      }
+    }
+  });
+
   it('ignores non-finite moves', () => {
     const harness = createHarness();
     harness.play({ type: 'cover-adjust', part: 'sudden', delta: 0.4 });
