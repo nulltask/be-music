@@ -440,6 +440,10 @@ of its own latest judgment [V]
   autoplayed note do too. LR2's FAST and SLOW leave them out. A missed note is late, the end of a charge note included.
 - A course result adds up the early and late judgments of its stages. When a stage has none kept, it leaves these numbers
   out, and 423 / 424 read the run's FAST and SLOW.
+- A course result shows the song of the stage last played under the course's name (10 / 12): its subtitle, genre and
+  artist (11, 13-16), level, difficulty, BPM, note counts by kind and images. beatoraja's `CourseResult` reads the song
+  data that stage left. The number of notes (74 / 106) is the whole course's. An LR2 skin and the Be-Music Skin show the
+  stages reached as the subtitle, and the first stage's song.
 - A course result reads an average duration (372 / 373) of 0, since beatoraja's `CourseResult` never sets it. A stage's
   result reads the stage's own.
 - The hit error meter and the timing distribution take the timing of presses alone (`JudgeManager.updateMicro`), so a

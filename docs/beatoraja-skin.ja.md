@@ -335,6 +335,7 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 - number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
 - beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。見逃したノートは late で、charge note の終端も同じです。
 - コースの結果は、各ステージの early と late を合計します。内訳のないステージが 1 つでもあれば、これらの number は出さず、423 / 424 は全体の FAST と SLOW を読みます。
+- コースの結果は、コース名（10・12）の下に、最後に遊んだステージの曲を表示します。サブタイトル・ジャンル・アーティスト（11、13-16）、レベル、難易度、BPM、種類ごとのノーツ数、画像がその曲のものです。beatoraja の `CourseResult` が、そのステージの残した曲のデータを読むためです。ノーツ数（74・106）はコース全体の数です。LR2 スキンと Be-Music Skin は、サブタイトルに到達したステージ数を、曲の情報に最初のステージのものを表示します。
 - コースの結果では、平均のずれ（372 / 373）は 0 です。beatoraja の `CourseResult` がこの値を設定しないためです。ステージごとの結果は、そのステージの値を読みます。
 - 判定のずれを示す表示（timing visualizer）と timing の分布が扱うのは、キーを押した判定のずれだけです（`JudgeManager.updateMicro`）。見逃したノートでは変わりません。
 - result は max combo を combo（104）としても読みます。
