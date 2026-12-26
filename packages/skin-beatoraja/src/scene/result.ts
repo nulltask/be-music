@@ -158,7 +158,8 @@ const NO_EARLY_LATE: EarlyLateCount = { early: 0, late: 0 };
 const TIMING_EARLY_LATE = new WeakMap<readonly { deltaMs: number; judge: string }[], BeatorajaEarlyLate>();
 
 /**
- * The early (< 0 ms) and late (> 0 ms) counts of each judgment among `timings`; a judgment on time counts as neither.
+ * The early (< 0 ms) and late (> 0 ms) counts of each judgment among `timings`; a judgment on time counts as neither
+ * here, and the early number of its judgment adds it.
  * There is no `MISS` entry: the engine gives an empty POOR no timing, so every one counts as early
  * ({@link BeatorajaEarlyLate}).
  */
