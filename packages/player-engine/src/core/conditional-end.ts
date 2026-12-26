@@ -13,6 +13,7 @@ import { isSideChannel } from './two-player.ts';
 interface TimedObject {
   readonly event: BeMusicEvent;
   readonly seconds: number;
+  readonly conditionalHidden?: true;
 }
 
 /** The objects that make a play's length. */
@@ -55,6 +56,17 @@ export function resolveConditionalObjectEnd(
 }
 
 /**
+ * {@link resolveConditionalObjectEnd} for a note or an object of a lane. Where the play settled what is in play, that
+ * goes before its tag, which can only say that a block may still bring it in.
+ */
+function resolveLaneObjectEnd(player: ConditionalPlay, object: TimedObject, endSeconds: number): number {
+  const tagged = resolveConditionalObjectEnd(player, object.event.conditional, object.seconds, endSeconds);
+  if (player.settleNotes === undefined) return tagged;
+  if (object.conditionalHidden !== true) return endSeconds;
+  return tagged === endSeconds ? 0 : tagged;
+}
+
+/**
  * Creates {@link ConditionalPlay.playEndSeconds}: worked out again after each choice. `conditional2P` holds the 2P
  * player's blocks in a two-player play.
  */
@@ -76,16 +88,19 @@ export function createConditionalPlayEnd(
       const noteEnd = note.endSeconds ?? note.seconds;
       // A default note judged before its block switched stays in play, its tail too.
       const kept = player.earlyHeads?.get(note) === 'keep';
-      last = Math.max(
-        last,
-        kept ? noteEnd : resolveConditionalObjectEnd(player, note.event.conditional, note.seconds, noteEnd),
-      );
+      last = Math.max(last, kept ? noteEnd : resolveLaneObjectEnd(player, note, noteEnd));
     }
     for (const objects of content.objects)
-      for (const { channel, event, seconds } of objects)
-        last = Math.max(last, resolveConditionalObjectEnd(playerOf(channel), event.conditional, seconds));
-    for (const { event, seconds } of content.sounds ?? [])
-      last = Math.max(last, resolveConditionalObjectEnd(conditional, event.conditional, seconds));
+      for (const object of objects)
+        last = Math.max(last, resolveLaneObjectEnd(playerOf(object.channel), object, object.seconds));
+    for (const { event, seconds } of content.sounds ?? []) {
+      const settled = conditional.soundsInPlay?.get(event);
+      if (settled !== false)
+        last = Math.max(
+          last,
+          settled === true ? seconds : resolveConditionalObjectEnd(conditional, event.conditional, seconds),
+        );
+    }
     // `changesEnd` times the changes in play: here, only what a block can still bring in.
     for (const tag of content.changeTags)
       last = Math.max(last, resolveConditionalObjectEnd(conditional, tag, Infinity, 0));

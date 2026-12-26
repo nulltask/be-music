@@ -102,7 +102,7 @@ export function createVolumeChangeCursor<T extends { readonly event: BeMusicEven
     (change) => {
       const { event, seconds } = change;
       if (!firesBeforeTempoReversal(conditional?.reversal?.point, seconds, event.channel)) return;
-      if (isConditionalSoundPlayed(conditional, event.conditional, seconds)) apply(change);
+      if (isConditionalSoundPlayed(conditional, event, seconds)) apply(change);
     },
     undefined,
     conditional,

@@ -29,10 +29,9 @@ export function createConditionalNoteCounter(facts: ConditionalNoteCountFacts): 
     revision = conditional.revision;
     count = noteCount;
     for (const note of scorableNotes) {
-      const tag = note.event.conditional;
-      if (tag === undefined || uncountedChannels?.has(note.channel) === true) continue;
+      if (uncountedChannels?.has(note.channel) === true) continue;
       const hidden = note.conditionalHidden === true;
-      if (isDormantConditionalTag(tag, conditional.blocks) === hidden) continue;
+      if (isDormantConditionalTag(note.event.conditional, conditional.blocks) === hidden) continue;
       const units = countJudgmentUnits(countRulesetNotesOf([note], chartLNMode));
       count += hidden ? -units : units;
     }

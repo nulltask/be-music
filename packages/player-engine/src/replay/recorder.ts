@@ -1,6 +1,8 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
 import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
+import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
+import { isReplayDefaultNote, isReplayNotePlayed } from './conditional-blocks.ts';
 import {
   hasChartPlayOptions,
   resolveLandmineDamageBase,
@@ -995,6 +997,7 @@ function recordSelectedNotes(
             owner &&
             taken !== undefined &&
             taken !== owner.defaultBranch &&
+            note.conditionalHidden === true &&
             timeUs >= secondsToMicroseconds(player.blocks[tag!.block]!.seconds)
           ) {
             entry.conditional = onClock(anchor.defaultBranch);
@@ -1013,5 +1016,51 @@ function recordSelectedNotes(
       });
     }
   }
+  if (recordSettledNotes(chart, options, branchHeads)) changed = true;
   if (changed) chart.arrangedNotes = arranged;
+}
+
+/**
+ * Tags the notes a play settled at its choices (`ConditionalPlay.settleNotes`) by what it played: the tag of a note need
+ * not tell then. A note of the default chart keeps its place in that chart, which the fingerprint holds. Returns whether
+ * it changed any.
+ */
+function recordSettledNotes(
+  chart: ReplayChart,
+  { conditional, conditional2P }: ReplayRecorderOptions,
+  branchHeads: ReadonlyMap<TimedPlayableNote | TimedLandmineNote, ReplayNote>,
+): boolean {
+  const blocks = chart.conditionalBlocks;
+  if (conditional?.settleNotes === undefined || blocks === undefined) return false;
+  let changed = false;
+  for (const [note, entry] of branchHeads) {
+    const player = isSideChannel(entry.channel, 2) ? (conditional2P ?? conditional) : conditional;
+    const isDefault = isReplayDefaultNote(entry, blocks);
+    // The clock is the 1P player's, and only its moves are recorded above. The 2P player's branches can end a note too.
+    const endSeconds = 'endSeconds' in note ? note.endSeconds : undefined;
+    const endTimeUs = endSeconds === undefined ? undefined : secondsToMicroseconds(endSeconds);
+    if (entry.endTimeUs !== undefined && endTimeUs !== undefined && endTimeUs !== readPlayedEndTimeUs(entry)) {
+      if (isDefault) entry.playedEndTimeUs = endTimeUs;
+      else entry.endTimeUs = endTimeUs;
+      changed = true;
+    }
+    const settledAt = player.settledAt?.get(note);
+    const inPlay = note.conditionalHidden !== true;
+    if (settledAt === undefined || isReplayNotePlayed(entry, blocks) === inPlay) continue;
+    changed = true;
+    if (isDefault) {
+      if (inPlay) delete entry.conditional;
+      else entry.conditional = { block: settledAt, branch: blocks[settledAt]!.defaultBranch };
+      continue;
+    }
+    const { block: own } = entry.conditional!;
+    const taken = player.selections[own];
+    const block = inPlay && (taken === undefined || taken === blocks[own]!.defaultBranch) ? settledAt : own;
+    entry.conditional = { block, branch: inPlay ? player.selections[block]! : unpickedBranch(player.blocks[block]!) };
+  }
+  return changed;
+}
+
+function readPlayedEndTimeUs(note: ReplayNote): number | undefined {
+  return note.playedEndTimeUs ?? note.endTimeUs;
 }
