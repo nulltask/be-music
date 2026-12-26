@@ -219,7 +219,7 @@ Be-Music's choices where KaleidBeat's behaviour was not determined:
 - NONSTOP stitching rule 5 maps resolved zone endpoints to course time as `SG` / `SI` pairs. BM98 merging happens first. The stitched chart loses the original directive. Overlapping intervals on one side of a stage return `overlapping-free-zones` because consecutive endpoints would pair incorrectly. Where two stages meet, the later one gives way: its zone is left out if it starts before the earlier stage's zone ends, and the taps inside it are judged as plain notes. **[I]**
 - bmson `free_zone_channels`: zones on one side that overlap or touch are merged into one, since a zone is a start and an end object in a row. An entry whose `x` is not a scratch lane places nothing. The `name` sound is played as a BGM object at each zone's start, whether or not the zone is played. **[I]**
 
-`17` / `27` are judged zones too. They are merged by BM98's rule instead and judged as above ([Player specification, FREE ZONE](../player-spec.md#free-zone)).
+`17` / `27` keep Be-Music's own rule: a one-beat zone that is drawn the same way but not judged ([Player specification, FREE ZONE](../player-spec.md#free-zone)). LR2 and beatoraja drop those channels, so judging them would give existing charts another note count than those players.
 
 ## `#CONDITIONAL`
 
