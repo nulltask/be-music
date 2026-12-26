@@ -291,7 +291,9 @@ describe('evaluateBeatorajaLuaSkin', () => {
     expect(evaluateBeatorajaLuaBoolean(value.fails!)).toBeUndefined();
     expect(evaluateBeatorajaLuaString(value.count!)).toBe('48');
     expect(evaluateBeatorajaLuaString(value.rate!)).toBe('98.76');
-    expect(evaluateBeatorajaLuaString(value.none!)).toBeUndefined();
+    // LuaJ prints a nil; a function that fails has no text.
+    expect(evaluateBeatorajaLuaString(value.none!)).toBe('nil');
+    expect(evaluateBeatorajaLuaString(value.fails!)).toBeUndefined();
   });
 
   it('main_state is empty during the header pass', () => {
