@@ -20,6 +20,7 @@ import {
   type BeatorajaDecideInput,
   type BeatorajaSelectRecord,
 } from '@be-music/skin-beatoraja/scene';
+import { resolveChart } from '@be-music/chart-model';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
 import {
   resolveLibraryChartPlayVariant,
@@ -32,8 +33,12 @@ import type { LR2Skin } from '@be-music/skin-lr2';
 import { LR2_OP } from '@be-music/skin-lr2/ids';
 import type { LR2SceneState } from '@be-music/skin-lr2/state';
 import {
+  computeBeatorajaBPMGraph,
+  computeBeatorajaShownBPMGraph,
+  type BeatorajaBPMGraph,
+} from '../../chart/beatoraja/bpm-graph.ts';
+import {
   computeBeatorajaChartNoteDistribution,
-  holdBeatorajaDistributionBPM,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
@@ -164,7 +169,7 @@ export class ResultIds {
   /** What the skin's graphs show: the chart as played, and the play's judgments. */
   public readonly charts: LR2DialectChartSources = {
     resolveNoteDistribution: () => this.reading?.distribution,
-    resolveBPMGraphData: () => this.reading?.distribution,
+    resolveBPMGraphData: () => this.reading?.bpmGraph,
     resolveJudgeStateBuckets: (type) => this.reading?.judgeStates?.graph(type),
     resolveTimingDistribution: () => {
       const { timingDistribution: distribution, result } = this.reading ?? {};
@@ -223,10 +228,11 @@ export class SelectIds {
   /** The chart under the cursor. */
   private focused: LibraryChart | undefined;
   private readonly distributions = new Map<string, BeatorajaChartNoteDistribution>();
+  private readonly bpmGraphs = new Map<string, BeatorajaBPMGraph | undefined>();
   /** What the skin's graphs show: the chart under the cursor, and nothing on another bar. */
   public readonly charts: LR2DialectChartSources = {
     resolveNoteDistribution: () => this.focusedDistribution(),
-    resolveBPMGraphData: () => this.focusedDistribution(),
+    resolveBPMGraphData: () => this.focusedBPMGraph(),
   };
 
   public constructor(skin: Pick<LR2Skin, 'name'>) {
@@ -278,6 +284,15 @@ export class SelectIds {
     }
     return distribution;
   }
+
+  private focusedBPMGraph(): BeatorajaBPMGraph | undefined {
+    const { focused, bpmGraphs } = this;
+    if (focused === undefined) return undefined;
+    if (!bpmGraphs.has(focused.id)) {
+      bpmGraphs.set(focused.id, computeBeatorajaShownBPMGraph(focused.chart, { chartPath: focused.chartPath }));
+    }
+    return bpmGraphs.get(focused.id);
+  }
 }
 
 /** beatoraja's ids during a play, through the bridge the beatoraja play screen reads. */
@@ -295,18 +310,19 @@ export class PlayIds {
     const chart = play.resolvedChart ?? play.chart?.chart;
     const scroll = chart !== undefined ? resolveBeatorajaPlayScroll(chart, play) : undefined;
     let distribution: BeatorajaChartNoteDistribution | undefined;
-    const resolveDistribution = (): BeatorajaChartNoteDistribution | undefined => {
-      if (chart === undefined) return undefined;
-      if (distribution === undefined) {
-        const played = computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant });
-        distribution =
-          scroll?.steadyBPM === undefined ? played : holdBeatorajaDistributionBPM(played, scroll.steadyBPM);
-      }
-      return distribution;
-    };
+    let bpmGraph: { readonly value: BeatorajaBPMGraph | undefined } | undefined;
     this.charts = {
-      resolveNoteDistribution: resolveDistribution,
-      resolveBPMGraphData: resolveDistribution,
+      resolveNoteDistribution: () => {
+        if (chart === undefined) return undefined;
+        distribution ??= computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant });
+        return distribution;
+      },
+      resolveBPMGraphData: () => {
+        if (chart === undefined) return undefined;
+        // The chart the engine plays has its scroll modifier applied.
+        bpmGraph ??= { value: computeBeatorajaBPMGraph(play.resolvedPlayChart ?? resolveChart(chart)) };
+        return bpmGraph.value;
+      },
       resolveJudgeStateBuckets: (type) => this.bridge.resolveJudgeStateBuckets(type),
       resolveCurrentTimeMs: () => {
         const seconds = play.engineFrame?.currentSeconds;

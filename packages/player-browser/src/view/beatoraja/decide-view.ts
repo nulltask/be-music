@@ -22,6 +22,7 @@ import {
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { Container } from 'pixi.js';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import {
   computeBeatorajaChartNoteDistribution,
   trackBeatorajaJudgeStates,
@@ -86,7 +87,9 @@ export function resolveBeatorajaDecideTiming(
  */
 interface ChartGraphs {
   readonly chart: BeMusicJSON;
-  /** Its notes per second and its tempo. */
+  /** Its own BPM × SCROLL: beatoraja applies a scroll modifier only once the play starts. */
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
+  /** Its notes per second. */
   readonly distribution: BeatorajaChartNoteDistribution;
   /** The judge graphs' notes, which nothing has judged yet. */
   readonly judgeStates: BeatorajaJudgeStateTracker;
@@ -146,7 +149,7 @@ export class BeatorajaDecideView implements DecideView {
         resolveFloatValue: (id) => this.read((input) => resolveBeatorajaDecideFloat(id, input)),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
-        resolveBPMGraphData: () => this.graphs?.distribution,
+        resolveBPMGraphData: () => this.graphs?.bpmGraph,
         resolveNoteDistribution: () => this.graphs?.distribution,
         resolveJudgeStateBuckets: (type) => this.graphs?.judgeStates.graph(type),
         // beatoraja's graphs and sliders share their types.
@@ -250,6 +253,7 @@ function chartGraphsOf(chart: BeMusicJSON, chartPath: string): ChartGraphs {
   const distribution = computeBeatorajaChartNoteDistribution(chart, { chartPath });
   return {
     chart,
+    bpmGraph: computeBeatorajaShownBPMGraph(chart, { chartPath }),
     distribution,
     judgeStates: trackBeatorajaJudgeStates(distribution),
     mainBPM: resolveShownChartMainBPM(chart, chartPath),

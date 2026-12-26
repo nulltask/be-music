@@ -6,6 +6,7 @@ import {
 } from '@be-music/skin-beatoraja';
 import type { BeatorajaNoteGraph } from '@be-music/skin-beatoraja/scene';
 import { Container, Graphics } from 'pixi.js';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import type { BeatorajaRenderContext, BeatorajaSpriteProps } from '../../../skin/beatoraja/render.ts';
 import { paintGraphRects, placeGraph } from './graph-canvas.ts';
 import {
@@ -16,7 +17,6 @@ import {
   layoutNoteGraphStacks,
   NOTE_GRAPH_CELL,
   noteGraphColors,
-  type BPMGraphData,
 } from './graph-layout.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
@@ -35,7 +35,7 @@ export interface BPMGraphEntry {
   element: BeatorajaBPMGraphElement;
   /** The lines, painted again for another chart, another size or while the graph opens. */
   graphics: Graphics;
-  painted: { data: BPMGraphData; width: number; height: number; limit: number } | undefined;
+  painted: { graph: BeatorajaBPMGraph; width: number; height: number; limit: number } | undefined;
 }
 
 /** The part of a note graph that holds {@link SECONDS_PER_CHUNK} seconds. */
@@ -67,7 +67,7 @@ export interface JudgeGraphEntry {
 export class BeatorajaChartGraphRenderer {
   private readonly container: Container;
   private readonly resolveNoteDistribution: () => BeatorajaNoteGraph | undefined;
-  private readonly resolveBPMGraphData: () => BPMGraphData | undefined;
+  private readonly resolveBPMGraphData: () => BeatorajaBPMGraph | undefined;
   private readonly resolveJudgeStateBuckets: (type: number) => BeatorajaNoteGraph | undefined;
   private readonly resolveCurrentTimeMs: () => number | undefined;
 
@@ -99,16 +99,16 @@ export class BeatorajaChartGraphRenderer {
 
   updateBPMGraphEntry(entry: BPMGraphEntry, props: BeatorajaSpriteProps, context: BeatorajaRenderContext): void {
     const { graphics, element, painted } = entry;
-    const data = props.visible ? this.resolveBPMGraphData() : undefined;
+    const graph = props.visible ? this.resolveBPMGraphData() : undefined;
     const width = Math.trunc(props.width);
     const height = Math.trunc(props.height);
-    graphics.visible = data !== undefined && width > 0 && height > 0;
-    if (data === undefined || !graphics.visible) return;
+    graphics.visible = graph !== undefined && width > 0 && height > 0;
+    if (graph === undefined || !graphics.visible) return;
     const limit = Math.trunc(width * graphOpening(context.nowMs, element.delay));
-    const isPainted = painted?.data === data && painted.width === width && painted.height === height;
+    const isPainted = painted?.graph === graph && painted.width === width && painted.height === height;
     if (!isPainted || painted.limit !== limit) {
-      paintGraphRects(graphics, clipGraphRects(layoutBPMGraph(data, element, width, height), limit));
-      entry.painted = { data, width, height, limit };
+      paintGraphRects(graphics, clipGraphRects(layoutBPMGraph(graph, element, width, height), limit));
+      entry.painted = { graph, width, height, limit };
     }
     placeGraph(graphics, { width, height }, entry.group.center, props);
   }

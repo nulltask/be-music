@@ -7,6 +7,7 @@
  */
 
 import type { Texture } from 'pixi.js';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
@@ -120,9 +121,8 @@ export class BeatorajaSelectChartImages {
 
   /**
    * Lazy analysis cache for the focused chart. `computeBeatorajaChartNoteDistribution`
-   * walks the chart's events once and produces both the per-bucket histogram AND the BPM
-   * segment list — sharing the walk between the bpmgraph and notes-graph renderers. Cached
-   * per song-id so cursor moves through a folder don't redundantly re-analyse.
+   * walks the chart's events once for the notes graph. Cached per song-id so cursor moves
+   * through a folder don't redundantly re-analyse.
    */
   private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
     const cached = this.chartAnalysisCache.get(chartEntry.id);
@@ -135,7 +135,18 @@ export class BeatorajaSelectChartImages {
   }
   private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
 
-  /** The focused chart's notes per second and tempo, for the note and BPM graphs; `undefined` on another row. */
+  private readonly bpmGraphCache = new Map<string, BeatorajaBPMGraph | undefined>();
+
+  /** The focused chart's BPM graph, worked out once per chart; `undefined` on another row or for a chart without one. */
+  resolveBPMGraphDataForFocus(): BeatorajaBPMGraph | undefined {
+    const entry = this.ctx.entries[this.ctx.currentIndex];
+    if (entry?.kind !== 'chart') return undefined;
+    const { id, chart, chartPath } = entry.chart;
+    if (!this.bpmGraphCache.has(id)) this.bpmGraphCache.set(id, computeBeatorajaShownBPMGraph(chart, { chartPath }));
+    return this.bpmGraphCache.get(id);
+  }
+
+  /** The focused chart's notes per second, for the note graph; `undefined` on another row. */
   resolveNoteDistributionForFocus(): BeatorajaChartNoteDistribution | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     return entry?.kind === 'chart' ? this.analysisFor(entry.chart) : undefined;

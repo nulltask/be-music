@@ -1,4 +1,5 @@
 import { playerText } from './player-copy.ts';
+import type { ResolvedPlayChart } from '@be-music/player-engine';
 import {
   CourseRun,
   createRandomMixCourse,
@@ -85,6 +86,11 @@ export interface ActiveCourse {
   unkept?: true;
   /** Set on a RANDOM MIX run: what it was started with, for the save dialog once it is over. */
   randomMix?: RandomMixRun;
+  /**
+   * The chart of the stage last played, as its play played it (its `#RANDOM` branches drawn): beatoraja's course result
+   * still holds that stage's song data, so its skin's chart graphs and numbers read it.
+   */
+  lastStageChart?: ResolvedPlayChart['chart'] | undefined;
 }
 
 /** The draw an endless RANDOM MIX takes its stages from, and the stages drawn so far. */
