@@ -1015,6 +1015,24 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       recordsAPI.courseRunRecordPlay(benchRecordPlay);
     },
   });
+  define('player-engine.records.resolveLR2ClearOptions', {
+    run: () => {
+      recordsAPI.resolveLR2ClearOptions({ play: { gauge: 'HARD', autoScratch: false } }, 'HARD');
+    },
+  });
+  const benchJudgments = Array.from({ length: 1000 }, (_, i) =>
+    i % 100 === 99 ? ('POOR' as const) : ('PERFECT' as const),
+  );
+  define('player-engine.records.resolvePlayComboRuns', {
+    run: () => {
+      recordsAPI.resolvePlayComboRuns(benchJudgments);
+    },
+  });
+  define('player-engine.records.addPlayToTotals', {
+    run: () => {
+      recordsAPI.addPlayToTotals(recordsAPI.EMPTY_PLAYER_TOTALS, { cleared: true, playSeconds: 120 });
+    },
+  });
   define('player-engine.records.playKeepsRecord', {
     run: () => {
       recordsAPI.playKeepsRecord(benchRecordKind);

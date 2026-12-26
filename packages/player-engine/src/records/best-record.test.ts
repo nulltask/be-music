@@ -24,7 +24,7 @@ describe('mergeBestRecord', () => {
   const play = { lamp: 'HARD' as const, exScore: 1500, maxCombo: 400, missCount: 12 };
 
   it('starts a record from the first play', () => {
-    expect(mergeBestRecord(undefined, play)).toEqual({ ...play, playCount: 1 });
+    expect(mergeBestRecord(undefined, play)).toEqual({ ...play, playCount: 1, clearCount: 1 });
   });
 
   it('keeps each best independently and counts the play', () => {
@@ -35,6 +35,59 @@ describe('mergeBestRecord', () => {
       maxCombo: 500,
       missCount: 12,
       playCount: 4,
+      clearCount: 1,
+    });
+  });
+
+  it('counts clears and fails apart from the plays of a record that did not', () => {
+    const failed = mergeBestRecord({ lamp: 'HARD', playCount: 5 }, { ...play, lamp: 'FAILED' });
+    expect(failed).toMatchObject({ playCount: 6, failCount: 1 });
+    expect(failed).not.toHaveProperty('clearCount');
+    expect(mergeBestRecord(failed, { ...play, lamp: 'ASSIST_EASY' })).toMatchObject({
+      playCount: 7,
+      clearCount: 1,
+      failCount: 1,
+    });
+  });
+
+  it('keeps the score and the judgments of the best EX score', () => {
+    const facts = (perfect: number) => ({
+      score: perfect * 100,
+      judgments: { perfect, great: 2, good: 3, bad: 4, poor: 5, emptyPoor: 6 },
+    });
+    const first = mergeBestRecord(undefined, { ...play, ...facts(700) });
+    expect(first).toMatchObject(facts(700));
+    // An equal EX score leaves them, a better one takes them along.
+    expect(mergeBestRecord(first, { ...play, ...facts(1) })).toMatchObject(facts(700));
+    expect(mergeBestRecord(first, { ...play, exScore: 1501, ...facts(710) })).toMatchObject(facts(710));
+  });
+
+  it('gives an older record no judgments of a play below its best EX score', () => {
+    const judgments = { perfect: 1, great: 2, good: 3, bad: 4, poor: 5, emptyPoor: 6 };
+    const merged = mergeBestRecord({ lamp: 'HARD', exScore: 1600 }, { ...play, score: 1, judgments });
+    expect(merged).not.toHaveProperty('judgments');
+    expect(merged).not.toHaveProperty('score');
+  });
+
+  it('keeps when the chart was last played and every option it was cleared with', () => {
+    const first = mergeBestRecord(undefined, { ...play, playedAtMs: 1000, lr2ClearOptions: 0b01 });
+    expect(first).toMatchObject({ lastPlayedAtMs: 1000, lr2ClearOptions: 0b01 });
+    const second = mergeBestRecord(first, { ...play, exScore: 0, playedAtMs: 2000, lr2ClearOptions: 0b10 });
+    expect(second).toMatchObject({ lastPlayedAtMs: 2000, lr2ClearOptions: 0b11 });
+  });
+
+  it('moves only the lamp, the counts, the date and the options with an assisted play', () => {
+    const policy = { updatesScore: false, lamp: { rule: 'cap' as const, lamp: 'EASY' as const } };
+    const judgments = { perfect: 1, great: 2, good: 3, bad: 4, poor: 5, emptyPoor: 6 };
+    const assisted = { ...play, exScore: 1900, score: 1, judgments, playedAtMs: 3000, lr2ClearOptions: 0b100 };
+    const previous = { lamp: 'FAILED' as const, exScore: 1400, maxCombo: 300, missCount: 20, playCount: 3 };
+    expect(mergeBestRecord(previous, assisted, policy)).toEqual({
+      ...previous,
+      lamp: 'EASY',
+      playCount: 4,
+      clearCount: 1,
+      lastPlayedAtMs: 3000,
+      lr2ClearOptions: 0b100,
     });
   });
 
@@ -50,6 +103,7 @@ describe('mergeBestRecord', () => {
       maxCombo: 400,
       missCount: 12,
       playCount: 1,
+      clearCount: 1,
     });
   });
 });
@@ -76,6 +130,20 @@ describe('mergeCourseStageRecord', () => {
     ).toBe('MAX');
   });
 
+  it('takes the judgments with a better EX score, and the date, but counts no clear', () => {
+    const judgments = { perfect: 60, great: 0, good: 0, bad: 1, poor: 0, emptyPoor: 0 };
+    const previous = { lamp: 'EASY' as const, exScore: 100, playCount: 3, clearCount: 2, failCount: 1 };
+    const stage = { lamp: 'HARD' as const, exScore: 120, maxCombo: 40, missCount: 1, judgments, playedAtMs: 5000 };
+    expect(mergeCourseStageRecord(previous, stage)).toEqual({
+      ...previous,
+      exScore: 120,
+      maxCombo: 40,
+      missCount: 1,
+      judgments,
+      lastPlayedAtMs: 5000,
+    });
+  });
+
   it('starts a chart never played alone at NO PLAY without a play count', () => {
     expect(mergeCourseStageRecord(undefined, { lamp: 'NORMAL', exScore: 30, maxCombo: 12, missCount: 4 })).toEqual({
       lamp: 'NO_PLAY',
@@ -88,11 +156,18 @@ describe('mergeCourseStageRecord', () => {
 
 describe('recordPlayFromResult', () => {
   const score = { total: 10, perfect: 5, great: 2, good: 1, bad: 1, poor: 1, emptyPoor: 4, exScore: 12 };
+  const judgments = { perfect: 5, great: 2, good: 1, bad: 1, poor: 1, emptyPoor: 4 };
 
   it('reads the lamp, EX score, max combo, and BAD + POOR + empty POOR', () => {
     const result: RecordPlayResult = { score, maxCombo: 6, cleared: true, lamp: 'EASY' };
     // Empty POORs count in BP, as LR2, beatoraja and the Scoreboard count them.
-    expect(recordPlayFromResult(result)).toEqual({ lamp: 'EASY', exScore: 12, maxCombo: 6, missCount: 6 });
+    expect(recordPlayFromResult(result)).toEqual({
+      lamp: 'EASY',
+      exScore: 12,
+      maxCombo: 6,
+      missCount: 6,
+      judgments,
+    });
   });
 
   it('falls back to the gauge verdict without a lamp', () => {
@@ -104,6 +179,21 @@ describe('recordPlayFromResult', () => {
     // The POOR readout shows 1 POOR + 4 empty POORs; the judgments alone are beside it.
     const lr2: RecordPlayResult = { score: { ...score, poor: 5 }, judgedPoor: 1, maxCombo: 6, cleared: true };
     expect(recordPlayFromResult(lr2).missCount).toBe(6);
+    expect(recordPlayFromResult(lr2).judgments).toEqual(judgments);
+  });
+
+  it('takes the displayed score and the early / late hits along', () => {
+    const none = { early: 0, late: 0 };
+    const earlyLate = {
+      PERFECT: { early: 3, late: 2 },
+      GREAT: { early: 1, late: 1 },
+      GOOD: none,
+      BAD: none,
+      POOR: none,
+    };
+    expect(
+      recordPlayFromResult({ score: { ...score, score: 155000 }, earlyLate, maxCombo: 6, cleared: true }),
+    ).toMatchObject({ score: 155000, earlyLate });
   });
 
   it('counts the notes a play that failed mid-way never judged in its BP, as LR2 and beatoraja do (#584)', () => {
@@ -114,6 +204,7 @@ describe('recordPlayFromResult', () => {
       exScore: 70,
       maxCombo: 20,
       missCount: 56,
+      judgments: { perfect: 30, great: 10, good: 5, bad: 2, poor: 3, emptyPoor: 1 },
     });
   });
 
@@ -133,6 +224,7 @@ describe('abortedRecordPlayFromResult', () => {
       exScore: 25,
       maxCombo: 12,
       missCount: 37,
+      judgments: { perfect: 10, great: 5, good: 1, bad: 1, poor: 2, emptyPoor: 3 },
     });
   });
 
@@ -160,7 +252,13 @@ describe('recordPlayFromSummary', () => {
   };
 
   it('takes the lamp from the same rule as a result: an all-PERFECT clear is MAX', () => {
-    expect(recordPlayFromSummary(summary, 10)).toEqual({ lamp: 'MAX', exScore: 20, maxCombo: 10, missCount: 0 });
+    expect(recordPlayFromSummary(summary, 10)).toEqual({
+      lamp: 'MAX',
+      exScore: 20,
+      maxCombo: 10,
+      missCount: 0,
+      judgments: { perfect: 10, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
+    });
   });
 
   it('keeps the lamp to the judge ruleset’s own lamps', () => {
@@ -208,6 +306,7 @@ describe('course stage record plays', () => {
       exScore: 70,
       maxCombo: 20,
       missCount: 56,
+      judgments: { perfect: 30, great: 10, good: 5, bad: 2, poor: 3, emptyPoor: 1 },
     });
     const summary: RecordPlaySummary = {
       ...score,
@@ -232,6 +331,19 @@ describe('courseRunRecordPlay', () => {
   it('takes the lamp, EX score, course max combo and BP of the course result', () => {
     const result = { lamp: 'HARD' as const, exScore: 900, maxCombo: 300, missCount: 40, noteCount: 1000 };
     expect(courseRunRecordPlay(result)).toEqual({ lamp: 'HARD', exScore: 900, maxCombo: 300, missCount: 40 });
+  });
+
+  it('takes the summed judgments, and the displayed score its host has', () => {
+    const judge = { pgreat: 400, great: 100, good: 20, bad: 5, poor: 6, emptyPoor: 7 };
+    const result = { lamp: 'HARD' as const, exScore: 900, maxCombo: 300, missCount: 40, judge };
+    expect(courseRunRecordPlay(result, 123456)).toEqual({
+      lamp: 'HARD',
+      exScore: 900,
+      maxCombo: 300,
+      missCount: 40,
+      score: 123456,
+      judgments: { perfect: 400, great: 100, good: 20, bad: 5, poor: 6, emptyPoor: 7 },
+    });
   });
 });
 
@@ -374,7 +486,7 @@ describe('mergeBestRecord under a record policy', () => {
 
   it('moves only the limited lamp and the play count of an assisted play', () => {
     const lr2 = resolveRecordPolicy([{ option: 'auto-scratch', source: 'lr2', assistClass: 'light' }], 'lr2');
-    expect(mergeBestRecord(previous, play, lr2)).toEqual({ ...previous, playCount: 4 });
+    expect(mergeBestRecord(previous, play, lr2)).toEqual({ ...previous, playCount: 4, clearCount: 1 });
     const beatoraja = resolveRecordPolicy(
       [{ option: 'H-RANDOM', source: 'beatoraja', assistClass: 'light' }],
       'beatoraja',
@@ -383,9 +495,14 @@ describe('mergeBestRecord under a record policy', () => {
       lamp: 'LIGHT_ASSIST_EASY',
       exScore: 10,
       playCount: 1,
+      clearCount: 1,
     });
     // A first assisted play starts a record with its lamp alone.
-    expect(mergeBestRecord(undefined, play, beatoraja)).toEqual({ lamp: 'LIGHT_ASSIST_EASY', playCount: 1 });
+    expect(mergeBestRecord(undefined, play, beatoraja)).toEqual({
+      lamp: 'LIGHT_ASSIST_EASY',
+      playCount: 1,
+      clearCount: 1,
+    });
     // A better lamp already kept stays.
     expect(mergeBestRecord({ lamp: 'HARD' }, play, beatoraja).lamp).toBe('HARD');
   });
