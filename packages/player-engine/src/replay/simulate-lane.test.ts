@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'vite-plus/test';
+import type { ReplayChart, ReplayNote } from './format.ts';
+import { blockAheadUs, isAwaited, isInView, placeReplayNotes } from './simulate-lane.ts';
+
+const BLOCK_US = 2_000_000;
+
+function note(channel: string, timeUs: number, rest: Partial<ReplayNote> = {}): ReplayNote {
+  return { id: 0, channel, type: 'normal', timeUs, ...rest };
+}
+
+function placesOf(chart: Partial<ReplayChart>) {
+  return placeReplayNotes({ notes: [], ...chart } as ReplayChart).map(
+    ({ note: { channel, timeUs }, taken, entry }) => ({
+      at: `${channel}@${timeUs / 1000}`,
+      taken,
+      ...(entry !== undefined ? { entry } : {}),
+    }),
+  );
+}
+
+describe('placeReplayNotes', () => {
+  test('leaves the notes of a chart without blocks alone', () => {
+    expect(placesOf({ notes: [note('11', 1_000_000)] })).toEqual([{ at: '11@1000', taken: true }]);
+  });
+
+  test('tells when a block brings its notes in, and until when it leaves the others', () => {
+    const conditionalBlocks = [{ timeUs: BLOCK_US, defaultBranch: 2, branch: 0 }];
+    const notes = [
+      note('11', 1_000_000),
+      note('12', 2_100_000, { conditional: { block: 0, branch: 0 } }),
+      note('13', 2_100_000, { conditional: { block: 0, branch: 1 } }),
+      note('14', 2_100_000, { conditional: { block: 0, branch: 2 } }),
+    ];
+    expect(placesOf({ notes, conditionalBlocks })).toEqual([
+      { at: '11@1000', taken: true },
+      { at: '12@2100', taken: true, entry: { fromUs: BLOCK_US, blockUs: BLOCK_US } },
+      { at: '13@2100', taken: false, entry: { fromUs: BLOCK_US, blockUs: BLOCK_US, untilUs: BLOCK_US } },
+      { at: '14@2100', taken: false, entry: { fromUs: -Infinity, blockUs: BLOCK_US, untilUs: BLOCK_US } },
+    ]);
+    // The judge never gets to a block past an LR2 negative-BPM reversal.
+    expect(placesOf({ notes, conditionalBlocks, reversalTimeUs: 1_500_000 })).toEqual([
+      { at: '11@1000', taken: true },
+      { at: '12@2100', taken: true, entry: { fromUs: BLOCK_US } },
+    ]);
+  });
+
+  test('has a note a branch moved where it stood first, with the block it belongs to', () => {
+    const conditionalBlocks = [
+      { timeUs: BLOCK_US, defaultBranch: 1, branch: 0 },
+      { timeUs: 3_000_000, defaultBranch: 1, branch: 0 },
+    ];
+    const moved = { block: 1, branch: 0, clock: true } as const;
+    const chart = {
+      conditionalBlocks,
+      arrangedNotes: [
+        note('11', 1_000_000),
+        note('11', 3_400_000),
+        note('12', 3_400_000, { conditional: { block: 1, branch: 0 } }),
+        note('13', 3_400_000, { conditional: { block: 0, branch: 1 } }),
+      ],
+      notes: [
+        note('11', 1_000_000),
+        note('11', 3_200_000, { conditional: moved, movedAtUs: 3_000_000 }),
+        note('12', 3_200_000, { conditional: { block: 1, branch: 0 }, movedAtUs: 3_000_000 }),
+        note('11', 3_400_000, { conditional: { ...moved, branch: 1 } }),
+        note('13', 3_400_000, { conditional: { ...moved, branch: 1 } }),
+      ],
+    };
+    const first = { fromUs: -Infinity, untilUs: 3_000_000 };
+    const after = { fromUs: 3_000_000, awaitedFromUs: 3_000_000 };
+    expect(placesOf(chart)).toEqual([
+      { at: '11@1000', taken: true },
+      { at: '11@3200', taken: true, entry: after },
+      { at: '12@3200', taken: true, entry: { ...after, blockUs: 3_000_000 } },
+      { at: '11@3400', taken: false, entry: first },
+      { at: '12@3400', taken: false, entry: { fromUs: 3_000_000, blockUs: 3_000_000, untilUs: 3_000_000 } },
+      // The block at 2 s took it away before the tempo changed.
+      { at: '13@3400', taken: false, entry: { ...first, blockUs: BLOCK_US, untilUs: BLOCK_US } },
+    ]);
+  });
+});
+
+test('what a press sees of a note before and after its block', () => {
+  const view = (viewUs: number) => ({ viewUs, decidedUs: viewUs });
+  const see = (entry: Parameters<typeof isInView>[0]['entry'], viewUs: number) => ({
+    inView: isInView({ entry }, viewUs),
+    blockUs: blockAheadUs({ entry }, view(viewUs)),
+    awaited: isAwaited({ entry }, view(viewUs)),
+  });
+  const branch = { fromUs: BLOCK_US, blockUs: BLOCK_US };
+  expect(see(branch, 1_900_000)).toEqual({ inView: false, blockUs: BLOCK_US, awaited: true });
+  expect(see(branch, BLOCK_US)).toEqual({ inView: true, blockUs: undefined, awaited: false });
+  // A `#DEFAULT` note is on its lane until the block, which may take it away.
+  const fallback = { fromUs: -Infinity, blockUs: BLOCK_US, untilUs: BLOCK_US };
+  expect(see(fallback, 1_900_000)).toEqual({ inView: true, blockUs: BLOCK_US, awaited: false });
+  expect(see(fallback, BLOCK_US)).toEqual({ inView: false, blockUs: undefined, awaited: false });
+  // A press waits for a moved note at its first place only.
+  const moved = { ...branch, awaitedFromUs: BLOCK_US };
+  expect(see(moved, 1_900_000)).toEqual({ inView: false, blockUs: undefined, awaited: false });
+  expect(see(undefined, 0)).toEqual({ inView: true, blockUs: undefined, awaited: false });
+});

@@ -49,27 +49,66 @@ export function isReplayNotePlayed(
   if (tag === undefined) return true;
   const block = blocks?.[tag.block];
   if (block === undefined) return false;
-  const player = tag.clock !== true && note.channel.startsWith('2') ? (block.secondPlayer ?? block) : block;
-  const branch = note.timeUs < (player.timeUs ?? block.timeUs) ? undefined : player.branch;
+  const player = tag.clock === true ? block : readPlayerBlock(block, note.channel);
+  const branch = note.timeUs < player.timeUs ? undefined : player.branch;
   return tag.branch === (branch ?? block.defaultBranch);
 }
 
+/** `block` as the player of the lane `channel` played it. */
+function readPlayerBlock(
+  { timeUs, branch, secondPlayer }: ReplayConditionalBlock,
+  channel: string,
+): { readonly timeUs: number; readonly branch: number | undefined } {
+  return secondPlayer !== undefined && channel.startsWith('2')
+    ? { timeUs: secondPlayer.timeUs ?? timeUs, branch: secondPlayer.branch }
+    : { timeUs, branch };
+}
+
 /**
- * When `note`, a note the play played ({@link isReplayNotePlayed}), came to the place it is recorded at, or `undefined`
- * for a note that was there from the start. A press before `fromUs` saw it elsewhere or not at all; one before
- * `awaitedUntilUs` could wait for the branch that brings it in (`ReplayInputEvent.undecided`).
+ * The chart µs at which the play of the player of the lane `channel` decides each block. The blocks are taken in the
+ * order the chart has them, so one stands back until those before it are past. One nested in a branch that was not taken
+ * closes with the outer block instead: the replay gives it that block's time and a branch past its last.
+ */
+export function resolveReplayBlockTimes(blocks: readonly ReplayConditionalBlock[], channel: string): number[] {
+  let reachedUs = Number.NEGATIVE_INFINITY;
+  const earlier = new Set<number>();
+  return blocks.map((block) => {
+    const { timeUs, branch = block.defaultBranch } = readPlayerBlock(block, channel);
+    if (branch > block.defaultBranch && earlier.has(timeUs)) return timeUs;
+    earlier.add(timeUs);
+    return (reachedUs = Math.max(reachedUs, timeUs));
+  });
+}
+
+/** What the `#CONDITIONAL` blocks have to do with a note of a replay's chart. */
+export interface ReplayNoteEntry {
+  /** The chart µs the note came to the place it is recorded at; `-Infinity` when it was there from the start. */
+  readonly fromUs: number;
+  /** The chart µs the play reaches the block that decides whether the note is in play. */
+  readonly blockUs?: number;
+}
+
+/**
+ * The {@link ReplayNoteEntry} of `note`, or `undefined` for a note no block has anything to do with. A press before
+ * `fromUs` saw the note elsewhere or not at all. One before `blockUs` could wait for the block: a note of a `#WHEN` branch
+ * may come in then, and a `#DEFAULT` one at or after the block may leave.
  */
 export function resolveReplayNoteEntry(
-  note: Pick<ReplayNote, 'channel' | 'conditional' | 'movedAtUs'>,
-  blocks: readonly ReplayConditionalBlock[] | undefined,
-): { fromUs: number; awaitedUntilUs?: number } | undefined {
-  const { conditional: tag, movedAtUs } = note;
-  const block = tag === undefined ? undefined : blocks?.[tag.block];
-  if (tag === undefined || block === undefined || tag.branch === block.defaultBranch || tag.clock === true)
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'timeUs' | 'movedAtUs'>,
+  blocks: readonly ReplayConditionalBlock[] = [],
+): ReplayNoteEntry | undefined {
+  const { channel, conditional: tag, movedAtUs } = note;
+  const block = tag === undefined ? undefined : blocks[tag.block];
+  const isDefault = tag?.branch === block?.defaultBranch;
+  if (
+    tag === undefined ||
+    block === undefined ||
+    tag.clock === true ||
+    (isDefault && note.timeUs < readPlayerBlock(block, channel).timeUs)
+  )
     return movedAtUs === undefined ? undefined : { fromUs: movedAtUs };
-  const player = note.channel.startsWith('2') ? (block.secondPlayer ?? block) : block;
-  const awaitedUntilUs = player.timeUs ?? block.timeUs;
-  return { fromUs: Math.max(awaitedUntilUs, movedAtUs ?? -Infinity), awaitedUntilUs };
+  const blockUs = resolveReplayBlockTimes(blocks, channel)[tag.block]!;
+  return { fromUs: Math.max(isDefault ? -Infinity : blockUs, movedAtUs ?? -Infinity), blockUs };
 }
 
 /** Reads `chart.conditionalBlocks`. Throws {@link ReplayParseError} on structural problems. */
