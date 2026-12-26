@@ -127,6 +127,11 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
       'scrollModifier',
     );
+    const added = { ...history, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), added)).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
   });
 
   test('keeps every stage graph for a joined course graph', () => {
@@ -179,6 +184,19 @@ describe('joinCourseStageHistories', () => {
       { progress: 0.75, exScore: 40 },
       { progress: 1, exScore: 40 },
     ]);
+  });
+
+  test('keeps the scroll modifier of the last stage played, whose chart the course result plots', () => {
+    const stage = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...stage, scrollModifier: 'REMOVE' as const };
+    const added = { ...stage, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(joinCourseStageHistories([removed, added], [1, 1, 1])).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
+    const joined = joinCourseStageHistories([added, stage], [1, 1]);
+    expect(joined).not.toHaveProperty('scrollModifier');
+    expect(joined).not.toHaveProperty('scrollModifierTimeline');
   });
 
   test('shares the width evenly when no stage has a length', () => {

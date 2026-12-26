@@ -78,26 +78,8 @@ export interface BeatorajaChartNoteDistribution {
   /**
    * The chart's main BPM, the BPM the most judged notes sit at (`resolveChartMainBPM`, the one
    * rule HS-FIX and the replay read too), else the initial BPM for a chart without notes.
-   * Beatoraja's BPM graph normalises the y axis around this value, so segments at `mainBPM`
-   * paint at the vertical centre and segments at half / double map to the bottom / top edges.
    */
   mainBPM: number;
-  /** Minimum positive BPM observed (excluding stops). */
-  minBPM: number;
-  /** Maximum BPM observed. */
-  maxBPM: number;
-}
-
-/**
- * The distribution of a play held at one BPM (scroll REMOVE), the one the chart starts at without `bpm`: the notes keep
- * their times, and the tempo has no changes and no STOPs.
- */
-export function holdBeatorajaDistributionBPM(
-  distribution: BeatorajaChartNoteDistribution,
-  bpm: number = distribution.bpmSegments.filter((segment) => segment.timeMs === 0 && segment.bpm > 0).at(-1)?.bpm ??
-    distribution.mainBPM,
-): BeatorajaChartNoteDistribution {
-  return { ...distribution, bpmSegments: [{ timeMs: 0, bpm }], mainBPM: bpm, minBPM: bpm, maxBPM: bpm };
 }
 
 /** The judge graphs (`judgegraph[]` types 1 and 2) of a chart's notes, none of them judged yet. */
@@ -173,18 +155,7 @@ export function computeBeatorajaChartNoteDistribution(
   // The chart's main BPM: one rule for the graph, the skin's main-BPM numbers, HS-FIX and the replay.
   const mainBPM = resolveChartMainBPM(resolved) ?? initialBPM;
 
-  // Min / max BPM — exclude stops (bpm = 0).
-  let minBPM = Number.POSITIVE_INFINITY;
-  let maxBPM = 0;
-  for (const seg of bpmSegments) {
-    if (seg.bpm <= 0) continue;
-    if (seg.bpm < minBPM) minBPM = seg.bpm;
-    if (seg.bpm > maxBPM) maxBPM = seg.bpm;
-  }
-  if (!Number.isFinite(minBPM)) minBPM = initialBPM;
-  if (maxBPM <= 0) maxBPM = initialBPM;
-
-  return { buckets, maxCount, totalMs: lastMs, bpmSegments, mainBPM, minBPM, maxBPM, judgedNotes, popn };
+  return { buckets, maxCount, totalMs: lastMs, bpmSegments, mainBPM, judgedNotes, popn };
 }
 
 /** Chart seconds in ms, without the float error that would put a note on a second's edge in the second before. */

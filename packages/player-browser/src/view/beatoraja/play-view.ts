@@ -46,18 +46,22 @@ import {
 } from '@be-music/skin-beatoraja';
 import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
-import { createBeatAtSecondsResolverFromTimingResolver, type ChartPlayVariant } from '@be-music/chart-model';
+import {
+  createBeatAtSecondsResolverFromTimingResolver,
+  resolveChart,
+  type ChartPlayVariant,
+} from '@be-music/chart-model';
 import type { PlayerGaugeSummary, PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView, HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import { BEATORAJA_HI_SPEED_SCALE } from '@be-music/player-scene-model';
 import { Container, Text, type Texture } from 'pixi.js';
+import { computeBeatorajaBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { flipDPChart } from '../../chart/beatoraja/dp-flip.ts';
 import { computeBeatorajaChartMarkers } from '../../chart/beatoraja/markers.ts';
 import {
   computeBeatorajaChartNoteDistribution,
-  holdBeatorajaDistributionBPM,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -253,6 +257,7 @@ export interface BeatorajaPlayViewOptions {
 interface PreparedChart {
   readonly chart: BeMusicJSON;
   readonly analysis: BeatorajaChartNoteDistribution;
+  readonly bpmGraph: BeatorajaBPMGraph | undefined;
   readonly layout: BeatorajaPlayChartLayout;
 }
 
@@ -382,11 +387,11 @@ export class BeatorajaPlayView implements PlayView {
     const guideEvents = resolvedPlay?.timing
       ? collectBPMGuideEvents(resolvedPlay.timing, resolvedPlay.scroll, resolvedPlay.speed)
       : [];
-    const distribution = computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant });
     this.prepared = {
       chart,
-      analysis:
-        scroll.steadyBPM === undefined ? distribution : holdBeatorajaDistributionBPM(distribution, scroll.steadyBPM),
+      analysis: computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant }),
+      // The chart the engine plays has its scroll modifier applied.
+      bpmGraph: computeBeatorajaBPMGraph(resolvedPlay ?? resolveChart(chart)),
       layout: {
         variant: play.chartPlayVariant,
         footPedalChannel: play.footPedalChannel,
@@ -525,7 +530,7 @@ export class BeatorajaPlayView implements PlayView {
             : undefined,
         resolveSliderValue: (type) => bridge.resolveSliderValue(type),
         resolveGaugePercent: () => bridge.resolveGaugePercent(),
-        resolveBPMGraphData: () => analysis,
+        resolveBPMGraphData: () => prepared.bpmGraph,
         resolveJudgeStateBuckets: (type) => bridge.resolveJudgeStateBuckets(type),
         resolveNoteDistribution: () => analysis,
         resolveTimingSamples: () => bridge.resolveTimingSamples(),
