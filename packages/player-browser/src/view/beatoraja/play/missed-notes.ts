@@ -5,8 +5,11 @@ import type { PlayerUIFrameNote } from '@be-music/player-engine/signals';
 import type { PlayJudgment } from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 
-/** How far a judgment's time less its offset may lie from its note's own time, in seconds. */
-const SAME_NOTE_SECONDS = 0.002;
+/**
+ * How far a judgment's time less its offset may lie from its note's own time, in seconds. The engine takes the offset
+ * as it judges, but the time is the page's as it takes the judgment in, some frames away from that.
+ */
+const SAME_NOTE_SECONDS = 0.1;
 
 export class MissedNotes {
   private readonly missed = new Set<PlayerUIFrameNote>();
@@ -25,7 +28,7 @@ export class MissedNotes {
     for (let index = continues ? taken : 0; index < judgments.length; index += 1) {
       const judgment = judgments[index]!;
       if (judgment.judge !== 'BAD' && judgment.judge !== 'POOR') continue;
-      const note = findJudgedNote(judgment, notes);
+      const note = this.findNote(judgment, notes);
       if (note !== undefined) this.missed.add(note);
     }
     this.judgments = judgments;
@@ -36,18 +39,24 @@ export class MissedNotes {
   public has(note: PlayerUIFrameNote): boolean {
     return this.missed.has(note);
   }
-}
 
-function findJudgedNote(
-  { seconds, deltaMs = 0, channel }: PlayJudgment,
-  notes: readonly PlayerUIFrameNote[],
-): PlayerUIFrameNote | undefined {
-  const noteSeconds = seconds - deltaMs / 1000;
-  const first = findFirstIndexAtOrAfter(notes, noteSeconds - SAME_NOTE_SECONDS, (note) => note.seconds);
-  for (let index = first; index < notes.length; index += 1) {
-    const note = notes[index]!;
-    if (note.seconds > noteSeconds + SAME_NOTE_SECONDS) return undefined;
-    if (note.channel === channel) return note;
+  /** The note of `judgment`: the nearest one of its lane that no other miss has taken. */
+  private findNote(
+    { seconds, deltaMs = 0, channel }: PlayJudgment,
+    notes: readonly PlayerUIFrameNote[],
+  ): PlayerUIFrameNote | undefined {
+    const noteSeconds = seconds - deltaMs / 1000;
+    let nearest: PlayerUIFrameNote | undefined;
+    let distance = SAME_NOTE_SECONDS;
+    const first = findFirstIndexAtOrAfter(notes, noteSeconds - SAME_NOTE_SECONDS, (note) => note.seconds);
+    for (let index = first; index < notes.length; index += 1) {
+      const note = notes[index]!;
+      if (note.seconds > noteSeconds + distance) break;
+      const away = Math.abs(note.seconds - noteSeconds);
+      if (note.channel !== channel || away > distance || this.missed.has(note)) continue;
+      nearest = note;
+      distance = away;
+    }
+    return nearest;
   }
-  return undefined;
 }

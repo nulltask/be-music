@@ -17,8 +17,8 @@
 //
 // `fengari-web` only exposes `lua` / `lauxlib` / `lualib` (not the individual `luaopen_*` symbols), so the sandbox
 // uses the "open everything, then strip dangerous globals" approach: `luaL_openlibs` enables the full standard
-// library, then we nil-out `package` / `io` / `os` / `debug` / `coroutine` from `_G` before the skin script runs.
-// Stand-ins that reach only the skin's own files take the place of `package`, `io` and `os`.
+// library, then we nil-out `package` / `io` / `os` / `debug` from `_G` before the skin script runs. Stand-ins that reach
+// only the skin's own files take the place of `package`, `io` and `os`, and of the functions that load code.
 
 import { basename, normalizePath } from '@be-music/shared-utils/core';
 import fengariWeb from 'fengari-web';
@@ -33,7 +33,10 @@ import {
   type LuaBundleFiles,
   type LuaVirtualFiles,
 } from './lua-io.ts';
+import { pushGdxClass, type BeatorajaLuaInput } from './lua-input.ts';
 import { JAVA_FILE_CLASS, pushJavaFile } from './lua-java-file.ts';
+import { LuaInstructionLimit } from './lua-limits.ts';
+import { setupLuaLoad } from './lua-load.ts';
 import { pushBeatorajaMainState } from './lua-main-state.ts';
 import { readFromWorkingDirectory, setupLuaPackage } from './lua-package.ts';
 import { printedValue } from './elements/convert.ts';
@@ -55,6 +58,7 @@ const {
   lua_close,
   lua_createtable,
   lua_getfield,
+  lua_getglobal,
   lua_gettop,
   lua_isinteger,
   lua_next,
@@ -80,6 +84,18 @@ const { luaL_dostring, luaL_error, luaL_loadbufferx, luaL_newstate, luaL_ref, lu
 const { luaL_openlibs } = lualib;
 
 export { BEATORAJA_LUA_NUMBER_UNSET, BEATORAJA_LUA_TIMER_OFF_VALUE } from './lua-values.ts';
+export type { BeatorajaLuaInput } from './lua-input.ts';
+
+/**
+ * How many instructions a skin may take to load, and one of its functions in a frame: some seconds and one second. The
+ * largest skins seen load in a few hundred thousand.
+ */
+const INSTRUCTIONS: BeatorajaLuaInstructions = { load: 100_000_000, call: 10_000_000 };
+
+export interface BeatorajaLuaInstructions {
+  readonly load: number;
+  readonly call: number;
+}
 
 export interface BeatorajaLuaOffsetValue {
   x: number;
@@ -124,6 +140,10 @@ export interface BeatorajaLuaRuntimeContext {
   maxComboBest?: () => number | undefined;
   playCount?: () => number | undefined;
   clearCount?: () => number | undefined;
+  /** The keyboard and the pointer in this frame, for `key_pressed`, `mouse_x` and their kind. */
+  input?: () => BeatorajaLuaInput | undefined;
+  /** Whether the player's input `index` is held (`input_pressed`): the keys of the play mode in order. */
+  inputPressed?: (index: number) => boolean;
   startPressed?: () => boolean;
   selectPressed?: () => boolean;
   /** The size `screen_width` / `screen_height` report. */
@@ -197,6 +217,8 @@ export interface BeatorajaLuaSkinConfig {
   offset?: number | Readonly<Record<string, Partial<BeatorajaLuaOffsetValue>>>;
   /** Selected option per `property[].name` → option `op` integer. */
   option?: Readonly<Record<string, number>>;
+  /** The player's value per `number[].name` (`skin_config.number`). */
+  number?: Readonly<Record<string, number>>;
   /** Selected file or folder per `filepath[].name`, as a path; `skin_config.file_path` lists its name alone. */
   file?: Readonly<Record<string, string>>;
 }
@@ -240,6 +262,12 @@ export interface EvaluateBeatorajaLuaSkinOptions {
    * `skin_config.get_path`.
    */
   resolveWildcard?: (path: string) => string | undefined;
+  /** The default of one of the skin's `number[]`, for `skin_config.number[name]` when `skinConfig` has no value of it. */
+  defaultNumber?: (name: string) => number | undefined;
+  /** How many instructions the skin may take; see {@link INSTRUCTIONS} for the default. */
+  instructions?: BeatorajaLuaInstructions;
+  /** Goes over what the skin returned while its Lua state still takes the scripts in it. */
+  readScripts?: (value: LuaValue, compile: BeatorajaLuaScriptCompiler) => LuaValue;
   /** Every path of the skin's bundle, for `main_state.file_list` and `file_exists`. */
   bundlePaths?: () => Iterable<string>;
   /**
@@ -276,6 +304,18 @@ export interface BeatorajaLuaEvaluationError {
   message: string;
 }
 
+/**
+ * How a script in the place of a property becomes a function: an `expression` gives a value, a `timer` is one that may
+ * also give the function to ask each time, and a `statement` is run for what it does.
+ */
+export type BeatorajaLuaScriptKind = 'expression' | 'timer' | 'statement';
+
+/** Makes a function of a script, or gives `undefined` for one that does not compile. */
+export type BeatorajaLuaScriptCompiler = (
+  kind: BeatorajaLuaScriptKind,
+  source: string,
+) => BeatorajaLuaFunctionValue | undefined;
+
 export type BeatorajaLuaEvaluationResult =
   | { ok: true; value: LuaValue }
   | { ok: false; error: BeatorajaLuaEvaluationError };
@@ -288,20 +328,53 @@ class LuaRuntimeOwner {
   readonly files: LuaVirtualFiles = createLuaVirtualFiles();
   readonly bundle: LuaBundleFiles | undefined;
   readonly L: lua_State;
+  private readonly limit: LuaInstructionLimit;
+  private readonly instructions: BeatorajaLuaInstructions;
 
-  constructor(L: lua_State, bundle: LuaBundleFiles | undefined) {
+  /** Call it after the libraries are open. */
+  constructor(L: lua_State, bundle: LuaBundleFiles | undefined, instructions: BeatorajaLuaInstructions) {
     this.L = L;
     this.bundle = bundle;
+    this.instructions = instructions;
+    this.limit = new LuaInstructionLimit(L);
   }
+
+  /** Calls what is on top of the stack to load the skin, and leaves one value or the error. */
+  load(): number {
+    return this.limit.run(this.instructions.load, () => lua_pcall(this.L, 0, 1, 0));
+  }
+
+  /** `SkinLuaAccessor.loadBooleanProperty(String)` and its kind. */
+  readonly compile: BeatorajaLuaScriptCompiler = (kind, source) => {
+    const { L } = this;
+    const top = lua_gettop(L);
+    const chunk = to_luastring(kind === 'statement' ? source : `return ${source}`);
+    let status = luaL_loadbufferx(L, chunk, chunk.length, chunk, to_luastring('t'));
+    if (status === LUA_OK && kind === 'timer') {
+      lua_pushvalue(L, -1);
+      status = this.limit.run(this.instructions.call, () => lua_pcall(L, 0, 1, 0));
+      // What is no function is the timer's value: the script itself is asked each time.
+      if (status === LUA_OK && lua_type(L, -1) !== LUA_TFUNCTION) lua_pop(L, 1);
+    }
+    const value = status === LUA_OK ? this.makeFunction(luaL_ref(L, LUA_REGISTRYINDEX)) : undefined;
+    // eslint-disable-next-line no-console
+    if (value === undefined) console.warn(`[beatoraja-lua] a script in the skin failed: ${lua_tojsstring(L, -1)}`);
+    lua_settop(L, top);
+    return value;
+  };
 
   makeFunction(ref: number): BeatorajaLuaFunctionValue {
     this.refs += 1;
     let disposed = false;
+    // A function that never ends would hold up every frame, so it is not called again.
+    let isEndless = false;
     return {
       kind: 'beatoraja-lua-function',
       evaluate: (context, args) => {
-        if (disposed || this.closed) return undefined;
-        return this.evaluateFunction(ref, context, args ?? []);
+        if (disposed || isEndless || this.closed) return undefined;
+        const value = this.limit.run(this.instructions.call, () => this.evaluateFunction(ref, context, args ?? []));
+        isEndless = this.limit.exceeded;
+        return value;
       },
       dispose: () => {
         if (disposed || this.closed) return;
@@ -378,7 +451,8 @@ export function evaluateBeatorajaLuaString(
   value: BeatorajaLuaFunctionValue,
   context?: BeatorajaLuaRuntimeContext,
 ): string | undefined {
-  return printedValue(value.evaluate(context));
+  const result = value.evaluate(context);
+  return result === null ? 'nil' : printedValue(result);
 }
 
 /**
@@ -387,35 +461,10 @@ export function evaluateBeatorajaLuaString(
  * call sites want to surface the error to the user as a load failure.
  */
 export function evaluateBeatorajaLuaSkin(options: EvaluateBeatorajaLuaSkinOptions): BeatorajaLuaEvaluationResult {
-  const L = luaL_newstate();
-  const dofileResolver = options.dofileResolver;
-  const owner = new LuaRuntimeOwner(L, {
-    root: options.skinBaseDir ?? '',
-    paths: options.bundlePaths ?? (() => []),
-    read: (path) => dofileResolver?.(path),
-  });
+  const owner = openLuaRuntime(options);
+  const { L } = owner;
   let retainedByReturnValue = false;
   try {
-    openSkinSandbox(L);
-    luaL_dostring(L, to_luastring(NUMBER_FORMAT_LUA_SOURCE));
-    setupSkinConfig(L, options);
-    setupDofile(L, dofileResolver);
-    setupCompatStubs(L, owner);
-    setupLuaPackage(L, {
-      baseDir: options.skinBaseDir ?? '',
-      modules: options.modules,
-      read: (path) => dofileResolver?.(path),
-      pushBuiltin: (state, name) => pushBuiltinLuaModule(state, name, owner, options.skinConfig !== undefined),
-    });
-
-    // Wire the host's runtime context (if any) so `main_state.option(...)` / `.number(...)` /
-    // etc. invoked at skin-load time see chart-aware values rather than the stub fallbacks.
-    // Theme code like ModernChic decide's `CUSTOM.NUM.diffRGB()` reads difficulty ops at the
-    // top level of `main()` to pre-compute per-difficulty colors — without a context the
-    // accessor returns `false`, the function falls through to `nil`, and downstream indexing
-    // (`RGB[1]`) crashes the entire eval.
-    owner.context = options.runtimeContext;
-
     const entryName = options.entryName ?? 'skin.luaskin';
     const loadStatus = luaL_loadbufferx(
       L,
@@ -428,17 +477,87 @@ export function evaluateBeatorajaLuaSkin(options: EvaluateBeatorajaLuaSkinOption
       return errorResultFromTop(L);
     }
 
-    const callStatus = lua_pcall(L, 0, 1, 0);
+    const callStatus = owner.load();
     if (callStatus !== LUA_OK) {
       return errorResultFromTop(L);
     }
 
-    const value = popLuaValue(L, owner);
+    const returned = popLuaValue(L, owner);
+    const value = options.readScripts?.(returned, owner.compile) ?? returned;
     retainedByReturnValue = owner.hasRetainedFunctions();
     return { ok: true, value };
   } finally {
     if (!retainedByReturnValue) owner.close();
   }
+}
+
+/** What the scripts of a JSON skin see: the functions of the modules a Lua skin requires, as globals. */
+const JSON_GLOBALS_LUA_SOURCE = `
+for _, name in ipairs({ "main_state", "timer_util", "event_util" }) do
+  for key, value in pairs(require(name)) do _G[key] = value end
+end
+`;
+
+/**
+ * Runs `read` with a compiler for the scripts of a JSON skin (`JSONSkinLoader`). The Lua state opens with the first
+ * script and stays open as long as one of its functions is kept.
+ */
+export function readBeatorajaJSONSkinScripts<T>(
+  options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' | 'entryName' | 'readScripts'>,
+  read: (compile: BeatorajaLuaScriptCompiler) => T,
+): T {
+  let owner: LuaRuntimeOwner | undefined;
+  const open = (): LuaRuntimeOwner => {
+    const opened = openLuaRuntime(options);
+    luaL_dostring(opened.L, to_luastring(JSON_GLOBALS_LUA_SOURCE));
+    return opened;
+  };
+  try {
+    return read((kind, source) => {
+      owner ??= open();
+      return owner.compile(kind, source);
+    });
+  } finally {
+    if (owner?.hasRetainedFunctions() === false) owner.close();
+  }
+}
+
+/** A Lua state with the sandbox, the skin's options and the host's context in place, before any of the skin ran. */
+function openLuaRuntime(options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry' | 'entryName'>): LuaRuntimeOwner {
+  const L = luaL_newstate();
+  const dofileResolver = options.dofileResolver;
+  openSkinSandbox(L);
+  const owner = new LuaRuntimeOwner(
+    L,
+    {
+      root: options.skinBaseDir ?? '',
+      paths: options.bundlePaths ?? (() => []),
+      read: (path) => dofileResolver?.(path),
+    },
+    options.instructions ?? INSTRUCTIONS,
+  );
+  luaL_dostring(L, to_luastring(NUMBER_FORMAT_LUA_SOURCE));
+  setupSkinConfig(L, options);
+  setupDofile(L, dofileResolver);
+  setupLuaLoad(L, (path) =>
+    dofileResolver === undefined ? undefined : readFromWorkingDirectory(dofileResolver, normalizePath(path)),
+  );
+  setupCompatStubs(L, owner);
+  setupLuaPackage(L, {
+    baseDir: options.skinBaseDir ?? '',
+    modules: options.modules,
+    read: (path) => dofileResolver?.(path),
+    pushBuiltin: (state, name) => pushBuiltinLuaModule(state, name, owner, options.skinConfig !== undefined),
+  });
+
+  // Wire the host's runtime context (if any) so `main_state.option(...)` / `.number(...)` /
+  // etc. invoked at skin-load time see chart-aware values rather than the stub fallbacks.
+  // Theme code like ModernChic decide's `CUSTOM.NUM.diffRGB()` reads difficulty ops at the
+  // top level of `main()` to pre-compute per-difficulty colors — without a context the
+  // accessor returns `false`, the function falls through to `nil`, and downstream indexing
+  // (`RGB[1]`) crashes the entire eval.
+  owner.context = options.runtimeContext;
+  return owner;
 }
 
 function openSkinSandbox(L: lua_State): void {
@@ -448,25 +567,27 @@ function openSkinSandbox(L: lua_State): void {
   // open-time because `fengari-web` doesn't expose individual `luaopen_*` symbols.)
   luaL_openlibs(L);
 
-  // Strip libraries the skin author has no legitimate reason to touch.
+  // Strip what reaches out of the sandbox; stand-ins take the place of most of it.
   for (const removed of [
     'package',
     'io',
     'os',
     'debug',
-    'coroutine',
     // `lua-package.ts` puts its own `package` and `require` in place once the other globals stand.
     'require',
     'dofile',
     'loadfile',
     'load',
-    'loadstring',
-    'collectgarbage',
   ]) {
     lua_pushnil(L);
     lua_setglobal(L, to_luastring(removed));
   }
   setupLuaBase(L);
+  // All beatoraja leaves of `debug` (`LegacySkinLuaApi`).
+  lua_createtable(L, 0, 1);
+  lua_getglobal(L, to_luastring('getmetatable'));
+  lua_setfield(L, -2, to_luastring('getmetatable'));
+  lua_setglobal(L, to_luastring('debug'));
 }
 
 /** Execute a bundled Lua file on every call, preserving all return values like LuaJ's BaseLib.dofile. */
@@ -585,9 +706,10 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   lua_setglobal(L, to_luastring('io'));
 
   // ── `luajava` ───────────────────────────────────────────────────────────────────
-  // No Java class is reachable. `java.io.File` is a view of the skin's own files (`lua-java-file.ts`); any other class
-  // gives an empty table, whose missing methods raise as an optional feature's `pcall` expects. It is a global and a
-  // module, as in beatoraja (`lua-package.ts` lists it in `package.loaded`).
+  // No Java class is reachable. `java.io.File` is a view of the skin's own files (`lua-java-file.ts`) and libGDX's `Gdx`
+  // and `Input` read the frame's input (`lua-input.ts`); any other class gives an empty table, whose missing methods
+  // raise as an optional feature's `pcall` expects. It is a global and a module, as in beatoraja (`lua-package.ts` lists
+  // it in `package.loaded`).
   pushLuajavaStub(L, owner);
   lua_setglobal(L, to_luastring('luajava'));
 }
@@ -606,6 +728,7 @@ function pushLuajavaStub(L: lua_State, owner: LuaRuntimeOwner): void {
   lua_createtable(L, 0, 3);
   pushClosureField(L, 'bindClass', (state) => {
     const className = stringAt(state, 1);
+    if (pushGdxClass(state, className, owner)) return 1;
     lua_createtable(state, 0, 1);
     lua_pushstring(state, to_luastring(className));
     lua_setfield(state, -2, to_luastring(JAVA_CLASS_NAME_FIELD));
@@ -745,7 +868,7 @@ function runLuaSource(L: lua_State, name: string, source: string): void {
   lua_call(L, 0, 1);
 }
 
-function setupSkinConfig(L: lua_State, options: EvaluateBeatorajaLuaSkinOptions): void {
+function setupSkinConfig(L: lua_State, options: Omit<EvaluateBeatorajaLuaSkinOptions, 'entry'>): void {
   const config = options.skinConfig;
   const skinBaseDir = options.skinBaseDir ?? '';
   if (config === undefined) {
@@ -782,8 +905,7 @@ function setupSkinConfig(L: lua_State, options: EvaluateBeatorajaLuaSkinOptions)
   // The ops of the picked options as a list.
   pushJSValueAsLua(L, Object.values(config.option ?? {}));
   lua_setfield(L, -2, to_luastring('enabled_options'));
-  // Custom numbers (beatoraja 0.9) are not offered yet, so none has a value.
-  pushJSValueAsLua(L, {});
+  pushNumberTable(L, config.number, options.defaultNumber);
   lua_setfield(L, -2, to_luastring('number'));
 
   // offset table with __index → default-zero record.
@@ -849,6 +971,27 @@ function pushOffsetTable(L: lua_State, populated: BeatorajaLuaSkinConfig['offset
   lua_createtable(L, 0, 1);
   const indexFn: LuaCFunction = (state) => {
     pushJSValueAsLua(state, { x: 0, y: 0, w: 0, h: 0, r: 0, a: 0 });
+    return 1;
+  };
+  lua_pushjsfunction(L, indexFn);
+  lua_setfield(L, -2, to_luastring('__index'));
+  lua_setmetatable(L, -2);
+}
+
+/** Pushes `skin_config.number`: the player's numbers by name, and the skin's default of one without a value. */
+function pushNumberTable(
+  L: lua_State,
+  values: BeatorajaLuaSkinConfig['number'],
+  defaultNumber: EvaluateBeatorajaLuaSkinOptions['defaultNumber'],
+): void {
+  pushJSValueAsLua(L, values ?? {});
+  if (defaultNumber === undefined) return;
+  lua_createtable(L, 0, 1);
+  const indexFn: LuaCFunction = (state) => {
+    pushJSValueAsLua(
+      state,
+      lua_type(state, 2) === LUA_TSTRING ? (defaultNumber(lua_tojsstring(state, 2)) ?? null) : null,
+    );
     return 1;
   };
   lua_pushjsfunction(L, indexFn);

@@ -201,6 +201,45 @@ export function listLR2PatternFiles(
   return [];
 }
 
+/**
+ * What a `#CUSTOMFILE` pattern that ends with its `*` offers: the files and the folders of the folder it names, in name
+ * order, each file under its whole name.
+ */
+export function listLR2PatternFolder(
+  files: ReadonlyMap<string, unknown>,
+  pattern: string,
+): { readonly path: string; readonly value: string }[] {
+  const normalized = normalizeLR2Path(pattern);
+  for (let suffix = normalized; suffix.includes('/'); suffix = suffix.slice(suffix.indexOf('/') + 1)) {
+    const escaped = suffix.slice(0, -1).replace(/[.+?^${}()|[\]\\*]/gu, '\\$&');
+    const expression = new RegExp(`^((?:.*/)?${escaped}([^/]+))(/|$)`, 'iu');
+    const matches = new Map<string, { path: string; value: string }>();
+    for (const key of files.keys()) {
+      const match = expression.exec(key);
+      if (match === null || (match[3] === '' && key.toLowerCase().endsWith('.txt'))) continue;
+      matches.set(match[1]!.toLowerCase(), { path: match[1]!, value: match[2]! });
+    }
+    if (matches.size > 0) {
+      return [...matches.values()].sort((a, b) => (a.path.toLowerCase() < b.path.toLowerCase() ? -1 : 1));
+    }
+  }
+  return [];
+}
+
+/**
+ * The skin's `#HELPFILE` text number `index` (0-9), or `undefined` when it has none or the file is missing. It is found
+ * by its folder and name, as a theme often comes without the `LR2files` folder around it.
+ */
+export function readLR2HelpFile(
+  skin: Pick<LR2Skin, 'files' | 'helpFiles'>,
+  index: number,
+): { readonly name: string; readonly bytes: Uint8Array } | undefined {
+  const path = normalizeLR2Path(skin.helpFiles[index] ?? '');
+  const match = findPathSuffixMatch(getBasenameBucket(skin.files, basename(path).toLowerCase()) ?? [], path);
+  const bytes = match && asLoadedBytes(skin.files.get(match.originalKey));
+  return bytes && { name: basename(match.originalKey), bytes };
+}
+
 export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array | undefined {
   const normalized = normalizeLR2Path(rawPath);
   const candidates = [normalized, basename(normalized)];

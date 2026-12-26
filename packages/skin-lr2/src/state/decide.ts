@@ -2,13 +2,13 @@ import type { LibraryChart } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP, LR2_TIMER } from '../ids/index.ts';
 import { isLR2CatalogGap, lr2UnansweredNumber } from './chart-facts.ts';
 import { resolveLR2KeyModeOp } from './chart.ts';
-import { resolveLR2OptionSlider } from './options.ts';
 import { isLR2HostNumber, lr2ClockNumber, type LR2Clock, type LR2SceneState } from './scene-state.ts';
 import {
   resolveLR2SongSceneBargraph,
   resolveLR2SongSceneButton,
   resolveLR2SongSceneNumber,
   resolveLR2SongSceneOps,
+  resolveLR2SongSceneSlider,
   resolveLR2SongSceneText,
   type LR2SongSceneInput,
 } from './song-scene.ts';
@@ -54,7 +54,7 @@ export function resolveLR2DecideState(input: LR2DecideInput): LR2DecideState {
       return resolveLR2SongSceneNumber(num, chart, input) ?? lr2UnansweredNumber(num);
     },
     text: (st) => resolveLR2SongSceneText(st, chart, input, undefined, resolveLR2KeyModeOp(chart)),
-    slider: (type) => resolveLR2OptionSlider(type, input.options ?? {}),
+    slider: (type) => resolveLR2SongSceneSlider(type, input),
     bargraph: (type) => resolveLR2SongSceneBargraph(type, chart, input),
     button: (type) => resolveLR2SongSceneButton(type, input),
   };

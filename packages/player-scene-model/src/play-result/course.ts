@@ -1,3 +1,4 @@
+import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { CourseRunStageExtras } from '@be-music/player-engine/course';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import { resolveLR2MoneyScore, resolvePlugoutScore } from '@be-music/player-engine/ruleset';
@@ -16,6 +17,8 @@ export interface CourseStageHistory extends CourseRunStageExtras {
   playSeconds?: number;
   /** The scroll modifier the stage ran with (its result's `scrollModifier`), when it had one. */
   scrollModifier?: ScrollModifier;
+  /** The SCROLL values that modifier drew (its result's `scrollModifierTimeline`). */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The options the stage ran with (its result's `playOptions`), when known. */
   playOptions?: PlayOptions;
 }
@@ -27,7 +30,8 @@ export const EMPTY_COURSE_STAGE_HISTORY: CourseStageHistory = { gaugeHistory: []
  * Every stage's graphs joined into one over the whole course, as beatoraja's course result draws its graphs
  * (`CourseResult.create`): each stage takes a share of the width by its `weights` (its length), the EX score runs on
  * from the stages before it, and a stage the run never reached reads a gauge of 0 (beatoraja fills it with zeros) with
- * the EX score where the run left it.
+ * the EX score where the run left it. The scroll modifier is the last stage's: beatoraja's course result still holds that
+ * stage's chart, whose BPM graph it draws.
  */
 export function joinCourseStageHistories(
   stages: readonly CourseStageHistory[],
@@ -57,7 +61,32 @@ export function joinCourseStageHistories(
     }
     start += width;
   });
-  return { gaugeHistory, scoreHistory };
+  return { gaugeHistory, scoreHistory, ...scrollOf(stages.at(-1)) };
+}
+
+function scrollOf(
+  history: CourseStageHistory | undefined,
+): Pick<CourseStageHistory, 'scrollModifier' | 'scrollModifierTimeline'> {
+  const { scrollModifier, scrollModifierTimeline } = history ?? {};
+  return {
+    ...(scrollModifier !== undefined ? { scrollModifier } : {}),
+    ...(scrollModifierTimeline !== undefined ? { scrollModifierTimeline } : {}),
+  };
+}
+
+/**
+ * The score a course run's result shows, on the scale its stages' results use under the ruleset: LR2's money score over
+ * the course's notes, plugout's 100000-point score, else the EX score.
+ */
+export function resolveCourseRunScore(
+  result: Pick<ReplayCourseResult, 'judge' | 'noteCount' | 'exScore'>,
+  judgeRuleset: string,
+): number {
+  const { judge, noteCount } = result;
+  if (judgeRuleset === 'lr2') {
+    return resolveLR2MoneyScore({ total: noteCount, perfect: judge.pgreat, great: judge.great, good: judge.good });
+  }
+  return judgeRuleset === 'plugout' ? resolvePlugoutScore(judge, noteCount) : result.exScore;
 }
 
 /**
@@ -97,18 +126,6 @@ export function playResultFromCourseRun(
           : result.ruleset.startsWith('plugout')
             ? 'plugout'
             : 'lr2';
-  // The score a stage's result shows under the ruleset: LR2's money score, plugout's 100000-point score, else EX score.
-  const score =
-    judgeRuleset === 'lr2'
-      ? resolveLR2MoneyScore({
-          total: result.noteCount,
-          perfect: result.judge.pgreat,
-          great: result.judge.great,
-          good: result.judge.good,
-        })
-      : judgeRuleset === 'plugout'
-        ? resolvePlugoutScore(result.judge, result.noteCount)
-        : result.exScore;
   return {
     ...(options.practice === true ? { practice: true } : {}),
     ...(options.fromReplay === true ? { fromReplay: true } : {}),
@@ -123,7 +140,7 @@ export function playResultFromCourseRun(
       poor: result.judge.poor,
       emptyPoor: result.judge.emptyPoor,
       exScore: result.exScore,
-      score,
+      score: resolveCourseRunScore(result, judgeRuleset),
     },
     maxCombo: result.maxCombo,
     gauge: result.gauge.final,
@@ -138,7 +155,7 @@ export function playResultFromCourseRun(
     },
     gaugeHistory: [...history.gaugeHistory],
     scoreHistory: [...history.scoreHistory],
-    ...(history.scrollModifier !== undefined ? { scrollModifier: history.scrollModifier } : {}),
+    ...scrollOf(history),
     ...(history.playOptions !== undefined ? { playOptions: history.playOptions } : {}),
     lamp: result.lamp,
     gaugeType: result.gauge.type,

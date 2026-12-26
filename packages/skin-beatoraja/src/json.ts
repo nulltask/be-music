@@ -3,7 +3,7 @@
 // beatoraja reads `.json` skins with libGDX's permissive reader, so skins in the wild carry comments, trailing and
 // missing commas, and sometimes unquoted keys. We rewrite those to strict JSON before handing the text to `JSON.parse`.
 
-import { normalizeBeatorajaSkinCustomOffsets } from './types.ts';
+import { normalizeBeatorajaSkinCustomNumbers, normalizeBeatorajaSkinCustomOffsets } from './types.ts';
 import type { BeatorajaSkin, BeatorajaSkinHeader } from './types.ts';
 
 /**
@@ -11,15 +11,28 @@ import type { BeatorajaSkin, BeatorajaSkinHeader } from './types.ts';
  * load-failure surface (consistent with the Lua evaluator's Result-typed error).
  */
 export function parseBeatorajaSkinJSON(source: Uint8Array | string): BeatorajaSkin {
+  return parseLoose(source, skinObject);
+}
+
+/** Parses a file a JSON skin includes: a list of entries or one object, as loosely written as the skin itself. */
+export function parseBeatorajaIncludedJSON(source: Uint8Array | string): unknown {
+  return parseLoose(source, (value) => {
+    if (typeof value !== 'object' || value === null) throw new Error('not a JSON object or array');
+    return value;
+  });
+}
+
+/** Parses JSON written for libGDX's reader. `check` refuses what bare words alone can make of any text file. */
+function parseLoose<T>(source: Uint8Array | string, check: (value: unknown) => T): T {
   const text = typeof source === 'string' ? source : new TextDecoder('utf-8').decode(source);
   const sanitized = relaxBeatorajaJSON(text);
   try {
-    return skinObject(JSON.parse(sanitized));
+    return check(JSON.parse(sanitized));
   } catch (error) {
     // Bare keys and values are rare, so only a skin that failed pays for the second rewrite. A skin that is really
     // broken keeps the first error, whose position is closer to the author's text.
     try {
-      return skinObject(JSON.parse(quoteBareTokens(sanitized)));
+      return check(JSON.parse(quoteBareTokens(sanitized)));
     } catch {
       throw error;
     }
@@ -55,6 +68,7 @@ export function headerFromBeatorajaSkinJSON(skin: BeatorajaSkin): BeatorajaSkinH
   return {
     ...header,
     offset: normalizeBeatorajaSkinCustomOffsets((header as Readonly<Record<string, unknown>>).offset, skin.type),
+    number: normalizeBeatorajaSkinCustomNumbers((header as Readonly<Record<string, unknown>>).number),
   } as BeatorajaSkinHeader;
 }
 

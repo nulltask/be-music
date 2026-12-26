@@ -55,4 +55,32 @@ describe('loadBeatorajaFonts', () => {
     cache.dispose();
     expect(fontSet.delete).toHaveBeenCalledTimes(1);
   });
+
+  it('tries the vector fonts of a fallback after the font itself', async () => {
+    const fonts = { add: vi.fn(), delete: vi.fn() };
+    vi.stubGlobal('FontFace', FakeFontFace);
+    vi.stubGlobal('document', { fonts });
+    const bytes = new Uint8Array([0, 1, 2, 3]);
+    const fallback = ['b.otf', 'c.fnt', 'missing.ttf'].map((path) => ({ path, type: 0 as const }));
+    const cache = await loadBeatorajaFonts({
+      files: new Map([
+        ['skin/a.ttf', bytes],
+        ['skin/b.otf', bytes],
+        ['skin/c.fnt', bytes],
+      ]),
+      entryPath: 'skin/select.json',
+      fonts: [
+        { id: 1, path: 'a.ttf', fallback },
+        { id: 2, path: 'a.ttf', fallback },
+      ],
+    });
+    const [own, other] = cache.values();
+    // A `.fnt` font is no fallback of a vector font, and both share the one that is.
+    expect(own!.fallbackFamilies).toHaveLength(1);
+    expect(other!.fallbackFamilies).toEqual(own!.fallbackFamilies);
+    expect(cache.family(1)).toBe(`'${own!.family}', '${own!.fallbackFamilies[0]}', sans-serif`);
+    expect(fonts.add).toHaveBeenCalledTimes(3);
+    cache.dispose();
+    expect(fonts.delete).toHaveBeenCalledTimes(3);
+  });
 });

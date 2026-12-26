@@ -1,3 +1,5 @@
+import { resolveReplayRecordPolicy } from '@be-music/player-engine/records';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_NUM, LR2_OP } from '../ids/index.ts';
@@ -50,6 +52,47 @@ describe('lr2RecordAfter', () => {
       judgments: { perfect: 70 },
     });
     expect(save(140, BEFORE)).toMatchObject({ exScore: 150, missCount: 10, playCount: 4, score: 99_999, judgments });
+  });
+});
+
+describe('lr2RecordAfter under a record policy', () => {
+  const play = { lamp: 'HARD' as const, exScore: 160, maxCombo: 60, lr2ClearOptions: 1 << 24 };
+  const policyOf = (option: object) =>
+    resolveReplayRecordPolicy({
+      chart: { notes: [] },
+      play: { mode: 'manual', gauge: 'GROOVE', ...option },
+    } as unknown as BeMusicReplay);
+
+  it('moves no score for an assisted play, only its lamp, counts and options', () => {
+    const after = lr2RecordAfter(BEFORE, play, played(160), policyOf({ autoScratch: true }));
+    expect(after).toEqual({
+      ...BEFORE,
+      judgments: { ...judgments, emptyPoor: 0 },
+      playCount: 4,
+      clearCount: 1,
+      lr2ClearOptions: 1 << 24,
+    });
+  });
+
+  it('adds to the counts alone for a play with a lamp of its own', () => {
+    const policy = policyOf({ battleMode: 'D-BATTLE' });
+    expect(lr2RecordAfter(BEFORE, play, played(160), policy)).toMatchObject({
+      lamp: 'HARD',
+      exScore: 150,
+      playCount: 4,
+    });
+    expect(lr2RecordAfter(undefined, play, played(160), policy)).toEqual({
+      lamp: 'NO_PLAY',
+      playCount: 1,
+      clearCount: 1,
+      lr2ClearOptions: 0,
+    });
+  });
+
+  it('leaves the record of a play saved nowhere as it was', () => {
+    const policy = { ...policyOf({}), keepsRecord: false };
+    expect(lr2RecordAfter(BEFORE, play, played(160), policy)).toBe(BEFORE);
+    expect(lr2RecordAfter(undefined, play, played(160), policy)).toBeUndefined();
   });
 });
 

@@ -152,6 +152,10 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
   const deps = {
     router,
     controls: () => ({}),
+    sceneSettings: {
+      volumes: { read: () => ({ master: 1, key: 1, bgm: 1 }), set: vi.fn() },
+      savesScore: vi.fn<DecideRouteDeps['sceneSettings']['savesScore']>(() => true),
+    },
     selectRoute,
     elements: { shell } as Pick<PlayAppElements, 'shell'>,
     library: {
@@ -229,6 +233,14 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     // A chart's decide screen starts a run of its own.
     expect(h.onInterrupt).toHaveBeenCalledOnce();
     expect(h.deps.setStatus).not.toHaveBeenCalled();
+  });
+
+  test('the screen takes the player’s volumes and says whether the play may better the record', async () => {
+    const h = await harness();
+    vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
+    await h.route.showDecide(chartEntry('a'), { practice: true });
+    expect(h.decides[0]!.options).toMatchObject({ volumes: h.deps.sceneSettings.volumes, savesScore: false });
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenCalledWith({ practice: true });
   });
 
   test('the Options dialog’s auto play goes on the screen when the start set none', async () => {

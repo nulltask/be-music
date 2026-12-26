@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { loadLR2SkinFromSourceFiles } from './skin.ts';
+import { loadLR2SkinFromSourceFiles, readLR2SkinForState } from './skin.ts';
 
 function loadSkin(directive: string, width = 1920, height = 1080) {
   return loadLR2SkinFromSourceFiles(
@@ -66,5 +66,49 @@ describe('LR2 CSV resolution declarations', () => {
 
   it('does not erase an earlier valid declaration after an invalid one', () => {
     expect(loadSkin('#RESOLUTION,1\n#RESOLUTION,-1')).toMatchObject({ width: 1280, height: 720 });
+  });
+
+  it.each([
+    ['1920,1080', 1920, 1080],
+    ['1280,720', 1280, 720],
+    ['320,1080', 640, 1080],
+    ['1920,-1', 1920, 480],
+  ])('takes the screen size of an #INFORMATION row: %s', (size, width, height) => {
+    expect(loadSkin(`#INFORMATION,0,Sized,Be-Music,,0,${size}`, 640, 480)).toMatchObject({ width, height });
+  });
+
+  it.each(['', '1280', '1280,', '0,720', 'nope,720'])('ignores an incomplete #INFORMATION size: %s', (size) => {
+    expect(loadSkin(`#INFORMATION,0,Sized,Be-Music,,0,${size}`)).toMatchObject({ width: 1920, height: 1080 });
+  });
+
+  it('lets a #RESOLUTION row after the #INFORMATION row decide', () => {
+    const directives = '#INFORMATION,0,Sized,Be-Music,,0,1920,1080\n#RESOLUTION,1';
+    expect(loadSkin(directives)).toMatchObject({ width: 1280, height: 720 });
+  });
+});
+
+describe('the canvas of a skin read again for a state', () => {
+  const load = (...rows: string[]) =>
+    loadLR2SkinFromSourceFiles(
+      new Map([['theme/play.lr2skin', new TextEncoder().encode(['#INFORMATION,0,HD,Be-Music', ...rows].join('\n'))]]),
+      { parseOps: [32] },
+    )!;
+  const panel = (w: number, h: number) => [
+    '#SRC_IMAGE,0,0,0,0,100,100,1,1,0,0',
+    `#DST_IMAGE,0,0,0,0,${w},${h},0,255,255,255,255`,
+  ];
+
+  it('stays the one the skin was loaded with, though the state shows only small elements', () => {
+    const skin = load('#IMAGE,a.png', '#IF,32', ...panel(1280, 720), '#ELSE', ...panel(300, 200), '#ENDIF');
+    expect(skin).toMatchObject({ width: 1280, height: 720 });
+    const read = readLR2SkinForState(skin, new Set());
+    expect(read).not.toBe(skin);
+    expect(read.images[0]?.destination).toMatchObject({ w: 300, h: 200 });
+    expect(read).toMatchObject({ width: 1280, height: 720 });
+  });
+
+  it('follows a #RESOLUTION row the state reads', () => {
+    const skin = load('#IMAGE,a.png', '#IF,32', ...panel(1280, 720), '#ELSE', '#RESOLUTION,2', '#ENDIF');
+    expect(readLR2SkinForState(skin, new Set())).toMatchObject({ width: 1920, height: 1080 });
   });
 });

@@ -23,6 +23,7 @@ import {
  * the play from the skin's timing ({@link resolveLR2PlayTiming}) and handles its input.
  */
 
+import { OFFSET_ALL } from '@be-music/skin-beatoraja';
 import type { LR2JudgeRegion, LR2Skin } from '@be-music/skin-lr2';
 import { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic, loadedLR2Skin } from '@be-music/skin-lr2';
 import {
@@ -33,7 +34,7 @@ import {
   type LR2PlayFrame,
 } from '@be-music/skin-lr2/state';
 import { gaugePickType, type GaugeType } from '@be-music/player-engine/ruleset';
-import type { CourseView, PlayOptions, PlaySide } from '@be-music/player-scene-model';
+import type { CourseView, PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
 import { loadAssetBytes, resolveChartImageAsset } from '../../collection/collection.ts';
@@ -50,7 +51,12 @@ import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { LR2TextureRetainer } from './texture-retainer.ts';
 import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
-import { collectPlaySkinTexturePaths, LR2_SOLID_TEXTURES } from '../../skin/lr2/scene-textures.ts';
+import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import {
+  collectPlaySkinTexturePaths,
+  listPlaySkinTextures,
+  LR2_SOLID_TEXTURES,
+} from '../../skin/lr2/scene-textures.ts';
 import { loadSkinAssetTexture, loadTextureFromBytes } from '../../skin/lr2/textures.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
 import { PlayLayers } from '../shared/play-layers.ts';
@@ -71,6 +77,7 @@ import {
   collectLR2BGATargets,
   drawLR2FallbackJudge,
   drawLR2PlaySkin,
+  resolveBeatorajaDialectNoteCell,
   resolveLR2LaneRect,
   resolveLR2MeasureLines,
   resolveLR2NoteCell,
@@ -83,8 +90,10 @@ import type { LR2JudgeRegionState } from './judge-regions.ts';
 import { LR2PlayText } from './play-text.ts';
 import { LR2PlayTimers, type LR2PlayTimerPlayer } from './play-timers.ts';
 import { LR2DialectCharts } from './dialect-charts.ts';
+import { moveByAllOffset, resolveBeatorajaLaneHeight } from './dialect-geometry.ts';
+import { listLR2OwnCovers, LR2DialectPlay } from './dialect-play.ts';
 import { PlayIds, withBeatorajaIds } from './dialect-state.ts';
-import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import { LR2FrameRate, lr2ChartFactsOf, lr2ClockNow } from './scene-inputs.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
 import { LR2Turntable } from './play-turntable.ts';
 import { readLoadScreenImagePaths } from '../../chart/load-screen-images.ts';
@@ -101,16 +110,19 @@ const NOTE_OVERSCAN = 48;
  * The play skin's timing (`docs/LR2SkinHelp.md`): loading ends `#LOADSTART + #LOADEND` after the scene starts (READY,
  * timer 40), and the chart starts `#PLAYSTART` after that (timer 41), so `#PLAYSTART` is the gap between READY and the
  * chart, not the whole intro (the LR2 default 7-keys skin: about 3 s before the notes, as its title fades). `#FADEOUT`
- * and `#CLOSE` time the ending: the fade-out, then the hold before the next screen.
+ * and `#CLOSE` time the ending: the fade-out, then the hold before the next screen. A skin of beatoraja's dialect may
+ * give a `#FINISHMARGIN`: the play then ends as beatoraja's does, 5 s after its last note and that long again.
  */
-export function resolveLR2PlayTiming(skin: Pick<LR2Skin, 'timing'>): PlayViewTiming {
+export function resolveLR2PlayTiming(skin: Pick<LR2Skin, 'timing' | 'dialectElements'>): PlayViewTiming {
   const timing = skin.timing;
+  const finishMargin = skin.dialectElements?.finishMargin;
   const loadEndOffsetMs = Math.max(0, timing.loadStart ?? 0) + Math.max(0, timing.loadEnd ?? 0);
   return {
     loadEndOffsetMs,
     playStartOffsetMs: loadEndOffsetMs + Math.max(0, timing.playStart ?? 0),
     fadeOutMs: Math.max(0, timing.fadeOut ?? 0),
     closeMs: Math.max(0, timing.close ?? 0),
+    ...(finishMargin !== undefined ? { musicEndDelayMs: 5000, finishMarginMs: Math.max(0, finishMargin) } : {}),
   };
 }
 
@@ -173,6 +185,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** The skin's images by path, and the chart's images under LR2's special paths; destroyed with the view. */
   public readonly textures: Map<string, Texture> = new Map();
   private fontSheets: Texture[] = [];
+  private fonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
   /** Where this view's textures go when the play switches family, so the same bytes are not decoded again. */
   private textureRetainer: LR2TextureRetainer | undefined;
   /** The frame's LR2 state (`resolveLR2PlayState`). */
@@ -180,10 +193,11 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** beatoraja's ids, for a skin of its LR2 dialect. */
   private beatorajaIds: PlayIds | undefined;
   public dialectCharts: LR2DialectCharts | undefined;
+  public dialect: LR2DialectPlay | undefined;
   /** What stays the same for the play: the LR2 state's setup. */
   private lr2Setup: LR2PlaySetup | undefined;
   /** The frame's facts the setup was made of; it is made again when one changes. */
-  private setupSource: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName'> | undefined;
+  private setupSource: Pick<PlayFrame, 'playOptions' | 'chartFacts' | 'playerName' | 'volumes'> | undefined;
   /** Whether the chart has loaded (LR2 op 81; op 80 before): off from the scene start until READY. */
   private loaded = true;
   /** The stage a stitched NONSTOP play shows. */
@@ -209,24 +223,47 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.backLayer.label = 'gameplay/skin-back';
     this.backLayer.eventMode = 'none';
     const skin = kit.skin;
+    const isDialect = skin.dialect === 'beatoraja';
     this.overlay.scale.set(skin.height / DESIGN_HEIGHT);
     this.playfieldSkin = {
       stage: { width: skin.width, height: skin.height },
       pixelsPerBeat: PIXELS_PER_BEAT * (skin.height / DESIGN_HEIGHT),
       ownsLanes: true,
       laneRect: (channel, stage) => resolveLR2LaneRect(skin, this.laneIndex(channel), stage),
-      noteCell: (kind, channel, look) => resolveLR2NoteCell(this, kind, this.laneIndex(channel), look),
+      noteCell: isDialect
+        ? (kind, channel, look) => resolveBeatorajaDialectNoteCell(this, kind, this.laneIndex(channel), look)
+        : (kind, channel, look) => resolveLR2NoteCell(this, kind, this.laneIndex(channel), look),
       measureLines: () => resolveLR2MeasureLines(this),
       bgaTargets: (out) => collectLR2BGATargets(this, out),
       bombCell: () => undefined,
       bombDurationMs: (channel) => this.timers.bombDurationMs(channel),
       keyOnFadeMs: (channel) => this.timers.keyOnFadeMs(channel),
+      ...(isDialect ? this.dialectPlayfield(skin) : {}),
     };
     this.chrome = {
       draw: (width, height) => drawLR2PlaySkin(this, width, height),
       // The judge as text if the skin has none.
       drawText: (seconds) => drawLR2FallbackJudge(this, seconds),
       bombRetired: (channel) => this.timers.bombRetired(channel),
+    };
+  }
+
+  /** How a skin of beatoraja's dialect answers the playfield besides. */
+  private dialectPlayfield(skin: LR2Skin): Pick<PlayfieldSkin, 'guideLines' | 'ownCovers' | 'missedNotes'> {
+    const ids = (): PlayIds | undefined => this.beatorajaIds;
+    this.dialect = new LR2DialectPlay(skin, this.play, {
+      coverOffset: (id) => ids()?.coverOffset(id),
+      get frame() {
+        return ids()?.frame;
+      },
+    });
+    const missedNotes = this.dialect.missedNotes((channel) =>
+      resolveBeatorajaDialectNoteCell(this, 'note', this.laneIndex(channel), undefined, true),
+    );
+    return {
+      guideLines: (kind) => this.dialect?.guideLines(this, kind),
+      ownCovers: listLR2OwnCovers(skin),
+      ...(missedNotes !== undefined ? { missedNotes } : {}),
     };
   }
 
@@ -255,8 +292,17 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     return 'standard';
   }
 
-  /** The lanes start at the stage's top edge, so notes scroll in from off the stage. */
+  /** beatoraja's dialect has LIFT; LR2 has none. */
+  get drawsLift(): boolean {
+    return this.skin.dialect === 'beatoraja';
+  }
+
+  /**
+   * The lanes start at the stage's top edge, so notes scroll in from off the stage. On a skin of beatoraja's dialect a
+   * note comes in as its bottom edge reaches the lane.
+   */
   get noteOverscan(): number {
+    if (this.skin.dialect === 'beatoraja') return 0;
     return NOTE_OVERSCAN * (this.skin.height / DESIGN_HEIGHT);
   }
 
@@ -315,9 +361,18 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     // Each chart starts the disc at angle 0, spinning at the baseline (an F5 mid-spin would otherwise carry it over).
     this.turntable.reset();
     this.initializeSetup();
-    await Promise.all([this.loadSkin(), this.loadFonts()]);
+    await Promise.all([
+      this.loadSkin(),
+      this.loadFonts(),
+      this.dialect?.load(
+        () => this.isGone(),
+        (durationsMs) => this.beatorajaIds?.setCharacterMotions(durationsMs),
+      ),
+    ]);
     if (this.isGone()) return;
-    await this.uploadTextures([...this.textures.values(), ...this.fontSheets], () => this.isGone());
+    const textures = listPlaySkinTextures(this.skin, this.textures, this.fonts);
+    for (const texture of this.dialect?.textures() ?? []) textures.add(texture);
+    await this.uploadTextures(textures, () => this.isGone());
   }
 
   public attach(host: PixiSceneHost, emit: IntentSink<PlayIntent>): void {
@@ -347,6 +402,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.timers.follow(this.timerPlayers(), this.play.playClock());
       this.refreshSetup(frame);
       this.refreshState(frame);
+      this.dialect?.follow(this.play, frame.seconds);
       // The disc's angle this frame, before it draws.
       this.turntable.update(this.play.playClock(), {
         introPlaying: this.play.isIntroPlaying(),
@@ -357,6 +413,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       // Nothing an LR2 skin draws reacts to the audio: the frame's analysis is left unread (and unrun).
       render(this, frame.seconds, undefined),
     );
+    this.applyAllOffset();
     const overlayLanes = Array.from(this.play.laneX, ([channel, lane]) => ({
       ...lane,
       side: resolvePlayLaneSide(this.play, channel),
@@ -423,6 +480,20 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     if (report) log.debug('perf', report);
   }
 
+  /** Moves and scales the whole skin by the player's All offset, on a skin of beatoraja's dialect. */
+  private applyAllOffset(): void {
+    const offset = this.dialect?.offsetOf(OFFSET_ALL);
+    if (offset === undefined) return;
+    const { position, scale } = this.designRoot;
+    const place = moveByAllOffset(
+      { x: position.x, y: position.y, scaleX: scale.x, scaleY: scale.y },
+      this.playfieldSkin.stage,
+      offset,
+    );
+    position.set(place.x, place.y);
+    scale.set(place.scaleX, place.scaleY);
+  }
+
   public detach(): void {
     this.displayInfo.detach();
     this.bpmChangeWarning.detach();
@@ -458,6 +529,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     try {
       for (const slice of [this.backSlice, this.skinSlice, this.overlaySlice]) slice.destroy();
       this.dialectCharts?.destroy();
+      this.dialect?.destroy();
       this.noteLayerPool.destroy();
       this.skinLayerPool.destroy();
       this.overlayLayerPool.destroy();
@@ -571,9 +643,12 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.regionJudgments.clear();
     this.lr2Setup = this.createSetup(undefined);
     if (this.skin.dialect === 'beatoraja') {
+      const judgeTimer = this.skin.dialectElements?.judgeTimer;
       this.beatorajaIds = new PlayIds(this.skin, this.play, {
         autoPlay: this.options.autoPlay === true,
         judgePlates: this.timers.judgeRegions,
+        laneHeight: resolveBeatorajaLaneHeight(this.skin),
+        ...(judgeTimer !== undefined ? { bombJudge: judgeTimer } : {}),
       });
       this.dialectCharts?.destroy();
       this.dialectCharts = new LR2DialectCharts(this.beatorajaIds.charts);
@@ -581,15 +656,16 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.refreshState();
   }
 
-  /** Makes the setup again when the frame's options, facts on the chart or player are other ones. */
+  /** Makes the setup again when the frame's options, facts on the chart, player or volumes are other ones. */
   private refreshSetup(frame: PlayFrame): void {
-    const { playOptions, chartFacts, playerName } = frame;
+    const { playOptions, chartFacts, playerName, volumes } = frame;
     const source = this.setupSource;
     if (
       source !== undefined &&
       source.chartFacts === chartFacts &&
       source.playerName === playerName &&
-      hasSameValues(source.playOptions, playOptions)
+      hasSameValues(source.playOptions, playOptions) &&
+      hasSameValues(source.volumes ?? {}, volumes ?? {})
     ) {
       return;
     }
@@ -597,6 +673,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       playOptions,
       ...(chartFacts !== undefined ? { chartFacts } : {}),
       ...(playerName !== undefined ? { playerName } : {}),
+      ...(volumes !== undefined ? { volumes: { ...volumes } } : {}),
     };
     this.lr2Setup = this.createSetup(this.setupSource);
   }
@@ -607,9 +684,11 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     const bpmRange = play.chartBPMRange;
     const total = play.gaugeState.effectiveTotal;
     return {
-      ...source?.chartFacts,
+      ...(source?.chartFacts !== undefined ? lr2ChartFactsOf(source.chartFacts) : {}),
       ...(bpmRange !== undefined ? { bpmRange: { min: bpmRange.minBPM, max: bpmRange.maxBPM } } : {}),
       ...(source?.playerName !== undefined ? { playerName: source.playerName } : {}),
+      // A play whose host says nothing of the whole mix's volume plays it in full.
+      ...(source?.volumes !== undefined ? { volumes: { ...source.volumes, master: source.volumes.master ?? 1 } } : {}),
       ...(total > 0 ? { gaugeTotal: total } : {}),
       ...(play.chart !== undefined ? { chart: play.chart } : {}),
       lanes: {
@@ -745,7 +824,12 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       missShown: { '1P': this.missShownAt('1P', now), '2P': this.missShownAt('2P', now) },
       ...(frame?.coverKeysHeld !== undefined ? { coverKeysHeld: frame.coverKeysHeld } : {}),
       ...(best !== undefined
-        ? { best: { exScore: resolveLinearTargetPace(best, play.score), finalEXScore: best } }
+        ? {
+            best: {
+              exScore: targets?.bestPaceEXScore ?? resolveLinearTargetPace(best, play.score),
+              finalEXScore: best,
+            },
+          }
         : {}),
       ...(target !== undefined ? { target } : {}),
     });
@@ -817,6 +901,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
         return;
       }
       this.fontSheets = sheets;
+      this.fonts = fonts;
       this.text.setFonts(fonts);
     } catch (error) {
       log.warn('Bitmap font loading failed; using system fonts', error);
@@ -934,9 +1019,9 @@ function timerPlayerOf(
 }
 
 /** Whether two option sets hold the same values: a running play hands its options over anew every frame. */
-function hasSameValues(left: PlayOptions, right: PlayOptions): boolean {
+function hasSameValues<T extends object>(left: T, right: T): boolean {
   if (left === right) return true;
-  const keys = Object.keys(right) as (keyof PlayOptions)[];
+  const keys = Object.keys(right) as (keyof T)[];
   return keys.length === Object.keys(left).length && keys.every((key) => left[key] === right[key]);
 }
 

@@ -11,7 +11,7 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 import { paneOptions, selectBinding, setDisabled, type PaneBinding } from './pane-controls.ts';
 import { optionLabel } from './ui/options/labels.ts';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import type { ChartRanking, LibraryChart } from '@be-music/player-scene-model';
 import type { OptionContainer } from './ui/options-controls.ts';
 
 import {
@@ -49,6 +49,13 @@ import {
   submitCourseToScoreboard,
   submitToScoreboard,
 } from './scoreboard.ts';
+import {
+  answeredPlayRanking,
+  failedPlayRanking,
+  sendingPlayRanking,
+  unsentPlayRanking,
+  withSummaryCounts,
+} from './services/sent-play-ranking.ts';
 import { shouldSubmitPlay, type ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 /** The "Submit when" choices, by their English text (`OPTION_LABELS_JA` has their Japanese). */
 const SUBMIT_RULE_CHOICES: Record<string, ScoreboardSubmitRule> = {
@@ -68,6 +75,8 @@ export interface ScoreboardPanelHost {
    * updates the record.
    */
   bestEXScore(chartEntry: LibraryChart): number | undefined;
+  /** The internet ranking of a chart as it is known now, for the result a play of it shows. */
+  chartRanking?(chartEntry: LibraryChart): ChartRanking;
   /** The Scoreboard said who is signed in (`undefined`: no one). Not called when it could not be reached. */
   accountRead?(account: { readonly handle: string } | undefined): void;
   /** A play reached the Scoreboard, so what it lists may have changed. */
@@ -262,33 +271,50 @@ export class ScoreboardPanel {
    * Sends the play to the Scoreboard when "Submit to Scoreboard" was on at song start and the "Submit when" rule
    * latched with it lets the play through (`shouldSubmitPlay`, against `exScore`, the play's own EX-SCORE). Runs in the
    * background: the result screen never waits for it, and its outcome (rank, or why it was not sent) goes to the status
-   * line.
+   * line. Returns the ranking the play was sent to as it stands whenever it is asked, for the result skins; `undefined`
+   * when plays are not submitted.
    */
-  maybeSubmit(replay: BeMusicReplay | undefined, chartEntry: LibraryChart, exScore?: number): void {
-    if (!this.submitThisPlay || replay === undefined) return;
+  maybeSubmit(
+    replay: BeMusicReplay | undefined,
+    chartEntry: LibraryChart,
+    exScore?: number,
+  ): (() => ChartRanking) | undefined {
+    if (!this.submitThisPlay || replay === undefined) return undefined;
+    const notSent = (message: string): (() => ChartRanking) => {
+      this.host.setStatus(message);
+      const ranking = unsentPlayRanking(message);
+      return () => ranking;
+    };
     if (!shouldSubmitPlay(this.submitRuleThisPlay, exScore, this.previousBestEXScore)) {
-      this.host.setStatus(playerText().lb.notImproved);
-      return;
+      return notSent(playerText().lb.notImproved);
     }
     const prepared = prepareScoreboardSubmission(replay, chartEntry.chart, chartEntry.chartPath);
-    if (!prepared.ok) {
-      this.host.setStatus(describeSkippedSubmission(prepared.reason));
-      return;
-    }
+    if (!prepared.ok) return notSent(describeSkippedSubmission(prepared.reason));
     const playedRuleset = replay.play.judgeRuleset ?? 'lr2';
+    const board = resolveReplayRecordPolicy(replay).scoreboard;
+    let sent = sendingPlayRanking(this.host.chartRanking?.(chartEntry), board, performance.now());
     void submitToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
       .then((result) => {
-        this.host.setStatus(
-          describeScoreboardResult(result, playedRuleset, resolveReplayRecordPolicy(replay).scoreboard),
-        );
-        if (result.status !== 'failed') this.host.submitted?.();
+        const outcome = describeScoreboardResult(result, playedRuleset, board);
+        this.host.setStatus(outcome);
+        const now = performance.now();
+        if (result.status === 'failed') {
+          sent = failedPlayRanking(sent, now, outcome);
+        } else {
+          // A ranked play's place has readouts of its own: the message says only that it was sent.
+          const message = result.unranked === undefined ? playerText().lb.submitted : outcome;
+          sent = answeredPlayRanking(sent, result, playedRuleset, now, message);
+          this.host.submitted?.();
+        }
         // Refresh the account row; the submission may have changed what it shows.
         void this.refreshAccount();
       })
       .catch((error: unknown) => {
         this.host.warn('scoreboard submission failed', error);
         this.host.setStatus(playerText().lb.network);
+        if (sent.state === 'loading') sent = failedPlayRanking(sent, performance.now(), playerText().lb.network);
       });
+    return () => withSummaryCounts(sent, this.host.chartRanking?.(chartEntry));
   }
   /**
    * Sends a finished course run to the Scoreboard when "Submit to Scoreboard" was on when its last stage started,

@@ -1,5 +1,6 @@
 import { drawLabel } from '../../stage/draw-label.ts';
 import { resolveInvertedCrop } from '../../stage/inverted-texture.ts';
+import { resolveSmoothTexture } from '../../stage/smooth-texture.ts';
 import { type Container, Sprite, type Texture } from 'pixi.js';
 import type {
   LR2BarGraphElement,
@@ -119,6 +120,14 @@ export function createCroppedTexture(texture: Texture | undefined, rect: PixiCro
 }
 
 /**
+ * `texture` sampled as the `filter` column of `dst` asks: by the nearest pixel (0), as skin images load, or bilinearly
+ * (LR2's 1; beatoraja takes any other value).
+ */
+export function filterLR2Texture(texture: Texture, dst: Pick<LR2DestinationRect, 'filter'>): Texture {
+  return dst.filter === 0 ? texture : resolveSmoothTexture(texture);
+}
+
+/**
  * The picture of a source's `cell`. LR2's special images (`gr` 100-111: the chart's own, black and white) are one
  * picture each, whatever rectangle the source gives.
  */
@@ -180,6 +189,19 @@ export function makeLR2StaticImageSprite(
   }
   const cell = pickAnimatedCell(image.source, resolveSourceElapsed(image, options.elapsedSinceTimer), texture);
   return createLR2CellSprite(resolveLR2CellTexture(path, texture, cell), dst, dst, drawLabel(image, 'image', path));
+}
+
+/** Draws the cell `source` shows on its own timer, over `dst`; `undefined` while its image is not there. */
+export function makeLR2SourceSprite(
+  source: LR2ImageRect,
+  dst: LR2DestinationRect,
+  options: LR2ElementSpriteOptions,
+  label: string,
+): Sprite | undefined {
+  const texture = options.textures.get(source.imagePath);
+  const cell = texture && pickAnimatedCell(source, options.elapsedSinceTimer(source.timer), texture);
+  if (cell === undefined) return undefined;
+  return createLR2CellSprite(resolveLR2CellTexture(source.imagePath, texture, cell), dst, dst, label);
 }
 
 /**
@@ -269,7 +291,7 @@ export function createLR2CellSprite(
 ): Sprite | undefined {
   const rect = normalizeRect(target);
   if (!cropped || rect.w <= 0 || rect.h <= 0) return undefined;
-  const sprite = new Sprite(cropped);
+  const sprite = new Sprite(filterLR2Texture(cropped, dst));
   sprite.label = label;
   sprite.position.set(rect.x, rect.y);
   sprite.width = rect.w;
@@ -380,7 +402,7 @@ export function renderNumberElement(
       h: dst.h,
     });
     const sprite = sink.acquireSprite();
-    sprite.texture = cropped;
+    sprite.texture = filterLR2Texture(cropped, dst);
     sprite.label =
       source.num === undefined ? drawLabel(element, 'nowcombo', cell) : drawLabel(element, 'number', source.num, cell);
     sprite.position.set(rect.x, rect.y);

@@ -8,7 +8,7 @@
 // dedicated panel keeps the main pane stable and makes the relationship to the on-screen skin obvious.
 //
 // Skin selection itself lives in the Options dialog, not here — this panel is purely the skin's authored
-// `property[]` / `filepath[]` / `offset[]` schema mirror. Mixing the picker in created two competing
+// `property[]` / `filepath[]` / `offset[]` / `number[]` schema mirror. Mixing the picker in created two competing
 // UIs for the same action (Options dialog's switcher + this panel's dropdown), which left the player
 // guessing which one was canonical.
 //
@@ -25,9 +25,10 @@
 // A different skin entry rebuilds the schema; edits to the same entry preserve the panel's tab and folder state.
 import { mountAuxiliaryPanel } from './ui/auxiliary-dock.ts';
 import { OptionFolder } from './ui/options-controls.ts';
-import { defaultOpForBeatorajaSkinProperty } from '@be-music/skin-beatoraja';
+import { clampBeatorajaSkinCustomNumber, defaultOpForBeatorajaSkinProperty } from '@be-music/skin-beatoraja';
 import type {
   BeatorajaSkinConfig,
+  BeatorajaSkinCustomNumber,
   BeatorajaSkinFilepath,
   BeatorajaSkinHeader,
   BeatorajaSkinProperty,
@@ -51,8 +52,16 @@ export interface SetSkinOptions {
   entryPath: string;
   /** Section title shown at the top of the panel. */
   title: string;
+  /** The skins the panel can turn to, in a dropdown above the rows: an LR2 theme has one per screen. */
+  screens?: {
+    readonly titles: readonly string[];
+    readonly current: string;
+    readonly onPick: (title: string) => void;
+  };
+  /** `false` leaves out the note offset, which a CSV skin does not have. */
+  noteOffset?: boolean;
   /** Skin header carrying the `property[]` / `filepath[]` / `category[]` schema to expose. */
-  header: Pick<BeatorajaSkinHeader, 'property' | 'filepath' | 'category' | 'offset'>;
+  header: Pick<BeatorajaSkinHeader, 'property' | 'filepath' | 'category' | 'offset' | 'number'>;
   /** Currently-applied skin config. Dropdowns initialize to these picks. */
   config: BeatorajaSkinConfig;
   /**
@@ -83,6 +92,8 @@ export class BeatorajaSkinOptionsGUI {
    * or scroll position. Cleared on `clear()` / `dispose()`.
    */
   private activeEntryPath: string | undefined;
+  /** The player is picking another of {@link SetSkinOptions.screens}, so the panel made for it stays open. */
+  private pickingScreen = false;
   /**
    * Deep-cloned mutable copy of the active config. The panel binds controls to live object fields,
    * so we maintain a target object the controllers mutate; `onChange` callbacks fire with a fresh
@@ -110,11 +121,14 @@ export class BeatorajaSkinOptionsGUI {
         a: number;
       }
     >;
+    /** The player's value of each `header.number[]`, as in `BeatorajaSkinConfig.customNumber`. */
+    customNumber: Record<string, number>;
   } = {
     offset: 0,
     option: {},
     file: {},
     customOffset: {},
+    customNumber: {},
   };
   constructor(options: BeatorajaSkinOptionsGUIOptions) {
     this.container = options.container.querySelector<HTMLElement>('#auxiliary-panels') ?? options.container;
@@ -163,26 +177,51 @@ export class BeatorajaSkinOptionsGUI {
         a: prior?.a ?? 0,
       };
     }
+    const numbers: ReadonlyArray<BeatorajaSkinCustomNumber> = options.header.number ?? [];
     this.state = {
       offset: typeof options.config.offset === 'number' ? options.config.offset : 0,
       option: { ...options.config.option },
       file: { ...options.config.file },
       customOffset: customOffsetSeed,
+      customNumber: Object.fromEntries(
+        numbers.map((number) => [
+          number.name,
+          clampBeatorajaSkinCustomNumber(number, options.config.customNumber?.[number.name]),
+        ]),
+      ),
     };
     const properties: ReadonlyArray<BeatorajaSkinProperty> = options.header.property ?? [];
     const filepaths: ReadonlyArray<BeatorajaSkinFilepath> = options.header.filepath ?? [];
-    if (properties.length === 0 && filepaths.length === 0 && !options.header.offset?.length) {
+    if (!properties.length && !filepaths.length && !numbers.length && !options.header.offset?.length) {
       // Nothing to configure — leave the panel empty so the user isn't confused by a useless box.
       // Skin selection itself lives in the Options dialog, so a skin without authored
       // property[] / filepath[] schema simply has no controls to surface here.
       return;
     }
     // A panel in the auxiliary dock, closed until the player opens it: settings never open on their own.
-    const gui = OptionFolder.panel(this.container, { title: options.title, expanded: false });
+    const gui = OptionFolder.panel(this.container, { title: options.title, expanded: this.pickingScreen });
     this.gui = gui;
     gui.element.classList.add('skin-config-pane');
     gui.element.dataset.pane = 'skin-config';
     mountAuxiliaryPanel(gui.element, 'skin-config', this.container);
+    const { screens } = options;
+    if (screens !== undefined) {
+      gui
+        .addBinding({ screen: screens.current }, 'screen', {
+          label: 'Screen',
+          options: screens.titles.map((title) => ({ text: title, value: title })),
+        })
+        .on('change', ({ value }) => {
+          this.pickingScreen = true;
+          try {
+            screens.onPick(value);
+          } finally {
+            this.pickingScreen = false;
+          }
+        });
+    }
+    const customOffsets = options.header.offset ?? [];
+    const noteOffset = options.noteOffset ?? true;
     let refreshing = false;
     const emit = (): void => {
       if (refreshing) return;
@@ -193,12 +232,14 @@ export class BeatorajaSkinOptionsGUI {
         customOffset: Object.fromEntries(
           Object.entries(this.state.customOffset).map(([name, axes]) => [name, { ...axes }]),
         ),
+        customNumber: { ...this.state.customNumber },
       });
     };
     const pageNames = [
       ...(properties.length ? ['Options'] : []),
       ...(filepaths.length ? ['Files'] : []),
-      'Timing & offsets',
+      ...(numbers.length ? ['Numbers'] : []),
+      ...(noteOffset || customOffsets.length ? [noteOffset ? 'Timing & offsets' : 'Offsets'] : []),
     ];
     const tabs = gui.addTab({ pages: pageNames.map((title) => ({ title })) });
     const page = (name: string) => tabs.pages[pageNames.indexOf(name)]!;
@@ -245,11 +286,29 @@ export class BeatorajaSkinOptionsGUI {
         })
         .on('change', emit);
     }
-    const timing = page('Timing & offsets');
-    timing
-      .addBinding(this.state, 'offset', { label: 'Note offset (ms)', min: -200, max: 200, step: 1 })
-      .on('change', emit);
-    const customOffsets = options.header.offset ?? [];
+    const numberFolders = new Map<string, OptionFolder>();
+    for (const number of numbers) {
+      const label = labels.get(number.category ?? '') ?? 'Numbers';
+      let folder = numberFolders.get(label);
+      if (!folder) {
+        folder = page('Numbers').addFolder({ title: label });
+        numberFolders.set(label, folder);
+      }
+      folder
+        .addBinding(this.state.customNumber, number.name, {
+          label: number.name,
+          min: number.min,
+          max: number.max,
+          step: 1,
+        })
+        .on('change', emit);
+    }
+    const timing = page(noteOffset ? 'Timing & offsets' : 'Offsets');
+    if (noteOffset) {
+      timing
+        .addBinding(this.state, 'offset', { label: 'Note offset (ms)', min: -200, max: 200, step: 1 })
+        .on('change', emit);
+    }
     if (customOffsets.length) {
       const offsets = timing.addFolder({ title: 'Custom offsets' });
       for (const slot of customOffsets) {
@@ -297,6 +356,11 @@ export class BeatorajaSkinOptionsGUI {
   dispose(): void {
     this.disposeGUI();
   }
+  /** Unfolds the panel, when a skin is set. */
+  open(): void {
+    if (this.gui !== undefined) this.gui.expanded = true;
+  }
+
   private disposeGUI(): void {
     if (this.gui !== undefined) {
       this.gui.dispose();

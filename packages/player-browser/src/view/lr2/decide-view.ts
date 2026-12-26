@@ -191,6 +191,7 @@ export class LR2DecideView implements DecideView {
       ...lr2SceneInputs(frame, frame.playChart, this.frameRate),
       chart: frame.chart,
       options: frame.playOptions,
+      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
       customOps: skin.customOps,
       ...(frame.course !== undefined ? { course: frame.course } : {}),
       ...(frame.replay === true ? { replay: true } : {}),

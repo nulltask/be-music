@@ -2,6 +2,7 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { createPlayerInputSignalBus, type PlayerInputCommand } from '@be-music/player-engine/signals';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import * as ghostTimeline from './ghost/ghost-timeline.ts';
 import {
   PlaySceneSession,
   resolveFixedScoreTargets,
@@ -46,6 +47,16 @@ describe('PlaySceneSession', () => {
     expect(frame.replay).toBe(false);
   });
 
+  test('shows the player’s volumes, sets one a view asks for, and says whether the play may better the record', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const facts = { chart: CHART, playOptions: DEFAULT_PLAY_OPTIONS };
+    const session = new PlaySceneSession(new PlaySession(), { ...facts, volumes });
+    expect(session.frame(0)).toMatchObject({ volumes: volumes.read(), savesScore: true });
+    session.dispatch({ type: 'set-volume', channel: 'key', value: 0.75 });
+    expect(volumes.set.mock.calls).toEqual([['key', 0.75]]);
+    expect(new PlaySceneSession(new PlaySession(), { ...facts, savesScore: false }).frame(0).savesScore).toBe(false);
+  });
+
   test('hands each moment the play raised to one frame, in the view’s words', () => {
     const { session } = createSceneSession();
     session.queueEvent({ kind: 'scene-start', at: 5 });
@@ -68,6 +79,29 @@ describe('PlaySceneSession', () => {
       scoreTargets: targets,
     });
     expect(session.frame(10).scoreTargets).toBe(targets);
+  });
+
+  test('paces by the replay of the best score once it is read, and only when it is the best score’s', async () => {
+    const replay = {} as never;
+    const timeline = { judgments: [{ exScore: 2, counts: { ...play0(), perfect: 1, emptyPoor: 0 } }], noteCount: 0 };
+    const built = vi.spyOn(ghostTimeline, 'buildGhostTimeline').mockReturnValue(timeline as never);
+    const sessionOf = (bestEXScore: number) =>
+      new PlaySceneSession(new PlaySession(), {
+        chart: CHART,
+        playOptions: DEFAULT_PLAY_OPTIONS,
+        scoreTargets: { bestEXScore, targetEXScore: 144 },
+        bestScoreReplay: { kind: 'own-best', load: async () => replay },
+      });
+    const session = sessionOf(2);
+    expect(session.frame(10).scoreTargets).toEqual({ bestEXScore: 2, targetEXScore: 144 });
+    await vi.waitFor(() =>
+      expect(session.frame(20).scoreTargets).toEqual({ bestEXScore: 2, targetEXScore: 144, bestPaceEXScore: 0 }),
+    );
+    const other = sessionOf(120);
+    await vi.waitFor(() => expect(built).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(other.frame(20).scoreTargets).toEqual({ bestEXScore: 120, targetEXScore: 144 });
+    built.mockRestore();
   });
 
   test('a result carries the options as the play left them and the target it paced against', () => {

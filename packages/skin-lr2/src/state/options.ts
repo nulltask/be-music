@@ -50,6 +50,15 @@ export function stepLR2JudgeTiming(currentMs: number, step: number): number {
   return currentMs;
 }
 
+/**
+ * The score rate after a click on LR2's target rate button (76): 1 % up or down (`step`'s sign) within 50-100 %, going
+ * round at either end (`ButtonByInput`).
+ */
+export function stepLR2TargetRate(current: number, step: number): number {
+  const next = Math.trunc(current) + (step < 0 ? -1 : 1);
+  return next > 100 ? 50 : next < 50 ? 100 : next;
+}
+
 /** The automatic judge-timing label of the option panel (text 80): OFF, ON or SILENT. */
 function judgeAutoAdjustLabel(mode: PlayOptions['judgeTimingAutoAdjust']): string {
   return mode === 'LR2-ON' ? 'ON' : mode === 'LR2-SILENT' ? 'SILENT' : 'OFF';
@@ -551,7 +560,7 @@ export function stepLR2LaneOption(current: PlayOptions['random1P'] | undefined, 
 }
 
 /**
- * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-55, 70, 72, 73, 75, 77, 91-96): the index of
+ * The cell an option button draws (`#SRC_BUTTON` types 10-12, 40-46, 50-56, 70, 72, 73, 75, 77, 91-96, 331): the index of
  * the option's value in its LR2 cycle order (an on / off option: 0 off, 1 on; a direct difficulty button: 1 while its
  * difficulty is the filter). LR2 draws its buttons on every screen from the same options, so every state answers with
  * this. `undefined` for any other button and for an option a screen does not have; the caller clamps it to the button's
@@ -615,6 +624,8 @@ function optionButtonCell(type: number, options: PlayOptions): number | undefine
       return cell(HIDDEN_SUDDEN_CYCLE, options.hiddenSudden2P);
     case LR2_BUTTON.LANE_COVER:
       return options.laneCover ? 1 : 0;
+    case LR2_BUTTON.LIFT:
+      return options.liftOn1P === undefined ? undefined : options.liftOn1P ? 1 : 0;
     case LR2_BUTTON.AUTO_SCRATCH_1P:
       return options.autoScratch1P ? 1 : 0;
     case LR2_BUTTON.AUTO_SCRATCH_2P:

@@ -10,11 +10,13 @@
 
 import { buildBaseOpSet } from '@be-music/skin-beatoraja';
 import {
+  beatorajaPlannedPlayStyle,
   beatorajaWallClockOf,
   resolveBeatorajaConstantOps,
   resolveBeatorajaSelectBarOps,
   resolveBeatorajaSelectNumber,
   resolveBeatorajaSelectRefValue,
+  resolveBeatorajaSelectScreenOps,
   resolveBeatorajaSelectText,
   resolveBeatorajaOptionIndex,
   resolveBeatorajaPlayOptionIndex,
@@ -22,15 +24,21 @@ import {
   type BeatorajaSelectInput,
   type BeatorajaSelectRecord,
 } from '@be-music/skin-beatoraja/scene';
-import type {
-  BrowseListOptions,
-  LibraryChart,
-  LibraryEntry,
-  LibraryFolder,
-  PlayOptions,
+import {
+  resolveLibraryChartPlayVariant,
+  type LibraryChart,
+  type LibraryEntry,
+  type LibraryFolder,
+  type PlayOptions,
+  type ReplayAutoSaveRule,
 } from '@be-music/player-scene-model';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
+import type { HostChartFacts } from '../../../collection/chart-facts.ts';
+import { beatorajaHostInputs } from '../host-inputs.ts';
+import type { SceneVolumes } from '../../types.ts';
 import { showsChartBGA } from '../screen-clock.ts';
+import { beatorajaVolumesOf } from '../volumes.ts';
+import type { BeatorajaListOptions } from './buttons.ts';
 import { selectChartFacts } from './chart-facts.ts';
 import type { FolderStatus } from './folder-status.ts';
 
@@ -55,8 +63,8 @@ export interface BeatorajaSelectSkinStateContext {
   readonly searchQuery: string;
   /** The signed-in player's name. */
   readonly playerName?: string | undefined;
-  /** The list's key-mode filter and sort (the MODE and SORT buttons). */
-  readonly list: Pick<BrowseListOptions, 'keysFilter' | 'sort'>;
+  /** The list's filters and sort (the MODE and SORT buttons and the difficulty filter's). */
+  readonly list: BeatorajaListOptions;
   currentFolderLabel(): string;
   /** The best clear lamp of a chart or course bar, as its op (`beatorajaClearLampOp`); `undefined` for none. */
   lampOpOf(entry: LibraryEntry): number | undefined;
@@ -64,6 +72,14 @@ export interface BeatorajaSelectSkinStateContext {
   readonly replaySlots?: { readonly exists: readonly boolean[]; readonly selected: number };
   /** The best record of a chart or course bar; none for a bar never played. */
   recordOf?(entry: LibraryEntry): BeatorajaSelectRecord | undefined;
+  /** What the host keeps of the focused chart and of the player; the player's alone on another bar. */
+  readonly hostFacts?: HostChartFacts | undefined;
+  /** The player's volumes, when the host has them. */
+  readonly volumes?: SceneVolumes | undefined;
+  /** The rule each replay slot is saved by after a play, when the host keeps replay slots. */
+  readonly replayAutoSave?: readonly ReplayAutoSaveRule[] | undefined;
+  /** Whether a play may better the record's score, when the host tells. */
+  readonly savesScore?: boolean | undefined;
   /** Whether a chart and its music are favourites. */
   favoritesOf?(chart: LibraryChart): { readonly music: boolean; readonly chart: boolean };
   /** A folder's charts by lamp and by rank. */
@@ -96,25 +112,23 @@ export class BeatorajaSelectSkinState {
   cachedBaseOps: ReadonlySet<number> | undefined;
 
   /**
-   * Per-frame active op set: the stable base ops and the focused bar's ops. Without the bar's ops the info pane stays
-   * hidden: its destinations are gated on `op:[2]` (`SONGBAR`).
+   * Per-frame active op set: the stable base ops, the screen's and the focused bar's ops. Without the bar's ops the
+   * info pane stays hidden: its destinations are gated on `op:[2]` (`SONGBAR`).
    */
   computeActiveOps(): ReadonlySet<number> {
     const base = this.baseOps();
     // The player's CONSTANT setting lights `OPTION_CONSTANT` on every bar: beatoraja reads the selected bar's play
     // config, and Be-Music keeps one for every key mode.
     const constantOps = resolveBeatorajaConstantOps(this.ctx.playOptions?.visualConstant);
-    // Fast path: no active entry → just the base set (includes `skin_config.option` picks).
-    const entry = this.ctx.entries[this.ctx.currentIndex];
-    if (entry === undefined && constantOps.length === 0) return base;
-
-    const ops = new Set(base);
-    for (const op of constantOps) ops.add(op);
-    if (entry === undefined) return ops;
-    // The bar's ops: the screen's fixed state, and the folder, course or chart bar with its key mode, traits,
-    // difficulty, judge rank and clear lamp (`resolveBeatorajaSelectBarOps`).
-    for (const op of resolveBeatorajaSelectBarOps(this.selectInput())) ops.add(op);
-    return ops;
+    // The bar's ops: the folder, course or chart bar with its key mode, traits, difficulty, judge rank and clear lamp
+    // (`resolveBeatorajaSelectBarOps`), none without a bar. The screen's own are lit on any.
+    const input = this.selectInput();
+    return new Set([
+      ...base,
+      ...constantOps,
+      ...resolveBeatorajaSelectScreenOps(input),
+      ...resolveBeatorajaSelectBarOps(input),
+    ]);
   }
 
   /**
@@ -138,10 +152,20 @@ export class BeatorajaSelectSkinState {
           : this.ctx.lampOpOf(entry);
     const record = entry !== undefined && entry.kind !== 'folder' ? ctx.recordOf?.(entry) : undefined;
     const folder = entry?.kind === 'folder' ? entry.folder : undefined;
+    const chart = entry?.kind === 'chart' ? entry.chart : undefined;
+    const { hostFacts } = ctx;
+    const { host, playerTotals } = beatorajaHostInputs(hostFacts, ctx.playerName);
     return {
       focused: entry,
       position: { index: ctx.currentIndex, count: ctx.entries.length },
       ...(record !== undefined ? { record } : {}),
+      ...(record?.lastPlayedAtMs !== undefined
+        ? { lastPlayed: beatorajaWallClockOf(new Date(record.lastPlayedAtMs)) }
+        : {}),
+      host,
+      ...(playerTotals !== undefined ? { playerTotals } : {}),
+      ...(hostFacts?.ranking !== undefined ? { ranking: hostFacts.ranking } : {}),
+      ...(hostFacts?.hashes !== undefined ? { hashes: hostFacts.hashes } : {}),
       // Counted when the skin asks: a folder can hold the whole library. Getters of the input itself, as a spread would
       // read them.
       get folderLamps() {
@@ -152,13 +176,24 @@ export class BeatorajaSelectSkinState {
       },
       ...(entry?.kind === 'chart' && ctx.favoritesOf !== undefined ? { favorites: ctx.favoritesOf(entry.chart) } : {}),
       ...(playOptions !== undefined
-        ? { playConfig: playOptions, bga: showsChartBGA(playOptions.bga, playOptions.autoPlay === true) }
+        ? {
+            playConfig: playOptions,
+            options: playOptions,
+            bga: showsChartBGA(playOptions.bga, playOptions.autoPlay === true),
+          }
         : {}),
-      ...(entry?.kind === 'chart' ? { chart: selectChartFacts(entry.chart) } : {}),
+      ...(chart !== undefined ? { chart: selectChartFacts(chart) } : {}),
+      playStyle: beatorajaPlannedPlayStyle(
+        chart !== undefined ? resolveLibraryChartPlayVariant(chart) : undefined,
+        playOptions?.battleMode,
+      ),
+      ...(ctx.replayAutoSave !== undefined ? { replayAutoSave: ctx.replayAutoSave } : {}),
+      ...(ctx.savesScore !== undefined ? { savesScore: ctx.savesScore } : {}),
+      volumes: beatorajaVolumesOf(ctx.volumes),
       folderLabel: this.ctx.currentFolderLabel(),
       searchText: this.ctx.searchQuery,
       ...(ctx.playerName !== undefined ? { playerName: ctx.playerName } : {}),
-      list: { keysFilter: this.ctx.list.keysFilter, sort: this.ctx.list.sort },
+      list: this.ctx.list,
       ...(this.ctx.playOptions?.longNoteMode !== undefined
         ? { lnMode: LONG_NOTE_MODE_INDICES[this.ctx.playOptions.longNoteMode] }
         : {}),
@@ -194,6 +229,8 @@ export class BeatorajaSelectSkinState {
         ...(playOptions.longNoteMode !== undefined ? { longNoteMode: playOptions.longNoteMode } : {}),
         hsFix: playOptions.hsFix,
         lampOp: input.lampOp,
+        // The clear to compare with (371) is the rival's on this screen.
+        previousLamp: input.ranking?.rival?.lamp,
       }) ??
       resolveBeatorajaPlayOptionIndex(refOp, playOptions) ??
       resolveBeatorajaSelectRefValue(refOp, input)

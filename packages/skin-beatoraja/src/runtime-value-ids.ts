@@ -32,10 +32,14 @@ export const BEATORAJA_NUM = {
   // ─── Hispeed / lanecover (10, 12-14, 310-315, 1312-1327) ──────────────────────────────────────
   /** prop.lua `hispeed_lr2 = 10` — hispeed × 100, LR2-compatible slot. */
   HISPEED_LR2: LR2_NUM.HISPEED_1P as typeof LR2_NUM.HISPEED_1P,
+  /** SkinProperty `NUMBER_HISPEED_LR2_2P = 11`: as 10, for the 2P side. */
+  HISPEED_LR2_2P: LR2_NUM.HISPEED_2P as typeof LR2_NUM.HISPEED_2P,
   /** prop.lua `judgetiming = 12` — manual judge offset (skin config). */
   JUDGETIMING: LR2_NUM.JUDGE_TIMING as typeof LR2_NUM.JUDGE_TIMING,
   /** prop.lua `lanecover1 = 14` — 1P lanecover percentage (skin config). */
   LANECOVER1: LR2_NUM.LANE_COVER_1P as typeof LR2_NUM.LANE_COVER_1P,
+  /** SkinProperty `NUMBER_LANECOVER2 = 15`: as 14, for the 2P side. */
+  LANECOVER2: LR2_NUM.LANE_COVER_2P as typeof LR2_NUM.LANE_COVER_2P,
   /** prop.lua `hispeed = 310` — current hispeed × 100 (e.g. 1.5× → 150). */
   HISPEED: 310,
   /** prop.lua `hispeed_afterdot = 311` — fractional digits of hispeed (e.g. 1.5× → 50). */
@@ -48,6 +52,10 @@ export const BEATORAJA_NUM = {
   LIFT1: 314,
   /** prop.lua `hidden1 = 315` — 1P lanecover hidden percentage. */
   HIDDEN1: 315,
+  /** `lanecover2 = 316`: the lane cover as a share of the whole lane, above the LIFT. */
+  LANECOVER_OF_LANE: 316,
+  /** `duration_2p = 317`: as 312, for the 2P side. */
+  DURATION_2P: 317,
 
   // ─── Wallclock / system (17-29) ───────────────────────────────────────────────────────────────
   /** prop.lua `totalplaytime_hour = 17` — accumulated play time, hour part. */
@@ -76,6 +84,19 @@ export const BEATORAJA_NUM = {
   OPERATING_TIME_MINUTE: 28,
   /** prop.lua `operating_time_second = 29`. */
   OPERATING_TIME_SECOND: 29,
+
+  // ─── The player's totals (30-37, 333) ─────────────────────────────────────────────────────────
+  /** IntegerPropertyFactory `player_playcount = 30` … `player_poor = 37`: the player's totals over every play. */
+  TOTAL_PLAYCOUNT: LR2_NUM.TOTAL_PLAY_COUNT as typeof LR2_NUM.TOTAL_PLAY_COUNT,
+  TOTAL_CLEARCOUNT: LR2_NUM.TOTAL_CLEAR_COUNT as typeof LR2_NUM.TOTAL_CLEAR_COUNT,
+  TOTAL_FAILCOUNT: LR2_NUM.TOTAL_FAIL_COUNT as typeof LR2_NUM.TOTAL_FAIL_COUNT,
+  TOTAL_PERFECT: LR2_NUM.TOTAL_PERFECT as typeof LR2_NUM.TOTAL_PERFECT,
+  TOTAL_GREAT: LR2_NUM.TOTAL_GREAT as typeof LR2_NUM.TOTAL_GREAT,
+  TOTAL_GOOD: LR2_NUM.TOTAL_GOOD as typeof LR2_NUM.TOTAL_GOOD,
+  TOTAL_BAD: LR2_NUM.TOTAL_BAD as typeof LR2_NUM.TOTAL_BAD,
+  TOTAL_POOR: LR2_NUM.TOTAL_POOR as typeof LR2_NUM.TOTAL_POOR,
+  /** IntegerPropertyFactory `player_notes = 333`: the PERFECT, GREAT, GOOD and BAD totals together. */
+  TOTAL_PLAYNOTES: 333,
 
   // ─── Score block (71-89): the best record on music select, the run on a play and a result ─────
   /**
@@ -132,6 +153,21 @@ export const BEATORAJA_NUM = {
   /** prop.lua `poor2 = 84`. */
   BEST_POOR: LR2_NUM.BEST_POOR as typeof LR2_NUM.BEST_POOR,
 
+  // ─── Folder levels and effects (45-56, 60-65) ───────────────────────────────────────────────────
+  /**
+   * SkinProperty `NUMBER_FOLDER_BEGINNER = 45` … `NUMBER_FOLDER_INSANE = 49`: the play level, by the chart's
+   * difficulty.
+   */
+  FOLDER_BEGINNER: 45,
+  FOLDER_INSANE: 49,
+  /**
+   * SkinProperty `NUMBER_EQUALIZER0 = 50` … `6 = 56` and `NUMBER_EFFECT0_PARAM0 = 60` … `NUMBER_EFFECT2_PARAM1 = 65`.
+   */
+  EQUALIZER0: 50,
+  EQUALIZER6: 56,
+  EFFECT0_PARAM0: 60,
+  EFFECT2_PARAM1: 65,
+
   // ─── Rates and volumes (57-59, 85-89) ──────────────────────────────────────────────────────────
   /** IntegerPropertyFactory `volume_system` / `volume_key` / `volume_background`: a volume in whole percent. */
   VOLUME_SYSTEM: 57,
@@ -181,6 +217,36 @@ export const BEATORAJA_NUM = {
   BEST_RATE_AFTERDOT: 184,
   RIVAL_SCORE: 271,
 
+  // ─── Internet ranking (179-182, 200, 220-242) ──────────────────────────────────────────────────
+  /** IntegerPropertyFactory `ir_rank = 179`: the player's place in the ranking. */
+  IR_RANK: LR2_NUM.RESULT_IR_RANK as typeof LR2_NUM.RESULT_IR_RANK,
+  /** `NUMBER_IR_TOTALPLAYER = 180` / `_2 = 200`: the players in the ranking. */
+  IR_TOTALPLAYER: LR2_NUM.RESULT_IR_PLAYERS as typeof LR2_NUM.RESULT_IR_PLAYERS,
+  IR_TOTALPLAYER2: LR2_NUM.IR_PLAYERS_ALT as typeof LR2_NUM.IR_PLAYERS_ALT,
+  /** IntegerPropertyFactory `ir_prevrank = 182`: on a result, the place before the play. */
+  IR_PREVRANK: LR2_NUM.RESULT_IR_RANK_BEFORE as typeof LR2_NUM.RESULT_IR_RANK_BEFORE,
+  /** IntegerPropertyFactory `ir_update_waiting = 220`: the seconds until the select screen reads the ranking. */
+  IR_UPDATE_WAITING: LR2_NUM.IR_REFRESH_WAIT as typeof LR2_NUM.IR_REFRESH_WAIT,
+  /** `ir_totalclear = 226`, `ir_totalclearrate = 227` / `_afterdot = 241`: the players who cleared. */
+  IR_TOTALCLEAR: 226,
+  IR_TOTALCLEARRATE: 227,
+  IR_TOTALCLEARRATE_AFTERDOT: 241,
+  /** `ir_totalfullcombo = 228`, `ir_totalfullcomborate = 229` / `_afterdot = 242`: those with a FULL COMBO or better. */
+  IR_TOTALFULLCOMBO: 228,
+  IR_TOTALFULLCOMBORATE: 229,
+  IR_TOTALFULLCOMBORATE_AFTERDOT: 242,
+
+  // ─── Last play (243-249) ───────────────────────────────────────────────────────────────────────
+  /** IntegerPropertyFactory `lastplay_timestamp = 243`: when the best record was last played, in Unix seconds. */
+  LASTPLAY_TIMESTAMP: 243,
+  /** IntegerPropertyFactory `lastplay_year = 244` … `lastplay_second = 249`, on the local clock. */
+  LASTPLAY_YEAR: 244,
+  LASTPLAY_MONTH: 245,
+  LASTPLAY_DAY: 246,
+  LASTPLAY_HOUR: 247,
+  LASTPLAY_MINUTE: 248,
+  LASTPLAY_SECOND: 249,
+
   // ─── Folder lamps, durations, judge timing (320-330, 372-373, 526-533) ─────────────────────────
   /** SkinProperty `NUMBER_FOLDER_NOPLAY = 320` … `NUMBER_FOLDER_MAX = 330`: a folder's charts per clear lamp. */
   FOLDER_NOPLAY: 320,
@@ -191,6 +257,12 @@ export const BEATORAJA_NUM = {
   /** SkinProperty `VALUE_JUDGE_2P_DURATION = 526` / `VALUE_JUDGE_3P_DURATION = 527`: as {@link JUDGE_1P_OFFSET_MS}. */
   JUDGE_2P_OFFSET_MS: 526,
   JUDGE_3P_OFFSET_MS: 527,
+  /**
+   * SkinProperty `VALUE_JUDGE_1P_KEYS_DURATION = 528` … `VALUE_JUDGE_3P_SCRATCH_DURATION = 533`: the same readout for a
+   * plate's keys (528-530, by plate) and its scratch (531-533) alone, hidden until one of them was judged.
+   */
+  JUDGE_1P_KEYS_OFFSET_MS: 528,
+  JUDGE_3P_SCRATCH_OFFSET_MS: 533,
 
   // ─── Chart metadata (90-92, 96) ───────────────────────────────────────────────────────────────
   /** prop.lua `maxbpm = 90`. */
@@ -304,6 +376,8 @@ export const BEATORAJA_NUM = {
    * surface it through `value[]` ref 368. Sourced from `chart.metadata.total`.
    */
   BMS_TOTAL: 368,
+  /** `judgerank = 400`: the chart's judge rank, in beatoraja's percent. */
+  JUDGERANK: 400,
   /** SkinProperty `NUMBER_FOLDER_TOTALSONGS = 300`: the charts in the focused folder bar (select screen). */
   FOLDER_TOTALSONGS: 300,
   /** SkinProperty `NUMBER_TOTALNOTE_NORMAL = 350`: the focused chart's key taps. */
@@ -423,6 +497,34 @@ export const BEATORAJA_TEXT = {
   SKIN_NAME: LR2_TEXT.SKIN_NAME as typeof LR2_TEXT.SKIN_NAME,
   /** prop.lua `skin_author = 51`. The mounted skin's `header.author`. */
   SKIN_AUTHOR: LR2_TEXT.SKIN_AUTHOR as typeof LR2_TEXT.SKIN_AUTHOR,
+  /** `StringPropertyFactory` `mode` (60), `sort` (61) and `difficulty` (62): the filters and sort of the song list. */
+  MODE: 60,
+  SORT: 61,
+  DIFFICULTY: 62,
+  /** SkinProperty `STRING_NOTE_VISIBILITY_1P = 84` / `_2P = 85`: each side's HIDDEN / SUDDEN mode. */
+  NOTE_VISIBILITY_1P: 84,
+  NOTE_VISIBILITY_2P: 85,
+  /** `chartreplication = 86`: how a rival's chart options are copied, which Be-Music does not offer. */
+  CHART_REPLICATION: 86,
+  /** `targetnamep10` … `targetnamep1` (200-209): the targets before the one set, nearest last. */
+  TARGET_NAME_PREVIOUS: 200,
+  /** `targetnamen1` … `targetnamen10` (210-219): the targets after the one set. */
+  TARGET_NAME_NEXT: 210,
+  /** `version = 1010`: the player's name and version. */
+  VERSION: 1010,
+  /** `primary_scoring_rule` (1011), `display_` (1012) and `configured_primary_scoring_rule` (1013): a judge ruleset. */
+  PRIMARY_SCORING_RULE: 1011,
+  DISPLAY_SCORING_RULE: 1012,
+  CONFIGURED_PRIMARY_SCORING_RULE: 1013,
+  /** `scoring_rule` (1014) and `primary_scoring_details` (1015): what a result was scored under. */
+  SCORING_RULE: 1014,
+  PRIMARY_SCORING_DETAILS: 1015,
+  /** `irname` (1020) and `irUserName` (1021): the internet ranking and the player's name on it. */
+  IR_NAME: 1020,
+  IR_USER_NAME: 1021,
+  /** SkinProperty `STRING_SONG_HASH_MD5 = 1030` / `_SHA256 = 1031`: the chart file's hashes. */
+  SONG_HASH_MD5: 1030,
+  SONG_HASH_SHA256: 1031,
   /** prop.lua `directory = 1000`. The current song's parent directory label. */
   DIRECTORY: 1000,
   /** prop.lua `tablename = 1001`. Difficulty-table name (e.g. `"★1"`) for table / dan-grade play. */

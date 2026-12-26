@@ -1,10 +1,11 @@
 import type { Texture } from 'pixi.js';
 import type { BeatorajaDistributionKind, BeatorajaSkin, BeatorajaSkinFontId } from '@be-music/skin-beatoraja';
 import type { BeatorajaGaugeGraph, BeatorajaNoteGraph } from '@be-music/skin-beatoraja/scene';
+import type { GaugeBorder } from '@be-music/player-engine/ruleset';
 import type { BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
 import type { BeatorajaPomyuChara } from '../../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import type { BPMGraphData } from './graph-layout.ts';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import type { TimingDistribution, TimingWindows } from './timing-layout.ts';
 
 export interface BeatorajaPlaySkinViewOptions {
@@ -63,6 +64,12 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveSliderValue?: (type: number) => number | undefined;
   /**
+   * Fired as the player drags a slider that sets a rate of its own, with the rate's id ({@link resolveSliderValue}) and
+   * the value from 0 to 1: the place in the select list (1) and the volumes (17-19), which a skin's Lua sets the same
+   * way (`main_state.set_volume_sys` and its siblings). Without it the sliders only show their values.
+   */
+  onSetRate?: (id: number, value: number) => void;
+  /**
    * Lookup of a Lua `main_state.float_number(id)` and of a graph's or slider's numeric `value`
    * (`FloatPropertyFactory`'s FloatType). Ids it does not answer fall to the slider and graph lookups.
    */
@@ -79,6 +86,8 @@ export interface BeatorajaPlaySkinViewOptions {
     | undefined;
   /** Whether the player holds START and SELECT now, for Lua's `start_pressed` and `select_pressed`. */
   resolveHeldButtons?: () => { readonly start: boolean; readonly select: boolean };
+  /** Whether the player holds the play mode's input `index` (`LaneProperty`), for Lua's `input_pressed`. */
+  resolveInputHeld?: (index: number) => boolean;
   /** The window's size, for Lua's `screen_width` and `screen_height`; the skin's canvas without it. */
   screenSize?: () => { readonly width: number; readonly height: number } | undefined;
   /**
@@ -88,6 +97,12 @@ export interface BeatorajaPlaySkinViewOptions {
    */
   resolveGaugePercent?: () => number | undefined;
   /**
+   * Every gauge of the play's mode, when a chart option (7 TO 9, BATTLE) changed the mode from the chart's: the gauge is
+   * then dealt into cells that meet their borders ({@link resolveBeatorajaGaugeParts}). Asked for once, with the first
+   * gauge drawn.
+   */
+  resolveChangedModeGauges?: () => readonly GaugeBorder[] | undefined;
+  /**
    * The chart's notes per second, for `judgegraph` type 0: a count per kind (`NOTE_DISTRIBUTION_CATEGORIES`) in each
    * bucket. `undefined` hides the graph.
    */
@@ -95,9 +110,9 @@ export interface BeatorajaPlaySkinViewOptions {
   /** The chart's notes per second by judgment, for `judgegraph` types 1 and 2; `undefined` hides the graph. */
   resolveJudgeStateBuckets?: (type: number) => BeatorajaNoteGraph | undefined;
   /**
-   * The chart's tempo for `bpmgraph` destinations, the same object for one chart; `undefined` hides the graph.
+   * The chart's BPM × SCROLL for `bpmgraph` destinations, the same object for one chart; `undefined` hides the graph.
    */
-  resolveBPMGraphData?: () => BPMGraphData | undefined;
+  resolveBPMGraphData?: () => BeatorajaBPMGraph | undefined;
   /**
    * The gauge over the play for `gaugegraph` destinations, the same object for one play; `undefined` hides the graph.
    */

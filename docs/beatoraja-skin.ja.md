@@ -52,7 +52,9 @@ package は `BEATORAJA_SKIN_TYPE` 定数と `playVariantForSkinType` / `sceneFor
 ## Lua sandbox
 
 `evaluateBeatorajaLuaSkin()` は Fengari の上に手作りした sandbox で entry script を実行します。
-`base` / `table` / `string` / `math` / `utf8` は開いています。`debug` と `coroutine` は除外し、`loadfile` / `load` / `loadstring` / `collectgarbage` は nil にします。`package` / `io` / `os` / `luajava` / `dofile` は、theme 自身のファイルだけを扱う実装（例: `dofile(skin_config.get_path("Play/lua/sp/info.lua"))`）に置き換え、悪意ある skin が theme の外に到達できないようにします。
+`base` / `table` / `string` / `math` / `utf8` / `coroutine` は開いています。`package` / `io` / `os` / `luajava` / `dofile` は、theme 自身のファイルだけを扱う実装（例: `dofile(skin_config.get_path("Play/lua/sp/info.lua"))`）に置き換え、悪意ある skin が theme の外に到達できないようにします。`load` と `loadfile` が読むのは Lua のソースだけで、バイトコードは読みません。読み込んだ chunk から見えるのは、sandbox のグローバルか、引数で渡したテーブルです（[`lua-load.ts`](../packages/skin-beatoraja/src/lua-load.ts)）。`loadstring` は nil です。beatoraja が使う LuaJ 3 にもありません。`debug` にあるのは `getmetatable` だけで、`collectgarbage` は何もしません。
+
+script が実行できる命令は、skin の読み込みで 100,000,000、フレームごとの関数の呼び出し 1 回で 10,000,000 までです（[`lua-limits.ts`](../packages/skin-beatoraja/src/lua-limits.ts)、`BeatorajaLuaInstructions`）。coroutine と、`load` で読み込んだ chunk の中でも数え続け、`pcall` では止められません。上限を超えた関数は、その後は呼び出しません。`string.rep` に大きな回数を渡したときのように、ライブラリの呼び出し 1 回の中で行う処理は数えません。beatoraja に上限はありません。skin がタブを固まらせないようにする、Be-Music の方針です。試した実際の skin の読み込みは、約 214,000 命令で済みます。
 
 beatoraja は skin を LuaJ（Lua 5.2 系）で動かし、Fengari は Lua 5.3 です。skin から違いが見える部分では、sandbox は LuaJ と同じ動作をします。
 
@@ -75,10 +77,12 @@ beatoraja は `io.open` でスキンに実際のファイルを渡します [V]�
 - ファイルは、スキンが書き込んだ時点で存在し、書き込んだ内容をそのまま読み戻せます。`os.remove` と `os.rename` も同じファイルを扱います。
 - スキンが書いていないファイルを読み取りで開くと、Lua の仕様どおり失敗します（`nil`、メッセージ、エラー番号 2）。`io.lines` はエラーを送出します。スキン自身の存在確認や `pcall` の分岐は、ファイルがないことを正しく検出できます。`close` 後のハンドルや、開いたモードに合わない操作も失敗を返します。
 - 何も保存せず、実際のファイルも読みません。スキンが持つ履歴やローテーションの一覧は、シーンごとに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
-- `luajava` が知っている class は `java.io.File` だけで、theme のファイルと skin が書いたファイルを見せます。使えるのは `exists`、`isFile`、`isDirectory`、`listFiles`、`getName`、`getPath`、`mkdir(s)` です（[`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)）。ほかの class は空のテーブルなので、そのメソッド呼び出しは Lua のエラーになり、スキンは `pcall` で捕捉できます。
+- `luajava` の `java.io.File` は、theme のファイルと skin が書いたファイルを見せます。使えるのは `exists`、`isFile`、`isDirectory`、`listFiles`、`getName`、`getPath`、`mkdir(s)` です（[`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)）。ほかに使える class は、`com.badlogic.gdx.Gdx`、`Gdx.input` の `Input` とその `Keys`・`Buttons`、コントローラーを 1 台も返さない `com.badlogic.gdx.controllers.Controllers` です。それ以外の class は空のテーブルなので、そのメソッド呼び出しは Lua のエラーになり、スキンは `pcall` で捕捉できます。beatoraja は、class を取り出した時点でエラーにします。
 - `skin_config.file_path` は、beatoraja と同じく、`filepath[].name` ごとに選ばれたファイルかフォルダーの名前を返します。
 
-`main_state` は、beatoraja の `MainStatePropertyLuaApiExporter` の呼び出しに、スキンの要素と同じ resolver で答えます（[`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)）。番号でもプロパティ名でも指定できるのは `option`、`number`、`float_number`、`text` で、ほかに `event_index`、`timer`、`offset`、スコア、自己ベストとライバル、ゲージ、音量があります。`event_index(id)` は `image.ref` の画像番号です（[レーンの判定値](#レーンの判定値)も同じです）。MODE/SORT と LNMODE はゼロ始まり、HS-FIX と CLEAR は beatoraja の番号順です。`set_timer(id, start)` が書き換えるのはカスタムアニメーション用タイマー 10000–19999 だけで、単位はマイクロ秒、停止は `timer_off_value` です。要素には同じフレームで反映し、不正な書き込みは false を返し、エンジンのタイマーは変わりません。カスタムタイマーは 1 つのスキンインスタンスだけに属します。ブラウザのスキンに触らせないものは、beatoraja で無効にしたときと同じ形で断ります。HTTP、`open_url`、イコライザー、エフェクトです。キーボードとポインターは、触れていない状態として読めます。
+`main_state` は、beatoraja の `MainStatePropertyLuaApiExporter` の呼び出しに、スキンの要素と同じ resolver で答えます（[`lua-main-state.ts`](../packages/skin-beatoraja/src/lua-main-state.ts)）。番号でもプロパティ名でも指定できるのは `option`、`number`、`float_number`、`text` で、ほかに `event_index`、`timer`、`offset`、スコア、自己ベストとライバル、ゲージ、音量があります。`event_index(id)` は `image.ref` の画像番号です（[レーンの判定値](#レーンの判定値)も同じです）。MODE/SORT と LNMODE はゼロ始まり、HS-FIX と CLEAR は beatoraja の番号順です。`set_timer(id, start)` が書き換えるのはカスタムアニメーション用タイマー 10000–19999 だけで、単位はマイクロ秒、停止は `timer_off_value` です。要素には同じフレームで反映し、不正な書き込みは false を返し、エンジンのタイマーは変わりません。カスタムタイマーは 1 つのスキンインスタンスだけに属します。ブラウザのスキンに触らせないものは、beatoraja で無効にしたときと同じ形で断ります。HTTP、`open_url`、イコライザー、エフェクトです。
+
+`key_pressed`、`mouse_x`、`mouse_y` などの呼び出しは、そのフレームのキーボードとポインターを、libGDX のキーの名前と番号で返します。ポインターの位置は skin のキャンバスの左下から数え、初めて動くまでは -1 です。`input_pressed` は押しているレーンを返し、play の間だけ働きます。view が値を渡すだけで（`BeatorajaLuaInput`）、skin がイベントを受け取ることはありません。
 
 JSON／Lua スキンのリザルト用タイマー 150–152 は画面表示時に開始します。プレイスキンにはスコアの条件 348–352、判定エンジンに従う HCN の active/damage、POMYU キャラクターのタイマーを渡します。`PlaySceneOptions.scoreTargets` で `bestEXScore` と `targetEXScore` を指定でき、省略時はゼロです。プレイヤーは譜面の記録を自己ベストとして渡します。beatoraja の通常の終了処理は最終ノート・イベントから譜面時間で5秒待ち、MUSIC_END（908）を通知した後に `finishmargin` を待ってフェードします。既存のエンジンループで判定するので、一時停止・速度変更・シークに追従します。譜面の `#CHARFILE` のキャラクターは、スキンの 2P 側の `pmchara[]` のキャラクターを差し替えます。`.chp` のモーションは POMYU のタイマーで動き、その長さはファイルから決まります。type 1–5 では背景・名前・顔・アイコンの画像を描きます。スキン自身のキャラクターパックの描画は静止スプライトのままです。[歴史的なコマンド](./research/historical-bms-commands.ja.md#後続対応)を参照してください。
 
@@ -96,6 +100,23 @@ end
 ```
 
 第 1 phase は `skinConfig: undefined`、第 2 phase は populated な `BeatorajaLuaSkinConfig` を渡します（`loadBeatorajaSkin()` は `BeatorajaSkinConfig` を受け取って渡します）。
+
+## テキストで書く名前と script
+
+beatoraja がプロパティを受け取る箇所のテキストは、プロパティの名前（`"draw": "autoplay_on"`。`!name` は反対の条件。[`property-names.ts`](../packages/skin-beatoraja/src/property-names.ts)）として読み、名前でなければ Lua の script（`"value": "number(71) .. \"!\""`。[`lua-scripts.ts`](../packages/skin-beatoraja/src/lua-scripts.ts)）として読みます。`op` の一覧の中に Lua の関数を書くこともできます。
+
+- JSON の skin では、`main_state`、`timer_util`、`event_util` の呼び出しを、`skin_config` と並ぶグローバルとして使えます。引用符で囲んだ id は script です。
+- Lua の skin では、これらを `require` で読み込みます。引用符で囲んだ id は id のままで、event も名前で指定できます。
+- コンパイルできない script は、そのプロパティがないものとして扱い、console に警告を出します。
+
+## custom number・include・clip
+
+- **`number[]`**（beatoraja 0.9）：`{ name, min, max, def }` を整数で書きます。上限と下限が逆なら入れ替え、既定値はその範囲に収めます。値はプレイヤーがスキンのオプションの Numbers タブで決め、スキンは `skin_config.number[name]` で読みます。
+- **`include`**：`{ "include": "parts/play.json" }` は、一覧の中ではそのファイルの項目に、オブジェクトや一覧の代わりに書いたときはそのファイルの内容に置き換わります。パスは、それを書いたファイルからの相対パスです。ファイルがなければ何も足しません。読み込んだファイルから、さらに別のファイルを読み込めます。パスにプレイヤーの選ぶ `filepath` が含まれるときは、選び直すたびに JSON を読み直します。
+- **keyframe の `clip_x`・`clip_y`・`clip_w`・`clip_h`**：destination を切り抜きます。y は上向きで、ほかの項目と同じく keyframe の間を動きます。ボタンのクリックできる範囲も切り抜いた部分になります。beatoraja では、切り抜く前の範囲全体をクリックできます。
+- **`offsetcenter`**：1-9 はテンキーの配置に対応し、offset で大きさが変わるときに動かない点を決めます。0 は中央です。
+- **フォント**：`type`（0 はビットマップフォント、1 と 2 は distance field）と `fallback`（パス、または `{ path, type }`）を指定できます。
+- **テキストの `overflow`**：0 は枠からはみ出し、1 は枠に収まるように縮め、2 は枠で切ります。`wrapping` のテキストでは無視します。
 
 ## 条件 group
 
@@ -287,6 +308,8 @@ beatoraja と違うのは次の点です。
 - beatoraja にはシークがありません。シークの後は op が消え、number は 0 になります。
 - LR2 の判定で、ロングノートを押さえている間に空POOR になった押下は、[レーンの判定値](#レーンの判定値)と同じく、ロングノートの始点とのずれを表示します。
 
+beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示する id もあります [V]。プレート 1-3 のタイミングの number 528-530（鍵盤）と 531-533（スクラッチ）、timer 240-242 と 243-245、1244 以降の FAST / SLOW の op です。プレートのその部分の最新の判定について上の表に従い、number は、その部分をまだ判定していない間は何も表示しません。シークすると消えます。
+
 ### 判定プレートの判定画像
 
 `judge[]` の項目は、判定ごとの画像を PERFECT、GREAT、GOOD、BAD、POOR、MISS の順に持ちます。プレートは、そのプレートの最新の判定の画像を描きます [V]（[`SkinJudge`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/SkinJudge.java#L98-L113)）。
@@ -318,23 +341,23 @@ beatoraja と違うのは次の点です。
 
 ### 既知の未対応
 
-Be-Music がデータを持たないため、次の id は何も読みません。
+Be-Music にデータがないため、次の id は何も読みません。
 
-- 自己ベストの表示用 score と判定数（選曲画面の 80-89、100、110-114、410-427）、クリア回数と失敗回数（78、79）、最後に遊んだ日付（243-249）、プレイヤーの累計（17-19、30-37、333）
-- インターネットランキング（number 179-182・200-242・380-399、text 120-129、slider 8、timer 172-174、op 50・51・602・606）と、ライバルの判定数（280-289）
-- text 1010・1020・1021・1030 と、難易度表に載っていない chart での 1001-1003
+- ランキングのランプ別のクリア人数（202-219、222-225、230-240。FULL COMBO は読みます）、ランキングの一覧に並ぶプレイヤー（380-399、text 120-129）、ライバルの判定数（280-289）。Scoreboard の集計に含まれていません
+- 難易度表のレベルのフォルダから始めていない play での text 1001-1003。そのフォルダを表示するのは、内蔵の選曲画面だけです
+- decide、play、result の画面での、最後に遊んだ日付（243-249）
 
-次の機能は実装していません。
+Be-Music が判定数を残すようになる前の記録では、EX スコアの自己ベストを更新するまで、判定数（選曲画面の 80-89、110-114、410-427）は何も描きません。それより前のプレイは、クリア回数にも失敗回数にも数えません（78・79）。
 
-- 選曲画面での音量の表示と、音量の変更（slider 17-19、`set_volume_*`）。play では key と BGM の音量を表示し、system の音量は 100 % と読みます
-- result でのレーンの割り当て（450-469）
-- beatoraja 0.9 の custom number（`skin_config.number`）、鍵盤とスクラッチを分けた判定の id（528-533）、イコライザーとエフェクトのボタン
-- practice の op（1080）、score の保存設定の op（60-62）、自動保存のスロット（321-324）、キーコンフィグのボタン（13）
-- スライダーのドラッグと、バーに表示するライバルのランプ（`songlist.rivallamp`）
-- 1 日以内に追加した譜面とフォルダ用のタイトル（`songlist.text` の 1・3・5）。ライブラリが追加日を残していないためです
-- `include`、`clip_x`・`clip_y`・`clip_w`・`clip_h`、`offsetcenter`、テキストの `overflow` 2、`op` の中の Lua の関数
-- 値に Lua の script を文字列で書く指定と、`coroutine`・`load`・`loadstring`
-- Lua からのキーボードとポインターの読み取り（`key_pressed`、`mouse_x`）
+次のものは、対応する機能か画面がないため、実装していません。
+
+- イコライザーとエフェクト。number 50-56・60-65 は 0、画像 20-29 はオフのままで、ボタン 20-29 と slider 10-16・20-25 は何もしません
+- play の中で開く practice の設定画面（op 1080、slider 27）。Be-Music では、play の前にダイアログで PRACTICE を設定します
+- スキン選択とキーコンフィグの画面（slider 7、op 401・402・3100-3116）と、ランキングだけの画面（slider 8 は順位を表示しますが、ドラッグはできません）
+- コースの成績のトロフィーの op（118、119、121、125-131、1128-1131）
+- 選曲画面の text 3（ターゲットの名前）
+- ボタン 73・79・80・82・88・211-213・289・290・342・344・345 と、0 と読む画像 40・61-63・80・82・342・400
+- Lua からのゲームコントローラーの読み取りと、Lua が読むポインターを動かさないタップ
 
 ## Browser player への配線
 
@@ -344,8 +367,18 @@ state は LR2 theme state と並列に保持されるため、player は両方�
 
 browser renderer は select、decide、gameplay、result skin の共有 view として `BeatorajaPlaySkinView` を使います。
 ファミリーのビューは `TEXT`、`NUM`、`OPTION`、timer、gauge、graph を [scene mapping](#scene-mapping) から読み、chart image、note layer、BGA layer、audio、result history など runtime 固有の部分を自分で提供します。
-select 画面、decide 画面、play 画面、result 画面は player-browser の beatoraja の family view で、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[player-browser.ja.md](./player-browser-scenes.ja.md#選曲画面)）。select、decide、result の resolver でセッションのフレームを描き（result の view は `PlayResult` をそのまま読みます）、beatoraja の scene の timer をフレームごとに読みます。select の view は MODE と SORT の imageset のために一覧の位置の一覧の設定を読み（順番は `BEATORAJA_KEYS_FILTERS` と `BEATORAJA_SORTS`、設定の位置は `beatorajaKeysFilterIndex` と `beatorajaSortIndex` で決まります）。ボタンはインテントとして選曲画面のセッションに返ります。オプションのボタンは beatoraja の選曲画面と同じくプレイオプションを切り替えます（`resolveBeatorajaOptionButton`）。LNMODE（308）は LN MODE、`optiondp`（54）は OFF / FLIP / BATTLE / BATTLE AS、75・78・340・341・350-353・360・361 は表示タイミングの自動調整、ゲージオートシフト、判定アルゴリズム、ゲージシフトの下限、EXTRA NOTE の深さ、地雷・スクロール・ロングノートのモード、7 TO 9 です。RANDOM 1P / 2P（42 / 43）は Random 1P / Random 2P を beatoraja 0.8.9 の 10 個の枠でその順に切り替えます。フォーカスした譜面が PMS でなければ `Random.OPTION_GENERAL`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、ALL-SCR、RANDOM-EX、S-RANDOM-EX）、PMS なら `Random.OPTION_PMS`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、CONVERGE、RANDOM_PLAYABLE、S_RANDOM_PLAYABLE）です。もう一方の一覧の選択はその枠から進み、beatoraja にない選択（SCATTER など）は枠 0 として扱います。ラベルの画像も同じオプションを読み、RANDOM のラベルは枠の番号を表示します（`resolveBeatorajaPlayOptionIndex`）。PLAY と PRACTICE（315）は通常モードと練習モードで始めます。LNMODE の画像は beatoraja と同じく、選曲画面と決定画面ではプレイヤーの LN MODE を、プレイ画面とリザルト画面では遊んだ譜面のロングノートのモードを表示します。
+select 画面、decide 画面、play 画面、result 画面は player-browser の beatoraja の family view で、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[player-browser.ja.md](./player-browser-scenes.ja.md#選曲画面)）。select、decide、result の resolver でセッションのフレームを描き（result の view は `PlayResult` をそのまま読みます）、beatoraja の scene の timer をフレームごとに読みます。select の view は MODE と SORT の imageset のために一覧の位置の一覧の設定を読み（順番は `BEATORAJA_KEYS_FILTERS` と `BEATORAJA_SORTS`、設定の位置は `beatorajaKeysFilterIndex` と `beatorajaSortIndex` で決まります）。ボタンはインテントとして選曲画面のセッションに返ります。MODE のボタンとキーボードは、beatoraja の `ModeFilter` の順（ALL、7、14、9、5、10、24、24 DOUBLE）で切り替えます（`BEATORAJA_KEYS_FILTER_CYCLE`）。オプションのボタンは beatoraja の選曲画面と同じくプレイオプションを切り替えます（`resolveBeatorajaOptionButton`）。LNMODE（308）は LN MODE、`optiondp`（54）は OFF / FLIP / BATTLE / BATTLE AS、75・78・340・341・350-353・360・361 は表示タイミングの自動調整、ゲージオートシフト、判定アルゴリズム、ゲージシフトの下限、EXTRA NOTE の深さ、地雷・スクロール・ロングノートのモード、7 TO 9 です。RANDOM 1P / 2P（42 / 43）は Random 1P / Random 2P を beatoraja 0.8.9 の 10 個の枠でその順に切り替えます。フォーカスした譜面が PMS でなければ `Random.OPTION_GENERAL`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、ALL-SCR、RANDOM-EX、S-RANDOM-EX）、PMS なら `Random.OPTION_PMS`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、CONVERGE、RANDOM_PLAYABLE、S_RANDOM_PLAYABLE）です。もう一方の一覧の選択はその枠から進み、beatoraja にない選択（SCATTER など）は枠 0 として扱います。ラベルの画像も同じオプションを読み、RANDOM のラベルは枠の番号を表示します（`resolveBeatorajaPlayOptionIndex`）。PLAY と PRACTICE（315）は通常モードと練習モードで始めます。LNMODE の画像は beatoraja と同じく、選曲画面と決定画面ではプレイヤーの LN MODE を、プレイ画面とリザルト画面では遊んだ譜面のロングノートのモードを表示します。
 play の view は `BeatorajaPlayBridge` を通して描きます。play の state は play のセッションの `PlayState` で、bridge は frame、判定、レーン操作ごとに mapping が解決した op と timer を適用します（[player-browser.ja.md](./player-browser-scenes.ja.md#プレイ画面)）。
+
+スキンは、プレイヤー自身の設定を読んで変更できます。変更した値は Options ダイアログに反映し、次回も使います。
+
+- **音量**（number 57-59、slider 17-19、`main_state.volume_*`、`set_volume_*`）は Master、Key sound、BGM で、どの画面でも整数の % で扱います。Mute は Be-Music だけのスイッチで、スキンはミュート前の音量を読んで変更します。
+- **slider** のうち `changeable` のものは、押した位置と、押したまま動かした位置に従います。範囲は、`SkinSlider` と同じく、slider の幅のまま、rect の端から `range` の方向に伸びます。ドラッグで変えられるのは、どの画面でも音量と、選曲画面の曲の一覧（type 1）です。ほかは値を表示するだけで、その多くは beatoraja でも同じです。
+- **リプレイのスロット**（選曲画面の画像とボタン 321-324）は、スロットごとの保存の条件を表示して切り替えます。Shift を押しながら、またはボタンの反対側の半分をクリックすると、逆の順に進みます。LR2 の条件では、最も近い beatoraja の条件の画像を描きます。
+- **ボタン 13** は Options ダイアログのレーンのキーの設定を、ボタン 14 はスキン自身のオプションを開きます。
+- **op 60-62** は、そのプレイで自己ベストのスコアを更新できるかどうかを示します。選曲、decide、play の画面は選んでいるオプションから、result は記録したリプレイから判断します。PRACTICE と、シークした play は保存しません。
+
+プレイヤーがサインインしている間は、Scoreboard が beatoraja のインターネットランキングの代わりになります。対象は number 179・180・182・200・220・226-229・241・242、slider 8、timer 172-174、op 50・51・603・604・606・608、text 1020（Scoreboard の名前）と 1021（Scoreboard でのプレイヤーの名前）です。ライバルは、フォルダを開いているライバルか、その譜面の EX スコアが最も高いライバルです。そのスコアとの比較、ランプ（371、`songlist.rivallamp`）、text 1、op 624・625 に使います。サインインしていなければ、ランキングはオフラインと読みます。
 
 browser gameplay path は parser が discovery する chart variant `5`、`7`、`9`、`10`、`14`、`24`、`24d` をすべて mount します。
 keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` 番台 timer base (`bomb_1p_key10 = 1010` など) で参照します。これらは `runtime-ids.ts` に実装済みです。
@@ -357,27 +390,31 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 - **順序**：`destination[]` の要素をスキンの順に描きます。`judge`・`note`・`bga` は、その id の位置に描きます。`judge` は判定の文字とコンボの数字を表し、`bga` が複数あるスキンではそれぞれに BGA を表示します。
 - **表示の条件**：timer が動いていて、op が成り立ち、Lua の `draw` が true の間だけ表示します。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
 - **位置**：`stretch`、`center`、`angle`、`acc` と、列挙した offset に従います。幅か高さが負なら画像を反転し、バーと分布のグラフは逆向きに伸ばします。
-- **Offset**：play のスキンには、スキン自身の offset のほかに、プレイヤーが設定できるものが 4 つあります（`normalizeBeatorajaSkinCustomOffsets`）。「All offset(%)」（10）はスキン全体を左下を基準に移動・拡大し、「Notes offset」（30）、「Judge offset」（32）、「Judge Detail offset」（33）は、それを列挙した要素に働きます。
+- **Offset**：play のスキンには、スキン自身の offset のほかに、プレイヤーが設定できるものが 4 つあります（`normalizeBeatorajaSkinCustomOffsets`）。「All offset(%)」（10）はスキン全体を左下を基準に移動・拡大し、「Notes offset」（30）、「Judge offset」（32）、「Judge Detail offset」（33）は、それを列挙した要素に働きます。スキンが宣言した offset は、どの画面でも働きます。
 - **ノート**：高さは `note.size` かレーンの画像の高さで、画像の timer と cycle でコマを進め、拍に合わせて大きくなります（`note.expansionrate`）。hell charge note は、gauge への働きに応じた本体を表示します。`note.dst2` があれば、見逃したノートは判定ラインの下へ落ちます。
-- **判定**：`shift` のある文字は、コンボの数字の半分だけ左へ寄ります。数字は、文字からの相対位置に描きます。
-- **テキスト**：libGDX と同じく、大文字の上端を destination の上端に合わせます。TTF のテキストは、影（`shadowOffsetX` / `shadowOffsetY`）を文字の半分の明るさの色で描きます。縁取りは beatoraja と同じく distance field のフォントだけのものです。
-- **グラフ**：BPM、ノート、判定、gauge、timing のグラフは、beatoraja と同じ pixel で組み立ててから destination に引き伸ばします。
+- **判定**：`shift` のある文字は、コンボの数字の半分だけ左へ寄ります。数字は、文字からの相対位置に描き、文字が動く間も隣に付いて動きます。レーンは、スキンにある判定プレートの数で割り振ります（`lane * plates / lanes`）。プレートが 1 枚のスキンでは、9 KEY や double play でも、すべての判定をそのプレートに表示します。
+- **テキスト**：libGDX と同じく、大文字の上端を destination の上端に合わせます。TTF と `.fnt` のテキストは、影（`shadowOffsetX` / `shadowOffsetY`）を文字の半分の明るさの色で描きます。distance field のフォントは、beatoraja の shader で縁取りとぼかした影も描きます。ほかのフォントに縁取りがないのは beatoraja と同じです。フォントにない文字は、`fallback` のフォント、ブラウザのフォントの順に探して描きます。Lua の関数が nil を返したテキストは「nil」と表示し、関数がエラーになったテキストは空になります。
+- **BGA**：`stretch` のない `bga` の destination は、プレイヤーの BGA size に従います。EXTEND は beatoraja の既定と同じく、縦横比を保って枠の中に収め、NORMAL は元の大きさで描きます。余った部分には、後ろのスキンが見えます。`#BGAOVERFLOW` のある譜面では、destination 全体を使います。
+- **ゲージ**：play の途中で gauge が変わっても、マスの数は変わりません。オプション（7 TO 9、BATTLE）でモードが変わった play では、そのモードのどの border もマスの境目に来るように、マスの数を決め直します（`resolveBeatorajaGaugeParts`）。beatoraja の判定では、50 マスが 7 TO 9 で 96 マスになります。
+- **グラフ**：BPM、ノート、判定、gauge、timing のグラフは、beatoraja と同じ pixel で組み立ててから destination に引き伸ばします。横軸は譜面の終わりまでを秒単位に切り上げた長さで、ノートのグラフは判定のグラフより 1 秒長くなります。BPM のグラフは BPM に `#SCROLL` を掛けた値を描き、停止は 0 です。
 - **動画**：動画の `source[]` は、画面の始まりから無音で繰り返し再生し、切り出した画像には全体を表示します。ブラウザが再生できない動画は、BGA と同じく先に変換します。
-- **曲の一覧**：`songlist` を `BarRenderer` と同じように描きます。各枠のバーは、中身（曲、フォルダ、難易度表、コース、手元にない譜面）に応じた画像を `imageset` から選びます。タイトル、レベル、ランプ、トロフィー、ラベル（LN、CN、HCN、RANDOM、地雷）、フォルダのグラフは、バーの左下を基準に、種類ごとに全部のバーへ重ねます。カーソルが動くと、バーは隣の枠へ滑ります。規則は `resolveBeatorajaBar*`、描画は `view/beatoraja/select/bars.ts` にあります。
+- **曲の一覧**：`songlist` を `BarRenderer` と同じように描きます。各枠のバーは、中身（曲、フォルダ、難易度表、コース、手元にない譜面）に応じた画像を `imageset` から選びます。タイトル、レベル、ランプ、トロフィー、ラベル（LN、CN、HCN、RANDOM、地雷）、フォルダのグラフは、バーの左下を基準に、種類ごとに全部のバーへ重ねます。カーソルが動くと、バーは隣の枠へ滑り、位置は常に整数の pixel です。ライブラリに追加してから 24 時間以内の譜面と、それを含むフォルダには、`songlist.text` の 1・3・5 のタイトルを使います。規則は `resolveBeatorajaBar*`、描画は `view/beatoraja/select/bars.ts` にあります。
+- **一覧のクリック**：`songlist.clickable` のバーをクリックすると、フォルダを開くか、譜面を始めます。ほかのマウスボタンはフォルダを閉じます。ホイールは 1 段ごとにカーソルを 1 つ動かします。オプションのパネルを開いている間は、一覧はどちらの操作も受け付けません。
 - **ポインター**：`mouseRect` のある要素は、どの画面でも、ポインターが重なっている間だけ表示します。ポインターが初めて動くまでは、キャンバスの外にあるものとして扱います。
 - **読み込み時の状態**：読み込みの途中で play の結果を読む result のスキン（Lua とその `main_state`）には、これから表示する play を渡します（`createBeatorajaResultLoadState`）。
 
 beatoraja と違う描き方をするもの：
 
-- `stretch` のない `bga` は、画像の縦横比を保ちます。beatoraja はプレイヤーの設定を使います。
-- distance field の `.fnt` フォントの縁取りと影、およびすべての `.fnt` フォントの影は描きません。
-- コンボの数字は判定の文字の位置に従いますが、時間とともに動く文字には追従しません。
-- 譜面のグラフは最後のノートかテンポの変化で終わり、BPM のグラフは `#SCROLL` を含みません。
-- play の途中で gauge が変わっても、マスの数はスキンの指定のままです。
-- バーをクリックするとカーソルがそこへ移り、カーソルのあるバーをクリックすると開きます。beatoraja は最初のクリックで開きます。動いているバーの位置は、整数の pixel に切り捨てません。
+- 画像を destination 全体に引き伸ばす beatoraja の 3 つ目の BGA size、FULL に当たる値は、Be-Music にありません。
+- `type` 0 の `.fnt` のテキストで、ブラウザのフォントから補った文字には縁取りがありません。`.fnt` のページには mipmap がないので、元の大きさよりずっと小さく描くフォントは少し粗くなります。
+- 判定の文字がない判定の、コンボの数字も描きます。beatoraja は何も描きません。
+- BPM のグラフは譜面の時刻 0 から始まります。beatoraja は、最初のノートが早い譜面の前に最大 1 秒を足します。
+- コースの result と、リプレイのない result では、オプションでモードが変わっていても、マスの数はスキンの指定のままです。
+- クリックすると、クリックしたバーの譜面を始め、カーソルはそこへ滑ります。beatoraja は、カーソルのある譜面を始めます。タッチとペンでは、誤ったタップで play が始まらないように、最初のタップでカーソルを移し、カーソルのあるバーをタップすると開きます。
+- 一覧のライバルは譜面ごとに選びます。beatoraja は、一覧全体で 1 人を選びます。
 - `songlist` のない選曲画面のスキンでは、曲を選べるように、タイトルだけの簡単な一覧を表示します。
 - 一覧にあるフォルダのランプとグラフは、1 フレームに 2,000 譜面ずつ、数フレームに分けて数えます。
-- Lua の関数が nil を返したテキストは、何も表示しません。beatoraja は「nil」と表示します。
+- 記録の number 100 は Be-Music の表示用 score です。beatoraja は独自の点数を計算します。
 
 ## 互換性の境界
 

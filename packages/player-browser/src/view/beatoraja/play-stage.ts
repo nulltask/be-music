@@ -90,6 +90,8 @@ export interface BeatorajaPlayBGA {
   readonly layerTextures: ReadonlyMap<string, Texture>;
   readonly videos: ReadonlyMap<string, HTMLVideoElement>;
   readonly poorBGAMode?: 0 | 1 | 2;
+  /** The stretch of a `bga` destination that sets none, by the player's BGA size. */
+  readonly defaultStretch: number;
   /** KaleidBeat's BGA overflow: the BGA draws over the skin, under the notes, and spills out of its frame. */
   readonly overflow?: BGAOverflow;
   readonly chartOptionProgram?: ChartOptionProgram;
@@ -226,6 +228,7 @@ export class BeatorajaPlayStage {
       videoElements: bga.videos,
       cues: bga.cues,
       poorBGAMode: bga.poorBGAMode,
+      defaultStretch: bga.defaultStretch,
       nonstop: bga.nonstop,
       overflow: bga.overflow,
       chartOptionProgram: bga.chartOptionProgram,
@@ -310,6 +313,7 @@ export class BeatorajaPlayStage {
     this.noteLayer.setLift(cover?.lift ?? 0);
     this.overflow?.update(view.width, authored, cover);
     context.mousePosition = this.stage.pointer;
+    context.input = this.stage.input;
     view.update(context);
     this.guideLayer.visible =
       clock !== undefined &&

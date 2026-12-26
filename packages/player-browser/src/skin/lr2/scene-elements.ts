@@ -4,16 +4,19 @@
  * scene view adds its own elements to {@link listLR2SceneElements} and draws the one list.
  */
 
-import type { LR2ButtonElement, LR2DestinationRect, LR2Skin } from '@be-music/skin-lr2';
+import type { LR2ButtonElement, LR2DestinationRect, LR2ImageSetElement, LR2Skin } from '@be-music/skin-lr2';
 import type { LR2SceneState } from '@be-music/skin-lr2/state';
 import type { Container, Sprite } from 'pixi.js';
 import type { LR2LoadedFont } from './bitmap-text.ts';
+import { pickLR2ImageSetSource, resolveLR2RateValue } from './dialect-elements.ts';
 import { evaluateElementDestination, type LR2DestinationElement } from './keyframes.ts';
+import { applyLR2Offsets, lr2ConfigOffsets } from './offsets.ts';
 import {
   containerSpriteSink,
   createLR2CellSprite,
   makeLR2BargraphSprite,
   makeLR2SliderSprite,
+  makeLR2SourceSprite,
   makeLR2StaticImageSprite,
   renderNumberElement,
   resolveLR2CellTexture,
@@ -44,20 +47,25 @@ export interface LR2SceneElement<Context extends LR2SceneContext = LR2SceneConte
   readonly draw: (ctx: Context, layer: Container) => void;
 }
 
-/** Where an element stands this frame, or `undefined` when it does not show: its ops, its timer and its rows. */
+/**
+ * Where an element stands this frame, or `undefined` when it does not show: its ops, its timer, its rows and the
+ * player's offsets.
+ */
 export function resolveLR2SceneDestination(
-  ctx: Pick<LR2SceneContext, 'state' | 'timerActive' | 'elapsedSinceTimer'>,
+  ctx: Pick<LR2SceneContext, 'state' | 'timerActive' | 'elapsedSinceTimer'> & Partial<Pick<LR2SceneContext, 'skin'>>,
   element: LR2DestinationElement,
 ): LR2DestinationRect | undefined {
   if (!isDestinationVisible(element.destination, ctx.state.ops, ctx.timerActive)) return undefined;
-  return evaluateElementDestination(element, ctx.elapsedSinceTimer);
+  const dst = evaluateElementDestination(element, ctx.elapsedSinceTimer);
+  if (dst === undefined || ctx.skin === undefined || element.destination.offsets === undefined) return dst;
+  return applyLR2Offsets(element, dst, lr2ConfigOffsets(ctx.skin));
 }
 
 /**
  * The scene elements of `skin` and the view's `extra` ones, in declaration order. A view builds the list once per skin.
  */
 export function listLR2SceneElements<Context extends LR2SceneContext>(
-  skin: Pick<LR2Skin, 'images' | 'buttons' | 'numbers' | 'texts' | 'bargraphs' | 'sliders'>,
+  skin: Pick<LR2Skin, 'images' | 'buttons' | 'numbers' | 'texts' | 'bargraphs' | 'sliders' | 'dialectElements'>,
   extra: readonly LR2SceneElement<Context>[] = [],
 ): readonly LR2SceneElement<Context>[] {
   const elements = [
@@ -80,13 +88,28 @@ export function listLR2SceneElements<Context extends LR2SceneContext>(
       );
     }),
     ...toLR2SceneElements<Context, (typeof skin.bargraphs)[number]>(skin.bargraphs, (ctx, layer, bargraph, dst) => {
-      const value = ctx.state.bargraph?.(bargraph.type);
+      const value = resolveLR2RateValue(
+        bargraph,
+        (num) => ctx.state.number(num),
+        (type) => ctx.state.bargraph?.(type),
+      );
       if (value !== undefined) add(layer, makeLR2BargraphSprite(bargraph, dst, value, ctx));
     }),
     ...toLR2SceneElements<Context, (typeof skin.sliders)[number]>(skin.sliders, (ctx, layer, slider, dst) => {
-      const value = ctx.state.slider(slider.type);
+      const value = resolveLR2RateValue(
+        slider,
+        (num) => ctx.state.number(num),
+        (type) => ctx.state.slider(type),
+      );
       if (value !== undefined) add(layer, makeLR2SliderSprite(slider, dst, value, ctx));
     }),
+    ...toLR2SceneElements<Context, LR2ImageSetElement>(
+      skin.dialectElements?.imageSets ?? [],
+      (ctx, layer, imageSet, dst) => {
+        const source = pickLR2ImageSetSource(imageSet, ctx.state.button?.(imageSet.ref));
+        if (source !== undefined) add(layer, makeLR2SourceSprite(source, dst, ctx, `imageset[ref=${imageSet.ref}]`));
+      },
+    ),
     ...extra,
   ];
   return elements.sort((a, b) => a.order - b.order);

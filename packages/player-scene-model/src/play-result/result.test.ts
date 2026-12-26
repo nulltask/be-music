@@ -119,6 +119,11 @@ describe('playResultFromPlayState', () => {
     expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'REMOVE' }).scrollModifier).toBe('REMOVE');
     expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'OFF' })).not.toHaveProperty('scrollModifier');
     expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifier');
+    const scrollModifierTimeline = [{ beat: 0, speed: 1.5 }];
+    expect(
+      playResultFromPlayState(played(), { ...facts, scrollModifier: 'ADD', scrollModifierTimeline }),
+    ).toMatchObject({ scrollModifier: 'ADD', scrollModifierTimeline });
+    expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifierTimeline');
   });
 
   test('carries the run and the course a stage belongs to, and the play time apart from the chart time', () => {

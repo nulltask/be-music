@@ -6,12 +6,19 @@
 import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { DOMResultView } from '../view/built-in/dom-view.ts';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import type { PlayResult, PlayRunKind, ReplaySlotState, SystemSoundSet } from '@be-music/player-scene-model';
+import type {
+  ChartRanking,
+  PlayResult,
+  PlayRunKind,
+  ReplaySlotState,
+  SystemSoundSet,
+} from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import { ResultSession, type ResultGaugeGraph, type ResultSessionEvents } from '../session/result/result-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaResultView, resolveBeatorajaResultTiming } from '../view/beatoraja/result-view.ts';
@@ -47,7 +54,8 @@ export interface ResultSceneOptions extends SessionSceneOptions {
   readonly firstPlay?: boolean;
   /**
    * The chart as the play played it (its `#RANDOM` branches drawn), when the host has it: a beatoraja skin's BPM graph,
-   * note kinds and TOTAL readout read it, and show nothing of the chart without it.
+   * note kinds and TOTAL readout read it, and show nothing of the chart without it. A course run's result takes the
+   * chart of the stage last played, as beatoraja's course result still holds that stage's song data.
    */
   readonly playChart?: BeMusicJSON;
   /**
@@ -55,8 +63,18 @@ export interface ResultSceneOptions extends SessionSceneOptions {
    * skin shows the best record, the folder's other charts and the text file's and replays' buttons from it.
    */
   readonly chartFacts?: SceneChartFacts;
+  /**
+   * The internet ranking the play was sent to, read every frame (the host sends it in the background): an LR2 or a
+   * beatoraja skin shows the sending, the place and the players from it. `undefined` for a play not sent.
+   */
+  readonly ranking?: () => ChartRanking | undefined;
   /** The signed-in player's name, as a skin shows it. */
   readonly playerName?: string;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
   /**
    * The player's best record on the chart (or the course) as it was before this play was counted, when there was one: a
    * beatoraja skin compares the run with it (numbers 150, 152 and 170-178, and the clear lamp image 371); the
@@ -213,7 +231,9 @@ export function createResultScene(loadedKit: ResultSceneKit, options: ResultScen
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
     ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.result.chart, options.source, RESULT_CHART_SOUNDS)),

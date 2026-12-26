@@ -9,6 +9,7 @@ import type {
   BeatorajaGraphFillDirection,
   BeatorajaJudgeGraphElement,
 } from '@be-music/skin-beatoraja';
+import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 
 /** A filled rect of a graph, y down from its top-left corner. */
 export interface GraphRect {
@@ -146,33 +147,20 @@ export function layoutNoteGraphStacks(
   return rects;
 }
 
-/** The tempo of a chart as a BPM graph draws it. */
-export interface BPMGraphData {
-  /** The tempo from `timeMs` on, 0 while the chart stops. */
-  readonly bpmSegments: readonly { readonly timeMs: number; readonly bpm: number }[];
-  readonly mainBPM: number;
-  readonly minBPM: number;
-  readonly maxBPM: number;
-  /** The chart's last note or tempo change. */
-  readonly totalMs: number;
-}
-
 /** A BPM graph reaches from an eighth of the main BPM to eight times it. */
 const BPM_GRAPH_REACH = 8;
 
 /** The lines of a BPM graph on `width` x `height` pixels; none without a main BPM. */
 export function layoutBPMGraph(
-  data: BPMGraphData,
+  graph: BeatorajaBPMGraph,
   style: Omit<BeatorajaBPMGraphElement, 'id' | 'delay' | 'ifCodes'>,
   width: number,
   height: number,
 ): GraphRect[] {
-  const { mainBPM, minBPM, maxBPM } = data;
+  const { segments, mainBPM, minBPM, maxBPM, totalMs } = graph;
   const { lineWidth } = style;
-  const speeds = data.bpmSegments.filter(({ bpm }, index, all) => index === 0 || bpm !== all[index - 1]!.bpm);
-  if (speeds.length === 0 || mainBPM <= 0) return [];
-  const lastMs = data.totalMs + 1000;
-  const xAt = (timeMs: number): number => Math.trunc((width * timeMs) / lastMs);
+  if (mainBPM <= 0) return [];
+  const xAt = (timeMs: number): number => Math.trunc((width * timeMs) / totalMs);
   /** How far up a tempo's line is. */
   const riseOf = (bpm: number): number => {
     const ratio = Math.min(Math.max(bpm / mainBPM, 1 / BPM_GRAPH_REACH), BPM_GRAPH_REACH);
@@ -186,23 +174,24 @@ export function layoutBPMGraph(
     return bpm <= 0 ? style.stopLineColor : style.otherBPMColor;
   };
   const rects: GraphRect[] = [];
-  for (const [index, { timeMs, bpm }] of speeds.entries()) {
+  for (const [index, { timeMs, bpm }] of segments.entries()) {
     const x = xAt(timeMs);
     const rise = riseOf(bpm);
     if (index > 0) {
-      const before = riseOf(speeds[index - 1]!.bpm);
+      const before = riseOf(segments[index - 1]!.bpm);
       const tall = Math.abs(rise - before) - lineWidth;
       if (tall > 0) {
         const bottom = Math.min(rise, before) + lineWidth;
         rects.push({ x, y: height - bottom - tall, width: lineWidth, height: tall, color: style.transitionLineColor });
       }
     }
-    const end = index + 1 < speeds.length ? xAt(speeds[index + 1]!.timeMs) + lineWidth : width;
+    const end = index + 1 < segments.length ? xAt(segments[index + 1]!.timeMs) + lineWidth : width;
     if (end > x) {
       rects.push({ x, y: height - rise - lineWidth, width: end - x, height: lineWidth, color: colorOf(bpm) });
     }
   }
-  return rects;
+  // A tempo may change after the chart's end, past the graph.
+  return clipGraphRects(rects, width);
 }
 
 /** A gauge over a play: from `progress` (0..1) on it holds `value` (0..1). */
@@ -214,8 +203,8 @@ export interface GaugeGraphData {
   readonly sections: readonly number[];
 }
 
-/** The width of a gauge graph's line (`SkinGaugeGraphObject.lineWidth`). */
-const GAUGE_LINE_WIDTH = 2;
+/** The width of a gauge graph's line (`SkinGaugeGraphObject.lineWidth`), where the skin sets none. */
+export const GAUGE_LINE_WIDTH = 2;
 
 /** A gauge graph's backdrop: one colour over all of it, and another over that from the clear border up. */
 export function layoutGaugeGraphBackdrop(
@@ -230,14 +219,25 @@ export function layoutGaugeGraphBackdrop(
   return rects;
 }
 
-/** The gauge's line, in steps and in two colours parted at the border, over the lines between a course's stages. */
+/**
+ * How wide a line of `width` skin pixels is drawn on a canvas showing the skin at `scale`: at least a pixel of the
+ * canvas, since a thinner one falls between two and goes missing.
+ */
+export function visibleLineWidth(width: number, scale: number): number {
+  return width > 0 && scale > 0 ? Math.max(width, 1 / scale) : Math.max(0, width);
+}
+
+/**
+ * The gauge's line, `line` wide, in steps and in two colours parted at the border, over the lines between a course's
+ * stages.
+ */
 export function layoutGaugeGraphLine(
   { border, points, sections }: GaugeGraphData,
   colors: BeatorajaGaugeGraphColors,
   width: number,
   height: number,
+  line: number = GAUGE_LINE_WIDTH,
 ): GraphRect[] {
-  const line = GAUGE_LINE_WIDTH;
   const rects: GraphRect[] = sections.map((progress) => ({
     x: Math.trunc(width * progress),
     y: 0,

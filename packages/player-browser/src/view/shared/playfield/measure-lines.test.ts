@@ -67,6 +67,31 @@ describe('skin measure-line alignment', () => {
     expect(sprites[0]?.height).toBe(3);
   });
 
+  it("scrolls a skin's line at the lanes' LIFT scale", () => {
+    const positions: number[][] = [];
+    const context = {
+      play: {
+        resolvedPlayChart: { barLines: [4] },
+        playState: { view: { hiSpeed: { locked: false } } },
+        laneChannels: ['11'],
+        laneX: new Map([['11', { x: 10, w: 40, top: 0, bottom: 300, baseBottom: 400, scrollScale: 0.75 }]]),
+      },
+      playfieldSkin: { measureLines: () => [{ cell: { texture: {} }, x: 10, width: 40, height: 3 }] },
+      noteLayerPool: {
+        acquireSprite: () => ({ position: { set: (x: number, y: number) => positions.push([x, y]) } }),
+      },
+    } as unknown as PlayfieldContext;
+    const window = resolveNoteDrawWindow({
+      rules: 'lr2',
+      nowSeconds: 0,
+      currentBeat: 2,
+      laneBeats: 4,
+      overscanBeats: 0,
+    });
+    renderMeasureLines(context, window, 100);
+    expect(positions).toEqual([[10, 150]]);
+  });
+
   it('moves to the bar lines of the branch a `#CONDITIONAL` block picks, and back on a seek', () => {
     const lines: { y: number }[] = [];
     const play = {

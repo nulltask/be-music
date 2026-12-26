@@ -11,6 +11,7 @@
 // that, and a chart whose bytes do not have it is still kept); and the chunks for good, since a chunk's name carries
 // its payload's hash, until they pass their share of the disk.
 import { DeferredDroppedFile, md5HexOfBytes, type BrowserDroppedFile } from '@be-music/player-browser/collection';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import {
   BEMUSE_UNPACKED_FILE_PATTERN,
@@ -612,4 +613,19 @@ export async function readBemuseServerFiles(
       extras: song.extras,
     })),
   };
+}
+
+/** Marks the charts of the Bemuse servers' loads, which are read from their server as they are played. */
+export function markBemuseCharts(
+  charts: readonly LibraryChart[],
+  loads: readonly { readonly bemuseURL?: string; readonly sourceIds: readonly string[] }[],
+  online: boolean,
+): void {
+  const sourceIds = new Set(loads.flatMap((load) => (load.bemuseURL ? load.sourceIds : [])));
+  for (const chart of charts) {
+    if (!sourceIds.has(chart.sourceId)) continue;
+    chart.bemuseServer = true;
+    chart.availability = online ? 'online' : 'unavailable';
+    if (!online) chart.unavailableReason = 'offline';
+  }
 }

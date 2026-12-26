@@ -16,7 +16,7 @@ export type BeatorajaButtonPress = (
 
 /**
  * Makes the sprite of an `image[]` or `imageset[]` entry with an `act` a button. A click steps the setting the way the
- * entry's `click` says, back with Shift (beatoraja's right button).
+ * entry's `click` and the mouse button say. Shift turns it round, for a pointer without a right button.
  */
 export function bindBeatorajaButton(
   sprite: Sprite,
@@ -36,10 +36,12 @@ export function bindBeatorajaButton(
   });
 }
 
+/** The mouse buttons that step back: the right and the forward one (`SkinObject.mousePressed`). */
+const BACK_BUTTONS: ReadonlySet<number> = new Set([2, 4]);
+
 /** Whether a click on the button steps back without Shift (`SkinObject.mousePressed`). */
 function clicksBack(sprite: Sprite, click: number, event: FederatedPointerEvent): boolean {
-  if (click === 1) return true;
-  if (click !== 2 && click !== 3) return false;
+  if (click !== 2 && click !== 3) return BACK_BUTTONS.has(event.button) !== (click === 1);
   const at = event.getLocalPosition(sprite);
   const { width, height } = sprite.texture;
   return click === 2 ? at.x / width + sprite.anchor.x < 0.5 : at.y / height + sprite.anchor.y > 0.5;

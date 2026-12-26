@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test';
-import { toggleACBattle } from './select-session.ts';
+import { toggleACBattle } from './select-keys.ts';
 
 test('AC’s BATTLE key switches the one-player BATTLE on from any mode and off from itself', () => {
   expect(toggleACBattle('OFF')).toBe('dx:BATTLE');

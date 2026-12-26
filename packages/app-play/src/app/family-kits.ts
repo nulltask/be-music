@@ -21,7 +21,10 @@ import type { PlayerGUIState } from '../types.ts';
 
 export interface FamilyKitsOptions {
   /** The LR2 theme: its skins and its select sounds. */
-  readonly lr2: Pick<LR2ThemeService, 'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'selectSoundSet'>;
+  readonly lr2: Pick<
+    LR2ThemeService,
+    'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'selectSoundSet' | 'startingSkin'
+  >;
   /** The beatoraja theme: its entries loaded as kits, and its select sounds. */
   readonly beatoraja: Pick<
     BeatorajaThemeService,
@@ -95,7 +98,9 @@ export class FamilyKits {
       case 'beatoraja':
         return this.beatoraja.loadBeatorajaDecideKit(chartEntry);
       case 'lr2':
-        return this.lr2.decideSkin !== undefined ? { family: 'lr2', skin: this.lr2.decideSkin } : undefined;
+        return this.lr2.decideSkin !== undefined
+          ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }
+          : undefined;
       default:
         return this.builtIn.beMusicSkin.decide !== undefined && !playsOnBeatoraja ? this.builtIn.builtInKit : undefined;
     }
@@ -148,7 +153,11 @@ export class FamilyKits {
     }
     const invisibleNoteSkin = this.lr2.playSkins['9'];
     return {
-      kit: { family: 'lr2', skin: playSkin, ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}) },
+      kit: {
+        family: 'lr2',
+        skin: this.lr2.startingSkin(playSkin),
+        ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}),
+      },
     };
   }
 

@@ -75,6 +75,7 @@ describe('defaultBeatorajaSkinConfig', () => {
       option: { 'Lane Cover': 901 },
       file: { Parts: 'skin/parts/b.png' },
       customOffset: {},
+      customNumber: {},
     });
   });
 

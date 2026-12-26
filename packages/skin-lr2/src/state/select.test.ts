@@ -6,6 +6,7 @@ import type { LR2BarBodyKind, LR2BarBodySource } from '../skin.ts';
 import {
   pickLR2BarBody,
   resolveLR2BarLevel,
+  resolveLR2ButtonStep,
   resolveLR2SelectButton,
   resolveLR2SelectState,
   resolveLR2SelectTimers,
@@ -385,6 +386,14 @@ describe('resolveLR2SelectState texts', () => {
     expect(state.text(LR2_TEXT.SEARCH_WORD)).toBe('abc');
     // LR2 names the target of the options here.
     expect(state.text(LR2_TEXT.RIVAL)).toBe('RANK AAA');
+    const rival = { name: 'Rival', lamp: 'HARD', exScore: 60 } as const;
+    expect(
+      resolveLR2SelectState({
+        focused: chartEntry({ channels: ['11'] }),
+        options: DEFAULT_PLAY_OPTIONS,
+        rival,
+      }).text(LR2_TEXT.RIVAL),
+    ).toBe('Rival');
     expect(state.text(LR2_TEXT.OPTION_PLAY_STYLE)).toBe('7KEYS');
     expect(state.text(LR2_TEXT.OPTION_BGA)).toBe('AUTOPLAY');
     expect(state.text(LR2_TEXT.OPTION_ASSIST_1P)).toBe('AUTOSCRATCH');
@@ -483,6 +492,28 @@ describe('resolveLR2SelectState sliders and buttons', () => {
     expect(stepLR2JudgeTiming(120, 1)).toBe(120);
     expect(stepLR2JudgeTiming(120, -1)).toBe(119);
     expect(stepLR2JudgeTiming(-130, 1)).toBe(-129);
+  });
+
+  it('steps a value button by its plusOnly column, or by the half clicked', () => {
+    expect([0, 1, 2, -1].map((plusOnly) => resolveLR2ButtonStep(plusOnly, 1))).toEqual([1, 1, -1, -1]);
+    expect([0, 1, 2, -1].map((plusOnly) => resolveLR2ButtonStep(plusOnly, -1))).toEqual([-1, 1, -1, -1]);
+  });
+
+  it('answers the target rate, LIFT, favourite and help buttons', () => {
+    expect(resolveLR2SelectButton(LR2_BUTTON.TARGET_RATE)).toEqual({ kind: 'target-rate' });
+    expect(resolveLR2SelectButton(LR2_BUTTON.LIFT)).toEqual({ kind: 'lift' });
+    expect(resolveLR2SelectButton(LR2_BUTTON.FAVORITE)).toEqual({ kind: 'favorite' });
+    expect(resolveLR2SelectButton(200)).toEqual({ kind: 'help', file: 0 });
+    expect(resolveLR2SelectButton(209)).toEqual({ kind: 'help', file: 9 });
+    expect(resolveLR2SelectButton(210)).toBeUndefined();
+  });
+
+  it('draws whether LIFT is on and whether the chart is a favourite', () => {
+    const options = { ...DEFAULT_PLAY_OPTIONS, liftOn1P: true };
+    expect(resolveLR2SelectState({ options }).button(LR2_BUTTON.LIFT)).toBe(1);
+    expect(resolveLR2SelectState({ options: { ...options, liftOn1P: false } }).button(LR2_BUTTON.LIFT)).toBe(0);
+    expect(resolveLR2SelectState({ options, favorite: true }).button(LR2_BUTTON.FAVORITE)).toBe(1);
+    expect(resolveLR2SelectState({ options }).button(LR2_BUTTON.FAVORITE)).toBe(0);
   });
 
   it('cycles, names and shows the automatic judge timing as LR2 does', () => {

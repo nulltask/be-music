@@ -17,6 +17,7 @@ import type { BrowserAssetSource } from '../collection/types.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
 import { DecideSession, type DecideSessionEvents } from '../session/decide/decide-session.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaDecideView, resolveBeatorajaDecideTiming } from '../view/beatoraja/decide-view.ts';
@@ -49,6 +50,16 @@ export interface DecideSceneOptions extends SessionSceneOptions {
   readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, as a skin shows it. */
   readonly playerName?: string;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether the play about to start may better the record's score, which a beatoraja skin shows (ops 60-62): not with
+   * an assist on.
+   */
+  readonly savesScore?: boolean;
   /** Whether the play about to start is a replay played back, which an LR2 or beatoraja skin marks. */
   readonly replay?: boolean;
   /** Where the chart's files are, for the images a skin shows. */
@@ -194,6 +205,8 @@ export function createDecideScene(loadedKit: DecideSceneKit, options: DecideScen
     ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
     ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
     ...(options.replay === true ? { replay: true } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['decide'])),

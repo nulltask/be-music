@@ -1,3 +1,4 @@
+import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
 import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
@@ -79,6 +80,8 @@ export interface PlayResult {
    * keeps its own tempo, so a graph of it needs this: under REMOVE the play had no BPM changes and no STOPs.
    */
   scrollModifier?: ScrollModifier;
+  /** The SCROLL values the play drew in place of the chart's own, under ADD and SOFTLANDING. */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …). */
   lamp?: ClearLamp;
   /** The gauge the play ran on, as the ruleset names it (`GROOVE`, `HARD`, `EX-HARD`, …). */
@@ -193,6 +196,8 @@ export interface PlayResultFacts {
   autoPlay?: boolean;
   /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
   scrollModifier?: ScrollModifier;
+  /** The SCROLL values that modifier drew ({@link PlayResult.scrollModifierTimeline}). */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The key lanes' judge windows ({@link PlayResult.judgeWindows}). */
   judgeWindows?: PlayJudgeWindows;
   run?: PlayRunKind;
@@ -241,6 +246,7 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.scrollModifier !== undefined && facts.scrollModifier !== 'OFF'
       ? { scrollModifier: facts.scrollModifier }
       : {}),
+    ...(facts.scrollModifierTimeline !== undefined ? { scrollModifierTimeline: facts.scrollModifierTimeline } : {}),
     lamp,
     ...(state.gaugeType !== undefined ? { gaugeType: state.gaugeType } : {}),
     ...(facts.run !== undefined ? { run: facts.run } : {}),

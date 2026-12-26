@@ -1,4 +1,4 @@
-import type { LR2BarBodyKind, LR2BarLampKind } from '../skin.ts';
+import type { LR2BarBodyKind, LR2BarLampKind, LR2BarLevelKind } from '../skin.ts';
 
 /** LR2's select bar bodies: which bar a `#SRC_BAR_BODY` draws (its index column). */
 export const LR2_BAR_BODY = {
@@ -39,6 +39,17 @@ export const LR2_BAR_BODY_KINDS: readonly LR2BarBodyKind[] = [
   'courseCreate',
   'course',
   'randomCourse',
+];
+
+/** The parsed kind of each `#SRC_BAR_LEVEL`, by its index column: the chart's difficulty, then the internet ranking's. */
+export const LR2_BAR_LEVEL_KINDS: readonly LR2BarLevelKind[] = [
+  'undefined',
+  'beginner',
+  'normal',
+  'hyper',
+  'another',
+  'insane',
+  'irRanking',
 ];
 
 /**

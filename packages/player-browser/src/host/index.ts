@@ -64,6 +64,10 @@ export type {
   SelectStartEntry,
 } from '../session/select/select-session.ts';
 
+export type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+export type { SceneVolumeSettings } from '../session/scene-volumes.ts';
+export type { SceneVolumeChannel, SceneVolumes } from '../view/types.ts';
+
 export { SceneController, createSelectController, type SceneStore } from './controllers.ts';
 
 // What a key config reads: a key press as the lane tokens it gives, and the keys a play keeps for itself.
