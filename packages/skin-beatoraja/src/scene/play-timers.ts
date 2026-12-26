@@ -2,6 +2,7 @@ import {
   bombTimerId,
   comboTimerId,
   endOfNoteTimerId,
+  isPerfectJudge,
   judgeOpForKind,
   judgeTimerId,
   keyOffTimerId,
@@ -136,12 +137,16 @@ export interface BeatorajaJudgeInput {
 
 /** What one judgment changes on a play skin. */
 export interface BeatorajaJudgeEffect {
-  /** The plate's judgment op (`_1p_perfect` …), replacing the plate's previous one; none for a kind the plate lacks. */
+  /**
+   * The plate's judgment op (`_1p_perfect` …), replacing the plate's previous one: MISS's for an empty POOR; none for a
+   * kind that is no judgment.
+   */
   readonly judgeOp?: number;
   /**
    * Present for a timed judgment, a missed POOR (late) and an empty POOR (its press) included: the offset (ms, > 0
    * late) the plate's timing number (525-527) reads, and the plate's FAST / SLOW op, replacing its previous one (none on
-   * time). An untimed judgment (AUTO PLAY, a mine) leaves the plate's previous timing.
+   * a PERFECT or on time). An untimed PERFECT is AUTO PLAY's, 0 ms off; another untimed judgment (a mine) leaves the
+   * plate's previous timing.
    */
   readonly timing?: { readonly deltaMs: number; readonly fastSlowOp?: number };
   readonly timers: BeatorajaTimerChanges;
@@ -232,18 +237,26 @@ export function resolveBeatorajaJudgeEffect(
   }
   const fullCombo = options.fullCombo ?? (total > 0 && judge.combo >= total);
   const startOnce = fullCombo ? [side === 2 ? TIMER_FULLCOMBO_2P : TIMER_FULLCOMBO_1P] : ([] as number[]);
-  const judgeOp = judgeOpForKind(plate, judge.judge);
-  const deltaMs = shownDeltaMs(judge);
+  const judgeOp = judgeOpForKind(plate, judge.emptyPoor === true ? 'MISS' : judge.judge);
+  const timing = judgeTiming(plate, judge);
   const laneJudge = placement?.lane !== undefined ? beatorajaLaneJudgeValue(judge) : undefined;
   return {
     ...(judgeOp !== undefined ? { judgeOp } : {}),
-    ...(deltaMs !== undefined ? { timing: judgeTiming(plate, deltaMs) } : {}),
+    ...(timing !== undefined ? { timing } : {}),
     timers: { start, startOnce, stop: [] },
     ...(laneJudge !== undefined ? { laneJudge } : {}),
   };
 }
 
-function judgeTiming(plate: BeatorajaSide, deltaMs: number): NonNullable<BeatorajaJudgeEffect['timing']> {
+/**
+ * The timing a judgment leaves on its plate. A PERFECT lights neither FAST nor SLOW however far off it is, as beatoraja's
+ * `createNowJudge` asks for a judgment past PERFECT (`BooleanPropertyFactory` L234-L248), and AUTO PLAY's is 0 ms off
+ * (`JudgeManager` L256-L280).
+ */
+function judgeTiming(plate: BeatorajaSide, judge: BeatorajaJudgeInput): BeatorajaJudgeEffect['timing'] {
+  const deltaMs = shownDeltaMs(judge);
+  if (isPerfectJudge(judge.judge)) return { deltaMs: deltaMs ?? 0 };
+  if (deltaMs === undefined) return undefined;
   const fastSlowOp = beatorajaFastSlowOp(plate, deltaMs);
   return fastSlowOp !== undefined ? { deltaMs, fastSlowOp } : { deltaMs };
 }

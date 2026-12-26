@@ -162,6 +162,16 @@ describe('judgeOpForKind — match prop.lua _1p_* / _2p_*', () => {
     expect(judgeOpForKind(2, 'MISS')).toBe(266);
   });
 
+  it("maps POPN 9 KEY's third plate to prop.lua _3p_* and, for the kinds it lacks, synthetic ops", () => {
+    expect(judgeOpForKind(3, 'PERFECT')).toBe(361);
+    expect(judgeOpForKind(3, 'GREAT')).toBe(362);
+    expect(judgeOpForKind(3, 'GOOD')).toBe(363);
+    expect(judgeOpForKind(3, 'BAD')).toBe(90103);
+    expect(judgeOpForKind(3, 'POOR')).toBe(90104);
+    expect(judgeOpForKind(3, 'MISS')).toBe(90105);
+    expect(judgeOpForKind(3, 'READY')).toBeUndefined();
+  });
+
   it('is case-insensitive', () => {
     expect(judgeOpForKind(1, 'perfect')).toBe(BEATORAJA_OP.P1_JUDGE_PERFECT);
     expect(judgeOpForKind(1, 'GreaT')).toBe(BEATORAJA_OP.P1_JUDGE_GREAT);

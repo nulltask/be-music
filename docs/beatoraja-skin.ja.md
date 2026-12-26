@@ -255,20 +255,28 @@ beatoraja と違うのは次の点です。
 
 | 最新の判定                     | op               | number                             |
 | ------------------------------ | ---------------- | ---------------------------------- |
+| PERFECT                        | どちらも点かない | ノートに対する押下のずれ           |
 | GREAT、GOOD、BAD               | FAST か SLOW     | ノートに対する押下のずれ           |
 | 見逃し POOR                    | SLOW             | ノートが過ぎてからの時間（負の値） |
 | 空POOR                         | FAST か SLOW     | 最も近いノートに対する押下のずれ   |
 | 上のどれかで、ずれが 1 ms 未満 | どちらも点かない | 0                                  |
 
+- AUTO PLAY の PERFECT のずれは、beatoraja と同じく 0 ms です。
 - 空POOR のずれを使うのは、この表示と[レーンの判定値](#レーンの判定値)だけです。Be-Music は空POOR を FAST にも SLOW にも数えず、タイミングのグラフと判定タイミングの自動調整にも使いません。
 - `resolveBeatorajaJudgeEffect` が判定の `timing` を返し、bridge がプレートごとに保持します。
 
 beatoraja と違うのは次の点です。
 
-- PERFECT では、beatoraja はどちらの op も点けませんが、Be-Music は押下のずれに応じて点けます。number は同じです。
-- タイミングのない判定（AUTO PLAY）では、プレートのタイミング表示は前のまま変わりません。beatoraja の AUTO PLAY は 0 にします。
+- 地雷では、プレートのタイミング表示は前のまま変わりません。beatoraja は地雷をどのプレートにも表示しません。
 - beatoraja にはシークがありません。シークの後は op が消え、number は 0 になります。
 - LR2 の判定で、ロングノートを押さえている間に空POOR になった押下は、[レーンの判定値](#レーンの判定値)と同じく、ロングノートの始点とのずれを表示します。
+
+### 判定プレートの判定画像
+
+`judge[]` の項目は、判定ごとの画像を PERFECT、GREAT、GOOD、BAD、POOR、MISS の順に持ちます。プレートは、そのプレートの最新の判定の画像を描きます [V]（[`SkinJudge`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/SkinJudge.java#L98-L113)）。
+
+- 見逃し POOR では 5 番目（POOR）、空POOR では 6 番目（MISS）の画像を描きます。6 番目の画像がないスキンでは何も描きません。
+- `expandBeatorajaJudgeDestinations` は、プレートの判定の op（241-246、261-266、361-363）で画像を出し分けます。POPN 9 KEY の 3 枚目のプレートの BAD、POOR、MISS には beatoraja の op がないので、Be-Music 独自の op（`BEATORAJA_OP.P3_JUDGE_BAD`、`P3_JUDGE_POOR`、`P3_JUDGE_MISS`）を使います。スキンからこの op を使うことは想定していません。
 
 ### 振る舞いの注記
 
