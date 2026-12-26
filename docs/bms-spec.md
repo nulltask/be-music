@@ -426,7 +426,7 @@ Header and object interpretation follows the support tables above and this docum
 - `#SWITCH` chain evaluates `#CASE` / `#DEF` and aborts at `#SKIP` until `#ENDSW`
 - `#SWITCH` falls through to subsequent `#CASE` / `#DEF` if `#SKIP` is missing
 - Header lines apply in file order, as in LR2 and beatoraja: a definition in a taken branch beats an earlier top-level line of the same header and loses to a later one. The parser marks a branch header that a later top-level line overrides (`overriddenByLaterHeader`) and resolution skips it; repeatable headers (`#STP`, `#WAVCMD`, `#OPTION`) add up
-- BPM, STOP, SCROLL and SPEED objects go by file order too: of several at one position the one of the later line counts, whether that line is in a taken branch or outside. The parser records the order (`bmsLineOrder`) where a measure and channel has several lines
+- BPM, STOP, SCROLL and SPEED objects go by file order too: of several at one position the one of the later line counts, whether that line is in a taken branch or outside. So do measure lengths (`02`): of several for one measure the later line counts. The parser records the order (`bmsLineOrder`) where a measure and channel has several lines, for a measure length where one of them is inside control flow
 
 `evaluateControlFlow` walks `bms.controlFlow` once, line by line, over one stack of `#RANDOM` / `#IF` / `#SWITCH` frames. Each line is handled like this:
 

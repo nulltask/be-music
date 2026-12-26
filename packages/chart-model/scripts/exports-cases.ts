@@ -571,6 +571,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFileOrderChannel('08');
     },
   });
+  define('chart-model.replacesMeasureLength', {
+    run: () => {
+      chartAPI.replacesMeasureLength({ bmsLineOrder: 2 }, { bmsLineOrder: 1 });
+    },
+  });
   define('chart-model.isScrollChannel', {
     run: () => {
       chartAPI.isScrollChannel('SC');

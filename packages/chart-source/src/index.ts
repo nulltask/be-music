@@ -69,6 +69,11 @@ export interface BMSResources {
 export interface BeMusicMeasure {
   index: number;
   length: number;
+  /**
+   * The order of the line in a BMS file that sets the length. Set when the file has several such lines (`02`) for the
+   * measure, one of them inside control flow: the later line wins.
+   */
+  bmsLineOrder?: number;
 }
 
 export type BeMusicPosition = readonly [numerator: number, denominator: number];
@@ -379,6 +384,8 @@ export interface BMSControlFlowObjectEntry {
   channel: string;
   events: BeMusicEvent[];
   measureLength?: number;
+  /** The line order of a measure length ({@link BeMusicMeasure.bmsLineOrder}); that of an object is on the event. */
+  bmsLineOrder?: number;
 }
 
 export type BMSControlFlowEntry = BMSControlFlowDirectiveEntry | BMSControlFlowHeaderEntry | BMSControlFlowObjectEntry;
@@ -633,7 +640,7 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
 }
 
 export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
-  const measures = json.measures.map((measure) => ({ index: measure.index, length: measure.length }));
+  const measures = json.measures.map((measure) => ({ ...measure }));
   const events = json.events.map(cloneEvent);
   const controlFlow = json.bms.controlFlow.map(cloneControlFlowEntry);
   const bmsSourceLines = json.preservation.bms.sourceLines.map(cloneControlFlowEntry);

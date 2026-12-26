@@ -1,4 +1,4 @@
-import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicEvent, BeMusicJSON, BeMusicMeasure } from '@be-music/chart-source';
 import { isFileOrderChannel } from './channels.ts';
 
 export interface BeatResolver {
@@ -8,6 +8,17 @@ export interface BeatResolver {
 
 export function getMeasureBeats(length: number): number {
   return 4 * length;
+}
+
+/**
+ * Whether a measure length takes the place of the one its measure has, `current`: the later line of the file counts, as
+ * in LR2 and beatoraja, and of two whose order is not known (`bmsLineOrder`) the one applied last.
+ */
+export function replacesMeasureLength(
+  next: Pick<BeMusicMeasure, 'bmsLineOrder'>,
+  current: Pick<BeMusicMeasure, 'bmsLineOrder'> | undefined,
+): boolean {
+  return (next.bmsLineOrder ?? -1) >= (current?.bmsLineOrder ?? -1);
 }
 
 export function measureToBeat(json: BeMusicJSON, measure: number, position = 0): number {

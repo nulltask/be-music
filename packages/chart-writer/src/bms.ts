@@ -4,6 +4,7 @@ import {
   isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
+  replacesMeasureLength,
   sortEvents,
 } from '@be-music/chart-model';
 import { EXTENSION_HEADER_COMMANDS, END_OBJECT_HEADER_COMMANDS, parseBMS } from '@be-music/chart-parser/core';
@@ -525,6 +526,7 @@ function timingObjectKey({ measure, channel, position }: BeMusicEvent): string {
 function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
   const base = resolveJSONBase(json);
   const timingLines = lastTimingLines(json.events);
+  const measures = new Map(json.measures.map((measure) => [measure.index, measure]));
   for (const entry of json.bms.controlFlow) {
     if (entry.kind === 'directive') {
       lines.push(entry.value ? `#${entry.command} ${entry.value}` : `#${entry.command}`);
@@ -542,12 +544,13 @@ function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
       lines.push(entry.value.length > 0 ? `#${commandText} ${entry.value}` : `#${commandText}`);
       continue;
     }
+    // This layout writes the branches last, so a measure length, BPM, STOP, SCROLL or SPEED object that a later line
+    // outside them replaces would win on re-parse. It never takes effect, so it is left out, as an overridden header is.
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
+      if (!replacesMeasureLength(entry, measures.get(entry.measure))) continue;
       lines.push(`#${toMeasure(entry.measure)}${normalizeChannel(entry.channel)}:${formatNumber(entry.measureLength)}`);
       continue;
     }
-    // This layout writes the branches last, so a BPM, STOP, SCROLL or SPEED object that a later line outside them replaces
-    // would win on re-parse. It never takes effect, so it is left out, as an overridden header is.
     const events = entry.events.filter(
       (event) => (timingLines.get(timingObjectKey(event)) ?? -1) <= (event.bmsLineOrder ?? -1),
     );

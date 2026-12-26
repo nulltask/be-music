@@ -1,6 +1,7 @@
 import {
   findConditionalDefaultBranch,
   isBMSDynamicVolumeChangeChannel,
+  replacesMeasureLength,
   resolveChart,
   type ResolveChartOptions,
   type ResolvedChart,
@@ -88,9 +89,10 @@ export function conditionalMeasures(
   const choices = resolveConditionalBranches(blocks, selections);
   for (const [i, block] of blocks.entries()) {
     const choice = choices[i];
-    for (const { branch, index, length } of block.measureLengths ?? []) {
-      // A decision cannot resize the elapsed part of a measure.
-      if (branch === choice && index >= block.measure) measures.set(index, { index, length });
+    for (const { branch, ...next } of block.measureLengths ?? []) {
+      // A decision cannot resize the elapsed part of a measure, and a later line of the file keeps the length it sets.
+      if (branch === choice && next.index >= block.measure && replacesMeasureLength(next, measures.get(next.index)))
+        measures.set(next.index, next);
     }
   }
   return [...measures.values()].sort((a, b) => a.index - b.index);

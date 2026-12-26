@@ -14,6 +14,7 @@ import {
   isSampleTriggerChannel,
   isScrollChannel,
   isFileOrderChannel,
+  replacesMeasureLength,
   isStopChannel,
   isTempoChannel,
   mapBMSLongNoteChannelToPlayable,
@@ -126,6 +127,16 @@ describe('chart', () => {
         (event) => `${event.measure}:${event.channel}:${event.position[0]}/${event.position[1]}:${event.value}`,
       ),
     ).toEqual(['0:12:0/1:01', '0:11:1/3:01', '0:11:1/2:01', '0:11:1/2:02', '1:12:1/3:02']);
+  });
+
+  test('replacesMeasureLength lets the later line of the file win, or the one applied last without line orders', () => {
+    const line = (bmsLineOrder?: number) => ({ bmsLineOrder });
+    expect(replacesMeasureLength(line(4), line(3))).toBe(true);
+    expect(replacesMeasureLength(line(3), line(4))).toBe(false);
+    expect(replacesMeasureLength(line(0), line())).toBe(true);
+    expect(replacesMeasureLength(line(), line(0))).toBe(false);
+    expect(replacesMeasureLength(line(), line())).toBe(true);
+    expect(replacesMeasureLength(line(), undefined)).toBe(true);
   });
 
   test('sortEvents puts the BPM, STOP, SCROLL and SPEED objects of one place in the order of their lines', () => {
