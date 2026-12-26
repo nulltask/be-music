@@ -74,8 +74,13 @@ export interface PlayJudge {
 export interface PlayJudgeSeek {
   chartTextInputs?: readonly ChartTextInput[];
   bmsonBGAInputs?: readonly BmsonBGAEventInput[];
-  /** The judgments before the second sought, in the order a play from the start made them. */
+  /**
+   * The judgments before the second sought, in the order a play from the start made them; the 1P player's in a
+   * two-player play.
+   */
   judgments: PlayerUISeekJudgment[];
+  /** The 2P player's, in a two-player play. */
+  judgments2P?: PlayerUISeekJudgment[];
   /** The long notes held across the second sought: their lane, head beat, end beat and the mode they play in. */
   heldLongNotes: Array<{ channel: string; beat: number; endBeat: number | undefined; mode: PlayerUILongNoteMode }>;
   /** The hell charge notes passing the judgement line at the second sought, and whether each gains or drains there. */

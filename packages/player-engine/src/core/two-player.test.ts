@@ -376,3 +376,39 @@ test("a side's view of the chart holds its own notes, dummy notes included", () 
   }
   expect(selectPlaybackChartSide(prepared as PreparedPlaybackChartData, 1)).not.toHaveProperty('dummyNotes');
 });
+
+// 1P's notes are at 0.5, 1.0, 1.5 and 3.5 s, 2P's one at 1.0 s.
+const seekChart = (): ReturnType<typeof parseBMS> =>
+  parseBMS('#PLAYER 3\n#BPM 120\n#TOTAL 300\n#WAV01 a.wav\n#00011:00010101\n#00111:00000001\n#00021:0001');
+
+const seekLine = (ui: readonly string[]): string => {
+  const lines = ui.filter((line) => line.includes(' seek '));
+  expect(lines).toHaveLength(1);
+  return lines[0]!;
+};
+
+test('a seek of a two-player play hands over a snapshot of each player, from their own judgments', async () => {
+  const play = await observePlay({
+    driver: 'auto',
+    chart: seekChart(),
+    script: [command(200, { kind: 'seek', seconds: 2 })],
+    options: { battleMode: 'TWO-PLAYER', gauge: 'GROOVE', gauge2P: 'HARD' },
+  });
+  expect(play.outcome).toBe('completed');
+  const [first, second] = seekLine(play.ui).split(' 2P: ');
+  expect(first).toContain('combo=3 maxCombo=3 exScore=6');
+  expect(first).toContain('judgments=3 last=PERFECT@1.5#3');
+  expect(second).toContain('combo=1 maxCombo=1 exScore=2 gauge=100 judgments=1 last=PERFECT@1#1');
+});
+
+test('a seek of a one-player double play hands over one snapshot, with the judgments of both sides', async () => {
+  const play = await observePlay({
+    driver: 'auto',
+    chart: seekChart(),
+    script: [command(200, { kind: 'seek', seconds: 2 })],
+  });
+  const line = seekLine(play.ui);
+  expect(line).not.toContain('2P:');
+  expect(line).toContain('combo=4 maxCombo=4 exScore=8');
+  expect(line).toContain('judgments=4 last=PERFECT@1.5#4');
+});

@@ -1076,8 +1076,9 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
  * The engine sought: what the play showed of the old position is void — the lane effects, the held long notes, the
  * plates, the POOR image and the latched moments ({@link PlayPresentation.resetPresentation}), the lead-out and the
  * BGA videos — and the score, the gauge and the play state become the snapshot it rebuilt (the combo, the max combo,
- * the graphs and the timings of the judgments before the second sought included). The long notes held across it come
- * next, as the commands that follow. The view hears of it (`seek` moment), and the seeks waiting on it settle.
+ * the graphs and the timings of the judgments before the second sought included). The 2P player of a two-player play
+ * takes those of its own snapshot. The long notes held across it come next, as the commands that follow. The view hears
+ * of it (`seek` moment), and the seeks waiting on it settle.
  */
 function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUICommand, { kind: 'seek' }>): void {
   const { snapshot, seconds, generation } = command;
@@ -1108,13 +1109,24 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   ctx.bgaActiveVideos = {};
   applyEngineSummary(ctx, snapshot.summary);
   ctx.displayedScore = ctx.score.score;
-  applyPlayEvent(ctx, { type: 'seek', snapshot, seconds, atMs: ctx.playClock(), tempo: ctx.tempo });
+  const sought = { type: 'seek', seconds, atMs: ctx.playClock(), tempo: ctx.tempo } as const;
+  applyPlayEvent(ctx, { ...sought, snapshot });
+  const second = ctx.secondPlayer;
+  const snapshot2P = snapshot.secondPlayer;
+  if (second !== undefined && snapshot2P !== undefined) {
+    applySecondPlayerSummary(ctx, snapshot2P.summary);
+    second.playState = reducePlayState(second.playState, { ...sought, snapshot: snapshot2P });
+  }
   ctx.lastPoorAt = -Number.POSITIVE_INFINITY;
   ctx.theme.moment({
     kind: 'seek',
     seconds,
     gauge: ctx.playState.gauge,
-    judgments: snapshot.judgments,
+    // The view is told both players' judgments as they are made, so it takes them back together too.
+    judgments:
+      snapshot2P === undefined
+        ? snapshot.judgments
+        : [...snapshot.judgments, ...snapshot2P.judgments].sort((left, right) => left.seconds - right.seconds),
     at: ctx.playClock(),
   });
   updateReplayView(ctx, seconds, true);

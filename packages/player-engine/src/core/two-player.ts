@@ -121,12 +121,13 @@ export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySessi
       ? {
           seek: (seconds: number) => {
             let secondSeek: PlayJudgeSeek | undefined;
-            const firstSeek = judges[0]!.seek!(seconds, (advanceTo) => {
+            const rebuilt1P = judges[0]!.seek!(seconds, (advanceTo) => {
               lead = advanceTo;
               secondSeek = judges[1]!.seek!(seconds);
               lead = advanceFirst;
             });
-            const rebuilt = [firstSeek, secondSeek ?? judges[1]!.seek!(seconds)];
+            const rebuilt2P = secondSeek ?? judges[1]!.seek!(seconds);
+            const rebuilt = [rebuilt1P, rebuilt2P];
             return {
               bmsonBGAInputs: rebuilt
                 .flatMap((part) => part.bmsonBGAInputs ?? [])
@@ -134,7 +135,8 @@ export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySessi
               chartTextInputs: rebuilt
                 .flatMap((part) => part.chartTextInputs ?? [])
                 .sort((a, b) => a.seconds - b.seconds),
-              judgments: rebuilt.flatMap((part) => part.judgments).sort((a, b) => a.seconds - b.seconds),
+              judgments: rebuilt1P.judgments,
+              judgments2P: rebuilt2P.judgments,
               heldLongNotes: rebuilt.flatMap((part) => part.heldLongNotes),
               hellChargeNotes: rebuilt.flatMap((part) => part.hellChargeNotes ?? []),
             };
