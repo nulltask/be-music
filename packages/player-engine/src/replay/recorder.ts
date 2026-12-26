@@ -584,7 +584,8 @@ function buildReplayChart(
   const chartLNMode = resolved.lnMode;
   const notes: ReplayNote[] = [];
   function withConditionalTag(entry: ReplayNote, note: TimedPlayableNote | TimedLandmineNote): ReplayNote {
-    const tag = note.event.conditional;
+    // A host can play the `#DEFAULT` content on its own: a chart without blocks has no branches to tag.
+    const tag = options.conditional && note.event.conditional;
     if (tag) entry.conditional = { block: tag.block, branch: tag.branch };
     if (tag || options.conditional?.rebuildTiming) branchHeads?.set(note, entry);
     return entry;

@@ -190,3 +190,20 @@ describe.each(['lr2', 'beatoraja'] as const)(
     });
   },
 );
+
+test('a host that plays the #DEFAULT content on its own records it without branch tags', async () => {
+  const { chart } = resolvePlayChart(
+    parseChart(
+      '#BPM 240\n#WAV01 a.wav\n#00111:01\n#CONDITIONAL 2\n#WHEN MISS>0\n#00311:01\n#DEFAULT\n#00312:01\n#ENDCONDITIONAL',
+      'bms',
+    ),
+    { conditionalBranches: true },
+  );
+  const { replay } = await observePlay({ driver: 'manual', chart, options: { judgeRuleset: 'lr2' } });
+  const { conditionalBlocks, notes } = parseReplay(serializeReplay(replay!)).chart;
+  expect(conditionalBlocks).toBeUndefined();
+  expect(notes.map((note) => [note.channel, note.conditional])).toEqual([
+    ['11', undefined],
+    ['12', undefined],
+  ]);
+});
