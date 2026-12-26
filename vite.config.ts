@@ -375,6 +375,7 @@ export default defineConfig({
             'scripts/css/**/*.test.ts',
             'scripts/lint/**/*.test.ts',
             'scripts/release/**/*.test.ts',
+            'scripts/worktree/**/*.test.ts',
           ],
         },
       },

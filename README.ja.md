@@ -146,6 +146,8 @@ flowchart TD
 pnpm install
 ```
 
+`pnpm run worktree:prune` は、作業の終わった Git worktree を一覧にします。コーディングエージェントが作ったものも人が作ったものも対象で、このコマンドだけでは何も削除しません。削除するときは、先に `git fetch` を実行してから `--apply` を付けます。ロックされている worktree、直近 1 日 (`--days`) に作成またはコミットした worktree、プロセスが動いている worktree、未コミットの変更がある worktree、`origin/devel` (`--base`) にマージされていない worktree は残します。`.dev.vars` のように、Git が無視していてビルドでは作り直せないファイルがある worktree も残します。ブランチは削除しません。`--caches` を付けると、残す worktree のうち使われていないものの Vite と Vitest のキャッシュも削除します。
+
 ## ビルド・検証
 
 ```bash
