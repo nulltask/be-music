@@ -17,7 +17,13 @@ export function advanceJudgeConditionalBlocks(state: JudgeCoreState, nowSec: num
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   const cursor = state.conditionalCursor;
   state.conditionalCursor = advanceConditionalPlay(conditional, config, cursor, nowSec, () =>
-    conditionalPlayValues(conditional, state.summary, state.scoreTracker.combo, state.scoreTracker.maxCombo),
+    conditionalPlayValues(
+      conditional,
+      config.ruleset.noteCount,
+      state.summary,
+      state.scoreTracker.combo,
+      state.scoreTracker.maxCombo,
+    ),
   );
   if (state.conditionalCursor === cursor) return;
   Object.assign(state, countRemainingNotes(config));

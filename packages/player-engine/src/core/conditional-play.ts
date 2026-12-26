@@ -54,8 +54,6 @@ export interface ConditionalPlay {
   readonly lamp: number;
   /** `AUTO`: the play is AUTO play. */
   readonly auto: boolean;
-  /** The note count `RATE` is measured against: the player's notes with the `#DEFAULT` branches. */
-  readonly noteCount: number;
   /** The second each block is due at on the clock of the branches taken, closed or not ({@link rebuildTiming}). */
   clockSeconds?: readonly number[];
   /**
@@ -112,14 +110,10 @@ export function resolveConditionalPlayBlocks(
   });
 }
 
-/**
- * The {@link ConditionalPlay} of the player whose notes are `scorableNotes`, on `resolved`, or `undefined` when `blocks`
- * is empty.
- */
+/** The {@link ConditionalPlay} of a player on `resolved`, or `undefined` when `blocks` is empty. */
 export function createConditionalPlay(
   blocks: ReadonlyArray<BMSConditionalBlock> | undefined,
   resolved: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
-  scorableNotes: readonly TimedPlayableNote[],
   options: { lamp?: number; auto: boolean; forcedSelections?: ReadonlyArray<number | undefined> },
 ): ConditionalPlay | undefined {
   if (blocks === undefined || blocks.length === 0) return undefined;
@@ -129,7 +123,6 @@ export function createConditionalPlay(
     startSeconds: playBlocks.map((block) => block.seconds),
     lamp: options.lamp ?? 0,
     auto: options.auto,
-    noteCount: countDefaultNotes(scorableNotes, playBlocks),
     selections: playBlocks.map(() => undefined),
     ...(options.forcedSelections !== undefined ? { forcedSelections: options.forcedSelections } : {}),
   };
@@ -145,14 +138,17 @@ export function isDormantConditionalTag(
   return block === undefined || tag.branch !== block.defaultBranch;
 }
 
-/** The values a condition reads, from the judge's summary and combo. */
+/**
+ * The values a condition reads, from the judge's summary and combo. `noteCount` is what `RATE` is measured against: the
+ * judgments the player's notes yield with the `#DEFAULT` branches (`RulesetConfig.noteCount`), as in the result.
+ */
 export function conditionalPlayValues(
-  conditional: Pick<ConditionalPlay, 'lamp' | 'auto' | 'noteCount'>,
+  conditional: Pick<ConditionalPlay, 'lamp' | 'auto'>,
+  noteCount: number,
   summary: JudgeCoreSummary,
   combo: number,
   maxCombo: number,
 ): ConditionalPlayState {
-  const { noteCount } = conditional;
   return {
     SCORE: summary.exScore,
     RATE: noteCount > 0 ? (summary.exScore / (noteCount * 2)) * 100 : 0,
@@ -216,11 +212,6 @@ export function startConditionalPlay(
   while (taken < conditional.selections.length && conditional.selections[taken] !== undefined) taken += 1;
   if (taken === 0) resetConditionalPlay(conditional, notes);
   return taken;
-}
-
-/** The notes a play on `conditional` counts at its start: those of the `#DEFAULT` branches. */
-function countDefaultNotes(notes: readonly TimedPlayableNote[], blocks: readonly ConditionalPlayBlock[]): number {
-  return notes.reduce((count, note) => count + (isDormantConditionalTag(note.event.conditional, blocks) ? 0 : 1), 0);
 }
 
 /**

@@ -47,7 +47,7 @@ import type { PlayerOptions } from './engine-types.ts';
 import { clampExtraNoteDepth } from './extra-note-modifier.ts';
 import { resolvePracticePlayWindow } from './practice.ts';
 import { applySevenToNine } from './seven-to-nine.ts';
-import { isTwoPlayerChart, selectPlaybackChartSide } from './two-player.ts';
+import { isTwoPlayerChart } from './two-player.ts';
 
 /**
  * The chart half of a play session (`play-session.ts`): the chart's own play options, the playable chart and the checks
@@ -792,31 +792,17 @@ function createSessionConditionalPlays(
   options: PlayerOptions,
   mode: 'auto' | 'manual',
 ): Pick<SessionChart, 'conditional' | 'conditional2P'> {
-  const create = (
-    chart: PreparedPlaybackChartData,
-    selections: PlayerOptions['conditionalSelections'],
-  ): ConditionalPlay | undefined =>
-    createConditionalPlay(
-      options.conditionalChart?.bms.conditionalBlocks,
-      playbackChart.resolvedChart,
-      chart.scorableNotes,
-      {
-        auto: mode === 'auto',
-        ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
-        ...(selections !== undefined ? { forcedSelections: selections } : {}),
-      },
-    );
+  const create = (selections: PlayerOptions['conditionalSelections']): ConditionalPlay | undefined =>
+    createConditionalPlay(options.conditionalChart?.bms.conditionalBlocks, playbackChart.resolvedChart, {
+      auto: mode === 'auto',
+      ...(options.conditionalLamp !== undefined ? { lamp: options.conditionalLamp } : {}),
+      ...(selections !== undefined ? { forcedSelections: selections } : {}),
+    });
   const twoPlayer = isTwoPlayerChart(playbackChart);
-  const conditional = create(
-    twoPlayer ? selectPlaybackChartSide(playbackChart, 1) : playbackChart,
-    options.conditionalSelections,
-  );
+  const conditional = create(options.conditionalSelections);
   if (conditional === undefined) return {};
   if (!twoPlayer) return { conditional };
   // A replay recorded before each player had their own branches gives one list for both.
-  const conditional2P = create(
-    selectPlaybackChartSide(playbackChart, 2),
-    options.conditionalSelections2P ?? options.conditionalSelections,
-  );
+  const conditional2P = create(options.conditionalSelections2P ?? options.conditionalSelections);
   return { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) };
 }
