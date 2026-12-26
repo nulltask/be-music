@@ -1,5 +1,4 @@
 import {
-  compareEvents,
   resolveGenericBmsonKeyCount,
   createBeatResolver,
   isLandmineChannel,
@@ -25,7 +24,7 @@ import {
   normalizePositiveInt,
 } from '@be-music/shared-utils/core';
 import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES } from './bmson.ts';
-import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual } from './equivalence.ts';
+import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual, areObjectsEqual } from './equivalence.ts';
 import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
 import { convertBmsonBGAToBMS, type ChartExportDiagnosticHandler } from './bga-export.ts';
@@ -480,7 +479,7 @@ function doPreservedObjectLinesMatchChart(json: BeMusicJSON, objectLines: BMSObj
     return false;
   }
   for (let index = 0; index < sortedCurrentEvents.length; index += 1) {
-    if (compareEvents(sortedFlattenedEvents[index]!, sortedCurrentEvents[index]!) !== 0) {
+    if (!areObjectsEqual(sortedFlattenedEvents[index]!, sortedCurrentEvents[index]!)) {
       return false;
     }
     if (!areEventBmsonExtensionsEqual(sortedFlattenedEvents[index]!.bmson, sortedCurrentEvents[index]!.bmson)) {
