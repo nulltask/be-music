@@ -32,6 +32,7 @@ import { paintGraphRects, placeGraph } from './graph-canvas.ts';
 import {
   clipGraphRects,
   GAUGE_LINE_WIDTH,
+  visibleLineWidth,
   graphOpening,
   layoutGaugeGraphBackdrop,
   layoutGaugeGraphLine,
@@ -89,7 +90,7 @@ export interface GaugeGraphEntry {
   backdrop: Graphics;
   /** The gauge's line, painted again while the graph opens. */
   line: Graphics;
-  painted: { graph: BeatorajaGaugeGraph; width: number; height: number; limit: number } | undefined;
+  painted: { graph: BeatorajaGaugeGraph; width: number; height: number; limit: number; lineWidth: number } | undefined;
 }
 
 export interface SliderEntry {
@@ -322,13 +323,14 @@ export class BeatorajaGraphRenderer {
     root.visible = graph !== undefined && width > 0 && height > 0;
     if (graph === undefined || !root.visible) return;
     const limit = Math.trunc(width * graphOpening(context.nowMs, look.delayMs));
+    const lineWidth = visibleLineWidth(look.lineWidth, Math.abs(root.worldTransform.a));
     const isSameSize = painted?.graph === graph && painted.width === width && painted.height === height;
-    if (!isSameSize || painted.limit !== limit) {
+    if (!isSameSize || painted.limit !== limit || painted.lineWidth !== lineWidth) {
       const colors = resolveBeatorajaGaugeGraphColors(element, graph.mode);
       if (!isSameSize) paintGraphRects(entry.backdrop, layoutGaugeGraphBackdrop(graph.border, colors, width, height));
-      const line = layoutGaugeGraphLine(graph, colors, width, height, look.lineWidth);
+      const line = layoutGaugeGraphLine(graph, colors, width, height, lineWidth);
       paintGraphRects(entry.line, clipGraphRects(line, limit));
-      entry.painted = { graph, width, height, limit };
+      entry.painted = { graph, width, height, limit, lineWidth };
     }
     placeGraph(root, { width, height }, entry.group.center, props);
   }
