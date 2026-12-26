@@ -29,7 +29,7 @@ function layoutOf(...rows: string[]): LR2BarLayout {
 const LR2_LAYOUT = layoutOf(...parts('BODY', 0, 1, 8), ...parts('TITLE', 0, 1), ...parts('LAMP', 0, 1, 2, 3, 4, 5));
 const DIALECT_LAYOUT = layoutOf(
   ...parts('BODY', 0, 1, 2, 3, 4),
-  ...parts('TITLE', 0, 1, 2, 3, 4, 7, 8),
+  ...parts('TITLE', 0, 1, 2, 3, 4, 5, 7, 8),
   ...parts('LAMP', 0, 1, 2, 3, 4, 5, 6),
   ...parts('MY_LAMP', 4),
   ...parts('RIVAL_LAMP', 0, 3, 5),
@@ -107,6 +107,8 @@ describe('resolveLR2DialectBarFacts', () => {
     expect(shown(chartBar())).toEqual(['song', 2]);
     expect(shown(chartBar({ addedAtMs: NOW }))).toEqual(['song', 3]);
     expect(shown(FOLDER)).toEqual(['folder', 4]);
+    const added = { kind: 'folder', folder: { label: 'Pack', charts: [chart({ addedAtMs: NOW })] } };
+    expect(shown(added as unknown as LibraryEntry)).toEqual(['folder', 5]);
     expect(shown(course())).toEqual(['newSongFolder', 7]);
     expect(shown(chartBar({ availability: 'unavailable' }))).toEqual(['rivalFolder', 8]);
     // No look of its own for a table: the first one.

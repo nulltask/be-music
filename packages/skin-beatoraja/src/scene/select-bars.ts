@@ -49,8 +49,7 @@ export function isBeatorajaBarNew(addedAtMs: number | undefined, nowMs: number):
 
 /**
  * Which `songlist.text[]` a bar of `value` takes its title's look from: 2 a song (3 a new one), 4 a folder (5 a new
- * one), and 6-10 the values from 2 on; without that one, 1 for a new song or folder and 0 for the rest. The library
- * keeps no date for its folders, so no folder is new.
+ * one), and 6-10 the values from 2 on; without that one, 1 for a new song or folder and 0 for the rest.
  */
 export function resolveBeatorajaBarTextIndex(
   value: number,

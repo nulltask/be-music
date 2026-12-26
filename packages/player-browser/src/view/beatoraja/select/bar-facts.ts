@@ -5,8 +5,8 @@
 
 import { isLongNoteMode, resolveChartLongNoteMode } from '@be-music/chart-model';
 import { canStartCourse, isPlayableListing, resolveListedChart } from '@be-music/player-scene-model';
-import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
-import { joinBeatorajaText, type BeatorajaBarFeatures } from '@be-music/skin-beatoraja/scene';
+import type { LibraryChart, LibraryEntry, LibraryFolder } from '@be-music/player-scene-model';
+import { isBeatorajaBarNew, joinBeatorajaText, type BeatorajaBarFeatures } from '@be-music/skin-beatoraja/scene';
 import { resolveLR2ChartFeatures } from '@be-music/skin-lr2/state';
 
 /** The title a bar shows (`Bar.getTitle`): a chart's with its subtitle, a folder's or a course's name. */
@@ -19,6 +19,25 @@ export function beatorajaBarTitle(entry: LibraryEntry): string {
     case 'course':
       return entry.course.definition.name;
   }
+}
+
+const FOLDER_ADDED_AT = new WeakMap<LibraryFolder, number>();
+
+/** When the newest chart of a folder, and of the folders inside it, came into the library; -Infinity when unknown. */
+function folderAddedAtMs(folder: LibraryFolder): number {
+  const kept = FOLDER_ADDED_AT.get(folder);
+  if (kept !== undefined) return kept;
+  let newest = Number.NEGATIVE_INFINITY;
+  for (const { addedAtMs } of folder.charts) if (addedAtMs !== undefined && addedAtMs > newest) newest = addedAtMs;
+  for (const inner of folder.folders ?? []) newest = Math.max(newest, folderAddedAtMs(inner));
+  FOLDER_ADDED_AT.set(folder, newest);
+  return newest;
+}
+
+/** Whether a bar is a chart the library took in within the last day, or a folder with one. */
+export function isNewBar(entry: LibraryEntry, nowMs: number): boolean {
+  if (entry.kind === 'chart') return isBeatorajaBarNew(entry.chart.addedAtMs, nowMs);
+  return entry.kind === 'folder' && isBeatorajaBarNew(folderAddedAtMs(entry.folder), nowMs);
 }
 
 /** A chart's features; `longNote` is `'player'` for long notes whose kind the chart leaves to the player's LN mode. */
