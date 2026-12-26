@@ -113,7 +113,7 @@ describe('expandBeatorajaJudgeDestinations', () => {
   it('uses the 3P op block when index === 2 (POPN-9 third judge plate)', () => {
     // Upstream `play9.json` authors `id: 2012, index: 2` for the right-most judge plate over
     // POPN-9's single playfield. Each per-tier image gets the matching `_3p_*` op:
-    //   PG → 361, GR → 362, GD → 363. BAD / POOR / MISS fall back to the 1P ops upstream
+    //   PG → 361, GR → 362, GD → 363. BAD / POOR / MISS take synthetic ops
     //   (`SkinProperty.java` defines no `_3p_bad/poor/miss`).
     const judges = normalizeBeatorajaJudges([
       {
@@ -134,10 +134,10 @@ describe('expandBeatorajaJudgeDestinations', () => {
     expect(expanded[0]).toMatchObject({ id: 'judgef-pg', op: [361, HIDDEN] });
     expect(expanded[1]).toMatchObject({ id: 'judgef-gr', op: [362, HIDDEN] });
     expect(expanded[2]).toMatchObject({ id: 'judgef-gd', op: [363, HIDDEN] });
-    // BAD / POOR / MISS borrow the 1P ops since the 3P plate has no per-tier op upstream.
-    expect(expanded[3]).toMatchObject({ id: 'judgef-bd', op: [244, HIDDEN] });
-    expect(expanded[4]).toMatchObject({ id: 'judgef-pr', op: [245, HIDDEN] });
-    expect(expanded[5]).toMatchObject({ id: 'judgef-ms', op: [246, HIDDEN] });
+    // The third plate's own BAD / POOR / MISS, not the 1P plate's (244-246).
+    expect(expanded[3]).toMatchObject({ id: 'judgef-bd', op: [BEATORAJA_OP.P3_JUDGE_BAD, HIDDEN] });
+    expect(expanded[4]).toMatchObject({ id: 'judgef-pr', op: [BEATORAJA_OP.P3_JUDGE_POOR, HIDDEN] });
+    expect(expanded[5]).toMatchObject({ id: 'judgef-ms', op: [BEATORAJA_OP.P3_JUDGE_MISS, HIDDEN] });
   });
 
   it('clones the combo value with SYNTHETIC_NUM_JUDGE_COMBO_3P for plate 3 (per-plate ref)', () => {

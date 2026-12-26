@@ -301,22 +301,34 @@ both read it:
 
 | Latest judgment                  | Op           | Number                                |
 | -------------------------------- | ------------ | ------------------------------------- |
+| PERFECT                          | Neither      | The press against the note            |
 | GREAT, GOOD, BAD                 | FAST or SLOW | The press against the note            |
 | A missed POOR                    | SLOW         | How long ago the note passed, below 0 |
 | An empty POOR                    | FAST or SLOW | The press against the nearest note    |
 | Any of these, less than 1 ms off | Neither      | 0                                     |
 
+- A PERFECT of AUTO PLAY is 0 ms off, as beatoraja's is.
 - Only this display and the [lane value](#lane-judgment-values) use the timing of an empty POOR: Be-Music counts it as
   neither FAST nor SLOW, and the timing graphs and the automatic judge timing leave it out.
 - `resolveBeatorajaJudgeEffect` gives a judgment's `timing`, and the bridge keeps it for each plate.
 
 Be-Music differs from beatoraja in these points:
 
-- On a PERFECT, beatoraja lights neither op; Be-Music lights the one of the press. The numbers agree.
-- A judgment without a timing (AUTO PLAY) leaves the plate's timing as it was; beatoraja's AUTO PLAY sets it to 0.
+- A mine, which beatoraja shows on no plate, leaves the plate's timing as it was.
 - A seek, which beatoraja lacks, clears the ops and sets the numbers to 0.
 - An empty POOR that LR2's judgment charges while a long note is held is timed against the head of the long note, as its
   [lane value](#lane-judgment-values) is.
+
+### Judgment image on the judge plate
+
+A `judge[]` entry has an image per judgment, in the order PERFECT, GREAT, GOOD, BAD, POOR, MISS. Each plate draws the one
+of its own latest judgment [V]
+([`SkinJudge`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/SkinJudge.java#L98-L113)):
+
+- A missed POOR draws the fifth image (POOR) and an empty POOR the sixth (MISS). A skin without the sixth draws nothing.
+- `expandBeatorajaJudgeDestinations` gates the images on the plate's judgment ops (241-246, 261-266, 361-363). beatoraja
+  has no op for the BAD, POOR and MISS of POPN 9 KEY's third plate, so Be-Music gates those on ops of its own
+  (`BEATORAJA_OP.P3_JUDGE_BAD`, `P3_JUDGE_POOR` and `P3_JUDGE_MISS`), which a skin cannot rely on.
 
 ### Behaviour notes
 
