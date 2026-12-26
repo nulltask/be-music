@@ -144,21 +144,43 @@ test('an empty POOR breaks the combo where the press was', async () => {
   }
 });
 
-test('a block at a rounded position switches the notes at the position it means', async () => {
-  const lines = [
-    '#00111:01',
-    '#CONDITIONAL 2.666667',
-    '#WHEN MISS>0',
-    '#00213:000001',
-    '#DEFAULT',
-    '#00211:000001',
-    '#ENDCONDITIONAL',
-    '#00511:01',
-  ];
-  for (const ruleset of RULESETS) {
-    const { counts } = await play(lines, [...tap(2666.667, '13'), ...tap(5000, '11')], ruleset);
-    expect(counts).toEqual({ ...NONE, pgreat: 2, poor: 1 });
-  }
+describe('a block at a rounded position', () => {
+  // `2.666667` is past two thirds of measure 2, by more than a microsecond where a measure is long.
+  test.each([60, 90, 120, 240, 300])('switches the notes at the position it means at BPM %i', async (bpm) => {
+    const lines = [
+      `#BPM ${bpm}`,
+      '#00111:01',
+      '#CONDITIONAL 2.666667',
+      '#WHEN MISS>0',
+      '#00213:000001',
+      '#DEFAULT',
+      '#00211:000001',
+      '#ENDCONDITIONAL',
+      '#00511:01',
+    ];
+    const at = (measure: number) => (measure * 240_000) / bpm;
+    for (const ruleset of RULESETS) {
+      const { counts } = await play(lines, [...tap(at(2 + 2 / 3), '13'), ...tap(at(5), '11')], ruleset);
+      expect(counts).toEqual({ ...NONE, pgreat: 2, poor: 1 });
+    }
+  });
+
+  test('takes the tempo a branch sets at the position it means', async () => {
+    const lines = [
+      '#BPM01 480',
+      '#00111:01',
+      '#CONDITIONAL 2.666667',
+      '#WHEN MISS>0',
+      '#00208:000001',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00511:01',
+    ];
+    for (const ruleset of RULESETS) {
+      const { counts } = await play(lines, tap(2666.667 + (7 / 3) * 500, '11'), ruleset);
+      expect(counts).toEqual({ ...NONE, pgreat: 1, poor: 1 });
+    }
+  });
 });
 
 test('an empty POOR is charged near a note that leaves with the block its own is nested in', async () => {
