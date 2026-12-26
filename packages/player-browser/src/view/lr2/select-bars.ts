@@ -97,6 +97,28 @@ export function resolveLR2SelectBars(input: LR2SelectBarsInput): LR2SelectBar[] 
   return bars;
 }
 
+/** The row pitch of a list whose slots do not tell one, in design pixels. */
+const DEFAULT_ROW_PITCH = 30;
+
+/**
+ * How far apart the skin places the rows around the focused one, in design pixels: how far a swipe goes per bar. A bar
+ * at rest stands on its last row.
+ */
+export function resolveLR2ListRowPitch({ slots, center }: Pick<LR2BarLayout, 'slots' | 'center'>): number {
+  const topOf = (index: number): number | undefined =>
+    slots.find((slot) => slot.index === index)?.off?.keyframes.at(-1)?.y;
+  for (const [from, to] of [
+    [center - 1, center + 1],
+    [center + 1, center + 2],
+    [center - 2, center - 1],
+  ] as const) {
+    const [top, bottom] = [topOf(from), topOf(to)];
+    const pitch = top !== undefined && bottom !== undefined ? Math.abs(bottom - top) / (to - from) : 0;
+    if (pitch > 0) return pitch;
+  }
+  return DEFAULT_ROW_PITCH;
+}
+
 /** A bar of the frame with what it shows; without a chart, folder or course while the list is empty. */
 export interface LR2ShownBar extends LR2SelectBar {
   readonly facts?: LR2BarFacts;
