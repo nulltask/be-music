@@ -158,6 +158,29 @@ describe('BeatorajaResultView', () => {
     view.dispose();
   });
 
+  it("lights the ops of the frame's previous record, again for another one", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const recordOps = (previousBest?: ResultFrame['previousBest']) => {
+      view.draw(frame(previousBest !== undefined ? { previousBest } : {}));
+      const { activeOps } = update.mock.calls.at(-1)![0] as BeatorajaRenderContext;
+      return [...activeOps]
+        .filter((op) => (op >= 320 && op <= 335) || (op >= 1330 && op <= 1335))
+        .sort((a, b) => a - b);
+    };
+    const first = recordOps();
+    expect(first).toEqual([327, 330, 331, 332, 335]);
+    // The same result compared with a record it equals (EX score 20, max combo 10, BP 0), then with a better one.
+    const equalled = recordOps({ lamp: 'EASY', exScore: 20, maxCombo: 10, missCount: 0 });
+    expect(equalled.filter((op) => op >= 330)).toEqual([1330, 1331, 1332, 1335]);
+    expect(recordOps({ lamp: 'HARD', exScore: 40, maxCombo: 20, missCount: 0 }).filter((op) => op >= 330)).toEqual([
+      1332,
+    ]);
+    expect(recordOps()).toEqual(first);
+    view.dispose();
+  });
+
   it('lights the replay slot ops of the frame, again when a slot changes', async () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();

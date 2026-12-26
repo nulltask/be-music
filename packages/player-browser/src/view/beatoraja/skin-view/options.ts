@@ -49,8 +49,9 @@ export interface BeatorajaPlaySkinViewOptions {
    *   - `1` (gauge 1P) / `6` (gauge 2P) → `summary.gauge.current / summary.gauge.max`
    *   - `2` (chart progress) → `currentSeconds / totalSeconds`
    *   - `102` (load progress) → load %, currently always 1 in our pipeline (assets pre-decode)
+   *   - `112` / `113` (a result) → the EX-score rate of the record from before the run
    *
-   * Polyline-style codes (`110` / `113` / `115`) should NOT be answered here — see
+   * Polyline-style codes (`110` / `115`) should NOT be answered here — see
    * `resolveGraphPolyline`. Returning `undefined` for unknown types hides the graph.
    */
   resolveGraphValue?: (type: number) => number | undefined;
@@ -61,7 +62,6 @@ export interface BeatorajaPlaySkinViewOptions {
    * Common types:
    *
    *   - `110` — current run's EX-score over time
-   *   - `113` — best-record EX-score over time (DB-backed; not yet available)
    *   - `115` — target EX-score over time (DB-backed; not yet available)
    *
    * Returning `undefined` falls through to {@link resolveGraphValue} (bar fill). Returning an

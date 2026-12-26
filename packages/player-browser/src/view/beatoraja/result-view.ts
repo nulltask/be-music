@@ -89,7 +89,7 @@ export interface BeatorajaResultReading {
   readonly playChart: BeMusicJSON | undefined;
   readonly previousBest: BeMusicChartBestRecord | undefined;
   readonly input: BeatorajaResultInput;
-  /** The run's ops (rank, verdict, lamp, judgments, course stage). */
+  /** The run's ops (rank, verdict, lamp, judgments, course stage) and those that compare it with `previousBest`. */
   readonly ops: readonly number[];
   readonly bpmCurve: readonly BPMCurvePoint[];
   /** Every timed judgment, as the timing distribution graph reads them. */
@@ -296,7 +296,7 @@ export class BeatorajaResultView implements ResultView {
 
   /**
    * The ops of the player's picks for the skin's options, the run's ops and its replay slots', kept until the result,
-   * the kit or a slot changes.
+   * the record it is compared with, the kit or a slot changes.
    */
   private opsOf(
     reading: BeatorajaResultReading,
