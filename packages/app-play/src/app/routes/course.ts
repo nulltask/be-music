@@ -621,6 +621,7 @@ export class CourseRoute {
         stageHistories: histories,
         practice: run.practice,
         fromReplay: active.replay !== undefined,
+        lastStageSong: true,
       });
       // The record the run was merged into, as it was before; the stored one when the run kept none (a course replay, an
       // AUTO run). A RANDOM MIX is drawn anew each time and has none.
