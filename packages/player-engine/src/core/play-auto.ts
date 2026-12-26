@@ -9,6 +9,7 @@ import {
   type AutoJudgeConfig,
   type AutoJudgeInput,
 } from './auto-judge-core.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { clampToReversal } from './judge-core.ts';
 import { hasHellChargeTicks } from '../ruleset/long-note.ts';
 import {
@@ -106,8 +107,8 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     runAutoJudgeStep(autoJudge, input, session.applyJudgeEffect);
   };
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
-  // The tail sounds of long notes: copies of their notes, which do not follow the notes' `judged` mark.
-  const tailSounds = new Map<object, (typeof scorableNotes)[number]>();
+  // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
+  const tailSounds = new Map<object, TimedPlayableNote>();
   const noteKeysounds = createRealtimeAudioCursor(
     // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
     [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]

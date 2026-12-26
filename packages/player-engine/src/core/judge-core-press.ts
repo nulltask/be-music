@@ -299,12 +299,12 @@ function applyLR2RejudgeChain(
 }
 
 /**
- * Is there a note near enough on any pressed lane for a note-less press to charge an empty POOR? The reach is the
+ * The first pressed lane with a note near enough for a note-less press to charge an empty POOR, if any. The reach is the
  * ruleset's own miss (`ms`) window, which is not symmetric: LR2's is early-only, beatoraja's reaches 500 ms early and
  * 150 ms late. Both neighbours of the press are tested, since the late side matters where the ruleset has one. The
  * notes a `#CONDITIONAL` block ahead decides are left to {@link findUndecidedReferenceNote}.
  */
-function hasEmptyPoorReferenceNote(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): boolean {
+function findEmptyPoorLane(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): string | undefined {
   for (const channel of channels) {
     const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
     if (!noteTimes) {
@@ -322,28 +322,29 @@ function hasEmptyPoorReferenceNote(state: JudgeCoreState, channels: ReadonlySet<
       }
       const dmUs = judgeDeltaUs(noteSeconds, nowSec);
       if (dmUs >= missWindow[0] && dmUs <= missWindow[1]) {
-        return true;
+        return channel;
       }
     }
   }
-  return false;
+  return undefined;
 }
 
 /**
- * Whether a note that a `#CONDITIONAL` block ahead decides is near enough for a note-less press to charge an empty POOR:
- * `certain` when a block has one in each of its branches, so the press need not wait for it. A branch that changes the
- * tempo can still move its notes out of reach, and a nested block may never be evaluated.
+ * The first pressed lane with a note that a `#CONDITIONAL` block ahead decides, near enough for a note-less press to
+ * charge an empty POOR, if any: `certain` when a block has one in each of its branches, so the press need not wait for
+ * it. A branch that changes the tempo can still move its notes out of reach, and a nested block may never be evaluated.
  */
 function findUndecidedReferenceNote(
   state: JudgeCoreState,
   channels: ReadonlySet<string>,
   nowSec: number,
-): 'certain' | 'undecided' | undefined {
+): { readonly lane: string; readonly certain: boolean } | undefined {
   const { conditional } = state.config;
   if (conditional === undefined || state.undecidedNotesByChannel.size === 0) return undefined;
   // A branch can move any note past its block out of reach, or change the notes there.
   const movesNotes = conditionalClock(conditional).rebuildTiming !== undefined;
   const nearBranches = new Map<number, Set<number>>();
+  let lane: string | undefined;
   for (const channel of channels) {
     const missWindow = judgeWindowsFor(state.config, channel, nowSec).ms;
     if (!missWindow) continue;
@@ -351,21 +352,22 @@ function findUndecidedReferenceNote(
       const dmUs = judgeDeltaUs(note.seconds, nowSec);
       if (dmUs > missWindow[1]) break;
       if (dmUs < missWindow[0]) continue;
-      if (movesNotes) return 'undecided';
+      if (movesNotes) return { lane: channel, certain: false };
       const tag = note.event.conditional;
       if (tag === undefined) continue;
+      lane ??= channel;
       const branches = nearBranches.get(tag.block);
       if (branches === undefined) nearBranches.set(tag.block, new Set([tag.branch]));
       else branches.add(tag.branch);
     }
   }
-  if (nearBranches.size === 0) return undefined;
+  if (lane === undefined) return undefined;
   for (const [index, near] of nearBranches) {
     const { parent, branches, defaultBranch } = conditional.blocks[index]!;
     if (parent === undefined && near.has(defaultBranch) && branches.every((_, branch) => near.has(branch)))
-      return 'certain';
+      return { lane, certain: true };
   }
-  return 'undecided';
+  return { lane, certain: false };
 }
 
 /** Whether a press on `channels` at chart second `nowSec` has a note in reach to judge. Reads the state only. */
@@ -850,7 +852,7 @@ function applyPressDuringLongNote(
       return;
     }
   }
-  chargeEmptyPoor(state, nowSec, emit);
+  chargeEmptyPoor(state, channel, nowSec, emit);
 }
 
 /**
@@ -864,11 +866,16 @@ function chargeEmptyPoorNearNote(
   nowSec: number,
   emit: JudgeCoreEffectSink,
 ): void {
-  const near = hasEmptyPoorReferenceNote(state, pressed, judgeSec)
-    ? 'certain'
-    : findUndecidedReferenceNote(state, pressed, judgeSec);
-  if (near === 'certain') chargeEmptyPoor(state, nowSec, emit);
-  if (near !== 'undecided') return;
+  const decidedLane = findEmptyPoorLane(state, pressed, judgeSec);
+  const near =
+    decidedLane !== undefined
+      ? { lane: decidedLane, certain: true }
+      : findUndecidedReferenceNote(state, pressed, judgeSec);
+  if (near === undefined) return;
+  if (near.certain) {
+    chargeEmptyPoor(state, near.lane, nowSec, emit);
+    return;
+  }
   // The driver may reuse the set it handed over.
   const channels = new Set(pressed);
   state.waitingInputs.push({
@@ -879,10 +886,10 @@ function chargeEmptyPoorNearNote(
 
 /**
  * Empty POOR (空POOR): a phantom press near a note but outside every judgable window. It costs gauge and fires the POOR
- * cue without consuming the note, so it never reaches EX-SCORE. Repeatable per note (LR2's `MissCondition.ALWAYS`).
- * Whether it breaks the combo is the ruleset's call.
+ * cue of the lane pressed, `channel`, without consuming the note, so it never reaches EX-SCORE. Repeatable per note
+ * (LR2's `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
  */
-function chargeEmptyPoor(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
+function chargeEmptyPoor(state: JudgeCoreState, channel: string, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { ruleset } = state.config;
   if (isJudgingClosed(state)) {
     return;
@@ -908,7 +915,7 @@ function chargeEmptyPoor(state: JudgeCoreState, nowSec: number, emit: JudgeCoreE
     });
   }
   // The UI maps this back to the LR2 `'poor'` skin slot (NOWJUDGE 0/1 share one kind in our model).
-  emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, poor: 'empty' });
+  emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, channel, poor: 'empty' });
 }
 
 /** A release of `input.channels`; `recordedChannels` are the lanes the replay records (see {@link handleLanePress}). */

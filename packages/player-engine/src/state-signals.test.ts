@@ -16,6 +16,18 @@ describe('player state signals', () => {
     });
   });
 
+  test('says of a POOR what it stands for, until the next publish', () => {
+    const signals = createPlayerStateSignals(1);
+    signals.publishJudgeCombo('POOR', 4, '21', 100, undefined, 'empty');
+    expect(signals.getJudgeCombo().poor).toBe('empty');
+    signals.publishJudgeCombo('POOR', 0, '21', 200, 300);
+    expect(signals.getJudgeCombo().poor).toBeUndefined();
+    expect(signals.drainPendingJudgeCombos()).toEqual([
+      { judge: 'POOR', combo: 4, channel: '21', poor: 'empty', updatedAtMs: 100 },
+      { judge: 'POOR', combo: 0, channel: '21', deltaMs: 300, updatedAtMs: 200 },
+    ]);
+  });
+
   test('normalizes combo and deduplicates paused/high-speed writes', () => {
     const signals = createPlayerStateSignals(2);
     signals.publishJudgeCombo('BAD', -4, '12', 100);

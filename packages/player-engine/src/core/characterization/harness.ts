@@ -420,14 +420,14 @@ export async function observePlay(
   function observeUI(context: CreatePlayerUIRuntimeContext): void {
     const { stateSignals, uiSignals } = context;
     const publishJudgeCombo = stateSignals.publishJudgeCombo;
-    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs) => {
+    stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs, poor) => {
       const gauge = uiSignals.getFrame().summary.gauge;
       play.onJudgment?.({ judge, combo, channel, deltaMs }, gauge);
       judges.push(
         `${now()} ${judge} combo=${combo}${channel === undefined ? '' : ` ch=${channel}`}` +
           `${deltaMs === undefined ? '' : ` delta=${formatNumber(deltaMs)}`} gauge=${formatNumber(gauge?.current)}`,
       );
-      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs);
+      publishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs, poor);
     };
     const pushCommand = uiSignals.pushCommand;
     uiSignals.pushCommand = (uiCommand: PlayerUICommand) => {

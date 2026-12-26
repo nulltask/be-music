@@ -19,6 +19,11 @@ export interface PlayerJudgeComboSignalState {
    * skin elements.
    */
   deltaMs?: number;
+  /**
+   * What a POOR stands for when it is no missed note's: an empty POOR (a press that judged nothing, on `channel`), or
+   * the notes a play that ended early left.
+   */
+  poor?: 'empty' | 'remaining';
   updatedAtMs: number;
 }
 
@@ -46,7 +51,14 @@ export interface PlayerStateSignals {
   drainPendingJudgeCombos: () => Readonly<PlayerJudgeComboSignalState>[];
   setPaused: (value: boolean) => void;
   setHighSpeed: (value: number) => void;
-  publishJudgeCombo: (judge: string, combo: number, channel?: string, updatedAtMs?: number, deltaMs?: number) => void;
+  publishJudgeCombo: (
+    judge: string,
+    combo: number,
+    channel?: string,
+    updatedAtMs?: number,
+    deltaMs?: number,
+    poor?: PlayerJudgeComboSignalState['poor'],
+  ) => void;
 }
 
 export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateSignals {
@@ -82,6 +94,7 @@ export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateS
     channel?: string,
     updatedAtMs = Date.now(),
     deltaMs?: number,
+    poor?: PlayerJudgeComboSignalState['poor'],
   ): void => {
     const sanitizedCombo = Math.max(0, Math.floor(combo));
     const sanitizedDeltaMs = typeof deltaMs === 'number' && Number.isFinite(deltaMs) ? deltaMs : undefined;
@@ -89,11 +102,19 @@ export function createPlayerStateSignals(initialHighSpeed: number): PlayerStateS
     judgeComboState.combo = sanitizedCombo;
     judgeComboState.channel = channel;
     judgeComboState.deltaMs = sanitizedDeltaMs;
+    judgeComboState.poor = poor;
     judgeComboState.updatedAtMs = updatedAtMs;
     // Push a fresh snapshot rather than the shared `judgeComboState` reference — a queued consumer that drains
     // late should still see the publish's exact `judge` / `combo` / `channel` / `deltaMs` values, even if
     // subsequent publishes have since overwritten the latch.
-    pendingJudgeCombos.push({ judge, combo: sanitizedCombo, channel, deltaMs: sanitizedDeltaMs, updatedAtMs });
+    pendingJudgeCombos.push({
+      judge,
+      combo: sanitizedCombo,
+      channel,
+      deltaMs: sanitizedDeltaMs,
+      ...(poor !== undefined ? { poor } : {}),
+      updatedAtMs,
+    });
     judgeComboTick(judgeComboTick() + 1);
   };
 
