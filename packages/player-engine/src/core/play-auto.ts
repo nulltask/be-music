@@ -109,9 +109,15 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
   // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
   const tailSounds = new Map<object, TimedPlayableNote>();
+  // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
+  const soundingNotes = [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)];
+  // The notes the player hit before AUTO took the lanes have sounded. AUTO can judge a note before it sounds it, where a
+  // `#CONDITIONAL` block brings the note in, and the notes of a branch not taken are marked judged as well.
+  const playerNotes = new Set<object>(
+    takeover === undefined ? [] : soundingNotes.filter((note) => note.judged && !note.conditionalHidden),
+  );
   const noteKeysounds = createRealtimeAudioCursor(
-    // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
-    [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)]
+    soundingNotes
       .flatMap((note) => {
         if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
         const tail = {
@@ -129,8 +135,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     (note) => {
       if ((tailSounds.get(note) ?? note).conditionalHidden) return;
       if (takeover !== undefined && !tailSounds.has(note)) {
-        // A note the player hit early, before AUTO took the lanes, has sounded.
-        if (note.judged) return;
+        if (playerNotes.has(note)) return;
         if (note.chainSounds) session.chainSounds.schedule(note.seconds, note.chainSounds);
       }
       for (const event of note.soundEvents ?? [note.event]) {
@@ -167,6 +172,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
   /** A fresh judge re-simulated from the start to `seconds`, the keysounds still ringing there started partway. */
   const seek = (seconds: number): PlayJudgeSeek => {
     autoJudge = createAutoJudgeState(config, session.score);
+    playerNotes.clear();
     const rebuild = createSeekRebuildSink(session.summary);
     for (const at of [...rebuildSteps(config, seconds), seconds]) {
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
