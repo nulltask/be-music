@@ -261,14 +261,14 @@ export interface RecordedJudgeCombo {
 export function createJudgeComboRecorder(records: RecordedJudgeCombo[]) {
   return async (context: CreatePlayerUIRuntimeContext) => {
     const originalPublishJudgeCombo = context.stateSignals.publishJudgeCombo;
-    context.stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs) => {
+    context.stateSignals.publishJudgeCombo = (judge, combo, channel, updatedAtMs, deltaMs, poor) => {
       records.push({
         judge,
         combo,
         channel,
         seconds: context.uiSignals.getFrame().currentSeconds,
       });
-      originalPublishJudgeCombo(judge, combo, channel, updatedAtMs);
+      originalPublishJudgeCombo(judge, combo, channel, updatedAtMs, deltaMs, poor);
     };
     return {
       tuiEnabled: true,

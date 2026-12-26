@@ -261,11 +261,11 @@ function applyLR2RejudgeChain(
 }
 
 /**
- * Is there a note near enough on any pressed lane for a note-less press to charge an empty POOR? The reach is the
+ * The first pressed lane with a note near enough for a note-less press to charge an empty POOR, if any. The reach is the
  * ruleset's own miss (`ms`) window, which is not symmetric: LR2's is early-only, beatoraja's reaches 500 ms early and
  * 150 ms late. Both neighbours of the press are tested, since the late side matters where the ruleset has one.
  */
-function hasEmptyPoorReferenceNote(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): boolean {
+function findEmptyPoorLane(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): string | undefined {
   for (const channel of channels) {
     const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
     if (!noteTimes) {
@@ -283,11 +283,11 @@ function hasEmptyPoorReferenceNote(state: JudgeCoreState, channels: ReadonlySet<
       }
       const dmUs = judgeDeltaUs(noteSeconds, nowSec);
       if (dmUs >= missWindow[0] && dmUs <= missWindow[1]) {
-        return true;
+        return channel;
       }
     }
   }
-  return false;
+  return undefined;
 }
 
 /** Whether a press on `channels` at chart second `nowSec` has a note in reach to judge. Reads the state only. */
@@ -460,12 +460,13 @@ function playUnjudgedPress(
     if (fallback.chainSounds)
       emit({ kind: 'chain-sounds', sounds: fallback.chainSounds, seconds: nowSec, channel: fallback.channel });
   }
-  if (insideZone || !hasEmptyPoorReferenceNote(state, judgedChannels, judgeSec)) {
+  const emptyPoorLane = insideZone ? undefined : findEmptyPoorLane(state, judgedChannels, judgeSec);
+  if (emptyPoorLane === undefined) {
     // No note in the ruleset's miss window, or a press inside a judged FREE ZONE — the press is harmless: only the
     // lane keysound plays.
     return;
   }
-  chargeEmptyPoor(state, nowSec, emit);
+  chargeEmptyPoor(state, emptyPoorLane, nowSec, emit);
 }
 
 /** A press that resolves against `selected`: plays its keysound and judges it, starting a long note's hold on its head. */
@@ -638,15 +639,15 @@ function applyPressDuringLongNote(
       return;
     }
   }
-  chargeEmptyPoor(state, nowSec, emit);
+  chargeEmptyPoor(state, channel, nowSec, emit);
 }
 
 /**
  * Empty POOR (空POOR): a phantom press near a note but outside every judgable window. It costs gauge and fires the POOR
- * cue without consuming the note, so it never reaches EX-SCORE. Repeatable per note (LR2's `MissCondition.ALWAYS`).
- * Whether it breaks the combo is the ruleset's call.
+ * cue of the lane pressed, `channel`, without consuming the note, so it never reaches EX-SCORE. Repeatable per note
+ * (LR2's `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
  */
-function chargeEmptyPoor(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
+function chargeEmptyPoor(state: JudgeCoreState, channel: string, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { ruleset } = state.config;
   if (isJudgingClosed(state)) {
     return;
@@ -672,7 +673,7 @@ function chargeEmptyPoor(state: JudgeCoreState, nowSec: number, emit: JudgeCoreE
     });
   }
   // The UI maps this back to the LR2 `'poor'` skin slot (NOWJUDGE 0/1 share one kind in our model).
-  emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, poor: 'empty' });
+  emit({ kind: 'judge-combo', judge: 'POOR', combo: state.combo, channel, poor: 'empty' });
 }
 
 /** A release of `input.channels`; `recordedChannels` are the lanes the replay records (see {@link handleLanePress}). */

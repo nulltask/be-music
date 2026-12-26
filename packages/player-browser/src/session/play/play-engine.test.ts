@@ -1,3 +1,4 @@
+import { parseBMS } from '@be-music/chart-parser';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { PlaySession } from './play-session.ts';
 import {
@@ -7,7 +8,7 @@ import {
   type PlayerUIFramePayload,
   createPlayerStateSignals,
 } from '@be-music/player-engine/signals';
-import type { PlayerSummary } from '@be-music/player-engine';
+import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
 import { courseStageRecordPlayFromResult, recordPlayFromResult } from '@be-music/player-engine/records';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import {
@@ -329,6 +330,55 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(state.earlyLate.GREAT).toEqual({ early: 0, late: 1 });
     // The per-side judge plate shows the combo at the side's last judgment.
     expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 1 });
+  });
+
+  test("a 2P empty POOR of a two-player play goes to the 2P player's plate and state alone", async () => {
+    const play = createPlay({ total: 1 });
+    play.ctx.secondPlayer = {
+      score: createEmptyScore(1),
+      playState: createPlayState({ totalSeconds: CHART_SECONDS }),
+    };
+    play.step(0.1, {}, [{ judge: 'PERFECT', combo: 3, channel: '11' }]);
+    play.ctx.sharedEngineLastJudgeComboTick = 0;
+    // The engine plays one note, on key 1 at 1.0 s. The 2P player alone presses it, 600 ms early: past BAD, inside
+    // LR2's empty-POOR reach.
+    const run = manualPlay(parseBMS('#PLAYER 1\n#BPM 120\n#WAV01 a.wav\n#00011:0001'), {
+      judgeRuleset: 'lr2',
+      battleMode: 'TWO-PLAYER',
+      leadInMs: 0,
+      tui: false,
+      audio: false,
+      writeOutput: () => {},
+      createInputRuntime: ({ inputSignals, inputTokenToChannels }) => {
+        const [token] = [...inputTokenToChannels].find(([, channels]) => channels.includes('21'))!;
+        const press = (): void => {
+          inputSignals.pushCommand({ kind: 'lane-input', tokens: [token] });
+          inputSignals.pushCommand({ kind: 'kitty-state', pressTokens: [token], repeatTokens: [], releaseTokens: [] });
+        };
+        return { reportsKeyReleases: true, start: () => void setTimeout(press, 400), stop: () => {} };
+      },
+      createUIRuntime: async ({ uiSignals, stateSignals }) => {
+        play.ctx.sharedEngineSignals = { uiSignals, stateSignals };
+        return {
+          tuiEnabled: true,
+          start: () => {},
+          stop: () => {},
+          dispose: () => {},
+          triggerPoor: () => {},
+          clearPoor: () => {},
+        };
+      },
+    });
+    await vi.advanceTimersByTimeAsync(700);
+    drainSharedEngineSignals(play.ctx);
+    expect(play.ctx.score.emptyPoor).toBe(0);
+    expect(play.ctx.secondPlayer.score.emptyPoor).toBe(1);
+    expect(play.ctx.judgeSideState['2P'].judge).toBe('POOR');
+    expect(play.ctx.judgeSideState['1P']).toMatchObject({ judge: 'PERFECT', combo: 3 });
+    // The judgment is a sample of the 2P player's graphs.
+    expect(play.ctx.secondPlayer.playState.scoreHistory).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await run;
   });
 
   test('a course stage runs the course combo on from the one carried in', () => {

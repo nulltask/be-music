@@ -31,6 +31,8 @@ export type PlayMoment =
       readonly channel?: string;
       /** The signed offset (ms, > 0 late), when the judgment has a timing. */
       readonly deltaMs?: number;
+      /** The POOR is an empty one: a press on `channel` that judged no note. */
+      readonly emptyPoor?: true;
       /** The running combo after the judgment. */
       readonly combo: number;
     }
