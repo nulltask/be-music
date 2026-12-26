@@ -65,12 +65,15 @@ import {
   LR2SkinTextureStore,
 } from '../../skin/lr2/scene-textures.ts';
 import { renderEmptyStateHint } from '../built-in/select-empty-hint.ts';
+import { FolderStatusCache } from '../beatoraja/select/folder-status.ts';
+import { LONG_NOTE_MODE_INDICES } from '../beatoraja/select/skin-state.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
 import { SelectPointer, type SelectDesignSize, type SelectPointerContext } from '../shared/select-pointer.ts';
 import type { IntentSink, SelectFrame, SelectIntent, SelectText, SelectView } from '../types.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { SelectIds, withBeatorajaIds } from './dialect-state.ts';
 import { LR2FrameRate, lr2ClockNow } from './scene-inputs.ts';
+import { resolveLR2BarFacts, resolveLR2DialectBarFacts, type LR2BarFacts } from './select-bar-facts.ts';
 import { resolveLR2ButtonIntents } from './select-buttons.ts';
 import {
   evaluateLR2BarSlot,
@@ -78,6 +81,7 @@ import {
   resolveLR2SelectBars,
   type LR2SelectBar,
   type LR2SelectBarsContext,
+  type LR2ShownBar,
 } from './select-bars.ts';
 
 /**
@@ -150,6 +154,10 @@ export class LR2SelectView implements SelectView {
   private readonly frameRate = new LR2FrameRate();
   /** beatoraja's ids, for a skin of its LR2 dialect. */
   private beatorajaIds: SelectIds | undefined;
+  /** The counts of the folders on the list, for the bars of a skin of beatoraja's dialect. */
+  private readonly folderStatus = new FolderStatusCache();
+  /** The list the counts are of. */
+  private listedEntries: readonly LibraryEntry[] | undefined;
   private dialectCharts: LR2DialectCharts | undefined;
   /** What {@link chartFacts} resolved last, and what for: the frames of one revision show the same. */
   private chartFactsCache:
@@ -840,7 +848,7 @@ export class LR2SelectView implements SelectView {
   /** Draws the skin's elements and bar list in the order the skin declares them (a later one paints on top). */
   private renderSkinFrame(skin: LR2Skin, frame: SelectFrame, state: LR2SelectState): void {
     this.elements ??= listLR2SceneElements<LR2SelectContext>(skin, [
-      ...listLR2SelectBarElements<LR2SelectContext>(skin.barLayout),
+      ...listLR2SelectBarElements<LR2SelectContext>(skin.barLayout, skin.dialect),
       ...listLR2DialectCharts<LR2SelectContext>(skin, () => this.dialectCharts),
       ...toLR2SceneElements<LR2SelectContext, (typeof skin.onMouseElements)[number]>(
         skin.onMouseElements,
@@ -871,13 +879,37 @@ export class LR2SelectView implements SelectView {
       textures: this.skinTextures.asReadonlyMap(),
       bitmapFonts: this.bitmapFonts,
       resolveSpecialGraphicTexture: this.resolveSpecialGraphicTexture,
-      bars: this.resolveBars(state),
-      entries: frame.entries,
-      records: frame.records,
+      bars: this.resolveShownBars(frame, state),
       pointer: this.mouseX >= 0 && this.mouseY >= 0 ? { x: this.mouseX, y: this.mouseY } : undefined,
       mouseCursorAlpha: Math.min(1, 1 - (idleMs - MOUSE_CURSOR_SHOWN_MS) / MOUSE_CURSOR_FADE_MS),
     };
     for (const element of this.elements) element.draw(context, this.skinLayer);
+  }
+
+  /** The bars of the list on this frame, with what each shows. */
+  private resolveShownBars(frame: SelectFrame, state: LR2SelectState): LR2ShownBar[] {
+    const { barLayout: layout, dialect } = this.kit.skin;
+    const { records } = frame;
+    const input = { layout, records, epochMs: Date.now() };
+    const { keysFilter } = frame.browse.list;
+    if (this.listedEntries !== frame.entries) {
+      this.listedEntries = frame.entries;
+      this.folderStatus.startList();
+    }
+    this.folderStatus.startFrame();
+    const factsOf = (entry: LibraryEntry): LR2BarFacts =>
+      dialect === 'lr2'
+        ? resolveLR2BarFacts(entry, input)
+        : resolveLR2DialectBarFacts(entry, {
+            ...input,
+            lnMode: LONG_NOTE_MODE_INDICES[frame.playOptions.longNoteMode],
+            listedFolderStatusOf: (folder) =>
+              this.folderStatus.readListed(folder, keysFilter, (chart) => records.chart(chart)),
+          });
+    return this.resolveBars(state).map((bar) => {
+      const entry = bar.entryIndex !== undefined ? frame.entries[bar.entryIndex] : undefined;
+      return entry !== undefined ? { ...bar, facts: factsOf(entry) } : bar;
+    });
   }
 
   /** The bars of the list on this frame. */

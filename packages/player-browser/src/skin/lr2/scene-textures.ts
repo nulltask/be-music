@@ -184,6 +184,9 @@ export function collectSelectSkinTexturePaths(skin: LR2Skin): Set<string> {
     ...barLayout.rivalIndicators,
     ...barLayout.myLamps,
     ...barLayout.rivalLamps,
+    ...barLayout.labels,
+    ...barLayout.trophies,
+    ...(barLayout.graph ? [barLayout.graph] : []),
     ...(barLayout.flash ? [barLayout.flash] : []),
   ]);
 }
