@@ -180,7 +180,8 @@ clock を読まず、呼び出しの間に state を持ちません。chart time
 play と result の number の表は 1 つの score の表（`resolveBeatorajaScoreNumber`）を共有します。score とその rate、combo、判定数とその early / late の内訳、gauge、chart の TOTAL です。
 play は hi-speed、lane cover、白数字と緑数字（`resolveWhiteNumber`）、playhead の BPM、時間、clock を加えます。
 beatoraja と同じく、効いている `#SCROLL` と `#SPEED`（play の scroll modifier を適用した後の値）に従うのは現在の白数字と緑数字（312 / 313）だけで、`#SCROLL` が 0 か負の間は 0 です。
-派生の number（1312〜1327）は BPM と hi-speed だけで決まります（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。
+派生の number（1312〜1327）はどちらにも従いません（[§2.10](./format-compat-bms.ja.md#210-scroll-と-speed)）。
+312 / 313 は lane cover がオフの間はその分を引きませんが、派生の「lane cover on」（1312 / 1313 と、そこから 4 つおきの id）は、オフの間もプレイヤーが設定した lane cover の分を引きます。
 result は timing の平均と標準偏差を加え、扱わない number はすべて 0 とします。
 select は score の表を使いません。フォーカス中の chart の情報を読み、play の主な live な number（score、EX score、rate、combo、gauge、判定数）は 0 とし、残りは何も読みません。
 decide は score の表を使いません。chart の `#PLAYLEVEL`、BPM の number には一覧の BPM、読み込みの進み具合（165）を読み、ほかの number はすべて 0 とします。
