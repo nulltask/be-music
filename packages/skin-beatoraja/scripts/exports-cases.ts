@@ -607,6 +607,11 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.applyBeatorajaOffsetAlpha(0.8, BENCH_OFFSET_IDS, resolveBenchOffset);
     },
   });
+  define('skin-beatoraja.beatorajaOffsetShift', {
+    run: () => {
+      skinAPI.beatorajaOffsetShift({ relative: false, offsetCenter: 5 }, { x: 4, y: 8, w: 20, h: 10 });
+    },
+  });
   define('skin-beatoraja.centerToAnchor', {
     run: () => {
       skinAPI.centerToAnchor(5);

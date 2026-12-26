@@ -114,6 +114,7 @@ export type {
 export type { BeatorajaSkinOffsetValue } from './elements/destination.ts';
 export {
   applyBeatorajaOffsetAlpha,
+  beatorajaOffsetShift,
   centerToAnchor,
   combineBeatorajaOffsets,
   normalizeBeatorajaDestinations,
