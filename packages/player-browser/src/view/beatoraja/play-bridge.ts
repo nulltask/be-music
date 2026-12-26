@@ -249,6 +249,11 @@ const NO_MISS_COUNT = { early: 0, late: 0 } as const;
 /** The 1P covers before the play state has any: nothing drawn. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
 
+/** The covers the skin's 1P readouts show: 1P's, else the first side's. */
+function firstPlayerCover(covers: readonly LaneCoverState[]): LaneCoverState {
+  return covers.find((cover) => cover.side === '1P') ?? covers[0] ?? NO_COVER;
+}
+
 function createEmptyLaneJudgeRing(): Array<{ kind: number; at: number }> {
   return Array.from({ length: JUDGE_LANE_REF_RANGE }, () => ({ kind: -1, at: 0 }));
 }
@@ -735,7 +740,8 @@ export class BeatorajaPlayBridge {
     const drawnCovers = applyChartLaneCovers(this.coverTransition.update(covers, this.nowMs), this.chartPlayfield);
     this.drawnCovers = drawnCovers;
     this.settledCovers = applyChartLaneCovers(covers, this.chartPlayfield);
-    play.cover = drawnCovers.find((cover) => cover.side === '1P') ?? drawnCovers[0] ?? NO_COVER;
+    play.cover = firstPlayerCover(drawnCovers);
+    play.settledCover = firstPlayerCover(this.settledCovers);
   }
 
   private placementOf(channel: string): BeatorajaLanePlacement {

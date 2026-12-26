@@ -1537,6 +1537,27 @@ describe('BeatorajaPlayBridge — resolveNumberValue DURATION', () => {
     expect(harness.bridge.resolveNumberValue(1314)).toBe(1846);
   });
 
+  it('holds the LANECOVER_ON variants at the kept cover while the drawn one slides off', () => {
+    const harness = createHarness({ chart: metadataChart({ bpm: 120 }), coverTransitionMs: 200 });
+    harness.play({ type: 'hi-speed-set', value: 1.0 });
+    harness.play(setCover({ sudden: 0.5, suddenOn: true }));
+    harness.advance(200);
+    harness.update();
+    const read = () => [312, 1312, 1313].map((id) => harness.bridge.resolveNumberValue(id));
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.play({ type: 'cover-toggle', part: 'sudden' });
+    expect(read()).toEqual([1000, 1000, 600]);
+    harness.advance(100);
+    harness.update();
+    const [midway, ...kept] = read();
+    expect(midway).toBeGreaterThan(1000);
+    expect(midway).toBeLessThan(2000);
+    expect(kept).toEqual([1000, 600]);
+    harness.advance(100);
+    harness.update();
+    expect(read()).toEqual([2000, 1000, 600]);
+  });
+
   it('does NOT factor lift into the DURATION readout (mirrors upstream)', () => {
     const harness = createHarness({ chart: metadataChart({ bpm: 130 }) });
     harness.play({ type: 'hi-speed-set', value: 1.0 });
