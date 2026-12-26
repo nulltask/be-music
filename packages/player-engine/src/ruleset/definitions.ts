@@ -4,7 +4,7 @@ import { applyCustomJudgeTables, type BeatorajaCustomJudge } from './custom-judg
 import { BEATORAJA_MODES, resolveBeatorajaMode } from './beatoraja-windows.ts';
 import {
   mapGaugeValues,
-  resolve____Gauge,
+  resolveDXGauge,
   resolveBeatorajaDefaultTotal,
   resolveBeatorajaGauge,
   resolveBeatorajaGaugeCategory,
@@ -71,7 +71,7 @@ import { resolvePlugoutRuleset } from './plugout-ruleset.ts';
  */
 
 export {
-  resolve____GaugeUnit,
+  resolveDXGaugeUnit,
   resolveBeatorajaDefaultTotal,
   resolveBeatorajaHardRecoverMultiplier,
   resolveLR2DefaultTotal,
@@ -98,13 +98,28 @@ export interface RulesetWindowTables {
 }
 
 /** Every supported judge ruleset id, in canonical display order. */
-export const RULESET_IDS = ['lr2', 'beatoraja', '____', 'plugout'] as const;
+export const RULESET_IDS = ['lr2', 'beatoraja', 'dx', 'plugout'] as const;
 
 export type RulesetId = (typeof RULESET_IDS)[number];
 
 /** Whether `value` names a judge ruleset. */
 export function isRulesetId(value: unknown): value is RulesetId {
   return typeof value === 'string' && (RULESET_IDS as readonly string[]).includes(value);
+}
+
+/** The ids rulesets had before, with the id each has now (ADR 0067). */
+const RENAMED_RULESET_IDS: ReadonlyMap<string, RulesetId> = new Map([['____', 'dx']]);
+
+/**
+ * `value` with an earlier ruleset id at its start replaced by today's: a bare id (`____` is `dx`), a qualified option
+ * value or a record key (`____:BATTLE` is `dx:BATTLE`), or a revision (`____/0` is `dx/0`). Anything else stays as it
+ * is. Readers of stored or received data call it before they check the id; nothing writes an earlier id.
+ */
+export function renameLegacyRuleset(value: string): string {
+  const end = value.search(/[:/]/);
+  const id = end < 0 ? value : value.slice(0, end);
+  const renamed = RENAMED_RULESET_IDS.get(id);
+  return renamed === undefined ? value : renamed + value.slice(id.length);
 }
 
 export type BeatorajaJudgeAlgorithm = 'combo' | 'duration' | 'lowest' | 'score';
@@ -390,7 +405,7 @@ function resolveBeatorajaWindowTables(chart: RulesetChartFacts, judgeRankOverrid
 
 // That-Which-Must-Not-Be-Named community-consensus windows [C] (https://iidx.org): PG ±1F / GR ±2F / GD ±7F / BD ±15F at 60 fps. Only these
 // ordinary-note windows rest on evidence about the game itself.
-const _____NOTE: JudgeWindowSetUs = {
+const DX_NOTE: JudgeWindowSetUs = {
   judges: [
     [-16667, 16667],
     [-33333, 33333],
@@ -409,16 +424,16 @@ const _____NOTE: JudgeWindowSetUs = {
 // (±200 ms) and BAD (+220 / -280 ms) windows (`JudgeProperty` [V]) are borrowed unscaled as donor values, evidence of
 // beatoraja, not of this game; iidx.org's "±120, ±160, ±200, {+220, -280}" are beatoraja's too. `judge.test.ts` pins
 // them, so a later measured value replaces them deliberately.
-const _____LN_END_GOOD: WindowPairUs = [-200000, 200000];
-const _____LN_END: JudgeWindowSetUs = {
-  judges: [_____LN_END_GOOD, _____LN_END_GOOD, _____LN_END_GOOD, [-280000, 220000]],
+const DX_LN_END_GOOD: WindowPairUs = [-200000, 200000];
+const DX_LN_END: JudgeWindowSetUs = {
+  judges: [DX_LN_END_GOOD, DX_LN_END_GOOD, DX_LN_END_GOOD, [-280000, 220000]],
 };
 
-const _____WINDOWS: RulesetWindowTables = {
-  note: _____NOTE,
-  scratch: _____NOTE,
-  longNoteEnd: _____LN_END,
-  longScratchEnd: _____LN_END,
+const DX_WINDOWS: RulesetWindowTables = {
+  note: DX_NOTE,
+  scratch: DX_NOTE,
+  longNoteEnd: DX_LN_END,
+  longScratchEnd: DX_LN_END,
 };
 
 /**
@@ -458,7 +473,7 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string 
     case 'G-ATTACK':
       return playGauge;
     case 'ASSIST-EASY':
-      return rulesetId === '____' ? 'ASSISTED-EASY' : 'ASSIST-EASY';
+      return rulesetId === 'dx' ? 'ASSISTED-EASY' : 'ASSIST-EASY';
     case 'EX-HARD':
       return 'EX-HARD';
     case 'EASY':
@@ -496,8 +511,8 @@ function resolveSourceGauges(
     return { effectiveTotal, gaugeOf: (id) => resolvePlugoutGauge(id, effectiveTotal, noteCount) };
   }
   return {
-    effectiveTotal: resolveEffectiveTotal('____', chart, baseNoteCount),
-    gaugeOf: (id) => resolve____Gauge(id, noteCount),
+    effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
+    gaugeOf: (id) => resolveDXGauge(id, noteCount),
   };
 }
 
@@ -535,9 +550,9 @@ function resolveSourcePracticeGauges(
     const gaugeOf = (id: string): GaugeSpec => resolvePlugoutGauge(id, effectiveTotal, noteCount);
     return { effectiveTotal, gauge: startPracticeGauge(gaugeOf(practice.gauge), practice), gaugeOf };
   }
-  const gaugeOf = (id: string): GaugeSpec => resolve____Gauge(id, noteCount);
+  const gaugeOf = (id: string): GaugeSpec => resolveDXGauge(id, noteCount);
   return {
-    effectiveTotal: resolveEffectiveTotal('____', chart, baseNoteCount),
+    effectiveTotal: resolveEffectiveTotal('dx', chart, baseNoteCount),
     gauge: startPracticeGauge(gaugeOf(practice.gauge), practice),
     gaugeOf,
   };
@@ -545,7 +560,7 @@ function resolveSourcePracticeGauges(
 
 /**
  * The TOTAL a ruleset falls back to when the chart names none: LR2's note-count curve for `lr2`, beatoraja's formula
- * for `beatoraja`. The `____` gauge never reads TOTAL (its recovery comes from {@link resolve____GaugeUnit}), so its
+ * for `beatoraja`. The `dx` gauge never reads TOTAL (its recovery comes from {@link resolveDXGaugeUnit}), so its
  * reported TOTAL follows the `lr2` curve.
  */
 function resolveDefaultTotal(rulesetId: RulesetId, baseNoteCount: number, laneMode: string): number {
@@ -753,7 +768,7 @@ function resolveRulesetTables(
   // rather than played as EX-HARD: re-judging never maps a bare gauge to a lookalike, and the Options dialog returns it
   // to GROOVE (`keepGaugePick`). A course stage plays it on the course gauges, which take it (`resolveCourseGaugeId`).
   if (
-    gaugeSource === '____' &&
+    gaugeSource === 'dx' &&
     course === undefined &&
     (selectedGauge === 'DEATH' || selectedGauge === 'DEATH-CORRECTED')
   ) {
@@ -870,7 +885,7 @@ function resolveRulesetTables(
     });
   }
 
-  return resolve____RulesetTables(ctx);
+  return resolveDXRulesetTables(ctx);
 }
 
 /** What `resolveRulesetTables` hands each ruleset's branch: the play's resolved gauge pick and its shared helpers. */
@@ -1087,20 +1102,20 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
 }
 
 /** That-Which-Must-Not-Be-Named's windows, gauges and judging rules for a play (`resolveRulesetTables`). */
-function resolve____RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
+function resolveDXRulesetTables(ctx: RulesetTablesContext): RulesetConfig {
   const { chart, baseNotes, practice, gaugeId, gaugeSource, constrain, courseGauge, shiftGauges, borrowedGauges } = ctx;
   const noteCount = countJudgmentUnits(chart.notes);
-  const effectiveTotal = resolveEffectiveTotal('____', chart, baseNotes);
-  const ____Tables = constrain(_____WINDOWS);
+  const effectiveTotal = resolveEffectiveTotal('dx', chart, baseNotes);
+  const dxTables = constrain(DX_WINDOWS);
   // PRACTICE sets only the gauge here: the windows are fixed and the gauges do not use TOTAL.
   const initialGauge = practice
-    ? startPracticeGauge(resolve____Gauge(practice.gauge, noteCount), practice)
-    : (courseGauge(effectiveTotal) ?? resolve____Gauge(gaugeId, noteCount));
+    ? startPracticeGauge(resolveDXGauge(practice.gauge, noteCount), practice)
+    : (courseGauge(effectiveTotal) ?? resolveDXGauge(gaugeId, noteCount));
   return {
-    id: '____/0',
-    rulesetId: '____',
-    windows: ____Tables,
-    windowsAt: () => ____Tables,
+    id: 'dx/0',
+    rulesetId: 'dx',
+    windows: dxTables,
+    windowsAt: () => dxTables,
     selection: 'lowest',
     multiBad: false,
     ignoreLateBadOnLNHead: false,
@@ -1116,7 +1131,7 @@ function resolve____RulesetTables(ctx: RulesetTablesContext): RulesetConfig {
     hcnTick: { heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 },
     gaugeSource,
     gauge: initialGauge,
-    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolve____Gauge(id, noteCount)),
+    ...shiftGauges(initialGauge, effectiveTotal, (id) => resolveDXGauge(id, noteCount)),
     noteCount,
     effectiveTotal,
     ...borrowedGauges(noteCount),

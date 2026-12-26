@@ -20,7 +20,7 @@ import type { GaugeShiftBottom } from './gauge-type.ts';
 const SINGLE_LADDERS: Readonly<Record<RulesetId, readonly string[]>> = {
   lr2: ['EASY', 'GROOVE', 'HARD', 'DEATH'],
   beatoraja: ['ASSIST-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD', 'HAZARD'],
-  ____: ['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD'],
+  dx: ['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD'],
   plugout: ['EASY', 'NORMAL', 'HARD', 'HAZARD'],
 };
 
@@ -47,7 +47,7 @@ const BOTTOM_GAUGE_IDS: Readonly<Record<RulesetId, Readonly<Record<GaugeShiftBot
   // LR2 has no ASSIST EASY: its gentlest gauge, EASY, is the lowest it can go.
   lr2: { 'ASSIST-EASY': 'EASY', EASY: 'EASY', GROOVE: 'GROOVE' },
   beatoraja: { 'ASSIST-EASY': 'ASSIST-EASY', EASY: 'EASY', GROOVE: 'NORMAL' },
-  ____: { 'ASSIST-EASY': 'ASSISTED-EASY', EASY: 'EASY', GROOVE: 'NORMAL' },
+  dx: { 'ASSIST-EASY': 'ASSISTED-EASY', EASY: 'EASY', GROOVE: 'NORMAL' },
   // plugout has no ASSIST EASY either.
   plugout: { 'ASSIST-EASY': 'EASY', EASY: 'EASY', GROOVE: 'NORMAL' },
 };

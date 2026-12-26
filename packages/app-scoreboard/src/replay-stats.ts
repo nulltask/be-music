@@ -1,7 +1,7 @@
 import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import { sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
-import { isRuleset, RULESET_IDS, type RulesetId } from './rulesets.ts';
+import { readRuleset, RULESET_IDS, type RulesetId } from './rulesets.ts';
 
 const clears = CLEAR_LAMPS.filter((lamp) => compareClearLamps(lamp, 'FAILED') > 0).map(clearLampRank);
 
@@ -33,9 +33,10 @@ export async function loadReplayStats(
  and c.status='listed' and s.hidden=0 and s.unranked is null and s.assisted=0 and r.outcome is null
  group by c.chart_fingerprint,r.ruleset`);
   for (const { fingerprint, bins, ...row } of rows) {
-    if (!isRuleset(row.ruleset)) continue;
+    const ruleset = readRuleset(row.ruleset);
+    if (ruleset === undefined) continue;
     const group = stats.get(fingerprint) ?? [];
-    group.push({ ...row, failures: JSON.parse(bins) as number[] });
+    group.push({ ...row, ruleset, failures: JSON.parse(bins) as number[] });
     stats.set(fingerprint, group);
   }
   for (const group of stats.values())

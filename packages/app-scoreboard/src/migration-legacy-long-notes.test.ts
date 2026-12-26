@@ -99,23 +99,23 @@ test('an old replay is ranked only under the rulesets that kept its long notes',
   expect(summary(await submit(cookie, longNoteChart(1), 9))).toEqual({
     lr2: [10, 1, undefined],
     beatoraja: [10, 1, undefined],
-    ____: [11, 0, 'legacy-long-notes'],
+    dx: [11, 0, 'legacy-long-notes'],
   });
   expect(summary(await submit(cookie, longNoteChart(2), 9))).toEqual({
     lr2: [10, 0, 'legacy-long-notes'],
     beatoraja: [11, 1, undefined],
-    ____: [11, 1, undefined],
+    dx: [11, 1, undefined],
   });
   expect(summary(await submit(cookie, longNoteChart(4), 9))).toEqual({
     lr2: [10, 0, 'legacy-long-notes'],
     beatoraja: [10, 1, undefined],
-    ____: [11, 0, 'legacy-long-notes'],
+    dx: [11, 0, 'legacy-long-notes'],
   });
   // A replay with today's semantics counts the same judgments everywhere, and is ranked everywhere.
   expect(summary(await submit(cookie, longNoteChart(3), 9, { longNoteSemantics: 1 }))).toEqual({
     lr2: [11, 1, undefined],
     beatoraja: [11, 1, undefined],
-    ____: [11, 1, undefined],
+    dx: [11, 1, undefined],
   });
 });
 
@@ -211,7 +211,7 @@ test('an old course run is stored unranked, and migrated, the same way', async (
   expect(old.results.map(({ ruleset, noteCount, rank, outcome }) => [ruleset, noteCount, rank, outcome])).toEqual([
     ['lr2', 20, 1, undefined],
     ['beatoraja', 20, 1, undefined],
-    ['____', 22, 0, 'legacy-long-notes'],
+    ['dx', 22, 0, 'legacy-long-notes'],
   ]);
   const today = await run([9, 9], { longNoteSemantics: 1 });
   expect(today.results.map(({ noteCount, outcome }) => [noteCount, outcome])).toEqual([

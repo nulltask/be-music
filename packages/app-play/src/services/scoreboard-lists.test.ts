@@ -43,7 +43,7 @@ const entry = (n: number): CatalogEntry => ({
 
 describe('rankedRuleset', () => {
   test('is a ruleset the Scoreboard ranks', () => {
-    expect(['lr2', 'beatoraja', '____', 'plugout'].map(rankedRuleset)).toEqual(['lr2', 'beatoraja', '____', undefined]);
+    expect(['lr2', 'beatoraja', 'dx', 'plugout'].map(rankedRuleset)).toEqual(['lr2', 'beatoraja', 'dx', undefined]);
   });
 });
 

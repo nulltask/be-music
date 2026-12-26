@@ -43,7 +43,7 @@ describe('mergeDanRank / listDanRanks', () => {
       { keyMode: 7, rank: 'dan-9', label: '九段' },
       { keyMode: 14, rank: 'dan-2', label: '二段' },
     ]);
-    expect(listDanRanks(ranks, '____')).toEqual([]);
+    expect(listDanRanks(ranks, 'dx')).toEqual([]);
   });
 });
 
@@ -70,4 +70,9 @@ describe('parseDanRanks / serializeDanRanks', () => {
     });
     expect(parseDanRanks(raw)).toEqual(new Map([['lr2:7', 'dan-7']]));
   });
+});
+
+test("reads a dan rank stored under DX Mode's earlier id (ADR 0067)", () => {
+  const stored = serializeDanRanks(new Map<string, DanRank>([['____:7', 'dan-7']]));
+  expect(parseDanRanks(stored)).toEqual(new Map([['dx:7', 'dan-7']]));
 });

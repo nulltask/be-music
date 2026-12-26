@@ -89,10 +89,10 @@ export const ja: Messages = {
     notes: {
       lr2: 'LR2 の判定幅・ゲージ・ランプ',
       beatoraja: 'beatoraja のもの。PERFECT と MAX のランプあり',
-      ____: '名前を言ってはいけないあのゲームのもの。チャージノートあり',
+      dx: '名前を言ってはいけないあのゲームのもの。チャージノートあり',
     },
     meaning:
-      'すべてのプレイを各ルールで採点しています。LR2・beatoraja・名前を言ってはいけないあのゲームの判定幅、ゲージ、クリアランプを、Be-Music のエンジンがリプレイに当てはめたものです。スコアの計算方法を表すもので、プレイしたソフトとは関係ありません。',
+      'すべてのプレイを各ルールで採点しています。LR2・beatoraja・DX Mode の判定幅、ゲージ、クリアランプを、Be-Music のエンジンがリプレイに当てはめたものです。スコアの計算方法を表すもので、プレイしたソフトとは関係ありません。',
     playedWith: (name) => `${name}でプレイ`,
     playedWithTitle: 'プレイヤーが実際に遊んだルール',
   },
@@ -498,7 +498,7 @@ export const ja: Messages = {
     eachSet: '',
     rulesLabel: 'ルール',
     rulesHelp:
-      'すべてのプレイは LR2・beatoraja・名前を言ってはいけないあのゲームのルールで採点されます。「選択中」はページの表示に使っているルール、「プレイ」はプレイヤーが遊んだルールです。',
+      'すべてのプレイは LR2・beatoraja・DX Mode のルールで採点されます。「選択中」はページの表示に使っているルール、「プレイ」はプレイヤーが遊んだルールです。',
     selected: '選択中',
     playedWith: 'プレイ',
     combo: 'コンボ',
@@ -538,7 +538,7 @@ export const ja: Messages = {
       'course-stage':
         'コースの 1 ステージとして保存しました。コースの成績にのみ反映し、単曲のランキング・自己ベスト・一覧には載りません。',
       'no-save':
-        '元のゲームではデータが保存されないオプション（名前を言ってはいけないあのゲームの BATTLE や PRACTICE など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
+        '元のゲームではデータが保存されないオプション（BATTLE (DX Mode) や PRACTICE など）を使ったプレイです。保存されていますが、ランキング・自己ベスト・すべてのリストには載りません。',
     },
     visibility: '表示',
     visibilityShownLead:
@@ -578,13 +578,13 @@ export const ja: Messages = {
   },
   lampMeanings: {
     1: 'クリアに届かなかった。',
-    2: 'ASSIST オプションを使ってクリア（beatoraja）、または ASSISTED EASY ゲージでクリア（名前を言ってはいけないあのゲーム）。LIGHT ASSIST EASY が独立したランプになる前の ASSIST EASY でのクリアも含みます。',
+    2: 'ASSIST オプションを使ってクリア（beatoraja）、または ASSISTED EASY ゲージでクリア（DX Mode）。LIGHT ASSIST EASY が独立したランプになる前の ASSIST EASY でのクリアも含みます。',
     10: 'ASSIST EASY ゲージでクリア、または LIGHT ASSIST オプションを使ってクリア（beatoraja）。',
     3: 'EASY ゲージでクリア。',
     4: 'GROOVE / NORMAL、または LR2 の DEATH・DEATH corrected でクリア。',
     5: 'HARD ゲージでクリア。',
     6: 'EX-HARD でクリア。',
-    7: 'BAD と見逃し POOR なし（空 POOR は数えない）、または beatoraja の HAZARD でクリア。LR2 と 名前を言ってはいけないあのゲームでの最上位のランプ。',
+    7: 'BAD と見逃し POOR なし（空 POOR は数えない）、または beatoraja の HAZARD でクリア。LR2 と DX Mode での最上位のランプ。',
     8: 'GOOD なしのフルコンボ（beatoraja）。',
     9: 'すべて PGREAT（beatoraja）。',
     none: '未プレイ。',

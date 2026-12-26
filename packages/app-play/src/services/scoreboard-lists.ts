@@ -9,7 +9,7 @@ import { absoluteCatalogEntry } from './registry-library.ts';
 import type { OfferedEntry } from './registry-offer.ts';
 
 /** The rulesets the Scoreboard ranks plays under; under another, its lists are not shown. */
-const RANKED_RULESETS = ['lr2', 'beatoraja', '____'] as const;
+const RANKED_RULESETS = ['lr2', 'beatoraja', 'dx'] as const;
 export type RankedRulesetId = (typeof RANKED_RULESETS)[number];
 
 export const rankedRuleset = (ruleset: string): RankedRulesetId | undefined =>

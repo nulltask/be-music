@@ -4,7 +4,7 @@ import type { OptionHelpChoice, OptionHelpChoices } from './help-choices.ts';
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
 const GAUGES: readonly OptionHelpChoice[] = [
   ['GROOVE', 'LR2 の通常ゲージ。20 % から始まり、80 % 以上で終えるとクリアです (LR2 のルールでの既定)。'],
-  ['NORMAL', '通常ゲージ。ボーダー以上で終えるとクリアです (beatoraja と ???? のルールでの既定)。'],
+  ['NORMAL', '通常ゲージ。ボーダー以上で終えるとクリアです (beatoraja と DX Mode のルールでの既定)。'],
   ['EASY', '通常ゲージよりミスで減りにくい回復ゲージ。クリアのボーダーは通常ゲージと同じです。'],
   ['ASSIST EASY', 'beatoraja の最もやさしいゲージ。クリアのボーダーが低く、7 鍵で 60 %、5 鍵で 50 % です。'],
   ['ASSISTED EASY', 'AC の最もやさしいゲージ。60 % でクリアになり、ランプは ASSIST EASY です。'],
@@ -30,7 +30,7 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ['MIRROR', '鍵盤のレーンの並びを左右反転します。スクラッチはそのままです。'],
   ['RANDOM', '鍵盤のレーンを譜面全体で 1 回だけ入れ替えます。スクラッチはそのままです。'],
   [
-    'S-RANDOM (LR2 / ????)',
+    'S-RANDOM (LR2 / DX Mode)',
     'ノーツをタイムラインごとにランダムな鍵盤のレーンへ置きます。同じレーンの連打は避けません。',
   ],
   [
@@ -63,8 +63,8 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ],
   ['S-RANDOM PLAYABLE (beatoraja)', '9 鍵専用。タイムラインごとに置き、3〜6 個の同時押しを押せる形に保ちます。'],
   ['CONVERGE (beatoraja)', '9 鍵専用。空いているレーンのうち、連打がいちばん長く続いているレーンへ置きます。'],
-  ['SYNCHRONIZE RANDOM (????)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤も同じレーン番号にします。'],
-  ['SYMMETRY RANDOM (????)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤はその左右反転にします。'],
+  ['SYNCHRONIZE RANDOM (DX Mode)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤も同じレーン番号にします。'],
+  ['SYMMETRY RANDOM (DX Mode)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤はその左右反転にします。'],
 ];
 
 const LANE_COVERS: readonly OptionHelpChoice[] = [
@@ -93,7 +93,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     'Judgment windows': [
       ['LR2', 'LR2 の判定幅、ゲージ、ランプ。ロングノートは始点だけを判定します (既定)。'],
       ['beatoraja', 'beatoraja の判定幅とゲージ。CUSTOM JUDGE と Judge algorithm を選べます。'],
-      ['????', 'AC の固定の判定幅とゲージ。ロングノートはすべてチャージノートで、ANY KEY (PC) を選べます。'],
+      ['DX Mode', 'AC の固定の判定幅とゲージ。ロングノートはすべてチャージノートで、ANY KEY (PC) を選べます。'],
       [
         'plugout',
         'plugout4 -ARCADE EDITION- のランクごとの判定幅、ゲージ、10 万点満点のスコアとランプ。ロングノートはすべてチャージノートです。',
@@ -101,7 +101,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
     Gauge: GAUGES,
     'Judge algorithm': [
-      ['Source default', 'LR2 と ???? のルールでは、判定範囲内で最も早いノーツを判定します。'],
+      ['Source default', 'LR2 と DX Mode のルールでは、判定範囲内で最も早いノーツを判定します。'],
       ['Combo', '前のノーツが GOOD の判定幅を過ぎてから、後ろのノーツの判定に移ります (既定)。'],
       ['Duration', '押した時刻にいちばん近いノーツを判定します。'],
       ['Lowest', '判定範囲内で最も早いノーツを判定します。'],
@@ -188,9 +188,9 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['BATTLE (beatoraja)', '1 人で両側を遊びます。5 鍵、7 鍵、24 鍵の譜面を地雷も含めて 2P 側に複製します。'],
       ['BATTLE AS (beatoraja)', 'BATTLE (beatoraja) に加えて、両側のスクラッチのノーツを BGM にします。'],
-      ['BATTLE (????)', '7 鍵の譜面を両側に複製し、1 人で両側を遊びます。プレイの記録は残りません。'],
+      ['BATTLE (DX Mode)', '7 鍵の譜面を両側に複製し、1 人で両側を遊びます。プレイの記録は残りません。'],
       [
-        '2P PLAY (????)',
+        '2P PLAY (DX Mode)',
         '2 人プレイ。判定とゲージはプレイヤーごとです。5 鍵と 7 鍵の譜面は地雷も含めてまるごと複製します。',
       ],
     ],

@@ -23,8 +23,8 @@ describe('beatoraja option buttons', () => {
     });
     expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: 'BATTLE' })).toBe(2);
     // Any source's one-player BATTLE shows on the BATTLE slot.
-    expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: '____:BATTLE' })).toBe(2);
-    expect(resolveBeatorajaOptionButton(54, { battleMode: '____:BATTLE' }, false)).toEqual({
+    expect(resolveBeatorajaPlayOptionIndex(54, { battleMode: 'dx:BATTLE' })).toBe(2);
+    expect(resolveBeatorajaOptionButton(54, { battleMode: 'dx:BATTLE' }, false)).toEqual({
       battleMode: 'BATTLE-AS',
       dpFlip: false,
     });

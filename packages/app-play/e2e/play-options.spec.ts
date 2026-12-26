@@ -153,7 +153,7 @@ test('AUTO SCRATCH with LEGACY NOTE (the AC 34 combination) records both operati
   expect(replay?.chart.notes[0]?.type).toBe('normal');
 });
 
-for (const ruleset of ['beatoraja', '????'] as const) {
+for (const ruleset of ['beatoraja', 'DX Mode'] as const) {
   test(`EX-HARD is an independent recorded gauge with ${ruleset} rules`, async ({ player }) => {
     await player.open();
     await player.dropText('ex-hard.bme', '#TITLE EX-HARD gauge\n#BPM 240\n#00111:01\n');
@@ -174,7 +174,7 @@ for (const ruleset of ['beatoraja', '????'] as const) {
 
 for (const [ruleset, label, effectiveGauge] of [
   ['beatoraja', 'ASSIST EASY', 'ASSIST-EASY'],
-  ['????', 'ASSISTED EASY', 'ASSISTED-EASY'],
+  ['DX Mode', 'ASSISTED EASY', 'ASSISTED-EASY'],
 ] as const) {
   test(`${label} records its source gauge independently of input assists`, async ({ player }) => {
     await player.open();
@@ -227,7 +227,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     expect(replay?.play).toMatchObject({ judgeRuleset: 'lr2', randomLane: { p1: 'SPIRAL' }, scrollModifier: 'REMOVE' });
     await player.leaveResult();
     // Switching rules keeps both choices.
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     expect(await player.readOption(['Play options'], 'Random 1P')).toBe('SPIRAL (beatoraja)');
     expect(await player.readOption(['Play options'], 'Scroll')).toBe('REMOVE (beatoraja)');
   });
@@ -357,7 +357,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   test(`measured FLOATING HI-SPEED couples cover edits and records mode switches on ${skin}`, async ({ player }) => {
     await player.open({ 'be-music.built-in-skin': skin });
     await player.dropText('floating.bme', '#TITLE Floating speed\n#BPM 120\n#00103:F0\n#00811:01\n');
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     await player.setOption(['View'], 'FLOATING HI-SPEED (AC 32 measured)', true);
     await player.setOption(['View'], 'Floating speed', 2.25);
     await player.setOption(['View'], 'Effect 1P', 'SUDDEN');
@@ -392,7 +392,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   test(`fixed display area ignores cover keys and restores floating time on ${skin}`, async ({ player }) => {
     await player.open({ 'be-music.built-in-skin': skin });
     await player.dropText('fixed-area.bme', '#TITLE Fixed display area\n#BPM 120\n#00103:F0\n#00811:01\n');
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     await player.setOption(['View'], 'FLOATING HI-SPEED (AC 32 measured)', true);
     await player.setOption(['View'], 'Floating speed', 2);
     await player.setOption(['View'], 'Fixed display area (AC 34)', true);
@@ -938,8 +938,8 @@ test('That-Which-Must-Not-Be-Named 2P PLAY with M-RAN mirrors one player of a sh
   await player.open({ 'be-music.built-in-skin': 'plain' });
   const title = 'M-RAN';
   await player.dropText('m-ran.bme', `#TITLE ${title}\n#BPM 240\n#00111:01\n#00112:0001\n#00113:000001`);
-  await player.setOption(['Play options'], 'Judgment windows', '????');
-  await player.setOption(['Play options'], 'Battle', '2P PLAY (????)');
+  await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
+  await player.setOption(['Play options'], 'Battle', '2P PLAY (DX Mode)');
   await player.setOption(['Play options'], 'Random 1P', 'RANDOM');
   await player.setOption(['Play options'], 'Random 2P', 'RANDOM');
   await player.setOption(['Play options'], 'M-RAN 2P', true);

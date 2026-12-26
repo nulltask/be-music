@@ -63,9 +63,9 @@ Options ダイアログの Play options にある **Judgment windows** でルー
 
 Be-Music の既定ゲージは LR2 ルールでは **GROOVE**、beatoraja と AC のルールでは **NORMAL** です。beatoraja 本体の新規プロファイルでは **ASSIST EASY** が既定です。[beatoraja PlayerConfig](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerConfig.java#L50-L54)
 
-**参照元つきの値。** S-RANDOM・CONVERGE と 1 人用の BATTLE は参照元ごとに別のアルゴリズムや規則を指すため、値に参照元を付けます（[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)）。`lr2:S-RANDOM`・`beatoraja:S-RANDOM`、`lr2:CONVERGE`・`beatoraja:CONVERGE`、`beatoraja:BATTLE`・`____:BATTLE` です。どれもどのルールでも選べ、その参照元の動作をします。Options ダイアログ はレーンとバトルの選択肢を参照元ごとにまとめて判定ルール自身の参照元を先頭に並べ、ラベルに **S-RANDOM (beatoraja)**・**BATTLE (????)** のように参照元を示します。古いリプレイや設定にある参照元のない値は、判定ルール自身のものとして読みます。保存した設定は読み込むときに移行し、参照元のない値を保存時のルールの参照元つきの値にします。リプレイは書き換えません。参照元のないリプレイは記録したルールのものとして読みます。
+**参照元つきの値。** S-RANDOM・CONVERGE と 1 人用の BATTLE は参照元ごとに別のアルゴリズムや規則を指すため、値に参照元を付けます（[ADR 0019](./adr/0019-source-qualified-option-values.ja.md)）。`lr2:S-RANDOM`・`beatoraja:S-RANDOM`、`lr2:CONVERGE`・`beatoraja:CONVERGE`、`beatoraja:BATTLE`・`dx:BATTLE` です。どれもどのルールでも選べ、その参照元の動作をします。Options ダイアログ はレーンとバトルの選択肢を参照元ごとにまとめて判定ルール自身の参照元を先頭に並べ、ラベルに **S-RANDOM (beatoraja)**・**BATTLE (DX Mode)** のように参照元を示します。古いリプレイや設定にある参照元のない値は、判定ルール自身のものとして読みます。保存した設定は読み込むときに移行し、参照元のない値を保存時のルールの参照元つきの値にします。リプレイは書き換えません。参照元のないリプレイは記録したルールのものとして読みます。
 
-**参照元が同じに定義するオプションは 1 つの値です。** RANDOM は 1 つのオプションです。LR2・beatoraja・AC はいずれも譜面全体で鍵盤を 1 回並べ替え、スクラッチは動かしません。beatoraja 0.8.9 の `LaneRandomShuffleModifier` と同じ手順で引くので、シードから beatoraja と同じ配置になります。そのあと **Fixed key 1P (LR2; 0=default)** が、1P の元の 1 鍵を選んだ鍵盤（1〜7）へ移します。0 では抽選結果を維持し、9 鍵では使いません。RANDOM は LR2 と同じく **Fixed key 2P** を無視します。2P では引き続き [CONVERGE と CONVERGE corrected](./play-options-modifiers.ja.md#converge) の行き先を指定できます。AC の S-RANDOM は LR2 のものと同じく縦連を避けずにノートを置くため、1 つの値 `lr2:S-RANDOM` にまとめ、**S-RANDOM (LR2 / ????)** と表示します。AC のルールでの参照元のない S-RANDOM もこれとして読みます。以前の値 `lr2:RANDOM`・`beatoraja:RANDOM`・`____:RANDOM`・`____:S-RANDOM` は RANDOM と `lr2:S-RANDOM` として読みます。どの参照元でも同じ MIRROR と、AC のものと一致する R-RANDOM は、以前から 1 つの値です。
+**参照元が同じに定義するオプションは 1 つの値です。** RANDOM は 1 つのオプションです。LR2・beatoraja・AC はいずれも譜面全体で鍵盤を 1 回並べ替え、スクラッチは動かしません。beatoraja 0.8.9 の `LaneRandomShuffleModifier` と同じ手順で引くので、シードから beatoraja と同じ配置になります。そのあと **Fixed key 1P (LR2; 0=default)** が、1P の元の 1 鍵を選んだ鍵盤（1〜7）へ移します。0 では抽選結果を維持し、9 鍵では使いません。RANDOM は LR2 と同じく **Fixed key 2P** を無視します。2P では引き続き [CONVERGE と CONVERGE corrected](./play-options-modifiers.ja.md#converge) の行き先を指定できます。AC の S-RANDOM は LR2 のものと同じく縦連を避けずにノートを置くため、1 つの値 `lr2:S-RANDOM` にまとめ、**S-RANDOM (LR2 / DX Mode)** と表示します。AC のルールでの参照元のない S-RANDOM もこれとして読みます。以前の値 `lr2:RANDOM`・`beatoraja:RANDOM`・`dx:RANDOM`・`dx:S-RANDOM` は RANDOM と `lr2:S-RANDOM` として読みます。どの参照元でも同じ MIRROR と、AC のものと一致する R-RANDOM は、以前から 1 つの値です。
 
 ブラウザは **Fixed key 1P** と **Fixed key 2P** をほかのプレイオプションとともに保存するため、別の譜面を選んだりブラウザを開き直したりしても引き継ぎます。LR2 は選曲を確定するたびに両方をリセットし、そのとき押しているボタンから設定し直します。[OpenLR2 Main.cpp](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/Main.cpp#L1235-L1257)
 
@@ -96,7 +96,7 @@ flowchart LR
 | オプション                                                                                   | 参照元    | 区分      | 条件                                                                 | 出典                                                      |
 | -------------------------------------------------------------------------------------------- | --------- | --------- | -------------------------------------------------------------------- | --------------------------------------------------------- |
 | AUTO SCRATCH（1P、または 2P 側がある譜面の 2P）                                              | LR2       | `light`   | LR2 と beatoraja のルール                                            | OpenLR2 `LR2f.cpp` L9334（`p1_assist` / `p2_assist`）     |
-| AUTO SCRATCH                                                                                 | AC 34     | `light`   | `____` のルール                                                      | AC 34 のアシストオプション                                |
+| AUTO SCRATCH                                                                                 | AC 34     | `light`   | `dx` のルール                                                        | AC 34 のアシストオプション                                |
 | HS-FIX CONSTANT                                                                              | LR2       | `light`   | すべての譜面                                                         | OpenLR2 L9334（`hsfix == 4`）                             |
 | SCATTER、SCATTER（9KEY 修正版）、CONVERGE（LR2）                                             | LR2       | `light`   |                                                                      | OpenLR2 L9334（`random > 3`）                             |
 | D-BATTLE、SP TO DP、LR2 EXTRA MODE                                                           | LR2       | `light`   | LR2 のルールでは別のランプ                                           | OpenLR2 L9250-L9332（`clear_db`、`clear_sd`、`clear_ex`） |
@@ -112,14 +112,14 @@ flowchart LR
 | EXTRA ノート変換                                                                             | beatoraja | `assist`  | ノートを変換した                                                     | `ExtraNoteModifier`                                       |
 | CUSTOM JUDGE                                                                                 | beatoraja | `assist`  | 100 % を超える倍率がある                                             | `BMSPlayer` L208-L213                                     |
 | デバッグ用の判定幅上書き                                                                     | Be-Music  | `assist`  | CUSTOM JUDGE と同じく判定幅を広げる                                  |                                                           |
-| BATTLE                                                                                       | AC 34     | `no-save` | `____:BATTLE`、または `____` のルールでの参照元のない BATTLE         | AC 34 のプレイオプション「スコアデータは保存されません」  |
+| BATTLE                                                                                       | AC 34     | `no-save` | `dx:BATTLE`、または `dx` のルールでの参照元のない BATTLE             | AC 34 のプレイオプション「スコアデータは保存されません」  |
 | PRACTICE                                                                                     | beatoraja | `no-save` | どのルールでも                                                       | beatoraja の PRACTICE は何も保存しない                    |
 | ANY KEY                                                                                      | PC        | `no-save` | すべてのルール                                                       | PC 版：ANY KEY のプレイは NO PLAY                         |
 | ADD NOTES、LOUDNESS（LR2）                                                                   | LR2       | `no-save` | 確率が 0 より大きい。どのルールでも同じ                              | OpenLR2 L27073-L27080（`isNosave`）                       |
 | プレイヤーが選んだ NOTES COPY、DBLCOPY                                                       | Be-Music  | `no-save` | 譜面を写した（5 / 7 KEY、コースの外）                                | Be-Music: 記録は譜面のキーモードのもの（#1243）           |
 | Long Note Override                                                                           | Be-Music  | `no-save` | FORCE LN、FORCE CN、FORCE HCN がノートを変えた                       | Be-Music: 記録は譜面自身のロングノートのもの              |
 
-アシストにならないもの: MIRROR、RANDOM、S-RANDOM、R-RANDOM、SYNCHRONIZE / SYMMETRY RANDOM、M-RAN、DP FLIP、カバーと LIFT、ハイスピードのオプション、表示の CONSTANT（beatoraja の `enableConstant` は描画の設定）、地雷の ADD、スクロールの ADD、ADD LN、判定アルゴリズム、ゲージ（ASSIST EASY と ASSISTED EASY はゲージのランプで、アシストではありません）、ゲージの自動切り替え。PC 版の NO PLAY になるオプション（KEY ASSIST、ANY KEY、PC 版自身の H-RANDOM と BATTLE）は PC 版の規則で、ほかの参照元には当てはめません。ここでの H-RANDOM は beatoraja のアルゴリズムなので、beatoraja のものとして区分します。PC 版を参照元とするオプションは `____` のルールで `no-save` になります。Be-Music が提供するのは ANY KEY です（[ANY KEY](#any-key)）。
+アシストにならないもの: MIRROR、RANDOM、S-RANDOM、R-RANDOM、SYNCHRONIZE / SYMMETRY RANDOM、M-RAN、DP FLIP、カバーと LIFT、ハイスピードのオプション、表示の CONSTANT（beatoraja の `enableConstant` は描画の設定）、地雷の ADD、スクロールの ADD、ADD LN、判定アルゴリズム、ゲージ（ASSIST EASY と ASSISTED EASY はゲージのランプで、アシストではありません）、ゲージの自動切り替え。PC 版の NO PLAY になるオプション（KEY ASSIST、ANY KEY、PC 版自身の H-RANDOM と BATTLE）は PC 版の規則で、ほかの参照元には当てはめません。ここでの H-RANDOM は beatoraja のアルゴリズムなので、beatoraja のものとして区分します。PC 版を参照元とするオプションは `dx` のルールで `no-save` になります。Be-Music が提供するのは ANY KEY です（[ANY KEY](#any-key)）。
 
 **判定ルールごとの結果:**
 
@@ -127,7 +127,7 @@ flowchart LR
 | ----------- | ---------------------------------------------------------------------------------- | -------------------------------------------- | -------------- |
 | `lr2`       | ランプは EASY まで、ランプとプレイ回数だけ。LR2 の別ランプのモードは専用の枠に残す | `light` と同じ                               | 何も保存しない |
 | `beatoraja` | クリアは LIGHT ASSIST EASY、ランプとプレイ回数だけ                                 | クリアは ASSIST EASY、ランプとプレイ回数だけ | 何も保存しない |
-| `____`      | クリアは ASSIST EASY（ASSIST CLEAR）、ランプとプレイ回数だけ                       | `light` と同じ                               | 何も保存しない |
+| `dx`        | クリアは ASSIST EASY（ASSIST CLEAR）、ランプとプレイ回数だけ                       | `light` と同じ                               | 何も保存しない |
 
 - **スコアの項目。** アシストを受けたプレイは EX スコア・BP・最大コンボを更新しません。LR2 も beatoraja（`updateScore`）も保存しないためです。FAILED のプレイは FAILED のままです。
 - **LR2 の別ランプ。** D-BATTLE、SP TO DP、EXTRA MODE はそれぞれ専用の枠（`lr2:d-battle:…`、`lr2:sp-to-dp:…`、`lr2:extra:…`）にランプを残します。EASY に制限するのはほかのアシストも同時に使ったときだけで、D-BATTLE の AUTO SCRATCH は LR2 の `isForceEasy` と同じく例外です。
@@ -148,7 +148,7 @@ flowchart LR
 - **選曲画面。** 選曲画面で変えたオプションによって表示が変わったときに、ステータス行に表示します。どのスキン系統でも同じです。LR2 と beatoraja のスキンは、それぞれのランプとパネルのままです。
 - **リザルト画面。** リプレイの方針から、そのプレイが記録に何をしたかをステータス行に表示します（`Result: <タイトル> — <表示>`）。2 人プレイの BATTLE、PRACTICE、AUTO、回復なしの bmson（TOTAL 0）は、記録を残さない理由を表示します。続いて出る Scoreboard の行は、順位が付いたプレイのボード（メインかアシスト）を示し、保存のみのプレイはランキング外の理由を示します。
 
-表示するのは、アシスト区分、その原因のオプション、判定ルールでのランプ（LR2 は EASY まで、beatoraja は LIGHT ASSIST EASY か ASSIST EASY、`____` は ASSIST EASY）、Scoreboard のボードです。対象はその譜面の単曲プレイで、コース固有の制限は反映しません。[#1140](https://github.com/nulltask/be-music/issues/1140) で追跡しています。
+表示するのは、アシスト区分、その原因のオプション、判定ルールでのランプ（LR2 は EASY まで、beatoraja は LIGHT ASSIST EASY か ASSIST EASY、`dx` は ASSIST EASY）、Scoreboard のボードです。対象はその譜面の単曲プレイで、コース固有の制限は反映しません。[#1140](https://github.com/nulltask/be-music/issues/1140) で追跡しています。
 
 ## START BPM HS-FIX
 
@@ -315,7 +315,7 @@ FAST と SLOW の数え方は変わりません。どのルールでも GREAT �
 
 ## ANY KEY
 
-Options ダイアログ の Play options の一番上で **Judgment windows → ????** を選び、**Play options → ANY KEY (PC)** をオンにします。既定はオフで、ほかの判定ルールでは表示しません。PC 版のアシストで、PC 版のページは名前を挙げるだけなので、Be-Music は次のように読みます（[#751](https://github.com/nulltask/be-music/issues/751)）。
+Options ダイアログ の Play options の一番上で **Judgment windows → DX Mode** を選び、**Play options → ANY KEY (PC)** をオンにします。既定はオフで、ほかの判定ルールでは表示しません。PC 版のアシストで、PC 版のページは名前を挙げるだけなので、Be-Music は次のように読みます（[#751](https://github.com/nulltask/be-music/issues/751)）。
 
 - **1 回の押下で 1 ノート。** どのキーを押しても、判定幅の内にある未判定のノートのうち最も近いものを、スクラッチを含むどのレーンからでも取ります。同じ近さなら早いノート、次に小さいレーンを取ります。AUTO SCRATCH が演奏するレーンと、ロングノートを押し続けているレーンは除きます。届くノートがない押下は、そのキー自身のレーンのままです。
 - **同時押し**は、ノートの数だけ押して取ります。
@@ -340,23 +340,23 @@ AC 34 の複合設定 A-SCR & LEGACY NOTE は、**Auto scratch 1P / 2P** をオ�
 
 ## EX-HARD
 
-Options ダイアログ の Play options の一番上で **Judgment windows → beatoraja / ????** を選び、**Play options → Gauge → EX-HARD** を選択します。EX-HARD は独立したサバイバルゲージで、AUTO SCRATCH などの入力アシストではありません。100 から始まり、HARD の低残量時のダメージ軽減を持たず、ゼロで失敗します。既存の参照元別テーブルに従い、beatoraja のモードごとの増減と AC の独自の増減を維持します。beatoraja の **HAZARD** は別の選択肢です（リプレイの既存キーは `DEATH`）。このキーを使う古い AC リプレイの解釈は維持します。
+Options ダイアログ の Play options の一番上で **Judgment windows → beatoraja / DX Mode** を選び、**Play options → Gauge → EX-HARD** を選択します。EX-HARD は独立したサバイバルゲージで、AUTO SCRATCH などの入力アシストではありません。100 から始まり、HARD の低残量時のダメージ軽減を持たず、ゼロで失敗します。既存の参照元別テーブルに従い、beatoraja のモードごとの増減と AC の独自の増減を維持します。beatoraja の **HAZARD** は別の選択肢です（リプレイの既存キーは `DEATH`）。このキーを使う古い AC リプレイの解釈は維持します。
 
-LR2 beta3 に EX-HARD はありません。選択肢は GROOVE / HARD / DEATH / EASY（と P.ATTACK / G.ATTACK）を維持し、LR2 ルールで EX-HARD を直接指定した場合は明示的にエラーにします。同じく ???? のメニューに DEATH はなく、コースの外で出所のない DEATH を指定した場合は、EX-HARD で遊ばずに明示的にエラーにします。選択したゲージに対応しないルールへ切り替えると通常ゲージに戻します。beatoraja や AC の EX-HARD を LR2 を含むどのルールでも使い続けるには、**EX-HARD (beatoraja)** または **EX-HARD (????)** を選びます（[ほかの参照元のゲージ](#ほかの参照元のゲージ)）。LR2 スキンのボタンは従来のセルと巡回順（GROOVE・HARD・DEATH・EASY・P.ATTACK・G.ATTACK）を維持します。別のルールの EX-HARD を LR2 スキンで表示する場合は赤いサバイバルゲージ表示を使用します。EX-HARD の選択には Options ダイアログ を使います。リプレイは `play.gauge: "EX-HARD"` と参照元の実効ゲージ名を記録し、beatoraja / AC のコースでは EXHARDCLASS に変換します。
+LR2 beta3 に EX-HARD はありません。選択肢は GROOVE / HARD / DEATH / EASY（と P.ATTACK / G.ATTACK）を維持し、LR2 ルールで EX-HARD を直接指定した場合は明示的にエラーにします。同じく DX Mode のメニューに DEATH はなく、コースの外で出所のない DEATH を指定した場合は、EX-HARD で遊ばずに明示的にエラーにします。選択したゲージに対応しないルールへ切り替えると通常ゲージに戻します。beatoraja や AC の EX-HARD を LR2 を含むどのルールでも使い続けるには、**EX-HARD (beatoraja)** または **EX-HARD (DX Mode)** を選びます（[ほかの参照元のゲージ](#ほかの参照元のゲージ)）。LR2 スキンのボタンは従来のセルと巡回順（GROOVE・HARD・DEATH・EASY・P.ATTACK・G.ATTACK）を維持します。別のルールの EX-HARD を LR2 スキンで表示する場合は赤いサバイバルゲージ表示を使用します。EX-HARD の選択には Options ダイアログ を使います。リプレイは `play.gauge: "EX-HARD"` と参照元の実効ゲージ名を記録し、beatoraja / AC のコースでは EXHARDCLASS に変換します。
 
 参照元：beatoraja 0.8.9 の [`GaugeProperty`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/GaugeProperty.java)、AC 34 の[ゲージオプション](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#726](https://github.com/nulltask/be-music/issues/726) です。
 
 ## ASSIST EASY / ASSISTED EASY
 
-beatoraja ルールでは Options ダイアログ の **Gauge → ASSIST EASY**、???? ルールでは **ASSISTED EASY** を選べます。どちらも AUTO SCRATCH やロングノート変換から独立した、緩やかな回復ゲージです。リプレイの選択ゲージは `ASSIST-EASY`、実効的な結果のゲージ名は参照元に合わせて `ASSIST-EASY` または `ASSISTED-EASY` を保持します。ゲージ名から入力アシストのスイッチを推測しません。
+beatoraja ルールでは Options ダイアログ の **Gauge → ASSIST EASY**、DX Mode ルールでは **ASSISTED EASY** を選べます。どちらも AUTO SCRATCH やロングノート変換から独立した、緩やかな回復ゲージです。リプレイの選択ゲージは `ASSIST-EASY`、実効的な結果のゲージ名は参照元に合わせて `ASSIST-EASY` または `ASSISTED-EASY` を保持します。ゲージ名から入力アシストのスイッチを推測しません。
 
-既存の beatoraja テーブルに従い、モードごとの回復量・ダメージ・クリア基準を維持します。7 鍵盤の基準は 60、5 鍵盤では 50 です。AC では独自の増減量とクリア基準 60 を使います。LR2 beta3 にこの選択肢はなく、直接指定した場合はエラーにします。LR2 ルールでは、ダイアログに **ASSIST EASY (beatoraja)** と **ASSISTED EASY (????)** として並び、それぞれの参照元のゲージを使います（[ほかの参照元のゲージ](#ほかの参照元のゲージ)）。beatoraja / AC のコースでは、参照元のコースゲージ変換に従い CLASS に変換します。LR2 スキンでは既存の EASY セルと通常ゲージ表示を使用し、テキストには選択した名前を保持します。
+既存の beatoraja テーブルに従い、モードごとの回復量・ダメージ・クリア基準を維持します。7 鍵盤の基準は 60、5 鍵盤では 50 です。AC では独自の増減量とクリア基準 60 を使います。LR2 beta3 にこの選択肢はなく、直接指定した場合はエラーにします。LR2 ルールでは、ダイアログに **ASSIST EASY (beatoraja)** と **ASSISTED EASY (DX Mode)** として並び、それぞれの参照元のゲージを使います（[ほかの参照元のゲージ](#ほかの参照元のゲージ)）。beatoraja / AC のコースでは、参照元のコースゲージ変換に従い CLASS に変換します。LR2 スキンでは既存の EASY セルと通常ゲージ表示を使用し、テキストには選択した名前を保持します。
 
 参照元：beatoraja 0.8.9 の [`GaugeProperty`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/GaugeProperty.java)、AC 34 の [ASSISTED EASY](https://p.eagate.573.jp/game/2dx/34/howto/play/option.html)。対応 Issue は [#725](https://github.com/nulltask/be-music/issues/725) です。
 
 ## ほかの参照元のゲージ
 
-Options ダイアログの **Gauge** と **Gauge 2P** は、判定ルール自身のゲージを先に並べ、続けてほかの参照元のゲージを **HARD (LR2)**・**EX-HARD (beatoraja)**・**ASSISTED EASY (????)** のように参照元の名前を付けて並べます。ルール自身のゲージは参照元なし（`HARD`）で、ほかの参照元のゲージは参照元つき（`lr2:HARD`）で保存します。参照元つきのゲージは、どのルールで判定しても、その参照元のゲージ表・オートシフトのラダー・移行先・コースゲージを使います。判定ルールに従うものは [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) にまとめています。
+Options ダイアログの **Gauge** と **Gauge 2P** は、判定ルール自身のゲージを先に並べ、続けてほかの参照元のゲージを **HARD (LR2)**・**EX-HARD (beatoraja)**・**ASSISTED EASY (DX Mode)** のように参照元の名前を付けて並べます。ルール自身のゲージは参照元なし（`HARD`）で、ほかの参照元のゲージは参照元つき（`lr2:HARD`）で保存します。参照元つきのゲージは、どのルールで判定しても、その参照元のゲージ表・オートシフトのラダー・移行先・コースゲージを使います。判定ルールに従うものは [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) にまとめています。
 
 ```mermaid
 flowchart LR
@@ -377,7 +377,7 @@ flowchart LR
 
 ## 譜面が選ぶゲージ
 
-`#OPTION` で nanasigroove の `774:GAMELEVEL_*` か `774:EXTRA_*` を指定した譜面は、プレイヤーの **Gauge** の選択の代わりに自らゲージを選びます（2 人プレイでは両プレイヤーの選択を置き換えます）。各 ruleset は組み合わせに最も近いゲージで遊びます。たとえば HYPER は HARD、NORMAL と EXTRA VERYHARD は EX-HARD（LR2 では HARD）、DANGER は DEATH（???? では EX-HARD）です。コースのステージはコースのゲージを、PRACTICE は自身のゲージを保ち、ゲージオートシフトは引き続き働きます。リプレイには遊んだゲージを記録し、ランプはそのゲージのものになります。対応表全体は [ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md) にあります。
+`#OPTION` で nanasigroove の `774:GAMELEVEL_*` か `774:EXTRA_*` を指定した譜面は、プレイヤーの **Gauge** の選択の代わりに自らゲージを選びます（2 人プレイでは両プレイヤーの選択を置き換えます）。各 ruleset は組み合わせに最も近いゲージで遊びます。たとえば HYPER は HARD、NORMAL と EXTRA VERYHARD は EX-HARD（LR2 では HARD）、DANGER は DEATH（DX Mode では EX-HARD）です。コースのステージはコースのゲージを、PRACTICE は自身のゲージを保ち、ゲージオートシフトは引き続き働きます。リプレイには遊んだゲージを記録し、ランプはそのゲージのものになります。対応表全体は [ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md) にあります。
 
 ## 判定アルゴリズム
 
@@ -546,14 +546,14 @@ flowchart LR
 
 - **小節を試聴する。** 小節を押すと、その小節だけを AUTO PLAY と同じように鳴らします。小節の中で始まるサンプルに加え、それより前に鳴り始めて小節線の時点でまだ鳴っているサンプル（長い BGM やロングノートのキー音など）もその位置から鳴らし、次の小節線を少し過ぎたところでフェードアウトします。BMS では、プレイと同じく同じスロットの後のサンプルが前のサンプルを止めます。別の小節を押すと、鳴っている小節を止め、新しい小節を頭から鳴らします。小節は下の設定のプレイテンポで、プレイと同じように鳴らします。ピッチごと速く（遅く）するか、**Keep pitch** ならピッチを保ったまま伸縮します。ダイアログを開いている間は、譜面のサンプルをすべて、選んだ小節に近いものからバックグラウンドでデコードしておきます。そのため、サンプルが曲全体の長さのステムでできた譜面でも、小節はすぐ鳴ります。デコードが済む前に押した小節は、そのサンプルを先にデコードします。**Keep pitch** のときは、ダイアログを開いている間に各小節で鳴る音をバックグラウンドで 1 つずつ、選んだ小節に近い小節から伸縮しておくので、伸縮済みの小節はすぐ鳴ります。まだの小節を押すと、その小節を先に伸縮します。テンポやピッチを変えると最初から作り直します。鳴っている小節は枠で示します。
 - **小節を選ぶ。** 押すとその小節を選び、Shift を押しながら押すかドラッグすると最初に押した小節から範囲を伸ばすので、1 小節でも連続した複数の小節でも選べます。範囲が新しく取り込んだ小節を、そのたびにすぐ鳴らします。小節を押したときと同じく、鳴っている音は止めてから鳴らします。範囲を縮めたときは何も鳴らしません。矢印キーで小節を移り、Shift で範囲を伸ばし、Space で押します。譜面の下には選んだ小節を小節番号と譜面の時刻（`m:ss.s`）で表示します。**譜面全体** で選択を外します。
-- **設定。** 譜面の下に 3 つのグループを並べます。**テンポ** には **テンポを変える** スイッチと、Options ダイアログの Tempo ページにある **Tempo (%)** と **Pitch**、**目標 BPM** があります。スイッチは Tempo ページの **Enabled** と同じ設定です。オフの間は小節の試聴もプレイも譜面本来のテンポで、ほかのテンポの欄は無効になり、設定した % はそのまま残ります。目標 BPM は選んだ小節の頭の BPM（選んでいないときは譜面の先頭）をプレイテンポで表示し、BPM を入力するとそれに最も近くなるテンポをスライダーと同じ 1 % 刻み・-50 %〜+50 % の範囲で決めて、そのテンポでの BPM を表示し直します。**範囲** には **REST BEFORE**、**REST AFTER**、**小節より前から続く LN を含める**、**ゲージと判定** には **GAUGE TYPE**、**GAUGE CATEGORY**（beatoraja のルール）、**GAUGE VALUE**、**JUDGERANK** と **TOTAL**（`????` のルールでは出しません）があり、Options ダイアログの Practice ページにある PRACTICE の設定と同じです。どちらも同じプレイオプションなので、片方で変えるともう片方にも反映し、設定として保存します。ダイアログは前回設定した値で開きます。譜面の BPM はテンポを反映した値で表示し（150 BPM の譜面を -50 % にすると `75`）、STOP もプレイでの長さで表示します。
+- **設定。** 譜面の下に 3 つのグループを並べます。**テンポ** には **テンポを変える** スイッチと、Options ダイアログの Tempo ページにある **Tempo (%)** と **Pitch**、**目標 BPM** があります。スイッチは Tempo ページの **Enabled** と同じ設定です。オフの間は小節の試聴もプレイも譜面本来のテンポで、ほかのテンポの欄は無効になり、設定した % はそのまま残ります。目標 BPM は選んだ小節の頭の BPM（選んでいないときは譜面の先頭）をプレイテンポで表示し、BPM を入力するとそれに最も近くなるテンポをスライダーと同じ 1 % 刻み・-50 %〜+50 % の範囲で決めて、そのテンポでの BPM を表示し直します。**範囲** には **REST BEFORE**、**REST AFTER**、**小節より前から続く LN を含める**、**ゲージと判定** には **GAUGE TYPE**、**GAUGE CATEGORY**（beatoraja のルール）、**GAUGE VALUE**、**JUDGERANK** と **TOTAL**（`DX Mode` のルールでは出しません）があり、Options ダイアログの Practice ページにある PRACTICE の設定と同じです。どちらも同じプレイオプションなので、片方で変えるともう片方にも反映し、設定として保存します。ダイアログは前回設定した値で開きます。譜面の BPM はテンポを反映した値で表示し（150 BPM の譜面を -50 % にすると `75`）、STOP もプレイでの長さで表示します。
 - **練習を始める**（または Enter）で、ほかの開始と同じく決定画面を経て、選んだ小節をループで演奏します。小節を選んでいなければ譜面全体をループします。**練習せずに遊ぶ** では、今回は（リトライも）通常のプレイとして遊び、リザルトもふだんどおり保存します。PRACTICE はオンのままなので、次に選曲するとまたこのダイアログを開きます。**キャンセル** か Esc で選曲画面に戻ります。
 
 選んだ小節は、譜面のミリ秒にした PRACTICE の範囲になります。最初の小節の小節線から最後の小節を閉じる小節線までで、BPM 変化・`#xxx02` の小節長・STOP を反映します。プレイヤーはページを開いている間、譜面ごとに選んだ小節を覚えておき、次にその譜面を表示するときにも選んだ状態で開き、リトライ（F5、R）でも同じ小節をループします。選んだ小節は設定には保存しません。以前の Options ダイアログにあった START TIME と END TIME はなくなり、それらを含む保存済みの設定もそれらを除いて従来どおり読み込みます。譜面の表示は曲リストと同じく譜面を読むため、`#RANDOM` のある譜面では条件なしの内容を表示し、`#CONDITIONAL` ブロックは `#DEFAULT` の分岐を表示します。
 
 PRACTICE は beatoraja のモードで、設定は判定ルールが読みます（[#933](https://github.com/nulltask/be-music/issues/933)）。
 
-| 設定           | beatoraja                                                                       | LR2                                                                                        | AC（`????`）                               |
+| 設定           | beatoraja                                                                       | LR2                                                                                        | AC（`DX Mode`）                            |
 | -------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------ |
 | GAUGE TYPE     | ASSIST EASY・EASY・NORMAL・HARD・EX-HARD・HAZARD・GRADE・EX GRADE・EXHARD GRADE | GROOVE・HARD・HAZARD・EASY・P.ATTACK・G.ATTACK・DEATH corrected                            | ASSISTED EASY・EASY・NORMAL・HARD・EX-HARD |
 | GAUGE CATEGORY | **Play mode** または beatoraja のカテゴリー                                     | 隠す（ゲージの表が 1 つ）                                                                  | 隠す（ゲージの表が 1 つ）                  |

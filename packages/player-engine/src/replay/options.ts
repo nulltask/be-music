@@ -1,4 +1,4 @@
-import { expectRecord, ReplayParseError } from './parse.ts';
+import { currentRulesetValue, expectRecord, ReplayParseError } from './parse.ts';
 
 /** Lossless selected option values; effective chart/engine state remains in the replay's typed fields. */
 export type ReplayOptionState = Record<string, string | number | boolean | null>;
@@ -22,7 +22,7 @@ export function parseReplayOptionState(raw: unknown, path = 'play.options'): Rep
       continue;
     throw new ReplayParseError(`${path}.${key}: expected a string, finite number, boolean or null`);
   }
-  return Object.fromEntries(entries) as ReplayOptionState;
+  return Object.fromEntries(entries.map(([key, value]) => [key, currentRulesetValue(value)])) as ReplayOptionState;
 }
 
 /** Reads a nondecreasing option timeline, preserving the order of edits made at one timestamp. */

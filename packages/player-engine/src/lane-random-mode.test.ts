@@ -83,7 +83,7 @@ describe('applyRandomMode', () => {
     ];
     const expected = chord();
     applyRandomMode(expected, KEYS_1P, name, seededRandom(7), { ruleset: source });
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const notes = chord();
       applyRandomMode(notes, KEYS_1P, `${source}:${name}`, seededRandom(7), { ruleset });
       expect(channelsOf(notes)).toEqual(channelsOf(expected));
@@ -92,8 +92,8 @@ describe('applyRandomMode', () => {
 
   test('RANDOM is one option: every ruleset and every older source-qualified value draws the same arrangement', () => {
     const expected = beatorajaShuffle(KEYS_7, seededRandom(3));
-    for (const value of ['RANDOM', 'lr2:RANDOM', 'beatoraja:RANDOM', '____:RANDOM'] as const)
-      for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const value of ['RANDOM', 'lr2:RANDOM', 'beatoraja:RANDOM', 'dx:RANDOM'] as const)
+      for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
         const notes = notesOn(KEYS_7);
         applyRandomMode(notes, KEYS_1P, value as 'RANDOM', seededRandom(3), { ruleset });
         expect(channelsOf(notes)).toEqual(expected);
@@ -108,8 +108,8 @@ describe('applyRandomMode', () => {
     const lr2 = chord();
     applyRandomMode(lr2, KEYS_1P, 'lr2:S-RANDOM', seededRandom(5), { ruleset: 'beatoraja' });
     for (const [value, ruleset] of [
-      ['S-RANDOM', '____'],
-      ['____:S-RANDOM', 'beatoraja'],
+      ['S-RANDOM', 'dx'],
+      ['dx:S-RANDOM', 'beatoraja'],
     ] as const) {
       const notes = chord();
       applyRandomMode(notes, KEYS_1P, value as 'S-RANDOM', seededRandom(5), { ruleset });
@@ -118,7 +118,7 @@ describe('applyRandomMode', () => {
   });
 
   test('a fixed key moves the original key 1 to the chosen key after RANDOM, under every ruleset', () => {
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const)
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const)
       for (const fixedLane of [1, 3, 7]) {
         const notes = notesOn(KEYS_7);
         applyRandomMode(notes, KEYS_1P, 'RANDOM', seededRandom(11), { ruleset, fixedLane, playVariant: '7' });
@@ -143,7 +143,7 @@ describe('applyRandomMode', () => {
     const lanes = resolveLaneOptionChannels('2P', playVariant);
     const drawn = beatorajaShuffle(lanes, seededRandom(11));
     const fixedLane = lanes.indexOf(drawn[0]!) === 0 ? 2 : 1;
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const notes = notesOn(lanes);
       applyRandomMode(notes, lanes, 'RANDOM', seededRandom(11), { ruleset, side: '2P', fixedLane, playVariant });
       expect(channelsOf(notes)).toEqual(drawn);
@@ -428,7 +428,7 @@ test('SPIRAL applies one row permutation to notes, mines and hidden notes, leavi
     { channel: '11', seconds: 0 },
     { channel: '11', seconds: 1 },
   ];
-  applyRandomMode(acNotes, ['11', '12', '13'], 'SPIRAL', () => 0, { ruleset: '____' });
+  applyRandomMode(acNotes, ['11', '12', '13'], 'SPIRAL', () => 0, { ruleset: 'dx' });
   expect(channelsOf(acNotes)).toEqual(['12', '13']);
 });
 
@@ -444,7 +444,7 @@ test('H-RANDOM applies its configured source threshold under every ruleset', () 
   expect(channelsOf(slow)).toEqual(['11', '12']);
   expect(channelsOf(fast)).toEqual(['11', '11']);
   const ac = prepare();
-  applyRandomMode(ac, ['11', '12'], 'H-RANDOM', () => 0, { ruleset: '____', hRandomThresholdBPM: 120 });
+  applyRandomMode(ac, ['11', '12'], 'H-RANDOM', () => 0, { ruleset: 'dx', hRandomThresholdBPM: 120 });
   expect(channelsOf(ac)).toEqual(channelsOf(slow));
 });
 

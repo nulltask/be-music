@@ -49,7 +49,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 
 譜面を指すコード名は chart、楽曲は track に揃えます。beatoraja の `song` テーブルや `BMSONDecoder` などの外部名は原文を維持します。
 
-ソースの識別子と本プロジェクトの出力値には `____`、画面上のゲーム名には `????`、ゲーム自体の説明には日本語では「**名前を言ってはいけないあのゲーム**」、英語では **That-Which-Must-Not-Be-Named** を使います。旧識別子の互換読み込み・移行は行いません。
+名前を言ってはいけないあのゲームに準拠した判定ルールセットは **DX Mode** と呼びます。文章と画面では `DX Mode`、保存や出力の値では `dx`（`dx`、`dx/0`、`dx:BATTLE`）、コード名では `DX` と書きます。ゲームそのものは、日本語では「**名前を言ってはいけないあのゲーム**」、英語では **That-Which-Must-Not-Be-Named** と書きます。レーン配置や DJ LEVEL の 9 分率のように、ルールセットに属さないゲーム固有のもののコード名は `____` のままにします。ルールセットの以前の ID `____` は読み込みだけに対応し、書き出しません（[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。
 
 プロダクト名は、文章と画面の文言（ドキュメント、README、ソースコメント、UI の文言、ページのメタデータ、パッケージの説明）ではすべて **Be-Music** と書きます。サービス名（**Be-Music Play**、**Be-Music Scoreboard**、**Be-Music Accounts**、**Be-Music Dashboard**）と、この名前を使う用語も同じです。コードで書くスキンは英語でも日本語でも **Be-Music Skin**（複数形は **Be-Music Skins**）と、S を大文字で書きます。小文字の `be-music` は、識別子や機械が読む値にだけ残します。パッケージ名（`@be-music/*`）、コード表記のリポジトリ名、ドメインと URL（`be-music.app`）、ファイル・形式・MIME の名前（`be-music-playlog`、`.bmplay`）、カスタム要素と CSS の名前（`be-music-*`）、OAuth のスコープとクライアント ID（`be-music:api`）、パスキーの `rpID`、ストレージのキー、データベースの値、ログのパス（`~/.be-music/...`）など、保存したりコードが比較したりするものです。既存の CHANGELOG の記述はそのままにします。
 
@@ -170,7 +170,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **Sound / Visual status**: loading screen で audio 側と visual 側の進捗を別々に表示する状態です。
 - **structured log**: TUI 出力とは分離して書き出す NDJSON 実行ログです。通常は `~/.be-music/logs/player.ndjson` に出力します。
 - **video BGA streaming**: gameplay 開始前には動画 BGA の最初の frame だけを確保し、残りを gameplay 開始後に段階的に decode する方針です。
-- **リプレイ（replay）**: 1 回のプレイを決定的に再現するための記録（`*.bmplay.json`）です。解決済み譜面・入力イベント・プレイ設定を持ち、プレイ結果の集計や、複数のプレイからなるプレイ履歴とは区別します。`bms-replay` は LR2、beatoraja、名前を言ってはいけないあのゲームのルールセットでこれを再シミュレーションします。
+- **リプレイ（replay）**: 1 回のプレイを決定的に再現するための記録（`*.bmplay.json`）です。解決済み譜面・入力イベント・プレイ設定を持ち、プレイ結果の集計や、複数のプレイからなるプレイ履歴とは区別します。`bms-replay` は LR2、beatoraja、DX Mode のルールセットでこれを再シミュレーションします。
 - **ゴースト（ghost）**: 記録されたプレイを今のプレイの横に見せるもので、そのリプレイから導き直します。描くだけで、今のプレイの判定、記録、リプレイはゴーストを見ません。ゴーストの **ソース（source）** はどのリプレイを再生するか（自己ベスト、リプレイスロット、Scoreboard のラン、リプレイファイル）、**見せ方（presentation）** はどう見せるか（2 つ目のプレイフィールド、ペースメーカー、記録された入力を自分のレーンに重ねるペースメーカー）を決めます。[replay.ja.md](./replay-browser.ja.md#ゴースト) を参照してください。
 - **PlayerSummary**: 再生終了後の集計結果です。判定数、FAST/SLOW、EX-SCORE、SCORE、gauge、clear state などを含みます。
 
@@ -182,7 +182,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **投げ（give up）**: コースの実行を ESC で抜けること。投げた実行は落ちた実行です。
 - **結合したプレイ（stitched play）**: NONSTOP のコースを遊ぶ 1 本の譜面。ステージをつなぎ方と配置に従って結合して作ります。
 - **IR フラグ（IR flag）**: コースの実行をランキングに入れるかどうか。LR2 の `ir` 列（ここでの IR は LR2 のインターネットランキングで、譜面の IR ではありません）、beatoraja の `release` にあたり、コードでは `release` と呼びます。プレイヤーが作ったコースは未登録で始まり、登録は一方向で、登録したコースは読み取り専用になります。
-- **判定ルールセット（judge ruleset）**: プレイを判定し順位付けする基準のゲーム。判定幅・ゲージ・ランプが決まります。`lr2`・`beatoraja`・`____`・`plugout`。
+- **判定ルールセット（judge ruleset）**: プレイを判定し順位付けする基準のゲーム。判定幅・ゲージ・ランプが決まります。`lr2`・`beatoraja`・`dx`（DX Mode）・`plugout`。
 - **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ。LR2 の名前で `GROOVE`・`HARD`・`DEATH`・`EASY`（`GaugeType`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。
 - **クリアランプ（clear lamp）**: プレイで得たクリアの区分（FAILED〜MAX、`ClearLamp`）。保存する番号は追加専用で、順序ではありません（ASSIST EASY と EASY の間の LIGHT ASSIST EASY は 10）。判定ルールセットごとに付く範囲が違います。どのプレイも 1 つの規則で決めます（`@be-music/player-engine/ruleset` の `resolveClearLamp`、`resolveCourseClearLamp`）。
 - **アシスト区分（assist class）**: プレイがどれだけアシストを受けたかを、各オプションの参照元の規則で表したもの。`none`・`light`・`assist`・`no-save`（`@be-music/player-engine/records` の `AssistClass`、`classifyReplayAssists`）。その結果どうなるかは判定ルールセットが決めます（`resolveRecordPolicy`）。

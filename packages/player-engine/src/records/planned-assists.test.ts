@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import { classifyPlannedAssists, resolvePlannedRecordPolicy, type PlannedPlay } from './planned-assists.ts';
 
-const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 const options = (plan: PlannedPlay) => classifyPlannedAssists(plan).findings.map((finding) => finding.option);
 const conditional = (plan: PlannedPlay) =>
   classifyPlannedAssists(plan).conditionalFindings.map((finding) => finding.option);
@@ -92,8 +92,8 @@ describe('resolvePlannedRecordPolicy', () => {
     expect(policy).toMatchObject({ assistClass: 'no-save', keepsRecord: false, scoreboard: 'unranked' });
   });
 
-  test('BATTLE follows the judge ruleset: no record under ____, a light assist under beatoraja', () => {
-    expect(resolvePlannedRecordPolicy({ judgeRuleset: '____', battleMode: 'BATTLE' as never }).policy.assistClass).toBe(
+  test('BATTLE follows the judge ruleset: no record under dx, a light assist under beatoraja', () => {
+    expect(resolvePlannedRecordPolicy({ judgeRuleset: 'dx', battleMode: 'BATTLE' as never }).policy.assistClass).toBe(
       'no-save',
     );
     expect(

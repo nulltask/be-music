@@ -41,17 +41,17 @@ test('BATTLE availability follows each source', () => {
   expect(resolveEffectiveBattleMode('BATTLE', 'beatoraja', '14', false)).toBe('OFF');
   expect(resolveEffectiveBattleMode('BATTLE', 'beatoraja', '9', false)).toBe('OFF');
   expect(resolveEffectiveBattleMode('BATTLE', 'beatoraja', '7', true)).toBe('BATTLE');
-  expect(resolveEffectiveBattleMode('BATTLE', '____', '7', false)).toBe('BATTLE');
-  expect(resolveEffectiveBattleMode('BATTLE', '____', '5', false)).toBe('OFF');
+  expect(resolveEffectiveBattleMode('BATTLE', 'dx', '7', false)).toBe('BATTLE');
+  expect(resolveEffectiveBattleMode('BATTLE', 'dx', '5', false)).toBe('OFF');
   expect(() => resolveEffectiveBattleMode('BATTLE', 'lr2', '7', false)).toThrow(RangeError);
   // A source-qualified BATTLE builds its source's chart under every ruleset (ADR 0019).
   expect(resolveEffectiveBattleMode('beatoraja:BATTLE', 'lr2', '5', false)).toBe('beatoraja:BATTLE');
-  expect(resolveEffectiveBattleMode('beatoraja:BATTLE', '____', '24', false)).toBe('beatoraja:BATTLE');
-  expect(resolveEffectiveBattleMode('____:BATTLE', 'lr2', '7', false)).toBe('____:BATTLE');
-  expect(resolveEffectiveBattleMode('____:BATTLE', 'beatoraja', '5', false)).toBe('OFF');
+  expect(resolveEffectiveBattleMode('beatoraja:BATTLE', 'dx', '24', false)).toBe('beatoraja:BATTLE');
+  expect(resolveEffectiveBattleMode('dx:BATTLE', 'lr2', '7', false)).toBe('dx:BATTLE');
+  expect(resolveEffectiveBattleMode('dx:BATTLE', 'beatoraja', '5', false)).toBe('OFF');
   // The chart constructions are offered under every ruleset (#774); BATTLE keeps its LR2 meaning (TWO-PLAYER).
   expect(resolveEffectiveBattleMode('SP-TO-DP', 'beatoraja', '7', false)).toBe('SP-TO-DP');
-  expect(resolveEffectiveBattleMode('SP-TO-DP', '____', '14', false)).toBe('SP-TO-DP');
+  expect(resolveEffectiveBattleMode('SP-TO-DP', 'dx', '14', false)).toBe('SP-TO-DP');
   expect(resolveEffectiveBattleMode('SP-TO-DP', 'lr2', '7', true)).toBe('OFF');
 });
 
@@ -127,8 +127,8 @@ test('D-BATTLE and BATTLE AS keep their source chart support under every ruleset
   expect(resolveEffectiveBattleMode('D-BATTLE', 'lr2', '9', false)).toBe('OFF');
   expect(resolveEffectiveBattleMode('D-BATTLE', 'lr2', '14', false)).toBe('OFF');
   expect(resolveEffectiveBattleMode('D-BATTLE', 'beatoraja', '7', false)).toBe('D-BATTLE');
-  expect(resolveEffectiveBattleMode('D-BATTLE', '____', '9', false)).toBe('OFF');
-  expect(resolveEffectiveBattleMode('BATTLE-AS', '____', '7', false)).toBe('BATTLE-AS');
+  expect(resolveEffectiveBattleMode('D-BATTLE', 'dx', '9', false)).toBe('OFF');
+  expect(resolveEffectiveBattleMode('BATTLE-AS', 'dx', '7', false)).toBe('BATTLE-AS');
   expect(resolveEffectiveBattleMode('BATTLE-AS', 'lr2', '24', false)).toBe('BATTLE-AS');
   expect(resolveEffectiveBattleMode('BATTLE-AS', 'lr2', '9', false)).toBe('OFF');
 });
@@ -141,11 +141,11 @@ test('two-player play copies the chart for the second player, with mines under T
   expect(lr2.landmineNotes.map((mine) => mine.channel)).toEqual(['13']);
   const ac = preparePlaybackChart(resolveChart(parseBMS(SOURCE), { playVariant: '7' }), {
     battleMode: 'TWO-PLAYER',
-    judgeRuleset: '____',
+    judgeRuleset: 'dx',
   });
   expect(ac.landmineNotes.map((mine) => mine.channel)).toEqual(['13', '23']);
   expect(resolveEffectiveBattleMode('TWO-PLAYER', 'lr2', '7', true)).toBe('OFF');
-  expect(resolveEffectiveBattleMode('TWO-PLAYER', '____', '9', false)).toBe('OFF');
+  expect(resolveEffectiveBattleMode('TWO-PLAYER', 'dx', '9', false)).toBe('OFF');
   // beatoraja has no two-player play of its own; LR2's BATTLE builds the chart under its rules (#774).
   expect(resolveEffectiveBattleMode('TWO-PLAYER', 'beatoraja', '7', false)).toBe('TWO-PLAYER');
   expect(resolveEffectiveBattleMode('TWO-PLAYER', 'beatoraja', '14', false)).toBe('TWO-PLAYER');

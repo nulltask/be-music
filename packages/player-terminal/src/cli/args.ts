@@ -10,6 +10,7 @@ import {
 } from '@be-music/player-engine/display';
 import {
   isGaugePick,
+  renameLegacyRuleset,
   RULESET_IDS,
   type GaugePick,
   type GaugeType,
@@ -104,7 +105,7 @@ export function parseArgs(rawArgs: string[]): CLIArgs {
 const CLI_GAUGES: readonly GaugeType[] = ['GROOVE', 'EASY', 'HARD', 'DEATH', 'DEATH-CORRECTED'];
 
 function parseCLIRuleset(rawValue: string): RulesetId {
-  const value = rawValue.trim().toLowerCase();
+  const value = renameLegacyRuleset(rawValue.trim().toLowerCase());
   const match = RULESET_IDS.find((ruleset) => ruleset === value);
   if (!match) {
     throw new Error(`Unknown --ruleset "${rawValue}". Expected one of: ${RULESET_IDS.join(', ')}.`);
@@ -117,7 +118,9 @@ function parseCLIGauge(rawValue: string): GaugePick {
   const colon = trimmed.indexOf(':');
   if (colon >= 0) {
     // `<source>:<NAME>`: that source's gauge, whatever ruleset judges (`lr2:HARD`, `beatoraja:EX-HARD`).
-    const qualified = `${trimmed.slice(0, colon).toLowerCase()}:${trimmed.slice(colon + 1).toUpperCase()}`;
+    const qualified = renameLegacyRuleset(
+      `${trimmed.slice(0, colon).toLowerCase()}:${trimmed.slice(colon + 1).toUpperCase()}`,
+    );
     if (!isGaugePick(qualified)) {
       throw new Error(
         `Unknown --gauge "${rawValue}". A qualified gauge is <source>:<NAME>, a gauge the source defines (lr2:HARD).`,
@@ -493,7 +496,7 @@ export function printUsage(): void {
       '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
       '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
       '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
-      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | ____ | plugout',
+      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
       `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
       "                         or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
       '  --no-end-on-failure    Keep playing after a survival gauge empties (default: the play ends there)',

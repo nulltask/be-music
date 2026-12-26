@@ -13,7 +13,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 - [記録](#記録)
   - [解放のない入力](#解放のない入力)
 - [互換ルールセット](#互換ルールセット)
-- [LR2 / beatoraja / 名前を言ってはいけないあのゲーム リザルトの再現](#lr2--beatoraja--名前を言ってはいけないあのゲーム-リザルトの再現)
+- [LR2 / beatoraja / DX Mode リザルトの再現](#lr2--beatoraja--dx-mode-リザルトの再現)
   - [ほかのルールセットでの再判定](#ほかのルールセットでの再判定)
   - [再現度に関する注意](#再現度に関する注意)
 - [コースのリプレイ](#コースのリプレイ)
@@ -253,7 +253,7 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 ## 互換ルールセット
 
 **このプレイヤーは独自の判定ロジックを持ちません。** すべてのライブプレイは 4 つの互換ルールセット
-`'lr2'`（デフォルト）/ `'beatoraja'` / `'____'` / `'plugout'`（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）のいずれかで動作し（`PlayerOptions.judgeRuleset`）、
+`'lr2'`（デフォルト）/ `'beatoraja'` / `'dx'` / `'plugout'`（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）のいずれかで動作し（`PlayerOptions.judgeRuleset`）、
 判定に関わる決定はすべてルールセットが所有します。
 
 - 判定幅（符号付き・文脈別: 鍵盤 / スクラッチ、通常ノート / ロングノート終端）。LR2 の `#EXRANKxx` タイムラインを含む
@@ -273,16 +273,16 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 で指定します。各ルールセットが自分のラインナップへ対応付けます（`GROOVE` は beatoraja の `NORMAL`、`DEATH` は
 `HAZARD`。名前を言ってはいけないあのゲームに HAZARD 相当は無いため `DEATH` は `EX-HARD` に丸められます）。
 
-`bms-player` では `--ruleset <lr2|beatoraja|____>` と `--gauge <GROOVE|EASY|HARD|DEATH>` で指定できます。
+`bms-player` では `--ruleset <lr2|beatoraja|dx>` と `--gauge <GROOVE|EASY|HARD|DEATH>` で指定できます。
 
-## LR2 / beatoraja / 名前を言ってはいけないあのゲーム リザルトの再現
+## LR2 / beatoraja / DX Mode リザルトの再現
 
 `@be-music/player-engine/replay` の `simulateReplay(replay, { ruleset })` が 1 ルールセットで入力列を再生し、
 `simulateReplayRulesets(replay)` が 3 つ全てを実行します。判定幅・ノート選択・ロングノート仕様・
 空 POOR・ゲージ表がルールセットごとに異なります。定数の出典は
 [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) に記載しています。
 
-| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                    | 名前を言ってはいけないあのゲーム (`____/0`)                          |
+| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                    | DX Mode (`dx/0`)                                                     |
 | --------------------- | ------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
 | 出典                  | lr2oraja / OpenLR2                                      | beatoraja master                                             | コミュニティ実測 (https://iidx.org)                                  |
 | 判定幅（RANK NORMAL） | ±18/±40/±100/±200 ms                                    | ±15/±45/±112.5/late 210 · early 165 ms（7K, judgerank 75 %） | ±16.67/±33.33/±116.67/±250 ms                                        |
@@ -318,11 +318,11 @@ flowchart TD
 ```
 
 - **not-simulated** と理由（`findReplayNotSimulatedReason`）: 参照元のないゲージが対象に定義されていない場合は
-  `gauge` です（beatoraja での `P-ATTACK`、LR2 での `EX-HARD` と `ASSIST-EASY`、コース以外の ???? での
+  `gauge` です（beatoraja での `P-ATTACK`、LR2 での `EX-HARD` と `ASSIST-EASY`、コース以外の DX Mode での
   `DEATH`）。似たゲージには読み替えません。CUSTOM JUDGE を使ったリプレイは、CUSTOM JUDGE が
   beatoraja だけのものなので `custom-judge` です。ゲージオートシフトは理由にならず、対象のゲージの並びで持ち越します
   （[プレイオプション](./play-options-modifiers.ja.md#ゲージオートシフト)）。
-  名前を言ってはいけないあのゲームで、参照元のない `DEATH` を EX-HARD として記録した旧リプレイは、
+  DX Mode で、参照元のない `DEATH` を EX-HARD として記録した旧リプレイは、
   プレイ時のルールセットでも `gauge` になります。別のルールセットで再判定できる場合は、当時の
   EX-HARD の増減からゲージが尽きた時刻を求めます。参照元つきのゲージ（`play.gauge: "lr2:P-ATTACK"`）
   は、その参照元のゲージ、ラダー、コースゲージで再判定し、結果の `gauge.source` に参照元を記録します
@@ -443,10 +443,10 @@ RULESET        EX     RATE     DJ   PG     GR     GD    BD    PR    EPR   FAST  
 be-music/native 1180  83.10%  AA   ...
 lr2/0          1180   83.10%   AA   ...                                          ...    140000  96.0% GROOVE CLEAR
 beatoraja/0    1174   82.68%   AA   ...
-????/0         1102   77.61%   AA   ...
+DX Mode/0         1102   77.61%   AA   ...
 ```
 
-オプション: `--ruleset=lr2,beatoraja,____|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
+オプション: `--ruleset=lr2,beatoraja,dx|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
 `--algorithm=combo|duration|lowest|score`（beatoraja のノート選択）、`--json`。
 
 ## バージョニング
@@ -464,11 +464,12 @@ beatoraja/0    1174   82.68%   AA   ...
 ファイルを再計算するだけです。開発用のリビジョンより前のリリースは `/1` の ID を書いていました。
 
 実装しているのは各ルールセットの最新リビジョンだけです。キャッシュされた `results` が古い ID を持つログもそのまま
-パースでき（ID は書かれたまま保持します）、再計算やリプレイでは現在のルールが適用されます。古いルールで再生する互換経路は
+パースでき（ID は書かれたまま保持しますが、`____/0` だけは `dx/0` として読みます）、再計算やリプレイでは現在のルールが適用されます。古いルールで再生する互換経路は
 ないため、数値が変わることがあります。キャッシュは正ではないので、そうしたエントリは単に古いものとして扱います。
 
-- **`lr2/0`、`beatoraja/0`、`____/0`** 開発用のリビジョン（上記）。`/1` から、地雷がルールセットの規則に従うようになりました。LR2beta3 は早い側の GREAT 境界の手前の押下・押したままの通過・地雷ごとの POOR/BP 1回加算を使います。地雷のない `____` は LR2 の方針を自身の GREAT 窓で取り入れ（暫定だった左右対称 PGREAT・ゲージのみのモデルを置き換え、その結果は残しません）、`beatoraja` では地雷の通過時にキーが押されている場合だけ爆発します（エンジン）。負の BPM の譜面は LR2 の逆スクロールに従い、反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED になります。`lr2` の DEATH ゲージは LR2 に従い、回復せず、空 POOR では減りません。 `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` は、LR2 のランクの間を補間するのではなく `#RANK 2` の判定幅を伸縮します。これらの譜面の判定には `chart.judgeRank.percent` を使わなくなりました。
-- **ロングノートの種別**（すべての `/0`）。プレイは `play.longNoteSemantics: 1` を記録します。各ノートの `lnMode` は、どのルールセットでもそのとおりに判定した種別です。この欄がないリプレイは、`lr2` がすべてのロングノートを LN に、`____` と `plugout` がすべてを CN か HCN にしていた頃のものです。その変換を通して読むため、結果は当時のままです（`withJudgedLongNotes`、[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。結果の判定数が現在のプレイと違うかどうかは `hasLegacyLongNoteStructure` で分かります。これより古いリーダーはこの欄を無視し、ノートを変換して読みます。
+- **`dx`**（DX Mode）の以前の ID は `____` で、規則は同じです。ルールセット、オプションの出典（`____:BATTLE`）、キャッシュされた `results` に `____` と書かれたリプレイは `dx` として読みます。`____` を書き出すことはもうなく、変更前のリーダーは `dx` を拒否します（[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。
+- **`lr2/0`、`beatoraja/0`、`dx/0`** 開発用のリビジョン（上記）。`/1` から、地雷がルールセットの規則に従うようになりました。LR2beta3 は早い側の GREAT 境界の手前の押下・押したままの通過・地雷ごとの POOR/BP 1回加算を使います。地雷のない `dx` は LR2 の方針を自身の GREAT 窓で取り入れ（暫定だった左右対称 PGREAT・ゲージのみのモデルを置き換え、その結果は残しません）、`beatoraja` では地雷の通過時にキーが押されている場合だけ爆発します（エンジン）。負の BPM の譜面は LR2 の逆スクロールに従い、反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED になります。`lr2` の DEATH ゲージは LR2 に従い、回復せず、空 POOR では減りません。 `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` は、LR2 のランクの間を補間するのではなく `#RANK 2` の判定幅を伸縮します。これらの譜面の判定には `chart.judgeRank.percent` を使わなくなりました。
+- **ロングノートの種別**（すべての `/0`）。プレイは `play.longNoteSemantics: 1` を記録します。各ノートの `lnMode` は、どのルールセットでもそのとおりに判定した種別です。この欄がないリプレイは、`lr2` がすべてのロングノートを LN に、`dx` と `plugout` がすべてを CN か HCN にしていた頃のものです。その変換を通して読むため、結果は当時のままです（`withJudgedLongNotes`、[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。結果の判定数が現在のプレイと違うかどうかは `hasLegacyLongNoteStructure` で分かります。これより古いリーダーはこの欄を無視し、ノートを変換して読みます。
 - **`#CONDITIONAL` のノート数**（すべての `/0`）。再判定のノート数と TOTAL は、実際のプレイと同じく `#DEFAULT` の枝だけを数えます。以前はすべての枝を数えていたため、こうしたリプレイではゲージの回復が少なくなっていました。
 - **`#CONDITIONAL` のフルコンボ**（すべての `/0`）。`#CONDITIONAL` ブロックを持つ譜面は、実際のプレイでも再判定でも、判定するノートがすべて GOOD 以上ならフルコンボです。以前は GOOD 以上の数をノート数と比べていたため、`#DEFAULT` より長い枝ではミスがあってもフルコンボになることがあり、短い枝ではフルコンボになりませんでした。`fullCombo` なしで保存した結果のランプは、判定し直すまで変わりません。
 - **`#CONDITIONAL` の未判定ノート**（すべての `/0`）。BP と LR2 のコースのクリア判定は、実際のプレイでも再判定でも、未判定のノートを採った枝のノート数（`playedNoteCount`）から求めます。以前は `noteCount` から求めていたため、短い枝を最後までプレイすると BP が多くなり、長い枝を途中でやめると BP が少なくなっていました。LR2 のコースは、こうしたステージで 1 つミスしただけで FAILED になっていました。`playedNoteCount` なしで保存した結果の BP は、判定し直すまで変わりません。

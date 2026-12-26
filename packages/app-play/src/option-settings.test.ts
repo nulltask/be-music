@@ -74,6 +74,22 @@ describe('parseOptionSettingsDocument', () => {
     expect((document?.settings as Record<string, unknown> | undefined)?.peakGain).toBeUndefined();
   });
 
+  test('reads the settings that name DX Mode by its earlier id (ADR 0067)', () => {
+    const settings = {
+      judgeRuleset: '____',
+      gauge: '____:HARD',
+      gauge2P: '____:EX-HARD',
+      random1P: '____:SYNCHRONIZE-RANDOM',
+      battleMode: '____:BATTLE',
+    };
+    const document = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }));
+    const today = parseOptionSettingsDocument(
+      JSON.stringify({ version: 0, updatedAt: 10, settings }).replaceAll('____', 'dx'),
+    );
+    expect(document).toEqual(today);
+    expect(document?.settings).toMatchObject({ judgeRuleset: 'dx', gauge: 'dx:HARD', battleMode: 'dx:BATTLE' });
+  });
+
   test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
     const offsetOf = (loudnessOffsetDb: unknown) =>
       parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))
@@ -184,7 +200,7 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
     expect(state).toMatchObject({ gauge: 'lr2:HARD', gauge2P: 'beatoraja:EX-HARD' });
 
     const refused = parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { gauge: 'lr2:EX-HARD', gauge2P: '____:DEATH' } }),
+      JSON.stringify({ version: 0, updatedAt: 1, settings: { gauge: 'lr2:EX-HARD', gauge2P: 'dx:DEATH' } }),
     );
     expect(refused?.settings.gauge).toBeUndefined();
     expect(refused?.settings.gauge2P).toBeUndefined();
@@ -480,9 +496,9 @@ test('migrates bare S-RANDOM, CONVERGE and BATTLE to the stored ruleset source (
     read({ judgeRuleset: 'beatoraja', random1P: 'RANDOM', random2P: 'S-RANDOM', battleMode: 'BATTLE' }),
   ).toMatchObject({ random1P: 'RANDOM', random2P: 'beatoraja:S-RANDOM', battleMode: 'beatoraja:BATTLE' });
   // AC's S-RANDOM is LR2's.
-  expect(read({ judgeRuleset: '____', random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toMatchObject({
+  expect(read({ judgeRuleset: 'dx', random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toMatchObject({
     random1P: 'lr2:S-RANDOM',
-    battleMode: '____:BATTLE',
+    battleMode: 'dx:BATTLE',
   });
   // Without a stored ruleset the document was saved under LR2 rules, the default.
   expect(read({ random1P: 'CONVERGE', random2P: 'RANDOM' })).toMatchObject({
@@ -490,12 +506,12 @@ test('migrates bare S-RANDOM, CONVERGE and BATTLE to the stored ruleset source (
     random2P: 'RANDOM',
   });
   // Values since merged read as the option they were merged into.
-  expect(read({ random1P: 'beatoraja:RANDOM', random2P: '____:S-RANDOM' })).toMatchObject({
+  expect(read({ random1P: 'beatoraja:RANDOM', random2P: 'dx:S-RANDOM' })).toMatchObject({
     random1P: 'RANDOM',
     random2P: 'lr2:S-RANDOM',
   });
   // A qualified value is kept, and a source that does not define the name is dropped.
-  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', random2P: '____:CONVERGE' })).toEqual({
+  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', random2P: 'dx:CONVERGE' })).toEqual({
     judgeRuleset: 'lr2',
     random1P: 'beatoraja:S-RANDOM',
   });

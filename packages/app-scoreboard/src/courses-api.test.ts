@@ -60,7 +60,7 @@ describe('POST /api/v0/course-scores', () => {
     expect(accepted.status).toBe(201);
     const body = (await accepted.json()) as CourseOutcome;
     expect(body.courseFingerprint).toMatch(/^bmcourse0:[0-9a-f]{64}$/);
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
     for (const result of body.results) {
       expect(result).toMatchObject({ exScore: 60, noteCount: 30, missCount: 0, stagesPlayed: 3, rank: 1, players: 1 });
       expect(result.clearLamp).toBeGreaterThanOrEqual(clearLampRank('FULL_COMBO'));
@@ -95,7 +95,7 @@ describe('POST /api/v0/course-scores', () => {
     const response = await submitCourse(cookie, courseBody(log, played));
     expect(response.status).toBe(201);
     const body = (await response.json()) as CourseOutcome;
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
     const run = await openDatabase(env.DB).query.courseScore.findFirst({
       where: eq(courseScore.id, body.courseScoreId),
     });
@@ -310,7 +310,7 @@ describe('course read endpoints', () => {
       courseFingerprint: submitted.courseFingerprint,
       playedRuleset: 'lr2',
       stagesPlayed: 2,
-      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: '____' }],
+      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: 'dx' }],
     });
     expect((await fetchApp('/api/v0/course-scores/nothing')).status).toBe(404);
   });

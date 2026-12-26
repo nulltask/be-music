@@ -37,9 +37,9 @@ describe('describeChartConvertingOptions', () => {
       describeChartConvertingOptions({
         random1P: 'beatoraja:CONVERGE',
         random2P: 'lr2:S-RANDOM',
-        battleMode: '____:BATTLE',
+        battleMode: 'dx:BATTLE',
       }),
-    ).toEqual(['Random 1P: CONVERGE (beatoraja)', 'Random 2P: S-RANDOM (LR2 / ????)', 'Battle: BATTLE (????)']);
+    ).toEqual(['Random 1P: CONVERGE (beatoraja)', 'Random 2P: S-RANDOM (LR2 / DX Mode)', 'Battle: BATTLE (DX Mode)']);
     // A value since merged reads as the option it was merged into.
     expect(describeChartConvertingOptions({ random1P: 'lr2:RANDOM' as 'RANDOM' })).toEqual(['Random 1P: RANDOM']);
   });
@@ -48,8 +48,8 @@ describe('describeChartConvertingOptions', () => {
 describe('gauges in describeChartConvertingOptions (#1171)', () => {
   test('names a gauge that is not the judge ruleset’s own', () => {
     expect(
-      describeChartConvertingOptions({ gauge: 'lr2:HARD', gauge2P: '____:EASY', judgeRuleset: 'beatoraja' }),
-    ).toEqual(['Gauge: HARD (LR2)', 'Gauge 2P: EASY (????)']);
+      describeChartConvertingOptions({ gauge: 'lr2:HARD', gauge2P: 'dx:EASY', judgeRuleset: 'beatoraja' }),
+    ).toEqual(['Gauge: HARD (LR2)', 'Gauge 2P: EASY (DX Mode)']);
     // A bare gauge the ruleset's own menu lacks, which the engine refuses.
     expect(describeChartConvertingOptions({ gauge: 'P-ATTACK', judgeRuleset: 'beatoraja' })).toEqual([
       'Gauge: P-ATTACK',

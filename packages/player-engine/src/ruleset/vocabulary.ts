@@ -19,6 +19,7 @@ export { resolveGaugeShiftLadder } from './gauge-shift.ts';
 export { resolveGaugeClearPercent } from './gauge-clear.ts';
 export {
   isRulesetId,
+  renameLegacyRuleset,
   RULESET_IDS,
   type BeatorajaGaugeCategory,
   type JudgeWindowSetUs,

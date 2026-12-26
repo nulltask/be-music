@@ -12,7 +12,7 @@ import { splitOptionSource, type QualifiedOptionValue } from '../ruleset/option-
  * - `SP-TO-DP-CORRECTED` — LR2 SP TO DP with DP FLIP left off a DP-TO-SP merge too; it plays as `SP-TO-DP` otherwise
  * - `D-BATTLE` — LR2 DOUBLE BATTLE (`battle` 2): one player, the SP chart on both sides
  * - `BATTLE` — beatoraja BATTLE (`doubleoption` 2) and That-Which-Must-Not-Be-Named DP BATTLE. The bare value is the judge
- *   ruleset's own; `beatoraja:BATTLE` and `____:BATTLE` keep their source under every ruleset (ADR 0019)
+ *   ruleset's own; `beatoraja:BATTLE` and `dx:BATTLE` keep their source under every ruleset (ADR 0019)
  * - `BATTLE-AS` — beatoraja BATTLE AS (`doubleoption` 3): BATTLE with both scratches moved to the background
  * - `TWO-PLAYER` — two players on the SP chart, each judged on its own side: LR2 BATTLE (`battle` 1) and
  *   That-Which-Must-Not-Be-Named two-player play. Each player is judged by the judge ruleset's windows and gauges, under
@@ -81,7 +81,7 @@ export function resolveEffectiveBattleMode(
     // LR2 copies the 1x cells of a 5/7KEY chart for the second player at parse time, and on a 10/14KEY chart each player
     // takes one side (COUPLE); a course plays one player. beatoraja has no two-player play of its own: LR2's BATTLE
     // builds the chart there, and each player is judged by beatoraja's windows and gauges (#774).
-    const variants = ruleset === '____' ? ['5', '7'] : ['5', '7', '10', '14'];
+    const variants = ruleset === 'dx' ? ['5', '7'] : ['5', '7', '10', '14'];
     return !course && variants.includes(sourceVariant) ? selected : 'OFF';
   }
   if (selected === 'BATTLE-AS') return ['5', '7', '24'].includes(sourceVariant) ? selected : 'OFF';

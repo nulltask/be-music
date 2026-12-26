@@ -1358,3 +1358,34 @@ test('the long-note semantics and the Long Note Override survive serialization, 
       ReplayParseError,
     );
 });
+
+describe("DX Mode's earlier id in a replay (ADR 0067)", () => {
+  /** A replay as it is written today, and the same one as it was written while DX Mode's id was `____`. */
+  function pair(): { today: BeMusicReplay; earlier: string } {
+    const today = makeReplay();
+    Object.assign(today.play, {
+      judgeRuleset: 'dx',
+      gauge: 'dx:EX-HARD',
+      gauge2P: 'dx:HARD',
+      battleMode: 'dx:BATTLE',
+      randomLane: { p1: 'dx:SYNCHRONIZE-RANDOM', p2: 'dx:SYNCHRONIZE-RANDOM' },
+      options: { judgeRuleset: 'dx', gauge: 'dx:EX-HARD', hiSpeed: 2 },
+      optionChanges: [{ timeUs: 1, values: { gauge: 'dx:HARD' } }],
+    });
+    const { native } = today.results!;
+    today.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
+    const text = serializeReplay(today);
+    return { today, earlier: text.replaceAll(/"dx(?=["/:])/g, '"____') };
+  }
+
+  test('reads as the id of today, wherever the replay names the ruleset', () => {
+    const { today, earlier } = pair();
+    expect(earlier).toContain('"____:BATTLE"');
+    expect(parseReplay(earlier)).toEqual(parseReplay(serializeReplay(today)));
+    expect(parseReplay(earlier)).toEqual(today);
+  });
+
+  test('is not written again', () => {
+    expect(serializeReplay(parseReplay(pair().earlier))).not.toContain('____');
+  });
+});

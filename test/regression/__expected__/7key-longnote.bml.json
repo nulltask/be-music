@@ -257,8 +257,8 @@
               "cleared": false
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 0,
               "great": 0,
@@ -355,7 +355,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 25,
               "perfect": 0,
               "fast": 0,
@@ -430,8 +430,8 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 25,
               "great": 0,
@@ -528,7 +528,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 25,
               "perfect": 25,
               "fast": 0,
@@ -603,8 +603,8 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 10,
               "great": 5,
@@ -701,7 +701,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 25,
               "perfect": 10,
               "fast": 4,

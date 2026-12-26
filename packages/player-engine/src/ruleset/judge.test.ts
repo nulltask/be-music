@@ -58,8 +58,8 @@ describe('ruleset judge windows', () => {
   });
 
   test('That-Which-Must-Not-Be-Named windows are symmetric and rank independent', () => {
-    const veryHard = resolveRuleset(facts({ judgeRank: { percent: 25, sourceRank: 0 } }), '____').windows.note;
-    const easy = resolveRuleset(facts({ judgeRank: { percent: 100, sourceRank: 3 } }), '____').windows.note;
+    const veryHard = resolveRuleset(facts({ judgeRank: { percent: 25, sourceRank: 0 } }), 'dx').windows.note;
+    const easy = resolveRuleset(facts({ judgeRank: { percent: 100, sourceRank: 3 } }), 'dx').windows.note;
 
     expect(veryHard).toEqual(easy);
     expect(judgeWindowLateReachUs(veryHard)).toBe(250_000);
@@ -68,7 +68,7 @@ describe('ruleset judge windows', () => {
 });
 
 describe('That-Which-Must-Not-Be-Named provisional windows (#1189)', () => {
-  const ac = resolveRuleset(facts({ judgeRank: { percent: 75, sourceRank: 2 } }), '____').windows;
+  const ac = resolveRuleset(facts({ judgeRank: { percent: 75, sourceRank: 2 } }), 'dx').windows;
   // beatoraja's SEVENKEYS tables at judgerank 100, where no window is scaled: the donor of the borrowed values.
   const donor = resolveRuleset(
     facts({ sourceFormat: 'bmson', judgeRank: { percent: 75, sourceExRank: 100 } }),

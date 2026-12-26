@@ -11,7 +11,7 @@ import {
 import {
   resolveBeatorajaDefaultTotal,
   resolveBeatorajaHardRecoverMultiplier,
-  resolve____GaugeUnit,
+  resolveDXGaugeUnit,
   resolveLR2DefaultTotal,
   resolveLR2HardDamageMultiplier,
   simulateReplay,
@@ -90,12 +90,12 @@ describe('simulateReplay mines', () => {
     // Pressed 3 ms after the crossing: no ruleset has a late press window.
     const late = [down(1_003_000), up(1_020_000)];
     expect(mineDamage('lr2', late)).toBe(0);
-    expect(mineDamage('____', late)).toBe(0);
+    expect(mineDamage('dx', late)).toBe(0);
     expect(mineDamage('beatoraja', late)).toBe(0);
     // Pressed 3 ms before and let go before the crossing: beatoraja damages only a key that is down at the crossing.
     const early = [down(997_000), up(999_000)];
     expect(mineDamage('lr2', early)).toBe(10);
-    expect(mineDamage('____', early)).toBeGreaterThan(0);
+    expect(mineDamage('dx', early)).toBeGreaterThan(0);
     expect(mineDamage('beatoraja', early)).toBe(0);
   });
 
@@ -106,7 +106,7 @@ describe('simulateReplay mines', () => {
     });
     const results = simulateReplayRulesets(replay);
     expect(results.lr2).toMatchObject({ judge: { pgreat: 1, poor: 1 }, minePoor: 1, maxCombo: 1, exScore: 2 });
-    expect(results.____).toMatchObject({ judge: { pgreat: 1, poor: 1 }, minePoor: 1, maxCombo: 1, exScore: 2 });
+    expect(results.dx).toMatchObject({ judge: { pgreat: 1, poor: 1 }, minePoor: 1, maxCombo: 1, exScore: 2 });
     expect(results.beatoraja).toMatchObject({ judge: { pgreat: 1, poor: 0 }, maxCombo: 1, exScore: 2 });
     expect(results.beatoraja).not.toHaveProperty('minePoor');
   });
@@ -115,7 +115,7 @@ describe('simulateReplay mines', () => {
     const held = [down(900_000), up(1_100_000)];
     expect(mineDamage('lr2', held)).toBe(10);
     expect(mineDamage('beatoraja', held)).toBe(10);
-    expect(mineDamage('____', held)).toBeGreaterThan(0);
+    expect(mineDamage('dx', held)).toBeGreaterThan(0);
   });
 
   test('at the same µs the input comes before the crossing', () => {
@@ -147,7 +147,7 @@ describe('simulateReplay', () => {
   test('a single note hit dead-on scores PGREAT on every ruleset', () => {
     const replay = makeReplay({ notes: [note(1_000_000)], inputs: [down(1_000_000)] });
     const results = simulateReplayRulesets(replay);
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const result = results[ruleset]!;
       expect(result.judge, ruleset).toEqual({ pgreat: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 });
       expect(result.exScore, ruleset).toBe(2);
@@ -160,7 +160,7 @@ describe('simulateReplay', () => {
     // Revision 2: the mine rules changed (LR2's press and window-entry legs, beatoraja's hold-only rule).
     expect(results.lr2!.ruleset).toBe('lr2/0');
     expect(results.beatoraja!.ruleset).toBe('beatoraja/0');
-    expect(results.____!.ruleset).toBe('____/0');
+    expect(results.dx!.ruleset).toBe('dx/0');
     expect(results.lr2!.score).toBe(200000); // (4 PG × 50000) / 1 note
     expect(results.lr2!.djLevel).toBe('AAA');
     expect(results.beatoraja!.score).toBeUndefined(); // money score is LR2-only
@@ -206,15 +206,15 @@ describe('simulateReplay', () => {
   });
 
   test('That-Which-Must-Not-Be-Named windows: ±16.67ms PGREAT / ±33.33ms GREAT / ±116.67ms GOOD / ±250ms BAD', () => {
-    expect(simulateSingleNote('____', 16_667).judge.pgreat).toBe(1);
-    expect(simulateSingleNote('____', 16_668).judge.great).toBe(1);
-    expect(simulateSingleNote('____', 33_333).judge.great).toBe(1);
-    expect(simulateSingleNote('____', 33_334).judge.good).toBe(1);
-    expect(simulateSingleNote('____', 116_667).judge.good).toBe(1);
-    expect(simulateSingleNote('____', 116_668).judge.bad).toBe(1);
-    expect(simulateSingleNote('____', 250_000).judge.bad).toBe(1);
+    expect(simulateSingleNote('dx', 16_667).judge.pgreat).toBe(1);
+    expect(simulateSingleNote('dx', 16_668).judge.great).toBe(1);
+    expect(simulateSingleNote('dx', 33_333).judge.great).toBe(1);
+    expect(simulateSingleNote('dx', 33_334).judge.good).toBe(1);
+    expect(simulateSingleNote('dx', 116_667).judge.good).toBe(1);
+    expect(simulateSingleNote('dx', 116_668).judge.bad).toBe(1);
+    expect(simulateSingleNote('dx', 250_000).judge.bad).toBe(1);
 
-    const beyondBad = simulateSingleNote('____', 250_001);
+    const beyondBad = simulateSingleNote('dx', 250_001);
     expect(beyondBad.judge.emptyPoor).toBe(1);
     expect(beyondBad.judge.poor).toBe(1);
   });
@@ -228,7 +228,7 @@ describe('simulateReplay', () => {
   test('unplayed notes miss as POOR and drain the gauge', () => {
     const replay = makeReplay({ notes: [note(1_000_000), note(2_000_000)] });
     const results = simulateReplayRulesets(replay);
-    for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const result = results[ruleset]!;
       expect(result.judge.poor, ruleset).toBe(2);
       expect(result.exScore, ruleset).toBe(0);
@@ -345,7 +345,7 @@ describe('simulateReplay', () => {
         notes: [note(1_000_000, { type: 'long', endTimeUs: 2_000_000 })],
         inputs: [down(800_000)], // +200ms: inside BAD, outside GOOD
       }),
-      { ruleset: '____' },
+      { ruleset: 'dx' },
     );
     expect(result.judge.bad).toBe(1);
     expect(result.judge.poor).toBe(0); // no tail judgment at all
@@ -416,9 +416,9 @@ describe('ruleset helpers', () => {
   });
 
   test('resolveThat-Which-Must-Not-Be-NamedGaugeUnit rounds to the nearest 0.02 %', () => {
-    expect(resolve____GaugeUnit(100)).toBeCloseTo(2.6, 9); // 260 / 100
-    expect(resolve____GaugeUnit(338)).toBeCloseTo(0.76, 9); // 260 / 338 ≈ 0.769 → 0.76
-    expect(resolve____GaugeUnit(1000)).toBeCloseTo(0.46, 9); // 760.5 / 1650 ≈ 0.461 → 0.46
+    expect(resolveDXGaugeUnit(100)).toBeCloseTo(2.6, 9); // 260 / 100
+    expect(resolveDXGaugeUnit(338)).toBeCloseTo(0.76, 9); // 260 / 338 ≈ 0.769 → 0.76
+    expect(resolveDXGaugeUnit(1000)).toBeCloseTo(0.46, 9); // 760.5 / 1650 ≈ 0.461 → 0.46
   });
 
   test('LR2 hard damage / beatoraja hard recovery multipliers', () => {
@@ -429,7 +429,7 @@ describe('ruleset helpers', () => {
   });
 });
 
-test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
   '%s re-simulates strict zero-total from the typed play setting',
   (ruleset) => {
     const replay = makeReplay({
@@ -440,7 +440,7 @@ test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
     const legacy = simulateReplay(replay, { ruleset });
     replay.play.bmsonTotalMode = 'spec';
     const strict = simulateReplay(parseReplay(serializeReplay(replay)), { ruleset });
-    expect(strict.gauge.final).toBe(ruleset === '____' ? 22 : 20);
+    expect(strict.gauge.final).toBe(ruleset === 'dx' ? 22 : 20);
     expect(strict.gauge.final).toBeLessThan(legacy.gauge.final);
     expect(strict.exScore).toBe(legacy.exScore);
   },

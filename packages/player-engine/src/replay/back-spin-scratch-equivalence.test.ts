@@ -74,7 +74,7 @@ async function judge(ruleset: RulesetId, lnMode: 1 | 2 | 3, steps: readonly Step
 
 // `[pgreat, great, good, bad, poor]`, the never-pressed tap on `19` included.
 describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
-  test.each(['beatoraja', '____'] as const)('%s: another key on the tail judges it', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: another key on the tail judges it', async (ruleset) => {
     const { judges, replay } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'shift'],
       [1_950_000, 'up', 'shift'],
@@ -92,7 +92,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     ]);
   });
 
-  test.each(['beatoraja', '____'] as const)('%s: the other turntable direction judges the tail', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: the other turntable direction judges the tail', async (ruleset) => {
     const { judges, replay } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'up'],
       [1_950_000, 'up', 'up'],
@@ -103,21 +103,18 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(replay.play.inputSources.map((source) => source.direction)).toEqual(['up', 'down']);
   });
 
-  test.each(['beatoraja', '____'] as const)(
-    '%s: the same turntable direction again is no reversal',
-    async (ruleset) => {
-      const { judges } = await judge(ruleset, 2, [
-        [1_000_000, 'down', 'up'],
-        [1_950_000, 'up', 'up'],
-        [2_000_000, 'down', 'up'],
-        [2_050_000, 'up', 'up'],
-      ]);
-      // The repeated source is a re-press: the tail is never ended and is missed.
-      expect(judges).toEqual([1, 0, 0, 0, 2]);
-    },
-  );
+  test.each(['beatoraja', 'dx'] as const)('%s: the same turntable direction again is no reversal', async (ruleset) => {
+    const { judges } = await judge(ruleset, 2, [
+      [1_000_000, 'down', 'up'],
+      [1_950_000, 'up', 'up'],
+      [2_000_000, 'down', 'up'],
+      [2_050_000, 'up', 'up'],
+    ]);
+    // The repeated source is a re-press: the tail is never ended and is missed.
+    expect(judges).toEqual([1, 0, 0, 0, 2]);
+  });
 
-  test.each(['beatoraja', '____'] as const)('%s: a tail released without another key is missed', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: a tail released without another key is missed', async (ruleset) => {
     const { judges } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'shift'],
       [2_000_000, 'up', 'shift'],
@@ -125,7 +122,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(judges).toEqual([1, 0, 0, 0, 2]);
   });
 
-  test.each(['beatoraja', '____'] as const)('%s: the head key pressed again is a re-press', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: the head key pressed again is a re-press', async (ruleset) => {
     const { judges } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'shift'],
       [1_900_000, 'up', 'shift'],
@@ -135,7 +132,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(judges).toEqual([1, 0, 0, 0, 2]);
   });
 
-  test.each(['beatoraja', '____'] as const)(
+  test.each(['beatoraja', 'dx'] as const)(
     '%s: another key while the first is held judges the tail',
     async (ruleset) => {
       const { judges } = await judge(ruleset, 2, [
@@ -163,7 +160,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
   });
 
   test('That-Which-Must-Not-Be-Named: letting go of the head key far before the tail settles nothing', async () => {
-    const { judges } = await judge('____', 2, [
+    const { judges } = await judge('dx', 2, [
       [1_000_000, 'down', 'shift'],
       [1_300_000, 'up', 'shift'],
       [2_000_000, 'down', 'ctrl'],
@@ -184,7 +181,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(judges).toEqual([2, 0, 0, 0, 1]);
   });
 
-  test.each(['beatoraja', '____'] as const)(
+  test.each(['beatoraja', 'dx'] as const)(
     '%s: another key pressed far before the tail ends the BSS as a POOR',
     async (ruleset) => {
       const { judges } = await judge(ruleset, 2, [
@@ -197,7 +194,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     },
   );
 
-  test.each(['beatoraja', '____'] as const)('%s: a Hell Charge BSS agrees on the gauge', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: a Hell Charge BSS agrees on the gauge', async (ruleset) => {
     const { judges } = await judge(ruleset, 3, [
       [1_000_000, 'down', 'shift'],
       [1_950_000, 'up', 'shift'],
@@ -217,7 +214,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
 
   // The single-source fallback: a touch zone (or a controller button) is the only input of its kind on its lane, so a
   // hold it starts is lenient — any fresh press ends it, its own source's included, and a release settles nothing.
-  test.each(['beatoraja', '____'] as const)('%s: a touch zone tapped again finishes a BSS', async (ruleset) => {
+  test.each(['beatoraja', 'dx'] as const)('%s: a touch zone tapped again finishes a BSS', async (ruleset) => {
     const { judges } = await judge(ruleset, 2, [
       [1_000_000, 'down', 'touch'],
       [1_300_000, 'up', 'touch'],
@@ -227,7 +224,7 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     expect(judges).toEqual([2, 0, 0, 0, 1]);
   });
 
-  test.each(['beatoraja', '____'] as const)(
+  test.each(['beatoraja', 'dx'] as const)(
     '%s: a second touch while the first is held finishes a BSS',
     async (ruleset) => {
       const { judges } = await judge(ruleset, 3, [

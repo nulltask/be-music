@@ -35,7 +35,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
         <dl class="help-menu-items">
           <dt>Judgment windows</dt>
           <dd>
-            Choose LR2, beatoraja, ???? or plugout. This sets the judgment windows, default gauge rules and personal
+            Choose LR2, beatoraja, DX Mode or plugout. This sets the judgment windows, default gauge rules and personal
             bests shown on the select screen.
           </dd>
           <dt>Record kept</dt>
@@ -60,8 +60,8 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>
             The lane option for the 1P side (the only side in a single play). Every option is offered under every
             ruleset and runs its source's algorithm, grouped by source with the rules' own first. S-RANDOM and CONVERGE
-            differ per source, so each is listed once per source, for example S-RANDOM (LR2 / ????), which LR2 and ????
-            share, and S-RANDOM (beatoraja). RANDOM is the same in every source and is listed once.
+            differ per source, so each is listed once per source, for example S-RANDOM (LR2 / DX Mode), which LR2 and DX
+            Mode share, and S-RANDOM (beatoraja). RANDOM is the same in every source and is listed once.
           </dd>
           <dt>Random 2P</dt>
           <dd>The lane option for the 2P side of a double or two-player play, from the same list as Random 1P.</dd>
@@ -137,9 +137,9 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dd>REMOVE takes the mines out; ADD RANDOM, ADD NEAR and ADD ALL add mines.</dd>
           <dt>ANY KEY (PC)</dt>
           <dd>
-            <em class="help-menu-when">Shown with Judgment windows → ????.</em> The PC edition's assist: any key takes
-            the nearest note in reach on any lane, a chord takes as many presses as it has notes, and a long note stays
-            held until the key that took its head is released. Saves no record.
+            <em class="help-menu-when">Shown with Judgment windows → DX Mode.</em> The PC edition's assist: any key
+            takes the nearest note in reach on any lane, a chord takes as many presses as it has notes, and a long note
+            stays held until the key that took its head is released. Saves no record.
           </dd>
           <dt>Play side (SP)</dt>
           <dd>
@@ -171,27 +171,27 @@ export const OPTIONS_HELP_TEMPLATE = html`
           <dt>Battle</dt>
           <dd>
             Battle and conversion modes, grouped by source and offered under every ruleset. BATTLE (LR2) is two-player
-            play, each player judged by the rules (???? calls it 2P PLAY); BATTLE (beatoraja) and BATTLE (????) put one
-            player on both sides. COUPLE stays with LR2 rules.
+            play, each player judged by the rules (DX Mode calls it 2P PLAY); BATTLE (beatoraja) and BATTLE (DX Mode)
+            put one player on both sides. COUPLE stays with LR2 rules.
           </dd>
           <dt>Gauge 2P</dt>
           <dd>
             <em class="help-menu-when"
-              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (????).</em
+              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (DX Mode).</em
             >
             The second player's gauge.
           </dd>
           <dt>M-RAN 1P</dt>
           <dd>
             <em class="help-menu-when"
-              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (????).</em
+              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (DX Mode).</em
             >
             Mirrors the 1P player's side after a RANDOM-type option.
           </dd>
           <dt>M-RAN 2P</dt>
           <dd>
             <em class="help-menu-when"
-              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (????).</em
+              >Shown with two-player play: Battle set to BATTLE (LR2), COUPLE or 2P PLAY (DX Mode).</em
             >
             Mirrors the 2P player's side after a RANDOM-type option.
           </dd>
@@ -282,14 +282,14 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>JUDGERANK (0 = chart)</dt>
           <dd>
-            <em class="help-menu-when">Shown with PRACTICE on, except under ???? rules.</em> The judge rank to practise
-            with; 0 keeps the chart's. Under LR2 rules it reads on LR2's #RANK table (25, 50, 75 and 100 are VERY HARD
-            to EASY).
+            <em class="help-menu-when">Shown with PRACTICE on, except under DX Mode rules.</em> The judge rank to
+            practise with; 0 keeps the chart's. Under LR2 rules it reads on LR2's #RANK table (25, 50, 75 and 100 are
+            VERY HARD to EASY).
           </dd>
           <dt>TOTAL (0 = chart)</dt>
           <dd>
-            <em class="help-menu-when">Shown with PRACTICE on, except under ???? rules.</em> The TOTAL to practise with,
-            which sets how fast the gauge rises; 0 keeps the chart's.
+            <em class="help-menu-when">Shown with PRACTICE on, except under DX Mode rules.</em> The TOTAL to practise
+            with, which sets how fast the gauge rises; 0 keeps the chart's.
           </dd>
           <dt>EXTRA depth (beatoraja)</dt>
           <dd>beatoraja EXTRA: how many background keysounds per row become notes. 0 turns it off.</dd>

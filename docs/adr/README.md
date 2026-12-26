@@ -97,3 +97,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0064: Keep favourites apart from the library](./0064-favorites-not-library-membership.md)
 - [0065: Offer only "Add to library", with no separate Follow](./0065-add-to-library-without-follow.md)
 - [0066: Separate Recent and Favorites by account](./0066-library-owner.md)
+- [0067: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode](./0067-dx-mode-ruleset.md)

@@ -37,7 +37,7 @@ import {
   type GaugeShiftBottom,
 } from '../ruleset/gauge-type.ts';
 import type { CourseGaugeSet, CourseJudgeConstraint, RulesetCourseKind } from '../ruleset/course.ts';
-import { isRulesetId, RULESET_IDS, type RulesetId } from '../ruleset/definitions.ts';
+import { isRulesetId, renameLegacyRuleset, RULESET_IDS, type RulesetId } from '../ruleset/definitions.ts';
 import {
   parseReplayTempoChanges,
   parseReplayViewChanges,
@@ -47,6 +47,7 @@ import {
   type ReplayViewState,
 } from './view.ts';
 import {
+  currentRulesetValue,
   parseGaugeValues,
   expectFiniteNumber,
   expectNonNegativeInteger,
@@ -550,7 +551,7 @@ export interface ReplayGaugeResult {
 }
 
 export interface ReplayRulesetResult {
-  /** Ruleset identifier + revision (e.g. `'lr2/0'`, `'beatoraja/0'`, `'____/0'`, `'be-music/native'`). */
+  /** Ruleset identifier + revision (e.g. `'lr2/0'`, `'beatoraja/0'`, `'dx/0'`, `'be-music/native'`). */
   ruleset: string;
   judge: ReplayJudgmentCounts;
   fast: number;
@@ -1040,7 +1041,7 @@ function parsePlay(play: Record<string, unknown>): ReplayPlay {
   if (mode !== 'manual' && mode !== 'auto') {
     throw new ReplayParseError(`play.mode: expected 'manual' | 'auto'`);
   }
-  const gauge = play.gauge;
+  const gauge = currentRulesetValue(play.gauge);
   if (!isGaugePick(gauge)) {
     throw new ReplayParseError(
       `play.gauge: expected one of ${GAUGE_TYPES.join(' | ')}, optionally qualified with its source (lr2:HARD)`,
@@ -1082,24 +1083,26 @@ function parsePlaySettings(play: Record<string, unknown>, parsed: ReplayPlay): v
     parsed.randomLane = {};
     const p1 = optionalString(randomLane.p1, 'play.randomLane.p1');
     const p2 = optionalString(randomLane.p2, 'play.randomLane.p2');
-    if (p1 !== undefined) parsed.randomLane.p1 = p1;
-    if (p2 !== undefined) parsed.randomLane.p2 = p2;
+    if (p1 !== undefined) parsed.randomLane.p1 = renameLegacyRuleset(p1);
+    if (p2 !== undefined) parsed.randomLane.p2 = renameLegacyRuleset(p2);
   }
   if (play.dpFlip !== undefined) parsed.dpFlip = play.dpFlip === true;
   if (play.gauge2P !== undefined) {
-    if (!isGaugePick(play.gauge2P))
+    const gauge2P = currentRulesetValue(play.gauge2P);
+    if (!isGaugePick(gauge2P))
       throw new ReplayParseError(
         `play.gauge2P: expected one of ${GAUGE_TYPES.join(' | ')}, optionally qualified with its source (lr2:HARD)`,
       );
-    parsed.gauge2P = play.gauge2P;
+    parsed.gauge2P = gauge2P;
   }
   const judgeWindowOverrideMs = optionalFiniteNumber(play.judgeWindowOverrideMs, 'play.judgeWindowOverrideMs');
   if (judgeWindowOverrideMs !== undefined) parsed.judgeWindowOverrideMs = judgeWindowOverrideMs;
   if (play.judgeRuleset !== undefined) {
-    if (!isRulesetId(play.judgeRuleset)) {
+    const judgeRuleset = currentRulesetValue(play.judgeRuleset);
+    if (!isRulesetId(judgeRuleset)) {
       throw new ReplayParseError(`play.judgeRuleset: expected ${RULESET_IDS.map((id) => `'${id}'`).join(' | ')}`);
     }
-    parsed.judgeRuleset = play.judgeRuleset;
+    parsed.judgeRuleset = judgeRuleset;
   }
   if (play.randomDraws !== undefined) {
     parsed.randomDraws = parseRandomDraws(play.randomDraws, 'play.randomDraws');
@@ -1265,6 +1268,7 @@ function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPla
     parsed.sevenToNineApplied = play.sevenToNineApplied;
   }
   if (play.battleMode !== undefined) {
+    const battleMode = currentRulesetValue(play.battleMode);
     if (
       ![
         'OFF',
@@ -1273,15 +1277,15 @@ function parsePlayLaneModifiers(play: Record<string, unknown>, parsed: ReplayPla
         'D-BATTLE',
         'BATTLE',
         'beatoraja:BATTLE',
-        '____:BATTLE',
+        'dx:BATTLE',
         'BATTLE-AS',
         'TWO-PLAYER',
-      ].includes(play.battleMode as string)
+      ].includes(battleMode as string)
     )
       throw new ReplayParseError(
-        'play.battleMode: expected OFF, COUPLE, SP-TO-DP, D-BATTLE, BATTLE (bare, beatoraja: or ____:), BATTLE-AS or TWO-PLAYER',
+        'play.battleMode: expected OFF, COUPLE, SP-TO-DP, D-BATTLE, BATTLE (bare, beatoraja: or dx:), BATTLE-AS or TWO-PLAYER',
       );
-    parsed.battleMode = play.battleMode as EffectiveBattleMode;
+    parsed.battleMode = battleMode as EffectiveBattleMode;
   }
   if (play.battleSourceVariant !== undefined) {
     let knownVariant = false;

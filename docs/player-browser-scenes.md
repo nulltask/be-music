@@ -206,7 +206,7 @@ flowchart TD
     stop --> result[Result after the close time]
   ```
 
-- `resolveClearLamp` (`@be-music/player-engine/ruleset`) is the one clear-lamp rule. Every result lamps a play with it: the LR2 / default result (and the LR2 result's lamp ops 101-105, on LR2's lamps), and the beatoraja result and select through `beatorajaClearLampOp`; the player records every family's plays with it, and the Scoreboard ranks them with it. It keeps the lamp to the judge ruleset's own set: under LR2 and That-Which-Must-Not-Be-Named a full combo is the top lamp (no PERFECT or MAX), and under LR2 a DEATH clear is NORMAL.
+- `resolveClearLamp` (`@be-music/player-engine/ruleset`) is the one clear-lamp rule. Every result lamps a play with it: the LR2 / default result (and the LR2 result's lamp ops 101-105, on LR2's lamps), and the beatoraja result and select through `beatorajaClearLampOp`; the player records every family's plays with it, and the Scoreboard ranks them with it. It keeps the lamp to the judge ruleset's own set: under LR2 and DX Mode a full combo is the top lamp (no PERFECT or MAX), and under LR2 a DEATH clear is NORMAL.
 
 ## Scene sessions and family views
 

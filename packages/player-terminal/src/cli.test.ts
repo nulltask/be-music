@@ -120,7 +120,10 @@ describe('player cli', () => {
     expect(parseArgs(['chart.bms']).gauge).toBeUndefined();
 
     expect(parseArgs(['chart.bms', '--ruleset', 'beatoraja']).judgeRuleset).toBe('beatoraja');
-    expect(parseArgs(['chart.bms', '--ruleset', '____']).judgeRuleset).toBe('____');
+    expect(parseArgs(['chart.bms', '--ruleset', 'dx']).judgeRuleset).toBe('dx');
+    // DX Mode's earlier id (ADR 0067).
+    expect(parseArgs(['chart.bms', '--ruleset', '____']).judgeRuleset).toBe('dx');
+    expect(parseArgs(['chart.bms', '--gauge', '____:hard']).gauge).toBe('dx:HARD');
     expect(parseArgs(['chart.bms', '--gauge', 'hard']).gauge).toBe('HARD');
     expect(parseArgs(['chart.bms', '--gauge', 'death-corrected']).gauge).toBe('DEATH-CORRECTED');
 

@@ -49,7 +49,7 @@ export class BeatorajaTimingGraphRenderer {
     this.container = container;
     this.resolveTimingSamples = options.resolveTimingSamples ?? (() => undefined);
     this.resolveTimingDistribution = options.resolveTimingDistribution ?? (() => undefined);
-    this.resolveTimingJudgeWindows = options.resolveTimingJudgeWindows ?? (() => _____NORMAL_JUDGE_WINDOWS);
+    this.resolveTimingJudgeWindows = options.resolveTimingJudgeWindows ?? (() => DX_NORMAL_JUDGE_WINDOWS);
   }
 
   /** Build a timingvisualizer entry — same Graphics-node + rebuild-on-change pattern. */
@@ -463,7 +463,7 @@ function timingWindowsSignature(windows: TimingVisualizerWindows | undefined): s
 }
 
 /** One That-Which-Must-Not-Be-Named-NORMAL judgment's window, the same both ways. */
-function ____NormalWindow(ms: number): { earlyMs: number; lateMs: number } {
+function dxNormalWindow(ms: number): { earlyMs: number; lateMs: number } {
   return { earlyMs: ms, lateMs: ms };
 }
 
@@ -472,11 +472,11 @@ function ____NormalWindow(ms: number): { earlyMs: number; lateMs: number } {
  * host resolver is wired (decide / select scenes / headless tests): the That-Which-Must-Not-Be-Named ruleset's
  * windows (PG 16.67, GR 33.33, GD 116.67, BD 250 ms).
  */
-const _____NORMAL_JUDGE_WINDOWS: TimingVisualizerWindows = {
-  perfect: ____NormalWindow(16.67),
-  great: ____NormalWindow(33.33),
-  good: ____NormalWindow(116.67),
-  bad: ____NormalWindow(250),
+const DX_NORMAL_JUDGE_WINDOWS: TimingVisualizerWindows = {
+  perfect: dxNormalWindow(16.67),
+  great: dxNormalWindow(33.33),
+  good: dxNormalWindow(116.67),
+  bad: dxNormalWindow(250),
 };
 
 /**

@@ -14,6 +14,7 @@ import {
   scoreResult,
   user,
 } from '../db/schema.ts';
+import { storedRuleset } from '../db/stored-ruleset.ts';
 import { rankedResults } from '../rulesets.ts';
 import type { ChartAlias } from './external.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from '../play-info.ts';
@@ -195,7 +196,7 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
  */
 function previousBest(ruleset: RulesetId) {
   const earlier = (column: SQL) => sql`(
-    select ${column} from score p join score_result pr on pr.score_id = p.id and pr.ruleset = ${ruleset}
+    select ${column} from score p join score_result pr on pr.score_id = p.id and pr.ruleset = ${storedRuleset(ruleset)}
     where p.user_id = ${score.userId} and p.chart_fingerprint = ${score.chartFingerprint}
       and p.assisted = ${score.assisted} and p.created_at < ${score.createdAt} and p.hidden = 0
       and p.unranked is null
@@ -221,7 +222,7 @@ function previousBest(ruleset: RulesetId) {
 function standing(filter: RecentScoresFilter) {
   const anonymous = filter.includeAnonymous ? sql`` : sql`and coalesce(u.is_anonymous, 0) = 0`;
   const ranking = sql`from best_score b join "user" u on u.id = b.user_id
-    where b.chart_fingerprint = ${score.chartFingerprint} and b.ruleset = ${filter.ruleset}
+    where b.chart_fingerprint = ${score.chartFingerprint} and b.ruleset = ${storedRuleset(filter.ruleset)}
       and b.assisted = ${score.assisted} ${anonymous}`;
   return {
     above: sql<number>`(select count(*) ${ranking} and b.user_id <> ${score.userId} and b.best_ex > ${scoreResult.exScore})`,

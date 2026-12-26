@@ -24,7 +24,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 - `POST /api/v0/scores`: submits a replay (gzip). The server checks eligibility and the play and chart fingerprint
   documents (verification layers L1–L4, and L5 where the replay's chart can be compared with the play
   document), re-simulates the play under `lr2`,
-  `beatoraja` and `____`, stores the log in R2 and updates personal bests. A retried play is recognised; the same play
+  `beatoraja` and `dx`, stores the log in R2 and updates personal bests. A retried play is recognised; the same play
   from a second account is refused.
 - `GET /api/v0/charts/:chartFingerprint/scoreboard` and `.../scoreboard/me`: rankings, with filters for assisted
   plays, anonymous players, and "played under this ruleset".
@@ -62,7 +62,7 @@ flowchart TD
   dup -->|"yes, another account"| e409["409"]
   dup -->|no| docs{"documents match the<br/>fingerprints and the<br/>replay's chart (L1–L5)?"}
   docs -->|no| reject["409 / 422"]
-  docs -->|yes| sim["re-simulate under<br/>lr2 · beatoraja · ____"]
+  docs -->|yes| sim["re-simulate under<br/>lr2 · beatoraja · dx"]
   sim --> store["R2: replay<br/>D1: score, results, bests"]
   store --> r201["201: results and ranks"]
 ```

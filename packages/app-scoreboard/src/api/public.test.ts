@@ -18,6 +18,11 @@ test('the public chart API and script-free embed ignore cookies and include only
     await env.DB.prepare('update user set is_anonymous=0').run();
     await env.DB.prepare('update profile set display_name=?').bind('<script>alert(1)</script>').run();
     expect(await (await request(api)).json()).toMatchObject({ players: 1, entries: [{ rank: 1, scoreId }] });
+    // A link made while DX Mode's id was `____` (ADR 0067).
+    expect(await (await request(api + '?ruleset=____')).json()).toEqual(
+      await (await request(api + '?ruleset=dx')).json(),
+    );
+    expect((await request(embed + '?ruleset=____')).status).toBe(200);
     const page = await request(embed + '?lang=ja');
     expect(page.headers.get('content-security-policy')).toContain("default-src 'none'");
     const body = await page.text();

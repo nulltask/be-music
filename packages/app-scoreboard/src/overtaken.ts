@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
+import { storedRuleset } from './db/stored-ruleset.ts';
 import { listedColumns, toChartPage, type ChartCursor, type ChartPage, type ListedRow } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
 
@@ -39,7 +40,7 @@ export async function listOvertaken(
           where s.user_id = t.user_id and s.chart_fingerprint = t.chart_fingerprint and s.assisted = 0 and s.hidden = 0
             and s.moderated = 0 and s.unranked is null and r.outcome is null and r.ex_score > m.best_ex) as passed_at
       from rival v
-        cross join best_score t on t.user_id = v.rival_user_id and t.ruleset = ${query.ruleset} and t.assisted = 0
+        cross join best_score t on t.user_id = v.rival_user_id and t.ruleset = ${storedRuleset(query.ruleset)} and t.assisted = 0
         cross join best_score m on m.user_id = v.user_id and m.chart_fingerprint = t.chart_fingerprint
           and m.ruleset = t.ruleset and m.assisted = 0
       where v.user_id = ${userId}
@@ -55,9 +56,9 @@ export async function listOvertaken(
         join chart c on c.chart_fingerprint = o.chart_fingerprint
         join profile p on p.user_id = o.user_id
         join best_score m on m.user_id = ${userId} and m.chart_fingerprint = o.chart_fingerprint
-          and m.ruleset = ${query.ruleset} and m.assisted = 0
+          and m.ruleset = ${storedRuleset(query.ruleset)} and m.assisted = 0
         join best_score t on t.user_id = o.user_id and t.chart_fingerprint = o.chart_fingerprint
-          and t.ruleset = ${query.ruleset} and t.assisted = 0
+          and t.ruleset = ${storedRuleset(query.ruleset)} and t.assisted = 0
       where o.place = 1
     ) where true ${after} order by order_first, chart_fingerprint limit ${query.limit + 1}`);
   return toChartPage(rows, query.limit, (row) => ({ handle: row.handle, displayName: row.display_name }));

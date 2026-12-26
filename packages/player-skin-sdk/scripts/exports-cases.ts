@@ -736,6 +736,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.formatPacemakerLabel('SCORE RATE 90%');
     },
   });
+  define('player-skin-sdk.formatRulesetLabel', {
+    run: () => {
+      skinSdkAPI.formatRulesetLabel('dx');
+    },
+  });
   define('player-skin-sdk.resolveScorePace', {
     run: () => {
       skinSdkAPI.resolveScorePace({

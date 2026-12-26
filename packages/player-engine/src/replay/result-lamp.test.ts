@@ -49,7 +49,7 @@ describe('resolveRulesetResultLamp', () => {
 
   test('an incomplete LR2 play and an uncleared beatoraja or That-Which-Must-Not-Be-Named full combo still fail', () => {
     expect(resolveRulesetResultLamp(result({ type: 'GROOVE', cleared: false }), 'lr2')).toBe('FAILED');
-    for (const ruleset of ['beatoraja', '____'] as const) {
+    for (const ruleset of ['beatoraja', 'dx'] as const) {
       expect(resolveRulesetResultLamp(result({ type: 'NORMAL', cleared: false }, { bad: 0, poor: 0 }), ruleset)).toBe(
         'FAILED',
       );
@@ -58,12 +58,12 @@ describe('resolveRulesetResultLamp', () => {
 
   test.each([
     ['ASSIST-EASY', 'beatoraja', 'LIGHT_ASSIST_EASY'],
-    ['ASSISTED-EASY', '____', 'ASSIST_EASY'],
-    ['ASSISTED-EASY', '____', 'ASSIST_EASY'],
+    ['ASSISTED-EASY', 'dx', 'ASSIST_EASY'],
+    ['ASSISTED-EASY', 'dx', 'ASSIST_EASY'],
     ['EASY', 'lr2', 'EASY'],
     ['GROOVE', 'lr2', 'NORMAL'],
     ['NORMAL', 'beatoraja', 'NORMAL'],
-    ['HARD', '____', 'HARD'],
+    ['HARD', 'dx', 'HARD'],
     ['EX-HARD', 'beatoraja', 'EX_HARD'],
     ['DEATH', 'lr2', 'NORMAL'],
     ['DEATH', 'beatoraja', 'EX_HARD'],
@@ -84,7 +84,7 @@ describe('resolveRulesetResultLamp', () => {
     expect(resolveRulesetResultLamp(perfect, 'beatoraja')).toBe('PERFECT');
     expect(resolveRulesetResultLamp(max, 'beatoraja')).toBe('MAX');
     expect(resolveRulesetResultLamp(max, 'lr2')).toBe('FULL_COMBO');
-    expect(resolveRulesetResultLamp(max, '____')).toBe('FULL_COMBO');
+    expect(resolveRulesetResultLamp(max, 'dx')).toBe('FULL_COMBO');
   });
 
   test('a chart without notes takes its gauge’s lamp', () => {

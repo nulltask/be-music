@@ -218,8 +218,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     // arrangement directly (see `PlaySceneOptions.replay`).
     autoScratch1P: replay !== undefined ? (replay.play.autoScratch1P ?? replay.play.autoScratch) : lanes.autoScratch1P,
     autoScratch2P: replay !== undefined ? (replay.play.autoScratch2P ?? replay.play.autoScratch) : lanes.autoScratch2P,
-    // ANY KEY is the PC edition's assist, offered with the `____` judge rules only (#751).
-    anyKey: replay !== undefined ? replay.play.anyKey === true : guiState.anyKey && guiState.judgeRuleset === '____',
+    // ANY KEY is the PC edition's assist, offered with the `dx` judge rules only (#751).
+    anyKey: replay !== undefined ? replay.play.anyKey === true : guiState.anyKey && guiState.judgeRuleset === 'dx',
     // The player's own keys; a replay plays its recorded lanes, which no key reaches.
     laneKeys: guiState.laneKeys,
     playSide: guiState.playSide,

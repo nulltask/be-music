@@ -11,7 +11,7 @@ import {
   type DanRank,
 } from '@be-music/player-engine/records';
 import type { CourseKind } from '@be-music/player-engine/course';
-import { RULESET_IDS, type ClearLamp, type RulesetId } from '@be-music/player-engine/ruleset';
+import { renameLegacyRuleset, RULESET_IDS, type ClearLamp, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { BeMusicDanRank } from '@be-music/player-skin-sdk';
 
 const STORAGE_KEY = 'be-music.dan-ranks';
@@ -93,7 +93,8 @@ export function parseDanRanks(raw: string | null | undefined): Map<string, DanRa
   if (typeof parsed !== 'object' || parsed === null) return ranks;
   const { version, ranks: stored } = parsed as { version?: unknown; ranks?: unknown };
   if (version !== STORAGE_VERSION || typeof stored !== 'object' || stored === null) return ranks;
-  for (const [key, rank] of Object.entries(stored)) {
+  for (const [storedKey, rank] of Object.entries(stored)) {
+    const key = renameLegacyRuleset(storedKey);
     const ruleset = JUDGE_RULESETS.find((id) => key.startsWith(`${id}:`));
     if (ruleset === undefined || !isDanRank(rank)) continue;
     const keyMode = Number(key.slice(ruleset.length + 1));

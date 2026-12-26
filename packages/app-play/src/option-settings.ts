@@ -17,7 +17,13 @@ import {
   type CompressorEngine,
   type TunableCompressor,
 } from '@be-music/player-browser/audio';
-import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
+import {
+  isGaugePick,
+  isRulesetId,
+  migrateOptionValue,
+  renameLegacyRuleset,
+  type RulesetId,
+} from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
   SUPPORTED_KEYS_FILTERS,
@@ -719,7 +725,29 @@ function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<
   }
 }
 
-function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
+/** The settings that name a judge ruleset, by itself or as an option value's source (`dx:BATTLE`). */
+const RULESET_SETTINGS = [
+  'judgeRuleset',
+  'gauge',
+  'gauge2P',
+  'practiceGauge',
+  'random1P',
+  'random2P',
+  'battleMode',
+] as const satisfies readonly (keyof OptionSettings)[];
+
+/** The document with an earlier ruleset id read as today's; the next save writes today's (ADR 0067). */
+function renameStoredRulesets(stored: Record<string, unknown>): Record<string, unknown> {
+  const raw = { ...stored };
+  for (const key of RULESET_SETTINGS) {
+    const value = raw[key];
+    if (typeof value === 'string') raw[key] = renameLegacyRuleset(value);
+  }
+  return raw;
+}
+
+function pickSettings(stored: Record<string, unknown>): Partial<OptionSettings> {
+  const raw = renameStoredRulesets(stored);
   const settings: Partial<OptionSettings> = {};
   // The settings this document was saved with default to LR2 rules, as a fresh visit does.
   const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
