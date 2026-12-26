@@ -41,7 +41,7 @@ import { applyBeatorajaDialect, applyFlipSide, dropUnreadConditions } from './sk
 import { readLR2Path } from './skin/read.ts';
 import type { LR2Skin, LR2SkinDialect, LR2SkinOrigin, LR2SkinResources } from './skin/types.ts';
 
-export { resolveLR2AssetBytes } from './assets.ts';
+export { readLR2HelpFile, resolveLR2AssetBytes } from './assets.ts';
 export { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic } from './special-graphic.ts';
 export type { LR2SpecialGraphic } from './special-graphic.ts';
 export type { LR2PlayVariant, LR2SkinKind } from './paths.ts';
@@ -227,6 +227,7 @@ function readLR2SkinEntry(
   const sceneOps = [...stateOps].filter((op) => op < 900);
   const createContext = (dialect: LR2SkinDialect): ParseContext => ({
     imagePaths: [],
+    helpFiles: [],
     lr2FontPaths: [],
     systemFonts: [],
     imageSources: [],
@@ -349,6 +350,7 @@ function readLR2SkinEntry(
     width: context.width,
     height: context.height,
     dialect: context.dialect,
+    helpFiles: context.helpFiles,
     images: createImageElements(context),
     laneRects: context.laneRects,
     noteDeclarationOrder: context.noteDeclarationOrder,

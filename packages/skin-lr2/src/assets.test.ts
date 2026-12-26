@@ -3,6 +3,7 @@ import type { LR2SkinFileEntry } from './file-lookup.ts';
 import {
   listLR2PatternFiles,
   normalizeLR2Path,
+  readLR2HelpFile,
   resolveLR2AssetBytes,
   resolveLR2IncludePath,
   wildcardToRegExp,
@@ -34,6 +35,23 @@ describe('resolveLR2IncludePath', () => {
     expect(resolveLR2IncludePath(files, 'missing', 'Theme/Result/result_normal.csv')).toBe(
       'Other/Theme/Result/result_normal.csv',
     );
+  });
+});
+
+describe('readLR2HelpFile', () => {
+  const files = new Map<string, LR2SkinFileEntry>([
+    ['theme/select/help/GENERAL.txt', BYTES_A],
+    ['theme/readme.txt', BYTES_B],
+  ]);
+  const helpFiles = ['LR2files\\Theme\\stock\\select\\help\\general.txt', 'LR2files\\Help\\readme.txt'];
+
+  it('finds a text by its folder and name, whatever lies above them', () => {
+    expect(readLR2HelpFile({ files, helpFiles }, 0)).toEqual({ name: 'GENERAL.txt', bytes: BYTES_A });
+  });
+
+  it('takes no text of the same name from another folder, and none the skin does not name', () => {
+    expect(readLR2HelpFile({ files, helpFiles }, 1)).toBeUndefined();
+    expect(readLR2HelpFile({ files, helpFiles }, 2)).toBeUndefined();
   });
 });
 

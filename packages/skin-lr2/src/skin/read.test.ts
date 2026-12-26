@@ -194,6 +194,14 @@ describe('files', () => {
     ]);
   });
 
+  it('keeps the first ten `#HELPFILE` texts in their order', () => {
+    const rows = Array.from({ length: 12 }, (_, index) => `#HELPFILE,LR2files\\Help\\${index}.txt`);
+    expect(loadRows(...rows).helpFiles).toEqual(
+      Array.from({ length: 10 }, (_, index) => `LR2files\\Help\\${index}.txt`),
+    );
+    expect(loadRows('#IMAGE,a.png').helpFiles).toEqual([]);
+  });
+
   it('lets `#IMAGEdummy` take an image slot', () => {
     const skin = loadRows(
       '#IMAGEdummy,none.png',

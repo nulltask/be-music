@@ -229,6 +229,8 @@ function readHeaderCommand(
     context.imagePaths.push(
       command === '#IMAGE' ? expandCustomFile(context, sourceFiles, dirname(path), row[1] ?? '') : 'CONTINUE',
     );
+  } else if (command === '#HELPFILE') {
+    if (context.helpFiles.length < 10) context.helpFiles.push(row[1] ?? '');
   } else if (command === '#LR2FONT') {
     // `#LR2FONT,relativePath[,1=force-bitmap]` is the **bitmap
     // font** registry. It's indexed independently from the
