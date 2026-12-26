@@ -45,6 +45,8 @@ import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import type { SceneFamily } from '../host/family-kit.ts';
 import type { PixiSceneHost } from '../host/scene-host.ts';
+import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { BPMGuideKind } from '../chart/bpm-guide.ts';
 import type { PlayfieldRuntime } from './shared/playfield/context.ts';
 
 /** Where an intent goes: the session the view belongs to. */
@@ -677,6 +679,12 @@ export interface PlayfieldCell {
   readonly texture: Texture | undefined;
   readonly width: number;
   readonly height: number;
+  /** How far the part stands right of its lane's middle; 0 without one. */
+  readonly dx?: number;
+  /** How far its bottom edge stands below the note's place in time; 0 without one. */
+  readonly dy?: number;
+  /** A long note's body ends this far above its head's bottom edge, on the head's top; 0 without one. */
+  readonly headInset?: number;
 }
 
 /** A measure line the skin draws, repeated at every measure: its cell and where it sits across the stage. */
@@ -689,6 +697,22 @@ export interface PlayfieldMeasureLine {
   readonly yOffset?: number;
   /** Applies the line's alpha, tint and blend to a placed sprite. */
   applyToSprite?(sprite: Sprite): void;
+}
+
+/** The covers over the lanes: SUDDEN+ from the top, HIDDEN+ and LIFT from the judgement line. */
+export type PlayfieldCoverKind = 'sudden' | 'hidden' | 'lift';
+
+/** The notes a play missed, for a skin that lets them fall below the judgement line (beatoraja's `#DST_NOTE2`). */
+export interface PlayfieldMissedNotes {
+  /** Whether `note` was judged a BAD or a POOR. */
+  has(note: TimedPlayableNote): boolean;
+  /**
+   * How far below the judgement line of `lane` a note due at `seconds` is at `nowSeconds`, or `undefined` once it has
+   * fallen as far as it goes.
+   */
+  fallOf(seconds: number, nowSeconds: number, lane: PlayfieldLaneRect): number | undefined;
+  /** The cell of a falling note on `channel`. */
+  cell(channel: string): PlayfieldCell | undefined;
 }
 
 /** A rect the chart's BGA is composited into, in design pixels. */
@@ -733,6 +757,12 @@ export interface PlayfieldSkin {
   noteCell(kind: PlayfieldNoteKind, channel: string, look?: PlayfieldLongNoteLook): PlayfieldCell | undefined;
   /** The measure lines this frame, or `undefined` for the playfield's own line. */
   measureLines(): readonly PlayfieldMeasureLine[] | undefined;
+  /** The skin's lines at the chart's changes of `kind` while a guide shows them, or `undefined` for the playfield's. */
+  guideLines?(kind: BPMGuideKind): readonly PlayfieldMeasureLine[] | undefined;
+  /** The covers the skin draws itself. */
+  readonly ownCovers?: ReadonlySet<PlayfieldCoverKind>;
+  /** The missed notes, for a skin that lets them fall below the judgement line. */
+  readonly missedNotes?: PlayfieldMissedNotes;
   /** Pushes this frame's BGA rects; pushing none hides the BGA. */
   bgaTargets(out: PlayfieldBGATarget[]): void;
   /**

@@ -13,7 +13,8 @@ import type { PlayfieldContext } from './context.ts';
  * `shutter` fraction at the top, the bottom or both ends, nothing while LANE COVER is off, or what a replay shows),
  * over the union of that side's lanes' top/bottom from `laneX`, so the mask exactly covers the lane area however the
  * theme laid the lanes out (single-side, DP, etc.). A foot pedal's lane standing apart from its side (on the second
- * scratch of a double-play skin) is covered on its own, not across the gap.
+ * scratch of a double-play skin) is covered on its own, not across the gap. A cover the skin draws itself
+ * (`PlayfieldSkin.ownCovers`) goes into the mask alone.
  */
 export function renderShutter(ctx: PlayfieldContext, mask?: Graphics): void {
   mask?.clear();
@@ -90,13 +91,15 @@ function paintSideShutter(
     if (bottom > 0) mask.rect(bounds.left, bounds.bottom - bottom, width, bottom).fill(0xffffff);
   }
   if (ctx.skinBinding?.drawsLaneCover) return;
+  const own = ctx.playfieldSkin.ownCovers;
   // SUDDEN+ at the top of the lanes, its inner edge at its bottom; notes emerge below it.
-  if (sudden > 0) paintCover(ctx, style, { x: bounds.left, y: bounds.top, w: width, h: height * sudden }, 'bottom');
+  if (sudden > 0 && !own?.has('sudden'))
+    paintCover(ctx, style, { x: bounds.left, y: bounds.top, w: width, h: height * sudden }, 'bottom');
   // LIFT at the bottom, its inner edge at its top: the raised judgement line.
-  if (lift > 0)
+  if (lift > 0 && !own?.has('lift'))
     paintCover(ctx, style, { x: bounds.left, y: bounds.bottom - height * lift, w: width, h: height * lift }, 'top');
   // HIDDEN+ just above the LIFT (or the judgement line), its inner edge at its top.
-  if (hidden > 0) {
+  if (hidden > 0 && !own?.has('hidden')) {
     paintCover(
       ctx,
       style,

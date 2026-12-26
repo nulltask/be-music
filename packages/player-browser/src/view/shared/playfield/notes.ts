@@ -52,6 +52,7 @@ import { resolveDummyNoteAlpha } from './dummy-note.ts';
 import { renderLongNote } from './long-notes.ts';
 import { renderMeasureLines } from './measure-lines.ts';
 import { renderMineNote } from './mines.ts';
+import { isHitNoteGone, renderMissedNotes } from './missed-notes.ts';
 import { hasChartNoteVisual, placeChartNoteVisual, type ChartNoteScreenVisual } from './chart-note-visual.ts';
 
 /** A note's constant-mode opacity at its time. */
@@ -206,6 +207,17 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   // keeps scrolling to the line); beatoraja's rules drop it at its time, or once judged.
   const firstMineIndex = cursor?.mine ?? findFirstIndexAtOrAfter(ctx.play.mineNotes, currentBeat, (note) => note.beat);
   renderMines(ctx, drawWindow, firstMineIndex, pixelsPerBeat, opacity, isGone, chartVisual, beatDistance, placeMania);
+  const missed = ctx.playfieldSkin.missedNotes;
+  if (missed !== undefined) {
+    renderMissedNotes(ctx, missed, drawWindow.nowSeconds, {
+      // LR2's rules already hold a note no judgment has come for on the line.
+      keepsUnjudged: drawWindow.rules === 'beatoraja',
+      laneOf: (channel) => {
+        const drawChannel = resolveNoteDrawChannel(channel, ctx.play.chartPlayVariant, ctx.play.footPedalChannel);
+        return hiddenChannels?.has(drawChannel) ? undefined : ctx.play.laneX.get(drawChannel);
+      },
+    });
+  }
   ctx.noteLayerPool.end();
 }
 
@@ -250,6 +262,7 @@ function renderJudgeAreaAndGuides(
         pixelsPerBeat,
         pool: ctx.noteLayerPool,
         alphaAt: opacity,
+        skinLines: (kind) => ctx.playfieldSkin.guideLines?.(kind),
         lanes: resolveSideLaneRuns(ctx.play.laneX, (channel) => resolvePlayLaneSide(ctx.play, channel)).map((run) => {
           const lane = [...ctx.play.laneX.values()].find((lane) => lane.x === run.x) ?? first;
           return { ...run, top: lane.top, bottom: lane.bottom, scrollScale: lane.scrollScale };
@@ -335,6 +348,7 @@ function renderPlayableNotes(
   placeMania: PlaceMania,
 ): void {
   const overscan = ctx.noteOverscan;
+  const missed = ctx.playfieldSkin.missedNotes;
   for (let noteIndex = firstNoteIndex; noteIndex < ctx.play.drawNotes.length; noteIndex += 1) {
     const note = ctx.play.drawNotes[noteIndex]!;
     if (isPastDrawWindow(drawWindow, note.beat)) {
@@ -342,6 +356,7 @@ function renderPlayableNotes(
     }
     // A note of a `#CONDITIONAL` branch the play is not taking.
     if (note.conditionalHidden === true) continue;
+    if (missed !== undefined && isHitNoteGone(note, missed)) continue;
     const alpha = opacity(note.seconds);
     if (alpha <= 0) continue;
     // LR2's rules: a note stays until it is judged and its beat (a long note's end) has passed — on the judgement line
@@ -638,8 +653,8 @@ function renderSingleNote(
     sprite.label = drawLabel(ctx, 'note', laneIndex, channel);
     const width = Math.max(0, cell.width * scale + (size?.w ?? 0));
     const height = Math.max(0, cell.height * scale + (size?.h ?? 0));
-    sprite.x = lane.x + (lane.w - width) / 2;
-    sprite.y = y - cell.height * scale - (size?.h ?? 0) / 2;
+    sprite.x = lane.x + (lane.w - width) / 2 + (cell.dx ?? 0);
+    sprite.y = y - cell.height * scale - (size?.h ?? 0) / 2 + (cell.dy ?? 0);
     sprite.width = width;
     sprite.height = height;
     if (style !== undefined) {

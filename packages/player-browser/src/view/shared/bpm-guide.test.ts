@@ -241,3 +241,38 @@ test('draws digits in cells as wide as the widest digit', () => {
   // A 1 takes a 0's cell, so BPM 111 and BPM 100 put every glyph in the same place.
   expect(draw('BPM 111')).toEqual(draw('BPM 100'));
 });
+
+test("a skin's own lines take the place of the marker line at the kinds it has them for", () => {
+  const { pool, lines } = fakePool();
+  const sprites: { x: number; y: number; width?: number }[] = [];
+  const spritePool = Object.assign(Object.create(pool) as typeof pool, {
+    acquireSprite: () => {
+      const sprite = { x: 0, y: 0, position: { set: (x: number, y: number) => Object.assign(sprite, { x, y }) } };
+      sprites.push(sprite);
+      return sprite;
+    },
+  });
+  const own = { cell: { texture: {}, width: 1, height: 1 }, x: 20, width: 260, height: 6, yOffset: -6 };
+  renderBPMGuide({
+    enabled: true,
+    pool: spritePool,
+    events: [
+      { kind: 'bpm', beat: 4, seconds: 2, text: 'BPM 240' },
+      { kind: 'scroll', beat: 5, seconds: 2.5, text: 'SCROLL 0.5' },
+    ],
+    kinds: { bpm: true, stop: true, scroll: true, speed: false },
+    drawLines: true,
+    skinLines: (kind) => (kind === 'bpm' ? [own as never] : undefined),
+    window,
+    distance: (beat: number) => beat - 2,
+    pixelsPerBeat: 100,
+    lanes: [
+      { x: 0, w: 300, top: 0, bottom: 700 },
+      { x: 400, w: 300, top: 0, bottom: 700 },
+    ],
+    measure,
+  });
+  expect(sprites).toMatchObject([{ x: 20, y: 494, width: 260 }]);
+  // The scroll change keeps its own marker on both lane groups.
+  expect(lines).toEqual([400, 400]);
+});
