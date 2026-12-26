@@ -76,7 +76,7 @@ function battleLabel(battle: PlayOptions['battleMode'], keyModeOp: number | unde
       return double || nine ? 'DISABLE' : 'D-BATTLE';
     case 'BATTLE':
     case 'beatoraja:BATTLE':
-    case '____:BATTLE':
+    case 'dx:BATTLE':
       // beatoraja's and That-Which-Must-Not-Be-Named's one-player BATTLE, picked from the Options dialog: the nearest LR2
       // label is its own BATTLE (ADR 0019).
       return double || nine ? 'DISABLE' : 'BATTLE';

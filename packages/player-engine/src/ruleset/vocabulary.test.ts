@@ -1,11 +1,11 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import { REPLAY_SIMULATOR_RULESETS } from '../replay/simulate.ts';
-import { isRulesetId, RULESET_IDS, resolveJudgeWindowsMs } from './vocabulary.ts';
+import { isRulesetId, renameLegacyRuleset, RULESET_IDS, resolveJudgeWindowsMs } from './vocabulary.ts';
 
 describe('judge ruleset ids', () => {
   it('lists the judge rulesets in the order the replay simulators run them', () => {
-    expect(RULESET_IDS).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(RULESET_IDS).toEqual(['lr2', 'beatoraja', 'dx', 'plugout']);
     expect(RULESET_IDS).toEqual(REPLAY_SIMULATOR_RULESETS);
   });
 
@@ -16,6 +16,16 @@ describe('judge ruleset ids', () => {
     expect(isRulesetId('')).toBe(false);
     expect(isRulesetId(undefined)).toBe(false);
     expect(isRulesetId(['lr2'])).toBe(false);
+  });
+
+  it("reads DX Mode's earlier id, alone or before the rest of a value", () => {
+    expect(renameLegacyRuleset('____')).toBe('dx');
+    expect(renameLegacyRuleset('____/0')).toBe('dx/0');
+    expect(renameLegacyRuleset('____:EX-HARD')).toBe('dx:EX-HARD');
+    expect(renameLegacyRuleset('____:sha256:abc')).toBe('dx:sha256:abc');
+    for (const value of ['dx', 'dx:HARD', 'lr2', 'lr2:____', '____HARD', '_____', '']) {
+      expect(renameLegacyRuleset(value)).toBe(value);
+    }
   });
 });
 

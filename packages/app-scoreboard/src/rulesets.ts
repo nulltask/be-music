@@ -1,4 +1,4 @@
-import { RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
+import { renameLegacyRuleset, RULESET_IDS as ENGINE_RULESET_IDS } from '@be-music/player-engine/ruleset';
 
 /**
  * Why a stored result is kept but takes no place in a ranking and moves no personal best:
@@ -15,7 +15,7 @@ export type ResultOutcome = (typeof RESULT_OUTCOMES)[number];
  * The rulesets the Scoreboard scores and ranks every play under, in display order: the one list the API schemas and
  * pages read. A play can be played under any ruleset of the engine ({@link PLAYED_RULESET_IDS}).
  */
-export const RULESET_IDS = ['lr2', 'beatoraja', '____'] as const satisfies readonly PlayedRulesetId[];
+export const RULESET_IDS = ['lr2', 'beatoraja', 'dx'] as const satisfies readonly PlayedRulesetId[];
 
 export type RulesetId = (typeof RULESET_IDS)[number];
 
@@ -29,6 +29,12 @@ export type PlayedRulesetId = (typeof ENGINE_RULESET_IDS)[number];
 
 export function isRuleset(value: string | undefined): value is RulesetId {
   return value !== undefined && (RULESET_IDS as readonly string[]).includes(value);
+}
+
+/** The ruleset a request, a link, a cookie or a stored row names, by today's id or an earlier one (ADR 0067). */
+export function readRuleset(value: string | undefined): RulesetId | undefined {
+  const id = value === undefined ? undefined : renameLegacyRuleset(value);
+  return isRuleset(id) ? id : undefined;
 }
 
 /** Orders anything keyed by ruleset in {@link RULESET_IDS} order. */

@@ -1490,5 +1490,5 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
 
 /** AC's one-player BATTLE switched by its key: on from any other battle mode, off from itself. */
 export function toggleACBattle(battleMode: PlayOptions['battleMode']): PlayOptions['battleMode'] {
-  return battleMode === '____:BATTLE' ? 'OFF' : '____:BATTLE';
+  return battleMode === 'dx:BATTLE' ? 'OFF' : 'dx:BATTLE';
 }

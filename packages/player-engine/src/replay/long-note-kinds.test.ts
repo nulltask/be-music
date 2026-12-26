@@ -98,7 +98,7 @@ const SCRIPTS = {
 type Script = keyof typeof SCRIPTS;
 
 /** A gauge with room to gain and to drain on a chart this short. */
-const GAUGES = { lr2: 'GROOVE', beatoraja: 'GROOVE', ____: 'HARD', plugout: 'HARD' } as const satisfies Record<
+const GAUGES = { lr2: 'GROOVE', beatoraja: 'GROOVE', dx: 'HARD', plugout: 'HARD' } as const satisfies Record<
   RulesetId,
   PlayerOptions['gauge']
 >;
@@ -189,8 +189,7 @@ describe('live play and replay agree', () => {
     expectReplayAgrees(run, ruleset);
     const { pgreat, great, good, bad, poor } = judgments(run);
     // AC and plugout judge no tail after a head they count BAD or miss.
-    const tailSkipped =
-      (ruleset === '____' || ruleset === 'plugout') && UNITS[kind] === 2 && script.startsWith('missed');
+    const tailSkipped = (ruleset === 'dx' || ruleset === 'plugout') && UNITS[kind] === 2 && script.startsWith('missed');
     expect(pgreat + great + good + bad + poor).toBe(run.summary!.total - (tailSkipped ? 1 : 0));
   });
 

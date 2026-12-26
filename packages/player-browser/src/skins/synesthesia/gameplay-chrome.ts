@@ -76,6 +76,7 @@ import {
   sceneHue,
 } from './style.ts';
 import {
+  formatRulesetLabel,
   AUDIO_BAND_COUNT,
   audioDrive,
   type AudioDrive,
@@ -966,7 +967,7 @@ function drawHeader(
   addHUDNumber(layer, `x${formatHiSpeed(runtime)}`, 328 + inset, 9, displayStyle(14, SYN_WHITE), pool);
   addHUDText(
     layer,
-    formatRuleset(runtime.rulesetLabel),
+    formatRulesetLabel(runtime.rulesetLabel ?? 'lr2'),
     DESIGN_WIDTH - TOUCH_CORNER,
     12,
     { ...displayStyle(9, accent), letterSpacing: 3, anchorX: 1, maxWidth: 110 },
@@ -1254,7 +1255,7 @@ function drawPortraitHUD(
   const cleared = runtime.gaugeSurvival === true || clear <= 0 ? gauge > 0 : gauge >= clear;
   addHUDText(
     layer,
-    `${formatRuleset(runtime.rulesetLabel)} · ${(runtime.gaugeLabel ?? 'GROOVE').toUpperCase()} GAUGE`,
+    `${formatRulesetLabel(runtime.rulesetLabel ?? 'lr2')} · ${(runtime.gaugeLabel ?? 'GROOVE').toUpperCase()} GAUGE`,
     groove.x,
     groove.y - 16,
     { ...portraitLabel(), maxWidth: groove.w - 60 },
@@ -1440,19 +1441,6 @@ function formatHiSpeed(runtime: Pick<Runtime, 'hiSpeed' | 'floatingHiSpeed'>): s
   const value = runtime.hiSpeed;
   if (value === undefined || !Number.isFinite(value)) return (0).toFixed(digits);
   return value.toFixed(digits);
-}
-
-function formatRuleset(value: string | undefined): string {
-  switch (value) {
-    case 'beatoraja':
-      return 'BEATORAJA';
-    case '____':
-      return '????';
-    case 'plugout':
-      return 'PLUGOUT';
-    default:
-      return 'LR2';
-  }
 }
 
 function formatExRate(exScore: number | undefined, max: number | undefined): string {

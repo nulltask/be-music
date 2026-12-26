@@ -262,7 +262,7 @@ export const CONTROL_ACTIONS: readonly ControlActionDefinition[] = [
   },
   // That-Which-Must-Not-Be-Named AC 34 sets BATTLE with numpad 7 and M-RAN with numpad 6 on its option screen; here they
   // are select-screen keys of their own. Each player has a numpad there; here the 2P M-RAN takes Shift + numpad 6.
-  { id: 'select.battle', screen: 'select', label: 'BATTLE (????)', defaults: both([code('Numpad7')]), bare: true },
+  { id: 'select.battle', screen: 'select', label: 'BATTLE (DX Mode)', defaults: both([code('Numpad7')]), bare: true },
   {
     id: 'select.m-ran-1p',
     screen: 'select',

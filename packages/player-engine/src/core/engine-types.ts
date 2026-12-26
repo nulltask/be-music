@@ -165,13 +165,13 @@ export interface PlayerPlaySettings {
    * active ruleset's own line-up — `'GROOVE'` is beatoraja's `NORMAL`, `'DEATH'` is its `HAZARD`, and so on.
    * Defaults to `recordReplay.gauge`, then `'GROOVE'`. The replay records the gauge the play ran on.
    *
-   * A value qualified with a source (`'lr2:HARD'`, `'beatoraja:EX-HARD'`, `'____:EASY'`) runs that source's gauge
+   * A value qualified with a source (`'lr2:HARD'`, `'beatoraja:EX-HARD'`, `'dx:EASY'`) runs that source's gauge
    * under whichever ruleset judges the play, with the source's auto-shift ladder, fallback gauge and course gauges
    * (ADR 0019, #1171).
    */
   gauge?: GaugePick;
   /**
-   * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'____'`. It owns every judge
+   * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'dx'`. It owns every judge
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
    * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
    * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
@@ -519,7 +519,7 @@ export interface PlayerTempoChange {
 
 /** The judging setup a play resolved to; see {@link PlayerOptions.onRulesetResolved}. */
 export interface PlayerRulesetInfo {
-  /** Versioned ruleset id (`'lr2/0'`, `'beatoraja/0'`, `'____/0'`). */
+  /** Versioned ruleset id (`'lr2/0'`, `'beatoraja/0'`, `'dx/0'`). */
   id: string;
   rulesetId: RulesetId;
   /**

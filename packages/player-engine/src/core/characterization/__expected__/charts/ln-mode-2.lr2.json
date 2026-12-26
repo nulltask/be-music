@@ -119,8 +119,8 @@
         "djLevel": "C",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":5,"great":1,"good":0,"bad":0,"poor":3,"emptyPoor":0},
         "fast": 1,
         "slow": 0,
@@ -487,8 +487,8 @@
         "djLevel": "AAA",
         "gauge": {"type":"NORMAL","final":100,"cleared":true}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":10,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,

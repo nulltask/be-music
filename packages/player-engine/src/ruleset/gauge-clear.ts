@@ -1,5 +1,5 @@
 import type { RulesetId } from './definitions.ts';
-import { resolve____Gauge, resolveBeatorajaGauge, resolveLR2Gauge, type GaugeSpec } from './gauge-tables.ts';
+import { resolveDXGauge, resolveBeatorajaGauge, resolveLR2Gauge, type GaugeSpec } from './gauge-tables.ts';
 import { resolvePlugoutGauge } from './plugout.ts';
 
 // A gauge's clear border depends on neither, so any chart's will do.
@@ -15,7 +15,7 @@ function gaugeOf(source: RulesetId, gaugeId: string, laneMode: string): GaugeSpe
     case 'plugout':
       return resolvePlugoutGauge(gaugeId, ANY_TOTAL, ANY_NOTE_COUNT);
     default:
-      return resolve____Gauge(gaugeId, ANY_NOTE_COUNT);
+      return resolveDXGauge(gaugeId, ANY_NOTE_COUNT);
   }
 }
 

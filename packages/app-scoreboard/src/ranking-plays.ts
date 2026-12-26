@@ -1,7 +1,9 @@
+import { renameLegacyRuleset } from '@be-music/player-engine/ruleset';
 import type { DeviceClass } from './scores/device.ts';
 import { sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
+import { storedRuleset } from './db/stored-ruleset.ts';
 import type { RankingEntry, RankingFilter } from './ranking.ts';
 import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.ts';
 
@@ -50,7 +52,7 @@ export async function loadPlayRanking(
     sql`r.outcome is null`,
   ];
   if (!filter.includeAnonymous) conditions.push(sql`coalesce(u.is_anonymous, 0) = 0`);
-  if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${filter.ruleset}`);
+  if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${storedRuleset(filter.ruleset)}`);
   if (options.device !== undefined) conditions.push(sql`s.device = ${options.device}`);
   if (options.fileSha256 !== undefined) conditions.push(sql`s.file_sha256 = ${options.fileSha256}`);
   if (filter.onlyUserId !== undefined) conditions.push(sql`s.user_id = ${filter.onlyUserId}`);
@@ -67,7 +69,7 @@ export async function loadPlayRanking(
         row_number() over (partition by s.user_id order by r.ex_score desc, s.created_at asc) as nth,
         count(*) over (partition by s.user_id) as play_count
       from score s
-      join score_result r on r.score_id = s.id and r.ruleset = ${filter.ruleset}
+      join score_result r on r.score_id = s.id and r.ruleset = ${storedRuleset(filter.ruleset)}
       join "user" u on u.id = s.user_id
       join profile p on p.user_id = s.user_id
       where ${sql.join(conditions, sql` and `)}
@@ -98,7 +100,7 @@ export async function loadPlayRanking(
       clearLamp: Number(row.clear_lamp),
       missCount: Number(row.miss_count),
       playCount: Number(row.play_count),
-      playedHere: row.played_ruleset === filter.ruleset,
+      playedHere: renameLegacyRuleset(row.played_ruleset) === filter.ruleset,
       achievedAt: Number(row.created_at),
     })),
     players: first === undefined ? 0 : Number(first.players),

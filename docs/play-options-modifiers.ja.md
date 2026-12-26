@@ -79,7 +79,7 @@ MIRROR はスクラッチと外端の鍵盤を入れ替えます。1P の RANDOM
 
 どのルールでも **Random 1P / Random 2P → CONVERGE (LR2)**（`lr2:CONVERGE`）を選び、**Fixed key 1P / Fixed key 2P (LR2; 0=default)** で集める先のレーンを選びます。1〜9 は鍵盤を、0 はモードの既定値（スクラッチ、9 鍵盤の譜面では鍵盤 5）を選びます。LR2 beta3 に従い、各ノートはまず集める先のレーンを試し、同じタイムラインのノートや押しているロングノート（終点まで）がすでにある場合は、空いている鍵盤レーンからランダムに選びます。[スクラッチを含める設定](#スクラッチを含めるlr2)がオフの場合、スクラッチのノートは元のレーンに残ります。2P 側では LR2 が固定鍵盤に 2P の開始レーンを足す（[L27374-L27380](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27374-L27380)）ため、CONVERGE (LR2) は 2P の集める先を 1 レーン右にずらします。0 はスクラッチではなく鍵盤 1、鍵盤 n は鍵盤 n + 1 になり、最後の鍵盤は鍵盤の外を指して、そのノートは叩けません（10 鍵盤では `28`、チャンネルの無い 14 鍵盤では `2A`）。**CONVERGE corrected (LR2)**（`CONVERGE-CORRECTED`）は 2P でも 1P と同じく選んだ鍵盤に集め、9 鍵盤の譜面の抽選も 9 鍵の中だけにします（[#1083](https://github.com/nulltask/be-music/issues/1083)）。記録の扱いは CONVERGE と同じです。LR2 の CONVERGE は 5・7・9・10・14 鍵盤の譜面で使え、それ以外の譜面では明示的にエラーにします。LR2 beta3 は CONVERGE でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
-14 KEY の LR2 S-RANDOM と CONVERGE では、並べ替え後にスクラッチが先に処理されると、その側の遠い鍵盤（1P の 4〜7、2P の 1〜4）に回避の印が付きます。印の付いた鍵盤は抽選範囲のすべてに印が付いた場合に選べます。CONVERGE の固定先にも同じ条件を適用します。共有の S-RANDOM はどの判定ルールでも LR2 の配置を使います。旧値 `____:S-RANDOM` も同じオプションを指します。記録済みリプレイでは保存済みのノート配置を使います。配置可能なレーンがなく再抽選が終わらない場合、Be-Music は譜面準備をエラーにします。`#CONDITIONAL` の分岐がある譜面では、エラーにする前に、同じプレイに出ることのないノートどうしを[同じレーンにまとめて](./player-spec.ja.md#s-random-の配置)引き直します。この引き直しでは、ほかに空いている鍵盤がなければ印の付いた鍵盤も選べます。[配置の実装](../packages/player-engine/src/lane-lr2-double.ts)
+14 KEY の LR2 S-RANDOM と CONVERGE では、並べ替え後にスクラッチが先に処理されると、その側の遠い鍵盤（1P の 4〜7、2P の 1〜4）に回避の印が付きます。印の付いた鍵盤は抽選範囲のすべてに印が付いた場合に選べます。CONVERGE の固定先にも同じ条件を適用します。共有の S-RANDOM はどの判定ルールでも LR2 の配置を使います。旧値 `dx:S-RANDOM` も同じオプションを指します。記録済みリプレイでは保存済みのノート配置を使います。配置可能なレーンがなく再抽選が終わらない場合、Be-Music は譜面準備をエラーにします。`#CONDITIONAL` の分岐がある譜面では、エラーにする前に、同じプレイに出ることのないノートどうしを[同じレーンにまとめて](./player-spec.ja.md#s-random-の配置)引き直します。この引き直しでは、ほかに空いている鍵盤がなければ印の付いた鍵盤も選べます。[配置の実装](../packages/player-engine/src/lane-lr2-double.ts)
 
 **CONVERGE (beatoraja)**（`beatoraja:CONVERGE`）は、beatoraja 0.8.9 の別の PMS 用配置（`Random.OPTION_PMS`、`ConvergeRandomizer`）で、PMS 以外の譜面では明示的にエラーにします。H-RANDOM のしきい値を過ぎた空きレーンのうち、現在の連続回数が最も多いレーンにノートを置き、しきい値の 2 倍を超えて空いたレーンの連続回数はリセットします。その側のシードを使い、beatoraja はこれを LIGHT_ASSIST とします。AC に CONVERGE はありません。古いリプレイや設定にある参照元のない `CONVERGE` は判定ルール自身のものです。リプレイは選択を `play.randomLane` と `play.options` に、LR2 の集める先を `play.options.randomFixedLane1P` / `randomFixedLane2P` に、各ノートの最終的なレーンとともに記録します。
 
@@ -128,7 +128,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 - リプレイ再生のリザルトと AUTO プレイのリザルトには繰り返す配置がないので、このキーは R と同じ動作になります。リザルト画面で判定ルールを変えた場合も同じです。配置は、記録したときのルールでしか繰り返せないためです。
 - リトライできる場面でだけ使えます。単曲プレイが対象で、コースのステージやコースのリザルトでは使えません。
 
-**Gauge graph**（`result.change-graph`、**G**。beatoraja のキーマップでは 6 鍵も）は、ゲージグラフをそのプレイのルールの次のゲージに切り替えます。ルールごとの順で、最後まで行くと先頭に戻ります。beatoraja のルールでは ASSIST EASY から HAZARD、LR2 では EASY から DEATH、`____` では ASSISTED EASY から EX-HARD です。ゲージの値、ランプ、判定数はプレイのままで、変わるのはグラフだけです。内蔵、LR2、beatoraja のどのリザルト画面でも切り替わります。プレイしたゲージに戻ると、プレイ自身のグラフを表示します。
+**Gauge graph**（`result.change-graph`、**G**。beatoraja のキーマップでは 6 鍵も）は、ゲージグラフをそのプレイのルールの次のゲージに切り替えます。ルールごとの順で、最後まで行くと先頭に戻ります。beatoraja のルールでは ASSIST EASY から HAZARD、LR2 では EASY から DEATH、`dx` では ASSISTED EASY から EX-HARD です。ゲージの値、ランプ、判定数はプレイのままで、変わるのはグラフだけです。内蔵、LR2、beatoraja のどのリザルト画面でも切り替わります。プレイしたゲージに戻ると、プレイ自身のグラフを表示します。
 
 - beatoraja はプレイ中にすべてのゲージを記録し、選ばれたゲージの記録を描きます。Be-Music はプレイに必要なゲージしか動かさないため、ほかのゲージのグラフはリプレイから再シミュレーションします（`@be-music/player-engine/replay` の `resolveReplayGaugeHistories`）。各ゲージを単独で、それぞれの開始値から動かします。シミュレーションは決定的なので、そのゲージでプレイしたときに描かれるグラフと同じになります。
 - ゲージが尽きて止まったプレイでは、どのグラフもそこで終わります。beatoraja は残りを 0 で埋めますが、ここではグラフを止めます [I]。
@@ -141,13 +141,13 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 
 どのルールでも、**Random 1P / Random 2P** に **SCATTER (LR2)** と **SCATTER 9KEY corrected (LR2)** があり、それぞれ `SCATTER` と `SCATTER-CORRECTED` として記録します。SCATTER は LR2 beta3 の配置（LR2body.exe 100201、OpenLR2 による再構成）を再現します。各鍵盤ノートは、そのタイムラインでまだ使っておらずロングノートも押されていないレーンからランダムに選び、直前のタイムラインで使ったレーンを避けます。直前のレーンを再び使うのは、他に空きがない場合だけです。スクラッチのノートだけのタイムラインでも回避の対象は進みますが、不可視ノートやロングノートの終点だけでは進みません。スクラッチは固定し、14 鍵盤ではスクラッチのノートがあると参照元の決まった同じ側の鍵盤を回避の対象に加えます。DP FLIP を使う場合、タイムラインの管理は LR2 と同じく反転前の側に従います。SCATTER は 5・7・9・10・14 鍵盤の譜面で使えます。
 
-9 鍵盤の譜面では、LR2 beta3 の抽選は PMS のプレイエリア外にある 10 番目の行き先（2P のスクラッチ）に届くことがあります。**SCATTER (LR2)** はこれを再現し、そのノートはレーンを増やさず、叩けないため POOR になります。**SCATTER 9KEY corrected (LR2)** は 9 鍵の中だけで抽選する 9 鍵盤用のオプションで、他の譜面では明示的にエラーにします。LR2 の 9 鍵の S-RANDOM と CONVERGE も同じ引き方をする（`startlane + GetRand(9)`、[L27354](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27354)・[L27372](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27372)）ため、9 鍵盤の譜面では **S-RANDOM (LR2 / ????)** と **CONVERGE (LR2)** もノートを 2P のスクラッチに置くことがあります。**S-RANDOM 9KEY corrected (LR2)**（`S-RANDOM-CORRECTED`、9 鍵盤用）と **CONVERGE corrected (LR2)**（[CONVERGE](#converge) を参照）は 9 鍵の中だけに置きます。リプレイは選択を `play.randomLane` と `play.options` に、叩けないノートも含めて各ノートの最終的なレーンとともに記録するため、リプレイのシミュレーションは同じ判定を再現します。LR2 beta3 は SCATTER でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
+9 鍵盤の譜面では、LR2 beta3 の抽選は PMS のプレイエリア外にある 10 番目の行き先（2P のスクラッチ）に届くことがあります。**SCATTER (LR2)** はこれを再現し、そのノートはレーンを増やさず、叩けないため POOR になります。**SCATTER 9KEY corrected (LR2)** は 9 鍵の中だけで抽選する 9 鍵盤用のオプションで、他の譜面では明示的にエラーにします。LR2 の 9 鍵の S-RANDOM と CONVERGE も同じ引き方をする（`startlane + GetRand(9)`、[L27354](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27354)・[L27372](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27372)）ため、9 鍵盤の譜面では **S-RANDOM (LR2 / DX Mode)** と **CONVERGE (LR2)** もノートを 2P のスクラッチに置くことがあります。**S-RANDOM 9KEY corrected (LR2)**（`S-RANDOM-CORRECTED`、9 鍵盤用）と **CONVERGE corrected (LR2)**（[CONVERGE](#converge) を参照）は 9 鍵の中だけに置きます。リプレイは選択を `play.randomLane` と `play.options` に、叩けないノートも含めて各ノートの最終的なレーンとともに記録するため、リプレイのシミュレーションは同じ判定を再現します。LR2 beta3 は SCATTER でスコアを保存しません（`CheckScoreSaveConditon`）。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
 参照元：OpenLR2 の [`LR2f.cpp`](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27270-L27404) と[スコア保存条件](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L68-L79)。対応 Issue は [#694](https://github.com/nulltask/be-music/issues/694) です。
 
 ## SYNCHRONIZE RANDOM と SYMMETRY RANDOM
 
-どのルールでも、**Play options → Battle** で譜面を両側に複製する 1 人用の **BATTLE (beatoraja)**・**BATTLE (????)**・**BATTLE AS**・**D-BATTLE** を選ぶと、**Random 1P** に **SYNCHRONIZE RANDOM** と **SYMMETRY RANDOM** が加わり、それぞれ `SYNCHRONIZE-RANDOM` と `SYMMETRY-RANDOM` として記録します。複製した譜面で、1P の鍵盤に RANDOM の並べ替えを 1 つ抽選します。AC 34 のオプションのページの説明どおり、SYNCHRONIZE RANDOM では 2P の鍵盤が同じレーン番号を、SYMMETRY RANDOM ではその鏡像を使います。スクラッチは固定し、Random 2P は適用しません。これらのモードをやめると Random 1P を OFF に戻します。
+どのルールでも、**Play options → Battle** で譜面を両側に複製する 1 人用の **BATTLE (beatoraja)**・**BATTLE (DX Mode)**・**BATTLE AS**・**D-BATTLE** を選ぶと、**Random 1P** に **SYNCHRONIZE RANDOM** と **SYMMETRY RANDOM** が加わり、それぞれ `SYNCHRONIZE-RANDOM` と `SYMMETRY-RANDOM` として記録します。複製した譜面で、1P の鍵盤に RANDOM の並べ替えを 1 つ抽選します。AC 34 のオプションのページの説明どおり、SYNCHRONIZE RANDOM では 2P の鍵盤が同じレーン番号を、SYMMETRY RANDOM ではその鏡像を使います。スクラッチは固定し、Random 2P は適用しません。これらのモードをやめると Random 1P を OFF に戻します。
 
 リプレイは選択を `play.randomLane.p1` と `play.options.random1P` に、両側のノートの最終的なレーンとともに記録します。BATTLE を含め、記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
@@ -155,7 +155,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 
 ## M-RAN
 
-**Play options → Battle** で 2 人プレイ（どのルールでも選べる **BATTLE (LR2)**、???? ルールでの名前は **2P PLAY (????)**、または **COUPLE (LR2)**）を選ぶと、Options ダイアログ の **Gauge 2P** の隣に **M-RAN 1P** と **M-RAN 2P** を表示します。M-RAN は RANDOM 系の配置（どの参照元の RANDOM と S-RANDOM も、R-RANDOM も）のあと、そのプレイヤーの側に MIRROR を適用します。それ以外のレーンオプションでは何もしません。両側に複製した SP 譜面で 2 人が同じレーンオプションを選ぶと、2P 側は 1P の配置を引き継ぐため、片方の M-RAN でもう一方の譜面の鏡像になります。2 人プレイ以外では M-RAN を適用せず、Options ダイアログ にもスイッチを表示しません。
+**Play options → Battle** で 2 人プレイ（どのルールでも選べる **BATTLE (LR2)**、DX Mode ルールでの名前は **2P PLAY (DX Mode)**、または **COUPLE (LR2)**）を選ぶと、Options ダイアログ の **Gauge 2P** の隣に **M-RAN 1P** と **M-RAN 2P** を表示します。M-RAN は RANDOM 系の配置（どの参照元の RANDOM と S-RANDOM も、R-RANDOM も）のあと、そのプレイヤーの側に MIRROR を適用します。それ以外のレーンオプションでは何もしません。両側に複製した SP 譜面で 2 人が同じレーンオプションを選ぶと、2P 側は 1P の配置を引き継ぐため、片方の M-RAN でもう一方の譜面の鏡像になります。2 人プレイ以外では M-RAN を適用せず、Options ダイアログ にもスイッチを表示しません。
 
 リプレイはスイッチを `play.options.mRan1P` / `mRan2P` に各ノートの最終的なレーンとともに記録するため、リプレイで再びミラーにしません。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
@@ -163,7 +163,7 @@ beatoraja のリザルト画面のキー 2 つ（[`MusicResult` L214-L246](https
 
 ## BATTLE と M-RAN のキー
 
-選曲画面では、どちらのキーマップでも、テンキーの **7** で **BATTLE (????)** を、テンキーの **6** で **M-RAN 1P** を、Shift + テンキーの **6** で **M-RAN 2P** を切り替えます。いずれもキー表の操作（Keys タブの **BATTLE (????)**、**M-RAN 1P**、**M-RAN 2P**）なので、割り当てを変えられます。BATTLE のキーは、Battle がほかの選択肢のときは AC の 1 人用 BATTLE を選び、すでに選んでいるときは OFF に戻します。それぞれのオプションが働く場面で効きます（BATTLE は 7KEY の譜面、M-RAN は 2 人プレイ）。
+選曲画面では、どちらのキーマップでも、テンキーの **7** で **BATTLE (DX Mode)** を、テンキーの **6** で **M-RAN 1P** を、Shift + テンキーの **6** で **M-RAN 2P** を切り替えます。いずれもキー表の操作（Keys タブの **BATTLE (DX Mode)**、**M-RAN 1P**、**M-RAN 2P**）なので、割り当てを変えられます。BATTLE のキーは、Battle がほかの選択肢のときは AC の 1 人用 BATTLE を選び、すでに選んでいるときは OFF に戻します。それぞれのオプションが働く場面で効きます（BATTLE は 7KEY の譜面、M-RAN は 2 人プレイ）。
 
 AC 34 では、オプション画面で、ダブルプレー時にテンキー 7 で BATTLE を、2 人プレー時にテンキー 6 で M-RAN を設定します。AC は各プレーヤーにテンキーがあるため、1 つのキーで両者に対応します。AC の選曲画面そのものでは、テンキー 6 はクリアレート表示の切り替え、テンキー 9 は譜面の詳細情報です（[テンキーのページ](https://p.eagate.573.jp/game/2dx/34/howto/play/tenkey.html)）。Be-Music にはどちらの表示もなく、廃止されたコマンドをテンキー 9 に割り当てることもしていません。
 
@@ -187,7 +187,7 @@ AC 34 では、オプション画面で、ダブルプレー時にテンキー 7
 
 ## ADD LN / ADD CN / ADD HCN / ADD ALL
 
-どのルールでも、Options ダイアログ の **Long notes** に **ADD LN (beatoraja)**、**ADD CN (beatoraja)**、**ADD HCN (beatoraja)**、**ADD ALL (beatoraja)** も表示します。いずれかを選んでいる間は **Long-note add rate (beatoraja)**（0〜1、既定 1）でノートごとの変換確率を設定します。beatoraja 0.8.9 の `LongNoteModifier` と同様に、通常ノートのレーンが譜面の次のタイムライン行で空いている場合、そのノートをその行で終わるロングノートに変えます。既存のロングノートは変えず、スクラッチも対象に含めます。ADD LN・ADD CN・ADD HCN は追加したノートをそれぞれのモードにし、ADD ALL はノートごとに LN・CN・HCN を抽選します。追加したノートは判定ルールのロングノートとして判定します。LR2 はすべてのロングノートを LN、???? はチャージノートとして判定するため、CN と HCN の区別が効くのは beatoraja ルールだけです。確率の抽選にはブラウザの乱数を使います。
+どのルールでも、Options ダイアログ の **Long notes** に **ADD LN (beatoraja)**、**ADD CN (beatoraja)**、**ADD HCN (beatoraja)**、**ADD ALL (beatoraja)** も表示します。いずれかを選んでいる間は **Long-note add rate (beatoraja)**（0〜1、既定 1）でノートごとの変換確率を設定します。beatoraja 0.8.9 の `LongNoteModifier` と同様に、通常ノートのレーンが譜面の次のタイムライン行で空いている場合、そのノートをその行で終わるロングノートに変えます。既存のロングノートは変えず、スクラッチも対象に含めます。ADD LN・ADD CN・ADD HCN は追加したノートをそれぞれのモードにし、ADD ALL はノートごとに LN・CN・HCN を抽選します。追加したノートは判定ルールのロングノートとして判定します。LR2 はすべてのロングノートを LN、DX Mode はチャージノートとして判定するため、CN と HCN の区別が効くのは beatoraja ルールだけです。確率の抽選にはブラウザの乱数を使います。
 
 リプレイには `play.longNoteModifier`、`play.longNoteRate` と、変換したノート数を示す `play.longNoteModifierChangeCount` を記録します。実効譜面のノートでは、生成した始点ごとに `generatedLongNote`、終点の時刻、モードを保持し、リプレイを開く際は再抽選せずにその配置を復元します。beatoraja スキンのロングノートモードボタン（353）は OFF・REMOVE・ADD LN・ADD CN・ADD HCN・ADD ALL を巡回します。LEGACY NOTE は beatoraja のモードではないため Options ダイアログ で選びます。Native スキンのプレイ設定パネルには変換方式と変換確率を表示します。記録の扱いは[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)のとおりです。
 
@@ -229,12 +229,12 @@ LR2 との違いは次のとおりで、いずれも小さなものです。
 
 どのルールでも、Options ダイアログ の **Gauge auto-shift** で **NONE**（既定）、**CONTINUE**、**SURVIVAL TO GROOVE**、**BEST CLEAR**、**SELECT TO UNDER** を選びます。**Lowest auto-shift gauge** は後の 2 つに適用します。切り替え方式と beatoraja のゲージ順は beatoraja 0.8.9 に由来します。LR2・AC・plugout（自身のオートシフトを持たない）では Be-Music の拡張として、下表のゲージ順に同じ方式を適用します。これにより、各ルールで共通の操作ができ、リプレイでも切り替えを再現できます（[#933](https://github.com/nulltask/be-music/issues/933)）。
 
-| ルール       | 単曲（緩い順）                                   | 段位コース                                  | EXPERT / NONSTOP コース                         |
-| ------------ | ------------------------------------------------ | ------------------------------------------- | ----------------------------------------------- |
-| beatoraja    | ASSIST EASY・EASY・NORMAL・HARD・EX-HARD・HAZARD | CLASS・EXCLASS・EXHARDCLASS                 | CLASS・EXCLASS・EXHARDCLASS                     |
-| LR2          | EASY・GROOVE・HARD・HAZARD（`DEATH`）            | GRADE・GRADE-HARD・GRADE-DEATH              | COURSE-EASY・COURSE・COURSE-HARD・COURSE-DEATH  |
-| AC（`????`） | ASSISTED EASY・EASY・NORMAL・HARD・EX-HARD       | CLASS・EXCLASS・EXHARDCLASS                 | CLASS・EXCLASS・EXHARDCLASS                     |
-| plugout      | EASY・NORMAL・HARD・HAZARD                       | GRADE-EASY・GRADE・GRADE-HARD・GRADE-HAZARD | COURSE-EASY・COURSE・COURSE-HARD・COURSE-HAZARD |
+| ルール          | 単曲（緩い順）                                   | 段位コース                                  | EXPERT / NONSTOP コース                         |
+| --------------- | ------------------------------------------------ | ------------------------------------------- | ----------------------------------------------- |
+| beatoraja       | ASSIST EASY・EASY・NORMAL・HARD・EX-HARD・HAZARD | CLASS・EXCLASS・EXHARDCLASS                 | CLASS・EXCLASS・EXHARDCLASS                     |
+| LR2             | EASY・GROOVE・HARD・HAZARD（`DEATH`）            | GRADE・GRADE-HARD・GRADE-DEATH              | COURSE-EASY・COURSE・COURSE-HARD・COURSE-DEATH  |
+| AC（`DX Mode`） | ASSISTED EASY・EASY・NORMAL・HARD・EX-HARD       | CLASS・EXCLASS・EXHARDCLASS                 | CLASS・EXCLASS・EXHARDCLASS                     |
+| plugout         | EASY・NORMAL・HARD・HAZARD                       | GRADE-EASY・GRADE・GRADE-HARD・GRADE-HAZARD | COURSE-EASY・COURSE・COURSE-HARD・COURSE-HAZARD |
 
 ```mermaid
 flowchart LR
@@ -360,16 +360,16 @@ beatoraja 0.8.9 の `ModeModifier` に従い、7KEY の譜面にだけ、レー�
 
 ## BATTLE・BATTLE AS・D-BATTLE
 
-Options ダイアログ の **Play options → Battle** は、どのルールでもすべてのモードを参照元ごとにまとめ、判定ルール自身の参照元を先頭に並べます。**BATTLE (LR2)**（2 人プレイ。???? ルールでは **2P PLAY (????)**）、**D-BATTLE (LR2)**、**SP TO DP (LR2)**、**BATTLE (beatoraja)**、**BATTLE AS (beatoraja)**、**BATTLE (????)** で、**COUPLE (LR2)** は LR2 ルールだけです。BATTLE は LR2 では 2 人プレイ、beatoraja と AC では 1 人用の複製を指すため、1 人用の複製は参照元を付けて（`beatoraja:BATTLE`・`____:BATTLE`、ADR 0019）どのルールでもその参照元の譜面を作ります。古いリプレイや設定にある参照元のない `BATTLE` は判定ルール自身のものです。選択肢が対応しないキーモードの譜面は変化しません。
+Options ダイアログ の **Play options → Battle** は、どのルールでもすべてのモードを参照元ごとにまとめ、判定ルール自身の参照元を先頭に並べます。**BATTLE (LR2)**（2 人プレイ。DX Mode ルールでは **2P PLAY (DX Mode)**）、**D-BATTLE (LR2)**、**SP TO DP (LR2)**、**BATTLE (beatoraja)**、**BATTLE AS (beatoraja)**、**BATTLE (DX Mode)** で、**COUPLE (LR2)** は LR2 ルールだけです。BATTLE は LR2 では 2 人プレイ、beatoraja と AC では 1 人用の複製を指すため、1 人用の複製は参照元を付けて（`beatoraja:BATTLE`・`dx:BATTLE`、ADR 0019）どのルールでもその参照元の譜面を作ります。古いリプレイや設定にある参照元のない `BATTLE` は判定ルール自身のものです。選択肢が対応しないキーモードの譜面は変化しません。
 
 | 選択肢             | ルール                | 元の譜面               | プレイ                                  |
 | ------------------ | --------------------- | ---------------------- | --------------------------------------- |
 | BATTLE (beatoraja) | どれでも              | 5 / 7 / 24KEY          | 1 人、両側に同じ譜面（10 / 14 / 48KEY） |
 | BATTLE AS          | どれでも（beatoraja） | 5 / 7 / 24KEY          | BATTLE と同じ、スクラッチは背景音       |
-| BATTLE (????)      | どれでも              | 7KEY                   | 1 人、両側に同じ譜面（14KEY）           |
+| BATTLE (DX Mode)   | どれでも              | 7KEY                   | 1 人、両側に同じ譜面（14KEY）           |
 | D-BATTLE           | どれでも（LR2）       | 5 / 7KEY               | 1 人、両側に同じ譜面（10 / 14KEY）      |
 | BATTLE (LR2)       | LR2、beatoraja        | 5 / 7KEY、10 / 14KEY   | 2 人（後述）                            |
-| 2P PLAY (????)     | ????                  | 5 / 7KEY               | 2 人（後述）                            |
+| 2P PLAY (DX Mode)  | DX Mode               | 5 / 7KEY               | 2 人（後述）                            |
 | SP TO DP           | どれでも（LR2）       | 5 / 7 / 9 / 10 / 14KEY | 1 人、変換後の譜面（前述）              |
 
 beatoraja の BATTLE（`doubleoption` 2）と AC の BATTLE は、地雷を含む SP 譜面を 2P 側へ複製します。複製はスクロール・ロングノート・地雷・EXTRA の変換の後、レーンのランダム配置の前に行い、各複製は 2P のチャンネルを持つ別のノートになります。**BATTLE AS**（`doubleoption` 3）はさらに、beatoraja の `AutoplayModifier` と同様に両側のスクラッチのノート（24KEY ではホイール）を背景音にします。LR2 の **D-BATTLE**（`battle` 2）は 1x・3x・5x のセルだけを複製するため、地雷は 1P 側に残ります。また、**D-BATTLE scratch (LR2)** が無効ならスクラッチのノートを背景音にします。このスイッチは、スクラッチを残す LR2 の隠しコマンド（`randSC`）の代わりです。LR2 では譜面を決定するときに、片側のボタン 12 と 13（おそらく START と SELECT）を同時に押します（[`Main.cpp` L1235-L1257](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/Main.cpp#L1235-L1257)）。スイッチは D-BATTLE を選んだ間だけ表示します。LR2 の同じコマンドはその側のレーンオプションでもスクラッチを動かしますが、Be-Music にはありません（[#1077](https://github.com/nulltask/be-music/issues/1077)）。複製した譜面に DP FLIP は適用しません。
@@ -380,7 +380,7 @@ beatoraja の BATTLE（`doubleoption` 2）と AC の BATTLE は、地雷を含�
 
 ## 2 人プレイの BATTLE と COUPLE
 
-LR2 と beatoraja のルールでは **Play options → Battle → BATTLE (LR2)**、???? ルールでは **2P PLAY (????)** を選びます。どちらも 2 人プレイ（`TWO-PLAYER`）で、LR2 の BATTLE（`battle` 1）と AC の 2 人プレイに当たります。beatoraja には独自の 2 人プレイがないため、beatoraja ルールでは LR2 の BATTLE で譜面を作り、各プレイヤーを beatoraja の判定幅とゲージで判定します。あわせて表示する **Gauge 2P** で、**Gauge** と同じ選択肢から 2P 側のプレイヤーのゲージを選びます。5KEY・7KEY の譜面では各プレイヤーに譜面の複製を渡します。LR2 は 1x・3x・5x のセルを（beatoraja ルールでも同じ）、AC は地雷を含む譜面全体を複製します。両プレイヤーが同じレーンオプションを選んだ場合、2P 側は 1P 側と同じ配置で遊びます。LR2 の作り方ではこのとき 1P 側の地雷も 2P 側へ写します（LR2 は配置後のレーンを地雷ごと写すため、[L27473-L27492](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27473-L27492)）。LR2 と beatoraja のルールの 10KEY・14KEY の譜面は COUPLE になり、各プレイヤーが譜面の片側をそのまま遊びます。コースでは 1 人でプレイします。
+LR2 と beatoraja のルールでは **Play options → Battle → BATTLE (LR2)**、DX Mode ルールでは **2P PLAY (DX Mode)** を選びます。どちらも 2 人プレイ（`TWO-PLAYER`）で、LR2 の BATTLE（`battle` 1）と AC の 2 人プレイに当たります。beatoraja には独自の 2 人プレイがないため、beatoraja ルールでは LR2 の BATTLE で譜面を作り、各プレイヤーを beatoraja の判定幅とゲージで判定します。あわせて表示する **Gauge 2P** で、**Gauge** と同じ選択肢から 2P 側のプレイヤーのゲージを選びます。5KEY・7KEY の譜面では各プレイヤーに譜面の複製を渡します。LR2 は 1x・3x・5x のセルを（beatoraja ルールでも同じ）、AC は地雷を含む譜面全体を複製します。両プレイヤーが同じレーンオプションを選んだ場合、2P 側は 1P 側と同じ配置で遊びます。LR2 の作り方ではこのとき 1P 側の地雷も 2P 側へ写します（LR2 は配置後のレーンを地雷ごと写すため、[L27473-L27492](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L27473-L27492)）。LR2 と beatoraja のルールの 10KEY・14KEY の譜面は COUPLE になり、各プレイヤーが譜面の片側をそのまま遊びます。コースでは 1 人でプレイします。
 
 各プレイヤーは自分の側とキーで判定し、判定数・コンボ・スコア・TOTAL・ゲージをそれぞれ持ちます。譜面とその時計、音声は共有します。KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面では、各プレイヤーが自分の値で分岐を採り、BGM とテンポは 1P の分岐に従います（[`#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional)）。両プレイヤーがノートを終えるか、両方がプレイを終了するゲージで失敗するとプレイを終えます（LR2 は両プレイヤーの失敗で停止します）。リプレイには `play.battleMode: "TWO-PLAYER"` と `play.gauge2P` を記録します。`results.native` が 1P、`results.secondPlayer` が 2P の結果で、空 POOR もそれぞれの値です。2 人プレイの結果は自己ベストに記録せず、Scoreboard にも送信しません。リプレイは保存します。
 

@@ -1,6 +1,8 @@
 // Which of the charts a rival passed the player on the player has seen, kept across visits: the latest passing the
 // Overtaken folder listed when it was last opened, per account and judge ruleset. Later ones are marked NEW.
 
+import { renameLegacyRuleset } from '@be-music/player-engine/ruleset';
+
 /** `localStorage` key of the latest passings seen. */
 export const OVERTAKEN_SEEN_STORAGE_KEY = 'be-music.overtaken-seen';
 
@@ -11,7 +13,14 @@ export function parseOvertakenSeen(raw: string | null | undefined): Map<string, 
   try {
     const value: unknown = JSON.parse(raw ?? '{}');
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return new Map();
-    return new Map(Object.entries(value).filter((seen): seen is [string, number] => Number.isFinite(seen[1])));
+    return new Map(
+      Object.entries(value)
+        .filter((seen): seen is [string, number] => Number.isFinite(seen[1]))
+        .map(([key, latest]) => {
+          const at = key.lastIndexOf(' ') + 1;
+          return [key.slice(0, at) + renameLegacyRuleset(key.slice(at)), latest];
+        }),
+    );
   } catch {
     return new Map();
   }

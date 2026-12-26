@@ -83,7 +83,7 @@ describe('checkReplayEligibility', () => {
       assistClass: 'light',
     });
     // That-Which-Must-Not-Be-Named's BATTLE saves no score data; beatoraja's is a light assist.
-    expect(checkReplayEligibility(replay({ battleMode: 'BATTLE', judgeRuleset: '____' }))).toMatchObject({
+    expect(checkReplayEligibility(replay({ battleMode: 'BATTLE', judgeRuleset: 'dx' }))).toMatchObject({
       eligible: true,
       assistClass: 'no-save',
       unranked: 'no-save',

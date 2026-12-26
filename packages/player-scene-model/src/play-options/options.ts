@@ -336,7 +336,7 @@ export interface PlayOptions {
    *
    * S-RANDOM and CONVERGE name a different algorithm in each source, so they carry it (`lr2:S-RANDOM`,
    * `beatoraja:CONVERGE`); a bare one runs the judge ruleset's own (ADR 0019). Older values `lr2:RANDOM`,
-   * `beatoraja:RANDOM`, `____:RANDOM` and `____:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM`.
+   * `beatoraja:RANDOM`, `dx:RANDOM` and `dx:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM`.
    */
   random1P: RandomMode;
   /** beatoraja H-RANDOM jack threshold in 16th-note BPM units (1..1000, default 120). */

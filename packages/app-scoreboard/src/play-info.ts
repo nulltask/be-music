@@ -1,4 +1,6 @@
+import { renameLegacyRuleset } from '@be-music/player-engine/ruleset';
 import { score } from './db/schema.ts';
+import { storedLaneOption } from './db/stored-ruleset.ts';
 
 /** What a score's info popover shows: how the play was made and which software recorded and sent it. */
 export interface PlayInfo {
@@ -62,10 +64,10 @@ export function rawToPlayInfo(row: RawPlayInfoRow): PlayInfo {
   return {
     scoreId: row.score_id,
     createdAt: Number(row.created_at),
-    playedRuleset: row.played_ruleset,
-    gauge: row.gauge,
+    playedRuleset: renameLegacyRuleset(row.played_ruleset),
+    gauge: renameLegacyRuleset(row.gauge),
     assistFlags: JSON.parse(row.assist_flags) as string[],
-    laneOption: row.lane_option,
+    laneOption: row.lane_option === null ? null : storedLaneOption(row.lane_option),
     bmd: Number(row.bmd) === 1,
     durationMs: row.duration_ms === null ? null : Number(row.duration_ms),
     verification: row.verification,

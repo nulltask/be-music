@@ -46,7 +46,7 @@ export function lampStyle(lamp: number): { label: string; color: string; meaning
 export const RULESET_LABELS: Readonly<Record<string, string>> = {
   lr2: 'LR2',
   beatoraja: 'beatoraja',
-  ____: '????',
+  dx: 'DX Mode',
   plugout: 'plugout',
 };
 

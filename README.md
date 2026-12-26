@@ -14,7 +14,7 @@ Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser
 
 ### One engine, several rule sets
 
-- LR2, beatoraja and That-Which-Must-Not-Be-Named judgment, gauges and scoring, switchable on one engine.
+- LR2, beatoraja and DX Mode judgment, gauges and scoring, switchable on one engine.
 - The play options of all three in one place; options that only transform the chart or the view work under every rule set.
 - Seek to any point during AUTO, replay or manual play, and two-player modes (BATTLE / COUPLE / 2P PLAY).
 

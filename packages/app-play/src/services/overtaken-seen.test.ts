@@ -34,6 +34,8 @@ describe('OvertakenSeen', () => {
 
 test('parseOvertakenSeen leaves out what is malformed', () => {
   expect([...parseOvertakenSeen('{"a lr2":1,"b lr2":"2"}')]).toEqual([['a lr2', 1]]);
+  // DX Mode's earlier id (ADR 0067).
+  expect([...parseOvertakenSeen('{"a ____":3}')]).toEqual([['a dx', 3]]);
   for (const raw of [null, '', '[]', 'x', '3']) expect(parseOvertakenSeen(raw).size).toBe(0);
   expect(OVERTAKEN_SEEN_STORAGE_KEY).toMatch(/^be-music\./);
 });

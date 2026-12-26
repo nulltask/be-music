@@ -403,6 +403,17 @@ describe('course replays', () => {
     expect(() => parseCourseReplay({ ...json, course: { ...json.course, release: 'no' } })).toThrow(/course.release/u);
   });
 
+  test("reads a run whose results name DX Mode's earlier id (ADR 0067)", async () => {
+    const played = await playStage([], { kind: 'grade' }, { gauge: 'DEATH', judgeRuleset: 'dx' } as const);
+    const log = createCourseReplay({ course: COURSE, stages: [{ played: true, replay: played }] });
+    log.results = { dx: simulateCourseReplay(log, { ruleset: 'dx' }) };
+    const text = serializeCourseReplay(log);
+    const earlier = text.replaceAll(/"dx(?=["/:])/g, '"____');
+    expect(earlier).toContain('"____/0"');
+    expect(parseCourseReplay(earlier)).toEqual(parseCourseReplay(text));
+    expect(Object.keys(parseCourseReplay(earlier).results ?? {})).toEqual(['dx']);
+  });
+
   test('resolveCourseReplayFilename names the file after the course and the time', () => {
     const log = createCourseReplay({
       course: { ...COURSE, name: 'Dan: 1/2 ' },

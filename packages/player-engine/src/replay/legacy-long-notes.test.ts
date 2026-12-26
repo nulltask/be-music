@@ -71,7 +71,7 @@ describe('replays from before a ruleset stopped changing long notes', () => {
     const table = Object.fromEntries(
       RULESET_IDS.map((ruleset) => [ruleset, ([1, 2, 3, 4] as const).map((mode) => legacyLongNoteMode(ruleset, mode))]),
     );
-    expect(table).toEqual({ lr2: [1, 1, 1, 1], beatoraja: [1, 2, 3, 4], ____: [2, 2, 3, 3], plugout: [2, 2, 3, 3] });
+    expect(table).toEqual({ lr2: [1, 1, 1, 1], beatoraja: [1, 2, 3, 4], dx: [2, 2, 3, 3], plugout: [2, 2, 3, 3] });
     for (const ruleset of RULESET_IDS) {
       for (const mode of [1, 2, 3, 4] as const) {
         const once = legacyLongNoteMode(ruleset, mode);
@@ -83,9 +83,9 @@ describe('replays from before a ruleset stopped changing long notes', () => {
   test.each([
     ['lr2', 2, 1],
     ['lr2', 3, 1],
-    ['____', 1, 2],
+    ['dx', 1, 2],
     ['plugout', 1, 2],
-    ['____', 4, 3],
+    ['dx', 4, 3],
   ] as const)('%s judges an old replay of mode %i as the mode %i it played', async (ruleset, recorded, played) => {
     const replay = await record(recorded);
     const before = structuredClone(replay);
@@ -111,7 +111,7 @@ describe('replays from before a ruleset stopped changing long notes', () => {
 
   test.each([
     ['lr2', 3, 1],
-    ['____', 1, 2],
+    ['dx', 1, 2],
   ] as const)('%s plays an old replay of mode %i back as it was', async (ruleset, recorded, played) => {
     const replay = await record(recorded, ruleset);
     const inputs: ReplayInputEvent[] = replay.inputs;
@@ -151,8 +151,8 @@ test('hasLegacyCourseLongNoteStructure reads the stages played and the facts of 
     });
     return RULESET_IDS.filter((ruleset) => hasLegacyCourseLongNoteStructure(log, ruleset));
   };
-  expect(changed(legacy(ln), plain)).toEqual(['____', 'plugout']);
-  expect(changed(legacy(plain), ln)).toEqual(['____', 'plugout']);
+  expect(changed(legacy(ln), plain)).toEqual(['dx', 'plugout']);
+  expect(changed(legacy(plain), ln)).toEqual(['dx', 'plugout']);
   expect(changed(legacy(plain), cn)).toEqual(['lr2']);
   expect(changed(legacy(plain), plain)).toEqual([]);
   expect(changed(ln, cn)).toEqual([]);

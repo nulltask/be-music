@@ -61,7 +61,7 @@ describe('ruleset/facts', () => {
     const tickOf = (ruleset: RulesetId) => resolveRuleset(facts(), ruleset).hcnTick;
     expect(tickOf('lr2')).toEqual(DEFAULT_LONG_NOTE_TICK);
     expect(tickOf('beatoraja')).toEqual(DEFAULT_LONG_NOTE_TICK);
-    expect(tickOf('____')).toEqual({ heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 });
+    expect(tickOf('dx')).toEqual({ heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 });
     expect(tickOf('plugout')).toEqual({ heldJudge: 0, heldRate: 1, releasedJudge: 5, releasedRate: 1 });
   });
 
@@ -69,7 +69,7 @@ describe('ruleset/facts', () => {
     const chart = facts();
     expect(resolveRuleset(chart, 'lr2', { selectedGauge: 'GROOVE' }).gauge.id).toBe('GROOVE');
     expect(resolveRuleset(chart, 'beatoraja', { selectedGauge: 'GROOVE' }).gauge.id).toBe('NORMAL');
-    expect(resolveRuleset(chart, '____', { selectedGauge: 'GROOVE' }).gauge.id).toBe('NORMAL');
+    expect(resolveRuleset(chart, 'dx', { selectedGauge: 'GROOVE' }).gauge.id).toBe('NORMAL');
     expect(resolveRuleset(chart, 'beatoraja', { selectedGauge: 'DEATH' }).gauge.id).toBe('HAZARD');
     // An explicit ruleset-scoped id wins over the mapping.
     expect(resolveRuleset(chart, 'beatoraja', { selectedGauge: 'GROOVE', gauge: 'EX-HARD' }).gauge.id).toBe('EX-HARD');
@@ -174,7 +174,7 @@ describe('effective TOTAL', () => {
   const lr2Default = resolveLR2DefaultTotal(100);
   const beatorajaDefault = resolveBeatorajaDefaultTotal(100);
   // plugout: LR2's curve without the ×0.8, truncated — 100 / 5 + 200 = 220.
-  const defaults = { lr2: lr2Default, beatoraja: beatorajaDefault, ____: lr2Default, plugout: 220 } as const;
+  const defaults = { lr2: lr2Default, beatoraja: beatorajaDefault, dx: lr2Default, plugout: 220 } as const;
 
   test('the default formulas give the expected values for 100 notes', () => {
     expect(lr2Default).toBeCloseTo(176, 9);
@@ -193,7 +193,7 @@ describe('effective TOTAL', () => {
     expect(resolveRuleset(facts({ total: 179.68 }), 'beatoraja').effectiveTotal).toBe(179.68);
   });
 
-  for (const id of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const id of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     describe(id, () => {
       test('BMS #TOTAL is an absolute TOTAL', () => {
         expect(resolveRuleset(facts({ total: 300 }), id).effectiveTotal).toBe(300);
@@ -271,7 +271,7 @@ describe('ruleset chart-facts adapters agree', () => {
 
     expect(fromChart).toEqual(fromReplay);
     // …and therefore resolve identical rulesets.
-    for (const id of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const id of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       expect(resolveRuleset(fromChart, id).noteCount).toBe(resolveRuleset(fromReplay, id).noteCount);
       expect(resolveRuleset(fromChart, id).effectiveTotal).toBe(resolveRuleset(fromReplay, id).effectiveTotal);
     }
@@ -300,7 +300,7 @@ describe('ruleset chart-facts adapters agree', () => {
     };
     const fromReplay = rulesetChartFactsFromReplay(replay);
     expect(fromChart).toEqual(fromReplay);
-    for (const id of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const id of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       const live = resolveRuleset(fromChart, id).effectiveTotal;
       expect(resolveRuleset(fromReplay, id).effectiveTotal).toBe(live);
       // 150 % of the ruleset's default for one note, never an absolute TOTAL 150.
@@ -352,7 +352,7 @@ describe('LR2 and beatoraja TOTAL counts charge tails', () => {
 test('keeps EX-HARD source tables distinct from HAZARD and rejects a new LR2 EX-HARD pick', () => {
   const chart = facts();
   const beatoraja = resolveRuleset(chart, 'beatoraja', { selectedGauge: 'EX-HARD' }).gauge;
-  const ac = resolveRuleset(chart, '____', { selectedGauge: 'EX-HARD' }).gauge;
+  const ac = resolveRuleset(chart, 'dx', { selectedGauge: 'EX-HARD' }).gauge;
   expect(beatoraja.id).toBe('EX-HARD');
   expect(ac.id).toBe('EX-HARD');
   expect(beatoraja.survival).toBe(true);
@@ -368,18 +368,18 @@ test('keeps EX-HARD source tables distinct from HAZARD and rejects a new LR2 EX-
 test('refuses a bare DEATH under That-Which-Must-Not-Be-Named outside a course, as LR2 refuses EX-HARD', () => {
   const chart = facts();
   for (const selectedGauge of ['DEATH', 'DEATH-CORRECTED'] as const) {
-    expect(() => resolveRuleset(chart, '____', { selectedGauge })).toThrow(new RegExp(`no ${selectedGauge} gauge`));
+    expect(() => resolveRuleset(chart, 'dx', { selectedGauge })).toThrow(new RegExp(`no ${selectedGauge} gauge`));
   }
   // Another source's DEATH keeps its source's gauge, and a course stage plays DEATH on the course gauges.
-  expect(resolveRuleset(chart, '____', { selectedGauge: 'lr2:DEATH' }).gauge.id).toBe('DEATH');
-  expect(resolveRuleset(chart, '____', { selectedGauge: 'DEATH', course: { kind: 'grade' } }).gauge.id).toBe(
+  expect(resolveRuleset(chart, 'dx', { selectedGauge: 'lr2:DEATH' }).gauge.id).toBe('DEATH');
+  expect(resolveRuleset(chart, 'dx', { selectedGauge: 'DEATH', course: { kind: 'grade' } }).gauge.id).toBe(
     'EXHARDCLASS',
   );
 });
 
 test('uses each source ASSIST EASY border and damage without changing input assists', () => {
   const beatoraja = resolveRuleset(facts(), 'beatoraja', { selectedGauge: 'ASSIST-EASY' }).gauge;
-  const ac = resolveRuleset(facts(), '____', { selectedGauge: 'ASSIST-EASY' }).gauge;
+  const ac = resolveRuleset(facts(), 'dx', { selectedGauge: 'ASSIST-EASY' }).gauge;
   expect(beatoraja).toMatchObject({ id: 'ASSIST-EASY', initial: 20, border: 60, survival: false });
   expect(beatoraja.values.slice(3)).toEqual([-1.5, -3, -0.5]);
   expect(ac).toMatchObject({ id: 'ASSISTED-EASY', initial: 22, border: 60, survival: false });

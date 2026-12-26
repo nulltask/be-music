@@ -1,6 +1,6 @@
 import type { RandomDraw } from '@be-music/chart-model';
 import type { ReplayRecorderInfo, ReplayRulesetResult } from './format.ts';
-import { isRulesetId, RULESET_IDS } from '../ruleset/definitions.ts';
+import { isRulesetId, renameLegacyRuleset, RULESET_IDS } from '../ruleset/definitions.ts';
 import { resolveGaugeShiftLadder } from '../ruleset/gauge-shift.ts';
 
 /** Structural problem in a serialized replay (or course replay), with the field path in the message. */
@@ -9,6 +9,11 @@ export class ReplayParseError extends Error {
     super(message);
     this.name = 'ReplayParseError';
   }
+}
+
+/** A stored value with an earlier ruleset id read as today's (`renameLegacyRuleset`); any other value as it is. */
+export function currentRulesetValue(value: unknown): unknown {
+  return typeof value === 'string' ? renameLegacyRuleset(value) : value;
 }
 
 const RECORDER_KEYS = ['name', 'version', 'build', 'engine', 'platform'] as const;
@@ -32,7 +37,7 @@ export function parseResults(
     const judge = expectRecord(record.judge, `${prefix}.${key}.judge`);
     const gauge = expectRecord(record.gauge, `${prefix}.${key}.gauge`);
     const result: ReplayRulesetResult = {
-      ruleset: expectString(record.ruleset, `${prefix}.${key}.ruleset`),
+      ruleset: renameLegacyRuleset(expectString(record.ruleset, `${prefix}.${key}.ruleset`)),
       judge: {
         pgreat: expectFiniteNumber(judge.pgreat, `${prefix}.${key}.judge.pgreat`),
         great: expectFiniteNumber(judge.great, `${prefix}.${key}.judge.great`),
@@ -67,9 +72,10 @@ export function parseResults(
       result.gauge.values = parseGaugeValues(gauge.values, `${prefix}.${key}.gauge.values`);
     if (gauge.failedMidPlay !== undefined) result.gauge.failedMidPlay = gauge.failedMidPlay === true;
     if (gauge.source !== undefined) {
-      if (!isRulesetId(gauge.source))
-        throw new ReplayParseError(`${prefix}.${key}.gauge.source: expected lr2, beatoraja or ____`);
-      result.gauge.source = gauge.source;
+      const source = currentRulesetValue(gauge.source);
+      if (!isRulesetId(source))
+        throw new ReplayParseError(`${prefix}.${key}.gauge.source: expected lr2, beatoraja or dx`);
+      result.gauge.source = source;
     }
     const score = optionalFiniteNumber(record.score, `${prefix}.${key}.score`);
     if (score !== undefined) result.score = score;
@@ -82,7 +88,7 @@ export function parseResults(
         maxCombo: expectFiniteNumber(course.maxCombo, `${prefix}.${key}.course.maxCombo`),
       };
     }
-    parsed[key] = result;
+    parsed[renameLegacyRuleset(key)] = result;
   }
   return parsed;
 }

@@ -118,8 +118,8 @@
         "djLevel": "D",
         "gauge": {"type":"NORMAL","final":88,"cleared":true}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":3,"great":0,"good":1,"bad":1,"poor":1,"emptyPoor":0},
         "fast": 0,
         "slow": 1,

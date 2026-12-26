@@ -9,6 +9,7 @@ import {
   resolveScratchAngle,
   resolveDifficultyName,
   formatPacemakerLabel,
+  formatRulesetLabel,
   resolveScorePace,
   resolveSongInfoLayers,
   resolveStageLabel,
@@ -353,9 +354,8 @@ function drawControls(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime:
     color: ACCENT,
     maxWidth: rect.w / 2 - 8,
   });
-  const ruleset = runtime.rulesetLabel?.toUpperCase();
-  if (ruleset) {
-    text(ctx, ruleset, rect.x + rect.w - 8, y, {
+  if (runtime.rulesetLabel) {
+    text(ctx, formatRulesetLabel(runtime.rulesetLabel), rect.x + rect.w - 8, y, {
       size: 9,
       weight: 700,
       color: MUTED,

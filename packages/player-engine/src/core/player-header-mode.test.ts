@@ -15,7 +15,7 @@ test('header interpretation is opt-in and explicit selections remain authoritati
   expect(resolveEffectiveBattleMode('AUTO', 'lr2', '7', false, 4)).toBe('TWO-PLAYER');
   for (const player of [undefined, 1, 3, 9])
     expect(resolveEffectiveBattleMode('AUTO', 'lr2', '7', false, player)).toBe('OFF');
-  for (const ruleset of ['beatoraja', '____'] as const)
+  for (const ruleset of ['beatoraja', 'dx'] as const)
     expect(resolveEffectiveBattleMode('AUTO', ruleset, '14', false, 2)).toBe('OFF');
   for (const variant of ['9', '24', '48', 'generic-9'] as const)
     expect(resolveEffectiveBattleMode('AUTO', 'lr2', variant, false, 2)).toBe('OFF');

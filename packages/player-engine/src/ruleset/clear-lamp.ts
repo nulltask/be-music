@@ -97,7 +97,7 @@ export function betterClearLamp(current: ClearLamp, candidate: ClearLamp): Clear
 export function topClearLamp(ruleset: string | undefined): ClearLamp {
   // plugout's lamps end at PERFECT (0x43a7d0).
   if (ruleset === 'plugout') return 'PERFECT';
-  return ruleset === 'lr2' || ruleset === '____' ? 'FULL_COMBO' : 'MAX';
+  return ruleset === 'lr2' || ruleset === 'dx' ? 'FULL_COMBO' : 'MAX';
 }
 
 /**
@@ -225,7 +225,7 @@ export function isFullCombo(score: {
 
 /** What the clear lamp of a single play is read from. */
 export interface PlayClearLampFacts {
-  /** The judge ruleset the play ran under (`lr2`, `beatoraja`, `____`); an unknown or missing value uses the shared defaults. */
+  /** The judge ruleset the play ran under (`lr2`, `beatoraja`, `dx`); an unknown or missing value uses the shared defaults. */
   ruleset?: string;
   /** The ruleset's verdict on the gauge the play ended on. */
   cleared: boolean;
@@ -291,7 +291,7 @@ export interface CourseClearLampFacts {
  */
 export function resolveCourseClearLamp(run: CourseClearLampFacts): ClearLamp {
   const known =
-    run.ruleset === 'lr2' || run.ruleset === 'beatoraja' || run.ruleset === '____' || run.ruleset === 'plugout';
+    run.ruleset === 'lr2' || run.ruleset === 'beatoraja' || run.ruleset === 'dx' || run.ruleset === 'plugout';
   return finishClearLamp({
     top: known ? topClearLamp(run.ruleset) : 'FULL_COMBO',
     cleared: run.cleared,

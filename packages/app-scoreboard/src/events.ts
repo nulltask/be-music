@@ -1,8 +1,10 @@
+import { renameLegacyRuleset } from '@be-music/player-engine/ruleset';
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
 import { chart, event, eventChart, eventEntry, profile, user } from './db/schema.ts';
-import { isRuleset, type RulesetId } from './rulesets.ts';
+import { storedRuleset } from './db/stored-ruleset.ts';
+import { readRuleset, type RulesetId } from './rulesets.ts';
 
 /** The limits of an event (docs/scoreboard.md section 9.1). */
 export const EVENT_LIMITS = {
@@ -117,7 +119,8 @@ export function normalizeEventInput(
   if (title.length === 0 || title.length > EVENT_LIMITS.titleLength) return { ok: false, error: 'invalid-event-title' };
   const description = (input.description ?? '').trim();
   if (description.length > EVENT_LIMITS.descriptionLength) return { ok: false, error: 'invalid-event-description' };
-  if (!isRuleset(input.ruleset)) return { ok: false, error: 'invalid-event-ruleset' };
+  const ruleset = readRuleset(input.ruleset);
+  if (ruleset === undefined) return { ok: false, error: 'invalid-event-ruleset' };
   const { startsAt, endsAt } = input;
   if (
     !Number.isSafeInteger(startsAt) ||
@@ -134,7 +137,7 @@ export function normalizeEventInput(
   if (chartFingerprints.length === 0 || chartFingerprints.length > EVENT_LIMITS.charts) {
     return { ok: false, error: 'invalid-event-charts' };
   }
-  return { ok: true, event: { title, description, ruleset: input.ruleset, startsAt, endsAt, chartFingerprints } };
+  return { ok: true, event: { title, description, ruleset, startsAt, endsAt, chartFingerprints } };
 }
 
 export type EventCreation =
@@ -182,7 +185,7 @@ export async function createEvent(
         ownerUserId,
         fields.title,
         fields.description,
-        fields.ruleset,
+        storedRuleset(fields.ruleset),
         fields.startsAt,
         fields.endsAt,
         options.now,
@@ -266,7 +269,7 @@ function toSummary(row: {
     id: row.id,
     title: row.title,
     description: row.description,
-    ruleset: row.ruleset as RulesetId,
+    ruleset: renameLegacyRuleset(row.ruleset) as RulesetId,
     startsAt: row.startsAt.getTime(),
     endsAt: row.endsAt.getTime(),
     owner: { handle: row.ownerHandle, displayName: row.ownerName },
@@ -355,7 +358,7 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
       join score s on s.user_id = en.user_id and s.chart_fingerprint = ec.chart_fingerprint
         and s.hidden = 0 and s.unranked is null and s.assisted = 0
         and s.created_at >= ${summary.startsAt} and s.created_at < ${summary.endsAt}
-      join score_result r on r.score_id = s.id and r.ruleset = ${summary.ruleset} and r.outcome is null
+      join score_result r on r.score_id = s.id and r.ruleset = ${storedRuleset(summary.ruleset)} and r.outcome is null
       where en.event_id = ${eventId}
       group by en.user_id, ec.position`),
   ]);

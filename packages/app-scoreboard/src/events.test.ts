@@ -48,6 +48,10 @@ describe('normalizeEventInput', () => {
     });
   });
 
+  test("takes DX Mode's earlier id", () => {
+    expect(normalizeEventInput({ ...input, ruleset: '____' }, NOW)).toMatchObject({ event: { ruleset: 'dx' } });
+  });
+
   test('refuses what an event cannot be', () => {
     const error = (change: Partial<typeof input> & { description?: string }) => {
       const result = normalizeEventInput({ ...input, ...change }, NOW);

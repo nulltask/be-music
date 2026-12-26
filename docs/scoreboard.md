@@ -11,7 +11,7 @@ beatoraja skin's IR ops).
 
 ## 1. Scope
 
-The service verifies chart and course replays and stores results and personal bests under `lr2`, `beatoraja` and `____`. Be-Music Fingerprints identify charts. Public pages show scores, charts, courses and players, with share images for scores.
+The service verifies chart and course replays and stores results and personal bests under `lr2`, `beatoraja` and `dx`. Be-Music Fingerprints identify charts. Public pages show scores, charts, courses and players, with share images for scores.
 
 The protocol does not guarantee human input. The service does not distribute chart or audio assets.
 
@@ -34,6 +34,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
   `devel` (docs/services.md section 2).
 - **Migrations run before the deploy**, so every migration must work with the code that is still running
   (expand → switch → contract). D1 has no rollback.
+- **DX Mode is `____` in the database**, the id it had before [ADR 0067](./adr/0067-dx-mode-ruleset.md). The ruleset columns translate it to `dx`; hand-written SQL binds `storedRuleset(id)` (`src/db/stored-ruleset.ts`).
 - **Previews must never reach production data.** The preview Workers bind the preview Scoreboard, and the
   Scoreboard Workers keep their Preview URLs off.
 - **Secrets** (`BETTER_AUTH_SECRET`, OAuth client secrets) are set per environment. Their values live in 1Password; the
@@ -58,7 +59,7 @@ Accounts supports guests, passkeys and configured Discord/Google providers. Sign
 
 The [Be-Music Fingerprint](./fingerprint-spec.md) `chartFingerprint` identifies the chart across all branches and keys its ranking. `playFingerprint` identifies the selected outcome. Chart-file SHA-256 and MD5 values are stored as aliases.
 
-`bmfp0` and the result revisions `lr2/0`, `beatoraja/0` and `____/0` are development definitions. They may change incompatibly, and beta rankings may be reset.
+`bmfp0` and the result revisions `lr2/0`, `beatoraja/0` and `dx/0` are development definitions. They may change incompatibly, and beta rankings may be reset.
 
 ## 5. Score submission
 
@@ -134,7 +135,7 @@ A match does not prove reuse. It leaves the API response, verification level, pe
 
 A manual play that seeks is practice (`PlayResult.practice`). Its first seek discards the replay recorder, and beatoraja PRACTICE records none, so neither has a replay to send: the web app skips best-record writes, Scoreboard submission and replay auto-save for that result, even if a host supplies replay data alongside it. Seeking a course stage or NONSTOP run also excludes the entire course and every later stage; course results remain available without a replay. Sending practice plays needs their range in the replay, and is left to a later change.
 
-- **Three rulesets.** Every play is re-simulated under `lr2`, `beatoraja` and `____`, and appears in all
+- **Three rulesets.** Every play is re-simulated under `lr2`, `beatoraja` and `dx`, and appears in all
   three rankings. A play under another ruleset of the engine (`plugout`) is accepted and ranked under these three;
   results and bests stored while `plugout` was ranked stay in D1, and the API and the pages leave them out. The ruleset the player actually played (`play.judgeRuleset`) is stored and shown as a mark, and a ranking
   can be filtered to "played under this ruleset" only.
@@ -153,7 +154,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
 - **Assists** are classified by their option's source (`classifyReplayAssists`, [Assist and record policy](./play-options.md#assist-and-record-policy)) and stored with their flags.
   A `light` or `assist` play is ranked separately from unassisted plays. Under each ruleset its lamp is limited by
   that ruleset's rule: EASY at most under `lr2`, LIGHT ASSIST EASY or ASSIST EASY under `beatoraja`, ASSIST EASY under
-  `____`. A `no-save` play (BATTLE under `____` rules, beatoraja PRACTICE) is stored unranked as `no-save`. Lamps are
+  `dx`. A `no-save` play (BATTLE under `dx` rules, beatoraja PRACTICE) is stored unranked as `no-save`. Lamps are
   stored by their append-only rank (LIGHT ASSIST EASY is 10) and ordered by the lamp order, not the number.
 - **Unranked plays** are stored, simulated under every ruleset and answered with their figures (rank and players 0,
   `unranked` naming why), but they move no personal best and stay out of the rankings, the figures and every list;
@@ -170,7 +171,7 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   format row in the play's details (`score.bmd`). The client reports the mark; the server cannot check it, since the
   chart fingerprint leaves the keysounds out.
 - **Lamps and BP per ruleset** follow each game: under `lr2` a DEATH clear is a NORMAL clear (LR2body.exe `CheckClear`);
-  beatoraja gives HAZARD the FULL COMBO lamp when the gauge determines the lamp. That-Which-Must-Not-Be-Named has no DEATH outside a course: a play is refused, and a replay with a bare DEATH is not re-judged under it. New submissions use the updated beatoraja lamp and previously stored results retain their lamp. Every ruleset counts empty POORs in BP, LR2 included. BP also counts the notes a play never judged because it failed or was given up mid-way, as both games count them.
+  beatoraja gives HAZARD the FULL COMBO lamp when the gauge determines the lamp. DX Mode has no DEATH outside a course: a play is refused, and a replay with a bare DEATH is not re-judged under it. New submissions use the updated beatoraja lamp and previously stored results retain their lamp. Every ruleset counts empty POORs in BP, LR2 included. BP also counts the notes a play never judged because it failed or was given up mid-way, as both games count them.
   The lamp and BP come from the rules every client uses (`resolveRulesetResultLamp` and `resolveRulesetResultMissCount` in `@be-music/player-engine/replay`, `resolveClearLamp` and `resolveMissCount` in `@be-music/player-engine/ruleset`): a full combo needs every note judged GOOD or better, so a chart without notes takes its gauge's lamp. Lamps are stored as their rank (`clearLampRank`): 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 NORMAL, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX.
 - **Personal bests, beatoraja style**: the best EX score, the best clear lamp and the fewest misses are kept separately,
   each pointing at the score that set it, so each best identifies its score and replay. Misses count for every
@@ -207,7 +208,7 @@ with its own rankings per ruleset, and never as single-chart plays.
   be here, not a reason to refuse it. The stages must be judged under one ruleset, play under the course's constraints
   (its gauge set and judge constraint, and a lane option the course allows), and carry in exactly what the previous
   stage left once re-simulated (gauge, course combo and course max combo; the first stage carries in nothing). The run
-  is re-simulated under `lr2`, `beatoraja` and `____` with `simulateCourseReplay`; the client's cached results are
+  is re-simulated under `lr2`, `beatoraja` and `dx` with `simulateCourseReplay`; the client's cached results are
   ignored.
 - **Unreached stages.** Their notes count as BP, so their note counts must not be the client's word. Every unreached
   stage's chart is required (`stage-chart-required`), must hash to the chart fingerprint the log names for the stage
@@ -281,7 +282,7 @@ sequenceDiagram
     end
     A->>A: simulateCourseReplay under the played ruleset
     A->>A: constraints, carry-in, failed vs given up
-    A->>A: simulateCourseReplay under lr2, beatoraja, ____
+    A->>A: simulateCourseReplay under lr2, beatoraja, dx
     A->>R: PUT course replay, new chart documents
     A->>D: batch: charts, course, course score + results, course bests
     A-->>C: 201 { courseScoreId, courseFingerprint, results, ranks }
@@ -458,7 +459,7 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
   stage under the display ruleset (judgments, BP, the gauge each stage handed on, the stages never reached), with its
   replay and, for its player, the switch that hides it. The top page lists the latest course runs below the plays.
 
-Every page shows its figures under one **display ruleset** (LR2, beatoraja or That-Which-Must-Not-Be-Named), chosen in the header and kept in a
+Every page shows its figures under one **display ruleset** (LR2, beatoraja or DX Mode), chosen in the header and kept in a
 cookie; a play's own ruleset is shown alongside as "played with". The switch is its own URL
 (`/ruleset/:id?next=…`, which only returns to Scoreboard pages), so page URLs stay shareable without
 changing the setting of whoever opens them. Since a page depends on that cookie, pages are `Cache-Control: private,

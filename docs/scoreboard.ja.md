@@ -11,7 +11,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
 
 ## 1. 対象
 
-譜面とコースのリプレイを検証し、`lr2`、`beatoraja`、`____` ごとに結果と自己ベストを保存します。譜面は Be-Music Fingerprint で識別します。スコア、譜面、コース、プレイヤーの公開ページとスコア共有画像を配信します。
+譜面とコースのリプレイを検証し、`lr2`、`beatoraja`、`dx` ごとに結果と自己ベストを保存します。譜面は Be-Music Fingerprint で識別します。スコア、譜面、コース、プレイヤーの公開ページとスコア共有画像を配信します。
 
 入力が人間によるものかは保証しません。譜面や音声素材は配信しません。
 
@@ -35,6 +35,7 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   します（docs/services.ja.md 2 章）。
 - **マイグレーションはデプロイより先に実行する**ので、どのマイグレーションも動いている旧コードと両立させます
   （追加 → 切り替え → 削除）。D1 にはロールバックがありません。
+- **DX Mode はデータベースでは `____` と書く。** [ADR 0067](./adr/0067-dx-mode-ruleset.ja.md) より前の ID です。ルールセットの列が `dx` に変換します。手書きの SQL には `storedRuleset(id)` を渡します（`src/db/stored-ruleset.ts`）。
 - **プレビューを本番データに触れさせない。** プレビューの Worker は preview の Scoreboard につなぎ、Scoreboard の Worker 自身のプレビュー URL は無効にします。
 - **secrets**（`BETTER_AUTH_SECRET`、OAuth のクライアントシークレット）は環境ごとに設定します。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
 - **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、`cf` は Cloudflare Vite プラグイン
@@ -57,7 +58,7 @@ Accounts はゲスト、パスキー、設定済みの Discord / Google を提�
 
 [Be-Music Fingerprint](./fingerprint-spec.ja.md) の `chartFingerprint` は全分岐を含む譜面を識別し、ランキングのキーになります。`playFingerprint` は実際に選ばれた分岐を識別します。譜面ファイルの SHA-256 と MD5 は別名として保存します。
 
-`bmfp0` と `lr2/0`、`beatoraja/0`、`____/0` は開発中の定義です。互換性を壊す変更がありえ、ベータ版のランキングはリセットされる場合があります。
+`bmfp0` と `lr2/0`、`beatoraja/0`、`dx/0` は開発中の定義です。互換性を壊す変更がありえ、ベータ版のランキングはリセットされる場合があります。
 
 ## 5. スコアの送信
 
@@ -134,7 +135,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 
 手動プレイでシークすると練習扱い（`PlayResult.practice`）になります。最初のシークでリプレイの記録を破棄し、beatoraja の PRACTICE もリプレイを記録しないので、どちらも送るリプレイがありません。ホストがリプレイデータも渡した場合を含め、Web アプリはその結果のベスト記録更新・Scoreboard 送信・リプレイ自動保存を行いません。コースのステージや NONSTOP でシークすると、コース全体と後続ステージも対象外になります。リプレイがなくてもコース結果は表示できます。練習のプレイを送るには練習範囲をリプレイに記録する必要があり、後の変更に回します。
 
-- **3 つのルールセット。** すべてのプレイを `lr2`、`beatoraja`、`____` で計算し直し、3 つのランキングすべてに
+- **3 つのルールセット。** すべてのプレイを `lr2`、`beatoraja`、`dx` で計算し直し、3 つのランキングすべてに
   載せます。エンジンのほかのルールセット（`plugout`）でのプレイも受け付け、この 3 つでランキングします。`plugout` を
   ランキングしていた間に保存した結果と自己ベストは D1 に残し、API とページでは除きます。実際にプレイしたルールセット（`play.judgeRuleset`）を保存して印として表示し、「このルールセットで
   プレイしたもの」だけに絞り込めるようにします。
@@ -153,8 +154,8 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   `HAZARD`、など）。
 - **アシスト**はオプションの参照元で区分し（`classifyReplayAssists`、[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)）、フラグを付けて保存します。
   `light` と `assist` のプレイはアシストなしのプレイとは別に順位付けします。各ルールセットでは、そのルールの規則で
-  ランプを制限します（`lr2` は EASY まで、`beatoraja` は LIGHT ASSIST EASY か ASSIST EASY、`____` は ASSIST EASY）。
-  `no-save` のプレイ（`____` ルールの BATTLE、beatoraja の PRACTICE）は `no-save` としてランキング対象外で保存します。
+  ランプを制限します（`lr2` は EASY まで、`beatoraja` は LIGHT ASSIST EASY か ASSIST EASY、`dx` は ASSIST EASY）。
+  `no-save` のプレイ（`dx` ルールの BATTLE、beatoraja の PRACTICE）は `no-save` としてランキング対象外で保存します。
   ランプは追加専用の番号で保存し（LIGHT ASSIST EASY は 10）、番号ではなくランプの順序で比べます。
 - **ランキング対象外のプレイ**は保存し、すべてのルールセットで計算し直して数値を返します（順位とプレイヤー数は 0、
   理由は `unranked`）。ただし自己ベストは動かさず、ランキング・集計・すべてのリストから外れます。プレイのページは
@@ -170,7 +171,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   プレイの詳細には譜面の形式の行を表示します（`score.bmd`）。この印はクライアントの申告です。譜面の
   フィンガープリントはキー音を含まないので、サーバーでは確かめられません。
 - **ランプと BP はルールセットごとに各ゲームに従います**: `lr2` では DEATH でのクリアは NORMAL です（LR2body.exe の
-  `CheckClear`）。beatoraja では、ゲージからランプを決める場合に HAZARD は FULL COMBO になります。名前を言ってはいけないあのゲームにはコースの外の DEATH がありません。そのプレイは拒否し、出所のない DEATH のリプレイはこのルールセットで再判定しません。新規送信には更新後の beatoraja のランプを適用し、保存済み結果のランプは維持します。BP には LR2 も含めどのルールセットでも
+  `CheckClear`）。beatoraja では、ゲージからランプを決める場合に HAZARD は FULL COMBO になります。DX Mode にはコースの外の DEATH がありません。そのプレイは拒否し、出所のない DEATH のリプレイはこのルールセットで再判定しません。新規送信には更新後の beatoraja のランプを適用し、保存済み結果のランプは維持します。BP には LR2 も含めどのルールセットでも
   空 POOR を数えます。この規則より前に保存された `lr2` の結果は、マイグレーション `0012` で書き直しました。BP には、途中で落ちたり ESC で投げたりして判定されなかったノートも両ゲームと同じく数えます（#584）。この規則より前に保存された BP はそのままです。
   ランプと BP はどのクライアントとも同じ規則で決めます（`@be-music/player-engine/replay` の `resolveRulesetResultLamp` と `resolveRulesetResultMissCount`、`@be-music/player-engine/ruleset` の `resolveClearLamp` と `resolveMissCount`）。フルコンボにはすべてのノートが GOOD 以上である必要があるので、ノートのない譜面はゲージのランプになります。ランプはその順位（`clearLampRank`）で保存します。1 FAILED、2 ASSIST EASY、3 EASY、4 NORMAL、5 HARD、6 EX HARD、7 FULL COMBO、8 PERFECT、9 MAX です。
 - **自己ベストは beatoraja 方式**: EX スコア、クリアランプ、ミス数のベストを別々に持ち、それぞれ達成したスコアを
@@ -207,7 +208,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   理由にはなりません。ステージはすべて同じルールセットで判定され、コースの制約（ゲージ表、判定の制約、コースが許す
   レーンオプション）に従い、前のステージを計算し直して残った状態（ゲージ、コースのコンボ、コースの最大コンボ。最初の
   ステージは何も引き継がない）をそのまま引き継いでいる必要があります。プレイは `simulateCourseReplay` で `lr2`、
-  `beatoraja`、`____` の下で計算し直し、クライアントがキャッシュした結果は使いません。
+  `beatoraja`、`dx` の下で計算し直し、クライアントがキャッシュした結果は使いません。
 - **到達しなかったステージ。** そのノートは BP に数えるので、ノート数をクライアントの申告に任せません。到達しなかった
   ステージの譜面は必須で（`stage-chart-required`）、ログがそのステージに記録した譜面フィンガープリントになる必要が
   あり（`stage-chart-fingerprint-mismatch`。これがコースのキーにもなる）、クライアント自身が使う
@@ -282,7 +283,7 @@ sequenceDiagram
     end
     A->>A: プレイしたルールセットで simulateCourseReplay
     A->>A: 制約、引き継ぎ、落ちたか投げたか
-    A->>A: lr2、beatoraja、____ で simulateCourseReplay
+    A->>A: lr2、beatoraja、dx で simulateCourseReplay
     A->>R: PUT コースのリプレイ、新しい譜面ドキュメント
     A->>D: batch: 譜面、コース、コースのスコアと結果、コースのベスト
     A-->>C: 201 { courseScoreId, courseFingerprint, results, ranks }
@@ -434,7 +435,7 @@ Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/servi
 - `/courses/:courseFp` — コースのランキング（各プレイヤーのベスト EX スコア、ランプ、BP、トロフィー。アシストありのプレイ、ゲスト、ライバルは譜面のページと同じスイッチで切り替え）、譜面のページへリンクしたステージ、プレイ数とランプの分布、詳細（種類、制約）。アカウントを持つプレイヤーが誰も遊んでいないコースは検索エンジンに載せません
 - `/course-scores/:id` — コースのプレイをすべてのルールセットで（到達したステージ数、トロフィー）、表示ルールセットでステージごとに（判定、BP、各ステージが引き継いだゲージ、到達しなかったステージ）表示し、リプレイと、本人には非表示にするスイッチを付けます。トップページはプレイの下に最新のコースのプレイを並べます
 
-どのページも、ヘッダーで選んで Cookie に保存する 1 つの**表示ルールセット**（LR2、beatoraja、名前を言ってはいけないあのゲーム）で値を表示し、
+どのページも、ヘッダーで選んで Cookie に保存する 1 つの**表示ルールセット**（LR2、beatoraja、DX Mode）で値を表示し、
 プレイ自体のルールセットは「played with」として併記します。切り替えは専用の URL（`/ruleset/:id?next=…`。
 戻り先は Scoreboard のページに限る）で行うので、ページの URL を共有しても、開いた人の設定は変わりません。ページが
 Cookie に依存するので、`Cache-Control: private, max-age=0` を返します。譜面のページには、既知のファイルごとに、BMS Search 自身が使う形式で他のサイトへのリンクを置きます。ファイルの

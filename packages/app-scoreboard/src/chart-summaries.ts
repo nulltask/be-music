@@ -1,6 +1,7 @@
 import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import { sql, type SQL } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
+import { storedRuleset } from './db/stored-ruleset.ts';
 import { isCleared, type ChartBest } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
 
@@ -50,10 +51,10 @@ export async function loadChartSummaries(
     select c.chart_fingerprint, count(*) as players, sum(${isCleared(sql`b.best_lamp`)}) as cleared,
       sum(${isFullCombo(sql`b.best_lamp`)}) as full_combo, max(m.best_ex) as my_ex, sum(b.best_ex > m.best_ex) as above
     from chart c
-      join best_score b on b.chart_fingerprint = c.chart_fingerprint and b.ruleset = ${query.ruleset} and b.assisted = 0
+      join best_score b on b.chart_fingerprint = c.chart_fingerprint and b.ruleset = ${storedRuleset(query.ruleset)} and b.assisted = 0
         and (c.status = 'listed' or b.user_id = ${me})
       left join best_score m on m.user_id = ${me} and m.chart_fingerprint = c.chart_fingerprint
-        and m.ruleset = ${query.ruleset} and m.assisted = 0
+        and m.ruleset = ${storedRuleset(query.ruleset)} and m.assisted = 0
     where c.chart_fingerprint in ${wanted}
     group by c.chart_fingerprint`);
   const rivalsQuery =
@@ -72,7 +73,7 @@ export async function loadChartSummaries(
         row_number() over (partition by b.chart_fingerprint order by b.best_ex desc, b.best_ex_at, p.handle) as place
       from rival r
         join profile p on p.user_id = r.rival_user_id
-        join best_score b on b.user_id = r.rival_user_id and b.ruleset = ${query.ruleset} and b.assisted = 0
+        join best_score b on b.user_id = r.rival_user_id and b.ruleset = ${storedRuleset(query.ruleset)} and b.assisted = 0
           and b.chart_fingerprint in ${wanted}
         join chart c on c.chart_fingerprint = b.chart_fingerprint and c.status = 'listed'
       where r.user_id = ${userId}

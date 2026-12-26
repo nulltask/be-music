@@ -5,7 +5,7 @@ describe('resolveGaugeClearPercent', () => {
   test('answers each ruleset’s own border', () => {
     expect(resolveGaugeClearPercent('lr2', 'GROOVE', '7K')).toBe(80);
     expect(resolveGaugeClearPercent('lr2', 'EASY', '7K')).toBe(80);
-    expect(resolveGaugeClearPercent('____', 'ASSISTED-EASY', '7K')).toBe(60);
+    expect(resolveGaugeClearPercent('dx', 'ASSISTED-EASY', '7K')).toBe(60);
     expect(resolveGaugeClearPercent('beatoraja', 'ASSIST-EASY', '7K')).toBe(60);
     expect(resolveGaugeClearPercent('plugout', 'NORMAL', '7K')).toBeGreaterThan(0);
   });

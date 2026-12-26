@@ -11,7 +11,7 @@ import {
   type RecordSlot,
 } from '@be-music/player-engine/records';
 import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
-import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
+import { isClearLamp, renameLegacyRuleset, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
 import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
@@ -267,7 +267,8 @@ export function parseChartBestRecords(raw: string | null | undefined): Map<strin
   if (typeof parsed !== 'object' || parsed === null) return records;
   const { version, records: stored } = parsed as { version?: unknown; records?: unknown };
   if (version !== STORAGE_VERSION || typeof stored !== 'object' || stored === null) return records;
-  for (const [key, entry] of Object.entries(stored)) {
+  for (const [storedKey, entry] of Object.entries(stored)) {
+    const key = renameLegacyRuleset(storedKey);
     if (!JUDGE_RULESETS.some((ruleset) => key.startsWith(`${ruleset}:`))) continue;
     if (typeof entry !== 'object' || entry === null) continue;
     const { lamp } = entry as { lamp?: unknown };

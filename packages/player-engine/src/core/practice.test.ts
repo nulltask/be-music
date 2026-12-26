@@ -137,17 +137,17 @@ test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s 
 
 test('PRACTICE under AC rules sets only the gauge: its windows are fixed and its gauges do not use TOTAL (#933)', () => {
   const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
-  const plain = resolveRuleset(FACTS, '____');
-  const practised = resolveRuleset(FACTS, '____', {
+  const plain = resolveRuleset(FACTS, 'dx');
+  const practised = resolveRuleset(FACTS, 'dx', {
     practice: { sourceNotes, gauge: 'EX-HARD', startGauge: 50, total: 1000, judgeRank: 25 },
   });
   expect(practised.gauge).toMatchObject({ id: 'EX-HARD', initial: 50 });
   expect(practised.windows).toEqual(plain.windows);
   expect(practised.effectiveTotal).toBe(plain.effectiveTotal);
   expect(
-    resolveRuleset(FACTS, '____', { practice: { sourceNotes, gauge: 'ASSISTED-EASY', startGauge: 20 } }).gauge.id,
+    resolveRuleset(FACTS, 'dx', { practice: { sourceNotes, gauge: 'ASSISTED-EASY', startGauge: 20 } }).gauge.id,
   ).toBe('ASSISTED-EASY');
-  expect(() => resolveRuleset(FACTS, '____', { practice: { sourceNotes, gauge: 'HAZARD', startGauge: 20 } })).toThrow(
+  expect(() => resolveRuleset(FACTS, 'dx', { practice: { sourceNotes, gauge: 'HAZARD', startGauge: 20 } })).toThrow(
     RangeError,
   );
 });
@@ -159,7 +159,7 @@ test('PRACTICE plays on its own gauge whatever the play’s gauge pick is', () =
     ['lr2', 'beatoraja:ASSIST-EASY', 'GROOVE'],
     ['lr2', 'beatoraja:EX-HARD', 'HARD'],
     ['beatoraja', 'lr2:P-ATTACK', 'NORMAL'],
-    ['____', 'lr2:G-ATTACK', 'EASY'],
+    ['dx', 'lr2:G-ATTACK', 'EASY'],
   ] as const)
     expect(
       resolveRuleset(FACTS, ruleset, { selectedGauge, practice: { sourceNotes, gauge, startGauge: 20 } }).gauge,
@@ -187,7 +187,7 @@ test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (
     resolveRuleset(FACTS, 'beatoraja', { practice: { sourceNotes, gauge: 'lr2:P-ATTACK', startGauge: 20 } }).gauge.id,
   ).toBe('P-ATTACK');
   expect(
-    resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: '____:ASSISTED-EASY', startGauge: 20 } }).gauge.id,
+    resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'dx:ASSISTED-EASY', startGauge: 20 } }).gauge.id,
   ).toBe('ASSISTED-EASY');
   // A pick qualified with the judge ruleset is its own gauge.
   expect(resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'lr2:HARD', startGauge: 60 } })).toMatchObject({
@@ -211,7 +211,7 @@ test('PRACTICE plays a single chart under every ruleset', () => {
   for (const [ruleset, gauge] of [
     ['lr2', 'GROOVE'],
     ['beatoraja', 'NORMAL'],
-    ['____', 'NORMAL'],
+    ['dx', 'NORMAL'],
   ] as const)
     expect(() =>
       resolveRuleset(FACTS, ruleset, { practice: { sourceNotes, gauge, startGauge: 20 }, course: { kind: 'grade' } }),
