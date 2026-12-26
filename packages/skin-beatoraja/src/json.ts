@@ -3,7 +3,7 @@
 // beatoraja reads `.json` skins with libGDX's permissive reader, so skins in the wild carry comments, trailing and
 // missing commas, and sometimes unquoted keys. We rewrite those to strict JSON before handing the text to `JSON.parse`.
 
-import { normalizeBeatorajaSkinCustomOffsets } from './types.ts';
+import { normalizeBeatorajaSkinCustomNumbers, normalizeBeatorajaSkinCustomOffsets } from './types.ts';
 import type { BeatorajaSkin, BeatorajaSkinHeader } from './types.ts';
 
 /**
@@ -55,6 +55,7 @@ export function headerFromBeatorajaSkinJSON(skin: BeatorajaSkin): BeatorajaSkinH
   return {
     ...header,
     offset: normalizeBeatorajaSkinCustomOffsets((header as Readonly<Record<string, unknown>>).offset, skin.type),
+    number: normalizeBeatorajaSkinCustomNumbers((header as Readonly<Record<string, unknown>>).number),
   } as BeatorajaSkinHeader;
 }
 

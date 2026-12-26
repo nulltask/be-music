@@ -111,6 +111,10 @@ const BENCH_POMYU_CHARA_SEGMENT = skinAPI.compilePomyuChara(BENCH_POMYU_CHARA_FI
   color: 1,
   available: BENCH_POMYU_CHARA_AVAILABLE,
 })!.parts[1].segments[0];
+const BENCH_CUSTOM_NUMBER_INPUT = [
+  { name: 'Lane speed', min: 0, max: 200, def: 100, category: 'main' },
+  { name: 'Panel', min: -50, max: 50, def: 0 },
+] satisfies [skinAPI.BeatorajaSkinCustomNumber, ...skinAPI.BeatorajaSkinCustomNumber[]];
 const BENCH_CUSTOM_OFFSET_INPUT = [
   { name: 'Judgment position', id: 40, x: true, y: true },
   { name: 'Lane cover', id: 41, y: true, a: 1 },
@@ -345,6 +349,21 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
   define('skin-beatoraja.normalizeBeatorajaSkinCustomOffsets', {
     run: () => {
       skinAPI.normalizeBeatorajaSkinCustomOffsets(BENCH_CUSTOM_OFFSET_INPUT);
+    },
+  });
+  define('skin-beatoraja.normalizeBeatorajaSkinCustomNumbers', {
+    run: () => {
+      skinAPI.normalizeBeatorajaSkinCustomNumbers(BENCH_CUSTOM_NUMBER_INPUT);
+    },
+  });
+  define('skin-beatoraja.clampBeatorajaSkinCustomNumber', {
+    run: () => {
+      skinAPI.clampBeatorajaSkinCustomNumber(BENCH_CUSTOM_NUMBER_INPUT[0], 250);
+    },
+  });
+  define('skin-beatoraja.buildDefaultSkinConfigNumbers', {
+    run: () => {
+      skinAPI.buildDefaultSkinConfigNumbers({ number: BENCH_CUSTOM_NUMBER_INPUT });
     },
   });
   define('skin-beatoraja.defaultOpForBeatorajaSkinProperty', {
