@@ -709,8 +709,8 @@ export interface BeMusicLongNote {
   backSpinScratch?: boolean;
   /**
    * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
-   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins stand a
-   * solid triangle on its tail cap (`releaseTriangle`).
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins point a
+   * solid triangle at its tail cap (`releaseTriangle`).
    */
   releaseTail?: boolean;
   /**

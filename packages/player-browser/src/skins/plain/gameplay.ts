@@ -29,6 +29,7 @@ import {
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
   resolveSongInfoLayers,
 } from '@be-music/player-skin-sdk';
 import {
@@ -201,7 +202,7 @@ function beamGradient(
  * Tap notes as flat bars. Long notes: a translucent body with a white centre line between the head and tail bars; an
  * LN's tail (not judged) is translucent, a CN / HCN tail (judged on release) solid. An HCN's centre line zigzags and it
  * shows how it stands (HELL violet before it is reached, an orange glow while held, a dim red while let go), a back-spin
- * scratch's tail a chevron pointing back up the lane. A long note missed at the head or let go early draws at LR2's half
+ * scratch's tail a chevron pointing down the lane. A long note missed at the head or let go early draws at LR2's half
  * alpha. In 9 KEY the bars are round, in the colours of its buttons (`fillButtonNote`).
  */
 function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): void {
@@ -276,7 +277,7 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     if (marks.backSpin || marks.release) {
       // How the tail is taken: a hollow chevron to spin back, a solid triangle to let go.
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = css(TAIL_MARK_COLOR);
       fillPolygon(
         ctx,
         marks.backSpin
