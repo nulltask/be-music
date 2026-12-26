@@ -384,29 +384,32 @@ describe('BeatorajaNoteLayer Visual CONSTANT', () => {
   });
 });
 
-it('draws a FREE ZONE as a band on the scratch lane, not as a long note', () => {
-  const layer = new BeatorajaNoteLayer({
-    noteSection: normalizeBeatorajaNote({
-      dst: Array.from({ length: 8 }, (_, i) => ({ x: i * 50, y: 200, w: 50, h: 600 })),
-    }),
-    variant: '7',
-    images: new Map(),
-    textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
-    canvasHeight: 1000,
-  });
-  const zone = { channel: '17', beat: 0.25, seconds: 0.25, endBeat: 0.5, judged: false, judgedZone: true as const };
-  const scratch = { channel: '16', beat: 0.25, seconds: 0.25, judged: false };
-  layer.update({ notes: [zone, scratch], currentBeat: 0, currentSeconds: 0 }, 1, new Set());
-  const [, zoneLayer, bodyLayer, noteLayer] = layer.container.children;
-  // The band spans the scratch lane's width, where the scratch note is drawn.
-  const tap = noteLayer!.children.filter((child) => child.visible);
-  expect(tap).toHaveLength(1);
-  expect(zoneLayer!.getBounds().minX).toBeCloseTo(tap[0]!.getBounds().minX);
-  expect(zoneLayer!.getBounds().width).toBeCloseTo(50);
-  // No long-note body is drawn for it.
-  expect(bodyLayer!.children.filter((child) => child.visible)).toHaveLength(0);
-  layer.dispose();
-});
+it.each(['freeZone', 'judgedZone'] as const)(
+  'draws a %s note as a band on the scratch lane, not as a long note',
+  (kind) => {
+    const layer = new BeatorajaNoteLayer({
+      noteSection: normalizeBeatorajaNote({
+        dst: Array.from({ length: 8 }, (_, i) => ({ x: i * 50, y: 200, w: 50, h: 600 })),
+      }),
+      variant: '7',
+      images: new Map(),
+      textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
+      canvasHeight: 1000,
+    });
+    const zone = { channel: '17', beat: 0.25, seconds: 0.25, endBeat: 0.5, judged: false, [kind]: true as const };
+    const scratch = { channel: '16', beat: 0.25, seconds: 0.25, judged: false };
+    layer.update({ notes: [zone, scratch], currentBeat: 0, currentSeconds: 0 }, 1, new Set());
+    const [, zoneLayer, bodyLayer, noteLayer] = layer.container.children;
+    // The band spans the scratch lane's width, where the scratch note is drawn.
+    const tap = noteLayer!.children.filter((child) => child.visible);
+    expect(tap).toHaveLength(1);
+    expect(zoneLayer!.getBounds().minX).toBeCloseTo(tap[0]!.getBounds().minX);
+    expect(zoneLayer!.getBounds().width).toBeCloseTo(50);
+    // No long-note body is drawn for it.
+    expect(bodyLayer!.children.filter((child) => child.visible)).toHaveLength(0);
+    layer.dispose();
+  },
+);
 
 it.each([8, 36, 70])(
   'draws every key of a generic %s-key chart, including the last key, inside the borrowed area',

@@ -716,7 +716,7 @@ test('NONSTOP carries a stage EXWAV r rate and drops an EXWAV a later #WAV redef
   expect(result.chart.resources.wav[plain!]).toBe('plain.wav');
 });
 
-test.each(['17', 'SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one scoring unit', (channel) => {
+test.each(['SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one scoring unit', (channel) => {
   const first = bms(
     '#BPM 120',
     '#00111:01',
@@ -738,10 +738,19 @@ test.each(['17', 'SF', 'SG'])('NONSTOP keeps %s boundaries in seconds and one sc
   expect(build(4).filter((note) => note.zoneInner || note.judgedZone)).toHaveLength(0);
 });
 
+test('NONSTOP leaves a FREE ZONE of 17 out and keeps the scratch notes inside it as ordinary notes', () => {
+  const stage = bms('#BPM 120', '#00111:01', '#00217:01', '#00216:0101010000000000', '#00311:01');
+  const result = stitchNonstopCourse([{ chart: stage }], { connections: [] });
+  if (!result.ok) throw new Error(result.reason);
+  const notes = resolveChart(result.chart).notes;
+  expect(notes.filter((note) => note.freeZone || note.judgedZone || note.zoneInner)).toEqual([]);
+  expect(notes.map((note) => note.channel)).toEqual(['11', '16', '16', '16', '11']);
+});
+
 test('a zone that starts inside the previous stage’s last zone gives way at the seam', () => {
   // The seam is at measure 2, the last note's: the first stage's zone runs over the second stage's first zone.
-  const first = bms('#BPM 120', '#00211:01', '#00217:0001');
-  const second = bms('#BPM 120', '#00112:01', '#00117:0001000100000000', '#00116:0001000100000000', '#00212:01');
+  const first = bms('#BPM 120', '#00211:01', '#002SF:0001');
+  const second = bms('#BPM 120', '#00112:01', '#001SF:0001000100000000', '#00116:0001000100000000', '#00212:01');
   const result = stitchNonstopCourse([{ chart: first }, { chart: second }], { connections: ['cut'] });
   if (!result.ok) throw new Error(result.reason);
   const notes = resolveChart(result.chart).notes;
@@ -753,7 +762,7 @@ test('a zone that starts inside the previous stage’s last zone gives way at th
 });
 
 test('NONSTOP reports overlapping independent zones before their endpoints can be re-paired', () => {
-  const chart = bms('#BPM 120', '#00111:01', '#00217:01', '#002SF:0001000000000000', '#00311:01');
+  const chart = bms('#BPM 120', '#00111:01', '#002SG:01010000', '#002SF:0001000000000000', '#00311:01');
   expect(stitchNonstopCourse([{ chart }], { connections: [] })).toMatchObject({
     ok: false,
     reason: 'overlapping-free-zones',
