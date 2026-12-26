@@ -6,7 +6,7 @@ Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditional
 
 Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
 
-Judge a long note or FREE ZONE held into a branch that changes the tempo at its new end, in live play, AUTO and re-judging; the replay records that end as the note's `playedEndTimeUs`. Measure empty POORs against the notes of the branch taken.
+Judge a long note or FREE ZONE held into a branch that changes the tempo at its new end, in live play, AUTO and re-judging; the replay records that end as the note's `playedEndTimeUs`. Once a block has picked its branch, measure empty POORs against the notes of that branch.
 
 Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
 
@@ -34,7 +34,11 @@ BGA transitions no longer flash the previous image when a frame clock rounds dow
 
 With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
 
-Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, whether a mine or potion is there to go off, or whether the press charges an empty POOR, be it by the notes of the branch or by its tempo. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up are judged against the notes in play.
+Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, or whether a mine or potion is there to go off. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up or the gauge fails the play are judged against the notes in play.
+
+Charge an empty POOR near a block at the press, against the notes on the lane then. Re-judging measured it against the notes of the branch taken, so its count could differ from the play's, and could give a press to a note that the tempo of the branch had only brought near later. The replay now records what such a press had ahead of it (`ReplayInputEvent.undecided`, `ReplayNote.movedAtUs`).
+
+Take no block a failed play never reached when seeking past its end.
 
 Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
 

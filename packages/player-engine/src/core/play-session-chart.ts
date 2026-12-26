@@ -549,7 +549,10 @@ export async function prepareSessionChart(
           const beat = resize ? resolver.eventToBeat(note.event) : note.beat;
           if (beat >= from && !headJudged) {
             note.beat = beat;
-            note.seconds = timing.beatToSeconds(note.beat);
+            const seconds = timing.beatToSeconds(beat);
+            if (index !== undefined && seconds !== note.seconds)
+              (conditional.movedAtSeconds ??= new Map()).set(note, conditional.blocks[index]!.seconds);
+            note.seconds = seconds;
           }
           // A long note can start before the block and end after it.
           if ('endBeat' in note && note.endBeat !== undefined) {

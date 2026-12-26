@@ -54,6 +54,24 @@ export function isReplayNotePlayed(
   return tag.branch === (branch ?? block.defaultBranch);
 }
 
+/**
+ * When `note`, a note the play played ({@link isReplayNotePlayed}), came to the place it is recorded at, or `undefined`
+ * for a note that was there from the start. A press before `fromUs` saw it elsewhere or not at all; one before
+ * `awaitedUntilUs` could wait for the branch that brings it in (`ReplayInputEvent.undecided`).
+ */
+export function resolveReplayNoteEntry(
+  note: Pick<ReplayNote, 'channel' | 'conditional' | 'movedAtUs'>,
+  blocks: readonly ReplayConditionalBlock[] | undefined,
+): { fromUs: number; awaitedUntilUs?: number } | undefined {
+  const { conditional: tag, movedAtUs } = note;
+  const block = tag === undefined ? undefined : blocks?.[tag.block];
+  if (tag === undefined || block === undefined || tag.branch === block.defaultBranch || tag.clock === true)
+    return movedAtUs === undefined ? undefined : { fromUs: movedAtUs };
+  const player = note.channel.startsWith('2') ? (block.secondPlayer ?? block) : block;
+  const awaitedUntilUs = player.timeUs ?? block.timeUs;
+  return { fromUs: Math.max(awaitedUntilUs, movedAtUs ?? -Infinity), awaitedUntilUs };
+}
+
 /** Reads `chart.conditionalBlocks`. Throws {@link ReplayParseError} on structural problems. */
 export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[] {
   if (!Array.isArray(value)) throw new ReplayParseError('chart.conditionalBlocks: expected an array');
@@ -76,15 +94,10 @@ export function parseConditionalBlocks(value: unknown): ReplayConditionalBlock[]
   });
 }
 
-/** Reads the `conditional` of a note on the lane `channel`. Throws {@link ReplayParseError} on structural problems. */
-export function parseConditionalTag(
-  value: unknown,
-  path: string,
-  channel: string,
-): NonNullable<ReplayNote['conditional']> {
+/** Reads the `conditional` of a note. Throws {@link ReplayParseError} on structural problems. */
+export function parseConditionalTag(value: unknown, path: string): NonNullable<ReplayNote['conditional']> {
   const { block, branch, clock } = expectRecord(value, path);
-  if (clock !== undefined && (clock !== true || !channel.startsWith('2')))
-    throw new ReplayParseError(`${path}.clock: expected true on a note of the 2P player`);
+  if (clock !== undefined && clock !== true) throw new ReplayParseError(`${path}.clock: expected true`);
   return {
     block: expectNonNegativeInteger(block, `${path}.block`),
     branch: expectNonNegativeInteger(branch, `${path}.branch`),

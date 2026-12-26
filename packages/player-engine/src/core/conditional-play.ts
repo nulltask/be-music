@@ -45,6 +45,8 @@ export interface ConditionalPlay {
    * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
    */
   playEndSeconds?: (hostWaitsForSounds?: boolean) => number;
+  /** Whether the player's judge has stopped scoring on an emptied gauge; absent for a judge that never does. */
+  isClosed?: (() => boolean) | undefined;
   readonly blocks: readonly ConditionalPlayBlock[];
   /** The blocks' own seconds on the chart's default clock, to start again from. */
   readonly startSeconds: readonly number[];
@@ -75,6 +77,8 @@ export interface ConditionalPlay {
    * there (`omit`).
    */
   earlyHeads?: Map<TimedPlayableNote | TimedLandmineNote, 'hold' | 'keep' | 'omit'>;
+  /** The chart second of the last block whose branch moved a note, by note. */
+  movedAtSeconds?: Map<TimedPlayableNote | TimedLandmineNote, number>;
   /** The long notes let go before their tail. A branch's tempo leaves the tail at the second it was judged against. */
   judgedTails?: Set<TimedPlayableNote>;
   /**
@@ -175,6 +179,7 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.revision = (conditional.revision ?? 0) + 1;
   conditional.earlyHeads?.clear();
   conditional.judgedTails?.clear();
+  conditional.movedAtSeconds?.clear();
   delete conditional.textEndSeconds;
   retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
@@ -196,9 +201,15 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
 /**
  * Where a new judge picks the blocks up from: a judge built partway (AUTO taking the lanes over) carries on after the
  * blocks already taken; a judge built before any was taken puts the notes in their starting state first
- * ({@link resetConditionalPlay}). Returns the judge's first block to evaluate.
+ * ({@link resetConditionalPlay}). `isClosed` is the judge's own ({@link ConditionalPlay.isClosed}). Returns the judge's
+ * first block to evaluate.
  */
-export function startConditionalPlay(conditional: ConditionalPlay, notes: ConditionalPlayNotes): number {
+export function startConditionalPlay(
+  conditional: ConditionalPlay,
+  notes: ConditionalPlayNotes,
+  isClosed?: () => boolean,
+): number {
+  conditional.isClosed = isClosed;
   let taken = 0;
   while (taken < conditional.selections.length && conditional.selections[taken] !== undefined) taken += 1;
   if (taken === 0) resetConditionalPlay(conditional, notes);
@@ -299,17 +310,35 @@ export function nextConditionalSeconds(conditional: ConditionalPlay | undefined,
   return undefined;
 }
 
-/** Whether a block still ahead of a judge at `cursor` decides if `note` is in play. */
+/**
+ * Whether a block still ahead of a judge at `cursor` decides if `note` is in play: its own, or, for a `#DEFAULT` note,
+ * one that its block is nested in and that takes the note away with it.
+ */
 export function awaitsConditionalBlock(
   conditional: Pick<ConditionalPlay, 'blocks' | 'selections'> | undefined,
   cursor: number,
   note: Pick<TimedPlayableNote | TimedLandmineNote, 'event' | 'seconds'>,
 ): boolean {
-  const index = note.event.conditional?.block;
-  if (conditional === undefined || index === undefined || !isConditionalBlockAhead(conditional, cursor, index))
+  const tag = note.event.conditional;
+  if (conditional === undefined || tag === undefined || !isConditionalBlockAhead(conditional, cursor, tag.block))
     return false;
-  const block = conditional.blocks[index];
-  return block !== undefined && note.seconds >= block.seconds;
+  const own = conditional.blocks[tag.block];
+  if (own === undefined) return false;
+  if (isFromBlockOn(note, own.seconds)) return true;
+  if (tag.branch !== own.defaultBranch) return false;
+  for (let parent = own.parent; parent; parent = conditional.blocks[parent.block]?.parent) {
+    if (!isConditionalBlockAhead(conditional, cursor, parent.block)) continue;
+    if (isFromBlockOn(note, conditional.blocks[parent.block]!.seconds)) return true;
+  }
+  return false;
+}
+
+/**
+ * Whether `note` lies at or after `seconds`, where a block switches. In the judge's microseconds, as a replay's times: a
+ * block written at a rounded position (`2.666667`) still holds the notes at the position it means.
+ */
+function isFromBlockOn(note: { readonly seconds: number }, seconds: number): boolean {
+  return toJudgeUs(note.seconds) >= toJudgeUs(seconds);
 }
 
 /**
@@ -337,11 +366,20 @@ export function advanceConditionalPlay(
     const reversal = conditionalClock(conditional).reversal?.point;
     if (reversal && seconds > reversal.seconds) return blocks.length;
     if (toJudgeUs(nowSec) < toJudgeUs(seconds)) break;
-    if (clockAhead) clock!.reach(seconds);
+    // A 2P player who failed looks whether the 1P one has by now, too.
+    if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);
+    // The play ended before this block, however far a seek or a late tick runs on.
+    if (isPlayClosed(conditional)) return blocks.length;
     if (evaluates) evaluateConditionalBlock(conditional, notes, next, values);
     next += 1;
   }
   return next;
+}
+
+/** Whether judging has stopped for every player of the play, which ends it. */
+function isPlayClosed(conditional: ConditionalPlay): boolean {
+  const other = conditional.clock?.play ?? conditional.shared?.second;
+  return conditional.isClosed?.() === true && (other === undefined || other.isClosed?.() === true);
 }
 
 /** Takes the branch block `index` picks by `values`, or the one a replay recorded, and switches the notes to it. */
@@ -381,7 +419,7 @@ function retimeConditionalNotes(conditional: ConditionalPlay, notes: Conditional
 
 /** Whether `note`, at or after a block's `seconds`, was judged before that block switched. */
 function isJudgedEarly(note: TimedPlayableNote | TimedLandmineNote, seconds: number): boolean {
-  return note.seconds >= seconds && note.judged === true && note.conditionalHidden !== true;
+  return isFromBlockOn(note, seconds) && note.judged === true && note.conditionalHidden !== true;
 }
 
 /** Marks the notes judged ahead of `seconds`, where the clock is about to move, to stay where they were judged. */
@@ -429,7 +467,7 @@ function switchConditionalBlocks(
     tag !== undefined && switched.get(tag.block) === tag.branch;
   // A note that leaves play counts as judged, as nothing; the notes drawn only (`judges` false) are not judged.
   const visit = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
-    if (note.seconds < seconds) return;
+    if (!isFromBlockOn(note, seconds)) return;
     const tag = note.event.conditional;
     if (enters(tag)) {
       delete note.conditionalHidden;
@@ -491,6 +529,6 @@ export function isConditionalSoundPlayed(
   if (tag === undefined || conditional === undefined) return true;
   const block = conditional.blocks[tag.block];
   if (block === undefined) return false;
-  if (seconds < block.seconds) return tag.branch === block.defaultBranch;
+  if (!isFromBlockOn({ seconds }, block.seconds)) return tag.branch === block.defaultBranch;
   return conditional.selections[tag.block] === tag.branch;
 }

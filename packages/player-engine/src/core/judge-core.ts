@@ -14,7 +14,7 @@ import {
   finishJudgeState,
   nextTimedJudgmentUs,
 } from './judge-core-advance.ts';
-import { markScorableJudged, markLandmineJudged, markInvisibleJudged } from './judge-core-score.ts';
+import { isJudgingClosed, markInvisibleJudged, markLandmineJudged, markScorableJudged } from './judge-core-score.ts';
 import { pressAnyKey, releaseAnyKey } from './judge-core-any-key.ts';
 import { handleLanePress, handleLaneRelease, type LanePressInput } from './judge-core-press.ts';
 import { AnyKeyRoutes, anyKeyRouteKeys } from './any-key.ts';
@@ -69,7 +69,10 @@ export { hasPressCandidate } from './judge-core-press.ts';
 export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreScore): JudgeCoreState {
   // The notes of `#CONDITIONAL` branches not in play start judged, so they are not among the notes left to judge. This
   // also puts the notes on the starting clock, which the times read below depend on.
-  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
+  const conditionalCursor =
+    config.conditional === undefined
+      ? 0
+      : startConditionalPlay(config.conditional, config, () => isJudgingClosed(state));
   const judgedZones = createJudgedZoneStates(config);
   const state: JudgeCoreState = {
     config,
@@ -92,7 +95,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     autoScratchNotes: config.autoScratch
       ? config.scorableNotes.filter((note) => (config.autoScratchChannels ?? config.scratchChannels).has(note.channel))
       : [],
-    ...readEmptyPoorNotes(config, conditionalCursor),
+    scorableNoteSecondsByChannel: readEmptyPoorNotes(config),
     autoScratchCursor: 0,
     scorableMissCursor: 0,
     landmineExpireCursor: 0,
@@ -108,6 +111,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     judgedZoneCursor: 0,
     conditionalCursor,
     waitingInputs: [],
+    judgesWaitingInput: false,
   };
   const from = config.practiceFromSeconds;
   if (from !== undefined && Number.isFinite(from) && from > 0) {
@@ -215,6 +219,8 @@ export function runJudgeCoreStep(state: JudgeCoreState, step: JudgeCoreInput, em
       abandonConditionalBlocks(state, emit);
       return;
     case 'finish':
+      // A play that ended on failure still owes the presses made before it.
+      if (isJudgingClosed(state)) abandonConditionalBlocks(state, emit);
       finishJudgeState(state, input.totalSeconds, emit);
       return;
   }

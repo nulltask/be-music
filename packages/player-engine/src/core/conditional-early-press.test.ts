@@ -270,22 +270,22 @@ describe.each([
     expect(counts).toEqual({ ...NONE, poor: 1 });
   });
 
-  test('charges no empty POOR for a note of the default that the branch replaces', async () => {
-    const { counts } = await play(block('COMBO>=0', ['#00213:01'], ['#00211:01']), press, ruleset);
+  test('charges one at once for a note of the default, though the branch then replaces it', async () => {
+    const { counts, judges } = await play(block('COMBO>=0', ['#00213:01'], ['#00211:01']), press, ruleset);
+    expect(counts).toEqual({ ...NONE, poor: 2, emptyPoor: 1 });
+    expect(Number.parseFloat(judges[1]!)).toBeLessThan(2000);
+  });
+
+  test('charges none for a note that only the branch taken has there', async () => {
+    const { counts } = await play(block('COMBO>=0', ['#00211:01'], []), press, ruleset);
     expect(counts).toEqual({ ...NONE, poor: 2 });
   });
 
-  test('charges one when the branch taken has a note there, once it is taken', async () => {
-    const { counts, judges } = await play(block('COMBO>=0', ['#00211:01'], []), press, ruleset);
-    expect(counts).toEqual({ ...NONE, poor: 2, emptyPoor: 1 });
-    expect(Number.parseFloat(judges[1]!)).toBeGreaterThanOrEqual(2000);
-  });
-
   test.each([
-    ['charges one when the tempo of the branch taken keeps a note in reach', '01', 1],
-    ['charges none when it moves the note out of reach', '02', 0],
-  ])('%s', async (_, bpm, emptyPoor) => {
-    // The note on the lane belongs to no branch: only the tempo of the block decides how far it is.
+    ['charges one when the tempo of the branch taken keeps a note in reach', '01'],
+    ['charges one when it then moves the note out of reach', '02'],
+  ])('%s', async (_, bpm) => {
+    // The note on the lane belongs to no branch: the press measures it where it was.
     const note = '#00211:0001000000000000';
     const lines = ['#BPM01 480', '#BPM02 15', '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00208:' + bpm, '#DEFAULT'];
     const early = tap(ruleset === 'lr2' ? 1160 : 1650, '11', 40);
@@ -293,7 +293,7 @@ describe.each([
     const second = ['#CONDITIONAL 6', '#WHEN COMBO>=9', '#00608:01', '#DEFAULT', '#ENDCONDITIONAL'];
     for (const after of [[], second]) {
       const { counts } = await play([...lines, '#ENDCONDITIONAL', ...after, note], early, ruleset);
-      expect(counts).toEqual({ ...NONE, poor: 1, emptyPoor });
+      expect(counts).toEqual({ ...NONE, poor: 1, emptyPoor: 1 });
     }
   });
 
