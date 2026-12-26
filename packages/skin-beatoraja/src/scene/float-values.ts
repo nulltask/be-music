@@ -136,14 +136,15 @@ export function resolveBeatorajaSelectFloat(id: number, input: BeatorajaSelectIn
 
 /**
  * A result skin's float ({@link resolveBeatorajaPlayFloat}), and the ones only a result has: the average duration (372;
- * 0 for a chart without notes) and the timings' mean (374) and standard deviation (376), in ms.
+ * 0 for a chart without notes and on a course run's result) and the timings' mean (374) and standard deviation (376),
+ * in ms.
  */
 export function resolveBeatorajaResultFloat(id: number, input: BeatorajaResultInput): number | undefined {
   const { result, facts, playConfig } = input;
   const timings = result.judgeTimings ?? [];
   switch (id) {
     case BEATORAJA_NUM.AVERAGE_DURATION:
-      return beatorajaAverageDurationMs(timings, result.score.total) ?? 0;
+      return result.courseRun !== undefined ? 0 : (beatorajaAverageDurationMs(timings, result.score.total) ?? 0);
     case BEATORAJA_NUM.AVERAGE_TIMING:
       return beatorajaTimingStats(timings).mean;
     case BEATORAJA_NUM.STDDEV_TIMING:

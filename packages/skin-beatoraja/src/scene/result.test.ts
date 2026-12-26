@@ -239,6 +239,15 @@ describe('resolveBeatorajaResultNumber', () => {
     expect(beatorajaAverageDurationMs([], 0)).toBeUndefined();
   });
 
+  it("reads an average duration of 0 on a course run's result, and a stage's own on the stage's", () => {
+    const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'a' }, { title: 'b' }] };
+    const read = (result: Partial<BeatorajaResultInput['result']>) =>
+      [372, 373].map((id) => resolveBeatorajaResultNumber(id, input({ result: facts(result) })));
+    // A course run's result has no judgments of its own, which would count every note as missed.
+    expect(read({ course, courseRun: {}, judgeTimings: undefined })).toEqual([0, 0]);
+    expect(read({ course: { ...course, stageIndex: 1 } })).toEqual([506, 0]);
+  });
+
   it("reads the run's max combo on 75, and hides what the host does not know", () => {
     expect(resolveBeatorajaResultNumber(BEATORAJA_NUM.BEST_MAXCOMBO, input())).toBe(8);
     for (const id of [BEATORAJA_NUM.TARGET_SCORE, BEATORAJA_NUM.HISPEED, BEATORAJA_NUM.PLAYCOUNT]) {
