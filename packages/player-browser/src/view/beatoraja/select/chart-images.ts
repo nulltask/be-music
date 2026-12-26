@@ -120,22 +120,24 @@ export class BeatorajaSelectChartImages {
   }
 
   /**
-   * Lazy analysis cache for the focused chart's notes graph. Cached per chart id so cursor moves through a folder
-   * don't redundantly re-analyse.
+   * Lazy analysis cache for the focused chart. `computeBeatorajaChartNoteDistribution`
+   * walks the chart's events once for the notes graph. Cached per song-id so cursor moves
+   * through a folder don't redundantly re-analyse.
    */
   private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
     const cached = this.chartAnalysisCache.get(chartEntry.id);
     if (cached !== undefined) return cached;
-    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart));
+    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart), {
+      chartPath: chartEntry.chartPath,
+    });
     this.chartAnalysisCache.set(chartEntry.id, result);
     return result;
   }
   private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
 
-  /**
-   * The focused chart's BPM graph, for `bpmgraph` destinations; `undefined` for a chart without one or another kind of
-   * bar. Worked out the first time a skin asks and kept per chart id, as the skin asks again on every frame.
-   */
+  private readonly bpmGraphCache = new Map<string, BeatorajaBPMGraph | undefined>();
+
+  /** The focused chart's BPM graph, worked out once per chart; `undefined` on another row or for a chart without one. */
   resolveBPMGraphDataForFocus(): BeatorajaBPMGraph | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
@@ -143,21 +145,11 @@ export class BeatorajaSelectChartImages {
     if (!this.bpmGraphCache.has(id)) this.bpmGraphCache.set(id, computeBeatorajaShownBPMGraph(chart, { chartPath }));
     return this.bpmGraphCache.get(id);
   }
-  private readonly bpmGraphCache = new Map<string, BeatorajaBPMGraph | undefined>();
 
-  /**
-   * Per-frame resolver for the focused chart's note-distribution histogram (judgegraph
-   * type=0 under the spec-faithful renderer path). Returns the per-second × per-category
-   * bucket data the renderer needs for the upstream `SkinNoteDistributionGraph` look.
-   */
-  resolveNoteDistributionForFocus():
-    | { buckets: ReadonlyArray<ReadonlyArray<number>>; maxCount: number; totalMs: number }
-    | undefined {
+  /** The focused chart's notes per second, for the note graph; `undefined` on another row. */
+  resolveNoteDistributionForFocus(): BeatorajaChartNoteDistribution | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
-    if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.buckets.length === 0) return undefined;
-    return { buckets: analysis.buckets, maxCount: analysis.maxCount, totalMs: analysis.totalMs };
+    return entry?.kind === 'chart' ? this.analysisFor(entry.chart) : undefined;
   }
 }
 

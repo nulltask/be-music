@@ -1,4 +1,4 @@
-import { Texture } from 'pixi.js';
+import { Texture, type TextureSource } from 'pixi.js';
 
 /** Inverts the colour of RGBA pixels in place, keeping their alpha. */
 export function invertRGBAPixels(pixels: Uint8ClampedArray): void {
@@ -23,6 +23,27 @@ export function resolveInvertedTexture(texture: Texture | undefined): Texture | 
   const inverted = createInvertedTexture(texture);
   INVERTED.set(texture, inverted ?? null);
   return inverted;
+}
+
+const INVERTED_SOURCES = new WeakMap<TextureSource, Texture | null>();
+const INVERTED_CROPS = new WeakMap<Texture, Texture>();
+
+/**
+ * {@link resolveInvertedTexture} for a view into a sheet: the same frame of the inverted sheet, which every view into
+ * it shares.
+ */
+export function resolveInvertedCrop(texture: Texture): Texture | undefined {
+  const cached = INVERTED_CROPS.get(texture);
+  if (cached !== undefined) return cached;
+  let sheet = INVERTED_SOURCES.get(texture.source);
+  if (sheet === undefined) {
+    sheet = createInvertedTexture(texture) ?? null;
+    INVERTED_SOURCES.set(texture.source, sheet);
+  }
+  if (sheet === null) return undefined;
+  const crop = new Texture({ source: sheet.source, frame: texture.frame.clone() });
+  INVERTED_CROPS.set(texture, crop);
+  return crop;
 }
 
 function createInvertedTexture(texture: Texture): Texture | undefined {

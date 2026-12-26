@@ -287,6 +287,15 @@ describe('BeatorajaThemeService kits', () => {
     expect(await service.loadBeatorajaResultKit(chart(), false)).toBeUndefined();
   });
 
+  test("a result skin's main() reads the state it is loaded with besides the chart's difficulty", async () => {
+    const { service } = harness();
+    await drop(service, FULL());
+    await service.loadBeatorajaResultKit(chart(), false, { number: () => 71, option: (id) => id === 300 });
+    const state = loadKit.mock.calls[0]![0].runtimeContext!({ option: {} });
+    expect(state.number?.(1)).toBe(71);
+    expect([300, 301].map((id) => state.option?.(id))).toEqual([true, false]);
+  });
+
   test('the select entry is loaded once per theme and entry, and taken again on each return', async () => {
     const { service, options } = harness();
     await drop(service, FULL());

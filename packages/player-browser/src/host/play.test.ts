@@ -289,6 +289,7 @@ function lr2PlaySkin(timing: LR2Skin['timing'] = {}, size = { width: 640, height
     ...size,
     timing,
     images: [],
+    buttons: [],
     judgeLines: [],
     numbers: [],
     grooveGauges: [],
@@ -305,6 +306,7 @@ function lr2PlaySkin(timing: LR2Skin['timing'] = {}, size = { width: 640, height
     customOptions: [],
     customFiles: [],
     lr2FontPaths: [],
+    systemFonts: [],
     files: new Map(),
   } as unknown as LR2Skin;
 }

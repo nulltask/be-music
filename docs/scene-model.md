@@ -275,13 +275,15 @@ flowchart LR
 - **Seek.** The engine rebuilds a play that seeks from the chart's start to the second sought and sends what it reached
   (`PlaySeekSnapshot`: the summary, the combo, the max combo and every judgment before the second, each with its chart
   second and the gauge and EX score right after it). The `seek` event makes the state that one: the graphs from their
-  start sample with one sample per judgment, the timed judgments (their play-clock time worked back from the seek's at
-  the play's tempo) with their early / late counts, and the snapshot's gauge, EX score and combos; the chart's length
-  and the view stay. A play rebuilt this way equals one that judged the same notes live. A two-player play has a
+  start sample with one sample per judgment, the judgment of every note, the timed judgments (their play-clock time worked
+  back from the seek's at the play's tempo) with their early / late counts, and the snapshot's gauge, EX score and
+  combos; the chart's length and the view stay. A play rebuilt this way equals one that judged the same notes live. A two-player play has a
   snapshot for each player, and each player's state takes their own.
 - **Judgment timings.** Each PERFECT … POOR judgment with a timing, with its play-clock time and lane;
   `recentJudgeTimings` is the latest 64 for a live meter (one array per judgment list). Each judgment's early and late
   count (beatoraja's) comes with them.
+- **Judgments.** The judgment of every note (`judgments`), at its chart second and with its lane: the timed ones, and
+  the autoplayed notes `judgeTimings` leaves out. An empty POOR judges no note and is not among them.
 - **Hi-speed** (`HiSpeedState`). The player's hi-speed, on their own scale, and the drawn one the notes scroll with: the
   player's times the chart's HS-FIX multiplier (`resolveHSFixMultiplier`: MAXBPM, MINBPM and AVERAGE keep that BPM at
   the player's hi-speed, CONSTANT scrolls as AVERAGE for now). The player's keys step the player's value; a drawn value
@@ -324,10 +326,12 @@ flowchart LR
 
 `PlayResult` is the one payload every result screen reads, for a single play, a course stage, a whole EXPERT / GRADE
 course run and a NONSTOP run (`run`: `single`, `stage`, `course`, `nonstop`): the score and the gauge's verdict, the
-clear lamp by the one clear-lamp rule, the graphs, the timed judgments and their early / late counts, the replay, the
-scroll modifier the play ran with (`scrollModifier`) and the SCROLL values it drew (`scrollModifierTimeline`), and the
-course a stage or a run belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last
-played. `@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
+clear lamp by the one clear-lamp rule, the graphs, the judgment of every note, the timed judgments and their early / late
+counts, the key lanes' judge windows (`judgeWindows`), the replay, the scroll modifier the play ran with
+(`scrollModifier`) and the SCROLL values it drew (`scrollModifierTimeline`), the options and the target as they stood at
+its end (`playOptions`, `target`), whether the play skin flips the result (`flipResult`), and the course a stage or a run
+belongs to (`course`, a course view). A course run's scroll modifier is that of the stage last played.
+`@be-music/player-skin-sdk` exports it as `BeMusicResultData`.
 
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score

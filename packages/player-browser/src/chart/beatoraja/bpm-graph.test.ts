@@ -4,17 +4,9 @@ import { resolveChart } from '@be-music/chart-model';
 import {
   computeBeatorajaBPMGraph,
   computeBeatorajaShownBPMGraph,
-  layoutBeatorajaBPMGraph,
   type BeatorajaBPMGraph,
   type BeatorajaPlayedScroll,
 } from './bpm-graph.ts';
-
-const GREEN = 0x00ff00;
-const BLUE = 0x0000ff;
-const RED = 0xff0000;
-const YELLOW = 0xffff00;
-const MAGENTA = 0xff00ff;
-const GREY = 0x7f7f7f;
 
 function graphOf(lines: readonly string[], played?: BeatorajaPlayedScroll): BeatorajaBPMGraph | undefined {
   return computeBeatorajaBPMGraph(resolveChart(parseChart(lines.join('\n'), 'bms')), played);
@@ -158,6 +150,25 @@ describe('computeBeatorajaBPMGraph', () => {
     ]);
   });
 
+  it('holds the BPM a change at the very start sets under REMOVE, with no later change or STOP', () => {
+    const chart = [
+      '#BPM 120',
+      '#BPM01 240',
+      '#BPM02 60',
+      '#STOP01 192',
+      '#00008:01',
+      '#00009:01',
+      '#00108:02',
+      '#00211:01',
+    ];
+    const graph = graphOf(chart, { scrollModifier: 'REMOVE' });
+    expect(valuesOf(graph)).toEqual([
+      [0, 120],
+      [0, 240],
+    ]);
+    expect(graph!.mainBPM).toBe(240);
+  });
+
   it('ends with the last BGM object when it comes after the last note', () => {
     expect(graphOf(['#BPM 120', '#00111:01', '#00301:01'])!.totalMs).toBe(7000);
   });
@@ -199,85 +210,5 @@ describe('computeBeatorajaShownBPMGraph', () => {
     const chart = parseChart(['#BPM 120', '#00111:01'].join('\n'), 'bms');
     expect(computeBeatorajaShownBPMGraph(chart, { chartPath: 'a.bms' })).toMatchObject({ mainBPM: 120, totalMs: 3000 });
     expect(computeBeatorajaShownBPMGraph({ ...chart, events: undefined as never })).toBeUndefined();
-  });
-});
-
-describe('layoutBeatorajaBPMGraph', () => {
-  const graph = (segments: [number, number][], rest: Partial<BeatorajaBPMGraph> = {}): BeatorajaBPMGraph => ({
-    segments: segments.map(([timeMs, bpm]) => ({ timeMs, bpm })),
-    mainBPM: 100,
-    minBPM: 50,
-    maxBPM: 800,
-    totalMs: 1000,
-    ...rest,
-  });
-
-  it('draws one line across the box, halfway up, for a constant BPM', () => {
-    // 60 px above the 2 px of the line: the main BPM is halfway up them.
-    expect(layoutBeatorajaBPMGraph(graph([[0, 100]]), 200, 62)).toEqual([
-      { x: 0, y: 30, width: 200, height: 2, color: GREEN },
-    ]);
-  });
-
-  it('places the values on a log scale from 1/8 to 8 times the main BPM, each in its colour', () => {
-    const rects = layoutBeatorajaBPMGraph(
-      graph([
-        [0, 100],
-        [200, 50],
-        [400, 800],
-        [600, 200],
-        [800, 0],
-      ]),
-      100,
-      62,
-    );
-    expect(rects.filter((rect) => rect.color !== GREY)).toEqual([
-      { x: 0, y: 30, width: 22, height: 2, color: GREEN },
-      { x: 20, y: 40, width: 22, height: 2, color: BLUE },
-      { x: 40, y: 0, width: 22, height: 2, color: RED },
-      { x: 60, y: 20, width: 22, height: 2, color: YELLOW },
-      { x: 80, y: 60, width: 20, height: 2, color: MAGENTA },
-    ]);
-  });
-
-  it('joins two values with a grey line between their lines, none when they touch', () => {
-    const rects = layoutBeatorajaBPMGraph(
-      graph([
-        [0, 100],
-        [500, 50],
-      ]),
-      100,
-      62,
-    );
-    expect(rects[0]).toEqual({ x: 50, y: 32, width: 2, height: 8, color: GREY });
-    const near = graph([
-      [0, 100],
-      [500, 101],
-    ]);
-    expect(layoutBeatorajaBPMGraph(near, 100, 62).some((rect) => rect.color === GREY)).toBe(false);
-  });
-
-  it('clamps values past the scale to its ends, a negative one to the bottom, inside the box', () => {
-    const rects = layoutBeatorajaBPMGraph(
-      graph([
-        [0, 5000],
-        [500, -100],
-      ]),
-      100,
-      62,
-    );
-    expect(rects.filter((rect) => rect.color !== GREY).map((rect) => [rect.y, rect.color])).toEqual([
-      [0, YELLOW],
-      [60, MAGENTA],
-    ]);
-    for (const rect of rects) {
-      expect(rect.x + rect.width).toBeLessThanOrEqual(100);
-      expect(rect.y + rect.height).toBeLessThanOrEqual(62);
-    }
-  });
-
-  it('names the main BPM before the lowest and the highest', () => {
-    const steady = graph([[0, 100]], { minBPM: 100, maxBPM: 100 });
-    expect(layoutBeatorajaBPMGraph(steady, 10, 10).map((rect) => rect.color)).toEqual([GREEN]);
   });
 });

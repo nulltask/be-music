@@ -1,6 +1,6 @@
 import type { BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { describe, expect, test } from 'vite-plus/test';
-import { computeAuthoredLaneBottomYPixi, readJudgeComboMetrics } from './skin-metrics.ts';
+import { computeAuthoredLaneBottomYPixi, countJudgePlates, readJudgeComboMetrics } from './skin-metrics.ts';
 
 describe('computeAuthoredLaneBottomYPixi', () => {
   test('takes the lowest lane bottom on screen (Y-up rects flipped to Pixi)', () => {
@@ -13,16 +13,46 @@ describe('computeAuthoredLaneBottomYPixi', () => {
   });
 });
 
+describe('countJudgePlates', () => {
+  const judge = [
+    { id: 'a', index: 0 },
+    { id: 'b', index: 1 },
+    { id: 'c', index: 2 },
+  ];
+
+  test('counts to the highest plate a destination names, inside a condition too', () => {
+    const plates = (destination: unknown) => countJudgePlates({ judge, destination } as unknown as BeatorajaSkin);
+    expect(plates([{ id: 'a' }])).toBe(1);
+    expect(plates([{ id: 'a' }, { if: [920], values: [{ id: 'b' }] }])).toBe(2);
+    expect(plates([{ id: 'c' }])).toBe(3);
+    expect(plates([])).toBe(0);
+    expect(countJudgePlates({} as BeatorajaSkin)).toBe(0);
+  });
+});
+
 describe('readJudgeComboMetrics', () => {
   test('reads each side digit width and the matching value space', () => {
     const skin = {
       judge: [
-        { index: 0, numbers: [{ id: 'n1', dst: [{ w: 24 }] }] },
-        { index: 1, numbers: [{ id: 'n2', dst: [{ w: 30 }] }] },
+        { id: 2010, index: 0, numbers: [{ id: 'n1', dst: [{ w: 24 }] }] },
+        { id: 2011, index: 1, numbers: [{ id: 'n2', dst: [{ w: 30 }] }] },
       ],
+      destination: [{ id: 2010 }, { id: '2011' }],
       value: [{ id: 'n2', space: 4 }],
     } as unknown as BeatorajaSkin;
     expect(readJudgeComboMetrics(skin)).toEqual({ 1: { width: 24, space: 0 }, 2: { width: 30, space: 4 } });
+  });
+
+  test('reads the judge the skin draws, not another layout it declares, nor the third plate', () => {
+    const skin = {
+      judge: [
+        { id: 'def', index: 0, numbers: [{ id: 'n1', dst: [{ w: 24 }] }] },
+        { id: 'third', index: 2, numbers: [{ id: 'n1', dst: [{ w: 70 }] }] },
+        { id: 'other', index: 0, numbers: [{ id: 'n1', dst: [{ w: 99 }] }] },
+      ],
+      destination: [{ id: 'def' }, { id: 'third' }],
+    } as unknown as BeatorajaSkin;
+    expect(readJudgeComboMetrics(skin)[1].width).toBe(24);
   });
 
   test("falls back to the default skin's 40 px digits", () => {

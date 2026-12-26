@@ -27,6 +27,7 @@ export { createDecideScene, type DecideScene, type DecideSceneKit, type DecideSc
 export type { DecideSessionEvents } from '../session/decide/decide-session.ts';
 export { createResultScene, type ResultScene, type ResultSceneKit, type ResultSceneOptions } from './result.ts';
 export type { ResultGaugeGraph, ResultSessionEvents } from '../session/result/result-session.ts';
+export { createBeatorajaResultLoadState, type BeatorajaResultLoadInput } from '../view/beatoraja/result-view.ts';
 export {
   createPlayScene,
   type BGACamera,

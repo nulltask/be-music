@@ -4,14 +4,18 @@ import {
   type BrowseListOptions,
   type BrowseSort,
   type CourseView,
+  type FolderLampCounts,
   type KeysFilter,
   type LibraryCourse,
   type LibraryEntry,
 } from '@be-music/player-scene-model';
-import { BEATORAJA_BUTTON, BEATORAJA_NUM, BEATORAJA_OP, BEATORAJA_TEXT } from '../runtime-ids.ts';
+import { BEATORAJA_BUTTON, BEATORAJA_OP, BEATORAJA_TEXT } from '../runtime-ids.ts';
+import { resolveBeatorajaChartOps } from './chart-ops.ts';
 import { beatorajaMissingCourseStages, resolveBeatorajaCourseBarOps, resolveBeatorajaCourseText } from './course.ts';
-import type { BeatorajaNoteBreakdown, BeatorajaWallClock } from './inputs.ts';
-import { beatorajaKeysongOp, resolveBeatorajaChartTraitOps, type BeatorajaChartTraits } from './play-ops.ts';
+import type { BeatorajaChartFacts } from './inputs.ts';
+import { BEATORAJA_HIDDEN_INDEX } from './option-index.ts';
+import type { BeatorajaPlayConfigOptions, BeatorajaScreenNumberInput } from './screen-numbers.ts';
+import { resolveBeatorajaSelectRecordOps, type BeatorajaSelectRecord } from './select-record.ts';
 import {
   resolveBeatorajaSkinText,
   resolveBeatorajaChartText,
@@ -31,15 +35,41 @@ export const BEATORAJA_KEYS_FILTERS: readonly KeysFilter[] = [
   'KEYS_48',
 ];
 
-/** The sorts in the order of beatoraja's SORT button (`BUTTON_SORT`), which its `sortset` images follow. */
+/**
+ * beatoraja's SORT images in order (`BarSorter.defaultSorter`, `MusicSelector.getSort`): the sort each Be-Music sort
+ * shows as. beatoraja sorts by song title, artist, BPM, length, level, clear, score and miss count. Its LENGTH and MISS
+ * COUNT have no sort here, and some of Be-Music's have no image there, which show the closest one: GENRE as ARTIST
+ * (another text of the track), NOTES as LENGTH (how much chart there is), LASTPLAY as TITLE, whose image the library
+ * order shares, and the Scoreboard's as what they compare: scores (RANK, RIVAL_DIFF) and clears (CLEAR_RATE).
+ */
+const SORT_IMAGES: Readonly<Record<BrowseSort, number>> = {
+  OFF: 0,
+  TITLE: 0,
+  ARTIST: 1,
+  GENRE: 1,
+  BPM: 2,
+  NOTES: 3,
+  LEVEL: 4,
+  CLEAR: 5,
+  LASTPLAY: 0,
+  RANK: 6,
+  RIVAL_DIFF: 6,
+  CLEAR_RATE: 5,
+};
+
+/**
+ * The sorts the SORT button (`BUTTON_SORT`) steps through, in the order of their images. The Scoreboard's are left out:
+ * only the built-in screen offers them.
+ */
 export const BEATORAJA_SORTS: readonly BrowseSort[] = [
   'OFF',
   'TITLE',
   'ARTIST',
   'GENRE',
-  'LEVEL',
   'BPM',
   'NOTES',
+  'LEVEL',
+  'CLEAR',
   'LASTPLAY',
 ];
 
@@ -48,9 +78,9 @@ export function beatorajaKeysFilterIndex(filter: KeysFilter): number {
   return Math.max(0, BEATORAJA_KEYS_FILTERS.indexOf(filter));
 }
 
-/** A sort's place on beatoraja's SORT button; 0 (the library's order) for a sort it does not have (`CLEAR`). */
+/** The image of beatoraja's SORT button a sort shows ({@link SORT_IMAGES}). */
 export function beatorajaSortIndex(sort: BrowseSort): number {
-  return Math.max(0, BEATORAJA_SORTS.indexOf(sort));
+  return SORT_IMAGES[sort] ?? 0;
 }
 
 const KEYS_FILTER_BY_VARIANT: Readonly<Record<string, KeysFilter>> = {
@@ -83,90 +113,13 @@ export function beatorajaLNModeIndex(lnMode: number | undefined): 0 | 1 | 2 {
 }
 
 /**
- * The difficulty ops of a chart's `#DIFFICULTY` (1 BEGINNER … 5 INSANE): beatoraja's `LEVEL_*` op (70-74) and LR2's
- * `DIFFICULTY_*` one (151-155), which skins gate on either of. Without a difficulty only `DIFFICULTY_UNDEFINED` (150).
- */
-export function beatorajaDifficultyOps(difficulty: number | undefined): number[] {
-  switch (difficulty) {
-    case 1:
-      return [BEATORAJA_OP.LEVEL_BEGINNER, BEATORAJA_OP.DIFFICULTY_BEGINNER];
-    case 2:
-      return [BEATORAJA_OP.LEVEL_NORMAL, BEATORAJA_OP.DIFFICULTY_NORMAL];
-    case 3:
-      return [BEATORAJA_OP.LEVEL_HYPER, BEATORAJA_OP.DIFFICULTY_HYPER];
-    case 4:
-      return [BEATORAJA_OP.LEVEL_ANOTHER, BEATORAJA_OP.DIFFICULTY_ANOTHER];
-    case 5:
-      return [BEATORAJA_OP.LEVEL_INSANE, BEATORAJA_OP.DIFFICULTY_INSANE];
-    default:
-      return [BEATORAJA_OP.DIFFICULTY_UNDEFINED];
-  }
-}
-
-/**
- * The judge-rank op of a chart's `#RANK` (0 VERY HARD … 4 VERY EASY, `JUDGE_*` 180-184); NORMAL for a chart without one
- * or with another value, as beatoraja reads a chart without `#RANK`.
- */
-export function beatorajaJudgeRankOp(rank: number | undefined): number {
-  switch (rank) {
-    case 0:
-      return BEATORAJA_OP.JUDGE_VERYHARD;
-    case 1:
-      return BEATORAJA_OP.JUDGE_HARD;
-    case 3:
-      return BEATORAJA_OP.JUDGE_EASY;
-    case 4:
-      return BEATORAJA_OP.JUDGE_VERYEASY;
-    default:
-      return BEATORAJA_OP.JUDGE_NORMAL;
-  }
-}
-
-/** Notes per second, as a whole number and its two decimal digits (numbers 360-365, beatoraja `SongInformation`). */
-export interface BeatorajaDensityReadout {
-  readonly whole: number;
-  readonly afterDot: number;
-}
-
-/** What the select screen reads of the focused chart beyond its library entry. */
-export interface BeatorajaSelectChartFacts {
-  readonly playVariant?: string;
-  readonly traits: BeatorajaChartTraits;
-  /** `#DIFFICULTY`. */
-  readonly difficulty?: number;
-  /** `#RANK`. */
-  readonly judgeRank?: number;
-  /** `#TOTAL` as written. */
-  readonly total?: number;
-  /** `#LNMODE` as written (1 LN, 2 CN, 3 HCN). */
-  readonly lnMode?: number;
-  /** The sub-artist line. */
-  readonly subartist: string;
-  readonly noteBreakdown: BeatorajaNoteBreakdown;
-  readonly density: {
-    readonly peak: BeatorajaDensityReadout;
-    readonly end: BeatorajaDensityReadout;
-    readonly average: BeatorajaDensityReadout;
-  };
-  /** The chart's length in seconds. */
-  readonly lengthSeconds: number;
-  /** The lowest and highest BPM; absent without a positive one. */
-  readonly bpmRange?: { readonly min: number; readonly max: number };
-  /**
-   * The BPM the most judged notes sit at (beatoraja's MAINBPM, `resolveChartMainBPM` of `@be-music/chart-model`, the rule a
-   * play reads); the header BPM when 0 or absent.
-   */
-  readonly mainBPM?: number;
-}
-
-/**
  * What the select screen's skin reads: the bar under the cursor (with its chart's facts when it is a chart bar), where
  * the list is and how it is shaped, the options the screen keeps, the focused bar's record, and the clock.
  */
-export interface BeatorajaSelectInput {
+export interface BeatorajaSelectInput extends BeatorajaScreenNumberInput {
   readonly focused?: LibraryEntry;
   /** The facts of the focused chart; read only on a chart bar. */
-  readonly chart?: BeatorajaSelectChartFacts;
+  readonly chart?: BeatorajaChartFacts;
   /** The label of the folder the list is in; empty at the root. */
   readonly folderLabel: string;
   /** The search text as typed. */
@@ -175,54 +128,60 @@ export interface BeatorajaSelectInput {
   /** The player's LN MODE (0 LN, 1 CN, 2 HCN), which the LNMODE button steps; the focused chart's `#LNMODE` when absent. */
   readonly lnMode?: 0 | 1 | 2;
   readonly skin?: BeatorajaSkinTextInput;
+  /** The player's name (text 2). */
+  readonly playerName?: string;
   /** The skin config's judge timing offset (ms). */
   readonly judgeTiming: number;
+  /** The play options the hi-speed and note display time numbers show (10, 310-313). */
+  readonly playConfig?: BeatorajaPlayConfigOptions;
+  /** Whether a play shows its BGA; neither BGA op is lit when absent. */
+  readonly bga?: boolean;
+  /** The cursor's place in the list, which the list slider and graph (1) follow. */
+  readonly position?: { readonly index: number; readonly count: number };
+  /** The focused chart's or course's best record; absent for a bar never played. */
+  readonly record?: BeatorajaSelectRecord;
+  /** The focused folder's charts by the best lamp on them (`countFolderLamps`). */
+  readonly folderLamps?: FolderLampCounts;
+  /** The focused folder's charts by the rank of their best score (`countBeatorajaFolderRanks`). */
+  readonly folderRanks?: readonly number[];
+  /** Whether the focused chart's music and the chart itself are favourites (images 89 / 90). */
+  readonly favorites?: { readonly music: boolean; readonly chart: boolean };
   /** The focused bar's best clear lamp, as its op (`beatorajaClearLampOp`); NO PLAY when absent. */
   readonly lampOp?: number;
   /** Which of the focused chart's or course's replay slots hold a replay; none when absent. */
   readonly replaySlots?: readonly boolean[];
   /** The replay slot REPLAY plays (0-3), or −1 for none. */
   readonly selectedReplaySlot?: number;
-  readonly wallClock?: BeatorajaWallClock;
 }
 
 /**
  * The ops the select screen lights for the bar under the cursor, none without one. With a bar: the screen's fixed state
- * (`LOADED`, `OFFLINE`, `REPLAY_OFF`, `DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`, `BGA_ON`), and `FOLDERBAR` on a folder bar,
- * the course bar ops on a course bar ({@link resolveBeatorajaCourseBarOps}), and on a chart bar `SONGBAR`,
- * `PLAYABLEBAR`, its key-mode, trait, difficulty and judge-rank ops and its clear lamp. A chart or course bar also lights
- * its replay slot ops ({@link resolveBeatorajaSelectReplayOps}).
+ * (`OFFLINE`, `DISABLE_SAVE_SCORE`, `NO_SAVE_CLEAR`) and `BGA_ON` or `BGA_OFF`, `FOLDERBAR` on a folder bar, the course
+ * bar ops on a course bar ({@link resolveBeatorajaCourseBarOps}), and on a chart bar `SONGBAR`, `PLAYABLEBAR`, the
+ * chart's ({@link resolveBeatorajaChartOps}) and its clear lamp. A chart or course bar also lights its record's rank
+ * ops ({@link resolveBeatorajaSelectRecordOps}) and its replay slot ops ({@link resolveBeatorajaSelectReplayOps}). The
+ * play's own ops (`LOADED`, `REPLAY_OFF`) are the play screen's alone.
  */
 export function resolveBeatorajaSelectBarOps(input: BeatorajaSelectInput): number[] {
   const entry = input.focused;
   if (entry === undefined) return [];
-  const ops: number[] = [
-    BEATORAJA_OP.LOADED,
-    BEATORAJA_OP.OFFLINE,
-    BEATORAJA_OP.REPLAY_OFF,
-    BEATORAJA_OP.DISABLE_SAVE_SCORE,
-    BEATORAJA_OP.NO_SAVE_CLEAR,
-    BEATORAJA_OP.BGA_ON,
-  ];
+  const ops: number[] = [BEATORAJA_OP.OFFLINE, BEATORAJA_OP.DISABLE_SAVE_SCORE, BEATORAJA_OP.NO_SAVE_CLEAR];
+  if (input.bga !== undefined) ops.push(input.bga ? BEATORAJA_OP.BGA_ON : BEATORAJA_OP.BGA_OFF);
   switch (entry.kind) {
     case 'folder':
       ops.push(BEATORAJA_OP.FOLDERBAR);
       break;
     case 'course':
       ops.push(...resolveBeatorajaCourseBarOps(entry.course, input.lampOp));
+      ops.push(...resolveBeatorajaSelectRecordOps(input));
       ops.push(...resolveBeatorajaSelectReplayOps(input.replaySlots ?? [], input.selectedReplaySlot ?? -1));
       break;
     case 'chart': {
       ops.push(BEATORAJA_OP.SONGBAR, BEATORAJA_OP.PLAYABLEBAR);
       const chart = input.chart;
-      const keysong = beatorajaKeysongOp(chart?.playVariant);
-      if (keysong !== undefined) ops.push(keysong);
-      if (chart !== undefined) {
-        ops.push(...resolveBeatorajaChartTraitOps(chart.traits));
-        ops.push(...beatorajaDifficultyOps(chart.difficulty));
-        ops.push(beatorajaJudgeRankOp(chart.judgeRank));
-      }
+      if (chart !== undefined) ops.push(...resolveBeatorajaChartOps(chart));
       ops.push(input.lampOp ?? BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
+      ops.push(...resolveBeatorajaSelectRecordOps(input));
       ops.push(...resolveBeatorajaSelectReplayOps(input.replaySlots ?? [], input.selectedReplaySlot ?? -1));
       break;
     }
@@ -245,7 +204,7 @@ function courseView(course: LibraryCourse): { view: CourseView; missing: Readonl
  * The select screen's text for the bar under the cursor. A course bar names its stages on 150-159, marking the ones the
  * library lacks. The title and full title read a folder bar's label (`StringPropertyFactory`'s `DirectoryBar` case);
  * the other song texts read empty off a chart bar. The folder text is the chart's folder, else the folder the list is
- * in; the search word is the search text; the difficulty-table texts read empty.
+ * in; the search word is the search text; the difficulty-table texts read empty; the player's name (2) is theirs.
  */
 export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInput): string | undefined {
   const entry = input.focused;
@@ -263,10 +222,10 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
       return folderLabel ?? joinBeatorajaText(chartEntry?.title, chartEntry?.subtitle);
     case BEATORAJA_TEXT.SEARCHWORD:
       return input.searchText;
-    case BEATORAJA_TEXT.TABLE_NAME:
-    case BEATORAJA_TEXT.TABLE_LEVEL:
-    case BEATORAJA_TEXT.TABLE_FULL:
-      return '';
+    case BEATORAJA_TEXT.PLAYER:
+      return input.playerName ?? '';
+    case BEATORAJA_TEXT.DIRECTORY:
+      return chartEntry?.directoryLabel ?? input.folderLabel;
   }
   const songText = resolveBeatorajaChartText(id, {
     title: chartEntry?.title,
@@ -274,141 +233,14 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
     genre: chartEntry?.genre,
     artist: chartEntry?.artist,
     subartist: chartEntry !== undefined ? input.chart?.subartist : undefined,
-    directory: chartEntry?.directoryLabel ?? input.folderLabel,
   });
   return songText ?? resolveBeatorajaSkinText(id, input.skin);
 }
 
-/** `#PLAYLEVEL` as a number: a number as it is, text parsed; `undefined` without a readable one. */
-function playLevelNumber(level: number | string | undefined): number | undefined {
-  if (typeof level === 'number') return Number.isFinite(level) ? level : undefined;
-  if (typeof level === 'string' && level.length > 0) {
-    const parsed = Number.parseInt(level, 10);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  return undefined;
-}
-
-/**
- * The select screen's number for the bar under the cursor, `undefined` to hide it. The folder bar's chart count (300)
- * and the clock (21-26) read on any bar; the rest on a chart bar only: its `#TOTAL` (368), note kinds (350-353),
- * densities (360-365), notes, BPMs and `#PLAYLEVEL`, length (1163 / 1164), and the judge timing offset (12). The main
- * BPM (92) is the one a play shows ({@link BeatorajaSelectChartFacts.mainBPM}), not the header BPM. The play's live
- * numbers read 0 (there is no play on the select screen).
- */
-export function resolveBeatorajaSelectNumber(id: number, input: BeatorajaSelectInput): number | undefined {
-  const entry = input.focused;
-  switch (id) {
-    case BEATORAJA_NUM.FOLDER_TOTALSONGS:
-      return entry?.kind === 'folder' ? entry.folder.charts.length : undefined;
-    case BEATORAJA_NUM.TIME_YEAR:
-      return input.wallClock?.year;
-    case BEATORAJA_NUM.TIME_MONTH:
-      return input.wallClock?.month;
-    case BEATORAJA_NUM.TIME_DAY:
-      return input.wallClock?.day;
-    case BEATORAJA_NUM.TIME_HOUR:
-      return input.wallClock?.hour;
-    case BEATORAJA_NUM.TIME_MINUTE:
-      return input.wallClock?.minute;
-    case BEATORAJA_NUM.TIME_SECOND:
-      return input.wallClock?.second;
-  }
-  if (entry?.kind !== 'chart') return undefined;
-  const chartEntry = entry.chart;
-  const chart = input.chart;
-  const catalog = chartEntry.catalogStats;
-  switch (id) {
-    case BEATORAJA_NUM.BMS_TOTAL:
-      return chart?.total !== undefined && Number.isFinite(chart.total) ? Math.floor(chart.total) : undefined;
-    case BEATORAJA_NUM.TOTALNOTE_NORMAL:
-      return chart?.noteBreakdown.normal;
-    case BEATORAJA_NUM.TOTALNOTE_LN:
-      return chart?.noteBreakdown.ln;
-    case BEATORAJA_NUM.TOTALNOTE_SCRATCH:
-      return chart?.noteBreakdown.scratch;
-    case BEATORAJA_NUM.TOTALNOTE_BSS:
-      return chart?.noteBreakdown.bss;
-    case BEATORAJA_NUM.DENSITY_PEAK:
-      return chart?.density.peak.whole;
-    case BEATORAJA_NUM.DENSITY_PEAK_AFTERDOT:
-      return chart?.density.peak.afterDot;
-    case BEATORAJA_NUM.DENSITY_END:
-      return chart?.density.end.whole;
-    case BEATORAJA_NUM.DENSITY_END_AFTERDOT:
-      return chart?.density.end.afterDot;
-    case BEATORAJA_NUM.DENSITY_AVERAGE:
-      return chart?.density.average.whole;
-    case BEATORAJA_NUM.DENSITY_AVERAGE_AFTERDOT:
-      return chart?.density.average.afterDot;
-    case BEATORAJA_NUM.TOTALNOTES:
-    case BEATORAJA_NUM.TOTALNOTES_LIVE:
-      return catalog === undefined ? chartEntry.totalNotes : catalog.noteCount;
-    case BEATORAJA_NUM.MAINBPM: {
-      const main =
-        catalog !== undefined
-          ? catalog.bpm?.initial
-          : chart?.mainBPM !== undefined && chart.mainBPM > 0
-            ? chart.mainBPM
-            : chartEntry.bpm;
-      return main !== undefined ? Math.round(main) : undefined;
-    }
-    case BEATORAJA_NUM.NOWBPM: {
-      const initial = catalog === undefined ? chartEntry.bpm : catalog.bpm?.initial;
-      return initial === undefined ? undefined : Math.round(initial);
-    }
-    case BEATORAJA_NUM.MAXBPM:
-      return catalog === undefined
-        ? chart?.bpmRange?.max
-        : catalog.bpm === undefined
-          ? undefined
-          : Math.round(catalog.bpm.max);
-    case BEATORAJA_NUM.MINBPM:
-      return catalog === undefined
-        ? chart?.bpmRange?.min
-        : catalog.bpm === undefined
-          ? undefined
-          : Math.round(catalog.bpm.min);
-    case BEATORAJA_NUM.PLAYLEVEL:
-      return playLevelNumber(chartEntry.playLevel);
-    case BEATORAJA_NUM.JUDGETIMING:
-      return input.judgeTiming;
-    case BEATORAJA_NUM.SONGLENGTH_MINUTE:
-    case BEATORAJA_NUM.SONGLENGTH_SECOND: {
-      const duration =
-        catalog === undefined
-          ? chart?.lengthSeconds
-          : catalog.durationMs === undefined
-            ? undefined
-            : catalog.durationMs / 1000;
-      return duration === undefined
-        ? undefined
-        : id === BEATORAJA_NUM.SONGLENGTH_MINUTE
-          ? Math.floor(duration / 60)
-          : Math.floor(duration) % 60;
-    }
-    case BEATORAJA_NUM.POINT:
-    case BEATORAJA_NUM.SCORE2:
-    case BEATORAJA_NUM.SCORE_RATE:
-    case BEATORAJA_NUM.SCORE_RATE_AFTERDOT:
-    case BEATORAJA_NUM.COMBO:
-    case BEATORAJA_NUM.MAXCOMBO_LIVE:
-    case BEATORAJA_NUM.GROOVEGAUGE:
-    case BEATORAJA_NUM.PERFECT:
-    case BEATORAJA_NUM.GREAT:
-    case BEATORAJA_NUM.GOOD:
-    case BEATORAJA_NUM.BAD:
-    case BEATORAJA_NUM.POOR:
-      return 0;
-    default:
-      return undefined;
-  }
-}
-
 /**
  * The image an image set with a `ref` picks on the select screen: the MODE button's filter (11), the SORT button's sort
- * (12), the player's LN MODE (308, else the focused chart's `#LNMODE`) and the best clear lamp (370, NO PLAY: no
- * records feed it yet). 0 (the first image) for any other ref.
+ * (12), the player's LN MODE (308, else the focused chart's `#LNMODE`) and the favourite marks (89 the music, 90 the
+ * chart; hidden off a chart bar). 0 (the first image) for any other ref.
  */
 export function resolveBeatorajaSelectRefValue(ref: number, input: BeatorajaSelectInput): number {
   switch (ref) {
@@ -418,17 +250,11 @@ export function resolveBeatorajaSelectRefValue(ref: number, input: BeatorajaSele
       return beatorajaSortIndex(input.list.sort);
     case BEATORAJA_BUTTON.LNMODE:
       return input.lnMode ?? beatorajaLNModeIndex(input.focused?.kind === 'chart' ? input.chart?.lnMode : undefined);
-    case BEATORAJA_NUM.CLEAR:
-      return 0;
+    case BEATORAJA_BUTTON.FAVORITTE_SONG:
+      return input.favorites !== undefined ? Number(input.favorites.music) : BEATORAJA_HIDDEN_INDEX;
+    case BEATORAJA_BUTTON.FAVORITTE_CHART:
+      return input.favorites !== undefined ? Number(input.favorites.chart) : BEATORAJA_HIDDEN_INDEX;
     default:
       return 0;
   }
-}
-
-/**
- * The select screen's slider positions: the volume sliders (17-19) at full, as there is no volume to show yet.
- * `undefined` (the slider at its home) for the others.
- */
-export function resolveBeatorajaSelectSliderValue(type: number): number | undefined {
-  return type === 17 || type === 18 || type === 19 ? 1 : undefined;
 }

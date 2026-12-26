@@ -399,6 +399,22 @@ describe('sampleBeatorajaDestination', () => {
     expect(wrapped?.x).toBe(50); // 1500 % 1000 = 500 → halfway between x=0 and x=100
   });
 
+  it('stays on the last frame with a loop at its time, and falls back to the first with one past it', () => {
+    const sampleAt = (loop: number, elapsed: number) => {
+      const dst = [
+        { time: 0, x: 10, y: 0, w: 1, h: 1 },
+        { time: 1000, x: 100 },
+      ];
+      const [group] = normalizeBeatorajaDestinations([{ id: 'end', loop, dst }]);
+      return sampleBeatorajaDestination(group!, elapsed)?.x;
+    };
+    expect(sampleAt(1000, 1000)).toBe(100);
+    expect(sampleAt(1000, 1500)).toBe(100);
+    expect(sampleAt(3000, 1000)).toBe(100);
+    expect(sampleAt(3000, 1500)).toBe(10);
+    expect(sampleAt(3000, 9000)).toBe(10);
+  });
+
   describe('acc easing curves', () => {
     function makeGroup(acc: number) {
       return normalizeBeatorajaDestinations([
