@@ -483,6 +483,7 @@ function readWidgetCommand(context: ParseContext, command: string, row: string[]
       muki: parseSliderMuki(row[11]),
       range: Math.max(0, Math.trunc(toNumber(row[12], 0))),
       type: Math.max(0, Math.trunc(toNumber(row[13], 0))),
+      disabled: Math.trunc(toNumber(row[14], 0)) !== 0,
     });
     context.sliderDstGroups.push([]);
   } else if (command === '#DST_SLIDER') {

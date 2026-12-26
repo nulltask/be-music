@@ -320,6 +320,7 @@ export function createSliderElements(context: ParseContext): LR2SliderElement[] 
     type: entry.type,
     muki: entry.muki,
     range: entry.range,
+    disabled: entry.disabled,
   }));
 }
 

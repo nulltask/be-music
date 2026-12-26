@@ -13,6 +13,7 @@
  *   moment of the play starts and stops, and the lane timer banks.
  * - Result: {@link resolveLR2ResultState} for a play's result (and its course), the result timers and how much of a
  *   result graph shows.
+ * - Sliders: where the pointer holds a slider's knob, and what the slider sets there.
  * - Charts and records: a chart's key-mode op and features, a record's clear-lamp op and bar lamp.
  * - Courses: the course ops, numbers and texts of a `CourseView`, the course maker's ops, texts and buttons.
  */
@@ -80,6 +81,14 @@ export {
   type LR2SelectState,
   type LR2SelectTimerEvent,
 } from './select.ts';
+export {
+  resolveLR2ListSlider,
+  resolveLR2SliderChange,
+  resolveLR2SliderGrip,
+  type LR2SliderChange,
+  type LR2SliderOptions,
+  type LR2SliderTrack,
+} from './sliders.ts';
 export {
   formatLR2RandomMixSetting,
   lr2ShowsCourseCombo,

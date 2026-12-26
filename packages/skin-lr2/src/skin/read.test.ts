@@ -214,6 +214,15 @@ describe('files', () => {
     expect(skin.sliders[0]?.source.imagePath).toBe(LR2_SPECIAL_GRAPHIC.WHITE);
     expect(skin.bargraphs[0]?.source.imagePath).toBe(LR2_SPECIAL_GRAPHIC.BLACK);
   });
+
+  it('reads whether the pointer can drag a slider', () => {
+    const slider = (disable: string) => [
+      `#SRC_SLIDER,0,111,0,0,1,1,1,1,0,0,2,100,1${disable}`,
+      `#DST_SLIDER,0,0,0,0,10,10,0,${DST_TAIL}`,
+    ];
+    const skin = loadRows(...slider(''), ...slider(',0'), ...slider(',1'));
+    expect(skin.sliders.map((element) => element.disabled)).toEqual([false, false, true]);
+  });
 });
 
 describe('options', () => {
