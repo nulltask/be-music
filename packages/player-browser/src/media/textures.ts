@@ -280,7 +280,9 @@ async function wrapVideoTexture(
     return undefined;
   }
 
-  const source = new VideoSource({ resource: video, autoPlay: false, autoLoad: true });
+  const source = new VideoSource({ resource: video, autoPlay: false, autoLoad: false });
+  // Loading rejects when a scene that closes lets go of the texture in the meantime.
+  void source.load().catch(() => undefined);
   // BGA video should look as the artist authored it; nearest-pixel sampling matches our per-skin default for low-res
   // BGA frames and avoids the smeary look the GPU's bilinear gives on 256x256 BMS-spec frames scaled up to 800px+
   // playfields.
