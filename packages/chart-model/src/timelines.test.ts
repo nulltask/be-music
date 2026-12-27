@@ -183,6 +183,18 @@ describe('timeline', () => {
     expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 4]);
   });
 
+  test('createMeasureBoundariesBeats draws no line at the start of a blank measure a play put in front', () => {
+    const json = createEmptyJSON('bms');
+    json.measures = [
+      { index: 0, length: 0.5 },
+      { index: 1, length: 0.5 },
+    ];
+    json.events = [{ measure: 2, channel: '11', position: [0, 1], value: '01' }];
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 2, 4]);
+    json.bms.openingMeasure = true;
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([2, 4]);
+  });
+
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {
     const json = createEmptyJSON('bmson');
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];

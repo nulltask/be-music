@@ -418,6 +418,11 @@ export interface BMSExtensions {
    * BMS format (a NONSTOP course stitched as bmson). Absent, the lanes of a BMS chart decide.
    */
   channel26Role?: 'scratch' | 'pedal';
+  /**
+   * Set when a play moved the chart one measure later, as LR2 does for a chart with a note at its very start: measure 0
+   * is then the blank measure put in front, and has no bar line of its own. Never set on a chart as loaded.
+   */
+  openingMeasure?: true;
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];
