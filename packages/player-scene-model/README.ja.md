@@ -8,8 +8,8 @@ Be-Music プレイヤーの各画面が何を表示し、どう振る舞うか�
 ターミナルプレイヤーやスキンパッケージからも使えます。現在は Web ランタイム、スキン SDK、LR2 と beatoraja の状態を求める関数が使っています。
 
 このパッケージは実行環境に依存しません。レンダラー・DOM・Node を使わず、時刻と乱数は入力として受け取るため、どの
-モデルもブラウザ・Node・テストで同じように動きます。依存するのは `@be-music/chart-model`・`@be-music/chart-source`・
-`@be-music/player-engine` だけです。
+モデルもブラウザ・Node・テストで同じように動きます。依存するのは `@be-music/chart-model`・
+`@be-music/chart-parser/core`・`@be-music/chart-source`・`@be-music/player-engine`・`@be-music/shared-utils` だけです。
 
 モデルとその規則は [シーンモデル](../../docs/scene-model.ja.md) で説明しています。
 
