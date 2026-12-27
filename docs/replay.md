@@ -505,13 +505,11 @@ CHART HEADER (AUTO) is recorded as an effective COUPLE/TWO-PLAYER/OFF mode, neve
 
 ## Blank opening measure
 
-`chart.openingMeasureUs` is the length, in chart µs, of the blank measure a play put in front of a chart whose first note stands at its very start ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)). Every time in `chart` and `inputs` is that much later than in the source chart. The field is absent when the chart played as written, as in every replay from before the option, and a value that is not a positive number is rejected. The replay version stays `0`.
+`play.openingMeasureUs` is how long before the chart's second 0 the play started, in chart µs: the blank measure in front of a chart whose first note stands at its very start ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)). Every time in the replay is the source chart's own, so only what falls in the blank measure has a negative time: key inputs, changes of options, view and tempo, and a mine LR2's ADD MINES put there. The field is absent when the play started with the chart, as in every replay from before the option, and a value that is not a positive number is rejected. The replay version stays `0`.
 
-Playback and a retry follow the field, not the current option. Re-judging needs nothing from it: the notes and the inputs moved together, so each ruleset judges the recorded times. Both fingerprints describe the source chart, so they are the same under either choice; a host that hands the engine a moved chart without `recordReplay.sourceChart` gets neither. Chart verification takes the measure off the recorded times before it compares them. A ghost whose replay opened differently from the live play is moved to the live play's time.
+Playback and a retry start where the field says, whatever the option says now. Re-judging, chart verification, ghosts and the fingerprints need nothing from it. In a NONSTOP course the replay of the course and of its first stage have the field; the later stages' do not.
 
-In a NONSTOP course the measure stands in front of the first stage and is part of the stitched chart, whose own fingerprint includes it. The course fingerprint is made of the stages' chart fingerprints and stays the same. The replay of the course and of its first stage have the field; the later stages' do not. Rebuilding the stitched chart from the stage charts uses the field to decide whether to move the first stage.
-
-A reader from before this change ignores the field. It re-judges such a replay as recorded, but refuses to play it back (`no recorded normal note at …`), since the recorded notes are not where the source chart has them.
+A reader from before this change ignores the field. It re-judges and verifies such a replay as usual and plays it back from the chart's second 0. It rejects a replay with an option change in the blank measure, since it takes a negative time there for an error.
 
 ## Optional bmson zero-total policy
 
