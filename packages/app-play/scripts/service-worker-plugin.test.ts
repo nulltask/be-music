@@ -26,8 +26,8 @@ describe('selectPrecacheFiles', () => {
     { fileName: 'acknowledgements.json', references: [] },
     { fileName: 'favicon.svg', references: [] },
     { fileName: 'sw.js', references: [] },
-    { fileName: 'ffmpeg-core/ffmpeg-core.wasm', references: [] },
-    { fileName: 'ffmpeg-core/ffmpeg-core.js', references: [] },
+    { fileName: 'ffmpeg-core/0.12.10/ffmpeg-core.wasm', references: [] },
+    { fileName: 'ffmpeg-core/0.12.10/ffmpeg-core.js', references: [] },
   ];
 
   test('keeps what the player loads, shared chunks included, and drops what only the embed page loads', () => {
@@ -54,7 +54,7 @@ describe('isNeverPrecached', () => {
   test('leaves out the worker, the ffmpeg core, hidden files and source maps', () => {
     for (const name of [
       'sw.js',
-      'ffmpeg-core/ffmpeg-core.wasm',
+      'ffmpeg-core/0.12.10/ffmpeg-core.wasm',
       '.assetsignore',
       '.vite/manifest.json',
       'icons/.DS_Store',

@@ -362,6 +362,7 @@ describe('captureOptionSettings', () => {
       scrollRate: 0.25,
       gaugeAutoShift: 'NONE',
       bmsonTotalMode: 'beatoraja',
+      openingMeasure: 'OFF',
       bottomShiftableGauge: 'ASSIST-EASY',
       autoScratch1P: true,
       autoScratch2P: true,

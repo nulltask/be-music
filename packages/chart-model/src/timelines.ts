@@ -180,7 +180,24 @@ export function createBeatAtSecondsResolver(json: BeMusicJSON): (seconds: number
   return createBeatAtSecondsResolverFromTimingResolver(resolver);
 }
 
-export function createBeatAtSecondsResolverFromTimingResolver(resolver: TimingResolver): (seconds: number) => number {
+/**
+ * The beat a chart is at `seconds` into it. A play can start before the chart does: with `startSeconds` below 0, the beats
+ * from there to beat 0 are negative and run at the header BPM ({@link TimingResolver.openingBPM}). A time before
+ * `startSeconds` stands at the start.
+ */
+export function createBeatAtSecondsResolverFromTimingResolver(
+  resolver: TimingResolver,
+  startSeconds = 0,
+): (seconds: number) => number {
+  const start = startSeconds < 0 && Number.isFinite(startSeconds) ? startSeconds : 0;
+  const beatAt = createBeatInChartResolver(resolver);
+  if (start === 0) return beatAt;
+  const openingBPM = resolver.openingBPM ?? resolver.bpmAtBeat(0);
+  return (seconds) => (seconds < 0 ? (Math.max(start, seconds) * openingBPM) / 60 : beatAt(seconds));
+}
+
+/** The beat at `seconds` from the chart's start on; 0 before it. */
+function createBeatInChartResolver(resolver: TimingResolver): (seconds: number) => number {
   const stopWindows = createStopBeatWindows(resolver);
   if (resolver.nonMonotonicEndBeat !== undefined) {
     // LR2body 0x4ad7e0 scans the table in chart order for the first closed interval

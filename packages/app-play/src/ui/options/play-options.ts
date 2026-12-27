@@ -282,9 +282,15 @@ function buildGaugeShiftRows(this: OptionsDialog): void {
   );
 }
 
-/** LR2's mania chart generators and beatoraja's scroll and mine modifiers. */
+/** LR2's measure in front of a first note, its mania chart generators and beatoraja's scroll and mine modifiers. */
 function buildChartModifierRows(this: OptionsDialog): void {
   const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
+  trackPlayOption(
+    selectBinding(this.place('openingMeasure'), this.guiState, 'openingMeasure', 'Note at measure 0', {
+      'Shift one measure (LR2)': 'lr2',
+      'Do not shift': 'OFF',
+    }).on('change', ({ value }) => this.setPlayOptions({ openingMeasure: value })),
+  );
   // LR2's mania chart generators: 0 is off, 10–100 the rate, as LR2's panel steps them. They build the chart before the
   // play, so they are locked during one.
   for (const [key, label] of [

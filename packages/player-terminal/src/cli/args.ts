@@ -46,6 +46,8 @@ export interface CLIArgs {
   judgeRuleset?: RulesetId;
   chartCompatibility?: 'kaleidbeat-1.0.4';
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
+  /** What to do with a note at the very start of the chart (`resolveOpeningMeasureSeconds`). Defaults to `lr2`. */
+  openingMeasure?: import('@be-music/player-engine/lanes').OpeningMeasure;
   /**
    * Gauge pick, in LR2's names; each ruleset maps it onto its own line-up. Defaults to `GROOVE`. Qualified with a source
    * (`lr2:HARD`), it runs that source's gauge under whichever ruleset judges.
@@ -285,6 +287,10 @@ function consumeCLIValueArg(args: CLIArgs, rawArgs: string[], index: number): nu
         throw new Error('Expected --bmson-total-mode beatoraja or spec.');
       args.bmsonTotalMode = rawValue;
       return index + 1;
+    case '--opening-measure':
+      if (rawValue !== 'lr2' && rawValue !== 'off') throw new Error('Expected --opening-measure lr2 or off.');
+      args.openingMeasure = rawValue === 'off' ? 'OFF' : 'lr2';
+      return index + 1;
     case '--gauge':
       args.gauge = parseCLIGauge(rawValue);
       return index + 1;
@@ -492,6 +498,7 @@ export function printUsage(): void {
       'Developer/debug:',
       '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
       '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
+      '  --opening-measure <mode>  Chart with a note at its very start: lr2 (default, one measure later) | off',
       '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
       '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
       `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,

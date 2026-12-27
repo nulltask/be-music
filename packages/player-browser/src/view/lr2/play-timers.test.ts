@@ -8,7 +8,7 @@ import { LR2_BOMB_FALLBACK_MS, LR2PlayTimers, type LR2PlayTimerSource } from './
 
 /** A running play the timers read: its play clock, intro, beat and key beams are the test's to set. */
 function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: string } = {}) {
-  const state = { now: 0, intro: false, beat: 0, disposed: false };
+  const state = { now: 0, seconds: undefined as number | undefined, intro: false, beat: 0, disposed: false };
   const play: LR2PlayTimerSource = {
     chart: {},
     chartPlayVariant: overrides.variant ?? '7',
@@ -21,7 +21,7 @@ function createPlay(overrides: { variant?: ChartPlayVariant; footPedalChannel?: 
     pressedChannels: new Set<string>(),
     playClock: () => state.now,
     isIntroPlaying: () => state.intro,
-    currentSeconds: () => state.now / 1000,
+    currentSeconds: () => state.seconds ?? state.now / 1000,
     currentBeat: () => state.beat,
   };
   return { play, state, timers: new LR2PlayTimers(play) };
@@ -523,6 +523,15 @@ describe('LR2PlayTimers', () => {
     state.beat = 12.25;
     expect(timers.isActive(LR2_TIMER.RHYTHM)).toBe(true);
     expect(timers.elapsed(LR2_TIMER.RHYTHM)).toBe(250);
+  });
+
+  test('the rhythm timer counts the beats before the chart, and not those a reversal scrolls back to', () => {
+    const { timers, state } = createPlay();
+    state.beat = -3.75;
+    state.seconds = -1.875;
+    expect(timers.elapsed(LR2_TIMER.RHYTHM)).toBe(250);
+    state.seconds = 12;
+    expect(timers.elapsed(LR2_TIMER.RHYTHM)).toBe(0);
   });
 
   test('a disposed set of timers runs none of its deferred work', () => {

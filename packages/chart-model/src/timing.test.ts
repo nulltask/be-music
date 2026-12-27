@@ -33,6 +33,20 @@ describe('timing', () => {
     expect(timing.bpmAtBeat(5)).toBe(240);
   });
 
+  test('tells the header BPM from the BPM a change on the first beat starts the chart at', () => {
+    const json = createEmptyJSON('bms');
+    json.metadata.bpm = 120;
+    expect(createTimingResolver(json).openingBPM).toBeUndefined();
+    json.events = [{ measure: 0, channel: '03', position: [0, 1], value: 'F0' }];
+    const timing = createTimingResolver(json);
+    expect(timing.openingBPM).toBe(120);
+    expect([-1, 0, 4].map(timing.bpmAtBeat)).toEqual([120, 240, 240]);
+    expect([-1, 0, 4].map(timing.displayBPMAtBeat)).toEqual([120, 240, 240]);
+    // A chart that keeps the header BPM has the same tempo on either side of its first beat.
+    json.events = [{ measure: 1, channel: '03', position: [0, 1], value: 'F0' }];
+    expect([-1, 0, 4].map(createTimingResolver(json).bpmAtBeat)).toEqual([120, 120, 240]);
+  });
+
   test('keeps the last BMS #STOP at one position, as LR2 and beatoraja do', () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;

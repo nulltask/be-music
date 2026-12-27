@@ -1,4 +1,14 @@
-import { css, html, nothing, svg, type CSSResultGroup, type PropertyDeclarations, type TemplateResult } from 'lit';
+import { BUTTON_NOTE_LOOKS } from '@be-music/player-skin-sdk';
+import {
+  css,
+  html,
+  nothing,
+  svg,
+  unsafeCSS,
+  type CSSResultGroup,
+  type PropertyDeclarations,
+  type TemplateResult,
+} from 'lit';
 import { BeMusicElement } from '../base.ts';
 import {
   chartScoreRowAt,
@@ -21,10 +31,27 @@ import { structureStyles } from '../styles/structure.ts';
 /** How tall a note is drawn, in CSS pixels; it sits on its timing line. */
 const NOTE_HEIGHT = 3;
 
+/** Each 9 KEY button's colour as `--button`: its custom property, or the colour the playfield draws its notes in. */
+const BUTTON_COLOR_RULES = unsafeCSS(
+  Object.entries(BUTTON_NOTE_LOOKS)
+    .map(([button, { face }]) => {
+      const color = `#${face.toString(16).padStart(6, '0')}`;
+      return `.button-${button} { --button: var(--be-music-chart-score-button-${button}, ${color}); }`;
+    })
+    .join('\n'),
+);
+
+/** The classes that fill a lane's notes: its button's in 9 KEY, else its key colour's or the scratch's. */
 function laneClass(lane: ChartScoreLane | undefined): string {
   if (lane === undefined) return 'key';
+  if (lane.button !== undefined) return `button button-${lane.button}`;
   if (lane.kind !== 'key') return 'scratch';
   return lane.tone === 'black' ? 'black' : 'white';
+}
+
+/** The classes of a lane's bed, tinted with its button's colour in 9 KEY. */
+function laneBedClass(lane: ChartScoreLane | undefined): string {
+  return lane?.button === undefined ? 'lane' : `lane ${laneClass(lane)}`;
 }
 
 function formatBPM(bpm: number): string {
@@ -116,6 +143,18 @@ export class BeMusicChartScoreElement extends BeMusicElement {
       }
       .scratch {
         fill: var(--chart-score-scratch);
+      }
+      ${BUTTON_COLOR_RULES}
+      .button {
+        fill: var(--button);
+      }
+      /* The share of the button's colour buttonLaneColor gives the playfield's lanes. */
+      .lane.button {
+        fill: color-mix(in srgb, var(--button) 15%, var(--chart-score-lane));
+      }
+      /* The beat lines stay clear of the tinted lanes, which are lighter than the plain ones. */
+      .buttons {
+        --chart-score-beat-line: var(--be-music-chart-score-beat-line, #565c6b);
       }
       .ln-body {
         opacity: 0.55;
@@ -358,6 +397,7 @@ export class BeMusicChartScoreElement extends BeMusicElement {
     const column = resolveChartScoreColumn(bars, this.columnBeats || 16, beatHeight);
     const laneWidth = lanes.right - lanes.left;
     return html`<svg
+      class=${layout.lanes.some((lane) => lane.button !== undefined) ? 'buttons' : nothing}
       part="column"
       width=${lanes.width}
       height=${column.height + 1}
@@ -365,7 +405,10 @@ export class BeMusicChartScoreElement extends BeMusicElement {
       viewBox="0 0 ${lanes.width} ${column.height + 1}"
     >
       ${lanes.lanes.map(
-        (box) => svg`<rect class="lane" x=${box.x} y="0" width=${box.width} height=${column.height + 1}></rect>
+        (
+          box,
+          index,
+        ) => svg`<rect class=${laneBedClass(layout.lanes[index])} x=${box.x} y="0" width=${box.width} height=${column.height + 1}></rect>
           <rect class="lane-edge" x=${box.x + box.width - 1} y="0" width="1" height=${column.height + 1}></rect>`,
       )}
       ${bars.map((bar, slot) =>

@@ -25,15 +25,18 @@ export function parseReplayOptionState(raw: unknown, path = 'play.options'): Rep
   return Object.fromEntries(entries) as ReplayOptionState;
 }
 
-/** Reads a nondecreasing option timeline, preserving the order of edits made at one timestamp. */
+/**
+ * Reads a nondecreasing option timeline, preserving the order of edits made at one timestamp. Times are negative before
+ * the chart's second 0, in a play that starts before its chart.
+ */
 export function parseReplayOptionChanges(raw: unknown, path = 'play.optionChanges'): ReplayOptionChange[] {
   if (!Array.isArray(raw)) throw new ReplayParseError(`${path}: expected an array`);
-  let previous = 0;
+  let previous = -Infinity;
   return raw.map((value, index) => {
     const entry = expectRecord(value, `${path}[${index}]`);
     const timeUs = entry.timeUs;
     if (typeof timeUs !== 'number' || !Number.isSafeInteger(timeUs) || timeUs < previous)
-      throw new ReplayParseError(`${path}[${index}].timeUs: expected nondecreasing non-negative integer microseconds`);
+      throw new ReplayParseError(`${path}[${index}].timeUs: expected nondecreasing integer microseconds`);
     previous = timeUs;
     return { timeUs, values: parseReplayOptionState(entry.values, `${path}[${index}].values`) };
   });

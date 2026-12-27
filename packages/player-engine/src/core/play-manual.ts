@@ -82,6 +82,7 @@ export function createPlayJudgeCore(
       },
       reversalAnchor: session.reversalAnchor,
       endOnFailure: session.endOnFailure,
+      startSeconds: session.chartStartSeconds,
       ...(practiceFromSeconds !== undefined ? { practiceFromSeconds } : {}),
       ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
     },

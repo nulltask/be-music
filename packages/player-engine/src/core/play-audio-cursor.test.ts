@@ -18,11 +18,14 @@ describe('createRealtimeAudioCursor', () => {
     expect(cursor.done).toBe(true);
   });
 
-  test('takes an item a hair past the reference time, and nothing before the chart starts early', () => {
+  test('takes an item a hair past the reference time, and nothing before the chart starts', () => {
     const fired: number[] = [];
     const cursor = createRealtimeAudioCursor(items, (item) => fired.push(item.seconds));
-    // A negative reference reads as the chart's start.
+    // A play that starts before its chart: nothing is due until the chart's second 0.
     cursor.triggerUntil(-1);
+    cursor.triggerUntil(-0.01);
+    expect(fired).toEqual([]);
+    cursor.triggerUntil(0);
     expect(fired).toEqual([0]);
     // Within a microsecond of the reference counts as due (float drift of a chart second).
     cursor.triggerUntil(0.5 - 5e-7);
