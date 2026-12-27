@@ -47,13 +47,7 @@
       "base": 62,
       "player": 1,
       "lnType": 1,
-      "lnMode": 1,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "right.wav": "7269",
-        "wrong.wav": "7772"
-      }
+      "lnMode": 1
     },
     "controlFlow": [
       "RANDOM 1",

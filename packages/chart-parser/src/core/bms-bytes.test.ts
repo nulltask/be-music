@@ -25,14 +25,47 @@ test('byte parsing retains exact CP932 filename prefixes rather than two Unicode
 });
 
 test('UTF-8 retains its actual first two bytes, including an incomplete multibyte character', () => {
-  const chart = parseBMSBytes(utf8('\ufeff#WAV01 あい.wav\n#WAV02 ab.wav\n'));
-  expect(chart.bms.wavNameBytePrefixes).toEqual({ 'あい.wav': 'e381', 'ab.wav': '6162' });
+  const chart = parseBMSBytes(utf8('\ufeff#WAV01 あい.wav\n#WAV02 aい.wav\n'));
+  expect(chart.bms.wavNameBytePrefixes).toEqual({ 'あい.wav': 'e381', 'aい.wav': '61e3' });
 });
 
 test('CR, LF and CRLF preserve paths, a one-byte filename, lowercase headers and subarray offsets', () => {
-  const bytes = utf8('xx#WAV01 a\r#WAV02 bc.wav\n#wav03 de.wav\r\n#00111:01zz');
+  const bytes = Uint8Array.from([
+    ...utf8('xx#WAV01 '),
+    0xb1,
+    ...utf8('\r#WAV02 b'),
+    0xb2,
+    ...utf8('.wav\n#wav03 '),
+    0xb3,
+    ...utf8('e.wav\r\n#00111:01zz'),
+  ]);
   const chart = parseBMSBytes(bytes.subarray(2, bytes.length - 2));
-  expect(chart.bms.wavNameBytePrefixes).toEqual({ a: '61', 'bc.wav': '6263', 'de.wav': '6465' });
+  expect(chart.resources.wav).toEqual({ '01': 'ｱ', '02': 'bｲ.wav', '03': 'ｳe.wav' });
+  expect(chart.bms.wavNameBytePrefixes).toEqual({ ｱ: 'b1', 'bｲ.wav': '62b2', 'ｳe.wav': 'b365' });
+});
+
+test('a name whose text tells its bytes is left out', () => {
+  expect(parseBMSBytes(utf8('#WAV01 aa.wav\n#WAV02 b\n#WAV03 c あ.wav')).bms.wavNameBytePrefixes).toBeUndefined();
+  const chart = parseBMSBytes(utf8('#WAV01 aa.wav\n#WAV02 あ.wav'));
+  expect(chart.bms.wavNameBytePrefixes).toEqual({ 'あ.wav': 'e381' });
+});
+
+test('spaces around a name are part of its bytes, and the last line that spells a name decides them', () => {
+  expect(parseBMSBytes(utf8('#WAV01  aa.wav\n#WAV02 b ')).bms.wavNameBytePrefixes).toEqual({
+    'aa.wav': '2061',
+    b: '6220',
+  });
+  expect(parseBMSBytes(utf8('#WAV01  aa.wav\n#WAV02 aa.wav')).bms.wavNameBytePrefixes).toBeUndefined();
+  expect(parseBMSBytes(utf8('#WAV01 aa.wav\n#WAV02  aa.wav')).bms.wavNameBytePrefixes).toEqual({ 'aa.wav': '2061' });
+});
+
+test('names cut inside a multibyte character do not run into the next line', () => {
+  const bytes = Uint8Array.from([...utf8('#WAV01 '), 0x82, 0xa0, 0x82, 0x0a, ...utf8('#WAV02 '), 0x82, 0xa2, 0x0a]);
+  const chart = parseBMSBytes(bytes);
+  expect(chart.bms.wavNameBytePrefixes).toEqual({
+    [chart.resources.wav['01']!]: '82a0',
+    [chart.resources.wav['02']!]: '82a2',
+  });
 });
 
 test('UTF-16 does not manufacture an original byte-oriented LR2 filename', () => {
@@ -43,19 +76,19 @@ test('UTF-16 does not manufacture an original byte-oriented LR2 filename', () =>
 });
 
 test('cloning, JSON round trips and selected control-flow resources retain independent original prefixes', () => {
-  const chart = parseBMSBytes(utf8('#RANDOM 2\n#IF 1\n#WAV01 aa.wav\n#ELSE\n#WAV01 bb.wav\n#ENDIF\n#ENDRANDOM'));
+  const chart = parseBMSBytes(utf8('#RANDOM 2\n#IF 1\n#WAV01 aあ.wav\n#ELSE\n#WAV01 bあ.wav\n#ENDIF\n#ENDRANDOM'));
   const copied = cloneJSON(chart);
-  copied.bms.wavNameBytePrefixes!['aa.wav'] = 'ffff';
-  expect(chart.bms.wavNameBytePrefixes!['aa.wav']).toBe('6161');
+  copied.bms.wavNameBytePrefixes!['aあ.wav'] = 'ffff';
+  expect(chart.bms.wavNameBytePrefixes!['aあ.wav']).toBe('61e3');
   const parsed = parseChart(JSON.stringify(chart), 'json');
   expect(parsed.bms.wavNameBytePrefixes).toEqual(chart.bms.wavNameBytePrefixes);
   for (const [draw, path] of [
-    [1, 'aa.wav'],
-    [2, 'bb.wav'],
+    [1, 'aあ.wav'],
+    [2, 'bあ.wav'],
   ] as const) {
     const resolved = resolveBMSControlFlowWithDraws(parsed, [{ command: 'RANDOM', range: 2, value: draw }]);
     expect(resolved.resources.wav['01']).toBe(path);
-    expect(resolved.bms.wavNameBytePrefixes![path]).toBe(draw === 1 ? '6161' : '6262');
+    expect(resolved.bms.wavNameBytePrefixes![path]).toBe(draw === 1 ? '61e3' : '62e3');
   }
 });
 

@@ -247,6 +247,7 @@ export { resolveBMSSubartist } from './subartist.ts';
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';
 export { collectBmsWAVPlaybackModifiers, resolveBmsWAVPlayback, type BmsWAVPlaybackModifiers } from './wav-playback.ts';
+export { wavNameBytePrefixOfText } from './wav-name-bytes.ts';
 export {
   buildBGAOpacityTimelines,
   pickBGAOpacity,

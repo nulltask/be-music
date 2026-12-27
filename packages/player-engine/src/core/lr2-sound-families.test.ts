@@ -30,6 +30,12 @@ test('UTF-8 raw prefixes group different Japanese characters sharing the same fi
   expect(resolveLR2SoundFamilies(chart).slice(0, 4)).toEqual([0, 0, 0, 0]);
 });
 
+test('a name that is also a member of every object is read from its text, beside a listed one', () => {
+  const chart = parseBMSBytes(new TextEncoder().encode('#WAV01 constructor\n#WAV02 あ.wav\n#WAV03 co.wav'));
+  expect(chart.bms.wavNameBytePrefixes).toEqual({ 'あ.wav': 'e381' });
+  expect(resolveLR2SoundFamilies(chart).slice(0, 4)).toEqual([0, 0, 1, 0]);
+});
+
 test('text-only non-ASCII names and stripped declaration order do not receive invented families', () => {
   expect(() => resolveLR2SoundFamilies(parseBMS('#WAV01 あ.wav'))).toThrow(/original filename bytes/);
   const chart = parseBMS('#WAV01 aa.wav');

@@ -38,10 +38,7 @@
       "speed": {},
       "swBGA": {},
       "player": 1,
-      "lnType": 1,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361"
-      }
+      "lnType": 1
     },
     "controlFlow": [],
     "events": [
