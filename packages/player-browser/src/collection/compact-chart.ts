@@ -87,9 +87,11 @@ export function restorePackedCollectionChart(
 export interface DeferredChartFields {
   /** The fields' names, in the chart's own order. */
   readonly keys: readonly string[];
-  /** The fields, as one JSON object. */
+  /** The fields, as one JSON object that {@link restoreDeferredChartFields} reads. */
   readonly json: string;
 }
+
+type DeferredFields = Omit<BeMusicJSON, 'format' | 'sourceFormat' | 'metadata' | 'events'>;
 
 /**
  * Splits a chart into its listing fields and the remaining fields as JSON text. Text crosses the worker and the
@@ -105,8 +107,37 @@ export function deferChartFields(chart: BeMusicJSON): { chart: BeMusicJSON; defe
   }
   return {
     chart: { format, sourceFormat, metadata, events } as BeMusicJSON,
-    deferred: { keys, json: JSON.stringify(fields) },
+    deferred: { keys, json: JSON.stringify(packWAVLines(fields)) },
   };
+}
+
+/**
+ * The fields with each preserved `#WAVxx` line that says what `resources.wav` does written as its id alone. A chart has
+ * hundreds of them, and every chart of a library keeps this text.
+ */
+function packWAVLines(fields: DeferredFields): object {
+  const { preservation, resources } = fields;
+  const { sourceLines } = preservation.bms;
+  if (sourceLines.length === 0) return fields;
+  const lines = sourceLines.map((entry) => {
+    if (entry.kind !== 'header' || !entry.command.startsWith('WAV')) return entry;
+    const id = entry.command.slice(3);
+    if (resources.wav[id] !== entry.value) return entry;
+    for (const key in entry) if (key !== 'kind' && key !== 'command' && key !== 'value') return entry;
+    return id;
+  });
+  return { ...fields, preservation: { ...preservation, bms: { ...preservation.bms, sourceLines: lines } } };
+}
+
+/** Undoes {@link packWAVLines} on the parsed fields. */
+function unpackWAVLines(fields: DeferredFields): void {
+  const { sourceLines } = fields.preservation.bms;
+  const lines: ReadonlyArray<string | (typeof sourceLines)[number]> = sourceLines;
+  for (const [index, line] of lines.entries()) {
+    if (typeof line === 'string') {
+      sourceLines[index] = { kind: 'header', command: `WAV${line}`, value: fields.resources.wav[line]! };
+    }
+  }
 }
 
 /**
@@ -120,7 +151,9 @@ export function restoreDeferredChartFields(chart: BeMusicJSON, deferred: Deferre
   const pending = new Set(deferred.keys);
   const settle = (): void => {
     if (json === undefined) return;
-    const fields = JSON.parse(json) as Record<string, unknown>;
+    const parsed = JSON.parse(json) as DeferredFields;
+    unpackWAVLines(parsed);
+    const fields = parsed as unknown as Record<string, unknown>;
     json = undefined;
     for (const key of pending) {
       Object.defineProperty(record, key, { configurable: true, enumerable: true, writable: true, value: fields[key] });

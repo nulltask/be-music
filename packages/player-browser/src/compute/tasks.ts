@@ -8,7 +8,7 @@ import {
   resolveUndrawnControlFlow,
 } from '@be-music/chart-parser/core';
 import { type BeMusicJSON } from '@be-music/chart-source';
-import { compactChartPreservation } from '../collection/chart-preservation.ts';
+import { listedPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
@@ -57,13 +57,14 @@ export function parseChartTask(input: ParseChartTaskInput): ParseChartTaskResult
       ? parseN2SBytes(input.bytes)
       : path.endsWith('.lrs')
         ? parseLRXBytes({ lrs: input.bytes, ...input.siblings })
-        : parseBMSBytes(input.bytes, { bmd: path.endsWith('.bmd') });
+        : parseBMSBytes(input.bytes, { bmd: path.endsWith('.bmd'), preserveObjectLines: false });
   // The song list shows the `#DEFAULT` branches of `#CONDITIONAL` blocks, which every play starts from.
   const scored = countScoredNotes(resolveUndrawnControlFlow(chart), {
     chartPath: input.path,
     inferBmsLNTypeWhenMissing: false,
   });
-  compactChartPreservation(chart);
+  // Not copied: the deferred fields leave as text, which holds nothing of the source.
+  chart.preservation = listedPreservation(chart);
   const strings = new PackedEventStrings();
   const packed = packEvents(chart.events, strings);
   if (packed) chart.events = [];
