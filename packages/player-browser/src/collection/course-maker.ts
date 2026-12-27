@@ -341,13 +341,14 @@ export class CourseMaker {
   }
 
   /**
-   * Steps the connection after stage `slot + 1` of a saved NONSTOP course (LR2's buttons 240-248). Returns the edited
-   * course, or `undefined` when `course` is not a saved NONSTOP course or is read-only.
+   * Steps the connection after stage `slot + 1` of a saved NONSTOP course (LR2's buttons 240-248; past the last stage,
+   * the one LR2 keeps in the course's header). Returns the edited course, or `undefined` when `course` is not a saved
+   * NONSTOP course or is read-only.
    */
   stepConnection(course: CourseDefinition, slot: number, delta: number): CourseDefinition | undefined {
     if (!this.owns(course) || course.release || course.kind !== 'nonstop' || course.source.format !== 'lr2crs')
       return undefined;
-    const current = parseLR2NonstopConnections(course.source.header)[slot] ?? 'fade';
+    const current = course.connections?.[slot] ?? parseLR2NonstopConnections(course.source.header)[slot] ?? 'fade';
     const edited = withNonstopConnection(course, slot, stepLR2NonstopConnection(current, delta));
     return this.replace(course, edited);
   }

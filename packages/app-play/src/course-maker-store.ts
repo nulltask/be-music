@@ -18,6 +18,7 @@ import {
   type LR2RandomMixSettings,
   type NonstopConnection,
   type RandomMixConditions,
+  withNonstopConnection,
 } from '@be-music/player-engine/course';
 
 /**
@@ -104,6 +105,15 @@ function readConnections(values: readonly unknown[], count: number): NonstopConn
   );
 }
 
+/**
+ * `course` with its kept connections, in its hash as well: a RANDOM MIX was once saved with FADE there after stage 6
+ * and later, whatever it was drawn with.
+ */
+function withConnections(course: CourseDefinition, connections: NonstopConnection[]): CourseDefinition {
+  const [first] = connections;
+  return first === undefined ? course : withNonstopConnection({ ...course, connections }, 0, first);
+}
+
 /** Reads a stored record back; anything unreadable gives no course, the FADE default and LR2's RANDOM MIX defaults. */
 export function parseMadeCourses(value: unknown): MadeCourses {
   const empty: MadeCourses = {
@@ -129,11 +139,10 @@ export function parseMadeCourses(value: unknown): MadeCourses {
     const release = releases[index];
     const keptConnections = connections[index];
     return {
-      ...course,
-      ...(Array.isArray(kept) ? { constraints: normalizeCourseConstraints(kept) } : {}),
       ...(course.kind === 'nonstop' && Array.isArray(keptConnections)
-        ? { connections: readConnections(keptConnections, course.stages.length - 1) }
-        : {}),
+        ? withConnections(course, readConnections(keptConnections, course.stages.length - 1))
+        : course),
+      ...(Array.isArray(kept) ? { constraints: normalizeCourseConstraints(kept) } : {}),
       // `parseLR2CourseFile` reads every course released (LR2.exe imports with `ir = 1`); a made course is not.
       release: release === true,
       stages: course.stages.map((stage, stageIndex) => {
