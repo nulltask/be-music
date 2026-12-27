@@ -2,6 +2,7 @@ import { computeChartFingerprint, computePlayFingerprint, resolveChart } from '@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { resolveOpeningMeasureSeconds } from '../../core/opening-measure.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { manualPlay } from '../../index.ts';
 import type { BeMusicReplay, ReplayInputEvent } from '../../replay/format.ts';
@@ -128,6 +129,52 @@ describe('prepareNonstopCourse', () => {
     const fingerprint = (chart: BeMusicJSON) => computePlayFingerprint(chart, { chartPath: undefined });
     expect(fingerprint(rebuilt.course.chart)).toBe(fingerprint(drawn.chart));
     expect(fingerprint(rebuilt.course.chart)).not.toBe(fingerprint(prepare().chart));
+  });
+
+  describe('a first stage with a note at its very start', () => {
+    const stages: NonstopCourseStage[] = [
+      { chart: bms('#BPM 240', '#WAV01 a.wav', '#00011:0101', '#00112:01'), chartPath: 'a/a.bms' },
+      { chart: bms('#BPM 240', '#WAV01 b.wav', '#00011:01', '#00113:01'), chartPath: 'b/b.bms' },
+    ];
+    const stitch = (options: Partial<Parameters<typeof prepareNonstopCourse>[1]> = {}) => {
+      const prepared = prepareNonstopCourse(stages, { constraints: [], connections: ['cut'], ...options });
+      if (!prepared.ok) throw new Error(prepared.reason);
+      return prepared.course;
+    };
+    const seconds = (course: PreparedNonstopCourse) => resolveChart(course.chart).notes.map((note) => note.seconds);
+
+    test.each(['intended', 'lr2'] as const)(
+      'starts a measure later, and so does the rest (%s placement)',
+      (placement) => {
+        const written = stitch({ placement, openingMeasure: 'OFF' });
+        const moved = stitch({ placement });
+        expect(seconds(written)[0]).toBe(0);
+        const later = seconds(moved);
+        expect(later).toHaveLength(5);
+        // Only the first stage gets the blank measure; the ones after it follow at the same distance.
+        seconds(written).forEach((time, index) => expect(later[index]).toBeCloseTo(time + 1, 6));
+        expect(moved.stageCharts.map((chart) => chart.bms.openingMeasure)).toEqual([true, undefined]);
+        expect(resolveOpeningMeasureSeconds(moved.chart)).toBeCloseTo(1, 6);
+        expect(resolveOpeningMeasureSeconds(written.chart)).toBeUndefined();
+      },
+    );
+
+    test('records the measure on the stitched play and its first stage, and a rebuild gives the same chart', async () => {
+      const course = stitch();
+      const replay = await play(course);
+      expect(replay.chart.openingMeasureUs).toBe(1_000_000);
+      expect(replay.chart.playFingerprint).toBe(computePlayFingerprint(course.chart, { chartPath: undefined }));
+      const log = buildNonstopCourseReplay(DEFINITION, course, replay);
+      expect(log.stages.map((entry) => entry.played && entry.replay.chart.openingMeasureUs)).toEqual([
+        1_000_000,
+        undefined,
+      ]);
+      expect(resolveNonstopRun(stitch({ openingMeasure: 'lr2' }), replay)).toEqual(log.nonstop);
+      expect(resolveNonstopRun(stitch({ openingMeasure: 'OFF' }), replay)).not.toEqual(log.nonstop);
+      const results = simulateCourseReplay(log, { ruleset: 'lr2' });
+      expect(results).toMatchObject({ noteCount: 5, missCount: 0 });
+      expect(simulateCourseReplay(log, { ruleset: 'beatoraja' })).toMatchObject({ noteCount: 5, missCount: 0 });
+    });
   });
 
   test('refuses what it cannot stitch, naming the stage', () => {

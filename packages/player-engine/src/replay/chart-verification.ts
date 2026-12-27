@@ -74,9 +74,10 @@ export function verifyReplayChart(
   replay: Pick<BeMusicReplay, 'chart' | 'play'>,
   playDocument: unknown,
 ): ReplayChartVerification {
-  const { chart, play } = replay;
+  const { play } = replay;
   if (play.course?.kind === 'nonstop') return { status: 'unchecked', reason: 'nonstop' };
   if (buildsAnotherChart(replay)) return { status: 'unchecked', reason: 'assisted' };
+  const chart = withoutOpeningMeasure(replay.chart);
   if (chart.chartPlayOptions?.options.notes !== undefined) return { status: 'unchecked', reason: 'chart-notes-option' };
 
   let document: PlayDocument;
@@ -89,7 +90,9 @@ export function verifyReplayChart(
   const branchTimeUs = findFirstBranchTimeUs(chart);
   let reversalUnchecked = false;
   if (document.conditionalReversals) {
-    const result = checkConditionalReversal(replay, document.conditionalReversals);
+    // A time that moved with a blank measure was rounded with it: a microsecond either way is the same time.
+    const toleranceUs = replay.chart.openingMeasureUs === undefined ? 0 : 1;
+    const result = checkConditionalReversal({ chart, play }, document.conditionalReversals, toleranceUs);
     if (result?.status === 'mismatch') return result;
     reversalUnchecked = result !== undefined;
   } else {
@@ -111,9 +114,9 @@ export function verifyReplayChart(
   // The play document holds a `#CONDITIONAL` chart with its `#DEFAULT` branches: the other branches' notes are not in it.
   const defaultReplay =
     chart.conditionalBlocks === undefined
-      ? replay
+      ? { chart, play }
       : {
-          ...replay,
+          play,
           chart: { ...chart, notes: chart.notes.filter((note) => isReplayDefaultNote(note, chart.conditionalBlocks)) },
         };
   return (
@@ -129,6 +132,45 @@ export function verifyReplayChart(
         ? { status: 'unchecked', reason: 'conditional' }
         : { status: 'verified' })
   );
+}
+
+/**
+ * `chart` with its times as the source chart has them: without the blank measure the play put in front. Every time of a
+ * replay moves by that length together, the inputs' too, so it says nothing about how the notes were hit and is taken as
+ * recorded.
+ */
+function withoutOpeningMeasure(chart: ReplayChart): ReplayChart {
+  const { openingMeasureUs: lead, ...rest } = chart;
+  if (lead === undefined) return chart;
+  const { judgeRank, conditionalBlocks, reversalTimeUs, reversalActivationUs } = rest;
+  return {
+    ...rest,
+    notes: rest.notes.map((note) => ({
+      ...note,
+      timeUs: note.timeUs - lead,
+      ...(note.endTimeUs !== undefined ? { endTimeUs: note.endTimeUs - lead } : {}),
+      ...(note.playedEndTimeUs !== undefined ? { playedEndTimeUs: note.playedEndTimeUs - lead } : {}),
+    })),
+    judgeRank: {
+      ...judgeRank,
+      ...(judgeRank.timeline !== undefined
+        ? { timeline: judgeRank.timeline.map((change) => ({ ...change, timeUs: change.timeUs - lead })) }
+        : {}),
+    },
+    ...(reversalTimeUs !== undefined ? { reversalTimeUs: reversalTimeUs - lead } : {}),
+    ...(reversalActivationUs !== undefined ? { reversalActivationUs: reversalActivationUs - lead } : {}),
+    ...(conditionalBlocks !== undefined
+      ? {
+          conditionalBlocks: conditionalBlocks.map((block) => ({
+            ...block,
+            timeUs: block.timeUs - lead,
+            ...(block.secondPlayer?.timeUs !== undefined
+              ? { secondPlayer: { ...block.secondPlayer, timeUs: block.secondPlayer.timeUs - lead } }
+              : {}),
+          })),
+        }
+      : {}),
+  };
 }
 
 /**
@@ -528,7 +570,10 @@ function checkTotal(chart: ReplayChart, document: PlayDocument): ReplayChartVeri
 function checkConditionalReversal(
   { chart, play }: Pick<BeMusicReplay, 'chart' | 'play'>,
   paths: NonNullable<PlayDocument['conditionalReversals']>,
+  toleranceUs: number,
 ): ReplayChartVerification | undefined {
+  const isSameTime = (recorded: number | undefined, expected: number): boolean =>
+    recorded !== undefined && Math.abs(recorded - expected) <= toleranceUs;
   const choices = chart.conditionalBlocks;
   const taken = paths.filter(
     (path) =>
@@ -538,7 +583,7 @@ function checkConditionalReversal(
         if (!choice) return block.branch === block.defaultBranch;
         return (
           block.defaultBranch === choice.defaultBranch &&
-          (choice.branch === undefined || (block.branch === choice.branch && block.timeUs === choice.timeUs))
+          (choice.branch === undefined || (block.branch === choice.branch && isSameTime(choice.timeUs, block.timeUs)))
         );
       }),
   );
@@ -558,8 +603,9 @@ function checkConditionalReversal(
     if (!bound) return recordsReversal({ chart, play }) ? { status: 'unchecked', reason: 'timing' } : undefined;
   }
   if (expected === null) return checkReversal({ chart, play });
-  if (chart.reversalTimeUs !== expected) return mismatch('reversal', 'the selected path has a different reversal');
-  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected)
+  if (!isSameTime(chart.reversalTimeUs, expected))
+    return mismatch('reversal', 'the selected path has a different reversal');
+  if (chart.reversalActivationUs !== undefined && chart.reversalActivationUs < expected - toleranceUs)
     return mismatch('reversal', 'activation precedes the selected reversal');
   if (chart.reversalActivationUs === undefined && (play.exitedReversal || play.completedAtReversal))
     return mismatch('reversal', 'missing reversal activation');

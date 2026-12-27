@@ -1,3 +1,4 @@
+import { resolveChartStartBeat } from './opening-measure.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import type { ResolvedChart, ResolvedNote, ScrollTimelinePoint, TimingResolver } from '@be-music/chart-model';
 
@@ -18,13 +19,15 @@ export function removeScrollChanges(
   source: ResolvedChart,
   preserveReversal = false,
 ): { chart: ResolvedChart; changed: boolean } {
-  const bpm = source.timing.bpmAtBeat(0);
+  // A blank measure in front of the chart is not one of its timelines: the chart's own first values are kept.
+  const start = resolveChartStartBeat(source);
+  const bpm = source.timing.bpmAtBeat(start);
   if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Scroll REMOVE requires a positive initial BPM.');
   const scroll = initialScroll(source);
   const changed =
-    source.timing.tempoPoints.some((point) => point.beat > 0 && point.bpm !== bpm) ||
+    source.timing.tempoPoints.some((point) => point.beat > start && point.bpm !== bpm) ||
     source.timing.stopPoints.some((point) => point.seconds !== 0) ||
-    source.scroll.some((point) => point.beat > 0 && point.speed !== scroll);
+    source.scroll.some((point) => point.beat > start && point.speed !== scroll);
   const toBeat = (seconds: number): number => (seconds * bpm) / 60;
   const mapBeat = (beat: number): number => toBeat(source.timing.beatToSeconds(beat));
   // The selected branch still gates LR2 progression on the original event's time.
@@ -215,7 +218,7 @@ function softLandingBeats(source: ResolvedChart, level: 1 | 2): number[] {
 const SOFT_LANDING_MEASURES = 1000;
 
 function initialScroll(source: ResolvedChart): number {
-  return scrollAt(source.scroll, 0);
+  return scrollAt(source.scroll, resolveChartStartBeat(source));
 }
 
 function scrollAt(timeline: readonly ScrollTimelinePoint[], beat: number): number {

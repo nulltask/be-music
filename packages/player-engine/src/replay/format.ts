@@ -326,6 +326,12 @@ export interface ReplayChart {
   reversalTimeUs?: number;
   /** Observed play tick at which the negative BPM fired. Older recordings mirror at reversalTimeUs. */
   reversalActivationUs?: number;
+  /**
+   * The length of the blank measure the play put in front of the chart (`applyOpeningMeasure`), in chart µs: every time
+   * here and in `inputs` is that much later than the source chart's. Absent when the chart played as written, as it did
+   * in every log from before the option.
+   */
+  openingMeasureUs?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
   /**
@@ -792,6 +798,11 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
   assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
+  if (chart.openingMeasureUs !== undefined) {
+    const openingMeasureUs = expectFiniteNumber(chart.openingMeasureUs, 'chart.openingMeasureUs');
+    if (openingMeasureUs <= 0) throw new ReplayParseError('chart.openingMeasureUs: expected a positive number');
+    parsed.openingMeasureUs = openingMeasureUs;
+  }
   if (chart.conditionalLamp !== undefined)
     parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
