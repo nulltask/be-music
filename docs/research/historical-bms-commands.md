@@ -12,7 +12,7 @@ This note classifies the historical dialect commands listed in [#837](https://gi
 
 ## Current parser behavior
 
-Apart from `#EXBPMxx` and `#CHARFILE` (see Follow-ups), none of the commands below has a dedicated parser branch. A non-empty value falls into the default case of `pushHeaderLine` and is kept verbatim in `metadata.extras` under its uppercased command (`#ExtChr` becomes `EXTCHR`). The BMS writer writes `metadata.extras` back as header lines, so they survive BMS and Be-Music JSON round trips. No player, renderer or fingerprint reads them. `#MATERIALS`, `#DIVIDEPROP` and `#VIDEOFILE` have their own `bms` fields with the same "kept, not executed" status.
+Apart from `#SONGxx` (kept in `bms.songText`), `#EXBPMxx` and `#CHARFILE` (see Follow-ups), none of the commands below has a dedicated parser branch. A non-empty value falls into the default case of `pushHeaderLine` and is kept verbatim in `metadata.extras` under its uppercased command (`#ExtChr` becomes `EXTCHR`). The BMS writer writes `metadata.extras` back as header lines, so they survive BMS and Be-Music JSON round trips. No player, renderer or fingerprint reads them. `#MATERIALS`, `#DIVIDEPROP` and `#VIDEOFILE` have their own `bms` fields with the same "kept, not executed" status.
 
 ## Classification
 

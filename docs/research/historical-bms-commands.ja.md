@@ -12,7 +12,7 @@
 
 ## 現在の parser の挙動
 
-`#EXBPMxx` と `#CHARFILE`（後続対応を参照）を除き、以下のコマンドには専用の解析処理がありません。値が空でなければ `pushHeaderLine` の default 分岐に入り、大文字化したコマンド名で `metadata.extras` にそのまま保持されます（`#ExtChr` は `EXTCHR`）。BMS writer は `metadata.extras` をヘッダー行として書き戻すため、BMS と Be-Music JSON の往復で失われません。player・renderer・fingerprint はこれらを参照しません。`#MATERIALS`・`#DIVIDEPROP`・`#VIDEOFILE` は専用の `bms` フィールドを持ちますが、「保持のみ・実行なし」である点は同じです。
+`#SONGxx`（`bms.songText` に保持）、`#EXBPMxx`、`#CHARFILE`（後続対応を参照）を除き、以下のコマンドには専用の解析処理がありません。値が空でなければ `pushHeaderLine` の default 分岐に入り、大文字化したコマンド名で `metadata.extras` にそのまま保持されます（`#ExtChr` は `EXTCHR`）。BMS writer は `metadata.extras` をヘッダー行として書き戻すため、BMS と Be-Music JSON の往復で失われません。player・renderer・fingerprint はこれらを参照しません。`#MATERIALS`・`#DIVIDEPROP`・`#VIDEOFILE` は専用の `bms` フィールドを持ちますが、「保持のみ・実行なし」である点は同じです。
 
 ## 分類
 
