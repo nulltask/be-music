@@ -173,7 +173,7 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The release stops being served at once, even from caches, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 
