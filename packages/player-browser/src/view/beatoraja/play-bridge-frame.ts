@@ -5,6 +5,7 @@
  */
 
 import { resolveChartPlayfieldVisual } from '@be-music/chart-model';
+import { chartToPlaySeconds, resolvePlayTime } from '@be-music/player-engine/replay';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { resolveLibraryChartPlayVariant, type PlayOptions } from '@be-music/player-scene-model';
 import { beatorajaPlannedPlayStyle, beatorajaPlayStyle } from '@be-music/skin-beatoraja/scene';
@@ -27,6 +28,7 @@ export type BeatorajaPlayBridgeSource = Pick<
   | 'gaugeState'
   | 'playClock'
   | 'chartStartSeconds'
+  | 'playedTempo'
   | 'currentBeat'
   | 'resolveChartDurationSeconds'
 > & {
@@ -123,22 +125,24 @@ function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): Beatoraj
   const frame = play.engineFrame;
   if (frame === undefined && !loaded) return undefined;
   const totalSeconds = play.resolveChartDurationSeconds();
-  const startSeconds = play.chartStartSeconds;
+  const { chartStartSeconds, playedTempo } = play;
   if (frame === undefined) {
     const summary = { ...play.score, gauge: play.gaugeState };
     return {
-      startSeconds,
-      currentSeconds: startSeconds,
-      currentBeat: play.currentBeat(startSeconds),
+      runSeconds: 0,
+      currentSeconds: chartStartSeconds,
+      currentBeat: play.currentBeat(chartStartSeconds),
       totalSeconds,
+      time: resolvePlayTime(chartStartSeconds, totalSeconds, playedTempo),
       summary,
     };
   }
   return {
-    startSeconds,
+    runSeconds: chartToPlaySeconds(frame.currentSeconds, playedTempo, chartStartSeconds),
     currentSeconds: frame.currentSeconds,
     currentBeat: frame.currentBeat,
     totalSeconds,
+    time: resolvePlayTime(frame.currentSeconds, totalSeconds, playedTempo),
     ...(frame.reversalSeconds !== undefined ? { reversalSeconds: frame.reversalSeconds } : {}),
     summary: frame.summary,
     hcnLanes: frame.hcnLanes,

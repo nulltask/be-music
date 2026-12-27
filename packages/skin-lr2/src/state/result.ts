@@ -236,7 +236,7 @@ function resultFastSlow(result: PlayResult | undefined): LR2FastSlow | undefined
 function resultNumber(num: number, scene: ResultScene): number | undefined {
   const { input, own, player, second } = scene;
   const { result } = input;
-  const remaining = Math.max(0, (result.chartSeconds ?? result.playSeconds) - result.playSeconds);
+  const remaining = Math.max(0, (result.playLengthSeconds ?? result.playSeconds) - result.playSeconds);
   switch (num) {
     case LR2_NUM.FPS:
       return input.fps !== undefined ? Math.round(input.fps) : undefined;
@@ -282,8 +282,8 @@ function resultText(st: number, input: LR2ResultInput): string | undefined {
 }
 
 function resultProgress(result: PlayResult): number | undefined {
-  return result.chartSeconds && result.chartSeconds > 0
-    ? Math.max(0, Math.min(1, result.playSeconds / result.chartSeconds))
+  return result.playLengthSeconds && result.playLengthSeconds > 0
+    ? Math.max(0, Math.min(1, result.playSeconds / result.playLengthSeconds))
     : undefined;
 }
 

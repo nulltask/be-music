@@ -95,7 +95,7 @@ export function liveTestHookState(deps: LiveTestHookDeps): TestHookLiveState {
       ...(progress?.practice === true ? { practice: true as const } : {}),
       tempo: gameplay?.getTempo() ?? 1,
       hiSpeed: gameplay?.getHiSpeed(),
-      seconds: progress?.playSeconds,
+      ...(progress !== undefined ? { seconds: gameplay!.getChartSeconds() } : {}),
       judged: progress && judgedOf(progress.score),
       gauge: progress && { type: progress.gaugeType, value: progress.gauge },
       course: active && {

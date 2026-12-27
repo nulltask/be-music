@@ -67,9 +67,10 @@ const BENCH_PLAY_SETUP: lr2StateAPI.LR2PlaySetup = {
   course: BENCH_COURSE,
 };
 const BENCH_PLAY_FRAME: lr2StateAPI.LR2PlayFrame = {
-  play: { gauge: 54, combo: 12, maxCombo: 30, totalSeconds: 120, view: { hiSpeed: { player: 2.5 } } },
+  play: { gauge: 54, combo: 12, maxCombo: 30, view: { hiSpeed: { player: 2.5 } } },
   score: { ...createEmptyScore(500), perfect: 100, great: 20, exScore: 220, score: 50000 },
   seconds: 75,
+  time: { playedSeconds: 75, lengthSeconds: 120 },
   fps: 60,
 };
 const BENCH_LANE = { channel: '13', laneIndex: 3, playVariant: '7' as const };

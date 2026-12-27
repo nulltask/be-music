@@ -4,20 +4,17 @@ import { clampPlayTempo } from '../../runtime/play-tempo.ts';
 type TempoCommandSink = { pushCommand: (command: PlayerInputCommand) => void };
 
 /**
- * A gameplay scene's live play tempo: the tempo in force (the play's starting one, then each change the engine
- * reports) and the changes the host asks for, pushed to the engine as its `{ kind: 'tempo' }` input command. A change
+ * The tempo changes the host asks a play for, pushed to the engine as its `{ kind: 'tempo' }` input command. A change
  * asked for before the engine's input bus is up waits for it. With `enabled` false (keep pitch, or a replay) it takes
- * none.
+ * none. The tempo in force is what the engine reports (`PlaySession.tempo`), not what was asked for here.
  */
 export class LiveTempo {
-  public tempo: number;
   private readonly enabled: boolean;
   private pending: number | undefined;
   private signals: TempoCommandSink | undefined;
 
-  // Plain fields, not parameter properties: Node's type stripping (which `pnpm bench` runs on) rejects those.
-  public constructor(tempo: number, enabled = true) {
-    this.tempo = tempo;
+  // A plain field, not a parameter property: Node's type stripping (which `pnpm bench` runs on) rejects those.
+  public constructor(enabled = true) {
     this.enabled = enabled;
   }
 

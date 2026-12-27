@@ -633,7 +633,9 @@ describe('resolveLR2ResultState values', () => {
   });
 
   it('fills the bar graphs and sliders', () => {
-    const result = { ...makeResult({ total: 100, exScore: 50 }), maxCombo: 25, playSeconds: 25, chartSeconds: 100 };
+    // At tempo 0.5: a 50 s chart takes 100 s to play.
+    const time = { playSeconds: 25, chartSeconds: 50, playLengthSeconds: 100 };
+    const result = { ...makeResult({ total: 100, exScore: 50 }), maxCombo: 25, ...time };
     const state = resolveLR2ResultState({ result });
     expect(state.bargraph(1)).toBe(0.25);
     expect(state.bargraph(2)).toBe(1);

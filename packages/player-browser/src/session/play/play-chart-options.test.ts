@@ -1,6 +1,6 @@
 import type { ChartPlayOptionProgram } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
-import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
+import { chartToPlaySeconds, createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { arrangeChartPlayLanes } from '@be-music/player-engine';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -10,6 +10,7 @@ import { applyRandomMode } from '@be-music/player-engine/lanes';
 import { prepareChart } from './play-chart.ts';
 import type { PlaySessionOptions } from './play-options.ts';
 import { PlaySession } from './play-session.ts';
+import { followTempoChange } from './play-view-settings.ts';
 
 /** Chart-authored RANDOM and ADDMINE (#844) replace the player's lane and mine options when the chart is prepared. */
 
@@ -214,6 +215,11 @@ test('BASE-SPEED bypasses the user tempo cap and replays use their recorded prog
   const original = prepare(source, { tempo: 1.25 });
   expect(original.getTempo()).toBe(1.25);
   expect(original.playbackTempo).toBe(2.5);
+  // 10 s of chart take 4 s to play, up to where a change of the player's tempo takes over.
+  expect(chartToPlaySeconds(10, original.playedTempo)).toBe(4);
+  followTempoChange(original, { seconds: 5, tempo: 0.5 });
+  expect(original.playbackTempo).toBe(1);
+  expect(chartToPlaySeconds(10, original.playedTempo)).toBe(7);
   const record = (chartPlayOptions: ChartPlayOptionProgram | undefined) =>
     parseReplay(
       serializeReplay(
@@ -228,5 +234,6 @@ test('BASE-SPEED bypasses the user tempo cap and replays use their recorded prog
   const replay = record(original.chartPlay?.program);
   expect(replay.chart.chartPlayOptions).toEqual({ version: 2, options: { baseSpeed: 2 } });
   expect(prepare(source, { replay }).playbackTempo).toBe(2.5);
+  expect(chartToPlaySeconds(10, prepare(source, { replay }).playedTempo)).toBe(4);
   expect(prepare(source, { replay: record(undefined) }).playbackTempo).toBe(1.25);
 });

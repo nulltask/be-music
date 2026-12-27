@@ -245,6 +245,8 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
    * `allowSeek: 'practice'` and the first seek disables result persistence (`PlayFrame.seekable`).
    */
   seek(seconds: number): Promise<void>;
+  /** The chart second the play is at, on the scale {@link seek} takes; below 0 before the chart starts. */
+  getChartSeconds(): number;
   /**
    * Hands the lanes to AUTO (`enabled`) or back to the player while the play runs, as often as asked: the play is not
    * started again, and its audio, its position, its score and its gauge go on. AUTO finishes the long notes the player
@@ -560,6 +562,10 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
 
   public seek(seconds: number): Promise<void> {
     return this.play.seek(seconds);
+  }
+
+  public getChartSeconds(): number {
+    return this.play.currentSeconds();
   }
 
   public setAutoPlay(enabled: boolean): boolean {

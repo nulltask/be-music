@@ -2,6 +2,7 @@ import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import {
+  addTempoChange,
   chartToElapsedSeconds,
   clampPlayTempo,
   elapsedToChartSeconds,
@@ -223,6 +224,21 @@ describe('live tempo', () => {
       tempo: 1.1,
       changes: [],
     });
+  });
+
+  test('keeps the changes of a play in chart order, a second pass over the chart in place of the first', () => {
+    const first = addTempoChange([], { seconds: 2, tempo: 0.8 });
+    const second = addTempoChange(first, { seconds: 5, tempo: 1.2 });
+    expect(second).toEqual([
+      { timeUs: 2_000_000, tempo: 0.8 },
+      { timeUs: 5_000_000, tempo: 1.2 },
+    ]);
+    // Sought back to 3 s and changed there: the change at 5 s is of the pass left behind.
+    expect(addTempoChange(second, { seconds: 3, tempo: 1 })).toEqual([
+      { timeUs: 2_000_000, tempo: 0.8 },
+      { timeUs: 3_000_000, tempo: 1 },
+    ]);
+    expect(addTempoChange(first, { seconds: 2, tempo: 1.1 })).toEqual([{ timeUs: 2_000_000, tempo: 1.1 }]);
   });
 
   test('runs videos at the tempo', () => {

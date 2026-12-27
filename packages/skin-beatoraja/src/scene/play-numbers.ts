@@ -1,4 +1,5 @@
 import { clamp } from '@be-music/shared-utils/core';
+import type { PlayTime } from '@be-music/player-engine/replay';
 import type { LaneCoverState } from '@be-music/player-scene-model';
 import {
   BEATORAJA_NUM,
@@ -61,10 +62,17 @@ export interface BeatorajaPlayChartFacts {
   readonly density?: BeatorajaDensity;
 }
 
-/** Where the play is: the engine frame's chart time and the chart's length, in seconds. */
+/** Where the play is: the engine frame's chart time and the chart's length, and the time played. */
 export interface BeatorajaPlayClock {
+  /** Chart time now, in seconds: the BPM and the timing positions. */
   readonly currentSeconds: number;
+  /** The chart's length in chart time: the song length, which beatoraja reads off the song data. */
   readonly totalSeconds: number;
+  /**
+   * The time played and the chart's length in seconds of play: the time played, the time left and the progress, which
+   * beatoraja reads off `TIMER_PLAY` against a chart already set to the speed it is played at.
+   */
+  readonly time: PlayTime;
   /** Chart time of an LR2 negative-BPM reversal, when the chart has one. */
   readonly reversalSeconds?: number;
 }

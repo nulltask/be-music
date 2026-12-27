@@ -651,7 +651,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
       ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
     },
-    (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
+    ctx.playbackTempo / samplePlaybackRate(ctx),
   );
 }
 
@@ -1107,7 +1107,7 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   ctx.bgaActiveVideos = {};
   applyEngineSummary(ctx, snapshot.summary);
   ctx.displayedScore = ctx.score.score;
-  const sought = { type: 'seek', seconds, atMs: ctx.playClock(), tempo: ctx.tempo } as const;
+  const sought = { type: 'seek', seconds, atMs: ctx.playClock(), tempo: ctx.playbackTempo } as const;
   applyPlayEvent(ctx, { ...sought, snapshot });
   const second = ctx.secondPlayer;
   const snapshot2P = snapshot.secondPlayer;
@@ -1203,7 +1203,7 @@ function handleSharedEngineChartFinished(
     notes: selectNotesInPlay(ctx, ctx.notes),
     timing: ctx.timingResolver,
     currentSeconds: ctx.currentSeconds(),
-    tempo: ctx.tempo,
+    tempo: ctx.playbackTempo,
     musicEndDelayMs: viewTiming.musicEndDelayMs,
     finishMarginMs: viewTiming.finishMarginMs,
     ...(ctx.options.autoPlay ? { chartEndSeconds: ctx.resolveChartDurationSeconds() } : {}),

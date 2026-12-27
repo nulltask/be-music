@@ -84,6 +84,18 @@ export function resolveReplayTempo(
   return { tempo: clampPlayTempo(play.tempo ?? 1), changes };
 }
 
+/**
+ * A play's tempo changes so far (`PlayedTempo.changes`) with the one the engine just made. The changes from that chart
+ * time on are of an earlier pass over the same stretch (an AUTO play sought back), so the new one takes their place.
+ */
+export function addTempoChange(
+  changes: readonly ReplayTempoChange[],
+  change: { readonly seconds: number; readonly tempo: number },
+): ReplayTempoChange[] {
+  const timeUs = Math.round(change.seconds * 1e6);
+  return [...changes.filter((earlier) => earlier.timeUs < timeUs), { timeUs, tempo: change.tempo }];
+}
+
 /** Runs BGA videos at `tempo`, so their time stays the chart time since their cue. */
 export function setVideoPlaybackTempo(videos: Iterable<HTMLVideoElement>, tempo: number): void {
   for (const video of videos) {

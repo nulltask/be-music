@@ -86,7 +86,8 @@ export interface PlayMediaContext {
   readonly disposed: boolean;
   readonly paused: boolean;
   readonly tempo: number;
-  readonly playbackTempo?: number;
+  /** Chart seconds per second of play: {@link tempo} times the speed the chart itself sets (`#OPTION`). */
+  readonly playbackTempo: number;
   audioContext: AudioContext | undefined;
   audioBus: AudioBusHandle | undefined;
   audioAnalyzer: AudioAnalyzer | undefined;
@@ -217,7 +218,7 @@ export async function decodePlayAudio(
           resolved: ctx.preparedChart.resolvedChart,
           source: ctx.source,
           chartPath: ctx.chart.chartPath,
-          bpmScale: pitchMode === 'keep-pitch' ? (ctx.playbackTempo ?? ctx.tempo) : 1,
+          bpmScale: pitchMode === 'keep-pitch' ? ctx.playbackTempo : 1,
           isCancelled: () => ctx.disposed,
         });
   // Awaited below; a failure of the samples first must not leave its rejection unhandled.
@@ -230,7 +231,7 @@ export async function decodePlayAudio(
       source: ctx.source,
       chartPath: ctx.chart.chartPath,
       samples: ctx.decodedSamples,
-      tempo: ctx.playbackTempo ?? ctx.tempo,
+      tempo: ctx.playbackTempo,
       tempoPitchMode: pitchMode,
       tempoStretchAlgorithm: ctx.options.tempoStretchAlgorithm ?? 'signalsmith',
       ...(ctx.options.nonstop !== undefined ? { nonstop: ctx.options.nonstop } : {}),
@@ -263,7 +264,7 @@ export async function decodePlayAudio(
     : await decodeGuideSounds(ctx.options.audio, ctx.options.guideSounds);
   // bmson slices index into the stretched samples (a bmson chart has no NONSTOP stages: one rate).
   if (stretched && ctx.bmsonSlicePlayback !== undefined) {
-    ctx.bmsonSlicePlayback = stretchSlicePlayback(ctx.bmsonSlicePlayback, ctx.playbackTempo ?? ctx.tempo);
+    ctx.bmsonSlicePlayback = stretchSlicePlayback(ctx.bmsonSlicePlayback, ctx.playbackTempo);
   }
   // Build the WebAudioSession now that the sample cache is populated. The session captures the maps by reference
   // (the underlying entries can still grow if asset loading races onto a later tick), and owns every sample
@@ -335,7 +336,7 @@ function practiceBGATimeline(ctx: PlayMediaContext): PlayMediaContext['bgaTimeli
 
 /** Every sample's playback rate: the play tempo when it moves the pitch, 1 when the samples were stretched to it. */
 export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'tempo' | 'playbackTempo'>): number {
-  return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo ?? ctx.tempo);
+  return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo);
 }
 
 /** Whether any BGA image or video loaded into the play's texture and video maps. */
@@ -400,7 +401,7 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
       useWebCodecs: ctx.options.bgaTranscodeUseWebCodecs,
       ...(ctx.options.bgaTranscodeQuality !== undefined ? { quality: ctx.options.bgaTranscodeQuality } : {}),
     },
-    tempo: ctx.playbackTempo ?? ctx.tempo,
+    tempo: ctx.playbackTempo,
     isCancelled: () => ctx.disposed,
     onProgress,
   });
@@ -478,7 +479,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
   // forget the returned promise; the session's dispose path is best-effort.
   const preserveAudioTail = options.preserveAudioTail === true && ctx.chartEnded;
   const audioTailChart = ctx.resolvedChart ?? ctx.chart?.chart;
-  const playTempo = ctx.playbackTempo ?? ctx.tempo;
+  const playTempo = ctx.playbackTempo;
   const audioTailCleanupDelayMs =
     preserveAudioTail && audioTailChart !== undefined
       ? chartToElapsedSeconds(
