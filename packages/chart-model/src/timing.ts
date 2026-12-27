@@ -278,12 +278,37 @@ export function collectTempoChanges(json: BeMusicJSON, sortedEvents: ReadonlyArr
       }
       continue;
     }
-    const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
-    const bpm = json.resources.bpm[key] ?? (json.sourceFormat === 'bms' ? -1 : undefined);
-    if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm === 0) continue;
+    const bpm = resolveExtendedBPM(json, event.value, idBase);
+    if (bpm === undefined || bpm === 0) continue;
     changes.push({ event, bpm });
   }
   return changes;
+}
+
+/** LR2's exBPM table starts out as -1, so a `08` object whose `#BPMxx` is not defined reverses the scroll. */
+const LR2_UNSET_EXTENDED_BPM = -1;
+
+/**
+ * The BPM a channel `08` object of the value `value` sets, with its sign: its `#BPMxx`, or -1 in a BMS chart that defines
+ * none, as in LR2. `undefined` for an undefined slot of another format and for a slot that is no number. Every reader of
+ * `08` objects asks here, so all of them agree on which one reverses the scroll.
+ */
+export function resolveExtendedBPM(
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  value: string,
+  idBase: 36 | 62 = resolveBMSBase(json),
+): number | undefined {
+  const bpm = json.resources.bpm[normalizeObjectKey(value, idBase, json.sourceFormat === 'bmson')];
+  if (bpm === undefined) return json.sourceFormat === 'bms' ? LR2_UNSET_EXTENDED_BPM : undefined;
+  return typeof bpm === 'number' && Number.isFinite(bpm) ? bpm : undefined;
+}
+
+/** Whether an event is a channel `08` object that reverses the scroll: LR2 truncates its BPM before the `< 0` check. */
+export function isReversingBPMEvent(
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  event: Pick<BeMusicEvent, 'channel' | 'value'>,
+): boolean {
+  return normalizeChannel(event.channel) === '08' && Math.trunc(resolveExtendedBPM(json, event.value) ?? 0) < 0;
 }
 
 /**

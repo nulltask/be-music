@@ -1,6 +1,7 @@
 import {
   findConditionalDefaultBranch,
   isBMSDynamicVolumeChangeChannel,
+  isReversingBPMEvent,
   replacesMeasureLength,
   resolveChart,
   type ResolveChartOptions,
@@ -135,8 +136,7 @@ function timingIntervals(
   alternative: (block: number, branch: number) => ResolvedChart,
 ): TimingInterval[] | undefined {
   // Only a referenced reversal freezes the LR2 event pump. A negative STOP changes the clock.
-  if (all.events.some((event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0))
-    return undefined;
+  if (all.events.some((event) => isReversingBPMEvent(all, event))) return undefined;
   if (blocks.some((block) => block.measureLengths)) return undefined;
   if (blocks.some((block) => block.parent))
     return all.events.some((event) => event.conditional && ['03', '08', '09'].includes(event.channel)) ? undefined : [];

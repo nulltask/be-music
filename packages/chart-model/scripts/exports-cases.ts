@@ -815,6 +815,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.createTimingResolver(fixtures.sampleBmsJSON);
     },
   });
+  define('chart-model.resolveExtendedBPM', {
+    run: (fixtures) => {
+      chartAPI.resolveExtendedBPM(fixtures.sampleBmsJSON, '01');
+    },
+  });
+  define('chart-model.isReversingBPMEvent', {
+    run: (fixtures) => {
+      chartAPI.isReversingBPMEvent(fixtures.sampleBmsJSON, { channel: '08', value: '01' });
+    },
+  });
   define('chart-model.createTimingBuildContext', {
     run: (fixtures) => {
       chartAPI.createTimingBuildContext(fixtures.sampleBmsJSON);

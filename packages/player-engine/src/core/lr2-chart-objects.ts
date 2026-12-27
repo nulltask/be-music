@@ -1,4 +1,9 @@
-import type { ResolvedChart, ResolvedNote, TimedSampleTrigger } from '@be-music/chart-model';
+import {
+  resolveExtendedBPM,
+  type ResolvedChart,
+  type ResolvedNote,
+  type TimedSampleTrigger,
+} from '@be-music/chart-model';
 import { normalizeChannel, type BeMusicEvent } from '@be-music/chart-source';
 
 export interface LR2ChartObject {
@@ -96,7 +101,7 @@ export function collectLR2ChartObjects(
       channel === '03'
         ? Number.parseInt(event.value, 16) * tempo
         : channel === '08'
-          ? (source.source.resources.bpm[event.value] ?? 0) * tempo
+          ? (resolveExtendedBPM(source.source, event.value) ?? 0) * tempo
           : Number.parseInt(event.value, 36);
     objects.push({ ...timed(source.beatResolver.eventToBeat(event)), op, value, event });
   }

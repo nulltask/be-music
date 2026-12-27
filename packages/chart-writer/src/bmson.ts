@@ -10,6 +10,7 @@ import {
   parseBPMFrom03Token,
   resolveBMSLongNotes,
   resolveChartPlayVariant,
+  resolveExtendedBPM,
   BMSON_MODE_HINT_LAYOUTS,
   getPlayModeLayouts,
   resolveBmsonModeHintLayout,
@@ -429,10 +430,11 @@ function pushBmsonOutputTimingEvent(
     return;
   }
   if (channel === '08') {
-    const bpm = json.resources.bpm[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
-    if (typeof bpm === 'number' && bpm > 0) {
+    const bpm = resolveExtendedBPM(json, event.value, idBase);
+    if (bpm === undefined) return;
+    if (bpm > 0) {
       objects.bpmEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'bpm'), y, bpm });
-    } else if (playsBMSTimingRules && (bpm === undefined || (Number.isFinite(bpm) && bpm < 0))) {
+    } else if (playsBMSTimingRules && bpm < 0) {
       // A zero `#BPMxx` is ignored in play as well, so only these change the chart.
       objects.counts.reversingBPMObjects += 1;
     }
