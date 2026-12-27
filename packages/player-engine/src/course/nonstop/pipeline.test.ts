@@ -163,6 +163,42 @@ describe('prepareNonstopCourse', () => {
   });
 });
 
+describe('a course of more objects than a call takes arguments', () => {
+  /** `count` objects of `channel`, 1,000 a measure, switching between two definitions. */
+  const long = (channel: string, count: number) =>
+    bms(
+      '#BPM 160',
+      ...['01', '02'].flatMap((key) => [
+        `#WAV${key} ${key}.wav`,
+        `#BMP${key} ${key}.png`,
+        `#BPM${key} 1${key}`,
+        `#SCROLL${key} ${key}`,
+        `#SPEED${key} ${key}`,
+      ]),
+      '#00011:01',
+      ...Array.from(
+        { length: count / 1000 },
+        (_, measure) => `#${String(measure + 1).padStart(3, '0')}${channel}:${'0102'.repeat(500)}`,
+      ),
+    );
+
+  test.each([
+    ['background sounds', '01'],
+    ['BPM changes', '08'],
+    ['scroll changes', 'SC'],
+    ['speed changes', 'SP'],
+    ['volume changes', '97'],
+  ])('is stitched: %s', (_name, channel) => {
+    const stage = { chart: long(channel, 130_000), chartPath: 'a/a.bms' };
+    const prepared = prepareNonstopCourse([stage, stage], {
+      constraints: [],
+      connections: ['fade'],
+      placement: 'intended',
+    });
+    expect(prepared.ok).toBe(true);
+  });
+});
+
 describe('buildNonstopCourseReplay', () => {
   test('records the stitched play with each stage cut out of it, named by its chart', async () => {
     const course = prepare();

@@ -4,6 +4,7 @@
 // restitch (F5 during the play, R on the result).
 
 import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
+import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import { buildNonstopCourseReplay } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
@@ -20,6 +21,7 @@ import { buildCourseResultData, courseBestRecordKey } from '../../course-result.
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import { prepareNonstopPlay, type PreparedNonstopPlay } from '../../nonstop-course.ts';
+import { playerText } from '../../player-copy.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
@@ -31,6 +33,8 @@ import type { ResultRoute } from './result.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
 import type { PlayerGUIState } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
+
+const gameplay = logger('gameplay');
 
 /** A NONSTOP course being played as its stitched chart. */
 export interface NonstopPlay {
@@ -185,17 +189,26 @@ export class NonstopRoute {
       const found = await this.records.resolveChartHashes(stage.chart);
       if (found !== undefined) hashes.set(stage.chart.id, found);
     }
-    const prepared = await prepareNonstopPlay(course, {
-      sourceOf: (chartEntry) => resolveChartSource(this.library.collection, chartEntry),
-      hashesOf: (chartEntry) => hashes.get(chartEntry.id),
-      ...(run !== undefined
-        ? {
-            placement: run.placement,
-            stitch: run.stitch ?? 1,
-            stageDraws: run.stages.map((stage) => stage.randomDraws),
-          }
-        : { placement: this.guiState.nonstopPlacement }),
-    });
+    let prepared: Awaited<ReturnType<typeof prepareNonstopPlay>>;
+    try {
+      prepared = await prepareNonstopPlay(course, {
+        sourceOf: (chartEntry) => resolveChartSource(this.library.collection, chartEntry),
+        hashesOf: (chartEntry) => hashes.get(chartEntry.id),
+        ...(run !== undefined
+          ? {
+              placement: run.placement,
+              stitch: run.stitch ?? 1,
+              stageDraws: run.stages.map((stage) => stage.randomDraws),
+            }
+          : { placement: this.guiState.nonstopPlacement }),
+      });
+    } catch (error) {
+      // Nothing above this reports an error: the course bar would do nothing.
+      gameplay.warn('NONSTOP course stitching failed', error);
+      const message = error instanceof Error ? error.message : String(error);
+      this.setStatus(playerText().course.nonstopStitch(course.definition.name, message, ''));
+      return;
+    }
     if (!prepared.ok) {
       this.setStatus(describeNonstopPrepareFailure(course.definition.name, prepared));
       return;

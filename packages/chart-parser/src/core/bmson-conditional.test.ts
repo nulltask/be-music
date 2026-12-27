@@ -201,3 +201,18 @@ test('branches share timing resources without merging their events at equal puls
   expect(values('SC', all.bms.scroll, 0)).toEqual([2]);
   expect(values('SC', all.bms.scroll, 1)).toEqual([3]);
 });
+
+test('branches of more objects than a call takes arguments are all kept', () => {
+  const count = 130_000;
+  const notes = Array.from({ length: count }, (_, y) => ({ x: 1, y, l: 0, c: false }));
+  const json = parseBmson(
+    JSON.stringify({
+      ...DOCUMENT,
+      conditional_blocks: [
+        { y: 0, branches: [{ when: 'MISS>=100', sound_channels: [{ name: 'a.wav', notes }] }, { default: true }] },
+      ],
+    }),
+  );
+  const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
+  expect(all.events.filter((event) => event.conditional?.branch === 0)).toHaveLength(count);
+});

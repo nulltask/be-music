@@ -899,9 +899,9 @@ function createBmsonBGAForOutput(
   if (fromBMS) {
     header.push(...fromBMS.header);
     const byPulse = (left: { y: number }, right: { y: number }) => left.y - right.y;
-    events.push(...fromBMS.events);
-    layerEvents.push(...fromBMS.layerEvents);
-    poorEvents.push(...fromBMS.poorEvents);
+    for (const event of fromBMS.events) events.push(event);
+    for (const event of fromBMS.layerEvents) layerEvents.push(event);
+    for (const event of fromBMS.poorEvents) poorEvents.push(event);
     events.sort(byPulse);
     layerEvents.sort(byPulse);
     poorEvents.sort(byPulse);
