@@ -7,6 +7,7 @@ import { parseChart, parseBMS } from '@be-music/chart-parser';
 import { manualPlay } from '@be-music/player-engine';
 import {
   buildNonstopCourseReplay,
+  NONSTOP_STITCH_VERSION,
   normalizeCourseConstraints,
   prepareNonstopCourse,
 } from '@be-music/player-engine/course';
@@ -81,17 +82,18 @@ function presses(chart: Parameters<typeof resolveChart>[0], untilUs = Number.POS
 /**
  * A NONSTOP run of {@link SOURCES} as the web client records it, on the shared NONSTOP pipeline: each stage resolved
  * (`#RANDOM` drawn) with the course's long-note constraint applied, stitched, played as one chart, and cut into its
- * stages. `untilUs` gives up (ESC) there.
+ * stages. `untilUs` gives up (ESC) there; `stitch` is the stitching rule version of an older client.
  */
 async function nonstopRun(
   untilUs?: number,
   sources: readonly BeMusicJSON[] = SOURCES,
   chartPath?: string,
+  stitch?: number,
 ): Promise<BeMusicCourseReplay> {
   const constraints = normalizeCourseConstraints(COURSE.constraints);
   const prepared = prepareNonstopCourse(
     sources.map((chart) => ({ chart, ...(chartPath !== undefined ? { chartPath } : {}) })),
-    { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0 },
+    { constraints, connections: ['cut'], placement: 'intended', title: COURSE.name, random: () => 0, stitch },
   );
   if (!prepared.ok) throw new Error(`stitch failed: ${prepared.reason}`);
   const stitched = prepared.course;
@@ -210,6 +212,28 @@ describe('POST /api/v0/course-scores with a NONSTOP run', () => {
     const reassigned = structuredClone(log);
     reassigned.nonstop!.noteStages = reassigned.nonstop!.noteStages.map(() => 0);
     expect(await (await submit(cookie, reassigned)).json()).toEqual({ error: 'nonstop-stage-mismatch' });
+  });
+
+  test('takes the stage list each stitching rule version gives two notes at one time at the seam', async () => {
+    // Stage A ends on key 4 on its measure-2 line; stage B starts on key 2 on that same line.
+    const seam = [
+      parseBMS(['#PLAYER 1', '#BPM 240', '#WAV01 a.wav', '#00111:01', '#00214:01'].join('\n')),
+      parseBMS(['#PLAYER 1', '#BPM 240', '#WAV01 b.wav', '#00112:01', '#00213:01'].join('\n')),
+    ];
+    const cookie = await signInAnonymously(fetchApp);
+    const former = await nonstopRun(undefined, seam, undefined, 5);
+    // Given up before the last note, so it is another run than the first.
+    const current = await nonstopRun(2_500_000, seam);
+    // A version before 6 matched a note by its time alone, so the list it recorded swaps the two.
+    expect(former.nonstop).toMatchObject({ stitch: 5, noteStages: [0, 0, 1, 1] });
+    expect(current.nonstop).toMatchObject({ stitch: NONSTOP_STITCH_VERSION, noteStages: [0, 1, 0, 1] });
+    const swapped = structuredClone(current);
+    swapped.nonstop!.noteStages = former.nonstop!.noteStages;
+    expect(await (await submit(cookie, swapped, seam)).json()).toEqual({ error: 'nonstop-stage-mismatch' });
+    for (const log of [former, current]) {
+      const response = await submit(cookie, log, seam);
+      expect(response.status, await response.clone().text()).toBe(201);
+    }
   });
 });
 

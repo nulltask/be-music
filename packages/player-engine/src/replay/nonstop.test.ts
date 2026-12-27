@@ -3,7 +3,8 @@ import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { stitchNonstopCourse } from '../course/nonstop/compose.ts';
 import type { PlayerOptions } from '../core/engine-types.ts';
-import { manualPlay } from '../index.ts';
+import { manualPlay, preparePlaybackChart } from '../index.ts';
+import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
 import type { BeMusicReplay, ReplayInputEvent } from './format.ts';
@@ -21,9 +22,9 @@ const STAGES = [
   bms('#BPM 240', '#WAV01 b.wav', '#00211:00010001', '#00312:00010001'),
 ];
 
-function stitch() {
+function stitch(charts = STAGES) {
   const result = stitchNonstopCourse(
-    STAGES.map((chart) => ({ chart })),
+    charts.map((chart) => ({ chart })),
     { connections: ['cut'], title: 'Nonstop' },
   );
   if (!result.ok) throw new Error(`stitch failed: ${result.reason}`);
@@ -32,9 +33,16 @@ function stitch() {
 
 /** Presses every note of the stitched chart except those `miss` names (by time order). */
 function presses(chart: ReturnType<typeof stitch>['chart'], miss: (index: number) => boolean): ReplayInputEvent[] {
+  return pressesOf(resolveChart(chart).notes, miss);
+}
+
+function pressesOf(
+  notes: readonly { seconds: number; channel: string }[],
+  miss: (index: number) => boolean = () => false,
+): ReplayInputEvent[] {
   const events: ReplayInputEvent[] = [];
-  resolveChart(chart)
-    .notes.map((note) => ({ timeUs: Math.round(note.seconds * 1_000_000), channel: note.channel }))
+  notes
+    .map((note) => ({ timeUs: Math.round(note.seconds * 1_000_000), channel: note.channel }))
     .sort((left, right) => left.timeUs - right.timeUs)
     .forEach((note, index) => {
       if (miss(index)) return;
@@ -50,8 +58,11 @@ function presses(chart: ReturnType<typeof stitch>['chart'], miss: (index: number
   return events.sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
 }
 
-async function playStitched(miss: (index: number) => boolean = () => false, options: PlayerOptions = {}) {
-  const stitched = stitch();
+async function playStitched(
+  miss: (index: number) => boolean = () => false,
+  options: PlayerOptions = {},
+  stitched = stitch(),
+) {
   let replay: BeMusicReplay | undefined;
   await manualPlay(stitched.chart, {
     writeOutput: () => undefined,
@@ -91,7 +102,9 @@ describe('NONSTOP replays', () => {
     expect(second!.chart.notes[0]!.timeUs).toBe(2_250_000);
     expect(first!.inputs).toHaveLength(4);
     expect(second!.inputs).toHaveLength(8);
-    expect(first!.play.course).toEqual({ kind: 'nonstop', rate: 1 });
+    // The play ran on one gauge, whose values come from all seven notes.
+    const gaugeNotes = { all: { normal: 7, long: { 1: 0, 2: 0, 3: 0, 4: 0 } } };
+    expect(first!.play.course).toEqual({ kind: 'nonstop', rate: 1, gaugeNotes });
     // Stage 2 starts from where the stitched play stood at its window.
     const before = simulateReplay(
       {
@@ -108,6 +121,59 @@ describe('NONSTOP replays', () => {
     });
     // A cut-out stage replays on its own.
     expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(4);
+  });
+
+  describe('two notes at one time at a seam', () => {
+    // Stage A ends on key 4 on its measure-2 line; stage B starts on key 2, which the stitch puts on that same line.
+    const seam = () =>
+      stitch([
+        bms('#BPM 240', '#WAV01 a.wav', '#00111:01', '#00214:01'),
+        bms('#BPM 240', '#WAV01 b.wav', '#00112:01', '#00213:01'),
+      ]);
+
+    test.each(['OFF', 'MIRROR'])('go to their own stages with the lane option %s', async (random1P) => {
+      const stitched = seam();
+      const preparedChart = preparePlaybackChart(resolveChart(stitched.chart, { playVariant: '7' }));
+      arrangeChartLanes(preparedChart, { selection: { random1P }, random: () => 0 });
+      const { replay } = await playStitched(
+        undefined,
+        { preparedChart, replayInputs: pressesOf(preparedChart.notes) },
+        stitched,
+      );
+      const { notes } = replay.chart;
+      expect(notes[1]!.timeUs).toBe(notes[2]!.timeUs);
+      const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, notes);
+      const [first, second] = splitNonstopReplay(
+        { replay, stages: resolveNonstopReplayStages(stitched.map), noteStages },
+        [{ title: 'A' }, { title: 'B' }],
+        { ruleset: 'lr2' },
+      );
+      const chartLanes = (log: BeMusicReplay) => log.chart.notes.map((note) => note.sourceChannel ?? note.channel);
+      expect(chartLanes(first!)).toEqual(['11', '14']);
+      expect(chartLanes(second!)).toEqual(['12', '13']);
+      // Each stage gets the inputs of its own notes.
+      expect(simulateReplay(first!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
+      expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(2);
+    });
+
+    test('keep the list a run of an earlier stitching rule version recorded', async () => {
+      const { stitched, replay } = await playStitched(undefined, {}, seam());
+      const { notes } = replay.chart;
+      const stagesOf = (stitch?: number) => resolveNonstopNoteStages(stitched.chart, stitched.map, notes, { stitch });
+      // The replay lists key 2 before key 4: matched by time alone, the first of them went to the first stage.
+      expect(notes.map((note) => note.channel)).toEqual(['11', '12', '14', '13']);
+      expect(stagesOf(5)).toEqual([0, 0, 1, 1]);
+      expect(stagesOf()).toEqual([0, 1, 0, 1]);
+    });
+  });
+
+  test('gives a judged FREE ZONE to the stage whose window it is in', async () => {
+    const zoned = bms('#BPM 240', '#WAV01 b.wav', '#00111:01', '#002SG:01010000', '#00311:01');
+    const { stitched, replay } = await playStitched(undefined, {}, stitch([STAGES[0]!, zoned]));
+    const noteStages = resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes);
+    const zone = replay.chart.notes.find((note) => note.zone === true)!;
+    expect(zone.type).toBe('freezone');
+    expect(noteStages[zone.id]).toBe(1);
   });
 
   test('hands a cut-out stage every gauge of the auto-shift ladder', async () => {
