@@ -4,18 +4,21 @@
 
 `@be-music/shared-utils` owns general operations reused across packages. Import narrow subpaths in browser and runtime-neutral code; the package root also exports Node-specific file and logging helpers.
 
-| Entry     | Runtime          | Purpose                                                         |
-| --------- | ---------------- | --------------------------------------------------------------- |
-| `./core`  | Browser and Node | Numeric bounds, fractions, ASCII codes, asset entries and paths |
-| `./hash`  | Browser and Node | Synchronous SHA-256 and native asynchronous SHA-256             |
-| `./async` | Browser and Node | Bounded waiting for cleanup with an injectable timer            |
-| `./cli`   | Node             | Main-module detection for normal CLI and SEA startup            |
-| `./pcm`   | Node             | Stereo PCM16 output into buffers                                |
-| `./zip`   | Browser and Node | Unpacking a ZIP with its file names read as they were written   |
+| Entry                                   | Runtime          | Purpose                                                                                      |
+| --------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
+| `./core`                                | Browser and Node | Numeric bounds, fractions, ASCII codes, asset entries and paths                              |
+| `./hash`                                | Browser and Node | Synchronous, incremental and native asynchronous SHA-256, and synchronous MD5                |
+| `./png`                                 | Browser and Node | Decoding a PNG to RGBA8 pixels without a canvas                                              |
+| `./path`, `./log`, `./cli-path`         | Node             | Asset lookup on disk, file loggers and CLI path arguments; also exported by the package root |
+| `./workerize`, `./optional-node-module` | Node             | Worker startup and optional native modules; not exported by the package root                 |
+| `./async`                               | Browser and Node | Bounded waiting for cleanup with an injectable timer                                         |
+| `./cli`                                 | Node             | Main-module detection for normal CLI and SEA startup                                         |
+| `./pcm`                                 | Node             | Stereo PCM16 output into buffers                                                             |
+| `./zip`                                 | Browser and Node | Unpacking a ZIP with its file names read as they were written                                |
 
 ## Hashing
 
-`sha256Hex(text)` hashes UTF-8 text synchronously. `sha256HexOfBytes(bytes)` hashes the selected bytes of a typed array. `sha256HexAsync(textOrBytes)` uses Web Crypto and returns a promise. Every variant returns lowercase hexadecimal SHA-256. Keep the synchronous path for deterministic fingerprint construction; services and browser file hashing can use native asynchronous hashing. The existing `@be-music/chart-model` export of `sha256Hex` remains available.
+`sha256Hex(text)` hashes UTF-8 text synchronously. `sha256HexOfBytes(bytes)` hashes the selected bytes of a typed array. `sha256HexAsync(textOrBytes)` uses Web Crypto and returns a promise. `createSHA256()` hashes bytes given in pieces. Every variant returns lowercase hexadecimal SHA-256. `md5HexOfBytes(bytes)` is for outside formats that use MD5 (Bemuse chunks, chart file hashes). Keep the synchronous path for deterministic fingerprint construction; services and browser file hashing can use native asynchronous hashing. The existing `@be-music/chart-model` export of `sha256Hex` remains available.
 
 ## ZIP archives
 
