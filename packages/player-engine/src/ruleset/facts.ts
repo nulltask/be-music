@@ -37,14 +37,16 @@ export interface RulesetJudgeRankFacts {
   sourceExRank?: number;
   /** Dynamic `#EXRANKxx` changes (channel `A0`) in chart order, in the same unit as `sourceExRank`. */
   timeline?: ReadonlyArray<{ timeUs: number; exRankValue: number }>;
-  /** A stitched LR2 NONSTOP chart's later stages taking over the judge rank with their `#RANK`, in time order. */
+  /** A stitched NONSTOP chart's later stages taking over the judge rank with their `#RANK`, in time order. */
   stageRanks?: ReadonlyArray<RulesetStageRank>;
 }
 
 /**
  * A later NONSTOP stage's `#RANK` setting the judge windows from `timeUs` on: as a chart opening with it does
- * (`'chart'`), or by LR2's NONSTOP rank table (`'lr2-nonstop'`, `resolveLR2NonstopRankWindowsMs`). The legacy BMS tables apply only to LR2; mixed bmson courses
- * also carry `bmson` (raw judge_rank) and `bms-exrank` units and apply stage windows to LR2 and beatoraja.
+ * (`'chart'`), or by LR2's NONSTOP rank table (`'lr2-nonstop'`, `resolveLR2NonstopRankWindowsMs`; beatoraja has none and
+ * reads the `#RANK` as a chart's own). `'bmson'` is a raw `judge_rank`, `'bms-exrank'` a raw `#DEFEXRANK`, and
+ * `'bms-exrank-change'` a stage's `#EXRANKxx`, which only LR2 applies. LR2 and beatoraja judge by them; plugout keeps
+ * the first stage's rank, and DX Mode's windows are fixed.
  */
 export interface RulesetStageRank {
   timeUs: number;

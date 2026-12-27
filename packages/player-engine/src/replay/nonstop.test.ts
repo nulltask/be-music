@@ -260,48 +260,53 @@ describe('NONSTOP replays', () => {
     expect(second!.inputs.map((input) => input.timeUs)).toEqual([150_000, 160_000, 200_000]);
   });
 
-  test('judges a later stage with its own #RANK, and replays and cuts it out with it', async () => {
-    // Stage 2 is VERY HARD (PGREAT ±8 ms); stage 1 has no #RANK (NORMAL, ±18 ms). Every note is hit 12 ms late.
-    const stitched = stitchNonstopCourse(
-      [
-        { chart: STAGES[0]! },
-        { chart: bms('#RANK 0', '#BPM 240', '#WAV01 b.wav', '#00211:00010001', '#00312:00010001') },
-      ],
-      { connections: ['cut'] },
-    );
-    if (!stitched.ok) throw new Error('stitch failed');
-    const inputs = presses(stitched.chart, () => false).map((input) => ({ ...input, timeUs: input.timeUs + 12_000 }));
-    let replay: BeMusicReplay | undefined;
-    const summary = await manualPlay(stitched.chart, {
-      writeOutput: () => undefined,
-      speed: 16,
-      leadInMs: 0,
-      audio: false,
-      tui: false,
-      replayInputs: inputs,
-      course: { kind: 'nonstop' },
-      stageRanks: stitched.map.stageRanks,
-      recordReplay: {},
-      onReplayRecorded: (recorded) => {
-        replay = recorded;
-      },
-    });
-    expect(summary).toMatchObject({ perfect: 3, great: 4 });
-    expect(replay!.chart.judgeRank.stageRanks).toEqual([
-      { timeUs: Math.round(stitched.map.stageRanks[0]!.seconds * 1_000_000), rank: 0, table: 'chart' },
-    ]);
-    expect(simulateReplay(replay!, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 3, great: 4 });
-    const [, second] = splitNonstopReplay(
-      {
-        replay: replay!,
-        stages: resolveNonstopReplayStages(stitched.map),
-        noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay!.chart.notes),
-      },
-      [{}, {}],
-      { ruleset: 'lr2' },
-    );
-    expect(simulateReplay(second!, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 0, great: 4 });
-  });
+  test.each(['lr2', 'beatoraja'] as const)(
+    'judges a later stage with its own #RANK under %s, and replays and cuts it out with it',
+    async (ruleset) => {
+      // Stage 2 is VERY HARD (PGREAT ±8 ms, beatoraja ±5 ms); stage 1 has no #RANK (NORMAL, ±18 ms, beatoraja ±15 ms). Every
+      // note is hit 12 ms late.
+      const stitched = stitchNonstopCourse(
+        [
+          { chart: STAGES[0]! },
+          { chart: bms('#RANK 0', '#BPM 240', '#WAV01 b.wav', '#00211:00010001', '#00312:00010001') },
+        ],
+        { connections: ['cut'] },
+      );
+      if (!stitched.ok) throw new Error('stitch failed');
+      const inputs = presses(stitched.chart, () => false).map((input) => ({ ...input, timeUs: input.timeUs + 12_000 }));
+      let replay: BeMusicReplay | undefined;
+      const summary = await manualPlay(stitched.chart, {
+        writeOutput: () => undefined,
+        speed: 16,
+        leadInMs: 0,
+        audio: false,
+        tui: false,
+        replayInputs: inputs,
+        course: { kind: 'nonstop' },
+        judgeRuleset: ruleset,
+        stageRanks: stitched.map.stageRanks,
+        recordReplay: {},
+        onReplayRecorded: (recorded) => {
+          replay = recorded;
+        },
+      });
+      expect(summary).toMatchObject({ perfect: 3, great: 4 });
+      expect(replay!.chart.judgeRank.stageRanks).toEqual([
+        { timeUs: Math.round(stitched.map.stageRanks[0]!.seconds * 1_000_000), rank: 0, table: 'chart' },
+      ]);
+      expect(simulateReplay(replay!, { ruleset }).judge).toMatchObject({ pgreat: 3, great: 4 });
+      const [, second] = splitNonstopReplay(
+        {
+          replay: replay!,
+          stages: resolveNonstopReplayStages(stitched.map),
+          noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay!.chart.notes),
+        },
+        [{}, {}],
+        { ruleset },
+      );
+      expect(simulateReplay(second!, { ruleset }).judge).toMatchObject({ pgreat: 0, great: 4 });
+    },
+  );
 
   test('judges a stage that reverses as the play did', async () => {
     // Stage 2 turns back at the third quarter of its measure 3: its last note is out of reach of the mirrored clock.
