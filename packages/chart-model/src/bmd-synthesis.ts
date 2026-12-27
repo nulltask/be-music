@@ -1,4 +1,4 @@
-import type { BeMusicEvent } from '@be-music/chart-source';
+import type { BeMusicEvent, WAVSlotSynthesis } from '@be-music/chart-source';
 import { parseBMDSoundDefinition, type BMDSoundDefinition } from './bmd-sound.ts';
 import type { ResolvedChart } from './resolved-chart.ts';
 
@@ -18,12 +18,14 @@ export interface BMDSoundRender {
    * ({@link bmdGateMilliseconds}). Absent for a sound without a gate and for a gate that never ends.
    */
   readonly gateMs?: number;
+  /** The `#SOUNDFONT` file name of the chart the sound comes from, when it gives one. */
+  readonly soundFont?: string;
+  /** How many times as fast as {@link bpm} the chart plays the sound: a stage of a NONSTOP course played with FIT. */
+  readonly rate?: number;
 }
 
 /** The synthesizer sounds of a `.bmd` chart and the objects that play them. */
 export interface BMDSynthesisPlan {
-  /** The chart's `#SOUNDFONT` file name, when it gives one. */
-  readonly soundFont?: string;
   /** Every distinct sound, in the order the chart first plays it. */
   readonly renders: readonly BMDSoundRender[];
   /** The sound each sample object plays. An object whose `#WAVxx` is a file name is not listed. */
@@ -86,24 +88,57 @@ export function isBMDSoundTempoDependent(definition: BMDSoundDefinition): boolea
  * which is that BPM unless the tempo changes within the gate; the sound is then rendered at the BPM that gives the gate
  * that length, its curves included. A sound that has started is not changed by what follows. Without a gate, a negative
  * BPM counts by its size, and a BPM of zero gives the curves' ticks no length.
+ *
+ * A stitched NONSTOP chart runs at one tempo, so its slots bring the length each sound has in its own stage and the
+ * stage's font (`resources.wavSynthesis`).
  */
 export function planBMDSynthesis(
   resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>,
 ): BMDSynthesisPlan | undefined {
   const { source } = resolved;
-  if (source.bms.bmd !== true) return undefined;
+  const slots = source.resources.wavSynthesis;
+  if (source.bms.bmd !== true && slots === undefined) return undefined;
+  const chartFont = source.bms.soundFont?.trim();
   const definitions = new Map<string, BMDSoundDefinition | null>();
-  const rendersById = new Map<string, BMDSoundRender>();
-  const renderByEvent = new Map<BeMusicEvent, BMDSoundRender>();
-  const voiceByEvent = new Map<BeMusicEvent, string>();
-  for (const trigger of resolved.sampleTriggers) {
-    const text = trigger.samplePath;
-    if (text === undefined) continue;
+  const definitionOf = (text: string): BMDSoundDefinition | null => {
     let definition = definitions.get(text);
     if (definition === undefined) {
       definition = parseBMDSoundDefinition(text) ?? null;
       definitions.set(text, definition);
     }
+    return definition;
+  };
+  const rendersById = new Map<string, BMDSoundRender>();
+  const renderByEvent = new Map<BeMusicEvent, BMDSoundRender>();
+  const voiceByEvent = new Map<BeMusicEvent, string>();
+  const add = (event: BeMusicEvent, sound: WAVSlotSynthesis, definition: BMDSoundDefinition): void => {
+    const { gateMs, soundFont, rate, voice } = sound;
+    const id = renderIdOf(sound, definition);
+    let render = rendersById.get(id);
+    if (render === undefined) {
+      render = {
+        id,
+        definition,
+        bpm: sound.bpm,
+        ...(gateMs === undefined ? {} : { gateMs }),
+        ...(soundFont === undefined ? {} : { soundFont }),
+        ...(rate === undefined ? {} : { rate }),
+      };
+      rendersById.set(id, render);
+    }
+    renderByEvent.set(event, render);
+    voiceByEvent.set(event, voice);
+  };
+  for (const trigger of resolved.sampleTriggers) {
+    const slot = slots?.[trigger.sampleKey];
+    if (slot !== undefined) {
+      const definition = definitionOf(slot.definition);
+      if (definition !== null) add(trigger.event, slot, definition);
+      continue;
+    }
+    const text = trigger.samplePath;
+    if (source.bms.bmd !== true || text === undefined) continue;
+    const definition = definitionOf(text);
     if (definition === null) continue;
     const gateMs =
       definition.gate === undefined ? undefined : bmdGateMilliseconds(resolved.timing, trigger.beat, definition.gate);
@@ -112,26 +147,34 @@ export function planBMDSynthesis(
         ? Math.abs(resolved.timing.bpmAtBeat(trigger.beat))
         : // The BPM at which `gate` ticks last `gateMs`: a tick is 240 / (192 × BPM) seconds.
           (1250 * definition.gate!) / gateMs;
-    const normalizedBPM = Number.isFinite(bpm) ? bpm : 0;
-    const id = !isBMDSoundTempoDependent(definition)
-      ? text.trim()
-      : gateMs === undefined
-        ? `${text.trim()}@${normalizedBPM}`
-        : `${text.trim()}@${gateMs}ms`;
-    let render = rendersById.get(id);
-    if (render === undefined) {
-      render = { id, definition, bpm: normalizedBPM, ...(gateMs === undefined ? {} : { gateMs }) };
-      rendersById.set(id, render);
-    }
-    renderByEvent.set(trigger.event, render);
-    voiceByEvent.set(trigger.event, bmdVoiceKey(trigger.sampleKey, gateMs));
+    add(
+      trigger.event,
+      {
+        definition: text,
+        bpm: Number.isFinite(bpm) ? bpm : 0,
+        ...(gateMs === undefined ? {} : { gateMs }),
+        voice: bmdVoiceKey(trigger.sampleKey, gateMs),
+        ...(chartFont === undefined || chartFont.length === 0 ? {} : { soundFont: chartFont }),
+      },
+      definition,
+    );
   }
   if (rendersById.size === 0) return undefined;
-  const soundFont = source.bms.soundFont?.trim();
-  return {
-    ...(soundFont === undefined || soundFont.length === 0 ? {} : { soundFont }),
-    renders: [...rendersById.values()],
-    renderByEvent,
-    voiceByEvent,
-  };
+  return { renders: [...rendersById.values()], renderByEvent, voiceByEvent };
+}
+
+/**
+ * Names a sound within its chart: the definition, with its gate's length or else its BPM when the tempo changes it, and
+ * with the font and the rate where a NONSTOP stage gives its own.
+ */
+function renderIdOf(
+  { definition: text, bpm, gateMs, soundFont, rate }: WAVSlotSynthesis,
+  definition: BMDSoundDefinition,
+): string {
+  let id = text.trim();
+  if (isBMDSoundTempoDependent(definition)) {
+    id += gateMs === undefined ? `@${bpm}` : `@${gateMs}ms`;
+    if (rate !== undefined) id += `*${rate}`;
+  }
+  return soundFont === undefined ? id : `${id} ${soundFont}`;
 }

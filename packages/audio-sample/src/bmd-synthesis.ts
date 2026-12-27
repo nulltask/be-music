@@ -7,7 +7,7 @@ import {
   type SoundBank,
   type SynthesizedSound,
 } from '@be-music/audio-synth';
-import { planBMDSynthesis, type ResolvedChart } from '@be-music/chart-model';
+import { planBMDSynthesis, type BMDSoundRender, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import { resolveFirstExistingPath } from '@be-music/shared-utils/path';
@@ -45,21 +45,29 @@ export async function synthesizeChartBMDSounds(
   const plan = planBMDSynthesis(resolved);
   if (plan === undefined) return undefined;
   const { sampleRate, signal } = options;
-  const soundBank = await resolveSoundBank(plan.soundFont, options);
-  if (soundBank === undefined) {
+  const soundBanks = new Map<string | undefined, SoundBank | undefined>();
+  for (const { soundFont } of plan.renders) {
+    if (!soundBanks.has(soundFont)) soundBanks.set(soundFont, await resolveSoundBank(soundFont, options));
+  }
+  if ([...soundBanks.values()].every((soundBank) => soundBank === undefined)) {
     options.onWarning?.('No SoundFont is available: the synthesizer sounds of this .bmd chart stay silent.');
     return undefined;
   }
-  const sounds = new Map<string, SynthesizedSound>();
+  const sounds = new Map<BMDSoundRender, SynthesizedSound>();
   for (const render of plan.renders) {
     throwIfAborted(signal);
-    sounds.set(render.id, renderBMDSound(render.definition, { soundBank, sampleRate, bpm: render.bpm }));
+    const soundBank = soundBanks.get(render.soundFont);
+    if (soundBank === undefined) continue;
+    sounds.set(render, renderBMDSound(render.definition, { soundBank, sampleRate, bpm: render.bpm }));
     // Each render's synthesizer queues a promise job that holds it, some megabytes, until the job runs. Without a
     // pause here every synthesizer of the chart stays alive until the last sound is done.
     await Promise.resolve();
   }
   const byEvent = new Map<BeMusicEvent, SynthesizedSound>();
-  for (const [event, render] of plan.renderByEvent) byEvent.set(event, sounds.get(render.id)!);
+  for (const [event, render] of plan.renderByEvent) {
+    const sound = sounds.get(render);
+    if (sound !== undefined) byEvent.set(event, sound);
+  }
   return byEvent;
 }
 

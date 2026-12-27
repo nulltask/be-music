@@ -217,6 +217,7 @@ export async function decodePlayAudio(
       : loadBMDSynthSamples({
           audioContext: ctx.audioContext,
           resolved: ctx.preparedChart.resolvedChart,
+          keepPitch: pitchMode === 'keep-pitch',
           source: ctx.source,
           chartPath: ctx.chart.chartPath,
           bpmScale: pitchMode === 'keep-pitch' ? (ctx.playbackTempo ?? ctx.tempo) : 1,

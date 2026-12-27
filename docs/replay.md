@@ -384,8 +384,10 @@ flowchart TD
 
 `stages` still holds one entry per stage. Each reached stage is cut out of the play by `splitNonstopReplay`:
 
-- its notes are timed from the stage's own zero, at the FIT-stretched speed it was played at (`play.course.rate` records the stretch);
-- a press goes to the stage of the nearest note on its lanes, and a release with its press;
+- its notes and every other time in it (inputs, judge rank changes, an LR2 reversal, changes of options, view and tempo) count from the stage's own zero, at the FIT-stretched speed it was played at (`play.course.rate` records the stretch);
+- a press goes to the stage of the nearest note on its lanes, and a release with its press. A press after an LR2 reversal goes by the time it was judged at;
+- `play.options`, `play.view` and `play.tempo` are what was in force when the stage's window began, and their changes are those made in the window;
+- `play.randomDraws` are the draws its own chart was resolved with (`nonstop.stages`);
 - `play.course.carryIn` is the state the stitched play was in when the stage began (the play simulated up to the stage's window);
 - `play.course.gaugeNotes` is the whole play's note counts, by kind of note. The play ran on one gauge, and the values of that gauge, such as LR2's HARD damage, come from these counts and not from the stage's own.
 

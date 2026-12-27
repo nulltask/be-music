@@ -417,7 +417,7 @@ describe('test/fixtures corpus', () => {
     const plan = planBMDSynthesis(resolved)!;
     // Every object that plays a sample plays a definition: the chart names no audio file.
     expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
-    expect(plan.soundFont).toBeUndefined();
+    expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
     // Sixteen slots at one BPM are sixteen sounds: six quarter notes, two half notes, four eighth notes, four drums.
     expect(plan.renders).toHaveLength(16);
     const drums = plan.renders.filter((render) => render.definition.drum);
@@ -440,7 +440,7 @@ describe('test/fixtures corpus', () => {
     const resolved = resolveChart(json);
     const plan = planBMDSynthesis(resolved)!;
     expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
-    expect(plan.soundFont).toBeUndefined();
+    expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
 
     const definitions = plan.renders.map((render) => render.definition);
     // The trombone slides of the coda bend up into their notes, the last one a tritone.
@@ -498,7 +498,7 @@ describe('test/fixtures corpus', () => {
 
       const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
       const plan = planBMDSynthesis(resolved)!;
-      expect(plan.soundFont).toBeUndefined();
+      expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
       const played = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
       expect(new Set(played.map((trigger) => trigger.samplePath))).toEqual(new Set(['ratchet.ogg', 'spring.ogg']));
 
@@ -588,7 +588,7 @@ describe('test/fixtures corpus', () => {
     test('plays sound files and synthesizer definitions side by side', async () => {
       const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
       const plan = planBMDSynthesis(resolved)!;
-      expect(plan.soundFont).toBeUndefined();
+      expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
 
       const fromFile = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
       expect(fromFile.every((trigger) => trigger.samplePath?.endsWith('.ogg'))).toBe(true);

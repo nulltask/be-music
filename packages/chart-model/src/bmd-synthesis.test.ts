@@ -79,7 +79,7 @@ describe('planBMDSynthesis', () => {
     expect(idOf(0, '01', 0)).toBe('D N38 V127');
     expect(idOf(1, '12', 0)).toBe('D N38 V127');
     expect(idOf(0, '12', 2)).toBeUndefined();
-    expect(plan.soundFont).toBeUndefined();
+    expect(plan.renders.every((render) => render.soundFont === undefined)).toBe(true);
     // The voice is the slot and the gate's length: the two gates of slot 01 sound together, a one-shot has its slot.
     const voiceOf = (measure: number, channel: string, numerator: number): string | undefined =>
       plan.voiceByEvent.get(
@@ -140,7 +140,34 @@ describe('planBMDSynthesis', () => {
     const json = bmdChart([event(0, '11', 0, '01')], { '01': 'D N38' });
     json.bms.bmd = true;
     json.bms.soundFont = ' my.sf2 ';
-    expect(planBMDSynthesis(resolveChart(json))!.soundFont).toBe('my.sf2');
+    expect(planBMDSynthesis(resolveChart(json))!.renders.map((render) => render.soundFont)).toEqual(['my.sf2']);
+  });
+
+  test('takes the sound a slot brings, whatever the tempo and the format of the chart', () => {
+    const json = createEmptyJSON('bmson');
+    json.metadata.bpm = 150;
+    json.bms.base = 62;
+    json.resources.wav = { a1: 'P0 N60 V100 G48', a2: 'P0 N60 V100 G48', a3: 'kick.wav' };
+    const sound = { definition: 'P0 N60 V100 G48', bpm: 120, gateMs: 500, voice: '0:01@500ms' };
+    json.resources.wavSynthesis = { a1: { ...sound, soundFont: 's0/own.sf2' }, a2: { ...sound, rate: 1.5 } };
+    json.events = ['a1', 'a2', 'a3', 'a1'].map((value, index) => ({
+      measure: 0,
+      channel: '11',
+      position: [index, 4],
+      value,
+    }));
+    const plan = planBMDSynthesis(resolveChart(json))!;
+    expect(plan.renders.map(({ bpm, gateMs, soundFont, rate }) => [bpm, gateMs, soundFont, rate])).toEqual([
+      [120, 500, 's0/own.sf2', undefined],
+      [120, 500, undefined, 1.5],
+    ]);
+    expect(new Set(plan.renders.map((render) => render.id)).size).toBe(2);
+    expect(json.events.map((event) => plan.voiceByEvent.get(event))).toEqual([
+      '0:01@500ms',
+      '0:01@500ms',
+      undefined,
+      '0:01@500ms',
+    ]);
   });
 });
 
