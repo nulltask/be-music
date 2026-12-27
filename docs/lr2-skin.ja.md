@@ -23,6 +23,7 @@ play skin は variant ごとにまとめ、browser player が譜面に合う lay
 - `10`
 - `14`
 - `7-battle` / `5-battle`（LR2 の BATTLE 用プレイスキン。`#INFORMATION` の種類 12 / 13）
+- `fp`（FOOTPEDAL 用のプレイスキン。`#INFORMATION` の種類 19。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照）
 
 バトルモードは変換後の譜面のスキンで遊びます（バトルモードを渡した `pickLR2PlaySkinVariant`）。5/7KEY 譜面の 2 人プレイ BATTLE は BATTLE 用プレイスキンで（5KEY の BATTLE は LR2 と同じく 7KEY のものを使います）、テーマにない場合は DP スキンで遊びます。D-BATTLE と SP TO DP は倍にした譜面の DP スキン、DP・9KEY 譜面の SP TO DP は統合した譜面の SP スキンです。BATTLE 用プレイスキンは宣言したテーマからだけ読み込み、ほかのキーモードの代わりには使いません。LR2 の 9KEY BATTLE スキン（種類 14）は読み込みません。LR2 に 9KEY の BATTLE はないためです。
 
@@ -35,7 +36,7 @@ consumer は scene に必要な field だけを読みます。
 
 ブラウザーの Gameplay は、ノーツ・小節線・BGA・レーンカバー・エフェクトを含むすべてのレイヤーをスキンの設計座標で描き、キャンバス全体を一度だけ画面に合わせて拡縮します。HD スキンを固定の 640×480 のプレイ領域に縮小する処理は不要になります。スクロール距離とリプレイの表示時間にも同じ座標スケールを使います。
 
-`#RESOLUTION,0` / `1` / `2` / `3` は 640×480 / 1280×720 / 1920×1080 / 3840×2160 を指定します。拡張の `#RESOLUTION,width,height` も受け付けます。OpenLR2 が `#INFORMATION` 行から読む大きさ（`#INFORMATION,種別,名前,作者,サムネイル,,幅,高さ`。両方の列が必要で、最小は 640×480）も有効です。両方あれば後の行で決まります。末尾の高さが空でも番号指定として読み込みます。指定がない場合や無効な場合は、先行する有効な指定がなければ座標から自動判定します。画面全体を覆う描画先（原点に置いた背景・ムービー・フェード）が標準のキャンバスとちょうど同じ大きさなら、それで決まります。画面のずっと外からパネルが滑り込む 640×480 のスキンも、キャンバスを取り違えません。指定も HD 座標もないスキンは 640×480 のままです。`#INFORMATION` のプレイ種別は 0=7KEY、1=5KEY、2=14KEY、3=10KEY、4=9KEY、12=7KEY BATTLE、13=5KEY BATTLE で、読み込み時のキーモード条件にも選択したスキンの種別を反映します。
+`#RESOLUTION,0` / `1` / `2` / `3` は 640×480 / 1280×720 / 1920×1080 / 3840×2160 を指定します。拡張の `#RESOLUTION,width,height` も受け付けます。OpenLR2 が `#INFORMATION` 行から読む大きさ（`#INFORMATION,種別,名前,作者,サムネイル,,幅,高さ`。両方の列が必要で、最小は 640×480）も有効です。両方あれば後の行で決まります。末尾の高さが空でも番号指定として読み込みます。指定がない場合や無効な場合は、先行する有効な指定がなければ座標から自動判定します。画面全体を覆う描画先（原点に置いた背景・ムービー・フェード）が標準のキャンバスとちょうど同じ大きさなら、それで決まります。画面のずっと外からパネルが滑り込む 640×480 のスキンも、キャンバスを取り違えません。指定も HD 座標もないスキンは 640×480 のままです。`#INFORMATION` のプレイ種別は 0=7KEY、1=5KEY、2=14KEY、3=10KEY、4=9KEY、12=7KEY BATTLE、13=5KEY BATTLE、19=FOOTPEDAL で、読み込み時のキーモード条件にも選択したスキンの種別を反映します。
 
 画像とビットマップフォントは、ディレクトリを含むパスの末尾が最も長く一致する素材を優先します。単独配布の `LITONE4/` フォルダーでも元の `LR2files/Theme/LITONE4/…` 参照を保持でき、Play と Result の同名素材を取り違えません。DXA は引き続き自動展開します。
 
@@ -147,14 +148,14 @@ LR2 は[シーンが始まるときにスキンを読む](#スキンの読み込
 [#430](https://github.com/nulltask/be-music/issues/430) で確度が低いとした番号も、同じソースと `SaveResult`、`ProcI_Result` で確かめました。
 
 - op 1 はフォルダのバー（LR2 のフォルダ、レベルフォルダ、カスタムフォルダ）で立ちます。op 34 は GHOST がオフのときで、判定が自動のときも立ちます。Be-Music にはゴーストがないので、常に立ちます。op 400-402 はキーコンフィグ画面のページ（7 / 14、9、5 / 10 KEYS）で、その後の画面でもそのまま残ります。op 999 は 900-998 と同じ `#CUSTOMOPTION` の op です。
-- 数値 12 は判定タイミング、13 / 14 はレーンカバーです。OpenLR2 は 295 / 418（レーンの配置を並べた数字）、301（ゲージの `#TOTAL`）、421 / 422（LIFT）を加えています。数値 57-59 は、マスター、キー音、BGM の音量（%）です。数値 212-218 は、LR2 ではインターネットランキングのランプごとの人数で、OpenLR2 ではそのプレイの FAST と SLOW、コンボブレイク、判定済みのノーツの数です（空 POOR と踏んだ地雷は、どちらにも数えません）。人数の隣に割合（211-219 の奇数）も描くスキンにはランキングの値を、ほかのスキンにはプレイの値を渡します（`showsLR2RankingCounts`）。
+- 数値 12 は判定タイミング、13 はターゲットのスコアレート、14 / 15 は各サイドのレーンカバーです。OpenLR2 は 295 / 418（レーンの配置を並べた数字）、301（ゲージの `#TOTAL`）、421 / 422（LIFT）を加えています。数値 57-59 は、マスター、キー音、BGM の音量（%）です。数値 212-218 は、LR2 ではインターネットランキングのランプごとの人数で、OpenLR2 ではそのプレイの FAST と SLOW、コンボブレイク、判定済みのノーツの数です（空 POOR と踏んだ地雷は、どちらにも数えません）。人数の隣に割合（211-219 の奇数）も描くスキンにはランキングの値を、ほかのスキンにはプレイの値を渡します（`showsLR2RankingCounts`）。
 - op 200-207 は、判定済みのノーツに対する EX スコアのランク（`exscore × 9 / (判定済みノーツ × 2)`）で、最初のノーツが判定されるまではどれも立ちません。
 - 数値 38-41 はプレイをまたいだプレイヤーの連続コンボ、その最長、LR2 のトライアルレベル（プレイのミッションの段階）とその一つ下です。92-94 はインターネットランキングの順位、人数、クリア率です。150-153 は、プレイのこの時点での自己ベストとターゲットの EX スコア（LR2 のペースメーカー）と、EX スコアとそれぞれとの差です。
 - 数値 109 と 154 は次の DJ ランクまでの差です。EX スコアから、全ノーツに対する次のランクの境界 `floor(ノーツ × 2 × (ランク + 1) / 9)` を引きます。境界に届くまでは負の値で、F は E まで、AAA は満点までを数えます。
 - 自己ベストのレート（73、85-89）は整数の百分率で、切り捨てます。
 - テキスト 20-29 は LR2 のタグ編集で書き換える欄です。20-28 はリザルト以外のどの画面でも 10-18 を繰り返し、リザルトでは LR2 がテキスト 20 をインターネットランキングのメッセージに使います。テキスト 18 / 28 は `#DIFFICULTY` の番号（0-5）で、op 150-155 がその名前に当たります。テキスト 29 は LR2 の ex レベルで、プレイヤーが楽曲データベースに設定するレベルです。LR2 はテキスト 10-29 を選曲画面で設定し、決定・プレイ・リザルトでもそのまま保ちます。
 
-beatoraja は LR2 互換の番号を LR2 と同じ値で持つので、`@be-music/skin-beatoraja` はそれらを自分の名前のままこの表から取り（`BEATORAJA_OP.FOLDERBAR` は `LR2_OP.FOLDER_BAR`、`TIMER_READY` は `LR2_TIMER.READY`）、beatoraja 独自の番号だけを自分で持ちます。beatoraja にとって別の意味を持つ LR2 の番号もいくつかあり、それは beatoraja 自身の表が名前を付けます。数値 92 はメイン BPM（`BEATORAJA_NUM.MAINBPM`）、op 400 は CONSTANT のオプション（表では名前を付けておらず、立てるものもありません）で、beatoraja には数値 38-41・93-94 とテキスト 17-29 がありません。parser の解析時の op と `@be-music/player-browser` の LR2 ファミリーのビュー（`view/lr2/`）もこの表を使います。
+beatoraja は LR2 互換の番号を LR2 と同じ値で持つので、`@be-music/skin-beatoraja` はそれらを自分の名前のままこの表から取り（`BEATORAJA_OP.FOLDERBAR` は `LR2_OP.FOLDER_BAR`、`TIMER_READY` は `LR2_TIMER.READY`）、beatoraja 独自の番号だけを自分で持ちます。beatoraja にとって別の意味を持つ LR2 の番号もいくつかあり、それは beatoraja 自身の表が名前を付けます。数値 92 はメイン BPM（`BEATORAJA_NUM.MAINBPM`）、op 400 は CONSTANT のオプション（`BEATORAJA_OP.CONSTANT`）で、beatoraja には数値 38-41・93-94 とテキスト 17-29 がありません。parser の解析時の op と `@be-music/player-browser` の LR2 ファミリーのビュー（`view/lr2/`）もこの表を使います。
 
 ここで名前を付けないもの：op 900-999（スキン独自の `#CUSTOMOPTION`）と、`#DST_*` の欄の小さな列挙（`blend`、`center`、`acc`。`skin/lr2/blend.ts` と `skin/lr2/render.ts` が読むところで対応付けます）。
 
@@ -177,7 +178,7 @@ flowchart LR
     decide["resolveLR2DecideState"]
     playing["resolveLR2PlayState"]
     results["resolveLR2ResultState"]
-    timers["resolveLr2…Timers"]
+    timers["resolveLR2…Timers"]
   end
   ids["LR2SceneState<br/>op · 数値 · テキスト<br/>スライダー"]
   starts["LR2TimerUpdate<br/>タイマー → 開始時刻"]
@@ -267,7 +268,7 @@ Scoreboard にログインしている間は、ランキングとライバルの
 - `#CUSTOMOPTION`
 - `#CUSTOMFILE`
 - `#SETOPTION`
-- `#SCRATCH`
+- `#STRETCH`
 - `#SCRATCHSIDE`, `#NOBGA`, `#CUSTOMFOLDER`
 - `#STARTINPUT`, `#SCENETIME`
 - `#LOADSTART`
