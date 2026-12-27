@@ -138,7 +138,7 @@ Play はページが表示されてから Scoreboard のアカウントを読み
 - **Skin & display**（Skin タブ）: Skin system で使用するファミリーを選び、未読み込みの場合はドロップを促します。**Built-in** タブには Built-in skin、Skin effects、**Skin settings**、**Add skin**、**LR2** タブには Load LR2 skin と検出したテーマの選択、**beatoraja** タブには Load beatoraja skin とシーンごとの選択を配置します。読み込んだ LR2 か beatoraja のスキンが宣言するオプションは、専用のパネルで選びます。パネルはオプション、ファイル、オフセット、custom number のタブに分かれ、選んだ内容はスキンのファイルごとに保存します。タブは設定の分類であり、開いただけでは使用中のスキンは切り替わりません。Render resolution、Play layout、Toggle fullscreen は共通です。スキンを検知すると、テーマのアセットを置き換える前に確認ダイアログを表示します。キャンセルすると現在のスキンを維持し、同じドロップに含まれる譜面は読み込みます。LR2 と beatoraja が両方含まれる場合は、どちらを使用するか選べます。
 - **BGA camera**（Camera タブ。どのスキンでも使えるので独立したタブにしています）: Show camera in BGA、Camera、Allow camera access、Mirror camera、Camera resolution、Camera aspect ratio、カメラがオンでタブを表示している間に動くプレビュー、カメラの状態を示す一文。プレイ中にもすぐ反映されます。カメラは端末のものなので、同期する設定ドキュメントではなく、このブラウザだけに保存します（`be-music.bga-camera`）。[BGA カメラ](./player-browser-media.ja.md#bga-カメラ) を参照。
 - **Audio**: Mute、Master / Key sound / BGM の音量 (%)、Play in silent mode（Audio Session API があるブラウザーのみ。後述）、Loudness normalization (next play) とオンのときの Loudness offset (dB)（[音量の正規化](./loudness-normalization.ja.md)）、Output buffer (next play)（[音声出力](./player-browser-media.ja.md#音声出力)）、Latency compensation (next play) と、現在と前回のプレイの Output latency（[出力遅延の補正](./player-browser-media.ja.md#出力遅延の補正)）、**Compressor** フォルダー（Enabled、Engine、stage ごとの切り替え、各 compressor の threshold / knee / ratio / attack / リリースとリセット）。Mute はマスター音量を保持したまま、プレイヤーの音声をすべて消音します。
-- **Library & records**: 先頭で譜面の入手元ごとに 3 つのタブに分けます。**ローカルフォルダ**（記憶したフォルダと Add folder、Reload folders（選曲画面の F8 / F2））、**Bemuse サーバー**（サーバーの一覧と Bemuse ReplayGain）、**難易度表**（コースを一覧にする難易度表）です。フォルダや ZIP、リプレイを一度だけ開くときは、ページにドロップするか、スタートカードのボタンを使います。その下に Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-download replays、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
+- **Library & records**: 先頭で譜面の入手元ごとに 4 つのタブに分けます。**ローカルフォルダ**（記憶したフォルダと Add folder、Reload folders（選曲画面の F8 / F2））、**Bemuse サーバー**（サーバーの一覧と Bemuse ReplayGain）、**難易度表**（コースを一覧にする難易度表）、**カタログ**（外部のカタログ）です。フォルダや ZIP、リプレイを一度だけ開くときは、ページにドロップするか、スタートカードのボタンを使います。その下に Music / Skin ZIP URL と Load from URLs（`?music=` / `?skin=` と同じ読み込みをその場で実行）、Auto-download replays、Local data…、**Replay slots** フォルダー（スロットごとの自動保存の条件。[replay.ja.md](./replay-browser.ja.md#リプレイスロット) を参照）。
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
 - **Capture**（Capture タブ）: 毎回プレイを録画（既定はオフ）、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、Video quality（低・標準（既定）・高・最高。映像はキャンバスの大きさと 60 fps に対して 1 ピクセル・1 フレームあたり 0.05・0.1・0.2・0.35 ビットで、1〜80 Mbps に収め、音声は 128・192・256・320 kbps。`resolveRecordingBitrates`）、📸 Screenshot。Video format と Video quality は録画の開始時に反映し、録画中は無効になります。BGA の枠に映したカメラの映像も記録されます。
 - **Scoreboard**: 先頭にアカウントをログインフォームとして置き、その下に Submit to Scoreboard と Submit when があります。ログインしていないときは、パスキー（先頭）、Google、Discord でログインでき、登録もできます。ゲストアカウントでは、名前とゲストのバッジ、**このアカウントを保存**、同じログイン方法、マイページ、ログアウトを表示します。保存したアカウントでは、アバター・表示名・ユーザー名、マイページ、ログアウトを表示します。ボタンはログインダイアログと同じ `@be-music/service-web-theme/client` の共通部品です。
@@ -188,8 +188,9 @@ JSON には構成と既定値を記述します。次のものはコードに残
 | ----------------------------------------------------------- | ---- | ------------------ | ---------------------------- |
 | 譜面の警告（`ui/chart-diagnostics.ts`）                     | 1    | 選曲、決定         | 開かない                     |
 | ライブラリに追加（`ui/library-add-panel.ts`）               | 2    | 選曲               | 開かない                     |
-| リプレイスロットと履歴（`replay-slots-panel.ts`）           | 3    | 選曲、結果         | 結果画面で開く               |
-| 作成中のコース（`course-maker-panel.ts`）                   | 4    | 選曲               | コースを作り始めたときに開く |
+| Registry のコース（`ui/registry-course-panel.ts`）          | 3    | 選曲               | 開かない                     |
+| リプレイスロットと履歴（`replay-slots-panel.ts`）           | 4    | 選曲、結果         | 結果画面で開く               |
+| 作成中のコース（`course-maker-panel.ts`）                   | 5    | 選曲               | コースを作り始めたときに開く |
 | beatoraja の Skin Config（`beatoraja-skin-options-gui.ts`） | 5    | 選曲、決定、プレイ | 開かない                     |
 
 1. **置き場所は dock だけ。** パネルは `mountAuxiliaryPanel` で dock に入れます。ステージの上に独自の位置を持たせません。
@@ -211,7 +212,7 @@ player は、記録に残るプレイの累計も保存します。プレイ回�
 
 ### 選曲画面の位置
 
-選曲画面は、次に開いたときに前回の位置から始まります。開いていたフォルダー、各階層のカーソル、カーソル下のバーが対象です。player はページを閉じたときや非表示になったときにこの位置を `localStorage`（`be-music.select-position`、`select-position-storage.ts`）に保存し、最初の選曲画面で、キャッシュから一覧にしたライブラリの上に戻します。ドロップやプレイで次に開く位置がすでに決まっている場合は、そちらを優先します。バーは一覧のどこへ動いてもキーで見つけ直し、フォルダーが一覧から消えていたときは、その手前の一覧にとどまり、カーソルを前回の位置の近くに置きます。検索、お気に入り、一覧の並びと絞り込みは保存しません。ライブラリが空のときは前回の位置を残すので、フォルダーの読み込みに失敗しても位置は消えません。LR2 と beatoraja が再起動をまたいで位置を保つかは確かめていません。この動作は Be-Music 独自のものです。
+選曲画面は、次に開いたときに前回の位置から始まります。開いていたフォルダー、各階層のカーソル、カーソル下のバーが対象です。player はページを閉じたときや非表示になったときにこの位置を `localStorage`（`be-music.select-position`、`select-position-storage.ts`）に保存し、最初の選曲画面で、キャッシュから一覧にしたライブラリの上に戻します。ドロップやプレイで次に開く位置がすでに決まっている場合は、そちらを優先します。バーは一覧のどこへ動いてもキーで見つけ直し、フォルダーが一覧から消えていたときは、その手前の一覧にとどまり、カーソルを前回の位置の近くに置きます。ほかのキーフィルターで離れた位置と、フォルダーごとの並びと位置（それぞれ 128 件まで）も保存します。検索とお気に入りは保存しません。ライブラリが空のときは前回の位置を残すので、フォルダーの読み込みに失敗しても位置は消えません。LR2 と beatoraja が再起動をまたいで位置を保つかは確かめていません。この動作は Be-Music 独自のものです。
 
 ### プレイテンポ
 
@@ -260,7 +261,7 @@ flowchart LR
 - **アイコン:** タブとマニフェストはプレイフィールドの SVG（`public/favicon.svg`）を使います。`pnpm --filter @be-music/app-play run build:icons` を実行すると、セーフゾーンに収めた maskable SVG、フォールバック用の 192 / 512 px PNG、iOS 用の 180 px アイコンを `public/icons/` に生成します。
 - **Service Worker:** `src/service-worker/service-worker.ts` を `/sw.js` としてスコープ `/` で配信します。ビルドはこれを入口の一つとして束ね、precache のマニフェストを書き込みます（`scripts/service-worker-plugin.ts`）。ルールは純粋なモジュール `src/service-worker/routes.ts` です。登録するのは本番ビルドだけで、ページの読み込みが終わってから登録します（`src/service-worker/register.ts`）。開発サーバーとテスト用フック（`?e2e=1`）の実行では登録しません。
 
-Service Worker は GET 以外のリクエスト、Range リクエスト、`/api`、`/__url-load-proxy`、`/embed`、`/sw.js` をキャッシュせずにネットワークへ渡します。`/api` と `/embed` の配下も同じです。
+Service Worker は GET 以外のリクエスト、Range リクエスト、`/api`、`/__url-load-proxy`、`/embed`、`/session-renewed`、`/sw.js` をキャッシュせずにネットワークへ渡します。`/api` と `/embed` の配下も同じです。
 
 ```mermaid
 flowchart TD
@@ -336,11 +337,11 @@ Library は起動のたびに、アカウントが Registry でライブラリ�
   - 読み込みには `readCourseFile`（`@be-music/player-browser/collection`）を使います。
   - プレイヤーはライブラリの譜面ファイルのハッシュを計算し（曲ごとにキャッシュ）、各ステージを SHA-256、次に MD5 で照合します（`resolveCourseFolders`）。
   - コースファイルだけをドロップした場合は、読み込み済みの曲と照合します。
-  - 難易度表のコースは URL から取り込めます。Options ダイアログ → Course → **難易度表** に URL を入れて **表を追加** を押します。一覧には登録済みの表が名前で並び、**削除** を押すとその表のコースがすぐ選曲画面から消えます。外した有名な表は **既定の表を追加** で戻せます。外した有名な表は URL の一覧とは別に保存し（`be-music.course-table-removed-defaults`。設定と一緒に同期）、最後の表を削除したときも既定の表に戻らず空のままにします。URL は表のページ（`bmstable` の meta がヘッダーを指すもの）でもヘッダー JSON でも構いません。プレイヤーは `fetchTableHeaderCourses`（`@be-music/player-engine/course`、[URL から表を読む](./course.ja.md#url-から表を読む)）で取得します。コースがなくても曲リスト（`data_url`）を示すヘッダーなら取り込めます。
+  - 難易度表のコースは URL から取り込めます。Options ダイアログ → Library & records → **難易度表** に URL を入れて **表を追加** を押します。一覧には登録済みの表が名前で並び、**削除** を押すとその表のコースがすぐ選曲画面から消えます。外した有名な表は **既定の表を追加** で戻せます。外した有名な表は URL の一覧とは別に保存し（`be-music.course-table-removed-defaults`。設定と一緒に同期）、最後の表を削除したときも既定の表に戻らず空のままにします。URL は表のページ（`bmstable` の meta がヘッダーを指すもの）でもヘッダー JSON でも構いません。プレイヤーは `fetchTableHeaderCourses`（`@be-music/player-engine/course`、[URL から表を読む](./course.ja.md#url-から表を読む)）で取得します。コースがなくても曲リスト（`data_url`）を示すヘッダーなら取り込めます。
   - Built-in の画面では、表のフォルダにレベルごとのフォルダ（`★12`。ヘッダーの `level_order` の順、続いてそれ以外を曲リストに出てくる順）を並べ、続いてコースを並べます。曲リストは、フォルダを開いたとき、またはその表のコースで必要になったときに、同じ保存済みのコピーを通して読みます。レベルには表が載せる譜面をすべて並べます。まだ読んでいない譜面は、ヘッダーの `mode` が示すキーモードで並べます。ライブラリの譜面は SHA-256、次に MD5 で見つけます。見つからない譜面は、そのレベルの譜面にカーソルが来たときに、レベルの分をまとめて Be-Music Registry に問い合わせます（`GET /v0/charts/resolve` のあと、譜面を配信する Distribution ごとに、track のカタログが今載せている最新のリリース）。リリースが 1 つならその譜面を試遊として並べます（TRIAL）。複数あれば、決定したときにどれにするかを選ばせ（PICK）、選んだリリースを次回以降も使います（Distribution ごとに端末に残すので、その新しいリリースにも引き継がれます。`services/table-chart-picks.ts`）。こうして選んだ譜面にカーソルがあるあいだは、dock の「ライブラリに追加」パネルに「別のリリースを選ぶ」ボタンを出します。どこにもなければ遊べない行として並べ（NOT FOUND）、決定すると表が載せるページ（`url`、`url_diff`、`url_pack`）を示します。Registry が応答しなかった譜面は、30 秒以上たってからそのレベルの譜面にカーソルが来たときに、もう一度問い合わせます。Be-Music がリリースを勝手に選ぶことはありません。表とそのレベルの行には、表が載せる譜面の数と、そのうち遊べる数を出します（`40 譜面 · 遊べる 12`）。遊べる数に入るのは、ライブラリの譜面と、Registry が配信する譜面です。Registry にまだ問い合わせていない譜面があるあいだは、後ろの数に `+` を付けます。LR2 と beatoraja の画面は表のコースだけを並べます。
   - ほとんどの表のサイトはほかのページからの読み込みを許可していない（CORS ヘッダーがない）ため、別オリジンの表は、`?music=` のアーカイブと同じく同一オリジンのプロキシ `/__url-load-proxy` を経由して取得します（`fetchCourseTableText`）。ページが指すヘッダーの URL は、プロキシではなく表のページを基準に解決します。プロキシは https の URL しか取得しないため、別オリジンの http の表は URL から取り込めません。取得そのものが完了しないとき（オフライン、プロキシのルートがない配信元など）は、表のヘッダーファイル（`bmstable` の meta が指す JSON。たいてい `header.json`）を保存してドロップするよう、ステータスに案内を出します。コースを持つ `header.json` をドロップすると、URL から読んだときと同じく、表の `name` の名前で読み込みます（`readTableHeaderFile`）。
   - 表は、その名前をラベルにしたコースグループ 1 つになります。同じ表をもう一度取り込むか、同じラベルの別の取得元を読むと、そのグループを置き換えます。取り込んだ URL は `localStorage` に覚え、次に開いたときにもう一度取り込みます。表のページ、ヘッダー、曲リストは Cache Storage（`be-music-remote-v1`、`createCachedCourseTableFetchText`）に保存して 1 日のあいだ使う（`COURSE_TABLE_MAX_AGE_MS`）ので、次に開いたときは表のサイトに問い合わせずに読み込みます。フォルダの再読み込みでは期限を待たずに取り直します。期限が来たファイルは再検証（`cache: 'no-cache'`）として取りに行き、プロキシはブラウザの検証子をそのまま渡します。サイトに届かないときは前回保存した内容を使います。
-  - URL の一覧をまだ保存していない間は、ヘッダーにコースを持つ著名な難易度表（`DEFAULT_COURSE_TABLE_URLS`）を取り込みます：NEW GENERATION 通常・発狂、Satellite、Stella、DP Satellite、Stardust、Starlight、Luminous。URL から表を取り込むと、この一覧に新しい URL を加えて保存するので、著名な表は一覧に残ります。保存済みの空の一覧は未保存と同じに扱い、著名な表を取り込みます。一覧を空にする手段はなく、著名な表を入れる前の版は Options を保存するたびに空の一覧を保存し、アカウントにも同期していたためです。取得できない表はステータスに案内を出すだけです。
+  - URL の一覧をまだ保存していない間は、ヘッダーにコースを持つ著名な難易度表（`DEFAULT_COURSE_TABLE_URLS`）を取り込みます：NEW GENERATION 通常・発狂、Satellite、Stella、DP Satellite、Stardust、Starlight、Luminous。URL から表を取り込むと、この一覧に新しい URL を加えて保存するので、著名な表は一覧に残ります。保存済みの空の一覧は未保存と同じに扱います。著名な表を入れる前の版が、Options を保存するたびに空の一覧を保存し、アカウントにも同期していたためです。最後の表を外したときは、外した著名な表も保存するので、一覧は空のままになります。取得できない表はステータスに案内を出すだけです。
   - beatoraja のコマンドフォルダのファイル（`folder/*.json`）からはランダムコースを読みます。ランダムコースを持つフォルダごとに、コースフォルダが 1 つできます。ランダムコースはステージのタイトル（なければフィルタ）を並べて表示し、beatoraja の `OPTION_RANDOMCOURSEBAR`（1031）を点けます。始めたときに、ライブラリからステージを抽選します（`drawBrowserRandomCourse`）。どの譜面にも合わないステージがあれば、コースは始めずにステータスへ理由を出します。 成功した抽選は、日時付きの固定コースとして元のフォルダー末尾に保持します（全フォルダー合計100件、セッション中のみ）。カーソルは新しいバーに戻り、再抽選せず同じステージを遊べます。
 - **選曲：**
   - コースファイル 1 つが、譜面フォルダの後に並ぶフォルダバー 1 つになります。その中では各コースがコースバー（`LibraryEntry` の `kind: 'course'`）です。
@@ -435,7 +436,7 @@ LR2 のプレイビューは Be-Music の renderer を import せず、LR2 skin 
 
 default gameplay chrome は `@be-music/player-skin-sdk` の lane geometry helper（`lane-geometry.ts`）を使います。
 scratch lane は key lane より幅広く、2P scratch は右側に表示し、DP layout では両 side を SP 幅へ押し込んで全 lane を縮小するのではなく、片側分の lane 幅を保持します。
-プレイヤー自身のテキスト（LR2 の代わりのフォント、重ね表示、読み込み中の表示）はシステムのサンセリフ、判定と combo 表示はシステムの等幅フォントを使います。プレイヤー自身は Web フォントを読み込みません。
+プレイヤー自身のテキスト（LR2 の代わりのフォント、重ね表示、読み込み中の表示）はシステムのサンセリフ、判定と combo 表示はシステムの等幅フォントを使います。プレイヤーに同梱する Web フォントは、それを指定するスキンのためのものです。
 
 ## beatoraja skin と theme support
 
@@ -497,15 +498,16 @@ beatoraja のプレイスキンは表示の選択であって ruleset ではな�
 
 ## HS-FIX
 
-プレイオプションの HS-FIX は LR2 のボタンをそのまま使い、beatoraja のハイスピード固定（`LaneRenderer.init`）に合わせます。プレイヤーが設定するハイスピードは譜面の基準 BPM（`#BASEBPM`、なければ開始 BPM）での値で、HS-FIX は別の BPM でのスクロールがそれと同じ感覚になるように掛け直します。プレイ中の HI-SPEED 表示も選曲画面のパネルと同じくこのハイスピードを示し、ArrowUp / ArrowDown はこれを 0.1 ずつ変えます。HS-FIX が掛け直すのはスクロールだけです。
+プレイオプションの HS-FIX は、LR2 のボタンの選択肢に beatoraja の `STARTBPM` を加えたもので、beatoraja のハイスピード固定（`LaneRenderer.init`）に合わせます。プレイヤーが設定するハイスピードは譜面の基準 BPM（`#BASEBPM`、なければ開始 BPM）での値で、HS-FIX は別の BPM でのスクロールがそれと同じ感覚になるように掛け直します。プレイ中の HI-SPEED 表示も選曲画面のパネルと同じくこのハイスピードを示し、ArrowUp / ArrowDown はこれを 0.1 ずつ変えます。HS-FIX が掛け直すのはスクロールだけです。
 
-| Be-Music   | ハイスピードを合わせる BPM                                                                     | beatoraja                                          |
-| ---------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `OFF`      | なし（スクロールは BPM に従う）                                                                | `OFF` と `STARTBPM`（基準がすでに開始 BPM のため） |
-| `MAXBPM`   | 最大 BPM                                                                                       | `MAXBPM`                                           |
-| `MINBPM`   | 最小 BPM                                                                                       | `MINBPM`                                           |
-| `AVERAGE`  | メイン BPM。最も多くのノートが置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`） | `MAINBPM`                                          |
-| `CONSTANT` | 本当の一定スクロールが入るまではメイン BPM                                                     | —                                                  |
+| Be-Music   | ハイスピードを合わせる BPM                                                                     | beatoraja  |
+| ---------- | ---------------------------------------------------------------------------------------------- | ---------- |
+| `OFF`      | なし（スクロールは BPM に従う）                                                                | `OFF`      |
+| `STARTBPM` | 譜面ヘッダーの開始 BPM。`OFF` と違うのは `#BASEBPM` があるときだけ                             | `STARTBPM` |
+| `MAXBPM`   | 最大 BPM                                                                                       | `MAXBPM`   |
+| `MINBPM`   | 最小 BPM                                                                                       | `MINBPM`   |
+| `AVERAGE`  | メイン BPM。最も多くのノートが置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`） | `MAINBPM`  |
+| `CONSTANT` | なし。BPM にかかわらず、LR2 と同じ 150 BPM の一定の距離でスクロールする                        | —          |
 
 `AVERAGE` は以前は時間の加重平均でした。BPM × N + STOP のギミックで値が大きく偏り（145 BPM の譜面で約 810、ノートが 5.6 倍遅く流れる）、さらに最後の区間だけ STOP を含むクロックで測っていました。メイン BPM は beatoraja が使う値です。同数のときは先に現れる BPM を選びます（beatoraja はハッシュマップの順序で選ぶ）。ノートの大半をギミック用の BPM に置いた譜面（"the life" は 717 ノートを 16,000,160 に置く）では、beatoraja でも Be-Music でもその BPM がメイン BPM になるので、HS-FIX `OFF` で遊んでください。
 

@@ -24,7 +24,8 @@ flowchart TD
 The package is runtime-neutral: it imports no renderer, reads no DOM or Node global and no clock, and draws no random
 number. Time and randomness come in as inputs. `pnpm run check` keeps Node built-ins and DOM / Node globals out with the
 runtime-neutral lint rules, and clocks, timers and `Math.random` with the deterministic judge's, and a test checks that
-it builds on `@be-music/chart-model`, `@be-music/chart-source` and `@be-music/player-engine` only.
+it builds on `@be-music/chart-model`, `@be-music/chart-parser/core`, `@be-music/chart-source`, `@be-music/player-engine`
+and `@be-music/shared-utils` (`core`, `hash`) only.
 
 The models are derived from what the scenes did before them. Where the built-in / LR2 scenes and the beatoraja
 scenes differed, the model picks one behaviour, following the compatibility policy: what LR2 does, and beatoraja's
@@ -110,13 +111,14 @@ flowchart LR
 - inside a chart folder its charts, inside a course folder its courses;
 - then the filters, the search at every depth, and the sort;
 - with `searchSections` (the built-in screen), a text search's results continue past the library's: under a disabled
-  bar of kind `section`, the charts outside the library played lately, newest first, then the Be-Music Registry's
+  bar of kind `section`, the matching charts of sources and tables that the library does not have, then the charts
+  outside the library played lately, newest first, then the Be-Music Registry's
   results for the same text in its order, or a bar saying its search runs, failed or found nothing. A chart is listed
   once, in the first part that has it (`buildLibrarySearchSections`).
 
 The search matches a chart's title, subtitle, artist, genre or file label, a folder's label and a course's name, by the
-search text trimmed and lower-cased. The difficulty filter lists the charts that name that `#DIFFICULTY` (a chart that
-names none is listed only under `ALL`); the key-mode filter lists the charts of that key mode and the courses of that
+search text trimmed and lower-cased. The difficulty filter lists the charts of that difficulty: a chart's `#DIFFICULTY`,
+else the one its names, then its note count, suggest (a chart with none is listed only under `ALL`); the key-mode filter lists the charts of that key mode and the courses of that
 key mode (a course that names none, and a NEW COURSE bar, stay listed). Folder bars are never filtered out. The sorts
 are LR2's (`OFF`, `LEVEL`, `TITLE`, `CLEAR`) and beatoraja's (`ARTIST`, `GENRE`, `BPM`, `NOTES`, `LASTPLAY`); folders
 sort by label, courses keep their order, and the sort is stable. `CLEAR` sorts by title and `LASTPLAY` keeps the
@@ -145,16 +147,17 @@ can read it every frame.
 
 ### Commands
 
-| Command    | What it does                                                                                                            | Event                            |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| `move`     | Moves the cursor by a number of bars, wrapping past either end                                                          | `cursor` with the step asked for |
-| `jump`     | Puts the cursor on a bar, clamped (Home / End, a click)                                                                 | `cursor` with the shortest step  |
-| `random`   | Puts the cursor on a random bar other than the focused one; the random draw is an input                                 | `cursor`                         |
-| `open`     | Opens the focused folder bar at its first bar                                                                           | `folder-opened`                  |
-| `close`    | Backs out onto the bar of the folder it leaves, wherever the list moved it; at the root there is nothing to back out of | `folder-closed`, or `at-root`    |
-| `search`   | Sets the search text; the cursor goes to the top when the query changes                                                 | `list-changed`                   |
-| `list`     | Changes the sort or a filter; the cursor stays on the focused bar while it is still listed                              | `list-changed`                   |
-| `favorite` | Marks or unmarks the focused chart in beatoraja's song or chart favourites                                              | `favorite`                       |
+| Command         | What it does                                                                                                                                                           | Event                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| `move`          | Moves the cursor by a number of bars, wrapping past either end                                                                                                         | `cursor` with the step asked for |
+| `jump`          | Puts the cursor on a bar, clamped (Home / End, a click)                                                                                                                | `cursor` with the shortest step  |
+| `random`        | Puts the cursor on a random bar other than the focused one; the random draw is an input                                                                                | `cursor`                         |
+| `open`          | Opens the focused folder bar at its first bar                                                                                                                          | `folder-opened`                  |
+| `close`         | Backs out onto the bar of the folder it leaves, wherever the list moved it; at the root there is nothing to back out of                                                | `folder-closed`, or `at-root`    |
+| `search`        | Sets the search text; the cursor goes to the top when the query changes                                                                                                | `list-changed`                   |
+| `list`          | Changes the sort or a filter; the cursor stays on the focused bar while it is still listed                                                                             | `list-changed`                   |
+| `folder-filter` | Filters the open chart folder by text, source, playable, lamp, DJ level, or a level, BPM or note range; the cursor stays on the focused chart while it is still listed | `list-changed`                   |
+| `favorite`      | Marks or unmarks the focused chart in the song or chart favourites, or the focused course in the course ones                                                           | `favorite`                       |
 
 A command that changes nothing returns the same state and the `none` event. `wrappedCursorDelta` maps a jump to the
 shortest step around the list, keeping the key's direction on lists of two or three bars.
@@ -185,30 +188,30 @@ across a play.
 The built-in / LR2 and beatoraja columns are how the select scenes behaved before they moved onto the model; every
 family's select screen follows the model now.
 
-| Behaviour                            | Built-in / LR2 select                                                 | beatoraja select                                                         | The model                                                                             |
-| ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| Folder bars under a key-mode filter  | All listed                                                            | Regrouped from the filtered charts; empty ones vanish                    | All listed (LR2)                                                                      |
-| A chart's key mode                   | bmson `mode_hint`, else the play variant, 24-key folded onto 7 / 14   | The play variant, 24-key modes apart                                     | bmson `mode_hint`, else the play variant, 24-key modes apart (LR2 has no 24-key mode) |
-| Key-mode filter values               | All, 5, 7, 10, 14, 9 keys                                             | Adds 24 keys and 24 keys double                                          | Both (`KEYS_24`, `KEYS_48`)                                                           |
-| Difficulty filter                    | Yes                                                                   | None                                                                     | Yes (LR2)                                                                             |
-| Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                |
-| Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                         |
-| Search text                          | Trimmed and lower-cased                                               | Lower-cased                                                              | Trimmed and lower-cased; the text is kept as typed for display                        |
-| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both; the built-in screen adds the Scoreboard's                                       |
-| Root folders under a sort            | Sorted by label                                                       | Not sorted                                                               | Sorted by label (LR2)                                                                 |
-| Text order                           | Runtime locale, case-insensitive                                      | Japanese locale                                                          | Runtime locale, case-insensitive                                                      |
-| Level order                          | `parseFloat`, missing last, equal levels by title                     | `parseInt`, missing last, stable                                         | `parseFloat`, missing last, equal levels by title                                     |
-| Cursor after a sort or filter change | Back to the top                                                       | Stays on the focused bar, else clamped                                   | Stays on the focused bar, else clamped: keeps the player's place                      |
-| Cursor after a search change         | Back to the top                                                       | Back to the top                                                          | Back to the top                                                                       |
-| Moves past either end                | Wrap                                                                  | Wrap                                                                     | Wrap                                                                                  |
-| Home / End and clicks                | A click puts the cursor on the bar                                    | Home / End clamp                                                         | `jump` clamps                                                                         |
-| Random select                        | None                                                                  | A random bar other than the focused one                                  | Yes (beatoraja), the draw an input                                                    |
-| Back out at the root                 | Nothing happens                                                       | Cancel sound, leaves the screen                                          | `at-root` event: the session decides                                                  |
-| Favourites                           | None                                                                  | Song and chart lists; a folder bar marks its first chart                 | Song (music) and chart lists, for a focused chart only                                |
-| Snapshot contents                    | Folder path, cursor in the deepest list                               | Folder path, cursor per depth, filter, sort, LN mode, favourites, search | Folder path, cursor per depth, focused bar's key, search, list options, favourites    |
-| Parent cursors on restore            | 0 (backing out landed on the first folder bar)                        | As saved                                                                 | The opened folder's bar, found by label                                               |
-| Restore when a folder is gone        | Nothing restored                                                      | Root, at the cursor saved there                                          | As far as the path matches, at the cursor saved there; `restoredDepth` says how far   |
-| A new library with one chart folder  | Opens it                                                              | Root                                                                     | Left to the session                                                                   |
+| Behaviour                            | Built-in / LR2 select                                                 | beatoraja select                                                         | The model                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Folder bars under a key-mode filter  | All listed                                                            | Regrouped from the filtered charts; empty ones vanish                    | All listed (LR2)                                                                          |
+| A chart's key mode                   | bmson `mode_hint`, else the play variant, 24-key folded onto 7 / 14   | The play variant, 24-key modes apart                                     | bmson `mode_hint`, else the play variant, 24-key modes apart (LR2 has no 24-key mode)     |
+| Key-mode filter values               | All, 5, 7, 10, 14, 9 keys                                             | Adds 24 keys and 24 keys double                                          | Both (`KEYS_24`, `KEYS_48`)                                                               |
+| Difficulty filter                    | Yes                                                                   | None                                                                     | Yes (LR2)                                                                                 |
+| Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                    |
+| Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                             |
+| Search text                          | Trimmed and lower-cased                                               | Lower-cased                                                              | Trimmed and lower-cased; the text is kept as typed for display                            |
+| Sorts                                | Off, level, title, clear                                              | Default, title, artist, genre, level, BPM, notes, last play              | Both; the built-in screen adds the Scoreboard's                                           |
+| Root folders under a sort            | Sorted by label                                                       | Not sorted                                                               | Sorted by label (LR2)                                                                     |
+| Text order                           | Runtime locale, case-insensitive                                      | Japanese locale                                                          | Runtime locale, case-insensitive                                                          |
+| Level order                          | `parseFloat`, missing last, equal levels by title                     | `parseInt`, missing last, stable                                         | The whole text as a number (`12+` counts as missing), missing last, equal levels by title |
+| Cursor after a sort or filter change | Back to the top                                                       | Stays on the focused bar, else clamped                                   | Stays on the focused bar, else clamped: keeps the player's place                          |
+| Cursor after a search change         | Back to the top                                                       | Back to the top                                                          | Back to the top                                                                           |
+| Moves past either end                | Wrap                                                                  | Wrap                                                                     | Wrap                                                                                      |
+| Home / End and clicks                | A click puts the cursor on the bar                                    | Home / End clamp                                                         | `jump` clamps                                                                             |
+| Random select                        | None                                                                  | A random bar other than the focused one                                  | Yes (beatoraja), the draw an input                                                        |
+| Back out at the root                 | Nothing happens                                                       | Cancel sound, leaves the screen                                          | `at-root` event: the session decides                                                      |
+| Favourites                           | None                                                                  | Song and chart lists; a folder bar marks its first chart                 | Song (music), chart and course lists, for a focused chart or course                       |
+| Snapshot contents                    | Folder path, cursor in the deepest list                               | Folder path, cursor per depth, filter, sort, LN mode, favourites, search | Folder path, cursor per depth, focused bar's key, search, list options, favourites        |
+| Parent cursors on restore            | 0 (backing out landed on the first folder bar)                        | As saved                                                                 | The opened folder's bar, found by label                                                   |
+| Restore when a folder is gone        | Nothing restored                                                      | Root, at the cursor saved there                                          | As far as the path matches, at the cursor saved there; `restoredDepth` says how far       |
+| A new library with one chart folder  | Opens it                                                              | Root                                                                     | Left to the session                                                                       |
 
 beatoraja's LN mode override (the LNMODE button) is not part of browsing; nothing plays it yet, so it is not in the
 models: the beatoraja select view keeps it.
@@ -290,8 +293,8 @@ flowchart LR
 - **Judgments.** The judgment of every note (`judgments`), at its chart second and with its lane: the timed ones, and
   the autoplayed notes `judgeTimings` leaves out. An empty POOR judges no note and is not among them.
 - **Hi-speed** (`HiSpeedState`). The player's hi-speed, on their own scale, and the drawn one the notes scroll with: the
-  player's times the chart's HS-FIX multiplier (`resolveHSFixMultiplier`: MAXBPM, MINBPM and AVERAGE keep that BPM at
-  the player's hi-speed, CONSTANT scrolls as AVERAGE for now). The player's keys step the player's value; a drawn value
+  player's times the chart's HS-FIX multiplier (`resolveHSFixMultiplier`: MAXBPM, MINBPM, AVERAGE and STARTBPM keep
+  that BPM at the player's hi-speed; CONSTANT has multiplier 1 and scrolls on LR2's own 150-BPM distances). The player's keys step the player's value; a drawn value
   from a replay's recorded view (`hi-speed-drawn`) is taken as it is. A course's `no_speed` locks the player's changes;
   the host's setting and a replay's recorded hi-speed still apply, as a replay's recorded covers do. beatoraja's
   `no_speed` holds the hi-speed and the covers together (`LaneRenderer`), so a replay shows both as they were played.
@@ -359,8 +362,9 @@ the stage combo until the first break, then the stage combo (`createCourseCombo`
 
 A theme's sounds are a `SystemSoundSet`: one `SystemSound` (bytes, a path in the theme's files, or both) per slot —
 the select cues (`cursor`, `decide`, `cancel`, `folderOpen`, `folderClose`, `optionOpen`, `optionClose`,
-`optionChange`), the select BGM and the decide jingle, and the result jingles (`clear`, `fail`, `result`,
-`courseClear`, `courseFail`).
+`optionChange`), the play-stop cue (`playStop`), the select BGM and the decide jingle, the result jingles (`clear`,
+`fail`, `result`, `courseClear`, `courseFail`), the sounds a result closes with (`resultClose`, `courseClose`) and
+beatoraja's guide sounds (`guidePG` … `guideMS`).
 
 - An LR2 theme's sounds come by bytes from its theme load, and the host fills the slots it plays (the web player's LR2
   theme service fills the select ones). `LR2_SOUND_SET_SLOTS` maps each command of an LR2 sound set to its slot
