@@ -117,6 +117,14 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut & { seq: number 
       : { ...undecided, noteTimeUs: toStageClock(undecided.noteTimeUs, cut) },
 };
 
+function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
+  const context = { ...cut, seq: 0 };
+  return cut.inputs.map((input, seq) => {
+    context.seq = seq;
+    return applyFieldRules(input, INPUT_RULES, context);
+  });
+}
+
 const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCut> = {
   timeUs: toStageClock,
   defaultBranch: 'keep',
@@ -134,7 +142,12 @@ const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
 };
 
 function cutNotes(notes: readonly ReplayNote[], cut: NonstopStageCut): ReplayNote[] {
-  return notes.map((note, id) => applyFieldRules(note, NOTE_RULES, { ...cut, id }));
+  // One context for all of them: the rules only read it.
+  const context = { ...cut, id: 0 };
+  return notes.map((note, id) => {
+    context.id = id;
+    return applyFieldRules(note, NOTE_RULES, context);
+  });
 }
 
 const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
@@ -273,7 +286,7 @@ const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
   recorder: 'keep',
   clock: 'keep',
   chart: (chart, cut) => applyFieldRules(chart, CHART_RULES, cut),
-  inputs: (_inputs, cut) => cut.inputs.map((input, seq) => applyFieldRules(input, INPUT_RULES, { ...cut, seq })),
+  inputs: (_inputs, cut) => cutInputs(cut),
   play: (play, cut) => applyFieldRules(play, PLAY_RULES, { ...cut, play }),
   // The results of the whole play.
   results: 'drop',
