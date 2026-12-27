@@ -32,7 +32,7 @@ import {
   type ChartPlayVariant,
 } from './index.ts';
 import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-options.ts';
-import { isLRXLaneType, isPMSChartPath } from './play-variant.ts';
+import { isLRXLaneType, isPMSChartPath, resolveExtensionLane } from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
 import {
@@ -58,6 +58,7 @@ import {
   collectTempoChanges,
   createTimingBuildContext,
   parseStpStop,
+  resolveInitialBPM,
   type TimingResolver,
 } from './timing.ts';
 import {
@@ -135,6 +136,11 @@ export interface HeaderItems {
   modeHint: KeyboardModeHint | `generic-${number}keys` | null;
   /** The LRX `lanetype` when it names a mode, one of the lane-mode inputs. */
   lrxLaneType: number | null;
+  /**
+   * The lanes KaleidBeat potions and dummy objects use, ascending, one of the lane-mode inputs: they count as notes do
+   * (`resolveExtensionLane`), but the dummy objects are no items of their own.
+   */
+  extensionLanes: readonly string[];
   /** `false` only for a bmson chart with an explicit `lines: []` (no bar lines drawn). */
   barLines: boolean;
   /**
@@ -261,6 +267,8 @@ export function parseTime(m: string, p: string): FpTime {
 export const MINES_BUCKET = 'mines';
 export const LENGTHS_BUCKET = 'lengths';
 export const HEADER_BUCKET = 'header';
+/** KaleidBeat's dummy objects: they are no items, only lanes the lane mode reads ({@link HeaderItems.extensionLanes}). */
+export const DUMMIES_BUCKET = 'dummies';
 
 /**
  * The bucket an event of the given normalized channel feeds, or `undefined` for channels the fingerprint ignores. The
@@ -283,6 +291,9 @@ export function bucketOfChannel(channel: string): string | undefined {
   const extension = classifyExtensionChannel(channel)?.kind;
   if (extension === 'free-zone' || extension === 'free-zone-long') {
     return `lane:${channel}`;
+  }
+  if (resolveExtensionLane(channel) !== undefined) {
+    return DUMMIES_BUCKET;
   }
   if (isTempoChannel(channel)) {
     return 'tl:bpm';
@@ -463,7 +474,7 @@ export function computeChartItems(
     mines: wants(MINES_BUCKET) ? computeMines(context, bucketed.get(MINES_BUCKET) ?? []) : reuse!.mines,
     timeline,
     lengths: wants(LENGTHS_BUCKET) ? computeLengths(context) : reuse!.lengths,
-    header: wants(HEADER_BUCKET) ? computeHeader(json) : reuse!.header,
+    header: wants(HEADER_BUCKET) ? computeHeader(json, bucketed) : reuse!.header,
   };
 }
 
@@ -897,11 +908,11 @@ function optionalSnapped(value: number | undefined): Rational | undefined {
 }
 
 /** Header values, from the same chart facts the Resolved layer exposes (`judgeRank`, `total`, `barLinesSuppressed`). */
-function computeHeader(json: BeMusicJSON): HeaderItems {
-  const bpm = optionalSnapped(json.metadata.bpm);
+function computeHeader(json: BeMusicJSON, bucketed: ReadonlyMap<string, readonly BeMusicEvent[]>): HeaderItems {
+  const bpm = optionalSnapped(resolveInitialBPM(json));
   const genericKeys = json.bms.keyMode ?? resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
   return {
-    bpm: bpm !== undefined && bpm.n > 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
+    bpm: bpm !== undefined && bpm.n !== 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
     baseBPM:
       (typeof json.bms.baseBPM === 'number' && json.bms.baseBPM > 0 && optionalSnapped(json.bms.baseBPM)) || null,
     judge: resolveJudge(json),
@@ -912,11 +923,23 @@ function computeHeader(json: BeMusicJSON): HeaderItems {
         ? `generic-${genericKeys}keys`
         : (resolveKeyboardModeHint(json.bmson?.info?.modeHint) ?? null),
     lrxLaneType: json.sourceFormat === 'lrx' && isLRXLaneType(json.lrx?.laneType) ? json.lrx.laneType : null,
+    extensionLanes: collectExtensionLanes(bucketed),
     barLines: json.bmson.barlinesSuppressed !== true,
     playOptions: compileChartPlayOptions({
       initial: json.bms.options ?? (json.bms.option ? [json.bms.option] : []),
     }).options,
   };
+}
+
+function collectExtensionLanes(bucketed: ReadonlyMap<string, readonly BeMusicEvent[]>): string[] {
+  const lanes = new Set<string>();
+  for (const bucket of [MINES_BUCKET, DUMMIES_BUCKET]) {
+    for (const event of bucketed.get(bucket) ?? []) {
+      const lane = resolveExtensionLane(normalizeChannel(event.channel));
+      if (lane !== undefined) lanes.add(lane);
+    }
+  }
+  return [...lanes].sort();
 }
 
 /**
@@ -1256,7 +1279,7 @@ function resolveFingerprintFootPedal(
 
 /**
  * Lane mode from the lane-mode inputs: the lanes that hold notes, the extension, `#PLAYER 3`, the bmson keyboard
- * `mode_hint` and the LRX `lanetype` (spec 3.5).
+ * `mode_hint`, the LRX `lanetype` and the lanes of KaleidBeat's potions and dummy objects (spec 3.5).
  */
 export function resolveFingerprintLaneMode(
   notes: ReadonlyArray<NoteItem>,
@@ -1264,8 +1287,9 @@ export function resolveFingerprintLaneMode(
   player3: boolean,
   modeHint: KeyboardModeHint | `generic-${number}keys` | null,
   lrxLaneType: number | null = null,
+  extensionLanes: readonly string[] = [],
 ): ChartPlayVariant {
-  const lanes = new Set<string>();
+  const lanes = new Set<string>(extensionLanes);
   for (const note of notes) {
     lanes.add(note.lane);
   }
@@ -1359,6 +1383,7 @@ export function canonicalizeItems(items: FlatItems, source: LaneModeSource): Can
     items.header.player3,
     items.header.modeHint,
     items.header.lrxLaneType,
+    items.header.extensionLanes,
   );
   const footPedalChannel = resolveFingerprintFootPedal(items.notes, laneMode, source.footPedal);
   const freeZone = footPedalChannel !== '17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';

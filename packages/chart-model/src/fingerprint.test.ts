@@ -671,6 +671,23 @@ describe('engine fallbacks (findings A10 – A13)', () => {
     expect(playFingerprint(chart('#00208:01'))).toBe(playFingerprint(chart('#BPM01 -1', '#00208:01')));
   });
 
+  test('keeps a negative #BPM header, which plays as reverse scroll', () => {
+    const withBPM = (bpm: string): string => ['#PLAYER 1', `#BPM ${bpm}`, '#00111:01'].join('\n');
+    expect(playDocument(withBPM('-150')).bpm).toBe('-150');
+    expect(playDocument(withBPM('150')).bpm).toBe('150');
+    expect(playDocument(withBPM('0')).bpm).toBe('130');
+  });
+
+  test.each([
+    ['a dummy object', '#002H8:01'],
+    ['a potion', '#002F8:0A'],
+  ])('counts a lane only %s uses, as the play variant does', (_name, line) => {
+    const text = ['#PLAYER 1', '#BPM 150', '#00111:01', line].join('\n');
+    expect(resolveChartPlayVariant(parseBMS(text))).toBe('7');
+    expect(playDocument(text).laneMode).toBe('7');
+    expect(playDocument(['#PLAYER 1', '#BPM 150', '#00111:01'].join('\n')).laneMode).toBe('5');
+  });
+
   test('treats a #TOTAL of 0 or below as absent', () => {
     expect(playFingerprint(chart('#TOTAL 0'))).toBe(playFingerprint(chart()));
     expect(playFingerprint(chart('#TOTAL -5'))).toBe(playFingerprint(chart()));

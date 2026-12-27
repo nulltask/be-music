@@ -209,6 +209,16 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 }
 
+/**
+ * The BPM a chart opens with, as its timing and its fingerprint read it: the header's. A BMS chart keeps a negative one,
+ * whose timeline runs backwards as in LR2; anything else that is not positive is the default BPM.
+ */
+export function resolveInitialBPM(json: Pick<BeMusicJSON, 'metadata' | 'sourceFormat'>): number {
+  const header = json.metadata.bpm;
+  if (header > 0) return header;
+  return json.sourceFormat === 'bms' && Number.isFinite(header) && header < 0 ? header : DEFAULT_BPM;
+}
+
 interface TempoIntegration {
   points: TempoPoint[];
   /** The BPM the chart's header gives, whatever a change on beat 0 makes of the first point. */
@@ -222,9 +232,7 @@ function createTempoPoints(
   sortedEvents: BeMusicEvent[],
   beatResolver: BeatResolver,
 ): TempoIntegration {
-  const header = json.metadata.bpm;
-  const baseBPM =
-    header > 0 || (json.sourceFormat === 'bms' && Number.isFinite(header) && header < 0) ? header : DEFAULT_BPM;
+  const baseBPM = resolveInitialBPM(json);
   const points: TempoPoint[] = [{ beat: 0, bpm: baseBPM, seconds: 0 }];
   const reversingChanges: TempoIntegration['reversingChanges'] = [];
   for (const { event, bpm } of collectTempoChanges(json, sortedEvents)) {
