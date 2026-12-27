@@ -30,8 +30,11 @@ let defaultSoundBank: Promise<SoundBank | undefined> | undefined;
 /** A chart's own font, kept as long as its file is. */
 const chartSoundBanks = new WeakMap<BrowserAssetEntry, Promise<SoundBank | undefined>>();
 
-/** The sounds of the chart rendered last: a retry, or a difficulty of the same track, renders only what is new. */
-let rendered: { soundBank: SoundBank; sampleRate: number; buffers: Map<string, AudioBuffer> } | undefined;
+/**
+ * The sounds of the chart rendered last, by the font they were rendered with: a retry, or a difficulty of the same
+ * track, renders only what is new.
+ */
+let rendered: { sampleRate: number; buffers: Map<SoundBank, Map<string, AudioBuffer>> } | undefined;
 
 /** How long the renders may hold the main thread before they let a frame through, in milliseconds. */
 const RENDER_SLICE_MS = 12;
@@ -48,6 +51,11 @@ export interface LoadBMDSynthSamplesOptions {
    * while the sound keeps its own pitch. 1 when the samples' playback rate follows the tempo.
    */
   bpmScale?: number;
+  /**
+   * True when the samples keep their pitch: the sounds of a NONSTOP stage played with FIT are then rendered at the
+   * stage's tempo as well ({@link BMDSoundRender.rate}). Otherwise their playback rate follows it.
+   */
+  keepPitch?: boolean;
   /** True once the play was abandoned: the remaining renders are skipped. */
   isCancelled?: () => boolean;
   /** Fraction of the sounds rendered. */
@@ -74,29 +82,43 @@ export async function loadBMDSynthSamples(options: LoadBMDSynthSamplesOptions): 
   if (plan === undefined) return undefined;
   const isCancelled = options.isCancelled ?? (() => false);
   const synth = await loadAudioSynth();
-  const soundBank = await resolveSoundBank(synth, plan.soundFont, options);
-  if (isCancelled()) return undefined;
-  if (soundBank === undefined) {
+  const soundBanks = new Map<string | undefined, SoundBank | undefined>();
+  for (const { soundFont } of plan.renders) {
+    if (soundBanks.has(soundFont)) continue;
+    soundBanks.set(soundFont, await resolveSoundBank(synth, soundFont, options));
+    if (isCancelled()) return undefined;
+  }
+  if ([...soundBanks.values()].every((soundBank) => soundBank === undefined)) {
     log.warn('no SoundFont: the synthesizer sounds of this .bmd chart stay silent');
     return undefined;
   }
   const { sampleRate } = options.audioContext;
-  const scale = options.bpmScale !== undefined && options.bpmScale > 0 ? options.bpmScale : 1;
+  const tempo = options.bpmScale !== undefined && options.bpmScale > 0 ? options.bpmScale : 1;
+  const scaleOf = (render: BMDSoundRender): number => tempo * (options.keepPitch === true ? (render.rate ?? 1) : 1);
   // A sound with no tick in it is the same at every tempo.
   const keyOf = (render: BMDSoundRender): string =>
-    scale === 1 || !isBMDSoundTempoDependent(render.definition) ? render.id : `${render.id}*${scale}`;
-  const reusable =
-    rendered !== undefined && rendered.soundBank === soundBank && rendered.sampleRate === sampleRate
-      ? rendered.buffers
-      : undefined;
-  const buffers = new Map<string, AudioBuffer>();
+    scaleOf(render) === 1 || !isBMDSoundTempoDependent(render.definition)
+      ? render.id
+      : `${render.id}*${scaleOf(render)}`;
+  const reusable = rendered !== undefined && rendered.sampleRate === sampleRate ? rendered.buffers : undefined;
+  const buffers = new Map<SoundBank, Map<string, AudioBuffer>>();
+  const bufferByRender = new Map<BMDSoundRender, AudioBuffer>();
   let sliceStart = performance.now();
   let done = 0;
   for (const render of plan.renders) {
+    done += 1;
+    const soundBank = soundBanks.get(render.soundFont);
+    if (soundBank === undefined) continue;
     const key = keyOf(render);
-    let buffer = reusable?.get(key);
+    let ofBank = buffers.get(soundBank);
+    if (ofBank === undefined) buffers.set(soundBank, (ofBank = new Map()));
+    let buffer = ofBank.get(key) ?? reusable?.get(soundBank)?.get(key);
     if (buffer === undefined) {
-      const sound = synth.renderBMDSound(render.definition, { soundBank, sampleRate, bpm: render.bpm * scale });
+      const sound = synth.renderBMDSound(render.definition, {
+        soundBank,
+        sampleRate,
+        bpm: render.bpm * scaleOf(render),
+      });
       buffer = options.audioContext.createBuffer(2, sound.left.length, sampleRate);
       buffer.copyToChannel(sound.left, 0);
       buffer.copyToChannel(sound.right, 1);
@@ -106,12 +128,16 @@ export async function loadBMDSynthSamples(options: LoadBMDSynthSamplesOptions): 
         sliceStart = performance.now();
       }
     }
-    buffers.set(key, buffer);
-    options.onProgress?.(++done / plan.renders.length);
+    ofBank.set(key, buffer);
+    bufferByRender.set(render, buffer);
+    options.onProgress?.(done / plan.renders.length);
   }
-  rendered = { soundBank, sampleRate, buffers };
+  rendered = { sampleRate, buffers };
   const byEvent = new Map<BeMusicEvent, AudioBuffer>();
-  for (const [event, render] of plan.renderByEvent) byEvent.set(event, buffers.get(keyOf(render))!);
+  for (const [event, render] of plan.renderByEvent) {
+    const buffer = bufferByRender.get(render);
+    if (buffer !== undefined) byEvent.set(event, buffer);
+  }
   const byDefinition = new Map<string, AudioBuffer>();
   for (const trigger of options.resolved.sampleTriggers) {
     const buffer = byEvent.get(trigger.event);
@@ -119,7 +145,7 @@ export async function loadBMDSynthSamples(options: LoadBMDSynthSamplesOptions): 
       byDefinition.set(trigger.samplePath, buffer);
     }
   }
-  log.debug('synthesized', { sounds: buffers.size, reused: reusable !== undefined });
+  log.debug('synthesized', { sounds: bufferByRender.size, reused: reusable !== undefined });
   return { byEvent, byDefinition, voiceByEvent: plan.voiceByEvent };
 }
 

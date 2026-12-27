@@ -165,6 +165,41 @@ describe('loadBMDSynthSamples', () => {
     expect((await loadBMDSynthSamples({ ...options, fetchDefaultSoundFont: working }))?.byEvent.size).toBe(3);
   });
 
+  test('renders a NONSTOP stage’s sounds with its own font, and at its own tempo when the pitch is kept', async () => {
+    const json = createEmptyJSON('bms');
+    json.metadata.bpm = 150;
+    json.bms.base = 62;
+    json.resources.wav = { '01': 'P0 N69 V100 G48', '02': 'P0 N69 V100 G48' };
+    const sound = { definition: 'P0 N69 V100 G48', bpm: 120, gateMs: 500 };
+    json.resources.wavSynthesis = {
+      '01': { ...sound, voice: '0:01@500ms', soundFont: 's0/own.sf2' },
+      '02': { ...sound, voice: '1:01@500ms', rate: 2 },
+    };
+    json.events = [
+      { measure: 0, channel: '11', position: [0, 4], value: '01' },
+      { measure: 0, channel: '12', position: [1, 4], value: '02' },
+    ];
+    const fetchDefaultSoundFont = vi.fn(async () => buildTestSoundFont());
+    const load = (keepPitch: boolean) =>
+      loadBMDSynthSamples({
+        audioContext: fakeAudioContext(),
+        resolved: resolveChart(json),
+        source: source({ 's0/own.sf2': buildTestSoundFont() }),
+        chartPath: 'nonstop.bms',
+        keepPitch,
+        fetchDefaultSoundFont,
+      });
+    const lengths = (samples: Awaited<ReturnType<typeof load>>) =>
+      json.events.map((event) => seconds(samples!.byEvent.get(event)));
+    const [first, second] = lengths(await load(false));
+    expect(first).toBeCloseTo(second!, 5);
+    // One font of its own, one the default: neither stands in for the other.
+    expect(fetchDefaultSoundFont).toHaveBeenCalledTimes(1);
+    const [kept, halved] = lengths(await load(true));
+    expect(kept).toBeCloseTo(first!, 5);
+    expect(first! - halved!).toBeCloseTo(0.25, 2);
+  });
+
   test('renders a gate at the scaled BPM and keeps a one-shot as it is', async () => {
     const json = chart();
     const options = {

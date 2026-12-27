@@ -90,7 +90,11 @@ describe('json', () => {
     expect(cloneJSON(source).resources.bmpSourceFormat).toBeUndefined();
     source.resources.wavSourceFormat = { a1: 'bms' };
     source.resources.bmpSourceFormat = { b1: 'bms' };
+    source.resources.wavSynthesis = { a1: { definition: 'P0 N60', bpm: 120, voice: '0:01' } };
     const cloned = cloneJSON(source);
+    expect(cloned.resources.wavSynthesis).toEqual(source.resources.wavSynthesis);
+    cloned.resources.wavSynthesis!.a1!.bpm = 60;
+    expect(source.resources.wavSynthesis.a1!.bpm).toBe(120);
     expect(cloned.resources.wavSourceFormat).toEqual({ a1: 'bms' });
     expect(cloned.resources.bmpSourceFormat).toEqual({ b1: 'bms' });
     cloned.resources.wavSourceFormat!.a1 = 'bmson';
