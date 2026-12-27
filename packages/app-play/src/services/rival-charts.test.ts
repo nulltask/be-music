@@ -26,6 +26,7 @@ const item = (id: string, mine: number | null, theirs: number): RivalChart => ({
   chartFingerprint: id,
   title: id,
   noteCount: 1000,
+  judgmentCount: 1000,
   mine: mine === null ? null : { exScore: mine, clearLamp: HARD },
   rival: { exScore: theirs, clearLamp: HARD },
 });
@@ -93,6 +94,13 @@ describe('rivalChartStands', () => {
     expect(rivalChartStands('close', item('a', 790, 800), cleared)).toBe(false);
     expect(rivalChartStands('close', item('a', 790, 800), { lamp: 'EASY', exScore: 820 })).toBe(true);
     expect(rivalChartStands('recent', item('a', 700, 800), cleared)).toBe(true);
+  });
+
+  test('measures how close two scores are by the judgments, as the Scoreboard does', () => {
+    // 30 points apart: 1.5 % of the 2,000 that 1,000 notes come to, and 0.75 % of the 4,000 when each is judged twice.
+    const record: BestRecord = { lamp: 'EASY', exScore: 770 };
+    expect(rivalChartStands('close', item('a', 770, 800), record)).toBe(false);
+    expect(rivalChartStands('close', { ...item('a', 770, 800), judgmentCount: 2000 }, record)).toBe(true);
   });
 });
 

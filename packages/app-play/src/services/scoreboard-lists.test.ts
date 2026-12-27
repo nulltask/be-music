@@ -88,6 +88,7 @@ describe('fetchRivalCharts', () => {
           chartFingerprint: fingerprint(1),
           title: 'Song',
           noteCount: 100,
+          judgmentCount: 100,
           mine: null,
           rival: { exScore: 150, clearLamp: 4, displayName: 'A' },
         },
@@ -115,13 +116,16 @@ describe('fetchOvertaken', () => {
       chartFingerprint: fingerprint(1),
       title: 'Song',
       noteCount: 100,
+      judgmentCount: 120,
       mine: { exScore: 140, clearLamp: 4, missCount: 3 },
       rival: { handle: 'a', displayName: 'A', exScore: 150, clearLamp: 4, missCount: 3 },
       at: 5,
     };
     const fetch = vi.fn(async () => json({ items: [item], nextCursor: null }));
     const { items } = await fetchOvertaken({ ruleset: 'lr2', cursor: undefined }, { fetch });
-    expect(items).toMatchObject([{ mine: { exScore: 140 }, rival: { displayName: 'A', exScore: 150 }, at: 5 }]);
+    expect(items).toMatchObject([
+      { judgmentCount: 120, mine: { exScore: 140 }, rival: { displayName: 'A', exScore: 150 }, at: 5 },
+    ]);
     expect(fetch).toHaveBeenCalledWith('/api/v0/me/overtaken?ruleset=lr2&limit=50', expect.anything());
   });
 });

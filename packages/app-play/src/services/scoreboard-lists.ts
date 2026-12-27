@@ -36,6 +36,8 @@ export interface RivalChart {
   readonly chartFingerprint: string;
   readonly title: string | null;
   readonly noteCount: number;
+  /** The judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score. */
+  readonly judgmentCount: number;
   readonly mine: ScoreboardBest | null;
   readonly rival: ScoreboardBest & { readonly displayName?: string };
   /** When a rival passed the player ({@link fetchOvertaken}), in epoch ms by the Scoreboard's clock. */
@@ -173,7 +175,7 @@ async function requestPage<Item>(
 
 function requestCharts(path: string, options: ScoreboardListsOptions): Promise<ListPage<RivalChart>> {
   return requestPage(path, options, (item): RivalChart[] => {
-    const { chartFingerprint, title, noteCount, mine, rival, at } = item;
+    const { chartFingerprint, title, noteCount, judgmentCount, mine, rival, at } = item;
     const { displayName } = recordOf(rival);
     const theirs = bestOf(rival);
     if (typeof chartFingerprint !== 'string' || typeof noteCount !== 'number' || theirs === null) return [];
@@ -182,6 +184,8 @@ function requestCharts(path: string, options: ScoreboardListsOptions): Promise<L
         chartFingerprint,
         title: typeof title === 'string' ? title : null,
         noteCount,
+        // A Scoreboard from before the field measured by the notes.
+        judgmentCount: typeof judgmentCount === 'number' ? judgmentCount : noteCount,
         mine: bestOf(mine),
         rival: { ...theirs, ...(typeof displayName === 'string' ? { displayName } : {}) },
         ...(typeof at === 'number' ? { at } : {}),

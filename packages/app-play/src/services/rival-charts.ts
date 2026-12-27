@@ -111,7 +111,7 @@ export function rivalChartStands(
   const gap = Math.max(record.exScore ?? 0, item.mine?.exScore ?? 0) - item.rival.exScore;
   return view === 'behind' || view === 'overtaken'
     ? gap < 0
-    : Math.abs(gap) * 100 <= CLOSE_GAP_PERCENT * 2 * item.noteCount;
+    : Math.abs(gap) * 100 <= CLOSE_GAP_PERCENT * 2 * item.judgmentCount;
 }
 
 /**
