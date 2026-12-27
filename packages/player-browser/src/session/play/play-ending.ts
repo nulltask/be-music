@@ -161,8 +161,6 @@ export interface PlayEndingContext {
   currentSeconds(): number;
   resolveChartDurationSeconds(): number;
   resolveJudgeRuleset(): string;
-  /** Whether `score.poor` folds the empty POORs in (LR2). */
-  resolveEmptyPoorCountsInPoorDisplay(): boolean;
 }
 
 export interface ExitSequenceOptions {
@@ -321,13 +319,14 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
               great: ctx.score.great,
               good: ctx.score.good,
               bad: ctx.score.bad,
-              poor: ctx.score.judgedPoor ?? ctx.score.poor,
+              poor: ctx.score.poor,
               emptyPoor: ctx.score.emptyPoor,
             },
             fast: ctx.fastCount,
             slow: ctx.slowCount,
             exScore: ctx.score.exScore,
             noteCount: ctx.score.total,
+            ...(ctx.score.minePoor !== undefined ? { minePoor: ctx.score.minePoor } : {}),
             ...(ctx.score.fullCombo !== undefined ? { fullCombo: ctx.score.fullCombo } : {}),
             ...(ctx.score.playedNoteCount !== undefined ? { playedNoteCount: ctx.score.playedNoteCount } : {}),
             maxCombo: ctx.playState.maxCombo,

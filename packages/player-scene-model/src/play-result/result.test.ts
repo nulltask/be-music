@@ -4,7 +4,8 @@ import { makeChart } from '../test-support/library.ts';
 import { isAutoPlayResult, playResultFromPlayState, playResultRun, resolveResultPresentation } from './result.ts';
 
 const chartEntry = makeChart('song', 'Pack/x');
-const score = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 7, score: 7 };
+const counts = { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 0, emptyPoor: 0, exScore: 7, score: 7 };
+const score = { ...counts, shownPoor: 0 };
 
 function played(...events: PlayEvent[]): PlayState {
   return events.reduce(reducePlayState, createPlayState({ gauge: 20, totalSeconds: 100 }));
@@ -69,7 +70,7 @@ describe('playResultFromPlayState', () => {
       judgeRuleset: 'lr2',
     });
     expect(result).toMatchObject({
-      score,
+      score: counts,
       maxCombo: 4,
       gauge: 82,
       cleared: true,

@@ -29,6 +29,7 @@ export {
 export { resolveJudgeWindowsMs, type JudgeWindowsMs } from '../core/judge-window.ts';
 export { resolveChartGaugeType } from './chart-gauge.ts';
 export { resolvePlugoutScore } from './plugout.ts';
+export * from './judgment-totals.ts';
 export {
   computeScoreRate,
   createEmptyScore,

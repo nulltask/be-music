@@ -222,6 +222,8 @@ export interface PlayEngineContext
   readonly replayWaiters: Array<(replay: BeMusicReplay) => void>;
   replayViewCursor: ReplayViewCursor | undefined;
   score: DisplayedScore;
+  /** Whether the POOR shown folds the empty POORs in (LR2). */
+  resolveEmptyPoorCountsInPoorDisplay(): boolean;
   gaugeState: PlayerGaugeSummary;
   fastCount: number;
   slowCount: number;
@@ -895,11 +897,10 @@ function applyEngineFrame(ctx: PlayEngineContext, frame: Readonly<PlayerUIFrameP
  * 2P one alike. Under LR2 the POOR counter folds the empty POORs in, matching the real thing (OpenLR2 `ApplyJudgeNote`
  * increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat): every LR2 read-out — the
  * POOR row, BP, the per-judge rates, the skin's num 84 / 89 / 114 — goes through this object, so folding here keeps
- * them all consistent. `summary.poor` itself stays split and goes beside the folded count (`judgedPoor`), so the notes
- * judged, the combo breaks and BP (`countJudgmentTotals`) come out the same under every ruleset.
+ * them all consistent. The folded count goes beside the engine's own (`shownPoor`), so the notes judged, the combo breaks
+ * and BP (`countJudgmentTotals`) come out the same under every ruleset.
  */
 function displayedScoreOf(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): DisplayedScore {
-  const folded = ctx.resolveEmptyPoorCountsInPoorDisplay();
   return {
     // `summary.total` is the engine's authoritative scorable-note count (`scorableNotes.length`, which excludes
     // Free-Zone channels). The view's own initial `score.total` is computed independently in `prepareChart` from
@@ -915,8 +916,8 @@ function displayedScoreOf(ctx: PlayEngineContext, summary: Readonly<PlayerSummar
     great: summary.great,
     good: summary.good,
     bad: summary.bad,
-    poor: resolveDisplayedPoor(summary, folded),
-    ...(folded ? { judgedPoor: summary.poor } : {}),
+    poor: summary.poor,
+    shownPoor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
     emptyPoor: summary.emptyPoor,
     ...(summary.minePoor !== undefined ? { minePoor: summary.minePoor } : {}),
     exScore: summary.exScore,

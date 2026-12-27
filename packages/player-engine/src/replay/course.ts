@@ -42,6 +42,7 @@ import {
 } from './parse.ts';
 import { resolveCourseCarry } from './course-carry.ts';
 import { resolveResultPlayedNoteCount } from './played-note-count.ts';
+import { countResultJudgedNotes } from './result-lamp.ts';
 import { countReplayGaugeNotes, courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import type { ReplayNonstopRun } from './nonstop.ts';
@@ -242,13 +243,7 @@ export function aggregateCourseResult(
     slow += stage.slow;
     exScore += stage.exScore;
     minePoor += stage.minePoor ?? 0;
-    judged +=
-      stage.judge.pgreat +
-      stage.judge.great +
-      stage.judge.good +
-      stage.judge.bad +
-      stage.judge.poor -
-      (stage.minePoor ?? 0);
+    judged += countResultJudgedNotes(stage);
   }
   const noteCount = stageNoteCounts.reduce((sum, count) => sum + count, 0);
   // What a full run judges: a stage on a chart with `#CONDITIONAL` blocks judges the notes of the branches it took, which
@@ -421,7 +416,7 @@ function nonstopCourseResult(
   stageResults: readonly ReplayRulesetResult[],
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
-  const judged = judge.pgreat + judge.great + judge.good + judge.bad + judge.poor - (run.minePoor ?? 0);
+  const judged = countResultJudgedNotes(run);
   const fullCount = resolveResultPlayedNoteCount(run);
   // A NONSTOP play given up with ESC is a failed run.
   const gauge: ReplayCourseResult['gauge'] = {

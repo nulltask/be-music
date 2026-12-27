@@ -1,5 +1,11 @@
 import { resolveLR2ClearOptions, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
-import { isRulesetId, resolveClearLamp, type ClearLamp, type GaugeType } from '@be-music/player-engine/ruleset';
+import {
+  isRulesetId,
+  resolveClearLamp,
+  resolveResultJudgments,
+  type ClearLamp,
+  type GaugeType,
+} from '@be-music/player-engine/ruleset';
 import { isAutoPlayResult, type PlayOptions, type PlayResult } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT, LR2_TIMER } from '../ids/index.ts';
 import { isLR2RankingPlaceImproved, lr2UnansweredNumber, type LR2BestRecord } from './chart-facts.ts';
@@ -102,9 +108,7 @@ export function showsLR2RankingCounts(skin: {
 
 /** A result as LR2 keeps the player's status after a play. */
 function resultStats(result: PlayResult): LR2PlayerStats {
-  return lr2PlayerStats(result.score, {
-    // Where the result's POOR leaves the empty POORs out, it is the POOR judgments alone already.
-    judgedPoor: result.judgedPoor ?? result.score.poor,
+  return lr2PlayerStats(resolveResultJudgments(result), {
     // No running combo on the result: the stock skin's max-combo panel falls back to number 104.
     combo: result.maxCombo,
     maxCombo: result.maxCombo,

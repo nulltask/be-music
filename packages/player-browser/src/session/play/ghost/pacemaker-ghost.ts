@@ -6,8 +6,9 @@
  * on any chart.
  */
 
+import { countJudgedNotes } from '@be-music/player-engine/ruleset';
 import type { GhostPaceScore, GhostPresentation, GhostScoreTarget } from './ghost.ts';
-import { buildGhostPace, countJudgedNotes, type GhostPace } from './ghost-pace.ts';
+import { buildGhostPace, type GhostPace } from './ghost-pace.ts';
 import type { GhostTimeline } from './ghost-timeline.ts';
 import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts';
 

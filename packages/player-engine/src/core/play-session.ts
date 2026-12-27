@@ -3,6 +3,7 @@ import { BmsonBGAController } from './bmson-bga.ts';
 import { conditionalMeasures, resolveConditionalBranches } from './conditional-branches.ts';
 import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
+import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
 import { ChartTextController } from './chart-text.ts';
 import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
@@ -545,7 +546,7 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
     ...(chartText ? { resolveChartText: (seconds: number) => chartText.read(seconds) } : {}),
     resolveHCNLanes: (seconds) => current()?.readHCNLanes?.(seconds),
     ...(keyBoundBGA ? { resolveKeyBoundBGA: (seconds: number) => keyBoundBGA.read(seconds) } : {}),
-    resolveJudgedNoteCount: () => countDisplayedJudgedNotes(summary, input.ruleset),
+    resolveJudgedNoteCount: () => countJudgedNotes(summary),
     resolveDebugActiveAudioState: (seconds) => {
       if (options.debugActiveAudio !== true) {
         return {};
@@ -704,23 +705,6 @@ function createSessionRealtimeAudio(
     conditional,
   );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
-}
-
-/** The judged notes the play's judgment display counts: empty POORs and mine POORs are not notes. */
-export function countDisplayedJudgedNotes(
-  summary: Pick<PlayerSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor'>,
-  ruleset: Pick<RulesetConfig, 'emptyPoorCountsInPoorDisplay'>,
-): number {
-  return Math.max(
-    0,
-    summary.perfect +
-      summary.great +
-      summary.good +
-      summary.bad +
-      summary.poor -
-      (ruleset.emptyPoorCountsInPoorDisplay ? summary.emptyPoor : 0) -
-      ('minePoor' in summary && typeof summary.minePoor === 'number' ? summary.minePoor : 0),
-  );
 }
 
 /** The estimate of the sounds still ringing that `debugActiveAudio` shows, for a strategy that wants one. */

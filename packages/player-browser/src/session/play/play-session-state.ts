@@ -12,8 +12,7 @@ import type { BGACameraFeed } from '../../media/bga-camera.ts';
 import type { LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { Texture } from 'pixi.js';
 import type { PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
-import { createEmptyScore, type ScoreSummary } from '@be-music/player-engine/ruleset';
-import type { SecondPlayerState } from './play-state.ts';
+import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.ts';
 import type {
   PlayerInputSignalBus,
   PlayerStateSignals,
@@ -28,6 +27,7 @@ import {
   DEFAULT_HISPEED,
   HiSpeedTransition,
   LaneCoverTransition,
+  type DisplayedScore,
   type LaneCover,
   type PlaySide,
   type LaneCoverState,
@@ -370,10 +370,10 @@ export class PlaySessionState extends PlayPresentation {
   synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
-   * The engine's judgment counts and scores, as the readouts show them: under LR2 the POOR counter folds the empty POORs
-   * in (`resolveDisplayedPoor`).
+   * The engine's judgment counts and scores, with the POOR the readouts show beside them: under LR2 it folds the empty
+   * POORs in (`resolveDisplayedPoor`).
    */
-  score: ScoreSummary = createEmptyScore(0);
+  score: DisplayedScore = createEmptyDisplayedScore(0);
   /**
    * The play as every screen reads it (`@be-music/player-scene-model`): the gauge and EX score with their graphs, the combo,
    * max combo and course combo, the timed judgments with their early / late counts, and the view (the hi-speed with

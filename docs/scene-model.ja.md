@@ -277,8 +277,9 @@ flowchart LR
   各プレイヤーの状態はそれぞれのものから組み直します。
 - **判定数から求める値**（`countJudgmentTotals`）。どの系統のどの画面も、スコアの判定数から求める値はここから取ります。
   判定済みのノーツ数（`judgedNotes`）、見逃したノーツ数（`notePoor`）、コンボ切れの数（`comboBreaks`。BAD と見逃した
-  ノーツの数）は空 POOR と踏んだ地雷を除き、BP（`missCount`）は両方を含みます。画面に出す POOR の数（`DisplayedScore`）は、
-  LR2 では空 POOR も含みます。そのときは、空 POOR を除いた数を `judgedPoor` に持ちます。
+  ノーツの数）は空 POOR と踏んだ地雷を除き、BP（`missCount`）は両方を含みます。数え方はエンジン
+  （`@be-music/player-engine/ruleset`）が決めます。スコアの `poor` は空 POOR を含みません。画面に出す POOR の数は別に
+  持ち（`DisplayedScore.shownPoor`）、LR2 では空 POOR も含みます。
 - **判定タイミング**。タイミングのある PERFECT〜POOR の判定を、プレイのクロックの時刻とレーンとともに記録します。
   `recentJudgeTimings` は実時間のメーター用の直近 64 件です（判定の一覧ごとに同じ配列を返します）。判定ごとの
   早い / 遅いの数（beatoraja のもの）も数えます。
