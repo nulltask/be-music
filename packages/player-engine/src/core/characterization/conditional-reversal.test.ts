@@ -59,6 +59,14 @@ describe('a #CONDITIONAL branch with a negative BPM', () => {
     expect(verifyReplayChart(forged, document)).toMatchObject({ status: 'mismatch', reason: 'reversal' });
   });
 
+  test('reverses at an undefined #BPMxx in the branch taken, as at a negative one', async () => {
+    const { replay, document } = await playMissing(REVERSING.map((line) => line.replace('#00308:01', '#00308:02')));
+    expect(replay.chart.conditionalBlocks?.map((block) => block.branch)).toEqual([0]);
+    expect(replay.chart.reversalTimeUs).toBe(3_000_000);
+    expect(replay.chart.reversalActivationUs).toBeGreaterThanOrEqual(3_000_000);
+    expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
+  });
+
   test('leaves the reversal unchecked where a nested block the play never reached decides its time', async () => {
     const { replay, document } = await playMissing([
       '#CONDITIONAL 2',

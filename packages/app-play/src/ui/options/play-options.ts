@@ -572,13 +572,14 @@ function buildPracticeRows(this: OptionsDialog): void {
     ])[],
   ): void => {
     for (const [key, label, min, max, step] of entries) {
-      this.practiceControllers.push(
-        trackPlayOption(
-          this.place(key)
-            .addBinding(this.guiState, key, { label, min, max, step })
-            .on('change', ({ value }) => this.setPlayOptions({ [key]: value })),
-        ),
+      const controller = trackPlayOption(
+        this.place(key)
+          .addBinding(this.guiState, key, { label, min, max, step })
+          .on('change', ({ value }) => this.setPlayOptions({ [key]: value })),
       );
+      this.practiceControllers.push(controller);
+      if (key === 'practiceJudgeRank') this.practiceJudgeRankController = controller;
+      if (key === 'practiceTotal') this.practiceTotalController = controller;
     }
   };
   addPracticeNumbers([
@@ -634,8 +635,6 @@ function buildPracticeRows(this: OptionsDialog): void {
   );
   trackPlayOption(practiceCategory.on('change', ({ value }) => this.setPlayOptions({ practiceGaugeCategory: value })));
   this.practiceGaugeCategoryController = practiceCategory;
-  // JUDGERANK and TOTAL, after GAUGE VALUE.
-  this.practiceJudgeRankAndTotalControllers = this.practiceControllers.slice(2, 4);
   this.practiceControllers.push(practiceGauge);
 }
 

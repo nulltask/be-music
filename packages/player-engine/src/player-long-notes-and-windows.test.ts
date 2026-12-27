@@ -10,7 +10,6 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 
 import { createVirtualClock } from './core/characterization/virtual-clock.ts';
-import { resolveBGMHeadroomGain, shouldUseAutoMixBGMHeadroomControl } from '../../player-node-audio/src/session.ts';
 import { extractPlayableNotes, resolveDisplayedJudgeRankLabel, resolveDisplayedJudgeRankValue } from './display.ts';
 import { resolveJudgeWindowsMs } from './ruleset/vocabulary.ts';
 import {
@@ -264,33 +263,6 @@ describe('player', () => {
     expect(windows.great).toBeCloseTo(40, 6);
     expect(windows.good).toBeCloseTo(100, 6);
     expect(windows.bad).toBe(200);
-  });
-
-  test('player: bgm headroom gain does not mute BGM when play lane already clips', () => {
-    const playable = {
-      sampleRate: 44_100,
-      left: new Float32Array([1.2, 0.8]),
-      right: new Float32Array([1.1, 0.8]),
-      durationSeconds: 2 / 44_100,
-      peak: 1.2,
-    };
-    const bgm = {
-      sampleRate: 44_100,
-      left: new Float32Array([0.5, 0.5]),
-      right: new Float32Array([0.5, 0.5]),
-      durationSeconds: 2 / 44_100,
-      peak: 0.5,
-    };
-
-    const gain = resolveBGMHeadroomGain(playable, bgm);
-    expect(gain).toBeGreaterThan(0);
-    expect(gain).toBeLessThanOrEqual(1);
-  });
-
-  test('player: auto mix headroom control is disabled while limiter is enabled', () => {
-    expect(shouldUseAutoMixBGMHeadroomControl({})).toBe(false);
-    expect(shouldUseAutoMixBGMHeadroomControl({ limiter: true })).toBe(false);
-    expect(shouldUseAutoMixBGMHeadroomControl({ limiter: false })).toBe(true);
   });
 
   test('player: narrows judge windows for bms RANK=0 (LR2 VERY HARD)', () => {

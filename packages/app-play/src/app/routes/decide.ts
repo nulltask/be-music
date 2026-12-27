@@ -15,6 +15,7 @@ import {
   type PlayScene,
   type SelectScene,
 } from '@be-music/player-browser/host';
+import { resolveLR2GradeCoursePlaySettings, type CourseDefinition } from '@be-music/player-engine/course';
 import { resolvePlayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
 import { systemSoundSetFromBeatoraja, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
@@ -63,6 +64,8 @@ export interface DecideContinuation {
   start: (navigation: PlayerNavigation) => Promise<void>;
   /** The course and the stage about to be played, which the skin shows. */
   course?: CourseView;
+  /** The course's definition: an LR2 GRADE course turns play options off, which the skin shows as off. */
+  definition?: CourseDefinition;
   /** A recorded run is played back, which the skin shows. */
   replay?: boolean;
   cancel?: () => void;
@@ -365,7 +368,9 @@ export class DecideRoute {
       controls: this.controls(),
       chart: chartEntry,
       playOptions: {
-        ...this.playOptions.current,
+        ...(then?.definition === undefined
+          ? this.playOptions.current
+          : resolveLR2GradeCoursePlaySettings(then.definition, this.playOptions.current)),
         autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
         practice,
       },

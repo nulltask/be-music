@@ -291,7 +291,7 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
       '#00512:01',
     ];
     const replaced = await playAsWritten({
-      lines: lines(['#00251:02', '#00351:01'], ['#00251:01']),
+      lines: lines(['#00351:01'], ['#00251:01']),
       picks: [0, 0],
       judgeRuleset,
       script: [...tap(2000, '11', 1020), ...tap(4500, '11'), ...last],
@@ -305,6 +305,23 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
       script: [...tap(2000, '11', 980), ...tap(3010, '11', 510), ...tap(4500, '11'), ...last],
     });
     expect(begun.counts).toEqual({ ...NONE, pgreat: 4 });
+  });
+
+  test('is a short note of its own beside a 5x object of a block, whose later objects then change their part', async () => {
+    const { counts } = await playAsWritten({
+      lines: [
+        '#LNTYPE 1',
+        '#00251:01',
+        '#00351:0001',
+        ...block(TAKEN, ['#00251:0202'], []),
+        ...block(TAKEN, ['#00351:01'], [], 3),
+        '#00512:01',
+      ],
+      picks: [0, 0],
+      judgeRuleset,
+      script: [...tap(2000, '11'), ...tap(2500, '11', 520), ...tap(3500, '11'), ...last],
+    });
+    expect(counts).toEqual({ ...NONE, pgreat: 4 });
   });
 
   test('is one of two mines written alike, and both go off', async () => {

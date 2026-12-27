@@ -869,10 +869,6 @@ function resolvePositiveNumberOption(value: number | undefined, fallback: number
   return value;
 }
 
-export function shouldUseAutoMixBGMHeadroomControl(options: PlayerOptions): boolean {
-  return options.limiter === false;
-}
-
 async function buildRuntimeSampleMap(
   resolved: ResolvedChart,
   options: PlayerOptions,
@@ -1039,42 +1035,6 @@ function normalizeBusVolume(value: number | undefined, fallback: number): number
     return fallback;
   }
   return Math.max(0, value) * fallback;
-}
-
-export function resolveBGMHeadroomGain(playableResult: RenderResult, bgmResult: RenderResult): number {
-  const playableLeft = playableResult.left;
-  const playableRight = playableResult.right;
-  const bgmLeft = bgmResult.left;
-  const bgmRight = bgmResult.right;
-  const frameLength = Math.max(playableLeft.length, bgmLeft.length);
-  let headroomGain = 1;
-
-  // Keep playable/key-sound amplitude intact by shrinking only the BGM side when summed peak would clip.
-  for (let frame = 0; frame < frameLength; frame += 1) {
-    const playableLeftAbs = Math.abs(playableLeft[frame] ?? 0);
-    const playableRightAbs = Math.abs(playableRight[frame] ?? 0);
-    const bgmLeftAbs = Math.abs(bgmLeft[frame] ?? 0);
-    const bgmRightAbs = Math.abs(bgmRight[frame] ?? 0);
-    headroomGain = Math.min(
-      headroomGain,
-      resolveBGMHeadroomGainForChannel(playableLeftAbs, bgmLeftAbs),
-      resolveBGMHeadroomGainForChannel(playableRightAbs, bgmRightAbs),
-    );
-  }
-
-  return Math.max(0, Math.min(1, headroomGain));
-}
-
-function resolveBGMHeadroomGainForChannel(playableAbs: number, bgmAbs: number): number {
-  if (bgmAbs <= 1e-9) {
-    return 1;
-  }
-  const availableHeadroom = 1 - playableAbs;
-  if (availableHeadroom <= 0) {
-    // Play-side already clips by itself: do not force BGM to complete silence here.
-    return 1;
-  }
-  return Math.min(1, availableHeadroom / bgmAbs);
 }
 
 function toPlaybackSampleRate(baseSampleRate: number, speed: number): number {

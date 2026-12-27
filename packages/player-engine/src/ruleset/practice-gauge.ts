@@ -166,10 +166,17 @@ export function qualifyPracticeGaugePick(source: RulesetId, type: PracticeGaugeT
 }
 
 /**
- * Whether PRACTICE's `JUDGERANK` and `TOTAL` take effect under `ruleset`. beatoraja and LR2 read them (a judgerank
- * percent on their own window tables, an absolute TOTAL); That-Which-Must-Not-Be-Named's windows are fixed and its
- * gauges do not use TOTAL.
+ * Whether PRACTICE's `JUDGERANK` takes effect under `ruleset`. beatoraja and LR2 read it as a percent on their own window
+ * tables. That-Which-Must-Not-Be-Named's windows are fixed, and plugout indexes its own by the chart's rank.
  */
-export function practiceReadsJudgeRankAndTotal(ruleset: RulesetId): boolean {
+export function practiceReadsJudgeRank(ruleset: RulesetId): boolean {
+  return ruleset === 'lr2' || ruleset === 'beatoraja';
+}
+
+/**
+ * Whether PRACTICE's `TOTAL` takes effect under `ruleset`: an absolute TOTAL, read by every ruleset but
+ * That-Which-Must-Not-Be-Named, whose gauges do not use it.
+ */
+export function practiceReadsTotal(ruleset: RulesetId): boolean {
   return ruleset !== 'dx';
 }

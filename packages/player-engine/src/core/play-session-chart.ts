@@ -32,6 +32,7 @@ import {
   isInvisibleNoteChannel,
   isLegacyChartPlayOptionProgram,
   isPlayLaneSoundChannel,
+  isReversingBPMEvent,
   type ChartOptionDiagnostic,
   type ChartOptionProgram,
   type ChartPlayOptionProgram,
@@ -39,7 +40,7 @@ import {
   type ResolvedChart,
   type TempoReversalPoint,
 } from '@be-music/chart-model';
-import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveEffectiveBattleMode } from './battle-mode.ts';
 import { preparePlaybackChart, resolveChartTextEndSeconds, type PreparedPlaybackChartData } from './bootstrap.ts';
 import { chartNotesCopies } from './chart-notes-options.ts';
@@ -315,8 +316,7 @@ function isFinalReversalEvent(chart: ResolvedChart, reversal: TempoReversalPoint
     const channel = event.channel.toUpperCase();
     if (['01', '02', '03', '04', '06', '07', '0A'].includes(channel)) continue;
     if (channel !== '08' || foundReversal) return false;
-    const value = chart.source.resources.bpm[normalizeObjectKey(event.value, chart.idBase)] ?? -1;
-    if (Math.trunc(value) < 0) foundReversal = true;
+    if (isReversingBPMEvent(chart.source, event)) foundReversal = true;
   }
   return foundReversal;
 }
@@ -472,9 +472,7 @@ export async function prepareSessionChart(
   );
   const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
   const all = playbackChart.conditionalTimeline;
-  const dynamicReversal = all?.events.some(
-    (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
-  );
+  const dynamicReversal = all?.events.some((event) => isReversingBPMEvent(all, event));
   // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
   const withoutSoundCut = (chart: ResolvedChart): ResolvedChart =>
     dynamicReversal ? withChartOverrides(chart, { reversal: undefined }) : chart;

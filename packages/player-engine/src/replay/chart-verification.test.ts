@@ -108,6 +108,18 @@ describe('verifyReplayChart', () => {
     },
   );
 
+  test('a chart that starts at a negative BPM is unchecked, not refused', async () => {
+    const source = bms(['#BPM -150', '#00103:78', '#00111:0101', '#00211:01']);
+    const { replay, playDocument } = await record(source, undefined);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'unchecked', reason: 'timing' });
+  });
+
+  test('a chart whose lane mode a dummy object decides verifies', async () => {
+    const { replay, playDocument } = await record(bms(['#00111:0101', '#001H8:01']), undefined);
+    expect(replay.chart.laneMode).toBe('7 KEY SP');
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+  });
+
   test('a play that starts before its chart verifies, and keeps the fingerprints of one that does not', async () => {
     const source = bms(GIMMICK_CHART);
     const plain = await record(source, undefined);

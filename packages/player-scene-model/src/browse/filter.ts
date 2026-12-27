@@ -27,8 +27,8 @@ export function resolveLR2RandomMixKeyMode(filter: KeysFilter): KeyMode {
 
 /**
  * Whether a chart is listed under a difficulty filter: every chart under `ALL`, else the charts whose `#DIFFICULTY` (or
- * the one estimated from their names, `resolveLibraryChartDifficulty`) is the filter's. A chart with neither has no
- * bucket, so a filter other than `ALL` leaves it out.
+ * the one estimated from their names or note count, `resolveLibraryChartDifficulty`) is the filter's. A chart with
+ * neither has no bucket, so a filter other than `ALL` leaves it out.
  */
 export function chartMatchesDifficultyFilter(chart: LibraryChart, filter: DifficultyFilter): boolean {
   if (filter === 'ALL') return true;

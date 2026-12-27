@@ -275,7 +275,7 @@ function resolveMutableJudgedNotes(
 
   const bmsLongNoteMode = resolveBMSLongNoteMode(json);
   const normalObjects = json.sourceFormat === 'bms' ? selectBMSNormalObjects(notes) : notes;
-  const withLNOBJ = applyLNOBJLongNotes(json, normalObjects, timing, bmsLongNoteMode);
+  const withLNOBJ = applyLNOBJLongNotes(context, normalObjects, bmsLongNoteMode);
   appendLNTypeLongNotes(context, withLNOBJ, bmsLongNoteMode);
   withLNOBJ.sort(compareNotes);
   const shadowed = collapseSamePositionNotes(withLNOBJ, json.sourceFormat === 'bmson', droppedStackedNotes);
@@ -745,16 +745,15 @@ function selectBMSNormalObjects(notes: MutableNote[]): MutableNote[] {
 
 /** Turns `#LNOBJ` starts into long notes and drops their end objects. Returns the kept notes. */
 function applyLNOBJLongNotes(
-  json: BeMusicJSON,
+  { json, timing, inferBmsLNTypeWhenMissing }: ResolvedNoteContext,
   notes: MutableNote[],
-  timing: TimingResolver,
   longNoteMode: LongNoteMode,
 ): MutableNote[] {
   if (json.sourceFormat !== 'bms') {
     return notes;
   }
-  const resolved = resolveLNOBJLongNotes(json);
-  if (resolved.startToEndBeat.size === 0) {
+  const resolved = resolveLNOBJLongNotes(json, { inferLNTypeWhenMissing: inferBmsLNTypeWhenMissing });
+  if (resolved.endEvents.size === 0) {
     return notes;
   }
   const kept: MutableNote[] = [];

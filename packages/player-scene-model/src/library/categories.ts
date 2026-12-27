@@ -193,7 +193,8 @@ export interface LibraryCategorySources {
   };
   /**
    * The charts tried without being added to the library (a Registry release opened by its own link): listed only where
-   * the player reached them (Recent) and by a search, never in the library, its levels or its records.
+   * the player reached them (Recent), under the lamp of a record on them and by a search, never in the library or its
+   * levels.
    */
   readonly trialChartIds?: ReadonlySet<string>;
   /** The charts played or opened lately, newest first, by chart id. */

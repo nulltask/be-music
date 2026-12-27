@@ -88,6 +88,23 @@ describe('POST /api/v0/course-scores', () => {
     expect((await submitCourse(other, courseBody(log, charts))).status).toBe(409);
   });
 
+  test('names the rulesets that cannot judge a run again when it is sent again', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const others = [stageChart('15'), stageChart('18'), stageChart('19')];
+    const body = () => courseBody(courseRun(others, [10, 10, 10], { gauge: 'P-ATTACK' }), others);
+    const accepted = await submitCourse(cookie, body());
+    expect(accepted.status).toBe(201);
+    const first = (await accepted.json()) as CourseOutcome;
+    expect(first.results.map((result) => result.ruleset)).toEqual(['lr2']);
+    expect(first.notSimulated).toEqual([
+      { ruleset: 'beatoraja', reason: 'gauge' },
+      { ruleset: 'dx', reason: 'gauge' },
+    ]);
+    const again = await submitCourse(cookie, body());
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as CourseOutcome).notSimulated).toEqual(first.notSimulated);
+  });
+
   test('checks a run under the plugout ruleset it was played with, and ranks it under the ranked rulesets only', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const played = [stageChart('21')];

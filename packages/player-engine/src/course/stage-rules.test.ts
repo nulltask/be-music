@@ -103,6 +103,30 @@ describe('LR2 GRADE course resets', () => {
     // Another course keeps every pick.
     expect(resolveLR2GradeCoursePlaySettings({ ...lr2, kind: 'expert' }, picks)).toBe(picks);
   });
+
+  test('turns off the BATTLE modes, EXTRA MODE and the mania options LR2 turns off, and no option not given', () => {
+    const options = {
+      battleMode: 'D-BATTLE' as const,
+      lr2ExtraMode: true,
+      lr2AddNotes: 50,
+      lr2Loudness: 50,
+      lr2Gambol: 2 as const,
+      lr2Earthquake: 30,
+      lr2Acceleration: 'RANDOM' as const,
+      lr2AddMines: 40,
+    };
+    expect(resolveLR2GradeCoursePlaySettings(lr2, options)).toEqual({
+      battleMode: 'OFF',
+      lr2ExtraMode: false,
+      lr2AddNotes: 0,
+      lr2Loudness: 0,
+      lr2Gambol: 0,
+      lr2Earthquake: 0,
+      lr2Acceleration: 'OFF',
+      // LR2 leaves ADD MINES on.
+      lr2AddMines: 40,
+    });
+  });
 });
 
 describe('resolveCourseStagePlaySettings', () => {

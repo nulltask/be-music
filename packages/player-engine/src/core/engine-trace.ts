@@ -800,8 +800,7 @@ export function renderSummary(summary: PlayerSummary, moneyScore: boolean | numb
       `FAST   : ${summary.fast}`,
       `SLOW   : ${summary.slow}`,
       `EX-SCORE: ${summary.exScore} / ${maxExScore} (${(exScoreRate * 100).toFixed(2)}%)`,
-      // Only LR2 defines a money score; the other rulesets report EX-SCORE in this field, so printing a
-      // percentage of 200000 there would be meaningless.
+      // A ruleset without a score of its own reports EX-SCORE in this field, which has no percentage to print.
       ...(scoreMax !== undefined
         ? [`SCORE   : ${summary.score} / ${scoreMax} (${(scoreRate * 100).toFixed(2)}%)`]
         : []),

@@ -1418,10 +1418,16 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.qualifyPracticeGaugePick('lr2', 'G-ATTACK');
     },
   });
-  define('player-engine.ruleset.practiceReadsJudgeRankAndTotal', {
+  define('player-engine.ruleset.practiceReadsJudgeRank', {
     run() {
-      rulesetAPI.practiceReadsJudgeRankAndTotal('lr2');
-      rulesetAPI.practiceReadsJudgeRankAndTotal('dx');
+      rulesetAPI.practiceReadsJudgeRank('lr2');
+      rulesetAPI.practiceReadsJudgeRank('dx');
+    },
+  });
+  define('player-engine.ruleset.practiceReadsTotal', {
+    run() {
+      rulesetAPI.practiceReadsTotal('lr2');
+      rulesetAPI.practiceReadsTotal('dx');
     },
   });
   define('player-engine.ruleset.resolveGaugeTypes', {
@@ -1561,6 +1567,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.simulateCourseReplay', {
     run: () => {
       replayAPI.simulateCourseReplay(benchCourseLog, { ruleset: 'lr2' });
+    },
+  });
+  define('player-engine.replay.findCourseReplayNotSimulatedReason', {
+    run: () => {
+      replayAPI.findCourseReplayNotSimulatedReason(benchCourseLog, 'beatoraja');
     },
   });
   define('player-engine.replay.rejudgeCourseReplay', {
