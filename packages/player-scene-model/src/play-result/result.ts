@@ -181,7 +181,7 @@ export function resolveResultPresentation(run: PlayRunKind): ResultPresentation 
 export interface PlayResultFacts {
   practice?: boolean;
   chart: LibraryChart;
-  /** The final judgment counts and scores as the readouts show them; a `judgedPoor` goes to the result's own. */
+  /** The final judgment counts and scores as the readouts show them: the result's `score.poor` is the POOR shown. */
   score: DisplayedScore;
   /** Chart time the play ended at, in seconds: the graphs' last sample and the play time. */
   seconds: number;
@@ -230,10 +230,10 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
       ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(facts.replay, ruleset))
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
-  const { judgedPoor, ...score } = facts.score;
+  const { shownPoor, ...score } = facts.score;
   return {
-    score,
-    ...(judgedPoor !== undefined ? { judgedPoor } : {}),
+    score: { ...score, poor: shownPoor },
+    ...(shownPoor !== score.poor ? { judgedPoor: score.poor } : {}),
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
     gauge: state.gauge,

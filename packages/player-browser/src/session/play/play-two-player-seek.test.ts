@@ -1,9 +1,9 @@
 import { parseBMS, parseChart } from '@be-music/chart-parser';
 import { autoPlay, manualPlay, resolvePlayChart, type PlayerOptions } from '@be-music/player-engine';
 import type { PlayerInputSignalBus } from '@be-music/player-engine/signals';
-import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { createPlayState, type PlayState } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
+import { createEmptyDisplayedScore } from './play-state.ts';
 import { drainSharedEngineSignals } from './play-engine.ts';
 import type { PlayMoment } from './play-session-theme.ts';
 import { PlaySession } from './play-session.ts';
@@ -52,7 +52,7 @@ function startPlay(input: {
   play.playState = createPlayState({ totalSeconds: CHART_SECONDS });
   if (input.options?.battleMode === 'TWO-PLAYER') {
     play.secondPlayer = {
-      score: createEmptyScore(2),
+      score: createEmptyDisplayedScore(2),
       playState: createPlayState({ totalSeconds: CHART_SECONDS }),
     };
   }

@@ -5,8 +5,9 @@
  * that play. Without one, a share of the final score stands in, as beatoraja's does.
  */
 
+import { countJudgedNotes } from '@be-music/player-engine/ruleset';
 import { logger } from '../../../logger.ts';
-import { buildGhostPace, countJudgedNotes, type GhostPace } from './ghost-pace.ts';
+import { buildGhostPace, type GhostPace } from './ghost-pace.ts';
 import { buildGhostTimeline, type GhostTimeline } from './ghost-timeline.ts';
 import type { GhostPaceScore, GhostSource } from './ghost.ts';
 
