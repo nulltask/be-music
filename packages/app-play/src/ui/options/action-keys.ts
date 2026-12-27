@@ -24,6 +24,7 @@ import {
 } from './action-labels.ts';
 import { optionLabelContent, type OptionContainer } from '../options-controls.ts';
 import type { OptionsDialog } from './index.ts';
+import type { KeyCapture, KeyCaptureRow } from './key-capture.ts';
 
 export { ACTION_LABELS_JA, ACTION_SCREEN_TITLES, actionKeyConfigLabel, actionKeyLabel, keyCodeLabel };
 
@@ -35,10 +36,12 @@ const PROMPTS = {
   },
 } as const;
 
-/** Builds the Screens page into `page`; returns what shows its keys again (after the built-in skins' key map changes). */
-export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): () => void {
+/**
+ * Builds the Screens page into `page`, its rows waiting for a key through the key config's `capture`; returns what shows
+ * its keys again (after the built-in skins' key map changes).
+ */
+export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer, capture: KeyCapture): () => void {
   const views: (() => void)[] = [];
-  let waiting: { readonly id: ControlActionId; refused?: boolean } | undefined;
   const prompts = () => PROMPTS[playerLang() === 'ja' ? 'ja' : 'en'];
   const definitionOf = (id: ControlActionId) =>
     CONTROL_ACTIONS.find((action) => action.id === id)! as ControlActionDefinition;
@@ -54,11 +57,6 @@ export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): 
   const paint = (): void => {
     for (const update of views) update();
   };
-  const stop = (): void => {
-    document.removeEventListener('keydown', onKey, true);
-    waiting = undefined;
-    paint();
-  };
   /** Whether another operation of `id`'s screen takes `code` on a key map both are on. */
   const takenOnScreen = (id: ControlActionId, code: string): boolean => {
     const definition = definitionOf(id);
@@ -69,27 +67,13 @@ export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): 
       );
     });
   };
-  const onKey = (event: KeyboardEvent): void => {
-    if (waiting === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.repeat) return;
-    if (event.code === 'Escape') {
-      stop();
-      return;
-    }
-    if (event.code === '' || takenOnScreen(waiting.id, event.code)) {
-      waiting.refused = true;
-      paint();
-      return;
-    }
-    this.guiState.actionKeys = { ...this.guiState.actionKeys, [waiting.id]: [event.code] };
+  /** Gives the operation `id` the key `event` pressed; `false` when another operation of its screen has it. */
+  const take = (id: ControlActionId, event: KeyboardEvent): boolean => {
+    if (event.code === '' || takenOnScreen(id, event.code)) return false;
+    this.guiState.actionKeys = { ...this.guiState.actionKeys, [id]: [event.code] };
     this.scheduleSettingsSave();
-    stop();
+    return true;
   };
-  document.querySelector('#options-modal')?.addEventListener('close', () => {
-    if (waiting !== undefined) stop();
-  });
 
   // Each screen's operations sit in a section of their own, headed by the screen.
   let screen: ControlScreen | undefined;
@@ -104,9 +88,10 @@ export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): 
     const content = document.createElement('div');
     content.className = 'options-key-row';
     let language = playerLang();
+    const captureRow: KeyCaptureRow = { take: (event) => take(definition.id, event), paint };
     const update = (): void => {
-      const active = waiting?.id === definition.id;
-      const text = active ? (waiting?.refused === true ? prompts().refused : prompts().waiting) : keysOf(definition.id);
+      const state = capture.stateOf(captureRow);
+      const text = state === undefined ? keysOf(definition.id) : prompts()[state];
       render(
         html`<span class="options-label-wrap"
             ><span class="label options-label">${optionLabelContent(optionLabel(label, language))}</span
@@ -117,16 +102,8 @@ export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): 
             class="btn options-key"
             data-variant="outline"
             data-size="sm"
-            aria-pressed=${String(active)}
-            @click=${() => {
-              if (waiting?.id === definition.id) {
-                stop();
-                return;
-              }
-              if (waiting === undefined) document.addEventListener('keydown', onKey, true);
-              waiting = { id: definition.id };
-              paint();
-            }}
+            aria-pressed=${String(state !== undefined)}
+            @click=${() => capture.toggle(captureRow)}
           >
             ${text}
           </button>`,
@@ -143,7 +120,7 @@ export function buildActionKeyPage(this: OptionsDialog, page: OptionContainer): 
   }
   this.trackPlayOption(
     page.addButton({ title: 'Reset screen keys to defaults' }).on('click', () => {
-      if (waiting !== undefined) stop();
+      capture.stop();
       this.guiState.actionKeys = {};
       this.scheduleSettingsSave();
       paint();
