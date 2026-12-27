@@ -14,7 +14,7 @@ import {
   type BeMusicJSON,
   type BmsonInfoExtensions,
 } from '@be-music/chart-source';
-import { applyBMSHeader, parseChart, parseChartFile } from '@be-music/chart-parser';
+import { applyBMSHeader, parseChart, parseChartFile, removeBMSHeader } from '@be-music/chart-parser';
 import { stringifyBmson, stringifyBMS, type ChartExportDiagnosticHandler } from '@be-music/chart-writer';
 
 export async function importChart(inputPath: string): Promise<BeMusicJSON> {
@@ -72,7 +72,8 @@ const BMSON_INFO_BY_HEADER: Readonly<Record<string, (json: BeMusicJSON) => Parti
 
 /**
  * Sets a BMS header (`title`, `volwav`, …; any case) of a chart of any format. A header whose lines add up (`#STP`,
- * `#WAVCMD`, `#OPTION`, `#LNOBJ`) gets one more.
+ * `#WAVCMD`, `#OPTION`, `#LNOBJ`) gets one more. An empty value takes the header out, and one that the parser would ignore
+ * changes nothing.
  */
 export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
   const normalized = setHeader(json, key, value);
@@ -89,72 +90,22 @@ function finiteNumber(value: unknown): number | undefined {
 
 function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
   const normalized = normalizeJSON(json);
-  const property = key.toLowerCase();
-
-  switch (property) {
-    case 'title':
-      normalized.metadata.title = value;
-      return normalized;
-    case 'subtitle':
-      normalized.metadata.subtitle = value;
-      return normalized;
-    case 'artist':
-      normalized.metadata.artist = value;
-      return normalized;
-    case 'genre':
-      normalized.metadata.genre = value;
-      return normalized;
-    case 'comment':
-      normalized.metadata.comment = value;
-      return normalized;
-    case 'stagefile':
-      normalized.metadata.stageFile = value;
-      return normalized;
-    case 'playlevel':
-      normalized.metadata.playLevel = parsePlayLevelValue(value);
-      return normalized;
-    case 'rank':
-      normalized.metadata.rank = Number.parseFloat(value);
-      return normalized;
-    case 'total':
-      normalized.metadata.total = Number.parseFloat(value);
-      return normalized;
-    case 'difficulty':
-      normalized.metadata.difficulty = Number.parseFloat(value);
-      return normalized;
-    case 'bpm': {
-      const bpm = Number.parseFloat(value);
-      // A bmson chart's `init_bpm` has to be positive.
-      if (isInitialBPM(bpm) && (bpm > 0 || normalized.sourceFormat !== 'bmson')) {
-        normalized.metadata.bpm = bpm;
-      }
-      return normalized;
-    }
-    default:
-      // The parser reads `#BASE` before the other headers, to know how their ids are written.
-      if (value.length === 0 || property === 'base') {
-        normalized.metadata.extras[key.toUpperCase()] = value;
-      } else {
-        applyBMSHeader(normalized, key, value);
-      }
-      return normalized;
+  const header = key.toUpperCase();
+  if (value.trim().length === 0) {
+    removeBMSHeader(normalized, key);
+  } else if (header === 'BASE') {
+    // The parser reads `#BASE` before the other headers, to know how their ids are written.
+    normalized.metadata.extras[header] = value;
+  } else if (header !== 'BPM' || normalized.sourceFormat !== 'bmson' || Number.parseFloat(value) > 0) {
+    // A bmson chart's `init_bpm` has to be positive.
+    applyBMSHeader(normalized, key, value);
   }
+  return normalized;
 }
 
 /** Whether a chart can start at `bpm`: a negative one runs its time backwards, and the parser takes 0 as no BPM. */
 function isInitialBPM(bpm: number): boolean {
   return Number.isFinite(bpm) && bpm !== 0;
-}
-
-function parsePlayLevelValue(value: string): number | string {
-  const trimmed = value.trim();
-  if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) {
-    const parsed = Number.parseFloat(trimmed);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-  return trimmed;
 }
 
 export function addNote(

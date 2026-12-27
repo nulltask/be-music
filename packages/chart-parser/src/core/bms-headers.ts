@@ -1,4 +1,4 @@
-import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import { createEmptyJSON, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
 
 const INDEXED_HEADER_COMMAND =
@@ -67,6 +67,48 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
 export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
   const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
   pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
+}
+
+/**
+ * Takes a BMS header (`VOLWAV`, `wav0a`; no `#`) out of a parsed chart in place: what its line sets goes back to what a
+ * chart without the line has, and a header whose lines add up loses all of them. Lines inside control flow stay, and so
+ * does `#BASE 62`, without which ids that differ in case only would become one.
+ */
+export function removeBMSHeader(json: BeMusicJSON, header: string): void {
+  const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
+  // The fields a line sets are read off an empty chart, so they are not listed a second time. Every header takes a `1`.
+  const without = createEmptyJSON(json.sourceFormat);
+  const withLine = createEmptyJSON(json.sourceFormat);
+  pushHeaderLine(withLine, command, commandRaw, '1', resolveBMSBase(json));
+  // `#4K`, `#6K` and `#8K` share a field, which only the one that set it may clear.
+  if (json.bms.keyMode !== withLine.bms.keyMode) delete withLine.bms.keyMode;
+
+  restoreFields(json.metadata, withLine.metadata, without.metadata);
+  restoreFields(json.resources, withLine.resources, without.resources);
+  restoreFields(json.bms, withLine.bms, without.bms);
+  // `bms-editor` stores a `#BASE` here, and earlier versions stored emptied headers here too.
+  delete json.metadata.extras[command];
+
+  // Without its `#WAVxx` or its `#EXWAVxx`, a slot has nothing that one of them replaces.
+  const overridden = json.bms.exWAVOverridden?.filter(
+    (slot) => !(slot in withLine.resources.wav) && !(slot in withLine.bms.exWAV),
+  );
+  if (overridden !== undefined && overridden.length > 0) json.bms.exWAVOverridden = overridden;
+  else delete json.bms.exWAVOverridden;
+}
+
+/** Gives `target` the values of `without` in the fields, and the slots of tables, where `withLine` differs from it. */
+function restoreFields<Fields extends object>(target: Fields, withLine: Fields, without: Fields): void {
+  for (const key of Object.keys(withLine) as Array<keyof Fields>) {
+    const set = withLine[key];
+    if (typeof set === 'object' && set !== null && !Array.isArray(set)) {
+      const table = target[key] as Record<string, unknown>;
+      for (const slot of Object.keys(set)) delete table[slot];
+    } else if (JSON.stringify(set) !== JSON.stringify(without[key])) {
+      if (without[key] === undefined) delete target[key];
+      else target[key] = without[key];
+    }
+  }
 }
 
 export function pushHeaderLine(

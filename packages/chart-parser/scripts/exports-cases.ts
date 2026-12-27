@@ -99,6 +99,11 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
       parserAPI.applyBMSHeader(fixtures.sampleBmsJSON, 'VOLWAV', '100');
     },
   });
+  defineCore('chart-parser.removeBMSHeader', {
+    run: (fixtures) => {
+      parserAPI.removeBMSHeader(fixtures.sampleBmsJSON, 'VOLWAV');
+    },
+  });
   defineCore('chart-parser.canonicalizeBMSCharset', {
     run: () => {
       parserAPI.canonicalizeBMSCharset('Shift-JIS');
