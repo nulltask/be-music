@@ -23,6 +23,7 @@ import type { PlayControls } from './play-controls.ts';
 import { applySeek, clampSeekSeconds, isPracticeLoopDue, restartPractice } from './play-seek.ts';
 import { applyAutoPlay } from './play-takeover.ts';
 import { isSeamlessPracticeLoop } from './practice.ts';
+import { activateReversal, resolvePlayReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge, PlayTick } from './play-strategy.ts';
 
@@ -154,22 +155,10 @@ async function playChart(
     session.replay && options.replayCompletedAtReversal && replayStopSeconds === undefined
       ? session.reversalAnchor?.seconds
       : undefined;
-  const reversal = () =>
-    session.conditional?.reversal ? session.conditional.reversal.point : session.resolvedChart.reversal;
-  const activateReversal = (seconds: number): boolean => {
-    const anchor = session.reversalAnchor;
-    if (session.replay || !anchor || Number.isFinite(anchor.seconds)) return false;
-    const clockMs = Math.floor(seconds * 1000);
-    if (clockMs <= (reversal()?.seconds ?? Infinity) * 1000) return false;
-    // LR2 checks exhaustion once, on the first tick strictly past the reversing event.
-    anchor.seconds = Math.round(seconds * 1e6) / 1e6;
-    anchor.beat = beatAtSeconds(anchor.seconds);
-    return session.reversalEndSeconds !== undefined && clockMs > session.reversalEndSeconds * 1000;
-  };
   // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
   // play has its own end: legacy completed recordings still finish at their original horizon.
   const waitsForExit = () =>
-    reversal() !== undefined &&
+    resolvePlayReversal(session) !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&
     !options.practice;
   const stopAt = replayStopSeconds ?? recordedCompletion;
@@ -234,7 +223,7 @@ async function playChart(
         ? session.conditional.selections.indexOf(undefined)
         : -1;
     const deferred = pending >= 0 && session.conditional!.blocks[pending]!.seconds <= tick.nowSec;
-    let completesAtReversal = !deferred && activateReversal(tick.nowSec);
+    let completesAtReversal = session.endsAtReversal || (!deferred && activateReversal(session, tick.nowSec));
     judge.beforeAudio?.(tick);
     tracer.flushUntil(tick.nowSec);
     // Queue audio against the write head, then judge and render against what is actually audible.
@@ -244,7 +233,7 @@ async function playChart(
     // follows its note in the chart.
     session.chainSounds.triggerUntil(tick.nowSec);
     judge.judge(tick);
-    if (deferred) completesAtReversal = activateReversal(tick.nowSec);
+    if (deferred) completesAtReversal = activateReversal(session, tick.nowSec);
     // On a chart with `#CONDITIONAL` blocks the background sounds wait for the judge: the tick that takes a block's
     // branch can reach the block's sounds too, at the chart's start or after a stall.
     if (session.conditional !== undefined) session.backgroundAudio.triggerUntil(tick.scheduledSec);
@@ -281,7 +270,8 @@ async function playChart(
     }
     if (completesAtReversal || (recordedCompletion !== undefined && tick.nowSec >= recordedCompletion)) {
       end = 'reversal';
-      lastFrameSeconds = anchor!.seconds;
+      // A play that sought past the reversal already showed a later second.
+      lastFrameSeconds = session.endsAtReversal ? tick.nowSec : anchor!.seconds;
       break;
     }
     const safeNowSeconds = Math.max(0, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
@@ -292,7 +282,7 @@ async function playChart(
     // boundary even between frames, accounting for time spent judging and publishing.
     const next = nextConditionalSeconds(session.secondPlayer?.conditional ?? session.conditional);
     let delay = TUI_FRAME_INTERVAL_MS;
-    if (next !== undefined && next > tick.nowSec && next <= (reversal()?.seconds ?? Infinity)) {
+    if (next !== undefined && next > tick.nowSec && next <= (resolvePlayReversal(session)?.seconds ?? Infinity)) {
       const remaining = tempoClock.clockMsAt(next) - clock.nowMs();
       delay = Math.min(delay, Math.max(1, remaining));
     }

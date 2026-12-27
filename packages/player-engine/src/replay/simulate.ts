@@ -287,6 +287,12 @@ const TIMED_EVENT_ORDER = {
   'late-mines': 3,
 } as const;
 
+/** An input at the instant it is judged at: past an LR2 reversal, the mirrored one. */
+interface JudgedInput extends ReplayInputEvent {
+  /** The µs it happened at, on the running clock. */
+  readonly clockUs: number;
+}
+
 /** A press on its way to a judgment. */
 interface SimPress extends PressReach {
   readonly input: ReplayInputEvent;
@@ -374,10 +380,13 @@ class ReplaySimulation {
       // LR2 negative-BPM reversal (#134): past the reversal R presses and releases are judged on the mirrored clock
       // t' = 2R - now (OpenLR2 `LR2f.cpp:12624,12931`), exactly as the engine does. `advanceTime` stays clamped to R,
       // so nothing past it is ever swept into a miss.
-      const judged =
-        activationUs !== undefined && input.timeUs > activationUs
-          ? { ...input, timeUs: 2 * activationUs - input.timeUs }
-          : input;
+      const judged: JudgedInput = {
+        ...input,
+        ...(activationUs !== undefined && input.timeUs > activationUs
+          ? { timeUs: 2 * activationUs - input.timeUs }
+          : {}),
+        clockUs: input.timeUs,
+      };
       if (input.action === 'down') {
         // A replay from before `undecided` was recorded does not tell what was ahead of a press.
         const view = this.viewAt(input.undecided === undefined ? SEES_EVERY_BRANCH : input.timeUs);
@@ -388,14 +397,13 @@ class ReplaySimulation {
     }
     // ESC stops at the recorded instant. Older aborted replays did not apply the reversal exit rule.
     const abortedAtUs = this.replay.play.aborted === true ? this.replay.play.abortedAtUs : undefined;
-    this.advanceThrough(abortedAtUs ?? Number.POSITIVE_INFINITY);
+    // One that stopped past the reversal ends as a finished play does: a release still in its margin is settled.
+    const finished =
+      abortedAtUs === undefined ||
+      (this.replay.play.exitedReversal === true && reversalUs !== undefined && abortedAtUs >= reversalUs);
+    this.advanceThrough(finished ? Number.POSITIVE_INFINITY : abortedAtUs);
     if (abortedAtUs !== undefined) this.waits.abandon(abortedAtUs);
-    if (
-      reversalUs !== undefined &&
-      (abortedAtUs === undefined || (this.replay.play.exitedReversal === true && abortedAtUs >= reversalUs)) &&
-      !this.closed() &&
-      this.hasOutstandingNotes()
-    ) {
+    if (reversalUs !== undefined && finished && !this.closed() && this.hasOutstandingNotes()) {
       // LR2 zeroes HP when a play ends with notes unjudged (OpenLR2 `LR2f.cpp:12980-12982`): a reversed run that
       // leaves notes past the reversal behind — open holds included — is always FAILED.
       this.gauge.drainToZero();
@@ -625,6 +633,7 @@ class ReplaySimulation {
   }
 
   private advanceTime(untilUs: number): void {
+    const clockUs = untilUs;
     const reversalUs = this.replay.chart.reversalTimeUs;
     if (reversalUs !== undefined && untilUs > reversalUs) {
       // The LR2 event pump froze at the reversal and the mirrored judge clock never passes it: misses, mines, hold
@@ -672,7 +681,8 @@ class ReplaySimulation {
           events.push({ timeUs: lane.hold.tailMissDeadlineUs, kind: 'hold-deadline', lane, note: lane.hold.note });
         }
         const pending = lane.hold?.pendingRelease;
-        if (lane.hold && pending && pending.atUs < untilUs) {
+        // The margin of a release runs on past the reversal, as the engine's does.
+        if (lane.hold && pending && pending.atUs < clockUs) {
           events.push({ timeUs: pending.atUs, kind: 'release-settle', lane, note: lane.hold.note });
         }
         if (lane.hold && lane.hold.note.longStyle === 1 && lane.hold.note.endTimeUs! < untilUs) {
@@ -1121,13 +1131,13 @@ class ReplaySimulation {
     this.applyJudge(JUDGE_EMPTY_POOR, undefined);
   }
 
-  private handleUp(input: ReplayInputEvent): void {
+  private handleUp(input: JudgedInput): void {
     this.judgeAtUs = input.timeUs;
     if (this.anyKeyRoutes) this.releaseAnyKey(this.anyKeyRoutes, input);
     else this.releaseLanes(input, this.resolveInputLanes(input));
   }
 
-  private releaseLanes(input: ReplayInputEvent, lanes: readonly SimLane[]): void {
+  private releaseLanes(input: JudgedInput, lanes: readonly SimLane[]): void {
     for (const lane of lanes) {
       lane.downTokens.delete(this.inputKey(input));
       this.setHCNGaining(lane, input.timeUs);
@@ -1143,7 +1153,7 @@ class ReplaySimulation {
     }
   }
 
-  private releaseLongNote(input: ReplayInputEvent, lane: SimLane, hold: ActiveHold): void {
+  private releaseLongNote(input: JudgedInput, lane: SimLane, hold: ActiveHold): void {
     const { timeUs } = input;
     const source = this.sourceOf(input.source);
     const note = hold.note;
@@ -1181,7 +1191,7 @@ class ReplaySimulation {
     const marginUs = note.scratch ? longNoteReleaseMarginUs.scratch : longNoteReleaseMarginUs.note;
     if (marginUs > 0 && note.freeRelease !== true && released.judge >= JUDGE_BAD && released.dmUs > 0) {
       // beatoraja: a release that would score BAD or worse before the tail waits out the margin (`releasetime`).
-      hold.pendingRelease = { atUs: timeUs + marginUs, ...released };
+      hold.pendingRelease = { atUs: input.clockUs + marginUs, ...released };
       return;
     }
     this.settleChargeTail(lane, note, timeUs, released.judge, released.dmUs);
@@ -1265,7 +1275,7 @@ class ReplaySimulation {
    * An ANY KEY release lets go the lanes its keys were routed to, or its own lanes for keys never routed. It waits with
    * a press that has no lane yet.
    */
-  private releaseAnyKey(routes: AnyKeyRoutes, input: ReplayInputEvent): void {
+  private releaseAnyKey(routes: AnyKeyRoutes, input: JudgedInput): void {
     const own = this.ownChannels(input);
     const key = this.inputKey(input);
     const keys = anyKeyRouteKeys([key], own);

@@ -163,6 +163,8 @@ export interface PlaySession {
   clock: PlaybackClock | undefined;
   /** The seek generation: one more for every seek applied (`play-seek.ts`); a play that sought records no replay. */
   seekGeneration: number;
+  /** The last seek went past a reversal the play ends at ({@link reversalEndSeconds}): it ends on the next tick. */
+  endsAtReversal: boolean;
   /** How often the lanes changed hands between the player and AUTO (`play-takeover.ts`); such a play records no replay. */
   autoTakeovers: number;
   /** Puts the score, the gauge and the combos back to the play's start, in place (a seek rebuilds from there). */
@@ -398,6 +400,7 @@ export async function createPlaySession(
       return chart.conditional?.reversal ? chart.conditional.reversal.deadline : reversalEndSeconds;
     },
     seekGeneration: 0,
+    endsAtReversal: false,
     autoTakeovers: 0,
     resetScore,
     reversalAnchor,
