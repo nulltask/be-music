@@ -1,10 +1,12 @@
 import { resolveGaugeClearPercent, splitGaugePick } from '@be-music/player-engine/ruleset';
 import { sql } from 'drizzle-orm';
+import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import {
   chartColumns,
   encodeChartCursor,
   isCleared,
+  judgmentCountOfRow,
   toChartFacts,
   type ChartBest,
   type ChartCursor,
@@ -16,7 +18,7 @@ import type { RulesetId } from './rulesets.ts';
 /** How far below its clear border a failed play's gauge may end and still count as near a clear, in percent. */
 export const NEAR_CLEAR_PERCENT = 10;
 
-/** How far the place above may be, in percent of the chart's maximum EX score (two per note). */
+/** How far the place above may be, in percent of the chart's maximum EX score (two per judgment). */
 export const NEAR_RANK_PERCENT = 1;
 
 /** What the player is just short of on a chart: a clear, or the place above theirs. */
@@ -62,7 +64,7 @@ async function nearClears(db: Database, userId: string, ruleset: RulesetId): Pro
       cross join score s on s.user_id = m.user_id and s.chart_fingerprint = m.chart_fingerprint
       cross join score_result r on r.score_id = s.id and r.ruleset = m.ruleset
     where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0 and not ${isCleared(sql`m.best_lamp`)}
-      and s.assisted = 0 and s.hidden = 0 and s.moderated = 0 and s.unranked is null and r.outcome is null
+      and s.assisted = 0 and ${countedResult('s', 'r')}
       and r.gauge_final > 0
       and r.judges ->> 'pgreat' + r.judges ->> 'great' + r.judges ->> 'good' + r.judges ->> 'bad'
         + r.judges ->> 'poor' >= r.note_count
@@ -84,15 +86,15 @@ async function nearClears(db: Database, userId: string, ruleset: RulesetId): Pro
 /** The charts on which the next EX score above the player's is close. */
 async function nearRanks(db: Database, userId: string, ruleset: RulesetId): Promise<Candidate[]> {
   const rows = await db.all<{ chart_fingerprint: string; distance: number }>(sql`
-    select chart_fingerprint, (next_ex - best_ex) * 100.0 / (${NEAR_RANK_PERCENT} * 2 * note_count) as distance
+    select chart_fingerprint, (next_ex - best_ex) * 100.0 / (${NEAR_RANK_PERCENT} * 2 * judgment_count) as distance
     from (
-      select m.chart_fingerprint, m.best_ex, c.note_count,
+      select m.chart_fingerprint, m.best_ex, ${judgmentCountOfRow(ruleset)} as judgment_count,
         (select min(o.best_ex) from best_score o where o.chart_fingerprint = m.chart_fingerprint
           and o.ruleset = m.ruleset and o.assisted = 0 and o.best_ex > m.best_ex) as next_ex
       from best_score m join chart c on c.chart_fingerprint = m.chart_fingerprint
       where m.user_id = ${userId} and m.ruleset = ${ruleset} and m.assisted = 0
         and c.status = 'listed' and c.note_count > 0
-    ) where (next_ex - best_ex) * 100 <= ${NEAR_RANK_PERCENT} * 2 * note_count`);
+    ) where (next_ex - best_ex) * 100 <= ${NEAR_RANK_PERCENT} * 2 * judgment_count`);
   return rows.map((row) => ({ fingerprint: row.chart_fingerprint, distance: row.distance }));
 }
 
@@ -126,7 +128,7 @@ export async function listNearCharts(
     select n.*, (select count(*) + 1 from best_score o where o.chart_fingerprint = n.chart_fingerprint
         and o.ruleset = ${ruleset} and o.assisted = 0 and o.best_ex > n.next_ex) as next_rank
     from (
-      select ${chartColumns}, m.best_ex, m.best_lamp, m.min_miss,
+      select ${chartColumns(ruleset)}, m.best_ex, m.best_lamp, m.min_miss,
         (select min(o.best_ex) from best_score o where o.chart_fingerprint = m.chart_fingerprint
           and o.ruleset = m.ruleset and o.assisted = 0 and o.best_ex > m.best_ex) as next_ex
       from best_score m join chart c on c.chart_fingerprint = m.chart_fingerprint

@@ -1,6 +1,8 @@
 import { CLEAR_LAMPS, clearLampRank, compareClearLamps } from '@be-music/player-engine/ruleset';
 import { sql, type SQL } from 'drizzle-orm';
+import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
+import { chartJudgmentCount } from './judgment-count.ts';
 import type { RulesetId } from './rulesets.ts';
 
 /**
@@ -17,7 +19,7 @@ export const RIVAL_CHART_VIEWS = ['behind', 'close', 'rival-cleared', 'recent'] 
 
 export type RivalChartView = (typeof RIVAL_CHART_VIEWS)[number];
 
-/** How close two EX scores are for `close`, in percent of the chart's maximum (two per note). */
+/** How close two EX scores are for `close`, in percent of the chart's maximum (two per judgment). */
 export const CLOSE_GAP_PERCENT = 1;
 
 /** A player's personal bests on a chart, each metric from its own best play. */
@@ -39,6 +41,8 @@ export interface ChartFacts {
   difficulty: number | null;
   laneMode: string | null;
   noteCount: number;
+  /** The judgments the ruleset gives the chart ({@link chartJudgmentCount}): half of its maximum EX score. */
+  judgmentCount: number;
 }
 
 /** A chart of a list that compares two players. */
@@ -84,21 +88,22 @@ const CLEARED = JSON.stringify(CLEAR_LAMPS.filter((lamp) => compareClearLamps(la
 export const isCleared = (lamp: SQL): SQL => sql`${lamp} in (select value from json_each(${CLEARED}))`;
 
 /** A view's condition and order: two ascending values, and the time its rows carry. */
-function viewQuery(view: RivalChartView): { where: SQL; first: SQL; second: SQL; at: SQL } {
+function viewQuery(view: RivalChartView, ruleset: RulesetId): { where: SQL; first: SQL; second: SQL; at: SQL } {
   const none = sql`null`;
+  const judgments = judgmentCountOfRow(ruleset);
   switch (view) {
     case 'behind':
       return {
         where: sql`t.best_ex > m.best_ex and c.note_count > 0`,
-        first: sql`(t.best_ex - m.best_ex) / (2.0 * c.note_count)`,
+        first: sql`(t.best_ex - m.best_ex) / (2.0 * ${judgments})`,
         second: sql`0`,
         at: none,
       };
     case 'close':
       return {
         where: sql`m.best_ex is not null and c.note_count > 0
-          and abs(t.best_ex - m.best_ex) * 100 <= ${CLOSE_GAP_PERCENT} * 2 * c.note_count`,
-        first: sql`abs(t.best_ex - m.best_ex) / (2.0 * c.note_count)`,
+          and abs(t.best_ex - m.best_ex) * 100 <= ${CLOSE_GAP_PERCENT} * 2 * ${judgments}`,
+        first: sql`abs(t.best_ex - m.best_ex) / (2.0 * ${judgments})`,
         second: sql`case when t.best_ex > m.best_ex then 0 else 1 end`,
         at: none,
       };
@@ -125,6 +130,7 @@ export interface ChartRow {
   difficulty: number | null;
   lane_mode: string | null;
   note_count: number;
+  judgment_count: number;
 }
 
 /** A listed chart as the queries select it: {@link listedColumns}, and the order values of its page. */
@@ -140,9 +146,14 @@ export interface ListedRow extends ChartRow {
   at: number | null;
 }
 
-/** {@link ChartFacts} from the chart `c`. */
-export const chartColumns = sql`c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty,
-      c.lane_mode, c.note_count`;
+/** {@link chartJudgmentCount} of the chart `c`. */
+export const judgmentCountOfRow = (ruleset: RulesetId): SQL =>
+  chartJudgmentCount({ chartFingerprint: sql`c.chart_fingerprint`, noteCount: sql`c.note_count` }, ruleset);
+
+/** {@link ChartFacts} from the chart `c`, under `ruleset`. */
+export const chartColumns = (ruleset: RulesetId): SQL =>
+  sql`c.chart_fingerprint, c.title, c.subtitle, c.artist, c.genre, c.play_level, c.difficulty,
+      c.lane_mode, c.note_count, ${judgmentCountOfRow(ruleset)} as judgment_count`;
 
 export const toChartFacts = (row: ChartRow): ChartFacts => ({
   chartFingerprint: row.chart_fingerprint,
@@ -154,10 +165,12 @@ export const toChartFacts = (row: ChartRow): ChartFacts => ({
   difficulty: row.difficulty,
   laneMode: row.lane_mode,
   noteCount: row.note_count,
+  judgmentCount: row.judgment_count,
 });
 
 /** What a row needs, from the chart `c`, the player's bests `m` and the rival's `t`. */
-export const listedColumns = sql`${chartColumns}, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
+export const listedColumns = (ruleset: RulesetId): SQL =>
+  sql`${chartColumns(ruleset)}, m.best_ex as my_ex, m.best_lamp as my_lamp, m.min_miss as my_miss,
       t.best_ex as their_ex, t.best_lamp as their_lamp, t.min_miss as their_miss`;
 
 /** The page of `limit` charts in `rows`, read with one more to tell whether another page follows. */
@@ -200,15 +213,14 @@ export async function listRivalCharts(
     where r.user_id = ${userId} and p.handle = ${handle.toLowerCase()}`);
   if (rival === undefined) return undefined;
 
-  const { where, first, second, at } = viewQuery(query.view);
+  const { where, first, second, at } = viewQuery(query.view, query.ruleset);
   // `recent` is ordered by the plays themselves; `rival-cleared` by the play that set the rival's lamp.
   const plays =
     query.view === 'recent'
       ? sql`join (
           select s.chart_fingerprint, max(s.created_at) as played_at
           from score s join score_result r on r.score_id = s.id and r.ruleset = ${query.ruleset}
-          where s.user_id = ${rival.user_id} and s.assisted = 0 and s.hidden = 0 and s.moderated = 0
-            and s.unranked is null and r.outcome is null
+          where s.user_id = ${rival.user_id} and s.assisted = 0 and ${countedResult('s', 'r')}
           group by s.chart_fingerprint
         ) p on p.chart_fingerprint = t.chart_fingerprint`
       : query.view === 'rival-cleared'
@@ -219,7 +231,7 @@ export async function listRivalCharts(
       ? sql``
       : sql`and (${first}, ${second}, t.chart_fingerprint) > (${query.after[0]}, ${query.after[1]}, ${query.after[2]})`;
   const rows = await db.all<ListedRow>(sql`
-    select ${listedColumns},
+    select ${listedColumns(query.ruleset)},
       ${first} as order_first, ${second} as order_second, ${at} as at
     from best_score t
       join chart c on c.chart_fingerprint = t.chart_fingerprint

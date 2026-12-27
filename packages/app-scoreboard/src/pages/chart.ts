@@ -92,7 +92,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
       loadChartAliases(db, chartFingerprint),
       loadChartStats(db, filter),
       loadChartsetOf(db, found.chartsetId),
-      loadChartFiles(db, chartFingerprint),
+      loadChartFiles(db, chartFingerprint, filter.onlyUserId),
       listed ? loadReplayStats(db, [chartFingerprint]) : undefined,
       // The viewer's rivals, for the rival buttons on the other players' rows of a listed chart.
       viewer !== null && listed ? loadRivalHandles(db, viewer.userId) : undefined,
@@ -170,7 +170,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
                 })
               : null
           }
-          ${ChartRankingSection({ c, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, noteCount: found.noteCount, rivals }, t, messages)}
+          ${ChartRankingSection({ c, device, listed, everyPlay, ranking, assisted, includeAnonymous, viewer, rivalsOnly, files, fileSha256, infos, rivals }, t, messages)}
           ${
             listed
               ? DistributionCard(
@@ -222,7 +222,6 @@ function ChartRankingSection(
     files: ChartFile[];
     fileSha256: string | undefined;
     infos: Map<string, PlayInfo>;
-    noteCount: number;
     rivals: RankingRivals | undefined;
   },
   t: Messages,
@@ -328,7 +327,6 @@ function ChartRankingSection(
       {
         entries: ranking.entries,
         infos: infos,
-        noteCount: props.noteCount,
         highlight: viewer?.handle,
         everyPlay: everyPlay,
         ...(rivals !== undefined ? { rivals } : {}),

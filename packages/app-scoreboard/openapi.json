@@ -1896,6 +1896,10 @@
                             "type": "string",
                             "description": "The score that set the best EX-Score."
                           },
+                          "noteCount": {
+                            "type": "integer",
+                            "description": "Judgments of that score under this ruleset, the DJ LEVEL’s scale."
+                          },
                           "clearLamp": {
                             "type": "integer",
                             "minimum": 0,
@@ -1924,6 +1928,7 @@
                           "avatarUrl",
                           "exScore",
                           "exScoreId",
+                          "noteCount",
                           "clearLamp",
                           "missCount",
                           "playCount",
@@ -4088,6 +4093,10 @@
                             "type": "string",
                             "description": "The course run that set the best EX-Score."
                           },
+                          "noteCount": {
+                            "type": "integer",
+                            "description": "Judgment notes of the course under this ruleset, the DJ LEVEL’s scale."
+                          },
                           "clearLamp": {
                             "type": "integer",
                             "minimum": 0,
@@ -4106,10 +4115,6 @@
                           "achievedAt": {
                             "type": "integer",
                             "description": "When the best EX-Score was set (epoch ms)."
-                          },
-                          "noteCount": {
-                            "type": "integer",
-                            "description": "Judgment notes of the course under this ruleset, the DJ LEVEL’s scale."
                           },
                           "trophy": {
                             "anyOf": [
@@ -4142,12 +4147,12 @@
                           "avatarUrl",
                           "exScore",
                           "exScoreId",
+                          "noteCount",
                           "clearLamp",
                           "missCount",
                           "playCount",
                           "playedHere",
                           "achievedAt",
-                          "noteCount",
                           "trophy",
                           "trophyScoreId"
                         ]
@@ -5238,7 +5243,12 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           },
                           "mine": {
                             "anyOf": [
@@ -5318,6 +5328,7 @@
                           "difficulty",
                           "laneMode",
                           "noteCount",
+                          "judgmentCount",
                           "mine",
                           "rival"
                         ]
@@ -5607,7 +5618,12 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           },
                           "mine": {
                             "anyOf": [
@@ -5687,6 +5703,7 @@
                           "difficulty",
                           "laneMode",
                           "noteCount",
+                          "judgmentCount",
                           "mine",
                           "rival"
                         ]
@@ -6594,7 +6611,12 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           },
                           "mine": {
                             "type": "object",
@@ -6673,6 +6695,7 @@
                           "difficulty",
                           "laneMode",
                           "noteCount",
+                          "judgmentCount",
                           "mine",
                           "near"
                         ]
@@ -7441,20 +7464,26 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           }
                         },
                         "required": [
                           "chartFingerprint",
                           "title",
                           "artist",
-                          "noteCount"
+                          "noteCount",
+                          "judgmentCount"
                         ]
                       }
                     },
                     "maxEX": {
                       "type": "integer",
-                      "description": "The most EX score a player can total."
+                      "description": "The most EX score a player can total: two per judgment of the charts."
                     },
                     "ranking": {
                       "type": "array",
@@ -7788,20 +7817,26 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           }
                         },
                         "required": [
                           "chartFingerprint",
                           "title",
                           "artist",
-                          "noteCount"
+                          "noteCount",
+                          "judgmentCount"
                         ]
                       }
                     },
                     "maxEX": {
                       "type": "integer",
-                      "description": "The most EX score a player can total."
+                      "description": "The most EX score a player can total: two per judgment of the charts."
                     },
                     "ranking": {
                       "type": "array",
@@ -8091,20 +8126,26 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           }
                         },
                         "required": [
                           "chartFingerprint",
                           "title",
                           "artist",
-                          "noteCount"
+                          "noteCount",
+                          "judgmentCount"
                         ]
                       }
                     },
                     "maxEX": {
                       "type": "integer",
-                      "description": "The most EX score a player can total."
+                      "description": "The most EX score a player can total: two per judgment of the charts."
                     },
                     "ranking": {
                       "type": "array",
@@ -8271,20 +8312,26 @@
                             ]
                           },
                           "noteCount": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "Notes of the chart, a long note counting once."
+                          },
+                          "judgmentCount": {
+                            "type": "integer",
+                            "description": "Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score."
                           }
                         },
                         "required": [
                           "chartFingerprint",
                           "title",
                           "artist",
-                          "noteCount"
+                          "noteCount",
+                          "judgmentCount"
                         ]
                       }
                     },
                     "maxEX": {
                       "type": "integer",
-                      "description": "The most EX score a player can total."
+                      "description": "The most EX score a player can total: two per judgment of the charts."
                     },
                     "ranking": {
                       "type": "array",

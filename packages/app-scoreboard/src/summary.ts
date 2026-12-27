@@ -1,4 +1,5 @@
-import { and, count, countDistinct, eq, isNull, max, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, max, sql } from 'drizzle-orm';
+import { countedPlay } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { courseScore, profile, score } from './db/schema.ts';
 
@@ -43,11 +44,11 @@ export async function loadPlayerSummary(
         last: max(score.createdAt),
       })
       .from(score)
-      .where(and(eq(score.userId, input.userId), eq(score.hidden, false), isNull(score.unranked))),
+      .where(and(eq(score.userId, input.userId), countedPlay('score'))),
     db
       .select({ runs: count() })
       .from(courseScore)
-      .where(and(eq(courseScore.userId, input.userId), eq(courseScore.hidden, false), isNull(courseScore.unranked))),
+      .where(and(eq(courseScore.userId, input.userId), countedPlay('course_score'))),
   ]);
   if (player === undefined) return undefined;
   return {

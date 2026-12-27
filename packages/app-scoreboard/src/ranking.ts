@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, ne, type SQL } from 'drizzle-or
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
-import { bestScore, profile, score, user } from './db/schema.ts';
+import { bestScore, profile, score, scoreResult, user } from './db/schema.ts';
 import { rivalIdsOf } from './rivals.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from './play-info.ts';
 
@@ -28,6 +28,8 @@ export interface RankingEntry {
   avatarUrl: string;
   exScore: number;
   exScoreId: string;
+  /** The judgments of the play that set the best EX score under the ruleset, the DJ LEVEL's scale. */
+  noteCount: number;
   clearLamp: number;
   missCount: number;
   playCount: number;
@@ -70,6 +72,7 @@ export async function loadRanking(
       avatarKey: profile.avatarKey,
       exScore: bestScore.bestEx,
       exScoreId: bestScore.bestExScoreId,
+      noteCount: scoreResult.noteCount,
       clearLamp: bestScore.bestLamp,
       missCount: bestScore.minMiss,
       playCount: bestScore.playCount,
@@ -79,6 +82,10 @@ export async function loadRanking(
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
     .innerJoin(profile, eq(profile.userId, bestScore.userId))
+    .innerJoin(
+      scoreResult,
+      and(eq(scoreResult.scoreId, bestScore.bestExScoreId), eq(scoreResult.ruleset, bestScore.ruleset)),
+    )
     .leftJoin(score, eq(score.id, bestScore.bestExScoreId))
     .where(and(...conditions))
     .orderBy(desc(bestScore.bestEx), asc(bestScore.bestExAt), asc(profile.handle))
