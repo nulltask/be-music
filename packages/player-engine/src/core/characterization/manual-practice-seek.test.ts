@@ -93,3 +93,34 @@ describe('a manual practice seek over a #CONDITIONAL block', () => {
     expect(judges.length).toBeGreaterThan(1);
   });
 });
+
+describe('a judged FREE ZONE and AUTO SCRATCH, played from partway', () => {
+  // 120 BPM, a bar every 2 s: the zone runs from 2.0 to 4.0 over scratch notes at 2.0, 2.5 and 3.0.
+  const zoneChart = () =>
+    parseBMS('#BPM 120\n#WAV01 a.wav\n#WAV02 key.wav\n#001SF:01\n#002SF:01\n#00116:02020200\n#00311:02');
+  const scratchSounds = async (from: number, way: 'started' | 'sought') => {
+    const play = await observePlay({
+      driver: 'manual',
+      chart: zoneChart(),
+      options: {
+        judgeRuleset: 'lr2',
+        autoScratch: true,
+        endOnFailure: false,
+        ...(way === 'started' ? { startAtSeconds: from } : {}),
+      },
+      script: [
+        ...(way === 'sought' ? [command(100, { kind: 'seek', seconds: from })] : []),
+        command(2000, { kind: 'interrupt', reason: 'escape' }),
+      ],
+    });
+    return play.audio.filter((entry) => / trigger(-at)? 16:/.test(entry)).map((entry) => entry.replace(/^\S+ /, ''));
+  };
+  for (const way of ['started', 'sought'] as const) {
+    test(`${way} behind the zone, its notes stay silent`, async () => {
+      expect(await scratchSounds(5, way)).toEqual([]);
+    });
+    test(`${way} inside the zone, only the notes from there on sound`, async () => {
+      expect(await scratchSounds(2.75, way)).toEqual(['trigger 16:02@1+2/4']);
+    });
+  }
+});

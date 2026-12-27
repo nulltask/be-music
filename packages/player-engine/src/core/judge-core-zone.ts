@@ -193,6 +193,20 @@ export function settlePressedJudgedZone(
 }
 
 /**
+ * Takes the inner notes before a start partway (`JudgeCoreConfig.practiceFromSeconds`) off their lane, as every other
+ * note before it: no press hits them, and AUTO SCRATCH does not play them.
+ */
+export function skipZoneInnerNotes(state: JudgeCoreState, fromSeconds: number): void {
+  for (const zone of state.judgedZones ?? []) {
+    for (const [index, note] of zone.inner.entries()) {
+      if (note.seconds >= fromSeconds) continue;
+      note.judged = true;
+      zone.pendingInnerDeadlinesUs[index] = Number.NEGATIVE_INFINITY;
+    }
+  }
+}
+
+/**
  * Takes the inner notes the play has passed off their lane: one nobody hit, once it can no longer be pressed (it is
  * not a miss of its own), and on an AUTO SCRATCH lane each one as it reaches the judgment line, with its keysound.
  */
