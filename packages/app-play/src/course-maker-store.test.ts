@@ -162,6 +162,9 @@ describe('made courses storage', () => {
     );
     expect(read.courses[0]!.stages).toEqual(long.stages);
     expect(read.courses[0]!.connections).toEqual(long.connections);
+    // The hash holds them too, whatever it was saved with.
+    const { source } = read.courses[0]!;
+    expect(source.format === 'lr2crs' && source.hash.slice(0, 11)).toBe('25252525251');
     // A record saved before the connections were kept reads them from the hash.
     const stored = serializeMadeCourses({
       courses: [long],

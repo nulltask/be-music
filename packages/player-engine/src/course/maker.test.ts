@@ -137,6 +137,16 @@ describe('withNonstopConnection', () => {
     expect(edited.connections).toHaveLength(12);
     expect(edited.connections![2]).toBe('cut');
     expect(edited.connections!.slice(10)).toEqual(['blank1', 'blank1']);
+    expect(withNonstopConnection(edited, 11, 'fade-fit').connections!.slice(10)).toEqual(['blank1', 'fade-fit']);
+    expect(withNonstopConnection(edited, 12, 'cut')).toBe(edited);
+  });
+
+  it('keeps the connections of a course whose hash holds others', () => {
+    const drawn = finishCourseDraft({ ...draftOf('nonstop', 3) })!;
+    const course = { ...drawn, connections: ['cut' as const, 'blank2' as const] };
+    const edited = withNonstopConnection(course, 0, 'blank1');
+    expect(edited.connections).toEqual(['blank1', 'blank2']);
+    expect(edited.source.format === 'lr2crs' && edited.source.header.slice(0, 3)).toBe('450');
   });
 });
 

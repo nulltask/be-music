@@ -11,6 +11,7 @@ import {
   matchesRandomMixConditions,
   normalizeRandomMixConditions,
   resolveRandomMixCount,
+  withNonstopConnection,
   type LR2RandomMixSettings,
   type RandomMixCandidate,
   type RandomMixConditions,
@@ -220,6 +221,9 @@ describe('createRandomMixCourse', () => {
     const course = createRandomMixCourse('nonstop', stages, { defaultConnection: 'cut' })!;
     expect(course.stages).toHaveLength(12);
     expect(course.connections).toEqual(Array.from({ length: 11 }, () => 'cut'));
+    // Its hash holds the ten it can, as LR2 writes them.
+    expect(course.source.format === 'lr2crs' && course.source.hash.slice(0, 11)).toBe('22222222221');
+    expect(withNonstopConnection(course, 0, 'blank1').connections).toEqual(['blank1', ...Array(10).fill('cut')]);
     expect(createRandomMixCourse('expert', stages)!.connections).toBeUndefined();
   });
 });
