@@ -12,6 +12,7 @@ import type {
   ReplayJudgeRank,
   ReplayNote,
 } from './format.ts';
+import { countReplayGaugeNotes } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import { resolveReplaySourceChannel } from './source-channel.ts';
 
@@ -137,7 +138,8 @@ export type NonstopStageChartFacts = Pick<
  *   (`play.course.rate` records the stretch);
  * - the inputs that played them: a press goes to the stage of the nearest note on its lanes (to the stage whose window it
  *   falls in when its lanes have none), a release with the press it ends;
- * - the state the stitched play was in when the stage began (`play.course.carryIn`), simulated under `options`.
+ * - the state the stitched play was in when the stage began (`play.course.carryIn`), simulated under `options`;
+ * - the whole play's note counts (`play.course.gaugeNotes`): the play ran on one gauge, whose values come from them.
  *
  * A stage is reached when the play got to its window. Judgments of a cut-out stage can differ from the stitched play at
  * the seams (a press there may have judged the other stage's note); the course result always comes from the stitched
@@ -155,6 +157,7 @@ export function splitNonstopReplay(
     for (const note of replay.chart.notes) reachedUntil = Math.max(reachedUntil, note.timeUs);
   }
   const inputStages = assignInputs(replay, noteStages, stages);
+  const gaugeNotes = countReplayGaugeNotes(replay);
   const logs: BeMusicReplay[] = [];
   stages.forEach((stage, index) => {
     if (index > 0 && stage.windowStartUs > reachedUntil) return;
@@ -169,7 +172,7 @@ export function splitNonstopReplay(
     const inputs = replay.inputs
       .filter((_input, position) => inputStages[position] === index)
       .map((input, seq): ReplayInputEvent => ({ ...input, seq, timeUs: input.timeUs - stage.offsetUs }));
-    const course = { ...(replay.play.course ?? { kind: 'nonstop' as const }), rate: stage.rate };
+    const course = { ...(replay.play.course ?? { kind: 'nonstop' as const }), rate: stage.rate, gaugeNotes };
     delete course.carryIn;
     if (index > 0) {
       course.carryIn = carryAt(replay, stage.windowStartUs, options);
