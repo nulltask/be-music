@@ -12,6 +12,8 @@ import {
 } from '@be-music/player-engine/replay';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
+import type { PlayerNavigation } from '../../types.ts';
+import { stagelessRouter } from '../test-support.ts';
 import { ReplayRoute, type ReplayRouteDeps } from './replay.ts';
 
 vi.mock('@be-music/player-engine/replay', async (importOriginal) => ({
@@ -61,7 +63,9 @@ function harness() {
     chartEntry('b', { title: 'Twin', artist: 'one' }),
     chartEntry('c', { title: 'Twin', artist: 'two' }),
   ];
+  const router = stagelessRouter();
   const deps = {
+    router,
     library: { collection: { sources: [], charts, errors: [] } as BrowserChartCollection },
     records: {
       resolveChartSHA256: vi.fn<ReplayRouteDeps['records']['resolveChartSHA256']>(async (chart) => `sha-${chart.id}`),
@@ -87,8 +91,11 @@ function harness() {
     startNonstopCourse: vi.fn<ReplayRouteDeps['startNonstopCourse']>(async () => {}),
     showMissingReplayCharts: vi.fn<ReplayRouteDeps['showMissingReplayCharts']>(),
   };
-  return { route: new ReplayRoute(deps), deps, charts };
+  return { route: new ReplayRoute(deps), router, deps, charts };
 }
+
+/** The navigation a call was handed: the newest one. */
+const CURRENT = expect.objectContaining({ current: true }) as PlayerNavigation;
 
 const historyEntry: ReplayHistoryRecord = {
   version: 0,
@@ -111,29 +118,52 @@ describe('ReplayRoute', () => {
     await h.route.startReplayFromHistory(historyEntry);
     expect(h.deps.replaySlots.store.readHistoryText).toHaveBeenCalledWith(historyEntry.key);
     expect(h.deps.replaySlots.store.read).not.toHaveBeenCalled();
-    expect(h.deps.playChart).toHaveBeenCalledWith(h.charts[1], { autoPlay: false, replay: log });
+    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { autoPlay: false, replay: log });
   });
 
   test('reports when a history entry cannot be read', async () => {
     const h = harness();
     vi.mocked(h.deps.replaySlots.store.readHistoryText).mockResolvedValueOnce(undefined);
     await h.route.startReplayFromHistory(historyEntry);
+    // The play the replay was picked over is gone: the select screen comes back, with the reason.
+    expect(h.deps.showSelect).toHaveBeenCalledExactlyOnceWith(CURRENT);
     expect(h.deps.setStatus).toHaveBeenCalledWith('Could not read this replay.');
     expect(h.deps.playChart).not.toHaveBeenCalled();
+  });
+
+  test('a replay whose chart is found after a newer start does not play, nor say that it is missing', async () => {
+    const h = harness();
+    for (const log of [replay({ sha256: 'sha-c' }), replay({ sha256: 'sha-gone', title: 'Gone' })]) {
+      vi.mocked(parseReplay).mockReturnValueOnce(log);
+      let hashed!: () => void;
+      const hashing = new Promise<void>((resolve) => (hashed = resolve));
+      h.deps.records.resolveChartSHA256.mockImplementationOnce(async () => {
+        await hashing;
+        return 'sha-a';
+      });
+      const starting = h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+      h.router.begin();
+      hashed();
+      await starting;
+    }
+    expect(h.deps.playChart).not.toHaveBeenCalled();
+    expect(h.deps.showSelect).not.toHaveBeenCalled();
+    expect(h.deps.setStatus).not.toHaveBeenCalled();
+    expect(h.deps.showMissingReplayCharts).not.toHaveBeenCalled();
   });
 
   test('a replay plays back on its chart, with the mode it was recorded in', async () => {
     const h = harness();
     const log = replay({ sha256: 'SHA-B' });
     vi.mocked(parseReplay).mockReturnValueOnce(log);
-    await h.route.startReplayReplayFromFile(FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Replaying: Twin');
-    expect(h.deps.playChart).toHaveBeenCalledWith(h.charts[1], { autoPlay: true, replay: log });
+    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[1], { autoPlay: true, replay: log });
 
     const manual = replay({ sha256: 'sha-a' }, 'manual');
     vi.mocked(parseReplay).mockReturnValueOnce(manual);
-    await h.route.startReplayReplayFromFile(FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[0], { autoPlay: false, replay: manual });
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[0], { autoPlay: false, replay: manual });
   });
 
   test('a linked replay finds its chart by hash or fingerprint only, never by path or title', async () => {
@@ -153,28 +183,28 @@ describe('ReplayRoute', () => {
     const h = harness();
     // The hash wins over a path that names another chart.
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-c', chartPath: 'a.bms' }));
-    await h.route.startReplayReplayFromFile(FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[2], expect.anything());
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[2], expect.anything());
 
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-gone', chartPath: 'b.bms', title: 'a' }));
-    await h.route.startReplayReplayFromFile(FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[1], expect.anything());
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[1], expect.anything());
 
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ chartPath: 'gone.bms', title: 'Twin', artist: 'two' }));
-    await h.route.startReplayReplayFromFile(FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[2], expect.anything());
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[2], expect.anything());
 
     // A log without an artist takes the first chart of that title.
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ title: 'Twin' }));
-    await h.route.startReplayReplayFromFile(FILE);
-    expect(h.deps.playChart).toHaveBeenLastCalledWith(h.charts[1], expect.anything());
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
+    expect(h.deps.playChart).toHaveBeenLastCalledWith(CURRENT, h.charts[1], expect.anything());
     expect(h.deps.setStatus).not.toHaveBeenCalled();
   });
 
   test('a log whose chart is not loaded says so and plays nothing', async () => {
     const h = harness();
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ title: 'Twin', artist: 'three' }));
-    await h.route.startReplayReplayFromFile(FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Replay: chart not loaded (Twin)');
     // The select screen comes back, and a dialog names the chart.
     expect(h.deps.showMissingReplayCharts).toHaveBeenLastCalledWith(
@@ -182,7 +212,7 @@ describe('ReplayRoute', () => {
       ['Twin / three'],
     );
     vi.mocked(parseReplay).mockReturnValueOnce(replay({}));
-    await h.route.startReplayReplayFromFile(FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Replay: chart not loaded (untitled)');
     expect(h.deps.showMissingReplayCharts).toHaveBeenLastCalledWith(expect.any(String), ['untitled chart']);
     expect(h.deps.showSelect).toHaveBeenCalledTimes(2);
@@ -195,7 +225,7 @@ describe('ReplayRoute', () => {
     vi.mocked(parseReplay).mockImplementationOnce(() => {
       throw new Error('not a replay');
     });
-    await h.route.startReplayReplayFromFile(FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setStatus).toHaveBeenCalledWith('Replay: invalid replay (not a replay)');
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
     expect(h.deps.playChart).not.toHaveBeenCalled();
@@ -205,7 +235,7 @@ describe('ReplayRoute', () => {
     const h = harness();
     vi.mocked(parseReplay).mockReturnValueOnce(replay({ sha256: 'sha-a' }));
     h.deps.playChart.mockRejectedValueOnce(new Error('arrangement differs'));
-    await h.route.startReplayReplayFromFile(FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), FILE);
     expect(h.deps.setStatus).toHaveBeenCalledWith('Replay failed: arrangement differs');
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
   });
@@ -214,7 +244,10 @@ describe('ReplayRoute', () => {
     const h = harness();
     expect(h.route.startReplayFromSlot({ kind: 'chart', chart: h.charts[0]! }, 1)).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledOnce());
-    expect(h.deps.playChart).toHaveBeenCalledWith(h.charts[0], { autoPlay: false, replay: replay({}, 'manual') });
+    expect(h.deps.playChart).toHaveBeenCalledWith(CURRENT, h.charts[0], {
+      autoPlay: false,
+      replay: replay({}, 'manual'),
+    });
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Replaying slot 2: a');
   });
 
@@ -255,10 +288,10 @@ describe('ReplayRoute course replays', () => {
     const h = harness();
     const log = courseReplay('grade', [{ sha256: 'sha-c' }, { sha256: 'SHA-A' }, { md5: 'md5-b' }]);
     vi.mocked(parseCourseReplay).mockReturnValueOnce(log);
-    await h.route.startReplayReplayFromFile(COURSE_FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), COURSE_FILE);
     expect(h.deps.showMissingReplayCharts).not.toHaveBeenCalled();
     expect(h.deps.startCourseReplay).toHaveBeenCalledOnce();
-    const [course, started] = h.deps.startCourseReplay.mock.calls[0]!;
+    const [, course, started] = h.deps.startCourseReplay.mock.calls[0]!;
     expect(started).toBe(log);
     expect(course.stages.map((stage) => stage.chart)).toEqual([h.charts[2], h.charts[0], h.charts[1]]);
     expect(course.definition).toMatchObject({ name: 'Dan', kind: 'grade', constraints: ['grade'] });
@@ -270,9 +303,10 @@ describe('ReplayRoute course replays', () => {
     const h = harness();
     const log = courseReplay('nonstop', [{ sha256: 'sha-a' }, { sha256: 'sha-b' }]);
     vi.mocked(parseCourseReplay).mockReturnValueOnce(log);
-    await h.route.startReplayReplayFromFile(COURSE_FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), COURSE_FILE);
     expect(h.deps.startCourseReplay).not.toHaveBeenCalled();
     expect(h.deps.startNonstopCourse).toHaveBeenCalledWith(
+      CURRENT,
       expect.objectContaining({ definition: expect.objectContaining({ kind: 'nonstop', connections: ['cut'] }) }),
       { decide: true, replay: log },
     );
@@ -283,7 +317,7 @@ describe('ReplayRoute course replays', () => {
     vi.mocked(parseCourseReplay).mockReturnValueOnce(
       courseReplay('grade', [{ sha256: 'sha-a' }, { sha256: 'sha-gone', title: 'Gone' }, { md5: 'md5-gone' }]),
     );
-    await h.route.startReplayReplayFromFile(COURSE_FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), COURSE_FILE);
     expect(h.deps.showMissingReplayCharts).toHaveBeenCalledWith(
       'Load these charts of Dan to replay the course, then drop its course replay again.',
       ['Stage 2: Gone', 'Stage 3: md5-gone'],
@@ -299,7 +333,7 @@ describe('ReplayRoute course replays', () => {
     vi.mocked(parseCourseReplay).mockImplementationOnce(() => {
       throw new Error('not a course replay');
     });
-    await h.route.startReplayReplayFromFile(COURSE_FILE);
+    await h.route.startReplayReplayFromFile(h.router.begin(), COURSE_FILE);
     expect(h.deps.setStatus).toHaveBeenCalledWith('Course replay: invalid course replay (not a course replay)');
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
     expect(h.deps.startCourseReplay).not.toHaveBeenCalled();
@@ -312,12 +346,12 @@ describe('ReplayRoute course replays', () => {
     vi.mocked(h.deps.replaySlots.store.read).mockResolvedValueOnce({ kind: 'course', replay: grade });
     expect(h.route.startReplayFromSlot(course, 1)).toBe(true);
     await vi.waitFor(() => expect(h.deps.startCourseReplay).toHaveBeenCalledOnce());
-    expect(h.deps.startCourseReplay.mock.calls[0]![1]).toBe(grade);
+    expect(h.deps.startCourseReplay.mock.calls[0]![2]).toBe(grade);
     expect(h.deps.setPlayStatus).toHaveBeenCalledWith('Replaying course: Dan');
     const nonstop = courseReplay('nonstop', [{ sha256: 'sha-a' }, { sha256: 'sha-b' }]);
     vi.mocked(h.deps.replaySlots.store.read).mockResolvedValueOnce({ kind: 'course', replay: nonstop });
     h.route.startReplayFromSlot(course, 1);
     await vi.waitFor(() => expect(h.deps.startNonstopCourse).toHaveBeenCalledOnce());
-    expect(h.deps.startNonstopCourse.mock.calls[0]![1]).toEqual({ decide: true, replay: nonstop });
+    expect(h.deps.startNonstopCourse.mock.calls[0]![2]).toEqual({ decide: true, replay: nonstop });
   });
 });

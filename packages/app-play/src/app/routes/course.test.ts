@@ -15,6 +15,8 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import { recordCourseStage } from '../../course-flow.ts';
 import { CourseRunService } from '../../services/courses.ts';
+import { stagelessRouter } from '../test-support.ts';
+import type { PlayerNavigation } from '../../types.ts';
 import { CourseRoute, type CourseRouteDeps } from './course.ts';
 
 vi.mock('@be-music/player-browser/collection', async (importOriginal) => {
@@ -130,6 +132,7 @@ function familyState(family: 'built-in' | 'beatoraja'): FamilyDispatchState {
 /** The course route on fake screens and services, recording what it shows. */
 function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?: boolean } = {}) {
   const courses = new CourseRunService();
+  const router = stagelessRouter(() => void courses.endRun());
   const mix = {
     conditions: { ...DEFAULT_RANDOM_MIX_CONDITIONS } as RandomMixConditions,
   };
@@ -152,6 +155,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
     })),
   };
   const deps = {
+    router,
     courses,
     library: {
       prepareDrawnCourse: vi.fn<CourseRouteDeps['library']['prepareDrawnCourse']>((course) => ({
@@ -195,37 +199,42 @@ function harness(options: { family?: 'built-in' | 'beatoraja'; beatorajaMounts?:
   };
   const route = new CourseRoute(deps);
   /** What the decide screen shown for the course leads to. */
-  const decided = (): Parameters<CourseRouteDeps['showDecide']>[2] => deps.showDecide.mock.calls.at(-1)![2];
-  return { courses, deps, route, decided, maker };
+  const decided = (): Parameters<CourseRouteDeps['showDecide']>[3] => deps.showDecide.mock.calls.at(-1)![3];
+  /** The navigation a screen of the run itself begins: its stage's result dismissed, ESC. */
+  const goOn = (): PlayerNavigation => router.begin({ continuesRun: true });
+  return { courses, deps, route, router, decided, goOn, maker };
 }
+
+/** The navigation a call was handed: the newest one. */
+const CURRENT = expect.objectContaining({ current: true }) as PlayerNavigation;
 
 /** Starts `course` and plays its first stage from its decide screen. */
 async function startFirstStage(h: ReturnType<typeof harness>, course = grade(), autoPlay?: boolean): Promise<void> {
-  await h.route.startCourse(course, autoPlay === true ? { autoPlay } : {});
-  await h.decided().start();
+  await h.route.startCourse(h.router.begin(), course, autoPlay === true ? { autoPlay } : {});
+  await h.decided().start(h.goOn());
 }
 
 describe('CourseRoute: starting a course', () => {
   test('only a confirmed playable course is noted for Recent', async () => {
     const h = harness();
     const ready = grade();
-    await h.route.startCourse({ ...ready, playable: false });
+    await h.route.startCourse(h.router.begin(), { ...ready, playable: false });
     expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
     h.deps.reviewCourse.mockResolvedValueOnce(false);
-    await h.route.startCourse(ready);
+    await h.route.startCourse(h.router.begin(), ready);
     expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
-    await h.route.startCourse(ready);
+    await h.route.startCourse(h.router.begin(), ready);
     expect(h.deps.library.noteRecentCourse).toHaveBeenCalledWith(ready);
   });
 
   test('a course bar starts its run on the decide screen, which plays the first stage with the course’s AUTO', async () => {
     const h = harness();
-    await h.route.startCourse(grade(), { autoPlay: true });
+    await h.route.startCourse(h.router.begin(), grade(), { autoPlay: true });
     expect(h.courses.active?.course.id).toBe('dan#0');
     expect(h.courses.autoPlay).toBe(true);
     // The decide screen names the course, as LR2's does.
-    const [decideSong, overrides] = h.deps.showDecide.mock.calls[0]!;
+    const [, decideSong, overrides] = h.deps.showDecide.mock.calls[0]!;
     expect(decideSong).toMatchObject({ id: 'a', title: 'Dan' });
     expect(decideSong).not.toHaveProperty('subtitle');
     expect(overrides).toEqual({});
@@ -237,9 +246,9 @@ describe('CourseRoute: starting a course', () => {
     });
     expect(h.deps.playChart).not.toHaveBeenCalled();
 
-    await h.decided().start();
+    await h.decided().start(h.goOn());
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: stage 1 / 2');
-    const [stage, play] = h.deps.playChart.mock.calls[0]!;
+    const [, stage, play] = h.deps.playChart.mock.calls[0]!;
     expect(stage.id).toBe('a');
     expect(play).toMatchObject({ courseStage: { index: 0, stageCount: 2 }, autoPlay: true });
     expect(play.courseStage.courseInfo).toMatchObject({ title: 'Dan', stageIndex: 0 });
@@ -249,12 +258,12 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     await startFirstStage(h);
     expect(h.courses.autoPlay).toBeUndefined();
-    expect(h.deps.playChart.mock.calls[0]![1]).not.toHaveProperty('autoPlay');
+    expect(h.deps.playChart.mock.calls[0]![2]).not.toHaveProperty('autoPlay');
   });
 
   test('backing out of the decide screen drops the run, and the select screen goes back to the course bar', async () => {
     const h = harness();
-    await h.route.startCourse(grade());
+    await h.route.startCourse(h.router.begin(), grade());
     h.decided().cancel!();
     expect(h.courses.active).toBeUndefined();
     expect(h.courses.takeReturnNavigation()).toBe(AT_COURSE_BAR);
@@ -262,13 +271,13 @@ describe('CourseRoute: starting a course', () => {
 
   test('a NEW COURSE bar starts making a course, and a course with a missing stage lists it; neither runs', async () => {
     const h = harness();
-    await h.route.startCourse(grade(['a'], { newCourse: true }));
+    await h.route.startCourse(h.router.begin(), grade(['a'], { newCourse: true }));
     expect(h.deps.courseMaker.maker.start).toHaveBeenCalledWith('grade');
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Making a course: decide charts to add them, then save');
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
 
     const missing = grade(['a'], { playable: false, stages: [{ title: 'a', chart: chartEntry('a') }, { title: 'x' }] });
-    await h.route.startCourse(missing);
+    await h.route.startCourse(h.router.begin(), missing);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: 1 stage is not in the collection');
     expect(h.deps.showMissingCourseStages).toHaveBeenCalledWith(missing);
     expect(h.courses.active).toBeUndefined();
@@ -284,7 +293,7 @@ describe('CourseRoute: starting a course', () => {
       registryReleases: ['https://registry.test/m.json'],
     });
     h.deps.library.loadCourseReleases.mockResolvedValueOnce(grade());
-    await h.route.startCourse(onRegistry);
+    await h.route.startCourse(h.router.begin(), onRegistry);
     expect(h.deps.library.loadCourseReleases).toHaveBeenCalledWith(onRegistry);
     expect(h.courses.active?.course.id).toBe('dan#0');
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
@@ -300,7 +309,7 @@ describe('CourseRoute: starting a course', () => {
     const resolved = grade();
     h.deps.library.loadCourseReleases.mockResolvedValueOnce(resolved);
     h.deps.reviewCourse.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-    await h.route.startCourse(request);
+    await h.route.startCourse(h.router.begin(), request);
     expect(h.deps.reviewCourse).toHaveBeenNthCalledWith(2, resolved);
     expect(h.deps.showDecide).not.toHaveBeenCalled();
     expect(h.deps.library.noteRecentCourse).not.toHaveBeenCalled();
@@ -316,12 +325,12 @@ describe('CourseRoute: starting a course', () => {
     });
     const stillMissing = grade(['a'], { playable: false, stages: onRegistry.stages });
     h.deps.library.loadCourseReleases.mockResolvedValueOnce(stillMissing);
-    await h.route.startCourse(onRegistry);
+    await h.route.startCourse(h.router.begin(), onRegistry);
     expect(h.deps.showMissingCourseStages).toHaveBeenCalledWith(stillMissing);
     expect(h.courses.active).toBeUndefined();
 
     h.deps.showMissingCourseStages.mockClear();
-    await h.route.startCourse(onRegistry);
+    await h.route.startCourse(h.router.begin(), onRegistry);
     expect(h.deps.showMissingCourseStages).not.toHaveBeenCalled();
     expect(h.courses.active).toBeUndefined();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
@@ -335,7 +344,7 @@ describe('CourseRoute: starting a course', () => {
       registryReleases: ['https://registry.test/m.json'],
     });
     h.deps.library.loadCourseReleases.mockResolvedValueOnce({ kind: 'network' });
-    await h.route.startCourse(onRegistry);
+    await h.route.startCourse(h.router.begin(), onRegistry);
     expect(h.courses.active).toBeUndefined();
     const [failure, retry] = h.deps.showCourseLoadFailure.mock.calls[0]!;
     expect(failure).toEqual({ kind: 'network' });
@@ -346,7 +355,7 @@ describe('CourseRoute: starting a course', () => {
 
   test('a RANDOM MIX bar asks for its conditions first; cancelling starts nothing but keeps the edits', async () => {
     const h = harness();
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     const [request] = h.deps.promptRandomMix.mock.calls[0]!;
     expect(request).toMatchObject({
       kind: 'expert',
@@ -370,7 +379,7 @@ describe('CourseRoute: starting a course', () => {
     expect(h.deps.records.resolveChartHashes).not.toHaveBeenCalled();
     // A dialog cancelled after edits keeps them for the next one, and starts nothing.
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 7 }, false));
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     expect(h.maker.randomMixConditions).toMatchObject({ count: 7 });
     expect(h.maker.setRandomMixSettings).toHaveBeenCalled();
     expect(h.deps.showDecide).not.toHaveBeenCalled();
@@ -380,7 +389,7 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 1 }));
-    await h.route.startCourse(randomMixBar('expert'), { autoPlay: true });
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'), { autoPlay: true });
     expect(h.maker.setRandomMixConditions).toHaveBeenCalledWith(expect.objectContaining({ count: 1 }));
     expect(h.maker.setRandomMixSettings).toHaveBeenCalledWith(expect.objectContaining({ bpmRange: 0 }));
     // Only a NONSTOP mix sets the connection.
@@ -400,7 +409,7 @@ describe('CourseRoute: starting a course', () => {
   test('says so when no song can be drawn', async () => {
     const h = harness();
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 3 }));
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('RANDOM MIX: no chart matches the conditions');
     expect(h.deps.showSelect).toHaveBeenCalled();
     expect(h.maker.keepRandomMix).not.toHaveBeenCalled();
@@ -410,7 +419,7 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 'infinity' }));
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     const active = h.courses.active!;
     expect(active.unkept).toBe(true);
     expect(active.run.endless).toBe(true);
@@ -418,34 +427,34 @@ describe('CourseRoute: starting a course', () => {
     // The bar lists the stage drawn ahead, so stage 1 is not the final one.
     expect(active.course.stages).toHaveLength(2);
     expect(h.maker.keepRandomMix).not.toHaveBeenCalled();
-    await h.decided().start();
+    await h.decided().start(h.goOn());
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('RANDOM MIX: stage 1 / ∞');
     active.run.recordStage(stageLog(70, { course: { kind: 'expert' } }));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     expect(active.run.stageCount).toBe(2);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('RANDOM MIX: stage 2 / ∞');
     // The run ends when a stage fails: its course result keeps no record.
     active.run.recordStage(stageLog(0, { course: { kind: 'expert' } }));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
     expect(h.deps.replayAutoSave.saveCourse).toHaveBeenCalled();
-    expect(h.deps.showResult.mock.calls[0]![1].course.stages).toHaveLength(2);
+    expect(h.deps.showResult.mock.calls[0]![2].course.stages).toHaveLength(2);
   });
 
   test('a RANDOM MIX is one draw: its course result leads back to the select screen, drawing no other run', async () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 1 }));
-    await h.route.startCourse(randomMixBar('expert'));
-    await h.decided().start();
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
+    await h.decided().start(h.goOn());
     h.courses.active!.run.recordStage(stageLog(70, { course: { kind: 'expert' } }));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalledTimes(1));
     // Dismissing the course result goes on to nothing: the run is over, and the select screen comes back.
     expect(h.courses.active).toBeUndefined();
-    expect(h.route.continueCourse()).toBe(false);
+    expect(h.route.continueCourse(h.goOn())).toBe(false);
     expect(h.courses.takeReturnNavigation()).toEqual({ ...AT_COURSE_BAR, focusKey: 'course:maker:expert#0' });
     expect(h.deps.promptRandomMix).toHaveBeenCalledTimes(1);
     expect(h.deps.showDecide).toHaveBeenCalledTimes(1);
@@ -455,8 +464,8 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 'infinity' }));
-    await h.route.startCourse(randomMixBar('nonstop'));
-    const [course, options] = h.deps.startNonstopCourse.mock.calls[0]!;
+    await h.route.startCourse(h.router.begin(), randomMixBar('nonstop'));
+    const [, course, options] = h.deps.startNonstopCourse.mock.calls[0]!;
     expect(course.definition.kind).toBe('nonstop');
     expect(course.stages).toHaveLength(2);
     expect(options).toEqual({ decide: true });
@@ -469,8 +478,8 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     const base = grade();
     const nonstop = { ...base, definition: { ...base.definition, kind: 'nonstop' as const } };
-    await h.route.startCourse(nonstop, { autoPlay: true });
-    expect(h.deps.startNonstopCourse).toHaveBeenCalledWith(nonstop, { decide: true });
+    await h.route.startCourse(h.router.begin(), nonstop, { autoPlay: true });
+    expect(h.deps.startNonstopCourse).toHaveBeenCalledWith(CURRENT, nonstop, { decide: true });
     expect(h.courses.active).toBeUndefined();
     expect(h.courses.autoPlay).toBe(true);
     expect(h.courses.takeReturnNavigation()).toBe(AT_COURSE_BAR);
@@ -480,20 +489,20 @@ describe('CourseRoute: starting a course', () => {
     const h = harness();
     const random = grade(['a'], { random: {} as LibraryCourse['random'] });
     vi.mocked(drawBrowserRandomCourse).mockReturnValueOnce({ ok: false, stage: 0, reason: 'no-candidates' });
-    await h.route.startCourse(random);
+    await h.route.startCourse(h.router.begin(), random);
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: stage 1 matches no chart');
     expect(h.deps.showDecide).not.toHaveBeenCalled();
 
     const drawn = grade(['b']);
     vi.mocked(drawBrowserRandomCourse).mockReturnValueOnce({ ok: true, course: drawn });
-    await h.route.startCourse(random);
+    await h.route.startCourse(h.router.begin(), random);
     // Every chart of the library is a candidate, with its hashes.
     expect(vi.mocked(drawBrowserRandomCourse).mock.calls.at(-1)![1]).toEqual([
       { chart: chartEntry('a') },
       { chart: chartEntry('b') },
     ]);
     expect(h.courses.active?.course).toBe(drawn);
-    expect(h.deps.showDecide.mock.calls[0]![0]).toMatchObject({ id: 'b', title: 'Dan' });
+    expect(h.deps.showDecide.mock.calls[0]![1]).toMatchObject({ id: 'b', title: 'Dan' });
   });
 });
 
@@ -502,9 +511,9 @@ describe('CourseRoute: the stages and the course result', () => {
     const h = harness();
     await startFirstStage(h, grade(), true);
     h.courses.active!.run.recordStage(stageLog(70));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
-    const [stage, play] = h.deps.playChart.mock.calls[1]!;
+    const [, stage, play] = h.deps.playChart.mock.calls[1]!;
     expect(stage.id).toBe('b');
     expect(play).toMatchObject({ courseStage: { index: 1, course: { carryIn: { gauge: 70 } } }, autoPlay: true });
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: stage 2 / 2');
@@ -512,7 +521,7 @@ describe('CourseRoute: the stages and the course result', () => {
 
   test('outside a course, dismissing a result does nothing here', () => {
     const h = harness();
-    expect(h.route.continueCourse()).toBe(false);
+    expect(h.route.continueCourse(h.goOn())).toBe(false);
     expect(h.deps.playChart).not.toHaveBeenCalled();
     expect(h.deps.showResult).not.toHaveBeenCalled();
   });
@@ -523,7 +532,7 @@ describe('CourseRoute: the stages and the course result', () => {
     const active = h.courses.active!;
     active.run.recordStage(stageLog(70));
     active.run.recordStage(stageLog(60));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     // The course result takes the run: the select screen goes back to the course bar after it.
     expect(h.courses.active).toBeUndefined();
@@ -536,7 +545,7 @@ describe('CourseRoute: the stages and the course result', () => {
     // `Dan` names no dan rank, so the run certifies none.
     expect(h.deps.records.recordDanRank).toHaveBeenCalledWith(undefined);
     expect(h.deps.scoreboard.maybeSubmitCourse).toHaveBeenCalledWith(courseLog, active.run.stages);
-    const [data, mode] = h.deps.showResult.mock.calls[0]!;
+    const [, data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', chart: { title: 'Dan' }, cleared: true });
     expect(mode.course).toMatchObject({ title: 'Dan' });
     expect(mode.courseLog!.log).toBe(courseLog);
@@ -549,7 +558,7 @@ describe('CourseRoute: the stages and the course result', () => {
     await startFirstStage(h, { ...base, definition: { ...base.definition, name: 'GENOCIDE 2018 七段' } });
     h.courses.active!.run.recordStage(stageLog(70));
     h.courses.active!.run.recordStage(stageLog(60));
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     // The stages' empty charts are 5-key charts.
     expect(h.deps.records.recordDanRank).toHaveBeenCalledWith({ key: 'lr2:5', rank: 'dan-7' });
@@ -560,8 +569,8 @@ describe('CourseRoute: the stages and the course result', () => {
     await startFirstStage(h);
     const active = h.courses.active!;
     h.courses.giveUp(active, stageLog(40, { aborted: true }));
-    await h.route.showCourseResult();
-    const [data, mode] = h.deps.showResult.mock.calls[0]!;
+    await h.route.showCourseResult(h.goOn());
+    const [, data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', cleared: false, lamp: 'FAILED' });
     expect(mode.courseLog!.native.stagesPlayed).toBe(1);
     expect(h.courses.active).toBeUndefined();
@@ -569,8 +578,8 @@ describe('CourseRoute: the stages and the course result', () => {
 
   test('a course result with no stage played goes back to the select screen', async () => {
     const h = harness();
-    await h.route.startCourse(grade());
-    await h.route.showCourseResult();
+    await h.route.startCourse(h.router.begin(), grade());
+    await h.route.showCourseResult(h.goOn());
     expect(h.deps.showSelect).toHaveBeenCalledOnce();
     expect(h.deps.showResult).not.toHaveBeenCalled();
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
@@ -581,8 +590,8 @@ describe('CourseRoute: the stages and the course result', () => {
     await startFirstStage(h);
     h.courses.active!.run.recordStage(stageLog(70));
     h.courses.active!.run.recordStage(stageLog(60));
-    await h.route.showCourseResult();
-    const [data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
+    await h.route.showCourseResult(h.goOn());
+    const [, data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
     expect(options.run).toBe('course');
     expect(options.course.info).toMatchObject({ title: 'Dan' });
     expect(data.courseRun?.stageHistories).toHaveLength(2);
@@ -604,9 +613,9 @@ describe('CourseRoute: the stages and the course result', () => {
       });
       h.courses.active!.run.recordStage(stageLog(70), history(3, 1));
       h.courses.active!.run.recordStage(stageLog(60), history(4, 5));
-      await h.route.showCourseResult();
+      await h.route.showCourseResult(h.goOn());
       const show = family === 'beatoraja' ? h.deps.showBeatorajaResult : h.deps.showResult;
-      expect(show.mock.calls[0]![0].earlyLate).toMatchObject({
+      expect(show.mock.calls[0]![1].earlyLate).toMatchObject({
         PERFECT: { early: 7, late: 6 },
         GREAT: { early: 6, late: 7 },
         POOR: none,
@@ -624,8 +633,8 @@ describe('CourseRoute: the stages and the course result', () => {
       const play = autoPlay ? { mode: 'auto' as const } : {};
       h.courses.active!.run.recordStage(stageLog(70, play));
       h.courses.active!.run.recordStage(stageLog(60, play));
-      await h.route.showCourseResult();
-      return h.deps.showBeatorajaResult.mock.calls.at(-1)![1];
+      await h.route.showCourseResult(h.goOn());
+      return h.deps.showBeatorajaResult.mock.calls.at(-1)![2];
     };
     h.deps.records.recordCourseResult.mockReturnValueOnce({ previous: PREVIOUS });
     expect((await finish()).previousBest).toBe(PREVIOUS);
@@ -645,8 +654,8 @@ describe('CourseRoute: the stages and the course result', () => {
     active.run.recordStage(stageLog(70));
     active.run.recordStage(stageLog(60), { gaugeHistory: [], scoreHistory: [], scrollModifier: 'REMOVE' });
     active.lastStageChart = createEmptyJSON('bms');
-    await h.route.showCourseResult();
-    const [data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
+    await h.route.showCourseResult(h.goOn());
+    const [, data, options] = h.deps.showBeatorajaResult.mock.calls[0]!;
     expect(options.playChart).toBe(active.lastStageChart);
     expect(data.scrollModifier).toBe('REMOVE');
   });
@@ -656,8 +665,8 @@ describe('CourseRoute: the stages and the course result', () => {
       const h = harness({ family });
       await startFirstStage(h, grade(['a', 'b', 'c']));
       for (const gauge of gauges) h.courses.active!.run.recordStage(stageLog(gauge));
-      await h.route.showCourseResult();
-      return (family === 'beatoraja' ? h.deps.showBeatorajaResult : h.deps.showResult).mock.calls[0]![0].chart;
+      await h.route.showCourseResult(h.goOn());
+      return (family === 'beatoraja' ? h.deps.showBeatorajaResult : h.deps.showResult).mock.calls[0]![1].chart;
     };
     expect(await shown('beatoraja', [70, 60, 50])).toMatchObject({ title: 'Dan', subtitle: 'c [ANOTHER]' });
     // Failed on the second stage.
@@ -669,10 +678,10 @@ describe('CourseRoute: the stages and the course result', () => {
     const h = harness({ family: 'beatoraja', beatorajaMounts: false });
     await startFirstStage(h);
     h.courses.active!.run.recordStage(stageLog(0));
-    await h.route.showCourseResult();
+    await h.route.showCourseResult(h.goOn());
     expect(h.deps.showBeatorajaResult).toHaveBeenCalledOnce();
     expect(h.deps.unlockReplayOptions).not.toHaveBeenCalled();
-    expect(h.deps.showResult.mock.calls[0]![0]).toMatchObject({ run: 'course', cleared: false });
+    expect(h.deps.showResult.mock.calls[0]![1]).toMatchObject({ run: 'course', cleared: false });
   });
 });
 
@@ -688,9 +697,9 @@ test('a practice course shows its summed result without recording, ranking or au
     practice: true,
     stageOutcome: stageLog(60).results!.native!,
   });
-  await h.route.showCourseResult();
-  expect(h.deps.showResult.mock.calls[0]?.[0]).toMatchObject({ practice: true, run: 'course', cleared: true });
-  expect(h.deps.showResult.mock.calls[0]?.[1].courseLog).toBeUndefined();
+  await h.route.showCourseResult(h.goOn());
+  expect(h.deps.showResult.mock.calls[0]?.[1]).toMatchObject({ practice: true, run: 'course', cleared: true });
+  expect(h.deps.showResult.mock.calls[0]?.[2].courseLog).toBeUndefined();
   expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
   expect(h.deps.replayAutoSave.saveCourse).not.toHaveBeenCalled();
   expect(h.deps.scoreboard.maybeSubmitCourse).not.toHaveBeenCalled();
@@ -709,11 +718,11 @@ describe('CourseRoute kept draws', () => {
     const remember = vi.fn();
     h.deps.library.prepareDrawnCourse.mockReturnValueOnce({ course: kept, remember });
     vi.mocked(drawBrowserRandomCourse).mockReturnValueOnce({ ok: true, course: drawn });
-    await h.route.startCourse(random, { autoPlay });
+    await h.route.startCourse(h.router.begin(), random, { autoPlay });
     expect(h.courses.active?.course).toBe(kept);
     expect(h.courses.autoPlay).toBe(autoPlay);
     expect(remember).not.toHaveBeenCalled();
-    const continuation = h.deps.showDecide.mock.calls[0]![2];
+    const continuation = h.deps.showDecide.mock.calls[0]![3];
     continuation.shown!();
     expect(remember).toHaveBeenCalledOnce();
     h.courses.finishRun();
@@ -723,10 +732,10 @@ describe('CourseRoute kept draws', () => {
   test('does not keep a stale draw after the run was interrupted', async () => {
     const h = harness();
     vi.mocked(drawBrowserRandomCourse).mockReturnValueOnce({ ok: true, course: grade(['b']) });
-    await h.route.startCourse(grade(['a'], { random: {} as LibraryCourse['random'] }));
+    await h.route.startCourse(h.router.begin(), grade(['a'], { random: {} as LibraryCourse['random'] }));
     const prepared = h.deps.library.prepareDrawnCourse.mock.results[0]!.value;
     h.courses.endRun();
-    h.deps.showDecide.mock.calls[0]![2].shown!();
+    h.deps.showDecide.mock.calls[0]![3].shown!();
     expect(prepared.remember).not.toHaveBeenCalled();
   });
 });
@@ -770,36 +779,37 @@ describe('CourseRoute: a course replay', () => {
     const first = stageLog(70);
     const second = stageLog(60);
     const log = gradeReplay([first, second], ['a', 'b']);
-    await h.route.startCourseReplay(grade(), log);
+    await h.route.startCourseReplay(h.router.begin(), grade(), log);
     expect(h.courses.active?.replay?.log).toBe(log);
-    expect(h.deps.showDecide.mock.calls[0]![0]).toMatchObject({ id: 'a', title: 'Dan' });
+    expect(h.deps.showDecide.mock.calls[0]![1]).toMatchObject({ id: 'a', title: 'Dan' });
     expect(h.decided()).toMatchObject({ replay: true, course: { title: 'Dan', stageIndex: 0 } });
-    await h.decided().start();
+    await h.decided().start(h.goOn());
     expect(h.deps.playChart).toHaveBeenLastCalledWith(
+      CURRENT,
       expect.objectContaining({ id: 'a' }),
       expect.objectContaining({ replay: first, autoPlay: false, courseStage: expect.objectContaining({ index: 0 }) }),
     );
     expect(h.deps.setStatus).toHaveBeenLastCalledWith('Dan: stage 1 / 2 (replay)');
     recordCourseStage(h.courses.active!, PLAYED_BACK);
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
-    expect(h.deps.playChart.mock.calls[1]![1]).toMatchObject({ replay: second, courseStage: { index: 1 } });
+    expect(h.deps.playChart.mock.calls[1]![2]).toMatchObject({ replay: second, courseStage: { index: 1 } });
   });
 
   test('stops where the recorded run failed, and shows its course result without keeping anything', async () => {
     const h = harness();
     const log = gradeReplay([stageLog(70), stageLog(0)]);
-    await h.route.startCourseReplay(grade(['a', 'b', 'c']), log);
-    await h.decided().start();
+    await h.route.startCourseReplay(h.router.begin(), grade(['a', 'b', 'c']), log);
+    await h.decided().start(h.goOn());
     recordCourseStage(h.courses.active!, PLAYED_BACK);
-    h.route.continueCourse();
+    h.route.continueCourse(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     recordCourseStage(h.courses.active!, PLAYED_BACK);
     // The failed stage ends the run: the course result, not the third stage.
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     expect(h.deps.playChart).toHaveBeenCalledTimes(2);
-    const [data, mode] = h.deps.showResult.mock.calls[0]!;
+    const [, data, mode] = h.deps.showResult.mock.calls[0]!;
     expect(data).toMatchObject({ run: 'course', cleared: false, fromReplay: true });
     expect(mode.courseLog?.log).toBe(log);
     expect(mode.courseLog?.native.stagesPlayed).toBe(2);
@@ -813,35 +823,35 @@ describe('CourseRoute: a course replay', () => {
     const h = harness({ family: 'beatoraja' });
     const stored = { lamp: 'HARD' as const, exScore: 40 };
     h.deps.records.peekCourseRecord.mockReturnValue(stored);
-    await h.route.startCourseReplay(grade(['a']), gradeReplay([stageLog(70)], ['a']));
-    await h.decided().start();
+    await h.route.startCourseReplay(h.router.begin(), grade(['a']), gradeReplay([stageLog(70)], ['a']));
+    await h.decided().start(h.goOn());
     recordCourseStage(h.courses.active!, PLAYED_BACK);
-    await h.route.showCourseResult();
-    expect(h.deps.showBeatorajaResult.mock.calls[0]![1].previousBest).toBe(stored);
+    await h.route.showCourseResult(h.goOn());
+    expect(h.deps.showBeatorajaResult.mock.calls[0]![2].previousBest).toBe(stored);
     expect(h.deps.records.recordCourseResult).not.toHaveBeenCalled();
   });
 
   test('a stage the recorded run gave up and ended on ends the playback there, as given up', async () => {
     const h = harness();
     const log = gradeReplay([stageLog(70), stageLog(50, { aborted: true })]);
-    await h.route.startCourseReplay(grade(['a', 'b', 'c']), log);
-    await h.decided().start();
+    await h.route.startCourseReplay(h.router.begin(), grade(['a', 'b', 'c']), log);
+    await h.decided().start(h.goOn());
     recordCourseStage(h.courses.active!, PLAYED_BACK);
-    h.route.continueCourse();
+    h.route.continueCourse(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     recordCourseStage(h.courses.active!, PLAYED_BACK);
     // The recorded run has no third stage, so the playback goes to the course result, whatever LR2's gauge would do.
-    expect(h.route.continueCourse()).toBe(true);
+    expect(h.route.continueCourse(h.goOn())).toBe(true);
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     expect(h.deps.playChart).toHaveBeenCalledTimes(2);
-    expect(h.deps.showResult.mock.calls[0]![0]).toMatchObject({ cleared: false, lamp: 'FAILED', fromReplay: true });
+    expect(h.deps.showResult.mock.calls[0]![1]).toMatchObject({ cleared: false, lamp: 'FAILED', fromReplay: true });
   });
 
   test('a course replay with no stage played starts nothing', async () => {
     const h = harness();
     const log = gradeReplay([stageLog(70)]);
     log.stages[0] = { played: false, md5: '1'.repeat(32), facts: {} as never };
-    await h.route.startCourseReplay(grade(['a', 'b', 'c']), log);
+    await h.route.startCourseReplay(h.router.begin(), grade(['a', 'b', 'c']), log);
     expect(h.deps.showDecide).not.toHaveBeenCalled();
     expect(h.courses.active).toBeUndefined();
   });
@@ -852,17 +862,17 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 2 }));
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     const kept = h.maker.keepRandomMix.mock.calls[0]![0];
     // Nothing is offered before the run is over.
     await h.route.offerRandomMixSave();
     expect(h.deps.promptRandomMixSave).not.toHaveBeenCalled();
-    await h.decided().start();
+    await h.decided().start(h.goOn());
     h.courses.active!.run.recordStage(stageLog(70, { course: { kind: 'expert' } }));
-    h.route.continueCourse();
+    h.route.continueCourse(h.goOn());
     await vi.waitFor(() => expect(h.deps.playChart).toHaveBeenCalledTimes(2));
     h.courses.active!.run.recordStage(stageLog(70, { course: { kind: 'expert' } }));
-    h.route.continueCourse();
+    h.route.continueCourse(h.goOn());
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalledTimes(1));
     // The dialog waits for the select screen: the course result is shown first.
     expect(h.deps.promptRandomMixSave).not.toHaveBeenCalled();
@@ -890,10 +900,10 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 2 }));
-    await h.route.startCourse(randomMixBar('expert'));
-    await h.decided().start();
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
+    await h.decided().start(h.goOn());
     h.courses.giveUp(h.courses.active!, stageLog(40, { aborted: true, course: { kind: 'expert' } }));
-    await h.route.showCourseResult();
+    await h.route.showCourseResult(h.goOn());
     await h.route.offerRandomMixSave();
     const [request] = h.deps.promptRandomMixSave.mock.calls[0]!;
     expect(request.course.stages).toHaveLength(2);
@@ -904,7 +914,7 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 2 }));
-    await h.route.startCourse(randomMixBar('expert'));
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
     h.decided().cancel!();
     await h.route.offerRandomMixSave();
     expect(h.deps.promptRandomMixSave).not.toHaveBeenCalled();
@@ -914,10 +924,10 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 'infinity' }));
-    await h.route.startCourse(randomMixBar('expert'));
-    await h.decided().start();
+    await h.route.startCourse(h.router.begin(), randomMixBar('expert'));
+    await h.decided().start(h.goOn());
     h.courses.active!.run.recordStage(stageLog(0, { course: { kind: 'expert' } }));
-    h.route.continueCourse();
+    h.route.continueCourse(h.goOn());
     await vi.waitFor(() => expect(h.deps.showResult).toHaveBeenCalled());
     h.deps.promptRandomMixSave.mockResolvedValue('');
     await h.route.offerRandomMixSave();
@@ -935,8 +945,8 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     const h = harness();
     hashAll(h);
     h.deps.promptRandomMix.mockResolvedValue(choice({ ...MIX5, count: 'infinity' }));
-    await h.route.startCourse(randomMixBar('nonstop'));
-    const [entry] = h.deps.startNonstopCourse.mock.calls[0]!;
+    await h.route.startCourse(h.router.begin(), randomMixBar('nonstop'));
+    const [, entry] = h.deps.startNonstopCourse.mock.calls[0]!;
     // Another NONSTOP course's result is not the mix's.
     h.route.noteNonstopResult({ ...entry });
     await h.route.offerRandomMixSave();
@@ -948,5 +958,41 @@ describe('CourseRoute: saving a RANDOM MIX once it is over', () => {
     // An endless count asked of a NONSTOP mix drew five stages, which the dialog shows.
     expect(request.setup).toMatchObject({ kind: 'nonstop', conditions: { count: 5 } });
     expect(h.maker.saveRandomMix).toHaveBeenCalledWith(entry.definition, 'Nonstop mix');
+  });
+});
+
+describe('CourseRoute: what the player starts while a course still loads', () => {
+  test('a course whose stages load after another chart was started does not take the stage from it', async () => {
+    const h = harness();
+    const onRegistry = grade(['a'], {
+      playable: false,
+      stages: [{ title: 'a' }],
+      registryReleases: ['https://registry.test/m.json'],
+    });
+    let deliver!: (course: LibraryCourse) => void;
+    h.deps.library.loadCourseReleases.mockReturnValueOnce(new Promise((resolve) => (deliver = resolve)));
+    const starting = h.route.startCourse(h.router.begin(), onRegistry);
+    await vi.waitFor(() => expect(h.deps.library.loadCourseReleases).toHaveBeenCalled());
+    // The select screen takes another pick while the stages download.
+    h.router.begin();
+    deliver(grade());
+    await starting;
+    expect(h.courses.active).toBeUndefined();
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+    expect(h.deps.showCourseLoadFailure).not.toHaveBeenCalled();
+  });
+
+  test('conditions confirmed for a RANDOM MIX after a drop draw nothing', async () => {
+    const h = harness();
+    let answer!: (result: ReturnType<typeof choice>) => void;
+    h.deps.promptRandomMix.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const starting = h.route.startCourse(h.router.begin(), randomMixBar('expert'));
+    await vi.waitFor(() => expect(h.deps.promptRandomMix).toHaveBeenCalled());
+    h.router.begin();
+    answer(choice({ ...MIX5, count: 2 }));
+    await starting;
+    expect(h.maker.keepRandomMix).not.toHaveBeenCalled();
+    expect(h.courses.active).toBeUndefined();
+    expect(h.deps.showSelect).not.toHaveBeenCalled();
   });
 });

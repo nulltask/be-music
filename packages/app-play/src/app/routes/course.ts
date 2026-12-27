@@ -70,6 +70,7 @@ import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts'
 import type { ReplayAutoSave } from '../../services/replays.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
+import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { FamilyKits } from '../family-kits.ts';
@@ -143,17 +144,25 @@ export interface CourseRouteDeps {
   /** Tells why a stage the Registry delivers did not load; `retry` starts the course again. */
   readonly reviewCourse?: (course: LibraryCourse) => boolean | Promise<boolean>;
   readonly showCourseLoadFailure: (failure: ReleaseLoadFailure, retry: () => void) => void;
+  /** The scene router: a start that failed begins again. */
+  readonly router: Pick<PlayerRouter, 'begin'>;
   /** Starts a NONSTOP course (`NonstopRoute`), with its decide screen when the course bar starts it. */
-  readonly startNonstopCourse: (course: LibraryCourse, options: { decide?: boolean }) => Promise<void>;
-  readonly showSelect: () => Promise<void>;
+  readonly startNonstopCourse: (
+    navigation: PlayerNavigation,
+    course: LibraryCourse,
+    options: { decide?: boolean },
+  ) => Promise<void>;
+  readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
   /** Shows the decide screen for `song`, which leads to `then.start` instead of playing `song`. */
   readonly showDecide: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
     then: DecideContinuation & { readonly course: CourseView },
   ) => Promise<void>;
   /** Plays a course stage, with the course's AUTO when it was started with one, or its recorded replay. */
   readonly playChart: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { courseStage: CourseStagePlay; autoPlay?: boolean; replay?: BeMusicReplay },
   ) => Promise<void>;
@@ -161,6 +170,7 @@ export interface CourseRouteDeps {
   readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
   /** Shows the course result on the LR2 or built-in result screen. */
   readonly showResult: (
+    navigation: PlayerNavigation,
     data: PlayResult,
     mode: { course: CourseView; courseLog?: CourseResultLog; replaySlots?: ResultReplaySlots },
   ) => Promise<void>;
@@ -169,6 +179,7 @@ export interface CourseRouteDeps {
    * neither or it failed to load.
    */
   readonly showBeatorajaResult: (
+    navigation: PlayerNavigation,
     data: PlayResult,
     options: {
       run: 'course';
@@ -203,6 +214,7 @@ export class CourseRoute {
   private readonly familyKits: CourseRouteDeps['familyKits'];
   private readonly replayRecorder: CourseRouteDeps['replayRecorder'];
   private readonly selectNavigation: CourseRouteDeps['selectNavigation'];
+  private readonly router: CourseRouteDeps['router'];
   private readonly setStatus: CourseRouteDeps['setStatus'];
   private readonly showMissingCourseStages: CourseRouteDeps['showMissingCourseStages'];
   private readonly reviewCourse: CourseRouteDeps['reviewCourse'];
@@ -230,6 +242,7 @@ export class CourseRoute {
     this.familyKits = deps.familyKits;
     this.replayRecorder = deps.replayRecorder;
     this.selectNavigation = deps.selectNavigation;
+    this.router = deps.router;
     this.setStatus = deps.setStatus;
     this.showMissingCourseStages = deps.showMissingCourseStages;
     this.reviewCourse = deps.reviewCourse;
@@ -254,13 +267,18 @@ export class CourseRoute {
   /**
    * Starts a course from its first stage. A beatoraja random course first draws its stages from the library (each
    * stage filter against the songs and their chart hashes); a stage that finds no chart leaves it unstarted. A course
-   * whose missing stages the Be-Music Registry delivers first loads their releases.
+   * whose missing stages the Be-Music Registry delivers first loads their releases. `navigation` is the start's, from
+   * the bar to the first stage: what the player starts meanwhile leaves this course unstarted.
    */
-  public async startCourse(entry: LibraryCourse, options: { autoPlay?: boolean } = {}): Promise<void> {
+  public async startCourse(
+    navigation: PlayerNavigation,
+    entry: LibraryCourse,
+    options: { autoPlay?: boolean } = {},
+  ): Promise<void> {
     const plan = planCourseStart(entry);
     if (plan.action !== 'unplayable' && this.reviewCourse) {
       const answer = this.reviewCourse(entry);
-      if (!(typeof answer === 'boolean' ? answer : await answer)) return;
+      if (!(typeof answer === 'boolean' ? answer : await answer) || !navigation.current) return;
     }
     if (plan.action === 'stages' || plan.action === 'nonstop') this.library.noteRecentCourse(entry);
     // AUTO on a course bar plays every stage itself; PLAY follows the Options dialog's auto play.
@@ -274,12 +292,12 @@ export class CourseRoute {
     if (plan.action === 'fetch') {
       // The Registry delivers the stages the course misses: load their releases, then start the course as listed now.
       const loaded = await this.library.loadCourseReleases(entry);
-      if (loaded === undefined) return;
+      if (loaded === undefined || !navigation.current) return;
       if (!('definition' in loaded)) {
-        this.showCourseLoadFailure(loaded, () => void this.startCourse(entry, options));
+        this.showCourseLoadFailure(loaded, () => void this.startCourse(this.router.begin(), entry, options));
         return;
       }
-      if (loaded.playable) await this.startCourse(loaded, options);
+      if (loaded.playable) await this.startCourse(navigation, loaded, options);
       else this.refuseCourse(loaded);
       return;
     }
@@ -288,12 +306,12 @@ export class CourseRoute {
       return;
     }
     if (plan.action === 'random-mix') {
-      await this.startRandomMix(plan.kind);
+      await this.startRandomMix(navigation, plan.kind);
       return;
     }
     let course = entry;
-    const navigation = this.selectNavigation();
-    this.courses.leaveSelect(navigation);
+    const returnTo = this.selectNavigation();
+    this.courses.leaveSelect(returnTo);
     let rememberDraw: (() => void) | undefined;
     if (plan.action === 'draw') {
       const candidates = await Promise.all(
@@ -302,6 +320,7 @@ export class CourseRoute {
           ...(await this.records.resolveChartHashes(chartEntry)),
         })),
       );
+      if (!navigation.current) return;
       // The candidates are hashed by now, so each one's best record is found by its hash.
       const drawn = drawBrowserRandomCourse(entry, candidates, Math.random, (chartEntry) =>
         this.records.peekChartBestRecord(chartEntry),
@@ -310,26 +329,27 @@ export class CourseRoute {
         this.setStatus(describeRandomCourseDrawFailure(entry.definition.name, drawn));
         return;
       }
-      const prepared = this.library.prepareDrawnCourse(drawn.course, navigation);
+      const prepared = this.library.prepareDrawnCourse(drawn.course, returnTo);
       course = prepared.course;
       rememberDraw = prepared.remember;
     }
     if (planCourseStart(course).action === 'nonstop') {
-      await this.startNonstopCourse(course, { decide: true });
+      await this.startNonstopCourse(navigation, course, { decide: true });
       return;
     }
     const active = this.courses.beginRun(course);
     // LR2 shows the decide screen once, before the first stage (a stage after it starts from the previous result).
     const first = course.stages[0]?.chart;
     if (first === undefined) {
-      await this.playNextCourseStage();
+      await this.playNextCourseStage(navigation);
       return;
     }
     await this.showDecide(
+      navigation,
       courseDecideSong(course, first),
       {},
       {
-        start: () => this.playNextCourseStage(),
+        start: (started) => this.playNextCourseStage(started),
         course: resolveCourseView(course, 0),
         cancel: () => this.courses.cancelRun(active),
         ...(rememberDraw !== undefined
@@ -337,8 +357,7 @@ export class CourseRoute {
               shown: () => {
                 if (this.courses.active !== active) return;
                 rememberDraw();
-                if (navigation !== undefined)
-                  this.courses.leaveSelect({ ...navigation, focusKey: `course:${course.id}` });
+                if (returnTo !== undefined) this.courses.leaveSelect({ ...returnTo, focusKey: `course:${course.id}` });
               },
             }
           : {}),
@@ -352,7 +371,7 @@ export class CourseRoute {
    * chart's BPMs are read once a draw walks it and its chart file hashed once it is drawn, so starting a mix costs the
    * same however large the library is.
    */
-  private async startRandomMix(kind: 'expert' | 'nonstop'): Promise<void> {
+  private async startRandomMix(navigation: PlayerNavigation, kind: 'expert' | 'nonstop'): Promise<void> {
     const pool = this.library.collection.charts.map(createRandomMixCandidate);
     const maker = this.courseMaker.maker;
     const closed = await this.promptRandomMix({
@@ -376,9 +395,9 @@ export class CourseRoute {
     maker.setRandomMixConditions(conditions);
     maker.setRandomMixSettings(choice.settings);
     if (kind === 'nonstop') maker.setDefaultConnection(choice.defaultConnection);
-    if (!closed.confirmed) return;
+    if (!closed.confirmed || !navigation.current) return;
     this.courses.leaveSelect(this.selectNavigation());
-    await this.playRandomMix(kind, pool);
+    await this.playRandomMix(navigation, kind, pool);
   }
 
   /**
@@ -386,7 +405,11 @@ export class CourseRoute {
    * course, as LR2 keeps its draw; an endless one is played without being kept, and draws each stage as it reaches it.
    * The run remembers what it was started with, which the save dialog shows once it is over.
    */
-  private async playRandomMix(kind: 'expert' | 'nonstop', pool: readonly RandomMixPoolChart[]): Promise<void> {
+  private async playRandomMix(
+    navigation: PlayerNavigation,
+    kind: 'expert' | 'nonstop',
+    pool: readonly RandomMixPoolChart[],
+  ): Promise<void> {
     const maker = this.courseMaker.maker;
     const conditions = maker.randomMixConditions;
     const count = resolveRandomMixCount(kind, conditions.count);
@@ -407,6 +430,7 @@ export class CourseRoute {
       endless,
     });
     const stages = await draw.take(endless ? 1 : count);
+    if (!navigation.current) return;
     const course = createRandomMixCourse(
       kind,
       stages.map((drawn) => drawn.stage),
@@ -414,20 +438,20 @@ export class CourseRoute {
     );
     if (course === undefined) {
       this.setStatus(playerText().course.randomMixNoMatch);
-      await this.showSelect();
+      await this.showSelect(navigation);
       return;
     }
     const kept = isRandomMixKept(count);
     if (kept) maker.keepRandomMix(course);
     // A kept draw is its folder's newest course, where the cursor comes back; otherwise the RANDOM MIX bar.
     const barId = kept ? `maker:${kind}#0` : createRandomMixEntry(kind).id;
-    const navigation = this.courses.takeReturnNavigation() ?? this.selectNavigation();
-    this.courses.leaveSelect(navigation !== undefined ? { ...navigation, focusKey: `course:${barId}` } : undefined);
+    const returnTo = this.courses.takeReturnNavigation() ?? this.selectNavigation();
+    this.courses.leaveSelect(returnTo !== undefined ? { ...returnTo, focusKey: `course:${barId}` } : undefined);
     const run: RandomMixRun = { setup, ...(kept ? { kept: course } : {}) };
     if (kind === 'nonstop') {
       const entry = createDrawnRandomMixEntry(course, stages);
       this.nonstopRandomMix = { course: entry, run };
-      await this.startNonstopCourse(entry, { decide: true });
+      await this.startNonstopCourse(navigation, entry, { decide: true });
       return;
     }
     const endlessMix: EndlessRandomMix | undefined = endless
@@ -438,16 +462,18 @@ export class CourseRoute {
       endlessMix !== undefined
         ? endlessRandomMixEntry(barId, course, stages, await endlessMix.lookahead)
         : { ...createDrawnRandomMixEntry(course, stages), id: barId };
+    if (!navigation.current) return;
     const active = this.courses.beginRun(entry, undefined, {
       ...(endlessMix !== undefined ? { endless: endlessMix } : {}),
       ...(kept ? {} : { unkept: true }),
     });
     active.randomMix = run;
     await this.showDecide(
+      navigation,
       courseDecideSong(entry, stages[0]!.chart),
       {},
       {
-        start: () => this.playNextCourseStage(),
+        start: (started) => this.playNextCourseStage(started),
         course: resolveCourseView(entry, 0),
         cancel: () => this.courses.cancelRun(active),
       },
@@ -485,7 +511,12 @@ export class CourseRoute {
    * then each recorded stage in order with the state it carried in, each stage's result, and the course result, up to
    * where the recorded run stopped. Nothing is kept: no stage or course record, no saved replay, no Scoreboard run.
    */
-  public async startCourseReplay(course: LibraryCourse, courseLog: BeMusicCourseReplay): Promise<void> {
+  public async startCourseReplay(
+    navigation: PlayerNavigation,
+    course: LibraryCourse,
+    courseLog: BeMusicCourseReplay,
+  ): Promise<void> {
+    if (!navigation.current) return;
     this.courses.start(undefined);
     this.courses.leaveSelect(this.selectNavigation());
     const active = this.courses.beginRun(course, courseLog);
@@ -496,10 +527,11 @@ export class CourseRoute {
       return;
     }
     await this.showDecide(
+      navigation,
       courseDecideSong(course, first),
       {},
       {
-        start: () => this.playNextCourseStage(),
+        start: (started) => this.playNextCourseStage(started),
         course: resolveCourseView(course, 0),
         replay: true,
         cancel: () => this.courses.cancelRun(active),
@@ -508,17 +540,17 @@ export class CourseRoute {
   }
 
   /** Plays the running course's next stage, or shows the course result when it is over. */
-  private async playNextCourseStage(): Promise<void> {
+  private async playNextCourseStage(navigation: PlayerNavigation): Promise<void> {
     const active = this.courses.active;
     // An endless RANDOM MIX draws the stage it reaches now; no chart left to draw ends the run.
     if (active?.endless !== undefined && !(await prepareEndlessStage(active))) {
-      if (this.courses.active === active) await this.showCourseResult();
+      if (navigation.current) await this.showCourseResult(navigation);
       return;
     }
-    if (this.courses.active !== active) return;
+    if (!navigation.current) return;
     const stage = active !== undefined ? nextCourseStagePlay(active) : undefined;
     if (active === undefined || stage === undefined) {
-      await this.showCourseResult();
+      await this.showCourseResult(navigation);
       return;
     }
     const replaying = stage.replay !== undefined ? ' (replay)' : '';
@@ -526,14 +558,14 @@ export class CourseRoute {
     this.setStatus(`${active.course.definition.name}: stage ${stage.index + 1} / ${stageCount}${replaying}`);
     // A course replay's stage plays its recorded replay (an AUTO stage as AUTO), as a dropped replay plays.
     if (stage.replay !== undefined) {
-      await this.playChart(stage.stage, {
+      await this.playChart(navigation, stage.stage, {
         courseStage: stage,
         replay: stage.replay,
         autoPlay: stage.replay.play.mode === 'auto',
       });
       return;
     }
-    await this.playChart(stage.stage, {
+    await this.playChart(navigation, stage.stage, {
       courseStage: stage,
       ...(this.courses.autoPlay !== undefined ? { autoPlay: this.courses.autoPlay } : {}),
     });
@@ -543,9 +575,9 @@ export class CourseRoute {
    * Called when a stage's result is dismissed during a course: the next stage starts, or the course result shows once
    * the course is over. Returns false outside a course.
    */
-  public continueCourse(): boolean {
+  public continueCourse(navigation: PlayerNavigation): boolean {
     if (this.courses.active === undefined) return false;
-    void (this.courses.active.run.finished ? this.showCourseResult() : this.playNextCourseStage());
+    void (this.courses.active.run.finished ? this.showCourseResult(navigation) : this.playNextCourseStage(navigation));
     return true;
   }
 
@@ -553,10 +585,10 @@ export class CourseRoute {
    * The course result: the course replay built from the stages played, its native result shown on the result scene
    * as one run, saved (when auto-save is on) and kept as the course's best record.
    */
-  public async showCourseResult(): Promise<void> {
+  public async showCourseResult(navigation: PlayerNavigation): Promise<void> {
     const active = this.courses.finishRun();
     if (active === undefined || active.run.stagesPlayed === 0) {
-      await this.showSelect();
+      await this.showSelect(navigation);
       return;
     }
     // An endless run's course is the stages it played, the one drawn ahead dropped.
@@ -575,7 +607,7 @@ export class CourseRoute {
       ? run.buildPracticeResult()
       : (courseLog?.results?.native ?? (replay ? run.buildReplay().results?.native : undefined));
     if (result === undefined) {
-      await this.showSelect();
+      await this.showSelect(navigation);
       return;
     }
     if (courseLog !== undefined && !replay && !isCourseRunAutoPlayed(courseLog))
@@ -631,7 +663,7 @@ export class CourseRoute {
           : active.unkept === true
             ? undefined
             : this.records.peekCourseRecord(course, runResult.judgeRuleset);
-      const mounted = await this.showBeatorajaResult(runResult, {
+      const mounted = await this.showBeatorajaResult(navigation, runResult, {
         run: 'course',
         course: {
           info: courseInfo,
@@ -649,6 +681,7 @@ export class CourseRoute {
     // LR2 (and the built-in result) shows the last stage's graph.
     const playSeconds = run.playSeconds;
     await this.showResult(
+      navigation,
       buildCourseResultData(course, result, courseLog, histories.at(-1), {
         playSeconds,
         stageHistories: histories,

@@ -488,7 +488,7 @@ export class PlayApp {
           ),
         snapshots: createIndexedDBFolderSnapshotStore(),
       },
-      resumeSelect: () => (this.router.current ? Promise.resolve() : this.showSelect()),
+      resumeSelect: () => (this.router.current ? Promise.resolve() : this.openSelect()),
       setStatus: (text) => this.status.set(text),
       loadPickedFiles: (files) => this.library.loadPickedFiles(files),
       recordLoad: () => this.testHook?.recordLoad(),
@@ -505,11 +505,14 @@ export class PlayApp {
       testHook: this.testHook,
       setStatus: (text) => this.status.set(text),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
-      showSelect: () => this.showSelect(),
-      showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
-      showResult: (data, mode) => this.resultRoute.showResult(data, mode),
-      showBeatorajaResult: (data, options) => this.resultRoute.showBeatorajaResult(data, options),
+      router: this.router,
+      showSelect: (navigation) => this.selectRoute.showSelect(navigation),
+      showDecide: (navigation, chartEntry, overrides, then) =>
+        this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
+      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      showResult: (navigation, data, mode) => this.resultRoute.showResult(navigation, data, mode),
+      showBeatorajaResult: (navigation, data, options) =>
+        this.resultRoute.showBeatorajaResult(navigation, data, options),
       courseReplaySlots: (courseLog, native, kept, fromReplay) =>
         this.resultRoute.courseReplaySlots(courseLog, native, kept, fromReplay),
       unlockReplayOptions: () => this.unlockReplayOptions(),
@@ -535,12 +538,16 @@ export class PlayApp {
           ? reviewCourse(course, this.library.collection.sources)
           : true,
       showCourseLoadFailure: (failure, retry) => this.showCourseLoadFailure(failure, retry),
-      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
-      showSelect: () => this.showSelect(),
-      showDecide: (chartEntry, overrides, then) => this.decideRoute.showDecide(chartEntry, overrides, then),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
-      showResult: (data, mode) => this.resultRoute.showResult(data, mode),
-      showBeatorajaResult: (data, options) => this.resultRoute.showBeatorajaResult(data, options),
+      startNonstopCourse: (navigation, course, options) =>
+        this.nonstopRoute.startNonstopCourse(navigation, course, options),
+      router: this.router,
+      showSelect: (navigation) => this.selectRoute.showSelect(navigation),
+      showDecide: (navigation, chartEntry, overrides, then) =>
+        this.decideRoute.showDecide(navigation, chartEntry, overrides, then),
+      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      showResult: (navigation, data, mode) => this.resultRoute.showResult(navigation, data, mode),
+      showBeatorajaResult: (navigation, data, options) =>
+        this.resultRoute.showBeatorajaResult(navigation, data, options),
       courseReplaySlots: (courseLog, native, kept, fromReplay) =>
         this.resultRoute.courseReplaySlots(courseLog, native, kept, fromReplay),
       unlockReplayOptions: () => this.unlockReplayOptions(),
@@ -557,10 +564,13 @@ export class PlayApp {
       records: this.records,
       setStatus: (text) => this.status.set(text),
       setPlayStatus: (text) => this.status.setPlay(text),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
-      showSelect: () => this.showSelect(),
-      startCourseReplay: (course, courseLog) => this.courseRoute.startCourseReplay(course, courseLog),
-      startNonstopCourse: (course, options) => this.nonstopRoute.startNonstopCourse(course, options),
+      router: this.router,
+      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
+      showSelect: (navigation) => this.selectRoute.showSelect(navigation),
+      startCourseReplay: (navigation, course, courseLog) =>
+        this.courseRoute.startCourseReplay(navigation, course, courseLog),
+      startNonstopCourse: (navigation, course, options) =>
+        this.nonstopRoute.startNonstopCourse(navigation, course, options),
       showMissingReplayCharts,
       replaySlots: this.replaySlots,
     });
@@ -587,12 +597,12 @@ export class PlayApp {
       selectView: () => this.selectView,
       showing: () => this.router.current?.identity.kind,
       setStatus: (text) => this.status.set(text),
-      showSelect: () => this.showSelect(),
+      showSelect: () => this.openSelect(),
       leaveSelect: () => this.leaveSelect(),
       browseTo: (navigation) => {
         this.lastSelectNavigation = navigation;
       },
-      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(file),
+      startReplayReplayFromFile: (file) => this.replayRoute.startReplayReplayFromFile(this.router.begin(), file),
       loadTheme: (files) => this.lr2.loadTheme(files, false),
       loadBeatorajaTheme: (files) => this.beatoraja.loadBeatorajaTheme(files, false),
       playSkins: () => this.lr2.playSkins,
@@ -652,7 +662,8 @@ export class PlayApp {
       showChartDiagnostics: (chart, path) => this.chartDiagnostics.show(chart, path),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       rememberHiSpeed: (value, source) => this.playRoute.rememberHiSpeed(value, source),
-      showDecide: (chartEntry, overrides) => this.decideRoute.showDecide(chartEntry, overrides),
+      showDecide: (navigation, chartEntry, overrides) => this.decideRoute.showDecide(navigation, chartEntry, overrides),
+      beginStart: (chartEntry, overrides) => this.decideRoute.beginStart(chartEntry, overrides),
       preloadOnLaunch: (chartEntry, overrides) => this.decideRoute.preloadOnLaunch(chartEntry, overrides),
       pickPracticeBars: async (chartEntry) => {
         if (!(await this.loadChartOrTell(chartEntry))) return false;
@@ -707,6 +718,12 @@ export class PlayApp {
       offerRegistryCourse: (course) =>
         this.registryCoursePanel.show(course && this.library.registryCourses.offerOf(course)),
       startReplayFromSlot: (entry, slot) => this.replayRoute.startReplayFromSlot(entry, slot),
+      selectShown: () => {
+        this.library.selectShown();
+        void this.replayLink?.recheck();
+        // A RANDOM MIX run that just ended offers to save its course over the select screen.
+        void this.courseRoute.offerRandomMixSave();
+      },
     };
   }
 
@@ -754,8 +771,8 @@ export class PlayApp {
       setPlayStatus: (text) => this.status.setPlay(text),
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
-      showSelect: () => this.showSelect(),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
+      showSelect: (navigation) => this.selectRoute.showSelect(navigation),
+      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
       buildPlayScene: (chartEntry, kit, overrides) => this.playRoute.buildPlayScene(chartEntry, kit, overrides),
       latchPlay: (view) => this.playRoute.latchPlay(view),
     };
@@ -783,8 +800,8 @@ export class PlayApp {
       lastPlay: () => this.playRoute.lastPlay,
       nameResultJingle: (bytes) => nameResultJingle(bytes, { lr2: this.lr2, beatoraja: this.beatoraja }),
       setPlayStatus: (text) => this.status.setPlay(text),
-      showSelect: () => this.showSelect(),
-      playChart: (chartEntry, overrides) => this.playRoute.playChart(chartEntry, overrides),
+      goOn: (navigation) => this.selectRoute.goOn(navigation),
+      playChart: (navigation, chartEntry, overrides) => this.playRoute.playChart(navigation, chartEntry, overrides),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       replaySlots: {
         store: this.replaySlots.store,
@@ -851,7 +868,7 @@ export class PlayApp {
       lockReplayOptionsForPlay: (liveTempo, chartEntry) => this.lockReplayOptionsForPlay(liveTempo, chartEntry),
       unlockReplayOptions: () => this.unlockReplayOptions(),
       showChartLoadFailure: (failure, retry) => this.showChartLoadFailure(failure, { retry }),
-      showSelect: () => this.showSelect(),
+      showSelect: (navigation) => this.selectRoute.showSelect(navigation),
       practiceRange: (chartEntry) => this.practiceBars.rangeFor(chartEntry.id),
       practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
       practiceNoteShare: (chartEntry) => this.practiceBars.noteShareFor(chartEntry.id),
@@ -1002,7 +1019,7 @@ export class PlayApp {
         .catch((error: unknown) => console.warn('Library cache setup failed', error));
       // The first screen opens where the last visit left, over the library the caches listed.
       this.lastSelectNavigation ??= readStoredSelectPosition();
-      await this.showSelect();
+      await this.openSelect();
       startRefresh();
     });
     // A page put away (closed, or into the back/forward cache) keeps no decoded samples for a retry.
@@ -1202,7 +1219,7 @@ export class PlayApp {
     const dialog = createReplayLinkDialog({
       watch: ({ replay, chart }) => {
         leaveLink();
-        void this.replayRoute.startReplayOnChart(replay, chart);
+        void this.replayRoute.startReplayOnChart(this.router.begin(), replay, chart);
       },
       closed: (state) => {
         // A link whose chart is missing waits for the player to load it; any other closed dialog turns the link down.
@@ -1279,7 +1296,9 @@ export class PlayApp {
    */
   private leaveSelect(): Promise<boolean> {
     const select = this.router.select;
-    return select !== undefined && this.router.current === select ? this.router.leave() : Promise.resolve(false);
+    return select !== undefined && this.router.current === select
+      ? this.router.begin().leave()
+      : Promise.resolve(false);
   }
 
   /**
@@ -1316,9 +1335,10 @@ export class PlayApp {
   private async applyLR2ThemeByName(name: string): Promise<void> {
     const theme = this.lr2.availableLR2Themes.find((entry) => entry.name === name);
     if (theme === undefined) return;
+    const navigation = this.router.begin();
     await this.selectRoute.dropSelect();
     await this.lr2.mountLR2Theme(theme.files, theme.name);
-    await this.showSelect();
+    await this.selectRoute.showSelect(navigation);
   }
 
   /**
@@ -1356,7 +1376,8 @@ export class PlayApp {
       void this.switchPlayFamily(play);
       return;
     }
-    void this.selectRoute.dropSelect().then(() => this.showSelect());
+    const navigation = this.router.begin();
+    void this.selectRoute.dropSelect().then(() => this.selectRoute.showSelect(navigation));
   }
 
   /** Swaps the play on the stage to the family just picked, and shows that family's skin options when it has them. */
@@ -1366,17 +1387,9 @@ export class PlayApp {
     this.beatorajaSkinOptions.showPlay();
   }
 
-  /**
-   * Shows the select screen (`SelectRoute.showSelect`): at start-up, and on every way back to it. The decoded samples
-   * of the play stay while the cursor is on a chart of its track, so another chart of it plays without decoding them
-   * again; a focus on any other chart releases them (`AudioServicePreview.focus`).
-   */
-  private async showSelect(): Promise<void> {
-    await this.selectRoute.showSelect();
-    this.library.selectShown();
-    void this.replayLink?.recheck();
-    // A RANDOM MIX run that just ended offers to save its course over the select screen.
-    void this.courseRoute.offerRandomMixSave();
+  /** Shows the select screen from outside the scenes: at start-up, and once files or a source have loaded. */
+  private openSelect(): Promise<void> {
+    return this.selectRoute.showSelect(this.router.begin());
   }
 
   /**
