@@ -1,4 +1,6 @@
-import { html, render, nothing } from 'lit';
+import { html, nothing } from 'lit';
+import { renderOwned } from './owned.ts';
+
 const mounted = new WeakSet<HTMLInputElement>();
 /** One suggestion: what the field takes and what the list shows. */
 export interface Suggestion {
@@ -42,7 +44,7 @@ export function mountSuggest(input: HTMLInputElement): void {
 
   const show = (suggestions: readonly Suggestion[], empty: boolean) => {
     list.hidden = !empty && !suggestions.length;
-    render(
+    renderOwned(
       html`${suggestions.map(
         (item) =>
           html`<li>
@@ -55,7 +57,7 @@ export function mountSuggest(input: HTMLInputElement): void {
                 clearTimeout(timer);
                 latest++;
                 list.hidden = false;
-                render(
+                renderOwned(
                   html`<li class="text-muted-foreground flex items-center gap-2 px-2 py-1.5">${option(item)}</li>`,
                   list,
                 );

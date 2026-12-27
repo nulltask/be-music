@@ -1,9 +1,10 @@
 import { startReorder } from './reorder.ts';
-import { html, nothing, render } from 'lit';
+import { html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { GripVertical, Plus, Trash2, ArrowUp, ArrowDown, List, ClipboardPaste } from 'lucide-static';
 import { parseStageLines, parseTrophyLines } from '../src/courses/form.ts';
+import { renderOwned } from './owned.ts';
 import { mountSuggest } from './suggest.ts';
 
 export function readRows(kind: string, value: string): string[][] {
@@ -44,8 +45,22 @@ export function writeRows(kind: string, rows: string[][]) {
 const editorIcon = (svg: string) =>
   html`<span aria-hidden="true" class="inline-flex [&>svg]:size-4">${unsafeHTML(svg)}</span>`;
 
-// Keep the server field as the form value and as a bulk editor, including when scripts are unavailable.
-export function mountEditor(root: HTMLElement) {
+/** A larger table opens as text, which spares the page thousands of fields. */
+const MAX_FIELD_ROWS = 100;
+/** What brings each mounted editor in line with its field again. */
+const mounted = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * Mounts the row editor of a server field, which stays the form value and the bulk editor, also without scripts. Call
+ * it again after an in-place update: the update shows the field the editor hides, and gives it the server's value when
+ * that changed, so a mounted editor hides it again and takes the value over.
+ */
+export function mountEditor(root: HTMLElement): void {
+  const update = mounted.get(root);
+  if (update !== undefined) {
+    update();
+    return;
+  }
   const fallback = root.nextElementSibling;
   const field = fallback?.querySelector('textarea');
   const kind = root.dataset.editor!;
@@ -65,11 +80,18 @@ export function mountEditor(root: HTMLElement) {
       : ['Level', 'MD5', 'SHA-256', 'Title', 'Artist', 'URL', 'Add-on URL', 'Comment', track],
   };
   const labels = columns[kind]!;
-  let rows = readRows(kind, field.value);
-  // Avoid creating thousands of fields when opening a large imported table.
-  let bulk = rows.length > 100;
+  let rows: string[][] = [];
+  /** The field's value that `rows` stands for. */
+  let shown = '';
+  const read = () => {
+    shown = field.value;
+    rows = readRows(kind, shown);
+  };
+  read();
+  let bulk = rows.length > MAX_FIELD_ROWS;
   const sync = () => {
     field.value = writeRows(kind, rows);
+    shown = field.value;
   };
   const change = (index: number, offset: number) => {
     const [row] = rows.splice(index, 1);
@@ -79,7 +101,7 @@ export function mountEditor(root: HTMLElement) {
   };
   const draw = () => {
     fallback.hidden = !bulk;
-    render(
+    renderOwned(
       html`<fieldset class="grid min-w-0 gap-2 text-sm">
         <legend class="sr-only">${title}</legend>
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -90,7 +112,7 @@ export function mountEditor(root: HTMLElement) {
             data-size="sm"
             data-variant="ghost"
             @click=${() => {
-              if (bulk) rows = readRows(kind, field.value);
+              if (bulk) read();
               bulk = !bulk;
               draw();
             }}
@@ -192,4 +214,11 @@ export function mountEditor(root: HTMLElement) {
     for (const input of root.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
   };
   draw();
+  mounted.set(root, () => {
+    if (field.value !== shown) {
+      read();
+      bulk ||= rows.length > MAX_FIELD_ROWS;
+    }
+    draw();
+  });
 }
