@@ -175,6 +175,8 @@ function createSeekablePlay(
     audioContext,
     audioBus: {},
     chartDurationSeconds: 10,
+    // As `prepareChart`, which this play skips, leaves it.
+    practiceRange: setup.practiceRange,
     startTime: performance.now(),
     audioContextStartTime: audioContext.currentTime,
   });

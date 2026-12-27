@@ -7,11 +7,14 @@
  */
 
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import { resolveOpeningMeasureSeconds } from '@be-music/player-engine';
+import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { logger } from '../../../logger.ts';
 import type { PlaySessionOptions } from '../play-options.ts';
 import type { GhostPresentation, GhostPresentationMode } from './ghost.ts';
 import { resolveGhostSide } from './ghost-side.ts';
-import { buildGhostTimeline, isSinglePlayReplay } from './ghost-timeline.ts';
+import { buildGhostTimeline, isSinglePlayReplay, moveGhostTimeline, type GhostTimeline } from './ghost-timeline.ts';
 import { LaneOverlayGhost } from './lane-overlay-ghost.ts';
 import { DEFAULT_GHOST_LABEL, PacemakerGhost } from './pacemaker-ghost.ts';
 import {
@@ -30,6 +33,8 @@ export interface GhostPlayContext extends SidePlayfieldGhostTarget, GhostFieldCh
   readonly chartPlayVariant: ChartPlayVariant;
   readonly footPedalChannel?: string;
   readonly disposed: boolean;
+  /** The chart as the play plays it, with the blank measure it may open with. */
+  readonly resolvedChart?: BeMusicJSON | undefined;
   ghost: GhostPresentation | undefined;
 }
 
@@ -50,6 +55,12 @@ export function canShowGhost(ctx: Omit<GhostPlayContext, 'ghost'>): boolean {
   return resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant, ctx.footPedalChannel) !== undefined;
 }
 
+/** The replay's timeline in the live play's chart time, whichever of the two opened with a blank measure. */
+function buildPlayGhostTimeline(ctx: Pick<GhostPlayContext, 'resolvedChart'>, replay: BeMusicReplay): GhostTimeline {
+  const played = ctx.resolvedChart !== undefined ? (resolveOpeningMeasureSeconds(ctx.resolvedChart) ?? 0) : 0;
+  return moveGhostTimeline(buildGhostTimeline(replay), played - (replay.chart.openingMeasureUs ?? 0) / 1_000_000);
+}
+
 /** Reads, simulates and places the play's ghost (see the module comment). Never rejects. */
 export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
   ctx.ghost = undefined;
@@ -65,11 +76,11 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
     const mode = resolveGhostMode(ctx.options);
     const label = source.label ?? DEFAULT_GHOST_LABEL;
     if (mode === 'pacemaker') {
-      ctx.ghost = new PacemakerGhost(buildGhostTimeline(replay), label);
+      ctx.ghost = new PacemakerGhost(buildPlayGhostTimeline(ctx, replay), label);
       return;
     }
     if (mode === 'lane-overlay') {
-      ctx.ghost = new LaneOverlayGhost(buildGhostTimeline(replay), ctx.laneChannels, label);
+      ctx.ghost = new LaneOverlayGhost(buildPlayGhostTimeline(ctx, replay), ctx.laneChannels, label);
       return;
     }
     const side = resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant, ctx.footPedalChannel);
@@ -77,7 +88,7 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
       log.info(`ghost (${source.kind}) left out: its replay does not fit beside this play`);
       return;
     }
-    const timeline = buildGhostTimeline(replay);
+    const timeline = buildPlayGhostTimeline(ctx, replay);
     ctx.ghost = new SidePlayfieldGhost(timeline, side, buildGhostField(timeline, ctx), ctx, label);
   } catch (error) {
     log.warn(`ghost (${source.kind}) could not be read; playing without it`, error);

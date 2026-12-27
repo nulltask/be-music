@@ -108,6 +108,8 @@ export class PlaySessionState extends PlayPresentation {
   randomDraws: RandomDraws | undefined;
   /** The chart with every KaleidBeat `#CONDITIONAL` branch, handed to the engine with {@link resolvedChart}. */
   conditionalChart: BeMusicJSON | undefined = undefined;
+  /** `options.practiceRange` as the play's chart has it (`prepareChart`). */
+  practiceRange: PlayChartContext['practiceRange'] = undefined;
   randomSeeds: { p1?: string; p2?: string } = {};
   /** The chart's own gameplay options and the lane / mine selection they leave (#844); set by `prepareChart`. */
   chartPlay: PlayChartContext['chartPlay'] = undefined;
