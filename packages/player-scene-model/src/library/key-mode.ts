@@ -85,11 +85,14 @@ function isGenericPlayVariant(variant: ChartPlayVariant): variant is GenericPlay
  * play) rather than folded onto 7 keys.
  */
 export function resolveLibraryChartKeyMode(entry: LibraryChart): KeyMode {
-  const genericKeys = resolveGenericBmsonKeyCount(entry.chart.bmson.info?.modeHint);
-  if (genericKeys !== undefined) return genericKeys;
-  const hint = entry.chart.bmson.info?.modeHint?.toLowerCase() ?? '';
-  for (const [needle, keyMode] of MODE_HINT_KEY_MODES) {
-    if (hint.includes(needle)) return keyMode;
+  const hint = entry.chart.bmson.info?.modeHint;
+  if (hint !== undefined) {
+    const genericKeys = resolveGenericBmsonKeyCount(hint);
+    if (genericKeys !== undefined) return genericKeys;
+    const lowerCased = hint.toLowerCase();
+    for (const [needle, keyMode] of MODE_HINT_KEY_MODES) {
+      if (lowerCased.includes(needle)) return keyMode;
+    }
   }
   const variant = resolveLibraryChartPlayVariant(entry);
   // A declared `#4K` / `#6K` / `#8K` BMS keyboard is a generic variant without a `mode_hint`.
