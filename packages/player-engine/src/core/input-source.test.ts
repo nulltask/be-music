@@ -5,6 +5,7 @@ import {
   hasScratchCounterpart,
   inputSourceKey,
   isInputSourceDeviceName,
+  keepsScratchLaneDown,
   normalizeInputSourceDeviceName,
   releasesScratchHold,
   type InputSource,
@@ -56,6 +57,15 @@ describe('single-source BSS policy (#1181)', () => {
     expect(releasesScratchHold(undefined, shift)).toBe(true);
     expect(releasesScratchHold(shift, undefined)).toBe(true);
   });
+});
+
+test('a scratch lane stays down while another source holds it, but for the rulesets keyed by source', () => {
+  const other = new Set([inputSourceKey(ctrl)]);
+  expect(keepsScratchLaneDown(false, true, other)).toBe(true);
+  expect(keepsScratchLaneDown(false, true, new Set())).toBe(false);
+  // LR2 lets a key go on the release of any input bound to it.
+  expect(keepsScratchLaneDown(false, false, other)).toBe(false);
+  expect(keepsScratchLaneDown(true, true, other)).toBe(false);
 });
 
 describe('device names', () => {

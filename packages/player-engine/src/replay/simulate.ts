@@ -60,6 +60,7 @@ import {
   hasScratchCounterpart,
   inputSourceKey,
   isSameInputSource,
+  keepsScratchLaneDown,
   releasesScratchHold,
   type InputSource,
 } from '../core/input-source.ts';
@@ -1130,6 +1131,7 @@ class ReplaySimulation {
     for (const lane of lanes) {
       lane.downTokens.delete(this.inputKey(input));
       this.setHCNGaining(lane, input.timeUs);
+      if (keepsScratchLaneDown(this.config.scratchHoldsBySource, lane.scratch, lane.downTokens)) continue;
       if (lane.hold !== undefined) {
         this.releaseLongNote(input, lane, lane.hold);
       } else if (this.waits.holdsLane([lane])) {

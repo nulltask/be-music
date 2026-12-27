@@ -142,6 +142,84 @@ describe('createWebInputRuntime', () => {
     });
   });
 
+  test.each([
+    { back: 'up', before: -3, after: 3 },
+    { back: 'down', before: 3, after: -3 },
+  ])('a turntable turned back $back presses that direction before it lets the other go', ({ back, before, after }) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    let tick = 128;
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [
+        {
+          id: '1ccf-8048-Controller',
+          index: 0,
+          mapping: '',
+          buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+          axes: [tick / 127.5 - 1, 0],
+        },
+      ],
+    });
+    const inputSignals = createPlayerInputSignalBus();
+    const runtime = createWebInputRuntime({
+      inputSignals,
+      inputTokenToChannels: new Map([['shift-left', ['16']]]),
+      target: makeMockTarget().target,
+    });
+    try {
+      runtime.start();
+      tick += before;
+      vi.advanceTimersByTime(4);
+      inputSignals.drainCommands();
+      tick += after;
+      vi.advanceTimersByTime(4);
+      const other = back === 'up' ? 'down' : 'up';
+      // The lane is held through the reversal: at no point is neither direction down.
+      expect(inputSignals.drainCommands()).toMatchObject([
+        { kind: 'lane-input', source: { direction: back } },
+        { kind: 'kitty-state', pressTokens: ['shift-left'], source: { direction: back } },
+        { kind: 'kitty-state', releaseTokens: ['shift-left'], source: { direction: other } },
+      ]);
+    } finally {
+      runtime.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  test('lets both scratch triggers go when they come up in one sample', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    let held = true;
+    vi.stubGlobal('navigator', {
+      getGamepads: () => [
+        {
+          index: 0,
+          mapping: 'standard',
+          buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held && (i === 6 || i === 7), value: 0 })),
+        },
+      ],
+    });
+    const inputSignals = createPlayerInputSignalBus();
+    const runtime = createWebInputRuntime({
+      inputSignals,
+      inputTokenToChannels: new Map([['shift-left', ['16']]]),
+      target: makeMockTarget().target,
+    });
+    try {
+      runtime.start();
+      inputSignals.drainCommands();
+      held = false;
+      vi.advanceTimersByTime(4);
+      expect(inputSignals.drainCommands()).toMatchObject([
+        { kind: 'kitty-state', releaseTokens: ['shift-left'], source: { direction: 'up' } },
+        { kind: 'kitty-state', releaseTokens: ['shift-left'], source: { direction: 'down' } },
+      ]);
+    } finally {
+      runtime.stop();
+      vi.useRealTimers();
+    }
+  });
+
   test('uses sequential lane buttons for a USB INFINITAS-compatible controller', () => {
     const buttons = Array.from({ length: 16 }, (_, index) => ({
       pressed: index === 6,
