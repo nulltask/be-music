@@ -71,6 +71,12 @@ test('AC PRACTICE sets only the range and the gauge (#933)', () => {
   });
 });
 
+test('plugout PRACTICE sets the TOTAL but no JUDGERANK, which its rules do not read', () => {
+  const selection = resolvePracticeSelection({ ...OPTIONS, practiceGauge: 'EX-HARD' }, 'plugout', RANGE);
+  expect(selection.total).toBe(OPTIONS.practiceTotal);
+  expect(selection).not.toHaveProperty('judgeRank');
+});
+
 test('no range plays the whole chart, and a 0 JUDGERANK or TOTAL keeps the chart’s', () => {
   expect(resolvePracticeSelection(DEFAULT_PLAY_OPTIONS, 'lr2')).toEqual({
     startMs: 0,
