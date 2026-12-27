@@ -327,9 +327,9 @@ export type CourseSubmissionPreparation =
  * checked like a single play's, and the chart of each stage the server rebuilds itself: every stage the run never
  * reached (the server checks the notes they count as BP), and every stage of a NONSTOP run (the server stitches them
  * again; a NONSTOP run sends no documents). Each such chart must hash to the chart fingerprint the log names for its
- * stage. Runs the server would refuse outright (auto play, an aborted stage, a stage chart without its fingerprint) are
- * skipped here (`checkCourseReplayEligibility`); a run the Scoreboard stores without ranking (another tempo, an
- * unreleased course) is sent.
+ * stage. Runs the server would refuse outright (auto play, a stage chart without its fingerprint) are skipped here
+ * (`checkCourseReplayEligibility`); a run the Scoreboard stores without ranking (another tempo, an unreleased course) is
+ * sent.
  */
 export function prepareCourseScoreboardSubmission(
   courseReplay: BeMusicCourseReplay,

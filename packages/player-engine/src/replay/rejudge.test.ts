@@ -248,6 +248,24 @@ describe('rejudgeCourseReplay', () => {
       if (beatoraja.status === 'simulated') expect(beatoraja.result.stagesPlayed).toBe(1);
     });
 
+    test('a run that ends earlier here than where LR2 failed it is complete, whatever the stages after it did', () => {
+      // LR2 went on past the stage given up and failed the next one; a class gauge ends the run at the first.
+      const failed = makeReplay(
+        { course: { kind: 'expert' }, gauge: 'DEATH', judgeRuleset: 'lr2', endOnFailure: true },
+        FAILED_EARLY.inputs,
+      );
+      const givenUp = givenUpStage({ judgeRuleset: 'lr2', gauge: 'DEATH' });
+      for (const stages of [
+        [givenUp, failed],
+        [givenUp, failed, undefined],
+      ]) {
+        const course = courseOf(stages, NOTES_LOG);
+        expect(simulateCourseReplay(course, { ruleset: 'lr2' }).stagesPlayed).toBe(2);
+        const beatoraja = rejudgeCourseReplay(course, { ruleset: 'beatoraja' });
+        expect(beatoraja).toMatchObject({ status: 'simulated', result: { stagesPlayed: 1, lamp: 'FAILED' } });
+      }
+    });
+
     test("LR2's course gauge keeps its rule under another ruleset's judging, and the course it goes on in is FAILED", () => {
       const play = { judgeRuleset: 'beatoraja' as const, gauge: 'lr2:GROOVE' as const };
       const course = courseOf([givenUpStage(play), fullStage(play)], NOTES_LOG);

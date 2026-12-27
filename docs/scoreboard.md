@@ -232,11 +232,13 @@ with its own rankings per ruleset, and never as single-chart plays.
   pedals and `#4K` / `#6K` / `#8K` keyboards hashes such a chart differently, so its run is refused with
   `stage-chart-fingerprint-mismatch` when one is an unreached stage or a NONSTOP stage; updating the client is enough.
 - **Failed and abandoned runs.** A run that failed a stage is stored and ranked like a failed play: its unreached
-  stages' notes count as BP. A run given up with ESC counts as a failed run too, as LR2 records it: its last played
-  stage may carry `play.aborted`, the run fails whatever its gauge, and the rest of that stage and the unreached
-  stages count as BP. Under a ruleset whose course would have gone on to the next stage
-  after the one given up, the result is stored as `truncated` instead. An ESC abort on any earlier stage is still refused
-  as `aborted`.
+  stages' notes count as BP. A run with a stage given up with ESC (`play.aborted`) is a failed run too, as LR2 records
+  it, whatever its gauge: the rest of that stage and the unreached stages count as BP. LR2's course gauge goes on to the
+  next stage while it holds, so the stage given up may be any stage of the run. Each ruleset re-judges the run by its own
+  rule: where its course ends on the stage given up, the result counts the stages up to there; where it would have gone
+  on past the last stage played, the result is stored as `truncated` instead. A stage played after one that ended the
+  run under the ruleset it was played with is refused as `course-carry-in-mismatch`, and a run that stopped early
+  though its last stage played neither failed nor was given up is refused as `aborted`.
 - **Runs at another tempo are not ranked.** A course may be played at another tempo, as a single chart may, and the
   run is then stored unranked as `tempo` (any stage; for a NONSTOP run, its stitched play), like a single play at
   another tempo: it moves no course best and stays out of the course rankings and every list.
@@ -286,7 +288,7 @@ sequenceDiagram
     participant R as R2
 
     C->>A: POST /api/v0/course-scores (gzip)<br/>course replay + documents per played stage<br/>+ unreached stage charts
-    A->>A: checkCourseReplayEligibility<br/>(auto, aborted, fingerprints, one run)
+    A->>A: checkCourseReplayEligibility<br/>(auto, fingerprints, one run)
     A->>D: submission id already stored?
     loop each played stage
         A->>A: play document hashes to playFingerprint (L3)<br/>and matches chart.chartPlayOptions

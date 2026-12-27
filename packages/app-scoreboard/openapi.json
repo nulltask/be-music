@@ -2865,7 +2865,6 @@
                         "invalid-replay",
                         "auto-play",
                         "two-player",
-                        "aborted",
                         "missing-fingerprint",
                         "not-a-course-run",
                         "play-document-not-a-document",
@@ -2884,7 +2883,8 @@
                         "nonstop-chart-mismatch",
                         "nonstop-stage-mismatch",
                         "course-constraint-mismatch",
-                        "course-carry-in-mismatch"
+                        "course-carry-in-mismatch",
+                        "aborted"
                       ],
                       "type": "string",
                       "description": "Error code."

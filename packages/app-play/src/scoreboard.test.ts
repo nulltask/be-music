@@ -502,7 +502,7 @@ describe('course submissions', () => {
 
   test('describeSkippedCourseSubmission names why a run was not sent', () => {
     expect(describeSkippedCourseSubmission('auto-play')).toMatch(/auto play is not sent/);
-    expect(describeSkippedCourseSubmission('aborted')).toMatch(/given up/);
+    expect(describeSkippedCourseSubmission('two-player')).toMatch(/no single-player ranking/);
     expect(describeSkippedCourseSubmission('not-a-course-run')).toMatch(/one run/);
     expect(describeSkippedCourseSubmission('missing-fingerprint')).toMatch(/no fingerprint/);
     expect(describeSkippedCourseSubmission('fingerprint-mismatch')).toMatch(/does not match/);
