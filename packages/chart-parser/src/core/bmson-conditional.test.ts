@@ -202,6 +202,7 @@ test('branches share timing resources without merging their events at equal puls
   expect(values('SC', all.bms.scroll, 1)).toEqual([3]);
 });
 
+// The long limit: coverage on CI takes several times as long over this many objects as a plain local run.
 test('branches of more objects than a call takes arguments are all kept', () => {
   const count = 130_000;
   const notes = Array.from({ length: count }, (_, y) => ({ x: 1, y, l: 0, c: false }));
@@ -215,4 +216,4 @@ test('branches of more objects than a call takes arguments are all kept', () => 
   );
   const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
   expect(all.events.filter((event) => event.conditional?.branch === 0)).toHaveLength(count);
-});
+}, 30_000);
