@@ -1,6 +1,6 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveChartAudioAsset, resolveChartImageAsset } from './collection.ts';
+import { resolveChartAsset, resolveChartAudioAsset, resolveChartImageAsset } from './collection.ts';
 import { createNonstopAssets, NONSTOP_CHART_PATH } from './nonstop.ts';
 import type { BrowserAssetSource } from './types.ts';
 
@@ -37,6 +37,16 @@ describe('createNonstopAssets', () => {
     expect(resolveChartAudioAsset(stitched, NONSTOP_CHART_PATH, 's1/Song B/snare.wav')).toBe(
       second.files.get('Song B/snare.wav'),
     );
+  });
+
+  test('files a stage’s SoundFont for the stitched chart', () => {
+    const font = bytes(9);
+    const { source: stitched, assetPath } = createNonstopAssets([
+      { chart: createEmptyJSON('bms'), source: source('a', { 'Song/own.sf2': font }), chartPath: 'Song/a.bmd' },
+    ]);
+    const path = assetPath(0, 'soundfont', 'own.sf2');
+    expect(resolveChartAsset(stitched, NONSTOP_CHART_PATH, path)).toBe(font);
+    expect(resolveChartAsset(stitched, NONSTOP_CHART_PATH, assetPath(0, 'soundfont', 'gone.sf2'))).toBeUndefined();
   });
 
   test('looks the declared files up ahead of the stitch, yielding between slices, and files only what is asked for', async () => {

@@ -344,7 +344,7 @@ A curve joins its points with straight lines; it holds the first value before th
 - One `#WAVxx` slot with a gate is a different sound for each length its gate lasts, so Be-Music renders it once for each. A slot with curves and no gate is rendered once for each BPM it is played at.
 - A later object of a slot cuts the sound of an earlier one only when both gates last as long: the slot and the gate's length make one voice. Objects of one slot whose gates last different times sound together. A sound without a gate cuts per slot, as a sample does.
 - The browser's Tempo option: **Pitch follows tempo (LR2)** plays a rendered sound faster or slower, as it plays a sample. **Keep pitch** renders it at the changed tempo instead of stretching it. **[I]**
-- A NONSTOP FIT stage keeps the chart's own BPM for the render. **[I]**
+- A stage of a NONSTOP course plays the sounds it plays alone, with its own `#SOUNDFONT` or the default font. FIT changes a stage's tempo as the Tempo option does: with **Pitch follows tempo (LR2)** the sound is rendered at the chart's own BPM and played faster or slower, and with **Keep pitch** it is rendered at the changed tempo. **[I]**
 
 ### SoundFont
 
