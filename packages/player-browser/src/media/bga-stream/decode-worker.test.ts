@@ -13,9 +13,19 @@ import { i420FrameBytes } from './y4m.ts';
 // Runs the stock ffmpeg.wasm core in Node: the ESM build only knows worker scopes, so it gets a `self.location`.
 const coreDir = resolve(dirname(dirname(dirname(createRequire(import.meta.url).resolve('@ffmpeg/core')))), 'dist/esm');
 const fixture = readFileSync(new URL('./__fixtures__/vfr-66x50.wmv', import.meta.url));
-let wasmModule: WebAssembly.Module;
-const scope = globalThis as { self?: unknown; location?: unknown; FileReaderSync?: unknown };
-const saved = { self: scope.self, location: scope.location, FileReaderSync: scope.FileReaderSync };
+const wasmURL = pathToFileURL(resolve(coreDir, 'ffmpeg-core.wasm')).href;
+const scope = globalThis as {
+  self?: unknown;
+  location?: unknown;
+  FileReaderSync?: unknown;
+  WorkerGlobalScope?: unknown;
+};
+const saved = {
+  self: scope.self,
+  location: scope.location,
+  FileReaderSync: scope.FileReaderSync,
+  WorkerGlobalScope: scope.WorkerGlobalScope,
+};
 
 /**
  * A blob whose bytes a test can read synchronously: WORKERFS reads its source through `FileReaderSync`, which only
@@ -42,21 +52,23 @@ function testBlob(bytes: Uint8Array): TestBlob & Blob {
   return new TestBlob(Uint8Array.from(bytes)) as TestBlob & Blob;
 }
 
-beforeAll(async () => {
+beforeAll(() => {
   scope.self = globalThis;
+  // The core mounts WORKERFS only where it finds this global.
+  scope.WorkerGlobalScope = class {};
   scope.location = { href: pathToFileURL(`${coreDir}/`).href };
   scope.FileReaderSync = class {
     public readAsArrayBuffer(blob: TestBlob): ArrayBuffer {
       return blob.read();
     }
   };
-  wasmModule = await WebAssembly.compile(readFileSync(resolve(coreDir, 'ffmpeg-core.wasm')));
-}, 60_000);
+});
 
 afterAll(() => {
   scope.self = saved.self;
   scope.location = saved.location;
   scope.FileReaderSync = saved.FileReaderSync;
+  scope.WorkerGlobalScope = saved.WorkerGlobalScope;
 });
 
 async function runDecode(
@@ -84,7 +96,7 @@ async function runDecode(
   const start: BGADecodeStartMessage = {
     type: 'start',
     coreURL: pathToFileURL(resolve(coreDir, 'ffmpeg-core.js')).href,
-    wasmModule,
+    wasmURL,
     input,
     inputName: 'bga-input.wmv',
     mode,
@@ -113,7 +125,7 @@ describe('runBGAVideoDecodeWorker', () => {
   it('streams constant-rate y4m frames to the frame port, keeping a variable-rate source in time', async () => {
     const { posted, frames, maxInFlight } = await runDecode('raw');
     expect(maxInFlight).toBe(MAX_FRAMES_IN_FLIGHT + 1);
-    expect(posted.at(-1)).toEqual({ type: 'done', frames: 14 });
+    expect(posted.at(-1)).toEqual({ type: 'done', frames: 15 });
     expect(frames[0]).toEqual({
       type: 'header',
       width: 66,
@@ -122,9 +134,9 @@ describe('runBGAVideoDecodeWorker', () => {
       frameRateDenominator: 1,
     });
     const data = frames.filter((frame) => frame.type === 'frame');
-    // 0.0–0.4 s and 1.0–1.4 s at 10 fps with the half-second gap held by repeats; the `fps` filter rounds the last
-    // frame (which has no duration) away. Passed through as-is, it would be 10.
-    expect(data).toHaveLength(14);
+    // 0.0–0.4 s and 1.0–1.4 s at 10 fps with the half-second gap held by repeats: 1.5 s, the last frame included.
+    // Passed through as-is, it would be 10.
+    expect(data).toHaveLength(15);
     for (const frame of data) expect(frame.data.byteLength).toBe(i420FrameBytes(66, 50));
     expect(frames.at(-1)).toEqual({ type: 'end' });
   }, 60_000);
@@ -157,7 +169,7 @@ describe('runBGAVideoDecodeWorker', () => {
       data: {
         type: 'start',
         coreURL: pathToFileURL(resolve(coreDir, 'ffmpeg-core.js')).href,
-        wasmModule,
+        wasmURL,
         input: testBlob(new Uint8Array(64)),
         inputName: 'bga-input.wmv',
         mode: 'h264',

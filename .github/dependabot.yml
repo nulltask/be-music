@@ -9,6 +9,8 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
+    # The default of 5 holds back the rest of a week's updates until the open pull requests are merged.
+    open-pull-requests-limit: 10
     groups:
       # `vite-plus` and the `vite` -> `@voidzero-dev/vite-plus-core` alias must move in lockstep. Dependabot does not
       # bump the alias, so .github/workflows/dependabot-npm.yml runs `vp migrate` on the PR to align it.
@@ -21,6 +23,10 @@ updates:
         patterns:
           - 'better-auth'
           - '@better-auth/*'
+      # The ffmpeg.wasm packages are released together, and `@ffmpeg/ffmpeg` expects the `@ffmpeg/core` of its version.
+      ffmpeg:
+        patterns:
+          - '@ffmpeg/*'
     ignore:
       - dependency-name: '@types/node'
         update-types:
