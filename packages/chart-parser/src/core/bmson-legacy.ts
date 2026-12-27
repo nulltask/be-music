@@ -5,8 +5,8 @@ interface LegacyBmsonDocument {
   info?: Record<string, unknown> & { initBPM?: unknown };
   lines?: unknown;
   soundChannel?: unknown;
-  bpmNotes?: Array<{ y?: unknown; v?: unknown }>;
-  stopNotes?: Array<{ y?: unknown; v?: unknown }>;
+  bpmNotes?: Array<{ y?: unknown; v?: unknown } | null>;
+  stopNotes?: Array<{ y?: unknown; v?: unknown } | null>;
 }
 
 const LEGACY_RESOLUTION = 240;
@@ -36,7 +36,9 @@ export function isLegacyBmsonDocument(document: unknown): boolean {
 export function convertLegacyBmsonDocument(document: BmsonDocument): BmsonDocument {
   const legacy = document as LegacyBmsonDocument;
   const { initBPM, ...info } = legacy.info ?? {};
-  const events = (entries: LegacyBmsonDocument['bpmNotes']) => (Array.isArray(entries) ? entries : []);
+  // A `null` entry is skipped, as the 1.0.0 reader skips one in `bpm_events` and `stop_events`.
+  const events = (entries: LegacyBmsonDocument['bpmNotes']) =>
+    Array.isArray(entries) ? entries.filter((entry) => entry !== null) : [];
   return {
     version: '1.0.0',
     info: { ...info, ...(initBPM !== undefined ? { init_bpm: initBPM } : {}), resolution: LEGACY_RESOLUTION },
