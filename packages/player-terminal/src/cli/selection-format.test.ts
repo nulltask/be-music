@@ -7,6 +7,7 @@ import {
   formatRankLabel,
   formatSelectionColumnHeader,
   formatSelectionEntryLabel,
+  padDisplayWidth,
   truncateForDisplay,
   type SelectionDisplayEntry,
 } from './selection-format.ts';
@@ -95,6 +96,12 @@ describe('selection-format', () => {
     expect(formatPlayLevelLabel('  ANOTHER  ')).toBe('ANOTHER');
     expect(formatPlayLevelLabel(0)).toBe('?');
     expect(formatPlayLevelLabel(12.5)).toBe('12.5');
+  });
+
+  test('padDisplayWidth fills terminal columns, not characters', () => {
+    expect(padDisplayWidth('桜 a', 8)).toBe('桜 a    ');
+    expect(padDisplayWidth('桜', 4, 'right')).toBe('  桜');
+    expect(padDisplayWidth('桜の花', 4)).toBe('桜の花');
   });
 
   test('truncateForDisplay respects full-width, marks, and narrow limits', () => {

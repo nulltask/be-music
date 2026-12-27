@@ -134,6 +134,7 @@ The engine converts that timestamp back to the playback clock so a key press tha
 
 The TUI displays song metadata, mode, BPM/SCROLL/STOP status, progress, current measure, judgment window, high-speed, score counters, FAST/SLOW, lane body, judge/combo state, input labels, groove gauge, BGA, and optional audio debug lines.
 The default target refresh rate is `60fps`; `--tui-fps <value>` accepts any positive value.
+The play and result screens show `SCORE` out of the maximum of the judge ruleset in use. A ruleset whose [score](./player-judgment.md#score) is the EX-SCORE shows only that.
 
 The UI worker receives compact frame patches instead of full frame payloads whenever possible.
 It also tracks terminal resize events, pause state, high-speed changes, judge/combo updates, and deferred UI command flushing.
@@ -152,6 +153,7 @@ Video codecs are handled by the bundled LibAV decoder, including H.264, HEVC and
 Kitty graphics is enabled by default on capable terminals.
 Use `--no-kitty-graphics` to force ANSI rendering.
 Video BGA decodes progressively by default; `--no-video-bga-streaming` restores the older full-predecode behavior.
+A play lasts until its last BGA cue at least, but does not wait for a video still running at the end, as in the browser player.
 
 ## Loading screen
 

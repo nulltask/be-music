@@ -276,6 +276,7 @@ function createWorkerTUI(): PlayerTUI {
     visibleNotesLimit: initData.tuiVisibleNotesLimit,
     noteHeight: initData.tuiNoteHeight,
     judgeWindowMs: initData.judgeWindowMs,
+    judgeRuleset: initData.judgeRuleset,
     showLaneChannels: initData.showLaneChannels,
     randomPatternSummary: initData.randomPatternSummary,
     bpmTimeline,

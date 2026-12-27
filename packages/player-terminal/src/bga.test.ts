@@ -734,7 +734,7 @@ describe('player bga', () => {
     }
   });
 
-  test('player bga: tracks gameplay playback end through the last BGA video cue duration', async () => {
+  test('player bga: a video that outlasts the chart does not keep the play going', async () => {
     const baseDir = await mkdtemp(join(tmpdir(), 'be-music-bga-video-size-'));
     try {
       await writeFile(join(baseDir, 'movie.mp4'), '');
@@ -750,7 +750,7 @@ describe('player bga', () => {
         height: 20,
       });
 
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
     } finally {
       await rm(baseDir, { recursive: true, force: true });
     }
@@ -832,7 +832,7 @@ describe('player bga', () => {
       expect(readyState).toBe('ready');
 
       const renderer = await rendererPromise;
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
       expect(parseANSIPixels(renderer?.getANSILines(1.1) ?? [])[10]?.[20]).toEqual({ r: 255, g: 0, b: 0 });
       expect(decodeVideoFramesStreamMock.mock.calls.length - initialDecodeCallCount).toBe(1);
 
@@ -902,7 +902,7 @@ describe('player bga', () => {
       const renderer = await rendererPromise;
 
       expect(decodeVideoFramesStreamMock.mock.calls.length - initialDecodeCallCount).toBe(1);
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
       expect(parseANSIPixels(renderer?.getANSILines(2.1) ?? [])[10]?.[20]).toEqual({ r: 0, g: 255, b: 0 });
     } finally {
       releaseRemainingFrames?.();

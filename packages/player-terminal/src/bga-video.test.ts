@@ -24,6 +24,17 @@ test.each([
   expect(frames[0]!.rgba[2]).toBeLessThan(10);
 });
 
+test('reads the length an MP4 states', async () => {
+  const lengths: unknown[] = [];
+  const decoded = await decodeVideoFramesStreamDirect(
+    resolve(import.meta.dirname, '../../../test/fixtures/bga-hevc.mp4'),
+    () => undefined,
+    undefined,
+    { onReady: (info) => lengths.push(info.durationSeconds) },
+  );
+  expect([...lengths, decoded?.durationSeconds]).toEqual([2, 2]);
+});
+
 // 20 frames at 25 fps, the first half red and the rest blue, with B-frames: bare MPEG streams time few of their frames
 // or none, and an MPEG file or AVI only some.
 test.each([

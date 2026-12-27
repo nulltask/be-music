@@ -33,7 +33,7 @@ See the [Terminal player implementation notes](../../docs/player-tui.md) and the
 - HIGH-SPEED (`0.5` ~ `10.0`, `0.5` increments)
 - TUI refresh rate setting (`--tui-fps`, default `60`)
 - Judgment: `PERFECT` / `GREAT` / `GOOD` / `BAD` / `POOR` (with `FAST` / `SLOW` tally)
-- 200,000 points SCORE and That-Which-Must-Not-Be-Named compliant EX-SCORE (see [Score and judgment](../player-engine/README.md#score-and-judgment))
+- [EX-SCORE and SCORE](../../docs/player-judgment.md#score) as the judge ruleset defines them
 - Show invisible notes (`--show-invisible-notes`)
 - Exclusive handling of FREE ZONE (`17` / `27`) (see [FREE ZONE](../player-engine/README.md#free-zone-17--27))
 - BGA image drawing (`BMP` / `PNG` / `JPEG`) and video drawing (`mpeg1video` / `h264` / `mjpeg`)

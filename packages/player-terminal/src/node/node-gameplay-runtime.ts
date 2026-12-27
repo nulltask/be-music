@@ -229,6 +229,7 @@ async function handleUIInit(
       tuiVisibleNotesLimit: message.runtime.tuiVisibleNotesLimit,
       tuiNoteHeight: message.runtime.tuiNoteHeight,
       judgeWindowMs: message.runtime.judgeWindowMs,
+      judgeRuleset: message.runtime.judgeRuleset,
       highSpeed: message.runtime.highSpeed,
       imageResizeAlgorithm: message.runtime.imageResizeAlgorithm,
       showLaneChannels: message.runtime.showLaneChannels,

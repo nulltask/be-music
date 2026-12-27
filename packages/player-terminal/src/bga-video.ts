@@ -36,6 +36,7 @@ interface LibAVStream {
   codec_id: number;
   time_base_num: number;
   time_base_den: number;
+  /** In seconds, unlike a packet's. */
   duration: number;
 }
 
@@ -411,15 +412,12 @@ function resolveTimeScale(stream: LibAVStream): number {
   return numerator / denominator;
 }
 
+/** The length the container states. An MPEG file states none: libav then estimates it from the bitrate, often far off. */
 function resolveStreamDurationSeconds(stream: LibAVStream): number | undefined {
   if (typeof stream.duration !== 'number' || !Number.isFinite(stream.duration) || stream.duration <= 0) {
     return undefined;
   }
-  const seconds = stream.duration * resolveTimeScale(stream);
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return undefined;
-  }
-  return seconds;
+  return stream.duration;
 }
 
 /** How long a frame of these packets lasts, or `undefined` when none of them says. */

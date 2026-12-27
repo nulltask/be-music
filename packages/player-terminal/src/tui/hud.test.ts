@@ -79,6 +79,11 @@ describe('number readouts', () => {
     expect(formatNotesProgress(createSummary({ total: 10, perfect: 3, great: 2, bad: 1 }))).toBe('6/10');
     expect(formatNotesProgress(createSummary({ total: 2, perfect: 3 }))).toBe('2/2');
   });
+
+  test('formatNotesProgress counts no mine hit, which LR2 adds to POOR without judging a note', () => {
+    expect(formatNotesProgress(createSummary({ total: 10, perfect: 3, poor: 4, minePoor: 3 }))).toBe('4/10');
+    expect(formatNotesProgress(createSummary({ total: 10, poor: 2, minePoor: 2, emptyPoor: 5 }))).toBe('0/10');
+  });
 });
 
 describe('chart labels', () => {
