@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -287,6 +288,35 @@ describe('editor', () => {
       expect(bmsonParsed.sourceFormat).toBe('bmson');
       expect((await readFile(bmsPath, 'utf8')).length).toBeGreaterThan(0);
       expect((await readFile(bmsonPath, 'utf8')).length).toBeGreaterThan(0);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('editor: an export names what the written file loses, from the API and on the command line', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-export-losses-'));
+    try {
+      const json = createEmptyJSON('json');
+      json.metadata.comment = 'Only BMS has this';
+      const [jsonPath, bmsPath, bmsonPath] = ['in.json', 'out.bms', 'out.bmson'].map((name) => resolve(tempDir, name));
+      const reported: string[] = [];
+      const onDiagnostic = ({ code, message }: { code: string; message: string }) =>
+        void reported.push(`${code}: ${message}`);
+      await exportChart(bmsPath!, json, { onDiagnostic });
+      expect(reported).toEqual([]);
+      await exportChart(bmsonPath!, json, { onDiagnostic });
+      expect(reported).toEqual([expect.stringMatching(/^metadata: #COMMENT: bmson cannot hold this/u)]);
+
+      await saveJSONFile(jsonPath!, json);
+      const run = (cli: string, ...args: string[]) =>
+        spawnSync(process.execPath, ['--conditions=source', resolve(import.meta.dirname, cli), ...args], {
+          encoding: 'utf8',
+        });
+      const warning = `Warning (${reported[0]!.replace(': ', '): ')}\n`;
+      const editor = run('cli.ts', 'export', jsonPath!, bmsonPath!);
+      expect([editor.status, editor.stderr]).toEqual([0, warning]);
+      const writer = run('../../chart-writer/src/cli.ts', jsonPath!, bmsonPath!, '--format', 'bmson');
+      expect([writer.status, writer.stderr]).toEqual([0, warning]);
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }

@@ -20,3 +20,5 @@ pnpm run editor export chart.json chart.bms
 ```
 
 `set-meta` takes a BMS header name without the `#`, for a bmson chart too: it sets the `info` field the header stands for (`playlevel` is `level`, `bpm` is `init_bpm`). A header whose lines add up, such as `#STP` or `#WAVCMD`, gets one more line.
+
+`export` prints what the written file cannot hold as the chart has it to standard error, and `exportChart` passes it to `onDiagnostic`. [Reported losses](../../docs/format-compat.md#41-reported-losses) lists the codes.

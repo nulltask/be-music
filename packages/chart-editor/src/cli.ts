@@ -47,7 +47,9 @@ async function main(): Promise<void> {
       const inputJSONPath = resolveCLIPath(inputJSON);
       const outputChartPath = resolveCLIPath(outputChart);
       const json = await loadJSONFile(inputJSONPath);
-      await exportChart(outputChartPath, json);
+      await exportChart(outputChartPath, json, {
+        onDiagnostic: ({ code, message }) => void process.stderr.write(`Warning (${code}): ${message}\n`),
+      });
       process.stdout.write(`Exported chart: ${outputChartPath}\n`);
       return;
     }

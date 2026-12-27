@@ -15,7 +15,7 @@ import {
   type BmsonInfoExtensions,
 } from '@be-music/chart-source';
 import { applyBMSHeader, parseChart, parseChartFile } from '@be-music/chart-parser';
-import { stringifyBmson, stringifyBMS } from '@be-music/chart-writer';
+import { stringifyBmson, stringifyBMS, type ChartExportDiagnosticHandler } from '@be-music/chart-writer';
 
 export async function importChart(inputPath: string): Promise<BeMusicJSON> {
   return parseChartFile(resolve(inputPath));
@@ -31,10 +31,22 @@ export async function saveJSONFile(filePath: string, json: BeMusicJSON): Promise
   await writeFile(resolve(filePath), `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
 }
 
-export async function exportChart(filePath: string, json: BeMusicJSON): Promise<void> {
+export interface ExportChartOptions {
+  /** Receives what the written file does not hold as the chart does. */
+  onDiagnostic?: ChartExportDiagnosticHandler;
+}
+
+export async function exportChart(
+  filePath: string,
+  json: BeMusicJSON,
+  { onDiagnostic }: ExportChartOptions = {},
+): Promise<void> {
   const outputPath = resolve(filePath);
   const extension = extname(outputPath).toLowerCase();
-  const content = extension === '.bmson' ? stringifyBmson(json) : stringifyBMS(json, { charset: 'UTF-8' });
+  const content =
+    extension === '.bmson'
+      ? stringifyBmson(json, { onDiagnostic })
+      : stringifyBMS(json, { charset: 'UTF-8', onDiagnostic });
   await writeFile(outputPath, content, 'utf8');
 }
 
