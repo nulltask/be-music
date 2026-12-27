@@ -303,7 +303,7 @@ for (const setup of FAMILIES) {
 test.describe('select bars on the beatoraja family', () => {
   const beatoraja = FAMILIES.find((family) => family.family === 'beatoraja')!;
 
-  test('takes the focused bar on a click, and moves the cursor onto another clicked bar', async ({ player }) => {
+  test('opens the focused bar on a click, and starts the chart of another clicked bar', async ({ player }) => {
     await beatoraja.open(player);
     // The drop opened its folder: back out to the root, where the folder bar is.
     let state = await player.state();
@@ -326,14 +326,10 @@ test.describe('select bars on the beatoraja family', () => {
       10_000,
     );
     expect(state.cursor?.bar?.title).toBe('Fixture 5KEY');
-    // The bar below it takes the cursor, without starting the chart.
+    // The bar below it starts its own chart, not the focused one.
     await click(BEATORAJA_BAR_BELOW);
-    state = await player.waitFor(
-      (current) => current.cursor?.bar?.title === 'Fixture A',
-      'the cursor to move onto the clicked bar',
-      10_000,
-    );
-    expect(state.scene.kind).toBe('select');
+    state = await player.waitFor((current) => current.scene.kind === 'play', 'the clicked bar to start', 20_000);
+    expect(state.play?.title).toBe('Fixture A');
   });
 });
 
