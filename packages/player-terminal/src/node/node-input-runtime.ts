@@ -7,6 +7,7 @@ import {
   type PlayerInputSignalBus,
 } from '@be-music/player-engine/signals';
 import { beginSharedRawInputCapture, type RawInputCapture } from '../raw-input-capture.ts';
+import { createShiftLetterKeys } from './shift-letter-keys.ts';
 
 export interface NodeInputRuntimeOptions {
   mode: 'auto' | 'manual';
@@ -101,6 +102,8 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     mappedTokenCount: options.inputTokenToChannels.size,
   });
 
+  const withShiftLetterKeys = createShiftLetterKeys(options.inputTokenToChannels);
+
   const emitManualInput = (inputEvent: InputTokenEvent, source: 'keypress' | 'data', pressedAt: number): void => {
     const isStatefulProtocol = inputEvent.protocol !== 'legacy';
     const acceptedRawLegacyFallback =
@@ -129,7 +132,10 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     }
 
     // Only now is the event known to be one of its own: the copy of a press from the other listener is not a repeat.
-    const { tokens: pressTokens, repeatTokens, releaseTokens } = win32KeyRepeatResolver.resolve(inputEvent);
+    const resolvedEvent = win32KeyRepeatResolver.resolve(inputEvent);
+    const pressTokens = withShiftLetterKeys(resolvedEvent.tokens);
+    const repeatTokens = withShiftLetterKeys(resolvedEvent.repeatTokens);
+    const releaseTokens = withShiftLetterKeys(resolvedEvent.releaseTokens);
 
     if (source === 'data' && (isStatefulProtocol || acceptedRawLegacyFallback)) {
       suppressKeypressUntilMs = Date.now() + 36;

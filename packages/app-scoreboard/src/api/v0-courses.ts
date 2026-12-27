@@ -46,7 +46,6 @@ const COURSE_REJECTIONS = [
   'invalid-replay',
   'auto-play',
   'two-player',
-  'aborted',
   'missing-fingerprint',
   'not-a-course-run',
   'play-document-not-a-document',
@@ -66,6 +65,7 @@ const COURSE_REJECTIONS = [
   'nonstop-stage-mismatch',
   'course-constraint-mismatch',
   'course-carry-in-mismatch',
+  'aborted',
 ] as const;
 
 /**

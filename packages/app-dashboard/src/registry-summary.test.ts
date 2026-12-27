@@ -37,10 +37,11 @@ describe('registrySummaryItems', () => {
       ['Packages', 1, 'https://registry.be-music.app/packages'],
       ['Courses', 0, 'https://registry.be-music.app/courses'],
       ['Difficulty tables', 1, 'https://registry.be-music.app/tables'],
-      ['Following', 4, 'https://play.be-music.app/'],
+      ['In your library', 4, 'https://play.be-music.app/'],
       ['Updated this week', 2, 'https://play.be-music.app/'],
     ]);
     expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS)[0]!.label).toBe('編集中の下書き');
     expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS)[3]!.label).toBe('パッケージ');
+    expect(registrySummaryItems(SUMMARY, 'ja', ORIGINS).map((item) => item.label)).toContain('ライブラリに追加済み');
   });
 });

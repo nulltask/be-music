@@ -555,7 +555,7 @@ export const outbox = sqliteTable(
   ],
 );
 
-export const REPORT_CATEGORIES = ['rights', 'abuse', 'malware', 'broken', 'other'] as const;
+export const REPORT_CATEGORIES = ['rights', 'abuse', 'impersonation', 'malware', 'broken', 'other'] as const;
 export const REPORT_STATUSES = ['open', 'resolved', 'dismissed'] as const;
 
 /** A report about a Release; the reporter's text lives in R2 under `evidence_key`, never in D1 (section 10). */

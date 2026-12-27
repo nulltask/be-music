@@ -76,7 +76,7 @@ const TEXT = {
     courses: 'Courses',
     tables: 'Difficulty tables',
     openReports: 'Open reports',
-    subscriptions: 'Following',
+    subscriptions: 'In your library',
     updated: 'Updated this week',
   },
   ja: {
@@ -91,7 +91,7 @@ const TEXT = {
     courses: 'コース',
     tables: '難易度表',
     openReports: '未対応の報告',
-    subscriptions: 'フォロー中',
+    subscriptions: 'ライブラリに追加済み',
     updated: '今週の更新',
   },
 } as const;
@@ -104,7 +104,7 @@ export interface RegistrySummaryItem {
   attention: boolean;
 }
 
-/** The card's figures, each linking to the Registry page (or the player, for what is followed) with the details. */
+/** The card's figures, each linking to the Registry page (or the player, for what is in the library) with the details. */
 export function registrySummaryItems(
   summary: RegistrySummary,
   locale: Locale,

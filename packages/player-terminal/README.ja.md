@@ -168,7 +168,8 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 - プレイ開始時に kitty keyboard protocol へ自動オプトインします。
 - 対応端末では左 Shift / 右 Shift の押下・離上を個別に処理します。
 - 非対応端末では従来入力へフォールバックします。
-- 従来入力では `Shift`、`Ctrl`、`Option` を単独で押しても検出できないので、スクラッチを操作するキーがありません。`--auto-scratch` を使ってください。
+- 従来入力では `Shift`、`Ctrl`、`Option` を単独で押しても検出できません。そのため、どの端末でも `a` で `LShift` のスクラッチを、`l` で `RShift` のスクラッチを操作できます。
+- `24 KEY SP` と `48 KEY DP` では、この 2 文字を鍵盤のレーンに使います。従来入力では、ホイールの下方向を操作するキーがありません。
 
 ## BGA 実装
 

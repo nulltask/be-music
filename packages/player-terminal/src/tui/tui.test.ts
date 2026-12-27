@@ -11,8 +11,18 @@ function stripANSI(value: string): string {
 const PLAY_PROGRESS_HEAD_MARKER = '\u001b[38;2;255;186;54m┃\u001b[0m';
 const PLAY_PROGRESS_GROOVE_MARKER = '\u001b[38;2;18;18;18m┃\u001b[0m';
 
+interface TestNote {
+  channel: string;
+  beat: number;
+  seconds: number;
+  endBeat?: number;
+  judged?: boolean;
+  visibleUntilBeat?: number;
+  freeZone?: true;
+}
+
 function renderOutputRaw(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   options: {
     chartText?: string;
     chartOptions?: ChartOptionState;
@@ -77,8 +87,8 @@ function renderOutputRaw(
         score: 0,
       },
       notes: notes.map((note) => ({
-        ...note,
         judged: false,
+        ...note,
       })),
       landmineNotes: options.landmineNotes?.map((note) => ({
         ...note,
@@ -100,7 +110,7 @@ function renderOutputRaw(
 }
 
 function renderOutput(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   options: {
     chartText?: string;
     chartOptions?: ChartOptionState;
@@ -123,7 +133,7 @@ function renderOutput(
 }
 
 function renderRowsContaining(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   fragment: string,
   currentBeat = 0,
   options: {
@@ -372,6 +382,48 @@ describe('player-terminal', () => {
     });
 
     expect(bodyRows).toHaveLength(0);
+  });
+
+  /** The grid's judge row with its colours: the judge line is made of the same blocks as a note. */
+  const judgeRow = (notes: TestNote[], currentBeat: number, options: Parameters<typeof renderOutputRaw>[1] = {}) =>
+    renderOutputRaw(notes, { totalSeconds: 100, ...options, currentBeat })
+      .filter((line) => isLeftProgressRailLineRaw(line))
+      .at(-1);
+
+  test('holds a note past its beat on the judge line until it is judged', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5 };
+    const reached = judgeRow([note], 1);
+    expect(reached).not.toBe(judgeRow([], 1));
+
+    expect(judgeRow([note], 1.5)).toBe(reached);
+    // However far past: a late window lasts many beats at a fast tempo.
+    expect(judgeRow([note], 41.5)).toBe(reached);
+    // The miss takes it off, and one judged early goes at its beat.
+    expect(judgeRow([{ ...note, judged: true }], 1.5)).toBe(judgeRow([], 1.5));
+  });
+
+  test('holds the head of a long note not yet judged on the judge line, past its end too', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5, endBeat: 2 };
+    const reached = judgeRow([note], 1);
+    expect(judgeRow([note], 1.25)).toBe(reached);
+    expect(judgeRow([note], 2.5)).toBe(reached);
+    expect(judgeRow([{ ...note, judged: true, visibleUntilBeat: 2 }], 2.5)).toBe(judgeRow([], 2.5));
+  });
+
+  test('takes a note off at its beat, judged or not, in a chart with #SCROLL or #SPEED', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5 };
+    const changing = [{ beat: 2, speed: 2 }];
+    for (const timeline of [{ scrollTimeline: changing }, { speedTimeline: changing }]) {
+      expect(judgeRow([note], 1, timeline)).not.toBe(judgeRow([], 1, timeline));
+      expect(judgeRow([note], 1.5, timeline)).toBe(judgeRow([], 1.5, timeline));
+    }
+  });
+
+  test('takes a FREE ZONE off at its end: nothing judges it', () => {
+    const lanes = [{ channel: '16', key: 'a', isScratch: true }];
+    const zone = { channel: '17', beat: 1, seconds: 0.5, endBeat: 2, freeZone: true as const };
+    expect(judgeRow([zone], 1.5, { lanes })).not.toBe(judgeRow([], 1.5, { lanes }));
+    expect(judgeRow([zone], 2.5, { lanes })).toBe(judgeRow([], 2.5, { lanes }));
   });
 
   test('renders play progress indicator on the left side of a single playfield', () => {

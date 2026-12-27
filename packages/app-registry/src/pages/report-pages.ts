@@ -21,6 +21,7 @@ const TEXT = {
     categories: {
       rights: 'It infringes my rights, or those of someone I represent',
       abuse: 'Abusive or illegal content',
+      impersonation: 'It pretends to come from someone else',
       malware: 'Malware or a harmful file',
       broken: 'It does not load or play',
       other: 'Something else',
@@ -40,6 +41,7 @@ const TEXT = {
     categories: {
       rights: '自分（または代理する人）の権利を侵害している',
       abuse: '攻撃的な内容、違法な内容',
+      impersonation: '他人になりすまして公開している',
       malware: 'マルウェアや有害なファイル',
       broken: '読み込めない、プレイできない',
       other: 'その他',

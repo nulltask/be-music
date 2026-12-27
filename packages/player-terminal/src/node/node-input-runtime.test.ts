@@ -9,25 +9,27 @@ const manualInputState = vi.hoisted(() => ({
         tokens:
           chunk === 'z'
             ? ['z']
-            : chunk === ' '
-              ? ['space']
-              : chunk === 'ALT_Z' || (key?.meta && key.name === 'z')
-                ? ['alt+z']
-                : key?.meta && key.name === 'comma'
-                  ? ['alt+,']
-                  : chunk === 'KITTY'
-                    ? ['z']
-                    : chunk === 'WIN32'
+            : chunk === 'a'
+              ? ['a']
+              : chunk === ' '
+                ? ['space']
+                : chunk === 'ALT_Z' || (key?.meta && key.name === 'z')
+                  ? ['alt+z']
+                  : key?.meta && key.name === 'comma'
+                    ? ['alt+,']
+                    : chunk === 'KITTY'
                       ? ['z']
-                      : chunk === '\u001b[16;42;0;1;16;1_'
-                        ? ['shift-left', 'shift']
-                        : key?.sequence === '\u001b' || key?.name === 'escape'
-                          ? ['escape']
-                          : key?.sequence === '\u0003' || key?.ctrl
-                            ? ['ctrl+c']
-                            : key?.name === 'r' && key?.shift
-                              ? ['shift+r']
-                              : [],
+                      : chunk === 'WIN32'
+                        ? ['z']
+                        : chunk === '\u001b[16;42;0;1;16;1_'
+                          ? ['shift-left', 'shift']
+                          : key?.sequence === '\u001b' || key?.name === 'escape'
+                            ? ['escape']
+                            : key?.sequence === '\u0003' || key?.ctrl
+                              ? ['ctrl+c']
+                              : key?.name === 'r' && key?.shift
+                                ? ['shift+r']
+                                : [],
         repeatTokens: chunk === 'KITTY' || chunk === 'WIN32' ? ['x'] : [],
         releaseTokens:
           chunk === 'KITTY' || chunk === 'WIN32'
@@ -156,6 +158,24 @@ describe('node input runtime', () => {
     expect(stdin.setRawMode).toHaveBeenLastCalledWith(false);
     expect(manualInputState.stopStatefulKeyboardProtocol).toHaveBeenCalledTimes(1);
     platformSpy.mockRestore();
+  });
+
+  test('a plays the left Shift lane, which conventional input cannot report', () => {
+    const inputSignals = createPlayerInputSignalBus();
+    const press = (inputTokenToChannels: Map<string, string[]>) => {
+      const runtime = createNodeInputRuntime({ mode: 'manual', inputSignals, inputTokenToChannels });
+      runtime.start();
+      process.stdin.emit('keypress', 'a', { name: 'a', sequence: 'a', ctrl: false, meta: false, shift: false });
+      runtime.stop();
+      return inputSignals.drainCommands();
+    };
+
+    expect(press(new Map([['shift-left', ['16']]]))).toEqual([
+      { kind: 'lane-input', tokens: ['shift-left'], pressedAt: expect.any(Number) },
+    ]);
+    expect(press(new Map([['z', ['11']]]))).toEqual([
+      { kind: 'lane-input', tokens: ['a'], pressedAt: expect.any(Number) },
+    ]);
   });
 
   test('manual mode resets raw mode before restarting capture on Windows', () => {

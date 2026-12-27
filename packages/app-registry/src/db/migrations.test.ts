@@ -296,6 +296,64 @@ describe('0018_visibility_private', () => {
   });
 });
 
+describe('0022_report_impersonation', () => {
+  test('lets a report name impersonation, keeping the reports filed before', async () => {
+    const mf = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: true,
+        script: 'export default {}',
+        compatibilityDate: '2026-10-01',
+        d1Databases: ['DB'],
+      }),
+    );
+    try {
+      const db = (await mf.getD1Database('DB')) as unknown as D1Database;
+      const files = (await readdir(MIGRATIONS_DIR)).filter((name) => name.endsWith('.sql')).sort();
+      for (const file of files.filter((name) => name < '0022')) await applyMigration(db, file);
+      const file = (id: string, category: string) =>
+        db
+          .prepare(
+            `insert into reports (id, release_id, reporter_sub, category, status, evidence_key, created_at)
+             values (?, 'release', 'sub-ann', ?, 'open', 'reports/x.json', 5)`,
+          )
+          .bind(id, category);
+      await db.batch(
+        [
+          `insert into publishers (id, kind, slug, display_name, created_at, updated_at)
+             values ('p-artist', 'artist', 'alice', 'Alice', 1, 1)`,
+          `insert into tracks (id, publisher_id, title, artist, search_text, created_at)
+             values ('t', 'p-artist', 'Title', 'Alice', 'title', 1)`,
+          `insert into distributions (id, track_id, publisher_id, created_at) values ('d', 't', 'p-artist', 1)`,
+          `insert into drafts (id, publisher_id, distribution_id, created_by_account_sub, created_at, updated_at)
+             values ('draft', 'p-artist', 'd', 'sub-alice', 1, 1)`,
+          `insert into releases (id, distribution_id, draft_id, revision, manifest_key, manifest_digest, visibility,
+               rights_json, published_at)
+             values ('release', 'd', 'draft', 1, 'manifest', 'digest', 'public', '{}', 1)`,
+        ].map((statement) => db.prepare(statement)),
+      );
+      await file('old', 'rights').run();
+      await expect(file('early', 'impersonation').run()).rejects.toThrow();
+      const before = await db.prepare('select * from reports').all();
+
+      await applyMigration(db, '0022_report_impersonation.sql');
+
+      expect((await db.prepare('select * from reports').all()).results).toEqual(before.results);
+      await file('new', 'impersonation').run();
+      await expect(file('bad', 'spam').run()).rejects.toThrow();
+      await expect(db.prepare(`update reports set status = 'lost'`).run()).rejects.toThrow();
+      expect((await db.prepare('pragma foreign_key_check').all()).results).toEqual([]);
+      const indexes = await db
+        .prepare(
+          `select name from sqlite_master where tbl_name = 'reports' and type = 'index' and name like 'reports_%' order by name`,
+        )
+        .all<{ name: string }>();
+      expect(indexes.results.map((row) => row.name)).toEqual(['reports_release_idx', 'reports_status_idx']);
+    } finally {
+      await mf.dispose();
+    }
+  });
+});
+
 test('resumes from a restored legacy subscription snapshot and compares all account targets through 0021', async () => {
   const mf = new Miniflare(
     convertV4MiniflareOptions({
