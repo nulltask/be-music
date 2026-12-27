@@ -23,9 +23,10 @@ The models and the rules behind them are described in [Scene models](../../docs/
   (`BrowseState`), changed by commands (`reduceBrowse`) that report what happened for the screen's sounds and
   animations; the list derived from it (`browseEntries`); and its snapshot (`captureBrowse` / `restoreBrowse`), which
   every select screen keeps across a play.
-- **Play options**: what the player picks before a play (`PlayOptions`), its defaults, each option's choices,
-  validation of values set from untyped input (`resolvePlayOptionValue`, `resolvePlayOptions`), cycling
-  (`cyclePlayOptionValue`), and the hi-speed range (`snapHiSpeed`, `stepPlayerHiSpeed`, `HiSpeedTransition`).
+- **Play options**: what the player picks before a play (`PlayOptions`), its defaults, each option's choices and role
+  (`PLAY_OPTION_ROLES`: whether it shapes what is played, how it is judged or only what is drawn), validation of
+  values set from untyped input (`resolvePlayOptionValue`, `resolvePlayOptions`), cycling (`cyclePlayOptionValue`),
+  and the hi-speed range (`snapHiSpeed`, `stepPlayerHiSpeed`, `HiSpeedTransition`).
 - **Play state**: the running gauge and EX score with their graphs, the combo (and a course stage's course combo),
   the timed judgments with early / late counts, the hi-speed under HS-FIX and the lane covers with LIFT and HIDDEN, as
   one immutable state fed by the engine's frames and judgments (`PlayState`, `reducePlayState`), and the view in the

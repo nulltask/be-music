@@ -7,7 +7,7 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
-import type { ChartExportDiagnosticHandler } from './bga-export.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 /**
  * How BMS holds the notes of a chart that share a lane and time. A BMS lane has one object at a position and one long note

@@ -1,4 +1,4 @@
-import type { ChartExportDiagnosticHandler } from './bga-export.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 export interface BMSStringifyOptions {
   eol?: '\n' | '\r\n';

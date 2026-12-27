@@ -290,18 +290,29 @@ function unpackEarlyLate(value: unknown): RecordEarlyLate | undefined {
   return { PERFECT: count(0), GREAT: count(1), GOOD: count(2), BAD: count(3), POOR: count(4) };
 }
 
-/** The whole counts of a record, each kept as it is. */
-const COUNT_FIELDS = [
-  'exScore',
-  'maxCombo',
-  'missCount',
-  'playCount',
-  'clearCount',
-  'failCount',
-  'score',
-  'lastPlayedAtMs',
-  'lr2ClearOptions',
-] as const satisfies readonly (keyof BestRecord)[];
+function readCount(value: unknown): number | undefined {
+  return isStoredCount(value) ? value : undefined;
+}
+
+/**
+ * How each field of a stored record but its lamp is read; `undefined` leaves a malformed one out. A field added to
+ * {@link BestRecord} does not compile until it has an entry, so no record loses it when the page is loaded again.
+ */
+const RECORD_FIELDS: {
+  readonly [Field in keyof Omit<Required<BestRecord>, 'lamp'>]: (value: unknown) => BestRecord[Field];
+} = {
+  exScore: readCount,
+  maxCombo: readCount,
+  missCount: readCount,
+  playCount: readCount,
+  clearCount: readCount,
+  failCount: readCount,
+  score: readCount,
+  lastPlayedAtMs: readCount,
+  lr2ClearOptions: readCount,
+  judgments: unpackJudgments,
+  earlyLate: unpackEarlyLate,
+};
 
 /**
  * Parses stored records, keyed by {@link rulesetRecordKey}. Entries whose lamp is unknown (or whose key names no judge
@@ -327,14 +338,10 @@ export function parseChartBestRecords(raw: string | null | undefined): Map<strin
     if (!isClearLamp(lamp)) continue;
     const record: BestRecord = { lamp };
     const fields = entry as Record<string, unknown>;
-    for (const field of COUNT_FIELDS) {
-      const value = fields[field];
-      if (isStoredCount(value)) record[field] = value;
+    for (const [field, read] of Object.entries(RECORD_FIELDS)) {
+      const value = read(fields[field]);
+      if (value !== undefined) Object.assign(record, { [field]: value });
     }
-    const judgments = unpackJudgments(fields.judgments);
-    if (judgments !== undefined) record.judgments = judgments;
-    const earlyLate = unpackEarlyLate(fields.earlyLate);
-    if (earlyLate !== undefined) record.earlyLate = earlyLate;
     records.set(key, record);
   }
   return records;

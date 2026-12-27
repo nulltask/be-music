@@ -332,6 +332,28 @@ describe('PlayRoute: what a play puts in force, and when', () => {
     expect(h.deps.sceneSettings.savesScore).toHaveBeenLastCalledWith({ practice: false });
   });
 
+  test.each(['lr2', 'beatoraja', 'dx'] as const)(
+    'plays the arrangement pinned in the Options dialog again under the %s rules, on its own chart only',
+    async (judgeRuleset) => {
+      const recorded = {
+        chart: { notes: [] },
+        play: { ...REPLAY.play, mode: 'manual', judgeRuleset },
+      } as unknown as BeMusicReplay;
+      const pinned = { chart: recorded.chart, play: recorded.play };
+      const settingsOf = async (id: string, ruleset: typeof judgeRuleset) => {
+        const h = await harness();
+        h.deps.playOptions.rememberArrangement('a', recorded);
+        expect(h.deps.playOptions.reusePreviousArrangement(judgeRuleset)).toBeDefined();
+        h.deps.guiState.judgeRuleset = ruleset;
+        return (await playing(h, chartEntry(id))).options.settings;
+      };
+      expect((await settingsOf('a', judgeRuleset)).fixedArrangement).toEqual(pinned);
+      expect(await settingsOf('b', judgeRuleset)).not.toHaveProperty('fixedArrangement');
+      // Under other rules the play still gets it, and refuses it by name rather than drawing a new one unsaid.
+      expect((await settingsOf('a', judgeRuleset === 'lr2' ? 'dx' : 'lr2')).fixedArrangement).toEqual(pinned);
+    },
+  );
+
   test('a play loading behind a decide screen, or one backed out of, puts nothing in force', async () => {
     const h = await afterAPlay();
     const before = inForce(h);

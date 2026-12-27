@@ -27,12 +27,16 @@ import {
 } from '@be-music/shared-utils/core';
 import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES, LRX_LONG_NOTE_TYPE } from './bmson.ts';
 import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual, areObjectsEqual } from './equivalence.ts';
+import { reportLosses } from './losses.ts';
 import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
 import { mergeStopsForBMS, placeNotesForBMS, sourceNoteLength, sourcePulsesPerBeat } from './bms-stacked-objects.ts';
-import { convertBmsonBGAToBMS, type ChartExportDiagnosticHandler } from './bga-export.ts';
+import { convertBmsonBGAToBMS } from './bga-export.ts';
+import { chartTotalForOutput } from './chart-total.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {}): string {
+  const source = json;
   json = applyIntrinsicWAVGainForBMS(json);
   if (resolveGenericBmsonKeyCount(json.bmson.info.modeHint) !== undefined)
     throw new RangeError('Generic bmson layouts cannot be represented by BMS; export bmson or Be-Music JSON.');
@@ -66,6 +70,10 @@ export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {
   pushBMSSectionComment(lines, 'CONTROL FLOW');
   pushControlFlowLines(lines, json);
 
+  if (options.onDiagnostic !== undefined) {
+    const output = parseBMS(lines.join('\n'), { bmd: json.bms.bmd === true });
+    reportLosses({ format: 'BMS', source, output }, options.onDiagnostic);
+  }
   return declareCharset(lines, options.charset).join(eol);
 }
 
@@ -820,7 +828,8 @@ function roundStopsForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnosti
  * - bmson `judge_rank` shares `#DEFEXRANK`'s unit, so it is written as `#DEFEXRANK` (when positive) instead of an
  *   out-of-range `#RANK`.
  * - bmson `total` is a percentage of the player's default TOTAL, which depends on the note count and the player, so it
- *   is not written as an absolute `#TOTAL`; the BMS default applies, which equals bmson's default `100`.
+ *   is not written as an absolute `#TOTAL`; the BMS default applies, which equals bmson's default `100`. An absolute
+ *   one (`totalUnit`) is.
  */
 function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnosticHandler): BeMusicJSON {
   const isBmsonSource = json.sourceFormat === 'bmson';
@@ -936,15 +945,16 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
     if (bms.defExRank === undefined && typeof judgeRank === 'number' && Number.isFinite(judgeRank) && judgeRank > 0) {
       bms.defExRank = judgeRank;
     }
-    const total = json.bmson.info.total ?? json.metadata.total;
-    // bmson's default is 100 % of the player's default TOTAL, which is what a BMS chart without `#TOTAL` gets.
-    if (typeof total === 'number' && Number.isFinite(total) && total !== 100)
-      report?.({
-        code: 'total',
-        message: `bmson total ${total} is a percentage of the player's default TOTAL, which BMS #TOTAL cannot express; no #TOTAL is written and the player's default applies.`,
-      });
     delete metadata.rank;
     delete metadata.total;
+    const total = chartTotalForOutput(json);
+    if (total?.unit === 'absolute') metadata.total = total.value;
+    // bmson's default is 100 % of the player's default TOTAL, which is what a BMS chart without `#TOTAL` gets.
+    else if (total !== undefined && total.value !== 100)
+      report?.({
+        code: 'total',
+        message: `bmson total ${total.value} is a percentage of the player's default TOTAL, which BMS #TOTAL cannot express; no #TOTAL is written and the player's default applies.`,
+      });
   }
   const wav = { ...json.resources.wav };
   if (mineSample && !wav[BMS_MINE_SAMPLE_KEY]) {

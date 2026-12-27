@@ -13,6 +13,8 @@ pnpm run stringify chart.json chart.bms --format bms
 pnpm run stringify chart.json chart.bmson --format bmson
 ```
 
+譜面のとおりに出力できなかったものは、標準エラー出力に表示します。コードから使うときは `stringifyBMS` / `stringifyBmson` に `onDiagnostic` を渡します。コードの一覧は[報告する損失](../../docs/format-compat.ja.md#41-報告する損失)にあります。
+
 ## 対応状況
 
 - 中間表現(JSON) から BMS/bmson を出力

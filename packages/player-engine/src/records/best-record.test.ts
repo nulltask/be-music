@@ -144,6 +144,25 @@ describe('mergeCourseStageRecord', () => {
     });
   });
 
+  it('does not leave the early and late hits of the beaten play with the judgments of the better one', () => {
+    const hits = { early: 1, late: 2 };
+    const previous = {
+      lamp: 'EASY' as const,
+      exScore: 100,
+      score: 90_000,
+      judgments: { perfect: 40, great: 20, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
+      earlyLate: { PERFECT: hits, GREAT: hits, GOOD: hits, BAD: hits, POOR: hits },
+    };
+    const judgments = { perfect: 60, great: 0, good: 0, bad: 1, poor: 0, emptyPoor: 0 };
+    // The result of the beatoraja family counts no early and late hits.
+    const stage = { lamp: 'HARD' as const, exScore: 120, maxCombo: 40, missCount: 1, judgments };
+    const record = mergeCourseStageRecord(previous, stage);
+    expect(record.judgments).toEqual(judgments);
+    expect(record).not.toHaveProperty('earlyLate');
+    expect(record).not.toHaveProperty('score');
+    expect(mergeCourseStageRecord(previous, { ...stage, exScore: 100 })).toMatchObject(previous);
+  });
+
   it('starts a chart never played alone at NO PLAY without a play count', () => {
     expect(mergeCourseStageRecord(undefined, { lamp: 'NORMAL', exScore: 30, maxCombo: 12, missCount: 4 })).toEqual({
       lamp: 'NO_PLAY',

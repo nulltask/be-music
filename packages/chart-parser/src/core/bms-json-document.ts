@@ -772,20 +772,12 @@ function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLi
   const channel = normalizeChannel(raw.channel);
 
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  const normalizedEvents = sortAndNormalizeEvents(rawEvents as Array<BeMusicEvent | Record<string, unknown>>, base)
-    .filter(
-      (event) =>
-        event.measure === measure &&
-        normalizeChannel(event.channel) === channel &&
-        normalizeObjectKey(event.value, base) !== '00',
-    )
-    .map((event) => {
-      // Optional fields are assigned, not spread, to keep the hidden classes of parsed events.
-      const copy: BeMusicEvent = { measure, channel, position: event.position, value: event.value };
-      if (event.bmsLineOrder !== undefined) copy.bmsLineOrder = event.bmsLineOrder;
-      if (event.bmson) copy.bmson = event.bmson;
-      return copy;
-    });
+  const normalizedEvents = sortAndNormalizeEvents(
+    rawEvents as Array<BeMusicEvent | Record<string, unknown>>,
+    base,
+  ).filter(
+    (event) => event.measure === measure && event.channel === channel && normalizeObjectKey(event.value, base) !== '00',
+  );
 
   const measureLength =
     typeof raw.measureLength === 'number' && Number.isFinite(raw.measureLength) && raw.measureLength > 0

@@ -23,6 +23,19 @@ const OPTION_FLAG_FIELDS: ReadonlyArray<readonly [field: string, word: OptionWor
   ['display_invisible', 'DISPLAYINVISIBLE'],
 ];
 
+/** The unknown fields of `info` and `bga` this module reads as BMS headers. */
+export const BMSON_HEADER_FIELDS: Readonly<Record<'info' | 'bga', readonly string[]>> = {
+  info: [
+    'display_bpm',
+    'difficulty',
+    'comment',
+    'song_sound_mode',
+    'options',
+    ...[...FILE_FIELDS, ...OPTION_FLAG_FIELDS].map(([field]) => field),
+  ],
+  bga: ['poor_mode'],
+};
+
 const DIFFICULTY_NAMES: Readonly<Record<string, number>> = {
   BEGINNER: 1,
   NORMAL: 2,
