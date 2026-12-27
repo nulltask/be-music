@@ -294,6 +294,14 @@ describe('resolveGivenUpPlaySeconds', () => {
     expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true, abortedAtUs: 3_000_000 } })).toBe(3);
   });
 
+  test('counts the time played, not the chart time, of a stage played at another tempo', () => {
+    const replay = { play: { tempo: 0.5, aborted: true, abortedAtUs: 3_000_000 } } as unknown as BeMusicReplay;
+    expect(resolveGivenUpPlaySeconds(replay)).toBe(6);
+    // Up to 2 s at 0.5, then a second at 1.
+    replay.play.tempoChanges = [{ timeUs: 2_000_000, tempo: 1 }];
+    expect(resolveGivenUpPlaySeconds(replay)).toBe(5);
+  });
+
   test('says nothing for a log without notes', () => {
     expect(resolveGivenUpPlaySeconds({})).toBeUndefined();
   });
