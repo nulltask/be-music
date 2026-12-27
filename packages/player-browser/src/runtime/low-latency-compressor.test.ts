@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import { LOW_LATENCY_COMPRESSOR_PROCESSOR, lowLatencyCompressorWorkletSource } from './low-latency-compressor.ts';
 
 interface FakeProcessor {
-  port: { onmessage?: (event: { data: unknown }) => void };
+  port: { onmessage?: (event: { data: unknown }) => void; posted: unknown[]; postMessage(message: unknown): void };
   process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean;
 }
 
@@ -10,7 +10,12 @@ interface FakeProcessor {
 function loadWorklet(): Map<string, new (options: unknown) => FakeProcessor> {
   const registered = new Map<string, new (options: unknown) => FakeProcessor>();
   class AudioWorkletProcessor {
-    port: FakeProcessor['port'] = {};
+    port: FakeProcessor['port'] = {
+      posted: [],
+      postMessage(message) {
+        this.posted.push(message);
+      },
+    };
   }
   const registerProcessor = (name: string, processor: new (options: unknown) => FakeProcessor): void => {
     registered.set(name, processor);
@@ -38,14 +43,16 @@ describe('lowLatencyCompressorWorkletSource', () => {
     expect(output[1]![127]).toBeCloseTo(10 ** (-7.6 / 20), 4);
   });
 
-  it('retunes on a params message and stops after dispose', () => {
+  it('retunes on a params message, stops after dispose and says so', () => {
     const Processor = loadWorklet().get(LOW_LATENCY_COMPRESSOR_PROCESSOR)!;
     const processor = new Processor({ processorOptions: { params: { threshold: 0, ratio: 1, knee: 0 } } });
     processor.port.onmessage?.({ data: { type: 'params', params: { threshold: -20, ratio: 20, attack: 0 } } });
     const output = [new Float32Array(4), new Float32Array(4)];
     processor.process([[new Float32Array(4).fill(1)]], [output]);
     expect(output[0]![3]).toBeLessThan(0.5);
+    expect(processor.port.posted).toEqual([]);
     processor.port.onmessage?.({ data: { type: 'dispose' } });
     expect(processor.process([[]], [output])).toBe(false);
+    expect(processor.port.posted).toEqual([{ type: 'ended' }]);
   });
 });

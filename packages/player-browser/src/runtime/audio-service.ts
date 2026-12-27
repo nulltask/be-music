@@ -50,7 +50,12 @@ import type { BuildAudioBusOptions, CompressorMode } from './audio-bus.ts';
 import { decodeAudioBytes } from './audio-decode.ts';
 import { createChartSampleCache, type ChartSampleCache } from './chart-sample-cache.ts';
 import { masterOutput } from './master-volume.ts';
-import { createPlayAudioGraph, type PlayAudioGraph, type PlayAudioGraphOptions } from './play-audio-graph.ts';
+import {
+  closePlayAudioGraph,
+  createPlayAudioGraph,
+  type PlayAudioGraph,
+  type PlayAudioGraphOptions,
+} from './play-audio-graph.ts';
 
 const log = logger('audio-service');
 
@@ -585,8 +590,7 @@ function closePlayGraph(playGraphs: Set<OpenPlayGraph>, entry: OpenPlayGraph): v
   entry.beforeClose = undefined;
   const finish = (): void => {
     entry.analyzer.dispose();
-    entry.graph.audioBus.dispose();
-    void entry.graph.audioContext.close().catch(() => undefined);
+    closePlayAudioGraph(entry.graph);
   };
   if (beforeClose === undefined) {
     finish();

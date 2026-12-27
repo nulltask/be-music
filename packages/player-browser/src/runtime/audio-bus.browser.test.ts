@@ -41,7 +41,7 @@ test('mode changes keep both inputs connected and the playback fade leaves the r
     expect(recording[3_600]).toBeCloseTo(0.0625, 5);
     expect(playback[3_600]).toBe(0);
   } finally {
-    bus.dispose();
+    void bus.dispose();
     setMasterVolume(volume);
   }
 });
@@ -64,7 +64,7 @@ async function measureKeyBusDelayFrames(mode: 'split' | 'legacy', engine: 'nativ
     const rendered = (await context.startRendering()).getChannelData(0);
     return rendered.findIndex((sample) => Math.abs(sample) > 1e-6) - startFrame;
   } finally {
-    bus.dispose();
+    void bus.dispose();
   }
 }
 
@@ -94,10 +94,32 @@ test('the low-latency engine keeps a steady level close to the native one', asyn
       const tail = rendered.subarray(rendered.length - sampleRate / 10);
       return Math.sqrt(tail.reduce((sum, sample) => sum + sample * sample, 0) / tail.length);
     } finally {
-      bus.dispose();
+      void bus.dispose();
     }
   };
   const native = await levelOf('native');
   const lowLatency = await levelOf('low-latency');
   expect(Math.abs(20 * Math.log10(lowLatency / native))).toBeLessThan(1.5);
+});
+
+test('a disposed bus says when its processors have ended, so its context can close', async () => {
+  // A second of rendering: an AudioContext would need a visitor's gesture to run.
+  const context = new OfflineAudioContext(2, 48_000, 48_000);
+  const bus = buildAudioBus(context as unknown as AudioContext, 'split');
+  await bus.ready;
+  expect(bus.getActiveEngine()).toBe('low-latency');
+  let ended = false;
+  const ending = bus.dispose()?.then(() => {
+    ended = true;
+  });
+  expect(ending).toBeInstanceOf(Promise);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(ended).toBe(false);
+  await context.startRendering();
+  await ending;
+  // The native compressors have nothing to wait for.
+  const native = buildAudioBus(new OfflineAudioContext(2, 128, 48_000) as unknown as AudioContext, 'split', {
+    initialEngine: 'native',
+  });
+  expect(native.dispose()).toBeUndefined();
 });

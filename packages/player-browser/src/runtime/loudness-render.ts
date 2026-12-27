@@ -521,6 +521,6 @@ async function renderLoudnessSegment(
     return rendered;
   } finally {
     void session.dispose();
-    bus.dispose();
+    void bus.dispose();
   }
 }

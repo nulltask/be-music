@@ -320,7 +320,7 @@ describe('buildAudioBus graph topology', () => {
   it('disposes by tearing down every outgoing edge', () => {
     const { context } = createFakeAudioContext();
     const bus = buildAudioBus(context, 'split');
-    bus.dispose();
+    void bus.dispose();
     const keyMixer = bus.keyMixer as unknown as FakeNode;
     const bgmMixer = bus.bgmMixer as unknown as FakeNode;
     expect(keyMixer.outgoing.size).toBe(0);
@@ -924,7 +924,7 @@ describe('buildAudioBus compressor engine', () => {
       type: 'params',
       params: { ...KEY_BUS_COMPRESSOR_PARAMS, threshold: -12 },
     });
-    bus.dispose();
+    void bus.dispose();
     expect(messages.filter((message) => (message as { type: string }).type === 'dispose')).toHaveLength(4);
   });
 });
