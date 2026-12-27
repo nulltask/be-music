@@ -129,6 +129,41 @@ describe('editor', () => {
       expect(written.filter((line) => line.startsWith(`${command} `))).toEqual(lines);
     });
 
+    test.each(['banner', 'volwav', 'LNTYPE', 'player', 'wav01'])(
+      'an empty value takes the BMS header %s out and no other',
+      async (key) => {
+        // An edited chart is laid out anew, with an `#ARTIST` line whether it has one or not.
+        const headersOf = (chart: string) =>
+          chart
+            .split(/\r?\n/)
+            .filter((line) => /^#[A-Z]/.test(line) && line !== '#ARTIST ')
+            .sort();
+        const before = headersOf(await edit(bms, 'bms'));
+        const after = headersOf(await edit(bms, 'bms', key, ''));
+        expect(before.filter((line) => !after.includes(line))).toEqual([
+          expect.stringMatching(new RegExp(`^#${key} `, 'i')),
+        ]);
+        expect(after).toHaveLength(before.length - 1);
+      },
+    );
+
+    test.each([
+      ['banner', 'banner_image'],
+      ['backbmp', 'back_image'],
+      ['stagefile', 'eyecatch_image'],
+      ['preview', 'preview_music'],
+      ['lnmode', 'ln_type'],
+    ])('an empty %s takes %s out of the info of a bmson chart', async (key, field) => {
+      const { [field]: removed, ...rest } = JSON.parse(await edit(bmson, 'bmson')).info;
+      expect(removed).toBeDefined();
+      expect(JSON.parse(await edit(bmson, 'bmson', key, '')).info).toEqual(rest);
+    });
+
+    test('ignores a value the parser would ignore', () => {
+      const json = setMetadata(createEmptyJSON('json'), 'rank', '2');
+      expect(setMetadata(json, 'rank', 'easy')).toEqual(json);
+    });
+
     test('keeps a negative initial BPM that no command touched', async () => {
       expect(await edit(bms, 'bms')).toMatch(/^#BPM -150$/m);
     });
