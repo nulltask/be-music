@@ -5,6 +5,7 @@ import {
   findPlayModeLane,
   getPlayModeLayouts,
   resolveBmsonModeHintLayout,
+  resolveLaneSide,
   resolvePlayLaneChannels,
   type PlayModeLayoutId,
 } from './index.ts';
@@ -211,5 +212,23 @@ describe('bmson mode_hint lane tables', () => {
     expect(resolveBmsonModeHintLayout('generic-6keys')?.width).toBe(6);
     expect(resolveBmsonModeHintLayout('toString')).toBeUndefined();
     expect(resolveBmsonModeHintLayout(undefined)).toBeUndefined();
+  });
+});
+
+describe('resolveLaneSide', () => {
+  test('agrees with the play-mode table on every lane of every layout', () => {
+    for (const layout of Object.values(PLAY_MODE_LAYOUTS))
+      for (const lane of layout.lanes)
+        expect(resolveLaneSide(lane.channel, layout.variant), `${layout.id} ${lane.channel}`).toBe(lane.side);
+  });
+
+  test('puts every lane of a foot pedal chart on 1P, its pedal on 26 included', () => {
+    expect(['11', '16', '26'].map((channel) => resolveLaneSide(channel, '14', '26'))).toEqual(['1P', '1P', '1P']);
+  });
+
+  test('goes by the bank without a play variant, and answers 1P without a channel', () => {
+    expect(resolveLaneSide('21')).toBe('2P');
+    expect(resolveLaneSide('11')).toBe('1P');
+    expect(resolveLaneSide(undefined, '14')).toBe('1P');
   });
 });

@@ -43,7 +43,12 @@ import {
 } from '../../../skin/beatoraja/render.ts';
 import { resolveInvertedTexture } from '../../../stage/inverted-texture.ts';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
-import { resolveGenericBmsonKeyCount, type TempoReversalPoint, type ChartPlayVariant } from '@be-music/chart-model';
+import {
+  resolveGenericBmsonKeyCount,
+  resolveLaneSide,
+  type TempoReversalPoint,
+  type ChartPlayVariant,
+} from '@be-music/chart-model';
 import {
   advanceDrawCursor,
   GoneDrawObjects,
@@ -811,10 +816,7 @@ export class BeatorajaNoteLayer {
       return rect
         ? [
             {
-              side:
-                this.variant === '9' || this.variant.startsWith('generic-') || !channel.startsWith('2')
-                  ? ('1P' as const)
-                  : ('2P' as const),
+              side: resolveLaneSide(channel, this.variant, this.footPedal?.channel),
               x: rect.x,
               w: rect.w,
               top: rect.y,

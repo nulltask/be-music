@@ -1,3 +1,4 @@
+import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
 import type { BeMusicReplay } from '../replay/format.ts';
 import type { ReplayOptionChange, ReplayOptionState } from '../replay/options.ts';
 import { isCustomJudgeAssist } from '../ruleset/custom-judge.ts';
@@ -48,7 +49,8 @@ export interface AssistFinding {
 
 /** The facts of a play the classification reads: its recorded options and chart. */
 export type AssistReplay = Pick<BeMusicReplay, 'play'> & {
-  chart: Pick<BeMusicReplay['chart'], 'notes' | 'bpmRange'> & Partial<Pick<BeMusicReplay['chart'], 'chartPlayOptions'>>;
+  chart: Pick<BeMusicReplay['chart'], 'notes' | 'bpmRange'> &
+    Partial<Pick<BeMusicReplay['chart'], 'laneMode' | 'chartPlayOptions'>>;
 };
 
 /** beatoraja's lane options that declare LIGHT_ASSIST (0.8.9 `Random`, `LaneShuffleModifier`, `NoteShuffleModifier`). */
@@ -86,9 +88,17 @@ function usedHSFixConstant(play: BeMusicReplay['play']): boolean {
   return optionEverTook(play.options, play.optionChanges, 'hsFix', 'CONSTANT');
 }
 
-/** Whether the chart has a 2P side: a note on a 2P channel (2x, 6x), where the 2P AUTO SCRATCH plays a part. */
-function hasSecondPlayerSide(notes: AssistReplay['chart']['notes']): boolean {
-  return notes.some((note) => note.channel.startsWith('2') || note.channel.startsWith('6'));
+/** The play variant behind each lane mode a replay records. */
+const VARIANT_BY_LANE_MODE = new Map(Object.values(PLAY_MODE_LAYOUTS).map((layout) => [layout.label, layout.variant]));
+
+/**
+ * Whether the chart has a 2P side, where the 2P AUTO SCRATCH plays a part: a note on a lane of that side. 9 KEY, a generic
+ * keyboard and a foot pedal chart have none, though their lanes can be on 2P channels.
+ */
+function hasSecondPlayerSide({ notes, laneMode }: Pick<AssistReplay['chart'], 'notes' | 'laneMode'>): boolean {
+  if (laneMode === 'FOOTPEDAL') return false;
+  const variant = laneMode === undefined ? undefined : VARIANT_BY_LANE_MODE.get(laneMode);
+  return notes.some((note) => resolveLaneSide(note.channel, variant) === '2P');
 }
 
 /** Whether a long-note modifier generated a CN or HCN (beatoraja `LongNoteModifier` marks only those ASSIST). */
@@ -136,7 +146,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   // AUTO SCRATCH: LR2 caps the lamp at EASY (`p1_assist` / `p2_assist`), That-Which-Must-Not-Be-Named lists it as an assist option;
   // beatoraja has no standalone switch, so LR2's rule stands in.
   const autoScratch1P = play.autoScratch1P ?? play.autoScratch;
-  const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart.notes);
+  const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart);
   if (autoScratch1P || autoScratch2P)
     add({ option: 'auto-scratch', source: playedRuleset === 'dx' ? 'dx' : 'lr2', assistClass: 'light' });
 
@@ -176,7 +186,10 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     const secondSide = laneFinding(play.randomLane?.p2, playedRuleset);
     // Without the chart's notes the side is unknown, so the option counts.
     const notes = replay.chart?.notes;
-    if (secondSide !== undefined && (secondSide.source === 'lr2' || notes === undefined || hasSecondPlayerSide(notes)))
+    if (
+      secondSide !== undefined &&
+      (secondSide.source === 'lr2' || notes === undefined || hasSecondPlayerSide(replay.chart))
+    )
       add(secondSide);
   }
 

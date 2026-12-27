@@ -320,6 +320,18 @@ describe('classifyReplayAssists', () => {
   test('counts the 2P AUTO SCRATCH only on a chart with a 2P side', () => {
     expect(classOf({ autoScratch1P: false, autoScratch2P: true })).toBe('none');
     expect(classOf({ autoScratch1P: false, autoScratch2P: true }, { notes: [note('11'), note('26')] })).toBe('light');
+    const doublePlay = { laneMode: '14 KEY DP', notes: [note('11'), note('26')] };
+    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, doublePlay)).toBe('light');
+  });
+
+  test.each([
+    ['9 KEY, whose keys 6..9 are on the 2P bank', '9 KEY (PMS-STD)', ['15', '22', '25']],
+    ['a generic keyboard past 35 keys', '40 KEY GENERIC', ['11', '21']],
+    ['a foot pedal chart with its pedal on 26', 'FOOTPEDAL', ['11', '16', '26']],
+  ])('takes no 2P option for an assist on %s', (_, laneMode, channels) => {
+    const chart = { laneMode, notes: channels.map((channel) => note(channel)) };
+    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, chart)).toBe('none');
+    expect(classOf({ randomLane: { p2: 'H-RANDOM' }, judgeRuleset: 'beatoraja' }, chart)).toBe('none');
   });
 });
 
