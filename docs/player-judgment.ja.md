@@ -300,6 +300,10 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 
 ### 空 POOR
 
+空 POOR は、判定できるノートがなく、ルールセットの miss 窓の中にだけノートがあるときの押下です。ノートを消費せずにゲージを減らし、POOR の表示を出します。
+そのため EX-SCORE には入らず、`summary.poor` ではなく `summary.emptyPoor` に数えます。LR2 の miss 窓は早い側だけ（`{0, 1 s}`）で、ノートの 1 秒前までの押下は空 POOR になり、ノートを過ぎた後の押下はなりません。beatoraja の miss 窓は早い側 500 ms、遅い側 150 ms です。
+コンボが切れるかどうかはルールセットが決めます。beatoraja の 5 鍵と PMS では切れ、LR2、DX Mode、plugout では切れません。
+
 POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、ルールセットが
 `emptyPoorCountsInPoorDisplay` として持ちます。LR2 のカウンタは合算します（OpenLR2 `ApplyJudgeNote` が
 空POOR 分岐でも `playerstat.poor` を加算し、LR2 に独立した統計は無いため）。そのため Web のプレイのセッションは `lr2` では

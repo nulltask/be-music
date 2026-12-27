@@ -200,7 +200,7 @@ the first variant down its fallback list that the theme ships. `pickBeatorajaPla
 and the web player picks through the same list (`pickBeatorajaPlayableSkinVariant`). beatoraja itself never falls back
 across play modes: each mode loads its own configured skin or that mode's built-in default. Its one reuse across modes,
 offering an LR2 7 KEY / 14 KEY skin for 5 KEY / 10 KEY, puts 7 first in the 5 KEY list and 14 first in the 10 KEY one.
-The other lists try the That-Which-Must-Not-Be-Named and POPN variants before the keyboard ones for an That-Which-Must-Not-Be-Named or POPN chart, and the other keyboard
+The other lists try the That-Which-Must-Not-Be-Named and POPN variants before the keyboard ones for a That-Which-Must-Not-Be-Named or POPN chart, and the other keyboard
 variant first for a keyboard chart.
 
 ## Scene mapping
@@ -688,7 +688,8 @@ The parser is intentionally permissive:
 - Unknown skin types are surfaced as `'other'` and don't trigger an error.
 - JSON trailing commas (`,]`/`,}`) are stripped before parsing.
 - Lua tables that mix integer and string keys are returned as records (string-keyed objects); the array-vs-record
-  decision uses the strict "all keys are 1..N integers and `#t == N`" rule.
+  decision uses the strict "all keys are 1..N integers and `#t == N`" rule. Where beatoraja
+  reads a list, `loadBeatorajaSkin()` then turns the values of such a record into one.
 - Conditional groups (`if`/`value(s)`) without `value` or `values` are dropped silently (they're no-ops in the
   reference theme).
 
