@@ -426,6 +426,27 @@ describe('PlayOptionsService', () => {
     expect(service.current.hiSpeed).toBe(2);
   });
 
+  test("mirrors a change into the Options dialog's state, whoever makes it, and nothing else of it", () => {
+    const state: GUIPlayOptions = { ...gui, hsFix: 'MAXBPM', random1P: 'MIRROR', hiSpeed: 2 };
+    const service = new PlayOptionsService(playOptionsFromGUI(state), state);
+    // Set in the dialog, and not handed over yet.
+    state.scoreGraph = true;
+    service.update({ floatingHiSpeed: true, hsFix: 'OFF', gauge1P: 'EASY', hiSpeed: 4 });
+    expect(state).toEqual({
+      ...gui,
+      random1P: 'MIRROR',
+      scoreGraph: true,
+      floatingHiSpeed: true,
+      hsFix: 'OFF',
+      gauge: 'EASY',
+      // Whoever changes the hi-speed also remembers it (`PlayRoute.rememberHiSpeed`).
+      hiSpeed: 2,
+    });
+    // A value the option does not take goes back to the default on both sides.
+    service.update({ hsFix: 'NONE' as PlayOptions['hsFix'] });
+    expect(state.hsFix).toBe(service.current.hsFix);
+  });
+
   test('hands out copies, so a reader cannot change the options in force', () => {
     const service = new PlayOptionsService();
     const read = service.current;

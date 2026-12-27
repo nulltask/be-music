@@ -235,9 +235,6 @@ function buildLaneArrangementRows(this: OptionsDialog): void {
     .addButton({ title: 'New arrangement' })
     .on('click', () => {
       this.deps.clearArrangement?.();
-      // The menu's seeds too, which the saved settings keep.
-      this.guiState.randomSeed1P = '-1';
-      this.guiState.randomSeed2P = '-1';
       this.setPlayOptions({ randomSeed1P: '-1', randomSeed2P: '-1' });
       this.refreshPlayOptionControllers();
       this.setStatus('A new arrangement will be drawn for the next play.');
@@ -884,10 +881,6 @@ function buildHiSpeedRows(this: OptionsDialog): void {
     this.place('normalHiSpeed')
       .addBinding(normal, 'enabled', { label: 'Normal HI-SPEED (AC 32 measured)' })
       .on('change', ({ value }) => {
-        if (value) {
-          state.classicHiSpeed = false;
-          state.hsFix = 'OFF';
-        }
         this.setPlayOptions({
           normalHiSpeedLevel: state.normalHiSpeedLevel,
           ...(value ? { classicHiSpeed: false, hsFix: 'OFF' } : {}),
@@ -930,11 +923,7 @@ function buildHiSpeedRows(this: OptionsDialog): void {
       .addBinding(this.guiState, 'classicHiSpeed', { label: 'CLASSIC HI-SPEED' })
       .on('change', ({ value }) => {
         this.setPlayOptions({ classicHiSpeed: value, ...(value ? { hsFix: 'OFF', normalHiSpeedLevel: 0 } : {}) });
-        if (value) {
-          this.guiState.hsFix = 'OFF';
-          this.guiState.normalHiSpeedLevel = 0;
-          this.deps.rememberHiSpeed(snapClassicHiSpeed(this.guiState.hiSpeed)!, 'menu');
-        }
+        if (value) this.deps.rememberHiSpeed(snapClassicHiSpeed(this.guiState.hiSpeed)!, 'menu');
         this.refreshRulesetChoices();
         this.refreshPlayOptionControllers();
       }),
