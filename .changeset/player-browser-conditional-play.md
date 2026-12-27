@@ -4,7 +4,7 @@
 
 The play scene plays KaleidBeat `#CONDITIONAL` branches: it draws the notes of the branches in play only, takes `LAMP` from the new `conditionalLamp` option, and a replay plays back the branches and `LAMP` it recorded. A replay's ghost shows the branches that replay took, with each long note ending where those branches put it, on the second playfield too.
 
-Preload conditional BGA assets and refresh the beat, scroll, speed and BGA timelines on branch changes and seeks.
+Preload conditional BGA assets, the key-bound images (`#SWBGA`) of every branch included, and refresh the beat, scroll, speed and BGA timelines on branch changes and seeks.
 
 Keep notes, bar lines and BPM and STOP guides in sync when a branch changes the tempo or scroll rate on a beatoraja skin.
 
@@ -16,4 +16,4 @@ Measure the play's length, its audio tail and the wait before the result by the 
 
 Play back and retry a replay whose branches moved its notes, and keep drawing a long note that a branch lengthened on a chart with `#SCROLL` or `#SPEED`.
 
-Keep the BGA area when only a branch brings a BGA, leave out the invisible notes of a branch not in play, and place the ghost beside the playfield by the notes in play.
+Keep the BGA area when only a branch brings a BGA or a key-bound one, leave out the invisible notes of a branch not in play, and place the ghost beside the playfield by the notes in play.

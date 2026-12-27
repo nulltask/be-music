@@ -48,7 +48,6 @@ import {
   advanceDrawCursor,
   GoneDrawObjects,
   isDrawnAtTime,
-  isDrawnUntilJudged,
   isPastDrawWindow,
   resolveDrawBottom,
   resolveDrawY,
@@ -259,8 +258,6 @@ export interface BeatorajaNoteLayerOptions {
   timelineBeats?: ArrayLike<number>;
   /** True when autoplay plays every lane: under LR2's rules a note then goes once its beat has passed, judged or not. */
   autoplay?: boolean;
-  /** The chart's LR2 negative-BPM reversal, if any: past it the lane scrolls back without redrawing what went. */
-  reversal?: TempoReversalPoint;
   /** The `OFFSET_*` ids the skin's `notes` destination lists, which move and size every note. */
   offsetIds?: readonly number[];
 }
@@ -335,7 +332,6 @@ export class BeatorajaNoteLayer {
   private readonly autoplay: boolean;
   /** Set at each update: whether a judged tap note is drawn as processed. */
   private markProcessedNotes = false;
-  private readonly reversal?: TempoReversalPoint;
   /** Notes gone under LR2's rules, so the mirrored scroll past a negative-BPM reversal does not redraw them. */
   private readonly goneDrawObjects = new GoneDrawObjects();
   /**
@@ -395,7 +391,6 @@ export class BeatorajaNoteLayer {
     this.scrollMapper = options.scrollMapper;
     this.timelineBeats = options.timelineBeats;
     this.autoplay = options.autoplay === true;
-    this.reversal = options.reversal;
     this.offsetIds = options.offsetIds ?? [];
     // Inspection markers behind bodies, then caps / taps in front. See field doc for rationale.
     this.container.addChild(this.invisibleLayer);
@@ -485,7 +480,7 @@ export class BeatorajaNoteLayer {
     });
     const scrolling = drawWindow.rules === 'beatoraja';
     const drawBottom = resolveDrawBottom(drawWindow, judgementY);
-    if (this.reversal !== undefined) this.goneDrawObjects.sync(frame.currentSeconds);
+    this.goneDrawObjects.sync(frame.currentSeconds);
     let usedG = 0;
     let usedS = 0;
     let usedT = 0;
@@ -541,13 +536,7 @@ export class BeatorajaNoteLayer {
       // a note hit early keeps scrolling down to the line. The engine flags `note.judged` at the long-note head
       // (`markScorableJudged`), so a long note in particular must not go then: the player sees the sustain glow /
       // `lnactive` frame while holding the key.
-      if (
-        this.reversal === undefined
-          ? !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note))
-          : this.goneDrawObjects.isGone(drawWindow, note, this.autoplay || isZoneColumn(note))
-      ) {
-        continue;
-      }
+      if (this.isGone(drawWindow, note)) continue;
       // A FREE ZONE column draws on its side's scratch lane.
       const drawChannel =
         this.footPedal?.channel === note.channel ? note.channel : resolveNoteDrawChannel(note.channel, this.variant);
@@ -755,16 +744,21 @@ export class BeatorajaNoteLayer {
     return { g, s };
   }
 
+  /** Whether LR2's rules no longer draw `note`. */
+  private isGone(drawWindow: NoteDrawWindow, note: PlayerUIFrameNote): boolean {
+    return this.goneDrawObjects.isGone(drawWindow, note, this.autoplay || isZoneColumn(note));
+  }
+
   /**
-   * Under LR2's drawing rules without a negative-BPM reversal, moves {@link drawCursor} past the notes gone by this
-   * frame and returns where the walk starts; 0 otherwise, as before.
+   * Under LR2's drawing rules, moves {@link drawCursor} past the notes gone by this frame and returns where the walk
+   * starts; 0 otherwise.
    */
   private advanceLR2DrawCursor(
     frame: BeatorajaNoteClock,
     drawWindow: NoteDrawWindow,
     notes: readonly PlayerUIFrameNote[],
   ): number {
-    if (drawWindow.rules !== 'lr2' || this.reversal !== undefined) {
+    if (drawWindow.rules !== 'lr2') {
       this.drawCursor = undefined;
       return 0;
     }
@@ -772,11 +766,7 @@ export class BeatorajaNoteLayer {
     if (!cursor || cursor.notes !== notes || frame.currentSeconds < cursor.seconds) {
       cursor = { notes, seconds: frame.currentSeconds, index: 0 };
     }
-    cursor.index = advanceDrawCursor(
-      notes,
-      cursor.index,
-      (note) => !isDrawnUntilJudged(drawWindow, note, this.autoplay || isZoneColumn(note)),
-    );
+    cursor.index = advanceDrawCursor(notes, cursor.index, (note) => this.isGone(drawWindow, note));
     cursor.seconds = frame.currentSeconds;
     this.drawCursor = cursor;
     return cursor.index;
