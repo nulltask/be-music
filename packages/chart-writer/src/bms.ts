@@ -9,7 +9,6 @@ import {
 } from '@be-music/chart-model';
 import { EXTENSION_HEADER_COMMANDS, END_OBJECT_HEADER_COMMANDS, parseBMS } from '@be-music/chart-parser/core';
 import {
-  LRX_TICKS_PER_BEAT,
   intToBase36,
   normalizeChannel,
   normalizeObjectKey,
@@ -30,6 +29,7 @@ import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES, LRX_LONG_NOTE_TYPE } from '
 import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual, areObjectsEqual } from './equivalence.ts';
 import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
+import { mergeStopsForBMS, placeNotesForBMS, sourceNoteLength, sourcePulsesPerBeat } from './bms-stacked-objects.ts';
 import { convertBmsonBGAToBMS, type ChartExportDiagnosticHandler } from './bga-export.ts';
 
 export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {}): string {
@@ -45,7 +45,7 @@ export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {
   if (preservedSourceLines) {
     return declareCharset(preservedSourceLines, options.charset).join(eol);
   }
-  json = roundStopsForBMSOutput(json, options.onDiagnostic);
+  json = roundStopsForBMSOutput(mergeStopsForBMS(json), options.onDiagnostic);
   const preservedObjectLines =
     maxResolution === undefined ? resolvePreservedObjectLinesForOutput(json, skipValidation) : undefined;
   if (!preservedObjectLines) {
@@ -811,6 +811,7 @@ function roundStopsForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnosti
  *   carrying the note's own WAV. Unlike `#LNOBJ`, this needs no shared end-object slot, keeps every long note on an
  *   explicit channel of its own, and pairs only with itself, so a short note just before an end can never be taken
  *   for its start. `#LNTYPE 1` is written when the chart has no `#LNTYPE`. An LRX long note is written the same way.
+ * - Notes that share a lane and time, and long notes that overlap, become what a BMS lane can hold (`placeNotesForBMS`).
  * - `#LNMODE` comes from the long notes' type (`t`, else `info.ln_type`) when they all agree, else from `info.ln_type`;
  *   per-note types that disagree with it cannot be written in BMS and are lost. An LRX long note is a CN.
  * - A mine's object value becomes its damage in base 36 (`bmson.damage`, or the default 0 for a bmson mine
@@ -825,16 +826,11 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   const isBmsonSource = json.sourceFormat === 'bmson';
   const events: BeMusicEvent[] = [];
   const longNoteTypes: Array<number | undefined> = [];
-  // Long notes layered on one lane from one place to another are one note with several sounds. On `5x` / `6x`, where
-  // stacked objects pair up with each other, only one pair may stand for them: the last, as on the other lanes.
-  const longNoteObjects = new Map<string, number>();
   let mineSample: string | undefined;
   const chartLNType = json.bmson.info.lnType;
   const isLRXSource = json.sourceFormat === 'lrx';
-  const endPositionResolver = createBMSPositionResolver(
-    json,
-    isLRXSource ? LRX_TICKS_PER_BEAT : normalizePositiveInt(json.bmson.info.resolution ?? 240, 240),
-  );
+  const placement = isBmsonSource || isLRXSource ? placeNotesForBMS(json, report) : undefined;
+  const endPositionResolver = createBMSPositionResolver(json, sourcePulsesPerBeat(json));
   let changed = false;
   // Mines whose damage BMS cannot hold as it is: a base-36 pair is a whole number from 1 to 1295.
   let adjustedMines = 0;
@@ -850,17 +846,25 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
       changed = true;
       continue;
     }
+    if (placement?.omitted.has(event)) {
+      changed = true;
+      continue;
+    }
     if (isBmsonSource && event.bmson?.c === true) continuations += 1;
-    const length = isLRXSource ? event.lrx?.length : event.bmson?.l;
-    if (isPlayableChannel(channel) && typeof length === 'number' && Number.isFinite(length) && length > 0) {
+    if (placement?.background.has(event)) {
+      events.push({ measure: event.measure, position: event.position, channel: '01', value: event.value });
+      changed = true;
+      continue;
+    }
+    const length = placement?.shortened.get(event) ?? sourceNoteLength(json, event);
+    if (isPlayableChannel(channel) && length > 0) {
       const longNoteChannel = `${channel[0] === '1' ? '5' : '6'}${channel[1]}`;
-      const start = { measure: event.measure, position: event.position, channel: longNoteChannel, value: event.value };
-      const end = { ...endPositionResolver(event, length), channel: longNoteChannel, value: event.value };
-      const place = [longNoteChannel, start.measure, ...start.position, end.measure, ...end.position].join();
-      const index = longNoteObjects.get(place) ?? events.length;
-      longNoteObjects.set(place, index);
-      events[index] = start;
-      events[index + 1] = end;
+      const { measure, position, value } = event;
+      const endValue = placement?.endValues.get(event) ?? value;
+      events.push(
+        { measure, position, channel: longNoteChannel, value },
+        { ...endPositionResolver(event, length), channel: longNoteChannel, value: endValue },
+      );
       const type = isLRXSource ? LRX_LONG_NOTE_TYPE : event.bmson?.t;
       longNoteTypes.push(typeof type === 'number' && BMSON_LONG_NOTE_TYPES.has(type) ? type : chartLNType);
       changed = true;

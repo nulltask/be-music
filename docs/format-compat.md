@@ -102,6 +102,11 @@ flowchart LR
 - **BMS → bmson** `#LNOBJ` pairs and `5x` / `6x` LNs (`#LNTYPE 1` / `2`, Type 1 when `#LNTYPE` is omitted) become one note with `l`; `#LNMODE` becomes `ln_type`
 - **bmson → BMS** A note with `l > 0` becomes a `#LNTYPE 1` start / end pair on `5x` / `6x`. `#LNMODE` comes from the notes' `t` (else `ln_type`) when they agree, else from `ln_type`; per-note `t` values that disagree with it are lost
 
+**Notes that share a lane and time**
+
+- **BMS → bmson** The object that plays is written, the last one of several on a lane. A tap at the start of a long note only sounds in BMS, so it becomes a background note (`x` 0)
+- **bmson → BMS** The first sound channel's note, which is the one judged, stays on the lane; the sounds layered on it move to channel `01`, and a note of another length at its start, which players drop, is left out. A long note that runs into the next one on its lane ends where that starts, since `5x` / `6x` objects pair in turn. Stops on one pulse become one `#STOPxx` of their total length
+
 **Mines**
 
 - **BMS → bmson** Written to `mine_channels` with `damage` from the base-36 value (no halving), in one channel named after `#WAV00`
@@ -137,19 +142,21 @@ Some of these differences change how the chart plays, not only how it is stored.
 | `total`              | bmson → BMS | `total` is set and is not `100`                                                                                     | No `#TOTAL`: the player's default TOTAL for the chart                       |
 | `total`              | BMS → bmson | The chart has a positive `#TOTAL`                                                                                   | No `total`: 100 % of the player's default                                   |
 | `long-note-mode`     | bmson → BMS | Long notes have different types (`ln_type` / `t`), and the chart has no `#LNMODE`                                   | Every long note under the chart-wide mode                                   |
+| `long-note-overlap`  | bmson → BMS | A long note runs into the next long note on its lane (LRX charts too)                                               | The first one ends where the next one starts                                |
 | `stp`                | BMS → bmson | The chart has `#STP` stops                                                                                          | No stops: every note after one comes earlier                                |
 | `exrank`             | BMS → bmson | The chart has `#EXRANKxx` changes (channel `A0`)                                                                    | The judgment rank stays at `judge_rank` for the whole chart                 |
 | `bpm`                | BMS → bmson | A BPM change (channel `08`) names a negative or undefined `#BPMxx`                                                  | The chart keeps its previous BPM and never reverses (no LR2 reverse scroll) |
 | `stop`               | BMS → bmson | A STOP (channel `09`) has no positive `#STOPxx` (zero, negative or undefined)                                       | The notes after it stay put instead of coming 1/192 of a measure earlier    |
 | `stop`               | bmson → BMS | A stop is not a whole number of 1/192 measures                                                                      | The rounded stop, at least 1/192: the notes after it move by the difference |
 | `speed`              | BMS → bmson | The chart has `SPEED` changes (channel `SP`)                                                                        | The scroll speed does not change; judging is not affected                   |
+| `layered-note`       | bmson → BMS | Notes of several sound channels share a lane, time and length                                                       | The other sounds play in the background; judging is not affected            |
 | `ln-end-sound`       | bmson → BMS | Long notes have an end keysound (beatoraja's `up`)                                                                  | The long note ends silently; judging is not affected                        |
 | `sound-continuation` | bmson → BMS | Notes continue their sound slice (`c` is `true`)                                                                    | Each note plays its sample from the start; judging is not affected          |
 
 - Each message carries the number of mines, objects or notes affected. Exact values round-trip: a whole `damage` from 1 to 1295, `total` 100 or unset, and long notes of one type report nothing.
 - The conversion stays best-effort and still writes the chart. A caller that must not convert with such a loss throws from the handler, which stops the conversion.
 - A replay does not depend on the conversion: it records the effective chart it was played on, with each mine's damage, the chart's TOTAL and its unit, and each long note's mode, so every ruleset re-judges the play on those facts.
-- `speed`, `ln-end-sound`, `sound-continuation` and the `bga-*` codes report what is drawn or heard differently; they do not change judging. The other codes do.
+- `speed`, `layered-note`, `ln-end-sound`, `sound-continuation` and the `bga-*` codes report what is drawn or heard differently; they do not change judging. The other codes do.
 
 ## 5. Be-Music decisions in short
 
