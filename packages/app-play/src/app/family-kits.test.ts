@@ -4,7 +4,7 @@ import type { BeatorajaSkinEntry } from '@be-music/skin-beatoraja';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { BeatorajaKit, BuiltInKit } from '@be-music/player-browser/host';
 import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
-import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
+import { parseBeatorajaCourseData, type CourseSource } from '@be-music/player-engine/course';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -202,6 +202,17 @@ describe('FamilyKits.resolvePlayKit', () => {
     expect(await kits.resolvePlayKit(chart(), {})).toEqual({ kit: { family: 'lr2', skin: play14 } });
     const replay = { play: { battleMode: 'OFF' } } as BeMusicReplay;
     expect(await kits.resolvePlayKit(chart(), { replay })).toEqual({ kit: { family: 'lr2', skin: play7 } });
+    // An LR2 GRADE course turns the mode off, so its stage plays on the chart's own skin.
+    const { definition } = course();
+    const stageOf = (source: CourseSource) =>
+      ({ definition: { ...definition, kind: 'grade', source } }) as unknown as CourseStagePlay;
+    expect(await kits.resolvePlayKit(chart(), { courseStage: stageOf({ format: 'beatoraja-json' }) })).toEqual({
+      kit: { family: 'lr2', skin: play14 },
+    });
+    const lr2Grade = stageOf({ format: 'lr2crs', type: 2, header: '', hash: '' });
+    expect(await kits.resolvePlayKit(chart(), { courseStage: lr2Grade })).toEqual({
+      kit: { family: 'lr2', skin: play7 },
+    });
   });
 
   test('the built-in kit with no LR2 skin loaded, or with Skin system on Built-in', async () => {

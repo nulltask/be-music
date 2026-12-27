@@ -455,7 +455,7 @@ export class PlayRoute {
       ...(kit.family === 'lr2' ? { lr2Skin: kit.skin } : {}),
     };
     // "Play without practice" on the PRACTICE bar picker plays the chart as a regular play, leaving PRACTICE on.
-    const playOptions = {
+    const pickedPlayOptions = {
       ...this.playOptions.current,
       practice: !this.practiceSkipped?.(chartEntry) && (overrides.practice ?? this.playOptions.current.practice),
     };
@@ -464,9 +464,9 @@ export class PlayRoute {
     const nonstop = overrides.nonstop;
     // The Options dialog's picks and the play options in force, with a course's lane limits, a replay's recorded setup and
     // the tempo chosen (`play-scene-options.ts`).
-    const { autoPlay, tempo, settings, course } = resolvePlaySceneOptions({
+    const { autoPlay, tempo, settings, playOptions, course } = resolvePlaySceneOptions({
       guiState: this.guiState,
-      playOptions,
+      playOptions: pickedPlayOptions,
       autoPlay: overrides.autoPlay,
       replay,
       // The arrangement asked for with the play (the result's retry on the same one), else the one pinned in the

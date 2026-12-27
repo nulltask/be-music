@@ -166,6 +166,8 @@ export interface ActiveCourseReplay {
 /** A stage of a running course as the player plays it: the run's plan, with the course as the skins show it there. */
 export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
   courseInfo: CourseView;
+  /** The course the stage is of. */
+  definition: CourseDefinition;
   /** The stage's recorded replay, when the run plays a course replay back: it plays with the state it carried in. */
   replay?: BeMusicReplay;
 }
@@ -200,9 +202,10 @@ export function nextCourseStagePlay(active: ActiveCourse): CourseStagePlay | und
   const plan = active.run.nextStage();
   if (plan === undefined) return undefined;
   const courseInfo = resolveCourseView(active.course, plan.index);
-  if (active.replay === undefined) return { ...plan, courseInfo };
+  const { definition } = active.run;
+  if (active.replay === undefined) return { ...plan, courseInfo, definition };
   const recorded = active.replay.stages[plan.index];
-  return recorded === undefined ? undefined : { ...plan, courseInfo, replay: recorded.replay };
+  return recorded === undefined ? undefined : { ...plan, courseInfo, definition, replay: recorded.replay };
 }
 
 /**
