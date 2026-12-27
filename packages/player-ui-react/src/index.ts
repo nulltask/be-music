@@ -10,6 +10,7 @@ import {
   BeMusicPlaySettingsElement,
   BeMusicChartListElement,
   BeMusicChartDetailsElement,
+  BeMusicReadmeDialogElement,
   BeMusicPlayOptionsElement,
   BeMusicSelectScreenElement,
   BeMusicGameplayHUDElement,
@@ -93,6 +94,17 @@ export const BeMusicChartDetails: ReactWebComponent<BeMusicChartDetailsElement, 
   eventsChartDetails,
 );
 export type BeMusicChartDetailsProps = React.ComponentProps<typeof BeMusicChartDetails>;
+
+const eventsReadmeDialog = {
+  onReadmeClose: 'readme-close' as EventName<BeMusicUIEvent<'readme-close'>>,
+  onReadmeTab: 'readme-tab' as EventName<BeMusicUIEvent<'readme-tab'>>,
+};
+export const BeMusicReadmeDialog: ReactWebComponent<BeMusicReadmeDialogElement, typeof eventsReadmeDialog> = wrap(
+  'be-music-readme-dialog',
+  BeMusicReadmeDialogElement,
+  eventsReadmeDialog,
+);
+export type BeMusicReadmeDialogProps = React.ComponentProps<typeof BeMusicReadmeDialog>;
 
 const eventsPlayOptions = {
   onPlayOptionChange: 'play-option-change' as EventName<BeMusicUIEvent<'play-option-change'>>,
