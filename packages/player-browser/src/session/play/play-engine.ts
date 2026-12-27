@@ -670,16 +670,15 @@ function followAudioTailEndSeconds(ctx: PlayEngineContext): () => number | undef
   };
 }
 
-/** The engine options of a replay's playback: its recorded input stream and the judging setup it was recorded with. */
+/** The engine options of a replay's playback: its recorded input stream, and where and how the recorded play ended. */
 function resolveReplayEngineOptions(
   ctx: PlayEngineContext,
   replay: NonNullable<PlayEngineContext['options']['replay']>,
 ): Partial<SharedEngineOptions> {
   return {
     // Replay playback — feed the recorded input stream; the engine ignores live lane input, and the run
-    // records no new replay (replaying a replay would only duplicate the file). Auto scratch, the
-    // judge ruleset, the debug judge-window override, the end-on-failure flag and the course stage are
-    // restored from the log so the judging setup matches the recording.
+    // records no new replay (replaying a replay would only duplicate the file). The judging setup is the recorded
+    // one too (`resolveEngineSetupOptions`), with the debug judge-window override restored here.
     replayInputs: replay.inputs,
     replayCompletedAtReversal: replay.play.completedAtReversal,
     replayReversalActivationUs: replay.chart.reversalActivationUs,
@@ -695,21 +694,13 @@ function resolveReplayEngineOptions(
           replayExitedReversal: replay.play.exitedReversal,
         }
       : {}),
-    autoScratch: replay.play.autoScratch,
-    autoScratch1P: replay.play.autoScratch1P,
-    autoScratch2P: replay.play.autoScratch2P,
-    judgeRuleset: replay.play.judgeRuleset ?? 'lr2',
-    // Logs from before plays ended on failure kept judging to the end; replay them that way.
-    endOnFailure: replay.play.endOnFailure === true,
-    ...(replay.play.course !== undefined ? { course: replay.play.course } : {}),
     ...(replay.play.judgeWindowOverrideMs !== undefined ? { judgeWindowMs: replay.play.judgeWindowOverrideMs } : {}),
   };
 }
 
-/** The engine options of a new play: its judge ruleset and the replay it records. */
+/** The engine options of a new play: the replay it records. */
 function resolveRecordingEngineOptions(ctx: PlayEngineContext): Partial<SharedEngineOptions> {
   return {
-    ...(ctx.options.judgeRuleset !== undefined ? { judgeRuleset: ctx.options.judgeRuleset } : {}),
     // Replay recording: the engine snapshots the resolved (post-shuffle) chart and the raw input
     // replay, then hands the assembled log here right before the play promise settles. The host reads it
     // back through `getResultData().replay` for the result screen's auto-save.
@@ -793,7 +784,7 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     engineOptions: {
       ...resolveEngineSetupOptions(ctx),
       // The engine reports the ruleset after applying the judge ruleset, the debug window override, and (for a
-      // replay) the recorded settings below, so the windows skins see are the ones the run is judged with.
+      // replay) the recorded settings, so the windows skins see are the ones the run is judged with.
       onRulesetResolved: (info) => applyResolvedRuleset(ctx, info),
       signal: (ctx.sharedEngineAbortController = new AbortController()).signal,
       // Keys stay live after the last note until the fade-out is over; the outro starts when the chart settles.
