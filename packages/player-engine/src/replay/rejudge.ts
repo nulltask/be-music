@@ -161,6 +161,29 @@ function endedOnFailedStage(result: ReplayCourseResult): boolean {
   return last !== undefined && isCourseStageFailed(last.ruleset, last.gauge);
 }
 
+const playedStageLogs = (courseLog: BeMusicCourseReplay): BeMusicReplay[] =>
+  courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
+
+/**
+ * Why a course replay cannot be judged under `ruleset`, or `undefined` when it can: the reason of its stitched NONSTOP
+ * play, else of the first played stage that has one, with that stage's index ({@link findReplayNotSimulatedReason}).
+ */
+export function findCourseReplayNotSimulatedReason(
+  courseLog: BeMusicCourseReplay,
+  ruleset: RulesetId,
+  player: 1 | 2 = 1,
+): { reason: ReplayNotSimulatedReason; stage?: number } | undefined {
+  if (courseLog.nonstop !== undefined) {
+    const reason = findReplayNotSimulatedReason(courseLog.nonstop.replay, ruleset, player);
+    if (reason !== undefined) return { reason };
+  }
+  for (const [stage, log] of playedStageLogs(courseLog).entries()) {
+    const reason = findReplayNotSimulatedReason(log, ruleset, player);
+    if (reason !== undefined) return { reason, stage };
+  }
+  return undefined;
+}
+
 /**
  * Re-judges a course replay under `options.ruleset` by ADR 0019's rules, as {@link rejudgeReplay} does for one play:
  * a stage log the ruleset cannot read makes the run `not-simulated`. A run that the played ruleset ended at a failed
@@ -172,15 +195,9 @@ export function rejudgeCourseReplay(
   courseLog: BeMusicCourseReplay,
   options: Omit<SimulateReplayOptions, 'course'>,
 ): ReplayCourseRejudgeOutcome {
-  const logs = courseLog.nonstop !== undefined ? [courseLog.nonstop.replay] : [];
-  const stageLogs = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-  for (const [index, log] of [...logs, ...stageLogs].entries()) {
-    const reason = findReplayNotSimulatedReason(log, options.ruleset, options.player);
-    if (reason !== undefined) {
-      const stage = index - logs.length;
-      return { status: 'not-simulated', reason, ...(stage >= 0 ? { stage } : {}) };
-    }
-  }
+  const refusal = findCourseReplayNotSimulatedReason(courseLog, options.ruleset, options.player);
+  if (refusal !== undefined) return { status: 'not-simulated', ...refusal };
+  const stageLogs = playedStageLogs(courseLog);
   const lastLog = courseLog.nonstop?.replay ?? stageLogs.at(-1);
   if (lastLog === undefined || options.ruleset === playedRuleset(lastLog)) {
     return { status: 'simulated', result: simulateCourseReplay(courseLog, options) };

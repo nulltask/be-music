@@ -8,7 +8,13 @@ import {
   type ReplayNote,
 } from './format.ts';
 import { rulesetChartFactsFromReplay } from './rulesets.ts';
-import { findReplayNotSimulatedReason, rejudgeCourseReplay, rejudgeReplay, rejudgeReplayRulesets } from './rejudge.ts';
+import {
+  findCourseReplayNotSimulatedReason,
+  findReplayNotSimulatedReason,
+  rejudgeCourseReplay,
+  rejudgeReplay,
+  rejudgeReplayRulesets,
+} from './rejudge.ts';
 import { simulateReplay } from './simulate.ts';
 import { DEFAULT_BEATORAJA_CUSTOM_JUDGE } from '../ruleset/custom-judge.ts';
 
@@ -179,6 +185,8 @@ describe('rejudgeCourseReplay', () => {
       stage: 0,
     });
     expect(rejudgeCourseReplay(makeCourse(stage), { ruleset: 'lr2' }).status).toBe('simulated');
+    expect(findCourseReplayNotSimulatedReason(makeCourse(stage), 'beatoraja')).toEqual({ reason: 'gauge', stage: 0 });
+    expect(findCourseReplayNotSimulatedReason(makeCourse(stage), 'lr2')).toBeUndefined();
   });
 
   test('a run the played ruleset ended at a failed stage is truncated where another gauge carries on', () => {
