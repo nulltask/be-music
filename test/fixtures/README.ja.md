@@ -40,6 +40,9 @@ Be-Music のテストスイートが共有する譜面・音声フィクスチ�
 | `measure-length.bms`       | 通常小節に挟まれた 1 小節だけの短縮。                                                                                       |
 | `bus-volume-channels.bms`  | チャネル `97`（BGM バス）と `98`（キー音バス）の動的音量。両バスが同一拍で動くケースも含む。                                 |
 | `nonpositive-bpm.bms`      | チャネル `08` が 0 のスロット・負のスロット・未定義スロットを指すケース。タイムラインが捨てざるを得ないテンポ点と、それでも譜面が成立し続けることを検証。 |
+| `negative-bpm-reverse.bms` | チャネル `08` による負の `#BPMxx`。LR2 ではそこから譜面が逆向きに流れ、以降の音は鳴らない。 |
+| `negative-bpm-undefined-slot.bms` | チャネル `08` が未定義の `#BPMxx` を指すケース。LR2 は BPM -1 として扱う。 |
+| `negative-bpm-zero.bms` | チャネル `08` による値 0 の `#BPMxx`。LR2 ではスクロールが止まり、以降のイベントは発火しない。 |
 
 ### ロングノート
 
@@ -122,6 +125,7 @@ Be-Music のテストスイートが共有する譜面・音声フィクスチ�
 | `branch.wav`, `right.wav`, `wrong.wav`     | 副次的なキー音。主に制御フローの分岐を耳で聞き分けるため。               |
 | `retrigger_a.wav`, `retrigger_b.wav`       | リトリガー譜面が重なりを作るために必要な 2.2 秒サンプル。               |
 | `ogg-test.ogg`                             | `ogg-test.bms` が宣言する Vorbis サンプル。                            |
+| `negative-bpm-beep1.wav`, `negative-bpm-beep2.wav`, `negative-bpm-bgm.wav` | `negative-bpm-*.bms` のキー音と BGM。 |
 | `render-codec-test.mp3` / `.ogg` / `.opus` | chart-audio-renderer のコーデック別デコードケースと、`.wav` 不在時のフォールバックケース。 |
 
 `prismatic-toybox/` と `coat-check/` の音声と画像は、それぞれのフォルダの中だけで使う。曲、譜面、画像、音声はすべてオリジナルで、第三者の素材を含まない。[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) でパブリックドメインに提供する。音声はオシレーターとノイズから合成したものである。SoundFont は独自のライセンスを持つためフォルダに入れず、プレイヤーの既定のものを使って鳴らす。

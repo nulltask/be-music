@@ -81,7 +81,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
 - [`@be-music/chart-editor`](./packages/chart-editor/README.md): CLI editor (import/edit/export)
 
-The diagram shows the chart and player layers, including the Scoreboard's engine dependency. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
+The diagram shows the chart and player layers, including the Scoreboard's engine dependency. The Registry and the other service packages are left out. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
 
 ```mermaid
 flowchart TD
@@ -137,7 +137,7 @@ flowchart TD
 
 ## Required environment
 
-- Node.js `>= 26`
+- Node.js `>=26.13.1 <27`
 - pnpm workspaces
 
 ## Setup
