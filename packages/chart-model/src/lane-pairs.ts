@@ -19,7 +19,7 @@ export interface LanePairs<T extends LaneSpot> {
   readonly pairs: ReadonlyArray<{ readonly start: T; readonly end: T }>;
   /** The `5x` / `6x` object nothing ends. */
   readonly open: T | undefined;
-  /** The end objects with no note to end. */
+  /** The end objects with no note to end. An `#LNOBJ` among them can start a note of {@link pairs}. */
   readonly strayEnds: readonly T[];
   /** The ordinary object KaleidBeat plays at the release of a note, by the end object it shares a place with. */
   readonly endSounds: ReadonlyMap<T, T>;
@@ -29,9 +29,11 @@ export interface LanePairs<T extends LaneSpot> {
  * Pairs the objects of one lane, given in play order, into long notes:
  *
  * - `5x` / `6x` objects start and end a note in turn, as in LR2, also two at one place. The other objects at the place of
- *   one take no part, and no end object after them ends a note before them. Under `#LNTYPE 2` (`inTurn: false`) they are not paired here.
+ *   one take no part, and no end object after one ends an ordinary object before it. Under `#LNTYPE 2` (`inTurn: false`)
+ *   they are not paired here.
  * - An `#LNOBJ` object also ends the note a `5x` / `6x` object started when it is the next object of the lane: LR2 and
  *   beatoraja both read it so.
+ * - An `#LNOBJ` object with no note to end is an ordinary object that the next one ends, as in LR2.
  * - Any other end object ends the ordinary object before it.
  * - Of the ordinary objects at one place the lane keeps the last line's, see {@link keepLaneObjects}.
  */
@@ -51,7 +53,7 @@ export function pairLaneObjects<T extends LaneSpot>(
     const place = to - from === 1 ? [objects[from]!] : objects.slice(from, to);
     const turns = place.filter(({ role }) => role === 'in-turn');
     if (turns.length > 0) {
-      if (turns.length < place.length) last = undefined;
+      last = undefined;
       if (!inTurn) continue;
       for (const object of turns) {
         if (open !== undefined) pairs.push({ start: open, end: object });
@@ -64,8 +66,11 @@ export function pairLaneObjects<T extends LaneSpot>(
       const { role } = object;
       const start = role === 'lnobj' && isNext && open !== undefined ? open : last;
       if (role === 'note') last = object;
-      else {
-        if (start !== undefined && object.at > start.at) pairs.push({ start, end: object });
+      else if (start === undefined || (role === 'end' && start.role === 'lnobj')) {
+        strayEnds.push(object);
+        last = role === 'lnobj' ? object : undefined;
+      } else {
+        if (object.at > start.at) pairs.push({ start, end: object });
         else strayEnds.push(object);
         if (start === open) open = undefined;
         last = undefined;

@@ -86,14 +86,14 @@ flowchart TD
 
 ### 2.5 ロングノート、地雷、不可視ノート
 
-| 挙動                                                                                                                                                                                                                                                | 参照実装                                                       | 種別 | コード                                                        |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---- | ------------------------------------------------------------- |
-| `#LNTYPE 2` を演奏する。連続するセルの並びを 1 本のロングノートとし、最後のオブジェクトの 1 セル後で終わる。`#LNTYPE` のない譜面を Type 2 と推測するのは任意の機能で、連続が 2 回以上必要。                                                         | LR2 も beatoraja も `#LNTYPE 2` を演奏しない。                 | 拡張 | [`long-notes.ts`][long-notes] `inferBMSLongNoteType`          |
-| レーンに `5x` / `6x` のオブジェクトがあると、待っている `#LNOBJ` の始点を取り消す。専用チャネルが優先される。                                                                                                                                       | 未定義。                                                       | 選択 | [`long-notes.ts`][long-notes] `resolveLNOBJLongNotes`         |
-| 前にノートのない `#LNOBJ` の終点と、終点のない `5x` / `6x` の始点は、単発ノートとして演奏する。                                                                                                                                                     | LR2 と同じ。beatoraja はどちらも捨てる。                       | 選択 | [`long-notes.ts`][long-notes]                                 |
-| ロングノートのモードは、`#LNMODE`、`#OPTION charatbeatHDX:LONGMODE`、プレイヤーの LN MODE（既定は LN）の順に決まる。bmson ではノートの `t`、`ln_type`、LN MODE の順。ルールセットはこれを変えない（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。 | LR2 に `#LNMODE` はない。beatoraja に HDX のオプションはない。 | 拡張 | [`note-rules.ts`][note-rules]、[`hdx-long-note-mode.ts`][hdx] |
-| 地雷のダメージは 36 進の値そのままをゲージの割合とする。36 進 2 桁でない値は 4 %。`damage` のない bmson の地雷は 0。                                                                                                                                | nanasigroove は値を半分にする。既定の 4 % は Be-Music 独自。   | 選択 | [`note-rules.ts`][note-rules] `resolveLandmineDamage`         |
-| ノートの上やロングノートの中にある地雷は、BMS でも bmson でも残す。                                                                                                                                                                                 | LR2 と同じ。beatoraja は捨てる。                               | 選択 | [`resolved-notes.ts`][resolved-notes] `resolveMineNotes`      |
+| 挙動                                                                                                                                                                                                                                                | 参照実装                                                                        | 種別 | コード                                                        |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------- |
+| `#LNTYPE 2` を演奏する。連続するセルの並びを 1 本のロングノートとし、最後のオブジェクトの 1 セル後で終わる。`#LNTYPE` のない譜面を Type 2 と推測するのは任意の機能で、連続が 2 回以上必要。                                                         | LR2 も beatoraja も `#LNTYPE 2` を演奏しない。                                  | 拡張 | [`long-notes.ts`][long-notes] `inferBMSLongNoteType`          |
+| レーンに `5x` / `6x` のオブジェクトがあると、待っている `#LNOBJ` の始点を取り消す。それより前のノートを `#LNOBJ` が終わらせることはない。                                                                                                           | beatoraja と同じ。LR2 では `5x` / `6x` のオブジェクトがそのノートを終わらせる。 | 選択 | [`lane-pairs.ts`][lane-pairs] `pairLaneObjects`               |
+| 前にノートのない `#LNOBJ` の終点と、終点のない `5x` / `6x` の始点は、通常のノートとして演奏する。前者は次の `#LNOBJ` が終わらせる。                                                                                                                 | LR2 と同じ。beatoraja はどちらも捨てる。                                        | 選択 | [`long-notes.ts`][long-notes]                                 |
+| ロングノートのモードは、`#LNMODE`、`#OPTION charatbeatHDX:LONGMODE`、プレイヤーの LN MODE（既定は LN）の順に決まる。bmson ではノートの `t`、`ln_type`、LN MODE の順。ルールセットはこれを変えない（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。 | LR2 に `#LNMODE` はない。beatoraja に HDX のオプションはない。                  | 拡張 | [`note-rules.ts`][note-rules]、[`hdx-long-note-mode.ts`][hdx] |
+| 地雷のダメージは 36 進の値そのままをゲージの割合とする。36 進 2 桁でない値は 4 %。`damage` のない bmson の地雷は 0。                                                                                                                                | nanasigroove は値を半分にする。既定の 4 % は Be-Music 独自。                    | 選択 | [`note-rules.ts`][note-rules] `resolveLandmineDamage`         |
+| ノートの上やロングノートの中にある地雷は、BMS でも bmson でも残す。                                                                                                                                                                                 | LR2 と同じ。beatoraja は捨てる。                                                | 選択 | [`resolved-notes.ts`][resolved-notes] `resolveMineNotes`      |
 
 ### 2.6 BPM、STOP、SCROLL、小節
 
@@ -270,6 +270,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [beats]: ../packages/chart-model/src/beats.ts
 [play-variant]: ../packages/chart-model/src/play-variant.ts
 [play-modes]: ../packages/chart-model/src/play-modes.ts
+[lane-pairs]: ../packages/chart-model/src/lane-pairs.ts
 [long-notes]: ../packages/chart-model/src/long-notes.ts
 [note-rules]: ../packages/chart-model/src/note-rules.ts
 [hdx]: ../packages/chart-model/src/hdx-long-note-mode.ts
