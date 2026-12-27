@@ -133,7 +133,7 @@ flowchart LR
 - **スコアの項目。** アシストを受けたプレイは EX スコア・BP・最大コンボを更新しません。LR2 も beatoraja（`updateScore`）も保存しないためです。FAILED のプレイは FAILED のままです。
 - **LR2 の別ランプ。** D-BATTLE、SP TO DP、EXTRA MODE はそれぞれ専用の枠（`lr2:d-battle:…`、`lr2:sp-to-dp:…`、`lr2:extra:…`）にランプを残します。EASY に制限するのはほかのアシストも同時に使ったときだけで、D-BATTLE の AUTO SCRATCH は LR2 の `isForceEasy` と同じく例外です。
 - **コース。** アシストを受けたステージがあるコースは、コースの記録を残さず、ステージも各譜面の記録に何も書きません。LR2 はアシストを使ったステージを保存せず（`CheckScoreSaveConditon`）、beatoraja は `updateCourseScore` を切るためです。Scoreboard ではランキング対象外（`assist`）として保存します。
-- **Scoreboard。** 完全な AUTO プレイとリプレイの再生以外は、これまでどおりすべて送信します（[#788](https://github.com/nulltask/be-music/issues/788)）。`none` は通常のランキング、`light` と `assist` はアシストありのランキングに載り、`no-save` は保存してもランキング対象外（`no-save`）です。各ルールの結果には、そのルールで制限したランプを付けます。
+- **Scoreboard。** アシストを使っても送信の対象から外れません。何を送るかは [Scoreboard の文書](./scoreboard.ja.md#6-スコアのルール) にあります（[#788](https://github.com/nulltask/be-music/issues/788)）。`none` は通常のランキング、`light` と `assist` はアシストありのランキングに載り、`no-save` は保存してもランキング対象外（`no-save`）です。各ルールの結果には、そのルールで制限したランプを付けます。
 - **リプレイ**は区分に関係なく残します。記録はリプレイから導くものだからです。
 - **既存の記録**は導き直さず、移行もしません。この変更より前に保存したローカルの自己ベストと Scoreboard の結果は値をそのまま残し、方針は変更後のプレイから当てはめます。
 
