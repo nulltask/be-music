@@ -1,5 +1,7 @@
 import { throwIfAborted } from './abort.ts';
 
+export { withoutUndefined, type EveryField, type NoneLeftOut } from './every-field.ts';
+
 /**
  * Browser-safe equivalent of `node:path.extname`. Returns the trailing-dot suffix of `path` (including the dot
  * itself) or an empty string when the path has no extension. Matches Node's behavior for the cases the

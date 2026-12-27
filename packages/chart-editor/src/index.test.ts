@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -121,10 +122,46 @@ describe('editor', () => {
       ['wav01', 'b.wav', ['#WAV01 b.wav']],
       ['maker', 'someone', ['#MAKER someone']],
       ['bpm', '-180', ['#BPM -180']],
+      ['base', '62', ['#BASE 62']],
     ])('replaces the BMS header %s', async (key, value, lines) => {
       const written = (await edit(bms, 'bms', key, value)).split(/\r?\n/);
       const command = lines[0]!.split(' ')[0]!;
       expect(written.filter((line) => line.startsWith(`${command} `))).toEqual(lines);
+    });
+
+    test.each(['banner', 'volwav', 'LNTYPE', 'player', 'wav01'])(
+      'an empty value takes the BMS header %s out and no other',
+      async (key) => {
+        // An edited chart is laid out anew, with an `#ARTIST` line whether it has one or not.
+        const headersOf = (chart: string) =>
+          chart
+            .split(/\r?\n/)
+            .filter((line) => /^#[A-Z]/.test(line) && line !== '#ARTIST ')
+            .sort();
+        const before = headersOf(await edit(bms, 'bms'));
+        const after = headersOf(await edit(bms, 'bms', key, ''));
+        expect(before.filter((line) => !after.includes(line))).toEqual([
+          expect.stringMatching(new RegExp(`^#${key} `, 'i')),
+        ]);
+        expect(after).toHaveLength(before.length - 1);
+      },
+    );
+
+    test.each([
+      ['banner', 'banner_image'],
+      ['backbmp', 'back_image'],
+      ['stagefile', 'eyecatch_image'],
+      ['preview', 'preview_music'],
+      ['lnmode', 'ln_type'],
+    ])('an empty %s takes %s out of the info of a bmson chart', async (key, field) => {
+      const { [field]: removed, ...rest } = JSON.parse(await edit(bmson, 'bmson')).info;
+      expect(removed).toBeDefined();
+      expect(JSON.parse(await edit(bmson, 'bmson', key, '')).info).toEqual(rest);
+    });
+
+    test('ignores a value the parser would ignore', () => {
+      const json = setMetadata(createEmptyJSON('json'), 'rank', '2');
+      expect(setMetadata(json, 'rank', 'easy')).toEqual(json);
     });
 
     test('keeps a negative initial BPM that no command touched', async () => {
@@ -244,6 +281,50 @@ describe('editor', () => {
     expect(normalized.measures).toEqual([{ index: 0, length: 1 }]);
   });
 
+  test.each<[string, Record<string, unknown>]>([
+    ['resources', { resources: {} }],
+    ['preservation', { preservation: undefined }],
+    ['the formats of preservation', { preservation: {} }],
+    ['the lists of preservation', { preservation: { bms: {}, bmson: {} } }],
+    ['measures and events', { measures: undefined, events: undefined }],
+    ['extras and a BPM to start at', { metadata: { bpm: 0 } }],
+  ])('editor: an edit of a chart without %s gives it what a new chart has', (_missing, fields) => {
+    const incomplete = { ...createEmptyJSON('json'), ...fields } as unknown as BeMusicJSON;
+    expect(setMetadata(incomplete, 'genre', 'TEST')).toEqual(setMetadata(createEmptyJSON('json'), 'genre', 'TEST'));
+  });
+
+  test('editor: saveJSONFile puts the notes of a chart built by hand in order and gives it a BPM', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+    try {
+      const json = createEmptyJSON('json');
+      json.metadata.bpm = 0;
+      json.events.push(
+        { measure: 1, channel: '11', position: [0, 1], value: '02' },
+        { measure: 0, channel: '11', position: [0, 1], value: '01' },
+      );
+
+      const path = resolve(tempDir, 'chart.json');
+      await saveJSONFile(path, json);
+      const saved = JSON.parse(await readFile(path, 'utf8')) as BeMusicJSON;
+
+      expect(saved.events.map((event) => event.value)).toEqual(['01', '02']);
+      expect(saved.metadata.bpm).toBe(130);
+      expect(json.events.map((event) => event.value)).toEqual(['02', '01']);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('editor: listNotes lists the notes of one measure', () => {
+    const json = createEmptyJSON('json');
+    json.events.push(
+      { measure: 0, channel: '11', position: [0, 1], value: '01' },
+      { measure: 1, channel: '11', position: [0, 1], value: '02' },
+    );
+    expect(listNotes(json, 1).map((event) => event.value)).toEqual(['02']);
+    expect(listNotes(json, 2)).toEqual([]);
+  });
+
   test('editor: saveJSONFile/loadJSONFile round-trip chart files', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
     try {
@@ -287,6 +368,35 @@ describe('editor', () => {
       expect(bmsonParsed.sourceFormat).toBe('bmson');
       expect((await readFile(bmsPath, 'utf8')).length).toBeGreaterThan(0);
       expect((await readFile(bmsonPath, 'utf8')).length).toBeGreaterThan(0);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('editor: an export names what the written file loses, from the API and on the command line', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-export-losses-'));
+    try {
+      const json = createEmptyJSON('json');
+      json.metadata.comment = 'Only BMS has this';
+      const [jsonPath, bmsPath, bmsonPath] = ['in.json', 'out.bms', 'out.bmson'].map((name) => resolve(tempDir, name));
+      const reported: string[] = [];
+      const onDiagnostic = ({ code, message }: { code: string; message: string }) =>
+        void reported.push(`${code}: ${message}`);
+      await exportChart(bmsPath!, json, { onDiagnostic });
+      expect(reported).toEqual([]);
+      await exportChart(bmsonPath!, json, { onDiagnostic });
+      expect(reported).toEqual([expect.stringMatching(/^metadata: #COMMENT: bmson cannot hold this/u)]);
+
+      await saveJSONFile(jsonPath!, json);
+      const run = (cli: string, ...args: string[]) =>
+        spawnSync(process.execPath, ['--conditions=source', resolve(import.meta.dirname, cli), ...args], {
+          encoding: 'utf8',
+        });
+      const warning = `Warning (${reported[0]!.replace(': ', '): ')}\n`;
+      const editor = run('cli.ts', 'export', jsonPath!, bmsonPath!);
+      expect([editor.status, editor.stderr]).toEqual([0, warning]);
+      const writer = run('../../chart-writer/src/cli.ts', jsonPath!, bmsonPath!, '--format', 'bmson');
+      expect([writer.status, writer.stderr]).toEqual([0, warning]);
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }

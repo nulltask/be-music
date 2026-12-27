@@ -826,7 +826,9 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       sevenToNineType: playOptions.sevenToNineType,
       battleMode: playOptions.battleMode,
       dBattleScratch: playOptions.dBattleScratch,
-      gauge2P: playOptions.gauge2P,
+      // A replay runs the 2P gauge it recorded, so a skin labels that one.
+      gauge2P:
+        options.replay !== undefined ? (options.replay.play.gauge2P ?? options.replay.play.gauge) : playOptions.gauge2P,
       mRan1P: playOptions.mRan1P,
       mRan2P: playOptions.mRan2P,
       longNoteMode: playOptions.longNoteMode,
