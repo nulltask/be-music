@@ -1011,11 +1011,12 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     : resolveEffectiveTotal('beatoraja', chart, noteCount);
   const customize = (tables: RulesetWindowTables): RulesetWindowTables =>
     options.customJudge === undefined ? tables : applyCustomJudgeTables(tables, options.customJudge);
-  // Legacy BMS NONSTOP stage ranks apply only to LR2. Mixed bmson courses explicitly carry each stage's units.
-  // Stage-owned `#EXRANKxx` changes (`bms-exrank-change`) stay with LR2, as beatoraja ignores `A0` in a chart alone.
+  // A stitched NONSTOP chart's stages (`RulesetStageRank`): each is judged by its own rank, as beatoraja judges the chart
+  // alone. A stage's `#EXRANKxx` changes (`bms-exrank-change`) stay with LR2, as beatoraja ignores `A0` in a chart alone.
   const stageTables =
-    chart.sourceFormat === 'bmson'
-      ? (chart.judgeRank.stageRanks ?? [])
+    practice?.judgeRank !== undefined
+      ? []
+      : (chart.judgeRank.stageRanks ?? [])
           .filter((change) => change.table !== 'bms-exrank-change')
           .map((change) => ({
             timeUs: change.timeUs,
@@ -1033,8 +1034,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
                 }),
               ),
             ),
-          }))
-      : [];
+          }));
   const tables =
     stageTables.find((change) => change.timeUs === 0)?.tables ??
     constrain(customize(resolveBeatorajaWindowTables(chart, practice?.judgeRank)));
