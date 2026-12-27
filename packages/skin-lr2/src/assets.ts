@@ -24,6 +24,8 @@ interface BasenameIndexEntry {
 interface BasenameIndex {
   /** Bucketed by lowercase basename so a known filename lookup is O(1) on the bucket. */
   readonly byBasename: ReadonlyMap<string, readonly BasenameIndexEntry[]>;
+  /** What searches of the whole map found; see {@link searchOnce}. */
+  readonly searches: Map<string, unknown>;
 }
 
 /**
@@ -70,9 +72,19 @@ function getBasenameIndex<T>(files: ReadonlyMap<string, T>): BasenameIndex {
       byBasename.set(basenameLower, [entry]);
     }
   }
-  const index: BasenameIndex = { byBasename };
+  const index: BasenameIndex = { byBasename, searches: new Map() };
   basenameIndexCache.set(cacheKey, index);
   return index;
+}
+
+/**
+ * The outcome of a `search` through every path of a file map, looked for once per `key`. All the play skins of a theme
+ * declare the same `#CUSTOMFILE`s, and each search tries its pattern on every file.
+ */
+export function searchOnce<T>(files: ReadonlyMap<string, unknown>, key: string, search: () => T): T {
+  const { searches } = getBasenameIndex(files);
+  if (!searches.has(key)) searches.set(key, search());
+  return searches.get(key) as T;
 }
 
 /** Prefer the longest authored directory suffix when a distribution omits LR2files/Theme. */
@@ -176,22 +188,28 @@ export function resolveLR2IncludePath(
   return bucket[0]?.originalKey;
 }
 
+/** A file or folder a `#CUSTOMFILE` pattern fits, and the part its `*` stands for. */
+export interface LR2PatternFile {
+  readonly path: string;
+  readonly value: string;
+}
+
 /**
  * The files a `#CUSTOMFILE` pattern offers, in name order as LR2 lists them, each with the part its `*` stands for.
  * They lie in the pattern's own folder, wherever in the dropped tree that is, and LR2 leaves the `.txt` files out.
  */
-export function listLR2PatternFiles(
-  files: ReadonlyMap<string, unknown>,
-  pattern: string,
-): { readonly path: string; readonly value: string }[] {
-  const normalized = normalizeLR2Path(pattern);
+export function listLR2PatternFiles(files: ReadonlyMap<string, unknown>, pattern: string): readonly LR2PatternFile[] {
+  return searchOnce(files, `files:${pattern}`, () => searchPatternFiles(files, normalizeLR2Path(pattern)));
+}
+
+function searchPatternFiles(files: ReadonlyMap<string, unknown>, normalized: string): LR2PatternFile[] {
   for (let suffix = normalized; suffix.includes('/'); suffix = suffix.slice(suffix.indexOf('/') + 1)) {
     const escaped = suffix
       .replace(/[.+?^${}()|[\]\\]/gu, '\\$&')
       .replace('*', '([^/]*)')
       .replaceAll('*', '[^/]*');
     const expression = new RegExp(`(?:^|/)${escaped}$`, 'iu');
-    const matches: { path: string; value: string }[] = [];
+    const matches: LR2PatternFile[] = [];
     for (const path of files.keys()) {
       const match = expression.exec(path);
       if (match && !path.toLowerCase().endsWith('.txt')) matches.push({ path, value: match[1] ?? '' });
@@ -205,15 +223,15 @@ export function listLR2PatternFiles(
  * What a `#CUSTOMFILE` pattern that ends with its `*` offers: the files and the folders of the folder it names, in name
  * order, each file under its whole name.
  */
-export function listLR2PatternFolder(
-  files: ReadonlyMap<string, unknown>,
-  pattern: string,
-): { readonly path: string; readonly value: string }[] {
-  const normalized = normalizeLR2Path(pattern);
+export function listLR2PatternFolder(files: ReadonlyMap<string, unknown>, pattern: string): readonly LR2PatternFile[] {
+  return searchOnce(files, `folder:${pattern}`, () => searchPatternFolder(files, normalizeLR2Path(pattern)));
+}
+
+function searchPatternFolder(files: ReadonlyMap<string, unknown>, normalized: string): LR2PatternFile[] {
   for (let suffix = normalized; suffix.includes('/'); suffix = suffix.slice(suffix.indexOf('/') + 1)) {
     const escaped = suffix.slice(0, -1).replace(/[.+?^${}()|[\]\\*]/gu, '\\$&');
     const expression = new RegExp(`^((?:.*/)?${escaped}([^/]+))(/|$)`, 'iu');
-    const matches = new Map<string, { path: string; value: string }>();
+    const matches = new Map<string, LR2PatternFile>();
     for (const key of files.keys()) {
       const match = expression.exec(key);
       if (match === null || (match[3] === '' && key.toLowerCase().endsWith('.txt'))) continue;
