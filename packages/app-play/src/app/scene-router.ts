@@ -7,6 +7,10 @@
 // A run is the screens the scenes lead through on their own: a decide screen, a play and its result, and a course's
 // every stage. A navigation the scenes asked for carries their run on (`continuesRun`); any other one (a drop, a skin
 // or theme change, files or a replay loaded) interrupts it, and the host ends it (`onInterrupt`).
+//
+// Only a navigation reaches the stage (`SceneRouter.begin`), and it is stale once a newer one has begun. Begin it when
+// the player asks, before the first `await`, and hand it to whatever loads and shows the screen: a slow load then never
+// takes the stage from what the player asked for later.
 
 /** What the router asks of a scene: it disposes the scenes it owns. */
 export interface RoutedScene {
@@ -37,12 +41,6 @@ export interface SceneRouterRecorder<P> {
 /** The screen a scene is shown as. */
 export type SceneRole = 'select' | 'decide' | 'play' | 'result';
 
-/**
- * A navigation's generation (`begin`). A transition or a `prepare` handed a token runs only while no navigation has
- * begun since.
- */
-export type SceneRouteToken = number;
-
 /** How a transition ends the play leaving the stage with it; the default is `play.dispose()`. */
 export type PlayDispose<P> = (play: P) => void;
 
@@ -53,13 +51,12 @@ export interface SceneNavigationOptions {
   /**
    * The scenes asked for this navigation, and it carries their run on: a play's result, a result's next stage or retry,
    * a course's decide screen and stages. Without it the navigation interrupts the run
-   * ({@link SceneRouterOptions.onInterrupt}). Read only by a call that begins the navigation (`begin`, or a `show` or
-   * `leave` with no `token`).
+   * ({@link SceneRouterOptions.onInterrupt}).
    */
   readonly continuesRun?: boolean;
 }
 
-export interface SceneShowOptions<P> extends SceneNavigationOptions {
+export interface SceneShowOptions<P> {
   readonly role: SceneRole;
   readonly resultRecordingEntranceMs?: number;
   /**
@@ -70,18 +67,11 @@ export interface SceneShowOptions<P> extends SceneNavigationOptions {
   readonly keep?: boolean;
   /** How the play leaving the stage with this transition is ended (`preserveAudioTail` when its result shows). */
   readonly playDispose?: PlayDispose<P>;
-  /**
-   * The navigation the scene was built for (`begin`). When a newer navigation has begun, the scene is disposed instead
-   * of shown. Without one the transition begins a navigation of its own.
-   */
-  readonly token?: SceneRouteToken;
 }
 
-export interface SceneLeaveOptions<P> extends SceneNavigationOptions {
+export interface SceneLeaveOptions<P> {
   /** How the play leaving the stage is ended. */
   readonly playDispose?: PlayDispose<P>;
-  /** The navigation the leave belongs to; without one it begins a navigation of its own. */
-  readonly token?: SceneRouteToken;
   /**
    * Keeps the play loading off stage, for a decide screen of the same navigation that shows next: its load began as the
    * chart was picked, before the select screen left.
@@ -90,9 +80,40 @@ export interface SceneLeaveOptions<P> extends SceneNavigationOptions {
 }
 
 export interface ScenePrepareOptions {
-  /** The navigation the play was built for; a stale play is disposed instead of loaded. */
-  readonly token?: SceneRouteToken;
   readonly onProgress?: (progress: number) => void;
+}
+
+/**
+ * One navigation ({@link SceneRouter.begin}): the only way to the stage. Once a newer navigation has begun it is stale,
+ * and shows, leaves and loads nothing any more; the scenes handed to it are disposed. What a route changes besides the
+ * stage (the course run, a lock, the status line) after an `await`, it changes only while the navigation is `current`.
+ */
+export interface SceneNavigation<S extends RoutedScene, P extends S & RoutedPlayScene, Sel extends S = S> {
+  /** Whether no navigation has begun since this one. */
+  readonly current: boolean;
+  /**
+   * Shows `scene` as `role`, after the transitions already in line. Once any recording that ends here is saved, `scene`
+   * takes the stage and the scene that went is disposed, unless it is kept. A play loading off stage survives only a
+   * decide screen. Resolves `false`, with `scene` disposed unless it is kept, when the navigation is stale by its turn
+   * or `scene` was already disposed.
+   */
+  show(scene: P, options: SceneShowOptions<P> & { readonly role: 'play' }): Promise<boolean>;
+  show(scene: Sel, options: SceneShowOptions<P> & { readonly role: 'select' }): Promise<boolean>;
+  show(scene: S, options: SceneShowOptions<P> & { readonly role: 'decide' | 'result' }): Promise<boolean>;
+  /**
+   * Takes the scene showing off the stage, after the transitions already in line, and leaves the stage empty (files
+   * loading, a play being built): the recording in progress is finalized, a kept scene stays for later and any other is
+   * disposed, and so is a play loading off stage (unless `options.keepHeldPlay`). Resolves `false` when the navigation
+   * is stale by its turn.
+   */
+  leave(options?: SceneLeaveOptions<P>): Promise<boolean>;
+  /**
+   * Loads the play `scene` (its `prepare`) and holds it as {@link SceneRouter.play}: off stage behind a decide screen,
+   * or on stage after `show`. A play it replaces is disposed when it is off stage. Not a transition: it runs at once. A
+   * play that fails to load is disposed when off stage and the error rethrown; one whose navigation goes stale is
+   * disposed and resolves `false`.
+   */
+  prepare(scene: P, options?: ScenePrepareOptions): Promise<boolean>;
 }
 
 export interface SceneRouterOptions<S, P> {
@@ -113,9 +134,9 @@ export interface SceneRouterOptions<S, P> {
 
 /**
  * Owns the scene on stage, the kept select scene and the play (`S` is any scene, `P` a play scene and `Sel` a select
- * scene). Transitions run one at a time, and only those of the newest navigation: `begin` starts one and hands out its
- * token, and a `show` or `leave` without a token starts one of its own. A navigation that does not carry the run on
- * interrupts it as it begins (`onInterrupt`). Read `current`, `select` and `play` for what the router holds.
+ * scene). Transitions run one at a time, and only those of the newest navigation ({@link begin}). A navigation that does
+ * not carry the run on interrupts it as it begins (`onInterrupt`). Read `current`, `select` and `play` for what the
+ * router holds.
  */
 export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, Sel extends S = S> {
   private readonly host: SceneRouterHost<S>;
@@ -163,34 +184,28 @@ export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, S
   }
 
   /**
-   * Begins a navigation: every token handed out before is stale from now on. Unless it carries the run on
+   * Begins a navigation, which every one begun before is stale from now on. Unless it carries the run on
    * (`options.continuesRun`), it interrupts the run (`onInterrupt`).
    */
-  public begin(options: SceneNavigationOptions = {}): SceneRouteToken {
+  public begin(options: SceneNavigationOptions = {}): SceneNavigation<S, P, Sel> {
     this.generation += 1;
+    const generation = this.generation;
+    const isCurrent = () => generation === this.generation;
     if (options.continuesRun !== true) this.interrupt();
-    return this.generation;
+    return {
+      get current() {
+        return isCurrent();
+      },
+      show: (scene: S, showOptions: SceneShowOptions<P>) => this.show(isCurrent, scene, showOptions),
+      leave: (leaveOptions = {}) => this.leave(isCurrent, leaveOptions),
+      prepare: (scene, prepareOptions = {}) => this.prepare(isCurrent, scene, prepareOptions),
+    };
   }
 
-  /** Whether no navigation has begun since `token`'s. */
-  public isCurrent(token: SceneRouteToken): boolean {
-    return token === this.generation;
-  }
-
-  /**
-   * Shows `scene` as `role`, after the transitions already in line. Once any recording that ends here is saved,
-   * `scene` takes the stage and the scene that went is disposed, unless it
-   * is kept. A play loading off stage survives only a decide screen. Resolves `false`, with `scene` disposed unless it
-   * is kept, when a newer navigation has begun by its turn (it begins one itself without `options.token`, interrupting
-   * the run unless `options.continuesRun`), or when `scene` was already disposed.
-   */
-  public show(scene: P, options: SceneShowOptions<P> & { readonly role: 'play' }): Promise<boolean>;
-  public show(scene: Sel, options: SceneShowOptions<P> & { readonly role: 'select' }): Promise<boolean>;
-  public show(scene: S, options: SceneShowOptions<P> & { readonly role: 'decide' | 'result' }): Promise<boolean>;
-  public show(scene: S, options: SceneShowOptions<P>): Promise<boolean> {
-    const token = options.token ?? this.begin(options);
+  /** {@link SceneNavigation.show} for the navigation `isCurrent` tells of. */
+  private show(isCurrent: () => boolean, scene: S, options: SceneShowOptions<P>): Promise<boolean> {
     return this.enqueue(async () => {
-      if (!this.isCurrent(token) || this.disposed.has(scene)) {
+      if (!isCurrent() || this.disposed.has(scene)) {
         this.discard(scene);
         return false;
       }
@@ -202,7 +217,7 @@ export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, S
           : undefined;
       const recordResult = recordingPlay && this.recorder.prepareResult?.(recordingPlay);
       if (recordResult === undefined) await this.finalizeRecording();
-      if (!this.isCurrent(token)) {
+      if (!isCurrent()) {
         this.discard(scene);
         return false;
       }
@@ -245,18 +260,12 @@ export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, S
     });
   }
 
-  /**
-   * Takes the scene showing off the stage, after the transitions already in line, and leaves the stage empty (files
-   * loading, a play being built): the recording in progress is finalized, a kept scene stays for later and any other
-   * is disposed, and so is a play loading off stage (unless `options.keepHeldPlay`). Resolves `false` when a newer navigation has begun by its turn
-   * (it begins one itself without `options.token`, interrupting the run unless `options.continuesRun`).
-   */
-  public leave(options: SceneLeaveOptions<P> = {}): Promise<boolean> {
-    const token = options.token ?? this.begin(options);
+  /** {@link SceneNavigation.leave} for the navigation `isCurrent` tells of. */
+  private leave(isCurrent: () => boolean, options: SceneLeaveOptions<P>): Promise<boolean> {
     return this.enqueue(async () => {
-      if (!this.isCurrent(token)) return false;
+      if (!isCurrent()) return false;
       await this.finalizeRecording();
-      if (!this.isCurrent(token)) return false;
+      if (!isCurrent()) return false;
       const previous = this.currentScene;
       if (previous !== undefined) {
         await this.host.setScene(undefined);
@@ -268,15 +277,9 @@ export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, S
     });
   }
 
-  /**
-   * Loads the play `scene` (its `prepare`) and holds it as {@link play}: off stage behind a decide screen, or on stage
-   * after `show`. A play it replaces is disposed when it is off stage. Not a transition: it runs at once. A play that
-   * fails to load is disposed when off stage and the error rethrown; one whose `options.token` goes stale is disposed
-   * and resolves `false`.
-   */
-  public async prepare(scene: P, options: ScenePrepareOptions = {}): Promise<boolean> {
-    const { token } = options;
-    if ((token !== undefined && !this.isCurrent(token)) || this.disposed.has(scene)) {
+  /** {@link SceneNavigation.prepare} for the navigation `isCurrent` tells of. */
+  private async prepare(isCurrent: () => boolean, scene: P, options: ScenePrepareOptions): Promise<boolean> {
+    if (!isCurrent() || this.disposed.has(scene)) {
       this.discard(scene);
       return false;
     }
@@ -290,7 +293,7 @@ export class SceneRouter<S extends RoutedScene, P extends S & RoutedPlayScene, S
       this.discard(scene);
       throw error;
     }
-    if (token !== undefined && !this.isCurrent(token)) {
+    if (!isCurrent()) {
       this.discard(scene);
       return false;
     }

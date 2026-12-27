@@ -736,7 +736,7 @@ export class LibraryService {
     if (imported.length === 0) return imported;
     await this.changeCollection(() => this.refreshCourseFolders(signal));
     // Re-list the select screen so the new folders show; mid-play they show the next time it opens.
-    if (relist && !this.playShowing()) await this.showSelect();
+    if (relist && !this.relistSelect() && !this.playShowing()) await this.showSelect();
     return imported;
   }
 
@@ -1353,16 +1353,24 @@ export class LibraryService {
     // One at a time: a second change found meanwhile is read once the first read is in.
     const refresh = (this.refreshing ?? Promise.resolve()).then(async () => {
       await this.runBackgroundRefresh((signal) => this.readChartsAgain(undefined, signal));
-      const view = this.selectView();
-      if (view === undefined || this.showing() !== 'select') return;
-      const navigation = view.snapshot();
-      view.setLibrary(this.collection);
-      view.restore(navigation);
-      this.elements.shell.classList.toggle('no-chart', this.collection.charts.length === 0);
-      this.setStatus(describeChartCollection(this.collection));
+      if (this.relistSelect()) this.setStatus(describeChartCollection(this.collection));
     });
     this.refreshing = refresh.catch(() => undefined);
     return refresh;
+  }
+
+  /**
+   * Lists the collection again on the select screen, when it is the one showing, where the player is on it. It stays the
+   * same showing, so a chart picked meanwhile goes on to its play. Returns whether the screen was showing.
+   */
+  private relistSelect(): boolean {
+    const view = this.selectView();
+    if (view === undefined || this.showing() !== 'select') return false;
+    const position = view.snapshot();
+    view.setLibrary(this.collection);
+    view.restore(position);
+    this.elements.shell.classList.toggle('no-chart', this.collection.charts.length === 0);
+    return true;
   }
 
   /** The select screen shows: a change on disk found during a play is read now ({@link refreshCharts}). */
