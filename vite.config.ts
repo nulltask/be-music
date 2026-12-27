@@ -386,6 +386,7 @@ export default defineConfig({
             'scripts/course-checklist/**/*.test.ts',
             'scripts/css/**/*.test.ts',
             'scripts/lint/**/*.test.ts',
+            'scripts/performance/**/*.test.ts',
             'scripts/release/**/*.test.ts',
             'scripts/worktree/**/*.test.ts',
           ],

@@ -134,33 +134,46 @@ export class Player {
 
   /**
    * Drops the fixture folder `root` (a path under the fixtures dir) as a person drops it: every file, its path under
-   * `prefix` (the dropped folder's name), filtered by `only`. Resolves once the player has loaded it.
+   * `prefix` (the dropped folder's name), filtered by `only`. Resolves once the player has loaded it. `beforeDrop` runs
+   * when the files are in the page and only the drop is left, to time the load alone.
    */
   async drop(
     root: string,
-    options: { prefix?: string; only?: (path: string) => boolean } = {},
+    options: { prefix?: string; only?: (path: string) => boolean; beforeDrop?: () => Promise<void> } = {},
   ): Promise<TestHookState> {
     const files = (await listFiles(join(fixturesDir(), root))).filter(options.only ?? (() => true));
     if (files.length === 0) throw new Error(`nothing to drop under ${root}`);
     const before = (await this.state()).loads;
-    await this.page.evaluate(
+    const dropped = await this.page.evaluateHandle(
       async ({ route, root, files, prefix }) => {
-        const dropped = await Promise.all(
-          files.map(async (path) => {
+        const dropped: File[] = [];
+        let next = 0;
+        // A skin of thousands of files: the browser refuses that many requests at once.
+        const fetchFiles = async () => {
+          while (next < files.length) {
+            const index = next;
+            next += 1;
+            const path = files[index]!;
             const url = `${route}${[...root.split('/'), ...path.split('/')].map(encodeURIComponent).join('/')}`;
             const bytes = await (await fetch(url)).arrayBuffer();
             const relativePath = prefix.length > 0 ? `${prefix}/${path}` : path;
             const file = new File([bytes], relativePath.split('/').pop()!);
             Object.defineProperty(file, 'webkitRelativePath', { value: relativePath });
-            return file;
-          }),
-        );
-        const event = new Event('drop', { cancelable: true });
-        Object.defineProperty(event, 'dataTransfer', { value: { items: [], files: dropped, types: ['Files'] } });
-        window.dispatchEvent(event);
+            dropped[index] = file;
+          }
+        };
+        await Promise.all(Array.from({ length: 24 }, fetchFiles));
+        return dropped;
       },
       { route: FILE_ROUTE, root, files, prefix: options.prefix ?? '' },
     );
+    await options.beforeDrop?.();
+    await dropped.evaluate((files) => {
+      const event = new Event('drop', { cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { items: [], files, types: ['Files'] } });
+      window.dispatchEvent(event);
+    });
+    await dropped.dispose();
     // Theme imports now wait for an explicit choice before loading assets.
     await this.page.waitForFunction(
       (before) => {

@@ -1,149 +1,99 @@
+/** Profiles the player in a browser; `docs/player-performance.md` describes the scenarios, settings and output. */
 import { mkdir, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { test, expect, SONGS } from '../../packages/app-play/e2e/support.ts';
-const out = process.env.PERF_OUTPUT ?? 'tmp/remaining-work/performance/current';
-test('capture real-skin CPU and allocation profiles', async ({ player }) => {
+import { formatCaptures, summarizeFrames, type CaptureSummary } from './measure.ts';
+import { chromiumProfiler, END_MARK, START_MARK, webkitProfiler } from './profilers.ts';
+
+const env = process.env;
+const out = env.PERF_OUTPUT ?? 'tmp/remaining-work/performance/current';
+const captureMs = Number(env.PERF_SECONDS ?? '15') * 1000;
+const trials = Number(env.PERF_TRIALS ?? '3');
+const skins = env.PERF_SKINS?.split(',') ?? [];
+const families = env.PERF_FAMILIES?.split(',') ?? (skins.length > 0 ? [] : ['built-in', 'native', 'lr2', 'beatoraja']);
+
+test('capture real-skin CPU and allocation profiles', async ({ player, browserName }) => {
   await mkdir(out, { recursive: true });
   const errors: string[] = [];
   player.page.on('pageerror', (e) => errors.push(e.message));
-  // PERF_RENDERER=webgpu measures WebGPU instead of the default WebGL 2; PERF_EFFECTS=reduced|off the skin's lighter effects.
   await player.open(
-    { 'be-music.built-in-skin': 'synesthesia', 'be-music.skin-effects': process.env.PERF_EFFECTS ?? 'full' },
-    process.env.PERF_RENDERER ? { renderer: process.env.PERF_RENDERER } : {},
+    { 'be-music.built-in-skin': 'synesthesia', 'be-music.skin-effects': env.PERF_EFFECTS ?? 'full' },
+    env.PERF_RENDERER ? { renderer: env.PERF_RENDERER } : {},
   );
   await player.drop('songs', { prefix: SONGS });
-  const cdp = await player.page.context().newCDPSession(player.page);
-  await cdp.send('Performance.enable');
-  await cdp.send('Profiler.enable');
-  // A slower machine: PERF_CPU_THROTTLE=4 runs the page at a quarter of this one's CPU speed.
-  const throttle = Number(process.env.PERF_CPU_THROTTLE ?? '1');
-  if (throttle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
-  const summaries: Array<{
-    name: string;
-    elapsedMs: number;
-    frames: number;
-    p50: number | undefined;
-    p95: number | undefined;
-    p99: number | undefined;
-    over17: number;
-    over33: number;
-    garbageCollections?: { minor: number; major: number; pauseMs: number };
-    before: { metrics: Array<{ name: string; value: number }> };
-    after: { metrics: Array<{ name: string; value: number }> };
-  }> = [];
-  // PERF_FRAMES_ONLY=1 records frame intervals without the CPU and allocation profilers, which add overhead of their own.
-  const profile = !process.env.PERF_FRAMES_ONLY;
-  async function capture(name: string, action: () => Promise<void>) {
-    await cdp.send('HeapProfiler.collectGarbage');
-    const before = await cdp.send('Performance.getMetrics');
-    type TraceEvent = { pid: number; tid: number; ts: number; name: string; ph: string; dur?: number };
-    // Tracing includes other renderer threads and workers. Keep only GC pauses inside the page's own marks.
-    const events: TraceEvent[] = [];
-    function collectEvents({ value }: { value: object[] }) {
-      // CDP leaves trace event payloads untyped.
-      for (const event of value as TraceEvent[]) {
-        if (event.name === 'MinorGC' || event.name === 'MajorGC' || event.name.startsWith('be-music-perf-'))
-          events.push(event);
-      }
-    }
-    if (profile) {
-      await cdp.send('HeapProfiler.startSampling', {
-        samplingInterval: 16384,
-        includeObjectsCollectedByMajorGC: true,
-        includeObjectsCollectedByMinorGC: true,
-      });
-      await cdp.send('Profiler.start');
-      cdp.on('Tracing.dataCollected', collectEvents);
-      await cdp.send('Tracing.start', {
-        categories: 'devtools.timeline,blink.user_timing',
-        transferMode: 'ReportEvents',
-      });
-    }
-    const stopFrames = await player.page.evaluateHandle(() => {
-      const frames: number[] = [];
-      let last: number | undefined;
-      let request = requestAnimationFrame(tick);
-      function tick(now: number) {
-        if (last !== undefined) frames.push(now - last);
-        last = now;
-        request = requestAnimationFrame(tick);
-      }
-      performance.mark('be-music-perf-start');
-      return () => {
-        performance.mark('be-music-perf-end');
-        cancelAnimationFrame(request);
-        return frames;
-      };
-    });
-    const start = Date.now();
-    await action();
-    const elapsedMs = Date.now() - start;
-    const frames = await stopFrames.evaluate((stop) => stop());
-    await stopFrames.dispose();
-    if (profile) {
-      const complete = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
-      await cdp.send('Tracing.end');
-      await complete;
-      cdp.off('Tracing.dataCollected', collectEvents);
-    }
-    const cpu = profile ? await cdp.send('Profiler.stop') : undefined;
-    const heap = profile ? await cdp.send('HeapProfiler.stopSampling') : undefined;
-    const after = await cdp.send('Performance.getMetrics');
-    const garbageCollections = { minor: 0, major: 0, pauseMs: 0 };
-    if (profile) {
-      const startMark = events.find((event) => event.name === 'be-music-perf-start');
-      const endMark = events.find((event) => event.name === 'be-music-perf-end');
-      if (!startMark || !endMark) throw new Error('Missing page trace marks');
-      for (const event of events) {
-        if (
-          event.ph !== 'X' ||
-          event.pid !== startMark.pid ||
-          event.tid !== startMark.tid ||
-          event.ts < startMark.ts ||
-          event.ts >= endMark.ts
-        )
-          continue;
-        if (event.name === 'MinorGC') garbageCollections.minor++;
-        else if (event.name === 'MajorGC') garbageCollections.major++;
-        else continue;
-        garbageCollections.pauseMs += (event.dur ?? 0) / 1000;
-      }
-    }
-    expect(frames.length).toBeGreaterThan(0);
-    const sorted = frames.slice().sort((a, b) => a - b);
-    const quantile = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
-    const summary = {
-      name,
-      elapsedMs,
-      frames: sorted.length,
-      p50: quantile(0.5),
-      p95: quantile(0.95),
-      p99: quantile(0.99),
-      over17: sorted.filter((v) => v > 16.7).length,
-      over33: sorted.filter((v) => v > 33.4).length,
-      ...(profile ? { garbageCollections } : {}),
-      before,
-      after,
-    };
-    summaries.push(summary);
-    if (cpu) await writeFile(`${out}/${name}.cpuprofile`, JSON.stringify(cpu.profile));
-    if (heap) await writeFile(`${out}/${name}.heapprofile`, JSON.stringify(heap.profile));
-    await writeFile(`${out}/${name}.json`, JSON.stringify({ summary, frames }, null, 2));
-    await player.page.screenshot({ path: `${out}/${name}.png` });
-  }
-  for (const family of process.env.PERF_FAMILIES?.split(',') ?? ['built-in', 'native', 'lr2', 'beatoraja']) {
-    if (family === 'native') await player.setOption(['Skin & display'], 'Built-in skin', 'Native (DOM + Canvas)');
-    else if (family !== 'built-in') await player.drop(`real/${family}`);
-    await player.waitFor(
-      (s) => s.scene.kind === 'select' && s.scene.family === (family === 'native' ? 'built-in' : family),
-      'family select',
-      300000,
+  const sample = !env.PERF_FRAMES_ONLY;
+  const profiler =
+    browserName === 'webkit'
+      ? sample
+        ? await webkitProfiler(player.page)
+        : undefined
+      : await chromiumProfiler(player.page, { sample, throttle: Number(env.PERF_CPU_THROTTLE ?? '1') });
+  const summaries: CaptureSummary[] = [];
+
+  /**
+   * Starts a capture; what it returns ends it, writes its files and adds its summary. A `oneOff` action, such as a load,
+   * has its allocations in all rather than per frame.
+   */
+  async function begin(name: string, { oneOff = false } = {}): Promise<() => Promise<void>> {
+    await profiler?.start();
+    const stopFrames = await player.page.evaluateHandle(
+      ([startMark, endMark]) => {
+        const frames: number[] = [];
+        let last: number | undefined;
+        let request = requestAnimationFrame(tick);
+        function tick(now: number) {
+          if (last !== undefined) frames.push(now - last);
+          last = now;
+          request = requestAnimationFrame(tick);
+        }
+        performance.mark(startMark);
+        return () => {
+          performance.mark(endMark);
+          cancelAnimationFrame(request);
+          return frames;
+        };
+      },
+      [START_MARK, END_MARK] as const,
     );
+    const start = Date.now();
+    return async () => {
+      const elapsedMs = Date.now() - start;
+      const frames = await stopFrames.evaluate((stop) => stop());
+      await stopFrames.dispose();
+      const { scriptMs, allocatedMB, ...figures } = (await profiler?.stop(`${out}/${name}`)) ?? {};
+      const summary: CaptureSummary = {
+        name,
+        elapsedMs,
+        family: (await player.state()).scene.family,
+        ...summarizeFrames(frames),
+        ...(oneOff
+          ? { allocatedMB }
+          : {
+              scriptMsPerFrame: scriptMs && scriptMs / frames.length,
+              allocatedKBPerFrame: allocatedMB && (allocatedMB * 1024) / frames.length,
+            }),
+        ...figures,
+      };
+      summaries.push(summary);
+      await writeFile(`${out}/${name}.json`, JSON.stringify({ summary, frames }, null, 2));
+      await player.page.screenshot({ path: `${out}/${name}.png` });
+    };
+  }
+
+  async function capture(name: string, action: () => Promise<unknown>, options?: { oneOff: boolean }): Promise<void> {
+    const end = await begin(name, options);
+    await action();
+    await end();
+  }
+
+  /** Plays the performance chart on AUTO and captures it once the play is under way. */
+  async function capturePlay(name: string): Promise<void> {
     await player.setOption(['Play options'], 'Auto play', true);
     await player.browseTo(SONGS, 'Performance chart');
     await player.key('Enter');
     await player.waitFor((s) => s.scene.kind === 'play' && (s.play?.seconds ?? 0) > 5, 'warm gameplay', 120000);
-    for (let trial = 1; trial <= 3; trial++)
-      await capture(`${family}-play-${trial}`, () => player.page.waitForTimeout(15000));
+    for (let trial = 1; trial <= trials; trial++)
+      await capture(`${name}-play-${trial}`, () => player.page.waitForTimeout(captureMs));
     await player.key('Escape');
     const stopped = await player.waitFor(
       (s) => s.scene.kind === 'select' || s.scene.kind === 'result',
@@ -153,10 +103,36 @@ test('capture real-skin CPU and allocation profiles', async ({ player }) => {
     if (stopped.scene.kind === 'result') await player.leaveResult();
     await player.waitFor((s) => s.scene.kind === 'select', 'select');
   }
-  if (!process.env.PERF_FAMILIES) {
-    await capture('bulk-drop', async () => {
-      await player.drop('bulk', { prefix: 'Bulk' });
+
+  for (const family of families) {
+    if (family === 'native') await player.setOption(['Skin & display'], 'Built-in skin', 'Native (DOM + Canvas)');
+    else if (family !== 'built-in') await player.drop(`real/${family}`);
+    await player.waitFor(
+      (s) => s.scene.kind === 'select' && s.scene.family === (family === 'native' ? 'built-in' : family),
+      'family select',
+      300000,
+    );
+    await capturePlay(family);
+  }
+
+  for (const skin of skins) {
+    const name = basename(skin);
+    const label = name.replaceAll(/[^\w-]+/g, '_');
+    let end = (): Promise<void> => Promise.resolve();
+    // The clock starts once the files are in the page, so the load is the player's own work.
+    await player.drop(`real-skins/${name}`, {
+      prefix: name,
+      beforeDrop: async () => void (end = await begin(`${label}-load`, { oneOff: true })),
     });
+    await end();
+    await player.waitFor((s) => s.scene.kind === 'select', 'the skin’s select screen', 300000);
+    await player.page.waitForTimeout(1500);
+    await capture(`${label}-select`, () => player.page.waitForTimeout(captureMs));
+    await capturePlay(label);
+  }
+
+  if (!env.PERF_FAMILIES && skins.length === 0) {
+    await capture('bulk-drop', () => player.drop('bulk', { prefix: 'Bulk' }), { oneOff: true });
     await player.openFolder('Bulk');
     await capture('select-scroll', async () => {
       for (let i = 0; i < 150; i++) {
@@ -165,6 +141,7 @@ test('capture real-skin CPU and allocation profiles', async ({ player }) => {
       }
     });
   }
+  await writeFile(`${out}/summary.json`, JSON.stringify({ browser: browserName, summaries, errors }, null, 2));
+  console.log(`\n${formatCaptures(summaries)}\n`);
   expect(errors).toEqual([]);
-  await writeFile(`${out}/summary.json`, JSON.stringify({ summaries, errors }, null, 2));
 });
