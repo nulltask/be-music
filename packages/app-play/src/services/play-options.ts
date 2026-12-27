@@ -131,6 +131,14 @@ const SHARED_PLAY_OPTIONS = [
 
 type SharedPlayOption = (typeof SHARED_PLAY_OPTIONS)[number];
 
+/** Takes no type but `never`, so it does not compile for an option left out of {@link SHARED_PLAY_OPTIONS}. */
+type NoneLeftOut<Missing extends never> = Missing;
+
+/** Every option both sides hold under one name is in the list; the caller mirrors the hi-speed. */
+export type UnlistedPlayOption = NoneLeftOut<
+  Exclude<keyof PlayOptions & keyof PlayerGUIState, SharedPlayOption | 'hiSpeed'>
+>;
+
 /** The play options the Options dialog holds itself, under its own names (`gauge` is `gauge1P`). */
 export type GUIPlayOptions = Pick<PlayerGUIState, SharedPlayOption | 'gauge' | 'hiSpeed'>;
 
