@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
-  FFMPEG_CORE_URLS,
   SOUND_FONT_CACHE_NAME,
   staleFontURLs,
   staleSoundFontURLs,
   FONT_CACHE_NAME,
   currentCacheNames,
   ffmpegCoreCacheName,
+  ffmpegCoreURLs,
   isCacheableResponse,
   routeRequest,
   shellCacheName,
@@ -82,7 +82,7 @@ describe('routeRequest', () => {
       expect(route(get('/assets/main-abc.js', { method }))).toBe('network');
       expect(route(navigate('/', { method }))).toBe('network');
     }
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm', { hasRange: true }))).toBe('network');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm', { hasRange: true }))).toBe('network');
     expect(route(get('/sw.js'))).toBe('network');
     expect(route(get('/session-renewed'))).toBe('network');
   });
@@ -99,8 +99,8 @@ describe('routeRequest', () => {
     expect(route(get('/favicon.svg'))).toBe('precached');
     expect(route(get('/manifest.webmanifest', { destination: 'manifest' }))).toBe('precached');
     expect(route(get('/acknowledgements.json'))).toBe('precached');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.js'))).toBe('ffmpeg-core');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm'))).toBe('ffmpeg-core');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.js'))).toBe('ffmpeg-core');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm'))).toBe('ffmpeg-core');
   });
 
   test('caches the default SoundFont when a chart asks for it', () => {
@@ -117,7 +117,7 @@ describe('routeRequest', () => {
 
   test('sends an unlisted file, or a precached one with a query, to the network', () => {
     expect(route(get('/favicon.svg?v=2'))).toBe('network');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm?v=2'))).toBe('network');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm?v=2'))).toBe('network');
     expect(route(get('/robots.txt'))).toBe('network');
   });
 
@@ -187,6 +187,11 @@ describe('cache names', () => {
     expect(staleCacheNames(existing, manifest)).toEqual([shellCacheName('v1'), ffmpegCoreCacheName('0.12.9')]);
   });
 
+  test('drop the cache of the core under its earlier URLs, which had no version', () => {
+    const earlier = 'be-music-play-ffmpeg-0.12.10';
+    expect(staleCacheNames([earlier, ffmpegCoreCacheName('0.12.10')], manifest)).toEqual([earlier]);
+  });
+
   test('drop the caches of the Google Fonts the player loaded before it bundled its own', () => {
     const earlier = ['be-music-play-fonts', 'be-music-play-fonts-v2'];
     expect(staleCacheNames([...earlier, FONT_CACHE_NAME], manifest)).toEqual(earlier);
@@ -211,7 +216,7 @@ test('drops the cached fonts a build no longer names', () => {
 
 test('caches the ffmpeg core the player loads, which the ffmpeg route answers', () => {
   const origin = 'https://play.be-music.app';
-  for (const path of FFMPEG_CORE_URLS) {
+  for (const path of ffmpegCoreURLs('0.12.10')) {
     expect(
       routeRequest(
         { url: origin + path, method: 'GET', mode: 'cors', destination: '', hasRange: false },

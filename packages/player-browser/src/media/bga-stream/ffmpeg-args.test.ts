@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import {
   BGA_TRANSCODE_QUALITIES,
   buildBGAStreamArgs,
@@ -8,6 +8,26 @@ import {
   resolveBGATranscodeCRF,
 } from './ffmpeg-args.ts';
 import { pickInputExtension } from './stream.ts';
+
+describe('the core URLs', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('default to /ffmpeg-core/ and follow the folder the host defines', async () => {
+    vi.resetModules();
+    const plain = await import('./ffmpeg-args.ts');
+    expect(plain.FFMPEG_CORE_URL).toBe('/ffmpeg-core/ffmpeg-core.js');
+    expect(plain.FFMPEG_WASM_URL).toBe('/ffmpeg-core/ffmpeg-core.wasm');
+
+    vi.resetModules();
+    vi.stubGlobal('__BE_MUSIC_FFMPEG_CORE_BASE__', '/ffmpeg-core/1.2.3');
+    const versioned = await import('./ffmpeg-args.ts');
+    expect(versioned.FFMPEG_CORE_URL).toBe('/ffmpeg-core/1.2.3/ffmpeg-core.js');
+    expect(versioned.FFMPEG_WASM_URL).toBe('/ffmpeg-core/1.2.3/ffmpeg-core.wasm');
+  });
+});
 
 describe('buildBGAStreamArgs', () => {
   it('writes constant-rate y4m at even dimensions with the frame rate capped', () => {
