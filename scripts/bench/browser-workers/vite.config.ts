@@ -1,9 +1,9 @@
 import { defineConfig, defaultClientConditions } from 'vite-plus';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
+import { BASELINE_REF } from './baseline.ts';
 
 const repository = resolve(import.meta.dirname, '../../..');
-const baseline = process.env.BENCH_BASE_REF || '7a4b7a13^';
 const virtual = resolve(repository, 'packages/player-browser/src/collection/__benchmark_baseline.ts');
 export default defineConfig({
   root: import.meta.dirname,
@@ -16,7 +16,7 @@ export default defineConfig({
       },
       load(id) {
         if (id === virtual)
-          return execFileSync('git', ['show', `${baseline}:packages/player-browser/src/collection/collection.ts`], {
+          return execFileSync('git', ['show', `${BASELINE_REF}:packages/player-browser/src/collection/collection.ts`], {
             cwd: repository,
             encoding: 'utf8',
           });

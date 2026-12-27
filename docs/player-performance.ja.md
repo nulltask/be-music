@@ -39,6 +39,6 @@ node scripts/bench/browser-workers/run.ts
 BENCH_STARTUP_ONLY=1 BENCH_OUTPUT=tmp/bench/browser-workers-startup.json node scripts/bench/browser-workers/run.ts
 ```
 
-Chrome が必要です。準備処理は `/tmp/be-music-browser-manifest.json` を書き出します。`BENCH_MANIFEST`、`BENCH_OUTPUT`、`BENCH_REPETITIONS` で入出力を設定します。`BENCH_BASE_REF` は比較対象のローダーを選び、ビルド時にも設定します。既定値は `7a4b7a13^` なので、そのリビジョンをローカルの Git 履歴に含めます。出力先の既定値は `tmp/bench/browser-workers-real.json` です。
+Chrome が必要です。準備処理は `/tmp/be-music-browser-manifest.json` を書き出します。`BENCH_MANIFEST`、`BENCH_OUTPUT`、`BENCH_REPETITIONS` で入出力を設定します。`BENCH_BASE_REF` は比較対象のローダーを選び、ビルド時にも設定します。既定値は `59b0324bb^` なので、そのリビジョンをローカルの Git 履歴に含めます。出力先の既定値は `tmp/bench/browser-workers-real.json` です。
 
 時間を比較する前に出力の同値性を確認します。Worker の時間にはコピー、待ち行列、結果の転送、メインスレッドでの再構築を含みます。タイマーのコールバック間隔はスケジューリングの遅延であり、クリックの遅延や INP ではありません。起動時の計測とウォームアップ後の反復計測は分けます。機器固有の結果は実行時の契約ではなく、生成した計測出力に保存します。

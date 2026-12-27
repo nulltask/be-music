@@ -39,6 +39,6 @@ node scripts/bench/browser-workers/run.ts
 BENCH_STARTUP_ONLY=1 BENCH_OUTPUT=tmp/bench/browser-workers-startup.json node scripts/bench/browser-workers/run.ts
 ```
 
-Chrome must be installed. The preparation step writes `/tmp/be-music-browser-manifest.json`. `BENCH_MANIFEST`, `BENCH_OUTPUT` and `BENCH_REPETITIONS` configure input and output; `BENCH_BASE_REF` selects the baseline loader and must also be set during the build. The default baseline is `7a4b7a13^`, so the local Git history must contain that revision. The default output is `tmp/bench/browser-workers-real.json`.
+Chrome must be installed. The preparation step writes `/tmp/be-music-browser-manifest.json`. `BENCH_MANIFEST`, `BENCH_OUTPUT` and `BENCH_REPETITIONS` configure input and output; `BENCH_BASE_REF` selects the baseline loader and must also be set during the build. The default baseline is `59b0324bb^`, so the local Git history must contain that revision. The default output is `tmp/bench/browser-workers-real.json`.
 
 Compare output equivalence before interpreting timings. Worker timings include cloning, queueing, result transfer and main-thread reconstruction. Timer-callback gaps measure scheduling delay; they are not click latency or INP. Keep cold startup measurements separate from warmed repeated samples. Machine-specific results belong in generated measurement output, not in the runtime contract.
