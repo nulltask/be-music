@@ -482,16 +482,16 @@ describe('resolveLR2PlayState values off the frame', () => {
   });
 
   it('counts an empty POOR in the POORs shown and not in the notes judged', () => {
-    const counted = score({ perfect: 8, poor: 5, emptyPoor: 3, exScore: 16 });
-    const state = resolveLR2PlayState(SETUP, frame({ score: counted, judgedPoor: 2 }));
+    const counted = score({ perfect: 8, poor: 2, emptyPoor: 3, exScore: 16 });
+    const state = resolveLR2PlayState(SETUP, frame({ score: counted }));
     expect(state.number(LR2_NUM.POOR)).toBe(5);
     expect(state.number(LR2_NUM.SCORE_RATE)).toBe(80);
   });
 
   it('counts a mine hit in the POORs shown, and not in the notes judged or the combo breaks', () => {
     // 1 BAD, 1 missed note, 2 mine hits and 3 empty POORs.
-    const counted = score({ perfect: 8, bad: 1, poor: 6, minePoor: 2, emptyPoor: 3, exScore: 16 });
-    const state = resolveLR2PlayState(SETUP, frame({ score: counted, judgedPoor: 3 }));
+    const counted = score({ perfect: 8, bad: 1, poor: 3, minePoor: 2, emptyPoor: 3, exScore: 16 });
+    const state = resolveLR2PlayState(SETUP, frame({ score: counted }));
     expect(state.number(LR2_NUM.POOR)).toBe(6);
     expect(state.number(LR2_NUM.IR_HARD_COUNT)).toBe(2);
     expect(state.number(LR2_NUM.IR_FULL_COMBO_COUNT)).toBe(10);

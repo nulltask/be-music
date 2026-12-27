@@ -67,12 +67,7 @@ import {
   type TimedPlayableNote,
 } from '@be-music/player-engine/display';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
-import {
-  createEmptyScore,
-  resolveOptionSource,
-  type GaugePick,
-  type ScoreSummary,
-} from '@be-music/player-engine/ruleset';
+import { resolveOptionSource, type GaugePick } from '@be-music/player-engine/ruleset';
 import { collectChartVolumeMultipliers } from '../../chart/play-audio.ts';
 import { resolvePoorBGAFallbackKey } from '../../chart/play-bga.ts';
 import { selectNotesInPlay } from './notes-in-play.ts';
@@ -98,6 +93,7 @@ import {
   resolveHSFixMultiplier,
   resolveLibraryChartPlayVariant,
   SHUTTER_DEFAULT,
+  type DisplayedScore,
   type HiSpeedTransition,
   type LaneCoverState,
   type LibraryChart,
@@ -105,7 +101,7 @@ import {
 } from '@be-music/player-scene-model';
 import { resolveLaneSides } from '../../chart/lane-sides.ts';
 import { collectBPMGuideEvents, type BPMGuideEvent } from '../../chart/bpm-guide.ts';
-import type { SecondPlayerState } from './play-state.ts';
+import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.ts';
 import { isSilentJudgeTimingPlay } from './play-media.ts';
 import { applyUndefinedLongNoteMode } from '@be-music/player-engine/course';
 import { collectTriggerVoicePlayback } from '../../runtime/play-tempo.ts';
@@ -238,7 +234,7 @@ export interface PlayChartContext {
   wavCmdVolumeMultipliers: Map<string, number>;
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
   autoSampleTriggers: TimedSampleTrigger[];
-  score: ScoreSummary;
+  score: DisplayedScore;
   playState: PlayState;
   secondPlayer: SecondPlayerState | undefined;
   readonly scrollHiSpeed: HiSpeedTransition;
@@ -438,7 +434,9 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.secondPlayer =
     prepared.battleMode === 'TWO-PLAYER' || prepared.battleMode === 'COUPLE'
       ? {
-          score: createEmptyScore(prepared.scorableNotes.filter((note) => note.channel.startsWith('2')).length),
+          score: createEmptyDisplayedScore(
+            prepared.scorableNotes.filter((note) => note.channel.startsWith('2')).length,
+          ),
           playState: createPlayState({ totalSeconds: ctx.chartDurationSeconds }),
         }
       : undefined;
@@ -758,7 +756,7 @@ function adoptChartLayout(ctx: PlayChartContext, prepared: PreparedPlaybackChart
       : resolvePlayVariantLaneChannels(ctx.notes, ctx.chartPlayVariant);
   // The engine's scorable count (Free-Zone channels excluded), so the view's `score.total` matches the engine's and the
   // full-combo cue's `combo === score.total` can fire.
-  ctx.score = createEmptyScore(prepared.scorableNotes.length);
+  ctx.score = createEmptyDisplayedScore(prepared.scorableNotes.length);
   ctx.autoScratchChannels = resolveAutoScratchEnabled(ctx)
     ? new Set(prepared.laneBindings.filter((binding) => binding.isScratch).map((binding) => binding.channel))
     : new Set();

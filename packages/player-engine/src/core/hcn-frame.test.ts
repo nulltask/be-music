@@ -90,6 +90,7 @@ describe('HCN UI frame facts from the existing judge', () => {
   test('the judged-note count excludes empty POOR under every ruleset', async () => {
     for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       let atEarlyPress: number | undefined;
+      let last: { judged?: number; emptyPoor: number; total: number } | undefined;
       await observePlay({
         driver: 'manual',
         chart: basicChart(),
@@ -97,9 +98,14 @@ describe('HCN UI frame facts from the existing judge', () => {
         script: [{ atMs: 100, down: ['11'] }],
         onFrame: (frame) => {
           if (frame.currentSeconds >= 0.2 && frame.currentSeconds < 0.3) atEarlyPress = frame.judgedNoteCount;
+          const { emptyPoor, total } = frame.summary;
+          last = { judged: frame.judgedNoteCount, emptyPoor, total };
         },
       });
       expect(atEarlyPress).toBe(0);
+      // Every note went by: the count reaches the chart's, the empty POOR taken off no note.
+      expect(last, judgeRuleset).toMatchObject({ judged: last!.total });
+      if (judgeRuleset === 'lr2') expect(last!.emptyPoor).toBe(1);
     }
   });
   test('AUTO SCRATCH reports an HCN wheel while its existing pending hold gains', async () => {

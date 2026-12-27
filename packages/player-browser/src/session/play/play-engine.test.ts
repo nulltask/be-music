@@ -1,5 +1,6 @@
 import { parseBMS } from '@be-music/chart-parser';
-import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay';
+import { resolveRulesetResultMissCount, type BeMusicReplay, type PlayedTempo } from '@be-music/player-engine/replay';
+import { createEmptyDisplayedScore } from './play-state.ts';
 import { PlaySession } from './play-session.ts';
 import {
   createPlayerUISignalBus,
@@ -10,7 +11,6 @@ import {
 } from '@be-music/player-engine/signals';
 import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
 import { courseStageRecordPlayFromResult, recordPlayFromResult } from '@be-music/player-engine/records';
-import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import {
   createHiSpeedState,
   createPlayState,
@@ -68,7 +68,7 @@ function createPlay(options: {
     sharedEngineLastJudgeComboTick: 0,
     sharedEngineClockAnchored: true,
     audioContext: undefined,
-    score: createEmptyScore(options.total),
+    score: createEmptyDisplayedScore(options.total),
     gaugeState: gauge,
     fastCount: 0,
     slowCount: 0,
@@ -342,7 +342,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
   test("a 2P empty POOR of a two-player play goes to the 2P player's plate and state alone", async () => {
     const play = createPlay({ total: 1 });
     play.ctx.secondPlayer = {
-      score: createEmptyScore(1),
+      score: createEmptyDisplayedScore(1),
       playState: createPlayState({ totalSeconds: CHART_SECONDS }),
     };
     play.step(0.1, {}, [{ judge: 'PERFECT', combo: 3, channel: '11' }]);
@@ -391,7 +391,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
   test("each plate of a two-player play shows its own player's combo", () => {
     const play = createPlay({ total: 8 });
     play.ctx.secondPlayer = {
-      score: createEmptyScore(8),
+      score: createEmptyDisplayedScore(8),
       playState: createPlayState({ totalSeconds: CHART_SECONDS }),
     };
     play.step(1, { counts: { total: 8 } }, [
@@ -433,6 +433,15 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     });
   });
 
+  test("a course stage's outcome tells its mine hits apart, so they judge none of the course's notes", () => {
+    const play = createPlay({ total: 4, courseCarryIn: { combo: 0, maxCombo: 0 } });
+    play.step(1, { counts: { total: 4, perfect: 3, poor: 2, minePoor: 2, emptyPoor: 1 } });
+    const outcome = getResultData(play.ctx)!.stageOutcome!;
+    expect(outcome).toMatchObject({ judge: { poor: 2, emptyPoor: 1 }, minePoor: 2 });
+    // 2 mine hits, the empty POOR, and the one note the stage did not reach.
+    expect(resolveRulesetResultMissCount(outcome)).toBe(4);
+  });
+
   test('the full combo event fires once the combo reaches every note', () => {
     const play = createPlay({ total: 2 });
     play.step(1, { counts: { total: 2, perfect: 1 } }, [{ judge: 'PERFECT', combo: 1 }]);
@@ -445,7 +454,8 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     const play = createPlay({ total: 2 });
     play.step(1, { counts: { total: 2, perfect: 1 } }, [{ judge: 'PERFECT', combo: 1 }]);
     play.step(2, { counts: { total: 2, perfect: 1, emptyPoor: 1 } }, [{ judge: 'POOR', combo: 1 }]);
-    expect(play.ctx.score.poor).toBe(1);
+    // LR2 shows it among the POORs; no note was missed.
+    expect(play.ctx.score).toMatchObject({ poor: 0, shownPoor: 1 });
     expect(play.events).not.toContain('full-combo');
     play.step(3, { counts: { total: 2, perfect: 2, emptyPoor: 1 } }, [{ judge: 'PERFECT', combo: 2 }]);
     expect(play.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
@@ -568,7 +578,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
 
   test("a two-player play's result takes each player's full combo from that player's own verdict", () => {
     const play = createPlay({ total: 4, judgeRuleset: 'beatoraja' });
-    const second = { score: createEmptyScore(4), playState: createPlayState({ totalSeconds: CHART_SECONDS }) };
+    const second = { score: createEmptyDisplayedScore(4), playState: createPlayState({ totalSeconds: CHART_SECONDS }) };
     play.ctx.secondPlayer = second;
     // Both players hit every note; the 2P player's empty POOR after the first broke that player's combo alone.
     applyFinalSummary(play.ctx, {
@@ -588,7 +598,7 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
   test('both players of an LR2 battle read the same numbers for the same play', () => {
     const play = createPlay({ total: 4 });
     play.ctx.secondPlayer = {
-      score: createEmptyScore(4),
+      score: createEmptyDisplayedScore(4),
       playState: createPlayState({ totalSeconds: CHART_SECONDS }),
     };
     // Every note hit, with 5 empty POORs and 3 mine hits: POOR 8, and a rate over the 4 notes alone.

@@ -15,6 +15,7 @@ import {
   type PlayClearLampFacts,
 } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
+import { countJudgedNotes, resolveResultJudgments } from '../ruleset/judgment-totals.ts';
 import {
   applyRecordPolicyLamp,
   classifyReplayAssists,
@@ -209,11 +210,6 @@ function recordJudgments(score: RecordJudgments): RecordJudgments {
   return { perfect, great, good, bad, poor, emptyPoor };
 }
 
-/** A result's judgments with only the POOR judgments in `poor`, so a BP counts each empty POOR once. */
-function judgmentsOf(result: RecordPlayResult): RecordPlayResult['score'] {
-  return result.judgedPoor === undefined ? result.score : { ...result.score, poor: result.judgedPoor };
-}
-
 /**
  * What a play's result contributes to its chart's record: its lamp (a result without one falls back to its gauge's
  * verdict, `NORMAL` or `FAILED`), EX score, max combo and BP (BAD + POOR + empty POOR, each empty POOR once also where
@@ -221,7 +217,7 @@ function judgmentsOf(result: RecordPlayResult): RecordPlayResult['score'] {
  * OpenLR2 L9436-L9439, beatoraja `BMSPlayer` L915), with its displayed score and its judgment counts.
  */
 export function recordPlayFromResult(result: RecordPlayResult): RecordPlay {
-  const judgments = judgmentsOf(result);
+  const judgments = resolveResultJudgments(result);
   return {
     lamp: result.lamp ?? (result.cleared ? 'NORMAL' : 'FAILED'),
     exScore: result.score.exScore,
@@ -285,14 +281,12 @@ export function recordPlayFromSummary(summary: RecordPlaySummary, maxCombo: numb
 
 /**
  * The notes of a play its judgments do not cover: those a play that failed or was given up mid-way never judged, of the
- * branches it took on a chart with `#CONDITIONAL` blocks (`playedNoteCount`). A mine POOR (`minePoor`, which LR2 counts in
- * its POOR) judges no note.
+ * branches it took on a chart with `#CONDITIONAL` blocks (`playedNoteCount`).
  */
 function unjudgedNotes(
   score: Pick<ScoreSummary, 'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'playedNoteCount'>,
 ): number {
-  const judged = score.perfect + score.great + score.good + score.bad + score.poor - (score.minePoor ?? 0);
-  return (score.playedNoteCount ?? score.total) - judged;
+  return (score.playedNoteCount ?? score.total) - countJudgedNotes(score);
 }
 
 /**

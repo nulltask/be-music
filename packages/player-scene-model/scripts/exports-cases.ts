@@ -710,7 +710,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   });
   define('player-scene-model.countJudgmentTotals', {
     run: () => {
-      sceneModelAPI.countJudgmentTotals({ ...BENCH_SCORE, judgedPoor: BENCH_SCORE.poor, emptyPoor: 4, minePoor: 1 });
+      sceneModelAPI.countJudgmentTotals({ ...BENCH_SCORE, emptyPoor: 4, minePoor: 1 });
     },
   });
   define('player-scene-model.recentJudgeTimings', {
@@ -788,7 +788,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     run: () => {
       sceneModelAPI.playResultFromPlayState(BENCH_PLAYED, {
         chart: BENCH_CHARTS[0]!,
-        score: BENCH_SCORE,
+        score: { ...BENCH_SCORE, shownPoor: BENCH_SCORE.poor },
         seconds: 100,
         tempo: { tempo: 0.8 },
         judgeRuleset: 'lr2',
