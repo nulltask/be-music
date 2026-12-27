@@ -1,5 +1,5 @@
 import { basename, dirname, normalizePath } from '@be-music/shared-utils/core';
-import { asLoadedBytes, findCaseInsensitivePath, lookupBytesCaseInsensitive } from './file-lookup.ts';
+import { readLR2FileBytes, findCaseInsensitivePath, lookupBytesCaseInsensitive } from './file-lookup.ts';
 import type { LR2SkinFileEntry } from './file-lookup.ts';
 import type { LR2Skin } from './skin.ts';
 
@@ -236,20 +236,20 @@ export function readLR2HelpFile(
 ): { readonly name: string; readonly bytes: Uint8Array } | undefined {
   const path = normalizeLR2Path(skin.helpFiles[index] ?? '');
   const match = findPathSuffixMatch(getBasenameBucket(skin.files, basename(path).toLowerCase()) ?? [], path);
-  const bytes = match && asLoadedBytes(skin.files.get(match.originalKey));
+  const bytes = match && readLR2FileBytes(skin.files.get(match.originalKey));
   return bytes && { name: basename(match.originalKey), bytes };
 }
 
 export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array | undefined {
   const normalized = normalizeLR2Path(rawPath);
   const candidates = [normalized, basename(normalized)];
-  // Skin assets (TGA / PNG / BMP / DXA / .lr2font) are non-audio and stored eagerly in the skin's files map, so the
-  // `asLoadedBytes` narrowing here is just a type guard. Case-insensitive exact-match: skin elements that reference
+  // Skin assets (TGA / PNG / BMP / DXA / .lr2font) are non-audio, so their bytes are at hand, in the skin's files map or
+  // in an archive there. Case-insensitive exact-match: skin elements that reference
   // `LR2files\Theme\LR2\Result\parts.tga` should resolve when the dropped tree spells the file `Parts.TGA`. Falls
   // through to the wildcard / parent-suffix walks below for genuinely partial-path references (e.g. `*.bmp`
   // `#CUSTOMFILE` patterns).
   for (const candidate of candidates) {
-    const bytes = asLoadedBytes(lookupBytesCaseInsensitive(skin.files, candidate));
+    const bytes = readLR2FileBytes(lookupBytesCaseInsensitive(skin.files, candidate));
     if (bytes) {
       return bytes;
     }
@@ -274,12 +274,12 @@ export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array
     return undefined;
   }
   const suffixMatch = findPathSuffixMatch(buckets.flat(), normalized);
-  if (suffixMatch) return asLoadedBytes(skin.files.get(suffixMatch.originalKey));
+  if (suffixMatch) return readLR2FileBytes(skin.files.get(suffixMatch.originalKey));
   if (grandParent && parentName) {
     for (const bucket of buckets) {
       for (const entry of bucket) {
         if (entry.parentLower === parentName && entry.grandParentLower === grandParent) {
-          return asLoadedBytes(skin.files.get(entry.originalKey));
+          return readLR2FileBytes(skin.files.get(entry.originalKey));
         }
       }
     }
@@ -288,14 +288,14 @@ export function resolveLR2AssetBytes(skin: LR2Skin, rawPath: string): Uint8Array
     for (const bucket of buckets) {
       for (const entry of bucket) {
         if (entry.parentLower === parentName) {
-          return asLoadedBytes(skin.files.get(entry.originalKey));
+          return readLR2FileBytes(skin.files.get(entry.originalKey));
         }
       }
     }
   }
   for (const bucket of buckets) {
     for (const entry of bucket) {
-      return asLoadedBytes(skin.files.get(entry.originalKey));
+      return readLR2FileBytes(skin.files.get(entry.originalKey));
     }
   }
   return undefined;

@@ -301,7 +301,7 @@ Scoreboard にログインしている間は、ランキングとライバルの
 resolver は LR2 風の path separator を normalize し、実際の LR2 theme でよくある path casing の揺れに備えて case-insensitive lookup を行います。
 
 resolver は LR2 theme が使う wildcard asset reference も扱います（[`#CUSTOMFILE` が選ぶファイル](#スキンの読み込み)）。
-asset が DXA archive 内にある場合、DXA reader が archive entry を同じ lookup path へ露出します。
+asset が DXA archive 内にある場合、DXA reader が archive entry を同じ lookup path へ露出します。テーマの読み込みでは一覧だけを作り、entry はシーンが読むとき（`readLR2FileBytes`）に展開します。1 回のプレイで使う量の何倍もの素材を収めたテーマがあるためです（LITONE4 はアーカイブが 380 MB、展開すると 1.6 GB）。
 TGA image は `tga.ts`、DDS image は `dds.ts` でデコードします（ブラウザは DDS をデコードできないため、browser player がこれを `.dds` のデコーダとして登録します）。bitmap font は `#LR2FONT` declaration を元に `font.ts` で準備します。
 
 ## Browser player での利用
