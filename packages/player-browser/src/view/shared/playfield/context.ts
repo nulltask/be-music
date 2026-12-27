@@ -11,6 +11,7 @@ import type { ChartConstantLatch } from '../../../chart/chart-constant.ts';
 import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { PlayedTempo } from '@be-music/player-engine/replay';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { JudgmentKind } from '@be-music/player-engine/ruleset';
 import type {
@@ -112,7 +113,10 @@ export interface PlayfieldRuntime {
   readonly laneTimelineBeats: Float64Array;
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly tempo: number;
-  readonly playbackTempo?: number;
+  /** Chart seconds per second of play: {@link tempo} times the speed the chart itself sets (`#OPTION`). */
+  readonly playbackTempo: number;
+  /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
+  readonly playedTempo: PlayedTempo;
   readonly playState: PlayState;
   readonly score: DisplayedScore;
   /**

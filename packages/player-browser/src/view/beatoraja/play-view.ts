@@ -14,6 +14,7 @@ import {
 } from '../shared/playfield/lr2-mania-visual.ts';
 import { resolveHiddenNoteChannels } from '../shared/playfield/hidden-note-channels.ts';
 import { resolveLaneDim } from '../shared/playfield/lane-brightness.ts';
+import { chartToPlaySeconds, type PlayedTempo } from '@be-music/player-engine/replay';
 import { resolveConstantVisibility, resolveWhiteNumber, resolveLaneCover } from '@be-music/player-scene-model';
 import { resolveBeatorajaAssignedLane, type BeatorajaLaneMove } from '@be-music/skin-beatoraja/scene';
 import { resolvePreparedLaneMoves, type PreparedLaneNotes } from './play/lane-moves.ts';
@@ -232,6 +233,8 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   playClock(): number;
   /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
   readonly chartStartSeconds: number;
+  /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
+  readonly playedTempo: PlayedTempo;
   currentSeconds(): number;
   currentBeat(seconds: number): number;
   /** True once the play's intro timeline has started. Absent on a stand-in that never starts. */
@@ -357,8 +360,9 @@ export class BeatorajaPlayView implements PlayView {
     if (bridge === undefined || this.play.hasSceneStarted?.() !== true) return;
     const now = this.play.playClock();
     const chartStarted = !this.play.isIntroPlaying();
-    const { chartStartSeconds } = this.play;
-    const at = chartStarted ? now - Math.max(0, this.play.currentSeconds() - chartStartSeconds) * 1000 : now;
+    const { chartStartSeconds, playedTempo } = this.play;
+    const playedSeconds = chartToPlaySeconds(this.play.currentSeconds(), playedTempo, chartStartSeconds);
+    const at = chartStarted ? now - playedSeconds * 1000 : now;
     bridge.joinRunning(at, chartStarted);
   }
 

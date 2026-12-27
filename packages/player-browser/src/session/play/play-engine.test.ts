@@ -1,5 +1,5 @@
 import { parseBMS } from '@be-music/chart-parser';
-import { resolveRulesetResultMissCount, type BeMusicReplay } from '@be-music/player-engine/replay';
+import { resolveRulesetResultMissCount, type BeMusicReplay, type PlayedTempo } from '@be-music/player-engine/replay';
 import { createEmptyDisplayedScore } from './play-state.ts';
 import { PlaySession } from './play-session.ts';
 import {
@@ -44,6 +44,8 @@ function createPlay(options: {
   chartPlayVariant?: string;
   footPedalChannel?: string;
   replay?: BeMusicReplay;
+  /** The tempo the play ran at; 1 by default. */
+  playedTempo?: PlayedTempo;
 }) {
   const judgeRuleset = options.judgeRuleset ?? 'lr2';
   const gauge = createPlaceholderGaugeState('GROOVE');
@@ -59,6 +61,7 @@ function createPlay(options: {
       ...(options.replay !== undefined ? { replay: options.replay } : {}),
     },
     chart: SONG,
+    playedTempo: options.playedTempo ?? {},
     replay: undefined,
     disposed: false,
     sharedEngineSignals: { uiSignals, stateSignals },
@@ -472,6 +475,17 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(shorter.events).not.toContain('full-combo');
     shorter.step(2, { counts: { total: 4, perfect: 2, fullCombo: true } });
     expect(shorter.events.filter((kind) => kind === 'full-combo')).toHaveLength(1);
+  });
+
+  test('the result counts the time played, not the chart time, of a play at another tempo', () => {
+    const play = createPlay({ total: 4, playedTempo: { tempo: 0.5 } });
+    play.step(1, { exScore: 2, gauge: 22, counts: { perfect: 1 } }, [{ judge: 'PERFECT', combo: 1 }]);
+    play.step(8, { exScore: 2, gauge: 22, counts: { perfect: 1 } });
+    const result = getResultData(play.ctx)!;
+    expect(result.playSeconds).toBe(16);
+    expect(result.playLengthSeconds).toBe(2 * CHART_SECONDS);
+    // The graphs stay on the chart.
+    expect(result.gaugeHistory.at(-1)).toEqual({ progress: 0.8, value: 22 });
   });
 
   test('the result is read off the play state, its graphs ending at the playhead', () => {

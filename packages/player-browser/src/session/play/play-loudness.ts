@@ -365,7 +365,7 @@ export function startPlayLoudnessAnalysis(
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
       ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
       playbackRate: samplePlaybackRate(ctx),
-      tempo: ctx.playbackTempo ?? ctx.tempo,
+      tempo: ctx.playbackTempo,
       bus: snapshotAudioBusSettings(ctx.audioBus),
     },
     {

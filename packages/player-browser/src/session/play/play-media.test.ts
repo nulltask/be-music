@@ -45,6 +45,7 @@ function context(
     resolvedChart: {} as never,
     disposed: false,
     tempo: 1,
+    playbackTempo: 1,
     audioVolumes: { key: 1, bgm: 1 },
     audioCompressorParams: {},
     decodedSamples: new Map(),

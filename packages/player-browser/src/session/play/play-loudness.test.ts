@@ -376,6 +376,7 @@ describe('startPlayLoudnessAnalysis', () => {
       wavCmdVolumeMultipliers: input.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: undefined,
       tempo: 1,
+      playbackTempo: 1,
     } as unknown as Parameters<typeof startPlayLoudnessAnalysis>[0];
   }
 

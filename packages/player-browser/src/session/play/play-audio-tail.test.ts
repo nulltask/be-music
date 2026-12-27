@@ -93,6 +93,7 @@ describe('disposePlayAudio after the chart ended', () => {
       chart: { chart },
       resolvedChart: chart,
       tempo: options.tempo ?? 1,
+      playbackTempo: options.tempo ?? 1,
       chartEnded: true,
       notes: [],
       autoSampleTriggers: [{ event: { measure: 0, position: [0, 1], channel: '01', value: '01' }, seconds: 10 }],
