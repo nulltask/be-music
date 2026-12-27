@@ -210,7 +210,7 @@ export function createBlankJSON(): BeMusicJSON {
 }
 
 function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
-  const cloned = canCloneJSONFast(json) ? cloneJSON(json) : structuredClone(json);
+  const cloned = cloneJSON(json);
   if (!cloned.metadata) {
     cloned.metadata = {
       bpm: DEFAULT_BPM,
@@ -271,18 +271,6 @@ function canSerializeJSONAsIs(json: BeMusicJSON): boolean {
   );
 }
 
-function canCloneJSONFast(json: BeMusicJSON): boolean {
-  return (
-    json.metadata !== undefined &&
-    json.metadata.extras !== undefined &&
-    hasCompleteResources(json) &&
-    Array.isArray(json.measures) &&
-    Array.isArray(json.events) &&
-    hasFastCloneBMSState(json) &&
-    hasFastCloneBmsonState(json)
-  );
-}
-
 function hasCompleteResources(json: BeMusicJSON): boolean {
   return (
     json.resources !== undefined &&
@@ -305,39 +293,6 @@ function hasCompletePreservation(json: BeMusicJSON): boolean {
     Array.isArray(json.preservation.bmson.bpmEvents) &&
     Array.isArray(json.preservation.bmson.stopEvents) &&
     Array.isArray(json.preservation.bmson.soundChannels)
-  );
-}
-
-function hasFastCloneBMSState(json: BeMusicJSON): boolean {
-  return (
-    json.bms !== undefined &&
-    hasCompletePreservation(json) &&
-    Array.isArray(json.bms.controlFlow) &&
-    (json.bms.lnObjs === undefined || Array.isArray(json.bms.lnObjs)) &&
-    json.bms.exRank !== undefined &&
-    json.bms.argb !== undefined &&
-    Array.isArray(json.bms.stp) &&
-    json.bms.changeOption !== undefined &&
-    json.bms.songText !== undefined &&
-    json.bms.exWAV !== undefined &&
-    json.bms.exBMP !== undefined &&
-    json.bms.bga !== undefined &&
-    json.bms.scroll !== undefined &&
-    json.bms.speed !== undefined &&
-    json.bms.swBGA !== undefined
-  );
-}
-
-function hasFastCloneBmsonState(json: BeMusicJSON): boolean {
-  return (
-    json.bmson !== undefined &&
-    hasCompletePreservation(json) &&
-    json.bmson.info !== undefined &&
-    json.bmson.bga !== undefined &&
-    Array.isArray(json.bmson.bga.header) &&
-    Array.isArray(json.bmson.bga.events) &&
-    Array.isArray(json.bmson.bga.layerEvents) &&
-    Array.isArray(json.bmson.bga.poorEvents)
   );
 }
 

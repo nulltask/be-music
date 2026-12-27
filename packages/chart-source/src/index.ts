@@ -13,7 +13,7 @@ export interface BmsonExtraFields {
 }
 
 import { normalizeASCIIBase36Code, normalizeASCIIBase62Code } from '@be-music/shared-utils/core';
-import { cloneLRXExtensions, type LRXEventExtensions, type LRXExtensions } from './lrx.ts';
+import type { LRXEventExtensions, LRXExtensions } from './lrx.ts';
 
 export { LRX_TICKS_PER_BEAT, type LRXBGACue, type LRXEventExtensions, type LRXExtensions } from './lrx.ts';
 
@@ -660,176 +660,47 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
   };
 }
 
-export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
-  const measures = json.measures.map((measure) => ({ ...measure }));
-  const events = json.events.map(cloneEvent);
-  const controlFlow = json.bms.controlFlow.map(cloneControlFlowEntry);
-  const bmsSourceLines = json.preservation.bms.sourceLines.map(cloneControlFlowEntry);
-  const objectLines = json.preservation.bms.objectLines.map(cloneBMSObjectLineEntry);
-  const lines = [...json.preservation.bmson.lines];
-  const bpmEvents = json.preservation.bmson.bpmEvents.map((event) => ({
-    y: event.y,
-    bpm: event.bpm,
-    ...copyExtras(event),
-  }));
-  const stopEvents = json.preservation.bmson.stopEvents.map((event) => ({
-    y: event.y,
-    duration: event.duration,
-    ...copyExtras(event),
-  }));
-  const scrollEvents = json.preservation.bmson.scrollEvents?.map((event) => ({
-    y: event.y,
-    rate: event.rate,
-    ...copyExtras(event),
-  }));
-  const soundChannels = json.preservation.bmson.soundChannels.map((channel) => ({
-    name: channel.name,
-    ...copyExtras(channel),
-    notes: channel.notes.map((note) => ({ ...note, ...copyExtras(note) })),
-  }));
-  const header = json.bmson.bga.header.map((entry) => ({ id: entry.id, name: entry.name, ...copyExtras(entry) }));
-  const cloneBGAEvent = (event: BmsonBGAEvent): BmsonBGAEvent => ({
-    ...event,
-    ...copyExtras(event),
-    ...(event.idSet !== undefined ? { idSet: [...event.idSet] } : {}),
-  });
-  const bgaEvents = json.bmson.bga.events.map(cloneBGAEvent);
-  const layerEvents = json.bmson.bga.layerEvents.map(cloneBGAEvent);
-  const poorEvents = json.bmson.bga.poorEvents.map(cloneBGAEvent);
+/** How to copy the fields of `Source` that are not copied by {@link clonePlain}. */
+type FieldCloners<Source> = { readonly [Key in keyof Source]?: (value: NonNullable<Source[Key]>) => Source[Key] };
 
-  return {
-    format: json.format,
-    sourceFormat: json.sourceFormat,
-    ...(json.diagnostics === undefined ? {} : { diagnostics: json.diagnostics }),
-    metadata: {
-      ...json.metadata,
-      extras: { ...json.metadata.extras },
-    },
-    resources: {
-      wav: { ...json.resources.wav },
-      ...(json.resources.wavGain !== undefined ? { wavGain: { ...json.resources.wavGain } } : {}),
-      ...(json.resources.wavSourceFormat !== undefined
-        ? { wavSourceFormat: { ...json.resources.wavSourceFormat } }
-        : {}),
-      ...(json.resources.wavSynthesis !== undefined
-        ? {
-            wavSynthesis: Object.fromEntries(
-              Object.entries(json.resources.wavSynthesis).map(([key, sound]) => [key, { ...sound }]),
-            ),
-          }
-        : {}),
-      bmp: { ...json.resources.bmp },
-      ...(json.resources.bmpSourceFormat !== undefined
-        ? { bmpSourceFormat: { ...json.resources.bmpSourceFormat } }
-        : {}),
-      bpm: { ...json.resources.bpm },
-      stop: { ...json.resources.stop },
-      text: { ...json.resources.text },
-    },
-    measures,
-    events,
-    bms: {
-      ...json.bms,
-      ...(json.bms.conditionalReversals
-        ? {
-            conditionalReversals: json.bms.conditionalReversals.map((row) => ({
-              ...row,
-              blocks: row.blocks.map((block) => ({ ...block })),
-            })),
-          }
-        : {}),
-      controlFlow,
-      ...(json.bms.conditionalBlocks !== undefined
-        ? {
-            conditionalBlocks: cloneConditionalBlocks(json.bms.conditionalBlocks),
-          }
-        : {}),
-      ...(json.bms.cnObjs !== undefined ? { cnObjs: [...json.bms.cnObjs] } : {}),
-      ...(json.bms.hcnObjs !== undefined ? { hcnObjs: [...json.bms.hcnObjs] } : {}),
-      ...(json.bms.hlnObjs !== undefined ? { hlnObjs: [...json.bms.hlnObjs] } : {}),
-      lnObjs: json.bms.lnObjs ? [...json.bms.lnObjs] : undefined,
-      exRank: { ...json.bms.exRank },
-      argb: { ...json.bms.argb },
-      stp: [...json.bms.stp],
-      wavCmds: [...json.bms.wavCmds],
-      ...(json.bms.options !== undefined ? { options: [...json.bms.options] } : {}),
-      ...(json.bms.wavNameBytePrefixes !== undefined
-        ? { wavNameBytePrefixes: { ...json.bms.wavNameBytePrefixes } }
-        : {}),
-      changeOption: { ...json.bms.changeOption },
-      songText: { ...json.bms.songText },
-      exWAV: { ...json.bms.exWAV },
-      ...(json.bms.exWAVOverridden !== undefined ? { exWAVOverridden: [...json.bms.exWAVOverridden] } : {}),
-      exBMP: { ...json.bms.exBMP },
-      bga: { ...json.bms.bga },
-      scroll: { ...json.bms.scroll },
-      speed: { ...json.bms.speed },
-      swBGA: { ...json.bms.swBGA },
-    },
-    bmson: {
-      ...json.bmson,
-      ...copyExtras(json.bmson),
-      ...(json.bmson.channelKinds ? { channelKinds: { ...json.bmson.channelKinds } } : {}),
-      ...(json.bmson.conditional
-        ? {
-            conditional: {
-              blocks: cloneConditionalBlocks(json.bmson.conditional.blocks),
-              events: json.bmson.conditional.events.map(cloneEvent),
-              wavKeys: [...json.bmson.conditional.wavKeys],
-            },
-          }
-        : {}),
-      ...(json.bmson.channelExtraFields
-        ? {
-            channelExtraFields: Object.fromEntries(
-              Object.entries(json.bmson.channelExtraFields).map(([key, fields]) => [key, cloneJSONFields(fields)!]),
-            ),
-          }
-        : {}),
-      ...(json.bmson.lineExtraFields
-        ? {
-            lineExtraFields: Object.fromEntries(
-              Object.entries(json.bmson.lineExtraFields).map(([key, fields]) => [key, cloneJSONFields(fields)!]),
-            ),
-          }
-        : {}),
-      info: {
-        ...json.bmson.info,
-        ...copyExtras(json.bmson.info),
-        subartists: json.bmson.info.subartists ? [...json.bmson.info.subartists] : undefined,
-      },
-      bga: {
-        ...copyExtras(json.bmson.bga),
-        ...(json.bmson.bga.sequences !== undefined
-          ? {
-              sequences: json.bmson.bga.sequences.map((entry) => ({
-                id: entry.id,
-                ...copyExtras(entry),
-                sequence: entry.sequence.map((frame) => ({ ...frame, ...copyExtras(frame) })),
-              })),
-            }
-          : {}),
-        header,
-        events: bgaEvents,
-        layerEvents,
-        poorEvents,
-      },
-    },
-    ...(json.lrx !== undefined ? { lrx: cloneLRXExtensions(json.lrx) } : {}),
-    preservation: {
-      bms: {
-        sourceLines: bmsSourceLines,
-        objectLines,
-      },
-      bmson: {
-        lines,
-        bpmEvents,
-        stopEvents,
-        ...(scrollEvents ? { scrollEvents } : {}),
-        soundChannels,
-      },
-    },
-  };
+/**
+ * A deep copy of a chart. A field needs no line here to be copied: the few named ones are the long lists, which have a
+ * faster copy, and the unknown bmson fields, which are checked as they are copied.
+ */
+export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
+  return cloneFields(json, {
+    events: cloneEvents,
+    bms: (bms) => cloneFields(bms, { controlFlow: cloneBMSLines }),
+    bmson: (bmson) =>
+      cloneFields(bmson, { channelExtraFields: cloneExtraFieldTable, lineExtraFields: cloneExtraFieldTable }),
+    preservation: (preservation) =>
+      cloneFields(preservation, {
+        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines, objectLines: cloneBMSLines }),
+      }),
+  });
+}
+
+function cloneFields<Source extends object>(source: Source, cloners?: FieldCloners<Source>): Source {
+  const copy = { ...source };
+  // `for…in`, since the notes of a bmson chart come through here one by one and `Object.keys` makes a list for each.
+  for (const key in copy) {
+    const value = copy[key];
+    if (typeof value !== 'object' || value === null) continue;
+    const clone = cloners?.[key];
+    if (clone !== undefined) copy[key] = clone(value);
+    else copy[key] = key === 'extraFields' ? (cloneJSONFields(value) as typeof value) : clonePlain(value);
+  }
+  return copy;
+}
+
+/** A copy of any part of a chart, which is JSON data throughout. */
+function clonePlain<Value>(value: Value): Value {
+  if (typeof value !== 'object' || value === null) return value;
+  return Array.isArray(value) ? (value.map(clonePlain) as Value) : cloneFields(value);
+}
+
+function cloneExtraFieldTable(table: Readonly<Record<string, JSONFields>>): Record<string, JSONFields> {
+  return Object.fromEntries(Object.entries(table).map(([key, fields]) => [key, cloneJSONFields(fields)!]));
 }
 
 /**
@@ -1041,6 +912,10 @@ export function ensureMeasure(json: BeMusicJSON, index: number): BeMusicMeasure 
   return created;
 }
 
+function cloneEvents(events: readonly BeMusicEvent[]): BeMusicEvent[] {
+  return events.map(cloneEvent);
+}
+
 function cloneEvent(event: BeMusicEvent): BeMusicEvent {
   // Optional fields are assigned, not spread, so clones share the hidden classes of parsed events; extra shapes slow
   // every event comparison. The key order matches the declaration's.
@@ -1051,41 +926,12 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
     value: event.value,
   };
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
-  if (event.bmson) {
-    cloned.bmson = { ...event.bmson, ...copyExtras(event.bmson) };
-    if (event.bmson.conditional !== undefined) cloned.bmson.conditional = { ...event.bmson.conditional };
-  }
-  if (event.lrx !== undefined) cloned.lrx = { ...event.lrx };
-  if (event.conditional !== undefined) cloned.conditional = { ...event.conditional };
+  if (event.bmson !== undefined) cloned.bmson = clonePlain(event.bmson);
+  if (event.lrx !== undefined) cloned.lrx = clonePlain(event.lrx);
+  if (event.conditional !== undefined) cloned.conditional = clonePlain(event.conditional);
   return cloned;
 }
 
-function cloneConditionalBlocks(blocks: readonly BMSConditionalBlock[]): BMSConditionalBlock[] {
-  return blocks.map((block) => ({
-    measure: block.measure,
-    ...(block.parent ? { parent: { ...block.parent } } : {}),
-    ...(block.measureLengths ? { measureLengths: block.measureLengths.map((entry) => ({ ...entry })) } : {}),
-    branches: block.branches.map((branch) => ({ ...branch })),
-  }));
-}
-
-function cloneControlFlowEntry(entry: BMSControlFlowEntry): BMSControlFlowEntry {
-  if (entry.kind === 'object') {
-    return {
-      ...entry,
-      events: entry.events.map(cloneEvent),
-    };
-  }
-  return { ...entry };
-}
-
-function cloneBMSObjectLineEntry(entry: BMSObjectLineEntry): BMSObjectLineEntry {
-  return {
-    ...entry,
-    events: entry.events.map(cloneEvent),
-  };
-}
-
-function copyExtras(node: BmsonExtraFields): BmsonExtraFields {
-  return node.extraFields ? { extraFields: cloneJSONFields(node.extraFields) } : {};
+function cloneBMSLines<Line extends BMSControlFlowEntry | BMSObjectLineEntry>(lines: readonly Line[]): Line[] {
+  return lines.map((line) => ('events' in line ? { ...line, events: line.events.map(cloneEvent) } : { ...line }));
 }
