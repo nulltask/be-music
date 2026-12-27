@@ -84,7 +84,7 @@ import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from 
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
 import { createSceneSettings, type SceneSettings } from '../services/scene-settings.ts';
-import { copyPlayOptionsToGUI, playOptionsFromGUI, PlayOptionsService } from '../services/play-options.ts';
+import { playOptionsFromGUI, PlayOptionsService } from '../services/play-options.ts';
 import { REPLAY_RECORDER, ReplayAutoSave } from '../services/replays.ts';
 import { ReplaySlotStore } from '../services/replay-slots.ts';
 import { createIndexedDBReplaySlotBackend } from '../services/replay-slot-database.ts';
@@ -423,7 +423,7 @@ export class PlayApp {
     });
     // Every sound plays through the master volume; start from the remembered level and mute state.
     setMasterVolume(this.guiState.muted ? 0 : this.guiState.masterVolume / 100);
-    this.playOptions = new PlayOptionsService(playOptionsFromGUI(this.guiState));
+    this.playOptions = new PlayOptionsService(playOptionsFromGUI(this.guiState), this.guiState);
     this.sceneSettings = createSceneSettings({
       settings: this.guiState,
       gameplayView: () => this.gameplayView,
@@ -664,7 +664,6 @@ export class PlayApp {
           // As a select screen's edit: kept, mirrored into the Options dialog and saved.
           setPlayOptions: (changes) => {
             this.setPlayOptions(changes);
-            copyPlayOptionsToGUI(this.playOptions.current, this.guiState);
             this.optionsDialog.refreshRulesetChoices();
             this.optionsDialog.refreshPlayOptionControllers();
           },
