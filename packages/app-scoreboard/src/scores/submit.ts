@@ -328,7 +328,7 @@ async function findStoredPlay(
 }
 
 /** The `notSimulated` field of an outcome: absent when every ruleset judged the play. */
-function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: NotSimulatedOutcome[] } {
+export function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: NotSimulatedOutcome[] } {
   return notSimulated.length > 0 ? { notSimulated } : {};
 }
 

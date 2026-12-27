@@ -1549,6 +1549,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.simulateCourseReplay(benchCourseLog, { ruleset: 'lr2' });
     },
   });
+  define('player-engine.replay.findCourseReplayNotSimulatedReason', {
+    run: () => {
+      replayAPI.findCourseReplayNotSimulatedReason(benchCourseLog, 'beatoraja');
+    },
+  });
   define('player-engine.replay.rejudgeCourseReplay', {
     run: () => {
       replayAPI.rejudgeCourseReplay(benchCourseLog, { ruleset: 'beatoraja' });

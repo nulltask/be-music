@@ -137,4 +137,5 @@ export interface CourseOutcome {
     improved: { exScore: boolean; lamp: boolean; missCount: boolean; trophy: boolean };
     outcome?: string;
   }>;
+  notSimulated?: Array<{ ruleset: string; reason: string }>;
 }
