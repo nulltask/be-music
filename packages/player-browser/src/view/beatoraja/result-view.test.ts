@@ -121,7 +121,7 @@ describe('BeatorajaResultView', () => {
   });
 
   it('compares the run with the record before it, and names the player', async () => {
-    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();
     const options = skinViewOptions(view);
     await view.attach(HOST, () => {});
@@ -149,6 +149,12 @@ describe('BeatorajaResultView', () => {
     // A chart never played before has a record of nothing.
     view.draw(frame({ chartFacts }));
     expect(ref(371)).toBe(0);
+    const lit = (readme: boolean) => {
+      view.draw(frame({ chartFacts: { ...chartFacts, readme } }));
+      const { activeOps } = update.mock.calls.at(-1)![0] as { readonly activeOps: ReadonlySet<number> };
+      return [174, 175].filter((op) => activeOps.has(op));
+    };
+    expect([lit(false), lit(true)]).toEqual([[174], [175]]);
     view.dispose();
   });
 

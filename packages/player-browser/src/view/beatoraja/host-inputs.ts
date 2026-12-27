@@ -8,21 +8,27 @@ import {
   type BeatorajaRankingScreen,
   type BeatorajaScreenNumberInput,
 } from '@be-music/skin-beatoraja/scene';
-import type { HostChartFacts } from '../../collection/chart-facts.ts';
+import type { HostChartFacts, SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { SceneClock } from '../types.ts';
+
+/** What the host keeps of a screen's chart and of the player, and whether the chart's folder has a text file. */
+export type BeatorajaHostFacts = HostChartFacts & Partial<Pick<SceneChartFacts, 'readme'>>;
 
 export interface BeatorajaHostInputs extends Pick<BeatorajaScreenNumberInput, 'playerTotals'> {
   /** Whether an internet ranking is read: the player is signed in to one, and it ranks the ruleset. */
   readonly online: boolean;
+  /** Whether the chart's folder has a text file; absent without a chart. */
+  readonly readme?: boolean;
   readonly host: BeatorajaHostTextInput;
 }
 
 /**
- * The player's totals, whether a ranking is read, and the texts about the host. The ranking and the player's name on it
- * are named only while one is read, as beatoraja names the first ranking it is connected to.
+ * The player's totals, whether a ranking is read, whether the chart has a text file, and the texts about the host. The
+ * ranking and the player's name on it are named only while one is read, as beatoraja names the first ranking it is
+ * connected to.
  */
-export function beatorajaHostInputs(facts: HostChartFacts | undefined, playerName?: string): BeatorajaHostInputs {
-  const { app, playerTotals, ranking } = facts ?? {};
+export function beatorajaHostInputs(facts: BeatorajaHostFacts | undefined, playerName?: string): BeatorajaHostInputs {
+  const { app, playerTotals, ranking, readme } = facts ?? {};
   const online = ranking !== undefined && ranking.state !== 'offline';
   return {
     online,
@@ -32,6 +38,7 @@ export function beatorajaHostInputs(facts: HostChartFacts | undefined, playerNam
       ...(online && playerName !== undefined ? { rankingPlayerName: playerName } : {}),
     },
     ...(playerTotals !== undefined ? { playerTotals } : {}),
+    ...(readme !== undefined ? { readme } : {}),
   };
 }
 

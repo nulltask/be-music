@@ -213,6 +213,18 @@ describe('random courses', () => {
     ]);
   });
 
+  test('createCourseChartRecord ends a chart with its last note, sound or image, and a STOP with a length is one', () => {
+    const read = (...lines: string[]) => {
+      const chart = parseChart(['#BPM 120', '#BPM01 240', '#STOP01 48', '#00011:01', ...lines].join('\n'), 'bms');
+      const { length, feature } = createCourseChartRecord({ ...chartEntry('l', 'Length'), chart });
+      return [length, feature];
+    };
+    // A BPM change after the last sound adds nothing, and the STOP at it is a feature of the chart still.
+    expect(read('#00101:01', '#00408:01')).toEqual([2000, 0]);
+    expect(read('#00101:01', '#00409:01')).toEqual([2000, 64]);
+    expect(read('#00101:01', '#00409:02')).toEqual([2000, 0]);
+  });
+
   test('createCourseChartRecord counts scratch notes apart and reads #TOTAL', () => {
     const chart = parseChart(
       [

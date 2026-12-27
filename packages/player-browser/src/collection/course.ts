@@ -19,7 +19,6 @@ import {
 } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { resolveBeatorajaDefaultTotal } from '@be-music/player-engine/replay';
-import { isScratchLaneForVariant } from '@be-music/player-skin-sdk';
 import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import {
   resolveLibraryChartDifficultyValue,
@@ -29,7 +28,9 @@ import {
   type LibraryCourse,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
-import { computeBeatorajaChartDensityValues } from '../chart/beatoraja/density.ts';
+import { beatorajaLastTimeMs, computeBeatorajaChartDensityValues } from '../chart/beatoraja/density.ts';
+import { computeBeatorajaNoteBreakdown } from '../chart/beatoraja/note-counts.ts';
+import { hasBeatorajaStop } from '../chart/beatoraja/play-facts.ts';
 import { resolveChartBPMRange } from '../chart/bpm-range.ts';
 import { resolveShownChartMainBPM } from '../chart/main-bpm.ts';
 
@@ -291,7 +292,8 @@ export function createCourseChartRecord(
     ...(chartEntry.genre !== undefined ? { genre: chartEntry.genre } : {}),
   };
   let resolved: ResolvedChart | undefined;
-  const resolve = (): ResolvedChart => (resolved ??= resolveChart(resolveListedChart(chart)));
+  const resolve = (): ResolvedChart =>
+    (resolved ??= resolveChart(resolveListedChart(chart), { chartPath: chartEntry.chartPath }));
   const lazy = <K extends keyof CourseChartRecord>(key: K, read: () => NonNullable<CourseChartRecord[K]>): void => {
     let value: CourseChartRecord[K] | undefined;
     Object.defineProperty(record, key, { enumerable: true, get: () => (value ??= read()) });
@@ -302,10 +304,7 @@ export function createCourseChartRecord(
   });
   lazy('minbpm', () => Math.trunc(resolveChartBPMRange(chart).min));
   lazy('maxbpm', () => Math.trunc(resolveChartBPMRange(chart).max));
-  lazy('length', () => {
-    const last = resolve().sortedEvents.at(-1);
-    return last === undefined ? 0 : Math.trunc(resolve().timing.eventToSeconds(last) * 1000);
-  });
+  lazy('length', () => Math.max(0, beatorajaLastTimeMs(resolve()) ?? 0));
   lazy('feature', () => songFeatureBits(resolveListedChart(chart), resolve()));
   lazy('information', () => songInformation(chartEntry, resolve()));
   if (bestRecord !== undefined) {
@@ -327,26 +326,9 @@ export function createCourseChartRecord(
  * ({@link computeBeatorajaChartDensityValues}) and the main BPM ({@link resolveShownChartMainBPM}).
  */
 function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): CourseChartInformation {
-  const variant = resolveLibraryChartPlayVariant(chartEntry);
-  let n = 0;
-  let ln = 0;
-  let s = 0;
-  let ls = 0;
-  for (const note of resolved.notes) {
-    // beatoraja drops FREE ZONE (`17` / `27`): judged by nobody, it is no note at all. It reads no KaleidBeat zone
-    // object either, so the taps inside a judged zone are plain notes to it.
-    if (note.freeZone === true || note.judgedZone === true) continue;
-    const scratch = isScratchLaneForVariant(note.channel, variant);
-    if (note.kind === 'ln') {
-      const mode = note.lnMode ?? resolved.lnMode;
-      const count = mode === 2 || mode === 3 ? 2 : 1;
-      if (scratch) ls += count;
-      else ln += count;
-    } else if (scratch) s += 1;
-    else n += 1;
-  }
+  const { normal: n, ln, scratch: s, bss: ls } = computeBeatorajaNoteBreakdown(resolved);
   const notes = n + ln + s + ls;
-  const keyboard = variant === '24' || variant === '48';
+  const keyboard = resolved.playVariant === '24' || resolved.playVariant === '48';
   const fallback = keyboard
     ? Math.max(300, (7.605 * (notes + 100)) / (0.01 * notes + 6.5))
     : resolveBeatorajaDefaultTotal(notes);
@@ -377,7 +359,7 @@ function songFeatureBits(chart: BeMusicJSON, resolved: ResolvedChart): number {
   }
   if (resolved.mines.length > 0) feature |= 2;
   if (resolved.hasUnresolvedControlFlow) feature |= 4;
-  if (resolved.timing.stopPoints.length > 0) feature |= 64;
+  if (hasBeatorajaStop(resolved)) feature |= 64;
   if (resolved.scroll.some((point) => point.speed !== 1)) feature |= 128;
   return feature;
 }

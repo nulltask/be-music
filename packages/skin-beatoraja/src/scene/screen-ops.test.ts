@@ -9,6 +9,11 @@ describe('resolveBeatorajaScreenOps', () => {
     expect(resolveBeatorajaScreenOps({ savesScore: false })).toEqual([50, 60, 350]);
   });
 
+  it('tells a chart with a text file from one without, and neither without a chart', () => {
+    expect(resolveBeatorajaScreenOps({ readme: true })).toEqual([50, 61, 62, 350, 175]);
+    expect(resolveBeatorajaScreenOps({ readme: false })).toEqual([50, 61, 62, 350, 174]);
+  });
+
   it('adds the play style', () => {
     expect(resolveBeatorajaScreenOps({ playStyle: 'DOUBLE' })).toEqual([50, 61, 62, 350, 10, 12]);
   });

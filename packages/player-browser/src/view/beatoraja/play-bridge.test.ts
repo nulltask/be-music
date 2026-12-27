@@ -4,6 +4,7 @@
  * come in as `engine`. Ported from the removed `BeatorajaRuntimeAdapter` tests (`skin/beatoraja/runtime-adapter.test.ts`).
  */
 
+import type { ChartPlayVariant } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { manualPlay } from '@be-music/player-engine';
@@ -52,7 +53,7 @@ import {
   type BeatorajaPlayEngineInput,
   type BeatorajaPlaySummaryInput,
 } from './play-bridge.ts';
-import { resolveBeatorajaPlayScroll } from './play/scroll-placement.ts';
+import { resolveBeatorajaPlayedChart, resolveBeatorajaPlayScroll } from './play/scroll-placement.ts';
 
 /** No covers on 1P, as a beatoraja play starts. */
 const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 };
@@ -94,11 +95,17 @@ function engineOf(frame: TestEngineFrame): BeatorajaPlayEngineInput {
   };
 }
 
+const resolvePlayed = (chart: BeMusicJSON, chartPlayVariant: ChartPlayVariant = '7') =>
+  resolveBeatorajaPlayedChart(chart, { chartPlayVariant });
+
 /**
  * A bridge driven as the play session drives it, with a play clock the test moves. The first frame is drawn at 0, so
- * the scene starts there.
+ * the scene starts there. `chart` is the source chart, which the play view resolves for the bridge.
  */
-function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
+function createHarness({
+  chart,
+  ...options
+}: Omit<Partial<BeatorajaPlayBridgeOptions>, 'chart'> & { readonly chart?: BeMusicJSON } = {}) {
   let now = 0;
   let state: PlayState = createPlayState({ totalSeconds: 100, view: { covers: [NO_COVER] } });
   let engine: BeatorajaPlayEngineInput | undefined;
@@ -108,6 +115,7 @@ function createHarness(options: Partial<BeatorajaPlayBridgeOptions> = {}) {
     chartPlayVariant: variant,
     baseOps: new Set(),
     coverTransitionMs: 0,
+    ...(chart !== undefined ? { chart: resolvePlayed(chart, variant) } : {}),
     ...options,
   });
   const update = (events: readonly PlayViewEvent[] = []) =>
@@ -292,6 +300,26 @@ describe('BeatorajaPlayBridge — the play and its options', () => {
     expect(bridge.resolveTextContent(1011)).toBe('beatoraja');
     expect(bridge.resolveTextContent(61)).toBeTruthy();
     expect(bridge.resolveNumberValue(400)).toBe(3);
+  });
+});
+
+describe('BeatorajaPlayBridge — what the chart holds', () => {
+  it('lights the long note op, and counts the notes, of an `#LNOBJ` chart', () => {
+    const { bridge } = createHarness({ chart: parseBMS('#BPM 120\n#LNOBJ ZZ\n#00111:01ZZ\n#00112:01') });
+    expect([172, 173].filter((op) => bridge.hasOp(op))).toEqual([BEATORAJA_OP.HAS_LN]);
+    expect([350, 351, 352, 353].map((id) => bridge.resolveNumberValue(id))).toEqual([1, 1, 0, 0]);
+  });
+
+  it("ends a 9 KEY play's notes once, with the last of its nine keys", () => {
+    const chart = parseBMS('#BPM 120\n#00111:01\n#00222:01');
+    const harness = createHarness({ chartPlayVariant: '9', chart });
+    const ends = () => [TIMER_ENDOFNOTE_1P, TIMER_ENDOFNOTE_2P].map((id) => harness.bridge.getTimerStart(id));
+    harness.advance(500);
+    harness.frame({ currentSeconds: 2, currentBeat: 4 });
+    expect(ends()).toEqual([undefined, undefined]);
+    harness.advance(500);
+    harness.frame({ currentSeconds: 4, currentBeat: 8 });
+    expect(ends()).toEqual([1000, undefined]);
   });
 });
 
@@ -2344,15 +2372,15 @@ it('gives the first nine lanes of a generic keyboard the 1P lane judgment values
 });
 
 describe('BeatorajaPlayBridge — scroll REMOVE', () => {
-  // 240 BPM from beat 4: the note at beat 8 comes at 3 seconds, which 120 BPM puts at beat 6.
-  const chart = parseBMS(['#BPM 120', '#BPM01 240', '#00108:01', '#00109:01', '#00211:01'].join('\n'));
+  // 240 BPM from beat 4: the note at beat 8 comes at 3 seconds, which 120 BPM puts at beat 6. The STOP comes after it.
+  const chart = parseBMS(['#BPM 120', '#BPM01 240', '#STOP01 48', '#00108:01', '#00211:01', '#00309:01'].join('\n'));
   const { MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION } = BEATORAJA_NUM;
   const readouts = (harness: ReturnType<typeof createHarness>) =>
     [MAINBPM, MINBPM, MAXBPM, NOWBPM, DURATION].map((id) => harness.bridge.resolveNumberValue(id));
 
   it("shows the play's one BPM, and its note duration, in place of the chart's tempo map", () => {
     const off = createHarness({ chart });
-    const removed = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    const removed = createHarness({ chart, scroll: { steadyBPM: 120 } });
     for (const harness of [off, removed]) harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
     // A lane of four beats at hi-speed 2.
     expect(readouts(off)).toEqual([240, 120, 240, 240, 500]);
@@ -2364,7 +2392,7 @@ describe('BeatorajaPlayBridge — scroll REMOVE', () => {
   });
 
   it('ends the notes on the beat the play has the last note at', () => {
-    const harness = createHarness({ chart, scroll: { eventToBeat: () => 6, steadyBPM: 120 } });
+    const harness = createHarness({ chart, scroll: { steadyBPM: 120 } });
     harness.frame({ currentSeconds: 2.5, currentBeat: 5 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
     harness.advance(500);
@@ -2388,21 +2416,21 @@ describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
     frame({ currentSeconds: 2.5, currentBeat: 6 });
     // A lane of four beats at hi-speed 2.
     expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
-    bridge.followPath(path, scrollOf(path));
+    bridge.followPath(resolvePlayed(path), scrollOf(path));
     frame({ currentSeconds: 1.5, currentBeat: 3 });
     expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
     frame({ currentSeconds: 2.25, currentBeat: 5 });
     // Twice the tempo at half the scroll rate.
     expect(read([NOWBPM, DURATION])).toEqual([240, 1000]);
     expect(read([MAINBPM, MINBPM, MAXBPM])).toEqual([120, 120, 120]);
-    bridge.followPath(chart, scrollOf(chart));
+    bridge.followPath(resolvePlayed(chart), scrollOf(chart));
     frame({ currentSeconds: 2.5, currentBeat: 5 });
     expect(read([NOWBPM, DURATION])).toEqual([120, 1000]);
   });
 
   it('ends the notes at the last note of the path', () => {
     const harness = createHarness({ chart, scroll: scrollOf(chart) });
-    harness.bridge.followPath(path, scrollOf(path));
+    harness.bridge.followPath(resolvePlayed(path), scrollOf(path));
     harness.advance(500);
     harness.frame({ currentSeconds: 2.4, currentBeat: 5.6 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_1P)).toBeUndefined();
@@ -2413,10 +2441,10 @@ describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
 
   it("ends each player's notes at the last note of their own branches", () => {
     const sides = parseBMS(['#BPM 120', '#00011:01', '#00111:01', '#00021:01', '#00321:01'].join('\n'));
-    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
+    const harness = createHarness({ chartPlayVariant: '14', chart: sides, scroll: scrollOf(sides) });
     // The 1P player's branch has the 2P side end at beat 12, the branch the 2P player took at beat 8.
     const second = parseBMS(['#BPM 120', '#00021:01', '#00221:01'].join('\n'));
-    harness.bridge.followPath(sides, scrollOf(sides), second.events);
+    harness.bridge.followPath(resolvePlayed(sides, '14'), scrollOf(sides), resolvePlayed(second, '14'));
     const ends = () => [TIMER_ENDOFNOTE_1P, TIMER_ENDOFNOTE_2P].map((id) => harness.bridge.getTimerStart(id));
     harness.advance(500);
     harness.frame({ currentSeconds: 2, currentBeat: 4 });
@@ -2428,8 +2456,12 @@ describe('BeatorajaPlayBridge — the path of a `#CONDITIONAL` play', () => {
 
   it('never ends the notes of a player whose branches have none', () => {
     const sides = parseBMS(['#BPM 120', '#00011:01', '#00121:01'].join('\n'));
-    const harness = createHarness({ chart: sides, scroll: scrollOf(sides) });
-    harness.bridge.followPath(sides, scrollOf(sides), []);
+    const harness = createHarness({ chartPlayVariant: '14', chart: sides, scroll: scrollOf(sides) });
+    harness.bridge.followPath(
+      resolvePlayed(sides, '14'),
+      scrollOf(sides),
+      resolvePlayed({ ...sides, events: [] }, '14'),
+    );
     harness.frame({ currentSeconds: 4, currentBeat: 8 });
     expect(harness.bridge.getTimerStart(TIMER_ENDOFNOTE_2P)).toBeUndefined();
   });
@@ -2556,6 +2588,14 @@ describe('BeatorajaPlayBridge — what the host tells', () => {
     expect(online(update(bridge, { hostFacts }))).toEqual([51]);
     expect([30, 31, 32].map((id) => bridge.resolveNumberValue(id))).toEqual([12, 7, 5]);
     expect(online(update(bridge, { hostFacts: { ...hostFacts, ranking: { state: 'offline' } } }))).toEqual([50]);
+  });
+
+  it('tells a chart with a text file from one without, whatever text its notes show', () => {
+    const { bridge } = createHarness({ chart: parseBMS('#BPM 120\n#TEXT01 hello\n#00111:01\n#00199:01') });
+    const text = (ctx: { readonly activeOps: ReadonlySet<number> }) => [174, 175].filter((op) => ctx.activeOps.has(op));
+    expect(text(update(bridge, {}))).toEqual([]);
+    expect(text(update(bridge, { hostFacts: { readme: true } }))).toEqual([175]);
+    expect(text(update(bridge, { hostFacts: { readme: false } }))).toEqual([174]);
   });
 
   it('paces the difference to the best score by its course, or by a share of it', () => {
