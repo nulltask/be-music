@@ -4,6 +4,7 @@ import { resolve, extname, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { cpus, totalmem, platform, arch } from 'node:os';
 import { chromium, type Page } from '@playwright/test';
+import { BASELINE_REF } from './baseline.ts';
 
 type Measurement = {
   wallMs: number;
@@ -102,7 +103,7 @@ async function persist(): Promise<void> {
         platform: platform(),
         architecture: arch(),
         memoryBytes: totalmem(),
-        baselineRevision: execFileSync('git', ['rev-parse', process.env.BENCH_BASE_REF || '7a4b7a13^'], {
+        baselineRevision: execFileSync('git', ['rev-parse', BASELINE_REF], {
           cwd: repository,
           encoding: 'utf8',
         }).trim(),
