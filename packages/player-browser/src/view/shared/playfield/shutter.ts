@@ -1,7 +1,7 @@
 /** The lane covers of the shared playfield: each side's SUDDEN / HIDDEN masks over its lanes. */
 
 import type { Graphics } from 'pixi.js';
-import { isChannelOnSide } from '../../../chart/lane-sides.ts';
+import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { BeMusicLaneCoverStyle } from '@be-music/player-skin-sdk';
 import { resolveCoverStripes, type CoverRect } from './cover-pattern.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
@@ -38,14 +38,13 @@ interface CoverBounds {
 
 /** The areas `side`'s covers go over: its lanes', and the foot pedal's own when that lane stands apart from them. */
 export function collectSideBounds(
-  play: Pick<PlayfieldContext['play'], 'laneX' | 'footPedalChannel'>,
+  play: Pick<PlayfieldContext['play'], 'laneX' | 'chartPlayVariant' | 'footPedalChannel'>,
   side: '1P' | '2P',
 ): CoverBounds[] {
   const pedal = play.footPedalChannel;
-  const lanes = laneBounds([...play.laneX].filter(([channel]) => channel !== pedal && isChannelOnSide(channel, side)));
-  const pedalLane = laneBounds(
-    [...play.laneX].filter(([channel]) => channel === pedal && isChannelOnSide(channel, side, pedal)),
-  );
+  const onSide = [...play.laneX].filter(([channel]) => resolvePlayLaneSide(play, channel) === side);
+  const lanes = laneBounds(onSide.filter(([channel]) => channel !== pedal));
+  const pedalLane = laneBounds(onSide.filter(([channel]) => channel === pedal));
   if (!lanes || !pedalLane) return [lanes, pedalLane].filter((bounds) => bounds !== undefined);
   const gap = Math.max(pedalLane.left - lanes.right, lanes.left - pedalLane.right);
   if (gap >= pedalLane.right - pedalLane.left) return [lanes, pedalLane];

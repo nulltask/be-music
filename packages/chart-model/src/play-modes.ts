@@ -320,6 +320,20 @@ export function findPlayModeLane(variant: ChartPlayVariant, channel: string): Pl
 }
 
 /**
+ * The play side the lane of a visible channel is on. The bank alone does not tell it: PMS-STD's keys 6..9 (`22..25`) and
+ * a generic keyboard's keys past 35 are on `2x` channels and belong to the one player, and so does a foot pedal
+ * chart's pedal on `26`. Ask this, not the channel's first character, whose side a lane is on.
+ */
+export function resolveLaneSide(
+  channel: string | undefined,
+  playVariant?: ChartPlayVariant,
+  footPedalChannel?: string,
+): PlaySide {
+  if (footPedalChannel !== undefined || playVariant === '9' || playVariant?.startsWith('generic-')) return '1P';
+  return channel?.startsWith('2') === true ? '2P' : '1P';
+}
+
+/**
  * Builds a bmson hint's lane table from a play-mode layout. Each side spans `stride` `x` values: its keys sit at their
  * key number, the That-Which-Must-Not-Be-Named scratch at the side's last `x` (the bmson spec's `SC` column), the keyboard wheel at 25 / 26.
  * `maxKeySlot` keeps only the first keys (`popn-5k` is the first five keys of PMS-STD).
