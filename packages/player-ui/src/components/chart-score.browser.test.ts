@@ -1,5 +1,6 @@
 import { resolveChart } from '@be-music/chart-model';
-import { parseBMS } from '@be-music/chart-parser';
+import { parseBMS, parseChart } from '@be-music/chart-parser';
+import { BUTTON_NOTE_LOOKS, type BeMusicButtonColor } from '@be-music/player-skin-sdk';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { layoutChartScore } from '../chart-score/layout.ts';
 import { defineBeMusicElements } from '../register.ts';
@@ -109,4 +110,59 @@ test('a mouse drag extends from the pressed bar and stops extending when release
     'true',
     'true',
   ]);
+});
+
+test('fills 9 KEY notes, holds and lanes with the colours of the nine buttons', async () => {
+  const sheet = document.createElement('be-music-chart-score');
+  sheet.layout = layoutChartScore(
+    resolveChart(
+      parseChart(
+        [
+          '#WAV01 a.wav',
+          ...['11', '12', '13', '14', '15', '22', '23', '24', '25'].map((channel) => `#001${channel}:01`),
+          '#00252:0101',
+        ].join('\n'),
+        'pms',
+      ),
+    ),
+  );
+  document.body.append(sheet);
+  await sheet.updateComplete;
+
+  const buttons: BeMusicButtonColor[] = ['white', 'yellow', 'green', 'blue', 'red', 'blue', 'green', 'yellow', 'white'];
+  const rgb = (button: BeMusicButtonColor) => {
+    const { face } = BUTTON_NOTE_LOOKS[button];
+    return `rgb(${face >> 16}, ${(face >> 8) & 0xff}, ${face & 0xff})`;
+  };
+  const root = sheet.shadowRoot!;
+  const fills = (selector: string) =>
+    [...root.querySelectorAll(selector)].map((element) => getComputedStyle(element).fill);
+  const bar = root.querySelector('[aria-label^="Bar 001,"]')!.parentElement!;
+  const notes = [...bar.querySelectorAll<SVGRectElement>('rect.button')].sort(
+    (left, right) => left.x.baseVal.value - right.x.baseVal.value,
+  );
+  expect(notes.map((note) => getComputedStyle(note).fill)).toEqual(buttons.map(rgb));
+  expect(fills('.ln-body')).toEqual([rgb('yellow')]);
+  // Each lane's bed carries a tint of its button: five beds for five colours, none of them the plain one.
+  const beds = fills('svg:first-of-type .lane');
+  expect(beds).toEqual([...beds].reverse());
+  expect(new Set(beds).size).toBe(5);
+
+  // The tinted lanes are lighter than the plain ones, so the beat lines are too.
+  expect(new Set(fills('.beat-line'))).toEqual(new Set(['rgb(86, 92, 107)']));
+
+  sheet.style.setProperty('--be-music-chart-score-button-red', 'rgb(1, 2, 3)');
+  sheet.style.setProperty('--be-music-chart-score-beat-line', 'rgb(4, 5, 6)');
+  expect(getComputedStyle(notes[4]!).fill).toBe('rgb(1, 2, 3)');
+  expect(new Set(fills('.beat-line'))).toEqual(new Set(['rgb(4, 5, 6)']));
+});
+
+test('keeps the plain lanes and the two key colours in the other modes', async () => {
+  const { sheet } = await mount();
+  const root = sheet.shadowRoot!;
+  expect(root.querySelectorAll('.button')).toHaveLength(0);
+  const beds = [...root.querySelectorAll('.lane')].map((lane) => getComputedStyle(lane).fill);
+  expect(new Set(beds)).toEqual(new Set(['rgb(13, 15, 20)']));
+  const beatLines = [...root.querySelectorAll('.beat-line')].map((line) => getComputedStyle(line).fill);
+  expect(new Set(beatLines)).toEqual(new Set(['rgb(38, 42, 51)']));
 });

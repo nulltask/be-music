@@ -149,6 +149,24 @@ describe('layoutChartScore', () => {
     ]);
   });
 
+  it('gives the lanes of either 9 KEY layout the colours of the nine buttons, and no other mode any', () => {
+    const buttons = ['white', 'yellow', 'green', 'blue', 'red', 'blue', 'green', 'yellow', 'white'];
+    const parse = (lines: readonly string[]) =>
+      layoutChartScore(resolveChart(parseChart(['#WAV01 a.wav', ...lines].join('\n'), 'pms')));
+    const std = parse(['#00111:01', '#00122:01', '#00125:01']);
+    expect(std.layoutId).toBe('9-pms');
+    expect(std.lanes.map((lane) => lane.button)).toEqual(buttons);
+    // A chart on every one of `11..19` is the BME type.
+    const bme = parse(Array.from('123456789', (code) => `#0011${code}:01`));
+    expect(bme.layoutId).toBe('9-bme');
+    expect(bme.lanes.map((lane) => lane.button)).toEqual(buttons);
+    for (const lines of [
+      ['#00111:01', '#00119:01'],
+      ['#PLAYER 3', '#00111:01', '#00129:01'],
+    ])
+      expect(layout(lines).lanes.some((lane) => 'button' in lane)).toBe(false);
+  });
+
   it('keeps the bars a BGM sound lasts into', () => {
     const score = layout(['#BPM 120', '#00111:01', '#00401:02']);
     expect(score.bars.map((bar) => bar.measure)).toEqual([0, 1, 2, 3, 4]);
