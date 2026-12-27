@@ -24,6 +24,7 @@ import {
   parseReplay,
   type BeMusicReplay,
   type ReplayCourseStage,
+  type ReplayGaugeNotes,
   type ReplayJudgmentCounts,
   type ReplayRecorderInfo,
   type ReplayRulesetResult,
@@ -36,11 +37,12 @@ import {
   parseRandomDraws,
   parseRecorder,
   parseResults,
+  parseRulesetNoteCounts,
   ReplayParseError,
 } from './parse.ts';
 import { resolveCourseCarry } from './course-carry.ts';
 import { resolveResultPlayedNoteCount } from './played-note-count.ts';
-import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
+import { countReplayGaugeNotes, courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import type { ReplayNonstopRun } from './nonstop.ts';
 import { LR2_NONSTOP_CONNECTIONS } from '../course/lr2crs.ts';
@@ -370,8 +372,9 @@ export function simulateCourseReplay(
   options: Omit<SimulateReplayOptions, 'course'>,
 ): ReplayCourseResult {
   if (courseLog.nonstop !== undefined) {
+    const gaugeNotes = countReplayGaugeNotes(courseLog.nonstop.replay);
     const stageResults = courseLog.stages.flatMap((entry) =>
-      entry.played ? [simulateReplay(entry.replay, options)] : [],
+      entry.played ? [simulateReplay(withGaugeNotes(entry.replay, gaugeNotes), options)] : [],
     );
     return nonstopCourseResult(courseLog, simulateReplay(courseLog.nonstop.replay, options), stageResults);
   }
@@ -467,7 +470,23 @@ function nonstopCourseResult(
 /** A course stage's own replay, ready to replay or re-simulate as a single-chart log. `undefined` for an unreached stage. */
 export function extractCourseStage(courseLog: BeMusicCourseReplay, index: number): BeMusicReplay | undefined {
   const entry = courseLog.stages[index];
-  return entry?.played === true ? structuredClone(entry.replay) : undefined;
+  if (entry?.played !== true) return undefined;
+  const stage =
+    courseLog.nonstop === undefined
+      ? entry.replay
+      : withGaugeNotes(entry.replay, countReplayGaugeNotes(courseLog.nonstop.replay));
+  return structuredClone(stage);
+}
+
+/**
+ * A cut-out NONSTOP stage with the note counts of the play it was cut out of, which its gauge ran on: a log from before
+ * a stage recorded them (`play.course.gaugeNotes`) gets them from the stitched play.
+ */
+function withGaugeNotes(stage: BeMusicReplay, gaugeNotes: ReplayGaugeNotes): BeMusicReplay {
+  return {
+    ...stage,
+    play: { ...stage.play, course: { ...(stage.play.course ?? { kind: 'nonstop' as const }), gaugeNotes } },
+  };
 }
 
 /**
@@ -589,23 +608,12 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
     throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
   }
   const judgeRank = expectRecord(facts.judgeRank, `${path}.judgeRank`);
-  const notes = expectRecord(facts.notes, `${path}.notes`);
-  const long = expectRecord(notes.long, `${path}.notes.long`);
   const parsed: RulesetChartFacts = {
     sourceFormat: facts.sourceFormat,
     laneMode: expectString(facts.laneMode, `${path}.laneMode`),
     lnMode,
     judgeRank: parseJudgeRankFacts(judgeRank, `${path}.judgeRank`),
-    notes: {
-      normal: expectFiniteNumber(notes.normal, `${path}.notes.normal`),
-      long: {
-        1: expectFiniteNumber(long[1], `${path}.notes.long.1`),
-        2: expectFiniteNumber(long[2], `${path}.notes.long.2`),
-        3: expectFiniteNumber(long[3], `${path}.notes.long.3`),
-        // Older course replays count their HLNs among the LNs.
-        4: long[4] === undefined ? 0 : expectFiniteNumber(long[4], `${path}.notes.long.4`),
-      },
-    },
+    notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
   if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
   return parsed;

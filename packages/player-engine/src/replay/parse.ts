@@ -1,6 +1,7 @@
 import type { RandomDraw } from '@be-music/chart-model';
-import type { ReplayRecorderInfo, ReplayRulesetResult } from './format.ts';
+import type { ReplayGaugeNotes, ReplayRecorderInfo, ReplayRulesetResult } from './format.ts';
 import { isRulesetId, RULESET_IDS } from '../ruleset/definitions.ts';
+import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import { resolveGaugeShiftLadder } from '../ruleset/gauge-shift.ts';
 
 /** Structural problem in a serialized replay (or course replay), with the field path in the message. */
@@ -184,4 +185,29 @@ export function parseGaugeValues(raw: unknown, path: string, courseOnly = false)
   )
     throw new ReplayParseError(`${path}: expected every gauge of one course ladder`);
   return values;
+}
+
+/** A play's or an unreached stage's note counts by kind. */
+export function parseRulesetNoteCounts(raw: unknown, path: string): RulesetNoteCounts {
+  const notes = expectRecord(raw, path);
+  const long = expectRecord(notes.long, `${path}.long`);
+  return {
+    normal: expectFiniteNumber(notes.normal, `${path}.normal`),
+    long: {
+      1: expectFiniteNumber(long[1], `${path}.long.1`),
+      2: expectFiniteNumber(long[2], `${path}.long.2`),
+      3: expectFiniteNumber(long[3], `${path}.long.3`),
+      // Older course replays count their HLNs among the LNs.
+      4: long[4] === undefined ? 0 : expectFiniteNumber(long[4], `${path}.long.4`),
+    },
+  };
+}
+
+export function parseGaugeNotes(raw: unknown, path: string): ReplayGaugeNotes {
+  const notes = expectRecord(raw, path);
+  const parsed: ReplayGaugeNotes = { all: parseRulesetNoteCounts(notes.all, `${path}.all`) };
+  for (const key of ['autoScratch', 'uncounted'] as const) {
+    if (notes[key] !== undefined) parsed[key] = parseRulesetNoteCounts(notes[key], `${path}.${key}`);
+  }
+  return parsed;
 }

@@ -385,7 +385,8 @@ flowchart TD
 
 - its notes are timed from the stage's own zero, at the FIT-stretched speed it was played at (`play.course.rate` records the stretch);
 - a press goes to the stage of the nearest note on its lanes, and a release with its press;
-- `play.course.carryIn` is the state the stitched play was in when the stage began (the play simulated up to the stage's window).
+- `play.course.carryIn` is the state the stitched play was in when the stage began (the play simulated up to the stage's window);
+- `play.course.gaugeNotes` is the whole play's note counts, by kind of note. The play ran on one gauge, and the values of that gauge, such as LR2's HARD damage, come from these counts and not from the stage's own.
 
 - its `chart.chartFingerprint` names the stage's chart, as an unreached stage's `chartFingerprint` does, so the course is keyed like any other.
 
@@ -474,6 +475,7 @@ replays the old ones, so its numbers can change. The cache is never authoritativ
 - **Courses on BEST CLEAR and SELECT TO UNDER** (every `/0`). Re-judging a course carries every gauge of the auto-shift ladder into the next stage, as the live run does, and so does the `carryIn` of a stage cut out of a NONSTOP play. It started each gauge from the value of the reported one before, so the gauge and the lamp could differ from the run's. A course replay recorded before holds what this needs and gets the right result.
 - **Scratch lanes held by two keys** (`lr2/0`, `dx/0`, `plugout/0`). A scratch lane comes up when the last of its keys does, as LR2 reads the turntable's two directions as one button. The first key to come up ended a held scratch long note before, in the play and in re-judging, so turning the turntable back broke it. A replay with such a release can get another result than before.
 - **Release margin past a negative-BPM reversal** (`beatoraja/0`). In re-judging, the margin of a long-note release runs on past the reversal, as in the live play, and one still running when the play ends there is settled. The margin never ran out before, so the long note stayed unjudged, or the next press took it up again. A replay with such a release can get another result than before.
+- **Stages cut out of a NONSTOP play** (every `/0`). Re-judging such a stage takes the values of its gauge from the note count of the whole play (`play.course.gaugeNotes`), on which the play ran. It took them from the stage's own notes before, so under LR2's HARD, for one, the stage lost more gauge than in the play. A course replay recorded before holds the stitched play, and its stages get the counts from there. The result of the course does not change.
 - **`plugout/0`** First revision: plugout4 -ARCADE EDITION-'s windows, charge long notes, gauges, course gauges, score and lamps ([ADR 0044](./adr/0044-plugout-ruleset.md)).
 
 ## Effective chart display options
