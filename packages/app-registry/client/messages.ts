@@ -18,6 +18,7 @@ const MESSAGES = {
     queued: 'Waiting',
     submitted: 'Registration submitted',
     registrationFailed: 'Could not submit the registration. Check the draft.',
+    registrationNotSent: 'Could not send the registration. What you entered is still here. Submit it again.',
     retryUploads: 'Retry failed uploads',
     bulkRunning: 'Keep this tab open until all uploads finish. You can open other Registry pages in it meanwhile.',
     pause: 'Pause',
@@ -55,6 +56,7 @@ const MESSAGES = {
     queued: '待機中',
     submitted: '登録受付済み',
     registrationFailed: '登録できませんでした。登録内容を確認してください。',
+    registrationNotSent: '登録内容を送信できませんでした。入力した内容は残っています。もう一度送信してください。',
     retryUploads: '失敗した曲を再試行',
     bulkRunning:
       'すべてのアップロードが終わるまで、このタブを開いたままにしてください。その間もこのタブで Registry のほかのページを開けます。',

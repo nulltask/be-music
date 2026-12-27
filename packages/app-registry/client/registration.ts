@@ -4,7 +4,8 @@ import { messages } from './messages.ts';
  * The draft page's registration form, in a dialog beside the upload. The author may send it while the files are still
  * on their way, so the upload carries the draft on to its scan, its preparation and its visibility, and the page can
  * be closed once the files are sent. A form sent while the upload runs goes out with `fetch`, since a page navigation would stop the
- * upload, and the section the server answers with takes its place: the saved form, or the form with what to fix.
+ * upload, and the section the server answers with takes its place: the saved form, or the form with what to fix. A form
+ * that got no such answer stays as it was filled in and says that it was not sent.
  */
 
 /** The settings form's path: `/drafts/:id/settings`. */
@@ -24,29 +25,48 @@ export function settingsSectionOf(pageHTML: string): HTMLElement | null {
   return page.querySelector<HTMLElement>('section#settings');
 }
 
+/** Shows above the form's fields that it was not sent; takes that away when `notSent` is false. */
+function showNotSent(form: HTMLFormElement, notSent: boolean): void {
+  form.querySelector(':scope > [data-not-sent]')?.remove();
+  if (!notSent) return;
+  const alert = document.createElement('div');
+  alert.dataset.notSent = '';
+  alert.className = 'alert';
+  alert.dataset.variant = 'destructive';
+  alert.setAttribute('role', 'alert');
+  const text = document.createElement('section');
+  text.textContent = messages().registrationNotSent;
+  alert.append(text);
+  form.prepend(alert);
+  // The button is in the dialog's footer, below the fields. Nearest would leave the alert against the dialog's edge.
+  alert.scrollIntoView({ block: 'center' });
+}
+
 /**
  * Sends the registration form without leaving the page, and puts the section the server answers with in its place.
- * Returns whether the registration was saved.
+ * Returns whether the registration was saved. Without an answer (the connection broke, the server failed), the form
+ * says so.
  */
 export async function sendRegistration(form: HTMLFormElement, submitter: HTMLElement | null): Promise<boolean> {
   const body = new FormData(form, submitter);
-  const section = form.closest('section#settings');
-  let response: Response;
+  showNotSent(form, false);
+  let saved = false;
+  let answer: HTMLElement | null = null;
   try {
-    response = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin' });
+    const response = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin' });
+    saved = response.ok && new URL(response.url).searchParams.get('notice') === 'saved';
+    answer = settingsSectionOf(await response.text());
   } catch {
-    return false;
+    // The connection broke: before the form arrived, or while the answer to a saved one was read.
   }
-  const answer = settingsSectionOf(await response.text());
-  const saved = response.ok && new URL(response.url).searchParams.get('notice') === 'saved';
-  if (saved && answer !== null) {
+  if (answer !== null) form.closest('section#settings')?.replaceWith(answer);
+  if (saved) {
     const status = document.createElement('p');
     status.className = 'text-sm';
     status.setAttribute('role', 'status');
     status.textContent = messages().registrationSaved;
-    answer.querySelector('form')?.before(status);
-  }
-  if (section !== null && answer !== null) section.replaceWith(answer);
+    (answer?.querySelector('form') ?? form).before(status);
+  } else if (answer === null) showNotSent(form, true);
   return saved;
 }
 
@@ -65,7 +85,16 @@ export function holdRegistrationWhileUploading(
     if (!isRegistrationForm(form)) return;
     event.preventDefault();
     const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
-    for (const button of form.querySelectorAll('button')) button.disabled = true;
-    void sendRegistration(form, submitter).then(onSent);
+    // Reads the form first: a button that is off would leave its value (`intent`) out.
+    const sending = sendRegistration(form, submitter);
+    // The form's own buttons and the one in the dialog's footer, which outlives the form the server's answer replaces.
+    const buttons = [...form.elements].filter(
+      (element): element is HTMLButtonElement => element instanceof HTMLButtonElement && !element.disabled,
+    );
+    for (const button of buttons) button.disabled = true;
+    void sending.then((saved) => {
+      for (const button of buttons) button.disabled = false;
+      onSent(saved);
+    });
   });
 }
