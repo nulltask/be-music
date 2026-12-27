@@ -6,6 +6,7 @@ import { resolveOpeningMeasureSeconds } from '../../core/opening-measure.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { manualPlay } from '../../index.ts';
 import type { BeMusicReplay, ReplayInputEvent } from '../../replay/format.ts';
+import { computeCourseReplayFingerprint } from '../../replay/course-fingerprint.ts';
 import { simulateCourseReplay } from '../../replay/course.ts';
 import { parseBeatorajaCourseData } from '../beatoraja.ts';
 import {
@@ -174,6 +175,19 @@ describe('prepareNonstopCourse', () => {
       const results = simulateCourseReplay(log, { ruleset: 'lr2' });
       expect(results).toMatchObject({ noteCount: 5, missCount: 0 });
       expect(simulateCourseReplay(log, { ruleset: 'beatoraja' })).toMatchObject({ noteCount: 5, missCount: 0 });
+    });
+
+    test('is one course whether or not the first stage moved, though the stitched charts differ', async () => {
+      const logs = await Promise.all(
+        (['lr2', 'OFF'] as const).map(async (openingMeasure) => {
+          const course = stitch({ openingMeasure });
+          return buildNonstopCourseReplay(DEFINITION, course, await play(course));
+        }),
+      );
+      const [moved, written] = logs.map((log) => computeCourseReplayFingerprint(log));
+      expect(moved).toBeDefined();
+      expect(moved).toBe(written);
+      expect(logs[0]!.nonstop!.replay.chart.playFingerprint).not.toBe(logs[1]!.nonstop!.replay.chart.playFingerprint);
     });
   });
 
