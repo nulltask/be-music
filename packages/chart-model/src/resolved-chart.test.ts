@@ -237,6 +237,40 @@ describe('bmson layered sound events', () => {
   });
 });
 
+test('a bmson long note that ends on the pulse of a STOP ends before the STOP, on any grid and bar lines', () => {
+  const resolution = 240;
+  const late: string[] = [];
+  for (const measureLength of [1, 0.75, 1 / 3]) {
+    const measurePulses = resolution * 4 * measureLength;
+    const at = (pulse: number, channel: string): BeMusicEvent =>
+      event(Math.floor(pulse / measurePulses), channel, '01', [pulse % measurePulses, measurePulses]);
+    for (const step of [80, 40, 20, 60]) {
+      for (let start = 0; start < 24; start += 1) {
+        for (let length = 1; length <= 24; length += 1) {
+          const end = (start + length) * step;
+          const json = createEmptyJSON('bmson');
+          json.metadata.bpm = 120;
+          json.bmson.info.resolution = resolution;
+          json.resources.stop = { '01': 48 };
+          if (measureLength !== 1)
+            json.measures = Array.from({ length: 16 }, (_, index) => ({ index, length: measureLength }));
+          json.events = [{ ...at(start * step, '11'), bmson: { l: length * step } }, at(end, '09')];
+          const { endSeconds } = resolveChart(json).notes[0]!;
+          if (Math.abs(endSeconds! - end / resolution / 2) > 1e-6) late.push(`${start * step}-${end}`);
+        }
+      }
+    }
+  }
+  expect(late).toEqual([]);
+});
+
+test('a bmson long note keeps an end between two pulses', () => {
+  const json = createEmptyJSON('bmson');
+  json.bmson.info.resolution = 240;
+  json.events = [{ ...event(0, '11', '01', [1, 4]), bmson: { l: 100.5 } }];
+  expect(resolveChart(json).notes[0]!.endBeat).toBe(1 + 100.5 / 240);
+});
+
 test('pairs bmson LN end sounds by pulse despite floating-point beat addition', () => {
   const source = createEmptyJSON('bmson');
   source.bmson.info.resolution = 10;
@@ -245,7 +279,9 @@ test('pairs bmson LN end sounds by pulse despite floating-point beat addition', 
     { ...event(0, '11', '02', [3, 40]), bmson: { up: true } },
   ];
   const note = resolveChart(source).notes[0]!;
-  expect(note.endBeat).not.toBe(0.3);
+  // 0.1 + 2 / 10 is one rounding step more than 0.3, the beat of the end sound's own event.
+  expect(note.beat + 2 / 10).not.toBe(0.3);
+  expect(note.endBeat).toBe(0.3);
   expect(note.endSoundEvent).toBe(source.events[1]);
 });
 

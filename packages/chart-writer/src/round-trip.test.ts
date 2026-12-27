@@ -418,6 +418,12 @@ describe('STOP lengths', () => {
   });
 });
 
+test('a BMS long note that ends on a STOP ends before it in bmson too', () => {
+  const json = bms('#WAV01 a.wav', '#STOP01 96', '#LNTYPE 1', '#00151:01', '#00251:000001', '#00209:000001');
+  expect(played(json)).toEqual([['ln', '11', 2, 5.333333]]);
+  expect(played(parseBmson(stringifyBmson(json)))).toEqual(played(json));
+});
+
 test('bmson bar lines follow an edited measure length, and stay as they were otherwise', () => {
   const lines = [{ y: 0 }, { y: 960 }, { y: 1920 }];
   const json = bmson({ lines, sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }] });
