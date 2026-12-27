@@ -88,8 +88,9 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   });
   const { soundChannels, keyChannels, mineChannels } = objects;
   addFieldOnlyBmsonChannels(json, objects, conditionalWAVKeys);
+  const rootFields = collectBmsonExtraFields(json.bmson.extraFields, 'root');
   const bmson: Record<string, unknown> = {
-    ...collectBmsonExtraFields(json.bmson.extraFields, 'root'),
+    ...(resolution === sourceResolution ? rootFields : rescaleBmsonFields(rootFields, sourceResolution, resolution)),
     version: resolveBmsonVersionForOutput(json),
     info: createBmsonInfoForOutput(json, resolution, modeHint, options.onDiagnostic),
     lines: mapBmsonLineValues(
@@ -102,9 +103,6 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     ...(objects.scrollEvents.length > 0 ? { scroll_events: objects.scrollEvents } : {}),
     sound_channels: [...soundChannels.values()],
   };
-  if (resolution !== sourceResolution && Array.isArray(bmson.conditional_blocks)) {
-    bmson.conditional_blocks = rescaleConditionalBlocks(bmson.conditional_blocks, sourceResolution, resolution);
-  }
   if (keyChannels.size > 0) {
     bmson.key_channels = [...keyChannels.values()];
   }
@@ -1185,8 +1183,15 @@ function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
   return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
 }
 
-// Only visit the fields whose units are pulses. Unknown vendor objects can also contain a y.
-function rescaleConditionalBlocks(blocks: unknown[], source: number, target: number): unknown[] {
+/**
+ * The fields of a bmson document, or of a `conditional_blocks` branch, on another pulse grid. Only visits the fields whose
+ * units are pulses: unknown vendor objects can also contain a y.
+ */
+function rescaleBmsonFields(
+  fields: Record<string, unknown> | undefined,
+  source: number,
+  target: number,
+): Record<string, unknown> {
   const pulse = (value: number) => Math.round((value * target) / source);
   type Fields = Record<string, unknown>;
   function mapFields(value: unknown, convert: (item: Fields) => Fields): unknown {
@@ -1202,11 +1207,11 @@ function rescaleConditionalBlocks(blocks: unknown[], source: number, target: num
   function note(item: Fields): Fields {
     if (typeof item.y === 'number' && typeof item.l === 'number' && item.l > 0) {
       item.l = pulse(item.y + item.l) - pulse(item.y);
-      if (item.l === 0) throw new RangeError('The output resolution collapses a conditional long note to a tap.');
+      if (item.l === 0) throw new RangeError('The output resolution collapses a long note to a tap.');
     }
     return position(item);
   }
-  function branch(item: Fields): Fields {
+  function objects(item: Fields): Fields {
     for (const key of ['bpm_events', 'scroll_events', 'speed_events', 'judge_rank_events', 'text_events']) {
       if (key in item) item[key] = mapFields(item[key], position);
     }
@@ -1227,8 +1232,11 @@ function rescaleConditionalBlocks(blocks: unknown[], source: number, target: num
     }
     return item;
   }
-  return mapFields(blocks, (block) => {
-    if ('branches' in block) block.branches = mapFields(block.branches, branch);
-    return position(block);
-  }) as unknown[];
+  const rescaled = objects({ ...fields });
+  if ('conditional_blocks' in rescaled)
+    rescaled.conditional_blocks = mapFields(rescaled.conditional_blocks, (block) => {
+      if ('branches' in block) block.branches = mapFields(block.branches, objects);
+      return position(block);
+    });
+  return rescaled;
 }

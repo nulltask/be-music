@@ -99,6 +99,17 @@ export function sortAndNormalizeEvents(
   base: 36 | 62 = 36,
   allowLongKeys = false,
 ): BeMusicEvent[] {
+  const normalized = normalizeEvents(events, base, allowLongKeys);
+  sortEventsInPlace(normalized);
+  return normalized;
+}
+
+/** The events of a JSON document in the order it lists them; an event of another shape is left out. */
+export function normalizeEvents(
+  events: ReadonlyArray<BeMusicEvent | Record<string, unknown>>,
+  base: 36 | 62,
+  allowLongKeys: boolean,
+): BeMusicEvent[] {
   const normalized: BeMusicEvent[] = [];
   for (const event of events) {
     const parsed = normalizeRawEvent(event, base, allowLongKeys);
@@ -106,8 +117,6 @@ export function sortAndNormalizeEvents(
       normalized.push(parsed);
     }
   }
-
-  sortEventsInPlace(normalized);
   return normalized;
 }
 
