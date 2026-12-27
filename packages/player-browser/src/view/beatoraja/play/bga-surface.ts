@@ -98,8 +98,9 @@ export class BeatorajaBGASurface {
   private cameraSprite: Sprite | undefined;
   /**
    * One sprite set per stack drawn (one, or a NONSTOP chart's stages at a seam), earlier stacks behind. Each set is a
-   * black fill behind a base image smaller than the BGA canvas, which beatoraja leaves black around it, the base image
-   * (or the POOR image in its place) and the layer images over it. The first set is mounted at construction.
+   * black fill behind the base image, which shows around one smaller than the BGA canvas and through a transparent one,
+   * the base image (or the POOR image in its place) and the layer images over it. The first set is mounted at
+   * construction.
    */
   private readonly pairs: BGASpritePair[] = [];
   private readonly group: BeatorajaDestinationGroup | undefined;
@@ -169,9 +170,9 @@ export class BeatorajaBGASurface {
   }
 
   /**
-   * Whether the picture stands without the black behind it: beatoraja fills the destination black only while no base
-   * image shows, and leaves the bands beside a fitted one to the skin (`BGAProcessor.drawBGA`). A NONSTOP seam
-   * fades from black, and a chart's BGAMODE leaves black around its image.
+   * Whether the picture stands without black over the whole destination: beatoraja fills that only while no base image
+   * shows, and leaves the bands beside a fitted one to the skin (`BGAProcessor.drawBGA`). A NONSTOP seam fades from
+   * black, and a chart's BGAMODE leaves black around its image. The image keeps black behind itself (`drawImage`).
    */
   private coversItself(picture: BGASurfacePicture, stretch: number): boolean {
     if (stretch === BEATORAJA_STRETCH.STRETCH || picture.clipped || picture.stacks.length !== 1) return false;
@@ -254,8 +255,10 @@ export class BeatorajaBGASurface {
 
   /**
    * Draws `image` on `sprite` into the destination `props`, at the image's alpha (a NONSTOP stage's crossfade) on top
-   * of its own. `canvas`, given for the base track, fills the rect black behind an image smaller than it; the layer
-   * track's canvas stays transparent.
+   * of its own. `canvas`, given for the base track, fills the image's rect black behind it, so that an image smaller than
+   * the rect has black around it and the transparent parts of one (an alpha channel, an EXBMP colour key) show black and
+   * not the skin. A destination that is itself see-through or blends gets no black behind an image that fills its rect,
+   * since the black would change how the image looks there. The layer track's canvas stays transparent.
    */
   private drawImage(
     sprite: Sprite,
@@ -288,7 +291,9 @@ export class BeatorajaBGASurface {
     const outside = (box: BGARect): boolean =>
       box.x < frame.x || box.x + box.w > frame.x + frame.w || box.y < frame.y || box.y + box.h > frame.y + frame.h;
     const clips = bgaMode !== undefined || TRIMMED_STRETCHES.has(stretch);
-    if (canvas !== undefined && (placed.w < rect.w || placed.h < rect.h)) {
+    const smaller = placed.w < rect.w || placed.h < rect.h;
+    const covers = props.alpha >= 1 && props.blendMode === 'normal';
+    if (canvas !== undefined && (smaller || (covers && this.background?.visible !== true))) {
       Object.assign(canvas, {
         visible: true,
         x: rect.x,
