@@ -339,8 +339,10 @@ export class DecideRoute {
         }),
       onCancel: () =>
         advance(() => {
-          // User backed out of the splash: the select screen comes back, and the play prepared behind the splash goes.
+          // User backed out of the splash: the select screen comes back, and the play prepared behind the splash goes. A
+          // run of AUTO plays ends there, as with a play given up.
           then?.cancel?.();
+          this.selectRoute.endAutoPlaylist();
           void this.showSelect();
         }),
     };
