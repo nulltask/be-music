@@ -67,9 +67,11 @@ flowchart TD
   UP --> Q[(R2 staging)]
   API --> DB[(D1)]
   API --> W[Cloudflare Workflows]
-  W --> C[Cloudflare Containers / native FFmpeg]
-  C -->|制限付き内部API・分割転送| Q
-  C -->|検証済み成果物| B[(R2 private blobs)]
+  Q -->|アップロードされたファイル| W
+  W --> DO[変換用のDurable Object]
+  DO <-->|ファイルのバイト列、ネットワークなし| C[Cloudflare Containers / native FFmpeg]
+  W -->|検証済み成果物| B[(R2 private blobs)]
+  DO <-->|動画・SoundFont・プレビュー| B
   W --> API
   API -->|公開ポインタ切替| DB
   P[Be-Music Play] --> API
@@ -91,10 +93,12 @@ flowchart TD
 | R2 staging                          | 未検証アップロード、ジョブ中間物。非公開                                                                                               |
 | R2 blobs                            | SHA-256をキーとする検証済みオブジェクト。非公開                                                                                        |
 | Workflows                           | 再試行・状態復旧可能なジョブ調停。バイナリを状態に入れない                                                                             |
-| Containers                          | 素材の変換（音声、画像、動画、SoundFont、生成するプレビュー）。ジョブ単位で隔離                                                        |
+| Containers                          | 素材の変換（音声、画像、動画、SoundFont、生成するプレビュー）。ジョブ間で共有し、変換ごとに専用のディレクトリで作業する                |
 | Queues                              | 任意。カタログ再生成、GC、通知等のイベント処理。v0の主ジョブ調停はWorkflowsに一本化                                                    |
 
-Cloudflare Workersのメモリ上限は128 MB。大きなファイルを `arrayBuffer()` / `formData()` で丸ごと保持しない。HTTPリクエストサイズはゾーン契約に依存するため、アプリ側で16 MiB単位のアップロードを標準化する。Containersの外向き通信にもリクエスト上限があるため、大きい成果物は同様に分割する。Workflowステップの実行制限を前提に、長い変換を単一HTTPリクエストや単一ステップで待ち続けない。
+v0のUpload WorkerとDelivery Workerは、独立したWorkerではない。Registry Workerのアップロード用のルートと、`USER_CONTENT_ORIGIN` 上の配信用のルートを指す。
+
+Cloudflare Workersのメモリ上限は128 MB。大きなファイルを `arrayBuffer()` / `formData()` で丸ごと保持しない。HTTPリクエストサイズはゾーン契約に依存するため、アプリ側で16 MiB単位のアップロードを標準化する。Containersはネットワークに接続せず、ファイルはDurable Objectが渡す。大きいファイルはストリームで渡す。Workflowステップの実行制限を前提に、長い変換を単一HTTPリクエストや単一ステップで待ち続けない。
 
 [サービスと環境](./services.ja.md) §4 は「公開ファイルは public bucket、private と unlisted は署名URL」と書いていた。本書は停止の即時性と参照検査のため、公開ファイルも非公開R2から Delivery Worker 経由で配信する。この変更は [ADR 0048](./adr/0048-user-content-subdomain.ja.md) に記録し、services.md §4 も合わせた。
 
@@ -902,7 +906,7 @@ registry.be-music.app/bemuse/packages/{id}/index.json
 
 チャンク名は公式 packer と同じ `<group>.<seq>.<payload MD5 先頭8桁>.bemuse`、asset index は既定の `assets/metadata.json` に置き、`bemusepack_url` を省略しても読めるようにする。preview（既定名 `_bemuse_preview.mp3` に置くか `preview_url` で指す）と BGA は、書き出しにまだ含めていない。カタログJSONは `registry.be-music.app`、ファイルは `USER_CONTENT_ORIGIN` から配信する。
 
-`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。アーティスト・チーム別は当該発行主体の最新公開互換リリース、Package別は最新Editionの収録リリース（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Package Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLのみ。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
+`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。アーティスト・チーム別は当該発行主体の最新公開互換リリース、Package別は最新Editionの収録リリース（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Package Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLと、所有者自身のunlisted Packageのカタログだけに載せる（§3.4）。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
 
 ```json
 {
@@ -1257,6 +1261,7 @@ stateDiagram-v2
 - preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションの発行には Registry のセッションかアクセストークンが要り、それを得られるのは Access を通れる人だけである。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。Be-Music Play が読むパスも含め、Access から外すパスの一覧は [サービスと環境](./services.ja.md) §2.1 にある。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開リリースのファイル。Delivery Worker が公開状態を検査する）
   - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）。難易度表の作者ページ（`/tables/{id}/edit` とそのフォーム）も同じ接頭辞の下にあり、上のセッションで守る
+  - 同じホストの `/v0/*`（API。リクエストごとに自分で認可する）と `/preview/*`（下書きの署名付きプレビューリンク）。Be-Music Play が自身のオリジンから読む
 - version preview URL や workers.dev で Access を迂回させない。
 - 中継（`BLOB_RELAY`、Durable Objectの`BlobRelayObject`）: Containerも状態も持たず、Workerの2つのbucketだけを使う（§5.4）。
 - Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
@@ -1277,7 +1282,7 @@ flowchart TD
   listed -->|ほかのファイル| blob["blobs/{sha256} を返す<br/>Range 対応"]
 ```
 
-カタログは公開中かつBemuse対応のリリースのみから生成する。unlistedは含めない。アーティスト・チーム・Package別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。公開状態はリクエストごとに確認し、停止済みリリースのURLはすぐに拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTL（60 秒）を採用する。
+カタログは公開中かつBemuse対応のリリースのみから生成する。unlistedは含めない。ただし、unlisted Packageのカタログには所有者自身のunlistedリリースを含める（§3.4）。アーティスト・チーム・Package別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。公開状態はリクエストごとに確認し、停止済みリリースのURLはすぐに拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTL（60 秒）を採用する。
 
 ### 9.3 初期上限（プロダクト上の提案値。Cloudflareの上限ではない）
 
@@ -1327,8 +1332,8 @@ flowchart TD
 
 ## 10. セキュリティ・権利・モデレーション
 
-- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスmoderator/adminに従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
-- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。展開・デコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
+- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスのモデレーター（`MODERATOR_SUBS`）に従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
+- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。アーカイブはブラウザが展開し、Registryはアップロードされたすべてのファイルとパスを検査する。素材のデコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。
   - **実行させない:** HTML・SVG・XML 等のスクリプトを実行しうる形式は配信しない。全応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付ける。原本 ZIP 等のダウンロードは `Content-Disposition: attachment` で返す。
@@ -1346,7 +1351,7 @@ flowchart TD
 | 項目             | 方針                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | 権利申告         | アップロードすると、その横にリンクした規約に同意したことになる。権利の宣言は、登録内容を送信したときに記録する。既定では、アップロードした人を作者本人とし、Web再生と変換を許可したものとする。下書きのページでは、別の立場（作者本人 / 権利者から許諾を得た配信者 / 差分作者）を選び、許可する利用（原本の配布、Web再生、変換・プレビュー生成、Bemuse 等第三者プレイヤーへの配信）を個別にチェックできる。規約は、すべてのファイルが自分の著作物か、権利者が再配布を許可しているものであることを求め、解析系BMS（商用の作品から抽出・変換した譜面、音声、画像）をアップロードするとアカウント停止の対象になることを示す。差分作者には元の音源・BGA の再配布権が自動では付かないことを示し、本体の配布元 URL を入力させる。申告の日時・規約の版・Account・Publisher を保存する |
-| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは下書きとテストプレイはできるが公開できない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは公開済みのリリースを遊べるが、下書きも公開もできない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -1389,7 +1394,7 @@ flowchart TD
 | AC-29 | フォルダドロップで相対パスと全ファイルを保持し、個別アップロードの再開・inventory確定後の処理が成功する                                                                                           |
 | AC-30 | 同じ原本から Registry の scan と Player が解決するアセット（大文字小文字・拡張子代替）が一致する                                                                                                  |
 | AC-31 | `resolve?fingerprint=` が Scoreboard の chart fingerprint で公開中の配信候補を返し、停止済みを返さない                                                                                            |
-| AC-32 | Track の差分の関連付け方式が `approval` なら所有者の承認まで関連付けられず、`open` なら申請と同時に関連付けられ、どちらでも所有者が解除できる                                                     |
+| AC-32 | Track の差分の関連付け方式が `approval` なら所有者の承認まで関連付けられず、`open` なら申請と同時に関連付けられる                                                                                 |
 | AC-33 | `presentation.loudness` を載せた場合、同じ fixture で Player の測定と許容差内に一致し、`algorithm` が違えば Player が自分で測る                                                                   |
 | AC-34 | 公開したコースの course fingerprint が Scoreboard と一致し、書き出した `.lr2crs`・beatoraja JSON・難易度表 header の `course` を Be-Music Play の既存パーサが同じ `CourseDefinition` として読める |
 | AC-35 | Registry の難易度表 URL を Be-Music Play と beatoraja が読め、非公開・unlisted・停止済みのリリースが掲載されず、全 entry に `md5` がある                                                          |

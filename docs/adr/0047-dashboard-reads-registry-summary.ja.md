@@ -8,7 +8,7 @@ Dashboard のページがブラウザーから要約を読みます。
 
 - **Registry 自身のセッション**: ページのスクリプトが Registry の `GET /v0/me/summary` を `credentials: 'include'` で呼びます。Registry のセッション Cookie は host-only で `SameSite=Lax` です。`be-music.app` と `registry.be-music.app` は同じサイトなので、ブラウザーは Cookie を送ります。Registry は Accounts の issuer のオリジンにだけ `Access-Control-Allow-Origin` と `Access-Control-Allow-Credentials` を返します。401 にも同じヘッダーを付けるので、ページは Registry にサインインしていない場合と Registry が応答しない場合を区別できます。
 - **同じアカウントだけ**: 要約は自分のアカウント（`accountId`、OIDC の `sub`）を名乗ります。ページは、それが Dashboard にサインインしているアカウントと一致するときだけ表示し、一致しなければ Registry へのサインインを促します。
-- **描画時に依存しない**: Dashboard Worker は、Registry へのリンクと空のルートを持つカードを描画します。スクリプトがそこを埋めます。待つのは最大 5 秒で、Registry が応答しなければリンクだけが残ります。ページの CSP は `connect-src` を Registry にだけ許可します。
+- **描画時に依存しない**: Dashboard Worker は、Registry へのリンクと空のルートを持つカードを描画します。スクリプトがそこを埋めます。待つのは最大 5 秒で、Registry が応答しなければリンクだけが残ります。ページの CSP は `connect-src` を Registry にだけ許可します。（その後、同じ方法で要約を読む Scoreboard にも許可しました。）
 
 ```mermaid
 sequenceDiagram
