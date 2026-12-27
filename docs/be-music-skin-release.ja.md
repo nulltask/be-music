@@ -118,7 +118,7 @@
 
 ## パッケージングと読み込み
 
-- **インストール:** `@be-music/player-skin-sdk` をスキンの依存に追加します（`npm install @be-music/player-skin-sdk`）。使う描画フレームワークも同様です。`@be-music/player-browser` は不要です。
+- **インストール:** `@be-music/player-skin-sdk` をスキンの依存に追加します。使う描画フレームワークも同様です。SDK はまだ npm にないので、このリポジトリのチェックアウトの中にスキンのパッケージを置き、`workspace:*` で依存させます。`@be-music/player-browser` は不要です。
 - **import の範囲:** スキンモジュールが import するのは `@be-music/player-skin-sdk`、選んだ描画フレームワーク、自身のファイルです。組み込みスキンもテストでこのルールを守らされています。例外は 2 つで、Native は `@be-music/player-ui` も使い、Pixi のスキンは公開していないキット（`pixi-kit/`）を共有します。ほかに組み込みスキンがプレイヤーから使っているものは、すべて使えます。
 - **export:** スキンはモジュールの default export にします。
 - **ホスト側:** ホストはスキンをレジストリに登録します。
