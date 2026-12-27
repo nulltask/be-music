@@ -16,6 +16,7 @@ import { isOn } from '../http/query.ts';
 import { afterResponse } from '../http/after-response.ts';
 import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/detail.ts';
 import { submitScore } from '../scores/submit.ts';
+import { replayResponse } from './replay-response.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
 import { mountLibraryRoutes } from '../library.ts';
 import { mountChartRoutes } from './v0-charts.ts';
@@ -456,20 +457,7 @@ function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): voi
         404: notFound('The score or its replay'),
       },
     }),
-    async (c) => {
-      const access = await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'));
-      if (access === undefined) return c.json({ error: 'not-found' }, 404);
-      const object = await c.env.BLOBS.get(access.key);
-      if (object === null) return c.json({ error: 'not-found' }, 404);
-      return new Response(object.body, {
-        headers: {
-          'content-type': 'application/json',
-          'content-encoding': 'gzip',
-          'cache-control': access.public ? 'public, no-cache' : 'private, no-store',
-        },
-        encodeBody: 'manual',
-      });
-    },
+    async (c) => replayResponse(c, await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
   );
 }
 

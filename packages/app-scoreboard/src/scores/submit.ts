@@ -36,6 +36,7 @@ import {
 } from './played-chart.ts';
 import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
 import { mergedBestColumns, selectBestScores, toBestScoreRow, toBestScores } from './bests.ts';
+import { storeOnce } from './store-once.ts';
 
 export interface SubmissionInput {
   userId: string;
@@ -108,26 +109,8 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   const assisted = assistClass !== 'none';
 
   const submissionId = await sha256Hex(identifyPlay(input.replay, playFingerprint));
-  const existing = await db.query.score.findFirst({ where: eq(score.submissionId, submissionId) });
-  if (existing !== undefined && existing.userId !== input.userId) {
-    // The same inputs on the same chart from another account: a copied replay, not a play.
-    return { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' };
-  }
-  if (existing !== undefined) {
-    return {
-      status: 'duplicate',
-      scoreId: existing.id,
-      chartFingerprint: existing.chartFingerprint,
-      results: await loadOutcomes(db, existing.id, existing.chartFingerprint, existing.assisted, existing.unranked),
-      ...notSimulatedOf(
-        RULESET_IDS.flatMap((ruleset) => {
-          const reason = findReplayNotSimulatedReason(input.replay, ruleset);
-          return reason === undefined ? [] : [{ ruleset, reason }];
-        }),
-      ),
-      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
-    };
-  }
+  const existing = await findStoredPlay(db, submissionId, input);
+  if (existing !== undefined) return existing.answer;
 
   const played = await checkPlayedChart(db, blobs, {
     chartFingerprint,
@@ -258,7 +241,15 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   ];
   // The batch is one transaction, so the bests it reads first are the very ones its upserts merge the play into, even
   // when another play of the same player is being stored at the same time.
-  const [bestsBefore] = await db.batch([selectBestScores(db, input.userId, chartFingerprint, assisted), ...statements]);
+  const batch = await storeOnce({
+    id: scoreId,
+    store: () => db.batch([selectBestScores(db, input.userId, chartFingerprint, assisted), ...statements]),
+    findStored: () => findStoredPlay(db, submissionId, input),
+    blobs,
+    replayKey,
+  });
+  if ('stored' in batch) return batch.stored;
+  const [bestsBefore] = batch.rows;
   const currentBests = new Map(bestsBefore.map((row) => [row.ruleset, toBestScores(row)]));
   // The results that take no place in a ranking: every one of an unranked play, and those with an outcome.
   const unrankedOutcomes = figures.flatMap(({ ruleset, outcome, result, lamp, missCount }) =>
@@ -304,6 +295,36 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   ]);
   const results = [...rankedOutcomes, ...unrankedOutcomes].sort(byRulesetOrder);
   return { status: 'accepted', scoreId, chartFingerprint, results, ...notSimulatedOf(notSimulated) };
+}
+
+/** The play stored under a submission id and the answer to its resubmission; undefined when none is. */
+async function findStoredPlay(
+  db: Database,
+  submissionId: string,
+  input: SubmissionInput,
+): Promise<{ id: string; answer: SubmissionOutcome } | undefined> {
+  const existing = await db.query.score.findFirst({ where: eq(score.submissionId, submissionId) });
+  if (existing === undefined) return undefined;
+  if (existing.userId !== input.userId) {
+    // The same inputs on the same chart from another account: a copied replay, not a play.
+    return { id: existing.id, answer: { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' } };
+  }
+  return {
+    id: existing.id,
+    answer: {
+      status: 'duplicate',
+      scoreId: existing.id,
+      chartFingerprint: existing.chartFingerprint,
+      results: await loadOutcomes(db, existing),
+      ...notSimulatedOf(
+        RULESET_IDS.flatMap((ruleset) => {
+          const reason = findReplayNotSimulatedReason(input.replay, ruleset);
+          return reason === undefined ? [] : [{ ruleset, reason }];
+        }),
+      ),
+      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
+    },
+  };
 }
 
 /** The `notSimulated` field of an outcome: absent when every ruleset judged the play. */
@@ -381,15 +402,13 @@ function toScoreResultRow(
 /** The outcome of an already stored play, for a resubmission. Ranks reflect the current standings. */
 async function loadOutcomes(
   db: Database,
-  scoreId: string,
-  chartFingerprint: string,
-  assisted: boolean,
-  unranked: string | null,
+  play: Pick<typeof score.$inferSelect, 'id' | 'userId' | 'chartFingerprint' | 'assisted' | 'unranked'>,
 ): Promise<RulesetOutcome[]> {
-  const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, scoreId));
+  const { chartFingerprint, assisted } = play;
+  const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, play.id));
   const outcomes = await Promise.all(
     rankedResults(rows).map(async (row): Promise<RulesetOutcome> => {
-      if (unranked !== null || row.outcome !== null) {
+      if (play.unranked !== null || row.outcome !== null) {
         return {
           ...unrankedOutcome(row.ruleset, row.rulesetRevision, row, row.clearLamp, row.missCount),
           ...outcomeOf(row.outcome),
@@ -402,7 +421,10 @@ async function loadOutcomes(
         includeAnonymous: true,
         playedHereOnly: false,
       };
-      const [rank, players] = await Promise.all([rankOfExScore(db, filter, row.exScore), countPlayers(db, filter)]);
+      const [rank, players] = await Promise.all([
+        rankOfExScore(db, filter, row.exScore, play.userId),
+        countPlayers(db, filter),
+      ]);
       return {
         ruleset: row.ruleset,
         rulesetRevision: row.rulesetRevision,

@@ -43,6 +43,7 @@ import {
   outcomeOf,
   resultOutcome,
 } from '../scores/submit.ts';
+import { storeOnce } from '../scores/store-once.ts';
 import { mergeBestScores } from '../scoring/best.ts';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { mergedCourseBestColumns, selectCourseBestScores, toCourseBestScoreRow, toCourseBestScores } from './bests.ts';
@@ -136,25 +137,8 @@ export async function submitCourseScore(
       ? identifyNonstopRun(courseFingerprint, courseLog.nonstop!.replay, nonstop.playFingerprint)
       : identifyCourseRun(courseFingerprint, playedLogs, eligibility.stages),
   );
-  const existing = await db.query.courseScore.findFirst({ where: eq(courseScore.submissionId, submissionId) });
-  if (existing !== undefined && existing.userId !== input.userId) {
-    return { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' };
-  }
-  if (existing !== undefined) {
-    return {
-      status: 'duplicate',
-      courseScoreId: existing.id,
-      courseFingerprint: existing.courseFingerprint,
-      results: await loadCourseOutcomes(
-        db,
-        existing.id,
-        existing.courseFingerprint,
-        existing.assisted,
-        existing.unranked,
-      ),
-      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
-    };
-  }
+  const existing = await findStoredRun(db, submissionId, input.userId);
+  if (existing !== undefined) return existing.answer;
 
   // Each played stage's chart, as a single play's (L3, chart registration, L4).
   const stageChecks = await checkPlayedStages(db, blobs, eligibility.stages, input.stages, playedLogs);
@@ -223,10 +207,15 @@ export async function submitCourseScore(
     ranked,
   });
   // As for a single play, the bests read first are the very ones the batch's upserts merge the run into.
-  const [bestsBefore] = await db.batch([
-    selectCourseBestScores(db, input.userId, courseFingerprint, assisted),
-    ...statements,
-  ]);
+  const batch = await storeOnce({
+    id: courseScoreId,
+    store: () => db.batch([selectCourseBestScores(db, input.userId, courseFingerprint, assisted), ...statements]),
+    findStored: () => findStoredRun(db, submissionId, input.userId),
+    blobs,
+    replayKey,
+  });
+  if ('stored' in batch) return batch.stored;
+  const [bestsBefore] = batch.rows;
   const currentBests = new Map(bestsBefore.map((row) => [row.ruleset, toCourseBestScores(row)]));
 
   const results = await Promise.all(
@@ -267,6 +256,29 @@ export async function submitCourseScore(
     results,
     ...(notSimulated.length > 0 ? { notSimulated } : {}),
     ...(unranked !== undefined ? { unranked } : {}),
+  };
+}
+
+/** The run stored under a submission id and the answer to its resubmission; undefined when none is. */
+async function findStoredRun(
+  db: Database,
+  submissionId: string,
+  userId: string,
+): Promise<{ id: string; answer: CourseSubmissionOutcome } | undefined> {
+  const existing = await db.query.courseScore.findFirst({ where: eq(courseScore.submissionId, submissionId) });
+  if (existing === undefined) return undefined;
+  if (existing.userId !== userId) {
+    return { id: existing.id, answer: { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' } };
+  }
+  return {
+    id: existing.id,
+    answer: {
+      status: 'duplicate',
+      courseScoreId: existing.id,
+      courseFingerprint: existing.courseFingerprint,
+      results: await loadCourseOutcomes(db, existing),
+      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
+    },
   };
 }
 
@@ -551,15 +563,13 @@ function uniqueRegistrations(playedCharts: readonly PlayedChart[]): PlayedChart[
 /** The outcome of an already stored run, for a resubmission. Ranks reflect the current standings. */
 async function loadCourseOutcomes(
   db: Database,
-  courseScoreId: string,
-  courseFingerprint: string,
-  assisted: boolean,
-  unranked: string | null,
+  run: Pick<typeof courseScore.$inferSelect, 'id' | 'userId' | 'courseFingerprint' | 'assisted' | 'unranked'>,
 ): Promise<CourseRulesetOutcome[]> {
-  const rows = await db.select().from(courseScoreResult).where(eq(courseScoreResult.courseScoreId, courseScoreId));
+  const { courseFingerprint, assisted } = run;
+  const rows = await db.select().from(courseScoreResult).where(eq(courseScoreResult.courseScoreId, run.id));
   const outcomes = await Promise.all(
     rankedResults(rows).map(async (row): Promise<CourseRulesetOutcome> => {
-      if (unranked !== null || row.outcome !== null) {
+      if (run.unranked !== null || row.outcome !== null) {
         return { ...unrankedCourseOutcome(row), ...outcomeOf(row.outcome) };
       }
       const filter = {
@@ -570,7 +580,7 @@ async function loadCourseOutcomes(
         playedHereOnly: false,
       };
       const [rank, players] = await Promise.all([
-        rankOfCourseExScore(db, filter, row.exScore),
+        rankOfCourseExScore(db, filter, row.exScore, run.userId),
         countCoursePlayers(db, filter),
       ]);
       return {

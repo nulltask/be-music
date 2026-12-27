@@ -77,7 +77,7 @@ trust. The service does not enforce a minimum client version.
 
 The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under four rulesets, then R2 and D1 storage.
 
-Resubmitting the same play from its owner returns the stored result; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
+Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
 
 ### 5.3 Verification layers
 
@@ -269,7 +269,8 @@ with its own rankings per ruleset, and never as single-chart plays.
   trophy best included), the figures and every list, and only its player can open it or its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
-  run's.
+  run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
+  play's.
 
 ```mermaid
 sequenceDiagram

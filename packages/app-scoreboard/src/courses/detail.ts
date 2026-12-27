@@ -122,7 +122,7 @@ export async function loadMyCourseRank(
     playedHereOnly: false,
   };
   const [rank, players] = await Promise.all([
-    rankOfCourseExScore(db, filter, mine.bestEx),
+    rankOfCourseExScore(db, filter, mine.bestEx, query.userId),
     countCoursePlayers(db, filter),
   ]);
   return {

@@ -105,7 +105,7 @@ export async function loadRanking(
           ? // The first page starts with the best score: nobody is above it.
             page.offset === 0
             ? 1
-            : await rankOfExScore(db, filter, row.exScore)
+            : await rankOfExScore(db, filter, row.exScore, undefined)
           : page.offset + index + 1;
     previous = { exScore: row.exScore, rank };
     const { avatarKey, info, ...rest } = row;
@@ -125,13 +125,14 @@ export async function loadRanking(
 
 /**
  * Competition rank of a best EX score: one more than the number of players strictly above it. `playerId` names the
- * player the score is of, who is never above themselves, even when a better play of theirs was stored since.
+ * player the score is of, who is never above themselves, even when a better play of theirs was stored since; undefined
+ * for a best score of the ranking itself.
  */
 export async function rankOfExScore(
   db: Database,
   filter: RankingFilter,
   exScore: number,
-  playerId?: string,
+  playerId: string | undefined,
 ): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
@@ -180,7 +181,7 @@ export async function loadMyRank(
     playedHereOnly: false,
   };
   return {
-    rank: await rankOfExScore(db, filter, mine.bestEx),
+    rank: await rankOfExScore(db, filter, mine.bestEx, query.userId),
     players: await countPlayers(db, filter),
     exScore: mine.bestEx,
     exScoreId: mine.bestExScoreId,
