@@ -719,7 +719,6 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     chartLoadingAbortCapture?.dispose();
   }
 
-  const playOptions = createPlayOptionsFromCLIArgs(args, chartPath);
   logCLI('info', 'play.start', {
     chartPath,
     mode: effectivePlayMode,
@@ -741,7 +740,8 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         ...(playChart.conditionalChart !== undefined ? { conditionalChart: playChart.conditionalChart } : {}),
         mode: effectivePlayMode === 'auto' ? 'auto' : 'manual',
         autoScratch: effectivePlayMode === 'auto-scratch',
-        playOptions,
+        // Made anew for each run: a restart starts at the high-speed the player had changed to.
+        playOptions: createPlayOptionsFromCLIArgs(args, chartPath),
         signal: playbackLoadingAbortCapture?.signal,
         writeOutput: (text: string): void => {
           process.stdout.write(text);
@@ -807,6 +807,7 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
   return {
     chartPath,
     summary,
+    judgeRuleset: args.judgeRuleset ?? 'lr2',
     title: sanitizeMetadataText(resolvedChartMetadata?.title) ?? title,
     artist: sanitizeMetadataText(resolvedChartMetadata?.artist) ?? artist,
     player: resolvedChartMetadata?.player ?? json.bms.player,

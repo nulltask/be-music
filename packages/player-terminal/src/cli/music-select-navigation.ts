@@ -39,7 +39,7 @@ export function resolveMusicSelectNavigationAction(
   if (keyName === 'right' || keyName === 'pagedown' || lowerChunk === 'l' || (key.ctrl && keyName === 'f')) {
     return 'page-down';
   }
-  if (keyName === 'home' || lowerChunk === 'g') {
+  if (keyName === 'home' || chunk === 'g') {
     return 'first';
   }
   if (keyName === 'end' || chunk === 'G') {

@@ -10,8 +10,10 @@ import {
   ScrollDistanceMapper,
   type TUINoteHeight,
 } from '@be-music/player-engine/display';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerStateSignals } from '@be-music/player-engine/signals';
 import type { ScrollTimelinePoint, SpeedTimelinePoint } from '@be-music/chart-model';
+import { formatScoreReadout } from '../score-readout.ts';
 import { buildKittyGraphicsDeleteImageSequence, buildKittyGraphicsRenderSequence } from './kitty-graphics.ts';
 import { normalizeHighSpeed, resolveAnimatedHighSpeedValue, resolveVisibleBeatsForTUIGrid } from './high-speed.ts';
 import {
@@ -104,6 +106,8 @@ interface TUIOptions {
   visibleNotesLimit?: number;
   noteHeight?: TUINoteHeight;
   judgeWindowMs: number;
+  /** The judge ruleset of the play, which says what the summary's score counts. Absent = `'lr2'`, as in `PlayerOptions`. */
+  judgeRuleset?: RulesetId;
   showLaneChannels?: boolean;
   randomPatternSummary?: string;
   bpmTimeline?: ReadonlyArray<BPMTimelinePoint>;
@@ -922,9 +926,8 @@ export class PlayerTUI {
       lines.push(randomPatternSummary);
     }
     const animatedScore = this.resolveAnimatedScore(frame.summary.score, now);
-    const maxExScore = Math.max(0, frame.summary.total * 2);
     lines.push(
-      `NOTES ${formatNotesProgress(frame.summary)}  EX ${frame.summary.exScore}/${maxExScore}  SCORE ${animatedScore}/200000`,
+      `NOTES ${formatNotesProgress(frame.summary)}  ${formatScoreReadout({ ...frame.summary, score: animatedScore }, this.options.judgeRuleset ?? 'lr2', 'EX')}`,
     );
     lines.push(
       `PG ${frame.summary.perfect}  GR ${frame.summary.great}  GD ${frame.summary.good}  BD ${frame.summary.bad}  PR ${frame.summary.poor}  FAST ${frame.summary.fast}  SLOW ${frame.summary.slow}`,

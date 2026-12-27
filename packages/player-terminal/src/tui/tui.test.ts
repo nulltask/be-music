@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import { formatJudgeComboDisplay, PlayerTUI } from './tui.ts';
 import type { TUINoteHeight } from '@be-music/player-engine/display';
 import type { ChartOptionState } from '@be-music/chart-model';
@@ -475,6 +475,53 @@ describe('player-terminal', () => {
       expect(secondRender).toContain('a=d,d=I,i=1337');
     } finally {
       process.stdout.write = originalWrite;
+    }
+  });
+
+  test.each([
+    [undefined, 200000, 'EX 2/2  SCORE 200000/200000'],
+    ['plugout', 100000, 'EX 2/2  SCORE 100000/100000'],
+    ['beatoraja', 2, 'EX 2/2'],
+    ['dx', 2, 'EX 2/2'],
+  ] as const)('shows the score of the ruleset the play is judged under (%s)', (judgeRuleset, score, text) => {
+    const chunks: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+    vi.useFakeTimers();
+    try {
+      const tui = new PlayerTUI({
+        mode: 'AUTO',
+        laneDisplayMode: '5 KEY SP',
+        title: 'test',
+        lanes: [{ channel: '11', key: 'z' }],
+        speed: 1,
+        highSpeed: 1,
+        judgeWindowMs: 100,
+        judgeRuleset,
+        stdoutIsTTY: true,
+        stdinIsTTY: true,
+      });
+      tui.setTerminalSize(80, 24);
+      tui.start();
+      const frame = {
+        currentBeat: 0,
+        currentSeconds: 0,
+        totalSeconds: 10,
+        summary: { ...createSummary(score), perfect: 1, exScore: 2 },
+        notes: [],
+      };
+      // The score counts up to its value.
+      tui.render(frame);
+      vi.advanceTimersByTime(60_000);
+      tui.render(frame);
+      tui.stop();
+      const readouts = stripANSI(chunks.join('')).match(/(?<=NOTES 1\/1 {2})EX \S+(?: {2}SCORE \S+)?/g);
+      expect(readouts?.at(-1)).toBe(text);
+    } finally {
+      vi.useRealTimers();
+      write.mockRestore();
     }
   });
 

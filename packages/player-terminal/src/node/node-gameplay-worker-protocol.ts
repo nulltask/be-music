@@ -94,6 +94,7 @@ export interface NodeGameplayUIRuntimeInit {
   tuiVisibleNotesLimit?: number;
   tuiNoteHeight: TUINoteHeight;
   judgeWindowMs: number;
+  judgeRuleset: RulesetId;
   highSpeed: number;
   imageResizeAlgorithm: ImageResizeAlgorithm;
   showLaneChannels: boolean;

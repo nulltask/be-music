@@ -204,6 +204,7 @@ describe('node gameplay runtime', () => {
     expect(uiRuntimeState.context?.tuiNoteHeight).toBe(8);
     expect(uiRuntimeState.context?.imageResizeAlgorithm).toBe('nearest');
     expect(uiRuntimeState.context?.videoBGAStreaming).toBe(true);
+    expect(uiRuntimeState.context?.judgeRuleset).toBe('plugout');
     expect(uiRuntimeState.context?.keyBoundBGACues).toEqual(createUIInit().keyBoundBGACues);
     expect(uiRuntimeState.context?.bmsonBGACues).toEqual(createUIInit().bmsonBGACues);
     expect(uiRuntimeState.context?.initialFrame).toMatchObject({
@@ -370,6 +371,7 @@ function createUIInit() {
     tuiVisibleNotesLimit: 8192,
     tuiNoteHeight: 8,
     judgeWindowMs: 16.67,
+    judgeRuleset: 'plugout' as const,
     highSpeed: 1,
     imageResizeAlgorithm: 'nearest' as const,
     showLaneChannels: false,

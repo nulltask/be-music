@@ -134,6 +134,7 @@ engine はその timestamp を playback clock へ戻し、UI frame 間に入っ�
 
 TUI は song metadata、mode、BPM / SCROLL / STOP status、progress、current measure、judgment window、high-speed、score counter、FAST / SLOW、lane body、judge/combo state、input label、groove gauge、BGA、任意の audio debug line を表示します。
 target refresh rate の既定値は `60fps` です。`--tui-fps <value>` は任意の正の値を受け付けます。
+プレイ画面とリザルト画面の `SCORE` は、使っている判定ルールセットの満点とあわせて表示します。[スコア](./player-judgment.ja.md#score)が EX-SCORE そのもののルールセットでは、EX-SCORE だけを表示します。
 
 UI worker は可能な限り full frame payload ではなく compact frame patch を受け取ります。
 terminal resize event、pause state、high-speed change、judge/combo update、deferred UI command flush も追跡します。
@@ -148,7 +149,7 @@ terminal resize event、pause state、high-speed change、judge/combo update、d
 
 端末に十分な表示幅があれば、選曲画面に `#BANNER` または bmson の `info.banner_image` を表示します。対応端末では既定で Kitty graphics を使います。ANSI で描くには `--no-kitty-graphics` を指定してください。
 
-動画 BGA は既定で順次デコードします。再生前に全フレームをデコードするには `--no-video-bga-streaming` を指定してください。
+動画 BGA は既定で順次デコードします。再生前に全フレームをデコードするには `--no-video-bga-streaming` を指定してください。プレイは少なくとも最後の BGA の切り替えまで続きますが、ブラウザ版と同じく、終わりの時点で再生中の動画は待ちません。
 
 ## 読み込み画面
 
