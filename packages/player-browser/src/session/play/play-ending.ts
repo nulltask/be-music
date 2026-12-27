@@ -9,7 +9,7 @@
 import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import type { BeMusicReplay, PlayedTempo } from '@be-music/player-engine/replay';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
   countJudgmentTotals,
@@ -58,7 +58,7 @@ export interface PlayEndingInput {
   timing: Pick<TimingResolver, 'beatToSeconds'> | undefined;
   /** Where the play is, in chart seconds. */
   currentSeconds: number;
-  /** The play tempo: the lead-out is chart time, so at another tempo it takes 1 / tempo as long. */
+  /** Chart seconds per second of play (`playbackTempo`): the lead-out is chart time, so it takes 1 / tempo as long. */
   tempo: number;
   /** Optional family timing: chart seconds to music end, then a wall-clock finish margin. */
   musicEndDelayMs?: number;
@@ -149,6 +149,8 @@ export interface PlayEndingContext {
   /** The replay the play plays back, when it is one. */
   readonly options: { readonly replay?: BeMusicReplay | undefined; readonly autoPlay?: boolean | undefined };
   readonly practice?: boolean;
+  /** The tempo the play ran at, which turns its chart time into the time played. */
+  readonly playedTempo: PlayedTempo;
   /** The chart as prepared for the engine, which says the scroll modifier it was prepared with and what that drew. */
   readonly preparedChart?:
     | Pick<PreparedPlaybackChartData, 'scrollModifierApplied' | 'scrollModifierTimeline'>
@@ -277,6 +279,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
     ...(ctx.practice === true ? { practice: true } : {}),
     score: ctx.score,
     seconds: ctx.currentSeconds(),
+    tempo: ctx.playedTempo,
     judgeRuleset: ctx.resolveJudgeRuleset(),
     fast: ctx.fastCount,
     slow: ctx.slowCount,
@@ -300,6 +303,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             chart: ctx.chart,
             score: second.score,
             seconds: ctx.currentSeconds(),
+            tempo: ctx.playedTempo,
             judgeRuleset: ctx.resolveJudgeRuleset(),
             ...(ctx.options.autoPlay === true ? { autoPlay: true } : {}),
             ...judgeWindows,

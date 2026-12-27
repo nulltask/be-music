@@ -84,7 +84,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
       lastPoorAt: -Infinity,
       playClock: () => 0,
       audioContextStartTime: 1,
-      tempo: 1,
+      playbackTempo: 1,
       paused: false,
       bgaActiveVideos: {},
       bgaVideos: new Map(),
@@ -234,7 +234,7 @@ describe('two BMS overlays on the built-in/LR2 renderer', () => {
     });
     state.play.bgaVideos.set(key, { video, objectURL: 'blob:fit' });
     state.play.bgaLayerTextures.set(key, state.textures[1]!);
-    state.play.tempo = 1.5;
+    state.play.playbackTempo = 1.5;
     renderBGA(state.ctx, 3);
     expect(video.currentTime).toBe(2);
     expect(video.playbackRate).toBe(3);

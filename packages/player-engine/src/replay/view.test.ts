@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test';
+import type { BeMusicReplay } from './format.ts';
 import { ReplayParseError } from './parse.ts';
 import {
+  chartToPlaySeconds,
   createReplayViewCoalescer,
   DEFAULT_REPLAY_PLAYBACK_OPTIONS,
   diffReplayView,
@@ -8,6 +10,8 @@ import {
   parseReplayViewChanges,
   parseReplayViewState,
   playedAtAnotherTempo,
+  resolvePlayedTempo,
+  resolvePlayTime,
   resolveReplayTempoAt,
   resolveReplayViewAt,
   resolveReplayHiSpeed,
@@ -53,6 +57,47 @@ describe('tempo', () => {
     expect(resolveReplayTempoAt(0.8, changes, 0)).toBe(0.8);
     expect(resolveReplayTempoAt(0.8, changes, 2_000_000)).toBe(1.25);
     expect(resolveReplayTempoAt(0.8, changes, 3_000_000)).toBe(1);
+  });
+
+  test('a play takes as long as its tempo makes it, not as long as the chart is', () => {
+    expect(chartToPlaySeconds(60, {})).toBe(60);
+    expect(chartToPlaySeconds(60, { tempo: 0.5 })).toBe(120);
+    expect(chartToPlaySeconds(60, { tempo: 1.5 })).toBe(40);
+    // The chart's own speed multiplies the player's.
+    expect(chartToPlaySeconds(60, { baseSpeed: 2 })).toBe(30);
+    expect(chartToPlaySeconds(60, { tempo: 0.5, baseSpeed: 2 })).toBe(60);
+    // Before the chart's first beat nothing is played yet.
+    expect(chartToPlaySeconds(-1.5, { tempo: 0.5 })).toBe(0);
+    expect(chartToPlaySeconds(Number.NaN, {})).toBe(0);
+    // A play that starts before its chart counts from there.
+    expect(chartToPlaySeconds(1, { tempo: 0.5 }, -2)).toBe(6);
+  });
+
+  test('each stretch of a play counts at the tempo it was played at', () => {
+    // 1 s at 0.5 (2 s), 2 s at 1.25 (1.6 s), then at 1.
+    expect(chartToPlaySeconds(1, { tempo: 0.5, changes })).toBe(2);
+    expect(chartToPlaySeconds(3, { tempo: 0.5, changes })).toBeCloseTo(3.6);
+    expect(chartToPlaySeconds(5, { tempo: 0.5, changes })).toBeCloseTo(5.6);
+    // A change before the chart starts sets the tempo it starts at.
+    expect(chartToPlaySeconds(4, { changes: [{ timeUs: -500_000, tempo: 0.5 }] })).toBe(8);
+  });
+
+  test('the time of a play is its place in the chart, both in seconds of play', () => {
+    expect(resolvePlayTime(30, 90, { tempo: 1.5 })).toEqual({ playedSeconds: 20, lengthSeconds: 60 });
+    // What was played keeps its time; the rest counts at the tempo in force.
+    expect(resolvePlayTime(2, 10, { changes: [{ timeUs: 2_000_000, tempo: 0.5 }] })).toEqual({
+      playedSeconds: 2,
+      lengthSeconds: 18,
+    });
+  });
+
+  test("a replay says the tempo it was played at, the chart's own speed included", () => {
+    expect(resolvePlayedTempo({})).toEqual({});
+    const replay = {
+      play: { mode: 'manual', autoScratch: false, tempo: 0.8, tempoChanges: changes },
+      chart: { chartPlayOptions: { version: 2, options: { baseSpeed: 1.5 } } },
+    } as unknown as BeMusicReplay;
+    expect(resolvePlayedTempo(replay)).toEqual({ tempo: 0.8, changes, baseSpeed: 1.5 });
   });
 
   test('a play at another tempo at its start or after any change is one', () => {

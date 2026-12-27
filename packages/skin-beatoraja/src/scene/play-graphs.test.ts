@@ -24,8 +24,15 @@ import {
   type BeatorajaJudgeGraphNote,
   type BeatorajaPlayOffsetInput,
 } from './play-graphs.ts';
+import type { BeatorajaPlayClock } from './play-numbers.ts';
 
 const SCORE = { total: 10, perfect: 5, great: 2, good: 1, bad: 1, poor: 1, exScore: 12, score: 12 };
+
+/** A play at chart second `currentSeconds` of a chart `totalSeconds` long, at tempo 1: the time played is chart time. */
+function clockAt(currentSeconds: number, totalSeconds: number): BeatorajaPlayClock {
+  const time = { playedSeconds: currentSeconds, lengthSeconds: totalSeconds };
+  return { currentSeconds, totalSeconds, time };
+}
 
 function cover(overrides: Partial<LaneCoverState>): LaneCoverState {
   return { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0, ...overrides };
@@ -55,14 +62,17 @@ describe('resolveBeatorajaGaugeState', () => {
 });
 
 describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () => {
-  const clock = { currentSeconds: 30, totalSeconds: 120 };
+  const clock = clockAt(30, 120);
 
   it('fills the progress and loading bars, and leaves the select screen its own types', () => {
     // 30 s of 120 s and the 5 s a play goes on after its last note.
     expect(resolveBeatorajaPlayGraphValue(6, { clock })).toBe(30 / 125);
     expect(resolveBeatorajaPlayGraphValue(101, { clock })).toBe(30 / 125);
+    // At tempo 0.5 the 5 s after the last note are as long as ever.
+    const slowed = { ...clock, time: { playedSeconds: 60, lengthSeconds: 240 } };
+    expect(resolveBeatorajaPlayGraphValue(6, { clock: slowed })).toBe(60 / 245);
     expect(resolveBeatorajaPlayGraphValue(102, { clock })).toBe(1);
-    expect(resolveBeatorajaPlayGraphValue(101, { clock: { currentSeconds: 1, totalSeconds: 0 } })).toBe(0);
+    expect(resolveBeatorajaPlayGraphValue(101, { clock: clockAt(1, 0) })).toBe(0);
     expect(resolveBeatorajaPlayGraphValue(101, {})).toBe(0);
     // 1 is the place in the song list, 2 and 3 are no rate in beatoraja: a gauge graph is `gauge` there.
     expect([1, 2, 3].map((type) => resolveBeatorajaPlayGraphValue(type, { clock }))).toEqual([
@@ -111,7 +121,7 @@ describe('resolveBeatorajaPlayGraphValue / resolveBeatorajaPlaySliderValue', () 
     expect(resolveBeatorajaPlaySliderValue(4, sliders)).toBe(0.4);
     expect(resolveBeatorajaPlaySliderValue(5, sliders)).toBe(0.4);
     expect(resolveBeatorajaPlaySliderValue(6, sliders)).toBe(30 / 125);
-    expect(resolveBeatorajaPlaySliderValue(6, { clock: { currentSeconds: 200, totalSeconds: 120 } })).toBe(1);
+    expect(resolveBeatorajaPlaySliderValue(6, { clock: clockAt(200, 120) })).toBe(1);
     expect(resolveBeatorajaPlaySliderValue(6, {})).toBe(0);
     expect(resolveBeatorajaPlaySliderValue(4, {})).toBe(0);
     expect(resolveBeatorajaPlaySliderValue(17, sliders)).toBeUndefined();

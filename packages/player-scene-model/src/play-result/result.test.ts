@@ -29,7 +29,13 @@ describe('playResultFromPlayState', () => {
       chart: { notes: [] },
       play: { mode: 'manual', autoScratch: false, gauge: 'GROOVE', randomLane: { p1: 'H-RANDOM' } },
     } as unknown as NonNullable<import('./result.ts').PlayResult['replay']>;
-    const facts = { chart: chartEntry, score: { ...score, perfect: 2, great: 1, total: 4 }, seconds: 90, replay };
+    const facts = {
+      chart: chartEntry,
+      score: { ...score, perfect: 2, great: 1, total: 4 },
+      seconds: 90,
+      tempo: {},
+      replay,
+    };
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'beatoraja' }).lamp).toBe('LIGHT_ASSIST_EASY');
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'lr2' }).lamp).toBe('EASY');
     expect(playResultFromPlayState(state, { ...facts, judgeRuleset: 'dx' }).lamp).toBe('ASSIST_EASY');
@@ -49,14 +55,20 @@ describe('playResultFromPlayState', () => {
         },
       },
     });
-    const facts = { chart: chartEntry, score: { ...score, perfect: 2, great: 1, total: 4 }, seconds: 90 };
+    const facts = { chart: chartEntry, score: { ...score, perfect: 2, great: 1, total: 4 }, seconds: 90, tempo: {} };
     expect(playResultFromPlayState(played(death('lr2')), { ...facts, judgeRuleset: 'beatoraja' }).lamp).toBe('NORMAL');
     expect(playResultFromPlayState(played(death()), { ...facts, judgeRuleset: 'beatoraja' }).lamp).toBe('EX_HARD');
   });
 
   test('reads the score, gauge, combo and graphs, ending the graphs where the play ended', () => {
     const state = played(frame(2, 24), judge(1, 10, -3), frame(7, 82, true), judge(4, 60, 5));
-    const result = playResultFromPlayState(state, { chart: chartEntry, score, seconds: 90, judgeRuleset: 'lr2' });
+    const result = playResultFromPlayState(state, {
+      chart: chartEntry,
+      score,
+      seconds: 90,
+      tempo: {},
+      judgeRuleset: 'lr2',
+    });
     expect(result).toMatchObject({
       score: counts,
       maxCombo: 4,
@@ -82,14 +94,26 @@ describe('playResultFromPlayState', () => {
   test('keeps the judge windows the play was judged by', () => {
     const window = { earlyMs: 21, lateMs: 21 };
     const judgeWindows = { perfect: window, great: window, good: window, bad: window };
-    const result = playResultFromPlayState(played(), { chart: chartEntry, score, seconds: 90, judgeWindows });
+    const result = playResultFromPlayState(played(), {
+      chart: chartEntry,
+      score,
+      seconds: 90,
+      tempo: {},
+      judgeWindows,
+    });
     expect(result.judgeWindows).toBe(judgeWindows);
   });
 
   test('shows an LR2 full combo as cleared even when the physical gauge is below its border', () => {
     const state = played(frame(7, 40), judge(4, 60));
     expect(state.cleared).toBe(false);
-    const result = playResultFromPlayState(state, { chart: chartEntry, score, seconds: 100, judgeRuleset: 'lr2' });
+    const result = playResultFromPlayState(state, {
+      chart: chartEntry,
+      score,
+      seconds: 100,
+      tempo: {},
+      judgeRuleset: 'lr2',
+    });
     expect(result).toMatchObject({ lamp: 'FULL_COMBO', cleared: true, gauge: 40 });
   });
 
@@ -98,25 +122,27 @@ describe('playResultFromPlayState', () => {
       chart: chartEntry,
       score: { ...score, fullCombo: false },
       seconds: 100,
+      tempo: {},
       judgeRuleset: 'beatoraja',
     });
     expect(broken.lamp).toBe('NORMAL');
 
     const cleared = played(frame(7, 82, true));
     // Every note judged GREAT or better on a cleared gauge: LR2 tops out at FULL COMBO.
-    expect(playResultFromPlayState(cleared, { chart: chartEntry, score, seconds: 100, judgeRuleset: 'lr2' }).lamp).toBe(
-      'FULL_COMBO',
-    );
     expect(
-      playResultFromPlayState(cleared, { chart: chartEntry, score, seconds: 100, judgeRuleset: 'beatoraja' }).lamp,
+      playResultFromPlayState(cleared, { chart: chartEntry, score, seconds: 100, tempo: {}, judgeRuleset: 'lr2' }).lamp,
+    ).toBe('FULL_COMBO');
+    expect(
+      playResultFromPlayState(cleared, { chart: chartEntry, score, seconds: 100, tempo: {}, judgeRuleset: 'beatoraja' })
+        .lamp,
     ).toBe('PERFECT');
-    expect(playResultFromPlayState(played(frame(7, 40)), { chart: chartEntry, score, seconds: 100 }).lamp).toBe(
-      'FAILED',
-    );
+    expect(
+      playResultFromPlayState(played(frame(7, 40)), { chart: chartEntry, score, seconds: 100, tempo: {} }).lamp,
+    ).toBe('FAILED');
   });
 
   test('keeps the scroll modifier the play ran with, and none for a play without one', () => {
-    const facts = { chart: chartEntry, score, seconds: 100 };
+    const facts = { chart: chartEntry, score, seconds: 100, tempo: {} };
     expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'REMOVE' }).scrollModifier).toBe('REMOVE');
     expect(playResultFromPlayState(played(), { ...facts, scrollModifier: 'OFF' })).not.toHaveProperty('scrollModifier');
     expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifier');
@@ -127,17 +153,42 @@ describe('playResultFromPlayState', () => {
     expect(playResultFromPlayState(played(), facts)).not.toHaveProperty('scrollModifierTimeline');
   });
 
-  test('carries the run and the course a stage belongs to, and the play time apart from the chart time', () => {
+  test('carries the run and the course a stage belongs to', () => {
     const course = { kind: 'grade' as const, title: 'Dan', stages: [{ title: 'song' }], stageIndex: 0 };
     const result = playResultFromPlayState(played(), {
       chart: chartEntry,
       score,
       seconds: 100,
-      playSeconds: 125,
+      tempo: {},
       run: 'stage',
       course,
     });
-    expect(result).toMatchObject({ run: 'stage', course, playSeconds: 125 });
+    expect(result).toMatchObject({ run: 'stage', course });
+  });
+
+  test('counts the time played at the tempo the play ran at, and places its graphs by the chart time', () => {
+    const facts = { chart: chartEntry, score, seconds: 50 };
+    const state = played(judge(1, 50));
+    expect(playResultFromPlayState(state, { ...facts, tempo: {} })).toMatchObject({
+      playSeconds: 50,
+      playLengthSeconds: 100,
+      chartSeconds: 100,
+    });
+    const slow = playResultFromPlayState(state, { ...facts, tempo: { tempo: 0.5 } });
+    expect(slow).toMatchObject({ playSeconds: 100, playLengthSeconds: 200, chartSeconds: 100 });
+    expect(slow.gaugeHistory).toEqual(playResultFromPlayState(state, { ...facts, tempo: {} }).gaugeHistory);
+    // The first half of the chart at 0.5, the rest at 1; a chart's own base speed multiplies both.
+    const tempo = { tempo: 0.5, changes: [{ timeUs: 50_000_000, tempo: 1 }] };
+    expect(playResultFromPlayState(state, { ...facts, seconds: 100, tempo })).toMatchObject({
+      playSeconds: 150,
+      playLengthSeconds: 150,
+    });
+    expect(playResultFromPlayState(state, { ...facts, seconds: 100, tempo: { ...tempo, baseSpeed: 2 } })).toMatchObject(
+      {
+        playSeconds: 75,
+        playLengthSeconds: 75,
+      },
+    );
   });
 });
 
@@ -157,7 +208,7 @@ describe('isAutoPlayResult', () => {
 
   test('carries the AUTO flag from the facts onto the result, and leaves a manual play unflagged', () => {
     const state = played();
-    const facts = { chart: chartEntry, score, seconds: 90 };
+    const facts = { chart: chartEntry, score, seconds: 90, tempo: {} };
     expect(playResultFromPlayState(state, { ...facts, autoPlay: true }).autoPlay).toBe(true);
     expect(playResultFromPlayState(state, facts)).not.toHaveProperty('autoPlay');
   });
@@ -198,6 +249,7 @@ test('a practice result keeps the practice flag and drops any replay', () => {
     chart: chartEntry,
     score,
     seconds: 10,
+    tempo: {},
     practice: true,
     replay: {} as NonNullable<import('./result.ts').PlayResult['replay']>,
   });

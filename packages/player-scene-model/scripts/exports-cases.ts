@@ -790,6 +790,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
         chart: BENCH_CHARTS[0]!,
         score: { ...BENCH_SCORE, shownPoor: BENCH_SCORE.poor },
         seconds: 100,
+        tempo: { tempo: 0.8 },
         judgeRuleset: 'lr2',
       });
     },

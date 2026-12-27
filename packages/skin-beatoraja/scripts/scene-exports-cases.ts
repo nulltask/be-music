@@ -60,7 +60,7 @@ const BENCH_PLAY_NUMBERS: sceneAPI.BeatorajaPlayNumberInput = {
   hiSpeed: 2.5,
   cover: BENCH_COVER,
   chart: BENCH_CHART_FACTS,
-  clock: { currentSeconds: 64.5, totalSeconds: 128 },
+  clock: { currentSeconds: 64.5, totalSeconds: 128, time: { playedSeconds: 64.5, lengthSeconds: 128 } },
   plateCombos: [321, 0, 0],
   plateDeltasMs: [-7.5, 0, 0],
   wallClock: { year: 2026, month: 10, day: 16, hour: 12, minute: 34, second: 56 },

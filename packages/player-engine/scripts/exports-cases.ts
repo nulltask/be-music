@@ -1697,6 +1697,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveReplayTempoAt(1, benchTempoChanges, 1_500_000);
     },
   });
+  define('player-engine.replay.resolvePlayedTempo', {
+    run: () => {
+      replayAPI.resolvePlayedTempo(BENCH_REPLAY);
+    },
+  });
+  define('player-engine.replay.chartToPlaySeconds', {
+    run: () => {
+      replayAPI.chartToPlaySeconds(90, { tempo: 0.8, changes: benchTempoChanges });
+    },
+  });
+  define('player-engine.replay.resolvePlayTime', {
+    run: () => {
+      replayAPI.resolvePlayTime(30, 90, { tempo: 0.8, changes: benchTempoChanges });
+    },
+  });
   define('player-engine.replay.playedAtAnotherTempo', {
     run: () => {
       replayAPI.playedAtAnotherTempo({ tempoChanges: benchTempoChanges });

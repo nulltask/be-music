@@ -38,9 +38,10 @@ function score(overrides: Partial<ScoreSummary> = {}): ScoreSummary {
 
 function frame(overrides: Partial<LR2PlayFrame> = {}): LR2PlayFrame {
   return {
-    play: { gauge: 54, combo: 12, maxCombo: 30, totalSeconds: 120, view: { hiSpeed: { player: 2.5 } } },
+    play: { gauge: 54, combo: 12, maxCombo: 30, view: { hiSpeed: { player: 2.5 } } },
     score: score(),
     seconds: 75,
+    time: { playedSeconds: 75, lengthSeconds: 120 },
     ...overrides,
   };
 }
@@ -276,6 +277,12 @@ describe('resolveLR2PlayState numbers', () => {
     expect(state.number(LR2_NUM.PLAY_MINUTE)).toBe(1);
     expect(state.number(LR2_NUM.PLAY_SECOND)).toBe(15);
     expect(state.number(LR2_NUM.REMAINING_SECOND)).toBe(45);
+    // The readouts follow the time played, not the chart second: 75 s into a 120 s chart at tempo 0.5.
+    const slowed = resolveLR2PlayState(SETUP, frame({ time: { playedSeconds: 150, lengthSeconds: 240 } }));
+    expect(slowed.number(LR2_NUM.PLAY_MINUTE)).toBe(2);
+    expect(slowed.number(LR2_NUM.PLAY_SECOND)).toBe(30);
+    expect(slowed.number(LR2_NUM.REMAINING_MINUTE)).toBe(1);
+    expect(slowed.number(LR2_NUM.REMAINING_SECOND)).toBe(30);
     expect(state.number(LR2_NUM.BPM)).toBe(151);
     expect(resolveLR2PlayState(SETUP, frame()).number(LR2_NUM.BPM)).toBe(150);
     // 110 of 200 points is rank 4 (C): B's border is floor(200 × 5 / 9) = 111, one point away.

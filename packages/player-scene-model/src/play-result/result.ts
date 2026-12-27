@@ -1,6 +1,11 @@
 import type { ScrollTimelinePoint } from '@be-music/chart-model';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
-import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
+import {
+  resolvePlayTime,
+  type BeMusicReplay,
+  type PlayedTempo,
+  type ReplayRulesetResult,
+} from '@be-music/player-engine/replay';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView } from '../course-view/course-view.ts';
@@ -49,13 +54,21 @@ export interface PlayResult {
   gauge: number;
   /** The ruleset's clear verdict, including full-combo precedence (a course run: whether the run cleared). */
   cleared: boolean;
-  /** The time played, in seconds (a course run: every stage's). */
+  /**
+   * The time played, in seconds of play, as LR2 and beatoraja count it: at tempo 0.5 a play takes twice its chart time (a
+   * course run: every stage's).
+   */
   playSeconds: number;
+  /**
+   * The time the whole chart takes at the tempo it was played at, on the clock of {@link playSeconds}; absent when the
+   * chart's length is not known and for a course run. {@link chartSeconds} is the chart time of the same span.
+   */
+  playLengthSeconds?: number;
   /** The chart played: its metadata for the song info panel (a course run: the course under its first stage's chart). */
   chart: LibraryChart;
   /** The gauge graph, from the start of the play to its end. */
   gaugeHistory: GaugeHistorySample[];
-  /** The chart's length in seconds, the span the histories' `progress` runs over; absent when it is not known. */
+  /** The chart's length in chart time, the span the histories' `progress` runs over; absent when it is not known. */
   chartSeconds?: number;
   /**
    * The gauge whose graph `gaugeHistory` holds when the result screen stepped the graph off the played gauge
@@ -183,10 +196,10 @@ export interface PlayResultFacts {
   chart: LibraryChart;
   /** The final judgment counts and scores as the readouts show them: the result's `score.poor` is the POOR shown. */
   score: DisplayedScore;
-  /** Chart time the play ended at, in seconds: the graphs' last sample and the play time. */
+  /** Chart time the play ended at, in seconds: the graphs' last sample. */
   seconds: number;
-  /** The play time when it differs from `seconds` (a play at another tempo). */
-  playSeconds?: number;
+  /** The tempo the play ran at, which turns that chart time into the time played. */
+  tempo: PlayedTempo;
   judgeRuleset?: string;
   fast?: number;
   slow?: number;
@@ -231,6 +244,7 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
   const { shownPoor, ...score } = facts.score;
+  const time = resolvePlayTime(facts.seconds, state.totalSeconds, facts.tempo);
   return {
     score: { ...score, poor: shownPoor },
     ...(shownPoor !== score.poor ? { judgedPoor: score.poor } : {}),
@@ -238,10 +252,10 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     maxCombo: state.maxCombo,
     gauge: state.gauge,
     cleared: lamp !== 'FAILED',
-    playSeconds: facts.playSeconds ?? facts.seconds,
+    playSeconds: time.playedSeconds,
     chart: facts.chart,
     gaugeHistory: [...state.gaugeHistory, { progress, value: state.gauge }],
-    ...(state.totalSeconds > 0 ? { chartSeconds: state.totalSeconds } : {}),
+    ...(state.totalSeconds > 0 ? { chartSeconds: state.totalSeconds, playLengthSeconds: time.lengthSeconds } : {}),
     scoreHistory: [...state.scoreHistory, { progress, exScore: state.exScore }],
     ...(facts.practice !== true && facts.replay !== undefined ? { replay: facts.replay } : {}),
     ...(facts.fromReplay === true ? { fromReplay: true } : {}),

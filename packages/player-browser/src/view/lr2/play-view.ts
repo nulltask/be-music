@@ -23,6 +23,7 @@ import {
  * the play from the skin's timing ({@link resolveLR2PlayTiming}) and handles its input.
  */
 
+import { chartToPlaySeconds, resolvePlayTime } from '@be-music/player-engine/replay';
 import { OFFSET_ALL } from '@be-music/skin-beatoraja';
 import type { LR2JudgeRegion, LR2Skin } from '@be-music/skin-lr2';
 import { LR2_SPECIAL_GRAPHIC, isLR2SpecialGraphic, loadedLR2Skin } from '@be-music/skin-lr2';
@@ -330,7 +331,8 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.timers.handle({ kind: 'scene-start', atMs: now }, startInput);
       return;
     }
-    const at = now - Math.max(0, this.play.currentSeconds() - this.play.chartStartSeconds) * 1000;
+    const { chartStartSeconds, playedTempo } = this.play;
+    const at = now - chartToPlaySeconds(this.play.currentSeconds(), playedTempo, chartStartSeconds) * 1000;
     this.loaded = true;
     this.beatorajaIds?.joinRunning(at, true);
     this.timers.handle({ kind: 'scene-start', atMs: at }, startInput);
@@ -788,6 +790,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       play: frame?.state ?? play.playState,
       score: play.score,
       seconds,
+      time: resolvePlayTime(seconds, play.resolveChartDurationSeconds(), play.playedTempo),
       loaded: this.loaded,
       ...(frame?.progress !== undefined ? { loadProgress: frame.progress } : {}),
       ...(this.options.nonstop !== undefined ? { nonstopStage: this.nonstopStage } : {}),

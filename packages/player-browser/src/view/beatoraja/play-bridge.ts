@@ -98,6 +98,7 @@ import {
 } from '@be-music/chart-model';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
+import type { PlayTime } from '@be-music/player-engine/replay';
 import { resolvePedalSkinLane, resolvePedalSkinLayout } from '../../chart/pedal-lane.ts';
 import {
   applyChartLaneCovers,
@@ -203,11 +204,13 @@ export interface BeatorajaPlaySummaryInput extends BeatorajaScoreInput {
 
 /** Where the engine is: its latest frame's chart time and beat, the chart's length, and its summary. */
 export interface BeatorajaPlayEngineInput {
-  /** The chart second the play starts at, below 0 when it starts before its chart; 0 by default. */
-  readonly startSeconds?: number;
+  /** Seconds of play since the play started, which may be before its chart: how long `TIMER_PLAY` has run. */
+  readonly runSeconds: number;
   readonly currentSeconds: number;
   readonly currentBeat: number;
   readonly totalSeconds: number;
+  /** The time played and the chart's length, in seconds of play. */
+  readonly time: PlayTime;
   /** Chart time of an LR2 negative-BPM reversal, when the chart has one. */
   readonly reversalSeconds?: number;
   readonly summary: BeatorajaPlaySummaryInput;
@@ -602,10 +605,10 @@ export class BeatorajaPlayBridge {
     this.applyFrameFacts(frame);
     if (frame.engine !== undefined) this.applyEngine(frame.engine, frame.hostNowMs ?? frame.nowMs);
     for (const event of frame.events) this.handle(event);
-    // PLAY is chart time: tempo changes, replay tempo, pauses and seeks all come from the same engine clock.
+    // PLAY is the time played up to the engine's chart second, so it stands through a pause and moves with a seek; at
+    // another tempo it runs as the play clock does, not as chart time does.
     if (this.timerStartedAt.has(TIMER_PLAY) && frame.engine !== undefined) {
-      const playedSeconds = frame.engine.currentSeconds - (frame.engine.startSeconds ?? 0);
-      this.timerStartedAt.set(TIMER_PLAY, frame.nowMs - Math.max(0, playedSeconds) * 1000);
+      this.timerStartedAt.set(TIMER_PLAY, frame.nowMs - frame.engine.runSeconds * 1000);
       this.applyRhythm(frame.engine);
     }
     this.applyAnimationTimers(frame);
