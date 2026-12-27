@@ -1,4 +1,4 @@
-import { createBeatResolver, isPlayableChannel } from '@be-music/chart-model';
+import { createBeatResolver, isPlayableChannel, resolveChart, resolveLNOBJLongNotes } from '@be-music/chart-model';
 import {
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
@@ -10,8 +10,9 @@ import {
 import type { ChartExportDiagnosticHandler } from './bga-export.ts';
 
 /**
- * How BMS holds the notes of a bmson or LRX chart that share a lane and time. A BMS lane has one object at a position and
- * one long note at a time, where bmson layers the sounds of several notes on one and lets long notes run into each other.
+ * How BMS holds the notes of a chart that share a lane and time. A BMS lane has one object at a position and one long note
+ * at a time, where bmson layers the sounds of several notes on one and lets long notes run into each other, and Be-Music
+ * JSON or an edited BMS chart can hold several objects at one position.
  */
 export interface BMSNotePlacement {
   /** Notes the player leaves out: a bmson note as long as no other at its place counts, and a sound that is there twice. */
@@ -48,10 +49,34 @@ export function sourcePulsesPerBeat(json: BeMusicJSON): number {
   return resolution > 0 ? resolution : 240;
 }
 
+/** What the player makes of the lane objects of a BMS chart or Be-Music JSON. */
+interface HeardObjects {
+  readonly judged: ReadonlySet<BeMusicEvent>;
+  /** The objects that end an `#LNOBJ` long note. */
+  readonly longNoteEnds: ReadonlySet<BeMusicEvent>;
+  /** The objects that only sound, in the background. */
+  readonly sounded: ReadonlySet<BeMusicEvent>;
+  /** The end sounds of KaleidBeat long notes, which share a place with the end object on another line. */
+  readonly endSounds: ReadonlySet<BeMusicEvent>;
+}
+
+function resolveHeardObjects(json: BeMusicJSON): HeardObjects {
+  const { notes, shadowedNotes } = resolveChart(json);
+  const { endEvents, endSoundEvents } = resolveLNOBJLongNotes(json);
+  return {
+    judged: new Set(notes.map(({ event }) => event)),
+    longNoteEnds: endEvents,
+    sounded: new Set(shadowedNotes.map(({ event }) => event)),
+    endSounds: endSoundEvents,
+  };
+}
+
 /**
- * Places the notes of a bmson or LRX chart on BMS lanes as the player resolves them (`resolveJudgedNotes`): of the notes at
- * one place bmson plays the first sound channel's with the sounds of those as long as it, LRX a long note before a tap
- * with the other sounds in the background. A long note that runs into the next one on its lane ends where that starts:
+ * Places the notes of a chart on BMS lanes as the player resolves them (`resolveJudgedNotes`): of the notes at one place
+ * bmson plays the first sound channel's with the sounds of those as long as it, LRX a long note before a tap with the
+ * other sounds in the background. Of the objects of Be-Music JSON, or of a BMS chart where no line order is known (a note
+ * added in the editor), the one with the lowest id is judged and the others sound in the background; where the order is
+ * known, the object lines keep the last. A long note that runs into the next one on its lane ends where that starts:
  * `5x` / `6x` objects pair in turn, so two that overlap would become other notes.
  */
 export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnosticHandler): BMSNotePlacement {
@@ -71,20 +96,36 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
   const shortened = new Map<BeMusicEvent, number>();
   const endValues = new Map<BeMusicEvent, string>();
   const pulsesPerBeat = sourcePulsesPerBeat(json);
+  let heard: HeardObjects | undefined;
+  let notesOnEnds = 0;
   for (const lane of lanes.values()) {
     lane.sort((left, right) => left.beat - right.beat || compareText(left.event.value, right.event.value));
     let previousLongNote: PlacedNote | undefined;
     for (let start = 0, end = 0; start < lane.length; start = end) {
       while (end < lane.length && lane[end]!.beat === lane[start]!.beat) end += 1;
       const stack = lane.slice(start, end);
-      const played = (json.sourceFormat === 'lrx' && stack.find(({ length }) => length > 0)) || stack[0]!;
-      const sounds = new Set([played.event.value]);
-      for (const { event, length } of stack) {
-        if (event === played.event) continue;
-        const sounded = json.sourceFormat === 'lrx' || length === played.length;
-        if (!sounded || sounds.has(event.value)) omitted.add(event);
-        else background.add(event);
-        if (sounded) sounds.add(event.value);
+      let played = (json.sourceFormat === 'lrx' && stack.find(({ length }) => length > 0)) || stack[0]!;
+      if (stack.length > 1 && json.sourceFormat !== 'bmson' && json.sourceFormat !== 'lrx') {
+        if (json.sourceFormat === 'bms' && stack.some(({ event }) => event.bmsLineOrder !== undefined)) continue;
+        const { judged, longNoteEnds, sounded, endSounds } = (heard ??= resolveHeardObjects(json));
+        // An end object and its end sound go on a line each.
+        if (stack.some(({ event }) => endSounds.has(event))) continue;
+        const firstOf = (events: ReadonlySet<BeMusicEvent>) => stack.find(({ event }) => events.has(event));
+        played = firstOf(longNoteEnds) ?? firstOf(judged) ?? firstOf(sounded) ?? played;
+        for (const { event } of stack) {
+          if (event === played.event) continue;
+          if (judged.has(event)) notesOnEnds += 1;
+          (judged.has(event) || sounded.has(event) ? background : omitted).add(event);
+        }
+      } else {
+        const sounds = new Set([played.event.value]);
+        for (const { event, length } of stack) {
+          if (event === played.event) continue;
+          const sounded = json.sourceFormat === 'lrx' || length === played.length;
+          if (!sounded || sounds.has(event.value)) omitted.add(event);
+          else background.add(event);
+          if (sounded) sounds.add(event.value);
+        }
       }
       if (played.length === 0) continue;
       if (previousLongNote !== undefined) {
@@ -96,7 +137,7 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
     }
   }
 
-  // plugout plays the other sounds of an LRX chart in the background too, so nothing is lost there.
+  // The other sounds of an LRX, BMS or Be-Music JSON chart play in the background there too, so nothing is lost.
   if (background.size > 0 && json.sourceFormat === 'bmson')
     report?.({
       code: 'layered-note',
@@ -106,6 +147,11 @@ export function placeNotesForBMS(json: BeMusicJSON, report?: ChartExportDiagnost
     report?.({
       code: 'long-note-overlap',
       message: `${shortened.size} long note(s) run into the next long note on their lane, which BMS cannot hold: each ends where the next one starts.`,
+    });
+  if (notesOnEnds > 0)
+    report?.({
+      code: 'long-note-overlap',
+      message: `${notesOnEnds} note(s) lie on the end of a long note on their lane, which BMS cannot hold: the long note stays, and each plays in the background (channel 01).`,
     });
   return { omitted, background, shortened, endValues };
 }

@@ -1,5 +1,5 @@
 import { computePlayFingerprint, createTimingResolver, resolveChart } from '@be-music/chart-model';
-import { cloneJSON, type BeMusicJSON } from '@be-music/chart-source';
+import { cloneJSON, createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import { parseBMS, parseBmson, parseLRX } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { stringifyBMS, stringifyBmson, type ChartExportDiagnostic } from './index.ts';
@@ -241,6 +241,102 @@ describe('BMS objects that share a lane and time', () => {
     const back = parseBmson(stringifyBmson(bms('#WAV01 a.wav', '#WAV02 b.wav', ...lines)));
     expect(heard(back)).toEqual(plays);
     expect(resolveChart(back).notes.every(({ soundEvents }) => (soundEvents ?? []).length <= 1)).toBe(true);
+  });
+});
+
+describe('objects without a line order that share a lane and time', () => {
+  const at = (value: string, extra: Partial<BeMusicEvent> = {}): BeMusicEvent => ({
+    measure: 1,
+    channel: '11',
+    position: [0, 4],
+    value,
+    ...extra,
+  });
+  const document = (...events: BeMusicEvent[]): BeMusicJSON => {
+    const json = createEmptyJSON('json');
+    json.metadata.bpm = 120;
+    json.resources.wav = { '01': 'a.wav', '02': 'b.wav', '03': 'c.wav' };
+    json.events = events;
+    return json;
+  };
+  const edited = (json: BeMusicJSON, ...events: BeMusicEvent[]): BeMusicJSON => {
+    const copy = cloneJSON(json);
+    copy.events.push(...events);
+    return copy;
+  };
+  const wavs = ['#WAV01 a.wav', '#WAV02 b.wav', '#WAV03 c.wav'];
+  /** The judged notes, and the sounds that play by themselves. */
+  const heard = (json: BeMusicJSON) => {
+    const { notes, shadowedNotes, timing } = resolveChart(json);
+    const sound = (seconds: number, { value }: BeMusicEvent) => `${seconds} ${json.resources.wav[value]}`;
+    return {
+      notes: notes.map((note) => `${note.kind} ${note.channel} ${sound(note.seconds, note.event)} ${note.endSeconds}`),
+      background: [
+        ...shadowedNotes.map((note) => sound(note.seconds, note.event)),
+        ...json.events
+          .filter(({ channel }) => channel === '01')
+          .map((event) => sound(timing.eventToSeconds(event), event)),
+      ].sort(),
+    };
+  };
+  const write = (json: BeMusicJSON) => {
+    const reported: string[] = [];
+    const back = parseBMS(stringifyBMS(json, { onDiagnostic: ({ code }) => reported.push(code) }));
+    return { back, reported };
+  };
+
+  test.each<{ title: string; json: BeMusicJSON; note: string; background: string[] }>([
+    {
+      title: 'two notes of Be-Music JSON',
+      json: document(at('02'), at('01')),
+      note: 'tap 11 2 a.wav undefined',
+      background: ['2 b.wav'],
+    },
+    {
+      title: 'three, one of them there twice',
+      json: document(at('03'), at('02'), at('03'), at('02')),
+      note: 'tap 11 2 b.wav undefined',
+      background: ['2 c.wav'],
+    },
+    {
+      title: 'a note added to a BMS chart on top of another',
+      json: edited(bms(...wavs, '#00111:02'), at('01'), at('03')),
+      note: 'tap 11 2 a.wav undefined',
+      background: ['2 b.wav', '2 c.wav'],
+    },
+    {
+      title: 'two taps added at the start of a long note',
+      json: edited(bms(...wavs, '#LNTYPE 1', '#00151:0303'), at('01'), at('02')),
+      note: 'ln 11 2 c.wav 3',
+      background: ['2 a.wav', '2 b.wav'],
+    },
+  ])('keep the judged note and every sound in BMS: $title', ({ json, note, background }) => {
+    expect(heard(json)).toEqual({ notes: [note], background });
+    const { back, reported } = write(json);
+    expect(heard(back)).toEqual(heard(json));
+    // The other sounds play by themselves in the source as well, so nothing is lost.
+    expect(reported).toEqual([]);
+  });
+
+  test('leave the last line’s note where the chart has the order of its lines', () => {
+    const json = edited(bms(...wavs, '#00111:01', '#00111:02'), at('03'));
+    expect(heard(json)).toEqual({ notes: ['tap 11 2 b.wav undefined'], background: [] });
+    expect(heard(write(json).back)).toEqual(heard(json));
+  });
+
+  test('keep a long note whose #LNOBJ end has another note on it, which is reported', () => {
+    const json = edited(bms(...wavs, '#LNOBJ 02', '#00111:0102'), at('03', { position: [2, 4] }));
+    expect(heard(json).notes).toEqual(['ln 11 2 a.wav 3', 'tap 11 3 c.wav undefined']);
+    const { back, reported } = write(json);
+    expect(heard(back)).toEqual({ notes: ['ln 11 2 a.wav 3'], background: ['3 c.wav'] });
+    expect(reported).toEqual(['long-note-overlap']);
+  });
+
+  test('cut a long note of Be-Music JSON where the next one starts, which is reported', () => {
+    const json = document(at('01', { bmson: { l: 480 } }), at('02', { position: [1, 4], bmson: { l: 480 } }));
+    const { back, reported } = write(json);
+    expect(heard(back).notes).toEqual(['ln 11 2 a.wav 2.5', 'ln 11 2.5 b.wav 3.5']);
+    expect(reported).toEqual(['long-note-overlap']);
   });
 });
 
