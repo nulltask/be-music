@@ -116,6 +116,60 @@ describe('a live play settles its judgments in the order re-judging does', () =>
  * A key event that reaches the engine after a frame ran past its instant is judged and recorded there, or right after
  * the last timed judgment the frame settled. The events here come 25 ms late, so a frame always lies in between.
  */
+describe('a long note let go around a negative-BPM reversal', () => {
+  // BPM 240: a long note on 11 from 1 s to 2 s, the reversal at 1.5 s, and taps behind it. A nine-key lane has
+  // beatoraja's release margin (0.2 s), which runs on the running clock where presses are judged on the mirrored one.
+  const reversed = (lnMode: LNMode): BeMusicJSON =>
+    chart(
+      [event(1, '51'), event(2, '51'), event(1, '08', [500, 1000], '02'), event(3, '11'), event(3, '12', [500, 1000])],
+      (json) => {
+        longNotes(lnMode)(json);
+        json.resources.bpm['02'] = -240;
+      },
+    );
+  const play = async (ruleset: RulesetId, lnMode: LNMode, script: ScriptStep[], endMs = 3000) => {
+    const { replay, simulated } = await observePlay({
+      driver: 'manual',
+      chart: reversed(lnMode),
+      script: [...script, { atMs: endMs, command: { kind: 'interrupt', reason: 'escape' } }],
+      ui: false,
+      options: { judgeRuleset: ruleset, gauge: 'GROOVE', laneModeExtension: '.pms' },
+    });
+    expect(replay!.play.aborted).toBe(true);
+    const native = replay!.results!.native!;
+    expect(comparable(simulated![ruleset]!)).toEqual(comparable(native));
+    return native;
+  };
+
+  describe.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)('%s', (ruleset) => {
+    test.each([1, 2, 3, 4] as const)('LNMODE %i re-judges to its live result', async (lnMode) => {
+      for (const releaseMs of [1350, 1450, 1600, 1800]) {
+        const release: ScriptStep[] = [
+          { atMs: 1001, down: ['11'] },
+          { atMs: releaseMs, up: ['11'] },
+        ];
+        for (const afterMs of [60, 190, 210, 400]) {
+          await play(ruleset, lnMode, [...release, ...tap(releaseMs + afterMs, '11', 50)]);
+          // The play ends there instead.
+          await play(ruleset, lnMode, release, releaseMs + afterMs);
+        }
+      }
+    });
+  });
+
+  test('beatoraja: a press within the margin resumes the hold, and one after it does not', async () => {
+    const release: ScriptStep[] = [
+      { atMs: 1001, down: ['11'] },
+      { atMs: 1600, up: ['11'] },
+    ];
+    // Held again to the end: the mirrored clock never reaches the tail.
+    const resumed = await play('beatoraja', 1, [...release, { atMs: 1750, down: ['11'] }]);
+    expect(resumed.judge).toMatchObject({ pgreat: 0, bad: 0, poor: 0 });
+    const letGo = await play('beatoraja', 1, [...release, { atMs: 1850, down: ['11'] }]);
+    expect(letGo.judge.bad + letGo.judge.poor).toBe(1);
+  });
+});
+
 describe('a key event delivered late', () => {
   const LATE_MS = 25;
   const down = (atMs: number, lane: string): ScriptStep => ({ atMs: atMs + LATE_MS, down: [lane], pressedAtMs: atMs });

@@ -12,6 +12,7 @@ import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import type { JudgeCoreEffectSink } from './judge-core-types.ts';
+import { activateReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
 import type { PlayerUIFrameSummary, PlayerUISeekJudgment, PlayerUISeekSnapshot } from './ui-signal-bus.ts';
@@ -172,6 +173,8 @@ export function applySeek(
   if (session.conditional) session.volumeChanges.seek(soundsFrom);
   const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
   if (session.conditional) resumeBackground();
+  // The branches the rebuild took can move the reversal.
+  session.endsAtReversal = activateReversal(session, target, true);
   session.bmsonBGA?.reset(rebuilt.bmsonBGAInputs);
   session.chartText?.reset(rebuilt.chartTextInputs);
 
