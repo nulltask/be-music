@@ -144,6 +144,13 @@ test('interpolates between samples and repeats the final frame at the end of a 2
   );
 });
 
+test('a sound without a single frame stays empty at any output rate', async () => {
+  expect(resampleLinear(new Float32Array(0), 44100, 48000)).toHaveLength(0);
+  // PCM16 cut in the middle of its only frame.
+  const audio = await decodeAudioSample(wave(1, 16, [0]), 'cut.wav');
+  expect(resampleLinear(audio.left, audio.sampleRate, 48000)).toHaveLength(0);
+});
+
 test('propagates cancellation before opening the audio decoder', async () => {
   const reason = new DOMException('chart changed', 'AbortError');
   const signal = AbortSignal.abort(reason);
