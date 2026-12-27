@@ -89,6 +89,7 @@ export { formatMeasureSignature } from './timeline.ts';
 export { formatJudgeComboDisplay } from './hud.ts';
 import { resolveChartPlayfieldVisual, type ChartOptionState } from '@be-music/chart-model';
 import { placeTUIChartNote, resolveTUIReversedRow } from './chart-note-visual.ts';
+import { followsLR2NoteDrawing, waitsForJudgment } from './note-hold.ts';
 
 interface TUIOptions {
   mode: 'AUTO' | 'MANUAL' | 'AUTO SCRATCH';
@@ -136,6 +137,8 @@ interface TUINote {
   invisible?: boolean;
   /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking. */
   conditionalHidden?: true;
+  freeZone?: true;
+  judgedZone?: true;
 }
 
 interface TUIFrame {
@@ -229,6 +232,9 @@ export class PlayerTUI {
 
   private readonly scrollDistanceMapper: ScrollDistanceMapper;
 
+  /** LR2 holds an unjudged note on the judge line; a chart with `#SCROLL` / `#SPEED` follows beatoraja, which does not. */
+  private readonly lr2NoteDrawing: boolean;
+
   private readonly supported: boolean;
 
   private active = false;
@@ -306,6 +312,7 @@ export class PlayerTUI {
     this.targetHighSpeed = initialHighSpeed;
     this.highSpeedTransitionFrom = initialHighSpeed;
     this.laneChannels = options.lanes.map((lane) => lane.channel);
+    this.lr2NoteDrawing = followsLR2NoteDrawing(options.scrollTimeline, options.speedTimeline);
     this.scrollDistanceMapper = new ScrollDistanceMapper(options.scrollTimeline, options.speedTimeline, {
       lookaheadBeats: MAX_SCROLL_LOOKAHEAD_BEATS,
     });
@@ -666,6 +673,11 @@ export class PlayerTUI {
       if (note.judged && !keepVisible && !keepJudgedUntilJudgeLine) {
         continue;
       }
+      // LR2 holds a passed note on the line until it is judged; anything else is gone once its beat, or its end, passed.
+      const waiting = this.lr2NoteDrawing && waitsForJudgment(note);
+      if (!waiting && !isUpcomingBeat(scrollBeat, note.endBeat ?? note.beat)) {
+        continue;
+      }
       const lane = this.laneIndex.get(this.resolveRenderLaneChannel(note.channel));
       if (lane === undefined) {
         continue;
@@ -700,11 +712,13 @@ export class PlayerTUI {
 
       const headPlacement = this.placeChartNote(
         grid,
-        normalizeNoteApproachDistance(
-          this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat),
-          scrollBeat,
-          note.beat,
-        ),
+        waiting && !isUpcomingBeat(scrollBeat, note.beat)
+          ? 0
+          : normalizeNoteApproachDistance(
+              this.scrollDistanceMapper.distanceBetween(scrollBeat, note.beat),
+              scrollBeat,
+              note.beat,
+            ),
         note,
         keyPrefix,
       );
@@ -1214,7 +1228,11 @@ export class PlayerTUI {
     state.beat = currentBeat;
 
     let start = state.startIndex;
-    while (start < notes.length && canDropNoteFromRenderWindow(notes[start], currentBeat, scrollWindowBeats)) {
+    while (
+      start < notes.length &&
+      !(this.lr2NoteDrawing && waitsForJudgment(notes[start]!)) &&
+      canDropNoteFromRenderWindow(notes[start], currentBeat, scrollWindowBeats)
+    ) {
       start += 1;
     }
 

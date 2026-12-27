@@ -139,7 +139,7 @@ The play and result screens show `SCORE` out of the maximum of the judge ruleset
 The UI worker receives compact frame patches instead of full frame payloads whenever possible.
 It also tracks terminal resize events, pause state, high-speed changes, judge/combo updates, and deferred UI command flushing.
 
-The renderer draws long-note heads and tails above their bodies, and mines above those. The playback progress indicator outside the lanes highlights the row closest to the current position.
+The renderer draws long-note heads and tails above their bodies, and mines below both. A note the player has not hit waits on the judge line until it is judged a miss, as in LR2; a chart with `#SCROLL` / `#SPEED` follows beatoraja, where a note goes at its beat ([Note drawing](./format-compat-bms.md#218-note-drawing)). The playback progress indicator outside the lanes highlights the row closest to the current position.
 
 ## BGA and terminal images
 
