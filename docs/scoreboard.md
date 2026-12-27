@@ -179,6 +179,17 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
   is kept but leaves the rankings, the personal bests (rebuilt from the plays still shown), the figures and every list,
   and only its player can open it.
+- **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
+  Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
+  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`, `legacy-long-notes`),
+  though the play itself still counts. The latest plays and course runs show a player their own hidden ones. Every query
+  takes the rule from `src/counted-plays.ts`.
+- **Score rate and DJ LEVEL**: a score is measured against its own result's judgments, two EX points each. A charge note
+  is judged twice, so `chart.note_count`, which counts it once, is not that number, and results of one chart can differ
+  where it leaves the long-note mode to the player. Where several players are measured together (an event's maximum,
+  the 1% of the rival and near lists), the number is that of the best unassisted EX score on the chart under the
+  ruleset, which no personal best exceeds, or the chart's note count until there is one (`src/judgment-count.ts`). The
+  API gives it as `judgmentCount` beside the chart's `noteCount`.
 - **Sorting**: chart rankings use best EX score, then achievement time and handle.
 - **Ties** share a rank (1, 1, 3). Within a tie the earlier achievement is listed first, but the rank number is the same
   .
@@ -436,9 +447,10 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 - `/` — recent scores and course runs, with guest and unlisted-chart filters.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
-- `/chartsets/:id` — the charts of one work (originals, then add-ons)
+- `/chartsets/:id` — the charts of one work (originals, then add-ons), with the players of each listed one
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
-  judge rank, long-note mode, file hashes). Signed in, a **Rivals** switch keeps only the viewer's rivals, and
+  judge rank, long-note mode, file hashes). For a chart not listed yet, the ranking and the play counts of its files come
+  from the viewer's own plays alone. Signed in, a **Rivals** switch keeps only the viewer's rivals, and
   each other player's row has a button that adds or removes them as a rival.
 - `/players/:handle` — a profile with the player's figures (plays, charts, average rate, and the lamp and DJ
   Rank spreads of their bests) and their latest plays and course runs. A signed-in visitor gets buttons that add the

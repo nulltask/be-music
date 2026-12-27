@@ -199,6 +199,14 @@ const eventSummary = v.object({
 
 export const eventsResponse = v.object({ events: v.array(eventSummary) });
 
+const chartCounts = {
+  noteCount: described(v.pipe(v.number(), v.integer()), 'Notes of the chart, a long note counting once.'),
+  judgmentCount: described(
+    v.pipe(v.number(), v.integer()),
+    'Judgments the ruleset gives the chart, a charge note counting twice: half of its maximum EX score.',
+  ),
+};
+
 export const eventResponse = v.object({
   ...eventSummary.entries,
   charts: v.array(
@@ -206,10 +214,13 @@ export const eventResponse = v.object({
       chartFingerprint: v.string(),
       title: v.nullable(v.string()),
       artist: v.nullable(v.string()),
-      noteCount: v.pipe(v.number(), v.integer()),
+      ...chartCounts,
     }),
   ),
-  maxEX: described(v.pipe(v.number(), v.integer()), 'The most EX score a player can total.'),
+  maxEX: described(
+    v.pipe(v.number(), v.integer()),
+    'The most EX score a player can total: two per judgment of the charts.',
+  ),
   ranking: described(
     v.array(
       v.object({
@@ -255,7 +266,7 @@ const chartFacts = {
   playLevel: described(v.nullable(v.string()), 'The chart’s level as it writes it.'),
   difficulty: described(v.nullable(v.number()), '1 BEGINNER to 5 INSANE.'),
   laneMode: v.nullable(v.string()),
-  noteCount: v.pipe(v.number(), v.integer()),
+  ...chartCounts,
 };
 
 const listedChart = v.object({
@@ -506,6 +517,10 @@ const rankingEntry = v.object({
   avatarUrl: v.string(),
   exScore: v.pipe(v.number(), v.integer()),
   exScoreId: described(v.string(), 'The score that set the best EX-Score.'),
+  noteCount: described(
+    v.pipe(v.number(), v.integer()),
+    'Judgments of that score under this ruleset, the DJ LEVEL’s scale.',
+  ),
   clearLamp,
   missCount: v.pipe(v.number(), v.integer()),
   playCount: v.pipe(v.number(), v.integer()),

@@ -1,8 +1,9 @@
-import { and, asc, eq, getTableColumns, inArray, isNull, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { CLEAR_LAMPS, clearLampRank, compareClearLampRanks } from '@be-music/player-engine/ruleset';
+import { countedResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { bestScore, score, scoreResult, type courseBestScore } from '../db/schema.ts';
 import { mergeBestScores, type BestScores } from '../scoring/best.ts';
@@ -11,8 +12,8 @@ export type BestScoreRow = typeof bestScore.$inferInsert;
 
 /** D1 binds at most 100 parameters to one statement (https://developers.cloudflare.com/d1/platform/limits/). */
 const D1_MAX_BOUND_PARAMETERS = 100;
-/** Charts one statement lists: the rest of the budget goes to the user ids (two in a merge) and the hidden flag. */
-const CHARTS_PER_STATEMENT = D1_MAX_BOUND_PARAMETERS - 3;
+/** Charts one statement lists: the rest of the budget goes to the user ids (two in a merge). */
+const CHARTS_PER_STATEMENT = D1_MAX_BOUND_PARAMETERS - 2;
 /** Best rows one insert carries: each row binds one parameter per column. */
 const BEST_ROWS_PER_INSERT = Math.floor(D1_MAX_BOUND_PARAMETERS / Object.keys(getTableColumns(bestScore)).length);
 
@@ -141,10 +142,7 @@ export async function bestScoreRebuildStatements(
         and(
           inArray(score.userId, [...players]),
           inArray(score.chartFingerprint, charts),
-          eq(score.hidden, false),
-          isNull(score.unranked),
-          // A truncated result moves no personal best (ADR 0019).
-          isNull(scoreResult.outcome),
+          countedResult('score', 'score_result'),
         ),
       )
       .orderBy(asc(score.createdAt), asc(score.id)),

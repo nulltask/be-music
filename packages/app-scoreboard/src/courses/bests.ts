@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { RulesetId } from '@be-music/player-engine/replay';
+import { countedResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { courseBestScore, courseScore, courseScoreResult } from '../db/schema.ts';
 import { mergedBestColumns } from '../scores/bests.ts';
@@ -124,10 +125,7 @@ async function courseBestScoreRebuildStatements(
       and(
         inArray(courseScore.userId, [...players]),
         inArray(courseScore.courseFingerprint, [...courseFingerprints]),
-        eq(courseScore.hidden, false),
-        isNull(courseScore.unranked),
-        // A truncated result moves no course best (ADR 0019).
-        isNull(courseScoreResult.outcome),
+        countedResult('course_score', 'course_score_result'),
       ),
     )
     .orderBy(asc(courseScore.createdAt), asc(courseScore.id));

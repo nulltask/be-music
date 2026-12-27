@@ -93,6 +93,17 @@ describe('GET /me/near', () => {
     expect((await page(me)).items[0]!.mine.exScore).toBe(1000);
   });
 
+  test('measures the place above by the judgments of the chart, which its charge notes add to', async () => {
+    const [me, first] = [await signIn(), await signIn()];
+    // 100 notes, 60 of them charge notes: 1% of the maximum is 3.2 points rather than 2.
+    const charged = await addChart('charged', 100);
+    await addPlay(me, charged, { ex: 200, lamp: 'NORMAL', judgments: 160 });
+    await addPlay(first, charged, { ex: 203, lamp: 'NORMAL', judgments: 160 });
+
+    expect(await goals(me)).toEqual([['charged', { kind: 'rank', rank: 1, points: 3 }]]);
+    expect((await page(me)).items[0]).toMatchObject({ noteCount: 100, judgmentCount: 160 });
+  });
+
   test('lists a chart once, as a clear, and orders the kinds together by how near they are', async () => {
     const [me, other] = [await signIn(), await signIn()];
     const both = await addChart('both', 1000);
