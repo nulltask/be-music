@@ -458,7 +458,6 @@ const en = {
     courseSkipped: {
       'two-player': 'Scoreboard: course not submitted (two-player plays have no single-player ranking)',
       'auto-play': 'Scoreboard: course not submitted (an auto play is not sent)',
-      aborted: 'Scoreboard: course not submitted (a stage before the last was given up)',
       'not-a-course-run': 'Scoreboard: course not submitted (the stages do not make one run)',
       'missing-fingerprint': 'Scoreboard: course not submitted (a stage chart has no fingerprint)',
       'fingerprint-mismatch': 'Scoreboard: course not submitted (a stage chart does not match the recorded play)',
@@ -1100,7 +1099,6 @@ const ja: typeof en = {
     courseSkipped: {
       'two-player': 'Scoreboard: コースを送信しませんでした（2 人プレイには 1 人用の順位がありません）',
       'auto-play': 'Scoreboard: コースを送信しませんでした（オートプレイは送りません）',
-      aborted: 'Scoreboard: コースを送信しませんでした（最後より前のステージでリタイアしています）',
       'not-a-course-run': 'Scoreboard: コースを送信しませんでした（ステージが 1 回のコースランになっていません）',
       'missing-fingerprint': 'Scoreboard: コースを送信しませんでした（ステージの譜面にフィンガープリントがありません）',
       'fingerprint-mismatch':

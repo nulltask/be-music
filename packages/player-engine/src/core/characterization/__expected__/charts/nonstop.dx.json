@@ -109,15 +109,15 @@
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
-        "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
-        "fast": 2,
-        "slow": 2,
-        "exScore": 6,
+        "judge": {"pgreat":1,"great":2,"good":0,"bad":2,"poor":0,"emptyPoor":0},
+        "fast": 1,
+        "slow": 1,
+        "exScore": 4,
         "noteCount": 5,
-        "maxCombo": 5,
-        "djLevel": "B",
-        "gauge": {"type":"CLASS","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5}
+        "maxCombo": 3,
+        "djLevel": "D",
+        "gauge": {"type":"CLASS","final":99,"cleared":true},
+        "course": {"combo":0,"maxCombo":3}
       },
       "dx": {
         "ruleset": "dx/0",

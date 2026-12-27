@@ -84,6 +84,23 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(resolveRuleset(facts, 'beatoraja').windowsAt(at)).toEqual(windows(changing, 'beatoraja'));
   });
 
+  // A CN makes the output bmson, a course without one stays BMS: neither changes how a stage is judged.
+  test.each(['bms', 'bmson'] as const)('beatoraja judges each stage with its own rank in %s output', (output) => {
+    const stages = [plain('#RANK 3'), plain('#RANK 0'), plain('#DEFEXRANK 80')];
+    const { chart, map } = stitch(output === 'bmson' ? [...stages, charge()] : stages);
+    expect(chart.sourceFormat).toBe(output);
+    const facts = resolveChartRulesetFacts(chart);
+    facts.judgeRank.stageRanks = map.stageRanks.map((entry) => ({ ...entry, timeUs: Math.round(entry.seconds * 1e6) }));
+    const ruleset = resolveRuleset(facts, 'beatoraja');
+    const switches = facts.judgeRank.stageRanks.filter((entry) => entry.timeUs > 0);
+    const starts = [0, ...switches.map((entry) => entry.timeUs)];
+    stages.forEach((stage, index) =>
+      expect(ruleset.windowsAt(starts[index]!)).toEqual(
+        resolveRuleset(resolveChartRulesetFacts(stage), 'beatoraja').windowsAt(0),
+      ),
+    );
+  });
+
   test('97 / 98 volume changes stay with their stage: a later stage starts at full volume', () => {
     const { chart, map } = stitch([plain('#00297:40', '#00298:80'), plain()]);
     const changes = resolveChart(chart).volumeChanges.map((change) => [change.bus, change.gain] as const);

@@ -161,6 +161,22 @@ function endedOnFailedStage(result: ReplayCourseResult): boolean {
   return last !== undefined && isCourseStageFailed(last.ruleset, last.gauge);
 }
 
+/** The course replay with its last play, `lastLog`, cut where judging stopped ({@link stopReplayAt}). */
+function stopCourseReplayAt(
+  courseLog: BeMusicCourseReplay,
+  lastLog: BeMusicReplay,
+  stoppedAtUs: number,
+): BeMusicCourseReplay {
+  const cut = stopReplayAt(lastLog, stoppedAtUs);
+  if (courseLog.nonstop !== undefined) return { ...courseLog, nonstop: { ...courseLog.nonstop, replay: cut } };
+  return {
+    ...courseLog,
+    stages: courseLog.stages.map((entry) =>
+      entry.played && entry.replay === lastLog ? { played: true, replay: cut } : entry,
+    ),
+  };
+}
+
 const playedStageLogs = (courseLog: BeMusicCourseReplay): BeMusicReplay[] =>
   courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
 
@@ -190,6 +206,7 @@ export function findCourseReplayNotSimulatedReason(
  * stage (its last played stage cut where its gauge emptied, or followed by unreached stages) is `truncated` under a
  * ruleset whose gauge would have carried on, since the stages and notes after that point were never played. So is a
  * run that ended on a stage given up, under a ruleset whose course gauge goes on past one (`courseGoesOnAfterGivingUp`).
+ * A run this ruleset ends before the last stage played is complete: what the stages after it did is not its own.
  */
 export function rejudgeCourseReplay(
   courseLog: BeMusicCourseReplay,
@@ -203,15 +220,18 @@ export function rejudgeCourseReplay(
     return { status: 'simulated', result: simulateCourseReplay(courseLog, options) };
   }
   const stoppedAtUs = findFailureStop(lastLog, options);
+  const judged = stoppedAtUs === undefined ? courseLog : stopCourseReplayAt(courseLog, lastLog, stoppedAtUs);
+  const result = simulateCourseReplay(judged, options);
+  if (courseLog.nonstop === undefined && result.stages.length < stageLogs.length) {
+    return { status: 'simulated', result };
+  }
   if (stoppedAtUs === undefined) {
-    const result = simulateCourseReplay(courseLog, options);
     if (courseLog.nonstop === undefined && lastLog.play.aborted === true) {
       // The played run ended on a stage given up. Where this ruleset's course gauge goes on past it (LR2's), the stages
       // after it were never played, so the result stops short of the run this ruleset would have had.
       const givenUp = result.stages.at(-1);
       const goesOn =
         stageLogs.length < courseLog.stages.length &&
-        result.stages.length === stageLogs.length &&
         givenUp !== undefined &&
         courseGoesOnAfterGivingUp(givenUp.ruleset, givenUp);
       return goesOn ? { status: 'truncated', result } : { status: 'simulated', result };
@@ -223,20 +243,9 @@ export function rejudgeCourseReplay(
     const played = simulateCourseReplay(courseLog, { ...options, ruleset: playedRuleset(lastLog) });
     return endedOnFailedStage(played) ? { status: 'truncated', result } : { status: 'simulated', result };
   }
-  const cut = stopReplayAt(lastLog, stoppedAtUs);
-  const judged: BeMusicCourseReplay =
-    courseLog.nonstop !== undefined
-      ? { ...courseLog, nonstop: { ...courseLog.nonstop, replay: cut } }
-      : {
-          ...courseLog,
-          stages: courseLog.stages.map((entry) =>
-            entry.played && entry.replay === lastLog ? { played: true, replay: cut } : entry,
-          ),
-        };
-  const result = simulateCourseReplay(judged, options);
   const failed =
-    courseLog.nonstop !== undefined
-      ? simulateReplay(cut, options).gauge.failedMidPlay === true
+    judged.nonstop !== undefined
+      ? simulateReplay(judged.nonstop.replay, options).gauge.failedMidPlay === true
       : result.stages.at(-1)?.gauge.failedMidPlay === true;
   return failed ? { status: 'simulated', result } : { status: 'truncated', result };
 }

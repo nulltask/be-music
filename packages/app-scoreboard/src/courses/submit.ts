@@ -107,7 +107,7 @@ export type CourseSubmissionOutcome =
  * Accepts one course run (docs/scoreboard.md section 6.1). Each played stage passes the checks a single play does
  * (eligibility, fingerprint documents, chart registration), each unreached stage's chart backs up its facts
  * (`checkUnreachedStageCharts`), the run is re-simulated under every ruleset with `simulateCourseReplay`, and
- * `checkCourseRun` refuses runs whose stages do not follow from each other or that were given up. A NONSTOP run is
+ * `checkCourseRun` refuses runs whose stages do not follow from each other. A NONSTOP run is
  * verified on its stitched play instead: the server stitches the stage charts again (`checkNonstopStageCharts`) and the
  * play must have been recorded on that chart. A course run creates no chart scores. Rejections never write anything;
  * the course replay goes to R2 before the D1 batch, as for single plays. A run that does not rank (a stage at another

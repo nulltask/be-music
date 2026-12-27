@@ -139,7 +139,7 @@ target refresh rate の既定値は `60fps` です。`--tui-fps <value>` は任�
 UI worker は可能な限り full frame payload ではなく compact frame patch を受け取ります。
 terminal resize event、pause state、high-speed change、judge/combo update、deferred UI command flush も追跡します。
 
-ロングノートの始点と終点を本体より優先して描き、地雷はそれらより優先します。レーン外の再生位置表示では、現在位置に最も近い行を明るい縦棒で示します。
+ロングノートの始点と終点を本体より優先して描き、地雷はどちらよりも後ろに描きます。打っていないノートは、LR2 と同じく、見逃しと判定されるまで判定ライン上で待ちます。`#SCROLL` / `#SPEED` のある譜面は beatoraja に従い、ノートは拍を過ぎると消えます（[ノートの描画](./format-compat-bms.ja.md#218-ノートの描画)）。レーン外の再生位置表示では、現在位置に最も近い行を明るい縦棒で示します。
 
 ## BGA と terminal image
 
