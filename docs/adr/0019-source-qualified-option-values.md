@@ -18,7 +18,7 @@ BATTLE is already apart at the value level: LR2's BATTLE is stored as `TWO-PLAYE
 
 ## Decision
 
-**A colliding value carries its source**, as `<source>:<NAME>`: `lr2:S-RANDOM`, `beatoraja:S-RANDOM`, `beatoraja:HARD`, `dx:HARD`. The source is `lr2`, `beatoraja` or `dx`.
+**A colliding value carries its source**, as `<source>:<NAME>`: `lr2:S-RANDOM`, `beatoraja:S-RANDOM`, `beatoraja:HARD`, `dx:HARD`. The source is `lr2`, `beatoraja` or `dx`; [ADR 0044](./0044-plugout-ruleset.md) later added `plugout`, with gauges and a ladder of its own.
 
 - **Which names are qualified:** only names that two sources define with different behavior. A name only one source defines (SPIRAL, SCATTER, H-RANDOM, P-ATTACK, ...) stays bare, and a registry in `@be-music/player-engine` maps each to its source.
 - **A bare colliding value is ruleset-relative:** it means "the ruleset's own". That is what every existing value means today, so existing settings, replays and Scoreboard results keep their meaning without rewriting.

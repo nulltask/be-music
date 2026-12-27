@@ -37,4 +37,4 @@ Konami describes arcade S-RANDOM as randomizing individual notes while leaving t
 
 Be-Music builds the sort input from the resolved chart, measure records, BGM, BGA, BPM and STOP objects, then reproduces LR2 beta3’s real-time sort and placement retries. BMS regression fixtures cover both processing orders on both sides of 14 KEY, with a 10 KEY control. The executable comparison covers the isolated sort and placement routines. Full parity with LR2’s loader is unverified. For bmson, the input comes from Be-Music’s resolved objects.
 
-The shared S-RANDOM option uses its existing placement under the AC judge ruleset. Chart preparation reports an error if no destination qualifies or 1,024 attempts fail. Existing replays supply their recorded arrangement.
+`lr2:S-RANDOM` uses this placement under every judge ruleset, and so does a bare S-RANDOM under DX Mode. Chart preparation reports an error if no destination qualifies or 1,024 attempts fail. Existing replays supply their recorded arrangement.

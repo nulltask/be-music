@@ -2,7 +2,7 @@
 
 # @be-music/registry-schema
 
-Be-Music Registry の文書規則を、Registry Worker、scan Container、Player で共有します。BMS Release Manifest と BMS Library Catalog の型、検証器と JSON Schema、manifestDigest、UUID v7 の生成器を持ちます。[Registry 実装仕様](../../docs/registry-spec.ja.md) §3.6・§4 と [ADR 0046](../../docs/adr/0046-registry-schema-package.ja.md) を参照してください。実行環境に依存しないパッケージです。
+Be-Music Registry の文書規則を、Registry Worker と Player で共有します。BMS Release Manifest と BMS Library Catalog の型、検証器と JSON Schema、manifestDigest、UUID v7 の生成器を持ちます。[Registry 実装仕様](../../docs/registry-spec.ja.md) §3.6・§4 と [ADR 0046](../../docs/adr/0046-registry-schema-package.ja.md) を参照してください。実行環境に依存しないパッケージです。
 
 ## manifest を読む
 

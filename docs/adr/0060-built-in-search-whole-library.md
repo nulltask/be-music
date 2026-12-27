@@ -24,7 +24,7 @@ flowchart TD
 
 - The search no longer narrows to a folder on the built-in screen; a player who wants that opens the folder and sorts or filters it.
 - Charts only tried are found by a search too, though Library does not list them.
-- The results are one flat list. Grouping them (library, recent plays, the Registry) and searching the Registry are left to a later change.
+- The results are one flat list. Grouping them (library, recent plays, the Registry) and searching the Registry are left to a later change. (Since done: a text search lists the library first, then sections for recent plays, other sources and tables, and the Registry.)
 
 ## Considered options
 

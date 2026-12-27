@@ -51,7 +51,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 
 名前を言ってはいけないあのゲームに準拠した判定ルールセットは **DX Mode** と呼びます。文章と画面では `DX Mode`、保存や出力の値では `dx`（`dx`、`dx/0`、`dx:BATTLE`）、コード名では `DX` と書きます。ゲームそのものは、日本語では「**名前を言ってはいけないあのゲーム**」、英語では **That-Which-Must-Not-Be-Named** と書きます。レーン配置や DJ LEVEL の 9 分率のように、ルールセットに属さないゲーム固有のもののコード名にも `DX` を使います。このルールセットの以前の ID と表示名は書きません。以前の ID で保存されたデータは引き続き読み込みます（[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。
 
-プロダクト名は、文章と画面の文言（ドキュメント、README、ソースコメント、UI の文言、ページのメタデータ、パッケージの説明）ではすべて **Be-Music** と書きます。サービス名（**Be-Music Play**、**Be-Music Scoreboard**、**Be-Music Accounts**、**Be-Music Dashboard**）と、この名前を使う用語も同じです。コードで書くスキンは英語でも日本語でも **Be-Music Skin**（複数形は **Be-Music Skins**）と、S を大文字で書きます。小文字の `be-music` は、識別子や機械が読む値にだけ残します。パッケージ名（`@be-music/*`）、コード表記のリポジトリ名、ドメインと URL（`be-music.app`）、ファイル・形式・MIME の名前（`be-music-playlog`、`.bmplay`）、カスタム要素と CSS の名前（`be-music-*`）、OAuth のスコープとクライアント ID（`be-music:api`）、パスキーの `rpID`、ストレージのキー、データベースの値、ログのパス（`~/.be-music/...`）など、保存したりコードが比較したりするものです。既存の CHANGELOG の記述はそのままにします。
+プロダクト名は、文章と画面の文言（ドキュメント、README、ソースコメント、UI の文言、ページのメタデータ、パッケージの説明）ではすべて **Be-Music** と書きます。サービス名（**Be-Music Play**、**Be-Music Scoreboard**、**Be-Music Accounts**、**Be-Music Dashboard**）と、この名前を使う用語も同じです。コードで書くスキンは英語でも日本語でも **Be-Music Skin**（複数形は **Be-Music Skins**）と、S を大文字で書きます。小文字の `be-music` は、識別子や機械が読む値にだけ残します。パッケージ名（`@be-music/*`）、コード表記のリポジトリ名、ドメインと URL（`be-music.app`）、ファイル・形式・MIME の名前（`be-music-replay`、`.bmplay`）、カスタム要素と CSS の名前（`be-music-*`）、OAuth のスコープとクライアント ID（`be-music:api`）、パスキーの `rpID`、ストレージのキー、データベースの値、ログのパス（`~/.be-music/...`）など、保存したりコードが比較したりするものです。既存の CHANGELOG の記述はそのままにします。
 
 ## 譜面とリソース
 
@@ -87,19 +87,19 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **判定単位 (judgment unit)**: 譜面が持つ判定 1 回分です。タップ、LN、HLN は 1 単位、CN と HCN は 2 単位です。ルールセットと結果の `noteCount` は判定単位の数、リプレイの譜面の `noteCount` はノートの数です。コード: `longNoteJudgmentUnits`、`countJudgmentUnits`。
 - **Long Note Override**: 判定するすべてのロングノートを 1 つの種別で演奏する（FORCE LN / CN / HCN）か、譜面の種別を保つ（AUTO）プレイオプションです。コード: `LongNoteOverride`。
 - **正規譜面 (canonical chart) / 実効譜面 (effective chart)**: 原典が定めるとおりの譜面と、プレイオプションを適用してプレイに使う譜面です。ルールセットは実効譜面を判定し、どちらも変えません。
-- **チャージノート (CN) / ヘルチャージノート (HCN)**: 終点も判定するロングノートです（`#LNMODE 2` / `3`）。HCN は押していない間ゲージが減ります。判定ラインを通過している間、HCN は **gaining**（レーンのキーが押されている、または終点を GOOD 以上で離した）か **draining**（レーンが離されている。押せば再び増える）のどちらかです。コード: `hell-charge` UI コマンド、ロングノートの状態 `'draining'`。狭義の **LN**（`#LNMODE 1`）は始点だけを判定します。
+- **チャージノート (CN) / ヘルチャージノート (HCN)**: 終点も判定するロングノートです（`#LNMODE 2` / `3`）。HCN は押していない間ゲージが減ります。判定ラインを通過している間、HCN は **gaining**（レーンのキーが押されている、または終点を GOOD 以上で離した）か **draining**（レーンが離されている。押せば再び増える）のどちらかです。コード: `hell-charge` UI コマンド、ロングノートの状態 `'draining'`。狭義の **LN**（`#LNMODE 1`）の判定は 1 つで、始点の判定です。離すのが早すぎると、それより悪くなります。
 - **バックスピンスクラッチ (back-spin scratch / BSS)**: スクラッチレーン上のチャージノート（CN / HCN）です。終点は離しではなく、始点を取った押下と別の**入力ソース**からの押下で判定します。LR2 自身にチャージノートはないため beatoraja の規則を使い、plugout ではスクラッチのチャージノートも離した時点で終わります。コード: `isBackSpinScratch`、`backSpinScratch`。
 - **スクラッチの回転方向 (scratch spin)**: スクラッチ押下がターンテーブルを回した向きで、`'cw'` か `'ccw'` です（`ScratchSpin`、リプレイの `spin`）。表示用です。回転を報告するコントローラーは実際に回した向きを送り、キーボードは **odd-even**（スクラッチレーンのキーを交互に 2 方向として扱う）を使います。
 - **入力ソース (input source)**: レーンの押下や離鍵が来た物理的な入力です。キーボードのひとつのキー、コントローラーのひとつのボタン、タッチの領域、ターンテーブルのひとつの回転方向のいずれかです。リプレイは `play.inputSources` に並べ、どの入力も `source` でひとつを指します。ソースは大まかな `device` の種別と正規化した `label` を持ちます。コントローラー自身の名前（`deviceName`）は、プレイヤーが記録を選んだときだけ持ちます。コード: `InputSource`、`inputSourceKey`。
-- **地雷 (mine)**: 押すとダメージを受けるノートです。LR2 に合わせ、レーンを押したまま判定線を通過するか、`PGREAT` 窓内で押すと爆発します。爆発は譜面値ベースの gauge damage を与えるだけで、判定にはなりません。
+- **地雷 (mine)**: 押すとダメージを受けるノートです。LR2 に合わせ、レーンを押したまま判定線を通過するか、判定線の手前で `GREAT` の早い側の窓に入ってから押すと爆発します（beatoraja は押したまま通過したときだけ）。爆発は譜面の定める分だけゲージを減らします。判定にはなりませんが、beatoraja 以外のルールセットは `POOR` を 1 つ数えます。
 - **ポーションノート (potion note)**: KaleidBeat の回復ノート（`Fx` / `Gx`）で、地雷の逆です。押したまま通過すると譜面値の分だけ gauge を回復します。判定にはなりません。
 - **ダミーノート (dummy note)**: 描くだけで判定しない KaleidBeat のオブジェクト（`Hx`〜`Ox`）です。ノート、ロングノート、地雷、ポーションのダミーがあります。
 - **HLN**: KaleidBeat のロングノートのモード 4（`#LNMODE 4`、`#HLNOBJ`）です。判定は 1 回だけで終点の判定がなく、早離しで失うものはありません。通過している間は HCN と同じく gauge が増減します。
 - **判定（judgment）**: `PERFECT`・`GREAT`・`GOOD`・`BAD`・`POOR` など、ノートに対する評価です。結果は judgment、判定する動作は judge と呼びます。種類は `JudgmentKind`、時刻付きの結果は `JudgmentTiming` です。エンジンの動作名やフォーマットのフィールドである `judge`・`judgeRuleset` は役割を区別して扱います。
 - **FAST / SLOW**: 判定タイミングの早押し/遅押しの補助表示です。現行実装では `GREAT` と `GOOD` のみ集計します。
 - **EX-SCORE**: 名前を言ってはいけないあのゲーム互換のスコアです。一般に `PERFECT=2`、`GREAT=1`、それ以外 `0` で集計します。
-- **SCORE**: 画面に表示する得点です。LR2 では 20 万点満点の通常スコア、ほかの現行ルールセットでは EX-SCORE を使います。
-- **groove gauge**: クリア判定に使うゲージです。shared core の既定は LR2 互換の `GROOVE` (`NORMAL`) で、export された helper は browser play option 向けに `HARD`、`DEATH`、`EASY` も扱います。
+- **SCORE**: 画面に表示する得点です。LR2 では 20 万点満点の通常スコア、plugout では 10 万点満点の独自のスコア、beatoraja と DX Mode では EX-SCORE を使います。
+- **groove gauge**: クリア判定に使うゲージです。既定は `GROOVE`（LR2 の `NORMAL`）です。ほかに選べるものはゲージの種類の項にあり、各ゲージの規則は判定ルールセットが持ちます。
 - **ハイスピード（hi-speed）**: ノートのスクロール表示を調整する設定です。表示や見える時間の範囲を変えますが、ノートの時刻や再生テンポは変えません。外部スキンの `HI-SPEED`・`HIGH-SPEED` や既存の `hiSpeed` という名前は維持します。
 - **MANUAL / AUTO SCRATCH / AUTO**: 再生モードです。`MANUAL` は手動、`AUTO SCRATCH` は scratch だけ自動、`AUTO` は全自動です。
 - **制御構文 (control flow)**: BMS の `#RANDOM`、`#IF`、`#SWITCH` などの分岐命令です。parser は保持し、ホストが再生/レンダリング前に、明示的な `RandomDraws` でプレイごとに 1 回解決します。
@@ -156,7 +156,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 
 - **candidate note**: 入力イベントが来たときに、そのレーン集合で判定対象として探す未判定ノートです。
 - **keysound fallback**: LR2 互換の空打鍵時発音です。判定対象ノートがない場合、manual play は early BAD 窓がすでに開いた同レーン最新の可視または不可視 WAV を再発音できます。ただし、そのノートの判定窓が開く前の未来 pending WAV は先読みしません。
-- **empty POOR / 空POOR**: LR2 互換の空打鍵副作用です。判定表示を `POOR` にし、POOR BGA を発火し、`EMPTY_POOR` gauge delta を適用しますが、判定カウンター、combo、EX-SCORE、score は変えません。
+- **empty POOR / 空POOR**: LR2 互換の空打鍵副作用です。判定表示を `POOR` にし、POOR BGA を発火し、`EMPTY_POOR` gauge delta を適用しますが、判定カウンター、combo、EX-SCORE、score は変えません。回数は別に数え（`emptyPoor`）、beatoraja の 5 鍵と PMS の規則ではコンボも切れます。
 - **stateSignals / uiSignals**: engine 本体から UI adapter へ状態を渡す信号群です。judge、combo、frame、lane flash、hold state などを通知します（`@be-music/player-engine/signals` の `createPlayerStateSignals`、`createPlayerUISignalBus`）。
 - **UI runtime**: player core と TUI/PixiJS などの具体的 frontend をつなぐ runtime display adapter です。
 - **gameplay worker / UI worker**: terminal frontend で重い gameplay、rendering、video BGA 処理を分離する Node worker 構成です。
@@ -170,7 +170,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **Sound / Visual status**: loading screen で audio 側と visual 側の進捗を別々に表示する状態です。
 - **structured log**: TUI 出力とは分離して書き出す NDJSON 実行ログです。通常は `~/.be-music/logs/player.ndjson` に出力します。
 - **video BGA streaming**: gameplay 開始前には動画 BGA の最初の frame だけを確保し、残りを gameplay 開始後に段階的に decode する方針です。
-- **リプレイ（replay）**: 1 回のプレイを決定的に再現するための記録（`*.bmplay.json`）です。解決済み譜面・入力イベント・プレイ設定を持ち、プレイ結果の集計や、複数のプレイからなるプレイ履歴とは区別します。`bms-replay` は LR2、beatoraja、DX Mode のルールセットでこれを再シミュレーションします。
+- **リプレイ（replay）**: 1 回のプレイを決定的に再現するための記録（`*.bmplay.json`）です。解決済み譜面・入力イベント・プレイ設定を持ち、プレイ結果の集計や、複数のプレイからなるプレイ履歴とは区別します。`bms-replay` は LR2、beatoraja、DX Mode、plugout のルールセットでこれを再シミュレーションします。
 - **ゴースト（ghost）**: 記録されたプレイを今のプレイの横に見せるもので、そのリプレイから導き直します。描くだけで、今のプレイの判定、記録、リプレイはゴーストを見ません。ゴーストの **ソース（source）** はどのリプレイを再生するか（自己ベスト、リプレイスロット、Scoreboard のラン、リプレイファイル）、**見せ方（presentation）** はどう見せるか（2 つ目のプレイフィールド、ペースメーカー、記録された入力を自分のレーンに重ねるペースメーカー）を決めます。[replay.ja.md](./replay-browser.ja.md#ゴースト) を参照してください。
 - **PlayerSummary**: 再生終了後の集計結果です。判定数、FAST/SLOW、EX-SCORE、SCORE、gauge、clear state などを含みます。
 
@@ -183,7 +183,7 @@ Be-Music Registry の**パッケージ**は、アーティストやチームが�
 - **結合したプレイ（stitched play）**: NONSTOP のコースを遊ぶ 1 本の譜面。ステージをつなぎ方と配置に従って結合して作ります。
 - **IR フラグ（IR flag）**: コースの実行をランキングに入れるかどうか。LR2 の `ir` 列（ここでの IR は LR2 のインターネットランキングで、譜面の IR ではありません）、beatoraja の `release` にあたり、コードでは `release` と呼びます。プレイヤーが作ったコースは未登録で始まり、登録は一方向で、登録したコースは読み取り専用になります。
 - **判定ルールセット（judge ruleset）**: プレイを判定し順位付けする基準のゲーム。判定幅・ゲージ・ランプが決まります。`lr2`・`beatoraja`・`dx`（DX Mode）・`plugout`。
-- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ。LR2 の名前で `GROOVE`・`HARD`・`DEATH`・`EASY`（`GaugeType`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。
+- **ゲージの種類（gauge type）**: プレイヤーが選ぶゲージ（`GaugeType`）。`GROOVE`・`HARD`・`DEATH`・`EASY`・`EX-HARD` などがあり、選べるものは判定ルールセットごとに違います（`resolveGaugeTypes`）。判定ルールセットはそれぞれ自分のゲージで遊ばせ、そのゲージはゲージ ID（`NORMAL`・`HAZARD`・`CLASS` など）で呼びます。
 - **クリアランプ（clear lamp）**: プレイで得たクリアの区分（FAILED〜MAX、`ClearLamp`）。保存する番号は追加専用で、順序ではありません（ASSIST EASY と EASY の間の LIGHT ASSIST EASY は 10）。判定ルールセットごとに付く範囲が違います。どのプレイも 1 つの規則で決めます（`@be-music/player-engine/ruleset` の `resolveClearLamp`、`resolveCourseClearLamp`）。
 - **アシスト区分（assist class）**: プレイがどれだけアシストを受けたかを、各オプションの参照元の規則で表したもの。`none`・`light`・`assist`・`no-save`（`@be-music/player-engine/records` の `AssistClass`、`classifyReplayAssists`）。その結果どうなるかは判定ルールセットが決めます（`resolveRecordPolicy`）。
 - **BP**: ミスの数。BAD・POOR・空 POOR に、途中で落ちたり ESC で投げたりして判定されなかったノート（コースでは到達しなかったノートも）を加えたもの（`resolveMissCount`）。

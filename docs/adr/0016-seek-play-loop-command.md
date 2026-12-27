@@ -4,7 +4,7 @@
 
 ## Context
 
-ADR 0015 let an AUTO play start partway (`startAtSeconds`), and the browser sought by stopping the engine and launching it again there. Seeking from outside the engine left defects that patches could not remove:
+ADR 0015, since removed, let an AUTO play start partway (`startAtSeconds`), and the browser sought by stopping the engine and launching it again there. Seeking from outside the engine left defects that patches could not remove:
 
 - Two sources of truth for the play state. The engine fast-forwarded its judge without effects, so the counts followed the target while the combo, the max combo, the graphs and the timings, built from judge cues, started again from 0.
 - Two owners of chart time: the view's clock and the engine's, reconciled once by an anchor that a stale frame of the stopped run could move.

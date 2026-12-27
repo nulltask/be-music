@@ -30,7 +30,7 @@ PERF_OUTPUT=tmp/performance/current pnpm exec playwright test -c scripts/perform
 
 ## Worker ベンチマーク
 
-実際のプレイヤーは譜面読み込み、ZIP 展開、WSOLA を共有 Worker pool に渡します。単発のプレイ準備と fingerprint・送信準備はローカルで実行します。ベンチマークはこの 5 処理を含み、並列処理の速度と Worker に渡す負荷を測ります。
+実際のプレイヤーは、譜面読み込み、ZIP 展開、WSOLA、Ogg Vorbis のデコード、ラウドネスの測定を共有 Worker pool に渡します。単発のプレイ準備と fingerprint・送信準備はローカルで実行します。ベンチマークは、このうち譜面読み込み、ZIP 展開、WSOLA と、ローカルで実行する 2 つの準備処理を実行し、並列処理の速度と Worker に渡す負荷を測ります。
 
 ```bash
 node --conditions=source scripts/bench/browser-workers/prepare.ts "/path/to/GdbG BMS Package 2022"

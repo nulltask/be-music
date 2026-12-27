@@ -46,7 +46,7 @@
 - KaleidBeat の `.bmd` 譜面の合成音 (`--soundfont`。[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音) を参照)
 - 構造化ログ出力 (`~/.be-music/logs/player.ndjson`, `--log-file` で上書き)
 - gameplay、TUI 描画、video BGA decode を分離する Node worker 構成
-- 記録したリプレイから LR2 / beatoraja / DX Mode の結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
+- 記録したリプレイから LR2 / beatoraja / DX Mode / plugout の結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
 
 ## 使い方
 
@@ -104,8 +104,8 @@ pnpm run player chart.bms --render-audio preview.wav --no-audio
 # 高密度譜面向けに可視ノート上限を調整
 pnpm run player chart.bms --tui-visible-notes-limit 4096
 
-# #LNTYPE 未指定時の自動推測を無効化
-pnpm run player chart.bms --no-ln-type-auto
+# #LNTYPE 未指定時に自動推測する（既定は無効）
+pnpm run player chart.bms --ln-type-auto
 ```
 
 ### リプレイの再シミュレーション
@@ -140,13 +140,13 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 - `Space`: 一時停止 / 再開
 - `Alt`/`Option` + 奇数レーン入力: HIGH-SPEED 減少 (`-0.5`)
 - `Alt`/`Option` + 偶数レーン入力: HIGH-SPEED 増加 (`+0.5`)
-- `Esc`: ディレクトリを開いている場合は選曲画面に戻る。単一譜面の場合はプレイを中断する。
+- `Esc`: プレイを終えてリザルトを表示
 - `Ctrl+C`: 終了
 
 ### リザルト画面
 
 - `Enter` または `Esc`: 選曲画面へ戻る
-- `r`: 同じ譜面をもう一度プレイ（単一譜面モード）
+- `r`: 同じ譜面をもう一度プレイ
 
 ## レーンの入力割り当て
 
@@ -168,7 +168,7 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 - プレイ開始時に kitty keyboard protocol へ自動オプトインします。
 - 対応端末では左 Shift / 右 Shift の押下・離上を個別に処理します。
 - 非対応端末では従来入力へフォールバックします。
-- フォールバック時でもスクラッチ入力は `a` (1P) / `]` (2P) で代替できます。
+- 従来入力では `Shift`、`Ctrl`、`Option` を単独で押しても検出できないので、スクラッチを操作するキーがありません。`--auto-scratch` を使ってください。
 
 ## BGA 実装
 

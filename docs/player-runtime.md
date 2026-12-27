@@ -21,7 +21,7 @@
   - [Volume separation](#volume-separation)
   - [`#VOLWAV`](#volwav)
   - [`#xxx97` / `#xxx98`](#xxx97--xxx98)
-  - [BGM headroom control](#bgm-headroom-control)
+  - [Output limiter and compressor](#output-limiter-and-compressor)
   - [Long stop](#long-stop)
 - [UI and display](#ui-and-display)
   - [UI runtime](#ui-runtime)
@@ -65,7 +65,7 @@ Both `AUTO` and `MANUAL` are used to convert seconds on the musical score to rea
 The engine re-anchors its clock at the chart time it drains the command (`createTempoClock`), so chart time stays continuous and runs at the new tempo from then on.
 It records the change in the replay (`play.tempoChanges`), calls `AudioSession.setTempo` and reports the change through `onTempoChange`.
 Judgments and recorded inputs stay in chart time, so a re-simulation is unaffected.
-A replay follows its log's changes when the host passes them as `replayTempoChanges`.
+A replay follows its recorded changes when the host passes them as `replayTempoChanges`.
 The Node audio adapter renders its audio for the starting tempo and does not follow a change.
 
 ### Seek
@@ -139,10 +139,11 @@ Voices that are already playing will not be changed. If CLI's `playVolume` / `bg
 The reason for this interpretation is that if the PCM gain is changed instantly during playback, discontinuous steps are likely to occur, which can easily be heard as clicks or unstable volume changes.
 Also, since `#xxx98` can be read as a command close to the pronunciation conditions of a playable/key sound, it is easier to understand the correspondence between the implementation and the result if you interpret it as ``change the initial gain of the sound that will be played afterward.''
 
-### BGM headroom control
+### Output limiter and compressor
 
-When `limiter === false`, enable BGM headroom control for auto mix.
-In this mode, while maintaining the amplitude of the playable/key-sound side, only the BGM side is reduced to the extent that the peak after addition does not clip.
+The Node audio adapter runs the mixed output through a limiter, on by default (ceiling -0.3 dB, release 80 ms), and through a compressor before it when `compressor` is set.
+With `limiter: false` nothing lowers a peak above full scale, and the output clips it. No option lowers the BGM alone to make room for the keysounds.
+The browser player has its own [compressor stages](./player-browser-media.md).
 
 ### Long stop
 
@@ -162,7 +163,7 @@ Every frame carries its seek `generation` (0 until the first seek) and the `cloc
 
 `PlayerOptions.onRulesetResolved` is called once before playback starts with a `PlayerRulesetInfo` (`id`, `rulesetId`, and the judge `windows` in µs at the start of the chart), so a host can show the windows the engine actually uses instead of re-deriving them.
 
-Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. NONSTOP sequence placement remains pending in #826.
+Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. A stitched NONSTOP chart carries the sequences of its stages too.
 
 The [terminal player notes](./player-tui.md) cover loading, Music Select, and TUI rendering.
 
@@ -178,7 +179,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 - Timing stays monotonic: the resolver integrates |BPM|, so every note keeps a forward `seconds` and audio scheduling is unaffected before the reversal.
 - From the reversal on, the engine publishes `displayBeat = 2 × beat(reversal) − beat(now)` on the UI frame — a mirror in chart-position space, as LR2 draws it. The TUI grid and the web scenes scroll from it, so the chart visibly runs backwards at the post-reversal tempo (pausing through post-reversal STOPs, following later BPM changes, continuing past beat zero) while the status clock and summary stay on the true clock.
-- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal; a press at the reversal instant itself still detonates a mine within its PGREAT reach.
+- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal: those behind it never go off, and a press past it detonates none.
 - Realtime audio freezes with LR2's event pump: BGM / keysound triggers behind the reversal never fire, while BGM and BGA on the reversal tick itself still do (LR2's op order). BGA cues stop changing; a movie that is already playing keeps running. NOWBPM holds `|trunc(BPM)|` of the negative value.
 - The reversing update ends the stage if it consumes the last internal event or the song deadline has already passed. Otherwise play waits for an exit or gauge failure. Outstanding scorable notes drain the gauge on exit. The replay records both the event time and the update that mirrored judgment and drawing.
 
@@ -186,7 +187,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 If TUI is disabled, the mode start message, lane assignment, judgment log, and final result are output as text.
 `renderSummary()` formats the result in the following order: `TOTAL / GAUGE / PGREAT / GREAT / GOOD / BAD / POOR / EMPTY / FAST / SLOW / EX-SCORE / SCORE`.
-`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the `lr2` ruleset, the only one that defines a money score.
+`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the rulesets with a score of their own: `lr2` (out of 200000) and `plugout` (out of 100000).
 
 ## `PlayerSummary`
 

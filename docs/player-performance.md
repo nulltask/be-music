@@ -30,7 +30,7 @@ The output contains `.cpuprofile`, `.heapprofile`, per-capture JSON and PNG file
 
 ## Worker benchmark
 
-Production dispatches chart import, ZIP expansion and WSOLA to the shared worker pool. Single-play preparation and fingerprint/submission preparation stay local. The benchmark includes all five operations to measure dispatch overhead as well as parallel throughput.
+Production dispatches chart import, ZIP expansion, WSOLA, Ogg Vorbis decoding and loudness metering to the shared worker pool. Single-play preparation and fingerprint/submission preparation stay local. The benchmark runs the first three and the two local operations, to measure dispatch overhead as well as parallel throughput.
 
 ```bash
 node --conditions=source scripts/bench/browser-workers/prepare.ts "/path/to/GdbG BMS Package 2022"

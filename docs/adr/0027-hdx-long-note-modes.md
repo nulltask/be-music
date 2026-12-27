@@ -23,3 +23,5 @@ NONSTOP stitch version 3 uses bmson's per-note types whenever a BMS stage contai
 ## Consequences
 
 No new judge algorithm or visual family is required. Effective note modes drive existing rendering, recording and deterministic replay simulation. BMS-only CN/HCN courses can now produce an internal bmson chart; export mixed-mode courses as bmson to retain their types, because native BMS has only one global LNMODE. Other OPTION families remain tracked in #835.
+
+[ADR 0063](./0063-long-note-kinds.md) later made every judge ruleset, LR2 included, judge a long note by the kind the chart names, and added `#LNMODE 4` (HLN).
