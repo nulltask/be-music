@@ -408,11 +408,12 @@ export class BeatorajaPlayBridge {
   private readonly liveOffsets = new Map<number, BeatorajaSkinOffsetValue>();
   /** The judge graphs (`judgegraph[]` types 1 and 2), which follow the play state's judgments. */
   private judgeState: BeatorajaJudgeStateTracker | undefined;
-  /** The latest timed judgments as the timing visualizer reads them, kept until the play state's list changes. */
-  private timingSamples: { source: readonly JudgmentTiming[]; samples: Array<{ deltaMs: number; kind: string }> } = {
-    source: [],
-    samples: [],
-  };
+  /** The latest presses as the timing visualizers read them, and the last of them. */
+  private timingSamples: {
+    source: readonly JudgmentTiming[];
+    latest: JudgmentTiming | undefined;
+    samples: Array<{ deltaMs: number; kind: string }>;
+  } = { source: [], latest: undefined, samples: [] };
   private readonly frameRate = new FrameRate();
   /** The gauge of the engine frame before, for the failure timer. */
   private lastFrameGauge: number | undefined;
@@ -1249,17 +1250,24 @@ export class BeatorajaPlayBridge {
 
   /**
    * The latest {@link RECENT_TIMINGS_CAPACITY} timed judgments, oldest first (signed offsets, > 0 late), for the timing
-   * visualizers. A missed note is not among them (`JudgeManager.updateMicro`: `judge < 4`): nobody pressed it.
+   * visualizers. A missed note is not among them (`JudgeManager.updateMicro`: `judge < 4`): nobody pressed it. The list
+   * is the same one until another press comes, by which the hit error meter tells a press to move its average for.
    */
   public resolveTimingSamples(): ReadonlyArray<{ deltaMs: number; kind: string }> {
     const source = this.state?.judgeTimings ?? NO_TIMINGS;
-    if (this.timingSamples.source !== source) {
+    if (this.timingSamples.source === source) return this.timingSamples.samples;
+    let last = source.length - 1;
+    while (source[last]?.judge === 'POOR') last -= 1;
+    const latest = source[last];
+    if (this.timingSamples.latest === latest) {
+      this.timingSamples.source = source;
+    } else {
       const samples: Array<{ deltaMs: number; kind: string }> = [];
-      for (let index = source.length - 1; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
+      for (let index = last; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
         const { deltaMs, judge } = source[index]!;
         if (judge !== 'POOR') samples.push({ deltaMs, kind: judge });
       }
-      this.timingSamples = { source, samples: samples.reverse() };
+      this.timingSamples = { source, latest, samples: samples.reverse() };
     }
     return this.timingSamples.samples;
   }
