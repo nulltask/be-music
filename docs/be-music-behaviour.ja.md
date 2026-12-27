@@ -245,7 +245,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 | 24 KEY と 48 KEY の譜面は、7 KEY または 14 KEY の LR2 プレイスキンを枠として借り、レーンは Be-Music が描く。beatoraja のプレイスキンも、鍵盤数をまたいで代用する。                                                                    | LR2 に鍵盤モードはない。beatoraja は鍵盤数をまたいで代用しない。                               | 拡張             | [`play-skin.ts`（LR2）][lr2-play-skin]、[`play-skin.ts`（beatoraja）][bo-play-skin] |
 | `#RESOLUTION` のない LR2 スキンは、全画面の画像が覆う範囲、なければ使っている座標からキャンバスの大きさを決める。上限は 2560×1440。                                                                                                   | LR2 は 640×480 か、パッチで決めた 1 つの大きさ。                                               | 拡張             | [`canvas.ts`][lr2-canvas]                                                           |
 | キャンバスが HD 以上の LR2 スキンでも、同じ HI-SPEED ならノーツの見える時間は 640×480 のスキンと同じ。                                                                                                                                | HD・FHD 化した LR2 は 1 ミリ秒あたりのピクセル数を変えないので、時間が 1.5 倍、2.25 倍になる。 | 相違             | [`play-view.ts` (LR2)][lr2-play-view]                                               |
-| LR2 の `#FONT` は、システムのサンセリフ体を、スキンが指定する太さで描く。種類 1 と 3 には 1 ピクセルの黒い縁を付ける。LR2 と同じ見た目になるのは `#LR2FONT` のビットマップフォントだけ。                                              | LR2 は指定された Windows のフォントで描く。                                                    | プラットフォーム | [`scene-render.ts`][lr2-scene-render]                                               |
+| LR2 の `#FONT` は、システムのサンセリフ体を、スキンが指定する太さで描く。種類 1 と 3 には 1 ピクセルの黒い縁を付ける。LR2 と同じ見た目になるのは `#LR2FONT` のビットマップフォントだけ。                                              | LR2 は指定された Windows のフォントで描く。                                                    | プラットフォーム | [`system-text.ts`][lr2-system-text]                                                 |
 | Be-Music が持たない LR2 の状態は固定の値を返す。ゴーストのオプションは常にオフで、データベースのタグの文字列は空。                                                                                                                    | LR2 は自分の楽曲データベースとインターネットランキングを読む。                                 | プラットフォーム | [`skin-lr2/src/state`][lr2-state]                                                   |
 | beatoraja の Lua スキンはサンドボックスの中で動く。`io` と `os` はメモリ上のファイルを扱い、`os.clock()` はシーンの時計を返し、`luajava` にあるのは、テーマのファイルだけを見せる `java.io.File` と、入力を読む libGDX のクラスだけ。 | beatoraja は、スキンに実際のファイルと Java のクラスを使わせる。                               | プラットフォーム | [`lua.ts`][lua]                                                                     |
 | beatoraja のブレンドモード 4 と 9 は、透明なキャンバスに合わせて変えてある。不透明なテクセルは beatoraja と同じ結果になり、透明なテクセルは絵を変えない。                                                                             | beatoraja は不透明なウィンドウに描く。                                                         | プラットフォーム | [`blend.ts`][blend]                                                                 |
@@ -334,7 +334,7 @@ LRX の譜面は独立した形式として読み、`plugout` は独立したル
 [play-ending]: ../packages/player-browser/src/session/play/play-ending.ts
 [bga-renderer]: ../packages/player-browser/src/view/shared/bga-renderer.ts
 [view-ln]: ../packages/player-browser/src/view/shared/playfield/long-notes.ts
-[lr2-scene-render]: ../packages/player-browser/src/skin/lr2/scene-render.ts
+[lr2-system-text]: ../packages/player-browser/src/skin/lr2/system-text.ts
 [blend]: ../packages/player-browser/src/skin/beatoraja/blend.ts
 [lr2-play-skin]: ../packages/skin-lr2/src/play-skin.ts
 [lr2-canvas]: ../packages/skin-lr2/src/skin/canvas.ts

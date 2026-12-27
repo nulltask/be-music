@@ -420,8 +420,7 @@ select 時の option は chart preparation 時に gameplay へ引き継ぎます
 
 グルーヴゲージのバーは LR2 の 50 ビード(各 2 %)として、単一の `#SRC_GROOVEGAUGE` の 4 セルスプライト(`表赤/表緑/裏赤/裏緑` = lit-red, lit-green, unlit-red, unlit-green)で描画します。80 % のクリア境界以上のビードは緑セル、未満は赤セルを使います。survival 系ゲージ(HARD / DEATH)は LR2 ではクリア境界が無いため、バー全体を赤で描画します。バーは現在のゲージ値のみを追従し、peak-hold(残像)ビードは描きません(LR2 にも無い)。ビードのセル選択ロジックは `view/lr2/play-hud.ts` の純関数 `resolveGrooveGaugeBeads` です。
 
-scene に依存しない LR2 Pixi helper は [`skin/lr2/render.ts`](../packages/player-browser/src/skin/lr2/render.ts) と
-[`skin/lr2/scene-render.ts`](../packages/player-browser/src/skin/lr2/scene-render.ts) にあります。destination keyframe 評価、sprite transform、source cell 選択、text rendering、number、slider、bargraph を共通化します。LR2 のファミリービュー（`view/lr2/`）は timer を持ち、値は `@be-music/skin-lr2/state` が求め、入力はシーンセッションが持ちます。
+LR2 のファミリービュー（`view/lr2/`）は、描画のコードを `skin/lr2/` で共有します。[`keyframes.ts`](../packages/player-browser/src/skin/lr2/keyframes.ts) が destination を評価し、[`render.ts`](../packages/player-browser/src/skin/lr2/render.ts) がセル、数値、スライダー、バーグラフを、[`skin-text.ts`](../packages/player-browser/src/skin/lr2/skin-text.ts) がテキストを描きます。どのビューも `LR2DrawSlice`（[`draw-slice.ts`](../packages/player-browser/src/skin/lr2/draw-slice.ts)）に描きます。`LR2DrawSlice` はスキンの描画順を守り、前のフレームのスプライトとテキストを使い回すので、フレームごとに新しく作ることはありません。タイマーはビューが持ち、値は `@be-music/skin-lr2/state` が求め、入力はシーンセッションが持ちます。
 
 ## Default skin family
 

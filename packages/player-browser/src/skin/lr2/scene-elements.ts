@@ -1,30 +1,31 @@
 /**
  * The elements of an LR2 skin that every scene outside the play draws the same way: images, buttons, numbers, texts,
  * bar graphs and sliders. LR2 draws a scene in the order its skin declares the elements, whatever their kind, so a
- * scene view adds its own elements to {@link listLR2SceneElements} and draws the one list.
+ * scene view adds its own elements to {@link listLR2SceneElements} and draws the one list on an {@link LR2DrawSlice},
+ * which keeps the sprites and texts from one frame to the next.
  */
 
 import type { LR2ButtonElement, LR2DestinationRect, LR2ImageSetElement, LR2Skin } from '@be-music/skin-lr2';
 import type { LR2SceneState } from '@be-music/skin-lr2/state';
-import type { Container, Sprite } from 'pixi.js';
-import type { LR2LoadedFont } from './bitmap-text.ts';
+import { drawLabel } from '../../stage/draw-label.ts';
 import { pickLR2ImageSetSource, resolveLR2RateValue } from './dialect-elements.ts';
+import type { LR2DrawSlice } from './draw-slice.ts';
 import { evaluateElementDestination, type LR2DestinationElement } from './keyframes.ts';
 import { applyLR2Offsets, lr2ConfigOffsets } from './offsets.ts';
 import {
-  containerSpriteSink,
-  createLR2CellSprite,
-  makeLR2BargraphSprite,
-  makeLR2SliderSprite,
-  makeLR2SourceSprite,
-  makeLR2StaticImageSprite,
+  drawLR2Bargraph,
+  drawLR2Cell,
+  drawLR2Image,
+  drawLR2Slider,
+  drawLR2Source,
   renderNumberElement,
   resolveLR2CellTexture,
   resolveLR2ButtonCell,
   resolveSourceCell,
   type LR2StaticImageSpriteOptions,
 } from './render.ts';
-import { isDestinationVisible, makeLR2TextSprite } from './scene-render.ts';
+import { isDestinationVisible } from './scene-render.ts';
+import type { LR2SkinText } from './skin-text.ts';
 
 /** What the elements of a scene read on one frame. */
 export interface LR2SceneContext extends LR2StaticImageSpriteOptions {
@@ -36,15 +37,15 @@ export interface LR2SceneContext extends LR2StaticImageSpriteOptions {
     button?(type: number): number | undefined;
   };
   readonly timerActive: (timer: number) => boolean;
-  /** The skin's `#LR2FONT` fonts by index, once loaded. */
-  readonly bitmapFonts: ReadonlyMap<number, LR2LoadedFont>;
+  /** Draws the skin's texts, and keeps them between frames. */
+  readonly text: LR2SkinText;
 }
 
 /** One element of a scene with the function that draws it. */
 export interface LR2SceneElement<Context extends LR2SceneContext = LR2SceneContext> {
   /** Its place in the skin (`declarationOrder`): a later element covers an earlier one. */
   readonly order: number;
-  readonly draw: (ctx: Context, layer: Container) => void;
+  readonly draw: (ctx: Context, slice: LR2DrawSlice) => void;
 }
 
 /**
@@ -69,45 +70,41 @@ export function listLR2SceneElements<Context extends LR2SceneContext>(
   extra: readonly LR2SceneElement<Context>[] = [],
 ): readonly LR2SceneElement<Context>[] {
   const elements = [
-    ...toLR2SceneElements<Context, (typeof skin.images)[number]>(skin.images, (ctx, layer, image, dst) =>
-      add(layer, makeLR2StaticImageSprite(image, dst, ctx)),
-    ),
-    ...toLR2SceneElements<Context, LR2ButtonElement>(skin.buttons, (ctx, layer, button, dst) =>
-      add(layer, makeButtonSprite(ctx, button, dst)),
-    ),
-    ...toLR2SceneElements<Context, (typeof skin.numbers)[number]>(skin.numbers, (ctx, layer, number, dst) => {
+    ...toLR2SceneElements<Context, (typeof skin.images)[number]>(skin.images, (ctx, slice, image, dst) => {
+      drawLR2Image(slice, image, dst, ctx);
+    }),
+    ...toLR2SceneElements<Context, LR2ButtonElement>(skin.buttons, drawButton),
+    ...toLR2SceneElements<Context, (typeof skin.numbers)[number]>(skin.numbers, (ctx, slice, number, dst) => {
       const value = ctx.state.number(number.source.num);
-      if (value !== undefined) renderNumberElement(containerSpriteSink(layer), number, value, dst, ctx);
+      if (value !== undefined) renderNumberElement(slice, number, value, dst, ctx);
     }),
-    ...toLR2SceneElements<Context, (typeof skin.texts)[number]>(skin.texts, (ctx, layer, text, dst) => {
+    ...toLR2SceneElements<Context, (typeof skin.texts)[number]>(skin.texts, (ctx, slice, text, dst) => {
       const value = ctx.state.text(text.st);
-      if (!value) return;
-      add(
-        layer,
-        makeLR2TextSprite(value, text, dst, { bitmapFonts: ctx.bitmapFonts, systemFonts: ctx.skin.systemFonts }),
-      );
+      if (value) ctx.text.draw(slice, text, value, dst);
     }),
-    ...toLR2SceneElements<Context, (typeof skin.bargraphs)[number]>(skin.bargraphs, (ctx, layer, bargraph, dst) => {
+    ...toLR2SceneElements<Context, (typeof skin.bargraphs)[number]>(skin.bargraphs, (ctx, slice, bargraph, dst) => {
       const value = resolveLR2RateValue(
         bargraph,
         (num) => ctx.state.number(num),
         (type) => ctx.state.bargraph?.(type),
       );
-      if (value !== undefined) add(layer, makeLR2BargraphSprite(bargraph, dst, value, ctx));
+      if (value !== undefined) drawLR2Bargraph(slice, bargraph, dst, value, ctx);
     }),
-    ...toLR2SceneElements<Context, (typeof skin.sliders)[number]>(skin.sliders, (ctx, layer, slider, dst) => {
+    ...toLR2SceneElements<Context, (typeof skin.sliders)[number]>(skin.sliders, (ctx, slice, slider, dst) => {
       const value = resolveLR2RateValue(
         slider,
         (num) => ctx.state.number(num),
         (type) => ctx.state.slider(type),
       );
-      if (value !== undefined) add(layer, makeLR2SliderSprite(slider, dst, value, ctx));
+      if (value !== undefined) drawLR2Slider(slice, slider, dst, value, ctx);
     }),
     ...toLR2SceneElements<Context, LR2ImageSetElement>(
       skin.dialectElements?.imageSets ?? [],
-      (ctx, layer, imageSet, dst) => {
+      (ctx, slice, imageSet, dst) => {
         const source = pickLR2ImageSetSource(imageSet, ctx.state.button?.(imageSet.ref));
-        if (source !== undefined) add(layer, makeLR2SourceSprite(source, dst, ctx, `imageset[ref=${imageSet.ref}]`));
+        if (source !== undefined) {
+          drawLR2Source(slice, source, dst, ctx, drawLabel(imageSet, 'imageset', imageSet.ref));
+        }
       },
     ),
     ...extra,
@@ -121,31 +118,32 @@ export function toLR2SceneElements<
   Element extends LR2DestinationElement & { readonly declarationOrder: number },
 >(
   elements: readonly Element[],
-  draw: (ctx: Context, layer: Container, element: Element, dst: LR2DestinationRect) => void,
+  draw: (ctx: Context, slice: LR2DrawSlice, element: Element, dst: LR2DestinationRect) => void,
 ): LR2SceneElement<Context>[] {
   return elements.map((element) => ({
     order: element.declarationOrder,
-    draw: (ctx, layer) => {
+    draw: (ctx, slice) => {
       const dst = resolveLR2SceneDestination(ctx, element);
-      if (dst !== undefined) draw(ctx, layer, element, dst);
+      if (dst !== undefined) draw(ctx, slice, element, dst);
     },
   }));
-}
-
-function add(layer: Container, child: Container | undefined): void {
-  if (child !== undefined) layer.addChild(child);
 }
 
 /**
  * A `#SRC_BUTTON` on the cell of its value, the last one for a value past its cells. The panel it names limits its
  * clicks alone: LR2 draws a button wherever its ops hold. A source without a size is a click area with no picture.
  */
-function makeButtonSprite(ctx: LR2SceneContext, button: LR2ButtonElement, dst: LR2DestinationRect): Sprite | undefined {
+function drawButton(
+  ctx: LR2SceneContext,
+  slice: LR2DrawSlice,
+  button: LR2ButtonElement,
+  dst: LR2DestinationRect,
+): void {
   const { source } = button;
   const texture = ctx.textures.get(source.imagePath);
-  if (texture === undefined) return undefined;
+  if (texture === undefined) return;
   const value = ctx.state.button?.(button.type) ?? 0;
   const index = resolveLR2ButtonCell(button, value, ctx.elapsedSinceTimer(source.timer));
   const cell = resolveLR2CellTexture(source.imagePath, texture, resolveSourceCell(source, index, texture));
-  return createLR2CellSprite(cell, dst, dst, `button[type=${button.type},state=${index}]`);
+  drawLR2Cell(slice, cell, dst, dst, drawLabel(button, 'button-state', button.type, index));
 }

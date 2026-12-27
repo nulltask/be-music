@@ -32,8 +32,7 @@ function cleanupBombTimers(ctx: PlayfieldContext): void {
 }
 
 export function renderBombs(ctx: PlayfieldContext): void {
-  // Pooled per-frame children — see `ChildPool` in `pixi-utils.ts`. The previous `disposeChildren` rebuild ran a
-  // destroy + Sprite-allocation cycle for every active explosion; the pool reuses parented sprites across frames.
+  // Pooled per-frame children: the pool reuses parented sprites across frames (see `ChildPool`).
   ctx.bombLayerPool.begin();
   cleanupBombTimers(ctx);
   // When a skin owns the lanes its bombs are part of its own chrome (the LR2 skin's `#DST_IMAGE` set, gated on bomb

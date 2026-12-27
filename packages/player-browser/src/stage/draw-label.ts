@@ -16,16 +16,22 @@ type DrawLabelKind =
   | 'measure-line'
   | 'image'
   | 'button'
+  | 'button-state'
   | 'number'
   | 'judgeline'
   | 'text'
   | 'bargraph'
   | 'slider'
   | 'nowcombo'
+  | 'nowjudge'
   | 'missed-note'
   | 'imageset'
   | 'cover'
-  | 'character';
+  | 'character'
+  | 'bar-body'
+  | 'bar-body-center'
+  | 'bar-title'
+  | 'bar-graph';
 
 const labels = new WeakMap<object, Map<DrawLabelKind, Map<LabelValue, Map<LabelValue | undefined, string>>>>();
 
@@ -76,6 +82,24 @@ export function drawLabel(owner: object, kind: DrawLabelKind, first: LabelValue,
       break;
     case 'nowcombo':
       label = `nowcombo[digit=${first}]`;
+      break;
+    case 'nowjudge':
+      label = `nowjudge[side=${first},kind=${second}]`;
+      break;
+    case 'button-state':
+      label = `button[type=${first},state=${second}]`;
+      break;
+    case 'bar-body':
+      label = `bar-body[slot=${first},kind=${second}]`;
+      break;
+    case 'bar-body-center':
+      label = `bar-body[slot=${first},kind=${second},center]`;
+      break;
+    case 'bar-title':
+      label = `bar-title[${first}=${second}]`;
+      break;
+    case 'bar-graph':
+      label = `bar-graph[${first},cell=${second}]`;
       break;
     default:
       label = `${kind}[lane=${first},ch=${second}]`;

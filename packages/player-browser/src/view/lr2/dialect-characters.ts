@@ -15,6 +15,7 @@ import {
   type BeatorajaPomyuChara,
 } from '../../skin/beatoraja/pomyu-chara.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
+import type { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import {
   createPmCharaDrawing,
   destroyPmCharaDrawing,
@@ -22,7 +23,6 @@ import {
   type PmCharaDrawing,
 } from '../beatoraja/skin-view/pm-chara.ts';
 import { resolveLR2ChartProps } from './dialect-charts.ts';
-import type { LR2DrawSlice } from './draw-slice.ts';
 
 /** The first `pmchara` type of a single motion; the stills begin right after the play type. */
 const FIRST_MOTION_TYPE = 6;

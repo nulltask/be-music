@@ -38,15 +38,9 @@ import {
   setDesignTextResolution,
 } from '../../stage/viewport.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
-import { disposeChildren } from '../../stage/pixi-utils.ts';
-import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
-import {
-  containerSpriteSink,
-  createLR2CellSprite,
-  pickAnimatedCell,
-  resolveLR2CellTexture,
-} from '../../skin/lr2/render.ts';
+import { drawLR2Cell, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
 import {
   listLR2SceneElements,
   toLR2SceneElements,
@@ -58,6 +52,7 @@ import {
   LR2SkinTextureStore,
   collectResultSkinTexturePaths,
 } from '../../skin/lr2/scene-textures.ts';
+import { LR2SkinText } from '../../skin/lr2/skin-text.ts';
 import type { IntentSink, ResultFrame, ResultIntent, ResultView, ResultViewTiming } from '../types.ts';
 import { layoutLR2ResultGraph, paceLR2ScoreGraph, type LR2ResultGraphInput } from './result-graph.ts';
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
@@ -148,8 +143,9 @@ export class LR2ResultView implements ResultView {
   private readonly chartGraphicTextures = new LR2ChartGraphicTextureStore();
   /** The skin's elements and graphs in the order it declares them. */
   private elements: readonly LR2SceneElement<LR2ResultContext>[] | undefined;
-  /** The skin's `#LR2FONT` bitmap fonts, once loaded. */
-  private bitmapFonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
+  /** The skin's sprites and texts, kept from one frame to the next. */
+  private readonly skinSlice = new LR2DrawSlice(this.skinLayer);
+  private readonly skinText: LR2SkinText;
   /** The frame being drawn: its clock and its running timers. */
   private nowMs = 0;
   /** The internet ranking the play was sent to, for the timers that follow it. */
@@ -169,6 +165,7 @@ export class LR2ResultView implements ResultView {
   public constructor(kit: LR2Kit, options: LR2ResultViewOptions = {}) {
     this.kit = kit;
     this.source = options.source;
+    this.skinText = new LR2SkinText(kit.skin.systemFonts);
     if (kit.skin.dialect === 'beatoraja') {
       this.beatorajaIds = new ResultIds(kit.skin);
       this.dialectCharts = new LR2DialectCharts(this.beatorajaIds.charts);
@@ -210,6 +207,9 @@ export class LR2ResultView implements ResultView {
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
+    this.skinSlice.destroy();
+    releaseLR2FontSheets(host, this.skinText.fonts);
+    this.skinText.clear();
     this.dialectCharts?.destroy();
     try {
       this.skinTextures.dispose();
@@ -222,8 +222,6 @@ export class LR2ResultView implements ResultView {
     } catch (error) {
       log.warn('root.destroy threw', error);
     }
-    releaseLR2FontSheets(host, this.bitmapFonts);
-    this.bitmapFonts = new Map();
   }
 
   public draw(frame: ResultFrame): void {
@@ -262,10 +260,6 @@ export class LR2ResultView implements ResultView {
       this.cachedDesignWidth = designWidth;
       this.cachedDesignHeight = designHeight;
     }
-    // `disposeChildren`, not a bare `removeChildren`: each frame builds fresh sprites and texts, and
-    // detached ones would keep their renderer-side state alive (see `pixi-utils.ts`).
-    this.dialectCharts?.release();
-    disposeChildren(this.skinLayer);
     const { result } = frame;
     // The result skin's own say comes first; without one the play skin's stands.
     const flipped = skin.scratchFlip?.flipResult ?? result.flipResult === true;
@@ -323,7 +317,7 @@ export class LR2ResultView implements ResultView {
     if (skin.lr2FontPaths.length === 0) return;
     const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
     if (this.disposed) releaseLR2FontSheets(this.host, loaded);
-    else this.bitmapFonts = loaded;
+    else this.skinText.fonts = loaded;
   }
 
   /**
@@ -335,17 +329,17 @@ export class LR2ResultView implements ResultView {
     const { skin } = this.kit;
     const { result } = frame;
     this.elements ??= listLR2SceneElements<LR2ResultContext>(skin, [
-      ...toLR2SceneElements<LR2ResultContext, LR2GaugeChartElement>(skin.gaugeCharts, (ctx, layer, chart, dst) => {
-        this.drawGaugeChart(ctx, layer, chart, dst);
+      ...toLR2SceneElements<LR2ResultContext, LR2GaugeChartElement>(skin.gaugeCharts, (ctx, slice, chart, dst) => {
+        this.drawGaugeChart(ctx, slice, chart, dst);
       }),
-      ...toLR2SceneElements<LR2ResultContext, LR2ScoreChartElement>(skin.scoreCharts, (ctx, layer, chart, dst) => {
-        this.drawScoreChart(ctx, layer, chart, dst);
+      ...toLR2SceneElements<LR2ResultContext, LR2ScoreChartElement>(skin.scoreCharts, (ctx, slice, chart, dst) => {
+        this.drawScoreChart(ctx, slice, chart, dst);
       }),
       ...listLR2DialectCharts<LR2ResultContext>(skin, () => this.dialectCharts),
       // beatoraja's gauge shows the final gauge here.
       ...(skin.dialect === 'beatoraja'
-        ? toLR2SceneElements<LR2ResultContext, LR2GrooveGaugeElement>(skin.grooveGauges, (ctx, layer, gauge, dst) => {
-            this.drawBeatorajaGauge(ctx, layer, gauge, dst);
+        ? toLR2SceneElements<LR2ResultContext, LR2GrooveGaugeElement>(skin.grooveGauges, (ctx, slice, gauge, dst) => {
+            this.drawBeatorajaGauge(ctx, slice, gauge, dst);
           })
         : []),
     ]);
@@ -356,18 +350,21 @@ export class LR2ResultView implements ResultView {
       flipped,
       state,
       textures: this.skinTextures.asReadonlyMap(),
-      bitmapFonts: this.bitmapFonts,
+      text: this.skinText,
       elapsedSinceTimer: this.elapsedSinceTimer,
       timerActive: this.timerActive,
       resolveSpecialGraphicTexture: (path) => this.chartGraphicTexture(result, path),
     };
-    for (const element of this.elements) element.draw(context, this.skinLayer);
+    this.skinText.begin();
+    this.skinSlice.begin();
+    for (const element of this.elements) element.draw(context, this.skinSlice);
+    this.skinSlice.end();
   }
 
   /** The final gauge on a skin of beatoraja's dialect, filling up over the time its columns 17 and 18 give. */
   private drawBeatorajaGauge(
     ctx: LR2ResultContext,
-    layer: Container,
+    slice: LR2DrawSlice,
     element: LR2GrooveGaugeElement,
     dst: LR2DestinationRect,
   ): void {
@@ -378,7 +375,7 @@ export class LR2ResultView implements ResultView {
     const rise = { starttime: gauge.riseStartMs, endtime: gauge.riseEndMs };
     const shown = resolveBeatorajaResultGaugeFill(rise, state, clockMs);
     const elapsedMs = ctx.elapsedSinceTimer(source.timer);
-    renderBeatorajaGaugeElement(containerSpriteSink(layer), element, gauge, shown, ctx.textures, dst, {
+    renderBeatorajaGaugeElement(slice, element, gauge, shown, ctx.textures, dst, {
       elapsedMs,
       clockMs,
     });
@@ -391,7 +388,7 @@ export class LR2ResultView implements ResultView {
    */
   private drawGaugeChart(
     ctx: LR2ResultContext,
-    layer: Container,
+    slice: LR2DrawSlice,
     chart: LR2GaugeChartElement,
     dst: LR2DestinationRect,
   ): void {
@@ -402,7 +399,7 @@ export class LR2ResultView implements ResultView {
     if (index !== 0 && index !== 1) return;
     const single = result.course !== undefined || isLR2RedGauge((shown.gaugeType ?? 'GROOVE') as GaugeType);
     if (single && index === 0) return;
-    this.drawChart(ctx, layer, chart, dst, {
+    this.drawChart(ctx, slice, chart, dst, {
       points: shown.gaugeHistory.map((sample) => ({ x: sample.progress, y: sample.value / 100 })),
       ...(single ? {} : { band: LR2_GAUGE_BANDS[index] }),
       label: `gaugechart[${chart.side}/idx=${index}]`,
@@ -415,7 +412,7 @@ export class LR2ResultView implements ResultView {
    */
   private drawScoreChart(
     ctx: LR2ResultContext,
-    layer: Container,
+    slice: LR2DrawSlice,
     chart: LR2ScoreChartElement,
     dst: LR2DestinationRect,
   ): void {
@@ -423,7 +420,7 @@ export class LR2ResultView implements ResultView {
     const { index } = chart.source;
     const exMax = result.score.total * 2;
     if (exMax <= 0) return;
-    this.drawChart(ctx, layer, chart, dst, {
+    this.drawChart(ctx, slice, chart, dst, {
       points:
         index === 0
           ? result.scoreHistory.map((sample) => ({ x: sample.progress, y: sample.exScore / exMax }))
@@ -435,7 +432,7 @@ export class LR2ResultView implements ResultView {
   /** Paints a graph with its source's cell; see {@link layoutLR2ResultGraph}. */
   private drawChart(
     ctx: LR2ResultContext,
-    layer: Container,
+    slice: LR2DrawSlice,
     chart: LR2ScoreChartElement,
     dst: LR2DestinationRect,
     graph: Pick<LR2ResultGraphInput, 'points' | 'band'> & { readonly label: string },
@@ -458,13 +455,7 @@ export class LR2ResultView implements ResultView {
       reveal,
     });
     for (const run of runs) {
-      const sprite = createLR2CellSprite(
-        picture,
-        { x: run.x, y: run.y, w: run.width, h: run.height },
-        dst,
-        graph.label,
-      );
-      if (sprite !== undefined) layer.addChild(sprite);
+      drawLR2Cell(slice, picture, { x: run.x, y: run.y, w: run.width, h: run.height }, dst, graph.label);
     }
   }
 

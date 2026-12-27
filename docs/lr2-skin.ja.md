@@ -313,7 +313,7 @@ TGA image は `tga.ts`、DDS image は `dds.ts` でデコードします（ブ�
 - `view/lr2/play-view.ts`（`play-elements.ts`、`play-timers.ts`、`play-turntable.ts`、`play-hud.ts` とともに）
 - `view/lr2/result-view.ts`
 
-`skin/lr2/render.ts` と `skin/lr2/scene-render.ts` の共有 helper は destination keyframe、op-gated visibility、source cell、sprite transform、text、number、slider、bargraph を評価します。
+`skin/lr2/` の共有コードは、destination keyframe（`keyframes.ts`）と op による表示の有無（`scene-render.ts`）を評価し、source cell、number、slider、bargraph（`render.ts`）と text（`skin-text.ts`）を `LR2DrawSlice`（`draw-slice.ts`）に描きます。`LR2DrawSlice` はスキンの描画順を守り、前のフレームのスプライトを使い回します。
 ビューは [シーンの状態を求める関数](#シーンの状態) を通して op を立て、タイマーを始め、数値・テキスト・ボタン・スライダーを解決します。
 browser player は song metadata、current judge、combo、gauge、score、BGA texture、play option、result history などの runtime value を parsed skin element へ結び付けます。
 

@@ -15,12 +15,12 @@ import type {
 } from '@be-music/skin-lr2';
 import { pickLR2BarBody } from '@be-music/skin-lr2/state';
 import type { LibraryEntry } from '@be-music/player-scene-model';
-import type { Container } from 'pixi.js';
+import { drawLabel } from '../../stage/draw-label.ts';
+import type { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { evaluateKeyframes, mixDestinations, type LR2DestinationElement } from '../../skin/lr2/keyframes.ts';
 import {
-  containerSpriteSink,
-  createLR2CellSprite,
-  makeLR2StaticImageSprite,
+  drawLR2Cell,
+  drawLR2Image,
   renderNumberElement,
   resolveLR2CellTexture,
   resolveSourceCell,
@@ -30,7 +30,6 @@ import {
   type LR2SceneContext,
   type LR2SceneElement,
 } from '../../skin/lr2/scene-elements.ts';
-import { makeLR2TextSprite } from '../../skin/lr2/scene-render.ts';
 import type { LR2BarFacts } from './select-bar-facts.ts';
 
 /** The opacity of a folder that cannot be opened now. */
@@ -72,11 +71,11 @@ export interface LR2SelectBarsInput {
  */
 export function resolveLR2SelectBars(input: LR2SelectBarsInput): LR2SelectBar[] {
   const { layout, count, evaluate } = input;
-  const slots = new Map(layout.slots.map((slot) => [slot.index, slot]));
+  const slotAt = (index: number) => layout.slots.find((slot) => slot.index === index);
   const base = Math.floor(input.position);
   const progress = input.position - base;
   const rectOf = (index: number): LR2DestinationRect | undefined => {
-    const slot = slots.get(index);
+    const slot = slotAt(index);
     const placement = index === layout.center ? slot?.on : slot?.off;
     return placement && evaluate(placement);
   };
@@ -84,7 +83,7 @@ export function resolveLR2SelectBars(input: LR2SelectBarsInput): LR2SelectBar[] 
   for (const { index, off } of layout.slots) {
     const restRect = off && rectOf(index);
     if (restRect === undefined) continue;
-    const previous = slots.get(index - 1)?.off && rectOf(index - 1);
+    const previous = slotAt(index - 1)?.off && rectOf(index - 1);
     if (previous === undefined && input.dialect === 'lr2') continue;
     bars.push({
       slot: index,
@@ -150,10 +149,9 @@ export function listLR2SelectBarElements<Context extends LR2SelectBarsContext>(
     (title, index): BarElement<Context>[] => (title !== undefined ? [barTitle(title, index)] : []),
   );
   const levels = layout.levels.map((level): BarElement<Context> =>
-    barPart(level, (ctx, layer, bar, dst) => {
+    barPart(level, (ctx, slice, bar, dst) => {
       const shown = bar.facts?.level;
-      if (shown?.kind !== level.kind) return;
-      renderNumberElement(containerSpriteSink(layer), level, shown.level, dst, ctx);
+      if (shown?.kind === level.kind) renderNumberElement(slice, level, shown.level, dst, ctx);
     }),
   );
   const lamps = [
@@ -197,9 +195,9 @@ function listBodies<Context extends LR2SelectBarsContext>(layout: LR2BarLayout):
     return [
       {
         order: placement.declarationOrder,
-        draw: (ctx, layer) => {
+        draw: (ctx, slice) => {
           const bar = ctx.bars.find((candidate) => candidate.slot === slot.index);
-          if (bar !== undefined) drawBarBody(ctx, layer, layout, bar);
+          if (bar !== undefined) drawBarBody(ctx, slice, layout, bar);
         },
       },
     ];
@@ -209,16 +207,12 @@ function listBodies<Context extends LR2SelectBarsContext>(layout: LR2BarLayout):
 /** The title of the bars that take their look from `#SRC_BAR_TITLE,index`. */
 function barTitle<Context extends LR2SelectBarsContext>(title: LR2BarTitleElement, index: number): BarElement<Context> {
   const text = { ...title, st: 0, edit: 0, panel: 0 };
-  return barPart(title, (ctx, layer, bar, dst) => {
-    const { facts } = bar;
+  return barPart(title, (ctx, slice, { facts }, dst) => {
     if (facts === undefined || facts.titleIndex !== index || facts.title === '') return;
-    const node = makeLR2TextSprite(facts.title, text, dst, {
-      bitmapFonts: ctx.bitmapFonts,
-      systemFonts: ctx.skin.systemFonts,
-    });
-    node.label = `bar-title[${facts.entry.kind}=${facts.title}]`;
+    const node = ctx.text.draw(slice, text, facts.title, dst);
+    if (node === undefined) return;
+    node.label = drawLabel(facts.entry, 'bar-title', facts.entry.kind, facts.title);
     node.alpha *= barAlphaOf(facts.entry);
-    layer.addChild(node);
   });
 }
 
@@ -228,26 +222,21 @@ function barPicture<Context extends LR2SelectBarsContext>(
   label: string,
   shows: (facts: LR2BarFacts) => boolean,
 ): BarElement<Context> {
-  return barPart(part, (ctx, layer, { facts }, dst) => {
-    if (facts === undefined || !shows(facts)) return;
-    const sprite = makeLR2StaticImageSprite(part, dst, ctx);
-    if (sprite === undefined) return;
-    sprite.label = label;
-    layer.addChild(sprite);
+  return barPart(part, (ctx, slice, { facts }, dst) => {
+    if (facts !== undefined && shows(facts)) drawLR2Image(slice, part, dst, ctx, label);
   });
 }
 
 /** beatoraja's `#SRC_BAR_GRAPH`: a folder's charts by lamp or rank, the best from the left. */
 function barDistribution<Context extends LR2SelectBarsContext>(graph: LR2BarGraphPart): BarElement<Context> {
   const { source } = graph;
-  return barPart(graph, (ctx, layer, { facts }, dst) => {
+  return barPart(graph, (ctx, slice, { facts }, dst) => {
     const texture = ctx.textures.get(source.imagePath);
     if (texture === undefined || facts?.distribution === undefined) return;
     const elapsed = ctx.elapsedSinceTimer(source.timer);
     for (const { cell, rect } of layoutLR2BarDistribution(source, facts.distribution, dst, elapsed)) {
       const cropped = resolveLR2CellTexture(source.imagePath, texture, resolveSourceCell(source, cell, texture));
-      const sprite = createLR2CellSprite(cropped, rect, dst, `bar-graph[${graph.distribution},cell=${cell}]`);
-      if (sprite !== undefined) layer.addChild(sprite);
+      drawLR2Cell(slice, cropped, rect, dst, drawLabel(graph, 'bar-graph', graph.distribution, cell));
     }
   });
 }
@@ -287,45 +276,54 @@ function listFlash<Context extends LR2SelectBarsContext>({ flash }: LR2BarLayout
   return [
     {
       order: flash.declarationOrder,
-      draw: (ctx, layer) => {
+      draw: (ctx, slice) => {
         const bar = ctx.bars.find((candidate) => candidate.focused);
         const dst = bar && resolveLR2SceneDestination(ctx, flash);
         if (dst === undefined) return;
         // The flash marks the slot, not the bar: it stays while the bars move through.
-        const sprite = makeLR2StaticImageSprite(flash, offsetBy(dst, bar!.restRect), ctx);
-        if (sprite === undefined) return;
-        sprite.label = 'bar-flash';
-        layer.addChild(sprite);
+        drawLR2Image(slice, flash, offsetBy(dst, bar!.restRect), ctx, 'bar-flash');
       },
     },
   ];
 }
 
-/** A part drawn on every bar that has one. Its destination is relative to the bar's top left. */
+/**
+ * A part drawn on every bar that has one. Its destination is relative to the bar's top left; the one `draw` gets is its
+ * own only for the call.
+ */
 function barPart<Context extends LR2SelectBarsContext>(
   part: LR2DestinationElement & { readonly declarationOrder: number },
-  draw: (ctx: Context, layer: Container, bar: LR2ShownBar, dst: LR2DestinationRect) => void,
+  draw: (ctx: Context, slice: LR2DrawSlice, bar: LR2ShownBar, dst: LR2DestinationRect) => void,
 ): LR2SceneElement<Context> {
+  // One rectangle that goes from bar to bar: a skin has dozens of parts on some twenty bars.
+  let copied: LR2DestinationRect | undefined;
+  let moved: LR2DestinationRect | undefined;
   return {
     order: part.declarationOrder,
-    draw: (ctx, layer) => {
+    draw: (ctx, slice) => {
       const dst = resolveLR2SceneDestination(ctx, part);
       if (dst === undefined) return;
-      for (const bar of ctx.bars) draw(ctx, layer, bar, offsetBy(dst, bar.rect));
+      if (moved === undefined || copied !== dst) {
+        moved = { ...dst };
+        copied = dst;
+      }
+      for (const bar of ctx.bars) {
+        moved.x = dst.x + bar.rect.x;
+        moved.y = dst.y + bar.rect.y;
+        draw(ctx, slice, bar, moved);
+      }
     },
   };
 }
 
-function drawBarBody(ctx: LR2SelectBarsContext, layer: Container, layout: LR2BarLayout, bar: LR2ShownBar): void {
-  const { facts } = bar;
+function drawBarBody(ctx: LR2SelectBarsContext, slice: LR2DrawSlice, layout: LR2BarLayout, bar: LR2ShownBar): void {
+  const { facts, slot, rect } = bar;
   const body = facts !== undefined ? facts.body : pickLR2BarBody(layout.bodies, undefined);
   if (body === undefined) return;
-  const element = { source: body.source, destination: bar.rect, keyframes: [], declarationOrder: 0 };
-  const sprite = makeLR2StaticImageSprite(element, bar.rect, ctx);
-  if (sprite === undefined) return;
-  sprite.label = `bar-body[slot=${bar.slot},kind=${body.kind}${bar.focused ? ',center' : ''}]`;
-  if (facts !== undefined) sprite.alpha *= barAlphaOf(facts.entry);
-  layer.addChild(sprite);
+  const element = { source: body.source, destination: rect, keyframes: [] };
+  const label = drawLabel(body, bar.focused ? 'bar-body-center' : 'bar-body', slot, body.kind);
+  const sprite = drawLR2Image(slice, element, rect, ctx, label);
+  if (sprite !== undefined && facts !== undefined) sprite.alpha *= barAlphaOf(facts.entry);
 }
 
 function barAlphaOf(entry: LibraryEntry): number {

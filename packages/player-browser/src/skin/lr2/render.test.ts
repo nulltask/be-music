@@ -1,11 +1,11 @@
-import { ImageSource, Rectangle, Texture } from 'pixi.js';
+import { ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createCroppedTexture,
-  createLR2CellSprite,
-  makeLR2BargraphSprite,
-  makeLR2SliderSprite,
-  makeLR2StaticImageSprite,
+  drawLR2Bargraph,
+  drawLR2Cell,
+  drawLR2Image,
+  drawLR2Slider,
   pickAnimatedCell,
   resolveLR2ButtonCell,
   resolveSourceCell,
@@ -20,6 +20,9 @@ import type {
   LR2SliderElement,
 } from '@be-music/skin-lr2';
 import { LR2_SPECIAL_GRAPHIC } from '@be-music/skin-lr2';
+
+/** Gives every draw a sprite of its own. */
+const SINK = { acquireSprite: () => new Sprite() };
 
 function destination(overrides: Partial<LR2DestinationRect> = {}): LR2DestinationRect {
   return {
@@ -93,7 +96,7 @@ describe('evaluateElementDestination', () => {
   });
 });
 
-describe('makeLR2StaticImageSprite', () => {
+describe('drawLR2Image', () => {
   test('uses the full runtime texture for LR2 special graphics', () => {
     const image: LR2ImageElement = {
       source: source({ imagePath: LR2_SPECIAL_GRAPHIC.STAGEFILE, w: 0, h: 0 }),
@@ -102,7 +105,7 @@ describe('makeLR2StaticImageSprite', () => {
       declarationOrder: 0,
     };
 
-    const sprite = makeLR2StaticImageSprite(image, image.destination, {
+    const sprite = drawLR2Image(SINK, image, image.destination, {
       textures: new Map(),
       elapsedSinceTimer: () => 0,
       resolveSpecialGraphicTexture: () => texture(320, 240),
@@ -136,7 +139,7 @@ describe('createCroppedTexture', () => {
 
 const options = { textures: new Map([['skin.png', texture()]]), elapsedSinceTimer: () => 0 };
 
-describe('makeLR2BargraphSprite', () => {
+describe('drawLR2Bargraph', () => {
   function bargraph(muki: LR2BarGraphElement['muki'], dst: Partial<LR2DestinationRect>): LR2BarGraphElement {
     return {
       source: source({ h: 40 }),
@@ -150,7 +153,7 @@ describe('makeLR2BargraphSprite', () => {
 
   test('stretches the whole picture from the origin of the destination', () => {
     const element = bargraph('vertical', { h: 100 });
-    const sprite = makeLR2BargraphSprite(element, element.destination, 0.25, options);
+    const sprite = drawLR2Bargraph(SINK, element, element.destination, 0.25, options);
 
     expect(sprite?.position.y).toBe(20);
     expect(sprite?.height).toBe(25);
@@ -159,7 +162,7 @@ describe('makeLR2BargraphSprite', () => {
 
   test('grows a bar with a negative height upward', () => {
     const element = bargraph('vertical', { y: 120, h: -100 });
-    const sprite = makeLR2BargraphSprite(element, element.destination, 0.25, options);
+    const sprite = drawLR2Bargraph(SINK, element, element.destination, 0.25, options);
 
     expect(sprite?.position.y).toBe(95);
     expect(sprite?.height).toBe(25);
@@ -167,14 +170,14 @@ describe('makeLR2BargraphSprite', () => {
 
   test('draws nothing while the bar is empty', () => {
     const element = bargraph('horizontal', {});
-    expect(makeLR2BargraphSprite(element, element.destination, 0, options)).toBeUndefined();
+    expect(drawLR2Bargraph(SINK, element, element.destination, 0, options)).toBeUndefined();
   });
 
   test('draws a black or white bar (`gr` 110 / 111) from the whole one-pixel picture', () => {
     const element = bargraph('horizontal', { w: 200 });
     element.source = source({ imagePath: LR2_SPECIAL_GRAPHIC.WHITE, x: 8, y: 8 });
     const textures = new Map([[LR2_SPECIAL_GRAPHIC.WHITE as string, Texture.WHITE]]);
-    const sprite = makeLR2BargraphSprite(element, element.destination, 0.5, { ...options, textures });
+    const sprite = drawLR2Bargraph(SINK, element, element.destination, 0.5, { ...options, textures });
 
     expect(sprite?.texture).toBe(Texture.WHITE);
     expect(sprite?.width).toBe(100);
@@ -235,7 +238,7 @@ describe('resolveLR2ButtonCell', () => {
   });
 });
 
-describe('makeLR2SliderSprite', () => {
+describe('drawLR2Slider', () => {
   test('positions the knob along the configured slider axis', () => {
     const slider: LR2SliderElement = {
       source: source({ divx: 2, w: 40 }),
@@ -248,7 +251,7 @@ describe('makeLR2SliderSprite', () => {
       declarationOrder: 0,
     };
 
-    const sprite = makeLR2SliderSprite(slider, slider.destination, 0.3, options);
+    const sprite = drawLR2Slider(SINK, slider, slider.destination, 0.3, options);
 
     expect(sprite?.position.x).toBe(40);
     expect(sprite?.position.y).toBe(20);
@@ -256,15 +259,27 @@ describe('makeLR2SliderSprite', () => {
   });
 });
 
-describe('createLR2CellSprite', () => {
+describe('drawLR2Cell', () => {
   test('samples the picture as the filter column asks', () => {
     const sheet = new Texture({
       source: new ImageSource({ resource: { width: 8, height: 8 } as unknown as ImageBitmap, scaleMode: 'nearest' }),
     });
     const modeOf = (filter: number) => {
       const dst = destination({ filter });
-      return createLR2CellSprite(sheet, dst, dst, 'cell')?.texture.source.scaleMode;
+      return drawLR2Cell(SINK, sheet, dst, dst, 'cell')?.texture.source.scaleMode;
     };
     expect([0, 1, 2].map(modeOf)).toEqual(['nearest', 'linear', 'linear']);
+  });
+
+  test('turns a negative size into a rectangle from its other corner, and takes no sprite for an empty one', () => {
+    const drawn = (rect: Partial<LR2DestinationRect>) => {
+      const dst = destination({ x: 10, y: 20, w: 30, h: 40, ...rect });
+      const sprite = drawLR2Cell(SINK, texture(), dst, dst, 'cell');
+      return sprite && [sprite.x, sprite.y, sprite.width, sprite.height];
+    };
+    expect(drawn({})).toEqual([10, 20, 30, 40]);
+    expect(drawn({ w: -30, h: -40 })).toEqual([-20, -20, 30, 40]);
+    expect(drawn({ w: 0 })).toBeUndefined();
+    expect(drawn({ h: Number.NaN })).toBeUndefined();
   });
 });

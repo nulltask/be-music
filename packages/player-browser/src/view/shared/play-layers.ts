@@ -96,9 +96,8 @@ export class PlayLayers {
   readonly overlayLayer: Container = new Container();
   readonly textLayer: Container = new Container();
   /**
-   * Per-frame `Sprite` / `Graphics` / `Text` recyclers — one per layer that previously paid for
-   * `disposeChildren(layer)` + fresh allocations on every render tick. The pool reuses parented children across
-   * frames (toggling `visible` and overwriting properties), eliminating the allocation churn that historically
+   * Per-frame `Sprite` / `Graphics` / `Text` recyclers, one per layer that is drawn anew on every render tick. The
+   * pool reuses parented children across frames (toggling `visible` and overwriting properties), eliminating the allocation churn that historically
    * dominated GC pauses during dense charts.
    *
    * Each render pass calls `pool.begin()`, `pool.acquireSprite|Graphics|Text()` for every child it draws, then
