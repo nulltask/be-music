@@ -13,8 +13,8 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
 2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
 3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
-4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
-5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
+4. 先に Dashboard をデプロイします。Registry は Dashboard の Accounts をバインドし、Dashboard は `registry` の OIDC クライアントを登録するためです。次に Registry をデプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
+5. Scoreboard は Registry の後にデプロイします。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
 6. スモークチェック（§2.3）を行います。
 7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには Workers R2 Storage と Workers Containers の編集権限も付けます。Workflows に専用の権限はなく、Workers スクリプトの編集権限でデプロイします。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ### 2.3 スモークチェック
 
-デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。
+デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。プレビューの Registry で Cloudflare Access を通さずに開けるのは `/v0/*`、`/preview/*`、`/bemuse/*`、`/tables/*` だけなので（[services.ja.md](./services.ja.md) §2.1）、`/` は Access にサインインしたブラウザーで確認します。
 
 | 確認                                                   | 期待する結果                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------ |
