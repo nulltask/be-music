@@ -71,6 +71,19 @@ describe('applyBemuseSongExtras', () => {
     expect(missing.bmson.bga.events).toEqual([{ y: 0, id: 1 }]);
   });
 
+  test.each(['bg.mpg', 'bg.mpeg', 'bg.m1v', 'bg.m2v', 'bg.wmv', 'bg.mov', 'bg.mkv'])(
+    'takes %s as the BGA the chart names under another extension',
+    (file) => {
+      const chart = parseBMS(`${BPM120}#BMP01 bg.bmp\n#00104:01\n`);
+      expect(chartHasServedBGA(chart, new Set([file]))).toBe(true);
+    },
+  );
+
+  test('does not take a sound of the same name as the BGA', () => {
+    const chart = parseBMS(`${BPM120}#BMP01 bg.bmp\n#00104:01\n`);
+    expect(chartHasServedBGA(chart, new Set(['bg.ogg']))).toBe(false);
+  });
+
   test('keeps the gain inside the range #VOLWAV is read in', () => {
     const chart = parseBMS(`${BPM120}#VOLWAV 150\n`);
     applyBemuseSongExtras(chart, extras({ gain: 2 }), new Set());

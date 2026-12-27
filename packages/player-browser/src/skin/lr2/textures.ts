@@ -34,7 +34,7 @@ export async function loadSkinAssetTexture(skin: LR2Skin, path: string): Promise
   if (!bytes) {
     return undefined;
   }
-  if (/\.(?:mp4|m4v|webm|ogv|mpg|mpeg|wmv|avi)$/i.test(path)) {
+  if (/\.(?:mp4|m4v|webm|ogv|mpg|mpeg|m1v|m2v|wmv|avi)$/i.test(path)) {
     const handle = await loadVideoTexture(path, bytes);
     if (!handle) return undefined;
     attachBlobURLToTexture(handle.texture, handle.objectURL);

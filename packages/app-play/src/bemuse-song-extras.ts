@@ -2,7 +2,7 @@
 // loading and back images and its ReplayGain — laid onto the song's parsed charts, the way Bemuse's own player uses them.
 // None of it reaches the chart fingerprint (docs/fingerprint-spec.md: BGA, video, preview and volume are excluded), and
 // the chart files stay as served, so file hashes and records are those of the same chart read from disk.
-import { createTimingResolver, volWAVToLinearGain } from '@be-music/chart-model';
+import { createTimingResolver, isChartVideoPath, volWAVToLinearGain } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 
 /** Where the files Be-Music adds for a song live, inside its folder. */
@@ -22,20 +22,7 @@ export interface BemuseSongExtras {
   gain: number;
 }
 
-const IMAGE_OR_VIDEO_EXTENSIONS = [
-  'bmp',
-  'png',
-  'jpg',
-  'jpeg',
-  'gif',
-  'webp',
-  'tga',
-  'mp4',
-  'webm',
-  'm4v',
-  'mpg',
-  'avi',
-];
+const IMAGE_EXTENSIONS = ['bmp', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'tga'];
 
 function stem(path: string): string {
   const normalized = path.replaceAll('\\', '/').toLowerCase();
@@ -55,7 +42,7 @@ function bgaFileServed(path: string, songFiles: ReadonlySet<string>): boolean {
     const fileName = file.split('/').at(-1) ?? file;
     if (fileName === name) return true;
     const extension = fileName.slice(fileName.lastIndexOf('.') + 1);
-    if (stem(fileName) === base && IMAGE_OR_VIDEO_EXTENSIONS.includes(extension)) return true;
+    if (stem(fileName) === base && (IMAGE_EXTENSIONS.includes(extension) || isChartVideoPath(fileName))) return true;
   }
   return false;
 }
