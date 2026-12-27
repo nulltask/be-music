@@ -364,7 +364,7 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 - `#VOLWAV` applies to a synthesized sound. `#WAVCMD` and `#EXWAV` do not: they name operations on a sample file. **[I]**
 - A rendered sound is 6 dB below the synthesizer's output, the headroom the manual gives synthesized sounds against clipping.
-- The select screen's preview of a chart without a preview file plays the synthesized sounds too, rendered as a play renders them. The practice bar previews play the audio files only.
+- The select screen's preview of a chart without a preview file plays the synthesized sounds too, rendered as a play renders them. The PRACTICE bar auditions play them too, at the tempo of the practice.
 
 ## Replays and fingerprints
 
@@ -379,4 +379,3 @@ When no font loads, the synthesized sounds stay silent and the player logs a war
 
 - FOOTPEDAL uses skin type 19. Be-Music tries 9KEYS, 14KEYS and 10KEYS in that order if type 19 is missing. The manual lists these layouts but does not specify their priority. **[I]**
 - A synthesized sound was not compared with KaleidBeat's by ear or by measurement. The synthesizer, the compressed font and the output level differ.
-- The practice bar previews do not play synthesized sounds.
