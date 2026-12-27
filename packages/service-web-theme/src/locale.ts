@@ -1,5 +1,7 @@
 /** Languages shared by the service pages, and how a request picks one. */
 
+import { percentDecoded } from './percent-decode.ts';
+
 export const LOCALES = ['en', 'ja'] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = 'en';
@@ -37,7 +39,7 @@ export function localeFromCookie(header: string | null): string | undefined {
   if (header === null) return undefined;
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=');
-    if (name === LOCALE_COOKIE) return decodeURIComponent(rest.join('='));
+    if (name === LOCALE_COOKIE) return percentDecoded(rest.join('='));
   }
   return undefined;
 }

@@ -271,13 +271,15 @@ export function truncateForDisplay(value: string, width: number): string {
   return `${result}…`;
 }
 
-function padDisplayWidth(value: string, width: number, align: 'left' | 'right'): string {
+/** Pads `value` with spaces to `width` terminal columns. `padEnd` counts UTF-16 units, and a kanji takes two columns. */
+export function padDisplayWidth(value: string, width: number, align: 'left' | 'right' = 'left'): string {
   const paddingWidth = Math.max(0, width - measureDisplayWidth(value));
   const padding = ' '.repeat(paddingWidth);
   return align === 'right' ? `${padding}${value}` : `${value}${padding}`;
 }
 
-function measureDisplayWidth(value: string): number {
+/** The terminal columns `value` takes. */
+export function measureDisplayWidth(value: string): number {
   let width = 0;
   for (const char of value) {
     width += measureCharacterDisplayWidth(char);

@@ -1,3 +1,4 @@
+import { IDBFactory as FakeIDBFactory } from 'fake-indexeddb';
 import { describe, expect, test } from 'vite-plus/test';
 import { createIndexedDBParsedChartCache, parsedChartBuildStamp } from './parsed-chart-database.ts';
 
@@ -36,5 +37,26 @@ describe('createIndexedDBParsedChartCache', () => {
     expect(await cache.get('abc:bms')).toBeUndefined();
     expect(await cache.getMany!(['abc:bms', 'def:pms'])).toEqual([undefined, undefined]);
     await expect(cache.set('abc:bms', {} as never)).resolves.toBeUndefined();
+  });
+
+  test('keeps to its own build once a newer one has taken the store over in another tab', async () => {
+    const factory = new FakeIDBFactory();
+    const parsedBy = (build: string) => ({ build }) as never;
+    const written = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const older = createIndexedDBParsedChartCache('older', factory)!;
+    await older.set('a:bms', parsedBy('older'));
+    await written();
+    expect(await older.getMany!(['a:bms', 'b:bms'])).toEqual([{ build: 'older' }, undefined]);
+
+    const newer = createIndexedDBParsedChartCache('newer', factory)!;
+    expect(await newer.get('a:bms')).toBeUndefined();
+    await older.set('a:bms', parsedBy('older'));
+    await newer.set('b:bms', parsedBy('newer'));
+    await written();
+    expect(await newer.getMany!(['a:bms', 'b:bms'])).toEqual([undefined, { build: 'newer' }]);
+    expect(await older.get('b:bms')).toBeUndefined();
+    // The next visit of the newer build finds what it kept, and nothing of the older one's.
+    const next = createIndexedDBParsedChartCache('newer', factory)!;
+    expect(await next.getMany!(['a:bms', 'b:bms'])).toEqual([undefined, { build: 'newer' }]);
   });
 });

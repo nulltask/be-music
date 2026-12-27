@@ -25,7 +25,12 @@ import {
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
 import type { PlayOptions, PlaySide } from '@be-music/player-scene-model';
-import { formatGaugeLabel, recentJudgeTimings, resolveGreenNumber } from '@be-music/player-scene-model';
+import {
+  countJudgmentTotals,
+  formatGaugeLabel,
+  recentJudgeTimings,
+  resolveGreenNumber,
+} from '@be-music/player-scene-model';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
 import type { PlaySessionOptions } from '../../session/play/play-options.ts';
 import type { Container } from 'pixi.js';
@@ -209,6 +214,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
   const target = frame?.scoreTargets?.targetEXScore;
   const targetPace = frame?.scoreTargets?.targetPaceEXScore;
   const targetLabel = frame?.scoreTargets?.targetLabel;
+  const judgmentTotals = countJudgmentTotals(ctx.play.score);
   const targetDiff = resolveJudgeTargetDiff(frame?.playOptions, {
     exScore: ctx.play.score.exScore,
     exScoreMax: total * 2,
@@ -218,6 +224,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     good: ctx.play.score.good,
     bad: ctx.play.score.bad,
     poor: ctx.play.score.poor,
+    judgmentTotals,
     targetEXScore: target !== undefined && target > 0 ? target : undefined,
     targetPaceEXScore: target !== undefined && target > 0 ? targetPace : undefined,
   });
@@ -276,6 +283,7 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     good: ctx.play.score.good,
     bad: ctx.play.score.bad,
     poor: ctx.play.score.poor,
+    judgmentTotals,
     gauge: ctx.play.gaugeState.current,
     clearThreshold: ctx.play.gaugeState.clearThreshold,
     laneCount: ctx.play.laneChannels.length,
@@ -630,6 +638,7 @@ function secondPlayerRuntime(second: NonNullable<PlayfieldRuntime['secondPlayer'
     good: second.score.good,
     bad: second.score.bad,
     poor: second.score.poor,
+    judgmentTotals: countJudgmentTotals(second.score),
     gauge: second.playState.gauge,
     ...(second.gauge !== undefined && second.gauge.max > 0
       ? { clearThreshold: (second.gauge.clearThreshold / second.gauge.max) * 100 }

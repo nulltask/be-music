@@ -1,6 +1,7 @@
 import { BEATORAJA_NUM } from '../runtime-ids.ts';
 import type { BeatorajaChartFacts } from './inputs.ts';
 import { beatorajaNoteKindNumber } from './note-kinds.ts';
+import { beatorajaChartTotalReadout } from './score.ts';
 
 /** What the numbers of a screen's chart read off a play: its facts and what its library entry says. */
 export interface BeatorajaSongNumberInput {
@@ -34,7 +35,7 @@ export function beatorajaPlayLevelNumber(level: number | string | undefined): nu
 /**
  * The numbers of the chart a decide or a result screen is about (`SongData`, `SongInformation`): the BPMs (90-92),
  * truncated as beatoraja's `int`s, `#PLAYLEVEL` (96 and 45-49, 0 without a readable one), the judge rank (400), the
- * length (1163 / 1164), the note kinds and the densities (350-353, 360-365). `undefined` for another id, or for one the
+ * `#TOTAL` (368), the length (1163 / 1164), the note kinds and the densities (350-353, 360-365). `undefined` for another id, or for one the
  * chart does not say.
  */
 export function beatorajaSongNumber(id: number, song: BeatorajaSongNumberInput): number | undefined {
@@ -50,6 +51,8 @@ export function beatorajaSongNumber(id: number, song: BeatorajaSongNumberInput):
       return whole(facts?.bpmRange?.min ?? song.bpm);
     case BEATORAJA_NUM.JUDGERANK:
       return beatorajaJudgeRankNumber(facts?.judgeRank);
+    case BEATORAJA_NUM.BMS_TOTAL:
+      return beatorajaChartTotalReadout(undefined, facts?.total);
     case BEATORAJA_NUM.SONGLENGTH_MINUTE:
     case BEATORAJA_NUM.SONGLENGTH_SECOND:
       return beatorajaSongLength(id, facts?.lengthSeconds);

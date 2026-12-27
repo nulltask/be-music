@@ -1,4 +1,5 @@
 import { CLEAR_LAMPS, clearLampRank } from '@be-music/player-engine/ruleset';
+import { countedResultText } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 
 // The array maps order to stored rank. An unknown rank sorts with NO_PLAY.
@@ -27,7 +28,7 @@ export async function holdReportedScore(db: Database, id: string, moderatorId: s
       from score s join score_result r on r.score_id = s.id
       left join json_each(?) l on l.value = r.clear_lamp
       where (s.user_id, s.chart_fingerprint, s.assisted) in (${target})
-        and s.hidden = 0 and s.unranked is null and r.outcome is null
+        and ${countedResultText('s', 'r')}
     ), ranked as (
       select *,
         row_number() over (partition by ruleset order by ex_score desc, created_at, id) as ex_pos,

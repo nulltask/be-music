@@ -39,16 +39,13 @@ import type {
   ReplayViewState,
   ReplayOptionState,
 } from '@be-music/player-engine/replay';
+import { resolveDisplayedPoor, type GaugePick, type JudgmentKind } from '@be-music/player-engine/ruleset';
 import {
-  resolveDisplayedPoor,
-  type GaugePick,
-  type JudgmentKind,
-  type ScoreSummary,
-} from '@be-music/player-engine/ruleset';
-import {
+  countJudgmentTotals,
   playEventFromUICommand,
   reducePlayState,
   ReplayViewCursor,
+  type DisplayedScore,
   type LibraryChart,
   type PlayResult,
   type PlayState,
@@ -224,7 +221,7 @@ export interface PlayEngineContext
   replay: BeMusicReplay | undefined;
   readonly replayWaiters: Array<(replay: BeMusicReplay) => void>;
   replayViewCursor: ReplayViewCursor | undefined;
-  score: ScoreSummary;
+  score: DisplayedScore;
   gaugeState: PlayerGaugeSummary;
   fastCount: number;
   slowCount: number;
@@ -652,6 +649,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
     },
     (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
   );
@@ -892,34 +890,42 @@ function applyEngineFrame(ctx: PlayEngineContext, frame: Readonly<PlayerUIFrameP
   ctx.chartEndGate?.(frame.currentSeconds);
 }
 
+/**
+ * A player's score as the readouts show it, from the engine's summary of them: the 1P player's and a two-player play's
+ * 2P one alike. Under LR2 the POOR counter folds the empty POORs in, matching the real thing (OpenLR2 `ApplyJudgeNote`
+ * increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat): every LR2 read-out — the
+ * POOR row, BP, the per-judge rates, the skin's num 84 / 89 / 114 — goes through this object, so folding here keeps
+ * them all consistent. `summary.poor` itself stays split and goes beside the folded count (`judgedPoor`), so the notes
+ * judged, the combo breaks and BP (`countJudgmentTotals`) come out the same under every ruleset.
+ */
+function displayedScoreOf(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): DisplayedScore {
+  const folded = ctx.resolveEmptyPoorCountsInPoorDisplay();
+  return {
+    // `summary.total` is the engine's authoritative scorable-note count (`scorableNotes.length`, which excludes
+    // Free-Zone channels). The view's own initial `score.total` is computed independently in `prepareChart` from
+    // `notes.filter(isPlayableInputChannel).length`, which DOES include Free-Zone — so on charts that use
+    // channel `17` / `27` as Free-Zone the two diverge by the Free-Zone count. That mismatch makes
+    // `maybeFireFullCombo`'s `combo === score.total` predicate unreachable (combo can only ever climb to
+    // the engine's smaller scorable count) and the FC presentation never fires. Sync `score.total` to the
+    // engine's value here so the view always agrees with the authority on the scorable population.
+    total: summary.total,
+    ...(summary.fullCombo !== undefined ? { fullCombo: summary.fullCombo } : {}),
+    ...(summary.playedNoteCount !== undefined ? { playedNoteCount: summary.playedNoteCount } : {}),
+    perfect: summary.perfect,
+    great: summary.great,
+    good: summary.good,
+    bad: summary.bad,
+    poor: resolveDisplayedPoor(summary, folded),
+    ...(folded ? { judgedPoor: summary.poor } : {}),
+    emptyPoor: summary.emptyPoor,
+    ...(summary.minePoor !== undefined ? { minePoor: summary.minePoor } : {}),
+    exScore: summary.exScore,
+    score: summary.score,
+  };
+}
+
 function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): void {
-  // `summary.total` is the engine's authoritative scorable-note count (`scorableNotes.length`, which excludes
-  // Free-Zone channels). The view's own initial `score.total` is computed independently in `prepareChart` from
-  // `notes.filter(isPlayableInputChannel).length`, which DOES include Free-Zone — so on charts that use
-  // channel `17` / `27` as Free-Zone the two diverge by the Free-Zone count. That mismatch makes
-  // `maybeFireFullCombo`'s `combo === score.total` predicate unreachable (combo can only ever climb to
-  // the engine's smaller scorable count) and the FC presentation never fires. Sync `score.total` to the
-  // engine's value here so the view always agrees with the authority on the scorable population.
-  ctx.score.total = summary.total;
-  if (summary.fullCombo !== undefined) ctx.score.fullCombo = summary.fullCombo;
-  else delete ctx.score.fullCombo;
-  if (summary.playedNoteCount !== undefined) ctx.score.playedNoteCount = summary.playedNoteCount;
-  else delete ctx.score.playedNoteCount;
-  ctx.score.perfect = summary.perfect;
-  ctx.score.great = summary.great;
-  ctx.score.good = summary.good;
-  ctx.score.bad = summary.bad;
-  ctx.score.emptyPoor = summary.emptyPoor;
-  if (summary.minePoor !== undefined) ctx.score.minePoor = summary.minePoor;
-  else delete ctx.score.minePoor;
-  // `this.score` is the DISPLAY copy: under LR2 the POOR counter folds empty POORs in, matching the real thing
-  // (OpenLR2 `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no
-  // separate stat). Every LR2 read-out — the POOR row, BP, the per-judge rates, the skin's num 84 / 89 / 114 —
-  // goes through this object, so folding here keeps them all consistent. `summary.poor` itself stays split, and the
-  // result carries it beside the folded count (`judgedPoor`, `getResultData`) for a record's BP.
-  ctx.score.poor = resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay());
-  ctx.score.exScore = summary.exScore;
-  ctx.score.score = summary.score;
+  ctx.score = displayedScoreOf(ctx, summary);
   ctx.fastCount = summary.fast;
   ctx.slowCount = summary.slow;
   // The play state's gauge and EX score, the graphs' next samples. The graphs run over the scene's own chart length.
@@ -941,9 +947,8 @@ function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSumm
     }
     if (summary.gauge.failedMidPlay === true) ctx.playMoments.failedAtMs ??= ctx.playClock();
   }
-  // `poor` excludes empty POORs, so this counts judged notes only.
-  const judged = summary.perfect + summary.great + summary.good + summary.bad + summary.poor;
-  if (summary.total > 0 && judged >= summary.total) ctx.playMoments.allNotesDoneAtMs ??= ctx.playClock();
+  const { judgedNotes } = countJudgmentTotals(summary);
+  if (summary.total > 0 && judgedNotes >= summary.total) ctx.playMoments.allNotesDoneAtMs ??= ctx.playClock();
   // Note: the per-note `judged` flag is no longer synced here. The renderer's `this.notes` /
   // `this.mineNotes` are references into the same `PreparedPlaybackChartData` instance the engine is
   // judging against (handed in via `engineOptions.preparedChart`), so when the engine sets
@@ -973,20 +978,7 @@ export function applyFinalSummary(ctx: PlayEngineContext, summary: Readonly<Play
 function applySecondPlayerSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): void {
   const second = ctx.secondPlayer;
   if (second === undefined) return;
-  second.score = {
-    ...second.score,
-    total: summary.total,
-    perfect: summary.perfect,
-    great: summary.great,
-    good: summary.good,
-    bad: summary.bad,
-    emptyPoor: summary.emptyPoor,
-    poor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
-    exScore: summary.exScore,
-    score: summary.score,
-    ...(summary.fullCombo !== undefined ? { fullCombo: summary.fullCombo } : {}),
-    ...(summary.playedNoteCount !== undefined ? { playedNoteCount: summary.playedNoteCount } : {}),
-  };
+  second.score = displayedScoreOf(ctx, summary);
   if (summary.gauge !== undefined) second.gauge = { ...summary.gauge };
   second.playState = reducePlayState(second.playState, {
     type: 'frame',

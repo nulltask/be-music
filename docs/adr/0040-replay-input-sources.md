@@ -47,3 +47,10 @@ The owner decided that a player may choose to record their controllers' own name
 - **Why opt-in.** Judging needs only whether two inputs share a source, never which device they came from. A device name is diagnostic: it can tell which controller a play used. It can also identify the player's hardware, and a replay leaves the player's hands (saved files, replay slots, Scoreboard submissions), so only the player turns it on.
 - **Judging is unchanged.** `deviceName` is not part of `inputSourceKey`, and no judge rule reads it. A play records the same `inputs` with or without it, and every ruleset re-judges a replay to the same result whether the name is present or not. A source keeps the name it was first registered with, so swapping a controller in the same slot mid-play does not split one source in two.
 - **Format.** It is an optional field, so the replay stays at revision 0; `parseReplay` validates it when present.
+
+## Amendment: a scratch lane comes up with its last source (2026-12-27)
+
+The decision above left LR2 unchanged: the release of any key of the lane let a scratch LN go. That was not LR2's rule. LR2 reads the two directions of a turntable as one button, which comes up only once neither is held, so turning the turntable back does not end the note.
+
+- **The rule.** Under every ruleset but beatoraja, which keys a scratch LN by its head's source, a release leaves a scratch lane down while another source holds it. The judge core and the simulator share the rule (`keepsScratchLaneDown`). DX Mode and plugout4 document none of their own, so `dx` and `plugout` take LR2's. A key lane still lets go on the release of any key bound to it.
+- **Replays.** The recorded inputs do not change, but a stored replay with such a release can be judged differently. The rulesets stay at development revision `/0`; [Replays](../replay.md) lists the change under "Versioning".

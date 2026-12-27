@@ -4,6 +4,7 @@ import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
   createBeatResolver,
   isLandmineChannel,
+  isPlayableChannel,
   isSampleTriggerChannel,
   mapBMSLongNoteChannelToPlayable,
   parseBPMFrom03Token,
@@ -17,6 +18,7 @@ import {
 } from '@be-music/chart-model';
 import { parseBmson } from '@be-music/chart-parser/core';
 import {
+  LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
   resolveBMSBase,
@@ -192,6 +194,8 @@ function collectBmsonOutputObjects(
   // The document's `free_zone_channels` goes back as it was, with the sounds it plays at its zones' starts.
   const keepsFreeZoneChannels = rootFields?.free_zone_channels !== undefined;
   const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
+  const replacedStops = collectReplacedStops(json, sortedEvents, beatResolver);
+  const stackedNotes = collectStackedNotes(json, sortedEvents, beatResolver, bmsLongNotes);
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
@@ -201,6 +205,7 @@ function collectBmsonOutputObjects(
       else if (channel === 'A0' && !keepsJudgeRankEvents) objects.counts.exRankObjects += 1;
       continue;
     }
+    if (replacedStops.has(event)) continue;
 
     const beat = beatResolver.eventToBeat(event);
     const y = Math.round(beat * resolution);
@@ -215,15 +220,83 @@ function collectBmsonOutputObjects(
     if (isSampleChannel) {
       // The end of a BMS long note (`#LNOBJ` end object, `5x` / `6x` end or continuation) is part of the note that
       // starts it, which carries the length as `l`.
-      if (bmsLongNotes.endEvents.has(event)) {
+      if (bmsLongNotes.endEvents.has(event) || stackedNotes.silent.has(event)) {
         continue;
       }
-      pushBmsonOutputSoundNote(context, objects, event, channel, beat, y);
+      if (stackedNotes.background.has(event)) pushBmsonOutputSoundNote(context, objects, event, '01', beat, y);
+      else if (stackedNotes.endSounds.has(event))
+        pushBmsonOutputSoundNote(context, objects, { ...event, bmson: { ...event.bmson, up: true } }, channel, beat, y);
+      else pushBmsonOutputSoundNote(context, objects, event, channel, beat, y);
     }
 
     pushBmsonOutputTimingEvent(context, objects, event, channel, y);
   }
   return objects;
+}
+
+/**
+ * The STOP objects of a BMS chart that never play, because a later one at the same position replaces them (as
+ * `collectStopChanges` reads them). bmson adds up the stops of one pulse, so they must not be written.
+ */
+function collectReplacedStops(
+  json: BeMusicJSON,
+  sortedEvents: readonly BeMusicEvent[],
+  beatResolver: ReturnType<typeof createBeatResolver>,
+): Set<BeMusicEvent> {
+  const replaced = new Set<BeMusicEvent>();
+  if (json.sourceFormat !== 'bms') return replaced;
+  const lastByBeat = new Map<number, BeMusicEvent>();
+  for (const event of sortedEvents) {
+    if (normalizeChannel(event.channel) !== '09') continue;
+    const beat = beatResolver.eventToBeat(event);
+    const previous = lastByBeat.get(beat);
+    if (previous !== undefined) replaced.add(previous);
+    lastByBeat.set(beat, event);
+  }
+  return replaced;
+}
+
+/**
+ * The objects of a BMS or LRX chart that share a lane and time with the note played there. bmson plays the first sound
+ * channel's note with the sounds of the others, so they must not stay on the lane: a tap at the start of a long note only
+ * sounds (`shadowedNotes`), and an object a later line replaces, with a note or an `#LNOBJ` end, does not play at all. The
+ * object on a `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end is that long note's end sound, which bmson marks with `up`.
+ */
+function collectStackedNotes(
+  json: BeMusicJSON,
+  sortedEvents: readonly BeMusicEvent[],
+  beatResolver: ReturnType<typeof createBeatResolver>,
+  { endEvents }: BMSLongNotesForBmsonOutput,
+): Record<'background' | 'endSounds' | 'silent', ReadonlySet<BeMusicEvent>> {
+  const background = new Set<BeMusicEvent>();
+  const endSounds = new Set<BeMusicEvent>();
+  const silent = new Set<BeMusicEvent>();
+  if (json.sourceFormat === 'bmson') return { background, endSounds, silent };
+  const stacks = new Map<string, BeMusicEvent[]>();
+  for (const event of sortedEvents) {
+    const channel = normalizeChannel(event.channel);
+    const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
+    if (!isPlayableChannel(lane)) continue;
+    const place = `${lane}:${beatResolver.eventToBeat(event)}`;
+    const stack = stacks.get(place);
+    if (stack === undefined) stacks.set(place, [event]);
+    else stack.push(event);
+  }
+  const stacked = [...stacks.values()].filter((stack) => stack.length > 1);
+  if (stacked.length === 0) return { background, endSounds, silent };
+  const { notes, shadowedNotes } = resolveChart(json);
+  for (const { endSoundEvent } of notes) if (endSoundEvent !== undefined) endSounds.add(endSoundEvent);
+  const played = new Set(notes.map(({ event }) => event));
+  const sounded = new Set(shadowedNotes.map(({ event }) => event));
+  for (const stack of stacked) {
+    if (!stack.some((event) => played.has(event) || endEvents.has(event))) continue;
+    for (const event of stack) {
+      if (endEvents.has(event)) continue;
+      if (sounded.has(event)) background.add(event);
+      else if (!played.has(event) && !endSounds.has(event)) silent.add(event);
+    }
+  }
+  return { background, endSounds, silent };
 }
 
 /** Add a mine to the `mine_channels` entry of its sample; a mine off every lane is dropped. */
@@ -298,11 +371,12 @@ function pushBmsonOutputSoundNote(
   const fileName = json.resources.wav[key] ?? key;
   const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
   const x = channel === '01' ? 0 : (xMap.get(lane) ?? 0);
-  const sourceLength = event.bmson?.l;
+  const isLRXSource = json.sourceFormat === 'lrx';
+  const sourceLength = isLRXSource ? (isPlayableChannel(channel) ? event.lrx?.length : undefined) : event.bmson?.l;
   const longNoteEndBeat =
     bmsLongNotes.startToEndBeat.get(event) ??
     (typeof sourceLength === 'number' && Number.isFinite(sourceLength) && sourceLength > 0
-      ? beat + sourceLength / sourceResolution
+      ? beat + sourceLength / (isLRXSource ? LRX_TICKS_PER_BEAT : sourceResolution)
       : undefined);
   // Round both absolute endpoints, just as the separate `up` event is rounded. Scaling l alone can put the
   // tail one pulse away from its release keysound when the requested ratio is not an integer.
@@ -664,20 +738,16 @@ function createBmsonInfoForOutput(
     });
   }
 
-  if (typeof info.backImage === 'string') {
-    output.back_image = info.backImage;
-  }
-  if (typeof info.eyecatchImage === 'string') {
-    output.eyecatch_image = info.eyecatchImage;
-  }
-  if (typeof info.titleImage === 'string') {
-    output.title_image = info.titleImage;
-  }
-  if (typeof info.bannerImage === 'string') {
-    output.banner_image = info.bannerImage;
-  }
-  if (typeof info.previewMusic === 'string') {
-    output.preview_music = info.previewMusic;
+  // Another format's chart has these in `metadata` and `#PREVIEW` only; an empty header there names no file.
+  const files = {
+    back_image: info.backImage ?? (json.metadata.backBMP || undefined),
+    eyecatch_image: info.eyecatchImage ?? (json.metadata.stageFile || undefined),
+    title_image: info.titleImage ?? (json.metadata.titleImage || undefined),
+    banner_image: info.bannerImage ?? (json.metadata.banner || undefined),
+    preview_music: info.previewMusic ?? (json.bms.preview || undefined),
+  };
+  for (const [field, name] of Object.entries(files)) {
+    if (typeof name === 'string') output[field] = name;
   }
 
   return output;
@@ -829,9 +899,9 @@ function createBmsonBGAForOutput(
   if (fromBMS) {
     header.push(...fromBMS.header);
     const byPulse = (left: { y: number }, right: { y: number }) => left.y - right.y;
-    events.push(...fromBMS.events);
-    layerEvents.push(...fromBMS.layerEvents);
-    poorEvents.push(...fromBMS.poorEvents);
+    for (const event of fromBMS.events) events.push(event);
+    for (const event of fromBMS.layerEvents) layerEvents.push(event);
+    for (const event of fromBMS.poorEvents) poorEvents.push(event);
     events.sort(byPulse);
     layerEvents.sort(byPulse);
     poorEvents.sort(byPulse);
@@ -879,12 +949,30 @@ function normalizeBmsonSubartistsForOutput(value: string[] | undefined): string[
 
 function resolveBmsonLinesForOutput(json: BeMusicJSON, resolution: number): number[] {
   if (json.bmson.barlinesSuppressed === true) return [];
-  if (json.preservation.bmson.lines.length > 0) {
-    return normalizeBmsonLines(
-      rescaleBmsonLines(json.preservation.bmson.lines, resolveBmsonSourceResolution(json), resolution),
-    );
+  const sourceResolution = resolveBmsonSourceResolution(json);
+  const { lines } = json.preservation.bmson;
+  if (lines.length > 0 && doBmsonLinesMatchMeasures(lines, sourceResolution, json.measures)) {
+    return normalizeBmsonLines(rescaleBmsonLines(lines, sourceResolution, resolution));
   }
   return createDefaultBmsonLines(json, resolution);
+}
+
+/** Whether preserved bar lines still give the chart's measure lengths, which an edit may have changed since. */
+function doBmsonLinesMatchMeasures(
+  lines: number[],
+  sourceResolution: number,
+  measures: BeMusicJSON['measures'],
+): boolean {
+  const sorted = normalizeBmsonLines(lines);
+  const ticksPerMeasure = Math.max(1, Math.floor(sourceResolution * 4));
+  const lengths = new Map(measures.map((measure) => [measure.index, measure.length]));
+  const last = Math.max(sorted.length - 2, ...lengths.keys());
+  for (let index = 0; index <= last; index += 1) {
+    // Past the last line every measure is a 4/4 one, which the parser leaves out of `measures`.
+    const ticks = index + 1 < sorted.length ? sorted[index + 1]! - sorted[index]! : ticksPerMeasure;
+    if (Math.abs(ticks / ticksPerMeasure - (lengths.get(index) ?? 1)) > 1e-9) return false;
+  }
+  return true;
 }
 
 /** Preserved barlines use the normalized source resolution (240 when absent), just like notes and BGA cues. */
@@ -1041,6 +1129,8 @@ function laneExtensionChannelToPlayableChannel(channel: string): string | undefi
 /** BMS mines explode with `#WAV00`; their object value is the damage. */
 export const BMS_MINE_SAMPLE_KEY = '00';
 export const BMSON_LONG_NOTE_TYPES: ReadonlySet<number> = new Set([1, 2, 3, 4]);
+/** plugout judges an LRX long note's end as a note of its own: a CN, in `#LNMODE` as in bmson `ln_type`. */
+export const LRX_LONG_NOTE_TYPE = 2;
 
 interface BMSLongNotesForBmsonOutput {
   /** Start event → beat of its end. */
@@ -1078,12 +1168,15 @@ function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent,
 }
 
 /**
- * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN.
+ * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN. The long notes of an LRX chart are CN.
  */
 function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
   const authored = json.bmson.info.lnType;
   if (typeof authored === 'number' && BMSON_LONG_NOTE_TYPES.has(authored)) {
     return authored;
+  }
+  if (json.sourceFormat === 'lrx' && json.events.some((event) => (event.lrx?.length ?? 0) > 0)) {
+    return LRX_LONG_NOTE_TYPE;
   }
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
   const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;

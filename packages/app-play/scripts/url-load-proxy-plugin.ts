@@ -29,6 +29,9 @@ export async function answerURLLoadProxyRequest(
   res: ServerResponse,
   fetcher: (input: URL, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<void> {
+  // As the deployed proxy: what another site sends runs no script on the player's origin.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.statusCode = 405;
     res.setHeader('Allow', 'GET, HEAD');

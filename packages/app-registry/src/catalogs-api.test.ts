@@ -12,7 +12,7 @@ import { outboxBackoffMs, processOutbox } from './catalogs/outbox.ts';
 import { releaseManifestKey } from './releases/manifest-path.ts';
 import type { Env } from './env.ts';
 import { DEFAULT_TERMS_VERSION } from './drafts/rights.ts';
-import { collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
+import { CATALOG_SNAPSHOT_GRACE_MS, collectGarbage, PREPARATION_GRACE_MS } from './gc/collect.ts';
 import { sweepAndDispatch } from './jobs/dispatch.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
@@ -569,6 +569,31 @@ describe('garbage collection', () => {
     expect(new Set(left.objects.map((object) => object.key.split('/')[4])).size).toBe(1);
     // The published Release's Bemuse export is served, so it stays.
     expect((await registry.request(`/releases/${release.id}/bemuse/bemuse-song.json`)).status).toBe(200);
+  });
+
+  test('keeps an old catalog snapshot for the grace after its generation was replaced', async () => {
+    await published('gc-grace', titled('Grace'));
+    const { id } = await json(await registry.request('/v0/me/artist', { as: 'gc-grace' }));
+    const target = { kind: 'artist' as const, id };
+    const first = (await json(await registry.request(`/v0/catalogs/artist/${id}`))).revision as number;
+    const stored = async (generation: number) =>
+      (await env.ARTIFACTS!.head(catalogSnapshotKey(target, generation))) !== null;
+    expect(await stored(first)).toBe(true);
+    // The snapshot was uploaded two hours ago and its generation replaced a minute ago: a reader may be mid-walk.
+    const now = Date.now() + 2 * CATALOG_SNAPSHOT_GRACE_MS;
+    await advanceCatalogs({ env, now: () => now - 60_000 }, [target]);
+    await collectGarbage({ env, now: () => now });
+    expect(await stored(first)).toBe(true);
+
+    // Once its successor's own snapshot is past the grace, it goes, however recently the catalog changed again.
+    await env.ARTIFACTS!.put(catalogSnapshotKey(target, first + 1), '{}');
+    await advanceCatalogs({ env, now: () => now - 60_000 }, [target]);
+    await collectGarbage({ env, now: () => now });
+    expect([await stored(first), await stored(first + 1)]).toEqual([false, true]);
+
+    // A quiet catalog leaves only its current generation.
+    await collectGarbage({ env, now: () => now + CATALOG_SNAPSHOT_GRACE_MS });
+    expect(await stored(first + 1)).toBe(false);
   });
 
   test('waits longer between outbox attempts', () => {

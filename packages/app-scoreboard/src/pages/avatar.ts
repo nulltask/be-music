@@ -2,19 +2,11 @@ import { eq } from 'drizzle-orm';
 import { generatedAvatarSVG } from '../avatars.ts';
 import { openDatabase } from '../db/client.ts';
 import { profile } from '../db/schema.ts';
-import { resolveFormerHandle } from '../profiles.ts';
+import { redirectFormerHandle } from './former-handle.ts';
 import type { PageContext } from './page.ts';
 
 /** Icons change rarely and their URLs carry a version, so caches keep them a day. */
 const AVATAR_CACHE = 'public, max-age=86400';
-
-/** The same URL with the player's former handle replaced by the current one (query kept). */
-export function movedTo(requestURL: string, former: string, current: string): string {
-  const url = new URL(requestURL);
-  const from = `/players/${encodeURIComponent(former)}`;
-  const to = `/players/${encodeURIComponent(current)}`;
-  return `${url.pathname.replace(from, to)}${url.search}`;
-}
 
 /** A player's icon: the uploaded image from R2, or the one generated from the account. */
 export async function avatarImage(c: PageContext<'/players/:handle/avatar'>) {
@@ -24,11 +16,7 @@ export async function avatarImage(c: PageContext<'/players/:handle/avatar'>) {
     where: eq(profile.handle, handle.toLowerCase()),
     columns: { userId: true, avatarKey: true },
   });
-  if (found === undefined) {
-    const current = await resolveFormerHandle(db, handle);
-    if (current !== undefined) return c.redirect(movedTo(c.req.url, handle, current), 301);
-    return c.body('Not Found', 404);
-  }
+  if (found === undefined) return (await redirectFormerHandle(c, handle)) ?? c.body('Not Found', 404);
   if (found.avatarKey?.startsWith('https://')) {
     c.header('cache-control', 'public, max-age=300');
     return c.redirect(found.avatarKey, 302);

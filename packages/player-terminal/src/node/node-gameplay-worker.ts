@@ -456,6 +456,7 @@ function serializeUIRuntimeInit(context: CreatePlayerUIRuntimeContext): NodeGame
     tuiVisibleNotesLimit: context.tuiVisibleNotesLimit,
     tuiNoteHeight: context.tuiNoteHeight,
     judgeWindowMs: context.judgeWindowMs,
+    judgeRuleset: initData.playOptions.judgeRuleset ?? 'lr2',
     highSpeed: context.highSpeed,
     imageResizeAlgorithm: context.imageResizeAlgorithm,
     showLaneChannels: context.showLaneChannels,

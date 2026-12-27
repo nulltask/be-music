@@ -281,7 +281,6 @@ export function RankingList(
   props: {
     entries: RankingEntry[];
     infos: Map<string, PlayInfo>;
-    noteCount: number;
     highlight?: string;
     everyPlay?: boolean;
     empty?: string;
@@ -320,7 +319,7 @@ export function RankingList(
             props.everyPlay ? null : wideOnly(html`${t.count.plays(entry.playCount)}`),
             When({ at: entry.achievedAt }),
           ],
-          end: Score({ exScore: entry.exScore, noteCount: props.noteCount }, messages),
+          end: Score({ exScore: entry.exScore, noteCount: entry.noteCount }, messages),
         },
         messages,
       ),
@@ -491,10 +490,13 @@ export function ChartsetChartsList(props: { charts: ChartsetChart[] }, messages:
             html`<span class="tabular-nums">${t.count.notes(entry.noteCount)}</span>`,
             pack !== undefined ? html`<span title=${pack.meaning ?? nothing}>${pack.label}</span>` : null,
           ],
-          end: html`<div class="text-end tabular-nums">
-            <div class="font-semibold">${entry.players}</div>
-            <div class="text-muted-foreground text-xs">${t.chartset.players(entry.players)}</div>
-          </div>`,
+          end:
+            entry.players === null
+              ? null
+              : html`<div class="text-end tabular-nums">
+                  <div class="font-semibold">${entry.players}</div>
+                  <div class="text-muted-foreground text-xs">${t.chartset.players(entry.players)}</div>
+                </div>`,
         },
         messages,
       );

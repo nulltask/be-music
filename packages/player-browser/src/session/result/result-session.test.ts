@@ -606,6 +606,16 @@ describe('ResultSession: keys held as it leaves', () => {
     session.frame(1500 + QUICK_RETRY_HOLD_MS + 100);
     expect(on.retry).toHaveBeenCalledTimes(1);
   });
+
+  it.each([['s', 'z'], ['Escape']])('moves on without a retry when the window loses focus with %s held', (...held) => {
+    const fadeOutMs = QUICK_RETRY_HOLD_MS + 100;
+    const { session, on } = createSession({ run: 'single', timing: { fadeOutMs, skipsResultSteps: true } });
+    session.enter(0);
+    held.forEach((code, index) => session.handleKey(key(code, 1500 + index)));
+    session.releaseKeys();
+    session.frame(1600 + fadeOutMs);
+    expect(on.retry).not.toHaveBeenCalled();
+  });
 });
 
 describe('ResultSession: retry on the same arrangement and the gauge graph', () => {

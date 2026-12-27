@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate';
+import { unzipEntries } from '@be-music/shared-utils/zip';
 import { zipModifiedTimes } from '../src/drafts/modified-time.ts';
 
 /** Each file's path, bytes and the `ModifiedAt` time its entry records, if any. */
@@ -7,12 +7,10 @@ export type UnpackedZIP = { files: [string, Blob, string | undefined][] } | { er
 async function unpack(file: File): Promise<UnpackedZIP> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const entries = unzipSync(bytes, {
-      filter: (entry) => !entry.name.endsWith('/') && !entry.name.startsWith('__MACOSX/'),
-    });
+    const entries = unzipEntries(bytes, ({ name }) => !name.endsWith('/') && !name.startsWith('__MACOSX/'));
     const times = zipModifiedTimes(bytes);
     return {
-      files: Object.entries(entries).map(([path, entry]) => [path, new Blob([entry]), times.get(path)]),
+      files: entries.map(({ name, rawName, bytes: file }) => [name, new Blob([file]), times.get(rawName)]),
     };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };

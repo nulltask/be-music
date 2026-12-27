@@ -6,6 +6,7 @@ import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from
 import type { CourseView } from '../course-view/course-view.ts';
 import type { LibraryChart } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
+import type { DisplayedScore } from '../play-state/judgment-totals.ts';
 import type { EarlyLateCount, PlayState } from '../play-state/state.ts';
 import type {
   GaugeHistorySample,
@@ -180,8 +181,8 @@ export function resolveResultPresentation(run: PlayRunKind): ResultPresentation 
 export interface PlayResultFacts {
   practice?: boolean;
   chart: LibraryChart;
-  /** The final judgment counts and scores (the engine's final summary). */
-  score: ScoreSummary;
+  /** The final judgment counts and scores as the readouts show them; a `judgedPoor` goes to the result's own. */
+  score: DisplayedScore;
   /** Chart time the play ended at, in seconds: the graphs' last sample and the play time. */
   seconds: number;
   /** The play time when it differs from `seconds` (a play at another tempo). */
@@ -229,8 +230,10 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
       ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(facts.replay, ruleset))
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
+  const { judgedPoor, ...score } = facts.score;
   return {
-    score: { ...facts.score },
+    score,
+    ...(judgedPoor !== undefined ? { judgedPoor } : {}),
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
     gauge: state.gauge,

@@ -6,7 +6,7 @@ import { LISTED_RELEASE } from '../catalogs/build.ts';
 import type { AppContext } from '../context.ts';
 import type { PublisherKind } from '../db/schema.ts';
 import { notFound, Problem } from '../http/problem.ts';
-import { containsPattern, DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
+import { DEFAULT_PAGE_SIZE } from '../publishers/publishers.ts';
 import { releaseManifestURL, type ReleaseView } from '../releases/publish.ts';
 import { trackSearchText } from '../releases/stamp.ts';
 import { releaseArchives } from '../releases/read.ts';
@@ -172,8 +172,11 @@ export async function browseArtists(
   const conditions = [`p.kind in ('artist', 'team')`, `p.status = 'active'`];
   const params: string[] = [];
   if (q) {
-    conditions.push(`((p.slug <> p.id and p.slug like ? escape '\\') or p.display_name like ? escape '\\')`);
-    params.push(containsPattern(q), containsPattern(q));
+    // As `searchConditions`: `instr`, since D1 refuses a LIKE pattern over 50 bytes.
+    conditions.push(
+      `((p.slug <> p.id and instr(lower(p.slug), lower(?)) > 0) or instr(lower(p.display_name), lower(?)) > 0)`,
+    );
+    params.push(q, q);
   }
   if (cursor !== undefined) {
     conditions.push('p.id < ?');

@@ -418,4 +418,13 @@ describe('the decide screen’s lane keys and START + SELECT', () => {
     expect(session.handleKey(key('KeyW', { timeStamp: 20 }))).toBe(true);
     expect(on.cancel).toHaveBeenCalledTimes(1);
   });
+
+  it('does not back out on SELECT alone once START was let go as the window lost focus', () => {
+    const { session, on } = createSession();
+    session.enter(0);
+    session.handleKey(key('KeyQ', { timeStamp: 10 }));
+    session.releaseKeys();
+    expect(session.handleKey(key('KeyW', { timeStamp: 20 }))).toBe(false);
+    expect(on.cancel).not.toHaveBeenCalled();
+  });
 });

@@ -221,7 +221,7 @@ beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答える�
 
 - score の表（`resolveBeatorajaScoreNumber`）：score とその rate、combo、判定数とその割合、early / late の内訳、gauge、chart の TOTAL。
 - 比較の表（`comparison.ts`）：自己ベスト（150、152、170、172、183 / 184）、ターゲット（108、121-123、128、135 / 136、151、153、157 / 158、271）、次のランクまでの点数（154）と、op 320-327、335 / 1335、352-354、グラフの type 110-115。play 中の自己ベストとターゲットは、それまでに判定した note の割合で数えます。ターゲットに ghost があれば、ghost の値を使います。
-- chart の number（BPM、`#PLAYLEVEL`、note の種類、密度、長さ）、プレイオプション（10、12、310-313）、時計、frame rate、音量。
+- chart の number（BPM、`#PLAYLEVEL`、`#TOTAL`、note の種類、密度、長さ）、プレイオプション（10、12、310-313）、時計、frame rate、音量。`#PLAYLEVEL` を数として読めない chart は、どの画面でもレベル 0 です。
 
 画面が値を持たない id の number は、beatoraja の `Integer.MIN_VALUE` と同じく隠れます。0 とは読みません。
 
@@ -332,7 +332,7 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 - rate は beatoraja の `ScoreDataProperty` のとおりです。play 中の 102 / 103 はそれまでに判定した note に対する EX score、115 / 116 は全 note に対する EX score です。result はどちらも全 note に対して読みます。いずれも 1/100 % 未満を切り捨てます。
 - play では、空 POOR を含む最初の判定まで score がありません。beatoraja の `BMSPlayer.update` は、判定があったときだけ `ScoreDataProperty` に score を渡すためです。それまでは、EX score（71、101、171）、その rate（102、103、115、116、155、156）、判定数の割合（80-89）は何も描かず、72 は 0、score のグラフ（110、111）は空で、ランクの op はどれも点きません。
 - 判定のグラフ（`judgegraph[]` の type 1 と 2）は、判定がノートを消費したときに、そのノートを判定の欄に移します。空POOR はノートを消費しないので、グラフは変わりません。シークの後に作り直すグラフでも同じです。beatoraja の `SkinNoteDistributionGraph` は各ノートの状態を読み、`JudgeManager.updateMicro` は `JudgeProperty.judgeVanish` が true の判定でだけノートの状態を変えます。
-- number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
+- number 420 は engine の `emptyPoor`（beatoraja の MISS）を読み、426 は POOR + MISS、427 は BAD + POOR + MISS を読みます。LR2 の表示上の POOR に空 POOR が含まれる結果では `judgedPoor` を使います。LR2 が POOR に数える地雷は、426 と 427 には含まれますが、ノーツの判定ではないので、コンボ切れ（425）と判定済みのノーツ数には含めません。engine は空 POOR のずれを判定と一緒に渡すだけで、判定数の内訳には入れません。そのため、空 POOR はすべて early（421）として数え、421 + 422 は 420 のままです。
 - beatoraja と同じく、late でない判定はすべて early として数えます（410-419 など）。ずれが 0 ms の判定と、オートプレイのノートも early です。LR2 の FAST と SLOW は、これらを数えません。見逃したノートは late で、charge note の終端も同じです。
 - コースの結果は、各ステージの early と late を合計します。内訳のないステージが 1 つでもあれば、これらの number は出さず、423 / 424 は全体の FAST と SLOW を読みます。
 - コースの結果は、コース名（10・12）の下に、最後に遊んだステージの曲を表示します。サブタイトル・ジャンル・アーティスト（11、13-16）、レベル、難易度、BPM、種類ごとのノーツ数、画像がその曲のものです。beatoraja の `CourseResult` が、そのステージの残した曲のデータを読むためです。ノーツ数（74・106）はコース全体の数です。LR2 スキンと Be-Music Skin は、サブタイトルに到達したステージ数を、曲の情報に最初のステージのものを表示します。
@@ -402,7 +402,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 `BeatorajaPlaySkinView` は、beatoraja の `Skin` と各オブジェクトのとおりにスキンを描きます。
 
 - **順序**：`destination[]` の要素をスキンの順に描きます。`judge`・`note`・`bga` は、その id の位置に描きます。`judge` は判定の文字とコンボの数字を表し、`bga` が複数あるスキンではそれぞれに BGA を表示します。
-- **表示の条件**：timer が動いていて、条件が成り立つ間だけ表示します。条件は `draw` で、`draw` がなければ op です。beatoraja が両方を調べることはありません。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
+- **表示の条件**：timer が動いていて、条件が成り立つ間だけ表示します。条件は op と `draw` の両方です（`JSONSkinLoader.setDestination` は op の条件に `draw` を加えます）。0.8.9 より前は、`draw` があれば op を調べませんでした。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
 - **位置**：`stretch`、`center`、`angle`、`acc` と、列挙した offset に従います。幅か高さが負なら画像を反転し、バーと分布のグラフは逆向きに伸ばします。
 - **Offset**：play のスキンには、スキン自身の offset のほかに、プレイヤーが設定できるものが 4 つあります（`normalizeBeatorajaSkinCustomOffsets`）。「All offset(%)」（10）はスキン全体を左下を基準に移動・拡大し、「Notes offset」（30）、「Judge offset」（32）、「Judge Detail offset」（33）は、それを列挙した要素に働きます。スキンが宣言した offset は、どの画面でも働きます。
 - **ノート**：高さは `note.size` かレーンの画像の高さで、画像の timer と cycle でコマを進め、拍に合わせて大きくなります（`note.expansionrate`）。hell charge note は、gauge への働きに応じた本体を表示します。`note.dst2` があれば、見逃したノートは判定ラインの下へ落ちます。

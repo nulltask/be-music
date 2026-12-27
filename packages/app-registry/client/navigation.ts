@@ -1,3 +1,4 @@
+import { percentDecoded } from '@be-music/service-web-theme/client';
 import htmx from 'htmx.org';
 import { followsInPlace, isPage, languageOf, navigationPath, sameHeadAssets } from './navigation-path.ts';
 
@@ -68,7 +69,7 @@ export function mountNavigation(hooks: NavigationHooks): void {
     }
     if (current !== controller) return;
     current = undefined;
-    const anchor = hash === '' ? null : document.getElementById(decodeURIComponent(hash.slice(1)));
+    const anchor = document.getElementById(percentDecoded(hash.slice(1)) ?? '');
     if (anchor) anchor.scrollIntoView({ block: 'start' });
     else window.scrollTo(0, 0);
     // Focus lands at the top of the new page, as on a page load, and screen readers hear its content.

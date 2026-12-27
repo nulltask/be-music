@@ -461,7 +461,7 @@ export class DropTarget {
         // shows progress too. Take the select scene off the stage up-front so its rendering / BGM stays paused while we
         // read + parse — the user shouldn't see the song list flicker mid-load.
         showLoadingOverlay(this.elements);
-        await this.leaveSelect();
+        const leftSelect = await this.leaveSelect();
         try {
           // Route through the same post-enumeration pipeline as drag-drop so the picker's selection produces a theme +
           // songs split (handy when a user hand-picks a folder whose root carries both an LR2 theme and a BMS pack),
@@ -470,6 +470,8 @@ export class DropTarget {
         } finally {
           hideLoadingOverlay(this.elements);
           this.recordLoad();
+          // Files with nothing to import, or a load that failed, leave the select screen to be put back here.
+          if (leftSelect) await this.options.resumeSelect();
         }
       })();
     };

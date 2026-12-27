@@ -4,8 +4,13 @@
  * {@link applyPlayEvent}, which reduces it with `reducePlayState` and glides the note scroll to a new drawn hi-speed.
  */
 
-import { reducePlayState, type HiSpeedTransition, type PlayEvent, type PlayState } from '@be-music/player-scene-model';
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
+import {
+  reducePlayState,
+  type DisplayedScore,
+  type HiSpeedTransition,
+  type PlayEvent,
+  type PlayState,
+} from '@be-music/player-scene-model';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 
 /**
@@ -13,7 +18,7 @@ import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
  * state (gauge, EX score, combos, judgments) beside the 1P player's. The view settings stay on the 1P play state.
  */
 export interface SecondPlayerState {
-  score: ScoreSummary;
+  score: DisplayedScore;
   playState: PlayState;
   /** The engine's gauge for the 2P player as of its last frame: its clear border and type. */
   gauge?: PlayerGaugeSummary;

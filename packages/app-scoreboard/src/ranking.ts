@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, gt, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, ne, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from './avatars.ts';
 import type { Database } from './db/client.ts';
-import { bestScore, profile, score, user } from './db/schema.ts';
+import { bestScore, profile, score, scoreResult, user } from './db/schema.ts';
 import { rivalIdsOf } from './rivals.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from './play-info.ts';
 
@@ -28,6 +28,8 @@ export interface RankingEntry {
   avatarUrl: string;
   exScore: number;
   exScoreId: string;
+  /** The judgments of the play that set the best EX score under the ruleset, the DJ LEVEL's scale. */
+  noteCount: number;
   clearLamp: number;
   missCount: number;
   playCount: number;
@@ -70,6 +72,7 @@ export async function loadRanking(
       avatarKey: profile.avatarKey,
       exScore: bestScore.bestEx,
       exScoreId: bestScore.bestExScoreId,
+      noteCount: scoreResult.noteCount,
       clearLamp: bestScore.bestLamp,
       missCount: bestScore.minMiss,
       playCount: bestScore.playCount,
@@ -79,6 +82,10 @@ export async function loadRanking(
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
     .innerJoin(profile, eq(profile.userId, bestScore.userId))
+    .innerJoin(
+      scoreResult,
+      and(eq(scoreResult.scoreId, bestScore.bestExScoreId), eq(scoreResult.ruleset, bestScore.ruleset)),
+    )
     .leftJoin(score, eq(score.id, bestScore.bestExScoreId))
     .where(and(...conditions))
     .orderBy(desc(bestScore.bestEx), asc(bestScore.bestExAt), asc(profile.handle))
@@ -98,7 +105,7 @@ export async function loadRanking(
           ? // The first page starts with the best score: nobody is above it.
             page.offset === 0
             ? 1
-            : await rankOfExScore(db, filter, row.exScore)
+            : await rankOfExScore(db, filter, row.exScore, undefined)
           : page.offset + index + 1;
     previous = { exScore: row.exScore, rank };
     const { avatarKey, info, ...rest } = row;
@@ -116,13 +123,28 @@ export async function loadRanking(
   return infos === undefined ? { entries, players } : { entries, players, infos };
 }
 
-/** Competition rank of a best EX score: one more than the number of players strictly above it. */
-export async function rankOfExScore(db: Database, filter: RankingFilter, exScore: number): Promise<number> {
+/**
+ * Competition rank of a best EX score: one more than the number of players strictly above it. `playerId` names the
+ * player the score is of, who is never above themselves, even when a better play of theirs was stored since; undefined
+ * for a best score of the ranking itself.
+ */
+export async function rankOfExScore(
+  db: Database,
+  filter: RankingFilter,
+  exScore: number,
+  playerId: string | undefined,
+): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
     .from(bestScore)
     .innerJoin(user, eq(user.id, bestScore.userId))
-    .where(and(...filterConditions(db, filter), gt(bestScore.bestEx, exScore)));
+    .where(
+      and(
+        ...filterConditions(db, filter),
+        gt(bestScore.bestEx, exScore),
+        playerId === undefined ? undefined : ne(bestScore.userId, playerId),
+      ),
+    );
   return (above ?? 0) + 1;
 }
 
@@ -159,7 +181,7 @@ export async function loadMyRank(
     playedHereOnly: false,
   };
   return {
-    rank: await rankOfExScore(db, filter, mine.bestEx),
+    rank: await rankOfExScore(db, filter, mine.bestEx, query.userId),
     players: await countPlayers(db, filter),
     exScore: mine.bestEx,
     exScoreId: mine.bestExScoreId,

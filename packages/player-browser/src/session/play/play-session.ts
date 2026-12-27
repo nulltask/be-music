@@ -62,7 +62,7 @@ import type { PlayfieldLongNoteLook, PlayViewTiming } from '../../view/types.ts'
 import { prepareChart } from './play-chart.ts';
 import { prepareGhost } from './ghost/prepare-ghost.ts';
 import { toPlayOptionMismatch } from './play-option-mismatch.ts';
-import { beginExitSequence, getResultData } from './play-ending.ts';
+import { beginExitSequence, cancelPendingHandOver, getResultData } from './play-ending.ts';
 import { finishPlayOnExit, interruptSharedEngine, launchSharedEngine, stopSharedEngine } from './play-engine.ts';
 import { chartSecondsFromFrame } from './play-clock.ts';
 import { seekPlay, setPlayAutoPlay } from './play-seek.ts';
@@ -349,6 +349,9 @@ export class PlaySession extends PlaySessionState {
     // as the pause-aware reads further below.
     const now = this.playClock();
     this.sceneStartTime = now;
+    // The gesture that starts a prepared play may be the first since its context was opened, and a host that takes the
+    // key for itself keeps it from the context's own listeners (`startContextOnActivation`).
+    void this.audioContext?.resume?.().catch(() => undefined);
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
     // of the built-in fallback frame still has room to land before notes begin.
@@ -710,14 +713,7 @@ export class PlaySession extends PlaySessionState {
    * recording, the engine, and the audio graph (after its tail with `preserveAudioTail`). The textures stay.
    */
   private stopPlay(options: PlayDisposeOptions): void {
-    if (this.exitFadeOutHandle !== undefined) {
-      window.clearTimeout(this.exitFadeOutHandle);
-      this.exitFadeOutHandle = undefined;
-    }
-    if (this.exitCloseHandle !== undefined) {
-      window.clearTimeout(this.exitCloseHandle);
-      this.exitCloseHandle = undefined;
-    }
+    cancelPendingHandOver(this);
     for (const timeout of this.sceneStageTimeouts) {
       window.clearTimeout(timeout);
     }

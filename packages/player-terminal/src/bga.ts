@@ -879,9 +879,9 @@ export async function createBgaANSIRenderer(
     poorFallbackKey,
     poorFallbackUntilSeconds,
     playbackEndSeconds: Math.max(
-      resolveTimelinePlaybackEndSeconds(baseTimeline, baseSourceFramesByKey),
-      resolveTimelinePlaybackEndSeconds(layerTimeline, layerSourceFramesByKey),
-      resolveTimelinePlaybackEndSeconds(layer2Timeline, layer2SourceFramesByKey),
+      resolveTimelinePlaybackEndSeconds(baseTimeline),
+      resolveTimelinePlaybackEndSeconds(layerTimeline),
+      resolveTimelinePlaybackEndSeconds(layer2Timeline),
     ),
     // BGA cues on the LR2 reversal tick still fire (ops 4/6/7 precede the negative BPM's op 8); later ones never do.
     cueFreezeSeconds: resolved.reversal?.seconds,

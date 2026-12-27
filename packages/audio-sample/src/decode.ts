@@ -109,7 +109,8 @@ export function resampleLinear(
   outputRate: number,
   signal?: AbortSignal,
 ): Float32Array {
-  if (inputRate === outputRate) {
+  // A sound without a single frame has nothing to interpolate between: it stays empty at any rate.
+  if (inputRate === outputRate || input.length === 0) {
     return input;
   }
 
@@ -174,7 +175,7 @@ function decodeWAV(buffer: Uint8Array, signal?: AbortSignal): DecodedAudio {
 
     if (id === 'fmt ') {
       format = {
-        audioFormat: view.getUint16(bodyOffset, true),
+        audioFormat: readWAVFormatCode(view, bodyOffset, size),
         channels: view.getUint16(bodyOffset + 2, true),
         sampleRate: view.getUint32(bodyOffset + 4, true),
         blockAlign: view.getUint16(bodyOffset + 12, true),
@@ -184,7 +185,8 @@ function decodeWAV(buffer: Uint8Array, signal?: AbortSignal): DecodedAudio {
 
     if (id === 'data') {
       pcmOffset = bodyOffset;
-      pcmSize = size;
+      // A file cut short, or written to a pipe with a size of 0xFFFFFFFF, declares more than it holds: play what is there.
+      pcmSize = Math.min(size, view.byteLength - bodyOffset);
     }
 
     offset = bodyOffset + size + (size % 2);
@@ -213,6 +215,20 @@ function decodeWAV(buffer: Uint8Array, signal?: AbortSignal): DecodedAudio {
     left: channelBuffers[0],
     right: channelBuffers[1],
   };
+}
+
+const WAVE_FORMAT_EXTENSIBLE = 0xfffe;
+/** What follows the format code in a `SubFormat` GUID that stands for one: `0000xxxx-0000-0010-8000-00aa00389b71`. */
+const WAVE_SUB_FORMAT_SUFFIX = [0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71] as const;
+
+/** The format code of a `fmt ` chunk; a `WAVE_FORMAT_EXTENSIBLE` chunk names its own in `SubFormat`. */
+function readWAVFormatCode(view: DataView, bodyOffset: number, size: number): number {
+  const code = view.getUint16(bodyOffset, true);
+  if (code !== WAVE_FORMAT_EXTENSIBLE || size < 40 || bodyOffset + 40 > view.byteLength) {
+    return code;
+  }
+  const namesCode = WAVE_SUB_FORMAT_SUFFIX.every((byte, index) => view.getUint8(bodyOffset + 26 + index) === byte);
+  return namesCode ? view.getUint16(bodyOffset + 24, true) : code;
 }
 
 async function decodeOggVorbis(buffer: Uint8Array, signal?: AbortSignal): Promise<DecodedAudio> {

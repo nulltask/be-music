@@ -10,11 +10,12 @@ import type { SecondPlayerState } from './play-state.ts';
 import type { TimingResolver } from '@be-music/chart-model';
 import type { PlayerSummary, PreparedPlaybackChartData } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import {
+  countJudgmentTotals,
   gaugePercent,
   playResultFromPlayState,
+  type DisplayedScore,
   type LibraryChart,
   type PlayJudgeWindows,
   type PlayResult,
@@ -122,9 +123,8 @@ export function isEveryNoteJudged(
   if (frame.summary.total <= 0 || frame.judgedNoteCount < frame.summary.total) return false;
   const second = frame.summary2P;
   if (second === undefined) return true;
-  // The 2P summary carries no judged count of its own: its POORs may include mine hits, so this can run ahead of the
-  // last 2P note on a chart with mines.
-  return second.perfect + second.great + second.good + second.bad + second.poor >= second.total;
+  // The 2P summary carries no judged count of its own.
+  return countJudgmentTotals(second).judgedNotes >= second.total;
 }
 
 /** The scene's members the ending reads and writes: the play session's members of these names. */
@@ -138,7 +138,7 @@ export interface PlayEndingContext {
   exitCloseHandle: number | undefined;
   readonly audioBus: AudioBusHandle | undefined;
   readonly chart: LibraryChart | undefined;
-  readonly score: ScoreSummary;
+  readonly score: DisplayedScore;
   /** The engine's gauge as of its last frame: its clear border and the TOTAL it runs on. */
   readonly gaugeState: PlayerGaugeSummary;
   playState: PlayState;
@@ -170,9 +170,13 @@ export interface ExitSequenceOptions {
   fadeAudio?: boolean;
 }
 
+/** The plays whose exit has handed over to the host. */
+const handedOver = new WeakSet<PlayEndingContext>();
+
 /**
- * Drives the theme's scene-exit timeline before handing control back to the host. Idempotent: re-entry while one is in
- * flight calls `callback` at once (a frantic second ESC press does not double-fire the host callback twice over).
+ * Drives the theme's scene-exit timeline before handing control back to the host, once per play: re-entry while one is
+ * in flight calls `callback` at once in place of the pending one (a second ESC cuts the fade-out short), and once the
+ * exit has handed over, a further exit does nothing.
  *
  * - **A normal exit** (the chart's end, Escape, F5) raises `exit-fade-out` (LR2 timer 2, beatoraja `TIMER_FADEOUT`)
  *   and fades the picture (and, unless `fadeAudio` is `false`, the sound) over the theme's fade-out (LR2 `#FADEOUT`,
@@ -192,8 +196,14 @@ export function beginExitSequence(
   callback: () => void,
   options: ExitSequenceOptions = {},
 ): void {
-  if (ctx.exiting || ctx.disposed) {
+  if (handedOver.has(ctx)) return;
+  const handOver = (): void => {
+    handedOver.add(ctx);
     callback();
+  };
+  if (ctx.exiting || ctx.disposed) {
+    cancelPendingHandOver(ctx);
+    handOver();
     return;
   }
   ctx.exiting = true;
@@ -216,14 +226,14 @@ export function beginExitSequence(
     ctx.exitCloseHandle = window.setTimeout(() => {
       ctx.exitCloseHandle = undefined;
       if (ctx.disposed) return;
-      callback();
+      handOver();
     }, holdMs);
     return;
   }
   const fadeOutMs = ctx.theme.timing().fadeOutMs;
   ctx.exitFadeOutMs = fadeOutMs;
   if (fadeOutMs <= 0) {
-    callback();
+    handOver();
     return;
   }
   ctx.exitFadeStartedAt = at;
@@ -235,15 +245,27 @@ export function beginExitSequence(
   ctx.exitFadeOutHandle = window.setTimeout(() => {
     ctx.exitFadeOutHandle = undefined;
     if (ctx.disposed) return;
-    callback();
+    handOver();
   }, fadeOutMs);
+}
+
+/** Drops the hand-over a running exit is waiting for (its fade-out's end, or a failed play's close). */
+export function cancelPendingHandOver(ctx: Pick<PlayEndingContext, 'exitFadeOutHandle' | 'exitCloseHandle'>): void {
+  if (ctx.exitFadeOutHandle !== undefined) {
+    window.clearTimeout(ctx.exitFadeOutHandle);
+    ctx.exitFadeOutHandle = undefined;
+  }
+  if (ctx.exitCloseHandle !== undefined) {
+    window.clearTimeout(ctx.exitCloseHandle);
+    ctx.exitCloseHandle = undefined;
+  }
 }
 
 /**
  * The play as a result (`PlaySession.getResultData`): read off the play state (`playResultFromPlayState`), with the
  * graphs ending at the playhead so they reach the right edge even when the last judgment came well before the chart's
- * end, the clear lamp by the one clear-lamp rule, and the scores as the readouts show them (under LR2 with the POOR
- * judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once); with the gauge's clear
+ * end, the clear lamp by the one clear-lamp rule, and each player's scores as the readouts show them (under LR2 with the
+ * POOR judgments alone beside them, `judgedPoor`, so a record's BP counts each empty POOR once); with the gauge's clear
  * border (in percent) and TOTAL, which a beatoraja result skin shows.
  */
 export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
@@ -295,7 +317,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
               great: ctx.score.great,
               good: ctx.score.good,
               bad: ctx.score.bad,
-              poor: ctx.score.poor - (ctx.resolveEmptyPoorCountsInPoorDisplay() ? ctx.score.emptyPoor : 0),
+              poor: ctx.score.judgedPoor ?? ctx.score.poor,
               emptyPoor: ctx.score.emptyPoor,
             },
             fast: ctx.fastCount,
@@ -316,8 +338,6 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
           },
         }
       : {}),
-    // Folded, `score.poor` is the engine's `poor + emptyPoor` (`resolveDisplayedPoor`).
-    ...(ctx.resolveEmptyPoorCountsInPoorDisplay() ? { judgedPoor: ctx.score.poor - ctx.score.emptyPoor } : {}),
     ...(gauge.max > 0 ? { gaugeBorder: gaugePercent({ current: gauge.clearThreshold, max: gauge.max }) } : {}),
     // The TOTAL the engine reports; the placeholder gauge before its first frame has none.
     ...(gauge.effectiveTotal > 0 ? { gaugeTotal: gauge.effectiveTotal } : {}),

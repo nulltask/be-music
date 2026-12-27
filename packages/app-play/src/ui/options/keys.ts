@@ -20,6 +20,7 @@ import { assignLaneKey, effectiveLaneKey, resetLaneKeys } from '../../lane-keys.
 import { assignControlKey, overwriteActionKeysWithScheme } from '../../control-keys.ts';
 import { buildActionKeyPage } from './action-keys.ts';
 import { laneKeyConfigLabel } from './action-labels.ts';
+import { KeyCapture, type KeyCaptureRow } from './key-capture.ts';
 
 export { laneKeyConfigLabel };
 import { playerLang } from '../../player-copy.ts';
@@ -45,14 +46,6 @@ export function controlKeyConfigLabel(id: ControlKeyId): string {
 /** A row of the key config: a lane of a group, or START / SELECT. */
 type KeyConfigRow = { readonly group: LaneKeyGroup; readonly id: string } | { readonly control: ControlKeyId };
 
-function sameRow(left: KeyConfigRow | undefined, right: KeyConfigRow): boolean {
-  if (left === undefined) return false;
-  if ('control' in left || 'control' in right) {
-    return 'control' in left && 'control' in right && left.control === right.control;
-  }
-  return left.group === right.group && left.id === right.id;
-}
-
 const PROMPTS = {
   en: { waiting: 'Press a key… (Esc cancels)', refused: 'That key cannot be used — press another' },
   ja: { waiting: 'キーを押してください… (Esc で取り消し)', refused: 'そのキーは使えません。別のキーを押してください' },
@@ -68,6 +61,7 @@ function overwritePrompt(scheme: ControlScheme): string {
 
 /** Builds the key config into `folder`. */
 export function buildKeyConfigFolder(this: OptionsDialog): void {
+  const capture = new KeyCapture(document.querySelector('#options-modal'));
   let repaintActionKeys: (() => void) | undefined;
   // Picking LR2's or beatoraja's controls overwrites the key config with that key map's keys (asking first when the
   // player has keys of their own it would drop); it is not a mode the keys of their own survive.
@@ -77,8 +71,8 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
     this.guiState.actionKeys = {};
     this.guiState.laneKeys = {};
     this.guiState.controlKeys = {};
-    if (waiting !== undefined) stop();
-    else paint();
+    capture.stop();
+    paint();
     repaintActionKeys?.();
     this.scheduleSettingsSave();
   });
@@ -112,10 +106,8 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
   this.keyConfigTabs = tabs;
   const { pages } = tabs;
   const screensPage = pages[0];
-  if (screensPage !== undefined) repaintActionKeys = buildActionKeyPage.call(this, screensPage);
+  if (screensPage !== undefined) repaintActionKeys = buildActionKeyPage.call(this, screensPage, capture);
   const views: (() => void)[] = [];
-  let waiting: (KeyConfigRow & { refused?: boolean }) | undefined;
-
   const prompts = () => PROMPTS[playerLang() === 'ja' ? 'ja' : 'en'];
   const keyOf = (row: KeyConfigRow): string =>
     'control' in row
@@ -123,11 +115,6 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
       : effectiveLaneKey(this.guiState.laneKeys, row.group, row.id);
   const paint = (): void => {
     for (const update of views) update();
-  };
-  const stop = (): void => {
-    document.removeEventListener('keydown', onKey, true);
-    waiting = undefined;
-    paint();
   };
   /**
    * Whether `token` is another row's key it cannot take: START's or SELECT's, or a turntable's second key, for a 5 / 7 /
@@ -144,43 +131,28 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
     const buttons = resolveControlButtons({ laneKeys: this.guiState.laneKeys }).get(token) ?? [];
     return buttons.some((button) => !button.endsWith('-start') && !button.endsWith('-select'));
   };
-  // The next key press, ahead of the dialog (whose Esc would close it) and of the screens behind it.
-  const onKey = (event: KeyboardEvent): void => {
-    if (waiting === undefined) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.repeat) return;
-    if (event.code === 'Escape') {
-      stop();
-      return;
-    }
+  /** Gives `row` the key `event` pressed; `false` when it is not a key for the row. */
+  const take = (row: KeyConfigRow, event: KeyboardEvent): boolean => {
     const token = keyboardEventToTokens(event)[0];
     // A play keeps Esc, Pause, F5, Backspace and the arrows for itself; a key with no token cannot be a row's.
-    if (token === undefined || PLAY_SCENE_KEY_CODES.has(event.code) || takenByOtherKind(waiting, token)) {
-      waiting.refused = true;
-      paint();
-      return;
-    }
-    if ('control' in waiting) {
-      this.guiState.controlKeys = assignControlKey(this.guiState.controlKeys, waiting.control, token);
+    if (token === undefined || PLAY_SCENE_KEY_CODES.has(event.code) || takenByOtherKind(row, token)) return false;
+    if ('control' in row) {
+      this.guiState.controlKeys = assignControlKey(this.guiState.controlKeys, row.control, token);
     } else {
-      this.guiState.laneKeys = assignLaneKey(this.guiState.laneKeys, waiting.group, waiting.id, token);
+      this.guiState.laneKeys = assignLaneKey(this.guiState.laneKeys, row.group, row.id, token);
     }
     this.scheduleSettingsSave();
-    stop();
+    return true;
   };
-  const dialog = document.querySelector('#options-modal');
-  dialog?.addEventListener('close', () => {
-    if (waiting !== undefined) stop();
-  });
 
   const addRow = (page: OptionContainer, label: string, row: KeyConfigRow): void => {
     const content = document.createElement('div');
     content.className = 'options-key-row';
     let language = playerLang();
+    const captureRow: KeyCaptureRow = { take: (event) => take(row, event), paint };
     const update = (): void => {
-      const active = sameRow(waiting, row);
-      const text = active ? (waiting?.refused ? prompts().refused : prompts().waiting) : laneKeyLabel(keyOf(row));
+      const state = capture.stateOf(captureRow);
+      const text = state === undefined ? laneKeyLabel(keyOf(row)) : prompts()[state];
       render(
         html`<span class="options-label-wrap"
             ><span class="label options-label">${optionLabelContent(optionLabel(label, language))}</span
@@ -191,16 +163,8 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
             class="btn options-key"
             data-variant="outline"
             data-size="sm"
-            aria-pressed=${String(active)}
-            @click=${() => {
-              if (sameRow(waiting, row)) {
-                stop();
-                return;
-              }
-              if (waiting === undefined) document.addEventListener('keydown', onKey, true);
-              waiting = { ...row };
-              paint();
-            }}
+            aria-pressed=${String(state !== undefined)}
+            @click=${() => capture.toggle(captureRow)}
           >
             ${text}
           </button>`,
@@ -235,7 +199,7 @@ export function buildKeyConfigFolder(this: OptionsDialog): void {
     }
     this.trackPlayOption(
       page.addButton({ title: 'Reset keys to defaults' }).on('click', () => {
-        if (waiting !== undefined) stop();
+        capture.stop();
         this.guiState.laneKeys = resetLaneKeys(this.guiState.laneKeys, group);
         if (group === 'beat') this.guiState.controlKeys = {};
         this.scheduleSettingsSave();

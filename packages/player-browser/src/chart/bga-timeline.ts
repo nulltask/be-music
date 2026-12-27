@@ -104,7 +104,7 @@ function addReferencedSubRegionSources(chart: BeMusicJSON, keys: Set<string>): v
 
 export function isVideoExtension(path: string): boolean {
   const lower = path.toLowerCase();
-  return /\.(mpg|mpeg|mp4|m4v|avi|mov|wmv|webm|mkv)$/u.test(lower);
+  return /\.(mpg|mpeg|m1v|m2v|mp4|m4v|avi|mov|wmv|webm|mkv)$/u.test(lower);
 }
 
 /** Edge length of the BMS BGA canvas: every BGA rect on screen stands for this 256x256 image space. */

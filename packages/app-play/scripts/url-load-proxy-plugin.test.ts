@@ -81,6 +81,19 @@ describe('URL load proxy of the dev server', () => {
     expect(fetcher).toHaveBeenCalledWith(new URL(TARGET), expect.objectContaining({ method: 'HEAD' }));
   });
 
+  test('sandboxes every answer, as the deployed proxy does', async () => {
+    const answers = [
+      await fetch(await serve(async () => new Response('page', { headers: { 'content-type': 'text/html' } }))),
+      await fetch(await serve(() => Promise.reject(new TypeError('fetch failed')))),
+      await fetch(await serve(async () => new Response('unexpected'), 'http://example.test/header.json')),
+    ];
+    expect(answers.map(({ status }) => status)).toEqual([200, 502, 400]);
+    for (const { headers } of answers) {
+      expect(headers.get('x-content-type-options')).toBe('nosniff');
+      expect(headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    }
+  });
+
   test('refuses other methods and targets that are not https', async () => {
     const fetcher = vi.fn(async () => new Response('unexpected'));
     const url = await serve(fetcher, 'http://example.test/header.json');

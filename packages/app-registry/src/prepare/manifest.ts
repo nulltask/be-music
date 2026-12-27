@@ -48,6 +48,8 @@ const MEDIA_TYPES: Record<string, string> = {
   webm: 'video/webm',
   mpg: 'video/mpeg',
   mpeg: 'video/mpeg',
+  m1v: 'video/mpeg',
+  m2v: 'video/mpeg',
   avi: 'video/x-msvideo',
   wmv: 'video/x-ms-wmv',
   txt: 'text/plain',

@@ -43,6 +43,7 @@ import {
   endsBackSpinScratch,
   hasScratchCounterpart,
   isSameInputSource,
+  keepsScratchLaneDown,
   releasesScratchHold,
   type InputSource,
 } from './input-source.ts';
@@ -349,8 +350,8 @@ function findEmptyPoorPress(
   return undefined;
 }
 
-/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in ms. */
-const EMPTY_POOR_REACH_MS = 1000;
+/** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
+const EMPTY_POOR_REACH_SECONDS = 1;
 
 /**
  * What the replay records of a press on `channels` when a `#CONDITIONAL` block is so near that the notes after it could
@@ -364,7 +365,8 @@ function readUndecidedPress(
 ): { noteSeconds?: number } | undefined {
   const { config } = state;
   const next = nextConditionalSeconds(config.conditional, state.conditionalCursor);
-  if (next === undefined || (next - nowSec) * config.judgeMsPerChartSecond > EMPTY_POOR_REACH_MS) return undefined;
+  // Notes are judged on the chart's time, whatever tempo it plays at.
+  if (next === undefined || next - nowSec > EMPTY_POOR_REACH_SECONDS) return undefined;
   const judgeSec = toJudgeClock(config, nowSec);
   let noteSeconds: number | undefined;
   for (const channel of channels) {
@@ -376,9 +378,18 @@ function readUndecidedPress(
   return noteSeconds === undefined ? {} : { noteSeconds };
 }
 
+/** The note a press on `channels` at chart second `nowSec` would resolve against, if any. Reads the state only. */
+export function findPressNote(
+  state: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+): TimedPlayableNote | undefined {
+  return selectPressCandidate(state, toJudgeClock(state.config, nowSec), channels)?.note;
+}
+
 /** Whether a press on `channels` at chart second `nowSec` has a note in reach to judge. Reads the state only. */
 export function hasPressCandidate(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): boolean {
-  return selectPressCandidate(state, toJudgeClock(state.config, nowSec), channels) !== undefined;
+  return findPressNote(state, channels, nowSec) !== undefined;
 }
 
 const NO_CHANNELS: readonly string[] = [];
@@ -960,14 +971,21 @@ export function handleLaneRelease(
   }
   let settleNow = false;
   for (const channel of input.channels) {
-    recordLaneUp(laneHoldHistory(state, channel), input.tokens, input.nowMs);
+    const history = laneHoldHistory(state, channel);
+    recordLaneUp(history, input.tokens, input.nowMs);
     setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
-    if (keepsScratchHold(hold, input.source)) {
+    const { ruleset, scratchChannels } = state.config;
+    const scratch = scratchChannels.has(channel);
+    if (
+      keepsScratchHold(hold, input.source) ||
+      keepsScratchLaneDown(ruleset.scratchHoldsBySource, scratch, history.activeTokens)
+    ) {
       continue;
     }
     state.heldChannels.delete(channel);
-    if (input.inferred !== true) {
+    // The lane still shows as pressed while another source holds a scratch, whatever the release does to its long note.
+    if (input.inferred !== true && !(scratch && history.activeTokens.size > 0)) {
       emit({ kind: 'ui', command: { kind: 'release-lane', channel } });
     }
     if (hold !== undefined) {

@@ -38,6 +38,7 @@ const {
   lua_setfield,
   lua_tojsstring,
   lua_tonumber,
+  lua_tostring,
   lua_type,
 } = lua;
 const { luaL_error } = lauxlib;
@@ -48,10 +49,27 @@ const LUA_ERRNO_NO_ENTRY = 2;
 const LUA_ERRNO_BAD_FILE = 9;
 
 /**
- * The files the skins of a theme have written, by the path they used. Contents are text; nothing is persisted. A store
- * outlives a Lua runtime when the host hands it to the next one, as the files on beatoraja's disk do.
+ * The files the skins of a theme have written, by the path they used. Contents are bytes, one character of 0 to 255
+ * each ({@link bytesToContent}); nothing is persisted. A store outlives a Lua runtime when the host hands it to the next
+ * one, as the files on beatoraja's disk do.
  */
 export type LuaVirtualFiles = Map<string, string>;
+
+/**
+ * Bytes as the store keeps them, one character each. A Lua string is bytes, and one cut by `string.sub` can end inside a
+ * letter: as text its last bytes would be lost, and a skin that compares what it reads with what it wrote would find
+ * another string.
+ */
+function bytesToContent(bytes: Uint8Array): string {
+  let content = '';
+  for (const byte of bytes) content += String.fromCharCode(byte);
+  return content;
+}
+
+/** The bytes of a store's content ({@link bytesToContent}). */
+function contentToBytes(content: string): Uint8Array {
+  return Uint8Array.from(content, (character) => character.charCodeAt(0));
+}
 
 /** An empty store. */
 export function createLuaVirtualFiles(): LuaVirtualFiles {
@@ -85,7 +103,10 @@ export function parseLuaFileMode(mode: string): LuaFileMode | undefined {
   };
 }
 
-/** One `read` format's result from `text` at `position`: the value (`undefined` at end of file) and the next position. */
+/**
+ * One `read` format's result from `text`, a file's content with a character per byte, at `position`: the value
+ * (`undefined` at end of file) and the next position.
+ */
 export function readLuaFileFormat(
   text: string,
   position: number,
@@ -137,7 +158,7 @@ function pushField(L: lua_State, key: string, fn: LuaCFunction): void {
 function pushReadValue(L: lua_State, value: string | number | undefined): void {
   if (value === undefined) lua_pushnil(L);
   else if (typeof value === 'number') lua_pushnumber(L, value);
-  else lua_pushstring(L, to_luastring(value));
+  else lua_pushstring(L, contentToBytes(value));
 }
 
 /** The argument at `index` as a `read` format: a count, a format name, or `l` when it is neither. */
@@ -194,7 +215,7 @@ function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode
       const type = lua_type(state, index);
       if (type !== LUA_TSTRING && type !== LUA_TNUMBER)
         return luaL_error(state, to_luastring(`bad argument #${index - 1} to 'write' (string expected)`));
-      written += lua_tojsstring(state, index);
+      written += bytesToContent(lua_tostring(state, index));
     }
     const current = text();
     const at = mode.append ? current.length : Math.min(position, current.length);
@@ -344,11 +365,12 @@ export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundl
       ? normalized
       : `${root}/${normalized}`;
   };
-  const readText = (path: string): string | undefined => {
+  const readContent = (path: string): string | undefined => {
     const written = files.get(path);
     if (written !== undefined) return written;
     const bytes = bundle?.read(path);
-    return bytes === undefined ? undefined : new TextDecoder().decode(bytes);
+    // The skin's own files are text, read without a byte order mark.
+    return bytes === undefined ? undefined : bytesToContent(to_luastring(new TextDecoder().decode(bytes)));
   };
   const allPaths = (): string[] => [...files.keys(), ...(bundle?.paths() ?? [])];
   const pathField = (key: string, run: (state: lua_State, path: string) => number): void =>
@@ -357,9 +379,9 @@ export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundl
     lua_pushboolean(state, value ? 1 : 0);
     return 1;
   };
-  const textAt = (state: lua_State, index: number): string => {
+  const contentAt = (state: lua_State, index: number): string => {
     const type = lua_type(state, index);
-    return type === LUA_TSTRING || type === LUA_TNUMBER ? lua_tojsstring(state, index) : 'nil';
+    return type === LUA_TSTRING || type === LUA_TNUMBER ? bytesToContent(lua_tostring(state, index)) : 'nil';
   };
 
   pathField('file_exists', (state, path) => {
@@ -377,24 +399,24 @@ export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundl
     return boolean(state, true);
   });
   pathField('file_write', (state, path) => {
-    files.set(path, textAt(state, 2));
+    files.set(path, contentAt(state, 2));
     return boolean(state, true);
   });
   pathField('file_append', (state, path) => {
-    files.set(path, (readText(path) ?? '') + textAt(state, 2));
+    files.set(path, (readContent(path) ?? '') + contentAt(state, 2));
     return boolean(state, true);
   });
   pathField('file_read_lines', (state, path) => {
-    const lines = splitFileLines(readText(path) ?? '');
+    const lines = splitFileLines(readContent(path) ?? '');
     lua_createtable(state, lines.length, 0);
     for (const [index, line] of lines.entries()) {
-      lua_pushstring(state, to_luastring(line));
+      lua_pushstring(state, contentToBytes(line));
       lua_rawseti(state, -2, index + 1);
     }
     return 1;
   });
   pathField('file_count_lines', (state, path) => {
-    lua_pushinteger(state, splitFileLines(readText(path) ?? '').length);
+    lua_pushinteger(state, splitFileLines(readContent(path) ?? '').length);
     return 1;
   });
   pathField('file_list', (state, path) => {

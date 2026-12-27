@@ -21,8 +21,7 @@ import {
   type PageContext,
 } from './page.ts';
 import { loadPlayerStats } from './stats.ts';
-import { resolveFormerHandle } from '../profiles.ts';
-import { movedTo } from './avatar.ts';
+import { redirectFormerHandle } from './former-handle.ts';
 import { loadRivalRelation } from '../rivals.ts';
 import { listDifficultyTables } from '../tables/progress.ts';
 import { PlayerTablesCard } from './tables.ts';
@@ -32,12 +31,7 @@ export async function playerPage(c: PageContext<'/players/:handle'>) {
   const messages = pageMessages(c);
   const db = openDatabase(c.env.DB);
   const player = await loadPlayer(db, c.req.param('handle'));
-  if (player === undefined) {
-    // A handle the player has since changed: send old links to the current page.
-    const current = await resolveFormerHandle(db, c.req.param('handle'));
-    if (current !== undefined) return c.redirect(movedTo(c.req.url, c.req.param('handle'), current), 301);
-    return notFound(c, 'player');
-  }
+  if (player === undefined) return (await redirectFormerHandle(c, c.req.param('handle'))) ?? notFound(c, 'player');
   const ruleset = displayRuleset(c);
   const owner = c.get('viewer')?.handle === player.handle ? { ownerUserId: c.get('viewer')!.userId } : {};
   const viewer = c.get('viewer');

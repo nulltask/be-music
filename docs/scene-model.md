@@ -269,7 +269,7 @@ flowchart LR
   judgment's chart-time fraction. The result adds a last sample where the play ended.
 - **Combo.** The combo the engine publishes, the longest kept as the max combo; a frame's combo, max combo and course
   combo, when it carries them, are the engine's own and win. A final summary that is a full combo (every note GOOD or
-  better, none BAD or POOR) makes the max combo every note, as the combo never broke. Where the summary carries its own
+  better, none BAD or POOR; a mine hit is no note's POOR) makes the max combo every note, as the combo never broke. Where the summary carries its own
   verdict (`fullCombo`), that decides, and the max combo is the notes hit: a `#CONDITIONAL` branch may hold more or fewer
   than the total. A course stage runs the course combo on from the one carried in (`reduceCourseCombo`).
 - **Seek.** The engine rebuilds a play that seeks from the chart's start to the second sought and sends what it reached
@@ -279,6 +279,11 @@ flowchart LR
   back from the seek's at the play's tempo) with their early / late counts, and the snapshot's gauge, EX score and
   combos; the chart's length and the view stay. A play rebuilt this way equals one that judged the same notes live. A two-player play has a
   snapshot for each player, and each player's state takes their own.
+- **Judgment totals** (`countJudgmentTotals`). What a score's counts come to, for every screen of every family: the
+  notes judged so far (`judgedNotes`), the notes missed (`notePoor`) and the combo breaks (`comboBreaks`: the BADs and
+  the notes missed) leave out the empty POORs and the mine hits, and the BP (`missCount`) includes both. The POOR count a
+  screen shows (`DisplayedScore`) includes the empty POORs under LR2; it then carries `judgedPoor`, the count without
+  them.
 - **Judgment timings.** Each PERFECT … POOR judgment with a timing, with its play-clock time and lane;
   `recentJudgeTimings` is the latest 64 for a live meter (one array per judgment list). Each judgment's early and late
   count (beatoraja's) comes with them.

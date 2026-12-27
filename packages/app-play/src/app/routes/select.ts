@@ -48,7 +48,7 @@ import type { CourseMakerService } from '../../services/course-maker.ts';
 import type { CourseRunService } from '../../services/courses.ts';
 import type { LibraryService } from '../../services/library.ts';
 import { chartLoadFailureOf, type ReleaseLoadFailure } from '../../services/release-load-failure.ts';
-import { copyPlayOptionsToGUI, type GUIPlayOptions, type PlayOptionsService } from '../../services/play-options.ts';
+import type { GUIPlayOptions, PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { ChartSummaries } from '../../services/chart-summaries.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
@@ -463,10 +463,9 @@ export class SelectRoute {
           );
         },
         playOptions: (options) => {
-          // Keep the screen's play option edits (an LR2 panel, a skin's buttons) and mirror them into the Options dialog
-          // state so both surfaces always agree, then repaint the Options dialog's controls.
+          // Keep the screen's play option edits (an LR2 panel, a skin's buttons), which the Options dialog's state follows,
+          // then repaint the Options dialog's controls.
           this.playOptions.update(options);
-          copyPlayOptionsToGUI(options, this.guiState);
           if (options.hiSpeed !== this.guiState.hiSpeed) this.rememberHiSpeed(options.hiSpeed, 'select');
           this.optionsDialog.refreshPlayOptionControllers();
           // An option that changes what a play keeps of its record says so on the status line, before the play.

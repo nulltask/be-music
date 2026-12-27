@@ -10,6 +10,7 @@ import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
+import { PLAYER_TOTALS_STORAGE_KEY } from '../player-totals.ts';
 import { seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { RecordsService } from './records.ts';
 
@@ -581,5 +582,136 @@ describe('RecordsService dan ranks', () => {
     expect(records(library({}), ruleset).currentDanRanks()).toEqual([
       { keyMode: 7, rank: 'insane-2', label: '発狂二段' },
     ]);
+  });
+});
+
+describe('RecordsService in several tabs', () => {
+  const played = (cleared: boolean) => ({
+    score: { ...createEmptyScore(10), perfect: 6, great: 2, exScore: 14 },
+    judgments: [],
+    cleared,
+    playSeconds: 60,
+    judgeRuleset: 'lr2',
+    replay: { play: { mode: 'manual', gauge: 'GROOVE' } } as unknown as BeMusicReplay,
+  });
+
+  test("keeps the records of every tab, and merges the plays of one chart into the other tab's record", () => {
+    stubStorage();
+    const first = records(library({}));
+    const second = records(library({}));
+    first.recordPlayUnder('lr2:path:a.bms', PLAY);
+    expect(second.recordPlayUnder('lr2:path:b.bms', PLAY)).toEqual({ previous: undefined });
+    // The record a play is compared with is the other tab's.
+    const { previous } = second.recordPlayUnder('lr2:path:a.bms', { ...PLAY, lamp: 'EASY', exScore: 150 })!;
+    expect(previous).toMatchObject({ lamp: 'HARD', exScore: 100, playCount: 1 });
+    first.activeStageRecordKey = 'lr2:path:b.bms';
+    first.recordActiveCourseStage({ ...PLAY, maxCombo: 80 });
+    first.recordCourseResult({ key: 'lr2:course:abc', play: PLAY });
+    const kept = records(library({})).chartBestRecords;
+    expect([...kept.keys()].sort()).toEqual(['lr2:course:abc', 'lr2:path:a.bms', 'lr2:path:b.bms']);
+    expect(kept.get('lr2:path:a.bms')).toMatchObject({ lamp: 'HARD', exScore: 150, playCount: 2 });
+    expect(kept.get('lr2:path:b.bms')).toMatchObject({ maxCombo: 80, playCount: 1 });
+    expect(first.chartBestRecords).toEqual(kept);
+  });
+
+  test('adds up the totals of every tab and keeps the highest dan of each key mode', () => {
+    stubStorage();
+    const first = records(library({}));
+    const second = records(library({}));
+    first.countPlay(played(true));
+    second.countPlay(played(false));
+    second.countCourseRun(true);
+    first.countPlay(played(true));
+    expect(records(library({})).playerTotals).toMatchObject({
+      plays: 4,
+      clears: 3,
+      fails: 1,
+      judgments: { perfect: 18, great: 6 },
+      playSeconds: 180,
+    });
+    first.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    expect(second.recordDanRank({ key: 'lr2:7', rank: 'dan-3' })).toEqual({ previous: 'dan-5' });
+    second.recordDanRank({ key: 'lr2:14', rank: 'dan-2' });
+    first.recordDanRank({ key: 'lr2:7', rank: 'dan-6' });
+    expect([...records(library({})).danRanks]).toEqual([
+      ['lr2:7', 'dan-6'],
+      ['lr2:14', 'dan-2'],
+    ]);
+  });
+
+  test("shows the other tab's records, ranks and totals once its writes are announced", () => {
+    stubStorage();
+    const first = records(library({}));
+    const second = records(library({}));
+    const map = second.chartBestRecords;
+    second.chartBestRecords.set('lr2:path:other.bms', { lamp: 'EASY' });
+    second.recordPlayUnder('lr2:path:other.bms', PLAY);
+    expect(second.lookupChartBestRecord(chart('a'))).toBeUndefined();
+    expect(second.currentDanRanks()).toEqual([]);
+    // The same number of records under other keys.
+    first.takeOtherTabs();
+    first.chartBestRecords.delete('lr2:path:other.bms');
+    first.recordPlayUnder('lr2:path:a.bms', PLAY);
+    first.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    first.countPlay(played(true));
+    second.takeOtherTabs();
+    expect(second.chartBestRecords).toBe(map);
+    expect(second.lookupChartBestRecord(chart('a'))).toMatchObject({ lamp: 'HARD' });
+    expect(second.currentDanRanks()).toMatchObject([{ keyMode: 7, rank: 'dan-5' }]);
+    expect(second.playerTotals.plays).toBe(1);
+  });
+
+  test('waits for its turn to store what it kept, and stores it at once when the page is put away', () => {
+    const stored = stubStorage();
+    const waiting: string[] = [];
+    const service = new RecordsService({
+      collection: () => library({}),
+      judgeRuleset: () => 'lr2',
+      exclusive: (name) => void waiting.push(name),
+    });
+    service.recordPlayUnder('lr2:path:a.bms', PLAY);
+    service.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    service.countPlay(played(true));
+    expect(service.chartBestRecords.size).toBe(1);
+    expect(new Set(waiting).size).toBe(3);
+    expect(stored.size).toBe(0);
+    service.flush();
+    expect([...stored.keys()].sort()).toEqual(waiting.sort());
+    const reopened = records(library({}));
+    expect(reopened.chartBestRecords.size).toBe(1);
+    expect(reopened.danRanks.size).toBe(1);
+    expect(reopened.playerTotals.plays).toBe(1);
+  });
+
+  test('counts a play that waits for its turn once, also when a text that cannot be read is stored meanwhile', () => {
+    const stored = stubStorage();
+    const service = new RecordsService({
+      collection: () => library({}),
+      judgeRuleset: () => 'lr2',
+      exclusive: () => {},
+    });
+    service.countPlay(played(true));
+    stored.set(PLAYER_TOTALS_STORAGE_KEY, '{"version":99}');
+    service.takeOtherTabs();
+    service.flush();
+    expect(service.playerTotals.plays).toBe(1);
+  });
+
+  test('brings back no record another tab cleared, and keeps its own over a store it cannot read', () => {
+    const stored = stubStorage();
+    const first = records(library({}));
+    first.recordPlayUnder('lr2:path:a.bms', PLAY);
+    first.countPlay(played(true));
+    stored.clear();
+    first.recordPlayUnder('lr2:path:b.bms', PLAY);
+    first.countPlay(played(true));
+    expect([...records(library({})).chartBestRecords.keys()]).toEqual(['lr2:path:b.bms']);
+    expect(records(library({})).playerTotals.plays).toBe(1);
+    // The records of another revision of the player.
+    for (const key of stored.keys()) stored.set(key, '{"version":99}');
+    first.recordPlayUnder('lr2:path:c.bms', PLAY);
+    first.countPlay(played(true));
+    expect([...first.chartBestRecords.keys()]).toEqual(['lr2:path:b.bms', 'lr2:path:c.bms']);
+    expect(first.playerTotals.plays).toBe(2);
   });
 });

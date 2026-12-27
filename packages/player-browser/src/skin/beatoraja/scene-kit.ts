@@ -13,9 +13,11 @@
  * 2. The skin's `source[]` is resolved against the theme's files (`bundleBeatorajaSources`) and decoded to textures.
  * 3. Its `font[]` is registered.
  *
- * Textures, fonts and options are kept per entry path, so the next scene on the same entry reuses them. Textures are
- * never destroyed (see `textures.ts`): a new theme only forgets them ({@link releaseBeatorajaSceneKitAssets}). The files
- * the theme's skins write are kept for all of its entries, as on beatoraja's disk.
+ * Textures, fonts and options are kept per entry path, so the next scene on the same entry reuses them. When the skin
+ * then names other files (another option, or a Lua skin that goes by the result it shows), only the ones the entry has
+ * not had yet are loaded (`entry-assets.ts`). Textures are never destroyed (see `textures.ts`): a new theme only forgets
+ * them ({@link releaseBeatorajaSceneKitAssets}). The files the theme's skins write are kept for all of its entries, as
+ * on beatoraja's disk.
  */
 
 import {
@@ -36,8 +38,15 @@ import {
 } from '@be-music/skin-beatoraja';
 import { beatorajaDifficultyOps } from '@be-music/skin-beatoraja/scene';
 import type { BeatorajaSkinAudio } from './audio.ts';
-import { loadBeatorajaFonts, type BeatorajaFontCache } from './fonts.ts';
-import { loadBeatorajaTexturesFromBundle, type BeatorajaTextureCache } from './textures.ts';
+import {
+  createBeatorajaEntryAssets,
+  loadBeatorajaEntryFonts,
+  loadBeatorajaEntryTextures,
+  releaseBeatorajaEntryAssets,
+  type BeatorajaEntryAssets,
+} from './entry-assets.ts';
+import type { BeatorajaFontCache } from './fonts.ts';
+import type { BeatorajaTextureCache } from './textures.ts';
 
 /** One entry of a beatoraja theme, loaded for a scene. */
 export interface BeatorajaSceneKit {
@@ -53,10 +62,12 @@ export interface BeatorajaSceneKit {
 
 /** What a host keeps between scene kit loads, mostly keyed by the entry's path (`BeatorajaSkinEntry.entryPath`). */
 export interface BeatorajaSceneKitCaches {
-  /** The decoded textures. Never destroyed: see `textures.ts`. */
+  /** The textures of the entry as last loaded. Never destroyed: see `textures.ts`. */
   readonly textures: Map<string, BeatorajaTextureCache>;
-  /** The registered fonts. */
+  /** The fonts of the entry as last loaded. */
   readonly fonts: Map<string, BeatorajaFontCache>;
+  /** Every picture and font each entry has loaded, for a load that names other files than the last one. */
+  readonly entryAssets: Map<string, BeatorajaEntryAssets>;
   /**
    * The player's options: seeded from the entry's header on its first load, then replaced by the host when the player
    * changes them (an options panel, a skin's own button). A select skin and a play skin keep their own.
@@ -71,7 +82,13 @@ export interface BeatorajaSceneKitCaches {
 
 /** Empty caches for {@link loadBeatorajaSceneKit}. */
 export function createBeatorajaSceneKitCaches(): BeatorajaSceneKitCaches {
-  return { textures: new Map(), fonts: new Map(), skinConfigs: new Map(), writtenFiles: new Map() };
+  return {
+    textures: new Map(),
+    fonts: new Map(),
+    entryAssets: new Map(),
+    skinConfigs: new Map(),
+    writtenFiles: new Map(),
+  };
 }
 
 /**
@@ -84,6 +101,8 @@ export function releaseBeatorajaSceneKitAssets(caches: BeatorajaSceneKitCaches):
   caches.writtenFiles.clear();
   for (const fonts of caches.fonts.values()) fonts.dispose();
   caches.fonts.clear();
+  for (const assets of caches.entryAssets.values()) releaseBeatorajaEntryAssets(assets);
+  caches.entryAssets.clear();
 }
 
 /**
@@ -177,11 +196,14 @@ export interface LoadBeatorajaSceneKitOptions {
    * options it is loaded with. Only the load with options gets it; without one `main_state` reads its defaults.
    */
   readonly runtimeContext?: (skinConfig: BeatorajaSkinConfig) => BeatorajaLuaRuntimeContext;
-  /** Decode the textures again even when they are kept: other options can build another `source[]`. */
+  /**
+   * Make the textures again even when the skin names the same files as the last time, trying again the ones that could
+   * not be decoded. Other files are loaded without it.
+   */
   readonly reloadTextures?: boolean;
-  /** Called with the resolved `source[]` when the textures are decoded, for the host's log. */
+  /** Called with the resolved `source[]` when the textures are made for it, for the host's log. */
   readonly onSources?: (sources: BeatorajaSourceBundle) => void;
-  /** Called when the fonts are registered, with how many the skin declares, for the host's log. */
+  /** Called when the fonts are made for the skin's `font[]`, with how many it declares, for the host's log. */
   readonly onFonts?: (fonts: BeatorajaFontCache, declared: number) => void;
 }
 
@@ -231,32 +253,31 @@ export async function loadBeatorajaSceneKit(
   // The header pass of a JSON skin is its only one: its conditional parts wait for the options it has just seeded.
   const skin = load.format === 'json' ? resolveBeatorajaSkinConditions(load.skin, skinConfig.option) : load.skin;
 
-  // Option changes can alter `source[]`, so a reload drops the kept textures before decoding them again.
-  if (options.reloadTextures === true) caches.textures.delete(entryPath);
-  let textures = caches.textures.get(entryPath);
-  if (textures === undefined) {
-    const sources = bundleBeatorajaSources({
-      files,
-      entryPath,
-      sources: (skin.source ?? []) as unknown as ReadonlyArray<Readonly<Record<string, unknown>>>,
-      filepathSchema: skin.filepath,
-      // The options' `filepath[]` picks choose the files of the wildcards they name: on the first load, the header's
-      // default file of each.
-      filepathOverrides: skinConfig.file,
-    });
-    options.onSources?.(sources);
-    textures = await loadBeatorajaTexturesFromBundle(sources);
-    caches.textures.set(entryPath, textures);
+  let assets = caches.entryAssets.get(entryPath);
+  if (assets === undefined) {
+    assets = createBeatorajaEntryAssets();
+    caches.entryAssets.set(entryPath, assets);
   }
+  // The options and, for a Lua skin, the state it is loaded with can alter `source[]`, so it is resolved on every load.
+  const sources = bundleBeatorajaSources({
+    files,
+    entryPath,
+    sources: (skin.source ?? []) as unknown as ReadonlyArray<Readonly<Record<string, unknown>>>,
+    filepathSchema: skin.filepath,
+    // The options' `filepath[]` picks choose the files of the wildcards they name: on the first load, the header's
+    // default file of each.
+    filepathOverrides: skinConfig.file,
+  });
+  const keptTextures = options.reloadTextures === true ? undefined : caches.textures.get(entryPath);
+  const textures = await loadBeatorajaEntryTextures(assets, keptTextures, sources, options.onSources);
+  caches.textures.set(entryPath, textures);
 
   // TTFS are small and a registered FontFace outlives every scene anyway, so fonts are kept per entry as textures are.
-  let fonts = caches.fonts.get(entryPath);
-  if (fonts === undefined) {
-    const declared = normalizeBeatorajaFonts(skin.font);
-    fonts = await loadBeatorajaFonts({ files, entryPath, fonts: declared });
-    options.onFonts?.(fonts, declared.length);
-    caches.fonts.set(entryPath, fonts);
-  }
+  const keptFonts = caches.fonts.get(entryPath);
+  const declared = normalizeBeatorajaFonts(skin.font);
+  const fonts = await loadBeatorajaEntryFonts(assets, keptFonts, { files, entryPath, declared });
+  if (fonts !== keptFonts) options.onFonts?.(fonts, declared.length);
+  caches.fonts.set(entryPath, fonts);
 
   return { ok: true, kit: { skin, textures, fonts, skinConfig, files }, header: header ?? load.header };
 }

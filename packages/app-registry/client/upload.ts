@@ -4,7 +4,7 @@ import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { zipSync, type Zippable } from 'fflate';
 import { progressTemplate } from '@be-music/service-web-theme/client';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
-import { html, nothing, render } from 'lit';
+import { html, nothing } from 'lit';
 import { problemText } from '../src/http/problem-text.ts';
 import { WAITING_RING_CLASS, waitingStatusClass } from '../src/pages/waiting-status.ts';
 import { claimProofPrefix } from '../src/drafts/claim-proof.ts';
@@ -12,6 +12,7 @@ import { localModifiedAt } from '../src/drafts/modified-time.ts';
 import { zipDatingOf } from './upload-dating.ts';
 import type { HashRequest, HashResult } from './upload-hash-worker.ts';
 import type { UnpackedZIP } from './upload-zip-worker.ts';
+import { renderOwned } from './owned.ts';
 import { protectUpload } from './upload-guard.ts';
 import { messages } from './messages.ts';
 import { holdRegistrationWhileUploading, isRegistrationForm } from './registration.ts';
@@ -710,7 +711,7 @@ export function mountUpload(root: HTMLElement): void {
       const target = list ?? status;
       target.hidden = false;
       const resume = () => void sendBatch();
-      render(
+      renderOwned(
         batchView(items, active, batch === 'failed', state, {
           pause: () => controller?.abort(),
           start: resume,
@@ -720,7 +721,7 @@ export function mountUpload(root: HTMLElement): void {
       );
       return;
     }
-    render(
+    renderOwned(
       statusView(state, { pause: () => controller?.abort(), start: () => void start(), commit: () => void commit() }),
       status,
     );
@@ -851,7 +852,7 @@ export function mountUpload(root: HTMLElement): void {
         const groups = chartFolders(files);
         if (groups.length > 1) {
           items = groups;
-          render(
+          renderOwned(
             groups.map((group) => html`<li class="break-all">${group.folder}</li>`),
             form.querySelector<HTMLElement>('[data-bulk-folders]')!,
           );

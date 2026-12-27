@@ -265,8 +265,8 @@ The screens share their tables, as beatoraja's `IntegerPropertyFactory` answers 
   135 / 136, 151, 153, 157 / 158, 271) and the points to the next rank (154), with the ops 320-327, 335 / 1335 and
   352-354 and the bar types 110-115. During a play the record and the target count by their share of the notes judged so
   far, and the target by its ghost when it has one.
-- The chart's numbers (its BPMs, `#PLAYLEVEL`, note kinds, densities and length), the play options (10, 12, 310-313), the
-  clock, the frame rate and the volumes.
+- The chart's numbers (its BPMs, `#PLAYLEVEL`, `#TOTAL`, note kinds, densities and length), the play options (10, 12, 310-313), the
+  clock, the frame rate and the volumes. A chart without a readable `#PLAYLEVEL` is level 0 on every screen.
 
 An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in beatoraja, instead of reading 0:
 
@@ -435,7 +435,7 @@ of its own latest judgment [V]
   POOR takes none, so it leaves the graphs as they were, in a play and in the graphs a seek rebuilds. beatoraja's
   `SkinNoteDistributionGraph` reads each note's state, which `JudgeManager.updateMicro` sets only for a judgment that
   `JudgeProperty.judgeVanish` marks.
-- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
+- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. A mine hit that LR2 counts as a POOR is in 426 and 427 but judges no note, so the combo breaks (425) and the notes judged leave it out. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
 - Every judgment that is not late counts as early (410-419 and the like), as in beatoraja, so one at 0 ms and an
   autoplayed note do too. LR2's FAST and SLOW leave them out. A missed note is late, the end of a charge note included.
 - A course result adds up the early and late judgments of its stages. When a stage has none kept, it leaves these numbers
@@ -605,8 +605,8 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 
 - **Order**: every `destination[]` entry in the order of the skin, a `judge`, `note` or `bga` one in the place of its id. A
   `judge` stands for its words and combo digits, and a skin with several `bga` entries shows the BGA in each.
-- **Visibility**: a destination shows while its timer runs and its condition holds: its `draw`, or its op-codes where it
-  has no `draw`. beatoraja never checks both. One whose `loop` is past its last keyframe goes back to the first one.
+- **Visibility**: a destination shows while its timer runs and its conditions hold: its op-codes and its `draw`, as
+  `JSONSkinLoader.setDestination` adds the one to the other. Before 0.8.9 a `draw` replaced the op-codes. One whose `loop` is past its last keyframe goes back to the first one.
 - **Place**: `stretch`, `center`, `angle`, `acc` and the offsets it lists; a negative width or height mirrors an image, and
   makes a bar or a distribution graph run the other way.
 - **Offsets**: a play skin has four the player may set besides its own (`normalizeBeatorajaSkinCustomOffsets`): "All

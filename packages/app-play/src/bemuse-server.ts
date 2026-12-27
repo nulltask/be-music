@@ -520,6 +520,17 @@ export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | u
   }
 }
 
+const bemuseServerListeners = new Set<(urls: readonly string[]) => void>();
+
+/**
+ * Calls `listener` with the registered servers whenever they are stored ({@link storeBemuseServerURLs}), whichever part
+ * of the page stored them; returns the unsubscribe.
+ */
+export function onBemuseServersChange(listener: (urls: readonly string[]) => void): () => void {
+  bemuseServerListeners.add(listener);
+  return () => bemuseServerListeners.delete(listener);
+}
+
 /** Stores `urls` as the registered servers and returns what was stored; blocked storage keeps nothing. */
 export function storeBemuseServerURLs(
   urls: readonly string[],
@@ -527,11 +538,12 @@ export function storeBemuseServerURLs(
 ): string[] {
   const stored = parseStoredBemuseServerURLs(JSON.stringify(urls));
   try {
-    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
-    storage?.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(stored));
+    if (currentLibraryOwner() !== UNVERIFIED_OWNER)
+      storage?.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(stored));
   } catch {
     // Private windows / blocked storage: the server still loads for this session.
   }
+  for (const listener of bemuseServerListeners) listener(stored);
   return stored;
 }
 

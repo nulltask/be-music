@@ -102,6 +102,8 @@ describe('pickInputExtension', () => {
   it('keeps known video extensions and falls back to .mpg', () => {
     expect(pickInputExtension('bga/MOVIE.WMV')).toBe('.wmv');
     expect(pickInputExtension('a.avi')).toBe('.avi');
+    expect(pickInputExtension('a.m1v')).toBe('.m1v');
+    expect(pickInputExtension('a.M2V')).toBe('.m2v');
     expect(pickInputExtension('a.exe/../x')).toBe('.mpg');
     expect(pickInputExtension('noext')).toBe('.mpg');
   });

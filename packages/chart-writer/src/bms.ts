@@ -25,10 +25,11 @@ import {
   normalizeNonNegativeInt,
   normalizePositiveInt,
 } from '@be-music/shared-utils/core';
-import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES } from './bmson.ts';
+import { BMS_MINE_SAMPLE_KEY, BMSON_LONG_NOTE_TYPES, LRX_LONG_NOTE_TYPE } from './bmson.ts';
 import { areBMSChartsEquivalent, areEventBmsonExtensionsEqual, areObjectsEqual } from './equivalence.ts';
 import type { BMSStringifyOptions } from './options.ts';
 import { applyIntrinsicWAVGainForBMS } from './wav-gain.ts';
+import { mergeStopsForBMS, placeNotesForBMS, sourceNoteLength, sourcePulsesPerBeat } from './bms-stacked-objects.ts';
 import { convertBmsonBGAToBMS, type ChartExportDiagnosticHandler } from './bga-export.ts';
 
 export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {}): string {
@@ -42,8 +43,9 @@ export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {
   const preservedSourceLines =
     maxResolution === undefined ? resolvePreservedBMSSourceLinesForOutput(json, skipValidation) : undefined;
   if (preservedSourceLines) {
-    return preservedSourceLines.join(eol);
+    return declareCharset(preservedSourceLines, options.charset).join(eol);
   }
+  json = roundStopsForBMSOutput(mergeStopsForBMS(json), options.onDiagnostic);
   const preservedObjectLines =
     maxResolution === undefined ? resolvePreservedObjectLinesForOutput(json, skipValidation) : undefined;
   if (!preservedObjectLines) {
@@ -64,7 +66,13 @@ export function stringifyBMS(json: BeMusicJSON, options: BMSStringifyOptions = {
   pushBMSSectionComment(lines, 'CONTROL FLOW');
   pushControlFlowLines(lines, json);
 
-  return lines.join(eol);
+  return declareCharset(lines, options.charset).join(eol);
+}
+
+/** Names the encoding the text is written in on the chart's own `#CHARSET` lines (`BMSStringifyOptions.charset`). */
+function declareCharset(lines: string[], charset: string | undefined): string[] {
+  if (charset === undefined) return lines;
+  return lines.map((line) => (/^#CHARSET(?:\s|$)/i.test(line) ? `#CHARSET ${charset}` : line));
 }
 
 /** BMS object IDs are exactly two characters; truncating bmson keys would alias unrelated resources. */
@@ -113,8 +121,7 @@ function resolvePreservedBMSSourceLinesForOutput(json: BeMusicJSON, skipValidati
     return undefined;
   }
 
-  // A `.bmd` chart's ids are base 62 with no `#BASE 62` line among the kept ones to say so.
-  const lines = renderPreservedBMSSourceLines(sourceLines, json.bms.bmd === true ? 62 : 36);
+  const lines = renderPreservedBMSSourceLines(sourceLines, resolveObjectLineRules(json));
   if (lines.length === 0) {
     return undefined;
   }
@@ -126,7 +133,7 @@ function resolvePreservedBMSSourceLinesForOutput(json: BeMusicJSON, skipValidati
   return doPreservedBMSSourceLinesMatchChart(json, lines) ? lines : undefined;
 }
 
-function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[], base: 36 | 62): string[] {
+function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[], rules: ObjectLineRules): string[] {
   const lines: string[] = [];
   for (const entry of sourceLines) {
     if (entry.kind === 'directive') {
@@ -144,10 +151,7 @@ function renderPreservedBMSSourceLines(sourceLines: BMSSourceLineEntry[], base: 
       lines.push(`#${toMeasure(entry.measure)}${normalizeChannel(entry.channel)}:${formatNumber(entry.measureLength)}`);
       continue;
     }
-    const serialized = serializeBMSObjectLineEvents(entry.measure, entry.channel, entry.events, base);
-    if (serialized) {
-      lines.push(serialized);
-    }
+    lines.push(...serializeBMSObjectLineEvents(entry.measure, entry.channel, entry.events, rules));
   }
   return lines;
 }
@@ -188,6 +192,12 @@ function pushMetadataLines(lines: string[], json: BeMusicJSON): void {
   if (json.metadata.stageFile) {
     lines.push(`#STAGEFILE ${json.metadata.stageFile}`);
   }
+  if (json.metadata.backBMP) {
+    lines.push(`#BACKBMP ${json.metadata.backBMP}`);
+  }
+  if (json.metadata.banner) {
+    lines.push(`#BANNER ${json.metadata.banner}`);
+  }
 
   const extras = Object.entries(json.metadata.extras ?? {})
     .filter(([command]) => !isDedicatedBMSExtensionCommand(command))
@@ -205,8 +215,9 @@ function pushBMSExtensionLines(lines: string[], json: BeMusicJSON): void {
   if (base === 62) {
     lines.push('#BASE 62');
   }
-  if (typeof json.bms.preview === 'string' && json.bms.preview.length > 0) {
-    lines.push(`#PREVIEW ${json.bms.preview}`);
+  const preview = json.bms.preview ?? json.bmson.info.previewMusic;
+  if (typeof preview === 'string' && preview.length > 0) {
+    lines.push(`#PREVIEW ${preview}`);
   }
   if (typeof json.bms.player === 'number') {
     lines.push(`#PLAYER ${formatNumber(json.bms.player)}`);
@@ -397,42 +408,83 @@ function pushEventLines(
   maxResolution?: number,
   preservedObjectLines?: BMSObjectLineEntry[],
 ): void {
+  const rules = resolveObjectLineRules(json);
   if (preservedObjectLines) {
-    for (const objectLine of preservedObjectLines) {
-      const serialized = serializeBMSObjectLineEvents(
-        objectLine.measure,
-        objectLine.channel,
-        objectLine.events,
-        resolveJSONBase(json),
-      );
-      if (serialized) {
-        lines.push(serialized);
-      }
+    for (const { measure, channel, events } of preservedObjectLines) {
+      lines.push(...serializeBMSObjectLineEvents(measure, channel, events, rules));
     }
     return;
   }
 
-  const base = resolveJSONBase(json);
-  const grouped = groupEvents(sortEvents(json.events), base);
-  for (const group of grouped) {
-    const { measure, channel, events } = group;
-    const resolution = chooseResolution(events, maxResolution);
-    const cells = Array.from({ length: resolution }, () => '00');
-    const lineOrder = new Map<number, number>();
-
-    for (const event of events) {
-      const { numerator, denominator } = resolveEventFraction(event);
-      const scaled = Math.round((numerator * resolution) / denominator);
-      const index = Math.min(resolution - 1, Math.max(0, scaled));
-      const order = event.bmsLineOrder ?? -1;
-      if (order >= (lineOrder.get(index) ?? -1)) {
-        cells[index] = normalizeObjectKey(event.value, base);
-        if (order >= 0) lineOrder.set(index, order);
-      }
-    }
-
-    lines.push(`#${toMeasure(measure)}${channel}:${cells.join('')}`);
+  for (const group of groupEvents(sortEvents(json.events), rules)) {
+    lines.push(...renderObjectLines(group, rules, maxResolution));
   }
+}
+
+/** What the object lines of a chart depend on besides the objects. */
+interface ObjectLineRules {
+  readonly base: 36 | 62;
+  /**
+   * Whether the `5x` / `6x` lines keep the number of cells they were written with. `#LNTYPE 2` counts it: a long note runs
+   * on to the end of its last cell, and only through the next cell of the same division. A chart without `#LNTYPE`, which
+   * the player may read as type 2, and one that sets it in a branch keep it as well.
+   */
+  readonly keepLongNoteGrid: boolean;
+  /** KaleidBeat's end objects, whose end sound is the ordinary object at the same place on another line. */
+  readonly endSoundObjects: ReadonlySet<string>;
+}
+
+function resolveObjectLineRules(json: BeMusicJSON): ObjectLineRules {
+  const base = resolveJSONBase(json);
+  return {
+    base,
+    keepLongNoteGrid:
+      json.bms.lnType !== 1 ||
+      json.bms.controlFlow.some((entry) => entry.kind === 'header' && entry.command.toUpperCase() === 'LNTYPE'),
+    endSoundObjects: new Set(
+      END_OBJECT_HEADER_COMMANDS.flatMap(([, field]) => json.bms[field] ?? []).map((id) =>
+        normalizeObjectKey(id, base),
+      ),
+    ),
+  };
+}
+
+/**
+ * The lines of one measure and channel. Objects on one cell take a line each, in file order, so every one of them reads
+ * back. Where only the last of them counts (a playable lane, BPM, STOP, SCROLL and SPEED), only that one is written.
+ */
+function renderObjectLines(group: GroupedEventLine, rules: ObjectLineRules, maxResolution?: number): string[] {
+  const { measure, channel, events, cells } = group;
+  const resolution = chooseResolution(events, maxResolution, cells);
+  const stacks = new Map<number, BeMusicEvent[]>();
+  for (const event of events) {
+    if (event.value === '00') continue;
+    const index = resolveCellIndex(event, resolution);
+    const stack = stacks.get(index);
+    if (stack === undefined) stacks.set(index, [event]);
+    else stack.push(event);
+  }
+  const lastCounts = channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel);
+  const layers: BeMusicEvent[][] = [];
+  for (const stack of stacks.values()) {
+    if (stack.length > 1) stack.sort((left, right) => (left.bmsLineOrder ?? -1) - (right.bmsLineOrder ?? -1));
+    const written =
+      lastCounts && !stack.some(({ value }) => rules.endSoundObjects.has(value)) ? stack.slice(-1) : stack;
+    written.forEach((event, depth) => (layers[depth] ??= []).push(event));
+  }
+  const prefix = `#${toMeasure(measure)}${channel}:`;
+  if (layers.length === 0) return [`${prefix}${'00'.repeat(resolution)}`];
+  return layers.map((layer) => {
+    const length = layers.length === 1 ? resolution : chooseResolution(layer, maxResolution, cells);
+    const line = Array.from({ length }, () => '00');
+    for (const event of layer) line[resolveCellIndex(event, length)] = event.value;
+    return `${prefix}${line.join('')}`;
+  });
+}
+
+function resolveCellIndex(event: BeMusicEvent, resolution: number): number {
+  const { numerator, denominator } = resolveEventFraction(event);
+  return Math.min(resolution - 1, Math.max(0, Math.round((numerator * resolution) / denominator)));
 }
 
 function resolvePreservedObjectLinesForOutput(
@@ -524,7 +576,7 @@ function timingObjectKey({ measure, channel, position }: BeMusicEvent): string {
 }
 
 function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
-  const base = resolveJSONBase(json);
+  const rules = resolveObjectLineRules(json);
   const timingLines = lastTimingLines(json.events);
   const measures = new Map(json.measures.map((measure) => [measure.index, measure]));
   for (const entry of json.bms.controlFlow) {
@@ -554,10 +606,7 @@ function pushControlFlowLines(lines: string[], json: BeMusicJSON): void {
     const events = entry.events.filter(
       (event) => (timingLines.get(timingObjectKey(event)) ?? -1) <= (event.bmsLineOrder ?? -1),
     );
-    const serialized = serializeControlFlowObjectEvents(entry.measure, entry.channel, events, base);
-    if (serialized) {
-      lines.push(serialized);
-    }
+    lines.push(...serializeBMSObjectLineEvents(entry.measure, entry.channel, events, rules));
   }
 }
 
@@ -569,96 +618,67 @@ function pushBMSSectionComment(lines: string[], section: string): void {
   lines.push('');
 }
 
-function serializeControlFlowObjectEvents(
-  measure: number,
-  channel: string,
-  events: BeMusicEvent[],
-  base: 36 | 62 = 36,
-): string | undefined {
-  return serializeBMSObjectLineEvents(measure, channel, events, base);
-}
-
+/** The lines of a kept object line or a branch's: one, unless the chart was edited to stack objects on it. */
 function serializeBMSObjectLineEvents(
   measure: number,
   channel: string,
   events: BeMusicEvent[],
-  base: 36 | 62 = 36,
-): string | undefined {
+  rules: ObjectLineRules,
+): string[] {
   const normalizedChannel = normalizeChannel(channel);
-  // Only an event's position and its normalized value reach the line, so the events are kept as they are (no copies)
-  // beside their values.
-  const lineEvents: BeMusicEvent[] = [];
-  const lineValues: string[] = [];
-  for (const event of sortEvents(events)) {
-    if (event.measure !== measure || normalizeChannel(event.channel) !== normalizedChannel) {
-      continue;
-    }
-    const value = normalizeObjectKey(event.value, base);
-    if (value === '00') {
-      continue;
-    }
-    lineEvents.push(event);
-    lineValues.push(value);
-  }
-
-  if (lineEvents.length === 0) {
-    return undefined;
-  }
-
-  const resolution = chooseResolution(lineEvents);
-  const cells = Array.from({ length: resolution }, () => '00');
-  for (let eventIndex = 0; eventIndex < lineEvents.length; eventIndex += 1) {
-    const { numerator, denominator } = resolveEventFraction(lineEvents[eventIndex]!);
-    const scaled = Math.round((numerator * resolution) / denominator);
-    const index = Math.min(resolution - 1, Math.max(0, scaled));
-    cells[index] = normalizeObjectKey(lineValues[eventIndex]!, base);
-  }
-
-  return `#${toMeasure(measure)}${normalizedChannel}:${cells.join('')}`;
+  const lineEvents = sortEvents(events).filter(
+    (event) =>
+      event.measure === measure &&
+      normalizeChannel(event.channel) === normalizedChannel &&
+      normalizeObjectKey(event.value, rules.base) !== '00',
+  );
+  return groupEvents(lineEvents, rules).flatMap((group) => renderObjectLines(group, rules));
 }
 
 interface GroupedEventLine {
   measure: number;
   channel: string;
   events: BeMusicEvent[];
+  /** The number of cells of the source line, where the output keeps it (`ObjectLineRules.keepLongNoteGrid`). */
+  cells?: number;
 }
 
-function groupEvents(events: BeMusicEvent[], base: 36 | 62 = 36): GroupedEventLine[] {
-  const groupedByMeasure = new Map<number, Map<string, BeMusicEvent[]>>();
+function groupEvents(events: BeMusicEvent[], { base, keepLongNoteGrid }: ObjectLineRules): GroupedEventLine[] {
+  const groupedByMeasure = new Map<number, Map<string, GroupedEventLine>>();
   for (const event of events) {
     const measure = Math.max(0, Math.floor(event.measure));
     const channel = normalizeChannel(event.channel);
     const { numerator, denominator } = resolveEventFraction(event);
-    const groupedByChannel = groupedByMeasure.get(measure) ?? new Map<string, BeMusicEvent[]>();
+    const cells =
+      keepLongNoteGrid && (channel[0] === '5' || channel[0] === '6')
+        ? normalizePositiveInt(event.position[1], 1)
+        : undefined;
+    const groupedByChannel = groupedByMeasure.get(measure) ?? new Map<string, GroupedEventLine>();
     if (!groupedByMeasure.has(measure)) {
       groupedByMeasure.set(measure, groupedByChannel);
     }
-    const slot = groupedByChannel.get(channel) ?? [];
-    slot.push({
+    const key = cells === undefined ? channel : `${channel}/${cells}`;
+    let group = groupedByChannel.get(key);
+    if (group === undefined) {
+      group = { measure, channel, events: [], ...(cells === undefined ? {} : { cells }) };
+      groupedByChannel.set(key, group);
+    }
+    group.events.push({
       measure,
       channel,
       position: [numerator, denominator],
       value: normalizeObjectKey(event.value, base),
       ...(event.bmsLineOrder !== undefined ? { bmsLineOrder: event.bmsLineOrder } : {}),
     });
-    groupedByChannel.set(channel, slot);
   }
-
-  const result: GroupedEventLine[] = [];
-  for (const [measure, groupedByChannel] of groupedByMeasure) {
-    for (const [channel, slot] of groupedByChannel) {
-      result.push({
-        measure,
-        channel,
-        events: slot,
-      });
-    }
-  }
-  return result;
+  return [...groupedByMeasure.values()].flatMap((groupedByChannel) => [...groupedByChannel.values()]);
 }
 
-function chooseResolution(events: BeMusicEvent[], maxResolution?: number): number {
-  let resolution = 1;
+function chooseResolution(events: BeMusicEvent[], maxResolution?: number, cells = 1): number {
+  let resolution = cells;
+  if (typeof maxResolution === 'number' && resolution >= maxResolution) {
+    return maxResolution;
+  }
   for (const event of events) {
     const { denominator } = resolveEventFraction(event);
     resolution = lcm(resolution, denominator);
@@ -690,8 +710,16 @@ function toMeasure(measure: number): string {
   return normalizeNonNegativeInt(measure).toString(10).padStart(3, '0').slice(-3);
 }
 
+/** `value` in the fewest decimals that read back as the same number, without an exponent. */
 function formatNumber(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+  const text = String(value);
+  const match = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(text);
+  if (match === null) return text;
+  const [, sign, first, rest = '', exponentText] = match;
+  const exponent = Number(exponentText);
+  return exponent < 0
+    ? `${sign}0.${'0'.repeat(-exponent - 1)}${first}${rest}`
+    : `${sign}${`${first}${rest}`.padEnd(exponent + 1, '0')}`;
 }
 
 const EXTENSION_DEDICATED_COMMANDS: ReadonlySet<string> = new Set(
@@ -748,15 +776,44 @@ function isDedicatedBMSExtensionCommand(command: string): boolean {
 const MAX_BMS_MINE_DAMAGE = 36 * 36 - 1;
 
 /**
+ * `#STOPxx` is a whole number of 1/192 measures. A STOP whose length is no such number (one of a bmson or LRX chart, or
+ * one set in Be-Music JSON) gets the nearest, at least 1, and is reported: every later note moves by the difference.
+ */
+function roundStopsForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnosticHandler): BeMusicJSON {
+  const rounded = new Map<string, number>();
+  for (const [key, units] of Object.entries(json.resources.stop)) {
+    if (Number.isFinite(units) && !Number.isInteger(units)) {
+      rounded.set(key, units > 0 ? Math.max(1, Math.round(units)) : Math.round(units));
+    }
+  }
+  if (rounded.size === 0) return json;
+  const base = resolveBMSBase(json);
+  const isRounded = (event: BeMusicEvent): boolean =>
+    normalizeChannel(event.channel) === '09' && rounded.has(normalizeObjectKey(event.value, base));
+  let stops = json.events.filter(isRounded).length;
+  for (const entry of json.bms.controlFlow) if (entry.kind === 'object') stops += entry.events.filter(isRounded).length;
+  if (stops > 0)
+    report?.({
+      code: 'stop',
+      message: `${stops} STOP(s) (channel 09) have a length that is not a whole number of 1/192 measures, which BMS #STOP cannot hold: each was rounded to the nearest (at least 1), so the notes after it move by the difference.`,
+    });
+  return {
+    ...json,
+    resources: { ...json.resources, stop: { ...json.resources.stop, ...Object.fromEntries(rounded) } },
+  };
+}
+
+/**
  * Rewrites the parts of a chart that BMS spells differently before the canonical BMS output — a no-op for an ordinary
  * BMS chart. Mainly for a bmson-sourced chart:
  *
  * - A long note (`bmson.l > 0` on `1x` / `2x`) becomes a `#LNTYPE 1` pair on `5x` / `6x`: a start and an end object
  *   carrying the note's own WAV. Unlike `#LNOBJ`, this needs no shared end-object slot, keeps every long note on an
  *   explicit channel of its own, and pairs only with itself, so a short note just before an end can never be taken
- *   for its start. `#LNTYPE 1` is written when the chart has no `#LNTYPE`.
+ *   for its start. `#LNTYPE 1` is written when the chart has no `#LNTYPE`. An LRX long note is written the same way.
+ * - Notes that share a lane and time, and long notes that overlap, become what a BMS lane can hold (`placeNotesForBMS`).
  * - `#LNMODE` comes from the long notes' type (`t`, else `info.ln_type`) when they all agree, else from `info.ln_type`;
- *   per-note types that disagree with it cannot be written in BMS and are lost.
+ *   per-note types that disagree with it cannot be written in BMS and are lost. An LRX long note is a CN.
  * - A mine's object value becomes its damage in base 36 (`bmson.damage`, or the default 0 for a bmson mine
  *   without one), rounded to an integer and clamped to `01`..`ZZ` — `00` is no object at all, so a 0 damage mine
  *   becomes `01`. The first mine's sample becomes `#WAV00`, the BMS explosion sound, when the chart has none.
@@ -771,7 +828,9 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   const longNoteTypes: Array<number | undefined> = [];
   let mineSample: string | undefined;
   const chartLNType = json.bmson.info.lnType;
-  const endPositionResolver = createBMSPositionResolver(json);
+  const isLRXSource = json.sourceFormat === 'lrx';
+  const placement = placeNotesForBMS(json, report);
+  const endPositionResolver = createBMSPositionResolver(json, sourcePulsesPerBeat(json));
   let changed = false;
   // Mines whose damage BMS cannot hold as it is: a base-36 pair is a whole number from 1 to 1295.
   let adjustedMines = 0;
@@ -787,13 +846,26 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
       changed = true;
       continue;
     }
+    if (placement.omitted.has(event)) {
+      changed = true;
+      continue;
+    }
     if (isBmsonSource && event.bmson?.c === true) continuations += 1;
-    const length = event.bmson?.l;
-    if (isPlayableChannel(channel) && typeof length === 'number' && Number.isFinite(length) && length > 0) {
+    if (placement.background.has(event)) {
+      events.push({ measure: event.measure, position: event.position, channel: '01', value: event.value });
+      changed = true;
+      continue;
+    }
+    const length = placement.shortened.get(event) ?? sourceNoteLength(json, event);
+    if (isPlayableChannel(channel) && length > 0) {
       const longNoteChannel = `${channel[0] === '1' ? '5' : '6'}${channel[1]}`;
-      events.push({ measure: event.measure, position: event.position, channel: longNoteChannel, value: event.value });
-      events.push({ ...endPositionResolver(event, length), channel: longNoteChannel, value: event.value });
-      const type = event.bmson?.t;
+      const { measure, position, value } = event;
+      const endValue = placement.endValues.get(event) ?? value;
+      events.push(
+        { measure, position, channel: longNoteChannel, value },
+        { ...endPositionResolver(event, length), channel: longNoteChannel, value: endValue },
+      );
+      const type = isLRXSource ? LRX_LONG_NOTE_TYPE : event.bmson?.t;
       longNoteTypes.push(typeof type === 'number' && BMSON_LONG_NOTE_TYPES.has(type) ? type : chartLNType);
       changed = true;
       continue;
@@ -881,20 +953,20 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   // Native bmson BGA becomes BMS image resources and 04 / 07 / 06 objects (#840).
   const bga = isBmsonSource ? convertBmsonBGAToBMS(json, report) : undefined;
   const bmp = bga ? { ...json.resources.bmp, ...bga.bmp } : json.resources.bmp;
-  if (bga) events.push(...bga.events);
+  for (const event of bga?.events ?? []) events.push(event);
 
   return { ...json, metadata, bms, resources: { ...json.resources, wav, bmp }, events };
 }
 
 /**
- * Places the end of a bmson long note: `l` pulses (at the chart's bmson resolution) after `event`, as a measure and an
- * exact pulse fraction of that measure, so a long note crossing measures or uneven `lines` ends where it did.
+ * Places the end of a bmson or LRX long note: its length in pulses (`resolution` a beat) after `event`, as a measure and
+ * an exact pulse fraction of that measure, so a long note crossing measures or uneven `lines` ends where it did.
  */
 function createBMSPositionResolver(
   json: BeMusicJSON,
+  resolution: number,
 ): (event: BeMusicEvent, pulses: number) => Pick<BeMusicEvent, 'measure' | 'position'> {
   const beatResolver = createBeatResolver(json);
-  const resolution = normalizePositiveInt(json.bmson.info.resolution ?? 240, 240);
   const measureStartPulse = (measure: number): number => Math.round(beatResolver.measureToBeat(measure) * resolution);
   return (event, pulses) => {
     const endPulse = Math.round(beatResolver.eventToBeat(event) * resolution) + Math.round(pulses);

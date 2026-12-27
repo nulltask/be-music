@@ -255,3 +255,76 @@ test.each(['lr2', 'beatoraja', 'dx'] as const)(
     expect(await release(3005)).toMatchObject({ perfect: 1, bad: 0, poor: 0 });
   },
 );
+
+// 120 BPM: bar 2 (4 s, beat 8) reverses, with notes on both sides of it.
+const reversedChart = () =>
+  parseChart(
+    '#BPM 120\n#BPM01 -120\n#WAV02 a.wav\n#00011:0002\n#00111:0002\n#00208:01\n#00211:00020200\n#00311:02',
+    'bms',
+  );
+
+test.each([
+  ['forwards', [command(300, { kind: 'seek', seconds: 4.6 })]],
+  ['past it and back', [command(300, { kind: 'seek', seconds: 5.5 }), command(500, { kind: 'seek', seconds: 4.6 })]],
+  [
+    'while paused',
+    [
+      command(250, { kind: 'toggle-pause' }),
+      command(300, { kind: 'seek', seconds: 4.6 }),
+      command(700, { kind: 'toggle-pause' }),
+    ],
+  ],
+])('AUTO sought %s behind a reversal shows the chart mirrored at the reversal', async (_name, script) => {
+  const frames: Array<{ generation: number; seconds: number; beat: number; displayBeat: number | undefined }> = [];
+  await observePlay({
+    driver: 'auto',
+    chart: reversedChart(),
+    script: [...script, command(1500, { kind: 'interrupt', reason: 'escape' })],
+    onFrame: ({ generation = 0, currentSeconds, currentBeat, displayBeat }) =>
+      frames.push({ generation, seconds: currentSeconds, beat: currentBeat, displayBeat }),
+  });
+  const seeks = script.filter((step) => 'command' in step && step.command.kind === 'seek').length;
+  const sought = frames.filter((frame) => frame.generation === seeks);
+  expect(sought.length).toBeGreaterThan(10);
+  expect(sought[0]!.seconds).toBeCloseTo(4.6, 6);
+  for (const frame of sought) expect(frame.displayBeat).toBeCloseTo(2 * 8 - frame.beat, 6);
+});
+
+test('AUTO sought behind a reversal the play ends at ends there, without showing an earlier second', async () => {
+  // The text at 3.75 keeps the play going to 4.75. No note is left at the reversal at 4.0, so a play ends there.
+  const chart = parseChart(
+    `#BPM 120\n#BPM01 -120\n#TEXT01 end\n#WAV02 a.wav\n#00011:0002\n#00199:${'00'.repeat(7)}01\n#00208:01`,
+    'bms',
+  );
+  const play = (script: ReturnType<typeof command>[]) => {
+    const seconds: number[] = [];
+    return observePlay({
+      driver: 'auto',
+      chart,
+      audio: false,
+      script,
+      onFrame: (frame) => seconds.push(frame.currentSeconds),
+    }).then(({ outcome, endedAtMs, summary }) => ({ outcome, endedAtMs, summary, seconds }));
+  };
+  const fromStart = await play([]);
+  expect(fromStart.endedAtMs).toBeLessThan(4100);
+  const sought = await play([command(300, { kind: 'seek', seconds: 4.6 })]);
+  expect(sought).toMatchObject({ outcome: 'completed', summary: fromStart.summary });
+  expect(sought.endedAtMs).toBeLessThan(400);
+  expect(sought.seconds.at(-1)).toBeGreaterThanOrEqual(4.6);
+});
+
+test('AUTO sought behind a reversal the play goes on past goes on too', async () => {
+  // The note at 2.5 has the reversal end a play that reaches it after 4.5. It comes at 4.0, though the seek goes to 4.6.
+  const chart = parseChart(
+    `#BPM 120\n#BPM01 -120\n#TEXT01 end\n#WAV02 a.wav\n#00111:00020000\n#00199:${'00'.repeat(7)}01\n#00208:01`,
+    'bms',
+  );
+  const play = await observePlay({
+    driver: 'auto',
+    chart,
+    audio: false,
+    script: [command(300, { kind: 'seek', seconds: 4.6 }), command(1500, { kind: 'interrupt', reason: 'escape' })],
+  });
+  expect(play.endedAtMs).toBeGreaterThanOrEqual(1500);
+});

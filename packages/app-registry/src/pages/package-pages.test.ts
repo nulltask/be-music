@@ -296,6 +296,42 @@ describe('Package pages', () => {
     expect(await (await registry.request('/packages')).text()).not.toContain('page-pack');
   });
 
+  test('refuse an edit form opened before the visibility changed, which would change it back', async () => {
+    const as = 'cpage-stale';
+    const { draft, release } = await published(as, 'Stale Form');
+    const created = await post('/packages', as, {
+      ownerPublisherId: draft.publisherId,
+      title: 'Stale Pack',
+      visibility: 'public',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const generation = async () => generationOn(await (await registry.request(edit, { as })).text());
+    await post(`/packages/${id}/entries`, as, {
+      op: 'add',
+      ownReleaseId: release.id,
+      generation: await generation(),
+    });
+    await post(`/packages/${id}/publish`, as, { generation: await generation() });
+
+    // Another tab has the edit page open: its form holds the visibility and the generation of that read.
+    const opened = await generation();
+    const changed = await post(`/packages/${id}/visibility`, as, { visibility: 'private' });
+    expect(changed.headers.get('location')).toBe(`${edit}?notice=saved`);
+    const saved = await post(`/packages/${id}/draft`, as, {
+      title: 'Stale Pack, renamed',
+      description: '',
+      visibility: 'public',
+      generation: opened,
+    });
+    expect(saved.headers.get('location')).toBe(`${edit}?notice=stale`);
+
+    // The next Edition keeps the Package private.
+    const again = await post(`/packages/${id}/publish`, as, { generation: await generation() });
+    expect(again.headers.get('location')).toBe(`${edit}?notice=saved`);
+    expect((await registry.request(`/v0/packages/${id}`)).status).toBe(404);
+  });
+
   test('let every public Package list a Release from its draft page', async () => {
     const { draft, release } = await published('cpage-ben', 'Shared Page');
     let page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();

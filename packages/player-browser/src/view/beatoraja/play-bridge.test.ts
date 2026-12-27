@@ -1278,6 +1278,10 @@ describe('BeatorajaPlayBridge — timing samples', () => {
       { deltaMs: 20, kind: 'GREAT' },
       { deltaMs: -180, kind: 'BAD' },
     ]);
+    // The same list after another of them, as no press was added.
+    const samples = harness.bridge.resolveTimingSamples();
+    harness.judge({ judge: 'POOR', combo: 0, channel: '11', deltaMs: 220 });
+    expect(harness.bridge.resolveTimingSamples()).toBe(samples);
   });
 
   it('keeps the latest 100 (`recentJudges`), dropping the oldest past that', () => {

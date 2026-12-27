@@ -95,6 +95,7 @@ export function createSceneSettings({
         settings[option] = percent;
         applyVolumeOption(option, settings, gameplayView());
         refreshOption(option);
+        scheduleSettingsSave();
       },
     },
     replayAutoSave: {

@@ -1,4 +1,4 @@
-import { and, count, countDistinct, eq, inArray, isNull, max, min, sql, type SQL } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, max, min, sql, type SQL } from 'drizzle-orm';
 import {
   compareClearLampRanks,
   computeScoreRate,
@@ -6,9 +6,10 @@ import {
   type DXRankLabel,
   type RulesetId,
 } from '@be-music/player-engine/ruleset';
+import { countedPlay } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { courseFilterConditions, type CourseRankingFilter } from '../courses/ranking.ts';
-import { bestScore, chart, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
+import { bestScore, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
 import { filterConditions, type RankingFilter } from '../ranking.ts';
 import { rivalIdsOf } from '../rivals.ts';
 import { PLAYED_RULESET_IDS } from '../rulesets.ts';
@@ -35,7 +36,7 @@ export function lampDistribution(rows: ReadonlyArray<{ lamp: number; count: numb
   return { total: buckets.reduce((sum, bucket) => sum + bucket.count, 0), buckets };
 }
 
-/** DJ Ranks of best EX-Scores, AAA first. Charts without notes are left out. */
+/** DJ Ranks of best EX-Scores, each over its own play's judgments, AAA first. Charts without notes are left out. */
 export function djRankDistribution(bests: ReadonlyArray<{ exScore: number; noteCount: number }>): Distribution<DjRank> {
   const counts = new Map<string, number>();
   let total = 0;
@@ -76,8 +77,7 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
   const playConditions: SQL[] = [
     eq(score.chartFingerprint, filter.chartFingerprint),
     eq(score.assisted, filter.assisted),
-    eq(score.hidden, false),
-    isNull(score.unranked),
+    countedPlay('score'),
   ];
   if (!filter.includeAnonymous) playConditions.push(eq(user.isAnonymous, false));
   if (filter.rivalsOf !== undefined) playConditions.push(inArray(score.userId, rivalIdsOf(db, filter.rivalsOf)));
@@ -113,8 +113,7 @@ export async function loadCourseStats(db: Database, filter: CourseRankingFilter)
   const runConditions: SQL[] = [
     eq(courseScore.courseFingerprint, filter.courseFingerprint),
     eq(courseScore.assisted, filter.assisted),
-    eq(courseScore.hidden, false),
-    isNull(courseScore.unranked),
+    countedPlay('course_score'),
   ];
   if (!filter.includeAnonymous) runConditions.push(eq(user.isAnonymous, false));
   if (filter.rivalsOf !== undefined) runConditions.push(inArray(courseScore.userId, rivalIdsOf(db, filter.rivalsOf)));
@@ -202,11 +201,14 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
       })
       .from(score)
       .leftJoin(scoreResult, and(eq(scoreResult.scoreId, score.id), eq(scoreResult.ruleset, ruleset)))
-      .where(and(eq(score.userId, userId), eq(score.hidden, false), isNull(score.unranked))),
+      .where(and(eq(score.userId, userId), countedPlay('score'))),
     db
-      .select({ lamp: bestScore.bestLamp, exScore: bestScore.bestEx, noteCount: chart.noteCount })
+      .select({ lamp: bestScore.bestLamp, exScore: bestScore.bestEx, noteCount: scoreResult.noteCount })
       .from(bestScore)
-      .innerJoin(chart, eq(chart.chartFingerprint, bestScore.chartFingerprint))
+      .innerJoin(
+        scoreResult,
+        and(eq(scoreResult.scoreId, bestScore.bestExScoreId), eq(scoreResult.ruleset, bestScore.ruleset)),
+      )
       .where(and(eq(bestScore.userId, userId), eq(bestScore.ruleset, ruleset), eq(bestScore.assisted, false))),
   ]);
   const totals = plays as Record<string, unknown> | undefined;

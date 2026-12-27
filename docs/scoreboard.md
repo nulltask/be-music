@@ -52,7 +52,7 @@ The official deployment uses **Workers Paid**. Self-hosted installations must st
 
 Accounts owns authentication, profiles and avatars. Scoreboard acts as an OIDC client and API resource server, mapping `(issuer, sub)` to a local player ID. Email does not link accounts. Public profiles are projected for ranking display. [Services](./services.md#3-sign-in) defines the authentication contract.
 
-Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account transfers scores idempotently on the next authenticated request using signed link claims. Former handles remain reserved for their owner and redirect to the current handle.
+Accounts supports guests, passkeys and configured Discord/Google providers. Sign-in is required before submission; a guest account is enough. A guest becomes a regular account once it registers a passkey or signs in with or links Discord/Google. Linking a guest to an existing account transfers scores idempotently on the next authenticated request using signed link claims. Former handles remain reserved for their owner and redirect to the current handle. Accounts decides who holds a handle: when it gives one to another account, after merging or deleting the earlier owner, the Scoreboard gives it to that account on its next authenticated request, and an earlier owner still listed here takes a generated handle.
 
 ## 4. Chart identity
 
@@ -77,7 +77,7 @@ trust. The service does not enforce a minimum client version.
 
 The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under four rulesets, then R2 and D1 storage.
 
-Resubmitting the same play from its owner returns the stored result; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
+Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
 
 ### 5.3 Verification layers
 
@@ -179,6 +179,17 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
 - **Hidden plays**: a player can hide one of their plays (`PATCH /api/v0/scores/:id`) and show it again. A hidden play
   is kept but leaves the rankings, the personal bests (rebuilt from the plays still shown), the figures and every list,
   and only its player can open it.
+- **Which plays count**: counts of plays, players and dates leave out hidden plays and plays stored without ranking.
+  Whatever compares scores or lamps (rankings, personal bests, a play's earlier best, events, rival lists, the lists of
+  the latest plays) also leaves out a result with an `outcome` under its ruleset (`truncated`, `legacy-long-notes`),
+  though the play itself still counts. The latest plays and course runs show a player their own hidden ones. Every query
+  takes the rule from `src/counted-plays.ts`.
+- **Score rate and DJ LEVEL**: a score is measured against its own result's judgments, two EX points each. A charge note
+  is judged twice, so `chart.note_count`, which counts it once, is not that number, and results of one chart can differ
+  where it leaves the long-note mode to the player. Where several players are measured together (an event's maximum,
+  the 1% of the rival and near lists), the number is that of the best unassisted EX score on the chart under the
+  ruleset, which no personal best exceeds, or the chart's note count until there is one (`src/judgment-count.ts`). The
+  API gives it as `judgmentCount` beside the chart's `noteCount`.
 - **Sorting**: chart rankings use best EX score, then achievement time and handle.
 - **Ties** share a rank (1, 1, 3). Within a tie the earlier achievement is listed first, but the rank number is the same
   .
@@ -258,7 +269,8 @@ with its own rankings per ruleset, and never as single-chart plays.
   trophy best included), the figures and every list, and only its player can open it or its replay.
 - **Replays.** `GET /api/v0/course-scores/:id/replay` answers the stored course replay, gzip-compressed as it is
   kept. Course runs have no replay setting of their own: anyone reads a shown run's log, only its player a hidden
-  run's.
+  run's. Since a run can be hidden later, a cache asks again before it answers with a shown run's replay, as with a
+  play's.
 
 ```mermaid
 sequenceDiagram
@@ -436,9 +448,10 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 
 - `/` — recent scores and course runs, with guest and unlisted-chart filters.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
-- `/chartsets/:id` — the charts of one work (originals, then add-ons)
+- `/chartsets/:id` — the charts of one work (originals, then add-ons), with the players of each listed one
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
-  judge rank, long-note mode, file hashes). Signed in, a **Rivals** switch keeps only the viewer's rivals, and
+  judge rank, long-note mode, file hashes). For a chart not listed yet, the ranking and the play counts of its files come
+  from the viewer's own plays alone. Signed in, a **Rivals** switch keeps only the viewer's rivals, and
   each other player's row has a button that adds or removes them as a rival.
 - `/players/:handle` — a profile with the player's figures (plays, charts, average rate, and the lamp and DJ
   Rank spreads of their bests) and their latest plays and course runs. A signed-in visitor gets buttons that add the
@@ -446,6 +459,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/players/:handle/tables/:tableId` — the player's progress through one difficulty table: per level, a bar of the
   clear lamps of their unassisted bests under each of the three rulesets side by side, whatever the display ruleset.
   `?level=` lists that level's charts with the three lamps. The profile links to every table that has been read.
+- Every address under `/players/:handle` redirects from a handle the player has since changed to the current one
+  (`src/pages/former-handle.ts`). A player may take the old handle back, so browsers check the redirect every time.
 - `/events` — the signed-in player's events (owned or joined) and the form that creates one; `/events/:id` — an event's period, ruleset and charts, the button that joins or leaves, and its ranking with each player's total and per-chart EX scores linked to the plays. Both stay out of search engines.
 - `/rivals` — the signed-in player's rivals, numbered in their order with buttons that move each one up or down, the
   players who have them as a rival (mutual ones marked, with buttons that add one back or block one), the switch that

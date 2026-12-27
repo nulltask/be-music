@@ -7,6 +7,7 @@ import {
   type BeMusicCourseReplay,
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
+import { resolveCourseCarry } from '../replay/course-carry.ts';
 import {
   resolveReplayNotesEndUs,
   type BeMusicReplay,
@@ -158,12 +159,7 @@ export class CourseRun<
     const course: ReplayCourseStage = resolveCourseStageSettings(this.definition);
     const previous = this.played.at(-1)?.outcome;
     if (previous !== undefined) {
-      course.carryIn = {
-        gauge: previous.gauge.final,
-        ...(previous.gauge.values !== undefined ? { gauges: { ...previous.gauge.values } } : {}),
-        combo: previous.course?.combo ?? 0,
-        maxCombo: previous.course?.maxCombo ?? previous.maxCombo,
-      };
+      course.carryIn = resolveCourseCarry(previous);
     }
     return {
       index,

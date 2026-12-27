@@ -184,9 +184,14 @@ export function formatPlayLevelLabel(value: BeMusicPlayLevel | undefined): strin
   return rounded.toFixed(2).replace(/(?:\.0+|(\.\d+?)0+)$/, '$1');
 }
 
+/**
+ * The notes judged so far out of the chart's. A mine hit judges no note, though LR2 counts it as a POOR (`minePoor`), so
+ * it is taken out; `poor` holds no empty POOR.
+ */
 export function formatNotesProgress(summary: PlayerSummary): string {
   const total = Math.max(0, summary.total);
-  const judged = Math.max(0, summary.perfect + summary.great + summary.good + summary.bad + summary.poor);
+  const { perfect, great, good, bad, poor, minePoor = 0 } = summary;
+  const judged = Math.max(0, perfect + great + good + bad + poor - minePoor);
   return `${Math.min(total, judged)}/${total}`;
 }
 

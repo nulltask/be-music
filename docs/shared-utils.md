@@ -11,10 +11,15 @@
 | `./async` | Browser and Node | Bounded waiting for cleanup with an injectable timer            |
 | `./cli`   | Node             | Main-module detection for normal CLI and SEA startup            |
 | `./pcm`   | Node             | Stereo PCM16 output into buffers                                |
+| `./zip`   | Browser and Node | Unpacking a ZIP with its file names read as they were written   |
 
 ## Hashing
 
 `sha256Hex(text)` hashes UTF-8 text synchronously. `sha256HexOfBytes(bytes)` hashes the selected bytes of a typed array. `sha256HexAsync(textOrBytes)` uses Web Crypto and returns a promise. Every variant returns lowercase hexadecimal SHA-256. Keep the synchronous path for deterministic fingerprint construction; services and browser file hashing can use native asynchronous hashing. The existing `@be-music/chart-model` export of `sha256Hex` remains available.
+
+## ZIP archives
+
+`unzipEntries(archive, accept)` unpacks a ZIP that somebody else made, and is the only place that decides how its names read. A name flagged as UTF-8 and an ASCII name stay as they are. Archivers on macOS and older ones on Windows leave the flag out, so any other name is read as UTF-8 when its bytes are valid UTF-8, and as Shift_JIS otherwise; a name that is neither is read as Latin-1. The player and the Registry's upload page both use it, so a pack's charts find the same files in both. Each entry also keeps the archive reader's own name (`rawName`), for matching it with other readings of the archive's directory.
 
 ## Cleanup deadlines
 

@@ -63,6 +63,7 @@ import { layoutLR2ResultGraph, paceLR2ScoreGraph, type LR2ResultGraphInput } fro
 import { LR2DialectCharts, listLR2DialectCharts } from './dialect-charts.ts';
 import { ResultIds, withBeatorajaIds } from './dialect-state.ts';
 import { renderBeatorajaGaugeElement } from './play-hud.ts';
+import { releaseLR2FontSheets } from './scene-fonts.ts';
 import { LR2FrameRate, lr2RankingTimerStart, lr2ResultRanking, lr2SceneInputs } from './scene-inputs.ts';
 
 /** The course stages an LR2 skin lists at once: texts 150-154 and 160-164 name stages 1-5. */
@@ -205,6 +206,7 @@ export class LR2ResultView implements ResultView {
 
   public dispose(): void {
     if (this.disposed) return;
+    const host = this.host;
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
@@ -220,6 +222,8 @@ export class LR2ResultView implements ResultView {
     } catch (error) {
       log.warn('root.destroy threw', error);
     }
+    releaseLR2FontSheets(host, this.bitmapFonts);
+    this.bitmapFonts = new Map();
   }
 
   public draw(frame: ResultFrame): void {
@@ -318,7 +322,8 @@ export class LR2ResultView implements ResultView {
     const skin = this.kit.skin;
     if (skin.lr2FontPaths.length === 0) return;
     const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
-    if (!this.disposed) this.bitmapFonts = loaded;
+    if (this.disposed) releaseLR2FontSheets(this.host, loaded);
+    else this.bitmapFonts = loaded;
   }
 
   /**

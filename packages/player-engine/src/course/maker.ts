@@ -11,7 +11,7 @@ import { LR2_NONSTOP_CONNECTIONS, parseLR2NonstopConnections } from './lr2crs.ts
 /** LR2's course maker takes at most five charts (OpenLR2 `LR2f.cpp` L12221-L12229: `count <= 4` before adding). */
 export const LR2_COURSE_MAKER_MAX_STAGES = 5;
 
-/** The connections LR2's select-screen buttons 240-248 edit: the one after each of stages 1-9. */
+/** The connections LR2's select-screen buttons 240-248 edit, whatever the course's length: those after stages 1-9. */
 const LR2_CONNECTION_SLOTS = 9;
 
 const LR2_COURSE_TYPES: Readonly<Record<CourseKind, number>> = { expert: 0, nonstop: 1, grade: 2 };
@@ -165,7 +165,8 @@ export function stepLR2NonstopConnection(connection: NonstopConnection, delta: n
 /**
  * A made NONSTOP course with the connection after stage `index + 1` changed (LR2's buttons 240-248, OpenLR2
  * L11119-L11137). LR2 keeps a connection for each of stages 1-9 whatever the course's length, so `index` may pass the
- * last stage. Returns the course unchanged when it is not NONSTOP, is not an LR2 course, or `index` is outside 0-8.
+ * last stage; a course of more than ten stages has every connection of its own as well. Returns the course unchanged
+ * when it is not NONSTOP, is not an LR2 course, or `index` is outside both.
  */
 export function withNonstopConnection(
   course: CourseDefinition,
@@ -173,8 +174,12 @@ export function withNonstopConnection(
   connection: NonstopConnection,
 ): CourseDefinition {
   if (course.kind !== 'nonstop' || course.source.format !== 'lr2crs') return course;
-  if (!Number.isInteger(index) || index < 0 || index >= LR2_CONNECTION_SLOTS) return course;
+  const own = course.stages.length - 1;
+  if (!Number.isInteger(index) || index < 0 || index >= Math.max(LR2_CONNECTION_SLOTS, own)) return course;
+  // The course's own connections are what it is played with; the header adds those LR2 keeps past the last stage.
   const keys = parseLR2NonstopConnections(course.source.header);
+  while (keys.length < own) keys.push('fade');
+  for (const [slot, kept] of (course.connections ?? []).entries()) keys[slot] = kept;
   keys[index] = connection;
   const stages = course.stages.map((stage) => ({
     md5: stage.md5 ?? '',
@@ -182,9 +187,8 @@ export function withNonstopConnection(
     ...(stage.artist !== undefined ? { artist: stage.artist } : {}),
   }));
   const rebuilt = lr2CourseDefinition(course.name, course.kind, stages, course.keyMode, keys);
-  // The hash holds the connections after stages 1-10; a longer course keeps its own past them.
-  const connections = [...rebuilt.connections!, ...(course.connections ?? []).slice(rebuilt.connections!.length)];
-  return { ...course, connections, source: rebuilt.source };
+  // The hash holds the connections after stages 1-10 only.
+  return { ...course, connections: keys.slice(0, own), source: rebuilt.source };
 }
 
 function escapeXML(text: string): string {

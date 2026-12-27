@@ -197,6 +197,9 @@ function resolveMutableJudgedNotes(
   const { json, timing, beatResolver } = context;
   const freeZoneActive = context.freeZone ?? variantUsesFreeZone(context.resolvePlayVariant());
   const bmsonResolution = json.sourceFormat === 'bmson' ? Math.max(1, json.bmson.info.resolution || 240) : undefined;
+  const pulsesPerBeat = json.sourceFormat === 'lrx' ? LRX_TICKS_PER_BEAT : bmsonResolution;
+  const beatAfter =
+    pulsesPerBeat === undefined ? undefined : createPulseOffsetResolver(json, beatResolver, pulsesPerBeat);
   const lnType = json.bmson.info.lnType;
   const chartLongNoteType: LongNoteMode | undefined = isLongNoteMode(lnType) ? lnType : undefined;
   const notes: MutableNote[] = [];
@@ -233,10 +236,10 @@ function resolveMutableJudgedNotes(
       note.freeZone = true;
       note.tail = { kind: 'free-zone' };
     } else if (event.bmson?.l && event.bmson.l > 0 && bmsonResolution !== undefined) {
-      note.endBeat = beat + event.bmson.l / bmsonResolution;
+      note.endBeat = beatAfter!(event, event.bmson.l);
       note.tail = { kind: 'pulses', pulses: event.bmson.l };
     } else if (json.sourceFormat === 'lrx' && event.lrx?.length && event.lrx.length > 0) {
-      note.endBeat = beat + event.lrx.length / LRX_TICKS_PER_BEAT;
+      note.endBeat = beatAfter!(event, event.lrx.length);
       note.tail = { kind: 'pulses', pulses: event.lrx.length };
     }
     if (note.endBeat !== undefined) {
@@ -291,6 +294,42 @@ function resolveMutableJudgedNotes(
   if (json.sourceFormat === 'lrx') linkLRXChainSounds(context, withLNOBJ);
   if (zoneObjects !== undefined) markZoneInnerNotes(withLNOBJ);
   return { notes: withLNOBJ, shadowed };
+}
+
+/** How far off a whole pulse a position may be and still be one: beats are sums of measure lengths. */
+const PULSE_EPSILON = 1e-3;
+
+/**
+ * Finds the beat a number of pulses after an event, as the beat of an event there is found: from its measure and its
+ * position in that measure. The plain sum of beats can be one rounding step more, which put the end of a long note after
+ * a STOP on the same pulse. An end between two pulses keeps the sum.
+ */
+function createPulseOffsetResolver(
+  json: BeMusicJSON,
+  { eventToBeat, measureToBeat }: BeatResolver,
+  pulsesPerBeat: number,
+): (event: BeMusicEvent, pulses: number) => number {
+  let definedMeasures = 0;
+  for (const { index } of json.measures) definedMeasures = Math.max(definedMeasures, Math.floor(index) + 1);
+  return (event, pulses) => {
+    const endBeat = eventToBeat(event) + pulses / pulsesPerBeat;
+    // The measure that starts on the end pulse holds it, even when the sum falls just short of it.
+    const reached = endBeat + PULSE_EPSILON / pulsesPerBeat;
+    let measure = Math.max(0, Math.floor(event.measure));
+    while (measure < definedMeasures && measureToBeat(measure + 1) <= reached) measure += 1;
+    // Past the measures with a length of their own, each is four beats.
+    if (measure >= definedMeasures) measure += Math.max(0, Math.floor((reached - measureToBeat(measure)) / 4));
+    const start = measureToBeat(measure);
+    const position = (endBeat - start) * pulsesPerBeat;
+    const length = (measureToBeat(measure + 1) - start) * pulsesPerBeat;
+    return isWholePulse(position) && isWholePulse(length)
+      ? measureToBeat(measure, Math.round(position) / Math.round(length))
+      : endBeat;
+  };
+}
+
+function isWholePulse(pulse: number): boolean {
+  return Math.abs(pulse - Math.round(pulse)) <= PULSE_EPSILON;
 }
 
 /** One object of KaleidBeat's FREE ZONE channels (`SF`-`SI`), on the FREE ZONE column `lane` (`17` / `27`). */

@@ -280,6 +280,15 @@ describe('node ui runtime', () => {
     await runtime.dispose();
   });
 
+  test('passes the judge ruleset of the play to the UI worker', async () => {
+    const context = { ...createContext(createPlayerUISignalBus(createFrame())), judgeRuleset: 'plugout' as const };
+    const runtime = await createNodeUIRuntime(context);
+
+    expect(workerState.lastWorkerOptions?.workerData).toMatchObject({ judgeRuleset: 'plugout' });
+
+    await runtime.dispose();
+  });
+
   test('disables alternate screen for Windows worker init', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
     const uiSignals = createPlayerUISignalBus(createFrame());
@@ -407,6 +416,7 @@ function createContext(
     tuiNoteHeight: 8,
     imageResizeAlgorithm: 'nearest',
     judgeWindowMs: 16.67,
+    judgeRuleset: 'lr2',
     highSpeed: 1,
     videoBGAStreaming: true,
     stateSignals,

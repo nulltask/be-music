@@ -3,8 +3,9 @@
 // IMPORTANT: the cache has no `dispose()` by design. `texture.destroy(true)` followed by a fresh decode of the
 // same bytes makes PixiJS v8 hand back a half-disposed `TextureSource` (`style = null`) from its internal source
 // pool, then crash inside `_createBindGroup` (WebGPU) / `applyStyleParams` (WebGL2) on the next render. The host
-// memoizes the cache per entry path so we never need to destroy; trade-off is up to a few tens of MB resident
-// per fully-previewed theme, cleared on page reload.
+// memoizes the cache per entry path so we never need to destroy, and an entry whose sources change reuses the
+// pictures it has decoded (`entry-assets.ts`), so each is decoded once per source id; trade-off is up to a
+// few tens of MB resident per fully-previewed theme, cleared on page reload.
 
 import { Texture } from 'pixi.js';
 import type { BeatorajaSkinSourceId, BeatorajaSourceAsset, BeatorajaSourceBundle } from '@be-music/skin-beatoraja';
@@ -34,20 +35,32 @@ export interface BeatorajaTextureCache {
  * wrapped in a `Blob`, decoded via `createImageBitmap`, and uploaded to the GPU as a `Texture`. Failures (corrupt
  * image bytes, browser-side decode error) log a warning and leave the slot unset — the renderer falls back to a
  * transparent texture.
+ *
+ * `decoded` holds the pictures of earlier calls by source id and file: an asset found there takes that texture, and the
+ * others are added to it. One that failed is not kept, so the next call tries it again. A picture is not shared between
+ * two ids, as a destination's `filter` sets how the whole texture is sampled.
  */
-export async function loadBeatorajaTexturesFromBundle(bundle: BeatorajaSourceBundle): Promise<BeatorajaTextureCache> {
+export async function loadBeatorajaTexturesFromBundle(
+  bundle: BeatorajaSourceBundle,
+  decoded: Map<string, Promise<Texture | undefined>> = new Map(),
+): Promise<BeatorajaTextureCache> {
   const textures = new Map<BeatorajaSkinSourceId, Texture>();
   const paths = new Map<BeatorajaSkinSourceId, string>();
 
   await runWithConcurrency(bundle.assets, TEXTURE_DECODE_CONCURRENCY, async (asset) => {
-    try {
-      const texture = await (asset.movie ? loadMovie(asset) : decodeAsset(asset));
-      textures.set(asset.id, texture);
-      paths.set(asset.id, asset.path);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      log.warn(`failed to decode source[${asset.id}] '${asset.path}': ${message}`);
+    const key = JSON.stringify([asset.id, asset.path]);
+    let decoding = decoded.get(key);
+    if (decoding === undefined) {
+      decoding = decodeSource(asset);
+      decoded.set(key, decoding);
     }
+    const texture = await decoding;
+    if (texture === undefined) {
+      decoded.delete(key);
+      return;
+    }
+    textures.set(asset.id, texture);
+    paths.set(asset.id, asset.path);
   });
 
   return {
@@ -55,6 +68,17 @@ export async function loadBeatorajaTexturesFromBundle(bundle: BeatorajaSourceBun
     values: () => textures.values(),
     pathOf: (sourceId) => paths.get(sourceId),
   };
+}
+
+/** The texture of a source, or `undefined` (logged) for one that cannot be decoded. */
+async function decodeSource(asset: BeatorajaSourceAsset): Promise<Texture | undefined> {
+  try {
+    return await (asset.movie ? loadMovie(asset) : decodeAsset(asset));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.warn(`failed to decode source[${asset.id}] '${asset.path}': ${message}`);
+    return undefined;
+  }
 }
 
 /** A movie source, paused at its start until a screen that shows it plays it (`playBeatorajaMovies`). */

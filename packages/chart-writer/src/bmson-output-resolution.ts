@@ -1,4 +1,4 @@
-import type { BeMusicJSON } from '@be-music/chart-source';
+import { LRX_TICKS_PER_BEAT, type BeMusicJSON } from '@be-music/chart-source';
 
 /** bmson's customary resolution, and the step the exact resolution grows in. */
 export const DEFAULT_BMSON_RESOLUTION = 240;
@@ -13,8 +13,9 @@ export const MAX_EXACT_BMSON_RESOLUTION = DEFAULT_BMSON_RESOLUTION * 256;
 const MAX_LENGTH_DENOMINATOR = 1_000_000;
 
 /**
- * The bmson resolution that puts every object and measure boundary of a BMS chart on a whole pulse: the least multiple
- * of 240 at which each position's beat is an integer, from the position fractions and measure lengths. A chart whose
+ * The bmson resolution that puts every object and measure boundary of a BMS or LRX chart on a whole pulse: the least
+ * multiple of 240 at which each position's beat is an integer, from the position fractions and measure lengths, and the
+ * ends of LRX long notes, which are counted in ticks. A chart whose
  * grid needs more than {@link MAX_EXACT_BMSON_RESOLUTION}, or whose measure length is no exact fraction, gets that cap
  * and rounds to it, keeping the error under half a pulse there.
  */
@@ -47,6 +48,10 @@ export function resolveExactBmsonResolution(json: Pick<BeMusicJSON, 'events' | '
     const [numerator, positionDenominator] = event.position;
     if (!Number.isInteger(numerator) || !Number.isInteger(positionDenominator) || positionDenominator <= 0) {
       return MAX_EXACT_BMSON_RESOLUTION;
+    }
+    const ticks = event.lrx?.length;
+    if (Number.isInteger(ticks) && ticks! > 0) {
+      denominator = lcm(denominator, reduce([BigInt(ticks!), BigInt(LRX_TICKS_PER_BEAT)])[1]);
     }
     const measure = event.measure;
     if (

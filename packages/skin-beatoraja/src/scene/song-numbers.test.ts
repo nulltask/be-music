@@ -8,6 +8,7 @@ describe('beatorajaSongNumber', () => {
         mainBPM: 150.9,
         bpmRange: { min: 75.5, max: 300 },
         lengthSeconds: 3_725.8,
+        total: 312.5,
         noteBreakdown: { normal: 600, ln: 100, scratch: 70, bss: 7 },
         density: {
           peak: { whole: 21, afterDot: 4 },
@@ -24,6 +25,7 @@ describe('beatorajaSongNumber', () => {
     expect([1163, 1164].map(read)).toEqual([2, 5]);
     expect([350, 351, 352, 353].map(read)).toEqual([600, 100, 70, 7]);
     expect([360, 361, 362, 363, 364, 365].map(read)).toEqual([21, 4, 9, 1, 6, 5]);
+    expect(read(368)).toBe(312);
     expect(read(999)).toBeUndefined();
     // A difficulty's own folder level (45-49) is the chart's.
     expect([45, 46, 47, 48, 49].map(read)).toEqual(Array(5).fill(11));
@@ -35,7 +37,7 @@ describe('beatorajaSongNumber', () => {
   it('falls back on the header BPM, and hides what the chart does not say', () => {
     expect([90, 91, 92].map((id) => beatorajaSongNumber(id, { bpm: 130.7 }))).toEqual([130, 130, 130]);
     expect(beatorajaSongNumber(92, { facts: { mainBPM: 0 }, bpm: 130 })).toBe(130);
-    expect([92, 350, 360, 1163].map((id) => beatorajaSongNumber(id, {}))).toEqual(Array(4).fill(undefined));
+    expect([92, 350, 360, 368, 1163].map((id) => beatorajaSongNumber(id, {}))).toEqual(Array(5).fill(undefined));
     expect(beatorajaSongNumber(96, {})).toBe(0);
   });
 });

@@ -173,8 +173,13 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
   public exit(): void {
     if (!this.entered) return;
     this.entered = false;
-    this.buttons.reset();
+    this.releaseKeys();
     this.options.audio.stopOwned(this);
+  }
+
+  /** Lets the held buttons go (the window lost focus, the screen left). */
+  public releaseKeys(): void {
+    this.buttons.reset();
   }
 
   public dispose(): void {

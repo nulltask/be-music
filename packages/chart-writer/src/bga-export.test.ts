@@ -165,3 +165,23 @@ test('#840: sequences and conditional layers are reported and skipped; existing 
   // The source chart is not modified.
   expect(source.events.filter((event) => ['04', '06', '07'].includes(event.channel))).toEqual([]);
 });
+
+// The long limit: coverage on CI takes several times as long over this many objects as a plain local run.
+test('a BGA of more cues than a call takes arguments is written in both formats', () => {
+  const count = 130_000;
+  const source = bms(
+    '#BMP01 a.png',
+    '#BMP02 b.png',
+    ...['04', '07', '06'].flatMap((channel) =>
+      Array.from(
+        { length: count / 1000 },
+        (_, measure) => `#${String(measure).padStart(3, '0')}${channel}:${'0102'.repeat(500)}`,
+      ),
+    ),
+  );
+  const text = stringifyBmson(source);
+  const { bga } = JSON.parse(text);
+  expect([bga.bga_events.length, bga.layer_events.length, bga.poor_events.length]).toEqual([count, count, count]);
+  const back = parseChart(stringifyBMS(parseBmson(text)), 'chart.bms');
+  expect(back.events.filter((event) => event.channel === '04')).toHaveLength(count);
+}, 30_000);

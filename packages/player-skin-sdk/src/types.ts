@@ -3,6 +3,7 @@ import type {
   CourseView,
   JudgmentKind,
   JudgmentTiming,
+  JudgmentTotals,
   LaneCover,
   PlayOptionChoices,
   PlaySide,
@@ -215,6 +216,12 @@ export type BeMusicLang = 'en' | 'ja';
 /** A judgement grade, best first (`JudgmentKind` of `@be-music/player-scene-model`). */
 export type BeMusicJudgmentKind = JudgmentKind;
 
+/**
+ * What a play's judgment counts come to: the notes judged POOR, the empty POORs, the notes judged, the combo breaks and
+ * the BP (`JudgmentTotals` of `@be-music/player-scene-model`).
+ */
+export type BeMusicJudgmentTotals = JudgmentTotals;
+
 /** A play side. `'2P'` only exists in double play (`PlaySide` of `@be-music/player-scene-model`). */
 export type BeMusicSide = PlaySide;
 
@@ -359,6 +366,8 @@ export interface BeMusicSecondPlayerRuntime {
   good: number;
   bad: number;
   poor: number;
+  /** What the 2P player's judgment counts come to; see {@link BeMusicGameplayRuntime.judgmentTotals}. */
+  judgmentTotals?: BeMusicJudgmentTotals;
   /** The gauge in percent (0..100). */
   gauge: number;
   clearThreshold?: number;
@@ -402,7 +411,13 @@ export interface BeMusicGameplayRuntime {
   great?: number;
   good?: number;
   bad?: number;
+  /** The POOR count as the ruleset shows it: under LR2 it includes the empty POORs and the mine hits. */
   poor?: number;
+  /**
+   * What the judgment counts come to: the notes judged, the combo breaks and the BP. Read these rather than adding
+   * {@link poor} up, which holds different POORs from ruleset to ruleset (`resolveRuntimeJudgmentTotals`).
+   */
+  judgmentTotals?: BeMusicJudgmentTotals;
   gauge?: number;
   clearThreshold?: number;
   laneCount?: number;

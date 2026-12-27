@@ -2568,6 +2568,7 @@ html.touch-first .search-input:focus {
   z-index: 9;
   display: none;
   gap: 8px;
+  align-items: center;
 }
 
 html.touch-first .shell.in-gameplay.touch-play .touch-controls {
@@ -2580,6 +2581,12 @@ html.touch-first .shell.in-gameplay.touch-play .touch-controls {
 
 .shell.play-paused .touch-control--text {
   display: inline-flex;
+}
+
+/* Solid: a phone's upright stage has its header under the controls, and the text there must not show through. */
+.touch-control--text,
+.touch-control--text:hover {
+  background-color: var(--background);
 }
 
 /* Phones held upright: ask for landscape, unless the screen is drawn on the skin's portrait stage. */

@@ -140,6 +140,16 @@ export function releasesScratchHold(head: InputSource | undefined, release: Inpu
   return head === undefined || release === undefined || isSameInputSource(head, release);
 }
 
+/**
+ * Whether a release leaves a lane down because another source still holds it. A scratch lane does under every ruleset
+ * but the ones that key scratch holds by source (`bySource`, `RulesetConfig.scratchHoldsBySource`): LR2 reads the two
+ * directions of a turntable as one button, which is up only once neither is held. A key lane never does: LR2 lets a key
+ * go on the release of any input bound to it. `holders` are the sources still holding the lane after the release.
+ */
+export function keepsScratchLaneDown(bySource: boolean, scratch: boolean, holders: ReadonlySet<string>): boolean {
+  return !bySource && scratch && holders.size > 0;
+}
+
 /** An input source with the id a replay's `play.inputSources` table gives it. */
 export interface IdentifiedInputSource extends InputSource {
   id: number;

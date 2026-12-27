@@ -434,12 +434,7 @@ function extensionNumber(num: number, frame: LR2PlayFrame, player: LR2PlayerStat
     case LR2_NUM.IR_HARD_RATE:
       return player.total;
     default:
-      return resolveLR2FastSlowNumber(
-        num,
-        fastSlowOf(frame.play),
-        player.bad + (frame.judgedPoor ?? frame.score.poor),
-        player.rateNotes,
-      );
+      return resolveLR2FastSlowNumber(num, fastSlowOf(frame.play), player.comboBreaks, player.rateNotes);
   }
 }
 

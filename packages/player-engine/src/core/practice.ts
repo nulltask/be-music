@@ -175,8 +175,8 @@ export function isSeamlessPracticeLoop(practice: Pick<PlayPractice, 'loop' | 'en
 
 /**
  * What a seamless PRACTICE loop shows past the range's end: the range's notes once more, `shift` later, as the next
- * round brings them down the lane, so they do not appear out of nowhere when the play goes back. They are drawn only:
- * the judge never sees them. Each stands for its note (its lane follows any later change to the note's channel) and
+ * round brings them down the lane, so they do not appear out of nowhere when the play goes back. They are drawn, and
+ * tell which presses are meant for the next round (`practice-loop-input.ts`); no judge judges them. Each stands for its note (its lane follows any later change to the note's channel) and
  * keeps its own judged and visibility marks.
  */
 export function createPracticeLoopPreviewNotes(

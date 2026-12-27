@@ -1,5 +1,5 @@
 /** Local ranking projection. Accounts owns profile edits in OIDC deployments. */
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { handleHistory, profile } from './db/schema.ts';
 
@@ -161,6 +161,35 @@ export async function updateProfile(db: Database, userId: string, update: Profil
     throw error;
   }
   return { ok: true };
+}
+
+/**
+ * Follows the profile Accounts gives an account. Accounts decides who holds a handle, and it frees one when it deletes
+ * or merges the account that had it, which this service hears of only when that player returns. So a player here who
+ * still holds the handle, now or as a former one, gives it up: their profile takes a generated handle until their own
+ * next sync, and the avatar Accounts served under the handle goes with it.
+ */
+export async function followProfile(
+  db: Database,
+  userId: string,
+  followed: Required<ProfileUpdate>,
+): Promise<ProfileUpdateResult> {
+  const updated = await updateProfile(db, userId, followed);
+  if (updated.ok || updated.error !== 'handle-taken') return updated;
+  const checked = normalizeHandle(followed.handle);
+  if (!checked.ok) return updated;
+  const { handle } = checked;
+  await db.batch([
+    db.delete(handleHistory).where(and(eq(handleHistory.handle, handle), ne(handleHistory.userId, userId))),
+    db
+      .update(profile)
+      .set({
+        handle: generateHandle(),
+        avatarKey: sql`case when ${profile.avatarKey} like 'https://%' then null else ${profile.avatarKey} end`,
+      })
+      .where(and(eq(profile.handle, handle), ne(profile.userId, userId))),
+  ]);
+  return updateProfile(db, userId, followed);
 }
 
 /** The current handle of whoever used `handle` before, for redirecting old player URLs. */

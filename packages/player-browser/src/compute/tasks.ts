@@ -1,4 +1,3 @@
-import { unzipSync } from 'fflate';
 import { countScoredNotes } from '@be-music/chart-model';
 import {
   decodeUTF8Text,
@@ -13,6 +12,7 @@ import { compactChartPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
+import { unzipEntries } from '@be-music/shared-utils/zip';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
 import { meterLoudnessPart, type LoudnessMeterInput } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
@@ -85,17 +85,17 @@ export interface ZipTaskInput {
   limitMessage: string;
   skin?: boolean;
 }
+/** The files of a ZIP by path, named as the archive's maker wrote them (`unzipEntries`). */
 export function unzipTask(input: ZipTaskInput): Record<string, Uint8Array> {
   let total = 0;
-  return unzipSync(input.bytes, {
-    filter: (entry) => {
-      const path = input.skin ? entry.name.replace(/\\/g, '/').replace(/^\.?\//, '') : normalizePath(entry.name);
-      if (!path || entry.name.endsWith('/') || (input.skin && path.startsWith('__MACOSX/'))) return false;
-      total += entry.originalSize;
-      if (total > input.limit) throw new Error(input.limitMessage);
-      return true;
-    },
+  const entries = unzipEntries(input.bytes, ({ name, originalSize }) => {
+    const path = input.skin ? name.replace(/\\/g, '/').replace(/^\.?\//, '') : normalizePath(name);
+    if (!path || name.endsWith('/') || (input.skin && path.startsWith('__MACOSX/'))) return false;
+    total += originalSize;
+    if (total > input.limit) throw new Error(input.limitMessage);
+    return true;
   });
+  return Object.fromEntries(entries.map(({ name, bytes }) => [name, bytes]));
 }
 export interface StretchTaskInput {
   channels: Float32Array[];

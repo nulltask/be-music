@@ -1,5 +1,6 @@
 import type { CourseDefinition } from './definition.ts';
 import { parseTableHeaderCourses, resolveTableModeKeys } from './table.ts';
+import { decodeCharacterReferences } from './text.ts';
 
 /** Fetches a URL's body as text; injected so this layer stays runtime-neutral (no global `fetch`). */
 export type TableFetchText = (url: string) => Promise<string>;
@@ -24,22 +25,12 @@ export interface TableHeaderCourses {
 
 const META_TAG_PATTERN = /<meta\b([^>]*)>/giu;
 const ATTRIBUTE_PATTERN = /([^\s"'=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/gu;
-const HTML_ENTITIES: Readonly<Record<string, string>> = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>' };
-
-function decodeHTMLEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (entity, body: string) => {
-    const lower = body.toLowerCase();
-    if (lower.startsWith('#x')) return String.fromCodePoint(Number.parseInt(lower.slice(2), 16));
-    if (lower.startsWith('#')) return String.fromCodePoint(Number.parseInt(lower.slice(1), 10));
-    return HTML_ENTITIES[lower] ?? entity;
-  });
-}
 
 function readAttributes(source: string): Map<string, string> {
   const attributes = new Map<string, string>();
   for (const match of source.matchAll(ATTRIBUTE_PATTERN)) {
     const name = match[1]!.toLowerCase();
-    if (!attributes.has(name)) attributes.set(name, decodeHTMLEntities(match[2] ?? match[3] ?? match[4] ?? ''));
+    if (!attributes.has(name)) attributes.set(name, decodeCharacterReferences(match[2] ?? match[3] ?? match[4] ?? ''));
   }
   return attributes;
 }

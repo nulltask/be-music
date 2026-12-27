@@ -36,6 +36,17 @@ describe('resolveGameplayPanels', () => {
     expect(panels.facts).toBe('TRANCE · 7 KEY · Lv. 12');
   });
 
+  it('counts each empty POOR once in the BP and never as a judged note or a combo break', () => {
+    // An LR2 frame: 1 POOR judgment and 4 empty POORs, which its POOR counts in.
+    const judgmentTotals = { notePoor: 1, emptyPoor: 4, judgedNotes: 306, comboBreaks: 3, missCount: 7 };
+    const panels = resolveGameplayPanels(frame({ runtime: { ...frame().runtime, poor: 5, judgmentTotals } }));
+    expect(panels.score).toMatchObject({ judgedNotes: 306, missCount: 7 });
+    expect(panels.judgments).toMatchObject({ poor: 5, emptyPoor: 4 });
+    expect(panels.comboBreaks).toBe(3);
+    // The same play under a ruleset that shows them apart.
+    expect(resolveGameplayPanels(frame())).toMatchObject({ score: panels.score, comboBreaks: 3 });
+  });
+
   it('keeps the time played inside the chart', () => {
     expect(resolveGameplayPanels(frame()).seconds).toBe(120);
     expect(resolveGameplayPanels(frame({ seconds: -2 })).seconds).toBe(0);
@@ -94,6 +105,13 @@ describe('resolveSecondPlayerPanels', () => {
 
   it('has no panels outside a two-player play', () => {
     expect(resolveSecondPlayerPanels(second, undefined)).toBeUndefined();
+  });
+
+  it("reads the 2P player's own empty POORs and mine hits as the 1P player's", () => {
+    const judgmentTotals = { notePoor: 2, emptyPoor: 5, judgedNotes: 30, comboBreaks: 3, missCount: 9 };
+    const panels = resolveSecondPlayerPanels({ ...second, poor: 8, judgmentTotals }, state)!;
+    expect(panels.score).toMatchObject({ judgedNotes: 30, missCount: 9 });
+    expect(panels.judgments).toMatchObject({ poor: 8, emptyPoor: 5 });
   });
 
   it('reads the 2P figures and clears the gauge at its threshold', () => {

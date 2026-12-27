@@ -14,6 +14,11 @@ describe('relying-party boundaries', () => {
     expect(returnPath('/scores/1?mode=lr2')).toBe('/scores/1?mode=lr2');
     expect(returnPath('/日本語')).toBe('/%E6%97%A5%E6%9C%AC%E8%AA%9E');
   });
+  test('never returns to a protocol-relative path, whatever the parser resolves', () => {
+    for (const value of ['/.//attacker.example', '/scores/..//attacker.example', '/%2e//attacker.example'])
+      expect(returnPath(value)).toBe('/');
+    expect(returnPath('/scores/../courses')).toBe('/courses');
+  });
   test('invalid or missing cookies and bearer tokens never authenticate', async () => {
     for (const cookie of ['', '__Host-be-music.session=forged'])
       expect(await readSession(new Request(env.PUBLIC_ORIGIN, { headers: { cookie } }), env)).toBeNull();

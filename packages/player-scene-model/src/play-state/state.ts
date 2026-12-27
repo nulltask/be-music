@@ -2,6 +2,7 @@ import { normalizeFloatingLaneCover } from '../play-options/floating-hi-speed.ts
 import { createCourseCombo, reduceCourseCombo, type CourseComboState } from '../course-view/course-combo.ts';
 import type { HSFix } from '../play-options/options.ts';
 import { createHiSpeedState, reduceHiSpeed, type HiSpeedCommand, type HiSpeedState } from './hi-speed.ts';
+import { countJudgmentTotals } from './judgment-totals.ts';
 import { reduceLaneCovers, type LaneCoverCommand, type LaneCoverState } from './lane-cover.ts';
 import {
   gaugePercent,
@@ -262,7 +263,7 @@ function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
   // the engine published no combo for some of them (an autoplayed chord).
   const hits = summary.perfect + summary.great + summary.good;
   const fullCombo =
-    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && summary.bad === 0 && summary.poor === 0);
+    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && countJudgmentTotals(summary).comboBreaks === 0);
   // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
   // more or fewer than its total.
   const notes = summary.fullCombo === true ? hits : summary.total;

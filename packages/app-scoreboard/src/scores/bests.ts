@@ -1,27 +1,25 @@
-import { and, asc, eq, getTableColumns, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, inArray, notInArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { RulesetId } from '@be-music/player-engine/replay';
+import { CLEAR_LAMPS, clearLampRank, compareClearLampRanks } from '@be-music/player-engine/ruleset';
+import { countedResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
-import { bestScore, score, scoreResult } from '../db/schema.ts';
+import { bestScore, score, scoreResult, type courseBestScore } from '../db/schema.ts';
 import { mergeBestScores, type BestScores } from '../scoring/best.ts';
 
 export type BestScoreRow = typeof bestScore.$inferInsert;
 
 /** D1 binds at most 100 parameters to one statement (https://developers.cloudflare.com/d1/platform/limits/). */
 const D1_MAX_BOUND_PARAMETERS = 100;
-/** Charts one statement lists: the rest of the budget goes to the user id and the hidden flag. */
+/** Charts one statement lists: the rest of the budget goes to the user ids (two in a merge). */
 const CHARTS_PER_STATEMENT = D1_MAX_BOUND_PARAMETERS - 2;
 /** Best rows one insert carries: each row binds one parameter per column. */
 const BEST_ROWS_PER_INSERT = Math.floor(D1_MAX_BOUND_PARAMETERS / Object.keys(getTableColumns(bestScore)).length);
 
-/** The stored personal bests of one player on one chart and assist class, keyed by ruleset. */
-export async function loadBestScores(
-  db: Database,
-  userId: string,
-  chartFingerprint: string,
-  assisted: boolean,
-): Promise<Map<RulesetId, BestScores & { playedHere: boolean }>> {
-  const rows = await db
+/** The query for the stored personal bests of one player on one chart and assist class, one row per ruleset. */
+export function selectBestScores(db: Database, userId: string, chartFingerprint: string, assisted: boolean) {
+  return db
     .select()
     .from(bestScore)
     .where(
@@ -31,7 +29,35 @@ export async function loadBestScores(
         eq(bestScore.assisted, assisted),
       ),
     );
-  return new Map(rows.map((row) => [row.ruleset, { ...toBestScores(row), playedHere: row.playedHere }]));
+}
+
+/**
+ * What an upsert sets on a stored best row (of a chart or a course) when the inserted row holds one new play's own
+ * figures and that play's clear lamp is `lamp`. It is `mergeBestScores` in SQL: the merge reads the row it changes, so
+ * of two plays sent at once neither overwrites the other, whichever is stored first. A tie keeps the stored play, except
+ * that the best EX score keeps the earlier of the two times, which orders tied players.
+ */
+export function mergedBestColumns(table: typeof bestScore | typeof courseBestScore, lamp: number) {
+  const played = (column: AnySQLiteColumn) => sql`excluded.${sql.identifier(column.name)}`;
+  const pick = (better: SQL, column: AnySQLiteColumn) =>
+    sql`case when ${better} then ${played(column)} else ${column} end`;
+  const exScore = sql`(${played(table.bestEx)} > ${table.bestEx} or (${played(table.bestEx)} = ${table.bestEx} and ${played(table.bestExAt)} < ${table.bestExAt}))`;
+  // A stored rank is not an order: list the ranks this lamp does not beat.
+  const unbeaten = CLEAR_LAMPS.map(clearLampRank).filter((rank) => compareClearLampRanks(lamp, rank) <= 0);
+  const betterLamp = notInArray(table.bestLamp, unbeaten);
+  const missCount = sql`${played(table.minMiss)} < ${table.minMiss}`;
+  return {
+    bestEx: pick(exScore, table.bestEx),
+    bestExScoreId: pick(exScore, table.bestExScoreId),
+    bestExAt: pick(exScore, table.bestExAt),
+    bestLamp: pick(betterLamp, table.bestLamp),
+    bestLampScoreId: pick(betterLamp, table.bestLampScoreId),
+    minMiss: pick(missCount, table.minMiss),
+    minMissScoreId: pick(missCount, table.minMissScoreId),
+    playCount: sql`${table.playCount} + ${played(table.playCount)}`,
+    playedHere: sql`max(${table.playedHere}, ${played(table.playedHere)})`,
+    updatedAt: sql`max(${table.updatedAt}, ${played(table.updatedAt)})`,
+  };
 }
 
 export function toBestScores(row: typeof bestScore.$inferSelect): BestScores {
@@ -80,6 +106,22 @@ export async function rebuildBestScores(
   now: number,
 ): Promise<void> {
   if (chartFingerprints.length === 0) return;
+  const statements = await bestScoreRebuildStatements(db, userId, [userId], chartFingerprints, now);
+  // A batch runs as one transaction: the old bests are never gone without the new ones in their place.
+  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
+}
+
+/**
+ * The statements that replace a player's personal bests on the given charts with those of the plays the `players` hold
+ * now: the player's own, and in a merge those of the account whose plays move to them in the same batch.
+ */
+export async function bestScoreRebuildStatements(
+  db: Database,
+  userId: string,
+  players: readonly string[],
+  chartFingerprints: readonly string[],
+  now: number,
+): Promise<BatchItem<'sqlite'>[]> {
   const chartChunks = chunk(chartFingerprints, CHARTS_PER_STATEMENT);
   const selects = chartChunks.map((charts) =>
     db
@@ -98,12 +140,9 @@ export async function rebuildBestScores(
       .innerJoin(scoreResult, eq(scoreResult.scoreId, score.id))
       .where(
         and(
-          eq(score.userId, userId),
+          inArray(score.userId, [...players]),
           inArray(score.chartFingerprint, charts),
-          eq(score.hidden, false),
-          isNull(score.unranked),
-          // A truncated result moves no personal best (ADR 0019).
-          isNull(scoreResult.outcome),
+          countedResult('score', 'score_result'),
         ),
       )
       .orderBy(asc(score.createdAt), asc(score.id)),
@@ -141,14 +180,12 @@ export async function rebuildBestScores(
   const values = [...folded.values()].map(({ chartFingerprint, ruleset, assisted, bests, playedHere }) =>
     toBestScoreRow({ userId, chartFingerprint, ruleset, assisted }, bests, playedHere, now),
   );
-  const statements: BatchItem<'sqlite'>[] = [
+  return [
     ...chartChunks.map((charts) =>
       db.delete(bestScore).where(and(eq(bestScore.userId, userId), inArray(bestScore.chartFingerprint, charts))),
     ),
     ...chunk(values, BEST_ROWS_PER_INSERT).map((rows) => db.insert(bestScore).values(rows)),
   ];
-  // A batch runs as one transaction: the old bests are never gone without the new ones in their place.
-  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
 }
 
 /** `items` in runs of at most `size`, in order. */

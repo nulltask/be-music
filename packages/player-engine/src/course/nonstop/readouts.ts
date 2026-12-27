@@ -83,13 +83,13 @@ export function resolveNonstopTempo(
     const window = stageWindow(placements, index);
     if (lr2) {
       const own = index > 0 && stage.headerBPM === undefined ? stitched.slice(1) : stitched;
-      points.push(...own.filter((point) => point.seconds < window.end));
+      for (const point of own) if (point.seconds < window.end) points.push(point);
       return;
     }
     // The BPM the stage is at when its window opens, then its changes inside the window.
     const atStart = stitched.filter((point) => point.seconds <= window.start).at(-1);
     if (atStart !== undefined) points.push({ seconds: window.start, bpm: atStart.bpm });
-    points.push(...stitched.filter((point) => point.seconds > window.start && point.seconds < window.end));
+    for (const point of stitched) if (point.seconds > window.start && point.seconds < window.end) points.push(point);
   });
   // Stable: on a tie the later stage's tempo comes last and shows.
   return points.sort((left, right) => left.seconds - right.seconds);

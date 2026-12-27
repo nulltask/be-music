@@ -170,6 +170,32 @@ describe('Artists', () => {
   });
 });
 
+describe('searches of names', () => {
+  // 57 bytes in UTF-8: a search may hold 64 characters, however many bytes they take.
+  const longName = 'とても長い名前のアーティストの名義です';
+
+  test('find an Artist and a Team by a long name, and nothing by another long text', async () => {
+    const artistId = await registry.artistOf('long-name', 'long_name', longName);
+    const teamId = await createTeam('long-name', 'long-team', `${longName}と仲間`);
+    const found = async (path: string, q: string) => {
+      const response = await registry.request(`${path}?q=${encodeURIComponent(q)}`);
+      expect(response.status).toBe(200);
+      return ((await json(response)).items as { id: string }[]).map((item) => item.id);
+    };
+    expect(await found('/v0/artists', longName)).toEqual([artistId]);
+    expect(await found('/v0/teams', `${longName}と仲間`)).toEqual([teamId]);
+    for (const path of ['/v0/artists', '/v0/teams']) {
+      expect(await found(path, 'あ'.repeat(64))).toEqual([]);
+      expect(await found(path, 'a'.repeat(64))).toEqual([]);
+    }
+    // ASCII letters match in either case, and the wildcards of LIKE are plain characters.
+    expect(await found('/v0/artists', 'LONG_NAME')).toEqual([artistId]);
+    expect(await found('/v0/teams', 'LONG-TEAM')).toEqual([teamId]);
+    expect(await found('/v0/teams', 'long_team')).toEqual([]);
+    expect(await found('/v0/teams', 'long%team')).toEqual([]);
+  });
+});
+
 describe('Teams', () => {
   test('creates a team once per Idempotency-Key and refuses a reused key or a taken slug', async () => {
     const create = (key: string | undefined, body: unknown) =>

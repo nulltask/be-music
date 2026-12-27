@@ -460,6 +460,15 @@ describe('resolveScorePace', () => {
     expect(resolveScorePace({ ...half, targetPaceEXScore: 420 }).target.pace).toBe(445);
   });
 
+  it('paces by the notes judged, whatever else the POOR shown counts in', () => {
+    // Under LR2: 250 notes judged, and 40 empty POORs and mine hits in the POOR.
+    const judgmentTotals = { notePoor: 0, emptyPoor: 30, judgedNotes: 250, comboBreaks: 0, missCount: 40 };
+    const lr2 = { ...half, poor: 40, targetEXScore: 700, bestEXScore: 760 };
+    const pace = resolveScorePace({ ...lr2, judgmentTotals });
+    expect(pace).toMatchObject({ progress: 0.5, target: { pace: 350 }, best: { pace: 380 } });
+    expect(resolveScorePace({ ...half, poor: 40, judgmentTotals }).target).toMatchObject({ label: 'AAA', pace: 445 });
+  });
+
   it('holds everything at zero before the first judgement', () => {
     const pace = resolveScorePace({ exScoreMax: 1000, totalNotes: 500, bestEXScore: 0 });
     expect(pace.progress).toBe(0);

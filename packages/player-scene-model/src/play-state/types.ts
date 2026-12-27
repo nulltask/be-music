@@ -147,6 +147,8 @@ export interface PlayScoreInput {
   readonly good: number;
   readonly bad: number;
   readonly poor: number;
+  /** LR2's mine hits counted into `poor`. */
+  readonly minePoor?: number;
 }
 
 /** The gauge as a percentage (0..100) of its maximum; 0 for a gauge without one. */

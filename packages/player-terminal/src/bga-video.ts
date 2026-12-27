@@ -10,6 +10,8 @@ import { createSEAWorker, isSEARuntime } from './node/sea-worker.ts';
 const PACKET_READ_CHUNK_BYTES = 65_536;
 const MAX_PACKET_READ_ITERATIONS = 16_384;
 const FALLBACK_FPS = 30;
+/** The upper half of libav's `AV_NOPTS_VALUE`: the timestamp of a frame or packet that has none. */
+const NO_TIMESTAMP_HIGH = -0x8000_0000;
 
 interface LibAVPlaneLayout {
   offset: number;
@@ -21,6 +23,8 @@ interface LibAVVideoFrame {
   format?: number;
   layout?: LibAVPlaneLayout[];
   pts?: number;
+  /** The upper 32 bits of `pts`. */
+  ptshi?: number;
   width?: number;
   height?: number;
 }
@@ -32,10 +36,14 @@ interface LibAVStream {
   codec_id: number;
   time_base_num: number;
   time_base_den: number;
+  /** In seconds, unlike a packet's. */
   duration: number;
 }
 
-type LibAVPacket = unknown;
+interface LibAVPacket {
+  /** In the stream's time base. */
+  duration?: number;
+}
 
 interface LibAVInstance {
   AVMEDIA_TYPE_VIDEO: number;
@@ -312,8 +320,11 @@ async function decodeVideoFramesWithCallback(
   stopAfterFirstFrame = false,
 ): Promise<number | undefined> {
   const timeScale = resolveTimeScale(stream);
-  const fallbackStep = resolveFallbackStep();
+  // A bare MPEG video stream (`.m1v`, `.m2v`) and some AVI files time none or few of their frames: those follow each
+  // other by the length the packets give a frame.
+  let fallbackStep: number | undefined;
   let firstPts: number | undefined;
+  let firstPtsSeconds = 0;
   let nextFallbackSeconds = 0;
   let lastSeconds = 0;
   let frameCount = 0;
@@ -329,11 +340,12 @@ async function decodeVideoFramesWithCallback(
       const pts = resolveFramePts(frame);
       if (typeof pts === 'number' && typeof firstPts !== 'number') {
         firstPts = pts;
+        firstPtsSeconds = nextFallbackSeconds;
       }
 
       let seconds = nextFallbackSeconds;
       if (typeof pts === 'number' && typeof firstPts === 'number') {
-        seconds = (pts - firstPts) * timeScale;
+        seconds = firstPtsSeconds + (pts - firstPts) * timeScale;
       }
       if (!Number.isFinite(seconds)) {
         seconds = nextFallbackSeconds;
@@ -343,7 +355,7 @@ async function decodeVideoFramesWithCallback(
         seconds = lastSeconds;
       }
       lastSeconds = seconds;
-      nextFallbackSeconds = seconds + fallbackStep;
+      nextFallbackSeconds = seconds + (fallbackStep ?? 1 / FALLBACK_FPS);
 
       onFrame({
         seconds,
@@ -363,6 +375,7 @@ async function decodeVideoFramesWithCallback(
     });
     const packets = packetsByStream[stream.index] ?? [];
     if (packets.length > 0) {
+      fallbackStep ??= resolvePacketSeconds(packets, timeScale);
       const decoded = await libav.ff_decode_multi(decoderContext, packetRef, frameRef, packets, {
         copyoutFrame: 'video',
         ignoreErrors: true,
@@ -399,23 +412,23 @@ function resolveTimeScale(stream: LibAVStream): number {
   return numerator / denominator;
 }
 
+/** The length the container states. An MPEG file states none: libav then estimates it from the bitrate, often far off. */
 function resolveStreamDurationSeconds(stream: LibAVStream): number | undefined {
   if (typeof stream.duration !== 'number' || !Number.isFinite(stream.duration) || stream.duration <= 0) {
     return undefined;
   }
-  const seconds = stream.duration * resolveTimeScale(stream);
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    return undefined;
-  }
-  return seconds;
+  return stream.duration;
 }
 
-function resolveFallbackStep(): number {
-  return 1 / FALLBACK_FPS;
+/** How long a frame of these packets lasts, or `undefined` when none of them says. */
+function resolvePacketSeconds(packets: readonly LibAVPacket[], timeScale: number): number | undefined {
+  const duration = packets.find((packet) => (packet.duration ?? 0) > 0)?.duration;
+  const seconds = (duration ?? 0) * timeScale;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 function resolveFramePts(frame: LibAVVideoFrame | undefined): number | undefined {
-  if (!frame || typeof frame.pts !== 'number' || !Number.isFinite(frame.pts)) {
+  if (!frame || typeof frame.pts !== 'number' || !Number.isFinite(frame.pts) || frame.ptshi === NO_TIMESTAMP_HIGH) {
     return undefined;
   }
   return frame.pts;

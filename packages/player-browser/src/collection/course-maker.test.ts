@@ -9,7 +9,7 @@ import {
   type CourseMakerChange,
 } from './course-maker.ts';
 import { createChartHashLookup } from './course.ts';
-import type { CourseDefinition } from '@be-music/player-engine/course';
+import { createRandomMixCourse, type CourseDefinition } from '@be-music/player-engine/course';
 import type { LibraryChart } from '@be-music/player-scene-model';
 
 function chartEntry(id: string, text: string): LibraryChart {
@@ -86,6 +86,17 @@ describe('CourseMaker', () => {
     courses.cancel();
     expect(courses.draft).toBeUndefined();
     expect(courses.courses).toEqual([]);
+  });
+
+  test('steps any connection of a long NONSTOP course from the one it has', () => {
+    const stages = Array.from({ length: 12 }, (_, index) => ({ md5: `${index}`.padStart(32, '0'), keyMode: 7 }));
+    const drawn = createRandomMixCourse('nonstop', stages, { defaultConnection: 'cut' })!;
+    const courses = maker();
+    courses.keepRandomMix(drawn);
+    const stepped = courses.stepConnection(courses.stepConnection(drawn, 5, 1)!, 10, 1)!;
+    expect(stepped.connections).toEqual(
+      Array.from({ length: 11 }, (_, index) => (index === 5 || index === 10 ? 'cut-fit' : 'cut')),
+    );
   });
 
   test('edits, renames and deletes a saved course', async () => {

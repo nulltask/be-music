@@ -1,3 +1,4 @@
+import { percentDecoded } from '@be-music/service-web-theme';
 import { blobSize, readBlob } from '../storage/blob-read.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { Hono } from 'hono';
@@ -249,12 +250,7 @@ export function createDeliveryRoutes() {
   delivery.get('/releases/:releaseId/bemuse/*', async (c) => {
     const releaseId = c.req.param('releaseId');
     const prefix = `/releases/${releaseId}/bemuse/`;
-    let path: string;
-    try {
-      path = decodeURIComponent(c.req.path.slice(prefix.length));
-    } catch {
-      throw new Problem(404, 'not-found', 'No such file.');
-    }
+    const path = percentDecoded(c.req.path.slice(prefix.length)) ?? '';
     const mediaType = bemuseFileMediaType(path);
     if (mediaType === undefined) throw new Problem(404, 'not-found', 'No such file.');
     const { bemusePrefix } = await servableRelease(c, releaseId);

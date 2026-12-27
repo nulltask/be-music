@@ -29,6 +29,7 @@ import {
   createSelectionColumnLayout,
   formatSelectionColumnHeader,
   formatSelectionEntryLabel,
+  padDisplayWidth,
   truncateForDisplay,
 } from './selection-format.ts';
 import { buildChartSelectionEntries, type ChartSelectionEntry } from './chart-selection.ts';
@@ -590,7 +591,7 @@ function renderMusicSelectScreen(session: MusicSelectSession): void {
         : truncateForDisplay(formatSelectionEntryLabel(displayEntry, columnLayout), itemLabelWidth);
     const line = `${marker} ${number} ${label}`;
     if (index === musicSelectState.selectedIndex()) {
-      lines.push(`\u001b[7m${line.padEnd(lineWidth, ' ')}\u001b[0m`);
+      lines.push(`\u001b[7m${padDisplayWidth(line, lineWidth)}\u001b[0m`);
     } else {
       lines.push(line);
     }

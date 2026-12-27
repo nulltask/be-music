@@ -45,6 +45,14 @@ describe('profiles', () => {
     const old = await fetchApp(`/players/${before.handle}?x=1`);
     expect(old.status).toBe(301);
     expect(old.headers.get('location')).toBe('/players/dj_taro?x=1');
+    // The player may take the handle back, which turns the redirect around: a browser must not keep this one.
+    expect(old.headers.get('cache-control')).toBe('no-cache');
+    const avatar = await fetchApp(`/players/${before.handle}/avatar?v=2`);
+    expect(avatar.headers.get('location')).toBe('/players/dj_taro/avatar?v=2');
+    expect(avatar.headers.get('cache-control')).toBe('no-cache');
+    const table = await fetchApp(`/players/${before.handle}/tables/insane?level=1`);
+    expect(table.status).toBe(301);
+    expect(table.headers.get('location')).toBe('/players/dj_taro/tables/insane?level=1');
     expect((await fetchApp('/players/DJ_TARO')).status).toBe(200);
 
     // Another player can take neither the new handle nor the old one.
@@ -55,6 +63,7 @@ describe('profiles', () => {
     // The player can take their old handle back.
     expect(await (await patchMe(cookie, { handle: before.handle })).json()).toMatchObject({ handle: before.handle });
     expect((await fetchApp(`/players/${before.handle}`)).status).toBe(200);
+    expect((await fetchApp('/players/dj_taro')).headers.get('location')).toBe(`/players/${before.handle}`);
   });
 
   test('broken rules answer 400 with the reason, and the account is unchanged', async () => {
