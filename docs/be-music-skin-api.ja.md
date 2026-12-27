@@ -184,7 +184,7 @@ flowchart LR
 `runtime`（`BeMusicGameplayRuntime`）の値:
 
 - **曲とスコア:**
-  - `chartTitle`、`chartArtist`、`chartGenre`、`bpm`（再生位置での BPM。テンポ変化に追従）、`hiSpeed`
+  - `chartTitle`、`chartArtist`、`chartGenre`、`bpm`（再生位置での BPM。テンポ変化に追従）、`hiSpeed`、`floatingHiSpeed`（フローティングハイスピードの間だけ `true`。それ以外では省略）
   - `score`、`exScore`、`exScoreMax`、`combo`、`maxCombo`
   - 判定数（`perfect` 〜 `poor`、`fast`、`slow`）。`poor` はルールセットが表示する数で、LR2 では空 POOR と踏んだ地雷も含みます
   - `judgmentTotals`: 判定数から求めた値で、どのルールセットでも数え方は同じです。`judgedNotes`（判定済みのノーツ数）、`notePoor`（見逃したノーツ数）、`comboBreaks`（BAD と見逃したノーツの数）は空 POOR と踏んだ地雷を除き、`missCount`（BP）は含みます。`emptyPoor` は空 POOR だけの数です。`bad` と `poor` を自分で足さず、この値を使ってください。`resolveRuntimeJudgmentTotals(runtime)` はこの値を返し、ホストが渡していなければ判定数から求めます。`runtime.secondPlayer` は 2P の値を別に持ちます
@@ -192,8 +192,9 @@ flowchart LR
   - `fullCombo`（ここまでがフルコンボかどうか。分岐のノーツ数が `totalNotes` と違うことのある、`#CONDITIONAL` ブロックを持つ譜面でだけ渡します）
 - **ゲージ:** `gauge`、`clearThreshold`、`gaugeLabel`、`gaugeSurvival`
 - **判定:** `lastJudge`、`judgeSides`（サイドごとの直近の判定とコンボ）
-- **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `dx` / `plugout`。HUD に出す名前は `formatRulesetLabel` で得られ、`dx` は `DX MODE` になります）、`autoplay`、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`progressRatio`、`chartMs`、`beatPhase`、`nowMs`
+- **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `dx` / `plugout`。HUD に出す名前は `formatRulesetLabel` で得られ、`dx` は `DX MODE` になります）、`autoplay`、`practice`（プラクティスのプレイ）、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`loadingProgress`（0〜1）、`progressRatio`、`chartMs`、`chartBeat`（再生位置の拍）、`beatPhase`、`nowMs`
 - **イベント時刻:** `judgeAtMs`、`impulseAtMs`、`impulseKind`（直近の判定とキー入力。パンチやインパルスの演出用）
+- **入力:** `keyBeams`（レーンチャンネルごとのキービームの明るさ、0〜1）と `scratchInputs`（スクラッチのチャンネルごとの、ターンテーブルの `angle`、`direction`、`atMs`）
 - **快適性とサウンド:** `effects`、`audio`
 - **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
 - **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。`hidesJudgeCounts` はプレイヤーが判定数の表示をオフにしたとき `true` です。判定数、FAST / SLOW の数、タイミングメーターを描かないでください。
@@ -201,9 +202,9 @@ flowchart LR
 - **曲の経過時間:** `songLengthMs` と `songElapsedMs`。オーディオのクロックで、曲の開始とともに 0 から進み、ポーズ中は止まります。残り時間は `songLengthMs - songElapsedMs` です。`chartMs` は譜面の最初の拍から測り、カウントイン中は負になる点が異なります。
 - **1 プレイに 1 度の瞬間:** `failedAtMs`（プレイ中にゲージが尽きた）、`allNotesDoneAtMs`（最後のノーツが判定された）、`outroAtMs`（譜面が終わった）、`gaugeRiseAtMs`（ゲージが初めて上がった）、`gaugeMaxAtMs`（初めて最大に達した）。どれもその瞬間に固定されるプレイクロック時刻で、それまでは `undefined` です。
 - **推移:** `scoreHistory` と `gaugeHistory`。リザルト画面が受け取るのと同じサンプルです。ホストが更新中の配列そのものなので、読むだけにして変更しないでください。
-- **ペースメーカーと自己ベスト:** `bestEXScore`（このプレイより前のその譜面の自己ベストの EX スコア）と、ホストが決めるペースメーカーの `targetEXScore` と `targetLabel`。`resolveScorePace(runtime)` はそれぞれを判定済みのノーツの割合に合わせ、ホストがペースメーカーを決めていないときは AAA のラインを使います。`formatScoreDiff` は差を表示します（`+0168`）。
+- **ペースメーカーと自己ベスト:** `bestEXScore`（このプレイより前のその譜面の自己ベストの EX スコア）と、ホストが決めるペースメーカーの `targetEXScore` と `targetLabel`。この時点でのペースメーカーの EX スコアをホストが知っているとき（リプレイのゴースト）は、`targetPaceEXScore` も渡します。`resolveScorePace(runtime)` はそれぞれを判定済みのノーツの割合に合わせ、ホストがペースメーカーを決めていないときは AAA のラインを使います。`formatScoreDiff` は差を表示します（`+0168`）。
 - **NONSTOP の曲情報:** NONSTOP のプレイでは、`chartTitle`、`chartArtist`、`chartGenre` はプレイ中のステージの曲のものです。各ステージが始まると 0.6 秒かけてクロスフェードします。`songInfoFade` は置き換わる前の曲と、クロスフェードの進み具合 `progress`（0〜1）を持ちます。`resolveSongInfoLayers(runtime)` は描く曲情報のレイヤーを奥から順に不透明度付きで返すので、スキンはタイトル部分をレイヤーごとに 1 回ずつ描けば済みます。`songInfoFade` を読まないスキンでは、曲はすぐに切り替わります。
-- **ステージとプレイヤー:** `course`（プレイ中のコースとステージ。`resolveStageLabel` が `1ST STAGE` … `FINAL STAGE`、NONSTOP コースではコース名、単曲では `FREE PLAY`、`practice` を渡すと `PRACTICE PLAY` と名付けます）、`playerName`（サインイン中のプレイヤー）、`random1P`（1P のレーンオプション）、`tempo`（プレイのテンポ。譜面どおりの速さで 1）。`resolveDifficultyName(runtime.chart)` は `#DIFFICULTY` の名前を返します。
+- **ステージとプレイヤー:** `ghostSide`（プレイの隣にリプレイのゴーストを表示しているときの、ゴーストのサイド）、`course`（プレイ中のコースとステージ。`resolveStageLabel` が `1ST STAGE` … `FINAL STAGE`、NONSTOP コースではコース名、単曲では `FREE PLAY`、`practice` を渡すと `PRACTICE PLAY` と名付けます）、`playerName`（サインイン中のプレイヤー）、`random1P`（1P のレーンオプション）、`tempo`（プレイのテンポ。譜面どおりの速さで 1）。`resolveDifficultyName(runtime.chart)` は `#DIFFICULTY` の名前を返します。
 
 runtime のフィールドはすべて省略可能です。ホストが提供できない値は `undefined` になるので、適切な代替表示を用意してください。
 
@@ -217,7 +218,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
   - `entries` の各要素は `LibraryEntry` です（`@be-music/player-scene-model` の型で、SDK が `LibraryChart`・`LibraryFolder`・`LibraryCourse`・`LibraryCourseStage`・`ChartSourceKind` とともに再 export します）。`{ kind: 'folder', folder }`（譜面フォルダは `folder.charts`、コースフォルダは `folder.courses` を並べます）、`{ kind: 'chart', chart }`（次のランクまでの差など、フォルダがその譜面について示すことがあれば `note` が付くので、行に描きます）、`{ kind: 'course', course }`（`course.stages` の各ステージは、見つかった譜面を `chart` に持ちます）のいずれかです。行の文言は `browseEntryTitle`・`browseEntryCount`・`browseEntryBadge` で、フォーカス中のコースのカードは `describeCourseCard` で得られます。`browseEntryCount` と `describeCourseCard` に `frame.lang` を渡すと、件数をプレイヤーの言語で返します。
   - 以前の SDK からの移行: 譜面のバーの種類は `'song'` から `'chart'` になりました。`entry.song` は `entry.chart`、`folder.songs` は `folder.charts`、`stage.song` は `stage.chart` で読みます。`Browser*` の型の別名は削除しました。`BrowserSongEntry` は `LibraryChart`、`BrowserFolderNode` は `LibraryFolder`、`BrowserCourseEntry` は `LibraryCourse`、`BrowserCourseStage` は `LibraryCourseStage`、`BrowserBrowseEntry` は `LibraryEntry`、`BrowserSongSourceKind` は `ChartSourceKind` です。
   - `listScroll`: リストが後ろのエントリ側へ引かれている量（デザインピクセル、1 行未満）。指でドラッグしている間、スワイプ後に慣性で流れている間、トラックパッドでスクロールしている途中は 0 以外になり、静止時とリストの端では 0 です。行を `selectListRows(frame, rowHeight)` で並べると、リストが指に追随します。各行の小数の `slot`（上端は `listTop + slot * rowHeight`）と、表示範囲の端にかかった行を薄くする `alpha` が得られます。無視したスキンは 1 行ずつスクロールします。
-  - `folderLabel`、`searchQuery`、`searchEditing`（検索ボックスの上のホストの入力欄でプレイヤーが入力中。ボックスは描き、文字は描かない）、`totalCharts`、`hasReadme`（カーソルの譜面に `toggleReadme` で開く README がある。README ボタンはこのときだけ有効にする。README はホストが自分のダイアログで表示する）
+  - `folderLabel`、`folderPath?`（ライブラリのルートから今のフォルダまでのフォルダ名）、`searchQuery`、`searchEditing`（検索ボックスの上のホストの入力欄でプレイヤーが入力中。ボックスは描き、文字は描かない）、`totalCharts`、`hasReadme`（カーソルの譜面に `toggleReadme` で開く README がある。README ボタンはこのときだけ有効にする。README はホストが自分のダイアログで表示する）
   - `actions`: `play`、`autoPlay`、`activateSearch`、`setPlayOption(key, value)`、`cyclePlayOption(key, step?)`（step は 1 か -1、端で折り返し）、`toggleReadme()`（フォーカス中の曲の `.txt` を開閉）
   - `playOptions`（`BeMusicPlayOptions`: ハイスピード、ランダム、ゲージ、HIDDEN / SUDDEN、レーンカバー、BGA、リストのフィルタなど）と `playOptionChoices`（列挙型・オンオフのオプションが取りうる値）。選択肢にない値は無視されます。`hiSpeed` と `shutter` は任意の数値を受け付けて範囲内に丸められ、`cyclePlayOption` では変わりません。
   - `chartBestRecord(song)`: ホストが遊ぶ判定ルールセットでの、その譜面のプレイヤーのベスト記録（`BeMusicChartBestRecord`。`@be-music/player-engine/records` の `BestRecord`: `{ lamp, exScore?, maxCombo?, missCount?, playCount? }`）。ホストが記録を持たなければ `undefined`。`lamp` は `BeMusicClearLamp`（`@be-music/player-engine/ruleset` の `ClearLamp`）で、悪い順に `NO_PLAY`、`FAILED`、`ASSIST_EASY`、`LIGHT_ASSIST_EASY`、`EASY`、`NORMAL`、`HARD`、`EX_HARD`、`FULL_COMBO`、`PERFECT`、`MAX`。`describeBestRecord(record, chart.totalNotes)` は、選曲カードに出す形を加えます。ランプの名前（`CLEAR_LAMP_LABELS`、CLEAR の見出しの下では `CLEAR_LAMP_SHORT_LABELS`）、スコアレート（`85.40%`。四捨五入せず切り捨て）、DJ ランクです。`resolveClearLampLight(lamp, nowMs, phase?)` は、その時刻のランプの `color`・`alpha`・`flash` を返します。点灯しているランプはどれも白に近づきながら明滅し、FULL COMBO 以上は色相も巡ります。`NO_PLAY` は点灯しません（`alpha` は 0）
