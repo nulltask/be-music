@@ -271,32 +271,33 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 
 ゲージ選択は独立したオプション（`PlayerOptions.gauge`）で、LR2 の名前（`GROOVE` / `EASY` / `HARD` / `DEATH`）
 で指定します。各ルールセットが自分のラインナップへ対応付けます（`GROOVE` は beatoraja の `NORMAL`、`DEATH` は
-`HAZARD`。名前を言ってはいけないあのゲームに HAZARD 相当は無いため `DEATH` は `EX-HARD` に丸められます）。
+`HAZARD`。名前を言ってはいけないあのゲームに HAZARD 相当は無いため、出典のない `DEATH` はコース以外ではエラーにします）。
 
-`bms-player` では `--ruleset <lr2|beatoraja|dx>` と `--gauge <GROOVE|EASY|HARD|DEATH>` で指定できます。
+`bms-player` では `--ruleset <lr2|beatoraja|dx|plugout>` と
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>` で指定できます。出典を指定するゲージは `--gauge <source>:<NAME>`（`lr2:HARD`）です。
 
 ## LR2 / beatoraja / DX Mode リザルトの再現
 
 `@be-music/player-engine/replay` の `simulateReplay(replay, { ruleset })` が 1 ルールセットで入力列を再生し、
-`simulateReplayRulesets(replay)` が 3 つ全てを実行します。判定幅・ノート選択・ロングノート仕様・
+`simulateReplayRulesets(replay)` が 4 つ全てを実行します。表にない `plugout` の規則は [ADR 0044](./adr/0044-plugout-ruleset.ja.md) にあります。判定幅・ノート選択・ロングノート仕様・
 空 POOR・ゲージ表がルールセットごとに異なります。定数の出典は
 [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) に記載しています。
 
-| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                    | DX Mode (`dx/0`)                                                     |
-| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
-| 出典                  | lr2oraja / OpenLR2                                      | beatoraja master                                             | コミュニティ実測 (https://iidx.org)                                  |
-| 判定幅（RANK NORMAL） | ±18/±40/±100/±200 ms                                    | ±15/±45/±112.5/late 210 · early 165 ms（7K, judgerank 75 %） | ±16.67/±33.33/±116.67/±250 ms                                        |
-| ランクスケーリング    | LR2 アンカー補間、BAD 固定                              | judgerank 線形、空 POOR 窓固定                               | なし                                                                 |
-| ノート選択            | Lowest + multi-BAD 連鎖                                 | Combo（デフォルト。duration / lowest / score 選択可）        | Lowest                                                               |
-| ロングノート          | 全て LN（終端確定の 1 判定）                            | ノートごとの LN / CN / HCN                                   | 全て CN（mode 3 は HCN ゲージ）                                      |
-| 空 POOR 窓            | 早側のみ 1000 ms                                        | late 150 / early 500 ms（7K）                                | 未測定 — beatoraja の窓を代用                                        |
-| CN の離しの判定幅     | —                                                       | モードごとのロングノート終端の表                             | ±200 ms 以内は PGREAT のみ、BAD は +220 / −280 ms まで（範囲は暫定） |
-| 空 POOR でコンボ切断  | しない                                                  | 5K / PMS のみ                                                | しない                                                               |
-| マネースコア          | `(4·PG + 2·GR + GD) × 50000 / notes`                    | —                                                            | —（BISTROVER で廃止）                                                |
-| ゲージ                | lr2oraja LR2 表（2 % 未満即死、32 % 未満ダメージ ×0.6） | beatoraja ネイティブ表                                       | https://iidx.org 表（a 値回復、HARD は 30 % 以下でダメージ半減）     |
+| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                               | DX Mode (`dx/0`)                                                     |
+| --------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 出典                  | lr2oraja / OpenLR2                                      | beatoraja master                                                        | コミュニティ実測 (https://iidx.org)                                  |
+| 判定幅（RANK NORMAL） | ±18/±40/±100/±200 ms                                    | ±15/±45/±112.5/late 210 · early 165 ms（7K, judgerank 75 %）            | ±16.67/±33.33/±116.67/±250 ms                                        |
+| ランクスケーリング    | LR2 アンカー補間、BAD 固定                              | judgerank 線形、空 POOR 窓固定                                          | なし                                                                 |
+| ノート選択            | Lowest + multi-BAD 連鎖                                 | Combo（デフォルト。duration / lowest 選択可、score はシミュレータのみ） | Lowest                                                               |
+| ロングノート          | ノート自身の種別（LN、CN、HCN、HLN）                    | 同じ                                                                    | 同じ                                                                 |
+| 空 POOR 窓            | 早側のみ 1000 ms                                        | late 150 / early 500 ms（7K）                                           | 未測定 — beatoraja の窓を代用                                        |
+| CN の離しの判定幅     | GOOD の窓の中は PGREAT、BAD は ±200 ms まで             | モードごとのロングノート終端の表                                        | ±200 ms 以内は PGREAT のみ、BAD は +220 / −280 ms まで（範囲は暫定） |
+| 空 POOR でコンボ切断  | しない                                                  | 5K / PMS のみ                                                           | しない                                                               |
+| マネースコア          | `(4·PG + 2·GR + GD) × 50000 / notes`                    | —                                                                       | —（BISTROVER で廃止）                                                |
+| ゲージ                | lr2oraja LR2 表（2 % 未満即死、32 % 未満ダメージ ×0.6） | beatoraja ネイティブ表                                                  | https://iidx.org 表（a 値回復、HARD は 30 % 以下でダメージ半減）     |
 
-EX スコアは全ルールセットで PGREAT × 2 + GREAT × 1、DJ LEVEL は 名前を言ってはいけないあのゲームの 9 分率です。チャージノート系の
-ルールセットはロングノートの始点・終端を 2 判定ノートとして数えます（各ルールセットの分母は
+EX スコアは全ルールセットで PGREAT × 2 + GREAT × 1、DJ LEVEL は 名前を言ってはいけないあのゲームの 9 分率です。どのルールセットでも、
+CN と HCN は始点・終端の 2 判定ノート、LN と HLN は 1 判定ノートとして数えます（各ルールセットの分母は
 `result.noteCount` が報告します）。
 
 ### ほかのルールセットでの再判定
@@ -447,7 +448,7 @@ beatoraja/0    1174   82.68%   AA   ...
 DX Mode/0         1102   77.61%   AA   ...
 ```
 
-オプション: `--ruleset=lr2,beatoraja,dx|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
+オプション: `--ruleset=lr2,beatoraja,dx,plugout|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
 `--algorithm=combo|duration|lowest|score`（beatoraja のノート選択）、`--json`。
 
 ## バージョニング
@@ -465,7 +466,7 @@ DX Mode/0         1102   77.61%   AA   ...
 ファイルを再計算するだけです。開発用のリビジョンより前のリリースは `/1` の ID を書いていました。
 
 実装しているのは各ルールセットの最新リビジョンだけです。キャッシュされた `results` が古い ID を持つログもそのまま
-パースでき（ID は書かれたまま保持しますが、DX Mode の以前のリビジョンだけは `dx/0` として読みます）、再計算やリプレイでは現在のルールが適用されます。古いルールで再生する互換経路は
+パースでき（ID は書かれたまま保持します）、再計算やリプレイでは現在のルールが適用されます。古いルールで再生する互換経路は
 ないため、数値が変わることがあります。キャッシュは正ではないので、そうしたエントリは単に古いものとして扱います。
 
 - **`dx`**（DX Mode）は、規則は同じまま ID が変わりました。ルールセットや、ゲージと BATTLE の出典に以前の ID が書かれたリプレイは、未知のルールセットとして拒否します。変更前のリーダーは `dx` を拒否します（[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。
@@ -487,9 +488,9 @@ DX Mode/0         1102   77.61%   AA   ...
 
 ## 譜面の実効表示オプション
 
-省略可能な `chart.chartOptions` は、元のプレイで受理した実効表示プログラムを記録します。version 1 の形は `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }` です。各命令は完全な譜面側の状態であり、空の状態は強制速度を解除して保存されたユーザーの view へ戻します。時刻は非負の安全な整数マイクロ秒で、非減少順です。HI-SPEED は 0.25–100 の有限数とし、未知のプロファイルバージョンや状態フィールドを拒否します。version 2 は省略可能な状態フィールド `hidden`・`changeHS`・`crazySize`・`crazyWave` を加えます。値はそれぞれ [ADR 0032](./adr/0032-chart-authored-visual-families.ja.md) に挙げた ID です（例：`{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`）。これらを持つ version 1 のプログラムは拒否するため、古い記録が後から実装した系列を有効にすることはありません。version 3 は `hidden: 'M-SUDDEN'`、`crazyWave` の値 `YWAVE`・`YWAVE2`・`XYWAVE`・`XYWAVE2`・`3DWAVE`・`3DWAVE2`、フィールド `crazyColor`・`crazySpin`・`crazyClone`・`crazyLine`・`crazyJudge`・`crazyDark`・`crazyReverse` を加えます（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）。これらを持つ version 2 のプログラムも同じく拒否します。新しい記録は version 3 で書きます。M-SUDDEN の間にプレイヤーが動かした SUDDEN+ カバーの高さは、ほかのカバーの変更と同じく `play.view` に記録します。
+省略可能な `chart.chartOptions` は、元のプレイで受理した実効表示プログラムを記録します。version 1 の形は `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }` です。各命令は完全な譜面側の状態であり、空の状態は強制速度を解除して保存されたユーザーの view へ戻します。時刻は非負の安全な整数マイクロ秒で、非減少順です。HI-SPEED は 0.25–100 の有限数とし、未知のプロファイルバージョンや状態フィールドを拒否します。version 2 は省略可能な状態フィールド `hidden`・`changeHS`・`crazySize`・`crazyWave` を加えます。値はそれぞれ [ADR 0032](./adr/0032-chart-authored-visual-families.ja.md) に挙げた ID です（例：`{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`）。これらを持つ version 1 のプログラムは拒否するため、古い記録が後から実装した系列を有効にすることはありません。version 3 は `hidden: 'M-SUDDEN'`、`crazyWave` の値 `YWAVE`・`YWAVE2`・`XYWAVE`・`XYWAVE2`・`3DWAVE`・`3DWAVE2`、フィールド `crazyColor`・`crazySpin`・`crazyClone`・`crazyLine`・`crazyJudge`・`crazyDark`・`crazyReverse` を加えます（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）。これらを持つ version 2 のプログラムも同じく拒否します。version 4 は状態フィールド `bgaMode`（`0`・`1`・`2`）を加えます。新しい記録は、BGAMODE を指定した譜面では version 4、それ以外では version 3 で書きます。M-SUDDEN の間にプレイヤーが動かした SUDDEN+ カバーの高さは、ほかのカバーの変更と同じく `play.view` に記録します。
 
-省略可能な `chart.chartPlayOptions` は、プレイで使った譜面指定のゲームプレイオプションを記録します。形は `{ version: 1, options: { random?, judge?, hellJudge?, addMine?, notes?, strictMine? } }` で、`random` は `MIRROR`・`RANDOM`・`RANDOM+`・`ALL`・`ALL+`、`judge` は `GOOD2BAD` か `GREAT2BAD`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。`strictMine` は、KaleidBeat の `#OPTION STRICTMINE` を宣言した譜面で `true` になります。このときシミュレーションは、どの ruleset でも地雷のキー押下による起爆を行い、ポーションにも適用します。効いたものだけを持ちます。コースのステージは NOTES COPY を外すため、プログラムに `notes` はありません（DBLCOPY なら `DOUBLE`）。写した譜面の `chart.laneMode` はダブルプレイのモードで、再生は記録した `notes` でノーツを再び変換します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。配置と地雷の結果はすでに `chart.notes` にあります。シミュレーションは記録した判定変更を適用し、ソースを再コンパイルしないため、このフィールドのないリプレイは元の判定を保ちます。未知のバージョン・フィールド・値は拒否します。[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)を参照してください。
+省略可能な `chart.chartPlayOptions` は、プレイで使った譜面指定のゲームプレイオプションを記録します。形は `{ version, options: { random?, judge?, hellJudge?, addMine?, notes?, strictMine?, baseSpeed? } }` で、`random` は `MIRROR`・`RANDOM`・`RANDOM+`・`ALL`・`ALL+`、`judge` は `GOOD2BAD` か `GREAT2BAD`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。`strictMine` は、KaleidBeat の `#OPTION STRICTMINE` を宣言した譜面で `true` になります。このときシミュレーションは、どの ruleset でも地雷のキー押下による起爆を行い、ポーションにも適用します。version 2 は、譜面が指定する標準の再生速度 `baseSpeed`（1.2・1.5・2）を記録します。version 3 は `judge`・`hellJudge`・`addMine`・`notes` のどれかが効いたときに書き、それらを nanasigroove 1.552 と同じ動作で読みます。version 1 と 2 は以前の読み方のままです。プログラムは効いたものだけを持ちます。コースのステージは NOTES COPY を外すため、プログラムに `notes` はありません（DBLCOPY なら `DOUBLE`）。写した譜面の `chart.laneMode` はダブルプレイのモードで、再生は記録した `notes` でノーツを再び変換します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。配置と地雷の結果はすでに `chart.notes` にあります。シミュレーションは記録した判定変更を適用し、ソースを再コンパイルしないため、このフィールドのないリプレイは元の判定を保ちます。未知のバージョン・フィールド・値は拒否します。[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)を参照してください。
 
 判定される FREE ZONE（KaleidBeat の `SF`〜`SI` のオブジェクト）は、`chart.notes` に、列（`17` / `27`）の `freezone` ノーツとして `zone: true` を付けて記録します。範囲は `timeUs` から `endTimeUs` までです。内側のノーツは、`zoneInner: true` を付けた `normal` ノーツとして記録します。どのシミュレーションも、ゾーンを列の隣のスクラッチレーン（`16` / `26`）の 1 ノーツとして判定し、そのレーンでゾーンの時間内に記録された内側のノーツをゾーンに入れます。2 つのゾーンに入るノーツは、先に始まるゾーンのものです。`chart.noteCount` と各ルールセットのノーツ数は、ゾーンを 1 つと数え、内側のノーツを数えません。`zone` は、終点を持つ `17` / `27` の `freezone` ノーツ以外では拒否し、`zoneInner` は `normal` ノーツ以外では拒否します。どのゾーンにも入らない `zoneInner` のノーツは、ふつうのノーツとして判定します。`zone` のない `freezone` ノーツは、これまでどおり判定しません。ルールは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) にあります。リプレイのバージョンは `0` のままです。これらのフィールドがないリプレイの読み方は変わりません。
 
