@@ -282,6 +282,7 @@ export {
 
 export {
   collectLNOBJEndEvents,
+  createLaneRoleReader,
   resolveBMSLongNotes,
   resolveLNOBJLongNotes,
   type BMSLongNote,
@@ -289,6 +290,7 @@ export {
   type LNOBJLongNoteResolution,
   type ResolveBMSLongNotesOptions,
 } from './long-notes.ts';
+export { pairLaneObjects, type LaneSpot, type LaneRole, type LanePairs } from './lane-pairs.ts';
 
 export { applyBMSColorKey, resolveBMSExBMPColorKey } from './bga-color-key.ts';
 
