@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { LR2SkinFileEntry } from './file-lookup.ts';
 import {
   listLR2PatternFiles,
+  searchOnce,
   normalizeLR2Path,
   readLR2HelpFile,
   resolveLR2AssetBytes,
@@ -86,6 +87,26 @@ describe('LR2 asset path helpers', () => {
     const regexp = wildcardToRegExp('parts_*.tga');
     expect(regexp.test('PARTS_CLEAR.tga')).toBe(true);
     expect(regexp.test('xparts_clear.tga')).toBe(false);
+  });
+});
+
+describe('searchOnce', () => {
+  it('searches a file map once for each key, one that finds nothing too', () => {
+    const files = new Map([['a.png', new Uint8Array(1)]]);
+    let searches = 0;
+    const find = (map: ReadonlyMap<string, unknown>, key: string) =>
+      searchOnce(map, key, () => {
+        searches += 1;
+        return map.has(key) ? key : undefined;
+      });
+    expect([find(files, 'a.png'), find(files, 'a.png'), find(files, 'b.png'), find(files, 'b.png')]).toEqual([
+      'a.png',
+      'a.png',
+      undefined,
+      undefined,
+    ]);
+    expect(searches).toBe(2);
+    expect(find(new Map([['b.png', 1]]), 'b.png')).toBe('b.png');
   });
 });
 
