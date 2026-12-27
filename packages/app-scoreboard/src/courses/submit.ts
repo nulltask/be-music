@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   checkCourseReplayEligibility,
+  findCourseReplayNotSimulatedReason,
   REPLAY_ENGINE_VERSION,
   rejudgeCourseReplay,
   resolveCoursePlayedRuleset,
@@ -38,6 +39,7 @@ import {
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
 import {
   identifyPlay,
+  notSimulatedOf,
   type NotSimulatedOutcome,
   type SubmissionDeps,
   outcomeOf,
@@ -137,7 +139,7 @@ export async function submitCourseScore(
       ? identifyNonstopRun(courseFingerprint, courseLog.nonstop!.replay, nonstop.playFingerprint)
       : identifyCourseRun(courseFingerprint, playedLogs, eligibility.stages),
   );
-  const existing = await findStoredRun(db, submissionId, input.userId);
+  const existing = await findStoredRun(db, submissionId, input);
   if (existing !== undefined) return existing.answer;
 
   // Each played stage's chart, as a single play's (L3, chart registration, L4).
@@ -210,7 +212,7 @@ export async function submitCourseScore(
   const batch = await storeOnce({
     id: courseScoreId,
     store: () => db.batch([selectCourseBestScores(db, input.userId, courseFingerprint, assisted), ...statements]),
-    findStored: () => findStoredRun(db, submissionId, input.userId),
+    findStored: () => findStoredRun(db, submissionId, input),
     blobs,
     replayKey,
   });
@@ -254,7 +256,7 @@ export async function submitCourseScore(
     courseScoreId,
     courseFingerprint,
     results,
-    ...(notSimulated.length > 0 ? { notSimulated } : {}),
+    ...notSimulatedOf(notSimulated),
     ...(unranked !== undefined ? { unranked } : {}),
   };
 }
@@ -263,7 +265,7 @@ export async function submitCourseScore(
 async function findStoredRun(
   db: Database,
   submissionId: string,
-  userId: string,
+  { userId, courseLog }: Pick<CourseSubmissionInput, 'userId' | 'courseLog'>,
 ): Promise<{ id: string; answer: CourseSubmissionOutcome } | undefined> {
   const existing = await db.query.courseScore.findFirst({ where: eq(courseScore.submissionId, submissionId) });
   if (existing === undefined) return undefined;
@@ -277,6 +279,12 @@ async function findStoredRun(
       courseScoreId: existing.id,
       courseFingerprint: existing.courseFingerprint,
       results: await loadCourseOutcomes(db, existing),
+      ...notSimulatedOf(
+        RULESET_IDS.flatMap((ruleset) => {
+          const refusal = findCourseReplayNotSimulatedReason(courseLog, ruleset);
+          return refusal === undefined ? [] : [{ ruleset, reason: refusal.reason }];
+        }),
+      ),
       ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
     },
   };

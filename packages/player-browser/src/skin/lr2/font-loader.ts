@@ -126,8 +126,8 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
   const archive = readDxaArchive(bytes);
   if (!archive) {
     // Decode failed — most often because the archive is encrypted (the LR2 default theme bundles use a non-default key
-    // we can't recover) or because the format isn't a DXA V3 we recognize. The renderer falls back to system-font /
-    // placeholder text so the scene is still legible. Logged once per font path at INFO since this is expected on
+    // we can't recover) or because the format isn't a DXA V3 we recognize. The renderer falls back to a system font so
+    // the scene is still legible. Logged once per font path at INFO since this is expected on
     // user-shipped themes; not a warning.
     log.info(`DXA decode failed: ${fontPath} (encrypted or unsupported)`);
     return undefined;
@@ -153,8 +153,8 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
     return archiveFiles.get(normalized);
   });
   // Success path — log so the user can confirm which fonts came through the DXA pipeline at runtime. Also emits the
-  // texture count, which is the easiest cue when a font decodes but its sibling images don't (zero textures → glyphs
-  // fall back to placeholder rectangles even though the layout is correct).
+  // texture count, which is the easiest cue when a font decodes but its sibling images don't (zero textures → no glyph
+  // is drawn even though the layout is correct).
   log.info(`DXA decoded OK: ${fontPath} (${archive.files.length} entries, ${textures.size} textures)`);
   return { font, textures };
 }
@@ -200,8 +200,8 @@ async function loadTextureFromBytes(bytes: Uint8Array, relPath: string): Promise
 /**
  * Decodes a DDS font sheet into a Pixi `Texture` via the OffscreenCanvas path. Mirrors {@link loadTGATexture}'s
  * shape so the two pre-decoded branches stay symmetric; the only differences are the DDS decoder call and the
- * (compressed) DDS variants that aren't supported yet returning `undefined` (a soft failure — the renderer falls
- * back to system-font placeholder rendering for that font slot).
+ * (compressed) DDS variants that aren't supported yet returning `undefined` (a soft failure: the
+ * glyphs on that sheet are not drawn).
  */
 async function loadDDSTexture(bytes: Uint8Array, relPath: string): Promise<Texture | undefined> {
   const decoded = decodeDDSImageData(bytes);

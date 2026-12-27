@@ -43,7 +43,7 @@ const TEXT = {
     empty: 'Nothing has been published yet.',
     about: 'About the Registry',
     aboutLead:
-      'Creators publish their BMS here, as Artists or Teams. Try a track in Be-Music Play, download it where its Creator allows, or follow a Creator to get their new releases.',
+      'Creators publish their BMS here, as Artists or Teams. Try a track in Be-Music Play, download it where its Creator allows, or add a Creator to your library to get their new releases.',
     publishLead: 'Publish your BMS from Studio.',
     openStudio: 'Open Studio',
     searchHeading: 'Search',
@@ -67,7 +67,7 @@ const TEXT = {
     empty: 'まだ公開されたものはありません。',
     about: 'Registry について',
     aboutLead:
-      'クリエイターが、アーティストまたはチームとして BMS を公開しています。Be-Music Play でテストプレイしたり、許可された作品をダウンロードしたり、クリエイターをフォローして新しいリリースを受け取ったりできます。',
+      'クリエイターが、アーティストまたはチームとして BMS を公開しています。Be-Music Play でテストプレイしたり、許可された作品をダウンロードしたり、クリエイターをライブラリに追加して新しいリリースを受け取ったりできます。',
     publishLead: '自分の BMS は Studio から公開できます。',
     openStudio: 'Studio を開く',
     searchHeading: '検索',

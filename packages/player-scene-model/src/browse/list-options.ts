@@ -50,8 +50,9 @@ export function isScoreboardSort(sort: unknown): sort is ScoreboardSort {
 export type KeysFilter = 'ALL' | `KEYS_${number}`;
 
 /**
- * The `#DIFFICULTY` the bar list is narrowed to: `ALL`, or the charts that name that difficulty (1 BEGINNER … 5
- * INSANE). A chart that names none is listed only under `ALL`. LR2's difficulty filter; beatoraja has none.
+ * The difficulty the bar list is narrowed to: `ALL`, or the charts of that difficulty (1 BEGINNER … 5 INSANE), by their
+ * own `#DIFFICULTY` or the estimate that stands for one they do not name (`resolveLibraryChartDifficulty`). LR2's
+ * difficulty filter; beatoraja has none.
  */
 export type DifficultyFilter = 'ALL' | 'BEGINNER' | 'NORMAL' | 'HYPER' | 'ANOTHER' | 'INSANE';
 

@@ -54,6 +54,10 @@ describe('describeRecordConsequence', () => {
     expect(describeRecordConsequence(state({ random1P: 'H-RANDOM', judgeRuleset: 'dx' }))).toContain(
       'LIGHT ASSIST (H-RANDOM): ASSIST EASY lamp',
     );
+    // SP TO DP corrected plays as SP TO DP and is recorded as it, so the line is the same.
+    const spToDP = describeRecordConsequence(state({ battleMode: 'SP-TO-DP' }));
+    expect(spToDP).toContain('LIGHT ASSIST (SP-TO-DP)');
+    expect(describeRecordConsequence(state({ battleMode: 'SP-TO-DP-CORRECTED' }))).toBe(spToDP);
     // LR2's separate lamps keep the lamp apart, uncapped without another assist.
     expect(describeRecordConsequence(state({ lr2ExtraMode: true }))).toBe(
       'LIGHT ASSIST (EXTRA MODE): lamp (kept apart as EXTRA MODE) and play count only, no score · Scoreboard: assisted board',

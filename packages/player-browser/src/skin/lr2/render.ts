@@ -240,17 +240,13 @@ export function resolveLR2BargraphRect(
   return { x: dst.x, y: dst.y, w: horizontal ? dst.w * ratio : dst.w, h: horizontal ? dst.h : dst.h * ratio };
 }
 
-/**
- * Draws a `#SRC_SLIDER`'s knob, moved along its `muki` by `value` (0..1) of its range. LR2 draws no slider whose range
- * is below 1.
- */
+/** Draws a `#SRC_SLIDER`'s knob, moved along its `muki` by `value` (0..1) of its range. */
 export function makeLR2SliderSprite(
   element: LR2SliderElement,
   dst: LR2DestinationRect,
   value: number,
   options: LR2ElementSpriteOptions,
 ): Sprite | undefined {
-  if (element.range < 1) return undefined;
   const texture = options.textures.get(element.source.imagePath);
   if (!texture) return undefined;
   const cell = pickAnimatedCell(element.source, resolveSourceElapsed(element, options.elapsedSinceTimer), texture);

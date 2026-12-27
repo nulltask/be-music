@@ -362,6 +362,37 @@ describe('resolvePlaySceneOptions: a course', () => {
     });
   });
 
+  test('an LR2 GRADE course turns off every LR2 option but the four LR2 leaves on, and the BATTLE mode', () => {
+    // Every `lr2…` play option moved from its default, so an option added later is covered too.
+    const moved = Object.fromEntries(
+      Object.entries(DEFAULT_PLAY_OPTIONS)
+        .filter(([key]) => key.startsWith('lr2'))
+        .map(([key, value]) => [key, value === 'OFF' ? 'RANDOM' : value === false ? true : 2]),
+    ) as Partial<PlayOptions>;
+    const playOptions: PlayOptions = { ...PLAY_OPTIONS, ...moved, battleMode: 'D-BATTLE' };
+    const play = (source: CourseSource) => {
+      const active = startCourseRun(course('grade', [], source));
+      const courseStage = nextCourseStagePlay(active)!;
+      return resolvePlaySceneOptions(input({ playOptions, courseStage, activeCourse: active }));
+    };
+    const grade = play(LR2CRS);
+    expect(grade.settings).toMatchObject({ battleMode: 'OFF', lr2ExtraMode: false, lr2ExtraLevel: 0 });
+    expect(grade.playOptions.battleMode).toBe('OFF');
+    const left = Object.keys(moved).filter(
+      (key) => grade.playOptions[key as keyof PlayOptions] !== DEFAULT_PLAY_OPTIONS[key as keyof PlayOptions],
+    );
+    expect(left.sort()).toEqual([
+      'lr2AddLongNotes',
+      'lr2AddMines',
+      // A lane option: the course's lane constraint resets it, which this course has none of.
+      'lr2RandomScratch1P',
+      'lr2RandomScratch2P',
+      'lr2SuperLoop',
+    ]);
+    // Any other course keeps them.
+    expect(play({ format: 'beatoraja-json' }).playOptions).toBe(playOptions);
+  });
+
   test('a course that names a long-note kind turns the Long Note Override off, and no other does', () => {
     const playOptions = { ...PLAY_OPTIONS, longNoteOverride: 'FORCE_HCN' as const };
     const overrideIn = (constraints: CourseConstraint[]) => {

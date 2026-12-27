@@ -7,6 +7,7 @@ import type { PlaySceneCourse, PlaySceneSettings } from '@be-music/player-browse
 import {
   resolveCourseLongNoteOverride,
   resolveCourseStagePlaySettings,
+  resolveLR2GradeCoursePlaySettings,
   resolveCourseStageSettings,
 } from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
@@ -95,6 +96,8 @@ export interface PlaySceneOptions {
   /** The tempo the play starts at: the slider's, a replay's recorded one, or 1 on an LR2 GRADE course. */
   readonly tempo: number;
   readonly settings: PlaySceneSettings;
+  /** The play options the scene runs with: the player's, less those an LR2 GRADE course turns off. */
+  readonly playOptions: PlayOptions;
   /** The course stage the play is: an EXPERT / GRADE stage, or a NONSTOP run as one stage. */
   readonly course?: PlaySceneCourse;
 }
@@ -115,13 +118,19 @@ export function resolveBPMGuideKinds(
  */
 export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlaySceneOptions {
   const { guiState, replay, courseStage, nonstop } = input;
+  const courseDefinition = nonstop?.course.definition ?? courseStage?.definition;
+  const scenePlayOptions =
+    courseDefinition === undefined
+      ? input.playOptions
+      : resolveLR2GradeCoursePlaySettings(courseDefinition, input.playOptions);
   const playOptions = replay?.play.options
-    ? resolvePlayOptions({ ...input.playOptions, ...replay.play.options })
-    : input.playOptions;
+    ? resolvePlayOptions({ ...scenePlayOptions, ...replay.play.options })
+    : scenePlayOptions;
   const autoPlay = input.autoPlay ?? guiState.autoPlay;
   // A course limits the lane options (both sides and DP FLIP) to what its constraint allows (`grade` none,
   // `grade_mirror` MIRROR, ...), a NONSTOP course's stitched play included, and an LR2 GRADE course also turns off
-  // what LR2 turns off when one starts (EASY gauge, HIDDEN / SUDDEN, auto scratch, FLIP, the tempo).
+  // what LR2 turns off when one starts (EASY gauge, HIDDEN / SUDDEN, auto scratch, FLIP, the tempo; the BATTLE modes,
+  // EXTRA MODE and the mania options with the play options above).
   const picked = {
     random1P: guiState.random1P,
     random2P: guiState.random2P,
@@ -145,8 +154,6 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
         ? resolveCourseStagePlaySettings(nonstop.course.definition, picked)
         : picked;
   const tempo = lanes.tempo;
-  const courseDefinition =
-    nonstop?.course.definition ?? (courseStage !== undefined ? input.activeCourse?.run.definition : undefined);
   const sharedOptions = {
     ...(input.fixedArrangement !== undefined ? { fixedArrangement: input.fixedArrangement } : {}),
     // The replay-relevant options (auto play / random / DP flip / auto scratch / gauge / judge) read from
@@ -282,6 +289,7 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     autoPlay,
     tempo,
     settings,
+    playOptions: scenePlayOptions,
     ...(course !== undefined
       ? { course: { stage: course, ...(courseInfo !== undefined ? { view: courseInfo } : {}) } }
       : {}),

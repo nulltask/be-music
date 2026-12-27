@@ -33,6 +33,7 @@ import {
   compareTimelineItems,
   computeChartItems,
   dropNoOpChanges,
+  DUMMIES_BUCKET,
   eventTime,
   flattenItems,
   formatJudge,
@@ -292,7 +293,8 @@ function resolveMeasureLimit(top: ChartItems, entries: ReadonlyArray<BMSControlF
       continue;
     }
     const channel = normalizeChannel(entry.channel);
-    if (bucketOfChannel(channel) === undefined) {
+    const bucket = bucketOfChannel(channel);
+    if (bucket === undefined || bucket === DUMMIES_BUCKET) {
       continue;
     }
     const legacy = streamOfChannel(channel)?.legacy === true;
@@ -507,6 +509,8 @@ function collectDynamicKeys(
     }
   }
   for (const delta of model.deltas ?? []) {
+    // Each segment lists the lanes with only its own objects added, so two that change them depend on each other.
+    if (delta.header.extensionLanes !== undefined) model.sets.add('H:EXTENSION-LANES');
     for (const lists of [delta.add, delta.remove]) {
       for (const { item } of lists.timeline) {
         model.timeKeys.add(`tl:${item.type}|${timeKey(item.t)}`);
@@ -913,6 +917,7 @@ function assembleChartDocument(
       player3: header.player3,
       ...(header.modeHint !== null ? { modeHint: header.modeHint } : {}),
       ...(header.lrxLaneType !== null ? { lrxLaneType: header.lrxLaneType } : {}),
+      ...(header.extensionLanes.length > 0 ? { extensionLanes: header.extensionLanes } : {}),
     },
     bpm: formatRational(header.bpm),
     baseBPM:

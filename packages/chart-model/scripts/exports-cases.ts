@@ -16,6 +16,10 @@ function benchRandomDraws(source: chartAPI.ControlFlowSource): chartAPI.RandomDr
 const BENCH_COLOR_KEY_PIXELS = Uint8Array.from({ length: 256 * 256 * 4 }, (_, index) =>
   (index & 3) === 3 ? 255 : ((index >>> 2) & 1) === 1 ? 127 : 32,
 );
+const BENCH_LANE = Array.from({ length: 512 }, (_, at): chartAPI.LaneSpot => ({
+  at,
+  role: (['note', 'lnobj', 'in-turn', 'in-turn'] as const)[at % 4]!,
+}));
 const BENCH_COLOR_KEY_CHART = createEmptyJSON('bms');
 const BENCH_EXWAV_CHART = createEmptyJSON('bms');
 const BENCH_BMD_CHART = createEmptyJSON('bms');
@@ -681,6 +685,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveLNOBJLongNotes(fixtures.sampleBmsJSON);
     },
   });
+  define('chart-model.createLaneRoleReader', {
+    run: (fixtures) => {
+      chartAPI.createLaneRoleReader(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.pairLaneObjects', {
+    run: () => {
+      chartAPI.pairLaneObjects(BENCH_LANE);
+    },
+  });
   define('chart-model.createChartFingerprintDocument', {
     run: (fixtures) => {
       chartAPI.createChartFingerprintDocument(fixtures.sampleBmsJSON, BENCH_FINGERPRINT_OPTIONS);
@@ -818,6 +832,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.createTimingResolver', {
     run: (fixtures) => {
       chartAPI.createTimingResolver(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.resolveExtendedBPM', {
+    run: (fixtures) => {
+      chartAPI.resolveExtendedBPM(fixtures.sampleBmsJSON, '01');
+    },
+  });
+  define('chart-model.isReversingBPMEvent', {
+    run: (fixtures) => {
+      chartAPI.isReversingBPMEvent(fixtures.sampleBmsJSON, { channel: '08', value: '01' });
     },
   });
   define('chart-model.createTimingBuildContext', {

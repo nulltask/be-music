@@ -185,3 +185,31 @@ test('a BGA of more cues than a call takes arguments is written in both formats'
   const back = parseChart(stringifyBMS(parseBmson(text)), 'chart.bms');
   expect(back.events.filter((event) => event.channel === '04')).toHaveLength(count);
 }, 30_000);
+
+test('of several bmson images with one id the last is exported, as it is the one played', () => {
+  const source = parseBmson(
+    JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
+      sound_channels: [],
+      bga: {
+        bga_header: [
+          { id: 1, name: 'first.png' },
+          { id: 2, name: 'other.png' },
+          { id: 1, name: 'last.png' },
+        ],
+        bga_events: [
+          { y: 960, id: 1 },
+          { y: 1920, id: 2 },
+        ],
+        layer_events: [],
+        poor_events: [],
+      },
+    }),
+  );
+  expect(cues(source).base).toEqual([
+    [2, 'last.png'],
+    [4, 'other.png'],
+  ]);
+  expect(cues(parseChart(stringifyBMS(source), 'chart.bms')).base).toEqual(cues(source).base);
+});

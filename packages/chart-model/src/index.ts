@@ -60,7 +60,9 @@ export {
   createTimingResolver,
   createTimingResolverWithContext,
   firesBeforeTempoReversal,
+  isReversingBPMEvent,
   mirrorBeatAtTempoReversal,
+  resolveExtendedBPM,
   type StopPoint,
   type TempoPoint,
   type TempoReversalPoint,
@@ -281,6 +283,7 @@ export {
 
 export {
   collectLNOBJEndEvents,
+  createLaneRoleReader,
   resolveBMSLongNotes,
   resolveLNOBJLongNotes,
   type BMSLongNote,
@@ -288,6 +291,7 @@ export {
   type LNOBJLongNoteResolution,
   type ResolveBMSLongNotesOptions,
 } from './long-notes.ts';
+export { pairLaneObjects, type LaneSpot, type LaneRole, type LanePairs } from './lane-pairs.ts';
 
 export { applyBMSColorKey, resolveBMSExBMPColorKey } from './bga-color-key.ts';
 

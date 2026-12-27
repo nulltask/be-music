@@ -289,7 +289,7 @@ export const OPTIONS_HELP_TEMPLATE = html`
           </dd>
           <dt>JUDGERANK (0 = chart)</dt>
           <dd>
-            <em class="help-menu-when">Shown with PRACTICE on, except under DX Mode rules.</em> The judge rank to
+            <em class="help-menu-when">Shown with PRACTICE on, under LR2 and beatoraja rules.</em> The judge rank to
             practise with; 0 keeps the chart's. Under LR2 rules it reads on LR2's #RANK table (25, 50, 75 and 100 are
             VERY HARD to EASY).
           </dd>

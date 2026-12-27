@@ -172,9 +172,9 @@ export function convertBmsonBGAToBMS(
   };
   const bmp: Record<string, string> = {};
   const keyById = new Map<number, string>();
+  // Of several entries with one id the last counts, as in play.
   for (const entry of bga.header) {
-    if (keyById.has(entry.id)) continue;
-    const key = allocate();
+    const key = keyById.get(entry.id) ?? allocate();
     keyById.set(entry.id, key);
     bmp[key] = entry.name;
   }

@@ -15,9 +15,8 @@ import { displayRuleset, meta, PAGE_CACHE, pageMessages, RECENT_LIMIT, withQuery
 const COURSE_RUNS_LIMIT = 10;
 
 /**
- * Latest: every play by a player who is not anonymous, on any chart; a chart not listed yet carries a "new chart"
- * tag. Anonymous plays come in on request. The newest course runs follow, under the same rules. An invented chart can reach this page only through an account with a
- * passkey, and the chart index (later) still lists charts by the two-player rule.
+ * Latest: the plays of listed charts by players who are not anonymous, and the viewer's own plays of any chart.
+ * Anonymous plays come in on request. The newest course runs follow, under the same rules.
  */
 export async function topPage(c: PageContext) {
   const messages = pageMessages(c);

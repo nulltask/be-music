@@ -449,7 +449,7 @@ export interface BeMusicGameplayRuntime {
   keyBeams?: Readonly<Record<string, number>>;
   /** Side occupied by a replay ghost, when presented beside the live play. */
   ghostSide?: BeMusicSide;
-  /** Active compat ruleset id (`lr2` / `beatoraja` / `dx`). */
+  /** Active compat ruleset id (`lr2` / `beatoraja` / `dx` / `plugout`). */
   rulesetLabel?: string;
   /** Ruleset-scoped gauge id (`GROOVE` / `HARD` / `HAZARD` / ...) labelling the gauge. */
   gaugeLabel?: string;
@@ -654,10 +654,9 @@ export interface BeMusicNote {
 
 /**
  * A mine (landmine) note as drawn this frame: its lane rect and the y its bottom edge sits at (below the judgement line
- * when a negative `#SCROLL` puts it there, as for {@link BeMusicNote}). A mine detonates when its lane
- * is held as it crosses the judgement line (under the LR2 ruleset also on a press inside the PGREAT window) and drains
- * the gauge, so draw it as something to avoid. Only handed to skins that set
- * {@link BeMusicGameplaySkin.drawsMines}.
+ * when a negative `#SCROLL` puts it there, as for {@link BeMusicNote}). A mine detonates when its lane is held as it
+ * crosses the judgement line (under the LR2 ruleset also on a press before it, inside the GREAT window) and drains the
+ * gauge, so draw it as something to avoid. Only handed to skins that set {@link BeMusicGameplaySkin.drawsMines}.
  */
 export interface BeMusicMine {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */

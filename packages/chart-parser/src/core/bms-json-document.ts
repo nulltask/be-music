@@ -19,6 +19,7 @@ import {
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
 } from './bmson.ts';
+import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
 import {
   applyExtensionHeaderLine,
@@ -89,6 +90,11 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   }
   json.bms = normalizeBMSExtensions(rawBMS, json.sourceFormat === 'bmson');
   json.bmson = normalizeBmsonExtensions(rawBmson);
+  const conditional = normalizeBmsonConditionalBranches(
+    (rawBmson as { conditional?: unknown } | undefined)?.conditional,
+    reparseBase,
+  );
+  if (conditional) json.bmson.conditional = conditional;
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
   json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson, reparseBase);
@@ -797,47 +803,4 @@ function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLi
     events: normalizedEvents,
     measureLength,
   };
-}
-
-/** `bms.conditionalBlocks` as written; a block or branch of another shape is left out. */
-function normalizeConditionalBlocks(raw: unknown): BeMusicJSON['bms']['conditionalBlocks'] {
-  if (!Array.isArray(raw)) return undefined;
-  const blocks: NonNullable<BeMusicJSON['bms']['conditionalBlocks']> = [];
-  for (const block of raw) {
-    if (typeof block !== 'object' || block === null) continue;
-    const { measure, branches, measureLengths } = block as Record<string, unknown>;
-    if (typeof measure !== 'number' || !Number.isFinite(measure) || measure < 0 || !Array.isArray(branches)) continue;
-    const parent = (block as { parent?: { block: number; branch: number } }).parent;
-    const owner = parent && Number.isInteger(parent.block) ? blocks[parent.block] : undefined;
-    const nested =
-      owner && parent && Number.isInteger(parent.branch) && owner.branches[parent.branch] && owner.measure <= measure;
-    const lengths = Array.isArray(measureLengths)
-      ? measureLengths.flatMap((entry) => {
-          if (!entry || typeof entry !== 'object') return [];
-          const { branch, index, length, bmsLineOrder } = entry;
-          return Number.isInteger(branch) &&
-            branch >= 0 &&
-            branch < branches.length &&
-            Number.isInteger(index) &&
-            index >= 0 &&
-            index <= 999 &&
-            Number.isFinite(length) &&
-            length > 0
-            ? [{ branch, index, length, ...lineOrderOf(bmsLineOrder) }]
-            : [];
-        })
-      : [];
-    blocks.push({
-      ...(lengths.length ? { measureLengths: lengths } : {}),
-      ...(nested ? { parent: { block: parent.block, branch: parent.branch } } : {}),
-      measure,
-      branches: branches.flatMap((branch): Array<{ when?: string; default?: true }> => {
-        if (typeof branch !== 'object' || branch === null) return [];
-        const { when, default: isDefault } = branch as Record<string, unknown>;
-        if (isDefault === true) return [{ default: true as const }];
-        return typeof when === 'string' ? [{ when }] : [];
-      }),
-    });
-  }
-  return blocks.length > 0 ? blocks : undefined;
 }

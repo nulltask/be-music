@@ -1,7 +1,7 @@
 import { html, nothing, render } from 'lit';
 import type { AudioService } from '@be-music/player-browser/audio';
 import type { BrowserAssetSource } from '@be-music/player-browser/collection';
-import { practiceReadsJudgeRankAndTotal, type RulesetId } from '@be-music/player-engine/ruleset';
+import { practiceReadsJudgeRank, practiceReadsTotal, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   keepPracticeGauge,
   practiceGaugeSource,
@@ -430,12 +430,8 @@ export class PracticeBarsDialog {
             : nothing
         }
         ${number('practiceStartGauge', 'GAUGE VALUE', 1, 120)}
-        ${
-          practiceReadsJudgeRankAndTotal(ruleset)
-            ? html`${number('practiceJudgeRank', 'JUDGERANK (0 = chart)', 0, 400)}
-              ${number('practiceTotal', 'TOTAL (0 = chart)', 0, 5000)}`
-            : nothing
-        }
+        ${practiceReadsJudgeRank(ruleset) ? number('practiceJudgeRank', 'JUDGERANK (0 = chart)', 0, 400) : nothing}
+        ${practiceReadsTotal(ruleset) ? number('practiceTotal', 'TOTAL (0 = chart)', 0, 5000) : nothing}
       </fieldset>
     </div>`;
   }

@@ -1,11 +1,14 @@
 import { expect, test } from 'vite-plus/test';
+import { resolveRuleset } from './definitions.ts';
+import type { RulesetChartFacts } from './facts.ts';
 import {
   BEATORAJA_PRACTICE_GAUGE_TYPES,
   LR2_PRACTICE_GAUGE_TYPES,
   PRACTICE_GAUGE_TYPES,
   isPracticeGaugePick,
   isPracticeGaugeType,
-  practiceReadsJudgeRankAndTotal,
+  practiceReadsJudgeRank,
+  practiceReadsTotal,
   qualifyPracticeGaugePick,
   resolveDefaultPracticeGauge,
   resolvePracticeGaugeTypes,
@@ -49,10 +52,37 @@ test('each ruleset starts PRACTICE on its default recovery gauge', () => {
     expect(isPracticeGaugeType(resolveDefaultPracticeGauge(ruleset), ruleset)).toBe(true);
 });
 
-test('JUDGERANK and TOTAL take effect except under AC rules', () => {
-  expect(practiceReadsJudgeRankAndTotal('lr2')).toBe(true);
-  expect(practiceReadsJudgeRankAndTotal('beatoraja')).toBe(true);
-  expect(practiceReadsJudgeRankAndTotal('dx')).toBe(false);
+test('JUDGERANK takes effect under LR2 and beatoraja, TOTAL except under AC rules', () => {
+  const chart: RulesetChartFacts = {
+    sourceFormat: 'bms',
+    laneMode: '7keys',
+    lnMode: 1,
+    total: 200,
+    judgeRank: { percent: 75, sourceRank: 2 },
+    notes: { normal: 100, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+  };
+  for (const [ruleset, readsJudgeRank, readsTotal] of [
+    ['lr2', true, true],
+    ['beatoraja', true, true],
+    ['dx', false, false],
+    ['plugout', false, true],
+  ] as const) {
+    expect(practiceReadsJudgeRank(ruleset)).toBe(readsJudgeRank);
+    expect(practiceReadsTotal(ruleset)).toBe(readsTotal);
+    // What the rule says is what the ruleset does with the setting.
+    const practise = (settings: { judgeRank?: number; total?: number }) =>
+      resolveRuleset(chart, ruleset, {
+        practice: {
+          sourceNotes: chart.notes,
+          startGauge: 20,
+          gauge: resolveDefaultPracticeGauge(ruleset),
+          ...settings,
+        },
+      });
+    const plain = practise({});
+    expect(JSON.stringify(practise({ judgeRank: 25 }).windows) !== JSON.stringify(plain.windows)).toBe(readsJudgeRank);
+    expect(JSON.stringify(practise({ total: 900 }).gauge) !== JSON.stringify(plain.gauge)).toBe(readsTotal);
+  }
 });
 
 test('a PRACTICE gauge pick names a bare gauge or another source’s, qualified with it (ADR 0019)', () => {

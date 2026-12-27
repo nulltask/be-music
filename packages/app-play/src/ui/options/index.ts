@@ -28,7 +28,12 @@ import {
   type OptionRow,
 } from '../options-controls.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
-import { migrateOptionValue, practiceReadsJudgeRankAndTotal, type GaugePick } from '@be-music/player-engine/ruleset';
+import {
+  migrateOptionValue,
+  practiceReadsJudgeRank,
+  practiceReadsTotal,
+  type GaugePick,
+} from '@be-music/player-engine/ruleset';
 import { readStoredCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
 import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
@@ -363,7 +368,8 @@ export class OptionsDialog {
   /** PRACTICE's GAUGE CATEGORY, which only beatoraja has. */
   public practiceGaugeCategoryController: PaneBinding | undefined;
   /** PRACTICE's JUDGERANK and TOTAL, which That-Which-Must-Not-Be-Named does not read. */
-  public practiceJudgeRankAndTotalControllers: PaneBinding[] = [];
+  public practiceJudgeRankController: PaneBinding | undefined;
+  public practiceTotalController: PaneBinding | undefined;
   public longNoteModeController: OptionBinding<PlayOptions['longNoteMode']> | undefined;
   public customJudgeRateControllers: PaneBinding[] = [];
   public extraNoteScratchController: PaneBinding | undefined;
@@ -852,8 +858,9 @@ export class OptionsDialog {
     if (this.practiceGaugeCategoryController)
       this.practiceGaugeCategoryController.hidden =
         !practice || practiceGaugeSource(this.guiState.practiceGauge, ruleset) !== 'beatoraja';
-    for (const controller of this.practiceJudgeRankAndTotalControllers)
-      controller.hidden = !practice || !practiceReadsJudgeRankAndTotal(ruleset);
+    if (this.practiceJudgeRankController)
+      this.practiceJudgeRankController.hidden = !practice || !practiceReadsJudgeRank(ruleset);
+    if (this.practiceTotalController) this.practiceTotalController.hidden = !practice || !practiceReadsTotal(ruleset);
     if (!beatoraja && this.guiState.customJudge) {
       this.guiState.customJudge = false;
       this.setPlayOptions({ customJudge: false });
