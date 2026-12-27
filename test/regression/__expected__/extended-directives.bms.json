@@ -81,12 +81,7 @@
         "01",
         "02",
         "03"
-      ],
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "right.wav": "7269"
-      }
+      ]
     },
     "controlFlow": [],
     "events": [

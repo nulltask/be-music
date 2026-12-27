@@ -33,11 +33,7 @@
       "bga": {},
       "scroll": {},
       "speed": {},
-      "swBGA": {},
-      "wavNameBytePrefixes": {
-        "retrigger_a.wav": "7265",
-        "retrigger_b.wav": "7265"
-      }
+      "swBGA": {}
     },
     "controlFlow": [],
     "events": [

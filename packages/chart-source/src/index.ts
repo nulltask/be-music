@@ -481,7 +481,11 @@ export interface BMSExtensions {
   materials?: string;
   divideProp?: string;
   charset?: string;
-  /** Original first one/two filename bytes, in hex and keyed by WAV path; LR2 EXTRA groups sounds by these bytes. */
+  /**
+   * Original first one/two filename bytes, in hex and keyed by WAV path; LR2 EXTRA groups sounds by these bytes. A
+   * parsed chart lists only the paths whose text does not tell them (`wavNameBytePrefixOfText` in
+   * `@be-music/chart-model`), which few charts have.
+   */
   wavNameBytePrefixes?: Record<string, string>;
   /**
    * `#BASE` directive — the radix used for object IDs (`#WAVxx`, `#BMPxx`, `#BPMxx`, channel object tokens, …). Default
