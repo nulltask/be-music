@@ -1,5 +1,5 @@
 import { classifyReplayAssists, resolveAssistClass } from '@be-music/player-engine/records';
-import { resolveClearLamp } from '@be-music/player-engine/ruleset';
+import { resolveClearLamp, resolveResultJudgments } from '@be-music/player-engine/ruleset';
 import { countJudgmentTotals, isAutoPlayResult } from '@be-music/player-scene-model';
 import type { BeMusicResultData } from './result-data.ts';
 import { formatPlayVariantLabel } from './chart-stats.ts';
@@ -77,7 +77,7 @@ export interface ResultTrackRow {
 export function resolveResultTrackRows(
   result: Pick<BeMusicResultData, 'score' | 'chart' | 'judgedPoor'>,
 ): ResultTrackRow[] {
-  const { chart: chartEntry, score, judgedPoor } = result;
+  const { chart: chartEntry } = result;
   return [
     { label: 'MODE', value: formatPlayVariantLabel(chartEntry) },
     {
@@ -89,7 +89,7 @@ export function resolveResultTrackRows(
       label: 'BPM',
       value: chartEntry.bpm !== undefined && Number.isFinite(chartEntry.bpm) ? String(Math.round(chartEntry.bpm)) : '-',
     },
-    { label: 'COMBO BREAK', value: String(countJudgmentTotals({ ...score, judgedPoor }).comboBreaks) },
+    { label: 'COMBO BREAK', value: String(countJudgmentTotals(resolveResultJudgments(result)).comboBreaks) },
   ];
 }
 

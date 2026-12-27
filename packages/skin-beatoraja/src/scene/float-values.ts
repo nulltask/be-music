@@ -1,3 +1,4 @@
+import { resolveResultJudgments } from '@be-music/player-engine/ruleset';
 import { BEATORAJA_NUM } from '../runtime-ids.ts';
 import { resolveBeatorajaDecideGraphValue, type BeatorajaDecideInput } from './decide.ts';
 import type { BeatorajaDensity, BeatorajaDensityReadout, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
@@ -155,7 +156,7 @@ export function resolveBeatorajaResultFloat(id: number, input: BeatorajaResultIn
   return floatValue(id, {
     rate: (type) => resolveBeatorajaResultGraphValue(type, input),
     scored: true,
-    score: { ...result.score, ...(result.judgedPoor !== undefined ? { poor: result.judgedPoor } : {}) },
+    score: resolveResultJudgments(result),
     ...(playConfig?.hiSpeed !== undefined ? { hiSpeed: playConfig.hiSpeed } : {}),
     ...(gauge !== undefined ? { gauge: { current: gauge.value } } : {}),
     ...(facts?.density !== undefined ? { density: facts.density } : {}),

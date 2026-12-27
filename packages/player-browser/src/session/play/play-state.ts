@@ -11,7 +11,13 @@ import {
   type PlayEvent,
   type PlayState,
 } from '@be-music/player-scene-model';
+import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
+
+/** The score of a play of `total` notes before its first judgment. */
+export function createEmptyDisplayedScore(total: number): DisplayedScore {
+  return { ...createEmptyScore(total), shownPoor: 0 };
+}
 
 /**
  * The 2P player of a two-player play (LR2 BATTLE, `battleMode: 'TWO-PLAYER'`): its readout scores and its own play

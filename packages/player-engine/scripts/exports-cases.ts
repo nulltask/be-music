@@ -1489,6 +1489,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.resolveLR2MoneyScore({ total: 1000, perfect: 700, great: 250, good: 30 });
     },
   });
+  define('player-engine.ruleset.countJudgedNotes', {
+    run: () => {
+      rulesetAPI.countJudgedNotes({ perfect: 900, great: 80, good: 10, bad: 3, poor: 5, minePoor: 1 });
+    },
+  });
+  define('player-engine.ruleset.countJudgmentTotals', {
+    run: () => {
+      rulesetAPI.countJudgmentTotals({ perfect: 900, great: 80, good: 10, bad: 3, poor: 5, emptyPoor: 4, minePoor: 1 });
+    },
+  });
+  define('player-engine.ruleset.resolveResultJudgments', {
+    run: () => {
+      rulesetAPI.resolveResultJudgments({ score: { poor: 9, emptyPoor: 4 }, judgedPoor: 5 });
+    },
+  });
   define('player-engine.ruleset.resolveDisplayedPoor', {
     run: () => {
       rulesetAPI.resolveDisplayedPoor({ poor: 5, emptyPoor: 2 }, true);
@@ -1507,6 +1522,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.resolveRulesetResultLamp', {
     run: () => {
       replayAPI.resolveRulesetResultLamp(benchStageResult, 'lr2');
+    },
+  });
+  define('player-engine.replay.countResultJudgedNotes', {
+    run: () => {
+      replayAPI.countResultJudgedNotes(benchStageResult);
     },
   });
   define('player-engine.replay.resolveRulesetResultMissCount', {
