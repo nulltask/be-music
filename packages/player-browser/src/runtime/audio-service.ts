@@ -818,8 +818,8 @@ export function createAudioService(options: AudioServiceOptions = {}): AudioServ
       },
     },
     openPlayGraph(chart, compressorMode, busOptions, graphOptions = {}) {
-      const graph = createPlayGraph(chart, compressorMode, busOptions, { outputBuffer: graphOptions.outputBuffer });
-      return openTrackedPlayGraph(s.playGraphs, graph, graphOptions.owner);
+      const { owner, ...ofGraph } = graphOptions;
+      return openTrackedPlayGraph(s.playGraphs, createPlayGraph(chart, compressorMode, busOptions, ofGraph), owner);
     },
     chartSamples: s.chartSamples,
     stopOwned(owner) {
