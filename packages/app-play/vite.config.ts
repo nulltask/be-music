@@ -2,44 +2,32 @@ import tailwindcss from '@tailwindcss/vite';
 import { getBuildInfo } from '../../scripts/release/build-info.ts';
 import { acknowledgementsPlugins } from './scripts/acknowledgements.ts';
 import { buildBasecoat } from './scripts/build-basecoat.ts';
+import { FFMPEG_CORE_FILES, ffmpegCorePath, type FFmpegCorePackage, resolveFFmpegCore } from './scripts/ffmpeg-core.ts';
 import { serviceWorkerPlugin } from './scripts/service-worker-plugin.ts';
 import { urlLoadProxyPlugin } from './scripts/url-load-proxy-plugin.ts';
 import { inlineAsset, webFontsPlugin } from './scripts/web-fonts.ts';
 import { resolveBeMusicCacheDir } from '../audio-sample/src/cache-dir.ts';
 import { DEFAULT_SOUND_FONT } from '../audio-synth/src/default-sound-font.ts';
 import { retitleHTML, retitleManifest } from './src/app-title.ts';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { defaultClientConditions, defineConfig, type Plugin } from 'vite-plus';
 
 const repositoryDir = resolve(import.meta.dirname, '../..');
 
 const buildInfo = getBuildInfo(repositoryDir);
 
-// `@ffmpeg/core` is a transitive dep of `@be-music/player-browser`, so pnpm doesn't hoist it to the workspace root. Resolve
-// via the consumer package's `require` so we always find the real on-disk path regardless of pnpm's virtual-store
-// layout. The package's `exports` block doesn't expose `./package.json`, but `.` under `require` points at
-// `dist/umd/ffmpeg-core.js` — that gives us the package root via two `dirname` walks, and we want the ESM bundle
-// alongside it.
-//
-// We need ESM (not UMD) because @ffmpeg/ffmpeg's outer worker is created as `type: "module"`: module workers can't
-// `importScripts` (the worker catches that and falls back to `await import(coreURL)`), and dynamic- importing the UMD
-// bundle yields `{ default: undefined }` because its IIFE assigns to a module-local `var` rather than to
-// `module.exports` in a way the dynamic import can see. The ESM core exports `default` properly.
+// The core is the ESM build, not UMD, because @ffmpeg/ffmpeg's outer worker is created as `type: "module"`: module
+// workers can't `importScripts` (the worker catches that and falls back to `await import(coreURL)`), and
+// dynamic-importing the UMD bundle yields `{ default: undefined }` because its IIFE assigns to a module-local `var`
+// rather than to `module.exports` in a way the dynamic import can see. The ESM core exports `default` properly.
 //
 // We deliberately use the single-threaded build (`@ffmpeg/core`) rather than the multi-threaded one
 // (`@ffmpeg/core-mt`). `core-mt` 0.12.x has a long-standing wasm bug where libx264's indirect calls hit `RuntimeError:
 // function signature mismatch` inside the pthread workers (libx264 + SIMD + pthread). Single-threaded encoding is
 // slower but actually completes; the typical BMS BGA is a few minutes, which transcodes in ~tens of seconds even
 // single-threaded.
-const playerBrowserRequire = createRequire(resolve(repositoryDir, 'packages/player-browser/package.json'));
-const ffmpegCorePackageRoot = dirname(dirname(dirname(playerBrowserRequire.resolve('@ffmpeg/core'))));
-const ffmpegCoreESMDir = resolve(ffmpegCorePackageRoot, 'dist/esm');
-const ffmpegCoreVersion = (
-  JSON.parse(readFileSync(resolve(ffmpegCorePackageRoot, 'package.json'), 'utf8')) as { version: string }
-).version;
+const ffmpegCore = resolveFFmpegCore();
 
 // src/theme.css imports the Basecoat subset; write it before Tailwind reads the stylesheet.
 buildBasecoat();
@@ -74,8 +62,8 @@ const acknowledgements = acknowledgementsPlugins({
 });
 
 /**
- * Stages the single-threaded ffmpeg.wasm core (ESM bundle) under `/ffmpeg-core/` so the runtime can load it via stable
- * URLs.
+ * Stages the single-threaded ffmpeg.wasm core (ESM bundle) under `/ffmpeg-core/<version>/` so the runtime can load it via
+ * stable URLs.
  *
  * @ffmpeg/ffmpeg's load() takes explicit `coreURL` / `wasmURL`
  * arguments, but we want a stable known path that survives Vite's
@@ -86,28 +74,25 @@ const acknowledgements = acknowledgementsPlugins({
  *
  * - **Dev**: a `configureServer` middleware streams the files straight off disk on every request. Cheap; runs on every
  *   dev-server boot without a copy step.
- * - **Build**: `generateBundle` emits the same files as `dist/ffmpeg-core/...` so production deploys pick them up
- *   alongside the rest of the bundle.
+ * - **Build**: `generateBundle` emits the same files as `dist/ffmpeg-core/<version>/...`. A deployment leaves them out
+ *   of its static assets and serves them from R2 (`scripts/sync-ffmpeg-core.ts`).
  */
-function ffmpegCorePlugin(sourceDir: string): Plugin {
-  const files = [
-    { name: 'ffmpeg-core.js', mime: 'application/javascript; charset=utf-8' },
-    { name: 'ffmpeg-core.wasm', mime: 'application/wasm' },
-  ] as const;
+function ffmpegCorePlugin({ version, dir }: FFmpegCorePackage): Plugin {
+  const path = ffmpegCorePath(version);
   return {
     name: 'be-music:ffmpeg-core',
     apply: () => true,
     configureServer(server) {
-      server.middlewares.use('/ffmpeg-core', (req, res, next) => {
+      server.middlewares.use(`/${path}`, (req, res, next) => {
         const url = req.url ?? '/';
-        const match = files.find((file) => url === `/${file.name}` || url.startsWith(`/${file.name}?`));
+        const match = FFMPEG_CORE_FILES.find((file) => url === `/${file.name}` || url.startsWith(`/${file.name}?`));
         if (!match) {
           next();
           return;
         }
-        readFile(resolve(sourceDir, match.name)).then(
+        readFile(resolve(dir, match.name)).then(
           (data) => {
-            res.setHeader('Content-Type', match.mime);
+            res.setHeader('Content-Type', match.contentType);
             // Keep the CORP header so the wasm/worker fetch succeeds under any future `require-corp` policy.
             res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
             res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -123,11 +108,11 @@ function ffmpegCorePlugin(sourceDir: string): Plugin {
       });
     },
     async generateBundle() {
-      for (const file of files) {
-        const data = await readFile(resolve(sourceDir, file.name));
+      for (const file of FFMPEG_CORE_FILES) {
+        const data = await readFile(resolve(dir, file.name));
         this.emitFile({
           type: 'asset',
-          fileName: `ffmpeg-core/${file.name}`,
+          fileName: `${path}/${file.name}`,
           source: data,
         });
       }
@@ -208,7 +193,7 @@ export default defineConfig({
   plugins: [
     webFontsPlugin(),
     tailwindcss(),
-    ffmpegCorePlugin(ffmpegCoreESMDir),
+    ffmpegCorePlugin(ffmpegCore),
     soundFontDevPlugin(),
     urlLoadProxyPlugin(),
     developmentTitlePlugin(),
@@ -218,7 +203,7 @@ export default defineConfig({
     serviceWorkerPlugin({
       entry: resolve(import.meta.dirname, 'src/service-worker/service-worker.ts'),
       excludedPages: ['embed/index.html'],
-      ffmpegCoreVersion,
+      ffmpegCoreVersion: ffmpegCore.version,
     }),
   ],
   worker: {
@@ -235,6 +220,8 @@ export default defineConfig({
     },
   },
   define: {
+    // Where `@be-music/player-browser` loads the core from (`media/bga-stream/ffmpeg-args.ts`).
+    __BE_MUSIC_FFMPEG_CORE_BASE__: JSON.stringify(`/${ffmpegCorePath(ffmpegCore.version)}`),
     __BE_MUSIC_BUILD_TIME__: JSON.stringify(buildInfo.builtAt),
     __BE_MUSIC_BUILD_REVISION__: JSON.stringify(buildInfo.revision),
     __BE_MUSIC_BUILD__: JSON.stringify(buildInfo.revision === 'unknown' ? '' : buildInfo.revision.slice(0, 8)),

@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => {
         PLAY_ENVIRONMENT: bindings.text(preview ? 'preview' : 'production'),
         SESSION_SECRET: bindings.secret(),
         // Holds `ffmpeg-core.wasm` (~31 MB, over the 25 MiB Static Assets per-file limit) and its `ffmpeg-core.js`
-        // loader. Upload them with `pnpm cf:r2:push`.
+        // loader, one folder per version. The deploy workflow uploads them (`cf:r2:sync` in app-play).
         FFMPEG_CORE: bindings.r2({ name: `play${suffix}` }),
         // The Scoreboard API of the same environment; authenticated calls use an access token.
         SCOREBOARD: bindings.worker({ worker: `scoreboard${suffix}` }),
