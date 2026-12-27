@@ -1,5 +1,6 @@
 import type { BeMusicSkinSettingValues, BeMusicSkinToggleSetting } from '@be-music/player-skin-sdk';
 import { BlendModeFilter, type Graphics } from 'pixi.js';
+import type { RetainedShapes } from '../pixi-kit/index.ts';
 import { SYN_GLASS } from './style.ts';
 
 /** The parts of `navigator` that tell macOS apart. */
@@ -39,12 +40,8 @@ export function frostedGlassEnabled(settings: BeMusicSkinSettingValues | undefin
   return typeof value === 'boolean' ? value : FROSTED_GLASS_SETTING.default;
 }
 
-const surfaces = new WeakMap<Graphics, Graphics>();
-
-/** One backdrop capture per panel batch; foreground frames and text stay outside the filter. */
-export function bindGlassSurface(foreground: Graphics, surface: Graphics): void {
-  surfaces.set(foreground, surface);
-  if (surface.filters?.length) return;
+/** Blurs what is behind the surface it is on, where the surface is drawn. */
+function glassFilter(): BlendModeFilter {
   const filter = new BlendModeFilter({
     gl: {
       functions: `
@@ -85,17 +82,48 @@ export function bindGlassSurface(foreground: Graphics, surface: Graphics): void 
   });
   // Match the captured backdrop density; a different resolution would shift its texture coordinates.
   filter.resolution = 'inherit';
-  surface.filters = [filter];
-  surface.once('destroyed', () => filter.destroy());
+  return filter;
 }
 
-/** Stops routing `foreground`'s panel fills into a surface: they draw as plain fills on it again. */
-export function unbindGlassSurface(foreground: Graphics): void {
-  surfaces.delete(foreground);
+const surfaces = new WeakMap<Graphics, Graphics>();
+
+/** One backdrop capture per panel batch; foreground frames and text stay outside the filter. */
+export function bindGlassSurface(foreground: Graphics, surface: Graphics): void {
+  surfaces.set(foreground, surface);
+  if (surface.filters?.length) return;
+  const filter = glassFilter();
+  surface.filters = [filter];
+  surface.once('destroyed', () => filter.destroy());
 }
 
 /** Routes only panel fills into the blurred surface, leaving every foreground detail sharp. */
 export function drawGlassSurface(graphics: Graphics, x: number, y: number, w: number, h: number, opacity = 0.96): void {
   const surface = surfaces.get(graphics);
   (surface ?? graphics).rect(x, y, w, h).fill({ color: SYN_GLASS, alpha: surface ? opacity * 0.42 : opacity });
+}
+
+/** The frosted panels under a HUD that is drawn again every frame, for each HUD that has them. */
+const panels = new WeakMap<RetainedShapes, RetainedShapes>();
+const frosted = new WeakSet<RetainedShapes>();
+
+/**
+ * {@link bindGlassSurface} for retained shapes: the HUD's panels ({@link drawGlassPanel}) go to `surface`, which blurs
+ * what is behind them; with no surface they are plain fills on the HUD itself.
+ */
+export function bindGlassPanels(hud: RetainedShapes, surface: RetainedShapes | undefined): void {
+  if (surface === undefined) {
+    panels.delete(hud);
+    return;
+  }
+  panels.set(hud, surface);
+  if (frosted.has(surface)) return;
+  frosted.add(surface);
+  surface.setFilter(glassFilter());
+}
+
+/** {@link drawGlassSurface} for a HUD drawn with retained shapes. */
+export function drawGlassPanel(hud: RetainedShapes, x: number, y: number, w: number, h: number): void {
+  const surface = panels.get(hud);
+  if (surface) surface.rect(x, y, w, h, SYN_GLASS, 0.96 * 0.42);
+  else hud.rect(x, y, w, h, SYN_GLASS, 0.96);
 }

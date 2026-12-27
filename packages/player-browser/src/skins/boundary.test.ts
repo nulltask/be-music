@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vite-plus/test';
 
 /**
  * The built-in skins are written like third-party skins: each may import only the public skin SDK (`@be-music/player-skin-sdk`), files inside
- * its own folder, and the rendering framework it brings (tests may also use the test runner and Node built-ins). Native
+ * its own folder, and the rendering framework it brings (tests may also use the test runner, Node built-ins and the Pixi kit's test support). Native
  * may also use the reusable presentation components from `@be-music/player-ui`. The Pixi skins bring `pixi.js` and the
  * shared Pixi kit (`pixi-kit/`, itself limited to the SDK and Pixi); Plain, the Canvas 2D example, brings neither.
  */
@@ -13,6 +13,8 @@ const SDK_PACKAGE = '@be-music/player-skin-sdk';
 const UI_PACKAGE = '@be-music/player-ui';
 const PIXI_KIT = join(SKINS_DIR, 'pixi-kit');
 const PIXI_KIT_BARREL = join(PIXI_KIT, 'index.ts');
+/** Reads what a skin drew; for tests alone, so the barrel does not export it. */
+const PIXI_KIT_TEST_SUPPORT = join(PIXI_KIT, 'test-support.ts');
 /** Skins drawn without Pixi. */
 const FRAMEWORK_FREE = new Set(['plain', 'native']);
 const SPECIFIER = /\b(?:import|export)\b[^'"]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/gu;
@@ -44,6 +46,7 @@ function violations(file: string): string[] {
       const target = resolve(dirname(file), specifier);
       if (target.startsWith(skinDir + sep)) continue;
       if (target === PIXI_KIT_BARREL && usesPixi && skinDir !== PIXI_KIT) continue;
+      if (target === PIXI_KIT_TEST_SUPPORT && usesPixi && isTest) continue;
     }
     found.push(`${relative(SKINS_DIR, file)} imports ${specifier}`);
   }

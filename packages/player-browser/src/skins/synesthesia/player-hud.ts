@@ -5,8 +5,8 @@ import {
   type BeMusicGameplayRuntime,
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
-import { Texture, type Container, type Graphics } from 'pixi.js';
-import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
+import type { Container } from 'pixi.js';
+import { addHUDNumber, type ChildPool, type RetainedShapes } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
 import { drawHUDFrame } from './draw.ts';
 import { GROOVE } from './layout.ts';
@@ -50,7 +50,7 @@ export function clampPercent(value: number): number {
 
 /** The landscape gauges: the player's, or each player's under its own label in a two-player play. */
 export function drawGauges(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   runtime: Runtime,
   accent: number,
@@ -58,16 +58,16 @@ export function drawGauges(
 ): void {
   const second = runtime.secondPlayer;
   if (second === undefined) {
-    drawGauge(graphics, layer, runtime, GAUGE_FRAME, '', accent, pool);
+    drawGauge(shapes, layer, runtime, GAUGE_FRAME, '', accent, pool);
     return;
   }
   const state: GaugeState = { ...second, ...(runtime.nowMs !== undefined ? { nowMs: runtime.nowMs } : {}) };
-  drawGauge(graphics, layer, runtime, GAUGE_FRAMES_2P[0], '1P ', accent, pool);
-  drawGauge(graphics, layer, state, GAUGE_FRAMES_2P[1], '2P ', accent, pool);
+  drawGauge(shapes, layer, runtime, GAUGE_FRAMES_2P[0], '1P ', accent, pool);
+  drawGauge(shapes, layer, state, GAUGE_FRAMES_2P[1], '2P ', accent, pool);
 }
 
 function drawGauge(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   state: GaugeState,
   frame: BeMusicRect,
@@ -80,7 +80,7 @@ function drawGauge(
   const survival = state.gaugeSurvival === true || clear <= 0;
   const cleared = survival ? gauge > 0 : gauge >= clear;
   const groove = { ...GROOVE, x: frame.x + GROOVE_INSET, w: frame.w - GROOVE_INSET * 2 };
-  drawHUDFrame(graphics, frame.x, frame.y, frame.w, frame.h, accent);
+  drawHUDFrame(shapes, frame.x, frame.y, frame.w, frame.h, accent);
   addHUDText(
     layer,
     `${prefix}${(state.gaugeLabel ?? 'GROOVE').toUpperCase()} GAUGE`,
@@ -97,54 +97,52 @@ function drawGauge(
     { ...displayStyle(12, cleared ? SYN_AMBER : SYN_WHITE), anchorX: 1 },
     pool,
   );
-  drawGaugeCells(graphics, state, groove, groove.h - 4);
+  drawGaugeCells(shapes, state, groove, groove.h - 4);
 }
 
 /**
  * The gauge's cells along `groove` (bars `barH` tall, centred in it): electric blue below the clear line, catching fire
  * past it, the head cell flickering white, and a white notch on the clear line.
  */
-export function drawGaugeCells(graphics: Graphics, state: GaugeState, groove: BeMusicRect, barH: number): void {
+export function drawGaugeCells(shapes: RetainedShapes, state: GaugeState, groove: BeMusicRect, barH: number): void {
   const gauge = clampPercent(state.gauge ?? 0);
   const clear = clampPercent(state.clearThreshold ?? 80);
   const survival = state.gaugeSurvival === true || clear <= 0;
   const cleared = survival ? gauge > 0 : gauge >= clear;
-  const cells = 50;
-  const stride = groove.w / cells;
-  const lit = Math.round((gauge / 100) * cells);
-  const clearCell = Math.round((clear / 100) * cells);
+  const stride = groove.w / GAUGE_CELLS;
+  const lit = Math.round((gauge / 100) * GAUGE_CELLS);
+  const clearCell = Math.round((clear / 100) * GAUGE_CELLS);
   const flicker = state.nowMs !== undefined ? 0.65 + 0.35 * Math.abs(Math.sin(state.nowMs / 60)) : 1;
   const barY = groove.y + (groove.h - barH) / 2;
-  if (lit > 0) {
-    graphics
-      .rect(groove.x, barY - 3, lit * stride, barH + 6)
-      .fill({ color: cleared ? SYN_EMBER : SYN_CYAN, alpha: 0.14 });
+  shapes.rect(groove.x, barY - 3, lit * stride, barH + 6, cleared ? SYN_EMBER : SYN_CYAN, 0.14);
+  const colors = gaugeCellColors(clearCell, survival);
+  for (let cell = 0; cell < GAUGE_CELLS; cell += 1) {
+    const head = cell === lit - 1;
+    const color = cell >= lit ? SYN_DIM : head ? SYN_WHITE : colors[cell]!;
+    shapes.rect(groove.x + cell * stride, barY, stride - 1, barH, color, cell >= lit ? 0.18 : head ? flicker : 0.95);
   }
-  // Every bead is a flat quad. Emit it directly instead of building and triangulating a separate filled path.
-  const cellWidth = stride - 1;
-  if (cellWidth !== 0 && barH !== 0) {
-    graphics.save().setFillStyle({ alpha: 0.95 });
-    for (let cell = 0; cell < cells; cell += 1) {
-      const x = groove.x + cell * stride;
-      if (cell === lit) graphics.setFillStyle({ alpha: 0.18 });
-      if (cell >= lit) {
-        graphics.texture(Texture.WHITE, SYN_DIM, x, barY, cellWidth, barH);
-      } else if (cell === lit - 1) {
-        graphics.setFillStyle({ alpha: flicker }).texture(Texture.WHITE, SYN_WHITE, x, barY, cellWidth, barH);
-      } else {
-        const color =
-          survival || cell >= clearCell
-            ? emberColor(0.4 + (0.55 * (cell - clearCell)) / Math.max(1, cells - clearCell))
-            : hsvToHex(0.58 - (cell / cells) * 0.04, 0.72, 1);
-        graphics.texture(Texture.WHITE, color, x, barY, cellWidth, barH);
-      }
+  if (!survival) shapes.rect(groove.x + clearCell * stride - 1, barY, 1.5, barH, SYN_WHITE, 1);
+}
+
+const GAUGE_CELLS = 50;
+/** {@link gaugeCellColors} by clear line. */
+const CELL_COLORS = new Map<number, Uint32Array>();
+
+/** The colour each of the gauge's cells is lit in, for a clear line at `clearCell`: worked out once for each line. */
+function gaugeCellColors(clearCell: number, survival: boolean): Uint32Array {
+  const key = clearCell * 2 + (survival ? 1 : 0);
+  let colors = CELL_COLORS.get(key);
+  if (colors === undefined) {
+    colors = new Uint32Array(GAUGE_CELLS);
+    for (let cell = 0; cell < GAUGE_CELLS; cell += 1) {
+      colors[cell] =
+        survival || cell >= clearCell
+          ? emberColor(0.4 + (0.55 * (cell - clearCell)) / Math.max(1, GAUGE_CELLS - clearCell))
+          : hsvToHex(0.58 - (cell / GAUGE_CELLS) * 0.04, 0.72, 1);
     }
-    graphics.restore();
+    CELL_COLORS.set(key, colors);
   }
-  if (!survival) {
-    const x = groove.x + clearCell * stride - 1;
-    graphics.rect(x, barY, 1.5, barH).fill({ color: SYN_WHITE, alpha: 1 });
-  }
+  return colors;
 }
 
 /**
@@ -167,7 +165,7 @@ export function drawSecondPlayerFigures(layer: Container, runtime: Runtime, plat
 
 /** NOW LOADING above the asset preparation progress bar. */
 export function drawLoading(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   nowMs: number,
   cx: number,
@@ -197,6 +195,6 @@ export function drawLoading(
   );
   const x = cx - width / 2;
   const barY = y + 19;
-  graphics.rect(x, barY, width, 5).fill({ color: accent, alpha: 0.22 });
-  if (progress > 0) graphics.rect(x, barY, width * progress, 5).fill(accent);
+  shapes.rect(x, barY, width, 5, accent, 0.22);
+  shapes.rect(x, barY, width * progress, 5, accent, 1);
 }

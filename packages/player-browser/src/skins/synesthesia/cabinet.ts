@@ -21,10 +21,10 @@ import {
   type CabinetLayout,
   type ScorePace,
 } from '@be-music/player-skin-sdk';
-import type { Container, Graphics } from 'pixi.js';
-import { addHUDNumber, type ChildPool, retainedShapesFor } from '../pixi-kit/index.ts';
+import type { Container } from 'pixi.js';
+import { addHUDNumber, type ChildPool, type RetainedShapes } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
-import { drawButtonKey, drawHUDFrame, HAIRLINE } from './draw.ts';
+import { drawButtonKey, drawDisc, drawHUDFrame, drawRing, HAIRLINE } from './draw.ts';
 import { drawSongInfoLayers } from './song-info.ts';
 import { clampPercent, drawGaugeCells } from './player-hud.ts';
 import {
@@ -46,9 +46,9 @@ import {
 
 type Runtime = BeMusicGameplayRuntime;
 
-/** What the cabinet HUD draws with: the panels' graphics and text layer, and the pool both come from. */
+/** What the cabinet HUD draws with: the panels' shapes and text layer, and the pool the texts come from. */
 export interface CabinetDraw {
-  graphics: Graphics;
+  shapes: RetainedShapes;
   layer: Container;
   pool: ChildPool;
   accent: number;
@@ -80,9 +80,7 @@ export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layo
   const banks = isSplitPlayfield(layout.playfield) ? Object.values(layout.playfield.sides) : [layout.playfield];
   for (const bank of banks) {
     if (bank)
-      draw.graphics
-        .rect(bank.left - 3, cabinet.keys.y, bank.right - bank.left + 4, cabinet.keys.h)
-        .fill({ color: SYN_VOID, alpha: 0.96 });
+      draw.shapes.rect(bank.left - 3, cabinet.keys.y, bank.right - bank.left + 4, cabinet.keys.h, SYN_VOID, 0.96);
   }
   drawKeys(draw, cabinet.keys, layout, runtime);
   drawGauge(draw, cabinet, runtime);
@@ -118,8 +116,8 @@ export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layo
   drawTempo(draw, cabinet.tempo, runtime.tempo ?? 1);
 }
 
-function frame({ graphics, accent }: CabinetDraw, rect: BeMusicRect): void {
-  drawHUDFrame(graphics, rect.x, rect.y, rect.w, rect.h, accent);
+function frame({ shapes, accent }: CabinetDraw, rect: BeMusicRect): void {
+  drawHUDFrame(shapes, rect.x, rect.y, rect.w, rect.h, accent);
 }
 
 /** The colour of each lane kind's key, disc or pedal. */
@@ -138,15 +136,14 @@ const KEY_COLORS: Record<BeMusicLaneKind, number> = {
  * flat plate with two treads under a foot pedal's. In 9 KEY a row of round buttons in their own colours.
  */
 function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayLayout, runtime: Runtime): void {
-  const { graphics, pulse } = draw;
+  const { shapes, pulse } = draw;
   const top = rect.y;
   const height = rect.h;
-  const rims = retainedShapesFor(graphics);
   for (const lane of layout.lanes) {
     const lit = runtime.keyBeams?.[lane.channel ?? ''] ?? 0;
     if (lane.button) {
       const key = buttonKeyCircle(lane.x, lane.w, top, height);
-      drawButtonKey(graphics, key, BUTTON_NOTE_LOOKS[lane.button].face, lit);
+      drawButtonKey(shapes, key, BUTTON_NOTE_LOOKS[lane.button].face, lit);
       continue;
     }
     const color = KEY_COLORS[lane.kind];
@@ -156,9 +153,9 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
       const h = height - 6;
       const x = lane.x + inset;
       const w = lane.w - 2 * inset;
-      graphics.rect(x, y, w, h).fill({ color: SYN_VOID, alpha: 0.85 });
-      if (lit > 0) graphics.rect(x, y, w, h).fill({ color, alpha: lit * 0.8 });
-      rims.draw(HAIRLINE, x, y, w, h, color, 0.45 + lit * 0.5);
+      shapes.rect(x, y, w, h, SYN_VOID, 0.85);
+      shapes.rect(x, y, w, h, color, lit * 0.8);
+      shapes.draw(HAIRLINE, x, y, w, h, color, 0.45 + lit * 0.5);
       continue;
     }
     if (lane.kind === 'pedal') {
@@ -166,29 +163,26 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
       const y = top + height / 2;
       const w = lane.w - 4;
       const h = height / 2;
-      graphics.rect(x, y, w, h).fill({ color: SYN_VOID, alpha: 0.85 });
-      if (lit > 0) graphics.rect(x, y, w, h).fill({ color, alpha: lit * 0.8 });
+      shapes.rect(x, y, w, h, SYN_VOID, 0.85);
+      shapes.rect(x, y, w, h, color, lit * 0.8);
       for (const share of [1 / 3, 2 / 3]) {
-        graphics.rect(x + 3, Math.round(y + h * share), w - 6, 1).fill({ color, alpha: 0.35 + 0.4 * lit });
+        shapes.rect(x + 3, Math.round(y + h * share), w - 6, 1, color, 0.35 + 0.4 * lit);
       }
-      graphics.rect(x, y, w, h).stroke({ color, width: 1, alpha: 0.45 + lit * 0.5 });
+      shapes.draw(HAIRLINE, x, y, w, h, color, 0.45 + lit * 0.5);
       continue;
     }
     const radius = Math.max(2, Math.min(lane.w / 2, height / 2) - 1);
     const cx = lane.x + lane.w / 2;
     const cy = top + height / 2;
-    graphics.circle(cx, cy, radius).fill({ color: SYN_VOID, alpha: 0.85 });
-    graphics.circle(cx, cy, radius).stroke({ color, width: 1, alpha: 0.45 + 0.5 * lit });
+    drawDisc(shapes, cx, cy, radius, SYN_VOID, 0.85);
+    drawRing(shapes, cx, cy, radius, color, 0.45 + 0.5 * lit);
     const angle = resolveScratchAngle(
       runtime.chartBeat ?? 0,
       runtime.scratchInputs?.[lane.channel ?? ''],
       runtime.nowMs,
     );
-    graphics
-      .moveTo(cx, cy)
-      .lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius)
-      .stroke({ color, width: 1.5, alpha: 0.9 });
-    graphics.circle(cx, cy, radius * 0.3).fill({ color, alpha: 0.3 + 0.2 * pulse + 0.5 * lit });
+    shapes.line(cx, cy, cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius, 1.5, color, 0.9);
+    drawDisc(shapes, cx, cy, radius * 0.3, color, 0.3 + 0.2 * pulse + 0.5 * lit);
   }
 }
 
@@ -220,7 +214,7 @@ function drawGauge(draw: CabinetDraw, cabinet: CabinetLayout, runtime: Runtime):
         draw.pool,
       );
     }
-    drawGaugeCells(draw.graphics, state, rect, rect.h);
+    drawGaugeCells(draw.shapes, state, rect, rect.h);
   };
   if (cabinet.secondSide && second) {
     one(runtime, gauge, '1P ');
@@ -283,7 +277,7 @@ function drawGraph(
   pace: ScorePace,
   runtime: Runtime,
 ): void {
-  const { graphics, layer, pool } = draw;
+  const { shapes, layer, pool } = draw;
   const { header, bars, footer } = graph;
   frame(draw, header);
   for (const [row, label, value] of [
@@ -310,7 +304,7 @@ function drawGraph(
   const yOf = (score: number) => bottom - (pace.max > 0 ? Math.min(1, score / pace.max) : 0) * height;
   for (const [label, share] of RANK_LINES) {
     const y = bottom - share * height;
-    graphics.rect(bars.x + 6, y, bars.w - 12, 1).fill({ color: SYN_WHITE, alpha: 0.18 });
+    shapes.rect(bars.x + 6, y, bars.w - 12, 1, SYN_WHITE, 0.18);
     addHUDText(layer, label, bars.x + 8, y - 11, { ...labelStyle(), fill: SYN_AMBER }, pool);
   }
   const gap = 6;
@@ -318,10 +312,10 @@ function drawGraph(
   const barX = (index: number) => bars.x + 34 + index * (barW + gap);
   const bar = (index: number, full: number | undefined, now: number, color: number) => {
     if (full !== undefined) {
-      graphics.rect(barX(index), yOf(full), barW, bottom - yOf(full)).fill({ color, alpha: 0.12 });
+      shapes.rect(barX(index), yOf(full), barW, bottom - yOf(full), color, 0.12);
     }
-    graphics.rect(barX(index), yOf(now), barW, bottom - yOf(now)).fill({ color, alpha: 0.85 });
-    graphics.rect(barX(index), yOf(now) - 1, barW, 2).fill({ color: SYN_WHITE, alpha: 0.9 });
+    shapes.rect(barX(index), yOf(now), barW, bottom - yOf(now), color, 0.85);
+    shapes.rect(barX(index), yOf(now) - 1, barW, 2, SYN_WHITE, 0.9);
   };
   bar(0, undefined, pace.exScore, draw.accent);
   if (pace.best) bar(1, pace.best.exScore, pace.best.pace, SYN_GREEN);
@@ -356,7 +350,7 @@ function drawGraph(
   );
   // The pacemaker box sits on the panel's foot.
   const boxY = footer.y + footer.h - 8 - 26;
-  retainedShapesFor(graphics).draw(HAIRLINE, footer.x + 8, boxY, footer.w - 16, 26, draw.accent, 0.5);
+  shapes.draw(HAIRLINE, footer.x + 8, boxY, footer.w - 16, 26, draw.accent, 0.5);
   addHUDText(
     layer,
     formatPacemakerLabel(pace.target.label),
@@ -376,14 +370,14 @@ const MIN_CENTRED_STAGE_BAND = 300;
  * closer, in the middle of the room the two leave.
  */
 function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, controls?: BeMusicRect): void {
-  const { graphics, layer, pool, accent, pulse } = draw;
+  const { shapes, layer, pool, accent, pulse } = draw;
   frame(draw, rect);
   const ends = controls ?? rect;
   if (controls) frame(draw, controls);
   const autoplay = runtime.autoplay === true;
   const light = autoplay ? SYN_AMBER : accent;
-  graphics.circle(ends.x + 12, ends.y + ends.h / 2, 3).fill({ color: light, alpha: 1 });
-  graphics.circle(ends.x + 12, ends.y + ends.h / 2, 7).fill({ color: light, alpha: 0.18 + 0.2 * pulse });
+  drawDisc(shapes, ends.x + 12, ends.y + ends.h / 2, 3, light, 1);
+  drawDisc(shapes, ends.x + 12, ends.y + ends.h / 2, 7, light, 0.18 + 0.2 * pulse);
   const mode = addHUDText(
     layer,
     autoplay ? 'AUTO' : 'PLAY',
@@ -423,7 +417,7 @@ function drawStage(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, contr
 
 /** 1P's plate (name, difficulty, level), the title and artist, and 2P's EX score in a two-player play. */
 function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void {
-  const { graphics, layer, pool, accent } = draw;
+  const { shapes, layer, pool, accent } = draw;
   frame(draw, rect);
   const plateW = 116;
   const plateX = rect.x + 8;
@@ -438,7 +432,7 @@ function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): vo
   );
   const difficulty = resolveDifficultyName(runtime.chart);
   if (difficulty) {
-    graphics.rect(plateX, rect.y + 28, 70, 14).stroke({ color: SYN_AMBER, width: 1, alpha: 0.7 });
+    shapes.draw(HAIRLINE, plateX, rect.y + 28, 70, 14, SYN_AMBER, 0.7);
     addHUDText(
       layer,
       difficulty,
@@ -519,7 +513,7 @@ function drawPlayers(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): vo
  * name the players (`namesPlayer` false), the player's name.
  */
 function drawChartStack(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, namesPlayer: boolean): void {
-  const { graphics, layer, pool, accent } = draw;
+  const { shapes, layer, pool, accent } = draw;
   frame(draw, rect);
   const inner = rect.w - 16;
   drawSongInfoLayers(runtime, (info) => [
@@ -550,7 +544,7 @@ function drawChartStack(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime, 
   let x = rect.x + 8;
   const difficulty = resolveDifficultyName(runtime.chart);
   if (difficulty) {
-    graphics.rect(x, rect.y + 40, 58, 12).stroke({ color: SYN_AMBER, width: 1, alpha: 0.7 });
+    shapes.draw(HAIRLINE, x, rect.y + 40, 58, 12, SYN_AMBER, 0.7);
     addHUDText(layer, difficulty, x + 29, rect.y + 42, { ...displayStyle(6, SYN_AMBER), anchorX: 0.5 }, pool);
     x += 64;
   }
@@ -572,7 +566,7 @@ const COUNT_COLORS = [SYN_WHITE, SYN_AMBER, SYN_GREEN, SYN_CYAN, SYN_RED, SYN_MA
 
 /** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
 function drawJudge(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void {
-  const { graphics, layer, pool } = draw;
+  const { shapes, layer, pool } = draw;
   frame(draw, rect);
   addHUDText(layer, runtime.secondPlayer ? '1P JUDGE' : 'JUDGE', rect.x + 10, rect.y + 6, labelStyle(), pool);
   // The player turned the judgment counts off: the panel keeps its frame and its name.
@@ -621,16 +615,16 @@ function drawJudge(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void
   const meterBottom = rect.y + rect.h - 22;
   addHUDText(layer, 'LATE', meterX + 3, rect.y + 8, { ...labelStyle(), size: 7, anchorX: 0.5 }, pool);
   addHUDText(layer, 'EARLY', meterX + 3, rect.y + rect.h - 16, { ...labelStyle(), size: 7, anchorX: 0.5 }, pool);
-  graphics.rect(meterX + 2, meterTop, 2, meterBottom - meterTop).fill({ color: SYN_DIM, alpha: 0.4 });
-  graphics.rect(meterX - 2, (meterTop + meterBottom) / 2, 10, 1).fill({ color: SYN_WHITE, alpha: 0.5 });
+  shapes.rect(meterX + 2, meterTop, 2, meterBottom - meterTop, SYN_DIM, 0.4);
+  shapes.rect(meterX - 2, (meterTop + meterBottom) / 2, 10, 1, SYN_WHITE, 0.5);
   const delta = runtime.lastJudgeDeltaMs;
   if (delta !== undefined) {
     const scale = runtime.judgeWindows?.note.great.lateMs ?? 40;
     const t = Math.max(-1, Math.min(1, delta / Math.max(1, scale)));
     const y = (meterTop + meterBottom) / 2 - (t * (meterBottom - meterTop)) / 2;
     const color = delta > 0 ? SYN_MAGENTA : delta < 0 ? SYN_CYAN : SYN_WHITE;
-    graphics.rect(meterX - 3, y - 1.5, 12, 3).fill({ color, alpha: 1 });
-    graphics.rect(meterX - 6, y - 4, 18, 8).fill({ color, alpha: 0.18 });
+    shapes.rect(meterX - 3, y - 1.5, 12, 3, color, 1);
+    shapes.rect(meterX - 6, y - 4, 18, 8, color, 0.18);
   }
 }
 

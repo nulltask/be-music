@@ -1,7 +1,7 @@
 import type { Texture } from 'pixi.js';
 import { destroyTextureAndRevokeBlobURL } from '../media/textures.ts';
 
-export { ChildPool, LaggedDisposer } from '../skins/pixi-kit/pools.ts';
+export { ChildPool, clearGraphics, LaggedDisposer } from '../skins/pixi-kit/pools.ts';
 
 export function destroyUniqueTextures(textures: Iterable<Texture | undefined>, destroySource = true): number {
   const destroyed = new Set<Texture>();

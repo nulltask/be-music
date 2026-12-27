@@ -1,6 +1,25 @@
 import { Container, Graphics, Sprite, Text, TextStyle, Texture } from 'pixi.js';
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { ChildPool, LaggedDisposer, destroyUniqueTextures, staggerDestroyTextures } from './pixi-utils.ts';
+import {
+  ChildPool,
+  clearGraphics,
+  LaggedDisposer,
+  destroyUniqueTextures,
+  staggerDestroyTextures,
+} from './pixi-utils.ts';
+
+test('clearGraphics clears a graphics only when something is drawn on it', () => {
+  const graphics = new Graphics();
+  const updated = vi.fn();
+  graphics.context.on('update', updated);
+  clearGraphics(graphics);
+  expect(updated).not.toHaveBeenCalled();
+  graphics.rect(0, 0, 1, 1).fill(0xffffff);
+  updated.mockClear();
+  clearGraphics(graphics);
+  expect(graphics.context.instructions).toEqual([]);
+  expect(updated).toHaveBeenCalled();
+});
 
 describe('destroyUniqueTextures', () => {
   test('destroys each texture at most once and skips undefined slots', () => {

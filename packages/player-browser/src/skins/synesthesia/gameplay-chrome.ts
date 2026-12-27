@@ -1,6 +1,6 @@
 import { drawJudgements } from './judgements.ts';
-import { bindGlassSurface, frostedGlassEnabled, unbindGlassSurface } from './glass.ts';
-import { Graphics, type Container } from 'pixi.js';
+import { bindGlassPanels, frostedGlassEnabled } from './glass.ts';
+import type { Container, Graphics } from 'pixi.js';
 import { resolveGrooveRect, resolvePortraitHUDColumn } from './layout.ts';
 import {
   GAUGE_FRAME,
@@ -17,7 +17,7 @@ import { drawSynesthesiaMoments } from './moments.ts';
 import { ChargeCloud } from './charge-cloud.ts';
 import { KICK_REST, stepKick, type KickState } from './kick.ts';
 import { createFlock, stepFlock, type Flock } from './boids.ts';
-import { drawHUDFrame, drawReticle, HAIRLINE } from './draw.ts';
+import { drawDisc, drawHUDFrame, drawReticle, HAIRLINE } from './draw.ts';
 import { markPoint } from './grains.ts';
 import {
   drawLightCloud,
@@ -98,6 +98,7 @@ import {
   type HUDTextOptions,
   type PixiChromeContext,
   pointLayerFor,
+  type RetainedShapes,
   retainedShapesFor,
   type ShapeBuilder,
 } from '../pixi-kit/index.ts';
@@ -252,6 +253,13 @@ const MONITOR_PYRAMIDS = [
 const PYRAMID_TRANSFORM: CloudTransform = { scale: 1, x: 0, y: 0, z: 0, yaw: 0 };
 const PYRAMID_STYLE: CloudStyle = { alpha: 0.8, size: 1, seconds: 0, shimmer: 0.3, referenceScale: 1 };
 
+/** The next shapes of a pass over `pool`, riding along with a pooled `Graphics` that itself stays empty. */
+function acquireShapes(pool: ChildPool, label: string): RetainedShapes {
+  const anchor = pool.acquireGraphics();
+  anchor.label = label;
+  return retainedShapesFor(anchor);
+}
+
 /**
  * Synesthesia gameplay HUD after a cosmic particle world: a black void lit by an ember horizon, data dust and speed
  * dust pouring out of the vanishing point, a floor of light points scrolling toward the player, rivers of particles
@@ -283,9 +291,8 @@ export function renderSynesthesiaChrome({
   Object.assign(BGA, layout.bga ?? NO_MONITOR);
   const hasBGA = runtime.hasBGA === true && BGA.w > 0;
 
-  const space = layerPool.acquireGraphics();
-  space.label = 'synesthesia-gameplay/space';
-  space.blendMode = 'normal';
+  // What a frame draws again as it was the frame before goes to retained shapes, which ride along with these anchors.
+  const space = acquireShapes(layerPool, 'synesthesia-gameplay/space');
   // Zone: the space intensifies with the combo (faster, denser dust, a hotter floor, particle rivers).
   // Reduced effects cap the escalation; effects off keep the calm tier-0 space.
   const effects = effectProfile(runtime.effects);
@@ -347,9 +354,7 @@ export function renderSynesthesiaChrome({
     }
   }
 
-  const panels = layerPool.acquireGraphics();
-  panels.label = 'synesthesia-gameplay/panels';
-  panels.blendMode = 'normal';
+  const panels = acquireShapes(layerPool, 'synesthesia-gameplay/panels');
   // Landscape: the well runs from the stage's top to just under the judgement line. Portrait: from the top of the lanes
   // down to the stage's bottom — the band under the line is where the thumbs rest.
   const cabinet = !portrait && layout.mode === 'standard';
@@ -369,19 +374,17 @@ export function renderSynesthesiaChrome({
   }
   if (monitorCloud && !monitorCloud.drawn) monitorCloud.cloud.view.visible = false;
   // The frosted panels' surface sits under the HUD; with the setting off the panels are plain fills on the HUD itself.
-  const glass = frosted ? overlayLayerPool.acquireGraphics() : undefined;
-  if (glass) glass.label = 'synesthesia-gameplay/glass';
-  const front = overlayLayerPool.acquireGraphics();
-  if (glass) bindGlassSurface(front, glass);
-  else unbindGlassSurface(front);
-  front.label = 'synesthesia-gameplay/header';
+  // Both take their place in the pool either way, so the HUD never inherits the blur.
+  const glass = acquireShapes(overlayLayerPool, 'synesthesia-gameplay/glass');
+  const front = acquireShapes(overlayLayerPool, 'synesthesia-gameplay/header');
+  bindGlassPanels(front, frosted ? glass : undefined);
   drawProgressLight(front, playfieldLeft, wellTop, layout.playfield.judgementY, runtime.progressRatio, accent);
   if (portrait) {
     drawPortraitHUD(front, overlayLayer, runtime, layout, accent, overlayLayerPool);
     drawPortraitHeader(front, overlayLayer, runtime, layout, accent, pulse, overlayLayerPool);
   } else if (cabinet) {
     drawSynesthesiaCabinet(
-      { graphics: front, layer: overlayLayer, pool: overlayLayerPool, accent, pulse },
+      { shapes: front, layer: overlayLayer, pool: overlayLayerPool, accent, pulse },
       runtime,
       layout,
     );
@@ -482,7 +485,7 @@ function setView(stage: { width: number; height: number }, portrait: boolean): v
  * Warm-black ground (a stack of bands, so a live BGA stays untouched), plus a brief tint of the pressed lane's light on
  * each key press above `horizon`, which follows the camera's pitch.
  */
-function drawGround(graphics: Graphics, hasBGA: boolean, hit: number, hitColor: number, horizon: number): void {
+function drawGround(shapes: RetainedShapes, hasBGA: boolean, hit: number, hitColor: number, horizon: number): void {
   const bands: ReadonlyArray<readonly [number, number]> = [
     [0x090302, 140],
     [0x060201, 260],
@@ -498,8 +501,8 @@ function drawGround(graphics: Graphics, hasBGA: boolean, hit: number, hitColor: 
   for (const [color, until] of bands) {
     const bottom = until * stretch;
     const split = Math.max(top, Math.min(bottom, sky));
-    if (split > top) fillAroundBGA(graphics, 0, top, VIEW.width, split - top, mixColor(color, hitColor, tint), hasBGA);
-    if (bottom > split) fillAroundBGA(graphics, 0, split, VIEW.width, bottom - split, color, hasBGA);
+    if (split > top) fillAroundBGA(shapes, 0, top, VIEW.width, split - top, mixColor(color, hitColor, tint), hasBGA);
+    if (bottom > split) fillAroundBGA(shapes, 0, split, VIEW.width, bottom - split, color, hasBGA);
     top = bottom;
   }
 }
@@ -616,34 +619,32 @@ function drawRiver(
 }
 
 function fillAroundBGA(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   x: number,
   y: number,
   w: number,
   h: number,
   color: number,
   hasBGA: boolean,
-  alpha = 1,
 ): void {
-  const fill = { color, alpha };
   const right = x + w;
   const bottom = y + h;
   const holeRight = BGA.x + BGA.w;
   const holeBottom = BGA.y + BGA.h;
   if (!hasBGA || right <= BGA.x || x >= holeRight || bottom <= BGA.y || y >= holeBottom) {
-    graphics.rect(x, y, w, h).fill(fill);
+    shapes.rect(x, y, w, h, color, 1);
     return;
   }
-  if (y < BGA.y) graphics.rect(x, y, w, BGA.y - y).fill(fill);
+  if (y < BGA.y) shapes.rect(x, y, w, BGA.y - y, color, 1);
   const bandTop = Math.max(y, BGA.y);
   const bandBottom = Math.min(bottom, holeBottom);
-  if (x < BGA.x) graphics.rect(x, bandTop, BGA.x - x, bandBottom - bandTop).fill(fill);
-  if (right > holeRight) graphics.rect(holeRight, bandTop, right - holeRight, bandBottom - bandTop).fill(fill);
-  if (bottom > holeBottom) graphics.rect(x, holeBottom, w, bottom - holeBottom).fill(fill);
+  if (x < BGA.x) shapes.rect(x, bandTop, BGA.x - x, bandBottom - bandTop, color, 1);
+  if (right > holeRight) shapes.rect(holeRight, bandTop, right - holeRight, bandBottom - bandTop, color, 1);
+  if (bottom > holeBottom) shapes.rect(x, holeBottom, w, bottom - holeBottom, color, 1);
 }
 
 function drawPlayfieldWell(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   playfieldLeft: number,
   right: number,
   top: number,
@@ -653,17 +654,17 @@ function drawPlayfieldWell(
   const left = playfieldLeft - 4;
   const w = right - left + 4;
   const h = bottom - top;
-  graphics.rect(left, top, w, h).fill({ color: SYN_VOID, alpha: 0.72 });
+  shapes.rect(left, top, w, h, SYN_VOID, 0.72);
   // Glowing side rails.
   for (const x of [left - 1, right + 2]) {
-    graphics.rect(x - 2, top, 5, h).fill({ color: accent, alpha: 0.06 });
-    graphics.rect(x, top, 1, h).fill({ color: accent, alpha: 0.6 });
+    shapes.rect(x - 2, top, 5, h, accent, 0.06);
+    shapes.rect(x, top, 1, h, accent, 0.6);
   }
   // The floor rule runs from the left rail's outer edge (left - 1) to the right rail's (right + 3), and no further; the
   // portrait well runs off the stage's bottom edge instead.
-  if (bottom < VIEW.height) graphics.rect(left - 1, bottom, w, 1).fill({ color: accent, alpha: 0.7 });
+  if (bottom < VIEW.height) shapes.rect(left - 1, bottom, w, 1, accent, 0.7);
   // The portrait well's top edge, under the gauge.
-  if (top > 0) graphics.rect(left - 1, top, w, 1).fill({ color: accent, alpha: 0.5 });
+  if (top > 0) shapes.rect(left - 1, top, w, 1, accent, 0.5);
 }
 
 /**
@@ -671,7 +672,7 @@ function drawPlayfieldWell(
  * Drawn in front of the lanes, so the lanes never cover it.
  */
 function drawProgressLight(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   playfieldLeft: number,
   top: number,
   judgementY: number,
@@ -684,16 +685,13 @@ function drawProgressLight(
   const x = playfieldLeft - 5;
   const start = top + 6;
   const y = start + (judgementY - start) * ratio;
-  graphics.rect(x - 2, start, 5, y - start).fill({ color: SYN_WHITE, alpha: 0.12 });
-  graphics.circle(x, y, 7).fill({ color: accent, alpha: 0.25 });
-  graphics.circle(x, y, 3).fill({ color: SYN_WHITE, alpha: 0.95 });
+  shapes.rect(x - 2, start, 5, y - start, SYN_WHITE, 0.12);
+  drawDisc(shapes, x, y, 7, accent, 0.25);
+  drawDisc(shapes, x, y, 3, SYN_WHITE, 0.95);
 }
 
 const MONITOR_HALO: ShapeBuilder = (graphics, x, y, w, h) => {
   graphics.rect(x, y, w, h).stroke({ color: SYN_WHITE, width: 4 });
-};
-const MONITOR_SCREEN: ShapeBuilder = (graphics, x, y, w, h) => {
-  graphics.rect(x, y, w, h).fill(SYN_WHITE);
 };
 const MONITOR_CORNERS: ShapeBuilder = (graphics, x, y, w, h) => {
   drawReticle(graphics, x, y, w, h, SYN_WHITE, 1, { arm: 18, width: 2 });
@@ -705,7 +703,7 @@ const MONITOR_CORNERS: ShapeBuilder = (graphics, x, y, w, h) => {
  * "nothing is playing, but the space is alive" state. The idle scene draws into `light` (additive).
  */
 function drawBGAFrame(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   light: Graphics,
   layer: Container,
   hasBGA: boolean,
@@ -722,14 +720,13 @@ function drawBGAFrame(
   const frameY = BGA.y - margin;
   const frameW = BGA.w + margin * 2;
   const frameH = BGA.h + margin * 2;
-  const shapes = retainedShapesFor(graphics);
   shapes.draw(MONITOR_HALO, frameX, frameY, frameW, frameH, color, 0.06);
   shapes.draw(HAIRLINE, frameX, frameY, frameW, frameH, color, 0.4);
   shapes.draw(MONITOR_CORNERS, frameX, frameY, frameW, frameH, SYN_WHITE, 0.9);
   if (hasBGA) return;
 
   // Over the frame, whose inner half it covers.
-  shapes.draw(MONITOR_SCREEN, BGA.x, BGA.y, BGA.w, BGA.h, SYN_VOID, 0.92);
+  shapes.rect(BGA.x, BGA.y, BGA.w, BGA.h, SYN_VOID, 0.92);
   // The monitor's camera circles the scene: the shot's turn is exaggerated into an orbit, its travel damped.
   const orbit = 60;
   const orbitCamera: CameraPose = {
@@ -801,10 +798,8 @@ function drawBGAFrame(
     drawReticle(light, at.x - lock, at.y - lock, lock * 2, lock * 2, SYN_FLARE, 0.5, { arm: 8, cross: true });
   }
   // A dark slip under the label, so the monitor's floor horizon never runs through the type.
-  const slip = pool.acquireGraphics();
-  slip.label = 'synesthesia-gameplay/standby-slip';
-  slip.blendMode = 'normal';
-  slip.rect(cx - 76, BGA.y + BGA.h - 26, 152, 17).fill({ color: SYN_VOID, alpha: 0.9 });
+  const slip = acquireShapes(pool, 'synesthesia-gameplay/standby-slip');
+  slip.rect(cx - 76, BGA.y + BGA.h - 26, 152, 17, SYN_VOID, 0.9);
   addHUDText(
     layer,
     'SOUND ONLY',
@@ -822,7 +817,7 @@ function drawBGAFrame(
 const TOUCH_CORNER = 52;
 
 function drawHeader(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   runtime: Runtime,
   layout: BeMusicGameplayLayout,
@@ -835,9 +830,9 @@ function drawHeader(
   // shifting the mode and readouts right to make room.
   const inset = layout.mode === 'touch' ? TOUCH_CORNER - HUD_MARGIN : 0;
   // Near-opaque, so the playfield rails and lanes stop under the header instead of running through its type.
-  graphics.rect(0, 0, DESIGN_WIDTH, 34).fill({ color: SYN_VOID, alpha: 0.92 });
-  graphics.rect(0, 34, DESIGN_WIDTH, 1).fill({ color: accent, alpha: 0.35 + 0.35 * pulse });
-  drawModeLight(graphics, layer, autoplay, HUD_MARGIN + inset, 17, accent, pulse, 10, pool);
+  shapes.rect(0, 0, DESIGN_WIDTH, 34, SYN_VOID, 0.92);
+  shapes.rect(0, 34, DESIGN_WIDTH, 1, accent, 0.35 + 0.35 * pulse);
+  drawModeLight(shapes, layer, autoplay, HUD_MARGIN + inset, 17, accent, pulse, 10, pool);
   // Readouts on a fixed rhythm after the mode: label, then its value 40 px on; groups 96 px apart.
   addHUDText(layer, 'BPM', 172 + inset, 14, labelStyle(), pool);
   addHUDNumber(layer, formatBPM(runtime.bpm), 212 + inset, 9, displayStyle(14, SYN_WHITE), pool);
@@ -858,7 +853,7 @@ function drawHeader(
  * edge at `x`.
  */
 function drawModeLight(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   autoplay: boolean,
   x: number,
@@ -870,8 +865,8 @@ function drawModeLight(
   autoLabel = 'AUTO PLAY',
 ): void {
   const color = autoplay ? SYN_AMBER : accent;
-  graphics.circle(x + 8, y, 3).fill({ color, alpha: 1 });
-  graphics.circle(x + 8, y, 8).fill({ color, alpha: 0.18 + 0.2 * pulse });
+  drawDisc(shapes, x + 8, y, 3, color, 1);
+  drawDisc(shapes, x + 8, y, 8, color, 0.18 + 0.2 * pulse);
   addHUDText(
     layer,
     autoplay ? autoLabel : 'PLAY',
@@ -882,9 +877,15 @@ function drawModeLight(
   );
 }
 
-function drawChartPlate(graphics: Graphics, layer: Container, runtime: Runtime, accent: number, pool: ChildPool): void {
+function drawChartPlate(
+  shapes: RetainedShapes,
+  layer: Container,
+  runtime: Runtime,
+  accent: number,
+  pool: ChildPool,
+): void {
   const { x, y, h } = SONG_PLATE;
-  drawHUDFrame(graphics, x, y, SONG_PLATE.w, h, accent);
+  drawHUDFrame(shapes, x, y, SONG_PLATE.w, h, accent);
   // A two-player play's 2P figures take the plate's right end.
   drawSecondPlayerFigures(layer, runtime, SONG_PLATE, pool);
   const w = SONG_PLATE.w - (runtime.secondPlayer !== undefined ? SECOND_PLAYER_FIGURES_WIDTH : 0);
@@ -933,10 +934,16 @@ function drawChartPlate(graphics: Graphics, layer: Container, runtime: Runtime, 
   });
 }
 
-function drawScorePanel(graphics: Graphics, layer: Container, runtime: Runtime, accent: number, pool: ChildPool): void {
+function drawScorePanel(
+  shapes: RetainedShapes,
+  layer: Container,
+  runtime: Runtime,
+  accent: number,
+  pool: ChildPool,
+): void {
   const { x, y, w, h } = SCORE_PANEL;
-  drawHUDFrame(graphics, x, y, w, h, accent);
-  graphics.rect(x + SCORE_DIVIDER, y + 14, 1, h - 28).fill({ color: accent, alpha: 0.3 });
+  drawHUDFrame(shapes, x, y, w, h, accent);
+  shapes.rect(x + SCORE_DIVIDER, y + 14, 1, h - 28, accent, 0.3);
   addHUDText(layer, 'SCORE', x + 14, y + 12, labelStyle(), pool);
   addHUDNumber(
     layer,
@@ -976,15 +983,11 @@ function drawScorePanel(graphics: Graphics, layer: Container, runtime: Runtime, 
       : 0;
   const meterX = x + 14;
   const meterW = SCORE_DIVIDER - 28;
-  graphics.rect(meterX, y + 94, meterW, 2).fill({ color: SYN_DIM, alpha: 0.3 });
-  if (rate > 0) {
-    graphics.rect(meterX, y + 92, meterW * rate, 6).fill({ color: accent, alpha: 0.15 });
-    graphics.rect(meterX, y + 94, meterW * rate, 2).fill({ color: rate >= 8 / 9 ? SYN_AMBER : SYN_WHITE, alpha: 0.95 });
-  }
+  shapes.rect(meterX, y + 94, meterW, 2, SYN_DIM, 0.3);
+  shapes.rect(meterX, y + 92, meterW * rate, 6, accent, 0.15);
+  shapes.rect(meterX, y + 94, meterW * rate, 2, rate >= 8 / 9 ? SYN_AMBER : SYN_WHITE, 0.95);
   for (let ninth = 1; ninth < 9; ninth += 1) {
-    graphics
-      .rect(meterX + (meterW * ninth) / 9, y + 91, 1, 8)
-      .fill({ color: SYN_WHITE, alpha: ninth >= 6 ? 0.45 : 0.18 });
+    shapes.rect(meterX + (meterW * ninth) / 9, y + 91, 1, 8, SYN_WHITE, ninth >= 6 ? 0.45 : 0.18);
   }
   addHUDText(layer, 'COMBO', x + SCORE_DIVIDER + 14, y + 12, labelStyle(), pool);
   addHUDNumber(
@@ -1031,17 +1034,17 @@ const TALLY: ReadonlyArray<readonly [label: string, key: 'perfect' | 'great' | '
   ['PR', 'poor'],
 ];
 
-function drawJudgeTally(graphics: Graphics, layer: Container, runtime: Runtime, x: number, pool: ChildPool): void {
+function drawJudgeTally(shapes: RetainedShapes, layer: Container, runtime: Runtime, x: number, pool: ChildPool): void {
   // Level with the monitor's top; with no monitor (the touch layout, 48 KEY) the top of the band it would sit in.
   const y = (BGA.h > 0 ? BGA.y : STAGE_BGA_BAND.top) - 6;
   const w = DESIGN_WIDTH - HUD_MARGIN - x;
-  drawHUDFrame(graphics, x, y, w, 186, SYN_EMBER);
+  drawHUDFrame(shapes, x, y, w, 186, SYN_EMBER);
   for (let row = 0; row < TALLY.length; row += 1) {
     const [label, key] = TALLY[row]!;
     const rowY = y + 14 + row * 26;
     const color = JUDGE_COLORS[TALLY_NAMES[key]] ?? SYN_WHITE;
-    graphics.circle(x + 9, rowY + 6, 2).fill({ color, alpha: 1 });
-    graphics.circle(x + 9, rowY + 6, 5).fill({ color, alpha: 0.2 });
+    drawDisc(shapes, x + 9, rowY + 6, 2, color, 1);
+    drawDisc(shapes, x + 9, rowY + 6, 5, color, 0.2);
     addHUDText(layer, label, x + 17, rowY + 1, { ...labelStyle(), fill: color }, pool);
     addHUDNumber(
       layer,
@@ -1053,7 +1056,7 @@ function drawJudgeTally(graphics: Graphics, layer: Container, runtime: Runtime, 
     );
   }
   const footerY = y + 14 + TALLY.length * 26 + 4;
-  graphics.rect(x + 8, footerY - 6, w - 16, 1).fill({ color: SYN_EMBER, alpha: 0.35 });
+  shapes.rect(x + 8, footerY - 6, w - 16, 1, SYN_EMBER, 0.35);
   for (const [row, label, color, count] of [
     [0, 'FAST', SYN_CYAN, runtime.fast],
     [1, 'SLOW', SYN_MAGENTA, runtime.slow],
@@ -1081,7 +1084,7 @@ function portraitLabel(fill: number = SYN_DIM): HUDTextOptions {
  * a host's touch controls.
  */
 function drawPortraitHeader(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   runtime: Runtime,
   layout: BeMusicGameplayLayout,
@@ -1090,10 +1093,10 @@ function drawPortraitHeader(
   pool: ChildPool,
 ): void {
   const width = layout.stage.width;
-  graphics.rect(0, 0, width, PORTRAIT_HEADER_H).fill({ color: SYN_VOID, alpha: 0.92 });
-  graphics.rect(0, PORTRAIT_HEADER_H, width, 1).fill({ color: accent, alpha: 0.35 + 0.35 * pulse });
+  shapes.rect(0, 0, width, PORTRAIT_HEADER_H, SYN_VOID, 0.92);
+  shapes.rect(0, PORTRAIT_HEADER_H, width, 1, accent, 0.35 + 0.35 * pulse);
   const cy = PORTRAIT_HEADER_H / 2;
-  drawModeLight(graphics, layer, runtime.autoplay === true, TOUCH_CORNER, cy, accent, pulse, 10, pool, 'AUTO');
+  drawModeLight(shapes, layer, runtime.autoplay === true, TOUCH_CORNER, cy, accent, pulse, 10, pool, 'AUTO');
   // Readouts on a fixed rhythm, as on the landscape header: label, then its value 40 px on (60 after SPEED).
   addHUDText(layer, 'BPM', 190, cy - 3, portraitLabel(), pool);
   addHUDNumber(layer, formatBPM(runtime.bpm), 230, cy - 7, displayStyle(13, SYN_WHITE), pool);
@@ -1116,7 +1119,7 @@ const PORTRAIT_HEADER_H = 40;
  * stage in the band between the monitor and the lanes, its label carrying the ruleset.
  */
 function drawPortraitHUD(
-  graphics: Graphics,
+  shapes: RetainedShapes,
   layer: Container,
   runtime: Runtime,
   layout: BeMusicGameplayLayout,
@@ -1127,7 +1130,7 @@ function drawPortraitHUD(
 
   // Gauge strip.
   const groove = resolveGrooveRect(layout);
-  graphics.rect(groove.x - 4, groove.y - 24, groove.w + 8, groove.h + 28).fill(SYN_VOID);
+  shapes.rect(groove.x - 4, groove.y - 24, groove.w + 8, groove.h + 28, SYN_VOID, 1);
   const gauge = clampPercent(runtime.gauge ?? 0);
   const clear = clampPercent(runtime.clearThreshold ?? 80);
   const cleared = runtime.gaugeSurvival === true || clear <= 0 ? gauge > 0 : gauge >= clear;
@@ -1147,10 +1150,10 @@ function drawPortraitHUD(
     { ...displayStyle(12, cleared ? SYN_AMBER : SYN_WHITE), anchorX: 1 },
     pool,
   );
-  drawGaugeCells(graphics, runtime, groove, groove.h);
+  drawGaugeCells(shapes, runtime, groove, groove.h);
 
   // Song plate: genre, title, artist.
-  drawHUDFrame(graphics, plate.x, plate.y, plate.w, plate.h, accent);
+  drawHUDFrame(shapes, plate.x, plate.y, plate.w, plate.h, accent);
   const textX = plate.x + 10;
   const textW = plate.w - 20;
   drawSongInfoLayers(runtime, (info) => {
@@ -1194,9 +1197,9 @@ function drawPortraitHUD(
   });
 
   // Score panel: SCORE and EX on the left of a divider, COMBO and RANK on the right, the rate filament along the foot.
-  drawHUDFrame(graphics, score.x, score.y, score.w, score.h, accent);
+  drawHUDFrame(shapes, score.x, score.y, score.w, score.h, accent);
   const divider = score.x + Math.round(score.w * 0.56);
-  graphics.rect(divider, score.y + 10, 1, score.h - 20).fill({ color: accent, alpha: 0.3 });
+  shapes.rect(divider, score.y + 10, 1, score.h - 20, accent, 0.3);
   addHUDText(layer, 'SCORE', score.x + 10, score.y + 8, portraitLabel(), pool);
   addHUDNumber(
     layer,
@@ -1227,15 +1230,11 @@ function drawPortraitHUD(
   const meterX = score.x + 10;
   const meterW = divider - 10 - meterX;
   const meterY = score.y + score.h - 10;
-  graphics.rect(meterX, meterY, meterW, 2).fill({ color: SYN_DIM, alpha: 0.3 });
-  if (rate > 0) {
-    graphics.rect(meterX, meterY - 2, meterW * rate, 6).fill({ color: accent, alpha: 0.15 });
-    graphics.rect(meterX, meterY, meterW * rate, 2).fill({ color: rate >= 8 / 9 ? SYN_AMBER : SYN_WHITE, alpha: 0.95 });
-  }
+  shapes.rect(meterX, meterY, meterW, 2, SYN_DIM, 0.3);
+  shapes.rect(meterX, meterY - 2, meterW * rate, 6, accent, 0.15);
+  shapes.rect(meterX, meterY, meterW * rate, 2, rate >= 8 / 9 ? SYN_AMBER : SYN_WHITE, 0.95);
   for (let ninth = 1; ninth < 9; ninth += 1) {
-    graphics
-      .rect(meterX + (meterW * ninth) / 9, meterY - 3, 1, 8)
-      .fill({ color: SYN_WHITE, alpha: ninth >= 6 ? 0.45 : 0.18 });
+    shapes.rect(meterX + (meterW * ninth) / 9, meterY - 3, 1, 8, SYN_WHITE, ninth >= 6 ? 0.45 : 0.18);
   }
   const right = score.x + score.w - 10;
   addHUDText(layer, 'COMBO', divider + 10, score.y + 8, portraitLabel(), pool);
@@ -1265,7 +1264,7 @@ function drawPortraitHUD(
   );
 
   // Judgement tally: two rows of four cells, label over count.
-  drawHUDFrame(graphics, tally.x, tally.y, tally.w, tally.h, SYN_EMBER);
+  drawHUDFrame(shapes, tally.x, tally.y, tally.w, tally.h, SYN_EMBER);
   const cells: ReadonlyArray<readonly [label: string, color: number, count: number | undefined]> = [
     ['PG', JUDGE_COLORS.PERFECT!, runtime.perfect],
     ['GR', JUDGE_COLORS.GREAT!, runtime.great],

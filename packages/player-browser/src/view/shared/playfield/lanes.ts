@@ -5,6 +5,7 @@
 
 import { resolveLiftedLane } from '@be-music/player-scene-model';
 import { DESIGN_HEIGHT, DESIGN_WIDTH } from '../../../stage/design.ts';
+import { clearGraphics } from '../../../stage/pixi-utils.ts';
 import { PLAYFIELD, resolveButtonColor } from '@be-music/player-skin-sdk';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
 import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
@@ -16,7 +17,7 @@ import { resolveKeyBeamAlpha } from './key-beam.ts';
 import { renderGhostLanes } from './ghost-lanes.ts';
 
 export function renderLanes(ctx: PlayfieldContext, width: number, height: number): void {
-  ctx.laneLayer.clear();
+  clearGraphics(ctx.laneLayer);
   ctx.play.laneX.clear();
   const skin = ctx.playfieldSkin;
   const skinOwnsLanes = skin.ownsLanes;

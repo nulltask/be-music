@@ -1,6 +1,7 @@
 /** The lane covers of the shared playfield: each side's SUDDEN / HIDDEN masks over its lanes. */
 
 import type { Graphics } from 'pixi.js';
+import { clearGraphics } from '../../../stage/pixi-utils.ts';
 import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { BeMusicLaneCoverStyle } from '@be-music/player-skin-sdk';
 import { resolveCoverStripes, type CoverRect } from './cover-pattern.ts';
@@ -17,8 +18,8 @@ import type { PlayfieldContext } from './context.ts';
  * (`PlayfieldSkin.ownCovers`) goes into the mask alone.
  */
 export function renderShutter(ctx: PlayfieldContext, mask?: Graphics): void {
-  mask?.clear();
-  ctx.shutterLayer.clear();
+  if (mask) clearGraphics(mask);
+  clearGraphics(ctx.shutterLayer);
   // A Be-Music Skin that draws its own covers reads them from `runtime.laneCovers` instead.
   if (ctx.skinBinding?.drawsLaneCover && !mask) return;
   if (ctx.play.laneX.size === 0) return;
