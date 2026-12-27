@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { serveBucketFile, soundFontBucketKey } from './bucket-files.ts';
+import { ffmpegCoreBucketKey, serveBucketFile, soundFontBucketKey } from './bucket-files.ts';
 
 function bucket(objects: Record<string, string>): R2Bucket {
   return {
@@ -37,6 +37,37 @@ describe('soundFontBucketKey', () => {
       '/other/font.sfe',
     ]) {
       expect(soundFontBucketKey(path), path).toBeUndefined();
+    }
+  });
+});
+
+describe('ffmpegCoreBucketKey', () => {
+  test('maps the files of a version to their keys', () => {
+    expect(ffmpegCoreBucketKey('/ffmpeg-core/0.12.10/ffmpeg-core.js')).toBe('ffmpeg-core/0.12.10/ffmpeg-core.js');
+    expect(ffmpegCoreBucketKey('/ffmpeg-core/0.13.0-alpha.2/ffmpeg-core.wasm')).toBe(
+      'ffmpeg-core/0.13.0-alpha.2/ffmpeg-core.wasm',
+    );
+  });
+
+  test('keeps the earlier paths without a version', () => {
+    expect(ffmpegCoreBucketKey('/ffmpeg-core/ffmpeg-core.js')).toBe('ffmpeg-core.js');
+    expect(ffmpegCoreBucketKey('/ffmpeg-core/ffmpeg-core.wasm')).toBe('ffmpeg-core.wasm');
+  });
+
+  test('rejects anything else, so the bucket’s other objects stay out of reach', () => {
+    for (const path of [
+      '/ffmpeg-core/',
+      '/ffmpeg-core/0.12.10/',
+      '/ffmpeg-core/0.12.10/manifest.json',
+      '/ffmpeg-core/0.12.10/x/ffmpeg-core.js',
+      '/ffmpeg-core/../ffmpeg-core.js',
+      '/ffmpeg-core/%2e%2e/ffmpeg-core.js',
+      '/ffmpeg-core/ffmpeg-core.manifest',
+      '/ffmpeg-core/player-settings/ffmpeg-core.js',
+      '/ffmpeg-core/player-settings/devices/x',
+      '/other/ffmpeg-core.js',
+    ]) {
+      expect(ffmpegCoreBucketKey(path), path).toBeUndefined();
     }
   });
 });
