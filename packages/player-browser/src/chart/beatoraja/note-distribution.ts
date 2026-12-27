@@ -10,19 +10,15 @@
 // and `bpmgraph` destinations. Caches at the host level keyed by `song.id` — the analysis
 // is pure-data and stable for the chart's lifetime.
 
-import { isCountedNote, resolveChart, resolveChartMainBPM, type ResolveChartOptions } from '@be-music/chart-model';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import { isCountedNote, resolveChartMainBPM, type ResolvedChart } from '@be-music/chart-model';
 import {
   beatorajaNoteGraphHeight,
   BeatorajaJudgeStateTracker,
   type BeatorajaJudgeGraphNote,
 } from '@be-music/skin-beatoraja/scene';
 import { beatorajaLastTimeMs, MAX_ANALYSIS_DURATION_MS } from './density.ts';
-import {
-  collectBeatorajaChartTimingEntries,
-  resolveBeatorajaInitialBPM,
-  type BeatorajaChartTimingEntry,
-} from './timing.ts';
+import { isBeatorajaScratchLane } from './note-counts.ts';
+import { resolveBeatorajaInitialBPM } from './timing.ts';
 
 /**
  * Note distribution category indices. Mirrors `SkinNoteDistributionGraph.JGRAPH[0]` —
@@ -105,21 +101,12 @@ export function trackBeatorajaJudgeStates({
  * elements and the skin's BPM numbers. The bpmgraph elements plot `computeBeatorajaBPMGraph`.
  *
  * Mirrors `SkinNoteDistributionGraph.updateData()` for the categories: a long note's body counts in every second it
- * spans, and under LN its last second counts as the end instead. The notes are the resolved chart's (`resolveChart`), so
- * `#LNOBJ` ends, `#LNTYPE` pairs and bmson lengths read as they play. The main BPM is the chart's
- * (`resolveChartMainBPM`).
- * `options` tells how the chart is played: its path (`.pms` is 9 keys) or its play variant.
+ * spans, and under LN its last second counts as the end instead. The main BPM is the chart's (`resolveChartMainBPM`).
  */
-export function computeBeatorajaChartNoteDistribution(
-  chart: BeMusicJSON,
-  options: Pick<ResolveChartOptions, 'chartPath' | 'playVariant'> = {},
-): BeatorajaChartNoteDistribution {
-  const initialBPM = resolveBeatorajaInitialBPM(chart);
-  const timingEntries = collectBeatorajaChartTimingEntries(chart);
-  const bpmSegments = collectBPMSegments(timingEntries, initialBPM);
-  const resolved = resolveChart(chart, options);
+export function computeBeatorajaChartNoteDistribution(resolved: ResolvedChart): BeatorajaChartNoteDistribution {
+  const initialBPM = resolveBeatorajaInitialBPM(resolved.source);
+  const bpmSegments = collectBPMSegments(resolved, initialBPM);
   const popn = resolved.playVariant === '9';
-  const isScratch = (channel: string): boolean => channel[1] === '6' && !popn;
 
   const cells: { readonly second: number; readonly category: number }[] = [];
   const judgedNotes: BeatorajaJudgeGraphNote[] = [];
@@ -129,7 +116,7 @@ export function computeBeatorajaChartNoteDistribution(
   for (const note of resolved.notes) {
     const { channel } = note;
     const startMs = secondsToMs(note.seconds);
-    const scratch = isScratch(channel);
+    const scratch = isBeatorajaScratchLane(channel, resolved);
     if (note.kind !== 'ln' || note.endSeconds === undefined) {
       add(startMs, scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL : NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL);
       if (isCountedNote(note)) judgedNotes.push({ channel, startMs, endMs: startMs });
@@ -174,27 +161,27 @@ function secondsToMs(seconds: number): number {
 }
 
 /** The BPM changes in time order from the header's, a STOP as BPM 0 from its start to the BPM after it. */
-function collectBPMSegments(
-  timingEntries: readonly BeatorajaChartTimingEntry[],
-  initialBPM: number,
-): BeatorajaBPMSegment[] {
+function collectBPMSegments({ timing }: ResolvedChart, initialBPM: number): BeatorajaBPMSegment[] {
   const segments: BeatorajaBPMSegment[] = [{ timeMs: 0, bpm: initialBPM }];
+  const { tempoPoints, stopPoints } = timing;
+  let stopIndex = 0;
   let bpm = initialBPM;
-  let timeMs = 0;
-  let cursorBeat = 0;
-  for (const entry of timingEntries) {
-    if (entry.beat > cursorBeat) {
-      timeMs += ((entry.beat - cursorBeat) * 60_000) / bpm;
-      cursorBeat = entry.beat;
+  const addStopsBefore = (beat: number): void => {
+    for (; stopIndex < stopPoints.length && stopPoints[stopIndex]!.beat < beat; stopIndex += 1) {
+      const stop = stopPoints[stopIndex]!;
+      if (!(stop.seconds > 0)) continue;
+      // Stops on one beat follow one another.
+      const timeMs = Math.max(timing.beatToSeconds(stop.beat) * 1000, segments.at(-1)!.timeMs);
+      segments.push({ timeMs, bpm: 0 }, { timeMs: timeMs + stop.seconds * 1000, bpm });
     }
-    if (entry.kind === 'bpm') {
-      bpm = entry.bpm;
-      segments.push({ timeMs, bpm });
-    } else {
-      segments.push({ timeMs, bpm: 0 });
-      timeMs += (entry.durationBeats * 60_000) / bpm;
-      segments.push({ timeMs, bpm });
-    }
+  };
+  for (const point of tempoPoints) {
+    addStopsBefore(point.beat);
+    // The header's own point, or one of a header without a BPM above 0, which beatoraja reads as 130.
+    if (!(point.bpm > 0) || (point.beat <= 0 && point.bpm === bpm)) continue;
+    bpm = point.bpm;
+    segments.push({ timeMs: Math.max(timing.beatToSeconds(point.beat) * 1000, segments.at(-1)!.timeMs), bpm });
   }
+  addStopsBefore(Number.POSITIVE_INFINITY);
   return segments;
 }

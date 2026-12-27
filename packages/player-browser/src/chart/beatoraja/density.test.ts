@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
+import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import {
+  beatorajaLastTimeMs,
   computeBeatorajaChartDensity,
   computeBeatorajaChartDensityValues,
   toBeatorajaDensityReadout,
@@ -10,14 +13,14 @@ import {
 function chart(
   events: BeMusicEvent[],
   options: { total?: number; lnObj?: string; lnMode?: 1 | 2 | 3 | 4 } = {},
-): BeMusicJSON {
+): ResolvedChart {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
   if (options.total !== undefined) json.metadata.total = options.total;
   if (options.lnObj !== undefined) json.bms.lnObjs = [options.lnObj];
   if (options.lnMode !== undefined) json.bms.lnMode = options.lnMode;
   json.events = events;
-  return json;
+  return resolveChart(json);
 }
 
 /** `count` taps spread evenly over second `measure` on lane `11`. */
@@ -101,6 +104,27 @@ describe('computeBeatorajaChartDensityValues (beatoraja SongInformation)', () =>
 
   it('leaves a chart without timelines at zero', () => {
     expect(computeBeatorajaChartDensityValues(chart([]))).toEqual({ peak: 0, end: 0, average: 0 });
+  });
+});
+
+describe('beatorajaLastTimeMs (the length of the chart)', () => {
+  const lengthOf = (...lines: string[]) => beatorajaLastTimeMs(resolveChart(parseChart(lines.join('\n'), 'bms')));
+
+  it('is absent for a chart with nothing but its tempo', () => {
+    expect(lengthOf('#BPM 120', '#00003:F0')).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'half-length', length: 0.5, ms: 500 },
+    { name: '6/4', length: 1.5, ms: 1500 },
+  ])('ends at a note in the middle of a $name measure', ({ length, ms }) => {
+    expect(lengthOf('#BPM 120', `#00002:${length}`, '#00011:0001')).toBe(ms);
+  });
+
+  it('adds the BPM changes and STOPs where they fall in short and long measures', () => {
+    // 1 beat at 120, 1 beat at 240, a 1-beat STOP at 240 in the middle of the 6/4 measure, then its last 3 beats.
+    const lines = ['#STOP01 48', '#00002:0.5', '#00102:1.5', '#00003:00F0', '#00109:0001', '#00211:01'];
+    expect(lengthOf('#BPM 120', ...lines)).toBe(2500);
   });
 });
 

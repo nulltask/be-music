@@ -29,7 +29,7 @@ import {
   trackBeatorajaJudgeStates,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
-import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
+import { resolveShownChart, resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
@@ -93,10 +93,10 @@ interface ChartGraphs {
   readonly chart: BeMusicJSON;
   /** Its own BPM × SCROLL: beatoraja applies a scroll modifier only once the play starts. */
   readonly bpmGraph: BeatorajaBPMGraph | undefined;
-  /** Its notes per second. */
-  readonly distribution: BeatorajaChartNoteDistribution;
+  /** Its notes per second; absent, as the judge graphs', for a chart that does not resolve. */
+  readonly distribution: BeatorajaChartNoteDistribution | undefined;
   /** The judge graphs' notes, which nothing has judged yet. */
-  readonly judgeStates: BeatorajaJudgeStateTracker;
+  readonly judgeStates: BeatorajaJudgeStateTracker | undefined;
   /** The BPM the most judged notes sit at (`resolveShownChartMainBPM`); absent without notes. */
   readonly mainBPM: number | undefined;
 }
@@ -167,7 +167,7 @@ export class BeatorajaDecideView implements DecideView {
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
         resolveBPMGraphData: () => this.graphs?.bpmGraph,
         resolveNoteDistribution: () => this.graphs?.distribution,
-        resolveJudgeStateBuckets: (type) => this.graphs?.judgeStates.graph(type),
+        resolveJudgeStateBuckets: (type) => this.graphs?.judgeStates?.graph(type),
         // beatoraja's graphs and sliders share their types.
         resolveGraphValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
         resolveSliderValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
@@ -244,6 +244,7 @@ export class BeatorajaDecideView implements DecideView {
       bga: showsChartBGA(frame.playOptions.bga, frame.playOptions.autoPlay),
       playConfig: frame.playOptions,
       online: hostInputs.online,
+      ...(hostInputs.readme !== undefined ? { readme: hostInputs.readme } : {}),
       ...(hostInputs.playerTotals !== undefined ? { playerTotals: hostInputs.playerTotals } : {}),
       ...readScreenClock(this.frameRate),
       volumes: beatorajaVolumesOf(frame.volumes),
@@ -283,12 +284,13 @@ export class BeatorajaDecideView implements DecideView {
 }
 
 function chartGraphsOf(chart: BeMusicJSON, chartPath: string): ChartGraphs {
-  const distribution = computeBeatorajaChartNoteDistribution(chart, { chartPath });
+  const resolved = resolveShownChart(chart, chartPath);
+  const distribution = resolved !== undefined ? computeBeatorajaChartNoteDistribution(resolved) : undefined;
   return {
     chart,
     bpmGraph: computeBeatorajaShownBPMGraph(chart, { chartPath }),
     distribution,
-    judgeStates: trackBeatorajaJudgeStates(distribution),
+    judgeStates: distribution !== undefined ? trackBeatorajaJudgeStates(distribution) : undefined,
     mainBPM: resolveShownChartMainBPM(chart, chartPath),
   };
 }

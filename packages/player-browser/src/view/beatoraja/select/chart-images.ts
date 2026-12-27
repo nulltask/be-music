@@ -12,7 +12,9 @@ import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
 } from '../../../chart/beatoraja/note-distribution.ts';
-import { resolveListedChart, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
+import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import { resolveShownChart } from '../../../chart/main-bpm.ts';
 import { logger } from '../../../logger.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../../media/textures.ts';
 import type { BeatorajaChartImages } from '../../../skin/beatoraja/chart-images.ts';
@@ -137,37 +139,37 @@ export class BeatorajaSelectChartImages {
     return texture;
   }
 
-  /**
-   * Lazy analysis cache for the focused chart. `computeBeatorajaChartNoteDistribution`
-   * walks the chart's events once for the notes graph. Cached per song-id so cursor moves
-   * through a folder don't redundantly re-analyse.
-   */
-  private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
-    const cached = this.chartAnalysisCache.get(chartEntry.id);
-    if (cached !== undefined) return cached;
-    const result = computeBeatorajaChartNoteDistribution(resolveListedChart(chartEntry.chart), {
-      chartPath: chartEntry.chartPath,
-    });
-    this.chartAnalysisCache.set(chartEntry.id, result);
-    return result;
-  }
-  private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
-
-  private readonly bpmGraphCache = new Map<string, BeatorajaBPMGraph | undefined>();
+  // The graphs are kept by the parsed chart, so moving through a folder works each out once, and a Registry chart's
+  // entry, which takes another parsed chart once its file is read, gets new ones.
+  private readonly distributions = new WeakMap<BeMusicJSON, BeatorajaChartNoteDistribution>();
+  private readonly bpmGraphs = new WeakMap<BeMusicJSON, { readonly graph: BeatorajaBPMGraph | undefined }>();
 
   /** The focused chart's BPM graph, worked out once per chart; `undefined` on another row or for a chart without one. */
   resolveBPMGraphDataForFocus(): BeatorajaBPMGraph | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
-    const { id, chart, chartPath } = entry.chart;
-    if (!this.bpmGraphCache.has(id)) this.bpmGraphCache.set(id, computeBeatorajaShownBPMGraph(chart, { chartPath }));
-    return this.bpmGraphCache.get(id);
+    const { chart, chartPath } = entry.chart;
+    let kept = this.bpmGraphs.get(chart);
+    if (kept === undefined) {
+      kept = { graph: computeBeatorajaShownBPMGraph(chart, { chartPath }) };
+      this.bpmGraphs.set(chart, kept);
+    }
+    return kept.graph;
   }
 
   /** The focused chart's notes per second, for the note graph; `undefined` on another row. */
   resolveNoteDistributionForFocus(): BeatorajaChartNoteDistribution | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
-    return entry?.kind === 'chart' ? this.analysisFor(entry.chart) : undefined;
+    if (entry?.kind !== 'chart') return undefined;
+    const { chart, chartPath } = entry.chart;
+    let distribution = this.distributions.get(chart);
+    if (distribution === undefined) {
+      const resolved = resolveShownChart(chart, chartPath);
+      if (resolved === undefined) return undefined;
+      distribution = computeBeatorajaChartNoteDistribution(resolved);
+      this.distributions.set(chart, distribution);
+    }
+    return distribution;
   }
 }
 

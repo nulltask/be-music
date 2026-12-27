@@ -26,7 +26,6 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import type { PlayerHCNLaneState } from '@be-music/player-engine/signals';
 import type { PlayFrame } from '../types.ts';
-import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   BEATORAJA_OP,
   JUDGE_LANE_REF_RANGE,
@@ -91,7 +90,12 @@ import {
   type BeatorajaScoreInput,
   type BeatorajaTimerChanges,
 } from '@be-music/skin-beatoraja/scene';
-import { CHART_PLAYFIELD_IDENTITY, type ChartPlayfieldVisual, type ChartPlayVariant } from '@be-music/chart-model';
+import {
+  CHART_PLAYFIELD_IDENTITY,
+  type ChartPlayfieldVisual,
+  type ChartPlayVariant,
+  type ResolvedChart,
+} from '@be-music/chart-model';
 import { DEFAULT_POOR_BGA_DISPLAY_SECONDS } from '@be-music/player-engine/display';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
 import { resolvePedalSkinLane, resolvePedalSkinLayout } from '../../chart/pedal-lane.ts';
@@ -125,8 +129,7 @@ import { laneInputs } from './play/lane-inputs.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { resolveJudgePlate } from './play/skin-metrics.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
-import { beatorajaHostChartText, beatorajaHostInputs } from './host-inputs.ts';
-import type { HostChartFacts } from '../../collection/chart-facts.ts';
+import { beatorajaHostChartText, beatorajaHostInputs, type BeatorajaHostFacts } from './host-inputs.ts';
 import { beatorajaVolumesOf } from './volumes.ts';
 
 export interface BeatorajaPlayBridgeOptions {
@@ -163,15 +166,15 @@ export interface BeatorajaPlayBridgeOptions {
   /** Motion periods from a character pack; the upstream default is 1 ms for every motion. */
   readonly pmCharaMotionDurationsMs?: readonly number[];
   /**
-   * The chart as the play plays it (its `#RANDOM` branches drawn, DP FLIP applied): its texts, BPM, last notes, note
-   * kinds and the judge-state graph's seconds. Without it every text renders empty.
+   * The chart as the play plays it (its `#RANDOM` branches drawn, DP FLIP applied), in its own tempo: its texts, BPM,
+   * last notes, note kinds and the judge-state graph's seconds. Without it every text renders empty.
    */
-  readonly chart?: BeMusicJSON;
+  readonly chart?: ResolvedChart;
   /**
-   * The play's scroll, which places the last notes, gives the BPM scroll REMOVE holds and scales the white and green
-   * numbers. Omitted: the chart's own beats and tempo, at a scroll rate of 1.
+   * The play's scroll, which gives the BPM scroll REMOVE holds and scales the white and green numbers. Omitted: the
+   * chart's own tempo, at a scroll rate of 1.
    */
-  readonly scroll?: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'steadyBPM' | 'rateAtSeconds'>;
+  readonly scroll?: Pick<BeatorajaPlayScroll, 'steadyBPM' | 'rateAtSeconds'>;
   /** The skin's name and author (texts 50 / 51). */
   readonly skinHeaderName?: string;
   readonly skinHeaderAuthor?: string;
@@ -228,7 +231,7 @@ export interface BeatorajaPlayBridgeFrame {
   /** The player's best record on the chart before the play. */
   readonly record?: NonNullable<PlayFrame['chartFacts']>['record'];
   /** What the host keeps of the chart and the player; a new object when any of it is another. */
-  readonly hostFacts?: HostChartFacts;
+  readonly hostFacts?: BeatorajaHostFacts;
   readonly playerName?: string;
   readonly heldButtons?: PlayFrame['heldButtons'];
   readonly volumes?: PlayFrame['volumes'];
@@ -328,13 +331,13 @@ export class BeatorajaPlayBridge {
   private readonly renderContext: BeatorajaRenderContext;
   private readonly chartPlayVariant: ChartPlayVariant;
   private readonly footPedal: BeatorajaPlayBridgeOptions['footPedal'];
-  private readonly chart: BeMusicJSON | undefined;
+  private readonly chart: ResolvedChart | undefined;
   private readonly steadyBPM: number | undefined;
   private rateAtSeconds: BeatorajaPlayScroll['rateAtSeconds'];
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: Mutable<BeatorajaPlayTextInput>;
   /** The host's facts and the player's name the texts, totals and ops were last made from. */
-  private hostFacts: HostChartFacts | undefined;
+  private hostFacts: BeatorajaHostFacts | undefined;
   private hostPlayerName: string | undefined;
   private readonly judgePlates: number | undefined;
   private readonly bombJudge: number | undefined;
@@ -467,17 +470,18 @@ export class BeatorajaPlayBridge {
     this.steadyBPM = options.scroll?.steadyBPM;
     this.rateAtSeconds = options.scroll?.rateAtSeconds;
     this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
-    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, options.scroll?.eventToBeat) : {};
-    this.barBeats = chart !== undefined ? computeBeatorajaMeasureBaseBeats(chart) : [];
+    this.lastNoteBeats = chart !== undefined ? computeBeatorajaLastNoteBeats(chart, this.steadyBPM) : {};
+    this.barBeats = chart !== undefined ? computeBeatorajaMeasureBaseBeats(chart.source) : [];
+    const metadata = chart?.source.metadata;
     this.texts = {
-      ...(chart !== undefined
+      ...(metadata !== undefined
         ? {
             chart: {
-              title: chart.metadata.title,
-              subtitle: chart.metadata.subtitle,
-              genre: chart.metadata.genre,
-              artist: chart.metadata.artist,
-              subartist: extractChartSubartist(chart),
+              title: metadata.title,
+              subtitle: metadata.subtitle,
+              genre: metadata.genre,
+              artist: metadata.artist,
+              subartist: extractChartSubartist(chart?.source),
             },
           }
         : {}),
@@ -492,7 +496,7 @@ export class BeatorajaPlayBridge {
     this.play = {
       combo: 0,
       maxCombo: 0,
-      ...(chart?.metadata.total !== undefined ? { chartTotal: chart.metadata.total } : {}),
+      ...(metadata?.total !== undefined ? { chartTotal: metadata.total } : {}),
       // The play state's from the first frame; `DEFAULT_PLAY_OPTIONS.hiSpeed` until then.
       hiSpeed: 2.0,
       cover: NO_COVER,
@@ -528,25 +532,22 @@ export class BeatorajaPlayBridge {
    * Reads the tempo, the scroll rate and the end of the notes from the path a `#CONDITIONAL` play takes: `path` is the
    * chart with the branches picked so far, `scroll` its scroll. What stands for the chart as a whole, such as the main
    * BPM and the graphs, stays that of its `#DEFAULT` branches. In a two-player play `path` is the 1P player's, and the
-   * 2P player's notes end by `secondPlayerEvents`, those of their own branches.
+   * 2P player's notes end as in `secondPlayerPath`, the chart with their own branches.
    */
   public followPath(
-    path: BeMusicJSON,
-    scroll: Pick<BeatorajaPlayScroll, 'eventToBeat' | 'rateAtSeconds'>,
-    secondPlayerEvents?: readonly BeMusicEvent[],
+    path: ResolvedChart,
+    scroll: Pick<BeatorajaPlayScroll, 'rateAtSeconds'>,
+    secondPlayerPath: ResolvedChart = path,
   ): void {
     const { mainBPM = 0 } = this.play.chart;
     const { bpmSegments } = computeBeatorajaChartNoteDistribution(path);
     this.rateAtSeconds = scroll.rateAtSeconds;
-    this.barBeats = computeBeatorajaMeasureBaseBeats(path);
-    const { 1: first, 2: second } = computeBeatorajaLastNoteBeats(path, scroll.eventToBeat);
-    const last2P =
-      secondPlayerEvents === undefined
-        ? second
-        : computeBeatorajaLastNoteBeats({ ...path, events: [...secondPlayerEvents] }, scroll.eventToBeat)[2];
+    this.barBeats = computeBeatorajaMeasureBaseBeats(path.source);
+    const { 1: first } = computeBeatorajaLastNoteBeats(path, this.steadyBPM);
+    const { 2: second } = computeBeatorajaLastNoteBeats(secondPlayerPath, this.steadyBPM);
     this.lastNoteBeats = {
       ...(first !== undefined ? { 1: first } : {}),
-      ...(last2P !== undefined ? { 2: last2P } : {}),
+      ...(second !== undefined ? { 2: second } : {}),
     };
     this.play.chart = this.withSongFacts(
       beatorajaPlayChartFacts(this.chart, { mainBPM, bpmSegments }, this.steadyBPM, this.rateAtSeconds),
@@ -571,7 +572,7 @@ export class BeatorajaPlayBridge {
   private initChartFacts(): BeatorajaPlayChartFacts {
     const chart = this.chart;
     if (chart === undefined) return beatorajaPlayChartFacts(undefined, undefined);
-    const distribution = computeBeatorajaChartNoteDistribution(chart, { playVariant: this.chartPlayVariant });
+    const distribution = computeBeatorajaChartNoteDistribution(chart);
     this.judgeState = trackBeatorajaJudgeStates(distribution);
     return this.withSongFacts(beatorajaPlayChartFacts(chart, distribution, this.steadyBPM, this.rateAtSeconds));
   }
@@ -641,16 +642,16 @@ export class BeatorajaPlayBridge {
     play.volumes = beatorajaVolumesOf(frame.volumes);
   }
 
-  /** The player's totals, the chart's hashes, the texts about the host, and `ONLINE` or `OFFLINE`. */
-  private applyHostFacts(facts: HostChartFacts | undefined, playerName: string | undefined): void {
+  /** The player's totals, the chart's hashes, the texts about the host, and the ops of the ranking and the README. */
+  private applyHostFacts(facts: BeatorajaHostFacts | undefined, playerName: string | undefined): void {
     if (facts === this.hostFacts && playerName === this.hostPlayerName) return;
     this.hostFacts = facts;
     this.hostPlayerName = playerName;
-    const { online, host, playerTotals } = beatorajaHostInputs(facts, playerName);
+    const { online, readme, host, playerTotals } = beatorajaHostInputs(facts, playerName);
     this.play.playerTotals = playerTotals;
     this.texts.host = host;
     if (this.texts.chart !== undefined) this.texts.chart = { ...this.texts.chart, ...beatorajaHostChartText(facts) };
-    this.relightScreenOps({ online });
+    this.relightScreenOps({ online, ...(readme !== undefined ? { readme } : {}) });
   }
 
   private applyAnimationTimers(frame: BeatorajaPlayBridgeFrame): void {
@@ -1087,10 +1088,14 @@ export class BeatorajaPlayBridge {
     this.timerStartedAt.set(split.timer, this.nowMs);
   }
 
-  /** Relights every screen's ops when a play stops saving its score, as a practice does, or the ranking comes or goes. */
+  /**
+   * Relights every screen's ops when a play stops saving its score, as a practice does, the ranking comes or goes, or
+   * the host tells whether the chart has a text file.
+   */
   private relightScreenOps(change: BeatorajaScreenOpInput): void {
     const next = { ...this.screenOps, ...change };
-    if (next.savesScore === this.screenOps.savesScore && next.online === this.screenOps.online) return;
+    const { savesScore, online, readme } = this.screenOps;
+    if (next.savesScore === savesScore && next.online === online && next.readme === readme) return;
     for (const op of resolveBeatorajaScreenOps(this.screenOps)) this.activeOps.delete(op);
     for (const op of resolveBeatorajaScreenOps(next)) this.activeOps.add(op);
     this.screenOps = next;
@@ -1246,7 +1251,7 @@ export class BeatorajaPlayBridge {
     return resolveBeatorajaPlaySliderValue(type, this.play);
   }
 
-  private noteBreakdown(chart: BeMusicJSON): ReturnType<typeof computeBeatorajaNoteBreakdown> {
+  private noteBreakdown(chart: ResolvedChart): ReturnType<typeof computeBeatorajaNoteBreakdown> {
     this.cachedNoteBreakdown ??= computeBeatorajaNoteBreakdown(chart);
     return this.cachedNoteBreakdown;
   }

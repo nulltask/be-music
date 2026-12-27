@@ -24,14 +24,9 @@ import {
   type BeatorajaLaneMove,
   type BeatorajaSelectRecord,
 } from '@be-music/skin-beatoraja/scene';
-import { resolveChart } from '@be-music/chart-model';
+import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ClearLamp } from '@be-music/player-engine/ruleset';
-import {
-  resolveLibraryChartPlayVariant,
-  resolveListedChart,
-  type LibraryChart,
-  type LibraryEntry,
-} from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import type { LR2Skin, LR2SkinOffset } from '@be-music/skin-lr2';
 import { LR2_OP } from '@be-music/skin-lr2/ids';
 import type { LR2SceneState } from '@be-music/skin-lr2/state';
@@ -44,10 +39,14 @@ import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
 } from '../../chart/beatoraja/note-distribution.ts';
-import { resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
+import { resolveShownChart, resolveShownChartMainBPM } from '../../chart/main-bpm.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import { resolvePreparedLaneMoves, type PreparedLaneNotes } from '../beatoraja/play/lane-moves.ts';
-import { resolveBeatorajaPlayScroll, type BeatorajaPreparedScroll } from '../beatoraja/play/scroll-placement.ts';
+import {
+  resolveBeatorajaPlayedChart,
+  resolveBeatorajaPlayScroll,
+  type BeatorajaPreparedScroll,
+} from '../beatoraja/play/scroll-placement.ts';
 import { BeatorajaPlayBridge } from '../beatoraja/play-bridge.ts';
 import {
   beatorajaPlayBridgeFrame,
@@ -262,8 +261,9 @@ export class SelectIds {
   private readonly skin: Pick<LR2Skin, 'name'>;
   /** The chart under the cursor. */
   private focused: LibraryChart | undefined;
-  private readonly distributions = new Map<string, BeatorajaChartNoteDistribution>();
-  private readonly bpmGraphs = new Map<string, BeatorajaBPMGraph | undefined>();
+  // Kept by the parsed chart, which a Registry chart's entry takes another of once its file is read.
+  private readonly distributions = new WeakMap<BeMusicJSON, BeatorajaChartNoteDistribution>();
+  private readonly bpmGraphs = new WeakMap<BeMusicJSON, { readonly graph: BeatorajaBPMGraph | undefined }>();
   /** What the skin's graphs show: the chart under the cursor, and nothing on another bar. */
   public readonly charts: LR2DialectChartSources = {
     resolveNoteDistribution: () => this.focusedDistribution(),
@@ -315,12 +315,12 @@ export class SelectIds {
   private focusedDistribution(): BeatorajaChartNoteDistribution | undefined {
     const { focused, distributions } = this;
     if (focused === undefined) return undefined;
-    let distribution = distributions.get(focused.id);
+    let distribution = distributions.get(focused.chart);
     if (distribution === undefined) {
-      distribution = computeBeatorajaChartNoteDistribution(resolveListedChart(focused.chart), {
-        chartPath: focused.chartPath,
-      });
-      distributions.set(focused.id, distribution);
+      const resolved = resolveShownChart(focused.chart, focused.chartPath);
+      if (resolved === undefined) return undefined;
+      distribution = computeBeatorajaChartNoteDistribution(resolved);
+      distributions.set(focused.chart, distribution);
     }
     return distribution;
   }
@@ -328,10 +328,12 @@ export class SelectIds {
   private focusedBPMGraph(): BeatorajaBPMGraph | undefined {
     const { focused, bpmGraphs } = this;
     if (focused === undefined) return undefined;
-    if (!bpmGraphs.has(focused.id)) {
-      bpmGraphs.set(focused.id, computeBeatorajaShownBPMGraph(focused.chart, { chartPath: focused.chartPath }));
+    let kept = bpmGraphs.get(focused.chart);
+    if (kept === undefined) {
+      kept = { graph: computeBeatorajaShownBPMGraph(focused.chart, { chartPath: focused.chartPath }) };
+      bpmGraphs.set(focused.chart, kept);
     }
-    return bpmGraphs.get(focused.id);
+    return kept.graph;
   }
 }
 
@@ -357,7 +359,9 @@ export class PlayIds {
     skin: Pick<LR2Skin, 'name'>,
     play: BeatorajaPlayBridgeSource &
       BeatorajaPreparedScroll &
-      Pick<PlayfieldRuntime, 'chartPlayVariant'> & { readonly preparedChart?: PreparedLaneNotes | undefined },
+      Pick<PlayfieldRuntime, 'chartPlayVariant' | 'footPedalChannel'> & {
+        readonly preparedChart?: PreparedLaneNotes | undefined;
+      },
     options: {
       readonly autoPlay: boolean;
       readonly judgePlates: number;
@@ -367,19 +371,20 @@ export class PlayIds {
   ) {
     this.lanes = play;
     const chart = play.resolvedChart ?? play.chart?.chart;
+    const played = chart !== undefined ? resolveBeatorajaPlayedChart(chart, play) : undefined;
     const scroll = chart !== undefined ? resolveBeatorajaPlayScroll(chart, play) : undefined;
     let distribution: BeatorajaChartNoteDistribution | undefined;
     let bpmGraph: { readonly value: BeatorajaBPMGraph | undefined } | undefined;
     this.charts = {
       resolveNoteDistribution: () => {
-        if (chart === undefined) return undefined;
-        distribution ??= computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant });
+        if (played === undefined) return undefined;
+        distribution ??= computeBeatorajaChartNoteDistribution(played);
         return distribution;
       },
       resolveBPMGraphData: () => {
-        if (chart === undefined) return undefined;
+        if (played === undefined) return undefined;
         // The chart the engine plays has its scroll modifier applied.
-        bpmGraph ??= { value: computeBeatorajaBPMGraph(play.resolvedPlayChart ?? resolveChart(chart)) };
+        bpmGraph ??= { value: computeBeatorajaBPMGraph(play.resolvedPlayChart ?? played) };
         return bpmGraph.value;
       },
       resolveJudgeStateBuckets: (type) => this.bridge.resolveJudgeStateBuckets(type),
@@ -396,7 +401,7 @@ export class PlayIds {
       judgePlates: options.judgePlates,
       ...(options.laneHeight !== undefined ? { laneHeight: options.laneHeight } : {}),
       ...(options.bombJudge !== undefined ? { bombJudge: options.bombJudge } : {}),
-      ...(chart !== undefined && scroll !== undefined ? { chart, scroll } : {}),
+      ...(played !== undefined && scroll !== undefined ? { chart: played, scroll } : {}),
       skinHeaderName: skin.name,
     });
   }

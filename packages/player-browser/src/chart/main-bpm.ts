@@ -4,12 +4,22 @@ import { resolveListedChart } from '@be-music/player-scene-model';
 
 const mainBPMByChart = new WeakMap<BeMusicJSON, number | null>();
 
+/** The chart {@link resolveShownChart} resolved last: a screen reads many things off the one chart it shows. */
+let lastShown: { chart: BeMusicJSON; chartPath: string | undefined; resolved: ResolvedChart | undefined } | undefined;
+
 /**
  * A chart for what a screen outside its play reads off it: resolved as the play resolves it (`5x` / `6x` long notes
  * without `#LNTYPE` read as `#LNTYPE 1`; `chartPath` names a `.pms` chart's 9 KEY), one not resolved for a play as a
  * list shows it (`resolveListedChart`). `undefined` for a chart that does not resolve, so reading one never throws.
  */
 export function resolveShownChart(chart: BeMusicJSON, chartPath?: string): ResolvedChart | undefined {
+  if (lastShown?.chart !== chart || lastShown.chartPath !== chartPath) {
+    lastShown = { chart, chartPath, resolved: tryResolveChart(chart, chartPath) };
+  }
+  return lastShown.resolved;
+}
+
+function tryResolveChart(chart: BeMusicJSON, chartPath: string | undefined): ResolvedChart | undefined {
   try {
     return resolveChart(resolveListedChart(chart), {
       inferBmsLNTypeWhenMissing: false,

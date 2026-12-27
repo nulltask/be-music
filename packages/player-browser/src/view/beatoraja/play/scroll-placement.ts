@@ -6,12 +6,14 @@
 import {
   createBeatAtSecondsResolverFromTimingResolver,
   resolveChart,
+  type ChartPlayVariant,
   type ResolvedChart,
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { createScrollDistanceMapper, type ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import type { ScrollModifier } from '@be-music/player-engine/lanes';
+import { flipDPChart } from '../../../chart/beatoraja/dp-flip.ts';
 import {
   changesScrollRate,
   collectResolvedLaneTimelineBeats,
@@ -53,11 +55,24 @@ export interface BeatorajaPlayScroll {
   readonly timelineBeats: Float64Array | undefined;
   /** Chart time of a beat, in seconds, for hiding bar lines whose time has come. */
   readonly beatToSeconds: (beat: number) => number;
-  /** The beat of a source event, for what the skin reads off the chart's own events. */
-  readonly eventToBeat: ResolvedChart['beatResolver']['eventToBeat'];
   readonly barLines: readonly number[];
   /** The BPM scroll REMOVE holds the whole play at; `undefined` when the chart keeps its tempo. */
   readonly steadyBPM: number | undefined;
+}
+
+/**
+ * The chart a play plays, resolved in its own tempo for what a beatoraja skin reads of it (`beatorajaPlayChartTraits`, the
+ * note graphs and counts): `source` is the chart with its branches drawn, and the lanes are the play's.
+ */
+export function resolveBeatorajaPlayedChart(
+  source: BeMusicJSON,
+  play: { readonly chartPlayVariant: ChartPlayVariant; readonly footPedalChannel?: string | undefined },
+  dpFlip = false,
+): ResolvedChart {
+  return resolveChart(dpFlip ? flipDPChart(source) : source, {
+    playVariant: play.chartPlayVariant,
+    ...(play.footPedalChannel !== undefined ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
+  });
 }
 
 /**
@@ -79,7 +94,6 @@ export function resolveBeatorajaPlayScroll(
       scrollMapper !== undefined ? createRateAtSeconds(scrollMapper, resolved, play.chartStartSeconds) : undefined,
     timelineBeats: scrollMapper !== undefined ? collectResolvedLaneTimelineBeats(resolved) : undefined,
     beatToSeconds: resolved.timing.beatToSeconds,
-    eventToBeat: resolved.beatResolver.eventToBeat,
     barLines: resolved.barLines,
     steadyBPM: play.preparedChart?.scrollModifierApplied === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
   };

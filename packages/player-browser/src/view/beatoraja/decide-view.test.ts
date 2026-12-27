@@ -94,6 +94,19 @@ describe('BeatorajaDecideView', () => {
     view.dispose();
   });
 
+  it('tells a chart with a text file from one without', async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => undefined);
+    const lit = [true, false].map((readme) => {
+      view.draw(frame({ chartFacts: { siblings: [], readme, replayExists: false } }));
+      const { activeOps } = update.mock.calls.at(-1)![0] as BeatorajaRenderContext;
+      return [BEATORAJA_OP.NO_TEXT, BEATORAJA_OP.HAS_TEXT].filter((op) => activeOps.has(op));
+    });
+    expect(lit).toEqual([[BEATORAJA_OP.HAS_TEXT], [BEATORAJA_OP.NO_TEXT]]);
+    view.dispose();
+  });
+
   it("reads the chart's facts, the play options and the player's name for the skin", async () => {
     vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();

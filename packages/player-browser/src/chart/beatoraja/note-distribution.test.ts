@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { resolveChart } from '@be-music/chart-model';
+import { resolveChart, type ResolveChartOptions } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { computeBeatorajaShownBPMGraph } from './bpm-graph.ts';
 import {
-  computeBeatorajaChartNoteDistribution,
+  computeBeatorajaChartNoteDistribution as computeResolvedNoteDistribution,
   NOTE_DISTRIBUTION_CATEGORIES,
   trackBeatorajaJudgeStates,
 } from './note-distribution.ts';
@@ -29,6 +29,9 @@ function makeChart(
   return chart;
 }
 
+const computeBeatorajaChartNoteDistribution = (chart: BeMusicJSON, options?: ResolveChartOptions) =>
+  computeResolvedNoteDistribution(resolveChart(chart, options));
+
 describe('computeBeatorajaChartNoteDistribution', () => {
   it('buckets every playable note into 1-second windows by category', () => {
     // 120 BPM = 0.5 sec/beat. Position `[N, D]` is `(N/D) * 4 beats` into its measure.
@@ -49,10 +52,11 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     const chart = makeChart([
       { channel: '11', pos: [0, 1] }, // 1P key 1 → KEY_NORMAL
       { channel: '16', pos: [0, 1] }, // 1P scratch → SCRATCH_NORMAL
+      { channel: '21', pos: [0, 1] }, // 2P key 1 → KEY_NORMAL
       { channel: '26', pos: [0, 1] }, // 2P scratch → SCRATCH_NORMAL
     ]);
     const out = computeBeatorajaChartNoteDistribution(chart);
-    expect(out.buckets[0]?.[NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL]).toBe(1);
+    expect(out.buckets[0]?.[NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL]).toBe(2);
     expect(out.buckets[0]?.[NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL]).toBe(2);
   });
 
@@ -161,6 +165,30 @@ describe('computeBeatorajaChartNoteDistribution', () => {
     expect(out.mainBPM).toBe(120);
     // The distribution still shows the mines.
     expect(out.buckets.reduce((sum, bucket) => sum + bucket[NOTE_DISTRIBUTION_CATEGORIES.MINE]!, 0)).toBe(3);
+  });
+
+  it('reads a negative BPM by its size, and drops a STOP without a length', () => {
+    const chart = makeChart(
+      [
+        { channel: '11' },
+        { channel: '08', value: 'XX', measure: 1 },
+        { channel: '09', value: 'YY', measure: 1, pos: [1, 2] },
+        { channel: '11', measure: 2 },
+      ],
+      120,
+      { bpm: { XX: -240 } },
+    );
+    expect(computeBeatorajaChartNoteDistribution(chart).bpmSegments).toEqual([
+      { timeMs: 0, bpm: 120 },
+      { timeMs: 2000, bpm: 240 },
+    ]);
+  });
+
+  it("starts at beatoraja's 130 where the header has no BPM above 0", () => {
+    for (const bpm of [0, -120])
+      expect(computeBeatorajaChartNoteDistribution(makeChart([{ channel: '11' }], bpm)).bpmSegments).toEqual([
+        { timeMs: 0, bpm: 130 },
+      ]);
   });
 
   it('emits stop pairs as `(stopStart, 0)` and `(stopEnd, prevBPM)` segments', () => {

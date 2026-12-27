@@ -33,8 +33,7 @@ import {
   type ReplayAutoSaveRule,
 } from '@be-music/player-scene-model';
 import type { BeatorajaSceneKit } from '../../../skin/beatoraja/scene-kit.ts';
-import type { HostChartFacts } from '../../../collection/chart-facts.ts';
-import { beatorajaHostInputs } from '../host-inputs.ts';
+import { beatorajaHostInputs, type BeatorajaHostFacts } from '../host-inputs.ts';
 import type { SceneVolumes } from '../../types.ts';
 import { showsChartBGA } from '../screen-clock.ts';
 import { beatorajaVolumesOf } from '../volumes.ts';
@@ -73,7 +72,7 @@ export interface BeatorajaSelectSkinStateContext {
   /** The best record of a chart or course bar; none for a bar never played. */
   recordOf?(entry: LibraryEntry): BeatorajaSelectRecord | undefined;
   /** What the host keeps of the focused chart and of the player; the player's alone on another bar. */
-  readonly hostFacts?: HostChartFacts | undefined;
+  readonly hostFacts?: BeatorajaHostFacts | undefined;
   /** The player's volumes, when the host has them. */
   readonly volumes?: SceneVolumes | undefined;
   /** The rule each replay slot is saved by after a play, when the host keeps replay slots. */
@@ -154,7 +153,7 @@ export class BeatorajaSelectSkinState {
     const folder = entry?.kind === 'folder' ? entry.folder : undefined;
     const chart = entry?.kind === 'chart' ? entry.chart : undefined;
     const { hostFacts } = ctx;
-    const { host, playerTotals } = beatorajaHostInputs(hostFacts, ctx.playerName);
+    const { host, playerTotals, readme } = beatorajaHostInputs(hostFacts, ctx.playerName);
     return {
       focused: entry,
       position: { index: ctx.currentIndex, count: ctx.entries.length },
@@ -164,6 +163,7 @@ export class BeatorajaSelectSkinState {
         : {}),
       host,
       ...(playerTotals !== undefined ? { playerTotals } : {}),
+      ...(readme !== undefined ? { readme } : {}),
       ...(hostFacts?.ranking !== undefined ? { ranking: hostFacts.ranking } : {}),
       ...(hostFacts?.hashes !== undefined ? { hashes: hostFacts.hashes } : {}),
       // Counted when the skin asks: a folder can hold the whole library. Getters of the input itself, as a spread would
