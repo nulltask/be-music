@@ -710,8 +710,6 @@ function drawBarGraph(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, bargraph
 
 /** A `#SRC_SLIDER`: its knob moved along its `range` by its value (0..1) from the LR2 state. */
 function drawSlider(ctx: LR2PlayElementsContext, slice: LR2DrawSlice, slider: LR2SliderElement): void {
-  // LR2 draws no slider without a range; beatoraja leaves its knob where it stands.
-  if (slider.range < 1 && ctx.skin.dialect === undefined) return;
   const baseTexture = ctx.textures.get(slider.source.imagePath);
   const dst = evaluateLR2ElementDst(ctx, slider);
   const rate = resolveLR2RateValue(
