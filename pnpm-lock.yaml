@@ -291,8 +291,8 @@ importers:
         specifier: 6.1.5
         version: 6.1.5
       tinybench:
-        specifier: ^6.2.1
-        version: 6.2.5
+        specifier: ^6.2.6
+        version: 6.2.6
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -1011,8 +1011,8 @@ importers:
         version: 3.8.9
     devDependencies:
       tinybench:
-        specifier: ^6.2.1
-        version: 6.2.5
+        specifier: ^6.2.6
+        version: 6.2.6
 
   packages/service-avatar:
     dependencies:
@@ -4438,8 +4438,8 @@ packages:
     resolution: {integrity: sha512-w/Te7uMUVeH0CR8vZIjr+XiN41V+30lkDdK+NRIDCUYKKuL9VcmaUEmaPISuwGhLlrTGh5yu18lENtR9axSxYw==}
     engines: {node: '>=12'}
 
-  tinybench@6.2.5:
-    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
+  tinybench@6.2.6:
+    resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
     engines: {node: '>=20.0.0'}
 
   tinyexec@1.3.1:
@@ -7263,7 +7263,7 @@ snapshots:
 
   tiny-lru@11.4.7: {}
 
-  tinybench@6.2.5: {}
+  tinybench@6.2.6: {}
 
   tinyexec@1.3.1: {}
 
@@ -7426,7 +7426,7 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0
-      tinybench: 6.2.5
+      tinybench: 6.2.6
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
       vite: '@voidzero-dev/vite-plus-core@8.4.5000(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(typescript@7.0.2)(unrun@0.2.37)(yaml@2.9.0)'
