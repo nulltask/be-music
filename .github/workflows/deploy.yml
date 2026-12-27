@@ -93,6 +93,12 @@ jobs:
       - name: Deploy the Scoreboard
         run: pnpm --filter @be-music/app-scoreboard run "deploy$SUFFIX"
 
+      # The ffmpeg.wasm core is over the size limit of static assets, so it is kept in the Player's R2 bucket. It is
+      # uploaded only when the bucket lacks the installed version. A failure stops the job here: the Player would go out
+      # asking for a core that is not there.
+      - name: Upload the ffmpeg core
+        run: pnpm --filter @be-music/app-play run "cf:r2:sync$SUFFIX"
+
       # The default SoundFont of KaleidBeat `.bmd` charts is not in the repository: it is built from the pinned
       # GeneralUser GS release with FFmpeg's libvorbis and kept in the Player's R2 bucket (docs/adr/0057-bmd-synthesis.md).
       # Like the ffmpeg core, it is synced only when the bucket lacks this build: the check reads one small object, so a

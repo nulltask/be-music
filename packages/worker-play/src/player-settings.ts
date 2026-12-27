@@ -4,7 +4,7 @@
 // deletes `localStorage` and IndexedDB after seven days of Safari use without a visit; this cookie stays, and the
 // next visit reads the document back from R2. New objects are gzip-compressed JSON; a plain JSON object written
 // earlier still reads. The bytes share the play bucket with the ffmpeg core, under `player-settings/`, which
-// `/ffmpeg-core/` refuses because that route rejects nested keys.
+// `/ffmpeg-core/` refuses because that route reaches only the core's own files.
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
 export const LIBRARY_PREFERENCES_PATH = '/api/library-preferences';

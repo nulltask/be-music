@@ -12,12 +12,12 @@
 // It imports nothing outside this directory: the bundle has to be a single classic script.
 
 import {
-  FFMPEG_CORE_URLS,
   FONT_CACHE_NAME,
   NAVIGATION_TIMEOUT_MS,
   SHELL_URL,
   SOUND_FONT_CACHE_NAME,
   ffmpegCoreCacheName,
+  ffmpegCoreURLs,
   isCacheableResponse,
   routeRequest,
   shellCacheName,
@@ -65,7 +65,7 @@ scope.addEventListener('install', (event) => {
 async function precacheFFmpegCore(): Promise<void> {
   const cache = await caches.open(ffmpegCoreCacheName(manifest.ffmpegCoreVersion));
   const missing: string[] = [];
-  for (const url of FFMPEG_CORE_URLS) {
+  for (const url of ffmpegCoreURLs(manifest.ffmpegCoreVersion)) {
     if ((await cache.match(url)) === undefined) missing.push(url);
   }
   if (missing.length > 0) await cache.addAll(missing);

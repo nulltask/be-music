@@ -80,7 +80,7 @@ URL から archive を読み込むこともできます。`?music=<zip の URL>&
 
 ## デプロイ
 
-このプレイヤーの build は Player の Worker [`@be-music/worker-play`](../worker-play/README.ja.md) が配信します。固定している `@ffmpeg/core` が変わったときは core を R2 へ upload します。
+このプレイヤーの build は Player の Worker [`@be-music/worker-play`](../worker-play/README.ja.md) が配信します。ffmpeg.wasm の core は、インストールされている `@ffmpeg/core` のバージョンが R2 のバケットにないときに、デプロイのワークフローがアップロードします（`cf:r2:sync`）。手で行うには次を実行します。
 
 ```bash
 pnpm --filter @be-music/app-play run cf:r2:push
