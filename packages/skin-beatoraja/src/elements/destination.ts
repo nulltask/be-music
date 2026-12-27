@@ -259,30 +259,32 @@ function normalizeOne(
   if (keyframes.length === 0) return undefined;
   const timerFunction = isBeatorajaLuaFunctionValue(f.timer) ? f.timer : undefined;
   const draw = booleanPropertyField(f.draw);
-  const opFunctions = Array.isArray(f.op) ? f.op.filter(isBeatorajaLuaFunctionValue) : [];
-  const offsetCenter = clampCenter(numberField(f, 'offsetcenter', 0));
+  const opFunctions = Array.isArray(f.op) ? f.op.filter(isBeatorajaLuaFunctionValue) : undefined;
+  const offsetCenter = clampCenter(finiteNumber(f.offsetcenter) ?? 0);
   const parent = isPlainObject(f.parent)
     ? normalizeOne({ fields: f.parent, ifCodes: [] }, declarationOrder, activeOps)
     : undefined;
   const stretch = pickStretchMode(f, rawDst);
 
+  // Every group has the same fields in the same order, an unused one as `undefined`: the renderer reads all of them each
+  // frame, which costs several times as much over objects of many shapes.
   return {
     id,
-    timer: numberField(f, 'timer', 0),
-    ...(timerFunction !== undefined ? { timerFunction } : {}),
+    timer: finiteNumber(f.timer) ?? 0,
+    timerFunction,
     // Default to `0` matching beatoraja's Java int default — see field doc above for why this
     // matters for static (length-1) destinations.
-    loop: numberField(f, 'loop', 0),
-    offset: numberField(f, 'offset', 0),
+    loop: finiteNumber(f.loop) ?? 0,
+    offset: finiteNumber(f.offset) ?? 0,
     op: normalizeOpArray(f.op),
-    ...(opFunctions.length > 0 ? { opFunctions } : {}),
-    ...(draw !== undefined ? { draw } : {}),
-    blend: numberField(f, 'blend', 0),
-    filter: numberField(f, 'filter', 0),
-    center: clampCenter(numberField(f, 'center', 0)),
-    ...(offsetCenter !== 0 ? { offsetCenter } : {}),
+    opFunctions: opFunctions !== undefined && opFunctions.length > 0 ? opFunctions : undefined,
+    draw,
+    blend: finiteNumber(f.blend) ?? 0,
+    filter: finiteNumber(f.filter) ?? 0,
+    center: clampCenter(finiteNumber(f.center) ?? 0),
+    offsetCenter: offsetCenter !== 0 ? offsetCenter : undefined,
     offsets: normalizeOpArray(f.offsets),
-    ...(parent !== undefined ? { parent } : {}),
+    parent,
     ifCodes: entry.ifCodes,
     dst: keyframes,
     // Element-level easing: first non-zero acc across all keyframes wins (matches beatoraja's
@@ -293,7 +295,7 @@ function normalizeOne(
     // record, sometimes on individual keyframes; we read whichever the author chose, walking the
     // keyframes for the LAST non-default value.
     stretch: stretch ?? 0,
-    ...(stretch !== undefined ? { hasStretch: true as const } : {}),
+    hasStretch: stretch !== undefined ? true : undefined,
     mouseRect: parseMouseRectField(f.mouseRect),
     // `relative` flips offset application from center-anchored to anchor-relative — see field
     // doc. Boolean parse: any truthy authored value (including the literal `1` skins
@@ -624,13 +626,13 @@ function normalizeKeyframes(
     angle: 0,
     acc: 0,
   };
-  const clip: ClipState = {};
+  const clip: ClipState = { x: undefined, y: undefined, w: undefined, h: undefined };
   const push = (fields: Readonly<Record<string, unknown>>): void => {
     applyKeyframeFields(fields, state);
     if (!ignoresClip) applyClipFields(fields, clip);
     const { x, y, w, h } = clip;
     const isSet = x !== undefined && y !== undefined && w !== undefined && h !== undefined;
-    out.push(isSet ? { ...state, clip: { x, y, w, h } } : { ...state });
+    out.push({ ...state, clip: isSet ? { x, y, w, h } : undefined });
   };
   for (const rawItem of raw) {
     if (Array.isArray(rawItem)) {
@@ -679,27 +681,28 @@ function normalizeKeyframes(
  * back half of the fade).
  */
 function applyKeyframeFields(obj: Readonly<Record<string, unknown>>, state: BeatorajaDestinationKeyframe): void {
-  state.time = numberField(obj, 'time', state.time);
-  state.x = numberField(obj, 'x', state.x);
-  state.y = numberField(obj, 'y', state.y);
-  state.w = numberField(obj, 'w', state.w);
-  state.h = numberField(obj, 'h', state.h);
-  state.r = numberField(obj, 'r', state.r);
-  state.g = numberField(obj, 'g', state.g);
-  state.b = numberField(obj, 'b', state.b);
-  state.a = numberField(obj, 'a', state.a);
-  state.angle = numberField(obj, 'angle', state.angle);
-  state.acc = numberField(obj, 'acc', state.acc);
+  state.time = finiteNumber(obj.time) ?? state.time;
+  state.x = finiteNumber(obj.x) ?? state.x;
+  state.y = finiteNumber(obj.y) ?? state.y;
+  state.w = finiteNumber(obj.w) ?? state.w;
+  state.h = finiteNumber(obj.h) ?? state.h;
+  state.r = finiteNumber(obj.r) ?? state.r;
+  state.g = finiteNumber(obj.g) ?? state.g;
+  state.b = finiteNumber(obj.b) ?? state.b;
+  state.a = finiteNumber(obj.a) ?? state.a;
+  state.angle = finiteNumber(obj.angle) ?? state.angle;
+  state.acc = finiteNumber(obj.acc) ?? state.acc;
 }
 
 type ClipState = { -readonly [Side in keyof BeatorajaClipRect]?: number };
 
 /** `clip_x` … `clip_h` carry forward from the keyframe before, each on its own, like the other fields. */
 function applyClipFields(obj: Readonly<Record<string, unknown>>, clip: ClipState): void {
-  for (const side of ['x', 'y', 'w', 'h'] as const) {
-    const value = finiteNumber(obj[`clip_${side}`]);
-    if (value !== undefined) clip[side] = value;
-  }
+  // Each key is spelled out: built for every keyframe, it would cost more than the rest of the keyframe.
+  clip.x = finiteNumber(obj.clip_x) ?? clip.x;
+  clip.y = finiteNumber(obj.clip_y) ?? clip.y;
+  clip.w = finiteNumber(obj.clip_w) ?? clip.w;
+  clip.h = finiteNumber(obj.clip_h) ?? clip.h;
 }
 
 /**
