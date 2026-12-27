@@ -1,10 +1,11 @@
 import { createEmptyJSON } from '@be-music/chart-source';
-import type { PlayScene, SelectScene } from '@be-music/player-browser/host';
+import type { SelectScene } from '@be-music/player-browser/host';
 import { createDecideScene, type DecideSceneOptions } from '@be-music/player-browser/host';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { expect, test, vi } from 'vite-plus/test';
-import type { PlayerScene } from '../../types.ts';
-import { SceneRouter } from '../scene-router.ts';
+import { CourseRunService } from '../../services/courses.ts';
+import type { PlayerNavigation } from '../../types.ts';
+import { stagelessRouter } from '../test-support.ts';
 import { DecideRoute, type DecideRouteDeps } from './decide.ts';
 import { SelectRoute } from './select.ts';
 
@@ -25,17 +26,16 @@ const chartEntry = (id: string): LibraryChart => ({
   chart: createEmptyJSON('bms'),
 });
 
-test('Escape on the decide screen of an F10 AUTO run goes back to the select screen, not to the next chart', async () => {
-  const router = new SceneRouter<PlayerScene, PlayScene, SelectScene>({
-    host: { setScene: async () => {} },
-    recorder: { finalize: async () => {} },
-  });
+/** The select route's own `goOn`, on the real decide route, router and run, with a folder of `a`, `b` and `c` started. */
+async function folderRun() {
+  const courses = new CourseRunService();
+  const router = stagelessRouter(() => void courses.endRun());
   const select = {
     identity: { kind: 'select', family: 'built-in' },
     snapshot: () => ({ folderPath: [] }),
     dispose: vi.fn(),
   } as unknown as SelectScene;
-  await router.show(select, { role: 'select' });
+  await router.begin().show(select, { role: 'select' });
 
   const started: string[] = [];
   const decides: DecideSceneOptions[] = [];
@@ -48,18 +48,15 @@ test('Escape on the decide screen of an F10 AUTO run goes back to the select scr
       dispose: vi.fn(),
     } as unknown as ReturnType<typeof createDecideScene>;
   });
-
-  // The select route's own `showSelect` head and `endAutoPlaylist`, on the real decide route and router.
+  /** The select screen, which ends the run as `SelectRoute.showSelect` does. */
   const shown = vi.fn();
-  const selectRoute = Object.create(SelectRoute.prototype) as SelectRoute;
-  const state = selectRoute as unknown as { autoPlaylist: LibraryChart[] };
-  state.autoPlaylist = [chartEntry('a'), chartEntry('b'), chartEntry('c')];
-  const realShowSelect = SelectRoute.prototype.showSelect;
-  const showSelect = async (): Promise<void> => {
-    if (state.autoPlaylist.length > 0) return realShowSelect.call(selectRoute);
+  const showSelect = async (navigation: PlayerNavigation): Promise<void> => {
+    if (!navigation.current) return;
+    courses.endRun();
     shown();
-    await router.show(select, { role: 'select' });
+    await navigation.show(select, { role: 'select' });
   };
+  const selectRoute = Object.create(SelectRoute.prototype) as SelectRoute;
   const deps = {
     router,
     controls: () => ({}),
@@ -104,17 +101,52 @@ test('Escape on the decide screen of an F10 AUTO run goes back to the select scr
   } as unknown as DecideRouteDeps;
   const decideRoute = new DecideRoute(deps);
   Object.assign(selectRoute, {
-    showDecide: (chart: LibraryChart, overrides: { autoPlay?: boolean }) => decideRoute.showDecide(chart, overrides),
+    courses,
+    showSelect,
+    showDecide: (navigation: PlayerNavigation, chart: LibraryChart, overrides: { autoPlay?: boolean }) =>
+      decideRoute.showDecide(navigation, chart, overrides),
   });
 
   // F10: the run starts with its first chart.
-  await showSelect();
-  await vi.waitFor(() => expect(started).toEqual(['a']));
+  const start = router.begin();
+  courses.startFolder([chartEntry('a'), chartEntry('b'), chartEntry('c')]);
+  await selectRoute.goOn(start);
   await vi.waitFor(() => expect(router.current?.identity.kind).toBe('decide'));
-
-  decides[0]!.on.cancel!();
-  await new Promise((resolve) => setTimeout(resolve, 50));
   expect(started).toEqual(['a']);
-  expect(shown).toHaveBeenCalledOnce();
-  expect(router.current).toBe(select);
+  return { router, select, selectRoute, showSelect, shown, started, decides };
+}
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50));
+
+test('Escape on the decide screen of an F10 AUTO run goes back to the select screen, not to the next chart', async () => {
+  const run = await folderRun();
+  run.decides[0]!.on.cancel!();
+  await settle();
+  expect(run.started).toEqual(['a']);
+  expect(run.shown).toHaveBeenCalledOnce();
+  expect(run.router.current).toBe(run.select);
+});
+
+test('a play of an F10 AUTO run leads to the next chart, and the last one to the select screen', async () => {
+  const run = await folderRun();
+  for (const played of [
+    ['a', 'b'],
+    ['a', 'b', 'c'],
+  ]) {
+    await run.selectRoute.goOn(run.router.begin({ continuesRun: true }));
+    expect(run.started).toEqual(played);
+  }
+  expect(run.shown).not.toHaveBeenCalled();
+  await run.selectRoute.goOn(run.router.begin({ continuesRun: true }));
+  expect(run.router.current).toBe(run.select);
+});
+
+test('files dropped during an F10 AUTO run end it: the select screen lists them, and no further chart starts', async () => {
+  const run = await folderRun();
+  // What the library asks for once it has read them.
+  await run.showSelect(run.router.begin());
+  await run.selectRoute.goOn(run.router.begin({ continuesRun: true }));
+  await settle();
+  expect(run.started).toEqual(['a']);
+  expect(run.router.current).toBe(run.select);
 });

@@ -18,7 +18,6 @@ import { chartRankingURL } from '../../scoreboard.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import {
   createSelectScene,
-  type PlayScene,
   type SelectScene,
   type SelectSceneKit,
   type SelectStartEntry,
@@ -57,12 +56,11 @@ import type { ReplaySlotsPanel } from '../../replay-slots-panel.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
 import type { LR2ThemeService } from '../../services/themes/lr2.ts';
-import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
+import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import type { OptionsDialog } from '../../ui/options/index.ts';
 import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { FamilyKits } from '../family-kits.ts';
-import type { SceneRouter } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
 
 export interface SelectRouteDeps {
@@ -74,7 +72,7 @@ export interface SelectRouteDeps {
   readonly closeWindow: () => void;
   readonly showExitMenu: (onChoice: (choice: 'leave' | 'cancel') => void) => void;
   /** The scene router: the select scene it keeps, shown again on a return, or dropped when another family draws it. */
-  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'current' | 'select' | 'show' | 'dropSelect'>;
+  readonly router: Pick<PlayerRouter, 'current' | 'select' | 'begin' | 'dropSelect'>;
   /** The page: the shell's `playing` and `empty` classes. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library the screen lists. */
@@ -96,8 +94,8 @@ export interface SelectRouteDeps {
     RecordsService,
     'lookupChartBestRecord' | 'currentRulesetRecords' | 'currentDanRanks' | 'resolveChartHashes'
   >;
-  /** The course run: where the cursor goes back to once a course is over. */
-  readonly courses: Pick<CourseRunService, 'takeReturnNavigation'>;
+  /** The run the select screen ends as it shows, and the folder beatoraja's F10 plays through. */
+  readonly courses: Pick<CourseRunService, 'endRun' | 'startFolder' | 'takeFolderChart'>;
   /** Starts a course bar's run. */
   readonly courseRoute: Pick<CourseRoute, 'startCourse'>;
   /** The course being made, which a chart started on the screen joins, and its card. */
@@ -145,9 +143,18 @@ export interface SelectRouteDeps {
   readonly rememberHiSpeed: (value: number, source: 'select') => void;
   /** Shows the decide screen for a chart started on the screen (`DecideRoute`). */
   readonly showDecide: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean; practice?: boolean },
   ) => Promise<void>;
+  /**
+   * The navigation of a start of the chart (`DecideRoute.beginStart`): the one begun as it was picked, whose play is
+   * loading by now, or a new one.
+   */
+  readonly beginStart: (
+    chartEntry: LibraryChart,
+    overrides: { autoPlay?: boolean; practice?: boolean },
+  ) => PlayerNavigation;
   /**
    * Starts loading the play of a chart picked on the screen as it is picked, through the skin's launch outro
    * (`DecideRoute.preloadOnLaunch`); `showDecide` follows once the outro has played.
@@ -173,6 +180,8 @@ export interface SelectRouteDeps {
   readonly replaySlotsPanel: Pick<ReplaySlotsPanel, 'showSelect'>;
   /** Plays a bar's replay slot (`ReplayRoute.startReplayFromSlot`); returns whether a play starts. */
   readonly startReplayFromSlot: (entry: Exclude<LibraryEntry, { kind: 'folder' }>, slot: number) => boolean;
+  /** Told each time the select screen has taken the stage: what waited for it goes on. */
+  readonly selectShown: () => void;
 }
 
 /** The select screen, from its first showing to every return, and the starts made on it. */
@@ -183,8 +192,6 @@ export class SelectRoute {
    * own cursor is the place, so a screen made again later for another family opens where the player has browsed since.
    */
   public lastSelectNavigation: BrowseSnapshot | undefined;
-  /** The charts beatoraja's F10 has still to play in AUTO: each return to the screen starts the next one. */
-  private autoPlaylist: LibraryChart[] = [];
   private readonly router: SelectRouteDeps['router'];
   private readonly controls: SelectRouteDeps['controls'];
   private readonly sceneSettings: SelectRouteDeps['sceneSettings'];
@@ -218,6 +225,8 @@ export class SelectRoute {
   private recordConsequenceShown: string | undefined;
   private readonly rememberHiSpeed: SelectRouteDeps['rememberHiSpeed'];
   private readonly showDecide: SelectRouteDeps['showDecide'];
+  private readonly beginStart: SelectRouteDeps['beginStart'];
+  private readonly selectShown: SelectRouteDeps['selectShown'];
   private readonly preloadOnLaunch: SelectRouteDeps['preloadOnLaunch'];
   private readonly pickPracticeBars: SelectRouteDeps['pickPracticeBars'];
   private readonly chartSummaries: SelectRouteDeps['chartSummaries'];
@@ -267,6 +276,8 @@ export class SelectRoute {
     this.unlockReplayOptions = deps.unlockReplayOptions;
     this.rememberHiSpeed = deps.rememberHiSpeed;
     this.showDecide = deps.showDecide;
+    this.beginStart = deps.beginStart;
+    this.selectShown = deps.selectShown;
     this.preloadOnLaunch = deps.preloadOnLaunch;
     this.pickPracticeBars = deps.pickPracticeBars;
   }
@@ -277,21 +288,29 @@ export class SelectRoute {
   }
 
   /**
-   * Shows the select screen: the one the router keeps, brought up to date, or a new one when none is kept or another
-   * family draws it now. The cursor comes back where it was, or to the course bar a course was started from.
+   * Where a play that is over leads when no course goes on: the next chart of the folder beatoraja's F10 plays through,
+   * its decide screen straight after the last one's result, or the select screen.
    */
-  public async showSelect(): Promise<void> {
-    // beatoraja's F10: the folder's charts play in AUTO one after the other, each one's decide screen straight after the
-    // last one's result.
-    const next = this.autoPlaylist.shift();
-    if (next !== undefined) {
-      void this.showDecide(next, { autoPlay: true });
-      return;
-    }
+  public async goOn(navigation: PlayerNavigation): Promise<void> {
+    if (!navigation.current) return;
+    const next = this.courses.takeFolderChart();
+    if (next !== undefined) await this.showDecide(navigation, next, { autoPlay: true });
+    else await this.showSelect(navigation);
+  }
+
+  /**
+   * Shows the select screen: the one the router keeps, brought up to date, or a new one when none is kept or another
+   * family draws it now. The cursor comes back where it was, or to the course bar a course was started from. The run
+   * that led here is over (`CourseRunService.endRun`). The decoded samples of the play stay while the cursor is on a
+   * chart of its track, so another chart of it plays without decoding them again; a focus on any other chart releases
+   * them (`AudioServicePreview.focus`).
+   */
+  public async showSelect(navigation: PlayerNavigation): Promise<void> {
+    if (!navigation.current) return;
     // Back from a play or a result: the status line describes the library again instead of the play just left.
     if (this.playStatusShown()) this.setStatus(describeChartCollection(this.library.collection));
     // Back from a course: the cursor returns to the course bar it was started from.
-    const courseReturn = this.courses.takeReturnNavigation();
+    const courseReturn = this.courses.endRun();
     if (courseReturn !== undefined) this.lastSelectNavigation = courseReturn;
     this.elements.shell.classList.remove('playing');
     this.unlockReplayOptions();
@@ -307,6 +326,7 @@ export class SelectRoute {
             this.selectView !== undefined && this.router.current === this.selectView,
           )
         : undefined;
+    if (!navigation.current) return;
     const lr2SelectSkin =
       activeFamily === 'lr2' && this.lr2.selectSkin !== undefined && this.lr2.selectSkin.barLayout.slots.length > 0
         ? this.lr2.startingSkin(this.lr2.selectSkin)
@@ -327,6 +347,7 @@ export class SelectRoute {
       // round): only that family's view draws it, so the screen is made again below, carrying the cursor across (the
       // play options are the service's).
       await this.dropSelect();
+      if (!navigation.current) return;
     }
     const sounds = this.familyKits.selectSoundSet(kit.family);
     // Whatever shows (a play, a result, a decide splash, Escape from it included) exits as the select screen enters and
@@ -338,12 +359,13 @@ export class SelectRoute {
       if (kit.family !== 'built-in') kept.updateKit(kit);
       kept.setSounds(sounds);
       kept.setLibrary(this.library.collection);
-      if (!(await this.router.show(kept, { role: 'select' }))) return;
-      const navigation = this.lastSelectNavigation;
+      if (!(await navigation.show(kept, { role: 'select' }))) return;
+      const returnTo = this.lastSelectNavigation;
       this.lastSelectNavigation = undefined;
-      if (navigation) kept.restore(navigation);
+      if (returnTo) kept.restore(returnTo);
       showReplaySlots(kept.focused());
       this.showSkinOptions(kit.family);
+      this.selectShown();
       return;
     }
     // The screen starts from the play options in force (two-way sync: the screen's own edits come back through
@@ -407,7 +429,8 @@ export class SelectRoute {
         practice: (chart) => {
           if (this.courseMaker.maker.draft !== undefined || this.pickPracticeBars === undefined) return;
           void this.pickPracticeBars(chart).then((start) => {
-            if (start) void this.showDecide(chart, { practice: true, autoPlay: false });
+            const overrides = { practice: true, autoPlay: false };
+            if (start) void this.showDecide(this.beginStart(chart, overrides), chart, overrides);
           });
         },
         // A chart that will go to its decide screen starts loading its play as it is picked, not after the outro.
@@ -511,9 +534,10 @@ export class SelectRoute {
         },
         // beatoraja's F10: every chart of the folder in AUTO, the first one now.
         autoplayFolder: (charts) => {
+          const navigation = this.router.begin();
           this.lastSelectNavigation = this.selectView?.snapshot();
-          this.autoPlaylist = [...charts];
-          void this.showSelect();
+          this.courses.startFolder(charts);
+          void this.goOn(navigation);
         },
         exitMenu: () => {
           this.showExitMenu((choice) => {
@@ -522,11 +546,12 @@ export class SelectRoute {
         },
       },
     });
-    if (!(await this.router.show(scene, { role: 'select' }))) return;
+    if (!(await navigation.show(scene, { role: 'select' }))) return;
     showReplaySlots(scene.focused());
     this.lastSelectNavigation = undefined;
     this.showSkinOptions(kit.family);
     this.optionsDialog.scheduleFirstRunResolutionDetect();
+    this.selectShown();
   }
 
   /** The skin-options panel of the select screen showing: none for the built-in one, which has its Options tab. */
@@ -543,11 +568,6 @@ export class SelectRoute {
   public async dropSelect(): Promise<void> {
     if (this.selectView !== undefined) this.lastSelectNavigation ??= this.selectView.snapshot();
     await this.router.dropSelect();
-  }
-
-  /** Ends beatoraja's F10 run of AUTO plays: a play given up goes back to the select screen. */
-  public endAutoPlaylist(): void {
-    this.autoPlaylist = [];
   }
 
   /** One step of LR2's F3 on a chart's difficulty or level: kept for the next visit and shown at once. */
@@ -611,14 +631,14 @@ export class SelectRoute {
       if (this.playOptions.current.practice && this.pickPracticeBars !== undefined) {
         const chart = entry.chart;
         void this.pickPracticeBars(chart).then((start) => {
-          if (start) void this.showDecide(chart, overrides);
+          if (start) void this.showDecide(this.beginStart(chart, overrides), chart, overrides);
         });
         return false;
       }
-      void this.showDecide(entry.chart, overrides);
+      void this.showDecide(this.beginStart(entry.chart, overrides), entry.chart, overrides);
       return true;
     }
-    void this.courseRoute.startCourse(entry.course, autoPlay ? { autoPlay: true } : {});
+    void this.courseRoute.startCourse(this.router.begin(), entry.course, autoPlay ? { autoPlay: true } : {});
     return canStartCourse(entry.course);
   }
 }

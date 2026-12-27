@@ -200,6 +200,20 @@ describe('LibraryService difficulty tables', () => {
     expect(shown).toHaveLength(1);
   });
 
+  test('a table imported with the select screen up lists its courses there in place, where the player is', async () => {
+    stubStorage();
+    stubFetch({ [TABLE_PAGE]: '<meta name="bmstable" content="header.json">', [TABLE_HEADER]: tableHeader() });
+    const position = { folderPath: ['pack'] };
+    const view = { snapshot: vi.fn(() => position), setLibrary: vi.fn(), restore: vi.fn() };
+    const { library, shown, folders } = harness({ selectView: () => view as unknown as SelectScene });
+    await library.importCourseTables([TABLE_PAGE], true);
+    expect(folders()).toContain('Insane');
+    expect(view.setLibrary).toHaveBeenCalledExactlyOnceWith(library.collection);
+    expect(view.restore).toHaveBeenCalledExactlyOnceWith(position);
+    // Showing the screen anew would begin a navigation, and a chart picked meanwhile would not play.
+    expect(shown).toEqual([]);
+  });
+
   test("lists a table's courses by its URL, remembers the URL when asked, and shows the select screen again", async () => {
     const stored = stubStorage();
     stubFetch({ [TABLE_PAGE]: '<meta name="bmstable" content="header.json">', [TABLE_HEADER]: tableHeader() });
