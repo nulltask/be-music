@@ -2,7 +2,7 @@
 
 # Be-Music Registry 実装仕様
 
-> ステータス: 草案（0.0-draft.4、2026-12-10）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みですが、まだデプロイしていません。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Release Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
+> ステータス: 草案（0.0-draft.4、2026-12-10）。`packages/registry-schema`、`packages/app-registry`、プレイヤーに実装済みで、プレビューにだけデプロイしています。[Registry の運用](./registry-operations.ja.md)を参照してください。BMS Release Manifest Specification 0.0.0 と BMS Library Catalog 0.0.0 は本書で新しく定める仕様で、既存の BMS 標準ではありません。バージョン 0 は安定版ではありません。`/v0` の API、マニフェスト、カタログ（`schemaVersion` 0.x）は、バージョン 1 になるまで互換性のない変更が入ることがあります。
 
 - 対象: コーディングエージェント、Be-Music の開発者
 - 規範語: MUST = 必須、SHOULD = 原則必須（例外は理由を記録）、MAY = 任意
@@ -67,9 +67,11 @@ flowchart TD
   UP --> Q[(R2 staging)]
   API --> DB[(D1)]
   API --> W[Cloudflare Workflows]
-  W --> C[Cloudflare Containers / native FFmpeg]
-  C -->|制限付き内部API・分割転送| Q
-  C -->|検証済み成果物| B[(R2 private blobs)]
+  Q -->|アップロードされたファイル| W
+  W --> DO[変換用のDurable Object]
+  DO <-->|ファイルのバイト列、ネットワークなし| C[Cloudflare Containers / native FFmpeg]
+  W -->|検証済み成果物| B[(R2 private blobs)]
+  DO <-->|動画・SoundFont・プレビュー| B
   W --> API
   API -->|公開ポインタ切替| DB
   P[Be-Music Play] --> API
@@ -91,10 +93,12 @@ flowchart TD
 | R2 staging                          | 未検証アップロード、ジョブ中間物。非公開                                                                                               |
 | R2 blobs                            | SHA-256をキーとする検証済みオブジェクト。非公開                                                                                        |
 | Workflows                           | 再試行・状態復旧可能なジョブ調停。バイナリを状態に入れない                                                                             |
-| Containers                          | 解凍、解析、変換、検証、パック生成。ジョブ単位で隔離                                                                                   |
+| Containers                          | 素材の変換（音声、画像、動画、SoundFont、生成するプレビュー）。ジョブ間で共有し、変換ごとに専用のディレクトリで作業する                |
 | Queues                              | 任意。カタログ再生成、GC、通知等のイベント処理。v0の主ジョブ調停はWorkflowsに一本化                                                    |
 
-Cloudflare Workersのメモリ上限は128 MB。大きなファイルを `arrayBuffer()` / `formData()` で丸ごと保持しない。HTTPリクエストサイズはゾーン契約に依存するため、アプリ側で16 MiB単位のアップロードを標準化する。Containersの外向き通信にもリクエスト上限があるため、大きい成果物は同様に分割する。Workflowステップの実行制限を前提に、長い変換を単一HTTPリクエストや単一ステップで待ち続けない。
+v0のUpload WorkerとDelivery Workerは、独立したWorkerではない。Registry Workerのアップロード用のルートと、`USER_CONTENT_ORIGIN` 上の配信用のルートを指す。
+
+Cloudflare Workersのメモリ上限は128 MB。大きなファイルを `arrayBuffer()` / `formData()` で丸ごと保持しない。HTTPリクエストサイズはゾーン契約に依存するため、アプリ側で16 MiB単位のアップロードを標準化する。Containersはネットワークに接続せず、ファイルはDurable Objectが渡す。大きいファイルはストリームで渡す。Workflowステップの実行制限を前提に、長い変換を単一HTTPリクエストや単一ステップで待ち続けない。
 
 [サービスと環境](./services.ja.md) §4 は「公開ファイルは public bucket、private と unlisted は署名URL」と書いていた。本書は停止の即時性と参照検査のため、公開ファイルも非公開R2から Delivery Worker 経由で配信する。この変更は [ADR 0048](./adr/0048-user-content-subdomain.ja.md) に記録し、services.md §4 も合わせた。
 
@@ -155,7 +159,7 @@ flowchart LR
 
 - ZIP（必須）とフォルダ選択（必須、ブラウザ対応時）、ファイル複数選択をサポートする。RAR/7z/LZHは将来対応。未対応アーカイブをブラウザで明示する。
 - フォルダ選択は `webkitdirectory` と `File.webkitRelativePath` をfeature detectする。ドロップは `webkitGetAsEntry()` を使い、`readEntries()` が空になるまで再帰走査する（`@be-music/player-browser` の `dropEntries` を再利用する。共有のため必要ならブラウザ用の共有モジュールへ移す）。相対パスを保持して個別アップロード（§5.1）。File System Access APIを必須にしない。通常のZIP入力を常に残す。
-- アップロードセッションID、パート番号、ETagをIndexedDBに保存する。再訪時にサーバの状態を照合し、不足部分のみ再送する。ファイルの再選択が必要な場合は明示し、サイズとハッシュ等で照合する。
+- ブラウザにはアップロードの状態を保存しない。再訪時は作者が同じファイルを選び直す。ページは、Registryが持っているアップロードと照合し、不足部分だけを送る。
 - Registry がすでに持っているファイルは送らない。ブラウザがハッシュを計算して申告し（§5.1）、送信を省いたファイル数とバイト数を状態表示に出す。1 KiB 未満のファイルと、途中まで送ったファイルは申告しない。
 - Chrome/Edge、Safari、Firefoxの最新安定版デスクトップを対象とする。iOS/AndroidはZIPアップロードを最低限の目標とし、フォルダ選択の非対応を明示する。試験済みバージョンを記録する。
 - アップロードは 10 分のセッションより長く続けられる（[サービスと環境](./services.ja.md) §3）。401 で拒まれたリクエストは、隠しフレームで Accounts を通して画面を出さずにログインし直し、`/session-renewed` に戻ってから送り直す。このページだけがフレームに入れられる（Registry からのみ）。ログインし直せなかったときはアップロードを一時停止し、別のタブでログインし直すよう案内したうえで、送信済みのパートから再開する。
@@ -255,7 +259,7 @@ sequenceDiagram
   P->>A: Resolve target (read only)
   A-->>P: Display metadata and availability
   U->>P: Confirm Add to library
-  Note over P,A: Sign in if necessary; restore pending intent
+  Note over P,A: Sign in if necessary, then restore the pending intent
   P->>A: PUT subscription (access token)
   A->>D: Insert or return existing subscription
   A-->>P: Subscription + catalog reference
@@ -306,7 +310,7 @@ interface BMSLibraryCatalogV0 {
 
 `charts` は、エントリに含まれるプレイ可能な譜面をマニフェスト順に並べる。各要約には §4.3 の識別子と表示用メタデータ、譜面形式、元のパス、必要な機能を載せる。Registry は、旧リリースの配信対象譜面をバックグラウンドで再解析し、欠けているノート数、長さ、BPM、難易度情報を補う。アーティスト、チーム、楽曲、Package のうち、該当するカタログを更新する。この項目を省略したカタログでは、クライアントが該当するマニフェストを取得する。`be-music-unconditional-v1` は、無条件の譜面内容に KaleidBeat の `#CONDITIONAL` ブロックの `#DEFAULT` の分岐を加えてノートを数え、FREE ZONE の終端は除く。`#IF` や `#SWITCH` の中にあるブロックは含めない。`be-music-unconditional-v0` は、`#CONDITIONAL` ブロックをすべて除いて数えた値を表す。古いマニフェストと、古い走査結果から準備したリリースに付く。ブロックのない譜面では、どちらも同じ値になる。走査結果はノートを数えたアルゴリズムを記録し、マニフェストはその名前を載せる。`durationMs` は、同じ内容の最終ノートの終端までの時間を表す。 譜面の要約には、直接取得できる試聴音と BANNER も載せられる。リリース共通の素材より、譜面で指定された素材を優先する。
 
-カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/CATALOG_CHANGED。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Packageでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
+カタログのページングは同一snapshot/ETagに結び付け、途中で変化した場合は先頭から取得し直す。snapshot は公開可否が変わるたびに generation ごとに生成して R2 に置き、カーソルは generation を含む。古い generation の snapshot は猶予期間後に削除し、そのカーソルは409/`catalog-changed`。全件同期完了時だけ削除を確定し、途中エラーで既存ライブラリを消さない。UUIDは発行元issuerと組み合わせる。Packageでは収録順を保持し、その他は公開順とIDで安定ソートする。停止・許諾撤回は最新カタログと配信時認可の双方に適用する。カタログ自体は配信許諾を付与しない。
 
 ### 3.7 コース・段位認定・難易度表（規範）
 
@@ -322,7 +326,7 @@ Registry は譜面の配信に加えて、譜面を参照するリストを登�
 - **識別:** Course の stage は chart fingerprint を必須とし、外部ツール向けに sha256 / md5 も持つ。外部の譜面の chart fingerprint は、Registry の chart_revisions と chart_identities、次に Scoreboard のファイルハッシュの別名（`chartAlias`）から引く。Registry にない譜面は、作者が譜面ファイルで特定できる。サーバーはアップロードされた譜面ファイルを解析し、sha256、md5、chart fingerprint を chart_identities に記録する。ファイルそのものやほかの内容は残さない。編集ページでは、こうした譜面をステージや表の項目として追加できる。公開時に course fingerprint（`bmcourse0:…`、Scoreboard と同じ `computeCourseFingerprint`）を計算して保持し、Scoreboard と同じランキングを共有する。chart fingerprint を引けない stage があるコースは下書きのまま公開できない。
 - **版:** Course は公開ごとに不変の revision を作る。譜面や制約が変わると course fingerprint も変わる。難易度表は継続的に更新されるため、公開URL は最新版を返し、各公開を revision として履歴に残して差分を表示できるようにする。
 - **段位:** Player の段位（dan rank）は従来どおりコース名から判定するローカルの記録である（[コースと段位認定](./course.ja.md)）。Registry に登録された段位認定コースであることは、公式な認定を意味しない。公式な認定の扱いは将来の ADR とする。
-- **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開リリースを参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みのリリースは掲載しない。停止は表の再生成で反映する。
+- **難易度表の内容:** 各 entry は `md5`（既存ツールとの互換のため必須）、`sha256`、`level`、`title`、`artist`、`url`・`url_diff`（配布元と差分の URL、HTTPS のみ）、`comment` を持つ。Registry の公開リリースを参照する entry は、その公開ページを `url` に入れる。非公開・unlisted・停止済みのリリースは掲載しない。データを読むたびに、掲載できなくなったリリースの entry を除く。
 - **権利:** コースと難易度表は譜面を参照するだけで、配信許諾を与えない。外部 URL は利用者の入力であり、Registry はそれを取得しない（v0 ではリンク切れの検出もしない）。
 - **配信:** 難易度表は `registry.be-music.app/tables/{slug}/`（HTML、`header.json`、`data.json`）として CORS 付きで匿名配信する。コースは API と各形式の書き出し（`.lr2crs`、beatoraja JSON）で提供する。
 - **Player:** 難易度表の URL は、既存の Options の難易度表一覧（設定ドキュメント）と同じ経路で追加する。Course は自作コースとは別に、ID と版で端末に保存し、Be-Music Registry フォルダの種類別のフォルダに出す（§3.5、[ADR 0062](./adr/0062-registry-course-storage.ja.md)）。新しい版が出たら Player はそれを示し、プレイヤーが選んだときだけ取り込む。Built-in の選曲画面は `data_url` から難易度表の譜面をレベル別に並べる（[Be-Music Play](./player-browser.ja.md)）。これは Player 側の変更で、Registry の受け入れ条件には含めない。
@@ -498,9 +502,9 @@ interface BMSReleaseManifestV0 {
 - `originalDownload=false` では `originalArchive` を省略する。原本プロファイルは公開しない。ただし原本譜面や再生に必要な変換済み素材を取得できることは許諾画面に明記する。
 - `originalDownload=true` では、準備の段階でアップロードされた全ファイルを `originalArchive` にまとめる。ZIP は無圧縮（stored）で、各ファイルを元のパスに置き、名前は UTF-8 にする。各エントリーには、アップロードが記録したファイル自身の日時（§5.1）を入れる。DOS フィールドに現地時刻を、Info-ZIP の拡張タイムスタンプに時点を書く。日時のないファイルは DOS で表せる最も古い 1980-01-01 00:00 とし、拡張フィールドを付けない。同じファイルと同じ日時からは常に同じバイト列ができる。Registry は ZIP そのものを保存しない。この ZIP の全バイトは、各ファイルのパス・サイズ・日時・CRC-32 から決まる。そこで準備の段階ではこの一覧を ZIP の目録（`archives/{sha256}.json`、ZIP の SHA-256 で引く）として保存し、Delivery Worker が読まれるときに各ファイルの blob から ZIP 全体、またはその任意のバイト範囲を組み立てる。`originalArchive` はほかの blob と同じく SHA-256・サイズ・URL で表し、`Range` と `ETag` も保存されたファイルと同じに扱う。公開時には、目録と、目録が指すファイルの blob があることを確かめる。Delivery Worker は楽曲名をファイル名にした `Content-Disposition: attachment` で配信し、楽曲ページからリンクする。目録を持つようになる前に丸ごと保存された ZIP には目録がなく、保存された blob をそのまま配信する。アーカイブができる前に公開されたリリースには、Cron の巡回が 1 件ずつアーカイブを作る。アーカイブはリリースの blob として登録するが、manifest は不変なのでダイジェストを変えず、アーカイブも記載しない。
 - `originalDownload=true` かつ `derivatives=true` では、準備の段階で圧縮版 `compactArchive` も作る。同じ作り方の ZIP で、アップロードされた全ファイルのうち、ダウンロード用プロファイル（`native-web`）が変換したものを変換後のファイルに置き換え、拡張子を中身に合わせる（`kick.wav` は `kick.ogg`、`bg.bmp` は `bg.png`）。譜面は書き換えない。譜面が指す名前のファイルがないとき、LR2 と beatoraja は音声を Ogg、画像を PNG として探すからだ（[アセットファイルの探し方](./format-compat-bms.ja.md#219-アセットファイルの探し方)）。新しい名前のファイルが（大文字小文字を問わず）すでにアップロードされていれば、そのファイルはアップロードされたままにする。変換したファイルがなければ圧縮版は作らない。Delivery Worker は楽曲名に ` (compact)` を付けたファイル名で配信し、楽曲ページは原本の隣にリンクする。ダウンロードできるのは、リリースの権利が今も両方の許諾を持つ間だけ。圧縮版ができる前に公開されたリリースには作らない。
-- `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材のままWeb再生できる場合だけ公開できる。`originalDownload=false` かつ `derivatives=false` のとき、原本プロファイルも最適化プロファイルも作れないため、譜面だけで遊べる場合を除きv0では公開できない。作者画面で理由と、どちらかの許諾を加える選択肢を示す。
+- `derivatives=false` の場合、変換済み音源、画像、プレビュー、BGA等を新規生成しない。原本素材はそのまま配信する。`originalDownload=true` なら `native-original`、そうでなければ素材をそのまま渡す `native-web` プロファイル（`passthrough-1`）を使う。準備を止めるのは `webPlayback=false` だけとする。
 - `bemuseDistribution=true` はWeb再生、必要な変換、第三者プレイヤーからの取得を許諾していること。未許諾なら `distributions.bemuse` を省略。
-- `sourceFiles.path` はUTF-8 NFC、`/` 区切り、相対パス。空要素、`.`、`..`、バックスラッシュ、NUL/制御文字、絶対パス、ドライブレター、URL形式を拒否。パス長はUTF-8 1024 bytes以下。ZIPの原ファイル名のバイト列・デコード判断は内部inventoryに保存。原本アーカイブは変更しない。
+- `sourceFiles.path` はUTF-8 NFC、`/` 区切り、相対パス。空要素、`.`、`..`、バックスラッシュ、NUL/制御文字、絶対パス、ドライブレター、URL形式を拒否。パス長はUTF-8 1024 bytes以下。ZIPのファイル名はブラウザが展開時にデコードし、デコード後のパスを送る。元のバイト列は保存しない。原本アーカイブは変更しない。
 - パスはケースセンシティブ。一意であること。NFCまたはcase-foldで衝突する場合は自動上書きせずユーザーに修正を求める。大文字小文字・拡張子の代替解決は既存プレイヤーの規則（§5.2）を共有し、結果を確定記録する。
 - URIはHTTPクライアントのURL resolverに従い、マニフェスト基準の相対URLまたはHTTPSのみ許可。`data:`, `file:`, `javascript:`, credentials入りURLは禁止。パスとURLを混同せずセグメント単位でエンコードする。自サービス発行のmanifestのファイルURLは当該リリース専用のDelivery Workerパスに限定する。
 - chartIds、profileIds、bundleIds、source pathsは該当範囲内で一意。Chart.sha256とSourceFile.sha256が一致。chartFingerprint は原本から再計算した値と一致。profileのchartIdsはchartsの部分集合。assetsはsourceFiles内のパスのみ参照。チャートに必要な全アセットが各profileで解決できること（BGAなしprofileは明示的capability/制約が必要）。bundle sliceの範囲は `0 <= offset`, `0 < length`, `offset+length <= bundle.size`。ハッシュは実バイト列と一致。
@@ -645,7 +649,7 @@ sequenceDiagram
 - **対象**: Registry のすべての blob です。どの Publisher が保存したかは問いません。ただしハッシュだけでは申告できません。公開 manifest には、ダウンロードを許可していない原本も含めて、全原本の SHA-256 が載っているためです。
 - **所持の証明**: `proof` は、`be-music-registry-claim-v1\n{draftId}\n`（UTF-8）にファイルのバイト列を続けたものの SHA-256 です。ファイル全体を持っていないと計算できず、その draft でしか通用しません。Worker は blob を読んで照合します。
 - **応答**: `items` は受理した申告です。blob がない、サイズが違う、証明が合わない、のどれでも同じように `items` から外し、理由は返しません。`deferred` はそのリクエストで確認しきれなかったパスです。1 リクエストで確認するのは 512 MiB までで、申告されたサイズで数えるため、応答は Registry が何を持っているかに左右されません。先頭のファイルは必ず確認します。ブラウザは deferred のファイルを申告し直し、それ以外は通常どおり送ります。
-- **上限**: 1 リクエストにつき 200 ファイル、JSON は 64 KiB までで、アップロードのレート制限に数えます。申告したファイルも送ったファイルと同じく draft の quota に数え、同じパスの以前のファイルを置き換えます。リクエストごとに監査ログ `upload.claim` を 1 行残します。
+- **上限**: 1 リクエストにつき 200 ファイル、JSON は 64 KiB までで、アップロードのレート制限に数えます。申告したファイルも送ったファイルと同じく draft の quota に数え、同じパスの以前のファイルを置き換えます。ファイルを 1 つでも受け入れたリクエストは、監査ログ `upload.claim` を 1 行残します。
 - **セッション**: 申告したファイルは、`source = 'blob'` で完了済み、SHA-256 付きの `upload_sessions` の行になります。staging には何も書きません。スキャンと prepare はこのファイルを `blobs/{sha256}` から読み、保存し直しません。その時点で blob がなくなっていれば、ジョブは再試行せずに失敗し、アップロードし直すファイルを示します。
 - **失敗時**: 申告は転送を省くためだけのものです。ハッシュ計算やリクエストに失敗したら、ブラウザはこれまでどおりファイルを送ります。アップロードを止めるのはセッション切れだけです。
 
@@ -665,10 +669,10 @@ flowchart TD
   details["作者が登録情報を送る<br/>設定、権利、公開範囲"] --> queued
 ```
 
-- アーカイブを安全に展開する。パス・リンク・容量・圧縮率・ネストをチェック。ファイル型は拡張子だけでなくmagic bytesと実際のdecoderで検証する。
-- BMS/BME/BML/PMS/BMC/BMD/bmson/LRX（`.n2s` を含む）の原本MD5/SHA-256と chart fingerprint を計算する。`.bmc` は BMS として、`.bmd` は Player と同じくオブジェクト ID を 62 進で読む（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
+- Registryが受け取るのは個々のファイルで、ZIPはアップロード前にブラウザが展開する。各ファイルのパスと容量、下書き全体の合計をチェックする（§9.3）。scanはファイルの種類を拡張子で判断する。
+- BMS/BME/BML/PMS/BMC/BMD/bmson/`.n2s` の原本MD5/SHA-256と chart fingerprint を計算する。LRX（`.lrs`、`.lrh`）はまだ解析しない。ファイルは保管し、未対応の形式として報告する。`.bmc` は BMS として、`.bmd` は Player と同じくオブジェクト ID を 62 進で読む（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
 - 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。1 時間ごとの処理で公開中の Track の chartset を記録し（`tracks.chartset_id`）、ドラフトのページには、譜面が分類されている作品と、Registry にある同じ作品のほかの Track を表示する（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。共通フォルダprefixを除く場合はパス参照を検証する。
-- BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`、Container では `node-file` アダプタ）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
+- BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`。Worker か Workflow の中で動かす）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
 - BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。
 
 ### 5.3 メディア変換
@@ -898,14 +902,11 @@ registry.be-music.app/bemuse/packages/{id}/index.json
   charts/...
   assets/metadata.json
   assets/ogg.0.{md5-8}.bemuse
-  _bemuse_preview.mp3
-  bga.webm
-  README.md
 ```
 
-チャンク名は公式 packer と同じ `<group>.<seq>.<payload MD5 先頭8桁>.bemuse`、asset index は既定の `assets/metadata.json` に置き、`bemusepack_url` を省略しても読めるようにする。preview は既定名 `_bemuse_preview.mp3` に置くか `preview_url` で指す。カタログJSONは `registry.be-music.app`、ファイルは `USER_CONTENT_ORIGIN` から配信する。
+チャンク名は公式 packer と同じ `<group>.<seq>.<payload MD5 先頭8桁>.bemuse`、asset index は既定の `assets/metadata.json` に置き、`bemusepack_url` を省略しても読めるようにする。preview（既定名 `_bemuse_preview.mp3` に置くか `preview_url` で指す）と BGA は、書き出しにまだ含めていない。カタログJSONは `registry.be-music.app`、ファイルは `USER_CONTENT_ORIGIN` から配信する。
 
-`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。アーティスト・チーム別は当該発行主体の最新公開互換リリース、Package別は最新Editionの収録リリース（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Package Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLのみ。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
+`GET /bemuse/index.json` は公開中の最新互換リリースのみを返す。アーティスト・チーム別は当該発行主体の最新公開互換リリース、Package別は最新Editionの収録リリース（選択譜面のみ）のうち現在公開・収録許諾・Bemuse互換の全条件を満たすものを返す。Package Editionを変えずに停止を反映する。Bemuseでは購読のアカウント同期は提供せず、カタログURLを共有する。nativeとBemuseで選択譜面が異なる場合は理由を表示する。unlistedは単曲URLと、所有者自身のunlisted Packageのカタログだけに載せる（§3.4）。`songOfTheDayEnabled=false`。カタログの`id`は安定したdistributionの識別子、`path`はrevision別配信base URL（末尾スラッシュ）。同じTrackの外部差分distributionを含める場合はカタログid衝突を避ける。
 
 ```json
 {
@@ -975,7 +976,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 
 ## 7. Registry HTTP API v0
 
-既存の認証を使う。Registry は Accounts の OIDC クライアント（`@be-music/service-auth-client`）として、作者画面にはホスト限定のサービスセッションを、Player からの API 呼び出しには Registry を audience とする Accounts のアクセストークンを受け付ける（Scoreboard と同じ方式）。API は Scoreboard と同じく Hono と valibot で定義し、OpenAPI 3.1（生成した `openapi.json`、Scalar のリファレンス）と型付きクライアントを用意する。JSON応答はUTF-8。公開APIは匿名取得可、更新APIは認証・所有権検査必須。Cookie認証の場合はCSRF対策（正確な Origin の照合）を行う。すべての更新操作に監査イベントを残す。
+既存の認証を使う。Registry は Accounts の OIDC クライアント（`@be-music/service-auth-client`）として、作者画面にはホスト限定のサービスセッションを、Player からの API 呼び出しには Registry を audience とする Accounts のアクセストークンを受け付ける（Scoreboard と同じ方式）。API は Scoreboard と同じく Hono と valibot で定義し、OpenAPI 3.1（生成した `openapi.json`、Scalar のリファレンス）と型付きクライアントを用意する。次の表は主なルートで、すべてのルートは `GET /v0/openapi.json` にある。JSON応答はUTF-8。公開APIは匿名取得可、更新APIは認証・所有権検査必須。Cookie認証の場合はCSRF対策（正確な Origin の照合）を行う。すべての更新操作に監査イベントを残す。
 
 | Method         | Path                                                                                                  | 用途                                                                                                                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -993,13 +994,13 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | PATCH          | `/v0/packages/:id/draft`                                                                              | メタデータ・順序付き収録リスト編集（If-Match）                                                                                                                            |
 | POST           | `/v0/packages/:id/publish` / `/v0/packages/:id/yank`                                                  | Edition公開・Package停止                                                                                                                                                  |
 | GET            | `/v0/packages/:id/editions/:revision`                                                                 | 公開Edition情報（現在の配信許可を適用）                                                                                                                                   |
-| GET/PUT/DELETE | `/v0/releases/:id/package-grants` / `/v0/releases/:id/package-grants/:packageId`                      | 収録許諾管理（発行者限定、全公開Package許可は設定API）                                                                                                                    |
+| GET/PUT/DELETE | `/v0/releases/:id/package-grants` / `/v0/releases/:id/package-grants/:packageId`（または `public`）   | 収録許諾管理（発行者限定）。`public` はすべての公開Packageを許可する                                                                                                      |
 | GET            | `/v0/catalogs/:type/:id?cursor=`                                                                      | native購読用カタログ（artist/team/package/track/chart）                                                                                                                   |
 | GET            | `/v0/me/subscriptions`                                                                                | サインイン中のAccountの購読一覧                                                                                                                                           |
 | PUT/DELETE     | `/v0/me/subscriptions/:type/:id`                                                                      | 購読登録・解除（冪等）                                                                                                                                                    |
 | GET            | `/v0/me/library/contains?type=&id=`                                                                   | 対象がサインイン中のAccountのライブラリにある理由（どの購読によるか）                                                                                                     |
 | GET            | `/bemuse/artists/:id/index.json` / `/bemuse/teams/:id/index.json` / `/bemuse/packages/:id/index.json` | 主体・PackageごとのBemuse互換カタログ                                                                                                                                     |
-| GET            | `/v0/tracks?q=&cursor=&limit=`                                                                        | 公開楽曲検索、タグ・作者・モード等で絞り込み                                                                                                                              |
+| GET            | `/v0/tracks?q=&cursor=&limit=`                                                                        | 公開楽曲をタイトル・作者・ジャンルで検索                                                                                                                                  |
 | GET            | `/v0/tracks/:trackId`                                                                                 | 公開楽曲詳細、利用可能なdistributionと譜面                                                                                                                                |
 | GET            | `/v0/discover/new?cursor=&limit=&snapshotId=`                                                         | 新しい公開リリースをカタログのエントリーとして新しい順に返す。プレイヤーの「Registry を探す」フォルダ用                                                                   |
 | GET            | `/v0/discover/packages?cursor=&limit=&snapshotId=`                                                    | 公開パッケージを新しい順に、それぞれのカタログ URL 付きで返す。同じフォルダ用                                                                                             |
@@ -1038,7 +1039,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v0/jobs/:id`                                                                                        | 状態、進捗、再試行可否                                                                                                                                                    |
 | POST           | `/v0/jobs/:id/cancel`                                                                                 | 中止要求                                                                                                                                                                  |
 | POST           | `/v0/jobs/:id/retry`                                                                                  | 失敗・中止したジョブの再試行、先送りしたジョブの即時実行                                                                                                                  |
-| POST           | `/v0/drafts/:id/preview`                                                                              | 認証済みテストプレイセッション発行                                                                                                                                        |
+| POST           | `/v0/drafts/:id/previews`                                                                             | 認証済みテストプレイセッション発行                                                                                                                                        |
 | POST           | `/v0/drafts/:id/publish`                                                                              | 検証済みリリースを公開                                                                                                                                                    |
 | POST           | `/v0/releases/:id/yank`                                                                               | 公開停止（最新版の自動巻き戻しなし）                                                                                                                                      |
 | PUT            | `/v0/{releases,packages,courses,tables}/:id/visibility`                                               | 公開後の公開範囲の変更。非公開にすることも、戻すこともできる（§3.3）                                                                                                      |
@@ -1054,7 +1055,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 - POSTの作成・完了・inventory確定・prepare・publishには `Idempotency-Key` を必須とし、主体・操作・要求ハッシュに紐付ける。同一キーと異なる要求は409。PATCH/publishは `If-Match` またはdraft generationによる楽観ロック。処理開始は202とjobId、作成は201。
 - 検索は安定したカーソル順（公開時刻＋ID）、limit初期50・最大100。非公開/停止/未審査を返さない。MD5の一致が複数あれば全候補を返す。chart fingerprint の一致も複数のリリースを返しうる（素材違い・再保存）。SHA-256を優先し、MD5や fingerprint だけで唯一の配信物と判断しない。
 - 公開manifestのETagは実際のHTTP representationに対応させる。JCS digestを別フィールド/ヘッダーで提供する場合、raw responseの強いETagとは区別するかJCSをそのまま配信する。
-- エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path/chartId、severity、code、message）を付加。内部パスや秘密を返さない。401/403/404/409/413/415/422/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
+- エラーは `application/problem+json`（RFC 9457）。`code`、`requestId`、必要に応じ`issues`（path、message）を付加。内部パスや秘密を返さない。400/401/403/404/409/410/411/413/415/416/422/428/429/503を使い分ける。非公開リソースの存在を第三者に漏らさない。
 - ハッシュ検索は配信可能な候補を返すものであり、難易度表のURLを勝手にクロールしたり、配信許可を推定したりしない。
 
 ### 7.1 公開カタログから譜面を取得する
@@ -1153,51 +1154,55 @@ console.log('Original ZIP:', detail.originalArchive?.url ?? 'unavailable');
 
 Registry は自分の D1（`registry` / `registry-preview`）と R2 を持つ（[サービスと環境](./services.ja.md) の Storage ownership に追記する）。アカウントとプロフィールは Accounts の D1 にあり、別データベースなので外部キーは張れない。アカウントは OIDC の `sub`（列名 `account_sub`）で参照し、存在と状態はトークン検証時と整合性監査で確かめる。表示名・handle・avatar は複製せず、必要なら Scoreboard と同じく読み取り用の射影として持つ（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。以下は論理テーブル。スキーマは drizzle で定義し、マイグレーションは `scripts/cloudflare/d1-migrate.ts` で適用する。アーティストとチームは共通の publishersを参照する。UUID v7はTEXT、サイズ/時刻はINTEGER、JSONはTEXTとして検証後に保存する。FK、UNIQUE、CHECK、インデックスをマイグレーションで定義する。
 
-| テーブル                       | 主な列・制約                                                                                                                                                    |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                                            |
-| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                                |
-| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                          |
-| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                      |
-| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                          |
-| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, generation; UNIQUE(slug)                                               |
-| package_editions               | id, package_id, revision, catalog_key, digest, published_at; UNIQUE(package_id,revision)                                                                        |
-| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                                |
-| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                                |
-| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                             |
-| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                      |
-| library_preferences            | account_sub, target_kind, target_id, settings_json; UNIQUE(account_sub,target_kind,target_id)                                                                   |
-| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (approval/open), chartset_id (nullable, Scoreboard の chartset への参考), chartset_checked_at, created_at |
-| track_link_requests            | id, track_id, distribution_id, requested_by_account_sub, status, decided_by_account_sub, decided_at                                                             |
-| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                                   |
-| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                                 |
-| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                                    |
-| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                                     |
-| drafts                         | id, distribution_id, package_id, created_by_account_sub, generation, state, config_json, source_key, updated_at, archived_at                                    |
-| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)                    |
-| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                                     |
-| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                             |
-| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                                            |
-| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source（`staging`、申告したファイルは `blob`、§5.1）; フォルダ入力はfile path別session       |
-| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                         |
-| release_package_grants         | release_id, scope (public_packages/specific_package), package_id (nullable), granted_by_account_sub, revoked_at; scope別の一意制約                              |
-| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                               |
-| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                               |
-| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until, retry_at, deferrals                                       |
-| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                           |
-| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, generation; UNIQUE(slug)                                     |
-| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                          |
-| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                               |
-| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, generation; UNIQUE(slug)                                                    |
-| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                                   |
-| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)              |
-| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                              |
-| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                         |
-| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                           |
+| テーブル                       | 主な列・制約                                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| publishers                     | id, kind (artist/team), slug, display_name, status; UNIQUE(kind,slug)。artist の display_name は Accounts からの射影                                                                       |
+| artists                        | publisher_id PK/FK, account_sub NOT NULL UNIQUE, bio, links_json                                                                                                                           |
+| teams                          | publisher_id PK/FK, created_by_account_sub, created_at                                                                                                                                     |
+| team_members                   | team_id FK, account_sub, role (owner/admin/editor), joined_at; UNIQUE(team_id,account_sub)                                                                                                 |
+| team_invitations               | id, team_id, invitee_account_sub, role, token_hash, expires_at, status                                                                                                                     |
+| packages                       | id, owner_publisher_id, slug, title, description, visibility, state, current_edition_id, next_revision; UNIQUE(slug)                                                                       |
+| package_editions               | id, package_id, revision, title, digest, published_at; UNIQUE(package_id,revision)                                                                                                         |
+| package_entries                | edition_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(edition_id,release_id), UNIQUE(edition_id,position)                                                           |
+| package_drafts                 | package_id PK, generation, metadata_json, updated_by_account_sub                                                                                                                           |
+| package_draft_entries          | package_id, release_id, position, selected_chart_ids_json (nullable); UNIQUE(package_id,release_id)                                                                                        |
+| subscriptions                  | account_sub, target_kind, target_id, created_at; UNIQUE(account_sub,target_kind,target_id)                                                                                                 |
+| subscription_revisions         | account_sub, target_kind, target_id, revision; composite PK(account_sub,target_kind,target_id)                                                                                             |
+| tracks                         | id, publisher_id, title, artist, genre, add_on_policy (closed/approval/open), chartset_id (nullable, Scoreboard の chartset への参考), chartset_checked_at, created_at                     |
+| distributions                  | id, track_id, publisher_id, next_revision, current_release_id                                                                                                                              |
+| charts                         | id, track_id, owner_publisher_id, logical_label                                                                                                                                            |
+| chart_revisions                | id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json; UNIQUE(chart_id,sha256)                                                                                               |
+| chart_identities               | sha256 PK, md5, chart_fingerprint, format, title, artist, identified_by_account_sub, created_at; INDEX(md5)                                                                                |
+| drafts                         | id, publisher_id, distribution_id, package_id, add_on_release_id, add_on_review_generation, add_on_review, created_by_account_sub, generation, state, config_json, updated_at, archived_at |
+| rights_declarations            | id, draft_id, publisher_id, account_sub, role, uses_json, source_url, terms_version, declared_at                                                                                           |
+| releases                       | id, distribution_id, revision, manifest_key, manifest_digest, state, visibility, rights_json, published_at; UNIQUE(distribution_id,revision)                                               |
+| release_charts                 | release_id, chart_revision_id; composite PK                                                                                                                                                |
+| blobs                          | sha256 PK, size, r2_key, created_at                                                                                                                                                        |
+| release_blobs                  | release_id, sha256, role; composite PK（roleを含む）                                                                                                                                       |
+| derived_files                  | recipe_id, source_sha256, sha256, size, kept, toolchain; composite PK(recipe_id,source_sha256)                                                                                             |
+| upload_sessions                | id, draft_id, r2_key, upload_id, expected_size, state, expires_at, source（`staging`、申告したファイルは `blob`、§5.1）; フォルダ入力はfile path別session                                  |
+| upload_inventory               | draft_id, generation, path, session_id, expected_size; UNIQUE(draft_id,generation,path)                                                                                                    |
+| release_package_grants         | release_id, scope (public_packages/specific_package), package_id（public_packages では空）, granted_by_account_sub, revoked_at; composite PK(release_id,scope,package_id)                  |
+| catalog_generations            | target_kind, target_id, generation, snapshot_key, updated_at; composite PK(target_kind,target_id)                                                                                          |
+| discovery_generations          | feed PK, token                                                                                                                                                                             |
+| upload_parts                   | session_id, part_number, etag, size; composite PK                                                                                                                                          |
+| jobs                           | id, draft_id, generation, kind, state, attempts, workflow_id, report_key, progress_json, lease_until, retry_at, deferrals                                                                  |
+| outbox                         | id, event_type, payload_json, status, next_attempt_at                                                                                                                                      |
+| courses                        | id, owner_publisher_id, slug, kind (grade/expert/nonstop), state, visibility, current_revision_id, next_revision; UNIQUE(slug)                                                             |
+| course_revisions               | id, course_id, revision, course_fingerprint, definition_json, published_at; UNIQUE(course_id,revision)                                                                                     |
+| course_drafts                  | course_id PK, generation, definition_json, updated_by_account_sub                                                                                                                          |
+| difficulty_tables              | id, owner_publisher_id, slug, name, symbol, state, visibility, current_revision_id, next_revision; UNIQUE(slug)                                                                            |
+| difficulty_table_revisions     | id, table_id, revision, header_key, data_key, digest, published_at; UNIQUE(table_id,revision)                                                                                              |
+| difficulty_table_drafts        | table_id PK, generation, metadata_json, updated_by_account_sub                                                                                                                             |
+| difficulty_table_draft_entries | table_id, position, md5, sha256, chart_fingerprint, level, title, artist, url, url_diff, comment, release_id (nullable); UNIQUE(table_id,position)                                         |
+| idempotency_keys               | actor_sub, operation, key, request_digest, result_json, expires_at                                                                                                                         |
+| reports                        | id, release_id, reporter_sub (nullable), category, status, evidence_key                                                                                                                    |
+| audit_events                   | id, actor_sub, action, target_id, request_id, created_at, detail_json                                                                                                                      |
+| registry_settings              | key PK, value_json, updated_at, updated_by_sub                                                                                                                                             |
 
 外部ソースのテーブルは持たない（§3.5）。
 
-追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体公開変更時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
+追加整合性: Publisher kindとアーティスト/チームのサブタイプの一致、最後のチーム ownerの保護、Package Edition公開時のgeneration CAS・収録リリースの公開状態と収録許諾チェックを原子的に実施。subscriptionsは対象種別とIDの存在・公開可否を検査する。D1の多態FKはアプリ側検証・整合性監査を併用。Package公開・収録許諾変更・リリース停止/更新・リリースやパッケージの公開範囲変更・発行主体の停止時は関連カタログのgenerationを更新しoutboxを発行。購読ごとの楽曲複製は行わない。
 
 インデックス: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), リリース(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at)。各公開一覧は正規化した検索列（`search_text`）を持ち、trigram トークナイザの FTS5 テーブル（`tracks_search`、`packages_search`、`courses_search`、`difficulty_tables_search`）で索引する。索引はトリガーで同期する。3 文字以上の検索は索引を引き、それより短い検索は列に LIKE をかける。どちらも文中のどこにでも一致する（[ADR 0056](./adr/0056-registry-fts5-trigram-search.ja.md)）。これらのテーブルを作り直すマイグレーションはトリガーも作り直す。D1 の `export` は仮想テーブルに対応しない（バックアップは Time Travel を使う）。巨大なマニフェスト・解析結果・ログはR2に保管し、D1には参照のみ保持。
 
@@ -1222,24 +1227,27 @@ stateDiagram-v2
   UPLOADED --> SCANNING
   SCANNING --> NEEDS_FIX
   NEEDS_FIX --> UPLOADING: files replaced
-  NEEDS_FIX --> SCANNING: settings fixed
   SCANNING --> SCANNED
   SCANNED --> PREPARING
+  READY --> PREPARING: prepare again
   PREPARING --> READY
   PREPARING --> FAILED
   SCANNING --> FAILED
+  UPLOADED --> CANCELLED: cancel
   SCANNING --> CANCELLED: cancel
   PREPARING --> CANCELLED: cancel
   FAILED --> SCANNING: retry scan
   FAILED --> PREPARING: retry prepare
   CANCELLED --> SCANNING: retry scan
   CANCELLED --> PREPARING: retry prepare
+  FAILED --> SCANNED: settings changed after a preparation
+  CANCELLED --> SCANNED: settings changed after a preparation
   READY --> SCANNED: settings changed
-  READY --> PUBLISHED: explicit publish
+  READY --> PUBLISHED: submitted registration or publish
   PUBLISHED --> YANKED: takedown
 ```
 
-編集でgenerationを進め、古いジョブがREADYやPUBLISHEDに変更できないようにする。CANCELLED はジョブの中止を表し、下書きと既存の成果物は残す。公開後の変更は新しいdraft/releaseで行い、公開版は上書きしない。停止時は明示的な再公開審査なしに同一リリースを復活させない。最新公開版が停止された場合のlatestは空または明示的に選択された別版とする。
+編集でgenerationを進め、古いジョブがREADYやPUBLISHEDに変更できないようにする。ファイルを変えると、ジョブが使っていない下書きは UPLOADING に、ファイルがなくなれば DRAFT に戻る。CANCELLED はジョブの中止を表し、下書きと既存の成果物は残す。公開後の変更は新しいdraft/releaseで行い、公開版は上書きしない。停止時は明示的な再公開審査なしに同一リリースを復活させない。最新公開版が停止された場合のlatestは空または明示的に選択された別版とする。
 
 ## 9. Cloudflare 配信・運用
 
@@ -1247,12 +1255,13 @@ stateDiagram-v2
 
 - 構成は既存サービスに合わせ、パッケージごとの `cloudflare.config.ts`（`cf/config`）で定義し `cf deploy` / `cf deploy --mode preview` でデプロイする。ホストは `serviceHosts`（`scripts/cloudflare/env.ts`）から導き、`SERVICE_NAMES` に `registry` を加える。アカウントIDは `cloudflareAccountId()` で固定する。
 - Registry Worker（`registry` / `registry-preview`）: D1 `DB`、R2 `STAGING`/`ARTIFACTS`、Workflow binding、Accounts への Service Binding `ACCOUNTS`（Scoreboard と同様、issuer へは公開網ではなく binding で届く）、`AUTH_ISSUER`、`PUBLIC_ORIGIN`、`OIDC_CLIENT_ID`、`API_AUDIENCE`、`USER_CONTENT_ORIGIN`、`SESSION_SECRET`。compatibility flag は既存と同じく `nodejs_compat` と `global_fetch_strictly_public`。Worker placement は D1 の近くに置く（`WORKER_PLACEMENT_REGION`）。
-- Delivery Worker（`USER_CONTENT_ORIGIN` のホスト）: D1（公開状態とrelease/blob関連の確認）、R2 `ARTIFACTS`、Cache API。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie や Service Binding は持たない。テストプレイセッションは Registry が発行した短命トークンで検査する。
+- 配信用のホスト（`USER_CONTENT_ORIGIN`）: Registry の Worker が配信のルートだけで応答する（§4.6）。公開状態とrelease/blob関連はリクエストごとに D1 で確認し、サーバー側のキャッシュは持たない。bucketのr2.devと直接公開custom domainは無効化し、権限制御を迂回させない。Accounts の cookie はこのホストに届かない。テストプレイセッションは Registry が発行した短命トークンで検査する。
 - Container: Linux amd64、固定digestのimage、非root、ネットワークなし、公開HTTP入口なし。`registry-converter`（`basic`、最大16インスタンス）は音声と画像を変換し、データはDurable ObjectがRPCで渡す。`registry-video-converter`（`standard-2`、最大2インスタンス）は動画を変換する。そのDurable Object（`VIDEO_CONVERTER`）が、原本をR2からContainerへ、結果をContainerからR2へストリームで流すので、Container自身は認証情報を持たない（§5.3.2）。
 - 環境は既存と同じ production（`main` から）と preview（`devel` から）の2つ。データは環境間で共有しない。CIで依存・compatibility date・Container image/FFmpeg versionを固定。D1 migration、binding検証、smoke test、段階デプロイ、rollback手順を用意する。
 - preview のホストは Cloudflare Access の後ろにある（[サービスと環境](./services.ja.md) §2.1）。Bemuse 本体（`bemuse.ninja`）や beatoraja での実機試験（AC-09、AC-27、AC-35）は Access を通れないため、次のパスだけを Access から外す。外すのは匿名の GET / HEAD で読む公開データだけで、作者画面・API の更新・テストプレイセッションの発行には Registry のセッションかアクセストークンが要り、それを得られるのは Access を通れる人だけである。preview に置くのは許諾済みのテスト用 fixture だけとし、`X-Robots-Tag: noindex` を付ける。Be-Music Play が読むパスも含め、Access から外すパスの一覧は [サービスと環境](./services.ja.md) §2.1 にある。
   - preview の `USER_CONTENT_ORIGIN` のホスト全体（公開リリースのファイル。Delivery Worker が公開状態を検査する）
   - `registry.preview.be-music.app` の `/bemuse/*`（Bemuse カタログ）と `/tables/*`（難易度表）。難易度表の作者ページ（`/tables/{id}/edit` とそのフォーム）も同じ接頭辞の下にあり、上のセッションで守る
+  - 同じホストの `/v0/*`（API。リクエストごとに自分で認可する）と `/preview/*`（下書きの署名付きプレビューリンク）。Be-Music Play が自身のオリジンから読む
 - version preview URL や workers.dev で Access を迂回させない。
 - 中継（`BLOB_RELAY`、Durable Objectの`BlobRelayObject`）: Containerも状態も持たず、Workerの2つのbucketだけを使う（§5.4）。
 - Workflowsはjob状態と参照だけを返す。バイナリはR2へ置く。Containerのsleep/restart、Workflow再実行、Workerのメモリ上限を前提に設計する。
@@ -1273,7 +1282,7 @@ flowchart TD
   listed -->|ほかのファイル| blob["blobs/{sha256} を返す<br/>Range 対応"]
 ```
 
-カタログは公開中かつBemuse対応のリリースのみから生成する。unlistedは含めない。アーティスト・チーム・Package別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。停止済みリリースのURLはキャッシュヒットでも拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。停止時に対象キャッシュをpurgeする。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTLまたは再検証を採用する。サーバ内部の不変blobキャッシュと公開可否は別に管理する。
+カタログは公開中かつBemuse対応のリリースのみから生成する。unlistedは含めない。ただし、unlisted Packageのカタログには所有者自身のunlistedリリースを含める（§3.4）。アーティスト・チーム・Package別も同じ公開条件を適用する。公開変更時はoutboxで再生成し、定期reconcileも行う。公開状態はリクエストごとに確認し、停止済みリリースのURLはすぐに拒否する。CDNの前段自動キャッシュがWorkerを迂回しないことを確認する。クライアントがすでに取得したデータの回収は保証できない。停止の迅速性を重視する初期版はクライアント向け長期immutable cacheを使わず、短いTTL（60 秒）を採用する。
 
 ### 9.3 初期上限（プロダクト上の提案値。Cloudflareの上限ではない）
 
@@ -1284,7 +1293,7 @@ flowchart TD
 | ファイル数           | 10,000/distribution                                                                                                       |
 | 単一ファイル         | 512 MiB                                                                                                                   |
 | 譜面数               | 200/distribution                                                                                                          |
-| 圧縮率               | 200倍、総展開量の上限も併用                                                                                               |
+| 圧縮率               | 検査しない。ZIP（512 MiB まで）はブラウザが展開し、展開後のファイルに上の上限を適用                                       |
 | 同時prepare          | 全体で4、publisherごとに2（運用設定）。空いた枠はpublisherを順に回る                                                      |
 | 未完了upload         | 24時間でabort                                                                                                             |
 | 未公開staging        | 最終操作から7日（処理中は除く）。アップロードされたファイルは、prepareがblobとして保存した時点でstagingから消える（§5.4） |
@@ -1323,8 +1332,8 @@ flowchart TD
 
 ## 10. セキュリティ・権利・モデレーション
 
-- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスmoderator/adminに従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
-- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。展開・デコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
+- ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスのモデレーター（`MODERATOR_SUBS`）に従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
+- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。アーカイブはブラウザが展開し、Registryはアップロードされたすべてのファイルとパスを検査する。素材のデコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。
   - **実行させない:** HTML・SVG・XML 等のスクリプトを実行しうる形式は配信しない。全応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付ける。原本 ZIP 等のダウンロードは `Content-Disposition: attachment` で返す。
@@ -1339,14 +1348,16 @@ flowchart TD
 
 以下は方針の骨子であり、文面ではない。利用規約・プライバシーポリシー・権利申告の文面は運営者が作り、法務の確認を経てから公開を受け付ける。日本の情報流通プラットフォーム対処法（旧プロバイダ責任制限法）等の適用範囲も確認する。日数・件数は初期値で、運営者が設定で変えられる。
 
-| 項目             | 方針                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 権利申告         | アップロードが宣言になる。アップロードの横にリンクした規約のもとで、アップロードした人を作者本人とし、Web再生と変換を許可したものとして記録する。下書きのページでは、別の立場（作者本人 / 権利者から許諾を得た配信者 / 差分作者）を選び、許可する利用（原本の配布、Web再生、変換・プレビュー生成、Bemuse 等第三者プレイヤーへの配信）を個別にチェックできる。規約は、すべてのファイルが自分の著作物か、権利者が再配布を許可しているものであることを求め、解析系BMS（商用の作品から抽出・変換した譜面、音声、画像）をアップロードするとアカウント停止の対象になることを示す。差分作者には元の音源・BGA の再配布権が自動では付かないことを示し、本体の配布元 URL を入力させる。申告の日時・規約の版・Account・Publisher を保存する |
-| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは下書きとテストプレイはできるが公開できない                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、チームが所有する公開物は残し、個人アーティストの公開物は停止する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 項目             | 方針                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 権利申告         | アップロードすると、その横にリンクした規約に同意したことになる。権利の宣言は、登録内容を送信したときに記録する。既定では、アップロードした人を作者本人とし、Web再生と変換を許可したものとする。下書きのページでは、別の立場（作者本人 / 権利者から許諾を得た配信者 / 差分作者）を選び、許可する利用（原本の配布、Web再生、変換・プレビュー生成、Bemuse 等第三者プレイヤーへの配信）を個別にチェックできる。規約は、すべてのファイルが自分の著作物か、権利者が再配布を許可しているものであることを求め、解析系BMS（商用の作品から抽出・変換した譜面、音声、画像）をアップロードするとアカウント停止の対象になることを示す。差分作者には元の音源・BGA の再配布権が自動では付かないことを示し、本体の配布元 URL を入力させる。申告の日時・規約の版・Account・Publisher を保存する |
+| 公開審査         | 事後審査を基本とし、公開は即時に反映する。Publisher の初回公開、`open` 方式で他 Publisher の Track に付く差分、自動検査で警告が出たものは公開前に審査する。審査を通った Publisher は以後事後審査だけになる。guest アカウントは公開済みのリリースを遊べるが、下書きも公開もできない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 通報             | 分類は権利侵害、マルウェア・壊れたファイル、不適切な内容、なりすまし、その他。権利侵害は権利者または代理人の氏名・連絡先・対象・権利の根拠を必須とし、他の分類は匿名でも受け付ける。通報者の連絡先は作者へ自動では開示しない                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 対応と異議申立て | 権利侵害の通報は受付時に一時非公開にし、作者へ通知する（一次対応の目標は72時間以内）。作者は理由を添えて異議を申し立てられ、運営者が再公開か停止の継続かを判断する。侵害の確定が3件に達した Publisher は公開権限を停止する。停止したデータは異議申立てと監査のため180日保管してから削除する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 利用規約の骨子   | 運営者が受ける許諾は配信に必要な範囲（保存、変換、配信、サムネイル・プレビューの生成）に限り、権利は移転しない。禁止事項、アカウント停止の条件、免責、準拠法（日本法）と管轄を定める。公開停止しても既にダウンロードされたコピーは回収できないことを明記する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| プライバシー     | 収集する情報（Accounts が持つ情報、アップロード・操作のログ、通報内容）、IP アドレス等の保存期間、第三者への開示条件を定める。アカウント削除時、チームが所有する公開物は残し、個人アーティストの公開物は停止する                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+未実装: 公開前の審査、作者への通知、異議申立て、公開権限の停止、180 日後の削除。現在は、権利侵害の通報でリリースが保留になり、モデレーターが保留を解くか取り下げる（[運用ガイド](./registry-operations.ja.md)）。
 
 ## 11. テスト・受け入れ条件
 
@@ -1381,9 +1392,9 @@ flowchart TD
 | AC-27 | アーティスト・チーム・PackageのBemuse URLを実Bemuseで試し、停止・収録選択・互換フィルタが機能する                                                                                                 |
 | AC-28 | カタログのページング途中変更・ネットワーク失敗から回復でき、GETリンクだけでは購読されず、他Accountの購読を更新できない                                                                            |
 | AC-29 | フォルダドロップで相対パスと全ファイルを保持し、個別アップロードの再開・inventory確定後の処理が成功する                                                                                           |
-| AC-30 | 同じ原本から Container の scan と Player が解決するアセット（大文字小文字・拡張子代替）が一致する                                                                                                 |
+| AC-30 | 同じ原本から Registry の scan と Player が解決するアセット（大文字小文字・拡張子代替）が一致する                                                                                                  |
 | AC-31 | `resolve?fingerprint=` が Scoreboard の chart fingerprint で公開中の配信候補を返し、停止済みを返さない                                                                                            |
-| AC-32 | Track の差分の関連付け方式が `approval` なら所有者の承認まで関連付けられず、`open` なら申請と同時に関連付けられ、どちらでも所有者が解除できる                                                     |
+| AC-32 | Track の差分の関連付け方式が `approval` なら所有者の承認まで関連付けられず、`open` なら申請と同時に関連付けられる                                                                                 |
 | AC-33 | `presentation.loudness` を載せた場合、同じ fixture で Player の測定と許容差内に一致し、`algorithm` が違えば Player が自分で測る                                                                   |
 | AC-34 | 公開したコースの course fingerprint が Scoreboard と一致し、書き出した `.lr2crs`・beatoraja JSON・難易度表 header の `course` を Be-Music Play の既存パーサが同じ `CourseDefinition` として読める |
 | AC-35 | Registry の難易度表 URL を Be-Music Play と beatoraja が読め、非公開・unlisted・停止済みのリリースが掲載されず、全 entry に `md5` がある                                                          |
@@ -1445,7 +1456,7 @@ flowchart TD
 
 - Dashboard が Registry の要約を取得する方法。Registry は Accounts（Dashboard Worker）へ Service Binding を持つため、Dashboard から Registry への binding は相互依存になる（[ADR 0009](./adr/0009-accounts-profiles.ja.md) はこの種の循環を避けた）。ブラウザから Registry の要約 API を呼ぶ方式と比べて決める。決定: ブラウザから呼ぶ（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）。
 - 外部の譜面の chart fingerprint を Scoreboard から引く方法（API か Service Binding か）。決定: 方向ごとに 1 本の Service Binding を使い、型は `@be-music/registry-schema` で宣言する。同じバインディングで、両サービスが互いに表示する作品、プレイ人数、楽曲、コース、難易度表もやり取りする（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。
-- 難易度表の `header.json`・`data.json` の項目のうち、beatoraja と主要な難易度表が使う範囲。
+- 難易度表の `header.json`・`data.json` の項目のうち、beatoraja と主要な難易度表が使う範囲。決定済み: header は `name`・`symbol`・`data_url`・`level_order`・`course`、entry は §3.7 の項目。
 - Accounts（better-auth）の cookie を `__Host-` 付きにできるか、できない場合の対処。決定: Better Auth に専用の設定はないため、cookie の接頭辞に `__Host-` を含め、Better Auth 自身の `__Secure-` 接頭辞は切る。プラグインがパスを限定する cookie は `Path=/` に書き換える（[ADR 0048](./adr/0048-user-content-subdomain.ja.md)）。
 - 原本アーカイブのマルウェア検査の方法（Container で動かす検査器と、その更新）。
 - アーティストの Registry 固有項目の範囲と、Accounts でのアカウント削除・統合（guest を含む）の伝え方。

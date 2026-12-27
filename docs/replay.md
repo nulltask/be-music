@@ -268,33 +268,34 @@ through both and requires them to agree judge for judge. The selected ruleset is
 and replays re-apply it automatically.
 
 Gauge selection is separate (`PlayerOptions.gauge`) and spelled in LR2's names — `GROOVE` / `EASY` / `HARD` /
-`DEATH` — which each ruleset maps onto its own line-up (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its `HAZARD`,
-and That-Which-Must-Not-Be-Named has no HAZARD so `DEATH` folds onto `EX-HARD`).
+`DEATH` — which each ruleset maps onto its own line-up (`GROOVE` is beatoraja's `NORMAL`, `DEATH` its `HAZARD`.
+That-Which-Must-Not-Be-Named has no HAZARD, so a bare `DEATH` is rejected outside a course).
 
-`bms-player` exposes both as `--ruleset <lr2|beatoraja|dx>` and `--gauge <GROOVE|EASY|HARD|DEATH>`.
+`bms-player` exposes both as `--ruleset <lr2|beatoraja|dx|plugout>` and
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`, or `--gauge <source>:<NAME>` for one source's gauge (`lr2:HARD`).
 
 ## Re-deriving LR2 / beatoraja / DX Mode results
 
 `simulateReplay(replay, { ruleset })` (from `@be-music/player-engine/replay`) replays the input stream through one
-ruleset; `simulateReplayRulesets(replay)` runs all three. Each ruleset differs in judge windows, note selection,
+ruleset; `simulateReplayRulesets(replay)` runs all four. The table leaves out `plugout`, whose rules [ADR 0044](./adr/0044-plugout-ruleset.md) lists. Each ruleset differs in judge windows, note selection,
 long-note semantics, empty-POOR behavior, and gauge tables — the constants are documented per source in
 [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts):
 
-| aspect                  | LR2 (`lr2/0`)                                     | beatoraja (`beatoraja/0`)                                   | DX Mode (`dx/0`)                                                       |
-| ----------------------- | ------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
-| source                  | lr2oraja / OpenLR2                                | beatoraja master                                            | community measurements (https://iidx.org)                              |
-| windows (NORMAL-rank)   | ±18/±40/±100/±200 ms                              | ±15/±45/±112.5/late 210 · early 165 ms (7K, judgerank 75 %) | ±16.67/±33.33/±116.67/±250 ms                                          |
-| rank scaling            | LR2 anchor interpolation, BAD fixed               | linear × judgerank, MS fixed                                | none                                                                   |
-| note selection          | Lowest + multi-BAD chain                          | Combo (default; duration / lowest / score selectable)       | Lowest                                                                 |
-| long notes              | all LN (deferred single judgment)                 | per-note LN / CN / HCN                                      | all CN (HCN gauge when mode 3)                                         |
-| empty POOR window       | early-only 1000 ms                                | late 150 / early 500 ms (7K)                                | unmeasured — beatoraja window used                                     |
-| CN release window       | —                                                 | per-mode long-note end table                                | only PGREAT inside ±200 ms, BAD to +220 / −280 ms (bounds provisional) |
-| empty POOR breaks combo | no                                                | 5K / PMS only                                               | no                                                                     |
-| money score             | `(4·PG + 2·GR + GD) × 50000 / notes`              | —                                                           | — (abolished in BISTROVER)                                             |
-| gauges                  | lr2oraja LR2 tables (death 2 %, guts < 32 % ×0.6) | beatoraja native tables                                     | https://iidx.org tables (a-value recovery, ≤ 30 % half damage on HARD) |
+| aspect                  | LR2 (`lr2/0`)                                     | beatoraja (`beatoraja/0`)                                                  | DX Mode (`dx/0`)                                                       |
+| ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| source                  | lr2oraja / OpenLR2                                | beatoraja master                                                           | community measurements (https://iidx.org)                              |
+| windows (NORMAL-rank)   | ±18/±40/±100/±200 ms                              | ±15/±45/±112.5/late 210 · early 165 ms (7K, judgerank 75 %)                | ±16.67/±33.33/±116.67/±250 ms                                          |
+| rank scaling            | LR2 anchor interpolation, BAD fixed               | linear × judgerank, MS fixed                                               | none                                                                   |
+| note selection          | Lowest + multi-BAD chain                          | Combo (default; duration / lowest selectable, score in the simulator only) | Lowest                                                                 |
+| long notes              | the note's own kind (LN, CN, HCN or HLN)          | the same                                                                   | the same                                                               |
+| empty POOR window       | early-only 1000 ms                                | late 150 / early 500 ms (7K)                                               | unmeasured — beatoraja window used                                     |
+| CN release window       | PGREAT inside the GOOD window, BAD to ±200 ms     | per-mode long-note end table                                               | only PGREAT inside ±200 ms, BAD to +220 / −280 ms (bounds provisional) |
+| empty POOR breaks combo | no                                                | 5K / PMS only                                                              | no                                                                     |
+| money score             | `(4·PG + 2·GR + GD) × 50000 / notes`              | —                                                                          | — (abolished in BISTROVER)                                             |
+| gauges                  | lr2oraja LR2 tables (death 2 %, guts < 32 % ×0.6) | beatoraja native tables                                                    | https://iidx.org tables (a-value recovery, ≤ 30 % half damage on HARD) |
 
-EX-SCORE is PGREAT × 2 + GREAT × 1 everywhere; DJ LEVEL uses the That-Which-Must-Not-Be-Named ninths table. Charge-note rulesets count a
-long note's head and tail as two judgment notes (`result.noteCount` reports each ruleset's denominator).
+EX-SCORE is PGREAT × 2 + GREAT × 1 everywhere; DJ LEVEL uses the That-Which-Must-Not-Be-Named ninths table. A CN or HCN
+counts its head and tail as two judgment notes under every ruleset, an LN or HLN as one (`result.noteCount` reports each ruleset's denominator).
 
 ### Re-judging under another ruleset
 
@@ -440,7 +441,7 @@ beatoraja/0    1174   82.68%   AA   ...
 DX Mode/0         1102   77.61%   AA   ...
 ```
 
-Options: `--ruleset=lr2,beatoraja,dx|all`, `--gauge=<id>` (ruleset-scoped gauge override),
+Options: `--ruleset=lr2,beatoraja,dx,plugout|all`, `--gauge=<id>` (ruleset-scoped gauge override),
 `--algorithm=combo|duration|lowest|score` (beatoraja note selection), `--json`.
 
 ## Versioning
@@ -458,7 +459,7 @@ release computes. `1` will be the first stable revision; from then on a correcte
 simply re-simulates existing files. Releases before the development revision wrote `/1` ids.
 
 Only the current revision of each ruleset is implemented. A log whose cached `results` carry an older id still parses
-(the ids are kept as written, except that DX Mode's earlier revision id reads as `dx/0`), and re-simulating or replaying it applies the current rules; there is no compatibility path that
+(the ids are kept as written), and re-simulating or replaying it applies the current rules; there is no compatibility path that
 replays the old ones, so its numbers can change. The cache is never authoritative, so such entries are simply stale.
 
 - **`dx`** (DX Mode) had another id before, with the same rules. A replay that names the earlier id, as its ruleset or as the source of its gauge or BATTLE, is rejected as one of an unknown ruleset, and a reader from before the change rejects `dx` ([ADR 0067](./adr/0067-dx-mode-ruleset.md)).
@@ -480,9 +481,9 @@ replays the old ones, so its numbers can change. The cache is never authoritativ
 
 ## Effective chart display options
 
-Optional `chart.chartOptions` records the effective display program accepted during the original play. Version 1 has `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }`. Each cue is a complete authored state, and an empty state releases compulsory speed to the saved user view. Times are nondecreasing nonnegative safe integer microseconds. HI-SPEED must be finite and within 0.25–100; unknown profile versions or state fields are rejected. Version 2 adds the optional state fields `hidden`, `changeHS`, `crazySize` and `crazyWave`, each one of the IDs listed in [ADR 0032](./adr/0032-chart-authored-visual-families.md) (for example `{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`). A version-1 program carrying any of them is rejected, so an older recording never activates a family implemented later. Version 3 adds `hidden: 'M-SUDDEN'`, the `crazyWave` values `YWAVE`, `YWAVE2`, `XYWAVE`, `XYWAVE2`, `3DWAVE` and `3DWAVE2`, and the fields `crazyColor`, `crazySpin`, `crazyClone`, `crazyLine`, `crazyJudge`, `crazyDark` and `crazyReverse` ([ADR 0036](./adr/0036-chart-authored-skin-level-options.md)); a version-2 program carrying any of them is rejected the same way. New recordings write version 3. The height of the SUDDEN+ cover the player moves under M-SUDDEN is recorded in `play.view` like any cover change.
+Optional `chart.chartOptions` records the effective display program accepted during the original play. Version 1 has `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }`. Each cue is a complete authored state, and an empty state releases compulsory speed to the saved user view. Times are nondecreasing nonnegative safe integer microseconds. HI-SPEED must be finite and within 0.25–100; unknown profile versions or state fields are rejected. Version 2 adds the optional state fields `hidden`, `changeHS`, `crazySize` and `crazyWave`, each one of the IDs listed in [ADR 0032](./adr/0032-chart-authored-visual-families.md) (for example `{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`). A version-1 program carrying any of them is rejected, so an older recording never activates a family implemented later. Version 3 adds `hidden: 'M-SUDDEN'`, the `crazyWave` values `YWAVE`, `YWAVE2`, `XYWAVE`, `XYWAVE2`, `3DWAVE` and `3DWAVE2`, and the fields `crazyColor`, `crazySpin`, `crazyClone`, `crazyLine`, `crazyJudge`, `crazyDark` and `crazyReverse` ([ADR 0036](./adr/0036-chart-authored-skin-level-options.md)); a version-2 program carrying any of them is rejected the same way. Version 4 adds the state field `bgaMode` (`0`, `1` or `2`). New recordings write version 4 for a chart that sets BGAMODE, and version 3 otherwise. The height of the SUDDEN+ cover the player moves under M-SUDDEN is recorded in `play.view` like any cover change.
 
-Optional `chart.chartPlayOptions` records the chart-authored gameplay options the play ran with: `{ version: 1, options: { random?, judge?, hellJudge?, addMine?, notes?, strictMine? } }`, with `random` one of `MIRROR`, `RANDOM`, `RANDOM+`, `ALL`, `ALL+`, `judge` `GOOD2BAD` or `GREAT2BAD`, and `notes` `DOUBLE`, `COPY` or `DBLCOPY`. `strictMine` is `true` for a chart that declares KaleidBeat's `#OPTION STRICTMINE`: every simulation then runs the key-press leg of the mine rule, for potions too. It holds only what took effect: a course stage leaves out a NOTES COPY, so its program has no `notes` (or `DOUBLE` for a DBLCOPY). A copied chart's `chart.laneMode` is its double-play mode, and playback converts the notes again with the recorded `notes` ([ADR 0035](./adr/0035-chart-authored-notes-options.md)). The arranged and mined notes are already in `chart.notes`; simulations apply the recorded judge modifiers and never recompile the source, so a replay without the field keeps its original judgments. Unknown versions, fields or values are rejected. See [ADR 0033](./adr/0033-chart-authored-gameplay-options.md).
+Optional `chart.chartPlayOptions` records the chart-authored gameplay options the play ran with: `{ version, options: { random?, judge?, hellJudge?, addMine?, notes?, strictMine?, baseSpeed? } }`, with `random` one of `MIRROR`, `RANDOM`, `RANDOM+`, `ALL`, `ALL+`, `judge` `GOOD2BAD` or `GREAT2BAD`, and `notes` `DOUBLE`, `COPY` or `DBLCOPY`. `strictMine` is `true` for a chart that declares KaleidBeat's `#OPTION STRICTMINE`: every simulation then runs the key-press leg of the mine rule, for potions too. Version 2 records `baseSpeed` (1.2, 1.5 or 2), the standard playback rate the chart sets. Version 3 is written when `judge`, `hellJudge`, `addMine` or `notes` took effect, and reads them as nanasigroove 1.552 plays them; versions 1 and 2 keep their earlier readings. The program holds only what took effect: a course stage leaves out a NOTES COPY, so its program has no `notes` (or `DOUBLE` for a DBLCOPY). A copied chart's `chart.laneMode` is its double-play mode, and playback converts the notes again with the recorded `notes` ([ADR 0035](./adr/0035-chart-authored-notes-options.md)). The arranged and mined notes are already in `chart.notes`; simulations apply the recorded judge modifiers and never recompile the source, so a replay without the field keeps its original judgments. Unknown versions, fields or values are rejected. See [ADR 0033](./adr/0033-chart-authored-gameplay-options.md).
 
 A judged FREE ZONE (KaleidBeat's `SF`–`SI` objects) is recorded in `chart.notes` as the `freezone` note of its column (`17` / `27`) with `zone: true`, from `timeUs` to `endTimeUs`, and each of its inner notes as a `normal` note with `zoneInner: true`. Every simulation judges the zone as one note of the scratch lane beside the column (`16` / `26`), and gives it the inner notes recorded on that lane within its time, the zone that starts first taking a note two zones cover; `chart.noteCount` and the rulesets' note totals count the zone once and leave the inner notes out. `zone` is rejected on anything but a `freezone` note of `17` / `27` with an end, and `zoneInner` on anything but a `normal` note; a `zoneInner` note no zone covers is judged as a plain note. A `freezone` note without `zone` is not judged, as before. The rule is in [KaleidBeat extensions, FREE ZONE](./research/kaleidbeat-extensions.md#free-zone). The replay version stays `0`: a replay without these fields is read as it always was.
 

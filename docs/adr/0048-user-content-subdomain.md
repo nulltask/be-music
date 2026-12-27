@@ -6,7 +6,7 @@ Files users upload to the Registry are untrusted, so [Services and environments]
 
 The official deployment serves user content from `usercontent.be-music.app`, and the preview from `usercontent.preview.be-music.app`. A subdomain is the same site as the services, so it is allowed only while these hold:
 
-- **A host that serves nothing else**: the content host answers only `/releases/…`, and the Registry's host does not serve those paths. It sets no cookies and has no binding to Accounts.
+- **A host that serves nothing else**: the content host answers only `/releases/…`, and the Registry's host does not serve those paths. It sets no cookies and never calls Accounts, although the Registry Worker that answers for it has that binding.
 - **Execute nothing**: no HTML, SVG, XML or other format that can run script. Every response carries `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`, and downloads carry `Content-Disposition: attachment`.
 - **Host-only cookies**: every cookie of the services and of Accounts uses the `__Host-` prefix, so a subdomain cannot overwrite it. Better Auth has no setting for the prefix, so Accounts puts it in Better Auth's cookie prefix, turns Better Auth's own `__Secure-` prefix off, and rewrites a cookie a plugin scopes to a path to `Path=/`, which `__Host-` requires (`packages/app-dashboard/src/accounts/cookies.ts`). The rename signs every account out once.
 - **Exact Origin checks**: `SameSite` does not separate the content host from the services, so state-changing requests stay protected by an exact `Origin` match ([ADR 0009](./0009-accounts-profiles.md)).

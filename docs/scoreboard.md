@@ -19,16 +19,18 @@ The protocol does not guarantee human input. The service does not distribute cha
 
 See [Services](./services.md) for the architecture and authentication data flow.
 
+### 2.1 Runtime and deployment
+
 - **Runtime**: Cloudflare Workers with D1 and R2. There is no plan to leave Cloudflare.
 - **Framework**: Hono. The API and the server-rendered pages live in one Worker and share the data-access functions.
 - **Package**: `packages/app-scoreboard` (private). It imports `@be-music/player-engine/replay` and `@be-music/chart-model` to
   re-simulate plays and verify fingerprints.
 - **Clients**: the web player (`packages/app-play/src/scoreboard.ts`) calls the API with `fetch`. The package exports `AppType` for Hono RPC (`hc<AppType>`), which no client uses yet. `player-terminal` does not call the Scoreboard.
 - **Validation**: Valibot through `@hono/standard-validator`.
-- **ORM**: Drizzle. drizzle-kit generates SQL migrations into the package; Better Auth's tables use the same
-  migrations.
+- **ORM**: Drizzle. drizzle-kit generates SQL migrations into the package. The Better Auth tables they still define serve
+  standalone local development only ([ADR 0009](./adr/0009-accounts-profiles.md)).
 - **Hosts** (docs/services.md): the Scoreboard serves its pages and API on `scoreboard.be-music.app` (pages at the
-  root). The Player Worker (`play`) forwards `/api/*` to it through a Service Binding, so the player's
+  root). The Player Worker (`play`) forwards `/api/*` to it through a Service Binding, except sign-in, the player settings and the library preferences, which it answers itself, so the player's
   requests stay on its own origin. Each app has a host-only OIDC session and forwards API calls with a resource-bound token. Accounts owns authentication in a separate Worker and D1; the Scoreboard stores public profile projections and scores.
 - **CI/CD**: the Deploy workflow (`.github/workflows/deploy.yml`) deploys every service on pushes to `main` and
   `devel` (docs/services.md section 2).
@@ -36,7 +38,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
   (expand → switch → contract). D1 has no rollback.
 - **Previews must never reach production data.** The preview Workers bind the preview Scoreboard, and the
   Scoreboard Workers keep their Preview URLs off.
-- **Secrets** (`BETTER_AUTH_SECRET`, OAuth client secrets) are set per environment. Their values live in 1Password; the
+- **Secrets** (`SESSION_SECRET`, and `MODERATOR_SUBS` when set) are set per environment; the sign-in providers' secrets and the signing keys belong to Accounts. Their values live in 1Password; the
   repository holds `op://` references, and a script sets them with `cf` (package README, "Secrets").
 - **Configuration and tooling**: the `cf` CLI is the tool (`cloudflare.config.ts`); `cf` builds and serves the
   Workers through the Cloudflare Vite plugin (`vite.config.ts`). Wrangler is not used. No Terraform. `cf` upgrades go through preview first. D1 migrations use the package’s `db:migrate:*` scripts, which call `cf d1 migrations apply` with the database ID from the environment (`scripts/cloudflare/env.ts`, [services.md section 6](./services.md#6-deployment)).
@@ -45,7 +47,7 @@ See [Services](./services.md) for the architecture and authentication data flow.
 
 The official deployment uses **Workers Paid**. Self-hosted installations must still check the limits of their chosen plan and runtime.
 
-- **Re-simulation** remains inline. Measure gunzip, `parseReplay` and the three `simulateReplay` runs on the regression corpus when changing verification behavior.
+- **Re-simulation** remains inline. Measure gunzip, `parseReplay` and `rejudgeReplay` under the three rulesets on the regression corpus when changing verification behavior. A play that ends where its gauge empties costs the most: for each ruleset but the played one, `rejudgeReplay` simulates the played ruleset again to find that point.
 - **Share cards are currently drawn in the browser** and uploaded to R2 (section 11). This describes the current implementation, not a requirement imposed by the official plan.
 
 ## 3. Authentication and accounts
@@ -69,13 +71,13 @@ document** of its play fingerprint. It adds the **chart document** only when the
 Both documents are canonical JSON without keysounds, metadata or BGA, so they are small and are not the chart file.
 
 The replay's `recorder` field (application, version, build, engine version, platform) says which software recorded
-it. Every API request also carries a `Be-Music-Client` header (`be-music-web/0.5.0 (engine 0.8.0; build 6471cd16)`)
+it. Every submission also carries a `Be-Music-Client` header (`be-music-web/0.5.0 (build 6471cd16)`)
 naming the software that sends it. Both are self-reported: they serve compatibility checks and bug triage, never
 trust. The service does not enforce a minimum client version.
 
 ### 5.2 Sequence
 
-The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under four rulesets, then R2 and D1 storage.
+The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under three rulesets, then R2 and D1 storage.
 
 Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
 
@@ -102,7 +104,7 @@ L5 rebuilds each note's time from the document's exact positions, measure length
 
 Times may differ by 100 µs plus 0.002 % of the time, plus the slack the fingerprint's measure-length snapping allows, because the document stores snapped decimal values ([fingerprint-spec.md](./fingerprint-spec.md)).
 
-The counts a replay reports for its modifiers (`longNoteModifierChangeCount`, `mineModifierChangeCount`) decide its assist class, and with it the board the play ranks on. They must be the number of changes the notes show, so a replay cannot understate them to stay on the main board.
+The counts a replay reports for its modifiers (`longNoteModifierChangeCount`, `longNoteOverrideChangeCount`, `mineModifierChangeCount`) decide its assist class, and with it the board the play ranks on. They must be the number of changes the notes show, so a replay cannot understate them to stay on the main board.
 
 A play that passes is stored as `L5` when it also holds L4. These plays cannot be compared and keep their layer:
 
@@ -130,7 +132,7 @@ A match does not prove reuse. It leaves the API response, verification level, pe
 
 ## 6. Scoring rules
 
-**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
+**What is sent.** Sending is opt-in: nothing goes to the Scoreboard until the player turns it on. Once it is on, every play is sent except a two-player play (COUPLE/TWO-PLAYER), a fully AUTO play and replay playback (a dropped replay, a replay slot, a course replay); whether a play is shown, and where, is the Scoreboard's decision, not the player's (#788). The player's **Submit when** option narrows this: by default a single play is sent only when it is the chart's first or its EX-SCORE beats the player's local best, and **Always** sends every play. Course runs are always sent ([Scoreboard submissions](./player-browser-media.md#scoreboard-submissions)). Partial assists (auto scratch and the like) are sent and ranked apart. A play the Scoreboard stores but does not rank is still sent, with the facts in its replay that classify it (`play.tempo`, `play.course`, the options and assists). A log without both fingerprints is refused because it cannot be verified. Two-player recordings are refused with `two-player`: both player results remain local, and there is no single-player ranking for the combined or partial chart.
 
 A manual play that seeks is practice (`PlayResult.practice`). Its first seek discards the replay recorder, and beatoraja PRACTICE records none, so neither has a replay to send: the web app skips best-record writes, Scoreboard submission and replay auto-save for that result, even if a host supplies replay data alongside it. Seeking a course stage or NONSTOP run also excludes the entire course and every later stage; course results remain available without a replay. Sending practice plays needs their range in the replay, and is left to a later change.
 
@@ -152,8 +154,9 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   `HAZARD`, and so on).
 - **Assists** are classified by their option's source (`classifyReplayAssists`, [Assist and record policy](./play-options.md#assist-and-record-policy)) and stored with their flags.
   A `light` or `assist` play is ranked separately from unassisted plays. Under each ruleset its lamp is limited by
-  that ruleset's rule: EASY at most under `lr2`, LIGHT ASSIST EASY or ASSIST EASY under `beatoraja`, ASSIST EASY under
-  `dx`. A `no-save` play (BATTLE under `dx` rules, beatoraja PRACTICE) is stored unranked as `no-save`. Lamps are
+  that ruleset's rule: EASY at most under `lr2` (no limit when the assist is only D-BATTLE, SP TO DP or EXTRA MODE), LIGHT ASSIST EASY or ASSIST EASY under `beatoraja`, ASSIST EASY under
+  `dx`. A `no-save` play (such as BATTLE under `dx` rules, ANY KEY or LR2's ADD NOTES; see
+  [Assist and record policy](./play-options.md#assist-and-record-policy)) is stored unranked as `no-save`. Lamps are
   stored by their append-only rank (LIGHT ASSIST EASY is 10) and ordered by the lamp order, not the number.
 - **Unranked plays** are stored, simulated under every ruleset and answered with their figures (rank and players 0,
   `unranked` naming why), but they move no personal best and stay out of the rankings, the figures and every list;
@@ -169,8 +172,8 @@ A manual play that seeks is practice (`PlayResult.practice`). Its first seek dis
   of them to its own ranking; the Scoreboard keeps them and marks them instead: a `.bmd` tag in the lists and a chart
   format row in the play's details (`score.bmd`). The client reports the mark; the server cannot check it, since the
   chart fingerprint leaves the keysounds out.
-- **Lamps and BP per ruleset** follow each game: under `lr2` a DEATH clear is a NORMAL clear (LR2body.exe `CheckClear`);
-  beatoraja gives HAZARD the FULL COMBO lamp when the gauge determines the lamp. DX Mode has no DEATH outside a course: a play is refused, and a replay with a bare DEATH is not re-judged under it. New submissions use the updated beatoraja lamp and previously stored results retain their lamp. Every ruleset counts empty POORs in BP, LR2 included. BP also counts the notes a play never judged because it failed or was given up mid-way, as both games count them.
+- **Lamps and BP per ruleset** follow each game: under `lr2` a DEATH clear is a NORMAL clear (LR2body.exe `CheckClear`), and migration `0012` rewrote the `lr2` lamps stored before this rule;
+  beatoraja gives HAZARD the FULL COMBO lamp when the gauge determines the lamp. DX Mode has no DEATH outside a course: a play is refused, and a replay with a bare DEATH is not re-judged under it. New submissions use the updated beatoraja lamp and previously stored results retain their lamp. Every ruleset counts empty POORs in BP, LR2 included. BP also counts the notes a play never judged because it failed or was given up mid-way, as both games count them (#584); BP stored before that rule stays as it was.
   The lamp and BP come from the rules every client uses (`resolveRulesetResultLamp` and `resolveRulesetResultMissCount` in `@be-music/player-engine/replay`, `resolveClearLamp` and `resolveMissCount` in `@be-music/player-engine/ruleset`): a full combo needs every note judged GOOD or better, so a chart without notes takes its gauge's lamp. Lamps are stored as their rank (`clearLampRank`): 1 FAILED, 2 ASSIST EASY, 3 EASY, 4 NORMAL, 5 HARD, 6 EX HARD, 7 FULL COMBO, 8 PERFECT, 9 MAX.
 - **Personal bests, beatoraja style**: the best EX score, the best clear lamp and the fewest misses are kept separately,
   each pointing at the score that set it, so each best identifies its score and replay. Misses count for every
@@ -218,7 +221,7 @@ with its own rankings per ruleset, and never as single-chart plays.
   be here, not a reason to refuse it. The stages must be judged under one ruleset, play under the course's constraints
   (its gauge set and judge constraint, and a lane option the course allows), and carry in exactly what the previous
   stage left once re-simulated (gauge, course combo and course max combo; the first stage carries in nothing). The run
-  is re-simulated under `lr2`, `beatoraja` and `dx` with `simulateCourseReplay`; the client's cached results are
+  is re-simulated under `lr2`, `beatoraja` and `dx` with `rejudgeCourseReplay`; the client's cached results are
   ignored.
 - **Unreached stages.** Their notes count as BP, so their note counts must not be the client's word. Every unreached
   stage's chart is required (`stage-chart-required`), must hash to the chart fingerprint the log names for the stage
@@ -231,7 +234,9 @@ with its own rankings per ruleset, and never as single-chart plays.
 - **Failed and abandoned runs.** A run that failed a stage is stored and ranked like a failed play: its unreached
   stages' notes count as BP. A run given up with ESC counts as a failed run too, as LR2 records it: its last played
   stage may carry `play.aborted`, the run fails whatever its gauge, and the rest of that stage and the unreached
-  stages count as BP. An ESC abort on any earlier stage is still refused as `aborted`.
+  stages count as BP. Under a ruleset whose course would have gone on to the next stage
+  after the one given up, the result is stored as `truncated` instead. An ESC abort on any earlier stage is still refused
+  as `aborted`.
 - **Runs at another tempo are not ranked.** A course may be played at another tempo, as a single chart may, and the
   run is then stored unranked as `tempo` (any stage; for a NONSTOP run, its stitched play), like a single play at
   another tempo: it moves no course best and stays out of the course rankings and every list.
@@ -257,7 +262,7 @@ with its own rankings per ruleset, and never as single-chart plays.
 - **Figures and bests.** Per ruleset: EX score, lamp (the course lamp on the chart lamp scale), BP, course max combo,
   stages reached and trophy, and each reached stage's own figures (EX score, notes, BP, max combo, judgments, the gauge
   it handed on, cleared or not), which the run page breaks the run down by. Bests are kept beatoraja style, as for
-  charts (best EX score, best lamp, fewest BP, each pointing at its run), assisted runs apart. A course run creates no
+  charts (best EX score, best lamp, fewest BP, each pointing at its run). A course run creates no
   chart scores and no chart bests.
 - **Trophy best.** The best trophy is kept with the other bests, pointing at the run that earned it. A course
   definition lists its trophies easiest first and the run earns the last one it qualifies for, so each run's trophy is
@@ -285,18 +290,17 @@ sequenceDiagram
     A->>D: submission id already stored?
     loop each played stage
         A->>A: play document hashes to playFingerprint (L3)<br/>and matches chart.chartPlayOptions
-        A->>D: chart known? else 409 chart_document_required
+        A->>D: chart known? else 409 chart-document-required
     end
     loop each unreached stage
         A->>A: chart hashes to its chartFingerprint
         A->>A: resolveChartRulesetFacts == the logged facts
     end
-    A->>A: simulateCourseReplay under the played ruleset
-    A->>A: constraints, carry-in, failed vs given up
-    A->>A: simulateCourseReplay under lr2, beatoraja, dx
+    A->>A: rejudgeCourseReplay under lr2, beatoraja, dx
+    A->>A: constraints, carry-in, failed vs given up<br/>(on the played ruleset's result)
     A->>R: PUT course replay, new chart documents
     A->>D: batch: charts, course, course score + results, course bests
-    A-->>C: 201 { courseScoreId, courseFingerprint, results, ranks }
+    A-->>C: 201 { courseScoreId, courseFingerprint, results, notSimulated?, unranked? }
 ```
 
 A NONSTOP run takes the place of the stage loops with one rebuild of its stitched chart:
@@ -323,7 +327,7 @@ The D1 source of truth is [`src/db/schema.ts`](../packages/app-scoreboard/src/db
 
 The `score` and `course_score` tables store the hash in `input_signature`. To review matches, filter either table by `matching_score_id IS NOT NULL`. Deleting a referenced score clears the link. Scores submitted before the migration do not participate.
 
-- Ranking queries use an index on `best_scores (chart_fp, ruleset, assisted, best_ex DESC)`.
+- Ranking queries use an index on `best_score (chart_fingerprint, ruleset, assisted, best_ex)`.
 - A chart is **listed publicly** once two players who are not guests have played it (guest accounts cost nothing,
   so they do not count), or once it appears in a difficulty table the Scoreboard follows.
 - **Difficulty tables** (`difficulty_table`, `difficulty_table_entry`) hold the tables the Scoreboard follows, for the
@@ -352,40 +356,45 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
 
 The request Valibot schemas generate OpenAPI 3.1, available at `GET /api/v0/openapi.json` and `/api-reference`. Paths below are relative to `/api/v0`.
 
-| Method           | Path                                         |
-| ---------------- | -------------------------------------------- |
-| `GET` / `PATCH`  | `/me`                                        |
-| `PUT` / `DELETE` | `/me/avatar`                                 |
-| `GET`            | `/me/summary`                                |
-| `GET` / `PATCH`  | `/me/rivals`                                 |
-| `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
-| `GET`            | `/me/rivals/{handle}/charts`                 |
-| `GET`            | `/me/near`                                   |
-| `GET`            | `/me/overtaken`                              |
-| `GET`            | `/me/blocks`                                 |
-| `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
-| `GET`            | `/me/events`                                 |
-| `POST`           | `/events`                                    |
-| `GET` / `DELETE` | `/events/{id}`                               |
-| `PUT` / `DELETE` | `/events/{id}/entry`                         |
-| `POST`           | `/scores`                                    |
-| `GET` / `PATCH`  | `/scores/{id}`                               |
-| `PUT`            | `/scores/{id}/card`                          |
-| `GET`            | `/scores/{id}/replay`                        |
-| `POST`           | `/charts/offers`                             |
-| `POST`           | `/charts/summaries`                          |
-| `GET`            | `/charts/{chartFingerprint}/opponents`       |
-| `GET`            | `/charts/{chartFingerprint}/scoreboard`      |
-| `GET`            | `/charts/{chartFingerprint}/scoreboard/me`   |
-| `POST` / `GET`   | `/course-scores`                             |
-| `GET` / `PATCH`  | `/course-scores/{id}`                        |
-| `GET`            | `/course-scores/{id}/replay`                 |
-| `PUT`            | `/course-scores/{id}/card`                   |
-| `GET`            | `/tables`                                    |
-| `GET`            | `/players/{handle}/tables/{tableId}`         |
-| `GET`            | `/courses/{courseFingerprint}`               |
-| `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
-| `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
+| Method                   | Path                                         |
+| ------------------------ | -------------------------------------------- |
+| `GET` / `PATCH`          | `/me`                                        |
+| `PUT` / `DELETE`         | `/me/avatar`                                 |
+| `GET`                    | `/me/summary`                                |
+| `GET` / `PATCH`          | `/me/rivals`                                 |
+| `PUT` / `DELETE`         | `/me/rivals/{handle}`                        |
+| `GET`                    | `/me/rivals/{handle}/charts`                 |
+| `GET`                    | `/me/near`                                   |
+| `GET`                    | `/me/overtaken`                              |
+| `GET`                    | `/me/blocks`                                 |
+| `PUT` / `DELETE`         | `/me/blocks/{handle}`                        |
+| `GET`                    | `/me/events`                                 |
+| `POST`                   | `/events`                                    |
+| `GET` / `DELETE`         | `/events/{id}`                               |
+| `PUT` / `DELETE`         | `/events/{id}/entry`                         |
+| `POST`                   | `/scores`                                    |
+| `GET` / `PATCH`          | `/scores/{id}`                               |
+| `PUT`                    | `/scores/{id}/card`                          |
+| `GET`                    | `/scores/{id}/replay`                        |
+| `POST`                   | `/charts/offers`                             |
+| `POST`                   | `/charts/summaries`                          |
+| `GET`                    | `/charts/{chartFingerprint}/opponents`       |
+| `GET`                    | `/charts/{chartFingerprint}/scoreboard`      |
+| `GET`                    | `/charts/{chartFingerprint}/scoreboard/me`   |
+| `POST` / `GET`           | `/course-scores`                             |
+| `GET` / `PATCH`          | `/course-scores/{id}`                        |
+| `GET`                    | `/course-scores/{id}/replay`                 |
+| `PUT`                    | `/course-scores/{id}/card`                   |
+| `GET`                    | `/tables`                                    |
+| `GET`                    | `/library/subscriptions`                     |
+| `GET` / `PUT` / `DELETE` | `/library/subscriptions/{type}/{id}`         |
+| `GET`                    | `/library/contains`                          |
+| `GET`                    | `/players/{handle}/tables/{tableId}`         |
+| `GET`                    | `/courses/{courseFingerprint}`               |
+| `GET`                    | `/courses/{courseFingerprint}/scoreboard`    |
+| `GET`                    | `/courses/{courseFingerprint}/scoreboard/me` |
+
+`PATCH /me` and `/me/avatar` edit the profile in standalone local development only: with Accounts configured, they answer `409` `managed-by-accounts` with the address to edit it at (`manageURL`). The `/library/*` routes forward the account's Registry subscriptions to the Registry (package README).
 
 `GET /me/summary` gives the signed-in Accounts account's totals for the Dashboard's Scoreboard card. Like the Registry's summary ([ADR 0047](./adr/0047-dashboard-reads-registry-summary.md)), it answers the Accounts issuer's origin, and only that origin, with CORS and credentials, a `401` included, and names its account (`accountId`) so the Dashboard shows it only to that account. `v0` is a development API and may change incompatibly. Unknown `/api/*` paths return `404` and `{"error":"not-found"}`. `/api/auth/*` is the unversioned OIDC session endpoint. Submissions use `SUBMIT_LIMITER` keyed by user ID; exceeding it returns `429` with `Retry-After: 60`. The web player's chart lists (`/me/rivals/{handle}/charts`, `/me/near`, `/me/overtaken`, `/charts/{chartFingerprint}/opponents`, `/charts/offers`, `/charts/summaries`) use a limit of their own, `LIST_LIMITER`, keyed by user ID or, signed out, by address, and answer `429` the same way. `cloudflare.config.ts` defines the configured limits.
 
@@ -439,14 +448,14 @@ An **event** is a ranking over a few charts and a period, joined through its lin
 
 - **Creating**: `POST /events` takes a title, a description, one ruleset the Scoreboard ranks, a period (the end after the start and in the future, 92 days at most) and one to ten charts, as fingerprints or links to chart pages. Each chart needs at least one submitted play. A guest account cannot own an event, and a player owns at most 20. The owner is entered.
 - **Joining**: an event is listed nowhere, and its id (a UUID) is the secret part of its link. Whoever has the link reads the event and, signed in with any account, a guest one included, joins with `PUT /events/{id}/entry` until it ends (up to 500 players). `DELETE` leaves. `GET /me/events` lists the events a player owns or joined.
-- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results truncated under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
+- **Ranking**: for each player who joined, the best EX score on each chart among their plays accepted from the start up to the end, under the event's ruleset. Assisted, hidden and unranked plays and results with an `outcome` (`truncated`, `legacy-long-notes`) under the event ruleset do not count; plays made in the period before joining do. Players are ordered by the sum; equal sums share a rank, listed in the order they joined.
 - **Deleting**: only the owner can (`DELETE /events/{id}`). The plays stay.
 
 ## 10. Pages (`scoreboard.be-music.app`)
 
 The Scoreboard Worker's Hono routes read D1 directly and render Lit templates through `@be-music/service-web-theme/server`. Tailwind CSS v4 and Basecoat style the pages, following the system colour scheme. Shared service views use the same presentation models on the server and client; browser components import `@be-music/service-web-theme/client`, while htmx handles asynchronous requests and partial navigation.
 
-- `/` — recent scores and course runs, with guest and unlisted-chart filters.
+- `/` — recent scores and course runs, with a filter that adds guests. Plays of a chart not listed yet show only to the player who made them.
 - `/scores/:id` — a score, with a **Watch the replay** button that opens it in the web player when the replay is public ([Replay links](./replay-browser.md#replay-links)), and a line saying that the Scoreboard calculated the score, which links to the help on what it checks (a course run has the line too)
 - `/chartsets/:id` — the charts of one work (originals, then add-ons), with the players of each listed one
 - `/charts/:chartFp` — a chart's rankings, its play counts and lamp spread, and its details (mode, TOTAL,
@@ -466,8 +475,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
   players who have them as a rival (mutual ones marked, with buttons that add one back or block one), the switch that
   lets others add them, and the players they block. It is
   on the Scoreboard because Accounts owns `/settings` in OIDC deployments.
-- `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy, assisted runs,
-  guests and rivals behind the chart page's switches), its stages linked to their chart pages, its run counts,
+- `/courses/:courseFp` — a course's ranking (each player's best EX score, lamp, BP and trophy; guests and
+  rivals behind the chart page's switches, and the assisted one shows only bests kept before assisted runs went unranked), its stages linked to their chart pages, its run counts,
   lamp spread and details (kind, constraints). A course no player with an account has run stays out of search engines.
 - `/course-scores/:id` — a course run under every ruleset (stages reached, trophy), broken down stage by
   stage under the display ruleset (judgments, BP, the gauge each stage handed on, the stages never reached), with its
@@ -522,7 +531,7 @@ Only the score owner can upload a card. Empty data, data over 512 KiB and unsupp
 
 Cards show title, artist, level, lamp, score, judgments, rank, ruleset, player and date. Available chart documents provide a dense chart excerpt; unsupported excerpts use decorative notes. Important content stays 24 px from edges, outside 48 px corner squares and the lower-left label area. `src/pages/share-card-safe-area.ts` and its tests define the layout.
 
-Client-generated images are not used for score verification. Course runs also have browser-generated cards (`client/course-card.ts`), uploaded through `PUT /api/v0/course-scores/{id}/card` and served at `/course-scores/{id}/card`. The right panel lists stage titles, score rates and clear/fail/unreached states instead of a playfield, with an overflow count after five rows. The heading shows course kind, stages reached and trophy.
+Client-generated images are not used for score verification. Course runs also have browser-generated cards (`client/course-card.ts`), uploaded through `PUT /api/v0/course-scores/{id}/card` and served at `/course-scores/{id}/card`. The right panel lists stage titles, score rates and clear/fail/unreached states instead of a playfield. It has five rows: a course with more stages shows four, and the fifth row says how many more there are. The heading shows course kind, stages reached and trophy.
 
 ## 12. Moderation
 

@@ -58,7 +58,7 @@ Passing `--no-tui` also disables the TUI path; in that mode the effective play m
 ## Entry flow
 
 When the input path is a single chart, the CLI parses that chart, prepares the loading screen, runs gameplay, and then shows a result screen.
-The result screen accepts replay for single-chart mode.
+The result screen can replay the chart (`r`), as in directory mode.
 
 When the input path is a directory, the CLI recursively discovers `.bms`, `.bme`, `.bml`, `.pms`, KaleidBeat `.bmc` and `.bmd`, `.bmson`, `.n2s` (Nanasi Groove 2), and LRX `.lrs` files.
 It builds a Music Select list, then moves through a small state machine:
@@ -73,9 +73,9 @@ stateDiagram-v2
   [*] --> select
   select --> play: chart picked
   select --> exit: Esc / Ctrl+C
-  play --> result: play ends
+  play --> result: play ends / Esc
   play --> play: restart
-  play --> select: Esc
+  play --> select: Esc while loading
   play --> exit: Ctrl+C
   result --> play: replay (r)
   result --> select: Enter / Esc
@@ -83,7 +83,7 @@ stateDiagram-v2
   exit --> [*]
 ```
 
-`Esc` from gameplay returns to Music Select in directory mode.
+`Esc` during gameplay ends the play and shows its result; `Esc` on the loading screen returns to Music Select.
 `Ctrl+C` exits with code `130`.
 Restart creates a fresh playback run and redraws control-flow random branches.
 
@@ -192,9 +192,10 @@ Use `--log-file <path>` to write them elsewhere.
 The terminal player does not load LR2 or beatoraja skin files.
 It renders its own TUI and uses shared engine semantics for notes, scoring, gauge, input, timing, BGA cues, and result summaries.
 
-The compat ruleset and the gauge are selectable: `--ruleset <lr2|beatoraja|dx>` (default `lr2`) and
-`--gauge <GROOVE|EASY|HARD|DEATH>` (default `GROOVE`). See [judgment and gauges](./player-judgment.md) for what each ruleset
-governs. A survival gauge that empties ends the play there; `--no-end-on-failure` keeps judging to the end
+The compat ruleset and the gauge are selectable: `--ruleset <lr2|beatoraja|dx|plugout>` (default `lr2`) and
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>` (default `GROOVE`). `--gauge <source>:<NAME>` picks a gauge of another
+source, whatever ruleset judges (`lr2:HARD`, `beatoraja:EX-HARD`). See [judgment and gauges](./player-judgment.md) for what each
+ruleset governs. A survival gauge that empties ends the play there; `--no-end-on-failure` keeps judging to the end
 (`PlayerOptions.endOnFailure: false`), for practice.
 
 `--opening-measure <lr2|off>` (default `lr2`) decides whether a chart with a note at its very start plays one measure later

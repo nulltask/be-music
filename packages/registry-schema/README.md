@@ -2,7 +2,7 @@
 
 # @be-music/registry-schema
 
-The document rules of the Be-Music Registry, shared by the Registry Worker, the scan Container and the player: the BMS Release Manifest and BMS Library Catalog types, their validator and JSON Schemas, the manifestDigest, and a UUID v7 generator. See the [Registry specification](../../docs/registry-spec.md) §3.6 and §4, and [ADR 0046](../../docs/adr/0046-registry-schema-package.md). The package is runtime-neutral.
+The document rules of the Be-Music Registry, shared by the Registry Worker and the player: the BMS Release Manifest and BMS Library Catalog types, their validator and JSON Schemas, the manifestDigest, and a UUID v7 generator. See the [Registry specification](../../docs/registry-spec.md) §3.6 and §4, and [ADR 0046](../../docs/adr/0046-registry-schema-package.md). The package is runtime-neutral.
 
 ## Reading a manifest
 

@@ -8,7 +8,7 @@ The Registry's pages once had a Follow button, and Be-Music Play an "Add to libr
 
 ## Decision
 
-- A subscription has one meaning: its target's charts are in the player's library, now and as it publishes more.
+- A subscription has one meaning: its target's charts are in the player's library, now and as it publishes more. (Since then, Be-Music Play can also keep a subscription only in its source folder, outside Library and Level. The Registry still shows it as in the library.)
 - The Registry and Be-Music Play call it "Add to library" and "Remove from library" (「ライブラリに追加」「ライブラリから外す」) and do not use "Follow".
 - There is no subscription that only tracks activity. If one is needed, it gets its own specification.
 

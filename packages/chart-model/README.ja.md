@@ -10,7 +10,7 @@ beat 解決、イベント順序、ロングノート解決、タイミング、
 
 ## レーンモード自動判定
 
-`resolveChartPlayVariant` は使用チャンネルから次のモードを自動判定します。
+`resolveChartPlayVariant` は、譜面の宣言、なければ使用チャンネルから、次のいずれかのモードに決めます。
 
 - `5 KEY SP`
 - `5 KEY DP`
@@ -19,20 +19,23 @@ beat 解決、イベント順序、ロングノート解決、タイミング、
 - `9 KEY`
 - `24 KEY SP`
 - `48 KEY DP`
+- `N KEY GENERIC`（1〜70 鍵）
 
-拡張子で判定に関わるのは `.pms` だけです。`.pms` のファイルはレーンの規則より先に `9 KEY` になります。`.bms`、`.bme`、`.bml` は使っているレーンで決まるので、6 / 7 鍵の列がない `.bme` の譜面は `5 KEY` です。
+譜面が宣言したモードは、レーンの規則より先に決まります。KaleidBeat 譜面の 4 / 6 / 8 KEY（`bms.keyMode`）、bmson の `mode_hint` の `generic-Nkeys`、同じく `keyboard-24k` / `keyboard-24k-double`、LRX 譜面の `lanetype` の順に調べます。
+
+拡張子で判定に関わるのは `.pms` と `.n2s` だけです。これらのファイルはレーンの規則より先に `9 KEY` になります。`.bms`、`.bme`、`.bml` は使っているレーンで決まるので、6 / 7 鍵の列がない `.bme` の譜面は `5 KEY` です。
 
 - `11..19` をすべて使う 1P keyboard、または従来 名前を言ってはいけないあのゲーム 2P channel を含まない PMS-STD `22..25` も `9 KEY` として判定します。
-- 拡張レーンチャンネル (`1A..1O` / `2A..2O`、またはホイールの `1P` / `1Q` / `2P` / `2Q`) があれば、他のどのルールよりも優先して `24 KEY SP` / `48 KEY DP` と判定します。bmson の `mode_hint` が `keyboard-24k` / `keyboard-24k-double` の場合も同じです。
+- 拡張レーンチャンネル (`1A..1O` / `2A..2O`、またはホイールの `1P` / `1Q` / `2P` / `2Q`) があれば、ほかのどのレーンの規則よりも優先して `24 KEY SP` / `48 KEY DP` と判定します。
 
 判定規則は次の順に調べ、最初に当てはまったものを採ります。「9 KEY のレーン配置」は次の 3 つの内容規則のいずれかです。`17` があり `21` / `26..29` がない `#PLAYER 3`、2P のレーンがなく `11..19` をすべて使う譜面、`21` / `26..29` なしで `22..25` を使う譜面です。「2P」は `2x` のレーンを 1 つでも使うことを指します。レーンの使用は `1x` / `2x` のレーンと `5x` / `6x` のロングノートで数え、地雷と不可視オブジェクトは数えません。
 
 ```mermaid
 flowchart TD
-  hint{"bmson の keyboard<br/>mode_hint?"} -->|"keyboard-24k(-double)"| kb["24 KEY SP / 48 KEY DP"]
+  hint{"宣言したモード?<br/>keyMode / mode_hint / lanetype"} -->|あり| declared["宣言したモード"]
   hint -->|なし| ext{"拡張レーン<br/>1A..1Q / 2A..2Q?"}
-  ext -->|"あり: 2P ? 48 : 24"| kb
-  ext -->|なし| pms{".pms?"}
+  ext -->|"あり: 2P ? 48 : 24"| kb["24 KEY SP / 48 KEY DP"]
+  ext -->|なし| pms{".pms / .n2s?"}
   pms -->|はい| nine["9 KEY"]
   pms -->|いいえ| sig{"9 KEY の<br/>レーン配置?"}
   sig -->|はい| nine

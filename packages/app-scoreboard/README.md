@@ -36,7 +36,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
   [`openapi.json`](./openapi.json); the test fails when it is out of date, so refresh it with `vp test run -u` after
   changing the API.
 
-- `GET /api/v0/library/subscriptions`, `PUT`/`DELETE /api/v0/library/subscriptions/:type/:id` and `GET /api/v0/library/contains?type=&id=`: the signed-in Account's Be-Music Registry subscriptions and why a target is in its library, forwarded to the Registry's `RegistryLibrary` entrypoint through the `REGISTRY` service binding. Signed out they answer 401, a guest 403, and 503 without the binding.
+- `GET /api/v0/library/subscriptions`, `GET`/`PUT`/`DELETE /api/v0/library/subscriptions/:type/:id` and `GET /api/v0/library/contains?type=&id=`: the signed-in Account's Be-Music Registry subscriptions and why a target is in its library, forwarded to the Registry's `RegistryLibrary` entrypoint through the `REGISTRY` service binding. Signed out they answer 401, a guest 403, and 503 without the binding.
 - The `ScoreboardCharts` entrypoint answers the Registry, over its `SCOREBOARD` service binding, with the chart fingerprints the file-hash aliases know, so a Registry Course over charts the Registry does not host shares these rankings. It also answers a listed chart's chartset and LR2 play counts, for the Registry's track and draft pages.
 - Chart and course pages list where the Registry publishes the chart or the Course, and the hourly Cron Trigger follows the Registry's published difficulty tables, all through the `REGISTRY` binding ([ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.md)).
 
@@ -51,7 +51,7 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 
 Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
 
-The Worker checks submissions in this order (`src/api/v0.ts` and `src/scores/submit.ts`). For the full sequence, including the client, see [docs/scoreboard.md section 5.2](../../docs/scoreboard.md#52-sequence).
+The Worker checks submissions in this order (`src/api/v0.ts` and `src/scores/submit.ts`). [docs/scoreboard.md](../../docs/scoreboard.md) gives the rules behind each step in sections 5 and 6.
 
 ```mermaid
 flowchart TD
@@ -79,7 +79,7 @@ pnpm --filter @be-music/app-scoreboard exec cf build
 ```
 
 The resources already exist in the Be-Music account (D1 and R2 in APAC, one of each per environment); their D1 ids
-are in `cloudflare.config.ts` and the migrate scripts. For a new environment, create them and record the new id:
+come from `SCOREBOARD_D1_PRODUCTION_ID` and `SCOREBOARD_D1_PREVIEW_ID` (`scripts/cloudflare/env.ts`). For a new environment, create them and set its variable:
 
 ```bash
 pnpm exec cf d1 create --name scoreboard-preview --primary-location-hint apac
@@ -136,7 +136,8 @@ Two environments, like every service (docs/services.md section 2): `main` is pro
 | preview     | `scoreboard-preview` | `scoreboard.preview.be-music.app` | `scoreboard-preview` | `scoreboard-preview` |
 
 The Deploy workflow (`.github/workflows/deploy.yml`) runs on every push to `main` or `devel`. It applies the migrations
-to the environment's D1, then deploys this Worker before the others, since they bind it:
+to the environment's D1, then deploys the Dashboard, the Registry, this Worker and the Player in that order: this
+Worker signs in through the Dashboard's Accounts and binds the Registry, and the Player binds this Worker.
 
 ```mermaid
 flowchart TD
