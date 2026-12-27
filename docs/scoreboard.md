@@ -458,6 +458,8 @@ The Scoreboard Worker's Hono routes read D1 directly and render Lit templates th
 - `/players/:handle/tables/:tableId` — the player's progress through one difficulty table: per level, a bar of the
   clear lamps of their unassisted bests under each of the three rulesets side by side, whatever the display ruleset.
   `?level=` lists that level's charts with the three lamps. The profile links to every table that has been read.
+- Every address under `/players/:handle` redirects from a handle the player has since changed to the current one
+  (`src/pages/former-handle.ts`). A player may take the old handle back, so browsers check the redirect every time.
 - `/events` — the signed-in player's events (owned or joined) and the form that creates one; `/events/:id` — an event's period, ruleset and charts, the button that joins or leaves, and its ranking with each player's total and per-chart EX scores linked to the plays. Both stay out of search engines.
 - `/rivals` — the signed-in player's rivals, numbered in their order with buttons that move each one up or down, the
   players who have them as a rival (mutual ones marked, with buttons that add one back or block one), the switch that
