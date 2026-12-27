@@ -11,7 +11,6 @@ const LAYOUT = {
   scrollMapper: undefined,
   timelineBeats: undefined,
   beatToSeconds: undefined,
-  reversal: undefined,
   markers: { group: [0, 4, 8, 12], time: [], bpm: [2], stop: [] },
   autoPlay: false,
 } as const;

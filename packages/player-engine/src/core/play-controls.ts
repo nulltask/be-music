@@ -140,7 +140,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
           if (
             resolveChartOptionsAt(
               session.chartOptions,
-              Math.round(Math.min(commandSeconds(), session.resolvedChart.reversal?.seconds ?? Infinity) * 1_000_000),
+              Math.round(Math.min(commandSeconds(), session.chartInPlay.freezeSeconds) * 1_000_000),
             ).hiSpeed !== undefined
           )
             return;

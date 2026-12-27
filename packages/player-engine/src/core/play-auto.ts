@@ -1,4 +1,3 @@
-import { conditionalClock } from './conditional-play.ts';
 import { collectZoneInnerNotes } from './judged-zones.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { resolveAltModifierLabel } from '../utils.ts';
@@ -86,8 +85,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     // LR2 negative-BPM reversal (#134): AUTO play freezes there like manual play — no judging and no audio past it
     // (the realtime streams are cut in `collectRealtimeAudioTriggers`), and a mirrored display clock.
     get reversalSeconds() {
-      const active = conditionalClock(session.conditional)?.reversal;
-      return (active ? active.point : session.resolvedChart.reversal)?.seconds;
+      return session.chartInPlay.reversal?.seconds;
     },
     ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
   };

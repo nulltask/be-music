@@ -410,7 +410,6 @@ export class BeatorajaPlayView implements PlayView {
         beatAtSeconds: play.resolvedPlayChart?.timing
           ? createBeatAtSecondsResolverFromTimingResolver(play.resolvedPlayChart.timing, play.chartStartSeconds)
           : undefined,
-        reversal: play.resolvedPlayChart?.reversal,
         // One-second time ticks when the skin authors `time[]` markers.
         markers: {
           ...computeBeatorajaChartMarkers(chart, {

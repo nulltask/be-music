@@ -33,7 +33,6 @@ export interface ConditionalPlayBlock {
  * a two-player play each player has their own: they take their branches by their own values.
  */
 export interface ConditionalPlay {
-  reversal?: { readonly point: ResolvedChart['reversal']; readonly deadline?: number };
   scrollModifierChanged?: boolean;
   revision?: number;
   rebuildTiming?: (block?: number) => void;
@@ -50,15 +49,8 @@ export interface ConditionalPlay {
   heardEarly?: Set<string>;
   /** Called after each choice, before the judge goes on: the volume changes held back at the block apply. */
   onBranchTaken?: () => void;
-  /**
-   * The `#EXRANKxx` changes of the branches in play, in time order on their clock; unset on a chart without any. A
-   * block yet to pick counts as its `#DEFAULT` branch.
-   */
-  judgeRankChanges?: () => ReadonlyArray<{ readonly seconds: number; readonly exRankValue: number }>;
   /** The end of a PRACTICE range on the clock of the branches taken. */
   endSeconds?: number;
-  /** The second the text of the branches taken holds a play open until; unset before any branch is taken. */
-  textEndSeconds?: number;
   /**
    * Where the play ends by the branches taken so far (`conditional-end.ts`). A host that waits for its last sound
    * (`hostWaitsForSounds`) also waits for the blocks that can still bring one in.
@@ -198,7 +190,6 @@ export function resetConditionalPlay(conditional: ConditionalPlay, notes: Condit
   conditional.judgedTails?.clear();
   conditional.movedAtSeconds?.clear();
   conditional.heardEarly?.clear();
-  delete conditional.textEndSeconds;
   retimeConditionalNotes(conditional, notes);
   const reset = (note: TimedPlayableNote | TimedLandmineNote, judges: boolean): void => {
     if (note.event.conditional === undefined) return;
@@ -356,13 +347,15 @@ export function isFromBlockOn(note: { readonly seconds: number }, seconds: numbe
 
 /**
  * Evaluates the blocks whose evaluation the judge has reached at `nowSec`, from `cursor` on, and switches their notes.
- * Returns the new cursor. `values` reads the judge's values at this point.
+ * Returns the new cursor. `values` reads the judge's values at this point. A block past `readReversalSeconds()`, the
+ * second the branches in play reverse the chart at, is never reached.
  */
 export function advanceConditionalPlay(
   conditional: ConditionalPlay,
   notes: ConditionalPlayNotes,
   cursor: number,
   nowSec: number,
+  readReversalSeconds: () => number | undefined,
   values: () => ConditionalPlayState,
 ): number {
   const { blocks, selections, clock } = conditional;
@@ -376,8 +369,7 @@ export function advanceConditionalPlay(
       continue;
     }
     const { seconds } = evaluates ? blocks[next]! : clock!.play.blocks[next]!;
-    const reversal = conditionalClock(conditional).reversal?.point;
-    if (reversal && seconds > reversal.seconds) return blocks.length;
+    if (seconds > (readReversalSeconds() ?? Infinity)) return blocks.length;
     if (toJudgeUs(nowSec) < toJudgeUs(seconds)) break;
     // A 2P player who failed looks whether the 1P one has by now, too.
     if (clockAhead || conditional.isClosed?.() === true) clock?.reach(seconds);

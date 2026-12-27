@@ -3,7 +3,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import type { RulesetConfig } from '../ruleset/index.ts';
 import { createReplayRecorder, type ReplayRecorder, type ReplayRecorderPlaySettings } from '../replay/recorder.ts';
 import type { resolveAutoScratchSides } from './auto-scratch.ts';
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import type { SessionPlaybackChart } from './chart-in-play.ts';
 import type { PlayerOptions } from './engine-types.ts';
 import type { SessionChart } from './play-session-chart.ts';
 import type { SessionRuleset } from './play-session-ruleset.ts';
@@ -36,7 +36,7 @@ export interface SessionReplayInput {
 export interface ReplayPlayFacts {
   readonly options: PlayerOptions;
   readonly mode: 'auto' | 'manual';
-  readonly playbackChart: PreparedPlaybackChartData;
+  readonly playbackChart: SessionPlaybackChart;
   readonly playerChartPlayOptions: PlayerChartPlayOptions | undefined;
   readonly ruleset: Pick<RulesetConfig, 'rulesetId'>;
   readonly autoScratch: boolean;
@@ -53,7 +53,7 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
   const { options, chart } = input;
   if (!options.onReplayRecorded || options.practice !== undefined) return undefined;
   const { ruleset, endOnFailure, selectedGauge } = input.ruleset;
-  const { playbackChart } = chart;
+  const { playbackChart, chartInPlay } = chart;
   const { chartSHA256, chartMD5, recorder, sourceChart, chartPath, includeDeviceNames, ...hostPlaySettings } =
     options.recordReplay ?? {};
   return createReplayRecorder({
@@ -71,9 +71,13 @@ export function createSessionReplayRecorder(input: SessionReplayInput): ReplayRe
     laneModeExtension: options.laneModeExtension,
     // The chart the engine was handed is the source when it resolved the control flow itself.
     sourceChart: sourceChart ?? input.json,
-    dynamicJudgeRankChanges: chart.judgeRankChanges,
+    get dynamicJudgeRankChanges() {
+      return chartInPlay.judgeRankChanges;
+    },
     ...(options.stageRanks !== undefined ? { stageRanks: options.stageRanks } : {}),
-    reversalSeconds: playbackChart.resolvedChart.reversal?.seconds,
+    get reversalSeconds() {
+      return chartInPlay.reversal?.seconds;
+    },
     ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
     ...(chart.conditional2P !== undefined ? { conditional2P: chart.conditional2P } : {}),
     play: replayPlaySettings(

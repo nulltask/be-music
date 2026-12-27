@@ -57,6 +57,9 @@ function summary(overrides: Partial<JudgeCoreSummary> = {}): JudgeCoreSummary {
   };
 }
 
+/** The chart of these blocks runs to its end. */
+const noReversal = (): undefined => undefined;
+
 describe('conditional play', () => {
   test('a note is dormant in a branch other than its block default', () => {
     const blocks = play().blocks;
@@ -108,8 +111,8 @@ describe('conditional play', () => {
     expect(alternative.conditionalHidden).toBe(true);
     expect(defaultNote.conditionalHidden).toBeUndefined();
 
-    expect(advanceConditionalPlay(conditional, notes, 0, 1.999999, () => values(1))).toBe(0);
-    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1))).toBe(1);
+    expect(advanceConditionalPlay(conditional, notes, 0, 1.999999, noReversal, () => values(1))).toBe(0);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, noReversal, () => values(1))).toBe(1);
     expect(conditional.selections).toEqual([0]);
     // The branch's note is left to judge, the default's no longer; the others stand.
     expect(notes.scorableNotes.map((target) => target.judged === true)).toEqual([true, false, false, true, false]);
@@ -149,7 +152,7 @@ describe('conditional play', () => {
       invisibleNotes: [],
     };
     startConditionalPlay(conditional, notes);
-    expect(advanceConditionalPlay(conditional, notes, 0, 2, () => values(1))).toBe(3);
+    expect(advanceConditionalPlay(conditional, notes, 0, 2, noReversal, () => values(1))).toBe(3);
     expect(conditional.selections).toEqual([0, 2, 2, undefined]);
     expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 2, 2, 5]);
     expect([1, 2, 3].map((index) => closingConditionalBlock(conditional, index))).toEqual([0, 0, undefined]);
@@ -162,7 +165,7 @@ describe('conditional play', () => {
     ]);
     expect(passed.conditionalHidden).toBeUndefined();
 
-    expect(advanceConditionalPlay(conditional, notes, 3, 5, () => values(1))).toBe(4);
+    expect(advanceConditionalPlay(conditional, notes, 3, 5, noReversal, () => values(1))).toBe(4);
     expect(conditional.selections).toEqual([0, 2, 2, 0]);
     resetConditionalPlay(conditional, notes);
     expect(conditional.blocks.map((block) => block.seconds)).toEqual([2, 4, 6, 5]);
@@ -172,10 +175,10 @@ describe('conditional play', () => {
   test('a replay takes its recorded branch, and a condition that holds nowhere leaves the default', () => {
     const notes: ConditionalPlayNotes = { scorableNotes: [], landmineNotes: [], invisibleNotes: [] };
     const forced = play({ forcedSelections: [0] });
-    advanceConditionalPlay(forced, notes, 0, 2, () => values(0));
+    advanceConditionalPlay(forced, notes, 0, 2, noReversal, () => values(0));
     expect(forced.selections).toEqual([0]);
     const evaluated = play();
-    advanceConditionalPlay(evaluated, notes, 0, 2, () => values(0));
+    advanceConditionalPlay(evaluated, notes, 0, 2, noReversal, () => values(0));
     expect(evaluated.selections).toEqual([1]);
   });
 

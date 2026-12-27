@@ -1,4 +1,7 @@
+import { resolveChart } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
+import { resolvePlayChart } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
@@ -181,4 +184,31 @@ test('sets the BGA overflow the chart declares once the BGA has loaded', async (
   } as unknown as PlayMediaContext;
   await prepareBGA(ctx);
   expect(ctx.bgaOverflow).toEqual({ up: true, baseWidth: 256, baseHeight: 256 });
+});
+
+test('a `#CONDITIONAL` play loads the key-bound BGA of every branch', async () => {
+  const lines = [
+    '#BMP01 a.bmp',
+    '#SWBGA01 100:400:11:0:255,255,255,255 01',
+    '#SWBGA02 100:400:11:0:255,255,255,255 01',
+  ];
+  const block = ['#CONDITIONAL 1', '#WHEN COMBO>=9', '#001A5:01', '#DEFAULT', '#001A5:02', '#ENDCONDITIONAL'];
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS([...lines, '#00211:01', ...block].join('\n')), {
+    conditionalBranches: true,
+  });
+  const media = {
+    ...context({}),
+    source: { files: new Map() },
+    hasBGA: true,
+    bgaTextures: new Map(),
+    bgaLayerTextures: new Map(),
+    bgaVideos: new Map(),
+    resolvedChart: chart,
+    conditionalChart,
+    preparedChart: { resolvedChart: resolveChart(chart) },
+    preparePixiUpload: async () => undefined,
+  };
+  await prepareBGA(media as unknown as PlayMediaContext);
+  const loaded = vi.mocked(loadPlayBGA).mock.lastCall![0].keyBoundBGACues!;
+  expect(loaded.map((cue) => cue.definitionId)).toEqual(['01', '02']);
 });
