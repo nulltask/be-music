@@ -41,6 +41,7 @@ import {
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import { chartShapeFor, resolveBeatorajaSkinVariant } from '../../chart-shape.ts';
+import { Latest } from '../../latest.ts';
 import { playSkinTypeForVariant } from '../../player-utils.ts';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
 
@@ -80,6 +81,9 @@ export interface BeatorajaPlayEntry {
 /** The beatoraja theme loaded, and its entries loaded as the kits the beatoraja screens are drawn with. */
 export class BeatorajaThemeService {
   private pendingTheme: BeatorajaThemeBundle | undefined;
+  /** The options applied to the play on the stage and to the select screen: each shows those picked last. */
+  private readonly playSkinChanges = new Latest();
+  private readonly selectSkinChanges = new Latest();
   public hasPendingTheme(): boolean {
     return this.pendingTheme !== undefined;
   }
@@ -359,6 +363,7 @@ export class BeatorajaThemeService {
     if (bundle === undefined || view === undefined || view.identity.family !== 'beatoraja' || active === undefined) {
       return;
     }
+    const request = this.playSkinChanges.begin();
     const load = await loadBeatorajaSceneKit({
       files: bundle.files,
       entryPath,
@@ -366,7 +371,8 @@ export class BeatorajaThemeService {
       skinConfig: config,
       reloadTextures: true,
     });
-    if (!load.ok || this.gameplayView() !== view) return;
+    // The play may have ended, or draw with another family, by now.
+    if (!load.ok || !request.current || this.gameplayView() !== view || view.identity.family !== 'beatoraja') return;
     view.updateKit({ family: 'beatoraja', kit: { ...load.kit, skinConfig: config } });
     this.activeBeatorajaPlay = { entryPath, header: load.header, variant: active.variant };
     this.refreshBeatorajaPlaySkinOptions();
@@ -440,6 +446,7 @@ export class BeatorajaThemeService {
   public async applyBeatorajaSelectSkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void> {
     const bundle = this.beatorajaTheme;
     if (!bundle || this.selectView()?.identity.family !== 'beatoraja') return;
+    const request = this.selectSkinChanges.begin();
     // Load the SPECIFIC entry — different from the discovery's "best" pick when the user picked an alternate skin from
     // the Options dialog's skin-picker dropdown.
     const load = await loadBeatorajaSceneKit({
@@ -449,7 +456,7 @@ export class BeatorajaThemeService {
       skinConfig: config,
       reloadTextures: true,
     });
-    if (!load.ok || this.beatorajaTheme !== bundle) return;
+    if (!load.ok || !request.current || this.beatorajaTheme !== bundle) return;
     const kit: BeatorajaKit = { family: 'beatoraja', kit: load.kit };
     this.beatorajaSelectKit = { bundle, entryPath, kit, header: load.header };
     const select = this.selectView();

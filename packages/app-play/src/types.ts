@@ -8,11 +8,18 @@ import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
 import type { PlayTempoSettings } from './play-tempo-settings.ts';
+import type { SceneNavigation, SceneRouter } from './app/scene-router.ts';
 import type { ReplayAutoSaveRule } from './services/replay-slots.ts';
 import type { ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 
 /** Every screen the player shows, each made by its `create*Scene`. */
 export type PlayerScene = SelectScene | DecideScene | PlayScene | ResultScene;
+
+/** What the player asked for, from the moment it was asked: the only way a screen reaches the stage. */
+export type PlayerNavigation = SceneNavigation<PlayerScene, PlayScene, SelectScene>;
+
+/** The player's scene router. */
+export type PlayerRouter = SceneRouter<PlayerScene, PlayScene, SelectScene>;
 
 /**
  * DOM handles passed into the `PlayApp` constructor. The lookups happen once at boot in `main.ts`; the app

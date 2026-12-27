@@ -467,13 +467,13 @@ export function playAgainOverrides<L>(play: { autoPlay: boolean; replay?: L | un
  * play started is this chart's; a course stage or a course result offers no retry, as LR2 and beatoraja disable quick
  * retry there.
  */
-export function resolveResultRetry<T>(options: {
+export function resolveResultRetry<T, R>(options: {
   /** Whether the result offers quick retry at all (`resolveResultPresentation`). */
   quickRetry: boolean;
-  nonstopRetry?: () => void;
+  nonstopRetry?: R;
   chartId: string;
   lastPlay?: { chartId: string; play: T };
-}): { kind: 'nonstop'; retry: () => void } | { kind: 'replay'; play: T } | undefined {
+}): { kind: 'nonstop'; retry: R } | { kind: 'replay'; play: T } | undefined {
   if (options.nonstopRetry !== undefined) return { kind: 'nonstop', retry: options.nonstopRetry };
   if (!options.quickRetry || options.lastPlay?.chartId !== options.chartId) return undefined;
   return { kind: 'replay', play: options.lastPlay.play };

@@ -12,7 +12,6 @@ import {
   createResultScene,
   type PlayScene,
   type ResultSceneKit,
-  type SelectScene,
   type ControlSettings,
 } from '@be-music/player-browser/host';
 import {
@@ -63,9 +62,9 @@ import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
 import type { BuiltInThemeService } from '../../services/themes/built-in.ts';
 import type { LR2ThemeService } from '../../services/themes/lr2.ts';
 import { resultFromCourseLog, resultFromData, type TestHookRecorder } from '../../test-hook.ts';
-import type { PlayerScene } from '../../types.ts';
+import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
-import type { PlayDispose, SceneRouter } from '../scene-router.ts';
+import type { PlayDispose } from '../scene-router.ts';
 import type { CourseRoute } from './course.ts';
 import type { LastPlay } from './play.ts';
 
@@ -77,8 +76,8 @@ export interface ResultRouteDeps {
   readonly controls: () => ControlSettings;
   /** The player's settings a skin's own controls show and change. */
   readonly sceneSettings: Pick<SceneSettings, 'volumes'>;
-  /** The scene router: the result takes the stage from the play, and leaves it before the next stage or a retry. */
-  readonly router: Pick<SceneRouter<PlayerScene, PlayScene, SelectScene>, 'show' | 'leave' | 'play'>;
+  /** The scene router: the play the result takes the stage from, and the navigation of where the result leads. */
+  readonly router: Pick<PlayerRouter, 'begin' | 'play'>;
   /** The library: the chart's asset source. */
   readonly library: Pick<LibraryService, 'collection'>;
   /**
@@ -124,9 +123,11 @@ export interface ResultRouteDeps {
   readonly nameResultJingle: (bytes: Uint8Array | undefined) => string | undefined;
   /** Shows a status about the result, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
-  readonly showSelect: () => Promise<void>;
+  /** Where the result leads when no course goes on: the next chart of beatoraja's F10, or the select screen. */
+  readonly goOn: (navigation: PlayerNavigation) => Promise<void>;
   /** Plays a chart again (R on the result). */
   readonly playChart: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: {
       autoPlay: boolean;
@@ -174,7 +175,7 @@ export class ResultRoute {
   private readonly lastPlay: ResultRouteDeps['lastPlay'];
   private readonly nameResultJingle: ResultRouteDeps['nameResultJingle'];
   private readonly setPlayStatus: ResultRouteDeps['setPlayStatus'];
-  private readonly showSelect: ResultRouteDeps['showSelect'];
+  private readonly goOn: ResultRouteDeps['goOn'];
   private readonly playChart: ResultRouteDeps['playChart'];
   private readonly unlockReplayOptions: ResultRouteDeps['unlockReplayOptions'];
   private readonly replaySlots: ResultRouteDeps['replaySlots'];
@@ -202,7 +203,7 @@ export class ResultRoute {
     this.lastPlay = deps.lastPlay;
     this.nameResultJingle = deps.nameResultJingle;
     this.setPlayStatus = deps.setPlayStatus;
-    this.showSelect = deps.showSelect;
+    this.goOn = deps.goOn;
     this.playChart = deps.playChart;
     this.unlockReplayOptions = deps.unlockReplayOptions;
   }
@@ -214,12 +215,13 @@ export class ResultRoute {
 
   /**
    * Takes the screen showing off the stage and disposes it (a result screen), then runs `next` (the next stage, a
-   * retry) unless a newer navigation has begun meanwhile. `next` may take a while to show anything, and a live screen
-   * would keep taking its keys and clicks meanwhile, starting it over. The result screen asks for it, so it carries
-   * the run on.
+   * retry) in the same navigation, unless a newer one has begun meanwhile. `next` may take a while to show anything,
+   * and a live screen would keep taking its keys and clicks meanwhile, starting it over. The result screen asks for it,
+   * so it carries the run on.
    */
-  private async leaveThen(next: () => unknown): Promise<void> {
-    if (await this.router.leave({ continuesRun: true })) next();
+  private async leaveThen(next: (navigation: PlayerNavigation) => unknown): Promise<void> {
+    const navigation = this.router.begin({ continuesRun: true });
+    if (await navigation.leave()) next(navigation);
   }
 
   /** Keeps a finished manual replay and updates slots when the play is eligible for a record. */
@@ -281,8 +283,11 @@ export class ResultRoute {
    * The result of a single play, a replay or a course stage, on the family the result screen takes, whichever family
    * drew the play: each screen of a theme takes its own skin, as in beatoraja and LR2. A beatoraja theme without a
    * result skin shows the built-in result, as beatoraja falls back to its default skin (`SkinLoader.load`).
+   *
+   * What the play did is kept, saved and sent either way; the screen shows only while `navigation` is the newest.
    */
   public async showPlayResult(
+    navigation: PlayerNavigation,
     data: PlayResult,
     options: {
       courseStage: boolean;
@@ -291,12 +296,12 @@ export class ResultRoute {
     },
   ): Promise<void> {
     if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') !== 'beatoraja') {
-      await this.showResult(data, options.played !== undefined ? { playChart: options.played.chart } : {});
+      await this.showResult(navigation, data, options.played !== undefined ? { playChart: options.played.chart } : {});
       return;
     }
     if (options.played !== undefined)
       this.lastBeatorajaChart = { resolved: options.played, chartPath: data.chart.chartPath };
-    await this.showBeatorajaPlayResult(data, options.courseStage);
+    await this.showBeatorajaPlayResult(navigation, data, options.courseStage);
   }
 
   /**
@@ -304,7 +309,11 @@ export class ResultRoute {
    * its record, saves its replay and goes to the Scoreboard. When the skin does not load, a course goes straight on and
    * a single play goes back to select.
    */
-  public async showBeatorajaPlayResult(data: PlayResult, courseStage: boolean): Promise<void> {
+  public async showBeatorajaPlayResult(
+    navigation: PlayerNavigation,
+    data: PlayResult,
+    courseStage: boolean,
+  ): Promise<void> {
     this.testHook?.recordReplay(data.replay);
     // Before the play is recorded: the result compares the play with the record it was played against.
     const chartFacts = this.chartFacts?.(data.chart);
@@ -327,14 +336,14 @@ export class ResultRoute {
           : chartCopiesItself(data.chart)
             ? undefined
             : this.records.peekPlayRecord(data.chart, data.judgeRuleset);
-      const mounted = await this.showBeatorajaResult(data, {
+      const mounted = await this.showBeatorajaResult(navigation, data, {
         run: 'stage',
         course: { info: activeCourseInfo(active) },
         ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
         ...(previousBest !== undefined ? { previousBest } : {}),
       });
-      if (!mounted) this.courseRoute.continueCourse();
-      this.unlockReplayOptions();
+      if (!mounted) this.courseRoute.continueCourse(navigation);
+      this.unlockOptions(navigation);
       return;
     }
     this.records.countPlay(data);
@@ -352,18 +361,23 @@ export class ResultRoute {
         ? kept.previous
         : this.records.peekPlayRecord(data.chart, data.judgeRuleset, data.replay ?? this.lastPlay()?.overrides.replay);
     let sent: SentRanking;
-    const mounted = await this.showBeatorajaResult(data, {
+    const mounted = await this.showBeatorajaResult(navigation, data, {
       run: 'single',
       ranking: () => sent?.(),
       replaySlots: this.playReplaySlots(data, kept),
       ...(chartFacts !== undefined ? { chartFacts: factsWithRecord(chartFacts, previousBest) } : {}),
       ...(previousBest !== undefined ? { previousBest } : {}),
     });
-    if (!mounted) await this.showSelect();
+    if (!mounted) await this.goOn(navigation);
     // Auto-save fires even when the theme ships no result skin, so going back to select costs no replay file.
     if (!data.practice) this.replayAutoSave.savePlay(data.replay);
     if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
-    this.unlockReplayOptions();
+    this.unlockOptions(navigation);
+  }
+
+  /** The play is over, and its options with it, unless a newer navigation has started another play meanwhile. */
+  private unlockOptions(navigation: PlayerNavigation): void {
+    if (navigation.current) this.unlockReplayOptions();
   }
 
   /**
@@ -377,11 +391,12 @@ export class ResultRoute {
    * shows, its last samples ringing out.
    */
   public async showBeatorajaResult(
+    navigation: PlayerNavigation,
     data: PlayResult,
     options: {
       run: PlayRunKind;
       course?: { info: CourseView; result?: { log: BeMusicCourseReplay; native: ReplayCourseResult } };
-      nonstopRetry?: () => void;
+      nonstopRetry?: (navigation: PlayerNavigation) => void;
       playChart?: ResolvedPlayChart['chart'];
       /** What the player and the library had on the chart before the play; a run of several charts has none. */
       chartFacts?: SceneChartFacts;
@@ -423,6 +438,7 @@ export class ResultRoute {
       courseResult,
       createBeatorajaResultLoadState(shownPlay),
     );
+    if (!navigation.current) return true;
     if (kit === undefined) return false;
     // R on the result plays the same chart again — only offered when the recorded play start is this chart's, and
     // never in a course (beatoraja disables quick retry there); a NONSTOP run is stitched and played again.
@@ -443,9 +459,9 @@ export class ResultRoute {
     const onContinue = (): void => {
       // The next stage does not show at once, and a live result screen would keep taking its keys meanwhile: it goes
       // first.
-      void this.leaveThen(() => {
-        if (!courseResult && this.courseRoute.continueCourse()) return;
-        void this.showSelect();
+      void this.leaveThen((next) => {
+        if (!courseResult && this.courseRoute.continueCourse(next)) return;
+        void this.goOn(next);
       });
     };
     const onRetry =
@@ -453,10 +469,11 @@ export class ResultRoute {
         ? undefined
         : (asked?: { readonly sameArrangement?: boolean }): void => {
             // Straight back into the chart, the result screen gone first.
-            void this.leaveThen(() => {
-              if (retryTarget.kind === 'nonstop') retryTarget.retry();
+            void this.leaveThen((next) => {
+              if (retryTarget.kind === 'nonstop') retryTarget.retry(next);
               else
                 void this.playChart(
+                  next,
                   retryTarget.play.chart,
                   withSameArrangement(retryTarget.play.overrides, asked?.sameArrangement === true ? result : undefined),
                 );
@@ -480,13 +497,11 @@ export class ResultRoute {
         ...resultSaveReplay(options.replaySlots),
       },
     });
-    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`). The play
-    // or the course asked for its result, so it carries the run on.
-    const shown = await this.router.show(resultScene, {
+    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`).
+    const shown = await navigation.show(resultScene, {
       role: 'result',
       resultRecordingEntranceMs: resultScene.recordingEntranceMs,
       playDispose: disposeKeepingAudioTail,
-      continuesRun: true,
     });
     if (!shown) return true;
     this.setPlayStatus(
@@ -510,12 +525,13 @@ export class ResultRoute {
    * LR2 theme's course-result skin when it has one).
    */
   public async showResult(
+    navigation: PlayerNavigation,
     data: PlayResult,
     mode: {
       course?: CourseView;
       /** The course result's replay and native result (what the test hook reports of it). */
       courseLog?: { log: BeMusicCourseReplay; native: ReplayCourseResult };
-      nonstop?: { info: CourseView; retry: () => void };
+      nonstop?: { info: CourseView; retry: (navigation: PlayerNavigation) => void };
       /** A course run's replay slots ({@link courseReplaySlots}); a single play's are made here. */
       replaySlots?: ResultReplaySlots;
       /** The chart as the play played it, for the graphs of a skin; a course run has no one chart. */
@@ -571,8 +587,9 @@ export class ResultRoute {
       retryTarget?.kind === 'nonstop'
         ? retryTarget.retry
         : retryTarget?.kind === 'replay'
-          ? (asked?: { readonly sameArrangement?: boolean }) =>
+          ? (next: PlayerNavigation, asked?: { readonly sameArrangement?: boolean }) =>
               void this.playChart(
+                next,
                 retryTarget.play.chart,
                 withSameArrangement(retryTarget.play.overrides, asked?.sameArrangement === true ? data : undefined),
               )
@@ -588,17 +605,17 @@ export class ResultRoute {
       if (courseStage && this.activeCourse !== undefined) {
         // The next stage does not show at once, and a live result screen would keep taking its clicks and keys (Enter /
         // Space / Escape) meanwhile, starting it over: it goes first.
-        void this.leaveThen(() => this.courseRoute.continueCourse());
+        void this.leaveThen((next) => this.courseRoute.continueCourse(next));
         return;
       }
-      void this.showSelect();
+      void this.goOn(this.router.begin({ continuesRun: true }));
     };
     const onRetry =
       retry === undefined
         ? undefined
         : (asked?: { readonly sameArrangement?: boolean }): void => {
             // Straight back into the chart, skipping select and decide: the result screen (and its jingle) goes first.
-            void this.leaveThen(() => retry(asked));
+            void this.leaveThen((next) => retry(next, asked));
           };
     if (run === 'single') this.records.countPlay(data);
     // LR2 saves no score from two-player BATTLE: its replay is kept, its record and ranking are not.
@@ -644,13 +661,11 @@ export class ResultRoute {
         ...resultSaveReplay(replaySlots),
       },
     });
-    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`). The play
-    // or the course asked for its result, so it carries the run on.
-    const shown = await this.router.show(resultScene, {
+    // The play exits as the result enters; its audio tail rings on until it is disposed (`preserveAudioTail`).
+    const shown = await navigation.show(resultScene, {
       role: 'result',
       resultRecordingEntranceMs: resultScene.recordingEntranceMs,
       playDispose: disposeKeepingAudioTail,
-      continuesRun: true,
     });
     // A newer navigation that took the stage first keeps its own status; the play is still kept, saved and ranked.
     if (shown) {
@@ -682,7 +697,7 @@ export class ResultRoute {
       this.replayAutoSave.savePlay(data.replay);
       if (recorded) sent = this.scoreboard.maybeSubmit(data.replay, data.chart, data.score.exScore);
     }
-    this.unlockReplayOptions();
+    this.unlockOptions(navigation);
   }
 }
 

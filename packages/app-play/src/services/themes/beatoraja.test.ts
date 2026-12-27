@@ -405,6 +405,51 @@ describe('BeatorajaThemeService skin options', () => {
     expect(options.refreshBeatorajaPlaySkinOptions).toHaveBeenCalledOnce();
   });
 
+  test('options picked in quick succession: the ones picked last stay, whichever load finishes last', async () => {
+    const { service, select, play } = harness();
+    await drop(service, FULL());
+    const early = { offset: 1 } as unknown as BeatorajaSkinConfig;
+    const late = { offset: 2 } as unknown as BeatorajaSkinConfig;
+    const updateSelect = vi.fn();
+    select.current = { identity: { family: 'beatoraja' }, updateKit: updateSelect } as unknown as SelectScene;
+    const updatePlay = vi.fn();
+    play.current = { identity: { family: 'beatoraja' }, updateKit: updatePlay } as unknown as PlayScene;
+    service.activeBeatorajaPlay = { entryPath: PLAY_7.entryPath, header: PLAY_7.header, variant: '7' };
+
+    for (const [apply, updateKit, entryPath] of [
+      [service.applyBeatorajaSelectSkinConfig.bind(service), updateSelect, SELECT.entryPath],
+      [service.applyBeatorajaPlaySkinConfig.bind(service), updatePlay, PLAY_7.entryPath],
+    ] as const) {
+      let finish!: () => void;
+      const slow = new Promise<void>((resolve) => (finish = resolve));
+      loadKit.mockImplementationOnce(async (load) => {
+        await slow;
+        return loaded(load.entryPath, load.skinConfig);
+      });
+      const first = apply(entryPath, early);
+      await apply(entryPath, late);
+      finish();
+      await first;
+      expect(updateKit).toHaveBeenCalledExactlyOnceWith({ family: 'beatoraja', kit: { entryPath, skinConfig: late } });
+    }
+    expect(service.beatorajaSelectKit?.kit).toMatchObject({ kit: { skinConfig: late } });
+  });
+
+  test('options for a play that draws with another family by the time they load are dropped', async () => {
+    const { service, play } = harness();
+    await drop(service, FULL());
+    const updateKit = vi.fn();
+    const identity = { family: 'beatoraja' };
+    play.current = { identity, updateKit } as unknown as PlayScene;
+    service.activeBeatorajaPlay = { entryPath: PLAY_7.entryPath, header: PLAY_7.header, variant: '7' };
+    loadKit.mockImplementationOnce(async (load) => {
+      identity.family = 'lr2';
+      return loaded(load.entryPath, load.skinConfig);
+    });
+    await service.applyBeatorajaPlaySkinConfig(PLAY_7.entryPath, {} as BeatorajaSkinConfig);
+    expect(updateKit).not.toHaveBeenCalled();
+  });
+
   test('the play entry belongs to the play it was set for: another play held, or none, has none', async () => {
     const { service, play } = harness();
     await drop(service, FULL());

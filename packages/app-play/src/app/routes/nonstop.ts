@@ -31,7 +31,7 @@ import type { ResultReplaySlots } from '../../services/replay-slot-service.ts';
 import type { DecideContinuation } from './decide.ts';
 import type { ResultRoute } from './result.ts';
 import type { TestHookRecorder } from '../../test-hook.ts';
-import type { PlayerGUIState } from '../../types.ts';
+import type { PlayerGUIState, PlayerNavigation, PlayerRouter } from '../../types.ts';
 import type { FamilyKits } from '../family-kits.ts';
 
 const gameplay = logger('gameplay');
@@ -69,15 +69,19 @@ export interface NonstopRouteDeps {
   readonly setStatus: (text: string) => void;
   /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
   readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
-  readonly showSelect: () => Promise<void>;
+  /** The scene router: the navigation of a start begun again (Try again, and R on the result). */
+  readonly router: Pick<PlayerRouter, 'begin'>;
+  readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
   /** Shows the decide screen for the stitched song, which leads to `then.start` instead of playing it. */
   readonly showDecide: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean },
     then: DecideContinuation & { readonly course: CourseView },
   ) => Promise<void>;
   /** Plays the stitched chart, with the course's AUTO when it was started with one, or a run's recorded replay. */
   readonly playChart: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { nonstop: NonstopPlay; autoPlay?: boolean; replay?: BeMusicReplay },
   ) => Promise<void>;
@@ -86,9 +90,10 @@ export interface NonstopRouteDeps {
    * stitched play left no course log.
    */
   readonly showResult: (
+    navigation: PlayerNavigation,
     data: PlayResult,
     mode?: {
-      nonstop: { info: CourseView; retry: () => void };
+      nonstop: { info: CourseView; retry: (navigation: PlayerNavigation) => void };
       replaySlots?: ResultReplaySlots;
       playChart?: ResolvedPlayChart['chart'];
     },
@@ -97,11 +102,12 @@ export interface NonstopRouteDeps {
   readonly courseReplaySlots: ResultRoute['courseReplaySlots'];
   /** Shows the run's result on the beatoraja theme's result skin; `false` when the theme has none or it failed to load. */
   readonly showBeatorajaResult: (
+    navigation: PlayerNavigation,
     data: PlayResult,
     options: {
       run: 'nonstop';
       course: { info: CourseView };
-      nonstopRetry: () => void;
+      nonstopRetry: (navigation: PlayerNavigation) => void;
       playChart?: ResolvedPlayChart['chart'];
       replaySlots?: ResultReplaySlots;
       /** The course's best record from before the run. */
@@ -125,6 +131,7 @@ export class NonstopRoute {
   private readonly familyKits: NonstopRouteDeps['familyKits'];
   private readonly replayRecorder: NonstopRouteDeps['replayRecorder'];
   private readonly testHook: NonstopRouteDeps['testHook'];
+  private readonly router: NonstopRouteDeps['router'];
   private readonly setStatus: NonstopRouteDeps['setStatus'];
   private readonly showChartLoadFailure: NonstopRouteDeps['showChartLoadFailure'];
   private readonly showSelect: NonstopRouteDeps['showSelect'];
@@ -146,6 +153,7 @@ export class NonstopRoute {
     this.familyKits = deps.familyKits;
     this.replayRecorder = deps.replayRecorder;
     this.testHook = deps.testHook;
+    this.router = deps.router;
     this.setStatus = deps.setStatus;
     this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showSelect = deps.showSelect;
@@ -165,8 +173,11 @@ export class NonstopRoute {
    *
    * With `replay`, a NONSTOP course replay plays back as LR2 replays a NONSTOP run, as one chart: the course is stitched
    * as the run recorded it (its placement, stitching rules and each stage's draws) and its stitched replay plays.
+   *
+   * `navigation` is the start's: what the player starts while the stages load leaves this course unstarted.
    */
   public async startNonstopCourse(
+    navigation: PlayerNavigation,
     course: LibraryCourse,
     options: { decide?: boolean; replay?: BeMusicCourseReplay } = {},
   ): Promise<void> {
@@ -180,9 +191,9 @@ export class NonstopRoute {
       if (stage.chart === undefined) continue;
       if (this.library.needsRegistryChart(stage.chart)) {
         const failure = await this.library.loadRegistryChart(stage.chart);
-        if (failure === 'cancelled') return;
+        if (failure === 'cancelled' || !navigation.current) return;
         if (failure !== undefined) {
-          this.showChartLoadFailure(failure, () => void this.startNonstopCourse(course, options));
+          this.showChartLoadFailure(failure, () => void this.startNonstopCourse(this.router.begin(), course, options));
           return;
         }
       }
@@ -203,12 +214,14 @@ export class NonstopRoute {
           : { placement: this.guiState.nonstopPlacement }),
       });
     } catch (error) {
+      if (!navigation.current) return;
       // Nothing above this reports an error: the course bar would do nothing.
       gameplay.warn('NONSTOP course stitching failed', error);
       const message = error instanceof Error ? error.message : String(error);
       this.setStatus(playerText().course.nonstopStitch(course.definition.name, message, ''));
       return;
     }
+    if (!navigation.current) return;
     if (!prepared.ok) {
       this.setStatus(describeNonstopPrepareFailure(course.definition.name, prepared));
       return;
@@ -221,27 +234,28 @@ export class NonstopRoute {
         prepared.prepared.source,
       ],
     };
-    const play = () =>
+    const play = (started: PlayerNavigation) =>
       run !== undefined
-        ? this.playChart(prepared.prepared.chart, {
+        ? this.playChart(started, prepared.prepared.chart, {
             nonstop: { course, prepared: prepared.prepared, replay: options.replay! },
             replay: run.replay,
             autoPlay: run.replay.play.mode === 'auto',
           })
-        : this.playChart(prepared.prepared.chart, {
+        : this.playChart(started, prepared.prepared.chart, {
             nonstop: { course, prepared: prepared.prepared },
             ...(this.courses.autoPlay !== undefined ? { autoPlay: this.courses.autoPlay } : {}),
           });
     // The decide screen names the course (the stitched song's title); a quick retry skips it, as LR2's does.
     if (options.decide === true) {
       await this.showDecide(
+        navigation,
         prepared.prepared.chart,
         {},
         { start: play, course: resolveCourseView(course, 0), ...(run !== undefined ? { replay: true } : {}) },
       );
       return;
     }
-    await play();
+    await play(navigation);
   }
 
   /**
@@ -250,6 +264,7 @@ export class NonstopRoute {
    * is the stitched chart as played, for the skin's graphs.
    */
   public async showNonstopCourseResult(
+    navigation: PlayerNavigation,
     nonstop: NonstopPlay,
     replay: BeMusicReplay | undefined,
     fallback?: PlayResult,
@@ -258,16 +273,16 @@ export class NonstopRoute {
     this.testHook?.recordReplay(replay);
     const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     if (nonstop.replay !== undefined && fallback?.practice !== true) {
-      await this.showNonstopReplayResult(nonstop, nonstop.replay, fallback, resolved);
+      await this.showNonstopReplayResult(navigation, nonstop, nonstop.replay, fallback, resolved);
       return;
     }
     this.onRunResult?.(nonstop.course);
     if (fallback?.practice) {
       const info = resolveCourseView(nonstop.course);
-      const retry = (): void => void this.startNonstopCourse(nonstop.course);
+      const retry = (again: PlayerNavigation): void => void this.startNonstopCourse(again, nonstop.course);
       const result: PlayResult = { ...fallback, run: 'nonstop', course: info };
       if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-        const mounted = await this.showBeatorajaResult(result, {
+        const mounted = await this.showBeatorajaResult(navigation, result, {
           run: 'nonstop',
           course: { info },
           nonstopRetry: retry,
@@ -279,11 +294,11 @@ export class NonstopRoute {
           return;
         }
       }
-      await this.showResult(result, { nonstop: { info, retry }, ...playChart });
+      await this.showResult(navigation, result, { nonstop: { info, retry }, ...playChart });
       return;
     }
     if (replay === undefined) {
-      await (fallback !== undefined ? this.showResult(fallback) : this.showSelect());
+      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
       return;
     }
     const courseLog = buildNonstopCourseReplay(nonstop.course.definition, nonstop.prepared.stitched, replay, {
@@ -292,7 +307,7 @@ export class NonstopRoute {
     });
     const native = courseLog.results?.native;
     if (native === undefined) {
-      await (fallback !== undefined ? this.showResult(fallback) : this.showSelect());
+      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
       return;
     }
     const update = resolveCourseBestRecordUpdate(
@@ -318,9 +333,9 @@ export class NonstopRoute {
     // stitches and plays the course again.
     const result = buildCourseResultData(nonstop.course, native, courseLog, fallback);
     const info = resolveCourseView(nonstop.course);
-    const retry = (): void => void this.startNonstopCourse(nonstop.course);
+    const retry = (again: PlayerNavigation): void => void this.startNonstopCourse(again, nonstop.course);
     if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-      const mounted = await this.showBeatorajaResult(result, {
+      const mounted = await this.showBeatorajaResult(navigation, result, {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
@@ -338,7 +353,7 @@ export class NonstopRoute {
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry }, replaySlots, ...playChart });
+    await this.showResult(navigation, result, { nonstop: { info, retry }, replaySlots, ...playChart });
   }
 
   /**
@@ -346,6 +361,7 @@ export class NonstopRoute {
    * its replay flag on. Nothing is kept: no course record, no saved replay, no Scoreboard run. R plays it again.
    */
   private async showNonstopReplayResult(
+    navigation: PlayerNavigation,
     nonstop: NonstopPlay,
     courseLog: BeMusicCourseReplay,
     fallback?: PlayResult,
@@ -354,7 +370,7 @@ export class NonstopRoute {
     const playChart = resolved !== undefined ? { playChart: resolved.chart } : {};
     const native = courseLog.results?.native;
     if (native === undefined) {
-      await (fallback !== undefined ? this.showResult(fallback) : this.showSelect());
+      await (fallback !== undefined ? this.showResult(navigation, fallback) : this.showSelect(navigation));
       return;
     }
     const result: PlayResult = {
@@ -362,9 +378,10 @@ export class NonstopRoute {
       fromReplay: true,
     };
     const info = resolveCourseView(nonstop.course);
-    const retry = (): void => void this.startNonstopCourse(nonstop.course, { replay: courseLog });
+    const retry = (again: PlayerNavigation): void =>
+      void this.startNonstopCourse(again, nonstop.course, { replay: courseLog });
     if (pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'result') === 'beatoraja') {
-      const mounted = await this.showBeatorajaResult(result, {
+      const mounted = await this.showBeatorajaResult(navigation, result, {
         run: 'nonstop',
         course: { info },
         nonstopRetry: retry,
@@ -376,7 +393,7 @@ export class NonstopRoute {
         return;
       }
     }
-    await this.showResult(result, { nonstop: { info, retry }, ...playChart });
+    await this.showResult(navigation, result, { nonstop: { info, retry }, ...playChart });
   }
 
   /** The course's stored record, which a run that kept none (a replay, a practice run) is compared with. */
