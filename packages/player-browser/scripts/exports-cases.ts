@@ -325,7 +325,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       const bus = playerBrowserAPI.buildAudioBus(createFakeAudioContext(), 'split');
       bus.setStageEnabled('master', false);
       bus.setMode('legacy');
-      bus.dispose();
+      void bus.dispose();
     },
   });
   define('player-browser.blendCodeToPixi', {

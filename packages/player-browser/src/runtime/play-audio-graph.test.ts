@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { audioOutputBufferLatencyHint, startContextOnActivation } from './play-audio-graph.ts';
+import { audioOutputBufferLatencyHint, closePlayAudioGraph, startContextOnActivation } from './play-audio-graph.ts';
 
 describe('audioOutputBufferLatencyHint', () => {
   it('asks for an interactive buffer by default and the smallest one with a small buffer', () => {
@@ -72,5 +72,41 @@ describe('startContextOnActivation', () => {
     fake.enter('closed');
     page.dispatchEvent(new Event('click'));
     expect(fake.resume).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('closePlayAudioGraph', () => {
+  it('closes the context at once when the bus has nothing to end', () => {
+    const fake = new FakeContext();
+    const dispose = vi.fn(() => undefined);
+    closePlayAudioGraph({ audioContext: fake.context, audioBus: { dispose } });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(fake.state).toBe('closed');
+  });
+
+  it('closes the context after the bus has ended', async () => {
+    const fake = new FakeContext();
+    fake.enter('running');
+    let end!: () => void;
+    const ended = new Promise<void>((resolve) => {
+      end = resolve;
+    });
+    closePlayAudioGraph({ audioContext: fake.context, audioBus: { dispose: () => ended } });
+    await Promise.resolve();
+    expect(fake.close).not.toHaveBeenCalled();
+    end();
+    await vi.waitFor(() => expect(fake.state).toBe('closed'));
+    expect(fake.resume).not.toHaveBeenCalled();
+  });
+
+  it('lets the context of a paused play render so that the bus can end, and does not wait for ever', async () => {
+    vi.useFakeTimers();
+    const fake = new FakeContext();
+    closePlayAudioGraph({ audioContext: fake.context, audioBus: { dispose: () => new Promise<void>(() => {}) } });
+    expect(fake.resume).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(fake.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fake.close).toHaveBeenCalledTimes(1);
   });
 });

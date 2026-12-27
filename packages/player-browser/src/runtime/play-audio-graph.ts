@@ -73,6 +73,39 @@ export function startContextOnActivation(context: AudioContext, isPaused: () => 
   );
 }
 
+/** How long {@link closePlayAudioGraph} waits for the bus to end before it closes the context anyway. */
+const BUS_END_TIMEOUT_MS = 500;
+
+/**
+ * Closes a play's bus and context, its sources stopped before. The bus ends first: a context closed while the bus's
+ * processors still run keeps them, and they keep it, for as long as the page lives.
+ */
+export function closePlayAudioGraph(graph: {
+  readonly audioContext: AudioContext | undefined;
+  readonly audioBus: Pick<AudioBusHandle, 'dispose'> | undefined;
+}): void {
+  const { audioContext, audioBus } = graph;
+  const ended = audioBus?.dispose();
+  if (audioContext === undefined) return;
+  const close = (): void => {
+    void audioContext.close().catch(() => undefined);
+  };
+  if (ended === undefined) {
+    close();
+    return;
+  }
+  // The processors end as the context renders. A paused play's does not, and with its bus gone it is silent.
+  if (audioContext.state === 'suspended') void audioContext.resume().catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, BUS_END_TIMEOUT_MS);
+  });
+  void Promise.race([ended, timeout]).then(() => {
+    clearTimeout(timer);
+    close();
+  });
+}
+
 /**
  * Builds a play's AudioContext and audio bus, with the chart's `#VOLWAV` master volume applied (only for 0 < n < 200,
  * as beatoraja does; other charts stay at unity), so every sample and the recorder see the post-`#VOLWAV` mix.

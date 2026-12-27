@@ -355,7 +355,11 @@ export interface AudioBusHandle {
    * subsequent audio plays at full level again.
    */
   resetFadeGain(): void;
-  dispose(): void;
+  /**
+   * Disconnects the bus. Where its compressors run in an audio worklet, the promise resolves once their processors have
+   * ended; close the context only then (`closePlayAudioGraph`).
+   */
+  dispose(): Promise<void> | undefined;
 }
 
 export interface BuildAudioBusOptions {
@@ -596,11 +600,10 @@ export function buildAudioBus(
       param.cancelScheduledValues(now);
       param.setValueAtTime(1, now);
     },
-    dispose(): void {
+    dispose(): Promise<void> | undefined {
       disposed = true;
-      if (lowLatencyNodes !== undefined) {
-        for (const node of Object.values(lowLatencyNodes)) disposeLowLatencyCompressorNode(node);
-      }
+      const ended = lowLatencyNodes && Object.values(lowLatencyNodes).map(disposeLowLatencyCompressorNode);
+      lowLatencyNodes = undefined;
       try {
         keyMixer.disconnect();
         bgmMixer.disconnect();
@@ -618,6 +621,7 @@ export function buildAudioBus(
         // `disconnect()` throws when called on an already-disposed node. Swallowing is safe — `dispose()` is idempotent
         // and the only thing the caller cares about is "no future outputs from this bus".
       }
+      return ended && Promise.all(ended).then(() => undefined);
     },
   };
 }

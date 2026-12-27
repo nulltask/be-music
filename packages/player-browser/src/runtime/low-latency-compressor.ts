@@ -38,8 +38,8 @@ class BeMusicLowLatencyCompressor extends AudioWorkletProcessor {
   }
   process(inputs, outputs) {
     const output = outputs[0];
-    if (!output || output.length === 0) return this.alive;
-    this.kernel.process(inputs[0] || [], output, output[0].length);
+    if (output && output.length > 0) this.kernel.process(inputs[0] || [], output, output[0].length);
+    if (!this.alive) this.port.postMessage({ type: 'ended' });
     return this.alive;
   }
 }
@@ -105,8 +105,19 @@ export function setLowLatencyCompressorParams(node: AudioWorkletNode, params: Co
   node.port.postMessage({ type: 'params', params: { ...params } });
 }
 
-/** Lets a node's processor stop: it renders nothing more once disconnected. */
-export function disposeLowLatencyCompressorNode(node: AudioWorkletNode): void {
+/**
+ * Disconnects a node and lets its processor stop, which it does as the context next renders: the promise resolves
+ * then. A context closed earlier keeps the node, and the node the context, for as long as the page lives.
+ */
+export function disposeLowLatencyCompressorNode(node: AudioWorkletNode): Promise<void> {
+  const ended = new Promise<void>((resolve) => {
+    node.port.onmessage = (event: MessageEvent<{ readonly type?: string } | undefined>): void => {
+      if (event.data?.type !== 'ended') return;
+      node.port.onmessage = null;
+      resolve();
+    };
+  });
   node.port.postMessage({ type: 'dispose' });
   node.disconnect();
+  return ended;
 }

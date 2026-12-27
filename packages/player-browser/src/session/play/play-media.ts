@@ -41,7 +41,7 @@ import type { AudioService, PlayAudioHandle } from '../../runtime/audio-service.
 import type { GuideSound } from '@be-music/player-engine';
 import type { SystemSound } from '@be-music/player-scene-model';
 import { createNonstopStageMixer, type NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
-import { createPlayAudioGraph } from '../../runtime/play-audio-graph.ts';
+import { closePlayAudioGraph, createPlayAudioGraph } from '../../runtime/play-audio-graph.ts';
 import { chartToElapsedSeconds, resolveSamplePlaybackRate, stretchSlicePlayback } from '../../runtime/play-tempo.ts';
 import { createWebAudioSession, decodedSampleKey, type WebAudioSession } from '../../runtime/web-audio-session.ts';
 import { buildBGATimeline, clipBGACuesToWindow, type BGACue } from '../../chart/bga-timeline.ts';
@@ -449,8 +449,7 @@ export function disposeGameplayAudioGraphAfterDelay(
   const cleanup = (): void => {
     void graph.session?.dispose();
     graph.nonstopMixer?.dispose();
-    graph.bus?.dispose();
-    void graph.context?.close();
+    closePlayAudioGraph({ audioBus: graph.bus, audioContext: graph.context });
   };
   if (delayMs <= 0) {
     cleanup();
