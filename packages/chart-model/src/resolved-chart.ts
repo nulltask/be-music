@@ -255,7 +255,10 @@ export function detectFootPedal(
     secondScratch = false,
     secondZone = false,
     zone = false;
-  for (const { channel } of chart.events) {
+  // A chart has thousands of events on a few dozen channels, so each channel is looked at once.
+  const channels = new Set<string>();
+  for (const { channel } of chart.events) channels.add(channel);
+  for (const channel of channels) {
     if (/^[15][1-589]$/.test(channel)) key = true;
     if (/^[26][1-589]$/.test(channel)) secondKey = true;
     if (channel === '26' || channel === '66') secondScratch = true;
