@@ -1,4 +1,5 @@
 import type { ChartPlayOptionProgram, ChartPlayVariant } from '@be-music/chart-model';
+import { withoutUndefined, type EveryField } from '@be-music/shared-utils/core';
 import { chartNotesCopyRuns } from '../core/chart-notes-options.ts';
 import { isBmsonRecoveryDisabled } from '../ruleset/bmson-total.ts';
 import type { PlayerSummary } from '../core/engine-types.ts';
@@ -91,26 +92,33 @@ export interface RecordPlay {
 function bestScoreFacts(
   previous: BestRecord | undefined,
   play: RecordPlay,
-): Pick<BestRecord, 'score' | 'judgments' | 'earlyLate'> {
+): EveryField<Pick<BestRecord, 'score' | 'judgments' | 'earlyLate'>> {
   const { score, judgments, earlyLate }: Pick<BestRecord, 'score' | 'judgments' | 'earlyLate'> =
     play.exScore > (previous?.exScore ?? 0) ? play : (previous ?? {});
-  return {
-    ...(score !== undefined ? { score } : {}),
-    ...(judgments !== undefined ? { judgments } : {}),
-    ...(earlyLate !== undefined ? { earlyLate } : {}),
-  };
+  return { score, judgments, earlyLate };
 }
 
 /** What every kept play moves, assisted or not: when the chart was last played and the options it was cleared with. */
 function playFacts(
   previous: BestRecord | undefined,
   play: RecordPlay,
-): Pick<BestRecord, 'lastPlayedAtMs' | 'lr2ClearOptions'> {
-  const lastPlayedAtMs = play.playedAtMs ?? previous?.lastPlayedAtMs;
+): EveryField<Pick<BestRecord, 'lastPlayedAtMs' | 'lr2ClearOptions'>> {
   const lr2ClearOptions = (previous?.lr2ClearOptions ?? 0) | (play.lr2ClearOptions ?? 0);
   return {
-    ...(lastPlayedAtMs !== undefined ? { lastPlayedAtMs } : {}),
-    ...(lr2ClearOptions !== 0 ? { lr2ClearOptions } : {}),
+    lastPlayedAtMs: play.playedAtMs ?? previous?.lastPlayedAtMs,
+    lr2ClearOptions: lr2ClearOptions !== 0 ? lr2ClearOptions : undefined,
+  };
+}
+
+/** The higher EX score and max combo and the lower BP, each kept on its own. */
+function bestCounts(
+  previous: BestRecord | undefined,
+  play: RecordPlay,
+): EveryField<Pick<BestRecord, 'exScore' | 'maxCombo' | 'missCount'>> {
+  return {
+    exScore: Math.max(previous?.exScore ?? 0, play.exScore),
+    maxCombo: Math.max(previous?.maxCombo ?? 0, play.maxCombo),
+    missCount: previous?.missCount === undefined ? play.missCount : Math.min(previous.missCount, play.missCount),
   };
 }
 
@@ -118,14 +126,14 @@ function playFacts(
 function playCounts(
   previous: BestRecord | undefined,
   lamp: ClearLamp,
-): Pick<BestRecord, 'playCount' | 'clearCount' | 'failCount'> {
+): EveryField<Pick<BestRecord, 'playCount' | 'clearCount' | 'failCount'>> {
   const cleared = compareClearLamps(lamp, 'FAILED') > 0;
   const clearCount = (previous?.clearCount ?? 0) + (cleared ? 1 : 0);
   const failCount = (previous?.failCount ?? 0) + (cleared ? 0 : 1);
   return {
     playCount: (previous?.playCount ?? 0) + 1,
-    ...(clearCount > 0 ? { clearCount } : {}),
-    ...(failCount > 0 ? { failCount } : {}),
+    clearCount: clearCount > 0 ? clearCount : undefined,
+    failCount: failCount > 0 ? failCount : undefined,
   };
 }
 
@@ -146,23 +154,26 @@ export function mergeBestRecord(
 ): BestRecord {
   if (policy !== undefined && !policy.updatesScore) {
     const lamp = applyRecordPolicyLamp(play.lamp, policy);
-    return {
-      ...previous,
+    return withoutUndefined<BestRecord>({
       lamp: previous === undefined ? lamp : betterClearLamp(previous.lamp, lamp),
+      exScore: previous?.exScore,
+      maxCombo: previous?.maxCombo,
+      missCount: previous?.missCount,
+      score: previous?.score,
+      judgments: previous?.judgments,
+      earlyLate: previous?.earlyLate,
       ...playCounts(previous, lamp),
       ...playFacts(previous, play),
-    };
+    });
   }
   if (policy !== undefined) play = { ...play, lamp: applyRecordPolicyLamp(play.lamp, policy) };
-  return {
+  return withoutUndefined<BestRecord>({
     lamp: previous === undefined ? play.lamp : betterClearLamp(previous.lamp, play.lamp),
-    exScore: Math.max(previous?.exScore ?? 0, play.exScore),
-    maxCombo: Math.max(previous?.maxCombo ?? 0, play.maxCombo),
-    missCount: previous?.missCount === undefined ? play.missCount : Math.min(previous.missCount, play.missCount),
+    ...bestCounts(previous, play),
     ...playCounts(previous, play.lamp),
     ...bestScoreFacts(previous, play),
     ...playFacts(previous, play),
-  };
+  });
 }
 
 /** The lamps from FULL COMBO up: the only ones a course stage writes into its chart's record. */
@@ -176,15 +187,15 @@ const FULL_COMBO_LAMPS: ReadonlySet<ClearLamp> = new Set<ClearLamp>(['FULL_COMBO
  */
 export function mergeCourseStageRecord(previous: BestRecord | undefined, play: RecordPlay): BestRecord {
   const lamp = previous?.lamp ?? 'NO_PLAY';
-  return {
-    ...previous,
+  return withoutUndefined<BestRecord>({
     lamp: FULL_COMBO_LAMPS.has(play.lamp) && compareClearLamps(play.lamp, lamp) > 0 ? play.lamp : lamp,
-    exScore: Math.max(previous?.exScore ?? 0, play.exScore),
-    maxCombo: Math.max(previous?.maxCombo ?? 0, play.maxCombo),
-    missCount: previous?.missCount === undefined ? play.missCount : Math.min(previous.missCount, play.missCount),
+    playCount: previous?.playCount,
+    clearCount: previous?.clearCount,
+    failCount: previous?.failCount,
+    ...bestCounts(previous, play),
     ...bestScoreFacts(previous, play),
     ...playFacts(previous, play),
-  };
+  });
 }
 
 /** A finished play's result, as a host's result screen gets it (`BeMusicResultData` is one). */
