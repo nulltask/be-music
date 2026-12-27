@@ -188,15 +188,20 @@ describe('a course of more objects than a call takes arguments', () => {
     ['scroll changes', 'SC'],
     ['speed changes', 'SP'],
     ['volume changes', '97'],
-  ])('is stitched: %s', (_name, channel) => {
-    const stage = { chart: long(channel, 130_000), chartPath: 'a/a.bms' };
-    const prepared = prepareNonstopCourse([stage, stage], {
-      constraints: [],
-      connections: ['fade'],
-      placement: 'intended',
-    });
-    expect(prepared.ok).toBe(true);
-  });
+  ])(
+    'is stitched: %s',
+    (_name, channel) => {
+      const stage = { chart: long(channel, 130_000), chartPath: 'a/a.bms' };
+      const prepared = prepareNonstopCourse([stage, stage], {
+        constraints: [],
+        connections: ['fade'],
+        placement: 'intended',
+      });
+      expect(prepared.ok).toBe(true);
+    },
+    // Coverage on CI takes several times as long over this many objects as a plain local run.
+    30_000,
+  );
 });
 
 describe('buildNonstopCourseReplay', () => {

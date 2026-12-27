@@ -166,6 +166,7 @@ test('#840: sequences and conditional layers are reported and skipped; existing 
   expect(source.events.filter((event) => ['04', '06', '07'].includes(event.channel))).toEqual([]);
 });
 
+// The long limit: coverage on CI takes several times as long over this many objects as a plain local run.
 test('a BGA of more cues than a call takes arguments is written in both formats', () => {
   const count = 130_000;
   const source = bms(
@@ -183,4 +184,4 @@ test('a BGA of more cues than a call takes arguments is written in both formats'
   expect([bga.bga_events.length, bga.layer_events.length, bga.poor_events.length]).toEqual([count, count, count]);
   const back = parseChart(stringifyBMS(parseBmson(text)), 'chart.bms');
   expect(back.events.filter((event) => event.channel === '04')).toHaveLength(count);
-});
+}, 30_000);

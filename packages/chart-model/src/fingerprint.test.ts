@@ -142,16 +142,21 @@ describe('a chart with more objects of one kind than a call takes arguments', ()
   test.each([
     ['notes in one lane', '11'],
     ['BPM changes', '08'],
-  ])('is fingerprinted: %s', (_name, channel) => {
-    const lines = ['#BPM 160', '#WAV01 a.wav', '#WAV02 b.wav', '#BPM01 170', '#BPM02 180', '#13211:01'];
-    const chart = parseBMS([...lines, ...objects(channel)].join('\n'));
-    const fingerprint = computeChartFingerprint(chart, { chartPath: 'a.bms' });
-    expect(fingerprint).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
-    expect(computePlayFingerprint(resolveBMSControlFlow(chart), { chartPath: 'a.bms' })).toBe(fingerprint);
-    // The same objects in the `#ELSE` of a `#RANDOM`, which plays them in every outcome but one.
-    const branched = parseBMS([...lines, '#RANDOM 2', '#IF 1', '#ELSE', ...objects(channel), '#ENDIF'].join('\n'));
-    expect(computeChartFingerprint(branched, { chartPath: 'a.bms' })).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
-  });
+  ])(
+    'is fingerprinted: %s',
+    (_name, channel) => {
+      const lines = ['#BPM 160', '#WAV01 a.wav', '#WAV02 b.wav', '#BPM01 170', '#BPM02 180', '#13211:01'];
+      const chart = parseBMS([...lines, ...objects(channel)].join('\n'));
+      const fingerprint = computeChartFingerprint(chart, { chartPath: 'a.bms' });
+      expect(fingerprint).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+      expect(computePlayFingerprint(resolveBMSControlFlow(chart), { chartPath: 'a.bms' })).toBe(fingerprint);
+      // The same objects in the `#ELSE` of a `#RANDOM`, which plays them in every outcome but one.
+      const branched = parseBMS([...lines, '#RANDOM 2', '#IF 1', '#ELSE', ...objects(channel), '#ENDIF'].join('\n'));
+      expect(computeChartFingerprint(branched, { chartPath: 'a.bms' })).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+    },
+    // Coverage on CI takes several times as long over this many objects as a plain local run.
+    30_000,
+  );
 });
 
 describe('fingerprint invariance', () => {
