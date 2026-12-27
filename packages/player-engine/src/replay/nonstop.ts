@@ -122,7 +122,7 @@ export function resolveNonstopNoteStages(
 /** The facts of a stage chart its cut-out log names: what identifies it and its title. */
 export type NonstopStageChartFacts = Pick<
   ReplayChart,
-  'title' | 'subtitle' | 'artist' | 'genre' | 'playLevel' | 'difficulty' | 'sha256' | 'md5' | 'chartFingerprint'
+  'title' | 'subtitle' | 'artist' | 'genre' | 'playLevel' | 'difficulty' | 'sha256' | 'md5' | 'chartFingerprint' | 'bmd'
 >;
 
 /**

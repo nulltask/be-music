@@ -1,6 +1,6 @@
 import { computeChartFingerprint, computePlayFingerprint, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
-import { parseChart } from '@be-music/chart-parser';
+import { parseBMS, parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { observePlay, type ScriptStep } from '../../core/characterization/harness.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
@@ -231,6 +231,18 @@ describe('buildNonstopCourseReplay', () => {
     // The second stage's charge note counts twice.
     expect(log.results?.native).toMatchObject({ noteCount: 7, stagesPlayed: 2 });
     expect(simulateCourseReplay(log, { ruleset: 'lr2' })).toMatchObject({ noteCount: 7, missCount: 0 });
+  });
+
+  test('marks the replay of a BMD stage as one of a BMD chart', async () => {
+    const bmd = parseBMS('#BPM 240\n#WAV01 P0 N60 V100 G48\n#00211:01', { bmd: true });
+    const prepared = prepareNonstopCourse([STAGES[0]!, { chart: bmd, chartPath: 'b/b.bmd' }], {
+      constraints: [],
+      connections: ['cut'],
+      random: () => 0,
+    });
+    if (!prepared.ok) throw new Error(prepared.reason);
+    const log = buildNonstopCourseReplay(DEFINITION, prepared.course, await play(prepared.course));
+    expect(log.stages.map((stage) => stage.played && stage.replay.chart.bmd)).toEqual([undefined, true]);
   });
 
   test('lists a stage the run never reached with its facts, hashes and chart fingerprint', async () => {

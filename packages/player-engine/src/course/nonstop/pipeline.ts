@@ -38,7 +38,7 @@ export interface NonstopCourseStage {
    */
   randomDraws?: RandomDraws;
   /** What the stage's cut-out log names its chart by (title, file hashes); its chart fingerprint is computed. */
-  facts?: Omit<NonstopStageChartFacts, 'chartFingerprint'>;
+  facts?: Omit<NonstopStageChartFacts, 'chartFingerprint' | 'bmd'>;
 }
 
 export interface PrepareNonstopCourseOptions {
@@ -202,6 +202,7 @@ function resolveStageChartFacts(stage: NonstopCourseStage): NonstopStageChartFac
   return {
     ...(title !== undefined ? { title } : {}),
     ...(chartFingerprint !== undefined ? { chartFingerprint } : {}),
+    ...(stage.chart.bms.bmd === true ? { bmd: true as const } : {}),
     ...rest,
   };
 }
