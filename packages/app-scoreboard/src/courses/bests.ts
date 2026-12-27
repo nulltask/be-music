@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { RulesetId } from '@be-music/player-engine/replay';
+import type { EveryField } from '@be-music/shared-utils/core';
 import { countedResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { courseBestScore, courseScore, courseScoreResult } from '../db/schema.ts';
@@ -42,7 +43,9 @@ export function toCourseBestScores(
 }
 
 /** `mergedBestColumns` for a course's row, with the best trophy as `mergeCourseTrophy` folds it. */
-export function mergedCourseBestColumns(lamp: number) {
+export function mergedCourseBestColumns(
+  lamp: number,
+): Record<Exclude<keyof CourseBestScoreRow, 'userId' | 'courseFingerprint' | 'ruleset' | 'assisted'>, SQL> {
   const better = sql`excluded.best_trophy_rank > ${courseBestScore.bestTrophyRank}`;
   return {
     ...mergedBestColumns(courseBestScore, lamp),
@@ -58,7 +61,7 @@ export function toCourseBestScoreRow(
   trophy: CourseTrophyBest,
   playedHere: boolean,
   now: number,
-): CourseBestScoreRow {
+): EveryField<CourseBestScoreRow> {
   return {
     ...key,
     bestEx: bests.bestEx,

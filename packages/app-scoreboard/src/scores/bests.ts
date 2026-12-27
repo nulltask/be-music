@@ -2,6 +2,7 @@ import { and, asc, eq, getTableColumns, inArray, notInArray, sql, type SQL } fro
 import type { BatchItem } from 'drizzle-orm/batch';
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import type { RulesetId } from '@be-music/player-engine/replay';
+import type { EveryField } from '@be-music/shared-utils/core';
 import { CLEAR_LAMPS, clearLampRank, compareClearLampRanks } from '@be-music/player-engine/ruleset';
 import { countedResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
@@ -37,7 +38,10 @@ export function selectBestScores(db: Database, userId: string, chartFingerprint:
  * of two plays sent at once neither overwrites the other, whichever is stored first. A tie keeps the stored play, except
  * that the best EX score keeps the earlier of the two times, which orders tied players.
  */
-export function mergedBestColumns(table: typeof bestScore | typeof courseBestScore, lamp: number) {
+export function mergedBestColumns(
+  table: typeof bestScore | typeof courseBestScore,
+  lamp: number,
+): Record<Exclude<keyof BestScoreRow, 'userId' | 'chartFingerprint' | 'ruleset' | 'assisted'>, SQL> {
   const played = (column: AnySQLiteColumn) => sql`excluded.${sql.identifier(column.name)}`;
   const pick = (better: SQL, column: AnySQLiteColumn) =>
     sql`case when ${better} then ${played(column)} else ${column} end`;
@@ -78,7 +82,7 @@ export function toBestScoreRow(
   bests: BestScores,
   playedHere: boolean,
   now: number,
-): BestScoreRow {
+): EveryField<BestScoreRow> {
   return {
     ...key,
     bestEx: bests.bestEx,
