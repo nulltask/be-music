@@ -1,4 +1,4 @@
-import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
 
 const INDEXED_HEADER_COMMAND =
@@ -58,6 +58,15 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
     return `${directive === 'EXWAV' ? 'WAV' : directive}${normalizeObjectKey(keyRaw, base)}`;
   }
   return command;
+}
+
+/**
+ * Sets a BMS header (`VOLWAV`, `wav0a`; no `#`) of a parsed chart in place, as one more line at the end of its file would:
+ * into the field the chart keeps it in, or `metadata.extras`. A value the parser would ignore changes nothing.
+ */
+export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
+  const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
+  pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
 }
 
 export function pushHeaderLine(

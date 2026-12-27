@@ -51,14 +51,104 @@ describe('editor', () => {
     expect(json.metadata.total).toBe(250);
     expect(json.metadata.difficulty).toBe(4);
     expect(json.metadata.bpm).toBe(150);
-    expect(json.metadata.extras.WAVCMD).toBe('legacy');
+    expect(json.bms.wavCmds).toEqual(['legacy']);
 
-    const previousBPM = json.metadata.bpm;
+    for (const refused of ['0', 'fast']) {
+      expect(setMetadata(json, 'bpm', refused).metadata.bpm).toBe(150);
+    }
     json = setMetadata(json, 'bpm', '-10');
-    expect(json.metadata.bpm).toBe(previousBPM);
+    expect(json.metadata.bpm).toBe(-10);
 
     json = setMetadata(json, 'playlevel', '安心');
     expect(json.metadata.playLevel).toBe('安心');
+  });
+
+  describe('editor: metadata set between an import and an export', () => {
+    const bms = [
+      '#PLAYER 1',
+      '#TITLE t',
+      '#BPM -150',
+      '#BANNER old.png',
+      '#LNTYPE 1',
+      '#VOLWAV 50',
+      '#WAV01 a.wav',
+      '#00111:0101',
+    ].join('\n');
+    const bmson = JSON.stringify({
+      version: '1.0.0',
+      info: {
+        title: 't',
+        subtitle: 's',
+        artist: 'a',
+        genre: 'g',
+        mode_hint: 'beat-7k',
+        init_bpm: 150,
+        level: 3,
+        judge_rank: 100,
+        total: 200,
+        resolution: 240,
+        ln_type: 1,
+        banner_image: 'old.png',
+        back_image: 'old.png',
+        eyecatch_image: 'old.png',
+        preview_music: 'old.ogg',
+      },
+      sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960 }] }],
+    });
+
+    /** Runs the commands `import`, `set-meta` (with `key`) and `export`, and reads the chart they wrote. */
+    async function edit(source: string, extension: string, key?: string, value = ''): Promise<string> {
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+      try {
+        const chartPath = resolve(tempDir, `chart.${extension}`);
+        const jsonPath = resolve(tempDir, 'chart.json');
+        await writeFile(chartPath, source);
+        await saveJSONFile(jsonPath, await importChart(chartPath));
+        if (key !== undefined) await saveJSONFile(jsonPath, setMetadata(await loadJSONFile(jsonPath), key, value));
+        await exportChart(chartPath, await loadJSONFile(jsonPath));
+        return await readFile(chartPath, 'utf8');
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    test.each([
+      ['title', 'new', ['#TITLE new']],
+      ['banner', 'new.png', ['#BANNER new.png']],
+      ['volwav', '80', ['#VOLWAV 80']],
+      ['LNTYPE', '2', ['#LNTYPE 2']],
+      ['player', '3', ['#PLAYER 3']],
+      ['wav01', 'b.wav', ['#WAV01 b.wav']],
+      ['maker', 'someone', ['#MAKER someone']],
+      ['bpm', '-180', ['#BPM -180']],
+    ])('replaces the BMS header %s', async (key, value, lines) => {
+      const written = (await edit(bms, 'bms', key, value)).split(/\r?\n/);
+      const command = lines[0]!.split(' ')[0]!;
+      expect(written.filter((line) => line.startsWith(`${command} `))).toEqual(lines);
+    });
+
+    test('keeps a negative initial BPM that no command touched', async () => {
+      expect(await edit(bms, 'bms')).toMatch(/^#BPM -150$/m);
+    });
+
+    test.each([
+      ['title', 'new', { title: 'new' }],
+      ['subtitle', 'new', { subtitle: 'new' }],
+      ['artist', 'new', { artist: 'new' }],
+      ['genre', 'new', { genre: 'new' }],
+      ['bpm', '180', { init_bpm: 180 }],
+      ['bpm', '-180', { init_bpm: 150 }],
+      ['playlevel', '9', { level: 9 }],
+      ['rank', '50', { judge_rank: 50 }],
+      ['total', '300', { total: 300 }],
+      ['lnmode', '2', { ln_type: 2 }],
+      ['banner', 'new.png', { banner_image: 'new.png' }],
+      ['backbmp', 'new.png', { back_image: 'new.png' }],
+      ['stagefile', 'new.png', { eyecatch_image: 'new.png' }],
+      ['preview', 'new.ogg', { preview_music: 'new.ogg' }],
+    ])('sets %s to %s in the info of a bmson chart', async (key, value, info) => {
+      expect(JSON.parse(await edit(bmson, 'bmson', key, value)).info).toMatchObject(info);
+    });
   });
 
   test('editor: addNote/listNotes/deleteNote support normalization and fractional position comparison', () => {
