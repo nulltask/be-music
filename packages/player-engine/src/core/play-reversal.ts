@@ -1,15 +1,9 @@
-import type { TempoReversalPoint } from '@be-music/chart-model';
 import type { PlaySession } from './play-session.ts';
 
 /**
  * The LR2 negative-BPM reversal (#134) of a live or AUTO play: where the chart reverses, and the instant the play
  * anchors it at, which the lanes and the presses mirror around. A replay is anchored where its log says.
  */
-
-/** The chart's reversal: on a chart with `#CONDITIONAL` blocks, that of the branches in play. */
-export function resolvePlayReversal(session: PlaySession): TempoReversalPoint | undefined {
-  return session.conditional?.reversal ? session.conditional.reversal.point : session.resolvedChart.reversal;
-}
 
 /**
  * Anchors the reversal once the play stands past it at chart second `seconds`. LR2 checks exhaustion once, on the first
@@ -19,8 +13,8 @@ export function resolvePlayReversal(session: PlaySession): TempoReversalPoint | 
  * anchors at the reversal itself, and shows and judges what a play from the start does at `seconds`.
  */
 export function activateReversal(session: PlaySession, seconds: number, sought = false): boolean {
-  const { reversalAnchor: anchor, reversalEndSeconds } = session;
-  const reversal = resolvePlayReversal(session);
+  const { reversalAnchor: anchor } = session;
+  const { reversal, reversalEndSeconds } = session.chartInPlay;
   if (session.replay || !anchor || !reversal || Number.isFinite(anchor.seconds)) return false;
   const reversalMs = reversal.seconds * 1000;
   const clockMs = Math.floor(seconds * 1000);

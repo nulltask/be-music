@@ -8,7 +8,7 @@ Apply BPM and STOP changes across conditional blocks to later decisions, notes, 
 
 Judge a long note or FREE ZONE held into a branch that changes the tempo at its new end, in live play, AUTO and re-judging; the replay records that end as the note's `playedEndTimeUs`. Once a block has picked its branch, measure empty POORs against the notes of that branch.
 
-Refresh channel 99 text and the displayed play duration when a conditional choice changes the timeline.
+Refresh channel 99 text, the key-bound BGA (channel A5, `#SWBGA`) and the displayed play duration when a conditional choice changes the timeline, and stop the text, the key-bound BGA and the CHANGEOPTION cues where the negative BPM of the branches in play stops them, as in the same chart written without the block.
 
 Evaluate nested BMS choices only on the selected path, and close a nested block when its parent takes another branch. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
 

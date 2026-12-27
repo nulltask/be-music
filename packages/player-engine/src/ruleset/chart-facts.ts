@@ -15,7 +15,12 @@ export interface EngineRulesetChartInput {
   /** `resolveLaneDisplayMode` output — picks beatoraja's per-mode window tables. */
   laneDisplayMode: string;
   /** The resolved chart the notes came from (`PreparedPlaybackChartData.resolvedChart`); resolved from `json` if absent. */
-  resolvedChart?: ResolvedChart;
+  resolvedChart?: ChartJudgeRankSource & Pick<ResolvedChart, 'lnMode' | 'total'>;
+}
+
+/** The chart's own judge rank, which holds from its start. */
+interface ChartJudgeRankSource {
+  readonly judgeRank: Pick<ResolvedChart['judgeRank'], 'rank' | 'exRank'>;
 }
 
 /**
@@ -24,7 +29,7 @@ export interface EngineRulesetChartInput {
  */
 export function resolveChartJudgeRankFacts(
   json: BeMusicJSON,
-  resolved: ResolvedChart,
+  resolved: ChartJudgeRankSource,
 ): { percent: number; sourceRank?: number; sourceExRank?: number } {
   const judgeRank: { percent: number; sourceRank?: number; sourceExRank?: number } = {
     percent: resolveJudgeRankPercent(json),

@@ -10,7 +10,7 @@ import {
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import { formatSeconds } from '../utils.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import type { SessionPlaybackChart } from './chart-in-play.ts';
 import type { JudgeCoreEffectSink } from './judge-core-types.ts';
 import { activateReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
@@ -66,7 +66,7 @@ export function createSeekRebuildSink(summary: Readonly<PlayerUIFrameSummary>): 
 }
 
 /** Clears what the judge marked on the play's notes (judged, the long-note visibility), so it can judge them again. */
-export function resetPlayNotes(chart: PreparedPlaybackChartData): void {
+export function resetPlayNotes(chart: SessionPlaybackChart): void {
   for (const notes of [chart.notes, chart.renderNotes, chart.scorableNotes, chart.invisibleNotes]) {
     for (const note of notes) {
       note.judged = false;
@@ -152,7 +152,7 @@ export function applySeek(
   const resumeBackground = (): void =>
     session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) => {
       if (
-        firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
+        firesBeforeTempoReversal(session.chartInPlay.reversal, sound.seconds, sound.event.channel) &&
         isConditionalSoundPlayed(session.conditional, sound.event, sound.seconds)
       )
         audioSession?.triggerEventAt?.(sound.event, offsetSeconds);
@@ -242,7 +242,14 @@ export function resolvePracticeStart(session: PlaySession, from: 'play' | 'loop'
     const blockSeconds = nextConditionalSeconds(conditional, cursor);
     const startSeconds = conditional.practiceStart[from];
     if (blockSeconds === undefined || blockSeconds >= startSeconds) return startSeconds;
-    cursor = advanceConditionalPlay(conditional, playbackChart, cursor, blockSeconds, () => values);
+    cursor = advanceConditionalPlay(
+      conditional,
+      playbackChart,
+      cursor,
+      blockSeconds,
+      () => session.chartInPlay.reversal?.seconds,
+      () => values,
+    );
   }
 }
 
