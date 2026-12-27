@@ -1,8 +1,13 @@
-import type { ResolvedChart, ResolvedNote, TimedSampleTrigger } from '@be-music/chart-model';
+import {
+  createLaneRoleReader,
+  pairLaneObjects,
+  type LaneSpot,
+  type ResolvedChart,
+  type ResolvedNote,
+  type TimedSampleTrigger,
+} from '@be-music/chart-model';
 import {
   normalizeChannel,
-  normalizeObjectKey,
-  resolveBMSBase,
   type BMSConditionalBlock,
   type BeMusicConditionalTag,
   type BeMusicEvent,
@@ -111,15 +116,6 @@ export function collectSharedObjects(resolved: ResolvedChart, blocks: readonly B
   };
 }
 
-/** An object on a lane, in the order of the lane. */
-interface LaneSpot {
-  readonly at: number;
-  /** An object of the long-note channels, or an end object among the normal ones. */
-  readonly long: 'object' | 'end' | undefined;
-  /** The order of its line, where the chart has several for its measure and channel. */
-  readonly order: number | undefined;
-}
-
 /** An object of a branch on a lane. */
 interface LanePlace extends LaneSpot {
   readonly block: number;
@@ -131,9 +127,7 @@ interface LanePlace extends LaneSpot {
  * note of the other can be. No branch resolved on its own shows what two such branches make together.
  */
 export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, number]> {
-  const base = resolveBMSBase(all);
-  const { lnObjs = [], cnObjs = [], hcnObjs = [], hlnObjs = [] } = all.bms;
-  const ends = new Set([lnObjs, cnObjs, hcnObjs, hlnObjs].flat().map((value) => normalizeObjectKey(value, base)));
+  const readRole = createLaneRoleReader(all);
   // `#LNTYPE 2` joins the objects of the long-note channels that follow each other; without one a chart can read so.
   const inPairs = all.bms.lnType === 1;
   const lanes = new Map<string, { places: LanePlace[]; shared: LaneSpot[] }>();
@@ -141,12 +135,11 @@ export function findMeetingBlocks(all: BeMusicJSON): Array<readonly [number, num
     const { conditional: tag } = event;
     if (!isLaneObject(event)) continue;
     const channel = normalizeChannel(event.channel);
-    const isLong = /^[56]/u.test(channel);
-    const name = isLong ? `${Number(channel[0]) - 4}${channel[1]}` : channel;
-    const long = isLong ? 'object' : ends.has(normalizeObjectKey(event.value, base)) ? 'end' : undefined;
+    const role = readRole(event);
+    const name = role === 'in-turn' ? `${Number(channel[0]) - 4}${channel[1]}` : channel;
     const lane = lanes.get(name) ?? { places: [], shared: [] };
     lanes.set(name, lane);
-    const place: LaneSpot = { at: chartPosition(event), long, order: event.bmsLineOrder };
+    const place: LaneSpot = { at: chartPosition(event), role, order: event.bmsLineOrder };
     if (tag === undefined) lane.shared.push(place);
     else lane.places.push({ ...place, ...tag });
   }
@@ -213,7 +206,7 @@ function changedSpans(
   const alone = pairLongSpans(shared);
   return [...branches.values()].flatMap((own) => {
     const { block } = own[0]!;
-    if (!inPairs && own.some(({ long }) => long === 'object')) return [{ block, from: -Infinity, to: Infinity }];
+    if (!inPairs && own.some(({ role }) => role === 'in-turn')) return [{ block, from: -Infinity, to: Infinity }];
     const together = pairLongSpans([...shared, ...own].sort((left, right) => left.at - right.at));
     const changed = [
       ...[...together].filter(([key]) => !alone.has(key)),
@@ -225,38 +218,14 @@ function changedSpans(
 
 /** The long notes `objects` make on their lane, by start and end: to the end of the chart for one without an end. */
 function pairLongSpans(objects: readonly LaneSpot[]): Map<string, { from: number; to: number }> {
-  const spans = new Map<string, { from: number; to: number }>();
-  const add = (from: number, to: number): void => void spans.set(`${from}/${to}`, { from, to });
-  /** The object an end ties to: the open one of the long-note channels, or the last normal one. */
-  let open: number | undefined;
-  let last: number | undefined;
-  for (const { at, long } of keepLaterLines(objects)) {
-    if (long === undefined) last = at;
-    else if (long === 'end') {
-      add(last ?? -Infinity, at);
-      last = undefined;
-    } else if (open !== undefined && at > open) {
-      add(open, at);
-      open = undefined;
-    }
-    // As `resolveBMSLongNotesType1` has it, an object that ends no note begins one, also where another just ended.
-    else open = at;
-  }
-  if (open !== undefined) add(open, Infinity);
-  return spans;
-}
-
-/** `objects` without the normal ones that a later line replaces: a lane has one of them at a position. */
-function keepLaterLines(objects: readonly LaneSpot[]): LaneSpot[] {
-  const kept: LaneSpot[] = [];
-  let last = -1;
-  for (const object of objects) {
-    const rival = kept[last];
-    if (object.long === 'object') kept.push(object);
-    else if (rival === undefined || rival.at !== object.at) last = kept.push(object) - 1;
-    else if ((object.order ?? -1) >= (rival.order ?? -1)) kept[last] = object;
-  }
-  return kept;
+  const { pairs, open, strayEnds } = pairLaneObjects(objects);
+  const spans = [
+    ...pairs.map(({ start, end }) => ({ from: start.at, to: end.at })),
+    ...(open === undefined ? [] : [{ from: open.at, to: Infinity }]),
+    // A branch of another block can hold the note an end object without one would end.
+    ...strayEnds.map(({ at }) => ({ from: -Infinity, to: at })),
+  ];
+  return new Map(spans.map((span) => [`${span.from}/${span.to}`, span]));
 }
 
 function indexObjects(items: readonly LaneObject[]): Map<string, LaneObject> {
