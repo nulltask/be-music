@@ -197,6 +197,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
     ],
     'Gauge 2P': GAUGES,
+    'Note at measure 0': [
+      [
+        'Shift one measure (LR2)',
+        '先頭にノーツがある譜面を、LR2 と同じく空の小節を 1 つ挟んで 1 小節ずらして再生します (既定)。',
+      ],
+      ['Do not shift', '譜面のとおりに再生します。先頭のノーツは、プレイが始まった時点で判定ラインの上にあります。'],
+    ],
     Scroll: [
       ['OFF', '譜面のとおりにスクロールします (既定)。'],
       ['REMOVE (beatoraja)', 'BPM の変化、STOP、スクロールの変化をなくし、最初の BPM のまま描きます。'],

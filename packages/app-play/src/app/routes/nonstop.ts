@@ -51,7 +51,7 @@ export interface NonstopRouteDeps {
     'resolveChartHashes' | 'recordCourseResult' | 'peekCourseRecord' | 'countPlay'
   >;
   /** Options dialog → Course → NONSTOP placement. */
-  readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement'>;
+  readonly guiState: Pick<PlayerGUIState, 'nonstopPlacement' | 'openingMeasure'>;
   /** The course replay's auto-save, by the setting latched at the play's start. */
   readonly replayAutoSave: Pick<ReplayAutoSave, 'saveCourse'>;
   /** Ranks the NONSTOP run as one course run. */
@@ -193,8 +193,9 @@ export class NonstopRoute {
             placement: run.placement,
             stitch: run.stitch ?? 1,
             stageDraws: run.stages.map((stage) => stage.randomDraws),
+            openingMeasure: run.replay.chart.openingMeasureUs !== undefined ? 'lr2' : 'OFF',
           }
-        : { placement: this.guiState.nonstopPlacement }),
+        : { placement: this.guiState.nonstopPlacement, openingMeasure: this.guiState.openingMeasure }),
     });
     if (!prepared.ok) {
       this.setStatus(describeNonstopPrepareFailure(course.definition.name, prepared));

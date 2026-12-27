@@ -395,6 +395,7 @@ export function createPlayerGUIState(inputs: PlayerGUIStateInputs): PlayerGUISta
     scrollRate: optionDefault('scrollRate'),
     gaugeAutoShift: optionDefault('gaugeAutoShift'),
     bmsonTotalMode: optionDefault('bmsonTotalMode'),
+    openingMeasure: optionDefault('openingMeasure'),
     bottomShiftableGauge: optionDefault('bottomShiftableGauge'),
     autoScratch1P: optionDefault('autoScratch1P'),
     autoScratch2P: optionDefault('autoScratch2P'),
