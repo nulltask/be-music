@@ -541,7 +541,8 @@ describe('chart-writer', () => {
       genre: 'Genre',
       level: 7,
       init_bpm: 150,
-      mode_hint: 'generic-2keys',
+      // `AA`, a channel no format defines, only sounds: it is no lane.
+      mode_hint: 'beat-5k',
       resolution: 480,
     });
     // `metadata.rank` of a non-bmson chart is a BMS `#RANK` index (0..4); 75 is out of range, which judges as NORMAL, so

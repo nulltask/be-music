@@ -3,6 +3,7 @@ import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
   createBeatResolver,
+  isInvisibleNoteChannel,
   isLandmineChannel,
   isPlayableChannel,
   isSampleTriggerChannel,
@@ -34,7 +35,10 @@ import {
 } from '@be-music/chart-source';
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 import { areBmsonChartsEquivalent } from './equivalence.ts';
-import { convertBmsBGAToBmson, type ChartExportDiagnosticHandler } from './bga-export.ts';
+import { convertBmsBGAToBmson } from './bga-export.ts';
+import { chartTotalForOutput } from './chart-total.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
+import { reportLosses } from './losses.ts';
 import type { BmsonStringifyOptions } from './options.ts';
 import { intrinsicWAVGains } from './wav-gain.ts';
 import { DEFAULT_BMSON_RESOLUTION, resolveExactBmsonResolution } from './bmson-output-resolution.ts';
@@ -113,9 +117,14 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   if (bga) {
     bmson.bga = bga;
   }
-  reportBMSOnlyDirectives(json, objects.counts, options.onDiagnostic);
-
-  return `${JSON.stringify(bmson, null, indent)}\n`;
+  const output = `${JSON.stringify(bmson, null, indent)}\n`;
+  if (options.onDiagnostic !== undefined) {
+    reportUnwrittenTiming(json, objects.counts, options.onDiagnostic);
+    const channels = [...soundChannels.values(), ...keyChannels.values(), ...mineChannels.values()];
+    const laneNotes = channels.reduce((count, { notes }) => count + notes.filter(({ x }) => x !== 0).length, 0);
+    reportLosses({ format: 'bmson', source: json, output: parseBmson(output), laneNotes }, options.onDiagnostic);
+  }
+  return output;
 }
 
 /**
@@ -127,13 +136,19 @@ function collectBmsonPlayableChannels(sortedEvents: readonly BeMusicEvent[]): st
   const playableChannelSet = new Set<string>();
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
-    if (channel === '01' || !isSampleTriggerChannel(channel)) {
-      continue;
-    }
-    const lane = laneExtensionChannelToPlayableChannel(channel) ?? mapBMSLongNoteChannelToPlayable(channel) ?? channel;
-    playableChannelSet.add(lane);
+    const lane = playableLaneOf(channel);
+    if (lane !== undefined) playableChannelSet.add(lane);
   }
   return [...playableChannelSet].sort();
+}
+
+/**
+ * The playable lane the objects of a channel sit on: a note, a long note, a mine or an invisible object. `undefined` for
+ * the others, of which those that sound (`01`, and channels no format defines) play in the background.
+ */
+function playableLaneOf(channel: string): string | undefined {
+  const lane = laneExtensionChannelToPlayableChannel(channel) ?? mapBMSLongNoteChannelToPlayable(channel) ?? channel;
+  return isPlayableChannel(lane) ? lane : undefined;
 }
 
 type BmsonOutputSoundNote = { x: number; y: number; l: number; c: boolean; t?: number; up?: boolean };
@@ -160,15 +175,19 @@ interface BmsonOutputObjects {
   readonly bpmEvents: Array<{ y: number; bpm: number }>;
   readonly stopEvents: Array<{ y: number; duration: number }>;
   readonly scrollEvents: Array<{ y: number; rate: number }>;
-  readonly counts: {
-    speedObjects: number;
-    exRankObjects: number;
-    reversingBPMObjects: number;
-    unsetStopObjects: number;
-  };
+  readonly counts: UnwrittenTiming;
 }
 
-/** Walk the sorted events into bmson channels and timing events, counting the objects bmson cannot hold. */
+/**
+ * The BPM and STOP objects the player plays as LR2 does but bmson cannot hold (`collectTempoChanges`,
+ * `collectStopChanges`): a negative or undefined `#BPMxx`, and a STOP without a positive `#STOPxx`.
+ */
+interface UnwrittenTiming {
+  reversingBPMObjects: number;
+  unsetStopObjects: number;
+}
+
+/** Walk the sorted events into bmson channels and timing events. */
 function collectBmsonOutputObjects(
   sortedEvents: readonly BeMusicEvent[],
   context: BmsonOutputContext,
@@ -181,29 +200,19 @@ function collectBmsonOutputObjects(
     bpmEvents: [],
     stopEvents: [],
     scrollEvents: [],
-    // BMS objects bmson has no field for, counted for `onDiagnostic`. BMS BPM and STOP objects the player plays as LR2
-    // does but bmson cannot hold (`collectTempoChanges`, `collectStopChanges`): a negative or undefined `#BPMxx`, and
-    // a STOP without a positive `#STOPxx`.
-    counts: { speedObjects: 0, exRankObjects: 0, reversingBPMObjects: 0, unsetStopObjects: 0 },
+    counts: { reversingBPMObjects: 0, unsetStopObjects: 0 },
   };
-  // A bmson chart's `SP` / `A0` objects come from KaleidBeat's `speed_events` / `judge_rank_events`, which go back out
-  // with the document's unknown fields.
-  const rootFields = json.sourceFormat === 'bmson' ? json.bmson.extraFields : undefined;
-  const keepsSpeedEvents = rootFields?.speed_events !== undefined;
   // The document's `free_zone_channels` goes back as it was, with the sounds it plays at its zones' starts.
-  const keepsFreeZoneChannels = rootFields?.free_zone_channels !== undefined;
-  const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
+  const keepsFreeZoneChannels =
+    json.sourceFormat === 'bmson' && json.bmson.extraFields?.free_zone_channels !== undefined;
   const replacedStops = collectReplacedStops(json, sortedEvents, beatResolver);
   const stackedNotes = collectStackedNotes(json, sortedEvents, beatResolver, bmsLongNotes);
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
     if (keepsFreeZoneChannels && event.bmson?.freeZoneSound === true) continue;
-    if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') {
-      if (channel === 'SP' && !keepsSpeedEvents) objects.counts.speedObjects += 1;
-      else if (channel === 'A0' && !keepsJudgeRankEvents) objects.counts.exRankObjects += 1;
-      continue;
-    }
+    // `reportLosses` names the objects of the others.
+    if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') continue;
     if (replacedStops.has(event)) continue;
 
     const beat = beatResolver.eventToBeat(event);
@@ -212,7 +221,7 @@ function collectBmsonOutputObjects(
       pushBmsonOutputMineNote(context, objects, event, channel, y);
       continue;
     }
-    if (isSampleChannel && isInvisibleChannel(channel)) {
+    if (isSampleChannel && isInvisibleNoteChannel(channel)) {
       pushBmsonOutputKeyNote(context, objects, event, channel, y);
       continue;
     }
@@ -298,7 +307,7 @@ function collectStackedNotes(
   return { background, endSounds, silent };
 }
 
-/** Add a mine to the `mine_channels` entry of its sample; a mine off every lane is dropped. */
+/** Add a mine to the `mine_channels` entry of its sample. */
 function pushBmsonOutputMineNote(
   context: BmsonOutputContext,
   objects: BmsonOutputObjects,
@@ -330,7 +339,7 @@ function pushBmsonOutputMineNote(
   slot.notes.push(note);
 }
 
-/** Add a hidden note to the `key_channels` entry of its sample; a note off every lane is dropped. */
+/** Add a hidden note to the `key_channels` entry of its sample. */
 function pushBmsonOutputKeyNote(
   context: BmsonOutputContext,
   objects: BmsonOutputObjects,
@@ -368,8 +377,8 @@ function pushBmsonOutputSoundNote(
   const { json, resolution, sourceResolution, bmsLongNotes, xMap, idBase } = context;
   const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
   const fileName = json.resources.wav[key] ?? key;
-  const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
-  const x = channel === '01' ? 0 : (xMap.get(lane) ?? 0);
+  const lane = playableLaneOf(channel);
+  const x = lane === undefined ? 0 : (xMap.get(lane) ?? 0);
   const isLRXSource = json.sourceFormat === 'lrx';
   const sourceLength = isLRXSource ? (isPlayableChannel(channel) ? event.lrx?.length : undefined) : event.bmson?.l;
   const longNoteEndBeat =
@@ -700,7 +709,8 @@ function createBmsonInfoForOutput(
     artist: info.artist ?? json.metadata.artist ?? '',
     genre: info.genre ?? json.metadata.genre ?? '',
     level: typeof info.level === 'number' ? info.level : (metadataPlayLevel ?? 0),
-    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : json.metadata.bpm,
+    // A chart cannot start at a negative BPM, which runs the time of a BMS chart backwards; a reader refuses it.
+    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : Math.abs(json.metadata.bpm),
     mode_hint: modeHint,
     resolution,
   };
@@ -724,17 +734,13 @@ function createBmsonInfoForOutput(
   if (judgeRank !== undefined) {
     output.judge_rank = judgeRank;
   }
-  const total = resolveBmsonTotalForOutput(json);
-  if (total !== undefined) {
-    output.total = total;
-  } else if (
-    typeof json.metadata.total === 'number' &&
-    Number.isFinite(json.metadata.total) &&
-    json.metadata.total > 0
-  ) {
+  const total = chartTotalForOutput(json);
+  if (total?.unit === 'percent') {
+    output.total = total.value;
+  } else if (total !== undefined && total.value > 0) {
     report?.({
       code: 'total',
-      message: `#TOTAL ${json.metadata.total} is an absolute gauge TOTAL, which bmson total (a percentage of the player's default) cannot express; no total is written and the player's default applies.`,
+      message: `#TOTAL ${total.value} is an absolute gauge TOTAL, which bmson total (a percentage of the player's default) cannot express; no total is written and the player's default applies.`,
     });
   }
 
@@ -794,47 +800,19 @@ function resolveBmsonJudgeRankForOutput(json: BeMusicJSON): number | undefined {
 }
 
 /**
- * bmson `info.total` is a percentage of the player's default TOTAL (beatoraja scales it by the note-count-based
- * default), while BMS `#TOTAL` — and `metadata.total` on any non-bmson chart — is the absolute gauge TOTAL. Writing the
- * absolute value would make e.g. `#TOTAL 300` mean 300% of the default, and there is no exact conversion here: the
- * default depends on the ruleset and on how it counts long notes. So only a value already in bmson terms is written —
- * `bmson.info.total`, or `metadata.total` of a bmson source (the parser mirrors `info.total` there) — and a BMS / JSON
- * chart's absolute TOTAL is left out, letting the bmson default (100%) apply.
+ * Reports the BMS timing bmson has no field for, which the output leaves out: `#STP` stops, negative or undefined
+ * `#BPMxx` (LR2's reverse scroll) and STOPs without a positive `#STOPxx`. They all change judging.
  */
-function resolveBmsonTotalForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.total;
-  if (typeof authored === 'number' && Number.isFinite(authored)) {
-    return authored;
-  }
-  const total = json.metadata.total;
-  if (json.sourceFormat === 'bmson' && typeof total === 'number' && Number.isFinite(total)) {
-    return total;
-  }
-  return undefined;
-}
-
-/**
- * Reports the BMS directives bmson has no field for, which the output leaves out: `#STP` stops, `#EXRANKxx` changes,
- * negative or undefined `#BPMxx` (LR2's reverse scroll) and STOPs without a positive `#STOPxx` (all four change
- * judging), and `SPEED` changes (the scroll).
- */
-function reportBMSOnlyDirectives(
+function reportUnwrittenTiming(
   json: BeMusicJSON,
-  counts: { speedObjects: number; exRankObjects: number; reversingBPMObjects: number; unsetStopObjects: number },
-  report: ChartExportDiagnosticHandler | undefined,
+  { reversingBPMObjects, unsetStopObjects }: UnwrittenTiming,
+  report: ChartExportDiagnosticHandler,
 ): void {
-  if (report === undefined) return;
-  const { speedObjects, exRankObjects, reversingBPMObjects, unsetStopObjects } = counts;
   const stops = (json.bms.stp ?? []).filter((stp) => typeof stp === 'string' && stp.length > 0).length;
   if (stops > 0)
     report({
       code: 'stp',
       message: `${stops} #STP stop(s) are left out: bmson has no field for them, so every later note comes earlier.`,
-    });
-  if (exRankObjects > 0)
-    report({
-      code: 'exrank',
-      message: `${exRankObjects} #EXRANK change(s) (channel A0) are left out: bmson has no field for them, so the judgment rank stays at judge_rank.`,
     });
   if (reversingBPMObjects > 0)
     report({
@@ -845,11 +823,6 @@ function reportBMSOnlyDirectives(
     report({
       code: 'stop',
       message: `${unsetStopObjects} STOP(s) without a positive #STOP (channel 09) are left out: bmson has no negative stop, so the notes after each stay where they are instead of coming 1/192 of a measure earlier.`,
-    });
-  if (speedObjects > 0)
-    report({
-      code: 'speed',
-      message: `${speedObjects} SPEED change(s) (channel SP) are left out: bmson has no field for them, so the scroll speed does not change.`,
     });
 }
 
@@ -1110,13 +1083,9 @@ function landmineChannelToPlayableChannel(channel: string): string | undefined {
   return undefined;
 }
 
-/** `3x` / `4x` — BMS invisible objects, written as bmson `key_channels` (beatoraja's hidden notes). */
-function isInvisibleChannel(channel: string): boolean {
-  return channel.length === 2 && (channel[0] === '3' || channel[0] === '4');
-}
-
+/** `3x` / `4x`: BMS invisible objects, written as bmson `key_channels` (beatoraja's hidden notes). */
 function invisibleChannelToPlayableChannel(channel: string): string | undefined {
-  if (!isInvisibleChannel(channel)) return undefined;
+  if (!isInvisibleNoteChannel(channel)) return undefined;
   return `${channel[0] === '3' ? '1' : '2'}${channel[1]}`;
 }
 
