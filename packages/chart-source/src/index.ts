@@ -45,6 +45,22 @@ export interface BeMusicMetadata {
   extras: Record<string, string>;
 }
 
+/** The synthesizer sound one WAV slot plays ({@link BMSResources.wavSynthesis}). */
+export interface WAVSlotSynthesis {
+  /** The sound definition, as the `#WAVxx` line of its chart has it. */
+  definition: string;
+  /** The BPM that turns the definition's ticks into time. */
+  bpm: number;
+  /** How long the gate lasts, in milliseconds. Absent for a sound without one. */
+  gateMs?: number;
+  /** The voice the slot plays in: a later sound of the same voice cuts an earlier one. */
+  voice: string;
+  /** The SoundFont file its chart asks for. */
+  soundFont?: string;
+  /** How many times as fast as its own tempo the chart plays the sound (a NONSTOP FIT stage). Absent for 1. */
+  rate?: number;
+}
+
 export interface BMSResources {
   wav: Record<string, string>;
   /** Intrinsic per-slot linear gain, e.g. a composed NONSTOP stage's VOLWAV. Omitted slots use unity. */
@@ -55,6 +71,11 @@ export interface BMSResources {
    * `sourceFormat`.
    */
   wavSourceFormat?: Record<string, BeMusicSourceFormat>;
+  /**
+   * The synthesizer sound of a WAV slot whose length the chart's own tempo does not give: a `.bmd` stage's slot in a
+   * stitched NONSTOP chart, which runs at one tempo. Slots left out follow the chart (`BMSExtensions.bmd`).
+   */
+  wavSynthesis?: Record<string, WAVSlotSynthesis>;
   bmp: Record<string, string>;
   /**
    * The format whose drawing rules a BMP slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
@@ -689,6 +710,13 @@ export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
       ...(json.resources.wavGain !== undefined ? { wavGain: { ...json.resources.wavGain } } : {}),
       ...(json.resources.wavSourceFormat !== undefined
         ? { wavSourceFormat: { ...json.resources.wavSourceFormat } }
+        : {}),
+      ...(json.resources.wavSynthesis !== undefined
+        ? {
+            wavSynthesis: Object.fromEntries(
+              Object.entries(json.resources.wavSynthesis).map(([key, sound]) => [key, { ...sound }]),
+            ),
+          }
         : {}),
       bmp: { ...json.resources.bmp },
       ...(json.resources.bmpSourceFormat !== undefined
