@@ -1,8 +1,10 @@
+import * as elements from '@be-music/player-ui';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-ui';
 import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, test } from 'vite-plus/test';
-import { BeMusicChartList, BeMusicSelectScreen } from './index.ts';
+import * as wrappers from './index.ts';
+import { BeMusicChartList, BeMusicReadmeDialog, BeMusicSelectScreen } from './index.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,6 +39,30 @@ test('registers the elements, passes properties and forwards the ref to the upgr
   expect(list.selectedIndex).toBe(1);
   await list.updateComplete;
   expect(list.shadowRoot!.querySelectorAll('button')).toHaveLength(2);
+});
+
+test('wraps every element the package registers', () => {
+  const missing = Object.entries(elements)
+    .filter(([, value]) => typeof value === 'function' && customElements.getName(value as CustomElementConstructor))
+    .map(([name]) => name.replace(/Element$/, ''))
+    .filter((name) => !(name in wrappers));
+  expect(missing).toEqual([]);
+});
+
+test('opens the README dialog while it has a text, and tells its owner to close it', async () => {
+  let closed = 0;
+  const dialog = (text: string | undefined) =>
+    createElement(BeMusicReadmeDialog, { text, onReadmeClose: () => (closed += 1) });
+  const container = await render(dialog('Read me'));
+  const readme = container.querySelector('be-music-readme-dialog')!;
+  await readme.updateComplete;
+  const modal = readme.shadowRoot!.querySelector('dialog')!;
+  expect(modal.open).toBe(true);
+  modal.dispatchEvent(new Event('cancel', { cancelable: true }));
+  expect(closed).toBe(1);
+  await act(async () => root!.render(dialog(undefined)));
+  await readme.updateComplete;
+  expect(modal.open).toBe(false);
 });
 
 test('calls the event props with the element’s events', async () => {

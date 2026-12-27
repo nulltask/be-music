@@ -125,7 +125,9 @@ describe('plugout course gauges', () => {
   test('an EXPERT course scales NORMAL damage by the stage note count and never recovers', () => {
     const stage = (noteCount: number) => resolvePlugoutCourseGauge('NORMAL', 'expert', noteCount).values;
     expect(stage(50)).toEqual([0, 0, 0, -2, -4, -2]);
+    expect(stage(100)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(stage(350)).toEqual([0, 0, 0, -1.5, -3, -1.5]);
+    expect(stage(400)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(stage(500)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(resolvePlugoutCourseGauge('COURSE-HARD', 'expert', 500)).toMatchObject({
       id: 'COURSE-HARD',

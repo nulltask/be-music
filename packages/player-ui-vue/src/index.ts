@@ -104,6 +104,31 @@ export const BeMusicChartDetails: DefineComponent<BeMusicChartDetailsProps, BeMu
   ['play-request', 'readme-request'],
 );
 
+export type BeMusicReadmeDialogProps = {
+  text?: string;
+  tabs?: readonly string[];
+  selectedTab?: number;
+  heading?: string;
+  subheading?: string;
+  hint?: string;
+} & BeMusicVueEventHandlers<'readme-close' | 'readme-tab'>;
+export const BeMusicReadmeDialog: DefineComponent<BeMusicReadmeDialogProps, BeMusicVueElementRef> = wrap<
+  {
+    text?: string;
+    tabs?: readonly string[];
+    selectedTab?: number;
+    heading?: string;
+    subheading?: string;
+    hint?: string;
+  },
+  'readme-close' | 'readme-tab'
+>(
+  'BeMusicReadmeDialog',
+  'be-music-readme-dialog',
+  ['text', 'tabs', 'selectedTab', 'heading', 'subheading', 'hint'],
+  ['readme-close', 'readme-tab'],
+);
+
 export type BeMusicPlayOptionsProps = {
   options?: BeMusicDOMSelectFrame['playOptions'];
   choices?: BeMusicDOMSelectFrame['playOptionChoices'];
