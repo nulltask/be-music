@@ -27,33 +27,40 @@ export interface KeyBoundBGAFrame {
  * older one. Queries may rewind; preloaded replay/AUTO inputs and late-arriving live edges use the same fold.
  */
 export class KeyBoundBGAController {
-  private readonly cues: KeyBoundBGACue[];
-  private readonly initialInputs: KeyBoundBGAInput[];
+  private cues: KeyBoundBGACue[];
+  private initialInputs: KeyBoundBGAInput[];
   private inputs: KeyBoundBGAInput[];
   private cursor = 0;
   private through = Number.NEGATIVE_INFINITY;
   private readonly held = new Set<string>();
   private active: { cue: KeyBoundBGACue; seconds: number } | undefined;
+  private readonly options: { readonly freezeSeconds?: number };
 
   constructor(
     cues: readonly KeyBoundBGACue[],
     options: {
       inputs?: readonly KeyBoundBGAInput[];
-      freezeSeconds?: number;
+      /** Where the cues stop. Read at each input, so a getter can follow the branches of a chart (`ChartInPlay`). */
+      readonly freezeSeconds?: number;
     } = {},
   ) {
-    this.cues = cues
-      .filter((cue) => Number.isFinite(cue.seconds) && cue.seconds <= (options.freezeSeconds ?? Infinity))
-      .map((cue) => ({
-        ...cue,
-        definition: { ...cue.definition, argb: { ...cue.definition.argb }, frames: [...cue.definition.frames] },
-      }))
-      .sort((left, right) => left.seconds - right.seconds);
-    this.initialInputs = (options.inputs ?? [])
-      .filter((input) => Number.isFinite(input.seconds))
-      .map(copyInput)
-      .sort((left, right) => left.seconds - right.seconds);
+    this.options = options;
+    this.cues = copyCues(cues);
+    this.initialInputs = copyInputs(options.inputs ?? []);
     this.inputs = [...this.initialInputs];
+  }
+
+  /**
+   * Takes the cues, and the inputs known ahead, of the branch a `#CONDITIONAL` block just picked. The live inputs so far
+   * stay: a branch changes nothing before its block.
+   */
+  replaceChart(cues: readonly KeyBoundBGACue[], inputs: readonly KeyBoundBGAInput[]): void {
+    const known = new Set(this.initialInputs);
+    const live = this.inputs.filter((input) => !known.has(input));
+    this.cues = copyCues(cues);
+    this.initialInputs = copyInputs(inputs);
+    this.reset();
+    for (const input of live) this.addInput(input);
   }
 
   /** Copy a live input, preserving arrival order among equal timestamps. */
@@ -86,7 +93,7 @@ export class KeyBoundBGAController {
         if (this.active?.cue.definition.durationMs === 0 && input.channels.includes(this.active.cue.definition.channel))
           this.active = undefined;
       } else {
-        const cue = pickActiveBGACue(this.cues, input.seconds);
+        const cue = pickActiveBGACue(this.cues, Math.min(input.seconds, this.options.freezeSeconds ?? Infinity));
         if (
           cue &&
           input.seconds < (cue.endSeconds ?? Infinity) &&
@@ -124,6 +131,23 @@ export class KeyBoundBGAController {
     this.held.clear();
     this.active = undefined;
   }
+}
+
+function copyCues(cues: readonly KeyBoundBGACue[]): KeyBoundBGACue[] {
+  return cues
+    .filter((cue) => Number.isFinite(cue.seconds))
+    .map((cue) => ({
+      ...cue,
+      definition: { ...cue.definition, argb: { ...cue.definition.argb }, frames: [...cue.definition.frames] },
+    }))
+    .sort((left, right) => left.seconds - right.seconds);
+}
+
+function copyInputs(inputs: readonly KeyBoundBGAInput[]): KeyBoundBGAInput[] {
+  return inputs
+    .filter((input) => Number.isFinite(input.seconds))
+    .map(copyInput)
+    .sort((left, right) => left.seconds - right.seconds);
 }
 
 function copyInput(input: KeyBoundBGAInput): KeyBoundBGAInput {

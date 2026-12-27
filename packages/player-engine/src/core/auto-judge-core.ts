@@ -181,14 +181,20 @@ function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): vo
   const { conditional } = state.config;
   if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
   const cursor = state.conditionalCursor;
-  state.conditionalCursor = advanceConditionalPlay(conditional, state.config, cursor, nowSec, () =>
-    conditionalPlayValues(
-      conditional,
-      state.config.ruleset.noteCount,
-      state.summary,
-      state.scoreTracker.combo,
-      state.scoreTracker.maxCombo,
-    ),
+  state.conditionalCursor = advanceConditionalPlay(
+    conditional,
+    state.config,
+    cursor,
+    nowSec,
+    () => state.config.reversalSeconds,
+    () =>
+      conditionalPlayValues(
+        conditional,
+        state.config.ruleset.noteCount,
+        state.summary,
+        state.scoreTracker.combo,
+        state.scoreTracker.maxCombo,
+      ),
   );
   if (state.conditionalCursor === cursor) return;
   refreshPendingAutoLongNotes(state.pendingLongNotes);

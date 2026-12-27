@@ -69,6 +69,23 @@ export function isConditionalAlternative(
 }
 
 /**
+ * How to resolve a chart of other branches of `resolved` (the chart of the default ones): its lanes are read as those of
+ * `resolved`, which are bound. `playVariant` is the variant before a play option converted `resolved` to another.
+ */
+export function branchChartOptions(
+  resolved: Pick<ResolvedChart, 'randomDraws' | 'footPedalChannel' | 'playVariant' | 'inferBmsLNTypeWhenMissing'>,
+  playVariant: ResolvedChart['playVariant'] = resolved.playVariant,
+): ResolveChartOptions {
+  return {
+    randomDraws: resolved.randomDraws,
+    // Channel 17 is what the default chart plays it as: the pedal or a FREE ZONE.
+    ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
+    playVariant,
+    inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
+  };
+}
+
+/**
  * The branch each block of a chart with `#CONDITIONAL` blocks plays, given those already taken: the `#DEFAULT` branch
  * for a block yet to pick. An object tagged with a block and a branch is in play when they match.
  */

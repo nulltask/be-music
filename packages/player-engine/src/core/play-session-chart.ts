@@ -1,6 +1,7 @@
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 import { measurePosition, removeScrollChanges } from './scroll-modifier.ts';
-import { conditionalMeasures } from './conditional-branches.ts';
+import { branchChartOptions, conditionalMeasures } from './conditional-branches.ts';
+import { createChartInPlay, type ChartFreeze, type ChartInPlay, type SessionPlaybackChart } from './chart-in-play.ts';
 import { isLaneObject } from './conditional-shared-objects.ts';
 import { linkJudgedZones, moveJudgedZoneNotes } from './judged-zones.ts';
 import { createConditionalPlayEnd, type ConditionalPlayContent } from './conditional-end.ts';
@@ -387,12 +388,12 @@ export async function resolveSessionReversal(
  */
 export function resolveTextPlaybackEndSeconds(
   chartOptions: Pick<ChartOptionProgram, 'cues'>,
-  playbackChart: { fixedEnd?: boolean; resolvedChart: Pick<ResolvedChart, 'reversal'> },
+  { fixedEnd, chartInPlay }: { readonly fixedEnd?: boolean | undefined; readonly chartInPlay: ChartFreeze },
   options: Pick<PlayerOptions, 'practice' | 'chartTextStages'>,
 ): number {
-  if (options.practice !== undefined || playbackChart.fixedEnd === true) return 0;
-  const reversalUs = (playbackChart.resolvedChart.reversal?.seconds ?? Infinity) * 1_000_000;
-  const finalOptionCue = chartOptions.cues.filter((cue) => cue.timeUs <= reversalUs).at(-1);
+  if (options.practice !== undefined || fixedEnd === true) return 0;
+  const freezeUs = chartInPlay.freezeSeconds * 1_000_000;
+  const finalOptionCue = chartOptions.cues.filter((cue) => cue.timeUs <= freezeUs).at(-1);
   let end = finalOptionCue ? finalOptionCue.timeUs / 1_000_000 + 1 : 0;
   for (const stage of options.chartTextStages ?? []) {
     const last = stage.timeline.cues.filter((cue) => cue.seconds <= (stage.freezeSeconds ?? Infinity)).at(-1);
@@ -407,14 +408,13 @@ export interface SessionChart {
   readonly resolvedJSON: BeMusicJSON;
   readonly randomPatternSummary: string | undefined;
   /** The chart's notes; its `resolvedChart` is the chart played: arranged, converted and with its modifiers applied. */
-  readonly playbackChart: PreparedPlaybackChartData;
+  readonly playbackChart: SessionPlaybackChart;
+  /** What a `#CONDITIONAL` branch can change about the chart. */
+  readonly chartInPlay: ChartInPlay;
+  /** The chart the play starts on, as the host's audio and the no-TUI trace take it. */
+  readonly startChart: ResolvedChart;
   readonly chartPlay: SessionChartPlay;
   readonly chartOptions: ChartOptionProgram;
-  /**
-   * Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset: those of the `#DEFAULT` branches on a chart
-   * with `#CONDITIONAL` blocks, whose play follows `ConditionalPlay.judgeRankChanges`.
-   */
-  readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
   /** The `97` / `98` volume changes: those of every branch on a chart with `#CONDITIONAL` blocks. */
   readonly volumeEvents: ReturnType<typeof collectRealtimeAudioVolumeEvents>;
   readonly backgroundTriggers: ReturnType<typeof collectRealtimeAudioTriggers>;
@@ -423,7 +423,6 @@ export interface SessionChart {
   readonly startAtSeconds: number;
   readonly practiceLoopStartSeconds: number;
   readonly reversalAnchor?: TempoReversalPoint;
-  readonly reversalEndSeconds?: number;
   /**
    * The chart's KaleidBeat `#CONDITIONAL` blocks, when the host plays them (`PlayerOptions.conditionalChart`): the 1P
    * player's in a two-player play.
@@ -431,6 +430,8 @@ export interface SessionChart {
   readonly conditional?: ConditionalPlay;
   /** The blocks as the 2P player of a two-player play plays them. */
   readonly conditional2P?: ConditionalPlay;
+  /** The chart of the branches in play, on a chart with `#CONDITIONAL` blocks: resolved again after each choice. */
+  readonly readBranchChart?: () => ResolvedChart;
 }
 
 /**
@@ -454,10 +455,6 @@ export async function prepareSessionChart(
   const preparesChartPlayOptions = options.preparedChart === undefined && !replay;
   if (preparesChartPlayOptions && chartPlay.program.options.addMine === true)
     options.mineModifier = resolveChartAddMineModifier(chartPlay.program);
-  // Dynamic `#EXRANKxx` changes are a chart fact, recorded whatever the ruleset: LR2 applies them, while beatoraja and
-  // That-Which-Must-Not-Be-Named keep their initial windows (their `windowsAt` ignores the timeline). A log played under one ruleset can then
-  // be re-simulated under LR2 with the windows LR2 would have used.
-  const judgeRankChanges = sourceChart.judgeRank.changes;
   const defaultVolumeEvents = collectRealtimeAudioVolumeEvents(sourceChart);
   const realtimeAudioEndSeconds =
     options.audio === false
@@ -479,12 +476,9 @@ export async function prepareSessionChart(
     (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
   );
   // An alternative may remove the default reversal. Gate these sounds at dispatch instead.
-  const backgroundTriggers = collectBackgroundTriggers(
-    dynamicReversal
-      ? withChartOverrides(playbackChart.resolvedChart, { reversal: undefined })
-      : playbackChart.resolvedChart,
-    mode,
-  );
+  const withoutSoundCut = (chart: ResolvedChart): ResolvedChart =>
+    dynamicReversal ? withChartOverrides(chart, { reversal: undefined }) : chart;
+  const backgroundTriggers = collectBackgroundTriggers(withoutSoundCut(playbackChart.resolvedChart), mode);
   assertPreparedBattleOptions(playbackChart, options);
   applySessionSevenToNine(playbackChart, options);
   assertPreparedChartModifiers(playbackChart, options);
@@ -512,7 +506,7 @@ export async function prepareSessionChart(
   // BMS duplicate keysounds play as BGM. bmson layers belong to the judged note's input instead.
   const shadowedTriggers = appendShadowedNoteTriggers(
     backgroundTriggers,
-    resolvedChart,
+    withoutSoundCut(resolvedChart),
     resolvedJSON.sourceFormat === 'bmson' ? undefined : playbackChart.shadowedNotes,
   );
   const conditionals = createSessionConditionalPlays(playbackChart, options, mode);
@@ -520,110 +514,62 @@ export async function prepareSessionChart(
   const fixedReversal = dynamicReversal ? undefined : sourceChart.reversal;
   const branchChanges = followBranchChanges(playbackChart, conditional, fixedReversal);
   const volumeEvents = branchChanges?.volumeEvents ?? defaultVolumeEvents;
+  const inPlay = createChartInPlay({
+    reversal: { point: resolvedChart.reversal, endSeconds: reversal.reversalEndSeconds },
+    readJudgeRankChanges: branchChanges?.readJudgeRankChanges ?? (() => sourceChart.judgeRank.changes),
+    conditional,
+  });
+  // The branches' objects are placed by the variant from before a battle option converted the chart.
+  const branchOptions = branchChartOptions(resolvedChart, playbackChart.battleSourceVariant);
+  const branchSource = all ?? options.conditionalChart;
+  const readBranchChart =
+    conditional && branchSource && createBranchChartReader(branchSource, conditional, branchOptions);
   let beatAtSeconds = resolveBranchBeatClock(playbackChart, conditional, defaultBeat);
-  if (conditional && all) {
-    const blocks = all.bms.conditionalBlocks!;
-    const rebuildOptions =
-      options.chartOptionProgram === undefined && !replay && all.events.some((event) => event.channel === 'A6');
-    const remove = playbackChart.scrollModifierApplied === 'REMOVE';
-    const resize = remove || blocks.some((block) => block.measureLengths);
-    const defaultStart = { play: startAtSeconds, loop: practiceLoopStartSeconds };
-    const practiceBeats = options.practice && {
-      play: defaultBeat(startAtSeconds),
-      loop: defaultBeat(practiceLoopStartSeconds),
-      end: defaultBeat(playbackChart.totalSeconds),
-    };
-    const { tails, positions } = conditionalTailPositions(
+  if (conditional && all)
+    beatAtSeconds = followBranchTiming(all, conditional, conditional2P, {
       playbackChart,
-      resize,
-      Object.values(practiceBeats ?? {}).filter((beat) => beat >= 0),
-    );
-    let currentBeat = defaultBeat;
-    beatAtSeconds = (seconds) => currentBeat(seconds);
-    let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
-    settleSessionNotes(playbackChart, conditionals, {
-      all,
-      tails,
-      sounds: backgroundTriggers
-        .filter(({ event }) => isLaneObject(event))
-        .map((sound) => ({ event: sound.event, shadowed: shadowedTriggers.has(sound) })),
-      readCharts: () => taken,
-    });
-    conditional.rebuildTiming = (index) => {
-      const selected = index === undefined ? resolvedChart : resolveBranchChart(all, conditional);
-      const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
-      const active = removed?.chart ?? selected;
-      taken = { chart: selected, clock: active };
-      conditional.scrollModifierChanged = removed?.changed;
-      const resolver = active.beatResolver;
-      const beats = blocks.map(({ measure }) =>
-        resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
-      );
-      const timing = active.timing;
-      if (rebuildOptions) {
-        const program = compileChartOptions(buildChartOptionTimeline(active.source, timing)).program;
-        compiledOptions.program.cues = program.cues;
-      }
-      currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing, chartStartSeconds);
-      conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
-      for (const play of [conditional, conditional2P])
-        if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
-      const from = index === undefined ? -Infinity : beats[index]!;
-      moveNotesToClock(playbackChart, conditional, index, { active, from, resize, tails });
-      moveJudgedZoneNotes(playbackChart.scorableNotes);
-      if (resize) {
-        // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
-        const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = playbackChart;
-        for (const drawn of [renderNotes, renderLandmineNotes, renderInvisibleNotes])
-          drawn.sort((left, right) => left.beat - right.beat);
-      }
-      for (const trigger of backgroundTriggers) {
-        if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
-        trigger.seconds = timing.eventToSeconds(trigger.event);
-      }
-      branchChanges?.moveToClock(timing);
-      if (dynamicReversal) {
-        conditional.reversal =
-          timing.reversal && !replay && !options.practice
+      options,
+      start: { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds },
+      defaultBeat,
+      backgroundTriggers,
+      shadowedTriggers,
+      chartOptions: compiledOptions.program,
+      readBranchChart: readBranchChart!,
+      ...(conditional2P !== undefined
+        ? { readBranchChart2P: createBranchChartReader(all, conditional2P, branchOptions) }
+        : {}),
+      onRebuilt: (active, beatAt) => {
+        branchChanges?.moveToClock(active.timing);
+        if (!dynamicReversal) return;
+        const point = active.timing.reversal;
+        inPlay.setReversal(
+          point && !replay && !options.practice
             ? {
-                point: timing.reversal,
+                point,
                 // Read at the reversal: by then the blocks ahead of it have switched both players' notes.
-                get deadline() {
+                get endSeconds() {
                   return reversalSongEnd(active, playbackChart, mode === 'auto', durations);
                 },
               }
-            : { point: timing.reversal };
-        if (replay && reversal.reversalAnchor && Number.isFinite(reversal.reversalAnchor.seconds))
-          reversal.reversalAnchor.beat = currentBeat(reversal.reversalAnchor.seconds);
-      }
-      if (practiceBeats) {
-        // Keep the picked objects and rest bars fixed in the score, even when their clock moves.
-        const placed = (beat: number): number => {
-          const pos = positions.get(beat);
-          return pos ? resolver.measureToBeat(...pos) : beat;
-        };
-        const lastBeat = placed(practiceBeats.end);
-        const end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
-        conditional.endSeconds = index === undefined ? undefined : end;
-        // A start the host gave is a chart second, not a place in the score. One before the chart is ahead of every block.
-        const startOf = (from: 'play' | 'loop'): number =>
-          index === undefined || options.startAtSeconds !== undefined || defaultStart[from] < 0
-            ? defaultStart[from]
-            : timing.beatToSeconds(placed(practiceBeats[from]));
-        const start = { play: startOf('play'), loop: startOf('loop') };
-        conditional.practiceStart = start;
-        const shift = playbackChart.practicePreviewShift;
-        if (shift) {
-          shift.seconds = end - start.loop;
-          shift.beats = lastBeat - currentBeat(start.loop);
-        }
-      }
-    };
-  }
+            : { point },
+        );
+        const { reversalAnchor } = reversal;
+        if (replay && reversalAnchor && Number.isFinite(reversalAnchor.seconds))
+          reversalAnchor.beat = beatAt(reversalAnchor.seconds);
+      },
+    });
   if (conditional && !options.practice)
     conditional.playEndSeconds = createSessionPlayEnd(
       conditional,
-      { playbackChart, backgroundTriggers, volumeEvents, chartOptions: compiledOptions.program, conditional2P },
+      {
+        playbackChart,
+        chartInPlay: inPlay.chart,
+        backgroundTriggers,
+        volumeEvents,
+        chartOptions: compiledOptions.program,
+        conditional2P,
+        readBranchChart: readBranchChart ?? (() => resolvedChart),
+      },
       options,
     );
   return {
@@ -631,39 +577,167 @@ export async function prepareSessionChart(
     resolvedJSON,
     randomPatternSummary,
     playbackChart,
+    chartInPlay: inPlay.chart,
+    startChart: resolvedChart,
+    ...(readBranchChart !== undefined ? { readBranchChart } : {}),
     chartPlay,
     chartOptions: compiledOptions.program,
-    judgeRankChanges,
     volumeEvents,
     backgroundTriggers,
     beatAtSeconds,
     chartStartSeconds,
     startAtSeconds,
     practiceLoopStartSeconds,
-    ...reversal,
+    ...(reversal.reversalAnchor !== undefined ? { reversalAnchor: reversal.reversalAnchor } : {}),
   };
 }
 
 /**
- * The volume and `#EXRANKxx` changes of every branch, for a play that takes its branches in `conditional`, which it gives
- * the `#EXRANKxx` changes in play ({@link ConditionalPlay.judgeRankChanges}). `reversal` is the chart's own, where no
- * branch can change it. `undefined` when the chart has no such change or the play evaluates no blocks.
+ * Puts the notes, sounds and options of a play on the clock of the branches in play: `conditional.rebuildTiming` moves
+ * them after each choice, and back when the play starts over. Returns the beat of a chart second on that clock.
+ */
+function followBranchTiming(
+  all: BeMusicJSON,
+  conditional: ConditionalPlay,
+  conditional2P: ConditionalPlay | undefined,
+  input: {
+    readonly playbackChart: PreparedPlaybackChartData;
+    readonly options: PlayerOptions;
+    readonly start: ReturnType<typeof resolveSessionStart>;
+    readonly defaultBeat: (seconds: number) => number;
+    readonly backgroundTriggers: SessionChart['backgroundTriggers'];
+    readonly shadowedTriggers: ReturnType<typeof appendShadowedNoteTriggers>;
+    /** Its cues are replaced by those of the branch. */
+    readonly chartOptions: ChartOptionProgram;
+    readonly readBranchChart: () => ResolvedChart;
+    readonly readBranchChart2P?: () => ResolvedChart;
+    /** Called once the clock is that of `active`, the chart of the branches in play. */
+    readonly onRebuilt: (active: ResolvedChart, beatAtSeconds: (seconds: number) => number) => void;
+  },
+): (seconds: number) => number {
+  const { playbackChart, options, defaultBeat, backgroundTriggers, shadowedTriggers, readBranchChart2P } = input;
+  const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds } = input.start;
+  const { resolvedChart } = playbackChart;
+  const blocks = all.bms.conditionalBlocks!;
+  const rebuildOptions =
+    options.chartOptionProgram === undefined &&
+    options.replayInputs === undefined &&
+    all.events.some((event) => event.channel === 'A6');
+  const remove = playbackChart.scrollModifierApplied === 'REMOVE';
+  const resize = remove || blocks.some((block) => block.measureLengths);
+  const defaultStart = { play: startAtSeconds, loop: practiceLoopStartSeconds };
+  const practiceBeats = options.practice && {
+    play: defaultBeat(startAtSeconds),
+    loop: defaultBeat(practiceLoopStartSeconds),
+    end: defaultBeat(playbackChart.totalSeconds),
+  };
+  const { tails, positions } = conditionalTailPositions(
+    playbackChart,
+    resize,
+    Object.values(practiceBeats ?? {}).filter((beat) => beat >= 0),
+  );
+  let currentBeat = defaultBeat;
+  let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
+  settleSessionNotes(
+    playbackChart,
+    { conditional, ...(conditional2P !== undefined ? { conditional2P } : {}) },
+    {
+      all,
+      tails,
+      sounds: backgroundTriggers
+        .filter(({ event }) => isLaneObject(event))
+        .map((sound) => ({ event: sound.event, shadowed: shadowedTriggers.has(sound) })),
+      readCharts: () => taken,
+      ...(readBranchChart2P !== undefined ? { readBranchChart2P } : {}),
+    },
+  );
+  conditional.rebuildTiming = (index) => {
+    const selected = index === undefined ? resolvedChart : input.readBranchChart();
+    const removed = remove && index !== undefined ? removeScrollChanges(selected, true) : undefined;
+    const active = removed?.chart ?? selected;
+    taken = { chart: selected, clock: active };
+    conditional.scrollModifierChanged = removed?.changed;
+    const resolver = active.beatResolver;
+    const beats = blocks.map(({ measure }) =>
+      resolver.measureToBeat(Math.floor(measure), measure - Math.floor(measure)),
+    );
+    const timing = active.timing;
+    if (rebuildOptions)
+      input.chartOptions.cues = compileChartOptions(buildChartOptionTimeline(active.source, timing)).program.cues;
+    currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing, chartStartSeconds);
+    conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
+    for (const play of [conditional, conditional2P])
+      if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
+    const from = index === undefined ? -Infinity : beats[index]!;
+    moveNotesToClock(playbackChart, conditional, index, { active, from, resize, tails });
+    moveJudgedZoneNotes(playbackChart.scorableNotes);
+    if (resize) {
+      // Measure lengths move the beats too, but not of a note judged early. The playfield draws in beat order.
+      const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = playbackChart;
+      for (const drawn of [renderNotes, renderLandmineNotes, renderInvisibleNotes])
+        drawn.sort((left, right) => left.beat - right.beat);
+    }
+    for (const trigger of backgroundTriggers) {
+      if (resize) trigger.beat = resolver.eventToBeat(trigger.event);
+      trigger.seconds = timing.eventToSeconds(trigger.event);
+    }
+    input.onRebuilt(active, currentBeat);
+    if (practiceBeats) {
+      // Keep the picked objects and rest bars fixed in the score, even when their clock moves.
+      const placed = (beat: number): number => {
+        const pos = positions.get(beat);
+        return pos ? resolver.measureToBeat(...pos) : beat;
+      };
+      const lastBeat = placed(practiceBeats.end);
+      const end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
+      conditional.endSeconds = index === undefined ? undefined : end;
+      // A start the host gave is a chart second, not a place in the score. One before the chart is ahead of every block.
+      const startOf = (from: 'play' | 'loop'): number =>
+        index === undefined || options.startAtSeconds !== undefined || defaultStart[from] < 0
+          ? defaultStart[from]
+          : timing.beatToSeconds(placed(practiceBeats[from]));
+      const start = { play: startOf('play'), loop: startOf('loop') };
+      conditional.practiceStart = start;
+      const shift = playbackChart.practicePreviewShift;
+      if (shift) {
+        shift.seconds = end - start.loop;
+        shift.beats = lastBeat - currentBeat(start.loop);
+      }
+    }
+  };
+  return (seconds) => currentBeat(seconds);
+}
+
+/**
+ * The volume and `#EXRANKxx` changes of every branch, for a play that takes its branches in `conditional`. `reversal` is
+ * the chart's own, where no branch can change it. `undefined` when the chart has no such change or the play evaluates no
+ * blocks.
  */
 function followBranchChanges(
   { conditionalChanges }: PreparedPlaybackChartData,
   conditional: ConditionalPlay | undefined,
   reversal: ResolvedChart['reversal'],
-): { volumeEvents: SessionChart['volumeEvents']; moveToClock: (timing: ResolvedChart['timing']) => void } | undefined {
+):
+  | {
+      volumeEvents: SessionChart['volumeEvents'];
+      /** Reads those of the branches in play ({@link ChartInPlay.judgeRankChanges}), when the chart has any. */
+      readJudgeRankChanges?: () => ChartInPlay['judgeRankChanges'];
+      moveToClock: (timing: ResolvedChart['timing']) => void;
+    }
+  | undefined {
   if (conditional === undefined || conditionalChanges === undefined) return undefined;
   const volumeEvents = collectRealtimeAudioVolumeEvents({ volumeChanges: conditionalChanges.volume, reversal });
   const judgeRank = conditionalChanges.judgeRank.map((change) => ({ ...change }));
-  if (judgeRank.length > 0)
-    conditional.judgeRankChanges = () =>
-      judgeRank
-        .filter(({ event, seconds }) => isConditionalChangeInPlay(conditional, event.conditional, seconds))
-        .sort((left, right) => left.seconds - right.seconds);
   return {
     volumeEvents,
+    ...(judgeRank.length > 0
+      ? {
+          readJudgeRankChanges: () =>
+            judgeRank
+              .filter(({ event, seconds }) => isConditionalChangeInPlay(conditional, event.conditional, seconds))
+              .sort((left, right) => left.seconds - right.seconds),
+        }
+      : {}),
     moveToClock: (timing) => {
       for (const change of [...volumeEvents, ...judgeRank])
         change.seconds = Math.max(0, timing.eventToSeconds(change.event));
@@ -674,14 +748,16 @@ function followBranchChanges(
 /** Where a play with `#CONDITIONAL` blocks ends, as `layOutPlaybackChart` and the session end any other chart. */
 function createSessionPlayEnd(
   conditional: ConditionalPlay,
-  chart: Pick<SessionChart, 'playbackChart' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions' | 'conditional2P'>,
+  chart: Pick<
+    SessionChart,
+    'playbackChart' | 'chartInPlay' | 'backgroundTriggers' | 'volumeEvents' | 'chartOptions' | 'conditional2P'
+  > &
+    Required<Pick<SessionChart, 'readBranchChart'>>,
   options: PlayerOptions,
 ): NonNullable<ConditionalPlay['playEndSeconds']> {
-  const { playbackChart, chartOptions } = chart;
-  const { resolvedChart } = playbackChart;
+  const { playbackChart, chartInPlay, chartOptions, readBranchChart } = chart;
   // A play without a host-prepared chart also waits for its sounds (`realtimeAudioEndSeconds`).
   const waitsForSounds = options.preparedChart === undefined && options.audio !== false;
-  const defaultTextEndSeconds = resolveChartTextEndSeconds(resolvedChart);
   const content: ConditionalPlayContent = {
     notes: playbackChart.notes,
     // As `ResolvedChart.lastNoteSeconds`, an invisible object counts.
@@ -692,13 +768,11 @@ function createSessionPlayEnd(
     changeTags: (options.conditionalChart?.events ?? []).flatMap((event) =>
       event.conditional && (event.channel === '99' || event.channel === 'A6') ? [event.conditional] : [],
     ),
-    changesEnd: () => {
-      const reversal = conditional.reversal ? conditional.reversal.point : resolvedChart.reversal;
-      return Math.max(
-        conditional.textEndSeconds ?? defaultTextEndSeconds,
-        resolveTextPlaybackEndSeconds(chartOptions, { resolvedChart: { reversal } }, options),
-      );
-    },
+    changesEnd: () =>
+      Math.max(
+        resolveChartTextEndSeconds(readBranchChart()),
+        resolveTextPlaybackEndSeconds(chartOptions, { chartInPlay }, options),
+      ),
   };
   return createConditionalPlayEnd(conditional, content, chart.conditional2P);
 }
@@ -707,17 +781,40 @@ function createSessionPlayEnd(
  * The chart of `all` with the branches `conditional` took, a block yet to pick counting as its `#DEFAULT`. The measures and
  * the tempo are those of its clock, the 1P player's in a two-player play.
  */
-function resolveBranchChart(all: BeMusicJSON, conditional: ConditionalPlay): ResolvedChart {
+function resolveBranchChart(
+  all: BeMusicJSON,
+  conditional: ConditionalPlay,
+  options: ReturnType<typeof branchChartOptions>,
+): ResolvedChart {
   const clock = conditionalClock(conditional);
-  return resolveChart({
-    ...all,
-    measures: conditionalMeasures(all, clock.selections),
-    events: all.events.filter(({ channel, conditional: tag }) => {
-      if (tag === undefined) return true;
-      const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
-      return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
-    }),
-  });
+  return resolveChart(
+    {
+      ...all,
+      measures: conditionalMeasures(all, clock.selections),
+      events: all.events.filter(({ channel, conditional: tag }) => {
+        if (tag === undefined) return true;
+        const { selections, blocks } = isTempoChannel(channel) ? clock : conditional;
+        return tag.branch === (selections[tag.block] ?? blocks[tag.block]!.defaultBranch);
+      }),
+    },
+    options,
+  );
+}
+
+/** Reads {@link resolveBranchChart}, which it works out once for each choice. */
+function createBranchChartReader(
+  ...[all, conditional, options]: Parameters<typeof resolveBranchChart>
+): () => ResolvedChart {
+  let chart: ResolvedChart | undefined;
+  let revisions: readonly (number | undefined)[] = [];
+  return () => {
+    const now = [conditional.revision, conditionalClock(conditional).revision];
+    if (chart === undefined || now.some((revision, index) => revision !== revisions[index])) {
+      chart = resolveBranchChart(all, conditional, options);
+      revisions = now;
+    }
+    return chart;
+  };
 }
 
 /** Whether the objects of `channel` move the chart's clock: BPM changes and STOPs. */
@@ -734,7 +831,11 @@ function settleSessionNotes(
     tails,
     sounds,
     readCharts,
-  }: Pick<NoteSettlerInput, 'all' | 'tails' | 'sounds'> & { readonly readCharts: () => SettledCharts },
+    readBranchChart2P,
+  }: Pick<NoteSettlerInput, 'all' | 'tails' | 'sounds'> & {
+    readonly readCharts: () => SettledCharts;
+    readonly readBranchChart2P?: () => ResolvedChart;
+  },
 ): void {
   if (candidates === undefined) return;
   for (const play of [conditional, conditional2P]) {
@@ -746,7 +847,7 @@ function settleSessionNotes(
       // The sounds follow the 1P player's branches, as the clock does.
       ...(play === conditional
         ? { sounds, resolveCharts: readCharts }
-        : { resolveCharts: () => ({ chart: resolveBranchChart(all, play), clock: readCharts().clock }) }),
+        : { resolveCharts: () => ({ chart: readBranchChart2P!(), clock: readCharts().clock }) }),
     });
   }
 }
