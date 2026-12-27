@@ -57,7 +57,7 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 | `y: 0` のない `lines` | 0 の小節線は省略してよい                                                            | —                                                                                 | 0 の小節線を補う                                                                                                                                                                                                   |
 | `lines` がある        | 各 `y` に小節線                                                                     | その小節線だけ [V]（[BMSONDecoder L177-185][j-bmson-lines-draw]）                 | その小節線だけを引き、最後の後には足さない（[`timelines.ts`][bm-timelines] `createMeasureBoundariesBeats`）。BMS も beatoraja のセクション `0..maxsec` と同じく各小節の頭に 1 本ずつで、最後の小節の後には引かない |
 | `resolution`          | 既定値は 4 分音符あたり 240 パルス。0 / `null` は既定値、負の値は絶対値（L419-427） | 0 以下なら 240 [V]（[BMSONDecoder L139][j-bmson-res]）                            | `info.resolution`、ルート直下の `resolution`、240 の順。負の値は仕様どおり絶対値として読む（[`bmson.ts`][bm-bmson] `resolveBmsonResolution`）                                                                      |
-| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める                                                                                                                                                                                             |
+| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める。小節線の `y` は切り捨てる                                                                                                                                                                  |
 
 ### 3.4 ロングノート：`l`、`c`、`ln_type`、`t`、`up`
 
@@ -158,4 +158,4 @@ Be-Music は、ブラウザの選曲・決定画面とターミナルプレイ�
 [j-bmson-timeline]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L588-L606
 [j-bmson-lines-draw]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L177-L185
 [b-rule]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L88
-[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L135-L209
+[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L318-L352
