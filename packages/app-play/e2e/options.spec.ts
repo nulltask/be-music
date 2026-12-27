@@ -234,7 +234,10 @@ test('language changes preserve inputs, help controls and selected tabs', async 
   await expect(page.locator('#options-help-tip')).toBeVisible();
   await dialog.getByRole('tab', { name: 'Keys', exact: true }).click();
   await dialog.getByRole('tab', { name: '5 / 7 / 10 / 14 KEY', exact: true }).click();
-  const lane = dialog.locator('.options-row[data-option-label="1P key 1"]');
+  // The FOOTPEDAL pane has a row of the same name.
+  const lane = dialog
+    .getByRole('tabpanel', { name: '5 / 7 / 10 / 14 KEY', exact: true })
+    .locator('.options-row[data-option-label="1P key 1"]');
   await lane.locator('button.options-key').click();
   await expect(lane.locator('button.options-key')).toContainText('Press a key');
   await page.keyboard.press('Escape');

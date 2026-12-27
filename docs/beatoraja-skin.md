@@ -659,6 +659,9 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 What it draws differently from beatoraja:
 
 - beatoraja's third BGA size, FULL, which stretches the picture over the destination, has no Be-Music value.
+- The transparent parts of a base or POOR picture (an alpha channel, an `#EXBMP` colour key) show black, as on every other
+  skin of Be-Music; in beatoraja, which does not read `#EXBMP`, the skin shows through an alpha channel. A `bga`
+  destination that is see-through itself, or blends, shows the skin there too.
 - Letters taken from the browser inside a `type` 0 `.fnt` text get no outline, and `.fnt` pages have no mipmaps, so a font
   drawn far below its size is a little rougher.
 - A judge's digits without a judge word are drawn; beatoraja draws nothing.

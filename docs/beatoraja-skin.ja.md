@@ -423,6 +423,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 beatoraja と違う描き方をするもの：
 
 - 画像を destination 全体に引き伸ばす beatoraja の 3 つ目の BGA size、FULL に当たる値は、Be-Music にありません。
+- base と POOR の画像の透明な部分（アルファチャンネルや `#EXBMP` の透過色）は、Be-Music のほかのスキンと同じく黒く見えます。beatoraja は `#EXBMP` を読まず、アルファチャンネルの透明な部分には後ろのスキンが見えます。`bga` の destination そのものが半透明の場合や、blend を指定している場合は、Be-Music でもスキンが見えます。
 - `type` 0 の `.fnt` のテキストで、ブラウザのフォントから補った文字には縁取りがありません。`.fnt` のページには mipmap がないので、元の大きさよりずっと小さく描くフォントは少し粗くなります。
 - 判定の文字がない判定の、コンボの数字も描きます。beatoraja は何も描きません。
 - BPM のグラフは譜面の時刻 0 から始まります。beatoraja は、最初のノートが早い譜面の前に最大 1 秒を足します。

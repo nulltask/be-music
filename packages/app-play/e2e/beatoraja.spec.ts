@@ -111,12 +111,10 @@ test('beatoraja draws a landmine from the engine frame', async ({ player }, info
     let count = 0;
     for (let i = 0; i < pixels.length; i += 4) {
       if (
-        pixels[i]! >= 45 &&
-        pixels[i]! <= 51 &&
-        pixels[i + 1]! >= 27 &&
-        pixels[i + 1]! <= 33 &&
-        pixels[i + 2]! >= 59 &&
-        pixels[i + 2]! <= 66
+        // The lane's `mine` image, green as it is; its `note` image is blue.
+        Math.abs(pixels[i]! - 64) <= 3 &&
+        Math.abs(pixels[i + 1]! - 176) <= 3 &&
+        Math.abs(pixels[i + 2]! - 96) <= 3
       )
         count++;
     }
