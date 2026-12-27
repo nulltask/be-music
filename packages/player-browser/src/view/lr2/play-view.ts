@@ -34,7 +34,7 @@ import {
   type LR2PlayFrame,
 } from '@be-music/skin-lr2/state';
 import { gaugePickType, type GaugeType } from '@be-music/player-engine/ruleset';
-import type { CourseView, PlaySide } from '@be-music/player-scene-model';
+import { countJudgmentTotals, type CourseView, type PlaySide } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import { Container, type Application, type Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
@@ -734,24 +734,11 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   private timerPlayers(): Parameters<LR2PlayTimers['follow']>[0] {
     const { score, playState, secondPlayer } = this.play;
     return {
-      '1P': timerPlayerOf(score, playState, this.judgedPoorOf('1P')),
+      '1P': timerPlayerOf(score, playState),
       ...(secondPlayer !== undefined
-        ? {
-            '2P': timerPlayerOf(
-              secondPlayer.score,
-              secondPlayer.playState,
-              this.judgedPoorOf('2P'),
-              secondPlayer.gauge !== undefined,
-            ),
-          }
+        ? { '2P': timerPlayerOf(secondPlayer.score, secondPlayer.playState, secondPlayer.gauge !== undefined) }
         : {}),
     };
-  }
-
-  /** A side's POOR judgments without the empty POORs, which its score may count in (LR2's does). */
-  private judgedPoorOf(side: PlaySide): number | undefined {
-    const frame = this.play.engineFrame;
-    return (side === '2P' ? frame?.summary2P : frame?.summary)?.poor;
   }
 
   /**
@@ -785,8 +772,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
             }
           : undefined;
     const best = targets?.bestEXScore;
-    const judgedPoor = this.judgedPoorOf('1P');
-    const judgedPoor2P = this.judgedPoorOf('2P');
     const now = play.playClock();
     const { score } = play;
     this.timers.followScore(
@@ -803,7 +788,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       play: frame?.state ?? play.playState,
       score: play.score,
       seconds,
-      ...(judgedPoor !== undefined ? { judgedPoor } : {}),
+      judgedPoor: judgedPoorOf(play.score),
       loaded: this.loaded,
       ...(frame?.progress !== undefined ? { loadProgress: frame.progress } : {}),
       ...(this.options.nonstop !== undefined ? { nonstopStage: this.nonstopStage } : {}),
@@ -818,7 +803,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
             secondPlayer: {
               play: frame?.state2P ?? second.playState,
               score: second.score,
-              ...(judgedPoor2P !== undefined ? { judgedPoor: judgedPoor2P } : {}),
+              judgedPoor: judgedPoorOf(second.score),
             },
           }
         : {}),
@@ -1007,18 +992,18 @@ function lastHitOf(
   return deltaMs !== undefined ? { [side]: deltaMs } : {};
 }
 
-/**
- * A player as the timers follow them; `judgedPoor` is the POOR judgments alone where the score counts more in, and
- * `hasGauge` whether the engine has given the gauge.
- */
+/** A score's POORs without the empty ones, which LR2's POOR counts in whatever ruleset judges. */
+function judgedPoorOf(score: PlayfieldRuntime['score']): number {
+  return score.judgedPoor ?? score.poor;
+}
+
+/** A player as the timers follow them; `hasGauge` is whether the engine has given the gauge. */
 function timerPlayerOf(
   score: PlayfieldRuntime['score'],
   state: PlayfieldRuntime['playState'],
-  judgedPoor: number | undefined,
   hasGauge = true,
 ): LR2PlayTimerPlayer {
-  const judged = score.perfect + score.great + score.good + score.bad + (judgedPoor ?? score.poor);
-  const notesDone = score.total > 0 && judged >= score.total;
+  const notesDone = score.total > 0 && countJudgmentTotals(score).judgedNotes >= score.total;
   return {
     notesDone,
     fullCombo: notesDone && (score.fullCombo ?? state.maxCombo >= score.total),

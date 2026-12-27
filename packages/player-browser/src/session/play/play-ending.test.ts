@@ -242,5 +242,8 @@ describe('isEveryNoteJudged', () => {
     const frame = { summary: counts(4), judgedNoteCount: 4 };
     expect(isEveryNoteJudged({ ...frame, summary2P: counts(3, { perfect: 1, poor: 1 }) })).toBe(false);
     expect(isEveryNoteJudged({ ...frame, summary2P: counts(3, { perfect: 1, great: 1, poor: 1 }) })).toBe(true);
+    // A mine the 2P player hit is a POOR that judges no note.
+    const mineHit = { ...counts(3, { perfect: 2, poor: 1 }), minePoor: 1 };
+    expect(isEveryNoteJudged({ ...frame, summary2P: mineHit })).toBe(false);
   });
 });

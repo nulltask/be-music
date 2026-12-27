@@ -12,8 +12,14 @@ import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { JudgmentKind, ScoreSummary } from '@be-music/player-engine/ruleset';
-import type { HiSpeedTransition, LibraryChart, PlaySide, PlayState } from '@be-music/player-scene-model';
+import type { JudgmentKind } from '@be-music/player-engine/ruleset';
+import type {
+  DisplayedScore,
+  HiSpeedTransition,
+  LibraryChart,
+  PlaySide,
+  PlayState,
+} from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicLaneKind, BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Graphics, Text, Texture } from 'pixi.js';
 import type { AudioAnalyzer, AudioFeatures } from '../../../runtime/audio-analysis.ts';
@@ -108,7 +114,7 @@ export interface PlayfieldRuntime {
   readonly tempo: number;
   readonly playbackTempo?: number;
   readonly playState: PlayState;
-  readonly score: ScoreSummary;
+  readonly score: DisplayedScore;
   /**
    * The side the player plays a single-play chart on (`PlaySessionOptions.playSide`). The built-in skins draw a 5 / 7
    * KEY chart's lanes on the 2P side for `'2P'`; LR2 and beatoraja skins place lanes by their own options.
@@ -120,7 +126,7 @@ export interface PlayfieldRuntime {
    */
   readonly secondPlayer:
     | {
-        readonly score: ScoreSummary;
+        readonly score: DisplayedScore;
         readonly playState: PlayState;
         readonly gauge?: PlayerGaugeSummary;
         readonly name?: string;

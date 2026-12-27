@@ -5,6 +5,7 @@
  * live player uses. Pure.
  */
 
+import { countJudgmentTotals } from '@be-music/player-scene-model';
 import type { GhostPaceScore } from './ghost.ts';
 import type { GhostJudgmentCounts, GhostTimeline } from './ghost-timeline.ts';
 
@@ -16,9 +17,9 @@ export interface GhostPace {
   exScoreAt(judgedNotes: number): number;
 }
 
-/** The notes `counts` have judged: every judgment that takes a note (an empty POOR takes none). */
+/** The notes `counts` have judged: every judgment that takes a note (an empty POOR and a mine hit take none). */
 export function countJudgedNotes(counts: GhostPaceScore | GhostJudgmentCounts): number {
-  return counts.perfect + counts.great + counts.good + counts.bad + counts.poor;
+  return countJudgmentTotals(counts).judgedNotes;
 }
 
 /** The pace of `timeline` (see the module comment). */

@@ -1,5 +1,5 @@
 import { resolveBeatorajaGaugeTypeOps } from './play-ops.ts';
-import { gaugePercent } from '@be-music/player-scene-model';
+import { countJudgmentTotals, gaugePercent } from '@be-music/player-scene-model';
 import { BEATORAJA_NUM, BEATORAJA_OP, computeJudgeExistOps } from '../runtime-ids.ts';
 import type { BeatorajaEarlyLate, BeatorajaGaugeInput, BeatorajaScoreInput } from './inputs.ts';
 import { beatorajaPlayScore } from './rates.ts';
@@ -63,11 +63,11 @@ export function beatorajaNextRankDistance(exScore: number, notes: number, judged
   return Math.ceil((next * maxEXScore) / 27 - Math.fround(rate * maxEXScore)) || 0;
 }
 
-/** The notes judged so far: every PERFECT … POOR (an empty POOR judges no note). */
+/** The notes judged so far: every PERFECT … POOR (an empty POOR judges no note, and neither does LR2's mine POOR). */
 export function beatorajaNotesJudged(
-  score: Pick<BeatorajaScoreInput, 'perfect' | 'great' | 'good' | 'bad' | 'poor'>,
+  score: Pick<BeatorajaScoreInput, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
 ): number {
-  return score.perfect + score.great + score.good + score.bad + score.poor;
+  return countJudgmentTotals(score).judgedNotes;
 }
 
 /**
@@ -138,7 +138,7 @@ function late({ earlyLate, score }: BeatorajaScoreNumberInput, judge: EarlyLateJ
   if (counts === undefined || judge !== 'POOR') return counts?.late ?? 0;
   // A POOR without a side is the tail of a charge note never pressed, which beatoraja judges with the late time of its
   // head (`updateMicro(state, ln.getPair(), mtime, 4, mjudge, true)`). LR2's mine POOR judges no note.
-  return Math.max(counts.late, (score?.poor ?? 0) - (score?.minePoor ?? 0) - counts.early);
+  return Math.max(counts.late, (score !== undefined ? countJudgmentTotals(score).notePoor : 0) - counts.early);
 }
 
 /** The judgments the early / late totals (423 / 424) count: every one but PERFECT (`getJudgeCount(1 … 5)`). */
@@ -231,9 +231,9 @@ export function resolveBeatorajaScoreNumber(id: number, input: BeatorajaScoreNum
     case BEATORAJA_NUM.POOR_PLUS_MISS:
       return (score?.poor ?? 0) + (score?.emptyPoor ?? 0);
     case BEATORAJA_NUM.COMBOBREAK:
-      return (score?.bad ?? 0) + (score?.poor ?? 0);
+      return score !== undefined ? countJudgmentTotals(score).comboBreaks : 0;
     case BEATORAJA_NUM.BAD_PLUS_POOR_PLUS_MISS:
-      return (score?.bad ?? 0) + (score?.poor ?? 0) + (score?.emptyPoor ?? 0);
+      return score !== undefined ? countJudgmentTotals(score).missCount : 0;
     case BEATORAJA_NUM.TOTALEARLY:
       if (earlyLate === undefined) return score?.fast ?? 0;
       return TOTAL_EARLY_LATE_JUDGES.reduce((sum, judge) => sum + early(input, judge), 0);

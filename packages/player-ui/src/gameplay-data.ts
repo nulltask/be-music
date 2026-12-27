@@ -1,4 +1,8 @@
-import type { BeMusicDOMGameplayFrame, BeMusicSecondPlayerRuntime } from '@be-music/player-skin-sdk';
+import {
+  resolveRuntimeJudgmentTotals,
+  type BeMusicDOMGameplayFrame,
+  type BeMusicSecondPlayerRuntime,
+} from '@be-music/player-skin-sdk';
 import type { BeMusicGaugeData, BeMusicJudgmentData, BeMusicScoreData } from './models.ts';
 
 /** The panel data and chart facts a gameplay frame shows, shared by the gameplay HUDs. */
@@ -6,6 +10,8 @@ export interface BeMusicGameplayPanels {
   readonly score: BeMusicScoreData;
   readonly gauge: BeMusicGaugeData;
   readonly judgments: BeMusicJudgmentData;
+  /** The judgments that broke the combo: the BADs and the notes missed, not the empty POORs or mine hits. */
+  readonly comboBreaks: number;
   /** The title with its subtitle. */
   readonly title: string;
   /** Genre, key mode and level, joined. */
@@ -19,7 +25,7 @@ export interface BeMusicGameplayPanels {
 export function resolveGameplayPanels(frame: BeMusicDOMGameplayFrame): BeMusicGameplayPanels {
   const { state: s, runtime: r, chart } = frame;
   const total = r.totalNotes ?? chart?.totalNotes ?? 0;
-  const judged = (r.perfect ?? 0) + (r.great ?? 0) + (r.good ?? 0) + (r.bad ?? 0) + (r.poor ?? 0);
+  const { judgedNotes, comboBreaks, missCount } = resolveRuntimeJudgmentTotals(r, frame.emptyPoor);
   return {
     score: {
       exScore: s.exScore,
@@ -29,8 +35,8 @@ export function resolveGameplayPanels(frame: BeMusicDOMGameplayFrame): BeMusicGa
       rank: r.rank,
       score: r.score ?? 0,
       totalNotes: total,
-      judgedNotes: judged,
-      missCount: (r.bad ?? 0) + (r.poor ?? 0) + frame.emptyPoor,
+      judgedNotes,
+      missCount,
       courseCombo: s.courseCombo,
     },
     gauge: {
@@ -54,6 +60,7 @@ export function resolveGameplayPanels(frame: BeMusicDOMGameplayFrame): BeMusicGa
       lastJudge: r.lastJudge,
       lastDeltaMs: s.lastJudgeDeltaMs,
     },
+    comboBreaks,
     title: [chart?.title ?? 'Preparing chart', chart?.subtitle].filter(Boolean).join(' '),
     facts: [
       chart?.genre,
@@ -78,6 +85,7 @@ export function resolveSecondPlayerPanels(
 ): Pick<BeMusicGameplayPanels, 'score' | 'gauge' | 'judgments'> | undefined {
   if (state === undefined) return undefined;
   const total = second.exScoreMax / 2;
+  const { judgedNotes, missCount, emptyPoor } = resolveRuntimeJudgmentTotals(second);
   return {
     score: {
       exScore: second.exScore,
@@ -87,8 +95,8 @@ export function resolveSecondPlayerPanels(
       rank: second.rank,
       score: second.score,
       totalNotes: total,
-      judgedNotes: second.perfect + second.great + second.good + second.bad + second.poor,
-      missCount: second.bad + second.poor,
+      judgedNotes,
+      missCount,
     },
     gauge: {
       value: second.gauge,
@@ -104,7 +112,7 @@ export function resolveSecondPlayerPanels(
       good: second.good,
       bad: second.bad,
       poor: second.poor,
-      emptyPoor: 0,
+      emptyPoor,
       fast: 0,
       slow: 0,
       earlyLate: state.earlyLate,
