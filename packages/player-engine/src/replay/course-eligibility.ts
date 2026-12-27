@@ -4,18 +4,13 @@ import { checkReplayEligibility, type ReplayAssistFlag } from './eligibility.ts'
 import { resolveAssistClass, type AssistClass } from '../records/assist-policy.ts';
 
 /**
- * Why a course run cannot be submitted. `auto-play`, `aborted` and `missing-fingerprint` mean what they mean for a
- * single play, for any stage (`missing-fingerprint` also covers an unreached stage without its chart fingerprint, and a
- * NONSTOP run's stitched play without its fingerprints). `not-a-course-run` is a log whose stages do not make one run:
+ * Why a course run cannot be submitted. `auto-play` and `missing-fingerprint` mean what they mean for a single play, for
+ * any stage (`missing-fingerprint` also covers an unreached stage without its chart fingerprint, and a NONSTOP run's
+ * stitched play without its fingerprints). `not-a-course-run` is a log whose stages do not make one run:
  * no stage played, a played stage after an unreached one, a stage log that was not played as a stage of this course (no
  * `play.course`, or another course kind), or a NONSTOP run whose stitched play does not cover the course's stages.
  */
-export type CourseReplayIneligibleReason =
-  | 'auto-play'
-  | 'two-player'
-  | 'aborted'
-  | 'missing-fingerprint'
-  | 'not-a-course-run';
+export type CourseReplayIneligibleReason = 'auto-play' | 'two-player' | 'missing-fingerprint' | 'not-a-course-run';
 
 /**
  * Why a submitted course run is stored but not ranked. `tempo` is a run with a stage (or a NONSTOP run's stitched play)
@@ -53,8 +48,9 @@ type Ineligible = Extract<CourseReplayEligibility, { eligible: false }>;
  * Decides whether a course run can be submitted and whether it ranks (docs/scoreboard.md, course rankings), for the
  * client that submits it and the server that stores it. Each played stage must pass the single-play check, except that
  * being a course stage is what it must be here; assists of any stage flag the run and mark it `unranked` (`assist`), as a
- * stage at another tempo or an unreleased course does. The last stage played may have been given up (ESC): a course
- * given up is ranked as a failed run, as LR2 records it, so only an earlier stage's abort refuses the run.
+ * stage at another tempo or an unreleased course does. Any stage may have been given up (ESC), which makes the run a
+ * failed one, as LR2 records it. Whether the run could go on to the stages after it is the course gauge's rule, which
+ * the re-simulation applies (`simulateCourseReplay`).
  *
  * A NONSTOP run (`courseLog.nonstop`) was one play of the stitched chart: that play passes the single-play check
  * instead (an ESC abort is a failed run there too), it must cover every stage of the course, and each stage must still
@@ -81,7 +77,6 @@ function checkStagesEligibility(courseLog: BeMusicCourseReplay): CourseReplayEli
   const assistClasses: Array<{ assistClass: AssistClass }> = [];
   let tempo = false;
   let zeroTotal = false;
-  const lastPlayed = courseLog.stages.reduce((last, entry, index) => (entry.played ? index : last), -1);
   for (const [index, entry] of courseLog.stages.entries()) {
     if (!entry.played) continue;
     const { course, ...play } = entry.replay.play;
@@ -92,8 +87,6 @@ function checkStagesEligibility(courseLog: BeMusicCourseReplay): CourseReplayEli
     if (!single.eligible) {
       return { eligible: false, reason: single.reason, stage: index };
     }
-    // A course given up with ESC is a failed run (as LR2 records it): its last played stage may be aborted, no other.
-    if (play.aborted === true && index !== lastPlayed) return { eligible: false, reason: 'aborted', stage: index };
     stages.push({ chartFingerprint: single.chartFingerprint, playFingerprint: single.playFingerprint });
     for (const flag of single.assistFlags) assistFlags.add(flag);
     assistClasses.push({ assistClass: single.assistClass });

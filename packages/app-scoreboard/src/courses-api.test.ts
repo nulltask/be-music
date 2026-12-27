@@ -13,6 +13,7 @@ import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
 import { course, courseScore, score } from './db/schema.ts';
 import type { Env } from './env.ts';
+import { simulateReplay, type ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 
 const noChartsets = async () => undefined;
@@ -172,7 +173,7 @@ describe('POST /api/v0/course-scores', () => {
     expect(await response.json()).toEqual({ error: 'replay-chart-mismatch', detail: 'stage 3' });
   });
 
-  test('refuses stages played outside the course constraints, auto play and aborted stages', async () => {
+  test('refuses stages played outside the course constraints and auto play', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const random = courseRun(charts, [10, 10, 10], { play: { randomLane: { p1: 'RANDOM' } } });
     const randomResponse = await submitCourse(cookie, courseBody(random, charts));
@@ -184,16 +185,47 @@ describe('POST /api/v0/course-scores', () => {
       error: 'auto-play',
       detail: 'stage 1',
     });
-    // A stage given up before another one was played is not one run.
-    const abortedEarly = courseRun(charts, [10, 10, 10], {
+  });
+
+  /** A run whose first stage is given up after five notes, with the stages after it played from what it left. */
+  function runPastStageGivenUp(judgeRuleset: 'lr2' | 'beatoraja') {
+    let left: ReplayRulesetResult | undefined;
+    return courseRun(charts, [5, 10, 10], {
+      play: { judgeRuleset },
       tamper: (stage, index) => {
-        if (index === 0) stage.play.aborted = true;
+        if (index === 0) {
+          stage.play.aborted = true;
+          stage.play.abortedAtUs = stage.chart.notes[4]!.timeUs + 100_000;
+        }
+        if (left !== undefined) {
+          const { combo, maxCombo } = left.course!;
+          stage.play.course!.carryIn = { gauge: left.gauge.final, combo, maxCombo };
+        }
+        left = simulateReplay(stage, { ruleset: judgeRuleset });
       },
     });
-    expect(await (await submitCourse(cookie, courseBody(abortedEarly, charts))).json()).toEqual({
-      error: 'aborted',
-      detail: 'stage 1',
-    });
+  }
+
+  test("stores a run LR2's course gauge went on with past a stage given up, as a failed run", async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitCourse(cookie, courseBody(runPastStageGivenUp('lr2'), charts));
+    const body = (await response.json()) as CourseOutcome;
+    expect(response.status).toBe(201);
+    const lr2 = body.results.find((result) => result.ruleset === 'lr2')!;
+    // The gauge held to the end; the five notes the stage given up never judged count as misses.
+    expect(lr2).toMatchObject({ clearLamp: clearLampRank('FAILED'), stagesPlayed: 3, exScore: 50, missCount: 5 });
+    expect(lr2).not.toHaveProperty('outcome');
+    // beatoraja's class gauge ends the run on the stage given up: a complete failed run too.
+    const beatoraja = body.results.find((result) => result.ruleset === 'beatoraja')!;
+    expect(beatoraja).toMatchObject({ clearLamp: clearLampRank('FAILED'), stagesPlayed: 1, exScore: 10 });
+    expect(beatoraja).not.toHaveProperty('outcome');
+  });
+
+  test('refuses a stage played after one given up where the course gauge ends the run there', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitCourse(cookie, courseBody(runPastStageGivenUp('beatoraja'), charts));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'course-carry-in-mismatch', detail: 'stage 2' });
   });
 
   test('stores a course given up with ESC as a failed run', async () => {
