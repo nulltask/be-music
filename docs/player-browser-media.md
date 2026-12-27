@@ -104,7 +104,7 @@ Course runs bypass this filter because they rank on more than EX-SCORE and produ
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
-The deployed Worker forwards `/api/*` and `/scoreboard/*` to the Scoreboard Worker through a Service Binding. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
+The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
 To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
 

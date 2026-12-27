@@ -12,7 +12,7 @@ The built-in key filter cycles through 24 and 48 keys after 9 keys. Choose ALL t
 
 Select a Registry chart outside your library and open **Add to library**. Choose **Not interested** to hide that chart from new releases. You can still find it by searching or opening its package. Select it again to undo the choice.
 
-Under **Options → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off cancels pending discovery requests and stops automatic requests for new releases and public packages. Turning it back on keeps loaded pages and retries interrupted first pages. Search and library updates still use the network. These preferences apply to this browser.
+Under **Options → Library → Catalogs**, you can restore all hidden charts or turn off discovery. Turning it off cancels pending discovery requests and stops automatic requests for new releases and public packages. Turning it back on keeps loaded pages and retries interrupted first pages. Search and library updates still use the network. These preferences apply to this browser.
 
 On the built-in screen with LR2 controls, tap START then SELECT outside search to open the folder menu. Press 1 or 7 to switch categories, 6 to sort and SELECT to close. In chart lists, press 3 for playable charts only, 4 for the clear lamp, 5 for DJ level or 2 to clear filters. Use the chart level fields for decimal ranges.
 
@@ -24,7 +24,7 @@ When adding a package, artist or team, choose **Keep only in its folder** to pla
 
 For a Bemuse server, external catalog or release manifest, select **Show only in source folders** beside its URL in **Options → Library**. Its charts remain available under **Added from → Folders and servers**. Another registration for the same chart can still include it in Library and Level. Clear the checkbox to include the source again. This setting syncs with your account and defaults to off.
 
-In **Options → Catalogs**, you can limit difficulty tables to playable charts for this session. The counts include charts with several releases to choose from and show the full total. The player can still look up hidden entries as you browse each level. When the browser reports that it is offline, charts that require a download cannot start. Adding a chart or marking a favorite does not download it.
+In **Options → Library → Catalogs**, you can limit difficulty tables to playable charts for this session. The counts include charts with several releases to choose from and show the full total. The player can still look up hidden entries as you browse each level. When the browser reports that it is offline, charts that require a download cannot start. Adding a chart or marking a favorite does not download it.
 
 Recent charts and courses are separate for each account and the browser’s guest. The player keeps the old shared history without displaying it. See [ADR 0066](../../docs/adr/0066-library-owner.md).
 
