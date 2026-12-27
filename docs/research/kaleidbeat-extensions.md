@@ -17,7 +17,7 @@ Investigated on 2026-12-15. This note records what KaleidBeat adds to BMS, what 
 | `.bmc` | A BMS file that uses KaleidBeat's own commands. The extension keeps other players from loading it and playing every branch at once.      | Read as BMS. The browser and terminal players accept the extension.                                                                                                                             |
 | `.bmd` | A BMS dialect for charts whose sounds are synthesized: object IDs are always base 62, `;` starts a comment, object data may hold spaces. | Read with those rules (`parseBMS(text, { bmd: true })`, kept as `bms.bmd`) and written back in the same dialect. Its sound definitions are synthesized; see [`.bmd` synthesis](#bmd-synthesis). |
 
-The Registry's scanner and manifest do not list `.bmc` and `.bmd` yet.
+The Registry's scanner and manifest accept `.bmc` and `.bmd` too.
 
 ## Headers
 
