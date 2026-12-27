@@ -2,7 +2,7 @@
 
 # @be-music/app-registry
 
-This Hono app is the Be-Music Registry Worker on Cloudflare Workers. It stores data in D1 and, later, R2. [Implementation specification](../../docs/registry-spec.md) · [Operations runbook](../../docs/registry-operations.md)
+This Hono app is the Be-Music Registry Worker on Cloudflare Workers. It stores records in D1 and files in R2. [Implementation specification](../../docs/registry-spec.md) · [Operations runbook](../../docs/registry-operations.md)
 
 ## What is implemented
 
@@ -135,7 +135,7 @@ The dev server needs no Accounts. `DEV_ACCOUNT_SUB` in `.dev.vars` signs every r
 
 - Preparing a release converts audio in the converter container, so it needs Docker running.
 - The hourly cron does not fire by itself. Run it with `curl "http://localhost:8788/cdn-cgi/handler/scheduled"`.
-- Published files are served from the Registry's own host, as in a deployment without `REGISTRY_USERCONTENT_HOST`.
+- Published files are served from the Registry's own host, as in a deployment without `USER_CONTENT_ORIGIN`.
 
 ## Database
 

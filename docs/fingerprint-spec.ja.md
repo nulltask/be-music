@@ -290,7 +290,7 @@ bmfp0:<正規 JSON のバイト列の SHA-256 を小文字 16 進で表したも
 ## 6. 実装メモ
 
 - `@be-music/chart-model` がこの仕様を実装しています（`packages/chart-model/src/fingerprint*.ts`）。
-  - `computeChartFingerprint(json, { chartPath })` / `computePlayFingerprint(json, { chartPath })` は同期的に `string`（`bmfp0:…`）を返します。`chartPath`（パス、ファイル名、拡張子だけでもよい）は 1 章のレーン構成の入力で、必須のオプションです（不明なら `undefined` を渡します）。小さな組み込みの SHA-256（`packages/chart-model/src/sha256.ts`）でハッシュするので、Node でもブラウザでも動き、同期的な呼び出し元からも使えます。
+  - `computeChartFingerprint(json, { chartPath })` / `computePlayFingerprint(json, { chartPath })` は同期的に `string`（`bmfp0:…`）を返します。`chartPath`（パス、ファイル名、拡張子だけでもよい）は 1 章のレーン構成の入力で、必須のオプションです（不明なら `undefined` を渡します）。`@be-music/shared-utils/hash` の小さな SHA-256 でハッシュするので、Node でもブラウザでも動き、同期的な呼び出し元からも使えます。
   - `createChartFingerprintDocument` / `createPlayFingerprintDocument` は正規化ドキュメントを作り、`canonicalizeFingerprintDocument(document)` はその RFC 8785 テキストを返します。
   - `computePlayFingerprint` は、`resolveBMSControlFlowWithDraws`（または `@be-music/player-engine` の `resolvePlayChart`）が返すような制御構文のない譜面を受け取ります。`computeChartFingerprint` はパーサーの未解決の出力を受け取ります。その `events` には制御構文の外の内容だけが、`bms.controlFlow` には残りが入っています。解決済みの譜面は制御構文を持たないので、そのプレイドキュメントになります。
   - 項目は Resolved レイヤーのリゾルバ（`resolved-notes.ts`、`note-rules.ts`、`timing.ts`、`timelines.ts`、`resolved-chart.ts`）、つまり `resolveChart` が使うものと同じリゾルバで読みます。`fingerprint-items.ts` が加えるのは、正確な座標、スナップ、譜面ドキュメントでの FREE ZONE の先送り、譜面モデルが必要とするバケットごとの再計算だけです。

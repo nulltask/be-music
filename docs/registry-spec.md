@@ -2,7 +2,7 @@
 
 # Be-Music Registry implementation specification
 
-> Status: draft (0.0-draft.4, 2026-12-10). Implemented in `packages/registry-schema`, `packages/app-registry` and the player, but not deployed yet: see [Registry operations](./registry-operations.md). The BMS Release Manifest Specification 0.0.0 and the BMS Library Catalog 0.0.0 are new specifications defined here, not existing BMS standards. Version 0 is not stable: the API under `/v0`, the manifest and the catalog (`schemaVersion` 0.x) may change incompatibly until version 1.
+> Status: draft (0.0-draft.4, 2026-12-10). Implemented in `packages/registry-schema`, `packages/app-registry` and the player, and deployed to the preview only: see [Registry operations](./registry-operations.md). The BMS Release Manifest Specification 0.0.0 and the BMS Library Catalog 0.0.0 are new specifications defined here, not existing BMS standards. Version 0 is not stable: the API under `/v0`, the manifest and the catalog (`schemaVersion` 0.x) may change incompatibly until version 1.
 
 - Audience: coding agents and Be-Music developers
 - Requirement levels: MUST = required; SHOULD = required unless an exception is recorded with its reason; MAY = optional

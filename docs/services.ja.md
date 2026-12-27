@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC を使います。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は実装済みですが、まだデプロイしていません。Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は、プレビューにだけデプロイしています。Editor は未実装です。
 
 ## 1. サービス
 
@@ -13,8 +13,8 @@ Be-Music のアカウントでログインします。
 | ---------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Dashboard  | `be-music.app`            | トップは Be-Music の紹介。`/dashboard` はログインしたユーザーのホームで、各サービスへ移動できる                      |
 | Accounts   | `be-music.app`            | ログイン、アカウント、パスキー。ほかのすべてのサービスが使う OIDC プロバイダー。Dashboard の Worker の一部           |
-| Player     | `play.be-music.app`       | ブラウザで動くプレイヤー（今は `be-music.app`）                                                                      |
-| Scoreboard | `scoreboard.be-music.app` | ランキング（今は `be-music.app/scoreboard`）                                                                         |
+| Player     | `play.be-music.app`       | ブラウザで動くプレイヤー                                                                                             |
+| Scoreboard | `scoreboard.be-music.app` | ランキング                                                                                                           |
 | Registry   | `registry.be-music.app`   | ユーザーが譜面・楽曲・コース・段位認定を登録する。それぞれ公開・非公開・限定公開（リンクを知っている人だけ）を選べる |
 | Editor     | `edit.be-music.app`       | BMS / bmson のエディタ。Registry で公開したり、BMS / bmson としてローカルに書き出したりできる                        |
 | Donate     | `donate.be-music.app`     | サーバー代とインフラ費用のための寄付                                                                                 |
@@ -207,7 +207,7 @@ flowchart LR
 
 Accounts は専用の D1（`dashboard`／`dashboard-preview`）にユーザー、外部サービス連携、パスキー、セッション、署名鍵、OAuth クライアントの状態を持ちます。ログイン中に Scoreboard を呼びません。
 
-Scoreboard は公開プロフィールとスコアを所有し、`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。アカウント連携時は、署名されたゲスト連携情報からプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
+Scoreboard はスコアを所有し、Accounts が所有する公開プロフィールの写しを持ちます（[データの管理先](#データの管理先)）。`oidc_identity` で `(issuer, subject)` とローカルのプレイヤー ID を対応させます。検証済みトークンから初回アクセス時に必要な行を作り、メールでは紐付けません。既存の対応付けは元のプレイヤー ID とスコアの所有者を維持します。アカウント連携時は、署名されたゲスト連携情報からプレイを冪等に移し、Accounts にスコア DB へのアクセスを与えません。
 
 Accounts を Dashboard の Worker に移したとき、データベースは空で作り直し、一度きりのユーザー・プロフィール移行スクリプトは削除しました（[ADR 0039](./adr/0039-accounts-in-dashboard.ja.md)）。以前の issuer `https://accounts.be-music.app/api/auth` で作られた Scoreboard の対応付けは、どのアカウントにも一致しません。
 
@@ -259,7 +259,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
-| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。まだデプロイしていない     |
+| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。プレビューのみ             |
 | Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、
