@@ -6,7 +6,7 @@
 
 公式の環境は、ユーザーのファイルを `usercontent.be-music.app` から、プレビューでは `usercontent.preview.be-music.app` から配信します。サブドメインはサービスと同じ site になるので、次の条件を満たしている間だけ認めます。
 
-- **ほかのものを配信しないホスト**: 配信ホストは `/releases/…` だけに答え、Registry のホストはそのパスを配信しません。配信ホストは Cookie を発行せず、Accounts への binding も持ちません。
+- **ほかのものを配信しないホスト**: 配信ホストは `/releases/…` だけに答え、Registry のホストはそのパスを配信しません。配信ホストは Cookie を発行せず、Accounts も呼びません（応答する Registry Worker 自体は Accounts への binding を持ちます）。
 - **実行させない**: HTML、SVG、XML など、スクリプトを実行しうる形式は配信しません。すべての応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付け、ダウンロードには `Content-Disposition: attachment` を付けます。
 - **ホスト専用の Cookie**: サービスと Accounts の Cookie はすべて `__Host-` 付きにして、サブドメインから上書きできないようにします。Better Auth には専用の設定がないので、Accounts は Better Auth の Cookie の接頭辞に `__Host-` を含め、Better Auth 自身の `__Secure-` 接頭辞を切ります。プラグインがパスを限定する Cookie は、`__Host-` が求める `Path=/` に書き換えます（`packages/app-dashboard/src/accounts/cookies.ts`）。名前が変わるので、すべてのアカウントが一度サインアウトされます。
 - **Origin の完全一致**: `SameSite` は配信ホストとサービスを分けないので、状態を変えるリクエストは従来どおり `Origin` の完全一致で守ります（[ADR 0009](./0009-accounts-profiles.ja.md)）。

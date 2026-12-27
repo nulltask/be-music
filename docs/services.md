@@ -2,7 +2,7 @@
 
 # Services and environments
 
-> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry Worker (`packages/app-registry`) is implemented but not deployed yet; Editor remains planned.
+> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry Worker (`packages/app-registry`) is deployed to the preview only; Editor remains planned.
 
 ## 1. Services
 
@@ -207,7 +207,7 @@ flowchart LR
 
 Accounts has its own D1 (`dashboard` / `dashboard-preview`) for users, provider links, passkeys, sessions, signing keys and OAuth client state. It never calls the Scoreboard during login.
 
-The Scoreboard owns public profiles and scores. `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Scoreboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
+The Scoreboard owns scores and keeps a projection of the public profiles, which Accounts owns ([Storage ownership](#storage-ownership)). `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Scoreboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
 
 When Accounts moved into the Dashboard Worker, its database was recreated empty and the one-time identity and profile migration scripts were removed ([ADR 0039](./adr/0039-accounts-in-dashboard.md)). Scoreboard mappings under the former issuer `https://accounts.be-music.app/api/auth` no longer match any account.
 
@@ -262,7 +262,7 @@ configuration:
 | Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                    |
 | Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build)     |
 | Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                         |
-| Registry   | `registry` / `registry-preview` (`packages/app-registry`), not deployed yet                |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`), preview only                    |
 | Donate     | `donate` / `donate-preview`, OIDC login and public financial data                          |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to

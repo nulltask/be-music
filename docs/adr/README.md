@@ -48,6 +48,12 @@ Decisions that shape the code and would be costly to reverse, with why they were
 
 - [0026: Record effective chart display operations separately from user settings](./0026-chart-authored-display-options.md)
 
+- [0027: Resolve HDX LONGMODE before preparing notes](./0027-hdx-long-note-modes.md)
+
+- [0028: Make PLAYER header execution an explicit selection](./0028-player-header-selection.md)
+
+- [0029: Keep nonexecuted bmson fields on their normalized nodes](./0029-opaque-bmson-fields.md)
+
 - [0030: Make bmson zero-total recovery an explicit play policy](./0030-bmson-zero-total.md)
 
 - [0031: Classify assists by option source, decide consequences by judge ruleset, and append lamps](./0031-assist-record-policy.md)

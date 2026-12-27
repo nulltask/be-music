@@ -14,8 +14,8 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 
 ### 1 つのエンジンで複数のルール
 
-- LR2、beatoraja、DX Mode の判定・ゲージ・スコアを、1 つのエンジンの上で切り替えられます。
-- 3 つのプレイオプションをまとめて持っていて、譜面や表示を変えるだけのものはどのルールでも使えます。
+- LR2、beatoraja、DX Mode、plugout の判定・ゲージ・スコアを、1 つのエンジンの上で切り替えられます。
+- LR2、beatoraja、DX Mode のプレイオプションをまとめて持っていて、譜面や表示を変えるだけのものはどのルールでも使えます。
 - オート、リプレイ、手動のどのプレイでも好きな位置にシークでき、2 人プレイ (BATTLE / COUPLE / 2P PLAY) もあります。
 
 ### スキン
@@ -72,7 +72,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/player-browser`](./packages/player-browser/README.ja.md): browser の PixiJS ランタイム。選曲・決定・プレイ・リザルトの各画面を、built-in・LR2・beatoraja のファミリービューが描くシーンセッションとして 1 つのホスト向け API から作る。音声サービス、譜面のコレクション、スキンの読み込み、gameplay の録画も持つ
 - [`@be-music/app-play`](./packages/app-play/README.ja.md): folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤー
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.ja.md): Cloudflare Workers で動く private な Scoreboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
-- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。今はアーティスト、チームとそのメンバーを扱う
+- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。発行者、アップロード、リリース、カタログ、コース、難易度表を扱う
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
@@ -81,7 +81,7 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
 - [`@be-music/chart-editor`](./packages/chart-editor/README.ja.md): CLI エディタ (インポート・編集・エクスポート)
 
-図は譜面処理とプレイヤーのレイヤー、および Scoreboard のエンジンへの依存を示します。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
+図は譜面処理とプレイヤーのレイヤー、および Scoreboard のエンジンへの依存を示します。Registry と、そのほかのサービスのパッケージは省いています。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
 
 ```mermaid
 flowchart TD
@@ -137,7 +137,7 @@ flowchart TD
 
 ## 必要環境
 
-- Node.js `>= 26`
+- Node.js `>=26.13.1 <27`
 - pnpm workspaces
 
 ## セットアップ
@@ -157,7 +157,7 @@ pnpm run check
 pnpm run test
 ```
 
-ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーでコースのブラウザ確認を Playwright で端から端まで実行します（数分かかるため `pnpm run test` には含めていません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
+ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行してから、ファイルサイズの上限と文書の日英の対応を検査し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーの E2E テスト（`packages/app-play/e2e/*.spec.ts`）を Playwright で実行します（`pnpm run test` には含まれません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
 
 依存関係のインストール後に `pnpm exec playwright install chromium` を実行してください。`pnpm run test` と `pnpm run test:coverage` は、DOM テストを Vitest Browser Mode で Chromium 上で実行します。
 
