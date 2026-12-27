@@ -39,27 +39,28 @@
 
 ## スキンのメタデータ
 
-すべてのスキンが次の項目を宣言します。`defineBeMusicSkin` は API バージョン、ID、ラベル、バージョン、作者と URL、`fontLoads`、描画コンテキスト、各画面の `draw`、`decide`、`settings` を検証します。規則を満たさない項目があれば、スキンの定義時に例外を投げます。
+すべてのスキンが次の項目を宣言します。`defineBeMusicSkin` は API バージョン、ID、ラベル、バージョン、作者と URL、`fontLoads`、描画コンテキスト、各画面の `draw`、`decide`、`dom`（`gameplay.drawsOnDOM` には `dom.gameplay` が必要）、`settings` を検証します。規則を満たさない項目があれば、スキンの定義時に例外を投げます。
 
-| フィールド                               | 必須 | ルール                                                                                                                               |
-| ---------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `apiVersion`                             | ○    | ビルドに使った SDK の `BE_MUSIC_SKIN_API_VERSION`。プレイヤーは未対応の API リビジョン向けスキンを拒否します。                       |
-| `id`                                     | ○    | 小文字英字・数字・ハイフン（`my-skin`）。ホストが保存するので、リリース間で変えないでください。                                      |
-| `label`                                  | ○    | ピッカーに表示する名前。                                                                                                             |
-| `version`                                | ○    | スキン自体のリリース。セマンティックバージョン（`1.2.0`）。                                                                          |
-| `author`                                 | ○    | `{ name, url? }`。`url` は http(s)。                                                                                                 |
-| `description`                            | —    | ピッカー向けの 1〜2 文。                                                                                                             |
-| `homepage`                               | —    | プロジェクトページやリポジトリの http(s) URL。                                                                                       |
-| `license`                                | —    | スキンのコードと素材の SPDX 識別子（`MIT`）。                                                                                        |
-| `fontLoads`                              | ○    | 描画に使う CSS フォント指定（`'400 24px "Anton"'`）。空でも可。                                                                      |
-| `context`                                | ○    | `'2d'`、`'webgl'`、`'webgl2'`、`'webgpu'` のいずれか。                                                                               |
-| `contextAttributes`、`setup`、`teardown` | —    | [サーフェス](#サーフェス)と[フレームワークを使う](./be-music-skin.ja.md#フレームワークを使う)を参照。                                |
-| `stage`                                  | —    | デザインキャンバス。既定は `wideStage`。[ステージとレイアウト](#ステージとレイアウト)を参照。                                        |
-| `portraitStage`                          | —    | 縦長の画面用のデザインキャンバス（`tallStage` など）。[ステージとレイアウト](#ステージとレイアウト)を参照。                          |
-| `narrowStage`                            | —    | 4:3 に近い横長の画面用のゲームプレイのキャンバス（`narrowCabinetStage` など）。[ステージとレイアウト](#ステージとレイアウト)を参照。 |
-| `gameplay`、`select`、`result`           | ○    | 各画面の `draw` 関数。[画面](#画面)を参照。                                                                                          |
-| `decide`                                 | —    | 選曲とプレイの間の決定画面。[決定画面](#決定画面)を参照。                                                                            |
-| `settings`                               | —    | プレイヤーが調整できるスキンのオプション。[スキン設定](#スキン設定)を参照。                                                          |
+| フィールド                               | 必須 | ルール                                                                                                                                           |
+| ---------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apiVersion`                             | ○    | ビルドに使った SDK の `BE_MUSIC_SKIN_API_VERSION`。プレイヤーは未対応の API リビジョン向けスキンを拒否します。                                   |
+| `id`                                     | ○    | 小文字英字・数字・ハイフン（`my-skin`）。ホストが保存するので、リリース間で変えないでください。                                                  |
+| `label`                                  | ○    | ピッカーに表示する名前。                                                                                                                         |
+| `version`                                | ○    | スキン自体のリリース。セマンティックバージョン（`1.2.0`）。                                                                                      |
+| `author`                                 | ○    | `{ name, url? }`。`url` は http(s)。                                                                                                             |
+| `description`                            | —    | ピッカー向けの 1〜2 文。                                                                                                                         |
+| `homepage`                               | —    | プロジェクトページやリポジトリの http(s) URL。                                                                                                   |
+| `license`                                | —    | スキンのコードと素材の SPDX 識別子（`MIT`）。                                                                                                    |
+| `fontLoads`                              | ○    | 描画に使う CSS フォント指定（`'400 24px "Anton"'`）。空でも可。                                                                                  |
+| `context`                                | ○    | `'2d'`、`'webgl'`、`'webgl2'`、`'webgpu'` のいずれか。                                                                                           |
+| `contextAttributes`、`setup`、`teardown` | —    | [サーフェス](#サーフェス)と[フレームワークを使う](./be-music-skin.ja.md#フレームワークを使う)を参照。                                            |
+| `stage`                                  | —    | デザインキャンバス。既定は `wideStage`。[ステージとレイアウト](#ステージとレイアウト)を参照。                                                    |
+| `portraitStage`                          | —    | 縦長の画面用のデザインキャンバス（`tallStage` など）。[ステージとレイアウト](#ステージとレイアウト)を参照。                                      |
+| `narrowStage`                            | —    | 4:3 に近い横長の画面用のゲームプレイのキャンバス（`narrowCabinetStage` など）。[ステージとレイアウト](#ステージとレイアウト)を参照。             |
+| `gameplay`、`select`、`result`           | ○    | 各画面の `draw` 関数。[画面](#画面)を参照。                                                                                                      |
+| `decide`                                 | —    | 選曲とプレイの間の決定画面。[決定画面](#決定画面)を参照。                                                                                        |
+| `settings`                               | —    | プレイヤーが調整できるスキンのオプション。[スキン設定](#スキン設定)を参照。                                                                      |
+| `dom`                                    | —    | Canvas の画面の代わりに、または並べて使う DOM の画面。[Canvas と DOM を組み合わせる](./be-music-skin.ja.md#canvas-と-dom-を組み合わせる)を参照。 |
 
 `validateBeMusicSkin(skin)` は、例外を投げずに同じ問題をメッセージの配列で返します。必須のフィールドを書き忘れた素の JavaScript のスキンでも同じです。ホストは追加されたスキンをこれで確かめる（Be-Music Skin のレジストリが確かめます）ので、たとえば `fontLoads` のないスキンのモジュールは、ページを壊さずに理由を添えて拒否されます。
 
@@ -146,7 +147,7 @@ flowchart LR
 - `lanes`: 各レーンの矩形（`x`、`w`、`top`、判定ライン位置の `bottom`）、`kind`、`beam`（キービーム強度。押下中は 1、離すと減衰）。`pressedAtMs` / `releasedAtMs` はそのレーンを最後に押した・離したプレイクロック時刻、`holding` と `holdStartedAtMs` はそのレーンでロングノーツを押し続けているかと、その開始時刻です。9 KEY では、`notes` と同じく `button` にそのレーンのボタンの色が入ります。組み込みスキンは、レーンの背景にその色を薄く重ね（`buttonLaneColor`）、ビームもその色で光らせ、判定ラインの下にその色の丸いキーを描きます（`buttonKeyCircle`）。
 - `notes`: タップノーツ `{ kind, x, w, y }`。`y` はノーツの下端です。オートプレイやオートスクラッチが叩くノーツには `autoplay` が付きます。LR2 と同じく、まだ打っていないノーツは見逃しと判定されるまで判定ライン上（`y` がレーンの `bottom`）で待ち、早く打ったノーツもその時刻までは渡されます。9 KEY では、`button` にそのノーツのボタンの色が入ります（`'white'` / `'yellow'` / `'green'` / `'blue'` / `'red'`。中央の赤を境に左右対称）。ほかのモードでは付きません。組み込みスキンは、このノーツを平たいバーより背の高い、その色の丸くつやのあるバーで描きます。バーの中心を `y` に合わせ、その位置を示す線を中央に引きます（`resolveButtonNoteHeight`、`buttonNoteBars`。Canvas 2D のスキンでは `fillButtonNote`）。ロングノーツの胴体は、両端のキャップの丸みに沿わせます（`buttonNoteBody`）。
 - `longNotes`: ロングノーツ `{ kind, x, w, top, bottom }`。9 KEY では `notes` と同じ `button` も付きます。`top` が終端、`bottom` が始端で、始端の時刻を過ぎると判定ラインに張り付きます。`mode`（`'ln'` / `'cn'` / `'hcn'`）は判定方式、`judgedTail` は終端に判定がないとき `false`（LN と、`mode` が `'hcn'` になる KaleidBeat の HLN）、`backSpinScratch` はバックスピンスクラッチ（スクラッチレーン上のチャージノートで、終端を逆回転で判定する）であること、`releaseTail` は終端を離しで判定すること（それ以外のチャージノート）、`state`（`'pending'` / `'held'` / `'draining'` / `'dropped'` / `'done'`）は進行状態、`autoplay` はオートプレイが処理するかを表します。ヘルチャージノートはゲージを増やしている間 `'held'`、減らしている間（早く離した、または始端を見逃した）`'draining'` になります。レーンを押し直すと `'held'` に戻り、終端が過ぎて初めて `'dropped'` か `'done'` になります。ほかのロングノーツが `'draining'` になることはありません。LR2 と組み込みスキンは、`'dropped'`（始端を見逃した、または早く離した）のロングノーツを消えるまで半透明で描きます。組み込みスキンは種類を色ではなく形で描き分けます。LN の終端キャップは薄く、CN は通常のキャップ、HCN は中心線がジグザグになり（ほかの種類はまっすぐ）、HLN はジグザグに LN と同じ薄い終端キャップ、離しで判定する終端には上に塗りつぶした三角、BSS の終端には中抜きの山形の印が付きます（`resolveLongNoteMarks`、`hellChargeZigzag`、`releaseTriangle`、`backSpinChevron`）。どちらの印も終端に向かって下を指し、黄緑（`TAIL_MARK_COLOR`）に暗い縁（`TAIL_MARK_RIM`）を付けて描くので、ノートにも、押しているレーンで光るキービームにも紛れません。Canvas 2D では `fillTailMark` で描けます。`releaseTriangle` に白鍵レーンの幅（`findWhiteLaneWidth`）を渡すと、組み込みスキンと同じく、どのレーンでも黒鍵の大きさの三角になります。終端で操作の要らないノートには `releaseTail` も `backSpinScratch` も付きません。LN、HLN、終端まで押していればよい `plugout` のスクラッチのチャージノートがこれに当たります。HCN（ヘルチャージの BSS も含む）は状態も表し、色・光の強さ・ジグザグの動きを同時に変えるので、どの状態も色だけには頼りません（`resolveHellChargeLook`）。到達前は紫の HELL カラーで弱く光りジグザグは止まり、押している間はオレンジで明るく脈打ちジグザグが判定ラインへ流れ、減らしている間は赤で暗く明滅しジグザグがレーンを戻る向きに流れ、終わると光が消えます。
-- `mines`: 地雷ノーツ `{ kind, x, w, y }`。`y` は下端です。9 KEY では `notes` と同じ `button` も付き、組み込みスキンは地雷も中心を `y` に合わせます。レーンを押したまま判定ラインを通過するか、LR2 と `dx` の ruleset では判定ラインの手前の GREAT 窓内で押しても地雷が爆発してゲージが減ります（判定にはなりません）。スキンが `gameplay.drawsMines`（後述）を設定したときだけ中身が入ります。
+- `mines`: 地雷ノーツ `{ kind, x, w, y }`。`y` は下端です。9 KEY では `notes` と同じ `button` も付き、組み込みスキンは地雷も中心を `y` に合わせます。レーンを押したまま判定ラインを通過するか、`beatoraja` 以外の ruleset では判定ラインの手前の GREAT 窓内で押しても地雷が爆発してゲージが減ります（判定にはなりません）。スキンが `gameplay.drawsMines`（後述）を設定したときだけ中身が入ります。
 - `freeZones`: FREE ZONE `{ kind, x, w, top, bottom }`。並びは `longNotes` と同じで、スクラッチレーンの区間です。判定しないゾーン（`17` / `27`）も、1 つのノートとして判定するゾーン（KaleidBeat の `SF`〜`SI`）も、それ自体は叩くノートではありません。中のスクラッチノートは `notes` に入るので、ゾーンはその下に描きます。組み込みスキンは両端に線のない、塗りだけの淡い帯を描きます（`FREE_ZONE_LOOK`）。これより古いホストでは渡されません。
 - `invisibleNotes`: レーンを押すと鳴るだけで判定されない不可視ノート `{ kind, x, w, y }`。`y` は下端です。9 KEY では `mines` と同じく `button` も付きます。スキンが `gameplay.drawsInvisibleNotes`（後述）を設定したときだけ渡され、プレイヤーが不可視ノートを表示していないときは空です。
 - `bombs`: 生きているヒットエフェクト。`elapsedMs`、固定の `seed`、発生させた判定 `judge` を持ちます。
@@ -191,10 +192,10 @@ flowchart LR
   - `fullCombo`（ここまでがフルコンボかどうか。分岐のノーツ数が `totalNotes` と違うことのある、`#CONDITIONAL` ブロックを持つ譜面でだけ渡します）
 - **ゲージ:** `gauge`、`clearThreshold`、`gaugeLabel`、`gaugeSurvival`
 - **判定:** `lastJudge`、`judgeSides`（サイドごとの直近の判定とコンボ）
-- **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `dx`。HUD に出す名前は `formatRulesetLabel` で得られ、`dx` は `DX MODE` になります）、`autoplay`、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`progressRatio`、`chartMs`、`beatPhase`、`nowMs`
+- **プレイ状態:** `rulesetLabel`（有効な互換ルールセット: `lr2` / `beatoraja` / `dx` / `plugout`。HUD に出す名前は `formatRulesetLabel` で得られ、`dx` は `DX MODE` になります）、`autoplay`、`hasBGA`、`loading`（音声デコードや BGA 変換の間は NOW LOADING を表示）、`progressRatio`、`chartMs`、`beatPhase`、`nowMs`
 - **イベント時刻:** `judgeAtMs`、`impulseAtMs`、`impulseKind`（直近の判定とキー入力。パンチやインパルスの演出用）
 - **快適性とサウンド:** `effects`、`audio`
-- **譜面:** `song`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `song.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
+- **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
 - **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。
 - **レーンカバー:** `laneCovers`（サイドごとの `sudden`、`hidden`、`lift`。レーンの高さに対する割合）、`visibleMs`（現在の BPM・ハイスピード・`#SCROLL` × `#SPEED` でノーツが画面に見えている時間。beatoraja と同じく、逆向きのスクロール中や停止中は 0）、`greenNumber`（`visibleMs × 0.6`）
 - **曲の経過時間:** `songLengthMs` と `songElapsedMs`。オーディオのクロックで、曲の開始とともに 0 から進み、ポーズ中は止まります。残り時間は `songLengthMs - songElapsedMs` です。`chartMs` は譜面の最初の拍から測り、カウントイン中は負になる点が異なります。
@@ -219,7 +220,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
   - `folderLabel`、`searchQuery`、`searchEditing`（検索ボックスの上のホストの入力欄でプレイヤーが入力中。ボックスは描き、文字は描かない）、`totalCharts`、`hasReadme`（カーソルの譜面に `toggleReadme` で開く README がある。README ボタンはこのときだけ有効にする。README はホストが自分のダイアログで表示する）
   - `actions`: `play`、`autoPlay`、`activateSearch`、`setPlayOption(key, value)`、`cyclePlayOption(key, step?)`（step は 1 か -1、端で折り返し）、`toggleReadme()`（フォーカス中の曲の `.txt` を開閉）
   - `playOptions`（`BeMusicPlayOptions`: ハイスピード、ランダム、ゲージ、HIDDEN / SUDDEN、レーンカバー、BGA、リストのフィルタなど）と `playOptionChoices`（列挙型・オンオフのオプションが取りうる値）。選択肢にない値は無視されます。`hiSpeed` と `shutter` は任意の数値を受け付けて範囲内に丸められ、`cyclePlayOption` では変わりません。
-  - `chartBestRecord(song)`: ホストが遊ぶ判定ルールセットでの、その譜面のプレイヤーのベスト記録（`BeMusicChartBestRecord`。`@be-music/player-engine/records` の `BestRecord`: `{ lamp, exScore?, maxCombo?, missCount?, playCount? }`）。ホストが記録を持たなければ `undefined`。`lamp` は `BeMusicClearLamp`（`@be-music/player-engine/ruleset` の `ClearLamp`）で、悪い順に `NO_PLAY`、`FAILED`、`ASSIST_EASY`、`LIGHT_ASSIST_EASY`、`EASY`、`NORMAL`、`HARD`、`EX_HARD`、`FULL_COMBO`、`PERFECT`、`MAX`。`describeBestRecord(record, chart.totalNotes)` は、選曲カードに出す形を加えます。ランプの名前（`CLEAR_LAMP_LABELS`、CLEAR の見出しの下では `CLEAR_LAMP_SHORT_LABELS`）、スコアレート（`85.40%`。四捨五入せず切り捨て）、DJ ランクです。`resolveClearLampLight(lamp, nowMs, phase?)` は、その時刻のランプの色と不透明度を返します。FAILED は点滅し、FULL COMBO 以上は色相が巡り、それ以外は `CLEAR_LAMP_COLORS` のままです
+  - `chartBestRecord(song)`: ホストが遊ぶ判定ルールセットでの、その譜面のプレイヤーのベスト記録（`BeMusicChartBestRecord`。`@be-music/player-engine/records` の `BestRecord`: `{ lamp, exScore?, maxCombo?, missCount?, playCount? }`）。ホストが記録を持たなければ `undefined`。`lamp` は `BeMusicClearLamp`（`@be-music/player-engine/ruleset` の `ClearLamp`）で、悪い順に `NO_PLAY`、`FAILED`、`ASSIST_EASY`、`LIGHT_ASSIST_EASY`、`EASY`、`NORMAL`、`HARD`、`EX_HARD`、`FULL_COMBO`、`PERFECT`、`MAX`。`describeBestRecord(record, chart.totalNotes)` は、選曲カードに出す形を加えます。ランプの名前（`CLEAR_LAMP_LABELS`、CLEAR の見出しの下では `CLEAR_LAMP_SHORT_LABELS`）、スコアレート（`85.40%`。四捨五入せず切り捨て）、DJ ランクです。`resolveClearLampLight(lamp, nowMs, phase?)` は、その時刻のランプの `color`・`alpha`・`flash` を返します。点灯しているランプはどれも白に近づきながら明滅し、FULL COMBO 以上は色相も巡ります。`NO_PLAY` は点灯しません（`alpha` は 0）
   - `courseBestRecord?(course)`: コースバーでのプレイヤーのベスト記録（`BeMusicCourseBestRecord`: `BeMusicChartBestRecord` に、ベストの値で取れる最高のトロフィー `trophy?` を加えたもの）。遊んだことのないコース、ランダムコース、NEW COURSE バーでは `undefined`。これより古いホストにはありません。`describeCourseCard(course, record)` は、コースカードの説明行にベストのランプとトロフィーを加えます
   - `chartScoreboard?(song)`: 同じルールセットで Be-Music Scoreboard が持つ、その譜面の情報（`BeMusicChartScoreboard`: `{ players, clearedPlayers, myRank?, rival? }`。`rival` は比べる相手 1 人で、`{ name, exScore, lamp }`）。譜面に記録がない、まだ問い合わせていない、通信できないなど、分からない間は `undefined`。ホストはカーソルが止まってから周りの譜面を問い合わせるので、リストの表示中に情報が届き、`revision` が進むことがあります。場所はあらかじめ空けておき、届いたときに何も動かさないでください。`describeChartScoreboard(scoreboard, record, lang)` はカードに出す文言を返します。相手の名前、差を付けた相手のスコア（`712 (-12)`）、プレイヤーの順位（`12 位 / 340 人`）、その人たちのうちクリアした割合（`48% がクリア`。10 人未満なら省略）です。これより古いホストにはありません
   - `folderLamps?(folder)`: フォルダの譜面（中のフォルダの分も含む）のうち、プレイヤーが各クリアランプを持つ譜面の数（`BeMusicFolderLamps`: `{ total, playable, lamps }`）。譜面のないフォルダでは `undefined`。`total` は載っている全譜面、`playable` はそのうち遊べる譜面の数で、`lamps` は遊べる譜面だけをランプごとに分けます。これより古いホストにはありません。`folderLampRows(counts)` は、カードに並べる行を返します
@@ -253,7 +254,7 @@ runtime のフィールドはすべて省略可能です。ホストが提供で
 スキンは、譜面を選んでからプレイが始まるまでの決定画面を追加できます。ホストは `skin.decide` があるときだけこれを表示し、なければそのままプレイに進みます。
 
 - **`decide.durationMs`:** 画面を表示する時間（既定 2000）。プレイヤーは Enter、Space、クリックで先に進み、Escape で選曲に戻れます。
-- **`decide.draw(surface, frame)`** は `BeMusicDecideFrame` を受け取ります: `song`、`playOptions`、画面表示からの `elapsedMs`、`nowMs`、`effects`、`audio`、`settings`、`chartImage`。Be-Music player は現在、この画面の `audio` を `undefined` で渡します。
+- **`decide.draw(surface, frame)`** は `BeMusicDecideFrame` を受け取ります: `chart`、`playOptions`、画面表示からの `elapsedMs`、`nowMs`、`effects`、`audio`、`settings`、`chartImage`。Be-Music player は現在、この画面の `audio` を `undefined` で渡します。
 - **選曲のアウトロからの引き継ぎ:** 決定画面は、選曲画面の決定時のアウトロのすぐ後に同じステージで表示されます。そのためスキンは、最初からやり直さずにアウトロの動きを続けられます。Synesthesia の選曲画面のアウトロは決定時のワープの最初の 210 ms を描き、決定画面は残りを決定からの経過時間で描きます。星の流れの進み具合は選曲画面から受け取ります。`effects` が `'reduced'` のときはフェードを残して動きを止め、`'off'` のときは落ち着いた画面をすぐに出します。
 
 ## 判定タイミング
@@ -336,7 +337,7 @@ SDK は、フレームやヘルパーが使う型も export しています。�
 
 各バンドと bass / mid / high は、直近数秒に取った範囲の中での位置に正規化されています。そのため、音圧の高いコンプレッションの効いたミックスでも、上に張り付かずヒットの合間に上下します。
 
-使う前に `audioDrive(audio, effects)` を通してください。エフェクトレベルに応じてレベル、帯域ごとのエネルギー、バンド、オンセットをスケールする（`'reduced'` で半分、`'off'` で無音。`db` と `onsetAtMs` はそのまま）ので、プレイヤーの快適性設定に自動で従います。`bandLevel(drive.bands, index, count)` はバンドを任意の本数に再サンプリングし、そのままスペアナに使えます。
+使う前に `audioDrive(audio, effects)` を通してください。エフェクトレベルに応じてレベル、帯域ごとのエネルギー、バンド、オンセットをスケールする（`'reduced'` で半分、`'off'` で無音。`db` はそのまま。`onsetAtMs` もそのままですが、`'off'` では `undefined`）ので、プレイヤーの快適性設定に自動で従います。`bandLevel(drive.bands, index, count)` はバンドを任意の本数に再サンプリングし、そのままスペアナに使えます。
 
 反応は読み取れる大きさにしてください。数 % の脈動は 60 fps では見えません。組み込みスキンは bass に応じて形状をおよそ 0.8〜1.6 倍に変えています。
 
