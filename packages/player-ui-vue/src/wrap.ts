@@ -2,7 +2,9 @@ import {
   defineComponent,
   h,
   onBeforeMount,
+  onMounted,
   shallowRef,
+  watch,
   type ComponentObjectPropsOptions,
   type DefineComponent,
 } from 'vue';
@@ -46,13 +48,23 @@ export function wrap<Props extends object, K extends keyof BeMusicUIEventMap>(
           (value: CustomEvent<BeMusicUIEventMap[K]>) => emit(event, value.detail),
         ]),
       );
-      return () => {
-        // The . prefix sends objects as DOM properties, including before an element upgrades.
-        const values = props as unknown as Props;
-        const fields =
-          typeof document === 'undefined' ? {} : Object.fromEntries(properties.map((key) => [`.${key}`, values[key]]));
-        return h(tag, { ...attrs, ...fields, ...listeners, ref: element }, slots.default?.());
+      const values = props as unknown as Props;
+      const defaults = new Map<string, unknown>();
+      // Vue's own property binding turns `undefined` into '' or 0, so the element takes its properties here: a prop that
+      // is not set, or no longer set, leaves the element's default.
+      const assign = (): void => {
+        const target = element.value as unknown as Record<string, unknown> | undefined;
+        if (target === undefined) return;
+        for (const key of properties) {
+          const value = values[key];
+          if (value === undefined && !defaults.has(key)) continue;
+          if (!defaults.has(key)) defaults.set(key, target[key]);
+          target[key] = value === undefined ? defaults.get(key) : value;
+        }
       };
+      onMounted(assign);
+      watch(() => properties.map((key) => values[key]), assign, { flush: 'post' });
+      return () => h(tag, { ...attrs, ...listeners, ref: element }, slots.default?.());
     },
   });
   return Component as unknown as DefineComponent<Props & BeMusicVueEventHandlers<K>, BeMusicVueElementRef>;
