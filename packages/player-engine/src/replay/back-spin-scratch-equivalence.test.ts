@@ -9,20 +9,20 @@ import { simulateReplay } from './simulate.ts';
  * Scratch holds keyed by input source (#605). A back-spin scratch (BSS, a charge long note on a scratch lane) ends on a
  * press from another source than the one that hit its head, under beatoraja (CN / HCN) and That-Which-Must-Not-Be-Named; LR2 plays
  * it as an LN. beatoraja also ends it on a release of the head's own source that would judge POOR, and lets a scratch
- * LN go only on its head source's release. The live engine (re-driven by the inputs) and the replay simulator must
- * agree judge for judge, and the recorded replay must name each input's source.
+ * LN go only on its head source's release. The other rulesets hold a scratch lane down while any source holds it. The
+ * live engine (re-driven by the inputs) and the replay simulator must agree judge for judge, and the recorded replay must name each input's source.
  */
 
-/** BPM 240: a scratch long note on `16` from 1.0 s to 2.0 s via `#LNOBJ`, and a tap on `19` at 4.0 s never pressed. */
-function scratchLongNoteChart(lnMode: 1 | 2 | 3): BeMusicJSON {
+/** BPM 240: a long note on `channel` from 1.0 s to 2.0 s via `#LNOBJ`, and a tap on `19` at 4.0 s never pressed. */
+function longNoteChart(lnMode: 1 | 2 | 3, channel: string): BeMusicJSON {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
   json.metadata.rank = 2;
   json.bms.lnObjs = ['AA'];
   json.bms.lnMode = lnMode;
   json.events = [
-    { measure: 1, channel: '16', position: [0, 1], value: '01' },
-    { measure: 2, channel: '16', position: [0, 1], value: 'AA' },
+    { measure: 1, channel, position: [0, 1], value: '01' },
+    { measure: 2, channel, position: [0, 1], value: 'AA' },
     { measure: 4, channel: '19', position: [0, 1], value: '01' },
   ];
   return json;
@@ -43,18 +43,19 @@ const sourceId = (name: SourceName): number => Object.keys(SOURCES).indexOf(name
 
 type Step = readonly [timeUs: number, action: 'down' | 'up', source: SourceName];
 
-function toInputs(steps: readonly Step[]): ReplayInputEvent[] {
+function toInputs(steps: readonly Step[], channel: string): ReplayInputEvent[] {
   return steps.map(([timeUs, action, source], seq) => ({
     seq,
     timeUs,
     action,
-    channels: ['16'],
+    channels: [channel],
     source: sourceId(source),
   }));
 }
 
-async function judge(ruleset: RulesetId, lnMode: 1 | 2 | 3, steps: readonly Step[]) {
-  const { summary, replay } = await runRecordedPlay(scratchLongNoteChart(lnMode), toInputs(steps), ruleset, {
+/** Plays `steps` on the long note's lane, by default the 1P scratch. */
+async function judge(ruleset: RulesetId, lnMode: 1 | 2 | 3, steps: readonly Step[], channel = '16') {
+  const { summary, replay } = await runRecordedPlay(longNoteChart(lnMode, channel), toInputs(steps, channel), ruleset, {
     replayInputSources: INPUT_SOURCES,
   });
   const simulated = simulateReplay(replay, { ruleset });
@@ -253,17 +254,78 @@ describe.concurrent('back-spin scratch: engine / simulator equivalence', () => {
     ]);
     expect(judges).toEqual([1, 0, 0, 0, 1]);
   });
+});
 
-  test('lr2: another key’s release lets a scratch LN go', async () => {
-    const { judges } = await judge('lr2', 1, [
+// LR2 reads the two directions of a turntable as one button, up only once neither is held, and DX Mode and plugout
+// say nothing else. A press on the held lane is LR2's own affair: 0.5 s after the head, an empty POOR.
+describe.concurrent('scratch lane held by two sources: engine / simulator equivalence', () => {
+  const RULESETS = ['lr2', 'dx', 'plugout'] as const;
+
+  test.each(RULESETS)('%s: another key pressed and let go leaves a scratch LN held', async (ruleset) => {
+    const { judges } = await judge(ruleset, 1, [
       [1_000_000, 'down', 'shift'],
-      [1_100_000, 'down', 'ctrl'],
-      [1_200_000, 'up', 'ctrl'],
+      [1_500_000, 'down', 'ctrl'],
+      [1_600_000, 'up', 'ctrl'],
       [2_000_000, 'up', 'shift'],
     ]);
-    // LR2 releases the lane on any key: the LN is let go at 1.2 s, early.
+    expect(judges).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  test.each(RULESETS)('%s: a scratch LN passes from the key that hit it to another', async (ruleset) => {
+    const { judges } = await judge(ruleset, 1, [
+      [1_000_000, 'down', 'shift'],
+      [1_500_000, 'down', 'ctrl'],
+      [1_600_000, 'up', 'shift'],
+      [2_000_000, 'up', 'ctrl'],
+    ]);
+    expect(judges).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  test.each(RULESETS)('%s: the last key let go before the tail lets a scratch LN go', async (ruleset) => {
+    const { judges } = await judge(ruleset, 1, [
+      [1_000_000, 'down', 'shift'],
+      [1_300_000, 'down', 'ctrl'],
+      [1_400_000, 'up', 'shift'],
+      [1_500_000, 'up', 'ctrl'],
+    ]);
     expect(judges[0]).toBe(0);
     expect(judges[3] + judges[4]).toBe(2);
+  });
+
+  test.each(RULESETS)('%s: a turntable turned back on a scratch LN keeps it held', async (ruleset) => {
+    const { judges } = await judge(ruleset, 1, [
+      [1_000_000, 'down', 'up'],
+      [1_500_000, 'down', 'down'],
+      [1_500_000, 'up', 'up'],
+      [2_000_000, 'up', 'down'],
+    ]);
+    expect(judges).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  test('plugout: a scratch CN passes from the key that hit it to another', async () => {
+    const { judges } = await judge('plugout', 2, [
+      [1_000_000, 'down', 'shift'],
+      [1_500_000, 'down', 'ctrl'],
+      [1_600_000, 'up', 'shift'],
+      [2_000_000, 'up', 'ctrl'],
+    ]);
+    expect(judges).toEqual([2, 0, 0, 0, 1]);
+  });
+
+  test('lr2: a key lane’s LN is let go by either of two keys on it', async () => {
+    const { judges } = await judge(
+      'lr2',
+      1,
+      [
+        [1_000_000, 'down', 'shift'],
+        [1_500_000, 'down', 'ctrl'],
+        [1_600_000, 'up', 'ctrl'],
+        [2_000_000, 'up', 'shift'],
+      ],
+      '11',
+    );
+    // LR2 releases a key with any input bound to it: the LN breaks at 1.6 s.
+    expect(judges).toEqual([0, 0, 0, 1, 1]);
   });
 });
 

@@ -279,6 +279,9 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       else scratchByPad.delete(pad.index);
       const buttonPressed = (button: GamepadButton | undefined): boolean =>
         button !== undefined && (button.pressed || button.value >= gamepadPressThreshold);
+      // A turntable turned back within one sample presses one direction and releases the other. The press goes first, so
+      // the scratch lane is held through the reversal: the engine lets a long note go at a release that leaves it up.
+      const turnedAway: Array<() => void> = [];
       for (const [buttonIndex, channelSuffix] of arcade ? ARCADE_GAMEPAD_BUTTONS : CS_GAMEPAD_BUTTONS) {
         const isDpad = !arcade && buttonIndex === 12;
         const isAxis = arcade && buttonIndex >= 17;
@@ -318,8 +321,12 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
             ? 'gamepad-dpad'
             : `gamepad-button-${buttonIndex}`;
         gamepadButtons.set(key, { pressed, token, source, code });
-        pushGamepadButtonChange(options.inputSignals, pressed, token, source, scratchDirection, code, pressedAt);
+        const push = (): void =>
+          pushGamepadButtonChange(options.inputSignals, pressed, token, source, scratchDirection, code, pressedAt);
+        if (scratchDirection !== undefined && !pressed) turnedAway.push(push);
+        else push();
       }
+      for (const push of turnedAway) push();
     }
     if (partial) return mappedPads.length > 0;
     // A disconnected pad or a button disappearing from a changed mapping must release any held long note.

@@ -43,6 +43,7 @@ import {
   endsBackSpinScratch,
   hasScratchCounterpart,
   isSameInputSource,
+  keepsScratchLaneDown,
   releasesScratchHold,
   type InputSource,
 } from './input-source.ts';
@@ -961,14 +962,21 @@ export function handleLaneRelease(
   }
   let settleNow = false;
   for (const channel of input.channels) {
-    recordLaneUp(laneHoldHistory(state, channel), input.tokens, input.nowMs);
+    const history = laneHoldHistory(state, channel);
+    recordLaneUp(history, input.tokens, input.nowMs);
     setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
-    if (keepsScratchHold(hold, input.source)) {
+    const { ruleset, scratchChannels } = state.config;
+    const scratch = scratchChannels.has(channel);
+    if (
+      keepsScratchHold(hold, input.source) ||
+      keepsScratchLaneDown(ruleset.scratchHoldsBySource, scratch, history.activeTokens)
+    ) {
       continue;
     }
     state.heldChannels.delete(channel);
-    if (input.inferred !== true) {
+    // The lane still shows as pressed while another source holds a scratch, whatever the release does to its long note.
+    if (input.inferred !== true && !(scratch && history.activeTokens.size > 0)) {
       emit({ kind: 'ui', command: { kind: 'release-lane', channel } });
     }
     if (hold !== undefined) {
