@@ -829,7 +829,7 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   let mineSample: string | undefined;
   const chartLNType = json.bmson.info.lnType;
   const isLRXSource = json.sourceFormat === 'lrx';
-  const placement = isBmsonSource || isLRXSource ? placeNotesForBMS(json, report) : undefined;
+  const placement = placeNotesForBMS(json, report);
   const endPositionResolver = createBMSPositionResolver(json, sourcePulsesPerBeat(json));
   let changed = false;
   // Mines whose damage BMS cannot hold as it is: a base-36 pair is a whole number from 1 to 1295.
@@ -846,21 +846,21 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
       changed = true;
       continue;
     }
-    if (placement?.omitted.has(event)) {
+    if (placement.omitted.has(event)) {
       changed = true;
       continue;
     }
     if (isBmsonSource && event.bmson?.c === true) continuations += 1;
-    if (placement?.background.has(event)) {
+    if (placement.background.has(event)) {
       events.push({ measure: event.measure, position: event.position, channel: '01', value: event.value });
       changed = true;
       continue;
     }
-    const length = placement?.shortened.get(event) ?? sourceNoteLength(json, event);
+    const length = placement.shortened.get(event) ?? sourceNoteLength(json, event);
     if (isPlayableChannel(channel) && length > 0) {
       const longNoteChannel = `${channel[0] === '1' ? '5' : '6'}${channel[1]}`;
       const { measure, position, value } = event;
-      const endValue = placement?.endValues.get(event) ?? value;
+      const endValue = placement.endValues.get(event) ?? value;
       events.push(
         { measure, position, channel: longNoteChannel, value },
         { ...endPositionResolver(event, length), channel: longNoteChannel, value: endValue },

@@ -142,7 +142,8 @@ flowchart LR
 | `total`              | bmson → BMS | `total` があり、`100` でない                                                                   | `#TOTAL` なし：その譜面でのプレイヤーの既定 TOTAL                     |
 | `total`              | BMS → bmson | 譜面に正の `#TOTAL` がある                                                                     | `total` なし：プレイヤーの既定値の 100 %                              |
 | `long-note-mode`     | bmson → BMS | ロングノートの種類（`ln_type` / `t`）が混ざっていて、譜面に `#LNMODE` がない                   | すべてのロングノートを譜面全体のモードで扱う                          |
-| `long-note-overlap`  | bmson → BMS | ロングノートが同じレーンの次のロングノートに食い込む（LRX の譜面も）                           | 前のロングノートが、次の始点で終わる                                  |
+| `long-note-overlap`  | bmson → BMS | ロングノートが同じレーンの次のロングノートに食い込む（LRX の譜面と Be-Music JSON も）          | 前のロングノートが、次の始点で終わる                                  |
+| `long-note-overlap`  | BMS → BMS   | 編集した譜面で、`#LNOBJ` のロングノートの終点と同じレーン・時刻に別のノートがある              | ロングノート。もう一方のノートの音は背景で鳴る                        |
 | `stp`                | BMS → bmson | 譜面に `#STP` の停止がある                                                                     | 停止がなくなり、それより後のノートはすべて早く来る                    |
 | `exrank`             | BMS → bmson | 譜面に `#EXRANKxx` の変更（チャンネル `A0`）がある                                             | 判定ランクは譜面全体で `judge_rank` のまま                            |
 | `bpm`                | BMS → bmson | BPM の変更（チャンネル `08`）が負または未定義の `#BPMxx` を指す                                | 直前の BPM のまま進み、逆転しない（LR2 の逆スクロールがなくなる）     |
