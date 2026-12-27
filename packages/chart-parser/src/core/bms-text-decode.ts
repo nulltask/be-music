@@ -220,15 +220,28 @@ function decodeByScoring(buffer: Uint8Array): DecodedBMSText {
   const mixedLines: Uint8Array[] = [];
   let lineStart = 0;
   let lineHasHighByte = false;
+  let nulls = 0;
+  let lowControls = 0;
+  let deletes = 0;
   const endLine = (end: number): void => {
     if (lineHasHighByte) {
       mixedLines.push(buffer.subarray(lineStart, end));
     } else {
-      countScoredLine(shared, latin1.slice(lineStart, end));
+      // An ASCII character is a null, a low control character, DEL or printable.
+      const length = end - lineStart;
+      shared.length += length;
+      shared.nullCount += nulls;
+      shared.lowControlCount += lowControls;
+      shared.printableCount += length - nulls - lowControls - deletes;
+      countLineShape(shared, latin1.slice(lineStart, end));
     }
+    nulls = 0;
+    lowControls = 0;
+    deletes = 0;
   };
   for (let index = 0; index < buffer.length; index += 1) {
     const byte = buffer[index]!;
+    if (byte >= 0x20 && byte < 0x7f) continue;
     if (byte === 0x0a) {
       endLine(index);
       // The line feed itself: one printable character in every candidate's text.
@@ -238,6 +251,12 @@ function decodeByScoring(buffer: Uint8Array): DecodedBMSText {
       lineHasHighByte = false;
     } else if (byte >= 0x80) {
       lineHasHighByte = true;
+    } else if (byte === 0) {
+      nulls += 1;
+    } else if (byte === 0x7f) {
+      deletes += 1;
+    } else if (byte !== 0x09 && byte !== 0x0d) {
+      lowControls += 1;
     }
   }
   endLine(buffer.length);
@@ -322,7 +341,11 @@ function countScoredLine(counts: ScoreCounts, line: string): void {
       counts.japaneseCount += 1;
     }
   }
+  countLineShape(counts, line);
+}
 
+/** Adds how BMS-shaped one line is to `counts`. */
+function countLineShape(counts: ScoreCounts, line: string): void {
   const trimmed = line.trim();
   if (!trimmed.startsWith('#')) {
     return;
