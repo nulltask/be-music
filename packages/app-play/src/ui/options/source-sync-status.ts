@@ -3,6 +3,7 @@ import { AsyncDirective } from 'lit/async-directive.js';
 import { directive } from 'lit/directive.js';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { playerText } from '../../player-copy.ts';
+import type { StoredList } from '../../services/stored-list.ts';
 import { localized } from '../localized.ts';
 
 function notice(pending: boolean) {
@@ -30,6 +31,12 @@ class SourceSyncStatus extends AsyncDirective {
 }
 
 export const sourceSyncStatus = directive(SourceSyncStatus);
+
+/** Calls `redraw` when `list` changes: in this page, in another tab, or by what the account's other browsers stored. */
+export function onSourceListChange<T>(list: StoredList<T>, redraw: () => void): void {
+  list.subscribe(redraw);
+  optionSettingsSync.onSourceSyncChange(redraw);
+}
 
 export function sourceFolderControl(
   url: string,

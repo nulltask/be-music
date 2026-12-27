@@ -16,9 +16,8 @@ import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-ov
 import type { LR2ResultJingles } from '../../result-jingles.ts';
 import {
   configureLR2Skins,
-  readStoredLR2SkinConfigs,
   setStoredLR2SkinConfig,
-  storeLR2SkinConfigs,
+  storedLR2SkinConfigs,
   type LR2ScreenSkins,
 } from './lr2-skin-config.ts';
 
@@ -105,7 +104,7 @@ export class LR2ThemeService {
     optionChange?: Uint8Array;
   } = {};
   /** The player's picks per skin file, the themes not mounted included. */
-  private readonly skinConfigs = readStoredLR2SkinConfigs();
+  private readonly skinConfigs = storedLR2SkinConfigs();
   private readonly elements: LR2ThemeServiceOptions['elements'];
   private readonly setStatus: LR2ThemeServiceOptions['setStatus'];
   private readonly rebuildSkinFamilyPicker: LR2ThemeServiceOptions['rebuildSkinFamilyPicker'];
@@ -201,7 +200,7 @@ export class LR2ThemeService {
   }
 
   private applyTheme(loadedTheme: LR2ThemeSkins, themeName: string | undefined): void {
-    this.mountSkins(configureLR2Skins(loadedTheme, this.skinConfigs, Math.random));
+    this.mountSkins(configureLR2Skins(loadedTheme, this.skinConfigs.current, Math.random));
     this.selectBGMBytes = loadedTheme.selectBGM?.bytes;
     this.decideBGMBytes = loadedTheme.decideBGM?.bytes;
     this.clearBGMBytes = loadedTheme.clearBGM?.bytes;
@@ -250,10 +249,9 @@ export class LR2ThemeService {
    * take their skin from here as they start; the caller hands the new one to a screen that is showing.
    */
   public setSkinConfig(entryPath: string, config: LR2SkinConfig): void {
-    setStoredLR2SkinConfig(this.skinConfigs, entryPath, config);
-    storeLR2SkinConfigs(this.skinConfigs);
+    this.skinConfigs.change((configs) => setStoredLR2SkinConfig(configs, entryPath, config));
     this.mountSkins(
-      configureLR2Skins(this, this.skinConfigs, Math.random, (skin) => skin.origin?.entryPath === entryPath),
+      configureLR2Skins(this, this.skinConfigs.current, Math.random, (skin) => skin.origin?.entryPath === entryPath),
     );
   }
 
@@ -269,7 +267,7 @@ export class LR2ThemeService {
       (key) => this[key] === skin,
     );
     this.mountSkins(
-      configureLR2Skins(this, this.skinConfigs, Math.random, (other) => other.origin?.entryPath === entryPath),
+      configureLR2Skins(this, this.skinConfigs.current, Math.random, (other) => other.origin?.entryPath === entryPath),
     );
     return (variant !== undefined ? this.playSkins[variant] : slot !== undefined ? this[slot] : undefined) ?? skin;
   }

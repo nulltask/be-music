@@ -1,4 +1,5 @@
-import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
+import { readSourceSetting } from './library-owner.ts';
+import { StoredList } from './stored-list.ts';
 import { checkExternalURL } from './external-url.ts';
 export { checkExternalURL, isPrivateHost, type ExternalURLProblem } from './external-url.ts';
 // External sources (docs/registry-spec.md §3.5, §6.4): native catalogs and manifests the player reads from other
@@ -90,20 +91,12 @@ export function readStoredExternalSources(
   }
 }
 
-/** Stores `sources` and returns what was stored; blocked storage keeps nothing. */
-export function storeExternalSources(
-  sources: readonly ExternalSource[],
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): ExternalSource[] {
-  const stored = parseExternalSources(sources);
-  try {
-    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
-    storage?.setItem(libraryKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(stored));
-  } catch {
-    // Private windows / blocked storage: the source still loads for this session.
-  }
-  return stored;
-}
+/** The registered external sources. */
+export const externalSourceList = new StoredList<ExternalSource>({
+  read: readStoredExternalSources,
+  clean: parseExternalSources,
+  keys: { [EXTERNAL_SOURCES_STORAGE_KEY]: (sources) => sources },
+});
 
 /** What a URL serves, as the add field tells it: a native catalog or manifest, a Bemuse server, or nothing known. */
 export type DetectedSource =

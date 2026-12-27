@@ -50,7 +50,7 @@ import type { LibraryService } from '../../services/library.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { BGACameraService } from '../../services/bga-camera.ts';
 import type { SilentModeSetting } from '../../services/silent-mode.ts';
-import type { StoredSkinSettings } from '../../skin-settings.ts';
+import type { SkinSettingsStore } from '../../skin-settings.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../../types.ts';
 import type { ActiveBeatorajaPlay } from '../beatoraja-skin-options.ts';
 import type { SkinDropFamily } from '../skin-drop-prompt.ts';
@@ -149,7 +149,7 @@ export interface OptionsDialogDeps {
   /** The course-maker service, whose card "My courses…" opens. */
   readonly courseMaker: Pick<CourseMakerService, 'panel'>;
   /** Each Be-Music Skin's stored settings by skin id, which the "Skin settings" folder edits. */
-  readonly skinSettings: StoredSkinSettings;
+  readonly skinSettings: SkinSettingsStore;
   /** The beatoraja skin entry picked for each scene type (`SkinType`), which the "Beatoraja skins" pickers write. */
   readonly beatorajaSkinOverridesByType: Map<number, string>;
   /** The compressor architecture every play mounts with (`?compressor=`), read once at boot. */
@@ -262,7 +262,7 @@ export class OptionsDialog {
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;
   public readonly courseMaker: Pick<CourseMakerService, 'panel'>;
-  public readonly skinSettings: StoredSkinSettings;
+  public readonly skinSettings: SkinSettingsStore;
   public readonly beatorajaSkinOverridesByType: Map<number, string>;
   public readonly compressorMode: 'split' | 'legacy';
   /**
@@ -651,7 +651,7 @@ export class OptionsDialog {
     const document = captureOptionSettings(this.guiState, {
       folderOnlySourceURLs: active.filter((url) => folders.has(url)),
       compressorTuning: this.compressorTunings,
-      skinSettings: this.skinSettings,
+      skinSettings: this.skinSettings.current,
       courseTableURLs,
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
       bemuseServerURLs,
