@@ -301,7 +301,7 @@ flowchart LR
   `no_speed` holds the hi-speed and the covers together (`LaneRenderer`), so a replay shows both as they were played.
 - **Lane covers** (`LaneCoverState` per side). SUDDEN+, HIDDEN+ and LIFT, each with a height kept while it is off. A
   play starts with the select screen's options (`laneCoversFromPlayOptions`: the HIDDEN / SUDDEN mode per side, the one
-  lane cover height and the LANE COVER switch); during the play a cover is raised (coming on), lowered (going off at
+  lane cover height, the LANE COVER switch, each side's LIFT height and switch, and FLOATING HI-SPEED); during the play a cover is raised (coming on), lowered (going off at
   nothing), switched or set outright (a replay), on one side or every side. Like the hi-speed, `no_speed` locks the player's
   changes; a cover set outright (`cover-set`: a replay's recorded covers, the host's setting) still applies.
   `resolveLaneCover` gives the covers as drawn, as fractions of the lane, HIDDEN+ scaled to the lane above the LIFT.

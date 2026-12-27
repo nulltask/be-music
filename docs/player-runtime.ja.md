@@ -64,7 +64,7 @@ scratch playable channel 上の演奏ノートだけを自動で処理し、そ�
 エンジンはコマンドを取り出した譜面時刻でクロックを付け替える（`createTempoClock`）ので、譜面時刻は途切れずに続き、そこから新しいテンポで進みます。
 変更はリプレイ（`play.tempoChanges`）に記録し、`AudioSession.setTempo` を呼び、`onTempoChange` でホストへ知らせます。
 判定と記録する入力は譜面時刻のままなので、再シミュレーションには影響しません。
-リプレイは、ホストがログの変更を `replayTempoChanges` で渡すとそれに従います。
+リプレイは、記録した変更をホストが `replayTempoChanges` で渡すと、それに従います。
 組み込みの Node 音声セッションは開始時のテンポで音声を作るので、変更には追従しません。
 
 ### シーク

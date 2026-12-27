@@ -65,7 +65,7 @@ Both `AUTO` and `MANUAL` are used to convert seconds on the musical score to rea
 The engine re-anchors its clock at the chart time it drains the command (`createTempoClock`), so chart time stays continuous and runs at the new tempo from then on.
 It records the change in the replay (`play.tempoChanges`), calls `AudioSession.setTempo` and reports the change through `onTempoChange`.
 Judgments and recorded inputs stay in chart time, so a re-simulation is unaffected.
-A replay follows its log's changes when the host passes them as `replayTempoChanges`.
+A replay follows its recorded changes when the host passes them as `replayTempoChanges`.
 The Node audio adapter renders its audio for the starting tempo and does not follow a change.
 
 ### Seek
