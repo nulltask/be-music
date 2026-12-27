@@ -46,7 +46,7 @@ export const BEMUSE_OGG_RECIPE: ConversionRecipe = {
  * A stereo sound takes 96 kbit/s, the lower end of what Xiph recommends for stored music ("96 - 128" kbit/s,
  * wiki.xiph.org/Opus_Recommended_Settings), where Opus 1.1 scored 4.65 of 5 in the public multiformat listening
  * test of July 2014 (listening-test.coresv.net), ahead of AAC, Vorbis and MP3. A mono sound takes half, as its one
- * channel carries half of what two do (`monoBitrate`). `web-opus-2` gave every sound 128 kbit/s.
+ * channel carries half of what two do (`monoBitrate`). `web-opus-1` gave every sound 128 kbit/s.
  */
 export const WEB_OPUS_RECIPE: ConversionRecipe = {
   recipeId: 'web-opus-2',
