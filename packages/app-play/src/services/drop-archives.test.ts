@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import {
   isChartArchive,
   isDroppedArchive,
+  isReplayFile,
   isZipArchiveName,
   locateZipCentralDirectory,
   readZipEntryNames,
@@ -32,6 +33,12 @@ describe('dropped ZIP archives', () => {
     expect(isDroppedArchive({ name: 'pack.zip' })).toBe(true);
     expect(isDroppedArchive({ name: 'pack.zip', webkitRelativePath: 'songs/pack.zip' })).toBe(false);
     expect(isDroppedArchive({ name: 'song.bms', webkitRelativePath: '' })).toBe(false);
+  });
+
+  test('names a replay of a play or of a course by its suffix', () => {
+    expect(isReplayFile({ name: 'Song.BMPLAY.json' })).toBe(true);
+    expect(isReplayFile({ name: 'dan.bmcourse.json' })).toBe(true);
+    expect(isReplayFile({ name: 'song.json' })).toBe(false);
   });
 
   test('reads the entry paths from the central directory, past an archive comment', async () => {

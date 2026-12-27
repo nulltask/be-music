@@ -2,6 +2,7 @@
 // Open files picker do), any other archive (a skin, replays, course files) is expanded and joins the drop as files. Only
 // a ZIP dropped as itself counts: one inside a dropped folder stays a plain file of that folder.
 import { isChartFilePath } from '@be-music/player-browser/collection';
+import { COURSE_REPLAY_FILE_SUFFIX, REPLAY_FILE_SUFFIX } from '@be-music/player-engine/replay';
 
 const END_OF_CENTRAL_DIRECTORY = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY = 0x02014b50;
@@ -20,6 +21,12 @@ export function isZipArchiveName(name: string): boolean {
  */
 export function isDroppedArchive(file: { readonly name: string; readonly webkitRelativePath?: string }): boolean {
   return isZipArchiveName(file.name) && !(file.webkitRelativePath ?? '').includes('/');
+}
+
+/** Whether a dropped file is a replay of a play or of a course, by its name. */
+export function isReplayFile(file: { readonly name: string }): boolean {
+  const name = file.name.toLowerCase();
+  return name.endsWith(REPLAY_FILE_SUFFIX) || name.endsWith(COURSE_REPLAY_FILE_SUFFIX);
 }
 
 interface CentralDirectory {

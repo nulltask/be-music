@@ -1,0 +1,187 @@
+import type { SceneKind } from '@be-music/player-browser/host';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
+import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
+import { COURSE_TABLE_URLS_STORAGE_KEY, storeCourseTableURLs } from '../course-table-import.ts';
+import { LibraryService } from './library.ts';
+import type { LibraryServiceOptions } from './library-options.ts';
+
+vi.mock('../loading-overlay.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../loading-overlay.ts')>()),
+  applyLoadProgress: () => {},
+  showLoadingOverlay: () => {},
+  hideLoadingOverlay: () => {},
+}));
+
+const TABLE_HEADER = 'https://table.example/insane/header.json';
+const HEADER = JSON.stringify({ name: 'Insane', course: [[{ name: 'Dan 1', md5: ['a'.repeat(32)] }]] });
+
+function fakeElement(): HTMLDivElement {
+  const classes = new Set<string>();
+  return {
+    classList: {
+      add: (name: string) => classes.add(name),
+      remove: (name: string) => classes.delete(name),
+      contains: (name: string) => classes.has(name),
+      toggle: (name: string, on: boolean) => (on ? classes.add(name) : classes.delete(name)),
+    },
+    setAttribute: () => {},
+    style: {},
+    textContent: '',
+  } as unknown as HTMLDivElement;
+}
+
+function stubStorage(entries: Record<string, string>): Map<string, string> {
+  const values = new Map(Object.entries(entries));
+  const localStorage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+  };
+  vi.stubGlobal('window', { localStorage });
+  return values;
+}
+
+function harness() {
+  const showing: { current: SceneKind | undefined } = { current: 'select' };
+  const options: LibraryServiceOptions = {
+    elements: {
+      shell: fakeElement(),
+      loadingOverlay: fakeElement(),
+      loadingLabel: fakeElement(),
+      loadingBarFill: fakeElement(),
+      loadingCounter: fakeElement(),
+    },
+    resolveChartHashes: async () => undefined,
+    courseMaker: { courses: [] },
+    selectView: () => undefined,
+    showing: () => showing.current,
+    setStatus: () => {},
+    showSelect: vi.fn(async () => {}),
+    leaveSelect: async () => false,
+    browseTo: vi.fn(),
+    startReplayReplayFromFile: vi.fn(async () => {}),
+    loadTheme: vi.fn(async () => {}),
+    loadBeatorajaTheme: vi.fn(async () => {}),
+    playSkins: () => ({}),
+    selectSkin: () => undefined,
+    resultSkin: () => undefined,
+    beatorajaTheme: () => undefined,
+    confirmSkinDrop: vi.fn(async (families) => [...families][0]),
+    applyDroppedSkin: vi.fn(),
+  };
+  const library = new LibraryService(options);
+  const folders = (): string[] =>
+    (library.collection.courseFolders ?? []).flatMap((folder) =>
+      folder.label === 'Be-Music Registry'
+        ? (folder.folders ?? []).flatMap((group) => group.folders ?? [group]).map(({ label }) => label)
+        : [folder.label],
+    );
+  return { library, folders, options, showing };
+}
+
+beforeEach(() => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test('a difficulty table removed while its import is in flight is not listed', async () => {
+  stubStorage({
+    [COURSE_TABLE_URLS_STORAGE_KEY]: JSON.stringify([TABLE_HEADER]),
+    [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]',
+  });
+  let answer!: () => void;
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  let asked!: () => void;
+  const requested = new Promise<void>((resolve) => (asked = resolve));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (!url.includes('table.example')) throw new TypeError('Failed to fetch');
+      asked();
+      await answered;
+      return new Response(HEADER);
+    }),
+  );
+  const { library, folders } = harness();
+  const importing = library.importCourseTables([TABLE_HEADER], false);
+  await requested;
+  // What the Remove button does (`ui/options/course-tables.ts`, `remove`).
+  expect(storeCourseTableURLs([])).toEqual([]);
+  await library.removeCourseTable(TABLE_HEADER);
+  answer();
+  await importing;
+  expect(library.courseTableLabel(TABLE_HEADER)).toBeUndefined();
+  expect(folders()).not.toContain('Insane');
+});
+
+test('a listed table removed during a reload of the folders stays removed', async () => {
+  stubStorage({
+    [COURSE_TABLE_URLS_STORAGE_KEY]: JSON.stringify([TABLE_HEADER]),
+    [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]',
+  });
+  let gate: Promise<void> = Promise.resolve();
+  let asked: () => void = () => {};
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (!url.includes('table.example')) throw new TypeError('Failed to fetch');
+      asked();
+      await gate;
+      return new Response(HEADER);
+    }),
+  );
+  const { library, folders } = harness();
+  await library.importCourseTables([TABLE_HEADER], false);
+  expect(folders()).toContain('Insane');
+  let answer!: () => void;
+  gate = new Promise<void>((resolve) => (answer = resolve));
+  const requested = new Promise<void>((resolve) => (asked = resolve));
+  const reloading = library.reloadCharts();
+  await requested;
+  storeCourseTableURLs([]);
+  await library.removeCourseTable(TABLE_HEADER);
+  expect(folders()).not.toContain('Insane');
+  answer();
+  await reloading;
+  expect(folders()).not.toContain('Insane');
+});
+
+test('adding a Bemuse server from the Options dialog leaves a running play up', async () => {
+  const index = 'https://server.example.org/index.json';
+  stubStorage({ [COURSE_TABLE_URLS_STORAGE_KEY]: '[]', [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify({ songs: [] }), { headers: { 'content-type': 'application/json' } })),
+  );
+  const { library, options, showing } = harness();
+  showing.current = 'play';
+  options.elements.shell.classList.add('playing');
+  await library.loadBemuseServers([index]);
+  // As a difficulty table added during a play does (`importCourseTables`, "leaves a play, decide or result screen up").
+  expect(options.showSelect).not.toHaveBeenCalled();
+});
+
+test('a Bemuse server added while the play holds the library still is read once the select screen is back', async () => {
+  const index = 'https://server.example.org/index.json';
+  stubStorage({ [COURSE_TABLE_URLS_STORAGE_KEY]: '[]', [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]' });
+  const fetched = vi.fn(
+    async (_url: string) =>
+      new Response(JSON.stringify({ songs: [] }), { headers: { 'content-type': 'application/json' } }),
+  );
+  vi.stubGlobal('fetch', fetched);
+  const { library, options, showing } = harness();
+  showing.current = 'play';
+  options.elements.shell.classList.add('playing');
+  library.pauseBackgroundRefresh();
+  const loading = library.loadBemuseServers([index]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(fetched).not.toHaveBeenCalled();
+  options.elements.shell.classList.remove('playing');
+  showing.current = 'select';
+  library.selectShown();
+  await loading;
+  expect(fetched).toHaveBeenCalled();
+});
