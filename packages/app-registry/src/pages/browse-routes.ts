@@ -55,7 +55,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * to 64 characters without spaces or slashes, kept lowercase.
  */
 export function slugParam(c: AppContext): string {
-  const slug = decodeURIComponent(c.req.param('slug') ?? '');
+  const slug = c.req.param('slug') ?? '';
   if (slug.length === 0 || slug.length > 64 || /[\s/\p{Cc}]/u.test(slug)) {
     throw new Problem(404, 'not-found', 'No such page.');
   }

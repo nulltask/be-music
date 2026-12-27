@@ -1,3 +1,5 @@
+import { percentDecoded } from '@be-music/service-web-theme/client';
+
 /**
  * Opens a dialog from the control that names it (`data-dialog-open`), as a modal. Browsers that know the `command`
  * attribute open it themselves; opening an open dialog again is skipped, so both may run. The listener sits on the
@@ -27,8 +29,8 @@ function showDialog(dialog: HTMLDialogElement): void {
  * followed from another page asks for, and drops the fragment so a reload does not open it again.
  */
 export function openDialogOfFragment(root: Document, location: Location, history: History): void {
-  const id = decodeURIComponent(location.hash.slice(1));
-  if (id === '') return;
+  const id = percentDecoded(location.hash.slice(1));
+  if (id === undefined || id === '') return;
   const dialog = root.getElementById(id);
   if (!(dialog instanceof HTMLDialogElement)) return;
   history.replaceState(history.state, '', location.pathname + location.search);

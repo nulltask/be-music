@@ -158,31 +158,35 @@ async function signOut(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 303, headers });
 }
 
-/** The Dashboard host's routes: the introduction of Be-Music, the Dashboard, then Accounts. */
-async function route(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  if (url.pathname === '/' && request.method === 'GET') {
+/** The pages and files this host serves itself; undefined for any other path. */
+async function page(request: Request, env: Env): Promise<Response | undefined> {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/') {
     await provisionClients(env);
     return introduction(request, env);
   }
-  if (url.pathname === '/dashboard' && request.method === 'GET') {
+  if (pathname === '/dashboard') {
     await provisionClients(env);
     return dashboard(request, env);
   }
-  if (url.pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
   // The stylesheet of the Dashboard's and Accounts' pages, named after its content hash.
-  if (url.pathname === SERVICE_STYLESHEET_PATH && request.method === 'GET') {
-    return new Response(SERVICE_CSS, { headers: SERVICE_STYLESHEET_HEADERS });
-  }
-  if (url.pathname === '/assets/dashboard.js' && request.method === 'GET') {
+  if (pathname === SERVICE_STYLESHEET_PATH) return new Response(SERVICE_CSS, { headers: SERVICE_STYLESHEET_HEADERS });
+  if (pathname === '/assets/dashboard.js') {
     return new Response(DASHBOARD_JS, {
       headers: { 'content-type': 'text/javascript', 'cache-control': 'no-cache' },
     });
   }
-  if (request.method === 'GET') {
-    const image = imageResponse(url.pathname);
-    if (image !== undefined) return image;
+  return imageResponse(pathname);
+}
+
+/** The Dashboard host's routes: the introduction of Be-Music, the Dashboard, then Accounts. */
+async function route(request: Request, env: Env): Promise<Response> {
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    const response = await page(request, env);
+    // HEAD answers as GET does, without the body.
+    if (response !== undefined) return request.method === 'HEAD' ? new Response(null, response) : response;
   }
+  if (new URL(request.url).pathname === '/sign-out' && request.method === 'POST') return signOut(request, env);
   return handleAccounts(request, env);
 }
 

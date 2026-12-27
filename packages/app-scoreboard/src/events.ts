@@ -1,3 +1,4 @@
+import { percentDecoded } from '@be-music/service-web-theme';
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
 import { countedResult } from './counted-plays.ts';
@@ -85,11 +86,7 @@ export function parseEventChartReference(reference: string): string {
   if (text.length === 0) return '';
   const path = text.replace(/[?#].*$/u, '').replace(/\/+$/u, '');
   const segment = path.slice(path.lastIndexOf('/') + 1);
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
+  return percentDecoded(segment) ?? segment;
 }
 
 export type EventInputError =

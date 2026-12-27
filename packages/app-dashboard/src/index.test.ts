@@ -120,6 +120,27 @@ describe('top page', () => {
     expect(dashboard.status).toBe(503);
   });
 
+  test('answers HEAD as it answers GET, without the body', async () => {
+    for (const path of ['/', '/dashboard', SERVICE_STYLESHEET_PATH]) {
+      const head = await worker.fetch(new Request(`${env.AUTH_ORIGIN}${path}`, { method: 'HEAD' }), env);
+      const get = await worker.fetch(new Request(`${env.AUTH_ORIGIN}${path}`), env);
+      expect(head.status).toBe(200);
+      expect(head.headers.get('content-type')).toBe(get.headers.get('content-type'));
+      expect(await head.text()).toBe('');
+    }
+  });
+
+  test('falls back to the default language when the language cookie is malformed', async () => {
+    const response = await worker.fetch(new Request(env.AUTH_ORIGIN, { headers: { cookie: 'be-music-lang=%' } }), env);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('<html lang="en"');
+  });
+
+  test('knows no profile at an address with a malformed escape', async () => {
+    const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/api/profiles/%`), env);
+    expect(response.status).toBe(404);
+  });
+
   test('keeps the language a visitor chooses', async () => {
     const response = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/?lang=ja`), env);
     expect(response.headers.getSetCookie().some((cookie) => cookie.includes('=ja'))).toBe(true);
