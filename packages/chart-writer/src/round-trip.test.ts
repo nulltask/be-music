@@ -70,6 +70,180 @@ describe('sounds at one position', () => {
   });
 });
 
+describe('notes that share a lane and time', () => {
+  type Note = readonly [name: string, y: number, l: number];
+  /** A chart of notes on one key, each in a sound channel of its own, and what comes back from BMS. */
+  const throughBMS = (...notes: Note[]) => {
+    const json = bmson({
+      sound_channels: notes.map(([name, y, l]) => ({ name, notes: [{ x: 1, y, l, c: false }] })),
+    });
+    const reported: ChartExportDiagnostic[] = [];
+    const text = stringifyBMS(json, { onDiagnostic: (diagnostic) => reported.push(diagnostic) });
+    return { source: heard(json), written: heard(parseBMS(text)), reported, text };
+  };
+  /** Every note with its times and its sound, then the sounds of the background. */
+  const heard = (json: BeMusicJSON): string[] => [
+    ...resolveChart(json).notes.map(
+      ({ seconds, endSeconds, event }) =>
+        `${seconds}${endSeconds === undefined ? '' : `-${endSeconds}`} ${json.resources.wav[event.value]}`,
+    ),
+    ...json.events
+      .filter(({ channel }) => channel === '01')
+      .map(({ value }) => `background ${json.resources.wav[value]}`),
+  ];
+
+  test.each<{ title: string; notes: Note[]; plays: string[] }>([
+    {
+      title: 'a long note after a tap at its start',
+      notes: [
+        ['a', 960, 0],
+        ['b', 960, 480],
+      ],
+      plays: ['2 a'],
+    },
+    {
+      title: 'a tap after a long note at its start',
+      notes: [
+        ['a', 960, 480],
+        ['b', 960, 0],
+      ],
+      plays: ['2-3 a'],
+    },
+    {
+      title: 'long notes with one start and two ends',
+      notes: [
+        ['a', 960, 480],
+        ['b', 960, 960],
+      ],
+      plays: ['2-3 a'],
+    },
+    {
+      title: 'a tap inside a long note',
+      notes: [
+        ['a', 960, 960],
+        ['b', 1440, 0],
+      ],
+      plays: ['2-4 a', '3 b'],
+    },
+    {
+      title: 'a tap at the end of a long note',
+      notes: [
+        ['a', 960, 480],
+        ['b', 1440, 0],
+      ],
+      plays: ['2-3 a', '3 b'],
+    },
+    {
+      title: 'a long note at the end of another',
+      notes: [
+        ['a', 960, 480],
+        ['b', 1440, 480],
+      ],
+      plays: ['2-3 a', '3-4 b'],
+    },
+    {
+      title: 'the same, listed the other way round',
+      notes: [
+        ['b', 1440, 480],
+        ['a', 960, 480],
+      ],
+      plays: ['2-3 a', '3-4 b'],
+    },
+  ])('stay the ones bmson plays: $title', ({ notes, plays }) => {
+    const { source, written, reported } = throughBMS(...notes);
+    expect(source).toEqual(plays);
+    expect(written).toEqual(plays);
+    expect(reported).toEqual([]);
+  });
+
+  test('a sound layered on a note plays in the background and is reported', () => {
+    const { written, reported } = throughBMS(['a', 960, 0], ['b', 960, 0], ['c', 1920, 480], ['d', 1920, 480]);
+    expect(written).toEqual(['2 a', '4-5 c', 'background b', 'background d']);
+    expect(reported.map(({ code }) => code)).toEqual(['layered-note']);
+    expect(reported[0]!.message).toMatch(/^2 sound/);
+  });
+
+  test.each<{ title: string; notes: Note[]; plays: string[] }>([
+    {
+      title: 'crosses it',
+      notes: [
+        ['a', 960, 960],
+        ['b', 1440, 960],
+      ],
+      plays: ['2-3 a', '3-5 b'],
+    },
+    {
+      title: 'ends inside it',
+      notes: [
+        ['a', 960, 1920],
+        ['b', 1440, 480],
+      ],
+      plays: ['2-3 a', '3-4 b'],
+    },
+    {
+      title: 'ends with it',
+      notes: [
+        ['a', 960, 960],
+        ['b', 1440, 480],
+      ],
+      plays: ['2-3 a', '3-4 b'],
+    },
+  ])('a long note ends where the next one starts, and is reported, when that $title', ({ notes, plays }) => {
+    const { written, reported } = throughBMS(...notes);
+    expect(written).toEqual(plays);
+    expect(reported.map(({ code }) => code)).toEqual(['long-note-overlap']);
+    expect(reported[0]!.message).toMatch(/^1 long note/);
+  });
+
+  test('of an LRX chart keep the long note, with the other sound in the background as plugout plays it', () => {
+    const reported: ChartExportDiagnostic[] = [];
+    const json = lrx(
+      '<n c="2" s="480" p="0"/>',
+      '<n c="2" s="480" e="960" p="1"/>',
+      '<sound id="1" filename="b.wav"/>',
+    );
+    const back = parseBMS(stringifyBMS(json, { onDiagnostic: (diagnostic) => reported.push(diagnostic) }));
+    expect(played(back)).toEqual(played(json));
+    expect(heard(back)).toEqual(['0.5-1 b.wav', 'background a.wav']);
+    expect(reported).toEqual([]);
+  });
+});
+
+describe('BMS objects that share a lane and time', () => {
+  const heard = (json: BeMusicJSON): string[] => [
+    ...resolveChart(json).notes.map(
+      ({ kind, seconds, event }) => `${kind} ${seconds} ${json.resources.wav[event.value]}`,
+    ),
+    ...json.events
+      .filter(({ channel }) => channel === '01')
+      .map(({ value }) => `background ${json.resources.wav[value]}`),
+  ];
+
+  test.each([
+    { title: 'the later of two taps', lines: ['#00111:01', '#00111:02'], plays: ['tap 2 b.wav'] },
+    { title: 'the later of two taps with the lower id', lines: ['#00111:02', '#00111:01'], plays: ['tap 2 a.wav'] },
+    {
+      title: 'a long note over a tap at its start, which only sounds',
+      lines: ['#LNTYPE 1', '#00151:0101', '#00111:02'],
+      plays: ['ln 2 a.wav', 'background b.wav'],
+    },
+    {
+      title: 'the same with the lower id on the tap',
+      lines: ['#LNTYPE 1', '#00151:0202', '#00111:01'],
+      plays: ['ln 2 b.wav', 'background a.wav'],
+    },
+    {
+      title: 'a long note without the note its #LNOBJ end replaces',
+      lines: ['#WAV03 c.wav', '#LNOBJ 02', '#00111:0103', '#00111:0002'],
+      plays: ['ln 2 a.wav'],
+    },
+  ])('go to bmson as $title', ({ lines, plays }) => {
+    const back = parseBmson(stringifyBmson(bms('#WAV01 a.wav', '#WAV02 b.wav', ...lines)));
+    expect(heard(back)).toEqual(plays);
+    expect(resolveChart(back).notes.every(({ soundEvents }) => (soundEvents ?? []).length <= 1)).toBe(true);
+  });
+});
+
 describe('the cells of #LNTYPE 2 lines', () => {
   const lines = ['#WAV01 a.wav', '#00151:00000101000000000000000000000000', '#00251:00000100'];
 
@@ -215,6 +389,26 @@ describe('STOP lengths', () => {
     expect(Math.abs(noteSeconds(parseBMS(text))[1]! - noteSeconds(json)[1]!)).toBeLessThan(unitSeconds);
   });
 
+  test.each([
+    { durations: [240, 480], units: 144 },
+    { durations: [240, 240], units: 96 },
+    // 1.2 + 1.8 units: rounded one by one they would be 1 + 2, together they are exactly 3.
+    { durations: [6, 9], units: 3 },
+    // 0.2 + 2.2 + 0.6, which floats add up to a step off 3.
+    { durations: [1, 11, 3], units: 3 },
+  ])('of bmson stops $durations on one pulse add up to one #STOP of $units', ({ durations, units }) => {
+    const reported: ChartExportDiagnostic[] = [];
+    const json = bmson({
+      sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }],
+      stop_events: durations.map((duration) => ({ y: 480, duration })),
+    });
+    const back = parseBMS(stringifyBMS(json, { onDiagnostic: (diagnostic) => reported.push(diagnostic) }));
+    const stops = back.events.filter(({ channel }) => channel === '09');
+    expect(stops.map(({ value }) => back.resources.stop[value])).toEqual([units]);
+    expect(noteSeconds(back)[0]).toBeCloseTo(noteSeconds(json)[0]!, 9);
+    expect(reported).toEqual([]);
+  });
+
   test('of two BMS STOPs at one position only the later, which is the one that counts, goes to bmson', () => {
     const json = bms('#STOP01 48', '#STOP02 96', '#00109:01', '#00109:02', '#00211:01');
     const text = stringifyBmson(json);
@@ -235,4 +429,16 @@ test('bmson bar lines follow an edited measure length, and stay as they were oth
   expect(back.measures.find(({ index }) => index === 0)?.length).toBe(0.5);
   const seconds = (chart: BeMusicJSON) => createTimingResolver(chart).eventToSeconds(chart.events[0]!);
   expect(seconds(back)).toBe(seconds(edited));
+});
+
+test.each(['CNOBJ', 'HCNOBJ', 'HLNOBJ'])('the end sound of a #%s long note stays its end sound in bmson', (command) => {
+  const wavs = ['#WAV01 a.wav', '#WAV02 b.wav', '#WAV09 end.wav'];
+  const json = bms(...wavs, `#${command} 09`, '#00111:0109', '#00111:0002');
+  const endSound = (chart: BeMusicJSON) => {
+    const { notes } = resolveChart(chart);
+    expect(notes).toHaveLength(1);
+    return chart.resources.wav[notes[0]!.endSoundEvent!.value];
+  };
+  expect(endSound(json)).toBe('b.wav');
+  expect(endSound(parseBmson(stringifyBmson(json)))).toBe('b.wav');
 });

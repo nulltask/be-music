@@ -195,6 +195,7 @@ function collectBmsonOutputObjects(
   const keepsFreeZoneChannels = rootFields?.free_zone_channels !== undefined;
   const keepsJudgeRankEvents = rootFields?.judge_rank_events !== undefined;
   const replacedStops = collectReplacedStops(json, sortedEvents, beatResolver);
+  const stackedNotes = collectStackedNotes(json, sortedEvents, beatResolver, bmsLongNotes);
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
@@ -219,10 +220,13 @@ function collectBmsonOutputObjects(
     if (isSampleChannel) {
       // The end of a BMS long note (`#LNOBJ` end object, `5x` / `6x` end or continuation) is part of the note that
       // starts it, which carries the length as `l`.
-      if (bmsLongNotes.endEvents.has(event)) {
+      if (bmsLongNotes.endEvents.has(event) || stackedNotes.silent.has(event)) {
         continue;
       }
-      pushBmsonOutputSoundNote(context, objects, event, channel, beat, y);
+      if (stackedNotes.background.has(event)) pushBmsonOutputSoundNote(context, objects, event, '01', beat, y);
+      else if (stackedNotes.endSounds.has(event))
+        pushBmsonOutputSoundNote(context, objects, { ...event, bmson: { ...event.bmson, up: true } }, channel, beat, y);
+      else pushBmsonOutputSoundNote(context, objects, event, channel, beat, y);
     }
 
     pushBmsonOutputTimingEvent(context, objects, event, channel, y);
@@ -250,6 +254,49 @@ function collectReplacedStops(
     lastByBeat.set(beat, event);
   }
   return replaced;
+}
+
+/**
+ * The objects of a BMS or LRX chart that share a lane and time with the note played there. bmson plays the first sound
+ * channel's note with the sounds of the others, so they must not stay on the lane: a tap at the start of a long note only
+ * sounds (`shadowedNotes`), and an object a later line replaces, with a note or an `#LNOBJ` end, does not play at all. The
+ * object on a `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end is that long note's end sound, which bmson marks with `up`.
+ */
+function collectStackedNotes(
+  json: BeMusicJSON,
+  sortedEvents: readonly BeMusicEvent[],
+  beatResolver: ReturnType<typeof createBeatResolver>,
+  { endEvents }: BMSLongNotesForBmsonOutput,
+): Record<'background' | 'endSounds' | 'silent', ReadonlySet<BeMusicEvent>> {
+  const background = new Set<BeMusicEvent>();
+  const endSounds = new Set<BeMusicEvent>();
+  const silent = new Set<BeMusicEvent>();
+  if (json.sourceFormat === 'bmson') return { background, endSounds, silent };
+  const stacks = new Map<string, BeMusicEvent[]>();
+  for (const event of sortedEvents) {
+    const channel = normalizeChannel(event.channel);
+    const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
+    if (!isPlayableChannel(lane)) continue;
+    const place = `${lane}:${beatResolver.eventToBeat(event)}`;
+    const stack = stacks.get(place);
+    if (stack === undefined) stacks.set(place, [event]);
+    else stack.push(event);
+  }
+  const stacked = [...stacks.values()].filter((stack) => stack.length > 1);
+  if (stacked.length === 0) return { background, endSounds, silent };
+  const { notes, shadowedNotes } = resolveChart(json);
+  for (const { endSoundEvent } of notes) if (endSoundEvent !== undefined) endSounds.add(endSoundEvent);
+  const played = new Set(notes.map(({ event }) => event));
+  const sounded = new Set(shadowedNotes.map(({ event }) => event));
+  for (const stack of stacked) {
+    if (!stack.some((event) => played.has(event) || endEvents.has(event))) continue;
+    for (const event of stack) {
+      if (endEvents.has(event)) continue;
+      if (sounded.has(event)) background.add(event);
+      else if (!played.has(event) && !endSounds.has(event)) silent.add(event);
+    }
+  }
+  return { background, endSounds, silent };
 }
 
 /** Add a mine to the `mine_channels` entry of its sample; a mine off every lane is dropped. */

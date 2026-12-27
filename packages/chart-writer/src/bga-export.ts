@@ -13,12 +13,14 @@ import {
  * changed (#1198). A caller that must not convert with such a loss can throw from the handler.
  *
  * - Judging changes: `mine-damage` (the gauge a mine drains), `total` (the gauge's TOTAL), `long-note-mode` (how a long
- *   note is judged), `stp` (BMS `#STP` stops, which move every later note), `exrank` (BMS `#EXRANKxx` changes,
- *   which the LR2 ruleset judges by), `bpm` (BMS negative or undefined `#BPMxx`, LR2's reverse scroll) and `stop` (BMS
- *   STOPs without a positive `#STOPxx`, which move every later note 1/192 of a measure earlier; in BMS output, STOPs that
- *   are not a whole number of 1/192 measures, which are rounded).
- * - Presentation changes: `speed` (BMS `SPEED` scroll changes), `sound-continuation` (bmson `c`, a note that continues
- *   its sound slice), `ln-end-sound` (beatoraja's `up`, a long note's end keysound) and the `bga-*` codes.
+ *   note is judged), `long-note-overlap` (a long note cut where the next one on its lane starts), `stp` (BMS `#STP` stops,
+ *   which move every later note), `exrank` (BMS `#EXRANKxx` changes, which the LR2 ruleset judges by), `bpm` (BMS negative
+ *   or undefined `#BPMxx`, LR2's reverse scroll) and `stop` (BMS STOPs without a positive `#STOPxx`, which move every later
+ *   note 1/192 of a measure earlier; in BMS output, STOPs that are not a whole number of 1/192 measures, which are
+ *   rounded).
+ * - Presentation changes: `speed` (BMS `SPEED` scroll changes), `layered-note` (the other sounds of a bmson note, which
+ *   BMS plays in the background), `sound-continuation` (bmson `c`, a note that continues its sound slice), `ln-end-sound`
+ *   (beatoraja's `up`, a long note's end keysound) and the `bga-*` codes.
  */
 export interface ChartExportDiagnostic {
   code:
@@ -30,6 +32,8 @@ export interface ChartExportDiagnostic {
     | 'mine-damage'
     | 'total'
     | 'long-note-mode'
+    | 'long-note-overlap'
+    | 'layered-note'
     | 'stp'
     | 'exrank'
     | 'bpm'
