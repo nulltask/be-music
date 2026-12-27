@@ -52,7 +52,7 @@ KaleidBeat 独自の命令（`#CNOBJ`、`#CONDITIONAL`、ポーションやダ�
 | `#MIDIFILE`（[`MIDIFILE`][d]）   | BM98 → BM98、BMSV、DDR、RDM、IIDXv、HDX。cmds はハードウェア依存で非推奨とする | 非対応 [C] / 非対応 [V]                | 0 / 5,344        | 未対応 後続対応：[#841](https://github.com/nulltask/be-music/issues/841)。 |
 | `#VIDEOFILE`（[`VIDEOFILE`][f]） | bemaniaDX → bemaniaDX（`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` と併用）       | 非対応。動画は `#BMPxx` で扱う [C] [V] | 0 / 5,344        | 未対応 後続対応：[#842](https://github.com/nulltask/be-music/issues/842)。 |
 
-Be-Music は ruleset の外では LR2 に、LR2 にない挙動では beatoraja に従います。どちらのプレイヤーもこれらのコマンドを実行せず、動画 BGA は LR と両プレイヤーが使う `#BMPxx` で既に動きます。MIDI を鳴らすには、譜面側では音色を指定できない音源と音色セットの同梱も必要で、cmds が警告するハードウェア依存と同じ問題を抱えます。コーパスに使用例がないため、どちらの費用にも見合いません。往復で失わないよう値は `bms.midiFile`／`bms.videoFile` に、`#VIDEOf/s`／`#VIDEODLY` は `metadata.extras` に保持します。これらに頼る譜面は、その BGM や動画なしで再生されます。どちらも後続対応とします：[#841](https://github.com/nulltask/be-music/issues/841)（`#MIDIFILE`）、[#842](https://github.com/nulltask/be-music/issues/842)（`#VIDEOf/s`・`#VIDEODLY` を含む `#VIDEOFILE`）。
+Be-Music は ruleset の外では LR2 に、LR2 にない挙動では beatoraja に従います。どちらのプレイヤーもこれらのコマンドを実行せず、動画 BGA は LR と両プレイヤーが使う `#BMPxx` で既に動きます。MIDI を鳴らすには、譜面側では音色を指定できない音源と音色セットの同梱も必要で、cmds が警告するハードウェア依存と同じ問題を抱えます。コーパスに使用例がないため、どちらの費用にも見合いません。その後 [ADR 0057](../adr/0057-bmd-synthesis.ja.md) で、`.bmd` 譜面の合成の音のためにシンセサイザーと既定の SoundFont を持つようになりましたが、`#MIDIFILE` はいまも鳴らしません。往復で失わないよう値は `bms.midiFile`／`bms.videoFile` に、`#VIDEOf/s`／`#VIDEODLY` は `metadata.extras` に保持します。これらに頼る譜面は、その BGM や動画なしで再生されます。どちらも後続対応とします：[#841](https://github.com/nulltask/be-music/issues/841)（`#MIDIFILE`）、[#842](https://github.com/nulltask/be-music/issues/842)（`#VIDEOf/s`・`#VIDEODLY` を含む `#VIDEOFILE`）。
 
 それ以外は未対応のままとし、往復で失わないよう `metadata.extras` に保持するだけで、実行時の意味は持たせません。
 
