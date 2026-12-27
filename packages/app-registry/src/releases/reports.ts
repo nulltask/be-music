@@ -18,8 +18,8 @@ export type ReportInput = v.InferOutput<typeof reportSchema>;
 export const reportEvidenceKey = (reportId: string) => `reports/${reportId}.json`;
 
 /**
- * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, malware or a broken
- * release. A rights report needs the reporter's contact and holds the Release until a moderator decides. The
+ * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, impersonation, malware
+ * or a broken release. A rights report needs the reporter's contact and holds the Release until a moderator decides. The
  * reporter's text goes to R2, D1 keeps only the reference; the report is open until a moderator decides it.
  * A private Release can be reported only by those who can see it, so a report never reveals that one exists.
  */

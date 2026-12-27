@@ -534,6 +534,18 @@ describe('the report form', () => {
       .all<{ category: string }>();
     expect(filed.results).toEqual([{ category: 'broken' }]);
   });
+
+  test('takes a report of impersonation, which leaves the release served', async () => {
+    const shown = await published('report-gus', 'Impersonated Kappa');
+    const sent = await report('report-fox', shown.release.id, { category: 'impersonation', details: 'Not by Gus.' });
+    expect(sent.status).toBe(200);
+    const filed = await env.DB.prepare(
+      'select category, held_at from reports join releases on releases.id = release_id where release_id = ?',
+    )
+      .bind(shown.release.id)
+      .all();
+    expect(filed.results).toEqual([{ category: 'impersonation', held_at: null }]);
+  });
 });
 
 describe('the front page', () => {
