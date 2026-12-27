@@ -24,7 +24,7 @@ flowchart TD
   policy -- LR2 / beatoraja --> tree[Reference tree]
 ```
 
-A chart only tried (a release opened by its own link, a course's missing stage) is not in Library, Level or Records on the built-in screen, so trying a chart does not change those counts; it is in Recent and found by a search.
+A chart only tried (a release opened by its own link, a course's missing stage) is not in Library or Level on the built-in screen, and Records lists it only once it has a lamp, so trying a chart does not change the library's counts; it is in Recent and found by a search.
 
 ## Consequences
 
