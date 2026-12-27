@@ -1,8 +1,15 @@
+import * as elements from '@be-music/player-ui';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-ui';
 import { createApp, h, nextTick, ref, type App } from 'vue';
 import { afterEach, expect, test } from 'vite-plus/test';
 import * as wrappers from './index.ts';
-import { BeMusicChartList, BeMusicPreviewStart, BeMusicSelectScreen, type BeMusicVueElementRef } from './index.ts';
+import {
+  BeMusicChartList,
+  BeMusicPreviewStart,
+  BeMusicReadmeDialog,
+  BeMusicSelectScreen,
+  type BeMusicVueElementRef,
+} from './index.ts';
 
 const ENTRIES: readonly LibraryEntry[] = [
   { kind: 'chart', chart: { id: 'a', title: 'First' } as LibraryChart },
@@ -57,6 +64,29 @@ test('gives an element its default back once a prop is no longer set', async () 
   mode.value = undefined;
   await nextTick();
   expect(start.mode).toBe('play');
+});
+
+test('wraps every element the package registers', () => {
+  const missing = Object.entries(elements)
+    .filter(([, value]) => typeof value === 'function' && customElements.getName(value as CustomElementConstructor))
+    .map(([name]) => name.replace(/Element$/, ''))
+    .filter((name) => !(name in wrappers));
+  expect(missing).toEqual([]);
+});
+
+test('opens the README dialog while it has a text, and tells its owner to close it', async () => {
+  const text = ref<string | undefined>('Read me');
+  const container = mount(() =>
+    h(BeMusicReadmeDialog, { text: text.value, onReadmeClose: () => (text.value = undefined) }),
+  );
+  const readme = container.querySelector('be-music-readme-dialog')!;
+  await readme.updateComplete;
+  const modal = readme.shadowRoot!.querySelector('dialog')!;
+  expect(modal.open).toBe(true);
+  modal.dispatchEvent(new Event('cancel', { cancelable: true }));
+  await nextTick();
+  await readme.updateComplete;
+  expect([readme.text, modal.open]).toEqual([undefined, false]);
 });
 
 test('emits each element event with its detail', async () => {
