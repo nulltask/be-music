@@ -82,6 +82,8 @@ export interface FingerprintLaneModeInputs {
   modeHint?: KeyboardModeHint | `generic-${number}keys`;
   /** The LRX `lanetype`; omitted for a chart that is not LRX or names no mode. */
   lrxLaneType?: number;
+  /** The lanes KaleidBeat potions and dummy objects use outside control flow; omitted when there are none. */
+  extensionLanes?: readonly string[];
 }
 
 export interface FingerprintDeltaLists {
@@ -97,6 +99,8 @@ export interface FingerprintHeaderChange {
   judge?: FingerprintJudge;
   total?: FingerprintTotal;
   player3?: boolean;
+  /** The lanes the outcome's potions and dummy objects use, those outside control flow included. */
+  extensionLanes?: readonly string[];
   /** The outcome's gameplay options in full; `{}` when the outcome has none. */
   playOptions?: FingerprintPlayOptions;
 }

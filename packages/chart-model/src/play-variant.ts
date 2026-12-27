@@ -120,18 +120,8 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
       channels.add(longNoteLane);
       continue;
     }
-    // A KaleidBeat potion or dummy object uses its lane as a note there does, so a lane that only they sit on still
-    // counts. Their `x7` is not a lane of the classic layouts and decides nothing.
-    const extension = classifyExtensionChannel(channel);
-    if (
-      extension !== undefined &&
-      extension.kind !== 'barline' &&
-      extension.kind !== 'free-zone' &&
-      extension.kind !== 'free-zone-long' &&
-      !extension.lane.endsWith('7')
-    ) {
-      channels.add(extension.lane);
-    }
+    const extensionLane = resolveExtensionLane(channel);
+    if (extensionLane !== undefined) channels.add(extensionLane);
   }
   const usesPlayer2 = [...channels].some((channel) => channel.startsWith('2'));
 
@@ -178,6 +168,25 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
     return uses6or7 ? '14' : '10';
   }
   return uses6or7 ? '7' : '5';
+}
+
+/**
+ * The lane an object of a KaleidBeat potion or dummy channel counts as using, as a note there does: a lane that only
+ * they sit on is still one of the chart's lanes. `undefined` for any other channel, and for their `x7`, which is not a
+ * lane of the classic layouts and decides nothing.
+ */
+export function resolveExtensionLane(channel: string): string | undefined {
+  const extension = classifyExtensionChannel(channel);
+  if (
+    extension === undefined ||
+    extension.kind === 'barline' ||
+    extension.kind === 'free-zone' ||
+    extension.kind === 'free-zone-long' ||
+    extension.lane.endsWith('7')
+  ) {
+    return undefined;
+  }
+  return extension.lane;
 }
 
 /**
