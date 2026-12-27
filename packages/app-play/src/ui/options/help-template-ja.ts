@@ -263,7 +263,7 @@ export const OPTIONS_HELP_JA = html`
         <dd><em class="help-menu-when">PRACTICE がオンのときに表示。</em> 練習を始めるときのゲージの値。</dd>
         <dt>JUDGERANK (0 = chart)</dt>
         <dd>
-          <em class="help-menu-when">PRACTICE がオンのときに表示 (DX Mode のルールでは表示しません)。</em>
+          <em class="help-menu-when">PRACTICE がオンで、LR2 か beatoraja のルールのときに表示。</em>
           練習で使う判定ランク。0 なら譜面の値。LR2 のルールでは LR2 の #RANK の表で読みます (25・50・75・100 が VERY
           HARD〜EASY)。
         </dd>

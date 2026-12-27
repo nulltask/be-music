@@ -19,7 +19,7 @@ import { resolveGaugeShiftBottomIndex, resolveGaugeShiftFallbackId, resolveGauge
 import {
   BEATORAJA_PRACTICE_GAUGE_TYPES,
   isPracticeGaugeType,
-  practiceReadsJudgeRankAndTotal,
+  practiceReadsTotal,
   resolveDefaultPracticeGauge,
   splitPracticeGaugePick,
   type PracticeGaugePick,
@@ -436,7 +436,7 @@ export interface PracticeRules {
   total?: number;
   /**
    * `JUDGERANK`, a judgerank percent; absent keeps the chart's. beatoraja reads it on its `NORMAL` rule (rank 2 = 75),
-   * LR2 on its `#RANK` table, where 25 / 50 / 75 / 100 are `#RANK` 0-3. Ignored under That-Which-Must-Not-Be-Named.
+   * LR2 on its `#RANK` table, where 25 / 50 / 75 / 100 are `#RANK` 0-3. The other rulesets ignore it.
    */
   judgeRank?: number;
   /**
@@ -672,7 +672,7 @@ export function resolveRuleset(
     throw new RangeError('bmson spec TOTAL must be normalized to a non-negative percentage.');
   const tables = withChartGaugeModifiers(resolveRulesetTables(chart, rulesetId, options), options.chartJudge);
   const config: RulesetConfig = options.strictMine === true ? { ...tables, strictMine: true } : tables;
-  const practiceTotal = practiceReadsJudgeRankAndTotal(rulesetId) ? options.practice?.total : undefined;
+  const practiceTotal = practiceReadsTotal(rulesetId) ? options.practice?.total : undefined;
   const disabled = isBmsonRecoveryDisabled(chart, options.bmsonTotalMode) && practiceTotal === undefined;
   if (!disabled) return config;
   const suppress = (spec: GaugeSpec): GaugeSpec => ({

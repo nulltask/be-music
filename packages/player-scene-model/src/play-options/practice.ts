@@ -1,7 +1,8 @@
 import {
   isPracticeGaugePick,
   splitPracticeGaugePick,
-  practiceReadsJudgeRankAndTotal,
+  practiceReadsJudgeRank,
+  practiceReadsTotal,
   resolveDefaultPracticeGauge,
   type BeatorajaGaugeCategory,
   type RulesetId,
@@ -69,15 +70,14 @@ export function keepPracticeGauge(gauge: PracticeGaugePick, ruleset: RulesetId):
 /**
  * The PRACTICE a play under `ruleset` runs (#933): the bars picked for it (`range`; the whole chart without one), the
  * ruleset's own gauge (its default when the stored one is another ruleset's), GAUGE CATEGORY under beatoraja only, and
- * JUDGERANK and TOTAL where the ruleset reads them (not under That-Which-Must-Not-Be-Named). A 0 JUDGERANK or TOTAL
- * keeps the chart's.
+ * JUDGERANK and TOTAL where the ruleset reads them (`practiceReadsJudgeRank`, `practiceReadsTotal`). A 0 JUDGERANK or
+ * TOTAL keeps the chart's.
  */
 export function resolvePracticeSelection(
   options: PracticePlayOptions,
   ruleset: RulesetId,
   range?: PracticeRange,
 ): PracticeSelection {
-  const readsRules = practiceReadsJudgeRankAndTotal(ruleset);
   const gauge = keepPracticeGauge(options.practiceGauge, ruleset);
   const startMs = Math.max(0, Math.trunc(range?.startMs ?? 0));
   // Built field by field in the original key order; conditional spreads would copy an object for every optional field.
@@ -92,8 +92,8 @@ export function resolvePracticeSelection(
   selection.restBarsBefore = options.practiceRestBefore;
   selection.restBarsAfter = options.practiceRestAfter;
   selection.carriedLongNotes = options.practiceCarriedLongNotes;
-  if (readsRules && options.practiceJudgeRank > 0) selection.judgeRank = options.practiceJudgeRank;
-  if (readsRules && options.practiceTotal > 0) selection.total = options.practiceTotal;
+  if (practiceReadsJudgeRank(ruleset) && options.practiceJudgeRank > 0) selection.judgeRank = options.practiceJudgeRank;
+  if (practiceReadsTotal(ruleset) && options.practiceTotal > 0) selection.total = options.practiceTotal;
   return selection;
 }
 

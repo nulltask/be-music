@@ -1418,10 +1418,16 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.qualifyPracticeGaugePick('lr2', 'G-ATTACK');
     },
   });
-  define('player-engine.ruleset.practiceReadsJudgeRankAndTotal', {
+  define('player-engine.ruleset.practiceReadsJudgeRank', {
     run() {
-      rulesetAPI.practiceReadsJudgeRankAndTotal('lr2');
-      rulesetAPI.practiceReadsJudgeRankAndTotal('dx');
+      rulesetAPI.practiceReadsJudgeRank('lr2');
+      rulesetAPI.practiceReadsJudgeRank('dx');
+    },
+  });
+  define('player-engine.ruleset.practiceReadsTotal', {
+    run() {
+      rulesetAPI.practiceReadsTotal('lr2');
+      rulesetAPI.practiceReadsTotal('dx');
     },
   });
   define('player-engine.ruleset.resolveGaugeTypes', {
