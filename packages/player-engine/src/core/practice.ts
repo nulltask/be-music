@@ -91,6 +91,28 @@ function barIndexAt(chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>, ms: n
   return measure;
 }
 
+/**
+ * `practice` picked on `from`, for a play of `to`, the same chart one measure later (`applyOpeningMeasure`): each time
+ * keeps its place in its bar, which is one bar further on. The times are whole milliseconds, so they are laid on the bar
+ * heads of `to` instead of moved by the length of the measure, and a note at a picked bar line stays in the range.
+ */
+export function movePracticeRange(
+  practice: PlayPractice,
+  from: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
+  to: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
+): PlayPractice {
+  const move = (ms: number): number => {
+    const time = Math.max(0, Math.trunc(ms));
+    const bar = barIndexAt(from, time);
+    return barHeadMs(to, bar + 1) + (time - barHeadMs(from, bar));
+  };
+  return {
+    ...practice,
+    startMs: move(practice.startMs),
+    ...(practice.endMs !== undefined ? { endMs: move(practice.endMs) } : {}),
+  };
+}
+
 /** `bars` as a whole number of rest bars: 1 when absent, never negative. */
 function restBarCount(bars: number | undefined): number {
   return bars === undefined || !Number.isFinite(bars) ? 1 : Math.max(0, Math.trunc(bars));

@@ -16,15 +16,19 @@ describe('designed entries', () => {
       'GUIDE_SOUNDS',
       'PlayerInterruptedError',
       'applyChartPlayOptions',
+      'applyOpeningMeasure',
       'arrangeChartPlayLanes',
       'autoPlay',
       'createTempoClock',
       'manualPlay',
+      'movePracticeRange',
       'preparePlaybackChart',
+      'resolveChartBPMs',
       'resolveChartNotesPlayVariant',
       'resolveChartRulesetFacts',
       'resolveEffectiveChartPlayOptions',
       'resolveGuideSound',
+      'resolveOpeningMeasureSeconds',
       'resolvePlayChart',
     ]);
   });
@@ -54,6 +58,7 @@ describe('designed entries', () => {
     expect(exportedValues(lanes)).toEqual([
       'LANE_KEY_CONFIG',
       'LONG_NOTE_OVERRIDES',
+      'OPENING_MEASURES',
       'addLongNotes',
       'appendFreeZoneInputChannels',
       'applyBattleRandomMode',

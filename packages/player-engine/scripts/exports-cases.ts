@@ -45,6 +45,11 @@ const SEEK_REBUILD_CHART = parseChart(
 );
 const SEEK_REBUILD_SECONDS = 64 * 1.6;
 
+/** The same chart, which has notes at its very start, as resolved and behind the blank measure. */
+const WRITTEN_PLAY = playerAPI.resolvePlayChart(SEEK_REBUILD_CHART);
+const WRITTEN_CHART = resolveChart(WRITTEN_PLAY.chart);
+const MOVED_CHART = resolveChart(playerAPI.applyOpeningMeasure(WRITTEN_PLAY, 'lr2').chart);
+
 export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.resolveGuideSound', {
     run: () => {
@@ -1248,6 +1253,30 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.resolveChartNotesPlayVariant', {
     run() {
       playerAPI.resolveChartNotesPlayVariant('7', 'COPY');
+    },
+  });
+  define('player-engine.applyOpeningMeasure', {
+    run() {
+      playerAPI.applyOpeningMeasure(WRITTEN_PLAY, 'lr2');
+    },
+  });
+  define('player-engine.resolveOpeningMeasureSeconds', {
+    run() {
+      playerAPI.resolveOpeningMeasureSeconds(MOVED_CHART.source);
+    },
+  });
+  define('player-engine.resolveChartBPMs', {
+    run() {
+      playerAPI.resolveChartBPMs(MOVED_CHART);
+    },
+  });
+  define('player-engine.movePracticeRange', {
+    run() {
+      playerAPI.movePracticeRange(
+        { startMs: 8000, endMs: 16000, gauge: 'NORMAL', startGauge: 20 },
+        WRITTEN_CHART,
+        MOVED_CHART,
+      );
     },
   });
   define('player-engine.ruleset.clampCustomJudgeRate', {

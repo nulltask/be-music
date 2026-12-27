@@ -102,11 +102,13 @@ export function collectLR2ChartObjects(
   }
   // ParseBmsFile adds 1000 measure markers. Only markers through the last authored
   // measure and its successor can be visited before EXTRA's last-tap cutoff.
-  for (let measure = 0; measure <= Math.min(999, lastMeasure + 1); measure++)
+  // The blank measure in front of a moved chart (`applyOpeningMeasure`) has none: LR2 moves them with the rest.
+  const firstMeasure = source.source.bms.openingMeasure === true ? 1 : 0;
+  for (let measure = firstMeasure; measure <= Math.min(firstMeasure + 999, lastMeasure + 1); measure++)
     objects.push({ ...timed(source.beatResolver.measureToBeat(measure)), op: 2, value: 1 });
   // The sound-only fallback BGA is also a real object in LR2's input array.
   if (!source.sortedEvents.some((event) => ['04', '07'].includes(normalizeChannel(event.channel))))
-    objects.push({ ...timed(0), op: 4, value: 1295 });
+    objects.push({ ...timed(source.beatResolver.measureToBeat(firstMeasure)), op: 4, value: 1295 });
   // EXTRA clears hold endpoints, but the native decoded tail objects still exist.
   // Keep their otherwise-empty rows for subsequent conversion/scratch sweeps.
   const rows = new Set(objects.map((object) => object.position));

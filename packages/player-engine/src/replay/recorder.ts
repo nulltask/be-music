@@ -44,6 +44,7 @@ import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
+import { resolveChartBPMs, resolveOpeningMeasureSeconds } from '../core/opening-measure.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { GaugePick, GaugeAutoShift, GaugeShiftBottom } from '../ruleset/gauge-type.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -719,11 +720,13 @@ function buildReplayChart(
       : {}),
     notes,
   };
+  const openingMeasureSeconds = resolveOpeningMeasureSeconds(json);
+  if (openingMeasureSeconds !== undefined) result.openingMeasureUs = secondsToMicroseconds(openingMeasureSeconds);
   if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;
   let maxBPM = -Infinity;
-  for (const { bpm } of resolved.timing.tempoPoints) {
+  for (const bpm of resolveChartBPMs(resolved)) {
     if (!Number.isFinite(bpm)) continue;
     minBPM = Math.min(minBPM, bpm);
     maxBPM = Math.max(maxBPM, bpm);
@@ -795,6 +798,9 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
       playFingerprint: tryFingerprint(() => computePlayFingerprint(played, { chartPath })),
     };
   }
+  // A chart moved behind a blank measure is not the chart its fingerprint names. A NONSTOP course's stitched chart is one
+  // of its own, which was stitched with that measure in it.
+  if (options.json.bms.openingMeasure === true && options.play.course?.kind !== 'nonstop') return {};
   const playFingerprint = tryFingerprint(() => computePlayFingerprint(options.json, { chartPath }));
   return draws.length === 0 ? { chartFingerprint: playFingerprint, playFingerprint } : { playFingerprint };
 }
