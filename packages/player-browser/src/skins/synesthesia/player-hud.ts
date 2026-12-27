@@ -8,7 +8,7 @@ import {
 import { Texture, type Container, type Graphics } from 'pixi.js';
 import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
-import { drawFrame } from './draw.ts';
+import { drawHUDFrame } from './draw.ts';
 import { GROOVE } from './layout.ts';
 import { emberColor, hsvToHex } from './space.ts';
 import {
@@ -80,7 +80,7 @@ function drawGauge(
   const survival = state.gaugeSurvival === true || clear <= 0;
   const cleared = survival ? gauge > 0 : gauge >= clear;
   const groove = { ...GROOVE, x: frame.x + GROOVE_INSET, w: frame.w - GROOVE_INSET * 2 };
-  drawFrame(graphics, frame.x, frame.y, frame.w, frame.h, accent);
+  drawHUDFrame(graphics, frame.x, frame.y, frame.w, frame.h, accent);
   addHUDText(
     layer,
     `${prefix}${(state.gaugeLabel ?? 'GROOVE').toUpperCase()} GAUGE`,

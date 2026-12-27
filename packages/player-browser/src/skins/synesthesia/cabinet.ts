@@ -22,9 +22,9 @@ import {
   type ScorePace,
 } from '@be-music/player-skin-sdk';
 import type { Container, Graphics } from 'pixi.js';
-import { addHUDNumber, type ChildPool } from '../pixi-kit/index.ts';
+import { addHUDNumber, type ChildPool, retainedShapesFor } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
-import { drawButtonKey, drawFrame } from './draw.ts';
+import { drawButtonKey, drawHUDFrame, HAIRLINE } from './draw.ts';
 import { drawSongInfoLayers } from './song-info.ts';
 import { clampPercent, drawGaugeCells } from './player-hud.ts';
 import {
@@ -119,7 +119,7 @@ export function drawSynesthesiaCabinet(draw: CabinetDraw, runtime: Runtime, layo
 }
 
 function frame({ graphics, accent }: CabinetDraw, rect: BeMusicRect): void {
-  drawFrame(graphics, rect.x, rect.y, rect.w, rect.h, accent);
+  drawHUDFrame(graphics, rect.x, rect.y, rect.w, rect.h, accent);
 }
 
 /** The colour of each lane kind's key, disc or pedal. */
@@ -141,6 +141,7 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
   const { graphics, pulse } = draw;
   const top = rect.y;
   const height = rect.h;
+  const rims = retainedShapesFor(graphics);
   for (const lane of layout.lanes) {
     const lit = runtime.keyBeams?.[lane.channel ?? ''] ?? 0;
     if (lane.button) {
@@ -153,9 +154,11 @@ function drawKeys(draw: CabinetDraw, rect: BeMusicRect, layout: BeMusicGameplayL
       const inset = Math.min(2, lane.w / 6);
       const y = lane.kind === 'black' ? top : top + 6;
       const h = height - 6;
-      graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).fill({ color: SYN_VOID, alpha: 0.85 });
-      if (lit > 0) graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).fill({ color, alpha: lit * 0.8 });
-      graphics.rect(lane.x + inset, y, lane.w - 2 * inset, h).stroke({ color, width: 1, alpha: 0.45 + lit * 0.5 });
+      const x = lane.x + inset;
+      const w = lane.w - 2 * inset;
+      graphics.rect(x, y, w, h).fill({ color: SYN_VOID, alpha: 0.85 });
+      if (lit > 0) graphics.rect(x, y, w, h).fill({ color, alpha: lit * 0.8 });
+      rims.draw(HAIRLINE, x, y, w, h, color, 0.45 + lit * 0.5);
       continue;
     }
     if (lane.kind === 'pedal') {
@@ -353,7 +356,7 @@ function drawGraph(
   );
   // The pacemaker box sits on the panel's foot.
   const boxY = footer.y + footer.h - 8 - 26;
-  graphics.rect(footer.x + 8, boxY, footer.w - 16, 26).stroke({ color: draw.accent, width: 1, alpha: 0.5 });
+  retainedShapesFor(graphics).draw(HAIRLINE, footer.x + 8, boxY, footer.w - 16, 26, draw.accent, 0.5);
   addHUDText(
     layer,
     formatPacemakerLabel(pace.target.label),

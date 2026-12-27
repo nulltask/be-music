@@ -1,22 +1,13 @@
 import { Color, FillGradient, Graphics, type Container } from 'pixi.js';
-import {
-  burstParticlePositionInto,
-  burstParticles,
-  emberColor,
-  hsvToHex,
-  projectYawedInto,
-  scratchProjected,
-  type BurstParticle,
-  type Projected,
-  type Vec3,
-} from './space.ts';
+import { BurstFields, drawSkirt, drawSparks } from './burst.ts';
+import { emberColor, hsvToHex } from './space.ts';
 import {
   BURST_FRAME_BUDGET,
   BURST_SKIRT_FRAME_BUDGET,
   burstGrainCount,
   judgmentParticleMultiplier,
 } from './burst-budget.ts';
-import { buttonKeyAlpha, drawButtonKey, drawReticle, sharedShapeBatch } from './draw.ts';
+import { buttonKeyAlpha, drawButtonKey, drawReticle } from './draw.ts';
 import { SYN_GLOW_SIZE, SYN_LIME, SYN_VOID, synGlowTexture } from './style.ts';
 import {
   audioDrive,
@@ -440,26 +431,8 @@ const BURST_SKIRT_PER_TIER = 16;
 const BURST_SKIRT_MAX = BURST_SKIRT + BURST_SKIRT_PER_TIER * 4;
 /** Seed offset so a hit's skirt flies in different directions from its sparks. */
 const SKIRT_SEED = 0x5f3759df;
-const BURST_FOCAL = 260;
-/** Grain size (0.4..1) from which a spark leaves a hairline trail / carries a glow sprite; the rest is fine powder. */
-const POWDER_TRAIL_SIZE = 0.85;
-const POWDER_GLINT_SIZE = 0.94;
-const SPARKS = new Map<number, BurstParticle[]>();
-const SKIRTS = new Map<number, BurstParticle[]>();
-
-function cachedBurst(cache: Map<number, BurstParticle[]>, seed: number, count: number): BurstParticle[] {
-  let particles = cache.get(seed);
-  if (particles && particles.length >= count) return particles;
-  // Re-seed the oldest storage once the window of recent hits fills.
-  if (!particles && cache.size >= 32) {
-    const oldest = cache.keys().next().value!;
-    particles = cache.get(oldest);
-    cache.delete(oldest);
-  }
-  particles = burstParticles(seed, count, particles);
-  cache.set(seed, particles);
-  return particles;
-}
+const SPARKS = new BurstFields();
+const SKIRTS = new BurstFields();
 
 const bombMasks = new WeakMap<Container, Graphics>();
 /** The shape each bomb mask was last drawn for ({@link maskShape}). */
@@ -646,10 +619,6 @@ function bombLabel(channel: string): string {
   return label;
 }
 
-const BOMB_HEAD = scratchProjected();
-const BOMB_TAIL = scratchProjected();
-const BOMB_POSITION: Vec3 = { x: 0, y: 0, z: 0 };
-
 function renderBomb(
   pool: ChildPool,
   bomb: BeMusicBomb,
@@ -669,13 +638,6 @@ function renderBomb(
   const fade = 1 - t;
   // Slow spin around the vertical axis gives the burst parallax as it expands.
   const spin = (bomb.seed % 2 === 0 ? 1 : -1) * t * 0.9;
-  // The spin's cosine and sine once per bomb; every grain projects into the scratch results below without allocating.
-  const cosSpin = Math.cos(spin);
-  const sinSpin = Math.sin(spin);
-  const head = BOMB_HEAD;
-  const tail = BOMB_TAIL;
-  const position = BOMB_POSITION;
-
   const effects = pool.acquireGraphics();
   effects.label = bombLabel(bomb.channel);
   effects.blendMode = 'add';
@@ -686,106 +648,11 @@ function renderBomb(
     .rect(bomb.x, cy - pillarH, bomb.w, pillarH)
     .fill({ fill: resolveColumnGradient(light.glow), alpha: 0.55 * fade * fade * crowd });
 
-  // 2 + 3. Sparks: hairline trails and powder grains go through the shared batch (one fill per colour bucket instead of
-  // one per grain); the few coarse grains get a glow sprite. Everything here is additive, so draw order is free and no
-  // depth sort (or per-frame spark list) is needed.
-  const particles = cachedBurst(SPARKS, bomb.seed, Math.max(BURST_PARTICLES_MAX, grains));
-  const count = Math.min(particles.length, grains);
-  const radius = unit * 4.6 * (1 + 0.1 * tier);
-  const gravity = unit * 3.2;
-  // Fountain shaping: narrow the lateral spread so neighbouring lanes don't merge into one white band, and add an
-  // upward launch so sparks visibly leap off the line before gravity bends them back.
-  const fountainInto = (out: Projected, particle: BurstParticle, life: number): Projected => {
-    burstParticlePositionInto(position, particle, life, radius, gravity);
-    return projectYawedInto(
-      out,
-      position.x * 0.55,
-      position.y * 1.1 - unit * 2.8 * particle.speed * (1 - (1 - life) ** 2),
-      position.z * 0.8,
-      cosSpin,
-      sinSpin,
-      cx,
-      cy,
-      BURST_FOCAL,
-    );
-  };
-  const batch = sharedShapeBatch;
+  // 2 + 3. Sparks, and the skirt of powder along the line.
+  const pose = { cx, cy, unit, t, spin, radius: unit * 4.6 * (1 + 0.1 * tier), gravity: unit * 3.2, crowd };
+  drawSparks(effects, SPARKS.get(bomb.seed, light.hue, Math.max(BURST_PARTICLES_MAX, grains)), grains, pose);
+  drawSkirt(effects, SKIRTS.get(bomb.seed ^ SKIRT_SEED, light.hue, Math.max(BURST_SKIRT_MAX, skirt)), skirt, pose);
   const glow = synGlowTexture();
-  for (let index = 0; index < count; index += 1) {
-    const particle = particles[index]!;
-    const life = t / particle.life;
-    if (life >= 1) continue;
-    fountainInto(head, particle, life);
-    if (!head.visible) continue;
-    // Only the coarser grains leave a short, hairline trail; the powder itself just drifts.
-    const trailAlpha = particle.size >= POWDER_TRAIL_SIZE ? (1 - life) * 0.45 : 0;
-    if (trailAlpha > 0.02) {
-      fountainInto(tail, particle, Math.max(0, life - 0.07));
-      batch.line(
-        effects,
-        hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.35 + life * 2), 1),
-        trailAlpha,
-        Math.max(0.5, 1 * head.scale * particle.size),
-        tail.x,
-        tail.y,
-        head.x,
-        head.y,
-      );
-    }
-    const tint = hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.45 + life * 1.8), 1);
-    const sparkAlpha = (1 - life) ** 0.8 * (0.65 + 0.35 * crowd);
-    // Powder: most grains are tiny squares; only the coarsest few carry a soft glint.
-    if (particle.size < POWDER_GLINT_SIZE) {
-      const side = Math.max(0.7, (0.6 + 1 * particle.size) * head.scale * (1 - life * 0.5));
-      batch.rect(effects, tint, sparkAlpha, head.x - side / 2, head.y - side / 2, side, side);
-      continue;
-    }
-    const sprite = pool.acquireSprite();
-    sprite.texture = glow;
-    sprite.anchor.set(0.5);
-    sprite.blendMode = 'add';
-    const size = (1.6 + 2.4 * particle.size) * head.scale * Math.sqrt(1 - life);
-    sprite.width = size;
-    sprite.height = size;
-    sprite.position.set(head.x, head.y);
-    // White-hot at launch, cooling into the lane's hue.
-    sprite.tint = tint;
-    sprite.alpha = sparkAlpha;
-  }
-  // 3b. Skirt: fine, dimmer powder thrown out sideways along the judgement line. It rises at most about a lane's width
-  // and settles back, so the burst reads fuller while the lanes above — where the next notes fall — stay clear.
-  const skirtParticles = cachedBurst(SKIRTS, bomb.seed ^ SKIRT_SEED, Math.max(BURST_SKIRT_MAX, skirt));
-  const skirtCount = Math.min(skirtParticles.length, skirt);
-  for (let index = 0; index < skirtCount; index += 1) {
-    const particle = skirtParticles[index]!;
-    const life = t / particle.life;
-    if (life >= 1) continue;
-    burstParticlePositionInto(position, particle, life, radius * 0.85, gravity);
-    projectYawedInto(
-      head,
-      position.x * 1.1,
-      Math.min(unit * 0.4, position.y * 0.25 - unit * 0.7 * particle.speed * (1 - (1 - life) ** 2)),
-      position.z * 0.9,
-      cosSpin,
-      sinSpin,
-      cx,
-      cy,
-      BURST_FOCAL,
-    );
-    if (!head.visible) continue;
-    const tint = hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.55 + life * 1.5), 1);
-    const side = Math.max(0.6, (0.5 + 0.7 * particle.size) * head.scale * (1 - life * 0.5));
-    batch.rect(
-      effects,
-      tint,
-      (1 - life) ** 1.2 * (0.45 + 0.25 * crowd),
-      head.x - side / 2,
-      head.y - side / 2,
-      side,
-      side,
-    );
-  }
-  batch.flush();
 
   // 4. Core flash + anamorphic streak.
   const flash = Math.max(0, 1 - t * 5);
