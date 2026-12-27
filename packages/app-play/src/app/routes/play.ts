@@ -49,6 +49,7 @@ import { skipsCourseStageResult } from '../../course-result.ts';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { resolvePlayLayoutMode, type DeviceProfile } from '../../device-profile.ts';
 import { storeHiSpeed } from '../../hi-speed-storage.ts';
+import { Latest } from '../../latest.ts';
 import { allowsLiveTempo, describePlayingStatus, tempoPercentFromTempo } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -253,6 +254,8 @@ export class PlayRoute {
         lr2Skin?: LR2Skin;
       }
     | undefined;
+  /** The family changes of the play on the stage ({@link switchPlayFamily}): the one picked last stays. */
+  private readonly familySwitches = new Latest();
   private readonly router: PlayRouteDeps['router'];
   private readonly selectRoute: PlayRouteDeps['selectRoute'];
   private readonly elements: PlayRouteDeps['elements'];
@@ -823,20 +826,22 @@ export class PlayRoute {
 
   /**
    * Draws `view` with the family the Options dialog just picked, for the chart it is already playing. The play is not
-   * started again. Nothing happens when `view` is not the play in flight.
+   * started again. Nothing happens when `view` is not the play in flight, or once another family has been picked while
+   * this one's skin loaded.
    */
   public async switchPlayFamily(view: PlayScene): Promise<void> {
     const drawing = this.liveDrawing;
     if (drawing === undefined || this.router.play !== view || view.disposed) return;
+    const request = this.familySwitches.begin();
     const resolved = await this.familyKits.resolvePlayKit(drawing.chart, {
       ...(drawing.preResolved ? { preResolved: drawing.preResolved } : {}),
       ...(drawing.replay ? { replay: drawing.replay } : {}),
       ...(drawing.courseStage !== undefined ? { courseStage: drawing.courseStage } : {}),
       ...(drawing.nonstop !== undefined ? { nonstop: { course: drawing.nonstop.course } } : {}),
     });
-    if (resolved === undefined || this.router.play !== view || view.disposed) return;
+    if (resolved === undefined || !request.current || this.router.play !== view || view.disposed) return;
     await view.replaceFamily(resolved.kit);
-    if (view.disposed) return;
+    if (!request.current || view.disposed) return;
     this.beatoraja.activeBeatorajaPlay = resolved.beatorajaPlay;
     drawing.lr2Skin = resolved.kit.family === 'lr2' ? resolved.kit.skin : undefined;
   }
