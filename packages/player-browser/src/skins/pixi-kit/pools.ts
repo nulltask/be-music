@@ -30,6 +30,14 @@ export class LaggedDisposer {
 }
 
 /**
+ * Takes last frame's drawing off `graphics`. One that is already blank is left alone: clearing it would still make Pixi
+ * take it apart again and rebuild the draw list it is on, every frame.
+ */
+export function clearGraphics(graphics: Graphics): void {
+  if (graphics.context.instructions.length > 0) graphics.clear();
+}
+
+/**
  * Per-frame `Sprite` / `Graphics` / `Text` recycler for a single `Container` layer.
  *
  * The render pass calls `begin()` to reset the cursor, then `acquireSprite()` / `acquireGraphics()` /
@@ -136,7 +144,7 @@ export class ChildPool {
       this.graphicsHost.addChild(graphics);
       this.graphics.push(graphics);
     }
-    graphics.clear();
+    clearGraphics(graphics);
     graphics.visible = true;
     if (graphics.tint !== 0xffffff) graphics.tint = 0xffffff;
     graphics.alpha = 1;

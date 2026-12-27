@@ -1,9 +1,9 @@
 import type { Graphics } from 'pixi.js';
-import { drawGlassSurface } from './glass.ts';
+import { drawGlassPanel, drawGlassSurface } from './glass.ts';
 import { markPoint, markTrail } from './grains.ts';
 import { SYN_VOID, SYN_WHITE, synGlowTexture } from './style.ts';
 import type { ButtonKeyCircle } from '@be-music/player-skin-sdk';
-import { pointLayerFor, retainedShapesFor, type ShapeBuilder } from '../pixi-kit/index.ts';
+import { pointLayerFor, type RetainedShapes, type ShapeBuilder } from '../pixi-kit/index.ts';
 
 /**
  * Shared Synesthesia drawing: hairline frames with lock-on corners (a rhythm-shooter targeting reticle) and projected point
@@ -15,11 +15,47 @@ export function buttonKeyAlpha(lit: number): number {
   return 0.3 + 0.7 * Math.max(0, Math.min(1, lit));
 }
 
+const DISC: ShapeBuilder = (graphics, x, y, w) => {
+  graphics.circle(x + w / 2, y + w / 2, w / 2).fill(SYN_WHITE);
+};
+const RING: ShapeBuilder = (graphics, x, y, w) => {
+  graphics.circle(x + w / 2, y + w / 2, w / 2).stroke({ color: SYN_WHITE, width: 1 });
+};
+
+/** A filled circle about `(x, y)`. */
+export function drawDisc(
+  shapes: RetainedShapes,
+  x: number,
+  y: number,
+  radius: number,
+  color: number,
+  alpha: number,
+): void {
+  shapes.draw(DISC, x - radius, y - radius, radius * 2, radius * 2, color, alpha);
+}
+
+/** A hairline circle about `(x, y)`. */
+export function drawRing(
+  shapes: RetainedShapes,
+  x: number,
+  y: number,
+  radius: number,
+  color: number,
+  alpha: number,
+): void {
+  shapes.draw(RING, x - radius, y - radius, radius * 2, radius * 2, color, alpha);
+}
+
 /** One round 9 KEY key: its own colour over the void, in a hairline rim of the same colour. */
-export function drawButtonKey(graphics: Graphics, { x, y, radius }: ButtonKeyCircle, color: number, lit: number): void {
-  graphics.circle(x, y, radius).fill({ color: SYN_VOID, alpha: 0.85 });
-  graphics.circle(x, y, radius).fill({ color, alpha: buttonKeyAlpha(lit) });
-  graphics.circle(x, y, radius - 0.5).stroke({ width: 1, color, alpha: 0.9 });
+export function drawButtonKey(
+  shapes: RetainedShapes,
+  { x, y, radius }: ButtonKeyCircle,
+  color: number,
+  lit: number,
+): void {
+  drawDisc(shapes, x, y, radius, SYN_VOID, 0.85);
+  drawDisc(shapes, x, y, radius, color, buttonKeyAlpha(lit));
+  drawRing(shapes, x, y, radius - 0.5, color, 0.9);
 }
 
 /**
@@ -288,12 +324,10 @@ const FRAME_CORNERS: ShapeBuilder = (graphics, x, y, w, h) => {
 };
 
 /**
- * {@link drawFrame} for a panel drawn again every frame, such as the play HUD's: its hairline and corners keep their
- * geometry, and sit above whatever else `graphics` draws this frame.
+ * {@link drawFrame} for a panel drawn again every frame, such as the play HUD's, whose shapes keep their geometry.
  */
-export function drawHUDFrame(graphics: Graphics, x: number, y: number, w: number, h: number, rim: number): void {
-  drawGlassSurface(graphics, x, y, w, h);
-  const shapes = retainedShapesFor(graphics);
+export function drawHUDFrame(shapes: RetainedShapes, x: number, y: number, w: number, h: number, rim: number): void {
+  drawGlassPanel(shapes, x, y, w, h);
   shapes.draw(HAIRLINE, x, y, w, h, rim, 0.22);
   shapes.draw(FRAME_CORNERS, x, y, w, h, SYN_WHITE, 0.3);
 }

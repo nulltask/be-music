@@ -1,27 +1,37 @@
-import { Container, Graphics } from 'pixi.js';
+import { Container, Graphics, type Filter } from 'pixi.js';
 
-/** Builds a shape's geometry in white, in the rectangle it is given; its colour and opacity come with each draw. */
+/**
+ * Builds a shape's geometry in white, `w` × `h` with its top-left corner at `(x, y)`; its place, colour and opacity come
+ * with each draw.
+ */
 export type ShapeBuilder = (graphics: Graphics, x: number, y: number, w: number, h: number) => void;
 
 /** One retained shape, and what its geometry was last built from. */
 interface RetainedShape {
   readonly graphics: Graphics;
   build: ShapeBuilder | undefined;
-  x: number;
-  y: number;
   w: number;
   h: number;
 }
 
+/** A filled rectangle. */
+const SOLID: ShapeBuilder = (graphics, x, y, w, h) => {
+  graphics.rect(x, y, w, h).fill(0xffffff);
+};
+
 /**
- * Shapes a skin draws again every frame whose geometry rarely changes: panel frames, key tops, turntables.
+ * Shapes a skin draws again every frame whose geometry rarely changes: panel frames, key tops, meters, gauge cells.
  *
- * A pooled `Graphics` starts every frame blank, so a stroked outline on it is taken apart into triangles and uploaded 60
- * times a second. Here the n-th shape of a frame keeps the geometry of the n-th shape of the frame before, and only a
- * new rectangle or builder makes it again; a colour that drifts with the music is a tint.
+ * A pooled `Graphics` starts every frame blank, so everything on it is taken apart into triangles and uploaded 60 times a
+ * second. Here the n-th shape of a frame keeps the geometry of the n-th shape of the frame before, and only a new builder
+ * or size makes it again: a place is a position, a colour that drifts with the music a tint, and a fill that grows a
+ * scale.
+ *
+ * Because the n-th shape is matched with the n-th, a skin draws the same shapes in the same order every frame and passes
+ * an opacity (or a size) of 0 for the ones that do not show, which keep their place in the order without being drawn.
  *
  * Like a point layer, the shapes ride along with an anchor `Graphics`: they sit right after it and its point layers, above
- * everything drawn on it, and those a frame does not draw again are hidden when it renders.
+ * everything drawn on it, share its opacity, and those a frame does not draw again are hidden when it renders.
  */
 export class RetainedShapes {
   private readonly host = new Container();
@@ -40,35 +50,86 @@ export class RetainedShapes {
     });
   }
 
-  /** Draws `build`'s shape in the rectangle, in `color` at `alpha`, over the shapes drawn before it this frame. */
-  public draw(build: ShapeBuilder, x: number, y: number, w: number, h: number, color: number, alpha: number): void {
-    if (!this.touched) this.open();
-    const shape = this.next();
-    if (shape.build !== build || shape.x !== x || shape.y !== y || shape.w !== w || shape.h !== h) {
-      shape.build = build;
-      shape.x = x;
-      shape.y = y;
-      shape.w = w;
-      shape.h = h;
-      shape.graphics.clear();
-      build(shape.graphics, x, y, w, h);
-    }
-    const { graphics } = shape;
-    // The tint setter parses a colour even when nothing changes.
-    if (graphics.tint !== color) graphics.tint = color;
-    graphics.alpha = alpha;
-    graphics.visible = true;
+  /** Draws all the shapes together through `filter`, which goes with them. */
+  public setFilter(filter: Filter): void {
+    this.host.filters = [filter];
+    this.host.once('destroyed', () => filter.destroy());
   }
 
-  private next(): RetainedShape {
+  /**
+   * Draws `build`'s shape in the rectangle, in `color` at `alpha`, over the shapes drawn before it this frame. It is
+   * built again for a new size; use {@link stretch} for a fill whose size changes from frame to frame.
+   */
+  public draw(build: ShapeBuilder, x: number, y: number, w: number, h: number, color: number, alpha: number): void {
+    const graphics = this.next(build, w, h, alpha > 0 && w > 0 && h > 0);
+    if (graphics === undefined) return;
+    graphics.position.set(x, y);
+    graphics.scale.set(1, 1);
+    graphics.rotation = 0;
+    paint(graphics, color, alpha);
+  }
+
+  /**
+   * {@link draw} for a shape built once, 1 × 1, and stretched over the rectangle: a plain or gradient fill, whose looks do
+   * not depend on its size as an outline's would. `rotation` turns it about its top-left corner, in radians.
+   */
+  public stretch(
+    build: ShapeBuilder,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    color: number,
+    alpha: number,
+    rotation = 0,
+  ): void {
+    const graphics = this.next(build, 1, 1, alpha > 0 && w > 0 && h > 0);
+    if (graphics === undefined) return;
+    graphics.position.set(x, y);
+    graphics.scale.set(w, h);
+    graphics.rotation = rotation;
+    paint(graphics, color, alpha);
+  }
+
+  /** A filled rectangle. */
+  public rect(x: number, y: number, w: number, h: number, color: number, alpha: number): void {
+    this.stretch(SOLID, x, y, w, h, color, alpha);
+  }
+
+  /** A straight line `width` px thick, with flat ends. */
+  public line(x1: number, y1: number, x2: number, y2: number, width: number, color: number, alpha: number): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const length = Math.sqrt(dx * dx + dy * dy);
+    // The rectangle starts half the thickness to the line's left, seen along it.
+    const left = length > 0 ? width / 2 / length : 0;
+    this.stretch(SOLID, x1 + dy * left, y1 - dx * left, length, width, color, alpha, Math.atan2(dy, dx));
+  }
+
+  /**
+   * The next shape of the frame, holding `build`'s geometry at `w` × `h`; `undefined` once a shape that does not show has
+   * taken its place in the order.
+   */
+  private next(build: ShapeBuilder, w: number, h: number, shows: boolean): Graphics | undefined {
+    if (!this.touched) this.open();
     let shape = this.shapes[this.cursor];
     if (shape === undefined) {
-      shape = { graphics: new Graphics(), build: undefined, x: 0, y: 0, w: 0, h: 0 };
+      shape = { graphics: new Graphics(), build: undefined, w: 0, h: 0 };
       this.host.addChild(shape.graphics);
       this.shapes.push(shape);
     }
     this.cursor += 1;
-    return shape;
+    const { graphics } = shape;
+    graphics.visible = shows;
+    if (!shows) return undefined;
+    if (shape.build !== build || shape.w !== w || shape.h !== h) {
+      shape.build = build;
+      shape.w = w;
+      shape.h = h;
+      graphics.clear();
+      build(graphics, 0, 0, w, h);
+    }
+    return graphics;
   }
 
   /** Starts this frame's shapes, right after the anchor and its point layers. */
@@ -90,10 +151,17 @@ export class RetainedShapes {
 
   /** Runs just before the shapes render: hides those this frame did not draw. */
   private commit(): void {
+    this.host.alpha = this.anchor.alpha;
     const shown = this.touched ? this.cursor : 0;
     for (let index = shown; index < this.shapes.length; index += 1) this.shapes[index]!.graphics.visible = false;
     this.touched = false;
   }
+}
+
+function paint(graphics: Graphics, color: number, alpha: number): void {
+  // The tint setter parses a colour even when nothing changes.
+  if (graphics.tint !== color) graphics.tint = color;
+  graphics.alpha = alpha;
 }
 
 const SHAPES = new WeakMap<Graphics, RetainedShapes>();
