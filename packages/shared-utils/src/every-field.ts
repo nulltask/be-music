@@ -8,3 +8,9 @@ export type EveryField<Source> = { [Field in keyof Required<Source>]: Source[Fie
 export function withoutUndefined<Source extends object>(fields: EveryField<Source>): Source {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Source;
 }
+
+/**
+ * Takes no type but `never`: `NoneLeftOut<Exclude<keyof Source, Listed>>` does not compile while a field of `Source` is
+ * missing from `Listed`, and the error names it.
+ */
+export type NoneLeftOut<Missing extends never> = Missing;
