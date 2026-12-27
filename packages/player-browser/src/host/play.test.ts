@@ -12,7 +12,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -764,6 +764,21 @@ describe('createPlayScene with a beatoraja kit', () => {
     expect(play.notes.map((note) => note.channel)).toEqual(['12', '11']);
     expect(play.resolveSelectedGauge()).toBe('HARD');
     scene.dispose();
+  });
+
+  it.each([
+    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+  ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
+    const { scene, play } = createBeatoraja({
+      playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
+      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+    });
+    expect(play.options.gauge2P).toBe(shown);
+    scene.dispose();
+    const live = createBeatoraja({ playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' } });
+    expect(live.play.options.gauge2P).toBe('EASY');
+    live.scene.dispose();
   });
 
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {
