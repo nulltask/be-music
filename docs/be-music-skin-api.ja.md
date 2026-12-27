@@ -79,7 +79,7 @@
   - `playSide`: プレイヤーが 5 / 7 KEY の譜面を 2P 側で遊ぶとき `'2P'` です（`supportsPlaySide`: 横向きの標準レイアウトで 1 人のとき）。1P 側では省略されます。レーンはステージの右端に立ち、スクラッチはその右です。チャンネルと `side` は 1P のままです。`resolveCabinetLayout` はすべてのパネルを左右反転し、`resolvePlaySideBGARect` は反転した BGA の矩形を返すので、これらから配置するスキンは何もしなくてかまいません。パネルを自分で配置するスキンは `mirrorRect` で反転してください。
   - `stage`: 幅と高さ。
   - `lanes`: 全レーン。チャンネル、種類（`white` / `black` / `scratch`、24 / 48 KEY で各サイドの外側に置くホイールレーンは `wheel-up` / `wheel-down`、フットペダルは `pedal`）、サイド、x、幅を持ち、9 KEY ではボタンの色 `button` も付きます。譜面のプレイバリアント（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）の全レーンが、譜面で使われないレーンも含めて常に並びます。フットペダルの譜面は 7 KEY の片側として並び、鍵盤をはさんでスクラッチの反対側にペダルのレーンが付きます。ペダルのチャンネルは譜面によって変わるため、チャンネルではなく種類で見分けてください。
-  - `playfield`: `left`、`right`、`centerX`、`top`、`judgementY`、`sides`（1P と、DP なら 2P の水平範囲）。
+  - `playfield`: `left`、`right`、`centerX`、`top`、`judgementY`、`judgeOffsetY`（プレイヤーが判定とコンボを動かした量。ステージのピクセルで、下が正。スキンの表示位置に足します）、`sides`（1P と、DP なら 2P の水平範囲）。
   - `bga`: BGA の矩形。プレイフィールドに余地がなければ `undefined`。
 - **クロームの配置:** ジオメトリをハードコードせず、これらの値から配置してください。DP、鍵盤モード、新しいアスペクト比などホスト側のレイアウト変更が、そのままスキンにも反映されます。
 - **DP の隙間:** 1P と 2P のバンクは、標準レイアウトでは 60 px（`DX_DP_SIDE_GAP`）、タッチレイアウトでは 24 px（`TOUCH_PLAYFIELD.sideGap`）離れています。どちらの値もハードコードしないでください。`resolveLaneRuns(lanes)` は連続したバンクごとに `{ left, right }` を 1 つ返します。判定ラインやレーングリッドはラン単位で描き、隙間をまたがないようにします。
@@ -196,7 +196,7 @@ flowchart LR
 - **イベント時刻:** `judgeAtMs`、`impulseAtMs`、`impulseKind`（直近の判定とキー入力。パンチやインパルスの演出用）
 - **快適性とサウンド:** `effects`、`audio`
 - **譜面:** `chart`（プレイ中の `LibraryChart`。レベル、難易度、`#RANK`、`#TOTAL` は `chart.chart.metadata` にあります）、`minBPM`、`maxBPM`、`mainBPM`（最も多くのノートが置かれた BPM。HS-FIX `AVERAGE` とリプレイが使う値）、`playVariant`（5 / 7 / 9 / 10 / 14 / 24 / 48 KEY）、`laneCount`、`laneChannels`（表示順のレーンチャンネル）
-- **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。
+- **タイミング:** `lastJudgeDeltaMs` と `judgeTimings`（タイミング付きの直近 64 判定、古い順）。[判定タイミング](#判定タイミング)を参照。`judgeWindows` はルールセットの判定幅をノーツの種類（`note`、`scratch`、`longNoteEnd`）ごとに ms で表します。プレイ開始時に `#RANK` から決まり、途中の `#EXRANK` の変更は反映されません。`hidesJudgeCounts` はプレイヤーが判定数の表示をオフにしたとき `true` です。判定数、FAST / SLOW の数、タイミングメーターを描かないでください。
 - **レーンカバー:** `laneCovers`（サイドごとの `sudden`、`hidden`、`lift`。レーンの高さに対する割合）、`visibleMs`（現在の BPM・ハイスピード・`#SCROLL` × `#SPEED` でノーツが画面に見えている時間。beatoraja と同じく、逆向きのスクロール中や停止中は 0）、`greenNumber`（`visibleMs × 0.6`）
 - **曲の経過時間:** `songLengthMs` と `songElapsedMs`。オーディオのクロックで、曲の開始とともに 0 から進み、ポーズ中は止まります。残り時間は `songLengthMs - songElapsedMs` です。`chartMs` は譜面の最初の拍から測り、カウントイン中は負になる点が異なります。
 - **1 プレイに 1 度の瞬間:** `failedAtMs`（プレイ中にゲージが尽きた）、`allNotesDoneAtMs`（最後のノーツが判定された）、`outroAtMs`（譜面が終わった）、`gaugeRiseAtMs`（ゲージが初めて上がった）、`gaugeMaxAtMs`（初めて最大に達した）。どれもその瞬間に固定されるプレイクロック時刻で、それまでは `undefined` です。

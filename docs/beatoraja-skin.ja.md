@@ -24,7 +24,7 @@ beatoraja theme は 2 種類の interchangeable な entry format を持ちます
 
 ## Skin type
 
-各 skin の `type` 数値 field は beatoraja 本家の `SkinType` enum に対応します。
+各 skin の `type` 数値 field は beatoraja 本家の `SkinType` enum（0-18）に対応します。19 は FOOTPEDAL のために加えた値です。
 package は `BEATORAJA_SKIN_TYPE` 定数と `playVariantForSkinType` / `sceneForSkinType` helper を export します。
 
 | code | label                | scene                            |
@@ -48,6 +48,7 @@ package は `BEATORAJA_SKIN_TYPE` 定数と `playVariantForSkinType` / `sceneFor
 | 16   | `PLAY_24KEYS`        | play (`'24'`)                    |
 | 17   | `PLAY_24KEYS_DOUBLE` | play (`'24d'`)                   |
 | 18   | `PLAY_24KEYS_BATTLE` | play (unsupported battle layout) |
+| 19   | `PLAY_FOOTPEDAL`     | play (`'fp'`)                    |
 
 ## Lua sandbox
 
@@ -155,7 +156,7 @@ user の `filepath[]` 選択がある場合は、`bundleBeatorajaSources()` が�
 ## Theme discovery
 
 `discoverBeatorajaTheme()` は file map を walk し、scene 別 entry を持つ `BeatorajaTheme` を生成します。
-play skin は variant ごと (`'7' / '5' / '9' / '10' / '14' / '24' / '24d'`) に group 化します。
+play skin は variant ごと (`'7' / '5' / '9' / '10' / '14' / '24' / '24d' / 'fp'`) に group 化します。
 複数 entry が同じ slot を cover する場合は、JSON entry、`skin/default/`、辞書順の順で優先します。
 個別 skin の error は `BeatorajaThemeDiscoveryWarning[]` に集約され、theme 全体の discovery を中断しません。
 
@@ -370,7 +371,7 @@ Be-Music が判定数を残すようになる前の記録では、EX スコア�
 - スキン選択とキーコンフィグの画面（slider 7、op 401・402・3100-3116）と、ランキングだけの画面（slider 8 は順位を表示しますが、ドラッグはできません）
 - コースの成績のトロフィーの op（118、119、121、125-131、1128-1131）
 - 選曲画面の text 3（ターゲットの名前）
-- ボタン 73・79・80・82・88・211-213・289・290・342・344・345 と、0 と読む画像 40・61-63・80・82・342・400
+- ボタン 73・79・80・82・88・211-213・289・290・342・344・345 と、0 と読む画像 61-63・80・82・342
 - Lua からのゲームコントローラーの読み取りと、Lua が読むポインターを動かさないタップ
 
 ## Browser player への配線
@@ -381,7 +382,7 @@ state は LR2 theme state と並列に保持されるため、player は両方�
 
 browser renderer は select、decide、gameplay、result skin の共有 view として `BeatorajaPlaySkinView` を使います。
 ファミリーのビューは `TEXT`、`NUM`、`OPTION`、timer、gauge、graph を [scene mapping](#scene-mapping) から読み、chart image、note layer、BGA layer、audio、result history など runtime 固有の部分を自分で提供します。
-select 画面、decide 画面、play 画面、result 画面は player-browser の beatoraja の family view で、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[player-browser.ja.md](./player-browser-scenes.ja.md#選曲画面)）。select、decide、result の resolver でセッションのフレームを描き（result の view は `PlayResult` をそのまま読みます）、beatoraja の scene の timer をフレームごとに読みます。select の view は MODE と SORT の imageset のために一覧の位置の一覧の設定を読み（順番は `BEATORAJA_KEYS_FILTERS` と `BEATORAJA_SORTS`、設定の位置は `beatorajaKeysFilterIndex` と `beatorajaSortIndex` で決まります）。ボタンはインテントとして選曲画面のセッションに返ります。MODE のボタンとキーボードは、beatoraja の `ModeFilter` の順（ALL、7、14、9、5、10、24、24 DOUBLE）で切り替えます（`BEATORAJA_KEYS_FILTER_CYCLE`）。オプションのボタンは beatoraja の選曲画面と同じくプレイオプションを切り替えます（`resolveBeatorajaOptionButton`）。LNMODE（308）は LN MODE、`optiondp`（54）は OFF / FLIP / BATTLE / BATTLE AS、75・78・340・341・350-353・360・361 は表示タイミングの自動調整、ゲージオートシフト、判定アルゴリズム、ゲージシフトの下限、EXTRA NOTE の深さ、地雷・スクロール・ロングノートのモード、7 TO 9 です。RANDOM 1P / 2P（42 / 43）は Random 1P / Random 2P を beatoraja 0.8.9 の 10 個の枠でその順に切り替えます。フォーカスした譜面が PMS でなければ `Random.OPTION_GENERAL`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、ALL-SCR、RANDOM-EX、S-RANDOM-EX）、PMS なら `Random.OPTION_PMS`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、CONVERGE、RANDOM_PLAYABLE、S_RANDOM_PLAYABLE）です。もう一方の一覧の選択はその枠から進み、beatoraja にない選択（SCATTER など）は枠 0 として扱います。ラベルの画像も同じオプションを読み、RANDOM のラベルは枠の番号を表示します（`resolveBeatorajaPlayOptionIndex`）。PLAY と PRACTICE（315）は通常モードと練習モードで始めます。LNMODE の画像は beatoraja と同じく、選曲画面と決定画面ではプレイヤーの LN MODE を、プレイ画面とリザルト画面では遊んだ譜面のロングノートのモードを表示します。
+select 画面、decide 画面、play 画面、result 画面は player-browser の beatoraja の family view で、`createSelectScene`、`createDecideScene`、`createPlayScene`、`createResultScene` で作ります（[player-browser.ja.md](./player-browser-scenes.ja.md#選曲画面)）。select、decide、result の resolver でセッションのフレームを描き（result の view は `PlayResult` をそのまま読みます）、beatoraja の scene の timer をフレームごとに読みます。select の view は MODE と SORT の imageset のために一覧の位置の一覧の設定を読み（順番は `BEATORAJA_KEYS_FILTERS` と `BEATORAJA_SORTS`、設定の位置は `beatorajaKeysFilterIndex` と `beatorajaSortIndex` で決まります）。ボタンはインテントとして選曲画面のセッションに返ります。MODE のボタンとキーボードは、beatoraja の `ModeFilter` の順（ALL、7、14、9、5、10、24、24 DOUBLE）で切り替えます（`BEATORAJA_KEYS_FILTER_CYCLE`）。オプションのボタンは beatoraja の選曲画面と同じくプレイオプションを切り替えます（`resolveBeatorajaOptionButton`）。LNMODE（308）は LN MODE、`optiondp`（54）は OFF / FLIP / BATTLE / BATTLE AS、75・78・340・341・350-353・360・361 は表示タイミングの自動調整、ゲージオートシフト、判定アルゴリズム、ゲージシフトの下限、EXTRA NOTE の深さ、地雷・スクロール・ロングノートのモード、7 TO 9 です。ゲージ（40 / 41）、HIDDEN / SUDDEN（50 / 51）、HS-FIX（55）、BATTLE（56）、BGA（72）、レーンカバー・LIFT・HIDDEN+（330-332）、ガイド SE（343）、KEY MODE CONVERT（355）とその AUTO スクラッチ（356）、CONSTANT（400）のボタンも、それぞれのオプションを切り替えます。RANDOM 1P / 2P（42 / 43）は Random 1P / Random 2P を beatoraja 0.8.9 の 10 個の枠でその順に切り替えます。フォーカスした譜面が PMS でなければ `Random.OPTION_GENERAL`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、ALL-SCR、RANDOM-EX、S-RANDOM-EX）、PMS なら `Random.OPTION_PMS`（OFF、MIRROR、RANDOM、R-RANDOM、S-RANDOM、SPIRAL、H-RANDOM、CONVERGE、RANDOM_PLAYABLE、S_RANDOM_PLAYABLE）です。もう一方の一覧の選択はその枠から進み、beatoraja にない選択（SCATTER など）は枠 0 として扱います。ラベルの画像も同じオプションを読み、RANDOM のラベルは枠の番号を表示します（`resolveBeatorajaPlayOptionIndex`）。PLAY と PRACTICE（315）は通常モードと練習モードで始めます。LNMODE の画像は beatoraja と同じく、選曲画面と決定画面ではプレイヤーの LN MODE を、プレイ画面とリザルト画面では遊んだ譜面のロングノートのモードを表示します。
 play の view は `BeatorajaPlayBridge` を通して描きます。play の state は play のセッションの `PlayState` で、bridge は frame、判定、レーン操作ごとに mapping が解決した op と timer を適用します（[player-browser.ja.md](./player-browser-scenes.ja.md#プレイ画面)）。
 
 スキンは、プレイヤー自身の設定を読んで変更できます。変更した値は Options ダイアログに反映し、次回も使います。
@@ -394,7 +395,7 @@ play の view は `BeatorajaPlayBridge` を通して描きます。play の stat
 
 プレイヤーがサインインしている間は、Scoreboard が beatoraja のインターネットランキングの代わりになります。対象は number 179・180・182・200・220・226-229・241・242、slider 8、timer 172-174、op 50・51・603・604・606・608、text 1020（Scoreboard の名前）と 1021（Scoreboard でのプレイヤーの名前）です。ライバルは、フォルダを開いているライバルか、その譜面の EX スコアが最も高いライバルです。そのスコアとの比較、ランプ（371、`songlist.rivallamp`）、text 1、op 624・625 に使います。サインインしていなければ、ランキングはオフラインと読みます。
 
-browser gameplay path は parser が discovery する chart variant `5`、`7`、`9`、`10`、`14`、`24`、`24d` をすべて mount します。
+browser gameplay path は parser が discovery する chart variant `5`、`7`、`9`、`10`、`14`、`24`、`24d`、`fp` をすべて mount します。
 keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` 番台 timer base (`bomb_1p_key10 = 1010` など) で参照します。これらは `runtime-ids.ts` に実装済みです。
 
 ### 描画

@@ -23,6 +23,7 @@ Play skins are grouped by variant so the browser player can choose the layout th
 - `10`
 - `14`
 - `7-battle` / `5-battle` (LR2's BATTLE play skins, `#INFORMATION` types 12 / 13)
+- `fp` (a FOOTPEDAL play skin, `#INFORMATION` type 19; see [KaleidBeat extensions](./research/kaleidbeat-extensions.md))
 
 A battle mode plays on the converted chart's skin (`pickLR2PlaySkinVariant` with the battle mode): a two-player BATTLE of a 5/7KEY chart on the BATTLE play skin (a 5KEY BATTLE takes the 7KEY one, as LR2 does), or on a DP skin when the theme has none; D-BATTLE and SP TO DP on the doubled chart's DP skin, and SP TO DP on a DP or 9KEY chart on the merged chart's SP skin. A BATTLE play skin is loaded only from a theme that declares one, and never stands in for another key mode. LR2's 9KEY BATTLE skin (type 14) is not loaded: LR2 offers no 9KEY BATTLE.
 
@@ -35,7 +36,7 @@ Consumers read only the fields that make sense for their scene.
 
 The browser gameplay view uses the skin's authored canvas for every layer, including notes, measure lines, BGA, covers and effects, and letterboxes that canvas once at the viewport. HD skins no longer pass through a fixed 640×480 gameplay stage. Scroll distance and replay-visible time use the same canvas scale.
 
-`#RESOLUTION,0` / `1` / `2` / `3` select 640×480 / 1280×720 / 1920×1080 / 3840×2160. The explicit `#RESOLUTION,width,height` extension also works, and so does the size OpenLR2 reads from an `#INFORMATION` row (`#INFORMATION,type,title,maker,thumbnail,,width,height`, at least 640×480, both columns given); of the two, the later row decides. An empty trailing height still selects the indexed form. Missing or invalid declarations leave coordinate-based detection enabled unless an earlier valid declaration already set the canvas. A standard canvas that the skin's full-screen destinations (backgrounds, movies and fades at the origin) cover exactly decides at once, so a 640×480 skin whose panels slide in from far outside keeps its canvas. A skin without either a declaration or HD coordinates retains 640×480. `#INFORMATION` play types are 0=7KEY, 1=5KEY, 2=14KEY, 3=10KEY, 4=9KEY, 12=7KEY BATTLE and 13=5KEY BATTLE; parse-time key-mode conditions follow the selected skin.
+`#RESOLUTION,0` / `1` / `2` / `3` select 640×480 / 1280×720 / 1920×1080 / 3840×2160. The explicit `#RESOLUTION,width,height` extension also works, and so does the size OpenLR2 reads from an `#INFORMATION` row (`#INFORMATION,type,title,maker,thumbnail,,width,height`, at least 640×480, both columns given); of the two, the later row decides. An empty trailing height still selects the indexed form. Missing or invalid declarations leave coordinate-based detection enabled unless an earlier valid declaration already set the canvas. A standard canvas that the skin's full-screen destinations (backgrounds, movies and fades at the origin) cover exactly decides at once, so a 640×480 skin whose panels slide in from far outside keeps its canvas. A skin without either a declaration or HD coordinates retains 640×480. `#INFORMATION` play types are 0=7KEY, 1=5KEY, 2=14KEY, 3=10KEY, 4=9KEY, 12=7KEY BATTLE, 13=5KEY BATTLE and 19=FOOTPEDAL; parse-time key-mode conditions follow the selected skin.
 
 Asset and bitmap-font lookup prefer the longest matching directory suffix, so a standalone `LITONE4/` distribution can retain its original `LR2files/Theme/LITONE4/…` references without confusing Play and Result assets with identical filenames. DXA expansion remains automatic.
 
@@ -147,14 +148,14 @@ Where the stock documentation is unclear, OpenLR2's `LR2_skinobject.cpp` (`GetOp
 The ids [#430](https://github.com/nulltask/be-music/issues/430) named with less confidence were checked against the same sources, with `SaveResult` and `ProcI_Result`:
 
 - Op 1 lights on a folder bar (LR2's folders, level folders and custom folders). Op 34 is GHOST off, and holds while the judge is automatic as well; Be-Music has no ghost, so it always holds. Ops 400-402 are the key-config screen's page (7 / 14, 9, 5 / 10 KEYS), which stays set on the screens after it. Op 999 is a `#CUSTOMOPTION` op like 900-998.
-- Number 12 is the judge timing and numbers 13 / 14 the lane cover; OpenLR2 adds 295 / 418 (the lane arrangement as digits), 301 (the gauge's `#TOTAL`) and 421 / 422 (LIFT). Numbers 57-59 are the master, key sound and BGM volumes in percent. Numbers 212-218 are the internet ranking's lamp counts in LR2, and OpenLR2 shows the play's FAST and SLOW hits, combo breaks and notes judged there (an empty POOR or a mine hit is neither a break nor a note). A skin that also draws the shares beside the counts (211-219, odd) gets the ranking's, any other the play's (`showsLR2RankingCounts`).
+- Number 12 is the judge timing, 13 the target's rate and 14 / 15 each side's lane cover; OpenLR2 adds 295 / 418 (the lane arrangement as digits), 301 (the gauge's `#TOTAL`) and 421 / 422 (LIFT). Numbers 57-59 are the master, key sound and BGM volumes in percent. Numbers 212-218 are the internet ranking's lamp counts in LR2, and OpenLR2 shows the play's FAST and SLOW hits, combo breaks and notes judged there (an empty POOR or a mine hit is neither a break nor a note). A skin that also draws the shares beside the counts (211-219, odd) gets the ranking's, any other the play's (`showsLR2RankingCounts`).
 - Ops 200-207 rank the EX score over the notes judged so far, `exscore × 9 / (notes judged × 2)`, and none holds before the first note is judged.
 - Numbers 38-41 are the player's running combo across plays, its longest run, LR2's trial level (its ladder of play missions) and the step below it; 92-94 are the internet ranking's place, players and clear rate; 150-153 are the best record's and the target's EX score at this point of the play, LR2's pacemakers, and the EX score less each.
 - Numbers 109 and 154 are the distance to the next DJ Rank: the EX score less the next rank's border over every note, `floor(notes × 2 × (rank + 1) / 9)`. They read negative until the border is reached, F counts down to E, and AAA to the maximum.
 - The best record's rates (73, 85-89) are whole percents, truncated.
 - Texts 20-29 are the fields LR2's tag editor edits: 20-28 repeat 10-18 on every screen but the result, where LR2 reuses text 20 for the internet ranking's message. Texts 18 / 28 are the `#DIFFICULTY` number (0-5), which the ops 150-155 name. Text 29 is LR2's ex level, a level a player sets in its song database; LR2 sets texts 10-29 on the select screen and keeps them through decide, play and result.
 
-beatoraja keeps LR2's numbers for its LR2-compatible ids, so `@be-music/skin-beatoraja` takes those from these tables under its own names (`BEATORAJA_OP.FOLDERBAR` is `LR2_OP.FOLDER_BAR`, `TIMER_READY` is `LR2_TIMER.READY`) and numbers only beatoraja's own ids. A few LR2 ids mean something else to beatoraja, which its own table names: number 92 is the main BPM (`BEATORAJA_NUM.MAINBPM`) and op 400 the CONSTANT option (which its table leaves unnamed: nothing lights it), and beatoraja defines no numbers 38-41 or 93-94 and no texts 17-29. The parser's parse-time ops and `@be-music/player-browser`'s LR2 family views (`view/lr2/`) use the tables too.
+beatoraja keeps LR2's numbers for its LR2-compatible ids, so `@be-music/skin-beatoraja` takes those from these tables under its own names (`BEATORAJA_OP.FOLDERBAR` is `LR2_OP.FOLDER_BAR`, `TIMER_READY` is `LR2_TIMER.READY`) and numbers only beatoraja's own ids. A few LR2 ids mean something else to beatoraja, which its own table names: number 92 is the main BPM (`BEATORAJA_NUM.MAINBPM`) and op 400 the CONSTANT option (`BEATORAJA_OP.CONSTANT`), and beatoraja defines no numbers 38-41 or 93-94 and no texts 17-29. The parser's parse-time ops and `@be-music/player-browser`'s LR2 family views (`view/lr2/`) use the tables too.
 
 Not named here: ops 900-999 (the skin's own `#CUSTOMOPTION`s) and the small enums of the `#DST_*` fields (`blend`, `center`, `acc`), which `skin/lr2/blend.ts` and `skin/lr2/render.ts` map where they read them.
 
@@ -177,7 +178,7 @@ flowchart LR
     decide["resolveLR2DecideState"]
     playing["resolveLR2PlayState"]
     results["resolveLR2ResultState"]
-    timers["resolveLr2…Timers"]
+    timers["resolveLR2…Timers"]
   end
   ids["LR2SceneState<br/>ops · numbers · texts<br/>sliders"]
   starts["LR2TimerUpdate<br/>timer → start time"]
@@ -267,7 +268,7 @@ Implemented directives include:
 - `#CUSTOMOPTION`
 - `#CUSTOMFILE`
 - `#SETOPTION`
-- `#SCRATCH`
+- `#STRETCH`
 - `#SCRATCHSIDE`, `#NOBGA`, `#CUSTOMFOLDER`
 - `#STARTINPUT`, `#SCENETIME`
 - `#LOADSTART`

@@ -33,40 +33,40 @@ React・Vue はそれぞれのラッパーの peer dependency です。スキン
 
 ## コンポーネント
 
-| 要素                         | property                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| `be-music-score-summary`     | `data: BeMusicScoreData`、任意の `compact`                                                       |
-| `be-music-judgment-table`    | `data: BeMusicJudgmentData`                                                                      |
-| `be-music-gauge-panel`       | `data: BeMusicGaugeData`、任意の `compact`                                                       |
-| `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                        |
-| `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                      |
-| `be-music-chart-list`        | `entries`・`selectedIndex`・`disabled`・`bestRecord`・`scoreboard`                               |
-| `be-music-chart-details`     | `entry`・`launching`・`readmeAvailable`・`bestRecord`・`scoreboard`                              |
-| `be-music-readme-dialog`     | `text`（設定している間は開く）・`heading`・`subheading`・`hint`                                  |
-| `be-music-play-options`      | `options`・`choices`・`disabled`                                                                 |
-| `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                   |
-| `be-music-gameplay-hud`      | `frame: BeMusicDOMGameplayFrame`                                                                 |
-| `be-music-result-screen`     | `frame: BeMusicDOMResultFrame`                                                                   |
-| `be-music-decide-screen`     | `frame: BeMusicDOMDecideFrame`                                                                   |
-| `be-music-bga`               | `data: BeMusicBGAData`・`rect: BeMusicRect`                                                      |
-| `be-music-lanes`             | `data: BeMusicLanesData`・`rect: BeMusicRect`                                                    |
-| `be-music-notes`             | `data: BeMusicNotesData`・`rect: BeMusicRect`                                                    |
-| `be-music-lane-covers`       | `data: BeMusicLaneCoversData`・`rect: BeMusicRect`                                               |
-| `be-music-judge-line`        | `data: BeMusicJudgeLineData`・`rect: BeMusicRect`                                                |
-| `be-music-bombs`             | `data: BeMusicBombsData`・`rect: BeMusicRect`                                                    |
-| `be-music-judgment-display`  | `data: BeMusicJudgmentDisplayData`・`rect: BeMusicRect`                                          |
-| `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                    |
-| `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                      |
-| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`・`volume`・`muted`・`fullscreen`・`autoPlay`・`playbackOptions` |
-| `be-music-preview-select`    | `charts: readonly LibraryChart[]`・`heading`・任意の `images`                                    |
-| `be-music-preview-start`     | `mode: 'play' \| 'replay'`・`disabled`                                                           |
-| `be-music-chart-score`       | `layout: ChartScoreLayout`・`selection`・`previewing`・`column-beats`・`beat-height`・`disabled` |
+| 要素                         | property                                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `be-music-score-summary`     | `data: BeMusicScoreData`、任意の `compact`                                                                                            |
+| `be-music-judgment-table`    | `data: BeMusicJudgmentData`                                                                                                           |
+| `be-music-gauge-panel`       | `data: BeMusicGaugeData`、任意の `compact`                                                                                            |
+| `be-music-timing-graph`      | `data: BeMusicTimingData`                                                                                                             |
+| `be-music-play-settings`     | `data: BeMusicSettingsData`                                                                                                           |
+| `be-music-chart-list`        | `entries`・`selectedIndex`・`disabled`・`bestRecord`・`scoreboard`                                                                    |
+| `be-music-chart-details`     | `entry`・`launching`・`readmeAvailable`・`bestRecord`・`scoreboard`                                                                   |
+| `be-music-readme-dialog`     | `text`（設定している間は開く）・`tabs`・`selectedTab`・`heading`・`subheading`・`hint`                                                |
+| `be-music-play-options`      | `options`・`choices`・`disabled`                                                                                                      |
+| `be-music-select-screen`     | `frame: BeMusicDOMSelectFrame`                                                                                                        |
+| `be-music-gameplay-hud`      | `frame: BeMusicDOMGameplayFrame`                                                                                                      |
+| `be-music-result-screen`     | `frame: BeMusicDOMResultFrame`                                                                                                        |
+| `be-music-decide-screen`     | `frame: BeMusicDOMDecideFrame`                                                                                                        |
+| `be-music-bga`               | `data: BeMusicBGAData`・`rect: BeMusicRect`                                                                                           |
+| `be-music-lanes`             | `data: BeMusicLanesData`・`rect: BeMusicRect`                                                                                         |
+| `be-music-notes`             | `data: BeMusicNotesData`・`rect: BeMusicRect`                                                                                         |
+| `be-music-lane-covers`       | `data: BeMusicLaneCoversData`・`rect: BeMusicRect`                                                                                    |
+| `be-music-judge-line`        | `data: BeMusicJudgeLineData`・`rect: BeMusicRect`                                                                                     |
+| `be-music-bombs`             | `data: BeMusicBombsData`・`rect: BeMusicRect`                                                                                         |
+| `be-music-judgment-display`  | `data: BeMusicJudgmentDisplayData`・`rect: BeMusicRect`                                                                               |
+| `be-music-playfield`         | `frame: BeMusicGameplayFrame`                                                                                                         |
+| `be-music-playback-controls` | `data: BeMusicPlaybackData`                                                                                                           |
+| `be-music-preview-hud`       | `frame: BeMusicDOMGameplayFrame`・`volume`・`muted`・`fullscreen`・`controls-hidden`・`stageTapPauses`・`autoPlay`・`playbackOptions` |
+| `be-music-preview-select`    | `charts: readonly LibraryChart[]`・`heading`・任意の `courses`・`images`・`autoPlay`                                                  |
+| `be-music-preview-start`     | `mode: 'play' \| 'replay'`・`disabled`・`caption`・`autoPlay`                                                                         |
+| `be-music-chart-score`       | `layout: ChartScoreLayout`・`selection`・`previewing`・`column-beats`・`beat-height`・`tempo`・`disabled`                             |
 
 各クラスを `BeMusic…Element` として export します。ラッパーは `BeMusicGameplayHUD`・`BeMusicJudgmentTable` のように `Element` を除いた名前です。個々の部品は自身に必要な表示データだけを受け取り、独立して配置できます。画面コンポーネントはそれらを組み合わせ、既存の DOM スキンフレームを受け取ります。
 
 ## README ダイアログ
 
-`be-music-readme-dialog` は、譜面に同梱された README などのテキストファイルを等幅フォントで表示する、Basecoat のモーダルダイアログです（`--be-music-readme-font` でフォントを変えられます）。`text` を設定している間は開きます。`splitLinkedText(text)` はテキストを、ただの文字列とリンク（`https://`・`http://`・掲示板時代の `ttp://`・`www.` で始まるアドレス・メールアドレス）に分けます。要素はそこからテキストノードとアンカーを組み立てるので、テキストを HTML として解釈することはありません。リンクは `rel="noopener noreferrer"` 付きで新しいタブで開きます。ダイアログは自分では閉じません。閉じるボタン・Escape・背景のクリックで `readme-close` を送り、持ち主が `text` を消します。キーを自分で受け取るホストは `scrollTextBy(delta)` でスクロールします。`be-music-chart-details` は Readme ボタンで `readme-request` を送ります。`readmeAvailable` が `false` のときボタンは無効です。
+`be-music-readme-dialog` は、譜面に同梱された README などのテキストファイルを等幅フォントで表示する、Basecoat のモーダルダイアログです（`--be-music-readme-font` でフォントを変えられます）。`text` を設定している間は開きます。`tabs` を渡すとテキストファイルごとのタブを表示し、選ばれると `{ index }` 付きの `readme-tab` を送ります。`selectedTab` は開いているタブです。`splitLinkedText(text)` はテキストを、ただの文字列とリンク（`https://`・`http://`・掲示板時代の `ttp://`・`www.` で始まるアドレス・メールアドレス）に分けます。要素はそこからテキストノードとアンカーを組み立てるので、テキストを HTML として解釈することはありません。リンクは `rel="noopener noreferrer"` 付きで新しいタブで開きます。ダイアログは自分では閉じません。閉じるボタン・Escape・背景のクリックで `readme-close` を送り、持ち主が `text` を消します。キーを自分で受け取るホストは `scrollTextBy(delta)` でスクロールします。`be-music-chart-details` は Readme ボタンで `readme-request` を送ります。`readmeAvailable` が `false` のときボタンは無効です。
 
 ## プレイフィールド
 
@@ -84,7 +84,7 @@ React・Vue はそれぞれのラッパーの peer dependency です。スキン
 
 `be-music-chart-score` は譜面を楽譜のように描きます。小節を下から上、左から右へ列に並べ、各小節に小節番号（`012`）、小節線と拍線、プレイモードのレーン上のノーツ・ロングノート・地雷（スクラッチはその側の外側、FREE ZONE のノーツはスクラッチ上）、横にテンポ変化と STOP を描きます。SP と DP の譜面（5 / 7 / 10 / 14 KEY）と 9 KEY（PMS-STD と BME 型のうちノーツが乗っている方）を扱います。9 KEY では、プレイフィールドと同じく、各レーンとそのノーツをボタンの色で塗り分けます（`ChartScoreLane` の `button`）。解決済みの譜面（`@be-music/chart-model` の `resolveChart`）を `layoutChartScore(chart)` でレイアウトし、`layout` に渡します。`{ omitEmptyFirstBar: true }` を渡すと、演奏する内容のない 0 小節目（`isChartScoreBarEmpty`：ノーツ・ロングノート・地雷がない。BGM・BGA・テンポ変化・STOP は数えない）を省き、1 小節目から表示します。各小節の長さはその小節の拍数（`#xxx02`、bmson の lines）で、譜面の BPM 変化と STOP を通した整数ミリ秒の `startMs` / `endMs` を持ちます。小節線をまたぐロングノートは小節ごとに区切って描きます。`column-beats`（既定 16）で 1 列の拍数、`beat-height`（既定 16）で 1 拍のピクセル数を決めます。
 
-小節は選択できます。押すとその小節を選び、Shift を押しながら押すかドラッグすると最初に押した小節から範囲を伸ばします。矢印キーで小節を移り、Shift で範囲を伸ばし、Space で押します。選ぶたびに `{ first, last, bar, extend }` 付きの `bar-selection-change` を送ります。`chartScoreRangeTimes(layout, range)` は選択を譜面のミリ秒に直し、`previewing` はホストが鳴らしている小節（または連続した小節）を枠で示します。色は `--be-music-chart-score-*` のカスタムプロパティ（`background`・`lane`・`bar-line`・`beat-line`・`white`・`black`・`scratch`・`button-white`・`button-yellow`・`button-green`・`button-blue`・`button-red`・`mine`・`tempo`・`stop`・`text`・`accent`・`preview`）で変えられます。`packChartScoreColumns`・`selectChartScoreBars`・`resolveChartScoreLanes`・`resolveChartScoreColumn`・`chartScoreRowAt` はこれを支える純粋関数です。
+小節は選択できます。押すとその小節を選び、Shift を押しながら押すかドラッグすると最初に押した小節から範囲を伸ばします。矢印キーで小節を移り、Shift で範囲を伸ばし、Space で押します。選ぶたびに `{ first, last, bar, extend }` 付きの `bar-selection-change` を送ります。`chartScoreRangeTimes(layout, range)` は選択を譜面のミリ秒に直し、`previewing` はホストが鳴らしている小節（または連続した小節）を枠で示します。色は `--be-music-chart-score-*` のカスタムプロパティ（`background`・`lane`・`lane-edge`・`bar-line`・`beat-line`・`white`・`black`・`scratch`・`button-white`・`button-yellow`・`button-green`・`button-blue`・`button-red`・`mine`・`tempo`・`stop`・`text`・`accent`・`preview`）で変えられます。`packChartScoreColumns`・`selectChartScoreBars`・`resolveChartScoreLanes`・`resolveChartScoreColumn`・`chartScoreRowAt` はこれを支える純粋関数です。
 
 ## HTML・TypeScript
 
@@ -184,7 +184,7 @@ React と Vue のラッパーはテーマなしで登録します。マウント
 | `--be-music-letterbox-background` / `--background` | `#09090b`                  | プレイフィールドのレターボックスの帯とステージ          |
 | `--be-music-timing-color`                          | `#ffa8b3`                  | タイミンググラフの線                                    |
 
-配置は各要素自身の表示幅に従います。各要素は `be-music` という名前の inline-size コンテナで、画面は `be-music-screen` に変えます。40rem 未満ではコレクションのカラムが縦に積み、検索欄が全幅になり、譜面リストの高さを 18rem に抑えます。それ以上の幅では、リストが譜面詳細の隣の列いっぱいになり、リストの列は詳細より広く残します。30rem 未満では、リザルトのパネルが判定結果を数値の上に積みます。22rem 未満では、判定表が Early / Late 列を隠し、再生コントロールが音量スライダーを隠し、プレビューの譜面行はレベルとジャンルをタイトルの下に置き、横画面の Gameplay HUD は操作と詳細カードを詰めます。16rem 未満では、コンパクトなスコアの数値が単独の行になります。プレイオプションは収まるだけの等幅の列に並びます。`compact` は呼び出し側が明示する property のままです。Gameplay とプレビューのステージは `cqw` と `cqh` で大きさを決め、縦画面の配置はステージの向きに従います。
+配置は各要素自身の表示幅に従います。各要素は `be-music` という名前の inline-size コンテナで、画面は `be-music-screen` に変えます。40rem 未満ではコレクションのカラムが縦に積み、検索欄が全幅になり、プレイオプションは折りたたまれ、譜面リストは残りの高さ（最小 12rem）を使い、譜面詳細の高さを 15rem に抑えます。それ以上の幅では、リストが譜面詳細の隣の列いっぱいになり、リストの列は詳細より広く残します。30rem 未満では、リザルトのパネルが判定結果を数値の上に積みます。32rem 未満では、プレビューの譜面行がレベルとジャンルをタイトルの下に置きます。22rem 未満では、判定表が Early / Late 列を隠し、再生コントロールが音量スライダーを隠し、横画面の Gameplay HUD は操作と詳細カードを詰めます。16rem 未満では、コンパクトなスコアの数値が単独の行になります。プレイオプションは収まるだけの等幅の列に並びます。`compact` は呼び出し側が明示する property のままです。Gameplay とプレビューのステージは `cqw` と `cqh` で大きさを決め、縦画面の配置はステージの向きに従います。
 
 画面は `screen`・`header`・`eyebrow`・`title` を part として公開します。コレクションは加えて `search`・`folder`・`columns`・`list`・`row`・`details-panel`・`chart-title`、デサイド画面は `progress`・`actions`、リザルトは `players`・`panel`・`stat`・`actions`・`gauge-panel`・`gauge-graph` を公開します。Gameplay HUD は `hud`・`heading`・`primary`・`actions`・`details`・`chart-panel`・`score-summary`・`score-value`・`score-panel`・`judgment-panel`・`judgment-table`・`gauge-meter`・`gauge-panel`・`gauge-graph`・`timing-panel`・`timing-graph`・`settings-panel` を、一時停止中は `paused` も part として公開します。`cabinet` property を設定すると（Native が設定します）、横向きの標準レイアウトのプレイはスキン SDK の筐体レイアウト（`resolveCabinetLayout`）で並びます。レーンの下に鍵盤・ゲージ・スコア・ハイスピード、その横にスコアグラフ、右にステージ名の帯（操作ボタンと、BGA の上にプレイ情報を開く Info ボタン）・プレイヤー・判定パネル・BPM・テンポを置きます。DP の譜面は中央に置き、譜面と判定パネルを左に、ゲージの値を左右の鍵盤の間（`center`）に、ボタンをメニューの角の横の帯（`controls`）に置きます。このとき `play`・`progress`・`keys`・`score`・`hi-speed`・`graph-header`・`graph`・`graph-footer`・`stage`・`controls`・`center`・`players`・`difficulty`・`second-player`・`judge`・`bpm`・`tempo` を part として公開します。各部品は `panel` と、該当する `table`・`graph`・`meter`・`value` を公開し、譜面リストの行は `row-kind` も公開します。コレクション・デサイド・リザルトの画面は見出しの上に `eyebrow` slot を持ち（デサイドとリザルトは差し込まなければ "Up next" と "Play result" を表示）、コレクションは `title` slot も持ちます。Gameplay と譜面詳細には `actions` slot と既定 slot があり、ほかの画面には既定 slot があります。
 

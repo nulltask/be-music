@@ -28,7 +28,7 @@ Both formats produce values matching `BeatorajaSkin` (full) and `BeatorajaSkinHe
 
 ## Skin types
 
-The numeric `type` field on every skin matches beatoraja's upstream `SkinType` enum. The package exports
+The numeric `type` field on every skin matches beatoraja's upstream `SkinType` enum (0-18); 19 is an addition for FOOTPEDAL play. The package exports
 `BEATORAJA_SKIN_TYPE` and the helpers `playVariantForSkinType` / `sceneForSkinType` so consumers can route entries
 without hard-coding integer literals.
 
@@ -53,6 +53,7 @@ without hard-coding integer literals.
 | 16   | `PLAY_24KEYS`        | play (`'24'`)                    |
 | 17   | `PLAY_24KEYS_DOUBLE` | play (`'24d'`)                   |
 | 18   | `PLAY_24KEYS_BATTLE` | play (unsupported battle layout) |
+| 19   | `PLAY_FOOTPEDAL`     | play (`'fp'`)                    |
 
 ## Lua sandbox
 
@@ -188,7 +189,7 @@ first sorted match is picked deterministically.
 ## Theme discovery
 
 `discoverBeatorajaTheme()` walks a file map and produces a `BeatorajaTheme` whose fields point at the per-scene
-entries. Play skins are grouped by variant (`'7' / '5' / '9' / '10' / '14' / '24' / '24d'`). When multiple entries
+entries. Play skins are grouped by variant (`'7' / '5' / '9' / '10' / '14' / '24' / '24d' / 'fp'`). When multiple entries
 cover the same slot, JSON entries win over Lua entries, `skin/default/` wins over community skins, and lexicographic
 order resolves the final tie. Errors are collected as `BeatorajaThemeDiscoveryWarning[]` instead of aborting
 discovery so a single bad skin can't break the whole theme.
@@ -537,8 +538,7 @@ Not implemented, for want of the feature or the screen:
   shows the place and takes no drag);
 - the trophy ops of a course's score (118, 119, 121, 125-131 and 1128-1131);
 - the select screen's text 3, the target's name;
-- the buttons 73, 79, 80, 82, 88, 211-213, 289, 290, 342, 344 and 345, and the images 40, 61-63, 80, 82, 342 and 400, which
-  read 0;
+- the buttons 73, 79, 80, 82, 88, 211-213, 289, 290, 342, 344 and 345, and the images 61-63, 80, 82 and 342, which read 0;
 - game controllers in Lua, and a tap that does not move the pointer Lua reads.
 
 ## Browser player wiring
@@ -564,7 +564,9 @@ the keyboard step in the order of beatoraja's `ModeFilter`: ALL, 7, 14, 9, 5, 10
 step the play options as beatoraja's select screen does (`resolveBeatorajaOptionButton`): LNMODE (308) the LN MODE,
 `optiondp` (54) OFF / FLIP / BATTLE / BATTLE AS, and 75, 78, 340, 341, 350-353, 360 and 361 the display-timing
 auto-adjust, gauge auto shift, judgment algorithm, bottom shiftable gauge, EXTRA NOTE depth, mine, scroll and long-note
-modes and 7 TO 9. RANDOM 1P / 2P (42 / 43) step Random 1P / Random 2P through beatoraja 0.8.9's ten slots in its
+modes and 7 TO 9. The gauges (40 / 41), HIDDEN / SUDDEN (50 / 51), HS-FIX (55), BATTLE (56), BGA (72), the lane cover, LIFT
+and HIDDEN+ (330-332), the guide SE (343), KEY MODE CONVERT (355), its AUTO scratch (356) and CONSTANT (400) step theirs
+too. RANDOM 1P / 2P (42 / 43) step Random 1P / Random 2P through beatoraja 0.8.9's ten slots in its
 order: `Random.OPTION_GENERAL` (OFF, MIRROR, RANDOM, R-RANDOM, S-RANDOM, SPIRAL, H-RANDOM, ALL-SCR, RANDOM-EX,
 S-RANDOM-EX) unless the focused chart is PMS, else `Random.OPTION_PMS` (OFF, MIRROR, RANDOM, R-RANDOM, S-RANDOM, SPIRAL,
 H-RANDOM, CONVERGE, RANDOM_PLAYABLE, S_RANDOM_PLAYABLE). A choice from the other list steps on from its slot, and one
@@ -595,8 +597,8 @@ player's name on it). The rival is the one whose folder is open, or the one with
 and what compares with it, its lamp (371, `songlist.rivallamp`), text 1 and ops 624 and 625. Signed out, the ranking reads
 as offline.
 
-The browser gameplay path mounts every chart variant the parser discovers — `5`, `7`, `9`, `10`, `14`, `24`, and
-`24d`. The keyboard modes address their lanes through the `1000`-block timer bases upstream's `play24main.lua` uses
+The browser gameplay path mounts every chart variant the parser discovers — `5`, `7`, `9`, `10`, `14`, `24`,
+`24d`, and `fp`. The keyboard modes address their lanes through the `1000`-block timer bases upstream's `play24main.lua` uses
 (`bomb_1p_key10 = 1010`, …), which `runtime-ids.ts` already exposes.
 
 ### Drawing
