@@ -12,8 +12,8 @@ import {
   type TestChart,
 } from './test-support/support.ts';
 
-// One player's two plays of a chart (or runs of a course) sent at once: the first is still storing its replay while the
-// second is stored from start to end.
+// Two plays of a chart (or runs of a course) sent at once: the first is still storing its replay while the second is
+// stored from start to end.
 
 let env: Env;
 let dispose: () => Promise<void>;
@@ -95,6 +95,82 @@ describe('two plays of one chart sent at once', () => {
     // Each answer says what its own play changed in what was stored before it.
     expect(await lr2Of(quick)).toMatchObject({ improved: { exScore: true, lamp: true, missCount: true } });
     expect(await lr2Of(last)).toMatchObject({ rank: 1, improved: { exScore: improved, missCount: improved } });
+  });
+});
+
+describe('the same submission sent twice at once', () => {
+  const replayCount = async (prefix: string) => (await env.BLOBS.list({ prefix })).objects.length;
+
+  test.each(['play', 'course run'])('answers both with the one stored %s', async (kind) => {
+    const isPlay = kind === 'play';
+    const charts = isPlay
+      ? [makeChart(['#00111:01010101', '#00211:01010101', '#00318:0101'])]
+      : [stageChart('16'), stageChart('18')];
+    const body = isPlay
+      ? submissionBody(
+          makeReplay(charts[0]!, { noteCount: 10, hits: 5 }),
+          charts[0]!.playDocument,
+          charts[0]!.chartDocument,
+        )
+      : courseBody(courseRun(charts, [10, 8]), charts);
+    const prefix = isPlay ? 'replays/' : 'course-replays/';
+    const send = (cookie: string, bindings: Env = env) =>
+      fetchApp(
+        isPlay ? '/api/v0/scores' : '/api/v0/course-scores',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie },
+          body,
+        },
+        bindings,
+      );
+    const cookie = await signInAnonymously(fetchApp);
+    const other = await signInAnonymously(fetchApp);
+    const stored = await replayCount(prefix);
+    const own = heldReplays(prefix);
+    const copied = heldReplays(prefix);
+    const slow = send(cookie, own.bindings);
+    const slowCopy = send(other, copied.bindings);
+    await Promise.all([own.reached, copied.reached]);
+    const quick = await send(cookie);
+    expect(quick.status).toBe(201);
+    own.release();
+    copied.release();
+
+    const { improved: _, ...lr2 } = ((await quick.json()) as { results: Array<Record<string, unknown>> }).results[0]!;
+    const repeated = await slow;
+    expect(repeated.status).toBe(200);
+    expect(((await repeated.json()) as { results: unknown[] }).results[0]).toMatchObject(lr2);
+    // From another account, it is a copied play.
+    const refused = await slowCopy;
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: 'play-already-submitted' });
+    expect(await replayCount(prefix)).toBe(stored + 1);
+  });
+});
+
+describe('a play resubmitted after a better one', () => {
+  test('ranks its player among the others only', async () => {
+    const chart = makeChart(['#00111:01010101', '#00211:01010101', '#00319:0101']);
+    const cookie = await signInAnonymously(fetchApp);
+    const submit = async (hits: number) => {
+      const response = await fetchApp('/api/v0/scores', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie },
+        body: submissionBody(makeReplay(chart, { noteCount: 10, hits }), chart.playDocument, chart.chartDocument),
+      });
+      return (await response.json()) as { results: unknown[] };
+    };
+    await submit(3);
+    await submit(9);
+    expect((await submit(3)).results[0]).toMatchObject({ ruleset: 'lr2', exScore: 6, rank: 1, players: 1 });
+
+    const charts = [stageChart('13'), stageChart('16')];
+    const low = courseBody(courseRun(charts, [5, 5]), charts);
+    await submitCourse(fetchApp, cookie, low);
+    await submitCourse(fetchApp, cookie, courseBody(courseRun(charts, [9, 9]), charts));
+    const again = (await (await submitCourse(fetchApp, cookie, low)).json()) as CourseOutcome;
+    expect(again.results[0]).toMatchObject({ ruleset: 'lr2', rank: 1, players: 1 });
   });
 });
 

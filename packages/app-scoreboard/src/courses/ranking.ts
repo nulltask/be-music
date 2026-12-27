@@ -105,7 +105,7 @@ export async function loadCourseRanking(
         : index === 0
           ? page.offset === 0
             ? 1
-            : await rankOfCourseExScore(db, filter, row.exScore)
+            : await rankOfCourseExScore(db, filter, row.exScore, undefined)
           : page.offset + index + 1;
     previous = { exScore: row.exScore, rank };
     const { avatarKey, ...rest } = row;
@@ -125,7 +125,7 @@ export async function rankOfCourseExScore(
   db: Database,
   filter: CourseRankingFilter,
   exScore: number,
-  playerId?: string,
+  playerId: string | undefined,
 ): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
