@@ -131,8 +131,6 @@ export interface LR2PlayView {
 export interface LR2SecondPlayerFrame {
   readonly play: Pick<LR2PlayView, 'gauge' | 'combo' | 'maxCombo'> & Partial<Pick<LR2PlayView, 'view' | 'earlyLate'>>;
   readonly score: ScoreSummary;
-  /** The POOR judgments alone; see {@link LR2PlayFrame.judgedPoor}. */
-  readonly judgedPoor?: number;
   /** The gauge readout (number 127), easing toward the gauge; the gauge when absent. */
   readonly displayedGauge?: number;
   /** The score readout (number 120), easing toward the score; the score when absent. */
@@ -143,14 +141,8 @@ export interface LR2SecondPlayerFrame {
 export interface LR2PlayFrame {
   /** The running play. */
   readonly play: LR2PlayView;
-  /** The judgement counts and scores so far. */
+  /** The judgement counts and scores so far, as the engine keeps them: its `poor` has no empty POOR. */
   readonly score: ScoreSummary;
-  /**
-   * The POOR judgments alone, for a score whose `poor` counts the empty POORs too (the LR2 ruleset's): they judge no
-   * note, so the rate and rank so far (numbers 102 / 103, ops 200-207) leave them out, while LR2's POOR (number 114)
-   * counts them. `score.poor` stands for both when absent.
-   */
-  readonly judgedPoor?: number;
   /** Chart time now, in seconds. */
   readonly seconds: number;
   /** Whether the chart has loaded (op 81; op 80 before); loaded when absent. */
@@ -342,7 +334,6 @@ function framePlayers(setup: LR2PlaySetup, frame: LR2PlayFrame): LR2PlayPlayers 
   const kind = setup.course?.kind;
   const courseCombo = kind !== undefined && lr2ShowsCourseCombo(kind) ? play.courseCombo : undefined;
   const player = lr2PlayerStats(score, {
-    ...(frame.judgedPoor !== undefined ? { judgedPoor: frame.judgedPoor } : {}),
     displayedScore: Math.round(frame.displayedScore ?? score.score),
     combo: courseCombo?.combo ?? play.combo,
     maxCombo: courseCombo?.maxCombo ?? play.maxCombo,
@@ -351,7 +342,6 @@ function framePlayers(setup: LR2PlaySetup, frame: LR2PlayFrame): LR2PlayPlayers 
   const other = frame.secondPlayer;
   if (other !== undefined) {
     const rival = lr2PlayerStats(other.score, {
-      ...(other.judgedPoor !== undefined ? { judgedPoor: other.judgedPoor } : {}),
       displayedScore: Math.round(other.displayedScore ?? other.score.score),
       combo: other.play.combo,
       maxCombo: other.play.maxCombo,

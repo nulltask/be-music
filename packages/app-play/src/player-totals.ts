@@ -2,6 +2,7 @@
 // from play to play and the time played. The skins' player readouts (LR2 numbers 30-39, beatoraja's 17-19, 30-37 and 333)
 // read them. How a play adds to them is `@be-music/player-engine/records`.
 
+import { resolveResultJudgments } from '@be-music/player-engine/ruleset';
 import {
   addPlayToTotals,
   EMPTY_PLAYER_TOTALS,
@@ -101,7 +102,7 @@ export function addResultToTotals(
   return next;
 }
 
-function judgmentsOf({ score, judgedPoor }: Pick<PlayResult, 'score' | 'judgedPoor'>): RecordJudgments {
-  const { perfect, great, good, bad, poor, emptyPoor } = score;
-  return { perfect, great, good, bad, poor: judgedPoor ?? poor, emptyPoor };
+function judgmentsOf(result: Pick<PlayResult, 'score' | 'judgedPoor'>): RecordJudgments {
+  const { perfect, great, good, bad, poor, emptyPoor } = resolveResultJudgments(result);
+  return { perfect, great, good, bad, poor, emptyPoor };
 }

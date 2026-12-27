@@ -778,7 +778,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       {
         exScore: score.exScore,
         totalNotes: score.total,
-        hasJudgment: score.perfect + score.great + score.good + score.bad + score.poor > 0,
+        hasJudgment: score.perfect + score.great + score.good + score.bad + score.shownPoor > 0,
         ...(best !== undefined ? { bestEXScore: best } : {}),
         ...(target !== undefined ? { targetEXScore: target.finalEXScore } : {}),
       },
@@ -788,7 +788,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       play: frame?.state ?? play.playState,
       score: play.score,
       seconds,
-      judgedPoor: judgedPoorOf(play.score),
       loaded: this.loaded,
       ...(frame?.progress !== undefined ? { loadProgress: frame.progress } : {}),
       ...(this.options.nonstop !== undefined ? { nonstopStage: this.nonstopStage } : {}),
@@ -803,7 +802,6 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
             secondPlayer: {
               play: frame?.state2P ?? second.playState,
               score: second.score,
-              judgedPoor: judgedPoorOf(second.score),
             },
           }
         : {}),
@@ -990,11 +988,6 @@ function lastHitOf(
 ): NonNullable<LR2PlayFrame['lastHitMs']> {
   const deltaMs = state.timings?.last?.deltaMs;
   return deltaMs !== undefined ? { [side]: deltaMs } : {};
-}
-
-/** A score's POORs without the empty ones, which LR2's POOR counts in whatever ruleset judges. */
-function judgedPoorOf(score: PlayfieldRuntime['score']): number {
-  return score.judgedPoor ?? score.poor;
 }
 
 /** A player as the timers follow them; `hasGauge` is whether the engine has given the gauge. */
