@@ -273,6 +273,10 @@ describe('mediaTypeOf', () => {
     expect(mediaTypeOf('x.svg')).toBe('application/octet-stream');
     expect(mediaTypeOf('x.html')).toBe('application/octet-stream');
   });
+
+  test.each(['bga.mpg', 'bga.mpeg', 'bga.m1v', 'bga.M2V'])('serves %s as MPEG video', (path) => {
+    expect(mediaTypeOf(path)).toBe('video/mpeg');
+  });
 });
 
 describe('planBundlesBeforeReplaced', () => {
