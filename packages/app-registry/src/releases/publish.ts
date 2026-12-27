@@ -427,7 +427,7 @@ function draftReadyCondition(automatic: boolean): string {
         where c.id = d.package_id and c.owner_publisher_id = d.publisher_id and c.state <> 'yanked'
           and (json_extract(d.config_json, '$.releaseVisibility') = 'public'
             or (json_extract(d.config_json, '$.releaseVisibility') = 'unlisted'
-              and json_extract(cd.metadata_json, '$.visibility') = 'unlisted'))
+              and json_extract(cd.metadata_json, '$.visibility') in ('unlisted', 'private')))
           and (select count(*) from package_draft_entries e where e.package_id = c.id) < ${MAX_PACKAGE_ENTRIES}))`
     : '';
   return `exists (select 1 from drafts d where d.id = ?1 and d.generation = ?2
