@@ -300,6 +300,15 @@ describe('fingerprint invariance', () => {
     expect(taken).toBeGreaterThan(fallback!);
   });
 
+  test('lists the reversal an undefined #BPMxx makes in a branch, as a negative one', () => {
+    const reversals = (bpm: string) =>
+      playDocument(
+        chart('#BPM03 -200', '#CONDITIONAL 3', '#WHEN COMBO>=0', `#00508:${bpm}`, '#DEFAULT', '#ENDCONDITIONAL'),
+      ).conditionalReversals!;
+    expect(reversals('ZZ').some((entry) => entry.reversalTimeUs !== undefined)).toBe(true);
+    expect(reversals('ZZ')).toEqual(reversals('03'));
+  });
+
   test('times the reversals of the branches by the later line of one time', () => {
     const reversals = (...lines: string[]) =>
       playDocument(chart('#BPM01 180', '#BPM02 200', '#BPM03 -200', '#00508:03', ...lines)).conditionalReversals!.map(

@@ -3,21 +3,18 @@ import {
   type BeMusicEvent,
   type BMSConditionalBlock,
   type ConditionalReversalPath,
-  normalizeObjectKey,
-  resolveBMSBase,
 } from '@be-music/chart-source';
 import { collectConditionalBranches, isRandomDrawCommand } from './control-flow.ts';
 import { findConditionalDefaultBranch } from './conditional.ts';
 import { settleConditionalTiming } from './conditional-timing.ts';
 import { createBeatResolver, replacesMeasureLength } from './beats.ts';
-import { createTimingResolver } from './timing.ts';
+import { createTimingResolver, isReversingBPMEvent } from './timing.ts';
 
 /** Bind alternative LR2 reversals to the source, including the time of each decision. */
 export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversalPath[] | undefined {
   const flow = json.bms.controlFlow;
   const bmson = json.bmson.conditional;
   if (!bmson && !flow.length) return readConditionalReversalPaths(json.bms.conditionalReversals);
-  if (!Object.values(json.resources.bpm).some((value) => Math.trunc(value) < 0)) return undefined;
   if (
     flow.some((entry) => entry.kind === 'header' || (entry.kind === 'directive' && isRandomDrawCommand(entry.command)))
   )
@@ -49,15 +46,7 @@ export function conditionalReversalPaths(json: BeMusicJSON): ConditionalReversal
   }
   if (!blocks.length || blocks.length > 64) return undefined;
   const events = settleConditionalTiming(every, blocks);
-  const base = resolveBMSBase(json);
-  if (
-    !events.some(
-      (event) =>
-        event.channel === '08' &&
-        Math.trunc(json.resources.bpm[normalizeObjectKey(event.value, base, !!bmson)] ?? 0) < 0,
-    )
-  )
-    return undefined;
+  if (!events.some((event) => isReversingBPMEvent(json, event))) return undefined;
   // Expand only bounded programs. Never publish a partial table as exhaustive.
   const defaults = blocks.map((block) => findConditionalDefaultBranch(block));
   if (defaults.includes(undefined)) return undefined;

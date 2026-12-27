@@ -6,8 +6,10 @@ import {
   createTimingResolver,
   createTimingResolverWithContext,
   firesBeforeTempoReversal,
+  isReversingBPMEvent,
   mirrorBeatAtTempoReversal,
   resolveChart,
+  resolveExtendedBPM,
 } from './index.ts';
 
 describe('timing', () => {
@@ -215,6 +217,26 @@ describe('LR2 negative-BPM reversal', () => {
     expect(mirrorBeatAtTempoReversal(reversal, 9, 17.5)).toBeCloseTo(14.5, 9); // 1.5 beats past → 1.5 beats back
     expect(mirrorBeatAtTempoReversal(reversal, 60, 40)).toBe(-8); // keeps rewinding before the chart head
     expect(mirrorBeatAtTempoReversal(undefined, 60, 40)).toBe(40); // no reversal armed
+  });
+
+  test('reads an undefined #BPMxx of a BMS chart as -1, LR2’s empty slot, which reverses the scroll', () => {
+    const bms = createEmptyJSON('bms');
+    bms.resources.bpm = { '01': 180, '02': -65.5, '03': -0.5, '04': 0 };
+    expect(['01', '02', '03', '04', 'ZZ'].map((value) => resolveExtendedBPM(bms, value))).toEqual([
+      180, -65.5, -0.5, 0, -1,
+    ]);
+    const reverses = (value: string, channel = '08') => isReversingBPMEvent(bms, { channel, value });
+    expect(['01', '02', '03', '04', 'ZZ'].map((value) => reverses(value))).toEqual([false, true, false, false, true]);
+    // Only channel 08 reads `#BPMxx`.
+    expect(reverses('02', '03')).toBe(false);
+    // The timing arms its reversal by the same rule.
+    bms.metadata.bpm = 120;
+    bms.events = [{ measure: 1, channel: '08', position: [0, 1], value: 'ZZ' }];
+    expect(createTimingResolver(bms).reversal?.beat).toBeCloseTo(4, 9);
+
+    const bmson = createEmptyJSON('bmson');
+    expect(resolveExtendedBPM(bmson, 'ZZ')).toBeUndefined();
+    expect(isReversingBPMEvent(bmson, { channel: '08', value: 'ZZ' })).toBe(false);
   });
 
   test('truncates a negative #BPMxx to an integer before arming the LR2 reversal', () => {
