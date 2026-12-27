@@ -93,7 +93,7 @@ beatoraja は、LR2 の CSV スキンを独自の命令と列を加えて読み�
 - **ノーツ**: ノーツの大きさは `#DST_NOTE` のとおりです。`#DST_NOTE2` があると、見逃したノーツと BAD になったノーツは、遅い側の判定幅が終わるまで判定ラインで止まり、そのあとハイスピード 1 の速さでその `y` まで落ちます。GOOD 以上で叩いたノーツはすぐに消えます。`#DST_NOTE_EXPANSION_RATE` は、拍に合わせてノーツを大きくします。`#SRC_LINE` の番号 2・3 はテンポ、4・5 は STOP、6・7 は時間の線で、時間の線は読み込むだけで描きません。テンポと STOP の線がスキンにないときは、小節線をもとに beatoraja と同じ色で作ります。小節線もなければ Be-Music の印を出します。
 - **PMS のキャラクター**: `#SRC_PM_CHARA_*` と `#DST_PM_CHARA_*` を、スキンが指定したキャラクターのフォルダから描きます。JSON のスキンと同じコードを使います。
 - **画像の組と数値の範囲**: `#IMAGESET` と `#SRC_IMAGESET` は、ref が選ぶ画像を出します。`#SRC_SLIDER_REFNUMBER` と `#SRC_BARGRAPH_REFNUMBER` は、行に書かれた両端の間に数値の位置を取ります。
-- **バーの一覧**: `#SRC_BAR_LABEL` はロングノート・`#RANDOM`・地雷の印、`#SRC_BAR_TROPHY` はコースのトロフィー、`#SRC_BAR_GRAPH` はフォルダのランプやランクの分布です。`#SRC_BAR_TITLE` は beatoraja の番号 0〜10 で読みます。`#SRC_BAR_MY_LAMP` と `#SRC_BAR_LAMP` は、片方がなければもう片方を使います（beatoraja は何も描きません）。フォルダのランプは、中でいちばん低い譜面のものです。
+- **バーの一覧**: `#SRC_BAR_LABEL` はロングノート・`#RANDOM`・地雷の印、`#SRC_BAR_TROPHY` はコースのトロフィー、`#SRC_BAR_GRAPH` はフォルダのランプやランクの分布です。`#SRC_BAR_TITLE` は beatoraja の番号 0〜10 で読みます。`#SRC_BAR_MY_LAMP` と `#SRC_BAR_LAMP` は、beatoraja 0.9.0 と同じく、片方がなければもう片方を使います。beatoraja 0.8.9 は、その場合にランプを描きません。フォルダのランプは、中でいちばん低い譜面のものです。
 - **時間**: `#FINISHMARGIN` のあるスキンでは、プレイは最後のノーツの 5 秒後にその時間を加えた時点で終わります。`#FINISHMARGIN` がなければ LR2 のスキンと同じ時点で終わります（beatoraja はその場合も 5 秒待ちます）。`#JUDGETIMER` は、どの判定までボムを始めるかを決めます。リザルトではグラフのタイマーがすぐに始まります。コースのリザルトか、`#STARTINPUT` の 2 つ目の列が 0 のときは、記録の更新もすぐに出します。`#FLIPSIDE` は BATTLE の種別（12 と 13）だけで働きます。
 - **数字**: 数値の桁数に続く 2 列は、ゼロ埋めと桁の間隔です。コンボの数字の組は画像の行ごとに分かれ、左揃えのコンボは中央に揃えます。
 - **ゲージ**: `#SRC_GROOVEGAUGE` と `#SRC_GROOVEGAUGE_EX` は、分割数とアニメーションを持ちます。`_EX` の画像には EX-HARD と HAZARD 専用のセルがあります。`#SRC_GAUGECHART_*` は、色分けした背景を持つ beatoraja のゲージグラフをリザルトに描きます。
