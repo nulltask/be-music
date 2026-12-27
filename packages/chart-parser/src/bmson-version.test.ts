@@ -84,6 +84,28 @@ test('reads a legacy v0.21 chart as Bemuse does', () => {
   }
 });
 
+test('skips a null timing entry of a legacy v0.21 chart, as of a 1.0.0 one', () => {
+  const soundChannel = [{ name: 'stem.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }];
+  const legacy = JSON.stringify({
+    info: { initBPM: 120 },
+    soundChannel,
+    bpmNotes: [null, { y: 960, v: 240 }],
+    stopNotes: [{ y: 1920, v: 240 }, null],
+  });
+  const current = JSON.stringify({
+    version: '1.0.0',
+    info: { init_bpm: 120, resolution: 240 },
+    sound_channels: soundChannel,
+    bpm_events: [null, { y: 960, bpm: 240 }],
+    stop_events: [{ y: 1920, duration: 240 }, null],
+  });
+  for (const read of readers) {
+    const chart = read(legacy);
+    expect(chart.events).toEqual(read(current).events);
+    expect(createTimingResolver(chart).stopPoints).toHaveLength(1);
+  }
+});
+
 test('rejects a missing version on a chart with only 1.0.0 fields', () => {
   for (const read of readers) expect(() => read(document(undefined))).toThrow(/version is missing/);
 });
