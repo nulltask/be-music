@@ -272,13 +272,21 @@ export function isPracticeLoopDue(tick: Readonly<PracticeLoopTick>): boolean {
  * the score, the combo and the gauge go back to the practice settings, the notes are judged again, and the host gets a
  * `seek` UI command and a frame of the next generation, keeping the samples, the BGA and the skin it loaded. Returns
  * the second it went to, or `undefined` when the judge cannot seek.
+ *
+ * With `overshootSeconds` the chart goes on into the next round, so the presses made for that round's first notes
+ * before the play went back are judged there (`PlayJudge.takeLoopInput`). Without it (the round ended on an empty gauge,
+ * or waited for its last judgments) the next round starts from nothing.
  */
 export function restartPractice(
   session: PlaySession,
   judge: PlayJudge,
   nowMs: number,
-  overshootSeconds = 0,
+  overshootSeconds?: number,
 ): number | undefined {
+  const { totalSeconds } = session;
+  const judgeCarried = judge.takeLoopInput?.();
   const loopStart = resolvePracticeStart(session, 'loop');
-  return applySeek(session, judge, loopStart + Math.max(0, overshootSeconds), nowMs, loopStart);
+  const restarted = applySeek(session, judge, loopStart + Math.max(0, overshootSeconds ?? 0), nowMs, loopStart);
+  if (restarted !== undefined && overshootSeconds !== undefined) judgeCarried?.(totalSeconds - loopStart, restarted);
+  return restarted;
 }

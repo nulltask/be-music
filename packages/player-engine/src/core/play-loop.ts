@@ -263,7 +263,7 @@ async function playChart(
         seamless: seamlessPractice,
       })
     ) {
-      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - session.totalSeconds : 0;
+      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - session.totalSeconds : undefined;
       const restarted = restartPractice(session, judge, tick.nowMs, overshoot);
       if (restarted !== undefined) lastFrameSeconds = restarted;
       await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);

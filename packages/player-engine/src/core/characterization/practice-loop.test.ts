@@ -121,6 +121,138 @@ describe('PRACTICE loop (#949)', () => {
     expect((play.summary?.perfect ?? 0) + (play.summary?.great ?? 0)).toBe(1);
   });
 
+  describe('a press around the loop, meant for the next round’s first beat', () => {
+    // Bar 2 with 11 @ 4.0 on its first beat, which the first round hits on the play clock's 2000.
+    const loopBar = (restBarsAfter: number, extra: readonly string[] = []) => ({
+      driver: 'manual' as const,
+      chart: parseChart(
+        ['#PLAYER 1', '#BPM 120', '#RANK 2', '#TOTAL 160', '#WAV02 key.wav', '#00211:0200', ...extra].join('\n'),
+        'bms',
+      ),
+      options: {
+        practice: { ...range, startMs: 4000, endMs: 6000, restBarsBefore: 0, restBarsAfter, loop: true },
+      },
+    });
+    const judged = (judges: readonly string[], fromMs: number): string[] =>
+      judges
+        .filter((entry) => Number.parseFloat(entry) >= fromMs)
+        .map((entry) =>
+          entry
+            .replace(/^\S+ /, '')
+            .replace(/combo=\S+ /, '')
+            .replace(/ gauge.*/, ''),
+        );
+
+    for (const [judgeRuleset, gauge] of [
+      ['lr2', 'GROOVE'],
+      ['beatoraja', 'NORMAL'],
+      ['dx', 'NORMAL'],
+      ['plugout', 'NORMAL'],
+    ] as const) {
+      test.each([
+        [0, -60],
+        [0, -10],
+        [0, 0],
+        [0, 10],
+        [1, -60],
+        [1, 10],
+      ])(`${judgeRuleset}: with %i bars of rest after, pressed %i ms off it, hits it`, async (restAfter, offMs) => {
+        const base = loopBar(restAfter);
+        const beatMs = 4000 + restAfter * 2000;
+        const play = await observePlay({
+          ...base,
+          options: { ...base.options, practice: { ...base.options.practice, gauge }, judgeRuleset },
+          script: [
+            ...tap(2000, '11'),
+            ...tap(beatMs + offMs, '11'),
+            command(beatMs + 500, { kind: 'interrupt', reason: 'escape' }),
+          ],
+        });
+        const [hit, ...rest] = judged(play.judges, 2500);
+        expect(rest).toEqual([]);
+        expect(hit).toMatch(/^(PERFECT|GREAT|GOOD) ch=11/);
+        expect(Number(/delta=(\S+)/.exec(hit!)?.[1] ?? 0)).toBeCloseTo(offMs, 0);
+        expect(play.summary).toMatchObject({ bad: 0, poor: 0, emptyPoor: 0 });
+      });
+    }
+
+    test('sounds the note at the press, and goes on from there after the loop', async () => {
+      const base = loopBar(0);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [...tap(2000, '11'), ...tap(3940, '11'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      const sounds = play.audio.filter((entry) => / (trigger|trigger-at|seek) /.test(entry)).slice(2);
+      expect(sounds.map((entry) => entry.replace(/^\S+ /, ''))).toEqual([
+        'trigger 11:02@2+0/2',
+        expect.stringMatching(/^seek 4(\.0\d*)?$/),
+        expect.stringMatching(/^trigger-at 11:02@2\+0\/2 \+0\.0[67]/),
+      ]);
+      expect(sounds[0]).toMatch(/^3940\.000 /);
+    });
+
+    test('hits it when the engine hears of the press only after the loop', async () => {
+      const base = loopBar(0);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [
+          ...tap(2000, '11'),
+          { atMs: 4015, down: ['11'], pressedAtMs: 3990 },
+          command(4_500, { kind: 'interrupt', reason: 'escape' }),
+        ],
+      });
+      expect(judged(play.judges, 2500)).toEqual([expect.stringMatching(/^PERFECT ch=11 delta=-(10|9\.99)/)]);
+    });
+
+    test('ANY KEY takes it to that note from any lane', async () => {
+      const base = loopBar(0, ['#00312:02']);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja', anyKey: true },
+        script: [...tap(2000, '12'), ...tap(3970, '12'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      expect(judged(play.judges, 2500)).toEqual([expect.stringMatching(/^GREAT ch=11 delta=-30/)]);
+    });
+
+    test('holds a long note from there, and lets it go when the key comes up', async () => {
+      const base = loopBar(0, ['#LNTYPE 1', '#00253:0202']);
+      const hold = (upMs: number) =>
+        observePlay({
+          ...base,
+          options: { ...base.options, judgeRuleset: 'beatoraja' },
+          script: [
+            ...tap(2000, '13', 1000),
+            { atMs: 3970, down: ['13'] },
+            { atMs: upMs, up: ['13'] },
+            command(5_500, { kind: 'interrupt', reason: 'escape' }),
+          ],
+        });
+      expect(judged((await hold(5000)).judges, 3500).filter((entry) => entry.includes('ch=13'))).toEqual([
+        expect.stringMatching(/^(PERFECT|GREAT) ch=13/),
+      ]);
+      // Let go before the loop, it breaks in the next round.
+      expect(judged((await hold(3990)).judges, 3500).filter((entry) => entry.includes('ch=13'))).toEqual([
+        expect.stringMatching(/^(BAD|POOR) ch=13/),
+      ]);
+    });
+
+    test('a press that hits a note of the round that ends stays there', async () => {
+      // 11 @ 5.875 is 125 ms before the loop: the press late for it takes it, and the next round's first beat is missed.
+      const base = loopBar(0, [`#00211:${'00'.repeat(15)}02`]);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [...tap(2000, '11'), ...tap(3890, '11'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      expect(judged(play.judges, 2500)).toEqual([
+        expect.stringMatching(/^(PERFECT|GREAT) ch=11/),
+        expect.stringMatching(/^POOR ch=11/),
+      ]);
+    });
+  });
+
   test('AUTO plays the range’s first beat each time round, on its tick rather than as a sound already ringing', async () => {
     const play = await observePlay({
       driver: 'auto',
