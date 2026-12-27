@@ -738,6 +738,30 @@ it('fits the picture into the destination by its stretch, without black beside i
   texture.destroy(true);
 });
 
+it('puts black behind the picture alone, which shows through its transparent parts', () => {
+  const texture = fakeTexture(640, 480);
+  const black = (extra: object, poor = false): unknown => {
+    const layer = new BeatorajaBGALayer({
+      skin: skinWithBGAs({ x: 0, y: 0, w: 640, h: 240, extra: { stretch: 1, ...extra } }),
+      textures: new Map([['wide', texture]]),
+      cues: { base: [{ seconds: 0, bmpKey: 'wide' }], layer: [], poor: [{ seconds: 0, bmpKey: 'wide' }] },
+    });
+    layer.update(1, { activeOps: new Set<number>(), getTimerStart: () => 0, nowMs: 0 }, poor);
+    const canvas = childOf(layer.container, 'bga/canvas')!;
+    const place = canvas.visible ? [canvas.x, canvas.y, canvas.width, canvas.height, canvas.tint] : undefined;
+    expect(childOf(layer.container, 'bga/background')?.visible ?? false).toBe(false);
+    layer.dispose();
+    return place;
+  };
+  expect(black({})).toEqual([160, 480, 320, 240, 0]);
+  // The POOR image takes the base's place, and its black.
+  expect(black({}, true)).toEqual([160, 480, 320, 240, 0]);
+  // Black would darken a see-through picture and spoil a blended one.
+  expect(black({ dst: [{ time: 0, x: 0, y: 0, w: 640, h: 240, a: 128, r: 255, g: 255, b: 255 }] })).toBeUndefined();
+  expect(black({ blend: 2 })).toBeUndefined();
+  texture.destroy(true);
+});
+
 it("places the picture by the player's BGA size where the skin sets no stretch", () => {
   const wide = fakeTexture(640, 480);
   const place = (size: 'NORMAL' | 'EXTEND', extra: object, overflow?: BGAOverflow): unknown => {
