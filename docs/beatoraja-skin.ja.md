@@ -221,7 +221,7 @@ beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答える�
 
 - score の表（`resolveBeatorajaScoreNumber`）：score とその rate、combo、判定数とその割合、early / late の内訳、gauge、chart の TOTAL。
 - 比較の表（`comparison.ts`）：自己ベスト（150、152、170、172、183 / 184）、ターゲット（108、121-123、128、135 / 136、151、153、157 / 158、271）、次のランクまでの点数（154）と、op 320-327、335 / 1335、352-354、グラフの type 110-115。play 中の自己ベストとターゲットは、それまでに判定した note の割合で数えます。ターゲットに ghost があれば、ghost の値を使います。
-- chart の number（BPM、`#PLAYLEVEL`、note の種類、密度、長さ）、プレイオプション（10、12、310-313）、時計、frame rate、音量。
+- chart の number（BPM、`#PLAYLEVEL`、`#TOTAL`、note の種類、密度、長さ）、プレイオプション（10、12、310-313）、時計、frame rate、音量。`#PLAYLEVEL` を数として読めない chart は、どの画面でもレベル 0 です。
 
 画面が値を持たない id の number は、beatoraja の `Integer.MIN_VALUE` と同じく隠れます。0 とは読みません。
 
