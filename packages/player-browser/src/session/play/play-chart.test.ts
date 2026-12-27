@@ -410,6 +410,31 @@ test('conditional presentation switches BPM, scroll and BGA and restores the def
   expect(play.bgaTimeline.base).toEqual([]);
 });
 
+test('a key-bound BGA only a branch names counts as a BGA', () => {
+  const block = ['#CONDITIONAL 1', '#WHEN AUTO==1', '#001A5:01', '#DEFAULT', '#ENDCONDITIONAL'];
+  const prepareWith = (swBGA: string) => {
+    const lines = ['#BPM 120', '#WAV01 a.wav', '#BMP01 a.bmp', swBGA, '#00211:01', ...block];
+    const entry: LibraryChart = {
+      id: 'keys',
+      sourceId: 'keys',
+      sourceLabel: 'keys',
+      sourceKind: 'directory',
+      chartPath: 'keys.bms',
+      directoryLabel: '',
+      fileLabel: 'keys.bms',
+      title: 'keys',
+      totalNotes: 1,
+      chart: parseChart(lines.join('\n'), 'bms'),
+    };
+    const play = new PlaySession({ judgeRuleset: 'lr2' });
+    play.chart = entry;
+    prepareChart(play, entry);
+    return play;
+  };
+  expect(prepareWith('#SWBGA01 100:400:11:0:255,255,255,255 01').hasBGA).toBe(true);
+  expect(prepareWith('#SWBGA02 100:400:11:0:255,255,255,255 01').hasBGA).toBe(false);
+});
+
 test('a branch that lengthens a measure lengthens the lookback for the long notes across it', () => {
   const chart = parseChart(
     '#BPM 120\n#WAV01 a.wav\n#CONDITIONAL 1\n#WHEN AUTO==1\n#00202:4\n#DEFAULT\n#ENDCONDITIONAL\n#00251:01\n#00351:01',

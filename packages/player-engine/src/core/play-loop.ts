@@ -23,7 +23,7 @@ import type { PlayControls } from './play-controls.ts';
 import { applySeek, clampSeekSeconds, isPracticeLoopDue, restartPractice } from './play-seek.ts';
 import { applyAutoPlay } from './play-takeover.ts';
 import { isSeamlessPracticeLoop } from './practice.ts';
-import { activateReversal, resolvePlayReversal } from './play-reversal.ts';
+import { activateReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge, PlayTick } from './play-strategy.ts';
 
@@ -52,7 +52,7 @@ export interface PlayOutcome {
  */
 function widestJudgeReachSeconds(session: PlaySession): number {
   const { ruleset } = session;
-  const changes = session.conditional?.judgeRankChanges?.() ?? session.resolvedChart.judgeRank.changes;
+  const changes = session.chartInPlay.judgeRankChanges;
   return Math.max(
     maxJudgeReachSeconds({ ruleset }, 0),
     ...changes.map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
@@ -164,7 +164,7 @@ async function playChart(
   // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
   // play has its own end: legacy completed recordings still finish at their original horizon.
   const waitsForExit = () =>
-    resolvePlayReversal(session) !== undefined &&
+    session.chartInPlay.reversal !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&
     !options.practice;
   const stopAt = replayStopSeconds ?? recordedCompletion;
@@ -225,10 +225,12 @@ async function playChart(
     const anchor = session.reversalAnchor;
     // Only defer activation if a choice on this tick can replace the reversal.
     const pending =
-      session.conditional?.reversal && anchor && !Number.isFinite(anchor.seconds)
+      session.conditional && anchor && !Number.isFinite(anchor.seconds)
         ? session.conditional.selections.indexOf(undefined)
         : -1;
-    const deferred = pending >= 0 && session.conditional!.blocks[pending]!.seconds <= tick.nowSec;
+    const deferred =
+      pending >= 0 &&
+      session.conditional!.blocks[pending]!.seconds <= Math.min(tick.nowSec, session.chartInPlay.freezeSeconds);
     let completesAtReversal = session.endsAtReversal || (!deferred && activateReversal(session, tick.nowSec));
     judge.beforeAudio?.(tick);
     tracer.flushUntil(tick.nowSec);
@@ -289,7 +291,7 @@ async function playChart(
     // boundary even between frames, accounting for time spent judging and publishing.
     const next = nextConditionalSeconds(session.secondPlayer?.conditional ?? session.conditional);
     let delay = TUI_FRAME_INTERVAL_MS;
-    if (next !== undefined && next > tick.nowSec && next <= (resolvePlayReversal(session)?.seconds ?? Infinity)) {
+    if (next !== undefined && next > tick.nowSec && next <= session.chartInPlay.freezeSeconds) {
       const remaining = tempoClock.clockMsAt(next) - clock.nowMs();
       delay = Math.min(delay, Math.max(1, remaining));
     }

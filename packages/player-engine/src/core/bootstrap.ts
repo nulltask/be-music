@@ -1,6 +1,6 @@
 import { linkJudgedZones } from './judged-zones.ts';
 import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
-import { addConditionalAlternatives, type ConditionalChanges } from './conditional-branches.ts';
+import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -528,13 +528,7 @@ function convertPlaybackChart(
     const alternatives = addConditionalAlternatives(
       resolved,
       options.conditionalChart,
-      {
-        randomDraws: resolved.randomDraws,
-        // Channel 17 is what the default chart, whose lanes are bound, plays it as: the pedal or a FREE ZONE.
-        ...(resolved.footPedalChannel === '17' ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
-        playVariant: resolved.playVariant,
-        inferBmsLNTypeWhenMissing: resolved.inferBmsLNTypeWhenMissing,
-      },
+      branchChartOptions(resolved),
       // The players of a two-player play can take different branches on one clock, so no branch comes timed on its own.
       options.practice !== undefined || options.scrollModifier === 'REMOVE' || isTwoPlayerChart({ battleMode }),
     );

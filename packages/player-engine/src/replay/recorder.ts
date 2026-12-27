@@ -1,4 +1,5 @@
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
+import type { SessionPlaybackChart } from '../core/chart-in-play.ts';
 import { isDormantConditionalTag, type ConditionalPlay } from '../core/conditional-play.ts';
 import { unpickedBranch } from '../core/conditional-branches.ts';
 import { isSideChannel } from '../core/two-player.ts';
@@ -78,7 +79,7 @@ export type ReplayRecorderChartData = Pick<
   PreparedPlaybackChartData,
   'notes' | 'landmineNotes' | 'invisibleNotes' | 'activeFreeZoneChannels' | 'scorableNotes' | 'laneDisplayMode'
 > &
-  Partial<Pick<PreparedPlaybackChartData, 'resolvedChart'>>;
+  Partial<Pick<SessionPlaybackChart, 'resolvedChart'>>;
 
 export interface ReplayRecorderPlaySettings {
   /** Absent retains beatoraja-compatible bmson zero-total recovery. */
@@ -217,8 +218,11 @@ export interface ReplayRecorderOptions {
    * hardware, and judging never reads it.
    */
   includeDeviceNames?: boolean;
-  /** Dynamic `#EXRANKxx` changes the engine collected (chart order). */
-  dynamicJudgeRankChanges?: ReadonlyArray<{ seconds: number; exRankValue: number }>;
+  /**
+   * Dynamic `#EXRANKxx` changes the engine collected (chart order). Read again when the replay of a play with
+   * `#CONDITIONAL` blocks is finalized, as {@link reversalSeconds} is: the branches taken can change them.
+   */
+  readonly dynamicJudgeRankChanges?: ReadonlyArray<{ seconds: number; exRankValue: number }>;
   /** A stitched NONSTOP chart's later stages taking over the judge rank (`PlayerPlaySettings.stageRanks`). */
   stageRanks?: ReadonlyArray<{
     seconds: number;
@@ -226,7 +230,7 @@ export interface ReplayRecorderOptions {
     table: 'chart' | 'lr2-nonstop' | 'bmson' | 'bms-exrank' | 'bms-exrank-change';
   }>;
   /** LR2 negative-BPM reversal (chart seconds, #134) — recorded so re-simulations freeze judging at the same point. */
-  reversalSeconds?: number;
+  readonly reversalSeconds?: number | undefined;
   /** The play's KaleidBeat `#CONDITIONAL` blocks: recorded with the branch each took by the end of the play. */
   conditional?: ConditionalPlay;
   /** The blocks as the 2P player of a two-player play played them, whose branches are recorded beside the 1P player's. */
@@ -690,8 +694,6 @@ function buildReplayChart(
   }
 
   const judgeRank: ReplayChart['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
-  const timelineSource = options.dynamicJudgeRankChanges ?? [];
-  if (timelineSource.length > 0) judgeRank.timeline = toRulesetRankTimeline(timelineSource);
   if (options.stageRanks !== undefined && options.stageRanks.length > 0) {
     judgeRank.stageRanks = options.stageRanks.map((change) => ({
       timeUs: secondsToMicroseconds(change.seconds),
@@ -734,9 +736,7 @@ function buildReplayChart(
   }
   if (minBPM <= maxBPM) result.bpmRange = { min: minBPM, max: maxBPM };
   if (json.bmson.info.totalUnit !== undefined) result.totalUnit = json.bmson.info.totalUnit;
-  if (typeof options.reversalSeconds === 'number' && Number.isFinite(options.reversalSeconds)) {
-    result.reversalTimeUs = secondsToMicroseconds(options.reversalSeconds);
-  }
+  recordBranchFacts(result, options);
   if (typeof options.chartSHA256 === 'string' && options.chartSHA256.length > 0) {
     result.sha256 = options.chartSHA256.toLowerCase();
   }
@@ -894,6 +894,16 @@ function secondsToMicroseconds(seconds: number): number {
   return Math.round(seconds * 1_000_000);
 }
 
+/** Records the facts of the chart that a `#CONDITIONAL` branch can change, as they stand. */
+function recordBranchFacts(chart: ReplayChart, options: ReplayRecorderOptions): void {
+  const { dynamicJudgeRankChanges = [], reversalSeconds } = options;
+  if (dynamicJudgeRankChanges.length > 0) chart.judgeRank.timeline = toRulesetRankTimeline(dynamicJudgeRankChanges);
+  else delete chart.judgeRank.timeline;
+  if (reversalSeconds !== undefined && Number.isFinite(reversalSeconds))
+    chart.reversalTimeUs = secondsToMicroseconds(reversalSeconds);
+  else delete chart.reversalTimeUs;
+}
+
 function recordSelectedTimeline(
   chart: ReplayChart,
   options: ReplayRecorderOptions,
@@ -903,16 +913,7 @@ function recordSelectedTimeline(
   if (options.chartOptions && (Object.keys(options.chartOptions.initial).length || options.chartOptions.cues.length))
     chart.chartOptions = structuredClone(options.chartOptions);
   // So can the `#EXRANKxx` changes: a play judged again reads its windows from these.
-  if (options.conditional?.judgeRankChanges) {
-    const timeline = toRulesetRankTimeline(options.conditional.judgeRankChanges());
-    if (timeline.length > 0) chart.judgeRank.timeline = timeline;
-    else delete chart.judgeRank.timeline;
-  }
-  if (options.conditional?.reversal) {
-    const point = options.conditional.reversal.point;
-    if (point) chart.reversalTimeUs = secondsToMicroseconds(point.seconds);
-    else delete chart.reversalTimeUs;
-  }
+  if (options.conditional) recordBranchFacts(chart, options);
   if (
     reversalActivationSeconds !== undefined &&
     Number.isFinite(reversalActivationSeconds) &&

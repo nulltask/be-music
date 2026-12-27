@@ -422,7 +422,9 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   ctx.activePlayChart = undefined;
   ctx.secondPlayerEvents = undefined;
   adoptChartLayout(ctx, prepared);
-  adoptChartTimelines(ctx, resolved, resolvedPlay, resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks));
+  const branches = resolveConditionalBranches(conditionalChart?.bms.conditionalBlocks);
+  adoptChartTimelines(ctx, resolvedPlay, resolvedPlay, branches);
+  ctx.bmsonSlicePlayback = resolveSlicePlayback(resolved, resolvedPlay);
   adoptPlayLength(ctx);
   // Initialize gauge with the actual playable-note count and the chart's #TOTAL value so PG/GR gain matches LR2: a
   // long chart with TOTAL=300 and 1000 notes gets +0.3 per PG/GR, while a short TOTAL=160 100-note chart gets +1.6
@@ -449,7 +451,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   if (conditionalChart) {
     if (
       !isSilentJudgeTimingPlay(ctx.options) &&
-      conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel))
+      (conditionalChart.events.some((event) => ['04', '06', '07', '0A'].includes(event.channel)) ||
+        buildKeyBoundBGATimeline(conditionalChart, resolvedPlay.timing).length > 0)
     )
       ctx.hasBGA = true;
     prepared.onConditionalTimeline = (active, branches, secondPlayerBranches) => {
@@ -459,13 +462,8 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
         conditionalChart.events.filter(
           ({ conditional: tag }) => tag === undefined || secondPlayerBranches[tag.block] === tag.branch,
         );
-      ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, active.timing);
+      adoptChartTimelines(ctx, active, resolvedPlay, branches);
       adoptPlayLength(ctx);
-      ctx.timingResolver = active.timing;
-      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing, ctx.chartStartSeconds);
-      ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
-      ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
-      ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
       // A branch that lengthens a measure lengthens the long notes across it.
       ctx.maxLongNoteBeatSpan = longestNoteBeatSpan(ctx.notes);
       // The beatoraja layer retains the cue object it received when mounted.
@@ -784,38 +782,45 @@ function collectAutoSampleTriggers(
     .sort((left, right) => left.seconds - right.seconds);
 }
 
-/** The chart's timing, scroll and sample timelines the play reads each frame. */
+/**
+ * The timing, scroll and sample timelines the play reads each frame, by the clock of `path`: the chart prepared, or that
+ * of the `#CONDITIONAL` branches in play. The sounds are those of `prepared`, which holds every branch's.
+ */
 function adoptChartTimelines(
   ctx: PlayChartContext,
-  resolved: BeMusicJSON,
-  resolvedPlay: ResolvedChart,
+  path: ResolvedChart,
+  prepared: ResolvedChart,
   branches: readonly (number | undefined)[],
 ): void {
-  const resolver = resolvedPlay.timing;
-  ctx.timingResolver = resolver;
-  ctx.bpmGuideEvents = collectBPMGuideEvents(resolver, resolvedPlay.scroll, resolvedPlay.speed);
+  const { timing } = path;
+  ctx.timingResolver = timing;
+  ctx.bpmGuideEvents = collectBPMGuideEvents(timing, path.scroll, path.speed);
   // A STOP-aware seconds→beat resolver for `currentBeat`.
-  ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolver, ctx.chartStartSeconds);
-  ctx.scrollMapper = resolveScrollMapper(ctx.options, resolvedPlay);
-  ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(resolvedPlay);
-  ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, resolver);
+  ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(timing, ctx.chartStartSeconds);
+  ctx.scrollMapper = resolveScrollMapper(ctx.options, path);
+  ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(path);
+  ctx.autoSampleTriggers = collectAutoSampleTriggers(prepared, branches, timing);
+}
+
+/** The slice of its sample each sound of a bmson or LRX chart plays. */
+function resolveSlicePlayback(
+  resolved: BeMusicJSON,
+  resolvedPlay: ResolvedChart,
+): PlayChartContext['bmsonSlicePlayback'] {
+  if (resolved.sourceFormat === 'lrx') return collectTriggerVoicePlayback(resolvedPlay.sampleTriggers);
+  if (resolved.sourceFormat !== 'bmson') return undefined;
   // Use the model's source-channel slicing, including boundaries whose up event has no matching LN.
   // Recomputing from displayed notes would omit those silent boundaries and lengthen the preceding slice.
-  ctx.bmsonSlicePlayback =
-    resolved.sourceFormat === 'bmson'
-      ? new Map(
-          resolvedPlay.sampleTriggers.map((trigger) => [
-            trigger.event,
-            {
-              offsetSeconds: trigger.sampleOffsetSeconds,
-              durationSeconds: trigger.sampleDurationSeconds,
-              sliceId: trigger.sampleSliceId ?? `${trigger.sampleKey}:beat:${trigger.beat}`,
-            },
-          ]),
-        )
-      : resolved.sourceFormat === 'lrx'
-        ? collectTriggerVoicePlayback(resolvedPlay.sampleTriggers)
-        : undefined;
+  return new Map(
+    resolvedPlay.sampleTriggers.map((trigger) => [
+      trigger.event,
+      {
+        offsetSeconds: trigger.sampleOffsetSeconds,
+        durationSeconds: trigger.sampleDurationSeconds,
+        sliceId: trigger.sampleSliceId ?? `${trigger.sampleKey}:beat:${trigger.beat}`,
+      },
+    ]),
+  );
 }
 
 /**

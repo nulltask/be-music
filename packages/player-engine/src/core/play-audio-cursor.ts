@@ -1,5 +1,6 @@
 import { firesBeforeTempoReversal } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
+import type { ChartInPlay } from './chart-in-play.ts';
 import {
   conditionalClock,
   isConditionalSoundPlayed,
@@ -96,13 +97,14 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
 export function createVolumeChangeCursor<T extends { readonly event: BeMusicEvent; readonly seconds: number }>(
   changes: readonly T[],
   conditional: ConditionalPlay | undefined,
+  chartInPlay: Pick<ChartInPlay, 'reversal'>,
   apply: (change: T) => void,
 ): RealtimeAudioCursor<T> {
   const cursor = createRealtimeAudioCursor(
     changes,
     (change) => {
       const { event, seconds } = change;
-      if (!firesBeforeTempoReversal(conditional?.reversal?.point, seconds, event.channel)) return;
+      if (!firesBeforeTempoReversal(chartInPlay.reversal, seconds, event.channel)) return;
       if (isConditionalSoundPlayed(conditional, event, seconds)) apply(change);
     },
     undefined,

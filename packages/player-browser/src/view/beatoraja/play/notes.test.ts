@@ -1,7 +1,7 @@
 import { DUMMY_NOTE_ALPHA } from '../../shared/playfield/dummy-note.ts';
 import { resolveConstantVisibility } from '@be-music/player-scene-model';
 import { Sprite, Texture, TextureSource } from 'pixi.js';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, test } from 'vite-plus/test';
 import { BEATORAJA_OP, normalizeBeatorajaNote, normalizeBeatorajaImages } from '@be-music/skin-beatoraja';
 import type { BeatorajaTextureCache } from '../../../skin/beatoraja/textures.ts';
 import {
@@ -532,4 +532,31 @@ describe('BeatorajaNoteLayer note boxes and falling notes', () => {
     expect(shown()).toEqual([]);
     layer.dispose();
   });
+});
+
+test('a note that went before an LR2 negative-BPM reversal does not come back as the lane scrolls back', () => {
+  const layer = new BeatorajaNoteLayer({
+    noteSection: normalizeBeatorajaNote({ dst: [{ values: [{ x: 0, y: 200, w: 50, h: 600 }] }] }),
+    variant: '7',
+    images: new Map(),
+    textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
+    canvasHeight: 1000,
+  });
+  const notes = [
+    { channel: '11', beat: 2, seconds: 1, judged: true },
+    { channel: '11', beat: 5, seconds: 2.5, judged: false },
+  ];
+  // The engine arms the reversal as the play passes it: which one that is can depend on a `#CONDITIONAL` branch.
+  const reversalActivation = { beat: 4, seconds: 2 };
+  const drawn = (frame: { currentBeat: number; currentSeconds: number; displayBeat?: number }) => {
+    const armed = frame.displayBeat === undefined ? {} : { reversalActivation };
+    layer.update({ notes, ...frame, ...armed }, 1, new Set());
+    return layer.container.children[3]!.children.filter((child) => child.visible).length;
+  };
+  expect(drawn({ currentBeat: 1, currentSeconds: 0.5 })).toBe(2);
+  expect(drawn({ currentBeat: 3, currentSeconds: 1.5 })).toBe(1);
+  expect(drawn({ currentBeat: 7, currentSeconds: 3.5, displayBeat: 1 })).toBe(1);
+  // Played again from the start, it is there.
+  expect(drawn({ currentBeat: 1, currentSeconds: 0.5 })).toBe(2);
+  layer.dispose();
 });

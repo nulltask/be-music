@@ -13,7 +13,8 @@ import {
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { courseStageCarryCombo, courseStageRulesetOptions } from '../replay/rulesets.ts';
 import { resolveAutoScratchChannels } from './auto-scratch.ts';
-import { createInitialPlayerSummary, type PreparedPlaybackChartData } from './bootstrap.ts';
+import { createInitialPlayerSummary } from './bootstrap.ts';
+import type { ChartInPlay, SessionPlaybackChart } from './chart-in-play.ts';
 import { isConditionalAlternative } from './conditional-branches.ts';
 import { isConditionalFullCombo } from './conditional-full-combo.ts';
 import { createConditionalNoteCounter } from './conditional-note-count.ts';
@@ -31,15 +32,12 @@ type ChartJudgeOption = ReturnType<typeof resolveChartJudgeOption>;
 
 export interface SessionRulesetInput {
   readonly resolvedJSON: BeMusicJSON;
-  readonly playbackChart: PreparedPlaybackChartData;
+  readonly playbackChart: SessionPlaybackChart;
+  readonly chartInPlay: ChartInPlay;
   readonly options: PlayerOptions;
   readonly replay: boolean;
   /** AUTO SCRATCH in a manual play. */
   readonly autoScratch: boolean;
-  /** Dynamic `#EXRANKxx` changes, a chart fact recorded under every ruleset. */
-  readonly judgeRankChanges: ResolvedChart['judgeRank']['changes'];
-  /** The `#CONDITIONAL` blocks whose branches the chart's `#EXRANKxx` changes follow: the 1P player's. */
-  readonly conditional: ConditionalPlay | undefined;
   readonly chartJudge: ChartJudgeOption;
 }
 
@@ -58,7 +56,7 @@ export interface SessionRuleset {
 
 /** The ruleset the play judges under, with the facts of the chart (1P's side in a two-player play). */
 export function resolveSessionRuleset(input: SessionRulesetInput): SessionRuleset {
-  const { resolvedJSON, playbackChart, options, replay, autoScratch, judgeRankChanges, chartJudge } = input;
+  const { resolvedJSON, playbackChart, options, replay, autoScratch, chartInPlay, chartJudge } = input;
   const resolvedChart = playbackChart.resolvedChart;
   // The gauge the play runs on and the replay records: one value, so a re-simulation runs the same gauge. A host that
   // only declared it for the log (`recordReplay.gauge`) gets it played too.
@@ -90,8 +88,8 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
       )
     : undefined;
   const ruleset = resolvePlayRuleset(
-    input.conditional,
-    rulesetChartFactsFromChart(resolvedJSON, factsChart, judgeRankChanges, options.stageRanks),
+    chartInPlay,
+    rulesetChartFactsFromChart(resolvedJSON, factsChart, chartInPlay.judgeRankChanges, options.stageRanks),
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
@@ -116,25 +114,30 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
 }
 
 /**
- * {@link resolveRuleset}, with the windows on the `#EXRANKxx` changes of the `#CONDITIONAL` branches in play
- * (`ConditionalPlay.judgeRankChanges`): worked out again each time a branch changes them.
+ * {@link resolveRuleset}, with the windows on the `#EXRANKxx` changes of the `#CONDITIONAL` branches in play: worked out
+ * again each time a branch changes them.
  */
 function resolvePlayRuleset(
-  conditional: ConditionalPlay | undefined,
+  chartInPlay: ChartInPlay,
   ...[facts, rulesetId, options]: Parameters<typeof resolveRuleset>
 ): RulesetConfig {
   const ruleset = resolveRuleset(facts, rulesetId, options);
-  const changes = conditional?.judgeRankChanges;
-  if (changes === undefined) return ruleset;
+  let { revision } = chartInPlay;
+  if (revision === undefined) return ruleset;
+  let changes = chartInPlay.judgeRankChanges;
   let { windowsAt } = ruleset;
-  let revision: number | undefined;
   return {
     ...ruleset,
     windowsAt: (timeUs) => {
-      if (revision !== conditional!.revision) {
-        revision = conditional!.revision;
-        const timeline = toRulesetRankTimeline(changes());
-        ({ windowsAt } = resolveRuleset({ ...facts, judgeRank: { ...facts.judgeRank, timeline } }, rulesetId, options));
+      if (revision !== chartInPlay.revision) {
+        revision = chartInPlay.revision;
+        const next = chartInPlay.judgeRankChanges;
+        if (next !== changes) {
+          changes = next;
+          const timeline = toRulesetRankTimeline(changes);
+          const judgeRank = { ...facts.judgeRank, timeline };
+          ({ windowsAt } = resolveRuleset({ ...facts, judgeRank }, rulesetId, options));
+        }
       }
       return windowsAt(timeUs);
     },
@@ -155,7 +158,7 @@ function judgingOptions(
 /** A PRACTICE play's own gauge, TOTAL and judge rank over the notes of its whole chart. */
 function practiceRulesetOption(
   options: Pick<PlayerOptions, 'practice'>,
-  playbackChart: Pick<PreparedPlaybackChartData, 'practiceSourceNotes'>,
+  playbackChart: Pick<SessionPlaybackChart, 'practiceSourceNotes'>,
 ): { practice?: NonNullable<Parameters<typeof resolveRuleset>[2]>['practice'] } {
   const practice = options.practice;
   if (practice === undefined) return {};
@@ -197,8 +200,7 @@ export function createSessionScores(
         ...createSecondPlayer(
           input.resolvedJSON,
           playbackChart,
-          input.judgeRankChanges,
-          input.conditional,
+          input.chartInPlay,
           options,
           resolved.selectedGauge,
           resolved.chartGauge,
@@ -244,7 +246,7 @@ export function createSessionScores(
  */
 function defineConditionalResults(
   player: Pick<SecondPlayer, 'ruleset' | 'score'>,
-  chart: PreparedPlaybackChartData,
+  chart: SessionPlaybackChart,
   conditional: ConditionalPlay,
   autoScratchChannels: ReadonlySet<string> | undefined,
 ): void {
@@ -316,9 +318,8 @@ function createPlayerScore(
 /** The 2P player of a two-player play: its own gauge (`gauge2P`) on its own side's notes. */
 function createSecondPlayer(
   resolvedJSON: BeMusicJSON,
-  playbackChart: PreparedPlaybackChartData,
-  judgeRankChanges: ResolvedChart['judgeRank']['changes'],
-  conditional: ConditionalPlay | undefined,
+  playbackChart: SessionPlaybackChart,
+  chartInPlay: ChartInPlay,
   options: PlayerOptions,
   selectedGauge: PlayerOptions['gauge'],
   chartGauge: PlayerOptions['gauge'],
@@ -329,8 +330,8 @@ function createSecondPlayer(
   const gauge = chartGauge ?? options.gauge2P ?? selectedGauge;
   const side = selectPlaybackChartSide(playbackChart, 2);
   const ruleset = resolvePlayRuleset(
-    conditional,
-    rulesetChartFactsFromChart(resolvedJSON, side, judgeRankChanges),
+    chartInPlay,
+    rulesetChartFactsFromChart(resolvedJSON, side, chartInPlay.judgeRankChanges),
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, side.scorableNotes, autoScratchChannels, chartLNMode),

@@ -1,4 +1,4 @@
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import type { SessionPlaybackChart } from './chart-in-play.ts';
 import { shareConditionalClock, type ConditionalPlay } from './conditional-play.ts';
 import type { JudgeCoreScore } from './judge-core-types.ts';
 import type { PlayerSummary } from './engine-types.ts';
@@ -29,7 +29,7 @@ export interface SecondPlayer {
 }
 
 /** Whether two players play `chart`, one on each side. */
-export function isTwoPlayerChart(chart: Pick<PreparedPlaybackChartData, 'battleMode'>): boolean {
+export function isTwoPlayerChart(chart: Pick<SessionPlaybackChart, 'battleMode'>): boolean {
   return chart.battleMode === 'TWO-PLAYER' || chart.battleMode === 'COUPLE';
 }
 
@@ -42,7 +42,7 @@ export function isSideChannel(channel: string, side: 1 | 2): boolean {
  * The view of the prepared chart a side's judge reads: that side's notes, lanes and key bindings. The note objects are
  * the shared ones, so the judged marks reach the renderer.
  */
-export function selectPlaybackChartSide(chart: PreparedPlaybackChartData, side: 1 | 2): PreparedPlaybackChartData {
+export function selectPlaybackChartSide(chart: SessionPlaybackChart, side: 1 | 2): SessionPlaybackChart {
   const own = (channel: string): boolean => isSideChannel(channel, side);
   const inputTokenToChannels = new Map<string, string[]>();
   for (const [token, channels] of chart.inputTokenToChannels) {

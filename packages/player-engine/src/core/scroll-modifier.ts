@@ -245,7 +245,7 @@ export function measurePosition(base: ResolvedChart['beatResolver'], beat: numbe
 export function applyBranchScroll(
   active: ResolvedChart,
   prepared: Pick<
-    import('./bootstrap.ts').PreparedPlaybackChartData,
+    import('./chart-in-play.ts').SessionPlaybackChart,
     'scrollModifierApplied' | 'scrollModifierTimeline' | 'resolvedChart'
   >,
 ): ResolvedChart {
