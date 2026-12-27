@@ -6,10 +6,25 @@ import {
   SYNTHETIC_NUM_JUDGE_COMBO_2P,
   SYNTHETIC_NUM_JUDGE_COMBO_3P,
 } from '../runtime-ids.ts';
-import { beatorajaBPMAt, resolveBeatorajaPlayNumber, type BeatorajaPlayNumberInput } from './play-numbers.ts';
+import {
+  beatorajaBPMAt,
+  resolveBeatorajaPlayNumber,
+  type BeatorajaPlayClock,
+  type BeatorajaPlayNumberInput,
+} from './play-numbers.ts';
 
 function cover(overrides: Partial<LaneCoverState> = {}): LaneCoverState {
   return { side: '1P', sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0, ...overrides };
+}
+
+/** A play at chart second `currentSeconds` of a chart `totalSeconds` long, at tempo 1: the time played is chart time. */
+function clockAt(
+  currentSeconds: number,
+  totalSeconds: number,
+  overrides: Partial<BeatorajaPlayClock> = {},
+): BeatorajaPlayClock {
+  const time = { playedSeconds: currentSeconds, lengthSeconds: totalSeconds };
+  return { currentSeconds, totalSeconds, time, ...overrides };
 }
 
 function input(overrides: Partial<BeatorajaPlayNumberInput> = {}): BeatorajaPlayNumberInput {
@@ -218,7 +233,7 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     };
     const chart = { bpm: 120, minBPM: 120, maxBPM: 120, scrollRateAt };
     const at = (currentSeconds: number, overrides: Partial<BeatorajaPlayNumberInput> = {}) => {
-      const numbers = input({ chart, clock: { currentSeconds, totalSeconds: 60 }, ...overrides });
+      const numbers = input({ chart, clock: clockAt(currentSeconds, 60), ...overrides });
       const read = (id: number) => resolveBeatorajaPlayNumber(id, numbers);
       return [read(BEATORAJA_NUM.DURATION), read(BEATORAJA_NUM.DURATION_GREEN)];
     };
@@ -236,7 +251,7 @@ describe('resolveBeatorajaPlayNumber — white and green numbers', () => {
     expect(at(0, { clock: undefined })).toEqual([2000, 1200]);
 
     // The variants divide by the BPM and the hi-speed alone (`createDurationLanecoverProperty`).
-    const still = input({ chart, clock: { currentSeconds: 5, totalSeconds: 60 } });
+    const still = input({ chart, clock: clockAt(5, 60) });
     for (let id = BEATORAJA_NUM.DURATION_LANECOVER_ON; id <= BEATORAJA_NUM.MAXBPM_DURATION_GREEN_LANECOVER_OFF; id += 1)
       expect(resolveBeatorajaPlayNumber(id, still)).toBe(id % 2 === 0 ? 2000 : 1200);
   });
@@ -279,7 +294,7 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
 
   it('tracks the BPM at the playhead, a STOP holding the BPM before it', () => {
     const at = (currentSeconds: number): number | undefined =>
-      resolveBeatorajaPlayNumber(BEATORAJA_NUM.NOWBPM, input({ chart, clock: { currentSeconds, totalSeconds: 60 } }));
+      resolveBeatorajaPlayNumber(BEATORAJA_NUM.NOWBPM, input({ chart, clock: clockAt(currentSeconds, 60) }));
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.NOWBPM, input({ chart }))).toBe(120);
     expect(at(5)).toBe(120);
     expect(at(15)).toBe(240);
@@ -288,13 +303,13 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
   });
 
   it('holds the BPM at an LR2 negative-BPM reversal', () => {
-    const numbers = input({ chart, clock: { currentSeconds: 30, totalSeconds: 60, reversalSeconds: 12 } });
+    const numbers = input({ chart, clock: clockAt(30, 60, { reversalSeconds: 12 }) });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.NOWBPM, numbers)).toBe(240);
   });
 
   it('times the play, the time left and the song from the engine clock', () => {
     // The time left counts the 5 s a play goes on after its last note, and a second more: 190 + 5 - 125.5 + 1 = 70.5.
-    const numbers = input({ clock: { currentSeconds: 125.5, totalSeconds: 190 } });
+    const numbers = input({ clock: clockAt(125.5, 190) });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_MINUTE, numbers)).toBe(2);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_SECOND, numbers)).toBe(5);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_MINUTE, numbers)).toBe(1);
@@ -302,11 +317,22 @@ describe('resolveBeatorajaPlayNumber — BPMs and time', () => {
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, numbers)).toBe(3);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_SECOND, numbers)).toBe(10);
     // Past the end the time left stays at 0; before the first frame everything reads 0.
-    const overrun = input({ clock: { currentSeconds: 200, totalSeconds: 190 } });
+    const overrun = input({ clock: clockAt(200, 190) });
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, overrun)).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_SECOND, input())).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, input())).toBe(0);
     expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.LOADING_PROGRESS, input())).toBe(100);
+  });
+
+  it('counts the time played and left at the tempo of the play, and the song length as the chart has it', () => {
+    // 60 s into a 180 s chart at tempo 0.5: 120 s played, 240 + 5 + 1 s left.
+    const time = { playedSeconds: 120, lengthSeconds: 360 };
+    const numbers = input({ clock: { currentSeconds: 60, totalSeconds: 180, time } });
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_MINUTE, numbers)).toBe(2);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.PLAYTIME_SECOND, numbers)).toBe(0);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_MINUTE, numbers)).toBe(4);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.TIMELEFT_SECOND, numbers)).toBe(6);
+    expect(resolveBeatorajaPlayNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, numbers)).toBe(3);
   });
 
   it('shows the clock, the time running and the frame rate as given', () => {
@@ -497,7 +523,7 @@ describe('beatorajaBPMAt', () => {
 it('reports the calibration value and the BPM at the adjusted display time', () => {
   const numbers = input({
     judgeTimingMs: 100,
-    clock: { currentSeconds: 1.95, totalSeconds: 4 },
+    clock: clockAt(1.95, 4),
     chart: {
       bpm: 120,
       minBPM: 120,

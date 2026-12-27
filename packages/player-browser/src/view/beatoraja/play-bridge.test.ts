@@ -8,6 +8,7 @@ import { parseBMS } from '@be-music/chart-parser';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { manualPlay } from '@be-music/player-engine';
 import { EMPTY_PLAYER_TOTALS } from '@be-music/player-engine/records';
+import { chartToPlaySeconds, resolvePlayTime } from '@be-music/player-engine/replay';
 import type { PlayerUICommand } from '@be-music/player-engine/signals';
 import {
   createPlayState,
@@ -59,8 +60,11 @@ const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidde
 
 /** An engine frame as the tests write it: anything left out is 0. */
 interface TestEngineFrame {
+  /** The chart second the play starts at; 0 by default. */
   readonly startSeconds?: number;
   readonly currentSeconds?: number;
+  /** The tempo the play runs at; 1 by default. */
+  readonly tempo?: number;
   readonly currentBeat?: number;
   readonly totalSeconds?: number;
   readonly reversalSeconds?: number;
@@ -70,11 +74,15 @@ interface TestEngineFrame {
 }
 
 function engineOf(frame: TestEngineFrame): BeatorajaPlayEngineInput {
+  const currentSeconds = frame.currentSeconds ?? 0;
+  const totalSeconds = frame.totalSeconds ?? 100;
+  const played = { tempo: frame.tempo };
   return {
-    startSeconds: frame.startSeconds,
-    currentSeconds: frame.currentSeconds ?? 0,
+    runSeconds: chartToPlaySeconds(currentSeconds, played, frame.startSeconds),
+    currentSeconds,
     currentBeat: frame.currentBeat ?? 0,
-    totalSeconds: frame.totalSeconds ?? 100,
+    totalSeconds,
+    time: resolvePlayTime(currentSeconds, totalSeconds, played),
     hcnLanes: frame.hcnLanes,
     judgedNoteCount: frame.judgedNoteCount,
     ...(frame.reversalSeconds !== undefined ? { reversalSeconds: frame.reversalSeconds } : {}),
@@ -341,7 +349,7 @@ describe('BeatorajaPlayBridge — built-in timers', () => {
     expect(bridge.getTimerStart(TIMER_FADEOUT)).toBe(61_420);
   });
 
-  it('keeps PLAY elapsed time on the chart clock through tempo changes and seeks', () => {
+  it('runs PLAY for the time played up to the chart second of the engine, through seeks and pauses', () => {
     const { bridge, update, advance, frame } = createHarness();
     frame({ currentSeconds: -1 });
     expect(bridge.getTimerStart(TIMER_PLAY)).toBeUndefined();
@@ -352,6 +360,9 @@ describe('BeatorajaPlayBridge — built-in timers', () => {
     advance(1000);
     frame({ currentSeconds: 2.5 });
     expect(2000 - bridge.getTimerStart(TIMER_PLAY)!).toBe(2500);
+    // At tempo 0.5 the chart second takes twice as long to reach.
+    frame({ currentSeconds: 2.5, tempo: 0.5 });
+    expect(2000 - bridge.getTimerStart(TIMER_PLAY)!).toBe(5000);
     // A seek or pause is represented by the engine's chart clock too.
     advance(1000);
     frame({ currentSeconds: 1 });

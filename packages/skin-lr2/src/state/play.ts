@@ -1,5 +1,6 @@
 import { isSPToDPBattleMode } from '@be-music/player-engine/lanes';
 import type { ChartPlayVariant } from '@be-music/chart-model';
+import type { PlayTime } from '@be-music/player-engine/replay';
 import type { GaugeType, ScoreSummary } from '@be-music/player-engine/ruleset';
 import type {
   CourseView,
@@ -109,14 +110,12 @@ export interface LR2PlaySetup extends LR2SongSceneInput {
 
 /**
  * The running play as an LR2 skin reads it; a `PlayState` fits: the gauge (percent), the combo and max combo, the
- * course combo of a course stage, the chart's length, the player's hi-speed and lane covers, and the early and late
- * hits.
+ * course combo of a course stage, the player's hi-speed and lane covers, and the early and late hits.
  */
 export interface LR2PlayView {
   readonly gauge: PlayState['gauge'];
   readonly combo: PlayState['combo'];
   readonly maxCombo: PlayState['maxCombo'];
-  readonly totalSeconds: PlayState['totalSeconds'];
   readonly courseCombo?: { readonly combo: number; readonly maxCombo: number };
   readonly view: {
     readonly hiSpeed: { readonly player: number };
@@ -153,6 +152,11 @@ export interface LR2PlayFrame {
   readonly judgedPoor?: number;
   /** Chart time now, in seconds. */
   readonly seconds: number;
+  /**
+   * The time played and the chart's length (numbers 161-164, slider 6 and bar graph 1), in seconds of play: LR2 counts
+   * both on its own clock (OpenLR2 `GetTimeLapse(41)` and `song_runtime`), whatever speed the chart runs at.
+   */
+  readonly time: PlayTime;
   /** Whether the chart has loaded (op 81; op 80 before); loaded when absent. */
   readonly loaded?: boolean;
   /** How much of the chart has loaded, 0..1 (number 165, bar graph 2); all of it once `loaded` when absent. */
@@ -396,7 +400,7 @@ function laneSide(second: boolean, lift: boolean, setup: LR2PlaySetup): PlaySide
 }
 
 function elapsedRatio(frame: LR2PlayFrame): number {
-  return lr2Ratio(frame.seconds, frame.play.totalSeconds);
+  return lr2Ratio(frame.time.playedSeconds, frame.time.lengthSeconds);
 }
 
 function loadProgress(frame: LR2PlayFrame): number {
@@ -458,8 +462,8 @@ function playNumber(
   keyModeOp: number,
 ): number | undefined {
   const { player, second } = players;
-  const elapsed = Math.max(0, frame.seconds);
-  const remaining = Math.max(0, frame.play.totalSeconds - elapsed);
+  const elapsed = frame.time.playedSeconds;
+  const remaining = Math.max(0, frame.time.lengthSeconds - elapsed);
   switch (num) {
     case LR2_NUM.FPS:
       return frame.fps !== undefined ? Math.round(frame.fps) : undefined;

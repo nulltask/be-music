@@ -15,6 +15,7 @@ import {
   resolveReplayHiSpeed,
   resolveReplayView,
   resolveReplayOptionsAt,
+  type ReplayTempoChange,
   type ReplayViewCoalescer,
   type ReplayViewState,
 } from '@be-music/player-engine/replay';
@@ -34,7 +35,7 @@ import {
   type LaneCoverTransition,
   type ReplayViewCursor,
 } from '@be-music/player-scene-model';
-import { setVideoPlaybackTempo } from '../../runtime/play-tempo.ts';
+import { addTempoChange, setVideoPlaybackTempo } from '../../runtime/play-tempo.ts';
 import type { PlaySessionOptions } from './play-options.ts';
 import type { PlayTempoRange } from './tempo-range.ts';
 import { PIXELS_PER_BEAT } from '../../stage/design.ts';
@@ -53,7 +54,10 @@ export interface PlayViewSettingsContext extends PlayStateContext {
   currentBeat?(seconds: number): number;
   readonly disposed: boolean;
   tempo: number;
-  readonly playbackTempo?: number;
+  /** The changes a live play made to its tempo so far; a replay's are known from its start. */
+  tempoChanges: readonly ReplayTempoChange[];
+  /** Chart seconds per second of play: {@link tempo} times the speed the chart itself sets (`#OPTION`). */
+  readonly playbackTempo: number;
   readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }>;
   readonly laneX: Map<string, PlayfieldLaneRect>;
   readonly chartBPMRange: PlayTempoRange | undefined;
@@ -158,9 +162,10 @@ function reportLiftChanges(ctx: PlayViewSettingsContext, previous: readonly Lane
 export function followTempoChange(ctx: PlayViewSettingsContext, change: PlayerTempoChange): void {
   if (ctx.disposed) return;
   ctx.tempo = change.tempo;
+  if (ctx.options.replay === undefined) ctx.tempoChanges = addTempoChange(ctx.tempoChanges, change);
   setVideoPlaybackTempo(
     [...ctx.bgaVideos.values()].map((handle) => handle.video),
-    ctx.playbackTempo ?? change.tempo,
+    ctx.playbackTempo,
   );
   ctx.options.onTempoChange?.(change.tempo);
 }

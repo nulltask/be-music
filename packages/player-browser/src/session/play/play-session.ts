@@ -14,7 +14,12 @@ import { clampJudgeTimingMs, resolvePlayOptionValue } from '@be-music/player-sce
 
 import { compileChartGaugeOptions, mirrorBeatAtTempoReversal } from '@be-music/chart-model';
 import { nonstopBPMAt } from '@be-music/player-engine/course';
-import { DEFAULT_REPLAY_PLAYBACK_OPTIONS, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  DEFAULT_REPLAY_PLAYBACK_OPTIONS,
+  type BeMusicReplay,
+  type PlayedTempo,
+  type ReplayTempoChange,
+} from '@be-music/player-engine/replay';
 import { resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
 import { createHiSpeedState, createPlayState, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import type { BeMusicLongNote } from '@be-music/player-skin-sdk';
@@ -119,6 +124,10 @@ export class PlaySession extends PlaySessionState {
    * chart seconds per clock second.
    */
   tempo: number;
+  /** The tempo the play started at. */
+  private readonly initialTempo: number;
+  /** The tempo changes of the play: a replay's from its start, a live play's as they are made (`followTempoChange`). */
+  tempoChanges: readonly ReplayTempoChange[];
   /** The tempo a replay plays at and the changes it follows (`resolveReplayTempo`). */
   readonly replayTempo: ReplayTempo | undefined;
   /** The live tempo changes asked for ({@link setTempo}), pushed to the engine (held until its input bus is up). */
@@ -154,9 +163,10 @@ export class PlaySession extends PlaySessionState {
           })
         : undefined;
     this.tempo = this.replayTempo?.tempo ?? clampPlayTempo(options.tempo);
+    this.initialTempo = this.tempo;
+    this.tempoChanges = this.replayTempo?.changes ?? [];
     // Only in pitch mode (kept pitch stretched the samples to the tempo they loaded at), and not for a replay.
     this.liveTempo = new LiveTempo(
-      this.tempo,
       options.replay === undefined && supportsLiveTempoChange(options.tempoPitchMode ?? 'pitch'),
     );
     // The player's hi-speed, snapped to the 1/1000 grid the hotkey steps on, so a host-supplied `1.5000000000000002`
@@ -1105,7 +1115,16 @@ export class PlaySession extends PlaySessionState {
 
   /** The physical rate, including the chart's authored standard speed. */
   get playbackTempo(): number {
-    return this.tempo * (this.chartPlay?.program?.options.baseSpeed ?? 1);
+    return this.tempo * this.chartBaseSpeed;
+  }
+
+  /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
+  get playedTempo(): PlayedTempo {
+    return { tempo: this.initialTempo, changes: this.tempoChanges, baseSpeed: this.chartBaseSpeed };
+  }
+
+  private get chartBaseSpeed(): number {
+    return this.chartPlay?.program?.options.baseSpeed ?? 1;
   }
 
   /** The play tempo in force: the one the play started at, or the last change. */
