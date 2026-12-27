@@ -1,4 +1,4 @@
-import { resolveChart } from '@be-music/chart-model';
+import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveListedChart } from '@be-music/player-scene-model';
 
@@ -19,15 +19,19 @@ const bpmRangeByChart = new WeakMap<BeMusicJSON, ChartBPMRange>();
 export function resolveChartBPMRange(chart: BeMusicJSON): ChartBPMRange {
   const cached = bpmRangeByChart.get(chart);
   if (cached !== undefined) return cached;
-  const listed = resolveListedChart(chart);
-  const header = listed.metadata.bpm;
+  const range = readResolvedBPMRange(resolveChart(resolveListedChart(chart)));
+  bpmRangeByChart.set(chart, range);
+  return range;
+}
+
+/** {@link resolveChartBPMRange} of a chart already resolved. */
+export function readResolvedBPMRange(chart: ResolvedChart): ChartBPMRange {
+  const header = chart.source.metadata.bpm;
   let min = header > 0 ? header : Number.POSITIVE_INFINITY;
   let max = header > 0 ? header : 0;
-  for (const point of resolveChart(listed).timing.tempoPoints) {
+  for (const point of chart.timing.tempoPoints) {
     if (point.bpm < min) min = point.bpm;
     if (point.bpm > max) max = point.bpm;
   }
-  const range: ChartBPMRange = Number.isFinite(min) ? { min, max } : { min: 0, max: 0 };
-  bpmRangeByChart.set(chart, range);
-  return range;
+  return Number.isFinite(min) ? { min, max } : { min: 0, max: 0 };
 }

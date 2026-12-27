@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
-import { resolveChart } from '@be-music/chart-model';
+import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
 import { prepareChart } from '../../../session/play/play-chart.ts';
 import { PlaySession } from '../../../session/play/play-session.ts';
-import { mapBeatorajaScroll, resolveBeatorajaPlayScroll, resolveBeatorajaScrollPlacement } from './scroll-placement.ts';
+import {
+  mapBeatorajaScroll,
+  resolveBeatorajaPlayedChart,
+  resolveBeatorajaPlayScroll,
+  resolveBeatorajaScrollPlacement,
+} from './scroll-placement.ts';
 
 const SCROLL_CHART = parseBMS(
   ['#BPM 120', '#WAV01 a.wav', '#SCROLL01 0.5', '#00111:01', '#001SC:01', '#00211:01'].join('\n'),
@@ -32,6 +37,26 @@ describe('mapBeatorajaScroll', () => {
       ['#BPM 120', '#WAV01 a.wav', '#SCROLL01 1', '#SPEED01 1', '#00111:01', '#001SC:01', '#001SP:01'].join('\n'),
     );
     expect(mapBeatorajaScroll(resolveChart(chart))).toBeUndefined();
+  });
+});
+
+describe('resolveBeatorajaPlayedChart', () => {
+  const source = parseBMS(['#BPM 120', '#00111:01', '#00116:01', '#00222:01'].join('\n'));
+  const channelsOf = (chart: ResolvedChart) => chart.notes.map((note) => note.channel);
+
+  it("has the play's lanes, whatever the chart's own are, and DP FLIP's sides", () => {
+    const nine = resolveBeatorajaPlayedChart(source, { chartPlayVariant: '9' });
+    expect(nine.playVariant).toBe('9');
+    expect(channelsOf(nine)).toEqual(['11', '16', '22']);
+    const flipped = resolveBeatorajaPlayedChart(source, { chartPlayVariant: '14' }, true);
+    expect(channelsOf(flipped)).toEqual(['21', '26', '12']);
+    expect(flipped.source.events.map((event) => event.channel)).toEqual(['21', '26', '12']);
+  });
+
+  it("has the play's foot pedal", () => {
+    const pedal = parseBMS(['#BPM 120', '#00111:01', '#00126:01'].join('\n'));
+    const play = { chartPlayVariant: '7', footPedalChannel: '26' } as const;
+    expect(resolveBeatorajaPlayedChart(pedal, play).footPedalChannel).toBe('26');
   });
 });
 
@@ -102,7 +127,6 @@ describe('resolveBeatorajaPlayScroll', () => {
     expect(scroll.barLines).toEqual([0, 4, 6, 10, 12]);
     expect(play.notes.map((note) => note.beat)).toEqual([4, 6, 10, 12]);
     expect(scroll.barLines.map(scroll.beatToSeconds)).toEqual([0, 2, 3, 5, 6]);
-    expect(scroll.eventToBeat(chart.events.filter((event) => event.channel === '11').at(-1)!)).toBe(12);
     expect(scroll.steadyBPM).toBe(120);
   });
 

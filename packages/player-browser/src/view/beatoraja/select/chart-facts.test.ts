@@ -89,10 +89,47 @@ test('reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
   };
   const inBlock = read(`${header}\n#CONDITIONAL 2\n#DEFAULT\n${lines}\n#ENDCONDITIONAL`);
   expect(inBlock).toEqual(read(`${header}\n${lines}`));
-  expect(inBlock.noteBreakdown).toEqual({ normal: 6, ln: 1, scratch: 0, bss: 0 });
+  // Under CN the end counts too, as in beatoraja's `getTotalNotes`.
+  expect(inBlock.noteBreakdown).toEqual({ normal: 6, ln: 2, scratch: 0, bss: 0 });
   expect(inBlock.traits.stop).toBe(true);
   expect(inBlock).toMatchObject({ judgeRank: 0, total: 500, lnMode: 2 });
   expect(read(`${header}\n#CONDITIONAL 2\n#WHEN MISS>=1\n${lines}\n#ENDCONDITIONAL`)).toEqual(read(header));
+});
+
+test.each([
+  ['#LNOBJ', 'bms', '#BPM 120\n#LNOBJ ZZ\n#00111:01ZZ\n#00112:01'],
+  [
+    'bmson',
+    'bmson',
+    JSON.stringify({
+      version: '1.0.0',
+      info: { title: '', artist: '', genre: '', level: 1, init_bpm: 120, resolution: 240, mode_hint: 'beat-7k' },
+      sound_channels: [
+        {
+          name: 'a.wav',
+          notes: [
+            { x: 1, y: 0, l: 480, c: false },
+            { x: 2, y: 0, l: 0, c: false },
+          ],
+        },
+      ],
+    }),
+  ],
+] as const)('finds the long notes of a chart with %s', (_name, format, text) => {
+  const { traits, noteBreakdown } = selectChartFacts({
+    id: format,
+    sourceId: 'source',
+    sourceLabel: 'Source',
+    sourceKind: 'directory',
+    chartPath: `chart.${format}`,
+    directoryLabel: '',
+    fileLabel: `chart.${format}`,
+    title: 'Chart',
+    totalNotes: 2,
+    chart: parseChart(text, format),
+  });
+  expect(traits.longNote).toBe(true);
+  expect(noteBreakdown).toEqual({ normal: 1, ln: 1, scratch: 0, bss: 0 });
 });
 
 test('cuts the BPM range to whole BPM, and reads #DEFEXRANK over #RANK', () => {
