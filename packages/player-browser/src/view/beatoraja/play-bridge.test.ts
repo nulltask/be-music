@@ -2590,6 +2590,14 @@ describe('BeatorajaPlayBridge — what the host tells', () => {
     expect(online(update(bridge, { hostFacts: { ...hostFacts, ranking: { state: 'offline' } } }))).toEqual([50]);
   });
 
+  it('tells a chart with a text file from one without, whatever text its notes show', () => {
+    const { bridge } = createHarness({ chart: parseBMS('#BPM 120\n#TEXT01 hello\n#00111:01\n#00199:01') });
+    const text = (ctx: { readonly activeOps: ReadonlySet<number> }) => [174, 175].filter((op) => ctx.activeOps.has(op));
+    expect(text(update(bridge, {}))).toEqual([]);
+    expect(text(update(bridge, { hostFacts: { readme: true } }))).toEqual([175]);
+    expect(text(update(bridge, { hostFacts: { readme: false } }))).toEqual([174]);
+  });
+
   it('paces the difference to the best score by its course, or by a share of it', () => {
     const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
     const engine = engineOf({

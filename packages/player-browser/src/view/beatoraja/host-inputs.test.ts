@@ -16,8 +16,9 @@ describe('beatorajaHostInputs', () => {
     expect(beatorajaHostInputs(undefined, 'ME')).toEqual({ online: false, host: {} });
   });
 
-  test('passes the totals on', () => {
+  test('passes on the totals and whether the chart has a text file', () => {
     expect(beatorajaHostInputs({ playerTotals: EMPTY_PLAYER_TOTALS }).playerTotals).toBe(EMPTY_PLAYER_TOTALS);
+    expect([true, false].map((readme) => beatorajaHostInputs({ readme }).readme)).toEqual([true, false]);
   });
 });
 
