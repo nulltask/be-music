@@ -259,6 +259,32 @@
                 "survival": false,
                 "failedMidPlay": false
               }
+            },
+            "plugout": {
+              "total": 1,
+              "perfect": 0,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 1,
+              "emptyPoor": 0,
+              "exScore": 0,
+              "score": 0,
+              "combo": 0,
+              "maxCombo": 0,
+              "gauge": {
+                "current": 12,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 200,
+                "cleared": false,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
             }
           }
         },
@@ -432,6 +458,32 @@
                 "survival": false,
                 "failedMidPlay": false
               }
+            },
+            "plugout": {
+              "total": 1,
+              "perfect": 1,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0,
+              "exScore": 2,
+              "score": 100000,
+              "combo": 1,
+              "maxCombo": 1,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 200,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
             }
           }
         },
@@ -600,6 +652,32 @@
                 "clearThreshold": 80,
                 "initial": 22,
                 "effectiveTotal": 160.16,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 1,
+              "perfect": 1,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0,
+              "exScore": 2,
+              "score": 100000,
+              "combo": 1,
+              "maxCombo": 1,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 200,
                 "cleared": true,
                 "type": "NORMAL",
                 "survival": false,

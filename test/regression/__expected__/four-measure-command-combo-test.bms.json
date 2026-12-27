@@ -1070,6 +1070,32 @@
                 "survival": false,
                 "failedMidPlay": false
               }
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 0,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 86,
+              "emptyPoor": 0,
+              "exScore": 0,
+              "score": 0,
+              "combo": 0,
+              "maxCombo": 0,
+              "gauge": {
+                "current": 2,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 320,
+                "cleared": false,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
             }
           }
         },
@@ -1248,6 +1274,33 @@
                 "failedMidPlay": false
               },
               "minePoor": 2
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 86,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 2,
+              "emptyPoor": 1,
+              "exScore": 172,
+              "score": 100000,
+              "combo": 86,
+              "maxCombo": 86,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 320,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              },
+              "minePoor": 2
             }
           }
         },
@@ -1419,6 +1472,33 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 320,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              },
+              "minePoor": 2
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 29,
+              "fast": 19,
+              "slow": 17,
+              "great": 19,
+              "good": 17,
+              "bad": 9,
+              "poor": 14,
+              "emptyPoor": 1,
+              "exScore": 77,
+              "score": 49707,
+              "combo": 3,
+              "maxCombo": 6,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 320,
                 "cleared": true,
                 "type": "NORMAL",
@@ -1874,6 +1954,32 @@
                 "survival": false,
                 "failedMidPlay": false
               }
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 0,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 86,
+              "emptyPoor": 0,
+              "exScore": 0,
+              "score": 0,
+              "combo": 0,
+              "maxCombo": 0,
+              "gauge": {
+                "current": 2,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 320,
+                "cleared": false,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
             }
           }
         },
@@ -2052,6 +2158,33 @@
                 "failedMidPlay": false
               },
               "minePoor": 2
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 86,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 2,
+              "emptyPoor": 1,
+              "exScore": 172,
+              "score": 100000,
+              "combo": 86,
+              "maxCombo": 86,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
+                "effectiveTotal": 320,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              },
+              "minePoor": 2
             }
           }
         },
@@ -2223,6 +2356,33 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 320,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              },
+              "minePoor": 2
+            },
+            "plugout": {
+              "total": 86,
+              "perfect": 29,
+              "fast": 19,
+              "slow": 17,
+              "great": 19,
+              "good": 17,
+              "bad": 9,
+              "poor": 14,
+              "emptyPoor": 1,
+              "exScore": 77,
+              "score": 49707,
+              "combo": 3,
+              "maxCombo": 6,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 320,
                 "cleared": true,
                 "type": "NORMAL",

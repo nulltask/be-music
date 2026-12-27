@@ -27,7 +27,7 @@ import {
 
 /**
  * Regression corpus: every chart in `test/fixtures` is pushed through the whole pipeline — parse, `#RANDOM` resolution,
- * timing, sample triggers, the engine's prepared note list, the three ruleset simulators and the live engine's replays
+ * timing, sample triggers, the engine's prepared note list, the simulator under every ruleset and the live engine's replays
  * under fixed input streams, and stringify — and the observable output of each stage is pinned in
  * `__expected__/<chart>.json`.
  *

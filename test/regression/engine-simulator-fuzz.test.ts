@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { simulateReplay, type RulesetId } from '@be-music/player-engine/replay';
-import { resolveGaugeTypes, type GaugeType } from '@be-music/player-engine/ruleset';
+import { resolveGaugeTypes, RULESET_IDS, type GaugeType } from '@be-music/player-engine/ruleset';
 import {
   buildFuzzChart,
   buildFuzzInputs,
@@ -19,7 +19,6 @@ import { findEngineSimulatorMismatches } from './play-scenarios.ts';
  */
 
 const MODES: readonly FuzzMode[] = ['7', '14', '5', '9', '24'];
-const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx'];
 // Rare corners need far more cases than a test run can afford: raise the count locally, e.g.
 // `BE_MUSIC_FUZZ_SEEDS=1000 pnpm exec vp test run test/regression/engine-simulator-fuzz.test.ts`.
 const SEEDS_PER_MODE = Number(process.env.BE_MUSIC_FUZZ_SEEDS ?? 40);
@@ -45,7 +44,7 @@ describe('engine / simulator differential fuzz', () => {
       const probe = await replayFuzzCase(chart, [], { ruleset: 'lr2', gauge: 'GROOVE', autoScratch: false });
       const inputs = buildFuzzInputs(probe.replay.chart.notes, random);
       const replays = await Promise.all(
-        RULESETS.map(async (ruleset) => ({
+        RULESET_IDS.map(async (ruleset) => ({
           ruleset,
           gauge: fuzzGauge(gauge, ruleset),
           replay: await replayFuzzCase(chart, inputs, { ruleset, gauge: fuzzGauge(gauge, ruleset), autoScratch }),

@@ -1,6 +1,7 @@
 import { PLAY_MODE_LAYOUTS, type RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { manualPlay, type PlayerSummary } from '@be-music/player-engine';
+import { RULESET_IDS } from '@be-music/player-engine/ruleset';
 import type { PlayerGaugeSummary } from '@be-music/player-engine/signals';
 import type {
   BeMusicReplay,
@@ -15,9 +16,6 @@ import type {
  * Fixed input scenarios and the engine replay driver shared by the regression suites. Every stream is a pure
  * function of the engine's prepared note list, so each run replays exactly the same presses and releases.
  */
-
-/** The judge rulesets the engine runs under (and the simulators reproduce). */
-export const JUDGE_RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx'];
 
 /**
  * Playback speed of the corpus's pinned engine replays. A replay is judged on the judge core's fixed chart-time grid,
@@ -156,7 +154,7 @@ export async function replayEngineRulesets(
   options: Omit<EngineReplayOptions, 'judgeRuleset'>,
 ): Promise<Array<{ ruleset: RulesetId; replay: EngineReplay }>> {
   return Promise.all(
-    JUDGE_RULESETS.map(async (ruleset) => ({
+    RULESET_IDS.map(async (ruleset) => ({
       ruleset,
       replay: await replayEngine(json, { ...options, judgeRuleset: ruleset }),
     })),

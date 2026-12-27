@@ -14,8 +14,8 @@
   - every sample trigger
   - the replay chart facts
   - the note list the engine prepares for play
-  - the LR2 / beatoraja / DX Mode simulator results for three fixed input streams: `missed` (no input), `perfect` (every note on time), and `offset` (presses cycled across every judge window, with every 7th note skipped)
-  - next to them, under `engine`, the live engine's summary (plus its max combo) from replaying the same stream through `manualPlay` under those three judge rulesets (`plugout` is covered by `equivalence.test.ts` alone)
+  - the simulator's results under every judge ruleset for three fixed input streams: `missed` (no input), `perfect` (every note on time), and `offset` (presses cycled across every judge window, with every 7th note skipped)
+  - next to them, under `engine`, the live engine's summary (plus its max combo) from replaying the same stream through `manualPlay` under the same rulesets
 
 Times are integer microseconds and beats are rounded to 1e-6, so floating-point noise never shows up as a diff.
 
