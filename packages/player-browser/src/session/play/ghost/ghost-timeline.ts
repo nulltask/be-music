@@ -168,6 +168,26 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
 }
 
 /**
+ * `timeline` with every time `seconds` later: a replay that opened with another blank measure than the live play does
+ * (`ReplayChart.openingMeasureUs`) has its notes that much earlier or later.
+ */
+export function moveGhostTimeline(timeline: GhostTimeline, seconds: number): GhostTimeline {
+  if (seconds === 0) return timeline;
+  const move = <T extends { readonly seconds: number }>(step: T): T => ({ ...step, seconds: step.seconds + seconds });
+  return {
+    ...timeline,
+    notes: timeline.notes.map((note) => ({
+      ...move(note),
+      ...(note.endSeconds !== undefined ? { endSeconds: note.endSeconds + seconds } : {}),
+      ...(note.settledAtSeconds !== undefined ? { settledAtSeconds: note.settledAtSeconds + seconds } : {}),
+    })),
+    mines: timeline.mines.map(move),
+    judgments: timeline.judgments.map(move),
+    inputs: timeline.inputs.map(move),
+  };
+}
+
+/**
  * The index of the last of `steps` at or before chart second `seconds` (`-1` before the first). `steps` are in
  * non-decreasing time order.
  */

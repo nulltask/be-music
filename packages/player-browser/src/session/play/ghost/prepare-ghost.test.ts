@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { parseBMS } from '@be-music/chart-parser';
+import { applyOpeningMeasure, resolvePlayChart } from '@be-music/player-engine';
 import {
   BE_MUSIC_REPLAY_FORMAT,
   BE_MUSIC_REPLAY_VERSION,
@@ -125,6 +127,28 @@ describe('prepareGhost', () => {
     const ctx = context({ ghost: named, ghostMode: 'pacemaker' });
     await prepareGhost(ctx);
     expect(ctx.ghost?.scoreTarget?.({ perfect: 0, great: 0, good: 0, bad: 0, poor: 0 }).targetLabel).toBe('Rival One');
+  });
+
+  test.each([
+    ['both', 1_000_000, 'lr2', 1],
+    ['the live play alone', undefined, 'lr2', 2],
+    ['the recorded play alone', 1_000_000, 'OFF', 0],
+    ['neither', undefined, 'OFF', 1],
+  ] as const)('meets the live notes when %s opened with a blank measure', async (_who, leadUs, mode, seconds) => {
+    // BPM 240, so the measure lasts a second. The replay presses its note a second into its own time.
+    const recorded = replay();
+    recorded.chart.openingMeasureUs = leadUs;
+    const written = resolvePlayChart(parseBMS('#BPM 240\n#00011:01'));
+    const ctx: GhostPlayContext = {
+      ...context({ ghost: source(recorded), ghostMode: 'lane-overlay' }),
+      resolvedChart: applyOpeningMeasure(written, mode).chart,
+    };
+    await prepareGhost(ctx);
+    const ghost = ctx.ghost as LaneOverlayGhost;
+    ghost.update(seconds - 0.01, 100);
+    expect(ghost.overlay.pressedAt.size).toBe(0);
+    ghost.update(seconds, 200);
+    expect(ghost.overlay.pressedAt.get('11')).toBe(200);
   });
 
   test('goes on without a ghost when there is no replay, it does not fit, or the source fails', async () => {

@@ -9,7 +9,12 @@ function bms(lines: string[]) {
 
 /** A chart without notes on the given tempo points. */
 function tempoOnly(tempoPoints: TempoPoint[]): PlayTempoChart {
-  return { notes: [], timing: { tempoPoints, bpmAtBeat: () => tempoPoints[0]?.bpm ?? 130 } };
+  return {
+    notes: [],
+    source: { bms: {} },
+    beatResolver: { measureToBeat: (measure) => measure * 4 },
+    timing: { tempoPoints, bpmAtBeat: () => tempoPoints[0]?.bpm ?? 130 },
+  };
 }
 
 describe('resolvePlayTempoRange', () => {

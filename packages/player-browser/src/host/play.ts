@@ -836,6 +836,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       extraNoteScratch: playOptions.extraNoteScratch,
       gaugeAutoShift: playOptions.gaugeAutoShift,
       bmsonTotalMode: playOptions.bmsonTotalMode,
+      openingMeasure: playOptions.openingMeasure,
       bottomShiftableGauge: playOptions.bottomShiftableGauge,
       randomSeed1P: playOptions.randomSeed1P,
       randomSeed2P: playOptions.randomSeed2P,

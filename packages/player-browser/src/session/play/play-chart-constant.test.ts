@@ -30,7 +30,7 @@ const entry: LibraryChart = {
   chart: source,
 };
 function prepare(options: ConstructorParameters<typeof PlaySession>[0] = {}) {
-  const play = new PlaySession({ judgeRuleset: 'lr2', hsFix: 'CONSTANT', ...options });
+  const play = new PlaySession({ judgeRuleset: 'lr2', hsFix: 'CONSTANT', openingMeasure: 'OFF', ...options });
   play.chart = entry;
   prepareChart(play, entry);
   return play;

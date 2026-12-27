@@ -99,10 +99,7 @@ function resolveEngineJudgeOptions(ctx: PlayEngineContext): Partial<SharedEngine
         : ctx.options.battleMode,
     // A PRACTICE play loops its range in place until ESC (#949): the engine goes back to the start where the play would
     // end, and the scene takes it as a seek, keeping its samples, BGA and skin.
-    practice:
-      ctx.options.replay || ctx.options.practiceRange === undefined
-        ? undefined
-        : { ...ctx.options.practiceRange, loop: true },
+    practice: ctx.options.replay || ctx.practiceRange === undefined ? undefined : { ...ctx.practiceRange, loop: true },
     dBattleScratch: ctx.options.replay
       ? (ctx.options.replay.play.dBattleScratch ?? false)
       : ctx.options.fixedArrangement
