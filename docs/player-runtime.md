@@ -162,7 +162,7 @@ Every frame carries its seek `generation` (0 until the first seek) and the `cloc
 
 `PlayerOptions.onRulesetResolved` is called once before playback starts with a `PlayerRulesetInfo` (`id`, `rulesetId`, and the judge `windows` in µs at the start of the chart), so a host can show the windows the engine actually uses instead of re-deriving them.
 
-Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. NONSTOP sequence placement remains pending in #826.
+Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. A stitched NONSTOP chart carries the sequences of its stages too.
 
 The [terminal player notes](./player-tui.md) cover loading, Music Select, and TUI rendering.
 
@@ -186,7 +186,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 If TUI is disabled, the mode start message, lane assignment, judgment log, and final result are output as text.
 `renderSummary()` formats the result in the following order: `TOTAL / GAUGE / PGREAT / GREAT / GOOD / BAD / POOR / EMPTY / FAST / SLOW / EX-SCORE / SCORE`.
-`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the `lr2` ruleset, the only one that defines a money score.
+`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the rulesets with a score of their own: `lr2` (out of 200000) and `plugout` (out of 100000).
 
 ## `PlayerSummary`
 

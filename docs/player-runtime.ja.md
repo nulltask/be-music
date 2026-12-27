@@ -161,7 +161,7 @@ UI コマンドキューはロングノートの開始・終了も伝えます�
 
 `PlayerOptions.onRulesetResolved` は再生開始前に 1 回だけ `PlayerRulesetInfo`（`id`、`rulesetId`、譜面開始時点の判定窓 `windows`（µs））を渡して呼ばれます。ホストは判定窓を自前で導出し直さずに、エンジンが実際に使う値を表示できます。
 
-条件付き bmson BGA の状態は `PlayerUIFramePayload.bmsonBGA` に、アクティブな画像ファイル名・レイヤー／POOR 面・起動時刻・元フレームの開始時刻として載せる。engine は [ADR 0022](./adr/0022-bmson-bga-events.ja.md) に従い、実際の判定からこの状態を作る。Terminal worker は `BgaANSIRenderer.getANSILines` / `getKittyImage` の任意の第 3 引数に渡し、既存の合成処理で元画像の alpha と動画時刻を保つ。Browser の Native／Canvas／LR2／beatoraja も BGA スタックで同じ状態を使い、すべての候補を事前に読み込んで、base／layer／POOR の動画ハンドルを独立させる。シーケンスの NONSTOP 配置は #826 の残作業とする。
+条件付き bmson BGA の状態は `PlayerUIFramePayload.bmsonBGA` に、アクティブな画像ファイル名・レイヤー／POOR 面・起動時刻・元フレームの開始時刻として載せる。engine は [ADR 0022](./adr/0022-bmson-bga-events.ja.md) に従い、実際の判定からこの状態を作る。Terminal worker は `BgaANSIRenderer.getANSILines` / `getKittyImage` の任意の第 3 引数に渡し、既存の合成処理で元画像の alpha と動画時刻を保つ。Browser の Native／Canvas／LR2／beatoraja も BGA スタックで同じ状態を使い、すべての候補を事前に読み込んで、base／layer／POOR の動画ハンドルを独立させる。つないだ NONSTOP の譜面も、各ステージのシーケンスを持つ。
 
 端末固有の表示は [端末プレイヤーの仕様](./player-tui.ja.md) を参照してください。
 
@@ -185,7 +185,7 @@ channel 08 経由で負の `#BPMxx` を参照すると（先に整数へ切り�
 
 TUI が無効な場合は、モード開始メッセージ、レーン割り当て、判定ログ、最終 result をテキストで出力します。
 `renderSummary()` は `TOTAL / GAUGE / PGREAT / GREAT / GOOD / BAD / POOR / EMPTY / FAST / SLOW / EX-SCORE / SCORE` の順で結果を整形します。
-`EMPTY` は空 POOR の数です。`SCORE` 行は、マネースコアを定義している唯一のルールセットである `lr2` のときだけ出力します。
+`EMPTY` は空 POOR の数です。`SCORE` 行は、独自のスコアを持つルールセットのときだけ出力します（`lr2` は 200000 点満点、`plugout` は 100000 点満点）。
 
 ## `PlayerSummary`
 

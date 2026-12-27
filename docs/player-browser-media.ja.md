@@ -103,7 +103,7 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 
 リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Scoreboard 仕様](./scoreboard.ja.md)
 
-デプロイ先の Worker は `/api/*` と `/scoreboard/*` を Service Binding 経由で Scoreboard の Worker に転送します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
+デプロイ先の Worker は `/api/*` を Service Binding 経由で Scoreboard の Worker に転送します。プレイヤーの設定とライブラリの設定だけは、自分で応答します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 
 ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
 

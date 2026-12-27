@@ -46,8 +46,8 @@ list (`LibraryEntry`). A `Library` is the charts plus the course folders; the br
   and beatoraja screens keep their own folders. Library is every chart except the ones only tried (a Registry
   release opened by its own link); Favorites lists the charts marked and every chart of the music marked
   (`chartMusicKey`: the catalog's track, else the chart's directory, never its title); Recent lists the charts played or
-  opened lately; Level groups the library by `#PLAYLEVEL` as written (`levelFolders`) and Records by best clear lamp
-  (`recordFolders`). Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player
+  opened lately, the charts added lately and the courses played lately; Level groups the library by `#PLAYLEVEL` as
+  written (`levelFolders`) and Records by best clear lamp (`recordFolders`), then by package. Records includes recent trials with a lamp. NO PLAY covers the library alone. Challenges lists the host's Overtaken folder, where a rival passed the player
   (`LibraryCategorySources.overtaken`), then Almost there. That one lists the library's charts whose best is just short of a goal, the
   nearest first whatever the sort (`nearGoalFolder`): the next DJ rank, within 1% of the highest EX score, or else a
   FULL COMBO, on a cleared chart with at most 3 BP. Each chart's bar says which goal and what is missing
@@ -166,7 +166,8 @@ shortest step around the list, keeping the key's direction on lists of two or th
 
 `captureBrowse` turns a browse state into plain data (`BrowseSnapshot`) to keep across the scenes a play goes through
 and across library rebuilds: the folders by label, the cursor at every depth, the focused bar's key, the search, the
-list options and the favourites. `restoreBrowse` takes it back over the library as it is then:
+list options, the open folder's filter and the favourites, and on the built-in screen the positions and sorts kept for
+other key filters and folders. `restoreBrowse` takes it back over the library as it is then:
 
 1. the search, list options and favourites as saved;
 2. the folder path walked by label as far as it matches, each parent cursor put on the bar of the folder opened from it;
@@ -192,7 +193,7 @@ family's select screen follows the model now.
 | ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | Folder bars under a key-mode filter  | All listed                                                            | Regrouped from the filtered charts; empty ones vanish                    | All listed (LR2)                                                                          |
 | A chart's key mode                   | bmson `mode_hint`, else the play variant, 24-key folded onto 7 / 14   | The play variant, 24-key modes apart                                     | bmson `mode_hint`, else the play variant, 24-key modes apart (LR2 has no 24-key mode)     |
-| Key-mode filter values               | All, 5, 7, 10, 14, 9 keys                                             | Adds 24 keys and 24 keys double                                          | Both (`KEYS_24`, `KEYS_48`)                                                               |
+| Key-mode filter values               | All, 5, 7, 10, 14, 9 keys                                             | Adds 24 keys and 24 keys double                                          | Both (`KEYS_24`, `KEYS_48`) and the generic bmson key counts                              |
 | Difficulty filter                    | Yes                                                                   | None                                                                     | Yes (LR2)                                                                                 |
 | Fields the search matches            | Title, subtitle, artist, genre, file label; folder label; course name | Title, subtitle, artist, genre                                           | The built-in / LR2 set                                                                    |
 | Search inside a course folder        | Filters the courses by name                                           | Not filtered                                                             | Filters (LR2)                                                                             |
@@ -213,8 +214,8 @@ family's select screen follows the model now.
 | Restore when a folder is gone        | Nothing restored                                                      | Root, at the cursor saved there                                          | As far as the path matches, at the cursor saved there; `restoredDepth` says how far       |
 | A new library with one chart folder  | Opens it                                                              | Root                                                                     | Left to the session                                                                       |
 
-beatoraja's LN mode override (the LNMODE button) is not part of browsing; nothing plays it yet, so it is not in the
-models: the beatoraja select view keeps it.
+beatoraja's LN mode override (the LNMODE button) is not part of browsing: it is the play option `longNoteMode`
+(`LN` / `CN` / `HCN`), which a play applies to a chart that leaves its long-note mode undefined.
 
 A select session of the web runtime makes the choices the model leaves to it with its family's select policy
 (`session/select/select-policy.ts` in `@be-music/player-browser`). On the built-in and LR2 screens a back-out at the root
@@ -343,7 +344,7 @@ belongs to (`course`, a course view). A course run's scroll modifier is that of 
 
 - `playResultFromPlayState` reads a play's result off its final play state.
 - `playResultFromCourseRun` reads a course run (`ReplayCourseResult`) as one play: the summed score, LR2's money score
-  over the course's notes under LR2, the course under its first stage's chart, the stages reached, the trophy and the
+  over the course's notes under LR2 (plugout's own score under plugout), the course under its first stage's chart, the stages reached, the trophy and the
   run's BP (`courseRun`). Its graphs are the history it is given: the last stage's, as LR2 draws a course result, or every
   stage's joined (`joinCourseStageHistories`), as beatoraja draws one; `courseRun.stageHistories` keeps every stage's.
 - `resolveResultPresentation` says how a run is shown, as LR2 does: a course run on the course-result skin with the
