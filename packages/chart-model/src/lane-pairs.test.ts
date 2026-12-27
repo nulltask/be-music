@@ -38,6 +38,17 @@ describe('5x / 6x objects', () => {
     ]);
   });
 
+  test('keep the ordinary object before them from an end object after them', () => {
+    for (const end of ['lnobj@4', 'end@4']) {
+      expect(pair(['note@1', 'in-turn@2', 'in-turn@3', end])).toEqual({
+        ...NONE,
+        pairs: ['in-turn@2 in-turn@3'],
+        strayEnds: [end],
+      });
+      expect(pair(['note@1', 'in-turn@2', 'in-turn@3', end], { inTurn: false })).toEqual({ ...NONE, strayEnds: [end] });
+    }
+  });
+
   test('are not paired under #LNTYPE 2, and still keep the objects at their place out', () => {
     expect(pair(['note@1', 'in-turn@2', 'note@2', 'lnobj@3'], { inTurn: false })).toEqual({
       ...NONE,
@@ -56,6 +67,24 @@ describe('end objects', () => {
 
   test('without a note to end are left over', () => {
     expect(pair(['lnobj@1', 'note@2', 'end@3', 'end@4']).strayEnds).toEqual(['lnobj@1', 'end@4']);
+  });
+
+  test('#LNOBJ without a note to end is one the next #LNOBJ ends, as in LR2', () => {
+    expect(pair(['lnobj@1', 'lnobj@2', 'lnobj@3', 'note@4', 'lnobj@5'])).toEqual({
+      ...NONE,
+      pairs: ['lnobj@1 lnobj@2', 'note@4 lnobj@5'],
+      strayEnds: ['lnobj@1', 'lnobj@3'],
+    });
+    expect(pair(['note@1', 'lnobj@2', 'lnobj@3', 'lnobj@4'])).toEqual({
+      ...NONE,
+      pairs: ['note@1 lnobj@2', 'lnobj@3 lnobj@4'],
+      strayEnds: ['lnobj@3'],
+    });
+    expect(pair(['lnobj@1', 'in-turn@2', 'in-turn@3', 'lnobj@4']).pairs).toEqual(['in-turn@2 in-turn@3']);
+  });
+
+  test('#LNOBJ without a note to end is none that another end object ends', () => {
+    expect(pair(['lnobj@1', 'end@2', 'lnobj@3'])).toEqual({ ...NONE, strayEnds: ['lnobj@1', 'end@2', 'lnobj@3'] });
   });
 
   test('only #LNOBJ ends the note of a 5x object, as the next object of the lane', () => {

@@ -74,6 +74,28 @@ describe('a 5x start that an #LNOBJ object ends', () => {
   });
 });
 
+describe('an #LNOBJ object with no note to end', () => {
+  test('is an ordinary note that the next one ends, and only the start sounds', () => {
+    const lines = ['#LNOBJ ZZ', '#WAVZZ zz.wav', '#00111:AA00ZZ00', '#00211:ZZ00ZZ00', '#00311:ZZ00BB00'];
+    expect(notes(...lines)).toEqual([
+      ['AA', 4, 6],
+      ['ZZ', 8, 10],
+      ['ZZ', 12, undefined],
+      ['BB', 14, undefined],
+    ]);
+    expect(sounds(...lines)).toEqual(['AA@4', 'BB@14', 'ZZ@12', 'ZZ@8']);
+  });
+
+  test('after a 5x note leaves the note before that one a tap', () => {
+    const lines = ['#LNTYPE 1', '#LNOBJ ZZ', '#00111:AA', '#00251:BB00BB00', '#00311:ZZ'];
+    expect(notes(...lines)).toEqual([
+      ['AA', 4, undefined],
+      ['BB', 8, 10],
+      ['ZZ', 12, undefined],
+    ]);
+  });
+});
+
 describe('sample triggers of replaced objects', () => {
   test('a lane object a later line replaces does not sound', () => {
     expect(notes('#00111:AA', '#00111:BB')).toEqual([['BB', 4, undefined]]);
