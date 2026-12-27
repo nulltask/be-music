@@ -50,6 +50,7 @@ const runtimeNeutralSources = [
   'packages/shared-utils/src/hash.ts',
   'packages/shared-utils/src/md5.ts',
   'packages/shared-utils/src/async.ts',
+  'packages/shared-utils/src/every-field.ts',
   'packages/shared-utils/src/png.ts',
   'packages/shared-utils/src/zip.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',

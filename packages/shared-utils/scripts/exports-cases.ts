@@ -45,6 +45,11 @@ const workerAbortController = new AbortController();
 const BENCH_SAMPLE_CHANNEL = Float32Array.from({ length: 4410 }, (_, index) => Math.sin(index / 10));
 
 export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
+  define('shared-utils.withoutUndefined', {
+    run: () => {
+      utilsAPI.withoutUndefined({ mode: 'manual', gauge: 'GROOVE', tempo: undefined, course: undefined });
+    },
+  });
   define('shared-utils.transformStereoPCM', {
     run: () => {
       utilsAPI.transformStereoPCM(BENCH_AUDIO_PCM, BENCH_AUDIO_PCM, 44100, 48000, {
