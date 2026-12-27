@@ -143,7 +143,8 @@ also stand inside an `op` list.
   it in `skin_config.number[name]`.
 - **`include`**: `{ "include": "parts/play.json" }` stands for the entries of that file in a list, or for the object or
   list it replaces. The path is relative to the file that names it. A missing file stands for nothing, and an included
-  file may include others. The JSON is read again when the path goes through a `filepath` the player picks.
+  file may include others. The JSON is read again when the path goes through a `filepath` the player picks. As in
+  beatoraja, `category`, `number`, `bpmgraph`, `hiddenCover`, `liftCover` and `pmchara` take none.
 - **`clip_x`, `clip_y`, `clip_w`, `clip_h`** of a keyframe cut the destination, with y up, and move between keyframes like
   the other fields. The clip also limits where a button can be clicked; in beatoraja the whole rect stays clickable.
 - **`offsetcenter`** 1-9, placed as on a numeric keypad, is the point that stays put when an offset changes the size. 0 is
@@ -281,9 +282,11 @@ An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in
 - **Result** adds the record before the play and the difference from it (173, 175, 176, 178, 371), the average duration
   (372 / 373) and the mean and deviation of the timings (374-377).
 - **Select** reads the focused bar: a chart's own numbers and its best record, a folder's charts and lamps (300,
-  320-330), and the player's options on any bar. A bar never played reads 0 on the score numbers. The level bars (103,
+  320-330), and the player's options on any bar. A bar never played reads 0 on the score (100, 72), the judgment counts, the
+  best-score numbers (150, 152, 154, 170, 172, 183 / 184) and the play time (161 / 162), and hides the EX score, its
+  rates, the max combo and the BP. The level bars (103,
   105-109) are full at level 10 in every key mode, as beatoraja's `getLevelRate` has it.
-- **Decide** reads the chart, the options and the loading progress (165), and 0 on the score numbers. A course stage also
+- **Decide** reads the chart, the options and the loading progress (165), and the score numbers as for a bar never played. A course stage also
   lights the course's op (290) and the stage's (280-283, and 289 for the last one), and texts 150-159 name the stages.
   The title texts (10, 12) are then the course's name, while the subtitle, the genre and the artist (11, 13-16) stay the
   stage's, as beatoraja's `MusicDecide` shows them. An LR2 skin shows the course's name alone.
@@ -296,11 +299,12 @@ BPM.
 
 A change of the play returns the timers it starts and stops (`BeatorajaTimerChanges`): `start` restarts each timer
 now, `startOnce` starts each unless it already started during the play (the failure, each side's end of notes, the full
-combo, the full gauge), and `stop` turns each off so what is gated on it hides. The caller stamps them on its own clock
+combo), and `stop` turns each off so what is gated on it hides. The full gauge (44) starts each time the gauge fills up
+and stops when it drops. The caller stamps them on its own clock
 and keeps the once-only set; the beatoraja play view's bridge (`BeatorajaPlayBridge`) does this.
 
-- A long note's hold timer (70-79, 80-89) runs from its head to its end, whatever the key does in between, and an HCN's
-  while it gains (`JudgeManager`).
+- A long note's hold timer (70-79, 80-89) runs from its head until the note is over, through a release within the
+  ruleset's margin, and an HCN's while it gains (`JudgeManager`).
 - The rhythm timer (140) counts from the last bar line, 1000 ms to a beat, and goes on through a STOP
   (`advanceBeatorajaRhythm`, beatoraja's `RhythmTimerProcessor`).
 
@@ -412,7 +416,8 @@ until its part is judged. A seek clears them.
 
 ### Judgment image on the judge plate
 
-A `judge[]` entry has an image per judgment, in the order PERFECT, GREAT, GOOD, BAD, POOR, MISS. Each plate draws the one
+A `judge[]` entry has an image per judgment, in the order PERFECT, GREAT, GOOD, BAD, POOR, MISS. A
+seventh one, in `images` or `numbers`, stands in for PERFECT's while the gauge is full. Each plate draws the one
 of its own latest judgment [V]
 ([`SkinJudge`](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/SkinJudge.java#L98-L113)):
 
@@ -473,7 +478,8 @@ of its own latest judgment [V]
   compares a first play with an empty `ScoreData`, whose EX score and max combo are 0 and whose `minbp` is
   `Integer.MAX_VALUE`: a first play lights 332 always, 330, 331 and 335 (1330, 1331 and 1335 for a score or a max combo
   of 0), and 327, the rank of a record of 0. What a record leaves out, as one that keeps a lamp alone does, compares the
-  same way. A chart without notes lights no rank and neither 335 nor 1335.
+  same way. A chart without notes rates the run 100 % and the record 0 %: it lights 335 and 327, and no rank of
+  the run's own.
 - On a play and a result, 72 is the highest EX score (the notes × 2) and 155 / 156 the rate over every note, as 115 / 116.
   154 is the EX score left to the next rank on 27ths, or to the highest EX score from AAA on
   (`beatorajaNextRankDistance`), as `ScoreDataProperty.getNextRank`: the rate over every note picks the rank, and the
@@ -504,6 +510,7 @@ of its own latest judgment [V]
 - A play with LR2 SILENT [automatic judge timing](./play-options.md#judge-timing-and-automatic-adjustment) draws no
   `judge[]` display, judgment words or combo digits, as the built-in and LR2 play screens draw none
   (`resolveBeatorajaJudgeDisplayOps`). beatoraja has no SILENT; LR2 hides NOWJUDGE / NOWCOMBO there (#917).
+  The player's `judgeDisplay: 'OFF'` and a chart's `#OPTION 774:CRAZY_HIDJUDGE` hide it the same way.
 - Blend code 2 adds, and so does 3: beatoraja sets a subtraction for it but restores the addition before it draws
   (`Skin.java` `preDraw` [V]). Codes 4 and 9 blend with beatoraja's factors (`Skin.java` L663-L664 [V]): code 4 multiplies
   the destination by the source colour and code 9 writes `src × (1 − dst)`, which is not an absolute difference (0.25 at
@@ -632,14 +639,14 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
   BPM line and a stop line run from the start of the play (before it, of the scene), moved by the judge timing. Such a
   line shows while its beat is in the lane as LIFT leaves it, and LIFT moves the line itself only by `offset` 3.
 - **BGA**: a `bga` destination without a `stretch` takes the player's BGA size. EXTEND fits the picture inside and keeps
-  its aspect ratio, as beatoraja's default does, and NORMAL draws it at its own size. What it leaves of the destination shows
+  its aspect ratio, as beatoraja's default does, and NORMAL does the same but never enlarges it. What it leaves of the destination shows
   the skin. A chart with `#BGAOVERFLOW` keeps the whole destination.
 - **Gauge**: the cells keep their number when the gauge changes during a play. A play whose mode an option changed (7 TO 9,
   BATTLE) deals them again so that a cell ends on every border of that mode (`resolveBeatorajaGaugeParts`): 50 cells become
   96 on 7 TO 9 with beatoraja's rules.
 - **Graphs**: the BPM, note, judge, gauge and timing graphs are laid out in beatoraja's own pixels and stretched over the
-  destination. They run over whole seconds to the end of the chart, the note graph a second longer than the judge graphs,
-  and the BPM graph plots the BPM times `#SCROLL`, a stop at 0.
+  destination. The note and judge graphs run over whole seconds to the end of the chart, the note graph a second longer.
+  The BPM graph ends a second after the chart and plots the BPM times `#SCROLL`, a stop at 0.
 - **Movies**: a `source[]` that is a video plays in a loop from the start of the screen, without sound, and an image cut
   from it shows the whole picture. What the browser cannot play is converted first, as a BGA is.
 - **Song list**: `songlist` as `BarRenderer` draws it. Each slot's bar takes the image of its `imageset` for what it holds (a

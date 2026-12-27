@@ -149,8 +149,8 @@ parser が IR へ保持するだけで、player が実行時に参照しない�
 ### 一部対応・未対応コマンド
 
 - **`#OPTION`, `#CHANGEOPTIONxx`** 一部対応です。すべての宣言を順序どおり保持します。初期の `charatbeatHDX:LONGMODE` は CN / HCN を選び（[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md)）、HI-SPEED（[ADR 0026](./adr/0026-chart-authored-display-options.ja.md)）と HIDDEN・CHANGE-HS・CRAZY のサイズ / 揺れ（[ADR 0032](./adr/0032-chart-authored-visual-families.ja.md)）、M-SUDDEN・その他の表示系 CRAZY・旧 `HID-*`・`CRA-*` 別名（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）は実行します。初期の RANDOM と判定系 CRAZY も実行します（[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)）。NOTES の DOUBLE・COPY・DBLCOPY も実行し、COPY はコースの外で 5 / 7 KEY の譜面を 10 / 14 KEY として遊ばせます（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。初期の GAMELEVEL・EXTRA はゲージを選びます（[ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md)）。その他のオプション系列は診断のみです（[対応範囲](./research/chart-authored-options.ja.md#対応範囲決定)）。
-- **`#BACKBMP`** core/terminal runtime には専用挙動がありません。browser LR2 special graphic はこの値を利用できます。
-- **`#MAKER`** metadata-only / unsupported です。
+- **`#BACKBMP`** core/terminal runtime には専用挙動がありません。ブラウザーでは LR2 と beatoraja のスキンが描画できます。
+- **`#MAKER`** メタデータとしてだけ使います。`#SUBARTIST` がない譜面で、サブアーティストとして表示します。
 - **`#VIDEOFILE`, `#MIDIFILE`** LR2・beatoraja と同じく未実装です。保持のみで再生しません。動画 BGA は `#BMPxx` で参照した動画ファイルを使います。後続対応：[#841](https://github.com/nulltask/be-music/issues/841)、[#842](https://github.com/nulltask/be-music/issues/842)。[歴史的なコマンド](./research/historical-bms-commands.ja.md#midifile-と-videofile836)を参照してください。
 - **`#VIDEOf/s`, `#VIDEODLY`** `metadata.extras` に保持し、実行しません。`#VIDEOFILE` を補うだけの命令です（[#842](https://github.com/nulltask/be-music/issues/842)）。
 - **`#CHARFILE`** `pmchara[]` のキャラクターを持つ beatoraja のプレイスキンが、譜面の POMYU キャラクター（`.chp`）を 2P 側に描きます。ほかのスキンでは無視します。このコマンドを読むリファレンスはないため、Be-Music の方針です（[#848](https://github.com/nulltask/be-music/issues/848)）。[歴史的なコマンド](./research/historical-bms-commands.ja.md#後続対応)を参照してください。
