@@ -84,6 +84,7 @@ export interface PlayMediaContext {
     | Pick<PreparedPlaybackChartData, 'resolvedChart' | 'practicePlayStartSeconds' | 'totalSeconds'>
     | undefined;
   readonly disposed: boolean;
+  readonly paused: boolean;
   readonly tempo: number;
   readonly playbackTempo?: number;
   audioContext: AudioContext | undefined;
@@ -171,15 +172,15 @@ export function openPlayAudio(ctx: PlayMediaContext): boolean {
     initialCompressorParams: ctx.audioCompressorParams,
   };
   const audio = ctx.options.audio;
-  const outputBuffer = ctx.options.audioOutputBuffer;
+  const graphOptions = { outputBuffer: ctx.options.audioOutputBuffer, isPaused: () => ctx.paused };
   if (audio !== undefined) {
-    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx, outputBuffer });
+    const handle = audio.openPlayGraph(chart, initialMode, busOptions, { owner: ctx, ...graphOptions });
     ctx.playAudio = handle;
     ctx.audioContext = handle.audioContext;
     ctx.audioBus = handle.audioBus;
     ctx.audioAnalyzer = handle.analyzer;
   } else {
-    const graph = createPlayAudioGraph(chart, initialMode, busOptions, { outputBuffer });
+    const graph = createPlayAudioGraph(chart, initialMode, busOptions, graphOptions);
     ctx.audioContext = graph.audioContext;
     ctx.audioBus = graph.audioBus;
     // Audio-reactive skins read the post-mix signal from the bus's analysis tap.

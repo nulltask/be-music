@@ -29,12 +29,48 @@ export function audioOutputBufferLatencyHint(
 export interface PlayAudioGraphOptions {
   /** The context's buffer ({@link AudioOutputBuffer}); `'standard'` when omitted. */
   readonly outputBuffer?: AudioOutputBuffer;
+  /** Whether the play is paused: a context the browser has not started yet then waits for the play to go on. */
+  readonly isPaused?: () => boolean;
 }
 
 /** A play's audio graph: its own AudioContext and the bus every chart sample plays through. */
 export interface PlayAudioGraph {
   audioContext: AudioContext;
   audioBus: AudioBusHandle;
+}
+
+/**
+ * What a visitor does that lets a browser start audio: a key, the end of a touch or a click. A finger's `pointerdown`
+ * does not count, a mouse's does.
+ */
+const ACTIVATION_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
+
+/**
+ * Starts a play's context, now or at the visitor's next activation. A play follows its context's clock, so one the
+ * browser refuses to start would stay at its first second. Safari refuses while the finger that opened the play is
+ * still down, and some seconds after the last touch, as when a replay is prepared at the end of a play.
+ */
+export function startContextOnActivation(context: AudioContext, isPaused: () => boolean = () => false): void {
+  const resume = (): void => {
+    void context.resume().catch(() => undefined);
+  };
+  resume();
+  if (context.state === 'running' || typeof window === 'undefined') return;
+  const listening = new AbortController();
+  const onActivation = (): void => {
+    if (context.state === 'closed') listening.abort();
+    else if (!isPaused()) resume();
+  };
+  for (const type of ACTIVATION_EVENTS) {
+    window.addEventListener(type, onActivation, { capture: true, passive: true, signal: listening.signal });
+  }
+  context.addEventListener(
+    'statechange',
+    () => {
+      if (context.state === 'running' || context.state === 'closed') listening.abort();
+    },
+    { signal: listening.signal },
+  );
 }
 
 /**
@@ -51,9 +87,9 @@ export function createPlayAudioGraph(
   // output buffer asks for the lowest the browser offers.
   const latencyHint = audioOutputBufferLatencyHint(graphOptions.outputBuffer);
   const audioContext = new AudioContext({ latencyHint });
-  // Most browsers start a context suspended, and its first `node.start()` then waits while the graph ramps up. We are
-  // inside the gesture chain that started the play, so resuming now pre-warms it; a refusal is harmless.
-  void audioContext.resume().catch(() => undefined);
+  // Most browsers start a context suspended, and its first `node.start()` then waits while the graph ramps up. Inside
+  // the gesture that started the play, resuming now pre-warms it.
+  startContextOnActivation(audioContext, graphOptions.isPaused);
   log.info('AudioContext ready', {
     latencyHint,
     sampleRate: audioContext.sampleRate,
