@@ -59,11 +59,13 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('skin-lr2.decodeDDSImageData', {
+    revision: 2,
     run: () => {
       lr2SkinAPI.decodeDDSImageData(BENCH_DDS);
     },
   });
   define('skin-lr2.decodeTGA', {
+    revision: 2,
     run: () => {
       lr2SkinAPI.decodeTGA(BENCH_TGA);
     },
@@ -205,6 +207,7 @@ export function registerLR2SkinExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('skin-lr2.readDxaArchive', {
+    revision: 2,
     run: () => {
       if (lr2SkinAPI.readDxaArchive(BENCH_DXA)?.files[0]?.data.length !== BENCH_DXA_FILE_SIZE) {
         throw new Error('The benchmark DXA did not unpack.');
