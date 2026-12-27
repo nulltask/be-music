@@ -212,6 +212,17 @@ describe('NonstopRoute: starting and restitching', () => {
     expect(h.deps.playChart.mock.calls[0]![1]).not.toHaveProperty('autoPlay');
   });
 
+  test('a course whose stitching throws says so and plays nothing', async () => {
+    const h = harness();
+    vi.mocked(prepareNonstopPlay).mockRejectedValueOnce(new RangeError('Maximum call stack size exceeded'));
+    await h.route.startNonstopCourse(nonstopCourse(), { decide: true });
+    expect(h.deps.setStatus).toHaveBeenCalledWith(
+      'Nonstop: cannot stitch the NONSTOP course: Maximum call stack size exceeded',
+    );
+    expect(h.deps.showDecide).not.toHaveBeenCalled();
+    expect(h.deps.playChart).not.toHaveBeenCalled();
+  });
+
   test('a course that cannot be stitched says why and plays nothing', async () => {
     const h = harness();
     vi.mocked(prepareNonstopPlay).mockResolvedValueOnce({ ok: false, reason: 'missing-stage', stage: 1 });

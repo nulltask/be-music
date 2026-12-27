@@ -621,7 +621,7 @@ function buildFactor(
   const opaque = (): FactorModel => {
     const lines: BMSControlFlowEntry[] = [];
     for (const segment of segments) {
-      lines.push(...entries.slice(segment.start, segment.end));
+      for (const entry of entries.slice(segment.start, segment.end)) lines.push(entry);
     }
     return { segments, opaque: sha256Hex(canonicalizeJSONValue(lines)) };
   };
@@ -893,7 +893,8 @@ function assembleChartDocument(
   const timeline: TimelineItem[] = [];
   for (const type of TIMELINE_TYPES) {
     const items = top.timeline.filter((item) => item.type === type);
-    timeline.push(...(anyOpaque || touched.has(type) ? items : dropNoOpChanges(type, items, top.header.bpm)));
+    const kept = anyOpaque || touched.has(type) ? items : dropNoOpChanges(type, items, top.header.bpm);
+    for (const item of kept) timeline.push(item);
   }
   timeline.sort(compareTimelineItems);
 

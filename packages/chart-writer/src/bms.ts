@@ -953,7 +953,7 @@ function convertChartForBMSOutput(json: BeMusicJSON, report?: ChartExportDiagnos
   // Native bmson BGA becomes BMS image resources and 04 / 07 / 06 objects (#840).
   const bga = isBmsonSource ? convertBmsonBGAToBMS(json, report) : undefined;
   const bmp = bga ? { ...json.resources.bmp, ...bga.bmp } : json.resources.bmp;
-  if (bga) events.push(...bga.events);
+  for (const event of bga?.events ?? []) events.push(event);
 
   return { ...json, metadata, bms, resources: { ...json.resources, wav, bmp }, events };
 }

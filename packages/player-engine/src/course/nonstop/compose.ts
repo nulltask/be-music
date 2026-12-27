@@ -564,8 +564,8 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   };
 
   const placedOptions = placeNonstopChartOptions(chartIndex, placements[index]!, window, index);
-  chartOptionCues.push(...placedOptions.cues);
-  chartOptionDiagnostics.push(...placedOptions.diagnostics);
+  for (const cue of placedOptions.cues) chartOptionCues.push(cue);
+  for (const diagnostic of placedOptions.diagnostics) chartOptionDiagnostics.push(diagnostic);
   state.hasChartOptions ||= placedOptions.hasOperations;
   chartText.push({
     startSeconds: Math.max(0, window.start),
@@ -577,10 +577,10 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   });
   const keyBound = placeNonstopKeyBoundBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!keyBound) return { ok: false, reason: 'id-space', stage: index };
-  keyBoundBGA.push(...keyBound);
+  for (const event of keyBound) keyBoundBGA.push(event);
   const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!bmson) return { ok: false, reason: 'id-space', stage: index };
-  bmsonBGA.push(...bmson);
+  for (const event of bmson) bmsonBGA.push(event);
   const zones = state.keepZones ? claimStageZones(state, index) : new Set<ResolvedNote>();
   if (zones === undefined) return { ok: false, reason: 'overlapping-free-zones', stage: index };
   if (!addStageObjects(chartIndex, push, wav, bmp, asBmson, zones))
@@ -740,15 +740,14 @@ function placeStageRules(
     const seconds = stitchedSeconds(index, change.seconds);
     if (inWindow(seconds)) exRankChanges[index]!.push({ seconds, exRank: change.exRankValue });
   }
-  objects.push(
-    ...placeNonstopVolumeChanges(
-      chartIndex,
-      window,
-      (seconds) => stitchedSeconds(index, seconds),
-      index,
-      volumeChannels,
-    ),
+  const volumeChanges = placeNonstopVolumeChanges(
+    chartIndex,
+    window,
+    (seconds) => stitchedSeconds(index, seconds),
+    index,
+    volumeChannels,
   );
+  for (const change of volumeChanges) objects.push(change);
   for (const [channel, timeline, interpolate] of [
     ['SC', chartIndex.scroll, false],
     ['SP', chartIndex.speed, true],
@@ -1183,7 +1182,7 @@ function placeNonstopVolumeChanges(
     if (before !== undefined) placed.push({ ...before, seconds: window.start });
     else if (changedChannels.has(channel)) placed.push({ seconds: window.start, channel, value: 'FF', stage });
   }
-  placed.push(...own.filter((change) => change.seconds > window.start && change.seconds < window.end));
+  for (const change of own) if (change.seconds > window.start && change.seconds < window.end) placed.push(change);
   for (const object of placed) changedChannels.add(object.channel);
   return placed;
 }
@@ -1207,7 +1206,7 @@ function convertSeamNotes(objects: StitchedObject[], stageCount: number): void {
     const previous = noteHeads(objects, stage - 1);
     if (previous.size === 0) continue;
     // LR2 measures from the previous stage's last note head (ops 10-29), not a long-note tail.
-    const previousLast = Math.max(...[...previous.keys()].map((head) => head.seconds));
+    const previousLast = headSpan(previous.keys())!.last;
     const earlier = [...objects].filter((object) => object.stage < stage && laneOf(object) !== undefined);
     const converts = (object: StitchedObject): boolean => {
       if (object.seconds > previousLast + OVERLAP_SECONDS) return false;
@@ -1272,8 +1271,19 @@ function stageNoteHeads(
   objects: readonly StitchedObject[],
   stage: number,
 ): { noteHeads?: { first: number; last: number } } {
-  const heads = [...noteHeads(objects, stage).keys()].map((head) => head.seconds);
-  return heads.length > 0 ? { noteHeads: { first: Math.min(...heads), last: Math.max(...heads) } } : {};
+  const span = headSpan(noteHeads(objects, stage).keys());
+  return span !== undefined ? { noteHeads: span } : {};
+}
+
+/** The times of the first and last of `heads`, or `undefined` for none. A stage can have more than a call can take. */
+function headSpan(heads: Iterable<StitchedObject>): { first: number; last: number } | undefined {
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const { seconds } of heads) {
+    first = Math.min(first, seconds);
+    last = Math.max(last, seconds);
+  }
+  return last >= first ? { first, last } : undefined;
 }
 
 /** A stage's judged note heads (taps and long-note heads), each with its long-note tail, in time order. */
@@ -1319,7 +1329,8 @@ function layOnGrid(
     const at = toMeasures(seconds);
     if (at - lines.at(-1)! > 1e-6) lines.push(at);
   }
-  const lastObject = Math.max(0, ...objects.map((object) => toMeasures(object.seconds)));
+  let lastObject = 0;
+  for (const seconds of objectTimes(objects)) lastObject = Math.max(lastObject, toMeasures(seconds));
   while (lines.at(-1)! <= lastObject) lines.push(lines.at(-1)! + 1);
   for (let index = 0; index < lines.length - 1; index += 1) {
     const length = lines[index + 1]! - lines[index]!;

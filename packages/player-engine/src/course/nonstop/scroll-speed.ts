@@ -39,9 +39,9 @@ export function placeNonstopKeyframes(
   const hasStart = Number.isFinite(window.start);
   if (hasStart && (options.carried || own.some((keyframe) => keyframe.seconds <= window.start)))
     placed.push({ seconds: window.start, value: valueAt(window.start) });
-  placed.push(
-    ...own.filter((keyframe) => (!hasStart || keyframe.seconds > window.start) && keyframe.seconds < window.end),
-  );
+  for (const keyframe of own) {
+    if ((!hasStart || keyframe.seconds > window.start) && keyframe.seconds < window.end) placed.push(keyframe);
+  }
   if (options.interpolate && Number.isFinite(window.end) && (placed.length > 0 || own.length > 0)) {
     const seconds = Math.max(hasStart ? window.start : 0, window.end - SPEED_HOLD_SECONDS);
     if (placed.every((keyframe) => keyframe.seconds < seconds)) placed.push({ seconds, value: valueAt(seconds) });

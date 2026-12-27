@@ -1169,11 +1169,12 @@ export interface FlatItems {
 export function flattenItems(items: ChartItems): FlatItems {
   const notes: NoteItem[] = [];
   for (const list of items.lanes.values()) {
-    notes.push(...list);
+    // One by one: a call takes only so many arguments, and a lane can hold more notes than that.
+    for (const note of list) notes.push(note);
   }
   const timeline: TimelineItem[] = [];
   for (const list of items.timeline.values()) {
-    timeline.push(...list);
+    for (const item of list) timeline.push(item);
   }
   return { notes, mines: [...items.mines], timeline, lengths: items.lengths, header: items.header };
 }
@@ -1374,7 +1375,7 @@ export function canonicalizeItems(items: FlatItems, source: LaneModeSource): Can
   }
   const timeline: TimelineItem[] = [];
   for (const [type, list] of byType) {
-    timeline.push(...dropNoOpChanges(type, list, items.header.bpm));
+    for (const item of dropNoOpChanges(type, list, items.header.bpm)) timeline.push(item);
   }
   timeline.sort(compareTimelineItems);
   let maxMeasure = -1;

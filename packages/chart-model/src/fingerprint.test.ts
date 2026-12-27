@@ -132,6 +132,28 @@ describe('fingerprint document', () => {
   });
 });
 
+describe('a chart with more objects of one kind than a call takes arguments', () => {
+  const objects = (channel: string) =>
+    Array.from(
+      { length: 130 },
+      (_, measure) => `#${String(measure + 1).padStart(3, '0')}${channel}:${'0102'.repeat(500)}`,
+    );
+
+  test.each([
+    ['notes in one lane', '11'],
+    ['BPM changes', '08'],
+  ])('is fingerprinted: %s', (_name, channel) => {
+    const lines = ['#BPM 160', '#WAV01 a.wav', '#WAV02 b.wav', '#BPM01 170', '#BPM02 180', '#13211:01'];
+    const chart = parseBMS([...lines, ...objects(channel)].join('\n'));
+    const fingerprint = computeChartFingerprint(chart, { chartPath: 'a.bms' });
+    expect(fingerprint).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+    expect(computePlayFingerprint(resolveBMSControlFlow(chart), { chartPath: 'a.bms' })).toBe(fingerprint);
+    // The same objects in the `#ELSE` of a `#RANDOM`, which plays them in every outcome but one.
+    const branched = parseBMS([...lines, '#RANDOM 2', '#IF 1', '#ELSE', ...objects(channel), '#ENDIF'].join('\n'));
+    expect(computeChartFingerprint(branched, { chartPath: 'a.bms' })).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+  });
+});
+
 describe('fingerprint invariance', () => {
   test('ignores line order', () => {
     const lines = chart('#BPM01 180', '#00308:01', '#001D3:0A').split('\n');
