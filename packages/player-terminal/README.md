@@ -168,7 +168,8 @@ The lane mode comes from the channels in use (see [Automatic lane mode determina
 - Automatic opt-in to kitty keyboard protocol when starting play.
 - On compatible terminals, pressing and lifting of Left Shift and Right Shift will be handled individually.
 - Incompatible terminals will fall back to conventional input.
-- Conventional input does not report `Shift`, `Ctrl` or `Option` on its own, so the scratch has no key there. Use `--auto-scratch`.
+- Conventional input does not report `Shift`, `Ctrl` or `Option` on its own. In any terminal, `a` also plays the scratch on `LShift` and `l` the one on `RShift`.
+- `24 KEY SP` and `48 KEY DP` play lanes with those letters, so the downward wheel has no key under conventional input.
 
 ## BGA implementation
 
