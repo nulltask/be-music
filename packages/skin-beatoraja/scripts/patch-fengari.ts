@@ -19,6 +19,43 @@ type Rewrite = readonly [from: RegExp, count: number, to: string];
 const STACK: readonly Rewrite[] = [[/delete (t\.stack\[[^\]]*\])/g, 29, '($1=void 0)']];
 
 /**
+ * fengari makes a value for every register of the caller and of the callee on each call, and a record of the call, so a
+ * skin with a few hundred functions made most of the frame's garbage there. A register keeps its value past the top of
+ * the stack instead, as nil, and the next call takes it over; the record of a call is taken over as in Lua itself.
+ *
+ * A closure holds the value of the register it captured. Lua closes it (`luaF_close` puts a new value in the register)
+ * before the function returns or the block of the variable ends, so no closure holds a value past the top.
+ */
+const CALLS: readonly Rewrite[] = [
+  // luaD_adjust_top. `void 0` is a slot no register has used, or one a library function popped.
+  [
+    /for\(;t\.top<e;\)t\.stack\[t\.top\+\+\]=new w\.TValue\(h,null\);else for\(;t\.top>e;\)\(t\.stack\[--t\.top\]=void 0\)/g,
+    1,
+    'for(;t.top<e;t.top++)void 0===t.stack[t.top]&&(t.stack[t.top]=new w.TValue(h,null));else for(;t.top>e;)t.stack[--t.top].setnilvalue()',
+  ],
+  // moveresults, which drops the registers of the function that returned.
+  [
+    /for\(let e=t\.top;e>=(n\+r|u);e--\)\(t\.stack\[e\]=void 0\)/g,
+    2,
+    'for(let e=t.top-1;e>=$1;e--)t.stack[e].setnilvalue()',
+  ],
+  // luaE_extendCI, luaD_poscall and the tail call, which dropped the record.
+  [
+    /let e=new A;return t\.ci\.next=e,e\.previous=t\.ci,e\.next=null,t\.ci=e,e\}/g,
+    1,
+    'let e=t.ci.next;return null===e&&(e=new A,t.ci.next=e,e.previous=t.ci),t.ci=e,e}',
+  ],
+  [/return t\.ci=e\.previous,t\.ci\.next=null,/g, 1, 'return t.ci=e.previous,'],
+  [/\|=bt\.CIST_TAIL,a\.next=null,/g, 1, '|=bt.CIST_TAIL,'],
+  // The hook that counts instructions (`lua-limits.ts`): counted in the loop of the VM, without a call for each.
+  [
+    /t\.hookmask&\(r\|a\)&&Nt\.luaG_traceexec\(t\);/g,
+    1,
+    't.hookmask&(r|a)&&(t.hookcount<2||t.hookmask&r?Nt.luaG_traceexec(t):t.hookcount--);',
+  ],
+];
+
+/**
  * LuaJ's numbers in place of Lua 5.3's. A whole number that fits 32 bits is an integer however it came about (`10 / 2`,
  * `"4" * 2`, `5.0`), so it prints without a fraction and keys a table alike; a sum or a product past 32 bits goes on as
  * a float where 5.3 wraps around, and so do a numeral (`0xFFFFFFFF`) and the index of a `for`; and a library function
@@ -76,7 +113,7 @@ const NUMBERS: readonly Rewrite[] = [
 
 export function patchFengariBundle(bundle: string): string {
   let patched = bundle;
-  for (const [from, count, to] of [...STACK, ...NUMBERS]) {
+  for (const [from, count, to] of [...STACK, ...CALLS, ...NUMBERS]) {
     const found = patched.match(from)?.length ?? 0;
     if (found !== count) throw new Error(`${from} occurs ${found} times in the bundle, not ${count}`);
     patched = patched.replace(from, to);

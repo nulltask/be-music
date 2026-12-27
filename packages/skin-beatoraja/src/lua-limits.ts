@@ -44,16 +44,29 @@ export class LuaInstructionLimit {
 
   /** Runs `body` with this many instructions for all the Lua in it; one inside another shares the outer one's. */
   run<T>(instructions: number, body: () => T): T {
-    if (this.isRunning) return body();
+    const isOutermost = this.start(instructions);
+    try {
+      return body();
+    } finally {
+      if (isOutermost) this.stop();
+    }
+  }
+
+  /**
+   * Opens a {@link run} without a function around its body, for the skin's functions of every frame. False inside
+   * another run, which the caller must not {@link stop}.
+   */
+  start(instructions: number): boolean {
+    if (this.isRunning) return false;
     this.isRunning = true;
     this.isExceeded = false;
     this.left = instructions;
     lua_sethook(this.L, this.count, LUA_MASKCOUNT, STEP);
-    try {
-      return body();
-    } finally {
-      this.isRunning = false;
-    }
+    return true;
+  }
+
+  stop(): void {
+    this.isRunning = false;
   }
 
   private readonly count = (state: lua_State): void => {

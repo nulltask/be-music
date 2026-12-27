@@ -156,6 +156,7 @@ function normalizeOne(entry: NormalizedElement, linksLift: boolean): BeatorajaIm
 export function imageFrameRect(
   image: Pick<BeatorajaImageElement, 'x' | 'y' | 'w' | 'h' | 'divx' | 'divy'>,
   frameIndex: number,
+  out: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: 0, h: 0 },
 ): { x: number; y: number; w: number; h: number } {
   const totalFrames = image.divx * image.divy;
   const safeIndex = totalFrames > 0 ? Math.max(0, Math.min(frameIndex, totalFrames - 1)) : 0;
@@ -163,12 +164,11 @@ export function imageFrameRect(
   const cellH = image.divy > 0 ? Math.floor(image.h / image.divy) : image.h;
   const col = image.divx > 0 ? safeIndex % image.divx : 0;
   const row = image.divx > 0 ? Math.floor(safeIndex / image.divx) : 0;
-  return {
-    x: image.x + col * cellW,
-    y: image.y + row * cellH,
-    w: cellW,
-    h: cellH,
-  };
+  out.x = image.x + col * cellW;
+  out.y = image.y + row * cellH;
+  out.w = cellW;
+  out.h = cellH;
+  return out;
 }
 
 /**
