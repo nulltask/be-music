@@ -148,12 +148,12 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   sha256: (_sha256, { facts }) => facts.sha256,
   md5: (_md5, { facts }) => facts.md5,
   chartFingerprint: (_fingerprint, { facts }) => facts.chartFingerprint,
+  bmd: (_bmd, { facts }) => facts.bmd,
   // These tell of the whole stitched chart, and a run does not hold the stage's.
   playFingerprint: 'drop',
   headerBPM: 'drop',
   bpmRange: 'drop',
   sourceFormat: 'keep',
-  bmd: 'keep',
   totalUnit: 'keep',
   laneMode: 'keep',
   total: 'keep',
