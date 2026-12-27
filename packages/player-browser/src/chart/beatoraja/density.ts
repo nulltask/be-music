@@ -9,8 +9,8 @@
 // - average is the mean of the seconds holding at least `totalNotes / seconds / 4` notes;
 // - end is the busiest 5-second average from the second where the notes left fit inside the TOTAL-based border.
 
-import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import type { ResolvedChart } from '@be-music/chart-model';
+import { countBeatorajaNote } from './note-counts.ts';
 
 /** A density readout: its whole part and its two decimal digits, as beatoraja's numbers show them. */
 export interface DensityReadout {
@@ -75,35 +75,30 @@ interface CountedObject {
 
 /**
  * The densities beatoraja's `SongInformation(BMSModel)` computes for `chart` (`SongInformation.java` L86-L176), from the
- * chart's resolved notes. All zero for a chart without timelines or longer than beatoraja analyses.
+ * chart's notes. All zero for a chart without timelines or longer than beatoraja analyses.
  */
-export function computeBeatorajaChartDensityValues(chart: BeMusicJSON | ResolvedChart): ChartDensityValues {
-  const resolved = 'sortedEvents' in chart ? chart : resolveChart(chart);
+export function computeBeatorajaChartDensityValues(resolved: ResolvedChart): ChartDensityValues {
   const zero = { peak: 0, end: 0, average: 0 };
 
   const lastTime = beatorajaLastTimeMs(resolved);
   if (lastTime === undefined || lastTime < 0 || lastTime > MAX_ANALYSIS_DURATION_MS) return zero;
 
   // `SongInformation` walks a long note's end only outside LN mode (`#LNMODE` 1, or none with the LN type the song
-  // database reads with); `BMSModel.getTotalNotes` counts the end of a CN / HCN note. KaleidBeat's HLN, which beatoraja does not know, has no
-  // end to count, as an LN.
+  // database reads with).
   const chartLNMode = resolved.lnMode;
   const objects: CountedObject[] = [];
   let totalNotes = 0;
   for (const note of resolved.notes) {
-    // beatoraja drops FREE ZONE (`17` / `27`), so its notes are in no density; it reads no KaleidBeat zone object
-    // either, so the taps inside a judged zone are plain notes to it.
-    if (note.freeZone === true || note.judgedZone === true) continue;
+    const count = countBeatorajaNote(note, resolved);
+    if (count === 0) continue;
+    totalNotes += count;
     const ms = toTimelineMs(note.seconds);
     if (note.kind === 'ln' && note.endSeconds !== undefined) {
       const endMs = toTimelineMs(note.endSeconds);
       objects.push({ ms, notes: 0, heldUntilMs: endMs });
-      const mode = note.lnMode ?? chartLNMode;
-      totalNotes += mode === 2 || mode === 3 ? 2 : 1;
       if (chartLNMode === 2 || chartLNMode === 3) objects.push({ ms: endMs, notes: 0 });
     } else {
       objects.push({ ms, notes: 1 });
-      totalNotes += 1;
     }
   }
   // A mine lands in a column of its own, outside the counts, but still steps the border down.
@@ -159,7 +154,7 @@ export function toBeatorajaDensityReadout(value: number): DensityReadout {
 }
 
 /** The chart's note-density readouts for beatoraja's numbers 360-365 ({@link computeBeatorajaChartDensityValues}). */
-export function computeBeatorajaChartDensity(chart: BeMusicJSON | ResolvedChart): ChartDensity {
+export function computeBeatorajaChartDensity(chart: ResolvedChart): ChartDensity {
   const values = computeBeatorajaChartDensityValues(chart);
   return {
     peak: toBeatorajaDensityReadout(values.peak),

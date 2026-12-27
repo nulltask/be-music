@@ -47,8 +47,8 @@ import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   createBeatAtSecondsResolverFromTimingResolver,
-  resolveChart,
   type ChartPlayVariant,
+  type ResolvedChart,
 } from '@be-music/chart-model';
 import type { PlayerGaugeSummary, PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import type { RulesetId, ScoreSummary } from '@be-music/player-engine/ruleset';
@@ -58,7 +58,6 @@ import { BEATORAJA_HI_SPEED_SCALE } from '@be-music/player-scene-model';
 import { Container, Text, type Texture } from 'pixi.js';
 import { computeBeatorajaBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
-import { flipDPChart } from '../../chart/beatoraja/dp-flip.ts';
 import { computeBeatorajaChartMarkers } from '../../chart/beatoraja/markers.ts';
 import {
   computeBeatorajaChartNoteDistribution,
@@ -90,6 +89,7 @@ import { beatorajaPlayBridgeFrame, beatorajaPlayBridgeStart } from './play-bridg
 import { resolveBGASizeStretch } from './play/bga-surface.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
 import {
+  resolveBeatorajaPlayedChart,
   resolveBeatorajaPlayScroll,
   type BeatorajaPlayScroll,
   type BeatorajaPreparedScroll,
@@ -382,7 +382,9 @@ export class BeatorajaPlayView implements PlayView {
     const play = this.play;
     const resolved = play.resolvedChart ?? play.chart?.chart;
     if (resolved === undefined) return;
-    const chart = this.options.dpFlip === true ? flipDPChart(resolved) : resolved;
+    const dpFlip = this.options.dpFlip === true;
+    const played = resolveBeatorajaPlayedChart(resolved, play, dpFlip);
+    const chart = played.source;
     const skin = this.kit.kit.skin;
     // Visual CONSTANT ignores `#SPEED` (`LaneRenderer`'s `speed` is 1), unless a NO_SPEED course turns it off.
     const constant = resolveConstantVisibility({
@@ -398,9 +400,9 @@ export class BeatorajaPlayView implements PlayView {
       : [];
     this.prepared = {
       chart,
-      analysis: computeBeatorajaChartNoteDistribution(chart, { playVariant: play.chartPlayVariant }),
+      analysis: computeBeatorajaChartNoteDistribution(played),
       // The chart the engine plays has its scroll modifier applied.
-      bpmGraph: computeBeatorajaBPMGraph(resolvedPlay ?? resolveChart(chart)),
+      bpmGraph: computeBeatorajaBPMGraph(resolvedPlay ?? played),
       layout: {
         variant: play.chartPlayVariant,
         footPedalChannel: play.footPedalChannel,
@@ -425,15 +427,22 @@ export class BeatorajaPlayView implements PlayView {
         autoPlay: this.options.autoPlay === true,
       },
     };
-    const bridge = this.createBridge(chart, scroll);
+    const bridge = this.createBridge(played, scroll);
     this.bridge = bridge;
     if (play.conditionalChart) {
       const { layout } = this.prepared;
       const activeLayout = followConditionalTimeline(layout, play, (active) => {
-        const path = this.options.dpFlip === true ? flipDPChart(active.source) : active.source;
+        const path = resolveBeatorajaPlayedChart(active.source, play, dpFlip);
         const pathPlay = { resolvedPlayChart: active, preparedChart: play.preparedChart };
-        const pathScroll = resolveBeatorajaPlayScroll(path, pathPlay, scrollOptions);
-        bridge.followPath(path, pathScroll, play.secondPlayerEvents);
+        const pathScroll = resolveBeatorajaPlayScroll(path.source, pathPlay, scrollOptions);
+        const { secondPlayerEvents } = play;
+        bridge.followPath(
+          path,
+          pathScroll,
+          secondPlayerEvents !== undefined
+            ? resolveBeatorajaPlayedChart({ ...active.source, events: [...secondPlayerEvents] }, play, dpFlip)
+            : path,
+        );
         return pathScroll;
       });
       this.prepared = { ...this.prepared, layout: { ...layout, activeLayout } };
@@ -458,7 +467,7 @@ export class BeatorajaPlayView implements PlayView {
     if (motions !== undefined) this.bridge.setPmCharaMotionDurationsMs(motions.motionDurationsMs.map((ms) => ms ?? 1));
   }
 
-  private createBridge(chart: BeMusicJSON, scroll: BeatorajaPlayScroll): BeatorajaPlayBridge {
+  private createBridge(chart: ResolvedChart, scroll: BeatorajaPlayScroll): BeatorajaPlayBridge {
     const { skin, skinConfig } = this.kit.kit;
     // The LIFT and HIDDEN+ move across the lane's height: the skin's lane cover slider range.
     const laneHeight = normalizeBeatorajaSliders((skin as { slider?: unknown }).slider).find(

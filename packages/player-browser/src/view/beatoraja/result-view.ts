@@ -42,6 +42,7 @@ import { Point, type Container, type Renderer } from 'pixi.js';
 import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
+import { resolveShownChart } from '../../chart/main-bpm.ts';
 import {
   computeBeatorajaChartNoteDistribution,
   trackBeatorajaJudgeStates,
@@ -476,6 +477,8 @@ export function readBeatorajaResult(
   player: BeatorajaResultPlayer = {},
 ): BeatorajaResultReading {
   let breakdown: BeatorajaNoteBreakdown | undefined;
+  const { chartPath } = result.chart;
+  const resolved = playChart !== undefined ? resolveShownChart(playChart, chartPath) : undefined;
   const chartEntry = beatorajaChartTextOf(result.chart);
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
@@ -498,8 +501,8 @@ export function readBeatorajaResult(
     ...(playerName !== undefined ? { playerName } : {}),
     ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {
-      if (playChart === undefined) return undefined;
-      breakdown ??= computeBeatorajaNoteBreakdown(playChart);
+      if (resolved === undefined) return undefined;
+      breakdown ??= computeBeatorajaNoteBreakdown(resolved);
       return breakdown;
     },
     ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...beatorajaHostChartText(chartFacts) } } : {}),
@@ -509,11 +512,10 @@ export function readBeatorajaResult(
   let bpmGraph: BeatorajaBPMGraph | undefined;
   let distribution: BeatorajaChartNoteDistribution | undefined;
   let judgeStates: BeatorajaJudgeStateTracker | undefined;
-  if (playChart !== undefined) {
-    const { chartPath } = result.chart;
+  if (playChart !== undefined && resolved !== undefined) {
     const { scrollModifier, scrollModifierTimeline } = result;
     bpmGraph = computeBeatorajaShownBPMGraph(playChart, { chartPath, scrollModifier, scrollModifierTimeline });
-    distribution = computeBeatorajaChartNoteDistribution(playChart, { chartPath });
+    distribution = computeBeatorajaChartNoteDistribution(resolved);
     if (judgments !== undefined) {
       judgeStates = trackBeatorajaJudgeStates(distribution);
       judgeStates.follow(judgments);
