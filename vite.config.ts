@@ -259,7 +259,10 @@ const webPlayerServiceImports = {
   ],
 };
 
-const browserTests = ['packages/*/src/**/*.browser.test.ts', 'packages/app-scoreboard/client/**/*.browser.test.ts'];
+const browserTests = [
+  'packages/*/src/**/*.browser.test.ts',
+  'packages/{app-registry,app-scoreboard}/client/**/*.browser.test.ts',
+];
 const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
 
 /** Packages whose tests need generated modules git does not keep, built by a global setup first. */

@@ -6,7 +6,8 @@ import { uploadsPending } from './upload-dock.ts';
 
 /**
  * Wires htmx's in-place updates (src/pages/in-place.ts). `updated` runs after each update, for what the page sets up
- * on load. A morph leaves an open dialog open and leaves the upload alone, which Lit renders (client/upload.ts).
+ * on load. A morph leaves an open dialog open. It leaves alone what the client draws itself: the elements Lit took over
+ * (client/owned.ts) and the upload, whose controls the script moves and listens to (client/upload.ts).
  */
 export function mountInPlaceUpdates(updated: (opensDialog: boolean) => void): void {
   htmx.config.morphIgnore = [...htmx.config.morphIgnore, 'open'];

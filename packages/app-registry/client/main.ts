@@ -23,7 +23,7 @@ mountDialogOpeners(document);
 mountInPlaceUpdates((opensDialog) => {
   animateJobProgress(document);
   enablePackageGrips();
-  mountSuggestions();
+  mountFields();
   if (opensDialog) openDialogsOnLoad(document);
 });
 // A copy button copies its value, such as a difficulty table's URL, and says so.
@@ -46,16 +46,17 @@ function setUpPage() {
   // The upload sections; an upload that came back from the dock is running already.
   for (const root of document.querySelectorAll<HTMLElement>('[data-upload]')) if (!isLive(root)) mountUpload(root);
   animateJobProgress(document);
-  // Mount suggestions on server-rendered fields. Each row editor mounts its own.
-  mountSuggestions();
-  for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);
+  mountFields();
   // A Team's avatar is shrunk before it is sent.
   mountAvatarShrink(document);
   enablePackageGrips();
 }
 setUpPage();
 
-function mountSuggestions() {
+/** The row editors and the suggestions of the page's fields: mounted on new ones, brought up to date on the others. */
+function mountFields() {
+  // Each row editor mounts its own suggestions.
+  for (const root of document.querySelectorAll<HTMLElement>('[data-editor]')) mountEditor(root);
   for (const input of document.querySelectorAll<HTMLInputElement>('input[data-suggest-url]')) mountSuggest(input);
 }
 
