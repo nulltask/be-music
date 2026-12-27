@@ -122,6 +122,7 @@ describe('editor', () => {
       ['wav01', 'b.wav', ['#WAV01 b.wav']],
       ['maker', 'someone', ['#MAKER someone']],
       ['bpm', '-180', ['#BPM -180']],
+      ['base', '62', ['#BASE 62']],
     ])('replaces the BMS header %s', async (key, value, lines) => {
       const written = (await edit(bms, 'bms', key, value)).split(/\r?\n/);
       const command = lines[0]!.split(' ')[0]!;
@@ -243,6 +244,50 @@ describe('editor', () => {
     expect(normalized.resources.stop).toEqual({});
     expect(normalized.resources.text).toEqual({});
     expect(normalized.measures).toEqual([{ index: 0, length: 1 }]);
+  });
+
+  test.each<[string, Record<string, unknown>]>([
+    ['resources', { resources: {} }],
+    ['preservation', { preservation: undefined }],
+    ['the formats of preservation', { preservation: {} }],
+    ['the lists of preservation', { preservation: { bms: {}, bmson: {} } }],
+    ['measures and events', { measures: undefined, events: undefined }],
+    ['extras and a BPM to start at', { metadata: { bpm: 0 } }],
+  ])('editor: an edit of a chart without %s gives it what a new chart has', (_missing, fields) => {
+    const incomplete = { ...createEmptyJSON('json'), ...fields } as unknown as BeMusicJSON;
+    expect(setMetadata(incomplete, 'genre', 'TEST')).toEqual(setMetadata(createEmptyJSON('json'), 'genre', 'TEST'));
+  });
+
+  test('editor: saveJSONFile puts the notes of a chart built by hand in order and gives it a BPM', async () => {
+    const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+    try {
+      const json = createEmptyJSON('json');
+      json.metadata.bpm = 0;
+      json.events.push(
+        { measure: 1, channel: '11', position: [0, 1], value: '02' },
+        { measure: 0, channel: '11', position: [0, 1], value: '01' },
+      );
+
+      const path = resolve(tempDir, 'chart.json');
+      await saveJSONFile(path, json);
+      const saved = JSON.parse(await readFile(path, 'utf8')) as BeMusicJSON;
+
+      expect(saved.events.map((event) => event.value)).toEqual(['01', '02']);
+      expect(saved.metadata.bpm).toBe(130);
+      expect(json.events.map((event) => event.value)).toEqual(['02', '01']);
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('editor: listNotes lists the notes of one measure', () => {
+    const json = createEmptyJSON('json');
+    json.events.push(
+      { measure: 0, channel: '11', position: [0, 1], value: '01' },
+      { measure: 1, channel: '11', position: [0, 1], value: '02' },
+    );
+    expect(listNotes(json, 1).map((event) => event.value)).toEqual(['02']);
+    expect(listNotes(json, 2)).toEqual([]);
   });
 
   test('editor: saveJSONFile/loadJSONFile round-trip chart files', async () => {
