@@ -6,7 +6,7 @@ import { manualPlay, preparePlaybackChart, type PlayerOptions } from '../index.t
 import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
-import type { BeMusicReplay, ReplayInputEvent } from './format.ts';
+import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayInputEvent } from './format.ts';
 import { resolveNonstopNoteStages, resolveNonstopReplayStages, splitNonstopReplay } from './nonstop.ts';
 import { simulateReplay } from './simulate.ts';
 
@@ -301,6 +301,63 @@ describe('NONSTOP replays', () => {
       { ruleset: 'lr2' },
     );
     expect(simulateReplay(second!, { ruleset: 'lr2' }).judge).toMatchObject({ pgreat: 0, great: 4 });
+  });
+
+  test('judges a stage that reverses as the play did', async () => {
+    // Stage 2 turns back at the third quarter of its measure 3: its last note is out of reach of the mirrored clock.
+    const stitched = stitch([
+      STAGES[0]!,
+      bms('#BPM 240', '#WAV01 b.wav', '#BPM01 -240', '#00211:00010001', '#00308:0001', '#00312:01000001'),
+    ]);
+    const { replay } = await playStitched(undefined, {}, stitched);
+    expect(replay.chart.reversalTimeUs).toBeDefined();
+    const logs = splitNonstopReplay(
+      {
+        replay,
+        stages: resolveNonstopReplayStages(stitched.map),
+        noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
+      },
+      [],
+      { ruleset: 'lr2' },
+    );
+    const run = simulateReplay(replay, { ruleset: 'lr2' });
+    const [first, second] = logs.map((log) => simulateReplay(log, { ruleset: 'lr2' }));
+    expect(run.judge).toMatchObject({ pgreat: 6, emptyPoor: 1 });
+    expect(first!.judge).toMatchObject({ pgreat: 3, emptyPoor: 0 });
+    expect(second!.judge).toMatchObject({ pgreat: 3, emptyPoor: 1 });
+    // The notes past the reversal are left behind, which fails the stage as it failed the play.
+    expect([run.gauge.final, second!.gauge.final]).toEqual([0, 0]);
+  });
+
+  test('cuts stages that read back and judge as the play did with the player’s HELLJUDGE and GOOD2BAD', async () => {
+    const stitched = stitch();
+    // 14 ms late is a PGREAT on the NORMAL windows, and a GREAT on HELLJUDGE's. The last note is a GOOD, which GOOD2BAD
+    // takes off the gauge.
+    const last = Math.max(...resolveChart(stitched.chart).notes.map((note) => Math.round(note.seconds * 1_000_000)));
+    const late = presses(stitched.chart, () => false).map((input) => ({
+      ...input,
+      timeUs: input.timeUs + (input.timeUs >= last ? 25_000 : 14_000),
+    }));
+    const { replay } = await playStitched(
+      undefined,
+      { playerChartPlayOptions: { judge: 'GOOD2BAD', hellJudge: true }, replayInputs: late },
+      stitched,
+    );
+    const logs = splitNonstopReplay(
+      {
+        replay,
+        stages: resolveNonstopReplayStages(stitched.map),
+        noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
+      },
+      [],
+      { ruleset: 'lr2' },
+    ).map((log) => parseReplay(serializeReplay(log)));
+    const run = simulateReplay(replay, { ruleset: 'lr2' });
+    const [first, second] = logs.map((log) => simulateReplay(log, { ruleset: 'lr2' }));
+    expect(run.judge).toMatchObject({ pgreat: 0, great: 6, good: 1 });
+    expect(first!.judge).toMatchObject({ pgreat: 0, great: 3, good: 0 });
+    expect(second!.judge).toMatchObject({ pgreat: 0, great: 3, good: 1 });
+    expect(second!.gauge.final).toBeCloseTo(run.gauge.final, 6);
   });
 
   test('takes the course result from the stitched play and round-trips through the file format', async () => {

@@ -43,6 +43,7 @@ import {
   type SimZone,
 } from './simulate-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
+import { resolveReplayJudgedAtUs } from './judged-time.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { longNoteJudgmentUnits } from '../ruleset/long-note.ts';
 import { resolveDXRankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
@@ -373,18 +374,13 @@ class ReplaySimulation {
 
   run(): ReplayRulesetResult {
     const reversalUs = this.replay.chart.reversalTimeUs;
-    const activationUs = this.replay.chart.reversalActivationUs ?? reversalUs;
     const inputs = [...this.replay.inputs].sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
     for (const input of inputs) {
       this.advanceThrough(input.timeUs);
-      // LR2 negative-BPM reversal (#134): past the reversal R presses and releases are judged on the mirrored clock
-      // t' = 2R - now (OpenLR2 `LR2f.cpp:12624,12931`), exactly as the engine does. `advanceTime` stays clamped to R,
-      // so nothing past it is ever swept into a miss.
+      // Past an LR2 reversal R `advanceTime` stays clamped to R, so nothing past it is ever swept into a miss.
       const judged: JudgedInput = {
         ...input,
-        ...(activationUs !== undefined && input.timeUs > activationUs
-          ? { timeUs: 2 * activationUs - input.timeUs }
-          : {}),
+        timeUs: resolveReplayJudgedAtUs(this.replay.chart, input.timeUs),
         clockUs: input.timeUs,
       };
       if (input.action === 'down') {
