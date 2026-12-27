@@ -9,8 +9,10 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  */
 
 import {
+  buildKeyBoundBGATimeline,
   resolveLRXBGAProgram,
   type BGAOverflow,
+  type KeyBoundBGACue,
   type ResolvedChart,
   type TimedSampleTrigger,
   type TimingResolver,
@@ -333,6 +335,13 @@ function practiceBGATimeline(ctx: PlayMediaContext): PlayMediaContext['bgaTimeli
   };
 }
 
+/** The key-bound BGA to load: a NONSTOP course's own, or that of every branch a `#CONDITIONAL` play can take. */
+function keyBoundBGAToLoad(ctx: PlayMediaContext): readonly KeyBoundBGACue[] | undefined {
+  if (ctx.conditionalChart && ctx.preparedChart)
+    return buildKeyBoundBGATimeline(ctx.conditionalChart, ctx.preparedChart.resolvedChart.timing);
+  return ctx.options.nonstop?.keyBoundBGA;
+}
+
 /** Every sample's playback rate: the play tempo when it moves the pitch, 1 when the samples were stretched to it. */
 export function samplePlaybackRate(ctx: Pick<PlayMediaContext, 'options' | 'tempo' | 'playbackTempo'>): number {
   return resolveSamplePlaybackRate(ctx.options.tempoPitchMode ?? 'pitch', ctx.playbackTempo ?? ctx.tempo);
@@ -383,7 +392,7 @@ export async function prepareBGA(ctx: PlayMediaContext, onProgress?: (fraction: 
   // track's are keyed out for BMS, videos keep independent plane playheads, and `#BGAxx` aliases share source views.
   await loadPlayBGA({
     chart,
-    keyBoundBGACues: ctx.options.nonstop?.keyBoundBGA,
+    keyBoundBGACues: keyBoundBGAToLoad(ctx),
     bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
     source,
     chartPath: chartEntry.chartPath,

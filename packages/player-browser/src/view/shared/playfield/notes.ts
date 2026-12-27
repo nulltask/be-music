@@ -18,7 +18,6 @@ import type { TimedLandmineNote } from '@be-music/player-engine/display';
 import {
   advanceDrawCursor,
   isDrawnAtTime,
-  isDrawnUntilJudged,
   isLongNoteDrawnAtTime,
   isPastDrawWindow,
   resolveDrawBottom,
@@ -155,11 +154,9 @@ export function renderNotes(ctx: PlayfieldContext, seconds: number, height: numb
   const isGone = (object: RuntimeNote | TimedLandmineNote): boolean => {
     // A FREE ZONE column is never judged itself, so it goes once its end has passed, as a note of an auto lane does.
     const autoplayed = ctx.play.isAutoplayedChannel(object.channel) || isFreeZoneNote(object as RuntimeNote);
-    return reversal === undefined
-      ? !isDrawnUntilJudged(drawWindow, object, autoplayed)
-      : ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
+    return ctx.goneDrawObjects.isGone(drawWindow, object, autoplayed);
   };
-  if (reversal !== undefined) ctx.goneDrawObjects.sync(seconds);
+  ctx.goneDrawObjects.sync(seconds);
   const cursor = drawWindow.rules === 'lr2' ? advanceNoteDrawCursor(ctx, seconds, isGone) : undefined;
   const firstNoteIndex =
     cursor?.note ??

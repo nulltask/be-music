@@ -25,7 +25,7 @@ import {
   type BeatorajaImageElement,
   type BeatorajaImageId,
 } from '@be-music/skin-beatoraja';
-import type { TempoReversalPoint, ChartPlayVariant } from '@be-music/chart-model';
+import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { ScrollDistanceMapperLike } from '@be-music/player-engine/display';
 import { Container, type Texture } from 'pixi.js';
 import { ChildPool } from '../../skins/pixi-kit/pools.ts';
@@ -70,7 +70,6 @@ export interface BeatorajaPlayChartLayout {
   readonly scrollMapper: ScrollDistanceMapperLike | undefined;
   readonly timelineBeats: ArrayLike<number> | undefined;
   readonly beatToSeconds: ((beat: number) => number) | undefined;
-  readonly reversal: TempoReversalPoint | undefined;
   readonly markers: BeatorajaMarkerBeats;
   readonly guideEvents?: readonly BPMGuideEvent[];
   readonly beatAtSeconds?: ((seconds: number) => number) | undefined;
@@ -155,7 +154,6 @@ export class BeatorajaPlayStage {
       scrollMapper: layout.scrollMapper,
       timelineBeats: layout.timelineBeats,
       autoplay: layout.autoPlay,
-      reversal: layout.reversal,
       offsetIds: view.noteOffsetIds,
     });
     this.markerLayer = new BeatorajaMarkerLayer({
