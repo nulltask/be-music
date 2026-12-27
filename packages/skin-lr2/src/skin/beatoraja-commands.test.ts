@@ -65,6 +65,12 @@ describe('the angle of a row', () => {
 });
 
 describe('sliders and bars that follow a number', () => {
+  it('keeps a slider without a range, which LR2 does not draw', () => {
+    const rows = ['#SRC_SLIDER,0,0,0,0,1,1,1,1,0,0,1,0,4,0', '#DST_SLIDER,0,0,5,6,1,1,0,255,255,255,255'];
+    expect(loadRows([DIALECT, ...IMAGES, ...rows]).sliders).toEqual([expect.objectContaining({ range: 0 })]);
+    expect(loadRows([...IMAGES, ...rows]).sliders).toEqual([]);
+  });
+
   it('keeps the number and its range apart from the types of LR2', () => {
     const skin = loadRows([
       ...IMAGES,

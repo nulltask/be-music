@@ -314,8 +314,9 @@ function createChartElements(context: ParseContext, slots: ParseContext['scoreCh
   return elements;
 }
 
+/** The sliders a view draws. LR2 draws none whose range is below 1; beatoraja leaves such a knob where it stands. */
 export function createSliderElements(context: ParseContext): LR2SliderElement[] {
-  return pairElements(context, context.sliderSources, context.sliderDstGroups, (entry, source, placement) => ({
+  const sliders = pairElements(context, context.sliderSources, context.sliderDstGroups, (entry, source, placement) => ({
     source,
     ...placement,
     type: entry.type,
@@ -324,6 +325,7 @@ export function createSliderElements(context: ParseContext): LR2SliderElement[] 
     disabled: entry.disabled,
     ...(entry.numberRange !== undefined ? { numberRange: entry.numberRange } : {}),
   }));
+  return context.dialect === 'lr2' ? sliders.filter((slider) => slider.range >= 1) : sliders;
 }
 
 export function createButtonElements(context: ParseContext): LR2ButtonElement[] {

@@ -337,7 +337,7 @@ export interface LR2SliderElement {
   /** Slider type code (see lr2skinhelp/slider.txt); -1 with a {@link numberRange}. */
   type: number;
   muki: LR2SliderMuki;
-  /** Travel range in design pixels. */
+  /** Travel range in design pixels; 0 only on a skin of beatoraja's dialect, as LR2 draws no slider without one. */
   range: number;
   /** The `disable` column: the knob shows its value and the pointer cannot drag it. */
   disabled: boolean;
