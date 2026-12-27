@@ -16,14 +16,9 @@ import {
 import type { Texture } from 'pixi.js';
 import type { BPMGuideKind } from '../../chart/bpm-guide.ts';
 import { drawLabel } from '../../stage/draw-label.ts';
+import type { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { sumLR2Offsets, type LR2OffsetResolver } from '../../skin/lr2/offsets.ts';
-import {
-  applyDestinationToSprite,
-  normalizeRect,
-  pickAnimatedCell,
-  filterLR2Texture,
-  resolveLR2CellTexture,
-} from '../../skin/lr2/render.ts';
+import { drawLR2Cell, normalizeRect, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import {
   beatorajaNoteFall,
@@ -47,7 +42,6 @@ import {
   type LR2NoteBox,
   type ScratchHold,
 } from './dialect-geometry.ts';
-import type { LR2DrawSlice } from './draw-slice.ts';
 import { JUDGE_REGION_TIMERS } from './judge-regions.ts';
 import {
   evaluateLR2ElementDst,
@@ -202,14 +196,8 @@ export class LR2DialectPlay {
     const cell = pickAnimatedCell(source, ctx.timers.elapsed(source.timer), texture);
     const shown = clip.share === 1 ? cell : { ...cell, h: Math.max(1, Math.round(cell.h * clip.share)) };
     const cropped = resolveLR2CellTexture(source.imagePath, texture, shown);
-    if (cropped === undefined) return;
-    const sprite = slice.acquireSprite();
-    sprite.texture = filterLR2Texture(cropped, dst);
-    sprite.position.set(rect.x, rect.y);
-    sprite.width = rect.w;
-    sprite.height = clip.h;
-    applyDestinationToSprite(sprite, dst);
-    sprite.label = drawLabel(cover, 'cover', cover.kind);
+    const area = { x: rect.x, y: rect.y, w: rect.w, h: clip.h };
+    drawLR2Cell(slice, cropped, area, dst, drawLabel(cover, 'cover', cover.kind));
   }
 
   /** A character of the skin. */

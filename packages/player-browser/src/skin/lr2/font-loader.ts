@@ -28,7 +28,7 @@ const log = logger('lr2-font');
  *   path.
  *
  * Failures are non-fatal: the returned map only contains fonts that loaded successfully. Missing entries make
- * `makeLR2TextSprite` use the system-font fallback for that font index, which still produces readable text.
+ * `LR2SkinText` use the system-font fallback for that font index, which still produces readable text.
  */
 export async function loadSkinBitmapFonts(
   fontPaths: ReadonlyArray<string>,

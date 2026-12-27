@@ -1,8 +1,12 @@
 import { LR2_SPECIAL_GRAPHIC, loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
-import { Container, Texture } from 'pixi.js';
-import { describe, expect, test } from 'vite-plus/test';
+import { Texture, type Container } from 'pixi.js';
+import { beforeAll, describe, expect, test } from 'vite-plus/test';
 import { BLACK_TEXTURE } from '../../stage/solid-textures.ts';
 import { listLR2SceneElements, resolveLR2SceneDestination, type LR2SceneContext } from './scene-elements.ts';
+import { LR2SkinText } from './skin-text.ts';
+import { drawFrame, measureTextsWithoutCanvas } from './test-support.ts';
+
+beforeAll(measureTextsWithoutCanvas);
 
 /** The end of a `#DST_*` row after its height: acc, a, r, g, b, blend, filter, angle, center, loop, timer, op1-3. */
 const dstTail = (timer = 0, op = 0): string => `0,255,255,255,255,1,0,0,0,0,${timer},${op},0,0`;
@@ -20,16 +24,21 @@ function contextOf(skin: LR2Skin, state: Partial<LR2SceneContext['state']> = {},
       ['sheet.png', new Texture({ source: Texture.EMPTY.source })],
       [LR2_SPECIAL_GRAPHIC.BLACK, BLACK_TEXTURE],
     ]),
-    bitmapFonts: new Map(),
+    text: new LR2SkinText([]),
     elapsedSinceTimer: () => 0,
     timerActive: (timer) => activeTimers.includes(timer),
   };
 }
 
+/** What a frame of the skin's elements shows, bottom first. */
+function drawElements(skin: LR2Skin, ctx: LR2SceneContext): Container[] {
+  return drawFrame((slice) => {
+    for (const element of listLR2SceneElements(skin)) element.draw(ctx, slice);
+  });
+}
+
 function draw(skin: LR2Skin, ctx: LR2SceneContext): string[] {
-  const layer = new Container();
-  for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
-  return layer.children.map((child) => child.label.replace(/[[ ].*/, ''));
+  return drawElements(skin, ctx).map((node) => node.label.replace(/[[ ].*/, ''));
 }
 
 describe('listLR2SceneElements', () => {
@@ -55,6 +64,19 @@ describe('listLR2SceneElements', () => {
     ]);
   });
 
+  test('draws a text over the elements declared before it and under those after', () => {
+    const skin = load(
+      '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+      `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`,
+      '#SRC_TEXT,0,0,10,0,0',
+      `#DST_TEXT,0,0,0,0,100,10,${dstTail()}`,
+      '#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0',
+      `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`,
+    );
+    expect(draw(skin, contextOf(skin, { text: () => 'Title' }))).toEqual(['image', 'text', 'image']);
+    expect(draw(skin, contextOf(skin))).toEqual(['image', 'image']);
+  });
+
   test("places a view's own elements among the skin's", () => {
     const skin = load('#SRC_IMAGE,0,0,0,0,1,1,1,1,0,0', `#DST_IMAGE,0,0,0,0,10,10,${dstTail()}`);
     const order = skin.images[0]!.declarationOrder;
@@ -69,18 +91,20 @@ describe('listLR2SceneElements', () => {
       '#SRC_BUTTON,0,0,0,0,1,1,1,1,0,0,42,1,3,0',
       `#DST_BUTTON,0,0,0,0,10,10,${dstTail()}`,
     );
-    const layer = new Container();
     const ctx = contextOf(skin, { number: () => undefined, button: () => 9 });
-    for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
     // The button names panel 3, which limits its clicks alone.
-    expect(layer.children.map((child) => child.label)).toEqual(['button[type=42,state=0]']);
+    expect(drawElements(skin, ctx).map((node) => node.label)).toEqual(['button[type=42,state=0]']);
   });
 
   test('fills an image of the black graphic (`gr` 110) with black', () => {
     const skin = load('#SRC_IMAGE,0,110,0,0,1,1,1,1,0,0', `#DST_IMAGE,0,0,5,6,70,80,${dstTail()}`);
-    const layer = new Container();
-    for (const element of listLR2SceneElements(skin)) element.draw(contextOf(skin), layer);
-    expect(layer.children[0]).toMatchObject({ texture: BLACK_TEXTURE, x: 5, y: 6, width: 70, height: 80 });
+    expect(drawElements(skin, contextOf(skin))[0]).toMatchObject({
+      texture: BLACK_TEXTURE,
+      x: 5,
+      y: 6,
+      width: 70,
+      height: 80,
+    });
   });
 });
 
@@ -96,10 +120,8 @@ describe("the elements of beatoraja's dialect", () => {
   test('shows the picture of a set that its value picks', () => {
     const skin = load(...imageSet);
     const labels = (value: number): string[] => {
-      const layer = new Container();
       const ctx = contextOf(skin, { button: (type) => (type === 301 ? value : undefined) });
-      for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
-      return layer.children.map((child) => child.label);
+      return drawElements(skin, ctx).map((node) => node.label);
     };
     expect(labels(1)).toEqual(['imageset[ref=301]']);
     expect(labels(-1)).toEqual([]);
@@ -112,10 +134,8 @@ describe("the elements of beatoraja's dialect", () => {
       '#SRC_BARGRAPH_REFNUMBER,0,0,0,0,1,1,1,1,0,0,10,0,0,200',
       `#DST_BARGRAPH,0,0,0,0,40,10,${dstTail()}`,
     );
-    const layer = new Container();
     const ctx = contextOf(skin, { number: (num) => (num === 10 ? 50 : undefined), slider: () => 1 });
-    for (const element of listLR2SceneElements(skin)) element.draw(ctx, layer);
-    expect(layer.children.map(({ x, width }) => [x, width])).toEqual([
+    expect(drawElements(skin, ctx).map(({ x, width }) => [x, width])).toEqual([
       [25, 10],
       [0, 10],
     ]);

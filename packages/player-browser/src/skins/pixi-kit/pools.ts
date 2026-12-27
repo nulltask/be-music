@@ -36,7 +36,7 @@ export class LaggedDisposer {
  * `acquireText()` for each child it wants to draw. The pool returns a previously-allocated, parented child when
  * possible (just toggling it back to `visible = true`); only when the cursor outruns the pool does it allocate a
  * fresh one and parent it. After the pass, `end()` hides every child the pass didn't claim — so the next render's
- * `begin()` starts from a known clean state without paying the GC cost of `disposeChildren`'s destroy + recreate.
+ * `begin()` starts from a known clean state without paying the GC cost of destroying and making them again.
  *
  * Three separate sub-cursors are tracked so a single render pass can mix sprite / graphics / text reuse without one
  * starvation type forcing churn on another. A `Graphics` returned from `acquireGraphics()` is `clear()`ed so the
