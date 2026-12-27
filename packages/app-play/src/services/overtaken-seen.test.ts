@@ -23,6 +23,18 @@ describe('OvertakenSeen', () => {
     expect(later.open('me', 'lr2', 30)).toBe(20);
   });
 
+  test('keeps what two open tabs saw', () => {
+    const store = memory();
+    const first = new OvertakenSeen(() => store);
+    const second = new OvertakenSeen(() => store);
+    first.open('me', 'lr2', 20);
+    expect(second.open('me', 'beatoraja', 5)).toBeUndefined();
+    expect(second.open('me', 'lr2', 10)).toBe(20);
+    const later = new OvertakenSeen(() => store);
+    expect(later.open('me', 'lr2', 0)).toBe(20);
+    expect(later.open('me', 'beatoraja', 0)).toBe(5);
+  });
+
   test('lasts the visit when storage is blocked', () => {
     const seen = new OvertakenSeen(() => {
       throw new Error('blocked');

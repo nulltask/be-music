@@ -16,7 +16,7 @@ describe('library preference synchronization', () => {
   function setup() {
     const map = new Map<string, string>();
     vi.stubGlobal('localStorage', {
-      getItem: (key: string) => map.get(key),
+      getItem: (key: string) => map.get(key) ?? null,
       setItem: (key: string, value: string) => map.set(key, value),
     });
     setLibraryOwner('account-alice');
@@ -100,6 +100,65 @@ describe('library preference synchronization', () => {
     expect(writes).toEqual([0, 1]);
     expect(membership.isExcluded(row)).toBe(false);
     expect(membership.pending).toBe(false);
+  });
+
+  test('keeps what two tabs of a guest choose, whichever chooses last', async () => {
+    setup();
+    setLibraryOwner('guest');
+    const relist = vi.fn();
+    const first = new LibraryMembership(relist);
+    const second = new LibraryMembership(vi.fn());
+    first.setFolderOnly(pack, true);
+    second.setExcluded(row, true);
+    expect(second.folderOnly(pack)).toBe(true);
+    // Neither does a tab bring back what the other took out.
+    second.setFolderOnly(pack, false);
+    first.setExcluded('local:path', true);
+    const later = new LibraryMembership(vi.fn());
+    expect(later.folderOnly(pack)).toBe(false);
+    expect(later.isExcluded(row)).toBe(true);
+    expect(later.isExcluded('local:path')).toBe(true);
+  });
+
+  test('sends the choices of two tabs that write at the same time', async () => {
+    const { data } = setup();
+    const first = new LibraryMembership(vi.fn());
+    const second = new LibraryMembership(vi.fn());
+    first.setFolderOnly(pack, true);
+    second.setExcluded(row, true);
+    await Promise.all([first.sync(), second.sync()]);
+    expect(data()).toMatchObject({ folders: ['package:' + uuid], excluded: [row] });
+    for (const tab of [first, second, new LibraryMembership(vi.fn())]) {
+      await tab.sync();
+      expect(tab.folderOnly(pack)).toBe(true);
+      expect(tab.isExcluded(row)).toBe(true);
+      expect(tab.pending).toBe(false);
+    }
+  });
+
+  test('takes over what another tab stored before it lists the library again', async () => {
+    setup();
+    const relist = vi.fn();
+    const open = new LibraryMembership(relist);
+    const other = new LibraryMembership(vi.fn());
+    other.setFolderOnly(pack, true);
+    await other.sync();
+    expect(relist).not.toHaveBeenCalled();
+    await open.sync();
+    expect(open.folderOnly(pack)).toBe(true);
+    expect(relist).toHaveBeenCalled();
+  });
+
+  test('leaves the choices as they are when the stored ones cannot be read', () => {
+    const { map } = setup();
+    setLibraryOwner('guest');
+    const membership = new LibraryMembership(vi.fn());
+    membership.setExcluded(row, true);
+    map.set(libraryKey('be-music.library-membership'), '{');
+    membership.setFolderOnly(pack, true);
+    const later = new LibraryMembership(vi.fn());
+    expect(later.isExcluded(row)).toBe(true);
+    expect(later.folderOnly(pack)).toBe(true);
   });
 
   test('keeps guest, unverified and local-only choices off the network', async () => {

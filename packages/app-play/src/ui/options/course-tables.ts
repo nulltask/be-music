@@ -2,16 +2,11 @@
 // button, and a field that adds one. A table added here imports at once; every remembered table imports again each time
 // the player opens (`LibraryService.autoLoad`). Removing one takes its courses off the select screen at once.
 import { html, render } from 'lit';
-import {
-  DEFAULT_COURSE_TABLE_URLS,
-  normalizeCourseTableURL,
-  readStoredCourseTableURLs,
-  storeCourseTableURLs,
-} from '../../course-table-import.ts';
+import { courseTableList, DEFAULT_COURSE_TABLE_URLS, normalizeCourseTableURL } from '../../course-table-import.ts';
 import { registryOrigin } from '../../service-links.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
-import { sourceSyncStatus } from './source-sync-status.ts';
+import { onSourceListChange, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** A table's name before it has imported this session: its host and path, which tell tables on one host apart. */
@@ -44,7 +39,6 @@ export function mountCourseTableManager(
     saveSettings: () => void;
   },
 ): void {
-  let tables = readStoredCourseTableURLs();
   let draft = '';
   let importing = false;
 
@@ -57,7 +51,6 @@ export function mountCourseTableManager(
       await library.importCourseTables(urls, true);
     } finally {
       importing = false;
-      tables = readStoredCourseTableURLs();
       saveSettings();
       update();
     }
@@ -70,7 +63,7 @@ export function mountCourseTableManager(
       return;
     }
     draft = '';
-    if (tables.includes(url)) {
+    if (courseTableList.current().includes(url)) {
       update();
       return;
     }
@@ -78,17 +71,19 @@ export function mountCourseTableManager(
   };
   /** Adds the well-known tables the list lacks (removed, or added to the defaults later) and imports them. */
   const restoreDefaults = () => {
-    const missing = DEFAULT_COURSE_TABLE_URLS.filter((url) => !tables.includes(url));
+    const listed = courseTableList.current();
+    const missing = DEFAULT_COURSE_TABLE_URLS.filter((url) => !listed.includes(url));
     if (missing.length > 0) void importTables(missing);
   };
   const remove = (url: string) => {
-    tables = storeCourseTableURLs(tables.filter((table) => table !== url));
+    courseTableList.change((tables) => tables.filter((table) => table !== url));
     saveSettings();
     update();
     void library.removeCourseTable(url);
   };
 
   function update(): void {
+    const tables = courseTableList.current();
     render(
       html`
         <section aria-labelledby="course-tables-heading">
@@ -142,9 +137,7 @@ export function mountCourseTableManager(
   }
 
   // Tables import on load after the dialog is built, and the list shows their names once they have.
-  library.onCourseTablesChange(() => {
-    if (!importing) tables = readStoredCourseTableURLs();
-    update();
-  });
+  library.onCourseTablesChange(update);
+  onSourceListChange(courseTableList, update);
   update();
 }

@@ -2,6 +2,7 @@
 // controllers built from a skin's settings schema.
 
 import type { BeMusicSkinSetting } from '@be-music/player-skin-sdk';
+import { SharedMap, type SharedStorage } from './shared-store.ts';
 
 const STORAGE_KEY = 'be-music.skin-settings';
 /**
@@ -51,7 +52,9 @@ export function parseStoredSkinSettings(raw: string | null | undefined): StoredS
 }
 
 /** Serializes skin settings as `{ version: 0, skins: { [skinId]: { [settingId]: value } } }`. */
-export function serializeStoredSkinSettings(settings: StoredSkinSettings): string {
+export function serializeStoredSkinSettings(
+  settings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>,
+): string {
   return JSON.stringify({ version: STORAGE_VERSION, skins: Object.fromEntries(settings) });
 }
 
@@ -70,20 +73,18 @@ export function setStoredSkinSetting(
   return values;
 }
 
-export function readStoredSkinSettings(): StoredSkinSettings {
-  try {
-    return parseStoredSkinSettings(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return new Map();
-  }
-}
+/** Every skin's values as this browser keeps them, for all its tabs. */
+export type SkinSettingsStore = SharedMap<Record<string, StoredSkinSettingValue>>;
 
-export function storeSkinSettings(settings: StoredSkinSettings): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializeStoredSkinSettings(settings));
-  } catch {
-    // Private windows / blocked or full storage: the values still apply for this session.
-  }
+export function storedSkinSettings(
+  storage: () => SharedStorage | undefined = () => window.localStorage,
+): SkinSettingsStore {
+  return new SharedMap({
+    key: STORAGE_KEY,
+    storage,
+    parse: parseStoredSkinSettings,
+    serialize: serializeStoredSkinSettings,
+  });
 }
 
 /** An Options dialog controller for one skin setting. */

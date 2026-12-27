@@ -235,6 +235,19 @@ describe('LR2ThemeService skin picks', () => {
     expect(reloaded.playSkins['7']?.customOps).toEqual([901]);
   });
 
+  test('two open tabs keep what each picked for its skin', async () => {
+    vi.stubGlobal('window', { localStorage: memoryStorage() });
+    loadThemeSkins.mockImplementation(async () => themeSkins({ playSkins: { '7': pickable() } }));
+    const { service: first } = harness();
+    const { service: second } = harness();
+    first.setSkinConfig('LR2files/Theme/Alpha/play.lr2skin', { options: { SIDE: 901 } });
+    second.setSkinConfig('LR2files/Theme/Beta/play.lr2skin', { options: { SIDE: 900 } });
+
+    const { service: reloaded } = harness();
+    await reloaded.loadTheme(ALPHA.map(dropped));
+    expect(reloaded.playSkins['7']?.customOps).toEqual([901]);
+  });
+
   test('a screen that starts draws the RANDOM files of its skin again', async () => {
     vi.stubGlobal('window', { localStorage: memoryStorage() });
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);

@@ -8,6 +8,7 @@ import { OptionFolder } from '../options-controls.ts';
 import { OptionsDialog, type OptionsDialogDeps } from './index.ts';
 import { OptionLayout } from './layout.ts';
 import { buildPlayOptionsFolder } from './play-options.ts';
+import { storedSkinSettings } from '../../skin-settings.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -26,7 +27,7 @@ function build(settings: Partial<PlayerGUIState>) {
   const service = new PlayOptionsService(playOptionsFromGUI(guiState), guiState);
   const menu = new OptionsDialog({
     settings: guiState,
-    skinSettings: new Map(),
+    skinSettings: storedSkinSettings(),
     beatorajaSkinOverridesByType: new Map(),
     audioContext: () => undefined,
     gameplayView: () => undefined,

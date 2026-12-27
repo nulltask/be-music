@@ -10,6 +10,7 @@ import {
 import { registryOrigin } from '../service-links.ts';
 import { LIST_RETRY_MS, PagedList, StaleCursorError, type DirectoryProvider, type ListPage } from './paged-list.ts';
 import { playerText } from '../player-copy.ts';
+import { SharedStore } from '../shared-store.ts';
 import { registryChartRowId, type RegistryCatalogCharts } from './registry-catalog-charts.ts';
 import { absoluteCatalogEntry, readCatalog } from './registry-library.ts';
 
@@ -293,13 +294,13 @@ export class RegistryExplore {
   }
   public setLevelRange(range: LevelRange | undefined): boolean {
     if (range !== undefined && !validRange(range)) return false;
-    this.range = range;
-    this.savePreferences();
+    this.changePreferences(() => (this.range = range));
     this.relist();
     return true;
   }
   private readonly hidden = new Set<string>();
-  private readonly preferenceKey: string;
+  /** The preferences as stored, which every tab changes: a release hidden in one stays hidden in the others. */
+  private readonly preferences: SharedStore;
 
   public get visible(): boolean {
     return this.enabled;
@@ -307,16 +308,7 @@ export class RegistryExplore {
 
   public setVisible(enabled: boolean): void {
     if (enabled === this.enabled) return;
-    this.enabled = enabled;
-    if (!enabled) {
-      this.requests.abort();
-      this.requests = new AbortController();
-      this.opening.clear();
-      this.refreshing = false;
-      this.started = false;
-    }
-    this.savePreferences();
-    if (enabled) this.start();
+    this.changePreferences(() => (this.enabled = enabled));
     this.relist();
   }
 
@@ -325,9 +317,10 @@ export class RegistryExplore {
   }
 
   public setHidden(id: string, hidden: boolean): void {
-    if (hidden) this.hidden.add(id);
-    else this.hidden.delete(id);
-    this.savePreferences();
+    this.changePreferences(() => {
+      if (hidden) this.hidden.add(id);
+      else this.hidden.delete(id);
+    });
     this.relist();
   }
 
@@ -339,22 +332,41 @@ export class RegistryExplore {
   }
 
   public restoreAll(): void {
-    this.hidden.clear();
-    this.savePreferences();
+    this.changePreferences(() => this.hidden.clear());
     this.relist();
   }
 
-  private savePreferences(): void {
-    for (const listener of this.listeners) listener();
-    try {
-      localStorage.setItem(
-        this.preferenceKey,
-        JSON.stringify({ enabled: this.enabled, range: this.range, hidden: [...this.hidden] }),
-      );
-    } catch {
-      // Keep the selection for this session when storage is unavailable.
+  /** Makes `change` to the preferences as they are stored now, where another tab may have turned discovery on or off. */
+  private changePreferences(change: () => void): void {
+    const before = this.enabled;
+    this.preferences.change(change);
+    if (before && !this.enabled) {
+      this.requests.abort();
+      this.requests = new AbortController();
+      this.opening.clear();
+      this.refreshing = false;
+      this.started = false;
     }
+    this.preferences.save();
+    for (const listener of this.listeners) listener();
+    if (!before && this.enabled) this.start();
   }
+
+  /** Missing or malformed preferences leave discovery on, with nothing hidden. */
+  private readPreferences(text: string | null): boolean {
+    let saved: { enabled?: unknown; range?: unknown; hidden?: unknown };
+    try {
+      saved = (JSON.parse(text ?? '{}') ?? {}) as typeof saved;
+    } catch {
+      return false;
+    }
+    this.enabled = saved.enabled !== false;
+    this.range = validRange(saved.range) ? saved.range : undefined;
+    this.hidden.clear();
+    if (Array.isArray(saved.hidden)) for (const id of saved.hidden) if (typeof id === 'string') this.hidden.add(id);
+    return true;
+  }
+
   private packages: PagedList<OfferedPackage>;
   private newest: PagedList<OfferedEntry>;
   /** The entries of the Packages opened, by Package ID; a Package being read, or that could not be, is in the others. */
@@ -375,21 +387,12 @@ export class RegistryExplore {
       ...deps,
     };
     this.origin = this.deps.origin();
-    this.preferenceKey = libraryKey(`be-music.discovery:${this.origin}`);
-    try {
-      const saved = JSON.parse(localStorage.getItem(this.preferenceKey) ?? '{}') as {
-        enabled?: unknown;
-        range?: unknown;
-        hidden?: unknown;
-      };
-      this.enabled = saved.enabled !== false;
-      if (validRange(saved.range)) this.range = saved.range;
-      if (Array.isArray(saved.hidden)) {
-        for (const id of saved.hidden) if (typeof id === 'string') this.hidden.add(id);
-      }
-    } catch {
-      // Missing storage or malformed preferences leave discovery on.
-    }
+    this.preferences = new SharedStore({
+      key: libraryKey(`be-music.discovery:${this.origin}`),
+      storage: () => globalThis.localStorage,
+      read: (text) => this.readPreferences(text),
+      write: () => JSON.stringify({ enabled: this.enabled, range: this.range, hidden: [...this.hidden] }),
+    });
     // Outside a page there is no Registry: nothing is listed. In one, both parts are listed as read from the start.
     const loading = this.origin !== undefined;
     this.packages = new PagedList('Registry offer: the Packages', loading, ({ id }) => id);

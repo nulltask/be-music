@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vite-plus/test';
-import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from './shared-store.ts';
+import { SharedMap, SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from './shared-store.ts';
 
 /** A storage of one page or of several, which can be full or blocked. */
 function sharedStorage() {
@@ -194,5 +194,40 @@ describe('SharedStore saves that take turns', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('SharedMap', () => {
+  const openMap = (use: () => SharedStorage | undefined) =>
+    new SharedMap<number>({
+      key: 'levels',
+      storage: use,
+      parse: (text) => new Map(Object.entries(JSON.parse(text ?? '{}') as Record<string, number>)),
+      serialize: (entries) => JSON.stringify(Object.fromEntries(entries)),
+    });
+
+  test('tabs keep the entries the others changed', () => {
+    const { values, use } = sharedStorage();
+    const [first, second] = [openMap(use), openMap(use)];
+    first.change((levels) => levels.set('a', 1));
+    second.change((levels) => levels.set('b', 2));
+    expect(values.get('levels')).toBe('{"a":1,"b":2}');
+    first.change((levels) => levels.delete('a'));
+    second.change((levels) => levels.set('c', 3));
+    expect(values.get('levels')).toBe('{"b":2,"c":3}');
+    // An entry is read as this page last saw it, all of them as they are stored.
+    expect(first.get('c')).toBeUndefined();
+    expect([...first.current]).toEqual([
+      ['b', 2],
+      ['c', 3],
+    ]);
+    expect(first.get('c')).toBe(3);
+  });
+
+  test('keeps the entries for the visit where storage is blocked', () => {
+    const map = openMap(() => undefined);
+    map.change((levels) => levels.set('a', 1));
+    map.change((levels) => levels.set('b', 2));
+    expect([...map.current.keys()]).toEqual(['a', 'b']);
   });
 });

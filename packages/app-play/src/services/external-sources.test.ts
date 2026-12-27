@@ -4,13 +4,13 @@ import {
   MAX_EXTERNAL_SOURCES,
   checkExternalURL,
   detectExternalSource,
+  externalSourceList,
   isPrivateHost,
   limitedFetch,
   parseExternalSources,
   previewStoredCatalogs,
   readStoredExternalSources,
   registryRequestOf,
-  storeExternalSources,
 } from './external-sources.ts';
 
 const ID = '018bcfe5-6800-7000-8000-000000000010';
@@ -103,7 +103,7 @@ describe('stored external sources', () => {
     ).toEqual([{ url: 'https://songs.example.com/a.json', kind: 'catalog' }]);
     const storage = memoryStorage();
     expect(readStoredExternalSources(storage)).toEqual([]);
-    storeExternalSources([{ url: 'https://songs.example.com/r.json', kind: 'manifest' }], storage);
+    externalSourceList.change(() => [{ url: 'https://songs.example.com/r.json', kind: 'manifest' }], storage);
     expect(JSON.parse(storage.values.get(EXTERNAL_SOURCES_STORAGE_KEY)!)).toEqual([
       { url: 'https://songs.example.com/r.json', kind: 'manifest' },
     ]);

@@ -38,7 +38,7 @@ describe('BuiltInThemeService', () => {
       lang: 'en',
     });
 
-    service.skinSettings.set(plainSkin.id, { accent: 'red' });
+    service.skinSettings.change((settings) => settings.set(plainSkin.id, { accent: 'red' }));
     guiState.builtInSkin = plainSkin.id;
     guiState.skinEffects = 'off';
     setPlayerLang('ja');

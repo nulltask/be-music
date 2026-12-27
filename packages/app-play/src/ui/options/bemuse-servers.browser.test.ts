@@ -1,6 +1,6 @@
 import { nothing, render } from 'lit';
 import { afterEach, expect, test, vi } from 'vite-plus/test';
-import { readStoredBemuseServerURLs, storeBemuseServerURLs } from '../../bemuse-server.ts';
+import { bemuseServerList, readStoredBemuseServerURLs } from '../../bemuse-server.ts';
 import { mountBemuseServerManager } from './bemuse-servers.ts';
 import { mountExternalSourceManager } from './external-sources.ts';
 
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 test('a Bemuse server added through the Catalogs field survives an edit of the Bemuse servers list', async () => {
-  storeBemuseServerURLs([KEPT, OTHER]);
+  bemuseServerList.change(() => [KEPT, OTHER]);
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ songs: [] })));
   // Both panels are built with the dialog, once (`buildLibraryFolder`).
   const servers = document.createElement('div');

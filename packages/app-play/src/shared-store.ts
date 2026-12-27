@@ -124,3 +124,43 @@ export class SharedStore {
     }
   }
 }
+
+export interface SharedMapOptions<V> extends Pick<SharedStoreOptions, 'key' | 'storage'> {
+  /** The entries stored as `text`; none for a text it cannot read, or `null`. */
+  readonly parse: (text: string | null) => Map<string, V>;
+  readonly serialize: (entries: ReadonlyMap<string, V>) => string;
+}
+
+/** What the player chose for each of many things (a skin, a chart), in one storage key: every tab keeps the others'. */
+export class SharedMap<V> {
+  private entries = new Map<string, V>();
+  private readonly store: SharedStore;
+
+  public constructor({ key, storage, parse, serialize }: SharedMapOptions<V>) {
+    this.store = new SharedStore({
+      key,
+      storage,
+      read: (text) => {
+        this.entries = parse(text);
+      },
+      write: () => serialize(this.entries),
+    });
+  }
+
+  /** The entry of `key`, as this page last read it: cheap enough to ask for every row of a list. */
+  public get(key: string): V | undefined {
+    return this.entries.get(key);
+  }
+
+  /** The entries as they are stored now. */
+  public get current(): ReadonlyMap<string, V> {
+    this.store.refresh();
+    return this.entries;
+  }
+
+  /** Makes `edit` to the entries as they are stored now, and stores them. */
+  public change(edit: (entries: Map<string, V>) => void): void {
+    this.store.change(() => edit(this.entries));
+    this.store.save();
+  }
+}
