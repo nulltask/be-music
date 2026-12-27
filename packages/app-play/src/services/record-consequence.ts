@@ -85,7 +85,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
       : {}),
     options: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix, practice: state.practice },
     randomLane: { p1: state.random1P, p2: state.random2P },
-    battleMode: state.battleMode as NonNullable<PlannedPlay['battleMode']>,
+    battleMode: plannedBattleMode(state.battleMode),
     lr2Mania: {
       addNotes: state.lr2AddNotes,
       loudness: state.lr2Loudness,
@@ -102,6 +102,15 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
     extraNotes: state.extraNoteDepth > 0,
     sevenToNine: state.sevenToNinePattern !== 0,
   };
+}
+
+/**
+ * The mode a replay would record: SP TO DP corrected plays as SP TO DP, and AUTO is the chart's `#PLAYER` to decide, so
+ * it reads as off.
+ */
+function plannedBattleMode(picked: RecordConsequenceState['battleMode']): NonNullable<PlannedPlay['battleMode']> {
+  if (picked === 'SP-TO-DP-CORRECTED') return 'SP-TO-DP';
+  return picked === 'AUTO' ? 'OFF' : picked;
 }
 
 /** An assisted option's name on the line: the dialog's own name for it, or the lane option's as recorded. */
