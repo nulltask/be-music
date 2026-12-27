@@ -44,7 +44,6 @@ import {
   type SelectScene,
 } from '@be-music/player-browser/host';
 import type { BrowseSnapshot, LibraryChart, PlayOptions } from '@be-music/player-scene-model';
-import type { SkinFamilyId } from '@be-music/player-browser/skin';
 import { createAudioService, setMasterVolume, type AudioService } from '@be-music/player-browser/audio';
 import { downloadBlob } from '@be-music/player-browser/recording';
 import {
@@ -70,6 +69,7 @@ import { PlayRoute } from './routes/play.ts';
 import { ResultRoute } from './routes/result.ts';
 import { ReplayRoute } from './routes/replay.ts';
 import { PlayerShell } from './shell.ts';
+import { SkinFamilySwitch } from './skin-family-switch.ts';
 import { InlineSearch } from '../inline-search.ts';
 import { OptionsDialog, type OptionsDialogDeps } from '../ui/options/index.ts';
 import { confirmSkinDrop, promptSkinDrop } from '../ui/skin-drop-prompt.ts';
@@ -79,7 +79,7 @@ import { showMissingCourseStages } from '../ui/course-missing.ts';
 import { openTableChartDialog } from '../ui/table-chart-dialog.ts';
 import { readDeviceSignals, type DeviceProfile } from '../device-profile.ts';
 import { captureScreenshot, finalizeRecordingIfActive } from '../recording-controller.ts';
-import type { PlayerGUIState, PlayerScene, PlayAppElements, SkinFamilyOverride } from '../types.ts';
+import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../types.ts';
 import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from '../services/settings.ts';
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
@@ -264,6 +264,7 @@ export class PlayApp {
   private readonly decideRoute: DecideRoute;
   /** A play, from its start to where it leads (`app/routes/play.ts`). */
   private readonly playRoute: PlayRoute;
+  private readonly skinFamily: SkinFamilySwitch;
   /** A play's, a course's or a NONSTOP run's result screen, and where it leads (`app/routes/result.ts`). */
   private readonly resultRoute: ResultRoute;
   /** A replay played back from a file (`app/routes/replay.ts`). */
@@ -559,6 +560,17 @@ export class PlayApp {
     this.decideRoute = new DecideRoute(this.decideRouteDeps(elements));
     this.resultRoute = new ResultRoute(this.resultRouteDeps());
     this.playRoute = new PlayRoute(this.playRouteDeps(elements, deviceProfile));
+    this.skinFamily = new SkinFamilySwitch({
+      router: this.router,
+      selectRoute: this.selectRoute,
+      guiState: this.guiState,
+      activatePendingTheme: {
+        lr2: () => this.lr2.activatePendingTheme(),
+        beatoraja: () => this.beatoraja.activatePendingTheme(),
+      },
+      showSkinSystem: (family) => this.optionsDialog.showSkinSystem(family),
+      switchPlayFamily: (play) => this.switchPlayFamily(play),
+    });
     this.replayRoute = new ReplayRoute({
       library: this.library,
       records: this.records,
@@ -624,7 +636,7 @@ export class PlayApp {
           this.optionsDialog.scheduleSettingsSave();
         });
       },
-      applyDroppedSkin: (family) => this.applyDroppedSkin(family),
+      applyDroppedSkin: (family) => this.skinFamily.drop(family),
     };
   }
 
@@ -913,7 +925,7 @@ export class PlayApp {
       setPlayOptions: (changes) => this.setPlayOptions(changes),
       rememberHiSpeed: (value, source) => this.playRoute.rememberHiSpeed(value, source),
       refreshSelectRecords: () => this.refreshSelectRecords(),
-      handleSkinFamilyOverrideChange: (value) => this.handleSkinFamilyOverrideChange(value),
+      handleSkinFamilyOverrideChange: (value) => void this.skinFamily.pick(value),
       handleBuiltInSkinChange: (id) => this.handleBuiltInSkinChange(id),
       addBeMusicSkin: (skin) => this.builtIn.addBeMusicSkin(skin),
       addBeMusicSkinFromURL: (url) => this.builtIn.addBeMusicSkinFromURL(url),
@@ -1301,24 +1313,6 @@ export class PlayApp {
       : Promise.resolve(false);
   }
 
-  /**
-   * Applies a confirmed skin drop. While a play is on the stage, that play draws with the new family and keeps its
-   * chart. Otherwise the select scene is released so the next `showSelect` builds it for the new family.
-   */
-  private async applyDroppedSkin(family: SkinFamilyId): Promise<void> {
-    if (family !== 'lr2' && family !== 'beatoraja') return;
-    if (family === 'lr2') this.lr2.activatePendingTheme();
-    else await this.beatoraja.activatePendingTheme();
-    this.guiState.skinFamilyOverride = family;
-    this.optionsDialog.showSkinSystem(family);
-    const play = this.gameplayView;
-    if (play !== undefined && this.router.current === play) {
-      await this.switchPlayFamily(play);
-      return;
-    }
-    await this.selectRoute.dropSelect();
-  }
-
   /** Redraws the select screen in place with the records of the current judge ruleset, after it changed. */
   private refreshSelectRecords(): void {
     this.library.rivals.rulesetChanged();
@@ -1349,7 +1343,7 @@ export class PlayApp {
     this.guiState.builtInSkin = BE_MUSIC_SKINS.resolve(id).id;
     storeBuiltInSkinId(this.guiState.builtInSkin);
     this.optionsDialog.rebuildSkinSettingsFolder();
-    void this.handleSkinFamilyOverrideChange(this.guiState.skinFamilyOverride);
+    void this.skinFamily.pick(this.guiState.skinFamilyOverride);
   }
 
   /**
@@ -1360,24 +1354,6 @@ export class PlayApp {
     for (const scene of new Set([this.router.select, this.router.play, this.router.current])) {
       if (scene?.identity.family === 'built-in') scene.updateKit(this.builtIn.builtInKit);
     }
-  }
-
-  /**
-   * Apply an Options dialog skin-family change. While a play is on the stage, that play draws with the new family and keeps
-   * its chart. Otherwise the persistent select scene is made again for the family the pick gives.
-   */
-  private async handleSkinFamilyOverrideChange(value: SkinFamilyOverride): Promise<void> {
-    if (value === 'lr2') this.lr2.activatePendingTheme();
-    else if (value === 'beatoraja') await this.beatoraja.activatePendingTheme();
-    this.guiState.skinFamilyOverride = value;
-    this.optionsDialog.showSkinSystem(value);
-    const play = this.gameplayView;
-    if (play !== undefined && this.router.current === play) {
-      void this.switchPlayFamily(play);
-      return;
-    }
-    const navigation = this.router.begin();
-    void this.selectRoute.dropSelect().then(() => this.selectRoute.showSelect(navigation));
   }
 
   /** Swaps the play on the stage to the family just picked, and shows that family's skin options when it has them. */

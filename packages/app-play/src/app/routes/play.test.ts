@@ -1062,6 +1062,45 @@ describe('PlayRoute: a course replay', () => {
   });
 });
 
+describe('PlayRoute.switchPlayFamily: another family picked during a play', () => {
+  /** The play on the stage, whose family changes land in `installed` in the order they are asked of it. */
+  async function drawn(h: Harness) {
+    const play = await playing(h, chartEntry('a'));
+    const installed: Family[] = [];
+    const view = Object.assign(play, {
+      disposed: false,
+      replaceFamily: async (kit: PlaySceneKit) => void installed.push(kit.family),
+    }) as unknown as PlayScene;
+    return { view, installed };
+  }
+
+  test('draws the play with the family, and its beatoraja entry goes into force', async () => {
+    const h = await harness();
+    const { view, installed } = await drawn(h);
+    h.deps.familyKits.resolvePlayKit.mockResolvedValueOnce({ kit: kitOf('beatoraja'), beatorajaPlay: ENTRY_7 });
+    await h.route.switchPlayFamily(view);
+    expect(installed).toEqual(['beatoraja']);
+    expect(h.deps.beatoraja.activeBeatorajaPlay).toBe(ENTRY_7);
+  });
+
+  test('the family picked last stays, though the one picked before it loads longer', async () => {
+    const h = await harness();
+    const { view, installed } = await drawn(h);
+    const slow = deferred();
+    h.deps.familyKits.resolvePlayKit.mockImplementationOnce(async () => {
+      await slow.promise;
+      return { kit: kitOf('beatoraja'), beatorajaPlay: ENTRY_7 };
+    });
+    const first = h.route.switchPlayFamily(view);
+    h.deps.familyKits.resolvePlayKit.mockResolvedValueOnce({ kit: kitOf('lr2') });
+    await h.route.switchPlayFamily(view);
+    slow.resolve();
+    await first;
+    expect(installed).toEqual(['lr2']);
+    expect(h.deps.beatoraja.activeBeatorajaPlay).toBeUndefined();
+  });
+});
+
 describe('PlayRoute: the hi-speed and the tempo', () => {
   test('a hi-speed stepped in the play is remembered and mirrored onto the menu and the select screen', async () => {
     const h = await harness();
