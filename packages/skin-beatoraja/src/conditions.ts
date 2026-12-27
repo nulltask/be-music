@@ -43,7 +43,10 @@ function resolveValue(value: unknown, picked: ReadonlySet<number>): unknown {
 
 function resolveObject(fields: Fields, picked: ReadonlySet<number>): Fields {
   let resolved: Record<string, unknown> | undefined;
-  for (const [name, value] of Object.entries(fields)) {
+  for (const name of Object.keys(fields)) {
+    const value = fields[name];
+    // Nearly every field of a skin is a number or a text, which holds no condition.
+    if (typeof value !== 'object' || value === null) continue;
     const next =
       OBJECT_FIELDS.has(name) && isBranches(value) ? resolveBranches(value, picked) : resolveValue(value, picked);
     if (next === value) continue;
