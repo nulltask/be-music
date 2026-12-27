@@ -109,7 +109,8 @@ export function resampleLinear(
   outputRate: number,
   signal?: AbortSignal,
 ): Float32Array {
-  if (inputRate === outputRate) {
+  // A sound without a single frame has nothing to interpolate between: it stays empty at any rate.
+  if (inputRate === outputRate || input.length === 0) {
     return input;
   }
 
