@@ -58,7 +58,7 @@ The gauge picks keep LR2's names: GROOVE plays NORMAL and DEATH plays HAZARD. Th
 
 plugout's courses start at 100, never recover, carry their gauge between stages, and clear above 0.
 
-- **EXPERT and NONSTOP courses**: NORMAL and EASY damage scales by the stage's note count (×2 under 100 notes, then down to ×1 at 400). HARD keeps its damage, with EX-HARD lighter. HAZARD is as in single play. Every type takes the ×0.7 relief below 30 %.
+- **EXPERT and NONSTOP courses**: NORMAL and EASY damage scales by the stage's note count (×2 under 100 notes, `1 + (n − 100) / 500` for `n` from 100 to 399, so ×1 rising to almost ×1.6, and ×1 from 400). HARD keeps its damage, with EX-HARD lighter. HAZARD is as in single play. Every type takes the ×0.7 relief below 30 %.
 - **Grade courses**: NORMAL costs 1 / 2 / 2. EASY is as in EXPERT, and the HARD tables are swapped (HARD 5 / 10 / 2, EX-HARD 9 / 18 / 4). While NORMAL or EASY are above 0, damage scales by `(3g + 100) / 400` of the gauge `g`. Once they reach 0, the stage goes on 24 lives (BAD and empty POOR cost one each, POOR two) and clears while any are left. The next stage starts from what was carried, never below 0.01 %, with 24 lives again.
 
 A plugout course stage fails only by a mid-play death. A gauge left on lives does not fail it.
