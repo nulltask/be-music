@@ -92,6 +92,11 @@ export function firesBeforeTempoReversal(
 export interface TimingResolver {
   tempoPoints: TempoPoint[];
   stopPoints: StopPoint[];
+  /**
+   * The header BPM, when a BPM change on beat 0 replaces it before anything plays at it. A play that starts before the
+   * chart (at a negative beat) runs at it until the chart's own start.
+   */
+  openingBPM?: number;
   /** Last position of an LR2 timing table whose entries can run backwards in time. */
   nonMonotonicEndBeat?: number;
   /** NOWBPM latched by the first reversing event in playback order. */
@@ -123,7 +128,8 @@ export function createTimingResolver(json: BeMusicJSON): TimingResolver {
 
 export function createTimingResolverWithContext(json: BeMusicJSON, context: TimingBuildContext): TimingResolver {
   const { sortedEvents, beatResolver } = context;
-  const { points: tempoPoints, reversingChanges } = createTempoPoints(json, sortedEvents, beatResolver);
+  const { points: tempoPoints, headerBPM, reversingChanges } = createTempoPoints(json, sortedEvents, beatResolver);
+  const openingBPM = headerBPM > 0 && headerBPM !== tempoPoints[0]!.bpm ? headerBPM : undefined;
   const stopPoints = createStopPoints(json, tempoPoints, sortedEvents, beatResolver);
 
   const beatToSecondsWithoutStops = (beat: number): number => {
@@ -137,6 +143,9 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 
   const bpmAtBeat = (beat: number): number => {
+    if (beat < 0 && openingBPM !== undefined) {
+      return openingBPM;
+    }
     if (tempoPoints.length === 0) {
       return json.metadata.bpm > 0 ? json.metadata.bpm : DEFAULT_BPM;
     }
@@ -145,6 +154,9 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 
   const displayBPMAtBeat = (beat: number): number => {
+    if (beat < 0 && openingBPM !== undefined) {
+      return openingBPM;
+    }
     if (tempoPoints.length === 0) {
       return json.metadata.bpm > 0 ? json.metadata.bpm : DEFAULT_BPM;
     }
@@ -178,6 +190,7 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   return {
     tempoPoints,
     stopPoints,
+    ...(openingBPM !== undefined ? { openingBPM } : {}),
     ...(tempoPoints[0]!.bpm < 0 || stopPoints.some((stop) => stop.seconds < 0)
       ? {
           nonMonotonicEndBeat: Math.max(
@@ -198,6 +211,8 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
 
 interface TempoIntegration {
   points: TempoPoint[];
+  /** The BPM the chart's header gives, whatever a change on beat 0 makes of the first point. */
+  headerBPM: number;
   /** Beat of the first negative `#BPMxx` event, if any — the LR2 reverse-scroll anchor. */
   reversingChanges: Array<{ beat: number; displayBPM: number }>;
 }
@@ -224,7 +239,7 @@ function createTempoPoints(
     // the last in chart order wins.
     integrateTempoPoint(points, beat, Math.abs(bpm), bpm < 0 ? Math.abs(Math.trunc(bpm)) : undefined);
   }
-  return { points, reversingChanges };
+  return { points, headerBPM: baseBPM, reversingChanges };
 }
 
 /** A BPM change object (`03`, or `08` with `#BPMxx`) that sets a non-zero BPM. */

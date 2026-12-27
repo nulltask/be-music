@@ -40,6 +40,8 @@ export interface BeatorajaPreparedScroll {
   /** The chart the engine plays: its scroll modifier is applied, so its beats and timelines are the effective ones. */
   readonly resolvedPlayChart: ResolvedChart | undefined;
   readonly preparedChart?: { readonly scrollModifierApplied?: ScrollModifier } | undefined;
+  /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
+  readonly chartStartSeconds?: number;
 }
 
 /** What a play scrolls by, in the beats its notes are at. */
@@ -73,7 +75,8 @@ export function resolveBeatorajaPlayScroll(
   const scrollMapper = mapBeatorajaScroll(resolved, options);
   return {
     scrollMapper,
-    rateAtSeconds: scrollMapper !== undefined ? createRateAtSeconds(scrollMapper, resolved) : undefined,
+    rateAtSeconds:
+      scrollMapper !== undefined ? createRateAtSeconds(scrollMapper, resolved, play.chartStartSeconds) : undefined,
     timelineBeats: scrollMapper !== undefined ? collectResolvedLaneTimelineBeats(resolved) : undefined,
     beatToSeconds: resolved.timing.beatToSeconds,
     eventToBeat: resolved.beatResolver.eventToBeat,
@@ -85,8 +88,9 @@ export function resolveBeatorajaPlayScroll(
 function createRateAtSeconds(
   mapper: ScrollDistanceMapperLike,
   chart: Pick<ResolvedChart, 'timing'>,
+  startSeconds: number | undefined,
 ): (seconds: number) => number {
-  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(chart.timing);
+  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(chart.timing, startSeconds);
   return (seconds) => mapper.rateAt?.(beatAtSeconds(seconds)) ?? 1;
 }
 

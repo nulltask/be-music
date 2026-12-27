@@ -108,6 +108,19 @@ describe('verifyReplayChart', () => {
     },
   );
 
+  test('a play that starts before its chart verifies, and keeps the fingerprints of one that does not', async () => {
+    const source = bms(GIMMICK_CHART);
+    const plain = await record(source, undefined);
+    const { replay, playDocument } = await record(source, undefined, { openingMeasureSeconds: 1.6 });
+    expect(replay.play.openingMeasureUs).toBe(1_600_000);
+    expect(replay.chart).toEqual(plain.replay.chart);
+    expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    // The chart still has to be the one the document describes.
+    const moved = structuredClone(replay);
+    moved.chart.notes[1]!.timeUs += 5000;
+    expect(verifyReplayChart(moved, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+  });
+
   describe('judged FREE ZONEs', () => {
     const ZONE_CHART = [
       '#00111:01010101',

@@ -785,6 +785,7 @@ export class PlaySession extends PlaySessionState {
     this.chartConstant.reset();
     this.randomDraws = undefined;
     this.randomSeeds = {};
+    this.chartStartSeconds = 0;
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
     this.timingResolver = undefined;
@@ -1075,7 +1076,7 @@ export class PlaySession extends PlaySessionState {
    * frame on the audio clock — `audioContext.currentTime` without its render-callback steps (`drawClock`), so it moves
    * smoothly and stays on the clock the sounds are scheduled on, through pauses, tempo changes and seeks. Before the
    * engine's first frame, the chart runs from the play-start gate at the play's tempo (audio clock, else wall clock
-   * while the audio context is not up).
+   * while the audio context is not up), from the second the play starts at (`chartStartSeconds`).
    */
   currentSeconds(): number {
     const context = this.audioContext;
@@ -1090,10 +1091,13 @@ export class PlaySession extends PlaySessionState {
     }
     if (context !== undefined && this.audioContextStartTime > 0) {
       // The engine starts the chart the output latency after the gate, on its own clock as far behind.
-      return (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo;
+      return (
+        this.chartStartSeconds +
+        (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo
+      );
     }
     const nowMs = this.paused ? this.pauseTime : performance.now();
-    return ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
+    return this.chartStartSeconds + ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
   }
 
   /** The physical rate, including the chart's authored standard speed. */
@@ -1123,12 +1127,12 @@ export class PlaySession extends PlaySessionState {
   }
 
   /**
-   * Milliseconds since the chart's first beat for chrome count-ins. Before the play-start gate opens (`startTime` is
-   * still +Infinity) it counts toward the scheduled intro end and holds just below zero if the BGA preload runs long.
+   * Milliseconds since the play started for chrome count-ins. Before the play-start gate opens (`startTime` is still
+   * +Infinity) it counts toward the scheduled intro end and holds just below zero if the BGA preload runs long.
    */
   resolveChartMs(): number | undefined {
     if (this.startTime === 0) return undefined;
-    if (Number.isFinite(this.startTime)) return this.currentSeconds() * 1000;
+    if (Number.isFinite(this.startTime)) return (this.currentSeconds() - this.chartStartSeconds) * 1000;
     return Math.min(-1, this.playClock() - this.sceneStartTime - this.scheduledIntroMs);
   }
 

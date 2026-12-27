@@ -230,7 +230,10 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
   readonly judgeWindows: BeMusicJudgeWindows | undefined;
   readonly disposed: boolean;
   playClock(): number;
+  /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
+  readonly chartStartSeconds: number;
   currentSeconds(): number;
+  currentBeat(seconds: number): number;
   /** True once the play's intro timeline has started. Absent on a stand-in that never starts. */
   hasSceneStarted?(): boolean;
   isIntroPlaying(): boolean;
@@ -354,7 +357,8 @@ export class BeatorajaPlayView implements PlayView {
     if (bridge === undefined || this.play.hasSceneStarted?.() !== true) return;
     const now = this.play.playClock();
     const chartStarted = !this.play.isIntroPlaying();
-    const at = chartStarted ? now - Math.max(0, this.play.currentSeconds()) * 1000 : now;
+    const { chartStartSeconds } = this.play;
+    const at = chartStarted ? now - Math.max(0, this.play.currentSeconds() - chartStartSeconds) * 1000 : now;
     bridge.joinRunning(at, chartStarted);
   }
 
@@ -404,7 +408,7 @@ export class BeatorajaPlayView implements PlayView {
         timelineBeats: scroll.timelineBeats,
         beatToSeconds: scroll.beatToSeconds,
         beatAtSeconds: play.resolvedPlayChart?.timing
-          ? createBeatAtSecondsResolverFromTimingResolver(play.resolvedPlayChart.timing)
+          ? createBeatAtSecondsResolverFromTimingResolver(play.resolvedPlayChart.timing, play.chartStartSeconds)
           : undefined,
         reversal: play.resolvedPlayChart?.reversal,
         // One-second time ticks when the skin authors `time[]` markers.
@@ -641,7 +645,7 @@ export class BeatorajaPlayView implements PlayView {
     if (this.wasPaused && !paused) stage.resumeBGA();
     this.wasPaused = paused;
     const context = bridge.update(beatorajaPlayBridgeFrame(play, frame, this.loaded));
-    // The notes stand at the chart's start from READY until the engine's first frame, as the engine's lead-in held them.
+    // The notes stand where the play starts from READY until the engine's first frame, as the engine's lead-in held them.
     const engineFrame = play.engineFrame;
     const clock =
       engineFrame ??
@@ -650,8 +654,8 @@ export class BeatorajaPlayView implements PlayView {
             notes: play.drawNotes,
             landmineNotes: play.mineNotes,
             invisibleNotes: play.invisibleNotes,
-            currentSeconds: 0,
-            currentBeat: 0,
+            currentSeconds: play.chartStartSeconds,
+            currentBeat: play.currentBeat(play.chartStartSeconds),
           }
         : undefined);
     stage.draw(context, clock, play.scrollHiSpeed.valueAt(performance.now()), bridge, {

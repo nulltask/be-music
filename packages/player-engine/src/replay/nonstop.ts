@@ -190,6 +190,8 @@ export function splitNonstopReplay(
       inputs,
       play: { ...replay.play, course },
     };
+    // Only the first stage's own chart started the play: the later stages begin inside it.
+    if (index > 0) delete stageLog.play.openingMeasureUs;
     if (endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY)) {
       stageLog.play.abortedAtUs = endUs - stage.offsetUs;
     } else {

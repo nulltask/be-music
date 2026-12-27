@@ -25,6 +25,7 @@ Lane arrangements and chart modifiers follow the implementation named by the sel
 - [BATTLE and M-RAN keys](#battle-and-m-ran-keys)
 - [nanasigroove GOOD2BAD, GREAT2BAD and HELLJUDGE](#nanasigroove-good2bad-great2bad-and-helljudge)
 - [nanasigroove NOTES](#nanasigroove-notes)
+- [Note at measure 0](#note-at-measure-0)
 - [Mine REMOVE and ADD](#mine-remove-and-add)
 - [ADD LN / ADD CN / ADD HCN / ADD ALL](#add-ln--add-cn--add-hcn--add-all)
 - [Scroll REMOVE and ADD](#scroll-remove-and-add)
@@ -176,6 +177,23 @@ Under any ruleset, choose **GOOD2BAD / GREAT2BAD** and **HELLJUDGE** in the **na
 ## nanasigroove NOTES
 
 Under any ruleset, choose **NOTES** in the same **nanasigroove** folder: **OFF** (default), **DOUBLE**, **COPY** or **DBLCOPY**. DOUBLE copies whole lanes into others as nanasigroove does, so a 5 KEY chart's keys 3 and 5 carry keys 1, 3 and 5, and keys 2 and 4 carry keys 2 and 4; it runs on 5, 7, 9, 10 and 14 KEY. COPY mirrors a 5 / 7 KEY chart onto the 2P side and plays it as 10 / 14 KEY, without its mines; DBLCOPY copies, then doubles both sides. A course stage keeps its key mode, so COPY does nothing there, and on a course bar COPY and DBLCOPY are dimmed and cannot be picked; a pick made on a chart is kept for the charts ([#1242](https://github.com/nulltask/be-music/issues/1242)). A chart's own `774:NOTES_*` wins. The replay records the conversion in the chart gameplay program, and its notes hold the result ([ADR 0035](./adr/0035-chart-authored-notes-options.md), [#1184](https://github.com/nulltask/be-music/issues/1184)). A record is of the chart's own key mode, so a play the player's COPY or DBLCOPY copied keeps none and the Scoreboard stores it unranked; the chart's own COPY keeps its record as before, and the player's DOUBLE, like GOOD2BAD / GREAT2BAD and HELLJUDGE, is an ordinary play, as nanasigroove records them. The replay names the options the player added in `play.playerChartPlayOptions` ([#1243](https://github.com/nulltask/be-music/issues/1243)).
+
+## Note at measure 0
+
+A note at the very start of measure 0 is on the judgment line the moment the play starts, so nobody sees it coming and there is no early side to press it on. Under any ruleset, choose what to do with such a chart in **Note at measure 0** on the Options dialog's Modifiers page:
+
+- **Shift one measure (LR2)** (`lr2`, default) starts the play one blank measure before the chart, so notes, BGM, BGA, BPM changes, STOPs and bar lines all come one measure later. The blank measure is as long as the chart's measure 0, runs at the header BPM and has no bar line.
+- **Do not shift** (`OFF`) starts the play with the chart.
+
+As in LR2, only a note or an invisible note at the start of measure 0 calls for the blank measure. A `#LNTYPE 1` long note (`5x` / `6x`) or a mine there does not, nor does BGM, and any other chart plays the same under both choices. LR2 reads BMS only; Be-Music applies the same rule to bmson and LRX charts.
+
+The references differ. LR2 moves the chart by one measure ([L26400-L26407](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26400-L26407)); beatoraja moves a chart whose first note comes before 1000 ms so that the note comes at 1000 ms ([`BMSModelUtils.setStartNoteTime`](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSModelUtils.java#L176-L211), called by [`PlayerResource` L214](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214)). Be-Music follows LR2 under every ruleset, as it does for chart progression, and does not offer beatoraja's timed margin.
+
+The blank measure belongs to the play, not to the chart: the chart keeps its times, and the time before it is negative ([ADR 0068](./adr/0068-play-starts-before-its-chart.md)). HS-FIX MAX and MIN, the BPM range, the fingerprints, ghosts and the lane options are therefore the same under both choices. So are the notes and how they are judged: the choice is no assist, and plays under both share the chart's records and ranking. Progress displays stay at 0 through the blank measure. In PRACTICE, rest bars that reach past the first bar start with it. A NONSTOP course has it in front of its first stage only ([NONSTOP courses](./course.md#nonstop-courses)). The chart preview and `@be-music/chart-audio-renderer` leave it out.
+
+LR2 and beatoraja move the chart before their chart modifiers run, so theirs see the added time; Be-Music's see the chart as written. [ADD RANDOM and ADD ALL](#mine-remove-and-add) put no mine at the head of the blank measure, and [SOFTLANDING](#softlanding) draws no speed for it. LR2's [ADD MINES](#lr2-mania-chart-options) is the exception. It puts a mine between a note and the long note after it at half the long note's time from the start of the play. That time counts the blank measure, as in LR2, and the mine can land before the chart.
+
+A replay records the length of the blank measure as `play.openingMeasureUs`, absent when the play started with the chart ([Replay specification](./replay.md#blank-opening-measure)). A replay and a retry start as recorded whatever the option says now. The terminal player takes `--opening-measure lr2` or `--opening-measure off`. The selector is locked during play.
 
 ## Mine REMOVE and ADD
 

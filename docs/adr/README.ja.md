@@ -98,3 +98,4 @@
 - [0065: 「フォロー」を設けず、「ライブラリに追加」にそろえる](./0065-add-to-library-without-follow.ja.md)
 - [0066: 最近の履歴とお気に入りをアカウントごとに分ける](./0066-library-owner.ja.md)
 - [0067: 名前を言ってはいけないあのゲームに準拠したルールセットを DX Mode と呼ぶ](./0067-dx-mode-ruleset.ja.md)
+- [0068: 譜面をずらさず、譜面より前からプレイを始める](./0068-play-starts-before-its-chart.ja.md)

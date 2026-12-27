@@ -30,6 +30,26 @@ describe('createTempoClock', () => {
     expect(clock.segments.map((segment) => segment.tempo)).toEqual([1, 1.5, 0.5]);
   });
 
+  test('starts below zero for a play that starts before its chart', () => {
+    const clock = createTempoClock(0.5, -2);
+    expect(clock.chartSecondsAt(0)).toBe(-2);
+    expect(clock.chartSecondsAt(-10)).toBe(-2);
+    // Two chart seconds at half the tempo last four.
+    expect(clock.chartSecondsAt(4000)).toBe(0);
+    expect(clock.clockMsAt(0)).toBe(4000);
+    expect(clock.clockMsAt(1)).toBe(6000);
+    // Milliseconds at the initial tempo count from the chart's second 0, before and after a change.
+    expect(clock.initialTempoMsAt(0)).toBe(-4000);
+    expect(clock.initialTempoMsAt(6000)).toBe(2000);
+    clock.setTempoAtClockMs(2000, 1);
+    expect(clock.chartSecondsAt(3000)).toBe(0);
+    expect(clock.initialTempoMsAt(3000)).toBe(0);
+    clock.rebase(3000, -9);
+    expect(clock.chartSecondsAt(3000)).toBe(-2);
+    clock.rebase(3000, Number.NaN);
+    expect(clock.chartSecondsAt(3000)).toBe(-2);
+  });
+
   test('ignores an unusable tempo or the one in force, and never runs time backwards', () => {
     const clock = createTempoClock(1);
     clock.setTempoAtClockMs(1000, 1);

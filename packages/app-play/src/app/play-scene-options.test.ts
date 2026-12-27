@@ -173,6 +173,7 @@ describe('resolvePlaySceneOptions: a single play', () => {
       // The play options added by later options, at their defaults.
       battleMode: 'OFF',
       bmsonTotalMode: 'beatoraja',
+      openingMeasure: 'lr2',
       bottomShiftableGauge: 'ASSIST-EASY',
       constantFadeMs: 100,
       dBattleScratch: false,

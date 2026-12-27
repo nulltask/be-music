@@ -37,6 +37,7 @@ describe('withPreparedChartCalibration', () => {
 describe('resolveSessionStart', () => {
   it('starts at the asked second, or at 0 for an unusable one', () => {
     expect(resolveSessionStart({ startAtSeconds: 12 }, chart())).toEqual({
+      chartStartSeconds: 0,
       startAtSeconds: 12,
       practiceLoopStartSeconds: 12,
     });
@@ -45,13 +46,36 @@ describe('resolveSessionStart', () => {
     expect(resolveSessionStart({}, chart()).startAtSeconds).toBe(0);
   });
 
+  it('starts before the chart by the opening measure, and goes back no further than there', () => {
+    expect(resolveSessionStart({ openingMeasureSeconds: 2 }, chart())).toEqual({
+      chartStartSeconds: -2,
+      startAtSeconds: -2,
+      practiceLoopStartSeconds: -2,
+    });
+    // An asked start is where the play begins; the lead-in stays there to seek back to.
+    expect(resolveSessionStart({ openingMeasureSeconds: 2, startAtSeconds: 12 }, chart())).toMatchObject({
+      chartStartSeconds: -2,
+      startAtSeconds: 12,
+    });
+    for (const openingMeasureSeconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(resolveSessionStart({ openingMeasureSeconds }, chart()).chartStartSeconds).toBe(0);
+    const practice = { startMs: 0 } as NonNullable<PlayerOptions['practice']>;
+    expect(
+      resolveSessionStart(
+        { practice, openingMeasureSeconds: 2 },
+        chart({ practicePlayStartSeconds: -2, practiceLoopStartSeconds: -2 }),
+      ),
+    ).toEqual({ chartStartSeconds: -2, startAtSeconds: -2, practiceLoopStartSeconds: -2 });
+  });
+
   it('starts PRACTICE where the prepared chart says and loops back to its own loop start', () => {
     const practice = { startMs: 5000 } as NonNullable<PlayerOptions['practice']>;
     expect(
       resolveSessionStart({ practice }, chart({ practicePlayStartSeconds: 4, practiceLoopStartSeconds: -1 })),
-    ).toEqual({ startAtSeconds: 4, practiceLoopStartSeconds: 0 });
+    ).toEqual({ chartStartSeconds: 0, startAtSeconds: 4, practiceLoopStartSeconds: 0 });
     // An asked start wins over the loop start too.
     expect(resolveSessionStart({ practice, startAtSeconds: 7 }, chart({ practiceLoopStartSeconds: 3 }))).toEqual({
+      chartStartSeconds: 0,
       startAtSeconds: 7,
       practiceLoopStartSeconds: 7,
     });

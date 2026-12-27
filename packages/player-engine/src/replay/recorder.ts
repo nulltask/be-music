@@ -85,6 +85,8 @@ export interface ReplayRecorderPlaySettings {
   bmsonTotalMode?: import('../ruleset/bmson-total.ts').BmsonTotalMode;
   options?: ReplayOptionState;
   mode: 'manual' | 'auto';
+  /** `PlayerPlaySettings.openingMeasureSeconds`. */
+  openingMeasureSeconds?: number;
   autoScratch: boolean;
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
   lr2Gambol?: 1 | 2;
@@ -358,7 +360,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       const change = diffReplayOptions(currentOptions, parseReplayOptionState(values));
       if (!change) return;
       const timeUs = secondsToMicroseconds(timeSeconds);
-      if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? 0))
+      if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? -Infinity))
         throw new RangeError('Option changes must use nondecreasing chart times.');
       optionChanges.push({ timeUs, values: change });
       currentOptions = { ...currentOptions, ...change };
@@ -513,6 +515,8 @@ function buildReplayPlay(
   if (options.play.gaugeAutoShift !== undefined) play.gaugeAutoShift = options.play.gaugeAutoShift;
   if (options.play.endOnFailure === true) play.endOnFailure = true;
   if (options.play.course !== undefined) play.course = structuredClone(options.play.course);
+  if (options.play.openingMeasureSeconds !== undefined && options.play.openingMeasureSeconds > 0)
+    play.openingMeasureUs = secondsToMicroseconds(options.play.openingMeasureSeconds);
   if (options.play.tempo !== undefined && options.play.tempo !== 1) play.tempo = options.play.tempo;
   if (recorded.tempoChanges.length > 0) play.tempoChanges = recorded.tempoChanges.map((change) => ({ ...change }));
   if (options.play.view !== undefined) play.view = structuredClone(options.play.view);

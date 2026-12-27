@@ -97,7 +97,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
     // A replay has only judged up to its last chart-time step, which can trail the tick by up to one step.
     judgedThroughSeconds: () => replay.judgedThroughSeconds,
     // Everything due by the last step's chart time has been judged, whether or not a judgment fell on it.
-    settledThroughSeconds: () => Math.max(0, replay.judgedThroughSeconds),
+    settledThroughSeconds: () => Math.max(session.chartStartSeconds, replay.judgedThroughSeconds),
     beforeFinish: () => {
       if (replay.events.length > 0) {
         // The loop can end once every note is judged while inputs are still queued — typically the release that
