@@ -547,6 +547,23 @@ describe('previous arrangement selection', () => {
     service.update({ longNoteRate: 0.5 });
     expect(service.arrangementFor('chart')).toBeUndefined();
   });
+  test.each([{ longNoteMode: 'HCN' }, { openingMeasure: 'OFF' }] as const)(
+    'restores what the arrangement plays as recorded beside its lanes, and unpins it when that changes: %o',
+    (change) => {
+      const service = new PlayOptionsService(change);
+      const replay = previous();
+      replay.play.options = { ...replay.play.options, longNoteMode: 'CN', openingMeasure: 'lr2' };
+      service.rememberArrangement('chart', replay);
+      expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({
+        longNoteMode: 'CN',
+        openingMeasure: 'lr2',
+      });
+      expect(service.current).toMatchObject({ longNoteMode: 'CN', openingMeasure: 'lr2' });
+      expect(service.arrangementFor('chart')).toBeDefined();
+      service.update(change);
+      expect(service.arrangementFor('chart')).toBeUndefined();
+    },
+  );
   test("restores nanasigroove's ADDMINE as its own option, keeping the Mines choice beside it", () => {
     const service = new PlayOptionsService();
     const replay = previous();

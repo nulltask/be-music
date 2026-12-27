@@ -11,7 +11,13 @@ import {
   resolveCourseStageSettings,
 } from '@be-music/player-engine/course';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
-import { resolvePlayOptions, resolveCourseView, type PlayOptions } from '@be-music/player-scene-model';
+import {
+  resolvePlayOptions,
+  resolveCourseView,
+  type PlayOptionOf,
+  type PlayOptions,
+} from '@be-music/player-scene-model';
+import { withoutUndefined, type NoneLeftOut } from '@be-music/shared-utils/core';
 import type { ActiveCourse, CourseStagePlay } from '../course-flow.ts';
 import { tempoFromPercent } from '../play-tempo-settings.ts';
 import type { PlayerGUIState } from '../types.ts';
@@ -90,6 +96,67 @@ export interface PlaySceneOptionsInput {
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
 }
 
+/** The settings the play route adds: the skin's place, the layout and the ghost. */
+type SetByThePlayRoute = 'skinAdjust' | 'layoutMode' | 'ghost' | 'ghostMode';
+
+/** The settings `createPlayScene` works out itself, from the play options, its kit and its own options. */
+type SetByTheScene =
+  | 'recordingOptionState'
+  | 'controlScheme'
+  | 'coverKeys'
+  | 'windowHold'
+  | 'guideSounds'
+  | 'lr2Gambol'
+  | 'customJudge'
+  | 'gauge2P'
+  | 'mRan1P'
+  | 'mRan2P'
+  | 'longNoteMode'
+  | 'lr2Mania'
+  | 'allowSeek'
+  | 'skipIntro'
+  | 'autoPlaySwitch'
+  | 'practice'
+  | 'practiceRange';
+
+/** The settings this app leaves at their defaults: an embedded player's, and ones no app sets. */
+type LeftAtTheDefault = 'hiSpeedMax' | 'playAudioTail' | 'coverStart' | 'loudnessAnalysisWaitMs';
+
+/** The settings {@link resolvePlaySceneOptions} decides: a setting added to the scene has to be here or in a list above. */
+type DecidedSettings = Omit<PlaySceneSettings, SetByThePlayRoute | SetByTheScene | LeftAtTheDefault>;
+
+/**
+ * The options a replay plays as recorded without a setting of their own: `gauge` is `gauge1P`, and the scene reads the
+ * others from the replay itself.
+ */
+type ReadFromTheReplay =
+  | 'gauge1P'
+  | 'gauge2P'
+  | 'mRan1P'
+  | 'mRan2P'
+  | 'longNoteMode'
+  | 'lr2AddNotes'
+  | 'lr2Loudness'
+  | 'lr2AddLongNotes'
+  | 'lr2AddMines'
+  | 'lr2Gambol'
+  | 'customJudge'
+  | 'customJudgeKeyPerfectGreat'
+  | 'customJudgeKeyGreat'
+  | 'customJudgeKeyGood'
+  | 'customJudgeScratchPerfectGreat'
+  | 'customJudgeScratchGreat'
+  | 'customJudgeScratchGood'
+  | 'customJudgeLongNoteMargin';
+
+/**
+ * No option that shapes or judges a play is left out: one that is neither a setting here nor read from the replay would
+ * play a replay with the viewer's own choice.
+ */
+export type OptionMissingFromAReplay = NoneLeftOut<
+  Exclude<PlayOptionOf<'arrangement' | 'judge'>, keyof DecidedSettings | ReadFromTheReplay>
+>;
+
 /** A play's settings and course, and the AUTO and tempo it runs with, which its record keys depend on. */
 export interface PlaySceneOptions {
   readonly autoPlay: boolean;
@@ -110,6 +177,21 @@ export function resolveBPMGuideKinds(
   state: Pick<PlayerGUIState, 'bpmGuide' | 'guideStop' | 'guideScroll' | 'guideSpeed'>,
 ): { bpm: boolean; stop: boolean; scroll: boolean; speed: boolean } {
   return { bpm: state.bpmGuide, stop: state.guideStop, scroll: state.guideScroll, speed: state.guideSpeed };
+}
+
+/** The course the play is a stage of: an EXPERT / GRADE stage, or a NONSTOP run as one stage. */
+function resolveSceneCourse(
+  courseStage: CourseStagePlay | undefined,
+  nonstop: NonstopPlay | undefined,
+): PlaySceneCourse | undefined {
+  if (nonstop !== undefined)
+    return {
+      stage: resolveCourseStageSettings(nonstop.course.definition),
+      view: resolveCourseView(nonstop.course, 0),
+    };
+  if (courseStage === undefined) return undefined;
+  const { course: stage, courseInfo: view } = courseStage;
+  return { stage, ...(view !== undefined ? { view } : {}) };
 }
 
 /**
@@ -154,8 +236,8 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
         ? resolveCourseStagePlaySettings(nonstop.course.definition, picked)
         : picked;
   const tempo = lanes.tempo;
-  const sharedOptions = {
-    ...(input.fixedArrangement !== undefined ? { fixedArrangement: input.fixedArrangement } : {}),
+  const settings = withoutUndefined<DecidedSettings>({
+    fixedArrangement: input.fixedArrangement,
     // The replay-relevant options (auto play / random / DP flip / auto scratch / gauge / judge) read from
     // `guiState` — the Options dialog's "Play options" folder and the LR2 select panel two-way sync into it, and it
     // is the surface that exists on every family (default / beatoraja selects have no LR2 PLAY OPTION panel).
@@ -238,37 +320,27 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     random1P: replay !== undefined ? ('OFF' as const) : lanes.random1P,
     random2P: replay !== undefined ? ('OFF' as const) : lanes.random2P,
     gauge: replay !== undefined ? replay.play.gauge : lanes.gauge,
-    ...(courseStage !== undefined
-      ? { course: courseStage.course, courseInfo: courseStage.courseInfo, hiSpeedLocked: courseStage.hiSpeedLocked }
-      : {}),
-    ...(nonstop !== undefined
-      ? {
-          course: resolveCourseStageSettings(nonstop.course.definition),
-          courseInfo: resolveCourseView(nonstop.course, 0),
-          nonstop: nonstop.prepared.stitched.map,
-        }
-      : {}),
+    hiSpeedLocked: courseStage?.hiSpeedLocked,
+    nonstop: nonstop?.prepared.stitched.map,
     // A replay plays at the tempo its log recorded (the scene reads it from `replay`); the pitch setting applies to
     // the song tempo and NONSTOP FIT stages alike.
     tempo,
     tempoPitchMode: guiState.tempoPitchMode,
     tempoStretchAlgorithm: guiState.tempoStretchAlgorithm,
-    ...(replay === undefined ? { judgeRuleset: guiState.judgeRuleset } : {}),
-    ...(input.chartHashes !== undefined
-      ? { chartSHA256: input.chartHashes.sha256, chartMD5: input.chartHashes.md5 }
-      : {}),
+    judgeRuleset: replay === undefined ? guiState.judgeRuleset : undefined,
+    chartSHA256: input.chartHashes?.sha256,
+    chartMD5: input.chartHashes?.md5,
     replayRecorder: input.replayRecorder,
     // The controllers' own names go in the replay only when the player opted in (latched at song start).
-    ...(guiState.replayDeviceNames ? { replayDeviceNames: true } : {}),
+    replayDeviceNames: guiState.replayDeviceNames ? true : undefined,
     // What the replay shows of the recorded view (the Options dialog's "Replay / ghost" toggles, latched at song start).
     replayView: { ...guiState.replayView },
     audioVolumes: { key: guiState.keyVolume / 100, bgm: guiState.bgmVolume / 100 },
-    ...(guiState.loudnessNormalization ? { loudnessNormalization: true } : {}),
+    loudnessNormalization: guiState.loudnessNormalization ? true : undefined,
     audioOutputBuffer: guiState.outputBuffer,
     outputLatencyCompensation: guiState.outputLatencyCompensation,
-    ...(guiState.loudnessNormalization && guiState.loudnessOffsetDb !== 0
-      ? { loudnessOffsetDb: guiState.loudnessOffsetDb }
-      : {}),
+    loudnessOffsetDb:
+      guiState.loudnessNormalization && guiState.loudnessOffsetDb !== 0 ? guiState.loudnessOffsetDb : undefined,
     audioCompressorParams: input.audioCompressorParams,
     audioCompressor: guiState.compressor,
     audioCompressorMode: input.audioCompressorMode,
@@ -283,15 +355,13 @@ export function resolvePlaySceneOptions(input: PlaySceneOptionsInput): PlayScene
     bgaTranscodeQuality: guiState.bgaTranscodeQuality,
     showInvisibleNotes: guiState.showInvisibleNotes,
     bpmGuideKinds: resolveBPMGuideKinds({ ...guiState, bpmGuide: playOptions.bpmGuide }),
-  };
-  const { course, courseInfo, ...settings } = sharedOptions;
+  });
+  const course = resolveSceneCourse(courseStage, nonstop);
   return {
     autoPlay,
     tempo,
     settings,
     playOptions: scenePlayOptions,
-    ...(course !== undefined
-      ? { course: { stage: course, ...(courseInfo !== undefined ? { view: courseInfo } : {}) } }
-      : {}),
+    ...(course !== undefined ? { course } : {}),
   };
 }
