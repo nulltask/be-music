@@ -2,7 +2,7 @@
 
 # @be-music/app-registry
 
-Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。データは D1 に保存し、今後 R2 も使います。[実装仕様](../../docs/registry-spec.ja.md) · [運用手順](../../docs/registry-operations.ja.md)
+Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。レコードは D1、ファイルは R2 に保存します。[実装仕様](../../docs/registry-spec.ja.md) · [運用手順](../../docs/registry-operations.ja.md)
 
 ## 実装済みのもの
 
@@ -135,7 +135,7 @@ pnpm dev
 
 - リリースの準備は変換用のコンテナで音声を変換するので、Docker を起動しておく必要があります。
 - 1 時間ごとの cron は自動では動きません。`curl "http://localhost:8788/cdn-cgi/handler/scheduled"` で実行します。
-- 公開したファイルは、`REGISTRY_USERCONTENT_HOST` のないデプロイと同じく、Registry 自身のホストから配信されます。
+- 公開したファイルは、`USER_CONTENT_ORIGIN` のないデプロイと同じく、Registry 自身のホストから配信されます。
 
 ## データベース
 

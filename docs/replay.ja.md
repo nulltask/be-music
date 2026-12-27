@@ -159,7 +159,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 **ロングノート。** `play.longNoteOverride` は [Long Note Override](./play-options-modifiers.ja.md#long-note-override) で、AUTO のときは省きます。`play.longNoteOverrideChangeCount` は変更したノートの数です。ノートの `lnMode` は演奏した種別で、Override が変えたノートには、譜面が指定した種別を `sourceLNMode` に残します。`resolveReplayNoteStatistics`（`@be-music/player-engine/replay`）は、種別ごとのノート数と判定数を、譜面のとおり、演奏したとおり、実際に通った `#CONDITIONAL` の枝だけ、の 3 通りで数えます。`chart.noteCount` は引き続きノートの数、結果の `noteCount` は判定の数です。
 
-**2 人プレイ。** 2 人プレイ（`play.battleMode: "TWO-PLAYER"`：LR2 の BATTLE、または名前を言ってはいけないあのゲームの 2 人プレイ）は、両プレイヤーの押下を 1 本の `inputs` に記録し、それぞれ自分の側のチャンネル（`1x` / `2x`）に載せます。`results.native` は 1P、`results.secondPlayer` は 2P の結果で、形は同じです。`play.gauge2P` は 2P のゲージです。ログの再シミュレーションは、ライブのプレイと同じく各サイドを個別に判定します。
+**2 人プレイ。** 2 人プレイ（`play.battleMode: "COUPLE"` または `"TWO-PLAYER"`：LR2 の BATTLE、または名前を言ってはいけないあのゲームの 2 人プレイ）は、両プレイヤーの押下を 1 本の `inputs` に記録し、それぞれ自分の側のチャンネル（`1x` / `2x`）に載せます。`results.native` は 1P、`results.secondPlayer` は 2P の結果で、形は同じです。`play.gauge2P` は 2P のゲージです。ログの再シミュレーションは、ライブのプレイと同じく各サイドを個別に判定します。
 
 時刻は譜面ゼロ基準の整数マイクロ秒です（エンジンのノート時刻と同じ t = 0）。記録した入力が実際にどこまで細かいかは、入力イベントの時刻の精度で決まります。ブラウザーはこの時刻を粗くしますが、デプロイ版の player のような cross-origin isolated なページでは粗くする度合いが小さくなります（Chromium では 5 µs、それ以外では 100 µs）。ただし多くの場合は、入力デバイスのポーリング（125 Hz で 8 ms、1000 Hz で 1 ms）が先に精度の上限になります。
 
@@ -525,4 +525,4 @@ CHART HEADER（AUTO）は AUTO 自体ではなく、実効 COUPLE・TWO-PLAYER�
 
 ## bmson TOTAL 0 の任意設定
 
-リプレイの `play.bmsonTotalMode` を使います。省略時の挙動と記録の扱いは [bmson TOTAL の方針](./adr/0030-bmson-zero-total.ja.md) を参照してください。
+プレイごとの `bmsonTotalMode` は既定で `beatoraja` です。`spec` は、正規化後の百分率 TOTAL が 0 のときだけ、正の回復を止めます。ブラウザ版は Play options の **bmson TOTAL 0**、端末版は `--bmson-total-mode spec` で選びます。判定に使うのは型付きのリプレイフィールドで、省略されていれば、再生する側の設定に関係なく互換モードとして扱います。影響を受けた手動プレイとコースも保存と再シミュレーションの対象ですが、`unranked: 'bmson-total'` が付き、通常のベスト記録とランキングは更新しません。TOTAL が正の譜面で `spec` を選んだプレイは、引き続きほかの記録と比べられます。ダメージ、開始 HP、コースの引き継ぎ、譜面のフィンガープリントは変わりません。[ADR 0030](./adr/0030-bmson-zero-total.ja.md) を参照してください。

@@ -416,4 +416,4 @@ Battle 選択に CHART HEADER（AUTO）と COUPLE を追加します。実際の
 
 ## bmson TOTAL 0 の任意設定
 
-回復・リプレイ・記録への影響は [bmson の変換仕様](./bmson-spec.ja.md#bmson---bmsbmson-中間表現-be-musicchart-source-変換) を参照してください。端末では `--bmson-total-mode spec` で選びます。
+プレイごとの `bmsonTotalMode` は既定で `beatoraja` です。`spec` は、正規化後の百分率 TOTAL が 0 のときだけ、正の回復を止めます。ブラウザ版は Play options の **bmson TOTAL 0**、端末版は `--bmson-total-mode spec` で選びます。判定に使うのは型付きのリプレイフィールドで、省略されていれば、再生する側の設定に関係なく互換モードとして扱います。影響を受けた手動プレイとコースも保存と再シミュレーションの対象ですが、`unranked: 'bmson-total'` が付き、通常のベスト記録とランキングは更新しません。TOTAL が正の譜面で `spec` を選んだプレイは、引き続きほかの記録と比べられます。ダメージ、開始 HP、コースの引き継ぎ、譜面のフィンガープリントは変わりません。[ADR 0030](./adr/0030-bmson-zero-total.ja.md) を参照してください。

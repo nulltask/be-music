@@ -75,7 +75,7 @@ trust. The service does not enforce a minimum client version.
 
 ### 5.2 Sequence
 
-The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under four rulesets, then R2 and D1 storage.
+The [package README flowchart](../packages/app-scoreboard/README.md) shows the processing order: authentication and rate limits, input validation, duplicate detection, fingerprint verification, simulation under three rulesets, then R2 and D1 storage.
 
 Resubmitting the same play from its owner returns the stored result, also when both requests are in progress at once; submission from another account is rejected. Unknown charts require a chart document. R2 writes precede the D1 update. Share images are uploaded through a separate API after the score submission.
 
