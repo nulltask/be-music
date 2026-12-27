@@ -12,7 +12,7 @@ export interface PrecacheManifest {
   version: string;
   /** Same-origin paths cached on install: the shell's HTML (`/`), its hashed assets, the icons and the manifest. */
   urls: readonly string[];
-  /** The `@ffmpeg/core` version the build serves under `/ffmpeg-core/`; names the ffmpeg core's cache. */
+  /** The `@ffmpeg/core` version the build serves under `/ffmpeg-core/<version>/`; names the ffmpeg core's cache. */
   ffmpegCoreVersion: string;
   /** Same-origin paths of the UI fonts' files, cached on install apart from the shell. */
   fontFiles: readonly string[];
@@ -57,8 +57,6 @@ export const CACHE_PREFIX = 'be-music-play-';
 export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v3`;
 /** The cache key of the app shell's HTML. */
 export const SHELL_URL = '/';
-/** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
-export const FFMPEG_CORE_URLS: readonly string[] = ['/ffmpeg-core/ffmpeg-core.js', '/ffmpeg-core/ffmpeg-core.wasm'];
 /**
  * The cache of the default SoundFont (`DEFAULT_SOUND_FONT.servedPath` in `@be-music/audio-synth`). The file's name
  * carries what it was built from, so the cache outlives deploys and holds the one font fetched last
@@ -77,9 +75,17 @@ export function shellCacheName(version: string): string {
   return `${CACHE_PREFIX}shell-${version}`;
 }
 
-/** The cache of one `@ffmpeg/core` version. */
+/** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
+export function ffmpegCoreURLs(ffmpegCoreVersion: string): string[] {
+  return ['ffmpeg-core.js', 'ffmpeg-core.wasm'].map((name) => `/ffmpeg-core/${ffmpegCoreVersion}/${name}`);
+}
+
+/**
+ * The cache of one `@ffmpeg/core` version. Named `ffmpeg-core-` rather than the earlier `ffmpeg-`, so activation drops
+ * the caches that hold the core under its earlier URLs, which had no version.
+ */
 export function ffmpegCoreCacheName(ffmpegCoreVersion: string): string {
-  return `${CACHE_PREFIX}ffmpeg-${ffmpegCoreVersion}`;
+  return `${CACHE_PREFIX}ffmpeg-core-${ffmpegCoreVersion}`;
 }
 
 /** The caches a worker built from `manifest` keeps; activation deletes every other cache of this worker. */

@@ -14,14 +14,20 @@
 // not send browser CORS headers. `assets.runWorkerFirst` (cloudflare.config.ts) routes both paths here before asset
 // matching.
 //
-// The core files only change when the pinned `@ffmpeg/core` version changes — upload them with the `cf:r2:push` script.
+// The deploy workflow uploads the core of the pinned `@ffmpeg/core` version when the bucket lacks it (`cf:r2:sync`).
 
 import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
 import { playEnvironment } from './app-environment.ts';
 import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
 import { serveAvatar } from './avatars.ts';
-import { serveBucketFile, soundFontBucketKey, SOUND_FONT_PREFIX } from './bucket-files.ts';
+import {
+  FFMPEG_CORE_PREFIX,
+  ffmpegCoreBucketKey,
+  serveBucketFile,
+  soundFontBucketKey,
+  SOUND_FONT_PREFIX,
+} from './bucket-files.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
 import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
@@ -42,7 +48,6 @@ interface Env extends OIDCEnv {
   LIBRARY_PREFERENCES_SYNC?: string;
 }
 
-const FFMPEG_PREFIX = '/ffmpeg-core/';
 const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
 const SESSION_RENEWED_PATH = '/session-renewed';
 
@@ -54,14 +59,12 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 async function serveFFmpegCore(request: Request, env: Env, pathname: string): Promise<Response> {
-  // Only the flat core files live in the bucket — reject empty keys and any nested path so a stray request can't probe
-  // the bucket beyond what we put there.
-  const key = pathname.slice(FFMPEG_PREFIX.length);
-  if (!key || key.includes('/')) {
+  const key = ffmpegCoreBucketKey(pathname);
+  if (key === undefined) {
     return new Response('Not Found', { status: 404 });
   }
 
-  // The bytes are pinned to the deployed `@ffmpeg/core` version, so they're safe to cache indefinitely.
+  // The path names the `@ffmpeg/core` version, so the bytes are safe to cache indefinitely.
   return serveBucketFile(request, env.FFMPEG_CORE, key, CONTENT_TYPES[key.slice(key.lastIndexOf('.') + 1)]);
 }
 
@@ -117,7 +120,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const { pathname, origin } = new URL(request.url);
   if (origin !== env.PUBLIC_ORIGIN) return new Response('Unknown origin', { status: 400 });
   if (PLAY_AVATAR_PATH.test(pathname) && playEnvironment(env) === 'preview') return serveAvatar(request, env);
-  if (pathname.startsWith(FFMPEG_PREFIX)) {
+  if (pathname.startsWith(FFMPEG_CORE_PREFIX)) {
     return serveFFmpegCore(request, env, pathname);
   }
   if (pathname.startsWith(SOUND_FONT_PREFIX)) {
