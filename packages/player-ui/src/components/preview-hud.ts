@@ -262,7 +262,8 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
                 ['GR', judgments.great],
                 ['GD', judgments.good],
                 ['BD', judgments.bad],
-                ['PR', judgments.poor + judgments.emptyPoor],
+                // Every POOR, the empty ones too, under every ruleset.
+                ['PR', score.missCount - judgments.bad],
                 ['FAST', judgments.fast],
                 ['SLOW', judgments.slow],
               ] as const

@@ -5,8 +5,15 @@ import {
   withCourseConstraints,
   withNonstopConnection,
 } from '@be-music/player-engine/course';
-import { describe, expect, test } from 'vite-plus/test';
-import { parseMadeCourses, serializeMadeCourses } from './course-maker-store.ts';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
+import {
+  MadeCourseStore,
+  mergeMadeCourses,
+  parseMadeCourses,
+  serializeMadeCourses,
+  type MadeCourses,
+} from './course-maker-store.ts';
 
 const MIX = DEFAULT_LR2_RANDOM_MIX_SETTINGS;
 
@@ -155,6 +162,9 @@ describe('made courses storage', () => {
     );
     expect(read.courses[0]!.stages).toEqual(long.stages);
     expect(read.courses[0]!.connections).toEqual(long.connections);
+    // The hash holds them too, whatever it was saved with.
+    const { source } = read.courses[0]!;
+    expect(source.format === 'lr2crs' && source.hash.slice(0, 11)).toBe('25252525251');
     // A record saved before the connections were kept reads them from the hash.
     const stored = serializeMadeCourses({
       courses: [long],
@@ -171,5 +181,111 @@ describe('made courses storage', () => {
     expect(parseMadeCourses(undefined)).toEqual(empty);
     expect(parseMadeCourses({ version: 2, lr2crs: '<courselist/>', defaultConnection: 'cut' })).toEqual(empty);
     expect(parseMadeCourses({ version: 1, lr2crs: '<courselist/>', defaultConnection: 'blank1' })).toEqual(empty);
+  });
+});
+
+describe('mergeMadeCourses', () => {
+  const of = (courses: MadeCourses['courses'], over: Partial<MadeCourses> = {}): MadeCourses => ({
+    courses,
+    defaultConnection: 'fade',
+    randomMixSettings: MIX,
+    randomMixes: [],
+    ...over,
+  });
+  /** The same courses as another tab holds them: read back from the store. */
+  const readBack = (courses: MadeCourses) => parseMadeCourses(structuredClone(serializeMadeCourses(courses)));
+  const [a, b, c, d] = [
+    made('nonstop', 'A'),
+    withCourseConstraints(made('grade', 'B'), ['grade', 'no_speed']),
+    made('grade', 'C & <D>'),
+    made('nonstop', 'D'),
+  ] as const;
+  const names = ({ courses }: MadeCourses) => courses.map((course) => course.name);
+
+  test("adds the other tab's courses after the ones just made here, and drops what either tab deleted", () => {
+    const base = of([a, b, c]);
+    const theirs = readBack(of([d, a, c]));
+    const merged = mergeMadeCourses(base, of([made('grade', 'Newest'), b, c]), theirs);
+    expect(names(merged)).toEqual(['Newest', 'D', 'C & <D>']);
+    // This tab's screens hold its own objects.
+    expect(merged.courses[2]).toBe(c);
+  });
+
+  test("takes the other tab's order while nothing changed here, and keeps an edit of either tab", () => {
+    const base = of([a, b, c]);
+    const renamed = { ...b, name: 'B2' };
+    expect(names(mergeMadeCourses(base, of([a, b, c]), readBack(of([d, a, renamed, c]))))).toEqual([
+      'D',
+      'A',
+      'B2',
+      'C & <D>',
+    ]);
+    expect(names(mergeMadeCourses(base, of([a, renamed, c]), readBack(of([d, a, b, c]))))).toEqual([
+      'D',
+      'A',
+      'B2',
+      'C & <D>',
+    ]);
+  });
+
+  test('counts the copies of a course saved twice, and keeps which are a RANDOM MIX', () => {
+    const base = of([a, a, b], { randomMixes: [b] });
+    const merged = mergeMadeCourses(
+      base,
+      of([a, b], { randomMixes: [b] }),
+      readBack(of([d, a, a, b], { randomMixes: [b] })),
+    );
+    expect(names(merged)).toEqual(['D', 'A', 'B']);
+    const drawn = readBack(of([d, a, a], { randomMixes: [d] }));
+    const other = mergeMadeCourses(base, base, drawn);
+    expect(names(other)).toEqual(['D', 'A', 'A']);
+    expect(names({ ...other, courses: other.randomMixes })).toEqual(['D']);
+  });
+
+  test('keeps the settings changed here, and takes the others', () => {
+    const merged = mergeMadeCourses(
+      of([]),
+      of([], { defaultConnection: 'cut' }),
+      of([], { defaultConnection: 'blank1', randomMixSettings: { ...MIX, maxLevel: 5 } }),
+    );
+    expect(merged.defaultConnection).toBe('cut');
+    expect(merged.randomMixSettings.maxLevel).toBe(5);
+  });
+});
+
+describe('MadeCourseStore', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const only = (course: MadeCourses['courses'][number]): MadeCourses => ({
+    courses: [course],
+    defaultConnection: 'fade',
+    randomMixSettings: MIX,
+    randomMixes: [],
+  });
+
+  test('answers the same courses unless another tab saved, and saves over a record it cannot read', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const store = new MadeCourseStore();
+    expect((await store.load()).courses).toEqual([]);
+    const mine = only(made('grade', 'Mine'));
+    expect(await store.save(mine)).toBe(mine);
+    expect(await store.save(mine)).toBe(mine);
+    const other = new MadeCourseStore();
+    // It never read the courses, so it knows of none to have deleted.
+    expect((await other.save(only(made('grade', 'Other')))).courses.map(({ name }) => name)).toEqual(['Other', 'Mine']);
+    expect((await store.save(mine)).courses.map(({ name }) => name)).toEqual(['Other', 'Mine']);
+
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('be-music', 1);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const write = open.result.transaction('courses', 'readwrite');
+        write.objectStore('courses').put({ version: 99 }, 'made');
+        write.oncomplete = () => {
+          open.result.close();
+          resolve();
+        };
+      };
+    });
+    expect(await store.save(mine)).toBe(mine);
   });
 });

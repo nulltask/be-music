@@ -34,6 +34,8 @@ export interface SceneSession<Frame, Intent> {
   dispose(): void;
   /** A key went down or up; returns whether the session used it, so the browser does not act on it too. */
   handleKey(event: SessionKeyEvent): boolean;
+  /** The window lost focus: the keys held now come up unseen, so a session that times or combines them lets them go. */
+  releaseKeys?(): void;
   /** Something the player asked for on the view. */
   dispatch(intent: Intent): void;
   /** Advances the session to `nowMs` and returns what the view draws. */

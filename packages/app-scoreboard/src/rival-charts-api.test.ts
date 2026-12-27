@@ -76,6 +76,38 @@ describe('GET /me/rivals/{handle}/charts', () => {
     expect(await titles(me, rival, 'close')).toEqual(['behind-tied', 'behind-ahead', 'behind-long']);
   });
 
+  test('measures a gap by the judgments of the chart, which its charge notes add to', async () => {
+    const [me, rival] = [await signIn(), await signIn()];
+    await follow(me, rival);
+    // 100 notes, 60 of them charge notes: 3 points are within 1% of 320, and over 1% of 200.
+    const charged = await addChart('charged', 100);
+    await addPlay(me, charged, { ex: 200, judgments: 160 });
+    await addPlay(rival, charged, { ex: 203, judgments: 160 });
+    // 3 of 320 is a smaller share than 2 of 200.
+    const plain = await addChart('charged-not', 100);
+    await addPlay(me, plain, { ex: 100 });
+    await addPlay(rival, plain, { ex: 102 });
+
+    expect(await titles(me, rival, 'close')).toEqual(['charged', 'charged-not']);
+    const { items } = await page(me, rival, 'view=behind');
+    expect(items.map(({ title }) => title)).toEqual(['charged', 'charged-not']);
+    expect(items).toMatchObject([
+      { noteCount: 100, judgmentCount: 160 },
+      { noteCount: 100, judgmentCount: 100 },
+    ]);
+  });
+
+  test('takes the judgments of the best score where plays of one chart were given different counts', async () => {
+    const [me, rival, best] = [await signIn(), await signIn(), await signIn()];
+    await follow(me, rival);
+    const mixed = await addChart('mixed', 100);
+    await addPlay(me, mixed, { ex: 100, judgments: 100 });
+    await addPlay(rival, mixed, { ex: 110, judgments: 160 });
+    await addPlay(best, mixed, { ex: 250, judgments: 130 });
+
+    expect((await page(me, rival, 'view=behind')).items).toMatchObject([{ noteCount: 100, judgmentCount: 130 }]);
+  });
+
   test('puts a lost chart before a won one at the same gap', async () => {
     const [me, rival] = [await signIn(), await signIn()];
     await follow(me, rival);

@@ -107,6 +107,53 @@ test.each([
   },
 );
 
+test.each([
+  // Two notes 125 ms apart with one press between them: the algorithm picks which one it hits.
+  ['the judge algorithm', { judgeRuleset: 'beatoraja', judgeAlgorithm: 'lowest' }, '0101' + '00'.repeat(14), 2090],
+  ['LR2 GAMBOL', { judgeRuleset: 'lr2', lr2Gambol: 2 }, '01000000', 2012],
+  [
+    'CUSTOM JUDGE',
+    {
+      judgeRuleset: 'beatoraja',
+      customJudge: {
+        keyPerfectGreat: 25,
+        keyGreat: 25,
+        keyGood: 25,
+        scratchPerfectGreat: 25,
+        scratchGreat: 25,
+        scratchGood: 25,
+        longNoteMargin: 100,
+      },
+    },
+    '01000000',
+    2015,
+  ],
+] as const satisfies readonly (readonly [string, PlayerOptions, string, number])[])(
+  '%s judges both players alike, live and in the replay',
+  async (_name, options, cells, pressMs) => {
+    // Both players get the same notes and the same presses.
+    const json = parseBMS(['#BPM 120', '#WAV01 a.wav', `#00111:${cells}`, `#00121:${cells}`].join('\n'));
+    const play = (extra: PlayerOptions) =>
+      observePlay({ driver: 'manual', chart: json, script: tap(pressMs, ['11', '21'], 40), options: extra });
+    const { summary, replay } = await play({ ...options, battleMode: 'TWO-PLAYER' });
+    const { secondPlayer, ...first } = summary!;
+    const read = ({ perfect, great, good, bad }: Pick<typeof first, 'perfect' | 'great' | 'good' | 'bad'>) => ({
+      pgreat: perfect,
+      great,
+      good,
+      bad,
+    });
+    expect(read(secondPlayer!)).toEqual(read(first));
+    const parsed = parseReplay(serializeReplay(replay!));
+    for (const player of [1, 2] as const) {
+      expect(simulateReplay(parsed, { ruleset: options.judgeRuleset, player }).judge).toMatchObject(read(first));
+    }
+    // The option tells on this press: without it both players get another judgment.
+    const plain = await play({ judgeRuleset: options.judgeRuleset, battleMode: 'TWO-PLAYER' });
+    expect(read(plain.summary!)).not.toEqual(read(first));
+  },
+);
+
 test('beatoraja two-player play builds LR2 BATTLE and judges each player with beatoraja windows and gauges', async () => {
   const play = await observePlay({
     driver: 'auto',

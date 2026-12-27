@@ -1078,3 +1078,35 @@ test.each(['cw', 'ccw'] as const)('publishes %s scratch direction separately fro
   );
   expect(effects).toContainEqual({ kind: 'ui', command: { kind: 'scratch-spin', channels: ['16'], spin } });
 });
+
+test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
+  '%s: a scratch lane shows as pressed until its last source comes up',
+  (ruleset) => {
+    const state = createCore(NOTES, ruleset);
+    const turntable = (direction: 'up' | 'down') =>
+      ({ kind: 'turntable', device: 'controller', label: 'tt', direction }) as const;
+    const channels = new Set(['16']);
+    for (const direction of ['up', 'down'] as const) {
+      stepJudgeCore(state, { kind: 'hold', channels, source: turntable(direction) });
+      stepJudgeCore(state, {
+        kind: 'press',
+        channels,
+        tokens: [],
+        source: turntable(direction),
+        nowSec: 1,
+        nowMs: 1000,
+      });
+    }
+    const shown = (direction: 'up' | 'down', seconds: number) =>
+      stepJudgeCore(state, {
+        kind: 'release',
+        channels,
+        tokens: [],
+        source: turntable(direction),
+        nowSec: seconds,
+        nowMs: seconds * 1000,
+      }).filter((effect) => effect.kind === 'ui');
+    expect(shown('up', 1)).toEqual([]);
+    expect(shown('down', 2)).toEqual([{ kind: 'ui', command: { kind: 'release-lane', channel: '16' } }]);
+  },
+);

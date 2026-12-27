@@ -142,7 +142,7 @@ Play はページが表示されてから Scoreboard のアカウントを読み
 - **Select**（Library タブ）: Sort、Key filter、Difficulty filter。標準と LR2 の選曲画面の一覧を決め、LR2 スキンのソートとフィルターのボタンでも変わります。beatoraja の選曲画面は MODE と SORT の選択を自分で持ちます。プレイでは読まないので、プレイ中も変えられます。
 - **Capture**（Capture タブ）: 毎回プレイを録画（既定はオフ）、Video format（既定は MP4 · H.264。MP4 / WebM と H.264 / H.265 / AV1 / VP9 / VP8 から選択）、Video quality（低・標準（既定）・高・最高。映像はキャンバスの大きさと 60 fps に対して 1 ピクセル・1 フレームあたり 0.05・0.1・0.2・0.35 ビットで、1〜80 Mbps に収め、音声は 128・192・256・320 kbps。`resolveRecordingBitrates`）、📸 Screenshot。Video format と Video quality は録画の開始時に反映し、録画中は無効になります。BGA の枠に映したカメラの映像も記録されます。
 - **Scoreboard**: 先頭にアカウントをログインフォームとして置き、その下に Submit to Scoreboard と Submit when があります。ログインしていないときは、パスキー（先頭）、Google、Discord でログインでき、登録もできます。ゲストアカウントでは、名前とゲストのバッジ、**このアカウントを保存**、同じログイン方法、マイページ、ログアウトを表示します。保存したアカウントでは、アバター・表示名・ユーザー名、マイページ、ログアウトを表示します。ボタンはログインダイアログと同じ `@be-music/service-web-theme/client` の共通部品です。
-- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur、**FPS を画面に表示**（設定を保存し、プレイ中も FPS を表示）、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー（Use WebCodecs encoder、Transcode quality、Resize）、Reset settings and reload（ベストレコード以外の プレイヤーの保存設定をすべて消去して再読み込み）。
+- **Advanced**（Advanced タブ）: CPU workers、Auto pause on blur、**FPS を画面に表示**（設定を保存し、プレイ中も FPS を表示）、FPS（500 ms ごとに計測し、60 サンプルを保持するネイティブの履歴グラフ）、**BGA video transcode** フォルダー（Use WebCodecs encoder、Transcode quality、Resize）、Reset settings and reload（プレイヤーの保存設定をすべて消去して再読み込み。ベスト記録、段位、プレイの累計は残る）。
 
 **View → Show invisible notes** は既定で無効です。有効にすると、beatoraja を含むすべてのスキンで不可視のキーサウンドオブジェクトを表示します。プレイ中にも切り替えられます。この確認用マーカーは、キーサウンドの再生、判定、スコアには影響しません。
 
@@ -207,7 +207,7 @@ player は、譜面ごと・コースごとのベスト記録を判定のルー�
 
 記録を保つ規則は `@be-music/player-engine/records`（`mergeBestRecord`、`mergeCourseStageRecord`、`recordPlayFromResult` など、`playKeepsRecord`、`courseRunKeepsRecord`）、ランプは `@be-music/player-engine/ruleset` にあります。player はキーを付けて保存するだけです（`chart-best-records.ts`）。
 
-player は、記録に残るプレイの累計も保存します。プレイ回数、クリア回数、失敗回数、判定数、プレイをまたいで続くコンボ、遊んだ時間です（`be-music.player-totals`。`@be-music/player-engine/records` の `PlayerTotals`）。コースは 1 回のプレイと数え、判定数と時間はステージの合計です。累計は LR2 と beatoraja のスキンが表示します。記録も累計もこのブラウザーの中だけにあり、**Reset settings and reload** でも消えません。
+player は、記録に残るプレイの累計も保存します。プレイ回数、クリア回数、失敗回数、判定数、プレイをまたいで続くコンボ、遊んだ時間です（`be-music.player-totals`。`@be-music/player-engine/records` の `PlayerTotals`）。コースは 1 回のプレイと数え、判定数と時間はステージの合計です。累計は LR2 と beatoraja のスキンが表示します。記録、累計、[段位](./course.ja.md)はこのブラウザーの中だけにあります。開いているすべてのタブが同じ記録に書き足し（同時に保存するときは順番に書きます）、**Reset settings and reload** でも消えません。
 
 ### 選曲画面の位置
 
@@ -456,8 +456,8 @@ flowchart LR
 
 - スキンは 2 回読み込みます。1 回目はヘッダーの `property[]`、`filepath[]`、`offset[]` を読み、その既定値でエントリのオプションを用意します（`defaultBeatorajaSkinConfig`）。2 回目はそのオプションで Lua スキンの `main()` を実行します。ホストがオプションをすでに持っているとき（スキンのオプションを変えたとき）は 1 回だけ読み込みます。決定画面とリザルト画面のスキンには、譜面の難易度の op を点けた読み込み時の `main_state` を渡します（`createBeatorajaSkinLoadContext`）。ModernChic が `main()` の中で色を決めるためです。
 - `source[]` はテーマのファイルから解決して（`bundleBeatorajaSources`。オプションの `filepath[]` の選択を反映します）テクスチャにデコードし、`font[]` を登録します。
-- スキンの合成スロット -100〜-102 に描く譜面自身の画像（`#STAGEFILE`、`#BACKBMP`、`#BANNER`）は `loadBeatorajaChartImages(chart, source)` で読み込みます。譜面と同じフォルダー、次にソースのルートで探します。beatoraja の決定画面とリザルト画面のビューは、これを自分で読み込みます。
-- ホストは `BeatorajaSceneKitCaches` を 1 つ持ち（Web の player では `services/themes/beatoraja.ts`）、エントリごとのテクスチャ、フォント、オプションをエントリのパスで保持します。同じエントリの次の scene はそれを使い回します。PixiJS v8 は破棄したあとに同じバイト列をデコードし直すとクラッシュするので、テクスチャは破棄しません。新しいテーマを読み込むと、テクスチャを手放してフォントを破棄します（`releaseBeatorajaSceneKitAssets`）。
+- スキンの合成スロット -100〜-102 に描く譜面自身の画像（`#STAGEFILE`、`#BACKBMP`、`#BANNER`）は `loadBeatorajaChartImages(chart, source)` で読み込みます。探し方はほかのスキン系統と同じで、譜面と同じフォルダー、1 つ上のフォルダー、ソースのルートを探し、大文字・小文字や画像の拡張子が違うファイルも見つけます。beatoraja の決定画面とリザルト画面のビューは、これを自分で読み込みます。
+- ホストは `BeatorajaSceneKitCaches` を 1 つ持ち（Web の player では `services/themes/beatoraja.ts`）、エントリごとのテクスチャ、フォント、オプションをエントリのパスで保持します。同じエントリの次の scene はそれを使い回します。スキンが別のファイルを指定したとき（オプションを変えたときや、表示するリザルトに応じて Lua スキンが選んだとき）は、そのエントリでまだ読み込んでいないファイルだけを読み込みます。PixiJS v8 は破棄したあとに同じバイト列をデコードし直すとクラッシュするので、テクスチャは破棄しません。新しいテーマを読み込むと、テクスチャを手放してフォントを破棄します（`releaseBeatorajaSceneKitAssets`）。
 
 実装済みの beatoraja browser feature:
 

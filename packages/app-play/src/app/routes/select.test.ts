@@ -138,7 +138,21 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
   });
   const { classes, shell } = fakeShell();
   const courses = new CourseRunService();
-  const playOptions = new PlayOptionsService({ hiSpeed: 2 });
+  const guiState = {
+    autoPlay: false,
+    gauge: 'GROOVE',
+    random1P: 'OFF',
+    random2P: 'OFF',
+    dpFlip: false,
+    autoScratch1P: false,
+    autoScratch2P: false,
+    sort: 'OFF',
+    keysFilter: 'ALL',
+    difficultyFilter: 'ALL',
+    hiSpeed: 2,
+    nonstopPlacement: 'intended',
+  };
+  const playOptions = new PlayOptionsService({ hiSpeed: 2 }, guiState as unknown as SelectRouteDeps['guiState']);
   const lr2: { selectSkin: LR2Skin | undefined; startingSkin: (skin: LR2Skin) => LR2Skin } = {
     selectSkin: undefined,
     startingSkin: (skin) => skin,
@@ -209,20 +223,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     },
     builtIn: { builtInKit: BUILT_IN_KIT },
     playOptions,
-    guiState: {
-      autoPlay: false,
-      gauge: 'GROOVE',
-      random1P: 'OFF',
-      random2P: 'OFF',
-      dpFlip: false,
-      autoScratch1P: false,
-      autoScratch2P: false,
-      sort: 'OFF',
-      keysFilter: 'ALL',
-      difficultyFilter: 'ALL',
-      hiSpeed: 2,
-      nonstopPlacement: 'intended',
-    },
+    guiState,
     audio: {} as AudioService,
     search: { openFromPointer: vi.fn() },
     optionsDialog: {

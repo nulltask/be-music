@@ -1,4 +1,5 @@
 import type { ScoreSummary } from '@be-music/player-engine/ruleset';
+import { countJudgmentTotals } from '@be-music/player-scene-model';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '../ids/index.ts';
 
 /** `count` over `of` as LR2 draws a percentage: truncated, with its two digits after the dot apart. */
@@ -31,7 +32,7 @@ export function notesJudged(
   score: Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
   judgedPoor: number = score.poor,
 ): number {
-  return score.perfect + score.great + score.good + score.bad + judgedPoor - (score.minePoor ?? 0);
+  return countJudgmentTotals({ ...score, judgedPoor }).judgedNotes;
 }
 
 /**
@@ -104,6 +105,8 @@ export interface LR2PlayerStats {
   readonly bad: number;
   /** Every POOR, the empty ones too. */
   readonly poor: number;
+  /** The judgments that broke the combo: the BADs and the notes missed. */
+  readonly comboBreaks: number;
   readonly exScore: number;
   /** The money score, out of 200000. */
   readonly score: number;
@@ -130,14 +133,16 @@ export interface LR2PlayerStatsInput {
 
 /** A player's score, combo and gauge as LR2 keeps them. */
 export function lr2PlayerStats(score: ScoreSummary, input: LR2PlayerStatsInput): LR2PlayerStats {
+  const { judgedNotes, comboBreaks } = countJudgmentTotals({ ...score, judgedPoor: input.judgedPoor });
   return {
     total: score.total,
-    rateNotes: notesJudged(score, input.judgedPoor),
+    rateNotes: judgedNotes,
     perfect: score.perfect,
     great: score.great,
     good: score.good,
     bad: score.bad,
     poor: input.judgedPoor === undefined ? score.poor : input.judgedPoor + score.emptyPoor,
+    comboBreaks,
     exScore: score.exScore,
     score: score.score,
     displayedScore: input.displayedScore ?? score.score,
@@ -164,6 +169,7 @@ export function lr2TargetStats(exScore: number, judged: number, total: number): 
     good: 0,
     bad: 0,
     poor: 0,
+    comboBreaks: 0,
     exScore,
     score,
     displayedScore: score,

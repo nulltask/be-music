@@ -36,6 +36,16 @@ describe('profile and Team pages', () => {
     expect((await post('/settings/artist', 'pub-amy', { links: 'http://example.com' })).status).toBe(400);
   });
 
+  test('read the escapes of an address once, and know no page behind a malformed one', async () => {
+    await registry.artistOf('pub-percent', '100%', 'Percent');
+    const artist = await registry.request('/artists/100%25');
+    expect(artist.status).toBe(200);
+    expect(await artist.text()).toContain('Percent');
+    for (const path of ['/artists/%', '/artists/99%25', '/teams/%', '/packages/%', '/preview/unknown/bemuse/%']) {
+      expect((await registry.request(path)).status).toBe(404);
+    }
+  });
+
   test('create a Team, invite a member by handle and let them accept', async () => {
     await registry.artistOf('pub-ben');
     await registry.artistOf('pub-cat');

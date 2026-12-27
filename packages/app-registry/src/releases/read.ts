@@ -1,7 +1,7 @@
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { searchTextCondition } from '../browse/search-text.ts';
 import type { BlobDescriptor } from '@be-music/registry-schema';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import * as v from 'valibot';
 import { currentActor, type AppContext } from '../context.ts';
@@ -338,7 +338,10 @@ export async function searchTracks(c: AppContext, query: Readonly<Record<string,
   };
 }
 
-/** A public track (section 7): its Distributions whose latest Release is public, and the charts each delivers. */
+/**
+ * A public track (section 7): its Distributions whose latest Release is public, and the charts each delivers. An add-on
+ * is left out while its main BMS is not available, as its manifest and files do not answer then.
+ */
 export async function trackView(c: AppContext, trackId: string) {
   const db = c.get('db');
   const track = await db.query.tracks.findFirst({ where: eq(tracks.id, trackId) });
@@ -353,6 +356,7 @@ export async function trackView(c: AppContext, trackId: string) {
         eq(releases.state, 'published'),
         eq(releases.visibility, 'public'),
         isNull(releases.heldAt),
+        sql.raw(addOnSourceAvailable('releases')),
       ),
     );
   if (current.length === 0) throw notFound('The track');

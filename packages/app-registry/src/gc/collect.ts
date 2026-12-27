@@ -49,19 +49,34 @@ async function orphanManifests(ctx: CatalogContext, bucket: R2Bucket, now: numbe
   return orphans;
 }
 
-/** Snapshots of catalog generations older than the current one, past the grace readers get to finish a walk. */
+/**
+ * Snapshots of catalog generations older than the current one, past the grace readers get to finish a walk. The grace
+ * runs from when a newer generation replaced a snapshot, not from its upload, which may be long before. That time has
+ * passed when the current generation began before the grace, or when a newer snapshot was uploaded before it.
+ */
 async function staleSnapshots(ctx: CatalogContext, bucket: R2Bucket, now: number): Promise<string[]> {
-  const keys = await listOld(bucket, 'catalogs/', now - CATALOG_SNAPSHOT_GRACE_MS);
-  const stale: string[] = [];
-  for (const key of keys) {
+  const before = now - CATALOG_SNAPSHOT_GRACE_MS;
+  const catalogs = new Map<string, { kind: string; id: string; snapshots: { key: string; generation: number }[] }>();
+  for (const key of await listOld(bucket, 'catalogs/', before)) {
     const match = /^catalogs\/([a-z-]+)\/([0-9a-f-]{36}|all)\/(\d+)\.json$/.exec(key);
     if (match === null) continue;
+    const [, kind = '', id = '', generation] = match;
+    const catalog = catalogs.get(`${kind}/${id}`) ?? { kind, id: id === 'all' ? '' : id, snapshots: [] };
+    catalog.snapshots.push({ key, generation: Number(generation) });
+    catalogs.set(`${kind}/${id}`, catalog);
+  }
+  const stale: string[] = [];
+  for (const { kind, id, snapshots } of catalogs.values()) {
     const row = await ctx.env.DB.prepare(
-      'select generation from catalog_generations where target_kind = ? and target_id = ?',
+      'select generation, updated_at from catalog_generations where target_kind = ? and target_id = ?',
     )
-      .bind(match[1], match[2] === 'all' ? '' : match[2])
-      .first<{ generation: number }>();
-    if (row === null || Number(match[3]) < row.generation) stale.push(key);
+      .bind(kind, id)
+      .first<{ generation: number; updated_at: number }>();
+    const newest = snapshots.reduce((latest, { generation }) => Math.max(latest, generation), 0);
+    for (const { key, generation } of snapshots) {
+      if (row === null) stale.push(key);
+      else if (generation < row.generation && (generation < newest || row.updated_at < before)) stale.push(key);
+    }
   }
   return stale;
 }

@@ -84,7 +84,7 @@ import { createPlayerGUIState, readCompressorRequest, storeBuiltInSkinId } from 
 import { BE_MUSIC_SKINS } from '../services/built-in-skins.ts';
 import { SilentModeSetting } from '../services/silent-mode.ts';
 import { createSceneSettings, type SceneSettings } from '../services/scene-settings.ts';
-import { copyPlayOptionsToGUI, playOptionsFromGUI, PlayOptionsService } from '../services/play-options.ts';
+import { playOptionsFromGUI, PlayOptionsService } from '../services/play-options.ts';
 import { REPLAY_RECORDER, ReplayAutoSave } from '../services/replays.ts';
 import { ReplaySlotStore } from '../services/replay-slots.ts';
 import { createIndexedDBReplaySlotBackend } from '../services/replay-slot-database.ts';
@@ -97,6 +97,7 @@ import { LibraryService } from '../services/library.ts';
 import { listFolderInWorker } from '../services/folder-listing.ts';
 import { createIndexedDBFolderSnapshotStore } from '../services/folder-snapshots.ts';
 import { RecordsService } from '../services/records.ts';
+import { withPageLock } from '../shared-store.ts';
 import { CourseRunService } from '../services/courses.ts';
 import { BeatorajaThemeService } from '../services/themes/beatoraja.ts';
 import { BuiltInThemeService } from '../services/themes/built-in.ts';
@@ -297,6 +298,7 @@ export class PlayApp {
   private readonly scoreboard = new ScoreboardPanel({
     // Read on use: `guiState` is initialized after this field.
     settings: () => this.guiState,
+    saveSettings: () => this.optionsDialog.scheduleSettingsSave(),
     setStatus: (text) => this.status.set(text),
     warn: (message, error) => gamereplay.warn(message, error),
     recorder: REPLAY_RECORDER,
@@ -341,6 +343,7 @@ export class PlayApp {
   private readonly records = new RecordsService({
     collection: () => this.library.collection,
     judgeRuleset: () => this.guiState.judgeRuleset,
+    exclusive: withPageLock,
   });
   /**
    * Replay auto-save, by `guiState.autoSaveReplay` as it was when the current play STARTED: the result-screen
@@ -420,7 +423,7 @@ export class PlayApp {
     });
     // Every sound plays through the master volume; start from the remembered level and mute state.
     setMasterVolume(this.guiState.muted ? 0 : this.guiState.masterVolume / 100);
-    this.playOptions = new PlayOptionsService(playOptionsFromGUI(this.guiState));
+    this.playOptions = new PlayOptionsService(playOptionsFromGUI(this.guiState), this.guiState);
     this.sceneSettings = createSceneSettings({
       settings: this.guiState,
       gameplayView: () => this.gameplayView,
@@ -661,7 +664,6 @@ export class PlayApp {
           // As a select screen's edit: kept, mirrored into the Options dialog and saved.
           setPlayOptions: (changes) => {
             this.setPlayOptions(changes);
-            copyPlayOptionsToGUI(this.playOptions.current, this.guiState);
             this.optionsDialog.refreshRulesetChoices();
             this.optionsDialog.refreshPlayOptionControllers();
           },
@@ -1008,10 +1010,18 @@ export class PlayApp {
     // The select screen's position, for the next visit: kept as the page is put away or hidden (a mobile browser may
     // discard a hidden page without a pagehide). A place a drop or a play set for the next showing wins over the screen's.
     const keepSelectPosition = () => storeSelectPosition(this.lastSelectNavigation ?? this.selectView?.snapshot());
-    window.addEventListener('pagehide', keepSelectPosition);
+    // The same goes for records that wait for another tab to finish writing its own.
+    const keepBeforeLeaving = () => {
+      keepSelectPosition();
+      this.records.flush();
+    };
+    window.addEventListener('pagehide', keepBeforeLeaving);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') keepSelectPosition();
+      if (document.visibilityState === 'hidden') keepBeforeLeaving();
     });
+
+    // A play in another tab: the records, dan ranks and totals shown here are its as well.
+    window.addEventListener('storage', () => this.records.takeOtherTabs());
 
     // The Options dialog's file pickers, and files dragged onto the page.
     this.dropTarget.wire();

@@ -12,10 +12,11 @@ export interface MomentInput {
   gauge: number;
   clearThreshold: number;
   survival: boolean;
-  /** Notes judged so far (PG + GR + GD + BD + PR). */
+  /** Notes judged so far (`BeMusicJudgmentTotals.judgedNotes`). */
   judged: number;
   totalNotes: number;
   bad: number;
+  /** Notes judged POOR (`BeMusicJudgmentTotals.notePoor`): an empty POOR or a mine hit does not break a full combo. */
   poor: number;
   /** The play's own full-combo verdict (`BeMusicGameplayRuntime.fullCombo`), which decides where it is given. */
   fullCombo?: boolean;

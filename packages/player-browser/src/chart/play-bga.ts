@@ -181,12 +181,13 @@ export async function loadPlayBGA(options: LoadPlayBGAOptions): Promise<void> {
       },
       definition.argb,
     );
+    // An abandoned play has let go of its own maps already, and frees nothing put there now.
+    if (options.isCancelled?.()) return releaseResources(into);
     for (const [key, texture] of into.layerTextures)
       options.into.layerTextures.set(keyBoundBGAResourceKey(id, key), texture);
     for (const [key, origin] of into.subRegionOrigins)
       options.into.subRegionOrigins.set(keyBoundBGAResourceKey(id, key), origin);
     for (const [key, video] of into.videos) options.into.videos.set(keyBoundBGAResourceKey(id, key), video);
-    if (options.isCancelled?.()) return;
     completedSets++;
   }
 }
@@ -463,6 +464,12 @@ export function releaseVideo({ video, objectURL, dispose }: PlayBGAVideo): void 
     // `load()` can throw on a detached video.
   }
   URL.revokeObjectURL(objectURL);
+}
+
+/** Frees what a set holds: its videos first, then its textures. */
+function releaseResources({ textures, layerTextures, videos }: PlayBGAResources): void {
+  for (const video of new Set(videos.values())) releaseVideo(video);
+  for (const texture of new Set([...textures.values(), ...layerTextures.values()])) destroyTexture(texture);
 }
 
 function destroyTexture(texture: Texture | undefined): void {

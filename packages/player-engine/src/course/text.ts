@@ -31,23 +31,41 @@ export interface CourseXMLElement {
   text: string;
 }
 
-const ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+const ENTITIES: ReadonlyMap<string, string> = new Map([
+  ['lt', '<'],
+  ['gt', '>'],
+  ['amp', '&'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
 
-function decodeEntities(text: string): string {
-  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (match, entity: string) => {
-    if (entity[0] === '#') {
-      const code =
-        entity[1] === 'x' || entity[1] === 'X' ? Number.parseInt(entity.slice(2), 16) : Number(entity.slice(1));
-      return Number.isFinite(code) && code >= 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
-    }
-    return ENTITIES[entity] ?? match;
+/**
+ * Decodes the character references of XML text or an HTML attribute: the numeric ones and the five names XML defines,
+ * in any case as HTML writes some of them. One that names no character (a number past U+10FFFF, an unknown name) stays
+ * as written.
+ */
+export function decodeCharacterReferences(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/giu, (reference, body: string) => {
+    const name = body.toLowerCase();
+    if (!name.startsWith('#')) return ENTITIES.get(name) ?? reference;
+    const code = name.startsWith('#x') ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code <= 0x10ffff ? String.fromCodePoint(code) : reference;
   });
+}
+
+/** Closes the innermost open element called `name` and everything open inside it, if there is one. */
+function closeElement(stack: CourseXMLElement[], name: string): void {
+  let at = stack.length - 1;
+  while (at > 0 && stack[at]!.name !== name) at -= 1;
+  if (at > 0) stack.length = at;
 }
 
 /**
  * A small, tolerant XML reader for course files: elements, text, entities, CDATA, comments and processing
  * instructions. Attributes are skipped (no course format uses them). Returns the root element, or `undefined` when
- * the text holds none. Unclosed elements are closed at the end of the text.
+ * the text holds none. An unclosed element is closed by its parent's end tag, by the start of the next element of its
+ * own name (no course format nests an element in another of its name, so the next `<course>` is a sibling), or at the
+ * end of the text.
  */
 export function parseCourseXML(text: string): CourseXMLElement | undefined {
   const root: CourseXMLElement = { name: '', children: [], text: '' };
@@ -57,10 +75,10 @@ export function parseCourseXML(text: string): CourseXMLElement | undefined {
     const open = text.indexOf('<', index);
     const top = stack[stack.length - 1]!;
     if (open < 0) {
-      top.text += decodeEntities(text.slice(index));
+      top.text += decodeCharacterReferences(text.slice(index));
       break;
     }
-    top.text += decodeEntities(text.slice(index, open));
+    top.text += decodeCharacterReferences(text.slice(index, open));
     if (text.startsWith('<!--', open)) {
       const end = text.indexOf('-->', open + 4);
       index = end < 0 ? text.length : end + 3;
@@ -79,15 +97,14 @@ export function parseCourseXML(text: string): CourseXMLElement | undefined {
       if (tag.startsWith('/')) {
         const name = tag.slice(1).trim();
         // Close up to the matching element; a stray close tag is ignored.
-        let at = stack.length - 1;
-        while (at > 0 && stack[at]!.name !== name) at -= 1;
-        if (at > 0) stack.length = at;
+        closeElement(stack, name);
         continue;
       }
       const selfClosing = tag.endsWith('/');
       const name = /^[^\s/]+/u.exec(tag)?.[0] ?? '';
       const element: CourseXMLElement = { name, children: [], text: '' };
-      top.children.push(element);
+      closeElement(stack, name);
+      stack[stack.length - 1]!.children.push(element);
       if (!selfClosing) stack.push(element);
     }
   }

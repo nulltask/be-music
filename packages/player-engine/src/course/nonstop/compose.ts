@@ -33,7 +33,7 @@ import {
   type LRXEventExtensions,
 } from '@be-music/chart-source';
 import type { NonstopConnection } from '../definition.ts';
-import { NonstopKeyAllocator } from './ids.ts';
+import { encodeNonstopKey, NONSTOP_KEY_SPACE, NonstopKeyAllocator } from './ids.ts';
 import {
   planNonstopCourse,
   resolveNonstopLastMeasure,
@@ -54,6 +54,7 @@ import { placeNonstopBmsonBGA } from './bmson-bga.ts';
 import { placeNonstopKeyBoundBGA } from './key-bound-bga.ts';
 import { createNonstopBMPAllocator } from './bga-resources.ts';
 import { placeNonstopKeyframes } from './scroll-speed.ts';
+import { scrollSeconds, thawStops, type StitchedStop } from './stops.ts';
 
 /** One stage to stitch: its BMS or bmson chart with control flow resolved, and whether it is a `.pms` chart. */
 /** A stage chart's song, as its metadata names it (blank names left out). */
@@ -76,10 +77,10 @@ export interface NonstopStageInput {
  * (`ReplayNonstopRun.stitch`), so a stitched chart is rebuilt by the rules it was played on. Raise it whenever a change
  * moves a stitched note, sound, rank or timing, or changes gauge inputs; keep earlier rules reachable through `options.stitch`.
  */
-export const NONSTOP_STITCH_VERSION = 5;
+export const NONSTOP_STITCH_VERSION = 6;
 
 /** The stitching rule versions {@link stitchNonstopCourse} can follow. */
-export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5];
+export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6];
 
 export interface StitchNonstopOptions extends NonstopPlanOptions {
   /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default); one it does not know is refused. */
@@ -193,6 +194,10 @@ const STITCHED_BPM = 150;
 const MEASURE_SECONDS = 240 / STITCHED_BPM;
 /** Positions are placed on a grid this fine per 150-BPM measure (~0.17 ms). */
 const GRID_PER_MEASURE = 9600;
+/** How far the scroll moves inside a STOP for an object there: two grid steps, so that rounding never closes the gap. */
+const STOP_THAW_SECONDS = (2 * MEASURE_SECONDS) / GRID_PER_MEASURE;
+/** Taken off a long note's length in pulses, so that no rounding puts an end on a STOP's position after that STOP. */
+const LENGTH_SLACK = 1e-4;
 /** A note of the next stage this close to the previous stage's last note becomes background sound (OpenLR2 L26988). */
 const OVERLAP_SECONDS = 0.1;
 const BGA_CHANNELS = new Set(['04', '06', '07', '0A']);
@@ -218,11 +223,6 @@ interface StitchedObject {
   endSeconds?: number;
 }
 
-interface StitchedStop {
-  seconds: number;
-  duration: number;
-}
-
 /**
  * Stitches a NONSTOP course into one BMS chart (bmson when any stage is bmson), placed by {@link planNonstopCourse}.
  *
@@ -235,7 +235,8 @@ interface StitchedStop {
  * - its notes, invisible notes, mines, BGM and BGA keep their place wherever they fall.
  *
  * A note of a later stage that lands before the previous stage's last note, or within 0.1 s of it on a lane that
- * note's stage also used there, becomes background sound, as LR2 does at the seam. Keysound and BGA keys are renumbered
+ * note's stage also used there, becomes background sound, as LR2 does at the seam; one that starts before another stage's
+ * long note on its lane has ended is left out, as LR2 leaves it out of the lane (rule version 6). Keysound and BGA keys are renumbered
  * into one base-62 space (`#BASE 62`); bmson output uses longer keys. BMS output holds at most 3843 of either, so from
  * rule version 3 a course of BMS stages past that (four or five keysound-heavy charts often are) is stitched as bmson
  * instead, as one with CN / HCN long notes is; earlier versions refuse it (`id-space`). The chart's
@@ -322,11 +323,15 @@ function stitchNonstopCourseAs(
     const failure = stitchStage(state, index);
     if (failure !== undefined) return failure;
   }
+  placeDummyLongNotes(state);
   const controlsFailure = placeStitchedControls(state);
   if (controlsFailure !== undefined) return controlsFailure;
   const { chart, objects, stops, barLines, stopKeys } = state;
   convertSeamNotes(objects, stages.length);
-  layOnGrid(chart, objects, stops, barLines, stopKeys);
+  // Rule version 6 keeps an object inside another stage's STOP, and an end on a STOP, at its own time.
+  const ownTimes = (options.stitch ?? NONSTOP_STITCH_VERSION) >= 6;
+  if (ownTimes) dropNotesInsideLongNotes(objects, stages.length);
+  layOnGrid(chart, objects, stops, barLines, stopKeys, ownTimes);
   if (chart.events.length === 0 && objects.length > 0) return { ok: false, reason: 'id-space' };
   if (lrxOutput) {
     chart.sourceFormat = 'lrx';
@@ -388,6 +393,8 @@ interface StitchState {
   keepZones: boolean;
   /** Where the last judged FREE ZONE placed on each lane ends, in stitched seconds. */
   zoneEnds: Map<string, number>;
+  /** Each stage's dummy long notes, for {@link placeDummyLongNotes} once every stage is placed. */
+  dummyLongNotes: (StitchedObject & { endSeconds: number })[];
   /** The stage whose TOTAL the stitched chart takes; negative when none declares one. */
   totalStage: number;
   assetPath: NonNullable<StitchNonstopOptions['assetPath']>;
@@ -489,6 +496,7 @@ function createStitchState(
     perStageRules,
     keepZones: (options.stitch ?? NONSTOP_STITCH_VERSION) >= 5,
     zoneEnds: new Map(),
+    dummyLongNotes: [],
     totalStage,
     stitchedSeconds,
     chart,
@@ -556,8 +564,8 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   };
 
   const placedOptions = placeNonstopChartOptions(chartIndex, placements[index]!, window, index);
-  chartOptionCues.push(...placedOptions.cues);
-  chartOptionDiagnostics.push(...placedOptions.diagnostics);
+  for (const cue of placedOptions.cues) chartOptionCues.push(cue);
+  for (const diagnostic of placedOptions.diagnostics) chartOptionDiagnostics.push(diagnostic);
   state.hasChartOptions ||= placedOptions.hasOperations;
   chartText.push({
     startSeconds: Math.max(0, window.start),
@@ -569,14 +577,15 @@ function stitchStage(state: StitchState, index: number): StitchFailure | undefin
   });
   const keyBound = placeNonstopKeyBoundBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!keyBound) return { ok: false, reason: 'id-space', stage: index };
-  keyBoundBGA.push(...keyBound);
+  for (const event of keyBound) keyBoundBGA.push(event);
   const bmson = placeNonstopBmsonBGA(chartIndex, placements[index]!, window, index, bmp);
   if (!bmson) return { ok: false, reason: 'id-space', stage: index };
-  bmsonBGA.push(...bmson);
+  for (const event of bmson) bmsonBGA.push(event);
   const zones = state.keepZones ? claimStageZones(state, index) : new Set<ResolvedNote>();
   if (zones === undefined) return { ok: false, reason: 'overlapping-free-zones', stage: index };
   if (!addStageObjects(chartIndex, push, wav, bmp, asBmson, zones))
     return { ok: false, reason: 'id-space', stage: index };
+  if ((state.options.stitch ?? NONSTOP_STITCH_VERSION) >= 6) placeStageExtensionNotes(state, index);
   if (state.perStageRules) {
     const failure = placeStageRules(state, index, wav, wavResources);
     if (failure !== undefined) return failure;
@@ -606,6 +615,51 @@ function claimStageZones(
   }
   for (const note of kept) zoneEnds.set(note.channel, ends.get(note.channel)!);
   return kept;
+}
+
+/**
+ * Places stage `index`'s KaleidBeat potions and dummy notes (rule version 6), wherever they fall, as its mines are; its
+ * dummy long notes wait for {@link placeDummyLongNotes}.
+ */
+function placeStageExtensionNotes(state: StitchState, index: number): void {
+  const { resolved, objects, dummyLongNotes, asBmson, stitchedSeconds } = state;
+  const objectOf = (note: ResolvedNote, families: string, value: string): StitchedObject => ({
+    seconds: stitchedSeconds(index, note.seconds),
+    channel: `${families[note.channel[0] === '2' ? 1 : 0]}${note.channel[1]}`,
+    value,
+    stage: index,
+  });
+  for (const potion of resolved[index]!.potions) {
+    // The value is the recovery in the stitched chart's base 62; bmson output also keeps a fraction of it.
+    const recovery = potion.recovery ?? 0;
+    const value = encodeNonstopKey(Math.min(NONSTOP_KEY_SPACE, Math.ceil(recovery)));
+    objects.push({ ...objectOf(potion, 'FG', value), ...(asBmson ? { bmson: { recovery } } : {}) });
+  }
+  for (const note of resolved[index]!.dummyNotes) {
+    // Nothing reads a dummy's value: it only must not be a rest.
+    if (note.kind === 'ln' && note.endSeconds !== undefined) {
+      dummyLongNotes.push({
+        ...objectOf(note, 'JK', '01'),
+        ...(asBmson ? { bmson: { t: note.lnMode } } : {}),
+        endSeconds: stitchedSeconds(index, note.endSeconds),
+      });
+    } else {
+      objects.push(objectOf(note, note.kind === 'mine' ? 'LM' : note.kind === 'potion' ? 'NO' : 'HI', '01'));
+    }
+  }
+}
+
+/**
+ * Places the dummy long notes: a start and an end object in a row on their lane, so one that starts before another
+ * stage's has ended is left out, as {@link dropNotesInsideLongNotes} leaves out a judged one.
+ */
+function placeDummyLongNotes({ objects, dummyLongNotes }: StitchState): void {
+  const ends = new Map<string, number>();
+  for (const { endSeconds, ...start } of dummyLongNotes.sort((left, right) => left.seconds - right.seconds)) {
+    if (start.seconds < (ends.get(start.channel) ?? Number.NEGATIVE_INFINITY)) continue;
+    ends.set(start.channel, endSeconds);
+    objects.push(start, { seconds: endSeconds, channel: start.channel, value: start.value, stage: start.stage });
+  }
 }
 
 /**
@@ -686,15 +740,14 @@ function placeStageRules(
     const seconds = stitchedSeconds(index, change.seconds);
     if (inWindow(seconds)) exRankChanges[index]!.push({ seconds, exRank: change.exRankValue });
   }
-  objects.push(
-    ...placeNonstopVolumeChanges(
-      chartIndex,
-      window,
-      (seconds) => stitchedSeconds(index, seconds),
-      index,
-      volumeChannels,
-    ),
+  const volumeChanges = placeNonstopVolumeChanges(
+    chartIndex,
+    window,
+    (seconds) => stitchedSeconds(index, seconds),
+    index,
+    volumeChannels,
   );
+  for (const change of volumeChanges) objects.push(change);
   for (const [channel, timeline, interpolate] of [
     ['SC', chartIndex.scroll, false],
     ['SP', chartIndex.speed, true],
@@ -1129,7 +1182,7 @@ function placeNonstopVolumeChanges(
     if (before !== undefined) placed.push({ ...before, seconds: window.start });
     else if (changedChannels.has(channel)) placed.push({ seconds: window.start, channel, value: 'FF', stage });
   }
-  placed.push(...own.filter((change) => change.seconds > window.start && change.seconds < window.end));
+  for (const change of own) if (change.seconds > window.start && change.seconds < window.end) placed.push(change);
   for (const object of placed) changedChannels.add(object.channel);
   return placed;
 }
@@ -1153,7 +1206,7 @@ function convertSeamNotes(objects: StitchedObject[], stageCount: number): void {
     const previous = noteHeads(objects, stage - 1);
     if (previous.size === 0) continue;
     // LR2 measures from the previous stage's last note head (ops 10-29), not a long-note tail.
-    const previousLast = Math.max(...[...previous.keys()].map((head) => head.seconds));
+    const previousLast = headSpan(previous.keys())!.last;
     const earlier = [...objects].filter((object) => object.stage < stage && laneOf(object) !== undefined);
     const converts = (object: StitchedObject): boolean => {
       if (object.seconds > previousLast + OVERLAP_SECONDS) return false;
@@ -1173,13 +1226,64 @@ function convertSeamNotes(objects: StitchedObject[], stageCount: number): void {
   }
 }
 
+/**
+ * LR2's lane rule at a seam (rule version 6): a lane takes a note only when it starts after the note before it on the
+ * lane has ended (OpenLR2's note load, `realTiming > realTiming_ln`). A note that starts inside another stage's long
+ * note is left out: not judged, counted or sounded. Two long notes there would also pair each other's ends in BMS
+ * output. What a stage's own notes do to each other is its chart's business.
+ */
+function dropNotesInsideLongNotes(objects: StitchedObject[], stageCount: number): void {
+  const notes: { head: StitchedObject; tail: StitchedObject | undefined; end: number }[] = [];
+  for (let stage = 0; stage < stageCount; stage += 1) {
+    for (const [head, tail] of noteHeads(objects, stage)) {
+      // The release sound of a bmson long note goes with that long note.
+      if (head.bmson?.up !== true) notes.push({ head, tail, end: tail?.seconds ?? head.endSeconds ?? head.seconds });
+    }
+  }
+  notes.sort((left, right) => left.head.seconds - right.head.seconds);
+  const held = new Map<string, { end: number; stage: number }>();
+  const dropped = new Set<StitchedObject>();
+  const droppedEnds = new Set<string>();
+  for (const { head, tail, end } of notes) {
+    const lane = laneOf(head)!;
+    const before = held.get(lane);
+    if (before !== undefined && before.stage !== head.stage && head.seconds <= before.end) {
+      dropped.add(head);
+      if (tail !== undefined) dropped.add(tail);
+      if (head.endSeconds !== undefined) droppedEnds.add(`${head.stage}:${lane}:${head.endSeconds}`);
+    } else if (end > head.seconds && (before === undefined || end > before.end)) {
+      held.set(lane, { end, stage: head.stage });
+    }
+  }
+  if (dropped.size === 0) return;
+  let kept = 0;
+  for (const object of objects) {
+    if (dropped.has(object)) continue;
+    if (object.bmson?.up === true && droppedEnds.has(`${object.stage}:${laneOf(object)}:${object.seconds}`)) continue;
+    objects[kept] = object;
+    kept += 1;
+  }
+  objects.length = kept;
+}
+
 /** Stitched seconds of a stage's first and last judged note heads (after the seam rule), when it has any. */
 function stageNoteHeads(
   objects: readonly StitchedObject[],
   stage: number,
 ): { noteHeads?: { first: number; last: number } } {
-  const heads = [...noteHeads(objects, stage).keys()].map((head) => head.seconds);
-  return heads.length > 0 ? { noteHeads: { first: Math.min(...heads), last: Math.max(...heads) } } : {};
+  const span = headSpan(noteHeads(objects, stage).keys());
+  return span !== undefined ? { noteHeads: span } : {};
+}
+
+/** The times of the first and last of `heads`, or `undefined` for none. A stage can have more than a call can take. */
+function headSpan(heads: Iterable<StitchedObject>): { first: number; last: number } | undefined {
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const { seconds } of heads) {
+    first = Math.min(first, seconds);
+    last = Math.max(last, seconds);
+  }
+  return last >= first ? { first, last } : undefined;
 }
 
 /** A stage's judged note heads (taps and long-note heads), each with its long-note tail, in time order. */
@@ -1203,35 +1307,30 @@ function noteHeads(objects: readonly StitchedObject[], stage: number): Map<Stitc
   return heads;
 }
 
-/** Seconds of scroll at stitched `seconds`: the time with the STOPs before it (and the part of one it is in) removed. */
-function scrollSeconds(seconds: number, stops: readonly StitchedStop[]): number {
-  let frozen = 0;
-  for (const stop of stops) {
-    if (stop.seconds >= seconds) break;
-    frozen += Math.min(stop.duration, seconds - stop.seconds);
-  }
-  return seconds - frozen;
-}
-
 /**
  * Lays the stitched objects on a 150-BPM grid: measures run between the kept bar lines, each object goes to the
  * position its scroll time gives, and each STOP becomes a `#STOP` of its exact length (in 1/192 of a 150-BPM measure).
+ * With `ownTimes`, a STOP with another stage's objects inside becomes several ({@link thawStops}), and a long note's
+ * length runs between the grid positions of its ends.
  */
 function layOnGrid(
   chart: BeMusicJSON,
   objects: readonly StitchedObject[],
-  stops: StitchedStop[],
+  stageStops: readonly StitchedStop[],
   barLineSeconds: readonly number[],
   stopKeys: NonstopKeyAllocator,
+  ownTimes: boolean,
 ): void {
-  stops.sort((left, right) => left.seconds - right.seconds);
+  let stops = [...stageStops].sort((left, right) => left.seconds - right.seconds);
+  if (ownTimes && stops.length > 0) stops = thawStops(stops, objectTimes(objects), STOP_THAW_SECONDS);
   const toMeasures = (seconds: number): number => Math.max(0, scrollSeconds(seconds, stops)) / MEASURE_SECONDS;
   const lines = [0];
   for (const seconds of [...barLineSeconds].sort((left, right) => left - right)) {
     const at = toMeasures(seconds);
     if (at - lines.at(-1)! > 1e-6) lines.push(at);
   }
-  const lastObject = Math.max(0, ...objects.map((object) => toMeasures(object.seconds)));
+  let lastObject = 0;
+  for (const seconds of objectTimes(objects)) lastObject = Math.max(lastObject, toMeasures(seconds));
   while (lines.at(-1)! <= lastObject) lines.push(lines.at(-1)! + 1);
   for (let index = 0; index < lines.length - 1; index += 1) {
     const length = lines[index + 1]! - lines[index]!;
@@ -1246,13 +1345,22 @@ function layOnGrid(
     const step = Math.min(grid - 1, Math.round(((at - lines[measure]!) / length) * grid));
     return { measure, position: reduce(Math.max(0, step), grid) };
   };
+  const placedMeasures = (seconds: number): number => {
+    const { measure, position } = place(seconds);
+    return lines[measure]! + ((lines[measure + 1]! - lines[measure]!) * position[0]) / position[1];
+  };
+  /** A long note's length in pulses. */
+  const lengthOf = (seconds: number, endSeconds: number, pulsesPerBeat: number): number =>
+    ownTimes
+      ? Math.max(
+          LENGTH_SLACK,
+          (placedMeasures(endSeconds) - placedMeasures(seconds)) * 4 * pulsesPerBeat - LENGTH_SLACK,
+        )
+      : (toMeasures(endSeconds) - toMeasures(seconds)) * 4 * pulsesPerBeat;
   for (const object of objects) {
     const bmson = object.bmson !== undefined ? { ...object.bmson } : undefined;
     if (bmson !== undefined && object.endSeconds !== undefined && laneOf(object) !== undefined) {
-      bmson.l = Math.max(
-        0,
-        (toMeasures(object.endSeconds) - toMeasures(object.seconds)) * 4 * (chart.bmson.info.resolution ?? 240),
-      );
+      bmson.l = Math.max(0, lengthOf(object.seconds, object.endSeconds, chart.bmson.info.resolution ?? 240));
     } else if (bmson !== undefined) delete bmson.l;
     // An LRX long note's end is its length in LRX ticks, 480 to a quarter of the 150-BPM measure grid.
     const lrx =
@@ -1261,10 +1369,9 @@ function layOnGrid(
             ...object.lrx,
             ...(object.endSeconds !== undefined && laneOf(object) !== undefined
               ? {
-                  length: Math.max(
-                    1,
-                    Math.round((toMeasures(object.endSeconds) - toMeasures(object.seconds)) * 4 * LRX_TICKS_PER_BEAT),
-                  ),
+                  length: ownTimes
+                    ? lengthOf(object.seconds, object.endSeconds, LRX_TICKS_PER_BEAT)
+                    : Math.max(1, Math.round(lengthOf(object.seconds, object.endSeconds, LRX_TICKS_PER_BEAT))),
                 }
               : {}),
           }
@@ -1292,6 +1399,14 @@ function layOnGrid(
       left.position[0] / left.position[1] - right.position[0] / right.position[1] ||
       left.channel.localeCompare(right.channel),
   );
+}
+
+/** The seconds of every object and of every long note's end. */
+function* objectTimes(objects: readonly StitchedObject[]): Generator<number> {
+  for (const object of objects) {
+    yield object.seconds;
+    if (object.endSeconds !== undefined) yield object.endSeconds;
+  }
 }
 
 function reduce(numerator: number, denominator: number): [number, number] {

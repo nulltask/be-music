@@ -207,6 +207,16 @@ describe('beatorajaScoreRate / beatorajaNotesJudged / beatorajaChartTotalReadout
     expect(beatorajaNotesJudged({ perfect: 1, great: 0, good: 2, bad: 0, poor: 3 })).toBe(6);
   });
 
+  it('counts a mine hit in the POORs and the BP, and not in the notes judged or the combo breaks', () => {
+    const score = { ...SCORE, bad: 1, poor: 6, minePoor: 4, emptyPoor: 3 };
+    const read = (id: number) => resolveBeatorajaScoreNumber(id, { score, combo: 0, maxCombo: 0 });
+    const { perfect, great, good } = SCORE;
+    expect(beatorajaNotesJudged(score)).toBe(perfect + great + good + 1 + 2);
+    expect([BEATORAJA_NUM.POOR, BEATORAJA_NUM.COMBOBREAK, BEATORAJA_NUM.BAD_PLUS_POOR_PLUS_MISS].map(read)).toEqual([
+      6, 3, 10,
+    ]);
+  });
+
   it('prefers the TOTAL the gauge runs on, floored', () => {
     // A bmson `total: 100` is a percentage; the readout shows the resolved TOTAL, as beatoraja does after
     // `BMSPlayerRule.validate`.

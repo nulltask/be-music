@@ -5,6 +5,8 @@ import * as cliAPI from '@be-music/shared-utils/cli';
 import * as utilsAPI from '@be-music/shared-utils';
 import * as optionalNodeModuleAPI from '@be-music/shared-utils/optional-node-module';
 import * as workerizeAPI from '@be-music/shared-utils/workerize';
+import * as zipAPI from '@be-music/shared-utils/zip';
+import { zipSync } from 'fflate';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
 const BENCH_PNG = Uint8Array.from(
@@ -12,6 +14,10 @@ const BENCH_PNG = Uint8Array.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAABnRSTlMAfwB/AH+KMzNPAAAAD0lEQVR4nGOor69n+M8AAAl2An3QNTIfAAAAAElFTkSuQmCC',
   ),
   (character) => character.charCodeAt(0),
+);
+// Latin-1 names carry the UTF-8 flag, so each is looked up in the central directory.
+const BENCH_ZIP = zipSync(
+  Object.fromEntries(Array.from({ length: 200 }, (_, index) => [`song/é${index}.wav`, new Uint8Array(16)])),
 );
 const BENCH_AUDIO_PCM = Float32Array.from({ length: 4410 }, (_, index) => Math.sin(index / 20));
 
@@ -290,6 +296,11 @@ export function registerUtilsExportsCases(define: DefineBenchmarkCase): void {
     },
   });
 
+  define('shared-utils.zip.unzipEntries', {
+    run: () => {
+      zipAPI.unzipEntries(BENCH_ZIP, () => true);
+    },
+  });
   // `@be-music/shared-utils/workerize` (Node only)
   define('shared-utils.workerize.workerize', {
     // Starts a worker thread, runs one call on it and stops it: the time follows the thread start-up more than the code.

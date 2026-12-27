@@ -220,11 +220,16 @@ export async function onAccountKept(db: Database, userId: string): Promise<void>
 
 /**
  * Where the welcome goes when it is done: a path on this host (`/account`, `/`), never another origin or a
- * protocol-relative URL. Anything else goes to `/account`.
+ * protocol-relative URL. Anything else goes to `/account`. The path is read as a browser reads it, which drops tabs and
+ * line breaks, takes a backslash for a slash and resolves dot segments.
  */
 export function welcomeNextPath(next: string | null | undefined): string {
-  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {
+  if (typeof next !== 'string' || !next.startsWith('/')) return '/account';
+  try {
+    const url = new URL(next, 'https://accounts.invalid');
+    if (url.origin !== 'https://accounts.invalid' || url.pathname.startsWith('//')) return '/account';
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
     return '/account';
   }
-  return next;
 }

@@ -69,6 +69,8 @@ export interface ScoreboardPanelHost {
     submitToScoreboard: boolean;
     scoreboardSubmitRule: ScoreboardSubmitRule;
   };
+  /** Remembers {@link settings}, as an edit in the Options dialog does. */
+  saveSettings(): void;
   /**
    * The player's own best EX-SCORE on `chartEntry` under the judge ruleset in force, from the local best records
    * (`be-music.chart-best-records`); `undefined` before its first recorded play. Read as a play starts, before its result
@@ -194,8 +196,6 @@ export class ScoreboardPanel {
         settings.submitToScoreboard = value;
         if (startCheckbox !== null) startCheckbox.checked = value;
       });
-    // The start card's checkbox is the same setting: it goes through the controller, so it is remembered like any
-    // Options dialog change.
     // When a play is sent: only when it beats the player's best EX-SCORE on the chart (its first play always), or always.
     const submitRule = selectBinding(
       place('scoreboardSubmitRule'),
@@ -217,9 +217,13 @@ export class ScoreboardPanel {
     relabelChoices();
     onPlayerLangChange(relabelChoices);
     this.submitRuleController = submitRule;
+    // The start card's checkbox is the same setting, and is remembered like any Options dialog change.
     if (startCheckbox !== null) {
       startCheckbox.checked = settings.submitToScoreboard;
-      startCheckbox.addEventListener('change', () => this.setSubmitting(startCheckbox.checked));
+      startCheckbox.addEventListener('change', () => {
+        this.setSubmitting(startCheckbox.checked);
+        this.host.saveSettings();
+      });
     }
     void this.refreshAccount({ signInSilently: true });
     // A page restored from the back-forward cache missed what happened on other hosts meanwhile.
@@ -559,6 +563,10 @@ export class ScoreboardPanel {
       actions,
     );
   }
+  /**
+   * Turns submitting on or off everywhere it shows. Signing in turns it on without saving the settings, as arriving
+   * signed in does again: a save would make this browser's options look newer than the account's, about to be read.
+   */
   private setSubmitting(value: boolean): void {
     this.host.settings().submitToScoreboard = value;
     const checkbox = document.querySelector<HTMLInputElement>('#start-submit');

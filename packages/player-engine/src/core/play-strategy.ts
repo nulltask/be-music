@@ -44,6 +44,12 @@ export interface PlayJudge {
    * one time; a strategy that does not call it seeks first.
    */
   seek?(seconds: number, alongside?: (advanceTo: (seconds: number) => void) => void): PlayJudgeSeek;
+  /**
+   * Takes the lane input of a PRACTICE round that ends which belongs to the next round (`practice-loop-input.ts`), and
+   * returns the step that judges it there once the play went back: `shiftSeconds` of chart time earlier than it
+   * happened, with the play now at chart second `nowSec`. Absent: the strategy ignores live key input.
+   */
+  takeLoopInput?(): (shiftSeconds: number, nowSec: number) => void;
   /** Judges up to chart second `seconds`, ahead of the tick: the 2P player's judge reached a `#CONDITIONAL` block there. */
   advanceTo?(seconds: number): void;
   /**

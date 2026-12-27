@@ -16,6 +16,7 @@ import { submitCourseScore } from '../courses/submit.ts';
 import { setCourseScoreHidden } from '../courses/visibility.ts';
 import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
+import { replayResponse } from './replay-response.ts';
 import {
   courseRankingResponse,
   courseResponse,
@@ -220,21 +221,7 @@ function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }
         404: notFound('The run or its replay'),
       },
     }),
-    async (c) => {
-      const access = await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'));
-      if (access === undefined) return c.json({ error: 'not-found' }, 404);
-      const object = await c.env.BLOBS.get(access.key);
-      if (object === null) return c.json({ error: 'not-found' }, 404);
-      return new Response(object.body, {
-        headers: {
-          'content-type': 'application/json',
-          'content-encoding': 'gzip',
-          // As a play's log: a stored log never changes.
-          'cache-control': access.public ? 'public, max-age=31536000, immutable' : 'private',
-        },
-        encodeBody: 'manual',
-      });
-    },
+    async (c) => replayResponse(c, await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
   );
 
   v0.patch(

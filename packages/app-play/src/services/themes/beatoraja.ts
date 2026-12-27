@@ -349,8 +349,8 @@ export class BeatorajaThemeService {
 
   /**
    * Applies new skin options (or another play entry the Options dialog picked) to the beatoraja play on the stage without
-   * restarting the chart: the entry is loaded again with them (its textures decoded again, as an option can change
-   * `source[]`) and handed to the play (`PlayScene.updateKit`), which rebuilds its skin and keeps its state.
+   * restarting the chart: the entry is loaded again with them (and the files that they add to `source[]` and `font[]`)
+   * and handed to the play (`PlayScene.updateKit`), which rebuilds its skin and keeps its state.
    */
   public async applyBeatorajaPlaySkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void> {
     const bundle = this.beatorajaTheme;
@@ -434,14 +434,14 @@ export class BeatorajaThemeService {
 
   /**
    * Applies the player's new options for a beatoraja select entry to the select screen shown, without making it again:
-   * the skin's Lua `main()` runs again (or its JSON is parsed again) with them, its textures are decoded again (other
-   * options can build another `source[]`), and the screen takes the kit (`updateKit`), keeping its place.
+   * the skin's Lua `main()` runs again (or its JSON is parsed again) with them, the files that they add to `source[]`
+   * and `font[]` are loaded, and the screen takes the kit (`updateKit`), keeping its place.
    */
   public async applyBeatorajaSelectSkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void> {
     const bundle = this.beatorajaTheme;
     if (!bundle || this.selectView()?.identity.family !== 'beatoraja') return;
     // Load the SPECIFIC entry — different from the discovery's "best" pick when the user picked an alternate skin from
-    // the Options dialog's skin-picker dropdown. A font cache miss (fonts may differ between skins) loads them fresh.
+    // the Options dialog's skin-picker dropdown.
     const load = await loadBeatorajaSceneKit({
       files: bundle.files,
       entryPath,

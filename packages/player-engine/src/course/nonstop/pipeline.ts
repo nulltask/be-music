@@ -153,7 +153,7 @@ export function resolveNonstopRun(course: PreparedNonstopCourse, replay: BeMusic
     stitch: course.stitch,
     replay,
     stages: resolveNonstopReplayStages(course.map, course.stageDraws),
-    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes),
+    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes, { stitch: course.stitch }),
   };
 }
 

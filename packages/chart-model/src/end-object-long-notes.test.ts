@@ -57,6 +57,13 @@ describe('#CNOBJ, #HCNOBJ and #HLNOBJ', () => {
     ]);
   });
 
+  test('an #LNOBJ end with a line order still ends its note under a note that has none, which it replaces', () => {
+    const json = chart([event(1, '11', '01'), event(2, '11', '02'), event(2, '11', '03', 4), event(2, '11', 'ZZ', 5)], {
+      lnObjs: ['ZZ'],
+    });
+    expect(resolveChart(json).notes.map(({ kind, beat, endBeat }) => [kind, beat, endBeat])).toEqual([['ln', 4, 8]]);
+  });
+
   test('a header names one end object, the last line replacing the others; an end object does not start a note', () => {
     const json = chart(
       [event(1, '11', '01'), event(2, '11', 'ZY'), event(3, '11', 'ZX'), event(4, '11', '02'), event(5, '11', 'ZX')],

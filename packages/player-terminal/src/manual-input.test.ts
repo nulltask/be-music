@@ -291,6 +291,24 @@ describe('manual input', () => {
     expect(implicitShiftW.tokens).toContain('shift+w');
   });
 
+  // `CSI code ; 1 + modifiers u`: Caps Lock is 64 and Num Lock 128, and the terminal reports them with every key.
+  test.each([
+    ['Num Lock', 128],
+    ['Caps Lock', 64],
+    ['Num Lock and Caps Lock', 192],
+  ])('manual-input: keeps kitty letter keys with %s on', (_label, lockBits) => {
+    const resolve = (modifierBits: number, eventType: number) => {
+      const sequence = `\u001b[122;${1 + lockBits + modifierBits}:${eventType}u`;
+      return resolveInputTokenEvent(sequence, createKey(undefined, sequence));
+    };
+    expect(resolve(0, 1).tokens).toEqual(['z']);
+    expect(resolve(0, 2).repeatTokens).toEqual(['z']);
+    expect(resolve(0, 3).releaseTokens).toEqual(['z']);
+    expect(resolve(1, 1).tokens).toEqual(['z', 'shift+z']);
+    // A real chord still takes the letter's place.
+    expect(resolve(4, 1).tokens).toEqual(['ctrl', 'control', 'ctrl+z']);
+  });
+
   test('manual-input: resolves ghostty short kitty shift key codes', () => {
     const leftShift = resolveInputTokenEvent('441;2u', createKey(undefined, '441;2u'));
     expect(leftShift.tokens).toContain('shift-left');

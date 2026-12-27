@@ -91,7 +91,16 @@ describe('image names', () => {
       'bga.mpg',
       'bga.mov',
     ]);
+    expect(chartImageFallbackPaths('bga.m1v').slice(0, 5)).toEqual([
+      'bga.mp4',
+      'bga.webm',
+      'bga.m4v',
+      'bga.m1v',
+      'bga.mov',
+    ]);
     expect(isChartVideoPath('a.WMV')).toBe(true);
+    expect(isChartVideoPath('a.m1v')).toBe(true);
+    expect(isChartVideoPath('a.M2V')).toBe(true);
     expect(isChartVideoPath('a.png')).toBe(false);
   });
 });
@@ -135,6 +144,15 @@ describe('resolveChartBGAKey', () => {
   test('names the path a video resolved as', () => {
     const { lookup } = files('song/bga.mp4', 'song/bga.mpg');
     expect(resolveChartBGAKey('song/7key.bms', 'bga.mpg', lookup)).toEqual({ key: 'song/bga.mp4', path: 'bga.mp4' });
+  });
+
+  test('finds an MPEG elementary stream under its own name and as the stand-in of another video', () => {
+    const { lookup } = files('song/bga.m1v', 'song/movie.m2v');
+    expect(resolveChartBGAKey('song/7key.bms', 'bga.m1v', lookup)).toEqual({ key: 'song/bga.m1v', path: 'bga.m1v' });
+    expect(resolveChartBGAKey('song/7key.bms', 'movie.mpg', lookup)).toEqual({
+      key: 'song/movie.m2v',
+      path: 'movie.m2v',
+    });
   });
 
   test('tries every video name in both folders before a still image', () => {

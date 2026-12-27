@@ -86,7 +86,8 @@ interface RegisteredBitmapFont {
 /**
  * Load every `font[]` declaration into the appropriate registry — `document.fonts` for TTF/OTF or
  * Pixi's `Cache` for AngelCode `.fnt`. Each font gets a unique `font-family` name
- * (`beatoraja-skin-<entry>-<id>`) so concurrent skins don't clobber each other's registrations.
+ * (`beatoraja-skin-<entry and declarations>-<id>`) so neither concurrent skins nor the fonts an entry declares under
+ * other options clobber each other's registrations.
  * A font's `fallback` is loaded with it: a `.fnt` font takes both kinds, a vector font only vector ones, as beatoraja does.
  *
  * Failures (path not found, unsupported format, decode error) are logged and skipped — the matching
@@ -99,7 +100,7 @@ export async function loadBeatorajaFonts(options: {
 }): Promise<BeatorajaFontCache> {
   const out = new Map<BeatorajaSkinFontId, BeatorajaLoadedFont>();
   const ownedResources: BeatorajaFontOwnedResources = { cssFaces: [], bitmapFonts: [] };
-  const familyPrefix = `beatoraja-skin-${stableEntryHash(options.entryPath)}`;
+  const familyPrefix = `beatoraja-skin-${stableEntryHash(`${options.entryPath}\0${JSON.stringify(options.fonts)}`)}`;
   const { files, entryPath } = options;
   // Several fonts often share a fallback.
   const fallbackFamilies = new Map<string, Promise<string | undefined>>();
@@ -440,7 +441,7 @@ function destroyPageTextures(textures: ReadonlyArray<Texture>): void {
 }
 
 /**
- * Stable, dependency-free 32-bit hash of a path string. We only use it to derive a unique font-family
+ * Stable, dependency-free 32-bit hash of a string. We only use it to derive a unique font-family
  * suffix per entry, so a real cryptographic hash is overkill — collision probability for the few dozen
  * entries a session loads is negligible. Pure JS so the build doesn't pull in `node:crypto`.
  */

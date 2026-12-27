@@ -118,14 +118,26 @@ export function resolveChartAudioKey(
  * The video extensions tried, in order, when a chart's declared video is not there under its own name: packs often
  * re-encode `_bga.mpg` / `_bga.wmv` to `_bga.mp4` without touching the chart. Browser-native containers come first.
  */
-const VIDEO_FALLBACK_EXTENSIONS = ['mp4', 'webm', 'm4v', 'mov', 'mpg', 'mpeg', 'wmv', 'avi', 'mkv'] as const;
+const VIDEO_FALLBACK_EXTENSIONS = [
+  'mp4',
+  'webm',
+  'm4v',
+  'mov',
+  'mpg',
+  'mpeg',
+  'm1v',
+  'm2v',
+  'wmv',
+  'avi',
+  'mkv',
+] as const;
 
 /** The video containers every supported browser plays without a transcode. */
 const NATIVE_VIDEO_EXTENSIONS: readonly string[] = ['mp4', 'webm', 'm4v'];
 
 /** Whether `path` names a video by its extension. */
 export function isChartVideoPath(path: string): boolean {
-  return /\.(mpg|mpeg|mp4|m4v|avi|mov|wmv|webm|mkv)$/iu.test(path);
+  return /\.(mpg|mpeg|m1v|m2v|mp4|m4v|avi|mov|wmv|webm|mkv)$/iu.test(path);
 }
 
 /** The still-image names tried for a file stem: `.webp`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.bmp`. */

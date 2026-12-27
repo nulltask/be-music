@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { listedColumns, toChartPage, type ChartCursor, type ChartPage, type ListedRow } from './rival-charts.ts';
 import type { RulesetId } from './rulesets.ts';
@@ -36,8 +37,8 @@ export async function listOvertaken(
     with passing as (
       select m.chart_fingerprint, t.user_id, t.best_ex, t.best_ex_at, m.best_ex_at as my_ex_at,
         (select min(+s.created_at) from score s join score_result r on r.score_id = s.id and r.ruleset = t.ruleset
-          where s.user_id = t.user_id and s.chart_fingerprint = t.chart_fingerprint and s.assisted = 0 and s.hidden = 0
-            and s.moderated = 0 and s.unranked is null and r.outcome is null and r.ex_score > m.best_ex) as passed_at
+          where s.user_id = t.user_id and s.chart_fingerprint = t.chart_fingerprint and s.assisted = 0
+            and ${countedResult('s', 'r')} and r.ex_score > m.best_ex) as passed_at
       from rival v
         cross join best_score t on t.user_id = v.rival_user_id and t.ruleset = ${query.ruleset} and t.assisted = 0
         cross join best_score m on m.user_id = v.user_id and m.chart_fingerprint = t.chart_fingerprint
@@ -50,7 +51,7 @@ export async function listOvertaken(
       from passing where passed_at > my_ex_at and passed_at > ${since}
     )
     select * from (
-      select ${listedColumns}, p.handle, p.display_name, -o.at as order_first, 0 as order_second, o.at
+      select ${listedColumns(query.ruleset)}, p.handle, p.display_name, -o.at as order_first, 0 as order_second, o.at
       from overtaken o
         join chart c on c.chart_fingerprint = o.chart_fingerprint
         join profile p on p.user_id = o.user_id

@@ -505,6 +505,39 @@ describe('player cli', () => {
     expect(lines[1]).toContain('\u001b[38;2;255;255;255;48;2;0;0;0m[');
   });
 
+  test('cli: fits loading lines with full-width text into the terminal', () => {
+    const stageFileImage = { width: 48, height: 6, rgb: new Uint8Array(48 * 6 * 3), lines: [] };
+    const kittyImage = { pixelWidth: 1, pixelHeight: 1, cellWidth: 48, cellHeight: 6, rgb: new Uint8Array(3) };
+    for (const options of [
+      {},
+      { stageFileImage },
+      { stageFileImage: { ...stageFileImage, kittyImage }, useKittyGraphics: true },
+    ]) {
+      const lines = createPlayLoadingProgressScreenLines(
+        '/譜面/桜の花びら.bms',
+        { ratio: 0.5, message: 'Parsing chart file...' },
+        { columns: 48, ...options },
+      );
+      expect(lines.map(measureMusicSelectTestDisplayWidth)).toEqual(Array.from({ length: 6 }, () => 48));
+      expect(stripANSITestCodes(lines[5]!).trimEnd()).toBe('File: /譜面/桜の花びら.bms');
+    }
+  });
+
+  test('cli: colours a character after full-width text by the stage pixel under its own column', () => {
+    // Black up to column 11, white from column 12 on: `File: /譜面` takes 11 columns, and the slash after it one more.
+    const rgb = new Uint8Array(48 * 6 * 3).fill(255);
+    for (let column = 0; column < 12; column += 1) rgb.fill(0, (5 * 48 + column) * 3, (5 * 48 + column + 1) * 3);
+    const lines = createPlayLoadingProgressScreenLines(
+      '/譜面/a.bms',
+      { ratio: 0.5, message: 'Parsing chart file...' },
+      { columns: 48, stageFileImage: { width: 48, height: 6, rgb, lines: [] } },
+    );
+
+    expect(lines[5]).toContain(
+      '\u001b[38;2;255;255;255;48;2;0;0;0mFile: /譜面/\u001b[38;2;0;0;0;48;2;255;255;255ma.bms',
+    );
+  });
+
   test('cli: overlays loading text onto full-screen STAGEFILE output', () => {
     const output = createPlayLoadingProgressScreenOutput(
       '/charts/stagefile-test.bms',
@@ -949,6 +982,11 @@ describe('player cli', () => {
   test('cli: interprets Ctrl+b/Ctrl+f as music-select page keys', () => {
     expect(resolveMusicSelectNavigationAction(undefined, createKey('b', undefined, true))).toBe('page-up');
     expect(resolveMusicSelectNavigationAction(undefined, createKey('f', undefined, true))).toBe('page-down');
+  });
+
+  test('cli: interprets g/G as the first and last music-select entry', () => {
+    expect(resolveMusicSelectNavigationAction('g', createKey('g'))).toBe('first');
+    expect(resolveMusicSelectNavigationAction('G', createKey('g', 'G', false))).toBe('last');
   });
 
   test('cli: interprets s/S as music-select HIGH-SPEED controls', () => {

@@ -606,6 +606,52 @@ describe('loadPlayBGA', () => {
     expect(mocks.loadAssetFile).not.toHaveBeenCalled();
     expect(into.textures.size).toBe(0);
   });
+
+  test('frees the #SWBGA videos a play left while they load had already', async () => {
+    const revoked: string[] = [];
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void revoked.push(url));
+    const textures: Texture[] = [];
+    const videoOf = (name: string) => {
+      const texture = sourceTexture();
+      textures.push(texture);
+      const video = { pause: vi.fn(), removeAttribute: vi.fn(), load: vi.fn() } as unknown as HTMLVideoElement;
+      return { video, objectURL: `blob:${name}`, texture };
+    };
+    const stopKeying = vi.fn();
+    mocks.createColorKeyVideoTexture.mockImplementation(() => {
+      const texture = sourceTexture();
+      textures.push(texture);
+      return { texture, dispose: stopKeying };
+    });
+    let finishSecond: (video: ReturnType<typeof videoOf>) => void = () => {};
+    const second = new Promise<ReturnType<typeof videoOf>>((resolve) => (finishSecond = resolve));
+    mocks.loadVideoTexture.mockImplementation((path: string) =>
+      path === 'one.mp4' ? Promise.resolve(videoOf('one')) : second,
+    );
+    const chart = bmsChart({ '01': 'one.mp4', '02': 'two.mp4' });
+    chart.bms.swBGA = { '61': '500:0:11:1:255,255,255,255 0102' };
+    chart.events = [{ measure: 0, channel: 'A5', position: [0, 1], value: '61' }];
+    const into = emptyResources();
+    let left = false;
+    const loading = loadPlayBGA({
+      chart,
+      source: SOURCE,
+      chartPath: 'x.bms',
+      timeline: { base: [], layer: [], poor: [] },
+      into,
+      tempo: 1,
+      isCancelled: () => left,
+    });
+    await vi.waitFor(() => expect(textures).toHaveLength(2));
+    left = true;
+    finishSecond(videoOf('two'));
+    await loading;
+    expect(revoked.sort()).toEqual(['blob:one', 'blob:two']);
+    expect(stopKeying).toHaveBeenCalledOnce();
+    expect(textures.map(({ destroyed }) => destroyed)).toEqual([true, true, true]);
+    expect([into.videos.size, into.layerTextures.size]).toEqual([0, 0]);
+    revoke.mockRestore();
+  });
 });
 
 describe('registerSubRegionBGATextures', () => {

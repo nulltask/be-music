@@ -71,6 +71,52 @@ test('reports a recognized unsupported encoding and an incomplete WAV without fa
   await expect(decodeAudioSample(wave(1, 8, []))).rejects.toThrow('Missing fmt/data chunks');
 });
 
+/** The WAV of `wave` with a 40-byte `WAVE_FORMAT_EXTENSIBLE` chunk that names `subFormat`. */
+function extensibleWave(subFormat: string, bits: number, data: number[]): Uint8Array {
+  const plain = Buffer.from(wave(0xfffe, bits, data));
+  const extension = Buffer.alloc(24);
+  extension.writeUInt16LE(22);
+  extension.writeUInt16LE(bits, 2);
+  extension.write(subFormat, 8, 'hex');
+  plain.writeUInt32LE(40, 16);
+  return Buffer.concat([plain.subarray(0, 36), extension, plain.subarray(36)]);
+}
+
+/** The first two bytes are the format code; the rest is what every GUID of one shares. */
+const subFormatOf = (code: number): string => `0${code}0000000000100080` + '0000aa00389b71';
+
+test.each([
+  { name: '24-bit PCM', subFormat: subFormatOf(1), bits: 24, bytes: [0, 0, 0x80, 0, 0, 0x40], samples: [-1, 0.5] },
+  { name: '32-bit float', subFormat: subFormatOf(3), bits: 32, bytes: [0, 0, 0x80, 0x3e], samples: [0.25] },
+])('decodes $name in WAVE_FORMAT_EXTENSIBLE', async ({ subFormat, bits, bytes, samples }) => {
+  const result = await decodeAudioSample(extensibleWave(subFormat, bits, bytes));
+  expect([...result.left]).toEqual(samples);
+});
+
+test.each([
+  { name: 'an unsupported format', subFormat: subFormatOf(6), code: 6 },
+  { name: 'a GUID that is no format code', subFormat: '0100000000001000800000aa00389b72', code: 65534 },
+])('refuses WAVE_FORMAT_EXTENSIBLE with $name', async ({ subFormat, code }) => {
+  await expect(decodeAudioSample(extensibleWave(subFormat, 8, [128]))).rejects.toThrow(
+    `Unsupported WAV encoding format: ${code}`,
+  );
+});
+
+test('refuses WAVE_FORMAT_EXTENSIBLE without its extension', async () => {
+  await expect(decodeAudioSample(wave(0xfffe, 8, [128]))).rejects.toThrow('Unsupported WAV encoding format: 65534');
+});
+
+test.each([
+  { name: 'a file cut short', declared: 1000 },
+  { name: 'a streamed file, whose size was not known', declared: 0xffffffff },
+])('decodes the samples there are in $name', async ({ declared }) => {
+  // PCM16 that ends in the middle of its third sample.
+  const bytes = Buffer.from(wave(1, 16, [0, 0x40, 0, 0xc0, 0]));
+  bytes.writeUInt32LE(declared, 40);
+  const result = await decodeAudioSample(bytes.subarray(0, 49));
+  expect([...result.left]).toEqual([0.5, -0.5]);
+});
+
 test.each([
   ['mp3', 44100],
   ['ogg', 44100],
@@ -96,6 +142,13 @@ test('interpolates between samples and repeats the final frame at the end of a 2
   expect(resampleLinear(Float32Array.of(-1, 1, -0.5), 8000, 16000)).toEqual(
     Float32Array.of(-1, 0, 1, 0.25, -0.5, -0.5),
   );
+});
+
+test('a sound without a single frame stays empty at any output rate', async () => {
+  expect(resampleLinear(new Float32Array(0), 44100, 48000)).toHaveLength(0);
+  // PCM16 cut in the middle of its only frame.
+  const audio = await decodeAudioSample(wave(1, 16, [0]), 'cut.wav');
+  expect(resampleLinear(audio.left, audio.sampleRate, 48000)).toHaveLength(0);
 });
 
 test('propagates cancellation before opening the audio decoder', async () => {

@@ -16,12 +16,18 @@ export interface Play {
   assisted?: boolean;
   hidden?: boolean;
   unranked?: string;
+  /** Why the result is unranked under its ruleset (`truncated`). */
+  outcome?: string;
+  /** The SHA-256 of the chart file it was played from. */
+  fileSha256?: string;
   /** The gauge picked, the one the play ended on, and its value then. */
   gaugePick?: string;
   gaugeType?: string;
   gaugeFinal?: number;
   /** Whether the play was given up before its last note. */
   givenUp?: boolean;
+  /** The judgments the ruleset gave the play; the chart's note count unless its charge notes add some. */
+  judgments?: number;
   /** Who may read its replay. */
   replay?: 'public' | 'private';
 }
@@ -62,32 +68,53 @@ export function playFixtures(env: () => Env, fetchApp: (path: string, init?: Req
   async function addPlay(player: Player, fingerprint: string, play: Play) {
     const { ex, lamp = 'FAILED', at = 1, ruleset = 'lr2', assisted = false, hidden = false, unranked = null } = play;
     const { gaugePick = 'GROOVE', gaugeType = 'GROOVE', gaugeFinal = null, givenUp = false, replay = 'public' } = play;
+    const { outcome = null, fileSha256 = null } = play;
     const id = `score-${(scores += 1)}`;
     const rank = clearLampRank(lamp);
+    const chart = await env()
+      .DB.prepare('select note_count from chart where chart_fingerprint = ?')
+      .bind(fingerprint)
+      .first<{ note_count: number }>();
+    const judgments = play.judgments ?? chart!.note_count;
     await env()
       .DB.prepare(
         `insert into score (id, submission_id, user_id, chart_fingerprint, play_fingerprint, played_ruleset, gauge, assisted,
-       assist_flags, verification, server_engine, replay_key, hidden, unranked, replay_visibility, created_at, updated_at)
-     values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?10, ?8, ?8)`,
+       assist_flags, verification, server_engine, replay_key, hidden, unranked, replay_visibility, file_sha256, created_at, updated_at)
+     values (?1, ?1, ?2, ?3, 'p', ?4, ?9, ?5, '[]', 'L4', 'e', 'r', ?6, ?7, ?10, ?11, ?8, ?8)`,
       )
-      .bind(id, player.userId, fingerprint, ruleset, assisted ? 1 : 0, hidden ? 1 : 0, unranked, at, gaugePick, replay)
+      .bind(
+        id,
+        player.userId,
+        fingerprint,
+        ruleset,
+        assisted ? 1 : 0,
+        hidden ? 1 : 0,
+        unranked,
+        at,
+        gaugePick,
+        replay,
+        fileSha256,
+      )
       .run();
     await env()
       .DB.prepare(
         `insert into score_result (score_id, ruleset, ruleset_revision, ex_score, note_count, clear_lamp, miss_count,
-       max_combo, gauge_type, gauge_final, judges) values (?, ?, '1', ?, 2, ?, 5, 0, ?, ?, ?)`,
+       max_combo, gauge_type, gauge_final, judges, outcome)
+     values (?, ?, '1', ?, ?, ?, 5, 0, ?, ?, ?, ?)`,
       )
       .bind(
         id,
         ruleset,
         ex,
+        judgments,
         rank,
         gaugeType,
         gaugeFinal,
-        JSON.stringify({ pgreat: 1, great: 0, good: 0, bad: 0, poor: givenUp ? 0 : 1, emptyPoor: 3 }),
+        JSON.stringify({ pgreat: 1, great: 0, good: 0, bad: 0, poor: givenUp ? 0 : judgments - 1, emptyPoor: 3 }),
+        outcome,
       )
       .run();
-    if (hidden || unranked !== null) return id;
+    if (hidden || unranked !== null || outcome !== null) return id;
     await env()
       .DB.prepare(
         `insert or replace into best_score (user_id, chart_fingerprint, ruleset, assisted, best_ex, best_ex_score_id,

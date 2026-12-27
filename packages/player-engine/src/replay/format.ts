@@ -38,6 +38,7 @@ import {
 } from '../ruleset/gauge-type.ts';
 import type { CourseGaugeSet, CourseJudgeConstraint, RulesetCourseKind } from '../ruleset/course.ts';
 import { isRulesetId, RULESET_IDS, type RulesetId } from '../ruleset/definitions.ts';
+import type { RulesetNoteCounts } from '../ruleset/facts.ts';
 import {
   parseReplayTempoChanges,
   parseReplayViewChanges,
@@ -47,6 +48,7 @@ import {
   type ReplayViewState,
 } from './view.ts';
 import {
+  parseGaugeNotes,
   parseGaugeValues,
   expectFiniteNumber,
   expectNonNegativeInteger,
@@ -210,10 +212,10 @@ export interface ReplayInputEvent {
    */
   inferred?: true;
   /**
-   * On a `down` within a second of the next `#CONDITIONAL` block: what the notes of the replay, which are those of the
-   * branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose notes it could
-   * reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty POOR is measured
-   * against.
+   * On a `down` within a second of chart time before the next `#CONDITIONAL` block: what the notes of the replay, which
+   * are those of the branches taken, no longer tell about it. `waited` says that its judgment waited for a block, whose
+   * notes it could reach. `noteTimeUs` is the first note that was ahead on its lanes, judged or not, which an empty
+   * POOR is measured against.
    */
   undecided?: { waited?: true; noteTimeUs?: number };
 }
@@ -515,6 +517,21 @@ export interface ReplayCourseStage {
    * without FIT). Display only; the log replays as recorded.
    */
   rate?: number;
+  /**
+   * A stage cut out of a NONSTOP play: the note counts of the whole play, whose one gauge the stage was judged on. The
+   * gauge values that depend on a chart's notes come from them. Absent in logs from before they were recorded.
+   */
+  gaugeNotes?: ReplayGaugeNotes;
+}
+
+/** The note counts a play's gauge values were resolved with. */
+export interface ReplayGaugeNotes {
+  /** Every scorable note. */
+  all: RulesetNoteCounts;
+  /** Those AUTO SCRATCH played. */
+  autoScratch?: RulesetNoteCounts;
+  /** Those plugout leaves out of its count (`ReplayNote.uncounted`), other than AUTO SCRATCH's. */
+  uncounted?: RulesetNoteCounts;
 }
 
 /** The state carried from one course stage into the next. */
@@ -1433,6 +1450,7 @@ function parseCourseStage(course: Record<string, unknown>): ReplayCourseStage {
     };
   }
   if (course.rate !== undefined) parsed.rate = expectFiniteNumber(course.rate, 'play.course.rate');
+  if (course.gaugeNotes !== undefined) parsed.gaugeNotes = parseGaugeNotes(course.gaugeNotes, 'play.course.gaugeNotes');
   return parsed;
 }
 

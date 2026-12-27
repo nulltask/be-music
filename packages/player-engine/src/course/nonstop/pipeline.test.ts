@@ -2,10 +2,17 @@ import { computeChartFingerprint, computePlayFingerprint, resolveChart } from '@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
+import { observePlay, type ScriptStep } from '../../core/characterization/harness.ts';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
 import { manualPlay } from '../../index.ts';
 import type { BeMusicReplay, ReplayInputEvent } from '../../replay/format.ts';
-import { simulateCourseReplay } from '../../replay/course.ts';
+import {
+  extractCourseStage,
+  parseCourseReplay,
+  serializeCourseReplay,
+  simulateCourseReplay,
+} from '../../replay/course.ts';
+import { simulateReplay } from '../../replay/simulate.ts';
 import { parseBeatorajaCourseData } from '../beatoraja.ts';
 import {
   buildNonstopCourseReplay,
@@ -106,7 +113,7 @@ describe('prepareNonstopCourse', () => {
         return (stage, _kind, path) => `s${stage}/${path}`;
       },
     });
-    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 5 });
+    expect(course).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 6 });
     expect(course.stageDraws).toEqual([[{ command: 'RANDOM', range: 2, value: 1 }], []]);
     // The stage charts as played: control flow resolved and HCN applied.
     expect(course.stageCharts.map((chart) => chart.sourceFormat === 'bms' && chart.bms.lnMode)).toEqual([3, 3]);
@@ -156,6 +163,47 @@ describe('prepareNonstopCourse', () => {
   });
 });
 
+describe('a course of more objects than a call takes arguments', () => {
+  /** `count` objects of `channel`, 1,000 a measure, switching between two definitions. */
+  const long = (channel: string, count: number) =>
+    bms(
+      '#BPM 160',
+      ...['01', '02'].flatMap((key) => [
+        `#WAV${key} ${key}.wav`,
+        `#BMP${key} ${key}.png`,
+        `#BPM${key} 1${key}`,
+        `#SCROLL${key} ${key}`,
+        `#SPEED${key} ${key}`,
+      ]),
+      '#00011:01',
+      ...Array.from(
+        { length: count / 1000 },
+        (_, measure) => `#${String(measure + 1).padStart(3, '0')}${channel}:${'0102'.repeat(500)}`,
+      ),
+    );
+
+  test.each([
+    ['background sounds', '01'],
+    ['BPM changes', '08'],
+    ['scroll changes', 'SC'],
+    ['speed changes', 'SP'],
+    ['volume changes', '97'],
+  ])(
+    'is stitched: %s',
+    (_name, channel) => {
+      const stage = { chart: long(channel, 130_000), chartPath: 'a/a.bms' };
+      const prepared = prepareNonstopCourse([stage, stage], {
+        constraints: [],
+        connections: ['fade'],
+        placement: 'intended',
+      });
+      expect(prepared.ok).toBe(true);
+    },
+    // Coverage on CI takes several times as long over this many objects as a plain local run.
+    30_000,
+  );
+});
+
 describe('buildNonstopCourseReplay', () => {
   test('records the stitched play with each stage cut out of it, named by its chart', async () => {
     const course = prepare();
@@ -169,7 +217,7 @@ describe('buildNonstopCourseReplay', () => {
       recorder: { name: 'test' },
       course: { name: 'Nonstop', kind: 'nonstop', constraints: [] },
     });
-    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 5 });
+    expect(log.nonstop).toMatchObject({ connections: ['cut'], placement: 'intended', stitch: 6 });
     expect(log.nonstop!.stages[0]!.randomDraws).toEqual([{ command: 'RANDOM', range: 2, value: 1 }]);
     expect(log.stages.map((entry) => entry.played)).toEqual([true, true]);
     const [first, second] = log.stages;
@@ -231,5 +279,81 @@ describe('resolveNonstopRun', () => {
     );
     if (!rebuilt.ok) throw new Error(rebuilt.reason);
     expect(resolveNonstopRun(rebuilt.course, replay)).toEqual(log.nonstop);
+  });
+});
+
+describe('the gauge of a stage cut out of a NONSTOP play', () => {
+  /** 96 taps at 16 a second between two silent seconds, so nothing sits at the seam. */
+  const stage = bms(
+    '#BPM 240',
+    '#RANK 3',
+    '#TOTAL 300',
+    '#WAV01 a.wav',
+    ...Array.from({ length: 6 }, (_measure, index) =>
+      ['11', '12', '13', '14'].map((lane, position) => {
+        const row = Array.from({ length: 16 }, (_slot, at) => (at % 4 === position ? '01' : '00')).join('');
+        return `#00${index + 1}${lane}:${row}`;
+      }),
+    ).flat(),
+    '#00801:01',
+  );
+
+  /** Every note hit but the third, and the gauge the play itself had at the end of its first stage. */
+  async function playMissingOne(ruleset: 'lr2' | 'plugout') {
+    const course = prepareNonstopCourse([{ chart: stage }, { chart: stage }], {
+      constraints: [],
+      connections: ['blank1'],
+    });
+    if (!course.ok) throw new Error(course.reason);
+    const { chart } = course.course;
+    const script = resolveChart(chart)
+      .notes.filter((_note, index) => index !== 2)
+      .flatMap((note): ScriptStep[] => [
+        { atMs: note.seconds * 1000 + 1, down: [note.channel] },
+        { atMs: note.seconds * 1000 + 30, up: [note.channel] },
+      ])
+      .sort((left, right) => left.atMs - right.atMs);
+    const { replay } = await observePlay({
+      driver: 'manual',
+      chart,
+      options: { judgeRuleset: ruleset, gauge: ruleset === 'lr2' ? 'HARD' : 'GROOVE', course: { kind: 'nonstop' } },
+      script,
+      audio: false,
+    });
+    const log = buildNonstopCourseReplay(DEFINITION, course.course, replay!);
+    const run = log.nonstop!;
+    const stageEndUs = run.stages[0]!.windowEndUs!;
+    const atStageEnd = simulateReplay(
+      {
+        ...run.replay,
+        inputs: run.replay.inputs.filter((input) => input.timeUs < stageEndUs),
+        play: { ...run.replay.play, aborted: true, abortedAtUs: stageEndUs },
+      },
+      { ruleset },
+    );
+    expect(atStageEnd.judge).toMatchObject({ pgreat: 95, poor: 1 });
+    return { log, atStageEnd };
+  }
+
+  // Both scale damage by the chart's note count: 96 notes in the stage, 192 in the play.
+  test.each(['lr2', 'plugout'] as const)('is the play’s under %s', async (ruleset) => {
+    const { log, atStageEnd } = await playMissingOne(ruleset);
+    const stageLog = extractCourseStage(log, 0)!;
+    expect(stageLog.play.course?.gaugeNotes).toEqual({ all: { normal: 192, long: { 1: 0, 2: 0, 3: 0, 4: 0 } } });
+    const alone = simulateReplay(stageLog, { ruleset });
+    expect(alone.judge).toEqual(atStageEnd.judge);
+    expect(alone.gauge.final).toBeCloseTo(atStageEnd.gauge.final, 6);
+    // The stage still counts its own notes.
+    expect(alone.noteCount).toBe(96);
+    const parsed = parseCourseReplay(serializeCourseReplay(log));
+    expect(parsed.stages).toEqual(log.stages);
+  });
+
+  test('is the play’s for a log from before the stage recorded the play’s note counts', async () => {
+    const { log, atStageEnd } = await playMissingOne('lr2');
+    for (const entry of log.stages) if (entry.played) delete entry.replay.play.course!.gaugeNotes;
+    const [first] = simulateCourseReplay(log, { ruleset: 'lr2' }).stages;
+    expect(first!.gauge.final).toBeCloseTo(atStageEnd.gauge.final, 6);
+    expect(simulateReplay(extractCourseStage(log, 0)!, { ruleset: 'lr2' }).gauge.final).toBe(first!.gauge.final);
   });
 });

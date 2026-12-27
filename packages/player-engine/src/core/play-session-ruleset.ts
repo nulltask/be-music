@@ -95,10 +95,8 @@ export function resolveSessionRuleset(input: SessionRulesetInput): SessionRulese
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, factsChart.scorableNotes, autoScratchChannels, resolvedChart.lnMode),
-      ...(options.judgeAlgorithm !== undefined ? { judgeAlgorithm: options.judgeAlgorithm } : {}),
+      ...judgingOptions(options),
       bmsonTotalMode: options.bmsonTotalMode,
-      ...(options.customJudge !== undefined ? { customJudge: options.customJudge } : {}),
-      ...(options.lr2Gambol === 1 || options.lr2Gambol === 2 ? { lr2Gambol: options.lr2Gambol } : {}),
       ...practiceRulesetOption(options, playbackChart),
       ...(selectedGauge !== undefined ? { selectedGauge } : {}),
       ...(options.bottomShiftableGauge !== undefined ? { bottomShiftableGauge: options.bottomShiftableGauge } : {}),
@@ -140,6 +138,17 @@ function resolvePlayRuleset(
       }
       return windowsAt(timeUs);
     },
+  };
+}
+
+/** The player's options for how a press is judged, which a two-player play uses for both sides. */
+function judgingOptions(
+  options: Pick<PlayerOptions, 'customJudge' | 'judgeAlgorithm' | 'lr2Gambol'>,
+): Pick<NonNullable<Parameters<typeof resolveRuleset>[2]>, 'customJudge' | 'judgeAlgorithm' | 'lr2Gambol'> {
+  return {
+    ...(options.judgeAlgorithm !== undefined ? { judgeAlgorithm: options.judgeAlgorithm } : {}),
+    ...(options.customJudge !== undefined ? { customJudge: options.customJudge } : {}),
+    ...(options.lr2Gambol === 1 || options.lr2Gambol === 2 ? { lr2Gambol: options.lr2Gambol } : {}),
   };
 }
 
@@ -325,6 +334,8 @@ function createSecondPlayer(
     options.judgeRuleset ?? 'lr2',
     {
       ...leftOutNotesOptions(resolvedJSON, side.scorableNotes, autoScratchChannels, chartLNMode),
+      // How a press is judged is the play's too: both players' presses are judged alike.
+      ...judgingOptions(options),
       bmsonTotalMode: options.bmsonTotalMode,
       ...(gauge !== undefined ? { selectedGauge: gauge } : {}),
       // Gauge auto-shift is the play's, so the second player's gauge shifts as the first's does (and as a replay of

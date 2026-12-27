@@ -4,7 +4,7 @@ import {
   countRemainingNotes,
   readEmptyPoorNotes,
 } from './judge-core-conditional.ts';
-import { createJudgedZoneStates } from './judge-core-zone.ts';
+import { createJudgedZoneStates, skipZoneInnerNotes } from './judge-core-zone.ts';
 import { startConditionalPlay } from './conditional-play.ts';
 import type { ReplayInputEvent } from '../replay/format.ts';
 import { createPlugoutLaneSoundState } from './plugout-lane-sound.ts';
@@ -129,6 +129,7 @@ export function createJudgeCoreState(config: JudgeCoreConfig, score: JudgeCoreSc
     }
     for (const note of config.landmineNotes) if (note.seconds < from) markLandmineJudged(state, note);
     for (const note of config.invisibleNotes) if (note.seconds < from) markInvisibleJudged(state, note);
+    skipZoneInnerNotes(state, from);
     state.advancedThroughSeconds = from;
     state.settledThroughSeconds = from;
   }

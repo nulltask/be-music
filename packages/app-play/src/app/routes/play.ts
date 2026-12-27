@@ -537,7 +537,6 @@ export class PlayRoute {
           this.setPlayOptions({ floatingHiSpeed: floating });
         }
         if (normalLevel !== undefined) {
-          this.guiState.normalHiSpeedLevel = normalLevel;
           this.setPlayOptions({ normalHiSpeedLevel: normalLevel });
         }
         this.rememberHiSpeed(hiSpeed, 'play');
@@ -606,16 +605,14 @@ export class PlayRoute {
         restart: onRestart,
         hiSpeed: onHiSpeedChange,
         judgeTiming: (value) => {
-          this.guiState.judgeTimingMs = value;
-          this.optionsDialog.refreshJudgeTiming?.();
           this.setPlayOptions({ judgeTimingMs: value });
+          this.optionsDialog.refreshJudgeTiming?.();
           this.optionsDialog.scheduleSettingsSave?.();
         },
         tempo: onTempoChange,
         // A LIFT changed during the play is kept for the next play, as the hi-speed is.
         lift: (side, lift, liftOn) => {
           const changes = side === '1P' ? { lift1P: lift, liftOn1P: liftOn } : { lift2P: lift, liftOn2P: liftOn };
-          Object.assign(this.guiState, changes);
           this.setPlayOptions(changes);
           this.optionsDialog.scheduleSettingsSave?.();
         },

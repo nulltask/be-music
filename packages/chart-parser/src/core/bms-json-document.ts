@@ -91,7 +91,7 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   json.bmson = normalizeBmsonExtensions(rawBmson);
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
-  json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson);
+  json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson, reparseBase);
   migrateBMSExtensionHeadersFromExtras(json);
   return json;
 }
@@ -401,7 +401,7 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (Array.isArray(raw.controlFlow)) {
     const entries: BMSControlFlowEntry[] = [];
     for (const item of raw.controlFlow) {
-      const entry = normalizeBMSControlFlowEntry(item);
+      const entry = normalizeBMSControlFlowEntry(item, idBase);
       if (entry) {
         entries.push(entry);
       }
@@ -569,7 +569,12 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   return normalized;
 }
 
-function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: unknown): BeMusicJSON['preservation'] {
+function normalizePreservation(
+  input: unknown,
+  bmsInput: unknown,
+  bmsonInput: unknown,
+  base: 36 | 62,
+): BeMusicJSON['preservation'] {
   const normalized = createEmptyJSON('json').preservation;
 
   const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : undefined;
@@ -590,7 +595,7 @@ function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: un
   if (Array.isArray(rawSourceLines)) {
     const entries: BMSSourceLineEntry[] = [];
     for (const item of rawSourceLines) {
-      const entry = normalizeBMSControlFlowEntry(item);
+      const entry = normalizeBMSControlFlowEntry(item, base);
       if (entry) {
         entries.push(entry);
       }
@@ -602,7 +607,7 @@ function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: un
   if (Array.isArray(rawObjectLines)) {
     const entries: BMSObjectLineEntry[] = [];
     for (const item of rawObjectLines) {
-      const entry = normalizeBMSObjectLineEntry(item);
+      const entry = normalizeBMSObjectLineEntry(item, base);
       if (entry) {
         entries.push(entry);
       }
@@ -695,7 +700,7 @@ function normalizeBMSExtensionStringList(input: unknown): string[] {
   return normalized;
 }
 
-function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | undefined {
+function normalizeBMSControlFlowEntry(input: unknown, base: 36 | 62): BMSControlFlowEntry | undefined {
   if (!input || typeof input !== 'object') {
     return undefined;
   }
@@ -736,7 +741,7 @@ function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | und
     };
   }
   if (kind === 'object') {
-    const objectLine = normalizeBMSObjectLineEntry(raw);
+    const objectLine = normalizeBMSObjectLineEntry(raw, base);
     if (!objectLine) {
       return undefined;
     }
@@ -749,7 +754,7 @@ function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | und
   return undefined;
 }
 
-function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undefined {
+function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLineEntry | undefined {
   if (!input || typeof input !== 'object') {
     return undefined;
   }
@@ -761,12 +766,12 @@ function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undef
   const channel = normalizeChannel(raw.channel);
 
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  const normalizedEvents = sortAndNormalizeEvents(rawEvents as Array<BeMusicEvent | Record<string, unknown>>)
+  const normalizedEvents = sortAndNormalizeEvents(rawEvents as Array<BeMusicEvent | Record<string, unknown>>, base)
     .filter(
       (event) =>
         event.measure === measure &&
         normalizeChannel(event.channel) === channel &&
-        normalizeObjectKey(event.value) !== '00',
+        normalizeObjectKey(event.value, base) !== '00',
     )
     .map((event) => {
       // Optional fields are assigned, not spread, to keep the hidden classes of parsed events.
@@ -783,7 +788,7 @@ function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undef
 
   if (normalizedEvents.length === 0 && measureLength === undefined) {
     const fallbackData = typeof raw.data === 'string' ? raw.data.trim() : '';
-    return buildBMSObjectLineEntry(measure, channel, fallbackData);
+    return buildBMSObjectLineEntry(measure, channel, fallbackData, base);
   }
 
   return {

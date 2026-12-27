@@ -40,7 +40,10 @@ export function parseSearchQuery(query: Readonly<Record<string, string | undefin
   return result.output;
 }
 
-/** A LIKE pattern matching `text` anywhere, with `%`, `_` and the escape character taken literally. */
+/**
+ * A LIKE pattern matching `text` anywhere, with `%`, `_` and the escape character taken literally. Only for a text of a
+ * few characters: D1 refuses a pattern over 50 bytes, so a search of any length uses `instr` instead.
+ */
 export function containsPattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
@@ -49,10 +52,10 @@ export function containsPattern(text: string): string {
 export function searchConditions(kind: PublisherKind, query: SearchQuery): SQL | undefined {
   const conditions: (SQL | undefined)[] = [eq(publishers.kind, kind), eq(publishers.status, 'active')];
   if (query.q) {
-    // A Team without a slug of its own has its ID there, which a search does not match.
-    const pattern = containsPattern(query.q);
+    // A Team without a slug of its own has its ID there, which a search does not match. ASCII letters match in either
+    // case, as with LIKE.
     conditions.push(
-      sql`((${publishers.slug} <> ${publishers.id} and ${publishers.slug} like ${pattern} escape '\\') or ${publishers.displayName} like ${pattern} escape '\\')`,
+      sql`((${publishers.slug} <> ${publishers.id} and instr(lower(${publishers.slug}), lower(${query.q})) > 0) or instr(lower(${publishers.displayName}), lower(${query.q})) > 0)`,
     );
   }
   if (query.cursor) conditions.push(lt(publishers.id, query.cursor));

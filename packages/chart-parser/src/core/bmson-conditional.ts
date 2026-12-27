@@ -93,7 +93,7 @@ export function expandBmsonConditionalBranches(json: BeMusicJSON): void {
     const tag = event.bmson?.conditional;
     if (tag !== undefined) event.conditional = { ...tag };
   }
-  json.events.push(...conditional.events);
+  for (const event of conditional.events) json.events.push(event);
   json.events.sort(
     (left, right) =>
       left.measure - right.measure || left.position[0] / left.position[1] - right.position[0] / right.position[1],

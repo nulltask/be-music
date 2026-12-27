@@ -191,6 +191,25 @@ describe('createPlayScene', () => {
     scene.dispose();
   });
 
+  it('takes the cover keys by the family that draws the play now', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host }, plainSkin);
+    await scene.prepare();
+    await scene.enter(fake.host);
+    const { options } = (scene as unknown as { playSession: PlaySceneSession }).playSession.play;
+    expect(options.coverKeys).toBe(true);
+    // The same skin again (its options changed), then another family's and back.
+    await scene.replaceFamily({ family: 'built-in', skin: plainSkin });
+    expect(options.coverKeys).toBe(true);
+    await scene.replaceFamily({ family: 'lr2', skin: lr2PlaySkin() });
+    expect(options.coverKeys).toBe(false);
+    await scene.replaceFamily({ family: 'built-in', skin: synesthesiaSkin });
+    expect(options.coverKeys).toBe(true);
+    await scene.replaceFamily({ family: 'built-in', skin: { ...synesthesiaSkin, id: 'added-skin' } });
+    expect(options.coverKeys).toBe(false);
+    scene.dispose();
+  });
+
   it('loads the chart off stage and reports its progress', async () => {
     const { scene } = create();
     const progress: number[] = [];

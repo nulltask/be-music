@@ -2,6 +2,9 @@ import { relative } from 'node:path';
 import readline from 'node:readline';
 import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import type { PlayerSummary } from '@be-music/player-engine';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
+import { formatScoreReadout } from '../score-readout.ts';
+import { formatNotesProgress } from '../tui/hud.ts';
 import { resolveResultScreenActionFromKey, type ResultScreenAction } from './music-select-navigation.ts';
 import { formatPlayLevelLabel, formatPlayerLabel, formatRankLabel, truncateForDisplay } from './selection-format.ts';
 import { beginRawInputCapture } from './input-capture.ts';
@@ -9,6 +12,8 @@ import { beginRawInputCapture } from './input-capture.ts';
 export interface PlayedChartResult {
   chartPath: string;
   summary: PlayerSummary;
+  /** The judge ruleset the play was judged under, which says what `summary.score` counts. */
+  judgeRuleset: RulesetId;
   title?: string;
   artist?: string;
   player?: number;
@@ -36,15 +41,6 @@ export async function showResultScreen(
   const relativePath = relative(rootDir, played.chartPath).replaceAll('\\', '/');
   const titleLine = played.title ?? relativePath;
   const artistLine = played.artist ? `ARTIST ${played.artist}` : undefined;
-  const totalNotes = Math.max(0, Math.floor(played.summary.total));
-  const maxExScore = Math.max(0, totalNotes * 2);
-  const judgedNotes = Math.max(
-    0,
-    Math.floor(
-      played.summary.perfect + played.summary.great + played.summary.good + played.summary.bad + played.summary.poor,
-    ),
-  );
-  const notesProgress = `${Math.min(totalNotes, judgedNotes)}/${totalNotes}`;
   const gaugeLine = formatGrooveGaugeResultLine(played.summary);
 
   const inputCapture = beginRawInputCapture();
@@ -67,8 +63,8 @@ export async function showResultScreen(
     if (gaugeLine) {
       lines.push(truncateForDisplay(gaugeLine, lineWidth));
     }
-    lines.push(`NOTES ${notesProgress}`);
-    lines.push(`EX-SCORE ${played.summary.exScore}/${maxExScore}  SCORE ${played.summary.score}/200000`);
+    lines.push(`NOTES ${formatNotesProgress(played.summary)}`);
+    lines.push(formatScoreReadout(played.summary, played.judgeRuleset, 'EX-SCORE'));
     lines.push(
       `PGREAT ${played.summary.perfect}  GREAT ${played.summary.great}  GOOD ${played.summary.good}  BAD ${played.summary.bad}  POOR ${played.summary.poor}`,
     );

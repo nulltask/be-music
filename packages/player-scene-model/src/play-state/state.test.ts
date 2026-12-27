@@ -131,6 +131,14 @@ describe('combo', () => {
     expect(broken.maxCombo).toBe(3);
   });
 
+  test('reads a full combo past the mines hit, which LR2 counts as POORs that break no combo', () => {
+    const state = run(createPlayState(), judge('PERFECT', 3, 1), {
+      type: 'finish',
+      summary: { total: 5, perfect: 5, great: 0, good: 0, bad: 0, poor: 2, minePoor: 2 },
+    });
+    expect(state.maxCombo).toBe(5);
+  });
+
   test('runs the course combo on from the stage carried in', () => {
     const state = run(
       createPlayState({ courseCarryIn: { combo: 40, maxCombo: 55 } }),

@@ -1,5 +1,5 @@
-import type { Sprite } from 'pixi.js';
-import { describe, expect, it } from 'vite-plus/test';
+import { Texture, TextureSource, type Sprite } from 'pixi.js';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { fixtureContext, fixtureDestination, fixtureView } from './view-fixture.ts';
 
 const image = { id: 'picture', src: 0, x: 0, y: 0, w: 100, h: 100 };
@@ -47,5 +47,25 @@ describe.each(['image', 'imageset'] as const)('%s entry', (kind) => {
       expect(sprite.texture.source.scaleMode).toBe(scaleMode);
       view.dispose();
     }
+  });
+});
+
+describe('a picture kept from an earlier load of the skin', () => {
+  it("is sampled as this skin's destinations ask, even after it was uploaded", () => {
+    const source = new TextureSource({ resource: new Uint8Array(4), width: 1000, height: 1000, scaleMode: 'nearest' });
+    const texture = new Texture({ source });
+    // The renderer sets an uploaded texture's sampling again only when its source says that it changed.
+    const sampled = vi.fn();
+    source.on('styleChange', () => sampled(source.scaleMode));
+    const mount = (filter: number): void =>
+      fixtureView(skins.image(fixtureDestination('picture', { x: 0, y: 0, w: 10, h: 10 }, { filter })), {
+        textures: { get: () => texture, values: () => [texture].values(), pathOf: () => undefined },
+      }).dispose();
+    mount(1);
+    expect(sampled).toHaveBeenLastCalledWith('linear');
+    mount(0);
+    expect(sampled).toHaveBeenLastCalledWith('nearest');
+    mount(1);
+    expect(sampled).toHaveBeenLastCalledWith('linear');
   });
 });

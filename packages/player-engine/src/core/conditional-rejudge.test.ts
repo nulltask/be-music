@@ -470,3 +470,21 @@ describe('a press before the tempo of a branch moves the notes sees them where t
     }
   });
 });
+
+describe('an empty POOR ahead of a block, at another tempo than the chart was written for', () => {
+  // The missed first note takes the branch without the note the press was ahead of.
+  const lines = ['#00011:01', '#CONDITIONAL 5', '#WHEN MISS>=1', '#DEFAULT', '#00511:01', '#ENDCONDITIONAL'];
+
+  test.each([0.5, 0.75, 1, 1.5])('is charged again when the replay is judged: %s×', async (speed) => {
+    // A note is in reach of an empty POOR for a second of the chart, however long the chart takes to play it.
+    for (const [ahead, emptyPoor] of [
+      [0.7, 1],
+      [0.95, 1],
+      [1.05, 0],
+    ] as const) {
+      const script = tap(((5 - ahead) / speed) * 1000, '11', 20);
+      const { counts } = await play(lines, script, 'lr2', { gauge: 'EASY', speed });
+      expect(counts.emptyPoor).toBe(emptyPoor);
+    }
+  });
+});

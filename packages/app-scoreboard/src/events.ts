@@ -1,7 +1,10 @@
+import { percentDecoded } from '@be-music/service-web-theme';
 import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
+import { countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import { chart, event, eventChart, eventEntry, profile, user } from './db/schema.ts';
+import { chartJudgmentCount } from './judgment-count.ts';
 import { isRuleset, type RulesetId } from './rulesets.ts';
 
 /** The limits of an event (docs/scoreboard.md section 9.1). */
@@ -43,6 +46,8 @@ export interface EventChartInfo {
   title: string | null;
   artist: string | null;
   noteCount: number;
+  /** The judgments the event's ruleset gives the chart: half of its maximum EX score. */
+  judgmentCount: number;
 }
 
 export interface EventRankingRow {
@@ -59,7 +64,7 @@ export interface EventRankingRow {
 
 export interface EventDetail extends EventSummary {
   charts: EventChartInfo[];
-  /** The most EX score a player can total: twice the charts' notes. */
+  /** The most EX score a player can total: two per judgment of the charts. */
   maxEX: number;
   ranking: EventRankingRow[];
 }
@@ -81,11 +86,7 @@ export function parseEventChartReference(reference: string): string {
   if (text.length === 0) return '';
   const path = text.replace(/[?#].*$/u, '').replace(/\/+$/u, '');
   const segment = path.slice(path.lastIndexOf('/') + 1);
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
+  return percentDecoded(segment) ?? segment;
 }
 
 export type EventInputError =
@@ -329,6 +330,7 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
         title: chart.title,
         artist: chart.artist,
         noteCount: chart.noteCount,
+        judgmentCount: chartJudgmentCount(chart, summary.ruleset),
       })
       .from(eventChart)
       .innerJoin(chart, eq(chart.chartFingerprint, eventChart.chartFingerprint))
@@ -353,10 +355,10 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
       from event_entry en
       join event_chart ec on ec.event_id = en.event_id
       join score s on s.user_id = en.user_id and s.chart_fingerprint = ec.chart_fingerprint
-        and s.hidden = 0 and s.unranked is null and s.assisted = 0
+        and s.assisted = 0
         and s.created_at >= ${summary.startsAt} and s.created_at < ${summary.endsAt}
-      join score_result r on r.score_id = s.id and r.ruleset = ${summary.ruleset} and r.outcome is null
-      where en.event_id = ${eventId}
+      join score_result r on r.score_id = s.id and r.ruleset = ${summary.ruleset}
+      where en.event_id = ${eventId} and ${countedResult('s', 'r')}
       group by en.user_id, ec.position`),
   ]);
   const byPlayer = new Map<string, EventRankingRow['charts']>();
@@ -386,7 +388,7 @@ export async function loadEvent(db: Database, eventId: string): Promise<EventDet
   return {
     ...summary,
     charts,
-    maxEX: charts.reduce((sum, entry) => sum + entry.noteCount * 2, 0),
+    maxEX: charts.reduce((sum, entry) => sum + entry.judgmentCount * 2, 0),
     ranking: rankEventRows(rows),
   };
 }

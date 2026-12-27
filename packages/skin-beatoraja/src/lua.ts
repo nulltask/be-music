@@ -276,7 +276,7 @@ export interface EvaluateBeatorajaLuaSkinOptions {
   /**
    * What skins have written with `io`, `os` and `main_state.file_*`, by path. The skin reads and writes these, so a host
    * that hands the same map to the next evaluation keeps them, as beatoraja's disk does. Without one the skin starts with
-   * none, and what it writes goes with its Lua state.
+   * none, and what it writes goes with its Lua state. A file's content holds a character per byte.
    */
   writtenFiles?: Map<string, string>;
   /**

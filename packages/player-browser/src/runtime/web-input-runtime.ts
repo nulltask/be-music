@@ -71,11 +71,25 @@ const rawGamepadEvents = ['gamepadrawinputchanged', 'gamepadrawinputchange', 'ra
 const gamepadPollIntervalMs = 4;
 const gamepadPressThreshold = 0.5;
 
-/** The `keydown` / `keyup` listeners that turn key presses into the engine's input commands. */
+/** The `keydown` / `keyup` / `blur` listeners that turn key presses into the engine's input commands. */
 function createKeyHandlers(options: WebInputRuntimeOptions): {
   handleKeyDown: (event: Event) => void;
   handleKeyUp: (event: Event) => void;
+  handleBlur: () => void;
 } {
+  /** The tokens of the lane keys that are down, by `code`. */
+  const heldTokens = new Map<string, string[]>();
+  const pushRelease = (tokens: string[], code: string, pressedAt: number): void => {
+    options.inputSignals.pushCommand({
+      kind: 'kitty-state',
+      pressTokens: [],
+      repeatTokens: [],
+      releaseTokens: tokens,
+      code,
+      pressedAt,
+    });
+  };
+
   const handleKeyDown = (event: Event): void => {
     // Duck-type check rather than `instanceof KeyboardEvent` so the runtime is testable in Node (no DOM globals).
     // Production browser code always satisfies the shape; the test harness mocks it.
@@ -114,6 +128,7 @@ function createKeyHandlers(options: WebInputRuntimeOptions): {
     // between this and its drain time so the judge resolves against the true press moment instead of "next
     // 60 Hz tick" — eliminates up to ~16 ms of late-bias on every press.
     const pressedAt = performance.timeOrigin + keyEvent.timeStamp;
+    heldTokens.set(keyEvent.code, tokens);
     options.inputSignals.pushCommand({
       kind: 'lane-input',
       tokens,
@@ -147,17 +162,19 @@ function createKeyHandlers(options: WebInputRuntimeOptions): {
     // engine's LN release path keys on `releaseTokens` and ignores press / repeat in this case.
     // `pressedAt` here represents the release event's timestamp (same wall-clock-ms domain as `lane-input`): the
     // replay records the release at that instant, as it records a press.
-    options.inputSignals.pushCommand({
-      kind: 'kitty-state',
-      pressTokens: [],
-      repeatTokens: [],
-      releaseTokens: tokens,
-      code: keyEvent.code,
-      pressedAt: performance.timeOrigin + keyEvent.timeStamp,
-    });
+    heldTokens.delete(keyEvent.code);
+    pushRelease(tokens, keyEvent.code, performance.timeOrigin + keyEvent.timeStamp);
   };
 
-  return { handleKeyDown, handleKeyUp };
+  // A window without focus hears no `keyup`, and a page cannot ask which keys are down once focus returns, so the keys
+  // come up as the focus goes (beatoraja's rule, see "Input sources" in `docs/player-judgment.md`).
+  const handleBlur = (): void => {
+    const releasedAt = performance.timeOrigin + performance.now();
+    for (const [code, tokens] of heldTokens) pushRelease(tokens, code, releasedAt);
+    heldTokens.clear();
+  };
+
+  return { handleKeyDown, handleKeyUp, handleBlur };
 }
 
 /** Pushes a gamepad button's or turntable direction's press (`lane-input` and `kitty-state`) or release. */
@@ -203,7 +220,8 @@ function pushGamepadButtonChange(
 
 /**
  * Web-side adapter for the engine's `PlayerInputRuntime` contract. `start()` attaches the `keydown` / `keyup`
- * listeners, listens for raw Gamepad input and polls as a fallback; `stop()` detaches and releases held inputs. Pressing a key resolves to
+ * listeners, listens for raw Gamepad input and polls as a fallback; `stop()` detaches and releases held inputs. The keys
+ * held come up as the window loses focus. Pressing a key resolves to
  * its lowercase token (matching the {@link createLaneBindings} convention — `'z'`, `'shift-left'`, etc.) and pushes a `lane-input` command. Special
  * shortcuts (`Escape`, `F5` for restart, `Pause` for pause) are routed through `interrupt` / `toggle-pause`
  * commands so the engine sees the same control surface the TUI exposes.
@@ -221,7 +239,8 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
   const target: EventTarget = options.target ?? globalThis;
   let attached = false;
   let gamepadTimer: ReturnType<typeof setInterval> | undefined;
-  const gamepadTarget = typeof window === 'undefined' ? undefined : window;
+  // The page's window: gamepad events and the loss of focus arrive there, whatever `target` the keys come from.
+  const page = typeof window === 'undefined' ? undefined : window;
   const latestGamepadSample = new Map<number, Gamepad>();
   const scratchByPad = new Map<number, ArcadeScratchState>();
   const padSlots: [number | undefined, number | undefined] = [undefined, undefined];
@@ -235,7 +254,7 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
     }
   >();
 
-  const { handleKeyDown, handleKeyUp } = createKeyHandlers(options);
+  const { handleKeyDown, handleKeyUp, handleBlur } = createKeyHandlers(options);
 
   const sampleGamepads = (pads: readonly (Gamepad | null)[], partial = false): boolean => {
     const seen = new Set<string>();
@@ -279,6 +298,9 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       else scratchByPad.delete(pad.index);
       const buttonPressed = (button: GamepadButton | undefined): boolean =>
         button !== undefined && (button.pressed || button.value >= gamepadPressThreshold);
+      // A turntable turned back within one sample presses one direction and releases the other. The press goes first, so
+      // the scratch lane is held through the reversal: the engine lets a long note go at a release that leaves it up.
+      const turnedAway: Array<() => void> = [];
       for (const [buttonIndex, channelSuffix] of arcade ? ARCADE_GAMEPAD_BUTTONS : CS_GAMEPAD_BUTTONS) {
         const isDpad = !arcade && buttonIndex === 12;
         const isAxis = arcade && buttonIndex >= 17;
@@ -318,8 +340,12 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
             ? 'gamepad-dpad'
             : `gamepad-button-${buttonIndex}`;
         gamepadButtons.set(key, { pressed, token, source, code });
-        pushGamepadButtonChange(options.inputSignals, pressed, token, source, scratchDirection, code, pressedAt);
+        const push = (): void =>
+          pushGamepadButtonChange(options.inputSignals, pressed, token, source, scratchDirection, code, pressedAt);
+        if (scratchDirection !== undefined && !pressed) turnedAway.push(push);
+        else push();
       }
+      for (const push of turnedAway) push();
     }
     if (partial) return mappedPads.length > 0;
     // A disconnected pad or a button disappearing from a changed mapping must release any held long note.
@@ -370,11 +396,12 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       if (attached) return;
       target.addEventListener('keydown', handleKeyDown);
       target.addEventListener('keyup', handleKeyUp);
+      page?.addEventListener('blur', handleBlur);
       attached = true;
       if (options.gamepadInput !== false) {
-        for (const event of rawGamepadEvents) gamepadTarget?.addEventListener(event, onRawGamepadInput);
-        gamepadTarget?.addEventListener('gamepadconnected', pollGamepads);
-        gamepadTarget?.addEventListener('gamepaddisconnected', pollGamepads);
+        for (const event of rawGamepadEvents) page?.addEventListener(event, onRawGamepadInput);
+        page?.addEventListener('gamepadconnected', pollGamepads);
+        page?.addEventListener('gamepaddisconnected', pollGamepads);
         pollGamepads();
       }
       log.debug('input listeners attached');
@@ -383,9 +410,10 @@ export function createWebInputRuntime(options: WebInputRuntimeOptions): PlayerIn
       if (!attached) return;
       target.removeEventListener('keydown', handleKeyDown);
       target.removeEventListener('keyup', handleKeyUp);
-      for (const event of rawGamepadEvents) gamepadTarget?.removeEventListener(event, onRawGamepadInput);
-      gamepadTarget?.removeEventListener('gamepadconnected', pollGamepads);
-      gamepadTarget?.removeEventListener('gamepaddisconnected', pollGamepads);
+      page?.removeEventListener('blur', handleBlur);
+      for (const event of rawGamepadEvents) page?.removeEventListener(event, onRawGamepadInput);
+      page?.removeEventListener('gamepadconnected', pollGamepads);
+      page?.removeEventListener('gamepaddisconnected', pollGamepads);
       if (gamepadTimer !== undefined) {
         clearInterval(gamepadTimer);
         gamepadTimer = undefined;

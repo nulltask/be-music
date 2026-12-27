@@ -139,6 +139,32 @@ describe('Course pages', () => {
     expect(await (await registry.request('/courses?q=nothing-like-it')).text()).not.toContain('page-dan');
   });
 
+  test('refuse an edit form opened before the visibility changed, which would change it back', async () => {
+    const as = 'course-stale';
+    const created = await post('/courses', as, {
+      ownerPublisherId: await registry.artistOf(as),
+      name: 'Stale Course',
+      kind: 'grade',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/courses\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const form = {
+      generation: generationOn(await (await registry.request(edit, { as })).text()),
+      name: 'Stale Course, renamed',
+      kind: 'grade',
+      visibility: 'public',
+      stages: '',
+    };
+    expect((await post(`/courses/${id}/visibility`, as, { visibility: 'private' })).status).toBe(303);
+    expect((await post(`/courses/${id}/draft`, as, form)).headers.get('location')).toBe(`${edit}?notice=stale`);
+    const draft = await env.DB.prepare(
+      `select json_extract(definition_json, '$.visibility') as visibility from course_drafts where course_id = ?`,
+    )
+      .bind(id)
+      .first();
+    expect(draft).toEqual({ visibility: 'private' });
+  });
+
   test('saving another kind drops the lane options a dan certification started with', async () => {
     const draft = await steps.readyDraft('course-kind', { rights: WEB_ONLY, config: { track: { title: 'K' } } });
     const created = await post('/courses', 'course-kind', {

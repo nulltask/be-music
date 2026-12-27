@@ -12,6 +12,7 @@ import {
 import { chartHref, Lamp, LocalTime, playerHref, SectionHeading, TableCard } from './components/basics.ts';
 import { loadPlayer } from './data.ts';
 import { lampStyle, RULESET_LABELS } from './format.ts';
+import { redirectFormerHandle } from './former-handle.ts';
 import type { Messages } from './i18n/index.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { meta, notFound, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
@@ -117,7 +118,7 @@ export function PlayerTablesCard(
 export async function playerTablePage(c: PageContext<'/players/:handle/tables/:tableId'>) {
   const db = openDatabase(c.env.DB);
   const player = await loadPlayer(db, c.req.param('handle'));
-  if (player === undefined) return notFound(c, 'player');
+  if (player === undefined) return (await redirectFormerHandle(c, c.req.param('handle'))) ?? notFound(c, 'player');
   const progress = await loadTableProgress(db, c.req.param('tableId'), player.userId);
   if (progress === undefined || progress.levels.length === 0) return notFound(c, 'table');
   const { table, levels } = progress;

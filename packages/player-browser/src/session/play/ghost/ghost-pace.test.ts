@@ -20,6 +20,11 @@ describe('countJudgedNotes', () => {
     expect(countJudgedNotes({ perfect: 1, great: 2, good: 3, bad: 4, poor: 5 })).toBe(15);
     expect(countJudgedNotes({ perfect: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 9 })).toBe(1);
   });
+
+  test('counts no note for the empty POORs and mine hits that the POOR of a live LR2 play holds', () => {
+    const live = { perfect: 1, great: 0, good: 0, bad: 0, poor: 14, judgedPoor: 5, emptyPoor: 9, minePoor: 3 };
+    expect(countJudgedNotes(live)).toBe(3);
+  });
 });
 
 describe('buildGhostPace', () => {

@@ -419,13 +419,14 @@ describe('PATCH /api/v0/course-scores/:id', () => {
     expect((await fetchApp(replayPath)).status).toBe(404);
     const ownLog = await fetchApp(replayPath, { headers: { cookie } });
     expect(ownLog.status).toBe(200);
-    expect(ownLog.headers.get('cache-control')).toBe('private');
+    expect(ownLog.headers.get('cache-control')).toBe('private, no-store');
 
     await setHidden(best.courseScoreId, false, cookie);
     const shownLog = await fetchApp(replayPath);
     expect(shownLog.status).toBe(200);
     expect(shownLog.headers.get('content-encoding')).toBe('gzip');
-    expect(shownLog.headers.get('cache-control')).toContain('public');
+    // The run can be hidden later, so a cache asks again before it answers.
+    expect(shownLog.headers.get('cache-control')).toBe('public, no-cache');
     const log = JSON.parse(gunzipSync(new Uint8Array(await shownLog.arrayBuffer())).toString('utf8')) as {
       format: string;
       course: { name: string };

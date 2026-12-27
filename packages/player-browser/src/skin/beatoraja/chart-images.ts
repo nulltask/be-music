@@ -6,6 +6,7 @@
 
 import type { LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
+import { resolveChartBGAAsset } from '../../collection/collection.ts';
 import { loadAssetBytes } from '../../collection/file-lookup.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import {
@@ -53,13 +54,10 @@ export function resolveBeatorajaChartImage(
 }
 
 /**
- * Decodes a chart's `#STAGEFILE`, `#BACKBMP` and `#BANNER` from `source`, each looked up next to the chart, then at the
- * source's root. Each is best-effort: a missing or malformed image is left out, and nothing loads without a source.
- */
-/**
- * Decodes one of a chart's images (`#STAGEFILE`, `#BACKBMP`, `#BANNER`) from `source`: next to the chart (a leading
- * slash dropped), then at the source's root. A missing or malformed image is `undefined`, and so is one that is listed
- * but cannot be read (a Bemuse server answers 404 for an image its chart names).
+ * Decodes one of a chart's images (`#STAGEFILE`, `#BACKBMP`, `#BANNER`) from `source`, looked up as the BGA and the
+ * other skin families do ({@link resolveChartBGAAsset}; a leading slash is dropped). A missing or malformed image is
+ * `undefined`, and so is one that is listed but cannot be read (a Bemuse server answers 404 for an image its chart
+ * names).
  */
 export async function loadBeatorajaChartImage(
   chartPath: string,
@@ -67,24 +65,22 @@ export async function loadBeatorajaChartImage(
   source: BrowserAssetSource,
 ): Promise<Texture | undefined> {
   if (relPath === undefined || relPath.length === 0) return undefined;
-  const chartDir = chartPath.includes('/') ? chartPath.slice(0, chartPath.lastIndexOf('/')) : '';
-  const normalized = relPath.replace(/^\/+/, '');
-  const candidates = [chartDir.length > 0 ? `${chartDir}/${normalized}` : normalized, normalized];
-  for (const candidate of candidates) {
-    const entry = source.files.get(candidate);
-    if (entry === undefined) continue;
-    try {
-      const bytes = await loadAssetBytes(entry);
-      if (bytes === undefined) continue;
-      return await loadTextureFromBytes(candidate, bytes);
-    } catch (error) {
-      log.info('chart image load failed', { path: candidate, error });
-      return undefined;
-    }
+  const found = resolveChartBGAAsset(source, chartPath, relPath.replace(/^\/+/, ''));
+  if (found === undefined) return undefined;
+  try {
+    const bytes = await loadAssetBytes(found.entry);
+    return bytes === undefined ? undefined : await loadTextureFromBytes(found.key, bytes);
+  } catch (error) {
+    log.info('chart image load failed', { path: found.key, error });
+    return undefined;
   }
-  return undefined;
 }
 
+/**
+ * Decodes a chart's `#STAGEFILE`, `#BACKBMP` and `#BANNER` from `source` ({@link loadBeatorajaChartImage}), and
+ * KaleidBeat's load-screen images with `loadScreens`. Each is best-effort: a missing or malformed image is left out, and
+ * nothing loads without a source.
+ */
 export async function loadBeatorajaChartImages(
   chart: Pick<LibraryChart, 'chart' | 'chartPath'>,
   source: BrowserAssetSource | undefined,

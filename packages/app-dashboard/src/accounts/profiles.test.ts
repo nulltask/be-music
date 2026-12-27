@@ -64,6 +64,14 @@ describe('welcomeNextPath', () => {
       expect(welcomeNextPath(next)).toBe('/account');
     }
   });
+
+  test('reads the path as the browser that opens it does', () => {
+    // The parser drops tabs and line breaks, takes a backslash for a slash and resolves dot segments.
+    for (const next of ['/\t/other.example', '/\n/other.example', '/\t\\other.example', '/.//other.example', '//']) {
+      expect(welcomeNextPath(next)).toBe('/account');
+    }
+    expect(welcomeNextPath('/account?saved=1#name')).toBe('/account?saved=1#name');
+  });
 });
 
 describe('keptDisplayName', () => {

@@ -11,6 +11,8 @@
  *   hi-speed range.
  * - Play state: the running gauge, score, graphs, combo, timed judgments, hi-speed and lane covers of a play, fed by
  *   the engine's frames and judgments (`PlayState`, `reducePlayState`), and its view in the replay's units.
+ * - Judgment totals: the notes judged, the combo breaks and the BP a play's judgment counts come to
+ *   (`countJudgmentTotals`), which every screen shows.
  * - Play result: the one result payload for single plays, course stages, course runs and NONSTOP runs (`PlayResult`).
  * - Course view: the course a screen shows (`CourseView`) and the course-wide combo of a stage.
  * - System sounds: a theme's cues and jingles by slot (`SystemSoundSet`), from an LR2 or a beatoraja theme.
@@ -46,6 +48,7 @@ export * from './play-options/constant-visibility.ts';
 export * from './play-state/lift.ts';
 
 export * from './play-state/types.ts';
+export * from './play-state/judgment-totals.ts';
 export * from './play-state/hi-speed.ts';
 export * from './play-state/lane-cover.ts';
 export * from './play-state/state.ts';

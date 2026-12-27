@@ -49,6 +49,12 @@ interface ProtocolKeypressAssembler {
   reset: () => void;
 }
 
+/** Tells the press of a win32-input-mode key from the key-downs that repeat while it stays down. */
+interface Win32KeyRepeatResolver {
+  resolve: (inputEvent: InputTokenEvent) => InputTokenEvent;
+  reset: () => void;
+}
+
 /** Recognizes the same input reported by both the keypress and the raw data listeners. */
 interface AcceptedInputDeduplicator {
   isDuplicate: (inputEvent: InputTokenEvent, source: 'keypress' | 'data') => boolean;
@@ -68,6 +74,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
   let stopStatefulKeyboardProtocol: () => void = () => undefined;
   const protocolKeypressAssembler = createProtocolKeypressAssembler();
   const acceptedInputDeduplicator = createAcceptedInputDeduplicator();
+  const win32KeyRepeatResolver = createWin32KeyRepeatResolver();
   let loggedFirstKeyPress = false;
   let loggedFirstRawData = false;
   let loggedFirstAcceptedInput = false;
@@ -95,12 +102,12 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
   });
 
   const emitManualInput = (inputEvent: InputTokenEvent, source: 'keypress' | 'data', pressedAt: number): void => {
-    const pressTokens = inputEvent.tokens;
-    const repeatTokens = inputEvent.repeatTokens;
-    const releaseTokens = inputEvent.releaseTokens;
     const isStatefulProtocol = inputEvent.protocol !== 'legacy';
     const acceptedRawLegacyFallback =
-      source === 'data' && inputEvent.protocol === 'legacy' && process.platform === 'win32' && pressTokens.length > 0;
+      source === 'data' &&
+      inputEvent.protocol === 'legacy' &&
+      process.platform === 'win32' &&
+      inputEvent.tokens.length > 0;
 
     if (source === 'data' && !isStatefulProtocol && !acceptedRawLegacyFallback) {
       if (!loggedFirstIgnoredInput) {
@@ -108,9 +115,9 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
         emitRuntimeLog('input-runtime.input.ignored', {
           source,
           protocol: inputEvent.protocol,
-          tokens: pressTokens.join(','),
-          repeatTokens: repeatTokens.join(','),
-          releaseTokens: releaseTokens.join(','),
+          tokens: inputEvent.tokens.join(','),
+          repeatTokens: inputEvent.repeatTokens.join(','),
+          releaseTokens: inputEvent.releaseTokens.join(','),
           reason: 'raw-data-not-stateful',
         });
       }
@@ -120,6 +127,9 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     if (acceptedInputDeduplicator.isDuplicate(inputEvent, source)) {
       return;
     }
+
+    // Only now is the event known to be one of its own: the copy of a press from the other listener is not a repeat.
+    const { tokens: pressTokens, repeatTokens, releaseTokens } = win32KeyRepeatResolver.resolve(inputEvent);
 
     if (source === 'data' && (isStatefulProtocol || acceptedRawLegacyFallback)) {
       suppressKeypressUntilMs = Date.now() + 36;
@@ -221,6 +231,7 @@ export function createNodeInputRuntime(options: NodeInputRuntimeOptions): NodeIn
     stopped = false;
     protocolKeypressAssembler.reset();
     acceptedInputDeduplicator.reset();
+    win32KeyRepeatResolver.reset();
     wasRawMode = Boolean(stdin.isRaw);
     rawInputCapture = beginSharedRawInputCapture({
       forceResetRawMode: shouldResetRawModeOnStart,
@@ -447,6 +458,33 @@ function createAcceptedInputDeduplicator(): AcceptedInputDeduplicator {
   };
 
   return { isDuplicate, reset };
+}
+
+function createWin32KeyRepeatResolver(): Win32KeyRepeatResolver {
+  const keysDown = new Set<string>();
+
+  const resolve = (inputEvent: InputTokenEvent): InputTokenEvent => {
+    if (!inputEvent.win32Keys) {
+      return inputEvent;
+    }
+    const pressed = new Set<string>();
+    const repeated = new Set<string>();
+    const released = new Set<string>();
+    for (const { keyId, keyDown, tokens } of inputEvent.win32Keys) {
+      // A held key may come as one record with a count or as several with a count of 1
+      // (https://learn.microsoft.com/en-us/windows/console/key-event-record-str), so only the key's own state tells.
+      const target = !keyDown ? released : keysDown.has(keyId) ? repeated : pressed;
+      if (keyDown) {
+        keysDown.add(keyId);
+      } else {
+        keysDown.delete(keyId);
+      }
+      tokens.forEach((token) => target.add(token));
+    }
+    return { ...inputEvent, tokens: [...pressed], repeatTokens: [...repeated], releaseTokens: [...released] };
+  };
+
+  return { resolve, reset: () => keysDown.clear() };
 }
 
 const PROTOCOL_KEYPRESS_FRAGMENT_TIMEOUT_MS = 24;

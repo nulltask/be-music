@@ -1,9 +1,9 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEmptyJSON, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { parseChartFile } from '../../chart-parser/src/index.ts';
+import { parseChartFile, resolveBMSControlFlow } from '../../chart-parser/src/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   addNote,
@@ -51,14 +51,104 @@ describe('editor', () => {
     expect(json.metadata.total).toBe(250);
     expect(json.metadata.difficulty).toBe(4);
     expect(json.metadata.bpm).toBe(150);
-    expect(json.metadata.extras.WAVCMD).toBe('legacy');
+    expect(json.bms.wavCmds).toEqual(['legacy']);
 
-    const previousBPM = json.metadata.bpm;
+    for (const refused of ['0', 'fast']) {
+      expect(setMetadata(json, 'bpm', refused).metadata.bpm).toBe(150);
+    }
     json = setMetadata(json, 'bpm', '-10');
-    expect(json.metadata.bpm).toBe(previousBPM);
+    expect(json.metadata.bpm).toBe(-10);
 
     json = setMetadata(json, 'playlevel', '安心');
     expect(json.metadata.playLevel).toBe('安心');
+  });
+
+  describe('editor: metadata set between an import and an export', () => {
+    const bms = [
+      '#PLAYER 1',
+      '#TITLE t',
+      '#BPM -150',
+      '#BANNER old.png',
+      '#LNTYPE 1',
+      '#VOLWAV 50',
+      '#WAV01 a.wav',
+      '#00111:0101',
+    ].join('\n');
+    const bmson = JSON.stringify({
+      version: '1.0.0',
+      info: {
+        title: 't',
+        subtitle: 's',
+        artist: 'a',
+        genre: 'g',
+        mode_hint: 'beat-7k',
+        init_bpm: 150,
+        level: 3,
+        judge_rank: 100,
+        total: 200,
+        resolution: 240,
+        ln_type: 1,
+        banner_image: 'old.png',
+        back_image: 'old.png',
+        eyecatch_image: 'old.png',
+        preview_music: 'old.ogg',
+      },
+      sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 960 }] }],
+    });
+
+    /** Runs the commands `import`, `set-meta` (with `key`) and `export`, and reads the chart they wrote. */
+    async function edit(source: string, extension: string, key?: string, value = ''): Promise<string> {
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
+      try {
+        const chartPath = resolve(tempDir, `chart.${extension}`);
+        const jsonPath = resolve(tempDir, 'chart.json');
+        await writeFile(chartPath, source);
+        await saveJSONFile(jsonPath, await importChart(chartPath));
+        if (key !== undefined) await saveJSONFile(jsonPath, setMetadata(await loadJSONFile(jsonPath), key, value));
+        await exportChart(chartPath, await loadJSONFile(jsonPath));
+        return await readFile(chartPath, 'utf8');
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    test.each([
+      ['title', 'new', ['#TITLE new']],
+      ['banner', 'new.png', ['#BANNER new.png']],
+      ['volwav', '80', ['#VOLWAV 80']],
+      ['LNTYPE', '2', ['#LNTYPE 2']],
+      ['player', '3', ['#PLAYER 3']],
+      ['wav01', 'b.wav', ['#WAV01 b.wav']],
+      ['maker', 'someone', ['#MAKER someone']],
+      ['bpm', '-180', ['#BPM -180']],
+    ])('replaces the BMS header %s', async (key, value, lines) => {
+      const written = (await edit(bms, 'bms', key, value)).split(/\r?\n/);
+      const command = lines[0]!.split(' ')[0]!;
+      expect(written.filter((line) => line.startsWith(`${command} `))).toEqual(lines);
+    });
+
+    test('keeps a negative initial BPM that no command touched', async () => {
+      expect(await edit(bms, 'bms')).toMatch(/^#BPM -150$/m);
+    });
+
+    test.each([
+      ['title', 'new', { title: 'new' }],
+      ['subtitle', 'new', { subtitle: 'new' }],
+      ['artist', 'new', { artist: 'new' }],
+      ['genre', 'new', { genre: 'new' }],
+      ['bpm', '180', { init_bpm: 180 }],
+      ['bpm', '-180', { init_bpm: 150 }],
+      ['playlevel', '9', { level: 9 }],
+      ['rank', '50', { judge_rank: 50 }],
+      ['total', '300', { total: 300 }],
+      ['lnmode', '2', { ln_type: 2 }],
+      ['banner', 'new.png', { banner_image: 'new.png' }],
+      ['backbmp', 'new.png', { back_image: 'new.png' }],
+      ['stagefile', 'new.png', { eyecatch_image: 'new.png' }],
+      ['preview', 'new.ogg', { preview_music: 'new.ogg' }],
+    ])('sets %s to %s in the info of a bmson chart', async (key, value, info) => {
+      expect(JSON.parse(await edit(bmson, 'bmson', key, value)).info).toMatchObject(info);
+    });
   });
 
   test('editor: addNote/listNotes/deleteNote support normalization and fractional position comparison', () => {
@@ -200,6 +290,50 @@ describe('editor', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true });
     }
+  });
+
+  describe('editor: import → save → load → export', () => {
+    /** The chart as read from `source`, and as read back from the .bms exported from its saved JSON. */
+    async function exportBack(source: Uint8Array): Promise<{ before: BeMusicJSON; after: BeMusicJSON }> {
+      const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-reexport-'));
+      const [sourcePath, jsonPath, outputPath] = ['in.bms', 'chart.json', 'out.bms'].map((name) =>
+        resolve(tempDir, name),
+      ) as [string, string, string];
+      try {
+        await writeFile(sourcePath, source);
+        await saveJSONFile(jsonPath, await importChart(sourcePath));
+        await exportChart(outputPath, await loadJSONFile(jsonPath));
+        return { before: await parseChartFile(sourcePath), after: await parseChartFile(outputPath) };
+      } finally {
+        await rm(tempDir, { recursive: true, force: true });
+      }
+    }
+
+    test('keeps the Japanese text of a chart that declares #CHARSET Shift_JIS', async () => {
+      const { before, after } = await exportBack(
+        Buffer.concat([
+          Buffer.from('#CHARSET Shift_JIS\n#TITLE '),
+          Buffer.from([0x8b, 0xc8, 0x8a, 0x79]), // 曲楽
+          Buffer.from('\n#BPM 120\n#WAV01 a.wav\n#00111:01\n'),
+        ]),
+      );
+      expect(before.metadata.title).toBe('曲楽');
+      expect(after.metadata.title).toBe('曲楽');
+    });
+
+    test('keeps the sound of a #BASE 62 note inside #RANDOM', async () => {
+      const { before, after } = await exportBack(
+        Buffer.from(
+          '#BASE 62\n#BPM 120\n#WAVaa a.wav\n#WAVAA b.wav\n#RANDOM 1\n#IF 1\n#00111:aa\n#ENDIF\n#ENDRANDOM\n',
+        ),
+      );
+      const sounds = (json: BeMusicJSON) => {
+        const { events, resources } = resolveBMSControlFlow(json, { random: () => 0 });
+        return events.map(({ value }) => resources.wav[value]);
+      };
+      expect(sounds(before)).toEqual(['a.wav']);
+      expect(sounds(after)).toEqual(['a.wav']);
+    });
   });
 
   test('editor: importChart loads chart files', async () => {

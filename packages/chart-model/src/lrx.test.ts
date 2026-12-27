@@ -41,6 +41,15 @@ describe('LRX charts in the chart model', () => {
     expect(resolved.notes.find((note) => note.channel === '12')!.endBeat).toBeUndefined();
   });
 
+  test('a long note that ends on the tick of a STOP ends before the STOP', () => {
+    const ends = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((length) => {
+      const end = 160 + length * 160;
+      const json = chart(1, `<n c="1" s="160" e="${end}" p="0" />`, `<n c="302" s="${end}" p="500" />`);
+      return resolveChart(json).notes[0]!.endSeconds! - end / 960;
+    });
+    for (const difference of ends) expect(difference).toBeCloseTo(0, 6);
+  });
+
   test('the fingerprint reads the long-note tail and the lanetype', () => {
     const json = chart(3, '<n c="12" s="480" e="2400" p="0" />');
     const play = createPlayFingerprintDocument(json, { chartPath: 'song/01.lrs' });

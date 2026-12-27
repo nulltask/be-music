@@ -284,3 +284,30 @@ describe('a PRACTICE range behind a block that changes the tempo', () => {
     expect(starts((await play(480, [], { options: { startAtSeconds: 1.75 } })).frames)).toEqual([1.75]);
   });
 });
+
+test('a long note the play left behind with its #DEFAULT branch keeps its own tail in the replay', async () => {
+  // The default branch holds the measure length and the long note. The play takes the other one, which ends both notes'
+  // clock before the place the note is charted at.
+  const lines = [
+    '#TOTAL 300',
+    '#LNTYPE 1',
+    '#CONDITIONAL 2',
+    '#WHEN POOR==0',
+    '#DEFAULT',
+    '#00352:0000000102020000',
+    '#00202:1.5',
+    '#ENDCONDITIONAL',
+    '#CONDITIONAL 4.25',
+    '#WHEN POOR==0',
+    '#00512:01000100',
+    '#DEFAULT',
+    '#ENDCONDITIONAL',
+  ];
+  for (const judgeRuleset of RULESETS) {
+    // `playConditional` writes the replay and reads it back.
+    const { replay } = await playConditional({ lines, script: [], judgeRuleset });
+    const long = replay.chart.notes.find((note) => note.type === 'long')!;
+    expect(long.endTimeUs).toBeGreaterThan(long.timeUs);
+    expect(long.playedEndTimeUs).toBeUndefined();
+  }
+});

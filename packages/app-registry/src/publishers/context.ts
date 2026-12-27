@@ -52,10 +52,18 @@ export function publisherContextCookie(publisherId: string, secure: boolean): st
 
 /**
  * Where a context switch returns to: the page it was made from, as a path of this site. Anything else (another site,
- * a protocol-relative URL) returns to the front page.
+ * a protocol-relative URL) returns to the front page. The path is read as a browser reads it, which drops tabs and line
+ * breaks, takes a backslash for a slash and resolves dot segments.
  */
 export function contextReturnPath(returnTo: string | undefined): string {
-  return returnTo !== undefined && /^\/(?![/\\])/.test(returnTo) ? returnTo : '/';
+  if (returnTo === undefined || !returnTo.startsWith('/')) return '/';
+  try {
+    const url = new URL(returnTo, 'https://registry.invalid');
+    if (url.origin !== 'https://registry.invalid' || url.pathname.startsWith('//')) return '/';
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return '/';
+  }
 }
 
 const contexts = new WeakMap<Request, Promise<PublisherContext | undefined>>();

@@ -106,13 +106,14 @@ describe('resolveBeatorajaDecideNumber', () => {
     expect(resolveBeatorajaDecideNumber(BEATORAJA_NUM.MAINBPM, decide())).toBeUndefined();
   });
 
-  it("reads the chart's notes, length and note kinds, and the player's own settings", () => {
+  it("reads the chart's notes, #TOTAL, length and note kinds, and the player's own settings", () => {
     const input: BeatorajaDecideInput = {
       ...decide({ bpm: 150 }),
       facts: {
         ...CHART_FACTS,
         bpmRange: { min: 75, max: 300 },
         lengthSeconds: 125.5,
+        total: 312.5,
         noteBreakdown: { normal: 600, ln: 100, scratch: 70, bss: 7 },
       },
       playConfig: { hiSpeed: 2.3, noteDurationMs: 501, judgeTimingMs: -12 },
@@ -121,6 +122,7 @@ describe('resolveBeatorajaDecideNumber', () => {
     const read = (id: number): number | undefined =>
       resolveBeatorajaDecideNumber(id, { ...input, chart: { ...input.chart, totalNotes: 777 } });
     expect([74, 106, 90, 91, 1163, 1164, 350, 353].map(read)).toEqual([777, 777, 300, 75, 2, 5, 600, 7]);
+    expect(read(BEATORAJA_NUM.BMS_TOTAL)).toBe(312);
     expect([310, 311, 10, 312, 313, 12, 57, 58, 59].map(read)).toEqual([2, 30, 230, 501, 300, -12, 100, 50, 25]);
   });
 

@@ -431,6 +431,38 @@ describe('updates and takedowns', () => {
     expect(refused.status).toBe(404);
   });
 
+  test('keeps the chart ID at its path when a file sorted before it has its earlier bytes', async () => {
+    const revision = async (files: Record<string, string>, distributionId?: string) => {
+      const { release } = await published('upd-carry', {
+        files: { ...files, 'song/kick.wav': 'RIFF' },
+        ...(distributionId === undefined ? {} : { distributionId }),
+      });
+      const manifest = await json(await registry.request(pathOf(release.manifestURL)));
+      const ids = Object.fromEntries(
+        manifest.charts.map((chart: { sourcePath: string; chartId: string }) => [chart.sourcePath, chart.chartId]),
+      ) as Record<string, string>;
+      return { distributionId: release.distributionId as string, ids };
+    };
+    const first = await revision({ 'song/m.bms': TEST_CHART });
+    const id = first.ids['song/m.bms'];
+    // The chart is edited in place, and its earlier version stays beside it under another name.
+    const second = await revision(
+      { 'song/a-old.bms': TEST_CHART, 'song/m.bms': `${TEST_CHART}\n#00211:01` },
+      first.distributionId,
+    );
+    expect(second.ids['song/m.bms']).toBe(id);
+    expect(second.ids['song/a-old.bms']).not.toBe(id);
+    // Renamed, the chart keeps its ID by its bytes, and then at its new path when another chart takes the old one.
+    const third = await revision({ 'song/z.bms': `${TEST_CHART}\n#00211:01` }, first.distributionId);
+    expect(third.ids['song/z.bms']).toBe(id);
+    const fourth = await revision(
+      { 'song/m.bms': `${TEST_CHART}\n#00311:01`, 'song/z.bms': `${TEST_CHART}\n#00211:01` },
+      first.distributionId,
+    );
+    expect(fourth.ids['song/z.bms']).toBe(id);
+    expect(fourth.ids['song/m.bms']).not.toBe(id);
+  });
+
   test('takes a Release down: its manifest and files are gone and the Distribution has no latest', async () => {
     const { draft, release } = await published('yank-ann');
     expect(

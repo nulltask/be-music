@@ -11,6 +11,7 @@ import {
   resolveDifficultyName,
   formatPacemakerLabel,
   formatRulesetLabel,
+  resolveRuntimeJudgmentTotals,
   resolveScorePace,
   resolveStageLabel,
   type BeMusicGameplayLayout,
@@ -579,7 +580,7 @@ function drawJudge(draw: CabinetDraw, rect: BeMusicRect, runtime: Runtime): void
     ['GD', runtime.good],
     ['BD', runtime.bad],
     ['PR', runtime.poor],
-    ['CB', (runtime.bad ?? 0) + (runtime.poor ?? 0)],
+    ['CB', resolveRuntimeJudgmentTotals(runtime).comboBreaks],
   ] as const;
   const pitch = (rect.h - 24) / counts.length;
   // At least 60 px, so a four-digit count clears its label.

@@ -7,6 +7,7 @@ import {
   normalizeBeatorajaDestinations,
   normalizeBeatorajaJudges,
   expandBeatorajaJudgeDestinations,
+  placeBeatorajaJudgeDestinations,
   type BeatorajaLuaFunctionValue,
 } from '@be-music/skin-beatoraja';
 import {
@@ -191,18 +192,39 @@ describe('destinationToSpriteProps', () => {
     expect(props.visible).toBe(false);
   });
 
-  it('goes by `draw` alone where a destination has `op` codes too', () => {
+  it('shows a destination with `op` codes and a `draw` while both hold', () => {
     const draw = luaFunction('function() return true end');
     const isVisible = (fields: Record<string, unknown>, activeOps: Set<number>) =>
       destinationToSpriteProps(groupOf(fields), ctx({ activeOps, nowMs: 0 }), TEST_CANVAS_HEIGHT).visible;
     try {
       expect(isVisible({ op: [901], draw }, new Set([901]))).toBe(true);
-      expect(isVisible({ op: [901], draw }, new Set())).toBe(true);
+      expect(isVisible({ op: [901], draw }, new Set())).toBe(false);
       expect(isVisible({ op: [901], draw: 32 }, new Set([901]))).toBe(false);
-      expect(isVisible({ op: [901], draw: 32 }, new Set([32]))).toBe(true);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([32]))).toBe(false);
+      expect(isVisible({ op: [901], draw: 32 }, new Set([32, 901]))).toBe(true);
       // 0 is no condition.
       expect(isVisible({ op: [901], draw: 0 }, new Set())).toBe(false);
       expect(isVisible({ op: [901], draw: 0 }, new Set([901]))).toBe(true);
+    } finally {
+      draw.dispose();
+    }
+  });
+
+  it('shows the word of the judgment alone where the words of a `judge` have a `draw`', () => {
+    const draw = luaFunction('function() return true end');
+    const word = (id: string) => ({ id, draw, dst: [{ time: 0, x: 0, y: 0, w: 200, h: 80 }] });
+    const judge = [{ id: 'judge', index: 0, images: ['pg', 'gr', 'gd', 'bd', 'pr', 'ms'].map(word) }];
+    const destinations = normalizeBeatorajaDestinations(
+      placeBeatorajaJudgeDestinations([{ id: 'judge' }], normalizeBeatorajaJudges(judge)),
+    );
+    const shown = (activeOps: Set<number>) =>
+      destinations
+        .filter((group) => destinationToSpriteProps(group, ctx({ activeOps }), TEST_CANVAS_HEIGHT).visible)
+        .map(({ id }) => id);
+    try {
+      // The word of the 1P judgment PERFECT (241), and none before the first judgment.
+      expect(shown(new Set([241]))).toEqual(['pg']);
+      expect(shown(new Set())).toEqual([]);
     } finally {
       draw.dispose();
     }

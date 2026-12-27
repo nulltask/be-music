@@ -1,0 +1,198 @@
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from './shared-store.ts';
+
+/** A storage of one page or of several, which can be full or blocked. */
+function sharedStorage() {
+  const values = new Map<string, string>();
+  const state = { full: false, blocked: false };
+  const storage: SharedStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      if (state.full) throw new Error('full');
+      values.set(key, value);
+    },
+  };
+  return {
+    values,
+    state,
+    use: () => {
+      if (state.blocked) throw new Error('blocked');
+      return storage;
+    },
+  };
+}
+
+/** One tab's list of words under `words`. */
+function openTab(use: () => SharedStorage | undefined, exclusive?: ExclusiveRun) {
+  let words: string[] = [];
+  const store = new SharedStore({
+    key: 'words',
+    storage: use,
+    read: (text) => {
+      words = text === null ? [] : text.split(',');
+    },
+    write: () => words.join(','),
+    exclusive,
+  });
+  const add = (word: string) => store.change(() => words.push(word));
+  return { store, add, words: () => words };
+}
+
+describe('SharedStore', () => {
+  test("makes each change on top of what the other tab stored, and none of this tab's twice", () => {
+    const { values, use } = sharedStorage();
+    const [first, second] = [openTab(use), openTab(use)];
+    first.add('a');
+    first.store.save();
+    expect(second.words()).toEqual([]);
+    expect(second.add('b')).toBe(2);
+    second.store.save();
+    first.store.refresh();
+    expect(first.words()).toEqual(['a', 'b']);
+    first.add('c');
+    first.store.save();
+    first.store.save();
+    expect(values.get('words')).toBe('a,b,c');
+  });
+
+  test('writes changes that wait, or did not fit, on top of what was stored meanwhile', () => {
+    const { values, state, use } = sharedStorage();
+    const [first, second] = [openTab(use), openTab(use)];
+    first.add('waits');
+    second.add('b');
+    second.store.save();
+    state.full = true;
+    first.store.save();
+    expect(values.get('words')).toBe('b');
+    expect(first.words()).toEqual(['b', 'waits']);
+    state.full = false;
+    second.add('c');
+    second.store.save();
+    first.add('d');
+    first.store.save();
+    expect(values.get('words')).toBe('b,c,waits,d');
+  });
+
+  test('empties the value when its key is gone, and lasts the visit where storage is blocked', () => {
+    const { values, state, use } = sharedStorage();
+    const first = openTab(use);
+    first.add('a');
+    first.store.save();
+    values.clear();
+    first.store.refresh();
+    expect(first.words()).toEqual([]);
+    state.blocked = true;
+    first.add('b');
+    first.store.save();
+    expect(first.words()).toEqual(['b']);
+    const without = openTab(() => undefined);
+    without.add('c');
+    without.store.save();
+    without.store.refresh();
+    expect(without.words()).toEqual(['c']);
+  });
+});
+
+describe('SharedStore saves that take turns', () => {
+  /** Turns handed out by hand: each saved write waits until `next` lets it run. */
+  function turns() {
+    const queue: (() => void)[] = [];
+    const exclusive: ExclusiveRun = (_name, action) =>
+      new Promise<void>((resolve) => {
+        queue.push(() => {
+          action();
+          resolve();
+        });
+      });
+    return { exclusive, queue, next: () => queue.shift()!() };
+  }
+
+  test('one save writes every change made while it waits, on top of what the tab before it wrote', () => {
+    const { values, use } = sharedStorage();
+    const { exclusive, queue, next } = turns();
+    const [first, second] = [openTab(use, exclusive), openTab(use, exclusive)];
+    first.add('a');
+    first.store.save();
+    second.add('b');
+    second.store.save();
+    second.add('c');
+    second.store.save();
+    expect(queue).toHaveLength(2);
+    expect(values.has('words')).toBe(false);
+    expect(second.words()).toEqual(['b', 'c']);
+    next();
+    next();
+    expect(values.get('words')).toBe('a,b,c');
+    // The next save asks for a turn again.
+    first.add('d');
+    first.store.save();
+    next();
+    expect(values.get('words')).toBe('a,b,c,d');
+  });
+
+  test('a page put away before its turn writes at once, and its turn repeats nothing', () => {
+    const { values, use } = sharedStorage();
+    const { exclusive, next } = turns();
+    const [first, second] = [openTab(use, exclusive), openTab(use)];
+    first.add('a');
+    first.store.save();
+    second.add('b');
+    second.store.save();
+    first.store.flush();
+    expect(values.get('words')).toBe('b,a');
+    second.add('c');
+    second.store.save();
+    next();
+    first.store.flush();
+    expect(values.get('words')).toBe('b,a,c');
+  });
+
+  test('a refused turn does not keep the value from being written', async () => {
+    const { values, use } = sharedStorage();
+    const tab = openTab(use, () => Promise.reject(new Error('refused')));
+    tab.add('a');
+    tab.store.save();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(values.get('words')).toBe('a');
+  });
+
+  test('the page lock keeps two saves apart, long enough for the first to be seen by the other tab', async () => {
+    const written: [string, number][] = [];
+    const write = (tab: string) => () => void written.push([tab, performance.now()]);
+    await Promise.all([withPageLock('words', write('a')), withPageLock('words', write('b'))]);
+    expect(written.map(([tab]) => tab)).toEqual(['a', 'b']);
+    expect(written[1]![1] - written[0]![1]).toBeGreaterThan(90);
+  });
+
+  test('a tab that never gives its turn back keeps the others waiting for two seconds only', async () => {
+    let release = (): void => {};
+    const held = navigator.locks.request('words', () => new Promise<void>((resolve) => (release = resolve)));
+    vi.useFakeTimers();
+    try {
+      const { values, use } = sharedStorage();
+      const tab = openTab(use, withPageLock);
+      tab.add('a');
+      tab.store.save();
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(values.get('words')).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(values.get('words')).toBe('a');
+    } finally {
+      vi.useRealTimers();
+      release();
+      await held;
+    }
+  });
+
+  test('without Web Locks a save runs at once', () => {
+    vi.stubGlobal('navigator', {});
+    try {
+      let ran = false;
+      expect(withPageLock('words', () => void (ran = true))).toBeUndefined();
+      expect(ran).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

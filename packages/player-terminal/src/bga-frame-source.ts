@@ -209,32 +209,12 @@ export function selectFrameFromSource(source: FrameSource | undefined, seconds: 
   };
 }
 
-export function resolveTimelinePlaybackEndSeconds(
-  timeline: ReadonlyArray<BGACue>,
-  sourcesByKey: ReadonlyMap<string, FrameSource>,
-): number {
-  const lastCue = timeline.at(-1);
-  if (!lastCue) {
-    return 0;
-  }
-  if (!lastCue.key) {
-    return lastCue.seconds;
-  }
-  return lastCue.seconds + resolveFrameSourceDurationSeconds(sourcesByKey.get(lastCue.key));
-}
-
-function resolveFrameSourceDurationSeconds(source: FrameSource | undefined): number {
-  if (!source || source.kind === 'static') {
-    return 0;
-  }
-  const streamDuration = source.durationSeconds ?? 0;
-  const lastFrameSeconds = source.frames.at(-1)?.seconds ?? 0;
-  if (source.frames.length < 2) {
-    return Math.max(streamDuration, lastFrameSeconds);
-  }
-  const previousFrameSeconds = source.frames.at(-2)?.seconds ?? 0;
-  const estimatedTailSeconds = Math.max(0, lastFrameSeconds - previousFrameSeconds);
-  return Math.max(streamDuration, lastFrameSeconds + estimatedTailSeconds);
+/**
+ * How long the cues keep a play going: to the last one. A video still running then does not, as in the browser player,
+ * where a play ends with its chart.
+ */
+export function resolveTimelinePlaybackEndSeconds(timeline: ReadonlyArray<BGACue>): number {
+  return timeline.at(-1)?.seconds ?? 0;
 }
 
 export function startStreamingFrameSourceMap(

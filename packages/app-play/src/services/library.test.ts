@@ -1,8 +1,10 @@
 import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import { strToU8, zipSync } from 'fflate';
-import { readDropEntries, type BrowserChartCollection } from '@be-music/player-browser/collection';
+import { md5HexOfBytes, readDropEntries, type BrowserChartCollection } from '@be-music/player-browser/collection';
 import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
 import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
+import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
@@ -818,4 +820,127 @@ test('a slower source listing cannot overwrite a later library refresh', async (
   expect(latest?.sources?.[0]?.folders?.[0]?.label).toBe('new');
   await pending;
   expect(library.collection.categories).toBe(latest);
+});
+
+describe('LibraryService external releases', () => {
+  /** A release of one chart, published at its own site. */
+  function release(n: number): { url: string; pages: Record<string, string> } {
+    const chart = `#TITLE Song ${n}\n#ARTIST Artist\n#BPM 120\n#00111:01\n`;
+    const bytes = new TextEncoder().encode(chart);
+    const id = (k: number) => `018bcfe5-6800-7000-8000-0000000${n}000${k}`;
+    const sourcePath = 'song/7key.bms';
+    const url = `https://r${n}.example.com/manifest.json`;
+    const manifest: BMSReleaseManifestV0 = {
+      schemaVersion: '0.0.0',
+      issuer: `https://r${n}.example.com`,
+      distributionId: id(2),
+      trackId: id(3),
+      releaseId: id(4),
+      revision: 1,
+      publishedAt: '2026-12-07T00:00:00Z',
+      publisher: { id: id(5), kind: 'artist', name: 'Artist' },
+      track: { title: `Song ${n}`, artist: 'Artist', credits: [] },
+      rights: { webPlayback: true, originalDownload: true, derivatives: true, bemuseDistribution: false },
+      sourceFiles: [
+        {
+          path: sourcePath,
+          role: 'chart',
+          sha256: sha256HexOfBytes(bytes),
+          size: bytes.length,
+          mediaType: 'text/plain',
+          url: 'chart',
+        },
+      ],
+      charts: [
+        {
+          chartId: id(1),
+          format: 'bms',
+          sourcePath,
+          sha256: sha256HexOfBytes(bytes),
+          md5: md5HexOfBytes(bytes),
+          chartFingerprint: `bmfp0:${'d'.repeat(64)}`,
+          encoding: 'shift_jis',
+          mode: '7',
+          title: `Song ${n}`,
+          features: [],
+          requiredCapabilities: ['bms'],
+          assetRefs: [],
+          resolutionComplete: true,
+        },
+      ],
+      profiles: [
+        { id: 'native-original', kind: 'original', chartIds: [id(1)], requiredCapabilities: ['bms'], assets: [] },
+      ],
+    };
+    return { url, pages: { [url]: JSON.stringify(manifest), [new URL('chart', url).href]: chart } };
+  }
+
+  /** A library of two releases. A play interrupts the read once, as it fetches `at`. */
+  function setUp(at?: string, overrides: Partial<LibraryServiceOptions> = {}) {
+    const releases = [release(1), release(2)];
+    stubStorage({
+      'be-music.external-sources': JSON.stringify(releases.map(({ url }) => ({ url, kind: 'manifest' }))),
+    });
+    const pages: Record<string, string> = Object.assign({}, ...releases.map((each) => each.pages));
+    let waiting = at;
+    const h = harness(overrides);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === waiting) {
+          waiting = undefined;
+          const aborted = new Promise<never>((_, reject) =>
+            init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error), { once: true }),
+          );
+          // A play takes the stage, and the select screen comes back after it.
+          h.library.pauseBackgroundRefresh();
+          h.library.selectShown();
+          await aborted;
+        }
+        const page = pages[url];
+        return page === undefined ? new Response('null', { status: 404 }) : new Response(page);
+      }),
+    );
+    const titles = () => h.library.collection.charts.map((chart) => chart.title).sort();
+    return { ...h, titles };
+  }
+
+  test('a play started while the releases are read loses none of the ones read before it', async () => {
+    const { library, titles } = setUp('https://r2.example.com/manifest.json');
+    await library.refreshRegistryLibrary();
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+    // Each release is loaded once, however often the library is read.
+    await library.refreshRegistryLibrary();
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+  });
+
+  test('a play started once their charts are in lists them after it, without loading them again', async () => {
+    let interrupted = false;
+    const stage = { md5: MD5[0]! };
+    const made = {
+      name: 'Made',
+      kind: 'expert' as const,
+      stages: [stage],
+      constraints: [],
+      trophies: [],
+      release: false,
+      source: { format: 'lr2crs' as const, type: 0, header: '', hash: '' },
+    };
+    const { library, titles, shown } = setUp(undefined, {
+      courseMaker: { courses: [made] },
+      resolveChartHashes: async () => {
+        if (!interrupted) {
+          interrupted = true;
+          library.pauseBackgroundRefresh();
+          library.selectShown();
+        }
+        return undefined;
+      },
+    });
+    await library.refreshRegistryLibrary();
+    expect(interrupted).toBe(true);
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+    expect(library.collection.courseFolders).toBeDefined();
+    expect(shown.at(-1)).toBe(library.collection);
+  });
 });

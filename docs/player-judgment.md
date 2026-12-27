@@ -469,7 +469,10 @@ However, the final decision timing depends on the note's mode, after the play op
   beatoraja's exception.
 - Scratch LN under beatoraja: an LN (mode `1`) on a scratch lane remembers its head's source too, and only that source's
   release lets it go; a release from another source is ignored and the lane stays held (`JudgeManager` L522-L531).
-  LR2 releases a scratch LN on any of the lane's keys, as before.
+- Under the other rulesets a scratch lane stays down while any of its sources holds it (`keepsScratchLaneDown`), as LR2
+  reads the turntable's two directions as one button: a long note on it is let go when the last of them comes up. DX
+  Mode and plugout4 document no rule of their own, so `dx` and `plugout` take LR2's. On a key lane the release of any key
+  bound to it lets the long note go, as in LR2.
 
 A release is settled at its own instant. The one exception is the ruleset's long-note release margin
 (`longNoteReleaseMarginUs`, beatoraja's `longnoteMargin` / `longscratchMargin`): under beatoraja's PMS rule a release
@@ -496,6 +499,10 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
 - A keyboard key is its own source, named by its first token (`keyboardInputSource`): a scratch lane's Shift, Ctrl
   (Option / Alt in a macOS terminal) and Space are three sources. A host passes no source for a key; the engine takes
   it from the tokens.
+- The web player lets every held lane key go when the window loses focus, as beatoraja does. LR2 keeps the keys down and
+  reads the keyboard again when it regains focus, but a page gets no `keyup` for a key let go in another window and
+  cannot read which keys are down. A key still down after that counts from its next press. Gamepads are polled, so their
+  buttons keep the state the browser reports.
 - A touch zone is one source per lane (`kind: 'button'`, `device: 'touch'`, named by the lane's key token); the web
   player sends it on the touch lane's `lane-input` and `kitty-state` commands.
 - A controller passes its source on the `lane-input` and `kitty-state` commands: a turntable is two sources, `up` and
@@ -504,7 +511,8 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
   assignment: D-pad to key 1, L1 / Square / R1 / Cross / Triangle / Circle to keys 2–7, and L2 / R2 to the two
   turntable directions. Its source labels are generic button / turntable names, never a device id. A controller source
   also carries the pad's `Gamepad.id` as `deviceName`, which a replay keeps only when the player opts in
-  ([Replays, Input sources](./replay.md#input-sources)); judging never reads it.
+  ([Replays, Input sources](./replay.md#input-sources)); judging never reads it. A turntable that turned back between two
+  polls presses its new direction before it lets the old one go, so the lane stays down through the turn.
 
   For USB arcade controllers, select the INFINITAS HID mode (including on compatible GAMO2/DJDAO PHOENIXWAN firmware).
   The browser must expose the controller through Gamepad API. Be-Music recognizes the INFINITAS VID/PID

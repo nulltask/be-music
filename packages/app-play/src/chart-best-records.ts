@@ -17,7 +17,8 @@ import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engin
 import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
 import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
-const STORAGE_KEY = 'be-music.chart-best-records';
+/** `localStorage` key of the best records. */
+export const CHART_BEST_RECORDS_STORAGE_KEY = 'be-music.chart-best-records';
 /**
  * The stored map's revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. The current shape keys every record by its judge ruleset ({@link rulesetRecordKey}). Any other stamp is
@@ -353,20 +354,4 @@ export function serializeChartBestRecords(records: ReadonlyMap<string, BestRecor
     },
   ]);
   return JSON.stringify({ version: STORAGE_VERSION, records: Object.fromEntries(stored) });
-}
-
-export function readStoredChartBestRecords(): Map<string, BestRecord> {
-  try {
-    return parseChartBestRecords(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return new Map();
-  }
-}
-
-export function storeChartBestRecords(records: ReadonlyMap<string, BestRecord>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializeChartBestRecords(records));
-  } catch {
-    // Private windows / blocked or full storage: the records still hold for this session.
-  }
 }
