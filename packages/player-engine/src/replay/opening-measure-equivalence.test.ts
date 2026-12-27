@@ -126,6 +126,24 @@ describe.each(RULESETS)('a play that opens with a blank measure (%s)', (ruleset)
   });
 });
 
+describe('the fingerprints of a play whose host does not pass the chart as loaded', () => {
+  test.each([
+    ['lr2', false],
+    ['OFF', true],
+  ] as const)('%s: recorded: %s', async (openingMeasure, recorded) => {
+    const source = parseBMS(LINES.join('\n'));
+    const { chart } = applyOpeningMeasure(resolvePlayChart(source), openingMeasure, { chartPath: CHART_PATH });
+    const { replay } = await runRecordedPlay(chart, [], 'lr2', { laneModeExtension: CHART_PATH, recordReplay: {} });
+    // The moved chart would name another chart than the one played, so its replay names none.
+    expect(replay.chart.chartFingerprint).toBe(
+      recorded ? computeChartFingerprint(source, { chartPath: CHART_PATH }) : undefined,
+    );
+    expect(replay.chart.playFingerprint).toBe(
+      recorded ? computePlayFingerprint(source, { chartPath: CHART_PATH }) : undefined,
+    );
+  });
+});
+
 describe('a blank measure in front of #CONDITIONAL branches', () => {
   const lines = [
     '#BPM 240',

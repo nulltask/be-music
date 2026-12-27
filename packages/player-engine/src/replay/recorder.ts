@@ -791,6 +791,12 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
       : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined)));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
+  // A chart moved behind a blank measure is not the chart its fingerprints name, whether the host passed it as the source
+  // or the engine took the chart it was handed. A NONSTOP course's stitched chart is one of its own, which was stitched
+  // with that measure in it.
+  const isMoved = (chart: BeMusicJSON): boolean =>
+    chart.bms.openingMeasure === true && options.play.course?.kind !== 'nonstop';
+  if (source !== undefined && isMoved(source)) return {};
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;
   if (source !== undefined && played !== undefined) {
     return {
@@ -798,9 +804,7 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
       playFingerprint: tryFingerprint(() => computePlayFingerprint(played, { chartPath })),
     };
   }
-  // A chart moved behind a blank measure is not the chart its fingerprint names. A NONSTOP course's stitched chart is one
-  // of its own, which was stitched with that measure in it.
-  if (options.json.bms.openingMeasure === true && options.play.course?.kind !== 'nonstop') return {};
+  if (isMoved(options.json)) return {};
   const playFingerprint = tryFingerprint(() => computePlayFingerprint(options.json, { chartPath }));
   return draws.length === 0 ? { chartFingerprint: playFingerprint, playFingerprint } : { playFingerprint };
 }
