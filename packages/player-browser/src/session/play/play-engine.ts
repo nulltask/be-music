@@ -644,6 +644,7 @@ function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined 
       decodedSamples: ctx.decodedSamples,
       bmsonSlicePlayback: ctx.bmsonSlicePlayback,
       ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
     },
     (ctx.playbackTempo ?? ctx.tempo) / samplePlaybackRate(ctx),
   );

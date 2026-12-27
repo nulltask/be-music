@@ -17,7 +17,7 @@ beforeEach(() => {
 });
 
 /** A play whose last note is at 2 s and whose BGM, started at 1 s, rings until 6 s. */
-function launch(options: PlaySessionOptions, sourceFormat: 'bms' | 'lrx' = 'bms') {
+function launch(options: PlaySessionOptions, sourceFormat: 'bms' | 'lrx' = 'bms', extra: object = {}) {
   const chart = { ...createEmptyJSON('bms'), sourceFormat };
   chart.resources.wav = { '01': 'tail.wav' };
   const play = new PlaySession(options);
@@ -28,6 +28,7 @@ function launch(options: PlaySessionOptions, sourceFormat: 'bms' | 'lrx' = 'bms'
     decodedSamples: new Map([['tail.wav', { duration: 5 } as AudioBuffer]]),
     autoSampleTriggers: [{ event: { measure: 0, position: [0, 1], channel: '01', value: '01' }, seconds: 1 }],
     chartDurationSeconds: 2,
+    ...extra,
   });
   launchSharedEngine(play);
   return { play, duration: play.resolveChartDurationSeconds(), engineEnd: engineEnd() };
@@ -50,6 +51,12 @@ test('playAudioTail keeps the play time and the engine going until the last soun
 test('the tail keeps its place in the chart at another tempo, and grows with a stretched sample', () => {
   expect(launch({ playAudioTail: true, tempo: 1.5 }).duration).toBe(6);
   expect(launch({ playAudioTail: true, tempo: 1.5, tempoPitchMode: 'keep-pitch' }).duration).toBe(8.5);
+});
+
+test('the tail lasts as long as the sound takes in the NONSTOP stage it belongs to', () => {
+  // FIT plays the stage at half its speed, so the 5 s of BGM from 1 s on take 10 s.
+  const nonstopMixer = { stageOf: () => 0, rate: () => 0.5 };
+  expect(launch({ playAudioTail: true, tempoPitchMode: 'pitch' }, 'bms', { nonstopMixer }).engineEnd).toBe(11);
 });
 
 test('an LRX chart and a PRACTICE range keep their own end', () => {
@@ -99,15 +106,16 @@ describe('disposePlayAudio after the chart ended', () => {
     return { closed: () => close.mock.calls[0]![0], session };
   }
 
-  /** The stage gains of a NONSTOP play, on a context that only makes gains. */
-  function stageGains() {
+  /** The stage gains of a NONSTOP play whose one stage FIT plays at `rate`, on a context that only makes gains. */
+  function stageGains(rate = 1, keepPitch = false) {
     const gain = { gain: { value: 1 }, connect: vi.fn(), disconnect: vi.fn() };
     const mixer = createNonstopStageMixer(
       { currentTime: 0, createGain: () => gain } as unknown as BaseAudioContext,
       {} as AudioNode,
-      { stages: [{ wavKeys: ['01'], placement: { rate: 1 } }] } as unknown as Parameters<
+      { stages: [{ wavKeys: ['01'], placement: { rate } }] } as unknown as Parameters<
         typeof createNonstopStageMixer
       >[2],
+      { keepPitch },
     );
     return { mixer, disconnect: gain.disconnect };
   }
@@ -121,6 +129,14 @@ describe('disposePlayAudio after the chart ended', () => {
     // Stretched to the tempo, the sample's buffer lasts 6 s and plays at rate 1.
     expect(ended({ tempo: 1.5, tempoPitchMode: 'keep-pitch' }, 6).closed().delayMs).toBeGreaterThanOrEqual(6000);
     expect(ended({ tempo: 1.5, tempoPitchMode: 'pitch' }, 9).closed().delayMs).toBeGreaterThanOrEqual(6000);
+  });
+
+  test('keeps the graph for the 12.5 s a 10 s sample takes in a NONSTOP stage FIT slows to 0.8x', () => {
+    const slowed = { nonstopMixer: stageGains(0.8).mixer };
+    expect(ended({ tempoPitchMode: 'pitch' }, 10, slowed).closed().delayMs).toBeGreaterThanOrEqual(12_500);
+    // Stretched to the stage, the sample's buffer lasts 12.5 s and plays at rate 1.
+    const stretched = { nonstopMixer: stageGains(0.8, true).mixer };
+    expect(ended({ tempoPitchMode: 'keep-pitch' }, 12.5, stretched).closed().delayMs).toBeLessThanOrEqual(13_000);
   });
 
   test('keeps a NONSTOP play’s stage gains connected until the graph closes, after its sources', async () => {

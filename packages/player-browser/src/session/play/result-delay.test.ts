@@ -130,6 +130,17 @@ describe('resolveAudioEndSeconds', () => {
     expect(resolveAudioEndSeconds(sounds, 1.5)).toBe(11);
   });
 
+  it('plays a stage’s samples at its rate, and cuts its slices out of the stretched ones', () => {
+    // The tail's stage plays at 0.8x: 4 s of it take 5 s.
+    const stageMixer = { stageOf: (key: string) => (key === '02' ? 1 : undefined), rate: () => 0.8 };
+    expect(resolveAudioEndSeconds({ ...sounds, stageMixer })).toBe(10);
+    // With the pitch kept, a slice of 2 s is 2.5 s of the buffer that was stretched to the stage.
+    const [tail] = sounds.autoSampleTriggers;
+    const bmsonSlicePlayback = new Map([[tail!.event, { offsetSeconds: 0.8, durationSeconds: 2 }]]);
+    const stretched = { ...stageMixer, rate: () => 1, sliceRate: () => 0.8 };
+    expect(resolveAudioEndSeconds({ ...sounds, notes: [], bmsonSlicePlayback, stageMixer: stretched })).toBe(7.5);
+  });
+
   it('is 0 without a decoded sound', () => {
     expect(resolveAudioEndSeconds({ ...sounds, decodedSamples: new Map() })).toBe(0);
   });

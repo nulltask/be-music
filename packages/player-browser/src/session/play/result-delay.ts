@@ -1,6 +1,7 @@
 import { resolveBmsWAVResources, type TimingResolver, type TimedSampleTrigger } from '@be-music/chart-model';
 import { type BeMusicEvent, type BeMusicJSON, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
 import type { TimedPlayableNote } from '@be-music/player-engine/display';
+import type { WebAudioStageMixer } from '../../runtime/nonstop-audio.ts';
 import {
   clampSampleDuration,
   clampSampleOffset,
@@ -46,6 +47,8 @@ export interface PlaySounds {
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
   /** The synthesized sounds of a `.bmd` chart's objects, which come before the slots' decoded samples. */
   synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
+  /** How fast the session plays each stage's samples in a NONSTOP play: FIT slows a stage down or speeds it up. */
+  stageMixer?: Pick<WebAudioStageMixer, 'stageOf' | 'rate' | 'sliceRate'>;
 }
 
 /**
@@ -77,7 +80,7 @@ export function resolveGameplayAudioTailCleanupDelayMs(
 
 function resolveLatestSampleEndSeconds(
   timedEvents: ReadonlyArray<{ event: BeMusicEvent; seconds: number }>,
-  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback' | 'synthesizedSamples'>,
+  context: Omit<PlaySounds, 'notes' | 'autoSampleTriggers'>,
   wavResources: Readonly<Record<string, string>>,
   chartSecondsPerSampleSecond: number,
 ): number {
@@ -92,7 +95,7 @@ function resolveLatestSampleEndSeconds(
 
 function resolveSamplePlaybackDurationSeconds(
   event: BeMusicEvent,
-  context: Pick<PlaySounds, 'chart' | 'decodedSamples' | 'bmsonSlicePlayback' | 'synthesizedSamples'>,
+  context: Omit<PlaySounds, 'notes' | 'autoSampleTriggers'>,
   wavResources: Readonly<Record<string, string>>,
 ): number | undefined {
   const sampleKey = normalizeObjectKey(
@@ -108,14 +111,21 @@ function resolveSamplePlaybackDurationSeconds(
     context.decodedSamples.get(normalizeSamplePath(path));
   if (buffer === undefined) return undefined;
   const slice = context.bmsonSlicePlayback?.get(event);
-  const offsetSeconds = clampSampleOffset(slice?.offsetSeconds, buffer.duration);
-  const durationSeconds = clampSampleDuration(slice?.durationSeconds, buffer.duration, offsetSeconds);
+  const stage = context.stageMixer?.stageOf(sampleKey);
+  const stageRate = stage === undefined ? 1 : context.stageMixer!.rate(stage);
+  const sliceRate = stage === undefined ? 1 : (context.stageMixer!.sliceRate?.(stage) ?? 1);
+  const offsetSeconds = clampSampleOffset((slice?.offsetSeconds ?? 0) / sliceRate, buffer.duration);
+  const durationSeconds = clampSampleDuration(
+    slice?.durationSeconds !== undefined ? slice.durationSeconds / sliceRate : undefined,
+    buffer.duration,
+    offsetSeconds,
+  );
   const sampleSeconds =
     durationSeconds !== undefined
       ? Math.min(durationSeconds + (slice?.releaseSeconds ?? 0), buffer.duration - offsetSeconds)
       : Math.max(0, buffer.duration - offsetSeconds);
-  // An LRX note's own rate plays its window faster or slower.
-  return sampleSeconds / (slice?.rate !== undefined && slice.rate > 0 ? slice.rate : 1);
+  // An LRX note's own rate plays its window faster or slower, and so does its stage's.
+  return sampleSeconds / (stageRate * (slice?.rate !== undefined && slice.rate > 0 ? slice.rate : 1));
 }
 
 function normalizeSamplePath(path: string): string {

@@ -490,6 +490,7 @@ export function disposePlayAudio(ctx: PlayMediaTeardownContext, options: PlayDis
               decodedSamples: ctx.decodedSamples,
               bmsonSlicePlayback: ctx.bmsonSlicePlayback,
               ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+              ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
               currentSeconds: ctx.currentSeconds(),
             },
             playTempo / samplePlaybackRate(ctx),
