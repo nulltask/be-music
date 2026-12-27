@@ -22,6 +22,20 @@ export interface ResolvedInputTokenEvent {
   releaseTokens: string[];
   protocol: 'legacy' | 'kitty' | 'win32';
   kittyProtocolEvent: boolean;
+  /**
+   * The key records of a win32-input-mode event, in order. They say that a key is down, not whether it was down before:
+   * a held key comes as further key-down records whose repeat count is 1, so the token lists alone take its repeats for
+   * presses. Whoever plays the keys has to follow which of them are down.
+   */
+  win32Keys?: readonly Win32KeyRecord[];
+}
+
+/** One key-down or key-up record of win32-input-mode. */
+interface Win32KeyRecord {
+  /** The physical key. A virtual-key code is not enough: left and right Shift share one, as do both Ctrl and both Alt. */
+  keyId: string;
+  keyDown: boolean;
+  tokens: readonly string[];
 }
 
 export interface InputProtocolInspection {
@@ -47,6 +61,8 @@ const KITTY_KEYBOARD_PROTOCOL_DISABLE_SEQUENCE = '\u001b[<u';
 const KITTY_MODIFIER_SHIFT_MASK = 1;
 const KITTY_MODIFIER_ALT_MASK = 2;
 const KITTY_MODIFIER_CTRL_MASK = 4;
+/** Caps Lock (64) and Num Lock (128). The protocol reports them with every key while they are on; they chord nothing. */
+const KITTY_MODIFIER_LOCK_MASK = 64 | 128;
 const KITTY_EVENT_TYPE_REPEAT = 2;
 const KITTY_EVENT_TYPE_RELEASE = 3;
 const KITTY_LEFT_SHIFT_KEY_CODES = new Set([57_441, 441]);
@@ -62,6 +78,7 @@ const WIN32_CONTROL_STATE_LEFT_ALT = 0x0002;
 const WIN32_CONTROL_STATE_RIGHT_CTRL = 0x0004;
 const WIN32_CONTROL_STATE_LEFT_CTRL = 0x0008;
 const WIN32_CONTROL_STATE_SHIFT = 0x0010;
+const WIN32_CONTROL_STATE_ENHANCED_KEY = 0x0100;
 const WIN32_VK_SHIFT = 0x10;
 const WIN32_VK_CONTROL = 0x11;
 const WIN32_VK_MENU = 0x12;
@@ -168,6 +185,7 @@ export function inspectInputTokenEvent(chunk: string, key: readline.Key): Inspec
       releaseTokens: [...selected.releaseTokens],
       protocol: selected.protocol,
       kittyProtocolEvent: selected.protocol === 'kitty',
+      ...(selected.protocol === 'win32' ? { win32Keys: resolveWin32KeyRecords(chunk, key) } : {}),
     },
     protocols: {
       legacy: legacyResolved,
@@ -246,6 +264,14 @@ function resolveWin32InputTokenEvent(chunk: string, key: readline.Key): InputPro
   };
 }
 
+function resolveWin32KeyRecords(chunk: string, key: readline.Key): Win32KeyRecord[] {
+  return parseWin32InputEvents(chunk, key).map((event) => ({
+    keyId: `${event.virtualKeyCode}:${event.scanCode}:${event.controlState & WIN32_CONTROL_STATE_ENHANCED_KEY}`,
+    keyDown: event.keyDown,
+    tokens: [...resolveWin32InputTokens(event)],
+  }));
+}
+
 function resolveLegacyInputTokenEvent(chunk: string, key: readline.Key): InputProtocolInspection {
   return {
     protocol: 'legacy',
@@ -303,6 +329,7 @@ function resolveLegacyInputTokens(chunk: string, key: readline.Key): string[] {
 
 interface Win32InputEvent {
   virtualKeyCode: number;
+  scanCode: number;
   unicodeChar: number;
   keyDown: boolean;
   controlState: number;
@@ -383,12 +410,14 @@ function parseWin32InputEvents(chunk: string, key: readline.Key): Win32InputEven
   const regex = /\u001b\[([0-9]+);([0-9]+);([0-9]+);([01]);([0-9]+);([0-9]+)_/g;
   for (const match of sequence.matchAll(regex)) {
     const virtualKeyCode = parseNumericPart(match[1]);
+    const scanCode = parseNumericPart(match[2]);
     const unicodeChar = parseNumericPart(match[3]);
     const keyDown = match[4] === '1';
     const controlState = parseNumericPart(match[5]);
     const repeatCount = parseNumericPart(match[6]);
     if (
       virtualKeyCode === undefined ||
+      scanCode === undefined ||
       unicodeChar === undefined ||
       controlState === undefined ||
       repeatCount === undefined
@@ -397,6 +426,7 @@ function parseWin32InputEvents(chunk: string, key: readline.Key): Win32InputEven
     }
     events.push({
       virtualKeyCode,
+      scanCode,
       unicodeChar,
       keyDown,
       controlState,
@@ -420,7 +450,7 @@ function resolveKittyInputTokens(event: KittyKeyboardEvent): Set<string> {
     tokens.add(`f${event.keyCode - 57364 + 1}`);
     return tokens;
   }
-  const modifierBits = Math.max(0, event.modifiers - 1);
+  const modifierBits = Math.max(0, event.modifiers - 1) & ~KITTY_MODIFIER_LOCK_MASK;
   const hasShift = (modifierBits & KITTY_MODIFIER_SHIFT_MASK) !== 0;
   const hasAlt = (modifierBits & KITTY_MODIFIER_ALT_MASK) !== 0;
   const hasCtrl = (modifierBits & KITTY_MODIFIER_CTRL_MASK) !== 0;
