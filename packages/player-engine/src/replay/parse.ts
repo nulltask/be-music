@@ -29,6 +29,8 @@ export function parseResults(
 ): Record<string, ReplayRulesetResult> {
   const parsed: Record<string, ReplayRulesetResult> = {};
   for (const [key, raw] of Object.entries(results)) {
+    // Assigning it would set the map's prototype instead of adding the result.
+    if (key === '__proto__') throw new ReplayParseError(`${prefix}: "__proto__" names no ruleset`);
     const record = expectRecord(raw, `${prefix}.${key}`);
     const judge = expectRecord(record.judge, `${prefix}.${key}.judge`);
     const gauge = expectRecord(record.gauge, `${prefix}.${key}.gauge`);

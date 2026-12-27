@@ -17,6 +17,7 @@ import {
   type ReplayCourseStageEntry,
 } from './course.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayRulesetResult } from './format.ts';
+import { ReplayParseError } from './parse.ts';
 import { rulesetChartFactsFromReplay } from './rulesets.ts';
 import { simulateReplay } from './simulate.ts';
 
@@ -364,6 +365,11 @@ describe('course replays', () => {
     log.results!.native!.fullCombo = false;
 
     expect(parseCourseReplay(serializeCourseReplay(log))).toEqual(log);
+
+    // A result under a name no map can hold is refused as any other malformed field is.
+    const named = JSON.parse(serializeCourseReplay(log));
+    named.results = JSON.parse(`{"__proto__":${JSON.stringify(named.results.native)}}`);
+    expect(() => parseCourseReplay(named)).toThrow(ReplayParseError);
   });
 
   test('a failed course stops at the failed stage and counts the unreached stage as misses', async () => {
