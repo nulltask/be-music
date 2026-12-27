@@ -325,9 +325,13 @@ describe('resolveBeatorajaSelectNumber', () => {
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.TIME_YEAR, input(undefined, { wallClock }))).toBe(2026);
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.TOTALNOTES, input(FOLDER_BAR))).toBeUndefined();
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.PLAYLEVEL, input(COURSE_BAR))).toBeUndefined();
-    // A chart without facts or a readable level hides those numbers.
+    // A chart without a readable level is level 0, and one without facts hides the numbers it cannot say.
     const bare = input({ kind: 'chart', chart: { ...SONG, playLevel: 'x', bpm: undefined } }, { chart: undefined });
-    expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.PLAYLEVEL, bare)).toBeUndefined();
+    for (const id of [BEATORAJA_NUM.PLAYLEVEL, 45, 46, 47, 48, 49]) {
+      expect(resolveBeatorajaSelectNumber(id, bare)).toBe(0);
+      expect(resolveBeatorajaSelectNumber(id, input(FOLDER_BAR))).toBeUndefined();
+      expect(resolveBeatorajaSelectNumber(id, input(COURSE_BAR))).toBeUndefined();
+    }
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.MAINBPM, bare)).toBeUndefined();
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.BMS_TOTAL, bare)).toBeUndefined();
     expect(resolveBeatorajaSelectNumber(BEATORAJA_NUM.SONGLENGTH_MINUTE, bare)).toBeUndefined();

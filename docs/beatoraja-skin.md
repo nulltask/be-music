@@ -265,8 +265,8 @@ The screens share their tables, as beatoraja's `IntegerPropertyFactory` answers 
   135 / 136, 151, 153, 157 / 158, 271) and the points to the next rank (154), with the ops 320-327, 335 / 1335 and
   352-354 and the bar types 110-115. During a play the record and the target count by their share of the notes judged so
   far, and the target by its ghost when it has one.
-- The chart's numbers (its BPMs, `#PLAYLEVEL`, note kinds, densities and length), the play options (10, 12, 310-313), the
-  clock, the frame rate and the volumes.
+- The chart's numbers (its BPMs, `#PLAYLEVEL`, `#TOTAL`, note kinds, densities and length), the play options (10, 12, 310-313), the
+  clock, the frame rate and the volumes. A chart without a readable `#PLAYLEVEL` is level 0 on every screen.
 
 An id a screen has no value for hides its number, as `Integer.MIN_VALUE` does in beatoraja, instead of reading 0:
 
