@@ -191,6 +191,8 @@ The references differ. LR2 moves the chart by one measure ([L26400-L26407](https
 
 The choice changes neither the notes nor how they are judged, so it is no assist, and plays under both choices share the chart's records and ranking. What describes the chart is read without the blank measure: HS-FIX MAX and MIN, the BPM range and the chart and play fingerprints. A PRACTICE range moves with the chart. A NONSTOP course applies the choice to its first stage only ([NONSTOP courses](./course.md#nonstop-courses)). The chart preview and `@be-music/chart-audio-renderer` keep the chart as written.
 
+Four chart modifiers see the blank measure, as they do in their sources, which move the chart first. [ADD RANDOM and ADD ALL](#mine-remove-and-add) also fill the row at its start, before the first note. [SOFTLANDING](#softlanding) draws a speed for it too. LR2's [ADD MINES](#lr2-mania-chart-options) puts a mine between a note and the long note after it at half the long note's time from the start of the play, so that mine lands elsewhere. nanasigroove's ADDMINE counts from the chart's own start and adds the same mines under both choices.
+
 A replay records the length of the blank measure as `chart.openingMeasureUs`, absent when the chart played as written ([Replay specification](./replay.md#blank-opening-measure)). A replay and a retry play as recorded whatever the option says now, and re-judging under another ruleset keeps the recorded times. The terminal player takes `--opening-measure lr2` or `--opening-measure off`. The selector is locked during play.
 
 ## Mine REMOVE and ADD

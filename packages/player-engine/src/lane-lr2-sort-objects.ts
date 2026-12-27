@@ -16,16 +16,21 @@ const NON_LANE_OPS = new Map([
 /**
  * The non-lane objects LR2 sorts with a chart's notes before its double-play and scratch-inclusive lane options draw:
  * the measure records (bar lines) and the chart's non-lane objects. Outside a course, a BMS chart without a BGA channel
- * (`04` / `07`) also gets an implicit BGA object at time 0.
+ * (`04` / `07`) also gets an implicit BGA object at its start.
+ *
+ * The blank measure in front of a moved chart (`applyOpeningMeasure`) holds none of them: LR2 adds both kinds before it
+ * moves every object one measure later. So a seed draws the same lanes whether or not the chart moved.
  */
 export function collectLR2SortObjects(chart: ResolvedChart, course = false): LR2SortObject[] {
   const { beatResolver, timing } = chart;
   const objects: LR2SortObject[] = [];
   if (chart.sourceFormat === 'bms') {
+    const firstMeasure = chart.source.bms.openingMeasure === true ? 1 : 0;
+    const start = beatResolver.measureToBeat(firstMeasure);
     if (!course && !chart.sortedEvents.some(({ channel }) => channel === '04' || channel === '07'))
-      objects.push({ order: 0, timeMs: 0, op: 4 });
+      objects.push({ order: start, timeMs: timing.beatToSeconds(start) * 1000, op: 4 });
     // LR2's BMS loader creates 1,000 measure records per stage before it sorts.
-    for (let measure = 0; measure < 1000; measure++) {
+    for (let measure = firstMeasure; measure < firstMeasure + 1000; measure++) {
       const beat = beatResolver.measureToBeat(measure);
       objects.push({ order: beat, timeMs: timing.beatToSeconds(beat) * 1000, op: 2 });
     }
