@@ -1,4 +1,3 @@
-import { unzipSync } from 'fflate';
 import { countScoredNotes } from '@be-music/chart-model';
 import {
   decodeUTF8Text,
@@ -13,11 +12,11 @@ import { compactChartPreservation } from '../collection/chart-preservation.ts';
 import { md5HexOfBytes } from '../collection/md5.ts';
 import { deferChartFields, type DeferredChartFields } from '../collection/compact-chart.ts';
 import { normalizePath } from '@be-music/shared-utils/core';
+import { unzipEntries } from '@be-music/shared-utils/zip';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
 import { meterLoudnessPart, type LoudnessMeterInput } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
 import { decodeVorbisTask, type DecodeVorbisTaskInput } from '../runtime/vorbis-decode.ts';
-import { createZipEntryNameReader } from './zip-entry-names.ts';
 
 export interface ParseChartTaskInput {
   path: string;
@@ -86,28 +85,17 @@ export interface ZipTaskInput {
   limitMessage: string;
   skin?: boolean;
 }
-/**
- * The files of a ZIP by path. A path without the UTF-8 flag is read as UTF-8 or Shift_JIS (`createZipEntryNameReader`),
- * so a Japanese pack's files keep the names its charts use.
- */
+/** The files of a ZIP by path, named as the archive's maker wrote them (`unzipEntries`). */
 export function unzipTask(input: ZipTaskInput): Record<string, Uint8Array> {
   let total = 0;
-  const readName = createZipEntryNameReader(input.bytes);
-  /** The names that read differently from `fflate`'s, by its name. */
-  const renamed = new Map<string, string>();
-  const entries = unzipSync(input.bytes, {
-    filter: (entry) => {
-      const name = readName(entry.name);
-      const path = input.skin ? name.replace(/\\/g, '/').replace(/^\.?\//, '') : normalizePath(name);
-      if (!path || name.endsWith('/') || (input.skin && path.startsWith('__MACOSX/'))) return false;
-      total += entry.originalSize;
-      if (total > input.limit) throw new Error(input.limitMessage);
-      if (name !== entry.name) renamed.set(entry.name, name);
-      return true;
-    },
+  const entries = unzipEntries(input.bytes, ({ name, originalSize }) => {
+    const path = input.skin ? name.replace(/\\/g, '/').replace(/^\.?\//, '') : normalizePath(name);
+    if (!path || name.endsWith('/') || (input.skin && path.startsWith('__MACOSX/'))) return false;
+    total += originalSize;
+    if (total > input.limit) throw new Error(input.limitMessage);
+    return true;
   });
-  if (renamed.size === 0) return entries;
-  return Object.fromEntries(Object.entries(entries).map(([name, bytes]) => [renamed.get(name) ?? name, bytes]));
+  return Object.fromEntries(entries.map(({ name, bytes }) => [name, bytes]));
 }
 export interface StretchTaskInput {
   channels: Float32Array[];

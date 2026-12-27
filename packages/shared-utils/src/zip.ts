@@ -1,6 +1,7 @@
-// The names of a ZIP's entries, for archives made before UTF-8 names. `fflate` reads a name without the UTF-8 flag as
-// Latin-1 and reports neither its bytes nor the flag, so both are recovered here: the bytes from the Latin-1 text, the
-// flag from the central directory.
+import { unzipSync } from 'fflate';
+
+// `fflate` reads a name without the UTF-8 flag as Latin-1 and reports neither its bytes nor the flag, so both are
+// recovered here: the bytes from the Latin-1 text, the flag from the central directory.
 
 const END_OF_CENTRAL_DIRECTORY = 0x06054b50;
 const ZIP64_END_LOCATOR = 0x07064b50;
@@ -10,12 +11,39 @@ const END_RECORD_SIZE = 22;
 /** Bit 11 of an entry's flags: its name is UTF-8. */
 const UTF8_NAME_FLAG = 0x0800;
 
+export interface ZIPEntry {
+  /** The path as the archive's maker wrote it, whatever encoding the archive holds it in. */
+  name: string;
+  /** The name `unzipSync` gives the entry, for matching it with other readings of the same archive. */
+  rawName: string;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
 /**
- * Reads the names `unzipSync` gives the entries of `archive`, asked for in the directory's order (as its `filter` is
- * called). An ASCII name and a name flagged as UTF-8 stay as they are; any other is UTF-8 when its bytes are, else
- * Shift_JIS, which Japanese archivers write without a flag. A name that is neither keeps the text `fflate` gave it.
+ * Unpacks the entries of a ZIP that `accept` keeps. Every reader of a ZIP someone else made goes through this function,
+ * so a Japanese pack's files keep the names its charts use in all of them: an ASCII name and a name flagged as UTF-8
+ * stay as they are; any other is UTF-8 when its bytes are, else Shift_JIS, which Japanese archivers write without a
+ * flag. A name that is neither keeps the Latin-1 reading.
  */
-export function createZipEntryNameReader(archive: Uint8Array): (name: string) => string {
+export function unzipEntries(
+  archive: Uint8Array,
+  accept: (entry: { name: string; originalSize: number }) => boolean,
+): ZIPEntry[] {
+  const readName = createEntryNameReader(archive);
+  const names = new Map<string, string>();
+  const entries = unzipSync(archive, {
+    filter: (entry) => {
+      const name = readName(entry.name);
+      if (!accept({ name, originalSize: entry.originalSize })) return false;
+      names.set(entry.name, name);
+      return true;
+    },
+  });
+  return Object.entries(entries).map(([rawName, bytes]) => ({ name: names.get(rawName) ?? rawName, rawName, bytes }));
+}
+
+/** Reads the names `unzipSync` gives the entries of `archive`, asked for in the directory's order (as its `filter` is). */
+function createEntryNameReader(archive: Uint8Array): (name: string) => string {
   let index = -1;
   let flagged: readonly boolean[] | undefined;
   return (name) => {

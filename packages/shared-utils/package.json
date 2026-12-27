@@ -69,6 +69,11 @@
       "source": "./src/png.ts",
       "types": "./dist/png.d.ts",
       "default": "./dist/png.js"
+    },
+    "./zip": {
+      "source": "./src/zip.ts",
+      "types": "./dist/zip.d.ts",
+      "default": "./dist/zip.js"
     }
   },
   "scripts": {

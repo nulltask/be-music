@@ -19,6 +19,7 @@ export default defineConfig({
       pcm: 'src/pcm.ts',
       png: 'src/png.ts',
       workerize: 'src/workerize.ts',
+      zip: 'src/zip.ts',
     },
   }),
 });
