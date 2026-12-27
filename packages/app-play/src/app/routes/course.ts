@@ -331,6 +331,7 @@ export class CourseRoute {
       {
         start: () => this.playNextCourseStage(),
         course: resolveCourseView(course, 0),
+        definition: course.definition,
         cancel: () => this.courses.cancelRun(active),
         ...(rememberDraw !== undefined
           ? {
@@ -501,6 +502,7 @@ export class CourseRoute {
       {
         start: () => this.playNextCourseStage(),
         course: resolveCourseView(course, 0),
+        definition: course.definition,
         replay: true,
         cancel: () => this.courses.cancelRun(active),
       },

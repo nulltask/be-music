@@ -11,6 +11,7 @@ import {
   type LibraryCourse,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import { resolveLR2GradeCoursePlaySettings } from '@be-music/player-engine/course';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { CourseStagePlay } from '../course-flow.ts';
 import { pickActiveFamilyForScene, type FamilyDispatchState } from '../family-dispatch.ts';
@@ -139,8 +140,12 @@ export class FamilyKits {
     // Picking `'default'` from the Options dialog strips the LR2 skin even when one is loaded for this chart.
     const gameplayFamily = pickActiveFamilyForScene(this.familyDispatchState(), 'gameplay', chartEntry);
     // A battle mode plays on the converted chart's skin (LR2's BATTLE play skin for two players); a replay on its own.
+    const definition = overrides.nonstop?.course.definition ?? overrides.courseStage?.definition;
+    const picked = { battleMode: this.guiState.battleMode };
     const battle = {
-      battleMode: overrides.replay ? (overrides.replay.play.battleMode ?? 'OFF') : this.guiState.battleMode,
+      battleMode: overrides.replay
+        ? (overrides.replay.play.battleMode ?? 'OFF')
+        : (definition === undefined ? picked : resolveLR2GradeCoursePlaySettings(definition, picked)).battleMode,
       judgeRuleset: overrides.replay?.play.judgeRuleset ?? this.guiState.judgeRuleset,
       course: overrides.courseStage !== undefined || overrides.nonstop !== undefined,
     };
