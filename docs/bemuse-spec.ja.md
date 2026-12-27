@@ -2,7 +2,7 @@
 
 # Bemuse 実装仕様
 
-この文書は、`packages/chart-parser` / `packages/chart-writer` / `packages/player-engine` が Bemuse 形式（Music Server + assets package）をどう扱うかを定義します。
+この文書は、Be-Music が Bemuse 形式（Music Server + assets package）をどう読み（`packages/app-play`）、どう書き出すか（`packages/chart-writer`、`packages/app-registry`）を定義します。
 
 ## 一次参照
 
@@ -38,7 +38,7 @@ Options → Library & records → Bemuse music servers でサーバー URL を�
   - index は Cache Storage（`be-music-remote-v1`、`services/remote-cache.ts`）に保存し、1 日のあいだ使う（`BEMUSE_INDEX_MAX_AGE_MS`）。フォルダの再読み込み（F8 / F2、または Options → Library & records → Reload folders）では期限を待たずに取り直す。期限が来た index は再検証（`cache: 'no-cache'`）として取りに行くので、検証子を返すサーバーは変わっていなければ 304 で答える。サーバーに届かないときは前回保存した index で一覧に出す。
   - 曲の `assets/metadata.json`、譜面ファイル、既定のプレビューの有無は、曲のバージョン（index がその曲について書いている内容のハッシュ）と一緒に保存する。取り直すのは index の曲の記述が変わったときだけである（既定のプレビューがなかった場合は 1 週間後に確かめ直す）。index の記述が同じまま曲を詰め直すと、保存した資産インデックスがサーバーにもうないチャンクを指す。その場合、最初に読めなかったパッケージ内のファイルで資産インデックスを 1 回だけ取り直し、新しいほうから読む。
   - 譜面の `charts[].md5` は曲のバージョンに含まれるので、index の譜面の記述が変われば取り直す。譜面のバイト列は MD5 と照合しない。ファイルと違う MD5 を載せているサーバーがあり、照合するとその譜面を毎回取りに行ってしまうからである。以前のビルドは MD5 をキーに `be-music-bemuse-charts` に譜面を保存していたが、今はこのキャッシュを削除する。
-  - このため、1 日以内にプレイヤーを開き直したときは、曲を遊ぶまでサーバーに 1 件もリクエストを送らない。
+  - このため、1 日以内にプレイヤーを開き直したときは、曲を試聴するか遊ぶまでサーバーに 1 件もリクエストを送らない。
 - パッケージ内の音声ファイルは、プレイが開いたときに `*.bemuse` チャンクから切り出す。最近のチャンクの payload はメモリに保持する（32 チャンク）が、切り出したファイルのバイト列は保持しない。チャンクは Cache Storage（`be-music-bemuse-chunks`、`services/bemuse-chunk-store.ts`）にも URL をキーに保存する。チャンクの名前は payload のハッシュを含むので、保存したチャンクを取り直すことはない。保存するのは `refs[].hash` があり、payload の MD5 が一致したチャンクだけである。保存するチャンクは合計 1 GiB まで（`BEMUSE_CHUNK_BUDGET_BYTES`）で、超えた分は最後に使ったのが古いものから消す。サイズと使った時刻は `localStorage`（`be-music.bemuse-chunk-cache`）の一覧で管理する。
 - パッケージ外のファイルは Bemuse に従う。パッケージのある曲は `fallbackPattern`（`/\.(?:png|jpg|webm|mp4|m4v)/`）に一致する名前だけをパッケージの横から読み、`bemusepack_url: null` の曲はすべてのファイルを読む。音声は `SamplesLoader` が試す名前（`.ogg`、`.m4a`、`.flac`、`.mp3`、元の名前）で読む。サーバーはファイル一覧を出せないので、譜面が名指すファイルは譜面テキストから読む（`scanChartFileReferences`）。
 - ブラウザが遮ったリクエスト（CORS ヘッダなし）はプレイヤーのプロキシ（`/__url-load-proxy`）経由で送り直し、プロキシがサーバーに届いたら以後そのオリジンへのリクエストは直接プロキシに送る（`services/bemuse-fetch.ts`）。そのオリジンは `localStorage`（`be-music.bemuse-proxied-origins`、最新 64 件）に保存し、nekokan のサーバーのオリジン（`KNOWN_PROXIED_BEMUSE_ORIGINS`）は初回からプロキシに送る。これにより、ブラウザが CORS エラーを記録するのは訪問のたびではなく、1 つのオリジンにつき多くて 1 回になる。
@@ -161,7 +161,7 @@ index が譜面以外に持つ曲の情報は、解析後の譜面に載せる�
 - [x] 入力として `index.json` / `bemuse-song.json` を受理（Web プレイヤー）
 - [x] keysound は `assets/metadata.json` + `*.bemuse` から解決（Web プレイヤー）
 - [x] package 未収録の画像/動画は base resources へ fallback（Web プレイヤー）
-- [x] `refs[].hash` をキーにキャッシュ戦略を適用（Web プレイヤー）
+- [x] payload の MD5 が `refs[].hash` と一致したチャンクだけを、URL をキーに保存（Web プレイヤー）
 - [x] 画像/動画 fallback の対象拡張子を `png|jpg|webm|mp4|m4v` に固定（Web プレイヤー）
 - [x] `preview_url` 未指定時の既定値 `_bemuse_preview.mp3` を解決（Web プレイヤー）
 - [x] `video_url` が `video_file` を上書きする規則を適用（Web プレイヤー）
@@ -169,6 +169,5 @@ index が譜面以外に持つ曲の情報は、解析後の譜面に載せる�
 
 ## MVP 受け入れ基準
 
-- ローカルの 1 曲フォルダ（`bemuse-song.json` + `assets/*` + `.bms/.bmson`）を `parse` で読み込める
-- keysound を bemuse package から取り出して `player --auto` / `audio-render` で再生できる
+- Web プレイヤーが Music Server か 1 曲のサーバーを一覧に出し、パッケージ内の keysound を再生できる。CLI は Bemuse を読まない
 - 破損チャンク（magic 不正、範囲不正）で説明可能なエラーを返す

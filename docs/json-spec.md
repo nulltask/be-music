@@ -320,7 +320,7 @@ A full example:
 - `argb`: map of `#ARGBxx`
 - `player`: value of `#PLAYER`
 - `pathWAV`: value of `#PATH_WAV`
-- `base`: `62` when the chart declares `#BASE 62`; omitted otherwise, which means `36`.
+- `base`: `62` when the chart declares `#BASE 62`, is a `.bmd` chart, or is a bmson or LRX chart that needs more than 1,295 keys in one table; omitted otherwise, which means `36`.
 - `baseBPM`: value of `#BASEBPM`
 - `stp`: `#STP` value array
 - `option`: legacy last unconditional `#OPTION` payload; after branch resolution, the last active declaration
@@ -372,9 +372,10 @@ This keeps `0a` and `0A` distinct for base-62 charts while preserving base-36 be
 `bmson` is an extension area that holds additional bmson-specific information.
 
 - `version`: bmson version string
-- `info`: In addition to `resolution`, retains `subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN), and image/preview fields.
+- `info`: In addition to `resolution`, retains `subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN), and image/preview fields.
 - `barlinesSuppressed`: `true` only when the bmson source authored an explicit `lines: []`; missing `lines` remains distinct and means the default 4/4 barline model.
-- `bga`: Keep `header`, `events`, `layerEvents`, `poorEvents`
+- `bga`: Keep `header`, `sequences`, `events`, `layerEvents`, `poorEvents`
+- `conditional`: KaleidBeat's `conditional_blocks`: the blocks, the objects of the branches other than `default`, and the WAV keys only branches use
 
 `preservation` is an auxiliary layer that maintains source-level information for round-trips.
 
@@ -403,16 +404,19 @@ interface BeMusicEvent {
     l?: number;
     c?: boolean;
     t?: number;
+    up?: boolean;
     damage?: number;
+    recovery?: number;
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
+    conditional?: { block: number; branch: number };
   };
 }
 ```
 
 `bmson.damage` is used for mines from the beatoraja bmson extension `mine_channels`.
 It stores the authored gauge damage as a non-negative number and is absent on every other event, including the invisible objects read from `key_channels` (beatoraja's hidden notes).
-`bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
+`bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
 `bmson.freeZoneSound: true` marks the BGM object a KaleidBeat `free_zone_channels` entry's `name` plays at the start of each of its zones. The bmson writer leaves it out while the document keeps its `free_zone_channels`.
 
 Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. `bmson.info.totalUnit` retains the last stage's TOTAL unit (`absolute` or `percent`). These are Be-Music IR fields, not external bmson keys.
@@ -435,7 +439,7 @@ Event comparison order:
 1. `measure`
 2. `position` (exact comparison of fractions)
 3. `channel`
-4. `value`
+4. for `03`, `08`, `09`, `SC` and `SP`, `bmsLineOrder` (the later line comes last); for other channels, `value`
 
 Fraction comparisons do not use floating point numbers and are determined by cross products.
 
@@ -448,6 +452,8 @@ flowchart LR
   subgraph in["Read"]
     bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
     bmsonIn[".bmson"]
+    lrxIn[".lrs"]
+    n2sIn[".n2s"]
     jsonIn[".json"]
   end
   ir["BeMusicJSON<br/>(@be-music/chart-source)"]
@@ -458,6 +464,8 @@ flowchart LR
   end
   bmsIn -->|parseBMS| ir
   bmsonIn -->|parseBmson| ir
+  lrxIn -->|parseLRXBytes| ir
+  n2sIn -->|parseN2SBytes| ir
   jsonIn -->|"parseChart(…, 'json')"| ir
   ir -->|stringifyBMS| bmsOut
   ir -->|stringifyBmson| bmsonOut
@@ -465,7 +473,7 @@ flowchart LR
 ```
 
 - `chart-writer` uses `position` denominator information to determine intra-bar resolution
-- `parseJson` requires `position` tuple and treats missing events as errors
+- `parseChart(…, 'json')` requires a `position` tuple on every event and throws without one; a document without `events` is an empty chart
 - Score semantics helpers such as beat conversion and event order are provided by `@be-music/chart-model`
 
 ## LRX values
