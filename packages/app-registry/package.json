@@ -30,7 +30,7 @@
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "hono": "^5.0.0",
     "lit": "^3.3.3",
     "lucide-static": "1.61.0",
