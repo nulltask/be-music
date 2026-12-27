@@ -26,8 +26,6 @@ import {
   resolvePoorBGAMode,
   buildBGAOpacityTimelines,
   buildKeyBoundBGATimeline,
-  createBeatResolver,
-  createTimingResolver,
   resolveChart,
   resolveChartReferenceBPM,
   type RandomDraws,
@@ -40,17 +38,12 @@ import {
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   applyChartPlayOptions,
-  applyOpeningMeasure,
-  movePracticeRange,
   preparePlaybackChart,
-  resolveChartBPMs,
   resolveChartNotesPlayVariant,
+  resolveOpeningMeasureSeconds,
   resolvePlayChart,
   type ChartPlaySelection,
-  type OpeningMeasure,
-  type PlayerOptions,
   type PreparedPlaybackChartData,
-  type ResolvedPlayChart,
 } from '@be-music/player-engine';
 import {
   hasNativeLongNotes,
@@ -206,8 +199,6 @@ export interface PlayChartContext {
   randomDraws: RandomDraws | undefined;
   /** The chart with every KaleidBeat `#CONDITIONAL` branch, when it has blocks the play takes (`resolvePlayChart`). */
   conditionalChart?: BeMusicJSON | undefined;
-  /** `options.practiceRange` as the play's chart has it: past the blank measure the play opens with, if any. */
-  practiceRange?: PlayerOptions['practice'];
   randomSeeds?: { p1?: string; p2?: string };
   /**
    * The chart's own gameplay options (#844, #932): the program the play runs and records (a replay's recorded one, else
@@ -223,6 +214,11 @@ export interface PlayChartContext {
         diagnostics: readonly ChartOptionDiagnostic[];
       }
     | undefined;
+  /**
+   * The chart second the play starts at: 0, or below 0 for a play that starts one measure before a chart whose first
+   * note stands at its very start.
+   */
+  chartStartSeconds: number;
   beatAtSeconds: ((seconds: number) => number) | undefined;
   scrollMapper: ScrollDistanceMapperLike | undefined;
   laneTimelineBeats: Float64Array;
@@ -291,30 +287,17 @@ interface ChartPlayEffect {
 }
 
 /**
- * Whether the play moves a chart whose first note stands at its very start one measure later: as the player picked, or as
- * the replay (or the retried play) recorded it. A NONSTOP course moved its first stage before the stages were stitched.
+ * How long before its chart the play starts, in chart seconds: as the player's option has it, or as the replay (or the
+ * retried play) recorded it. 0 when the play starts with its chart.
  */
-function resolvePlayedOpeningMeasure(
-  options: Pick<PlayChartContext['options'], 'openingMeasure' | 'nonstop'>,
+function resolvePlayedOpeningSeconds(
+  options: Pick<PlayChartContext['options'], 'openingMeasure'>,
   arrangement: RecordedArrangement | undefined,
-): OpeningMeasure {
-  if (options.nonstop !== undefined) return 'OFF';
-  if (arrangement !== undefined) return arrangement.chart.openingMeasureUs !== undefined ? 'lr2' : 'OFF';
-  return options.openingMeasure ?? 'lr2';
-}
-
-/** The PRACTICE range, picked on the chart as `written`, on the chart as `played`. */
-function resolvePlayedPracticeRange(
-  range: PlayerOptions['practice'],
-  written: BeMusicJSON,
-  played: BeMusicJSON,
-): PlayerOptions['practice'] {
-  if (range === undefined || written === played) return range;
-  const barsOf = (chart: BeMusicJSON) => ({
-    beatResolver: createBeatResolver(chart),
-    timing: createTimingResolver(chart),
-  });
-  return movePracticeRange(range, barsOf(written), barsOf(played));
+  chart: BeMusicJSON,
+  chartPath: string | undefined,
+): number {
+  if (arrangement !== undefined) return (arrangement.play.openingMeasureUs ?? 0) / 1_000_000;
+  return resolveOpeningMeasureSeconds(chart, options.openingMeasure ?? 'lr2', { chartPath }) ?? 0;
 }
 
 export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): void {
@@ -338,19 +321,12 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     conditionalBranches,
   });
   // A chart's conditional LONGMODE must be known before filling the user's default.
-  const written: ResolvedPlayChart = {
-    chart: resolvePlayerLongNoteChart(ctx, branchResolved, arrangement?.chart.lnMode),
-    randomDraws,
-    // The other branches' notes are resolved on this chart, so it takes the same mode.
-    ...(branchChart !== undefined
-      ? { conditionalChart: resolvePlayerLongNoteChart(ctx, branchChart, arrangement?.chart.lnMode) }
-      : {}),
-  };
-  const moved = applyOpeningMeasure(written, resolvePlayedOpeningMeasure(ctx.options, arrangement), {
-    chartPath: chartEntry.chartPath,
-  });
-  const { chart: resolved, conditionalChart } = moved;
-  ctx.practiceRange = resolvePlayedPracticeRange(ctx.options.practiceRange, written.chart, resolved);
+  const resolved = resolvePlayerLongNoteChart(ctx, branchResolved, arrangement?.chart.lnMode);
+  // The other branches' notes are resolved on this chart, so it takes the same mode.
+  const conditionalChart =
+    branchChart !== undefined ? resolvePlayerLongNoteChart(ctx, branchChart, arrangement?.chart.lnMode) : undefined;
+  const openingSeconds = resolvePlayedOpeningSeconds(ctx.options, arrangement, resolved, chartEntry.chartPath);
+  ctx.chartStartSeconds = openingSeconds > 0 ? -openingSeconds : 0;
   ctx.resolvedChart = resolved;
   ctx.randomDraws = randomDraws;
   ctx.conditionalChart = conditionalChart;
@@ -457,7 +433,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     resolvedPlay,
     resolved.metadata.bpm > 0 ? resolved.metadata.bpm : ctx.chart?.bpm,
   );
-  ctx.playState = createChartPlayState(ctx, resolvedPlay, resolveChartReferenceBPM(resolved, ctx.chart?.bpm));
+  ctx.playState = createChartPlayState(ctx, resolvedPlay.timing, resolveChartReferenceBPM(resolved, ctx.chart?.bpm));
   // A two-player play's 2P player starts from the same clean slate; the engine's frames fill its gauge in.
   ctx.secondPlayer =
     prepared.battleMode === 'TWO-PLAYER' || prepared.battleMode === 'COUPLE'
@@ -486,7 +462,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
       ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, active.timing);
       adoptPlayLength(ctx);
       ctx.timingResolver = active.timing;
-      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing);
+      ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(active.timing, ctx.chartStartSeconds);
       ctx.bpmGuideEvents = collectBPMGuideEvents(active.timing, active.scroll, active.speed);
       ctx.scrollMapper = resolveScrollMapper(ctx.options, active);
       ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(active);
@@ -646,7 +622,7 @@ function resolveRecordedSeeds(arrangement: RecordedArrangement): { p1?: string; 
  * the player's. A recorded play rebuilds its generated objects from the placements it recorded.
  */
 function resolvePlaybackPreparation(
-  ctx: Pick<PlayChartContext, 'options' | 'chart' | 'practiceRange'>,
+  ctx: Pick<PlayChartContext, 'options' | 'chart' | 'chartStartSeconds'>,
   arrangement: RecordedArrangement | undefined,
   lanes: ChartPlaySelection,
   chartPlayProgram: ChartPlayOptionProgram | undefined,
@@ -674,6 +650,7 @@ function resolvePlaybackPreparation(
       : {}),
     judgeRuleset: play?.judgeRuleset ?? options.judgeRuleset,
     course: options.course,
+    openingMeasureSeconds: -ctx.chartStartSeconds,
     mineModifier: play?.mineModifier ?? lanes.mineModifier,
     scrollModifier: play?.scrollModifier ?? options.scrollModifier,
     scrollSection: play?.scrollSection ?? options.scrollSection,
@@ -688,7 +665,7 @@ function resolvePlaybackPreparation(
       battleMode: options.battleMode,
       dBattleScratch: options.dBattleScratch || lanes.lr2RandomScratch1P || lanes.lr2RandomScratch2P,
       // A PRACTICE play loops its range (`play-engine.ts`), which a seamless loop's drawn notes need to know.
-      practice: ctx.practiceRange === undefined ? undefined : { ...ctx.practiceRange, loop: true },
+      practice: options.practiceRange === undefined ? undefined : { ...options.practiceRange, loop: true },
       autoScratch1P: options.autoScratch1P,
       autoScratch2P: options.autoScratch2P,
       lr2ExtraMode: options.lr2ExtraMode,
@@ -818,7 +795,7 @@ function adoptChartTimelines(
   ctx.timingResolver = resolver;
   ctx.bpmGuideEvents = collectBPMGuideEvents(resolver, resolvedPlay.scroll, resolvedPlay.speed);
   // A STOP-aware seconds→beat resolver for `currentBeat`.
-  ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolver);
+  ctx.beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolver, ctx.chartStartSeconds);
   ctx.scrollMapper = resolveScrollMapper(ctx.options, resolvedPlay);
   ctx.laneTimelineBeats = collectResolvedLaneTimelineBeats(resolvedPlay);
   ctx.autoSampleTriggers = collectAutoSampleTriggers(resolvedPlay, branches, resolver);
@@ -861,7 +838,8 @@ function resolveScrollMapper(
     !options.floatingHiSpeed &&
     !options.classicHiSpeed &&
     !((options.normalHiSpeedLevel ?? 0) > 0);
-  if (lr2Constant) return createLR2ConstantScrollMapper(resolvedPlay.timing.tempoPoints);
+  if (lr2Constant)
+    return createLR2ConstantScrollMapper(resolvedPlay.timing.tempoPoints, resolvedPlay.timing.openingBPM);
   return changesScrollRate(resolvedPlay.scroll, speedTimeline)
     ? createScrollDistanceMapper(resolvedPlay.scroll, speedTimeline, { invalidDistance: 0 })
     : undefined;
@@ -931,10 +909,9 @@ function adoptChartBGA(ctx: PlayChartContext, resolved: BeMusicJSON, resolvedPla
  */
 function createChartPlayState(
   ctx: PlayChartContext,
-  resolvedPlay: ResolvedChart,
+  resolver: TimingResolver,
   referenceBPM: number | undefined,
 ): PlayState {
-  const resolver = resolvedPlay.timing;
   const hsFix =
     ctx.options.floatingHiSpeed || ctx.options.classicHiSpeed || (ctx.options.normalHiSpeedLevel ?? 0) > 0
       ? 'OFF'
@@ -955,7 +932,7 @@ function createChartPlayState(
     multiplier: resolveHSFixMultiplier(hsFix, {
       ...(referenceBPM !== undefined ? { referenceBPM } : {}),
       startBPM: ctx.resolvedChart?.metadata.bpm || ctx.chart?.bpm || resolver.tempoPoints[0]?.bpm,
-      bpms: resolveChartBPMs(resolvedPlay),
+      bpms: resolver.tempoPoints.map((point) => point.bpm),
       ...(mainBPM !== undefined ? { mainBPM } : {}),
     }),
     locked: ctx.options.hiSpeedLocked === true,

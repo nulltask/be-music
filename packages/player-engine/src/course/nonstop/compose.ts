@@ -814,7 +814,6 @@ function writeStitchedMetadata(state: StitchState): {
   const { stages, options, chart, perStageRules, asBmson, assetPath, totalStage } = state;
   const first = stages[0]!.chart.metadata;
   chart.metadata.bpm = STITCHED_BPM;
-  if (stages[0]!.chart.bms.openingMeasure === true) chart.bms.openingMeasure = true;
   if (options.title !== undefined) chart.metadata.title = options.title;
   if (first.rank !== undefined) chart.metadata.rank = first.rank;
   const backBMPs = stages.map((stage, index) => {

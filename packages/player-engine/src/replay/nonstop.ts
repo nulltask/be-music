@@ -179,14 +179,12 @@ export function splitNonstopReplay(
         noteCount: notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
         notes,
         ...(replay.chart.total !== undefined ? { total: replay.chart.total } : {}),
-        // The blank measure stands in front of the first stage, whose chart was moved before the stages were stitched.
-        ...(index === 0 && replay.chart.openingMeasureUs !== undefined
-          ? { openingMeasureUs: replay.chart.openingMeasureUs }
-          : {}),
       },
       inputs,
       play: { ...replay.play, course },
     };
+    // Only the first stage's own chart started the play: the later stages begin inside it.
+    if (index > 0) delete stageLog.play.openingMeasureUs;
     if (endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY)) {
       stageLog.play.abortedAtUs = endUs - stage.offsetUs;
     } else {

@@ -326,12 +326,6 @@ export interface ReplayChart {
   reversalTimeUs?: number;
   /** Observed play tick at which the negative BPM fired. Older recordings mirror at reversalTimeUs. */
   reversalActivationUs?: number;
-  /**
-   * The length of the blank measure the play put in front of the chart (`applyOpeningMeasure`), in chart µs: every time
-   * here and in `inputs` is that much later than the source chart's. Absent when the chart played as written, as it did
-   * in every log from before the option.
-   */
-  openingMeasureUs?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks, which its notes' `conditional` tags index. */
   conditionalBlocks?: ReplayConditionalBlock[];
   /**
@@ -480,6 +474,13 @@ export interface ReplayPlay {
   bottomShiftableGauge?: GaugeShiftBottom;
   /** Set when the play was one stage of a course: what the stage's rules and starting state were. */
   course?: ReplayCourseStage;
+  /**
+   * How long before the chart's second 0 the play started, in chart time: the room in front of a note at the very start
+   * of measure 0 (`PlayerPlaySettings.openingMeasureSeconds`). A playback starts there too. The chart's own times do not
+   * move, so only the times recorded before second 0 are negative and a re-simulation is unaffected. Absent = the play
+   * started with the chart.
+   */
+  openingMeasureUs?: number;
   /**
    * The play tempo (`PlayerOptions.speed`): the chart, its audio and the play clock ran `tempo` times as fast (0.5 to
    * 1.5 in the web player). Judgments and input times stay in chart time, so a re-simulation is unaffected; a replay
@@ -798,11 +799,6 @@ function parseChart(chart: Record<string, unknown>): ReplayChart {
   if (chart.conditionalBlocks !== undefined) parsed.conditionalBlocks = parseConditionalBlocks(chart.conditionalBlocks);
   assertConditionalTags(notes, parsed.conditionalBlocks);
   assertConditionalTags(parsed.arrangedNotes ?? [], parsed.conditionalBlocks, 'chart.arrangedNotes');
-  if (chart.openingMeasureUs !== undefined) {
-    const openingMeasureUs = expectFiniteNumber(chart.openingMeasureUs, 'chart.openingMeasureUs');
-    if (openingMeasureUs <= 0) throw new ReplayParseError('chart.openingMeasureUs: expected a positive number');
-    parsed.openingMeasureUs = openingMeasureUs;
-  }
   if (chart.conditionalLamp !== undefined)
     parsed.conditionalLamp = expectNonNegativeInteger(chart.conditionalLamp, 'chart.conditionalLamp');
   if (chart.bmd !== undefined && typeof chart.bmd !== 'boolean')
@@ -1142,6 +1138,11 @@ function parsePlaySettings(play: Record<string, unknown>, parsed: ReplayPlay): v
     parsed.gaugeAutoShift = play.gaugeAutoShift as GaugeAutoShift;
   }
   if (play.course !== undefined) parsed.course = parseCourseStage(expectRecord(play.course, 'play.course'));
+  if (play.openingMeasureUs !== undefined) {
+    const openingMeasureUs = expectFiniteNumber(play.openingMeasureUs, 'play.openingMeasureUs');
+    if (!(openingMeasureUs > 0)) throw new ReplayParseError('play.openingMeasureUs: expected a positive number');
+    parsed.openingMeasureUs = openingMeasureUs;
+  }
   if (play.tempo !== undefined) {
     const tempo = expectFiniteNumber(play.tempo, 'play.tempo');
     if (!(tempo > 0)) throw new ReplayParseError('play.tempo: expected a positive number');

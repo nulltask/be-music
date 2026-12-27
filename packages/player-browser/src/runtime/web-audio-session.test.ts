@@ -493,6 +493,31 @@ describe('createWebAudioSession', () => {
     expect(contextTimeAt(3)(5)).toBe(11);
   });
 
+  test("schedules a NONSTOP chart's fades from the second before the chart a play starts at", () => {
+    const { audioContext, audioBus } = createMocks();
+    (audioContext as { currentTime: number }).currentTime = 5;
+    // At tempo 2 chart second 0 is one second after the start, or two after a start delayed by one.
+    for (const [chartStartDelayMs, zeroAt] of [
+      [undefined, 6],
+      [1000, 7],
+    ] as const) {
+      const retime = vi.fn();
+      createWebAudioSession({
+        audioContext,
+        audioBus,
+        chart: makeChartWithSamples(),
+        decodedSamples: new Map(),
+        wavCmdVolumeMultipliers: new Map(),
+        playbackRate: 2,
+        playbackRateFollowsTempo: true,
+        chartStartDelayMs,
+        stageMixer: { stageOf: () => undefined, rate: () => 1, bgmInput: () => undefined, retime },
+      }).start(-2);
+      const contextTimeAt = retime.mock.calls[0]![1] as (seconds: number) => number;
+      expect(contextTimeAt(0)).toBe(zeroAt);
+    }
+  });
+
   test('applies #WAVCMD per-slot gain via an intermediate GainNode', () => {
     const { audioContext, audioBus, trackedBufferSources, keyMixer } = createMocks();
     const session = createWebAudioSession({

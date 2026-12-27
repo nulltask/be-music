@@ -158,7 +158,7 @@ export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): 
     (seconds) => clampToReversal(autoJudge.config, seconds),
     session.conditional,
   );
-  let judgedThroughSeconds = 0;
+  let judgedThroughSeconds = session.chartStartSeconds;
   if (takeover !== undefined) {
     autoJudge.combo = takeover.combo;
     for (const held of takeover.longNotes)

@@ -4,8 +4,6 @@ import { expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { preparePlaybackChart } from './bootstrap.ts';
-import { applyOpeningMeasure } from './opening-measure.ts';
-import { resolvePlayChart } from './play-chart.ts';
 
 const source = () =>
   resolveChart(parseChart('#BPM 120\n#PLAYER 3\n#00011:01\n#00031:01\n#000D1:01\n#000D6:02\n#000E1:03', 'bms'), {
@@ -138,26 +136,6 @@ test("nanasigroove's ADDMINE places mines between source rows, and recorded plac
   });
   expect(restored.mines).toMatchObject([{ channel: '11', beat: 2.25, seconds: 1.125 }]);
   expect(() => prepareMineModifier(resolved, 'NANASI_ADD')).toThrow(/supplied randomness/);
-});
-
-test("nanasigroove's ADDMINE places the same mines whether or not a blank measure opens the chart", () => {
-  const source = parseChart('#BPM 120\n#00011:01\n#00113:01\n#00312:01', 'bms');
-  const place = (mode: 'lr2' | 'OFF') => {
-    const { chart } = applyOpeningMeasure(resolvePlayChart(source), mode);
-    const draws = [0, 0.5, 0.5, 0, 0, 0.99];
-    let index = 0;
-    return prepareMineModifier(resolveChart(chart, { playVariant: '7' }), 'NANASI_ADD', {
-      random: () => draws[index++ % draws.length]!,
-    }).mines.map((mine) => ({
-      channel: mine.channel,
-      beat: mine.beat,
-      seconds: mine.seconds,
-      damage: resolveLandmineGaugeEffect(mine.event).damage,
-    }));
-  };
-  const written = place('OFF');
-  expect(written.length).toBeGreaterThan(0);
-  expect(place('lr2')).toEqual(written.map((mine) => ({ ...mine, beat: mine.beat + 4, seconds: mine.seconds + 2 })));
 });
 
 test('ADD NEAR uses original occupied neighbors without wrapping or expanding through new mines', () => {

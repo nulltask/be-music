@@ -1,5 +1,5 @@
 ---
-'@be-music/chart-model': patch
+'@be-music/chart-model': minor
 ---
 
-Draw no bar line at the start of the blank measure a play puts in front of a chart with a note at its very start. The chart's own first bar line moves with the notes, as in LR2.
+Give the beats before a chart starts. `createBeatAtSecondsResolverFromTimingResolver` takes the second a play starts at: with one below 0, the beats up to the chart's start are negative and run at the header BPM. `TimingResolver.openingBPM` is that BPM where a change on the chart's first beat replaces it.

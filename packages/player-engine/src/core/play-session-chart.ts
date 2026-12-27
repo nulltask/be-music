@@ -121,6 +121,7 @@ export function playbackChartPreparationOptions(
     course: options.course,
     extraNoteDepth: options.extraNoteDepth,
     extraNoteScratch: options.extraNoteScratch,
+    openingMeasureSeconds: options.openingMeasureSeconds,
     longNoteModifierPlacements: options.longNoteModifierPlacements,
     longNoteOverride: options.longNoteOverride,
     legacyLongNotes: options.legacyLongNotes,
@@ -171,14 +172,19 @@ export function resolveSessionPlaybackChart(
   return playbackChart;
 }
 
-/** Where a play starts, and where a looping PRACTICE play goes back to. */
+/**
+ * Where a play starts, and where a looping PRACTICE play goes back to. `chartStartSeconds` is the earliest second of the
+ * play: 0, or below it for a play that starts before its chart.
+ */
 export function resolveSessionStart(
-  options: Pick<PlayerOptions, 'startAtSeconds' | 'practice'>,
+  options: Pick<PlayerOptions, 'startAtSeconds' | 'practice' | 'openingMeasureSeconds'>,
   playbackChart: Pick<
     PreparedPlaybackChartData,
     'resolvedChart' | 'practicePlayStartSeconds' | 'practiceLoopStartSeconds'
   >,
-): { startAtSeconds: number; practiceLoopStartSeconds: number } {
+): { chartStartSeconds: number; startAtSeconds: number; practiceLoopStartSeconds: number } {
+  const lead = options.openingMeasureSeconds ?? 0;
+  const chartStartSeconds = Number.isFinite(lead) && lead > 0 ? -lead : 0;
   // PRACTICE starts at the head of the bar before its range's (#954; beatoraja's `starttimeoffset` is 1000 ms).
   const requested =
     options.startAtSeconds ??
@@ -189,12 +195,12 @@ export function resolveSessionStart(
           endMs: Math.max(0, Math.trunc(options.practice.startMs)) + 1000,
         }).firstStartSeconds)
       : 0);
-  const startAtSeconds = Number.isFinite(requested) && requested > 0 ? requested : 0;
+  const startAtSeconds = Number.isFinite(requested) && requested > 0 ? requested : chartStartSeconds;
   const practiceLoopStartSeconds =
     options.startAtSeconds === undefined && playbackChart.practiceLoopStartSeconds !== undefined
-      ? Math.max(0, playbackChart.practiceLoopStartSeconds)
+      ? Math.max(chartStartSeconds, playbackChart.practiceLoopStartSeconds)
       : startAtSeconds;
-  return { startAtSeconds, practiceLoopStartSeconds };
+  return { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds };
 }
 
 /**
@@ -413,6 +419,7 @@ export interface SessionChart {
   readonly volumeEvents: ReturnType<typeof collectRealtimeAudioVolumeEvents>;
   readonly backgroundTriggers: ReturnType<typeof collectRealtimeAudioTriggers>;
   readonly beatAtSeconds: (seconds: number) => number;
+  readonly chartStartSeconds: number;
   readonly startAtSeconds: number;
   readonly practiceLoopStartSeconds: number;
   readonly reversalAnchor?: TempoReversalPoint;
@@ -466,7 +473,7 @@ export async function prepareSessionChart(
     realtimeAudioEndSeconds,
     preparesChartPlayOptions,
   );
-  const { startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
+  const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds } = resolveSessionStart(options, playbackChart);
   const all = playbackChart.conditionalTimeline;
   const dynamicReversal = all?.events.some(
     (event) => event.channel === '08' && Math.trunc(all.resources.bpm[event.value] ?? 0) < 0,
@@ -493,7 +500,7 @@ export async function prepareSessionChart(
     ...(options.chartOptionDiagnostics ?? []),
   ])
     emitPlayerLog(options, 'warn', 'chart.option', { ...diagnostic });
-  const defaultBeat = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing);
+  const defaultBeat = createBeatAtSecondsResolverFromTimingResolver(resolvedChart.timing, chartStartSeconds);
   const reversal = dynamicReversal
     ? conditionalReversal(options, replay, defaultBeat)
     : await resolveSessionReversal(playbackChart, options, mode === 'auto', replay, defaultBeat);
@@ -526,7 +533,11 @@ export async function prepareSessionChart(
       loop: defaultBeat(practiceLoopStartSeconds),
       end: defaultBeat(playbackChart.totalSeconds),
     };
-    const { tails, positions } = conditionalTailPositions(playbackChart, resize, Object.values(practiceBeats ?? {}));
+    const { tails, positions } = conditionalTailPositions(
+      playbackChart,
+      resize,
+      Object.values(practiceBeats ?? {}).filter((beat) => beat >= 0),
+    );
     let currentBeat = defaultBeat;
     beatAtSeconds = (seconds) => currentBeat(seconds);
     let taken: SettledCharts = { chart: resolvedChart, clock: resolvedChart };
@@ -553,7 +564,7 @@ export async function prepareSessionChart(
         const program = compileChartOptions(buildChartOptionTimeline(active.source, timing)).program;
         compiledOptions.program.cues = program.cues;
       }
-      currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing);
+      currentBeat = createBeatAtSecondsResolverFromTimingResolver(timing, chartStartSeconds);
       conditional.clockSeconds = beats.map((beat) => timing.beatToSeconds(beat));
       for (const play of [conditional, conditional2P])
         if (play !== undefined) timeConditionalBlocks(play, conditional.clockSeconds);
@@ -594,14 +605,12 @@ export async function prepareSessionChart(
         const lastBeat = placed(practiceBeats.end);
         const end = index === undefined ? playbackChart.totalSeconds : timing.beatToSeconds(lastBeat);
         conditional.endSeconds = index === undefined ? undefined : end;
-        // A start the host gave is a chart second, not a place in the score.
-        const start =
-          index === undefined || options.startAtSeconds !== undefined
-            ? defaultStart
-            : {
-                play: timing.beatToSeconds(placed(practiceBeats.play)),
-                loop: timing.beatToSeconds(placed(practiceBeats.loop)),
-              };
+        // A start the host gave is a chart second, not a place in the score. One before the chart is ahead of every block.
+        const startOf = (from: 'play' | 'loop'): number =>
+          index === undefined || options.startAtSeconds !== undefined || defaultStart[from] < 0
+            ? defaultStart[from]
+            : timing.beatToSeconds(placed(practiceBeats[from]));
+        const start = { play: startOf('play'), loop: startOf('loop') };
         conditional.practiceStart = start;
         const shift = playbackChart.practicePreviewShift;
         if (shift) {
@@ -628,6 +637,7 @@ export async function prepareSessionChart(
     volumeEvents,
     backgroundTriggers,
     beatAtSeconds,
+    chartStartSeconds,
     startAtSeconds,
     practiceLoopStartSeconds,
     ...reversal,

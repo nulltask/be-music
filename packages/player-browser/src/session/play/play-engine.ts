@@ -176,8 +176,8 @@ export interface PlayEngineContext
   readonly randomDraws: RandomDraws | undefined;
   readonly conditionalChart?: BeMusicJSON | undefined;
   readonly activePlayChart?: ResolvedChart | undefined;
-  /** `options.practiceRange` as the play's chart has it (`prepareChart`). */
-  readonly practiceRange?: PlayChartContext['practiceRange'];
+  /** The chart second the play starts at (`prepareChart`). */
+  readonly chartStartSeconds: number;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];

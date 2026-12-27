@@ -24,8 +24,7 @@ const chart: LibraryChart = {
   ),
 };
 function prepare(options: ConstructorParameters<typeof PlaySession>[0], entry: LibraryChart = chart) {
-  // The charts start with a note at measure 0, and the replays below are recorded against the charts as written.
-  const play = new PlaySession({ openingMeasure: 'OFF', ...options });
+  const play = new PlaySession(options);
   play.chart = entry;
   prepareChart(play, entry);
   return play;

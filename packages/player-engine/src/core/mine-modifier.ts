@@ -1,6 +1,5 @@
 import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } from '@be-music/chart-model';
 import { addNanasiMines } from './nanasi-add-mine.ts';
-import { resolveChartStartBeat } from './opening-measure.ts';
 import { resolveModifierLanes, collectModifierTimelines, type ModifierTimeline } from './chart-modifier-timelines.ts';
 import {
   createTimedLandmineNote,
@@ -78,15 +77,12 @@ export function prepareMineModifier(
   if ((mode === 'ADD_RANDOM' || mode === 'NANASI_ADD') && !options.random)
     throw new RangeError('Mine ADD RANDOM requires supplied randomness or recorded placements.');
   if (mode === 'NANASI_ADD') {
-    // nanasigroove counts from the start of the chart, which knows nothing of a blank measure in front of it.
-    const start = resolveChartStartBeat(resolved);
     const noteBeats = new Map<string, number[]>();
-    for (const note of notes) noteBeats.set(note.channel, [...(noteBeats.get(note.channel) ?? []), note.beat - start]);
-    const endBeat = Math.max(start, ...timelines.map((row) => row.beat), ...notes.map((n) => n.endBeat ?? n.beat));
-    const added = addNanasiMines(lanes, noteBeats, endBeat - start, options.random!).map((mine) => {
-      const beat = mine.beat + start;
-      return makeMine(locateRow(resolved, beat), mine.lane, resolved.timing.beatToSeconds(beat), mine.damage, false);
-    });
+    for (const note of notes) noteBeats.set(note.channel, [...(noteBeats.get(note.channel) ?? []), note.beat]);
+    const endBeat = Math.max(0, ...timelines.map((row) => row.beat), ...notes.map((note) => note.endBeat ?? note.beat));
+    const added = addNanasiMines(lanes, noteBeats, endBeat, options.random!).map((mine) =>
+      makeMine(locateRow(resolved, mine.beat), mine.lane, resolved.timing.beatToSeconds(mine.beat), mine.damage, false),
+    );
     const mines = [...original, ...added].sort(
       (a, b) => a.beat - b.beat || lanes.indexOf(a.channel) - lanes.indexOf(b.channel),
     );

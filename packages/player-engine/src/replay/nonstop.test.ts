@@ -2,7 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { stitchNonstopCourse } from '../course/nonstop/compose.ts';
-import { manualPlay } from '../index.ts';
+import { manualPlay, type PlayerOptions } from '../index.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
 import type { BeMusicReplay, ReplayInputEvent } from './format.ts';
@@ -49,7 +49,7 @@ function presses(chart: ReturnType<typeof stitch>['chart'], miss: (index: number
   return events.sort((left, right) => left.timeUs - right.timeUs || left.seq - right.seq);
 }
 
-async function playStitched(miss: (index: number) => boolean = () => false) {
+async function playStitched(miss: (index: number) => boolean = () => false, options: PlayerOptions = {}) {
   const stitched = stitch();
   let replay: BeMusicReplay | undefined;
   await manualPlay(stitched.chart, {
@@ -60,6 +60,7 @@ async function playStitched(miss: (index: number) => boolean = () => false) {
     tui: false,
     replayInputs: presses(stitched.chart, miss),
     course: { kind: 'nonstop' },
+    ...options,
     recordReplay: {},
     onReplayRecorded: (recorded) => {
       replay = recorded;
@@ -106,6 +107,27 @@ describe('NONSTOP replays', () => {
     });
     // A cut-out stage replays on its own.
     expect(simulateReplay(second!, { ruleset: 'lr2' }).judge.pgreat).toBe(4);
+  });
+
+  test('leaves the time a run opened before its chart with the first stage', async () => {
+    const cut = ({ stitched, replay }: Awaited<ReturnType<typeof playStitched>>) =>
+      splitNonstopReplay(
+        {
+          replay,
+          stages: resolveNonstopReplayStages(stitched.map),
+          noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
+        },
+        [],
+        { ruleset: 'lr2' },
+      );
+    const plain = await playStitched();
+    const led = await playStitched(undefined, { openingMeasureSeconds: 1 });
+    expect(led.replay.play.openingMeasureUs).toBe(1_000_000);
+    const logs = cut(led);
+    expect(logs.map((log) => log.play.openingMeasureUs)).toEqual([1_000_000, undefined]);
+    // The stages are cut where they are without it.
+    const facts = (log: BeMusicReplay) => ({ notes: log.chart.notes, inputs: log.inputs, course: log.play.course });
+    expect(logs.map(facts)).toEqual(cut(plain).map(facts));
   });
 
   test('times both ends of a long note a branch moved from its own stage', async () => {

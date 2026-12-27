@@ -48,6 +48,21 @@ describe('timeline', () => {
     expect(beatAtSeconds(3.5)).toBeCloseTo(3, 6);
   });
 
+  test('createBeatAtSecondsResolverFromTimingResolver: runs the header BPM from a start before the chart', () => {
+    const json = createEmptyJSON('bms');
+    json.metadata.bpm = 60;
+    json.events = [
+      { measure: 0, position: [0, 1], channel: '03', value: '78' },
+      { measure: 0, position: [0, 1], channel: '11', value: '01' },
+    ];
+    const timing = createTimingResolver(json);
+    const beatAt = createBeatAtSecondsResolverFromTimingResolver(timing, -4);
+    expect([-5, -4, -1, 0, 1].map(beatAt)).toEqual([-4, -4, -1, 0, 2]);
+    // Without a start, or with one inside the chart, the chart's first beat is the earliest.
+    for (const start of [undefined, 0, 3, Number.NaN])
+      expect([-4, 0, 1].map(createBeatAtSecondsResolverFromTimingResolver(timing, start))).toEqual([0, 0, 2]);
+  });
+
   test('createBeatAtSecondsResolver: works for non-monotonic queries', () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
@@ -181,18 +196,6 @@ describe('timeline', () => {
     expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 2, 4, 7]);
     json.sourceFormat = 'bmson';
     expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 4]);
-  });
-
-  test('createMeasureBoundariesBeats draws no line at the start of a blank measure a play put in front', () => {
-    const json = createEmptyJSON('bms');
-    json.measures = [
-      { index: 0, length: 0.5 },
-      { index: 1, length: 0.5 },
-    ];
-    json.events = [{ measure: 2, channel: '11', position: [0, 1], value: '01' }];
-    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 2, 4]);
-    json.bms.openingMeasure = true;
-    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([2, 4]);
   });
 
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {

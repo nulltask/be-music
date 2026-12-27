@@ -131,7 +131,7 @@ function harness(options: { family?: 'built-in' | 'beatoraja' } = {}) {
       countPlay: vi.fn<NonstopRouteDeps['records']['countPlay']>(),
       peekCourseRecord: vi.fn<NonstopRouteDeps['records']['peekCourseRecord']>(() => undefined),
     },
-    guiState: { nonstopPlacement: 'lr2' as const, openingMeasure: 'lr2' as const },
+    guiState: { nonstopPlacement: 'lr2' as const },
     replayAutoSave: { saveCourse: vi.fn<NonstopRouteDeps['replayAutoSave']['saveCourse']>() },
     scoreboard: { maybeSubmitCourse: vi.fn<NonstopRouteDeps['scoreboard']['maybeSubmitCourse']>() },
     familyKits: { familyDispatchState: () => familyState(options.family ?? 'built-in') },
@@ -167,7 +167,6 @@ describe('NonstopRoute: starting and restitching', () => {
     const [stitchedCourse, stitchOptions] = vi.mocked(prepareNonstopPlay).mock.calls[0]!;
     expect(stitchedCourse).toBe(course);
     expect(stitchOptions.placement).toBe('lr2');
-    expect(stitchOptions.openingMeasure).toBe('lr2');
     expect(stitchOptions.hashesOf!(chartEntry('b'))).toEqual({ sha256: 'b-sha256', md5: 'b-md5' });
     // The decide screen names the course; the play waits for it.
     const [decideSong, overrides, then] = h.deps.showDecide.mock.calls[0]!;
@@ -333,7 +332,7 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
       connections: ['cut'],
       placement: 'intended',
       stitch: 1,
-      replay: { chart: { openingMeasureUs: 2_000_000 }, play: { mode: 'auto' } } as unknown as BeMusicReplay,
+      replay: { play: { mode: 'auto' } } as unknown as BeMusicReplay,
       stages: [
         { offsetUs: 0, windowStartUs: 0, rate: 1 },
         { offsetUs: 1, windowStartUs: 1, rate: 1, randomDraws: [{ kind: 'random', max: 2, value: 2 }] },
@@ -353,7 +352,6 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
       placement: 'intended',
       stitch: 1,
       stageDraws: [undefined, [{ kind: 'random', max: 2, value: 2 }]],
-      openingMeasure: 'lr2',
     });
     const then = h.deps.showDecide.mock.calls[0]![2];
     expect(then.replay).toBe(true);
@@ -362,15 +360,6 @@ describe('NonstopRoute: a NONSTOP course replay', () => {
     expect(play.replay).toBe(log.nonstop!.replay);
     expect(play.autoPlay).toBe(true);
     expect(play.nonstop.replay).toBe(log);
-  });
-
-  test('stitches a run recorded without the blank measure without it, whatever the Options dialog says', async () => {
-    const h = harness();
-    const log = recordedRun();
-    delete log.nonstop!.replay.chart.openingMeasureUs;
-    await h.route.startNonstopCourse(nonstopCourse(), { decide: true, replay: log });
-    expect(h.deps.guiState.openingMeasure).toBe('lr2');
-    expect(vi.mocked(prepareNonstopPlay).mock.calls[0]![1].openingMeasure).toBe('OFF');
   });
 
   test('shows the recorded run’s course result, keeping nothing, and R replays it again', async () => {

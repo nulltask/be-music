@@ -200,6 +200,8 @@ export interface BeatorajaPlaySummaryInput extends BeatorajaScoreInput {
 
 /** Where the engine is: its latest frame's chart time and beat, the chart's length, and its summary. */
 export interface BeatorajaPlayEngineInput {
+  /** The chart second the play starts at, below 0 when it starts before its chart; 0 by default. */
+  readonly startSeconds?: number;
   readonly currentSeconds: number;
   readonly currentBeat: number;
   readonly totalSeconds: number;
@@ -600,7 +602,8 @@ export class BeatorajaPlayBridge {
     for (const event of frame.events) this.handle(event);
     // PLAY is chart time: tempo changes, replay tempo, pauses and seeks all come from the same engine clock.
     if (this.timerStartedAt.has(TIMER_PLAY) && frame.engine !== undefined) {
-      this.timerStartedAt.set(TIMER_PLAY, frame.nowMs - Math.max(0, frame.engine.currentSeconds) * 1000);
+      const playedSeconds = frame.engine.currentSeconds - (frame.engine.startSeconds ?? 0);
+      this.timerStartedAt.set(TIMER_PLAY, frame.nowMs - Math.max(0, playedSeconds) * 1000);
       this.applyRhythm(frame.engine);
     }
     this.applyAnimationTimers(frame);

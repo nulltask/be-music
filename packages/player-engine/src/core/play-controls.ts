@@ -61,8 +61,9 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
   let highSpeed = session.highSpeed;
   let startRequested = options.waitForStart !== true;
   let interruptedReason: PlayerInterruptReason | undefined;
-  // The chart second a command takes effect at: the play clock's, or the chart's start before it runs.
-  const commandSeconds = (): number => (session.clock ? tempoClock.chartSecondsAt(session.clock.nowMs()) : 0);
+  // The chart second a command takes effect at: the play clock's, or the play's start before it runs.
+  const commandSeconds = (): number =>
+    session.clock ? tempoClock.chartSecondsAt(session.clock.nowMs()) : session.chartStartSeconds;
 
   // A pause sent during the lead-in holds the chart at its start.
   let pauseAtStart = false;
@@ -225,7 +226,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
       }
     },
     recordPendingViewChanges: () => {
-      recordPendingViewChanges(inputSignals, replayRecorder, Math.max(0, commandSeconds()));
+      recordPendingViewChanges(inputSignals, replayRecorder, commandSeconds());
     },
     get startRequested() {
       return startRequested;

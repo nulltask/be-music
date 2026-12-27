@@ -182,7 +182,6 @@ export function checkNonstopStageCharts(
         connections: run.connections,
         placement: run.placement,
         stitch,
-        openingMeasure: run.replay.chart.openingMeasureUs !== undefined ? 'lr2' : 'OFF',
       },
     );
   } catch {

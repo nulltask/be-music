@@ -14,10 +14,10 @@ import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import { parseChartFile } from '@be-music/chart-parser';
 import { renderJSON, writeAudioFile } from '@be-music/chart-audio-renderer';
 import {
-  applyOpeningMeasure,
   PlayerInterruptedError,
   type PlayerLoadProgress,
   type PlayerSummary,
+  resolveOpeningMeasureSeconds,
   resolvePlayChart,
   type ResolvedPlayChart,
 } from '@be-music/player-engine';
@@ -720,10 +720,6 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     chartLoadingAbortCapture?.dispose();
   }
 
-  // Only the play itself moves: the diagnostics above name the chart's own measures, and the preview has no lead-in.
-  const openingMeasure = args.openingMeasure ?? 'lr2';
-  playChart = applyOpeningMeasure(playChart, openingMeasure, { chartPath });
-
   const playOptions = createPlayOptionsFromCLIArgs(args, chartPath);
   logCLI('info', 'play.start', {
     chartPath,
@@ -746,7 +742,13 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         ...(playChart.conditionalChart !== undefined ? { conditionalChart: playChart.conditionalChart } : {}),
         mode: effectivePlayMode === 'auto' ? 'auto' : 'manual',
         autoScratch: effectivePlayMode === 'auto-scratch',
-        playOptions,
+        playOptions: {
+          ...playOptions,
+          // Of the chart as resolved for this play: a restart draws `#RANDOM` again.
+          openingMeasureSeconds: resolveOpeningMeasureSeconds(playChart.chart, args.openingMeasure ?? 'lr2', {
+            chartPath,
+          }),
+        },
         signal: playbackLoadingAbortCapture?.signal,
         writeOutput: (text: string): void => {
           process.stdout.write(text);
@@ -787,15 +789,11 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         throw new PlayerInterruptedError(cancelReason);
       }
       if (error instanceof PlayerInterruptedError && error.reason === 'restart') {
-        playChart = applyOpeningMeasure(
-          resolvePlayChart(json, {
-            conditionalBranches: true,
-            chartPath,
-            chartCompatibility: args.chartCompatibility,
-          }),
-          openingMeasure,
-          { chartPath },
-        );
+        playChart = resolvePlayChart(json, {
+          conditionalBranches: true,
+          chartPath,
+          chartCompatibility: args.chartCompatibility,
+        });
         playLoadingScreenRenderState.stageFileDrawn = false;
         reportPlayLoadingProgress?.({
           ratio: 0.34,

@@ -27,14 +27,7 @@ export {
   type ChartPlayLayout,
   type ChartPlaySelection,
 } from './chart-play-options.ts';
-export {
-  applyOpeningMeasure,
-  resolveChartBPMs,
-  resolveOpeningMeasureSeconds,
-  type OpeningMeasure,
-  type OpeningMeasureOptions,
-} from './opening-measure.ts';
-export { movePracticeRange } from './practice.ts';
+export { resolveOpeningMeasureSeconds, type OpeningMeasure, type OpeningMeasureOptions } from './opening-measure.ts';
 export {
   resolveChartNotesPlayVariant,
   resolveEffectiveChartPlayOptions,

@@ -6,7 +6,7 @@ import {
   type ReplayInputEvent,
   type ReplayNote,
 } from '@be-music/player-engine/replay';
-import { buildGhostTimeline, findGhostStepAt, isSinglePlayReplay, moveGhostTimeline } from './ghost-timeline.ts';
+import { buildGhostTimeline, findGhostStepAt, isSinglePlayReplay } from './ghost-timeline.ts';
 
 function makeGhostReplay(
   notes: ReplayNote[],
@@ -155,33 +155,5 @@ describe('buildGhostTimeline with #CONDITIONAL branches', () => {
     replay.play.battleMode = 'TWO-PLAYER';
     replay.chart.conditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0, secondPlayer: { branch: 1 } }];
     expect(buildGhostTimeline(replay).notes.map((note) => note.channel)).toEqual(['11', '22']);
-  });
-});
-
-describe('moveGhostTimeline', () => {
-  test('moves the notes, mines, judgments and inputs, and leaves the timeline alone for no time', () => {
-    const timeline = buildGhostTimeline(
-      makeGhostReplay(
-        [
-          tap(1_000_000),
-          { id: 0, channel: '12', type: 'long', timeUs: 2_000_000, endTimeUs: 3_000_000, lnMode: 1 },
-          { id: 0, channel: '13', type: 'mine', timeUs: 2_500_000, damage: 10 },
-        ],
-        press(1_000_000),
-      ),
-    );
-    expect(moveGhostTimeline(timeline, 0)).toBe(timeline);
-    const moved = moveGhostTimeline(timeline, 2);
-    expect(moved.notes.map((note) => [note.seconds, note.endSeconds])).toEqual([
-      [3, undefined],
-      [4, 5],
-    ]);
-    expect(moved.notes.map((note) => note.settledAtSeconds)).toEqual(
-      timeline.notes.map((note) => note.settledAtSeconds! + 2),
-    );
-    expect(moved.mines).toEqual([{ channel: '13', seconds: 4.5 }]);
-    expect(moved.judgments.map((step) => step.seconds)).toEqual(timeline.judgments.map((step) => step.seconds + 2));
-    expect(moved.inputs.map((step) => step.seconds)).toEqual(timeline.inputs.map((step) => step.seconds + 2));
-    expect(moved).toMatchObject({ noteCount: timeline.noteCount, ruleset: timeline.ruleset });
   });
 });
