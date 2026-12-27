@@ -605,8 +605,8 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
 
 - **Order**: every `destination[]` entry in the order of the skin, a `judge`, `note` or `bga` one in the place of its id. A
   `judge` stands for its words and combo digits, and a skin with several `bga` entries shows the BGA in each.
-- **Visibility**: a destination shows while its timer runs and its condition holds: its `draw`, or its op-codes where it
-  has no `draw`. beatoraja never checks both. One whose `loop` is past its last keyframe goes back to the first one.
+- **Visibility**: a destination shows while its timer runs and its conditions hold: its op-codes and its `draw`, as
+  `JSONSkinLoader.setDestination` adds the one to the other. Before 0.8.9 a `draw` replaced the op-codes. One whose `loop` is past its last keyframe goes back to the first one.
 - **Place**: `stretch`, `center`, `angle`, `acc` and the offsets it lists; a negative width or height mirrors an image, and
   makes a bar or a distribution graph run the other way.
 - **Offsets**: a play skin has four the player may set besides its own (`normalizeBeatorajaSkinCustomOffsets`): "All

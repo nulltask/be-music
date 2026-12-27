@@ -402,7 +402,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 `BeatorajaPlaySkinView` は、beatoraja の `Skin` と各オブジェクトのとおりにスキンを描きます。
 
 - **順序**：`destination[]` の要素をスキンの順に描きます。`judge`・`note`・`bga` は、その id の位置に描きます。`judge` は判定の文字とコンボの数字を表し、`bga` が複数あるスキンではそれぞれに BGA を表示します。
-- **表示の条件**：timer が動いていて、条件が成り立つ間だけ表示します。条件は `draw` で、`draw` がなければ op です。beatoraja が両方を調べることはありません。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
+- **表示の条件**：timer が動いていて、条件が成り立つ間だけ表示します。条件は op と `draw` の両方です（`JSONSkinLoader.setDestination` は op の条件に `draw` を加えます）。0.8.9 より前は、`draw` があれば op を調べませんでした。`loop` が最後の keyframe より後の要素は、最初の keyframe に戻ります。
 - **位置**：`stretch`、`center`、`angle`、`acc` と、列挙した offset に従います。幅か高さが負なら画像を反転し、バーと分布のグラフは逆向きに伸ばします。
 - **Offset**：play のスキンには、スキン自身の offset のほかに、プレイヤーが設定できるものが 4 つあります（`normalizeBeatorajaSkinCustomOffsets`）。「All offset(%)」（10）はスキン全体を左下を基準に移動・拡大し、「Notes offset」（30）、「Judge offset」（32）、「Judge Detail offset」（33）は、それを列挙した要素に働きます。スキンが宣言した offset は、どの画面でも働きます。
 - **ノート**：高さは `note.size` かレーンの画像の高さで、画像の timer と cycle でコマを進め、拍に合わせて大きくなります（`note.expansionrate`）。hell charge note は、gauge への働きに応じた本体を表示します。`note.dst2` があれば、見逃したノートは判定ラインの下へ落ちます。
