@@ -6,6 +6,7 @@ import { clampFloatingHiSpeed } from './floating-hi-speed.ts';
 import {
   clampLongNoteRate,
   LONG_NOTE_OVERRIDES,
+  OPENING_MEASURES,
   clampHRandomThresholdBPM,
   parseLaneRandomSeed,
 } from '@be-music/player-engine/lanes';
@@ -304,6 +305,7 @@ export const DEFAULT_PLAY_OPTIONS: Readonly<PlayOptions> = {
   scrollRate: 0.5,
   gaugeAutoShift: 'NONE',
   bmsonTotalMode: 'beatoraja',
+  openingMeasure: 'lr2',
   bottomShiftableGauge: 'ASSIST-EASY',
   autoScratch1P: false,
   autoScratch2P: false,
@@ -357,6 +359,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
   scrollModifier: ['OFF', 'REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'],
   gaugeAutoShift: GAUGE_AUTO_SHIFTS,
   bmsonTotalMode: ['beatoraja', 'spec'],
+  openingMeasure: OPENING_MEASURES,
   bottomShiftableGauge: ['ASSIST-EASY', 'EASY', 'GROOVE'],
   classicHiSpeed: BOOLEAN_CYCLE,
   floatingHiSpeed: BOOLEAN_CYCLE,

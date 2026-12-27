@@ -371,6 +371,7 @@ export interface PlayerGUIState extends PlayTempoSettings {
   gaugeAutoShift: PlayOptions['gaugeAutoShift'];
   bottomShiftableGauge: PlayOptions['bottomShiftableGauge'];
   bmsonTotalMode: PlayOptions['bmsonTotalMode'];
+  openingMeasure: PlayOptions['openingMeasure'];
   autoScratch1P: boolean;
   /** 2P auto scratch for the next play. Two-way synced with the LR2 select panel. */
   autoScratch2P: boolean;

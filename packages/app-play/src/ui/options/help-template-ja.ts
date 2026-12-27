@@ -100,6 +100,12 @@ export const OPTIONS_HELP_JA = html`
           BEST CLEAR と SELECT TO UNDER で下げてよい一番下のゲージ。LR2 には ASSIST EASY がないので、一番下は EASY
           です。
         </dd>
+        <dt>Note at measure 0</dt>
+        <dd>
+          最初のノーツが 0 小節目の先頭にあり、流れてくるのを見る間もない譜面の扱い。Shift one measure (LR2、既定)
+          は先頭に空の小節を足し、全体を 1 小節ずらして再生します。Do not shift
+          は譜面のとおりに再生します。それ以外の譜面はどちらでも変わりません。リプレイは記録したときのとおりに再生します。
+        </dd>
         <dt>ADD NOTES (LR2) · LOUDNESS (LR2) · ADD LONGNOTES (LR2) · ADD MINES (LR2)</dt>
         <dd>
           譜面を書き換える LR2 の隠しオプションです。0 でオフ、100 で最も強くなります。ADD NOTES

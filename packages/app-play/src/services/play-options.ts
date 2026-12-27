@@ -81,6 +81,7 @@ export type GUIPlayOptions = Pick<
   | 'crazyNotes'
   | 'gaugeAutoShift'
   | 'bmsonTotalMode'
+  | 'openingMeasure'
   | 'bottomShiftableGauge'
   | 'longNoteModifier'
   | 'longNoteRate'
@@ -236,6 +237,7 @@ export function playOptionsFromGUI(state: Readonly<GUIPlayOptions>): Partial<Pla
     scrollRate: state.scrollRate,
     gaugeAutoShift: state.gaugeAutoShift,
     bmsonTotalMode: state.bmsonTotalMode,
+    openingMeasure: state.openingMeasure,
     bottomShiftableGauge: state.bottomShiftableGauge,
     autoScratch1P: state.autoScratch1P,
     autoScratch2P: state.autoScratch2P,
@@ -371,6 +373,7 @@ export function copyPlayOptionsToGUI(options: Readonly<PlayOptions>, state: GUIP
   state.scrollRate = options.scrollRate;
   state.gaugeAutoShift = options.gaugeAutoShift;
   state.bmsonTotalMode = options.bmsonTotalMode;
+  state.openingMeasure = options.openingMeasure;
   state.bottomShiftableGauge = options.bottomShiftableGauge;
   state.autoScratch1P = options.autoScratch1P;
   state.autoScratch2P = options.autoScratch2P;

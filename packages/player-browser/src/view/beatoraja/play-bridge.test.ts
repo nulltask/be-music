@@ -37,6 +37,7 @@ import {
   TIMER_PLAY,
   TIMER_PREVIEW,
   TIMER_READY,
+  TIMER_RHYTHM,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
 } from '@be-music/skin-beatoraja';
@@ -58,6 +59,7 @@ const NO_COVER: LaneCoverState = { side: '1P', sudden: 0, suddenOn: false, hidde
 
 /** An engine frame as the tests write it: anything left out is 0. */
 interface TestEngineFrame {
+  readonly startSeconds?: number;
   readonly currentSeconds?: number;
   readonly currentBeat?: number;
   readonly totalSeconds?: number;
@@ -69,6 +71,7 @@ interface TestEngineFrame {
 
 function engineOf(frame: TestEngineFrame): BeatorajaPlayEngineInput {
   return {
+    startSeconds: frame.startSeconds,
     currentSeconds: frame.currentSeconds ?? 0,
     currentBeat: frame.currentBeat ?? 0,
     totalSeconds: frame.totalSeconds ?? 100,
@@ -356,6 +359,24 @@ describe('BeatorajaPlayBridge — built-in timers', () => {
     advance(1000);
     frame({ currentSeconds: 1 });
     expect(4000 - bridge.getTimerStart(TIMER_PLAY)!).toBe(1000);
+  });
+
+  it('counts PLAY and the rhythm from the start of a play that opens before its chart', () => {
+    const { bridge, update, advance, frame } = createHarness({
+      chart: parseBMS(['#BPM 240', '#00011:01', '#00111:01'].join('\n')),
+    });
+    const startSeconds = -1;
+    update([{ kind: 'play-start', atMs: 0 }]);
+    const elapsed = (timer: number, nowMs: number) => nowMs - bridge.getTimerStart(timer)!;
+    frame({ startSeconds, currentSeconds: -1, currentBeat: -4 });
+    expect([elapsed(TIMER_PLAY, 0), elapsed(TIMER_RHYTHM, 0)]).toEqual([0, 0]);
+    advance(500);
+    frame({ startSeconds, currentSeconds: -0.5, currentBeat: -2 });
+    expect([elapsed(TIMER_PLAY, 500), elapsed(TIMER_RHYTHM, 500)]).toEqual([500, 2000]);
+    // The chart's first bar line starts the rhythm again.
+    advance(500);
+    frame({ startSeconds, currentSeconds: 0, currentBeat: 0 });
+    expect([elapsed(TIMER_PLAY, 1000), elapsed(TIMER_RHYTHM, 1000)]).toEqual([1000, 0]);
   });
 
   it('starts `TIMER_FAILED` (3), not `fadeout`, as a failed play stops', () => {

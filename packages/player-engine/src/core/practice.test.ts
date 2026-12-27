@@ -306,6 +306,23 @@ describe('resolvePracticePlayWindow (#954)', () => {
     expect(resolvePracticePlayWindow(chart, { ...range }, range, 9000)).toMatchObject({ startSeconds: 6 });
   });
 
+  test('rest bars past the first bar start with the play, before the chart when it opens with a measure', () => {
+    const chart = resolveChart(parseBMS(['#BPM 120', '#00011:01', '#00911:01', ''].join('\n')), { playVariant: '7' });
+    const windowAt = (range: { startMs: number; endMs: number }, rest = {}) =>
+      resolvePracticePlayWindow(chart, { ...range, ...rest }, range, undefined, 2);
+    const first = { startMs: 0, endMs: 2000 };
+    expect(windowAt(first)).toEqual({ startSeconds: -2, endSeconds: 4, firstStartSeconds: -2 });
+    // No rest: the loop starts at the range, the first round with the room in front of it.
+    expect(windowAt(first, { restBarsBefore: 0 })).toMatchObject({ startSeconds: 0, firstStartSeconds: -2 });
+    const second = { startMs: 2000, endMs: 4000 };
+    expect(windowAt(second)).toMatchObject({ startSeconds: 0, firstStartSeconds: 0 });
+    expect(windowAt(second, { restBarsBefore: 2 })).toMatchObject({ startSeconds: -2, firstStartSeconds: -2 });
+    // The next round's notes come down one whole round later, the lead-in included.
+    expect(
+      resolvePracticeLoopShift(chart, { ...first, loop: true, restBarsAfter: 0 }, { startSeconds: -2, endSeconds: 2 }),
+    ).toEqual({ seconds: 4, beats: 8 });
+  });
+
   test('without an END TIME, ends 1000 ms past the range’s end as before', () => {
     expect(windowOf([], { startMs: 4500 })).toEqual({ startSeconds: 2, endSeconds: 22 });
   });

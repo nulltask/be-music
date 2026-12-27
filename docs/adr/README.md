@@ -98,3 +98,4 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0065: Offer only "Add to library", with no separate Follow](./0065-add-to-library-without-follow.md)
 - [0066: Separate Recent and Favorites by account](./0066-library-owner.md)
 - [0067: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode](./0067-dx-mode-ruleset.md)
+- [0068: Start a play before its chart instead of moving the chart](./0068-play-starts-before-its-chart.md)

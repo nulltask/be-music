@@ -855,16 +855,17 @@ export function createWebAudioSession(context: WebAudioSessionContext): WebAudio
     get chartStartDelayMs(): number {
       return (context.chartStartDelayMs ?? 0) + outputDelaySeconds * 1000;
     },
-    start: (): void => {
+    start: (chartStartSeconds = 0): void => {
       // Defensive — repeat starts are a no-op so a host that re-invokes `start()` after pause / resume doesn't reset
       // the active-source tracking (which would lose `stopChannel` reach to in-flight LN samples).
       if (started) return;
       started = true;
       const delay = context.getOutputDelaySeconds?.() ?? 0;
       outputDelaySeconds = Number.isFinite(delay) && delay > 0 ? delay : 0;
-      // Chart second 0 is now (after the backend's own start delay): a NONSTOP chart's fades fall from here.
+      // The chart runs from here (after the backend's own start delay), from second 0 or the second before it the play
+      // starts at: a NONSTOP chart's fades fall from here.
       const delaySeconds = (context.chartStartDelayMs ?? 0) / 1000;
-      anchorChartAt(delaySeconds > 0 ? -delaySeconds * state.tempo : 0);
+      anchorChartAt(delaySeconds > 0 ? chartStartSeconds - delaySeconds * state.tempo : chartStartSeconds);
       if (crossfadeSeconds > 0) crossfades.open();
     },
     pause: (): void => {

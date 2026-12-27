@@ -1250,6 +1250,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       playerAPI.resolveChartNotesPlayVariant('7', 'COPY');
     },
   });
+  define('player-engine.resolveOpeningMeasureSeconds', {
+    run() {
+      playerAPI.resolveOpeningMeasureSeconds(SEEK_REBUILD_CHART, 'lr2');
+    },
+  });
   define('player-engine.ruleset.clampCustomJudgeRate', {
     run() {
       rulesetAPI.clampCustomJudgeRate('keyPerfectGreat', 10);

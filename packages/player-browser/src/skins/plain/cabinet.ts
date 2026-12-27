@@ -470,10 +470,16 @@ function drawChartStack(
   }
 }
 
-/** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
 /** Closest the judgement panel's count rows sit, in design px, before they go in a grid instead. */
 const MIN_JUDGE_ROW_PITCH = 14;
+/**
+ * A panel narrower than this has no room for the grid beside FAST / SLOW and the timing meter (single play on a 4:3
+ * stage), so its rows may sit a little closer.
+ */
+const MIN_JUDGE_GRID_WIDTH = 160;
+const NARROW_JUDGE_ROW_PITCH = 13;
 
+/** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
 function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: BeMusicGameplayRuntime): void {
   panel(ctx, rect, runtime.secondPlayer ? '1P JUDGE' : 'JUDGE');
   // The player turned the judgment counts off: the panel keeps its frame and its name.
@@ -488,7 +494,7 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
   ];
   const pitch = (rect.h - 26) / counts.length;
   let middle: number;
-  if (pitch < MIN_JUDGE_ROW_PITCH) {
+  if (pitch < (rect.w < MIN_JUDGE_GRID_WIDTH ? NARROW_JUDGE_ROW_PITCH : MIN_JUDGE_ROW_PITCH)) {
     // Too short for a row each (two players' panel, about 92 px): the counts go in a grid of three columns and two
     // rows, each name over its count, so the rows keep their air.
     const gridW = Math.min(rect.w * 0.62, 150);
@@ -503,7 +509,8 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
     });
     middle = rect.x + gridW + (rect.w - gridW - 22) / 2;
   } else {
-    const countW = Math.min(84, rect.w * 0.42);
+    // At least 60 px, so a four-digit count clears its label.
+    const countW = Math.min(84, Math.max(60, rect.w * 0.42));
     counts.forEach(([label, count], index) => {
       const y = rect.y + 24 + pitch * (index + 0.5);
       text(ctx, label, rect.x + 10, y, { size: 10, color: MUTED, weight: 700 });

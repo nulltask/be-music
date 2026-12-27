@@ -26,6 +26,8 @@ export type BeatorajaPlayBridgeSource = Pick<
   | 'score'
   | 'gaugeState'
   | 'playClock'
+  | 'chartStartSeconds'
+  | 'currentBeat'
   | 'resolveChartDurationSeconds'
 > & {
   readonly options?: {
@@ -116,15 +118,24 @@ export function beatorajaPlayBridgeFrame(
   };
 }
 
-/** The engine's latest frame; before its first one, a loaded chart stands at its start. */
+/** The engine's latest frame; before its first one, a loaded chart stands where the play starts. */
 function engineInput(play: BeatorajaPlayBridgeSource, loaded: boolean): BeatorajaPlayEngineInput | undefined {
   const frame = play.engineFrame;
   if (frame === undefined && !loaded) return undefined;
   const totalSeconds = play.resolveChartDurationSeconds();
+  const startSeconds = play.chartStartSeconds;
   if (frame === undefined) {
-    return { currentSeconds: 0, currentBeat: 0, totalSeconds, summary: { ...play.score, gauge: play.gaugeState } };
+    const summary = { ...play.score, gauge: play.gaugeState };
+    return {
+      startSeconds,
+      currentSeconds: startSeconds,
+      currentBeat: play.currentBeat(startSeconds),
+      totalSeconds,
+      summary,
+    };
   }
   return {
+    startSeconds,
     currentSeconds: frame.currentSeconds,
     currentBeat: frame.currentBeat,
     totalSeconds,

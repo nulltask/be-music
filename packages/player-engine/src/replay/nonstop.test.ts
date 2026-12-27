@@ -2,8 +2,7 @@ import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { stitchNonstopCourse } from '../course/nonstop/compose.ts';
-import type { PlayerOptions } from '../core/engine-types.ts';
-import { manualPlay } from '../index.ts';
+import { manualPlay, type PlayerOptions } from '../index.ts';
 import { checkCourseReplayEligibility } from './course-eligibility.ts';
 import { createCourseReplay, parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
 import type { BeMusicReplay, ReplayInputEvent } from './format.ts';
@@ -60,8 +59,8 @@ async function playStitched(miss: (index: number) => boolean = () => false, opti
     audio: false,
     tui: false,
     replayInputs: presses(stitched.chart, miss),
-    ...options,
     course: { kind: 'nonstop' },
+    ...options,
     recordReplay: {},
     onReplayRecorded: (recorded) => {
       replay = recorded;
@@ -119,6 +118,27 @@ describe('NONSTOP replays', () => {
     expect(Object.keys(gauges!)).toEqual(['COURSE-EASY', 'COURSE', 'COURSE-HARD', 'COURSE-DEATH']);
     // The missed note cost each gauge its own damage, and no gauge took another's value.
     expect(new Set(Object.values(gauges!)).size).toBeGreaterThan(1);
+  });
+
+  test('leaves the time a run opened before its chart with the first stage', async () => {
+    const cut = ({ stitched, replay }: Awaited<ReturnType<typeof playStitched>>) =>
+      splitNonstopReplay(
+        {
+          replay,
+          stages: resolveNonstopReplayStages(stitched.map),
+          noteStages: resolveNonstopNoteStages(stitched.chart, stitched.map, replay.chart.notes),
+        },
+        [],
+        { ruleset: 'lr2' },
+      );
+    const plain = await playStitched();
+    const led = await playStitched(undefined, { openingMeasureSeconds: 1 });
+    expect(led.replay.play.openingMeasureUs).toBe(1_000_000);
+    const logs = cut(led);
+    expect(logs.map((log) => log.play.openingMeasureUs)).toEqual([1_000_000, undefined]);
+    // The stages are cut where they are without it.
+    const facts = (log: BeMusicReplay) => ({ notes: log.chart.notes, inputs: log.inputs, course: log.play.course });
+    expect(logs.map(facts)).toEqual(cut(plain).map(facts));
   });
 
   test('times both ends of a long note a branch moved from its own stage', async () => {

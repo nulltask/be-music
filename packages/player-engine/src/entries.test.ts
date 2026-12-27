@@ -25,6 +25,7 @@ describe('designed entries', () => {
       'resolveChartRulesetFacts',
       'resolveEffectiveChartPlayOptions',
       'resolveGuideSound',
+      'resolveOpeningMeasureSeconds',
       'resolvePlayChart',
     ]);
   });
@@ -54,6 +55,7 @@ describe('designed entries', () => {
     expect(exportedValues(lanes)).toEqual([
       'LANE_KEY_CONFIG',
       'LONG_NOTE_OVERRIDES',
+      'OPENING_MEASURES',
       'addLongNotes',
       'appendFreeZoneInputChannels',
       'applyBattleRandomMode',

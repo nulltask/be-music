@@ -78,8 +78,11 @@ export interface CabinetLayout {
 const GAP = 8;
 /** Width of the score graph column. */
 const GRAPH_WIDTH = 132;
-/** The right-hand column is never narrower than this; a wider chart gives up the graph first. */
-const MIN_INFO_WIDTH = 300;
+/**
+ * The right-hand column is never narrower than this; a wider chart gives up the graph first. It is what a 7 or 9 KEY
+ * play leaves beside the graph on the 4:3 stage, so single play keeps the graph at every width a landscape stage takes.
+ */
+const MIN_INFO_WIDTH = 240;
 /** Narrowest the play area gets, so a 5 KEY chart still fits the score and the hi-speed under it. */
 const MIN_PLAY_WIDTH = 210;
 /** Top of the BGA area and of the bottom panels. */
@@ -285,7 +288,8 @@ export function resolveNarrowCabinetStage(width: number): BeMusicStage {
 /**
  * The cabinet layout for landscape screens nearer 4:3 than 16:9 (a tablet): the {@link cabinetStage}'s lanes, HUD and
  * height on a stage that follows the screen's width from 640 px (4:3) up to 854 px, so a tablet shows the desktop play
- * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph gives way first.
+ * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph stays beside the play
+ * area; only a keyboard chart whose lanes leave the column no room gives it up.
  * Double play and two players put their banks at the stage's edges, as LR2's 4:3 double play does, with the monitor
  * between them. Gameplay only, and not the keyboard modes (see `supportsNarrowLayout`); declared as
  * `BeMusicSkin.narrowStage`.

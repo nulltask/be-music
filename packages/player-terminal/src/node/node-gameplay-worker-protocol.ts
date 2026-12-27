@@ -47,6 +47,8 @@ export interface NodeGameplayWorkerPlayOptions {
   gauge?: GaugePick;
   debugActiveAudio?: boolean;
   leadInMs?: number;
+  /** How long before the chart the play starts, in chart seconds (`resolveOpeningMeasureSeconds`). */
+  openingMeasureSeconds?: number;
   audio?: boolean;
   volume?: number;
   bgmVolume?: number;

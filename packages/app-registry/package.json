@@ -30,7 +30,7 @@
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "hono": "^5.0.0",
     "lit": "^3.3.3",
     "lucide-static": "1.61.0",
@@ -39,13 +39,13 @@
   "devDependencies": {
     "@be-music/audio-synth": "workspace:*",
     "@be-music/chart-audio-renderer": "workspace:*",
-    "@cloudflare/vite-plugin": "^2.0.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20261022.1",
     "cf": "^1.0.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "0.28.2",
     "htmx.org": "4.0.2",
-    "miniflare": "5.20261006.1-alpha",
+    "miniflare": "5.20261217.1",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   }

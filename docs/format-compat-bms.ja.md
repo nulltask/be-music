@@ -90,9 +90,9 @@ LR2、beatoraja、Be-Music で、同じ BMS 譜面をどう読み込み、再生
 **小節番号**
 
 - **de jure** `000`〜`999`（BM98）
-- **LR2** `#000` の先頭にノートがあると、LR2 はその前に空の小節を挿入する [C]
-- **beatoraja** 特別な処理は見当たらない
-- **Be-Music** `000`〜`999`。特別な処理はない
+- **LR2** `#000` の先頭に通常ノートか不可視ノートがあると、すべてのオブジェクトを 1 小節後ろへずらす [C] [R]（[OpenLR2 L26400-26407][olr2-opening-measure]）。`5x` / `6x` のロングノートや地雷ではずらさない
+- **beatoraja** 小節は見ない。最初のノートが 1000 ms より前にある譜面を、そのノートが 1000 ms に来るようにずらす [V]（[PlayerResource L214][b-start-note]、[`BMSModelUtils.setStartNoteTime`][j-start-note]）
+- **Be-Music** `000`〜`999`。既定ではどのルールセットでも LR2 に従い、譜面のとおりに再生することも選べる（[0 小節目のノート](./play-options-modifiers.ja.md#0-小節目のノート)、[`opening-measure.ts`][bm-opening-measure]）
 
 ### 2.2 文字コード
 
@@ -421,6 +421,7 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [bm-beats]: ../packages/chart-model/src/beats.ts
 [bm-note-rules]: ../packages/chart-model/src/note-rules.ts
 [bm-judge-window]: ../packages/player-engine/src/core/judge-window.ts
+[bm-opening-measure]: ../packages/player-engine/src/core/opening-measure.ts
 [bm-ruleset]: ../packages/player-engine/src/ruleset/definitions.ts
 [bm-scroll]: ../packages/player-engine/src/core/scroll-distance.ts
 [bm-note-draw]: ../packages/player-browser/src/chart/note-draw-window.ts
@@ -469,6 +470,7 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [olr2-bpm03]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26623-L26626
 [olr2-reverse-draw]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L2185-L2188
 [olr2-reverse-judge]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12619-L12636
+[olr2-opening-measure]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26400-L26407
 [olr2-stop]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26494-L26527
 [olr2-stop-case]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26666-L26670
 [olr2-stop-slot]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25773
@@ -506,12 +508,14 @@ Be-Music はすべての命令を保持し、次のものをプレイに反映�
 [j-section-ln]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L410-L493
 [j-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L494-L520
 [j-section-time]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L542-L562
+[j-start-note]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSModelUtils.java#L176-L211
 [j-bmson-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L317-L366
 [b-rule]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L88
 [b-judge-ln]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L233-L275
 [b-judge-mine]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L244-L249
 [b-judge-hidden]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L460-L486
 [b-gauge]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/GrooveGauge.java#L63-L67
+[b-start-note]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214
 [b-resource]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L217-L229
 [b-lane]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L321
 [b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286

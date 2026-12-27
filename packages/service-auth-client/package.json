@@ -17,6 +17,6 @@
     "oauth4webapi": "^3.8.9"
   },
   "devDependencies": {
-    "tinybench": "^6.2.1"
+    "tinybench": "^6.2.6"
   }
 }

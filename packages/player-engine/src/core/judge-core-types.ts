@@ -86,6 +86,8 @@ export interface JudgeCoreConfig {
    * the `#CONDITIONAL` blocks passed take included.
    */
   practiceFromSeconds?: number;
+  /** The chart second the play starts at: 0 when absent, below it for a play that starts before its chart. */
+  startSeconds?: number;
   /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
   conditional?: ConditionalPlay;
 }

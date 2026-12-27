@@ -103,6 +103,7 @@ function resolveEngineJudgeOptions(ctx: PlayEngineContext): Partial<SharedEngine
       ctx.options.replay || ctx.options.practiceRange === undefined
         ? undefined
         : { ...ctx.options.practiceRange, loop: true },
+    openingMeasureSeconds: -ctx.chartStartSeconds,
     dBattleScratch: ctx.options.replay
       ? (ctx.options.replay.play.dBattleScratch ?? false)
       : ctx.options.fixedArrangement
