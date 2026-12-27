@@ -12,8 +12,9 @@ import {
   resolveBMSBase,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BmsonInfoExtensions,
 } from '@be-music/chart-source';
-import { parseChart, parseChartFile } from '@be-music/chart-parser';
+import { applyBMSHeader, parseChart, parseChartFile } from '@be-music/chart-parser';
 import { stringifyBmson, stringifyBMS } from '@be-music/chart-writer';
 
 export async function importChart(inputPath: string): Promise<BeMusicJSON> {
@@ -37,7 +38,44 @@ export async function exportChart(filePath: string, json: BeMusicJSON): Promise<
   await writeFile(outputPath, content, 'utf8');
 }
 
+/**
+ * The headers a bmson chart keeps in `bmson.info` too, which the bmson writer and the players read first: what each one's
+ * field there becomes once the header is set.
+ */
+const BMSON_INFO_BY_HEADER: Readonly<Record<string, (json: BeMusicJSON) => Partial<BmsonInfoExtensions>>> = {
+  title: ({ metadata }) => ({ title: metadata.title }),
+  subtitle: ({ metadata }) => ({ subtitle: metadata.subtitle }),
+  artist: ({ metadata }) => ({ artist: metadata.artist }),
+  genre: ({ metadata }) => ({ genre: metadata.genre }),
+  stagefile: ({ metadata }) => ({ eyecatchImage: metadata.stageFile }),
+  backbmp: ({ metadata }) => ({ backImage: metadata.backBMP }),
+  banner: ({ metadata }) => ({ bannerImage: metadata.banner }),
+  preview: ({ bms }) => ({ previewMusic: bms.preview }),
+  playlevel: ({ metadata }) => ({ level: finiteNumber(metadata.playLevel) }),
+  rank: ({ metadata }) => ({ judgeRank: finiteNumber(metadata.rank) }),
+  total: ({ metadata }) => ({ total: finiteNumber(metadata.total) }),
+  bpm: ({ metadata }) => ({ initBPM: metadata.bpm }),
+  lnmode: ({ bms }) => ({ lnType: bms.lnMode }),
+};
+
+/**
+ * Sets a BMS header (`title`, `volwav`, …; any case) of a chart of any format. A header whose lines add up (`#STP`,
+ * `#WAVCMD`, `#OPTION`, `#LNOBJ`) gets one more.
+ */
 export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
+  const normalized = setHeader(json, key, value);
+  const info = BMSON_INFO_BY_HEADER[key.toLowerCase()]?.(normalized);
+  if (info !== undefined && normalized.sourceFormat === 'bmson') {
+    normalized.bmson.info = { ...normalized.bmson.info, ...info };
+  }
+  return normalized;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
   const normalized = normalizeJSON(json);
   const property = key.toLowerCase();
 
@@ -74,15 +112,26 @@ export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMu
       return normalized;
     case 'bpm': {
       const bpm = Number.parseFloat(value);
-      if (Number.isFinite(bpm) && bpm > 0) {
+      // A bmson chart's `init_bpm` has to be positive.
+      if (isInitialBPM(bpm) && (bpm > 0 || normalized.sourceFormat !== 'bmson')) {
         normalized.metadata.bpm = bpm;
       }
       return normalized;
     }
     default:
-      normalized.metadata.extras[key.toUpperCase()] = value;
+      // The parser reads `#BASE` before the other headers, to know how their ids are written.
+      if (value.length === 0 || property === 'base') {
+        normalized.metadata.extras[key.toUpperCase()] = value;
+      } else {
+        applyBMSHeader(normalized, key, value);
+      }
       return normalized;
   }
+}
+
+/** Whether a chart can start at `bpm`: a negative one runs its time backwards, and the parser takes 0 as no BPM. */
+function isInitialBPM(bpm: number): boolean {
+  return Number.isFinite(bpm) && bpm !== 0;
 }
 
 function parsePlayLevelValue(value: string): number | string {
@@ -169,8 +218,7 @@ function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
     };
   }
   cloned.metadata.extras = cloned.metadata.extras ?? {};
-  cloned.metadata.bpm =
-    Number.isFinite(cloned.metadata.bpm) && cloned.metadata.bpm > 0 ? cloned.metadata.bpm : DEFAULT_BPM;
+  cloned.metadata.bpm = isInitialBPM(cloned.metadata.bpm) ? cloned.metadata.bpm : DEFAULT_BPM;
   cloned.resources = cloned.resources ?? {
     wav: {},
     bmp: {},
@@ -212,8 +260,7 @@ function canSerializeJSONAsIs(json: BeMusicJSON): boolean {
   return (
     json.format === BMS_JSON_FORMAT &&
     json.metadata !== undefined &&
-    Number.isFinite(json.metadata.bpm) &&
-    json.metadata.bpm > 0 &&
+    isInitialBPM(json.metadata.bpm) &&
     json.metadata.extras !== undefined &&
     hasCompleteResources(json) &&
     hasCompletePreservation(json) &&
