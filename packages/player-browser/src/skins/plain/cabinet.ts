@@ -10,6 +10,7 @@ import {
   resolveDifficultyName,
   formatPacemakerLabel,
   formatRulesetLabel,
+  resolveRuntimeJudgmentTotals,
   resolveScorePace,
   resolveSongInfoLayers,
   resolveStageLabel,
@@ -484,7 +485,7 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
     ['GD', runtime.good ?? 0],
     ['BD', runtime.bad ?? 0],
     ['PR', runtime.poor ?? 0],
-    ['CB', (runtime.bad ?? 0) + (runtime.poor ?? 0)],
+    ['CB', resolveRuntimeJudgmentTotals(runtime).comboBreaks],
   ];
   const pitch = (rect.h - 26) / counts.length;
   let middle: number;

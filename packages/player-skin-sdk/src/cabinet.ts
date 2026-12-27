@@ -5,6 +5,7 @@ import {
   type LibraryChartDifficultySource,
 } from '@be-music/player-scene-model';
 import { resolveButtonNoteHeight } from './button-notes.ts';
+import { resolveRuntimeJudgmentTotals } from './judgment-totals.ts';
 import { findWhiteLaneWidth } from './lane-geometry.ts';
 import { mirrorRect } from './play-side.ts';
 import { PLAYFIELD } from './playfield.ts';
@@ -646,6 +647,7 @@ export function resolveScorePace(
     | 'good'
     | 'bad'
     | 'poor'
+    | 'judgmentTotals'
     | 'bestEXScore'
     | 'targetEXScore'
     | 'targetPaceEXScore'
@@ -655,9 +657,7 @@ export function resolveScorePace(
   const exScore = runtime.exScore ?? 0;
   const max = Math.max(0, runtime.exScoreMax ?? 0);
   const total = runtime.totalNotes ?? 0;
-  const judged =
-    (runtime.perfect ?? 0) + (runtime.great ?? 0) + (runtime.good ?? 0) + (runtime.bad ?? 0) + (runtime.poor ?? 0);
-  const progress = total > 0 ? Math.min(1, judged / total) : 0;
+  const progress = total > 0 ? Math.min(1, resolveRuntimeJudgmentTotals(runtime).judgedNotes / total) : 0;
   const against = (label: string, score: number): ScorePaceTarget => {
     const pace = Math.round(score * progress);
     return { label, exScore: score, pace, diff: exScore - pace };

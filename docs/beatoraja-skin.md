@@ -435,7 +435,7 @@ of its own latest judgment [V]
   POOR takes none, so it leaves the graphs as they were, in a play and in the graphs a seek rebuilds. beatoraja's
   `SkinNoteDistributionGraph` reads each note's state, which `JudgeManager.updateMicro` sets only for a judgment that
   `JudgeProperty.judgeVanish` marks.
-- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
+- Number 420 reads the engine's `emptyPoor` count (beatoraja MISS); 426 reads POOR + MISS and 427 reads BAD + POOR + MISS. Results use `judgedPoor` when LR2's displayed POOR already includes empty POORs. A mine hit that LR2 counts as a POOR is in 426 and 427 but judges no note, so the combo breaks (425) and the notes judged leave it out. The engine publishes how far off an empty POOR was with the judgment alone, not in the counts, so all of them count as early (421) and 421 + 422 stays 420.
 - Every judgment that is not late counts as early (410-419 and the like), as in beatoraja, so one at 0 ms and an
   autoplayed note do too. LR2's FAST and SLOW leave them out. A missed note is late, the end of a charge note included.
 - A course result adds up the early and late judgments of its stages. When a stage has none kept, it leaves these numbers

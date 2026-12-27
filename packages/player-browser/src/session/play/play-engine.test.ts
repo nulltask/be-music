@@ -18,6 +18,8 @@ import {
   type LibraryChart,
   type PlayState,
 } from '@be-music/player-scene-model';
+import { LR2_NUM } from '@be-music/skin-lr2/ids';
+import { resolveLR2ResultState } from '@be-music/skin-lr2/state';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { LongNoteTracker } from './long-note-tracker.ts';
 import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
@@ -567,6 +569,35 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
       maxCombo: 3,
       score: { emptyPoor: 1, fullCombo: false },
     });
+  });
+
+  test('both players of an LR2 battle read the same numbers for the same play', () => {
+    const play = createPlay({ total: 4 });
+    play.ctx.secondPlayer = {
+      score: createEmptyScore(4),
+      playState: createPlayState({ totalSeconds: CHART_SECONDS }),
+    };
+    // Every note hit, with 5 empty POORs and 3 mine hits: POOR 8, and a rate over the 4 notes alone.
+    const same = { perfect: 4, exScore: 8, poor: 3, minePoor: 3, emptyPoor: 5, combo: 4, maxCombo: 4 };
+    applyFinalSummary(play.ctx, { ...summary(same, 100), secondPlayer: summary(same, 100) });
+    expect(play.ctx.secondPlayer.score).toEqual(play.ctx.score);
+    const result = getResultData(play.ctx)!;
+    expect(result.score).not.toHaveProperty('judgedPoor');
+    expect(result).toMatchObject({ judgedPoor: 3, secondPlayer: { judgedPoor: 3, score: { poor: 8, minePoor: 3 } } });
+    const chart = { ...SONG, chart: parseBMS('#00111:01'), playVariant: '7' } as LibraryChart;
+    const state = resolveLR2ResultState({ result: { ...result, chart } });
+    for (const base of [LR2_NUM.SCORE, LR2_NUM.SCORE_2P]) {
+      expect([state.number(base + 14), state.number(base + 2)]).toEqual([8, 100]);
+    }
+    expect([200, 210].map((aaa) => state.ops.has(aaa))).toEqual([true, true]);
+  });
+
+  test('a mine hit does not end the notes to judge early', () => {
+    const play = createPlay({ total: 4 });
+    play.step(1, { counts: { perfect: 3, poor: 1, minePoor: 1 } });
+    expect(play.ctx.playMoments.allNotesDoneAtMs).toBeUndefined();
+    play.step(2, { counts: { perfect: 4, poor: 1, minePoor: 1 } });
+    expect(play.ctx.playMoments.allNotesDoneAtMs).toBe(2000);
   });
 
   test('a play that broke its combo keeps the longest combo it reached', () => {

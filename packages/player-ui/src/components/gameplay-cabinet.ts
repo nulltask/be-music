@@ -244,7 +244,7 @@ function renderCabinetJudge(
     ['GD', panels.judgments.good],
     ['BD', panels.judgments.bad],
     ['PR', panels.judgments.poor],
-    ['CB', panels.judgments.bad + panels.judgments.poor],
+    ['CB', panels.comboBreaks],
   ] as const;
   return html`<div class="cab panel judge" part="judge" style=${place(cabinet.judge)}>
     ${cabinet.secondSide ? html`<span class="judge-owner eyebrow">1P JUDGE</span>` : nothing}

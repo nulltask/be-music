@@ -652,9 +652,7 @@ export class BeatorajaPlayBridge {
   private applyAnimationTimers(frame: BeatorajaPlayBridgeFrame): void {
     const engine = frame.engine;
     const score = engine?.summary;
-    const pastNotes =
-      engine?.judgedNoteCount ??
-      (score === undefined ? 0 : score.perfect + score.great + score.good + score.bad + score.poor);
+    const pastNotes = engine?.judgedNoteCount ?? (score === undefined ? 0 : beatorajaNotesJudged(score));
     if (score !== undefined) {
       this.applyTimers(
         resolveBeatorajaScoreTimers({

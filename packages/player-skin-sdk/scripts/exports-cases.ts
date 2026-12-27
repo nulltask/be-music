@@ -741,6 +741,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.formatRulesetLabel('dx');
     },
   });
+  define('player-skin-sdk.resolveRuntimeJudgmentTotals', {
+    run: () => {
+      skinSdkAPI.resolveRuntimeJudgmentTotals({ perfect: 200, great: 50, good: 10, bad: 3, poor: 2 }, 4);
+    },
+  });
   define('player-skin-sdk.resolveScorePace', {
     run: () => {
       skinSdkAPI.resolveScorePace({

@@ -708,6 +708,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.reducePlayState(BENCH_PLAYED, BENCH_SEEK);
     },
   });
+  define('player-scene-model.countJudgmentTotals', {
+    run: () => {
+      sceneModelAPI.countJudgmentTotals({ ...BENCH_SCORE, judgedPoor: BENCH_SCORE.poor, emptyPoor: 4, minePoor: 1 });
+    },
+  });
   define('player-scene-model.recentJudgeTimings', {
     run: () => {
       sceneModelAPI.recentJudgeTimings(BENCH_PLAYED, 16);

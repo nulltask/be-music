@@ -255,14 +255,13 @@ function resultNumber(num: number, scene: ResultScene): number | undefined {
       return 100;
   }
   if (isLR2HostNumber(num)) return lr2ClockNumber(num, input.clock);
-  const judgedPoor = scene.firstResult?.judgedPoor ?? scene.firstResult?.score.poor ?? 0;
   return (
     resolveLR2PlayerNumber(num, player, second, resolveLR2KeyModeOp(result.chart)) ??
     resolveLR2PaceNumber(num, player, scene.paces) ??
     resolveLR2UpdateNumber(num, own, scene.before) ??
     (input.rankingCounts === true
       ? undefined
-      : resolveLR2FastSlowNumber(num, resultFastSlow(scene.firstResult), player.bad + judgedPoor, player.rateNotes)) ??
+      : resolveLR2FastSlowNumber(num, resultFastSlow(scene.firstResult), player.comboBreaks, player.rateNotes)) ??
     resolveLR2SongSceneNumber(
       num,
       result.chart,

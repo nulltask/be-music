@@ -10,6 +10,7 @@
  *   {@link resolveMilestoneArea} for placing cut-ins clear of the lanes.
  * - Score graph and stage: {@link resolveScorePace} (the player against the pacemaker and the best record),
  *   {@link resolveStageLabel} and {@link resolveDifficultyName}.
+ * - Judgment counts: {@link resolveRuntimeJudgmentTotals} (the notes judged, the combo breaks and the BP).
  * - Play state: judgment words (`judgeDisplayWord`, the flashing GREAT of a PERFECT), moments (combo milestones, the
  *   clear line, full combo, count-in progress), effect levels, input impulses, and the loading caption.
  * - Sound: `audioDrive` turns the frame's audio analysis into ready-to-use drive values.
@@ -49,6 +50,7 @@ export * from './long-note-marks.ts';
 export * from './button-notes.ts';
 export * from './tabular.ts';
 export * from './judge-word.ts';
+export * from './judgment-totals.ts';
 export * from './moments.ts';
 export * from './loading.ts';
 export * from './audio-drive.ts';
