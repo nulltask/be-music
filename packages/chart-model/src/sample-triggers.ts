@@ -12,6 +12,7 @@ import {
   resolveBMSLongNotes,
   type BeatResolver,
 } from './index.ts';
+import { isPlayableNormalizedChannel, mapBMSLongNoteNormalizedChannelToPlayable } from './channels.ts';
 import { resolveJudgedNotes } from './resolved-notes.ts';
 import { resolveChartPlayVariant } from './play-variant.ts';
 import { resolveBmsWAVResources } from './wav-directives.ts';
@@ -88,11 +89,10 @@ export function collectSampleTriggersWithContext(
 ): TimedSampleTrigger[] {
   const { sortedEvents, beatResolver } = context;
   const isBMSChart = json.sourceFormat === 'bms';
-  const lnobjEndEvents = isBMSChart ? collectLNOBJEndEvents(json) : EMPTY_EVENT_SET;
+  const longNoteOptions = { inferLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true };
+  const lnobjEndEvents = isBMSChart ? collectLNOBJEndEvents(json, longNoteOptions) : EMPTY_EVENT_SET;
   const suppressedBMSLongNoteEvents = isBMSChart
-    ? resolveBMSLongNotes(json, {
-        inferLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
-      }).suppressedTriggerEvents
+    ? resolveBMSLongNotes(json, longNoteOptions).suppressedTriggerEvents
     : EMPTY_EVENT_SET;
   const selectedEvents: Array<{ event: BeMusicEvent; normalizedChannel: string }> = [];
   for (const event of sortedEvents) {
@@ -114,11 +114,12 @@ export function collectSampleTriggersWithContext(
 
   const idBase = resolveBMSBase(json);
   const wavResources = resolveBmsWAVResources(json);
-  // Keep every up entry in the slicing pass, but only an attached LN-end sample is audible on a playable lane. A note
-  // of another length stacked on a bmson note is dropped with its sound, so it is not audible either.
+  // Keep every up entry in the slicing pass, but only an attached LN-end sample is audible on a playable lane. Of the
+  // notes that share a lane and position, those the player leaves out with their sound are not audible either: a bmson
+  // note of another length, and a BMS object a later line replaced.
   const hasUp = json.sourceFormat === 'bmson' && events.some((event) => event.bmson?.up === true);
   const judged =
-    hasUp || (json.sourceFormat === 'bmson' && hasStackedLaneEvents(selectedEvents, beatResolver))
+    hasUp || ((json.sourceFormat === 'bmson' || isBMSChart) && hasStackedLaneEvents(selectedEvents, beatResolver))
       ? resolveJudgedNotes({
           json,
           timing: resolver,
@@ -133,9 +134,12 @@ export function collectSampleTriggersWithContext(
     ? new Set(judged!.notes.flatMap((note) => (note.endSoundEvent ? [note.endSoundEvent] : [])))
     : undefined;
   const layeredEvents = new Set(judged?.notes.flatMap((note) => note.soundEvents ?? []));
-  const droppedEvents = new Set(
-    judged?.shadowedNotes.map((note) => note.event).filter((event) => !layeredEvents.has(event)),
-  );
+  const droppedEvents =
+    judged === undefined
+      ? EMPTY_EVENT_SET
+      : isBMSChart
+        ? collectSilentBMSObjects(selectedEvents, judged)
+        : new Set(judged.shadowedNotes.map((note) => note.event).filter((event) => !layeredEvents.has(event)));
   const triggers: TimedSampleTrigger[] = [];
   for (const item of selectedEvents) {
     const event = item.event;
@@ -165,16 +169,39 @@ export function collectSampleTriggersWithContext(
   return triggers;
 }
 
-/** Whether two playable-lane events share a lane and beat, the only case where a bmson note can be dropped. */
+/** The lane objects of a BMS chart that the player neither judges nor sounds in the background or at a note's end. */
+function collectSilentBMSObjects(
+  items: ReadonlyArray<{ event: BeMusicEvent; normalizedChannel: string }>,
+  judged: ReturnType<typeof resolveJudgedNotes>,
+): Set<BeMusicEvent> {
+  const heard = new Set(judged.shadowedNotes.map((note) => note.event));
+  for (const note of judged.notes) {
+    heard.add(note.event);
+    if (note.endSoundEvent !== undefined) heard.add(note.endSoundEvent);
+  }
+  const silent = new Set<BeMusicEvent>();
+  for (const { event, normalizedChannel } of items) {
+    if (toLane(normalizedChannel) !== undefined && !heard.has(event)) silent.add(event);
+  }
+  return silent;
+}
+
+function toLane(normalizedChannel: string): string | undefined {
+  return isPlayableNormalizedChannel(normalizedChannel)
+    ? normalizedChannel
+    : mapBMSLongNoteNormalizedChannelToPlayable(normalizedChannel);
+}
+
+/** Whether two objects share a lane and beat, the only case where a lane object can be dropped. */
 function hasStackedLaneEvents(
   items: ReadonlyArray<{ event: BeMusicEvent; normalizedChannel: string }>,
   beatResolver: BeatResolver,
 ): boolean {
   const seen = new Set<string>();
   for (const { event, normalizedChannel } of items) {
-    const side = normalizedChannel.charCodeAt(0);
-    if (side !== 0x31 && side !== 0x32) continue;
-    const key = `${normalizedChannel}:${beatResolver.eventToBeat(event)}`;
+    const lane = toLane(normalizedChannel);
+    if (lane === undefined) continue;
+    const key = `${lane}:${beatResolver.eventToBeat(event)}`;
     if (seen.has(key)) return true;
     seen.add(key);
   }

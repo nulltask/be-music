@@ -45,6 +45,8 @@ interface ResolvedBMSLongNoteEvent {
   normalizedValue: string;
 }
 
+const NONE: ReadonlySet<BeMusicEvent> = new Set();
+
 interface NormalizedChartEvent {
   event: BeMusicEvent;
   normalizedChannel: string;
@@ -74,21 +76,55 @@ export function resolveBMSLongNotes(
 
   const beatResolver = createBeatResolver(json);
   const lnType = resolveBMSLongNoteType(json, longNoteEvents, options);
-  const resolved =
-    lnType === 2
-      ? resolveBMSLongNotesType2(longNoteEvents, beatResolver)
-      : resolveBMSLongNotesType1(longNoteEvents, beatResolver);
-  return { ...resolved, lnType };
+  if (lnType === 2) return { ...resolveBMSLongNotesType2(longNoteEvents, beatResolver), lnType };
+  return {
+    ...resolveBMSLongNotesType1(longNoteEvents, collectLNOBJLaneObjects(json, beatResolver), beatResolver),
+    lnType,
+  };
 }
 
-export function collectLNOBJEndEvents(json: BeMusicJSON): Set<BeMusicEvent> {
-  return resolveLNOBJLongNotes(json).endEvents;
+/** An object of a `1x` / `2x` lane, and whether it is the chart's `#LNOBJ` object. */
+interface LNOBJLaneObject {
+  event: BeMusicEvent;
+  beat: number;
+  ends: boolean;
+}
+
+/**
+ * The `1x` / `2x` objects of each lane in play order, for the `5x` / `6x` notes an `#LNOBJ` object ends. Empty without an
+ * `#LNOBJ`. KaleidBeat's `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` end no such note: LR2 and beatoraja do not know them.
+ */
+function collectLNOBJLaneObjects(json: BeMusicJSON, beatResolver: BeatResolver): Map<string, LNOBJLaneObject[]> {
+  const lanes = new Map<string, LNOBJLaneObject[]>();
+  const idBase = resolveBMSBase(json);
+  const endObjects = collectLongNoteEndObjects(json, idBase);
+  if (![...endObjects.values()].includes(undefined)) return lanes;
+  const prepared = prepareNormalizedChartEvents(json.events);
+  const overwritten = collectOverwrittenBMSObjects(prepared, beatResolver);
+  for (const { event, normalizedChannel } of prepared) {
+    if (!isPlayableNormalizedChannel(normalizedChannel) || overwritten.has(event)) continue;
+    const value = normalizeObjectKey(event.value, idBase);
+    const ends = endObjects.has(value) && endObjects.get(value) === undefined;
+    const object = { event, beat: beatResolver.eventToBeat(event), ends };
+    const lane = lanes.get(normalizedChannel);
+    if (lane === undefined) lanes.set(normalizedChannel, [object]);
+    else lane.push(object);
+  }
+  return lanes;
+}
+
+export function collectLNOBJEndEvents(json: BeMusicJSON, options: ResolveBMSLongNotesOptions = {}): Set<BeMusicEvent> {
+  return resolveLNOBJLongNotes(json, options).endEvents;
 }
 
 export interface LNOBJLongNoteResolution {
   startToEndBeat: Map<BeMusicEvent, number>;
   /** The end object each long-note start pairs with (the same pairs as {@link startToEndBeat}). */
   startToEndEvent: Map<BeMusicEvent, BeMusicEvent>;
+  /**
+   * The objects that end a long note: those of {@link startToEndEvent}, and the `#LNOBJ` objects that end a `5x` / `6x`
+   * note, whose pairs are in {@link resolveBMSLongNotes}.
+   */
   endEvents: Set<BeMusicEvent>;
   /**
    * The long-note mode of the starts whose end object is a KaleidBeat `#CNOBJ` (2), `#HCNOBJ` (3) or `#HLNOBJ` (4).
@@ -136,7 +172,11 @@ function collectLongNoteEndObjects(json: BeMusicJSON, idBase: 36 | 62): Map<stri
   return ends;
 }
 
-export function resolveLNOBJLongNotes(json: BeMusicJSON): LNOBJLongNoteResolution {
+/** The long notes that end on an end object. `options` is how the chart's `5x` / `6x` objects are read beside them. */
+export function resolveLNOBJLongNotes(
+  json: BeMusicJSON,
+  options: ResolveBMSLongNotesOptions = {},
+): LNOBJLongNoteResolution {
   if (json.sourceFormat !== 'bms') {
     return emptyLNOBJResolution();
   }
@@ -149,7 +189,7 @@ export function resolveLNOBJLongNotes(json: BeMusicJSON): LNOBJLongNoteResolutio
 
   const beatResolver = createBeatResolver(json);
   const preparedEvents = prepareNormalizedChartEvents(json.events);
-  const legacyLongNoteTicks = collectLegacyLongNoteTickKeysFromPreparedEvents(preparedEvents);
+  const legacyLongNotePositions = collectLegacyLongNotePositions(preparedEvents, beatResolver);
   const pendingStartByChannel = new Map<string, { event: BeMusicEvent; beat: number }>();
   const startToEndBeat = new Map<BeMusicEvent, number>();
   const startToEndEvent = new Map<BeMusicEvent, BeMusicEvent>();
@@ -161,18 +201,25 @@ export function resolveLNOBJLongNotes(json: BeMusicJSON): LNOBJLongNoteResolutio
 
   const overwritten = collectOverwrittenBMSObjects(preparedEvents, beatResolver);
   const stackedEndSounds = collectStackedEndSounds(preparedEvents, beatResolver, endObjects, idBase, overwritten);
+  const closesLegacyNote =
+    legacyLongNotePositions.size > 0 ? resolveBMSLongNotes(json, options).suppressedTriggerEvents : NONE;
   for (const item of preparedEvents) {
     const { event, normalizedChannel } = item;
     if (!isPlayableNormalizedChannel(normalizedChannel) || overwritten.has(event)) {
       continue;
     }
-    const tickKey = createEventTickKey(event);
-    if (legacyLongNoteTicks.has(`${normalizedChannel}:${tickKey}`)) {
+    const beat = beatResolver.eventToBeat(event);
+    if (legacyLongNotePositions.has(`${normalizedChannel}:${beat}`)) {
       pendingStartByChannel.delete(normalizedChannel);
       continue;
     }
 
-    const beat = beatResolver.eventToBeat(event);
+    if (closesLegacyNote.has(event)) {
+      endEvents.add(event);
+      pendingStartByChannel.delete(normalizedChannel);
+      continue;
+    }
+
     const normalizedValue = normalizeObjectKey(event.value, idBase);
     if (endObjects.has(normalizedValue)) {
       const start = pendingStartByChannel.get(normalizedChannel);
@@ -281,22 +328,49 @@ function collectOverwrittenBMSObjects(
   return overwritten;
 }
 
+/**
+ * `#LNTYPE 1`: the objects of a lane start and end a note in turn, as in LR2. Two at one position are a start and an end
+ * too, whose note is as short as an ordinary one, so the objects after them keep their part.
+ *
+ * An `#LNOBJ` object of the lane also ends the note when it comes before the next `5x` / `6x` object, which then starts
+ * another: LR2 and beatoraja both read it so. An ordinary note between the start and the `#LNOBJ` object is that
+ * object's start instead.
+ */
 function resolveBMSLongNotesType1(
   events: ResolvedBMSLongNoteEvent[],
+  laneObjects: ReadonlyMap<string, readonly LNOBJLaneObject[]>,
   beatResolver: BeatResolver,
 ): Omit<BMSLongNoteResolution, 'lnType'> {
   const notes: BMSLongNote[] = [];
   const suppressedTriggerEvents = new Set<BeMusicEvent>();
   const pendingByChannel = new Map<string, BMSLongNote>();
+  const nextObjectIndex = new Map<string, number>();
+  const end = (note: BMSLongNote, event: BeMusicEvent, beat: number): void => {
+    if (beat > note.beat) {
+      note.endBeat = beat;
+      note.endEvent = event;
+    }
+    suppressedTriggerEvents.add(event);
+    pendingByChannel.delete(note.sourceChannel);
+  };
+  /** Ends `note` at the `#LNOBJ` object that follows it before `limit`, if one does. */
+  const endAtLNOBJ = (note: BMSLongNote, limit: number): boolean => {
+    const objects = laneObjects.get(note.channel);
+    if (objects === undefined) return false;
+    let index = nextObjectIndex.get(note.channel) ?? 0;
+    while (index < objects.length && objects[index]!.beat <= note.beat) index += 1;
+    nextObjectIndex.set(note.channel, index);
+    const next = objects[index];
+    if (next === undefined || !next.ends || next.beat >= limit) return false;
+    end(note, next.event, next.beat);
+    return true;
+  };
 
   for (const item of events) {
     const beat = beatResolver.eventToBeat(item.event);
     const pending = pendingByChannel.get(item.sourceChannel);
-    if (pending && beat > pending.beat) {
-      pending.endBeat = beat;
-      pending.endEvent = item.event;
-      suppressedTriggerEvents.add(item.event);
-      pendingByChannel.delete(item.sourceChannel);
+    if (pending && !endAtLNOBJ(pending, beat)) {
+      end(pending, item.event, beat);
       continue;
     }
     const note: BMSLongNote = {
@@ -308,6 +382,7 @@ function resolveBMSLongNotesType1(
     notes.push(note);
     pendingByChannel.set(item.sourceChannel, note);
   }
+  for (const note of pendingByChannel.values()) endAtLNOBJ(note, Number.POSITIVE_INFINITY);
 
   return { notes, suppressedTriggerEvents };
 }
@@ -346,27 +421,17 @@ function prepareResolvedBMSLongNoteEvents(
   return prepared;
 }
 
-function collectLegacyLongNoteTickKeysFromPreparedEvents(events: ReadonlyArray<NormalizedChartEvent>): Set<string> {
+/** The `lane:beat` of every `5x` / `6x` object: by its beat, so the same position on a finer grid is the same. */
+function collectLegacyLongNotePositions(
+  events: ReadonlyArray<NormalizedChartEvent>,
+  beatResolver: BeatResolver,
+): Set<string> {
   const keys = new Set<string>();
-  for (const item of events) {
-    const playableChannel = mapBMSLongNoteNormalizedChannelToPlayable(item.normalizedChannel);
-    if (!playableChannel) {
-      continue;
-    }
-    keys.add(createNormalizedChannelTickKey(playableChannel, item.event));
+  for (const { event, normalizedChannel } of events) {
+    const playableChannel = mapBMSLongNoteNormalizedChannelToPlayable(normalizedChannel);
+    if (playableChannel !== undefined) keys.add(`${playableChannel}:${beatResolver.eventToBeat(event)}`);
   }
   return keys;
-}
-
-function createNormalizedChannelTickKey(normalizedChannel: string, event: BeMusicEvent): string {
-  return `${normalizedChannel}:${createEventTickKey(event)}`;
-}
-
-function createEventTickKey(event: BeMusicEvent): string {
-  const measure = Math.max(0, Math.floor(event.measure));
-  const denominator = normalizePositionDenominator(event.position[1]);
-  const numerator = normalizePositionNumerator(event.position[0], denominator);
-  return `${measure}:${numerator}/${denominator}`;
 }
 
 function resolveBMSLongNotesType2(
