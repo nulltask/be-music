@@ -195,4 +195,7 @@ The compat ruleset and the gauge are selectable: `--ruleset <lr2|beatoraja|dx>` 
 governs. A survival gauge that empties ends the play there; `--no-end-on-failure` keeps judging to the end
 (`PlayerOptions.endOnFailure: false`), for practice.
 
+`--opening-measure <lr2|off>` (default `lr2`) decides whether a chart with a note at its very start plays one measure later
+([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)).
+
 Independent 2P gauge variants and LR2/beatoraja skin option panels are browser-side concerns.

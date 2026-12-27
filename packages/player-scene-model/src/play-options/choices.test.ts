@@ -453,6 +453,13 @@ test('bmson TOTAL mode is opt-in and validates both choices', () => {
   expect(resolvePlayOptionValue('bmsonTotalMode', 'SPEC')).toBeUndefined();
 });
 
+test('a chart with a note at its very start moves a measure later by default, as in LR2, and can be left as written', () => {
+  expect(DEFAULT_PLAY_OPTIONS.openingMeasure).toBe('lr2');
+  expect(resolvePlayOptionValue('openingMeasure', 'OFF')).toBe('OFF');
+  expect(resolvePlayOptionValue('openingMeasure', 'lr2')).toBe('lr2');
+  expect(resolvePlayOptionValue('openingMeasure', 'ON')).toBeUndefined();
+});
+
 test('RANDOM is one option and S-RANDOM is offered once per source, the judge ruleset own first (ADR 0019)', () => {
   for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     expect(resolveRandomModes(ruleset)).toContain('RANDOM');

@@ -503,6 +503,14 @@ Chart-authored HDX LONGMODE is resolved into the recorded chart and note modes, 
 
 CHART HEADER (AUTO) is recorded as an effective COUPLE/TWO-PLAYER/OFF mode, never as AUTO. A missing recorded mode continues to mean OFF. `simulateReplay` defaults to player 1 for a two-player recording; `player: 2` selects player 2 and its gauge. Two-player recordings are ineligible for single-player online submission (`two-player`); both local results and the shared replay remain available. See [ADR 0028](./adr/0028-player-header-selection.md).
 
+## Blank opening measure
+
+`play.openingMeasureUs` is how long before the chart's second 0 the play started, in chart µs: the blank measure in front of a chart whose first note stands at its very start ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)). Every time in the replay is the source chart's own, so only what falls in the blank measure has a negative time: key inputs, changes of options, view and tempo, and a mine LR2's ADD MINES put there. The field is absent when the play started with the chart, as in every replay from before the option, and a value that is not a positive number is rejected. The replay version stays `0`.
+
+Playback and a retry start where the field says, whatever the option says now. Re-judging, chart verification, ghosts and the fingerprints need nothing from it. In a NONSTOP course the replay of the course and of its first stage have the field; the later stages' do not.
+
+A reader from before this change ignores the field. It re-judges and verifies such a replay as usual and plays it back from the chart's second 0. It rejects a replay with an option change in the blank measure, since it takes a negative time there for an error.
+
 ## Optional bmson zero-total policy
 
 Per-play `bmsonTotalMode` defaults to `beatoraja`; `spec` suppresses positive recovery only for normalized percentage TOTAL 0. Browser Play options exposes **bmson TOTAL 0** and terminal accepts `--bmson-total-mode spec`. The typed replay field is authoritative; absence means compatibility regardless of the viewer. Affected manual plays and courses remain stored and simulated with `unranked: 'bmson-total'`, without ordinary best-record or ranking updates. Positive-total opt-ins remain comparable. Damage, initial HP, carry and chart fingerprints stay unchanged. See [ADR 0030](./adr/0030-bmson-zero-total.md).

@@ -716,7 +716,7 @@ export function createNoTUIPlaybackEventTracer(params: {
 
   return {
     flushUntil: (seconds) => {
-      const safeSeconds = Math.max(0, seconds) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
+      const safeSeconds = seconds + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
       while (cursor < scheduledEvents.length) {
         const scheduledEvent = scheduledEvents[cursor]!;
         if (scheduledEvent.seconds > safeSeconds) {

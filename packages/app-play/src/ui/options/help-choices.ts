@@ -228,6 +228,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ],
     ],
     'Gauge 2P': GAUGES,
+    'Note at measure 0': [
+      [
+        'Shift one measure (LR2)',
+        'A chart with a note at its very start plays one measure later, behind an empty measure, as LR2 plays it (default).',
+      ],
+      ['Do not shift', 'The chart plays as written: that note is on the judgment line as the play starts.'],
+    ],
     Scroll: [
       ['OFF', 'The chart scrolls as written (default).'],
       ['REMOVE (beatoraja)', 'Draws the chart at its first BPM, without BPM changes, STOPs or scroll changes.'],

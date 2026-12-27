@@ -17,6 +17,7 @@ import {
   PlayerInterruptedError,
   type PlayerLoadProgress,
   type PlayerSummary,
+  resolveOpeningMeasureSeconds,
   resolvePlayChart,
   type ResolvedPlayChart,
 } from '@be-music/player-engine';
@@ -741,7 +742,13 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         ...(playChart.conditionalChart !== undefined ? { conditionalChart: playChart.conditionalChart } : {}),
         mode: effectivePlayMode === 'auto' ? 'auto' : 'manual',
         autoScratch: effectivePlayMode === 'auto-scratch',
-        playOptions,
+        playOptions: {
+          ...playOptions,
+          // Of the chart as resolved for this play: a restart draws `#RANDOM` again.
+          openingMeasureSeconds: resolveOpeningMeasureSeconds(playChart.chart, args.openingMeasure ?? 'lr2', {
+            chartPath,
+          }),
+        },
         signal: playbackLoadingAbortCapture?.signal,
         writeOutput: (text: string): void => {
           process.stdout.write(text);

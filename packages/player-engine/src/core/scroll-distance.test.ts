@@ -144,6 +144,24 @@ describe('scroll distance', () => {
     expect(createScrollDistanceMapper().rateAt(3)).toBe(1);
   });
 
+  test('scrolls at 1 before the chart, whatever its first #SCROLL and #SPEED say', () => {
+    // beatoraja puts a timeline at SCROLL 1.0 in front of a chart it moves back.
+    const mapper = createScrollDistanceMapper([{ beat: 0, speed: 2 }], [{ beat: 0, speed: 3 }]);
+    expect(mapper.distanceBetween(-4, 0)).toBe(4);
+    expect(mapper.distanceBetween(-4, 1)).toBe(10);
+    expect(mapper.distanceBetween(1, -4)).toBe(-10);
+    expect(mapper.rateAt(-1)).toBe(1);
+    expect(mapper.rateAt(0)).toBe(6);
+    expect(mapper.firstBeatBeyondDistance(-4, 2)).toBe(-2);
+    expect(mapper.firstBeatBeyondDistance(-4, 10)).toBe(1);
+    expect(mapper.maxBeatWithinDistance(-4, 2)).toBe(-2);
+    expect(mapper.maxBeatWithinDistance(-4, 10)).toBeCloseTo(1, 6);
+    // The lane is still coming up when a chart opens scrolling backwards.
+    const reversed = createScrollDistanceMapper([{ beat: 0, speed: -1 }]);
+    expect(reversed.hasBidirectionalScrollWithinLookahead(-1)).toBe(true);
+    expect(reversed.hasBidirectionalScrollWithinLookahead(0)).toBe(false);
+  });
+
   test('invalidDistance option customizes invalid input fallback', () => {
     const mapper = createScrollDistanceMapper(undefined, undefined, { invalidDistance: 0 });
     expect(mapper.distanceBetween(Number.NaN, 2)).toBe(0);
@@ -192,6 +210,15 @@ describe('LR2 HS-FIX CONSTANT', () => {
     expect(mapper.distanceBetween(0, 1000)).toBeCloseTo(1);
     expect(mapper.firstBeatBeyondDistance(0, 3)).toBeCloseTo(3000);
     expect(mapper.maxBeatWithinDistance(0, 3)).toBeCloseTo(3000);
+  });
+
+  test('runs the beats before the chart at the header BPM when the first beat changes it', () => {
+    const mapper = createLR2ConstantScrollMapper([{ beat: 0, bpm: 300 }], 75);
+    // Two seconds of beats at 75 BPM, then two at 300: the same distance.
+    expect(mapper.distanceBetween(-2.5, 0)).toBe(5);
+    expect(mapper.distanceBetween(0, 10)).toBe(5);
+    expect(mapper.firstBeatBeyondDistance(-2.5, 6)).toBe(2);
+    expect(createLR2ConstantScrollMapper([{ beat: 0, bpm: 300 }]).distanceBetween(-10, 0)).toBe(5);
   });
 
   test('uses the magnitude for a negative-BPM tempo and rejects incomplete or invalid maps', () => {

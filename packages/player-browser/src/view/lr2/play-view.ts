@@ -330,7 +330,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.timers.handle({ kind: 'scene-start', atMs: now }, startInput);
       return;
     }
-    const at = now - Math.max(0, this.play.currentSeconds()) * 1000;
+    const at = now - Math.max(0, this.play.currentSeconds() - this.play.chartStartSeconds) * 1000;
     this.loaded = true;
     this.beatorajaIds?.joinRunning(at, true);
     this.timers.handle({ kind: 'scene-start', atMs: at }, startInput);

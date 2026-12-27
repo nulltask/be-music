@@ -90,9 +90,9 @@ Compare how LR2, beatoraja, and Be-Music read and play BMS charts.
 **Measure numbers**
 
 - **De jure** `000`–`999` (BM98).
-- **LR2** Notes at the very start of `#000` make LR2 insert an empty measure first [C]
-- **beatoraja** No special handling found
-- **Be-Music** `000`–`999`, no special handling
+- **LR2** A note or an invisible note at the very start of `#000` makes LR2 play every object one measure later [C] [R] ([OpenLR2 L26400-26407][olr2-opening-measure]); a `5x` / `6x` long note or a mine there does not
+- **beatoraja** No limit by measure: a chart whose first note comes before 1000 ms is moved so that the note comes at 1000 ms [V] ([PlayerResource L214][b-start-note], [`BMSModelUtils.setStartNoteTime`][j-start-note])
+- **Be-Music** `000`–`999`. Follows LR2 by default under every ruleset, or plays the chart as written ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0), [`opening-measure.ts`][bm-opening-measure])
 
 ### 2.2 Character encoding
 
@@ -421,6 +421,7 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [bm-beats]: ../packages/chart-model/src/beats.ts
 [bm-note-rules]: ../packages/chart-model/src/note-rules.ts
 [bm-judge-window]: ../packages/player-engine/src/core/judge-window.ts
+[bm-opening-measure]: ../packages/player-engine/src/core/opening-measure.ts
 [bm-ruleset]: ../packages/player-engine/src/ruleset/definitions.ts
 [bm-scroll]: ../packages/player-engine/src/core/scroll-distance.ts
 [bm-note-draw]: ../packages/player-browser/src/chart/note-draw-window.ts
@@ -469,6 +470,7 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [olr2-bpm03]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26623-L26626
 [olr2-reverse-draw]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L2185-L2188
 [olr2-reverse-judge]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12619-L12636
+[olr2-opening-measure]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26400-L26407
 [olr2-stop]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26494-L26527
 [olr2-stop-case]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26666-L26670
 [olr2-stop-slot]: https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L25773
@@ -506,12 +508,14 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [j-section-ln]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L410-L493
 [j-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L494-L520
 [j-section-time]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/Section.java#L542-L562
+[j-start-note]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSModelUtils.java#L176-L211
 [j-bmson-mine]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L317-L366
 [b-rule]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L88
 [b-judge-ln]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L233-L275
 [b-judge-mine]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L244-L249
 [b-judge-hidden]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/JudgeManager.java#L460-L486
 [b-gauge]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/GrooveGauge.java#L63-L67
+[b-start-note]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214
 [b-resource]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L217-L229
 [b-lane]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L321
 [b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286

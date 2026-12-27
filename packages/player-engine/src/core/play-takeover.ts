@@ -26,12 +26,12 @@ export interface LaneHandover {
  * replay: its inputs no longer say what was played.
  */
 export function applyAutoPlay(session: PlaySession, judge: PlayJudge, enabled: boolean, nowSec: number): boolean {
-  if (judge.setAutoPlay?.(enabled, Math.max(0, nowSec)) !== true) return false;
+  if (judge.setAutoPlay?.(enabled, nowSec) !== true) return false;
   session.autoTakeovers += 1;
   session.replayRecorder?.discard();
   if (!session.uiEnabled) {
     writeRuntimeEventLog(session.writeOutput, 'auto-play', [
-      ['time', formatSeconds(Math.max(0, nowSec))],
+      ['time', formatSeconds(nowSec)],
       ['state', enabled ? 'on' : 'off'],
     ]);
   }
