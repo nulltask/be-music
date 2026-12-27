@@ -33,6 +33,7 @@ import {
 import { isFavorite, type LibraryChart, type LibraryEntry } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
 import { resolveChartSource } from '../../collection/collection.ts';
+import { hasReadtextForChart } from '../../collection/readtext.ts';
 import type { BrowserChartCollection } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
@@ -508,6 +509,17 @@ export class BeatorajaSelectView implements SelectView {
     this.emit?.({ type: 'set-play-option', key: 'judgeTimingMs', value: next });
   }
 
+  /** Whether a chart's folder has a text file. Asked every frame, and looking for one walks the files of the library. */
+  private hasReadme(chart: LibraryChart): boolean {
+    const { library, revision } = this.frame!;
+    const known = this.readmeOf;
+    if (known?.chart === chart && known.revision === revision) return known.readme;
+    const readme = hasReadtextForChart(library, chart);
+    this.readmeOf = { chart, revision, readme };
+    return readme;
+  }
+  private readmeOf: { chart: LibraryChart; revision: number; readme: boolean } | undefined;
+
   /** Decodes a chart's own images, over the files of the library drawn. */
   private decodeChartImages(chartEntry: LibraryChart): Promise<BeatorajaChartImages> {
     const library = this.frame?.library;
@@ -614,8 +626,11 @@ export class BeatorajaSelectView implements SelectView {
           (chart) => view.frame?.records.chart(chart),
         ),
       get hostFacts() {
-        const focused = view.frame?.entries[view.frame.cursor];
-        return view.frame?.records.hostFacts?.(focused?.kind === 'chart' ? focused.chart : undefined);
+        const { frame } = view;
+        const focused = frame?.entries[frame.cursor];
+        const chart = focused?.kind === 'chart' ? focused.chart : undefined;
+        const facts = frame?.records.hostFacts?.(chart);
+        return chart === undefined ? facts : { ...facts, readme: view.hasReadme(chart) };
       },
       get panel(): number | undefined {
         return view.shownPanel;

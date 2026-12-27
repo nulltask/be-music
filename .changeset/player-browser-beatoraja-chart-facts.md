@@ -9,3 +9,4 @@ Show a chart's long notes, note kinds, length and last note on beatoraja skins a
 - A CN or HCN counts twice among the long notes, as its end is judged too in beatoraja.
 - A STOP without a `#STOPxx` above 0, and a BPM change within the same whole BPM, no longer meet a skin's conditions for STOPs and BPM changes. Random courses filter STOPs by the same rule.
 - A chart's length ends with its last note, mine, sound or image. The select screen left out mines and images, and random courses counted BPM changes after the last of them.
+- The condition for a chart that comes with a text file (`HAS_TEXT` 175, `NO_TEXT` 174) reads the files of the chart's folder on the select, decide, play and result screens. Only the play screen lit one, by the texts the notes show.

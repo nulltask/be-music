@@ -334,6 +334,27 @@ describe('BeatorajaSelectView', () => {
     expect(internals.skinState.resolveSelectionText(1)).toBe('');
   });
 
+  it('tells a chart whose folder has a text file from one without, and neither on a folder', () => {
+    const files = { 'with/README.TXT': new Uint8Array(), 'without/image.png': new Uint8Array() };
+    const { draw, context, session } = setup(
+      makeCollection([makeChart('a', 'with'), makeChart('b', 'without')], [], files),
+    );
+    const lit = () => {
+      draw();
+      return [174, 175].filter((op) => context().activeOps.has(op));
+    };
+    const enter = (label: string) => {
+      while (focused(draw()) !== label) session.dispatch({ type: 'browse', command: { type: 'move', delta: 1 } });
+      const onFolder = lit();
+      session.dispatch({ type: 'activate' });
+      const onChart = lit();
+      session.dispatch({ type: 'browse', command: { type: 'close' } });
+      return [onFolder, onChart];
+    };
+    expect(enter('with')).toEqual([[], [175]]);
+    expect(enter('without')).toEqual([[], [174]]);
+  });
+
   it("takes the skin's own cursor slot for the bar under the cursor", () => {
     const kit = beatorajaSelectKit();
     const liston = [0, 1, 2, 3].map((slot) => ({ id: 'bar', dst: [{ x: 0, y: 300 - slot * 40, w: 500, h: 36 }] }));

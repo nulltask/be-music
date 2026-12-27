@@ -244,6 +244,7 @@ export class BeatorajaDecideView implements DecideView {
       bga: showsChartBGA(frame.playOptions.bga, frame.playOptions.autoPlay),
       playConfig: frame.playOptions,
       online: hostInputs.online,
+      ...(hostInputs.readme !== undefined ? { readme: hostInputs.readme } : {}),
       ...(hostInputs.playerTotals !== undefined ? { playerTotals: hostInputs.playerTotals } : {}),
       ...readScreenClock(this.frameRate),
       volumes: beatorajaVolumesOf(frame.volumes),

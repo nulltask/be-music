@@ -9,7 +9,6 @@ export interface BeatorajaChartTraits {
   readonly bpmChange?: boolean;
   /** STOPs: `HAS_BPMSTOP` (1177) has no "none" op. */
   readonly stop?: boolean;
-  readonly text?: boolean;
   readonly bga?: boolean;
   readonly random?: boolean;
   readonly stageFile?: boolean;
@@ -23,7 +22,7 @@ function pick(ops: number[], value: boolean | undefined, has: number, none: numb
 }
 
 /**
- * The chart-trait ops (`HAS_LN` / `NO_LN`, `HAS_BPMCHANGE` / `NO_BPMCHANGE`, `HAS_BPMSTOP`, `HAS_TEXT` / `NO_TEXT`,
+ * The chart-trait ops (`HAS_LN` / `NO_LN`, `HAS_BPMCHANGE` / `NO_BPMCHANGE`, `HAS_BPMSTOP`,
  * `HAS_BGA` / `NO_BGA`, `HAS_RANDOMSEQUENCE` / `NO_RANDOMSEQUENCE`, and the STAGEFILE / BANNER / BACKBMP pairs) for the
  * traits given.
  */
@@ -32,7 +31,6 @@ export function resolveBeatorajaChartTraitOps(traits: BeatorajaChartTraits): num
   pick(ops, traits.longNote, BEATORAJA_OP.HAS_LN, BEATORAJA_OP.NO_LN);
   pick(ops, traits.bpmChange, BEATORAJA_OP.HAS_BPMCHANGE, BEATORAJA_OP.NO_BPMCHANGE);
   pick(ops, traits.stop, BEATORAJA_OP.HAS_BPMSTOP, undefined);
-  pick(ops, traits.text, BEATORAJA_OP.HAS_TEXT, BEATORAJA_OP.NO_TEXT);
   pick(ops, traits.bga, BEATORAJA_OP.HAS_BGA, BEATORAJA_OP.NO_BGA);
   pick(ops, traits.random, BEATORAJA_OP.HAS_RANDOMSEQUENCE, BEATORAJA_OP.NO_RANDOMSEQUENCE);
   pick(ops, traits.stageFile, BEATORAJA_OP.HAS_STAGEFILE, BEATORAJA_OP.NO_STAGEFILE);

@@ -129,8 +129,7 @@ import { laneInputs } from './play/lane-inputs.ts';
 import type { BeatorajaPlayScroll } from './play/scroll-placement.ts';
 import { resolveJudgePlate } from './play/skin-metrics.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
-import { beatorajaHostChartText, beatorajaHostInputs } from './host-inputs.ts';
-import type { HostChartFacts } from '../../collection/chart-facts.ts';
+import { beatorajaHostChartText, beatorajaHostInputs, type BeatorajaHostFacts } from './host-inputs.ts';
 import { beatorajaVolumesOf } from './volumes.ts';
 
 export interface BeatorajaPlayBridgeOptions {
@@ -232,7 +231,7 @@ export interface BeatorajaPlayBridgeFrame {
   /** The player's best record on the chart before the play. */
   readonly record?: NonNullable<PlayFrame['chartFacts']>['record'];
   /** What the host keeps of the chart and the player; a new object when any of it is another. */
-  readonly hostFacts?: HostChartFacts;
+  readonly hostFacts?: BeatorajaHostFacts;
   readonly playerName?: string;
   readonly heldButtons?: PlayFrame['heldButtons'];
   readonly volumes?: PlayFrame['volumes'];
@@ -338,7 +337,7 @@ export class BeatorajaPlayBridge {
   private readonly startTraits: BeatorajaChartTraits | undefined;
   private readonly texts: Mutable<BeatorajaPlayTextInput>;
   /** The host's facts and the player's name the texts, totals and ops were last made from. */
-  private hostFacts: HostChartFacts | undefined;
+  private hostFacts: BeatorajaHostFacts | undefined;
   private hostPlayerName: string | undefined;
   private readonly judgePlates: number | undefined;
   private readonly bombJudge: number | undefined;
@@ -643,16 +642,16 @@ export class BeatorajaPlayBridge {
     play.volumes = beatorajaVolumesOf(frame.volumes);
   }
 
-  /** The player's totals, the chart's hashes, the texts about the host, and `ONLINE` or `OFFLINE`. */
-  private applyHostFacts(facts: HostChartFacts | undefined, playerName: string | undefined): void {
+  /** The player's totals, the chart's hashes, the texts about the host, and the ops of the ranking and the README. */
+  private applyHostFacts(facts: BeatorajaHostFacts | undefined, playerName: string | undefined): void {
     if (facts === this.hostFacts && playerName === this.hostPlayerName) return;
     this.hostFacts = facts;
     this.hostPlayerName = playerName;
-    const { online, host, playerTotals } = beatorajaHostInputs(facts, playerName);
+    const { online, readme, host, playerTotals } = beatorajaHostInputs(facts, playerName);
     this.play.playerTotals = playerTotals;
     this.texts.host = host;
     if (this.texts.chart !== undefined) this.texts.chart = { ...this.texts.chart, ...beatorajaHostChartText(facts) };
-    this.relightScreenOps({ online });
+    this.relightScreenOps({ online, ...(readme !== undefined ? { readme } : {}) });
   }
 
   private applyAnimationTimers(frame: BeatorajaPlayBridgeFrame): void {
@@ -1089,10 +1088,14 @@ export class BeatorajaPlayBridge {
     this.timerStartedAt.set(split.timer, this.nowMs);
   }
 
-  /** Relights every screen's ops when a play stops saving its score, as a practice does, or the ranking comes or goes. */
+  /**
+   * Relights every screen's ops when a play stops saving its score, as a practice does, the ranking comes or goes, or
+   * the host tells whether the chart has a text file.
+   */
   private relightScreenOps(change: BeatorajaScreenOpInput): void {
     const next = { ...this.screenOps, ...change };
-    if (next.savesScore === this.screenOps.savesScore && next.online === this.screenOps.online) return;
+    const { savesScore, online, readme } = this.screenOps;
+    if (next.savesScore === savesScore && next.online === online && next.readme === readme) return;
     for (const op of resolveBeatorajaScreenOps(this.screenOps)) this.activeOps.delete(op);
     for (const op of resolveBeatorajaScreenOps(next)) this.activeOps.add(op);
     this.screenOps = next;

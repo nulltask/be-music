@@ -13,7 +13,7 @@ import type { BeatorajaChartNoteDistribution } from './note-distribution.ts';
  * highest BPM that differ as whole numbers, STOPs, images to show (`BMSModel.getBgaList`), and the stage file, banner and
  * back image the header names.
  */
-export function beatorajaChartTraits(chart: ResolvedChart): Required<Omit<BeatorajaChartTraits, 'text' | 'random'>> {
+export function beatorajaChartTraits(chart: ResolvedChart): Required<Omit<BeatorajaChartTraits, 'random'>> {
   const { metadata, resources, bmson } = chart.source;
   const { min, max } = readResolvedBPMRange(chart);
   return {
@@ -33,16 +33,11 @@ export function hasBeatorajaStop({ timing }: Pick<ResolvedChart, 'timing'>): boo
 }
 
 /**
- * {@link beatorajaChartTraits} of a chart being played, and whether it shows text (`99`). A play held at one BPM
- * (`steadyBPM`, scroll REMOVE) has no BPM changes and no STOPs, as beatoraja reads these ops off the modified chart.
+ * {@link beatorajaChartTraits} of a chart being played. A play held at one BPM (`steadyBPM`, scroll REMOVE) has no BPM
+ * changes and no STOPs, as beatoraja reads these ops off the modified chart.
  */
 export function beatorajaPlayChartTraits(chart: ResolvedChart, steadyBPM?: number): BeatorajaChartTraits {
-  const text = chart.sortedEvents.some((event) => event.channel === '99');
-  return {
-    ...beatorajaChartTraits(chart),
-    ...(steadyBPM !== undefined ? { bpmChange: false, stop: false } : {}),
-    text,
-  };
+  return { ...beatorajaChartTraits(chart), ...(steadyBPM !== undefined ? { bpmChange: false, stop: false } : {}) };
 }
 
 /**

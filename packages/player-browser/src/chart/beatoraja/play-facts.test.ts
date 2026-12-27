@@ -58,21 +58,12 @@ describe('beatorajaPlayChartTraits', () => {
   it('reads the traits off the channels and the header', () => {
     expect(
       beatorajaPlayChartTraits(
-        chartOf(
-          '#STAGEFILE s.png',
-          '#BMP01 a.bmp',
-          '#STOP01 48',
-          '#00151:0101',
-          '#00103:7F00',
-          '#00109:0100',
-          '#00199:0100',
-        ),
+        chartOf('#STAGEFILE s.png', '#BMP01 a.bmp', '#STOP01 48', '#00151:0101', '#00103:7F00', '#00109:0100'),
       ),
     ).toEqual({
       longNote: true,
       bpmChange: true,
       stop: true,
-      text: true,
       bga: true,
       stageFile: true,
       banner: false,
@@ -82,7 +73,6 @@ describe('beatorajaPlayChartTraits', () => {
       longNote: false,
       bpmChange: false,
       stop: false,
-      text: false,
       bga: false,
       stageFile: false,
       banner: false,
