@@ -118,7 +118,7 @@ A face without Japanese (such as Orbitron) is followed in its stack by one that 
 
 ## Packaging and loading
 
-- **Install:** add `@be-music/player-skin-sdk` as a dependency of your skin (`npm install @be-music/player-skin-sdk`), along with the rendering framework you use. You don't need `@be-music/player-browser`.
+- **Install:** add `@be-music/player-skin-sdk` as a dependency of your skin, along with the rendering framework you use. The SDK is not on npm yet: keep the skin as a package of a checkout of this repository and depend on `workspace:*`. You don't need `@be-music/player-browser`.
 - **Imports:** a skin module imports `@be-music/player-skin-sdk`, the rendering framework it chooses, and its own files. The built-in skins are held to this rule by a test, with two exceptions: Native also uses `@be-music/player-ui`, and the Pixi skins share a kit (`pixi-kit/`) that is not published. Anything else they use from the player is available to you.
 - **Export:** export the skin as the module's default export.
 - **Hosts:** a host registers skins in a registry:

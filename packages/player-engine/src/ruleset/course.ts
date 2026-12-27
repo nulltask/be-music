@@ -187,8 +187,9 @@ export function resolveClassGauge(gaugeId: string, gaugeSet: CourseGaugeSet): Ga
     initial: 100,
     border: 0,
     survival: true,
-    // beatoraja runs its class gauges in Java `float` too; LR2's course HP is `double` (#1090).
-    ...(gaugeSet === 'lr2' ? { values: row.values, guts: row.guts } : float32ClassGaugeRow(row)),
+    // Java `float`, as every gauge beatoraja runs: its LR2 set too (#1090). LR2's own course gauges, whose HP is
+    // `double`, are those of `resolveLR2CourseGauge`.
+    ...float32ClassGaugeRow(row),
   };
 }
 

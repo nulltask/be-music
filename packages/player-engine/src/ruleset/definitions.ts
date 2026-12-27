@@ -262,7 +262,10 @@ export interface ResolveRulesetOptions {
   /** Gauge auto-shift, along the ruleset's own ladder (`resolveGaugeShiftLadder`). */
   gaugeAutoShift?: GaugeAutoShift;
   bottomShiftableGauge?: GaugeShiftBottom;
-  /** Debug BAD-window override (`PlayerOptions.judgeWindowMs`) — non-standard, applies to every window table. */
+  /**
+   * Debug BAD-window override (`PlayerOptions.judgeWindowMs`), non-standard. The `lr2` and `plugout` windows take it, the
+   * others ignore it.
+   */
   judgeWindowOverrideMs?: number;
   /** beatoraja note-selection algorithm (default `'combo'`, beatoraja's own default). */
   judgeAlgorithm?: BeatorajaJudgeAlgorithm;
