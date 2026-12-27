@@ -46,6 +46,7 @@ export function resolveInvertedCrop(texture: Texture): Texture | undefined {
   return crop;
 }
 
+/** The inverted copy of the whole image a texture is on. It lives as long as that image: destroying one frees both. */
 function createInvertedTexture(texture: Texture): Texture | undefined {
   const source = texture.source;
   const resource = source.resource as CanvasImageSource | undefined;
@@ -63,7 +64,9 @@ function createInvertedTexture(texture: Texture): Texture | undefined {
   const image = context.getImageData(0, 0, width, height);
   invertRGBAPixels(image.data);
   context.putImageData(image, 0, 0);
-  const inverted = Texture.from(canvas as unknown as HTMLCanvasElement);
+  // Pixi's global cache would keep the copy for as long as the page is open.
+  const inverted = Texture.from(canvas as unknown as HTMLCanvasElement, true);
   inverted.source.scaleMode = source.scaleMode;
+  source.once('destroy', () => inverted.destroy(true));
   return inverted;
 }
