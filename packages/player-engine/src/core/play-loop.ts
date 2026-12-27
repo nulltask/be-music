@@ -69,8 +69,10 @@ function openPlay(session: PlaySession): void {
   emitPlayerLog(options, 'info', 'ui.start', { mode: strategy.mode });
   session.uiRuntime?.start();
   session.activeStateSignals?.publishJudgeCombo('READY', 0);
-  session.publishUIFrame(0, 0);
-  emitPlayerLog(options, 'debug', 'ui.initial-frame.published', { mode: strategy.mode, seconds: 0, beat: 0 });
+  const seconds = session.chartStartSeconds;
+  const beat = session.beatAtSeconds(seconds);
+  session.publishUIFrame(seconds, beat);
+  emitPlayerLog(options, 'debug', 'ui.initial-frame.published', { mode: strategy.mode, seconds, beat });
 }
 
 /**
@@ -91,14 +93,18 @@ async function waitOutLeadIn(session: PlaySession, controls: PlayControls, wakeU
   }
 }
 
-/** Starts the chart's audio and the play clock (chart second 0; a play starting partway seeks on its first tick). */
+/**
+ * Starts the chart's audio and the play clock (chart second 0, or below it for a play that starts before its chart; a
+ * play starting partway seeks on its first tick).
+ */
 function startChart(session: PlaySession): PlaybackClock {
-  const { options, strategy, audioSession, uiEnabled } = session;
+  const { options, strategy, audioSession, uiEnabled, chartStartSeconds } = session;
   emitPlayerLog(options, 'info', 'audio.start', { mode: strategy.mode });
-  audioSession?.start();
+  if (chartStartSeconds < 0) audioSession?.start(chartStartSeconds);
+  else audioSession?.start();
   if (!uiEnabled) {
     writeRuntimeEventLog(session.writeOutput, 'playback-start', [
-      ['time', formatSeconds(0)],
+      ['time', formatSeconds(chartStartSeconds)],
       ['mode', strategy.mode === 'auto' ? 'auto' : session.autoScratch ? 'auto-scratch' : 'manual'],
     ]);
   }
@@ -107,7 +113,7 @@ function startChart(session: PlaySession): PlaybackClock {
     session.audioOffsetMs + (audioSession?.chartStartDelayMs ?? 0),
   );
   session.clock = clock;
-  session.tracer.flushUntil(0);
+  session.tracer.flushUntil(chartStartSeconds);
   return clock;
 }
 
@@ -284,7 +290,8 @@ async function playChart(
       lastFrameSeconds = anchor!.seconds;
       break;
     }
-    const safeNowSeconds = Math.max(0, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
+    const safeNowSeconds =
+      Math.max(session.chartStartSeconds, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
     if (!waitsForExit() && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
       break;
     }

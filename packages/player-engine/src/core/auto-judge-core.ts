@@ -277,7 +277,7 @@ function applyAutoPerfect(
 function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
   const { scorableNotes } = state.config;
   const block = nextConditionalSeconds(state.config.conditional, state.conditionalCursor);
-  const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
+  const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   while (state.judgeCursor < scorableNotes.length) {
     const note = scorableNotes[state.judgeCursor]!;
     if (note.seconds > safeReferenceSeconds || (block !== undefined && toJudgeUs(note.seconds) >= toJudgeUs(block))) {
@@ -331,7 +331,7 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
 
 function drainPendingLongNotes(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
   const block = nextConditionalSeconds(state.config.conditional, state.conditionalCursor);
-  const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
+  const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   const pendingNotes = state.pendingLongNotes;
   while (pendingNotes.length > 0) {
     const pending = pendingNotes[0]!;

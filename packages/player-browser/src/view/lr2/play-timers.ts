@@ -393,8 +393,11 @@ export class LR2PlayTimers {
   public elapsed(timer: number): number {
     if (timer === LR2_TIMER.RHYTHM) {
       if (this.play.chart === undefined) return 0;
-      const beat = this.play.currentBeat(this.play.currentSeconds());
-      if (!Number.isFinite(beat) || beat < 0) return 0;
+      const seconds = this.play.currentSeconds();
+      const beat = this.play.currentBeat(seconds);
+      // A play that starts before its chart counts the beats of that measure too, which are below 0; an LR2 negative-BPM
+      // reversal that scrolled back past the chart's start holds the timer.
+      if (!Number.isFinite(beat) || (beat < 0 && seconds >= 0)) return 0;
       return (beat - Math.floor(beat)) * 1000;
     }
     // No fallback for timers 40 / 41 before they start: the title plate and loading ring on timer 40 would otherwise

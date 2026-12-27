@@ -131,7 +131,7 @@ export async function createDebugActiveAudioEstimator(
 
   return {
     resolve: (nowSeconds: number): DebugActiveAudioState => {
-      const safeNowSeconds = Number.isFinite(nowSeconds) ? Math.max(0, nowSeconds) : 0;
+      const safeNowSeconds = Number.isFinite(nowSeconds) ? nowSeconds : 0;
       if (safeNowSeconds < lastResolvedSeconds) {
         rebuildAt(safeNowSeconds);
       } else {
