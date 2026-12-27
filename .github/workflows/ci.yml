@@ -583,7 +583,7 @@ jobs:
                 `<!-- be-music-benchmark-run:${runNumber} -->`,
                 '## Latest confirmed regression',
                 '',
-                `\`${row.key}\` lost at least ${process.env.BENCH_ISSUE_THRESHOLD}% throughput on [devel \`${head.slice(0, 8)}\`](${repository}/commit/${head}) compared with [main \`${base.slice(0, 8)}\`](${repository}/commit/${base}) in both measurement rounds. Each round alternated between the same commits on one runner, with ${process.env.BENCH_REPEATS} runs per commit and no overlap between their ranges.`,
+                `\`${row.key}\` lost at least ${process.env.BENCH_ISSUE_THRESHOLD}% throughput, and 1 µs or more per call, on [devel \`${head.slice(0, 8)}\`](${repository}/commit/${head}) compared with [main \`${base.slice(0, 8)}\`](${repository}/commit/${base}) in both measurement rounds. Each round alternated between the same commits on one runner, with ${process.env.BENCH_REPEATS} runs per commit and no overlap between their ranges.`,
                 '',
                 '| Initial ops/s loss | Confirmed ops/s loss |',
                 '| ---: | ---: |',

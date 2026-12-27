@@ -128,6 +128,17 @@ describe('regressions for automatic issue reporting', () => {
     expect(report).toContain('| `grown` | 10.0 ms | 100 ms |');
   });
 
+  it('leaves out a loss too small to notice, however large its percentage', () => {
+    const base = snapshot('base', { tiny: 100_000_000, small: 1_000_000, large: 500_000 });
+    // 10 ns to 510 ns, 1 µs to 1.99 µs, and 2 µs to 3 µs.
+    const head = snapshot('head', { tiny: 1_960_784, small: 502_512, large: 333_000 });
+    base.results.tiny!.iterationsPerSample = 10_000;
+    head.results.tiny!.iterationsPerSample = 10_000;
+    base.results.small!.iterationsPerSample = 100;
+    expect(findBenchmarkRegressions({ base, head }, 20).map(({ key }) => key)).toEqual(['large']);
+    expect(compareSnapshots(base, head).map(({ key }) => key)).toEqual(['large', 'small', 'tiny']);
+  });
+
   it('keeps only cases that cross the threshold in both rounds', () => {
     const base = snapshot('base', { persists: 100, recovers: 100, new: 100 });
     const initial = { base, head: snapshot('head', { persists: 80, recovers: 75, new: 95 }) };
