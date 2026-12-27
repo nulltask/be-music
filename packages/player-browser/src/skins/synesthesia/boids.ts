@@ -70,6 +70,14 @@ export function flockLeader(bounds: FlockBounds, seconds: number): { x: number; 
   };
 }
 
+/** The accelerations of the flock being stepped, written before any is read: one buffer for every flock and frame. */
+let accelerations = new Float32Array(0);
+
+function accelerationScratch(count: number): Float32Array {
+  if (accelerations.length < count * 3) accelerations = new Float32Array(count * 3);
+  return accelerations;
+}
+
 /** Advances `flock` by `dt` seconds (clamped to 1/15 s). */
 export function stepFlock(flock: Flock, dt: number, forces: FlockForces): void {
   const step = Math.max(0, Math.min(1 / 15, Number.isFinite(dt) ? dt : 0));
@@ -80,7 +88,7 @@ export function stepFlock(flock: Flock, dt: number, forces: FlockForces): void {
   const scatter = forces.scatter ?? 0;
   const separationRadius = SEPARATION_RADIUS * (1 + 1.5 * scatter);
   const maxSpeed = MAX_SPEED * (1 + 0.8 * scatter);
-  const accel = new Float32Array(count * 3);
+  const accel = accelerationScratch(count);
   for (let i = 0; i < count; i += 1) {
     const ix = p[i * 3]!;
     const iy = p[i * 3 + 1]!;
@@ -95,17 +103,17 @@ export function stepFlock(flock: Flock, dt: number, forces: FlockForces): void {
     let cohY = 0;
     let cohZ = 0;
     let neighbours = 0;
-    for (let j = 0; j < count; j += 1) {
+    for (let j = 0, at = 0; j < count; j += 1, at += 3) {
       if (j === i) continue;
-      const dx = p[j * 3]! - ix;
-      const dy = p[j * 3 + 1]! - iy;
-      const dz = p[j * 3 + 2]! - iz;
+      const dx = p[at]! - ix;
+      const dy = p[at + 1]! - iy;
+      const dz = p[at + 2]! - iz;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > NEIGHBOUR_RADIUS * NEIGHBOUR_RADIUS) continue;
       neighbours += 1;
-      aliX += v[j * 3]!;
-      aliY += v[j * 3 + 1]!;
-      aliZ += v[j * 3 + 2]!;
+      aliX += v[at]!;
+      aliY += v[at + 1]!;
+      aliZ += v[at + 2]!;
       cohX += dx;
       cohY += dy;
       cohZ += dz;
@@ -146,7 +154,7 @@ export function stepFlock(flock: Flock, dt: number, forces: FlockForces): void {
     let vx = v[i * 3]! + accel[i * 3]! * step;
     let vy = v[i * 3 + 1]! + accel[i * 3 + 1]! * step;
     let vz = v[i * 3 + 2]! + accel[i * 3 + 2]! * step;
-    const speed = Math.hypot(vx, vy, vz);
+    const speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
     const clamped = Math.max(MIN_SPEED, Math.min(maxSpeed, speed));
     if (speed > 1e-6) {
       vx = (vx / speed) * clamped;

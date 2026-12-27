@@ -17,29 +17,33 @@ import { drawSynesthesiaMoments } from './moments.ts';
 import { ChargeCloud } from './charge-cloud.ts';
 import { KICK_REST, stepKick, type KickState } from './kick.ts';
 import { createFlock, stepFlock, type Flock } from './boids.ts';
+import { drawHUDFrame, drawReticle, HAIRLINE } from './draw.ts';
+import { markPoint } from './grains.ts';
 import {
-  drawFrame,
-  drawPointCloud,
-  drawReticle,
-  type CloudTransform,
+  drawLightCloud,
+  drawLightFloor,
+  drawLightRiver,
   drawSchool,
-  GRAIN_OFFSETS,
-  grainsFor,
-  sharedShapeBatch,
-  type Grains,
-} from './draw.ts';
+  fieldClip,
+  fieldView,
+  insideField,
+  lightCloud,
+  lightRiver,
+  projectField,
+  type CloudStyle,
+  type CloudTransform,
+  type FieldClip,
+  type FieldView,
+  type LightCloud,
+} from './light-field.ts';
 import {
-  floorRise,
   clipSegmentOutsideRect,
   emberColor,
-  cameraBasis,
   hsvToHex,
   mixCamera,
   mixColor,
-  particleRiverPointInto,
   pointCloudPyramid,
   projectPoint,
-  projectViewInto,
   REST_CAMERA,
   roamingCamera,
   scratchProjected,
@@ -50,13 +54,7 @@ import {
   type CameraPose,
   type RiverOptions,
 } from './space.ts';
-import {
-  SPECTRUM_RIDGE_HEIGHT,
-  SpectrumHistory,
-  floorRowStep,
-  spectrumLevels,
-  SPECTRUM_WAVE_SPEED,
-} from './spectrum-floor.ts';
+import { SpectrumHistory, spectrumLevels } from './spectrum-floor.ts';
 import {
   SYN_AMBER,
   SYN_CYAN,
@@ -83,7 +81,6 @@ import {
   type BeMusicRect,
   comboTier,
   effectProfile,
-  hash01,
   impulse,
   isSplitPlayfield,
   resolveJudgeWordY,
@@ -101,6 +98,8 @@ import {
   type HUDTextOptions,
   type PixiChromeContext,
   pointLayerFor,
+  retainedShapesFor,
+  type ShapeBuilder,
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaHUDText as addHUDText } from './figures.ts';
 
@@ -241,24 +240,17 @@ function monitorCloudFor(layer: Container): MonitorCloud {
   }
   return state;
 }
-const PYRAMIDS = [pointCloudPyramid(3, 520), pointCloudPyramid(8, 420), pointCloudPyramid(5, 700)];
+const pyramid = (seed: number, points: number): LightCloud =>
+  lightCloud(pointCloudPyramid(seed, points), ({ weight }) => emberColor(0.35 + 0.55 * weight));
 /** The idle monitor's pyramids: cloud, x, z, scale and resting yaw. */
 const MONITOR_PYRAMIDS = [
-  [PYRAMIDS[2]!, 40, 1500, 520, 0.2],
-  [PYRAMIDS[0]!, -330, 700, 250, 0.5],
-  [PYRAMIDS[1]!, 330, 820, 230, -0.3],
+  [pyramid(5, 700), 40, 1500, 520, 0.2],
+  [pyramid(3, 520), -330, 700, 250, 0.5],
+  [pyramid(8, 420), 330, 820, 230, -0.3],
 ] as const;
 /** Scratch transform and style for the monitor's pyramids, refilled per pyramid each frame. */
 const PYRAMID_TRANSFORM: CloudTransform = { scale: 1, x: 0, y: 0, z: 0, yaw: 0 };
-const PYRAMID_STYLE: Parameters<typeof drawPointCloud>[4] = {
-  colorOf: (point) => emberColor(0.35 + 0.55 * point.weight),
-  alpha: 0.8,
-  size: 1,
-  seconds: 0,
-  shimmer: 0.3,
-  referenceScale: 1,
-  skip: (px, py) => !insideBGA(px, py, -2),
-};
+const PYRAMID_STYLE: CloudStyle = { alpha: 0.8, size: 1, seconds: 0, shimmer: 0.3, referenceScale: 1 };
 
 /**
  * Synesthesia gameplay HUD after a cosmic particle world: a black void lit by an ember horizon, data dust and speed
@@ -347,22 +339,11 @@ export function renderSynesthesiaChrome({
       effects.screenWide ? SCHOOL_SPECS.length : 1,
     );
     const shown = effects.screenWide ? schools.length : 1;
-    const schoolBasis = cameraBasis(camera, SCRATCH_BASIS);
+    const view = worldView(camera);
+    const clip = worldClip(10, 0, hasBGA);
     for (let school = 0; school < shown; school += 1) {
-      drawSchool(
-        light,
-        schools[school]!,
-        (out, point) =>
-          projectViewInto(out, point.x, point.y, point.z, schoolBasis, VIEW.centerX, VIEW.horizon, FLOOR.focal),
-        {
-          alpha: 0.95,
-          palette: SCHOOL_SPECS[school]!.palette,
-          swell,
-          glowLevel: drive[SCHOOL_SPECS[school]!.band],
-          seconds,
-          skip: (x, y) => x < -10 || x > VIEW.width + 10 || y < 0 || y > VIEW.height || (hasBGA && insideBGA(x, y, 4)),
-        },
-      );
+      const { palette, band } = SCHOOL_SPECS[school]!;
+      drawSchool(light, schools[school]!, { alpha: 0.95, palette, swell, glowLevel: drive[band], seconds }, view, clip);
     }
   }
 
@@ -441,8 +422,19 @@ function resolveSkinJudgeWordY(layout: BeMusicGameplayLayout): number {
   return resolveJudgeWordY(skinY, layout.playfield);
 }
 
-function insideBGA(x: number, y: number, margin = 0): boolean {
-  return x > BGA.x - margin && x < BGA.x + BGA.w + margin && y > BGA.y - margin && y < BGA.y + BGA.h + margin;
+/** The view the floor, the rivers and the schools share. */
+function worldView(camera: CameraPose): FieldView {
+  return fieldView(camera, VIEW.centerX, VIEW.horizon, FLOOR.focal);
+}
+
+/** The stage with `side` px more to its left and right and `below` px more below, less a live BGA. */
+function worldClip(side: number, below: number, hasBGA: boolean, margin = 4): FieldClip {
+  const bounds = { left: -side, top: 0, right: VIEW.width + side, bottom: VIEW.height + below };
+  return fieldClip(bounds, hasBGA ? BGA : undefined, margin);
+}
+
+function insideBGA(x: number, y: number): boolean {
+  return x > BGA.x && x < BGA.x + BGA.w && y > BGA.y && y < BGA.y + BGA.h;
 }
 
 /**
@@ -524,33 +516,26 @@ function drawDust(
   camera: CameraPose,
   distance: number,
 ): void {
-  const batch = sharedShapeBatch;
   const count = 220 + 50 * tier;
-  const basis = cameraBasis(camera, SCRATCH_BASIS);
+  const view = fieldView(camera, VIEW.centerX, VIEW.vanishY, 180);
+  const clip = worldClip(0, 0, hasBGA);
+  const layer = pointLayerFor(graphics);
   for (let index = 0; index < count; index += 1) {
     // `distance` is the field's accumulated travel, so a change of speed accelerates the motes instead of jumping them.
     const point = starfieldInto(SCRATCH_POINT, index, distance, DUST_FIELD);
-    const projected = projectViewInto(SCRATCH_A, point.x, point.y, point.z, basis, VIEW.centerX, VIEW.vanishY, 180);
-    if (!projected.visible) continue;
-    if (projected.x < 0 || projected.x > VIEW.width || projected.y < 0 || projected.y > VIEW.height) continue;
-    if (hasBGA && insideBGA(projected.x, projected.y, 4)) continue;
-    const nearness = Math.min(1, projected.scale);
-    const size = 0.5 + 1.3 * nearness;
+    if (!projectField(SCRATCH_A, view, point.x, point.y, point.z)) continue;
+    const { x, y, scale } = SCRATCH_A;
+    if (!insideField(clip, x, y)) continue;
+    const nearness = scale < 1 ? scale : 1;
     const color = index % 9 === 0 ? SYN_CYAN : index % 13 === 0 ? SYN_MAGENTA : emberColor(0.35 + 0.65 * nearness);
-    if (nearness > 0.45) {
-      // Near motes get a soft bokeh square around them.
-      const bokeh = size * 3.2;
-      batch.rect(graphics, color, 0.05 * nearness, projected.x - bokeh / 2, projected.y - bokeh / 2, bokeh, bokeh);
-    }
-    batch.rect(graphics, color, 0.3 + 0.6 * nearness, projected.x - size / 2, projected.y - size / 2, size, size);
+    markPoint(layer, x, y, 0.5 + 1.3 * nearness, color, 0.3 + 0.6 * nearness);
   }
-  batch.flush();
 }
 
 /**
  * Particle-world floor: a lattice of light points scrolling toward the player on the beat, over faint radial guide lines.
  * The lattice is the music's spectrum: bass on the left to highs on the right, rising as ridges that leave the viewer
- * and roll out into the distance (see spectrumRise), over low Perlin-noise ground.
+ * and roll out into the distance (see spectrumRidge), over low Perlin-noise ground.
  */
 function drawFloor(
   graphics: Graphics,
@@ -564,17 +549,15 @@ function drawFloor(
   camera: CameraPose,
   drive: AudioDrive,
 ): void {
-  const { height, focal } = FLOOR;
-  const horizon = VIEW.horizon;
   const glow = 1 + 0.3 * tier + 0.8 * hit + 1.2 * drive.bass;
-  const basis = cameraBasis(camera, SCRATCH_BASIS);
+  const view = worldView(camera);
   // The floor runs up to a live BGA but never over it: lines are clipped around the monitor, points inside it skipped.
   const pieces = FLOOR_PIECES;
   pieces.length = 0;
   for (let x = -1500; x <= 1500; x += 100) {
-    const near = projectViewInto(SCRATCH_A, x, height, 0, basis, VIEW.centerX, horizon, focal);
-    const far = projectViewInto(SCRATCH_B, x, height, 2400, basis, VIEW.centerX, horizon, focal);
-    if (!near.visible || !far.visible) continue;
+    const near = SCRATCH_A;
+    const far = SCRATCH_B;
+    if (!projectField(near, view, x, FLOOR.height, 0) || !projectField(far, view, x, FLOOR.height, 2400)) continue;
     if (hasBGA) clipSegmentOutsideRect(near.x, near.y, far.x, far.y, BGA, pieces);
     else pieces.push(near.x, near.y, far.x, far.y);
   }
@@ -582,101 +565,38 @@ function drawFloor(
     graphics.moveTo(pieces[index]!, pieces[index + 1]!).lineTo(pieces[index + 2]!, pieces[index + 3]!);
   }
   graphics.stroke({ color: SYN_EMBER, width: 1, alpha: Math.min(0.4, 0.05 * glow) });
-  // The lattice is the skin's densest draw (thousands of points a frame), so its projection and grains are worked out
-  // inline: a row shares its depth, size, colour and grain count, and each point goes straight to the point layer.
-  // Equivalent to `projectViewInto` for the ground and the risen point, then `sharedShapeBatch.rect` of a square.
-  const points = pointLayerFor(graphics);
-  const { cosYaw, sinYaw, cosPitch, sinPitch } = basis;
-  const centerX = VIEW.centerX;
-  const width = VIEW.width;
-  const bottom = VIEW.height + 4;
-  const groundY = height - camera.y;
-  const grains = FLOOR_GRAINS;
-  // A silent history (effects off, or a quiet stretch) leaves the floor flat: no point needs its spectrum looked up.
-  const silent = spectrum.silent;
-  const spacing = 90;
-  const offset = distance % spacing;
-  for (let z = spacing - offset; z < 2400; z += spacing) {
-    const nearness = 1 - z / 2400;
-    const alpha = Math.min(1, (0.12 + 0.7 * nearness * nearness) * (0.7 + 0.3 * pulse) * glow);
-    const size = 0.6 + 1.4 * nearness * nearness;
-    const color = emberColor(0.3 + 0.65 * nearness);
-    grainsFor(size, 1, grains);
-    const grainCount = grains.count;
-    const grainSize = grains.size;
-    // A grain's alpha per unit of the point's, before grainsFor's clamp (applied per point below).
-    const grainAlpha = (size * size * 0.8) / (grainCount * grainSize * grainSize);
-    const lz = z - camera.z;
-    const worldZ = z + distance;
-    if (!silent) spectrum.sampleRow(z / SPECTRUM_WAVE_SPEED, FLOOR_LEVELS);
-    // Near rows get more points, so they read as continuous waveforms.
-    const step = floorRowStep(z, focal, FLOOR_SCREEN_GAP);
-    for (let x = -1500; x <= 1500; x += step) {
-      const lx = x - camera.x;
-      const x1 = lx * cosYaw - lz * sinYaw;
-      const z1 = lx * sinYaw + lz * cosYaw;
-      // The band follows where the point sits on screen: bass at the left edge, highs at the right.
-      const groundDepth = focal + groundY * sinPitch + z1 * cosPitch;
-      if (groundDepth <= 1e-3) continue;
-      const groundX = centerX + (x1 * focal) / groundDepth;
-      if (groundX < -4 || groundX > width + 4) continue;
-      let ridge = 0;
-      if (!silent) {
-        const band = Math.max(0, Math.min(1, groundX / width)) * (FLOOR_LEVELS.length - 1);
-        const low = Math.floor(band);
-        const level = FLOOR_LEVELS[low]!;
-        const high = FLOOR_LEVELS[Math.min(low + 1, FLOOR_LEVELS.length - 1)]!;
-        ridge = SPECTRUM_RIDGE_HEIGHT * (level + (high - level) * (band - low)) ** 1.5;
-      }
-      const ly = groundY - ridge - floorRise(x, worldZ, seconds, FLOOR_GROUND);
-      const y2 = ly * cosPitch - z1 * sinPitch;
-      const depth = focal + ly * sinPitch + z1 * cosPitch;
-      if (depth <= 1e-3) continue;
-      const scale = focal / depth;
-      const px = centerX + x1 * scale;
-      const py = horizon + y2 * scale;
-      if (px < -4 || px > width + 4 || py > bottom) continue;
-      if (hasBGA && insideBGA(px, py, 2)) continue;
-      // Crests catch more light than the valleys.
-      const lit = Math.min(1, alpha * (1 + (1.4 * ridge) / SPECTRUM_RIDGE_HEIGHT));
-      // The batch drops what rounds to no eighth of alpha.
-      if (lit < 1 / 16) continue;
-      const pointAlpha = Math.min(1, lit * grainAlpha);
-      points.cluster(px, py, GRAIN_OFFSETS, grainCount, size, grainSize, color, pointAlpha);
-    }
-  }
-  sharedShapeBatch.flush();
+  drawLightFloor(
+    graphics,
+    LIGHT_FLOOR,
+    { distance, seconds, spectrum, gain: (0.7 + 0.3 * pulse) * glow, width: VIEW.width },
+    view,
+    worldClip(4, 4, hasBGA, 2),
+  );
 }
 
-/** Spectrum band levels at the depth of the current floor row. */
-const FLOOR_LEVELS = new Float64Array(AUDIO_BAND_COUNT);
-const FLOOR_GRAINS: Grains = { count: 0, size: 0, alpha: 0 };
+const LIGHT_FLOOR = { spacing: 90, far: 2400, halfWidth: 1500, height: FLOOR.height, nearSize: 1.4 } as const;
 /** Scratch buffer for clipped floor lines (`x0, y0, x1, y1` quads), reused every frame. */
 const FLOOR_PIECES: number[] = [];
-/** Height (world units) of the Perlin-noise ground under the floor's spectrum ridges. */
-const FLOOR_GROUND = 10;
-/** Screen gap (px) the floor rows' points aim for, so near rows read as waveforms. */
-const FLOOR_SCREEN_GAP = 6;
 /** Scratch band levels written each frame into the floor's spectrum history. */
 const SCRATCH_LEVELS = new Float32Array(AUDIO_BAND_COUNT);
 /** Scratch objects for the allocation-free projection in the hot loops above. */
-const SCRATCH_BASIS = cameraBasis(REST_CAMERA);
 const SCRATCH_A = scratchProjected();
 const SCRATCH_B = scratchProjected();
 const SCRATCH_POINT = { x: 0, y: 0, z: 0 };
 
-const RIVER_PARTICLES = 280;
-/** Each river's height, depth and diagonal slope. */
-const RIVER_BASE_Y = [118, 70, 134];
-const RIVER_BASE_Z = [520, 900, 300];
-const RIVER_SLOPE = [0.55, -0.4, 0.3];
+const emberHeat = (heat: number): number => emberColor(0.5 + 0.5 * heat);
+/** River 1 runs blue-white, the others ember. */
+const RIVERS = [
+  lightRiver({ particles: 280, y: 118, z: 520, slope: 0.55, streak: 26, nearWidth: 0.9 }, 0, emberHeat),
+  lightRiver({ particles: 280, y: 70, z: 900, slope: -0.4, streak: 26, nearWidth: 0.9 }, 101, (heat) =>
+    heat > 0.7 ? SYN_WHITE : SYN_CYAN,
+  ),
+  lightRiver({ particles: 280, y: 134, z: 300, slope: 0.3, streak: 26, nearWidth: 0.9 }, 202, emberHeat),
+];
 /** Scratch flow for {@link drawRiver}, refilled per river each frame. */
 const RIVER_OPTIONS: RiverOptions = { length: 1500, speed: 260, amplitude: 28, width: 16, seed: 1 };
 
-/**
- * A river of light particles streaming low over the floor, receding diagonally into the distance — golden
- * flows. Each particle is a short streak along the flow; river 1 runs blue-white, the others ember.
- */
+/** One of the golden flows over the floor, faster in the zone and weaving wider with the mids. */
 function drawRiver(
   graphics: Graphics,
   seconds: number,
@@ -691,54 +611,8 @@ function drawRiver(
   options.speed = 260 + 60 * tier;
   options.amplitude = 28 * (1 + 1.4 * drive.mid);
   options.seed = river + 1;
-  const baseY = RIVER_BASE_Y[river] ?? 118;
-  const baseZ = RIVER_BASE_Z[river] ?? 520;
-  const slope = RIVER_SLOPE[river] ?? 0.5;
-  const basis = cameraBasis(camera, SCRATCH_BASIS);
-  const local = SCRATCH_POINT;
-  for (let index = 0; index < RIVER_PARTICLES; index += 1) {
-    particleRiverPointInto(local, index, seconds, options, distance);
-    const y = baseY + local.y;
-    const z = baseZ + local.z;
-    const head = projectViewInto(
-      SCRATCH_A,
-      local.x,
-      y,
-      z + local.x * slope,
-      basis,
-      VIEW.centerX,
-      VIEW.horizon,
-      FLOOR.focal,
-    );
-    const tailX = local.x - 26;
-    const tail = projectViewInto(
-      SCRATCH_B,
-      tailX,
-      y,
-      z + tailX * slope,
-      basis,
-      VIEW.centerX,
-      VIEW.horizon,
-      FLOOR.focal,
-    );
-    if (!head.visible || !tail.visible) continue;
-    if (head.x < -20 || head.x > VIEW.width + 20 || head.y < 0 || head.y > VIEW.height) continue;
-    if (hasBGA && (insideBGA(head.x, head.y, 4) || insideBGA(tail.x, tail.y, 4))) continue;
-    const heat = hash01(index * 3 + river * 101);
-    const color = river === 1 ? (heat > 0.7 ? SYN_WHITE : SYN_CYAN) : emberColor(0.5 + 0.5 * heat);
-    const nearness = Math.min(1, head.scale);
-    sharedShapeBatch.line(
-      graphics,
-      color,
-      0.25 + 0.55 * heat,
-      0.4 + 0.9 * nearness * (0.5 + heat),
-      tail.x,
-      tail.y,
-      head.x,
-      head.y,
-    );
-  }
-  sharedShapeBatch.flush();
+  const flow = { options, seconds, distance };
+  drawLightRiver(graphics, RIVERS[river]!, flow, 1, worldView(camera), worldClip(20, 0, hasBGA));
 }
 
 function fillAroundBGA(
@@ -815,6 +689,16 @@ function drawProgressLight(
   graphics.circle(x, y, 3).fill({ color: SYN_WHITE, alpha: 0.95 });
 }
 
+const MONITOR_HALO: ShapeBuilder = (graphics, x, y, w, h) => {
+  graphics.rect(x, y, w, h).stroke({ color: SYN_WHITE, width: 4 });
+};
+const MONITOR_SCREEN: ShapeBuilder = (graphics, x, y, w, h) => {
+  graphics.rect(x, y, w, h).fill(SYN_WHITE);
+};
+const MONITOR_CORNERS: ShapeBuilder = (graphics, x, y, w, h) => {
+  drawReticle(graphics, x, y, w, h, SYN_WHITE, 1, { arm: 18, width: 2 });
+};
+
 /**
  * Monitor frame: a warm hairline with lock-on corners. With no BGA the screen idles on a miniature particle world — a floating
  * visualizer-style orb roaming in front of particle pyramids on an ember horizon — the
@@ -838,13 +722,14 @@ function drawBGAFrame(
   const frameY = BGA.y - margin;
   const frameW = BGA.w + margin * 2;
   const frameH = BGA.h + margin * 2;
-  graphics.rect(frameX, frameY, frameW, frameH).stroke({ color, width: 4, alpha: 0.06 });
-  graphics.rect(frameX, frameY, frameW, frameH).stroke({ color, width: 1, alpha: 0.4 });
-  drawReticle(graphics, frameX, frameY, frameW, frameH, SYN_WHITE, 0.9, { arm: 18, width: 2 });
+  const shapes = retainedShapesFor(graphics);
+  shapes.draw(MONITOR_HALO, frameX, frameY, frameW, frameH, color, 0.06);
+  shapes.draw(HAIRLINE, frameX, frameY, frameW, frameH, color, 0.4);
+  shapes.draw(MONITOR_CORNERS, frameX, frameY, frameW, frameH, SYN_WHITE, 0.9);
   if (hasBGA) return;
 
-  graphics.rect(BGA.x, BGA.y, BGA.w, BGA.h).fill({ color: SYN_VOID, alpha: 0.92 });
-  const inside = (x: number, y: number) => !insideBGA(x, y, -2);
+  // Over the frame, whose inner half it covers.
+  shapes.draw(MONITOR_SCREEN, BGA.x, BGA.y, BGA.w, BGA.h, SYN_VOID, 0.92);
   // The monitor's camera circles the scene: the shot's turn is exaggerated into an orbit, its travel damped.
   const orbit = 60;
   const orbitCamera: CameraPose = {
@@ -856,7 +741,9 @@ function drawBGAFrame(
   };
   const cx = BGA.x + BGA.w / 2;
   const baseHorizon = BGA.y + BGA.h * 0.66;
-  const view = { cx, cy: baseHorizon, focal: 220, camera: orbitCamera, orbit };
+  const view = fieldView(orbitCamera, cx, baseHorizon, 220, orbit);
+  // Everything in the monitor stays 2 px inside its edge.
+  const clip = fieldClip({ left: BGA.x + 2, top: BGA.y + 2, right: BGA.x + BGA.w - 2, bottom: BGA.y + BGA.h - 2 });
   // Particle pyramids on the horizon.
   const transform = PYRAMID_TRANSFORM;
   const style = PYRAMID_STYLE;
@@ -867,34 +754,25 @@ function drawBGAFrame(
     transform.z = z;
     transform.yaw = yaw + seconds * 0.04;
     style.referenceScale = 220 / (220 + z);
-    drawPointCloud(light, pyramid, transform, view, style);
+    drawLightCloud(light, pyramid, transform, style, view, clip);
   }
   // Floor points scrolling in.
   // A coarser lattice than the main floor: the monitor is small, so this keeps the point count down.
   const offset = (seconds * 90) % 80;
-  const orbitBasis = cameraBasis(orbitCamera, SCRATCH_BASIS);
+  const points = pointLayerFor(light);
   for (let z = 80 - offset; z < 1400; z += 80) {
     const nearness = 1 - z / 1400;
+    const size = 0.5 + 1.1 * nearness * nearness;
+    const ember = emberColor(0.3 + 0.6 * nearness);
     for (let x = -600; x <= 600; x += 40) {
-      const point = projectViewInto(SCRATCH_A, x, 70, z, orbitBasis, cx, baseHorizon, 220, orbit);
-      if (!point.visible || inside(point.x, point.y)) continue;
-      const size = 0.5 + 1.1 * nearness * nearness;
-      sharedShapeBatch.rect(
-        light,
-        emberColor(0.3 + 0.6 * nearness),
-        0.2 + 0.6 * nearness * nearness,
-        point.x - size / 2,
-        point.y - size / 2,
-        size,
-        size,
-      );
+      if (!projectField(SCRATCH_A, view, x, 70, z) || !insideField(clip, SCRATCH_A.x, SCRATCH_A.y)) continue;
+      markPoint(points, SCRATCH_A.x, SCRATCH_A.y, size, ember, 0.2 + 0.6 * nearness * nearness);
     }
   }
-  sharedShapeBatch.flush();
   // The audio orb roams the monitor's little world close to the camera: a small charge cloud, its dark magnet orbs
   // wrapped in a fluid of particles, kept inside the monitor.
   const roam = wanderPoint(seconds * 0.8, 2, { minX: -55, maxX: 55, minY: -125, maxY: -70, minZ: -120, maxZ: 0 });
-  const at = projectPoint(viewPoint(roam, view.camera, view.orbit), view.cx, view.cy, view.focal);
+  const at = projectPoint(viewPoint(roam, orbitCamera, orbit), cx, baseHorizon, view.focal);
   const state = monitorCloudFor(layer);
   // The cloud sits just under `light` (the slots after it hold `light`'s point layers). Moving a child, even back in
   // place, makes Pixi rebuild the whole layer's draw list, so it moves only when out of place.
@@ -1006,7 +884,7 @@ function drawModeLight(
 
 function drawChartPlate(graphics: Graphics, layer: Container, runtime: Runtime, accent: number, pool: ChildPool): void {
   const { x, y, h } = SONG_PLATE;
-  drawFrame(graphics, x, y, SONG_PLATE.w, h, accent);
+  drawHUDFrame(graphics, x, y, SONG_PLATE.w, h, accent);
   // A two-player play's 2P figures take the plate's right end.
   drawSecondPlayerFigures(layer, runtime, SONG_PLATE, pool);
   const w = SONG_PLATE.w - (runtime.secondPlayer !== undefined ? SECOND_PLAYER_FIGURES_WIDTH : 0);
@@ -1057,7 +935,7 @@ function drawChartPlate(graphics: Graphics, layer: Container, runtime: Runtime, 
 
 function drawScorePanel(graphics: Graphics, layer: Container, runtime: Runtime, accent: number, pool: ChildPool): void {
   const { x, y, w, h } = SCORE_PANEL;
-  drawFrame(graphics, x, y, w, h, accent);
+  drawHUDFrame(graphics, x, y, w, h, accent);
   graphics.rect(x + SCORE_DIVIDER, y + 14, 1, h - 28).fill({ color: accent, alpha: 0.3 });
   addHUDText(layer, 'SCORE', x + 14, y + 12, labelStyle(), pool);
   addHUDNumber(
@@ -1157,7 +1035,7 @@ function drawJudgeTally(graphics: Graphics, layer: Container, runtime: Runtime, 
   // Level with the monitor's top; with no monitor (the touch layout, 48 KEY) the top of the band it would sit in.
   const y = (BGA.h > 0 ? BGA.y : STAGE_BGA_BAND.top) - 6;
   const w = DESIGN_WIDTH - HUD_MARGIN - x;
-  drawFrame(graphics, x, y, w, 186, SYN_EMBER);
+  drawHUDFrame(graphics, x, y, w, 186, SYN_EMBER);
   for (let row = 0; row < TALLY.length; row += 1) {
     const [label, key] = TALLY[row]!;
     const rowY = y + 14 + row * 26;
@@ -1272,7 +1150,7 @@ function drawPortraitHUD(
   drawGaugeCells(graphics, runtime, groove, groove.h);
 
   // Song plate: genre, title, artist.
-  drawFrame(graphics, plate.x, plate.y, plate.w, plate.h, accent);
+  drawHUDFrame(graphics, plate.x, plate.y, plate.w, plate.h, accent);
   const textX = plate.x + 10;
   const textW = plate.w - 20;
   drawSongInfoLayers(runtime, (info) => {
@@ -1316,7 +1194,7 @@ function drawPortraitHUD(
   });
 
   // Score panel: SCORE and EX on the left of a divider, COMBO and RANK on the right, the rate filament along the foot.
-  drawFrame(graphics, score.x, score.y, score.w, score.h, accent);
+  drawHUDFrame(graphics, score.x, score.y, score.w, score.h, accent);
   const divider = score.x + Math.round(score.w * 0.56);
   graphics.rect(divider, score.y + 10, 1, score.h - 20).fill({ color: accent, alpha: 0.3 });
   addHUDText(layer, 'SCORE', score.x + 10, score.y + 8, portraitLabel(), pool);
@@ -1387,7 +1265,7 @@ function drawPortraitHUD(
   );
 
   // Judgement tally: two rows of four cells, label over count.
-  drawFrame(graphics, tally.x, tally.y, tally.w, tally.h, SYN_EMBER);
+  drawHUDFrame(graphics, tally.x, tally.y, tally.w, tally.h, SYN_EMBER);
   const cells: ReadonlyArray<readonly [label: string, color: number, count: number | undefined]> = [
     ['PG', JUDGE_COLORS.PERFECT!, runtime.perfect],
     ['GR', JUDGE_COLORS.GREAT!, runtime.great],

@@ -5,32 +5,33 @@ import { bindGlassSurface, drawGlassSurface, frostedGlassEnabled } from './glass
 import { createFlock, stepFlock } from './boids.ts';
 import { ChargeCloud } from './charge-cloud.ts';
 import { KICK_REST, stepKick, type KickState } from './kick.ts';
-import { drawPointCloud, drawReticle, drawSchool, sharedShapeBatch } from './draw.ts';
+import { drawReticle, sharedShapeBatch } from './draw.ts';
 import {
-  floorRise,
+  drawLightCloud,
+  drawLightFloor,
+  drawLightRiver,
+  drawSchool,
+  fieldClip,
+  fieldView,
+  lightCloud,
+  lightRiver,
+  type LightCloud,
+} from './light-field.ts';
+import {
   flyPast,
   cameraBasis,
   emberColor,
   hsvToHex,
   mixCamera,
-  particleRiverPointInto,
   pointCloudPyramid,
   projectPoint,
-  projectViewInto,
   REST_CAMERA,
   roamingCamera,
-  scratchProjected,
   viewPoint,
   wanderPoint,
   type RiverOptions,
 } from './space.ts';
-import {
-  SPECTRUM_RIDGE_HEIGHT,
-  SpectrumHistory,
-  floorRowStep,
-  spectrumLevels,
-  spectrumRise,
-} from './spectrum-floor.ts';
+import { SpectrumHistory, spectrumLevels } from './spectrum-floor.ts';
 
 import {
   SYN_AMBER,
@@ -56,7 +57,6 @@ import {
   describeChartUnavailability,
   describeCourseCard,
   formatPlayVariantLabel,
-  hash01,
   resolveChartRowFacts,
   stageProgress,
   selectListRows,
@@ -153,13 +153,16 @@ const ROW_COUNT_MAX_W = 150;
 const ROW_NOTE_MAX_W = 150;
 const SLIDE_MS = 320;
 const INTRO_STAGGER_MS = 45;
-const RIVER_PARTICLES = 340;
+/** The golden river of particles sweeping across the floor. */
+const RIVER = lightRiver({ particles: 340, y: 110, z: 620, slope: 0.5, streak: 30, nearWidth: 1 }, 7, (heat) =>
+  heat > 0.85 ? SYN_WHITE : emberColor(0.5 + 0.5 * heat),
+);
+/** The floor of light points, 150 under the camera. */
+const FLOOR = { spacing: 100, far: 2600, halfWidth: 1800, height: 150, nearSize: 1.5 } as const;
 /** How far the select camera roams around the pyramid field. */
 const CAMERA_RANGE = { x: 240, y: 110, yaw: 0.38, pitch: 0.16 } as const;
 const CAMERA_CYCLE_S = 6;
 const SCHOOL_SIZE = 80;
-/** Screen gap (px) the floor rows' points aim for, so near rows read as waveforms. */
-const FLOOR_SCREEN_GAP = 6;
 /**
  * Three schools in the floor frame (floor at y 150), each with its own box, light, and seed, and each glowing with its
  * own range of the music: the ember school with the bass, the blue with the mids, the magenta with the highs.
@@ -184,9 +187,23 @@ const SCHOOL_SPECS = [
     bounds: { minX: -900, maxX: 900, minY: -280, maxY: 60, minZ: 800, maxZ: 1900 },
   },
 ] as const;
+/** Bounds that leave nothing out. */
+const UNBOUNDED = {
+  left: Number.NEGATIVE_INFINITY,
+  top: Number.NEGATIVE_INFINITY,
+  right: Number.POSITIVE_INFINITY,
+  bottom: Number.POSITIVE_INFINITY,
+};
 /** Depth the world shots pivot around — the pyramid field. */
 const WORLD_ORBIT = 900;
-const PYRAMIDS = [pointCloudPyramid(12, 900), pointCloudPyramid(4, 560), pointCloudPyramid(9, 520)];
+const pyramid = (seed: number, points: number): LightCloud =>
+  lightCloud(pointCloudPyramid(seed, points), ({ weight }) => emberColor(0.3 + 0.6 * weight));
+/** The pyramids behind the list, far to near: cloud, x, z, scale and resting yaw. */
+const PYRAMIDS = [
+  [pyramid(12, 900), -120, 1700, 700, 0.3],
+  [pyramid(4, 560), -760, 1100, 420, 0.7],
+  [pyramid(9, 520), 620, 1250, 440, -0.4],
+] as const;
 
 export const synesthesiaSelectSkin: PixiSelectSkin = {
   outroMs: SELECT_LAUNCH_OUTRO_MS,
@@ -243,9 +260,6 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private readonly starLayer = new Container();
   /** Scratch objects for the allocation-free projection in `tick`'s per-particle loops. */
   private readonly scratchBasis = cameraBasis(REST_CAMERA);
-  private readonly scratchPoint = { x: 0, y: 0, z: 0 };
-  private readonly scratchHead = scratchProjected();
-  private readonly scratchTail = scratchProjected();
   private readonly starScratch = createWarpStarScratch();
   private readonly riverOptions: RiverOptions = { length: 1800, speed: 120, amplitude: 36, width: 20, seed: 2 };
   /** Each star's trail during the launch warp, drawn behind the stars. */
@@ -427,87 +441,32 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const world = this.world;
     world.clear();
     const floorY = this.designHeight * 0.7;
-    // Point-cloud pyramids, far to near.
-    const view = { cx, cy: floorY, focal: 200, camera, orbit: WORLD_ORBIT };
-    for (const [pyramid, x, z, scale, yaw] of [
-      [PYRAMIDS[0]!, -120, 1700, 700, 0.3],
-      [PYRAMIDS[1]!, -760, 1100, 420, 0.7],
-      [PYRAMIDS[2]!, 620, 1250, 440, -0.4],
-    ] as const) {
-      drawPointCloud(world, pyramid, { scale, x, y: 150, z, yaw: yaw + seconds * 0.03 }, view, {
-        colorOf: (point) => emberColor(0.3 + 0.6 * point.weight),
-        alpha: 0.7 * (1 - warp),
-        size: 0.9,
-        seconds,
-        shimmer: 0.3,
-        referenceScale: 200 / (200 + z),
-      });
+    const view = fieldView(camera, cx, floorY, 200, WORLD_ORBIT);
+    // The world runs a little past the screen's edges, and no monitor covers any of it.
+    const everywhere = fieldClip(UNBOUNDED);
+    for (const [cloud, x, z, scale, yaw] of PYRAMIDS) {
+      const transform = { scale, x, y: FLOOR.height, z, yaw: yaw + seconds * 0.03 };
+      const style = { alpha: 0.7 * (1 - warp), size: 0.9, seconds, shimmer: 0.3, referenceScale: 200 / (200 + z) };
+      drawLightCloud(world, cloud, transform, style, view, everywhere);
     }
-    // Floor of light points scrolling toward the viewer, written with the music's spectrum: bass on the left to highs on
-    // the right, rising as ridges that leave the viewer and roll out into the distance, over low Perlin-noise ground.
     this.spectrum.push(spectrumLevels(drive.bands, this.spectrumScratch), dt);
-    const spacing = 100;
-    const offset = this.travel % spacing;
-    // Floor points and the river go out as a few batched instructions.
-    const batch = sharedShapeBatch;
-    for (let z = spacing - offset; z < 2600; z += spacing) {
-      const nearness = 1 - z / 2600;
-      const size = 0.6 + 1.5 * nearness * nearness;
-      const color = emberColor(0.3 + 0.65 * nearness);
-      const alpha = Math.min(1, (0.12 + 0.7 * nearness * nearness) * (0.7 + 0.3 * pulse) * (1 + drive.bass));
-      // Near rows get more points, so they read as continuous waveforms.
-      const step = floorRowStep(z, 200, FLOOR_SCREEN_GAP);
-      for (let x = -1800; x <= 1800; x += step) {
-        // The band follows where the point sits on screen: bass at the left edge, highs at the right.
-        const ground = projectViewInto(this.scratchHead, x, 150, z, basis, cx, floorY, 200, WORLD_ORBIT);
-        if (!ground.visible || ground.x < -4 || ground.x > this.designWidth + 4) continue;
-        const ridge = spectrumRise(this.spectrum, ground.x / this.designWidth, z);
-        const rise = ridge + floorRise(x, z + this.travel, seconds, 10);
-        const point = projectViewInto(this.scratchHead, x, 150 - rise, z, basis, cx, floorY, 200, WORLD_ORBIT);
-        if (!point.visible || point.x < -4 || point.x > this.designWidth + 4 || point.y > this.designHeight + 4) {
-          continue;
-        }
-        // Crests catch more light than the valleys.
-        const lit = Math.min(1, alpha * (1 + (1.4 * ridge) / SPECTRUM_RIDGE_HEIGHT));
-        batch.rect(world, color, lit, point.x - size / 2, point.y - size / 2, size, size);
-      }
-    }
-    // A golden river of particles sweeping across the floor.
+    drawLightFloor(
+      world,
+      FLOOR,
+      {
+        distance: this.travel,
+        seconds,
+        spectrum: this.spectrum,
+        gain: (0.7 + 0.3 * pulse) * (1 + drive.bass),
+        width: this.designWidth,
+      },
+      view,
+      fieldClip({ ...UNBOUNDED, left: -4, right: this.designWidth + 4, bottom: this.designHeight + 4 }),
+    );
     const riverOptions = this.riverOptions;
     riverOptions.speed = 120 + beatsPerSecond * 60;
     riverOptions.amplitude = 36 * (1 + 1.3 * drive.mid);
-    const local = this.scratchPoint;
-    for (let index = 0; index < RIVER_PARTICLES; index += 1) {
-      particleRiverPointInto(local, index, this.travel / 90, riverOptions);
-      const y = 110 + local.y;
-      const z = 620 + local.z;
-      const head = projectViewInto(
-        this.scratchHead,
-        local.x,
-        y,
-        z + local.x * 0.5,
-        basis,
-        cx,
-        floorY,
-        200,
-        WORLD_ORBIT,
-      );
-      const tailX = local.x - 30;
-      const tail = projectViewInto(this.scratchTail, tailX, y, z + tailX * 0.5, basis, cx, floorY, 200, WORLD_ORBIT);
-      if (!head.visible || !tail.visible) continue;
-      const heat = hash01(index * 3 + 7);
-      batch.line(
-        world,
-        heat > 0.85 ? SYN_WHITE : emberColor(0.5 + 0.5 * heat),
-        (0.25 + 0.55 * heat) * (1 - warp),
-        0.4 + 1 * Math.min(1, head.scale) * (0.5 + heat),
-        tail.x,
-        tail.y,
-        head.x,
-        head.y,
-      );
-    }
-    batch.flush();
+    drawLightRiver(world, RIVER, { options: riverOptions, seconds: this.travel / 90 }, 1 - warp, view, everywhere);
     // Schools of light fish sweeping through the pyramids: tight on the beat, scattering when the cursor moves.
     if (rate > 0) {
       const scatter = Math.max(Math.max(0, 1 - (nowMs - this.cursorChangedAt) / 600) ** 2, 0.8 * drive.onset) + warp;
@@ -518,17 +477,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
           gather: Math.max(pulse * 0.6, drive.bass),
           scatter,
         });
+        const { palette, band } = SCHOOL_SPECS[school]!;
         drawSchool(
           world,
           this.flocks[school]!,
-          (out, point) => projectViewInto(out, point.x, point.y, point.z, basis, cx, floorY, 200, WORLD_ORBIT),
-          {
-            alpha: 0.95 * (1 - warp),
-            palette: SCHOOL_SPECS[school]!.palette,
-            swell: this.kick.swell,
-            glowLevel: drive[SCHOOL_SPECS[school]!.band],
-            seconds,
-          },
+          { alpha: 0.95 * (1 - warp), palette, swell: this.kick.swell, glowLevel: drive[band], seconds },
+          view,
+          everywhere,
         );
       }
     }
