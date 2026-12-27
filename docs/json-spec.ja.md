@@ -33,6 +33,8 @@
 
 `resources.wavSourceFormat` と `resources.bmpSourceFormat` は、WAV / BMP スロット ID から、`sourceFormat` と異なる規則に従うときのその形式（`bms` または `bmson`）への任意のマップです。省略したスロットは `sourceFormat` に従います。Be-Music JSON の情報です。bmson として結合した NONSTOP の譜面は BMS ステージのスロットを `bms` として持ち、そのキーサウンドは単音のまま（`usesMonophonicWAVPlayback(json, key)`）、そのレイヤー画像は黒を透過したままになります（`keysOutBGALayerBlack(json, key)`）。clone はマップを独立にコピーします。
 
+`resources.wavSynthesis` は、WAV スロット ID から、そのスロットが鳴らすシンセサイザー音（`WAVSlotSynthesis`）への任意のマップです。KaleidBeat の音の定義 `definition`、レンダリングに使う `bpm`、ゲートの長さ `gateMs`（ゲートのない音では省略）、鳴らすボイス `voice`、`soundFont`（既定のフォントでは省略）、ステージの再生速度 `rate`（1 のときは省略）を持ちます。結合後の譜面は 1 つのテンポで進み、ステージごとにフォントが違うこともあるため、NONSTOP の譜面は BMD のステージのスロットにこれを持たせます。`.bmd` の譜面には必要ありません。音は `#WAVxx` の定義と譜面自身の時間軸から決まります。ネイティブ形式への出力では、このマップを書き出しません。
+
 `collectBmsWAVVolumeMultipliers` は WAVCMD の百分率音量、EXWAV の減衰、スロット固有ゲインを掛け合わせます。合成先の全体 VOLWAV と動的バス音量はバックエンドで別に適用します。browser・Node・オフラインはこの計算を共用します。影響は音声だけで、時刻・判定・フィンガープリントは変えません。
 
 BMS 出力は、合成ゲインを正確に再現できる場合だけ、末尾の整数 WAVCMD 音量へ変換します。丸めは行わず、BMS 制御構文は先に解決する必要があります。bmson には対応するチャンネル別ゲインのフィールドがないため、1 以外のスロット固有ゲインは出力できません。保存検証を省略してもこれらの検査を行います。表現できないゲインは Be-Music JSON で保持してください。1 のみのマップはネイティブ出力を変えません。

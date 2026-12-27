@@ -173,6 +173,58 @@ describe('a note that starts inside a long note of the stage before', () => {
   });
 });
 
+// Stage A's last note head is at 3.95 s on key 2, and its long note on key 1 ends 0.05 s before that. Stage B's first
+// note, on key 1, comes at 4 s.
+describe('a note of the next stage where a long note of the stage before ends', () => {
+  const next = bms('#BPM 120', '#WAV01 b.wav', '#00111:01', '#00218:01');
+  const last = bms(
+    '#BPM 120',
+    '#WAV01 a.wav',
+    '#LNTYPE 1',
+    `#00151:${'00'.repeat(20)}01${'00'.repeat(17)}0100`,
+    `#00112:${'00'.repeat(39)}01`,
+  );
+  // The same stage in bmson, where the long note also has a release sound.
+  const lastBmson = bmson([
+    { x: 1, y: 960 + 480, l: 432 },
+    { x: 2, y: 960 + 936 },
+  ]);
+
+  test.each([
+    ['BMS', last],
+    ['bmson', lastBmson],
+  ] as const)('is judged (%s output)', (_format, stage) => {
+    const { resolved } = stitch([stage, next]);
+    expect(spans(resolved.notes, '11').at(-1)).toEqual([4]);
+  });
+
+  test('was background sound in BMS output for a replay of an earlier rule version', () => {
+    expect(spans(stitch([last, next], { stitch: 6 }).resolved.notes, '11')).toEqual([[3, 3.9]]);
+    expect(spans(stitch([lastBmson, next], { stitch: 6 }).resolved.notes, '11').at(-1)).toEqual([4]);
+  });
+});
+
+describe('a long note of the next stage that becomes background sound', () => {
+  const last = bms('#BPM 120', '#WAV01 a.wav', '#00111:01', '#00211:01');
+  // Its head is on key 1 at the time of stage A's last note, and its release sounds a beat later.
+  const next = (): BeMusicJSON => {
+    const chart = bmson([
+      { x: 1, y: 960, l: 480 },
+      { x: 1, y: 1440 },
+      { x: 2, y: 2400 },
+    ]);
+    chart.events[1]!.bmson = { ...chart.events[1]!.bmson, up: true };
+    return chart;
+  };
+
+  test('leaves no release sound behind', () => {
+    expect(resolveChart(next()).notes).toHaveLength(2);
+    const { resolved } = stitch([last, next()]);
+    expect(spans(resolved.notes)).toEqual([[2], [4], [7]]);
+    expect(resolved.sampleTriggers.map(({ samplePath }) => samplePath)).not.toContain('n1.wav');
+  });
+});
+
 describe('potions and dummy notes of a BMD stage', () => {
   const stage = bms(
     '#BPM 120',
