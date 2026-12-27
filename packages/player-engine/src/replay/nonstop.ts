@@ -1,5 +1,5 @@
 import { shiftChartOptionProgram } from './chart-options.ts';
-import { resolveChart, type RandomDraw } from '@be-music/chart-model';
+import { resolveChart, type RandomDraw, type ResolvedNote } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopConnection } from '../course/definition.ts';
 import type { NonstopStitchMap } from '../course/nonstop/compose.ts';
@@ -13,6 +13,7 @@ import type {
   ReplayNote,
 } from './format.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
+import { resolveReplaySourceChannel } from './source-channel.ts';
 
 /**
  * A NONSTOP course run (`BeMusicCourseReplay.nonstop`): the play of the stitched chart, which is what was judged, and
@@ -73,16 +74,25 @@ export function resolveNonstopReplayStages(
   });
 }
 
+/** The stitching rules from which a run's `noteStages` finds a note by its lane as well ({@link resolveNonstopNoteStages}). */
+const NOTE_STAGES_BY_LANE_VERSION = 6;
+
 /**
  * The stage of every note of a stitched replay, by note id. A judged or invisible note belongs to the stage whose
- * keysound it plays (the stitched keys are per stage); a mine, whose value is its damage, to the stage whose window it
- * falls in. Notes are matched to the stitched chart by time and type, since a replay lists them by time and lane after
- * the lane options moved them.
+ * keysound it plays (the stitched keys are per stage); a mine, whose value is its damage, and a judged FREE ZONE, which
+ * plays none, to the stage whose window it falls in. Notes are matched to the stitched chart by time and by the lane the
+ * chart has them on (`sourceChannel`), since a replay lists them after the lane options moved them. A note the chart
+ * does not have there, one a play option made, goes to the stage whose window it falls in.
+ *
+ * `options.stitch` is the run's stitching rule version (the current rules by default). A run of a version before 6 was
+ * matched by time and type only, which can swap the stages of two notes at one time at a seam. Its list is resolved that
+ * way still, so it stays the list the run recorded.
  */
 export function resolveNonstopNoteStages(
   stitchedChart: BeMusicJSON,
   map: NonstopStitchMap,
   notes: readonly ReplayNote[],
+  options: { stitch?: number } = {},
 ): number[] {
   const stageOfKey = new Map<string, number>();
   map.stages.forEach((stage, index) => stage.wavKeys.forEach((key) => stageOfKey.set(key, index)));
@@ -91,28 +101,26 @@ export function resolveNonstopNoteStages(
     const index = windows.findIndex((window) => window.windowEndUs === undefined || timeUs < window.windowEndUs);
     return index < 0 ? windows.length - 1 : index;
   };
+  const byLane = options.stitch === undefined || options.stitch >= NOTE_STAGES_BY_LANE_VERSION;
+  const slotOf = (timeUs: number, type: 'normal' | 'long' | 'invisible', lane: string): string =>
+    byLane ? `${timeUs}:${type === 'invisible' ? type : 'judged'}:${lane}` : `${timeUs}:${type}`;
   const resolved = resolveChart(stitchedChart);
   const pending = new Map<string, number[]>();
-  const add = (timeUs: number, type: string, stage: number): void => {
-    const slot = `${timeUs}:${type}`;
-    pending.set(slot, [...(pending.get(slot) ?? []), stage]);
+  const add = (note: ResolvedNote, type: 'normal' | 'long' | 'invisible'): void => {
+    const timeUs = toUs(note.seconds);
+    // A judged FREE ZONE's value names no sound.
+    const keyStage = byLane && note.judgedZone === true ? undefined : stageOfKey.get(note.sampleKey);
+    const slot = slotOf(timeUs, type, resolveReplaySourceChannel(note));
+    pending.set(slot, [...(pending.get(slot) ?? []), keyStage ?? stageAt(timeUs)]);
   };
-  for (const note of resolved.notes) {
-    const type = note.kind === 'ln' ? 'long' : 'normal';
-    add(toUs(note.seconds), type, stageOfKey.get(note.sampleKey) ?? stageAt(toUs(note.seconds)));
-  }
-  for (const note of resolved.invisibleNotes) {
-    add(toUs(note.seconds), 'invisible', stageOfKey.get(note.sampleKey) ?? stageAt(toUs(note.seconds)));
-  }
-  for (const [slot, stages] of pending)
-    pending.set(
-      slot,
-      stages.sort((left, right) => left - right),
-    );
+  for (const note of resolved.notes) add(note, note.kind === 'ln' ? 'long' : 'normal');
+  for (const note of resolved.invisibleNotes) add(note, 'invisible');
+  for (const stages of pending.values()) stages.sort((left, right) => left - right);
   return notes.map((note) => {
-    if (note.type === 'mine') return stageAt(note.timeUs);
+    if (note.type === 'mine' || note.type === 'potion') return stageAt(note.timeUs);
     const type = note.type === 'freezone' ? 'long' : note.type;
-    return pending.get(`${note.timeUs}:${type}`)?.shift() ?? stageAt(note.timeUs);
+    const stages = pending.get(slotOf(note.timeUs, type, note.sourceChannel ?? note.channel));
+    return stages?.shift() ?? stageAt(note.timeUs);
   });
 }
 
