@@ -1,9 +1,9 @@
 import { OptionSettingsSync } from '../option-settings-sync.ts';
 import { afterEach, expect, test } from 'vite-plus/test';
-import { readStoredBemuseServerURLs, storeBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
+import { bemuseServerList, readStoredBemuseServerURLs, BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import {
   readStoredCourseTableURLs,
-  storeCourseTableURLs,
+  courseTableList,
   COURSE_TABLE_URLS_STORAGE_KEY,
   DEFAULT_COURSE_TABLE_URLS,
 } from '../course-table-import.ts';
@@ -15,7 +15,7 @@ import {
   writeOptionSettings,
 } from '../option-settings.ts';
 import { clearPlayerSettings } from '../player-storage.ts';
-import { EXTERNAL_SOURCES_STORAGE_KEY, readStoredExternalSources, storeExternalSources } from './external-sources.ts';
+import { EXTERNAL_SOURCES_STORAGE_KEY, externalSourceList, readStoredExternalSources } from './external-sources.ts';
 import { libraryKey, setLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 
 function memory() {
@@ -60,9 +60,9 @@ test('switching profiles and resetting a guest cannot expose or remove other sub
     expect(JSON.stringify(optionSettingsFromLegacy(storage, 20))).not.toContain('songs.example.com');
   }
   setLibraryOwner('guest');
-  storeExternalSources([], storage);
-  storeBemuseServerURLs([], storage);
-  storeCourseTableURLs([], storage);
+  externalSourceList.change(() => [], storage);
+  bemuseServerList.change(() => [], storage);
+  courseTableList.change(() => [], storage);
   expect(read(storage)).toEqual({ externalSources: [], bemuseServerURLs: [], courseTableURLs: [] });
   clearPlayerSettings(storage);
   setLibraryOwner('account-a');
@@ -88,9 +88,9 @@ test('uses the matching older settings document instead of the last shared sourc
 
 test('retains original device lists on an upgrade before any profile has saved settings', () => {
   const storage = memory();
-  storeExternalSources(settings.externalSources, storage);
-  storeBemuseServerURLs(settings.bemuseServerURLs, storage);
-  storeCourseTableURLs(settings.courseTableURLs, storage);
+  externalSourceList.change(() => settings.externalSources, storage);
+  bemuseServerList.change(() => settings.bemuseServerURLs, storage);
+  courseTableList.change(() => settings.courseTableURLs, storage);
   setLibraryOwner('account-a');
   expect(read(storage)).toEqual(settings);
   writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
@@ -122,7 +122,7 @@ test('a broken profile document never falls back to shared URLs', () => {
 test('a newer list from an older client restores tables previously removed on this device', async () => {
   const storage = memory();
   setLibraryOwner('account-a');
-  storeCourseTableURLs([], storage);
+  courseTableList.change(() => [], storage);
   writeOptionSettings(optionSettingsFromLegacy(storage, 10), storage);
   expect(readStoredCourseTableURLs(storage)).toEqual([]);
   const restored = DEFAULT_COURSE_TABLE_URLS.slice(0, 1);

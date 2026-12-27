@@ -1,4 +1,4 @@
-import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { readSourceSetting } from './services/library-owner.ts';
 // Importing the courses a difficulty table publishes in its header (`header.json`), from the table's URL. The fetch,
 // the stored URL list and the group merge live here; the Options dialog's Course folder only binds the controls, and the
 // library service (`services/library.ts`) refreshes the course folders.
@@ -10,6 +10,7 @@ import {
   type RemoteCacheSource,
   type RemoteCacheStore,
 } from './services/remote-cache.ts';
+import { StoredList } from './services/stored-list.ts';
 import { PLAYER_STORAGE_PREFIX } from './ui/options/folders.ts';
 import { resolveURLLoadFetchURL } from './url-load.ts';
 
@@ -107,36 +108,22 @@ export function removedDefaultCourseTableURLs(urls: readonly string[]): string[]
   return DEFAULT_COURSE_TABLE_URLS.filter((url) => !urls.includes(url));
 }
 
-/**
- * Stores `urls` as the remembered tables, with the well-known tables it lacks as removed, and returns what was stored;
- * blocked storage keeps it for this session.
- */
-export function storeCourseTableURLs(
-  urls: readonly string[],
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const stored = parseStoredCourseTableURLs(JSON.stringify(urls));
-  try {
-    if (currentLibraryOwner() === UNVERIFIED_OWNER) return stored;
-    storage?.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(stored));
-    storage?.setItem(
-      libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
-      JSON.stringify(removedDefaultCourseTableURLs(stored)),
-    );
-  } catch {
-    // Private windows / blocked storage: the list still applies for this session.
-  }
-  return stored;
-}
+/** The remembered tables. An edit also records which well-known tables the list lacks, so an empty list stays empty. */
+export const courseTableList = new StoredList<string>({
+  read: readStoredCourseTableURLs,
+  clean: (urls) => parseStoredCourseTableURLs(JSON.stringify(urls)),
+  keys: {
+    [COURSE_TABLE_URLS_STORAGE_KEY]: (urls) => urls,
+    [REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY]: removedDefaultCourseTableURLs,
+  },
+});
 
 /** Adds `url` to the remembered table URLs (once) and returns the new list; blocked storage keeps it for this session. */
 export function rememberCourseTableURL(
   url: string,
   storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const urls = readStoredCourseTableURLs(storage);
-  if (urls.includes(url)) return urls;
-  return storeCourseTableURLs([...urls, url], storage);
+): readonly string[] {
+  return courseTableList.change((urls) => (urls.includes(url) ? urls : [...urls, url]), storage);
 }
 
 /** `groups` with `group` added, replacing the group that has the same label in place. */

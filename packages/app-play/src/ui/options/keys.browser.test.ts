@@ -5,6 +5,7 @@ import { OptionFolder } from '../options-controls.ts';
 import { OptionsDialog, type OptionsDialogDeps } from './index.ts';
 import { buildKeyConfigFolder } from './keys.ts';
 import { OptionLayout } from './layout.ts';
+import { storedSkinSettings } from '../../skin-settings.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -20,7 +21,7 @@ test('one key press goes to the one row that waits for it', () => {
   });
   const menu = new OptionsDialog({
     settings: guiState,
-    skinSettings: new Map(),
+    skinSettings: storedSkinSettings(),
     beatorajaSkinOverridesByType: new Map(),
     audioContext: () => undefined,
     gameplayView: () => undefined,

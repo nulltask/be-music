@@ -8,7 +8,7 @@ import { playerFullscreenElement, toggleFullscreen } from '../../fullscreen.ts';
 import { renderResolutionLabel, renderResolutionSteps, storeRenderResolution } from '../../render-resolution.ts';
 import { ADD_SKIN_ENABLED, BE_MUSIC_SKINS } from '../../services/built-in-skins.ts';
 import { storePlayLayout, storeRenderer, storeSkinEffects } from '../../services/settings.ts';
-import { describeSkinSettingControllers, setStoredSkinSetting, storeSkinSettings } from '../../skin-settings.ts';
+import { describeSkinSettingControllers, setStoredSkinSetting } from '../../skin-settings.ts';
 import type { SkinFamilyOverride } from '../../types.ts';
 import type { OptionsDialog } from './index.ts';
 import { AUTO_DETECT_RESOLUTION_LABEL } from './render-resolution.ts';
@@ -190,8 +190,8 @@ export function rebuildSkinSettingsFolder(this: OptionsDialog): void {
   if (this.layout === undefined) return;
   this.layout.setGroupReset('skinSettingRows', () => {
     const skin = this.deps.beMusicSkin();
-    if (!this.skinSettings.delete(skin.id)) return;
-    storeSkinSettings(this.skinSettings);
+    if (!this.skinSettings.current.has(skin.id)) return;
+    this.skinSettings.change((settings) => settings.delete(skin.id));
     this.scheduleSettingsSave();
     this.deps.applyBeMusicSkinSettings();
     this.rebuildSkinSettingsFolder();
@@ -217,8 +217,7 @@ export function rebuildSkinSettingsFolder(this: OptionsDialog): void {
     added.label = controller.name;
     added.on('change', ({ value }) => {
       if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return;
-      setStoredSkinSetting(this.skinSettings, skin.id, controller.id, value);
-      storeSkinSettings(this.skinSettings);
+      this.skinSettings.change((settings) => setStoredSkinSetting(settings, skin.id, controller.id, value));
       this.deps.applyBeMusicSkinSettings();
     });
   }

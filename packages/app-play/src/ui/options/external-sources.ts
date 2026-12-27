@@ -6,30 +6,53 @@ import { localOnly } from '../../local-only.ts';
 // release manifests from other sites, each with a remove button, and a field that adds one. The field reads the URL
 // once to tell what it is. A Registry URL opens the follow dialog, and a Bemuse server joins the Bemuse servers.
 import { html, render } from 'lit';
-import { bemuseServerLabel, readStoredBemuseServerURLs, storeBemuseServerURLs } from '../../bemuse-server.ts';
+import { bemuseServerLabel, bemuseServerList } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import { registryOrigin } from '../../service-links.ts';
 import {
   MAX_EXTERNAL_SOURCES,
   checkExternalURL,
   detectExternalSource,
-  readStoredExternalSources,
+  externalSourceList,
   registryRequestOf,
-  storeExternalSources,
+  type ExternalSource,
 } from '../../services/external-sources.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
-import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
+import { onSourceListChange, sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 function addServer(url: string, library: Pick<LibraryService, 'loadBemuseServers'>, save: () => void) {
-  const servers = readStoredBemuseServerURLs();
-  if (servers.includes(url)) return;
-  storeBemuseServerURLs([...servers, url]);
+  if (bemuseServerList.current().includes(url)) return;
+  bemuseServerList.change((servers) => [...servers, url]);
   recordSourceAddition(url, Date.now());
   save();
   void library.loadBemuseServers([url]);
+}
+
+function sourceRow(
+  source: ExternalSource,
+  folderOnly: boolean,
+  remove: (url: string) => void,
+  saveSettings: (mode: { url: string; folderOnly: boolean }) => void,
+) {
+  return html`
+    <li>
+      <span title=${source.url}
+        >${localized(() => playerText().shell.externalSourceKinds[source.kind])}: ${source.url}</span
+      >
+      <button
+        type="button"
+        class="btn"
+        aria-label=${localized(() => playerText().shell.removeExternalSource(source.url))}
+        @click=${() => remove(source.url)}
+      >
+        ${localized('removeFolder')}
+      </button>
+      ${sourceFolderControl(source.url, folderOnly, saveSettings)}
+    </li>
+  `;
 }
 
 /** Mounts the list into `root`, which it owns. */
@@ -51,7 +74,6 @@ export function mountExternalSourceManager(
     openLibraryAdd: (request: LibraryAddRequest) => void;
   },
 ): void {
-  let sources = readStoredExternalSources();
   let draft = '';
   const discovery = discoverySettings(library.explore, update);
   let busy = false;
@@ -81,13 +103,15 @@ export function mountExternalSourceManager(
       openLibraryAdd(request);
       return;
     }
-    if (sources.some((source) => source.url === checked.url)) {
+    const isListed = (url: string) => externalSourceList.current().some((source) => source.url === url);
+    const sayFull = () => say(text().externalSourceFull(MAX_EXTERNAL_SOURCES), true);
+    if (isListed(checked.url)) {
       draft = '';
       update();
       return;
     }
-    if (sources.length >= MAX_EXTERNAL_SOURCES) {
-      say(text().externalSourceFull(MAX_EXTERNAL_SOURCES), true);
+    if (externalSourceList.current().length >= MAX_EXTERNAL_SOURCES) {
+      sayFull();
       update();
       return;
     }
@@ -105,7 +129,12 @@ export function mountExternalSourceManager(
         say(text().externalSourceAdded(bemuseServerLabel(detected.indexURL)));
         return;
       }
-      sources = storeExternalSources([...sources, { url: detected.url, kind: detected.kind }]);
+      externalSourceList.change((sources) => [...sources, { url: detected.url, kind: detected.kind }]);
+      // Another tab may have filled the list while the source was read.
+      if (!isListed(detected.url)) {
+        sayFull();
+        return;
+      }
       recordSourceAddition(detected.url, Date.now());
       saveSettings();
       say(text().externalSourceAdded(detected.name));
@@ -119,7 +148,7 @@ export function mountExternalSourceManager(
   };
   // A removed source's releases stay listed until the player opens again, as a removed Bemuse server's songs do.
   const remove = (url: string) => {
-    sources = storeExternalSources(sources.filter((source) => source.url !== url));
+    externalSourceList.change((sources) => sources.filter((source) => source.url !== url));
     recordSourceAddition(url, undefined);
     saveSettings();
     update();
@@ -127,6 +156,7 @@ export function mountExternalSourceManager(
 
   let requestedLocalMode = localOnly;
   function update(): void {
+    const sources = externalSourceList.current();
     const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     render(
       html`
@@ -187,24 +217,7 @@ export function mountExternalSourceManager(
           <p>${localized('externalSourcesHint')}</p>
           ${sourceSyncStatus()}
           <ul class="remembered-folder-list library-source-list">
-            ${sources.map(
-              (source) => html`
-                <li>
-                  <span title=${source.url}
-                    >${localized(() => playerText().shell.externalSourceKinds[source.kind])}: ${source.url}</span
-                  >
-                  <button
-                    type="button"
-                    class="btn"
-                    aria-label=${localized(() => playerText().shell.removeExternalSource(source.url))}
-                    @click=${() => remove(source.url)}
-                  >
-                    ${localized('removeFolder')}
-                  </button>
-                  ${sourceFolderControl(source.url, folders.has(source.url), saveSettings)}
-                </li>
-              `,
-            )}
+            ${sources.map((source) => sourceRow(source, folders.has(source.url), remove, saveSettings))}
           </ul>
           <form class="bemuse-server-form" @submit=${(event: Event) => void add(event)}>
             <input
@@ -234,6 +247,7 @@ export function mountExternalSourceManager(
     );
   }
 
+  onSourceListChange(externalSourceList, update);
   update();
 }
 

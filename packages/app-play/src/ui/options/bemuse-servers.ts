@@ -7,14 +7,12 @@ import {
   DEFAULT_BEMUSE_SERVER_URLS,
   bemuseServerIndexURL,
   bemuseServerLabel,
-  onBemuseServersChange,
-  readStoredBemuseServerURLs,
-  storeBemuseServerURLs,
+  bemuseServerList,
 } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
 import type { LibraryService } from '../../services/library.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
-import { sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
+import { onSourceListChange, sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
 
 /** Bemuse's own server, offered as the field's example. */
@@ -34,7 +32,6 @@ export function mountBemuseServerManager(
     saveSettings: (mode?: { url: string; folderOnly: boolean }) => void;
   },
 ): void {
-  let servers: readonly string[] = readStoredBemuseServerURLs();
   let draft = '';
 
   const add = (event: Event) => {
@@ -45,12 +42,12 @@ export function mountBemuseServerManager(
       return;
     }
     draft = '';
-    if (servers.includes(indexURL)) {
+    if (bemuseServerList.current().includes(indexURL)) {
       // Listed already: loading it again would list its songs twice.
       update();
       return;
     }
-    storeBemuseServerURLs([...servers, indexURL]);
+    bemuseServerList.change((servers) => [...servers, indexURL]);
     recordSourceAddition(indexURL, Date.now());
     saveSettings();
     update();
@@ -58,22 +55,24 @@ export function mountBemuseServerManager(
   };
   /** Registers the default servers the list lacks (removed, or added to the defaults later) and loads them. */
   const restoreDefaults = () => {
-    const missing = DEFAULT_BEMUSE_SERVER_URLS.filter((url) => !servers.includes(url));
+    const listed = bemuseServerList.current();
+    const missing = DEFAULT_BEMUSE_SERVER_URLS.filter((url) => !listed.includes(url));
     if (missing.length === 0) return;
-    storeBemuseServerURLs([...servers, ...missing]);
+    bemuseServerList.change((servers) => [...servers, ...missing]);
     for (const url of missing) recordSourceAddition(url, Date.now());
     saveSettings();
     update();
     void library.loadBemuseServers(missing);
   };
   const remove = (indexURL: string) => {
-    storeBemuseServerURLs(servers.filter((url) => url !== indexURL));
+    bemuseServerList.change((servers) => servers.filter((url) => url !== indexURL));
     recordSourceAddition(indexURL, undefined);
     saveSettings();
     update();
   };
 
   function update(): void {
+    const servers = bemuseServerList.current();
     const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
     render(
       html`
@@ -126,10 +125,7 @@ export function mountBemuseServerManager(
     );
   }
 
-  update();
   // The Catalogs field registers a Bemuse server too (`external-sources.ts`). The list lives as long as the dialog.
-  onBemuseServersChange((urls) => {
-    servers = urls;
-    update();
-  });
+  onSourceListChange(bemuseServerList, update);
+  update();
 }

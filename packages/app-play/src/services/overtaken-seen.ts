@@ -1,10 +1,9 @@
 // Which of the charts a rival passed the player on the player has seen, kept across visits: the latest passing the
 // Overtaken folder listed when it was last opened, per account and judge ruleset. Later ones are marked NEW.
+import { SharedMap, type SharedStorage } from '../shared-store.ts';
 
 /** `localStorage` key of the latest passings seen. */
 export const OVERTAKEN_SEEN_STORAGE_KEY = 'be-music.overtaken-seen';
-
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 /** Stored times by `handle ruleset`; anything malformed is left out. */
 export function parseOvertakenSeen(raw: string | null | undefined): Map<string, number> {
@@ -17,33 +16,26 @@ export function parseOvertakenSeen(raw: string | null | undefined): Map<string, 
   }
 }
 
-/** The latest passings seen, by the Scoreboard's clock; blocked storage keeps them for this visit only. */
+/** The latest passings seen, by the Scoreboard's clock, in every tab; blocked storage keeps them for this visit only. */
 export class OvertakenSeen {
-  private readonly seen: Map<string, number>;
-  private readonly storage: () => Store | undefined;
+  private readonly seen: SharedMap<number>;
 
-  public constructor(storage: () => Store | undefined = () => globalThis.localStorage) {
-    this.storage = storage;
-    this.seen = parseOvertakenSeen(this.attempt((store) => store.getItem(OVERTAKEN_SEEN_STORAGE_KEY)));
+  public constructor(storage: () => SharedStorage | undefined = () => globalThis.localStorage) {
+    this.seen = new SharedMap({
+      key: OVERTAKEN_SEEN_STORAGE_KEY,
+      storage,
+      parse: parseOvertakenSeen,
+      serialize: (seen) => JSON.stringify(Object.fromEntries(seen)),
+    });
   }
 
   /** The folder was opened with `latest` its latest passing, 0 for none: what was seen before, if it was ever opened. */
   public open(handle: string, ruleset: string, latest: number): number | undefined {
     const key = `${handle} ${ruleset}`;
-    const before = this.seen.get(key);
+    const before = this.seen.current.get(key);
     if (before === undefined || latest > before) {
-      this.seen.set(key, latest);
-      this.attempt((store) => store.setItem(OVERTAKEN_SEEN_STORAGE_KEY, JSON.stringify(Object.fromEntries(this.seen))));
+      this.seen.change((seen) => seen.set(key, Math.max(latest, seen.get(key) ?? 0)));
     }
     return before;
-  }
-
-  private attempt<T>(use: (store: Store) => T): T | undefined {
-    try {
-      const store = this.storage();
-      return store === undefined ? undefined : use(store);
-    } catch {
-      return undefined; // Private mode or a full quota.
-    }
   }
 }

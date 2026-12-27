@@ -4,7 +4,7 @@ import {
   COURSE_TABLE_URLS_STORAGE_KEY,
   REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
   removedDefaultCourseTableURLs,
-  storeCourseTableURLs,
+  courseTableList,
   DEFAULT_COURSE_TABLE_URLS,
   describeCourseTableImportError,
   createCachedCourseTableFetchText,
@@ -92,17 +92,17 @@ describe('course table URLs', () => {
     ]);
   });
 
-  test('storeCourseTableURLs records the removed well-known tables, so even an empty list stays empty', () => {
+  test('an edit of courseTableList records the removed well-known tables, so even an empty list stays empty', () => {
     const storage = memoryStorage();
     const [first, second, ...rest] = DEFAULT_COURSE_TABLE_URLS;
-    expect(storeCourseTableURLs([second!, ...rest, 'https://a.example/t.html', 'nope'], storage)).toEqual([
+    expect(courseTableList.change(() => [second!, ...rest, 'https://a.example/t.html', 'nope'], storage)).toEqual([
       second,
       ...rest,
       'https://a.example/t.html',
     ]);
     expect(JSON.parse(storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY)!)).toEqual([first]);
     expect(readStoredCourseTableURLs(storage)).toEqual([second, ...rest, 'https://a.example/t.html']);
-    expect(storeCourseTableURLs([], storage)).toEqual([]);
+    expect(courseTableList.change(() => [], storage)).toEqual([]);
     expect(readStoredCourseTableURLs(storage)).toEqual([]);
     // Adding a removed well-known table back takes it off the removed list.
     expect(rememberCourseTableURL(first!, storage)).toEqual([first]);

@@ -367,6 +367,37 @@ describe('RegistryExplore', () => {
     expect(explore.isHidden(id)).toBe(false);
   });
 
+  test('two open tabs keep the releases each hid, and follow the other when it turns discovery off or on', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    });
+    try {
+      const first = harness();
+      const second = harness();
+      first.explore.start();
+      second.explore.start();
+      first.explore.setHidden('a', true);
+      second.explore.setHidden('b', true);
+      const later = harness();
+      expect([later.explore.isHidden('a'), later.explore.isHidden('b')]).toEqual([true, true]);
+      first.explore.setVisible(false);
+      second.explore.setHidden('a', false);
+      expect(second.explore.visible).toBe(false);
+      expect(second.explore.sources()).toBeUndefined();
+      expect(harness().explore.visible).toBe(false);
+      const asked = second.pages.length;
+      first.explore.setVisible(true);
+      second.explore.setHidden('b', false);
+      expect(second.explore.visible).toBe(true);
+      expect(second.pages).toHaveLength(asked + 1);
+      expect(harness().explore.isHidden('a')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test('keeps discovery off across visits and resumes paging only when enabled', async () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {

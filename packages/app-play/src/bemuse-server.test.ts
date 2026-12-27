@@ -16,7 +16,7 @@ import {
   parseBemuseServerIndex,
   parseStoredBemuseServerURLs,
   readStoredBemuseServerURLs,
-  storeBemuseServerURLs,
+  bemuseServerList,
 } from './bemuse-server.ts';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -240,7 +240,7 @@ describe('stored Bemuse servers', () => {
     expect(readStoredBemuseServerURLs(storage)).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
     expect(parseStoredBemuseServerURLs(JSON.stringify(DEFAULT_BEMUSE_SERVER_URLS))).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
     // Removing every server is the player's choice too: an empty list stays empty.
-    storeBemuseServerURLs([], storage);
+    bemuseServerList.change(() => [], storage);
     expect(readStoredBemuseServerURLs(storage)).toEqual([]);
     expect(
       readStoredBemuseServerURLs({
@@ -251,9 +251,9 @@ describe('stored Bemuse servers', () => {
     ).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
   });
 
-  test('storeBemuseServerURLs round-trips through storage', () => {
+  test('an edit of bemuseServerList round-trips through storage', () => {
     const storage = memoryStorage();
-    expect(storeBemuseServerURLs(['https://a.example.com/s', 'https://b.example.com/'], storage)).toEqual([
+    expect(bemuseServerList.change(() => ['https://a.example.com/s', 'https://b.example.com/'], storage)).toEqual([
       'https://a.example.com/s/index.json',
       'https://b.example.com/index.json',
     ]);
@@ -454,7 +454,7 @@ test.each([
 ])('keeps non-public Bemuse URLs out of settings (%s)', (url) => {
   expect(bemuseServerIndexURL(url)).toBeUndefined();
   const storage = memoryStorage();
-  expect(storeBemuseServerURLs([url], storage)).toEqual([]);
+  expect(bemuseServerList.change(() => [url], storage)).toEqual([]);
   expect(readStoredBemuseServerURLs(storage)).toEqual([]);
   expect(parseStoredBemuseServerURLs(JSON.stringify([url]), DEFAULT_BEMUSE_SERVER_URLS)).toEqual([]);
 });

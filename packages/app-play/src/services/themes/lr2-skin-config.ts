@@ -3,6 +3,7 @@
 
 import { readLR2SkinWithConfig, type LR2PlaySkinMap, type LR2PlayVariant, type LR2Skin } from '@be-music/skin-lr2';
 import type { LR2SkinConfig } from '@be-music/skin-lr2';
+import { SharedMap } from '../../shared-store.ts';
 
 const STORAGE_KEY = 'be-music.lr2-skin-config';
 /** The stored map's revision, `0` while the shape is still being defined. Any other stamp is unreadable. */
@@ -71,7 +72,7 @@ export function parseStoredLR2SkinConfigs(raw: string | null | undefined): Store
 }
 
 /** Serializes the picks as `{ version: 0, skins: { [skinFile]: { options, files, offsets } } }`. */
-export function serializeStoredLR2SkinConfigs(configs: StoredLR2SkinConfigs): string {
+export function serializeStoredLR2SkinConfigs(configs: ReadonlyMap<string, LR2SkinConfig>): string {
   return JSON.stringify({ version: STORAGE_VERSION, skins: Object.fromEntries(configs) });
 }
 
@@ -82,20 +83,14 @@ export function setStoredLR2SkinConfig(configs: StoredLR2SkinConfigs, entryPath:
   else configs.set(lr2SkinConfigKey(entryPath), kept);
 }
 
-export function readStoredLR2SkinConfigs(): StoredLR2SkinConfigs {
-  try {
-    return parseStoredLR2SkinConfigs(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return new Map();
-  }
-}
-
-export function storeLR2SkinConfigs(configs: StoredLR2SkinConfigs): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializeStoredLR2SkinConfigs(configs));
-  } catch {
-    // Private windows / blocked or full storage: the picks still apply for this session.
-  }
+/** The picks for every skin file, the themes not mounted included, as this browser keeps them. */
+export function storedLR2SkinConfigs(): SharedMap<LR2SkinConfig> {
+  return new SharedMap({
+    key: STORAGE_KEY,
+    storage: () => window.localStorage,
+    parse: parseStoredLR2SkinConfigs,
+    serialize: serializeStoredLR2SkinConfigs,
+  });
 }
 
 /** A theme's skins by screen. */
