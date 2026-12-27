@@ -1,5 +1,9 @@
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
-import { countJudgmentTotals } from '@be-music/player-scene-model';
+import {
+  countJudgedNotes,
+  countJudgmentTotals,
+  resolveDisplayedPoor,
+  type ScoreSummary,
+} from '@be-music/player-engine/ruleset';
 import { LR2_BARGRAPH, LR2_NUM, LR2_OP } from '../ids/index.ts';
 
 /** `count` over `of` as LR2 draws a percentage: truncated, with its two digits after the dot apart. */
@@ -26,13 +30,12 @@ export function lr2Ratio(value: number, max: number): number {
 
 /**
  * The notes judged so far: every PERFECT … POOR (an empty POOR judges no note, and neither does a mine). LR2's
- * `note_current`. `judgedPoor` is the POOR judgments alone, for a score whose `poor` counts the empty ones too.
+ * `note_current`.
  */
 export function notesJudged(
   score: Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
-  judgedPoor: number = score.poor,
 ): number {
-  return countJudgmentTotals({ ...score, judgedPoor }).judgedNotes;
+  return countJudgedNotes(score);
 }
 
 /**
@@ -120,20 +123,18 @@ export interface LR2PlayerStats {
 
 /** What {@link lr2PlayerStats} reads of a player beside the score. */
 export interface LR2PlayerStatsInput {
-  /**
-   * The POOR judgments alone (`PlayResult.judgedPoor`). LR2 counts the empty POORs into its POOR (OpenLR2
-   * `ApplyJudgeNote`), so the POOR shown is these and the empty ones; without it the score's `poor` is shown as it is.
-   */
-  readonly judgedPoor?: number;
   readonly displayedScore?: number;
   readonly combo: number;
   readonly maxCombo: number;
   readonly gauge: number;
 }
 
-/** A player's score, combo and gauge as LR2 keeps them. */
+/**
+ * A player's score, combo and gauge as LR2 keeps them, from the engine's counts. LR2 counts the empty POORs into its POOR
+ * (OpenLR2 `ApplyJudgeNote`), whatever ruleset judges.
+ */
 export function lr2PlayerStats(score: ScoreSummary, input: LR2PlayerStatsInput): LR2PlayerStats {
-  const { judgedNotes, comboBreaks } = countJudgmentTotals({ ...score, judgedPoor: input.judgedPoor });
+  const { judgedNotes, comboBreaks } = countJudgmentTotals(score);
   return {
     total: score.total,
     rateNotes: judgedNotes,
@@ -141,7 +142,7 @@ export function lr2PlayerStats(score: ScoreSummary, input: LR2PlayerStatsInput):
     great: score.great,
     good: score.good,
     bad: score.bad,
-    poor: input.judgedPoor === undefined ? score.poor : input.judgedPoor + score.emptyPoor,
+    poor: resolveDisplayedPoor(score, true),
     comboBreaks,
     exScore: score.exScore,
     score: score.score,

@@ -55,12 +55,12 @@ describe('resolveLR2PlayerNumber', () => {
       great: 30,
       good: 5,
       bad: 2,
-      poor: 4,
+      poor: 3,
       emptyPoor: 1,
       exScore: 150,
       score: 98_765,
     },
-    { ...PLAY, judgedPoor: 3 },
+    PLAY,
   );
   const second = lr2PlayerStats(
     { ...createEmptyScore(200), perfect: 40, great: 10, good: 1, bad: 6, poor: 8, exScore: 90, score: 40_010 },
@@ -269,8 +269,8 @@ describe('FAST and SLOW', () => {
 
 it('counts the notes never reached and the empty POORs among the misses', () => {
   const failed = lr2PlayerStats(
-    { ...createEmptyScore(100), perfect: 30, bad: 4, poor: 10, emptyPoor: 3, exScore: 60 },
-    { combo: 0, maxCombo: 0, gauge: 0, judgedPoor: 7 },
+    { ...createEmptyScore(100), perfect: 30, bad: 4, poor: 7, emptyPoor: 3, exScore: 60 },
+    { combo: 0, maxCombo: 0, gauge: 0 },
   );
   // 41 notes judged, 59 never reached, 4 BAD and 10 POOR.
   expect(lr2MissCount(failed)).toBe(73);

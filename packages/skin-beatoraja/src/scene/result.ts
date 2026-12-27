@@ -1,5 +1,5 @@
 import { recordPlayFromResult, type BestRecord } from '@be-music/player-engine/records';
-import type { ClearLamp } from '@be-music/player-engine/ruleset';
+import { resolveResultJudgments, type ClearLamp } from '@be-music/player-engine/ruleset';
 import type {
   ChartRanking,
   CourseView,
@@ -289,8 +289,7 @@ function scoreNumberInput(input: BeatorajaResultInput): BeatorajaScoreNumberInpu
       (result.judgeTimings !== undefined ? beatorajaEarlyLateFromTimings(result.judgeTimings) : undefined);
     numbers = {
       score: {
-        ...result.score,
-        ...(result.judgedPoor !== undefined ? { poor: result.judgedPoor } : {}),
+        ...resolveResultJudgments(result),
         ...(result.fast !== undefined ? { fast: result.fast } : {}),
         ...(result.slow !== undefined ? { slow: result.slow } : {}),
       },

@@ -84,7 +84,7 @@ test('paces the target and the judgment’s difference by the notes judged, what
       playOptions: { random1P: 'OFF', judgeTargetDiff: true } as never,
     });
     const hits = { total: 100, score: 0, exScore: 100, perfect: 50, great: 0, good: 0, bad: 0 };
-    const score = { ...hits, poor: emptyPoor + minePoor, judgedPoor: minePoor, emptyPoor, minePoor };
+    const score = { ...hits, poor: minePoor, shownPoor: emptyPoor + minePoor, emptyPoor, minePoor };
     Object.assign(ctx.play, {
       score,
       judgeSideState: { '1P': { judge: 'PERFECT', combo: 50, until: 1 } },
