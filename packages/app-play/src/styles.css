@@ -2568,6 +2568,7 @@ html.touch-first .search-input:focus {
   z-index: 9;
   display: none;
   gap: 8px;
+  align-items: center;
 }
 
 html.touch-first .shell.in-gameplay.touch-play .touch-controls {
