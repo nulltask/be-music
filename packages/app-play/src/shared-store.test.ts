@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vite-plus/test';
-import { SharedStore, type SharedStorage } from './shared-store.ts';
+import { describe, expect, test, vi } from 'vite-plus/test';
+import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from './shared-store.ts';
 
 /** A storage of one page or of several, which can be full or blocked. */
 function sharedStorage() {
@@ -23,7 +23,7 @@ function sharedStorage() {
 }
 
 /** One tab's list of words under `words`. */
-function openTab(use: () => SharedStorage | undefined) {
+function openTab(use: () => SharedStorage | undefined, exclusive?: ExclusiveRun) {
   let words: string[] = [];
   const store = new SharedStore({
     key: 'words',
@@ -32,6 +32,7 @@ function openTab(use: () => SharedStorage | undefined) {
       words = text === null ? [] : text.split(',');
     },
     write: () => words.join(','),
+    exclusive,
   });
   const add = (word: string) => store.change(() => words.push(word));
   return { store, add, words: () => words };
@@ -89,5 +90,89 @@ describe('SharedStore', () => {
     without.store.save();
     without.store.refresh();
     expect(without.words()).toEqual(['c']);
+  });
+});
+
+describe('SharedStore saves that take turns', () => {
+  /** Turns handed out by hand: each saved write waits until `next` lets it run. */
+  function turns() {
+    const queue: (() => void)[] = [];
+    const exclusive: ExclusiveRun = (_name, action) =>
+      new Promise<void>((resolve) => {
+        queue.push(() => {
+          action();
+          resolve();
+        });
+      });
+    return { exclusive, queue, next: () => queue.shift()!() };
+  }
+
+  test('one save writes every change made while it waits, on top of what the tab before it wrote', () => {
+    const { values, use } = sharedStorage();
+    const { exclusive, queue, next } = turns();
+    const [first, second] = [openTab(use, exclusive), openTab(use, exclusive)];
+    first.add('a');
+    first.store.save();
+    second.add('b');
+    second.store.save();
+    second.add('c');
+    second.store.save();
+    expect(queue).toHaveLength(2);
+    expect(values.has('words')).toBe(false);
+    expect(second.words()).toEqual(['b', 'c']);
+    next();
+    next();
+    expect(values.get('words')).toBe('a,b,c');
+    // The next save asks for a turn again.
+    first.add('d');
+    first.store.save();
+    next();
+    expect(values.get('words')).toBe('a,b,c,d');
+  });
+
+  test('a page put away before its turn writes at once, and its turn repeats nothing', () => {
+    const { values, use } = sharedStorage();
+    const { exclusive, next } = turns();
+    const [first, second] = [openTab(use, exclusive), openTab(use)];
+    first.add('a');
+    first.store.save();
+    second.add('b');
+    second.store.save();
+    first.store.flush();
+    expect(values.get('words')).toBe('b,a');
+    second.add('c');
+    second.store.save();
+    next();
+    first.store.flush();
+    expect(values.get('words')).toBe('b,a,c');
+  });
+
+  test('a refused turn does not keep the value from being written', async () => {
+    const { values, use } = sharedStorage();
+    const tab = openTab(use, () => Promise.reject(new Error('refused')));
+    tab.add('a');
+    tab.store.save();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(values.get('words')).toBe('a');
+  });
+
+  test('the page lock keeps two saves apart, long enough for the first to be seen by the other tab', async () => {
+    const written: [string, number][] = [];
+    const write = (tab: string) => () => void written.push([tab, performance.now()]);
+    await Promise.all([withPageLock('words', write('a')), withPageLock('words', write('b'))]);
+    expect(written.map(([tab]) => tab)).toEqual(['a', 'b']);
+    expect(written[1]![1] - written[0]![1]).toBeGreaterThan(90);
+  });
+
+  test('without Web Locks a save runs at once', () => {
+    vi.stubGlobal('navigator', {});
+    try {
+      let ran = false;
+      expect(withPageLock('words', () => void (ran = true))).toBeUndefined();
+      expect(ran).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

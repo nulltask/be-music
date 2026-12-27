@@ -207,7 +207,7 @@ player は、譜面ごと・コースごとのベスト記録を判定のルー�
 
 記録を保つ規則は `@be-music/player-engine/records`（`mergeBestRecord`、`mergeCourseStageRecord`、`recordPlayFromResult` など、`playKeepsRecord`、`courseRunKeepsRecord`）、ランプは `@be-music/player-engine/ruleset` にあります。player はキーを付けて保存するだけです（`chart-best-records.ts`）。
 
-player は、記録に残るプレイの累計も保存します。プレイ回数、クリア回数、失敗回数、判定数、プレイをまたいで続くコンボ、遊んだ時間です（`be-music.player-totals`。`@be-music/player-engine/records` の `PlayerTotals`）。コースは 1 回のプレイと数え、判定数と時間はステージの合計です。累計は LR2 と beatoraja のスキンが表示します。記録、累計、[段位](./course.ja.md)はこのブラウザーの中だけにあります。開いているすべてのタブが同じ記録に書き足し、**Reset settings and reload** でも消えません。
+player は、記録に残るプレイの累計も保存します。プレイ回数、クリア回数、失敗回数、判定数、プレイをまたいで続くコンボ、遊んだ時間です（`be-music.player-totals`。`@be-music/player-engine/records` の `PlayerTotals`）。コースは 1 回のプレイと数え、判定数と時間はステージの合計です。累計は LR2 と beatoraja のスキンが表示します。記録、累計、[段位](./course.ja.md)はこのブラウザーの中だけにあります。開いているすべてのタブが同じ記録に書き足し（同時に保存するときは順番に書きます）、**Reset settings and reload** でも消えません。
 
 ### 選曲画面の位置
 

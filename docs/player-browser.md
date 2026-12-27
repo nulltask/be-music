@@ -209,7 +209,7 @@ The player keeps the player's best record on each chart and each course, one per
 
 The rules the records are kept by are `@be-music/player-engine/records` (`mergeBestRecord`, `mergeCourseStageRecord`, `recordPlayFromResult` and the rest, `playKeepsRecord`, `courseRunKeepsRecord`) and the lamps are `@be-music/player-engine/ruleset`'s; the player only keys and stores them (`chart-best-records.ts`).
 
-Beside the records, the player adds up every play that keeps one: the plays, clears and fails, the judgments, the combo carried from play to play and the time played (`be-music.player-totals`, `PlayerTotals` in `@be-music/player-engine/records`). A course counts as one play, with its stages' judgments and time. LR2 and beatoraja skins show the totals. The records, the totals and the [dan ranks](./course.md) stay in this browser: every open tab of the player adds to the same ones, and **Reset settings and reload** keeps them.
+Beside the records, the player adds up every play that keeps one: the plays, clears and fails, the judgments, the combo carried from play to play and the time played (`be-music.player-totals`, `PlayerTotals` in `@be-music/player-engine/records`). A course counts as one play, with its stages' judgments and time. LR2 and beatoraja skins show the totals. The records, the totals and the [dan ranks](./course.md) stay in this browser: every open tab of the player adds to the same ones, taking turns when two save at once, and **Reset settings and reload** keeps them.
 
 ### Select screen position
 
