@@ -7,6 +7,7 @@ import {
   type AssetFileEntry,
   type ReadFilesIntoEntryMapOptions,
 } from '@be-music/shared-utils/core';
+import { DxaArchivedFile } from './dxa.ts';
 
 export interface LR2SkinInputFile {
   readonly name: string;
@@ -34,8 +35,12 @@ export async function loadAssetBytes(entry: LR2SkinFileEntry | undefined): Promi
   return loadFileEntryBytes(entry);
 }
 
-export function asLoadedBytes(entry: LR2SkinFileEntry | undefined): Uint8Array | undefined {
-  return asLoadedFileEntryBytes(entry);
+/**
+ * The bytes of an entry of a skin's file map: those read with the theme, or a file of a DXA archive, unpacked here. It is
+ * `undefined` for a file still to be read from the drop (a theme's audio) and for a damaged one in an archive.
+ */
+export function readLR2FileBytes(entry: LR2SkinFileEntry | undefined): Uint8Array | undefined {
+  return entry instanceof DxaArchivedFile ? entry.read() : asLoadedFileEntryBytes(entry);
 }
 
 export async function readFilesIntoBytesMap(

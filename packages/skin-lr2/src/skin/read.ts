@@ -1,5 +1,5 @@
 import { dirname } from '@be-music/shared-utils/core';
-import { asLoadedBytes } from '../file-lookup.ts';
+import { readLR2FileBytes } from '../file-lookup.ts';
 import type { LR2SkinFileEntry } from '../file-lookup.ts';
 import { listLR2PatternFiles, listLR2PatternFolder, normalizeLR2Path, resolveLR2IncludePath } from '../assets.ts';
 import { decodeText, parseRows } from '../csv.ts';
@@ -120,9 +120,8 @@ export function readLR2Path(
   if (including.has(path)) {
     return;
   }
-  // `.lr2skin` / `.csv` files are CSV text, never audio, so the map entry is always a `Uint8Array` here.
-  // `asLoadedBytes` narrows the union type without any runtime cost.
-  const bytes = asLoadedBytes(sourceFiles.get(path));
+  // `.lr2skin` / `.csv` files are CSV text, never audio, so their bytes are always at hand here.
+  const bytes = readLR2FileBytes(sourceFiles.get(path));
   if (!bytes) {
     return;
   }

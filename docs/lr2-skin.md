@@ -301,7 +301,7 @@ Implemented element families include:
 The resolver normalizes LR2-style path separators and performs case-insensitive lookup because real LR2 themes often mix path casing.
 
 The resolver also supports wildcard asset references used by LR2 themes ([which file a `#CUSTOMFILE` takes](#reading-a-skin)).
-When an asset lives inside a DXA archive, the DXA reader exposes the archive entries to the same lookup path.
+When an asset lives inside a DXA archive, the DXA reader exposes the archive entries to the same lookup path. A theme load only lists them: an entry is unpacked when a scene reads it (`readLR2FileBytes`), as a theme can pack several times what a play uses (LITONE4: 380 MB of archives, 1.6 GB unpacked).
 TGA images are decoded by `tga.ts` and DDS images by `dds.ts` (the browser player registers it as the `.dds` decoder, since browsers cannot decode DDS), and bitmap fonts are prepared from `#LR2FONT` declarations by `font.ts`.
 
 ## Browser player usage
