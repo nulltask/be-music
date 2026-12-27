@@ -2582,6 +2582,12 @@ html.touch-first .shell.in-gameplay.touch-play .touch-controls {
   display: inline-flex;
 }
 
+/* Solid: a phone's upright stage has its header under the controls, and the text there must not show through. */
+.touch-control--text,
+.touch-control--text:hover {
+  background-color: var(--background);
+}
+
 /* Phones held upright: ask for landscape, unless the screen is drawn on the skin's portrait stage. */
 .rotate-hint {
   display: none;
