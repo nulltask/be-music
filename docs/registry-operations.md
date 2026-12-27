@@ -13,8 +13,8 @@ Do this once per environment, preview first.
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
-4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
-5. Deploy the Dashboard and the Scoreboard after the Registry. The Dashboard registers the `registry` OIDC client and binds nothing to the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
+4. Deploy the Dashboard first: the Registry binds its Accounts, and the Dashboard registers the `registry` OIDC client. Then deploy the Registry: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
+5. Deploy the Scoreboard after the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
 6. Run the smoke checks (§2.3).
 7. From then on the Deploy workflow (`.github/workflows/deploy.yml`) migrates and deploys the Registry on every push to `devel` and `main`, between the Dashboard and the Scoreboard. Give it the secrets `REGISTRY_D1_PREVIEW_ID` and `REGISTRY_D1_PRODUCTION_ID`, the variable `USER_CONTENT_DOMAIN` if published files have a host of their own, and an API token that can also edit Workers R2 Storage and Workers Containers. Workflows have no permission of their own: the token deploys them with the permission to edit Workers scripts. Finish steps 1 to 6 for an environment before the first push that reaches it: the workflow fails without the database, and the Scoreboard's deploy needs the Registry's Worker.
 
@@ -44,7 +44,7 @@ flowchart LR
 
 ### 2.3 Smoke checks
 
-Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` its `USER_CONTENT_ORIGIN`):
+Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` its `USER_CONTENT_ORIGIN`). On preview, Cloudflare Access lets only `/v0/*`, `/preview/*`, `/bemuse/*` and `/tables/*` of the Registry through ([services.md](./services.md) §2.1), so check `/` in a browser signed in to Access:
 
 | Check                                                  | Expect                                                                 |
 | ------------------------------------------------------ | ---------------------------------------------------------------------- |
