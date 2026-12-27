@@ -440,7 +440,7 @@ parser は意図的に permissive です。
 
 - 未知の skin type は `'other'` として surface し error にしません。
 - JSON の trailing comma (`,]`/`,}`) は parse 前に strip します。
-- 整数 key と string key が混在する Lua table は record (string-keyed object) として返します。array vs record の判定は「全 key が 1..N の integer かつ `#t == N`」という厳密 rule で行います。
+- 整数 key と string key が混在する Lua table は record (string-keyed object) として返します。array vs record の判定は「全 key が 1..N の integer かつ `#t == N`」という厳密 rule で行います。beatoraja がリストとして読む項目では、`loadBeatorajaSkin()` がその record の値をリストに直します。
 - `value` / `values` を持たない条件 group (`if` だけ) は silent に drop します (default theme でも no-op です)。
 
 package は beatoraja 本家の `SkinObject` registry を実行しません。
