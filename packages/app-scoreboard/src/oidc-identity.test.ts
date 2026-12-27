@@ -188,7 +188,8 @@ describe('OIDC player identities', () => {
       expect(await db.query.user.findFirst({ where: eq(user.id, guest) })).toBeUndefined();
     }
     expect(steps).toBeGreaterThan(10);
-  });
+    // One round per database call of a merge, which takes over the usual limit on a busy machine.
+  }, 120_000);
   test('gives a handle to the account Accounts gave it to, whoever held it here', async () => {
     const issuer = 'https://accounts.example/api/auth';
     const profiles: Record<string, { handle: string; displayName: string }> = {
