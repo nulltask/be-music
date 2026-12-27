@@ -62,16 +62,9 @@ async function decode(scope: WorkerScope, message: BGADecodeStartMessage): Promi
       default: CreateFFmpegCore;
     };
     const core = await createFFmpegCore({
-      // Instantiate the module the main thread compiled instead of fetching and compiling 30 MB per worker.
-      instantiateWasm(
-        imports: WebAssembly.Imports,
-        receive: (instance: WebAssembly.Instance, module: WebAssembly.Module) => void,
-      ) {
-        void WebAssembly.instantiate(message.wasmModule, imports).then((instance) =>
-          receive(instance, message.wasmModule),
-        );
-        return {};
-      },
+      // How the core takes the URL of its wasm: in the hash of its script's URL. It ignores `instantiateWasm`, so a
+      // module compiled on the main thread cannot be handed to it.
+      mainScriptUrlOrBlob: `${message.coreURL}#${btoa(JSON.stringify({ wasmURL: message.wasmURL }))}`,
     });
     const log: string[] = [];
     core.setLogger(({ type, message: line }) => {

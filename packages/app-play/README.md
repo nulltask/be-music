@@ -80,7 +80,7 @@ Browser controls follow the selected skin family and key configuration; see [Bro
 
 ## Deployment
 
-The Player Worker [`@be-music/worker-play`](../worker-play/README.md) serves this player's build. When the pinned `@ffmpeg/core` changes, upload the core to R2:
+The Player Worker [`@be-music/worker-play`](../worker-play/README.md) serves this player's build. The deploy workflow uploads the ffmpeg.wasm core to R2 when the bucket lacks the installed `@ffmpeg/core` version (`cf:r2:sync`); to do it by hand:
 
 ```bash
 pnpm --filter @be-music/app-play run cf:r2:push
