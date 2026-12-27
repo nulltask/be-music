@@ -16,7 +16,8 @@ export interface ChartOptionState extends ChartVisualOptionFields {
 /**
  * The effective-program profile this build compiles. Version 1 holds HI-SPEED only; version 2 adds HIDDEN, CHANGE-HS
  * and the CRAZY size / X-wave subfamilies (#843); version 3 adds HIDDEN_M-SUDDEN and the other visual CRAZY options
- * (STAR, SPIN, CLONE, LINEMOVE, the Y / XY / 3D waves, HIDJUDGE, DARK, REVERSE; #931). A replay keeps the version it
+ * (STAR, SPIN, CLONE, LINEMOVE, the Y / XY / 3D waves, HIDJUDGE, DARK, REVERSE; #931); version 4 adds charatbeatHDX's BGA
+ * placement, and only a chart that sets it is version 4. A replay keeps the version it
  * was recorded with, so an older recording never activates a family implemented after it.
  */
 export const CHART_OPTION_PROGRAM_VERSION = 4;

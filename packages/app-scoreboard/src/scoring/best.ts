@@ -1,6 +1,6 @@
 import { compareClearLampRanks } from '@be-music/player-engine/ruleset';
 
-/** One player's personal bests on one chart, ruleset and assist class (a `best_scores` row). */
+/** One player's personal bests on one chart, ruleset and assist class (a `best_score` row). */
 export interface BestScores {
   bestEx: number;
   bestExScoreId: string;

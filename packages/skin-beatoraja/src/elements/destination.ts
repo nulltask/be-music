@@ -86,13 +86,13 @@ export interface BeatorajaDestinationGroup {
    */
   offset: number;
   /**
-   * Op-codes that gate visibility (group level, AND-merged with each parent `if`). Negative codes mean negation. They
-   * count only without a {@link draw}.
+   * Op-codes that gate visibility (group level, AND-merged with each parent `if`). Negative codes mean negation. With a
+   * {@link draw} both have to hold.
    */
   op: ReadonlyArray<number>;
   /** The Lua functions among `op`, conditions like the codes (beatoraja 0.9's `DestinationOption`). */
   opFunctions?: ReadonlyArray<BeatorajaLuaFunctionValue>;
-  /** The `draw` BooleanProperty, which takes the place of `op` where a skin has both (`JsonSkinObjectLoader`). */
+  /** The `draw` BooleanProperty, a condition beside `op`. */
   draw?: BeatorajaBooleanPropertyRef;
   /**
    * Blend mode. 0 = normal alpha, 1 = additive, 2 = multiply, etc. Beatoraja uses LR2-compatible numbering.
