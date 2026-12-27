@@ -94,8 +94,8 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
   /**
    * Per-mine gauge damage in 0..100, sourced from a bmson `mine_channels[].notes[].damage` entry (beatoraja
    * extension). Only set on mine events emitted from `mine_channels`; absent on every other event. A bmson mine without
-   * it deals the default 4: its object value is the parser-assigned WAV slot, so the BMS-side rule (the object value
-   * read in base 36 is the damage) does not apply to it.
+   * it deals no damage, as in beatoraja: its object value is the parser-assigned WAV slot, so the BMS-side rule (the
+   * object value read in base 36 is the damage) does not apply to it.
    */
   damage?: number;
   /**
@@ -348,8 +348,8 @@ export type BMSControlFlowCommand =
 
 /**
  * KaleidBeat's `#CONDITIONAL` block: `#CONDITIONAL <measure>`, then `#WHEN <condition>` / `#ELSEWHEN <condition>`
- * branches and a `#DEFAULT` branch, closed by `#ENDCONDITIONAL`. KaleidBeat picks the branch during play from live
- * values; Be-Music keeps the block as control flow and always takes `#DEFAULT`.
+ * branches and a `#DEFAULT` branch, closed by `#ENDCONDITIONAL`. The branch is picked during play from live values. A
+ * chart is resolved with every branch kept for that, or with the `#DEFAULT` branches alone.
  */
 export type BMSConditionalCommand = 'CONDITIONAL' | 'WHEN' | 'ELSEWHEN' | 'DEFAULT' | 'ENDCONDITIONAL';
 

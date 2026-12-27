@@ -1,6 +1,6 @@
 /**
- * How a `<be-music-local-time>` reads its time: `minute`, `day` and `relative` in the ISO-like style of tables
- * (`2026-10-13 15:20`), `date` and `datetime` in the page language's medium style (`13 Oct 2026, 15:20`). `recent`
+ * How a `<be-music-local-time>` reads its time: `minute` and `day` in the ISO-like style of tables (`2026-10-13 15:20`),
+ * `relative` as how long ago it was (`3 days ago`) for 30 days and as that style's day after them, `date` and `datetime` in the page language's medium style (`13 Oct 2026, 15:20`). `recent`
  * reads a time within a week as relative (`3 days ago`) and an older one as a medium-style date, as lists show it.
  */
 export type LocalTimePrecision = 'minute' | 'day' | 'relative' | 'recent' | 'date' | 'datetime';
