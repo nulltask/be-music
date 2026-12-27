@@ -91,6 +91,12 @@ describe('course text', () => {
     ]);
     expect(parseCourseXML('no element')).toBeUndefined();
   });
+
+  test('parseCourseXML leaves a character reference that names no character as written', () => {
+    expect(parseCourseXML('<a>&#x110000; &#1114112; &nbsp; &constructor; &#x10ffff;</a>')?.text).toBe(
+      '&#x110000; &#1114112; &nbsp; &constructor; \u{10ffff}',
+    );
+  });
 });
 
 describe('parseLR2CourseFile', () => {
@@ -126,6 +132,17 @@ describe('parseLR2CourseFile', () => {
       source: { format: 'lr2crs', type: 2, header: header(2), hash: `${header(2)}${MD5_A}${MD5_B}` },
     });
     expect(courses[1]).toMatchObject({ name: 'EXPERT', kind: 'expert', constraints: [], keyMode: 14 });
+  });
+
+  test('reads the courses after one that is not closed', () => {
+    const course = (title: string, end = '</course>'): string =>
+      `<course><title>${title}</title><type>0</type><hash>${header(0)}${MD5_A}</hash>${end}`;
+    const names = (xml: string) => parseLR2CourseFile(`<courselist>${xml}</courselist>`).map((read) => read.name);
+    expect(names(`${course('A')}${course('B', '')}${course('C')}${course('D')}`)).toEqual(['A', 'B', 'C', 'D']);
+    expect(names(`${course('A', '')}${course('B', '')}`)).toEqual(['A', 'B']);
+    // A field left open takes its own course with it, not the next one.
+    expect(names(`${course('A').replace('</title>', '')}${course('B')}`)).toEqual(['B']);
+    expect(names(`${course('A', '').replace('</title>', '')}${course('B')}`)).toEqual(['B']);
   });
 
   test('falls back to the header for the type, keeps the five stages LR2 plays and skips broken courses', () => {

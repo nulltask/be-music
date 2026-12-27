@@ -51,6 +51,15 @@ describe('resolveTableHeaderURL', () => {
     );
   });
 
+  test('reads a page whose tags hold a character reference past the last character', () => {
+    expect(
+      resolveTableHeaderURL(
+        page,
+        '<meta name="description" content="&#x110000;"><meta name="bmstable" content="h.json">',
+      ),
+    ).toBe('https://example.com/sl/h.json');
+  });
+
   test('skips other meta tags and returns undefined without a bmstable meta', () => {
     expect(
       resolveTableHeaderURL(
