@@ -207,7 +207,7 @@ erDiagram
 
 Publisherはアーティストとチームの排他的な共通ID。アーティスト IDとAccountの `sub` の値が同じである必要はない。表示名・スラッグ変更でIDや購読を変更しない。譜面の `#ARTIST` / `#SUBARTIST` / credits はクレジットであり所有権やアーティストページへの自動紐付けに使わない。チーム名義で公開した曲はチームのカタログに入り、メンバー全員のアーティストカタログへは自動転載しない。本人名義での公開も許諾の範囲内で選択できる。
 
-最初に楽曲を登録したクリエイターが、その楽曲ページで差分譜面の受付方法を選ぶ。初期値は `approval`（承認後に公開）で、`closed`（受け付けない）と `open`（自動で公開）も選べる。承認が必要な場合、クリエイターは楽曲ページから準備済みの譜面を試し、登録内容を承認するか見送る。承認は確認した世代に適用する。
+最初に楽曲を登録したクリエイターが、その楽曲ページで差分譜面の受付方法を選ぶ。初期値は `approval`（承認後に公開）で、`closed`（受け付けない）と `open`（自動で公開）も選べる。承認が必要な場合、クリエイターは楽曲ページから準備済みの譜面を試し、登録内容を承認するか見送る。承認は確認した世代に適用する。公開した差分は関連付けられたままになる。Registry には関連付けを外す機能がなく、必要な場合はモデレーターがそのリリースを停止する（§10.1）。
 
 差分譜面の登録は楽曲ページから始める。差分譜面は同じ楽曲の別 Distribution として公開し、本体の配信素材は本体の URL から取得する。差分のダウンロードに含めるのは差分の登録者がアップロードしたファイルだけとし、Bemuse Server への配信は行わない。本体の配信が停止されると、差分のマニフェストと素材も取得できなくなる。
 
@@ -1333,7 +1333,7 @@ flowchart TD
 ## 10. セキュリティ・権利・モデレーション
 
 - ロールは §3.4 のアーティスト所有者、チーム owner/admin/editor、サービスのモデレーター（`MODERATOR_SUBS`）に従う。公開・停止・編集権限は既存認可と統合し、IDORを防止。管理者の特権操作には監査を残す。
-- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。アーカイブはブラウザが展開し、Registryはアップロードされたすべてのファイルとパスを検査する。素材のデコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。ビルド構成（`./configure` の引数）とバージョンは ADR とイメージのラベルに記録する。
+- ZIP Slip、symlink/hardlink、ZIP bomb、重複パス、巨大メタデータ、整数overflow、破損ファイルを拒否。アーカイブはブラウザが展開し、Registryはアップロードされたすべてのファイルとパスを検査する。素材のデコードは隔離Container、非root、timeout、CPU/メモリ/ディスク制限付き。FFmpegはshell文字列連結ではなく引数配列で起動、ネットワークプロトコル・外部プレイリストを制限する。FFmpeg は GPL のコンポーネント（libx264 等）を含めてビルドしてよい。nonfree（再配布できないもの。`--enable-nonfree` が必要な libfdk-aac 等）は含めない。FFmpeg はサーバで実行するだけでバイナリを配布しないが、Container image を公開レジストリで配布する場合は GPL に従い対応するソースを入手できるようにする。リポジトリの Dockerfile はビルド手順であり、GPL のバイナリを含めない。Dockerfile は使うビルド済みバイナリ（リリース名、バージョン、種類）を指定し、アーカイブを固定した SHA-256 と照合する。変換ごとに、使ったビルドを manifest の `toolchain` に記録する。これでビルドを特定できるため、`./configure` の引数は別に記録しない。引数は `ffmpeg -version` で確認できる。
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。
   - **実行させない:** HTML・SVG・XML 等のスクリプトを実行しうる形式は配信しない。全応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付ける。原本 ZIP 等のダウンロードは `Content-Disposition: attachment` で返す。
