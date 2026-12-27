@@ -34,27 +34,27 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）では `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` も変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
+- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
 
 ### 2.2 本番デプロイの前に
 
 - 同じコミットのプレビューデプロイがスモークチェックを通っている。
-- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。デプロイで Workflow は止まりませんが、Worker のバックグラウンドで動くジョブはそのリクエストとともに終わります。
+- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。デプロイで実行中のジョブが止まることがあり、そのジョブは後で最初からやり直されます（§6.1）。
 
 ### 2.3 スモークチェック
 
 デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。プレビューの Registry で Cloudflare Access を通さずに開けるのは `/v0/*`、`/preview/*`、`/bemuse/*`、`/tables/*` だけなので（[services.ja.md](./services.ja.md) §2.1）、`/` は Access にサインインしたブラウザーで確認します。
 
-| 確認                                                   | 期待する結果                                                             |
-| ------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                    |
-| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                              |
-| `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                  |
-| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし |
-| `$REGISTRY` にサインインし、ドラフトのページを開く     | アーティストとドラフトの一覧                                             |
-| モデレーターで管理ページを開く                         | 報告の一覧と「受け付け中」                                               |
-| フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                     |
+| 確認                                                   | 期待する結果                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                          |
+| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                                    |
+| `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                        |
+| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし       |
+| `$REGISTRY` にサインインし、ドラフトのページを開く     | アーティストとドラフトの一覧                                                   |
+| モデレーターで管理ページを開く                         | 報告の一覧と、「受け付け」の「新しいアップロードとジョブを受け付けています。」 |
+| フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                           |
 
 ## 3. ロールバック
 

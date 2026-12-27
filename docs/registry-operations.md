@@ -34,13 +34,13 @@ flowchart LR
 ```
 
 - **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
-- **A Container image change** (`container/Dockerfile`) changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
+- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
 - **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
 
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy does not stop a Workflow, but a job run in the Worker's background ends with its request.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy can stop a running job, which then runs again from the start (§6.1).
 
 ### 2.3 Smoke checks
 
@@ -53,7 +53,7 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
 | Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
-| Admin page as a moderator                              | the reports and "Intake: accepting"                                    |
+| Admin page as a moderator                              | the reports, and "Accepting new uploads and jobs." under "Intake"      |
 | A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
 
 ## 3. Rolling back

@@ -2,7 +2,7 @@
 
 [日本語](play-registry-acceptance.ja.md)
 
-This review covers the 42 criteria in v1.0-draft.1. T means automated tests cover the stated behavior. P marks remaining implementation or test work. D records an agreed change. T does not certify production or hardware behavior. The references name relevant source or test files. See the [Play guide](../packages/app-play/README.md) for measurement conditions.
+This review covers the 42 criteria of a separate specification, v1.0-draft.1, which is not in this repository. Its AC and section numbers are not those of the [Registry specification](registry-spec.md). T means automated tests cover the stated behavior. P marks remaining implementation or test work. D records an agreed change. T does not certify production or hardware behavior. The references name relevant source or test files. See the [Play guide](../packages/app-play/README.md) for measurement conditions.
 
 | ID    | Priority | Status | References                                                | Behavior and gaps                                                                                                                                                     |
 | ----- | -------- | ------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
