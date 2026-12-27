@@ -10,7 +10,7 @@ A key mode change touches the skin a host draws, the records (kept by chart), co
 
 ## Decision
 
-**Compilation.** `compileChartPlayOptions` adds `notes: 'DOUBLE' | 'COPY' | 'DBLCOPY'` from the exact-case modern IDs; `NOTES_OFF` clears it and `CRAZY_OFF` leaves it. Legacy aliases stay diagnosed, as for the other families. The recorded program keeps `version: 1`: no earlier recorder wrote `notes`, and an earlier strict parser rejects it, so no replay is reinterpreted.
+**Compilation.** `compileChartPlayOptions` adds `notes: 'DOUBLE' | 'COPY' | 'DBLCOPY'` from the exact-case modern IDs; `NOTES_OFF` clears it and `CRAZY_OFF` leaves it. Legacy aliases stayed diagnosed, as for the other families, until [ADR 0036](./0036-chart-authored-skin-level-options.md) mapped them. The recorded program keeps `version: 1`: no earlier recorder wrote `notes`, and an earlier strict parser rejects it, so no replay is reinterpreted.
 
 **Readings** (Be-Music's own; no native parity is claimed):
 
@@ -55,7 +55,7 @@ The readings above were Be-Music's own. nanasigroove 1.552 converts the chart as
 Each lane then keeps one object at each instant, preferring in turn the lane's own long note, its own key note, a long note from the same side, a key note from the same side, and otherwise whichever arrived first (the lane's own objects first, then the copies in the order they were made). Be-Music keeps two narrow rules of its own, because a Be-Music lane plays one object at a time:
 
 - The chart's own visible objects always stay. An instant the chart already doubles is the chart's, not DOUBLE's.
-- A long-note copy stays only when both its ends stay. A copy is dropped where it would overlap a long note already on its lane.
+- A long-note copy stays only when both its ends stay. A copy is dropped where it would overlap a long note already on its lane, and a long-note copy also where it would cover a key note there.
 
 nanasigroove defines no DOUBLE for 24 / 48 KEY, so it does nothing there and is diagnosed `unsupported-option`.
 

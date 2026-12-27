@@ -149,8 +149,8 @@ Items that are only stored in the IR by the parser and not referenced by the pla
 ### Partially supported and unsupported commands
 
 - **`#OPTION`, `#CHANGEOPTIONxx`** Partial. Every declaration is kept in order. The initial `charatbeatHDX:LONGMODE` selects CN / HCN ([ADR 0027](./adr/0027-hdx-long-note-modes.md)) and HI-SPEED ([ADR 0026](./adr/0026-chart-authored-display-options.md)), HIDDEN, CHANGE-HS and CRAZY size / wave ([ADR 0032](./adr/0032-chart-authored-visual-families.md)), M-SUDDEN, the other visual CRAZY options and the legacy `HID-*` / `CRA-*` aliases ([ADR 0036](./adr/0036-chart-authored-skin-level-options.md)) execute, as do initial RANDOM and judgment CRAZY ([ADR 0033](./adr/0033-chart-authored-gameplay-options.md)) and NOTES DOUBLE / COPY / DBLCOPY, COPY playing a 5 / 7 KEY chart as 10 / 14 KEY outside a course ([ADR 0035](./adr/0035-chart-authored-notes-options.md)), and initial GAMELEVEL / EXTRA select the gauge ([ADR 0034](./adr/0034-chart-authored-gauge-options.md)); other option families produce diagnostics only ([support boundary](./research/chart-authored-options.md#support-boundary-decision)).
-- **`#BACKBMP`** The core/terminal runtime has no dedicated behavior for this command. Browser LR2 special graphics can use it.
-- **`#MAKER`** Metadata-only/unsupported.
+- **`#BACKBMP`** The core/terminal runtime has no dedicated behavior for this command. LR2 and beatoraja skins in the browser can draw it.
+- **`#MAKER`** Metadata only: shown as the sub-artist when the chart has no `#SUBARTIST`.
 - **`#VIDEOFILE`, `#MIDIFILE`** Not implemented, as in LR2 and beatoraja: kept, not played. Video BGA uses video files referenced with `#BMPxx`. Follow-ups: [#841](https://github.com/nulltask/be-music/issues/841), [#842](https://github.com/nulltask/be-music/issues/842). See [historical commands](./research/historical-bms-commands.md#midifile-and-videofile-836).
 - **`#VIDEOf/s`, `#VIDEODLY`** Kept in `metadata.extras`, not executed; they only modify `#VIDEOFILE` ([#842](https://github.com/nulltask/be-music/issues/842)).
 - **`#CHARFILE`** A beatoraja play skin with a `pmchara[]` character draws the chart's POMYU character (`.chp`) on its 2P side; other skins ignore it. No reference player reads the command, so this is Be-Music policy ([#848](https://github.com/nulltask/be-music/issues/848)). See [historical commands](./research/historical-bms-commands.md#follow-ups).
@@ -262,18 +262,18 @@ The player handles long notes by normalizing them to "1 note from the starting p
 bmson's `l`, FREE ZONE (`17` / `27`), BMS's `#LNOBJ`, and BMS legacy LN (`#mmm51-69`) all fold into this shape.
 
 The terminal object of `#LNOBJ` itself is not left in the performance note string.
-Therefore, both LNs derived from `#LNOBJ` and LNs derived from `#mmm51-69` are worth 1 note per book on the player.
+Therefore, both LNs derived from `#LNOBJ` and LNs derived from `#mmm51-69` are counted the same way on the player: an LN or HLN as one note, a CN or HCN as two, its head and its tail.
 
 ### Duplicate notes
 
 A lane holds at most one note per position, as in beatoraja, whose timeline keeps one note per lane.
 When several notes start on the same lane and position (two BMS object lines writing the same cell, a tap on the start of a `#mmm51-69` / `#LNOBJ` long note, or layered bmson notes with the same `x` and `y`), only one is judged:
 
-- A long note wins over a tap. beatoraja also replaces a tap with a `5x` / `6x` long note that starts on it.
-- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
-- For bmson, the first sound channel's note wins. This is the note beatoraja judges.
+- In BMS, a `5x` / `6x` long note wins over a tap, as in beatoraja, which replaces a tap with the long note that starts on it.
+- Otherwise, for BMS, the object from the later line of the file wins, as in beatoraja; LR2's choice is not known. The replacement comes before `#LNOBJ` objects are paired. A chart saved as JSON before line order was recorded keeps the earlier rule, the lowest object ID.
+- For bmson, the first sound channel's note wins, whatever its length. This is the note beatoraja judges.
 
-The other notes are not judged, drawn, or counted in `summary.total`. For BMS, their keysounds play at their own time as background audio in manual play (AUTO already sounds every play-lane object), unless they use the kept note's `#WAVxx`.
+The other notes are not judged, drawn, or counted in `summary.total`. For BMS, an object that a later line replaced is dropped with its keysound; the keysound of a tap under a long note plays at its own time as background audio, unless it uses the kept note's `#WAVxx`.
 For bmson, one judged note holds all constituent source events in `soundEvents`, including the representative `event`. Every slice sounds on that note's press, including early/late input, lane fallback and replay; a missed note sounds none. AUTO schedules all constituent slices at chart time. Only notes with the same length as the first sound channel's note layer onto it. A note of another length, including a tap stacked on a long note, is dropped with its sound, as beatoraja does ([BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306), which logs a warning); the chart still loads.
 The resolved chart returns the remaining source notes as `shadowedNotes` for inspection (`extractTimedNotes` too); a bmson host must not schedule them as BGM.
 Landmines and invisible notes are not collapsed.
@@ -290,9 +290,10 @@ When a mine detonates belongs to the judge ruleset (`mineTrigger` in [`definitio
 - `beatoraja` ruleset — beatoraja's model (`JudgeManager` L244): a mine explodes only when **the lane's key is down at the moment the mine crosses the judge line**. A press shortly before (released before the crossing) or after does nothing.
 - "Held" is read off each lane's recorded presses and releases, so live play, replays and the simulators agree however late the mine is settled; a lane held by two keys stays held while either is down. An input at the very instant of a crossing counts before the crossing: a key pressed at that µs is down, one released at that µs is up. For input that sends no releases the engine infers them before the judge sees the press, holding the lane for 120 ms after each press (380 ms after one that hits a long note's head) ([Input without key releases](./replay.md#input-without-key-releases)).
 - `dx` ruleset — That-Which-Must-Not-Be-Named has no mines, so there is no native rule to reproduce. Be-Music imports LR2's mine policy as a whole (the baseline in the [Reference Compatibility Rules](../AGENTS.md#reference-compatibility-rules)): the same ahead-only key-down reach, the same held crossing and the same POOR/BP accounting. Only the reach is read on the ruleset's own window: a key-down detonates a mine from the judge line up to, but excluding, the early GREAT boundary of `dx` (33.33 ms). This is a Be-Music extension, not evidence of AC behavior. It replaces the earlier provisional model (a press within the symmetric PGREAT window, gauge damage only); replays re-judge under the imported policy, and no result keeps the provisional one ([#1169](https://github.com/nulltask/be-music/issues/1169)).
-- Every explosion drains the gauge and plays `#WAV00`. LR2, and `dx` with it, also increments POOR/BP once, without a judgment cue, combo break, EX-SCORE change or extra ordinary-POOR gauge damage. `minePoor` records the hits already included in `poor`, so they never replace unjudged notes in course BP. beatoraja applies gauge damage only. Note judgment runs independently; a mine never consumes a nearby note press.
+- `plugout` ruleset — plugout has no mines either, so it imports the same policy, read on its own GREAT window.
+- Every explosion drains the gauge and plays `#WAV00`. LR2, and `dx` and `plugout` with it, also increments POOR/BP once, without a judgment cue, combo break, EX-SCORE change or extra ordinary-POOR gauge damage. `minePoor` records the hits already included in `poor`, so they never replace unjudged notes in course BP. beatoraja applies gauge damage only. Note judgment runs independently; a mine never consumes a nearby note press.
 - Damage interprets the mine object value (upper-case base36) **directly as a percentage** (LR2 / beatoraja behavior; this differs from the nanasi-lineage `value / 2` rule). A bmson mine with `mine_channels[].notes[].damage` uses that value instead; a bmson mine without `damage` deals zero damage (its object value is the WAV slot the parser assigned, not a damage encoding, so it is never read as damage).
-- Mine damage bypasses the HARD sub-30% softening and the `#TOTAL` damage multiplier (same as beatoraja's direct `gauge.addValue()`).
+- Mine damage bypasses the HARD damage softening below 32 % and the `#TOTAL` damage multiplier (same as beatoraja's direct `gauge.addValue()`).
 - `ZZ` (= 1295 %) instantly FAILs survival gauges (HARD / DEATH); GROOVE / EASY stop at the `2%` floor.
 - kitty keyboard protocol input uses the real press/release state; release-less input has its releases inferred first (`play-key-inference.ts`), so the judge always reads a press/release state.
 - KaleidBeat's `#OPTION STRICTMINE` replaces the key-down leg under every ruleset for that chart: the first mine or potion within a second ahead of a lane takes a press, unless an unjudged note of the lane is at or before it. It goes off when it is strictly inside the ruleset's early GREAT window; either way the press judges no note and charges no empty `POOR`. Whether a mine counts a POOR stays with the ruleset.
@@ -328,11 +329,12 @@ A FREE ZONE placed by KaleidBeat's `SF`–`SI` objects is different: it looks th
 The lane mode comes from one rule shared by every host: `resolveChartPlayVariant` in `@be-music/chart-model`, run over the
 branched score's events, `bms.player`, the bmson `mode_hint`, and the chart extension (`PlayerOptions.laneModeExtension`).
 A bmson `keyboard-24k` / `keyboard-24k-double` hint selects `24 KEY SP` / `48 KEY DP` outright, so a keyboard chart that
-only uses its first nine keys is not read as 7 / 9 KEY; every other hint leaves the decision to the lanes. A host that already
-knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
+only uses its first nine keys is not read as 7 / 9 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
+leaves the decision to the lanes. A key mode the chart itself declares (`bms.keyMode`, an LRX lane type) comes before the
+lanes too. A host that already knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
 the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects never change the lane mode, so they cannot
 switch the beatoraja ruleset between its 5 KEY and 7 KEY judge windows. The detection order is listed in
-[BMS spec — Player-Specific Behavior](./bms-spec.md#player-specific-behavior). Only `.pms` names a mode; every other
+[BMS spec — Player-Specific Behavior](./bms-spec.md#player-specific-behavior). Only `.pms` and `.n2s` name a mode; every other
 extension leaves the decision to the lanes in use, so a `.bme` chart without a 6 / 7 key column is `5 KEY SP` /
 `5 KEY DP`, as in beatoraja.
 The decision is drawn as a flowchart in [`@be-music/chart-model` — Automatic lane mode determination](../packages/chart-model/README.md#automatic-lane-mode-determination).
@@ -368,7 +370,7 @@ deliberate trade — 48 keys are an AUTO PLAY / rendering target, not a hand-pla
 
 The default keyboard layout for the That-Which-Must-Not-Be-Named series is 1P as `Z S X D C F V` and 2P as `B H N J M K ,`.
 For scratch, 1P is left `Shift`, 2P is right `Shift`.
-For reverse scratch, 1P uses left `Ctrl` and 2P uses right `Ctrl`. On macOS, use left/right `Option` instead of `Ctrl`.
+For reverse scratch, 1P uses left `Ctrl` or `Space` and 2P uses right `Ctrl`. The terminal player on macOS uses left/right `Option` instead of `Ctrl`.
 
 Distinguishing between left/right `Ctrl` and left/right `Option` is done using the kitty keyboard protocol.
 If you fall back to a terminal that does not support kitty, side-specific input of reverse scratch is not guaranteed.
@@ -381,7 +383,7 @@ A nanasi pedal chart (FOOTPEDAL) is drawn on the built-in skins as a 7 KEY side 
 
 ### Play-mode table
 
-Every play mode is declared once, in `PLAY_MODE_LAYOUTS` ([`chart/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts),
+Every play mode is declared once, in `PLAY_MODE_LAYOUTS` ([`chart-model/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts),
 exported by `@be-music/chart-model`). For each layout it lists the lanes left to right, each with its kind (key, scratch, wheel
 up / down), side, slot (key number, `0` for the scratch, `25` / `26` for the wheel), colour class, and the BMS channels of
 every object family on it (visible `1x` / `2x`, invisible `3x` / `4x`, `#LNTYPE` `5x` / `6x`, mine `Dx` / `Ex`, the
@@ -402,27 +404,25 @@ player's lane layout and lane options, the CLI's lane colours, and the skin SDK'
 
 ### Available lane options
 
-New plays offer OFF, MIRROR, RANDOM and S-RANDOM. SCATTER is disabled until its previous-row/LN placement constraints and assist/record policy are implemented together. A direct new SCATTER request fails before chart preparation or replay recording; it never silently draws RANDOM. Legacy replay files may still contain the SCATTER name and their resolved channels continue to replay unchanged.
+Every lane option is offered under every judge ruleset and runs its own source's algorithm. `S-RANDOM` and `CONVERGE` name a different algorithm in LR2 and in beatoraja, so each is offered once per source (`lr2:S-RANDOM`, `beatoraja:S-RANDOM`). [Play options](./play-options-modifiers.md) lists them. A replay records the resolved channels, so an older recording keeps its arrangement.
 
 ### S-RANDOM arrangement
 
-`randomizeSRandomNotes` (`@be-music/player-engine/lanes`) is a runtime-neutral pure helper: it takes resolved event times in milliseconds, a complete mode/side key domain, the selected judge ruleset and an injected random source, and returns channels in input order without mutating notes. The browser applies the channels to the same note objects the engine judges, preserving long-note endpoints. Scratch/wheel and other-side events stay fixed.
+`randomizeSRandomNotes` (`@be-music/player-engine/lanes`) is a runtime-neutral pure helper: it takes resolved event times in milliseconds, a complete mode/side key domain, the source whose rules apply and an injected random source, and returns channels in input order without mutating notes. The browser applies the channels to the same note objects the engine judges, preserving long-note endpoints. Scratch/wheel and other-side events stay fixed.
 
-| Rule                      | LR2 and provisional DX Mode                                          | beatoraja                                                                     |
-| ------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Active LN                 | Reserve its destination through the tail row                         | Preserve its source/destination map through the tail row                      |
-| Ordinary notes            | Choose unused, unheld destinations                                   | Prefer destinations more than 40 integer ms after their previous scoring note |
-| Insufficient jack spacing | No jack threshold                                                    | Use the oldest available destinations, choosing ties randomly                 |
-| Mines and hidden notes    | Mines choose free destinations; hidden notes follow their source map | Follow the timeline permutation without updating jack times                   |
+| Rule                      | LR2 and provisional DX Mode                                          | beatoraja                                                                                |
+| ------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Active LN                 | Reserve its destination through the tail row                         | Preserve its source/destination map through the tail row                                 |
+| Ordinary notes            | Choose unused, unheld destinations                                   | Prefer destinations more than 40 integer ms (0 on PMS) after their previous scoring note |
+| Insufficient jack spacing | No jack threshold                                                    | Use the oldest available destinations, choosing ties randomly                            |
+| Mines and hidden notes    | Mines choose free destinations; hidden notes follow their source map | Follow the timeline permutation without updating jack times                              |
 
-The selected judge ruleset controls these rules independently of the drawing family. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. A chart with `#CONDITIONAL` branches is arranged once, with the notes of every branch. When they do not all fit, LR2 S-RANDOM, SCATTER and CONVERGE draw again with notes that no play shows together sharing a lane, and fail when the notes of one play alone do not fit. LR2 has no `#CONDITIONAL`, so this rule is Be-Music's own. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
+The option's source (`lr2:S-RANDOM` or `beatoraja:S-RANDOM`) selects these rules under any judge ruleset; a bare `S-RANDOM` from an older setting or replay means the judge ruleset's own. Complete domains include both PMS encodings and 5/7/9/10/14/24/48-key modes. An impossible LR2 row with more events than free destinations fails explicitly instead of retrying indefinitely. A chart with `#CONDITIONAL` branches is arranged once, with the notes of every branch. When they do not all fit, LR2 S-RANDOM, SCATTER and CONVERGE draw again with notes that no play shows together sharing a lane, and fail when the notes of one play alone do not fit. LR2 has no `#CONDITIONAL`, so this rule is Be-Music's own. Record the resolved channels; replay playback applies those channels rather than drawing again, so older recordings retain their arrangement.
 
 ## Known unsupported
 
-- Independent 2P gauge variant in browser gameplay
-- Gauge timeline display
-- beatoraja's non-default note-selection algorithms (`duration` / `lowest` / `score`) are implemented but not
-  exposed as a live-play option (the `bms-replay` simulator can select them with `--algorithm=`)
+- beatoraja's `score` note-selection algorithm in live play: only `combo`, `duration` and `lowest` are offered, under
+  beatoraja rules (the `bms-replay` simulator can select it with `--algorithm=`)
 
 The Battle selector adds CHART HEADER (AUTO) and COUPLE. OFF remains the default because actual authors use PLAYER 2 for SP/DP/PMS. Header interpretation is opt-in, LR2-only, single-chart and beat-layout only; explicit choices and recorded replay modes take precedence. See [ADR 0028](./adr/0028-player-header-selection.md).
 

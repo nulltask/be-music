@@ -43,7 +43,7 @@ A KaleidBeat `.bmd` chart may define its sounds as synthesizer notes instead of 
 - **Rendering.** It runs on the main thread in slices of 12 ms while the loading screen shows. The renders of the chart played last are kept, so a retry does not render again.
 - **Tempo.** With **Keep pitch**, a sound with a gate or a curve is rendered at the play's tempo instead of being stretched. With **Pitch follows tempo (LR2)** it is rendered at the chart's BPM and played at the play's rate, as a sample is.
 - **Loudness normalization** measures them with the samples.
-- The select screen's preview of a chart without a preview file does not render them.
+- The select screen's preview of a chart without a preview file and the PRACTICE bar auditions render them too.
 
 ### Loudness normalization
 
@@ -104,13 +104,13 @@ Course runs bypass this filter because they rank on more than EX-SCORE and produ
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
-The deployed Worker forwards `/api/*` and `/scoreboard/*` to the Scoreboard Worker through a Service Binding. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
+The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
 To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
 
 ### BGA video transcode
 
-When the browser can't decode a BGA video, `loadVideoTextureFromBytes` transcodes it to H.264 and plays the result in the same `<video>` / Pixi `VideoSource` path as a native video. With the host's workers installed (`configureBGAVideoWorkers` from `./compute`, whose entries call `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()`) and Media Source Extensions in the browser, the transcode streams: the video plays fragmented MP4 through a `MediaSource` (`ManagedMediaSource` where there is one, as on iPhone) as the fragments come, so the BGA is ready as soon as its first frame is.
+When the browser can't decode a BGA video, `loadVideoTexture` transcodes it to H.264 and plays the result in the same `<video>` / Pixi `VideoSource` path as a native video. With the host's workers installed (`configureBGAVideoWorkers` from `./compute`, whose entries call `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()`) and Media Source Extensions in the browser, the transcode streams: the video plays fragmented MP4 through a `MediaSource` (`ManagedMediaSource` where there is one, as on iPhone) as the fragments come, so the BGA is ready as soon as its first frame is.
 
 ```mermaid
 flowchart LR

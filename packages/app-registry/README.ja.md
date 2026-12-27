@@ -2,7 +2,7 @@
 
 # @be-music/app-registry
 
-Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。データは D1 に保存し、今後 R2 も使います。[実装仕様](../../docs/registry-spec.ja.md) · [運用手順](../../docs/registry-operations.ja.md)
+Be-Music Registry の Worker を Cloudflare Workers 上で動かす Hono アプリです。レコードは D1、ファイルは R2 に保存します。[実装仕様](../../docs/registry-spec.ja.md) · [運用手順](../../docs/registry-operations.ja.md)
 
 ## 実装済みのもの
 
@@ -40,18 +40,18 @@ scan です（仕様の §5.2）。
 準備とテストプレイ（仕様の §3.3、§4、§5）:
 
 - `POST /v0/drafts/:id/prepare`（`If-Match` と `Idempotency-Key` が必要）は、SCANNED または READY の draft の準備をキューに入れます。権利設定で有効にした用途はすべて宣言済みで、ブラウザでのプレイが有効になっている必要があります。scan と同じく、レスポンスの直後に実行し、Cron の巡回でも拾います。`JOB_WORKFLOW` バインディングがあれば、どちらもリクエストの Worker では実行せず、Workflow のインスタンス（`src/jobs/workflow.ts`）を開始します。そのため、数分かかるジョブも実行できます。試行回数と lease は引き続き D1 で管理し、処理が進むたびに lease を延長します。
-- 準備では、すべてのファイルを SHA-256 をキーに artifacts バケット（`blobs/<sha256>`）へコピーします。R2 が書き込み時にハッシュを検証します。そのうえで manifest v0（`@be-music/registry-schema`）を書きます。`derivatives` の権利がなければ profile は 1 つで、元のファイルを配布できるなら `native-original`、そうでなければ元の素材をそのまま渡す `native-web`（`passthrough-1`）です。権利があれば、lossless の音声（WAV、FLAC）を Ogg Opus に、BMP 画像を PNG に変換用 Container で変換し、劣化のない profile の前に `native-web-opus` を置きます（`src/prepare/web-profiles.ts`、仕様の §5.3.1）。50 ms 未満のファイル、読めないファイル、変換しても小さくならないファイルはそのまま渡します。ブラウザが再生できない BGA 動画（MPEG、AVI、WMV）も、動画用 Container で WebM の VP9 に変換します（`src/prepare/web-videos.ts`、仕様の §5.3.2）。Web 向けの profile はどちらも、譜面が指すパスのままこの動画を配信します。`.bmd` 譜面が指定する SoundFont も、譜面が鳴らす音色と音だけを残して、動画用 Container で Be-Music の既定の音源と同じく Ogg Vorbis サンプルの SFe バンクに圧縮します（`src/prepare/web-sound-fonts.ts`、仕様の §5.3.3）。これを配信するのはブラウザ向けの profile だけです。各 profile は自分が配信するファイルをバンドルにまとめます。音声ファイルが揃わない譜面は manifest に記述しますが、profile には含めません。draft は READY になり、`GET /v0/drafts/:id/prepared` が manifest と概要を返します。
+- 準備では、すべてのファイルを SHA-256 をキーに artifacts バケット（`blobs/<sha256>`）へコピーします。R2 が書き込み時にハッシュを検証します。そのうえで manifest v0（`@be-music/registry-schema`）を書きます。`derivatives` の権利がなければ profile は 1 つで、元のファイルを配布できるなら `native-original`、そうでなければ元の素材をそのまま渡す `native-web`（`passthrough-1`）です。権利があれば、lossless の音声（WAV、FLAC）と BMP 画像を変換用 Container で変換します。ブラウザ向けの profile `native-web-opus` には Ogg Opus と lossless の WebP、ダウンロード向けの `native-web` には Ogg Vorbis と PNG を入れます（`src/prepare/web-profiles.ts`、仕様の §5.3.1）。50 ms 未満のファイル、読めないファイル、変換しても小さくならないファイルはそのまま渡します。ブラウザが再生できない BGA 動画（MPEG、AVI、WMV）も、動画用 Container で WebM の VP9 に変換します（`src/prepare/web-videos.ts`、仕様の §5.3.2）。ブラウザ向けの profile が、譜面が指すパスのままこの動画を配信します。`.bmd` 譜面が指定する SoundFont も、譜面が鳴らす音色と音だけを残して、動画用 Container で Be-Music の既定の音源と同じく Ogg Vorbis サンプルの SFe バンクに圧縮します（`src/prepare/web-sound-fonts.ts`、仕様の §5.3.3）。これを配信するのはブラウザ向けの profile だけです。各 profile は自分が配信するファイルをバンドルにまとめます。音声ファイルが揃わない譜面は manifest に記述しますが、profile には含めません。draft は READY になり、`GET /v0/drafts/:id/prepared` が manifest と概要を返します。
 - 権利で Bemuse への配信を許可していれば、準備では manifest の隣に Bemuse 向けの書き出しも作り、`distributions.bemuse` として載せます（仕様の §6）。対象は、5K または 7K の BMS 譜面のうち、最も多くの譜面がある 1 つのフォルダーにあって、音声ファイルがすべて解決できるものです。譜面は変更せずに含めます。各音声は、Bemuse が最初に探す名前（`#WAV` の名前の拡張子を `.ogg` にしたもの）で `.bemuse` チャンクに詰めます。チャンクは 1 つずつ書き（`@be-music/chart-writer`）、`assets/metadata.json` と `bemuse-song.json` も書きます。Ogg の音声はそのまま詰め、それ以外は変換用 Container で Ogg Vorbis に変換します。変換には権利（`derivatives`）の許可が必要です。概要には、除いた譜面とその理由、または書き出しを作らなかった理由を載せます。
 - 変換用 Container（`container/Dockerfile`）は、digest で固定した Chainguard の wolfi-base イメージ（glibc と BusyBox のディストリビューション）に、ビルド済みの FFmpeg と Node を入れたものです。root 以外のユーザーで、ネットワークなしで動きます。FFmpeg は BtbN/FFmpeg-Builds が配布する 8.1 系の LGPL ビルド（GPL と nonfree のコンポーネントを含みません）で、配布元が残す月末の autobuild を使います。ビルド時にアーカイブの SHA-256 を確かめます。`ConverterContainer` Durable Object が `exec` で操作し、レシピは単なる引数の配列です（`src/convert/recipes.ts`）。データは RPC で受け渡すので、Container は認証情報を持ちません。変換結果は、できたそばからレシピと元ファイルの SHA-256 をキーに保存します（`derived/<recipeId>/<sha256>`）。そのため、再実行したときや別の draft に同じファイルがあるときは、残りだけを変換します。
-- 動画用 Container は、同じイメージをより大きいインスタンス（`standard-2`）で動かすものです。動画は RPC で渡すには大きく、変換に数分かかります。そこで `VideoConverterContainer` Durable Object が原本を R2 から Container へストリームで流し、FFmpeg をバックグラウンドで起動して、すぐに戻ります。準備のジョブは FFmpeg が終わるまで 5 秒おきに問い合わせ、終了を見つけた呼び出しが結果を R2 へストリームで書き込みます（`src/convert/video-container.ts`、`src/convert/video-commands.ts`）。変換はレシピと元ファイルで識別するので、準備が止まって再開しても、動いている変換をそのまま引き継ぎます。イメージには Node も入っていて、`pnpm run build:container` が bundle した 2 つのコマンド、SoundFont の圧縮（`container/compress-soundfont.ts`）とプレビューの生成（`container/render-preview.ts`）を実行します。どの譜面にも `#PREVIEW` がなければ、準備では譜面を 1 つ選んで音声ごとレンダリングし、最も音量の大きい 30 秒を Ogg Vorbis で配信します（`src/prepare/release-preview.ts`、仕様の 5.3.4 節）。
+- 動画用 Container は、同じイメージをより大きいインスタンス（`standard-2`）で動かすものです。動画は RPC で渡すには大きく、変換に数分かかります。そこで `VideoConverterContainer` Durable Object が原本を R2 から Container へストリームで流し、FFmpeg をバックグラウンドで起動して、すぐに戻ります。準備のジョブは 1 秒後に問い合わせ、FFmpeg が終わるまで間隔を最大 5 秒まで延ばしながら問い合わせを続け、終了を見つけた呼び出しが結果を R2 へストリームで書き込みます（`src/convert/video-container.ts`、`src/convert/video-commands.ts`）。変換はレシピと元ファイルで識別するので、準備が止まって再開しても、動いている変換をそのまま引き継ぎます。イメージには Node も入っていて、`pnpm run build:container` が bundle した 2 つのコマンド、SoundFont の圧縮（`container/compress-soundfont.ts`）とプレビューの生成（`container/render-preview.ts`）を実行します。どの譜面にも `#PREVIEW` がなければ、準備では譜面を 1 つ選んで音声ごとレンダリングし、最も音量の大きい 30 秒を Ogg Vorbis で配信します（`src/prepare/release-preview.ts`、仕様の 5.3.4 節）。
 - `POST /v0/drafts/:id/previews` は非公開のプレビューを返します。`SESSION_SECRET` で署名した 1 時間有効の manifest URL と、それを開く Be-Music Play の URL です。`/preview/:token/manifest.json` と `/preview/:token/files/:sha256` は、リンクを持つ人なら誰にでも、manifest とそこに載ったファイルをキャッシュさせずに返します。draft が変わると 410 を返します。Bemuse 向けの書き出しがあれば、プレビューは `/preview/:token/bemuse/…` も返し、それを開く `bemuse.ninja` のリンクも返します。
 
 作者向けのページです（仕様の §3.1）。共通のサービステーマを使い、サーバーで描画します。
 
-- `/` は、そのアカウントが作者として操作できる draft の一覧です。名義にする Publisher を選んで新しい draft を作れます（同じ一覧を `GET /v0/drafts` でも返します）。
+- `/` は公開のトップページです。`/studio` は、そのアカウントが作者として操作できる draft の一覧です。名義にする Publisher を選んで新しい draft を作れます（同じ一覧を `GET /v0/drafts` でも返します）。
 - 登録はどの状態でもアーカイブでき、内容を変えずに作者の一覧と集計から外せます。`PUT /v0/drafts/:id/archive` でアーカイブし、`DELETE` で元に戻します。アーカイブした登録は `GET /v0/drafts?archived=true` と `/studio/archived` で一覧できます。公開中のリリースは公開されたままです。
-- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。準備の状態も表示します。scan や準備の実行中は 5 秒ごとに再読み込みします。準備が済むと、Be-Music Play の埋め込みでプレビューを再生します。埋め込みの枠は `/drafts/:id/preview-embed` を読み、読み込むたびに新しいプレビューのリンクで埋め込みへリダイレクトします。「Be-Music Play で試す」ボタンは、そのたびに新しいプレビューを通常の Play で開きます。
-- スクリプトはアップロードだけです（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）。ファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。Registry のページ間のリンクと検索は、次のページを読み込まずに差し替えます（`client/navigation.ts`）。そのため、動いているアップロードは、作者がほかのページを開いている間も右下のパネルで続き、元のページを開き直すとそのページのアップロード欄に戻ります（`client/upload-dock.ts`）。
+- `/drafts/:id` は draft 1 件のページです。アップロード、scan の状態と結果（譜面、モード、BPM、エンコーディング、MD5、問題）、情報、権利を表示します。準備の状態も表示します。scan や準備の実行中は 2 秒ごとに表示を更新します。クライアントのスクリプトが動かないときは 5 秒ごとに再読み込みします。準備が済むと、Be-Music Play の埋め込みでプレビューを再生します。埋め込みの枠は `/drafts/:id/preview-embed` を読み、読み込むたびに新しいプレビューのリンクで埋め込みへリダイレクトします。「Be-Music Play で試す」ボタンは、そのたびに新しいプレビューを通常の Play で開きます。
+- クライアントのスクリプト（`client/`。`build:client` が `src/pages/client.generated.ts` にまとめます）は、アップロード、登録フォーム、編集画面を動かします。アップロードはファイル、フォルダー、ドロップを受け付け、ZIP はページの中で開きます。各ファイルを part に分けて再試行しながら送り、一時停止もできます。Registry がすでに持っている分から再開するので、再読み込みしたあとに同じファイルを選び直せば、足りない part だけを送ります。Registry のページ間のリンクと検索は、次のページを読み込まずに差し替えます（`client/navigation.ts`）。そのため、動いているアップロードは、作者がほかのページを開いている間も右下のパネルで続き、元のページを開き直すとそのページのアップロード欄に戻ります（`client/upload-dock.ts`）。
 - フォームはページと同じパスに送り、API と同じ処理と同じ Origin の確認を通ります。権利のフォームは、宣言した用途そのものを draft の権利設定にします。
 
 scan は Worker または Workflow の中で動き、まだ Container は使いません。LRX の譜面はまだ scan せず、512 MiB を超える ZIP は先に展開する必要があります。
@@ -78,8 +78,8 @@ scan は Worker または Workflow の中で動き、まだ Container は使い�
 
 Package と購読です（仕様の §3.4、§3.5、§7）。
 
-- `POST /v0/packages` は、Publisher の下に空の draft を持つ Package を作ります。作成はメンバーなら誰でもできます。`GET`/`PATCH /v0/packages/:id/draft`（`If-Match` 付き）で、タイトル、説明、公開範囲（`public` か `unlisted`）、順序付きのエントリーを編集します。エントリーはリリースと、必要なら選んだ譜面の一覧です。Package に載せられないエントリーがあれば、編集を断ります（409 `entry-not-allowed`）。
-- Package に載せられるのは、所有者自身の公開リリース（限定公開の Package なら限定公開のリリースも）と、配布者が許可したほかの Publisher の公開リリースです。許可は `PUT`/`DELETE /v0/releases/:id/package-grants/:packageId` で Package ごとに、`…/public` ですべての公開 Package に出し、`GET /v0/releases/:id/package-grants` で確かめます。管理できるのは、そのリリースの owner、admin、アーティストだけです。非公開のリリースはどの Package にも載りません。
+- `POST /v0/packages` は、Publisher の下に空の draft を持つ Package を作ります。作成はメンバーなら誰でもできます。`GET`/`PATCH /v0/packages/:id/draft`（`If-Match` 付き）で、タイトル、説明、公開範囲（`public`、`unlisted`、`private`）、順序付きのエントリーを編集します。エントリーはリリースと、必要なら選んだ譜面の一覧です。Package に載せられないエントリーがあれば、編集を断ります（409 `entry-not-allowed`）。
+- Package に載せられるのは、所有者自身の公開リリース（限定公開か非公開の Package なら限定公開のリリースも）と、配布者が許可したほかの Publisher の公開リリースです。許可は `PUT`/`DELETE /v0/releases/:id/package-grants/:packageId` で Package ごとに、`…/public` ですべての公開 Package に出し、`GET /v0/releases/:id/package-grants` で確かめます。管理できるのは、そのリリースの owner、admin、アーティストだけです。非公開のリリースはどの Package にも載りません。
 - `POST /v0/packages/:id/publish`（`If-Match` 付き。owner、admin、アーティスト）は、draft を次の Edition として公開します。draft の generation、revision、各エントリーの許可を 1 つの D1 batch で確かめます。Edition は変わりません。`GET /v0/packages/:id/editions/:revision` は、リリースが取り下げられたか許可が取り消されたエントリーを利用不可として返し、ETag もそれに合わせて変わります。`POST /v0/packages/:id/yank` は Package を取り下げます。載っていたリリースの公開はそのままです。
 - `GET /v0/catalogs/package/:id` と `/bemuse/packages/:id/index.json` は、最新の Edition のうち利用できるエントリーを順に返します。native カタログは Edition を `editionId`、その番号を `revision` に載せ、Bemuse 向けは選んだ譜面だけを残します。Edition の公開、Package の取り下げ、許可の付与と取り消し、載っているリリースの変更があると、outbox で作り直します。`GET /v0/packages?q=&cursor=` は公開 Package をスラッグとタイトルで検索し、`GET /v0/packages/:id` は 1 件を返します。
 - `GET /v0/me/subscriptions`、`PUT`/`DELETE /v0/me/subscriptions/:type/:id` は、アーティスト、チーム、曲、公開 Package、譜面の購読をアカウントごとに保存します。各購読にはカタログの URL が付きます。同じ対象をもう一度購読すると同じ購読を返します（初回は 201、2 回目以降は 200）。ゲストは購読できません。`GET /v0/me/library/contains?type=&id=` は、対象をアカウントのライブラリに入れている購読を返します。
@@ -134,8 +134,8 @@ pnpm dev
 開発サーバーに Accounts は要りません。`.dev.vars` の `DEV_ACCOUNT_SUB` を設定すると、ループバックのホストへのリクエストはすべてそのアカウントでサインインした扱いになり、「Local developer」というアーティストが付きます。`MODERATOR_SUBS` に同じ ID を入れるとモデレーターになり、`/admin` を開けます。`cloudflare.config.ts` がこの変数を宣言するのは `cf dev` のときだけなので、デプロイした Worker には渡りません。
 
 - リリースの準備は変換用のコンテナで音声を変換するので、Docker を起動しておく必要があります。
-- 1 時間ごとの cron は自動では動きません。`curl "http://localhost:8788/cdn-cgi/handler/scheduled"` で実行します。
-- 公開したファイルは、`REGISTRY_USERCONTENT_HOST` のないデプロイと同じく、Registry 自身のホストから配信されます。
+- デプロイ先で 1 分ごとに動く cron は、ローカルでは自動で動きません。`curl "http://localhost:8788/cdn-cgi/handler/scheduled"` で実行します。
+- 公開したファイルは、`USER_CONTENT_ORIGIN` のないデプロイと同じく、Registry 自身のホストから配信されます。
 
 ## データベース
 

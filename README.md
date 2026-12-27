@@ -14,8 +14,8 @@ Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser
 
 ### One engine, several rule sets
 
-- LR2, beatoraja and DX Mode judgment, gauges and scoring, switchable on one engine.
-- The play options of all three in one place; options that only transform the chart or the view work under every rule set.
+- LR2, beatoraja, DX Mode and plugout judgment, gauges and scoring, switchable on one engine.
+- The play options of LR2, beatoraja and DX Mode in one place; options that only transform the chart or the view work under every rule set.
 - Seek to any point during AUTO, replay or manual play, and two-player modes (BATTLE / COUPLE / 2P PLAY).
 
 ### Skins
@@ -72,7 +72,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/player-browser`](./packages/player-browser/README.md): Browser PixiJS runtime: every select, decide, play and result screen as a scene session drawn by a built-in, LR2 or beatoraja family view, behind one host API, plus the audio service, the chart collection, skin loading and gameplay recording
 - [`@be-music/app-play`](./packages/app-play/README.md): Private Vite player that wires folder/ZIP drops, LR2/beatoraja themes, the Options dialog and browser playback together, as services behind one scene router
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.md): Private Scoreboard API on Cloudflare Workers: replay submission, verification by re-simulation, and rankings
-- [`@be-music/app-registry`](./packages/app-registry/README.md): Private Be-Music Registry Worker on Cloudflare Workers: Artists, Teams and their members, so far
+- [`@be-music/app-registry`](./packages/app-registry/README.md): Private Be-Music Registry Worker on Cloudflare Workers: publishers, uploads, releases, catalogs, courses and difficulty tables
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.md): Private service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers
 - [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Scoreboard forwarding, and URL/media proxies
 - [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys and generates default images.
@@ -81,7 +81,7 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
 - [`@be-music/chart-editor`](./packages/chart-editor/README.md): CLI editor (import/edit/export)
 
-The diagram shows the chart and player layers, including the Scoreboard's engine dependency. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
+The diagram shows the chart and player layers, including the Scoreboard's engine dependency. The Registry and the other service packages are left out. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
 
 ```mermaid
 flowchart TD
@@ -137,7 +137,7 @@ flowchart TD
 
 ## Required environment
 
-- Node.js `>= 26`
+- Node.js `>=26.13.1 <27`
 - pnpm workspaces
 
 ## Setup
@@ -157,7 +157,7 @@ pnpm run check
 pnpm run test
 ```
 
-The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` plays the course browser checklist in the web player end to end with Playwright (a few minutes, so `pnpm run test` leaves it out); see [docs/player-browser.md#browser-verification](docs/player-browser.md#browser-verification).
+The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass, then checks the file-size budget and the English and Japanese document pairs; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` runs the web player's end-to-end specs (`packages/app-play/e2e/*.spec.ts`) with Playwright, which `pnpm run test` leaves out; see [docs/player-browser.md#browser-verification](docs/player-browser.md#browser-verification).
 
 Run `pnpm exec playwright install chromium` after installing dependencies. Both `pnpm run test` and `pnpm run test:coverage` run the DOM tests in Chromium through Vitest Browser Mode.
 

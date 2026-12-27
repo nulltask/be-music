@@ -13,8 +13,8 @@ Be-Music Registry（`packages/app-registry`）のデプロイ、ロールバッ�
 1. D1 データベースと R2 バケットを作り、シークレットを設定します（パッケージ README の「準備」）。Worker ごとに `SESSION_SECRET` と `MODERATOR_SUBS` が必要です。
 2. `registry-staging*` と `registry-artifacts*` の `r2.dev` と公開カスタムドメインを無効にします。読むのは Worker だけです（仕様 §9.1）。
 3. マイグレーションを適用します: `pnpm --filter @be-music/app-registry run db:migrate:preview`。
-4. デプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
-5. Dashboard と Scoreboard は Registry の後にデプロイします。Dashboard は `registry` の OIDC クライアントを登録するだけで、Registry へのバインディングはありません。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
+4. 先に Dashboard をデプロイします。Registry は Dashboard の Accounts をバインドし、Dashboard は `registry` の OIDC クライアントを登録するためです。次に Registry をデプロイします: `pnpm --filter @be-music/app-registry run deploy:preview`。Worker の最初のデプロイではシークレットも渡します。`--secrets-file <file>` を付け、終わったらファイルを消します。レートリミッターの namespace（プレビューは `2101`〜`2106`、本番は `1101`〜`1106`）がアカウント内で未使用である必要があります。
+5. Scoreboard は Registry の後にデプロイします。Scoreboard は Registry の `RegistryLibrary` を、Registry は Scoreboard の `ScoreboardCharts` をバインドします。まだデプロイしていないエントリーポイントへのバインディングを Cloudflare が拒む場合は、Registry、Scoreboard、もう一度 Registry の順にデプロイします _（未検証）_。
 6. スモークチェック（§2.3）を行います。
 7. 以後は Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`devel` と `main` への push のたびに Registry のマイグレーションとデプロイを行います。順序は Dashboard の後、Scoreboard の前です。シークレット `REGISTRY_D1_PREVIEW_ID` と `REGISTRY_D1_PRODUCTION_ID`、公開ファイル用のホストを分けるなら変数 `USER_CONTENT_DOMAIN` を設定し、API トークンには Workers R2 Storage と Workers Containers の編集権限も付けます。Workflows に専用の権限はなく、Workers スクリプトの編集権限でデプロイします。ある環境に届く最初の push の前に、その環境で手順 1〜6 を済ませます。データベースがないとワークフローは失敗し、Scoreboard のデプロイには Registry の Worker が必要です。
 
@@ -34,27 +34,27 @@ flowchart LR
 ```
 
 - **マイグレーションはデプロイの前に実行し、ロールバックできません。** どのマイグレーションも、動いているコードのままで成り立つようにします。Scoreboard と同じく、追加してから、コードを切り替え、最後に削除します（expand → switch → contract、[scoreboard.ja.md](./scoreboard.ja.md) §2.1）。
-- **Container イメージの変更**（`container/Dockerfile`）では `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` も変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
+- **Container イメージの変更**（`container/Dockerfile`）: FFmpeg を変えたときは `src/convert/recipes.ts` の `FFMPEG_TOOLCHAIN` が変わります。Node や、bundle したコマンドの依存パッケージを変えたときは、`SOUND_FONT_TOOLCHAIN` か `PREVIEW_TOOLCHAIN` が変わります。ベースイメージのダイジェストを変えただけなら、どれも変わりません。本番の前にプレビューへデプロイし、フィクスチャを変換してください。古いツールチェーンの変換結果は有効なままで、それで準備したドラフトのマニフェストも変わりません。
 - **リプレイやフィンガープリントの意味を変える変更**は [ADR 0019](./adr/0019-source-qualified-option-values.ja.md) に従います。公開済みのマニフェストは書き換えません。
 
 ### 2.2 本番デプロイの前に
 
 - 同じコミットのプレビューデプロイがスモークチェックを通っている。
-- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。デプロイで Workflow は止まりませんが、Worker のバックグラウンドで動くジョブはそのリクエストとともに終わります。
+- 途中で止めたくない長い変換ジョブが動いていない。受け付けの状態は管理ページに、動いているジョブの数は `select count(*) from jobs where state = 'running'` でわかります。デプロイで実行中のジョブが止まることがあり、そのジョブは後で最初からやり直されます（§6.1）。
 
 ### 2.3 スモークチェック
 
-デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。
+デプロイした環境に対して実行します（`$REGISTRY` はその origin、`$FILES` はその `USER_CONTENT_ORIGIN`）。プレビューの Registry で Cloudflare Access を通さずに開けるのは `/v0/*`、`/preview/*`、`/bemuse/*`、`/tables/*` だけなので（[services.ja.md](./services.ja.md) §2.1）、`/` は Access にサインインしたブラウザーで確認します。
 
-| 確認                                                   | 期待する結果                                                             |
-| ------------------------------------------------------ | ------------------------------------------------------------------------ |
-| `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                    |
-| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                              |
-| `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                  |
-| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし |
-| `$REGISTRY` にサインインし、ドラフトのページを開く     | アーティストとドラフトの一覧                                             |
-| モデレーターで管理ページを開く                         | 報告の一覧と「受け付け中」                                               |
-| フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                     |
+| 確認                                                   | 期待する結果                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `curl -sI $REGISTRY/`                                  | 200、`content-security-policy` がある                                          |
+| `curl -s $REGISTRY/v0/tracks?q=test`                   | 200 の JSON                                                                    |
+| `curl -s $REGISTRY/bemuse/index.json`                  | `songs` を含む 200 の JSON、CORS は `*`                                        |
+| `curl -sI $FILES/releases/<release id>/files/<sha256>` | 公開済みファイルなら 200、`x-content-type-options: nosniff`、Cookie なし       |
+| `$REGISTRY` にサインインし、ドラフトのページを開く     | アーティストとドラフトの一覧                                                   |
+| モデレーターで管理ページを開く                         | 報告の一覧と、「受け付け」の「新しいアップロードとジョブを受け付けています。」 |
+| フィクスチャをアップロード → スキャン → 準備 → 試聴    | READY になり、プレビューが再生できる                                           |
 
 ## 3. ロールバック
 
@@ -90,23 +90,23 @@ flowchart LR
 
 ## 5. 制限
 
-| 制限                                 | 値                                                            | 場所                                                                    |
-| ------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| アップロードセッション               | Account ごとに毎分 300                                        | `cloudflare.config.ts` の `UPLOAD_LIMITER`                              |
-| 公開（すべての種類）                 | Account ごとに毎分 10                                         | `PUBLISH_LIMITER`                                                       |
-| 報告                                 | Account またはアドレスごとに毎分 5                            | `REPORT_LIMITER`                                                        |
-| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                          | `SEARCH_LIMITER`                                                        |
-| 新しいドラフト                       | Account ごとに毎分 30                                         | `DRAFT_LIMITER`                                                         |
-| 新しいドラフト                       | Account ごとに 1 日 100                                       | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                 |
-| ジョブの再試行                       | Account ごとに毎分 10                                         | `RETRY_LIMITER`                                                         |
-| 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                  | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER` |
-| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                     | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                  |
-| 終わっていないアップロード           | 開始から 24 時間で中止                                        | `abortExpiredUploads`（毎時）                                           |
-| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除 | `discardStaleStaging`（毎時）                                           |
-| 冪等キー                             | リクエストから 24 時間で削除                                  | `purgeExpiredIdempotencyKeys`（毎時）                                   |
-| 変換 Container                       | 4 インスタンス                                                | `cloudflare.config.ts` の `maxInstances`                                |
+| 制限                                 | 値                                                              | 場所                                                                    |
+| ------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| アップロードセッション               | Account ごとに毎分 300                                          | `cloudflare.config.ts` の `UPLOAD_LIMITER`                              |
+| 公開（すべての種類）                 | Account ごとに毎分 10                                           | `PUBLISH_LIMITER`                                                       |
+| 報告                                 | Account またはアドレスごとに毎分 5                              | `REPORT_LIMITER`                                                        |
+| 検索と譜面の解決                     | Account またはアドレスごとに毎分 120                            | `SEARCH_LIMITER`                                                        |
+| 新しいドラフト                       | Account ごとに毎分 30                                           | `DRAFT_LIMITER`                                                         |
+| 新しいドラフト                       | Account ごとに 1 日 100                                         | `src/drafts/drafts.ts` の `DRAFT_QUOTA`                                 |
+| ジョブの再試行                       | Account ごとに毎分 10                                           | `RETRY_LIMITER`                                                         |
+| 同時に進める準備                     | 全体で 4、Publisher ごとに 2（再試行を含む）                    | `cloudflare.config.ts` の `PREPARES_IN_TOTAL`、`PREPARES_PER_PUBLISHER` |
+| ドラフトのファイル数、サイズ、譜面数 | 仕様 §9.3                                                       | `UPLOAD_LIMITS`、`src/scan/analyze.ts`                                  |
+| 終わっていないアップロード           | 開始から 24 時間で中止                                          | `abortExpiredUploads`（毎時）                                           |
+| ステージングのファイル               | ドラフトの公開か取り下げの後、または最後の操作から 7 日で削除   | `discardStaleStaging`（毎時）                                           |
+| 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                   |
+| 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `cloudflare.config.ts` の `maxInstances`                                |
 
-Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。ドラフトは削除されないので、上限は開いているドラフトの数ではなく、直近 24 時間に Account が始めたドラフトの数で数えます。レート制限や Container 数の変更にはデプロイが必要です。
+Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。上限は、直近 24 時間に Account が始めて、まだ残っているドラフトの数で数えます。開いているかどうかは問いません。削除したドラフトは数えません。レート制限や Container 数の変更にはデプロイが必要です。
 
 送信済みの登録が準備の枠を待っているときは、枠が空きしだい始まります。準備が終わると、Registry は空いた枠を Publisher に順に割り当てます。各 Publisher のいちばん古い登録から、準備中の件数が少ない Publisher を先にするので、一人の一括登録がほかの Publisher を待たせません。Cron も毎分同じことをします。
 
@@ -173,7 +173,7 @@ await migrateStorage('files');
 
 ### 6.2 リリースをすぐに取り下げる
 
-権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v0/admin/releases/:id/takedown` を呼びます。リリースはキャッシュからも含めてすぐに配信されなくなり、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
+権利の報告を受けたリリースは、受け付けた時点で保留になります。報告されたリリースは、モデレーターが管理ページの報告から取り下げます。報告のないリリースは、理由を添えて `POST /v0/admin/releases/:id/takedown` を呼びます。Registry はリリースの配信をすぐに止め（クライアントは取得済みの応答を最大 60 秒使い回すことがあります）、アウトボックスがカタログから外します。クライアントがすでにダウンロードしたコピーは回収できません（仕様 §10.1）。
 
 数分たってもカタログに残っているときは、アウトボックスを確認します: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`。8 回試して `failed` になったイベントはオペレーターを待っています。原因を直してから、`attempts = 0` で `pending` に戻してください。
 

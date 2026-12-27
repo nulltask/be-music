@@ -12,7 +12,7 @@
 
 ## 現在の parser の挙動
 
-`#EXBPMxx` と `#CHARFILE`（後続対応を参照）を除き、以下のコマンドには専用の解析処理がありません。値が空でなければ `pushHeaderLine` の default 分岐に入り、大文字化したコマンド名で `metadata.extras` にそのまま保持されます（`#ExtChr` は `EXTCHR`）。BMS writer は `metadata.extras` をヘッダー行として書き戻すため、BMS と Be-Music JSON の往復で失われません。player・renderer・fingerprint はこれらを参照しません。`#MATERIALS`・`#DIVIDEPROP`・`#VIDEOFILE` は専用の `bms` フィールドを持ちますが、「保持のみ・実行なし」である点は同じです。
+`#SONGxx`（`bms.songText` に保持）、`#EXBPMxx`、`#CHARFILE`（後続対応を参照）を除き、以下のコマンドには専用の解析処理がありません。値が空でなければ `pushHeaderLine` の default 分岐に入り、大文字化したコマンド名で `metadata.extras` にそのまま保持されます（`#ExtChr` は `EXTCHR`）。BMS writer は `metadata.extras` をヘッダー行として書き戻すため、BMS と Be-Music JSON の往復で失われません。player・renderer・fingerprint はこれらを参照しません。`#MATERIALS`・`#DIVIDEPROP`・`#VIDEOFILE` は専用の `bms` フィールドを持ちますが、「保持のみ・実行なし」である点は同じです。
 
 ## 分類
 
@@ -42,7 +42,7 @@ KaleidBeat 独自の命令（`#CNOBJ`、`#CONDITIONAL`、ポーションやダ�
   - 意味：pomu2 では、このコマンドでそのキャラクターが曲の担当、つまりプレイヤー自身のキャラクターの相手になります [C] [I]。Be-Music はスキンの 2P 側のキャラクターと、それと同じ source を使う `pmchara[]` をすべて差し替えます。2P 側のキャラクターがないスキンでは、すべての `pmchara[]` に表示します。もう一方の側はスキンのパックのままです。
   - 探し方：pomu2 はキャラクターを自身の `User\Char` フォルダーに置き、譜面はファイル名だけを書きます [C] [I]。Be-Music にそのフォルダーはないので、譜面の隣、譜面のソースのルート、ソース全体から同じファイル名の `.chp`、の順に探します。パスが実在する `.chp` を指さないときは、beatoraja がパックのファイルを探すのと同じく、そのフォルダーの最初の `.chp` を使います [V]。見つからなければスキンはそのままです。
   - ファイル形式とモーション：`.chp` は beatoraja の `PomyuCharaLoader` と同じ読み方をします [V]。Shift_JIS、タブ区切り、ラベルは 36 進、右下 1 ピクセルの色を透過色、`--` は線形補間、プレイ中のモーションはタイマー 900–908 に対応します。`#AutoColorSet`・`#Wait`・`#Data` は beatoraja と同じく無視し、モーション 2・4・5・9・11–13・18 は再生しません。beatoraja が不正な 1 行でファイル全体を捨てる場面では、Be-Music はその行だけを飛ばします。
-  - 範囲：beatoraja のプレイスキンだけです。Be-Music のスキンと LR2 スキンにはキャラクターの枠がなく、結合した NONSTOP コースでは表示せず、スキン自身のキャラクターパックは静止画のままです。
+  - 範囲：beatoraja の JSON と Lua のプレイスキンだけです。Be-Music Skin にはキャラクターの枠がありません。beatoraja の `#DST_PM_CHARA_*` を使う CSV スキンは、スキンが指定したキャラクターのままです。結合した NONSTOP コースでは表示しません。JSON と Lua のスキンでは、スキン自身のキャラクターパックは静止画のままです。
   - 調査対象のコーパス以外では、[`next_stage_ogg.zip`](https://dragonrattiger.neocities.org/pms/pomyu#bof2011-toko) に含まれる PMS 譜面 4 つがすべて `#CHARFILE toko.chp` を指定しています。同梱の `toko.chp` では、`#CharTex` の画像名 `toko.bmp` の末尾に空白があります。Be-Music は画像パスの末尾の空白を取り除いて画像を読み込みます。Chromium で検証用の beatoraja プレイスキンを使い、2P 側に待機・GREAT・BAD のモーションが表示されることを確認しました。
 
 ## `#MIDIFILE` と `#VIDEOFILE`（#836）
@@ -52,7 +52,7 @@ KaleidBeat 独自の命令（`#CNOBJ`、`#CONDITIONAL`、ポーションやダ�
 | `#MIDIFILE`（[`MIDIFILE`][d]）   | BM98 → BM98、BMSV、DDR、RDM、IIDXv、HDX。cmds はハードウェア依存で非推奨とする | 非対応 [C] / 非対応 [V]                | 0 / 5,344        | 未対応 後続対応：[#841](https://github.com/nulltask/be-music/issues/841)。 |
 | `#VIDEOFILE`（[`VIDEOFILE`][f]） | bemaniaDX → bemaniaDX（`#VIDEOf/s`・`#VIDEODLY`・`#VIDEOCOLORS` と併用）       | 非対応。動画は `#BMPxx` で扱う [C] [V] | 0 / 5,344        | 未対応 後続対応：[#842](https://github.com/nulltask/be-music/issues/842)。 |
 
-Be-Music は ruleset の外では LR2 に、LR2 にない挙動では beatoraja に従います。どちらのプレイヤーもこれらのコマンドを実行せず、動画 BGA は LR と両プレイヤーが使う `#BMPxx` で既に動きます。MIDI を鳴らすには、譜面側では音色を指定できない音源と音色セットの同梱も必要で、cmds が警告するハードウェア依存と同じ問題を抱えます。コーパスに使用例がないため、どちらの費用にも見合いません。往復で失わないよう値は `bms.midiFile`／`bms.videoFile` に、`#VIDEOf/s`／`#VIDEODLY` は `metadata.extras` に保持します。これらに頼る譜面は、その BGM や動画なしで再生されます。どちらも後続対応とします：[#841](https://github.com/nulltask/be-music/issues/841)（`#MIDIFILE`）、[#842](https://github.com/nulltask/be-music/issues/842)（`#VIDEOf/s`・`#VIDEODLY` を含む `#VIDEOFILE`）。
+Be-Music は ruleset の外では LR2 に、LR2 にない挙動では beatoraja に従います。どちらのプレイヤーもこれらのコマンドを実行せず、動画 BGA は LR と両プレイヤーが使う `#BMPxx` で既に動きます。MIDI を鳴らすには、譜面側では音色を指定できない音源と音色セットの同梱も必要で、cmds が警告するハードウェア依存と同じ問題を抱えます。コーパスに使用例がないため、どちらの費用にも見合いません。その後 [ADR 0057](../adr/0057-bmd-synthesis.ja.md) で、`.bmd` 譜面の合成の音のためにシンセサイザーと既定の SoundFont を持つようになりましたが、`#MIDIFILE` はいまも鳴らしません。往復で失わないよう値は `bms.midiFile`／`bms.videoFile` に、`#VIDEOf/s`／`#VIDEODLY` は `metadata.extras` に保持します。これらに頼る譜面は、その BGM や動画なしで再生されます。どちらも後続対応とします：[#841](https://github.com/nulltask/be-music/issues/841)（`#MIDIFILE`）、[#842](https://github.com/nulltask/be-music/issues/842)（`#VIDEOf/s`・`#VIDEODLY` を含む `#VIDEOFILE`）。
 
 それ以外は未対応のままとし、往復で失わないよう `metadata.extras` に保持するだけで、実行時の意味は持たせません。
 

@@ -57,7 +57,7 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 | `y: 0` のない `lines` | 0 の小節線は省略してよい                                                            | —                                                                                 | 0 の小節線を補う                                                                                                                                                                                                   |
 | `lines` がある        | 各 `y` に小節線                                                                     | その小節線だけ [V]（[BMSONDecoder L177-185][j-bmson-lines-draw]）                 | その小節線だけを引き、最後の後には足さない（[`timelines.ts`][bm-timelines] `createMeasureBoundariesBeats`）。BMS も beatoraja のセクション `0..maxsec` と同じく各小節の頭に 1 本ずつで、最後の小節の後には引かない |
 | `resolution`          | 既定値は 4 分音符あたり 240 パルス。0 / `null` は既定値、負の値は絶対値（L419-427） | 0 以下なら 240 [V]（[BMSONDecoder L139][j-bmson-res]）                            | `info.resolution`、ルート直下の `resolution`、240 の順。負の値は仕様どおり絶対値として読む（[`bmson.ts`][bm-bmson] `resolveBmsonResolution`）                                                                      |
-| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める                                                                                                                                                                                             |
+| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める。小節線の `y` は切り捨てる                                                                                                                                                                  |
 
 ### 3.4 ロングノート：`l`、`c`、`ln_type`、`t`、`up`
 
@@ -100,11 +100,11 @@ KaleidBeat は、ゲージを回復する `potion_notes` と、描画だけで�
 
 仕様（L366-386）：既定値は `100` で、プレイヤーの既定のゲージ増加率に対する割合。0 以上でなければならず、`0` ならゲージは増えない。負の値は絶対値とみなす。
 
-| プレイヤー | 挙動                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| beatoraja  | 既定の TOTAL の `total / 100` 倍。0 以下は 100 % [V]（[BMSONDecoder L98-103][j-bmson-total]、[BMSPlayerRule L77-80][b-rule]）                                                                                                                                                                                                                                                          |
-| その他     | Qwilight は `total` から独自の HP 増加率を求め、raindrop は既定の式に掛ける。Bemuse にはゲージがない [V]                                                                                                                                                                                                                                                                               |
-| Be-Music   | パーサは絶対値をとり、`0` は残す（[`bmson.ts`][bm-bmson]）。どのルールセットも `total` を自身の既定の TOTAL に対する百分率として読み（`lr2` は LR2 の曲線、`beatoraja` は beatoraja の式。`dx` のゲージは TOTAL を使わない）、0 以下は既定値なので、仕様と異なり `0` でもゲージは止まらない。これは beatoraja に合わせたもの（[`definitions.ts`][bm-ruleset] `resolveEffectiveTotal`） |
+| プレイヤー | 挙動                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| beatoraja  | 既定の TOTAL の `total / 100` 倍。0 以下は 100 % [V]（[BMSONDecoder L98-103][j-bmson-total]、[BMSPlayerRule L77-80][b-rule]）                                                                                                                                                                                                                                                                                                                                                        |
+| その他     | Qwilight は `total` から独自の HP 増加率を求め、raindrop は既定の式に掛ける。Bemuse にはゲージがない [V]                                                                                                                                                                                                                                                                                                                                                                             |
+| Be-Music   | パーサは絶対値をとり、`0` は残す（[`bmson.ts`][bm-bmson]）。どのルールセットも `total` を自身の既定の TOTAL に対する百分率として読み（`lr2` は LR2 の曲線、`beatoraja` は beatoraja の式。`dx` のゲージは TOTAL を使わない）、0 以下は既定値なので、仕様と異なり `0` でもゲージは止まらない。これは beatoraja に合わせたもの（[`definitions.ts`][bm-ruleset] `resolveEffectiveTotal`）。`bmsonTotalMode: 'spec'` を選ぶと仕様に従う（[ADR 0030](./adr/0030-bmson-zero-total.ja.md)） |
 
 ### 3.8 `bpm_events` と `stop_events`
 
@@ -129,7 +129,7 @@ KaleidBeat は、ゲージを回復する `potion_notes` と、描画だけで�
 
 ### 譜面読み込み時の警告
 
-Be-Music は、ブラウザの選曲・決定画面とターミナルプレイヤーの標準エラー出力に、読み込みを継続できる場合の警告を表示します。対象は旧形式の bmson の変換、未対応または無効な bmson のモード指定、長さの違いで除外された bmson の重複ノート、定義されていない譜面内の参照先、適用できなかった譜面オプションです。制御構文を含む BMS の参照先は、分岐を確定してから確認します。
+Be-Music は、ブラウザの選曲・決定画面とターミナルプレイヤーの標準エラー出力に、読み込みを継続できる場合の警告を表示します。対象は旧形式の bmson の変換、未対応または無効な bmson のモード指定、長さの違いで除外された bmson の重複ノート、定義されていない譜面内の参照先、適用できなかった譜面オプション、Be-Music が演奏できない LRX のレーン種別とチャンネル、`#DEFAULT` の内容だけを演奏する `#CONDITIONAL` ブロックです。制御構文を含む BMS の参照先は、分岐を確定してから確認します。
 
 ツールでは `BeMusicJSON.diagnostics` からパーサーの警告を、`resolveChart(chart).diagnostics` から読み込みと解決の両方の警告を取得できます。各警告にはコード、メッセージ、フィールドのパスまたは小節・小節内の位置・チャンネルが含まれます。警告は判定、再生、フィンガープリントに影響しません。
 
@@ -158,4 +158,4 @@ Be-Music は、ブラウザの選曲・決定画面とターミナルプレイ�
 [j-bmson-timeline]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L588-L606
 [j-bmson-lines-draw]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L177-L185
 [b-rule]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L88
-[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L135-L209
+[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L318-L352

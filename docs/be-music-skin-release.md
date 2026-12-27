@@ -104,7 +104,7 @@ At 120 Hz, the browser has about 8 ms for each frame. That budget includes the p
 
 ## Fonts
 
-List every face you draw with in `fontLoads`. The host loads them with `document.fonts.load` (the web player waits for its registered skins' faces at start-up and loads an added skin's in the background), so the first frame does not rasterize with a fallback face. Make sure the host can obtain the face itself, either from a font service or bundled with your skin.
+List every face you draw with in `fontLoads`. The host loads them with `document.fonts.load` (the web player waits up to 1.5 seconds for its registered skins' faces at start-up and loads an added skin's in the background), so the first frame does not rasterize with a fallback face. Make sure the host can obtain the face itself, either from a font service or bundled with your skin.
 
 A skin that draws with the system's faces needs no web fonts: `DEFAULT_TEXT_FONT` is the system sans-serif, which covers Japanese, and `fontLoads` stays empty. The built-in skins show both approaches:
 
@@ -119,7 +119,7 @@ A face without Japanese (such as Orbitron) is followed in its stack by one that 
 ## Packaging and loading
 
 - **Install:** add `@be-music/player-skin-sdk` as a dependency of your skin (`npm install @be-music/player-skin-sdk`), along with the rendering framework you use. You don't need `@be-music/player-browser`.
-- **Imports:** a skin module imports `@be-music/player-skin-sdk`, the rendering framework it chooses, and its own files. The built-in skins are held to this rule by a test, so anything they use from the player is available to you.
+- **Imports:** a skin module imports `@be-music/player-skin-sdk`, the rendering framework it chooses, and its own files. The built-in skins are held to this rule by a test, with two exceptions: Native also uses `@be-music/player-ui`, and the Pixi skins share a kit (`pixi-kit/`) that is not published. Anything else they use from the player is available to you.
 - **Export:** export the skin as the module's default export.
 - **Hosts:** a host registers skins in a registry:
 

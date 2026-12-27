@@ -35,8 +35,8 @@ See the [Terminal player implementation notes](../../docs/player-tui.md) and the
 - Judgment: `PERFECT` / `GREAT` / `GOOD` / `BAD` / `POOR` (with `FAST` / `SLOW` tally)
 - [EX-SCORE and SCORE](../../docs/player-judgment.md#score) as the judge ruleset defines them
 - Show invisible notes (`--show-invisible-notes`)
-- Exclusive handling of FREE ZONE (`17` / `27`) (see [FREE ZONE](../player-engine/README.md#free-zone-17--27))
-- BGA image drawing (`BMP` / `PNG` / `JPEG`) and video drawing (`mpeg1video` / `h264` / `mjpeg`)
+- Exclusive handling of FREE ZONE (`17` / `27`) (see [FREE ZONE](../../docs/player-spec.md#free-zone))
+- [BGA and terminal images](../../docs/player-tui.md#bga-and-terminal-images)
 - Video BGA progressive decoding (switch to old method with `--no-video-bga-streaming`)
 - Kitty graphics protocol drawing switching using `--kitty-graphics` / `--no-kitty-graphics` (default: on)
 - Play with `node-web-audio-api` fixed backend
@@ -46,7 +46,7 @@ See the [Terminal player implementation notes](../../docs/player-tui.md) and the
 - Synthesized sounds of KaleidBeat `.bmd` charts (`--soundfont`; see [`@be-music/audio-sample`](../audio-sample/README.md#synthesized-sounds-of-bmd-charts))
 - Structured log output (`~/.be-music/logs/player.ndjson`, overwritten with `--log-file`)
 - Node worker split for gameplay, TUI rendering, and video BGA decoding
-- `bms-replay` CLI that re-derives LR2 / beatoraja / DX Mode results from a recorded replay (see [Replay specification](../../docs/replay.md))
+- `bms-replay` CLI that re-derives LR2 / beatoraja / DX Mode / plugout results from a recorded replay (see [Replay specification](../../docs/replay.md))
 
 ## Usage
 
@@ -104,8 +104,8 @@ pnpm run player chart.bms --render-audio preview.wav --no-audio
 # Tune visible-note cap for dense charts
 pnpm run player chart.bms --tui-visible-notes-limit 4096
 
-# Disable automatic #LNTYPE inference when missing
-pnpm run player chart.bms --no-ln-type-auto
+# Infer #LNTYPE when the chart omits it (off by default)
+pnpm run player chart.bms --ln-type-auto
 ```
 
 ### Replay re-simulation
@@ -146,7 +146,7 @@ These controls apply to the terminal player. Browser controls follow the selecte
 ### Results screen
 
 - `Enter` or `Esc`: Return to song selection screen
-- `r`: Play the same chart again (single-chart mode)
+- `r`: Play the same chart again
 
 ## Lane input assignment
 
@@ -168,21 +168,11 @@ The lane mode comes from the channels in use (see [Automatic lane mode determina
 - Automatic opt-in to kitty keyboard protocol when starting play.
 - On compatible terminals, pressing and lifting of Left Shift and Right Shift will be handled individually.
 - Incompatible terminals will fall back to conventional input.
-- Even during fallback, scratch input can be replaced with `a` (1P) / `]` (2P).
+- Conventional input does not report `Shift`, `Ctrl` or `Option` on its own, so the scratch has no key there. Use `--auto-scratch`.
 
 ## BGA implementation
 
-- Combine and draw `04` (base) and `07` (layer).
-- Black (`#000000`) in layer is treated as a transparent color.
-- `#BANNER` / bmson `banner_image` is displayed in the song introduction block on the song selection screen.
-- On compatible terminals, the kitty graphics protocol is used to display gameplay BGA, `#STAGEFILE` loading screen, and song selection screen banner as images by default.
-- Add `--no-kitty-graphics` to return to ANSI drawing.
-- BGA recalculates and updates the display size when resizing the window.
-- Video BGA is decoded with `@uwx/libav.js-fat`.
-  - Supported codecs: `mpeg1video`, `h264`, `mjpeg`
-  - Does not decode audio tracks.
-  - By default, playback starts after the first frame is acquired, and the remaining frames are decoded gradually in the background.
-  - Add `--no-video-bga-streaming` to revert to the old method of decoding all frames before playback.
+See [supported formats, compositing and image display](../../docs/player-tui.md#bga-and-terminal-images).
 
 ## Settings/Cache/Log
 

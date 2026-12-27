@@ -13,8 +13,8 @@ Do this once per environment, preview first.
 1. Create the D1 databases and R2 buckets, and set the secrets (package README, "Setup"): `SESSION_SECRET` and `MODERATOR_SUBS` for each Worker.
 2. Turn off `r2.dev` and any public custom domain on `registry-staging*` and `registry-artifacts*`. Only the Worker reads them (spec §9.1).
 3. Apply the migrations: `pnpm --filter @be-music/app-registry run db:migrate:preview`.
-4. Deploy: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
-5. Deploy the Dashboard and the Scoreboard after the Registry. The Dashboard registers the `registry` OIDC client and binds nothing to the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
+4. Deploy the Dashboard first: the Registry binds its Accounts, and the Dashboard registers the `registry` OIDC client. Then deploy the Registry: `pnpm --filter @be-music/app-registry run deploy:preview`. The first deployment of a Worker also takes the secrets: add `--secrets-file <file>`, and delete the file afterwards. The rate limiter namespaces (`2101` to `2106` on preview, `1101` to `1106` in production) must be unused in the account.
+5. Deploy the Scoreboard after the Registry. The Scoreboard binds the Registry's `RegistryLibrary`, and the Registry binds the Scoreboard's `ScoreboardCharts`. If Cloudflare refuses a binding to an entrypoint that is not deployed yet, deploy the Registry, then the Scoreboard, then the Registry again _(unverified)_.
 6. Run the smoke checks (§2.3).
 7. From then on the Deploy workflow (`.github/workflows/deploy.yml`) migrates and deploys the Registry on every push to `devel` and `main`, between the Dashboard and the Scoreboard. Give it the secrets `REGISTRY_D1_PREVIEW_ID` and `REGISTRY_D1_PRODUCTION_ID`, the variable `USER_CONTENT_DOMAIN` if published files have a host of their own, and an API token that can also edit Workers R2 Storage and Workers Containers. Workflows have no permission of their own: the token deploys them with the permission to edit Workers scripts. Finish steps 1 to 6 for an environment before the first push that reaches it: the workflow fails without the database, and the Scoreboard's deploy needs the Registry's Worker.
 
@@ -34,17 +34,17 @@ flowchart LR
 ```
 
 - **Migrations run before the deploy and cannot be rolled back.** Every migration must work with the code that is still running: add first, switch the code, remove later (expand → switch → contract), as for the Scoreboard ([scoreboard.md](./scoreboard.md) §2.1).
-- **A Container image change** (`container/Dockerfile`) changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
+- **A Container image change** (`container/Dockerfile`): a change of FFmpeg changes `FFMPEG_TOOLCHAIN` in `src/convert/recipes.ts`; one of Node or of a bundled command's dependencies changes `SOUND_FONT_TOOLCHAIN` or `PREVIEW_TOOLCHAIN`; a new base image digest changes none of them. Deploy it to preview and convert a fixture before production. Conversions of the old toolchain stay valid, and drafts prepared with it keep their manifests.
 - **A change to replay or fingerprint semantics** follows [ADR 0019](./adr/0019-source-qualified-option-values.md); published manifests are never rewritten.
 
 ### 2.2 Before deploying production
 
 - The preview deploy of the same commit passed the smoke checks.
-- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy does not stop a Workflow, but a job run in the Worker's background ends with its request.
+- No Registry job is running a long conversion you would cut short: the admin page shows the intake, and `select count(*) from jobs where state = 'running'` counts the running jobs. A deploy can stop a running job, which then runs again from the start (§6.1).
 
 ### 2.3 Smoke checks
 
-Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` its `USER_CONTENT_ORIGIN`):
+Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` its `USER_CONTENT_ORIGIN`). On preview, Cloudflare Access lets only `/v0/*`, `/preview/*`, `/bemuse/*` and `/tables/*` of the Registry through ([services.md](./services.md) §2.1), so check `/` in a browser signed in to Access:
 
 | Check                                                  | Expect                                                                 |
 | ------------------------------------------------------ | ---------------------------------------------------------------------- |
@@ -53,7 +53,7 @@ Run against the environment just deployed (`$REGISTRY` is its origin, `$FILES` i
 | `curl -s $REGISTRY/bemuse/index.json`                  | 200 JSON with `songs`, CORS `*`                                        |
 | `curl -sI $FILES/releases/<release id>/files/<sha256>` | 200 for a published file, `x-content-type-options: nosniff`, no cookie |
 | Sign in on `$REGISTRY`, open the drafts page           | the Artist and the drafts list                                         |
-| Admin page as a moderator                              | the reports and "Intake: accepting"                                    |
+| Admin page as a moderator                              | the reports, and "Accepting new uploads and jobs." under "Intake"      |
 | A fixture through upload → scan → prepare → try        | READY, and the preview plays                                           |
 
 ## 3. Rolling back
@@ -104,9 +104,9 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 | Unfinished uploads                | aborted 24 hours after they open                                                   | `abortExpiredUploads`, hourly                                           |
 | Staged files                      | deleted once the draft is published or taken down, or 7 days after its last action | `discardStaleStaging`, hourly                                           |
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                   |
-| Conversion Containers             | 4 instances                                                                        | `maxInstances` in `cloudflare.config.ts`                                |
+| Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `maxInstances` in `cloudflare.config.ts`                                |
 
-Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. Drafts are never deleted, so the quota counts the drafts an Account started in the last 24 hours, not the drafts still open. Changing a rate limit or the Container count takes a deploy.
+Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours that still exist, open or not; a deleted draft no longer counts. Changing a rate limit or the Container count takes a deploy.
 
 A submitted registration that waits for a preparation slot starts as soon as one is free: when a preparation ends, the Registry gives the free slots round the Publishers, each Publisher's oldest waiting registration first and the Publishers with the fewest preparations under way before the others, so one Publisher's batch does not hold back the rest. The Cron sweep does the same every minute.
 
@@ -173,7 +173,7 @@ Start every incident by writing down when it began, what users see and what you 
 
 ### 6.2 A release must come down now
 
-Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The release stops being served at once, even from caches, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
+Rights reports hold the release on receipt. A moderator takes a reported release down from its report on the admin page; for one nobody reported, call `POST /v0/admin/releases/:id/takedown` with a reason. The Registry stops serving the release at once, though a client may reuse a response it already has for up to 60 seconds, and the outbox removes it from catalogs. Copies clients already downloaded cannot be recalled (spec §10.1).
 
 If the catalogs still list it a few minutes later, check the outbox: `select id, event_type, attempts, status from outbox where status != 'done' order by created_at`. An event `failed` after 8 attempts waits for an operator: fix the cause, then set it back to `pending` with `attempts = 0`.
 

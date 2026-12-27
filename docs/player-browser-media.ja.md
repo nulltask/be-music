@@ -43,7 +43,7 @@ KaleidBeat の `.bmd` 譜面は、音声ファイルの代わりにシンセサ�
 - **レンダリング。** ロード画面を表示しているあいだに、メインスレッドで 12 ms ずつ区切って実行します。直前にプレイした譜面のレンダリング結果は保持するので、リトライでは再レンダリングしません。
 - **テンポ。** **Keep pitch** では、ゲートかカーブを持つ音を、引き伸ばす代わりにプレイのテンポでレンダリングします。**Pitch follows tempo (LR2)** では、譜面の BPM でレンダリングした音を、サンプルと同じくプレイの速度で再生します。
 - **音量の正規化**は、サンプルと合わせて測定します。
-- プレビュー用のファイルがない譜面の選曲画面でのプレビューは、合成音をレンダリングしません。
+- プレビュー用のファイルがない譜面の選曲画面でのプレビューと、PRACTICE の小節の試聴でも、合成音をレンダリングします。
 
 ### 音量の正規化
 
@@ -103,13 +103,13 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 
 リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Scoreboard 仕様](./scoreboard.ja.md)
 
-デプロイ先の Worker は `/api/*` と `/scoreboard/*` を Service Binding 経由で Scoreboard の Worker に転送します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
+デプロイ先の Worker は `/api/*` を Service Binding 経由で Scoreboard の Worker に転送します。プレイヤーの設定とライブラリの設定だけは、自分で応答します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 
 ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
 
 ### BGA 動画の transcode
 
-ブラウザが BGA 動画をデコードできないとき、`loadVideoTextureFromBytes` はそれを H.264 に transcode し、ネイティブの動画と同じ `<video>` / Pixi `VideoSource` の経路で再生します。ホストが Worker を登録し（`./compute` の `configureBGAVideoWorkers`。各エントリーは `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()` を呼ぶ）、ブラウザに Media Source Extensions があれば、transcode は逐次的に進みます。動画は fragmented MP4 を `MediaSource`（iPhone のように `ManagedMediaSource` があればそちら）経由で届いた順に再生するため、BGA は最初のフレームができた時点で使えます。
+ブラウザが BGA 動画をデコードできないとき、`loadVideoTexture` はそれを H.264 に transcode し、ネイティブの動画と同じ `<video>` / Pixi `VideoSource` の経路で再生します。ホストが Worker を登録し（`./compute` の `configureBGAVideoWorkers`。各エントリーは `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()` を呼ぶ）、ブラウザに Media Source Extensions があれば、transcode は逐次的に進みます。動画は fragmented MP4 を `MediaSource`（iPhone のように `ManagedMediaSource` があればそちら）経由で届いた順に再生するため、BGA は最初のフレームができた時点で使えます。
 
 ```mermaid
 flowchart LR

@@ -19,6 +19,8 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
 
 構成と認証のデータフローは[サービス仕様](./services.ja.md)を参照してください。
 
+### 2.1 実行環境とデプロイ
+
 - **実行環境**: Cloudflare Workers と D1・R2。Cloudflare から移る予定はありません。
 - **フレームワーク**: Hono。API とサーバーレンダリングするページを 1 つの Worker に置き、データアクセスの関数を
   共有します。
@@ -26,25 +28,25 @@ Scoreboard は Be-Music のオンラインのスコアランキングで、LR2 �
   `@be-music/player-engine/replay` と `@be-music/chart-model` を import します。
 - **クライアント**: Web プレイヤー（`packages/app-play/src/scoreboard.ts`）が `fetch` で API を呼びます。パッケージは Hono RPC（`hc<AppType>`）用に `AppType` を公開していますが、これを使うクライアントはまだありません。`player-terminal` は Scoreboard を呼びません。
 - **入力検証**: Valibot と `@hono/standard-validator`。
-- **ORM**: Drizzle。drizzle-kit で SQL のマイグレーションをパッケージ内に生成し、Better Auth のテーブルも同じ
-  マイグレーションで管理します。
+- **ORM**: Drizzle。drizzle-kit で SQL のマイグレーションをパッケージ内に生成します。そこに残る Better Auth のテーブルは、
+  単独でのローカル開発だけで使います（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。
 - **ホスト**（docs/services.ja.md）: Scoreboard は、ページと API を `scoreboard.be-music.app` で配信します（ページは
-  ルートに置きます）。Player の Worker（`play`）が `/api/*` を Service Binding で転送するので、プレイヤーからの
+  ルートに置きます）。Player の Worker（`play`）が、自分で応答するサインイン、プレイヤーの設定、ライブラリの設定を除いて `/api/*` を Service Binding で転送するので、プレイヤーからの
   リクエストはプレイヤー自身のオリジンのままです。各アプリはホスト専用の OIDC セッションを持ち、API 向けのアクセストークンで転送します。Accounts が独立した Worker と D1 に認証を所有し、Scoreboard は公開プロフィールの参照用データとスコアを保存します。
 - **CI/CD**: Deploy ワークフロー（`.github/workflows/deploy.yml`）が、`main` と `devel` への push で全サービスをデプロイ
   します（docs/services.ja.md 2 章）。
 - **マイグレーションはデプロイより先に実行する**ので、どのマイグレーションも動いている旧コードと両立させます
   （追加 → 切り替え → 削除）。D1 にはロールバックがありません。
 - **プレビューを本番データに触れさせない。** プレビューの Worker は preview の Scoreboard につなぎ、Scoreboard の Worker 自身のプレビュー URL は無効にします。
-- **secrets**（`BETTER_AUTH_SECRET`、OAuth のクライアントシークレット）は環境ごとに設定します。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
+- **secrets**（`SESSION_SECRET` と、使う場合は `MODERATOR_SUBS`）は環境ごとに設定します。認証プロバイダーのシークレットと署名鍵は Accounts が持ちます。値は 1Password に置き、リポジトリには `op://` の参照だけを置いて、スクリプトが `cf` で設定します（パッケージの README の「Secrets」）。
 - **構成管理とツール**: `cf` CLI（`cloudflare.config.ts`）を使い、`cf` は Cloudflare Vite プラグイン
   （`vite.config.ts`）で Worker をビルドし、開発サーバーを動かします。Wrangler は使いません。Terraform は使いません。`cf` を上げるときは preview で確かめてからにします。D1 のマイグレーションは 環境変数のデータベース ID で `cf d1 migrations apply` を呼ぶ `db:migrate:*` スクリプトで適用します（`scripts/cloudflare/env.ts`、[services.ja.md の 6 章](./services.ja.md#6-デプロイ)）。
 
 ### 2.2 プランの制限
 
-公式環境は **Workers Paid** を使います。以前の無料プランの CPU 枠は、現在の設計の前提ではありません。セルフホストでは、選んだプランと実行環境の制限を確認してください。
+公式環境は **Workers Paid** を使います。セルフホストでは、選んだプランと実行環境の制限を確認してください。
 
-- **再計算**はリクエスト内で行います。検証の処理を変更するときは、gzip の展開、`parseReplay`、`simulateReplay` 3 回を regression corpus で計測します。
+- **再計算**はリクエスト内で行います。検証の処理を変更するときは、gzip の展開、`parseReplay`、3 つのルールセットでの `rejudgeReplay` を regression corpus で計測します。いちばん重いのは、ゲージが空になった所で終わるプレイです。`rejudgeReplay` は、プレイしたもの以外のルールセットごとに、プレイしたルールセットでもう一度計算してその位置を求めます。
 - **共有カードは現在ブラウザで描画**し、R2 にアップロードします（11 章）。これは現在の実装であり、公式環境のプランから必須となる制約ではありません。
 
 ## 3. 認証とアカウント
@@ -69,13 +71,13 @@ Accounts はゲスト、パスキー、設定済みの Discord / Google を提�
 ものでもありません。
 
 リプレイの `recorder` フィールド（アプリ、バージョン、ビルド、エンジンのバージョン、プラットフォーム）は、それを
-記録したソフトウェアを表します。さらに API のリクエストにはすべて `Be-Music-Client` ヘッダー
-（`be-music-web/0.5.0 (engine 0.8.0; build 99cebc2c)`）を付け、送信したソフトウェアを示します。どちらも自己申告
+記録したソフトウェアを表します。さらに、スコアを送信するリクエストにはすべて `Be-Music-Client` ヘッダー
+（`be-music-web/0.5.0 (build 99cebc2c)`）を付け、送信したソフトウェアを示します。どちらも自己申告
 なので、互換性の確認と障害調査に使い、信頼の根拠にはしません。最低クライアントバージョンの制限は実装していません。
 
 ### 5.2 送信処理
 
-[パッケージ README のフロー図](../packages/app-scoreboard/README.ja.md)に処理順を示します。認証とレート制限、入力の検証、重複判定、fingerprint の検証、4 ルールセットでの再計算、R2 と D1 への保存の順に進みます。
+[パッケージ README のフロー図](../packages/app-scoreboard/README.ja.md)に処理順を示します。認証とレート制限、入力の検証、重複判定、fingerprint の検証、3 ルールセットでの再計算、R2 と D1 への保存の順に進みます。
 
 同じプレイを同じアカウントが再送すると、2 つのリクエストが同時に処理中でも保存済みの結果を返し、別アカウントからの再送は拒否します。未知の譜面には chart document が必要です。R2 への書き込み後に D1 を更新します。共有画像はスコア送信とは別の API でアップロードします。
 
@@ -102,7 +104,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 
 文書は丸めた 10 進数を持つので、時刻は 100 µs と時刻の 0.002 %、さらに fingerprint の小節長の丸めが許す分までずれてもかまいません（[fingerprint-spec.ja.md](./fingerprint-spec.ja.md)）。
 
-リプレイが申告するオプションの変更数（`longNoteModifierChangeCount`、`mineModifierChangeCount`）はアシストの区分を決め、どのランキングに載るかを左右します。この数はノーツに現れた変更の数と一致しなければなりません。少なく申告して通常のランキングに残ることはできません。
+リプレイが申告するオプションの変更数（`longNoteModifierChangeCount`、`longNoteOverrideChangeCount`、`mineModifierChangeCount`）はアシストの区分を決め、どのランキングに載るかを左右します。この数はノーツに現れた変更の数と一致しなければなりません。少なく申告して通常のランキングに残ることはできません。
 
 照合を通ったプレイは、L4 も成立していれば `L5` として保存します。次のプレイは照合できず、元のレイヤーのままです。
 
@@ -130,7 +132,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 
 ## 6. スコアのルール
 
-**送るもの。** 送信はオプトインです。プレイヤーが有効にするまで、Scoreboard には何も送りません。有効にした後は、二人用プレイ（COUPLE・TWO-PLAYER）、完全な AUTO プレイとリプレイの再生（ドロップしたリプレイ、リプレイスロット、コースのリプレイ）を除くすべてのプレイを送ります。表示するかどうか、どこに表示するかはプレイヤーではなく Scoreboard が決めます（#788）。部分的なアシスト（オートスクラッチなど）は送り、別に順位付けします。Scoreboard が保存はしても順位付けしないプレイも、それを分類するための情報をリプレイに載せて送ります（`play.tempo`、`play.course`、オプション、アシスト）。フィンガープリントがそろっていないログは検証できないため拒否します。二人用録画も `two-player` で拒否し、二人分の結果をローカルに保持します。合算・片側の譜面を一人用ランキングには載せません。
+**送るもの。** 送信はオプトインです。プレイヤーが有効にするまで、Scoreboard には何も送りません。有効にした後は、二人用プレイ（COUPLE・TWO-PLAYER）、完全な AUTO プレイとリプレイの再生（ドロップしたリプレイ、リプレイスロット、コースのリプレイ）を除くすべてのプレイを送ります。表示するかどうか、どこに表示するかはプレイヤーではなく Scoreboard が決めます（#788）。ただし、オプションの **Submit when** で送るプレイを絞れます。既定では、単曲のプレイは、その譜面の初めてのプレイか、EX-SCORE がローカルの自己ベストを超えたときだけ送ります。**Always** ではすべて送ります。コースのプレイは常に送ります（[Scoreboard への送信](./player-browser-media.ja.md#scoreboard-への送信)）。部分的なアシスト（オートスクラッチなど）は送り、別に順位付けします。Scoreboard が保存はしても順位付けしないプレイも、それを分類するための情報をリプレイに載せて送ります（`play.tempo`、`play.course`、オプション、アシスト）。フィンガープリントがそろっていないログは検証できないため拒否します。二人用録画も `two-player` で拒否し、二人分の結果をローカルに保持します。合算・片側の譜面を一人用ランキングには載せません。
 
 手動プレイでシークすると練習扱い（`PlayResult.practice`）になります。最初のシークでリプレイの記録を破棄し、beatoraja の PRACTICE もリプレイを記録しないので、どちらも送るリプレイがありません。ホストがリプレイデータも渡した場合を含め、Web アプリはその結果のベスト記録更新・Scoreboard 送信・リプレイ自動保存を行いません。コースのステージや NONSTOP でシークすると、コース全体と後続ステージも対象外になります。リプレイがなくてもコース結果は表示できます。練習のプレイを送るには練習範囲をリプレイに記録する必要があり、後の変更に回します。
 
@@ -154,7 +156,8 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 - **アシスト**はオプションの参照元で区分し（`classifyReplayAssists`、[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)）、フラグを付けて保存します。
   `light` と `assist` のプレイはアシストなしのプレイとは別に順位付けします。各ルールセットでは、そのルールの規則で
   ランプを制限します（`lr2` は EASY まで、`beatoraja` は LIGHT ASSIST EASY か ASSIST EASY、`dx` は ASSIST EASY）。
-  `no-save` のプレイ（`dx` ルールの BATTLE、beatoraja の PRACTICE）は `no-save` としてランキング対象外で保存します。
+  `lr2` では、アシストが D-BATTLE、SP TO DP、EXTRA MODE だけなら制限しません。
+  `no-save` のプレイ（`dx` ルールの BATTLE、ANY KEY、LR2 の ADD NOTES など。[アシストと記録の方針](./play-options.ja.md#アシストと記録の方針)を参照）は `no-save` としてランキング対象外で保存します。
   ランプは追加専用の番号で保存し（LIGHT ASSIST EASY は 10）、番号ではなくランプの順序で比べます。
 - **ランキング対象外のプレイ**は保存し、すべてのルールセットで計算し直して数値を返します（順位とプレイヤー数は 0、
   理由は `unranked`）。ただし自己ベストは動かさず、ランキング・集計・すべてのリストから外れます。プレイのページは
@@ -170,8 +173,8 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   プレイの詳細には譜面の形式の行を表示します（`score.bmd`）。この印はクライアントの申告です。譜面の
   フィンガープリントはキー音を含まないので、サーバーでは確かめられません。
 - **ランプと BP はルールセットごとに各ゲームに従います**: `lr2` では DEATH でのクリアは NORMAL です（LR2 の
-  `CheckClear`）。beatoraja では、ゲージからランプを決める場合に HAZARD は FULL COMBO になります。DX Mode にはコースの外の DEATH がありません。そのプレイは拒否し、出所のない DEATH のリプレイはこのルールセットで再判定しません。新規送信には更新後の beatoraja のランプを適用し、保存済み結果のランプは維持します。BP には LR2 も含めどのルールセットでも
-  空 POOR を数えます。この規則より前に保存された `lr2` の結果は、マイグレーション `0012` で書き直しました。BP には、途中で落ちたり ESC で投げたりして判定されなかったノートも両ゲームと同じく数えます（#584）。この規則より前に保存された BP はそのままです。
+  `CheckClear`）。この規則より前に保存された `lr2` のランプは、マイグレーション `0012` で書き直しました。beatoraja では、ゲージからランプを決める場合に HAZARD は FULL COMBO になります。DX Mode にはコースの外の DEATH がありません。そのプレイは拒否し、出所のない DEATH のリプレイはこのルールセットで再判定しません。新規送信には更新後の beatoraja のランプを適用し、保存済み結果のランプは維持します。BP には LR2 も含めどのルールセットでも
+  空 POOR を数えます。BP には、途中で落ちたり ESC で投げたりして判定されなかったノートも両ゲームと同じく数えます（#584）。この規則より前に保存された BP はそのままです。
   ランプと BP はどのクライアントとも同じ規則で決めます（`@be-music/player-engine/replay` の `resolveRulesetResultLamp` と `resolveRulesetResultMissCount`、`@be-music/player-engine/ruleset` の `resolveClearLamp` と `resolveMissCount`）。フルコンボにはすべてのノートが GOOD 以上である必要があるので、ノートのない譜面はゲージのランプになります。ランプはその順位（`clearLampRank`）で保存します。1 FAILED、2 ASSIST EASY、3 EASY、4 NORMAL、5 HARD、6 EX HARD、7 FULL COMBO、8 PERFECT、9 MAX です。
 - **自己ベストは beatoraja 方式**: EX スコア、クリアランプ、ミス数のベストを別々に持ち、それぞれ達成したスコアを
   指します。各ベストは対応するスコアとリプレイを参照できます。ミス数は、クリア・失敗・ESC 中断のいずれも対象にします。
@@ -217,7 +220,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   フィンガープリントのドキュメント、譜面の登録、outcome の合成）。ここではコースのステージであることが条件で、拒否の
   理由にはなりません。ステージはすべて同じルールセットで判定され、コースの制約（ゲージ表、判定の制約、コースが許す
   レーンオプション）に従い、前のステージを計算し直して残った状態（ゲージ、コースのコンボ、コースの最大コンボ。最初の
-  ステージは何も引き継がない）をそのまま引き継いでいる必要があります。プレイは `simulateCourseReplay` で `lr2`、
+  ステージは何も引き継がない）をそのまま引き継いでいる必要があります。プレイは `rejudgeCourseReplay` で `lr2`、
   `beatoraja`、`dx` の下で計算し直し、クライアントがキャッシュした結果は使いません。
 - **到達しなかったステージ。** そのノートは BP に数えるので、ノート数をクライアントの申告に任せません。到達しなかった
   ステージの譜面は必須で（`stage-chart-required`）、ログがそのステージに記録した譜面フィンガープリントになる必要が
@@ -231,7 +234,8 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
 - **落ちたプレイと投げたプレイ。** ステージで落ちたプレイは、単曲の落ちたプレイと同じく保存してランキングに載せます。
   到達しなかったステージのノートは BP に数えます。ESC で投げたプレイも、LR2 の記録と同じく落ちたプレイとして扱います。
   最後に遊んだステージは `play.aborted` を持っていてよく、ゲージにかかわらず落ちたことになり、そのステージの残りと
-  到達しなかったステージのノートを BP に数えます。それより前のステージの ESC 中断は、これまでどおり `aborted` として
+  到達しなかったステージのノートを BP に数えます。投げた後もコースが次のステージへ進むルールセットでは、結果を
+  `truncated` として保存します。それより前のステージの ESC 中断は、これまでどおり `aborted` として
   拒否します。
 - **テンポを変えたプレイは順位付けしません。** コースも単曲と同じくテンポを変えて遊べますが、そのプレイは単曲と
   同じく `tempo` としてランキング対象外で保存します（どのステージでも。NONSTOP ではつないだプレイを見ます）。
@@ -259,7 +263,7 @@ L5 は、文書の正確な位置、小節長、BPM 変更、STOP、`#STP` か�
   コース全体の最大コンボ、到達したステージ数、トロフィーを持ちます。到達したステージごとの数値（EX スコア、ノーツ数、
   BP、最大コンボ、判定、次のステージに引き継いだゲージ、クリアしたかどうか）も持ち、プレイのページはこれでステージ
   ごとに分けて表示します。ベストは譜面と同じく beatoraja 方式（EX スコア、ランプ、BP のベストを別々に持ち、それぞれ
-  達成したプレイを指す）で、アシストありのプレイは別に持ちます。コースのプレイは譜面のスコアも譜面のベストも作りません。
+  達成したプレイを指す）です。コースのプレイは譜面のスコアも譜面のベストも作りません。
 - **トロフィーのベスト。** ほかのベストと一緒にトロフィーのベストを持ち、獲得したプレイを指します。コースの定義は
   トロフィーを易しい順に並べ、プレイは条件を満たす最後のトロフィーを獲得します。そこで各プレイのトロフィーを、その
   一覧での位置（`trophy_rank`。先頭が 1、なしは 0）と一緒に保存し、位置が真に上回ったときだけベストを置き換えます。
@@ -286,18 +290,17 @@ sequenceDiagram
     A->>D: 送信 ID は保存済みか
     loop 遊んだステージごと
         A->>A: プレイドキュメントが playFingerprint になるか (L3)<br/>chart.chartPlayOptions と合うか
-        A->>D: 譜面は既知か。未知なら 409 chart_document_required
+        A->>D: 譜面は既知か。未知なら 409 chart-document-required
     end
     loop 到達しなかったステージごと
         A->>A: 譜面が chartFingerprint になるか
         A->>A: resolveChartRulesetFacts がログの事実と一致するか
     end
-    A->>A: プレイしたルールセットで simulateCourseReplay
-    A->>A: 制約、引き継ぎ、落ちたか投げたか
-    A->>A: lr2、beatoraja、dx で simulateCourseReplay
+    A->>A: lr2、beatoraja、dx で rejudgeCourseReplay
+    A->>A: 制約、引き継ぎ、落ちたか投げたか<br/>（プレイしたルールセットの結果で確認）
     A->>R: PUT コースのリプレイ、新しい譜面ドキュメント
     A->>D: batch: 譜面、コース、コースのスコアと結果、コースのベスト
-    A-->>C: 201 { courseScoreId, courseFingerprint, results, ranks }
+    A-->>C: 201 { courseScoreId, courseFingerprint, results, notSimulated?, unranked? }
 ```
 
 NONSTOP のプレイでは、ステージごとのループの代わりに、つないだ譜面を 1 回作り直します。
@@ -324,7 +327,7 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 単曲は `score`、コースは `course_score` に照合用のハッシュ（`input_signature`）を保存します。流用の候補を調べるには、各テーブルで `matching_score_id IS NOT NULL` の行を抽出します。参照先が削除されると、この列は NULL に戻ります。導入前のスコアは照合対象外です。
 
-- ランキングの取得には `best_scores (chart_fp, ruleset, assisted, best_ex DESC)` のインデックスを使います。
+- ランキングの取得には `best_score (chart_fingerprint, ruleset, assisted, best_ex)` のインデックスを使います。
 - 譜面は、ゲストでないプレイヤー 2 人以上がプレイしたか（ゲストアカウントはいくらでも作れるので数えません）、Scoreboard が取り込む難易度表に
   載った時点で**公開一覧に載ります**。
 - **難易度表**（`difficulty_table`、`difficulty_table_entry`）は、進捗ページ（10 節）のために、Scoreboard が取り込む表を保存します。`src/tables/sources.ts` の固定のリストは、Web プレイヤーの既定のコース表と同じです。これに加えて、Be-Music Registry が公開しているすべての表を `registry-{slug}` という ID で取り込みます（10 節「Be-Music Registry」）。プレイヤーが表を追加することはできません。
@@ -341,40 +344,45 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 リクエストの Valibot スキーマから OpenAPI 3.1 を生成します。`GET /api/v0/openapi.json` と `/api-reference` で参照できます。次のパスは `/api/v0` からの相対パスです。
 
-| メソッド         | パス                                         |
-| ---------------- | -------------------------------------------- |
-| `GET` / `PATCH`  | `/me`                                        |
-| `PUT` / `DELETE` | `/me/avatar`                                 |
-| `GET`            | `/me/summary`                                |
-| `GET` / `PATCH`  | `/me/rivals`                                 |
-| `PUT` / `DELETE` | `/me/rivals/{handle}`                        |
-| `GET`            | `/me/rivals/{handle}/charts`                 |
-| `GET`            | `/me/near`                                   |
-| `GET`            | `/me/overtaken`                              |
-| `GET`            | `/me/blocks`                                 |
-| `PUT` / `DELETE` | `/me/blocks/{handle}`                        |
-| `GET`            | `/me/events`                                 |
-| `POST`           | `/events`                                    |
-| `GET` / `DELETE` | `/events/{id}`                               |
-| `PUT` / `DELETE` | `/events/{id}/entry`                         |
-| `POST`           | `/scores`                                    |
-| `GET` / `PATCH`  | `/scores/{id}`                               |
-| `PUT`            | `/scores/{id}/card`                          |
-| `GET`            | `/scores/{id}/replay`                        |
-| `POST`           | `/charts/offers`                             |
-| `POST`           | `/charts/summaries`                          |
-| `GET`            | `/charts/{chartFingerprint}/opponents`       |
-| `GET`            | `/charts/{chartFingerprint}/scoreboard`      |
-| `GET`            | `/charts/{chartFingerprint}/scoreboard/me`   |
-| `POST` / `GET`   | `/course-scores`                             |
-| `GET` / `PATCH`  | `/course-scores/{id}`                        |
-| `GET`            | `/course-scores/{id}/replay`                 |
-| `PUT`            | `/course-scores/{id}/card`                   |
-| `GET`            | `/tables`                                    |
-| `GET`            | `/players/{handle}/tables/{tableId}`         |
-| `GET`            | `/courses/{courseFingerprint}`               |
-| `GET`            | `/courses/{courseFingerprint}/scoreboard`    |
-| `GET`            | `/courses/{courseFingerprint}/scoreboard/me` |
+| メソッド                 | パス                                         |
+| ------------------------ | -------------------------------------------- |
+| `GET` / `PATCH`          | `/me`                                        |
+| `PUT` / `DELETE`         | `/me/avatar`                                 |
+| `GET`                    | `/me/summary`                                |
+| `GET` / `PATCH`          | `/me/rivals`                                 |
+| `PUT` / `DELETE`         | `/me/rivals/{handle}`                        |
+| `GET`                    | `/me/rivals/{handle}/charts`                 |
+| `GET`                    | `/me/near`                                   |
+| `GET`                    | `/me/overtaken`                              |
+| `GET`                    | `/me/blocks`                                 |
+| `PUT` / `DELETE`         | `/me/blocks/{handle}`                        |
+| `GET`                    | `/me/events`                                 |
+| `POST`                   | `/events`                                    |
+| `GET` / `DELETE`         | `/events/{id}`                               |
+| `PUT` / `DELETE`         | `/events/{id}/entry`                         |
+| `POST`                   | `/scores`                                    |
+| `GET` / `PATCH`          | `/scores/{id}`                               |
+| `PUT`                    | `/scores/{id}/card`                          |
+| `GET`                    | `/scores/{id}/replay`                        |
+| `POST`                   | `/charts/offers`                             |
+| `POST`                   | `/charts/summaries`                          |
+| `GET`                    | `/charts/{chartFingerprint}/opponents`       |
+| `GET`                    | `/charts/{chartFingerprint}/scoreboard`      |
+| `GET`                    | `/charts/{chartFingerprint}/scoreboard/me`   |
+| `POST` / `GET`           | `/course-scores`                             |
+| `GET` / `PATCH`          | `/course-scores/{id}`                        |
+| `GET`                    | `/course-scores/{id}/replay`                 |
+| `PUT`                    | `/course-scores/{id}/card`                   |
+| `GET`                    | `/tables`                                    |
+| `GET`                    | `/library/subscriptions`                     |
+| `GET` / `PUT` / `DELETE` | `/library/subscriptions/{type}/{id}`         |
+| `GET`                    | `/library/contains`                          |
+| `GET`                    | `/players/{handle}/tables/{tableId}`         |
+| `GET`                    | `/courses/{courseFingerprint}`               |
+| `GET`                    | `/courses/{courseFingerprint}/scoreboard`    |
+| `GET`                    | `/courses/{courseFingerprint}/scoreboard/me` |
+
+`PATCH /me` と `/me/avatar` でプロフィールを編集できるのは、単独でのローカル開発だけです。Accounts を設定した環境では `409` `managed-by-accounts` を返し、編集先のアドレス（`manageURL`）を添えます。`/library/*` は、アカウントの Registry のサブスクリプションを Registry に取り次ぎます（パッケージの README）。
 
 `GET /me/summary` は、ダッシュボードの Scoreboard カードに出す、サインイン中の Accounts アカウントの集計を返します。Registry の要約と同じく（[ADR 0047](./adr/0047-dashboard-reads-registry-summary.ja.md)）、Accounts の issuer のオリジンにだけ、`401` も含めて CORS と認証情報付きで応答します。応答にはアカウント（`accountId`）が入っていて、ダッシュボードはそのアカウントにだけ表示します。`v0` は開発中の API で、非互換の変更がありえます。未知の `/api/*` は `404` と `{"error":"not-found"}` を返します。`/api/auth/*` はバージョンを付けない OIDC セッション用エンドポイントです。送信はユーザー ID をキーに `SUBMIT_LIMITER` で制限し、超過時は `429` と `Retry-After: 60` を返します。Web プレイヤーの譜面一覧（`/me/rivals/{handle}/charts`、`/me/near`、`/me/overtaken`、`/charts/{chartFingerprint}/opponents`、`/charts/offers`、`/charts/summaries`）には別の制限 `LIST_LIMITER` を使い、ユーザー ID（未ログインならアドレス）ごとに数えて、同じ形の `429` を返します。具体的な制限値は `cloudflare.config.ts` が定義します。
 
@@ -428,14 +436,14 @@ D1 の正本は [`src/db/schema.ts`](../packages/app-scoreboard/src/db/schema.ts
 
 - **作成**: `POST /events` に、タイトル、説明、Scoreboard が順位付けするルールセットを 1 つ、期間（終了は開始より後かつ現在より後、最長 92 日）、1〜10 個の譜面を渡します。譜面は fingerprint か譜面ページのリンクで指定し、プレイが 1 回以上送信されている必要があります。ゲストアカウントはイベントを所有できず、1 人が所有できるのは 20 個までです。作成者は自動で参加します。
 - **参加**: イベントはどこにも一覧されず、ID（UUID）がリンクの秘密の部分です。リンクを知っていれば誰でもイベントを読めます。ゲストを含むどのアカウントでも、ログインしていれば終了まで `PUT /events/{id}/entry` で参加できます（500 人まで）。`DELETE` で参加をやめます。`GET /me/events` は、所有または参加しているイベントを返します。
-- **順位**: 参加者ごとに、開始から終了までに受け付けたプレイのうち、譜面ごとのベスト EX スコアを、イベントのルールセットで集計します。アシストあり、非表示、ランキング対象外のプレイと、イベントのルールセットで再判定が打ち切られた結果は数えません。参加前でも、期間内のプレイは数えます。合計の大きい順に並べ、合計が同じなら同じ順位にして、参加した順に並べます。
+- **順位**: 参加者ごとに、開始から終了までに受け付けたプレイのうち、譜面ごとのベスト EX スコアを、イベントのルールセットで集計します。アシストあり、非表示、ランキング対象外のプレイと、イベントのルールセットで `outcome`（`truncated`、`legacy-long-notes`）の付いた結果は数えません。参加前でも、期間内のプレイは数えます。合計の大きい順に並べ、合計が同じなら同じ順位にして、参加した順に並べます。
 - **削除**: 所有者だけが削除できます（`DELETE /events/{id}`）。プレイは残ります。
 
 ## 10. ページ（`scoreboard.be-music.app`）
 
 Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/service-web-theme/server` を通して Lit テンプレートを描画します。Tailwind CSS v4 と Basecoat でページを整え、OS の配色に従います。共通のサービスビューはサーバーとクライアントで同じ表示モデルを使います。ブラウザーのコンポーネントは `@be-music/service-web-theme/client` を読み込み、htmx が非同期リクエストと部分遷移を担います。
 
-- `/` — 最新のスコアとコースのプレイ。ゲストと未掲載譜面のフィルターを持ちます。
+- `/` — 最新のスコアとコースのプレイ。ゲストのプレイを加えるフィルターを持ちます。まだ掲載されていない譜面のプレイは、遊んだ本人にだけ見えます。
 - `/scores/:id` — スコア。リプレイが公開されていれば、Web プレイヤーで再生する**リプレイを見る**ボタンを付けます（[リプレイのリンク](./replay-browser.ja.md#リプレイのリンク)）。Scoreboard がスコアを計算したことを示す 1 行も置き、検証の内容を説明するヘルプへリンクします（コースのプレイにも同じ 1 行があります）
 - `/chartsets/:id` — 1 作品の譜面一覧（同梱譜面、次に差分）。公開一覧にある譜面には人数を添えます。
 - `/charts/:chartFp` — 譜面のランキング、プレイ数とランプの分布、譜面の詳細（モード、TOTAL、判定ランク、LN モード、ファイルハッシュ）。公開一覧にまだない譜面では、ランキングとファイルごとのプレイ数を、閲覧者自身のプレイだけから出します。ログイン中は、**ライバル**のスイッチで自分のライバルだけに絞れます。ほかのプレイヤーの行には、その人をライバルに追加する・外すボタンを出します。
@@ -444,7 +452,7 @@ Scoreboard Worker の Hono のルートは D1 を直接読み、`@be-music/servi
 - `/players/:handle` 以下のアドレスは、プレイヤーが変更する前の handle からも今の handle へリダイレクトします（`src/pages/former-handle.ts`）。プレイヤーは元の handle に戻せるので、リダイレクトはブラウザーに毎回確かめさせます。
 - `/events` — ログイン中のプレイヤーのイベント（所有または参加中）と、作成フォーム。`/events/:id` — イベントの期間・ルールセット・譜面、参加と退出のボタン、ランキング（各プレイヤーの合計と、プレイにリンクした譜面ごとの EX スコア）。どちらも検索エンジンには載せません。
 - `/rivals` — ログイン中のプレイヤーのライバル（並び順の番号と、1 つ上・下へ動かすボタン付き）、自分をライバルにしているプレイヤー（相互の印と、追加し返す・ブロックするボタン付き）、自分をライバルに追加させるかのスイッチ、ブロックしたプレイヤー。OIDC の構成では `/settings` を Accounts が持つので、Scoreboard に置いています。
-- `/courses/:courseFp` — コースのランキング（各プレイヤーのベスト EX スコア、ランプ、BP、トロフィー。アシストありのプレイ、ゲスト、ライバルは譜面のページと同じスイッチで切り替え）、譜面のページへリンクしたステージ、プレイ数とランプの分布、詳細（種類、制約）。アカウントを持つプレイヤーが誰も遊んでいないコースは検索エンジンに載せません
+- `/courses/:courseFp` — コースのランキング（各プレイヤーのベスト EX スコア、ランプ、BP、トロフィー。ゲストとライバルは譜面のページと同じスイッチで切り替え、アシストのスイッチで出るのは、アシストありのプレイが順位付けの対象から外れる前のベストだけ）、譜面のページへリンクしたステージ、プレイ数とランプの分布、詳細（種類、制約）。アカウントを持つプレイヤーが誰も遊んでいないコースは検索エンジンに載せません
 - `/course-scores/:id` — コースのプレイをすべてのルールセットで（到達したステージ数、トロフィー）、表示ルールセットでステージごとに（判定、BP、各ステージが引き継いだゲージ、到達しなかったステージ）表示し、リプレイと、本人には非表示にするスイッチを付けます。トップページはプレイの下に最新のコースのプレイを並べます
 
 どのページも、ヘッダーで選んで Cookie に保存する 1 つの**表示ルールセット**（LR2、beatoraja、DX Mode）で値を表示し、
@@ -491,7 +499,7 @@ Scoreboard と Be-Music Registry は、方向ごとに 1 本のサービスバ�
 
 カードはタイトル、アーティスト、レベル、ランプ、スコア、判定、順位、ルールセット、プレイヤーと日付を表示します。譜面ドキュメントが利用できる場合は密度の高い区間を描き、対応できない場合は装飾用ノーツを使います。重要な内容は各辺から 24 px、角の 48 px 四方と左下のラベル領域を避けます。レイアウトは `src/pages/share-card-safe-area.ts` とそのテストが定義します。
 
-画像はクライアントが作るため、スコアの検証には使いません。コースの共有画像もブラウザーで生成します（`client/course-card.ts`）。`PUT /api/v0/course-scores/{id}/card` で送信し、`/course-scores/{id}/card` で配信します。右側にはプレイフィールドの代わりにステージ名、スコアレート、クリア・失敗・未到達を表示し、5 行を超える分は残り件数にまとめます。見出しにはコース種別、到達ステージ数、トロフィーを表示します。
+画像はクライアントが作るため、スコアの検証には使いません。コースの共有画像もブラウザーで生成します（`client/course-card.ts`）。`PUT /api/v0/course-scores/{id}/card` で送信し、`/course-scores/{id}/card` で配信します。右側にはプレイフィールドの代わりにステージ名、スコアレート、クリア・失敗・未到達を表示し、行は 5 つで、ステージが 6 つ以上あるコースでは 4 つまで出し、5 行目に残りの件数を出します。見出しにはコース種別、到達ステージ数、トロフィーを表示します。
 
 ## 12. モデレーション
 

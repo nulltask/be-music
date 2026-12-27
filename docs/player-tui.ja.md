@@ -58,7 +58,7 @@ TTY support がない場合や TUI 初期化に失敗した場合、player は t
 ## Entry flow
 
 input path が単一 chart の場合、CLI はその chart を parse し、loading screen を準備し、gameplay を実行し、その後 result screen を表示します。
-単一 chart mode の result screen は replay を受け付けます。
+result screen では、directory mode と同じく replay（`r`）もできます。
 
 input path が directory の場合、CLI は `.bms`、`.bme`、`.bml`、`.pms`、KaleidBeat の `.bmc` と `.bmd`、`.bmson`、`.n2s`（ナナシグルーヴ2）、LRX の `.lrs` file を再帰的に探索します。
 Music Select list を構築し、次の小さな state machine で遷移します。
@@ -73,9 +73,9 @@ stateDiagram-v2
   [*] --> select
   select --> play: chart を選ぶ
   select --> exit: Esc / Ctrl+C
-  play --> result: play が終わる
+  play --> result: play が終わる / Esc
   play --> play: restart
-  play --> select: Esc
+  play --> select: 読み込み中の Esc
   play --> exit: Ctrl+C
   result --> play: replay (r)
   result --> select: Enter / Esc
@@ -83,7 +83,7 @@ stateDiagram-v2
   exit --> [*]
 ```
 
-directory mode では gameplay 中の `Esc` は Music Select へ戻ります。
+gameplay 中の `Esc` は play を終えて result を表示し、loading screen での `Esc` は Music Select へ戻ります。
 `Ctrl+C` は exit code `130` で終了します。
 restart は新しい playback run を作り、control-flow random branch を引き直します。
 
@@ -176,8 +176,9 @@ CLI は `~/.be-music/player.json` に次の設定を保存します。
 terminal player は LR2 skin file や beatoraja skin file を読み込みません。
 独自の TUI を描画し、note、scoring、gauge、input、timing、BGA cue、result summary は共有 engine semantics を使います。
 
-互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|dx>`（既定 `lr2`）と
-`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`（既定 `GROOVE`）。各ルールセットが何を支配するかは
+互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|dx|plugout>`（既定 `lr2`）と
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`（既定 `GROOVE`）。`--gauge <source>:<NAME>` とすると、判定するルールセットに関係なく、ほかの source のゲージを
+選べます（`lr2:HARD`、`beatoraja:EX-HARD`）。各ルールセットが何を支配するかは
 [判定とゲージ](./player-judgment.ja.md) を参照してください。サバイバル系ゲージが尽きるとその場でプレイを終えます。
 `--no-end-on-failure` は練習用に最後まで判定を続けます（`PlayerOptions.endOnFailure: false`）。
 

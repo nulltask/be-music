@@ -40,6 +40,9 @@ resolution. Add a chart here and it is picked up automatically; break one and th
 | `measure-length.bms`        | A single shortened measure surrounded by normal ones.                                                                                                          |
 | `bus-volume-channels.bms`   | Channels `97` (BGM bus) and `98` (key bus) dynamic volume, including both buses moving on the same beat.                                                       |
 | `nonpositive-bpm.bms`       | Channel `08` pointed at a zero slot, a negative slot, and an undefined slot — the tempo points the timeline has to drop while still leaving a playable chart.   |
+| `negative-bpm-reverse.bms` | A negative `#BPMxx` through channel `08`: LR2 scrolls the chart backwards from there, and nothing after it sounds. |
+| `negative-bpm-undefined-slot.bms` | Channel `08` pointed at an undefined `#BPMxx`, which LR2 reads as a BPM of -1. |
+| `negative-bpm-zero.bms` | A `#BPMxx` of 0 through channel `08`: the scroll stops in LR2 and no later event fires. |
 
 ### Long notes
 
@@ -122,6 +125,7 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `branch.wav`, `right.wav`, `wrong.wav`                     | Secondary keysounds, mostly for telling control-flow branches apart by ear.       |
 | `retrigger_a.wav`, `retrigger_b.wav`                       | The 2.2 s samples the retrigger charts need in order to overlap at all.           |
 | `ogg-test.ogg`                                             | The Vorbis sample `ogg-test.bms` declares.                                        |
+| `negative-bpm-beep1.wav`, `negative-bpm-beep2.wav`, `negative-bpm-bgm.wav` | The keysounds and the BGM of the `negative-bpm-*.bms` charts. |
 | `render-codec-test.mp3` / `.ogg` / `.opus`                 | The chart-audio-renderer's per-codec decode cases, and its missing-`.wav` fallback case. |
 
 `prismatic-toybox/` and `coat-check/` keep their files to themselves. Their songs, charts, pictures and sound files are original, contain no third-party media and are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sounds were synthesized from oscillators and noise. The folders hold no SoundFont, whose license is its own: the charts play with the player's default one.

@@ -23,7 +23,7 @@ A KaleidBeat `.bmd` chart is rendered with the SoundFont its `#SOUNDFONT` names,
 - Output format `.wav` / `.aiff`
 - Sample loading: `WAV` / `MP3` / `OGG` (Vorbis/Opus) / `OPUS`
 - Reflects bar length / BPM / STOP
-- 100001 times the BPM gimmick value of LR2 series is processed by time resolution
+- Resolves the timing of charts that use LR2's 100001× BPM gimmick
 - Applies `#VOLWAV`, `#xxx97` / `#xxx98`, bmson `notes.c`, `#WAVCMD 01 xx vv`, and `#EXWAVxx v` volume scaling
 
 ## SEA (Single Executable Applications)

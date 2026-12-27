@@ -320,7 +320,7 @@ classDiagram
 - `argb`: `#ARGBxx` のマップ
 - `player`: `#PLAYER` の値
 - `pathWAV`: `#PATH_WAV` の値
-- `base`: 譜面が `#BASE 62` を宣言している場合は `62`。それ以外は省略し、省略時は `36`
+- `base`: 譜面が `#BASE 62` を宣言している場合、`.bmd` の譜面、1 つの表に 1,295 を超えるキーが要る bmson / LRX の譜面では `62`。それ以外は省略し、省略時は `36`
 - `baseBPM`: `#BASEBPM` の値
 - `stp`: `#STP` の値配列
 - `option`: legacy 互換の最後の無条件 `#OPTION` 値。分岐解決後は最後に有効な宣言
@@ -372,9 +372,10 @@ ID を消費する code は手動で upper-case せず、`resolveBMSBase(json)` 
 `bmson` は bmson 固有の追加情報を保持する拡張領域です。
 
 - `version`: bmson のバージョン文字列
-- `info`: `resolution` に加え、`subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType`（beatoraja の `info.ln_type`: `1` = LN、`2` = CN、`3` = HCN）, 画像/preview 系を保持
+- `info`: `resolution` に加え、`subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType`（beatoraja の `info.ln_type`: `1` = LN、`2` = CN、`3` = HCN。KaleidBeat の `4` = HLN）, 画像/preview 系を保持
 - `barlinesSuppressed`: bmson source が明示的に `lines: []` を書いた場合だけ `true` になります。`lines` 欠落とは区別し、欠落時は既定の 4/4 barline model を意味します
-- `bga`: `header`, `events`, `layerEvents`, `poorEvents` を保持
+- `bga`: `header`, `sequences`, `events`, `layerEvents`, `poorEvents` を保持
+- `conditional`: KaleidBeat の `conditional_blocks`。ブロック、`default` 以外の分岐のオブジェクト、分岐だけが使う WAV キーを保持
 
 `preservation` は round-trip のための source-level 情報を保持する補助レイヤーです。
 
@@ -403,16 +404,19 @@ interface BeMusicEvent {
     l?: number;
     c?: boolean;
     t?: number;
+    up?: boolean;
     damage?: number;
+    recovery?: number;
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
+    conditional?: { block: number; branch: number };
   };
 }
 ```
 
 `bmson.damage` は beatoraja の bmson 拡張 `mine_channels` の地雷に使います。
 譜面で authoring された gauge damage を非負数で保持し、それ以外の event（`key_channels`（beatoraja の隠しノート）から読んだ不可視オブジェクトを含む）では省略します。
-`bmson.t` は beatoraja のノート単位のロングノート種別（`notes[].t`: `1` = LN、`2` = CN、`3` = HCN）です。ロングノート（`l > 0`）のときだけ保持し、`bmson.info.lnType` より優先されます。
+`bmson.t` は beatoraja のノート単位のロングノート種別（`notes[].t`: `1` = LN、`2` = CN、`3` = HCN。KaleidBeat の `4` = HLN）です。ロングノート（`l > 0`）のときだけ保持し、`bmson.info.lnType` より優先されます。
 `bmson.freeZoneSound: true` は、KaleidBeat の `free_zone_channels` のエントリの `name` が各ゾーンの開始で鳴らす BGM オブジェクトに付けます。文書が `free_zone_channels` を保持している間は、bmson の書き出しで省きます。
 
 結合済みの bmson NONSTOP 譜面は、2文字を超えるリソースキーを使えます。`normalizeObjectKey(value, base, true)` はそのキーを保持し、BMS のトークンの正規化は従来どおりです。`bmson.sampleOffsetSeconds` と `bmson.sampleDurationSeconds` は、配置後の譜面時刻とは独立に元の音声座標を保持します。オフセットが明示され長さがない場合はサンプルの末尾まで再生します。`bmson.info.totalUnit` は最後のステージの TOTAL の単位（`absolute` または `percent`）を保持します。これらは Be-Music の IR のフィールドで、外部の bmson のキーではありません。
@@ -435,7 +439,7 @@ interface BeMusicEvent {
 1. `measure`
 2. `position` (分数の厳密比較)
 3. `channel`
-4. `value`
+4. `03`・`08`・`09`・`SC`・`SP` では `bmsLineOrder`（後の行が後ろ）、ほかのチャンネルでは `value`
 
 分数比較は浮動小数を使わず、クロス積で判定します。
 
@@ -448,6 +452,8 @@ flowchart LR
   subgraph in["読み込み"]
     bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
     bmsonIn[".bmson"]
+    lrxIn[".lrs"]
+    n2sIn[".n2s"]
     jsonIn[".json"]
   end
   ir["BeMusicJSON<br/>(@be-music/chart-source)"]
@@ -458,6 +464,8 @@ flowchart LR
   end
   bmsIn -->|parseBMS| ir
   bmsonIn -->|parseBmson| ir
+  lrxIn -->|parseLRXBytes| ir
+  n2sIn -->|parseN2SBytes| ir
   jsonIn -->|"parseChart(…, 'json')"| ir
   ir -->|stringifyBMS| bmsOut
   ir -->|stringifyBmson| bmsonOut
@@ -465,7 +473,7 @@ flowchart LR
 ```
 
 - `chart-writer` は `position` 分母情報を使って小節内解像度を決定します
-- `parseJson` は `position` タプルを必須とし、欠損イベントはエラー扱いにします
+- `parseChart(…, 'json')` は、すべてのイベントに `position` のタプルを必須とし、なければエラーにします。`events` のない文書は空の譜面になります
 - beat 変換やイベント順序などの譜面意味論 helper は `@be-music/chart-model` が提供します
 
 ## LRX の値

@@ -9,8 +9,8 @@ the terminal player and the skin packages can use them too. The web runtime, the
 state resolvers use them today.
 
 The package is runtime-neutral: no renderer, no DOM, no Node. Time and randomness come in as inputs, so every model
-runs the same in the browser, in Node and in tests. It builds on `@be-music/chart-model`, `@be-music/chart-source` and
-`@be-music/player-engine` only.
+runs the same in the browser, in Node and in tests. It builds on `@be-music/chart-model`, `@be-music/chart-parser/core`,
+`@be-music/chart-source`, `@be-music/player-engine` and `@be-music/shared-utils` only.
 
 The models and the rules behind them are described in [Scene models](../../docs/scene-model.md).
 
