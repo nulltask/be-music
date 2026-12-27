@@ -227,6 +227,7 @@ export interface OptionSettings {
   gaugeAutoShift: PlayerGUIState['gaugeAutoShift'];
   bottomShiftableGauge: PlayerGUIState['bottomShiftableGauge'];
   bmsonTotalMode: PlayerGUIState['bmsonTotalMode'];
+  openingMeasure: PlayerGUIState['openingMeasure'];
   autoScratch1P: boolean;
   autoScratch2P: boolean;
   anyKey: boolean;
@@ -511,6 +512,7 @@ function pickPlayOptionSettings(
   assign(settings, 'judgeAlgorithm', oneOf(raw.judgeAlgorithm, ['combo', 'duration', 'lowest'] as const));
   assign(settings, 'gaugeAutoShift', resolvePlayOptionValue('gaugeAutoShift', raw.gaugeAutoShift));
   assign(settings, 'bmsonTotalMode', resolvePlayOptionValue('bmsonTotalMode', raw.bmsonTotalMode));
+  assign(settings, 'openingMeasure', resolvePlayOptionValue('openingMeasure', raw.openingMeasure));
   assign(settings, 'bottomShiftableGauge', resolvePlayOptionValue('bottomShiftableGauge', raw.bottomShiftableGauge));
   assign(settings, 'scrollSection', resolvePlayOptionValue('scrollSection', raw.scrollSection));
   assign(settings, 'scrollRate', resolvePlayOptionValue('scrollRate', raw.scrollRate));
@@ -977,6 +979,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('scrollRate');
   assignState('gaugeAutoShift');
   assignState('bmsonTotalMode');
+  assignState('openingMeasure');
   assignState('bottomShiftableGauge');
   assignState('autoScratch1P');
   assignState('autoScratch2P');
@@ -1174,6 +1177,7 @@ export function captureOptionSettings(state: PlayerGUIState, extras: OptionSetti
     scrollRate: state.scrollRate,
     gaugeAutoShift: state.gaugeAutoShift,
     bmsonTotalMode: state.bmsonTotalMode,
+    openingMeasure: state.openingMeasure,
     bottomShiftableGauge: state.bottomShiftableGauge,
     autoScratch1P: state.autoScratch1P,
     autoScratch2P: state.autoScratch2P,
