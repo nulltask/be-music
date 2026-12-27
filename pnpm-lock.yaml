@@ -787,14 +787,14 @@ importers:
         specifier: workspace:*
         version: link:../skin-lr2
       '@ffmpeg/core':
-        specifier: ^0.12.10
-        version: 0.12.10
+        specifier: ^0.13.0
+        version: 0.13.0
       '@ffmpeg/ffmpeg':
-        specifier: ^0.12.15
-        version: 0.12.15
+        specifier: ^0.13.0
+        version: 0.13.0(@ffmpeg/core@0.13.0)
       '@ffmpeg/util':
-        specifier: ^0.12.2
-        version: 0.12.2
+        specifier: ^0.13.0
+        version: 0.13.0
       '@wasm-audio-decoders/ogg-vorbis':
         specifier: ^0.1.20
         version: 0.1.20
@@ -1753,21 +1753,26 @@ packages:
   '@eshaz/web-worker@1.2.2':
     resolution: {integrity: sha512-WxXiHFmD9u/owrzempiDlBB1ZYqiLnm9s6aPc8AlFQalq2tKmqdmMr9GXOupDgzXtqnBipj8Un0gkIm7Sjf8mw==}
 
-  '@ffmpeg/core@0.12.10':
-    resolution: {integrity: sha512-dzNplnn2Nxle2c2i2rrDhqcB19q9cglCkWnoMTDN9Q9l3PvdjZWd1HfSPjCNWc/p8Q3CT+Es9fWOR0UhAeYQZA==}
-    engines: {node: '>=16.x'}
+  '@ffmpeg/core@0.13.0':
+    resolution: {integrity: sha512-X1UxYeEXkfL26KLzw6sRw/fOq42rtNDHGyue1sX8gOTGVe5QHTaEgvD7Tu/fgQdoCqONrVHLaV2DZeK8xGJdPQ==}
+    engines: {node: '>=22'}
 
-  '@ffmpeg/ffmpeg@0.12.15':
-    resolution: {integrity: sha512-1C8Obr4GsN3xw+/1Ww6PFM84wSQAGsdoTuTWPOj2OizsRDLT4CXTaVjPhkw6ARyDus1B9X/L2LiXHqYYsGnRFw==}
-    engines: {node: '>=18.x'}
+  '@ffmpeg/ffmpeg@0.13.0':
+    resolution: {integrity: sha512-u/Oni6b2l3MuG11V+ymCrnqfNNyX3XdL5zL3E0/NkrE4wMINiiRipwDp8OroNmI4GqXnATX0gGpTNd0k+/ZcEw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      '@ffmpeg/core': ^0.13.0
+    peerDependenciesMeta:
+      '@ffmpeg/core':
+        optional: true
 
-  '@ffmpeg/types@0.12.4':
-    resolution: {integrity: sha512-k9vJQNBGTxE5AhYDtOYR5rO5fKsspbg51gbcwtbkw2lCdoIILzklulcjJfIDwrtn7XhDeF2M+THwJ2FGrLeV6A==}
-    engines: {node: '>=16.x'}
+  '@ffmpeg/types@0.13.0':
+    resolution: {integrity: sha512-gPZQ3ZOEjyhHuV7LSl80rKYXWaYUtAEVDitUjbpZfkBuLRHN/kciNJK9istk7OsloZYEUxmk30gRir9X5sVBTQ==}
+    engines: {node: '>=22'}
 
-  '@ffmpeg/util@0.12.2':
-    resolution: {integrity: sha512-ouyoW+4JB7WxjeZ2y6KpRvB+dLp7Cp4ro8z0HIVpZVCM7AwFlHa0c4R8Y/a4M3wMqATpYKhC7lSFHQ0T11MEDw==}
-    engines: {node: '>=18.x'}
+  '@ffmpeg/util@0.13.0':
+    resolution: {integrity: sha512-D31pXXVxUQY29oGz1M/6+cnUa4YfCLfHMVadxWe30sT38lmmSJqz3U1iW8ZEqCAyvrBZoQaC29c5UZp595A5JA==}
+    engines: {node: '>=22'}
 
   '@fontsource-variable/inter-tight@5.3.1':
     resolution: {integrity: sha512-+MF6IfFFDb20tp/oy9Cux6tGv363Li5ctAYrEuSiJHvyTDF18fWzBKRDBfCpo1XYe9qYo3KA3zjJT0q6xP5X9g==}
@@ -5135,15 +5140,17 @@ snapshots:
 
   '@eshaz/web-worker@1.2.2': {}
 
-  '@ffmpeg/core@0.12.10': {}
+  '@ffmpeg/core@0.13.0': {}
 
-  '@ffmpeg/ffmpeg@0.12.15':
+  '@ffmpeg/ffmpeg@0.13.0(@ffmpeg/core@0.13.0)':
     dependencies:
-      '@ffmpeg/types': 0.12.4
+      '@ffmpeg/types': 0.13.0
+    optionalDependencies:
+      '@ffmpeg/core': 0.13.0
 
-  '@ffmpeg/types@0.12.4': {}
+  '@ffmpeg/types@0.13.0': {}
 
-  '@ffmpeg/util@0.12.2': {}
+  '@ffmpeg/util@0.13.0': {}
 
   '@fontsource-variable/inter-tight@5.3.1': {}
 
