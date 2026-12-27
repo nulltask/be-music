@@ -13,6 +13,8 @@ pnpm run stringify chart.json chart.bms --format bms
 pnpm run stringify chart.json chart.bmson --format bmson
 ```
 
+What the output cannot hold as the chart has it is printed to standard error. From code, pass `onDiagnostic` to `stringifyBMS` / `stringifyBmson`; [Reported losses](../../docs/format-compat.md#41-reported-losses) lists the codes.
+
 ## Compatibility
 
 - Output BMS/bmson from intermediate representation (JSON)

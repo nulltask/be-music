@@ -17,6 +17,18 @@ import { createBmsonValueKeyTable, encodeBmsonKey } from './bmson-keys.ts';
  * channels is one the writer reads.
  */
 
+/** The unknown fields of a document this module reads as objects. */
+export const BMSON_OBJECT_FIELDS: readonly string[] = [
+  'text_events',
+  'judge_rank_events',
+  'speed_events',
+  'potion_notes',
+  'dummy_notes',
+  'dummy_mine_notes',
+  'dummy_potion_notes',
+  'free_zone_channels',
+];
+
 type PositionResolver = (y: number) => { measure: number; position: BeMusicPosition };
 
 interface PulseValue<Value> {
