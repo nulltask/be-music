@@ -119,7 +119,7 @@ Known limits: a measure length or value whose intended denominator is above the 
 
 - **Notes**: the judged notes, one per lane and position as Be-Music keeps them: of several notes at one lane and position a long note wins over a tap, and otherwise the first in event order (the lowest object value; for bmson, the first sound channel). A long note carries its end time and mode, both exact:
   - `#LNOBJ`: the end is the end object's own time; it pairs with the previous object of that `1x` / `2x` channel, as in Be-Music (an object at a tick that holds a `5x` / `6x` object resets the pairing);
-  - `5x` / `6x`: `#LNTYPE 1` pairs consecutive objects of a channel and the end is the second object's time; `#LNTYPE 2` runs end at the cell right after the run's last object. An omitted `#LNTYPE` uses Type 1;
+  - `5x` / `6x`: `#LNTYPE 1` pairs consecutive objects of a channel and the end is the second object's time, or the time of an `#LNOBJ` object of the lane that comes between the two with no other `1x` / `2x` object before it (the second object then starts the next note); `#LNTYPE 2` runs end at the cell right after the run's last object. An omitted `#LNTYPE` uses Type 1;
   - bmson: the end is pulse `y + l`, mapped like any position.
   - Mode: bmson per-note `t`, else `info.ln_type`, else 1 (LN); BMS valid explicit `#LNMODE`, else initial HDX LONGMODE (0 = CN, 1 = HCN), else 1; `#LNMODE 4` is KaleidBeat's HLN. A long note that ends on a KaleidBeat `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ` object has mode 2, 3 or 4 whatever the chart's mode is. An end that does not come after its start leaves a normal note.
 - **FREE ZONE**: in every lane mode but 9 / 24 / 48 KEY, Be-Music plays an object of lane `17` / `27` (from `1x` / `2x` or bmson, not from `57` / `67`) as a one-beat FREE ZONE note, ignoring any `#LNOBJ` end or bmson `l` it has. Such a note is `{"m", "p", "lane", "fz": true, "ln": mode}` without `end`, where the mode is bmson `t`, else `info.ln_type`, else 1.
@@ -183,7 +183,7 @@ Segments whose outcomes can interact are evaluated together as one **factor** (o
 - they place an object on one lane at one position, or a delta note starts there (a lane keeps one judged note per position);
 - in a **pairing stream** — `obj:<lane>`, the `1x` / `2x` objects of a lane when some `#LNOBJ` exists, or `ln:<lane>`, the `5x` / `6x` objects of a lane when it has any — their **reach** overlaps. A segment's reach in a stream runs from the last object of the stream outside control flow strictly before the earliest time the segment touches in it (its own objects there, and the starts and ends of its delta notes on that lane) to the first such object strictly after the latest one, or to −∞ / +∞ when there is none; reaches are closed intervals.
 
-A `5x` / `6x` object also touches the `obj:<lane>` stream of its lane because it resets the pairing there. Two segments that both change `extensionLanes` interact too.
+A `5x` / `6x` object also touches the `obj:<lane>` stream of its lane, because it resets the pairing there and an `#LNOBJ` object can end its note. Two segments that both change `extensionLanes` interact too.
 
 Interaction is transitive (union–find). For non-interacting factors, the play document of an outcome is the content outside control flow with every factor's delta applied, and the result does not depend on the order: the deltas are additive.
 
