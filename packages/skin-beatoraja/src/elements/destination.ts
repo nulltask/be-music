@@ -415,20 +415,23 @@ export const ZERO_BEATORAJA_OFFSET: Readonly<BeatorajaSkinOffsetValue> = Object.
  * application, which differs from a single final clamp whenever any intermediate step
  * saturates. The `.a` field is kept on the return type for back-compat but should not be
  * fed into Pixi alpha directly.
+ *
+ * A renderer that asks for one per destination every frame gives `out` to be written into.
  */
 export function combineBeatorajaOffsets(
   ids: ReadonlyArray<number>,
   resolve: (offsetId: number) => Readonly<BeatorajaSkinOffsetValue> | undefined,
+  out?: BeatorajaSkinOffsetValue,
 ): Readonly<BeatorajaSkinOffsetValue> {
-  if (ids.length === 0) return ZERO_BEATORAJA_OFFSET;
+  if (ids.length === 0 && out === undefined) return ZERO_BEATORAJA_OFFSET;
   let x = 0;
   let y = 0;
   let w = 0;
   let h = 0;
   let r = 0;
   let aSum = 0; // raw sum — see `applyBeatorajaOffsetAlpha` for the upstream-faithful clamp.
-  for (const id of ids) {
-    const v = resolve(id);
+  for (let index = 0; index < ids.length; index += 1) {
+    const v = resolve(ids[index]!);
     if (v === undefined) continue;
     x += v.x;
     y += v.y;
@@ -437,7 +440,14 @@ export function combineBeatorajaOffsets(
     r += v.r;
     aSum += v.a;
   }
-  return { x, y, w, h, r, a: aSum };
+  if (out === undefined) return { x, y, w, h, r, a: aSum };
+  out.x = x;
+  out.y = y;
+  out.w = w;
+  out.h = h;
+  out.r = r;
+  out.a = aSum;
+  return out;
 }
 
 /**
@@ -474,8 +484,8 @@ export function applyBeatorajaOffsetAlpha(
   let a = baseAlpha;
   if (a > 1) a = 1;
   else if (a < 0) a = 0;
-  for (const id of ids) {
-    const v = resolve(id);
+  for (let index = 0; index < ids.length; index += 1) {
+    const v = resolve(ids[index]!);
     if (v === undefined) continue;
     a += v.a / 255;
     if (a > 1) a = 1;
@@ -507,28 +517,37 @@ const BEATORAJA_CENTER_X: ReadonlyArray<number> = [0.5, 0, 0.5, 1, 0, 0.5, 1, 0,
 /** libGDX Y-UP origin Y values. We subtract from 1 to land in Pixi Y-DOWN anchor space. */
 const BEATORAJA_CENTER_Y_UP: ReadonlyArray<number> = [0.5, 0, 0, 0, 0.5, 0.5, 0.5, 1, 1, 1];
 
-export function centerToAnchor(center: number): { x: number; y: number } {
-  const c = clampCenter(center);
-  return {
-    x: BEATORAJA_CENTER_X[c]!,
-    y: 1 - BEATORAJA_CENTER_Y_UP[c]!,
-  };
+export function centerToAnchor(center: number): Readonly<{ x: number; y: number }> {
+  return BEATORAJA_ANCHORS[clampCenter(center)]!;
 }
+
+/** The anchor of each `center`; every element asks for its own every frame. */
+const BEATORAJA_ANCHORS: ReadonlyArray<Readonly<{ x: number; y: number }>> = BEATORAJA_CENTER_X.map((x, center) => ({
+  x,
+  y: 1 - BEATORAJA_CENTER_Y_UP[center]!,
+}));
 
 /**
  * How far an offset moves the corner of a destination's rect, y up (`SkinObject.applyOffsets`): by the offset itself,
  * less what keeps the point `offsetCenter` names in place as the size grows. A `relative` rect takes the size alone, and
- * keeps its corner unless it names a point.
+ * keeps its corner unless it names a point. Written into `out`.
  */
 export function beatorajaOffsetShift(
   group: Pick<BeatorajaDestinationGroup, 'relative' | 'offsetCenter'>,
   offset: Pick<BeatorajaSkinOffsetValue, 'x' | 'y' | 'w' | 'h'>,
+  out: { x: number; y: number } = { x: 0, y: 0 },
 ): { x: number; y: number } {
   const center = group.offsetCenter ?? 0;
   const x = offset.w * BEATORAJA_CENTER_X[center]!;
   const y = offset.h * BEATORAJA_CENTER_Y_UP[center]!;
-  if (!group.relative) return { x: offset.x - x, y: offset.y - y };
-  return center === 0 ? { x: 0, y: 0 } : { x: -x, y: -y };
+  if (!group.relative) {
+    out.x = offset.x - x;
+    out.y = offset.y - y;
+  } else {
+    out.x = center === 0 ? 0 : -x;
+    out.y = center === 0 ? 0 : -y;
+  }
+  return out;
 }
 
 /**

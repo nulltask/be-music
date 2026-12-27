@@ -329,6 +329,8 @@ export type BeatorajaLuaEvaluationResult =
   | { ok: true; value: LuaValue }
   | { ok: false; error: BeatorajaLuaEvaluationError };
 
+const NO_ARGUMENTS: ReadonlyArray<unknown> = [];
+
 class LuaRuntimeOwner {
   private refs = 0;
   private closed = false;
@@ -387,9 +389,13 @@ class LuaRuntimeOwner {
       kind: 'beatoraja-lua-function',
       evaluate: (context, args) => {
         if (disposed || isEndless || this.closed) return undefined;
-        const value = this.limit.run(this.instructions.call, () => this.evaluateFunction(ref, context, args ?? []));
-        isEndless = this.limit.exceeded;
-        return value;
+        const isOutermost = this.limit.start(this.instructions.call);
+        try {
+          return this.evaluateFunction(ref, context, args ?? NO_ARGUMENTS);
+        } finally {
+          if (isOutermost) this.limit.stop();
+          isEndless = this.limit.exceeded;
+        }
       },
       dispose: () => {
         if (disposed || this.closed) return;
@@ -421,7 +427,7 @@ class LuaRuntimeOwner {
     this.context = context;
     try {
       lua_rawgeti(this.L, LUA_REGISTRYINDEX, ref);
-      for (const arg of args) pushJSValueAsLua(this.L, arg);
+      for (let index = 0; index < args.length; index += 1) pushJSValueAsLua(this.L, args[index]);
       const status = lua_pcall(this.L, args.length, 1, 0);
       if (status !== LUA_OK) {
         lua_settop(this.L, top);

@@ -117,6 +117,12 @@ describe('composeBeatorajaValueShift', () => {
   it('treats a non-finite space as 0 (defensive)', () => {
     expect(composeBeatorajaValueShift(singleStrip10({ align: 1, space: NaN }), 5, 18)).toBe(54);
   });
+
+  it('counts the empty slots of the cells it is given', () => {
+    const element = singleStrip10({ align: 1 });
+    expect(composeBeatorajaValueShift(element, 5, 18, composeBeatorajaValueCells(element, 5))).toBe(54);
+    expect(composeBeatorajaValueShift(element, 5, 18, composeBeatorajaValueCells(element, 12))).toBe(36);
+  });
 });
 
 describe('composeBeatorajaValueCells (audit A-3 — upstream-faithful 24-cell zeropadding)', () => {

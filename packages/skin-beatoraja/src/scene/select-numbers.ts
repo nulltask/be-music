@@ -193,13 +193,17 @@ export function resolveBeatorajaSelectNumber(id: number, input: BeatorajaSelectI
   );
 }
 
+/** A BPM without its decimals. */
+function whole(bpm: number | undefined): number | undefined {
+  return bpm !== undefined ? Math.trunc(bpm) : undefined;
+}
+
 /** A chart bar's own numbers; `undefined` for another id, or for one the chart does not say. */
 function chartNumber(id: number, input: BeatorajaSelectInput): number | undefined {
   if (input.focused?.kind !== 'chart') return undefined;
   const chartEntry = input.focused.chart;
   const chart = input.chart;
   const catalog = chartEntry.catalogStats;
-  const whole = (bpm: number | undefined): number | undefined => (bpm !== undefined ? Math.trunc(bpm) : undefined);
   if (isBeatorajaLevelNumber(id)) return beatorajaPlayLevelNumber(chartEntry.playLevel) ?? 0;
   switch (id) {
     case BEATORAJA_NUM.BEST_MAXSCORE: {
