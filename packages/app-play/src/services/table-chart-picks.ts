@@ -2,6 +2,7 @@
 // list spec, §6.5). A pick names the Distribution, not the release, so a newer release of it stands for the chart too.
 import { libraryKey } from './library-owner.ts';
 import type { OfferedEntry } from './registry-offer.ts';
+import { SharedMap, type SharedStorage } from '../shared-store.ts';
 
 /** `localStorage` key of the picks. */
 export const TABLE_CHART_PICKS_STORAGE_KEY = 'be-music.table-chart-picks';
@@ -20,17 +21,17 @@ export function parseTableChartPicks(raw: string | null | undefined): Map<string
   }
 }
 
-type Store = Pick<Storage, 'getItem' | 'setItem'>;
-
-/** The picks, kept in `storage`; blocked storage keeps them for this visit only. */
+/** The picks, kept in `storage`, which other tabs write too; blocked storage keeps them for this visit only. */
 export class TableChartPicks {
-  private readonly storageKey = libraryKey(TABLE_CHART_PICKS_STORAGE_KEY);
-  private readonly picks: Map<string, string>;
-  private readonly storage: () => Store | undefined;
+  private readonly picks: SharedMap<string>;
 
-  public constructor(storage: () => Store | undefined = () => globalThis.localStorage) {
-    this.storage = storage;
-    this.picks = parseTableChartPicks(this.attempt((store) => store.getItem(this.storageKey)));
+  public constructor(storage: () => SharedStorage | undefined = () => globalThis.localStorage) {
+    this.picks = new SharedMap({
+      key: libraryKey(TABLE_CHART_PICKS_STORAGE_KEY),
+      storage,
+      parse: parseTableChartPicks,
+      serialize: (picks) => JSON.stringify(Object.fromEntries(picks)),
+    });
   }
 
   /** The one of `entries` that stands for the chart `key`: the only one, else the one picked, if it is still there. */
@@ -41,16 +42,6 @@ export class TableChartPicks {
   }
 
   public set(key: string, entry: OfferedEntry): void {
-    this.picks.set(key, tableChartPickOf(entry));
-    this.attempt((store) => store.setItem(this.storageKey, JSON.stringify(Object.fromEntries(this.picks))));
-  }
-
-  private attempt<T>(use: (store: Store) => T): T | undefined {
-    try {
-      const store = this.storage();
-      return store === undefined ? undefined : use(store);
-    } catch {
-      return undefined; // Private mode or a full quota.
-    }
+    this.picks.change((picks) => picks.set(key, tableChartPickOf(entry)));
   }
 }

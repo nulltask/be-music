@@ -1,5 +1,6 @@
 import { checkExternalURL } from './services/external-url.ts';
-import { libraryKey, readSourceSetting, currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
+import { readSourceSetting } from './services/library-owner.ts';
+import { StoredList } from './services/stored-list.ts';
 // Reading a Bemuse music server: its index (`index.json`, or a single-song `bemuse-song.json`), each song's asset index
 // (`assets/metadata.json`) and the `*.bemuse` chunks the asset index points into. The formats and the rules below follow
 // Bemuse's own loader (docs/bemuse-spec.md). Everything here is pure; the fetching lives in `services/bemuse-servers.ts`.
@@ -520,32 +521,12 @@ export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | u
   }
 }
 
-const bemuseServerListeners = new Set<(urls: readonly string[]) => void>();
-
-/**
- * Calls `listener` with the registered servers whenever they are stored ({@link storeBemuseServerURLs}), whichever part
- * of the page stored them; returns the unsubscribe.
- */
-export function onBemuseServersChange(listener: (urls: readonly string[]) => void): () => void {
-  bemuseServerListeners.add(listener);
-  return () => bemuseServerListeners.delete(listener);
-}
-
-/** Stores `urls` as the registered servers and returns what was stored; blocked storage keeps nothing. */
-export function storeBemuseServerURLs(
-  urls: readonly string[],
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const stored = parseStoredBemuseServerURLs(JSON.stringify(urls));
-  try {
-    if (currentLibraryOwner() !== UNVERIFIED_OWNER)
-      storage?.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(stored));
-  } catch {
-    // Private windows / blocked storage: the server still loads for this session.
-  }
-  for (const listener of bemuseServerListeners) listener(stored);
-  return stored;
-}
+/** The registered servers, as index URLs. */
+export const bemuseServerList = new StoredList<string>({
+  read: readStoredBemuseServerURLs,
+  clean: (urls) => parseStoredBemuseServerURLs(JSON.stringify(urls)),
+  keys: { [BEMUSE_SERVER_URLS_STORAGE_KEY]: (urls) => urls },
+});
 
 function defaultStorage(): Storage | undefined {
   try {

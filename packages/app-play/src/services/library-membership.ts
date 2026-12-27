@@ -5,6 +5,7 @@ import { currentLibraryOwner, libraryKey, UNVERIFIED_OWNER } from './library-own
 import { registryOrigin } from '../service-links.ts';
 import { parseRegistryChartRowId, registryChartRowId } from './registry-catalog-charts.ts';
 import type { LibraryCatalogEntries, SubscriptionRequest } from './registry-library.ts';
+import { SharedStore } from '../shared-store.ts';
 
 const keyOf = (target: SubscriptionRequest) => target.type + ':' + target.id;
 
@@ -21,7 +22,6 @@ interface Preferences {
 export class LibraryMembership {
   private readonly folders = new Set<string>();
   private readonly excluded = new Set<string>();
-  private readonly key = libraryKey('be-music.library-membership');
   private catalogs: readonly LibraryCatalogEntries[] = [];
   private readonly tracks = new Map<string, string>();
   private readonly direct = new Set<string>();
@@ -131,36 +131,73 @@ export class LibraryMembership {
   private revision = 0;
   private base: Pick<Preferences, 'folders' | 'excluded'> | undefined = { folders: [], excluded: [] };
   private dirty = false;
+  /** Counts the changes made here and those taken over from another tab: a response to an older state applies to none. */
   private edits = 0;
   private queue = Promise.resolve();
   private readonly listeners = new Set<() => void>();
   private readonly relist: () => unknown;
+  /** The choices as stored, which every tab of the profile changes. */
+  private readonly store: SharedStore;
   public constructor(relist: () => unknown) {
     this.relist = relist;
-    if (this.owner === UNVERIFIED_OWNER) return;
+    this.store = new SharedStore({
+      key: libraryKey('be-music.library-membership'),
+      storage: () => (this.owner === UNVERIFIED_OWNER ? undefined : globalThis.localStorage),
+      read: (text) => this.read(text),
+      write: () =>
+        JSON.stringify({
+          folders: [...this.folders],
+          excluded: [...this.excluded],
+          revision: this.revision,
+          dirty: this.dirty,
+          base: this.base,
+        }),
+    });
+  }
+
+  /** Makes the choices stored as `text` the ones in memory; without a readable one, those in memory stay. */
+  private read(text: string | null): boolean {
+    let saved: Record<string, unknown>;
     try {
-      const saved = JSON.parse(localStorage.getItem(this.key) ?? '{}') as Record<string, unknown>;
-      for (const [name, set] of [
-        ['folders', this.folders],
-        ['excluded', this.excluded],
-      ] as const) {
-        const ids = saved[name];
-        if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') set.add(id);
-      }
-      if (typeof saved.revision === 'number' && Number.isSafeInteger(saved.revision)) this.revision = saved.revision;
-      this.dirty =
-        saved.dirty === true || (saved.revision === undefined && (this.folders.size > 0 || this.excluded.size > 0));
-      const base = saved.base as Preferences | undefined;
-      if (
-        base &&
-        [base.folders, base.excluded].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
-      )
-        this.base = base;
-      else if (this.revision)
-        this.base = this.dirty ? undefined : { folders: [...this.folders], excluded: [...this.excluded] };
+      const value: unknown = JSON.parse(text ?? '{}');
+      if (typeof value !== 'object' || value === null) return false;
+      saved = value as Record<string, unknown>;
     } catch {
-      // All subscriptions retain their existing meaning when no preference can be read.
+      return false;
     }
+    for (const [name, set] of [
+      ['folders', this.folders],
+      ['excluded', this.excluded],
+    ] as const) {
+      const ids = saved[name];
+      set.clear();
+      if (Array.isArray(ids)) for (const id of ids) if (typeof id === 'string') set.add(id);
+    }
+    const { revision } = saved;
+    this.revision = typeof revision === 'number' && Number.isSafeInteger(revision) ? revision : 0;
+    this.dirty = saved.dirty === true || (revision === undefined && (this.folders.size > 0 || this.excluded.size > 0));
+    const base = saved.base as Preferences | null | undefined;
+    if (
+      base &&
+      [base.folders, base.excluded].every((ids) => Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+    )
+      this.base = base;
+    else if (this.revision)
+      this.base = this.dirty ? undefined : { folders: [...this.folders], excluded: [...this.excluded] };
+    else this.base = { folders: [], excluded: [] };
+    this.edits++;
+    return true;
+  }
+
+  /** Takes over the choices another tab stored since, and answers whether there were any. */
+  private takeOtherTabs(): boolean {
+    const edits = this.edits;
+    this.store.refresh();
+    if (edits === this.edits) return false;
+    this.list(this.catalogs);
+    this.relist();
+    for (const listener of this.listeners) listener();
+    return true;
   }
 
   public folderOnly(target: SubscriptionRequest): boolean {
@@ -168,11 +205,10 @@ export class LibraryMembership {
   }
 
   public setFolderOnly(target: SubscriptionRequest, value: boolean): void {
-    if (value) this.folders.add(keyOf(target));
-    else this.folders.delete(keyOf(target));
-    this.changed();
-    this.list(this.catalogs);
-    this.relist();
+    this.edit(() => {
+      if (value) this.folders.add(keyOf(target));
+      else this.folders.delete(keyOf(target));
+    });
   }
 
   public list(catalogs: readonly LibraryCatalogEntries[]): void {
@@ -245,22 +281,22 @@ export class LibraryMembership {
   public setTrackExcluded(id: string, value: boolean): void {
     const track = this.tracks.get(id);
     if (!track) return;
-    if (value) this.excluded.add(track);
-    else this.excluded.delete(track);
-    for (const [row, key] of this.tracks) if (key === track) this.excluded.delete('include:' + row);
-    this.changed();
-    this.relist();
+    this.edit(() => {
+      if (value) this.excluded.add(track);
+      else this.excluded.delete(track);
+      for (const [row, key] of this.tracks) if (key === track) this.excluded.delete('include:' + row);
+    });
   }
 
   public setExcluded(id: string, value: boolean): void {
-    this.excluded.delete('include:' + id);
-    if (value) this.excluded.add(id);
-    else {
-      this.excluded.delete(id);
-      if (this.trackExcluded(id)) this.excluded.add('include:' + id);
-    }
-    this.changed();
-    this.relist();
+    this.edit(() => {
+      this.excluded.delete('include:' + id);
+      if (value) this.excluded.add(id);
+      else {
+        this.excluded.delete(id);
+        if (this.trackExcluded(id)) this.excluded.add('include:' + id);
+      }
+    });
   }
 
   public get pending(): boolean {
@@ -272,30 +308,21 @@ export class LibraryMembership {
     return () => this.listeners.delete(listener);
   }
 
-  private changed(): void {
+  /** Makes `change` to the choices as they are stored now, which another tab may have changed too. */
+  private edit(change: () => void): void {
+    this.store.change(() => {
+      change();
+      this.dirty = true;
+    });
     this.edits++;
-    this.dirty = true;
     this.save();
     void this.sync();
+    this.list(this.catalogs);
+    this.relist();
   }
 
   private save(): void {
-    if (this.owner !== UNVERIFIED_OWNER) {
-      try {
-        localStorage.setItem(
-          this.key,
-          JSON.stringify({
-            folders: [...this.folders],
-            excluded: [...this.excluded],
-            revision: this.revision,
-            dirty: this.dirty,
-            base: this.base,
-          }),
-        );
-      } catch {
-        // Keep this visit's choices if storage is blocked.
-      }
-    }
+    this.store.save();
     for (const listener of this.listeners) listener();
   }
 
@@ -313,6 +340,7 @@ export class LibraryMembership {
 
   private async exchange(owner: string, retry = true): Promise<void> {
     if (owner !== currentLibraryOwner()) return;
+    this.takeOtherTabs();
     const edits = this.edits;
     const shared = (id: string) =>
       parseRegistryChartRowId(id.replace(/^include:/, ''))?.issuer === this.issuer ||
@@ -336,9 +364,10 @@ export class LibraryMembership {
     if (conflict && owner === currentLibraryOwner()) response = await send(false);
     if (!response.ok || owner !== currentLibraryOwner()) return;
     const next = (await response.json()) as Preferences;
+    if (owner !== currentLibraryOwner()) return;
+    const elsewhere = this.takeOtherTabs();
     if (
       !next ||
-      owner !== currentLibraryOwner() ||
       !Number.isSafeInteger(next.revision) ||
       next.revision < this.revision ||
       !Array.isArray(next.folders) ||
@@ -357,6 +386,8 @@ export class LibraryMembership {
         this.revision = next.revision;
         this.save();
       }
+      // No edit is queued here for what another tab changed, and its own exchange may have ended on this one's write.
+      if (elsewhere && this.dirty && retry) await this.exchange(owner, false);
       return;
     }
     // Replay only local changes since the last acknowledgement. Unchanged entries follow remote removals.

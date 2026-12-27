@@ -1,7 +1,7 @@
 import type { SceneKind } from '@be-music/player-browser/host';
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
-import { COURSE_TABLE_URLS_STORAGE_KEY, storeCourseTableURLs } from '../course-table-import.ts';
+import { COURSE_TABLE_URLS_STORAGE_KEY, courseTableList } from '../course-table-import.ts';
 import { LibraryService } from './library.ts';
 import type { LibraryServiceOptions } from './library-options.ts';
 
@@ -109,7 +109,7 @@ test('a difficulty table removed while its import is in flight is not listed', a
   const importing = library.importCourseTables([TABLE_HEADER], false);
   await requested;
   // What the Remove button does (`ui/options/course-tables.ts`, `remove`).
-  expect(storeCourseTableURLs([])).toEqual([]);
+  expect(courseTableList.change(() => [])).toEqual([]);
   await library.removeCourseTable(TABLE_HEADER);
   answer();
   await importing;
@@ -141,7 +141,7 @@ test('a listed table removed during a reload of the folders stays removed', asyn
   const requested = new Promise<void>((resolve) => (asked = resolve));
   const reloading = library.reloadCharts();
   await requested;
-  storeCourseTableURLs([]);
+  courseTableList.change(() => []);
   await library.removeCourseTable(TABLE_HEADER);
   expect(folders()).not.toContain('Insane');
   answer();
