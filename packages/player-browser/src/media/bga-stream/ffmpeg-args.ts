@@ -3,11 +3,20 @@
  */
 
 /**
- * Where the host serves the single-threaded ESM ffmpeg.wasm core: the player's Vite plugin (`be-music:ffmpeg-core`) in
- * development, emitted build assets (R2 behind the Worker) in production.
+ * The folder the host serves the core from, without a trailing slash. A host's bundler may define it; the player's Vite
+ * config names the core's version in it, so a new core is never answered from a cache of the old one.
  */
-export const FFMPEG_CORE_URL = '/ffmpeg-core/ffmpeg-core.js';
-export const FFMPEG_WASM_URL = '/ffmpeg-core/ffmpeg-core.wasm';
+declare const __BE_MUSIC_FFMPEG_CORE_BASE__: string | undefined;
+
+const FFMPEG_CORE_BASE =
+  typeof __BE_MUSIC_FFMPEG_CORE_BASE__ === 'string' ? __BE_MUSIC_FFMPEG_CORE_BASE__ : '/ffmpeg-core';
+
+/**
+ * Where the host serves the single-threaded ESM ffmpeg.wasm core: the player's Vite plugin (`be-music:ffmpeg-core`) in
+ * development, R2 behind the Worker in production.
+ */
+export const FFMPEG_CORE_URL: string = `${FFMPEG_CORE_BASE}/ffmpeg-core.js`;
+export const FFMPEG_WASM_URL: string = `${FFMPEG_CORE_BASE}/ffmpeg-core.wasm`;
 
 /**
  * Fastest frame rate the streaming transcode emits. ASF (`.wmv`) often reports its 1 kHz timebase as the frame rate

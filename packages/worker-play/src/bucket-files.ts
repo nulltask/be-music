@@ -18,6 +18,22 @@ export function soundFontBucketKey(pathname: string): string | undefined {
   return `soundfont/${name}`;
 }
 
+/** Where the player fetches the ffmpeg.wasm core. */
+export const FFMPEG_CORE_PREFIX = '/ffmpeg-core/';
+
+/**
+ * The bucket key of the core file served at `pathname`, or `undefined` when the path does not name one: only the two
+ * files of a version, `/ffmpeg-core/<version>/ffmpeg-core.{js,wasm}`, so a request cannot reach the bucket's other
+ * objects. The earlier paths without a version still map to the objects uploaded for them: a page opened, or an app
+ * installed, before the version was in the path asks for those.
+ */
+export function ffmpegCoreBucketKey(pathname: string): string | undefined {
+  const match = /^\/ffmpeg-core\/(\d[0-9A-Za-z.-]*\/)?(ffmpeg-core\.(?:js|wasm))$/.exec(pathname);
+  if (match === null) return undefined;
+  const [, version, name] = match;
+  return version === undefined ? name : `ffmpeg-core/${version}${name}`;
+}
+
 /**
  * Answers a `GET` or `HEAD` with the bucket object `key`, cached for good: every file served this way is named or
  * pinned by its version, so its bytes never change.
