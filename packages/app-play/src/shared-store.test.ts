@@ -165,6 +165,26 @@ describe('SharedStore saves that take turns', () => {
     expect(written[1]![1] - written[0]![1]).toBeGreaterThan(90);
   });
 
+  test('a tab that never gives its turn back keeps the others waiting for two seconds only', async () => {
+    let release = (): void => {};
+    const held = navigator.locks.request('words', () => new Promise<void>((resolve) => (release = resolve)));
+    vi.useFakeTimers();
+    try {
+      const { values, use } = sharedStorage();
+      const tab = openTab(use, withPageLock);
+      tab.add('a');
+      tab.store.save();
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(values.get('words')).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(values.get('words')).toBe('a');
+    } finally {
+      vi.useRealTimers();
+      release();
+      await held;
+    }
+  });
+
   test('without Web Locks a save runs at once', () => {
     vi.stubGlobal('navigator', {});
     try {

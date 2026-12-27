@@ -30,11 +30,20 @@ export type ExclusiveRun = (name: string, action: () => void) => Promise<void> |
  */
 const WRITE_VISIBLE_MS = 100;
 
-/** Runs `action` while no other tab of this origin runs one under `name`; at once where the browser has no Web Locks. */
+/** How long a save waits for its turn. A tab the system stopped in the background may keep the lock until it wakes. */
+const TURN_WAIT_MS = 2_000;
+
+/**
+ * Runs `action` while no other tab of this origin runs one under `name`; at once where the browser has no Web Locks.
+ * Rejects without running it when the turn does not come.
+ */
 export const withPageLock: ExclusiveRun = (name, action) => {
   const locks = globalThis.navigator?.locks;
   if (typeof locks?.request !== 'function') return action();
-  return locks.request(name, async () => {
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), TURN_WAIT_MS);
+  return locks.request(name, { signal: wait.signal }, async () => {
+    clearTimeout(timer);
     action();
     await new Promise<void>((resolve) => setTimeout(resolve, WRITE_VISIBLE_MS));
   });
@@ -82,7 +91,7 @@ export class SharedStore {
       this.writeValue();
     };
     const { key, exclusive = (_name, action) => action() } = this.options;
-    // A lock the browser refuses (a page being put away) must not keep the value from being written.
+    // A turn that is refused (a page being put away) or does not come must not keep the value from being written.
     exclusive(key, write)?.catch(() => {
       if (this.waiting) write();
     });
