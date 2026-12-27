@@ -43,7 +43,7 @@ A KaleidBeat `.bmd` chart may define its sounds as synthesizer notes instead of 
 - **Rendering.** It runs on the main thread in slices of 12 ms while the loading screen shows. The renders of the chart played last are kept, so a retry does not render again.
 - **Tempo.** With **Keep pitch**, a sound with a gate or a curve is rendered at the play's tempo instead of being stretched. With **Pitch follows tempo (LR2)** it is rendered at the chart's BPM and played at the play's rate, as a sample is.
 - **Loudness normalization** measures them with the samples.
-- The select screen's preview of a chart without a preview file does not render them.
+- The select screen's preview of a chart without a preview file and the PRACTICE bar auditions render them too.
 
 ### Loudness normalization
 
