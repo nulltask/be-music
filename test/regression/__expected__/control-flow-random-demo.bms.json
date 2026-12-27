@@ -34,13 +34,7 @@
       "bga": {},
       "scroll": {},
       "speed": {},
-      "swBGA": {},
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "wrong.wav": "7772",
-        "right.wav": "7269"
-      }
+      "swBGA": {}
     },
     "controlFlow": [
       "RANDOM 2",

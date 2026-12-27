@@ -66,11 +66,7 @@
       "swBGA": {},
       "player": 1,
       "lnType": 1,
-      "baseBPM": 120,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272"
-      }
+      "baseBPM": 120
     },
     "controlFlow": [],
     "events": [

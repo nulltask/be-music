@@ -41,12 +41,7 @@
       "scroll": {},
       "speed": {},
       "swBGA": {},
-      "player": 1,
-      "wavNameBytePrefixes": {
-        "negative-bpm-beep1.wav": "6e65",
-        "negative-bpm-beep2.wav": "6e65",
-        "negative-bpm-bgm.wav": "6e65"
-      }
+      "player": 1
     },
     "controlFlow": [],
     "events": [
