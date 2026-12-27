@@ -84,8 +84,9 @@ describe('resolveCourseGauge', () => {
     expect(resolveCourseGauge('beatoraja', 'EXCLASS', { kind: 'grade', gaugeSet: 'lr2' }, '7-key-sp', 1)).toMatchObject(
       {
         id: 'EXCLASS',
-        values: [0.1, 0.1, 0.05, -6, -10, -2],
-        guts: [{ threshold: 30, multiplier: 0.6 }],
+        values: [0.1, 0.1, 0.05, -6, -10, -2].map(Math.fround),
+        guts: [{ threshold: 30, multiplier: Math.fround(0.6) }],
+        float32: true,
       },
     );
     // beatoraja's class gauge keeps its Java `float` table under any judge ruleset (#1090).
