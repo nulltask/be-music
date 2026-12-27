@@ -92,6 +92,20 @@ describe('what a bmson chart loses in BMS', () => {
       document: { potion_notes: [{ x: 1, y: 0, recovery: 2.5 }] },
       report: 'potion: a recovery that is not a whole number (1 object(s))',
     },
+    {
+      document: {
+        conditional_blocks: [
+          {
+            y: 960,
+            branches: [
+              { when: 'MISS>=1', sound_channels: [{ name: 'b.wav', notes: [{ x: 2, y: 960, l: 0, c: false }] }] },
+              { default: true, sound_channels: [{ name: 'c.wav', notes: [{ x: 3, y: 960, l: 0, c: false }] }] },
+            ],
+          },
+        ],
+      },
+      report: 'control-flow: conditional_blocks',
+    },
   ])('$report', ({ document, info, report }) => {
     expect(lost(stringifyBMS, bmson(document ?? {}, info))).toEqual([report]);
   });
