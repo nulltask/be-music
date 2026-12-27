@@ -107,9 +107,12 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   }
   const lrxVariant = resolveLRXLaneTypeVariant(chart.lrx?.laneType);
   if (lrxVariant !== undefined) return lrxVariant;
+  // A chart has thousands of events on a few dozen channels, so each channel is resolved once.
+  const authored = new Set<string>();
+  for (const event of chart.events) authored.add(event.channel);
   const channels = new Set<string>();
-  for (const event of chart.events) {
-    const channel = normalizeChannel(event.channel);
+  for (const authoredChannel of authored) {
+    const channel = normalizeChannel(authoredChannel);
     if (isPlayableChannel(channel)) {
       channels.add(channel);
       continue;

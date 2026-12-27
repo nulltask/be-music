@@ -107,6 +107,12 @@ const BENCH_BMSON_BGA_SEQUENCE = chartAPI.buildBmsonBGAEventTimeline(BENCH_BMSON
   .sequences[0]!;
 
 export function registerChartExportsCases(define: DefineBenchmarkCase): void {
+  define('chart-model.wavNameBytePrefixOfText', {
+    run: () => {
+      chartAPI.wavNameBytePrefixOfText('kick_01.wav');
+      chartAPI.wavNameBytePrefixOfText('あ.wav');
+    },
+  });
   define('chart-model.compileChartOptions', {
     run: () => {
       chartAPI.compileChartOptions(chartAPI.buildChartOptionTimeline(BENCH_TEXT_CHART));

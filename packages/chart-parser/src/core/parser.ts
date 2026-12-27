@@ -65,6 +65,12 @@ export interface ParseBMSOptions {
    * marked `bms.bmd`.
    */
   bmd?: boolean;
+  /**
+   * Whether `preservation.bms` keeps the object data lines outside control flow, which only writing the chart back as
+   * it was written reads. `false` leaves them out, so a listing or a play makes each event once instead of twice.
+   * Defaults to `true`.
+   */
+  preserveObjectLines?: boolean;
 }
 
 /** A line that sets the length of a measure (`02`), and whether it is inside control flow. */
@@ -96,6 +102,9 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
   const json = createEmptyJSON('bms');
   const bmd = options.bmd === true;
   if (bmd) json.bms.bmd = true;
+  const preserveObjectLines = options.preserveObjectLines !== false;
+  // Lines left out of `sourceLines`, which still take their place in the order of the file.
+  let unlistedLines = 0;
   const controlFlowCaptureStack: ControlFlowCaptureFrameType[] = [];
   // Branch header lines by the header they define, until a later top-level line of the same header overrides them.
   const capturedHeadersByKey = new Map<string, BMSControlFlowHeaderEntry[]>();
@@ -127,7 +136,7 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
     // `#4K` / `#6K` / `#8K` are the only headers that start with a digit.
     const startsWithMeasure = second >= 0x30 && second <= 0x39 && !isKeyModeHeaderLine(line);
     if (startsWithMeasure) {
-      const bmsLineOrder = json.preservation.bms.sourceLines.length;
+      const bmsLineOrder = json.preservation.bms.sourceLines.length + unlistedLines;
       const parsedLine = parseObjectDataLine(line);
       if (!parsedLine) {
         return;
@@ -137,10 +146,12 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       const objectLine = buildBMSObjectLineEntry(measure, channel, data, base);
       if (!objectLine) return;
       const entry: BMSControlFlowObjectEntry = { kind: 'object', ...objectLine };
-      json.preservation.bms.sourceLines.push(entry);
       const captured = controlFlowCaptureStack.length > 0;
+      const listed = captured || preserveObjectLines;
+      if (listed) json.preservation.bms.sourceLines.push(entry);
+      else unlistedLines += 1;
       if (entry.measureLength !== undefined) lengthLines.push({ entry, captured, order: bmsLineOrder });
-      const copyStart = captured ? undefined : json.events.length;
+      const copyStart = captured || !listed ? undefined : json.events.length;
       // Where the later line wins a position, a line needs its order: the lines of a branch are applied after the others.
       if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel)) {
         const key = measure * 0x10000 + channel.charCodeAt(0) * 0x100 + channel.charCodeAt(1);
@@ -161,11 +172,15 @@ export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJ
       if (captured) {
         json.bms.controlFlow.push(entry);
       } else {
-        json.preservation.bms.objectLines.push(objectLine);
+        if (listed) json.preservation.bms.objectLines.push(objectLine);
         if (objectLine.measureLength !== undefined) {
           upsertMeasureLength(json, { index: measure, length: objectLine.measureLength }, measureByIndex);
         }
         for (const event of entry.events) {
+          if (!listed) {
+            json.events.push(event);
+            continue;
+          }
           const copy: BeMusicJSON['events'][number] = {
             measure,
             channel,
@@ -530,25 +545,21 @@ function isControlFlowCommand(command: string): command is BMSControlFlowCommand
   return CONTROL_FLOW_COMMANDS.has(command as BMSControlFlowCommand);
 }
 
+/** Visits the lines of `input`, which end at LF, CR or CRLF, without their line ends. */
 function forEachLine(input: string, visitor: (line: string) => void): void {
   let lineStart = 0;
-  let index = 0;
-  while (index < input.length) {
-    const code = input.charCodeAt(index);
-    if (code !== 0x0a && code !== 0x0d) {
-      index += 1;
-      continue;
-    }
-
-    visitor(input.slice(lineStart, index));
-
-    if (code === 0x0d && index + 1 < input.length && input.charCodeAt(index + 1) === 0x0a) {
-      index += 1;
-    }
-    lineStart = index + 1;
-    index += 1;
+  let lineFeed = input.indexOf('\n');
+  let carriageReturn = input.indexOf('\r');
+  while (lineFeed !== -1 || carriageReturn !== -1) {
+    const endsAtReturn = carriageReturn !== -1 && (lineFeed === -1 || carriageReturn < lineFeed);
+    const lineEnd = endsAtReturn ? carriageReturn : lineFeed;
+    visitor(input.slice(lineStart, lineEnd));
+    lineStart = endsAtReturn && lineFeed === lineEnd + 1 ? lineEnd + 2 : lineEnd + 1;
+    // Each search starts past the last hit, so the text is read once for each of the two characters.
+    if (lineFeed !== -1 && lineFeed < lineStart) lineFeed = input.indexOf('\n', lineStart);
+    if (endsAtReturn) carriageReturn = input.indexOf('\r', lineStart);
   }
-  visitor(input.slice(lineStart, input.length));
+  visitor(input.slice(lineStart));
 }
 
 /**

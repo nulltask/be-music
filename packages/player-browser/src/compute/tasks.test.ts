@@ -9,7 +9,7 @@ import { restoreDeferredChartFields, restorePackedCollectionChart } from '../col
 import { meterLoudnessPart } from '../runtime/loudness-meter.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
 import { parseChartTask, unzipTask, stretchTask, executeBrowserTask } from './tasks.ts';
-const TEXT = '#TITLE Worker\n#BPM 120\n#WAV01 kick.wav\n#00111:0101\n#00231:01';
+const TEXT = '#TITLE Worker\n#BPM 120\n#WAV01 kick.wav\n#WAV02 あ.wav\n#00111:0101\n#00231:01';
 test('parse/count/pack survives a structured-clone boundary and restores lazy events', () => {
   const result = structuredClone(parseChartTask({ path: 'test.bms', bytes: strToU8(TEXT) }));
   expect(result.scored.notes).toBe(2);
@@ -24,8 +24,14 @@ test('parse/count/pack survives a structured-clone boundary and restores lazy ev
   restoreDeferredChartFields(result.chart, result.deferred);
   expect(result.chart.events).toEqual(parseBMS(TEXT).events);
   expect(result.chart.metadata.title).toBe('Worker');
-  expect(result.chart.bms.wavNameBytePrefixes).toEqual({ 'kick.wav': '6b69' });
-  expect(result.chart.preservation.bms.sourceLines).toEqual([{ kind: 'header', command: 'WAV01', value: 'kick.wav' }]);
+  expect(result.chart.bms.wavNameBytePrefixes).toEqual({ 'あ.wav': 'e381' });
+  expect(result.chart.preservation.bms).toEqual({
+    sourceLines: [
+      { kind: 'header', command: 'WAV01', value: 'kick.wav' },
+      { kind: 'header', command: 'WAV02', value: 'あ.wav' },
+    ],
+    objectLines: [],
+  });
 });
 test('a difficulty patch names its target beside the deferred fields', () => {
   const read = (text: string) => parseChartTask({ path: 'hard.bms', bytes: strToU8(text) });

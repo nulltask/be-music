@@ -40,11 +40,7 @@
       "swBGA": {},
       "player": 1,
       "lnType": 1,
-      "volWAV": 100,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272"
-      }
+      "volWAV": 100
     },
     "controlFlow": [],
     "events": [

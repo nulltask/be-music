@@ -136,15 +136,7 @@
       "exWAVOverridden": [
         "01"
       ],
-      "optionHeadersInControlFlow": true,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "right.wav": "7269",
-        "wrong.wav": "7772",
-        "retrigger_a.wav": "7265",
-        "retrigger_b.wav": "7265"
-      }
+      "optionHeadersInControlFlow": true
     },
     "controlFlow": [
       "header",
