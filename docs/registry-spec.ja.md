@@ -259,7 +259,7 @@ sequenceDiagram
   P->>A: Resolve target (read only)
   A-->>P: Display metadata and availability
   U->>P: Confirm Add to library
-  Note over P,A: Sign in if necessary; restore pending intent
+  Note over P,A: Sign in if necessary, then restore the pending intent
   P->>A: PUT subscription (access token)
   A->>D: Insert or return existing subscription
   A-->>P: Subscription + catalog reference
