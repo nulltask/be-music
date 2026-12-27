@@ -622,7 +622,7 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
   offset(%)" (10) moves and scales the whole skin from its bottom left, and "Notes offset" (30), "Judge offset" (32) and
   "Judge Detail offset" (33) apply to what lists them. The offsets a skin declares apply on every screen.
 - **Notes**: as tall as `note.size` or the lane's image, stepped by the image's timer and cycle, growing with the beat
-  (`note.expansionrate`). A hell charge note shows the body of what it does to the gauge. With `note.dst2`, a missed note
+  (`note.expansionrate`). A hell charge note shows the body of what it does to the gauge. With `note.dst2`, a note missed or judged BAD
   falls below the judgement line.
 - **Judge**: a word's `shift` moves it left by half the combo digits; the digits sit at their own place from the word and
   stay beside it while it moves. The lanes are spread over the judge plates the skin has (`lane * plates / lanes`), so a
