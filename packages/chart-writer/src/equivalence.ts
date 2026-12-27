@@ -25,11 +25,26 @@ export function areFieldsEqual<Source extends object>(
   right: Source,
   comparisons: FieldComparisons<Source> = {},
 ): boolean {
-  const isFieldEqual = (key: keyof Source): boolean =>
-    (comparisons[key] ?? areValuesEqual)(left[key] as Source[typeof key], right[key] as Source[typeof key]);
-  for (const key of Object.keys(left) as Array<keyof Source>) if (!isFieldEqual(key)) return false;
-  for (const key of Object.keys(right) as Array<keyof Source>) if (!(key in left) && !isFieldEqual(key)) return false;
+  // By index and without a closure: a chart has some thousand objects, each compared field by field.
+  const leftKeys = Object.keys(left) as Array<keyof Source>;
+  for (let index = 0; index < leftKeys.length; index += 1)
+    if (!isFieldEqual(leftKeys[index]!, left, right, comparisons)) return false;
+  const rightKeys = Object.keys(right) as Array<keyof Source>;
+  for (let index = 0; index < rightKeys.length; index += 1) {
+    const key = rightKeys[index]!;
+    if (!(key in left) && !isFieldEqual(key, left, right, comparisons)) return false;
+  }
   return true;
+}
+
+function isFieldEqual<Source extends object>(
+  key: keyof Source,
+  left: Source,
+  right: Source,
+  comparisons: FieldComparisons<Source>,
+): boolean {
+  // A value is itself, however it is compared.
+  return left[key] === right[key] || (comparisons[key] ?? areValuesEqual)(left[key], right[key]);
 }
 
 /** Whether two field values are the same. A list or a map without entries is the same as none. */
@@ -52,7 +67,12 @@ export function areEventBmsonExtensionsEqual(left: BeMusicEvent['bmson'], right:
  * and SPEED objects it compares the order of their lines, which differs between two files of one chart, and no values.
  */
 export function areObjectsEqual(left: BeMusicEvent, right: BeMusicEvent): boolean {
-  return left.value === right.value && compareEvents(withoutLineOrder(left), withoutLineOrder(right)) === 0;
+  if (left.value !== right.value) return false;
+  if (compareEvents(left, right) === 0) return true;
+  // The lines can only be what tells them apart when they are not the same one.
+  return (
+    left.bmsLineOrder !== right.bmsLineOrder && compareEvents(withoutLineOrder(left), withoutLineOrder(right)) === 0
+  );
 }
 
 function withoutLineOrder(event: BeMusicEvent): BeMusicEvent {
@@ -164,7 +184,9 @@ function areListsEqual<Item>(
   right: readonly Item[],
   isEqual: (left: Item, right: Item) => boolean,
 ): boolean {
-  return left.length === right.length && left.every((item, index) => isEqual(item, right[index]!));
+  if (left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index += 1) if (!isEqual(left[index]!, right[index]!)) return false;
+  return true;
 }
 
 /** The order of an object's keys is immaterial, and an undefined value is no key, as in JSON text; all else counts. */
@@ -175,9 +197,20 @@ function areJSONValuesEqual(left: unknown, right: unknown): boolean {
     return Array.isArray(left) && Array.isArray(right) && areListsEqual(left, right, areJSONValuesEqual);
   const a = left as Record<string, unknown>;
   const b = right as Record<string, unknown>;
-  const keysOf = (fields: Record<string, unknown>) => Object.keys(fields).filter((key) => fields[key] !== undefined);
-  const keys = keysOf(a);
-  return (
-    keys.length === keysOf(b).length && keys.every((key) => Object.hasOwn(b, key) && areJSONValuesEqual(a[key], b[key]))
-  );
+  const keys = Object.keys(a);
+  let count = 0;
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index]!;
+    if (a[key] === undefined) continue;
+    count += 1;
+    if (!Object.hasOwn(b, key) || !areJSONValuesEqual(a[key], b[key])) return false;
+  }
+  return count === definedKeyCount(b);
+}
+
+function definedKeyCount(fields: Record<string, unknown>): number {
+  const keys = Object.keys(fields);
+  let count = 0;
+  for (let index = 0; index < keys.length; index += 1) if (fields[keys[index]!] !== undefined) count += 1;
+  return count;
 }
