@@ -504,6 +504,48 @@ describe('createWebInputRuntime', () => {
     ]);
   });
 
+  test('the keys held as the window loses focus come up, as their keyup goes elsewhere', () => {
+    const page = new EventTarget();
+    vi.stubGlobal('window', page);
+    const inputSignals = createPlayerInputSignalBus();
+    const { target, dispatch } = makeMockTarget();
+    const runtime = createWebInputRuntime({ inputSignals, inputTokenToChannels: new Map(), target });
+    runtime.start();
+    dispatch('keydown', makeKeyEvent('KeyZ'));
+    dispatch('keydown', makeKeyEvent('KeyS'));
+    dispatch('keydown', makeKeyEvent('ShiftLeft'));
+    dispatch('keyup', makeKeyEvent('KeyS'));
+    inputSignals.drainCommands();
+
+    page.dispatchEvent(new Event('blur'));
+    expect(inputSignals.drainCommands()).toEqual([
+      {
+        kind: 'kitty-state',
+        pressTokens: [],
+        repeatTokens: [],
+        releaseTokens: ['z'],
+        code: 'KeyZ',
+        pressedAt: expect.any(Number),
+      },
+      {
+        kind: 'kitty-state',
+        pressTokens: [],
+        repeatTokens: [],
+        releaseTokens: ['shift-left', 'shift'],
+        code: 'ShiftLeft',
+        pressedAt: expect.any(Number),
+      },
+    ]);
+
+    // They are up now: losing focus again lets nothing go, and neither does losing it after the play.
+    page.dispatchEvent(new Event('blur'));
+    dispatch('keydown', makeKeyEvent('KeyZ'));
+    inputSignals.drainCommands();
+    runtime.stop();
+    page.dispatchEvent(new Event('blur'));
+    expect(inputSignals.drainCommands()).toEqual([]);
+  });
+
   test('shouldSkipKey hook lets the host suppress keydowns under modal overlays', () => {
     const inputSignals = createPlayerInputSignalBus();
     const { target, dispatch } = makeMockTarget();

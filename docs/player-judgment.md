@@ -499,6 +499,10 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
 - A keyboard key is its own source, named by its first token (`keyboardInputSource`): a scratch lane's Shift, Ctrl
   (Option / Alt in a macOS terminal) and Space are three sources. A host passes no source for a key; the engine takes
   it from the tokens.
+- The web player lets every held lane key go when the window loses focus, as beatoraja does. LR2 keeps the keys down and
+  reads the keyboard again when it regains focus, but a page gets no `keyup` for a key let go in another window and
+  cannot read which keys are down. A key still down after that counts from its next press. Gamepads are polled, so their
+  buttons keep the state the browser reports.
 - A touch zone is one source per lane (`kind: 'button'`, `device: 'touch'`, named by the lane's key token); the web
   player sends it on the touch lane's `lane-input` and `kitty-state` commands.
 - A controller passes its source on the `lane-input` and `kitty-state` commands: a turntable is two sources, `up` and
