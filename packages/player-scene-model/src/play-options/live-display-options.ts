@@ -3,10 +3,11 @@
  * moves no note, judgment or record. Every other option is read when the play starts.
  */
 import { resolvePlayOptionValue } from './choices.ts';
+import type { PlayOptionOf } from './option-roles.ts';
 import type { PlayOptions } from './options.ts';
 
-/** The display-only play options a running play follows live. */
-export const LIVE_DISPLAY_PLAY_OPTION_KEYS: readonly (keyof PlayOptions)[] = [
+/** The display-only play options a running play follows live; only a `view` option can be one. */
+export const LIVE_DISPLAY_PLAY_OPTION_KEYS: readonly PlayOptionOf<'view'>[] = [
   'autoScratchNotes',
   'judgeCounts',
   'judgeDetail',
