@@ -82,15 +82,19 @@ export function resetPlayNotes(chart: PreparedPlaybackChartData): void {
  */
 const SEEK_JUDGE_FROM_EPSILON_SECONDS = 1e-4;
 
-/** The seek target within the chart or an aborted replay's recorded end; a non-finite value goes to the start. */
+/**
+ * The seek target between the play's start and the chart's end, or an aborted replay's recorded end; a non-finite value
+ * goes to the start.
+ */
 export function clampSeekSeconds(session: PlaySession, seconds: number): number {
-  if (!Number.isFinite(seconds)) return 0;
+  const { chartStartSeconds } = session;
+  if (!Number.isFinite(seconds)) return chartStartSeconds;
   const replayEnd = session.replay ? session.options.replayAbortedAtUs : undefined;
   const endSeconds =
     replayEnd !== undefined && Number.isFinite(replayEnd)
-      ? Math.min(session.totalSeconds, Math.max(0, replayEnd / 1_000_000))
+      ? Math.min(session.totalSeconds, Math.max(chartStartSeconds, replayEnd / 1_000_000))
       : session.totalSeconds;
-  return Math.max(0, Math.min(seconds, endSeconds));
+  return Math.max(chartStartSeconds, Math.min(seconds, endSeconds));
 }
 
 /** What a seek rebuilt one player to: its summary and combos there, copied, and the judgments it made before. */
@@ -143,9 +147,10 @@ export function applySeek(
 
   audioSession?.seek?.(target);
   // Up to `from` the sounds still ringing start partway; those from it on fire as the next tick reaches them.
-  const soundsFrom = from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
+  const rebuildTo =
+    from < target ? Math.max(session.chartStartSeconds, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target;
   const resumeBackground = (): void =>
-    session.backgroundAudio.seek(soundsFrom, (sound, offsetSeconds) => {
+    session.backgroundAudio.seek(rebuildTo, (sound, offsetSeconds) => {
       if (
         firesBeforeTempoReversal(session.conditional?.reversal?.point, sound.seconds, sound.event.channel) &&
         isConditionalSoundPlayed(session.conditional, sound.event, sound.seconds)
@@ -154,7 +159,7 @@ export function applySeek(
     });
   // On a chart with `#CONDITIONAL` blocks they wait for the rebuilt judge to take the blocks' branches.
   if (!session.conditional) {
-    session.volumeChanges.seek(soundsFrom);
+    session.volumeChanges.seek(rebuildTo);
     resumeBackground();
   }
   // Chain notes queued before the seek are dropped. A replay's rebuild queues its presses' chain notes again, starting
@@ -170,8 +175,8 @@ export function applySeek(
   }
   // The volume changes up to the first block. Those behind one apply as the rebuild takes its branch, before the rebuild
   // starts the notes' sounds still ringing.
-  if (session.conditional) session.volumeChanges.seek(soundsFrom);
-  const rebuilt = judge.seek(from < target ? Math.max(0, from - SEEK_JUDGE_FROM_EPSILON_SECONDS) : target);
+  if (session.conditional) session.volumeChanges.seek(rebuildTo);
+  const rebuilt = judge.seek(rebuildTo);
   if (session.conditional) resumeBackground();
   // The branches the rebuild took can move the reversal.
   session.endsAtReversal = activateReversal(session, target, true);

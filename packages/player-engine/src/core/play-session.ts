@@ -108,7 +108,15 @@ export interface PlaySession {
   /** The play tempo over the play clock: `speed` at the start, re-anchored by every tempo change. */
   readonly tempoClock: TempoClock;
   readonly leadInMs: number;
-  /** The chart second the play starts at (`PlayerOptions.startAtSeconds`, its first seek): 0 unless asked for later. */
+  /**
+   * Where the play's chart time starts: 0, or below it for a play that starts before its chart
+   * (`PlayerOptions.openingMeasureSeconds`). The earliest second it can be sought to.
+   */
+  readonly chartStartSeconds: number;
+  /**
+   * The chart second the play starts at (`PlayerOptions.startAtSeconds`, its first seek): {@link chartStartSeconds} unless
+   * asked for later.
+   */
   readonly startAtSeconds: number;
   /** Where a looping PRACTICE play goes back to (`restartPractice`): its start, unless the first round led in earlier. */
   readonly practiceLoopStartSeconds: number;
@@ -214,7 +222,7 @@ export async function createPlaySession(
   const writeOutput = resolveOutputWriter(options);
   const chart = await prepareSessionChart(json, options, mode);
   const { resolvedJSON, playbackChart, chartPlay, chartOptions, judgeRankChanges, beatAtSeconds } = chart;
-  const { startAtSeconds, practiceLoopStartSeconds, reversalAnchor, reversalEndSeconds } = chart;
+  const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds, reversalAnchor, reversalEndSeconds } = chart;
   const resolvedChart = playbackChart.resolvedChart;
   const chartPlayOptions = chartPlay.program;
   const chartJudge = resolveChartJudgeOption(chartPlayOptions);
@@ -257,10 +265,8 @@ export async function createPlaySession(
 
   const { highSpeed, stateSignals, uiSignals, inputSignals, playEndSeconds } = createSessionSignals(
     options,
-    playbackChart,
-    chartOptions,
+    chart,
     summary,
-    chart.conditional,
   );
   const { laneBindings, laneDisplayMode, inputTokenToChannels } = playbackChart;
   const { uiRuntime, totalSeconds, uiEnabled, activeStateSignals, audioSession } =
@@ -290,7 +296,7 @@ export async function createPlaySession(
   const audioBackendLabel = resolveAudioBackendLabel(options, audioSession);
   const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, resolvedChart, options);
   reportPlaybackPrepared(options, { mode, uiEnabled, audioEnabled: audioSession !== undefined, totalSeconds });
-  const tempoClock = createTempoClock(speed);
+  const tempoClock = createTempoClock(speed, chartStartSeconds);
   const clockSource = createAudioPlaybackClockSource(audioSession);
   // `session` is returned below; the frames read its clock and seek generation as they are published.
   let session: PlaySession | undefined;
@@ -331,7 +337,7 @@ export async function createPlaySession(
   const applyJudgeEffect = createJudgeEffectHandler({
     ...presentationInputHandlers(presentation, replay),
     chainSounds: audio.chainSounds,
-    judgeTiming: createSessionJudgeTiming(options, mode, twoPlayer, () => session, tempoClock),
+    judgeTiming: createSessionJudgeTiming(options, mode, twoPlayer, () => session, tempoClock, chartStartSeconds),
     uiEnabled,
     writeOutput,
     wavResources,
@@ -365,6 +371,7 @@ export async function createPlaySession(
     highSpeed,
     tempoClock,
     leadInMs: options.leadInMs ?? 1500,
+    chartStartSeconds,
     startAtSeconds,
     practiceLoopStartSeconds,
     audioOffsetMs: options.audioOffsetMs ?? 0,
@@ -413,10 +420,8 @@ export async function createPlaySession(
 /** The play's state, UI and input buses, and the second its UI runs to (its notes, or the chart text after them). */
 function createSessionSignals(
   options: PlayerOptions,
-  playbackChart: PreparedPlaybackChartData,
-  chartOptions: ChartOptionProgram,
+  { playbackChart, chartOptions, conditional, chartStartSeconds, beatAtSeconds }: SessionChart,
   summary: PlayerSummary,
-  conditional: ConditionalPlay | undefined,
 ): {
   highSpeed: number;
   stateSignals: PlayerStateSignals;
@@ -432,8 +437,8 @@ function createSessionSignals(
     highSpeed,
     stateSignals: createPlayerStateSignals(highSpeed),
     uiSignals: createPlayerUISignalBus({
-      currentBeat: 0,
-      currentSeconds: 0,
+      currentBeat: beatAtSeconds(chartStartSeconds),
+      currentSeconds: chartStartSeconds,
       totalSeconds: playEndSeconds,
       summary,
       notes: playbackChart.renderNotes,
@@ -618,6 +623,7 @@ function createSessionJudgeTiming(
   twoPlayer: boolean,
   current: CurrentSession,
   tempoClock: TempoClock,
+  chartStartSeconds: number,
 ): Parameters<typeof createJudgeEffectHandler>[0]['judgeTiming'] {
   return {
     // Manual play only, under any judge rules; LR2 skips its own adjustment in a two-player BATTLE (`battle` 1).
@@ -629,7 +635,7 @@ function createSessionJudgeTiming(
         : (options.judgeTimingAutoAdjust ?? 'OFF'),
     currentSeconds: () => {
       const clock = current()?.clock;
-      return clock ? tempoClock.chartSecondsAt(clock.nowMs()) : 0;
+      return clock ? tempoClock.chartSecondsAt(clock.nowMs()) : chartStartSeconds;
     },
     get value() {
       return options.judgeTimingMs ?? 0;

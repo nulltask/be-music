@@ -117,6 +117,7 @@ export function replayPlaySettings(
     ...(options.course !== undefined ? { course: options.course } : {}),
     ...(input.playerChartPlayOptions !== undefined ? { playerChartPlayOptions: input.playerChartPlayOptions } : {}),
     ...hostPlaySettings,
+    ...(options.openingMeasureSeconds !== undefined ? { openingMeasureSeconds: options.openingMeasureSeconds } : {}),
     ...(options.scrollModifier !== undefined
       ? {
           scrollModifier: options.scrollModifier,

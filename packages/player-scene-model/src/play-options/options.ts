@@ -26,6 +26,11 @@ export interface PlayOptions {
   /** bmson zero-total recovery policy, shared by every skin family. */
   bmsonTotalMode: import('@be-music/player-engine/ruleset').BmsonTotalMode;
   /**
+   * A chart whose first note stands at its very start: `lr2` plays it one measure later, as LR2 does; `OFF` as written.
+   * Shared by every judge ruleset and skin family.
+   */
+  openingMeasure: import('@be-music/player-engine/lanes').OpeningMeasure;
+  /**
    * Visual scroll-speed multiplier. The chart's note-to-second mapping is unchanged; only the on-screen pixels-per-beat
    * scaling moves. Range matches gameplay's runtime adjust hotkeys (`ArrowUp` / `ArrowDown` during play).
    */

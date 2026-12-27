@@ -1036,3 +1036,10 @@ test('bmson TOTAL zero policy is explicit and validates its mode', () => {
   expect(parseArgs(['chart.bmson', '--bmson-total-mode', 'beatoraja']).bmsonTotalMode).toBe('beatoraja');
   expect(() => parseArgs(['chart.bmson', '--bmson-total-mode', 'invalid'])).toThrow(/bmson-total-mode/);
 });
+
+test('--opening-measure picks LR2’s blank measure or the chart as written, and validates its value', () => {
+  expect(parseArgs(['chart.bms']).openingMeasure).toBeUndefined();
+  expect(parseArgs(['chart.bms', '--opening-measure', 'lr2']).openingMeasure).toBe('lr2');
+  expect(parseArgs(['chart.bms', '--opening-measure', 'off']).openingMeasure).toBe('OFF');
+  expect(() => parseArgs(['chart.bms', '--opening-measure', 'on'])).toThrow(/opening-measure/);
+});

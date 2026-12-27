@@ -118,6 +118,7 @@ export interface PlayEngineContext
       | 'crazyAddMine'
       | 'gaugeAutoShift'
       | 'bmsonTotalMode'
+      | 'openingMeasure'
       | 'bottomShiftableGauge'
       | 'autoScratch1P'
       | 'autoScratch2P'
@@ -172,6 +173,8 @@ export interface PlayEngineContext
   readonly randomDraws: RandomDraws | undefined;
   readonly conditionalChart?: BeMusicJSON | undefined;
   readonly activePlayChart?: ResolvedChart | undefined;
+  /** The chart second the play starts at (`prepareChart`). */
+  readonly chartStartSeconds: number;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
@@ -524,6 +527,7 @@ export function resolveReplayRecording(
     | 'mineModifier'
     | 'gaugeAutoShift'
     | 'bmsonTotalMode'
+    | 'openingMeasure'
     | 'bottomShiftableGauge'
     | 'autoScratch1P'
     | 'autoScratch2P'
@@ -602,6 +606,7 @@ export function resolveReplayRecording(
     scrollRate: options.scrollRate,
     gaugeAutoShift: options.gaugeAutoShift,
     bmsonTotalMode: options.bmsonTotalMode,
+    openingMeasure: options.openingMeasure,
     bottomShiftableGauge: options.bottomShiftableGauge,
     autoScratch1P: options.autoScratch1P,
     autoScratch2P: options.autoScratch2P,

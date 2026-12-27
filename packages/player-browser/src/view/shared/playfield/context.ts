@@ -241,6 +241,8 @@ export interface PlayfieldRuntime {
   playClock(): number;
   /** True once the play's intro timeline has started. A view attached later seeds its skin timers from the clock. */
   hasSceneStarted?(): boolean;
+  /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
+  readonly chartStartSeconds: number;
   currentSeconds(): number;
   currentBeat(seconds: number): number;
   nowBPM(seconds: number): number | undefined;

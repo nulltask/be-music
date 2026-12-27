@@ -4,6 +4,12 @@ import type { ScrollTimelinePoint, SpeedTimelinePoint, TempoPoint } from '@be-mu
 export interface ScrollDistanceMapperOptions {
   lookaheadBeats?: number;
   invalidDistance?: number;
+  /**
+   * The scroll distance per beat before beat 0, where the chart has no object of its own: the lead-in of a play that
+   * starts before its chart, and what lies past the chart's start when a negative BPM scrolls it back. 1 by default, as
+   * the timeline beatoraja inserts before a chart scrolls at 1.0.
+   */
+  openingRate?: number;
 }
 
 export interface ScrollDistanceMapperLike {
@@ -51,6 +57,7 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
   private readonly segments: ScrollSegment[];
   private readonly lookaheadBeats: number;
   private readonly invalidDistance: number;
+  private readonly rateBeforeChart: number;
   /**
    * The last `fromBeat` {@link distanceBetween} measured from, and its distance: a frame measures every note and bar
    * line from the same playhead, so its distance is worked out once per frame instead of once per object.
@@ -66,6 +73,7 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
     this.segments = buildScrollSegments(scrollTimeline, speedTimeline);
     this.lookaheadBeats = normalizeLookaheadBeats(options.lookaheadBeats);
     this.invalidDistance = options.invalidDistance ?? Number.NaN;
+    this.rateBeforeChart = options.openingRate ?? 1;
   }
 
   distanceBetween(fromBeat: number, toBeat: number): number {
@@ -83,7 +91,7 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
     const safeFromBeat = Number.isFinite(fromBeat) ? Math.max(0, fromBeat) : 0;
     const capBeat = safeFromBeat + this.lookaheadBeats;
     let index = findLastSegmentIndexByBeat(this.segments, safeFromBeat);
-    let sawPositive = false;
+    let sawPositive = fromBeat < 0;
     let sawNegative = false;
 
     while (index < this.segments.length) {
@@ -119,8 +127,14 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
   }
 
   maxBeatWithinDistance(fromBeat: number, distance: number): number {
-    const safeFromBeat = Number.isFinite(fromBeat) ? Math.max(0, fromBeat) : 0;
     const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+    if (Number.isFinite(fromBeat) && fromBeat < 0) {
+      const beforeChart = -fromBeat * this.rateBeforeChart;
+      return safeDistance <= beforeChart
+        ? fromBeat + safeDistance / this.rateBeforeChart
+        : this.maxBeatWithinDistance(0, safeDistance - beforeChart);
+    }
+    const safeFromBeat = Number.isFinite(fromBeat) ? fromBeat : 0;
     if (safeDistance <= 0) {
       return safeFromBeat;
     }
@@ -168,9 +182,14 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
    * top, so nothing beyond this beat is drawn, even what a later negative `#SCROLL` brings back into the lane.
    */
   firstBeatBeyondDistance(fromBeat: number, distance: number): number {
-    const safeFromBeat = Number.isFinite(fromBeat) ? Math.max(0, fromBeat) : 0;
     const limit = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-    let beat = safeFromBeat;
+    if (Number.isFinite(fromBeat) && fromBeat < 0) {
+      const beforeChart = -fromBeat * this.rateBeforeChart;
+      return limit <= beforeChart
+        ? fromBeat + limit / this.rateBeforeChart
+        : this.firstBeatBeyondDistance(0, limit - beforeChart);
+    }
+    let beat = Number.isFinite(fromBeat) ? fromBeat : 0;
     let travelled = 0;
     for (let index = findLastSegmentIndexByBeat(this.segments, beat); index < this.segments.length; index += 1) {
       const segment = this.segments[index]!;
@@ -200,13 +219,15 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
    * chart scrolls backwards, 0 while it stands still.
    */
   rateAt(beat: number): number {
-    const safeBeat = Number.isFinite(beat) ? Math.max(0, beat) : 0;
+    if (Number.isFinite(beat) && beat < 0) return this.rateBeforeChart;
+    const safeBeat = Number.isFinite(beat) ? beat : 0;
     const segment = this.segments[findLastSegmentIndexByBeat(this.segments, safeBeat)]!;
     return segmentDistanceTerms(segment, safeBeat, segment.scrollSpeed).linear;
   }
 
   private distanceAt(beat: number): number {
-    const safeBeat = Number.isFinite(beat) ? Math.max(0, beat) : 0;
+    if (Number.isFinite(beat) && beat < 0) return beat * this.rateBeforeChart;
+    const safeBeat = Number.isFinite(beat) ? beat : 0;
     const segment = this.segments[findLastSegmentIndexByBeat(this.segments, safeBeat)]!;
     return segment.startDistance + integratedSignedSegmentDistance(segment, segment.startBeat, safeBeat);
   }
@@ -411,10 +432,12 @@ function normalizeLookaheadBeats(value: number | undefined): number {
  * LR2 beta3 HS-FIX CONSTANT: 150-BPM distance, excluding STOP duration. The playhead's
  * STOP-aware beat clock freezes the mapper during stops. LR2 has no #SCROLL/#SPEED directives.
  * OpenLR2 583a3850 LR2f.cpp L26529-L26540: converted distance += elapsedMilliseconds * 1.2.
- * Requires the resolved chart's finite tempo map, including its beat-zero tempo.
+ * Requires the resolved chart's finite tempo map, including its beat-zero tempo. `openingBPM` is the BPM before beat 0
+ * where it is not that tempo (`TimingResolver.openingBPM`).
  */
 export function createLR2ConstantScrollMapper(
   tempoPoints: readonly Pick<TempoPoint, 'beat' | 'bpm'>[],
+  openingBPM?: number,
 ): ScrollDistanceMapper & {
   readonly strictlyIncreasing: true;
   mirrorBeatAt: (anchorBeat: number, forwardBeat: number) => number;
@@ -428,48 +451,25 @@ export function createLR2ConstantScrollMapper(
     maxTempoRatio = Math.max(maxTempoRatio, Math.abs(bpm) / 150);
     return { beat, speed };
   });
-  const initialRate = timeline.filter((point) => point.beat === 0).at(-1)!.speed;
-  return new LR2ConstantScrollMapper(timeline, initialRate, DEFAULT_SCROLL_LOOKAHEAD_BEATS * maxTempoRatio);
+  const openingRate =
+    openingBPM !== undefined && openingBPM > 0
+      ? 150 / openingBPM
+      : timeline.filter((point) => point.beat === 0).at(-1)!.speed;
+  return new LR2ConstantScrollMapper(timeline, openingRate, DEFAULT_SCROLL_LOOKAHEAD_BEATS * maxTempoRatio);
 }
 
 /** Source LR2f.cpp L2186-L2188 mirrors converted positions, including positions before chart zero. */
 class LR2ConstantScrollMapper extends ScrollDistanceMapper {
   readonly strictlyIncreasing = true as const;
-  private readonly initialRate: number;
-  constructor(timeline: ScrollTimelinePoint[], initialRate: number, lookaheadBeats: number) {
-    super(timeline, undefined, { invalidDistance: 0, lookaheadBeats });
-    this.initialRate = initialRate;
-  }
-
-  override distanceBetween(fromBeat: number, toBeat: number): number {
-    if (!Number.isFinite(fromBeat) || !Number.isFinite(toBeat)) return 0;
-    return (
-      super.distanceBetween(Math.max(0, fromBeat), Math.max(0, toBeat)) +
-      (Math.min(0, toBeat) - Math.min(0, fromBeat)) * this.initialRate
-    );
-  }
-
-  override firstBeatBeyondDistance(fromBeat: number, distance: number): number {
-    if (!Number.isFinite(fromBeat) || fromBeat >= 0) return super.firstBeatBeyondDistance(fromBeat, distance);
-    const limit = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-    const beforeZero = -fromBeat * this.initialRate;
-    return limit <= beforeZero
-      ? fromBeat + limit / this.initialRate
-      : super.firstBeatBeyondDistance(0, limit - beforeZero);
-  }
-
-  override maxBeatWithinDistance(fromBeat: number, distance: number): number {
-    if (!Number.isFinite(fromBeat) || fromBeat >= 0) return super.maxBeatWithinDistance(fromBeat, distance);
-    const limit = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-    const beforeZero = -fromBeat * this.initialRate;
-    return limit <= beforeZero
-      ? fromBeat + limit / this.initialRate
-      : super.maxBeatWithinDistance(0, limit - beforeZero);
+  private readonly openingRate: number;
+  constructor(timeline: ScrollTimelinePoint[], openingRate: number, lookaheadBeats: number) {
+    super(timeline, undefined, { invalidDistance: 0, lookaheadBeats, openingRate });
+    this.openingRate = openingRate;
   }
 
   mirrorBeatAt(anchorBeat: number, forwardBeat: number): number {
     if (!Number.isFinite(anchorBeat) || !Number.isFinite(forwardBeat)) return 0;
     const target = 2 * this.distanceBetween(0, anchorBeat) - this.distanceBetween(0, forwardBeat);
-    return target < 0 ? target / this.initialRate : super.firstBeatBeyondDistance(0, target);
+    return target < 0 ? target / this.openingRate : this.firstBeatBeyondDistance(0, target);
   }
 }

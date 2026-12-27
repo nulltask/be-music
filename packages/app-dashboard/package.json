@@ -19,18 +19,18 @@
     "@be-music/service-avatar": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",
-    "@better-auth/oauth-provider": "1.7.30",
-    "@better-auth/passkey": "1.7.30",
-    "better-auth": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.32",
+    "@better-auth/passkey": "1.7.32",
+    "better-auth": "1.7.32",
     "drizzle-orm": "^0.45.4",
     "lit": "^3.3.3"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.0.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20261022.1",
     "cf": "^1.0.0",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261006.1-alpha",
+    "miniflare": "5.20261217.1",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   }

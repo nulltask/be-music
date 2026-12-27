@@ -111,6 +111,13 @@ export const OPTIONS_HELP_TEMPLATE = html`
             The lowest gauge BEST CLEAR and SELECT TO UNDER may shift down to. LR2 has no ASSIST EASY, so its lowest is
             EASY.
           </dd>
+          <dt>Note at measure 0</dt>
+          <dd>
+            What to do with a chart whose first note stands at the very start of measure 0, where there is no time to
+            see it coming. Shift one measure (LR2, default) puts an empty measure in front and plays everything one
+            measure later; Do not shift plays the chart as written. Other charts play the same either way, and a replay
+            plays as it was recorded.
+          </dd>
           <dt>ADD NOTES (LR2) · LOUDNESS (LR2) · ADD LONGNOTES (LR2) · ADD MINES (LR2)</dt>
           <dd>
             LR2's hidden options that rewrite the chart, each off at 0 and strongest at 100. ADD NOTES adds notes to

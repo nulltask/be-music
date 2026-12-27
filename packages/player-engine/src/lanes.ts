@@ -95,6 +95,7 @@ export {
   resolvePlayedLongNoteOverride,
   type LongNoteOverride,
 } from './core/long-note-override.ts';
+export { OPENING_MEASURES, type OpeningMeasure } from './core/opening-measure.ts';
 
 export { randomizeLR2ScatterNotes } from './lane-scatter.ts';
 

@@ -169,7 +169,7 @@ export class BGAVideoStream {
         const start: BGADecodeStartMessage = {
           type: 'start',
           coreURL: assets.coreURL,
-          wasmModule: assets.wasmModule,
+          wasmURL: assets.wasmURL,
           // A blob crosses to the worker as a handle: its data is neither copied nor read here.
           input: this.source,
           inputName: `bga-input${pickInputExtension(this.path)}`,
@@ -313,32 +313,26 @@ function acquireSlot(): Promise<() => void> {
 
 interface CoreAssets {
   coreURL: string;
-  wasmModule: WebAssembly.Module;
+  wasmURL: string;
 }
 
 let coreAssets: Promise<CoreAssets> | undefined;
 
-/** The core script as a blob URL (module workers import it) and its wasm compiled once for every worker. */
+/**
+ * The core script as a blob URL (module workers import it) and the URL of its wasm. Each worker fetches the wasm from
+ * the HTTP or service worker cache, which lets the browser reuse the code it compiled for that URL.
+ */
 function loadCoreAssets(): Promise<CoreAssets> {
   coreAssets ??= (async () => {
-    const [script, wasmModule] = await Promise.all([fetchOK(FFMPEG_CORE_URL).then((res) => res.blob()), compileWasm()]);
+    const script = await (await fetchOK(FFMPEG_CORE_URL)).blob();
     const coreURL = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-    return { coreURL, wasmModule };
+    return { coreURL, wasmURL: new URL(FFMPEG_WASM_URL, location.href).href };
   })().catch((error: unknown) => {
     // A network blip shouldn't disable streaming for the rest of the session.
     coreAssets = undefined;
     throw error;
   });
   return coreAssets;
-}
-
-async function compileWasm(): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetchOK(FFMPEG_WASM_URL));
-  } catch {
-    // `compileStreaming` needs an `application/wasm` response; some hosts send another type.
-    return WebAssembly.compile(await (await fetchOK(FFMPEG_WASM_URL)).arrayBuffer());
-  }
 }
 
 async function fetchOK(url: string): Promise<Response> {

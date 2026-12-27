@@ -79,6 +79,7 @@ const SHARED_PLAY_OPTIONS = [
   'crazyNotes',
   'gaugeAutoShift',
   'bmsonTotalMode',
+  'openingMeasure',
   'bottomShiftableGauge',
   'longNoteModifier',
   'longNoteRate',

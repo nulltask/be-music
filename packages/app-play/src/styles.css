@@ -3270,10 +3270,25 @@ html.touch-first .search-input.search-inline:focus {
 .practice-bars-dialog:focus {
   outline: none;
 }
+/* In a window too low for the whole picker it scrolls under its buttons. */
 .practice-bars-dialog > * {
   width: min(1100px, calc(100% - 2rem));
   max-width: none;
-  max-height: min(92vh, 900px);
+  max-height: min(calc(100dvh - 2rem), 900px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A bar or a field the keyboard moves to stops clear of the buttons, which take two rows on a phone. */
+  scroll-padding-bottom: 7rem;
+}
+/* Nothing in it shrinks to fit instead: that would cut the lowest bars off the score. */
+.practice-bars-dialog > * > * {
+  flex-shrink: 0;
+}
+/* A little closer together, the whole picker still fits a 720 px window. */
+@media (max-height: 47rem) {
+  .practice-bars-dialog > * {
+    gap: 1rem;
+  }
 }
 .practice-bars-chart {
   font-weight: 600;
@@ -3299,7 +3314,17 @@ html.touch-first .search-input.search-inline:focus {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+/*
+ * The buttons stay in reach at the bottom of the scrolling dialog. Its padding is inside its scrolling area, so they go
+ * down to its edge and across it, in its own background (Basecoat's `bg-popover`), and nothing shows around them.
+ */
 .practice-bars-buttons {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 1;
+  margin: -0.75rem -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1.5rem;
+  background: var(--popover);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -3348,6 +3373,8 @@ html.touch-first .search-input.search-inline:focus {
 }
 .practice-bars-field {
   display: grid;
+  /* Beside a field whose label wraps, the controls still line up. */
+  align-content: end;
   gap: 4px;
   font-size: 12px;
   color: var(--muted-foreground);

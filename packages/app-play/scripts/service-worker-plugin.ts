@@ -108,7 +108,7 @@ export interface ServiceWorkerPluginOptions {
   entry: string;
   /** Output HTML pages outside the app, whose files are not precached unless the player loads them too. */
   excludedPages: readonly string[];
-  /** The `@ffmpeg/core` version served under `/ffmpeg-core/`, which names the core's cache. */
+  /** The `@ffmpeg/core` version served under `/ffmpeg-core/<version>/`, which names the core's cache. */
   ffmpegCoreVersion: string;
 }
 

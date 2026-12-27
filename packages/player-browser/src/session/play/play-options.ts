@@ -15,7 +15,7 @@ import type {
 } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
-import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
+import type { GuideSound, OpeningMeasure, ResolvedPlayChart } from '@be-music/player-engine';
 import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
 import type { AudioOutputBuffer } from '../../runtime/play-audio-graph.ts';
 import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
@@ -255,6 +255,11 @@ export interface PlaySessionOptions {
   gaugeAutoShift?: import('@be-music/player-scene-model').PlayOptions['gaugeAutoShift'];
   bottomShiftableGauge?: import('@be-music/player-scene-model').PlayOptions['bottomShiftableGauge'];
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
+  /**
+   * What to do with a chart whose first note stands at its very start: `'lr2'` (default) plays it one measure later, as
+   * LR2 does; `'OFF'` plays it as written. A replay plays as it was recorded.
+   */
+  openingMeasure?: OpeningMeasure;
   /**
    * 1P side auto-scratch flag — when true, the scratch lane (channel 16) auto-judges as PERFECT at every note's
    * scheduled time even when {@link autoPlay} is off. The player only has to play the keys.

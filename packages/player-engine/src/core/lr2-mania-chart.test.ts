@@ -192,6 +192,22 @@ test('ADD MINES measures from a long note end when the next object is a long not
   expect(quirk.mines[0]?.seconds).toBeCloseTo(1.9995);
 });
 
+test('ADD MINES counts a long note’s time from the start of a play that opens before its chart', () => {
+  // A plain note at 0 s before long notes at 1 s and at 4 s, in a play that starts two seconds before the chart. On LR2's
+  // clock the first long note is at 3 s, so its mine is at 1.4995 s: half a second before the chart.
+  const { resolved, notes, mines, sides } = load('#LNOBJ ZZ', '#00011:0100000001ZZ0000', '#00211:0100ZZ00');
+  const [, long] = notes;
+  const locate = createLR2ManiaLocator(resolved, -2);
+  expect(addLR2Mines(notes, mines, sides, 100, script(0, 99), locate, -2)).toBe(2);
+  const time = (long!.seconds + 2 - 0.001) / 2 - 2;
+  expect(mines[0]).toMatchObject({ channel: '11', event: { measure: 0, position: [0, 1_000_000] } });
+  expect(time).toBeLessThan(0);
+  expect(mines[0]!.seconds).toBeCloseTo(time, 9);
+  expect(mines[0]!.beat).toBeCloseTo(time * 2, 9);
+  // Between two long notes the times are both the chart's own.
+  expect(mines[1]!.seconds).toBeCloseTo((long!.endSeconds! + notes[2]!.seconds) / 2, 9);
+});
+
 test('ADD MINES skips a failed draw and the scratch lane', () => {
   const { resolved, notes, mines, sides } = load('#00111:01', '#00211:01', '#00116:01', '#00216:01');
   expect(addLR2Mines(notes, mines, sides, 50, script(50), createLR2ManiaLocator(resolved))).toBe(0);

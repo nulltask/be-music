@@ -255,7 +255,10 @@ export function addLR2LongNotes(
   return changed;
 }
 
-/** LR2 measures ADD MINES in milliseconds: a gap must pass 200 ms, and an object that is not a long note ends at −1. */
+/**
+ * LR2 measures ADD MINES in milliseconds from the start of the play: a gap must pass 200 ms, and an object that is not a
+ * long note ends at −1.
+ */
 const MINE_GAP_SECONDS = 0.2;
 const NO_LONG_NOTE_END_SECONDS = -0.001;
 /** LR2 gives an added mine the value 4 and no sound. */
@@ -265,8 +268,9 @@ const ADDED_MINE_VALUE = '04';
  * ADD MINES (`m_addmine`): on each key lane, one draw per object but the last. When `GetRand(100) < rate` and the gap
  * to the next object is over 200 ms, a mine goes half-way between the two. The gap is measured from the object's own
  * time, unless the next object is a long note: then LR2 measures from this object's long-note end, which is −1 ms for
- * anything but a long note, so the mine lands at half the next object's time. Scratch lanes are left alone. Returns the
- * mines added.
+ * anything but a long note, so the mine lands at half the next object's time. That time counts from the start of the play
+ * (`playStartSeconds`, below 0 for one that starts before its chart), where LR2 has the blank measure it puts in front.
+ * Scratch lanes are left alone. Returns the mines added.
  */
 export function addLR2Mines(
   notes: readonly TimedPlayableNote[],
@@ -275,6 +279,7 @@ export function addLR2Mines(
   rate: number,
   random: LaneRandomSource,
   locate: (seconds: number) => { beat: number; measure: number; position: [number, number] },
+  playStartSeconds = 0,
 ): number {
   const added: TimedLandmineNote[] = [];
   for (const side of sides) {
@@ -288,7 +293,7 @@ export function addLR2Mines(
         const from = nextIsLong
           ? !isMine(current) && current.endSeconds !== undefined
             ? current.endSeconds
-            : NO_LONG_NOTE_END_SECONDS
+            : playStartSeconds + NO_LONG_NOTE_END_SECONDS
           : current.seconds;
         if (!(next.seconds - from > MINE_GAP_SECONDS)) continue;
         const seconds = (next.seconds + from) / 2;
@@ -317,15 +322,17 @@ export function addLR2Mines(
 
 /**
  * Where a time falls in the chart: its beat, and its measure and place in it, for an object LR2 puts between the
- * chart's own.
+ * chart's own. One before the chart, in a play that starts at `playStartSeconds`, has a beat below 0 at the head of
+ * measure 0.
  */
 export function createLR2ManiaLocator(
   resolved: ResolvedChart,
+  playStartSeconds = 0,
 ): (seconds: number) => { beat: number; measure: number; position: [number, number] } {
-  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolved.timing);
+  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(resolved.timing, playStartSeconds);
   const POSITION_STEPS = 1_000_000;
   return (seconds) => {
-    const beat = beatAtSeconds(Math.max(0, seconds));
+    const beat = beatAtSeconds(seconds);
     let measure = 0;
     while (measure < 4999 && resolved.beatResolver.measureToBeat(measure + 1, 0) <= beat) measure += 1;
     const start = resolved.beatResolver.measureToBeat(measure, 0);

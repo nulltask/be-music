@@ -1,10 +1,10 @@
 @ffmpeg/core is FFmpeg compiled to WebAssembly by ffmpeg.wasm (https://github.com/ffmpegwasm/ffmpeg.wasm). The player serves its single-threaded ESM build (ffmpeg-core.js, ffmpeg-core.wasm) under /ffmpeg-core/ to transcode BGA video.
 
-FFmpeg is built with --enable-gpl and these libraries, which make the build as a whole GPL-2.0-or-later: x264, x265, libvpx, LAME, libogg, libtheora, libvorbis, Opus, zlib, libwebp, FreeType, FriBidi, HarfBuzz, libass and zimg.
+FFmpeg is built with --enable-gpl and these libraries, which make the build as a whole GPL-2.0-or-later: x264, libvpx, LAME, libogg, libtheora, libvorbis, Opus, zlib, libwebp, FreeType, FriBidi, HarfBuzz, libass, zimg and dav1d.
 
 Corresponding source:
-- ffmpeg.wasm v0.12.10, including the build scripts that fetch and compile each library: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.12.10
-- FFmpeg: https://ffmpeg.org/download.html
+- ffmpeg.wasm v0.13.0, including the build scripts that fetch and compile each library: https://github.com/ffmpegwasm/ffmpeg.wasm/tree/v0.13.0
+- FFmpeg n9.0.2, with the patches in that repository: https://github.com/FFmpeg/FFmpeg/tree/946fcce07b6dcd0331c8cc609192aeff5e1924f8
 
 The license of the build follows.
 

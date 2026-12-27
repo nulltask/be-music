@@ -64,6 +64,7 @@
                 {
                   "title": "Modifiers",
                   "items": [
+                    { "option": "openingMeasure", "kind": "select", "default": "lr2" },
                     { "option": "lr2AddNotes", "kind": "slider", "default": 0 },
                     { "option": "lr2Loudness", "kind": "slider", "default": 0 },
                     { "option": "lr2AddLongNotes", "kind": "slider", "default": 0 },

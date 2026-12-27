@@ -40,7 +40,7 @@ export async function loadFFmpeg(): Promise<FFmpegInstance> {
     // Lazy ESM imports keep the multi-megabyte wasm + worker bundle out of the initial page load — the user only pays
     // the download cost when they actually pick a chart with an unsupported BGA video.
     const [{ FFmpeg }, { toBlobURL }] = await Promise.all([import('@ffmpeg/ffmpeg'), import('@ffmpeg/util')]);
-    // We target the ESM entry from the host's `/ffmpeg-core/` static path. @ffmpeg/ffmpeg creates its outer worker as
+    // We target the ESM entry from the host's `/ffmpeg-core/<version>/` static path. @ffmpeg/ffmpeg creates its outer worker as
     // `type: "module"`, where `importScripts` is unavailable: the worker's load handler catches that and falls back to
     // `await import(coreURL)`. Dynamic-importing the UMD bundle yields `{ default: undefined }` (its IIFE assigns to a
     // module-local `var createFFmpegCore` rather than to `module.exports` in a way the dynamic import can see), which
@@ -53,7 +53,7 @@ export async function loadFFmpeg(): Promise<FFmpegInstance> {
     // of seconds for a typical BMS BGA but actually completes.
     //
     // The player's Vite config installs a custom plugin (`be-music:ffmpeg-core`) that serves the ESM core
-    // (`ffmpeg-core.js` / `.wasm`) at this stable URL prefix in dev and emits them as build assets in production.
+    // (`ffmpeg-core.js` / `.wasm`) at this stable URL prefix in dev; a deployment serves them from R2.
     const coreURL = FFMPEG_CORE_URL;
     const wasmURL = FFMPEG_WASM_URL;
     const ffmpeg = new FFmpeg();
