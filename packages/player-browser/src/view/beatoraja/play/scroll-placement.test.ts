@@ -176,6 +176,10 @@ describe('resolveBeatorajaPlayScroll', () => {
     // The STOP at 3 seconds stands on the beat SCROLL 2 starts at.
     const off = resolveBeatorajaPlayScroll(chart, prepare({}));
     expect([1, 2.5, 3, 3.5, 4.5].map(off.rateAtSeconds!)).toEqual([1, 0.5, 2, 2, 2]);
+    // The time before the chart scrolls at 1, as beatoraja's margin does.
+    const early = parseBMS(['#BPM 120', '#SCROLL01 2', '#000SC:01', '#00011:01', '#00111:01'].join('\n'));
+    const led = { resolvedPlayChart: resolveChart(early), chartStartSeconds: -2 };
+    expect([-2, -0.5, 0, 1].map(resolveBeatorajaPlayScroll(early, led).rateAtSeconds!)).toEqual([1, 1, 2, 2]);
     // REMOVE leaves this chart nothing to scroll by.
     expect(resolveBeatorajaPlayScroll(chart, prepare({ scrollModifier: 'REMOVE' })).rateAtSeconds).toBeUndefined();
   });

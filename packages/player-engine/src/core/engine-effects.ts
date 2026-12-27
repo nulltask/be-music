@@ -84,7 +84,7 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
   const lr2Samples = isLR2JudgeTimingAutoAdjust(judgeTimingMode) ? createLR2JudgeTimingSamples() : undefined;
   const changeJudgeTiming = (next: number, seconds: number): void => {
     judgeTiming!.value = next;
-    replayRecorder?.recordOptionChange(Math.max(0, seconds, judgeTiming!.currentSeconds?.() ?? 0), {
+    replayRecorder?.recordOptionChange(Math.max(seconds, judgeTiming!.currentSeconds?.() ?? seconds), {
       judgeTimingMs: next,
     });
     uiSignals.pushCommand({ kind: 'judge-timing', value: next });

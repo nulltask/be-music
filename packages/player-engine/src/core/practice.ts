@@ -91,28 +91,6 @@ function barIndexAt(chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>, ms: n
   return measure;
 }
 
-/**
- * `practice` picked on `from`, for a play of `to`, the same chart one measure later (`applyOpeningMeasure`): each time
- * keeps its place in its bar, which is one bar further on. The times are whole milliseconds, so they are laid on the bar
- * heads of `to` instead of moved by the length of the measure, and a note at a picked bar line stays in the range.
- */
-export function movePracticeRange(
-  practice: PlayPractice,
-  from: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
-  to: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
-): PlayPractice {
-  const move = (ms: number): number => {
-    const time = Math.max(0, Math.trunc(ms));
-    const bar = barIndexAt(from, time);
-    return barHeadMs(to, bar + 1) + (time - barHeadMs(from, bar));
-  };
-  return {
-    ...practice,
-    startMs: move(practice.startMs),
-    ...(practice.endMs !== undefined ? { endMs: move(practice.endMs) } : {}),
-  };
-}
-
 /** `bars` as a whole number of rest bars: 1 when absent, never negative. */
 function restBarCount(bars: number | undefined): number {
   return bars === undefined || !Number.isFinite(bars) ? 1 : Math.max(0, Math.trunc(bars));
@@ -127,13 +105,16 @@ function restBarCount(bars: number | undefined): number {
  * chart's end) one bar of rest ends 1000 ms past the range's end whatever the tempo, as before. Rest in bars is Be-Music's
  * policy (#1191): beatoraja pads by time, from `max(starttime - 1000, 0)` to `endtime + 1000` ms (`BMSPlayer`
  * L586-L587 [V]), so a slow bar rests longer than its second and a stop inside a rest bar lengthens it. With `carriedFromMs` (a long note kept from before the range) the bars before are
- * counted from the bar that long note starts in.
+ * counted from the bar that long note starts in. A play that starts `openingMeasureSeconds` before its chart
+ * (`PlayerPlaySettings.openingMeasureSeconds`) has that room in front of the first bar: rest bars that reach past the
+ * first bar start there.
  */
 export function resolvePracticePlayWindow(
   chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
   practice: Pick<PlayPractice, 'endMs' | 'restBarsBefore' | 'restBarsAfter'>,
   range: { startMs: number; endMs: number },
   carriedFromMs?: number,
+  openingMeasureSeconds = 0,
 ): { startSeconds: number; endSeconds: number; firstStartSeconds: number } {
   const before = restBarCount(practice.restBarsBefore);
   const after = restBarCount(practice.restBarsAfter);
@@ -141,12 +122,16 @@ export function resolvePracticePlayWindow(
   const leadMs =
     carriedFromMs !== undefined && carriedFromMs < range.startMs ? Math.max(0, carriedFromMs) : range.startMs;
   const startBar = barIndexAt(chart, leadMs);
+  const restBarsHeadSeconds = (bars: number): number =>
+    bars > startBar && openingMeasureSeconds > 0
+      ? -openingMeasureSeconds
+      : barHeadMs(chart, Math.max(0, startBar - bars)) / 1000;
   const startSeconds =
     before === 0
       ? leadMs === range.startMs
         ? range.startMs / 1000
         : barHeadMs(chart, startBar) / 1000
-      : barHeadMs(chart, Math.max(0, startBar - before)) / 1000;
+      : restBarsHeadSeconds(before);
   let endMs: number;
   if (after === 0) endMs = range.endMs;
   else if (practice.endMs === undefined) {
@@ -155,7 +140,7 @@ export function resolvePracticePlayWindow(
   } else endMs = Math.max(range.endMs, barHeadMs(chart, barIndexAt(chart, range.endMs) + after));
   // The first round starts a bar before the range at least, so its notes come down the lane instead of starting on the
   // judgement line; the loop goes back to `startSeconds`.
-  const firstStartSeconds = before >= 1 ? startSeconds : barHeadMs(chart, Math.max(0, startBar - 1)) / 1000;
+  const firstStartSeconds = before >= 1 ? startSeconds : restBarsHeadSeconds(1);
   return {
     startSeconds: Math.min(startSeconds, range.startMs / 1000),
     endSeconds: endMs / 1000,
@@ -176,7 +161,7 @@ export function resolvePracticeLoopShift(
   if (!isSeamlessPracticeLoop(practice)) return undefined;
   const seconds = window.endSeconds - window.startSeconds;
   if (!(seconds > 0)) return undefined;
-  const beatAt = createBeatAtSecondsResolverFromTimingResolver(chart.timing);
+  const beatAt = createBeatAtSecondsResolverFromTimingResolver(chart.timing, window.startSeconds);
   return { seconds, beats: beatAt(window.endSeconds) - beatAt(window.startSeconds) };
 }
 

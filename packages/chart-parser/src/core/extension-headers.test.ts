@@ -174,15 +174,6 @@ describe('#4K / #6K / #8K', () => {
     expect(malformed).not.toHaveProperty('channel26Role');
   });
 
-  test('Be-Music JSON keeps the mark of a chart moved behind a blank measure, and drops a malformed one', () => {
-    const reread = (openingMeasure: unknown) => {
-      const json = parseBMS('#00111:01');
-      return parseJSONDocument({ ...json, bms: { ...json.bms, openingMeasure } as typeof json.bms }).bms;
-    };
-    expect(reread(true).openingMeasure).toBe(true);
-    for (const value of [undefined, false, 1, 'true']) expect(reread(value)).not.toHaveProperty('openingMeasure');
-  });
-
   test('other headers that start with a digit are still dropped', () => {
     const json = parseBMS(['#5K', '#4KEYS', '#00111:01'].join('\n'));
     expect(json.bms.keyMode).toBeUndefined();

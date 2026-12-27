@@ -1374,3 +1374,28 @@ test('keeps DX Mode wherever a replay names the ruleset', () => {
   replay.results = { dx: { ...native!, ruleset: 'dx/0', gauge: { ...native!.gauge, source: 'dx' } } };
   expect(parseReplay(serializeReplay(replay))).toEqual(replay);
 });
+
+describe('play.openingMeasureUs', () => {
+  test('round-trips with the negative times recorded before the chart', () => {
+    const replay = makeReplay();
+    replay.play.openingMeasureUs = 2_000_000;
+    replay.play.abortedAtUs = -250_000;
+    replay.inputs = [{ seq: 0, timeUs: -500_000, action: 'down', channels: ['11'], source: 0 }];
+    replay.play.optionChanges = [{ timeUs: -1_000_000, values: { hiSpeed: 2 } }];
+    const parsed = parseReplay(serializeReplay(replay));
+    expect(parsed.play).toMatchObject({
+      openingMeasureUs: 2_000_000,
+      abortedAtUs: -250_000,
+      optionChanges: replay.play.optionChanges,
+    });
+    expect(parsed.inputs).toEqual(replay.inputs);
+  });
+
+  test('must be a positive number', () => {
+    for (const value of [0, -1, '1000000', null]) {
+      const replay = makeReplay();
+      const text = JSON.stringify({ ...replay, play: { ...replay.play, openingMeasureUs: value } });
+      expect(() => parseReplay(text)).toThrow(/^play\.openingMeasureUs: expected a (positive|finite) number/);
+    }
+  });
+});

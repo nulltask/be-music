@@ -330,6 +330,7 @@ type PreparePlaybackChartOptions = Pick<
   | 'battleMode'
   | 'dBattleScratch'
   | 'practice'
+  | 'openingMeasureSeconds'
   | 'judgeRuleset'
   | 'autoScratch'
   | 'autoScratch1P'
@@ -676,6 +677,7 @@ function placePlaybackNotes(
         resolveLR2ManiaEndSeconds(resolved, notes),
         (seconds) => createLR2ManiaLocator(resolved)(seconds).beat,
       );
+    const playStartSeconds = -(options.openingMeasureSeconds ?? 0);
     if (mania.rates.addMines > 0)
       mania.changes.addMines = addLR2Mines(
         notes,
@@ -683,7 +685,8 @@ function placePlaybackNotes(
         maniaSides,
         mania.rates.addMines,
         mania.random,
-        createLR2ManiaLocator(resolved),
+        createLR2ManiaLocator(resolved, playStartSeconds),
+        playStartSeconds,
       );
   }
   const extraResult = addExtraNotes(resolved, notes, landmineNotes, {
@@ -816,7 +819,13 @@ function layOutPlaybackChart(
   // A practice play runs from the head of the bar before its range to the head of the bar after it (#954).
   const practiceWindow =
     practiceRange && options.practice
-      ? resolvePracticePlayWindow(resolved, options.practice, practiceRange, practice?.carriedFromMs)
+      ? resolvePracticePlayWindow(
+          resolved,
+          options.practice,
+          practiceRange,
+          practice?.carriedFromMs,
+          options.openingMeasureSeconds,
+        )
       : undefined;
   if (practiceWindow) totalSeconds = practiceWindow.endSeconds;
   const fixedEnd = lrxEndSeconds !== undefined && practiceWindow === undefined;

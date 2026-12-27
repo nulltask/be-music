@@ -1,6 +1,5 @@
 import { isPMSChartPath, type RandomDraws } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { applyOpeningMeasure, type OpeningMeasure } from '../../core/opening-measure.ts';
 import { resolveChartRulesetFacts, resolvePlayChart } from '../../core/play-chart.ts';
 import { createCourseReplay, type BeMusicCourseReplay, type ReplayCourseStageEntry } from '../../replay/course.ts';
 import type { BeMusicReplay, ReplayRecorderInfo } from '../../replay/format.ts';
@@ -51,12 +50,6 @@ export interface PrepareNonstopCourseOptions {
   placement?: 'intended' | 'lr2';
   /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default; a rebuild passes the run's). */
   stitch?: number;
-  /**
-   * What to do when the first stage has a note at its very start, `lr2` by default ({@link OpeningMeasure}): LR2 moves
-   * that stage one measure later as it reads it, and the stages after it follow. A rebuild passes `lr2` for a run whose
-   * stitched replay has `chart.openingMeasureUs`, else `OFF`.
-   */
-  openingMeasure?: OpeningMeasure;
   /** The stitched chart's title, e.g. the course name. */
   title?: string;
   /** Draws a stage's outcomes when it has no `randomDraws`, in `[0, 1)`. Defaults to `Math.random`. */
@@ -108,14 +101,10 @@ export function prepareNonstopCourse(
   const stageDraws: RandomDraws[] = [];
   for (const [index, stage] of stages.entries()) {
     try {
-      const resolved = resolvePlayChart(stage.chart, {
+      const { chart, randomDraws } = resolvePlayChart(stage.chart, {
         ...(stage.randomDraws !== undefined ? { randomDraws: stage.randomDraws } : {}),
         ...(options.random !== undefined ? { random: options.random } : {}),
       });
-      const { chart, randomDraws } =
-        index === 0
-          ? applyOpeningMeasure(resolved, options.openingMeasure ?? 'lr2', { chartPath: stage.chartPath })
-          : resolved;
       stageCharts.push(applyCourseLongNoteConstraint(chart, options.constraints));
       stageDraws.push(randomDraws);
     } catch {

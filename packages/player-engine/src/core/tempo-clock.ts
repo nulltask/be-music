@@ -19,9 +19,9 @@ export interface TempoClock {
   readonly initialTempo: number;
   /** The tempo in force now (the last change's, or the initial one). */
   readonly tempo: number;
-  /** The segments so far, in time order; the first starts at 0 with {@link initialTempo}. */
+  /** The segments so far, in time order; the first starts at play-clock 0 with {@link initialTempo}. */
   readonly segments: readonly TempoClockSegment[];
-  /** Chart seconds at a play-clock time (0 before the start). */
+  /** Chart seconds at a play-clock time (the chart's start second before the start). */
   chartSecondsAt(clockMs: number): number;
   /** Play-clock milliseconds at a chart time; past the last change it runs at the current tempo. */
   clockMsAt(chartSeconds: number): number;
@@ -51,12 +51,17 @@ export interface TempoClock {
 
 const isUsableTempo = (tempo: number): boolean => Number.isFinite(tempo) && tempo > 0;
 
-/** A {@link TempoClock} starting at `initialTempo` (1 when unusable). */
-export function createTempoClock(initialTempo = 1): TempoClock {
+/**
+ * A {@link TempoClock} starting at `initialTempo` (1 when unusable) and at chart second `startSeconds`: 0, or below it for a
+ * play that starts before its chart. Chart time never goes before it.
+ */
+export function createTempoClock(initialTempo = 1, startSeconds = 0): TempoClock {
   const startTempo = isUsableTempo(initialTempo) ? initialTempo : 1;
-  const segments: TempoClockSegment[] = [{ clockMs: 0, chartSeconds: 0, tempo: startTempo }];
-  // Whether the first segment still is the play's own start (chart second 0 at play-clock 0, at the initial tempo).
-  let startsAtZero = true;
+  const start = Number.isFinite(startSeconds) ? Math.min(0, startSeconds) : 0;
+  const startMs = (start * 1000) / startTempo;
+  const segments: TempoClockSegment[] = [{ clockMs: 0, chartSeconds: start, tempo: startTempo }];
+  // Whether the first segment still is the play's own start (its start second at play-clock 0, at the initial tempo).
+  let startsAtOrigin = true;
 
   const segmentAtClockMs = (clockMs: number): TempoClockSegment => {
     for (let index = segments.length - 1; index > 0; index -= 1) {
@@ -73,7 +78,7 @@ export function createTempoClock(initialTempo = 1): TempoClock {
   const chartSecondsAt = (clockMs: number): number => {
     const segment = segmentAtClockMs(clockMs);
     // `(ms / 1000) * tempo`, as the fixed-tempo engine computed it, so a play without changes reads the same values.
-    return Math.max(0, segment.chartSeconds + ((clockMs - segment.clockMs) / 1000) * segment.tempo);
+    return Math.max(start, segment.chartSeconds + ((clockMs - segment.clockMs) / 1000) * segment.tempo);
   };
   const clockMsAt = (chartSeconds: number): number => {
     const segment = segmentAtChartSeconds(chartSeconds);
@@ -102,7 +107,7 @@ export function createTempoClock(initialTempo = 1): TempoClock {
     clockMsAt,
     initialTempoMsAt: (clockMs) => {
       const segment = segmentAtClockMs(clockMs);
-      if (startsAtZero && segment === segments[0]) return clockMs;
+      if (startsAtOrigin && segment === segments[0]) return clockMs + startMs;
       return (chartSecondsAt(clockMs) * 1000) / startTempo;
     },
     setTempoAtClockMs: (clockMs, tempo) => {
@@ -126,10 +131,10 @@ export function createTempoClock(initialTempo = 1): TempoClock {
       segments.length = 0;
       segments.push({
         clockMs: Number.isFinite(clockMs) ? clockMs : 0,
-        chartSeconds: Number.isFinite(chartSeconds) ? Math.max(0, chartSeconds) : 0,
+        chartSeconds: Number.isFinite(chartSeconds) ? Math.max(start, chartSeconds) : start,
         tempo: nextTempo,
       });
-      startsAtZero = false;
+      startsAtOrigin = false;
     },
   };
 }

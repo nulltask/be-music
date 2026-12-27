@@ -51,7 +51,8 @@ export function createRealtimeAudioCursor<T extends { readonly seconds: number }
     items = [...items.slice(0, index), ...ahead];
   };
   const walk = (referenceSeconds: number, visit: (item: T, reference: number) => void): void => {
-    const reference = Math.max(0, clamp === undefined ? referenceSeconds : clamp(referenceSeconds));
+    // Below 0 while a play that starts before its chart leads in: nothing of the chart is due yet.
+    const reference = clamp === undefined ? referenceSeconds : clamp(referenceSeconds);
     const safeReferenceSeconds = reference + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
     // Keep the first undecided sound in the queue, even within the audio clock's epsilon.
     const boundary = nextConditionalSeconds(conditional);
@@ -108,7 +109,7 @@ export function createVolumeChangeCursor<T extends { readonly event: BeMusicEven
     conditional,
   );
   if (conditional === undefined || changes.length === 0) return cursor;
-  let reachedSeconds = 0;
+  let reachedSeconds = Number.NEGATIVE_INFINITY;
   conditional.onBranchTaken = () => cursor.triggerUntil(reachedSeconds);
   return {
     triggerUntil(seconds) {

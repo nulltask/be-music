@@ -4,7 +4,6 @@ import {
   type NonstopPrepareFailure,
   type PreparedNonstopCourse,
 } from '@be-music/player-engine/course';
-import type { OpeningMeasure } from '@be-music/player-engine/lanes';
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { createNonstopAssets, NONSTOP_CHART_PATH, type BrowserAssetSource } from '@be-music/player-browser/collection';
 
@@ -27,8 +26,7 @@ export type NonstopPlayFailure = 'missing-stage' | NonstopPrepareFailure;
  * course's long-note constraint applied, and the stages stitched with the course's connections. The player's part is the
  * asset plumbing (each stage's files found in its own source, `createNonstopAssets`) and the song entry the scenes play.
  * `hashesOf` gives each stage's file hashes, which its cut-out replay records. A recorded run is stitched again as it was
- * played: with each stage's recorded draws (`stageDraws`), the stitching rules it was built by (`stitch`) and whether its
- * first stage was moved one measure later (`openingMeasure`).
+ * played: with each stage's recorded draws (`stageDraws`) and the stitching rules it was built by (`stitch`).
  *
  * The stages' WAV / BMP files are looked up first, a slice at a time between host tasks (`createNonstopAssets`'s
  * `prefetch`): on a library of many thousand files the lookups are most of the work, and the stitch that follows runs in
@@ -43,7 +41,6 @@ export async function prepareNonstopPlay(
     random?: () => number;
     stageDraws?: ReadonlyArray<RandomDraws | undefined>;
     stitch?: number;
-    openingMeasure?: OpeningMeasure;
   },
 ): Promise<{ ok: true; prepared: PreparedNonstopPlay } | { ok: false; reason: NonstopPlayFailure; stage?: number }> {
   const chartEntries = course.stages.map((stage) => stage.chart);
@@ -85,7 +82,6 @@ export async function prepareNonstopPlay(
       connections: course.definition.connections ?? [],
       placement: options.placement ?? 'intended',
       ...(options.stitch !== undefined ? { stitch: options.stitch } : {}),
-      ...(options.openingMeasure !== undefined ? { openingMeasure: options.openingMeasure } : {}),
       title: course.definition.name,
       ...(options.random !== undefined ? { random: options.random } : {}),
       assetPath: (stageCharts) => {

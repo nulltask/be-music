@@ -44,7 +44,6 @@ import type { PlayerSummary } from '../core/engine.ts';
 import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
-import { resolveChartBPMs, resolveOpeningMeasureSeconds } from '../core/opening-measure.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
 import type { GaugePick, GaugeAutoShift, GaugeShiftBottom } from '../ruleset/gauge-type.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -86,6 +85,8 @@ export interface ReplayRecorderPlaySettings {
   bmsonTotalMode?: import('../ruleset/bmson-total.ts').BmsonTotalMode;
   options?: ReplayOptionState;
   mode: 'manual' | 'auto';
+  /** `PlayerPlaySettings.openingMeasureSeconds`. */
+  openingMeasureSeconds?: number;
   autoScratch: boolean;
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
   lr2Gambol?: 1 | 2;
@@ -359,7 +360,7 @@ export function createReplayRecorder(options: ReplayRecorderOptions): ReplayReco
       const change = diffReplayOptions(currentOptions, parseReplayOptionState(values));
       if (!change) return;
       const timeUs = secondsToMicroseconds(timeSeconds);
-      if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? 0))
+      if (!Number.isSafeInteger(timeUs) || timeUs < (optionChanges.at(-1)?.timeUs ?? -Infinity))
         throw new RangeError('Option changes must use nondecreasing chart times.');
       optionChanges.push({ timeUs, values: change });
       currentOptions = { ...currentOptions, ...change };
@@ -514,6 +515,8 @@ function buildReplayPlay(
   if (options.play.gaugeAutoShift !== undefined) play.gaugeAutoShift = options.play.gaugeAutoShift;
   if (options.play.endOnFailure === true) play.endOnFailure = true;
   if (options.play.course !== undefined) play.course = structuredClone(options.play.course);
+  if (options.play.openingMeasureSeconds !== undefined && options.play.openingMeasureSeconds > 0)
+    play.openingMeasureUs = secondsToMicroseconds(options.play.openingMeasureSeconds);
   if (options.play.tempo !== undefined && options.play.tempo !== 1) play.tempo = options.play.tempo;
   if (recorded.tempoChanges.length > 0) play.tempoChanges = recorded.tempoChanges.map((change) => ({ ...change }));
   if (options.play.view !== undefined) play.view = structuredClone(options.play.view);
@@ -720,13 +723,11 @@ function buildReplayChart(
       : {}),
     notes,
   };
-  const openingMeasureSeconds = resolveOpeningMeasureSeconds(json);
-  if (openingMeasureSeconds !== undefined) result.openingMeasureUs = secondsToMicroseconds(openingMeasureSeconds);
   if (json.bms.bmd === true) result.bmd = true;
   if (Number.isFinite(json.metadata.bpm)) result.headerBPM = json.metadata.bpm;
   let minBPM = Infinity;
   let maxBPM = -Infinity;
-  for (const bpm of resolveChartBPMs(resolved)) {
+  for (const { bpm } of resolved.timing.tempoPoints) {
     if (!Number.isFinite(bpm)) continue;
     minBPM = Math.min(minBPM, bpm);
     maxBPM = Math.max(maxBPM, bpm);
@@ -791,12 +792,6 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
       : (options.laneModeExtension ?? (options.chart.laneDisplayMode.startsWith('9 KEY') ? '.pms' : undefined)));
   const draws = options.play.randomDraws ?? [];
   const source = options.sourceChart;
-  // A chart moved behind a blank measure is not the chart its fingerprints name, whether the host passed it as the source
-  // or the engine took the chart it was handed. A NONSTOP course's stitched chart is one of its own, which was stitched
-  // with that measure in it.
-  const isMoved = (chart: BeMusicJSON): boolean =>
-    chart.bms.openingMeasure === true && options.play.course?.kind !== 'nonstop';
-  if (source !== undefined && isMoved(source)) return {};
   const played = source !== undefined ? tryResolveSource(source, draws) : undefined;
   if (source !== undefined && played !== undefined) {
     return {
@@ -804,7 +799,6 @@ function computeReplayFingerprints(options: ReplayRecorderOptions): {
       playFingerprint: tryFingerprint(() => computePlayFingerprint(played, { chartPath })),
     };
   }
-  if (isMoved(options.json)) return {};
   const playFingerprint = tryFingerprint(() => computePlayFingerprint(options.json, { chartPath }));
   return draws.length === 0 ? { chartFingerprint: playFingerprint, playFingerprint } : { playFingerprint };
 }

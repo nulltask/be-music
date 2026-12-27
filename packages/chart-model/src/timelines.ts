@@ -180,7 +180,24 @@ export function createBeatAtSecondsResolver(json: BeMusicJSON): (seconds: number
   return createBeatAtSecondsResolverFromTimingResolver(resolver);
 }
 
-export function createBeatAtSecondsResolverFromTimingResolver(resolver: TimingResolver): (seconds: number) => number {
+/**
+ * The beat a chart is at `seconds` into it. A play can start before the chart does: with `startSeconds` below 0, the beats
+ * from there to beat 0 are negative and run at the header BPM ({@link TimingResolver.openingBPM}). A time before
+ * `startSeconds` stands at the start.
+ */
+export function createBeatAtSecondsResolverFromTimingResolver(
+  resolver: TimingResolver,
+  startSeconds = 0,
+): (seconds: number) => number {
+  const start = startSeconds < 0 && Number.isFinite(startSeconds) ? startSeconds : 0;
+  const beatAt = createBeatInChartResolver(resolver);
+  if (start === 0) return beatAt;
+  const openingBPM = resolver.openingBPM ?? resolver.bpmAtBeat(0);
+  return (seconds) => (seconds < 0 ? (Math.max(start, seconds) * openingBPM) / 60 : beatAt(seconds));
+}
+
+/** The beat at `seconds` from the chart's start on; 0 before it. */
+function createBeatInChartResolver(resolver: TimingResolver): (seconds: number) => number {
   const stopWindows = createStopBeatWindows(resolver);
   if (resolver.nonMonotonicEndBeat !== undefined) {
     // LR2body 0x4ad7e0 scans the table in chart order for the first closed interval
@@ -274,8 +291,7 @@ export function createStopBeatWindows(resolver: TimingResolver): StopBeatWindow[
  * The beats bar lines sit at: the start of every measure from 0 to the last one with data, as beatoraja builds its
  * sections (jbms-parser `BMSDecoder`: sections `0..maxsec`, each opening with a bar line) — no line after the last
  * measure. A bmson chart that authors `lines` gets exactly those (one per measure start), as beatoraja's
- * `BMSONDecoder` draws them; without `lines` the spec's line every 4 beats applies over the chart's measures. A blank
- * measure a play put in front (`bms.openingMeasure`) has no line: LR2 moves the chart's first one with the rest.
+ * `BMSONDecoder` draws them; without `lines` the spec's line every 4 beats applies over the chart's measures.
  */
 export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: BeatResolver): number[] {
   const bmsonLines = json.sourceFormat === 'bmson' ? json.preservation.bmson.lines : [];
@@ -283,7 +299,7 @@ export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: Be
   const boundaries: number[] = [];
   let previous = Number.NaN;
 
-  for (let measure = json.bms.openingMeasure === true ? 1 : 0; measure <= lastMeasure; measure += 1) {
+  for (let measure = 0; measure <= lastMeasure; measure += 1) {
     const beat = beatResolver.measureToBeat(measure, 0);
     if (!Number.isFinite(beat)) {
       continue;

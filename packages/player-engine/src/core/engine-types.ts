@@ -261,6 +261,14 @@ export interface PlayerPlaySettings {
    * partway, through `AudioSession.triggerEventAt`. A play that seeks records no replay.
    */
   startAtSeconds?: number;
+  /**
+   * How long before the chart's second 0 the play starts, in chart seconds: the room in front of a note at the chart's
+   * very start (`resolveOpeningMeasureSeconds`). Chart times stay the chart's own, so those of the lead-in are negative:
+   * the frames, the key inputs and what the replay records of them. The play has nothing to sound or judge until then,
+   * but its clock, audio, input and seeking run as they do later. Recorded into the replay
+   * (`play.openingMeasureUs`). Absent or not above 0: the play starts with the chart.
+   */
+  openingMeasureSeconds?: number;
 }
 
 /** From `seconds` on, mines explode with the `sampleKey` WAV slot (silent without one). */
@@ -619,7 +627,12 @@ export class PlayerInterruptedError extends Error {
  * skip clock state, and pure-render backends may not handle `triggerEvent` / `stopChannel`.
  */
 export interface AudioSession {
-  start: () => void;
+  /**
+   * Starts the chart's audio. `chartStartSeconds` is the chart second the play starts at, below 0, when it starts before
+   * its chart ({@link PlayerPlaySettings.openingMeasureSeconds}); absent when it starts at 0. A backend that schedules on
+   * the chart's time starts it there.
+   */
+  start: (chartStartSeconds?: number) => void;
   finish: () => Promise<void>;
   dispose: () => Promise<void>;
   /**

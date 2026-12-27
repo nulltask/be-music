@@ -46,7 +46,7 @@ export interface CLIArgs {
   judgeRuleset?: RulesetId;
   chartCompatibility?: 'kaleidbeat-1.0.4';
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
-  /** What to do with a note at the very start of the chart (`applyOpeningMeasure`). Defaults to `lr2`. */
+  /** What to do with a note at the very start of the chart (`resolveOpeningMeasureSeconds`). Defaults to `lr2`. */
   openingMeasure?: import('@be-music/player-engine/lanes').OpeningMeasure;
   /**
    * Gauge pick, in LR2's names; each ruleset maps it onto its own line-up. Defaults to `GROOVE`. Qualified with a source
