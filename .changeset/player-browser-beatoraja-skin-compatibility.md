@@ -5,7 +5,7 @@
 Draw beatoraja skins closer to beatoraja, checked against its source and the skins people use:
 
 - Place texts by the top of their capitals, as libGDX does. They sat too low, by up to half a line in skins with `.fnt` fonts. TTF and `.fnt` texts now have their shadow, distance-field fonts their outline, a letter the font lacks comes from its fallback, and a text whose destination has no width is no longer hidden.
-- Draw every `bga` destination a skin has, each in its own place in the order, and follow each destination's `stretch`, cropped where beatoraja crops. One without a `stretch` takes the player's BGA size and leaves the rest of its place to the skin.
+- Draw every `bga` destination a skin has, each in its own place in the order, and follow each destination's `stretch`, cropped where beatoraja crops. One without a `stretch` takes the player's BGA size and leaves the rest of its place to the skin, while the transparent parts of the picture itself show black.
 - Draw the bar lines and the BGA by their destination's keyframes, timer, conditions, Lua, blend and offsets, as every other element. A line that fades in from nothing never showed. The lines' keyframes run from the start of the play, and under LIFT the lines of every beat in the lane show, whatever their offsets.
 - Draw the judge words and combo digits at the place and in the order of the skin's `judge` destinations, with their offsets and `shift`. A skin with one judge plate shows every lane's judgments there in 9 KEY and double play too.
 - Draw notes as tall as `note.size`, stepped by their image's timer and grown by the beat (`note.expansionrate`), let missed notes fall where the skin has `note.dst2`, and show the four bodies of hell charge notes.
