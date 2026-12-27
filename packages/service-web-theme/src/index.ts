@@ -34,6 +34,7 @@ export {
   withLocale,
   type Locale,
 } from './locale.ts';
+export { percentDecoded } from './percent-decode.ts';
 /**
  * Compiled Tailwind CSS v4 and Basecoat. `prepare` regenerates it; see scripts/build-css.ts. A page links it from
  * `SERVICE_STYLESHEET_PATH` rather than inlining it: about 240 KB that browsers then keep instead of reading it again.

@@ -1,6 +1,7 @@
 import {
   isLocale,
   localeSetCookie,
+  percentDecoded,
   SERVICE_CSS,
   SERVICE_STYLESHEET_HEADERS,
   SERVICE_STYLESHEET_PATH,
@@ -166,7 +167,8 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   app.get('/preview/:token/files/:sha256', (c) => servePreviewFile(c, c.req.param('token'), c.req.param('sha256')));
   app.get('/preview/:token/bemuse/*', (c) => {
     const prefix = `/preview/${c.req.param('token')}/bemuse/`;
-    return servePreviewBemuseFile(c, c.req.param('token'), decodeURIComponent(c.req.path.slice(prefix.length)));
+    const path = percentDecoded(c.req.path.slice(prefix.length)) ?? '';
+    return servePreviewBemuseFile(c, c.req.param('token'), path);
   });
   app.options('/preview/*', (c) =>
     c.body(null, 204, {

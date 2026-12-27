@@ -1,3 +1,4 @@
+import { percentDecoded } from '@be-music/service-web-theme';
 import { eq } from 'drizzle-orm';
 import { createAuth, type Env } from './auth.ts';
 import { openDatabase } from './db/client.ts';
@@ -32,7 +33,8 @@ export async function profileHTTP(request: Request, env: Env): Promise<Response 
     Response.json(value, { status, headers: { 'cache-control': 'no-store' } });
   const publicMatch = /^\/api\/profiles\/([^/]+)$/.exec(url.pathname);
   if (publicMatch && request.method === 'GET') {
-    const found = await publicProfile(env, decodeURIComponent(publicMatch[1]));
+    const id = percentDecoded(publicMatch[1]);
+    const found = id === undefined ? null : await publicProfile(env, id);
     return found ? reply(found) : reply({ error: 'not-found' }, 404);
   }
   const avatarMatch = /^\/profiles\/([A-Za-z0-9_]+)\/avatar$/.exec(url.pathname);
