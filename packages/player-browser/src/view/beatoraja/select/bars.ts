@@ -504,6 +504,10 @@ function entryOf<Key, Entry>(entries: Map<Key, Entry>, key: Key, build: () => En
   return built;
 }
 
+/** What {@link paintImage} works in: a list draws some hundred images every frame. */
+const CELL = { x: 0, y: 0, w: 0, h: 0 };
+const STRETCHED = { rect: { x: 0, y: 0, width: 0, height: 0 }, source: { x: 0, y: 0, w: 0, h: 0 } };
+
 function paintImage(
   sprite: Sprite,
   { image, texture }: LoadedImage,
@@ -511,8 +515,8 @@ function paintImage(
   props: BeatorajaSpriteProps,
   context: BeatorajaRenderContext,
 ): void {
-  const cell = imageFrameRect(image, imageFrameAt(image, sourceAnimationElapsed(image, context)));
-  const { rect, source } = resolveBeatorajaStretch(props, cell, group.stretch);
+  const cell = imageFrameRect(image, imageFrameAt(image, sourceAnimationElapsed(image, context)), CELL);
+  const { rect, source } = resolveBeatorajaStretch(props, cell, group.stretch, STRETCHED);
   const cropped = createCroppedBeatorajaTexture(texture, source);
   if (cropped === undefined) return;
   sprite.visible = true;

@@ -868,6 +868,14 @@ describe('resolveBeatorajaStretch', () => {
     });
   });
 
+  it('writes over the object a renderer keeps, whatever it held', () => {
+    const kept = { rect: { x: 1, y: 2, width: 3, height: 4 }, source: { x: 5, y: 6, w: 7, h: 8 } };
+    for (const stretch of Object.values(BEATORAJA_STRETCH)) {
+      expect(resolveBeatorajaStretch(dst, cell, stretch, kept)).toBe(kept);
+      expect(kept).toEqual(resolveBeatorajaStretch(dst, cell, stretch));
+    }
+  });
+
   it('cuts the cell to the destination around its middle', () => {
     expect(resolveBeatorajaStretch(dst, cell, BEATORAJA_STRETCH.FIT_OUTER_TRIMMED)).toEqual({
       rect: dst,
