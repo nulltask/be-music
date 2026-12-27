@@ -2,6 +2,7 @@ import {
   MAX_COMPACT_GENERIC_KEYS,
   PLAY_MODE_LAYOUTS,
   findPlayModeLane,
+  resolveLaneSide,
   type ChartPlayVariant,
   type PlayKeyTone,
 } from '@be-music/chart-model';
@@ -11,6 +12,8 @@ import {
   resolveWheelLaneDirection,
 } from '@be-music/player-engine/lanes';
 import type { BeMusicLaneKind } from './types.ts';
+
+export { resolveLaneSide };
 
 /** Lanes sit edge to edge, and in double play the 2P bank butts straight onto the 1P bank. */
 const FALLBACK_LANE_GAP = 0;
@@ -86,19 +89,6 @@ export function resolveLanePlayVariant(
   footPedalChannel?: string,
 ): ChartPlayVariant | undefined {
   return footPedalChannel === undefined ? playVariant : '7';
-}
-
-/**
- * The play side `channel`'s lane is on: 2P for the `2x` channels of a double-play chart. 9 KEY and the generic keyboards
- * are one side though they use `2x` channels, and so is a pedal chart (see {@link resolveLanePlayVariant}).
- */
-export function resolveLaneSide(
-  channel: string | undefined,
-  playVariant?: ChartPlayVariant,
-  footPedalChannel?: string,
-): '1P' | '2P' {
-  if (footPedalChannel !== undefined || playVariant === '9' || playVariant?.startsWith('generic-')) return '1P';
-  return channel?.startsWith('2') === true ? '2P' : '1P';
 }
 
 /** Left edge and per-side width of the skinless playfield, mirroring LR2's default 7K skin. */

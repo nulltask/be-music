@@ -440,6 +440,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.findPlayModeLane('48', '2Q');
     },
   });
+  define('chart-model.resolveLaneSide', {
+    run: () => {
+      chartAPI.resolveLaneSide('22', '9');
+    },
+  });
   define('chart-model.resolvePlayLaneChannels', {
     run: () => {
       chartAPI.resolvePlayLaneChannels('1A');

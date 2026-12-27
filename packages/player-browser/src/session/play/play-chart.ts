@@ -962,7 +962,7 @@ function createChartPlayState(
  * and off for a play that starts without them (`coverStart: 'none'`).
  */
 function resolveStartingCovers(ctx: PlayChartContext): LaneCoverState[] {
-  const sides = resolveLaneSides(ctx.laneChannels, ctx.footPedalChannel);
+  const sides = resolveLaneSides(ctx.laneChannels, ctx.chartPlayVariant, ctx.footPedalChannel);
   if (ctx.options.coverStart === 'none' || ctx.options.hiSpeedLocked === true) {
     return sides.map((side) => ({ side, sudden: 0, suddenOn: false, hidden: 0, hiddenOn: false, lift: 0 }));
   }

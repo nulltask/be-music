@@ -142,7 +142,7 @@ Unassisted: MIRROR, RANDOM, S-RANDOM, R-RANDOM, SYNCHRONIZE / SYMMETRY RANDOM, M
 
 The policy is also read before a play, from the options picked (`resolvePlannedRecordPolicy` in `@be-music/player-engine/records`). It builds the facts a replay would record and runs them through the same classifier and resolver, so the line before a play and the record after it cannot disagree.
 
-Some findings depend on the chart: BPM GUIDE on a chart whose BPM changes, a REMOVE or LEGACY modifier on a chart it changes, EXTRA NOTE and 7 TO 9 on a chart they apply to, and the 2P side's AUTO SCRATCH or beatoraja lane option on a chart with a 2P side. The chart is not prepared yet, so the plan is classified twice, once as if none of these arises and once as if all do, and a finding only in the second is worded as conditional ("on a chart BPM GUIDE changes: …").
+Some findings depend on the chart: BPM GUIDE on a chart whose BPM changes, a REMOVE or LEGACY modifier on a chart it changes, EXTRA NOTE and 7 TO 9 on a chart they apply to, and the 2P side's AUTO SCRATCH or beatoraja lane option on a chart with a 2P side (9 KEY, a generic keyboard and a foot pedal chart have none, though their lanes can be on 2P channels). The chart is not prepared yet, so the plan is classified twice, once as if none of these arises and once as if all do, and a finding only in the second is worded as conditional ("on a chart BPM GUIDE changes: …").
 
 - **Options dialog.** The Play tab's **Record kept** row, under the judgment windows, states the line and follows every change.
 - **Select screen.** When an option changed on the select screen changes the line, the status line shows it, under every skin family. LR2 and beatoraja skins keep their own lamps and panels.

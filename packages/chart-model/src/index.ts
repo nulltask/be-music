@@ -12,6 +12,7 @@ export {
   findPlayModeLane,
   getPlayModeLayouts,
   resolveBmsonModeHintLayout,
+  resolveLaneSide,
   resolvePlayLaneChannels,
   type BmsonModeHint,
   type BmsonModeHintLayout,
