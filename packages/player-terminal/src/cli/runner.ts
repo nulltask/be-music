@@ -14,6 +14,7 @@ import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import { parseChartFile } from '@be-music/chart-parser';
 import { renderJSON, writeAudioFile } from '@be-music/chart-audio-renderer';
 import {
+  applyOpeningMeasure,
   PlayerInterruptedError,
   type PlayerLoadProgress,
   type PlayerSummary,
@@ -719,6 +720,10 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
     chartLoadingAbortCapture?.dispose();
   }
 
+  // Only the play itself moves: the diagnostics above name the chart's own measures, and the preview has no lead-in.
+  const openingMeasure = args.openingMeasure ?? 'lr2';
+  playChart = applyOpeningMeasure(playChart, openingMeasure, { chartPath });
+
   const playOptions = createPlayOptionsFromCLIArgs(args, chartPath);
   logCLI('info', 'play.start', {
     chartPath,
@@ -782,11 +787,15 @@ async function playChartOnce(chartPath: string, args: CLIArgs): Promise<PlayedCh
         throw new PlayerInterruptedError(cancelReason);
       }
       if (error instanceof PlayerInterruptedError && error.reason === 'restart') {
-        playChart = resolvePlayChart(json, {
-          conditionalBranches: true,
-          chartPath,
-          chartCompatibility: args.chartCompatibility,
-        });
+        playChart = applyOpeningMeasure(
+          resolvePlayChart(json, {
+            conditionalBranches: true,
+            chartPath,
+            chartCompatibility: args.chartCompatibility,
+          }),
+          openingMeasure,
+          { chartPath },
+        );
         playLoadingScreenRenderState.stageFileDrawn = false;
         reportPlayLoadingProgress?.({
           ratio: 0.34,
