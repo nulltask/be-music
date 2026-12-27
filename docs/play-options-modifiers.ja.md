@@ -25,6 +25,7 @@
 - [BATTLE と M-RAN のキー](#battle-と-m-ran-のキー)
 - [nanasigroove の GOOD2BAD・GREAT2BAD・HELLJUDGE](#nanasigroove-の-good2badgreat2badhelljudge)
 - [nanasigroove の NOTES](#nanasigroove-の-notes)
+- [0 小節目のノート](#0-小節目のノート)
 - [地雷の REMOVE と ADD](#地雷の-remove-と-add)
 - [ADD LN / ADD CN / ADD HCN / ADD ALL](#add-ln--add-cn--add-hcn--add-all)
 - [スクロールの REMOVE と ADD](#スクロールの-remove-と-add)
@@ -176,6 +177,21 @@ AC 34 では、オプション画面で、ダブルプレー時にテンキー 7
 ## nanasigroove の NOTES
 
 どのルールでも、同じ **nanasigroove** フォルダーの **NOTES** で **OFF**（既定）・**DOUBLE**・**COPY**・**DBLCOPY** を選べます。DOUBLE は nanasigroove と同じくレーンをまるごとほかのレーンへ写すので、5 KEY 譜面の鍵盤 3 と 5 は鍵盤 1・3・5 を、鍵盤 2 と 4 は鍵盤 2・4 を持ちます。5・7・9・10・14 KEY で動きます。COPY は 5 / 7 KEY 譜面を 2P 側に鏡写しにして 10 / 14 KEY として遊びます（地雷は写しません）。DBLCOPY は写してから両サイドを倍にします。コースのステージはキーモードを保つので、そこでは COPY は何もしません。コースのバーでは COPY と DBLCOPY を薄く表示して選べなくします。譜面のバーで選んだものは譜面のために残ります（[#1242](https://github.com/nulltask/be-music/issues/1242)）。譜面自身の `774:NOTES_*` が優先します。リプレイは変換を譜面のゲームプレイプログラムに記録し、そのノートが結果を持ちます（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)、[#1184](https://github.com/nulltask/be-music/issues/1184)）。記録は譜面自身のキーモードのものなので、プレイヤーの COPY や DBLCOPY で譜面を写したプレイは記録を残さず、Scoreboard は順位に入れずに保存します。譜面自身の COPY はこれまでどおり記録を残します。プレイヤーの DOUBLE は、GOOD2BAD / GREAT2BAD や HELLJUDGE と同じく、nanasigroove が記録するとおり普通のプレイです。リプレイは、プレイヤーが足したオプションを `play.playerChartPlayOptions` に記録します（[#1243](https://github.com/nulltask/be-music/issues/1243)）。
+
+## 0 小節目のノート
+
+0 小節目の先頭にあるノートは、プレイが始まった瞬間に判定ラインの上にあります。流れてくるところは見えず、早めに押す余地もありません。Options ダイアログの Modifiers ページにある **Note at measure 0** で、こうした譜面の扱いをどのルールセットでも選べます。
+
+- **Shift one measure (LR2)**（`lr2`、既定）は先頭に空の小節を足し、ノート・BGM・BGA・BPM 変化・STOP・小節線をすべて 1 小節後ろへずらします。空の小節の長さは譜面の 0 小節目と同じで、ヘッダーの BPM で進みます。空の小節の頭に小節線は引きません。
+- **Do not shift**（`OFF`）は譜面のとおりに再生します。
+
+LR2 と同じく、譜面をずらすのは 0 小節目の先頭に通常ノートか不可視ノートがあるときだけです。`#LNTYPE 1` のロングノート（`5x` / `6x`）・地雷・BGM だけならずらしません。それ以外の譜面は、どちらを選んでも同じです。LR2 が読むのは BMS だけですが、Be-Music は bmson と LRX の譜面にも同じ規則を適用します。
+
+参照元の挙動は異なります。LR2 は譜面を 1 小節ずらします（[L26400-L26407](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L26400-L26407)）。beatoraja は、最初のノートが 1000 ms より前にある譜面を、そのノートが 1000 ms に来るようにずらします（[`BMSModelUtils.setStartNoteTime`](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSModelUtils.java#L176-L211)、呼び出しは [`PlayerResource` L214](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214)）。Be-Music は、ほかの譜面進行の規則と同じく、どのルールセットでも LR2 に従います。beatoraja の時間によるずらし方は選択肢にありません。
+
+どちらを選んでもノートと判定の方法は変わらないため、アシストにはならず、譜面の記録とランキングも共通です。HS-FIX の MAX / MIN、BPM の範囲、譜面とプレイのフィンガープリントは、空の小節を除いて求めます。PRACTICE の範囲は譜面と一緒にずれます。NONSTOP コースでは最初のステージにだけ適用します（[NONSTOP コース](./course.ja.md#nonstop-コース)）。譜面のプレビューと `@be-music/chart-audio-renderer` は譜面のとおりに再生します。
+
+リプレイには空の小節の長さを `chart.openingMeasureUs` として記録します。譜面のとおりに再生したプレイにはこのフィールドがありません（[リプレイ仕様](./replay.ja.md#先頭の空の小節)）。リプレイの再生とリトライは、現在の設定にかかわらず記録したとおりに進みます。ほかのルールセットで再判定するときも、記録した時刻をそのまま使います。端末プレイヤーでは `--opening-measure lr2` か `--opening-measure off` で指定します。プレイ中は選択をロックします。
 
 ## 地雷の REMOVE と ADD
 
