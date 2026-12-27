@@ -212,7 +212,7 @@ flowchart TD
   run --> log["buildNonstopCourseReplay"]
 ```
 
-- `prepareNonstopCourse(stages, options)` resolves each stage chart's `#RANDOM` / `#SWITCH` (with the stage's `randomDraws` when given, else drawn with `random`), applies the course's long-note constraint, and stitches the stages with the connections, placement and stitching rules. The host's asset plumbing comes in through `assetPath`, which gets the stage charts as played. A stage chart that does not resolve is refused as `stage-chart`.
+- `prepareNonstopCourse(stages, options)` resolves each stage chart's `#RANDOM` / `#SWITCH` (with the stage's `randomDraws` when given, else drawn with `random`), applies the course's long-note constraint, and stitches the stages with the connections, placement and stitching rules. When the first stage has a note at its very start, it is moved one measure later before the stitching, as LR2 does while it reads that stage; `openingMeasure: 'OFF'` leaves it as written ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)). LR2 never moves a later stage, since only the first has objects at time 0. The host's asset plumbing comes in through `assetPath`, which gets the stage charts as played. A stage chart that does not resolve is refused as `stage-chart`.
 - `resolveNonstopRun(course, replay)` gives a play's `nonstop` record: how the chart was stitched, where each stage sat in the play with its draws, and the stage of every note.
 - `buildNonstopCourseReplay(definition, course, replay)` builds the course replay: the stitched play, each reached stage cut out of it and named by its chart (the host's title and file hashes, and the chart fingerprint of the chart as loaded), and every stage never reached with the facts of its chart as played.
 

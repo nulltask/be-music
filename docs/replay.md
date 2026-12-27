@@ -503,6 +503,16 @@ Chart-authored HDX LONGMODE is resolved into the recorded chart and note modes, 
 
 CHART HEADER (AUTO) is recorded as an effective COUPLE/TWO-PLAYER/OFF mode, never as AUTO. A missing recorded mode continues to mean OFF. `simulateReplay` defaults to player 1 for a two-player recording; `player: 2` selects player 2 and its gauge. Two-player recordings are ineligible for single-player online submission (`two-player`); both local results and the shared replay remain available. See [ADR 0028](./adr/0028-player-header-selection.md).
 
+## Blank opening measure
+
+`chart.openingMeasureUs` is the length, in chart µs, of the blank measure a play put in front of a chart whose first note stands at its very start ([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)). Every time in `chart` and `inputs` is that much later than in the source chart. The field is absent when the chart played as written, as in every replay from before the option, and a value that is not a positive number is rejected. The replay version stays `0`.
+
+Playback and a retry follow the field, not the current option. Re-judging needs nothing from it: the notes and the inputs moved together, so each ruleset judges the recorded times. Both fingerprints describe the source chart, and chart verification takes the measure off the recorded times before it compares them. A ghost whose replay opened differently from the live play is moved to the live play's time.
+
+In a NONSTOP course the measure stands in front of the first stage and is part of the stitched chart, whose own fingerprint includes it. The replay of the course and of its first stage have the field; the later stages' do not. Rebuilding the stitched chart from the stage charts uses the field to decide whether to move the first stage.
+
+A reader from before this change ignores the field. It re-judges such a replay as recorded, but refuses to play it back (`no recorded normal note at …`), since the recorded notes are not where the source chart has them.
+
 ## Optional bmson zero-total policy
 
 Per-play `bmsonTotalMode` defaults to `beatoraja`; `spec` suppresses positive recovery only for normalized percentage TOTAL 0. Browser Play options exposes **bmson TOTAL 0** and terminal accepts `--bmson-total-mode spec`. The typed replay field is authoritative; absence means compatibility regardless of the viewer. Affected manual plays and courses remain stored and simulated with `unranked: 'bmson-total'`, without ordinary best-record or ranking updates. Positive-total opt-ins remain comparable. Damage, initial HP, carry and chart fingerprints stay unchanged. See [ADR 0030](./adr/0030-bmson-zero-total.md).
