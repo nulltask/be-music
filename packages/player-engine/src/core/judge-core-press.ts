@@ -378,9 +378,18 @@ function readUndecidedPress(
   return noteSeconds === undefined ? {} : { noteSeconds };
 }
 
+/** The note a press on `channels` at chart second `nowSec` would resolve against, if any. Reads the state only. */
+export function findPressNote(
+  state: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+): TimedPlayableNote | undefined {
+  return selectPressCandidate(state, toJudgeClock(state.config, nowSec), channels)?.note;
+}
+
 /** Whether a press on `channels` at chart second `nowSec` has a note in reach to judge. Reads the state only. */
 export function hasPressCandidate(state: JudgeCoreState, channels: ReadonlySet<string>, nowSec: number): boolean {
-  return selectPressCandidate(state, toJudgeClock(state.config, nowSec), channels) !== undefined;
+  return findPressNote(state, channels, nowSec) !== undefined;
 }
 
 const NO_CHANNELS: readonly string[] = [];

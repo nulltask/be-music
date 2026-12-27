@@ -146,6 +146,10 @@ export function createTwoPlayerJudge(strategy: JudgeStrategy, session: PlaySessi
     ...(judges.some((judge) => judge.handleLaneCommand !== undefined)
       ? { handleLaneCommand: (command) => each((judge) => judge.handleLaneCommand?.(command)) }
       : {}),
+    takeLoopInput: () => {
+      const carried = judges.map((judge) => judge.takeLoopInput?.());
+      return (shiftSeconds, nowSec) => carried.forEach((judgeCarried) => judgeCarried?.(shiftSeconds, nowSec));
+    },
     judgedThroughSeconds: (tick) => Math.min(...judges.map((judge) => judge.judgedThroughSeconds(tick))),
     isSettled: () => judges.every((judge) => judge.isSettled() || judge.isClosed()),
     isClosed: () => judges.every((judge) => judge.isClosed()),
