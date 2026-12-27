@@ -531,7 +531,7 @@ GAMBOL は LR2 の判定ルールの一部です。ほかのルールセット�
 
 どのルールでも、Options ダイアログ の **PRACTICE** をオンにするか、beatoraja の選曲スキンの PRACTICE ボタン（315）を押します。PLAY ボタンは通常のモードで始めます。設定は beatoraja の `PracticeConfiguration` に従い、**GAUGE TYPE**、**GAUGE CATEGORY**、**GAUGE VALUE** は 1〜120（既定 20、ゲージの範囲に収めます）、ほかに **JUDGERANK (0 = chart)** と **TOTAL (0 = chart)** があります。Be-Music は **REST BEFORE (bars)** と **REST AFTER (bars)**（0〜8、既定は各 1、0 は休憩なし）と **Keep LNs held into the bars**（既定でオン）を加えています。対象は単一の譜面で、コース・NONSTOP・リプレイには適用しません。
 
-範囲は譜面そのものの上で選びます。PRACTICE をオンにして譜面を選ぶと、決定画面の前にその譜面を表示します。小節を下から上へ列に並べ、各小節に小節番号、プレイモードのレーン上のノーツ・ロングノート・地雷、横にテンポ変化と STOP を描きます（`@be-music/player-ui` の `<be-music-chart-score>`）。SP と DP の譜面（5 / 7 / 10 / 14 KEY）と 9 KEY を表示します。0 小節目に演奏する内容がない（ノーツ・ロングノート・地雷がない。BGM・BGA・テンポ変化・STOP は数えない）ときは、1 小節目から表示します。
+範囲は譜面そのものの上で選びます。PRACTICE をオンにして譜面を選ぶと、決定画面の前にその譜面を表示します。小節を下から上へ列に並べ、各小節に小節番号、プレイモードのレーン上のノーツ・ロングノート・地雷、横にテンポ変化と STOP を描きます（`@be-music/player-ui` の `<be-music-chart-score>`）。SP と DP の譜面（5 / 7 / 10 / 14 KEY）と 9 KEY を表示し、9 KEY のレーンとノーツはプレイ中と同じ 9 つのボタンの色で塗り分けます。0 小節目に演奏する内容がない（ノーツ・ロングノート・地雷がない。BGM・BGA・テンポ変化・STOP は数えない）ときは、1 小節目から表示します。
 
 ```mermaid
 flowchart LR

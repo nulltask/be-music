@@ -13,6 +13,7 @@ import type {
   ResolvedNote,
 } from '@be-music/chart-model';
 import { isCountedNote } from '@be-music/chart-model';
+import { resolveButtonColor, type BeMusicButtonColor } from '@be-music/player-skin-sdk';
 
 /** One lane of the score, left to right as the play mode lays it out. */
 export interface ChartScoreLane {
@@ -22,6 +23,8 @@ export interface ChartScoreLane {
   readonly side: PlaySide;
   /** A key's colour class; absent for the scratch and the wheel. */
   readonly tone?: PlayKeyTone;
+  /** In 9 KEY, the colour of the lane's button, as the playfield draws its notes; absent in every other mode. */
+  readonly button?: BeMusicButtonColor;
 }
 
 /** A note or a mine in its bar: the lane index and where it sits, 0 at the bar line and 1 at the next one. */
@@ -181,12 +184,16 @@ export function layoutChartScore(
   options: ChartScoreLayoutOptions = {},
 ): ChartScoreLayout {
   const layout = pickLayout(chart);
-  const lanes: ChartScoreLane[] = (layout?.lanes ?? []).map((lane) => ({
-    channel: lane.channel,
-    kind: lane.kind,
-    side: lane.side,
-    ...(lane.tone !== undefined ? { tone: lane.tone } : {}),
-  }));
+  const lanes: ChartScoreLane[] = (layout?.lanes ?? []).map((lane) => {
+    const button = resolveButtonColor(lane.slot, layout?.variant);
+    return {
+      channel: lane.channel,
+      kind: lane.kind,
+      side: lane.side,
+      ...(lane.tone !== undefined ? { tone: lane.tone } : {}),
+      ...(button !== undefined ? { button } : {}),
+    };
+  });
   const laneIndex = new Map<string, number>(lanes.map((lane, index) => [lane.channel, index]));
   for (const zone of layout?.freeZones ?? []) {
     const scratch = laneIndex.get(zone.scratch);
