@@ -471,16 +471,15 @@ export class PlayRoute {
       playOptions: pickedPlayOptions,
       autoPlay: overrides.autoPlay,
       replay,
-      // The arrangement asked for with the play (the result's retry on the same one), else the one pinned in the
-      // Options dialog. One recorded under other judgment rules cannot be played again, so it is left out.
+      // The arrangement asked for with the play (the result's retry on the same one), left out when the judgment rules
+      // changed since, for a retry then draws a new one. Else the one pinned in the Options dialog, under every
+      // ruleset; the play refuses it by name under other rules than its own.
       fixedArrangement:
         replay === undefined && courseStage === undefined && nonstop === undefined
           ? overrides.fixedArrangement !== undefined &&
             (overrides.fixedArrangement.play.judgeRuleset ?? 'lr2') === this.guiState.judgeRuleset
             ? overrides.fixedArrangement
-            : this.guiState.judgeRuleset === 'beatoraja'
-              ? this.playOptions.arrangementFor?.(chartEntry.id)
-              : undefined
+            : this.playOptions.arrangementFor?.(chartEntry.id)
           : undefined,
       chartHashes: overrides.chartHashes,
       courseStage,

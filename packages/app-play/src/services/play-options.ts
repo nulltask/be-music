@@ -6,7 +6,8 @@ import type { RulesetId } from '@be-music/player-engine/ruleset';
 // changed on a select screen, and live here between screens, so a select screen made again (another skin system or
 // theme) starts from them.
 
-import { resolvePlayOptions, type PlayOptions } from '@be-music/player-scene-model';
+import { ARRANGEMENT_PLAY_OPTIONS, resolvePlayOptions, type PlayOptions } from '@be-music/player-scene-model';
+import type { NoneLeftOut } from '@be-music/shared-utils/core';
 import type { PlayerGUIState } from '../types.ts';
 
 /** The play options the Options dialog holds itself, under the same name on both sides. */
@@ -131,9 +132,6 @@ const SHARED_PLAY_OPTIONS = [
 
 type SharedPlayOption = (typeof SHARED_PLAY_OPTIONS)[number];
 
-/** Takes no type but `never`, so it does not compile for an option left out of {@link SHARED_PLAY_OPTIONS}. */
-type NoneLeftOut<Missing extends never> = Missing;
-
 /** Every option both sides hold under one name is in the list; the caller mirrors the hi-speed. */
 export type UnlistedPlayOption = NoneLeftOut<
   Exclude<keyof PlayOptions & keyof PlayerGUIState, SharedPlayOption | 'hiSpeed'>
@@ -222,7 +220,7 @@ export class PlayOptionsService {
       scrollRate: play.scrollRate ?? play.options?.scrollRate,
     });
     const changes: Partial<PlayOptions> = {};
-    for (const key of ARRANGEMENT_OPTIONS) Object.assign(changes, { [key]: source[key] });
+    for (const key of ARRANGEMENT_PLAY_OPTIONS) Object.assign(changes, { [key]: source[key] });
     this.update(changes);
     this.fixedArrangement = structuredClone(previous);
     return changes;
@@ -255,48 +253,10 @@ export class PlayOptionsService {
    */
   public update(changes: Readonly<Partial<PlayOptions>>): void {
     const next = resolvePlayOptions({ ...this.options, ...changes });
-    if (ARRANGEMENT_OPTIONS.some((key) => next[key] !== this.options[key])) this.clearArrangement();
+    if (ARRANGEMENT_PLAY_OPTIONS.some((key) => next[key] !== this.options[key])) this.clearArrangement();
     this.options = next;
     if (this.gui === undefined) return;
     const keys = Object.keys(changes) as (keyof PlayOptions)[];
     copyPlayOptionsToGUI(Object.fromEntries(keys.map((key) => [key, next[key]])), this.gui);
   }
 }
-
-const ARRANGEMENT_OPTIONS = [
-  'random1P',
-  'random2P',
-  'randomSeed1P',
-  'randomSeed2P',
-  'randomFixedLane1P',
-  'randomFixedLane2P',
-  'lr2RandomScratch1P',
-  'lr2RandomScratch2P',
-  'dpFlip',
-  'hRandomThresholdBPM',
-  'longNoteModifier',
-  'longNoteRate',
-  'longNoteOverride',
-  'sevenToNinePattern',
-  'sevenToNineType',
-  'battleMode',
-  'dBattleScratch',
-  'mRan1P',
-  'mRan2P',
-  'lr2ExtraMode',
-  'lr2AddNotes',
-  'lr2Loudness',
-  'lr2AddLongNotes',
-  'lr2AddMines',
-  'lr2ExtraLevel',
-  'extraNoteDepth',
-  'extraNoteScratch',
-  'mineModifier',
-  'crazyJudge',
-  'crazyHellJudge',
-  'crazyAddMine',
-  'crazyNotes',
-  'scrollModifier',
-  'scrollSection',
-  'scrollRate',
-] as const satisfies readonly (keyof PlayOptions)[];
