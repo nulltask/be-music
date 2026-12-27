@@ -72,9 +72,9 @@ const DIALECT_LAMP_KINDS: readonly (readonly LR2BarLampKind[])[] = [
 ];
 
 /**
- * The lamps of a bar on a skin of beatoraja's dialect (`BarRenderer.getPlayerLamp`), from beatoraja's clear indices: the
- * player's from `#SRC_BAR_LAMP`, or against a rival from `#SRC_BAR_MY_LAMP`, each standing in for the other when the
- * skin lacks it, and the rival's on top.
+ * The lamps of a bar on a skin of beatoraja's dialect, from beatoraja's clear indices: the player's from
+ * `#SRC_BAR_LAMP`, or against a rival from `#SRC_BAR_MY_LAMP`, each standing in for the other when the skin lacks it, as
+ * in beatoraja 0.9.0 (`BarRenderer.getPlayerLamp`; 0.8.9 draws nothing then), and the rival's on top.
  */
 export function resolveLR2DialectBarLamps(
   layout: Pick<LR2BarLayout, 'lamps' | 'myLamps' | 'rivalLamps'>,
