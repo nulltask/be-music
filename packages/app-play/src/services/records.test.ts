@@ -10,6 +10,7 @@ import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { parseBMS } from '@be-music/chart-parser';
+import { PLAYER_TOTALS_STORAGE_KEY } from '../player-totals.ts';
 import { seedPlaceholderChartFingerprint } from './library-chart-fingerprint.ts';
 import { RecordsService } from './records.ts';
 
@@ -658,6 +659,42 @@ describe('RecordsService in several tabs', () => {
     expect(second.lookupChartBestRecord(chart('a'))).toMatchObject({ lamp: 'HARD' });
     expect(second.currentDanRanks()).toMatchObject([{ keyMode: 7, rank: 'dan-5' }]);
     expect(second.playerTotals.plays).toBe(1);
+  });
+
+  test('waits for its turn to store what it kept, and stores it at once when the page is put away', () => {
+    const stored = stubStorage();
+    const waiting: string[] = [];
+    const service = new RecordsService({
+      collection: () => library({}),
+      judgeRuleset: () => 'lr2',
+      exclusive: (name) => void waiting.push(name),
+    });
+    service.recordPlayUnder('lr2:path:a.bms', PLAY);
+    service.recordDanRank({ key: 'lr2:7', rank: 'dan-5' });
+    service.countPlay(played(true));
+    expect(service.chartBestRecords.size).toBe(1);
+    expect(new Set(waiting).size).toBe(3);
+    expect(stored.size).toBe(0);
+    service.flush();
+    expect([...stored.keys()].sort()).toEqual(waiting.sort());
+    const reopened = records(library({}));
+    expect(reopened.chartBestRecords.size).toBe(1);
+    expect(reopened.danRanks.size).toBe(1);
+    expect(reopened.playerTotals.plays).toBe(1);
+  });
+
+  test('counts a play that waits for its turn once, also when a text that cannot be read is stored meanwhile', () => {
+    const stored = stubStorage();
+    const service = new RecordsService({
+      collection: () => library({}),
+      judgeRuleset: () => 'lr2',
+      exclusive: () => {},
+    });
+    service.countPlay(played(true));
+    stored.set(PLAYER_TOTALS_STORAGE_KEY, '{"version":99}');
+    service.takeOtherTabs();
+    service.flush();
+    expect(service.playerTotals.plays).toBe(1);
   });
 
   test('brings back no record another tab cleared, and keeps its own over a store it cannot read', () => {

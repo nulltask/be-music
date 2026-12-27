@@ -5,7 +5,7 @@
 // `localStorage`, since Cache Storage keeps no use times and reading every entry to size it would cost a download. The
 // open tabs share the chunks and their list.
 
-import { SharedStore, type SharedStorage } from '../shared-store.ts';
+import { SharedStore, withPageLock, type ExclusiveRun, type SharedStorage } from '../shared-store.ts';
 
 /** A chunk store by URL. */
 export interface BemuseChunkStore {
@@ -89,6 +89,8 @@ export function createCacheStorageBemuseChunkStore(
   options: {
     storage?: CacheStorage | undefined;
     listStorage?: SharedStorage | undefined;
+    /** Runs a write of the list while no other tab runs one (`withPageLock` in the page). */
+    exclusive?: ExclusiveRun;
     budgetBytes?: number;
     now?: () => number;
   } = {},
@@ -108,6 +110,7 @@ export function createCacheStorageBemuseChunkStore(
       if (text !== null) records = parseBemuseChunkRecords(text);
     },
     write: () => stringifyBemuseChunkRecords(records),
+    exclusive: options.exclusive,
   });
   let writeTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -177,6 +180,7 @@ let pageChunkStore: BemuseChunkStore | null | undefined;
 
 /** The page's chunk store, shared by every server; `undefined` without Cache Storage. */
 export function pageBemuseChunkStore(): BemuseChunkStore | undefined {
-  if (pageChunkStore === undefined) pageChunkStore = createCacheStorageBemuseChunkStore() ?? null;
+  if (pageChunkStore === undefined)
+    pageChunkStore = createCacheStorageBemuseChunkStore({ exclusive: withPageLock }) ?? null;
   return pageChunkStore ?? undefined;
 }

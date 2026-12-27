@@ -1,6 +1,7 @@
 // A value held in memory and kept in one storage key, which every open tab of the player writes. A tab that wrote back
 // what it read when it opened would undo what the others kept since, so the stored value is the one that counts: before
-// each change it is read again when another tab wrote it, and the change is made on top of it.
+// each change it is read again when another tab wrote it, and the change is made on top of it. Reading and writing are two
+// steps, so tabs that save at the same instant take turns through a lock (`withPageLock`).
 
 /** The part of `localStorage` a {@link SharedStore} uses. */
 export type SharedStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -9,11 +10,35 @@ export interface SharedStoreOptions {
   readonly key: string;
   /** The storage, looked up at each use: where it is blocked (this throws, or answers none) the value lasts the visit. */
   readonly storage: () => SharedStorage | undefined;
-  /** Makes the value in memory the one stored as `text`; `null` when the key is gone, its data cleared elsewhere. */
-  readonly read: (text: string | null) => void;
+  /**
+   * Makes the value in memory the one stored as `text`; `null` when the key is gone, its data cleared elsewhere. Answers
+   * `false` for a text it cannot read, which leaves the value as it is.
+   */
+  readonly read: (text: string | null) => boolean | void;
   /** The value in memory as it is stored. */
   readonly write: () => string;
+  /** Runs a save while no other tab runs one, at once by default. The page's is {@link withPageLock}. */
+  readonly exclusive?: ExclusiveRun;
 }
+
+/** Runs `action`, later or at once, while nobody else runs one under the same `name`. */
+export type ExclusiveRun = (name: string, action: () => void) => Promise<void> | void;
+
+/**
+ * How long a tab keeps the lock after it wrote. Safari shows a tab what another one wrote only some milliseconds later,
+ * lock or no lock: without this wait, the next tab in turn still reads the value from before.
+ */
+const WRITE_VISIBLE_MS = 100;
+
+/** Runs `action` while no other tab of this origin runs one under `name`; at once where the browser has no Web Locks. */
+export const withPageLock: ExclusiveRun = (name, action) => {
+  const locks = globalThis.navigator?.locks;
+  if (typeof locks?.request !== 'function') return action();
+  return locks.request(name, async () => {
+    action();
+    await new Promise<void>((resolve) => setTimeout(resolve, WRITE_VISIBLE_MS));
+  });
+};
 
 /** Keeps a value in step with its storage key. The value itself stays with the owner, which `read` and `write` reach. */
 export class SharedStore {
@@ -22,6 +47,8 @@ export class SharedStore {
   private seen: string | null | undefined;
   /** The changes made since the value was last written, made again when another tab's value takes its place. */
   private unsaved: (() => unknown)[] = [];
+  /** Whether a save waits for its turn. It writes every change made until then. */
+  private waiting = false;
 
   public constructor(options: SharedStoreOptions) {
     this.options = options;
@@ -34,8 +61,8 @@ export class SharedStore {
     const text = this.storedText();
     if (text === undefined || this.seen === undefined || text === this.seen) return;
     this.seen = text;
-    this.options.read(text);
-    for (const change of this.unsaved) change();
+    // A value left as it is has the unsaved changes already.
+    if (this.options.read(text) !== false) for (const change of this.unsaved) change();
   }
 
   /** Makes a change to the value as it is stored now, for {@link save} to write. It may run again, so it takes no clock. */
@@ -46,8 +73,27 @@ export class SharedStore {
     return change();
   }
 
-  /** Writes the value. Blocked or full storage keeps it for this visit. */
+  /** Writes the value, once no other tab is writing it. Blocked or full storage keeps it for this visit. */
   public save(): void {
+    if (this.waiting) return;
+    this.waiting = true;
+    const write = (): void => {
+      this.waiting = false;
+      this.writeValue();
+    };
+    const { key, exclusive = (_name, action) => action() } = this.options;
+    // A lock the browser refuses (a page being put away) must not keep the value from being written.
+    exclusive(key, write)?.catch(() => {
+      if (this.waiting) write();
+    });
+  }
+
+  /** Writes the changes that still wait, without a turn: for a page about to go, which may not live to get one. */
+  public flush(): void {
+    if (this.unsaved.length > 0) this.writeValue();
+  }
+
+  private writeValue(): void {
     this.refresh();
     try {
       const storage = this.options.storage();
