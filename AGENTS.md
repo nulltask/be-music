@@ -112,6 +112,7 @@
 # Benchmark Rules
 
 - When exported functions are added or removed, update benchmarks accordingly (add or delete benchmark cases).
+- When a case comes to measure other work under the same key (a larger input, or another path through the function), raise its `revision`; the reports then leave it out instead of filing the change as a regression.
 - A package's cases are registered through `scripts/bench/packages/`, usually from `packages/<package>/scripts/exports-cases.ts`, keyed `<package>.<export>`. The benchmark fails when an exported function has no case or a case names a removed export. CI runs it only on pushes to `devel` and `main`, not on pull requests, so check coverage locally before opening one: `pnpm run bench --packages <package> --time 5 --warmup-time 2`.
 
 # Layering and File-Size Rules
