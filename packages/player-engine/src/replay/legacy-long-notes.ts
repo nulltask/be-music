@@ -9,7 +9,7 @@
 import type { LongNoteMode } from '@be-music/chart-model';
 import type { RulesetId } from '../ruleset/definitions.ts';
 import { hasHellChargeTicks, longNoteJudgmentUnits } from '../ruleset/long-note.ts';
-import type { BeMusicReplay } from './format.ts';
+import type { BeMusicReplay, ReplayNote } from './format.ts';
 
 /**
  * The revision of the long-note semantics a replay is recorded with (`play.longNoteSemantics`): `1`, where a note is
@@ -36,16 +36,18 @@ export function legacyLongNoteMode(ruleset: RulesetId, mode: LongNoteMode): Long
 export function withJudgedLongNotes(replay: BeMusicReplay, ruleset: RulesetId): BeMusicReplay {
   if (ruleset === 'beatoraja' || hasNativeLongNotes(replay)) return replay;
   const { chart } = replay;
-  let changed = false;
-  const notes = chart.notes.map((note) => {
-    if (note.type !== 'long') return note;
+  const playedMode = (note: ReplayNote): LongNoteMode | undefined => {
+    if (note.type !== 'long') return undefined;
     const mode = note.lnMode ?? chart.lnMode;
     const played = legacyLongNoteMode(ruleset, mode);
-    if (played === mode) return note;
-    changed = true;
-    return { ...note, lnMode: played };
+    return played === mode ? undefined : played;
+  };
+  if (!chart.notes.some((note) => playedMode(note) !== undefined)) return replay;
+  const notes = chart.notes.map((note) => {
+    const lnMode = playedMode(note);
+    return lnMode === undefined ? note : { ...note, lnMode };
   });
-  return changed ? { ...replay, chart: { ...chart, notes } } : replay;
+  return { ...replay, chart: { ...chart, notes } };
 }
 
 /**

@@ -72,6 +72,23 @@ function awaitedBlockUs(note: SimNote, view: SimView): number | undefined {
   return blockAheadUs(note, view) ?? (note.innerOf === undefined ? undefined : blockAheadUs(note.innerOf.note, view));
 }
 
+/** What a press at `dmUs` from `note` would score on it under the windows `set`, or that it reaches the miss window alone. */
+function classifyCandidate(
+  config: RulesetConfig,
+  note: SimNote,
+  dmUs: number,
+  set: JudgeWindowSetUs,
+): JudgeClassification {
+  const inMissWindow = set.ms !== undefined && dmUs >= set.ms[0] && dmUs <= set.ms[1];
+  if (note.judged) return inMissWindow ? JUDGE_EMPTY_POOR : JUDGE_NONE;
+  const scored = classifyJudge(dmUs, set);
+  const judge = scored === JUDGE_NONE && inMissWindow ? JUDGE_MISS_POOR : scored;
+  // LR2: long-note heads have no late BAD — the press falls through.
+  return ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined)
+    ? JUDGE_NONE
+    : judge;
+}
+
 /**
  * The note `press` is judged against on `lanes`, by the ruleset's own selection, or the one nearest to it in the miss
  * window when it reaches none. `awaited` looks among the notes a `#CONDITIONAL` block ahead can still bring into play
@@ -89,34 +106,25 @@ export function selectCandidate(
     const set = selectJudgeWindowSet(windows, { scratch: lane.scratch });
     const scanLate = Math.min(set.judges[JUDGE_BAD]![0], set.ms?.[0] ?? 0);
     const scanEarly = Math.max(set.judges[JUDGE_BAD]![1], set.ms?.[1] ?? 0);
-    const scan = (notes: readonly SimNote[]): void => {
+    // The notes in play, and those a block ahead can still bring in.
+    for (
+      let notes: readonly SimNote[] | undefined = lane.notes;
+      notes !== undefined;
+      notes = awaited && notes === lane.notes ? lane.untaken?.notes : undefined
+    ) {
       for (let index = firstNoteInReach(notes, timeUs, scanLate); index < notes.length; index += 1) {
         const note = notes[index]!;
         const dmUs = note.timeUs - timeUs;
         if (dmUs > scanEarly) break;
         if (note.holding || note.zone !== undefined) continue;
         if (awaited ? !isAwaited(note, press) : !isInView(note, press.viewUs)) continue;
-        let judge: JudgeClassification;
-        if (note.judged) {
-          judge = set.ms && dmUs >= set.ms[0] && dmUs <= set.ms[1] ? JUDGE_EMPTY_POOR : JUDGE_NONE;
-        } else {
-          judge = classifyJudge(dmUs, set);
-          if (judge === JUDGE_NONE && set.ms && dmUs >= set.ms[0] && dmUs <= set.ms[1]) {
-            judge = JUDGE_MISS_POOR;
-          }
-          if (ignoresLateLongNoteHeadBad(config, judge, dmUs < 0, note.isLong ? (note.longStyle ?? 1) : undefined)) {
-            // LR2: long-note heads have no late BAD — the press falls through.
-            judge = JUDGE_NONE;
-          }
-        }
-        if (judge === JUDGE_NONE) continue;
-        candidates.push({ lane, note, dmUs, judge });
+        const judge = classifyCandidate(config, note, dmUs, set);
+        if (judge !== JUDGE_NONE) candidates.push({ lane, note, dmUs, judge });
       }
-    };
-    scan(lane.notes);
-    if (awaited && lane.untaken !== undefined) scan(lane.untaken.notes);
+    }
+    if (lane.zones === undefined) continue;
     // The inner notes of the lane's judged FREE ZONEs, scoreable only: no empty POOR is measured against them.
-    for (const zone of lane.zones ?? []) {
+    for (const zone of lane.zones) {
       if (zone.note.judged) continue;
       for (const note of zone.inner) {
         const accepted = awaited ? awaitedBlockUs(note, press) !== undefined : isInView(note, press.viewUs);
@@ -128,7 +136,7 @@ export function selectCandidate(
   if (candidates.length === 0) {
     return undefined;
   }
-  candidates.sort((left, right) => left.note.timeUs - right.note.timeUs);
+  if (candidates.length > 1) candidates.sort((left, right) => left.note.timeUs - right.note.timeUs);
 
   let best: SelectionCandidate | undefined;
   for (const candidate of candidates) {
