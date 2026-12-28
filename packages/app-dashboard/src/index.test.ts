@@ -203,7 +203,7 @@ describe('Dashboard host', () => {
     expect(html).toContain('data-state="anonymous"');
     expect(html).toContain('href="/account"');
     expect(html).toContain('<form method="post" action="/sign-out">');
-    expect(html).toMatch(/src="https:\/\/dashboard\.example\/profiles\/[a-z0-9_]+\/avatar\?v=g"/);
+    expect(html).toMatch(/src="https:\/\/dashboard\.example\/profiles\/[a-z0-9_]+\/avatar\?v=g2"/);
     // The Registry card reads the summary of this account from the Registry.
     expect(html).toMatch(/data-account-id="[^"]+"/);
     expect(html).toContain('<script type="module" src="/assets/dashboard.js"></script>');
