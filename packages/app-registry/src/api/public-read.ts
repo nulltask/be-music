@@ -9,7 +9,7 @@ import type { AppContext, AppEnv } from '../context.ts';
 import { registryOpenAPI } from './openapi.ts';
 
 const PUBLIC_READ_PATH =
-  /^(?:\/schemas\/bms-(?:catalog|release|package)\/[^/]+\.json|\/v0\/(?:openapi\.json|tracks(?:\/[^/]+)?|charts\/resolve|catalogs\/[^/]+\/[^/]+|releases\/[^/]+(?:\/manifest)?|distributions\/[^/]+\/releases\/[^/]+\/manifest))$/u;
+  /^(?:\/schemas\/bms-(?:catalog|release|package)\/[^/]+\.json|\/v0\/(?:openapi\.json|tracks(?:\/[^/]+)?|(?:charts|pages)\/resolve|catalogs\/[^/]+\/[^/]+|releases\/[^/]+(?:\/manifest)?|distributions\/[^/]+\/releases\/[^/]+\/manifest))$/u;
 
 /** Allow anonymous browser clients to revalidate public Registry reads and inspect their response headers. */
 export const publicReadCORS: MiddlewareHandler<AppEnv> = async (c, next) => {

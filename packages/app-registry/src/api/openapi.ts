@@ -78,6 +78,26 @@ const track = {
   artist: text,
   genre: { type: ['string', 'null'] },
 };
+/** `/v0/pages/resolve`: a page's address has a slug, and a catalog or an add link needs the ID. */
+const resolvePagePath = {
+  get: {
+    summary: 'Resolve the path of a public page to what the page is about',
+    parameters: [query('path')],
+    responses: {
+      '200': success('The subject of the page', {
+        type: 'object',
+        required: ['type', 'id', 'name'],
+        properties: {
+          type: { type: 'string', enum: ['artist', 'team', 'package', 'course', 'table'] },
+          id: uuid,
+          name: text,
+        },
+      }),
+      '400': problem('Provide the path of a page'),
+      '404': problem('No such page, or not published'),
+    },
+  },
+};
 
 export function registryOpenAPI(origin: string) {
   const manifest = cached(
@@ -255,6 +275,7 @@ export function registryOpenAPI(origin: string) {
           },
         },
       },
+      '/v0/pages/resolve': resolvePagePath,
     },
     components: {
       schemas: {
