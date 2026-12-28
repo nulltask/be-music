@@ -43,6 +43,15 @@ describe('addNanasiMines', () => {
     expect(addNanasiMines(['11'], new Map([['11', [0.77]]]), 1, clear)).toHaveLength(1);
   });
 
+  test('the notes of a lane block candidates in whatever order they are given', () => {
+    // Every draw 0.5: the first candidate at 204 (beat 4.25), then one every 204.
+    const beats = (notes: number[]) =>
+      addNanasiMines(['11'], new Map([['11', notes]]), 20, () => 0.5).map((mine) => mine.beat);
+    expect(beats([])).toEqual([4.25, 8.5, 12.75, 17]);
+    expect(beats([12.75, 4.25])).toEqual([8.5, 17]);
+    expect(beats([17.25, 1, 8.3, 8.6, 1])).toEqual([4.25, 12.75]);
+  });
+
   test('a dense lane steps by up to 168, and a varied lane draws its two steps and last threshold', () => {
     // Dense (kind 0): first step 168 → 0.9 × 168 = 151 + 24 = 175.
     const dense = sequence(0, 0.9, 0, 0.9);

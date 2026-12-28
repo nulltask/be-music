@@ -72,6 +72,63 @@ export function pickVideoSource<T extends { frame?: VideoSize }>(candidates: rea
   return best;
 }
 
+/** One video the charts name: the named files, and every file that may be converted for it, in the order of a tie. */
+export interface VideoGroup<T> {
+  named: T[];
+  candidates: T[];
+}
+
+/**
+ * The videos the charts name, by the files that may stand in for each other: those of one folder and name, whatever
+ * their format. A file two paths share is named once, and one too large for the Container is no candidate.
+ */
+export function groupVideos<T extends { path: string; sha256: string; size: number }>(
+  files: readonly T[],
+  assetPaths: readonly string[],
+): VideoGroup<T>[] {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const byStem = new Map<string, T[]>();
+  for (const file of files) {
+    if (!isBGAVideoSource(file.path)) continue;
+    const stem = videoStemOf(file.path);
+    const others = byStem.get(stem);
+    if (others === undefined) byStem.set(stem, [file]);
+    else others.push(file);
+  }
+  const named = new Map<string, Map<string, T>>();
+  for (const path of assetPaths) {
+    const file = byPath.get(path);
+    if (file === undefined || !isBGAVideoSource(path)) continue;
+    const stem = videoStemOf(path);
+    const group = named.get(stem) ?? new Map<string, T>();
+    if (!group.has(file.sha256)) group.set(file.sha256, file);
+    named.set(stem, group);
+  }
+  return [...named].map(([stem, group]) => {
+    const listed = [...group.values()];
+    const candidates = videoCandidates(listed, byStem.get(stem) ?? []);
+    return { named: listed, candidates: candidates.filter((file) => file.size <= MAX_VIDEO_INPUT_BYTES) };
+  });
+}
+
+/**
+ * The file converted for a video: of several, the one of the largest frame `frames` holds (by SHA-256), even an MP4 or
+ * a WebM; of one, or where none was measured, a named file of a format no browser plays.
+ */
+export function chooseVideoSource<T extends { path: string; sha256: string }>(
+  group: VideoGroup<T>,
+  frames: ReadonlyMap<string, VideoSize>,
+): T | undefined {
+  const measured = group.candidates.map((file) => {
+    const frame = frames.get(file.sha256);
+    return { file, ...(frame === undefined ? {} : { frame }) };
+  });
+  return (
+    pickVideoSource(measured)?.file ??
+    group.candidates.find((file) => group.named.includes(file) && isWebVideoSource(file.path))
+  );
+}
+
 /** The converted videos of a draft, by the source's SHA-256. */
 export interface WebVideoConversions {
   videos: Map<string, DeliveredFile>;
@@ -107,46 +164,35 @@ export async function convertWebVideos(
   const converter = runner.videoConverter;
   if (!input.rights.derivatives || converter === undefined) return undefined;
   if (runner.env.ARTIFACTS === undefined) throw new Error('Storage is not configured.');
-  const files = new Map(input.report.files.map((file) => [file.path, file]));
   const result: WebVideoConversions = { videos: new Map(), kept: 0, sourceBytes: 0, convertedBytes: 0 };
-  // The videos the charts name, grouped by the files that may stand in for each other.
-  const named = new Map<string, ScanReport['files'][number][]>();
-  for (const path of input.assetPaths) {
-    const file = files.get(path);
-    if (file === undefined || !isBGAVideoSource(path)) continue;
-    const group = named.get(videoStemOf(path)) ?? [];
-    if (!group.some((other) => other.sha256 === file.sha256)) group.push(file);
-    named.set(videoStemOf(path), group);
-  }
-  // Each video converted, with the named files it is delivered for.
-  const queue: { path: string; sha256: string; size: number; targets: Set<string> }[] = [];
-  await runWithConcurrency([...named.values()], VIDEO_CONVERTER_INSTANCES, async (group) => {
-    const candidates = videoCandidates(group, input.report.files).filter((file) => file.size <= MAX_VIDEO_INPUT_BYTES);
-    let source: (typeof candidates)[number] | undefined;
-    if (candidates.length > 1) {
-      // Several files of one video: the one of the largest frame is converted, even an MP4 or a WebM.
-      const measured = [];
-      for (const candidate of candidates) {
-        const frame = await converter.probe({
-          inputExtension: inputExtensionOf(candidate.path),
-          sourceSha256: candidate.sha256,
-          sourceKey: input.blobKey(candidate.sha256),
-        });
-        measured.push({ ...candidate, ...(frame === undefined ? {} : { frame }) });
-      }
-      source = pickVideoSource(measured);
+  // Each video converted, by its SHA-256, with the named files it is delivered for.
+  const queued = new Map<string, { path: string; sha256: string; size: number; targets: Set<string> }>();
+  const groups = groupVideos(input.report.files, input.assetPaths);
+  await runWithConcurrency(groups, VIDEO_CONVERTER_INSTANCES, async (group) => {
+    const frames = new Map<string, VideoSize>();
+    for (const candidate of group.candidates.length > 1 ? group.candidates : []) {
+      const frame = await converter.probe({
+        inputExtension: inputExtensionOf(candidate.path),
+        sourceSha256: candidate.sha256,
+        sourceKey: input.blobKey(candidate.sha256),
+      });
+      if (frame !== undefined) frames.set(candidate.sha256, frame);
     }
-    // One file, or none measured: a named video of a format no browser plays.
-    source ??= candidates.find((file) => group.includes(file) && isWebVideoSource(file.path));
+    const source = chooseVideoSource(group, frames);
     if (source === undefined) {
-      result.kept += group.filter((file) => isWebVideoSource(file.path)).length;
+      result.kept += group.named.filter((file) => isWebVideoSource(file.path)).length;
       return;
     }
-    const targets = new Set(group.map((file) => file.sha256));
-    const same = queue.find((item) => item.sha256 === source.sha256);
-    if (same === undefined) queue.push({ path: source.path, sha256: source.sha256, size: source.size, targets });
-    else for (const target of targets) same.targets.add(target);
+    const item = queued.get(source.sha256) ?? {
+      path: source.path,
+      sha256: source.sha256,
+      size: source.size,
+      targets: new Set<string>(),
+    };
+    for (const file of group.named) item.targets.add(file.sha256);
+    queued.set(source.sha256, item);
   });
+  const queue = [...queued.values()];
   const recipe = WEB_VP9_RECIPE;
   // The videos that ended, and how far each running one is: a job with one video still shows it moving.
   let converted = 0;

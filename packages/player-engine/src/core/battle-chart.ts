@@ -1,6 +1,7 @@
 import { getPlayModeLayouts, PLAY_MODE_LAYOUTS, type ResolvedChart } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import type { TimedPlayableNote, TimedLandmineNote } from '../playable-notes.ts';
+import { removeInPlace } from './array-removal.ts';
 import { moveNotesToBackground } from './background-notes.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
@@ -40,8 +41,7 @@ export function duplicateBattleChart(
   let changedObjectCount = 0;
   const originOf = new Map<BeMusicEvent, BeMusicEvent>();
   for (const objects of options.duplicateMines === false ? [notes, invisible] : [notes, mines, invisible]) {
-    for (let index = objects.length - 1; index >= 0; index--)
-      if (!allowed.has(objects[index]!.channel)) objects.splice(index, 1);
+    removeInPlace<TimedPlayableNote | TimedLandmineNote>(objects, (object) => !allowed.has(object.channel));
     // The 1P objects as they stand: the copies go into the same array.
     const originals = objects.slice();
     for (const original of originals) {

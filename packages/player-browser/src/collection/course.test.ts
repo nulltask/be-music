@@ -373,6 +373,23 @@ describe('Nanasi Groove 2 chart lists', () => {
     expect(bound[0]!.courses[0]!.stages.map((stage) => stage.md5 ?? stage.sha256)).toEqual([MD5_A, SHA_B]);
   });
 
+  test('bindCourseStagePaths takes the first chart in library order among those that match by the end of a path', () => {
+    const groups = readCourseFile('TM3/music/amanas.n2x', new TextEncoder().encode(LIST));
+    const hash = (digit: string) => digit.repeat(32);
+    const boundTo = (...paths: string[]) =>
+      bindCourseStagePaths(
+        groups,
+        paths.map((path, index) => ({ chart: listChart(path, path, path), md5: hash(String(index)) })),
+      )[0]!.courses[0]!.stages[1]!.md5;
+    // The stage is `TM3/extra/b.n2s`.
+    expect(boundTo('b.n2s', 'pack/TM3/extra/b.n2s')).toBe(hash('0'));
+    expect(boundTo('pack/TM3/extra/b.n2s', 'extra/b.n2s')).toBe(hash('0'));
+    expect(boundTo('other/b.n2s', 'extra/b.n2s', 'b.n2s')).toBe(hash('1'));
+    // The chart at the very path wins wherever it is, and a name that only ends alike is another chart.
+    expect(boundTo('extra/b.n2s', 'TM3/Extra/B.n2s')).toBe(hash('1'));
+    expect(boundTo('xb.n2s', 'packTM3/extra/b.n2s')).toBeUndefined();
+  });
+
   test('bindCourseStagePaths leaves courses without path stages as they are', () => {
     const groups = readCourseFile(
       'course/expert.json',

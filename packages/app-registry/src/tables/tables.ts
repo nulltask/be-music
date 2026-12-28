@@ -2,13 +2,14 @@ import * as v from 'valibot';
 import { searchTextCondition } from '../browse/search-text.ts';
 import { LISTED_RELEASE } from '../catalogs/build.ts';
 import { newId, type Actor, type AppContext } from '../context.ts';
-import { chartHashKey, resolveChartHashes } from '../courses/resolve.ts';
+import { resolveChartHashes } from '../courses/resolve.ts';
 import { tableHeaderCourse, type PublishedCourseDefinition } from '../courses/definition.ts';
 import { TABLE_VISIBILITIES, type TableState, type TableVisibility } from '../db/schema.ts';
 import { publisherAllows, requirePublisher } from '../drafts/access.ts';
 import { notFound, Problem, type ProblemIssue } from '../http/problem.ts';
 import { searchableSlug, teamSlugSchema } from '../publishers/teams.ts';
 import { DEFAULT_PAGE_SIZE, isUniqueViolation, type SearchQuery } from '../publishers/publishers.ts';
+import { checkTableEntries, externalChartHashes, type LinkableRelease } from './entry-check.ts';
 import {
   MAX_TABLE_ENTRIES,
   storedEntry,
@@ -315,7 +316,7 @@ export async function loadTableDraft(c: AppContext, actor: Actor, tableId: strin
 
 /** What the listed Releases an entry may link hold: each chart's hashes and the Release's Track. */
 async function listedReleaseCharts(c: AppContext, releaseIds: readonly string[]) {
-  const found = new Map<string, { trackId: string; charts: { md5: string; sha256: string; fingerprint: string }[] }>();
+  const found = new Map<string, LinkableRelease>();
   if (releaseIds.length === 0) return found;
   const rows = await c.env.DB.prepare(
     `select r.id as release_id, d.track_id, cr.md5, cr.sha256, cr.chart_fingerprint from releases r
@@ -369,50 +370,18 @@ async function headerCourses(c: AppContext, courseIds: readonly string[]) {
  * fingerprint the Registry or Scoreboard knows its hashes by, if any. The draft keeps the author's own URLs only.
  */
 async function checkedEntries(c: AppContext, entries: readonly TableEntry[], publishing: boolean) {
-  const issues: ProblemIssue[] = [];
   const releases = await listedReleaseCharts(
     c,
     entries.flatMap((entry) => (entry.releaseId === undefined ? [] : [entry.releaseId])),
   );
-  const external = entries.filter((entry) => entry.releaseId === undefined);
-  const known = await resolveChartHashes(
-    c.env,
-    external.flatMap((entry) => [
-      { kind: 'md5' as const, hash: entry.md5 },
-      ...(entry.sha256 === undefined ? [] : [{ kind: 'sha256' as const, hash: entry.sha256 }]),
-    ]),
-  );
+  const known = await resolveChartHashes(c.env, externalChartHashes(entries));
   const origin = registryOrigin(c);
-  const checked = entries.map((entry, index): TableEntry & { chartFingerprint?: string } => {
-    if (entry.releaseId === undefined) {
-      const fingerprints = [
-        ...(entry.sha256 === undefined ? [] : [known.get(chartHashKey({ kind: 'sha256', hash: entry.sha256 }))]),
-        known.get(chartHashKey({ kind: 'md5', hash: entry.md5 })),
-      ].find((set) => set !== undefined && set.size === 1);
-      return { ...entry, ...(fingerprints === undefined ? {} : { chartFingerprint: [...fingerprints][0]! }) };
-    }
-    const release = releases.get(entry.releaseId);
-    const chart = release?.charts.find(
-      (candidate) => candidate.md5 === entry.md5 && (entry.sha256 === undefined || candidate.sha256 === entry.sha256),
-    );
-    if (release === undefined || chart === undefined) {
-      issues.push({
-        path: `entries.${index}`,
-        message:
-          release === undefined
-            ? 'The Release is not published publicly.'
-            : 'The Release delivers no chart with these hashes.',
-      });
-      return entry;
-    }
-    return {
-      ...entry,
-      sha256: chart.sha256,
-      ...(publishing && entry.url === undefined ? { url: `${origin}/tracks/${release.trackId}` } : {}),
-      chartFingerprint: chart.fingerprint,
-    };
-  });
-  return { entries: checked, issues };
+  return checkTableEntries(
+    entries,
+    releases,
+    known,
+    publishing ? (trackId) => `${origin}/tracks/${trackId}` : undefined,
+  );
 }
 
 const draftChanged = () =>

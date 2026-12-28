@@ -24,6 +24,32 @@ export function isJudgedZoneOpen(zone: { startUs: number; closeUs: number }, atU
 }
 
 /**
+ * Looks up the zone a time lies in, start and end included, among `zones` in the order they start: the first one
+ * `accepts` takes, or any. A binary search finds where to look, so a chart's notes are not each compared with every zone.
+ */
+export function createZoneLookup<Z extends { readonly startUs: number; readonly endUs: number }>(
+  zones: readonly Z[],
+): (timeUs: number, accepts?: (zone: Z) => boolean) => Z | undefined {
+  // The latest end among the zones up to each: it never goes back, so the zones that ended before a time come first.
+  const latestEnds: number[] = [];
+  for (const { endUs } of zones) latestEnds.push(Math.max(endUs, latestEnds.at(-1) ?? Number.NEGATIVE_INFINITY));
+  return (timeUs, accepts) => {
+    let index = 0;
+    let end = zones.length;
+    while (index < end) {
+      const middle = (index + end) >> 1;
+      if (latestEnds[middle]! < timeUs) index = middle + 1;
+      else end = middle;
+    }
+    for (; index < zones.length && zones[index]!.startUs <= timeUs; index += 1) {
+      const zone = zones[index]!;
+      if (timeUs <= zone.endUs && accepts?.(zone) !== false) return zone;
+    }
+    return undefined;
+  };
+}
+
+/**
  * The microsecond a zone is judged once time has moved past: its end, or the last miss deadline among the inner notes
  * not hit yet when that is later, and never later than `closeUs`. `pendingInnerDeadlinesUs` holds the miss deadline of
  * each inner note, `-Infinity` once the note was hit.

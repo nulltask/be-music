@@ -287,6 +287,8 @@ export function tablePublicBody(
   const t = tableText(locale);
   const { table } = input;
   const levels = orderedLevels(input.levelOrder, input.entries);
+  const byLevel = new Map<string, StoredTableEntry[]>(levels.map((level) => [level, []]));
+  for (const entry of input.entries) byLevel.get(entry.level)?.push(entry);
   const crumbs: PageContent['crumbs'] =
     input.chartLinks === undefined
       ? []
@@ -318,7 +320,7 @@ export function tablePublicBody(
       </p>
     </div>
     ${levels.map((level) => {
-      const charts = input.entries.filter((entry) => entry.level === level);
+      const charts = byLevel.get(level) ?? [];
       return html`<section class="grid gap-2" aria-label=${`${table.symbol}${level}`}>
         <h2 class="text-lg font-semibold">${table.symbol}${level}</h2>
         ${compactList(
