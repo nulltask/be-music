@@ -61,6 +61,8 @@ export function parseBmsonDocument(source: BmsonDocument): BeMusicJSON {
 
   const resolution = resolveBmsonResolution(document);
   json.bmson.info = normalizeBmsonInfoForIR(info, resolution);
+  // v0.21's `total` is a gauge TOTAL, as `#TOTAL`; 1.0.0 made it "relative value" (its change log).
+  if (legacy && json.bmson.info.total !== undefined) json.bmson.info.totalUnit = 'absolute';
   // Per spec, the difference between "lines missing" and "lines: []" matters: missing → assume 4/4 and generate a
   // barline every 4 quarter notes (the renderer's default derive-from-events path); explicit empty → no barlines at all
   // (the "100 % minimoo-G effect"). Detect the explicit- empty case here so the IR carries the suppress flag, since

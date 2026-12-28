@@ -84,6 +84,21 @@ test('reads a legacy v0.21 chart as Bemuse does', () => {
   }
 });
 
+test('reads the TOTAL of a legacy v0.21 chart as absolute, and its judgeRank as judge_rank', () => {
+  const legacy = (info: object) => JSON.stringify({ info: { initBPM: 120, ...info }, soundChannel: [] });
+  for (const read of readers) {
+    const chart = read(legacy({ total: 300, judgeRank: 80 }));
+    expect(chart.metadata).toMatchObject({ total: 300, rank: 80 });
+    expect(chart.bmson.info).toMatchObject({ total: 300, totalUnit: 'absolute', judgeRank: 80 });
+    // Be-Music JSON keeps the unit.
+    expect(parseChart(JSON.stringify(chart), 'json').bmson.info.totalUnit).toBe('absolute');
+    // Without a TOTAL the chart plays at the ruleset's default, as a 1.0.0 one does.
+    const bare = read(legacy({}));
+    expect(bare.metadata.total).toBe(100);
+    expect(bare.bmson.info.totalUnit).toBeUndefined();
+  }
+});
+
 test('skips a null timing entry of a legacy v0.21 chart, as of a 1.0.0 one', () => {
   const soundChannel = [{ name: 'stem.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }];
   const legacy = JSON.stringify({
