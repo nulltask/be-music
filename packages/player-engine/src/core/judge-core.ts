@@ -61,7 +61,7 @@ export {
   noteOwesTailMiss,
   toJudgeClock,
 } from './judge-core-score.ts';
-export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-advance.ts';
+export { resolveLandmineExplosionEvent, resolveLandmineSampleKey } from './judge-core-mines.ts';
 export { resolveAnyKeyPressRoute } from './judge-core-any-key.ts';
 export { hasPressCandidate } from './judge-core-press.ts';
 
