@@ -61,12 +61,10 @@ test('starts the default Bemuse library when the saved server list is malformed'
         })
       : route.fulfill({ headers, body: '#TITLE Restored chart\n#BPM 120\n#WAV01 key.wav\n#00111:01\n' });
   });
-  await player.open({ 'be-music.bemuse-server-urls': '{' }, {}, { keepDropCard: true });
+  await player.open({ 'be-music.bemuse-server-urls': '{' });
   // The sources load once the select screen is up, which takes seconds on a runner without a GPU: the default timeout.
   await expect.poll(async () => (await player.state()).library.charts).toBe(1);
   const dropCard = page.locator('.drop-card');
-  await expect(dropCard).toBeVisible();
-  await dropCard.getByRole('button', { name: 'Close drop card' }).press('Enter');
   await expect(dropCard).toBeHidden();
   expect((await player.state()).scene.kind).toBe('select');
 });

@@ -109,6 +109,7 @@ import { showExitMenu } from '../ui/exit-menu.ts';
 import { PracticeBarsDialog } from '../ui/practice-bars.ts';
 import { storePlayTempoSettings } from '../play-tempo-settings.ts';
 import { PracticeBarsMemory } from '../ui/practice-bars-model.ts';
+import { updateDiscoveryShortcuts } from '../ui/select-start.ts';
 import { createFpsOverlay } from '../ui/fps-overlay.ts';
 import { openHelpModal, setHelpKeyboardSource, watchHelpExpanded } from '../help-modal.ts';
 import type { TestHookRecorder } from '../test-hook.ts';
@@ -177,6 +178,7 @@ export class PlayApp {
         this.libraryAddPanel.show();
         this.registryCoursePanel.show();
         // The dock shows only the panels that belong to the screen coming in (`ui/auxiliary-dock.ts`).
+        this.scoreboard.setFirstResult(false);
         setAuxiliaryDockScreen(role ?? 'start');
         await this.sceneHost.setScene(scene);
         // The quick options belong to choosing a chart and playing it.
@@ -607,6 +609,7 @@ export class PlayApp {
       bestRecord: (chartEntry) => this.records.peekChartBestRecord(chartEntry),
       bemuseReplayGain: () => this.guiState.bemuseReplayGain,
       courseMaker: this.courseMaker.maker,
+      showDiscovery: (offer) => updateDiscoveryShortcuts(elements.shell.classList, offer),
       selectView: () => this.selectView,
       showing: () => this.router.current?.identity.kind,
       setStatus: (text) => this.status.set(text),
@@ -996,6 +999,12 @@ export class PlayApp {
   }
 
   public start(): void {
+    for (const key of ['exploreNewest', 'explorePackages'] as const) {
+      this.elements.shell.querySelector(`[data-discover="${key}"]`)?.addEventListener('click', () => {
+        const labels = this.library.collection.categories?.labels ?? playerText().selectCategories;
+        this.selectView?.restore({ folderPath: [labels.explore, labels[key]], cursors: [0, 0, 0] });
+      });
+    }
     const modalPause = new DialogPauseController(() => {
       const play = this.gameplayView;
       return play !== undefined && this.router.current === play ? play : undefined;
@@ -1132,8 +1141,7 @@ export class PlayApp {
     );
     // An add link from a Registry page (`/library/add?type=…&id=…`) asks once the select screen is up.
     const libraryAdd = parseLibraryAddURL(window.location.href);
-    if (libraryAdd !== undefined)
-      void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd, { fromLink: true }));
+    if (libraryAdd !== undefined) void initialSelectReady.then(() => this.openLibraryAdd(libraryAdd));
     // A replay link from a Scoreboard score page (`?replay=<score ID>`).
     const linkedScore = parseReplayLink(window.location.href);
     if (linkedScore !== undefined) {
@@ -1258,10 +1266,10 @@ export class PlayApp {
   }
 
   /**
-   * Asks whether to add a Registry target to the library: an add link (`fromLink`), a Registry URL entered in Options,
+   * Asks whether to add a Registry target to the library: an add link, a Registry URL entered in Options,
    * or the select screen's offer for a chart.
    */
-  private openLibraryAdd(request: LibraryAddRequest, { fromLink = false } = {}): void {
+  private openLibraryAdd(request: LibraryAddRequest): void {
     const courses = this.library.registryCourses;
     const issuer = registryOrigin(location.hostname);
     openLibraryAddDialog(request, {
@@ -1279,11 +1287,6 @@ export class PlayApp {
           ),
       addTable: async (url) => (await this.library.importCourseTables([url], true)).length > 0,
       hasTable: (url) => readStoredCourseTableURLs().includes(url),
-      // The add link skipped the drop card (`opensDropPromptAtLaunch`); a dialog left without its target brings no
-      // charts, so the card comes back.
-      closed: (inLibrary) => {
-        if (fromLink && !inLibrary) this.elements.shell.classList.add('drop-prompt-open');
-      },
     });
   }
 

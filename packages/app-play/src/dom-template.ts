@@ -13,6 +13,19 @@ function playHostname(): string {
   return typeof location === 'undefined' ? 'localhost' : location.hostname;
 }
 
+const loadButtons = html`
+  <button class="btn" @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}>
+    ${localized('openFolder')}
+  </button>
+  <button
+    class="btn"
+    data-variant="outline"
+    @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
+  >
+    ${localized('openZIP')}
+  </button>
+`;
+
 /**
  * The player shell, rendered once into `#app` with Lit before the application binds its surfaces.
  *
@@ -31,8 +44,34 @@ function playHostname(): string {
  *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayAppElements`
  */
 export const PLAYER_APP_TEMPLATE = html`
-  <div class="shell no-chart drop-prompt-open">
-    <div id="player-service-header" class="player-service-header"></div>
+  <div class="shell no-chart">
+    <div class="player-service-header">
+      <div id="player-service-header"></div>
+      <div class="select-start">
+        <span class="registry-label">Registry</span>
+        <button class="btn" data-discover="exploreNewest">${localized('newestTracks')}</button>
+        <button class="btn" data-discover="explorePackages">${localized('publicPackages')}</button>
+        <div class="local-actions">
+          <span class="drag-hint">${localized('dragHint')}</span>
+          ${loadButtons}
+          <button
+            class="btn"
+            data-variant="ghost"
+            aria-label=${localized('loadOptions')}
+            data-tooltip=${localized('loadOptions')}
+            data-side="bottom"
+            @click=${(event: Event) => (event.currentTarget as HTMLButtonElement).closest('.shell')?.classList.add('drop-prompt-open')}
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <circle cx="4" cy="10" r="1.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <circle cx="16" cy="10" r="1.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="result-ranking"></div>
+    </div>
     <main id="main" class="player-main">
       <!--
       The auxiliary dock: the one place panels added over the stage go (chart warnings, replay slots, the course being
@@ -62,7 +101,7 @@ export const PLAYER_APP_TEMPLATE = html`
       />
       <p id="search-error" class="search-error" role="status" hidden></p>
       <div class="stage" id="stage">
-        <!-- The initial card stays visible until dismissed. A drag shows the hint again. -->
+        <!-- Show the card on request, on a drag or when the browser lacks required features. -->
         <div class="drop">
           <div class="card drop-card">
             <button
@@ -124,21 +163,7 @@ export const PLAYER_APP_TEMPLATE = html`
                 <span class="drop-subtitle-sep" aria-hidden="true">·</span>
                 <span>${localized('dropBeatorajaSkin')}</span>
               </div>
-              <div class="start-load-actions">
-                <button
-                  class="btn"
-                  @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}
-                >
-                  ${localized('openFolder')}
-                </button>
-                <button
-                  class="btn"
-                  data-variant="outline"
-                  @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
-                >
-                  ${localized('openZIP')}
-                </button>
-              </div>
+              <div class="start-load-actions">${loadButtons}</div>
               <div data-remembered-folder-actions></div>
               <!--
               Scoreboard: whether this browser's plays are sent, and the
@@ -233,14 +258,6 @@ export const PLAYER_APP_TEMPLATE = html`
           </div>
         </div>
       </div>
-      <!--
-      Scoreboard sign-in and sign-up, as on the Scoreboard's own pages:
-      a passkey, Google, or Discord. Each button starts Accounts sign-in
-      and the OIDC callback returns here. Opened from the start card's
-      account row; wired by \`wireAccountDialogs\` (account-dialogs.ts).
-    -->
-      <dialog class="dialog account-dialog" id="scoreboard-sign-in" aria-labelledby="scoreboard-sign-in-title"></dialog>
-      <dialog class="dialog account-dialog" id="scoreboard-sign-up" aria-labelledby="scoreboard-sign-up-title"></dialog>
       <!--
       "Drop a skin" — shown when the Options dialog's Skin system is set to LR2 or
       beatoraja with none of that system loaded. A drop anywhere closes it, and

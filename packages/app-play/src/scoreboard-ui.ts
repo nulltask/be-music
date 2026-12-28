@@ -2,7 +2,6 @@ import { localOnly } from './local-only.ts';
 import { currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import {
   accountIdentityTemplate,
-  authButtonTemplate,
   skeletonGroupTemplate,
   skeletonTemplate,
   type BeMusicStatusElement,
@@ -16,6 +15,7 @@ import type { OptionContainer } from './ui/options-controls.ts';
 
 import {
   keepScoreboardAccount,
+  signInToScoreboard,
   describeAccountChip,
   readScoreboardAccount,
   silentSignInPath,
@@ -34,7 +34,6 @@ import {
 } from './account.ts';
 import { onPlayerLangChange, playerLang, playerText } from './player-copy.ts';
 import { setPlayerHeaderAccount } from './player-header.ts';
-import { wireAccountDialogs } from './account-dialogs.ts';
 import { defaultStorage } from './player-storage.ts';
 import { scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
 import type { BeMusicCourseReplay } from '@be-music/player-engine/replay';
@@ -102,7 +101,7 @@ export function startAccountLoadingTemplates(state: AccountChip['state'] = readS
   actions: TemplateResult;
 } {
   const placeholder = startAccountPlaceholder(state);
-  const labels = startAccountActionLabels();
+  const labels = startAccountActionLabels(state);
   return {
     label: skeletonGroupTemplate({
       locale: playerLang(),
@@ -143,18 +142,44 @@ export class ScoreboardPanel {
   private submitRuleController: PaneBinding | undefined;
   /** The Options dialog's account form, rendered again whenever the account or the language changes. */
   private accountForm: HTMLElement | undefined;
-  /** Opens the sign-in / sign-up dialogs the start card's buttons lead to. */
-  private readonly openDialog = wireAccountDialogs({
-    isGuest: () => this.shownAccount?.anonymous === true,
-    onChanged: () => void this.refreshAccount(),
-    // Signing in is choosing to take part: plays from now on are submitted.
-    onSignedIn: () => this.setSubmitting(true),
-  });
   /** The account state last shown, so signing in (or arriving signed in) can be told from a refresh. */
   private shownState: 'signed-in' | 'anonymous' | 'signed-out' | undefined;
   /** The account last painted, so a Help language switch can paint it again. */
   private shownAccount: Awaited<ReturnType<typeof loadScoreboardAccount>> | undefined;
   private accountReady = false;
+  private firstResult = false;
+  private signedOut = false;
+
+  /** Offer sign-in only on the first counted result, after the account service confirms there is no session. */
+  public setFirstResult(first: boolean): void {
+    if (first === this.firstResult) return;
+    this.firstResult = first;
+    this.renderRankingInvitation();
+  }
+
+  private renderRankingInvitation(): void {
+    const root = document.querySelector<HTMLElement>('#result-ranking');
+    if (!root) return;
+    const copy = playerText().lb;
+    render(
+      this.firstResult && this.signedOut && !localOnly
+        ? html`<aside class="ranking-invitation" aria-label="Scoreboard">
+            <div><strong>${copy.joinRanking}</strong><span id="ranking-hint">${copy.joinRankingHint}</span></div>
+            <button
+              class="btn"
+              data-size="sm"
+              type="button"
+              aria-describedby="ranking-hint"
+              @click=${() => this.openSignIn()}
+            >
+              <span>${copy.joinRankingAction}</span><span>${copy.joinRankingCompact}</span>
+            </button>
+          </aside>`
+        : nothing,
+      root,
+    );
+  }
+
   private signedInName: string | undefined;
   /** The name of a kept (non-guest) account, which a play shows; `undefined` signed out or as a guest. */
   get playerName(): string | undefined {
@@ -175,6 +200,7 @@ export class ScoreboardPanel {
         renderStartAccountLoading();
         return;
       }
+      this.renderRankingInvitation();
       this.renderAccountForm();
       this.renderStartAccount(this.shownAccount);
     });
@@ -379,6 +405,8 @@ export class ScoreboardPanel {
     // refresh, so unticking it during a session sticks.
     if (shouldTurnOnSubmitting(this.shownState, state)) this.setSubmitting(true);
     this.shownState = state;
+    this.signedOut = reached && state === 'signed-out';
+    this.renderRankingInvitation();
     // Only an answer shapes the next visit's placeholder: a failed request (offline, a reload mid-request) says nothing.
     if (reached) rememberStartAccountState(state, defaultStorage());
     if (reached) this.host.accountRead?.(account);
@@ -395,11 +423,7 @@ export class ScoreboardPanel {
           },
     );
   }
-  /**
-   * Fills the Options dialog's account form: a skeleton until the account is read, then the account (or a Sign in
-   * heading) and its actions. The passkey, Google, Discord and Sign up buttons carry `data-auth-action`, which the
-   * account dialogs' handler runs; keeping and signing out run here and report in the status line.
-   */
+  /** Shows account controls in Options. Accounts owns registration, guest creation and sign-in. */
   private renderAccountForm(): void {
     const root = this.accountForm;
     if (root === undefined) return;
@@ -420,27 +444,6 @@ export class ScoreboardPanel {
     const locale = playerLang();
     const has = (action: Parameters<typeof view.actions.includes>[0]) => view.actions.includes(action);
     const takePart = () => this.setSubmitting(true);
-    const methods = has('sign-in-passkey')
-      ? html`${authButtonTemplate({
-            action: 'sign-in',
-            method: 'passkey',
-            label: copy.signInPasskey,
-            ...(view.state === 'anonymous' ? { variant: 'outline' as const } : {}),
-          })}
-          <div class="field-separator">
-            <hr role="separator" />
-            <span>${copy.or}</span>
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            ${authButtonTemplate({ action: 'sign-in-google', method: 'google', variant: 'outline', label: copy.signInGoogle })}
-            ${authButtonTemplate({
-              action: 'sign-in-discord',
-              method: 'discord',
-              variant: 'outline',
-              label: copy.signInDiscord,
-            })}
-          </div>`
-      : nothing;
     render(
       html`<section class="grid gap-3 border-b pb-4" data-state=${view.state}>
         ${
@@ -496,23 +499,14 @@ export class ScoreboardPanel {
               </button>`
             : nothing
         }
-        ${methods}
-        <be-music-status class="text-destructive text-sm" data-auth-status role="status" hidden></be-music-status>
-        ${
-          has('sign-up')
-            ? html`<footer class="text-muted-foreground flex items-center gap-1 text-sm">
-                ${copy.noAccount}
-                ${authButtonTemplate({ action: 'open-sign-up', label: copy.signUp, variant: 'link', className: 'btn px-0' })}
-              </footer>`
-            : nothing
-        }
+        ${has('sign-in') ? html`<button class="btn w-full" type="button" data-variant=${view.state === 'anonymous' ? 'outline' : nothing} @click=${() => this.openSignIn()}>${view.state === 'anonymous' ? copy.signIn : copy.entry}</button>` : nothing}
       </section>`,
       root,
     );
   }
-  /** Opens the sign-in dialog. The header's Sign in control calls this. */
+  /** Continue on Accounts and return to the current Play URL. */
   public openSignIn(): void {
-    this.openDialog('sign-in');
+    signInToScoreboard(this.shownAccount?.anonymous === true);
   }
   /** Signs out, as the account form's Sign out does; the header's account menu calls it. */
   public signOut(): void {
@@ -548,16 +542,15 @@ export class ScoreboardPanel {
             class="btn"
             type="button"
             data-size="sm"
-            data-variant=${action !== 'sign-up' && action !== 'keep' ? 'outline' : nothing}
+            data-variant=${action !== 'keep' && view.state !== 'signed-out' ? 'outline' : nothing}
             @click=${() => {
               const copy = playerText();
               if (action === 'sign-out') void this.runAccountAction(copy.account.signOut, signOutOfScoreboard);
               else if (action === 'keep') void this.runAccountAction(copy.account.manage, keepScoreboardAccount);
-              else if (action === 'sign-up') this.openDialog('sign-up');
-              else this.openDialog('sign-in');
+              else this.openSignIn();
             }}
           >
-            ${startAccountActionLabels()[action]}
+            ${startAccountActionLabels(view.state)[action]}
           </button>`,
       ),
       actions,

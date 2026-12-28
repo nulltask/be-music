@@ -26,6 +26,17 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
+test('opens on selection with local and Registry actions outside the drop card', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const page = await plainShell();
+  expect(page).toContain('class="shell no-chart"');
+  const actions = page.slice(page.indexOf('class="select-start"'), page.indexOf('<main'));
+  expect(actions).toContain('data-discover="exploreNewest"');
+  expect(actions).toContain('data-discover="explorePackages"');
+  expect(actions).toContain('Drop a folder or ZIP here');
+  expect(actions).toContain('Open folder');
+  expect(actions).toContain('Open ZIP');
+});
+
 test('shows fixed build metadata in the page footer and the help overlay', TEMPLATE_IMPORT_TIMEOUT, async () => {
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
@@ -48,10 +59,7 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 Be-Music Dev Team'));
   // Public Beta sits in the drop card, not the footer.
   expect(footer).not.toContain('data-public-beta-notice');
-  const dropCard = pageHTML.slice(
-    pageHTML.indexOf('class="card drop-card'),
-    pageHTML.indexOf('id="scoreboard-sign-in"'),
-  );
+  const dropCard = pageHTML.slice(pageHTML.indexOf('class="card drop-card'), pageHTML.indexOf('id="skin-drop"'));
   expect(dropCard).toContain(
     '<p data-public-beta-notice="en" lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
   );
@@ -69,11 +77,15 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   const mainEnd = pageHTML.lastIndexOf('</main>');
   const main = pageHTML.slice(mainStart, mainEnd);
   expect(mainStart).toBeGreaterThan(pageHTML.indexOf('id="player-service-header"'));
+  expect(pageHTML.slice(pageHTML.indexOf('class="player-service-header"'), mainStart)).toContain('id="result-ranking"');
+  expect(main).not.toContain('id="result-ranking"');
   expect(main).not.toContain('service-page-footer');
   expect(main).not.toContain('id="player-service-header"');
   expect(pageHTML.indexOf('service-page-footer')).toBeGreaterThan(mainEnd);
   // The shell reserves a host; the bootstrap mounts this view into it exactly once.
-  expect(pageHTML).toContain('<div id="player-service-header" class="player-service-header"></div>');
+  expect(pageHTML).toContain(
+    '<div class="player-service-header"><div id="player-service-header"></div><div class="select-start">',
+  );
   const { playerServiceHeaderTemplate } = await import('./player-header.ts');
   const header = collectResultSync(
     render(playerServiceHeaderTemplate({ locale: 'en', hostname: 'localhost', requestURL: '/' })),

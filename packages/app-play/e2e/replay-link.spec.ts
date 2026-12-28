@@ -13,8 +13,7 @@ test('a replay link waits for its chart, then plays the replay on it', smokeGrou
   if (replay === undefined) throw new Error('the play recorded no replay');
 
   await page.route(`**/api/v0/scores/${SCORE}/replay`, (route) => route.fulfill({ json: replay }));
-  // The dialog covers the Drop card, so the card stays.
-  await player.open({}, { replay: SCORE }, { keepDropCard: true });
+  await player.open({}, { replay: SCORE });
   const dialog = page.locator('#replay-link');
   await expect(dialog).toContainText('Fixture A');
   await expect(dialog).toContainText('not in your library');
@@ -34,8 +33,7 @@ test('a replay link waits for its chart, then plays the replay on it', smokeGrou
 
 test('a link to a replay that is not public says so', async ({ player, page }) => {
   await page.route(`**/api/v0/scores/${SCORE}/replay`, (route) => route.fulfill({ status: 404, json: {} }));
-  // The dialog covers the Drop card, so the card stays.
-  await player.open({}, { replay: SCORE }, { keepDropCard: true });
+  await player.open({}, { replay: SCORE });
   const dialog = page.locator('#replay-link');
   await expect(dialog.getByRole('alert')).toContainText('does not exist');
   await dialog.getByRole('button', { name: 'Close' }).click();

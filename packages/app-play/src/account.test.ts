@@ -1,9 +1,9 @@
-import { authPanelTemplate } from '@be-music/service-web-theme/client';
 import { collectResultSync } from '@lit-labs/ssr/lib/render-result.js';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import {
   accountPlayerName,
-  accountProviderFromAction,
+  signInToScoreboard,
+  startAccountActionLabels,
   accountSignInPath,
   describeAccountChip,
   describeScoreboardAccount,
@@ -124,7 +124,7 @@ describe('describeStartAccount', () => {
       state: 'signed-out',
       label: 'Not signed in',
       href: undefined,
-      actions: ['sign-in', 'sign-up'],
+      actions: ['sign-in'],
       hint: 'Sign up or sign in with a passkey, Google or Discord before submitting plays. You can also play as a guest.',
     });
   });
@@ -163,25 +163,24 @@ describe('account sign-in', () => {
     expect(accountSignInPath('/', 'google', true)).toBe(
       '/api/auth/sign-in?returnTo=%2F&method=google&choose_account=1',
     );
-    expect(accountProviderFromAction('sign-in-google')).toBe('google');
-    expect(accountProviderFromAction('sign-up-discord')).toBe('discord');
-    expect(accountProviderFromAction('sign-in')).toBeUndefined();
   });
-
-  test('the sign-in dialog offers Google and Discord as actions', () => {
-    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-in"');
-    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-up"');
-    const panels = collectResultSync(
-      render([
-        authPanelTemplate({ id: 'scoreboard-sign-in', locale: 'en', mode: 'sign-in' }),
-        authPanelTemplate({ id: 'scoreboard-sign-up', locale: 'en', mode: 'sign-up' }),
-      ]),
-    );
-    expect(panels).toContain('data-auth-action="sign-in-google"');
-    expect(panels).toContain('data-auth-action="sign-up-discord"');
-    expect(panels).toContain('Sign in with a passkey');
-    expect(PLAYER_APP_HTML + panels).not.toContain('Coming soon');
-    expect(PLAYER_APP_HTML + panels).not.toContain('coming soon');
+  test('opens Accounts without preselecting a provider and keeps the Play link', () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { pathname: '/', search: '?lang=ja&chart=1', assign });
+    try {
+      signInToScoreboard(false);
+      expect(assign).toHaveBeenLastCalledWith('/api/auth/sign-in?returnTo=%2F%3Flang%3Dja%26chart%3D1');
+      signInToScoreboard(true);
+      expect(assign).toHaveBeenLastCalledWith(
+        '/api/auth/sign-in?returnTo=%2F%3Flang%3Dja%26chart%3D1&choose_account=1',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(PLAYER_APP_HTML).not.toContain('id="scoreboard-sign-in"');
+    expect(PLAYER_APP_HTML).not.toContain('id="scoreboard-sign-up"');
+    expect(startAccountActionLabels('signed-out')['sign-in']).toBe('Sign up or sign in');
+    expect(startAccountActionLabels('anonymous')['sign-in']).toBe('Sign in');
   });
 });
 
@@ -261,7 +260,7 @@ describe('start account placeholder', () => {
 
   test('stands in for the actions and hint of the state it was', () => {
     expect(startAccountPlaceholder('signed-out')).toEqual({
-      actions: ['sign-in', 'sign-up'],
+      actions: ['sign-in'],
       hint: describeStartAccount(undefined).hint,
     });
     const guest = startAccountPlaceholder('anonymous');
@@ -272,11 +271,11 @@ describe('start account placeholder', () => {
 });
 
 describe('describeScoreboardAccountForm', () => {
-  test('is a sign-in form while signed out: a passkey first, then Google and Discord, and signing up', () => {
+  test('offers the shared Accounts page while signed out', () => {
     expect(describeScoreboardAccountForm(undefined)).toMatchObject({
       state: 'signed-out',
       title: 'Sign in',
-      actions: ['sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-up'],
+      actions: ['sign-in'],
     });
   });
 
@@ -286,7 +285,7 @@ describe('describeScoreboardAccountForm', () => {
     ).toMatchObject({
       state: 'anonymous',
       title: undefined,
-      actions: ['keep', 'sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-out'],
+      actions: ['keep', 'sign-in', 'sign-out'],
     });
   });
 

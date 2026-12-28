@@ -303,11 +303,66 @@ function entryTab(id: 'register' | 'login', label: string, selected: boolean) {
     aria-controls=${id + '-panel'}
     aria-selected=${String(selected)}
     tabindex=${selected ? '0' : '-1'}
-    class="text-muted-foreground aria-selected:bg-background aria-selected:text-foreground min-h-10 cursor-pointer rounded-md text-sm font-medium aria-selected:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+    class=${`${id === 'login' ? 'peer col-start-2' : 'col-start-1'} relative z-10 row-start-1 min-h-10 cursor-pointer rounded-md text-sm font-medium text-muted-foreground aria-selected:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:aria-selected:bg-background motion-reduce:aria-selected:shadow-sm`}
   >
     ${label}
   </button>`;
 }
+
+function entryTabs(t: (typeof TEXT)[Locale], registering: boolean) {
+  return html`<div
+    class="group bg-muted grid grid-cols-2 rounded-lg p-1"
+    role="tablist"
+    aria-labelledby="accounts-title"
+    data-entry-tabs
+  >
+    ${entryTab('register', t.signUp, registering)} ${entryTab('login', t.signIn, !registering)}
+    <span
+      aria-hidden="true"
+      class="pointer-events-none col-start-1 row-start-1 rounded-md bg-background shadow-sm peer-aria-selected:translate-x-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-in-out group-has-[:focus-visible]:transition-none motion-reduce:hidden"
+    ></span>
+  </div>`;
+}
+
+const onboardingMain = 'mx-auto grid w-full max-w-5xl content-center px-4 py-6 md:min-h-[calc(100svh-11rem)] md:py-12';
+const onboardingCard =
+  'bg-card text-card-foreground mx-auto grid w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg shadow-slate-900/5 md:min-h-[32rem] md:max-w-none md:grid-cols-[45%_55%]';
+const onboardingHeader = 'bg-muted grid min-w-0 content-center gap-4 p-5 md:gap-6 md:px-8 md:py-12 md:text-center';
+const onboardingBody = 'grid min-w-0 content-center p-5 sm:p-8 lg:p-12';
+
+/** The record at sign-in and the player's avatar during setup share the same seven lanes. */
+const playLanes = html`<svg
+  class="absolute hidden h-full w-full text-foreground md:block"
+  viewBox="0 0 336 240"
+  fill="currentColor"
+>
+  <g class="opacity-[0.07]" stroke="currentColor" fill="none">
+    <path d="M0 48h336M0 120h336M0 192h336" stroke-dasharray="4 4"></path>
+    <path d="M24 12v216M72 12v216M120 12v216M168 12v216M216 12v216M264 12v216M312 12v216"></path>
+  </g>
+  <path
+    class="opacity-30"
+    d="M4 75h40v6H4zM4 183h40v6H4zM100 39h40v6h-40zM196 201h40v6h-40zM292 93h40v6h-40zM292 165h40v6h-40z"
+  ></path>
+  <path
+    class="text-blue-600/70 dark:text-blue-400"
+    d="M52 129h40v6H52zM52 201h40v6H52zM148 21h40v6h-40zM244 57h40v6h-40zM244 147h40v6h-40z"
+  ></path>
+</svg>`;
+
+const entryRecord = html`<div class="relative hidden h-52 place-items-center md:grid lg:h-60" aria-hidden="true">
+  ${playLanes}
+  <svg class="relative size-28 lg:size-40" viewBox="0 0 160 160" fill="none">
+    <circle cx="80" cy="80" r="78" fill="#16171c" stroke="#363840" stroke-width="2" />
+    <g stroke="#34363e">
+      ${[38, 43, 48, 53, 58, 63, 68, 73].map((radius) => html`<circle cx="80" cy="80" r=${radius}></circle>`)}
+    </g>
+    <path fill="#fff" opacity=".12" d="M80 80 21 33A76 76 0 0 1 47 12ZM80 80l59 47a76 76 0 0 1-26 21Z" />
+    <circle cx="80" cy="80" r="31" fill="#4078ee" />
+    <circle cx="80" cy="80" r="25" stroke="#fff" opacity=".35" />
+    <circle cx="80" cy="80" r="5" fill="currentColor" class="text-muted" />
+  </svg>
+</div>`;
 
 export function renderAccountPage(input: {
   signedIn: boolean;
@@ -374,7 +429,9 @@ export function renderAccountPage(input: {
     >
       <div class="grid gap-2">
         ${register ? button('passkey-start', t.passkeyStart, true) : button('passkey', t.passkey, true)}
-        <div class=${input.google && input.discord ? 'grid gap-2 sm:grid-cols-2' : 'contents'}>
+        <div
+          class=${input.google && input.discord ? 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-2' : 'contents'}
+        >
           ${input.google ? button('google', label('Google')) : nothing}
           ${input.discord ? button('discord', label('Discord')) : nothing}
         </div>
@@ -389,21 +446,20 @@ export function renderAccountPage(input: {
         avatarURL: input.profile?.avatarURL,
       }
     : undefined;
-  const serviceEntries = Object.entries(input.apps ?? {}).filter(([serviceName]) => serviceName !== 'donate');
-  const serviceLabel = account && !input.login ? t.openServices : t.services;
-  const services =
-    serviceEntries.length === 0
-      ? nothing
-      : html` <section class="grid gap-3 border-t pt-4">
-          <h2 class="text-sm font-medium">${serviceLabel}</h2>
-          <nav class="flex flex-wrap gap-3 text-sm" aria-label=${serviceLabel}>
-            ${serviceEntries.map(([serviceName, origin]) => html`<a class=${LINK_CLASS} data-link href=${serviceName === 'dashboard' ? origin : new URL('/api/auth/sign-in', origin).href}>${serviceName.charAt(0).toUpperCase() + serviceName.slice(1)}</a>`)}
-          </nav>
-        </section>`;
   const status = html`<be-music-status class="text-destructive text-sm" id="status" role="status" aria-live="polite"
     >${input.notice ?? ''}</be-music-status
   >`;
   if (account && !input.login) {
+    const serviceEntries = Object.entries(input.apps ?? {}).filter(([serviceName]) => serviceName !== 'donate');
+    const services =
+      serviceEntries.length === 0
+        ? nothing
+        : html` <section class="grid gap-3 border-t pt-4">
+            <h2 class="text-sm font-medium">${t.openServices}</h2>
+            <nav class="flex flex-wrap gap-3 text-sm" aria-label=${t.openServices}>
+              ${serviceEntries.map(([serviceName, origin]) => html`<a class=${LINK_CLASS} data-link href=${serviceName === 'dashboard' ? origin : new URL('/api/auth/sign-in', origin).href}>${serviceName.charAt(0).toUpperCase() + serviceName.slice(1)}</a>`)}
+            </nav>
+          </section>`;
     const profile = input.profile;
     const profileSettings = profileControls(t, profile, input.anonymous ? undefined : input.apps?.scoreboard);
     const methods = html`<section class="card" data-size="sm" aria-labelledby="methods-title">
@@ -465,43 +521,39 @@ export function renderAccountPage(input: {
     requestPath: registering ? '/sign-up' : input.login ? '/sign-in' : '/account',
     // The account page belongs to the Dashboard, so its header keeps the Dashboard's title.
     headerTitle: input.login ? undefined : 'Be-Music Dashboard',
-    main: html`<main class="mx-auto w-full max-w-lg px-4 pt-12 pb-12" id="main">
-      <section class="card" data-size="sm" aria-labelledby="accounts-title">
-        <header>
-          <h1 class="text-2xl font-semibold tracking-tight" id="accounts-title">
-            ${!input.signedIn ? t.entry : input.login ? t.signIn : t.yourAccount}
-          </h1>
-          <p class="text-muted-foreground text-sm">
-            ${input.signedIn ? t.signedIn(input.name || t.guest, input.anonymous) : t.lead}
-          </p>
+    main: html`<main class=${onboardingMain} id="main">
+      <section class=${onboardingCard} aria-labelledby="accounts-title">
+        <header class=${onboardingHeader}>
+          <div>
+            <h1 class="text-xl font-semibold tracking-tight lg:text-2xl" id="accounts-title">
+              ${!input.signedIn ? t.entry : input.login ? t.signIn : t.yourAccount}
+            </h1>
+            <p class="mt-1 text-sm text-muted-foreground wrap-anywhere">
+              ${input.signedIn ? t.signedIn(input.name || t.guest, input.anonymous) : t.lead}
+            </p>
+          </div>
+          ${entryRecord}
         </header>
-        ${
-          input.signedIn
-            ? html`<section class="grid gap-3">
-                ${input.login ? button('continue', t.continue, true) : nothing}
-                ${input.login ? button('passkey', t.passkey) : nothing}
-                ${providerControl('discord', 'Discord', input.discord, input.linkedDiscord === true)}
-                ${providerControl('google', 'Google', input.google, input.linkedGoogle === true)}
-                ${button('add-passkey', t.addPasskey, !input.login)}${button('sign-out', t.signOut)}
-              </section>`
-            : html`<div class="grid gap-5 px-4">
-                <div
-                  class="bg-muted grid grid-cols-2 rounded-lg p-1"
-                  role="tablist"
-                  aria-labelledby="accounts-title"
-                  data-entry-tabs
-                >
-                  ${entryTab('register', t.signUp, registering)} ${entryTab('login', t.signIn, !registering)}
-                </div>
-                ${entryMethods(true)} ${entryMethods(false)}
-                <section class="grid gap-2 border-t pt-4">
-                  ${button('guest', t.guestStart)}
-                  <p class="text-muted-foreground text-sm">${t.guestHint}</p>
-                </section>
-              </div>`
-        }
-        <section class="min-h-6">${status}</section>
-        ${services}
+        <div class=${onboardingBody}>
+          ${
+            input.signedIn
+              ? html`<section class="grid gap-3">
+                  ${input.login ? button('continue', t.continue, true) : nothing}
+                  ${input.login ? button('passkey', t.passkey) : nothing}
+                  ${providerControl('discord', 'Discord', input.discord, input.linkedDiscord === true)}
+                  ${providerControl('google', 'Google', input.google, input.linkedGoogle === true)}
+                  ${button('add-passkey', t.addPasskey, !input.login)}${button('sign-out', t.signOut)}
+                </section>`
+              : html`<div class="grid gap-5">
+                  ${entryTabs(t, registering)} ${entryMethods(true)} ${entryMethods(false)}
+                  <section class="grid gap-2 border-t pt-4">
+                    ${button('guest', t.guestStart)}
+                    <p class="text-muted-foreground text-sm">${t.guestHint}</p>
+                  </section>
+                </div>`
+          }
+          ${status}
+        </div>
       </section>
       ${input.signedIn ? html`<p class="text-muted-foreground mt-6 text-xs">${t.footnote}</p>` : nothing}
     </main>`,
@@ -590,20 +642,7 @@ function accountsDocument(
 function welcomeIdentity(profile: { handle: string; displayName: string; avatarURL: string }) {
   return html`<div class="flex min-w-0 items-center gap-3 md:flex-col md:gap-4">
     <div class="relative grid size-16 shrink-0 place-items-center md:h-52 md:w-full lg:h-60" aria-hidden="true">
-      <svg class="absolute hidden h-full w-full text-foreground md:block" viewBox="0 0 336 240" fill="currentColor">
-        <g class="opacity-[0.07]" stroke="currentColor" fill="none">
-          <path d="M0 48h336M0 120h336M0 192h336" stroke-dasharray="4 4"></path>
-          <path d="M24 12v216M72 12v216M120 12v216M168 12v216M216 12v216M264 12v216M312 12v216"></path>
-        </g>
-        <path
-          class="opacity-30"
-          d="M4 75h40v6H4zM4 183h40v6H4zM100 39h40v6h-40zM196 201h40v6h-40zM292 93h40v6h-40zM292 165h40v6h-40z"
-        ></path>
-        <path
-          class="text-blue-600/70 dark:text-blue-400"
-          d="M52 129h40v6H52zM52 201h40v6H52zM148 21h40v6h-40zM244 57h40v6h-40zM244 147h40v6h-40z"
-        ></path>
-      </svg>
+      ${playLanes}
       <div class="bg-muted relative size-16 rounded-full ring-8 ring-muted md:size-28 lg:size-32">
         ${avatarTemplate({ src: profile.avatarURL, size: 128, className: 'size-full! [&>img]:size-full!', alt: '' })}
       </div>
@@ -855,24 +894,16 @@ export function renderWelcomePage(input: {
     },
     accountHref: '/account',
     requestPath: '/welcome',
-    main: html`<main
-      class="mx-auto grid w-full max-w-5xl content-center px-4 py-6 md:min-h-[calc(100svh-11rem)] md:py-12"
-      id="main"
-      data-welcome
-      data-welcome-next=${input.next}
-    >
-      <section
-        class="bg-card text-card-foreground mx-auto grid w-full max-w-lg overflow-hidden rounded-2xl border shadow-lg shadow-slate-900/5 md:min-h-[32rem] md:max-w-none md:grid-cols-[45%_55%]"
-        aria-labelledby="welcome-title"
-      >
-        <header class="bg-muted grid min-w-0 content-center gap-4 p-5 md:gap-6 md:px-8 md:py-12 md:text-center">
+    main: html`<main class=${onboardingMain} id="main" data-welcome data-welcome-next=${input.next}>
+      <section class=${onboardingCard} aria-labelledby="welcome-title">
+        <header class=${onboardingHeader}>
           <div>
             <h1 class="text-xl font-semibold tracking-tight lg:text-2xl" id="welcome-title">${w.title}</h1>
             <p class="mt-1 text-sm text-muted-foreground">${w.lead}</p>
           </div>
           ${input.profile ? welcomeIdentity(input.profile) : nothing}
         </header>
-        <div class="grid min-w-0 content-center p-5 sm:p-8 lg:p-12">
+        <div class=${onboardingBody}>
           ${profileStep} ${finishStep}
           <be-music-status class="text-destructive text-sm" id="status" role="status" aria-live="polite"
             >${input.notice ?? ''}</be-music-status

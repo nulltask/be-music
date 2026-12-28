@@ -109,26 +109,12 @@ export function silentSignInPath(returnTo: string): string {
   return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo })}`;
 }
 
-/** The provider a sign-in or sign-up button names, if it is Google or Discord. */
-export function accountProviderFromAction(action: string | undefined): AccountProvider | undefined {
-  if (action === 'sign-in-google' || action === 'sign-up-google') return 'google';
-  if (action === 'sign-in-discord' || action === 'sign-up-discord') return 'discord';
-  return undefined;
-}
-
 /**
- * Open Accounts to sign in, or to start an account, with any method it offers; the OIDC callback returns to this
- * player. Accounts asks a new account for its handle and name. `guest` is whether a guest is signed in here.
+ * Keep the live path and query so Accounts can return a newly onboarded player to the same Play page.
+ * A guest signing in to a different account must see the account chooser.
  */
-export async function signInToScoreboard(guest: boolean): Promise<AccountActionResult> {
+export function signInToScoreboard(guest: boolean): void {
   location.assign(accountSignInPath(`${location.pathname}${location.search}`, undefined, guest));
-  return { ok: true };
-}
-
-/** Open Accounts and start Google or Discord. The session and return path match a passkey sign-in. */
-export async function signInWithAccountProvider(method: AccountProvider, guest: boolean): Promise<AccountActionResult> {
-  location.assign(accountSignInPath(`${location.pathname}${location.search}`, method, guest));
-  return { ok: true };
 }
 
 export async function signOutOfScoreboard(): Promise<AccountActionResult> {
@@ -185,7 +171,7 @@ export function describeAccountChip(account: ScoreboardAccount | undefined): Acc
 }
 
 /** An action the start card offers for the account. */
-export type StartAccountAction = 'sign-in' | 'sign-up' | 'keep' | 'sign-out';
+export type StartAccountAction = 'sign-in' | 'keep' | 'sign-out';
 
 /** What the start card's Scoreboard row shows: who the plays go to, and what the player can do about it. */
 export interface StartAccountView {
@@ -202,25 +188,18 @@ export interface StartAccountView {
 }
 
 /** The button text of each start card action, in the player's language. */
-export function startAccountActionLabels(): Readonly<Record<StartAccountAction, string>> {
+export function startAccountActionLabels(state: AccountChip['state']): Readonly<Record<StartAccountAction, string>> {
   const copy = playerText().account;
   const shell = playerText().shell;
   return {
-    'sign-in': shell.signIn,
-    'sign-up': copy.signUp,
+    'sign-in': state === 'signed-out' ? copy.entry : shell.signIn,
     keep: copy.keep,
     'sign-out': copy.signOut,
   };
 }
 
 /** What the Options dialog's Scoreboard account form offers. */
-export type ScoreboardAccountFormAction =
-  | 'keep'
-  | 'sign-in-passkey'
-  | 'sign-in-google'
-  | 'sign-in-discord'
-  | 'sign-up'
-  | 'sign-out';
+export type ScoreboardAccountFormAction = StartAccountAction;
 
 /** The Options dialog's Scoreboard account form, as a sign-in form reads. */
 export interface ScoreboardAccountFormView {
@@ -232,11 +211,7 @@ export interface ScoreboardAccountFormView {
   readonly actions: readonly ScoreboardAccountFormAction[];
 }
 
-/**
- * The Scoreboard account form. Signed out: a sign-in form, a passkey first and Google and Discord after, with signing up
- * below. Guest: the account, keeping it first, then signing in to another, and signing out. Signed in: the account
- * and signing out.
- */
+/** The shared Accounts entry point, or the actions available to a guest or a registered player. */
 export function describeScoreboardAccountForm(account: ScoreboardAccount | undefined): ScoreboardAccountFormView {
   const copy = playerText().account;
   if (account === undefined)
@@ -244,14 +219,14 @@ export function describeScoreboardAccountForm(account: ScoreboardAccount | undef
       state: 'signed-out',
       title: copy.signIn,
       lead: copy.signInLead,
-      actions: ['sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-up'],
+      actions: ['sign-in'],
     };
   if (account.anonymous)
     return {
       state: 'anonymous',
       title: undefined,
       lead: copy.anonymousLead,
-      actions: ['keep', 'sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-out'],
+      actions: ['keep', 'sign-in', 'sign-out'],
     };
   return { state: 'signed-in', title: undefined, lead: copy.signedInLead, actions: ['sign-out'] };
 }
@@ -267,7 +242,7 @@ export function describeStartAccount(account: ScoreboardAccount | undefined): St
       state: 'signed-out',
       label: copy.notSignedIn,
       href: undefined,
-      actions: ['sign-in', 'sign-up'],
+      actions: ['sign-in'],
       hint: copy.startSignedOutHint,
     };
   }

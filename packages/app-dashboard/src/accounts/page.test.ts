@@ -42,6 +42,15 @@ describe('Accounts page', () => {
     expect(register).not.toContain('data-auth-action="guest"');
     expect(login).toContain(locale === 'ja' ? 'このブラウザでのみ' : 'only in this browser');
   });
+  test('keeps one decorative tab indicator after the controls and a static selection for reduced motion', () => {
+    const page = renderAccountPage(input);
+    const tabs = page.slice(page.indexOf('role="tablist"'), page.indexOf('role="tabpanel"'));
+    expect(tabs.match(/aria-hidden="true"/g)).toHaveLength(1);
+    expect(tabs.indexOf('aria-hidden="true"')).toBeGreaterThan(tabs.indexOf('id="login-tab"'));
+    expect(tabs).toContain('peer-aria-selected:translate-x-full');
+    expect(tabs).toContain('motion-reduce:hidden');
+    expect(tabs.match(/motion-reduce:aria-selected:bg-background/g)).toHaveLength(2);
+  });
   test.each(['ja', 'en'] as const)('keeps guest access outside the two entry panels in %s', (locale) => {
     for (const register of [true, false]) {
       const page = renderAccountPage({ ...input, register, locale });
@@ -61,6 +70,23 @@ describe('Accounts page', () => {
       );
     }
   });
+  test.each([false, true])(
+    'uses the welcome layout and keeps service links in the footer (register=%s)',
+    (register) => {
+      const page = renderAccountPage({
+        ...input,
+        register,
+        apps: { play: 'https://play.example', dashboard: '/dashboard' },
+      });
+      const main = page.slice(page.indexOf('<main'), page.indexOf('</main>'));
+      expect(main).toContain('md:grid-cols-[45%_55%]');
+      expect(main).toContain('id="accounts-title"');
+      expect(main).toContain('data-entry-tabs');
+      expect(main).not.toContain('<nav');
+      expect(main).not.toContain('https://play.example');
+      expect(page.slice(page.lastIndexOf('<footer'))).toContain('data-service="play" href="https://play.example/"');
+    },
+  );
   test('escapes names and offers account management and return links when signed in', () => {
     const page = renderAccountPage({
       ...input,

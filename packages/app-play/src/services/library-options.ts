@@ -11,7 +11,7 @@ import type {
 import type { BeatorajaThemeBundle, SkinFamilyId } from '@be-music/player-browser/skin';
 import type { BestRecord } from '@be-music/player-engine/records';
 import type { RulesetId } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryChart } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCategorySources } from '@be-music/player-scene-model';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { LoadingOverlayElements } from '../loading-overlay.ts';
 import type { PlayAppElements } from '../types.ts';
@@ -29,6 +29,7 @@ export interface LibraryServiceOptions {
   readonly bemuseReplayGain?: () => boolean;
   /** The course maker, whose saved courses are listed in their own folders. */
   readonly courseMaker: Pick<CourseMaker, 'courses'>;
+  readonly showDiscovery: (offer: LibraryCategorySources['explore']) => void;
   /** The select screen the router keeps, on the stage or off it; `undefined` before the first. */
   readonly selectView: () => SelectScene | undefined;
   /** The kind of screen on the stage; `undefined` between screens. */
