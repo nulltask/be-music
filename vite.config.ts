@@ -364,6 +364,12 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: browserTests,
+          // One Node process serves every module to the pages and reads every network event Chromium reports for them,
+          // over 100,000 in a run. More pages than it keeps up with leave it seconds behind the browser, and a click or a
+          // key waits in that queue: it times out, or goes to the iframe of the file before ("Frame was detached").
+          maxWorkers: 2,
+          // Vitest runs projects with different `maxWorkers` in groups of their own, this one after the Node projects.
+          sequence: { groupOrder: 1 },
           browser: {
             enabled: true,
             headless: true,
