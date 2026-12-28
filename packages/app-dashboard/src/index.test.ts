@@ -72,7 +72,9 @@ async function signInAsGuest(): Promise<Response> {
 describe('top page', () => {
   test('introduces Be-Music to signed-out visitors', async () => {
     const response = await worker.fetch(
-      new Request(env.AUTH_ORIGIN, { headers: { 'accept-language': 'ja,en;q=0.5' } }),
+      new Request(env.AUTH_ORIGIN, {
+        headers: { 'accept-language': 'ja,en;q=0.5', 'user-agent': 'Mozilla/5.0 (Windows NT 10.0)' },
+      }),
       env,
     );
     expect(response.status).toBe(200);
@@ -83,7 +85,8 @@ describe('top page', () => {
     );
     const html = await response.text();
     expect(html).toContain('<html lang="ja">');
-    expect(html).toContain('BMS を遊ぶ、競う、公開する');
+    expect(html).toContain('BMS を、ブラウザで。');
+    expect(html).toContain('data-browser-frame="windows"');
     expect(html).toContain('href="https://play.example/"');
     expect(html).not.toContain('<script');
   });
