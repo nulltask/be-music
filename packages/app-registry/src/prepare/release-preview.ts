@@ -50,14 +50,16 @@ export function previewSource(report: Pick<ScanReport, 'charts' | 'files'>): Pre
   const files = new Map(report.files.map((file) => [file.path, file]));
   const chart = picked === undefined ? undefined : files.get(picked.path);
   if (picked === undefined || chart === undefined) return undefined;
+  // A `#MIDIFILE` is not in a preview (`withResolvedSounds`), nor is the font only it plays.
+  const soundFontPath = picked.format === 'bmd' ? picked.soundFontPath : undefined;
   const sounds = [...new Set(picked.assetRefs)]
     .flatMap((path) => files.get(path) ?? [])
-    .filter((file) => file.role === 'audio' || file.path === picked.soundFontPath)
+    .filter((file) => file.role === 'audio' || file.path === soundFontPath)
     .sort((a, b) => byCode(a.path, b.path));
   if (sounds.length === 0) return undefined;
   const bytes = [chart, ...sounds].reduce((total, file) => total + file.size, 0);
   const compressed = sounds
-    .filter((file) => file.path !== picked.soundFontPath && inputExtensionOf(file.path) !== 'wav')
+    .filter((file) => file.path !== soundFontPath && inputExtensionOf(file.path) !== 'wav')
     .reduce((total, file) => total + file.size, 0);
   if (bytes > MAX_PREVIEW_INPUT_BYTES) return undefined;
   if (compressed * DECODED_BYTES_PER_COMPRESSED_BYTE > MAX_DECODED_COMPRESSED_BYTES) return undefined;
