@@ -22,7 +22,7 @@ import {
 } from './simulate-lane.ts';
 import {
   classifyJudge,
-  findEmptyPoorLane,
+  findEmptyPoorTarget,
   JUDGE_BAD,
   JUDGE_EMPTY_POOR,
   JUDGE_GOOD,
@@ -33,6 +33,7 @@ import {
   routeAnyKeyPress,
   selectCandidate,
   waitsForBranch,
+  type EmptyPoorTarget,
   type PressReach,
   type SelectionCandidate,
 } from './simulate-select.ts';
@@ -47,6 +48,7 @@ import {
 } from './simulate-zone.ts';
 import { resolveAutoScratchSides } from '../core/auto-scratch.ts';
 import { resolveReplayJudgedAtUs } from './judged-time.ts';
+import { JUDGMENT_KINDS, type ReplayJudgmentObserver } from './judgment-event.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
 import { longNoteJudgmentUnits } from '../ruleset/long-note.ts';
 import { resolveDXRankLabel, resolveLR2MoneyScore } from '../ruleset/score.ts';
@@ -122,37 +124,6 @@ export interface SimulateReplayOptions extends ResolveRulesetOptions {
    */
   onFailure?: (atUs: number) => void;
 }
-
-/** A judgment's kind in a {@link ReplayJudgmentEvent}: a scored window, a missed POOR, or an empty POOR. */
-export type ReplayJudgmentKind = 'pgreat' | 'great' | 'good' | 'bad' | 'poor' | 'empty-poor';
-
-/** One judgment a replay simulation scored, with the running totals just after it. */
-export interface ReplayJudgmentEvent {
-  /**
-   * Chart µs the judgment happened at: the press or release that made it, the `#CONDITIONAL` block that input waited for,
-   * or the deadline that settled it.
-   */
-  readonly atUs: number;
-  readonly judgment: ReplayJudgmentKind;
-  /** The lane judged; absent for an empty POOR no lane is known for. */
-  readonly channel?: string;
-  /** The judged note's head time (µs); absent for an empty POOR, which takes no note. */
-  readonly noteTimeUs?: number;
-  /** Whether the note is done with this judgment (a tap, a long note's last judgment); false for a charge head. */
-  readonly settlesNote: boolean;
-  /** Note time minus input time (µs) for a timed judgment: positive is early (FAST). */
-  readonly deltaUs?: number;
-  readonly combo: number;
-  readonly maxCombo: number;
-  readonly exScore: number;
-  /** The gauge after the judgment, in percent of its maximum. */
-  readonly gauge: number;
-}
-
-/** Hears a replay simulation's judgments ({@link SimulateReplayOptions.onJudgment}). */
-export type ReplayJudgmentObserver = (event: ReplayJudgmentEvent) => void;
-
-const JUDGMENT_KINDS: readonly ReplayJudgmentKind[] = ['pgreat', 'great', 'good', 'bad', 'poor', 'empty-poor'];
 
 /** The rulesets `simulateReplay` scores under, in display order. */
 export const REPLAY_SIMULATOR_RULESETS: readonly ['lr2', 'beatoraja', 'dx', 'plugout'] = [
@@ -307,10 +278,10 @@ interface SimPress extends PressReach {
   /** It can set off mines: the engine's mine press leg is dead past the reversal (`processLandminePassage`). */
   readonly minesLive: boolean;
   /**
-   * It waited for a `#CONDITIONAL` block. It then charges an empty POOR on `emptyPoorLane`, by the notes the player saw,
-   * and `zone` is the judged FREE ZONE it fell in, which may have ended since.
+   * It waited for a `#CONDITIONAL` block. It then charges an empty POOR on `emptyPoor`, by the notes the player saw, and
+   * `zone` is the judged FREE ZONE it fell in, which may have ended since.
    */
-  readonly waited?: { readonly emptyPoorLane: SimLane | undefined; readonly zone?: SimZone<SimNote> | undefined };
+  readonly waited?: { readonly emptyPoor: EmptyPoorTarget | undefined; readonly zone?: SimZone<SimNote> | undefined };
 }
 
 class ReplaySimulation {
@@ -323,6 +294,7 @@ class ReplaySimulation {
   private combo = 0;
   private maxCombo = 0;
   private minePoor = 0;
+  private judgedNotes = 0;
   /** The course-wide combo and max combo, for a course stage (carried in from the previous stage). */
   private readonly course: { combo: number; maxCombo: number } | undefined;
   /** Judging stops the moment the survival gauge empties (`play.endOnFailure`). */
@@ -439,6 +411,7 @@ class ReplaySimulation {
       },
     };
     if (this.minePoor > 0) result.minePoor = this.minePoor;
+    if (this.config.oneMissPerNote === true) result.judgedNotes = this.judgedNotes;
     const fullCombo = this.fullComboVerdict();
     if (fullCombo !== undefined) result.fullCombo = fullCombo;
     if (this.replay.chart.conditionalBlocks !== undefined) result.playedNoteCount = this.countPlayedNotes();
@@ -467,7 +440,9 @@ class ReplaySimulation {
 
   /** Whether the play is a full combo, where the counts cannot tell ({@link ReplayRulesetResult.fullCombo}). */
   private fullComboVerdict(): boolean | undefined {
-    const comboBroke = this.config.comboBreaksOnEmptyPoor && this.counts[JUDGE_EMPTY_POOR]! > 0;
+    const { comboBreaksOnEmptyPoor, oneMissPerNote } = this.config;
+    const keptBads = oneMissPerNote === true ? this.counts[JUDGE_BAD]! : 0;
+    const comboBroke = comboBreaksOnEmptyPoor && this.counts[JUDGE_EMPTY_POOR]! + keptBads > 0;
     const { conditionalBlocks, notes } = this.replay.chart;
     if (conditionalBlocks === undefined) {
       return comboBroke ? this.config.noteCount > 0 && this.combo === this.config.noteCount : undefined;
@@ -478,7 +453,7 @@ class ReplaySimulation {
     const hits = this.counts[JUDGE_PGREAT]! + this.counts[JUDGE_GREAT]! + this.counts[JUDGE_GOOD]!;
     return (
       hits > 0 &&
-      this.counts[JUDGE_BAD] === 0 &&
+      this.counts[JUDGE_BAD] === keptBads &&
       this.counts[JUDGE_MISS_POOR] === this.minePoor &&
       (!comboBroke || this.combo === hits) &&
       !this.hasOutstandingNotes() &&
@@ -728,7 +703,9 @@ class ReplaySimulation {
           this.applyJudge(zoneJudge, 0);
           continue;
         }
-        this.applyJudge(JUDGE_MISS_POOR, undefined);
+        // A note that drew its one miss before goes by without another.
+        if (note.missCharged !== true) this.applyJudge(JUDGE_MISS_POOR, undefined);
+        else if (!this.closed()) this.judgedNotes += 1;
         if (longNoteOwesTailMiss(this.config, note.isLong ? note.longStyle : undefined)) {
           // beatoraja: a missed CN/HCN head also POORs the tail. That-Which-Must-Not-Be-Named (headBadSkipsTail) skips it.
           this.applyJudge(JUDGE_MISS_POOR, undefined);
@@ -940,8 +917,10 @@ class ReplaySimulation {
   /** Leaves a press waiting for the next block, to go on with `resume` then. What it saw is read as it happens. */
   private waitForBranch(press: SimPress, resume: (press: SimPress) => void): void {
     const waited = {
-      emptyPoorLane:
-        press.waited === undefined ? findEmptyPoorLane(press.lanes, press, press.input) : press.waited.emptyPoorLane,
+      emptyPoor:
+        press.waited === undefined
+          ? findEmptyPoorTarget(this.config, press.lanes, press, press.input)
+          : press.waited.emptyPoor,
       zone: this.findPressedZone(press, press.lanes),
     };
     this.waitForBlock(press.lanes, (view) => resume({ ...press, ...view, waited, waits: false }));
@@ -1026,18 +1005,29 @@ class ReplaySimulation {
       // Empty POOR — the note is never consumed.
       const near =
         waited !== undefined
-          ? waited.emptyPoorLane
+          ? waited.emptyPoor
           : input.undecided === undefined
-            ? selected?.lane
-            : findEmptyPoorLane(lanes, press, input);
-      if (near === undefined || !lanes.includes(near)) return;
-      this.judgingAt(timeUs, near, undefined);
+            ? selected
+            : findEmptyPoorTarget(this.config, lanes, press, input);
+      if (near === undefined || !lanes.includes(near.lane)) return;
+      if (this.config.oneMissPerNote === true && near.note !== undefined) {
+        // An earlier press may have taken the note or drawn its miss while this one waited.
+        if (near.note.judged || near.note.holding || near.note.missCharged === true) return;
+        near.note.missCharged = true;
+      }
+      this.judgingAt(timeUs, near.lane, undefined);
       this.applyJudge(JUDGE_EMPTY_POOR, undefined);
       return;
     }
 
     const { note, lane, dmUs } = selected;
     this.judgingAt(timeUs, lane, note);
+    if (this.config.oneMissPerNote === true && selected.judge === JUDGE_BAD) {
+      // The BAD is charged to the note, which stays on the lane.
+      note.missCharged = true;
+      this.applyJudge(JUDGE_BAD, dmUs, true);
+      return;
+    }
     if (note.isLong) {
       this.startLongNote(lane, note, selected.judge, dmUs, source);
       this.startHCNPassing(lane, note, timeUs);
@@ -1238,7 +1228,7 @@ class ReplaySimulation {
     // The replay says whether the press waited under its own ruleset.
     if (undecided && (waited !== undefined || !this.isNativeRuleset() || press.waits === true)) {
       if (waited === undefined) routes.release(keys, []);
-      const seen = waited ?? { emptyPoorLane: findEmptyPoorLane(own, press, input) };
+      const seen = waited ?? { emptyPoor: findEmptyPoorTarget(this.config, own, press, input) };
       this.waitForBlock(
         own,
         (view) => this.pressAnyKey(routes, { ...press, ...view, waited: seen, waits: false }),
@@ -1391,9 +1381,11 @@ class ReplaySimulation {
     this.judgeNote = note;
   }
 
-  private applyJudge(judgeIndex: GaugeJudgeIndex, dmUs: number | undefined): void {
+  /** `keepsNote`: a BAD that leaves its note to be judged again (`RulesetConfig.oneMissPerNote`). */
+  private applyJudge(judgeIndex: GaugeJudgeIndex, dmUs: number | undefined, keepsNote = false): void {
     if (this.closed()) return;
     this.counts[judgeIndex]! += 1;
+    if (judgeIndex !== JUDGE_EMPTY_POOR && !keepsNote) this.judgedNotes += 1;
     if (judgeIndex === JUDGE_PGREAT) {
       this.exScore += 2;
     } else if (judgeIndex === JUDGE_GREAT) {
@@ -1463,6 +1455,7 @@ class ReplaySimulation {
       maxCombo: this.maxCombo,
       exScore: this.exScore,
       gauge: gaugePercent(this.gauge),
+      ...(this.config.oneMissPerNote === true ? { judgedNotes: this.judgedNotes } : {}),
     });
   }
 }

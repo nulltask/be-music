@@ -38,6 +38,8 @@ export interface SimNote {
   freeRelease?: true;
   judged: boolean;
   holding: boolean;
+  /** The note drew its one miss and waits on the lane, or went by (`RulesetConfig.oneMissPerNote`). */
+  missCharged?: boolean;
   /** AUTO: a charge note's head was cleared; its tail clears at the tail. */
   autoHeadDone?: boolean;
   /**

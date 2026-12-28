@@ -274,7 +274,8 @@
               "type": "NORMAL",
               "final": 1.666667,
               "cleared": false
-            }
+            },
+            "judgedNotes": 26
           },
           "dx": {
             "ruleset": "dx/0",
@@ -358,6 +359,7 @@
               "bad": 0,
               "poor": 26,
               "emptyPoor": 0,
+              "judgedNotes": 26,
               "exScore": 0,
               "score": 0,
               "combo": 0,
@@ -473,7 +475,8 @@
               "type": "NORMAL",
               "final": 100,
               "cleared": true
-            }
+            },
+            "judgedNotes": 26
           },
           "dx": {
             "ruleset": "dx/0",
@@ -557,6 +560,7 @@
               "bad": 0,
               "poor": 0,
               "emptyPoor": 0,
+              "judgedNotes": 26,
               "exScore": 52,
               "score": 52,
               "combo": 26,
@@ -666,13 +670,15 @@
             "slow": 5,
             "exScore": 27,
             "noteCount": 26,
-            "maxCombo": 6,
+            "maxCombo": 7,
             "djLevel": "C",
             "gauge": {
               "type": "NORMAL",
               "final": 100,
               "cleared": true
-            }
+            },
+            "judgedNotes": 26,
+            "fullCombo": false
           },
           "dx": {
             "ruleset": "dx/0",
@@ -756,10 +762,11 @@
               "bad": 3,
               "poor": 3,
               "emptyPoor": 0,
+              "judgedNotes": 26,
               "exScore": 27,
               "score": 27,
-              "combo": 2,
-              "maxCombo": 6,
+              "combo": 7,
+              "maxCombo": 7,
               "gauge": {
                 "current": 120,
                 "max": 120,
@@ -770,7 +777,8 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              }
+              },
+              "fullCombo": false
             },
             "dx": {
               "total": 26,

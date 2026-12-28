@@ -34,12 +34,19 @@ export function resolveRulesetResultLamp(
  * the play took (`playedNoteCount`).
  */
 export function resolveRulesetResultMissCount(
-  result: Pick<ReplayRulesetResult, 'judge' | 'noteCount' | 'minePoor' | 'fullCombo' | 'playedNoteCount'>,
+  result: Pick<
+    ReplayRulesetResult,
+    'judge' | 'noteCount' | 'minePoor' | 'judgedNotes' | 'fullCombo' | 'playedNoteCount'
+  >,
 ): number {
   return resolveMissCount(result.judge, resolveResultPlayedNoteCount(result) - countResultJudgedNotes(result));
 }
 
 /** The notes a result has judged (`countJudgedNotes`), from the counts as a replay names them. */
-export function countResultJudgedNotes({ judge, minePoor }: Pick<ReplayRulesetResult, 'judge' | 'minePoor'>): number {
-  return countJudgedNotes({ ...judge, perfect: judge.pgreat, minePoor });
+export function countResultJudgedNotes({
+  judge,
+  minePoor,
+  judgedNotes,
+}: Pick<ReplayRulesetResult, 'judge' | 'minePoor' | 'judgedNotes'>): number {
+  return countJudgedNotes({ ...judge, perfect: judge.pgreat, minePoor, judgedNotes });
 }

@@ -394,6 +394,8 @@ export type JudgeCoreEffect =
       channel?: string;
       signedDeltaMs?: number;
       longNote?: boolean;
+      /** A BAD that leaves its note on the lane, to be judged again (`RulesetConfig.oneMissPerNote`). */
+      keepsNote?: true;
       /**
        * A POOR that takes no note: an empty POOR (a press near a note that does not consume it), or the one that sums
        * up the notes a stopped play left. Absent for a POOR on a note.

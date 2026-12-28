@@ -913,6 +913,7 @@ function displayedScoreOf(ctx: PlayEngineContext, summary: Readonly<PlayerSummar
     shownPoor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
     emptyPoor: summary.emptyPoor,
     ...(summary.minePoor !== undefined ? { minePoor: summary.minePoor } : {}),
+    ...(summary.judgedNotes !== undefined ? { judgedNotes: summary.judgedNotes } : {}),
     exScore: summary.exScore,
     score: summary.score,
   };
@@ -1037,6 +1038,9 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
       // mirrors the legacy autoJudge behavior so the lane still blinks a positive-feedback explosion at LN
       // start in autoplay.
       triggerBomb(ctx, command.channel);
+      break;
+    case 'note-passed':
+      applyPlayEvent(ctx, playEventFromUICommand(command)!);
       break;
     case 'trigger-poor-bga': {
       // Commands carry chart seconds, but the shared miss-image window runs on the pause-aware play clock.

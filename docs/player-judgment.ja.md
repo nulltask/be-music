@@ -233,8 +233,16 @@ flowchart TD
   miss -->|いいえ| harmless(["ほかは何もしない"])
 ```
 
-- 発生条件は **同レーンのノートが「そのルールセットの miss 窓」の中にあること** です。LR2 の miss 窓は `{0, 1 s}`（lr2oraja の `JudgeProperty` LR2 ミス窓。rank / EXRANK に依存しない固定窓）なので、`lr2` ではノート通過後（遅い側）に空POOR は発生せず、1 秒以内に次のノートが無いレーンの空打鍵は keysound 再生のみで無害です。beatoraja の窓は早側 500 ms・遅側 150 ms です。
-- 同一ノートの手前であれば連打で **何度でも** 発生します（LR2 の `MissCondition.ALWAYS`。判定済みノートの手前でも発生）。
+- 発生条件は **同レーンのノートが「そのルールセットの miss 窓」の中にあること** です。LR2 の miss 窓は `{0, 1 s}`（lr2oraja の `JudgeProperty` LR2 ミス窓。rank / EXRANK に依存しない固定窓）なので、`lr2` ではノート通過後（遅い側）に空POOR は発生せず、1 秒以内に次のノートが無いレーンの空打鍵は keysound 再生のみで無害です。beatoraja の窓は早側 500 ms・遅側 150 ms（9 KEY は 175 ms）です。
+- 同一ノートの手前であれば連打で **何度でも** 発生します（LR2 の `MissCondition.ALWAYS`。判定済みノートの手前でも発生）。例外は `beatoraja` の 9 KEY です。
+
+`beatoraja` の 9 KEY では、1 つのノートにつくミスは **1 回まで** です（`oneMissPerNote`。beatoraja の `JudgeProperty.PMS` は `MissCondition.ONE` で、`judgeVanish` に BAD を含まない）。
+
+- BAD はほかのモードと同じくゲージを減らしてコンボを切りますが、ノートはレーンに残ります。ロングノートの保持も始まりません。空 POOR は、まだミスのついていない未判定のノートのうち最も近いものにつきます。
+- ミスのついたノートを取れるのは、GOOD 以内の押下だけです。それより離れた押下は、範囲内の次のノートに向かいます。
+- どの押下も取らなければ、ノートは POOR なしで通り過ぎます。CN と HCN の終点は、その場合も 1 回だけ見逃しになります。
+- 判定数から判定済みのノート数がわからなくなるため、`summary.judgedNotes` に数えます。BAD のあとに取ったノートには判定が 2 つ、空 POOR のあとに通り過ぎたノートには判定が 1 つもありません。
+- 続いているコンボが全ノートに届けば FULL COMBO です。最初のノートで早い BAD を出しても、FULL COMBO にできます。
 
 空POOR は LR2 における phantom press の扱いに合わせ、次の挙動とします。
 
@@ -301,7 +309,7 @@ EX-SCORE は 名前を言ってはいけないあのゲーム互換です。
 ### 空 POOR
 
 空 POOR は、判定できるノートがなく、ルールセットの miss 窓の中にだけノートがあるときの押下です。ノートを消費せずにゲージを減らし、POOR の表示を出します。
-そのため EX-SCORE には入らず、`summary.poor` ではなく `summary.emptyPoor` に数えます。LR2 の miss 窓は早い側だけ（`{0, 1 s}`）で、ノートの 1 秒前までの押下は空 POOR になり、ノートを過ぎた後の押下はなりません。beatoraja の miss 窓は早い側 500 ms、遅い側 150 ms です。
+そのため EX-SCORE には入らず、`summary.poor` ではなく `summary.emptyPoor` に数えます。LR2 の miss 窓は早い側だけ（`{0, 1 s}`）で、ノートの 1 秒前までの押下は空 POOR になり、ノートを過ぎた後の押下はなりません。beatoraja の miss 窓は早い側 500 ms、遅い側 150 ms（9 KEY は 175 ms）です。
 コンボが切れるかどうかはルールセットが決めます。beatoraja の 5 鍵と PMS では切れ、LR2、DX Mode、plugout では切れません。
 
 POOR カウンタに `poor` と `emptyPoor` の合計を表示するかは提示側の選択で、ルールセットが

@@ -273,6 +273,7 @@ export function createInitialPlayerSummary(
     bad: 0,
     poor: 0,
     emptyPoor: 0,
+    ...(ruleset.oneMissPerNote === true ? { judgedNotes: 0 } : {}),
     exScore: 0,
     score: 0,
     combo: 0,
@@ -304,6 +305,7 @@ export function createInitialPlayerSummary(
       gauge = new RulesetGauge(ruleset.gauge, ruleset.gaugeFallback, ruleset.gaugeBank);
       syncGaugeSummary();
       delete summary.minePoor;
+      if (summary.judgedNotes !== undefined) summary.judgedNotes = 0;
       for (const key of ['perfect', 'fast', 'slow', 'great', 'good', 'bad', 'poor', 'emptyPoor', 'exScore'] as const) {
         summary[key] = 0;
       }

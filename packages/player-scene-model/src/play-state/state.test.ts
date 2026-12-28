@@ -218,6 +218,55 @@ describe('judge timings', () => {
   });
 });
 
+describe('a note charged one miss at most (beatoraja’s 9 KEY)', () => {
+  const keptBAD = {
+    type: 'judge',
+    judge: { judge: 'BAD', combo: 0, channel: '11', deltaMs: -150, keepsNote: true },
+    seconds: 10,
+    atMs: 10_000,
+  } as const;
+
+  test('a BAD that leaves its note breaks the combo and is timed, but settles no note', () => {
+    const state = run(createPlayState({ totalSeconds: 100 }), judge('PERFECT', 1, 5, 0, '12'), frame(2, 30), keptBAD);
+    expect(state.combo).toBe(0);
+    expect([...state.judgeTimings].map(({ judge: kind }) => kind)).toEqual(['PERFECT', 'BAD']);
+    expect(state.earlyLate.BAD).toEqual({ early: 1, late: 0 });
+    expect(state.gaugeHistory.at(-1)).toEqual({ progress: 0.1, value: 30 });
+    expect([...state.judgments]).toEqual([{ judge: 'PERFECT', seconds: 5, deltaMs: 0, channel: '12' }]);
+  });
+
+  test('a note that then goes by is missed at the press that drew its miss, and moves nothing else', () => {
+    const before = run(createPlayState({ totalSeconds: 100 }), keptBAD);
+    const event = playEventFromUICommand({ kind: 'note-passed', channel: '11', seconds: 10, deltaMs: -150 })!;
+    const missed = { judge: 'POOR', seconds: 10, deltaMs: -150, channel: '11' };
+    const { judgments, ...rest } = reducePlayState(before, event);
+    expect([...judgments]).toEqual([missed]);
+    expect({ ...rest, judgments: before.judgments }).toEqual(before);
+  });
+
+  test('a seek carries the notes that went by', () => {
+    const sought = reducePlayState(createPlayState({ totalSeconds: 100 }), {
+      type: 'seek',
+      seconds: 45,
+      atMs: 45_000,
+      snapshot: {
+        summary: { exScore: 2 },
+        combo: 1,
+        maxCombo: 1,
+        judgments: [
+          { judge: 'BAD', combo: 0, channel: '11', deltaMs: -150, keepsNote: true, seconds: 10, exScore: 0 },
+          { judge: 'PERFECT', combo: 1, channel: '12', deltaMs: 0, seconds: 20, exScore: 2 },
+        ],
+        passedNotes: [{ channel: '11', seconds: 10, deltaMs: -150 }],
+      },
+    });
+    expect([...sought.judgments]).toEqual([
+      { judge: 'PERFECT', seconds: 20, deltaMs: 0, channel: '12' },
+      { judge: 'POOR', seconds: 10, deltaMs: -150, channel: '11' },
+    ]);
+  });
+});
+
 describe('reducePlayState', () => {
   test('returns the same state for a frame that changes nothing', () => {
     const state = run(createPlayState({ gauge: 20, totalSeconds: 100 }), frame(4, 30));

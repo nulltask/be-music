@@ -15,7 +15,13 @@ import type { JudgeCoreEffectSink } from './judge-core-types.ts';
 import { activateReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
-import type { PlayerUIFrameSummary, PlayerUISeekJudgment, PlayerUISeekSnapshot } from './ui-signal-bus.ts';
+import type {
+  PlayerUIFrameSummary,
+  PlayerUIPassedNote,
+  PlayerUISeekJudgment,
+  PlayerUISeekSnapshot,
+} from './ui-signal-bus.ts';
+import { describePassedNote, noteOwesTailMiss } from './judge-core-score.ts';
 
 /**
  * Seeking: a command to the running play, handled by the play loop between two ticks (ADR 0016). The play is never
@@ -57,6 +63,7 @@ export function createSeekRebuildSink(summary: Readonly<PlayerUIFrameSummary>): 
         ...(effect.channel !== undefined ? { channel: effect.channel } : {}),
         ...(effect.signedDeltaMs !== undefined ? { deltaMs: effect.signedDeltaMs } : {}),
         ...(effect.poor !== undefined ? { poor: effect.poor } : {}),
+        ...(effect.keepsNote !== undefined ? { keepsNote: effect.keepsNote } : {}),
         seconds,
         ...(summary.gauge !== undefined ? { gauge: summary.gauge.current } : {}),
         exScore: summary.exScore,
@@ -70,6 +77,7 @@ export function resetPlayNotes(chart: SessionPlaybackChart): void {
   for (const notes of [chart.notes, chart.renderNotes, chart.scorableNotes, chart.invisibleNotes]) {
     for (const note of notes) {
       note.judged = false;
+      delete note.missDeltaMs;
       note.visibleUntilBeat = undefined;
     }
   }
@@ -101,6 +109,7 @@ export function clampSeekSeconds(session: PlaySession, seconds: number): number 
 function createSeekSnapshot(
   player: Pick<PlaySession, 'score' | 'summary'>,
   judgments: PlayerUISeekJudgment[],
+  passedNotes: PlayerUIPassedNote[] = [],
 ): PlayerUISeekSnapshot {
   const { gauge, course, ...counts } = player.summary;
   const { combo, maxCombo } = player.score.scoreTracker;
@@ -113,7 +122,16 @@ function createSeekSnapshot(
     combo,
     maxCombo,
     judgments,
+    ...(passedNotes.length > 0 ? { passedNotes } : {}),
   };
+}
+
+/** The notes of a rebuilt play that went by after they had drawn their one miss (`RulesetConfig.oneMissPerNote`). */
+function listPassedNotes({ ruleset, playbackChart }: PlaySession): PlayerUIPassedNote[] {
+  if (ruleset.oneMissPerNote !== true) return [];
+  return playbackChart.scorableNotes
+    .filter((note) => note.judged && note.missDeltaMs !== undefined && !noteOwesTailMiss(ruleset, note))
+    .map(describePassedNote);
 }
 
 /**
@@ -192,7 +210,7 @@ export function applySeek(
       generation,
       seconds: target,
       snapshot: {
-        ...createSeekSnapshot(session, rebuilt.judgments),
+        ...createSeekSnapshot(session, rebuilt.judgments, listPassedNotes(session)),
         ...(secondPlayer !== undefined
           ? { secondPlayer: createSeekSnapshot(secondPlayer, rebuilt.judgments2P ?? []) }
           : {}),

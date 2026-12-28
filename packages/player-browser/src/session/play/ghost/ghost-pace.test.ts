@@ -41,6 +41,18 @@ describe('buildGhostPace', () => {
     expect(pace.exScoreAt(-1)).toBe(0);
   });
 
+  test('goes by the ghost’s own count of the notes judged', () => {
+    // A BAD that left its note, the note hit, and a note that went by in silence before the next.
+    const own = buildGhostPace({
+      judgments: [
+        step(0, { bad: 1, judgedNotes: 0 }),
+        step(2, { bad: 1, perfect: 1, judgedNotes: 1 }),
+        step(4, { bad: 1, perfect: 2, judgedNotes: 3 }),
+      ],
+    });
+    expect([0, 1, 2, 3].map((judged) => own.exScoreAt(judged))).toEqual([0, 2, 2, 4]);
+  });
+
   test('carries a count the ghost jumped over (a long note’s head and tail settled together)', () => {
     const jumped = buildGhostPace({ judgments: [step(4, { perfect: 2 }), step(6, { perfect: 3 })] });
     expect(jumped.exScoreAt(1)).toBe(0);

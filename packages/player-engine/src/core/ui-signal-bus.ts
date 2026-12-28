@@ -20,6 +20,8 @@ export interface PlayerUIFrameSummary {
   poor: number;
   /** Empty POOR (空POOR) count — see `PlayerSummary.emptyPoor`. */
   emptyPoor: number;
+  /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`). */
+  judgedNotes?: number;
   exScore: number;
   score: number;
   /** The combo running now (`PlayerSummary.combo`); absent from a summary a host builds itself. */
@@ -176,12 +178,26 @@ export interface PlayerUISeekJudgment {
   deltaMs?: number;
   /** A POOR that takes no note, as on a judge cue; absent for a POOR on a note. */
   poor?: 'empty' | 'remaining';
+  /** A BAD that leaves its note on the lane, as on a judge cue. */
+  keepsNote?: true;
   /** The chart second the judgment was made at. */
   seconds: number;
   /** The gauge right after it. */
   gauge?: number;
   /** The EX score right after it. */
   exScore: number;
+}
+
+/**
+ * A note that went by after it had drawn its one miss, a BAD or an empty POOR (`RulesetConfig.oneMissPerNote`): it is
+ * missed, but no judgment says so.
+ */
+export interface PlayerUIPassedNote {
+  readonly channel: string;
+  /** The chart second of the press that drew the miss. */
+  readonly seconds: number;
+  /** How late (ms, < 0 early) that press was for the note. */
+  readonly deltaMs: number;
 }
 
 /**
@@ -194,6 +210,8 @@ export interface PlayerUISeekSnapshot {
   combo: number;
   maxCombo: number;
   judgments: PlayerUISeekJudgment[];
+  /** The notes that went by after they had drawn their miss; absent when there is none. */
+  passedNotes?: PlayerUIPassedNote[];
   /** The 2P player's, in a two-player play; the snapshot itself is then the 1P player's. */
   secondPlayer?: Omit<PlayerUISeekSnapshot, 'secondPlayer'>;
 }
@@ -234,6 +252,8 @@ export type PlayerUICommand =
   | { kind: 'long-note-start'; channel: string; beat: number; mode: PlayerUILongNoteMode }
   /** The long note held on `channel` (announced by the last `long-note-start` there) finished. */
   | { kind: 'long-note-end'; channel: string; outcome: PlayerUILongNoteOutcome }
+  /** A note whose miss was charged before went by without another judgment ({@link PlayerUIPassedNote}). */
+  | ({ kind: 'note-passed' } & PlayerUIPassedNote)
   /**
    * A hell charge note on `channel` (its head at `beat`) switched between gaining and draining the gauge, or finished
    * passing the judgement line. Sent by the judge core from its head's judgment (pressed or missed) until its tail, once

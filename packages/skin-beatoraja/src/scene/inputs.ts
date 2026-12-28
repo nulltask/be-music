@@ -16,6 +16,8 @@ export interface BeatorajaScoreInput {
   readonly emptyPoor?: number;
   /** LR2 mine hits already counted in {@link poor}: they judge no note. */
   readonly minePoor?: number;
+  /** The notes judged, where the counts cannot tell (beatoraja's 9 KEY, `PlayerSummary.judgedNotes`). */
+  readonly judgedNotes?: number;
   /** How many judgments a play with `#CONDITIONAL` blocks has to make, when that is not {@link total}. */
   readonly playedNoteCount?: number;
   readonly exScore: number;
