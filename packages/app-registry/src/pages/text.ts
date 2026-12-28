@@ -156,7 +156,7 @@ const TEXT = {
       visibility: 'Visibility',
       changeVisibility: 'Change visibility',
       visibilityNote:
-        'Private keeps the release to its authors: it leaves the lists, Packages, difficulty tables and downloads until you make it public again.',
+        'Private keeps the release to its authors: it leaves the lists, Packages and downloads until you make it public again.',
       visibilities: { public: 'Public', unlisted: 'Unlisted (link only)', private: 'Private' } as Record<
         'public' | 'unlisted' | 'private',
         string
@@ -165,7 +165,7 @@ const TEXT = {
       held: 'Distribution is on hold until a moderator resolves the report about this release.',
       yanked: (date: string) => `Taken down${date ? ` on ${date}` : ''}.`,
       manifest: 'Manifest',
-      releaseId: 'Release ID (to add it to a Package or a difficulty table)',
+      releaseId: 'Release ID (to add it to a Package)',
       share: 'Share',
       shareLead: {
         public: 'Anyone can find this release in the Registry and play it in Be-Music Play.',
@@ -434,14 +434,14 @@ const TEXT = {
       visibility: '公開範囲',
       changeVisibility: '公開範囲を変更',
       visibilityNote:
-        '非公開にすると作者だけが見られます。公開に戻すまで、一覧・パッケージ・難易度表・ダウンロードから外れます。',
+        '非公開にすると作者だけが見られます。公開に戻すまで、一覧・パッケージ・ダウンロードから外れます。',
       visibilities: { public: '公開', unlisted: '限定公開（リンクのみ）', private: '非公開' },
       published: (revision: number, visibility: string) =>
         `リビジョン ${revision} として公開しました（${visibility}）。`,
       held: '通報により確認待ちになっています。モデレーターが判断するまで配信しません。',
       yanked: (date: string) => `${date ? `${date} に` : ''}取り下げました。`,
       manifest: 'manifest',
-      releaseId: 'リリース ID（パッケージや難易度表に加えるときに使います）',
+      releaseId: 'リリース ID（パッケージに加えるときに使います）',
       share: '共有',
       shareLead: {
         public: 'Registry で誰でも見つけられ、Be-Music Play で遊べます。',

@@ -19,6 +19,7 @@ afterAll(async () => {
 const request = async (url: string, environment: string | undefined, init?: RequestInit) =>
   createApp().request(url, init, {
     ...env,
+    SHOW_COURSES_AND_TABLES: 'true',
     PUBLIC_ORIGIN: REGISTRY,
     USER_CONTENT_ORIGIN: CONTENT,
     REGISTRY_ENVIRONMENT: environment,

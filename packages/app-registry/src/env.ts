@@ -1,5 +1,7 @@
 /** Bindings of the Registry Worker (see `cloudflare.config.ts`). */
 export interface Env {
+  /** Opt in to the course, dan certification and difficulty table pages. */
+  SHOW_COURSES_AND_TABLES?: string;
   BUILD_TIMESTAMP?: string;
   BUILD_REVISION?: string;
   DB: D1Database;

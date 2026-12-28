@@ -10,6 +10,7 @@ let steps: ReturnType<typeof draftSteps>;
 
 beforeAll(async () => {
   ({ env, dispose } = await startTestBindings());
+  env.SHOW_COURSES_AND_TABLES = 'true';
   registry = createTestRegistry(env);
   steps = draftSteps(registry);
 }, 60_000);

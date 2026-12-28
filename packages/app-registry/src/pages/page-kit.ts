@@ -61,6 +61,7 @@ export async function frameFor(c: AppContext, actor: Actor | null, extra: Partia
   }
   return {
     issuer: c.env.AUTH_ISSUER,
+    showCoursesAndTables: c.env.SHOW_COURSES_AND_TABLES === 'true',
     locale: localeOf(c),
     requestURL: c.req.url,
     account,
