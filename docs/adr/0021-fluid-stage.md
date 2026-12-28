@@ -19,7 +19,7 @@ flowchart TD
 
 The player resolves the stage every frame and caches lane layouts by stage identity, so `resolveFluidStage` keeps the last resized stage per base stage and returns the same object while the size holds. A stage turned the other way from the screen (a double play chart kept on the landscape stage of an upright screen) is not resized.
 
-The embed's preview skin is the only fluid skin. Its stage factory, `createPreviewStage`, lays the lanes, BGA and playfield bounds out for any size and returns itself as `resize`.
+The embed's preview skin is the only skin whose `stage` is fluid. Its stage factory, `createPreviewStage`, lays the lanes, BGA and playfield bounds out for any size and returns itself as `resize`.
 
 ## Trade-offs
 
