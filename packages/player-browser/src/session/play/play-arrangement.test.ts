@@ -882,6 +882,71 @@ test('a replay from before the mines on a note were left out plays with them, an
 });
 
 test.each([
+  {
+    format: 'bms',
+    // A tap inside a long note and one at its end; the mine at the first one is in either replay.
+    text: '#BPM 120\n#LNTYPE 1\n#WAV01 a.wav\n#00151:01000100\n#00111:00010100\n#001D1:000A0000\n#00211:01\n#003D1:0A',
+    former: [
+      [4, 6],
+      [5, undefined],
+      [6, undefined],
+      [8, undefined],
+    ],
+    mines: [12],
+  },
+  {
+    format: 'bmson',
+    text: JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 120, resolution: 240 },
+      sound_channels: [
+        { name: 'a.wav', notes: [{ x: 1, y: 960, l: 480 }] },
+        {
+          name: 'b.wav',
+          notes: [
+            { x: 1, y: 1200, l: 0 },
+            { x: 1, y: 1920, l: 0 },
+          ],
+        },
+      ],
+    }),
+    former: [
+      [4, 6],
+      [5, undefined],
+      [8, undefined],
+    ],
+    mines: [],
+  },
+] as const)(
+  'a replay from before the notes inside a long note were left out plays with them, and a new one without ($format)',
+  ({ format, text, former, mines }) => {
+    const source = parseChart(text, format);
+    const name = `covered.${format}`;
+    const entry: LibraryChart = { ...chart, chartPath: name, fileLabel: name, totalNotes: 2, chart: source };
+    const record = (keepCoveredNotes: boolean) => {
+      const recorded = preparePlaybackChart(resolveChart(source, { keepCoveredNotes }));
+      return parseReplay(
+        serializeReplay(
+          createReplayRecorder({
+            json: source,
+            chart: recorded,
+            play: { mode: 'manual', autoScratch: false },
+          }).finalize({ summary: { ...createEmptyScore(recorded.notes.length), fast: 0, slow: 0 } }),
+        ),
+      );
+    };
+    const played = (replay?: ReturnType<typeof record>) => {
+      const { notes, mineNotes } = prepare(replay === undefined ? {} : { replay }, entry);
+      return [notes.map(({ beat, endBeat }) => [beat, endBeat]), mineNotes.map(({ beat }) => beat)];
+    };
+    const current = former.filter(([beat]) => beat === 4 || beat === 8);
+    expect(played(record(true))).toEqual([former, mines]);
+    expect(played(record(false))).toEqual([current, mines]);
+    expect(played()).toEqual([current, mines]);
+  },
+);
+
+test.each([
   ['invisible notes', '#00138:01\n#00241:01'],
   ['mines', '#001D8:0A\n#002E1:0A'],
 ])('a replay from before %s told the lane mode plays in the mode it was recorded in', (_objects, lines) => {

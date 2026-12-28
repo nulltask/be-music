@@ -378,7 +378,7 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
     ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
     ...(conditionalChart !== undefined ? { conditionalChart } : {}),
   };
-  const prepare = (keepCoveredMines: boolean): PreparedPlaybackChartData =>
+  const prepare = (keep: { mines: boolean; notes: boolean }): PreparedPlaybackChartData =>
     preparePlaybackChart(
       resolveChart(resolved, {
         chartPath: ctx.chart?.chartPath,
@@ -386,19 +386,22 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
         randomDraws,
         playVariant: sourceVariant,
         inferBmsLNTypeWhenMissing: false,
-        keepCoveredMines,
+        keepCoveredMines: keep.mines,
+        keepCoveredNotes: keep.notes,
       }),
       preparation,
       0,
       Math.random,
     );
-  let prepared = prepare(false);
-  // A replay from before the mines on a note or inside a long note were left out plays, and is judged, with them.
-  if (
-    arrangement !== undefined &&
-    countRecordedMines(arrangement.chart.notes) > countChartMines(prepared.landmineNotes)
-  )
-    prepared = prepare(true);
+  let prepared = prepare({ mines: false, notes: false });
+  if (arrangement !== undefined) {
+    // A replay from before the notes inside a long note, or the mines there and on a note, were left out plays, and is
+    // judged, with them.
+    const notes = countRecordedNotes(arrangement.chart.notes) > prepared.notes.length;
+    if (notes) prepared = prepare({ mines: false, notes });
+    if (countRecordedMines(arrangement.chart.notes) > countChartMines(prepared.landmineNotes))
+      prepared = prepare({ mines: true, notes });
+  }
   if (arrangement !== undefined) validateRecordedLR2Mania(arrangement, prepared);
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
@@ -737,6 +740,14 @@ function resolvePlaybackPreparation(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** The notes a replay records as {@link PreparedPlaybackChartData.notes} holds them: taps, long notes and FREE ZONEs. */
+function countRecordedNotes(notes: readonly ReplayNote[]): number {
+  return notes.reduce(
+    (count, { type }) => (type === 'normal' || type === 'long' || type === 'freezone' ? count + 1 : count),
+    0,
+  );
 }
 
 /** The mines of a replay, without the KaleidBeat potions, which it records as notes of their own type. */
