@@ -31,11 +31,6 @@ import { pushHeaderLine, resolveHeaderCommandAlias, resolveHeaderDefinitionKey }
 import { parseJSONDocument } from './bms-json-document.ts';
 import { parseBmsonDocument } from './bmson-document.ts';
 
-/**
- * Pre-scans for the BMS `#BASE` directive (the beatoraja base-62 extension switch). Default base is 36; only `#BASE 62`
- * or `#BASE 36` are recognized. We do a one-pass forward scan and stop at the first object data line, mirroring real
- * implementations that require `#BASE` to come before any objects.
- */
 // A whole `#BASE 36` / `#BASE 62` line, with the leading / separating whitespace `parseBMS` trims (never a line break).
 const BASE_DIRECTIVE_REGEX = /^[^\S\r\n]*#BASE[^\S\r\n]+(36|62)\b/gim;
 const CONTROL_FLOW_COMMANDS: ReadonlySet<BMSControlFlowCommand> = new Set([
@@ -463,15 +458,8 @@ function parseObjectDataLine(line: string): ParsedObjectDataLine | undefined {
     return undefined;
   }
 
-  cursor += 1;
-  while (cursor < line.length && isASCIIWhitespace(line.charCodeAt(cursor))) {
-    cursor += 1;
-  }
-  if (cursor >= line.length) {
-    return undefined;
-  }
-
-  const data = line.slice(cursor).trim();
+  // The slots start right after the colon: LR2 and beatoraja count whitespace there as part of the data.
+  const data = line.slice(cursor + 1);
   if (data.length === 0) {
     return undefined;
   }
@@ -501,6 +489,44 @@ function isKeyModeHeaderLine(line: string): boolean {
 
 const KEY_MODE_HEADER_LINE = /^#[468]K(?:\s|$)/iu;
 
+/**
+ * An indexed header whose value LR2 and beatoraja (`SCROLL` / `SPEED`: beatoraja) read from a fixed column, one character
+ * after the slot, whatever that character is: `#BMP01:movie.wmv`. `#WAVCMD` is a header of its own.
+ */
+const FIXED_COLUMN_HEADER = /^#((?!WAVCMD(?:\s|$))(?:WAV|BMP|BPM|STOP|SCROLL|SPEED)[0-9A-Z]{2})\S(.+)$/isu;
+
+/**
+ * Control-flow lines read by their first letters. Nothing after `#ENDIF` / `#ENDRANDOM` counts (`#ENDIF;`), and one
+ * character of any kind separates `#RANDOM` / `#IF` from its number (`#IF:1`).
+ */
+const PREFIXED_CONTROL_FLOW = /^#(?:(ENDIF|ENDRANDOM)\S.*|(RANDOM|IF)[^\s\w](.*))$/isu;
+
+/**
+ * Headers beatoraja reads with any one character after the name (`#SUBTITLE<SP ANOTHER>`). LR2 does the same or has no
+ * such header. `#RANK`, `#TOTAL` and `#LNOBJ` are left out, since LR2 reads them only with a space. A letter, a digit or
+ * an underscore after the name makes another header name.
+ */
+const ANY_SEPARATOR_HEADER =
+  /^#(TITLE|SUBTITLE|ARTIST|SUBARTIST|GENRE|PLAYLEVEL|DIFFICULTY|STAGEFILE|BANNER|BACKBMP|PLAYER|VOLWAV|PREVIEW|LNMODE|DEFEXRANK)[^\s\w](.*)$/isu;
+
+/** Reads a header line whose name is not followed by whitespace, as far as LR2 and beatoraja read it. */
+function parseUnseparatedHeaderLine(line: string): ParsedHeaderDirectiveLine | undefined {
+  const header = (commandRaw: string, value: string) => ({
+    command: commandRaw.toUpperCase(),
+    commandRaw,
+    value: value.trim(),
+  });
+  const indexed = FIXED_COLUMN_HEADER.exec(line);
+  if (indexed) return header(indexed[1]!, indexed[2]!);
+  const controlFlow = PREFIXED_CONTROL_FLOW.exec(line);
+  if (controlFlow) return header(controlFlow[1] ?? controlFlow[2]!, controlFlow[3] ?? '');
+  const named = ANY_SEPARATOR_HEADER.exec(line);
+  return named ? header(named[1]!, named[2]!) : undefined;
+}
+
+/** Where `#ENDIF`, the shortest name that a further letter may follow, ends. */
+const SHORTEST_UNSEPARATED_NAME = '#ENDIF'.length;
+
 function parseHeaderDirectiveLine(line: string): ParsedHeaderDirectiveLine | undefined {
   if (line.length < 2 || line.charCodeAt(0) !== 0x23) {
     return undefined;
@@ -514,9 +540,13 @@ function parseHeaderDirectiveLine(line: string): ParsedHeaderDirectiveLine | und
   while (cursor < line.length && isHeaderCommandChar(line.charCodeAt(cursor))) {
     cursor += 1;
   }
-  if (cursor < line.length && !isASCIIWhitespace(line.charCodeAt(cursor))) {
-    return undefined;
+  const separated = cursor >= line.length || isASCIIWhitespace(line.charCodeAt(cursor));
+  // A name longer than a slot allows (`#WAV01a.wav`) or a character that no name has (`#ENDIF;`).
+  if (!separated || cursor > SHORTEST_UNSEPARATED_NAME) {
+    const unseparated = parseUnseparatedHeaderLine(line);
+    if (unseparated) return unseparated;
   }
+  if (!separated) return undefined;
 
   const commandRaw = line.slice(1, cursor);
   const command = commandRaw.toUpperCase();

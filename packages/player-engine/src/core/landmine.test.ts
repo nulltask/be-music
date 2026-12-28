@@ -40,8 +40,8 @@ describe('landmine', () => {
     });
     // Parses fine but decodes to 0 — not a usable damage value.
     expect(resolveLandmineGaugeEffect({ value: '00' }).damage).toBe(DEFAULT_LANDMINE_GAUGE_DAMAGE);
-    // Base-62 keeps lowercase IDs, which are not base-36 damage encodings.
-    expect(resolveLandmineGaugeEffect({ value: '0a' }, 62).damage).toBe(DEFAULT_LANDMINE_GAUGE_DAMAGE);
+    // A lowercase value under #BASE 62 is valid: the damage is read in base 36 whatever its case.
+    expect(resolveLandmineGaugeEffect({ value: '0a' }, 62)).toEqual({ objectValue: '0a', damage: 10, gaugeDelta: -10 });
     // A negative bmson damage is invalid and falls through to the value rule.
     expect(resolveLandmineGaugeEffect({ value: '0A', bmson: { damage: -5 } }).damage).toBe(10);
   });

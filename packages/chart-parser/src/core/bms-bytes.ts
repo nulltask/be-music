@@ -5,9 +5,9 @@ import { parseBMS, type ParseBMSOptions } from './parser.ts';
 
 const LINE_FEED = 0x0a;
 const CARRIAGE_RETURN = 0x0d;
-/** Bytes of a `#WAVxx ` line before the filename. */
+/** Bytes of a `#WAVxx ` line before the filename; any character may stand for the space. */
 const WAV_NAME_OFFSET = 7;
-const WAV_LINE = /^#WAV[0-9A-Z]{2} (.+)$/i;
+const WAV_LINE = /^#WAV(?!CMD\s)[0-9A-Z]{2}[ -~](.+)$/i;
 
 /** Parse BMS bytes and retain filename byte prefixes needed by LR2's EXTRA sound families. */
 export function parseBMSBytes(bytes: Uint8Array, options: ParseBMSOptions = {}): BeMusicJSON {

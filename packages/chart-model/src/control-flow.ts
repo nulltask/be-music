@@ -73,10 +73,11 @@ export function drawRandomOutcomes(source: ControlFlowSource, random: () => numb
  * Semantics (LR2 / beatoraja compatible):
  * - One stack holds `#RANDOM`, `#IF` and `#SWITCH` frames. `#ENDIF` / `#ENDRANDOM` / `#ENDSW` remove the innermost
  *   frame of their kind, so an `#IF` left open (a missing `#ENDIF`) outlives its `#ENDRANDOM` and keeps gating the
- *   lines after it.
+ *   lines after it, up to the next `#IF`.
  * - `#IF n` tests the innermost `#RANDOM` value; `#ELSEIF` / `#ELSE` act on the innermost `#IF`. `#CASE` / `#DEF` /
  *   `#SKIP` act on the innermost `#SWITCH`, with fall-through until `#SKIP`.
- * - A line is active when every `#IF` and `#SWITCH` frame on the stack is active. Header lines inside a taken
+ * - A line is active when the innermost `#IF` frame and every `#SWITCH` frame on the stack are active. The `#IF` frames
+ *   around the innermost one do not count, as in LR2 and beatoraja. Header lines inside a taken
  *   branch (`#WAVxx`, `#BPM`, …) take effect for the whole chart, exactly like ones outside control flow.
  * - A KaleidBeat `#CONDITIONAL` block adds a frame that is active only inside its first `#DEFAULT` branch; `#WHEN` /
  *   `#ELSEWHEN` branches are never taken, because their conditions read values of the play in progress. A measure length
@@ -128,10 +129,10 @@ export interface ConditionalBranchLines {
  * branch, `#WHEN` / `#ELSEWHEN` ones included. {@link evaluateControlFlow} lists only the `#DEFAULT` lines among its
  * active lines; this lists them again here, with their branch.
  *
- * A block is reached where every `#IF` / `#SWITCH` frame around it is active. Nested blocks name their enclosing branch.
- * An object line belongs to its innermost block. Lines
- * before a block's first branch belong to no branch. A block whose measure cannot be read is evaluated at measure 0, and
- * one written at a position rounded up (`2.666667`) at the objects it means.
+ * A block is reached where the innermost `#IF` and every `#SWITCH` frame around it are active. Nested blocks name their
+ * enclosing branch. An object line belongs to its innermost block. Lines before a block's first branch belong to no
+ * branch. A block whose measure cannot be read is evaluated at measure 0, and one written at a position rounded up
+ * (`2.666667`) at the objects it means.
  *
  * @throws RangeError when `draws` was not drawn for this control flow, as {@link evaluateControlFlow} does.
  */
@@ -144,8 +145,7 @@ export function collectConditionalBranches(source: ControlFlowSource, draws: Ran
   let drawIndex = 0;
   const entries = source.bms.controlFlow;
   const innermostConditional = (): ConditionalControlFrame | undefined => getCurrentFrame(stack, 'conditional');
-  const reachable = () =>
-    stack.every((frame) => frame.type === 'random' || frame.type === 'conditional' || frame.active);
+  const reachable = () => areBranchesActive(stack, false);
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index]!;
     if (entry.kind === 'directive') {
@@ -547,12 +547,25 @@ function drawValue(range: number, randomValue: number): number {
   return Math.floor(clamped * range) + 1;
 }
 
-/** A header or object line is applied when every `#IF`, `#SWITCH` and `#CONDITIONAL` frame on the stack is active. */
+/**
+ * A header or object line is applied when the innermost `#IF` frame and every `#SWITCH` and `#CONDITIONAL` frame on the
+ * stack are active. LR2 and beatoraja test only the last `#IF` that is open, so a taken `#IF` plays inside one that is
+ * not taken, or after one whose `#ENDIF` is missing. They have no `#SWITCH` or `#CONDITIONAL`.
+ */
 export function isControlFlowActive(stack: ReadonlyArray<ControlFlowFrame>): boolean {
-  for (const frame of stack) {
-    if (frame.type !== 'random' && !frame.active) {
-      return false;
+  return areBranchesActive(stack, true);
+}
+
+function areBranchesActive(stack: ReadonlyArray<ControlFlowFrame>, countConditional: boolean): boolean {
+  let insideIf = false;
+  for (let index = stack.length - 1; index >= 0; index -= 1) {
+    const frame = stack[index]!;
+    if (frame.type === 'random' || (frame.type === 'conditional' && !countConditional)) continue;
+    if (frame.type === 'if') {
+      if (insideIf) continue;
+      insideIf = true;
     }
+    if (!frame.active) return false;
   }
   return true;
 }
