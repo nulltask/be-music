@@ -61,8 +61,8 @@ export interface CabinetLayout {
    * True when the chart panel is a narrow stack beside a field of two banks. On the 16:9 {@link cabinetStage}, a
    * double-play field centred on the stage (its `doublePlayCenterX`): the stage band, the chart, the BGA and the
    * judgement panel take the left column, the graph and the tempo the right one, and the score, the gauge, the hi-speed
-   * and the BPM sit under the lanes. On a {@link narrowCabinetStage}, double play and two players alike, with the banks
-   * at the stage's edges and the stage band, the chart, the BGA and the judgement panel in the column between them (see
+   * and the BPM sit under the lanes. On a {@link narrowCabinetStage}, two players, with the banks at the stage's
+   * edges and the stage band, the chart, the BGA and the judgement panel in the column between them (see
    * {@link isSplitPlayfield}).
    */
   doublePlay: boolean;
@@ -122,8 +122,9 @@ const SPLIT_GAP = 120;
 
 /**
  * Whether `playfield`'s 1P and 2P banks stand at the stage's edges with the monitor between them: two players on the
- * {@link cabinetStage}, and double play or two players on a {@link narrowCabinetStage}. Skins draw such banks (their
- * wells, frames and key strips) one by one, so nothing crosses the monitor.
+ * {@link cabinetStage} or a {@link narrowCabinetStage}, and double play on a stage of a skin's own that sets
+ * `doublePlaySideInset`. Skins draw such banks (their wells, frames and key strips) one by one, so nothing crosses the
+ * monitor.
  */
 export function isSplitPlayfield(playfield: Pick<BeMusicGameplayLayout['playfield'], 'sides'>): boolean {
   const one = playfield.sides['1P'];
@@ -132,8 +133,8 @@ export function isSplitPlayfield(playfield: Pick<BeMusicGameplayLayout['playfiel
 }
 
 /**
- * Widest a single-play field gets on a {@link narrowCabinetStage} (9 KEY): a wider one there is split double play or two
- * players, whose monitor sits between the banks.
+ * Widest a single-play field gets on a {@link narrowCabinetStage} (9 KEY): a wider one there is a split field, whose
+ * monitor sits between the banks.
  */
 const NARROW_SINGLE_PLAY_MAX_WIDTH = 2 * TWO_PLAYER_BANK_WIDTH;
 
@@ -273,8 +274,8 @@ export function resolveNarrowCabinetStage(width: number): BeMusicStage {
       standard: {
         top: PLAYFIELD.y,
         judgementY: PLAYFIELD.judgementY + 12,
+        doublePlayCenterX: clamped / 2,
         twoPlayerSideInset: 33,
-        doublePlaySideInset: 33,
       },
     },
     resolveBGARect: (playfieldRight, playfieldLeft, twoPlayer) =>
@@ -291,9 +292,9 @@ export function resolveNarrowCabinetStage(width: number): BeMusicStage {
  * height on a stage that follows the screen's width from 640 px (4:3) up to 854 px, so a tablet shows the desktop play
  * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph stays beside the play
  * area; only a keyboard chart whose lanes leave the column no room gives it up.
- * Double play and two players put their banks at the stage's edges, as LR2's 4:3 double play does, with the monitor
- * between them. Gameplay only, and not the keyboard modes (see `supportsNarrowLayout`); declared as
- * `BeMusicSkin.narrowStage`.
+ * Two players put their banks at the stage's edges, as LR2's 4:3 BATTLE does, with the monitor between them. Gameplay
+ * only, and neither double play, whose banks stay together at the centre of the {@link cabinetStage}, nor the keyboard
+ * modes (see `supportsNarrowLayout`); declared as `BeMusicSkin.narrowStage`.
  */
 export const narrowCabinetStage: BeMusicStage = resolveNarrowCabinetStage(NARROW_STAGE_MIN_WIDTH);
 
