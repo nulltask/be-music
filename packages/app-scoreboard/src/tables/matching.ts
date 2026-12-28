@@ -1,9 +1,9 @@
 import { sql, type SQL } from 'drizzle-orm';
 
-/** An entry's chart, by the confirmed chart files (`chart_alias`): the SHA-256 first, then the MD5. */
+/** An entry's chart, by the confirmed chart files (`confirmed_chart_file`): the SHA-256 first, then the MD5. */
 export const ENTRY_CHART = `coalesce(
-  (select a.chart_fingerprint from chart_alias a where a.kind = 'sha256' and a.hash = e.sha256),
-  (select a.chart_fingerprint from chart_alias a where a.kind = 'md5' and a.hash = e.md5))`;
+  (select a.chart_fingerprint from confirmed_chart_file a where a.kind = 'sha256' and a.hash = e.sha256),
+  (select a.chart_fingerprint from confirmed_chart_file a where a.kind = 'md5' and a.hash = e.md5))`;
 
 /**
  * An entry's chart on one player's own pages: as {@link ENTRY_CHART}, and for a file not confirmed yet the chart that

@@ -243,6 +243,30 @@ export const chart = sqliteTable(
  * file it played ({@link chartFileClaim}), so a file is listed here once that is confirmed: by the players who claim it,
  * or by the Registry, which reads the file itself and overrides them (src/scores/chart-files.ts).
  */
+export const confirmedChartFile = sqliteTable(
+  'confirmed_chart_file',
+  {
+    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
+    hash: text('hash').notNull(),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
+    confirmedBy: text('confirmed_by', { enum: ['players', 'registry'] }).notNull(),
+    /** When the file was found to be this chart; a chart confirmed since its last BMS Search lookup is asked again. */
+    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.hash] }),
+    // Every chart page reads the confirmed files of its chart, for the links to it elsewhere.
+    index('confirmed_chart_file_chart_idx').on(table.chartFingerprint),
+  ],
+);
+
+/**
+ * The first chart each file was reported as, which the Scoreboard went by before {@link confirmedChartFile}. Nothing
+ * reads or writes it now. The previous Worker still does while a migration runs (docs/scoreboard.md section 2.1), so a
+ * later migration drops it.
+ */
 export const chartAlias = sqliteTable(
   'chart_alias',
   {
@@ -251,17 +275,9 @@ export const chartAlias = sqliteTable(
     chartFingerprint: text('chart_fingerprint')
       .notNull()
       .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
-    confirmedBy: text('confirmed_by', { enum: ['players', 'registry'] })
-      .notNull()
-      .default('players'),
-    /** When the file was found to be this chart; a chart confirmed since its last BMS Search lookup is asked again. */
-    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' })
-      .notNull()
-      .default(sql`0`),
   },
   (table) => [
     primaryKey({ columns: [table.kind, table.hash] }),
-    // A chart's files (its page, its links elsewhere).
     index('chart_alias_chart_idx').on(table.chartFingerprint),
   ],
 );
