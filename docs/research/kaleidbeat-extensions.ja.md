@@ -289,9 +289,9 @@ KaleidBeat の挙動を確かめられなかった点について、Be-Music は
 
 ### `STRICTMINE`
 
-KaleidBeat の地雷は既定で beatoraja 式で、地雷が通過するときにキーを押している場合だけ起爆します。Be-Music はここで、もともと選択中の ruleset に従っています。LR2 のルールでは、地雷の手前、early 側の GREAT の範囲内でキーを押しても起爆し、その押下はノートの判定にも使われます。
+KaleidBeat の地雷は既定で beatoraja 式で、地雷が通過するときにキーを押している場合だけ起爆します。Be-Music はここで、もともと選択中の ruleset に従っています。LR2 のルールでは、レーンの先頭にある地雷が押下も受け止め、early 側の GREAT の範囲内なら起爆します。
 
-`STRICTMINE` は、どの ruleset でも押下のルールを置き換えます。レーンの先頭にある地雷かポーションが、押下を受け止めます。
+`STRICTMINE` は、どの ruleset でも地雷に押下を渡し、ポーションも同じに扱います。レーンの先頭にある地雷かポーションが、押下を受け止めます。
 
 ```mermaid
 flowchart TD

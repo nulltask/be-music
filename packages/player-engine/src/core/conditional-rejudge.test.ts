@@ -294,7 +294,12 @@ describe('a press that waited for a block comes after the judgments made meanwhi
     for (const ruleset of RULESETS) await play(lines, script, ruleset);
   });
 
-  test('a long note the block takes away stops the BADs of LR2 before it', async () => {
+  test.each([
+    // The LN is in play until the block, so the press judges it as it goes on, a BAD, and the tap behind it.
+    { lnMode: 1, bad: 3, poor: 1 },
+    // A charge note stops it.
+    { lnMode: 2, bad: 1, poor: 2 },
+  ])('LR2 goes on through a long note the block takes away in #LNMODE $lnMode', async ({ lnMode, bad, poor }) => {
     const fallback = [
       '#CONDITIONAL 2',
       '#WHEN COMBO>=0',
@@ -304,6 +309,7 @@ describe('a press that waited for a block comes after the judgments made meanwhi
     const lines = [
       '#RANK 3',
       '#LNTYPE 1',
+      `#LNMODE ${lnMode}`,
       at(1, '11', 985),
       ...fallback,
       '#ENDCONDITIONAL',
@@ -311,13 +317,14 @@ describe('a press that waited for a block comes after the judgments made meanwhi
       '#00411:01',
     ];
     const { counts } = await play(lines, tap(1855, '11', 20), 'lr2');
-    expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
+    expect(counts).toEqual({ ...NONE, bad, poor });
   });
 
-  test('a long note the block takes away stops them before a tap of the branch at the same instant', async () => {
+  test('a charge note the block takes away stops them before a tap of the branch at the same instant', async () => {
     // The press is a late BAD for the note before the block. Both notes stand 20 ms after the press.
     const fallback = ['#DEFAULT', at(2, '51', 0), at(2, '51', 500), '#ENDCONDITIONAL'];
-    const lines = ['#RANK 3', '#LNTYPE 1', at(1, '11', 830), '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00211:01'];
+    const head = ['#RANK 3', '#LNTYPE 1', '#LNMODE 2'];
+    const lines = [...head, at(1, '11', 830), '#CONDITIONAL 2', '#WHEN COMBO>=0', '#00211:01'];
     const { counts } = await play([...lines, ...fallback, '#00411:01'], tap(1980, '11', 10), 'lr2');
     expect(counts).toEqual({ ...NONE, bad: 1, poor: 2 });
   });

@@ -1,6 +1,6 @@
 import { anyKeyRouteKeys, preferAnyKeyCandidate, type AnyKeyCandidate } from './any-key.ts';
 import { awaitsConditionalBlock, nextConditionalBlock } from './conditional-play.ts';
-import { reopenRetiredLandmines } from './judge-core-advance.ts';
+import { reopenRetiredLandmines } from './judge-core-mines.ts';
 import {
   forEachReachableNote,
   handleLanePress,

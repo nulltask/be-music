@@ -786,8 +786,8 @@ describe('engine / simulator equivalence', () => {
       1,
     );
     json.bms.lnObjs = ['AA'];
-    // No input between the BAD press and the LN head's deadline, so the next advance spans that deadline.
-    const inputs = [down(0, 1_091_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
+    // No input before the LN head's deadline, so the press's advance spans it. The press is a BAD on the note ahead.
+    const inputs = [down(0, 1_160_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
