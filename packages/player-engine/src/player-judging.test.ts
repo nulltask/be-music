@@ -1,10 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
@@ -12,13 +7,10 @@ import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
 import { preparePlaybackChartData } from './core/bootstrap.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './replay/index.ts';
 import {
-  resetAudioSinkState,
   createLandmineOnlyChart,
   HELD_LANDMINE_INPUT,
   createScheduledInputRuntime,
 } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 describe('player', () => {
   test('player: an LR2 BAD press never re-judges another lane', async () => {
