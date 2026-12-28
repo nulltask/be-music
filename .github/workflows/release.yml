@@ -39,8 +39,6 @@ jobs:
       release_audio_renderer: ${{ steps.release_packages.outputs.release_audio_renderer }}
       player_tui_version: ${{ steps.release_packages.outputs.player_tui_version }}
       audio_renderer_version: ${{ steps.release_packages.outputs.audio_renderer_version }}
-      releases_json: ${{ steps.release_packages.outputs.releases_json }}
-      sea_releases_json: ${{ steps.release_packages.outputs.sea_releases_json }}
 
     steps:
       - name: Checkout workflow sources
@@ -90,6 +88,16 @@ jobs:
             --head "${{ steps.release_refs.outputs.release_target }}" \
             --github-output "$GITHUB_OUTPUT" \
             --json-output "$RUNNER_TEMP/package-releases.json"
+
+      # The releases carry their changelogs, which can pass the 128 KiB Linux takes for one environment variable, so the
+      # publishing job gets them as a file and not as a job output.
+      - name: Upload release metadata
+        if: steps.release_packages.outputs.has_releases == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-metadata
+          path: ${{ runner.temp }}/package-releases.json
+          if-no-files-found: error
 
   sea:
     name: SEA Release (${{ matrix.os }})
@@ -305,14 +313,14 @@ jobs:
       - name: Install dependencies
         run: vp install
 
-      - name: Prepare release metadata
-        shell: bash
-        env:
-          RELEASES_JSON: ${{ needs.prepare.outputs.releases_json }}
-        run: |
-          set -euo pipefail
-          mkdir -p tmp/release-assets tmp/release-data
-          printf '%s' "$RELEASES_JSON" > tmp/release-data/releases.json
+      - name: Prepare the asset folder
+        run: mkdir -p tmp/release-assets
+
+      - name: Download release metadata
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-metadata
+          path: tmp/release-data
 
       - name: Download SEA archives
         if: needs.prepare.outputs.has_sea_releases == 'true'
@@ -397,5 +405,5 @@ jobs:
           node --conditions=source scripts/release/create-package-releases.ts \
             --repo "$GITHUB_REPOSITORY" \
             --release-target "$RELEASE_TARGET" \
-            --releases-json tmp/release-data/releases.json \
+            --releases-json tmp/release-data/package-releases.json \
             --assets-dir tmp/release-assets
