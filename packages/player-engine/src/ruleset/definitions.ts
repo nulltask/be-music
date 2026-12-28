@@ -476,6 +476,11 @@ function resolveDefaultGaugeId(rulesetId: RulesetId, playGauge: string): string 
   }
 }
 
+/** beatoraja's gauge `id` of a chart, by the tables the play is judged with. */
+function resolveChartBeatorajaGauge(id: string, total: number, noteCount: number, chart: RulesetChartFacts): GaugeSpec {
+  return resolveBeatorajaGauge(id, total, noteCount, chart.laneMode, { rules: chart.beatorajaRules });
+}
+
 /**
  * One source's single-play gauges for a play another ruleset judges: its TOTAL reading and its gauge table, both over
  * `noteCount` judgments. `baseNoteCount` is the note-object count That-Which-Must-Not-Be-Named's reported TOTAL follows.
@@ -492,7 +497,7 @@ function resolveSourceGauges(
   }
   if (source === 'beatoraja') {
     const effectiveTotal = resolveEffectiveTotal('beatoraja', chart, noteCount);
-    return { effectiveTotal, gaugeOf: (id) => resolveBeatorajaGauge(id, effectiveTotal, noteCount, chart.laneMode) };
+    return { effectiveTotal, gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart) };
   }
   if (source === 'plugout') {
     const effectiveTotal = resolveEffectiveTotal('plugout', chart, noteCount);
@@ -529,7 +534,7 @@ function resolveSourcePracticeGauges(
     return {
       effectiveTotal,
       gauge: resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode),
-      gaugeOf: (id) => resolveBeatorajaGauge(id, effectiveTotal, noteCount, chart.laneMode),
+      gaugeOf: (id) => resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
     };
   }
   if (source === 'plugout') {
@@ -585,7 +590,7 @@ function resolvePracticeGauge(practice: PracticeRules, total: number, noteCount:
           practice.gauge,
           ({ FIVEKEYS: '5k', SEVENKEYS: '7k', PMS: '9k', KEYBOARD: '24k', LR2: 'lr2' } as const)[category],
         )
-      : resolveBeatorajaGauge(practice.gauge, total, noteCount, laneMode, category);
+      : resolveBeatorajaGauge(practice.gauge, total, noteCount, laneMode, { category });
   return startPracticeGauge(spec, practice);
 }
 
@@ -1044,7 +1049,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
   const mode = resolveBeatorajaMode(chart.laneMode);
   const initialGauge = practice
     ? resolvePracticeGauge(practice, effectiveTotal, noteCount, chart.laneMode)
-    : (courseGauge(effectiveTotal) ?? resolveBeatorajaGauge(gaugeId, effectiveTotal, noteCount, chart.laneMode));
+    : (courseGauge(effectiveTotal) ?? resolveChartBeatorajaGauge(gaugeId, effectiveTotal, noteCount, chart));
   // FIVEKEYS / PMS break combo on an empty POOR (JudgeProperty combo[MS] = false).
   const comboBreaksOnEmptyPoor = mode === BEATORAJA_MODES.FIVEKEYS || mode === BEATORAJA_MODES.PMS;
   return {
@@ -1079,7 +1084,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     gaugeSource,
     gauge: initialGauge,
     ...shiftGauges(initialGauge, effectiveTotal, (id) =>
-      resolveBeatorajaGauge(id, effectiveTotal, noteCount, chart.laneMode),
+      resolveChartBeatorajaGauge(id, effectiveTotal, noteCount, chart),
     ),
     noteCount,
     effectiveTotal,

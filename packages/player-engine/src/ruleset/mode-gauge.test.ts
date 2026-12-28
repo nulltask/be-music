@@ -131,10 +131,27 @@ describe('beatoraja per-mode single gauges', () => {
     expect(spec.guts.length > 0).toBe(guts);
   });
 
-  test('applies five-key EX-HARD MODIFY_DAMAGE rather than seven-key recovery limits', () => {
+  test('leaves the losses of EX-HARD on 5 and 10 keys as they are, whatever the TOTAL', () => {
+    for (const total of [300, 230, 100]) expect(gauge('5K', 'EX-HARD', total).values).toEqual([0, 0, 0, -10, -20, -10]);
+    expect(gauge('10K', 'EX-HARD', 100).values).toEqual([0, 0, 0, -10, -20, -10]);
+  });
+  test('keeps the growing losses of beatoraja 0.8.9 for a replay recorded with them', () => {
+    const legacy = (total: number, normal = 1000, id = 'EX-HARD', laneMode = '5K') =>
+      resolveRuleset(
+        { ...facts(laneMode, total), notes: { ...facts(laneMode).notes, normal }, beatorajaRules: '0.8.9' },
+        'beatoraja',
+        { gauge: id },
+      ).gauge.values;
     // In Java `float`: -10 × 1.11f (#1090).
-    expect(gauge('5K', 'EX-HARD', 230).values[3]).toBe(Math.fround(-10 * Math.fround(1.11)));
-    expect(gauge('5K', 'EX-HARD', 100).values[4]).toBeCloseTo(-200, 9);
+    expect(legacy(230)[3]).toBe(Math.fround(-10 * Math.fround(1.11)));
+    expect(legacy(100)[4]).toBeCloseTo(-200, 9);
+    // Its note-count factor came out above 1 only on a chart of a few notes.
+    expect(legacy(300, 100)[3]).toBe(-10);
+    expect(legacy(300, 4)[3]).toBeLessThan(-40);
+    expect(legacy(300)).toEqual([0, 0, 0, -10, -20, -10]);
+    // The other gauges and modes did not change.
+    expect(legacy(100, 100, 'HARD')).toEqual([0, 0, 0, -5, -10, -5]);
+    expect(legacy(100, 1000, 'EX-HARD', '7K')).toEqual(gauge('7K', 'EX-HARD', 100).values);
   });
 
   test.each(['24K', '48K', '5 KEY GENERIC', '9 KEY GENERIC', '70 KEY GENERIC'])(

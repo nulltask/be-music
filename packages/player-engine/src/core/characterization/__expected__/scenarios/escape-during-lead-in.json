@@ -66,6 +66,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
@@ -210,6 +211,7 @@
         "autoScratch": false,
         "gauge": "GROOVE",
         "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
