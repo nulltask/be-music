@@ -119,10 +119,7 @@ type LibraryChartLoad = LibraryLoadOrigin & { files: BrowserDroppedFile[]; sourc
 /** The charts and courses the select screen lists, and the loads that add to them. */
 export class LibraryService {
   private folderRevision = 0;
-  /**
-   * The library as last loaded: a new object whenever it changes, so the select screen tells a new library from a
-   * redraw of the same one (`setLibrary`).
-   */
+  /** Replace the collection on each change so selection can distinguish updates from redraws. */
   public collection: BrowserChartCollection = { sources: [], charts: [], errors: [] };
   private startupBemuseServerURLs: readonly string[] = [];
   /** Every load of charts, for the folder reload (`reloadCharts`): a drop's entries, or the files themselves. */
@@ -214,6 +211,7 @@ export class LibraryService {
   private readonly elements: LibraryServiceOptions['elements'];
   private readonly resolveChartHashes: LibraryServiceOptions['resolveChartHashes'];
   private readonly courseMaker: LibraryServiceOptions['courseMaker'];
+  private readonly showDiscovery: LibraryServiceOptions['showDiscovery'];
   private readonly selectView: LibraryServiceOptions['selectView'];
   private readonly showing: LibraryServiceOptions['showing'];
   private readonly setStatus: LibraryServiceOptions['setStatus'];
@@ -247,6 +245,7 @@ export class LibraryService {
     });
     this.unachieved = new UnachievedCharts(lists);
     this.bemuseSongs = new BemuseSongExtrasRegistry(options.bemuseReplayGain);
+    this.showDiscovery = options.showDiscovery;
     this.selectView = options.selectView;
     this.showing = options.showing;
     this.setStatus = options.setStatus;
@@ -898,6 +897,7 @@ export class LibraryService {
     signal?.throwIfAborted();
     if (revision !== this.folderRevision) return;
     this.collection = { ...this.collection, courseFolders, categories };
+    this.showDiscovery(categories.explore);
     this.listDrawnCourses();
   }
 

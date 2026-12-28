@@ -179,38 +179,19 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
   }
 });
 
-test('Play uses the shared auth panel, and leaves the handle and name of a new account to Accounts', async ({
-  player,
-}, info) => {
+test('Play opens Accounts once for sign-up, sign-in and guest access', async ({ player }) => {
   const { page } = player;
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
   await page.route('**/api/auth/sign-in?*', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Accounts route reached</h1>' }),
   );
   await player.open();
+  const before = new URL(page.url());
   await page.locator('[data-service-header="account"]').click();
-  const signIn = page.locator('#scoreboard-sign-in');
-  await expect(signIn).toHaveAttribute('open', '');
-  await expect(signIn.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
-  await signIn.locator('[data-auth-action="open-sign-up"]').click();
-  const signUp = page.locator('#scoreboard-sign-up');
-  await expect(signUp).toHaveAttribute('open', '');
-  await page.setViewportSize({ width: 390, height: 600 });
-  const passkey = signUp.getByRole('button', { name: 'Sign up with a passkey', exact: true });
-  await expect(passkey).toBeVisible();
-  await expect(signUp.locator('input')).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath('shared-auth-panel.png') });
-  await page.locator('#language-menu a[lang="ja"]').dispatchEvent('click');
-  await expect(signUp.getByRole('heading', { name: 'アカウントを作成', exact: true })).toBeVisible();
-  await expect(signUp.getByRole('button', { name: 'Google で登録', exact: true })).toBeVisible();
-  await signUp.locator('[data-auth-action="close"]').click();
-  await expect(signUp).not.toHaveAttribute('open', '');
-  await page.locator('[popovertarget="language-menu"]').click();
-  await page.locator('#language-menu a[lang="en"]').click();
-  await page.locator('[data-service-header="account"]').click();
-  await signIn.getByRole('button', { name: 'Sign in with Google' }).click();
   await expect(page.getByRole('heading', { name: 'Accounts route reached' })).toBeVisible();
-  await expect(page).toHaveURL(/\/api\/auth\/sign-in\?.*method=google/);
+  const target = new URL(page.url());
+  expect(target.searchParams.get('returnTo')).toBe(before.pathname + before.search);
+  expect(target.searchParams.has('method')).toBe(false);
 });
 
 test(

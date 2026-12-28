@@ -1,9 +1,10 @@
+import { render, nothing } from 'lit';
+import * as accountAPI from './account.ts';
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test';
 import { describeSubmittingClient, ScoreboardPanel } from './scoreboard-ui.ts';
 
 // The dialogs and the templates need a DOM: the panel's settings are what is tested here.
-vi.mock('./account-dialogs.ts', () => ({ wireAccountDialogs: () => () => {} }));
-vi.mock('lit', async (importOriginal) => ({ ...(await importOriginal<typeof import('lit')>()), render: () => {} }));
+vi.mock('lit', async (importOriginal) => ({ ...(await importOriginal<typeof import('lit')>()), render: vi.fn() }));
 
 describe('describeSubmittingClient', () => {
   test('names the app, its version and its build', () => {
@@ -17,7 +18,49 @@ describe('describeSubmittingClient', () => {
 });
 
 describe('ScoreboardPanel', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  test('only invites a confirmed signed-out player on the first result', async () => {
+    const root = {};
+    vi.stubGlobal('document', {
+      querySelector: (selector: string) => (selector === '#result-ranking' ? root : null),
+      documentElement: { lang: 'en' },
+    });
+    const session = vi.spyOn(accountAPI, 'readScoreboardAccount');
+    const panel = new ScoreboardPanel({
+      settings: () => ({ submitToScoreboard: false, scoreboardSubmitRule: 'improved' }),
+      saveSettings: () => {},
+      bestEXScore: () => undefined,
+      setStatus: () => {},
+      warn: () => {},
+      recorder: { name: 'be-music-web', version: '0', platform: 'web' },
+    });
+    panel.setFirstResult(true);
+    expect(render).toHaveBeenLastCalledWith(nothing, root);
+    session.mockResolvedValue({ account: undefined, reached: false });
+    await panel.refreshAccount();
+    expect(render).toHaveBeenLastCalledWith(nothing, root);
+    session.mockResolvedValue({ account: undefined, reached: true });
+    await panel.refreshAccount();
+    expect(render).toHaveBeenLastCalledWith(
+      expect.objectContaining({ values: expect.arrayContaining(['Join the rankings']) }),
+      root,
+    );
+    panel.setFirstResult(false);
+    expect(render).toHaveBeenLastCalledWith(nothing, root);
+    for (const anonymous of [true, false]) {
+      session.mockResolvedValue({
+        account: { handle: 'player', displayName: 'Player', anonymous, passkeys: 0 },
+        reached: true,
+      });
+      await panel.refreshAccount();
+      panel.setFirstResult(true);
+      expect(render).toHaveBeenLastCalledWith(nothing, root);
+    }
+  });
 
   test("remembers the start card's Submit checkbox, and saves nothing on its own", () => {
     const listeners: (() => void)[] = [];

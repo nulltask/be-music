@@ -323,7 +323,7 @@ describe('SelectRoute: the first select screen', () => {
     expect(h.deps.beatorajaSkinOptions.refreshBeatorajaSelectSkinOptions).not.toHaveBeenCalled();
     expect(h.deps.beatorajaSkinOptions.clear).toHaveBeenCalledOnce();
     expect(h.deps.unlockReplayOptions).toHaveBeenCalledOnce();
-    expect([...h.classes]).toEqual([]);
+    expect([...h.classes]).toEqual(['built-in-select']);
   });
 
   test('an empty library shows the drop hint on the built-in screen, a beatoraja theme loaded or not', async () => {
@@ -333,6 +333,7 @@ describe('SelectRoute: the first select screen', () => {
     expect(h.deps.beatoraja.loadBeatorajaSelectKit).not.toHaveBeenCalled();
     expect(lastMade(h).kit).toBe(BUILT_IN_KIT);
     expect(h.classes.has('no-chart')).toBe(true);
+    expect(h.classes.has('built-in-select')).toBe(true);
   });
 
   test('an LR2 theme’s select skin draws it, with the LR2 theme’s sounds', async () => {

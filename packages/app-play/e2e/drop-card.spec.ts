@@ -1,7 +1,8 @@
 import { expect, SONGS, test } from './support.ts';
 
-test('closes the initial Drop card with its close button, even with an empty library', async ({ player }) => {
-  await player.open({}, {}, { keepDropCard: true });
+test('closes the optional Drop card with its close button, even with an empty library', async ({ player }) => {
+  await player.open();
+  await player.page.locator('.select-start [aria-label="More options"]').click();
   const card = player.page.locator('.drop-card');
   const close = card.getByRole('button', { name: 'Close drop card' });
   await close.click();
@@ -24,7 +25,8 @@ for (const viewport of [
     test.use({ viewport, isMobile: true, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
 
     test('the Drop card fits under the site header, scrolls to its end and closes with a tap', async ({ player }) => {
-      await player.open({}, {}, { keepDropCard: true });
+      await player.open();
+      await player.page.locator('.select-start [aria-label="More options"]').click();
       const { page } = player;
       const card = page.locator('.drop-card');
       const close = card.getByRole('button', { name: 'Close drop card' });
@@ -53,7 +55,8 @@ for (const viewport of [
 }
 
 test('keeps the Drop card until a dropped folder adds a chart', async ({ player }) => {
-  await player.open({}, {}, { keepDropCard: true });
+  await player.open();
+  await player.page.locator('.select-start [aria-label="More options"]').click();
   const card = player.page.locator('.drop-card');
   await expect(card).toBeVisible();
 
@@ -75,7 +78,8 @@ test('keeps the Drop card until a dropped folder adds a chart', async ({ player 
 
 for (const skin of ['lr2', 'beatoraja'] as const) {
   test(`closes the Drop card when a ${skin} skin folder is dropped without charts`, async ({ player }) => {
-    await player.open({}, {}, { keepDropCard: true });
+    await player.open();
+    await player.page.locator('.select-start [aria-label="More options"]').click();
     const card = player.page.locator('.drop-card');
     await expect(card).toBeVisible();
 
@@ -94,9 +98,9 @@ test('a first visit without catalog access offers local files and loads a folder
       json: { items: [], entries: [], issuer: 'https://registry.be-music.app' },
     }),
   );
-  await player.open({ 'be-music.lang': 'en' }, {}, { keepDropCard: true });
-  const card = page.locator('.drop-card');
-  await expect(card.getByRole('button', { name: 'Open folder' })).toBeVisible();
+  await player.open({ 'be-music.lang': 'en' });
+  await expect(page.locator('.drop-card')).toBeHidden();
+  await expect(page.locator('.select-start').getByRole('button', { name: 'Open folder' })).toBeVisible();
   expect((await player.state()).library.charts).toBe(0);
   await player.dropText('Local/first.bms', '#TITLE Local\n#BPM 120\n#00111:01\n');
   await player.waitFor((state) => state.library.charts === 1, 'first local chart');

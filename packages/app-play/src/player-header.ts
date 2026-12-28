@@ -1,3 +1,4 @@
+import { accountSignInPath } from './account.ts';
 import { html, render, type TemplateResult } from 'lit';
 import { type ServiceAccountMenu, type ServiceHeaderAccount } from '@be-music/service-web-theme';
 import { serviceHeaderTemplate, serviceSkipLinkTemplate } from '@be-music/service-web-theme/client';
@@ -28,7 +29,7 @@ export interface PlayerHeaderActions {
   openHelp?: (() => void) | null;
   /** Installs the player, or explains how; the button shows only while {@link setPlayerHeaderInstallable} says so. */
   install?: (() => void) | null;
-  /** Opens the player's sign-in dialog. `null` clears a binding. */
+  /** Opens the shared Accounts page. `null` clears a binding. */
   openSignIn?: (() => void) | null;
   /** Signs out, from the account menu. `null` clears a binding. */
   signOut?: (() => void) | null;
@@ -124,7 +125,7 @@ export function playerServiceHeaderTemplate(input: {
         };
   // Signed in, the avatar opens a menu: the player's Scoreboard page and Account settings in another tab, so the play
   // session stays, then Sign out, which the player runs in place.
-  const accountHref = input.account === undefined ? '#sign-in' : '/api/auth/manage';
+  const accountHref = input.account === undefined ? accountSignInPath(input.requestURL) : '/api/auth/manage';
   const accountMenu: ServiceAccountMenu | undefined =
     input.account === undefined
       ? undefined
