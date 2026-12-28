@@ -3,14 +3,14 @@ import { fileURLToPath } from 'node:url';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { parseChartFile } from '../../../chart-parser/src/index.ts';
-import { manualPlay } from '../index.ts';
-import type { PlayerSummary } from '../core/engine.ts';
+import { manualPlay } from '../test-support/virtual-player.ts';
+import type { PlayerOptions, PlayerSummary } from '../core/engine.ts';
 import { simulateReplay } from './simulate.ts';
 import type { BeMusicReplay, ReplayInputEvent } from './format.ts';
 
 /**
  * Replay determinism: a replay's summary and re-recorded replay must depend only on the chart and the input
- * stream — never on where the wall-clock ticks happened to land or on `speed`, which only changes how much chart
+ * stream — never on where the wall-clock ticks land or on `speed`, which only changes how much chart
  * time one tick covers. Long-note charts are the sensitive case: holds, releases, tail windows and the clamped
  * gauge all used to be resolved at tick time.
  */
@@ -22,9 +22,15 @@ interface ReplayRun {
   replay: BeMusicReplay;
 }
 
-async function play(json: BeMusicJSON, inputs: readonly ReplayInputEvent[], speed: number): Promise<ReplayRun> {
+/** Plays `inputs` at `speed`, on a host whose timers come up to `timerQuantumMs` late. */
+async function play(
+  json: BeMusicJSON,
+  inputs: readonly ReplayInputEvent[],
+  speed: number,
+  timerQuantumMs?: number,
+): Promise<ReplayRun> {
   let replay: BeMusicReplay | undefined;
-  const summary = await manualPlay(structuredClone(json), {
+  const options: PlayerOptions = {
     speed,
     leadInMs: 0,
     audio: false,
@@ -36,7 +42,8 @@ async function play(json: BeMusicJSON, inputs: readonly ReplayInputEvent[], spee
     onReplayRecorded: (recorded) => {
       replay = recorded;
     },
-  });
+  };
+  const summary = await manualPlay(structuredClone(json), options, { timerQuantumMs });
   return { summary, replay: replay! };
 }
 
@@ -71,10 +78,9 @@ function inputsOf(replay: BeMusicReplay) {
 
 const LONG_NOTE_CHARTS = ['7key-longnote.bml', 'ln-mode-1-long-note.bms', 'ln-mode-2-charge-note.bms'];
 
-// Each test plays its own engine on wall-clock timers at 16x and shares no state, so they wait out their charts together.
-describe.concurrent('engine replay determinism', () => {
+describe('engine replay determinism', () => {
   test.each(LONG_NOTE_CHARTS)(
-    '%s: repeated replays at speeds 4, 16 and 64 reach the same summary and replay',
+    '%s: replays at speeds 4, 16 and 64, on punctual and late timers, reach the same summary and replay',
     async (file) => {
       const json = await parseChartFile(resolve(rootDir, 'test/fixtures', file));
       const inputs = buildInputs((await play(json, [], 64)).replay);
@@ -87,10 +93,17 @@ describe.concurrent('engine replay determinism', () => {
       expect(reference.summary.perfect).toBeGreaterThan(0);
       expect(reference.summary.good + reference.summary.bad).toBeGreaterThan(0);
 
-      for (const speed of [16, 16, 4, 64, 64]) {
-        const run = await play(json, inputs, speed);
-        expect(scoreOf(run.summary), `speed ${speed}`).toEqual(scoreOf(reference.summary));
-        expect(inputsOf(run.replay), `speed ${speed}`).toEqual(inputsOf(reference.replay));
+      for (const [speed, lateMs] of [
+        [16, 1],
+        [16, 7],
+        [4, 4],
+        [64, undefined],
+        [64, 15],
+      ] as const) {
+        const run = await play(json, inputs, speed, lateMs);
+        const label = `speed ${speed}, timers up to ${lateMs ?? 0} ms late`;
+        expect(scoreOf(run.summary), label).toEqual(scoreOf(reference.summary));
+        expect(inputsOf(run.replay), label).toEqual(inputsOf(reference.replay));
       }
 
       const simulated = simulateReplay(reference.replay, { ruleset: 'lr2' });

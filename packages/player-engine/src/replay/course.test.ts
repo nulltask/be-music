@@ -1,6 +1,6 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { manualPlay } from '../index.ts';
+import { manualPlay } from '../test-support/virtual-player.ts';
 import type { PlayerOptions } from '../core/engine.ts';
 import {
   aggregateCourseResult,
