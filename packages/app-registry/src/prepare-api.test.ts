@@ -957,7 +957,14 @@ describe('the Bemuse export', () => {
     expect(manifest.distributions).toEqual({ bemuse: { manifestURL: 'bemuse/bemuse-song.json', chartIds } });
 
     const preview = await json(await registry.request(`/v0/drafts/${id}/previews`, { method: 'POST', as: 'bem-ann' }));
-    expect(preview.bemuseURL).toBe(`https://bemuse.ninja/?server=${encodeURIComponent(preview.bemuseSongURL)}`);
+    // The signed link stays with the Registry and Be-Music Play: no other site is named.
+    const links = Object.entries(preview).filter(([name]) => name.endsWith('URL'));
+    expect(links.map(([name, url]) => [name, new URL(url as string).hostname])).toEqual([
+      ['manifestURL', 'localhost'],
+      ['playURL', 'play.be-music.app'],
+      ['embedURL', 'play.be-music.app'],
+      ['bemuseSongURL', 'localhost'],
+    ]);
     const base = new URL(preview.bemuseSongURL).pathname.replace('bemuse-song.json', '');
     const song = await json(await registry.request(`${base}bemuse-song.json`));
     expect(song).toMatchObject({ title: 'Song', artist: 'Ann', bpm: 130 });

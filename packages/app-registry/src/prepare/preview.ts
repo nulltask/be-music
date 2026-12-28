@@ -6,15 +6,13 @@ import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
 import { eq } from 'drizzle-orm';
 import type { Actor, AppContext } from '../context.ts';
 import { drafts } from '../db/schema.ts';
+import { INERT_HEADERS } from '../http/inert-headers.ts';
 import { Problem } from '../http/problem.ts';
 import { base64URL } from '../publishers/invitations.ts';
 import { bemuseFileMediaType } from '../releases/delivery.ts';
 import { BEMUSE_SONG_URL, bemuseExportPrefix } from './bemuse-run.ts';
 import { blobKey } from './run.ts';
 import { latestPrepareJob, loadPrepared, loadPreparedGeneration } from './start.ts';
-
-/** Bemuse opens a single song by its manifest URL (docs/registry-spec.md section 6.4). */
-export const BEMUSE_PLAY_URL = 'https://bemuse.ninja/';
 
 /** How long a preview link works: long enough to try every chart, short enough that a shared link soon stops. */
 export const PREVIEW_TTL_MS = 60 * 60 * 1000;
@@ -132,10 +130,8 @@ async function previewLinks(
     playURL: `${play}?release=${encodeURIComponent(manifestURL)}`,
     /** Be-Music Play's embed playing the preview, for the draft page's frame. */
     embedURL: `${play}embed/?release=${encodeURIComponent(manifestURL)}`,
-    // Bemuse reads the export from this Registry directly; the preview sends CORS headers for it (section 6.4).
-    ...(bemuseSongURL === undefined
-      ? {}
-      : { bemuseSongURL, bemuseURL: `${BEMUSE_PLAY_URL}?server=${encodeURIComponent(bemuseSongURL)}` }),
+    // The export for the author to check. A preview link goes to no other site: Bemuse opens the published one.
+    ...(bemuseSongURL === undefined ? {} : { bemuseSongURL }),
     expiresAt: new Date(expiresAt).toISOString(),
   };
 }
@@ -177,9 +173,7 @@ export const previewHeaders = (contentType: string) => ({
   'content-type': contentType,
   'access-control-allow-origin': '*',
   'cache-control': 'private, no-store',
-  'x-content-type-options': 'nosniff',
-  'content-security-policy': "default-src 'none'; sandbox",
-  'referrer-policy': 'no-referrer',
+  ...INERT_HEADERS,
 });
 
 export async function servePreviewManifest(c: AppContext, token: string): Promise<Response> {

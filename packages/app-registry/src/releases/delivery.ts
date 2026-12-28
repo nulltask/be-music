@@ -3,6 +3,7 @@ import { blobSize, readBlob } from '../storage/blob-read.ts';
 import { addOnSourceAvailable } from '../drafts/add-ons.ts';
 import { Hono } from 'hono';
 import type { AppContext, AppEnv } from '../context.ts';
+import { INERT_HEADERS } from '../http/inert-headers.ts';
 import { Problem } from '../http/problem.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, archiveStream, readArchiveIndex, type ArchiveIndex } from '../prepare/archive-run.ts';
@@ -60,9 +61,7 @@ const contentHeaders = (contentType: string, etag: string) => ({
   'access-control-allow-origin': '*',
   'access-control-expose-headers': 'accept-ranges, content-disposition, content-length, content-range, etag',
   'cross-origin-resource-policy': 'cross-origin',
-  'x-content-type-options': 'nosniff',
-  'content-security-policy': "default-src 'none'; sandbox",
-  'referrer-policy': 'no-referrer',
+  ...INERT_HEADERS,
 });
 
 /**
