@@ -2,7 +2,7 @@
 
 # サービスと環境
 
-> ステータス: Dashboard・Accounts・Player・Scoreboard・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の Worker（`packages/app-registry`）は、プレビューにだけデプロイしています。Editor は未実装です。
+> ステータス: Dashboard・Accounts・Player・Scoreboard・Registry・Donate に本番とプレビューがあります。Accounts は Dashboard の Worker の中で Dashboard のホストに置き、認証を所有して OIDC の ID を発行します。アプリの Cookie はホスト専用です。Registry の本番は 2026-12-29 に、受け付けを停止した状態で公開しました（[Registry の運用](./registry-operations.ja.md) §4）。Editor は未実装です。
 
 ## 1. サービス
 
@@ -257,7 +257,7 @@ Accounts を Dashboard の Worker に移したとき、データベースは空�
 | Accounts   | `dashboard` / `dashboard-preview` の一部。OIDC プロバイダーとその D1                   |
 | Player     | `play` / `play-preview`（`packages/worker-play`。`@be-music/app-play` のビルドを配信） |
 | Scoreboard | `scoreboard` / `scoreboard-preview`。ページはホストのルートに置く                      |
-| Registry   | `registry` / `registry-preview`（`packages/app-registry`）。プレビューのみ             |
+| Registry   | `registry` / `registry-preview`（`packages/app-registry`）                             |
 | Donate     | `donate` / `donate-preview`。OIDC ログインと公開の収支データ                           |
 
 モノレポの Worker は `cloudflare.config.ts` から `cf` でデプロイします。Donate は非公開のコンテンツリポジトリで Wrangler を使います。`.github/workflows/deploy.yml` が `main` を本番に、
