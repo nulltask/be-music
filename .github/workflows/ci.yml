@@ -172,8 +172,11 @@ jobs:
           SHARD: ${{ matrix.shard }}
           BE_MUSIC_COVERAGE_SHARD: '1'
         run: |
+          # Chosen by file name, not with `--project=browser`: Vitest counts the files no test ran as the loaded projects
+          # compile them, and the browser's build of a module has functions the source does not. Merged with the other
+          # shards, those would never be covered.
           if [ "$SHARD" = browser ]; then
-            tests=(--project=browser)
+            tests=(.browser.test.ts)
           else
             tests=(--project='!browser' --shard="$SHARD/5")
           fi
