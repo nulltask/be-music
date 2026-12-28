@@ -6,8 +6,9 @@ import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { afterEach, beforeEach, describe, expect, test } from 'vite-plus/test';
 import { buildTestSoundFont } from '../../audio-synth/src/test-sound-font.ts';
-import { loadDefaultSoundFontBytes, synthesizeChartBMDSounds } from './bmd-synthesis.ts';
+import { synthesizeChartBMDSounds } from './bmd-synthesis.ts';
 import { resolveBeMusicCacheDir } from './cache-dir.ts';
+import { loadDefaultSoundFontBytes } from './sound-font.ts';
 
 let dir: string;
 beforeEach(async () => {

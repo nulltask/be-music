@@ -29,6 +29,12 @@ export const audioSampleBenchmarkPackage: BenchmarkPackageDefinition = {
         await api.synthesizeChartBMDSounds(resolved, { sampleRate: 44100, baseDir: fixtures.tmpDir });
       },
     });
+    define('audio-sample.renderChartMIDIFile', {
+      // A chart without a `#MIDIFILE`: what nearly every chart pays for the check.
+      run: async (fixtures) => {
+        await api.renderChartMIDIFile(fixtures.sampleBmsJSON, { sampleRate: 44100, baseDir: fixtures.tmpDir });
+      },
+    });
     define('audio-sample.loadDefaultSoundFontBytes', {
       ioBound: true,
       run: async (fixtures) => {
