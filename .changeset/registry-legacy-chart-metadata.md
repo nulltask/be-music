@@ -2,8 +2,4 @@
 '@be-music/app-registry': minor
 ---
 
-Restore missing note counts, durations, BPM and difficulty information in catalogs for older releases. Link to an enriched manifest for the same release, keeping the original manifest URL and digest valid.
-
-Use one registration form with public visibility and BMS downloads selected by default, plus an option to allow inclusion in public Packages. Accept chart-only add-ons from track pages under a publisher-controlled review or automatic publication policy.
-
-Hide file pickers while an upload is busy, animate progress changes, and show a rotating wait indicator. Open ZIP files in a worker to keep the page responsive.
+Accept chart-only add-ons from a public track's page: an author uploads charts for the track, and they play with the main BMS's files. The track's publisher sets the policy in the registration, accepting add-ons after approval unless they choose to publish them automatically or to accept none, and changes it later from the same dialog. The publisher tries, approves or rejects an add-on from the track page. A track that does not accept add-ons shows no add-on section, and `GET /v0/tracks/{id}` leaves out the add-ons of a main BMS that was taken down.

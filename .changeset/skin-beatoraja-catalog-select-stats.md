@@ -2,4 +2,4 @@
 '@be-music/skin-beatoraja': patch
 ---
 
-Use catalog note counts, BPM and duration on chart selection. Leave unknown numbers unset.
+Show the note count, BPM and duration a catalog gives for a chart (`LibraryChart.catalogStats`) on the select screen, and hide the ones it does not give.
