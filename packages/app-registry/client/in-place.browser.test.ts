@@ -26,7 +26,7 @@ const packagePage = (now: string) =>
   page(`<p data-now>${now}</p>
   ${inPlaceForm(`<label>Release <input name="releaseId" data-suggest-url="/packages/p/release-suggestions"
     data-suggest-list="release-suggestions" data-suggest-empty="No matches."></label>`)}
-  <ul id="release-suggestions" aria-live="polite" hidden></ul>
+  <div id="release-suggestions"></div>
   <section>
     <div data-upload data-publisher-id="p" data-package-id="p" data-terms-version="1">
       <div data-upload-picker><input type="file" multiple><div data-drop-zone></div></div>
@@ -101,7 +101,7 @@ test('a Release can be searched again after one was added in place', async () =>
   serve(packagePage('1'), {
     'release-suggestions': () => Response.json({ items: [{ id: ID, label: 'A song' }] }),
   });
-  const choice = () => document.querySelector<HTMLButtonElement>('#release-suggestions button');
+  const choice = () => document.querySelector<HTMLElement>('#release-suggestions [role=option]');
   const search = async (text: string) => {
     const input = document.querySelector<HTMLInputElement>('[name=releaseId]')!;
     input.value = text;
@@ -111,7 +111,12 @@ test('a Release can be searched again after one was added in place', async () =>
   await search('first');
   choice()!.click();
   await updateInPlace('1');
+  // The server sends a plain field: what the script told screen readers about it is there again after the update.
+  const input = document.querySelector<HTMLInputElement>('[name=releaseId]')!;
+  expect(input.getAttribute('role')).toBe('combobox');
+  expect(input.getAttribute('aria-expanded')).toBe('false');
   await search('second');
+  expect(input.getAttribute('aria-expanded')).toBe('true');
 });
 
 /** A dropped folder holding one chart, as the browser hands it to the page. */
