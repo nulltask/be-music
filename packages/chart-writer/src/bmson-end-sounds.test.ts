@@ -46,7 +46,11 @@ test('editing only the up flag invalidates the preservation fast path', () => {
   source.events.find((event) => event.bmson?.up === true)!.bmson!.up = false;
   const output = JSON.parse(stringifyBmson(source));
   expect(output.sound_channels[1].notes[0].up).toBe(false);
-  expect(resolveChart(parseBmson(JSON.stringify(output))).notes).toHaveLength(2);
+  // An ordinary note at the end of a long note is a background sound.
+  const { notes, coveredBmsonEvents } = resolveChart(parseBmson(JSON.stringify(output)));
+  expect(notes).toHaveLength(1);
+  expect(notes[0]!.endSoundEvent).toBeUndefined();
+  expect(coveredBmsonEvents.size).toBe(1);
 });
 
 test('unmatched and overwritten up definitions stay preserved without becoming judged or audible taps', () => {

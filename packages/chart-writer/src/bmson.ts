@@ -42,6 +42,7 @@ import { reportLosses } from './losses.ts';
 import type { BmsonStringifyOptions } from './options.ts';
 import { intrinsicWAVGains } from './wav-gain.ts';
 import { DEFAULT_BMSON_RESOLUTION, resolveExactBmsonResolution } from './bmson-output-resolution.ts';
+import { placeNotesForBmson } from './bmson-stacked-objects.ts';
 
 export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions = {}): string {
   if (json.sourceFormat === 'bms' && json.bms.keyMode) {
@@ -105,7 +106,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
     bpm_events: objects.bpmEvents,
     stop_events: objects.stopEvents,
     ...(objects.scrollEvents.length > 0 ? { scroll_events: objects.scrollEvents } : {}),
-    sound_channels: [...soundChannels.values()],
+    sound_channels: orderSoundChannels(json, soundChannels),
   };
   if (keyChannels.size > 0) {
     bmson.key_channels = [...keyChannels.values()];
@@ -120,6 +121,7 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   const output = `${JSON.stringify(bmson, null, indent)}\n`;
   if (options.onDiagnostic !== undefined) {
     reportUnwrittenTiming(json, objects.counts, options.onDiagnostic);
+    reportOverlaps(objects, options.onDiagnostic);
     const channels = [...soundChannels.values(), ...keyChannels.values(), ...mineChannels.values()];
     const laneNotes = channels.reduce((count, { notes }) => count + notes.filter(({ x }) => x !== 0).length, 0);
     reportLosses({ format: 'bmson', source: json, output: parseBmson(output), laneNotes }, options.onDiagnostic);
@@ -176,6 +178,9 @@ interface BmsonOutputObjects {
   readonly stopEvents: Array<{ y: number; duration: number }>;
   readonly scrollEvents: Array<{ y: number; rate: number }>;
   readonly counts: UnwrittenTiming;
+  /** The long notes that end before the next note on their lane, and the notes that left their lane for a long note. */
+  readonly shortenedLongNotes: number;
+  readonly coveredNotes: number;
 }
 
 /**
@@ -193,6 +198,13 @@ function collectBmsonOutputObjects(
   context: BmsonOutputContext,
 ): BmsonOutputObjects {
   const { json, resolution, beatResolver, bmsLongNotes } = context;
+  const placement = placeNotesForBmson(
+    json,
+    sortedEvents,
+    beatResolver.eventToBeat,
+    bmsLongNotes.endEvents,
+    resolution,
+  );
   const objects: BmsonOutputObjects = {
     soundChannels: new Map(),
     keyChannels: new Map(),
@@ -201,12 +213,13 @@ function collectBmsonOutputObjects(
     stopEvents: [],
     scrollEvents: [],
     counts: { reversingBPMObjects: 0, unsetStopObjects: 0 },
+    shortenedLongNotes: placement.ends.size,
+    coveredNotes: placement.coveredNotes,
   };
   // The document's `free_zone_channels` goes back as it was, with the sounds it plays at its zones' starts.
   const keepsFreeZoneChannels =
     json.sourceFormat === 'bmson' && json.bmson.extraFields?.free_zone_channels !== undefined;
   const replacedStops = collectReplacedStops(json, sortedEvents, beatResolver);
-  const stackedNotes = collectStackedNotes(json, sortedEvents, beatResolver, bmsLongNotes);
   for (const event of sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const isSampleChannel = isSampleTriggerChannel(channel);
@@ -228,13 +241,13 @@ function collectBmsonOutputObjects(
     if (isSampleChannel) {
       // The end of a BMS long note (`#LNOBJ` end object, `5x` / `6x` end or continuation) is part of the note that
       // starts it, which carries the length as `l`.
-      if (bmsLongNotes.endEvents.has(event) || stackedNotes.silent.has(event)) {
+      if (bmsLongNotes.endEvents.has(event) || placement.silent.has(event)) {
         continue;
       }
-      if (stackedNotes.background.has(event)) pushBmsonOutputSoundNote(context, objects, event, '01', beat, y);
-      else if (stackedNotes.endSounds.has(event))
+      if (placement.background.has(event)) pushBmsonOutputSoundNote(context, objects, event, '01', beat, y);
+      else if (placement.endSounds.has(event))
         pushBmsonOutputSoundNote(context, objects, { ...event, bmson: { ...event.bmson, up: true } }, channel, beat, y);
-      else pushBmsonOutputSoundNote(context, objects, event, channel, beat, y);
+      else pushBmsonOutputSoundNote(context, objects, event, channel, beat, y, placement.ends.get(event));
     }
 
     pushBmsonOutputTimingEvent(context, objects, event, channel, y);
@@ -262,49 +275,6 @@ function collectReplacedStops(
     lastByBeat.set(beat, event);
   }
   return replaced;
-}
-
-/**
- * The objects of a BMS or LRX chart that share a lane and time with the note played there. bmson plays the first sound
- * channel's note with the sounds of the others, so they must not stay on the lane: a tap at the start of a long note only
- * sounds (`shadowedNotes`), and an object a later line replaces, with a note or an `#LNOBJ` end, does not play at all. The
- * object on a `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end is that long note's end sound, which bmson marks with `up`.
- */
-function collectStackedNotes(
-  json: BeMusicJSON,
-  sortedEvents: readonly BeMusicEvent[],
-  beatResolver: ReturnType<typeof createBeatResolver>,
-  { endEvents }: BMSLongNotesForBmsonOutput,
-): Record<'background' | 'endSounds' | 'silent', ReadonlySet<BeMusicEvent>> {
-  const background = new Set<BeMusicEvent>();
-  const endSounds = new Set<BeMusicEvent>();
-  const silent = new Set<BeMusicEvent>();
-  if (json.sourceFormat === 'bmson') return { background, endSounds, silent };
-  const stacks = new Map<string, BeMusicEvent[]>();
-  for (const event of sortedEvents) {
-    const channel = normalizeChannel(event.channel);
-    const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
-    if (!isPlayableChannel(lane)) continue;
-    const place = `${lane}:${beatResolver.eventToBeat(event)}`;
-    const stack = stacks.get(place);
-    if (stack === undefined) stacks.set(place, [event]);
-    else stack.push(event);
-  }
-  const stacked = [...stacks.values()].filter((stack) => stack.length > 1);
-  if (stacked.length === 0) return { background, endSounds, silent };
-  const { notes, shadowedNotes } = resolveChart(json);
-  for (const { endSoundEvent } of notes) if (endSoundEvent !== undefined) endSounds.add(endSoundEvent);
-  const played = new Set(notes.map(({ event }) => event));
-  const sounded = new Set(shadowedNotes.map(({ event }) => event));
-  for (const stack of stacked) {
-    if (!stack.some((event) => played.has(event) || endEvents.has(event))) continue;
-    for (const event of stack) {
-      if (endEvents.has(event)) continue;
-      if (sounded.has(event)) background.add(event);
-      else if (!played.has(event) && !endSounds.has(event)) silent.add(event);
-    }
-  }
-  return { background, endSounds, silent };
 }
 
 /** Add a mine to the `mine_channels` entry of its sample. */
@@ -373,6 +343,8 @@ function pushBmsonOutputSoundNote(
   channel: string,
   beat: number,
   y: number,
+  /** The pulse where a long note ends instead of at its own end. */
+  endY?: number,
 ): void {
   const { json, resolution, sourceResolution, bmsLongNotes, xMap, idBase } = context;
   const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
@@ -388,7 +360,8 @@ function pushBmsonOutputSoundNote(
       : undefined);
   // Round both absolute endpoints, just as the separate `up` event is rounded. Scaling l alone can put the
   // tail one pulse away from its release keysound when the requested ratio is not an integer.
-  const length = longNoteEndBeat === undefined ? 0 : Math.max(0, Math.round(longNoteEndBeat * resolution) - y);
+  const length =
+    longNoteEndBeat === undefined ? 0 : Math.max(0, (endY ?? Math.round(longNoteEndBeat * resolution)) - y);
   if (longNoteEndBeat !== undefined && longNoteEndBeat > beat && length === 0)
     throw new RangeError('The long note collapses at the output pulse grid; choose a higher resolution.');
   const continuation = event.bmson?.c === true;
@@ -468,6 +441,20 @@ function pushBmsonOutputTimingEvent(
       objects.scrollEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'scroll'), y, rate });
     }
   }
+}
+
+/**
+ * The sound channels in the order of their first notes, or in the chart's own order for a bmson chart: of notes that share
+ * a lane and time, or lie in one another, bmson judges the one of the first channel. The parser numbers their keys.
+ */
+function orderSoundChannels(
+  json: BeMusicJSON,
+  soundChannels: BmsonOutputObjects['soundChannels'],
+): Array<{ name: string; notes: BmsonOutputSoundNote[] }> {
+  if (json.sourceFormat !== 'bmson') return [...soundChannels.values()];
+  return [...soundChannels]
+    .sort(([left], [right]) => left.length - right.length || (left < right ? -1 : 1))
+    .map(([, channel]) => channel);
 }
 
 /** Keep a channel that has extra fields but no notes, in the list its recorded kind names. */
@@ -797,6 +784,23 @@ function resolveBmsonJudgeRankForOutput(json: BeMusicJSON): number | undefined {
     return BMS_RANK_TO_BMSON_JUDGE_RANK[rank];
   }
   return undefined;
+}
+
+/** Reports the notes that bmson cannot hold where a long note of their lane reaches them. */
+function reportOverlaps(
+  { shortenedLongNotes, coveredNotes }: Pick<BmsonOutputObjects, 'shortenedLongNotes' | 'coveredNotes'>,
+  report: ChartExportDiagnosticHandler,
+): void {
+  if (shortenedLongNotes > 0)
+    report({
+      code: 'long-note-overlap',
+      message: `${shortenedLongNotes} long note(s) reach the next note on their lane, which bmson cannot hold: each ends just before that note.`,
+    });
+  if (coveredNotes > 0)
+    report({
+      code: 'long-note-overlap',
+      message: `${coveredNotes} note(s) lie inside a long note on their lane, which bmson cannot hold: the long note stays, and each plays in the background (x 0).`,
+    });
 }
 
 /**

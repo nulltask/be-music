@@ -82,15 +82,18 @@ describe('notes that share a lane and time', () => {
     return { source: heard(json), written: heard(parseBMS(text)), reported, text };
   };
   /** Every note with its times and its sound, then the sounds of the background. */
-  const heard = (json: BeMusicJSON): string[] => [
-    ...resolveChart(json).notes.map(
-      ({ seconds, endSeconds, event }) =>
-        `${seconds}${endSeconds === undefined ? '' : `-${endSeconds}`} ${json.resources.wav[event.value]}`,
-    ),
-    ...json.events
-      .filter(({ channel }) => channel === '01')
-      .map(({ value }) => `background ${json.resources.wav[value]}`),
-  ];
+  const heard = (json: BeMusicJSON): string[] => {
+    const { notes, coveredBmsonEvents } = resolveChart(json);
+    return [
+      ...notes.map(
+        ({ seconds, endSeconds, event }) =>
+          `${seconds}${endSeconds === undefined ? '' : `-${endSeconds}`} ${json.resources.wav[event.value]}`,
+      ),
+      ...json.events
+        .filter((event) => event.channel === '01' || coveredBmsonEvents.has(event))
+        .map(({ value }) => `background ${json.resources.wav[value]}`),
+    ];
+  };
 
   test.each<{ title: string; notes: Note[]; plays: string[] }>([
     {
@@ -123,7 +126,7 @@ describe('notes that share a lane and time', () => {
         ['a', 960, 960],
         ['b', 1440, 0],
       ],
-      plays: ['2-4 a', '3 b'],
+      plays: ['2-4 a', 'background b'],
     },
     {
       title: 'a tap at the end of a long note',
@@ -131,7 +134,7 @@ describe('notes that share a lane and time', () => {
         ['a', 960, 480],
         ['b', 1440, 0],
       ],
-      plays: ['2-3 a', '3 b'],
+      plays: ['2-3 a', 'background b'],
     },
     {
       title: 'a long note at the end of another',
@@ -139,7 +142,7 @@ describe('notes that share a lane and time', () => {
         ['a', 960, 480],
         ['b', 1440, 480],
       ],
-      plays: ['2-3 a', '3-4 b'],
+      plays: ['2-3 a', 'background b'],
     },
     {
       title: 'the same, listed the other way round',
@@ -147,7 +150,23 @@ describe('notes that share a lane and time', () => {
         ['b', 1440, 480],
         ['a', 960, 480],
       ],
-      plays: ['2-3 a', '3-4 b'],
+      plays: ['3-4 b', 'background a'],
+    },
+    {
+      title: 'a long note that crosses the end of another',
+      notes: [
+        ['a', 960, 960],
+        ['b', 1440, 960],
+      ],
+      plays: ['2-4 a', 'background b'],
+    },
+    {
+      title: 'a long note inside another',
+      notes: [
+        ['a', 960, 1920],
+        ['b', 1440, 480],
+      ],
+      plays: ['2-6 a', 'background b'],
     },
   ])('stay the ones bmson plays: $title', ({ notes, plays }) => {
     const { source, written, reported } = throughBMS(...notes);
@@ -163,36 +182,80 @@ describe('notes that share a lane and time', () => {
     expect(reported[0]!.message).toMatch(/^2 sound/);
   });
 
-  test.each<{ title: string; notes: Note[]; plays: string[] }>([
-    {
-      title: 'crosses it',
-      notes: [
-        ['a', 960, 960],
-        ['b', 1440, 960],
+  describe('of an LRX chart, which judges a note inside a long note', () => {
+    const longNote = '<n c="2" s="480" e="960" p="0"/>';
+    const cases: Array<{ title: string; note: string; plays: unknown[][]; background: number; message: RegExp }> = [
+      {
+        title: 'a long note is cut before one that starts inside it',
+        note: '<n c="2" s="720" e="1200" p="0"/>',
+        plays: [
+          ['ln', '12', 0.5, 'just before'],
+          ['ln', '12', 0.75, 1.25],
+        ],
+        background: 0,
+        message: /^1 long note\(s\) reach the next note/,
+      },
+      {
+        title: 'a long note is cut before one that starts at its end',
+        note: '<n c="2" s="960" e="1200" p="0"/>',
+        plays: [
+          ['ln', '12', 0.5, 'just before'],
+          ['ln', '12', 1, 1.25],
+        ],
+        background: 0,
+        message: /^1 long note\(s\) reach the next note/,
+      },
+      {
+        title: 'a long note is cut before a tap at its end',
+        note: '<n c="2" s="960" p="0"/>',
+        plays: [
+          ['ln', '12', 0.5, 'just before'],
+          ['tap', '12', 1, undefined],
+        ],
+        background: 0,
+        message: /^1 long note\(s\) reach the next note/,
+      },
+      {
+        title: 'a tap inside a long note only sounds',
+        note: '<n c="2" s="720" p="0"/>',
+        plays: [['ln', '12', 0.5, 1]],
+        background: 1,
+        message: /^1 note\(s\) lie inside a long note/,
+      },
+    ];
+    test.each(cases)('$title', ({ note, plays, background, message }) => {
+      const json = lrx(longNote, note);
+      // A pulse of LRX is 1/480 of a beat; bmson is written with 240.
+      for (const [stringify, parse, pulse] of [
+        [stringifyBMS, parseBMS, 1 / 960],
+        [stringifyBmson, parseBmson, 1 / 480],
+      ] as const) {
+        const reported: ChartExportDiagnostic[] = [];
+        const back = parse(stringify(json, { onDiagnostic: (diagnostic) => reported.push(diagnostic) }));
+        const nextStart = plays[1]?.[2] as number;
+        expect(played(back)).toEqual(
+          plays.map((play) =>
+            play.map((part) => (part === 'just before' ? Number((nextStart - pulse).toFixed(6)) : part)),
+          ),
+        );
+        expect(back.events.filter(({ channel }) => channel === '01')).toHaveLength(background);
+        const overlaps = reported.filter(({ code }) => code === 'long-note-overlap');
+        expect(overlaps).toHaveLength(1);
+        expect(overlaps[0]!.message).toMatch(message);
+      }
+    });
+  });
+
+  test('an edited bmson chart keeps the order of its sound channels, which decides the judged note', () => {
+    const json = bmson({
+      sound_channels: [
+        { name: 'a', notes: [{ x: 1, y: 1440, l: 480, c: false }] },
+        { name: 'b', notes: [{ x: 1, y: 960, l: 480, c: false }] },
       ],
-      plays: ['2-3 a', '3-5 b'],
-    },
-    {
-      title: 'ends inside it',
-      notes: [
-        ['a', 960, 1920],
-        ['b', 1440, 480],
-      ],
-      plays: ['2-3 a', '3-4 b'],
-    },
-    {
-      title: 'ends with it',
-      notes: [
-        ['a', 960, 960],
-        ['b', 1440, 480],
-      ],
-      plays: ['2-3 a', '3-4 b'],
-    },
-  ])('a long note ends where the next one starts, and is reported, when that $title', ({ notes, plays }) => {
-    const { written, reported } = throughBMS(...notes);
-    expect(written).toEqual(plays);
-    expect(reported.map(({ code }) => code)).toEqual(['long-note-overlap']);
-    expect(reported[0]!.message).toMatch(/^1 long note/);
+    });
+    expect(heard(json)).toEqual(['3-4 a', 'background b']);
+    json.metadata.title = 'edited';
+    expect(heard(parseBmson(stringifyBmson(json)))).toEqual(heard(json));
   });
 
   test('of an LRX chart keep the long note, with the other sound in the background as plugout plays it', () => {
@@ -235,6 +298,11 @@ describe('BMS objects that share a lane and time', () => {
     {
       title: 'a long note without the note its #LNOBJ end replaces',
       lines: ['#WAV03 c.wav', '#LNOBJ 02', '#00111:0103', '#00111:0002'],
+      plays: ['ln 2 a.wav'],
+    },
+    {
+      title: 'a long note without the notes it covers, which do not sound either',
+      lines: ['#LNTYPE 1', '#00151:01000001', '#00111:00020000', '#00111:00000002'],
       plays: ['ln 2 a.wav'],
     },
   ])('go to bmson as $title', ({ lines, plays }) => {
@@ -324,18 +392,21 @@ describe('objects without a line order that share a lane and time', () => {
     expect(heard(write(json).back)).toEqual(heard(json));
   });
 
-  test('keep a long note whose #LNOBJ end has another note on it, which is reported', () => {
+  test('keep a long note whose #LNOBJ end has another note on it, which does not play', () => {
     const json = edited(bms(...wavs, '#LNOBJ 02', '#00111:0102'), at('03', { position: [2, 4] }));
-    expect(heard(json).notes).toEqual(['ln 11 2 a.wav 3', 'tap 11 3 c.wav undefined']);
+    expect(heard(json)).toEqual({ notes: ['ln 11 2 a.wav 3'], background: [] });
     const { back, reported } = write(json);
-    expect(heard(back)).toEqual({ notes: ['ln 11 2 a.wav 3'], background: ['3 c.wav'] });
-    expect(reported).toEqual(['long-note-overlap']);
+    expect(heard(back)).toEqual(heard(json));
+    expect(reported).toEqual([]);
   });
 
-  test('cut a long note of Be-Music JSON where the next one starts, which is reported', () => {
+  test('cut a long note of Be-Music JSON just before the next one starts, which is reported', () => {
     const json = document(at('01', { bmson: { l: 480 } }), at('02', { position: [1, 4], bmson: { l: 480 } }));
     const { back, reported } = write(json);
-    expect(heard(back).notes).toEqual(['ln 11 2 a.wav 2.5', 'ln 11 2.5 b.wav 3.5']);
+    expect(played(back)).toEqual([
+      ['ln', '11', 2, 2.497917],
+      ['ln', '11', 2.5, 3.5],
+    ]);
     expect(reported).toEqual(['long-note-overlap']);
   });
 });
