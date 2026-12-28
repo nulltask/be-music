@@ -9,6 +9,7 @@ import {
   normalizeObjectKey,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicMeasure,
   type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
 } from '@be-music/chart-source';
@@ -317,6 +318,13 @@ export interface ReplayContext {
   laneCache?: LaneNotesCache;
 }
 
+/** The measures by index: the first one listed where a chart lists one twice. */
+function firstMeasures(measures: readonly BeMusicMeasure[]): Map<number, BeMusicMeasure> {
+  const byIndex = new Map<number, BeMusicMeasure>();
+  for (const measure of measures) if (!byIndex.has(measure.index)) byIndex.set(measure.index, measure);
+  return byIndex;
+}
+
 /**
  * The chart for one outcome, as the parser's `resolveControlFlow` builds it: the content outside control flow, then the
  * applied lines in file order (headers re-applied with the parser's rules, objects appended). Returns the buckets the
@@ -345,6 +353,7 @@ function replayEntries(
   };
   const touched = new Set<string>();
   const added = new Map<string, BeMusicEvent[]>();
+  let measures: Map<number, BeMusicMeasure> | undefined;
   for (const index of applied) {
     const entry = entries[index]!;
     if (entry.kind === 'header') {
@@ -356,10 +365,16 @@ function replayEntries(
     }
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
       const { measure: index, measureLength: length, bmsLineOrder } = entry;
-      const existing = json.measures.find((measure) => measure.index === index);
+      measures ??= firstMeasures(json.measures);
+      const existing = measures.get(index);
       if (replacesMeasureLength(entry, existing)) {
-        if (existing) Object.assign(existing, { length, bmsLineOrder });
-        else json.measures.push({ index, length, bmsLineOrder });
+        if (existing) {
+          Object.assign(existing, { length, bmsLineOrder });
+        } else {
+          const measure = { index, length, bmsLineOrder };
+          json.measures.push(measure);
+          measures.set(index, measure);
+        }
         touched.add(LENGTHS_BUCKET);
       }
     }
