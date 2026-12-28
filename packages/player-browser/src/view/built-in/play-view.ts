@@ -176,8 +176,9 @@ export class BuiltInPlayView
 
   /**
    * The skin's stage: its portrait stage while the screen is upright and the chart fits a portrait playfield, its
-   * narrow stage on a landscape screen nearer 4:3 than 16:9 in the standard layout, its landscape stage otherwise. Read
-   * every frame, so a rotation or a resize mid-play re-lays the screen out on the next frame.
+   * narrow stage on a landscape screen nearer 4:3 than 16:9 in the standard layout (double play excepted, two players
+   * not), its landscape stage otherwise. Read every frame, so a rotation or a resize mid-play re-lays the screen out on
+   * the next frame.
    */
   get beMusicStage(): BeMusicStage | undefined {
     const screen = this.host?.app.screen;
@@ -189,6 +190,7 @@ export class BuiltInPlayView
         playVariant: this.play.chartPlayVariant,
         ...(this.play.footPedalChannel !== undefined ? { footPedalChannel: this.play.footPedalChannel } : {}),
         layoutMode: this.layoutMode,
+        twoPlayer: this.play.secondPlayer !== undefined,
       },
     );
   }
