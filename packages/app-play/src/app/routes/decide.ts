@@ -10,6 +10,7 @@ import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
 import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
+  createBeatorajaDecideLoadState,
   createDecideScene,
   type ControlSettings,
   type PlayScene,
@@ -319,7 +320,40 @@ export class DecideRoute {
     // overlay so each scene transition consults the family helper afresh.
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
-    const kit = await this.familyKits.decideKitFor(decideFamily, chartEntry, playsOnBeatoraja);
+    const practice = overrides.practice ?? this.playOptions.current.practice;
+    /** What the screen shows of the play about to start. */
+    const shownPlay = {
+      chart: chartEntry,
+      playOptions: {
+        ...(then?.definition === undefined
+          ? this.playOptions.current
+          : resolveLR2GradeCoursePlaySettings(then.definition, this.playOptions.current)),
+        autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
+        practice,
+      },
+      savesScore: this.sceneSettings.savesScore({ practice }),
+      judgeRuleset: this.guiState.judgeRuleset,
+      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
+      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
+      ...(then?.course !== undefined ? { course: then.course } : {}),
+      ...(then?.replay === true ? { replay: true } : {}),
+    };
+    // A beatoraja skin loads with the play at hand, as beatoraja's does: its script may make a text of the chart's level.
+    // The branches are drawn before it then, so that the skin, the screen and the play have the same.
+    const drawn =
+      decideFamily === 'beatoraja' ? resolvePlayChart(chartEntry.chart, { conditionalBranches: true }) : undefined;
+    const kit = await this.familyKits.decideKitFor(
+      decideFamily,
+      chartEntry,
+      playsOnBeatoraja,
+      drawn !== undefined
+        ? createBeatorajaDecideLoadState({
+            ...shownPlay,
+            playChart: drawn.chart,
+            volumes: this.sceneSettings.volumes.read(),
+          })
+        : undefined,
+    );
     const launch = this.takeLaunch(navigation);
     if (!navigation.current) return;
     if (kit === undefined) {
@@ -366,31 +400,18 @@ export class DecideRoute {
           void this.showSelect(this.router.begin({ continuesRun: true }));
         }),
     };
-    const practice = overrides.practice ?? this.playOptions.current.practice;
+    const resolved = launch?.resolved ?? drawn;
     const decide = createDecideScene(kit, {
+      ...shownPlay,
       controls: this.controls(),
-      chart: chartEntry,
-      playOptions: {
-        ...(then?.definition === undefined
-          ? this.playOptions.current
-          : resolveLR2GradeCoursePlaySettings(then.definition, this.playOptions.current)),
-        autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
-        practice,
-      },
       volumes: this.sceneSettings.volumes,
-      savesScore: this.sceneSettings.savesScore({ practice }),
-      judgeRuleset: this.guiState.judgeRuleset,
-      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
-      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
       source: resolveChartSource(this.library.collection, chartEntry),
       // The LR2 / built-in select screen plays the theme's decide jingle as the chart is picked, and lets it ring on
       // into the play, so those screens play none of their own. The beatoraja screen plays its theme's decide sound.
       sounds: kit.family === 'beatoraja' ? systemSoundSetFromBeatoraja({ bgm: this.beatoraja.beatorajaThemeBGM }) : {},
       audio: this.audio,
       on: { continue: callbacks.onContinue, cancel: callbacks.onCancel },
-      ...(launch !== undefined ? { resolved: launch.resolved } : {}),
-      ...(then?.course !== undefined ? { course: then.course } : {}),
-      ...(then?.replay === true ? { replay: true } : {}),
+      ...(resolved !== undefined ? { resolved } : {}),
     });
     if (launch !== undefined) {
       preload = launch.preload;

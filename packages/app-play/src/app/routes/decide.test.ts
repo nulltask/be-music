@@ -21,7 +21,10 @@ import type { PlayerNavigation, PlayerScene, PlayAppElements } from '../../types
 import { SceneRouter } from '../scene-router.ts';
 import { DecideRoute, playingFamily, type DecideContinuation, type DecideRouteDeps } from './decide.ts';
 
-vi.mock('@be-music/player-browser/host', () => ({ createDecideScene: vi.fn() }));
+vi.mock('@be-music/player-browser/host', () => ({
+  createBeatorajaDecideLoadState: vi.fn((load: unknown) => ({ load })),
+  createDecideScene: vi.fn(),
+}));
 vi.mock('../../recording-controller.ts', () => ({ startAutomaticRecording: vi.fn() }));
 
 type Family = DecideSceneKit['family'];
@@ -107,7 +110,7 @@ function fakeShell(): { readonly classes: Set<string>; readonly shell: HTMLDivEl
  * The decide route on a real scene router over a fake stage, with the select screen up and fake services. The decide
  * screen is drawn by `decideFamily` (`undefined`: no decide screen), the play by `playFamily`.
  */
-async function harness(options: { decideFamily?: Family | null; playFamily?: Family } = {}) {
+async function harness(options: { decideFamily?: Family | null; playFamily?: Family; themeDecides?: boolean } = {}) {
   const stage: (PlayerScene | undefined)[] = [];
   const onInterrupt = vi.fn();
   const router = new SceneRouter<PlayerScene, PlayScene, SelectScene>({
@@ -146,13 +149,17 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
   const recording = {} as RecordingDeps;
   const selectRoute = { lastSelectNavigation: undefined as BrowseSnapshot | undefined };
   const state: FamilyDispatchState = {
-    beatorajaTheme: undefined,
+    beatorajaTheme:
+      options.themeDecides === true
+        ? ({ theme: { decideSkin: {} } } as unknown as FamilyDispatchState['beatorajaTheme'])
+        : undefined,
     selectSkin: undefined,
     decideSkin: undefined,
     resultSkin: undefined,
     playSkins: {},
     skinFamilyOverride: 'auto',
   };
+
   const deps = {
     router,
     controls: () => ({}),
@@ -235,7 +242,7 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     await h.start(chartEntry('a'), { autoPlay: true });
 
     const decide = h.decides[0]!;
-    expect(h.deps.familyKits.decideKitFor).toHaveBeenCalledWith('default', chartEntry('a'), false);
+    expect(h.deps.familyKits.decideKitFor).toHaveBeenCalledWith('default', chartEntry('a'), false, undefined);
     expect(decide.kit).toEqual({ family: 'built-in' });
     expect(decide.options).toMatchObject({
       chart: chartEntry('a'),
@@ -534,7 +541,7 @@ describe('DecideRoute: the other families', () => {
   test('a play on the beatoraja play screen asks for its decide kit as one, and names itself once it starts', async () => {
     const h = await harness({ decideFamily: 'beatoraja', playFamily: 'beatoraja' });
     await h.start(chartEntry('a'));
-    expect(h.deps.familyKits.decideKitFor).toHaveBeenCalledWith('default', chartEntry('a'), true);
+    expect(h.deps.familyKits.decideKitFor).toHaveBeenCalledWith('default', chartEntry('a'), true, undefined);
     const { decide, play } = await decided(h);
     play.load.resolve();
     decide.options.on.continue();
@@ -710,5 +717,30 @@ describe('DecideRoute: what the player starts while a start still loads', () => 
     await slow;
     expect(h.decides.map((decide) => decide.options.chart.id)).toEqual(['picked later']);
     expect(h.router.current).toBe(h.decides[0]);
+  });
+});
+
+describe('DecideRoute: a beatoraja theme’s decide skin', () => {
+  test('loads with the play the screen shows and the play plays', async () => {
+    const h = await harness({ decideFamily: 'beatoraja', playFamily: 'beatoraja', themeDecides: true });
+    await h.start(chartEntry('a'), { autoPlay: true });
+    const [family, , , state] = h.deps.familyKits.decideKitFor.mock.calls[0]!;
+    expect(family).toBe('beatoraja');
+    const { load } = state as unknown as { load: { playChart: unknown } };
+    const { decide } = await decided(h);
+    const { resolved } = decide.options;
+    expect(load).toMatchObject({ chart: chartEntry('a'), playOptions: decide.options.playOptions, savesScore: true });
+    expect(load.playChart).toBe(resolved?.chart);
+    expect(resolved).toBeDefined();
+  });
+
+  test('each chart’s skin loads with that chart', async () => {
+    const h = await harness({ decideFamily: 'beatoraja', playFamily: 'beatoraja', themeDecides: true });
+    await h.start(chartEntry('a'));
+    await h.start(chartEntry('b'));
+    const loads = h.deps.familyKits.decideKitFor.mock.calls.map(
+      ([, , , state]) => (state as unknown as { load: { chart: LibraryChart } }).load.chart.id,
+    );
+    expect(loads).toEqual(['a', 'b']);
   });
 });
