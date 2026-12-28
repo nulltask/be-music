@@ -1,3 +1,5 @@
+import { resolveBMZOps } from '@be-music/skin-beatoraja/scene';
+import { readBMZDecideFacts } from './bmz-scene-facts.ts';
 import { BEATORAJA_OP, TIMER_FADEOUT, TIMER_STARTINPUT, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { parseChart } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
@@ -10,7 +12,7 @@ import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import type { DecideFrame } from '../types.ts';
-import { BeatorajaDecideView } from './decide-view.ts';
+import { BeatorajaDecideView, createBeatorajaDecideLoadState } from './decide-view.ts';
 
 const chart = createEmptyJSON('bms');
 chart.metadata.difficulty = 3;
@@ -32,8 +34,11 @@ const HOST = {
   app: { screen: { width: 1280, height: 720 } },
 } as unknown as PixiSceneHost;
 
-function createView(skinSounds?: { play: () => boolean; loop: () => boolean; stop: () => boolean }) {
-  const skin: BeatorajaSkin = { type: 6, w: 1280, h: 720, image: [], destination: [] };
+function createView(
+  skinSounds?: { play: () => boolean; loop: () => boolean; stop: () => boolean },
+  property: BeatorajaSkin['property'] = [],
+) {
+  const skin: BeatorajaSkin = { type: 6, w: 1280, h: 720, image: [], destination: [], property };
   const empty = new Map<number | string, Texture>();
   const textures: BeatorajaTextureCache = {
     get: (id) => empty.get(id),
@@ -92,6 +97,20 @@ describe('BeatorajaDecideView', () => {
     const stage = update.mock.calls[2]![0] as BeatorajaRenderContext;
     expect([BEATORAJA_OP.MODE_COURSE, BEATORAJA_OP.COURSE_STAGE1].every((op) => stage.activeOps.has(op))).toBe(true);
     view.dispose();
+  });
+
+  it("leaves an op of bmz-player's to the skin whose own option takes it", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const litOf = async (op?: number) => {
+      const view = createView(undefined, op === undefined ? [] : [{ name: 'x', item: [{ name: 'on', op }] }]);
+      await view.attach(HOST, () => undefined);
+      view.draw(frame());
+      view.dispose();
+      return (update.mock.lastCall![0] as BeatorajaRenderContext).activeOps;
+    };
+    const taken = resolveBMZOps(readBMZDecideFacts(frame()))[0]!;
+    expect((await litOf()).has(taken)).toBe(true);
+    expect((await litOf(taken)).has(taken)).toBe(false);
   });
 
   it('tells a chart with a text file from one without', async () => {
@@ -214,5 +233,33 @@ describe('BeatorajaDecideView', () => {
     await view.attach(HOST, () => undefined);
     view.draw(frame());
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('createBeatorajaDecideLoadState', () => {
+  const load = (overrides: Partial<LibraryChart> = {}) =>
+    createBeatorajaDecideLoadState({
+      chart: { ...CHART, ...overrides },
+      playChart: chart,
+      playOptions: DEFAULT_PLAY_OPTIONS,
+      playerName: 'DJ',
+    });
+
+  it('reads the play about to start as the screen will, and starts nothing', () => {
+    const state = load({ playLevel: 5, totalNotes: 17 });
+    expect(state.number?.(96)).toBe(5);
+    expect(state.number?.(74)).toBe(17);
+    expect(state.text?.(2)).toBe('DJ');
+    expect(state.text?.(10)).toBe('Chart');
+    expect(state.option?.(BEATORAJA_OP.DIFFICULTY_HYPER)).toBe(true);
+    expect(state.option?.(BEATORAJA_OP.DIFFICULTY_ANOTHER)).toBe(false);
+    // The play has not loaded yet.
+    expect(state.option?.(BEATORAJA_OP.NOW_LOADING)).toBe(true);
+    expect(state).not.toHaveProperty('setTimer');
+    expect(state).not.toHaveProperty('eventExec');
+  });
+
+  it('reads each chart its own level', () => {
+    expect([5, 12].map((playLevel) => load({ playLevel }).number?.(96))).toEqual([5, 12]);
   });
 });

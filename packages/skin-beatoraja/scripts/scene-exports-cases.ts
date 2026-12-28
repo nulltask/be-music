@@ -212,6 +212,18 @@ const BENCH_FILES = new Map<string, Uint8Array>(
 );
 const BENCH_DATE = new Date(2026, 9, 16, 12, 34, 56);
 
+const BMZ_FACTS: sceneAPI.BMZFacts = {
+  keyMode: 14,
+  sourceKeyMode: 7,
+  longNoteProfile: 5,
+  judgeRuleset: 'lr2',
+  longNotes: { longNoteMode: 'CN', longNoteOverride: 'AUTO' },
+  hiSpeed: { floating: true, normal: false, greenNumber: 300 },
+  score: { exScore: 1550, total: 1000 },
+  firstPlay: true,
+};
+const BMZ_BPM_SEGMENTS = Array.from({ length: 200 }, (_, index) => ({ seconds: index, bpm: 120 + (index % 7) * 20 }));
+
 export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCase): void {
   // Inputs and the score numbers
   define('skin-beatoraja.scene.beatorajaWallClockOf', {
@@ -865,6 +877,69 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
   define('skin-beatoraja.scene.pickBeatorajaThemeBGMPaths', {
     run: () => {
       sceneAPI.pickBeatorajaThemeBGMPaths(BENCH_FILES.keys());
+    },
+  });
+
+  // bmz-player's ids
+  const bmzBPMChanges = sceneAPI.planBMZBPMChanges(BMZ_BPM_SEGMENTS);
+  define('skin-beatoraja.scene.bmzKeyMode', {
+    run: () => {
+      sceneAPI.bmzKeyMode('generic-6');
+    },
+  });
+  define('skin-beatoraja.scene.planBMZKeyMode', {
+    run: () => {
+      sceneAPI.planBMZKeyMode('7', 'BATTLE', 0);
+    },
+  });
+  define('skin-beatoraja.scene.bmzHiSpeedOfOptions', {
+    run: () => {
+      sceneAPI.bmzHiSpeedOfOptions({ classicHiSpeed: false, floatingHiSpeed: true, normalHiSpeedLevel: 7 });
+    },
+  });
+  define('skin-beatoraja.scene.bmzHiSpeedOfPlay', {
+    run: () => {
+      sceneAPI.bmzHiSpeedOfPlay({ multiplier: 1, normalLevel: 7 }, 300);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZNumber', {
+    run: () => {
+      sceneAPI.resolveBMZNumber(1980, BMZ_FACTS);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZIndex', {
+    run: () => {
+      sceneAPI.resolveBMZIndex(19_150, BMZ_FACTS);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZText', {
+    run: () => {
+      sceneAPI.resolveBMZText(1976, BMZ_FACTS);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZOps', {
+    run: () => {
+      sceneAPI.resolveBMZOps(BMZ_FACTS);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZBPMLeadMs', {
+    run: () => {
+      sceneAPI.resolveBMZBPMLeadMs({ leadMs: 1500 });
+    },
+  });
+  define('skin-beatoraja.scene.planBMZBPMChanges', {
+    run: () => {
+      sceneAPI.planBMZBPMChanges(BMZ_BPM_SEGMENTS);
+    },
+  });
+  define('skin-beatoraja.scene.findBMZBPMChanges', {
+    run: () => {
+      sceneAPI.findBMZBPMChanges(bmzBPMChanges, 100, 1);
+    },
+  });
+  define('skin-beatoraja.scene.resolveBMZSplitJudge', {
+    run: () => {
+      sceneAPI.resolveBMZSplitJudge({ judge: 'GREAT', combo: 12, deltaMs: -8.4 }, { side: 1, plate: 1, lane: 3 });
     },
   });
 }
