@@ -8,7 +8,7 @@ import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import { resolveBeatorajaSkinConditions } from './conditions.ts';
 import { asLoadedBytes, findCaseInsensitivePath, type BeatorajaSkinFileEntry } from './file-lookup.ts';
 import { resolveBeatorajaSkinIncludes } from './includes.ts';
-import { headerFromBeatorajaSkinJSON, parseBeatorajaIncludedJSON, parseBeatorajaSkinJSON } from './json.ts';
+import { copyJSON, headerFromBeatorajaSkinJSON, parseBeatorajaIncludedJSON, parseBeatorajaSkinJSON } from './json.ts';
 import {
   evaluateBeatorajaLuaSkin,
   readBeatorajaJSONSkinScripts,
@@ -116,7 +116,7 @@ export function loadBeatorajaSkin(options: LoadBeatorajaSkinOptions): LoadBeator
       const parsed = parseBeatorajaSkinJSON(entryBytes);
       const plain = includeFiles(parsed, entryKey, options.files);
       // Callers can mutate the skin and its header independently.
-      const header = structuredClone(headerFromBeatorajaSkinJSON(plain.skin));
+      const header = copyJSON(headerFromBeatorajaSkinJSON(plain.skin));
       if (skinConfig === undefined) {
         const { skin, hasScripts } = readPropertyNames(plain.skin);
         return { ok: true, header, skin, format, ...(plain.usesPicks || hasScripts ? { needsOptions: true } : {}) };

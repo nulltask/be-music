@@ -52,6 +52,18 @@ export function parseBeatorajaSkinJSONHeader(source: Uint8Array | string): Beato
   return headerFromBeatorajaSkinJSON(parseBeatorajaSkinJSON(source));
 }
 
+/** A copy of parsed JSON that shares nothing with it. `structuredClone` takes several times as long. */
+export function copyJSON<T>(value: T): T {
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(copyJSON) as T;
+  const copy = { ...value };
+  for (const name in copy) {
+    const field = copy[name];
+    if (typeof field === 'object' && field !== null) copy[name] = copyJSON(field);
+  }
+  return copy;
+}
+
 /** Extracts a header from a JSON skin that has already been parsed. */
 export function headerFromBeatorajaSkinJSON(skin: BeatorajaSkin): BeatorajaSkinHeader {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
