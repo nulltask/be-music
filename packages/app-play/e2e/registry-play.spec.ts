@@ -8,7 +8,7 @@ import {
   RELEASE_ID,
   UNKNOWN_RELEASE_ID,
 } from './registry.ts';
-import { expect, SMOKE, test } from './support.ts';
+import { expect, SMOKE, smokeGroup, test } from './support.ts';
 
 /** Going from the Be-Music Registry to the player: play links (`?release=`) and add links (`/library/add`). */
 
@@ -256,24 +256,28 @@ test('what another tab added to the library shows on coming back to the page', S
   expect(returned.scene.kind).toBe('select');
 });
 
-test("an added Course stays in the Registry's course folder after a reload", SMOKE, async ({ player, page }) => {
-  await mockRegistry(page);
-  await player.open({}, { type: 'course', id: COURSE_ID }, { path: '/library/add' });
-  const dialog = page.locator('dialog.library-add-dialog');
-  await expect(dialog).toContainText(COURSE_NAME);
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(dialog).toContainText('Already in your library');
-  await dialog.getByRole('button', { name: 'Close' }).click();
+test(
+  "an added Course stays in the Registry's course folder after a reload",
+  smokeGroup(1),
+  async ({ player, page }) => {
+    await mockRegistry(page);
+    await player.open({}, { type: 'course', id: COURSE_ID }, { path: '/library/add' });
+    const dialog = page.locator('dialog.library-add-dialog');
+    await expect(dialog).toContainText(COURSE_NAME);
+    await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(dialog).toContainText('Already in your library');
+    await dialog.getByRole('button', { name: 'Close' }).click();
 
-  for (const visit of ['the visit that added it', 'the next visit']) {
-    await test.step(visit, async () => {
-      if (visit === 'the next visit') await player.open();
-      const state = await player.browseTo(REGISTRY_GRADE_FOLDER, COURSE_NAME);
-      expect(state.cursor?.folderPath).toEqual(['Courses', REGISTRY_GRADE_FOLDER]);
-      expect(state.cursor?.bar?.course).toMatchObject({ kind: 'grade' });
-    });
-  }
-});
+    for (const visit of ['the visit that added it', 'the next visit']) {
+      await test.step(visit, async () => {
+        if (visit === 'the next visit') await player.open();
+        const state = await player.browseTo(REGISTRY_GRADE_FOLDER, COURSE_NAME);
+        expect(state.cursor?.folderPath).toEqual(['Courses', REGISTRY_GRADE_FOLDER]);
+        expect(state.cursor?.bar?.course).toMatchObject({ kind: 'grade' });
+      });
+    }
+  },
+);
 
 test('a folder-only Package remains playable from Added from across reloads', async ({ player, page }) => {
   const registry = await mockRegistry(page, { subscribed: true });
