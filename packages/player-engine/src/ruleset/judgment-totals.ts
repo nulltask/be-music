@@ -11,6 +11,10 @@
  * As LR2 counts them: an empty POOR and a mine add to its POOR alone, and neither moves its note count nor breaks the
  * combo (OpenLR2 `ApplyJudgeNote`, `ApplyJudgeMine`).
  *
+ * Under a ruleset that charges a note one miss at most (beatoraja's 9 KEY) the counts do not say how many notes were
+ * judged: a BAD leaves its note to be judged again, and a note that drew its miss goes by without a POOR. The play then
+ * counts them itself (`judgedNotes`).
+ *
  * `poor` is always the engine's: the notes judged POOR and the mine hits, never the empty POORs. The POOR a screen shows
  * under LR2 has them too (`resolveDisplayedPoor`); a result that carries that one is read through
  * {@link resolveResultJudgments}.
@@ -21,7 +25,10 @@ import type { ScoreSummary } from './score.ts';
 
 /** The counts that say how many notes were judged, as the engine keeps them ({@link ScoreSummary}). */
 export type NoteJudgmentCounts = Readonly<
-  Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor'> & { minePoor?: number | undefined }
+  Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor'> & {
+    minePoor?: number | undefined;
+    judgedNotes?: number | undefined;
+  }
 >;
 
 /** The counts {@link countJudgmentTotals} reads. */
@@ -33,7 +40,7 @@ export interface JudgmentTotals {
   readonly notePoor: number;
   /** The empty POORs. */
   readonly emptyPoor: number;
-  /** The notes judged so far: every PERFECT, GREAT, GOOD and BAD, and {@link notePoor}. */
+  /** The notes judged so far: every PERFECT, GREAT, GOOD and BAD, and {@link notePoor}, unless the play counted them. */
   readonly judgedNotes: number;
   /** The judgments that break a combo: every BAD, and {@link notePoor}. */
   readonly comboBreaks: number;
@@ -41,10 +48,10 @@ export interface JudgmentTotals {
   readonly missCount: number;
 }
 
-/** The notes `counts` have judged: every judgment that takes a note, which a mine hit does not. */
+/** The notes `counts` have judged: the play's own count, else every judgment that takes a note, which a mine hit does not. */
 export function countJudgedNotes(counts: NoteJudgmentCounts): number {
-  const { perfect, great, good, bad, poor, minePoor = 0 } = counts;
-  return perfect + great + good + bad + poor - minePoor;
+  const { perfect, great, good, bad, poor, minePoor = 0, judgedNotes } = counts;
+  return judgedNotes ?? perfect + great + good + bad + poor - minePoor;
 }
 
 /** What `counts` come to: the notes judged, the combo breaks and the BP (see the module comment). */

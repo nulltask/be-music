@@ -24,6 +24,7 @@ export {
   type PlayerUIHellChargeState,
   type PlayerUILongNoteMode,
   type PlayerUILongNoteOutcome,
+  type PlayerUIPassedNote,
   type PlayerUISeekJudgment,
   type PlayerUISeekSnapshot,
   type PlayerUISignalBus,

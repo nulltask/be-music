@@ -562,6 +562,12 @@ export interface PlayerSummary {
   emptyPoor: number;
   /** LR2 mine hits already included in `poor`; not judgment notes and never a combo break. */
   minePoor?: number;
+  /**
+   * How many notes were judged, under a ruleset that charges a note one miss at most (`RulesetConfig.oneMissPerNote`): a
+   * BAD leaves its note to be judged again, and a note whose miss was charged goes by without a POOR, so the counts do not
+   * add up to it. Absent otherwise: the counts tell.
+   */
+  judgedNotes?: number;
   exScore: number;
   score: number;
   /**
@@ -571,7 +577,7 @@ export interface PlayerSummary {
   combo?: number;
   /**
    * Whether the play is a full combo, where the counts against `total` cannot tell: a mode whose empty POOR breaks combo
-   * (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
+   * (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
    * Absent otherwise, and in older results: the counts decide.
    */
   fullCombo?: boolean;

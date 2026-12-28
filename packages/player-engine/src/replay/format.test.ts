@@ -126,18 +126,18 @@ describe('replay format', () => {
     expect(() => parseReplay(JSON.stringify(unmarked))).toThrow(/chart\.bmd/);
   });
 
-  test('preserves mine POOR counts and rejects negative or fractional counts', () => {
+  test.each(['minePoor', 'judgedNotes'] as const)('preserves %s and rejects negative or fractional counts', (field) => {
     const replay = makeReplay();
-    replay.results!.native!.minePoor = 1;
+    replay.results!.native![field] = 1;
     expect(parseReplay(serializeReplay(replay))).toEqual(replay);
     for (const value of [-1, 0.5, '1']) {
       expect(() =>
         parseReplay(
           corrupt((log) => {
-            log.results.native.minePoor = value;
+            log.results.native[field] = value;
           }),
         ),
-      ).toThrow(/minePoor: expected a non-negative integer/);
+      ).toThrow(`${field}: expected a non-negative integer`);
     }
   });
 

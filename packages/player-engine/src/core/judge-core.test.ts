@@ -275,25 +275,34 @@ describe('judge core', () => {
     expect(effects.filter((effect) => effect.kind === 'sound' && effect.source === 'manual-note')).toHaveLength(2);
   });
 
-  test('LR2 follows only the consumed lane and stops at a long-note head', () => {
-    const json = chart(
-      [
-        { measure: 1, channel: '11', position: [0, 1000], value: '01' },
-        { measure: 1, channel: '12', position: [10, 1000], value: '01' },
-        { measure: 1, channel: '51', position: [100, 1000], value: '01' },
-        { measure: 1, channel: '11', position: [450, 1000], value: '01' },
-        { measure: 1, channel: '51', position: [400, 1000], value: '01' },
-      ],
-      (json) => {
-        json.bms.lnType = 1;
-      },
-    );
-    const state = createCore(json, 'lr2');
-    stepJudgeCore(state, press(1.15, '11', '12'));
-    expect(state.summary).toMatchObject({ bad: 1, perfect: 0 });
-    expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(1);
-    expect(state.activeLongNotes.size).toBe(0);
-  });
+  test.each([
+    // An LN is judged once, 50 ms late, and not held; a CN or HCN is left alone.
+    { lnMode: 1, good: 1, judged: 2 },
+    { lnMode: 2, good: 0, judged: 1 },
+    { lnMode: 3, good: 0, judged: 1 },
+  ] as const)(
+    'LR2 follows only the consumed lane, up to a long note in #LNMODE $lnMode',
+    ({ lnMode, good, judged }) => {
+      const json = chart(
+        [
+          { measure: 1, channel: '11', position: [0, 1000], value: '01' },
+          { measure: 1, channel: '12', position: [10, 1000], value: '01' },
+          { measure: 1, channel: '51', position: [100, 1000], value: '01' },
+          { measure: 1, channel: '11', position: [450, 1000], value: '01' },
+          { measure: 1, channel: '51', position: [400, 1000], value: '01' },
+        ],
+        (json) => {
+          json.bms.lnType = 1;
+          json.bms.lnMode = lnMode;
+        },
+      );
+      const state = createCore(json, 'lr2');
+      stepJudgeCore(state, press(1.15, '11', '12'));
+      expect(state.summary).toMatchObject({ bad: 1, perfect: 0, good });
+      expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(judged);
+      expect(state.activeLongNotes.size).toBe(0);
+    },
+  );
 
   test.each([
     ['beatoraja', 100],

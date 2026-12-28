@@ -327,6 +327,7 @@ export function getResultData(ctx: PlayEndingContext): PlayResult | undefined {
             exScore: ctx.score.exScore,
             noteCount: ctx.score.total,
             ...(ctx.score.minePoor !== undefined ? { minePoor: ctx.score.minePoor } : {}),
+            ...(ctx.score.judgedNotes !== undefined ? { judgedNotes: ctx.score.judgedNotes } : {}),
             ...(ctx.score.fullCombo !== undefined ? { fullCombo: ctx.score.fullCombo } : {}),
             ...(ctx.score.playedNoteCount !== undefined ? { playedNoteCount: ctx.score.playedNoteCount } : {}),
             maxCombo: ctx.playState.maxCombo,

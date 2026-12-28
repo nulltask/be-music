@@ -122,6 +122,8 @@ export interface ReplayCourseResult {
   maxCombo: number;
   /** Mine POORs included in judge.poor, not consumed judgment notes. */
   minePoor?: number;
+  /** The notes judged, where the counts cannot tell (`ReplayRulesetResult.judgedNotes`); absent otherwise. */
+  judgedNotes?: number;
   /** Whether the run is a full combo, where `noteCount` cannot tell (`ReplayRulesetResult.fullCombo`); absent otherwise. */
   fullCombo?: boolean;
 
@@ -291,6 +293,7 @@ export function aggregateCourseResult(
     missCount,
     maxCombo: partial.maxCombo,
     ...(minePoor > 0 ? { minePoor } : {}),
+    ...(stageResults.some((stage) => stage.judgedNotes !== undefined) ? { judgedNotes: judged } : {}),
     ...(partial.fullCombo !== undefined ? { fullCombo: partial.fullCombo } : {}),
 
     djLevel: resolveDXRankLabel(exScore, noteCount),
@@ -438,6 +441,7 @@ function nonstopCourseResult(
     missCount: resolveMissCount(judge, fullCount - judged),
     maxCombo: run.maxCombo,
     ...(run.minePoor !== undefined ? { minePoor: run.minePoor } : {}),
+    ...(run.judgedNotes !== undefined ? { judgedNotes: run.judgedNotes } : {}),
     ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),
 
     djLevel: resolveDXRankLabel(run.exScore, noteCount),
@@ -782,6 +786,7 @@ function parseCourseResults(results: Record<string, unknown>): Record<string, Re
       missCount: expectFiniteNumber(record.missCount, `${path}.missCount`),
       maxCombo: base!.maxCombo,
       ...(base!.minePoor !== undefined ? { minePoor: base!.minePoor } : {}),
+      ...(base!.judgedNotes !== undefined ? { judgedNotes: base!.judgedNotes } : {}),
       djLevel: expectString(record.djLevel, `${path}.djLevel`),
       gauge: {
         type: base!.gauge.type,

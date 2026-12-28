@@ -45,13 +45,23 @@ test('LR2 chains multiple BADs, then stops after the first PGREAT', async () => 
   expect(play.simulated!.lr2!.judge).toMatchObject({ pgreat: 1, bad: 2, poor: 1 });
 });
 
-test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
-  '%s never chains through a long-note head',
-  async (judgeRuleset) => {
+test.each([
+  // The LN is judged once, 50 ms late, and not held; its tail is never missed.
+  ['lr2', 1, { good: 1, bad: 1, poor: 1 }],
+  // A charge note stops the press, and is missed at both ends.
+  ['lr2', 2, { good: 0, bad: 1, poor: 3 }],
+  ['lr2', 3, { good: 0, bad: 1, poor: 3 }],
+  ['beatoraja', 1, {}],
+  ['dx', 1, {}],
+  ['plugout', 1, {}],
+] as const)(
+  'a %s press that goes on to a long note in #LNMODE %i is judged the same again',
+  async (judgeRuleset, lnMode, expected) => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 240;
     chart.metadata.rank = 2;
     chart.bms.lnObjs = ['AA'];
+    chart.bms.lnMode = lnMode;
     chart.events = [
       { measure: 1, channel: '11', position: [0, 1000], value: '01' },
       { measure: 1, channel: '11', position: [100, 1000], value: '01' },
@@ -62,6 +72,6 @@ test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     const { ruleset: _native, ...native } = play.replay!.results!.native!;
     const { ruleset: _simulated, ...simulated } = play.simulated![judgeRuleset]!;
     expect(native).toEqual(simulated);
-    if (judgeRuleset === 'lr2') expect(native.judge).toMatchObject({ pgreat: 0, bad: 1, poor: 2 });
+    expect(native.judge).toMatchObject(expected);
   },
 );
