@@ -422,10 +422,12 @@ The selected gauge is passed to the shared engine, which resolves it against the
 
 The groove-gauge bar renders as LR2's 50 beads (2 % each) using the single `#SRC_GROOVEGAUGE` 4-cell sprite (`表赤/表緑/裏赤/裏緑` = lit-red, lit-green, unlit-red, unlit-green). Beads at or above the 80 % clear border use the green cell; below it they use red. Survival gauges (HARD / DEATH) have no clear border in LR2, so the whole bar renders red. The bar tracks the live gauge value only — there is no peak-hold / afterimage bead (LR2 has none). The bead cell-selection logic is the pure `resolveGrooveGaugeBeads` helper in `view/lr2/play-hud.ts`.
 
-Scene-independent LR2 Pixi helpers live in [`skin/lr2/render.ts`](../packages/player-browser/src/skin/lr2/render.ts) and
-[`skin/lr2/scene-render.ts`](../packages/player-browser/src/skin/lr2/scene-render.ts). They handle destination keyframe evaluation,
-sprite transforms, source-cell selection, text rendering, numbers, sliders, and bargraphs. The LR2 family views (`view/lr2/`)
-keep the timers, `@be-music/skin-lr2/state` resolves the values, and the scene sessions own the input.
+The LR2 family views (`view/lr2/`) share their drawing code in `skin/lr2/`: [`keyframes.ts`](../packages/player-browser/src/skin/lr2/keyframes.ts) evaluates a
+destination, [`render.ts`](../packages/player-browser/src/skin/lr2/render.ts) draws cells, numbers, sliders and bargraphs, and
+[`skin-text.ts`](../packages/player-browser/src/skin/lr2/skin-text.ts) draws the texts. Every view draws on an `LR2DrawSlice`
+([`draw-slice.ts`](../packages/player-browser/src/skin/lr2/draw-slice.ts)), which keeps the skin's order and hands back the sprites and texts of the last
+frame, so a frame makes no new ones. The views keep the timers, `@be-music/skin-lr2/state` resolves the values, and the scene
+sessions own the input.
 
 ## Default skin family
 

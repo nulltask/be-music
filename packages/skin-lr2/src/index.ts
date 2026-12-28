@@ -22,4 +22,4 @@ export { JUDGE_DETAIL_LABELS, JUDGE_DETAIL_OFF_OP } from './skin/beatoraja-offse
 export * from './skin.ts';
 export type * from './skin/config.ts';
 export * from './tga.ts';
-export type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
+export { readLR2FileBytes, type LR2SkinFileEntry, type LR2SkinInputFile } from './file-lookup.ts';

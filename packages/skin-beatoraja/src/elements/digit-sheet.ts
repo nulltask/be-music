@@ -49,3 +49,10 @@ export function beatorajaDigitFrameAt(sheet: BeatorajaDigitSheet, cycle: number,
 function clampFrame(sheet: BeatorajaDigitSheet, frame: number): number {
   return Number.isFinite(frame) ? Math.max(0, Math.min(sheet.frames - 1, Math.trunc(frame))) : 0;
 }
+
+/** How many slots of a composed number draw nothing: what `align` shifts it by (`shiftbase` in `SkinNumber`). */
+export function countHiddenCells(cells: ReadonlyArray<{ readonly hidden: boolean }>): number {
+  let count = 0;
+  for (let index = 0; index < cells.length; index += 1) if (cells[index]!.hidden) count += 1;
+  return count;
+}

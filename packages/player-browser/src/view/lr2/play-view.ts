@@ -50,6 +50,7 @@ import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { LR2TextureRetainer } from './texture-retainer.ts';
 import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
+import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import {
@@ -58,6 +59,7 @@ import {
   loadLR2ChartImage,
   LR2_SOLID_TEXTURES,
 } from '../../skin/lr2/scene-textures.ts';
+import { LR2SkinText } from '../../skin/lr2/skin-text.ts';
 import { loadSkinAssetTexture } from '../../skin/lr2/textures.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
 import { PlayLayers } from '../shared/play-layers.ts';
@@ -86,9 +88,7 @@ import {
   LR2_LOADING_FILE_KEY,
   LR2_READY_FILE_KEY,
 } from './play-elements.ts';
-import { LR2DrawSlice } from './draw-slice.ts';
 import type { LR2JudgeRegionState } from './judge-regions.ts';
-import { LR2PlayText } from './play-text.ts';
 import { LR2PlayTimers, type LR2PlayTimerPlayer } from './play-timers.ts';
 import { LR2DialectCharts } from './dialect-charts.ts';
 import { moveByAllOffset, resolveBeatorajaLaneHeight } from './dialect-geometry.ts';
@@ -177,7 +177,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   /** The fingers on the lanes, sent to the session as `lane` intents while attached. */
   private readonly touchLanes: TouchLaneInput = new TouchLaneInput(playfieldTouchLanes(this));
   public readonly turntable: LR2Turntable = new LR2Turntable();
-  public readonly text: LR2PlayText;
+  public readonly text: LR2SkinText;
   /** The skin's elements under the BGA; the ones over it draw on the skin and overlay layers. */
   public readonly backLayer: Container = new Container();
   public readonly backSlice: LR2DrawSlice = new LR2DrawSlice(this.backLayer);
@@ -220,7 +220,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
     this.nonstopBackBMP = options.nonstop?.stages.some((stage) => stage.backBMP !== undefined) === true;
     this.timing = resolveLR2PlayTiming(kit.skin);
     this.timers = new LR2PlayTimers(play);
-    this.text = new LR2PlayText(kit.skin.systemFonts);
+    this.text = new LR2SkinText(kit.skin.systemFonts);
     this.backLayer.label = 'gameplay/skin-back';
     this.backLayer.eventMode = 'none';
     const skin = kit.skin;
@@ -898,7 +898,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       }
       this.fontSheets = sheets;
       this.fonts = fonts;
-      this.text.setFonts(fonts);
+      this.text.fonts = fonts;
     } catch (error) {
       log.warn('Bitmap font loading failed; using system fonts', error);
     }

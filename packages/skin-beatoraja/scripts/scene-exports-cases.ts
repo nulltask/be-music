@@ -686,6 +686,7 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
     },
   });
   define('skin-beatoraja.scene.resolveBeatorajaSelectSliderValue', {
+    revision: 2,
     run: () => {
       sceneAPI.resolveBeatorajaSelectSliderValue(1, BENCH_SELECT);
     },

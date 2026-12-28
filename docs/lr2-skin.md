@@ -301,7 +301,7 @@ Implemented element families include:
 The resolver normalizes LR2-style path separators and performs case-insensitive lookup because real LR2 themes often mix path casing.
 
 The resolver also supports wildcard asset references used by LR2 themes ([which file a `#CUSTOMFILE` takes](#reading-a-skin)).
-When an asset lives inside a DXA archive, the DXA reader exposes the archive entries to the same lookup path.
+When an asset lives inside a DXA archive, the DXA reader exposes the archive entries to the same lookup path. A theme load only lists them: an entry is unpacked when a scene reads it (`readLR2FileBytes`), as a theme can pack several times what a play uses (LITONE4: 380 MB of archives, 1.6 GB unpacked).
 TGA images are decoded by `tga.ts` and DDS images by `dds.ts` (the browser player registers it as the `.dds` decoder, since browsers cannot decode DDS), and bitmap fonts are prepared from `#LR2FONT` declarations by `font.ts`.
 
 ## Browser player usage
@@ -313,7 +313,7 @@ TGA images are decoded by `tga.ts` and DDS images by `dds.ts` (the browser playe
 - `view/lr2/play-view.ts` (with `play-elements.ts`, `play-timers.ts`, `play-turntable.ts` and `play-hud.ts`)
 - `view/lr2/result-view.ts`
 
-Shared rendering helpers in `skin/lr2/render.ts` and `skin/lr2/scene-render.ts` evaluate destination keyframes, op-gated visibility, source cells, sprite transforms, text, numbers, sliders, and bargraphs.
+Shared code in `skin/lr2/` evaluates destination keyframes (`keyframes.ts`) and op-gated visibility (`scene-render.ts`), and draws source cells, numbers, sliders and bargraphs (`render.ts`) and texts (`skin-text.ts`) on an `LR2DrawSlice` (`draw-slice.ts`), which keeps the skin's order and reuses the sprites of the last frame.
 The views light ops, start timers and resolve numbers, texts, buttons and sliders through the [scene-state resolvers](#scene-state).
 The browser player binds runtime values such as song metadata, current judge, combo, gauge, score, BGA textures, play options, and result history onto the parsed skin elements.
 

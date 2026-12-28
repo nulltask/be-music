@@ -307,6 +307,16 @@ describe('composeBeatorajaFloatValueShift (audit A-1 — align=0=LEFT / 1=RIGHT 
     const withZp1 = { ...digitOnlyElement, zeropadding: 1, align: 2 };
     expect(composeBeatorajaFloatValueShift(withZp1, 5, 40)).toBe(0);
   });
+
+  it('counts the empty slots of the cells it is given', () => {
+    const element = { ...digitOnlyElement, align: 1 };
+    expect(composeBeatorajaFloatValueShift(element, 5, 40, composeBeatorajaFloatValueCells(element, 5))).toBe(
+      composeBeatorajaFloatValueShift(element, 5, 40),
+    );
+    expect(composeBeatorajaFloatValueShift(element, 5, 40, composeBeatorajaFloatValueCells(element, 123))).toBe(
+      composeBeatorajaFloatValueShift(element, 123, 40),
+    );
+  });
 });
 
 // ─── cycle / divy animation (mirrors `SkinSourceImageSet.getImageIndex`) ──────────────────

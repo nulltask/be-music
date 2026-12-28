@@ -109,6 +109,8 @@ function compileEntry(
   read: (property: Property, text: string) => unknown,
 ): Fields {
   return mapFields(entry, (name, value) => {
+    // Only a text can name a property, or one in a list; nearly every field is a number.
+    if (typeof value !== 'string' && !Array.isArray(value)) return value;
     const property = Object.hasOwn(properties, name) ? properties[name] : undefined;
     if (property === undefined) return value;
     if (typeof value === 'string') return read(property, value);
@@ -143,7 +145,8 @@ function isConditional(entry: Fields): boolean {
 /** Maps the fields of an object: `undefined` takes one away, and an object none of whose fields change is itself. */
 function mapFields(fields: Fields, map: (name: string, value: unknown) => unknown): Fields {
   let mapped: Record<string, unknown> | undefined;
-  for (const [name, value] of Object.entries(fields)) {
+  for (const name of Object.keys(fields)) {
+    const value = fields[name];
     const next = map(name, value);
     if (next === value) continue;
     mapped ??= { ...fields };

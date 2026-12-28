@@ -1,9 +1,10 @@
 import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
+import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import type { LR2SceneContext } from '../../skin/lr2/scene-elements.ts';
+import { drawnNodes } from '../../skin/lr2/test-support.ts';
 import type { BeatorajaChartNoteDistribution } from '../../chart/beatoraja/note-distribution.ts';
-import { disposeChildren } from '../../stage/pixi-utils.ts';
 import { countTimingDistribution } from '../beatoraja/skin-view/timing-layout.ts';
 import { LR2DialectCharts, listLR2DialectCharts, resolveLR2ChartProps } from './dialect-charts.ts';
 
@@ -83,7 +84,7 @@ describe('LR2DialectCharts', () => {
     charts.destroy();
   });
 
-  it('keeps a graph when a scene view builds the other sprites of its layer anew', () => {
+  it('keeps a graph from one frame of a scene view to the next', () => {
     const skin = skinOf(...NOTE_CHART);
     const charts = new LR2DialectCharts({ resolveNoteDistribution: () => DISTRIBUTION });
     const elements = listLR2DialectCharts(skin, () => charts);
@@ -93,19 +94,20 @@ describe('LR2DialectCharts', () => {
       elapsedSinceTimer: () => 1000,
     } as unknown as LR2SceneContext;
     const layer = new Container();
+    const slice = new LR2DrawSlice(layer);
     const frame = () => {
-      charts.release();
-      disposeChildren(layer);
-      layer.addChild(new Container());
-      for (const element of elements) element.draw(context, layer);
-      return layer.children[1];
+      slice.begin();
+      slice.acquireSprite();
+      for (const element of elements) element.draw(context, slice);
+      slice.end();
+      return drawnNodes(layer)[1];
     };
     const node = frame();
     expect(node).toBeDefined();
     expect(frame()).toBe(node);
     expect(node?.destroyed).toBe(false);
     charts.destroy();
-    expect(layer.children).toHaveLength(1);
+    expect(drawnNodes(layer)).toHaveLength(1);
     expect(node?.destroyed).toBe(true);
   });
 });

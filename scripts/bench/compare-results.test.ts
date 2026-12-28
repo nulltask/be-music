@@ -9,6 +9,7 @@ import {
   formatTimeChange,
   packageOf,
   resolveOverallVerdict,
+  resolveRevisedCaseKeys,
   runsAreApart,
   runSpreadPercent,
   summarizeComparison,
@@ -112,6 +113,30 @@ describe('regressions for automatic issue reporting', () => {
     );
     head.ioBound = ['disk'];
     expect(findBenchmarkRegressions({ base, head }, 20).map(({ key }) => key)).toEqual(['boundary', 'decimalBoundary']);
+  });
+
+  it('does not compare a case that measures other work now', () => {
+    const base = snapshot('base', { grown: 100, same: 100, revisedBefore: 100 });
+    const head = snapshot('head', { grown: 10, same: 100, revisedBefore: 10 });
+    base.revisions = { revisedBefore: 2 };
+    head.revisions = { grown: 2, revisedBefore: 2 };
+    expect(findBenchmarkRegressions({ base, head }, 20).map(({ key }) => key)).toEqual(['revisedBefore']);
+    expect(compareSnapshots(base, head).map(({ key }) => key)).toEqual(['revisedBefore', 'same']);
+    expect(resolveRevisedCaseKeys(base, head)).toEqual(['grown']);
+    const report = buildDiffMarkdown(base, head, 5, 10);
+    expect(report).toContain('Not compared: the case measures other work now (1)');
+    expect(report).toContain('| `grown` | 10.0 ms | 100 ms |');
+  });
+
+  it('leaves out a loss too small to notice, however large its percentage', () => {
+    const base = snapshot('base', { tiny: 100_000_000, small: 1_000_000, large: 500_000 });
+    // 10 ns to 510 ns, 1 µs to 1.99 µs, and 2 µs to 3 µs.
+    const head = snapshot('head', { tiny: 1_960_784, small: 502_512, large: 333_000 });
+    base.results.tiny!.iterationsPerSample = 10_000;
+    head.results.tiny!.iterationsPerSample = 10_000;
+    base.results.small!.iterationsPerSample = 100;
+    expect(findBenchmarkRegressions({ base, head }, 20).map(({ key }) => key)).toEqual(['large']);
+    expect(compareSnapshots(base, head).map(({ key }) => key)).toEqual(['large', 'small', 'tiny']);
   });
 
   it('keeps only cases that cross the threshold in both rounds', () => {

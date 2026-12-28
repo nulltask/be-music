@@ -3,8 +3,11 @@
 
 /** The number a skin wrote, in quotes too: beatoraja converts a value to the type of its field (`r = "10"`). */
 export function finiteNumber(value: unknown): number | undefined {
-  const number = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
-  return typeof number === 'number' && Number.isFinite(number) ? number : undefined;
+  // Most values are numbers already, and a skin holds tens of thousands of them.
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
 }
 
 export function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {

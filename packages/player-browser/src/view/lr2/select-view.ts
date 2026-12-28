@@ -8,13 +8,12 @@
  */
 
 import type { BeMusicSelectLayout } from '@be-music/player-skin-sdk';
-import { Color, Container, Graphics, type Sprite, type Texture } from 'pixi.js';
+import { Color, Container, Graphics, type Texture } from 'pixi.js';
 import {
   loadedLR2Skin,
   readLR2HelpFile,
   type LR2ButtonElement,
   type LR2DestinationRect,
-  type LR2ImageRect,
   type LR2OnMouseElement,
   type LR2Skin,
   type LR2SliderElement,
@@ -48,11 +47,10 @@ import {
 } from '../../stage/viewport.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { PerfTracker } from '../shared/perf.ts';
-import { disposeChildren } from '../../stage/pixi-utils.ts';
-import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
+import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
 import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import type { LR2DestinationElement } from '../../skin/lr2/keyframes.ts';
-import { createLR2CellSprite, normalizeRect, pickAnimatedCell, resolveLR2CellTexture } from '../../skin/lr2/render.ts';
+import { drawLR2Source, normalizeRect } from '../../skin/lr2/render.ts';
 import {
   listLR2SceneElements,
   resolveLR2SceneDestination,
@@ -64,7 +62,8 @@ import {
   LR2ChartGraphicTextureStore,
   LR2SkinTextureStore,
 } from '../../skin/lr2/scene-textures.ts';
-import { renderEmptyStateHint } from '../built-in/select-empty-hint.ts';
+import { LR2SkinText } from '../../skin/lr2/skin-text.ts';
+import { SelectEmptyHint } from '../built-in/select-empty-hint.ts';
 import { FolderStatusCache } from '../beatoraja/select/folder-status.ts';
 import { LONG_NOTE_MODE_INDICES } from '../beatoraja/select/skin-state.ts';
 import { SelectReadmeDialog } from '../shared/readme-dialog.ts';
@@ -118,8 +117,10 @@ export class LR2SelectView implements SelectView {
   private readonly designClipMask = new Graphics();
   private readonly viewportBackground = new Graphics();
   private readonly background = new Graphics();
-  /** The skin's elements and its bar list. Cleared every frame. */
+  /** The skin's elements and its bar list. */
   private readonly skinLayer: Container = new Container();
+  /** Holds the hint an empty library shows over the skin. */
+  private readonly hintLayer = new Container();
   private readonly readme: SelectReadmeDialog = new SelectReadmeDialog();
   private readonly pointer: SelectPointer;
   /** Per-frame timing, logged every second with `?perf` or `globalThis.__BE_MUSIC_PERF__ = true`. */
@@ -132,6 +133,10 @@ export class LR2SelectView implements SelectView {
   private disposed = false;
   /** The last frame drawn: what the hit tests and the pointer read between frames. */
   private frame: SelectFrame | undefined;
+  /** The LR2 state that frame was drawn with. */
+  private drawnState:
+    | { readonly skin: LR2Skin; readonly frame: SelectFrame; readonly state: LR2SelectState }
+    | undefined;
   /** The internet ranking of the bar under the cursor, for the timers that follow it. */
   private ranking: ChartRanking | undefined;
   /** The frame clock now, while a frame draws. */
@@ -186,13 +191,16 @@ export class LR2SelectView implements SelectView {
   private elements: readonly LR2SceneElement<LR2SelectContext>[] | undefined;
   /** The skin's images, loaded on the first attach; a frame skips what is still loading. */
   private readonly skinTextures = new LR2SkinTextureStore();
-  /** The skin's `#LR2FONT` fonts by index, once loaded; text draws with a system font until then. */
-  private bitmapFonts: Map<number, LR2LoadedFont> = new Map();
+  /** The skin's sprites and texts, kept from one frame to the next. */
+  private readonly skinSlice = new LR2DrawSlice(this.skinLayer);
+  private skinText: LR2SkinText;
+  private readonly emptyHint = new SelectEmptyHint(this.hintLayer);
   /** The focused chart's STAGEFILE / BACKBMP / BANNER (`#SRC_IMAGE` gr 100-102), by chart. */
   private readonly chartGraphicTextures = new LR2ChartGraphicTextureStore();
 
   public constructor(kit: LR2Kit) {
     this.kit = kit;
+    this.skinText = new LR2SkinText(kit.skin.systemFonts);
     this.pointer = new SelectPointer(LR2SelectView.createPointerContext(this));
   }
 
@@ -205,14 +213,21 @@ export class LR2SelectView implements SelectView {
   public updateKit(kit: LR2Kit): void {
     if (kit.skin === this.kit.skin) return;
     this.kit = kit;
+    this.releaseSkin();
     this.skinTextures.clear();
-    releaseLR2FontSheets(this.host, this.bitmapFonts);
-    this.bitmapFonts = new Map();
+    this.skinText = new LR2SkinText(kit.skin.systemFonts);
     this.elements = undefined;
     this.beatorajaIds = undefined;
+    if (this.built) this.loadSkin(kit.skin);
+  }
+
+  /** Frees what the skin's frames drew with, and its fonts. */
+  private releaseSkin(): void {
+    this.skinSlice.destroy();
+    releaseLR2FontSheets(this.host, this.skinText.fonts);
+    this.skinText.clear();
     this.dialectCharts?.destroy();
     this.dialectCharts = undefined;
-    if (this.built) this.loadSkin(kit.skin);
   }
 
   public attach(host: PixiSceneHost, emit: IntentSink<SelectIntent>): void {
@@ -267,7 +282,7 @@ export class LR2SelectView implements SelectView {
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
-    this.dialectCharts?.destroy();
+    this.releaseSkin();
     try {
       this.skinTextures.dispose();
       this.chartGraphicTextures.dispose();
@@ -279,8 +294,6 @@ export class LR2SelectView implements SelectView {
     } catch (error) {
       log.warn('root.destroy threw', error);
     }
-    releaseLR2FontSheets(this.host, this.bitmapFonts);
-    this.bitmapFonts = new Map();
     this.host = undefined;
   }
 
@@ -321,7 +334,7 @@ export class LR2SelectView implements SelectView {
     this.pointer.settleListPull(this.nowMs);
     this.perf.time('render', () => this.render(frame));
     const report = this.perf.endFrame(() => ({
-      skin: this.skinLayer.children.length,
+      skinSegments: this.skinLayer.children.length,
       charts: frame.library.charts.length,
     }));
     if (report) log.debug('perf', report);
@@ -384,9 +397,10 @@ export class LR2SelectView implements SelectView {
     this.viewportBackground.label = 'select/viewport-bg';
     this.background.label = 'select/background';
     this.skinLayer.label = 'select/skin';
+    this.hintLayer.label = 'select/hint';
     this.designClipMask.label = 'select/design-clip';
     this.root.addChild(this.viewportBackground, this.designRoot);
-    this.designRoot.addChild(this.background, this.skinLayer, this.designClipMask);
+    this.designRoot.addChild(this.background, this.skinLayer, this.hintLayer, this.designClipMask);
     this.designRoot.mask = this.designClipMask;
   }
 
@@ -423,9 +437,6 @@ export class LR2SelectView implements SelectView {
       this.cachedDesignWidth = skin.width;
       this.cachedDesignHeight = skin.height;
     }
-    // The skin's sprites are built anew every frame; `disposeChildren` frees what Pixi keeps for the old ones.
-    this.dialectCharts?.release();
-    disposeChildren(this.skinLayer);
     // The slide eases back with a time constant of about 80 ms, frame-rate independent; steps in quick succession add
     // onto what is left of it.
     if (this.lastScrollUpdate === 0) this.lastScrollUpdate = this.nowMs;
@@ -444,11 +455,16 @@ export class LR2SelectView implements SelectView {
     // notes, BPM changes, BACKBMP, …) onto the frame's static elements, which LR2 skins gate with ops 70-195.
     this.frameRate.tick(frame.clock.nowMs);
     const state = this.perf.time('computeOps', () => this.computeState(skin, frame));
+    this.drawnState = { skin, frame, state };
     this.perf.time('renderSkinFrame', () => this.renderSkinFrame(skin, frame, state));
     // With nothing loaded, a hint over the skin says what to drop.
-    if (frame.library.charts.length === 0) {
-      renderEmptyStateHint({ skinLayer: this.skinLayer, collection: frame.library }, skin.width, skin.height);
-    }
+    this.emptyHint.draw(frame.library, skin.width, skin.height);
+  }
+
+  /** The state of `frame`: the one it was drawn with, which the pointer and the host ask about until the next. */
+  private shownState(skin: LR2Skin, frame: SelectFrame): LR2SelectState {
+    const { drawnState } = this;
+    return drawnState?.skin === skin && drawnState.frame === frame ? drawnState.state : this.computeState(skin, frame);
   }
 
   /**
@@ -603,7 +619,7 @@ export class LR2SelectView implements SelectView {
     if (skin.lr2FontPaths.length === 0) return;
     void loadSkinBitmapFonts(skin.lr2FontPaths, skin.files)
       .then((fonts) => {
-        if (!this.disposed && this.kit.skin === skin) this.bitmapFonts = fonts;
+        if (!this.disposed && this.kit.skin === skin) this.skinText.fonts = fonts;
         else releaseLR2FontSheets(this.host, fonts);
       })
       .catch((error: unknown) => log.warn('skin fonts failed to load', error));
@@ -621,7 +637,7 @@ export class LR2SelectView implements SelectView {
     const skin = this.kit.skin;
     const frame = this.frame;
     if (frame === undefined) return undefined;
-    const state = this.computeState(skin, frame);
+    const state = this.shownState(skin, frame);
     for (const text of skin.texts) {
       if (text.st !== LR2_TEXT.SEARCH_WORD || !this.isPanelOpen(text.panel)) continue;
       const dst = this.destinationOf(state, text);
@@ -643,9 +659,7 @@ export class LR2SelectView implements SelectView {
     const skin = this.kit.skin;
     if (this.frame === undefined || this.handleSkinHitTest(skin, x, y)) return;
     const { available, center } = skin.barLayout;
-    const bar = this.resolveBars(this.computeState(skin, this.frame)).find((each) =>
-      containsPoint(each.restRect, x, y),
-    );
+    const bar = this.resolveBars(this.shownState(skin, this.frame)).find((each) => containsPoint(each.restRect, x, y));
     if (bar?.entryIndex === undefined) return;
     // A slot outside `#BAR_AVAILABLE` scrolls the list, twice as far as it lies from the range.
     const outside =
@@ -666,7 +680,7 @@ export class LR2SelectView implements SelectView {
     const { frame } = this;
     if (frame === undefined || frame.readText !== undefined || frame.searchEditing) return false;
     const { skin } = this.kit;
-    const state = this.computeState(skin, frame);
+    const state = this.shownState(skin, frame);
     const { dialect } = skin;
     const gripped = skin.sliders.flatMap((slider) => {
       const rest = this.destinationOf(state, slider);
@@ -691,7 +705,7 @@ export class LR2SelectView implements SelectView {
     const { heldSlider: slider, frame } = this;
     if (slider === undefined || frame === undefined || !this.kit.skin.sliders.includes(slider)) return;
     const { dialect } = this.kit.skin;
-    const rest = this.destinationOf(this.computeState(this.kit.skin, frame), slider);
+    const rest = this.destinationOf(this.shownState(this.kit.skin, frame), slider);
     const value = rest && resolveLR2SliderGrip(slider, rest, { x, y }, { dialect, held: true });
     if (value !== undefined) this.dragSlider(slider, value);
   }
@@ -740,7 +754,7 @@ export class LR2SelectView implements SelectView {
    * during a slide-in hits what the player sees). Returns whether the click was taken.
    */
   private handleSkinHitTest(skin: LR2Skin, x: number, y: number): boolean {
-    const state = this.computeState(skin, this.frame!);
+    const state = this.shownState(skin, this.frame!);
     for (const button of this.buttonsAt(state, x, y)) {
       // LR2's value buttons step up on their right half and down on their left half (`ButtonByInput`).
       const rect = normalizeRect(this.destinationOf(state, button)!);
@@ -870,22 +884,19 @@ export class LR2SelectView implements SelectView {
       ...listLR2DialectCharts<LR2SelectContext>(skin, () => this.dialectCharts),
       ...toLR2SceneElements<LR2SelectContext, (typeof skin.onMouseElements)[number]>(
         skin.onMouseElements,
-        (ctx, layer, element, dst) => {
+        (ctx, slice, element, dst) => {
           if (!this.isPanelOpen(element.panel) || !isPointerOver(ctx.pointer, element, dst)) return;
-          const sprite = makePictureSprite(ctx, element.source, dst, 'onmouse');
-          if (sprite) layer.addChild(sprite);
+          drawLR2Source(slice, element.source, dst, ctx, 'onmouse');
         },
       ),
       ...toLR2SceneElements<LR2SelectContext, (typeof skin.mouseCursors)[number]>(
         skin.mouseCursors,
-        (ctx, layer, cursor, dst) => {
+        (ctx, slice, cursor, dst) => {
           const { pointer } = ctx;
           if (pointer === undefined || ctx.mouseCursorAlpha <= 0) return;
           const at = { ...dst, x: dst.x + pointer.x, y: dst.y + pointer.y };
-          const sprite = makePictureSprite(ctx, cursor.source, at, 'mouse-cursor');
-          if (sprite === undefined) return;
-          sprite.alpha *= ctx.mouseCursorAlpha;
-          layer.addChild(sprite);
+          const sprite = drawLR2Source(slice, cursor.source, at, ctx, 'mouse-cursor');
+          if (sprite !== undefined) sprite.alpha *= ctx.mouseCursorAlpha;
         },
       ),
     ]);
@@ -895,13 +906,16 @@ export class LR2SelectView implements SelectView {
       skin,
       state,
       textures: this.skinTextures.asReadonlyMap(),
-      bitmapFonts: this.bitmapFonts,
+      text: this.skinText,
       resolveSpecialGraphicTexture: this.resolveSpecialGraphicTexture,
       bars: this.resolveShownBars(frame, state),
       pointer: this.mouseX >= 0 && this.mouseY >= 0 ? { x: this.mouseX, y: this.mouseY } : undefined,
       mouseCursorAlpha: Math.min(1, 1 - (idleMs - MOUSE_CURSOR_SHOWN_MS) / MOUSE_CURSOR_FADE_MS),
     };
-    for (const element of this.elements) element.draw(context, this.skinLayer);
+    this.skinText.begin();
+    this.skinSlice.begin();
+    for (const element of this.elements) element.draw(context, this.skinSlice);
+    this.skinSlice.end();
   }
 
   /** The bars of the list on this frame, with what each shows. */
@@ -981,19 +995,6 @@ function isPointerOver(
     h: element.hitHeight,
   };
   return containsPoint(area, pointer.x, pointer.y);
-}
-
-/** A sprite of a source's current cell at `dst`, animated by the source's own timer. */
-function makePictureSprite(
-  ctx: LR2SelectContext,
-  source: LR2ImageRect,
-  dst: LR2DestinationRect,
-  label: string,
-): Sprite | undefined {
-  const texture = ctx.textures.get(source.imagePath);
-  if (texture === undefined) return undefined;
-  const cell = pickAnimatedCell(source, ctx.elapsedSinceTimer(source.timer), texture);
-  return createLR2CellSprite(resolveLR2CellTexture(source.imagePath, texture, cell), dst, dst, label);
 }
 
 function containsPoint(rect: Pick<LR2DestinationRect, 'x' | 'y' | 'w' | 'h'>, x: number, y: number): boolean {

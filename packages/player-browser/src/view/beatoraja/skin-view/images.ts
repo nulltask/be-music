@@ -113,6 +113,9 @@ export class BeatorajaImageRenderer {
   private readonly pressButton: BeatorajaButtonPress | undefined;
   private readonly resolveIntegerProperty: BeatorajaSkinLuaContext['resolveIntegerProperty'];
   private readonly pomyuCharaProvider: (() => BeatorajaPomyuChara | undefined) | undefined;
+  /** What the entry being updated works in; an update is over before the next one starts. */
+  private readonly cell = { x: 0, y: 0, w: 0, h: 0 };
+  private readonly stretched = { rect: { x: 0, y: 0, width: 0, height: 0 }, source: { x: 0, y: 0, w: 0, h: 0 } };
 
   constructor(
     container: Container,
@@ -256,12 +259,16 @@ export class BeatorajaImageRenderer {
     }
     // The destination's `stretch`: `0` fills the rect, and the others keep the cell's own aspect ratio or size, the
     // TRIMMED ones showing only the part of the cell inside the rect.
-    const cell = imageFrameRect(entry.image, frameIndex);
-    const { rect, source } = resolveBeatorajaStretch(
-      { x: props.x, y: props.y, width: props.width, height: props.height * disapearRatio },
-      { x: cell.x, y: cell.y, w: cell.w, h: cell.h * disapearRatio },
-      entry.group.stretch,
-    );
+    const cell = imageFrameRect(entry.image, frameIndex, this.cell);
+    const { rect, source } =
+      disapearRatio === 1
+        ? resolveBeatorajaStretch(props, cell, entry.group.stretch, this.stretched)
+        : resolveBeatorajaStretch(
+            { x: props.x, y: props.y, width: props.width, height: props.height * disapearRatio },
+            { x: cell.x, y: cell.y, w: cell.w, h: cell.h * disapearRatio },
+            entry.group.stretch,
+            this.stretched,
+          );
     const trimmed = source.w !== cell.w || source.h !== cell.h;
     if (trimmed || frameIndex !== entry.currentFrame || disapearRatio !== entry.lastDisapearRatio) {
       let cropped: Texture | undefined;
@@ -354,8 +361,8 @@ export class BeatorajaImageRenderer {
       return;
     }
     const frame = imageFrameAt(sub.image, sourceAnimationElapsed(sub.image, context));
-    const cell = imageFrameRect(sub.image, frame);
-    const { rect, source } = resolveBeatorajaStretch(props, cell, entry.group.stretch);
+    const cell = imageFrameRect(sub.image, frame, this.cell);
+    const { rect, source } = resolveBeatorajaStretch(props, cell, entry.group.stretch, this.stretched);
     const trimmed = source.w !== cell.w || source.h !== cell.h;
     if (trimmed || frame !== entry.lastFrame) {
       let cropped: Texture | undefined;

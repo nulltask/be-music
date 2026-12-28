@@ -4,8 +4,10 @@ import {
   type LR2BarLayout,
   type LR2DestinationRect,
 } from '@be-music/skin-lr2';
-import { Container, ImageSource, Texture } from 'pixi.js';
+import { ImageSource, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vite-plus/test';
+import { LR2SkinText } from '../../skin/lr2/skin-text.ts';
+import { drawFrame } from '../../skin/lr2/test-support.ts';
 import type { LR2BarFacts } from './select-bar-facts.ts';
 import {
   evaluateLR2BarSlot,
@@ -148,6 +150,7 @@ describe('listLR2SelectBarElements', () => {
       state: { ops: new Set<number>() },
       timerActive: () => true,
       elapsedSinceTimer: () => 0,
+      text: new LR2SkinText([]),
       bars: [
         {
           slot: 1,
@@ -159,10 +162,11 @@ describe('listLR2SelectBarElements', () => {
         },
       ],
     } as unknown as LR2SelectBarsContext;
-    const layer = new Container();
     const elements = listLR2SelectBarElements(barLayout, dialect).sort((a, b) => a.order - b.order);
-    for (const element of elements) element.draw(context, layer);
-    return layer.children.map(({ label, x, y }) => [label.replace(/\[.*/u, ''), x, y]);
+    const nodes = drawFrame((slice) => {
+      for (const element of elements) element.draw(context, slice);
+    });
+    return nodes.map(({ label, x, y }) => [label.replace(/\[.*/u, ''), x, y]);
   }
 
   it('draws the lamps and the mark against a rival at their own places in an LR2 skin', () => {

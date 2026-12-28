@@ -76,7 +76,9 @@ function mergeIfCodes(parent: ReadonlyArray<number>, next: ReadonlyArray<unknown
  * codes must be satisfied for the element to be visible.
  */
 export function isElementVisible(ifCodes: ReadonlyArray<number>, activeOps: ReadonlySet<number>): boolean {
-  for (const code of ifCodes) {
+  // By index: every element asks several times a frame, and most lists are empty.
+  for (let index = 0; index < ifCodes.length; index += 1) {
+    const code = ifCodes[index]!;
     if (code === 0) continue;
     if (code > 0) {
       if (!activeOps.has(code)) return false;

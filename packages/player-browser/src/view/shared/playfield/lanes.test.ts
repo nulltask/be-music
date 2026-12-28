@@ -53,7 +53,7 @@ function drawLanes(
     beMusicStage: undefined,
     laneGeometryCache: undefined,
     playfieldSkin: { ownsLanes: false, laneRect: () => undefined, keyOnFadeMs: () => FADE_MS },
-    laneLayer: { clear: () => undefined },
+    laneLayer: { context: { instructions: [] } },
     skinBinding: {
       addLanes: (lanes: BeMusicLaneFrame[]) => {
         drawn = lanes;

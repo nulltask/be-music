@@ -3,8 +3,7 @@
  * time, the timing of the judgments, and a result's gauge. The renderers of the beatoraja screens draw them, from the same data, where
  * the skin's `#DST_*` rows place them.
  *
- * A graph is kept from one frame to the next and painted again only when what it shows changes, while the scene views
- * build their other sprites anew every frame: {@link LR2DialectCharts.release} takes the graphs out before those go.
+ * A graph is kept from one frame to the next and painted again only when what it shows changes.
  */
 
 import {
@@ -81,13 +80,9 @@ export class LR2DialectCharts {
     return drawn.node.visible ? drawn.node : undefined;
   }
 
-  /** Takes the graphs off the layers they were put on. */
-  public release(): void {
-    for (const drawn of this.charts.values()) if (drawn !== undefined) this.holder.addChild(drawn.node);
-  }
-
   public destroy(): void {
-    this.release();
+    // The layers the graphs were put on do not own them.
+    for (const drawn of this.charts.values()) if (drawn !== undefined) this.holder.addChild(drawn.node);
     this.charts.clear();
     this.holder.destroy({ children: true, context: true });
   }
@@ -144,9 +139,9 @@ export function listLR2DialectCharts<Context extends LR2SceneContext>(
 ): LR2SceneElement<Context>[] {
   return toLR2SceneElements<Context, LR2BeatorajaChartElement>(
     skin.beatorajaCharts ?? [],
-    (ctx, layer, element, dst) => {
+    (ctx, slice, element, dst) => {
       const node = charts()?.draw(element, dst, { nowMs: ctx.elapsedSinceTimer(0), playing: false });
-      if (node !== undefined) layer.addChild(node);
+      if (node !== undefined) slice.addNode(node);
     },
   );
 }

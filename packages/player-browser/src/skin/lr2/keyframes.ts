@@ -79,22 +79,27 @@ function interpolateKeyframe(from: LR2DestinationRect, to: LR2DestinationRect, t
   // Before the segment (a loop that lands ahead of the first row) LR2 draws the row as it is, and past it the next row.
   const progress = from.time < to.time ? (time - from.time) / (to.time - from.time) : 1;
   if (progress <= 0) return from;
-  return { ...mixDestinations(from, to, progress > 1 ? 1 : easeLR2Keyframe(progress, from.acc)), time };
+  const mixed = mixDestinations(from, to, progress > 1 ? 1 : easeLR2Keyframe(progress, from.acc));
+  mixed.time = time;
+  return mixed;
 }
 
 /** A rect `ratio` (0..1) of the way from one to another: position, size, colour, alpha and angle; the rest is `from`'s. */
 export function mixDestinations(from: LR2DestinationRect, to: LR2DestinationRect, ratio: number): LR2DestinationRect {
-  const mix = (start: number, end: number): number => start + (end - start) * ratio;
   return {
     ...from,
-    x: mix(from.x, to.x),
-    y: mix(from.y, to.y),
-    w: mix(from.w, to.w),
-    h: mix(from.h, to.h),
-    alpha: mix(from.alpha, to.alpha),
-    r: Math.trunc(mix(from.r, to.r)),
-    g: Math.trunc(mix(from.g, to.g)),
-    b: Math.trunc(mix(from.b, to.b)),
-    angle: mix(from.angle, to.angle),
+    x: mix(from.x, to.x, ratio),
+    y: mix(from.y, to.y, ratio),
+    w: mix(from.w, to.w, ratio),
+    h: mix(from.h, to.h, ratio),
+    alpha: mix(from.alpha, to.alpha, ratio),
+    r: Math.trunc(mix(from.r, to.r, ratio)),
+    g: Math.trunc(mix(from.g, to.g, ratio)),
+    b: Math.trunc(mix(from.b, to.b, ratio)),
+    angle: mix(from.angle, to.angle, ratio),
   };
+}
+
+function mix(start: number, end: number, ratio: number): number {
+  return start + (end - start) * ratio;
 }

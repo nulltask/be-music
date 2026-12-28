@@ -4,8 +4,9 @@ import {
   decodeTGA,
   isTGAImage,
   parseLR2Font,
-  readDxaArchive,
   type LR2BitmapFont,
+  openDxaArchive,
+  readLR2FileBytes,
   type LR2SkinFileEntry,
 } from '@be-music/skin-lr2';
 import { normalizePath } from '@be-music/shared-utils/core';
@@ -28,7 +29,7 @@ const log = logger('lr2-font');
  *   path.
  *
  * Failures are non-fatal: the returned map only contains fonts that loaded successfully. Missing entries make
- * `makeLR2TextSprite` use the system-font fallback for that font index, which still produces readable text.
+ * `LR2SkinText` use the system-font fallback for that font index, which still produces readable text.
  */
 export async function loadSkinBitmapFonts(
   fontPaths: ReadonlyArray<string>,
@@ -123,7 +124,7 @@ async function loadFontFromBareFile(
 }
 
 async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2LoadedFont | undefined> {
-  const archive = readDxaArchive(bytes);
+  const archive = openDxaArchive(bytes);
   if (!archive) {
     // Decode failed — most often because the archive is encrypted (the LR2 default theme bundles use a non-default key
     // we can't recover) or because the format isn't a DXA V3 we recognize. The renderer falls back to a system font so
@@ -132,17 +133,15 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
     log.info(`DXA decode failed: ${fontPath} (encrypted or unsupported)`);
     return undefined;
   }
-  // Build an in-archive lookup map so the .lr2font's relative image references resolve to extracted bytes.
-  const archiveFiles = new Map<string, Uint8Array>();
-  for (const file of archive.files) {
-    archiveFiles.set(normalizePath(file.path).toLowerCase(), file.data);
-  }
+  // Build an in-archive lookup map so the .lr2font's relative image references resolve to the archive's files.
+  const archiveFiles = new Map(archive.files.map((file) => [normalizePath(file.path).toLowerCase(), file]));
   const lr2FontFile = archive.files.find((file) => file.path.toLowerCase().endsWith('.lr2font'));
   if (!lr2FontFile) {
     log.info(`DXA decoded OK but contained no .lr2font: ${fontPath}`);
     return undefined;
   }
-  const text = decodeText(lr2FontFile.data);
+  const fontBytes = lr2FontFile.read();
+  const text = fontBytes && decodeText(fontBytes);
   if (!text) {
     log.info(`DXA .lr2font text decode failed: ${fontPath}`);
     return undefined;
@@ -150,7 +149,7 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
   const font = parseLR2Font(text);
   const textures = await loadFontTextures(font, (relPath) => {
     const normalized = normalizePath(relPath).toLowerCase();
-    return archiveFiles.get(normalized);
+    return archiveFiles.get(normalized)?.read();
   });
   // Success path — log so the user can confirm which fonts came through the DXA pipeline at runtime. Also emits the
   // texture count, which is the easiest cue when a font decodes but its sibling images don't (zero textures → no glyph
@@ -198,12 +197,10 @@ async function loadTextureFromBytes(bytes: Uint8Array, relPath: string): Promise
 }
 
 /**
- * Decodes a DDS font sheet into a Pixi `Texture` via the OffscreenCanvas path. Mirrors {@link loadTGATexture}'s
- * shape so the two pre-decoded branches stay symmetric; the only differences are the DDS decoder call and the
- * (compressed) DDS variants that aren't supported yet returning `undefined` (a soft failure: the
- * glyphs on that sheet are not drawn).
+ * Decodes a DDS font sheet into a Pixi `Texture`. The (compressed) variants that aren't supported yet return `undefined`
+ * (a soft failure: the glyphs on that sheet are not drawn).
  */
-async function loadDDSTexture(bytes: Uint8Array, relPath: string): Promise<Texture | undefined> {
+function loadDDSTexture(bytes: Uint8Array, relPath: string): Texture | undefined {
   const decoded = decodeDDSImageData(bytes);
   if (!decoded) {
     // `decodeDDSImageData` returns undefined for DXT-compressed / non-32-bit / DX10-header DDS variants. Logged at
@@ -212,39 +209,29 @@ async function loadDDSTexture(bytes: Uint8Array, relPath: string): Promise<Textu
     log.info(`unsupported DDS variant: ${relPath} (compressed or non-BGRA32) — falling back`);
     return undefined;
   }
-  if (typeof OffscreenCanvas === 'undefined') return undefined;
-  const canvas = new OffscreenCanvas(decoded.width, decoded.height);
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return undefined;
-  // `decoded.rgba` is a `Uint8ClampedArray`. `ctx.createImageData` allocates a fresh data array; we copy our pixel
-  // bytes into it so the `ImageData` instance owns the buffer (matches the TGA path; lets the GC drop the original
-  // typed array after the upload completes).
-  const imageData = ctx.createImageData(decoded.width, decoded.height);
-  imageData.data.set(decoded.rgba);
-  ctx.putImageData(imageData, 0, 0);
-  return Texture.from(canvas as unknown as HTMLCanvasElement);
+  return textureOfPixels(decoded.rgba, decoded.width, decoded.height);
 }
 
-async function loadTGATexture(bytes: Uint8Array, relPath: string): Promise<Texture | undefined> {
+function loadTGATexture(bytes: Uint8Array, relPath: string): Texture | undefined {
   const decoded = decodeTGA(bytes);
   if (!decoded) {
     log.warn(`failed to decode TGA ${relPath}`);
     return undefined;
   }
-  // Wrap the raw pixels in `ImageData`, then either rasterize via `createImageBitmap` (browser fast path) or paint to
-  // an OffscreenCanvas. Returns `undefined` if the runtime exposes neither (Node test environments).
+  return textureOfPixels(decoded.data, decoded.width, decoded.height);
+}
+
+/**
+ * Paints decoded RGBA pixels on an offscreen canvas and hands that to Pixi as a texture source. Returns `undefined`
+ * where the runtime has no `OffscreenCanvas` (Node test environments).
+ */
+function textureOfPixels(rgba: Uint8ClampedArray, width: number, height: number): Texture | undefined {
   if (typeof OffscreenCanvas === 'undefined') return undefined;
-  // Paint the decoded RGBA pixels onto an offscreen canvas via `putImageData`, then hand the canvas to Pixi as a
-  // texture source. Using `OffscreenCanvas` (rather than mounting a DOM `<canvas>`) keeps the load path off the main
-  // thread / DOM.
-  const canvas = new OffscreenCanvas(decoded.width, decoded.height);
+  const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d');
   if (!ctx) return undefined;
-  // Construct ImageData via the ctx helper (`createImageData`) so we get a runtime-correct constructor regardless of
-  // the lib version, then copy the decoded pixels into its `data` slot.
-  const imageData = ctx.createImageData(decoded.width, decoded.height);
-  imageData.data.set(decoded.data);
-  ctx.putImageData(imageData, 0, 0);
+  // The decoders fill a regular `ArrayBuffer`, which `ImageData` takes over as it is.
+  ctx.putImageData(new ImageData(rgba as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
   return Texture.from(canvas as unknown as HTMLCanvasElement);
 }
 
@@ -290,35 +277,25 @@ function joinRelative(base: string, rel: string): string {
 }
 
 function lookupCaseInsensitive(files: ReadonlyMap<string, LR2SkinFileEntry>, path: string): Uint8Array | undefined {
-  const direct = asLoadedBytes(files.get(path));
+  const direct = readLR2FileBytes(files.get(path));
   if (direct) return direct;
   const target = normalizePath(path).toLowerCase();
-  for (const [key, value] of files) {
-    if (normalizePath(key).toLowerCase() === target) {
-      const bytes = asLoadedBytes(value);
-      if (bytes) return bytes;
-    }
-  }
   // Suffix-match fallback. Common case: the user dropped the `LR2beta3/` parent folder, so file keys look like
   // `LR2beta3/LR2files/Theme/LR2/Select/barfnt.dxa` while the skin CSV declares `LR2files/Theme/LR2/Select/barfnt.dxa`.
   // Treat any key that ends with `/<target>` as a match. Among multiple candidates we pick the shortest — the one whose
   // extra prefix is the smallest, which is the most-specific mount under the user-dropped root.
   const suffix = `/${target}`;
-  let bestKey: string | undefined;
-  let bestValue: Uint8Array | undefined;
-  for (const [key, value] of files) {
-    const norm = normalizePath(key).toLowerCase();
-    if (!norm.endsWith(suffix)) continue;
-    const bytes = asLoadedBytes(value);
-    if (!bytes) continue;
-    if (bestKey === undefined || key.length < bestKey.length) {
-      bestKey = key;
-      bestValue = bytes;
-    }
+  const exact: string[] = [];
+  const nested: string[] = [];
+  for (const key of files.keys()) {
+    const normalized = normalizePath(key).toLowerCase();
+    if (normalized === target) exact.push(key);
+    else if (normalized.endsWith(suffix)) nested.push(key);
   }
-  return bestValue;
-}
-
-function asLoadedBytes(entry: LR2SkinFileEntry | undefined): Uint8Array | undefined {
-  return entry instanceof Uint8Array ? entry : undefined;
+  // Only the match taken is read: a file in an archive is unpacked as it is.
+  for (const key of [...exact, ...nested.sort((left, right) => left.length - right.length)]) {
+    const bytes = readLR2FileBytes(files.get(key));
+    if (bytes) return bytes;
+  }
+  return undefined;
 }

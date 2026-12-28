@@ -1,12 +1,15 @@
 import type { Graphics } from 'pixi.js';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { retainedShapesFor } from '../pixi-kit/index.ts';
+import { layerWithGraphics, shownShapes } from '../pixi-kit/test-support.ts';
 import {
+  bindGlassPanels,
   bindGlassSurface,
+  drawGlassPanel,
   drawGlassSurface,
   FROSTED_GLASS_SETTING,
   frostedGlassEnabled,
   isMacOS,
-  unbindGlassSurface,
 } from './glass.ts';
 
 vi.mock('pixi.js', async (original) => ({
@@ -65,16 +68,40 @@ describe('frosted panel surfaces', () => {
     surface.once.mock.calls[0]![1]();
     expect(filter.destroy).toHaveBeenCalledOnce();
   });
+});
 
-  it('draws plain fills again once unbound', () => {
-    const front = recorder();
-    const surface = recorder();
-    bindGlassSurface(front.graphics, surface.graphics);
-    unbindGlassSurface(front.graphics);
-    drawGlassSurface(front.graphics, 10, 20, 100, 40);
-    expect(surface.rectangles).toEqual([]);
-    expect(front.rectangles).toEqual([[10, 20, 100, 40]]);
-    expect(front.fills[0]!.alpha).toBe(0.96);
+describe('frosted panels of a HUD drawn every frame', () => {
+  function setup() {
+    const front = layerWithGraphics();
+    const back = layerWithGraphics();
+    const host = () => back.layer.getChildByLabel('retained-shapes')!;
+    return { front, back, host, hud: retainedShapesFor(front.graphics), surface: retainedShapesFor(back.graphics) };
+  }
+  const panel = { kind: 'rect', x: 10, y: 20, w: 100, h: 40 };
+
+  it('draws translucent fills into the backdrop surface, and plain ones on the HUD once unbound', () => {
+    const { front, back, hud, surface } = setup();
+    bindGlassPanels(hud, surface);
+    drawGlassPanel(hud, 10, 20, 100, 40);
+    expect(shownShapes(front.layer)).toEqual([]);
+    expect(shownShapes(back.layer)).toMatchObject([{ ...panel, alpha: 0.96 * 0.42 }]);
+    bindGlassPanels(hud, undefined);
+    drawGlassPanel(hud, 10, 20, 100, 40);
+    expect(shownShapes(front.layer)).toMatchObject([{ ...panel, alpha: 0.96 }]);
+    expect(shownShapes(back.layer)).toEqual([]);
+  });
+
+  it('keeps one filter from frame to frame and releases it with its surface', () => {
+    const { back, host, hud, surface } = setup();
+    bindGlassPanels(hud, surface);
+    drawGlassPanel(hud, 10, 20, 100, 40);
+    const filter = host().filters[0]!;
+    bindGlassPanels(hud, undefined);
+    bindGlassPanels(hud, surface);
+    expect(host().filters).toEqual([filter]);
+    expect(filter.resolution).toBe('inherit');
+    back.graphics.destroy();
+    expect(filter.destroy).toHaveBeenCalledOnce();
   });
 });
 

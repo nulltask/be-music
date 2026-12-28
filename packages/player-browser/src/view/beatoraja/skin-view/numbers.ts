@@ -141,9 +141,8 @@ export class BeatorajaNumberRenderer {
   }
 
   /**
-   * Convert one digit slot's libGDX-space rect (after per-digit offset) into Pixi-space sprite
-   * props honoring the parent's `center` anchor. Shared between `updateValueEntry` and
-   * `updateFloatValueEntry` so the two paths can't drift.
+   * Puts one digit sprite into its slot, honouring the parent's `center` anchor and the slot's own offset. Shared
+   * between `updateValueEntry` and `updateFloatValueEntry` so the two paths can't drift.
    *
    * Mirrors upstream `SkinNumber.draw()` (`SkinNumber.java:189-199`):
    *
@@ -153,54 +152,43 @@ export class BeatorajaNumberRenderer {
    *          region.width + offsets[j].w,
    *          region.height + offsets[j].h);
    *
-   * Two upstream-faithfulness points:
+   * `slotX` is the first two terms and the shift, in Pixi space as `props` is. Two points of the offset:
    *
    *   1. **Y sign.** `offsets[j].y > 0` shifts the slot UP in libGDX (Y-UP) — i.e., its libGDX
    *      bottom-edge moves to a HIGHER y. After the Pixi Y-flip
    *      (`pixiTop = canvasH - libgdxBottom - libgdxHeight`), the slot's Pixi top must DECREASE
    *      by `offsets[j].y` AND by `offsets[j].h` (because libGDX height grew upward).
-   *      The previous impl added `+ offsets[j].y` directly to `sprite.y`, flipping the sign.
    *
    *   2. **Center anchor on post-offset rect.** The rotation pivot in libGDX is at
    *      `(slot.x + centerx*slot.w, slot.y + centery*slot.h)` — using the FULL post-offset
-   *      width/height, NOT the base slotWidth. The previous impl multiplied centerx by the
-   *      base `slotWidth`, leaving the pivot off-center whenever `offsets[j].w/h ≠ 0`.
+   *      width/height, NOT the base slot width.
    *
    * The `relative` flag from the parent destination does NOT apply here. SkinObject's
    * `region.x += off.x - off.w/2` center-shift is applied at the destination level (already
-   * baked into `parent.x/y`); per-digit offsets in `SkinNumber.draw()` are added without
+   * baked into `props.x/y`); per-digit offsets in `SkinNumber.draw()` are added without
    * center-shift regardless of `relative`.
    */
-  private static perDigitSlotPixiProps(args: {
-    /** Pixi-space parent destination rect (already Y-flipped). */
-    parent: { x: number; y: number; height: number };
-    /** `(slotWidth + space) * j`, the per-slot horizontal step before alignment shift. */
-    slotIndexX: number;
-    /** Un-offset slot width (= the per-digit `region.width`). */
-    slotBaseWidth: number;
-    /** Alignment shift (subtracted from x — see `composeBeatorajaValueShift`). */
-    alignShift: number;
-    /** Per-digit offset in libGDX semantics (or all-zeros when no offset id is set). */
-    off: { x: number; y: number; w: number; h: number };
+  private static placeDigit(
+    sprite: Sprite,
+    props: ReturnType<typeof destinationToSpriteProps>,
     /** Pixi anchor for the parent destination's `center` field (already Y-flipped). */
-    centerPixi: { x: number; y: number };
-  }): { x: number; y: number; width: number; height: number } {
-    const { parent, slotIndexX, slotBaseWidth, alignShift, off, centerPixi } = args;
-    // Slot's libGDX bottom-left, after per-digit offset. (Bottom-left is the natural anchor
-    // because libGDX `SpriteBatch.draw(image, x, y, w, h)` interprets x/y as bottom-left in
-    // Y-UP, mirrored by our parent.x = libGDX bottom-left x.)
-    const slotPixiLeft = parent.x + slotIndexX - alignShift + off.x;
-    // Pixi top = parent's Pixi top, MINUS off.y (slot moves up = Pixi-y decreases) and
-    // MINUS off.h (height grew upward in libGDX → Pixi top moves up by full off.h).
-    const slotPixiTop = parent.y - off.y - off.h;
-    const slotWidth = slotBaseWidth + off.w;
-    const slotHeight = parent.height + off.h;
-    return {
-      x: slotPixiLeft + slotWidth * centerPixi.x,
-      y: slotPixiTop + slotHeight * centerPixi.y,
-      width: slotWidth,
-      height: slotHeight,
-    };
+    center: Readonly<{ x: number; y: number }>,
+    slotX: number,
+    /** Per-digit offset in libGDX semantics (or all-zeros when no offset id is set). */
+    off: Readonly<{ x: number; y: number; w: number; h: number }>,
+  ): void {
+    const width = props.width + off.w;
+    const height = props.height + off.h;
+    sprite.visible = true;
+    sprite.anchor.set(center.x, center.y);
+    sprite.x = slotX + off.x + width * center.x;
+    sprite.y = props.y - off.y - off.h + height * center.y;
+    sprite.width = width;
+    sprite.height = height;
+    sprite.alpha = props.alpha;
+    sprite.tint = props.tint;
+    sprite.angle = props.angle;
+    sprite.blendMode = props.blendMode;
   }
 
   /**
@@ -302,7 +290,7 @@ export class BeatorajaNumberRenderer {
     // (left-flush) and `align: 2` (centered) rendered identically to `align: 0`, which is what
     // ModernChic's Result mainmenu (40+ sites) was hitting — score / miss / FAST / SLOW digits
     // showed natural-right-aligned with leading blanks instead of flush-left.
-    const alignShift = composeBeatorajaValueShift(entry.value, value, slotWidth);
+    const alignShift = composeBeatorajaValueShift(entry.value, value, slotWidth, cells);
     // Apply the destination's center anchor across the whole digit strip — each digit slot
     // shares the same pivot proportions, computed against the strip's full width (not the per-
     // digit width) so rotation pivots around the strip's authored center, not each digit's
@@ -322,25 +310,8 @@ export class BeatorajaNumberRenderer {
         sprite.visible = false;
         continue;
       }
-      sprite.visible = true;
-      sprite.anchor.set(center.x, center.y);
       const off = this.resolvePerDigitOffsetOrZero(perDigitOffsets[i], resolveOffset);
-      const slot = BeatorajaNumberRenderer.perDigitSlotPixiProps({
-        parent: { x: props.x, y: props.y, height: props.height },
-        slotIndexX: i * slotStep,
-        slotBaseWidth: slotWidth,
-        alignShift,
-        off,
-        centerPixi: center,
-      });
-      sprite.x = slot.x;
-      sprite.y = slot.y;
-      sprite.width = slot.width;
-      sprite.height = slot.height;
-      sprite.alpha = props.alpha;
-      sprite.tint = props.tint;
-      sprite.angle = props.angle;
-      sprite.blendMode = props.blendMode;
+      BeatorajaNumberRenderer.placeDigit(sprite, props, center, props.x + i * slotStep - alignShift, off);
     }
   }
 
@@ -415,14 +386,11 @@ export class BeatorajaNumberRenderer {
     // digits flush with the dst's left edge; align=2 (CENTER) shifts half. Without this,
     // ModernChic / GdbG result-screen `floatvalue` displays (BPM avg, accuracy %, ms delta)
     // with explicit `align` rendered with leading blanks on the wrong side.
-    // Compute shift, then NEGATE — `SkinFloat.java:193` ADDS the shift to slot.x while our
-    // `perDigitSlotPixiProps` helper SUBTRACTS the `alignShift` parameter (modeled after
-    // `SkinNumber.draw()`'s `- shift`). Negating preserves a single helper for both element
-    // types: `slot.x = parent.x + j*slotStep - alignShift` with `alignShift = -upstreamShift`
-    // is equivalent to upstream's `slot.x = parent.x + j*slotStep + upstreamShift`.
-    const alignShift = -composeBeatorajaFloatValueShift(entry.value, value, slotWidth);
+    // Compute shift, then NEGATE — `SkinFloat.java:193` ADDS the shift to slot.x where
+    // `SkinNumber.draw()` subtracts it, as the slots below do for both.
+    const alignShift = -composeBeatorajaFloatValueShift(entry.value, value, slotWidth, cells);
     const center = centerToAnchor(entry.group.center);
-    // Per-digit offsets — same semantics as `value[]`. See `perDigitSlotPixiProps` for the
+    // Per-digit offsets — same semantics as `value[]`. See `placeDigit` for the
     // upstream-faithful x/y/w/h derivation (mirrors `SkinFloat.java:189-199`).
     const perDigitOffsets = entry.value.offsets;
     for (let i = 0; i < entry.slotSprites.length; i += 1) {
@@ -432,25 +400,8 @@ export class BeatorajaNumberRenderer {
         sprite.visible = false;
         continue;
       }
-      sprite.visible = true;
-      sprite.anchor.set(center.x, center.y);
       const off = this.resolvePerDigitOffsetOrZero(perDigitOffsets[i], resolveOffset);
-      const slot = BeatorajaNumberRenderer.perDigitSlotPixiProps({
-        parent: { x: props.x, y: props.y, height: props.height },
-        slotIndexX: i * slotStep,
-        slotBaseWidth: slotWidth,
-        alignShift,
-        off,
-        centerPixi: center,
-      });
-      sprite.x = slot.x;
-      sprite.y = slot.y;
-      sprite.width = slot.width;
-      sprite.height = slot.height;
-      sprite.alpha = props.alpha;
-      sprite.tint = props.tint;
-      sprite.angle = props.angle;
-      sprite.blendMode = props.blendMode;
+      BeatorajaNumberRenderer.placeDigit(sprite, props, center, props.x + i * slotStep - alignShift, off);
     }
   }
 }
