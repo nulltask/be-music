@@ -24,6 +24,7 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import { collectBMZBPMSegments } from '../../chart/beatoraja/bmz-chart.ts';
 import type { PlayViewEvent } from '../types.ts';
+import { BMZButtons } from './bmz-buttons.ts';
 import { BMZChartText } from './play/bmz-chart-text.ts';
 
 export interface BMZPlayOptions {
@@ -72,7 +73,6 @@ interface BPMPreview {
 
 /** The scratch and the keys of three judge plates. */
 const JUDGE_AREAS = 6;
-const NOTHING_HELD = { start: false, select: false };
 
 /** See the module comment. */
 export class BMZPlayState {
@@ -96,7 +96,7 @@ export class BMZPlayState {
   private missText = '';
   /** Chart second of the miss whose text shows. */
   private missSeconds: number | undefined;
-  private held: { readonly start: boolean; readonly select: boolean } | undefined;
+  private readonly buttons = new BMZButtons();
   /** When the last note can no longer be judged, on chart time. */
   private notesEndSeconds = 0;
   private drawsText = false;
@@ -161,7 +161,8 @@ export class BMZPlayState {
     const next = new Set<number>([...this.factOps, ...this.splitOps.values()]);
     this.updateText(frame, next);
     this.updateBPM(frame, next);
-    this.updateButtons(frame, next);
+    this.buttons.update(frame.nowMs, frame.heldButtons);
+    for (const op of this.buttons.ops) next.add(op);
     this.updateSettled(frame);
     for (const op of this.lit) if (!next.has(op) && !this.skinOps.has(op)) activeOps.delete(op);
     this.lit.clear();
@@ -246,30 +247,6 @@ export class BMZPlayState {
     this.setTimer(BMZ_TIMER.BPM_CHANGED, changedAt);
   }
 
-  /** START is E1 and SELECT E2. A button held as the play begins counts from its next press. */
-  private updateButtons({ nowMs, heldButtons = NOTHING_HELD }: BMZPlayFrame, ops: Set<number>): void {
-    const { timers } = this;
-    const before = this.held ?? heldButtons;
-    this.held = heldButtons;
-    for (const [button, op, timer] of [
-      ['start', BMZ_OP.E1_HELD, BMZ_TIMER.E1_PRESS],
-      ['select', BMZ_OP.E2_HELD, BMZ_TIMER.E2_PRESS],
-    ] as const) {
-      if (heldButtons[button]) ops.add(op);
-      if (!heldButtons[button]) timers.delete(timer);
-      else if (!before[button]) timers.set(timer, nowMs);
-    }
-    const isHeld = heldButtons.start || heldButtons.select;
-    const wasHeld = before.start || before.select;
-    if (isHeld) ops.add(BMZ_OP.E1_OR_E2_HELD);
-    if (isHeld && !wasHeld) {
-      timers.set(BMZ_TIMER.E1_OR_E2_PRESS, nowMs);
-      timers.delete(BMZ_TIMER.E1_AND_E2_RELEASE);
-    } else if (!isHeld && wasHeld) {
-      if (timers.delete(BMZ_TIMER.E1_OR_E2_PRESS)) timers.set(BMZ_TIMER.E1_AND_E2_RELEASE, nowMs);
-    }
-  }
-
   /** The result is settled once every note is judged and no press can earn a late empty POOR any more. */
   private updateSettled(frame: BMZPlayFrame): void {
     const { nowMs, playing, stopped, seconds, score, judgedNotes, judgeWindows } = frame;
@@ -282,7 +259,7 @@ export class BMZPlayState {
   }
 
   public timerStart(id: number): number | undefined {
-    return this.timers.get(id);
+    return this.timers.get(id) ?? this.buttons.timerStart(id);
   }
 
   /** A number of BMZ's; `undefined` for another id and for one without a value now. */

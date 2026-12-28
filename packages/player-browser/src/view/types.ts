@@ -667,6 +667,8 @@ export interface ResultFrame {
    * the host keeps replay slots.
    */
   readonly replaySlots?: readonly ReplaySlotState[];
+  /** Whether the player holds START and SELECT now. */
+  readonly heldButtons?: { readonly start: boolean; readonly select: boolean };
   /** The player's volumes, when the host tells. */
   readonly volumes?: SceneVolumes;
   readonly leaving?: SceneLeaving<'continue' | 'retry'>;

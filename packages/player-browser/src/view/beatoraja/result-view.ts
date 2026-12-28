@@ -53,6 +53,7 @@ import type { BeatorajaChartNoteDistribution } from '../../chart/beatoraja/note-
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
+import { BMZButtons, NO_HELD_BUTTONS, type HeldButtons } from './bmz-buttons.ts';
 import { readBMZResultFacts } from './bmz-scene-facts.ts';
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 import { resolveResultAssignedLane } from './result-lanes.ts';
@@ -263,6 +264,9 @@ export class BeatorajaResultView implements ResultView {
   private emit: IntentSink<ResultIntent> | undefined;
   private disposed = false;
   private readonly frameRate = new FrameRate();
+  /** START and SELECT, as the skin reads them. */
+  private heldButtons: HeldButtons = NO_HELD_BUTTONS;
+  private readonly buttons = new BMZButtons();
   /** How long the screen has shown, on its own clock: a long course run's stage list scrolls by it. */
   private sceneMs = 0;
 
@@ -293,6 +297,7 @@ export class BeatorajaResultView implements ResultView {
           return distribution !== undefined ? { distribution, windows: result?.judgeWindows } : undefined;
         },
         chartImageProvider: (id) => this.chartImages.resolve(id),
+        resolveHeldButtons: () => this.heldButtons,
         // The replay buttons (19, 316-318) save the play into their slot, as beatoraja's result does.
         onButtonAction: (act) => {
           const slot = beatorajaReplayButtonSlot(act);
@@ -369,12 +374,17 @@ export class BeatorajaResultView implements ResultView {
     });
     this.sceneMs = beatorajaSceneNowMs(frame.clock);
     const timers = resolveBeatorajaSceneTimers(frame, 'entry', 'result');
+    this.heldButtons = frame.heldButtons ?? NO_HELD_BUTTONS;
+    this.buttons.update(this.sceneMs, this.heldButtons);
+    const ops = this.opsOf(reading, frame.replaySlots);
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
-      activeOps: this.opsOf(reading, frame.replaySlots),
+      activeOps: this.buttons.ops.size > 0 ? new Set([...ops, ...this.buttons.ops]) : ops,
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
       getTimerStart: (timerId) =>
-        timers.get(timerId) ?? beatorajaRankingTimerOnScreen(timerId, frame.ranking, 'result', frame.clock),
+        timers.get(timerId) ??
+        this.buttons.timerStart(timerId) ??
+        beatorajaRankingTimerOnScreen(timerId, frame.ranking, 'result', frame.clock),
       // The gauge the play ended on, so `main_state.gauge_type()` and the gauge slab name it (a course's class gauge
       // included) instead of defaulting to NORMAL.
       resolveGaugeState: () => resolveBeatorajaResultGaugeState(reading.input),
