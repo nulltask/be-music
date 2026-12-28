@@ -1,10 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { resolveChart } from '@be-music/chart-model';
 import { parseBmson, parseChart } from '../../chart-parser/src/index.ts';
@@ -12,9 +7,6 @@ import { preparePlaybackChart } from './core/bootstrap.ts';
 import { resolvePlayChart, resolveChartRulesetFacts } from './index.ts';
 import { arrangeChartLanes } from './lane-arrangement.ts';
 import { parseReplay, serializeReplay, simulateReplay, type BeMusicReplay } from './replay/index.ts';
-import { resetAudioSinkState } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 /** Four taps in measure 1; from measure 3 a branch of three taps when `condition` holds, else one tap. */
 function conditionalChart(condition: string): string {
