@@ -1,6 +1,6 @@
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { autoPlay } from '../index.ts';
+import { autoPlay } from '../test-support/virtual-player.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay, type ReplayInputEvent } from './format.ts';
 import { simulateReplay } from './simulate.ts';

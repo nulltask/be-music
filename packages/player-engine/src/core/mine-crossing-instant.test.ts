@@ -49,19 +49,19 @@ describe('a key that moves at the very microsecond a mine crosses the line', () 
       goesOff: false,
     },
   ])('$name', async ({ ruleset, inputs, goesOff }) => {
-    const plays = await Promise.all(
-      MINES_US.map(async (mineUs) => {
-        const chart = chartWithMine(mineUs);
-        const { summary, replay } = await runRecordedPlay(chart, inputs(mineUs), ruleset);
-        const untouched = await runRecordedPlay(chart, [], ruleset);
-        return {
-          mineUs,
-          live: summary.gauge!.current < untouched.summary.gauge!.current,
-          rejudged:
-            simulateReplay(replay, { ruleset }).gauge.final < simulateReplay(untouched.replay, { ruleset }).gauge.final,
-        };
-      }),
-    );
+    // One play at a time: a virtual clock is the engine's scheduler while its play runs.
+    const plays: { mineUs: number; live: boolean; rejudged: boolean }[] = [];
+    for (const mineUs of MINES_US) {
+      const chart = chartWithMine(mineUs);
+      const { summary, replay } = await runRecordedPlay(chart, inputs(mineUs), ruleset);
+      const untouched = await runRecordedPlay(chart, [], ruleset);
+      plays.push({
+        mineUs,
+        live: summary.gauge!.current < untouched.summary.gauge!.current,
+        rejudged:
+          simulateReplay(replay, { ruleset }).gauge.final < simulateReplay(untouched.replay, { ruleset }).gauge.final,
+      });
+    }
     expect(plays).toEqual(MINES_US.map((mineUs) => ({ mineUs, live: goesOff, rejudged: goesOff })));
   });
 });
