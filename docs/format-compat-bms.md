@@ -226,19 +226,19 @@ Neither `#SCROLLxx` (channel `SC`) nor `#SPEEDxx` (channel `SP`) appears in any 
 **beatoraja**
 
 - **SCROLL** A step multiplier per segment; 0 and negative values are accepted [V] ([LaneRenderer L314-321][b-lane])
-- **SPEED** Linear in time between objects; before the first object it ramps from 1.0 at time 0 [V] ([LaneRenderer L259-286][b-lane-speed])
+- **SPEED** One factor for the whole lane at any instant: linear in beats between objects, the first value before the first object and the last one after it, negative values included [V] ([0.9.0 LaneRenderer L286-324][b-lane-speed]). Its source before 0.9.0 ramped linearly in time, from 1.0 at time 0 [V] ([L259-286][b-lane-speed-089]); [#908](https://github.com/exch-bms2/beatoraja/pull/908) corrected it to Bemuse's reading
 - **White and green numbers** Skin numbers 312 / 313 divide the note duration by the current SCROLL and SPEED, and are 0 while SCROLL is zero or negative; at SPEED 0 the division overflows and 312 is -1. Numbers 1312-1327 use neither, and their "lane cover on" ids subtract the stored lane cover even while it is off, where 312 / 313 do not [V] ([LaneRenderer L314-330][b-lane-duration], [IntegerPropertyFactory L541-560][b-duration-lanecover])
 
 **Others**
 
 - **SCROLL** Qwilight and raindrop support SCROLL [V]
-- **SPEED** Bemuse supports it as a spacing factor (the model Be-Music follows) and holds the first value before the first object; Qwilight and raindrop do not [V]
+- **SPEED** Bemuse, where it comes from, reads it the same way as beatoraja 0.9.0 [V] ([`spacing/index.ts`][bemuse-spacing]); Qwilight and raindrop do not support it [V]
 
 **Be-Music**
 
 - **SCROLL** A step multiplier. Notes, mines and bar lines draw as beatoraja's `LaneRenderer` walks them: from the playhead up to the first point past the lane top, so nothing beyond it is drawn, not even notes a later negative value brings back into the lane ([`note-draw-window.ts`][bm-note-draw]). A negative value scrolls notes backwards; in the web player one still ahead can sit below the judgement line and is drawn there, as beatoraja draws it unclipped, while the terminal player moves notes by the absolute distance (no reverse scroll); with `SCROLL 0`, notes stacked in one cell keep their order ([BMS spec — SCROLL/BPM/STOP](./bms-spec.md#scrollbpmstop-compatibility-policy))
-- **SPEED** Linear in beat between keyframes; before the first keyframe the speed ramps from 1.0 at beat 0 to that keyframe's value, as beatoraja ramps from 1.0 at time 0 (a keyframe at 0 applies at once); the last value holds. beatoraja interpolates in time and applies the current value to the whole lane, Be-Music interpolates in beats along the lane ([`scroll-distance.ts`][bm-scroll])
-- **White and green numbers** On a beatoraja skin, 312 / 313 follow SCROLL and SPEED as in beatoraja. SPEED is the value the notes scroll at, interpolated in beats, so the numbers can differ from beatoraja's while SPEED ramps across a BPM change or a STOP. At SPEED 0 both read 0. 1312-1327 are computed as in beatoraja, but read 0 at a BPM of 0, where beatoraja's division overflows to -1 ([`play-numbers.ts`][bm-play-numbers])
+- **SPEED** As beatoraja 0.9.0 and Bemuse: the value at the playhead, linear in beats between keyframes, scales the whole lane, and the first keyframe's value holds before it. A negative value turns the lane over: in the web player the notes come from below the judgement line ([`scroll-distance.ts`][bm-scroll])
+- **White and green numbers** On a beatoraja skin, 312 / 313 follow SCROLL and SPEED as in beatoraja. At SPEED 0 or below both read 0, where beatoraja's are -1 and negative. 1312-1327 are computed as in beatoraja, but read 0 at a BPM of 0, where beatoraja's division overflows to -1 ([`play-numbers.ts`][bm-play-numbers])
 
 ### 2.11 Measure length and `#BASEBPM`
 
@@ -525,7 +525,9 @@ Be-Music keeps every command and plays these: `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ`, 
 [b-start-note]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L214
 [b-resource]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/PlayerResource.java#L217-L229
 [b-lane]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L321
-[b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286
+[b-lane-speed]: https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/LaneRenderer.java#L286-L324
+[b-lane-speed-089]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L259-L286
+[bemuse-spacing]: https://github.com/bemusic/bemuse/blob/4bf3e7d98a44841b323741cc403ecb7b41618ade/packages/bms/src/spacing/index.ts
 [b-lane-duration]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L314-L330
 [b-duration-lanecover]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L541-L560
 [b-lane-bar]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/LaneRenderer.java#L357-L364

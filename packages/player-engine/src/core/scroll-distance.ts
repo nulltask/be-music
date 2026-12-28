@@ -1,4 +1,4 @@
-import { clamp, findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
+import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
 import type { ScrollTimelinePoint, SpeedTimelinePoint, TempoPoint } from '@be-music/chart-model';
 
 export interface ScrollDistanceMapperOptions {
@@ -32,45 +32,43 @@ export interface ScrollDistanceMapperLike {
   rateAt?: (beat: number) => number;
 }
 
+/** A stretch of the chart at one `#SCROLL` value, up to the next segment. */
 interface ScrollSegment {
   startBeat: number;
   scrollSpeed: number;
-  speedStart: number;
-  speedSlope: number;
+  /** The `#SCROLL` distance from beat 0 to {@link startBeat}. */
   startDistance: number;
-}
-
-interface SegmentDistanceTerms {
-  linear: number;
-  quadratic: number;
-}
-
-interface TimelinePointNormalizerOptions {
-  allowNegativeSpeed: boolean;
-  dropConsecutiveSameSpeed: boolean;
 }
 
 const DEFAULT_SCROLL_LOOKAHEAD_BEATS = 4 * 64;
 const BEAT_EPSILON = 1e-9;
 
+/**
+ * The scroll distance between beats of a chart: its `#SCROLL` steps summed along the lane, times the `#SPEED` in effect
+ * at the beat the distance is measured from. As in Bemuse and beatoraja 0.9.0 (`LaneRenderer.getCurrentSpeed`), `#SPEED`
+ * is one factor for the whole lane at any instant: a ramp widens or narrows every gap on screen together.
+ */
 export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
   private readonly segments: ScrollSegment[];
+  private readonly speedPoints: ReadonlyArray<SpeedTimelinePoint>;
   private readonly lookaheadBeats: number;
   private readonly invalidDistance: number;
   private readonly rateBeforeChart: number;
   /**
-   * The last `fromBeat` {@link distanceBetween} measured from, and its distance: a frame measures every note and bar
-   * line from the same playhead, so its distance is worked out once per frame instead of once per object.
+   * The last `fromBeat` {@link distanceBetween} measured from, with its `#SCROLL` distance and `#SPEED`: a frame measures
+   * every note and bar line from the same playhead, so both are worked out once per frame instead of once per object.
    */
   private lastFromBeat = Number.NaN;
   private lastFromDistance = 0;
+  private lastFromSpeed = 1;
 
   constructor(
     scrollTimeline?: ReadonlyArray<ScrollTimelinePoint>,
     speedTimeline?: ReadonlyArray<SpeedTimelinePoint>,
     options: ScrollDistanceMapperOptions = {},
   ) {
-    this.segments = buildScrollSegments(scrollTimeline, speedTimeline);
+    this.segments = buildScrollSegments(scrollTimeline);
+    this.speedPoints = normalizeSpeedPoints(speedTimeline);
     this.lookaheadBeats = normalizeLookaheadBeats(options.lookaheadBeats);
     this.invalidDistance = options.invalidDistance ?? Number.NaN;
     this.rateBeforeChart = options.openingRate ?? 1;
@@ -81,94 +79,72 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
       return this.invalidDistance;
     }
     if (fromBeat !== this.lastFromBeat) {
-      this.lastFromDistance = this.distanceAt(fromBeat);
+      this.lastFromDistance = this.scrollAt(fromBeat);
+      this.lastFromSpeed = resolveSpeedAtBeat(this.speedPoints, fromBeat);
       this.lastFromBeat = fromBeat;
     }
-    return this.distanceAt(toBeat) - this.lastFromDistance;
+    return (this.scrollAt(toBeat) - this.lastFromDistance) * this.lastFromSpeed;
   }
 
   hasBidirectionalScrollWithinLookahead(fromBeat: number): boolean {
     const safeFromBeat = Number.isFinite(fromBeat) ? Math.max(0, fromBeat) : 0;
     const capBeat = safeFromBeat + this.lookaheadBeats;
-    let index = findLastSegmentIndexByBeat(this.segments, safeFromBeat);
     let sawPositive = fromBeat < 0;
     let sawNegative = false;
-
-    while (index < this.segments.length) {
-      const segment = this.segments[index]!;
-      const segmentStartBeat = Math.max(safeFromBeat, segment.startBeat);
-      const nextStartBeat = this.segments[index + 1]?.startBeat ?? Number.POSITIVE_INFINITY;
-      const segmentEndBeat = Math.min(capBeat, nextStartBeat);
-      if (segmentEndBeat - segmentStartBeat <= BEAT_EPSILON) {
-        if (segmentEndBeat >= capBeat) {
-          break;
-        }
-        index += 1;
-        continue;
-      }
-
-      const signedDistance = integratedSignedSegmentDistance(segment, segmentStartBeat, segmentEndBeat);
+    for (
+      let index = findLastSegmentIndexByBeat(this.segments, safeFromBeat);
+      index < this.segments.length;
+      index += 1
+    ) {
+      const { startBeat, scrollSpeed } = this.segments[index]!;
+      const endBeat = Math.min(capBeat, this.segments[index + 1]?.startBeat ?? Number.POSITIVE_INFINITY);
+      const signedDistance = (endBeat - Math.max(safeFromBeat, startBeat)) * scrollSpeed;
       if (signedDistance > BEAT_EPSILON) {
         sawPositive = true;
       } else if (signedDistance < -BEAT_EPSILON) {
         sawNegative = true;
       }
-
       if (sawPositive && sawNegative) {
         return true;
       }
-      if (segmentEndBeat >= capBeat) {
+      if (endBeat >= capBeat) {
         break;
       }
-      index += 1;
     }
-
     return false;
   }
 
   maxBeatWithinDistance(fromBeat: number, distance: number): number {
-    const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-    if (Number.isFinite(fromBeat) && fromBeat < 0) {
-      const beforeChart = -fromBeat * this.rateBeforeChart;
-      return safeDistance <= beforeChart
-        ? fromBeat + safeDistance / this.rateBeforeChart
-        : this.maxBeatWithinDistance(0, safeDistance - beforeChart);
-    }
     const safeFromBeat = Number.isFinite(fromBeat) ? fromBeat : 0;
+    const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
     if (safeDistance <= 0) {
       return safeFromBeat;
     }
-
-    const capBeat = safeFromBeat + this.lookaheadBeats;
     let beat = safeFromBeat;
-    let remainingDistance = safeDistance;
-    let index = findLastSegmentIndexByBeat(this.segments, beat);
-
-    while (index < this.segments.length && beat < capBeat && remainingDistance > BEAT_EPSILON) {
-      const segment = this.segments[index]!;
-      const nextStartBeat = this.segments[index + 1]?.startBeat ?? Number.POSITIVE_INFINITY;
-      const segmentEndBeat = Math.min(capBeat, nextStartBeat);
-      const span = Math.max(0, segmentEndBeat - beat);
-      if (span <= 0) {
-        index += 1;
-        continue;
+    let remaining = scrollWithin(safeDistance, resolveSpeedAtBeat(this.speedPoints, safeFromBeat));
+    if (beat < 0) {
+      const beforeChart = -beat * this.rateBeforeChart;
+      if (remaining <= beforeChart) {
+        return beat + remaining / this.rateBeforeChart;
       }
-
-      const traversableDistance = integratedAbsoluteSegmentDistance(segment, beat, segmentEndBeat);
-      if (traversableDistance <= BEAT_EPSILON) {
-        beat = segmentEndBeat;
-        index += 1;
-        continue;
-      }
-      if (traversableDistance >= remainingDistance) {
-        return Math.min(capBeat, beat + solveBeatDeltaWithinSegment(segment, beat, remainingDistance));
-      }
-
-      remainingDistance -= traversableDistance;
-      beat = segmentEndBeat;
-      index += 1;
+      beat = 0;
+      remaining -= beforeChart;
     }
 
+    const capBeat = beat + this.lookaheadBeats;
+    for (let index = findLastSegmentIndexByBeat(this.segments, beat); index < this.segments.length; index += 1) {
+      const rate = Math.abs(this.segments[index]!.scrollSpeed);
+      const endBeat = Math.min(capBeat, this.segments[index + 1]?.startBeat ?? Number.POSITIVE_INFINITY);
+      const traversable = Math.max(0, endBeat - beat) * rate;
+      if (traversable > BEAT_EPSILON && traversable >= remaining) {
+        return Math.min(capBeat, beat + remaining / rate);
+      }
+      remaining -= traversable;
+      beat = Math.max(beat, endBeat);
+      if (beat >= capBeat || remaining <= BEAT_EPSILON) {
+        break;
+      }
+    }
     return capBeat;
   }
 
@@ -182,34 +158,30 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
    * top, so nothing beyond this beat is drawn, even what a later negative `#SCROLL` brings back into the lane.
    */
   firstBeatBeyondDistance(fromBeat: number, distance: number): number {
-    const limit = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-    if (Number.isFinite(fromBeat) && fromBeat < 0) {
-      const beforeChart = -fromBeat * this.rateBeforeChart;
-      return limit <= beforeChart
-        ? fromBeat + limit / this.rateBeforeChart
-        : this.firstBeatBeyondDistance(0, limit - beforeChart);
-    }
     let beat = Number.isFinite(fromBeat) ? fromBeat : 0;
+    const speed = resolveSpeedAtBeat(this.speedPoints, beat);
+    const limit = scrollWithin(Number.isFinite(distance) ? Math.max(0, distance) : 0, speed);
+    // `#SPEED` 0 holds the whole chart on the judgement line.
+    if (limit === Number.POSITIVE_INFINITY) return limit;
+    // A negative `#SPEED` turns the lane over: what `#SCROLL` sends down runs up it.
+    const direction = speed < 0 ? -1 : 1;
     let travelled = 0;
+    if (beat < 0) {
+      const beforeChart = -beat * this.rateBeforeChart;
+      if (direction > 0 && limit <= beforeChart) return beat + limit / this.rateBeforeChart;
+      travelled = beforeChart * direction;
+      beat = 0;
+    }
     for (let index = findLastSegmentIndexByBeat(this.segments, beat); index < this.segments.length; index += 1) {
-      const segment = this.segments[index]!;
+      const rate = this.segments[index]!.scrollSpeed * direction;
       const nextStartBeat = this.segments[index + 1]?.startBeat ?? Number.POSITIVE_INFINITY;
-      if (segment.scrollSpeed > 0) {
-        // The last segment runs forever: it overruns any lane unless `#SPEED` holds it at 0.
-        const segmentDistance = Number.isFinite(nextStartBeat)
-          ? integratedSignedSegmentDistance(segment, beat, nextStartBeat)
-          : segmentDistanceTerms(segment, beat, segment.scrollSpeed).linear > BEAT_EPSILON
-            ? Number.POSITIVE_INFINITY
-            : 0;
-        if (travelled + segmentDistance > limit) {
-          const delta = solveBeatDeltaWithinSegment(segment, beat, limit - travelled);
-          return Number.isFinite(nextStartBeat) ? Math.min(nextStartBeat, beat + delta) : beat + delta;
-        }
-        travelled += segmentDistance;
-      } else if (Number.isFinite(nextStartBeat)) {
-        travelled += integratedSignedSegmentDistance(segment, beat, nextStartBeat);
+      if (rate > BEAT_EPSILON) {
+        const overrunBeat = beat + (limit - travelled) / rate;
+        if (overrunBeat < nextStartBeat) return Math.max(beat, overrunBeat);
       }
-      beat = Math.max(beat, nextStartBeat);
+      if (nextStartBeat === Number.POSITIVE_INFINITY) break;
+      travelled += (nextStartBeat - beat) * rate;
+      beat = nextStartBeat;
     }
     return Number.POSITIVE_INFINITY;
   }
@@ -219,17 +191,19 @@ export class ScrollDistanceMapper implements ScrollDistanceMapperLike {
    * chart scrolls backwards, 0 while it stands still.
    */
   rateAt(beat: number): number {
-    if (Number.isFinite(beat) && beat < 0) return this.rateBeforeChart;
     const safeBeat = Number.isFinite(beat) ? beat : 0;
-    const segment = this.segments[findLastSegmentIndexByBeat(this.segments, safeBeat)]!;
-    return segmentDistanceTerms(segment, safeBeat, segment.scrollSpeed).linear;
+    const scroll =
+      safeBeat < 0
+        ? this.rateBeforeChart
+        : this.segments[findLastSegmentIndexByBeat(this.segments, safeBeat)]!.scrollSpeed;
+    return scroll * resolveSpeedAtBeat(this.speedPoints, safeBeat);
   }
 
-  private distanceAt(beat: number): number {
-    if (Number.isFinite(beat) && beat < 0) return beat * this.rateBeforeChart;
-    const safeBeat = Number.isFinite(beat) ? beat : 0;
-    const segment = this.segments[findLastSegmentIndexByBeat(this.segments, safeBeat)]!;
-    return segment.startDistance + integratedSignedSegmentDistance(segment, segment.startBeat, safeBeat);
+  /** The `#SCROLL` distance from beat 0 to a finite `beat`. */
+  private scrollAt(beat: number): number {
+    if (beat < 0) return beat * this.rateBeforeChart;
+    const segment = this.segments[findLastSegmentIndexByBeat(this.segments, beat)]!;
+    return segment.startDistance + (beat - segment.startBeat) * segment.scrollSpeed;
   }
 }
 
@@ -241,179 +215,60 @@ export function createScrollDistanceMapper(
   return new ScrollDistanceMapper(scrollTimeline, speedTimeline, options);
 }
 
-function buildScrollSegments(
-  scrollTimeline?: ReadonlyArray<ScrollTimelinePoint>,
-  speedTimeline?: ReadonlyArray<SpeedTimelinePoint>,
-): ScrollSegment[] {
-  const scrollPoints = normalizeScrollPoints(scrollTimeline);
-  const speedPoints = normalizeSpeedPoints(speedTimeline);
-  const breakpoints = [
-    ...new Set([...scrollPoints.map((point) => point.beat), ...speedPoints.map((point) => point.beat)]),
-  ]
-    .filter((beat) => Number.isFinite(beat) && beat >= 0)
-    .sort((left, right) => left - right);
-  if (breakpoints.length === 0 || breakpoints[0] !== 0) {
-    breakpoints.unshift(0);
-  }
-
-  const segments: ScrollSegment[] = [];
-  let distance = 0;
-  for (let index = 0; index < breakpoints.length; index += 1) {
-    const startBeat = breakpoints[index]!;
-    const endBeat = breakpoints[index + 1];
-    const scrollSpeed = resolveScrollSpeedAtBeat(scrollPoints, startBeat);
-    const speedStart = resolveInterpolatedSpeedAtBeat(speedPoints, startBeat);
-    const speedEnd = typeof endBeat === 'number' ? resolveInterpolatedSpeedAtBeat(speedPoints, endBeat) : speedStart;
-    const speedSlope =
-      typeof endBeat === 'number' && endBeat > startBeat ? (speedEnd - speedStart) / (endBeat - startBeat) : 0;
-    const segment = {
-      startBeat,
-      scrollSpeed,
-      speedStart,
-      speedSlope,
-      startDistance: distance,
-    };
-    segments.push(segment);
-    if (typeof endBeat === 'number') {
-      distance += integratedSignedSegmentDistance(segment, startBeat, endBeat);
-    }
-  }
-  return segments.length > 0
-    ? segments
-    : [{ startBeat: 0, scrollSpeed: 1, speedStart: 1, speedSlope: 0, startDistance: 0 }];
+/** The `#SCROLL` distance that takes up `distance` of the lane at a `#SPEED`: without end when the chart stands still. */
+function scrollWithin(distance: number, speed: number): number {
+  const factor = Math.abs(speed);
+  return factor > BEAT_EPSILON ? distance / factor : Number.POSITIVE_INFINITY;
 }
 
-function normalizeScrollPoints(timeline?: ReadonlyArray<ScrollTimelinePoint>): ScrollTimelinePoint[] {
-  return normalizeTimelinePoints(timeline, {
-    allowNegativeSpeed: true,
-    dropConsecutiveSameSpeed: true,
-  });
+function buildScrollSegments(timeline?: ReadonlyArray<ScrollTimelinePoint>): ScrollSegment[] {
+  const segments: ScrollSegment[] = [{ startBeat: 0, scrollSpeed: 1, startDistance: 0 }];
+  for (const { beat, speed } of collectTimelinePoints(timeline)) {
+    const previous = segments.at(-1)!;
+    if (beat - previous.startBeat < BEAT_EPSILON) {
+      previous.scrollSpeed = speed;
+    } else if (Math.abs(speed - previous.scrollSpeed) >= BEAT_EPSILON) {
+      const startDistance = previous.startDistance + (beat - previous.startBeat) * previous.scrollSpeed;
+      segments.push({ startBeat: beat, scrollSpeed: speed, startDistance });
+    }
+  }
+  return segments;
+}
+
+/** The `#SPEEDxx` keyframes in time order; of several on one beat the last counts. */
+function normalizeSpeedPoints(timeline?: ReadonlyArray<SpeedTimelinePoint>): SpeedTimelinePoint[] {
+  const points: Array<{ beat: number; speed: number }> = [];
+  for (const { beat, speed } of collectTimelinePoints(timeline)) {
+    const previous = points.at(-1);
+    if (previous !== undefined && beat - previous.beat < BEAT_EPSILON) previous.speed = speed;
+    else points.push({ beat, speed });
+  }
+  return points;
+}
+
+/** The usable points of a timeline, by beat: finite, and not before beat 0. */
+function collectTimelinePoints(
+  timeline: ReadonlyArray<ScrollTimelinePoint | SpeedTimelinePoint> | undefined,
+): Array<{ beat: number; speed: number }> {
+  return (timeline ?? [])
+    .filter(({ beat, speed }) => Number.isFinite(beat) && Number.isFinite(speed) && beat >= 0)
+    .sort((left, right) => left.beat - right.beat);
 }
 
 /**
- * `#SPEEDxx` keyframes behind a beat-0 head of `1`, so the speed ramps linearly from 1 at beat 0 to the first keyframe,
- * as beatoraja's `LaneRenderer.getCurrentSpeed` ramps from 1.0 at time 0 (a keyframe on beat 0 applies at once).
- * Be-Music interpolates in beats where beatoraja interpolates in time; see docs/format-compat.md §2.10.
+ * The `#SPEED` at a beat, as Bemuse and beatoraja 0.9.0 have it: linear in beats between keyframes, the first one's value
+ * before it and the last one's after it, and 1 without any.
  */
-function normalizeSpeedPoints(timeline?: ReadonlyArray<SpeedTimelinePoint>): SpeedTimelinePoint[] {
-  return normalizeTimelinePoints(timeline, {
-    allowNegativeSpeed: false,
-    dropConsecutiveSameSpeed: false,
-  });
-}
-
-function normalizeTimelinePoints<T extends ScrollTimelinePoint | SpeedTimelinePoint>(
-  timeline: ReadonlyArray<T> | undefined,
-  options: TimelinePointNormalizerOptions,
-): T[] {
-  const collected: Array<{ beat: number; speed: number }> = [];
-  for (const point of timeline ?? []) {
-    if (
-      !Number.isFinite(point.beat) ||
-      !Number.isFinite(point.speed) ||
-      point.beat < 0 ||
-      (!options.allowNegativeSpeed && point.speed < 0)
-    ) {
-      continue;
-    }
-    collected.push({
-      beat: point.beat,
-      speed: point.speed,
-    });
-  }
-  collected.sort((left, right) => left.beat - right.beat);
-  const points: Array<{ beat: number; speed: number }> = [{ beat: 0, speed: 1 }, ...collected];
-
-  const merged: Array<{ beat: number; speed: number }> = [];
-  for (const point of points) {
-    const previous = merged.at(-1);
-    if (!previous) {
-      merged.push({ ...point });
-      continue;
-    }
-    if (Math.abs(point.beat - previous.beat) < BEAT_EPSILON) {
-      previous.speed = point.speed;
-      continue;
-    }
-    if (options.dropConsecutiveSameSpeed && Math.abs(point.speed - previous.speed) < BEAT_EPSILON) {
-      continue;
-    }
-    merged.push({ ...point });
-  }
-  return merged as T[];
-}
-
-function resolveScrollSpeedAtBeat(points: ReadonlyArray<ScrollTimelinePoint>, beat: number): number {
-  const index = findLastIndexAtOrBefore(points, beat, (point) => point.beat);
-  return points[Math.max(0, index)]?.speed ?? 1;
-}
-
-function resolveInterpolatedSpeedAtBeat(points: ReadonlyArray<SpeedTimelinePoint>, beat: number): number {
-  const index = findLastIndexAtOrBefore(points, beat, (point) => point.beat);
-  const current = points[Math.max(0, index)] ?? { beat: 0, speed: 1 };
+function resolveSpeedAtBeat(points: ReadonlyArray<SpeedTimelinePoint>, beat: number): number {
+  if (points.length === 0) return 1;
+  const index = findLastIndexAtOrBefore(points, beat, keyframeBeat);
+  const current = points[Math.max(0, index)]!;
   const next = points[index + 1];
-  if (!next || beat <= current.beat || Math.abs(next.beat - current.beat) < BEAT_EPSILON) {
-    return current.speed;
-  }
-  const ratio = clamp((beat - current.beat) / (next.beat - current.beat), 0, 1);
-  return current.speed + (next.speed - current.speed) * ratio;
+  if (index < 0 || next === undefined) return current.speed;
+  return current.speed + (next.speed - current.speed) * ((beat - current.beat) / (next.beat - current.beat));
 }
 
-function integratedSignedSegmentDistance(segment: ScrollSegment, fromBeat: number, toBeat: number): number {
-  return integratedSegmentDistance(segment, fromBeat, toBeat, segment.scrollSpeed);
-}
-
-function integratedAbsoluteSegmentDistance(segment: ScrollSegment, fromBeat: number, toBeat: number): number {
-  return integratedSegmentDistance(segment, fromBeat, toBeat, Math.abs(segment.scrollSpeed));
-}
-
-function integratedSegmentDistance(
-  segment: ScrollSegment,
-  fromBeat: number,
-  toBeat: number,
-  scrollScale: number,
-): number {
-  const delta = Math.max(0, toBeat - fromBeat);
-  if (delta <= 0) {
-    return 0;
-  }
-  return integrateSegmentDistanceTerms(segmentDistanceTerms(segment, fromBeat, scrollScale), delta);
-}
-
-function solveBeatDeltaWithinSegment(segment: ScrollSegment, fromBeat: number, distance: number): number {
-  const safeDistance = Number.isFinite(distance) ? Math.max(0, distance) : 0;
-  if (safeDistance <= 0) {
-    return 0;
-  }
-
-  const absScroll = Math.abs(segment.scrollSpeed);
-  if (absScroll <= BEAT_EPSILON) {
-    return 0;
-  }
-  const { linear, quadratic } = segmentDistanceTerms(segment, fromBeat, absScroll);
-  if (Math.abs(quadratic) <= BEAT_EPSILON) {
-    return linear <= BEAT_EPSILON ? 0 : safeDistance / linear;
-  }
-  const discriminant = linear * linear + 4 * quadratic * safeDistance;
-  if (discriminant <= 0) {
-    return 0;
-  }
-  return Math.max(0, (-linear + Math.sqrt(discriminant)) / (2 * quadratic));
-}
-
-function segmentDistanceTerms(segment: ScrollSegment, fromBeat: number, scrollScale: number): SegmentDistanceTerms {
-  const offset = Math.max(0, fromBeat - segment.startBeat);
-  const baseSpeed = segment.speedStart + segment.speedSlope * offset;
-  return {
-    linear: scrollScale * baseSpeed,
-    quadratic: 0.5 * scrollScale * segment.speedSlope,
-  };
-}
-
-function integrateSegmentDistanceTerms({ linear, quadratic }: SegmentDistanceTerms, deltaBeats: number): number {
-  return linear * deltaBeats + quadratic * deltaBeats * deltaBeats;
-}
-
+const keyframeBeat = (point: SpeedTimelinePoint): number => point.beat;
 const segmentStartBeat = (segment: ScrollSegment): number => segment.startBeat;
 
 function findLastSegmentIndexByBeat(segments: ScrollSegment[], beat: number): number {
