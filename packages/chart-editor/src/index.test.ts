@@ -337,6 +337,26 @@ describe('editor', () => {
     expect(listNotes(json, 2)).toEqual([]);
   });
 
+  test('editor: listNotes lists copies in play order and leaves the chart as it is', () => {
+    const json = createEmptyJSON('json');
+    json.events.push(
+      { measure: 1, channel: '11', position: [1, 2], value: '03' },
+      { measure: 1, channel: '11', position: [0, 1], value: '02', bmson: { l: 240 } },
+      { measure: 0, channel: '11', position: [0, 1], value: '01' },
+    );
+    const before = structuredClone(json);
+
+    const all = listNotes(json);
+    const ofMeasure = listNotes(json, 1);
+    expect(all.map((event) => event.value)).toEqual(['01', '02', '03']);
+    expect(ofMeasure).toEqual(all.slice(1));
+
+    all[0]!.value = 'ZZ';
+    expect(all[2]!.position).not.toBe(json.events[0]!.position);
+    ofMeasure[0]!.bmson!.l = 1;
+    expect(json).toStrictEqual(before);
+  });
+
   test('editor: saveJSONFile/loadJSONFile round-trip chart files', async () => {
     const tempDir = await mkdtemp(resolve(tmpdir(), 'bms-editor-test-'));
     try {

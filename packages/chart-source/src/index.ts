@@ -936,7 +936,8 @@ export function ensureMeasure(json: BeMusicJSON, index: number): BeMusicMeasure 
   return created;
 }
 
-function cloneEvents(events: readonly BeMusicEvent[]): BeMusicEvent[] {
+/** Copies `events` with every field, as {@link cloneJSON} does for those of a whole chart. */
+export function cloneEvents(events: readonly BeMusicEvent[]): BeMusicEvent[] {
   return events.map(cloneEvent);
 }
 
