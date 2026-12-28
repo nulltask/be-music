@@ -776,6 +776,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.isLR2SkinFilePath('theme/play_7.lr2skin');
     },
   });
+  define('player-browser.prepareLR2DecideVideos', {
+    run: () => {
+      playerBrowserAPI.prepareLR2DecideVideos(BENCH_LR2_DECIDE_SKIN);
+    },
+  });
   define('player-browser.loadAssetBytes', {
     run: async () => {
       await playerBrowserAPI.loadAssetBytes(BENCH_BYTES);

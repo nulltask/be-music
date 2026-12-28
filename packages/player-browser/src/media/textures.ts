@@ -11,7 +11,7 @@ import {
 } from './bga-stream/ffmpeg-args.ts';
 import { textureFromBitmap } from './bitmap-texture.ts';
 import { attachBGAVideoStream } from './bga-stream/media-source.ts';
-import { canStreamBGAVideo, openBGAVideoStream, pickInputExtension } from './bga-stream/stream.ts';
+import { canStreamBGAVideo, openBGAVideoStream, pickInputExtension, type BGAVideoStream } from './bga-stream/stream.ts';
 import { loadFFmpeg, withExclusiveFFmpeg } from './ffmpeg-instance.ts';
 import { decodeTGAPixels, type TGAPixels } from './tga.ts';
 import { videoMIMETypeOf } from './video-type.ts';
@@ -166,6 +166,34 @@ export async function loadVideoTexture(
   return tryLoadVideoTextureFromBlob(`${stripVideoExtension(path)}.transcoded.mp4`, videoBlobOf(transcoded));
 }
 
+/** Whether the browser plays each video {@link prepareVideoStream} has tried as it is. */
+const playableVideos = new WeakMap<Blob, Promise<boolean>>();
+
+/**
+ * Starts the streaming transcode of a video the browser cannot play, for a {@link loadVideoTexture} of the same `file`
+ * that comes later: it then takes the frames there are. The transcode has a slot of its own (`ahead`), so it does not
+ * wait for the videos on screen. Does nothing for
+ * a video that plays as it is, for one whose transcode runs or is done, and where the host has no streaming transcode.
+ */
+export async function prepareVideoStream(path: string, file: Blob | Uint8Array): Promise<void> {
+  const source = videoBlobOf(file);
+  if (!canStreamBGAVideo()) return;
+  let playable = playableVideos.get(source);
+  if (playable === undefined) {
+    playable = playsAsItIs(path, source);
+    playableVideos.set(source, playable);
+  }
+  if (!(await playable)) openVideoStream(path, source, undefined, true);
+}
+
+async function playsAsItIs(path: string, source: Blob): Promise<boolean> {
+  const direct = await tryLoadVideoTextureFromBlob(path, source);
+  if (direct === undefined) return false;
+  attachBlobURLToTexture(direct.texture, direct.objectURL);
+  destroyTextureAndRevokeBlobURL(direct.texture);
+  return true;
+}
+
 /**
  * The blob behind each in-memory video, made once: the same bytes on several tracks then share one blob, which keys the
  * stream that transcodes them once (`openBGAVideoStream`).
@@ -217,12 +245,7 @@ async function tryLoadStreamedVideoTexture(
   source: Blob,
   options?: VideoTranscodeOptions,
 ): Promise<VideoTextureHandle | undefined> {
-  const maxLongEdge = resolveMaxLongEdge(options);
-  const stream = openBGAVideoStream(source, path, {
-    ...(maxLongEdge !== undefined ? { maxLongEdge } : {}),
-    useWebCodecs: options?.useWebCodecs ?? true,
-    ...(options?.quality !== undefined ? { quality: options.quality } : {}),
-  });
+  const stream = openVideoStream(path, source, options);
   const video = createBGAVideoElement();
   // Subscribes to the stream before anything is awaited, so the stream can't be cancelled under this video.
   const objectURL = attachBGAVideoStream(video, stream);
@@ -238,6 +261,16 @@ async function tryLoadStreamedVideoTexture(
     },
     STREAM_FIRST_FRAME_TIMEOUT_MS,
   );
+}
+
+function openVideoStream(path: string, source: Blob, options?: VideoTranscodeOptions, ahead = false): BGAVideoStream {
+  const maxLongEdge = resolveMaxLongEdge(options);
+  return openBGAVideoStream(source, path, {
+    ...(maxLongEdge !== undefined ? { maxLongEdge } : {}),
+    useWebCodecs: options?.useWebCodecs ?? true,
+    ...(options?.quality !== undefined ? { quality: options.quality } : {}),
+    ...(ahead ? { ahead } : {}),
+  });
 }
 
 function createBGAVideoElement(): HTMLVideoElement {
