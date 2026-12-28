@@ -14,6 +14,7 @@ import {
   type PlayFrameInput,
   type PlayJudgeInput,
   type PlayJudgment,
+  type PlayPassedNote,
   type PlayScoreInput,
   type PlaySeekSnapshot,
   type ScoreHistorySample,
@@ -127,6 +128,8 @@ export type PlayEvent =
    * sampled (the engine's `trigger-poor-bga` command; see {@link playEventFromUICommand}).
    */
   | { type: 'empty-poor'; seconds: number }
+  /** A note went by after it had drawn its one miss (the engine's `note-passed` command): missed, without a judgment. */
+  | { type: 'note-passed'; note: PlayPassedNote }
   /** The play's final judgment counts: a full combo's max combo is every note. */
   | { type: 'finish'; summary: PlayScoreInput }
   /**
@@ -138,8 +141,17 @@ export type PlayEvent =
   | HiSpeedCommand
   | LaneCoverCommand;
 
-/** The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`). */
-export function playEventFromUICommand(command: { kind: string; seconds?: number }): PlayEvent | undefined {
+/**
+ * The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`,
+ * `note-passed`).
+ */
+export function playEventFromUICommand(
+  command: { kind: string; seconds?: number } | ({ kind: 'note-passed' } & PlayPassedNote),
+): PlayEvent | undefined {
+  if (command.kind === 'note-passed') {
+    const { channel, seconds, deltaMs } = command as PlayPassedNote;
+    return { type: 'note-passed', note: { channel, seconds, deltaMs } };
+  }
   return command.kind === 'trigger-poor-bga' && command.seconds !== undefined
     ? { type: 'empty-poor', seconds: command.seconds }
     : undefined;
@@ -217,14 +229,19 @@ function frameCourseCombo(
   return { combo: course.combo, maxCombo, stageCombo };
 }
 
-/** The judgment of a note a judgment stands for: none for a readout reset or a POOR that takes no note. */
+/** The judgment of a note a judgment stands for: none for a readout reset, or a POOR or BAD that takes no note. */
 function noteJudgment(judge: PlayJudgeInput, seconds: number): PlayJudgment | undefined {
-  if (!isJudgmentKind(judge.judge) || judge.poor !== undefined) return undefined;
+  if (!isJudgmentKind(judge.judge) || judge.poor !== undefined || judge.keepsNote === true) return undefined;
   // Filled in, not spread together: a seek makes one for every judgment of the play.
   const judgment: { -readonly [K in keyof PlayJudgment]: PlayJudgment[K] } = { judge: judge.judge, seconds };
   if (judge.deltaMs !== undefined && Number.isFinite(judge.deltaMs)) judgment.deltaMs = judge.deltaMs;
   if (judge.channel !== undefined) judgment.channel = judge.channel;
   return judgment;
+}
+
+/** What a note that went by after it had drawn its miss came to: a POOR, at the press that drew it. */
+function passedNoteJudgment({ channel, seconds, deltaMs }: PlayPassedNote): PlayJudgment {
+  return { judge: 'POOR', seconds, deltaMs, channel };
 }
 
 function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, atMs: number): PlayState {
@@ -321,6 +338,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     if (deltaMs < 0) earlyLate[judgment.judge].early += 1;
     else if (deltaMs > 0) earlyLate[judgment.judge].late += 1;
   }
+  for (const note of snapshot.passedNotes ?? []) judgments.push(passedNoteJudgment(note));
   const { lastJudgeDeltaMs: _previousDelta, ...kept } = state;
   const gaugeType = gauge?.type ?? state.gaugeType;
   const gaugeSource = gauge?.source ?? state.gaugeSource;
@@ -363,6 +381,8 @@ export function reducePlayState(state: PlayState, event: PlayEvent): PlayState {
       return applyJudge(state, event.judge, event.seconds, event.atMs);
     case 'empty-poor':
       return { ...state, ...sample(state, event.seconds) };
+    case 'note-passed':
+      return { ...state, judgments: [...state.judgments, passedNoteJudgment(event.note)] };
     case 'finish':
       return applyFinish(state, event.summary);
     case 'seek':

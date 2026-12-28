@@ -184,6 +184,13 @@ export interface RulesetConfig {
    */
   scratchHoldsBySource: boolean;
   comboBreaksOnEmptyPoor: boolean;
+  /**
+   * beatoraja's 9 KEY rule (`JudgeProperty.PMS`: `MissCondition.ONE`, and a BAD not in `judgeVanish`): a note draws one
+   * miss at most. An empty POOR or a BAD is charged to the note it is on and leaves it on the lane; from then on only a
+   * press within GOOD takes the note, and if none does it goes by without another POOR. Absent: a BAD takes its note, and
+   * a note draws an empty POOR as often as it is pressed too far from.
+   */
+  oneMissPerNote?: true;
   /** When a mine detonates (see {@link MineTrigger}). */
   mineTrigger: MineTrigger;
   /**
@@ -1074,6 +1081,7 @@ function resolveBeatorajaRulesetTables(ctx: RulesetTablesContext): RulesetConfig
     headBadSkipsTail: false,
     scratchHoldsBySource: true,
     comboBreaksOnEmptyPoor,
+    ...(mode === BEATORAJA_MODES.PMS ? { oneMissPerNote: true as const } : {}),
     mineTrigger: 'hold',
     hcnTick: DEFAULT_LONG_NOTE_TICK,
     gaugeSource,

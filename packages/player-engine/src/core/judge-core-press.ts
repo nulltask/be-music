@@ -10,6 +10,7 @@ import { notePlugoutLaneJudged, notePlugoutLaneReleased, resolvePlugoutLaneSound
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import { findLaneSoundCandidate, lowerBoundBySeconds } from '../judging.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { GAUGE_JUDGE_BAD, GAUGE_JUDGE_GOOD } from '../ruleset/gauge.ts';
 import { classifyRulesetJudge, RULESET_JUDGE_NONE, type RulesetJudgeIndex } from '../ruleset/judge.ts';
 import {
   ignoresLateLongNoteHeadBad,
@@ -126,6 +127,8 @@ export function forEachReachableNote(
       typeof note.endSeconds === 'number' && note.endSeconds > note.seconds
         ? resolvePlayableLongNoteMode(note)
         : undefined;
+    // A note that drew its one miss (`oneMissPerNote`) is taken within GOOD only.
+    if (note.missDeltaMs !== undefined && judge > GAUGE_JUDGE_GOOD) continue;
     if (ignoresLateLongNoteHeadBad(ruleset, judge, note.seconds < nowSec, playedMode)) {
       // LR2: a long-note head has no LATE bad — the press falls through to whatever else is in reach. That
       // covers the notes with an LN's single judgment; a CN or HCN head keeps its late BAD.
@@ -304,6 +307,8 @@ function applyLR2RejudgeChain(
 export interface EmptyPoorPress {
   readonly channel: string;
   readonly signedDeltaMs: number;
+  /** The note it is charged to, under a ruleset that charges a note one miss at most (`oneMissPerNote`). */
+  readonly note?: TimedPlayableNote;
 }
 
 /**
@@ -319,6 +324,7 @@ function findEmptyPoorPress(
   channels: ReadonlySet<string>,
   nowSec: number,
 ): EmptyPoorPress | undefined {
+  if (state.config.ruleset.oneMissPerNote === true) return findUnchargedPoorPress(state, channels, nowSec);
   for (const channel of channels) {
     const noteTimes = state.scorableNoteSecondsByChannel.get(channel);
     if (!noteTimes) {
@@ -348,6 +354,38 @@ function findEmptyPoorPress(
     }
   }
   return undefined;
+}
+
+/**
+ * {@link findEmptyPoorPress} under a ruleset that charges a note one miss at most (`oneMissPerNote`): the note nearest to
+ * the press in the miss window (the earlier one on a tie), of those not judged yet that have drawn no miss, as
+ * beatoraja's `MissCondition.ONE` picks it.
+ */
+function findUnchargedPoorPress(
+  { config }: JudgeCoreState,
+  channels: ReadonlySet<string>,
+  nowSec: number,
+): EmptyPoorPress | undefined {
+  const { scorableNotes } = config;
+  let nearest: { note: TimedPlayableNote; dmUs: number } | undefined;
+  for (const channel of channels) {
+    const missWindow = judgeWindowsFor(config, channel, nowSec).ms;
+    if (!missWindow) continue;
+    for (
+      let index = scanStartIndex(scorableNotes, nowSec, -missWindow[0] / 1e6);
+      index < scorableNotes.length;
+      index += 1
+    ) {
+      const note = scorableNotes[index]!;
+      const dmUs = judgeDeltaUs(note.seconds, nowSec);
+      if (dmUs > missWindow[1]) break;
+      if (dmUs < missWindow[0] || note.channel !== channel) continue;
+      if (note.judged || note.missDeltaMs !== undefined || note.zone !== undefined) continue;
+      const closer = nearest === undefined ? -1 : Math.abs(dmUs) - Math.abs(nearest.dmUs);
+      if (closer < 0 || (closer === 0 && dmUs < nearest!.dmUs)) nearest = { note, dmUs };
+    }
+  }
+  return nearest && { channel: nearest.note.channel, signedDeltaMs: -nearest.dmUs / 1000, note: nearest.note };
 }
 
 /** How early a press can still charge an empty POOR under any ruleset (LR2's and plugout's reach), in chart seconds. */
@@ -741,17 +779,26 @@ function judgeSelectedPress(
   const { config } = state;
   const { ruleset } = config;
   const candidate = selected.note;
-  if (!markScorableJudged(state, candidate)) {
+  // Under `oneMissPerNote` a BAD is charged to its note, which stays on the lane.
+  const keepsNote = ruleset.oneMissPerNote === true && selected.selection.judge === GAUGE_JUDGE_BAD;
+  if (!keepsNote && !markScorableJudged(state, candidate)) {
     return;
   }
   const channel = candidate.channel;
   const signedDeltaMs = (judgeSec - candidate.seconds) * 1000;
+  if (keepsNote) candidate.missDeltaMs = signedDeltaMs;
+  else delete candidate.missDeltaMs;
   // A press that waited for its branch flashed its lane when it happened, and may have sounded the note.
   if (press.waited === undefined) emit({ kind: 'ui', command: { kind: 'flash-lane', channel } });
   if (press.waited?.sounded !== candidate) {
     for (const event of candidate.soundEvents ?? [candidate.event])
       emit({ kind: 'sound', source: 'manual-note', event, seconds: nowSec, channel });
     if (candidate.chainSounds) emit({ kind: 'chain-sounds', sounds: candidate.chainSounds, seconds: nowSec, channel });
+  }
+  if (keepsNote) {
+    const bad = resolveManualTimedJudge(signedDeltaMs, judgeWindowsFor(config, channel, judgeSec));
+    applyResolvedManualJudge(state, channel, bad, nowSec, emit, isLongPlayableNote(candidate), true);
+    return;
   }
   notePlugoutLaneJudged(state, channel, candidate);
   const endSeconds = candidate.endSeconds;
@@ -908,7 +955,8 @@ function applyPressDuringLongNote(
 /**
  * Empty POOR (空POOR): a phantom press near a note but outside every judgable window. It costs gauge and fires the POOR
  * cue of the lane pressed without consuming the note, so it never reaches EX-SCORE. Repeatable per note (LR2's
- * `MissCondition.ALWAYS`). Whether it breaks the combo is the ruleset's call.
+ * `MissCondition.ALWAYS`), or charged to the note once where the ruleset says so (`oneMissPerNote`). Whether it breaks
+ * the combo is the ruleset's call.
  */
 function chargeEmptyPoor(
   state: JudgeCoreState,
@@ -917,6 +965,12 @@ function chargeEmptyPoor(
   emit: JudgeCoreEffectSink,
 ): void {
   const { ruleset } = state.config;
+  const { note } = press;
+  if (note !== undefined) {
+    // The press may have waited for a `#CONDITIONAL` block, and an earlier one taken the note or drawn its miss since.
+    if (note.missDeltaMs !== undefined || (note.judged && note.conditionalHidden !== true)) return;
+    note.missDeltaMs = press.signedDeltaMs;
+  }
   if (isJudgingClosed(state)) {
     return;
   }

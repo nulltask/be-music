@@ -118,7 +118,7 @@ function createPlay(options: {
   const step = (
     seconds: number,
     frame: { exScore?: number; gauge?: number; counts?: Partial<PlayerSummary> },
-    judgments: readonly { judge: string; combo: number; channel?: string; deltaMs?: number }[] = [],
+    judgments: readonly { judge: string; combo: number; channel?: string; deltaMs?: number; keepsNote?: true }[] = [],
     commands: readonly PlayerUICommand[] = [],
   ): void => {
     clock.seconds = seconds;
@@ -132,7 +132,8 @@ function createPlay(options: {
     );
     for (const command of commands) uiSignals.pushCommand(command);
     for (const judgment of judgments) {
-      stateSignals.publishJudgeCombo(judgment.judge, judgment.combo, judgment.channel, clock.ms, judgment.deltaMs);
+      const { judge, combo, channel, deltaMs, keepsNote } = judgment;
+      stateSignals.publishJudgeCombo(judge, combo, channel, clock.ms, deltaMs, undefined, undefined, keepsNote);
     }
     drainSharedEngineSignals(ctx);
   };
@@ -440,6 +441,22 @@ describe('the play state of a built-in / LR2 play, fed from the engine', () => {
     expect(outcome).toMatchObject({ judge: { poor: 2, emptyPoor: 1 }, minePoor: 2 });
     // 2 mine hits, the empty POOR, and the one note the stage did not reach.
     expect(resolveRulesetResultMissCount(outcome)).toBe(4);
+  });
+
+  test("a course stage's outcome keeps the play's own count of the notes judged", () => {
+    const play = createPlay({ total: 4, courseCarryIn: { combo: 0, maxCombo: 0 } });
+    play.step(1, { counts: { total: 4, perfect: 2, bad: 2, judgedNotes: 3 } });
+    const outcome = getResultData(play.ctx)!.stageOutcome!;
+    expect(outcome).toMatchObject({ judge: { bad: 2 }, judgedNotes: 3 });
+    expect(resolveRulesetResultMissCount(outcome)).toBe(3);
+  });
+
+  test('a note that went by after its miss is missed on the graphs, without a judgment shown', () => {
+    const play = createPlay({ total: 2 });
+    play.step(1, {}, [{ judge: 'BAD', combo: 0, channel: '11', deltaMs: -150, keepsNote: true }]);
+    expect(play.state().judgments).toEqual([]);
+    play.step(2, {}, [], [{ kind: 'note-passed', channel: '11', seconds: 0.85, deltaMs: -150 }]);
+    expect(play.state().judgments).toEqual([{ judge: 'POOR', seconds: 0.85, deltaMs: -150, channel: '11' }]);
   });
 
   test('the full combo event fires once the combo reaches every note', () => {

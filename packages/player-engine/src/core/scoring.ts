@@ -68,7 +68,14 @@ export function breakTrackedCombo(tracker: ScoreTracker): void {
   }
 }
 
-export function applyJudgeToSummary(summary: ScoreSummary, judge: JudgmentKind, tracker: ScoreTracker): void {
+/** Counts `judge` into `summary`. `keepsNote`: a BAD that leaves its note to be judged again (`oneMissPerNote`). */
+export function applyJudgeToSummary(
+  summary: ScoreSummary,
+  judge: JudgmentKind,
+  tracker: ScoreTracker,
+  keepsNote = false,
+): void {
+  if (summary.judgedNotes !== undefined && !keepsNote) summary.judgedNotes += 1;
   if (judge === 'PERFECT') {
     summary.perfect += 1;
   } else if (judge === 'GREAT') {

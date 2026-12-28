@@ -65,7 +65,7 @@ export function beatorajaNextRankDistance(exScore: number, notes: number, judged
 
 /** The notes judged so far: every PERFECT … POOR (an empty POOR judges no note, and neither does LR2's mine POOR). */
 export function beatorajaNotesJudged(
-  score: Pick<BeatorajaScoreInput, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor'>,
+  score: Pick<BeatorajaScoreInput, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'judgedNotes'>,
 ): number {
   return countJudgmentTotals(score).judgedNotes;
 }

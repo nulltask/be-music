@@ -6,7 +6,8 @@
  */
 
 import type { BeMusicReplay, ReplayRulesetResult } from './format.ts';
-import { simulateReplay, type ReplayJudgmentEvent, type SimulateReplayOptions } from './simulate.ts';
+import type { ReplayJudgmentEvent } from './judgment-event.ts';
+import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 
 /** A replay's judgments in scoring order, and the result the same simulation derived. */
 export interface ReplayJudgmentTimeline {

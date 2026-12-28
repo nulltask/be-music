@@ -29,7 +29,8 @@ export function finishPlay(
   // Each player's verdict is their own. A play with `#CONDITIONAL` blocks keeps its own (`createSessionScores`).
   for (const player of session.secondPlayer === undefined ? [session] : [session, session.secondPlayer]) {
     const { ruleset, score, summary: own } = player;
-    if (session.conditional === undefined && ruleset.comboBreaksOnEmptyPoor && own.emptyPoor > 0) {
+    const mayRecover = own.emptyPoor > 0 || (ruleset.oneMissPerNote === true && own.bad > 0);
+    if (session.conditional === undefined && ruleset.comboBreaksOnEmptyPoor && mayRecover) {
       own.fullCombo = own.total > 0 && score.scoreTracker.combo === own.total;
     }
   }

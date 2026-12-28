@@ -31,6 +31,11 @@ export interface TimedPlayableNote {
   visibleUntilBeat?: number;
   seconds: number;
   judged: boolean;
+  /**
+   * How late (ms, < 0 early) the press was that drew the note's one miss (`RulesetConfig.oneMissPerNote`): the note then
+   * waits on the lane, or went by. Absent once a press took the note.
+   */
+  missDeltaMs?: number;
   invisible?: true;
   /** A KaleidBeat dummy note: drawn like a tap or a long note, never judged and never sounded. */
   dummy?: true;
