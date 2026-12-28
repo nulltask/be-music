@@ -3,7 +3,7 @@ import { parseLRX } from '../../chart-parser/src/index.ts';
 import type { BeMusicEvent } from '../../chart-source/src/index.ts';
 import type { AudioSession, PlayerOptions } from './index.ts';
 import type { ReplayInputEvent } from './replay/format.ts';
-import { manualPlay } from './test-support/node-audio-player.ts';
+import { manualPlay } from './test-support/virtual-player.ts';
 import { createScheduledInputRuntime } from './test-support/player-fixtures.ts';
 
 // BPM 120: 480 ticks is 0.5 s. Each `p` sounds as `0p + 1` (`p="0"` is `01`).

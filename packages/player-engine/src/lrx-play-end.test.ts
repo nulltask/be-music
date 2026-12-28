@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseLRX } from '../../chart-parser/src/index.ts';
 import type { PlayerOptions } from './index.ts';
-import { manualPlay } from './test-support/node-audio-player.ts';
+import { manualPlay } from './test-support/virtual-player.ts';
 import { createScheduledInputRuntime } from './test-support/player-fixtures.ts';
 
 // BPM 120: 480 ticks is 0.5 s.

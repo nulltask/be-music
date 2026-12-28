@@ -1,15 +1,9 @@
-import { manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 
-import { createVirtualClock } from './core/characterization/virtual-clock.ts';
 import { extractPlayableNotes, resolveDisplayedJudgeRankLabel, resolveDisplayedJudgeRankValue } from './display.ts';
 import { resolveJudgeWindowsMs } from './ruleset/vocabulary.ts';
 import {
@@ -18,13 +12,10 @@ import {
   type PlayerInputCommand,
 } from './signals.ts';
 import {
-  resetAudioSinkState,
   createLNOBJLongNoteChart,
   createDynamicExRankChart,
   createScheduledInputRuntime,
 } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 describe('player', () => {
   test('player: LNMODE=1 treats early release as BAD', async () => {
@@ -77,15 +68,13 @@ describe('player', () => {
       { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } as PlayerInputCommand },
     ];
     const play = (json: ReturnType<typeof createLNOBJLongNoteChart>) =>
-      createVirtualClock().run(() =>
-        manualPlay(json, {
-          speed: 1,
-          leadInMs: 0,
-          audio: false,
-          tui: false,
-          createInputRuntime: createScheduledInputRuntime(inputSchedule),
-        }),
-      );
+      manualPlay(json, {
+        speed: 1,
+        leadInMs: 0,
+        audio: false,
+        tui: false,
+        createInputRuntime: createScheduledInputRuntime(inputSchedule),
+      });
     const mined = createLNOBJLongNoteChart(2);
     mined.events.push({ measure: 1, channel: 'D1', position: [1, 2] as const, value: '08' });
 
@@ -100,20 +89,18 @@ describe('player', () => {
     // it. LR2 plays every long note as a plain LN (asserted below).
     async function playLongNote(mode: 2 | 3) {
       const output: string[] = [];
-      const summary = await createVirtualClock().run(() =>
-        manualPlay(createLNOBJLongNoteChart(mode), {
-          speed: 1,
-          leadInMs: 0,
-          audio: false,
-          tui: false,
-          judgeRuleset: 'beatoraja',
-          writeOutput: (line) => output.push(line),
-          createInputRuntime: createScheduledInputRuntime([
-            { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
-            { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
-          ]),
-        }),
-      );
+      const summary = await manualPlay(createLNOBJLongNoteChart(mode), {
+        speed: 1,
+        leadInMs: 0,
+        audio: false,
+        tui: false,
+        judgeRuleset: 'beatoraja',
+        writeOutput: (line) => output.push(line),
+        createInputRuntime: createScheduledInputRuntime([
+          { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
+          { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
+        ]),
+      });
       const drains = output.flatMap((line) => {
         const match = /time:(\S+).*delta:(-?[\d.]+) reason:hold-drain/.exec(line);
         return match ? [[match[1], Number(match[2])]] : [];

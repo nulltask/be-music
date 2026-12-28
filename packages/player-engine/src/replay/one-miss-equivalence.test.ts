@@ -196,18 +196,17 @@ function randomFrom(seed: number): () => number {
 }
 
 test('random 9 KEY plays come to what beatoraja judges, live and re-judged', { timeout: 60_000 }, async () => {
-  await Promise.all(
-    Array.from({ length: 32 }, async (_, seed) => {
-      const random = randomFrom(seed);
-      const notes: { channel: string; ms: number }[] = [];
-      const inputs: Omit<ReplayInputEvent, 'seq'>[] = [];
-      for (const channel of ['11', '12', '22']) {
-        for (let ms = 1000; ms < 3500; ms += 70 + Math.floor(random() * 500)) notes.push({ channel, ms });
-        for (let ms = 600; ms < 3700; ms += 25 + Math.floor(random() * 300)) inputs.push(...presses(channel, ms));
-      }
-      const { result } = await play(chart(notes), inputs);
-      const { judge, maxCombo, judgedNotes } = result;
-      expect({ judge, maxCombo, judgedNotes }).toEqual(judgeAsBeatoraja(notes, inOrder(inputs)));
-    }),
-  );
+  // One play at a time: a virtual clock is the engine's scheduler while its play runs.
+  for (let seed = 0; seed < 32; seed += 1) {
+    const random = randomFrom(seed);
+    const notes: { channel: string; ms: number }[] = [];
+    const inputs: Omit<ReplayInputEvent, 'seq'>[] = [];
+    for (const channel of ['11', '12', '22']) {
+      for (let ms = 1000; ms < 3500; ms += 70 + Math.floor(random() * 500)) notes.push({ channel, ms });
+      for (let ms = 600; ms < 3700; ms += 25 + Math.floor(random() * 300)) inputs.push(...presses(channel, ms));
+    }
+    const { result } = await play(chart(notes), inputs);
+    const { judge, maxCombo, judgedNotes } = result;
+    expect({ judge, maxCombo, judgedNotes }).toEqual(judgeAsBeatoraja(notes, inOrder(inputs)));
+  }
 });
