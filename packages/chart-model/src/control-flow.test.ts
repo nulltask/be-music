@@ -187,8 +187,28 @@ describe('evaluateControlFlow', () => {
     ];
     expect(activeLines(lines, draws(1, 2))).toEqual(['11:01', '12:02']);
     expect(activeLines(lines, draws(1, 1))).toEqual(['12:02']);
-    // The inner line is still drawn (and must be in the draws) when its branch is not taken.
-    expect(activeLines(lines, draws(2, 2))).toEqual([]);
+    // Only the innermost #IF counts, as in LR2 and beatoraja: the outer one is not taken here.
+    expect(activeLines(lines, draws(2, 2))).toEqual(['11:01']);
+    // The inner #RANDOM is still drawn (and must be in the draws) when no branch is taken.
+    expect(activeLines(lines, draws(2, 1))).toEqual([]);
+  });
+
+  test('an #IF after one whose #ENDIF is missing decides alone', () => {
+    const lines = ['#RANDOM 2', '#IF 1', '#00111:01', '#IF 2', '#00112:02', '#ENDIF', '#00113:03'];
+    const draw = (value: number): RandomDraws => [{ command: 'RANDOM', range: 2, value }];
+    expect(activeLines(lines, draw(1))).toEqual(['11:01', '13:03']);
+    // Its #ENDIF gives the lines after it back to the #IF left open.
+    expect(activeLines(lines, draw(2))).toEqual(['12:02']);
+  });
+
+  test('a taken #IF does not bring back a #CASE that is not taken', () => {
+    const lines = ['#RANDOM 1', '#SWITCH 2', '#CASE 1', '#IF 1', '#00111:01', '#ENDIF', '#SKIP', '#ENDSW'];
+    const draws = (value: number): RandomDraws => [
+      { command: 'RANDOM', range: 1, value: 1 },
+      { command: 'SWITCH', range: 2, value },
+    ];
+    expect(activeLines(lines, draws(1))).toEqual(['11:01']);
+    expect(activeLines(lines, draws(2))).toEqual([]);
   });
 
   test('#SWITCH falls through from the matching #CASE until #SKIP, and #DEF takes the rest', () => {
