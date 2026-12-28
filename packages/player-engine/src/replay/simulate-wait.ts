@@ -150,13 +150,17 @@ export class ReopenedMines {
     for (const hold of this.holds) if (hold.key === key) hold.untilUs = Math.min(hold.untilUs, atUs);
   }
 
+  /** Whether the key of a press that waited held `lane` as chart µs `atUs` passed. */
+  wasHeld(lane: SimLane, atUs: number): boolean {
+    return this.holds.some((hold) => hold.lane === lane && hold.fromUs <= atUs && atUs < hold.untilUs);
+  }
+
   /** Sets off the mines before `untilUs` whose lane was held as they passed, and settles those that have left by then. */
   settle(untilUs: number, detonate: (mine: SimMine) => void): void {
     this.mines = this.mines.filter(({ lane, mine }) => {
       const { timeUs } = mine;
       if (timeUs >= untilUs) return true;
-      if (this.holds.some((hold) => hold.lane === lane && hold.fromUs <= timeUs && timeUs < hold.untilUs))
-        detonate(mine);
+      if (this.wasHeld(lane, timeUs)) detonate(mine);
       if (this.deadlineUs(mine) >= untilUs) return true;
       mine.applied = true;
       return false;

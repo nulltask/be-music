@@ -12,6 +12,7 @@ import { simulateReplay } from '../replay/simulate.ts';
 import { resolveRuleset, rulesetChartFactsFromChart, type RulesetId } from '../ruleset/index.ts';
 import { createInitialPlayerSummary, preparePlaybackChart } from './bootstrap.ts';
 import type { ConditionalPlay } from './conditional-play.ts';
+import { readEmptyPoorNotes } from './judge-core-conditional.ts';
 import {
   advanceJudgeCoreReplay,
   createJudgeCoreReplay,
@@ -275,25 +276,34 @@ describe('judge core', () => {
     expect(effects.filter((effect) => effect.kind === 'sound' && effect.source === 'manual-note')).toHaveLength(2);
   });
 
-  test('LR2 follows only the consumed lane and stops at a long-note head', () => {
-    const json = chart(
-      [
-        { measure: 1, channel: '11', position: [0, 1000], value: '01' },
-        { measure: 1, channel: '12', position: [10, 1000], value: '01' },
-        { measure: 1, channel: '51', position: [100, 1000], value: '01' },
-        { measure: 1, channel: '11', position: [450, 1000], value: '01' },
-        { measure: 1, channel: '51', position: [400, 1000], value: '01' },
-      ],
-      (json) => {
-        json.bms.lnType = 1;
-      },
-    );
-    const state = createCore(json, 'lr2');
-    stepJudgeCore(state, press(1.15, '11', '12'));
-    expect(state.summary).toMatchObject({ bad: 1, perfect: 0 });
-    expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(1);
-    expect(state.activeLongNotes.size).toBe(0);
-  });
+  test.each([
+    // An LN is judged once, 50 ms late, and not held; a CN or HCN is left alone.
+    { lnMode: 1, good: 1, judged: 2 },
+    { lnMode: 2, good: 0, judged: 1 },
+    { lnMode: 3, good: 0, judged: 1 },
+  ] as const)(
+    'LR2 follows only the consumed lane, up to a long note in #LNMODE $lnMode',
+    ({ lnMode, good, judged }) => {
+      const json = chart(
+        [
+          { measure: 1, channel: '11', position: [0, 1000], value: '01' },
+          { measure: 1, channel: '12', position: [10, 1000], value: '01' },
+          { measure: 1, channel: '51', position: [100, 1000], value: '01' },
+          { measure: 1, channel: '11', position: [450, 1000], value: '01' },
+          { measure: 1, channel: '51', position: [400, 1000], value: '01' },
+        ],
+        (json) => {
+          json.bms.lnType = 1;
+          json.bms.lnMode = lnMode;
+        },
+      );
+      const state = createCore(json, 'lr2');
+      stepJudgeCore(state, press(1.15, '11', '12'));
+      expect(state.summary).toMatchObject({ bad: 1, perfect: 0, good });
+      expect(state.config.scorableNotes.filter((note) => note.judged)).toHaveLength(judged);
+      expect(state.activeLongNotes.size).toBe(0);
+    },
+  );
 
   test.each([
     ['beatoraja', 100],
@@ -340,6 +350,25 @@ describe('judge core', () => {
       channel: '11',
       reason: 'long-note-release',
     });
+  });
+
+  test.each([
+    { name: 'inside it', tapSeconds: 1.9375, great: 1 },
+    { name: 'at its tail', tapSeconds: 2, great: 1 },
+    { name: 'past its tail', tapSeconds: 3, great: 0 },
+  ])('beatoraja: an LN let go early settles at once when the next note is $name', ({ tapSeconds, great }) => {
+    const state = createCore(LONG_AND_MINE, 'beatoraja');
+    // The tap goes to the long note's lane here, since a chart may leave such a note out.
+    const tap = state.config.scorableNotes[1]!;
+    Object.assign(tap, { channel: '11', seconds: tapSeconds });
+    state.emptyPoorNotesByChannel = readEmptyPoorNotes(state.config);
+
+    stepJudgeCore(state, { kind: 'hold', channels: new Set(['11']) });
+    stepJudgeCore(state, press(1, '11'));
+    stepJudgeCore(state, { kind: 'release', channels: new Set(['11']), tokens: [], nowSec: 1.9, nowMs: 1900 });
+    // The release 100 ms before the tail is a GREAT; the long note waits for its tail when it has the lane to itself.
+    expect(state.summary.great).toBe(great);
+    expect(state.activeLongNotes.has('11')).toBe(great === 0);
   });
 
   test('a long note’s judgment is marked as one, and a BAD carries its instant', () => {

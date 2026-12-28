@@ -86,7 +86,7 @@ flowchart LR
 
 - **BMS → bmson** 書かない。絶対値の `#TOTAL` には正確な百分率がないため、bmson の既定値 `100` に委ねる
 - **bmson → BMS** 書かない。プレイヤーの既定値に対する百分率には正確な絶対値の `#TOTAL` がないため、BMS の既定値に委ねる。これが bmson の既定値 `100` の意味でもある
-- Be-Music JSON で TOTAL が絶対値と記録されている bmson 譜面（`info.totalUnit`。NONSTOP コースをつないだ譜面に付く）では、フォーマットではなく単位に従う。BMS には `#TOTAL` として書き、bmson には書かない
+- Be-Music JSON で TOTAL が絶対値と記録されている bmson 譜面（`info.totalUnit`。v0.21 の譜面と、NONSTOP コースをつないだ譜面に付く）では、フォーマットではなく単位に従う。BMS には `#TOTAL` として書き、bmson には書かない
 
 **STOP**
 

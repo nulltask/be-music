@@ -77,7 +77,7 @@ test('multiple presses cannot charge the same LR2 mine twice or break the note c
   expect(play.simulated!.lr2!).toMatchObject({ judge: { pgreat: 2, poor: 1 }, minePoor: 1, maxCombo: 2, exScore: 4 });
 });
 
-// The lane's long note judges the press, and the mine just past its end goes off all the same.
+// The held long note is the lane's next object, so the press goes to it alone: the mine just past its end stays.
 test.each([
   { press: 'a second key', lane: '11', lnMode: 1, headUp: 2115 },
   { press: 'a second key', lane: '11', lnMode: 2, headUp: 2115 },
@@ -85,7 +85,7 @@ test.each([
   { press: 'a turn back of the scratch', lane: '16', lnMode: 2, headUp: 2080 },
   { press: 'a turn back of the scratch', lane: '16', lnMode: 3, headUp: 2080 },
 ] as const)(
-  '$press on a held long note sets off the mine after it in #LNMODE $lnMode',
+  '$press on a held long note leaves the mine after it alone in #LNMODE $lnMode',
   async ({ lane, lnMode, headUp }) => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 240;
@@ -109,7 +109,7 @@ test.each([
         ...(headUp > 2100 ? [{ atMs: headUp, up: [lane] }] : []),
       ],
     });
-    expect(play.summary?.minePoor).toBe(1);
+    expect(play.summary?.minePoor ?? 0).toBe(0);
     const { ruleset: _native, ...native } = play.replay!.results!.native!;
     const { ruleset: _simulated, ...simulated } = play.simulated!.lr2!;
     expect(native).toEqual(simulated);

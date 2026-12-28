@@ -193,26 +193,26 @@ describe.each(RULESETS)('a press inside a judged FREE ZONE just before a block u
 });
 
 describe.each([
-  // LR2 counts a mine as a POOR. The press sets it off ahead of the line, before the branch's note refills the gauge.
-  ['lr2', { poor: 1, gauge: 100 }],
+  // LR2 gives the press to the mine, which counts as a POOR, and the note behind it goes by.
+  ['lr2', { poor: 2, minePoor: 1, gauge: 10, tooEarly: 14 }],
   // beatoraja only takes gauge, as the mine crosses the line.
-  ['beatoraja', { poor: 0, gauge: 96 }],
-] as const)('an ANY KEY press that a mine crosses while it waits under %s', (ruleset, { poor, gauge }) => {
+  ['beatoraja', { poor: 0, minePoor: 0, gauge: 96, tooEarly: 100 }],
+] as const)('an ANY KEY press that a mine crosses while it waits under %s', (ruleset, expected) => {
   // The mine is at 1.96875 s, and the branch's note on its lane at 2 s.
   const lines = ['#001D2:' + '00'.repeat(31) + '04', ...taken('#00212:02')];
 
   test('sets the mine off on the lane it goes to', async () => {
     const { counts, summary } = await play(lines, tap(1940, '15', 100), ruleset, { anyKey: true });
-    expect(counts).toMatchObject({ poor });
-    expect(summary.minePoor ?? 0).toBe(poor);
-    expect(summary.gauge!.current).toBe(gauge);
+    expect(counts).toMatchObject({ poor: expected.poor });
+    expect(summary.minePoor ?? 0).toBe(expected.minePoor);
+    expect(summary.gauge!.current).toBe(expected.gauge);
   });
 
   test('leaves the mine alone when its key came up first', async () => {
-    // The press is too early for the mine to go off ahead of the line.
+    // The press is too early for the mine to go off ahead of the line. LR2 lets it reach nothing behind the mine.
     const { summary } = await play(lines, tap(1900, '15', 40), ruleset, { anyKey: true });
     expect(summary.minePoor ?? 0).toBe(0);
-    expect(summary.gauge!.current).toBe(100);
+    expect(summary.gauge!.current).toBe(expected.tooEarly);
   });
 });
 

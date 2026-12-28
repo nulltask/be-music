@@ -14,7 +14,8 @@ import type { PlayfieldContext, RuntimeNote } from './context.ts';
  * The body / caps come from the skin by channel when it draws them (`PlayfieldSkin.noteCell`); otherwise the
  * body falls back to the Be-Music Skin's long-note drawing. A long note missed at the head or let go early draws at
  * half alpha until it goes, as in LR2 ({@link resolveLongNoteAlpha}); a Be-Music Skin gets its `state` and dims it
- * itself.
+ * itself. `cut` tells that Visual CONSTANT ends the body at `yEnd` before the note's own end: no end cap is drawn, and
+ * nothing is judged there.
  */
 export function renderLongNote(
   ctx: PlayfieldContext,
@@ -25,6 +26,7 @@ export function renderLongNote(
   yEnd: number,
   drawBottom: number,
   visibilityAlpha = 1,
+  cut = false,
 ): void {
   const channel = note.channel;
   const state = ctx.play.longNotes.stateOf(channel, note.beat, note.judged);
@@ -72,7 +74,7 @@ export function renderLongNote(
         top,
         bottom,
         mode,
-        ...resolveLongNoteTail(kind, look.family, ctx.play.resolveJudgeRuleset()),
+        ...(cut ? { judgedTail: false } : resolveLongNoteTail(kind, look.family, ctx.play.resolveJudgeRuleset())),
         state,
         ...(releasedElapsedMs !== undefined ? { releasedElapsedMs } : {}),
         autoplay: ctx.play.isAutoplayedChannel(channel),
@@ -94,7 +96,7 @@ export function renderLongNote(
     }
   }
   // LN_END at the top (yEnd), LN_START at the bottom (yStart).
-  const endCell = ctx.playfieldSkin.noteCell('lnend', channel, look);
+  const endCell = cut ? undefined : ctx.playfieldSkin.noteCell('lnend', channel, look);
   if (endCell?.texture) {
     const sprite = ctx.noteLayerPool.acquireSprite();
     sprite.texture = endCell.texture;

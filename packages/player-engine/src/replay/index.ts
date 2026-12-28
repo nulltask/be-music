@@ -7,6 +7,7 @@ export type { RulesetChartFacts } from '../ruleset/facts.ts';
 export * from './eligibility.ts';
 export * from './format.ts';
 export * from './judgment-timeline.ts';
+export * from './beatoraja-rules.ts';
 export * from './legacy-long-notes.ts';
 export * from './gauge-histories.ts';
 export * from './nonstop.ts';
@@ -14,6 +15,7 @@ export * from './note-statistics.ts';
 export * from './recorder.ts';
 export * from './rejudge.ts';
 export * from './result-lamp.ts';
+export type { ReplayJudgmentEvent, ReplayJudgmentKind, ReplayJudgmentObserver } from './judgment-event.ts';
 export {
   REPLAY_SIMULATOR_RULESETS,
   resolveBeatorajaDefaultTotal,
@@ -25,9 +27,6 @@ export {
   simulateReplay,
   simulateReplayRulesets,
   type BeatorajaJudgeAlgorithm,
-  type ReplayJudgmentEvent,
-  type ReplayJudgmentKind,
-  type ReplayJudgmentObserver,
   type ResolveRulesetOptions,
   type RulesetId,
   type SimulateReplayOptions,

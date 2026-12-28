@@ -35,6 +35,7 @@ import type { PreparedPlaybackChartData } from '../core/bootstrap.ts';
 import { resolveChartJudgeRankFacts, toRulesetRankTimeline } from '../ruleset/index.ts';
 import { resolveLandmineGaugeEffect } from '../core/landmine.ts';
 import { resolveDXRankLabel } from '../ruleset/score.ts';
+import { CURRENT_BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
 import type { GaugePick } from '../ruleset/gauge-type.ts';
 import packageJSON from '../../package.json' with { type: 'json' };
 import { withoutUndefined } from '@be-music/shared-utils/core';
@@ -434,6 +435,7 @@ function buildReplayPlay(
     autoScratch: settings.autoScratch,
     gauge: settings.gauge ?? 'GROOVE',
     longNoteSemantics: LONG_NOTE_SEMANTICS,
+    beatorajaRules: settings.beatorajaRules ?? CURRENT_BEATORAJA_RULES,
     gauge2P: secondPlayer?.gauge,
     randomLane: settings.randomLane,
     playerChartPlayOptions: Object.keys(playerChartPlayOptions).length > 0 ? { ...playerChartPlayOptions } : undefined,
@@ -787,6 +789,7 @@ function buildNativeResult(
     },
   };
   if (summary.minePoor !== undefined) result.minePoor = summary.minePoor;
+  if (summary.judgedNotes !== undefined) result.judgedNotes = summary.judgedNotes;
   if (summary.fullCombo !== undefined) result.fullCombo = summary.fullCombo;
   if (summary.playedNoteCount !== undefined) result.playedNoteCount = summary.playedNoteCount;
 

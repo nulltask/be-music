@@ -61,7 +61,7 @@ import {
 } from './seams.ts';
 import { createNonstopWAVAllocator, type StageSampleKey } from './stage-sounds.ts';
 import { carryFirstStageFields, STITCHED_BMS_FIELDS, STITCHED_METADATA_FIELDS } from './stitched-fields.ts';
-import { scrollSeconds, thawStops, type StitchedStop } from './stops.ts';
+import { createScrollClock, lastIndexReached, thawStops, type StitchedStop } from './stops.ts';
 
 /** One stage to stitch: its BMS or bmson chart with control flow resolved, and whether it is a `.pms` chart. */
 /** A stage chart's song, as its metadata names it (blank names left out). */
@@ -1177,7 +1177,8 @@ function layOnGrid(
 ): void {
   let stops = [...stageStops].sort((left, right) => left.seconds - right.seconds);
   if (ownTimes && stops.length > 0) stops = thawStops(stops, objectTimes(objects), STOP_THAW_SECONDS);
-  const toMeasures = (seconds: number): number => Math.max(0, scrollSeconds(seconds, stops)) / MEASURE_SECONDS;
+  const scrollSeconds = createScrollClock(stops);
+  const toMeasures = (seconds: number): number => Math.max(0, scrollSeconds(seconds)) / MEASURE_SECONDS;
   const lines = [0];
   for (const seconds of [...barLineSeconds].sort((left, right) => left - right)) {
     const at = toMeasures(seconds);
@@ -1192,8 +1193,7 @@ function layOnGrid(
   }
   const place = (seconds: number): Pick<BeMusicEvent, 'measure' | 'position'> => {
     const at = toMeasures(seconds);
-    let measure = 0;
-    while (measure < lines.length - 2 && lines[measure + 1]! <= at) measure += 1;
+    const measure = Math.min(lastIndexReached(lines, at), lines.length - 2);
     const length = lines[measure + 1]! - lines[measure]!;
     const grid = Math.max(1, Math.round(length * GRID_PER_MEASURE));
     const step = Math.min(grid - 1, Math.round(((at - lines[measure]!) / length) * grid));

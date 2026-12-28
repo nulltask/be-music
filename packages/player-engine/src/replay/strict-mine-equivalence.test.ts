@@ -81,9 +81,12 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
       const events = [MINE, { ...AFTER, channel: '12' }];
       const plain = await play(events, [], ruleset);
       const strict = await play(events, ['STRICTMINE'], ruleset);
-      // Two taps on lane 11 either way; the press 10 ms ahead of the mine judges the lane-12 note only without the word.
-      expect(JSON.stringify(strict.judge)).not.toBe(JSON.stringify(plain.judge));
-      expect(strict.gauge).toBeLessThan(plain.gauge);
+      // Two taps on lane 11 either way; beatoraja's own rule has the press judge the lane-12 note.
+      expect(strict.judge.pgreat).toBe(2);
+      expect(plain.judge.pgreat + plain.judge.great).toBe(ruleset === 'lr2' ? 2 : 3);
+      // LR2 gives the press to the mine without the word too.
+      if (ruleset === 'lr2') expect(strict).toMatchObject({ judge: plain.judge, gauge: plain.gauge });
+      else expect(strict.gauge).toBeLessThan(plain.gauge);
     },
   );
 
@@ -93,24 +96,30 @@ describe('KaleidBeat #OPTION STRICTMINE', () => {
     const strict = await play(events, ['STRICTMINE'], 'lr2');
     expect(strict.judge.pgreat).toBe(3);
     expect(plain.judge.pgreat).toBe(3);
-    // LR2's own rule sets the mine off 25 ms ahead; under STRICTMINE the note is first in line.
-    expect(strict.gauge).toBeGreaterThan(plain.gauge);
+    // LR2's own rule puts the note first in line too.
+    expect(strict.gauge).toBe(plain.gauge);
   });
 
-  test('a mine further ahead than GREAT takes the press without going off or charging an empty POOR', async () => {
-    const early = [
-      input(0, 1_000_000, 'down', '11'),
-      input(1, 1_100_000, 'up', '11'),
-      input(2, 2_500_000, 'down', '12'),
-      input(3, 2_600_000, 'up', '12'),
-      input(4, 6_000_000, 'down', '11'),
-    ];
-    const events = [MINE, { ...AFTER, channel: '12' }];
-    const plain = await play(events, [], 'lr2', early);
-    const strict = await play(events, ['STRICTMINE'], 'lr2', early);
-    // LR2 charges an empty POOR for the press 516 ms ahead of the note; the mine in front of it swallows the press.
-    expect(strict.gauge).toBeGreaterThan(plain.gauge);
-  });
+  test.each(['beatoraja', 'lr2'] as const)(
+    'a mine further ahead than GREAT takes the press under %s',
+    async (ruleset) => {
+      const early = [
+        input(0, 1_000_000, 'down', '11'),
+        input(1, 1_100_000, 'up', '11'),
+        input(2, 2_600_000, 'down', '12'),
+        input(3, 2_700_000, 'up', '12'),
+        input(4, 6_000_000, 'down', '11'),
+      ];
+      const events = [MINE, { ...AFTER, channel: '12' }];
+      const plain = await play(events, [], ruleset, early);
+      const strict = await play(events, ['STRICTMINE'], ruleset, early);
+      // Without going off or charging an empty POOR. beatoraja's own rule charges one for the note 416 ms ahead.
+      expect(strict.judge.emptyPoor).toBe(0);
+      expect(plain.judge.emptyPoor).toBe(ruleset === 'lr2' ? 0 : 1);
+      if (ruleset === 'lr2') expect(strict.gauge).toBe(plain.gauge);
+      else expect(strict.gauge).toBeGreaterThan(plain.gauge);
+    },
+  );
 
   test('re-judging under the other ruleset keeps the recorded rule', async () => {
     const strict = await play(MINE, ['STRICTMINE'], 'beatoraja');

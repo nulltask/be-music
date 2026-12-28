@@ -89,8 +89,10 @@ export function beatorajaScreenNumber(id: number, input: BeatorajaScreenNumberIn
   }
 }
 
-/** The play options the play-config numbers read. */
-export type BeatorajaPlayConfigOptions = Partial<Pick<PlayOptions, 'hiSpeed' | 'noteDurationMs' | 'judgeTimingMs'>>;
+/** The play options the play-config numbers and the CONSTANT op read. */
+export type BeatorajaPlayConfigOptions = Partial<
+  Pick<PlayOptions, 'hiSpeed' | 'noteDurationMs' | 'judgeTimingMs' | 'visualConstant'>
+>;
 
 /**
  * The play-config numbers off the play screen, as the player set them: the hi-speed (310 its integer part, 311 two

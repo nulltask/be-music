@@ -86,7 +86,7 @@ export async function chartFiles(env: Pick<Env, 'DB'>, hashes: unknown): Promise
 }
 
 /**
- * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's listed charts and the
+ * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's published Releases and the
  * chart files identified for Courses and tables know, then, for the rest, those the Scoreboard's confirmed chart files
  * know. A hash none knows is absent.
  */

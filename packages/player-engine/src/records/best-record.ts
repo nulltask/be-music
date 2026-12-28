@@ -206,7 +206,17 @@ export interface RecordPlayResult {
   maxCombo: number;
   score: Pick<
     ScoreSummary,
-    'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor' | 'minePoor' | 'exScore' | 'playedNoteCount'
+    | 'total'
+    | 'perfect'
+    | 'great'
+    | 'good'
+    | 'bad'
+    | 'poor'
+    | 'emptyPoor'
+    | 'minePoor'
+    | 'judgedNotes'
+    | 'exScore'
+    | 'playedNoteCount'
   > &
     Partial<Pick<ScoreSummary, 'score'>>;
   /** The POOR judgments alone, when `score.poor` also counts the empty POORs (a result under LR2 shows them so). */
@@ -263,6 +273,7 @@ export type RecordPlaySummary = Pick<
   | 'poor'
   | 'emptyPoor'
   | 'minePoor'
+  | 'judgedNotes'
   | 'exScore'
   | 'gauge'
   | 'fullCombo'
@@ -295,7 +306,10 @@ export function recordPlayFromSummary(summary: RecordPlaySummary, maxCombo: numb
  * branches it took on a chart with `#CONDITIONAL` blocks (`playedNoteCount`).
  */
 function unjudgedNotes(
-  score: Pick<ScoreSummary, 'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'playedNoteCount'>,
+  score: Pick<
+    ScoreSummary,
+    'total' | 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'minePoor' | 'judgedNotes' | 'playedNoteCount'
+  >,
 ): number {
   return (score.playedNoteCount ?? score.total) - countJudgedNotes(score);
 }

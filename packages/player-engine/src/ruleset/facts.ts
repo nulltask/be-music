@@ -1,4 +1,5 @@
 import type { LongNoteMode } from '@be-music/chart-model';
+import type { BeatorajaRules } from './beatoraja-rules.ts';
 import { longNoteJudgmentUnits } from './long-note.ts';
 
 /**
@@ -20,12 +21,14 @@ export interface RulesetChartFacts {
    * specified none; each ruleset applies its own default.
    */
   total?: number;
-  /** Override for a mixed-format stitched chart; absent on ordinary charts. */
+  /** Override for a v0.21 bmson or a mixed-format stitched chart; absent on other charts. */
   totalUnit?: 'absolute' | 'percent';
   /** Chart-level long-note mode after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
   judgeRank: RulesetJudgeRankFacts;
   notes: RulesetNoteCounts;
+  /** The beatoraja release a replay was played by, when it is not the current one (`play.beatorajaRules`). */
+  beatorajaRules?: BeatorajaRules;
 }
 
 export interface RulesetJudgeRankFacts {

@@ -1,14 +1,55 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { scrollSeconds, thawStops, type StitchedStop } from './stops.ts';
+import { createScrollClock, thawStops, type StitchedStop } from './stops.ts';
 
 const THAW = 0.25;
 
 /** The time a chart gives an object laid at the scroll position of `seconds`: a STOP counts from just after its own. */
 function chartSeconds(seconds: number, stops: readonly StitchedStop[]): number {
-  const position = scrollSeconds(seconds, stops);
-  const before = stops.filter((stop) => scrollSeconds(stop.seconds, stops) < position);
+  const scrollSeconds = createScrollClock(stops);
+  const position = scrollSeconds(seconds);
+  const before = stops.filter((stop) => scrollSeconds(stop.seconds) < position);
   return before.reduce((total, stop) => total + stop.duration, position);
 }
+
+describe('createScrollClock', () => {
+  /** Every STOP added for each time, as the first stitched charts were made. */
+  function addedUp(seconds: number, stops: readonly StitchedStop[]): number {
+    let frozen = 0;
+    for (const stop of stops) {
+      if (stop.seconds >= seconds) break;
+      frozen += Math.min(stop.duration, seconds - stop.seconds);
+    }
+    return seconds - frozen;
+  }
+  let seed = 1;
+  const random = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+  test('gives the same time to the last bit as adding every STOP up', () => {
+    for (let round = 0; round < 300; round += 1) {
+      // Long ones hold the start of others, as those of two stages do at a seam.
+      const longest = round % 2 === 0 ? 0.3 : 6;
+      const stops = Array.from({ length: round % 40 }, () => ({
+        seconds: random() * 20,
+        duration: random() * longest,
+      }));
+      stops.sort((left, right) => left.seconds - right.seconds);
+      const scrollSeconds = createScrollClock(stops);
+      const edges = stops.flatMap(({ seconds, duration }) => [seconds, seconds + duration]);
+      for (const seconds of [...edges, -1, 0, 100, ...Array.from({ length: 20 }, () => random() * 25)])
+        expect(scrollSeconds(seconds)).toBe(addedUp(seconds, stops));
+    }
+  });
+
+  test('answers for any number of STOPs', () => {
+    // Work that grew with the square of the count would run into the test's timeout.
+    const count = 200_000;
+    const scrollSeconds = createScrollClock(
+      Array.from({ length: count }, (_, index) => ({ seconds: index, duration: 0.5 })),
+    );
+    for (let index = 0; index < count; index += 1)
+      if (scrollSeconds(index + 0.75) !== (index + 1) / 2 - 0.25) expect.unreachable(`time ${index}`);
+  });
+});
 
 describe('thawStops', () => {
   test('leaves a STOP that holds no object as it is', () => {
@@ -39,7 +80,8 @@ describe('thawStops', () => {
     );
     expect(times.map((seconds) => chartSeconds(seconds, thawed))).toEqual(times);
     // One STOP to a position.
-    const positions = thawed.map((stop) => scrollSeconds(stop.seconds, thawed));
+    const scrollSeconds = createScrollClock(thawed);
+    const positions = thawed.map((stop) => scrollSeconds(stop.seconds));
     for (const [index, position] of positions.entries())
       if (index > 0) expect(position - positions[index - 1]!).toBeGreaterThanOrEqual(THAW);
   });

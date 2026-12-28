@@ -55,7 +55,7 @@ test('AUTO and a two-player BATTLE take no LR2 step', async () => {
 });
 
 test("beatoraja's calibration runs under LR2 judge rules too", async () => {
-  const observed = await play({ judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 0 }, lateTaps(20, 3));
-  // Each 20 ms GOOD-or-better hit moves it by round(20 / 30) = 1 ms.
+  const observed = await play({ judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 0 }, lateTaps(15, 6));
+  // Each 15 ms GOOD-or-better hit adds half a millisecond: every second one passes a whole one.
   expect(steps(observed)).toEqual([1, 2, 3]);
 });

@@ -127,6 +127,12 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('minePoor');
   });
 
+  test('keeps the run’s own count of the notes judged', () => {
+    const score = playResultFromCourseRun(course(), { ...result, judgedNotes: 35 }, courseLog()).score;
+    expect(score.judgedNotes).toBe(35);
+    expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('judgedNotes');
+  });
+
   test('keeps the EX score where the ruleset scores with it', () => {
     expect(playResultFromCourseRun(course(), result, courseLog('beatoraja')).score.score).toBe(72);
   });
@@ -171,6 +177,33 @@ describe('playResultFromCourseRun', () => {
     const stage = { gaugeHistory: [{ progress: 0, value: 100 }], scoreHistory: [] };
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
+  });
+
+  test('joins the timed judgments of the stages that kept them, with those stages’ notes', () => {
+    const stage = (total: number, ...deltas: number[]) => ({
+      gaugeHistory: [],
+      scoreHistory: [],
+      score: { total },
+      judgeTimings: deltas.map((deltaMs) => ({ atMs: 0, deltaMs, judge: 'GREAT' as const })),
+    });
+    const givenUp = { gaugeHistory: [], scoreHistory: [] };
+    const read = (stageHistories: Parameters<typeof playResultFromCourseRun>[4]) => {
+      const { judgeTimings, courseRun } = playResultFromCourseRun(
+        course(),
+        result,
+        courseLog(),
+        stage(9, 9),
+        stageHistories,
+      );
+      return [judgeTimings?.map(({ deltaMs }) => deltaMs), courseRun?.playedNotes];
+    };
+    expect(read({ stageHistories: [stage(10, 1, -2), stage(12, 3)] })).toEqual([[1, -2, 3], 22]);
+    expect(read({ stageHistories: [stage(10, 1), givenUp] })).toEqual([[1], 10]);
+    expect(read({ stageHistories: [givenUp] })).toEqual([undefined, undefined]);
+    // The last stage's own judgments are not the run's; a NONSTOP run is one stitched play.
+    expect(read({})).toEqual([undefined, undefined]);
+    const nonstop = playResultFromCourseRun(course('nonstop'), result, courseLog(), stage(36, 4));
+    expect(nonstop).toMatchObject({ judgeTimings: [{ deltaMs: 4 }], courseRun: { playedNotes: 36 } });
   });
 
   test('adds the early and late counts of the stages up, or leaves them out when a stage kept none', () => {

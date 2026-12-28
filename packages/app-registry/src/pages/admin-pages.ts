@@ -52,7 +52,11 @@ export function adminBody(locale: Locale, reports: ReportListing[], intake: Inta
                     ${t.admin.release}: <a href=${report.release.manifestURL}>revision ${report.release.revision}</a>
                   </p>
                   <p>${t.admin.reporter}: <code>${report.reporterSub ?? '-'}</code></p>
-                  ${report.contact === null ? nothing : html`<p>${t.admin.contact}: ${report.contact}</p>`}
+                  ${(['name', 'contact', 'work', 'basis'] as const).map((field) =>
+                    report[field] === null
+                      ? nothing
+                      : html`<p class="whitespace-pre-wrap">${t.admin[field]}: ${report[field]}</p>`,
+                  )}
                   <form
                     class="flex flex-wrap items-end gap-2"
                     method="post"

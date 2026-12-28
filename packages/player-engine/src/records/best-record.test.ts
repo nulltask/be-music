@@ -300,6 +300,9 @@ describe('recordPlayFromSummary', () => {
   it('counts the notes a play that failed mid-way never judged in its BP', () => {
     const failed = { ...summary, perfect: 3, bad: 1, poor: 1, gauge: { type: 'HARD', cleared: false } };
     expect(recordPlayFromSummary(failed as RecordPlaySummary, 3)).toMatchObject({ lamp: 'FAILED', missCount: 7 });
+    // 6 of the 10 notes judged by the play's own count: one of them went by after its miss, without a POOR.
+    const counted = { ...failed, judgedNotes: 6 } as RecordPlaySummary;
+    expect(recordPlayFromSummary(counted, 3)).toMatchObject({ lamp: 'FAILED', missCount: 6 });
   });
 });
 

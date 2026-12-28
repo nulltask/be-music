@@ -111,6 +111,8 @@ export interface PlayerPlaySettings {
   autoScratch?: boolean;
   /** beatoraja's note-selection algorithm; other source rulesets retain their own fixed selection. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
+  /** The beatoraja release whose rules the play runs on; the current one's when absent. Set to play a replay as it was. */
+  beatorajaRules?: import('../ruleset/beatoraja-rules.ts').BeatorajaRules;
   /** LR2's mania option GAMBOL (LR2 rules only): 1 or 2 fixes the judge windows; 0 or absent is off. Recorded into the replay. */
   lr2Gambol?: 0 | 1 | 2;
   /** beatoraja CUSTOM JUDGE rates; absent while the option is off. Recorded into the replay. */
@@ -560,6 +562,12 @@ export interface PlayerSummary {
   emptyPoor: number;
   /** LR2 mine hits already included in `poor`; not judgment notes and never a combo break. */
   minePoor?: number;
+  /**
+   * How many notes were judged, under a ruleset that charges a note one miss at most (`RulesetConfig.oneMissPerNote`): a
+   * BAD leaves its note to be judged again, and a note whose miss was charged goes by without a POOR, so the counts do not
+   * add up to it. Absent otherwise: the counts tell.
+   */
+  judgedNotes?: number;
   exScore: number;
   score: number;
   /**
@@ -569,7 +577,7 @@ export interface PlayerSummary {
   combo?: number;
   /**
    * Whether the play is a full combo, where the counts against `total` cannot tell: a mode whose empty POOR breaks combo
-   * (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
+   * (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
    * Absent otherwise, and in older results: the counts decide.
    */
   fullCombo?: boolean;

@@ -29,7 +29,7 @@ flowchart LR
   SP -- 楽曲・譜面ファイル・コース・難易度表 --> RL
 ```
 
-どの呼び出しも、答える側の公開ページがすでに見せている情報しか返しません。仮登録の譜面、非公開・限定公開・保留・取り下げ済みのリリース、停止中の Publisher は含めません。両方のインターフェイス（`RegistryLibraryAPI`、`ScoreboardChartsAPI`）と、境界を越える値の型は `@be-music/registry-schema` で宣言します。これにより、片方の変更はもう片方の型チェックで検出できます。1 回の呼び出しで受け付ける譜面 fingerprint は `MAX_BINDING_FINGERPRINTS` 件までで、形式に合わないものは捨てます（`bindingFingerprints`）。ファイルハッシュで引く呼び出しは `MAX_BINDING_HASHES` 件までです（`bindingHashes`）。
+楽曲・コース・難易度表の名前を返す呼び出しは、答える側の公開ページがすでに見せている情報しか返しません。仮登録の譜面、非公開・限定公開・保留・取り下げ済みのリリース、停止中の Publisher は含めません。次の 2 つはもう少し広く答えます。`chartFiles` が除くのは非公開・保留・取り下げ済みのリリースだけで、コースや難易度表のために特定したファイルからも答えます。`chartSummaries` は仮登録の譜面に 0 を返します。両方のインターフェイス（`RegistryLibraryAPI`、`ScoreboardChartsAPI`）と、境界を越える値の型は `@be-music/registry-schema` で宣言します。これにより、片方の変更はもう片方の型チェックで検出できます。1 回の呼び出しで受け付ける譜面 fingerprint は `MAX_BINDING_FINGERPRINTS` 件までで、形式に合わないものは捨てます（`bindingFingerprints`）。ファイルハッシュで引く呼び出しは `MAX_BINDING_HASHES` 件までです（`bindingHashes`）。
 
 2 つの Worker は別々にデプロイされます。そのため、あとから追加したメソッドは、呼び出す側のバインディングでは省略可能として扱います。ページは `askBinding` を通して問い合わせます。`askBinding` は、バインディングやメソッドがない場合、呼び出しが失敗した場合、`BINDING_TIMEOUT_MS` を超えた場合に空の値を返します。相手の Worker が応答しなくても、ページは失敗せず、待ち時間もこの上限を超えません。
 

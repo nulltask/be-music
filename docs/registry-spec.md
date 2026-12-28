@@ -213,16 +213,16 @@ An add-on upload starts on the track page and publishes as a separate Distributi
 
 The Registry's author pages provide switching the publisher (personal Artist or a Team one belongs to), inviting, leaving and changing member roles, and managing Packages. The switch also makes a Team: its last item opens the form in a dialog, and the new Team becomes the context on the page it was made from. The switch sets the context of the author pages rather than a field of each form: every author page shows who the Account acts as, new drafts, Packages, Courses and difficulty tables start under that Publisher, and the Account's own lists show what that Publisher owns. The author pages stand apart from the public pages: the Account's own lists and the forms that start a registration live under `/studio` with their own navigation and the Publisher switch, while the front page and the public lists show only what is published and are the same for a visitor and a signed-in Account. Each side links to the other. The choice is remembered in a cookie and is only a default; every operation still checks the Account's role under the Publisher it names. The Publisher is fixed when the BMS is uploaded. Registering directly under a Team does not require a Package. Existing published Releases can be added to a Package, also after a new BMS is registered. A Package's authors can also register a BMS for it when the work's author does not use the Registry: the draft is created under the Package's owner, goes through the usual upload, rights declaration, scan, preparation and publication (the uploader declares the rights the rights holder gave them), and its Release joins the end of the Package's draft entries when it is published, if the Package may list it (not a private Release, nor an unlisted one in a public Package). Several Packages reference the same Release without copying files. Adding another Publisher's published Release requires the scope its distributor explicitly allowed (all public Packages, or a grant for a specific Package). Adding to a Package grants no right to rehost, edit the track or take it down. When the permission is revoked, the entry is hidden.
 
-| Action                                                               | Artist (self) | Org owner | Org admin | Org editor |
-| -------------------------------------------------------------------- | ------------- | --------- | --------- | ---------- |
-| Edit the owner's Registry-specific profile and settings              | Yes           | Yes       | Yes       | No         |
-| Create a BMS draft, upload, try                                      | Yes           | Yes       | Yes       | Yes        |
-| Publish a BMS, publish an update, take down                          | Yes           | Yes       | Yes       | No         |
-| Set the add-on policy; approve or decline another Publisher's add-on | Yes           | Yes       | Yes       | No         |
-| Create a Package, edit and reorder entries                           | Yes           | Yes       | Yes       | Yes        |
-| Publish or take down a Package                                       | Yes           | Yes       | Yes       | No         |
-| Invite members, manage editors                                       | —             | Yes       | Yes       | No         |
-| Change admins / owners, delete the Team                              | —             | Yes       | No        | No         |
+| Action                                                               | Artist (self) | Team owner | Team admin | Team editor |
+| -------------------------------------------------------------------- | ------------- | ---------- | ---------- | ----------- |
+| Edit the owner's Registry-specific profile and settings              | Yes           | Yes        | Yes        | No          |
+| Create a BMS draft, upload, try                                      | Yes           | Yes        | Yes        | Yes         |
+| Publish a BMS, publish an update, take down                          | Yes           | Yes        | Yes        | No          |
+| Set the add-on policy; approve or decline another Publisher's add-on | Yes           | Yes        | Yes        | No          |
+| Create a Package, edit and reorder entries                           | Yes           | Yes        | Yes        | Yes         |
+| Publish or take down a Package                                       | Yes           | Yes        | Yes        | No          |
+| Invite members, manage editors                                       | —             | Yes        | Yes        | No          |
+| Change admins / owners, delete the Team                              | —             | Yes        | No         | No          |
 
 Refuse the last owner leaving or being demoted. Invitations expire, target one Account and need that person's acceptance. Every API checks current membership, and leaving or demotion revokes any operation rights already issued. BMS and Packages owned by a Team stay when the member who registered them leaves. Joining a team does not transfer a personal Artist's property. In v0, transferring ownership goes through admin review and never happens automatically. Audit records keep both the acting Account (`sub`) and the Publisher. Shared management of a Package uses the Team's permissions; inviting collaborators directly to a personally owned Package is out of scope for v0. How to handle an account deleted or merged in Accounts (including merging a guest) is decided in an ADR, following how Accounts notifies other services.
 
@@ -888,7 +888,7 @@ flowchart TD
 
 ### 6.1 Scope
 
-Importer: the player (`@be-music/app-play`) already reads `songs[]` of `index.json`, `assets/metadata.json` and `.bemuse` chunks and keeps them in Cache Storage ([Bemuse implementation specifications](./bemuse-spec.md), `bemuse-server.ts`, `services/bemuse-servers.ts`). v0 extends it, completing the open items of the checklist in that document such as a single `bemuse-song.json` as input. Do not build a second importer. Exporter: generate the same formats from the service's published releases. Prefer Bemuse's current Song Workshop method. Add the legacy music server's default file layout after confirming it with fixtures. Ignore unknown fields, but validate required fields, URLs, sizes and hashes.
+Importer: the player (`@be-music/app-play`) already reads `songs[]` of `index.json`, `assets/metadata.json` and `.bemuse` chunks and keeps them in Cache Storage ([Bemuse implementation specifications](./bemuse-spec.md), `bemuse-server.ts`, `services/bemuse-servers.ts`). It also takes a single `bemuse-song.json`. v0 extends it, completing the items still open in the checklist of that document. Do not build a second importer. Exporter: generate the same formats from the service's published releases. Prefer Bemuse's current Song Workshop method. Add the legacy music server's default file layout after confirming it with fixtures. Ignore unknown fields, but validate required fields, URLs, sizes and hashes.
 
 The official catalog holds a `songs` array with each song's metadata and charts expanded. Treat `path` as the song's base URL. A single-song manifest resolves relative URLs against its actual URL. Confirm the precedence of `path` and the manifest URL, and the legacy default paths, against the Bemuse commit targeted, and pin them in fixtures.
 
@@ -903,7 +903,7 @@ registry.be-music.app/bemuse/teams/{id}/index.json
 registry.be-music.app/bemuse/packages/{id}/index.json
 {USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/
   bemuse-song.json
-  charts/...
+  hyper.bms
   assets/metadata.json
   assets/ogg.0.{md5-8}.bemuse
 ```
@@ -940,7 +940,7 @@ Chunks are named as the official packer names them, `<group>.<seq>.<first 8 hex 
           "duration": 120,
           "scratch": true,
           "keys": "7K",
-          "file": "charts/hyper.bms"
+          "file": "hyper.bms"
         }
       ]
     }
@@ -958,7 +958,7 @@ Follow [Bemuse implementation specifications](./bemuse-spec.md) and the player's
 - Reading: the payload starts at `14 + metadataLength`. Never assume `metadataLength` is 0 (the official code reads it).
 - Writing: as the official tools do today, leave the metadata area empty (`metadataLength = 0`).
 - `metadata.json.files[].ref` is `[chunkIndex, start, end]`, with start and end relative to the start of the payload, as `[start, end)`.
-- `refs[].path` is a URL relative to metadata.json; `hash` is the MD5 of the payload (lower-case hex). The player caches only chunks whose hash matches, so a hash including the header would stop the existing player from caching them. `size` is the byte length of the whole chunk file; readers treat it as optional.
+- `refs[].path` is a URL relative to metadata.json; `hash` is the MD5 of the payload (lower-case hex). The player caches only chunks whose hash matches, so a hash including the header would stop the existing player from caching them. The export leaves out `size` (the byte length of the whole chunk file), as the official packer does; readers treat it as optional.
 - A chunk holds at most 1,474,560 bytes, the official packer's `max`. Pack files in descending size order. A file larger than the limit gets a chunk of its own and is never split.
 - File names follow Bemuse's actual resolver (a map of lower-cased names, and `SamplesLoader`'s alternative extensions). Detect same-name collisions caused by conversion, and never mix up the original keysounds.
 
@@ -1206,7 +1206,7 @@ The Registry has its own D1 (`registry` / `registry-preview`) and R2 (add them t
 
 There is no table for external sources (§3.5).
 
-Further consistency rules: a Publisher's kind matches its Artist / Team subtype; the last Org owner is protected; publishing a Package Edition atomically checks the generation CAS, the publication state of each entry's Release and the Package permission. Subscriptions check that the target kind and ID exist and are public. D1's polymorphic references combine application checks with consistency audits. Publishing a Package, changing a Package permission, taking down or updating a Release, changing a Release's or Package's visibility, and suspending a publisher all bump the generation of the affected catalogs and emit outbox events. Subscriptions never copy tracks.
+Further consistency rules: a Publisher's kind matches its Artist / Team subtype; the last Team owner is protected; publishing a Package Edition atomically checks the generation CAS, the publication state of each entry's Release and the Package permission. Subscriptions check that the target kind and ID exist and are public. D1's polymorphic references combine application checks with consistency audits. Publishing a Package, changing a Package permission, taking down or updating a Release, changing a Release's or Package's visibility, and suspending a publisher all bump the generation of the affected catalogs and emit outbox events. Subscriptions never copy tracks.
 
 Indexes: subscriptions(account_sub,target_kind), team_members(account_sub), distributions(publisher_id), package_entries(release_id), packages(owner_publisher_id), release_package_grants(release_id), chart_revisions(sha256), chart_revisions(md5), chart_revisions(chart_fingerprint), course_revisions(course_fingerprint), difficulty_table_draft_entries(release_id), releases(distribution_id,state,revision), tracks(publisher_id), jobs(state,lease_until), outbox(status,next_attempt_at). Each public list keeps a normalized search column (`search_text`), indexed by an FTS5 table with the trigram tokenizer (`tracks_search`, `packages_search`, `courses_search`, `difficulty_tables_search`) that triggers keep in step: a search of three or more characters goes through the index, a shorter one reads the column with LIKE, and both match any part of the text ([ADR 0056](./adr/0056-registry-fts5-trigram-search.md)). A migration that rebuilds one of those tables must create its triggers again, and D1's `export` does not support the virtual tables (backups use Time Travel). Large manifests, scan results and logs go in R2; D1 holds only references.
 
@@ -1390,10 +1390,10 @@ Not built yet: the review before a publication, the notice to the author, object
 | AC-21 | A Team edits and publishes a Package together, and referencing the same Release from several Packages adds no blobs                                                                                                               |
 | AC-22 | Permissions over the Package and Package permissions on a Release are kept apart; adding an external Release without permission, editing a third party's Release and removing the last owner are refused                          |
 | AC-23 | A Package Edition reproduces its fixed order and versions, is not replaced when an entry's newer version appears, and reflects takedowns and revoked permissions                                                                  |
-| AC-24 | The same Artist / Org / Package can be subscribed from public pages, player search and a pasted URL; returning after sign-in, idempotent adds, device sync and unsubscribing work                                                 |
-| AC-25 | New publications by an Artist / Org and new Package Editions sync to the player; subscribing does not fetch all audio at once; duplicates, history and tracks from other subscriptions are handled correctly                      |
+| AC-24 | The same Artist / Team / Package can be subscribed from public pages, player search and a pasted URL; returning after sign-in, idempotent adds, device sync and unsubscribing work                                                |
+| AC-25 | New publications by an Artist / Team and new Package Editions sync to the player; subscribing does not fetch all audio at once; duplicates, history and tracks from other subscriptions are handled correctly                     |
 | AC-26 | The player registers external Bemuse / native URLs, they sync across devices through the Options settings document, invalid URLs and huge JSON are refused, and the Registry neither fetches nor redistributes them               |
-| AC-27 | Artist / Org / Package Bemuse URLs work in the real Bemuse, with takedowns, entry selection and the compatibility filter in effect                                                                                                |
+| AC-27 | Artist / Team / Package Bemuse URLs work in the real Bemuse, with takedowns, entry selection and the compatibility filter in effect                                                                                               |
 | AC-28 | Catalog paging recovers from changes and network failures midway; a GET link alone never subscribes; no one can update another Account's subscriptions                                                                            |
 | AC-29 | A folder drop keeps relative paths and every file; per-file uploads resume and processing after the inventory commit succeeds                                                                                                     |
 | AC-30 | From the same originals, the Registry's scan and the player resolve the same assets (case, alternative extensions)                                                                                                                |

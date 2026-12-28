@@ -7,6 +7,7 @@ import {
   parseConditionalTag,
   type ReplayConditionalBlock,
 } from './conditional-blocks.ts';
+import type { BeatorajaRules } from '../ruleset/beatoraja-rules.ts';
 import { type BeatorajaCustomJudge } from '../ruleset/custom-judge.ts';
 import type { EffectiveBattleMode } from '../core/battle-mode.ts';
 import { isLongNoteMode, type ChartPlayVariant } from '@be-music/chart-model';
@@ -277,7 +278,7 @@ export interface ReplayChart {
    * tell its scores apart: KaleidBeat sends none of them to its ranking. Omitted for every other chart.
    */
   bmd?: true;
-  /** Explicit TOTAL units for mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
+  /** Explicit TOTAL units for v0.21 bmson and mixed-format NONSTOP charts; otherwise derived from sourceFormat. */
   totalUnit?: 'absolute' | 'percent';
   /** Engine lane display mode (`'7keys'` / `'14keys'` / ... — `resolveLaneDisplayMode` output). */
   laneMode: string;
@@ -344,6 +345,11 @@ export interface ReplayPlay {
    * from an older replay, whose ruleset converted them; it is still judged as it was played (`withJudgedLongNotes`).
    */
   longNoteSemantics?: typeof LONG_NOTE_SEMANTICS;
+  /**
+   * The beatoraja release whose rules the play ran on (`BEATORAJA_RULES`), by which it is judged again. Absent from an
+   * older replay, played by those of 0.8.9.
+   */
+  beatorajaRules?: BeatorajaRules;
   autoScratch: boolean;
   /** Effective manual assist per side; older replays fall back to autoScratch for both. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
@@ -560,7 +566,7 @@ export interface ReplayRulesetResult {
   noteCount: number;
   /**
    * Whether the play is a full combo, where the counts against `noteCount` cannot tell: a mode whose empty POOR breaks
-   * combo (once one happened), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
+   * combo (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes. Absent otherwise,
    * and in older results: the counts decide.
    */
   fullCombo?: boolean;
@@ -574,6 +580,12 @@ export interface ReplayRulesetResult {
   maxCombo: number;
   /** LR2 mine hits included in judge.poor, excluded from the judged-note count. */
   minePoor?: number;
+  /**
+   * How many notes were judged, where the counts of `judge` do not add up to it: under a rule that charges a note one miss
+   * at most (beatoraja's 9 KEY), a BAD leaves its note to be judged again and a note whose miss was charged goes by
+   * without a POOR. BP counts the unjudged notes by it. Absent otherwise, and in older results.
+   */
+  judgedNotes?: number;
   /** 200000-max money score where the ruleset defines one. */
   score?: number;
   /** That-Which-Must-Not-Be-Named DJ LEVEL label (`'AAA'`..`'F'`) where the ruleset defines one. */

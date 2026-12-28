@@ -3,8 +3,8 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 /**
  * The chart's TOTAL as its source has it: an absolute gauge TOTAL (`#TOTAL`), or a percentage of the player's default
  * (bmson `info.total`). Neither converts to the other exactly, since the default depends on the ruleset and on how it
- * counts long notes, so an output only gets the TOTAL its format can say. A stitched course may have an absolute one in
- * `bmson.info` (`totalUnit`).
+ * counts long notes, so an output only gets the TOTAL its format can say. A v0.21 bmson and a stitched course may have an
+ * absolute one in `bmson.info` (`totalUnit`).
  */
 export function chartTotalForOutput(json: BeMusicJSON): { value: number; unit: 'absolute' | 'percent' } | undefined {
   const { info } = json.bmson;

@@ -156,6 +156,7 @@ export class BeatorajaPlayStage {
       timelineBeats: layout.timelineBeats,
       autoplay: layout.autoPlay,
       offsetIds: view.noteOffsetIds,
+      ...(view.noteOffsetCenter !== undefined ? { offsetCenter: view.noteOffsetCenter } : {}),
     });
     this.markerLayer = new BeatorajaMarkerLayer({
       group: noteSection.group,

@@ -243,7 +243,9 @@ describe('resolveBeatorajaSelectText', () => {
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.COURSE1_TITLE, bar)).toBe('Song');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.COURSE1_TITLE + 1, bar)).toBe('(no song) Two');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.COURSE1_TITLE + 2, bar)).toBe('');
-    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TITLE, bar)).toBe('');
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.TITLE, bar)).toBe(COURSE.definition.name);
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.FULLTITLE, bar)).toBe(COURSE.definition.name);
+    expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.SUBTITLE, bar)).toBe('');
     expect(resolveBeatorajaSelectText(BEATORAJA_TEXT.DIRECTORY, bar)).toBe('Pack');
   });
 });

@@ -63,6 +63,10 @@ A window is a signed `[late bound, early bound]` pair in microseconds, resolved 
 per context (note vs long-note end). LR2 uses one table for all four contexts; beatoraja widens scratch by 10 ms
 per judge and gives long-note ends their own table.
 
+LR2 compares times in whole milliseconds. Be-Music compares them in microseconds under every ruleset, LR2's included: a
+replay records microseconds, lr2oraja judges LR2's windows in microseconds too, and the two never differ by more than
+1 ms.
+
 ### Baseline widths
 
 The player bases its windows on LR2's measured judgment widths (hitkey's diary entry of 2015-01-19; they match lr2oraja's LR2-compatible table).
@@ -223,19 +227,37 @@ A press goes through these steps in the judge core (`judge-core-press.ts`); the 
 
 ```mermaid
 flowchart TD
-  press(["press on lanes"]) --> mines["settle mines<br/>(never consumes the press)"]
-  mines --> held{"lane holds a<br/>long note?"}
+  press(["press on lanes"]) --> held{"lane holds a<br/>long note?"}
   held -->|"yes, for that lane"| ln["re-press or<br/>pressDuringLongNote"]
-  held -->|no| scan{"unjudged note whose own<br/>windows take the press?"}
+  held -->|no| mines{"LR2's mine rule, and a mine<br/>is the lane's next object?"}
+  mines -->|yes| mine(["the mine alone takes<br/>the press"])
+  mines -->|no| scan{"unjudged note whose own<br/>windows take the press?"}
   scan -->|"yes: best by<br/>ruleset selection"| judge["judge the note<br/>(+ multi-BAD)"]
-  scan -->|no| fb["lane fallback<br/>keysound"]
-  fb --> miss{"note within the<br/>ruleset miss window?"}
-  miss -->|yes| empty["empty POOR"]
-  miss -->|no| harmless(["nothing else"])
+  scan -->|no| miss{"note within the<br/>ruleset miss window?"}
+  miss -->|yes| empty["empty POOR, with<br/>that note's keysound"]
+  miss -->|no| harmless(["the lane's own<br/>keysound only"])
 ```
 
-- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's is `{0, 1 s}` (lr2oraja's `JudgeProperty` LR2 miss window — fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late.
-- It fires **repeatedly** for the same note while mashing in front of it (LR2's `MissCondition.ALWAYS`, including in front of already-judged notes).
+- The mines come first under `lr2`, `dx` and `plugout`: see [Landmines](./player-spec.md#landmines).
+- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's reaches less than 1 s ahead of the note and never behind it (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7524`; fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
+- Under `lr2` and `plugout` an empty POOR is about the lane's **next unjudged note** alone (`emptyPoorOnNextNoteOnly`). A note already judged draws none, so a lane whose last note is judged can be pressed freely. `beatoraja` and `dx` take the note nearest to the press, judged or not (beatoraja's `MissCondition.ALWAYS`).
+- It fires **repeatedly** for the same note while mashing in front of it, except on 9 KEY under `beatoraja`.
+
+A press can judge more than one note (**multi-BAD**, `multiBad`). Under `lr2`, a press that judges a tap BAD goes on to the lane's next object inside the BAD window, until it meets one that it does not judge BAD (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7518-7521`):
+
+- An LN there is judged once, by its start point, and leaves the lane as a tap does.
+- A CN or HCN, which LR2 does not have, ends the chain untouched.
+- A mine ends the chain, and goes off if it is less than the early GREAT bound ahead.
+
+`plugout` passes the press on only to a note less than 3 ms after it.
+
+On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, from beatoraja's `JudgeProperty.PMS`: `MissCondition.ONE`, and no BAD in `judgeVanish`):
+
+- A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
+- From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
+- If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
+- A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
 Empty POOR mirrors LR2's phantom-press behaviour:
 
@@ -246,9 +268,14 @@ Empty POOR mirrors LR2's phantom-press behaviour:
 - Trigger POOR BGA (`trigger-poor-bga`).
 - Show `POOR` on the judge display of the lane pressed, for as long as the skin shows any judgment (1 s in the terminal) (`publishJudgeCombo`, with the lane as `channel`, `poor: 'empty'` and, as `emptyPoorDeltaMs`, how late the press is for the nearest note in reach, negative when early; it counts as neither FAST nor SLOW), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue shows the [MISS image](./beatoraja-skin.md#judgment-image-on-the-judge-plate), ends no long note held on the lane and gives the lane the [judgment value](./beatoraja-skin.md#lane-judgment-values) 10 or 11, which puts a key beam of two images back to its first one. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
-If a keysound fallback exists, play it first.
-The fallback is the latest same-lane WAV whose early `BAD` window has already opened, so a blank press between two notes keeps playing the previous WAV until the next note's judgment window begins.
-The next note's WAV is never used before that window opens.
+A press that judges no note still sounds, as in LR2 and beatoraja:
+
+- An empty POOR plays the keysound of the note it is about.
+- Any other press plays the lane's own keysound: that of the last note the lane has got to. The lane gets to a visible note when the note is judged, or else at the note's time, and to an invisible note at its time. Before that it is the lane's first visible note.
+- While a mine is the lane's next object under LR2's mine rule, a press plays nothing.
+
+`plugout` moves the lane's sound by a rule of its own ([`plugout-lane-sound.ts`](../packages/player-engine/src/core/plugout-lane-sound.ts)).
+
 Without key-state input (a terminal that sends no release events, so key repeat re-sends the key that played a long note), a note-less press on a lane before the tail of a long note it played is taken as a key repeat: it judges nothing and fires no empty POOR. With key-state input (kitty keyboard protocol, browsers, replays) there is no such window: every press is a real press and is judged as LR2 and beatoraja judge it.
 
 ### Landmine
@@ -306,7 +333,7 @@ Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `Sc
 An empty POOR (空POOR) is a press with no note in reach but one inside the ruleset's miss window. It costs gauge
 and fires the POOR cue without consuming a note, so it never reaches EX-SCORE and is counted in
 `summary.emptyPoor` rather than `summary.poor`. LR2's miss window is early-only (`{0, 1 s}`) — a press up to a
-second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late.
+second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
 Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes; LR2, DX Mode and plugout say no.
 
 Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice, carried by the
@@ -432,10 +459,18 @@ In manual performance, the start point side judgment is calculated when inputtin
 However, the final decision timing depends on the note's mode, after the play options.
 
 - Mode `1` (LN): the head judgment is held and confirmed once, at the end point. Releasing before the end point
-  stops the lane sound and settles the LN at once, by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
+  stops the lane sound and is judged by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
   the `GOOD` window before the tail a `BAD` and otherwise keeps the head judgment (OpenLR2 `ProcLongnote`);
   `beatoraja` takes the worse of the head and the release judged against the long-note-end windows, and makes it a
-  `BAD` when that is `BAD` or worse (`JudgeManager` L533-545). Under `lr2` the head has no late `BAD`: it is missed
+  `BAD` when that is `BAD` or worse. The release settles the LN at once, except under `beatoraja`, which follows
+  beatoraja 0.9.0 ([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)):
+  a release judged `GOOD` or better counts only once the tail passes (`lnReleaseWaitsForTail`), and pressing the lane
+  again before then takes it back, so the LN keeps its head judgment. beatoraja drops the notes a chart puts inside a
+  long note or at its tail, so it has no rule for them. Be-Music keeps them: when an LN has one, a release judged `GOOD`
+  or better settles it at once, and the next press can hit that note. A `BAD` waits out the release margin (200 ms on
+  PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
+  gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
+  (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
   once time moves past its late `GOOD` leg, and a press after that judges whatever else is in reach (OpenLR2
   `ProcLongnote`, LR2f.cpp:7542).
 - Mode `2` (CN): the head scores immediately on the press. The tail is judged on the RELEASE — against the exact
@@ -565,16 +600,16 @@ The life of a long note in manual play, by its mode:
 stateDiagram-v2
   state "waiting for the head" as Pending
   state "held" as Held
-  state "release margin" as Margin
+  state "let go, not settled" as Margin
   state "head missed" as Missed
   state "settled" as Done
   [*] --> Pending
   Pending --> Missed: head window passes
   Pending --> Held: head pressed
   Pending --> Done: DX Mode / plugout CN/HCN head BAD/POOR
-  Held --> Margin: early release under a margin
+  Held --> Margin: early release that waits
   Margin --> Held: pressed again
-  Margin --> Done: margin elapses
+  Margin --> Done: margin elapses / LN tail passes
   Held --> Done: LN let go early
   Held --> Done: LN / HLN reaches its tail
   Held --> Done: CN / HCN released
