@@ -495,7 +495,7 @@ describe('SPEED (finding A1)', () => {
   const speeds = ['#SPEED01 1', '#SPEED02 2', '#00411:01'];
 
   test('keeps a keyframe that starts a ramp even when it repeats the default', () => {
-    // A ramps 1 → 2 over measures 1..3; B jumps to 2 (held from the start) at measure 3.
+    // A ramps 1 → 2 over measures 1..3; B is 2 from the start.
     const ramp = chart(...speeds, '#001SP:01', '#003SP:02');
     const single = chart(...speeds, '#003SP:02');
     expect(playFingerprint(ramp)).not.toBe(playFingerprint(single));
@@ -505,14 +505,26 @@ describe('SPEED (finding A1)', () => {
     ]);
   });
 
-  test('ramps from 1 at the chart start to the first keyframe', () => {
-    // A keyframe after the start is reached by a ramp from 1, so where it sits matters.
-    expect(playFingerprint(chart(...speeds, '#003SP:02'))).not.toBe(playFingerprint(chart(...speeds, '#002SP:02')));
-    expect(playDocument(chart(...speeds, '#003SP:02')).timeline).toEqual([{ m: '3', p: '0', type: 'speed', v: '2' }]);
-    // A keyframe at the start applies at once: the curve is the constant 2.
-    expect(playDocument(chart(...speeds, '#000SP:02', '#003SP:02')).timeline).toEqual([
-      { m: '0', p: '0', type: 'speed', v: '2' },
+  test('holds the first keyframe from the chart start', () => {
+    // A lone keyframe is a constant curve wherever it stands.
+    const constant = chart(...speeds, '#000SP:02');
+    expect(playDocument(constant).timeline).toEqual([{ m: '0', p: '0', type: 'speed', v: '2' }]);
+    for (const line of ['#002SP:02', '#003SP:02']) {
+      expect(playFingerprint(chart(...speeds, line))).toBe(playFingerprint(constant));
+      expect(chartFingerprint(chart(...speeds, line))).toBe(chartFingerprint(constant));
+    }
+    expect(playFingerprint(chart(...speeds, '#000SP:02', '#003SP:02'))).toBe(playFingerprint(constant));
+    // The first value counts from the start with or without a keyframe there; where a ramp leaves it matters.
+    const ramp = chart(...speeds, '#002SP:02', '#003SP:01');
+    expect(playDocument(ramp).timeline.map((event) => [event.m, event.v])).toEqual([
+      ['0', '2'],
+      ['2', '2'],
+      ['3', '1'],
     ]);
+    expect(playFingerprint(ramp)).toBe(playFingerprint(chart(...speeds, '#000SP:02', '#002SP:02', '#003SP:01')));
+    expect(playFingerprint(ramp)).not.toBe(playFingerprint(chart(...speeds, '#001SP:02', '#003SP:01')));
+    // A negative value counts as any other.
+    expect(playDocument(chart('#SPEED01 -1', '#002SP:01')).timeline.map((event) => event.v)).toEqual(['-1']);
     // Keyframes of 1 only, wherever they are, leave the speed at 1 throughout.
     expect(playFingerprint(chart(...speeds, '#000SP:01', '#003SP:01'))).toBe(playFingerprint(chart(...speeds)));
   });
@@ -521,7 +533,7 @@ describe('SPEED (finding A1)', () => {
     const full = chart(...speeds, '#SPEED03 3', '#001SP:02', '#002SP:02', '#003SP:02', '#004SP:03', '#005SP:03');
     const reduced = chart(...speeds, '#SPEED03 3', '#001SP:02', '#003SP:02', '#004SP:03');
     expect(playFingerprint(full)).toBe(playFingerprint(reduced));
-    // A middle run keeps both of its ends; a leading run of 1 joins the ramp's head and keeps only its last keyframe.
+    // A middle run keeps both of its ends; a leading run of 1 keeps only its last keyframe.
     const middle = chart(...speeds, '#SPEED03 3', '#001SP:01', '#002SP:02', '#003SP:02', '#004SP:03');
     expect(playDocument(middle).timeline.map((event) => event.m)).toEqual(['1', '2', '3', '4']);
     const leading = chart(...speeds, '#SPEED03 3', '#000SP:01', '#001SP:01', '#002SP:03');
