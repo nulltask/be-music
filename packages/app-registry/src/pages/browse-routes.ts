@@ -21,6 +21,7 @@ import { searchCourses, type CourseView } from '../courses/courses.ts';
 import { searchTables } from '../tables/tables.ts';
 import { MAX_PAGE_SIZE } from '../publishers/publishers.ts';
 import type { TrackListing } from '../browse/browse.ts';
+import { pageSlug } from '../browse/page-subject.ts';
 import { summarizeCharts } from '../browse/chart-summary.ts';
 import { formatBytes } from './format.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
@@ -50,16 +51,11 @@ import { authorOrSignIn, frameFor, generationOf, idParam, page, seeOther, text }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/**
- * A slug from the path. Package and Team slugs are narrower, but an Artist's is its Accounts handle: up
- * to 64 characters without spaces or slashes, kept lowercase.
- */
+/** A slug from the path; 404 when it can be none. */
 export function slugParam(c: AppContext): string {
-  const slug = c.req.param('slug') ?? '';
-  if (slug.length === 0 || slug.length > 64 || /[\s/\p{Cc}]/u.test(slug)) {
-    throw new Problem(404, 'not-found', 'No such page.');
-  }
-  return slug.toLowerCase();
+  const slug = pageSlug(c.req.param('slug') ?? '');
+  if (slug === undefined) throw new Problem(404, 'not-found', 'No such page.');
+  return slug;
 }
 
 /** Where Be-Music Play confirms adding a subject to the library (docs/registry-spec.md section 3.5). */
