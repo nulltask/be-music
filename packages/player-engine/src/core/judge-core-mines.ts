@@ -27,15 +27,15 @@ export function laneHoldHistory(state: JudgeCoreState, channel: string): LaneHol
 }
 
 /**
- * Whether `channel`'s key was down at `atMs`, read off the recorded presses and releases, so it does not matter when
- * the question is asked or in what order the driver applied the inputs around `atMs`; an input at `atMs` itself comes
+ * Whether `channel`'s key was down at `atUs`, read off the recorded presses and releases, so it does not matter when
+ * the question is asked or in what order the driver applied the inputs around `atUs`; an input at `atUs` itself comes
  * first.
  */
-function wasLaneDownAtMs(state: JudgeCoreState, channel: string, atMs: number): boolean {
+function wasLaneDownAtUs(state: JudgeCoreState, channel: string, atUs: number): boolean {
   const history = state.laneHolds.get(channel);
   // A key-state hold that came without a press is only known to be down now.
   if (history === undefined || history.spans.length === 0) return state.heldChannels.has(channel);
-  return wasLaneDownAt(history, atMs);
+  return wasLaneDownAt(history, atUs);
 }
 
 /**
@@ -179,12 +179,7 @@ export function nextLandmineCheckUs(
 }
 
 /** Check held inputs once at crossing, even if a later press can still trigger the item. */
-export function processLandminePassage(
-  state: JudgeCoreState,
-  nowSec: number,
-  nowMs: number,
-  emit: JudgeCoreEffectSink,
-): void {
+export function processLandminePassage(state: JudgeCoreState, nowSec: number, emit: JudgeCoreEffectSink): void {
   const { config } = state;
   const landmineNotes = config.landmineNotes;
   const reversalSeconds = config.reversalSeconds;
@@ -229,8 +224,7 @@ export function processLandminePassage(
         markLandmineJudged(state, check.landmine);
         continue;
       }
-      const atMs = nowMs - (nowSec - check.atUs / 1e6) * config.judgeMsPerChartSecond;
-      if (wasLaneDownAtMs(state, check.landmine.channel, atMs)) {
+      if (wasLaneDownAtUs(state, check.landmine.channel, check.atUs)) {
         detonateLandmine(state, check.landmine, nowSec, emit);
       }
     }

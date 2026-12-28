@@ -477,7 +477,7 @@ export function recordLanePress(state: JudgeCoreState, input: LanePressInput, em
 /** A press on `input.channels`. */
 export function handleLanePress(state: JudgeCoreState, input: LanePressInput, emit: JudgeCoreEffectSink): void {
   const { config } = state;
-  const { channels, nowMs, nowSec, source, waited } = input;
+  const { channels, nowSec, source, waited } = input;
   if (waited === undefined) recordLanePress(state, input, emit);
 
   for (const channel of channels) {
@@ -488,9 +488,9 @@ export function handleLanePress(state: JudgeCoreState, input: LanePressInput, em
   // extension accepts a press on either side within PGREAT, and beatoraja only checks the held key at crossing.
   // A ruleset's own detonation never consumes the press, so regular note judgment still runs.
   for (const channel of channels) {
-    recordLaneDown(laneHoldHistory(state, channel), input.tokens, nowMs);
+    recordLaneDown(laneHoldHistory(state, channel), input.tokens, toJudgeUs(nowSec));
   }
-  processLandminePassage(state, nowSec, nowMs, emit);
+  processLandminePassage(state, nowSec, emit);
   // A key going down on a lane with a passing Hell Charge note makes it gain.
   for (const channel of channels) {
     setHCNGaining(state, channel, toJudgeUs(nowSec), emit);
@@ -1019,7 +1019,7 @@ export function handleLaneRelease(
   let settleNow = false;
   for (const channel of input.channels) {
     const history = laneHoldHistory(state, channel);
-    recordLaneUp(history, input.tokens, input.nowMs);
+    recordLaneUp(history, input.tokens, toJudgeUs(input.nowSec));
     setHCNGaining(state, channel, toJudgeUs(input.nowSec), emit);
     const hold = state.activeLongNotes.get(channel);
     const { ruleset, scratchChannels } = state.config;

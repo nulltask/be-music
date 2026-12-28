@@ -731,7 +731,7 @@ export function advanceJudgeState(
   applyExpiredScorableJudgements(state, clampToReversal(config, nowSec), emit);
   retireZoneInnerNotes(state, clampToReversal(config, nowSec), emit);
 
-  processLandminePassage(state, nowSec, nowMs, emit);
+  processLandminePassage(state, nowSec, emit);
   markExpiredInvisibleNotes(state, nowSec);
   retireDummyNotes(config.dummyNotes, nowSec);
 }
