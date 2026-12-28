@@ -11,6 +11,8 @@ export const serviceAvatarBenchmarkPackage: BenchmarkPackageDefinition = {
       },
     });
     define('service-avatar.generatedAvatarSVG', {
+      // 2: draws a turntable instead of a 5 by 5 grid.
+      revision: 2,
       run: () => {
         api.generatedAvatarSVG('user');
       },
