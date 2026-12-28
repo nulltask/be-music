@@ -39,13 +39,31 @@ describe('renderDashboard', () => {
       locale: 'en',
     });
     expect(html).toContain('data-state="signed-in"');
-    expect(html).toContain('Signed in as Alice (@alice).');
+    expect(html).toContain('>Alice</bdi>');
+    expect(html).toContain('>@alice</p>');
     expect(html).toContain('href="https://play.be-music.app/"');
     expect(html).toContain('href="https://scoreboard.be-music.app/"');
     // Each service card's own link asks for the link colour, which its `no-underline` would otherwise leave out.
-    expect(html.match(/data-card-link data-link/g)).toHaveLength(3);
+    expect(html.match(/data-card-link/g)).toHaveLength(3);
     expect(html).toContain('<form method="post" action="/sign-out">');
-    expect(html).toContain('type="submit">Sign out</button>');
+    expect(html).toContain('data-service-header="sign-out"');
+    expect(html.split('<main')[1]!.split('</main>')[0]).not.toContain('action="/sign-out"');
+  });
+
+  test.each(['en', 'ja'] as const)('shows activity and service shortcuts for the current player in %s', (locale) => {
+    const page = renderDashboard({
+      account: { handle: 'alice', displayName: 'Alice', anonymous: false, avatarURL: '/avatar' },
+      accountId: 'a1',
+      hostname: 'be-music.app',
+      locale,
+    });
+    const main = page.split('<main')[1]!.split('</main>')[0]!;
+    expect(main).toContain('src="/avatar"');
+    expect(main).toContain(locale === 'ja' ? 'プレイの記録' : 'Play history');
+    expect(main).toContain(locale === 'ja' ? 'ライブラリと作品' : 'Library and releases');
+    expect(main.match(/data-account-id="a1"/g)).toHaveLength(2);
+    expect(main).not.toMatch(/コース|難易度表|courses|difficulty tables/i);
+    expect(main.indexOf('data-scoreboard-summary')).toBeLessThan(main.indexOf('data-card-link'));
   });
 
   test("opens the header's account menu: the Scoreboard page, Account settings and Sign out", () => {
@@ -74,7 +92,9 @@ describe('renderDashboard', () => {
     });
     expect(anonymous).toContain('data-state="anonymous"');
     expect(anonymous).toContain('lang="ja"');
-    expect(anonymous).toContain('type="submit">ログアウト</button>');
+    expect(anonymous).toContain('data-service-header="sign-out"');
+    expect(anonymous).toContain('ログアウト');
+    expect(anonymous).toContain('ゲスト');
     const signedOut = renderDashboard({ account: undefined, hostname: 'be-music.app', locale: 'en' });
     expect(signedOut).toContain('data-state="signed-out"');
     expect(signedOut).not.toContain('/sign-out');

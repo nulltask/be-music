@@ -1,9 +1,11 @@
+import { renderHTML } from '@be-music/service-web-theme/server';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   formatPlayTime,
   parseScoreboardSummary,
   scoreboardSummaryItems,
   scoreboardSummaryState,
+  scoreboardSummaryTemplate,
 } from './scoreboard-summary.ts';
 
 const SUMMARY = {
@@ -42,7 +44,6 @@ describe('scoreboardSummaryItems', () => {
       ['Plays', '1,234'],
       ['Plays this week', '7'],
       ['Charts played', '56'],
-      ['Course runs', '3'],
       ['Play time', '2h 5m'],
       ['Last played', 'Dec 7, 2026'],
     ]);
@@ -50,13 +51,7 @@ describe('scoreboardSummaryItems', () => {
       new Set(['https://scoreboard.be-music.app/players/dj_sam']),
     );
     const ja = scoreboardSummaryItems({ ...SUMMARY, lastPlayedAt: null }, 'ja', ORIGIN, 'UTC');
-    expect(ja.map((item) => item.label)).toEqual([
-      'プレイ回数',
-      '今週のプレイ',
-      'プレイした譜面',
-      'コースのプレイ',
-      'プレイ時間',
-    ]);
+    expect(ja.map((item) => item.label)).toEqual(['プレイ回数', '今週のプレイ', 'プレイした譜面', 'プレイ時間']);
   });
 
   test('formats play time in hours and minutes', () => {
@@ -64,4 +59,17 @@ describe('scoreboardSummaryItems', () => {
     expect(formatPlayTime(61 * 60_000, 'en')).toBe('1h 1m');
     expect(formatPlayTime(61 * 60_000, 'ja')).toBe('1時間1分');
   });
+});
+
+test.each(['ja', 'en'] as const)('distinguishes a first play from missing records in %s', (locale) => {
+  const draw = (state: Parameters<typeof scoreboardSummaryTemplate>[0]) =>
+    renderHTML(scoreboardSummaryTemplate(state, locale, ORIGIN, 'https://play.example/'));
+  const empty = draw({ kind: 'ready', summary: { ...SUMMARY, plays: 0, lastPlayedAt: null } });
+  expect(empty).toContain('href="https://play.example/"');
+  expect(empty).not.toContain('<dl');
+  expect(draw({ kind: 'signed-out' })).toContain('/api/auth/sign-in');
+  expect(draw({ kind: 'unavailable' })).not.toContain('https://play.example/');
+  const active = draw({ kind: 'ready', summary: SUMMARY });
+  expect(active).toContain('1,234');
+  expect(active).not.toMatch(/Course runs|コースのプレイ/);
 });
