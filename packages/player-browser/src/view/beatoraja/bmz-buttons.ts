@@ -1,6 +1,14 @@
-/** START (E1) and SELECT (E2) by bmz-player's ids, on the play and result screens. */
+/** START (E1) and SELECT (E2) by bmz-player's ids, on the play and result screens, and the ops a skin keeps from them. */
 
-import { BMZ_OP, BMZ_TIMER } from '@be-music/skin-beatoraja';
+import { BMZ_OP, BMZ_TIMER, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+
+/**
+ * The ops the skin gives to its own options. bmz-player's ids give way to them: an option the player did not pick stays
+ * unlit whatever the id says.
+ */
+export function skinPropertyOps(skin: Pick<BeatorajaSkin, 'property'>): ReadonlySet<number> {
+  return new Set((skin.property ?? []).flatMap(({ item }) => (item ?? []).map(({ op }) => Number(op))));
+}
 
 export interface HeldButtons {
   readonly start: boolean;
