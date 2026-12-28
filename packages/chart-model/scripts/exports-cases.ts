@@ -1132,6 +1132,18 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFreeZoneChannel('17', '7');
     },
   });
+  const coverNotes = Array.from({ length: 1024 }, (_, index) => ({
+    lane: `1${1 + (index % 7)}`,
+    start: index,
+    end: index % 3 === 0 ? index + 12 : undefined,
+  }));
+  const comparePlaces = (left: number, right: number): number => left - right;
+  define('chart-model.createLaneCover', {
+    run: () => {
+      const covers = chartAPI.createLaneCover(coverNotes, comparePlaces);
+      for (let place = 0; place < 1024; place += 4) covers('11', place);
+    },
+  });
   define('chart-model.isCountedNote', {
     run: () => {
       chartAPI.isCountedNote({ zoneInner: true });

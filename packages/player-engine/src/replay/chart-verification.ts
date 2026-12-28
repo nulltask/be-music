@@ -1,4 +1,5 @@
 import {
+  createLaneCover,
   readConditionalReversalPaths,
   getPlayModeLayouts,
   type ChartPlayVariant,
@@ -202,7 +203,8 @@ interface PlayDocument {
   /** Measure lengths other than 1, by measure, in measure order. */
   lengths: Array<{ measure: number; length: number }>;
   notes: DocumentNote[];
-  mines: Array<DocumentPosition & { lane: string }>;
+  /** The mines and the KaleidBeat potions, which are listed among them. */
+  mines: Array<DocumentPosition & { lane: string; potion: boolean }>;
   tempo: DocumentValue[];
   /** STOPs in beats. */
   stops: DocumentValue[];
@@ -258,7 +260,12 @@ function readPlayDocument(input: unknown): PlayDocument {
     }),
     mines: list(document.mines, 'mines').map((entry) => {
       const mine = record(entry, 'mines');
-      return { ...position(mine, 'mines'), lane: text(mine.lane, 'mines.lane') };
+      return {
+        ...position(mine, 'mines'),
+        lane: text(mine.lane, 'mines.lane'),
+        // A potion's recovery is listed as a negative damage.
+        potion: rational(mine.damage, 'mines.damage') < 0,
+      };
     }),
     tempo: ofType('bpm'),
     stops: ofType('stop'),
@@ -303,6 +310,10 @@ function position(value: Record<string, unknown>, path: string): DocumentPositio
   if (!Number.isInteger(measure) || measure < 0 || inMeasure < 0 || inMeasure >= 1)
     throw new DocumentError(`${path}: position`);
   return { measure, position: inMeasure };
+}
+
+function comparePositions(left: DocumentPosition, right: DocumentPosition): number {
+  return left.measure - right.measure || left.position - right.position;
 }
 
 /** The engine's lane-mode labels of a document's lane mode, or `undefined` for one this build does not know. */
@@ -880,7 +891,12 @@ function checkMines(
     sourceLane,
   );
   const expected = byLane(document.mines, (mine) => mine.lane);
+  const takesPlace = createLaneCover(
+    document.notes.flatMap((note) => (note.freeZone ? [] : [{ lane: note.lane, start: note, end: note.end }])),
+    comparePositions,
+  );
   let removed = 0;
+  let coveredAbsent = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const mines = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
     const charted = (expected.get(lane) ?? [])
@@ -889,22 +905,29 @@ function checkMines(
     // Both lists are in time order, so the charted mines are matched in one pass; a recorded mine between two of them
     // is an added one.
     let next = 0;
+    let lastMine: DocumentPosition | undefined;
     for (const [index, { mine, timeUs }] of charted.entries()) {
       const toleranceUs = timing.toleranceUs(mine, timeUs);
+      // The document lists every mine the chart has. A play leaves out one that a note or an earlier mine takes the
+      // place of (`dropCoveredMines`); a replay from before that rule holds it.
+      const covered =
+        !mine.potion && (takesPlace(lane, mine) || (lastMine !== undefined && comparePositions(lastMine, mine) === 0));
+      if (!mine.potion) lastMine = mine;
       while (adds && next < mines.length && mines[next]!.timeUs < timeUs - toleranceUs) next += 1;
       if (next < mines.length && Math.abs(mines[next]!.timeUs - timeUs) <= toleranceUs) {
         next += 1;
         continue;
       }
-      if (!removes) return mismatch('mines', `lane ${lane} mine ${index}`);
+      if (!removes && !covered) return mismatch('mines', `lane ${lane} mine ${index}`);
       removed += 1;
+      if (covered) coveredAbsent += 1;
     }
     if (!adds && next !== mines.length)
       return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
   }
-  // As for long notes: the count decides the assist class.
+  // As for long notes: the count decides the assist class. A replay from before the rule on covered mines counts them.
   const reported = play.mineModifierChangeCount ?? 0;
-  if (removes && removed !== reported)
+  if (removes && reported !== removed - coveredAbsent && reported !== removed)
     return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${reported}`);
   return undefined;
 }

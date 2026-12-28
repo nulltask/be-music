@@ -9,6 +9,7 @@ vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 
+import { preparePlaybackChart } from './core/bootstrap.ts';
 import { createVirtualClock } from './core/characterization/virtual-clock.ts';
 import { extractPlayableNotes, resolveDisplayedJudgeRankLabel, resolveDisplayedJudgeRankValue } from './display.ts';
 import { resolveJudgeWindowsMs } from './ruleset/vocabulary.ts';
@@ -110,6 +111,8 @@ describe('player', () => {
     json.events.push({ measure: 1, channel: 'D1', position: [1, 2] as const, value: '08' });
 
     const summary = await manualPlay(json, {
+      // A chart's own mine inside a long note is left out; one of an older replay is played.
+      preparedChart: preparePlaybackChart(resolveChart(json, { keepCoveredMines: true })),
       speed: 1,
       leadInMs: 0,
       audio: false,

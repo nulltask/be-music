@@ -7,6 +7,7 @@ import {
 } from '@be-music/chart-source';
 import { resolveBMSLongNotes, resolveLNOBJLongNotes, type BeatResolver, type ChartPlayVariant } from './index.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
+import { createLaneCover } from './lane-cover.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
   isLongNoteMode,
@@ -470,7 +471,10 @@ function linkLRXChainSounds(context: ResolvedNoteContext, notes: MutableNote[]):
   }
 }
 
-/** Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. */
+/**
+ * Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage, as the chart writes them:
+ * {@link dropCoveredMines} leaves out those no player meets.
+ */
 export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
   const mines: ResolvedNote[] = [];
   for (const event of context.sortedEvents) {
@@ -496,6 +500,35 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
     });
   }
   return mines;
+}
+
+/** Orders two beats; the end of a bmson long note and an object there come out a rounding error apart. */
+function comparePlaces(left: number, right: number): number {
+  return Math.abs(left - right) < 1e-7 ? 0 : left - right;
+}
+
+/**
+ * The mines a play has: a lane holds one object at a time, so a mine on a note, or from the start of a long note through
+ * its end, is left out ({@link createLaneCover}), and one of several at one place stays. A bmson chart keeps that of its
+ * first channel, as beatoraja does. For BMS, beatoraja keeps that of the first line and LR2 one that no rule settles;
+ * charts hold no line order for mines, so the one with the lowest value stays. A FREE ZONE judges nothing and hides no
+ * mine. `mines` are in chart order.
+ */
+export function dropCoveredMines(mines: ResolvedNote[], notes: ReadonlyArray<ResolvedNote>): ResolvedNote[] {
+  const covers = createLaneCover(
+    notes.flatMap(({ channel, beat, endBeat, freeZone, judgedZone }) =>
+      freeZone === true || judgedZone === true ? [] : [{ lane: channel, start: beat, end: endBeat }],
+    ),
+    comparePlaces,
+  );
+  /** The place of the last mine kept on each lane. */
+  const last = new Map<string, number>();
+  return mines.filter(({ channel, beat }) => {
+    const before = last.get(channel);
+    if (covers(channel, beat) || (before !== undefined && comparePlaces(before, beat) === 0)) return false;
+    last.set(channel, beat);
+    return true;
+  });
 }
 
 /**

@@ -129,6 +129,8 @@ export {
   type ResolvedVolumeChange,
 } from './resolved-chart.ts';
 
+export { createLaneCover, type LanePlace } from './lane-cover.ts';
+
 export {
   isFreeZoneChannel,
   isCountedNote,

@@ -226,7 +226,7 @@ function isLong(note: Note): boolean {
 
 /**
  * The versions of an object nearest to `charted`: of its kind first, with its sounds, and in play already. A lane keeps
- * every mine written at one place, also those written alike, so there can be more than one.
+ * every potion written at one place, also those written alike, so there can be more than one.
  */
 function pickVersions(versions: readonly Candidate[], charted: readonly ResolvedNote[]): ReadonlySet<string> {
   const sounds = (events: readonly BeMusicEvent[] | undefined): string => events?.map(laneObjectKey).join() ?? '';

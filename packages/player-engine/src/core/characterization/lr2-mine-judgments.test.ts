@@ -1,5 +1,7 @@
+import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { expect, test } from 'vite-plus/test';
+import { preparePlaybackChart } from '../bootstrap.ts';
 import { observePlay, tap } from './harness.ts';
 
 test.each([
@@ -77,7 +79,8 @@ test('multiple presses cannot charge the same LR2 mine twice or break the note c
   expect(play.simulated!.lr2!).toMatchObject({ judge: { pgreat: 2, poor: 1 }, minePoor: 1, maxCombo: 2, exScore: 4 });
 });
 
-// The lane's long note judges the press, and the mine goes off all the same.
+// The lane's long note judges the press, and the mine goes off all the same. A chart's own mine there is left out, so this
+// is one of an older replay.
 test.each([
   { press: 'a second key', lane: '11', lnMode: 1, headUp: 2990 },
   { press: 'a second key', lane: '11', lnMode: 2, headUp: 2990 },
@@ -98,7 +101,10 @@ test.each([
   const play = await observePlay({
     driver: 'manual',
     chart,
-    options: { judgeRuleset: 'lr2' },
+    options: {
+      judgeRuleset: 'lr2',
+      preparedChart: preparePlaybackChart(resolveChart(chart, { keepCoveredMines: true })),
+    },
     script: [
       { atMs: 1000, down: [lane] },
       ...(headUp < 2090 ? [{ atMs: headUp, up: [lane] }] : []),

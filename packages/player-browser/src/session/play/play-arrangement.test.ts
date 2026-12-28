@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { resolvePlayChart } from '@be-music/player-engine';
+import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
@@ -184,7 +185,7 @@ test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay'
 });
 
 test('mine REMOVE removes the same mines from the browser judgment and view bundle', () => {
-  const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D1:01', 'bms') };
+  const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D2:01', 'bms') };
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
   expect(play.mineNotes).toBe(play.preparedChart!.landmineNotes);
   expect(play.mineNotes).toEqual([]);
@@ -847,4 +848,35 @@ test('the Long Note Override and LN MODE read the same under every judge ruleset
       prepare({ judgeRuleset, longNoteMode: 'HCN', longNoteOverride: 'FORCE_LN' }, plain).notes[0]?.longNoteMode,
     ).toBe(1);
   }
+});
+
+test('a replay from before the mines on a note were left out plays with them, and a new one without', () => {
+  const source = parseChart('#BPM 120\n#LNTYPE 1\n#00111:01\n#001D1:0A\n#00252:0101\n#002D2:0A0A\n#003D3:0A', 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'mines.bms',
+    fileLabel: 'mines.bms',
+    totalNotes: 2,
+    chart: source,
+  };
+  const record = (keepCoveredMines: boolean) =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { keepCoveredMines })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
+      ),
+    );
+  const placesOf = (replay: ReturnType<typeof record>) =>
+    prepare({ replay }, entry).mineNotes.map(({ channel, beat }) => [channel, beat]);
+  expect(placesOf(record(true))).toEqual([
+    ['11', 4],
+    ['12', 8],
+    ['12', 10],
+    ['13', 12],
+  ]);
+  expect(placesOf(record(false))).toEqual([['13', 12]]);
+  expect(prepare({}, entry).mineNotes).toHaveLength(1);
 });

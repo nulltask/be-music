@@ -93,7 +93,7 @@ test('beatoraja BATTLE AS moves 24KEY wheel objects of both sides', () => {
 });
 
 test('LR2 D-BATTLE copies notes but not mines, and plays a scratch mine as WAV00', () => {
-  const source = resolveChart(parseBMS(`#WAV00 zero.wav\n${SOURCE}\n#001D6:05`), { playVariant: '7' });
+  const source = resolveChart(parseBMS(`#WAV00 zero.wav\n${SOURCE}\n#001D6:0005`), { playVariant: '7' });
   const prepared = preparePlaybackChart(source, { battleMode: 'D-BATTLE', judgeRuleset: 'lr2' });
   expect(prepared).toMatchObject({ battleMode: 'D-BATTLE', dBattleScratch: false });
   expect(prepared.resolvedChart.playVariant).toBe('14');

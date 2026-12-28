@@ -3,6 +3,7 @@ export type { NonstopChartOptionDiagnostic } from './chart-options.ts';
 import type { ChartTextStage } from '../../core/chart-text.ts';
 import {
   isHeldLongNote,
+  isLandmineChannel,
   buildChartTextTimeline,
   CHART_OPTION_PROGRAM_VERSION,
   type ChartOptionProgram,
@@ -13,6 +14,8 @@ import {
   resolveChartMIDIFile,
   type ChartMIDIFile,
   resolveBmsWAVResources,
+  resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type ResolvedChart,
   type ResolvedNote,
   type BGAOpacityTimelines,
@@ -1041,22 +1044,20 @@ function addStageObjects(
     for (const note of chart.shadowedNotes) add(note.seconds, '01', wav(note.sampleKey, note.event), note.event);
   for (const note of chart.invisibleNotes)
     add(note.seconds, normalizeChannel(note.event.channel), wav(note.sampleKey, note.event), note.event);
-  for (const mine of chart.mines) {
+  // Every mine the stage has, those its notes take the place of too: the stitched chart leaves them out by its own notes,
+  // of which a seam makes fewer.
+  const mineDamageBase = resolveLandmineDamageBase(chart.source);
+  for (const event of chart.sortedEvents) {
+    const channel = normalizeChannel(event.channel);
+    if (!isLandmineChannel(channel)) continue;
+    const seconds = chart.timing.eventToSeconds(event);
+    const damage = resolveLandmineDamage(event, chart.idBase, chart.sourceFormat, mineDamageBase);
     if (asBmson) {
-      if (
-        !push(
-          mine.seconds,
-          normalizeChannel(mine.event.channel),
-          wav(chart.sourceFormat === 'bmson' ? mine.sampleKey : '00'),
-          { damage: mine.damage },
-        )
-      )
-        ok = false;
+      const sampleKey = chart.sourceFormat === 'bmson' ? normalizeObjectKey(event.value, chart.idBase, true) : '00';
+      if (!push(seconds, channel, wav(sampleKey), { damage })) ok = false;
     } else {
       // The stitched chart reads a mine's value in base 36, whatever base its stage read it in.
-      const value =
-        keepBMDValues && mine.damage !== undefined ? encodeMineDamage(mine.damage) : mine.event.value.toUpperCase();
-      add(mine.seconds, normalizeChannel(mine.event.channel), value);
+      add(seconds, channel, keepBMDValues ? encodeMineDamage(damage) : event.value.toUpperCase());
     }
   }
   for (const event of chart.sortedEvents) {

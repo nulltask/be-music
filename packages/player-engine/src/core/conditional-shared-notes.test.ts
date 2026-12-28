@@ -324,7 +324,7 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     expect(counts).toEqual({ ...NONE, pgreat: 4 });
   });
 
-  test('is one of two mines written alike, and both go off', async () => {
+  test('is one mine where another block writes the same one', async () => {
     const lines = ['#LNTYPE 1', '#00151:01', '#002D2:0Z', ...block(TAKEN, ['#002D2:0Z', '#00251:01'], ['#00351:01'])];
     const script = [...tap(1000, '11', 1020), ...tap(1900, '12', 200), ...last];
     const { summary, replay } = await playConditional({
@@ -339,7 +339,35 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     });
     expect(summary).toMatchObject({ gauge: written.summary.gauge });
     const mines = replay.chart.notes.filter(({ type }) => type === 'mine');
-    expect(mines.filter((mine) => isReplayNotePlayed(mine, replay.chart.conditionalBlocks))).toHaveLength(2);
+    expect(mines.filter((mine) => isReplayNotePlayed(mine, replay.chart.conditionalBlocks))).toHaveLength(1);
+  });
+
+  test('takes the place of a mine outside the block only when its branch is in play', async () => {
+    // Lanes 2 and 3 are held as the mines cross: the branch taken has a long note over those of one, or a note on the other.
+    const script = [...tap(1000, '11'), ...tap(2990, '12', 1030), ...tap(2990, '13', 200), ...last];
+    for (const [when, pick, left] of [
+      [TAKEN, 0, ['13']],
+      [NOT_TAKEN, 1, ['12', '12']],
+    ] as const) {
+      const { replay } = await playAsWritten({
+        lines: [
+          '#RANK 3',
+          '#LNTYPE 1',
+          '#00111:01',
+          '#003D2:0Z0Z',
+          '#003D3:0Z',
+          ...block(when, ['#00352:0101'], ['#00313:01']),
+          '#00512:01',
+        ],
+        picks: [pick],
+        judgeRuleset,
+        script,
+      });
+      const mines = replay.chart.notes.filter(
+        (note) => note.type === 'mine' && isReplayNotePlayed(note, replay.chart.conditionalBlocks),
+      );
+      expect(mines.map((mine) => mine.channel)).toEqual(left);
+    }
   });
 
   test('is one note where a nested block has a note', async () => {

@@ -49,6 +49,7 @@ import {
   hasNativeLongNotes,
   resolveChartPlayProgram,
   resolveReplayArrangedNotes,
+  type ReplayNote,
 } from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
@@ -365,21 +366,31 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // The engine's own preparation builds the playable / landmine / invisible note arrays, so the view holds the exact
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
-  const prepared = preparePlaybackChart(
-    resolveChart(resolved, {
-      chartPath: ctx.chart?.chartPath,
-      recordedLaneMode: arrangement?.chart.laneMode,
-      randomDraws,
-      playVariant: sourceVariant,
-      inferBmsLNTypeWhenMissing: false,
-    }),
-    {
-      ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
-      ...(conditionalChart !== undefined ? { conditionalChart } : {}),
-    },
-    0,
-    Math.random,
-  );
+  const preparation = {
+    ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
+    ...(conditionalChart !== undefined ? { conditionalChart } : {}),
+  };
+  const prepare = (keepCoveredMines: boolean): PreparedPlaybackChartData =>
+    preparePlaybackChart(
+      resolveChart(resolved, {
+        chartPath: ctx.chart?.chartPath,
+        recordedLaneMode: arrangement?.chart.laneMode,
+        randomDraws,
+        playVariant: sourceVariant,
+        inferBmsLNTypeWhenMissing: false,
+        keepCoveredMines,
+      }),
+      preparation,
+      0,
+      Math.random,
+    );
+  let prepared = prepare(false);
+  // A replay from before the mines on a note or inside a long note were left out plays, and is judged, with them.
+  if (
+    arrangement !== undefined &&
+    countRecordedMines(arrangement.chart.notes) > countChartMines(prepared.landmineNotes)
+  )
+    prepared = prepare(true);
   if (arrangement !== undefined) validateRecordedLR2Mania(arrangement, prepared);
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
@@ -718,6 +729,15 @@ function resolvePlaybackPreparation(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+function countRecordedMines(notes: readonly ReplayNote[]): number {
+  return notes.reduce((count, note) => (note.type === 'mine' ? count + 1 : count), 0);
+}
+
+/** The mines of a prepared chart as a replay records them: without the KaleidBeat potions and dummies beside them. */
+function countChartMines(mines: PreparedPlaybackChartData['landmineNotes']): number {
+  return mines.reduce((count, mine) => (mine.potion === true || mine.dummy === true ? count : count + 1), 0);
 }
 
 /** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */

@@ -25,6 +25,7 @@ import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
 import { collectAuthoredChannels, resolvePlayVariantOfChannels } from './play-variant.ts';
 import {
+  dropCoveredMines,
   isCountedNote,
   resolveInvisibleNotes,
   resolveJudgedNoteEntries,
@@ -68,6 +69,11 @@ export interface ResolveChartOptions {
    * otherwise such a chart reads `5x` / `6x` the strict way. Defaults to `false`, the engine's default.
    */
   inferBmsLNTypeWhenMissing?: boolean;
+  /**
+   * Keep the mines on a note or inside a long note, and every mine of one place (`dropCoveredMines`): for a replay
+   * recorded before they were left out. Defaults to `false`.
+   */
+  keepCoveredMines?: boolean;
 }
 
 /** The judge-rank inputs a ruleset turns into judge windows. Raw chart values: each ruleset applies its own defaults. */
@@ -149,6 +155,7 @@ export interface ResolvedChart {
   readonly notes: ReadonlyArray<ResolvedNote>;
   /** Duplicate notes that lost their lane and position to a judged note but carry another keysound. */
   readonly shadowedNotes: ReadonlyArray<ResolvedNote>;
+  /** Mines, one per lane and position; one on a note or inside a long note is left out, as LR2 and beatoraja do. */
   readonly mines: ReadonlyArray<ResolvedNote>;
   /** KaleidBeat potion notes (`Fx` / `Gx`): held through, they refill the gauge. Never scored. */
   readonly potions: ReadonlyArray<ResolvedNote>;
@@ -362,6 +369,7 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly playVariantInput: ChartPlayVariant | undefined;
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
+  private readonly keepCoveredMines: boolean;
   private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
@@ -389,6 +397,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
+    this.keepCoveredMines = options.keepCoveredMines === true;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -454,7 +463,10 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get mines(): ReadonlyArray<ResolvedNote> {
-    this.minesCache ??= resolveMineNotes(this.noteContext());
+    if (this.minesCache === undefined) {
+      const mines = resolveMineNotes(this.noteContext());
+      this.minesCache = mines.length === 0 || this.keepCoveredMines ? mines : dropCoveredMines(mines, this.notes);
+    }
     return this.minesCache;
   }
 

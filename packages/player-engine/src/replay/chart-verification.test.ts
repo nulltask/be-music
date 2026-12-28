@@ -428,6 +428,48 @@ describe('verifyReplayChart', () => {
     });
   });
 
+  test('a mine a note takes the place of may be in the replay or not', async () => {
+    // One mine on a tap, three inside a long note and at its end, two at one place, and one that stands alone.
+    const source = bms([
+      '#LNTYPE 1',
+      '#00111:01',
+      '#001D1:0A',
+      '#00252:01000100',
+      '#002D2:0A0A0A00',
+      '#003D3:0A',
+      '#003D3:0B',
+      '#00511:01',
+      '#005D2:0A',
+    ]);
+    const play = async (keepCoveredMines: boolean, mineModifier?: 'REMOVE') => {
+      const options = mineModifier === undefined ? {} : { mineModifier };
+      const preparedChart = preparePlaybackChart(resolveChart(source, { keepCoveredMines }), options, 0, () => 0);
+      return await record(source, undefined, { ...options, preparedChart });
+    };
+    const now = await play(false);
+    const before = await play(true);
+    const minesOf = (replay: BeMusicReplay) => replay.chart.notes.filter((note) => note.type === 'mine');
+    expect([minesOf(now.replay).length, minesOf(before.replay).length]).toEqual([2, 7]);
+    for (const { replay, playDocument } of [now, before]) {
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      // The mine that stands alone has to be there.
+      const without = structuredClone(replay);
+      without.chart.notes.splice(without.chart.notes.indexOf(minesOf(without).at(-1)!), 1);
+      expect(verifyReplayChart(without, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    }
+    // Mine REMOVE counts the mines the play had.
+    for (const [keepCoveredMines, count] of [
+      [false, 2],
+      [true, 7],
+    ] as const) {
+      const { replay, playDocument } = await play(keepCoveredMines, 'REMOVE');
+      expect(replay.play.mineModifierChangeCount).toBe(count);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      replay.play.mineModifierChangeCount = 1;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'mines' });
+    }
+  });
+
   test.each([
     ['AUTO SCRATCH', { autoScratch: true }, 'lr2'],
     ['a judge window override', { judgeWindowMs: 40 }, 'lr2'],
