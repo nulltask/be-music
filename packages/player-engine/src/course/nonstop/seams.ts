@@ -30,20 +30,33 @@ export function laneOf(object: StitchedObject): string | undefined {
   return undefined;
 }
 
+/** Whether an object is on a judged lane ({@link laneOf}). */
+function isOnLane({ channel }: StitchedObject): boolean {
+  const bank = channel[0];
+  return bank === '1' || bank === '2' || bank === '5' || bank === '6';
+}
+
 /**
  * LR2's seam rule (OpenLR2 L26988-L27010): a later stage's note before the previous stage's last note (by more than
  * 0.1 s), or within 0.1 s of it on a lane the earlier stages also used within that time, becomes background sound. A
  * long note so converted keeps only its head's sound.
  */
 export function convertSeamNotes(objects: StitchedObject[], stageCount: number, seamHeads: SeamHeads): void {
-  for (let stage = 1; stage < stageCount; stage += 1) {
-    const previous = noteHeads(objects, stage - 1, seamHeads);
-    if (previous.size === 0) continue;
+  /** The heads of the stage before `stage` that stayed notes, and of all the stages before it. */
+  let previous: StitchedObject[] = [];
+  const earlierHeads: StitchedObject[] = [];
+  for (let stage = 0; stage < stageCount; stage += 1) {
+    const heads = noteHeads(objects, stage, seamHeads);
     // LR2 measures from the previous stage's last note head (ops 10-29), not a long-note tail.
-    const previousLast = headSpan(previous.keys())!.last;
-    const earlier = earlierNotes(objects, stage, seamHeads).filter(
-      (object) => object.seconds >= previousLast - OVERLAP_SECONDS,
-    );
+    const previousLast = headSpan(previous)?.last;
+    if (previousLast === undefined) {
+      previous = [...heads.keys()];
+      for (const head of previous) earlierHeads.push(head);
+      continue;
+    }
+    const earlierNotes =
+      seamHeads === 'any' ? objects.filter((object) => object.stage < stage && isOnLane(object)) : earlierHeads;
+    const earlier = earlierNotes.filter((object) => object.seconds >= previousLast - OVERLAP_SECONDS);
     const converts = (object: StitchedObject): boolean => {
       if (object.seconds > previousLast + OVERLAP_SECONDS) return false;
       if (Math.abs(object.seconds - previousLast) >= OVERLAP_SECONDS) return object.seconds < previousLast;
@@ -52,12 +65,17 @@ export function convertSeamNotes(objects: StitchedObject[], stageCount: number, 
     };
     const dropped = new Set<StitchedObject>();
     const droppedEnds = new Set<string>();
-    for (const [head, tail] of noteHeads(objects, stage, seamHeads)) {
-      if (!converts(head)) continue;
+    previous = [];
+    for (const [head, tail] of heads) {
+      if (!converts(head)) {
+        previous.push(head);
+        continue;
+      }
       if (tail !== undefined) dropped.add(tail);
       if (seamHeads === 'heads' && head.endSeconds !== undefined) droppedEnds.add(endKeyOf(head, head.endSeconds));
       head.channel = '01';
     }
+    for (const head of previous) earlierHeads.push(head);
     dropObjects(objects, dropped, droppedEnds);
   }
 }
@@ -70,12 +88,16 @@ export function convertSeamNotes(objects: StitchedObject[], stageCount: number, 
  */
 export function dropNotesInsideLongNotes(objects: StitchedObject[], stageCount: number): void {
   const notes: { head: StitchedObject; tail: StitchedObject | undefined; end: number }[] = [];
+  let hasLongNote = false;
   for (let stage = 0; stage < stageCount; stage += 1) {
     // The release sound of a bmson long note goes with that long note.
     for (const [head, tail] of noteHeads(objects, stage, 'heads')) {
-      notes.push({ head, tail, end: tail?.seconds ?? head.endSeconds ?? head.seconds });
+      const end = tail?.seconds ?? head.endSeconds ?? head.seconds;
+      notes.push({ head, tail, end });
+      if (end > head.seconds) hasLongNote = true;
     }
   }
+  if (!hasLongNote) return;
   notes.sort((left, right) => left.head.seconds - right.head.seconds);
   const held = new Map<string, { end: number; stage: number }>();
   const dropped = new Set<StitchedObject>();
@@ -116,16 +138,6 @@ function dropObjects(
   objects.length = kept;
 }
 
-/** The notes of the stages before `stage`: their heads, or every object on a lane by the earlier rule. */
-function earlierNotes(objects: readonly StitchedObject[], stage: number, seamHeads: SeamHeads): StitchedObject[] {
-  if (seamHeads === 'any') return objects.filter((object) => object.stage < stage && laneOf(object) !== undefined);
-  const heads: StitchedObject[] = [];
-  for (let earlier = 0; earlier < stage; earlier += 1) {
-    for (const head of noteHeads(objects, earlier, seamHeads).keys()) heads.push(head);
-  }
-  return heads;
-}
-
 /** Stitched seconds of a stage's first and last judged note heads (after the seam rule), when it has any. */
 export function stageNoteHeads(
   objects: readonly StitchedObject[],
@@ -157,8 +169,7 @@ function noteHeads(
   const open = new Map<string, StitchedObject>();
   const own = objects
     .filter(
-      (object) =>
-        object.stage === stage && laneOf(object) !== undefined && (seamHeads === 'any' || object.bmson?.up !== true),
+      (object) => object.stage === stage && isOnLane(object) && (seamHeads === 'any' || object.bmson?.up !== true),
     )
     .sort((left, right) => left.seconds - right.seconds);
   for (const object of own) {

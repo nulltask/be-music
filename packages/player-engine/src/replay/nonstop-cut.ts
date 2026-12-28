@@ -1,6 +1,6 @@
 import { shiftChartOptionProgram } from './chart-options.ts';
 import type { ReplayConditionalBlock } from './conditional-blocks.ts';
-import { applyFieldRules, type FieldRules } from './field-rules.ts';
+import { applyFieldRules, applyFieldRulesToAll, type FieldRules } from './field-rules.ts';
 import type {
   BeMusicReplay,
   ReplayChart,
@@ -81,15 +81,16 @@ function cutControlInputs(
   return own.length > 0 ? allToStageClock(own, cut).map((input, seq) => ({ ...input, seq })) : undefined;
 }
 
-const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut & { id: number }> = {
-  id: (_id, { id }) => id,
+const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut> = {
+  // Numbered again within the stage.
+  id: 'given',
   channel: 'keep',
   sourceChannel: 'keep',
   generatedLongNote: 'keep',
   type: 'keep',
-  timeUs: toStageClock,
-  endTimeUs: toStageClock,
-  playedEndTimeUs: toStageClock,
+  timeUs: 'shift',
+  endTimeUs: 'shift',
+  playedEndTimeUs: 'shift',
   lnMode: 'keep',
   sourceLNMode: 'keep',
   damage: 'keep',
@@ -99,12 +100,13 @@ const NOTE_RULES: FieldRules<ReplayNote, NonstopStageCut & { id: number }> = {
   zone: 'keep',
   zoneInner: 'keep',
   conditional: 'keep',
-  movedAtUs: toStageClock,
+  movedAtUs: 'shift',
 };
 
-const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut & { seq: number }> = {
-  seq: (_seq, { seq }) => seq,
-  timeUs: toStageClock,
+const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
+  // Numbered again within the stage.
+  seq: 'given',
+  timeUs: 'shift',
   action: 'keep',
   channels: 'keep',
   source: 'keep',
@@ -118,15 +120,12 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut & { seq: number 
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
-  const context = { ...cut, seq: 0 };
-  return cut.inputs.map((input, seq) => {
-    context.seq = seq;
-    return applyFieldRules(input, INPUT_RULES, context);
-  });
+  const copies = cut.inputs.map((input, seq) => ({ ...input, seq }));
+  return applyFieldRulesToAll(copies, INPUT_RULES, cut.stage.offsetUs, cut);
 }
 
 const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCut> = {
-  timeUs: toStageClock,
+  timeUs: 'shift',
   defaultBranch: 'keep',
   branch: 'keep',
   secondPlayer: (player, cut) =>
@@ -142,12 +141,8 @@ const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
 };
 
 function cutNotes(notes: readonly ReplayNote[], cut: NonstopStageCut): ReplayNote[] {
-  // One context for all of them: the rules only read it.
-  const context = { ...cut, id: 0 };
-  return notes.map((note, id) => {
-    context.id = id;
-    return applyFieldRules(note, NOTE_RULES, context);
-  });
+  const copies = notes.map((note, id) => ({ ...note, id }));
+  return applyFieldRulesToAll(copies, NOTE_RULES, cut.stage.offsetUs, cut);
 }
 
 const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
@@ -173,12 +168,13 @@ const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
   lnMode: 'keep',
   chartOptions: (program, { stage }) => program && shiftChartOptionProgram(program, stage),
   chartPlayOptions: 'keep',
-  judgeRank: (rank, cut) => applyFieldRules(rank, JUDGE_RANK_RULES, cut),
+  judgeRank: (rank, cut) => applyFieldRules({ ...rank }, JUDGE_RANK_RULES, cut.stage.offsetUs, cut),
   // Every stage gets the reversal, one that ended before it too: a press after it is judged on the mirrored clock, which
   // can take it back over the start of the stage that reversed.
-  reversalTimeUs: toStageClock,
-  reversalActivationUs: toStageClock,
-  conditionalBlocks: (blocks, cut) => blocks?.map((block) => applyFieldRules(block, CONDITIONAL_BLOCK_RULES, cut)),
+  reversalTimeUs: 'shift',
+  reversalActivationUs: 'shift',
+  conditionalBlocks: (blocks, cut) =>
+    blocks?.map((block) => applyFieldRules({ ...block }, CONDITIONAL_BLOCK_RULES, cut.stage.offsetUs, cut)),
   conditionalLamp: 'keep',
   noteCount: (_count, { notes }) => notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
   notes: (_notes, cut) => cutNotes(cut.notes, cut),
@@ -285,9 +281,9 @@ const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
   createdAt: 'keep',
   recorder: 'keep',
   clock: 'keep',
-  chart: (chart, cut) => applyFieldRules(chart, CHART_RULES, cut),
+  chart: (chart, cut) => applyFieldRules({ ...chart }, CHART_RULES, cut.stage.offsetUs, cut),
   inputs: (_inputs, cut) => cutInputs(cut),
-  play: (play, cut) => applyFieldRules(play, PLAY_RULES, { ...cut, play }),
+  play: (play, cut) => applyFieldRules({ ...play }, PLAY_RULES, cut.stage.offsetUs, { ...cut, play }),
   // The results of the whole play.
   results: 'drop',
 };
@@ -297,5 +293,5 @@ const REPLAY_RULES: FieldRules<BeMusicReplay, NonstopStageCut> = {
  * each field of the play, and what of the stage's chart it holds instead.
  */
 export function cutNonstopStage(replay: BeMusicReplay, cut: NonstopStageCut): BeMusicReplay {
-  return applyFieldRules(replay, REPLAY_RULES, cut);
+  return applyFieldRules({ ...replay }, REPLAY_RULES, cut.stage.offsetUs, cut);
 }

@@ -120,44 +120,36 @@ export function expandBeatorajaWildcard(
     const single = resolveBeatorajaPath(files, entryPath, relative);
     return single === undefined ? [] : [single];
   }
-  const index = getBeatorajaPathIndex(files);
-  return [
-    ...matchWildcard(index.byDir, entryPath, relative),
-    ...matchWildcard(index.foldersByDir, entryPath, relative),
-  ].sort();
+  return matchWildcard(files, entryPath, relative, { folders: true });
 }
 
-/** The entries of one half of the index that a wildcard matches, in the index's order. */
+/** The files a wildcard matches, and the folders too when asked for, sorted. */
 function matchWildcard(
-  byDir: ReadonlyMap<string, readonly BeatorajaDirIndexEntry[]>,
+  files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
   entryPath: string,
   path: string,
+  { folders }: { readonly folders: boolean },
 ): string[] {
-  const relative = withoutWildcardTag(path);
-  const baseDir = dirname(normalizePath(entryPath));
-  const fullGlob = baseDir.length > 0 ? `${baseDir}/${relative}` : relative;
-  const normalizedGlob = normalizePath(fullGlob);
+  const pattern = withoutWildcardTag(path);
+  const baseDir = dirname(entryPath);
+  const normalizedGlob = normalizePath(baseDir.length > 0 ? `${baseDir}/${pattern}` : pattern);
 
   const slashIdx = normalizedGlob.lastIndexOf('/');
   const dirPart = slashIdx >= 0 ? normalizedGlob.slice(0, slashIdx) : '';
   const filePattern = slashIdx >= 0 ? normalizedGlob.slice(slashIdx + 1) : normalizedGlob;
   const dirPartLower = dirPart.toLowerCase();
-  const matcher = compileWildcard(filePattern);
+  const parts = filePattern.toLowerCase().split('*');
 
   // Bucket lookup by the precomputed directory index avoids re-scanning the whole files map and re-lowering every key
   // on each call — drops the cost from O(allFiles) per wildcard to O(filesInTargetDir).
-  const bucket = byDir.get(dirPartLower);
-  if (!bucket) {
-    return [];
-  }
+  const index = getBeatorajaPathIndex(files);
   const matches: string[] = [];
-  for (let i = 0; i < bucket.length; i += 1) {
-    const entry = bucket[i]!;
-    if (matcher(entry.basenameLower)) {
-      matches.push(entry.originalKey);
-    }
-  }
-  return matches;
+  const collect = (bucket: readonly BeatorajaDirIndexEntry[] = []): void => {
+    for (const entry of bucket) if (matchesWildcard(entry.basenameLower, parts)) matches.push(entry.originalKey);
+  };
+  collect(index.byDir.get(dirPartLower));
+  if (folders) collect(index.foldersByDir.get(dirPartLower));
+  return matches.length > 1 ? matches.sort() : matches;
 }
 
 /** `cover/*|1|.png` without its tag, as `SkinLoader.getPath` reads it: `cover/*.png`. */
@@ -166,13 +158,22 @@ function withoutWildcardTag(path: string): string {
   return start < 0 ? path : path.slice(0, start) + path.slice(path.lastIndexOf('|') + 1);
 }
 
-function compileWildcard(pattern: string): (candidate: string) => boolean {
-  const lower = pattern.toLowerCase();
-  // Translate `*` into a non-greedy match of any character. We escape every other regex metacharacter to keep the
-  // matcher precise — beatoraja's wildcards never use `?`/`[]`/etc., so `*` is the only special character we honor.
-  const escaped = lower.replace(/[\\^$.+?()[\]{}|]/g, '\\$&').replace(/\*/g, '[^/]*');
-  const re = new RegExp(`^${escaped}$`);
-  return (candidate: string) => re.test(candidate);
+/**
+ * Whether `name`, a file or folder name, matches a wildcard given as the texts between its `*`s. beatoraja's wildcards
+ * never use `?`, `[]` and the like, so `*` is the only special character we honor.
+ */
+function matchesWildcard(name: string, parts: readonly string[]): boolean {
+  const first = parts[0]!;
+  const last = parts[parts.length - 1]!;
+  if (parts.length === 1) return name === first;
+  if (name.length < first.length + last.length || !name.startsWith(first) || !name.endsWith(last)) return false;
+  let from = first.length;
+  for (let index = 1; index < parts.length - 1; index += 1) {
+    const at = name.indexOf(parts[index]!, from);
+    if (at < 0) return false;
+    from = at + parts[index]!.length;
+  }
+  return from <= name.length - last.length;
 }
 
 /**
@@ -320,7 +321,7 @@ export function resolveSourcePath(
   }
   if (sourcePath.includes('*')) {
     // A source is a file, so the folders a bare `*` also matches are passed over.
-    return matchWildcard(getBeatorajaPathIndex(files).byDir, entryPath, sourcePath).sort()[0];
+    return matchWildcard(files, entryPath, sourcePath, { folders: false })[0];
   }
   return resolveBeatorajaPath(files, entryPath, sourcePath);
 }

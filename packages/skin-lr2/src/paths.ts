@@ -1,4 +1,4 @@
-import { stripComment } from './csv.ts';
+import { decodeText, stripComment } from './csv.ts';
 
 /**
  * Which screen's `.lr2skin` to pick when a theme bundle ships multiple (play, select, result, decide, etc.).
@@ -125,7 +125,7 @@ export function peekLR2SkinInformationType(bytes: Uint8Array | undefined): numbe
   // SJIS is the canonical encoding for LR2 theme CSVs. `TextDecoder` keeps `0x5C` as the ASCII backslash regardless of
   // whether it should be rendered as a Japanese yen sign — fine for our purposes since we only read the type field
   // which is plain ASCII digits.
-  const text = new TextDecoder('shift_jis', { fatal: false }).decode(head).replace(/^﻿/u, '');
+  const text = decodeText(head);
   for (const rawLine of text.split(/\r?\n/u)) {
     const line = stripComment(rawLine).trim();
     if (!line.startsWith('#INFORMATION')) continue;

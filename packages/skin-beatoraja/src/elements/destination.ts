@@ -663,8 +663,8 @@ function normalizeKeyframes(
     //
     // Without expansion the inner wrapper is read as a plain keyframe with no rect fields →
     // `state.x/y/w/h` carry forward 0 → judge popup paints at zero size → invisible.
-    const expanded = expandKeyframeIfWrapper(obj, activeOps);
-    for (const entry of expanded) push(entry);
+    if ('if' in obj) for (const entry of expandKeyframeIfWrapper(obj, activeOps)) push(entry);
+    else push(obj);
   }
   return out;
 }
@@ -731,7 +731,6 @@ function expandKeyframeIfWrapper(
   item: Readonly<Record<string, unknown>>,
   activeOps: ReadonlySet<number>,
 ): ReadonlyArray<Readonly<Record<string, unknown>>> {
-  if (!('if' in item)) return [item];
   const valueField = item.value;
   const valuesField = item.values;
   const hasValue = isPlainObject(valueField);

@@ -23,6 +23,7 @@ import {
 } from './index.ts';
 import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
+import { collectAuthoredChannels, resolvePlayVariantOfChannels } from './play-variant.ts';
 import {
   isCountedNote,
   resolveInvisibleNotes,
@@ -32,8 +33,9 @@ import {
   type ResolvedNote,
   type ResolvedNoteContext,
   type ResolvedNoteLists,
+  variantUsesFreeZone,
 } from './resolved-notes.ts';
-import { collectSampleTriggersWithContext, type TimedSampleTrigger } from './sample-triggers.ts';
+import { collectSampleTriggersOfNotes, type TimedSampleTrigger } from './sample-triggers.ts';
 import {
   createMeasureBoundariesBeats,
   createScrollTimeline,
@@ -248,26 +250,54 @@ export function detectFootPedal(
   variant: ChartPlayVariant,
   path?: string,
 ): '17' | '26' | undefined {
+  return detectFootPedalOfChannels(chart, () => collectAuthoredChannels(chart.events), variant, path);
+}
+
+/** {@link detectFootPedal} for a caller that keeps the chart's channels. */
+function detectFootPedalOfChannels(
+  chart: { sourceFormat?: string; bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'> },
+  listChannels: () => ReadonlySet<string>,
+  variant: ChartPlayVariant,
+  path: string | undefined,
+): '17' | '26' | undefined {
   if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
-  if (!['5', '7', '10', '14'].includes(variant) || /\.pms$/i.test(path ?? '')) return undefined;
-  let key = false,
-    secondKey = false,
-    secondScratch = false,
-    secondZone = false,
-    zone = false;
-  // A chart has thousands of events on a few dozen channels, so each channel is looked at once.
-  const channels = new Set<string>();
-  for (const { channel } of chart.events) channels.add(channel);
-  for (const channel of channels) {
-    if (/^[15][1-589]$/.test(channel)) key = true;
-    if (/^[26][1-589]$/.test(channel)) secondKey = true;
-    if (channel === '26' || channel === '66') secondScratch = true;
-    if (channel === '27' || channel === '67') secondZone = true;
-    if (channel === '17' || channel === '57') zone = true;
-  }
+  if (!variantUsesFreeZone(variant) || (path !== undefined && /\.pms$/i.test(path))) return undefined;
+  const { key, zone, secondKey, secondScratch, secondZone } = readPedalLanes(listChannels());
   if (secondKey || secondZone) return undefined;
   if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
   return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
+}
+
+/** Which of the lanes that decide a foot pedal hold notes. */
+export interface PedalLanes {
+  /** A 1P key: `11`-`15`, `18`, `19` or their `5x`. */
+  key: boolean;
+  /** The 1P FREE ZONE (`17` / `57`). */
+  zone: boolean;
+  secondKey: boolean;
+  /** The 2P scratch (`26` / `66`). */
+  secondScratch: boolean;
+  secondZone: boolean;
+}
+
+/** Reads the {@link PedalLanes} of a chart from the channels its objects are on. Not part of the package API. */
+export function readPedalLanes(channels: Iterable<string>): PedalLanes {
+  const lanes: PedalLanes = { key: false, zone: false, secondKey: false, secondScratch: false, secondZone: false };
+  for (const channel of channels) {
+    if (channel.length !== 2) continue;
+    const side = channel.charCodeAt(0);
+    const lane = channel.charCodeAt(1);
+    if (lane < 0x31 || lane > 0x39) continue;
+    if (side === 0x31 || side === 0x35) {
+      if (lane === 0x37) lanes.zone = true;
+      else if (lane !== 0x36) lanes.key = true;
+    } else if (side === 0x32 || side === 0x36) {
+      if (lane === 0x37) lanes.secondZone = true;
+      else if (lane === 0x36) lanes.secondScratch = true;
+      else lanes.secondKey = true;
+    }
+  }
+  return lanes;
 }
 
 /** Whether a chart's file or folder name marks channel 17 as nanasi's foot pedal. */
@@ -332,6 +362,7 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly playVariantInput: ChartPlayVariant | undefined;
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
+  private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
   private judgedCache: ResolvedNoteLists | undefined;
@@ -377,15 +408,15 @@ class LazyResolvedChart implements ResolvedChart {
   get playVariant(): ChartPlayVariant {
     this.playVariantCache ??=
       this.playVariantInput ??
-      resolveChartPlayVariant({
-        chartPath: this.chartPath,
-        events: this.source.events,
-        bms: this.source.bms,
-        bmson: this.source.bmson,
-        lrx: this.source.lrx,
-      });
+      resolvePlayVariantOfChannels(
+        { chartPath: this.chartPath, bms: this.source.bms, bmson: this.source.bmson, lrx: this.source.lrx },
+        this.listAuthoredChannels,
+      );
     return this.playVariantCache;
   }
+
+  private readonly listAuthoredChannels = (): ReadonlySet<string> =>
+    (this.authoredChannelsCache ??= collectAuthoredChannels(this.source.events));
 
   get footPedalChannel() {
     if (this.footPedalCache === undefined) {
@@ -394,9 +425,10 @@ class LazyResolvedChart implements ResolvedChart {
         channel:
           recorded !== undefined && recorded !== 'FOOTPEDAL'
             ? undefined
-            : detectFootPedal(
+            : detectFootPedalOfChannels(
                 // A recorded pedal is one whatever the chart says of its channel 26.
-                recorded === 'FOOTPEDAL' ? { sourceFormat: 'bms', events: this.source.events } : this.source,
+                recorded === 'FOOTPEDAL' ? { sourceFormat: 'bms' } : this.source,
+                this.listAuthoredChannels,
                 this.playVariant,
                 recorded === 'FOOTPEDAL' ? 'FP' : this.chartPath,
               ),
@@ -442,11 +474,12 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get sampleTriggers(): ReadonlyArray<TimedSampleTrigger> {
-    this.triggersCache ??= collectSampleTriggersWithContext(
+    this.triggersCache ??= collectSampleTriggersOfNotes(
       this.source,
       this.timing,
       { sortedEvents: this.sortedEvents as BeMusicEvent[], beatResolver: this.beatResolver },
       { inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing },
+      () => this.judged(),
     );
     return this.triggersCache;
   }

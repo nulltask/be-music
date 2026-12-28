@@ -2,10 +2,23 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vite-plus/test';
-import { parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSON } from './json.ts';
+import { copyJSON, parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSON } from './json.ts';
 
 const fixtureDir = resolve(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 const readFixture = (name: string): string => readFileSync(resolve(fixtureDir, name), 'utf-8');
+
+describe('copyJSON', () => {
+  it('copies every level and shares none, a field named __proto__ too', () => {
+    const value = JSON.parse('{"a":[1,{"b":null}],"c":{"d":"e"},"__proto__":{"f":[true]}}') as Record<string, unknown>;
+    const copy = copyJSON(value);
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(value));
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+    expect(copy).not.toBe(value);
+    expect(copy.a).not.toBe(value.a);
+    expect((copy.a as unknown[])[1]).not.toBe((value.a as unknown[])[1]);
+    expect(copy.c).not.toBe(value.c);
+  });
+});
 
 describe('relaxBeatorajaJSON — trailing commas', () => {
   it('drops trailing commas before ] and }', () => {

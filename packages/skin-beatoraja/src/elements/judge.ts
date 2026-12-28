@@ -182,22 +182,22 @@ export function expandBeatorajaJudgeDestinations(
       const child = judge.images[i];
       if (child === undefined) continue;
       const gate = ops[i] ?? ops[0]!;
-      let withGate = addOpGate(child, gate);
+      const gates = [gate];
       // When a fullgauge substitute is present, gate the PG slot (i=0) on NOT-fullgauge and
       // the substitute slot (i=6) on fullgauge. All other slots (1..5, plus 7+ aliases)
       // keep their per-tier op only.
       if (hasFullgaugeSubstitute && i === 0) {
-        withGate = addOpGate(withGate, -gaugeMaxOp);
+        gates.push(-gaugeMaxOp);
       } else if (hasFullgaugeSubstitute && i === 6) {
-        withGate = addOpGate(withGate, gaugeMaxOp);
+        gates.push(gaugeMaxOp);
       }
+      gates.push(-SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN);
+      // `SkinJudge` draws its word and number itself, past the clip `Skin.drawObject` puts around an object.
+      const word = { ...child, op: appendOps(child, gates), ignoresClip: true };
       // Append the judge-word-shift offset so each judgef-* destination that has a combo beside it picks up
       // the dynamic `-combo_width/2` x adjustment from the adapter. BAD, POOR and MISS have none and stay put.
-      if (judgeWordShiftOffsetId !== undefined && (i < 3 || i === 6)) {
-        withGate = appendOffset(withGate, judgeWordShiftOffsetId);
-      }
-      // `SkinJudge` draws its word and number itself, past the clip `Skin.drawObject` puts around an object.
-      words.push({ ...addOpGate(withGate, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN), ignoresClip: true });
+      const shifts = judgeWordShiftOffsetId !== undefined && (i < 3 || i === 6);
+      words.push(shifts ? appendOffset(word, judgeWordShiftOffsetId) : word);
     }
     // judge.numbers[] (the ms / count readouts paired with each judge tier) are only emitted
     // for the top three tiers (PG / GR / GD) per beatoraja's `SkinJudge.java:96`:
@@ -241,19 +241,23 @@ export function expandBeatorajaJudgeDestinations(
         }
         numberId = clonedId;
       }
-      // Stamp the (possibly-cloned) value id on the destination so the renderer's value lookup
-      // picks up THIS plate's ref / align rather than the shared original's.
-      let gated = addOpGate(numberId === number.id ? number : { ...number, id: numberId }, slot.gate);
-      if (slot.gaugeGate !== undefined) gated = addOpGate(gated, slot.gaugeGate);
-      // `setRelative(true)`: the number takes its place from the word, which already carries the shared offsets.
-      out.push({
-        ...addOpGate(gated, -SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN),
-        ...(parent !== undefined ? { parent } : {}),
+      const gates = [slot.gate];
+      if (slot.gaugeGate !== undefined) gates.push(slot.gaugeGate);
+      gates.push(-SYNTHETIC_OP_JUDGE_DISPLAY_HIDDEN);
+      const gated: Record<string, unknown> = {
+        ...number,
+        op: appendOps(number, gates),
         relative: true,
         ignoresClip: true,
-      });
+      };
+      // The (possibly cloned) value id, so the renderer's value lookup picks up THIS plate's ref / align rather than the
+      // shared original's.
+      if (numberId !== number.id) gated.id = numberId;
+      // `setRelative(true)`: the number takes its place from the word, which already carries the shared offsets.
+      if (parent !== undefined) gated.parent = parent;
+      out.push(gated);
     }
-    out.push(...words);
+    for (const word of words) out.push(word);
   }
   return out;
 }
@@ -293,7 +297,7 @@ export function placeBeatorajaJudgeDestinations(
     }
     const op = Array.isArray(record.dst) && record.dst.length > 0 && Array.isArray(record.op) ? record.op : [];
     for (const expanded of expandBeatorajaJudgeDestinations([judge], valuesById)) {
-      out.push(op.reduce<Readonly<Record<string, unknown>>>((acc, code) => addOpGate(acc, code), expanded));
+      out.push(op.length > 0 ? { ...expanded, op: appendOps(expanded, op) } : expanded);
     }
   }
   return out;
@@ -330,13 +334,11 @@ function appendOffset(child: Readonly<Record<string, unknown>>, offsetId: number
 }
 
 /**
- * Produce a copy of the destination record with `op` extended to AND-include `gateOp`. If the
- * source already has an `op` array, the new code is appended; otherwise a fresh single-element
- * array is set. Other fields pass through unchanged — this is a lightweight clone that doesn't
- * deep-copy the `dst[]` keyframes (those are read-only at this point).
+ * The `op` array of a copy of the destination record that `gates` have to hold for too: its own codes, if it has any,
+ * and then the gates.
  */
-function addOpGate(child: Readonly<Record<string, unknown>>, gateOp: unknown): Readonly<Record<string, unknown>> {
-  return { ...child, op: [...(Array.isArray(child.op) ? (child.op as readonly unknown[]) : []), gateOp] };
+function appendOps(child: Readonly<Record<string, unknown>>, gates: readonly unknown[]): readonly unknown[] {
+  return Array.isArray(child.op) ? [...(child.op as readonly unknown[]), ...gates] : gates;
 }
 
 function arrayField(value: unknown): ReadonlyArray<Readonly<Record<string, unknown>>> {

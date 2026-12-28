@@ -199,6 +199,22 @@ export const STITCHED_BMSON_INFO_FIELDS: StitchedFields<BmsonInfoExtensions> = {
   lnType: 'left out',
 };
 
+/** The fields a table takes from the first stage, listed once: a table has some dozen others. */
+const CARRIED_FIELDS = new WeakMap<object, readonly (readonly [key: string, image: boolean])[]>();
+
+function carriedFieldsOf(
+  rules: Readonly<Record<string, unknown>>,
+): readonly (readonly [key: string, image: boolean])[] {
+  let fields = CARRIED_FIELDS.get(rules);
+  if (fields === undefined) {
+    fields = Object.keys(rules)
+      .filter((key) => rules[key] === 'first' || rules[key] === 'first image')
+      .map((key) => [key, rules[key] === 'first image'] as const);
+    CARRIED_FIELDS.set(rules, fields);
+  }
+  return fields;
+}
+
 /**
  * Copies the fields `rules` takes from the first stage onto the stitched chart; `imagePath` gives the path an image is
  * loaded from. A blank image path names none.
@@ -209,12 +225,14 @@ export function carryFirstStageFields<Source extends object>(
   rules: StitchedFields<Source>,
   imagePath: (path: string) => string,
 ): void {
-  for (const key of Object.keys(rules) as (keyof Source)[]) {
-    const value = first[key];
-    if (rules[key] === 'first') {
-      if (value !== undefined) target[key] = value;
-    } else if (rules[key] === 'first image' && typeof value === 'string' && value.trim() !== '') {
-      target[key] = imagePath(value.trim()) as Source[keyof Source] & string;
+  const from = first as Record<string, unknown>;
+  const to = target as Record<string, unknown>;
+  for (const [key, image] of carriedFieldsOf(rules)) {
+    const value = from[key];
+    if (!image) {
+      if (value !== undefined) to[key] = value;
+    } else if (typeof value === 'string' && value.trim() !== '') {
+      to[key] = imagePath(value.trim());
     }
   }
 }

@@ -2,9 +2,14 @@ import { detectFootPedal, type ChartPlayVariant, resolveChartPlayVariant } from 
 import { isSPToDPBattleMode, resolveEffectiveBattleMode, type BattleMode } from '@be-music/player-engine/lanes';
 import { normalizePath } from '@be-music/shared-utils/core';
 import { openDxaArchivesAsFlatFiles } from './dxa.ts';
-import { readLR2FileBytes, readFilesIntoBytesMap, type LR2SkinFileEntry } from './file-lookup.ts';
+import {
+  readLR2FileBytes,
+  readLR2SkinInformationType,
+  readFilesIntoBytesMap,
+  type LR2SkinFileEntry,
+} from './file-lookup.ts';
 import type { LR2SkinInputFile } from './file-lookup.ts';
-import { informationTypeToPlayVariant, peekLR2SkinInformationType } from './paths.ts';
+import { informationTypeToPlayVariant } from './paths.ts';
 import { loadLR2SkinFromSourceFiles, type LoadLR2SkinOptions, type LR2PlayVariant, type LR2Skin } from './skin.ts';
 import { readLR2SoundSet, resolveLR2SoundSetPath, type LR2SoundSet, type LR2SoundSetKey } from './sound-set.ts';
 
@@ -233,7 +238,7 @@ export async function loadLR2ThemeSkinsFromFiles(
   const declaredVariants = new Set<LR2PlayVariant>();
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.lr2skin')) continue;
-    const declared = informationTypeToPlayVariant(peekLR2SkinInformationType(readLR2FileBytes(entry)) ?? -1);
+    const declared = informationTypeToPlayVariant(readLR2SkinInformationType(entry) ?? -1);
     if (declared === '7-battle') declaredVariants.add('7-battle').add('5-battle');
     if (declared === 'fp') declaredVariants.add('fp');
     if (declared === '5-battle') declaredVariants.add('5-battle');

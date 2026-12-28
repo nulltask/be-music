@@ -25,26 +25,21 @@ export function areFieldsEqual<Source extends object>(
   right: Source,
   comparisons: FieldComparisons<Source> = {},
 ): boolean {
-  // By index and without a closure: a chart has some thousand objects, each compared field by field.
-  const leftKeys = Object.keys(left) as Array<keyof Source>;
-  for (let index = 0; index < leftKeys.length; index += 1)
-    if (!isFieldEqual(leftKeys[index]!, left, right, comparisons)) return false;
-  const rightKeys = Object.keys(right) as Array<keyof Source>;
-  for (let index = 0; index < rightKeys.length; index += 1) {
-    const key = rightKeys[index]!;
-    if (!(key in left) && !isFieldEqual(key, left, right, comparisons)) return false;
+  // `for…in` and no closure: a chart has some thousand objects, each compared field by field.
+  let shared = 0;
+  for (const key in left) {
+    const value = left[key];
+    const other = right[key];
+    if (other !== undefined || key in right) shared += 1;
+    // A value is itself, however it is compared.
+    if (value !== other && !(comparisons[key] ?? areValuesEqual)(value, other)) return false;
+  }
+  // The two nearly always have the same fields, and then none is left to compare.
+  if (Object.keys(right).length === shared) return true;
+  for (const key in right) {
+    if (!(key in left) && !(comparisons[key] ?? areValuesEqual)(left[key], right[key])) return false;
   }
   return true;
-}
-
-function isFieldEqual<Source extends object>(
-  key: keyof Source,
-  left: Source,
-  right: Source,
-  comparisons: FieldComparisons<Source>,
-): boolean {
-  // A value is itself, however it is compared.
-  return left[key] === right[key] || (comparisons[key] ?? areValuesEqual)(left[key], right[key]);
 }
 
 /** Whether two field values are the same. A list or a map without entries is the same as none. */
@@ -55,7 +50,9 @@ export function areValuesEqual(left: unknown, right: unknown): boolean {
 export function isEmptyValue(value: unknown): boolean {
   if (value === undefined) return true;
   if (value === null || typeof value !== 'object') return false;
-  return Array.isArray(value) ? value.length === 0 : Object.values(value).every((item) => item === undefined);
+  if (Array.isArray(value)) return value.length === 0;
+  for (const key in value) if ((value as Record<string, unknown>)[key] !== undefined) return false;
+  return true;
 }
 
 export function areEventBmsonExtensionsEqual(left: BeMusicEvent['bmson'], right: BeMusicEvent['bmson']): boolean {
@@ -92,19 +89,23 @@ const CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
   bmson: areBmsonExtensionsEqual,
 };
 
+const BMS_CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
+  ...CHART_COMPARISONS,
+  preservation: ({ bms: a }, { bms: b }) =>
+    areFieldsEqual(a, b, { sourceLines: areControlFlowEntriesEqual, objectLines: areBMSObjectLinesEqual }),
+};
+
+const BMSON_CHART_COMPARISONS: FieldComparisons<BeMusicJSON> = {
+  ...CHART_COMPARISONS,
+  preservation: ({ bmson: a }, { bmson: b }) => areFieldsEqual(a, b),
+};
+
 export function areBMSChartsEquivalent(left: BeMusicJSON, right: BeMusicJSON): boolean {
-  return areFieldsEqual(left, right, {
-    ...CHART_COMPARISONS,
-    preservation: ({ bms: a }, { bms: b }) =>
-      areFieldsEqual(a, b, { sourceLines: areControlFlowEntriesEqual, objectLines: areBMSObjectLinesEqual }),
-  });
+  return areFieldsEqual(left, right, BMS_CHART_COMPARISONS);
 }
 
 export function areBmsonChartsEquivalent(left: BeMusicJSON, right: BeMusicJSON): boolean {
-  return areFieldsEqual(left, right, {
-    ...CHART_COMPARISONS,
-    preservation: ({ bmson: a }, { bmson: b }) => areFieldsEqual(a, b),
-  });
+  return areFieldsEqual(left, right, BMSON_CHART_COMPARISONS);
 }
 
 function areMeasuresEqual(left: BeMusicMeasure[], right: BeMusicMeasure[]): boolean {
@@ -135,26 +136,35 @@ function areEventsEqual(left: BeMusicEvent[], right: BeMusicEvent[]): boolean {
   );
 }
 
+const BMS_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bms']> = {
+  controlFlow: areControlFlowEntriesEqual,
+  exWAVOverridden: (a, b) => areValuesEqual([...(a ?? [])].sort(), [...(b ?? [])].sort()),
+  // Taken from the bytes of the file, which the text of a chart does not have.
+  wavNameBytePrefixes: notCompared,
+  // `optionListOf` compares these two.
+  option: notCompared,
+  options: notCompared,
+};
+
 function areBMSExtensionsEqual(left: BeMusicJSON['bms'], right: BeMusicJSON['bms']): boolean {
-  return areFieldsEqual(withOptionList(left), withOptionList(right), {
-    controlFlow: areControlFlowEntriesEqual,
-    exWAVOverridden: (a, b) => areValuesEqual([...(a ?? [])].sort(), [...(b ?? [])].sort()),
-    // Taken from the bytes of the file, which the text of a chart does not have.
-    wavNameBytePrefixes: notCompared,
-  });
+  return (
+    areValuesEqual(optionListOf(left), optionListOf(right)) && areFieldsEqual(left, right, BMS_EXTENSION_COMPARISONS)
+  );
 }
 
 /** `option` is the last of `options`, or stands for the list in Be-Music JSON written before there was one. */
-function withOptionList(bms: BeMusicJSON['bms']): BeMusicJSON['bms'] {
-  return { ...bms, option: undefined, options: bms.options ?? (bms.option ? [bms.option] : []) };
+function optionListOf({ option, options }: BeMusicJSON['bms']): readonly string[] {
+  return options ?? (option ? [option] : []);
 }
 
+const BMSON_EXTENSION_COMPARISONS: FieldComparisons<BeMusicJSON['bmson']> = {
+  barlinesSuppressed: (a, b) => (a === true) === (b === true),
+  info: (a, b) => areFieldsEqual(a, b),
+  bga: (a, b) => areFieldsEqual(a, b),
+};
+
 function areBmsonExtensionsEqual(left: BeMusicJSON['bmson'], right: BeMusicJSON['bmson']): boolean {
-  return areFieldsEqual(left, right, {
-    barlinesSuppressed: (a, b) => (a === true) === (b === true),
-    info: (a, b) => areFieldsEqual(a, b),
-    bga: (a, b) => areFieldsEqual(a, b),
-  });
+  return areFieldsEqual(left, right, BMSON_EXTENSION_COMPARISONS);
 }
 
 export function areControlFlowEntriesEqual(left: BMSSourceLineEntry[], right: BMSSourceLineEntry[]): boolean {
@@ -167,16 +177,18 @@ function areBMSObjectLinesEqual(left: BMSObjectLineEntry[], right: BMSObjectLine
   return areListsEqual(left, right, areBMSObjectLineEqual);
 }
 
-function areBMSObjectLineEqual<Line extends BMSObjectLineEntry & { bmsLineOrder?: number }>(
-  left: Line,
-  right: Line,
+const BMS_OBJECT_LINE_COMPARISONS: FieldComparisons<BMSObjectLineEntry & { bmsLineOrder?: number }> = {
+  channel: (a, b) => normalizeChannel(a) === normalizeChannel(b),
+  events: areEventsEqual,
+  // The number of the line.
+  bmsLineOrder: notCompared,
+};
+
+function areBMSObjectLineEqual(
+  left: BMSObjectLineEntry & { bmsLineOrder?: number },
+  right: BMSObjectLineEntry & { bmsLineOrder?: number },
 ): boolean {
-  return areFieldsEqual<BMSObjectLineEntry & { bmsLineOrder?: number }>(left, right, {
-    channel: (a, b) => normalizeChannel(a) === normalizeChannel(b),
-    events: areEventsEqual,
-    // The number of the line.
-    bmsLineOrder: notCompared,
-  });
+  return areFieldsEqual(left, right, BMS_OBJECT_LINE_COMPARISONS);
 }
 
 function areListsEqual<Item>(
@@ -197,20 +209,15 @@ function areJSONValuesEqual(left: unknown, right: unknown): boolean {
     return Array.isArray(left) && Array.isArray(right) && areListsEqual(left, right, areJSONValuesEqual);
   const a = left as Record<string, unknown>;
   const b = right as Record<string, unknown>;
-  const keys = Object.keys(a);
   let count = 0;
-  for (let index = 0; index < keys.length; index += 1) {
-    const key = keys[index]!;
-    if (a[key] === undefined) continue;
+  for (const key in a) {
+    const value = a[key];
+    if (value === undefined) continue;
     count += 1;
-    if (!Object.hasOwn(b, key) || !areJSONValuesEqual(a[key], b[key])) return false;
+    // Most values are texts and numbers, which no inherited property equals.
+    if (value === b[key]) continue;
+    if (typeof value !== 'object' || !Object.hasOwn(b, key) || !areJSONValuesEqual(value, b[key])) return false;
   }
-  return count === definedKeyCount(b);
-}
-
-function definedKeyCount(fields: Record<string, unknown>): number {
-  const keys = Object.keys(fields);
-  let count = 0;
-  for (let index = 0; index < keys.length; index += 1) if (fields[keys[index]!] !== undefined) count += 1;
-  return count;
+  for (const key in b) if (b[key] !== undefined) count -= 1;
+  return count === 0;
 }

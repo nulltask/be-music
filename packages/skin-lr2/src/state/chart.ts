@@ -109,43 +109,25 @@ export function resolveLR2KeyModeOps(chart: LibraryChart, battleMode?: PlayOptio
   return op === LR2_OP.KEYS_5 ? [op, LR2_OP.KEYS_10] : [op];
 }
 
-/** The ops of the images a chart names (190-195): its STAGEFILE, BANNER and BACKBMP. */
-export function resolveLR2ChartImageOps(chart: LibraryChart | undefined): number[] {
-  const metadata = chart?.chart.metadata;
-  return [
-    metadata?.stageFile ? LR2_OP.HAS_STAGEFILE : LR2_OP.NO_STAGEFILE,
-    metadata?.banner ? LR2_OP.HAS_BANNER : LR2_OP.NO_BANNER,
-    metadata?.backBMP ? LR2_OP.HAS_BACKBMP : LR2_OP.NO_BACKBMP,
-  ];
-}
-
 /**
- * The ops of what a chart holds: a chart bar that can be played (2, 5), its BGA, long notes, BPM changes and `#RANDOM`
- * (170-173, 176-179), its judge rank (180-183) and its images (190-195). The judge rank is the one a play starts with
- * (`resolveListedChart`). LR2 reads them off the selected song on every screen.
+ * Adds the ops of what a chart holds: a chart bar that can be played (2, 5), its BGA, long notes, BPM changes and
+ * `#RANDOM` (170-173, 176-179), its judge rank (180-183) and its images (190-195: STAGEFILE, BANNER and BACKBMP). The
+ * judge rank is the one a play starts with (`resolveListedChart`). LR2 reads them off the selected song on every
+ * screen, and reads 0 for each on a bar that is not a chart.
  */
-export function resolveLR2ChartOps(chart: LibraryChart): number[] {
-  const features = resolveLR2ChartFeatures(chart.chart);
-  return [
-    LR2_OP.SONG_BAR,
-    LR2_OP.PLAYABLE_BAR,
-    features.bga ? LR2_OP.HAS_BGA : LR2_OP.NO_BGA,
-    features.longNote ? LR2_OP.HAS_LN : LR2_OP.NO_LN,
-    features.bpmChange ? LR2_OP.HAS_BPM_CHANGE : LR2_OP.NO_BPM_CHANGE,
-    features.random ? LR2_OP.HAS_RANDOM : LR2_OP.NO_RANDOM,
-    resolveLR2JudgeRankOp(resolveListedChart(chart.chart).metadata.rank),
-    ...resolveLR2ChartImageOps(chart),
-  ];
+export function addLR2ChartOps(ops: Set<number>, chart: LibraryChart | undefined): void {
+  const features = chart !== undefined ? resolveLR2ChartFeatures(chart.chart) : undefined;
+  if (chart !== undefined) ops.add(LR2_OP.SONG_BAR).add(LR2_OP.PLAYABLE_BAR);
+  ops.add(features?.bga ? LR2_OP.HAS_BGA : LR2_OP.NO_BGA);
+  ops.add(features?.longNote ? LR2_OP.HAS_LN : LR2_OP.NO_LN);
+  ops.add(features?.bpmChange ? LR2_OP.HAS_BPM_CHANGE : LR2_OP.NO_BPM_CHANGE);
+  ops.add(features?.random ? LR2_OP.HAS_RANDOM : LR2_OP.NO_RANDOM);
+  if (chart !== undefined) ops.add(resolveLR2JudgeRankOp(resolveListedChart(chart.chart).metadata.rank));
+  const metadata = chart?.chart.metadata;
+  ops.add(metadata?.stageFile ? LR2_OP.HAS_STAGEFILE : LR2_OP.NO_STAGEFILE);
+  ops.add(metadata?.banner ? LR2_OP.HAS_BANNER : LR2_OP.NO_BANNER);
+  ops.add(metadata?.backBMP ? LR2_OP.HAS_BACKBMP : LR2_OP.NO_BACKBMP);
 }
-
-/** The ops of a bar that is not a chart: LR2 reads 0 for everything a chart would hold. */
-export const LR2_NO_CHART_OPS: readonly number[] = [
-  LR2_OP.NO_BGA,
-  LR2_OP.NO_LN,
-  LR2_OP.NO_BPM_CHANGE,
-  LR2_OP.NO_RANDOM,
-  ...resolveLR2ChartImageOps(undefined),
-];
 
 /** A chart's `#PLAYLEVEL` as a number, `undefined` when it has none or it is not a number. */
 export function lr2PlayLevel(chart: Pick<LibraryChart, 'playLevel'>): number | undefined {

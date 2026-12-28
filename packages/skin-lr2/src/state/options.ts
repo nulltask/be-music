@@ -96,19 +96,17 @@ function battleLabel(battle: PlayOptions['battleMode'], keyModeOp: number | unde
 }
 
 /**
- * LR2's battle ops (10-13) for the key filter and BATTLE option: op 10 a double-play filter (DOUBLE, 14KEYS, 10KEYS)
+ * Adds LR2's battle ops (10-13) for the key filter and BATTLE option: op 10 a double-play filter (DOUBLE, 14KEYS, 10KEYS)
  * or D-BATTLE / SP TO DP, op 11 and 13 BATTLE, op 12 either. LR2 reads them off the select screen's settings on every
  * screen.
  */
-export function resolveLR2BattleOps(options: Partial<Pick<PlayOptions, 'keysFilter' | 'battleMode'>>): number[] {
+function addBattleOps(ops: Set<number>, options: Partial<Pick<PlayOptions, 'keysFilter' | 'battleMode'>>): void {
   const doubleFilter = options.keysFilter === 'KEYS_10' || options.keysFilter === 'KEYS_14';
   const battle = options.battleMode === 'TWO-PLAYER' || options.battleMode === 'COUPLE';
   const doubleBattle = options.battleMode === 'D-BATTLE' || isSPToDPBattleMode(options.battleMode);
-  const ops: number[] = [];
-  if (doubleFilter || doubleBattle) ops.push(LR2_OP.DOUBLE);
-  if (battle) ops.push(LR2_OP.BATTLE, LR2_OP.GHOST_BATTLE_OR_BATTLE);
-  if (doubleFilter || battle || doubleBattle) ops.push(LR2_OP.DOUBLE_OR_BATTLE);
-  return ops;
+  if (doubleFilter || doubleBattle) ops.add(LR2_OP.DOUBLE);
+  if (battle) ops.add(LR2_OP.BATTLE).add(LR2_OP.GHOST_BATTLE_OR_BATTLE);
+  if (doubleFilter || battle || doubleBattle) ops.add(LR2_OP.DOUBLE_OR_BATTLE);
 }
 
 /**
@@ -151,12 +149,12 @@ function lr2GaugeCell(pick: GaugePick): GaugeType {
 }
 
 /**
- * The BGA op of the BGA setting: 40 for OFF, 41 for ON and for AUTOPLAY ONLY during AUTOPLAY or a replay. AUTOPLAY ONLY
+ * Adds the BGA op of the BGA setting: 40 for OFF, 41 for ON and for AUTOPLAY ONLY during AUTOPLAY or a replay. AUTOPLAY ONLY
  * in any other play lights neither (OpenLR2 `GetOptionFlag_dst` 40 / 41).
  */
-function bgaOps(bga: BGAMode, plays: boolean): number[] {
-  if (bga === 'OFF') return [LR2_OP.BGA_OFF];
-  return bga === 'ON' || plays ? [LR2_OP.BGA_ON] : [];
+function addBGAOp(ops: Set<number>, bga: BGAMode, plays: boolean): void {
+  if (bga === 'OFF') ops.add(LR2_OP.BGA_OFF);
+  else if (bga === 'ON' || plays) ops.add(LR2_OP.BGA_ON);
 }
 
 /** The play options the option ops read; a missing one reads as LR2's default. */
@@ -206,8 +204,11 @@ function isScatterOrBeyond(option: PlayOptions['random1P'] | undefined): boolean
 
 /** Whether the options add or fill in notes (LR2's mania options), which keeps no clear lamp. */
 function addsNotes(options: LR2OpOptions): boolean {
-  return [options.lr2AddMines, options.lr2AddLongNotes, options.lr2Loudness, options.lr2AddNotes].some(
-    (amount) => (amount ?? 0) > 0,
+  return (
+    (options.lr2AddMines ?? 0) > 0 ||
+    (options.lr2AddLongNotes ?? 0) > 0 ||
+    (options.lr2Loudness ?? 0) > 0 ||
+    (options.lr2AddNotes ?? 0) > 0
   );
 }
 
@@ -264,36 +265,33 @@ function clearSaveOp(options: LR2OpOptions, context: LR2OpContext): number {
 }
 
 /**
- * The ops LR2 reads off the player's options on every screen: the battle modes (10-13), the BGA (40 / 41) and its size
+ * Adds the ops LR2 reads off the player's options on every screen: the battle modes (10-13), the BGA (40 / 41) and its size
  * (30 / 31), AUTOPLAY (32 / 33), the ghost, which Be-Music does not have (34), the score graph (38 / 39), each side's
  * gauge (42-45) and auto scratch (54-57), the difficulty filter (46: LR2's config can take it away, which Be-Music's
  * cannot), EXTRA MODE (52 / 53), what the play can save (60-66), and the replay (82 / 84).
  */
-export function resolveLR2PlayOptionOps(options: LR2OpOptions, context: LR2OpContext = {}): number[] {
+export function addLR2PlayOptionOps(ops: Set<number>, options: LR2OpOptions, context: LR2OpContext = {}): void {
   const autoPlay = context.autoPlay === true;
   const replay = context.replay === true;
   const redGauge = (gauge: GaugePick | undefined): boolean =>
     context.course === true || isLR2RedGauge(gauge ?? 'GROOVE');
-  const ops = [
-    ...resolveLR2BattleOps(options),
-    ...bgaOps(options.bga ?? 'ON', autoPlay || replay),
-    autoPlay ? LR2_OP.AUTOPLAY_ON : LR2_OP.AUTOPLAY_OFF,
-    LR2_OP.GHOST_OFF,
-    options.scoreGraph === true ? LR2_OP.SCORE_GRAPH_ON : LR2_OP.SCORE_GRAPH_OFF,
-    redGauge(options.gauge1P) ? LR2_OP.GAUGE_1P_RED : LR2_OP.GAUGE_1P_NORMAL,
-    redGauge(options.gauge2P) ? LR2_OP.GAUGE_2P_RED : LR2_OP.GAUGE_2P_NORMAL,
-    LR2_OP.DIFFICULTY_FILTER_ON,
-    options.lr2ExtraMode === true ? LR2_OP.EXTRA_MODE_ON : LR2_OP.EXTRA_MODE_OFF,
-    options.autoScratch1P === true ? LR2_OP.AUTO_SCRATCH_1P_ON : LR2_OP.AUTO_SCRATCH_1P_OFF,
-    options.autoScratch2P === true ? LR2_OP.AUTO_SCRATCH_2P_ON : LR2_OP.AUTO_SCRATCH_2P_OFF,
-    savesScore(options, context) ? LR2_OP.SCORE_SAVE_ON : LR2_OP.SCORE_SAVE_OFF,
-    clearSaveOp(options, context),
-    replay ? LR2_OP.REPLAY_PLAYING : LR2_OP.REPLAY_OFF,
-  ];
+  addBattleOps(ops, options);
+  addBGAOp(ops, options.bga ?? 'ON', autoPlay || replay);
+  ops.add(autoPlay ? LR2_OP.AUTOPLAY_ON : LR2_OP.AUTOPLAY_OFF);
+  ops.add(LR2_OP.GHOST_OFF);
+  ops.add(options.scoreGraph === true ? LR2_OP.SCORE_GRAPH_ON : LR2_OP.SCORE_GRAPH_OFF);
+  ops.add(redGauge(options.gauge1P) ? LR2_OP.GAUGE_1P_RED : LR2_OP.GAUGE_1P_NORMAL);
+  ops.add(redGauge(options.gauge2P) ? LR2_OP.GAUGE_2P_RED : LR2_OP.GAUGE_2P_NORMAL);
+  ops.add(LR2_OP.DIFFICULTY_FILTER_ON);
+  ops.add(options.lr2ExtraMode === true ? LR2_OP.EXTRA_MODE_ON : LR2_OP.EXTRA_MODE_OFF);
+  ops.add(options.autoScratch1P === true ? LR2_OP.AUTO_SCRATCH_1P_ON : LR2_OP.AUTO_SCRATCH_1P_OFF);
+  ops.add(options.autoScratch2P === true ? LR2_OP.AUTO_SCRATCH_2P_ON : LR2_OP.AUTO_SCRATCH_2P_OFF);
+  ops.add(savesScore(options, context) ? LR2_OP.SCORE_SAVE_ON : LR2_OP.SCORE_SAVE_OFF);
+  ops.add(clearSaveOp(options, context));
+  ops.add(replay ? LR2_OP.REPLAY_PLAYING : LR2_OP.REPLAY_OFF);
   if (context.customBGASize !== true) {
-    ops.push(options.bgaSize === 'EXTEND' ? LR2_OP.BGA_EXTEND : LR2_OP.BGA_NORMAL);
+    ops.add(options.bgaSize === 'EXTEND' ? LR2_OP.BGA_EXTEND : LR2_OP.BGA_NORMAL);
   }
-  return ops;
 }
 
 /** The difficulty filter each of LR2's direct difficulty buttons (91 ALL … 96 INSANE) sets. */
