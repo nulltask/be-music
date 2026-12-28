@@ -1,5 +1,5 @@
 import { retireDummyNotes } from './dummy-notes.ts';
-import { nextConditionalSeconds } from './conditional-play.ts';
+import { keepJudgedTail, nextConditionalSeconds } from './conditional-play.ts';
 import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
 import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
@@ -370,6 +370,34 @@ function applyMissedScorableNotes(
 
 // ---- long notes -----------------------------------------------------------------------------------------------
 
+/**
+ * Whether an LN let go early for a GOOD or better waits for its tail ({@link RulesetConfig.lnReleaseWaitsForTail}). One
+ * whose tail an LR2 reversal keeps the judge from reaching settles at the release, as beatoraja has no such clock.
+ */
+export function lnReleaseWaitsForTail(config: JudgeCoreState['config'], hold: ActiveLongNoteState): boolean {
+  return (
+    config.ruleset.lnReleaseWaitsForTail === true &&
+    hold.freeRelease !== true &&
+    (config.reversalSeconds === undefined || hold.endSeconds < config.reversalSeconds)
+  );
+}
+
+/** What an LN let go at `releaseSeconds`, before its tail, is judged; an HLN keeps its head's judgment. */
+function earlyReleaseJudge(
+  config: JudgeCoreState['config'],
+  channel: string,
+  hold: ActiveLongNoteState,
+  releaseSeconds: number,
+): TimedManualJudge {
+  if (hold.freeRelease === true) return hold.headJudge;
+  return resolveLongNoteEarlyReleaseJudge(
+    config.ruleset,
+    hold.headJudge,
+    (releaseSeconds - hold.endSeconds) * 1000,
+    judgeWindowsFor(config, channel, releaseSeconds, true),
+  );
+}
+
 export function finalizeActiveLongNote(
   state: JudgeCoreState,
   channel: string,
@@ -391,9 +419,7 @@ export function finalizeActiveLongNote(
     // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
-  const { conditional } = state.config;
-  if (conditional !== undefined && hold !== undefined && atSeconds < hold.endSeconds)
-    (conditional.judgedTails ??= new Set()).add(hold.note);
+  if (hold !== undefined && atSeconds < hold.endSeconds) keepJudgedTail(state.config.conditional, hold.note);
   state.activeLongNotes.delete(channel);
   state.longNoteSettleMs.delete(channel);
   state.longHoldReleaseSeconds.delete(channel);
@@ -595,14 +621,7 @@ export function advanceJudgeState(
       finalizeActiveLongNote(
         state,
         channel,
-        hold.freeRelease === true
-          ? hold.headJudge
-          : resolveLongNoteEarlyReleaseJudge(
-              config.ruleset,
-              hold.headJudge,
-              (tailJudgeSeconds - hold.endSeconds) * 1000,
-              judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-            ),
+        earlyReleaseJudge(config, channel, hold, tailJudgeSeconds),
         tailAtSeconds,
         emit,
       );
@@ -659,7 +678,15 @@ export function advanceJudgeState(
           event: hold.note.event,
           endSeconds: hold.endSeconds,
         });
-        finalizeActiveLongNote(state, channel, hold.headJudge, nowSec, emit);
+        // Let go before the tail and not pressed again: the release judges it.
+        const judge =
+          releaseSeconds !== undefined && tailJudgeSeconds < hold.endSeconds && lnReleaseWaitsForTail(config, hold)
+            ? {
+                kind: earlyReleaseJudge(config, channel, hold, tailJudgeSeconds).kind,
+                signedDeltaMs: (tailJudgeSeconds - hold.endSeconds) * 1000,
+              }
+            : hold.headJudge;
+        finalizeActiveLongNote(state, channel, judge, nowSec, emit);
         continue;
       }
       emit({

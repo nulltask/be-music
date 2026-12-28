@@ -61,9 +61,11 @@ export {
 
 export {
   adjustBeatorajaJudgeTiming,
+  createBeatorajaJudgeTimingCorrection,
   isLR2JudgeTimingAutoAdjust,
   JUDGE_TIMING_AUTO_ADJUST_MODES,
   resolveJudgeTimingAutoAdjust,
+  type BeatorajaJudgeTimingCorrection,
   type JudgeTimingAutoAdjust,
 } from './core/judge-timing.ts';
 

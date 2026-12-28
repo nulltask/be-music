@@ -361,12 +361,11 @@ describe('BeatorajaNoteLayer Visual CONSTANT', () => {
       textures: { get: () => undefined, values: () => [][Symbol.iterator](), pathOf: () => undefined },
       canvasHeight: 1000,
     });
-    // At 1 beat per second: a note inside the duration, a long note whose head is half way through the fade, and a
-    // mine past it.
+    // At 1 beat per second: a note inside the duration, one half way through the fade, and a mine past it.
     const frame = {
       notes: [
         { channel: '11', beat: 0.25, seconds: 0.25, judged: false },
-        { channel: '12', beat: 0.55, seconds: 0.55, endBeat: 0.75, judged: false, longNoteMode: 1 as const },
+        { channel: '12', beat: 0.55, seconds: 0.55, judged: false },
       ],
       landmineNotes: [{ channel: '13', beat: 1, seconds: 1, judged: false, mine: true }],
       currentBeat: 0,
@@ -380,6 +379,65 @@ describe('BeatorajaNoteLayer Visual CONSTANT', () => {
     layer.update(frame, 1, new Set(), undefined, false, resolveConstantVisibility());
     const all = layer.container.children[3]!.children.filter((child) => child.visible);
     expect(all.map((child) => child.alpha)).toEqual([1, 1, 1]);
+    layer.dispose();
+  });
+
+  it('cuts a long note at the note duration, without its end cap, and draws none whose head is still past it', () => {
+    const texture = new Texture({
+      source: new TextureSource({ resource: new Uint8Array(16 * 16 * 4), width: 16, height: 16 }),
+    });
+    const images = normalizeBeatorajaImages([{ id: 'n', src: 0, x: 0, y: 0, w: 16, h: 8 }]);
+    const lanes = Array(8).fill('n');
+    const layer = new BeatorajaNoteLayer({
+      noteSection: normalizeBeatorajaNote({
+        note: lanes,
+        lnstart: lanes,
+        lnend: lanes,
+        lnbody: lanes,
+        lnactive: lanes,
+        dst: Array.from({ length: 8 }, (_, i) => ({ x: i * 50, y: 200, w: 50, h: 600 })),
+      }),
+      variant: '7',
+      images: new Map(images.map((image) => [image.id, image])),
+      textures: { get: () => texture, values: () => [texture][Symbol.iterator](), pathOf: () => undefined },
+      canvasHeight: 1000,
+    });
+    // The lane shows 4 beats in 600 px above y 800, at 1 beat per second.
+    const longNote = (channel: string, beat: number, endBeat: number) => ({
+      channel,
+      beat,
+      seconds: beat,
+      endBeat,
+      judged: false,
+      longNoteMode: 2 as const,
+    });
+    const draw = (notes: ReturnType<typeof longNote>[], fadeMs: number) => {
+      const constant = resolveConstantVisibility({ enabled: true, durationMs: 2000, fadeMs });
+      layer.update(
+        { notes, currentBeat: 0, currentSeconds: 0 },
+        1,
+        new Set(),
+        undefined,
+        false,
+        constant,
+        undefined,
+        false,
+        undefined,
+        { beatAtSeconds: (seconds) => seconds },
+      );
+      const [, , bodies, caps] = layer.container.children;
+      return {
+        bodyTops: bodies!.children.filter((child) => child.visible).map((child) => child.y),
+        caps: caps!.children.filter((child) => child.visible).length,
+      };
+    };
+    // Its end inside the duration: the whole note, both caps.
+    expect(draw([longNote('11', 1, 2)], 0)).toEqual({ bodyTops: [500], caps: 2 });
+    // Its end past it: cut 2 beats up, with the head's cap alone, whatever the fade.
+    expect(draw([longNote('11', 1, 3)], 0)).toEqual({ bodyTops: [500], caps: 1 });
+    expect(draw([longNote('11', 1, 3)], 500)).toEqual({ bodyTops: [500], caps: 1 });
+    // The head inside the fade, but past the duration.
+    expect(draw([longNote('11', 2.1, 3)], 500)).toEqual({ bodyTops: [], caps: 0 });
     layer.dispose();
   });
 });
@@ -457,7 +515,7 @@ it.each(['17', '26'])('maps pedal %s separately from the scratch', (channel) => 
 });
 
 describe('BeatorajaNoteLayer note boxes and falling notes', () => {
-  function createLayer(section: Record<string, unknown>, offsetIds?: readonly number[]) {
+  function createLayer(section: Record<string, unknown>, offsetIds?: readonly number[], offsetCenter?: number) {
     const texture = new Texture({
       source: new TextureSource({ resource: new Uint8Array(16 * 16 * 4), width: 16, height: 16 }),
     });
@@ -473,6 +531,7 @@ describe('BeatorajaNoteLayer note boxes and falling notes', () => {
       textures: { get: () => texture, values: () => [texture][Symbol.iterator](), pathOf: () => undefined },
       canvasHeight: 1000,
       ...(offsetIds !== undefined ? { offsetIds } : {}),
+      ...(offsetCenter !== undefined ? { offsetCenter } : {}),
     });
     const shown = () =>
       (layer.container.children[3]!.children as Sprite[])
@@ -496,6 +555,45 @@ describe('BeatorajaNoteLayer note boxes and falling notes', () => {
     update(layer, frame, { context: context(0, { x: 2, y: 10, w: 4, h: 6, r: 0, a: 0 }) });
     expect(shown()).toEqual([{ x: 2, y: 650 - 10 - 14, width: 44, height: 14 }]);
     layer.dispose();
+  });
+
+  it('keeps the point offsetcenter names in place, and beats the note around its own middle', () => {
+    const offset = { x: 2, y: 10, w: 4, h: 6, r: 0, a: 0 };
+    const frame = { notes: [note], currentBeat: 0, currentSeconds: 0 };
+    // 5 is the middle: half the added size goes to each side. The place is y 650, the offset 10 up.
+    const { layer, shown } = createLayer({ expansionrate: [150, 200] }, [30], 5);
+    update(layer, frame, { context: context(1000, offset), barLines: [0] });
+    expect(shown()).toEqual([{ x: 0, y: 643 - 14, width: 44, height: 14 }]);
+    update(layer, frame, { context: context(1009, offset), barLines: [0] });
+    expect(shown()).toEqual([{ x: -11, y: 650 - 28, width: 66, height: 28 }]);
+    layer.dispose();
+    // 9 is the top right corner.
+    const corner = createLayer({}, [30], 9);
+    update(corner.layer, frame, { context: context(0, offset) });
+    expect(corner.shown()).toEqual([{ x: -2, y: 646 - 14, width: 44, height: 14 }]);
+    corner.layer.dispose();
+  });
+
+  it('moves a falling note by the offsets only under an offsetcenter', () => {
+    const missed = { ...note, judged: true };
+    const fallen = (offsetCenter?: number) => {
+      const { layer, shown } = createLayer({ dst2: 0 }, [30], offsetCenter);
+      update(
+        layer,
+        { notes: [missed], currentBeat: 1.4, currentSeconds: 0.7 },
+        {
+          context: context(0, { x: 2, y: 10, w: 4, h: 6, r: 0, a: 0 }),
+          judgments: [{ judge: 'POOR', channel: '11', seconds: 0.7, deltaMs: 200 }],
+          fallAfterMs: 200,
+          beatAtSeconds: (seconds: number) => seconds * 2,
+        },
+      );
+      const boxes = shown();
+      layer.dispose();
+      return boxes;
+    };
+    expect(fallen()).toEqual([{ x: 0, y: 792, width: 40, height: 8 }]);
+    expect(fallen(1)).toEqual([{ x: 2, y: 790 - 14, width: 44, height: 14 }]);
   });
 
   it('beats the notes on each quarter note under note.expansionrate', () => {

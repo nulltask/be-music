@@ -2,6 +2,7 @@ import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import {
   adjustBeatorajaJudgeTiming,
+  createBeatorajaJudgeTimingCorrection,
   createLR2JudgeTimingSamples,
   isLR2JudgeTimingAutoAdjust,
   sampleLR2JudgeTiming,
@@ -82,6 +83,7 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
   const judgeTimingMode = judgeTiming?.mode ?? 'OFF';
   // LR2's window starts empty with the play (OpenLR2 leaves the reset at play start undetermined).
   const lr2Samples = isLR2JudgeTimingAutoAdjust(judgeTimingMode) ? createLR2JudgeTimingSamples() : undefined;
+  const beatorajaCorrection = createBeatorajaJudgeTimingCorrection();
   const changeJudgeTiming = (next: number, seconds: number): void => {
     judgeTiming!.value = next;
     replayRecorder?.recordOptionChange(Math.max(seconds, judgeTiming!.currentSeconds?.() ?? seconds), {
@@ -198,7 +200,12 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
         return;
       case 'judge-combo':
         if (judgeTimingMode === 'BEATORAJA' && effect.seconds !== undefined) {
-          const next = adjustBeatorajaJudgeTiming(judgeTiming!.value, effect.judge, effect.signedDeltaMs);
+          const next = adjustBeatorajaJudgeTiming(
+            judgeTiming!.value,
+            beatorajaCorrection,
+            effect.judge,
+            effect.signedDeltaMs,
+          );
           if (next !== judgeTiming!.value) changeJudgeTiming(next, effect.seconds);
         } else if (lr2Samples !== undefined) {
           sampleLR2JudgeTiming(lr2Samples, effect.judge, effect.signedDeltaMs, effect.longNote === true);

@@ -53,6 +53,15 @@ describe('placeBeatorajaNote', () => {
   });
 });
 
+it('grows an anchored note around the middle of its resized box', () => {
+  const offset = { x: 0, y: 0, w: 10, h: 4 };
+  const pulse = { x: 1.5, y: 2 };
+  const box = placeBeatorajaNote({ x: 100, w: 40 }, 500, 20, { offset, pulse, anchored: true });
+  // The resting box is 50 x 24 from (100, 500) up.
+  expect(box).toEqual({ x: 100 - 12.5, bottom: 512, w: 75, h: 48 });
+  expect(placeBeatorajaNote({ x: 100, w: 40 }, 500, 20, { offset, pulse }).x).toBe(100 - 17.5);
+});
+
 describe('BeatorajaQuarterClock', () => {
   it('counts the quarter notes from each bar line, timed by the frame that finds them passed', () => {
     const clock = new BeatorajaQuarterClock();

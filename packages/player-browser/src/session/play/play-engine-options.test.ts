@@ -1,6 +1,7 @@
 import type { BeMusicReplay, ReplayConditionalBlock } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
-import { resolveConditionalPlayback } from './play-engine-options.ts';
+import { resolveConditionalPlayback, resolveEnginePlaySettings } from './play-engine-options.ts';
+import type { PlayEngineContext } from './play-engine.ts';
 
 describe('resolveConditionalPlayback', () => {
   const replayWith = (conditionalBlocks?: ReplayConditionalBlock[]): BeMusicReplay =>
@@ -32,5 +33,19 @@ describe('resolveConditionalPlayback', () => {
       conditionalSelections: [0, 1],
       conditionalSelections2P: [1, undefined],
     });
+  });
+});
+
+describe('resolveEnginePlaySettings', () => {
+  const rulesOf = (play?: Partial<BeMusicReplay['play']>) =>
+    resolveEnginePlaySettings({
+      options: play !== undefined ? { replay: { chart: { judgeRank: {} }, play } } : {},
+      resolveSelectedGauge: () => 'GROOVE',
+    } as unknown as PlayEngineContext).beatorajaRules;
+
+  test('plays a replay by the beatoraja release it names, one that names none by 0.8.9, and a new play by the current', () => {
+    expect(rulesOf({ beatorajaRules: '0.9.0' })).toBe('0.9.0');
+    expect(rulesOf({})).toBe('0.8.9');
+    expect(rulesOf()).toBeUndefined();
   });
 });

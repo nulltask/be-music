@@ -434,7 +434,8 @@ describe('course replays', () => {
   });
 
   test('parseCourseReplay keeps every fact of a stage the run did not reach', () => {
-    const facts: Required<RulesetChartFacts> = {
+    // `beatorajaRules` names the release a play ran on, and this stage was not played.
+    const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
       sourceFormat: 'bmson',
       laneMode: '7-key-sp',
       total: 300,

@@ -1353,7 +1353,12 @@ test('the long-note semantics and the Long Note Override survive serialization, 
     longNoteOverrideChangeCount: 1,
   });
   expect(parsed.chart.notes).toEqual(replay.chart.notes);
-  for (const bad of [{ longNoteSemantics: 2 }, { longNoteOverride: 'FORCE_HLN' }, { longNoteOverrideChangeCount: -1 }])
+  for (const bad of [
+    { longNoteSemantics: 2 },
+    { beatorajaRules: '0.8.8' },
+    { longNoteOverride: 'FORCE_HLN' },
+    { longNoteOverrideChangeCount: -1 },
+  ])
     expect(() => parseReplay(JSON.stringify({ ...replay, play: { ...replay.play, ...bad } }))).toThrow(
       ReplayParseError,
     );

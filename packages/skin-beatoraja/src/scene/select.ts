@@ -201,7 +201,7 @@ function textSources(input: BeatorajaSelectInput): SelectTextSources {
 
 /**
  * The select screen's text for the bar under the cursor. A course bar names its stages on 150-159, marking the ones the
- * library lacks. The title and full title read a folder bar's label (`StringPropertyFactory`'s `DirectoryBar` case);
+ * library lacks. The title and full title read a folder bar's label and a course bar's title (`StringPropertyFactory`);
  * the other song texts read empty off a chart bar. The folder text is the chart's folder, else the folder the list is
  * in; the search word is the search text; the difficulty-table texts read empty; the player's name (2) is theirs, the
  * rival's (1) the one's with a score on the chart and the target's (3) the option's. The filters and the sort (60-62)
@@ -215,12 +215,13 @@ export function resolveBeatorajaSelectText(id: number, input: BeatorajaSelectInp
     if (courseText !== undefined) return courseText;
   }
   const chartEntry = entry?.kind === 'chart' ? entry.chart : undefined;
-  const folderLabel = entry?.kind === 'folder' ? entry.folder.label : undefined;
+  const barTitle =
+    entry?.kind === 'folder' ? entry.folder.label : entry?.kind === 'course' ? entry.course.definition.name : undefined;
   switch (id) {
     case BEATORAJA_TEXT.TITLE:
-      return folderLabel ?? chartEntry?.title ?? '';
+      return barTitle ?? chartEntry?.title ?? '';
     case BEATORAJA_TEXT.FULLTITLE:
-      return folderLabel ?? joinBeatorajaText(chartEntry?.title, chartEntry?.subtitle);
+      return barTitle ?? joinBeatorajaText(chartEntry?.title, chartEntry?.subtitle);
     case BEATORAJA_TEXT.SEARCHWORD:
       return input.searchText;
     case BEATORAJA_TEXT.PLAYER:
