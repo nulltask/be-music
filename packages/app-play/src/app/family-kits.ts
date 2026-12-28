@@ -3,7 +3,7 @@ import type { ResolvedPlayChart } from '@be-music/player-engine';
 // (beatoraja → LR2 → built-in), over what the theme services have loaded (`family-dispatch.ts`).
 
 import type { DecideSceneKit, PlaySceneKit, SelectSceneKit } from '@be-music/player-browser/host';
-import type { SkinFamilyId } from '@be-music/player-browser/skin';
+import { prepareLR2DecideVideos, type SkinFamilyId } from '@be-music/player-browser/skin';
 import type { BeatorajaLuaRuntimeContext } from '@be-music/skin-beatoraja';
 import { pickLR2PlaySkin } from '@be-music/skin-lr2';
 import {
@@ -84,6 +84,13 @@ export class FamilyKits {
    */
   public selectSoundSet(family: SelectSceneKit['family']): SystemSoundSet {
     return family === 'beatoraja' ? this.beatoraja.selectSoundSet() : this.lr2.selectSoundSet();
+  }
+
+  /** Gets the videos of the LR2 decide screen ready, when that screen follows the select screen about to load. */
+  public prepareDecideVideos(): void {
+    const { decideSkin } = this.lr2;
+    if (decideSkin === undefined || pickActiveFamilyForScene(this.familyDispatchState(), 'decide') !== 'lr2') return;
+    prepareLR2DecideVideos(decideSkin);
   }
 
   /**

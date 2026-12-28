@@ -6,7 +6,7 @@ import { parseChart } from '@be-music/chart-parser';
 import { preparePlaybackChart } from './bootstrap.ts';
 
 const source = () =>
-  resolveChart(parseChart('#BPM 120\n#PLAYER 3\n#00011:01\n#00031:01\n#000D1:01\n#000D6:02\n#000E1:03', 'bms'), {
+  resolveChart(parseChart('#BPM 120\n#PLAYER 3\n#00011:01\n#00031:01\n#000D2:01\n#000D6:02\n#000E1:03', 'bms'), {
     playVariant: '14',
   });
 

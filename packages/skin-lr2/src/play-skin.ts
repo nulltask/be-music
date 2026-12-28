@@ -162,6 +162,8 @@ export interface LoadLR2ThemeOptions {
    * sounds). Sub-tasks fire in parallel; the callback receives the running "completed so far" tally.
    */
   onProgress?: LR2ThemeLoadProgressCallback;
+  /** Called for each file that cannot be read. The theme loads without it, so a host should tell the player. */
+  onReadError?: (path: string, error: unknown) => void;
 }
 
 export async function loadLR2ThemeSkinsFromFiles(
@@ -176,7 +178,10 @@ export async function loadLR2ThemeSkinsFromFiles(
   // reads, dominating the load time. Reading once and dispatching against the resulting `Map<path, bytes>` removes that
   // duplication entirely; the play / select / result / decide skins all share the same map by reference, so memory cost
   // is also lower.
-  const sharedFiles = await readFilesIntoBytesMap(sourceFiles);
+  const sharedFiles = await readFilesIntoBytesMap(
+    sourceFiles,
+    options.onReadError !== undefined ? { onReadError: options.onReadError } : {},
+  );
   // DXA flattening pass. Themes like LITONE4 pack most of their textures + bitmap fonts into `.dxa` archives sitting
   // beside the bare `.dds` / `.lr2font` files (`Play/parts/common.dxa` containing `default.dds`, etc.). The skin's
   // CSV directives reference those inner paths as if the DXA were a folder (`#IMAGE,Play/parts/common/default.dds`),

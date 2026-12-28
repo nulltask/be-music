@@ -8,13 +8,16 @@ import type { RandomDraws } from './control-flow.ts';
 import type { Rational } from './fingerprint-rational.ts';
 import { classOfDraws } from './fingerprint-control-flow.ts';
 import {
+  dropCoveredMineItems,
   parseJudge,
   parseMine,
   parseNote,
   parseRational,
   parseTimeline,
   parseTotal,
+  type FingerprintMine,
   type FlatItems,
+  type NoteItem,
 } from './fingerprint-items.ts';
 import {
   type BeMusicChartFingerprintDocument,
@@ -115,6 +118,7 @@ function topItems(document: BeMusicChartFingerprintDocument): FlatItems {
       modeHint: document.lanes.modeHint ?? null,
       lrxLaneType: document.lanes.lrxLaneType ?? null,
       extensionLanes: document.lanes.extensionLanes ?? [],
+      unjudgedLanes: document.lanes.unjudgedLanes ?? [],
       barLines: true,
       playOptions: { ...document.playOptions },
     },
@@ -153,10 +157,10 @@ export const CHART_DOCUMENT_OUTCOME_LIMIT = 256;
  * fingerprints by the caller.
  *
  * Outcomes are composed and compared as canonical JSON. When the chart document has more combinations of branches
- * than `limit`, each factor is first narrowed to the leaves whose added notes and mines are in the play document and
- * whose removed ones are not; the factors of a chart document do not interact, so the right leaf always survives. The
- * narrowing only chooses what to compose: a match is always an exact one. `not-an-outcome` is returned only when every
- * combination was composed.
+ * than `limit`, each factor is first narrowed to the leaves whose added notes and mines are in the play document (or,
+ * for a mine, in the place of a note there) and whose removed ones are not; the factors of a chart document do not
+ * interact, so the right leaf always survives. The narrowing only chooses what to compose: a match is always an exact
+ * one. `not-an-outcome` is returned only when every combination was composed.
  */
 export function matchChartDocumentOutcome(
   chartDocument: BeMusicFingerprintDocument,
@@ -173,7 +177,7 @@ export function matchChartDocumentOutcome(
     let candidates = factors;
     let exhaustive = true;
     if (countCombinations(candidates, limit) > limit) {
-      const present = presentKeys(playDocument);
+      const present = presentObjects(playDocument);
       candidates = factors.map((leaves) => leaves.filter((leaf) => leafFits(leaf, present)));
       exhaustive = false;
       if (countCombinations(candidates, limit) > limit) return 'undecidable';
@@ -215,22 +219,35 @@ function countCombinations(factors: ReadonlyArray<ReadonlyArray<unknown>>, limit
 
 const notePositionKey = (item: { lane: string; m: string; p: string }): string => `${item.lane}|${item.m}|${item.p}`;
 
-/** The positions of a play document's notes and mines. */
-function presentKeys(document: BeMusicPlayFingerprintDocument): { notes: Set<string>; mines: Set<string> } {
+/** What a play document holds: the positions of its notes and mines, and the notes. */
+interface PresentObjects {
+  notes: Set<string>;
+  mines: Set<string>;
+  noteItems: NoteItem[];
+}
+
+function presentObjects(document: BeMusicPlayFingerprintDocument): PresentObjects {
   return {
     notes: new Set(document.notes.map(notePositionKey)),
     mines: new Set(document.mines.map(notePositionKey)),
+    // A FREE ZONE note of a play document has no end, so it covers its own position only.
+    noteItems: document.notes.map(parseNote),
   };
 }
 
 /**
- * Whether a leaf's delta is consistent with a play document: what it adds is there, and what it removes without
- * adding it back (a long note whose end changes is removed and added) is not.
+ * Whether a leaf's delta is consistent with a play document: what it adds is there, but for the mines a note takes the
+ * place of, and what it removes without adding it back (a long note whose end changes is removed and added) is not.
  */
-function leafFits(leaf: FingerprintBranch, present: { notes: Set<string>; mines: Set<string> }): boolean {
+function leafFits(leaf: FingerprintBranch, present: PresentObjects): boolean {
   for (const list of ['notes', 'mines'] as const) {
     const added = new Set((leaf.add?.[list] ?? []).map(notePositionKey));
-    for (const key of added) if (!present[list].has(key)) return false;
+    const missing = (leaf.add?.[list] ?? []).filter((item) => !present[list].has(notePositionKey(item)));
+    if (list === 'notes' && missing.length > 0) return false;
+    if (list === 'mines' && missing.length > 0) {
+      const mines = (missing as FingerprintMine[]).map(parseMine);
+      if (dropCoveredMineItems(mines, present.noteItems, true).length > 0) return false;
+    }
     for (const item of leaf.remove?.[list] ?? []) {
       const key = notePositionKey(item);
       if (!added.has(key) && present[list].has(key)) return false;

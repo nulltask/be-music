@@ -277,13 +277,14 @@ When several notes start on the same lane and position (two BMS object lines wri
 The other notes are not judged, drawn, or counted in `summary.total`. For BMS, an object that a later line replaced is dropped with its keysound; the keysound of a tap under a long note plays at its own time as background audio, unless it uses the kept note's `#WAVxx`.
 For bmson, one judged note holds all constituent source events in `soundEvents`, including the representative `event`. Every slice sounds on that note's press, including early/late input, lane fallback and replay; a missed note sounds none. AUTO schedules all constituent slices at chart time. Only notes with the same length as the first sound channel's note layer onto it. A note of another length, including a tap stacked on a long note, is dropped with its sound, as beatoraja does ([BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306), which logs a warning); the chart still loads.
 The resolved chart returns the remaining source notes as `shadowedNotes` for inspection (`extractTimedNotes` too); a bmson host must not schedule them as BGM.
-Landmines and invisible notes are not collapsed.
+A lane keeps one landmine per position, the one of the earlier line. Invisible notes are not collapsed.
 With `#CONDITIONAL` blocks, the notes of the branches taken count as lines of the chart: which note a place holds is settled at each choice ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#conditional)).
 
 ### Landmines
 
 Mine channels are mapped to their corresponding playable lane and kept in a separate array.
 Mines are not included in `summary.total`.
+A mine on a note, or from the start to the end of a long note of its lane, is dropped, as in beatoraja; LR2 drops those of long notes and leaves open which of a mine and a tap stays ([format compatibility](./format-compat-bms.md#26-mines)).
 
 When a mine detonates belongs to the judge ruleset (`mineTrigger` in [`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts)); the engine and the replay simulators apply the same rule. The damage model is the same everywhere (confirmed against beatoraja's `JudgeManager`).
 
@@ -333,8 +334,7 @@ A bmson `keyboard-24k` / `keyboard-24k-double` hint selects `24 KEY SP` / `48 KE
 only uses its first nine keys is not read as 7 / 9 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
 leaves the decision to the lanes. A key mode the chart itself declares (`bms.keyMode`, an LRX lane type) comes before the
 lanes too. A host that already knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
-the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects never change the lane mode, so they cannot
-switch the beatoraja ruleset between its 5 KEY and 7 KEY judge windows. The detection order is listed in
+the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects count for the 2P side and the 6 / 7 key columns only. The detection order is listed in
 [BMS spec — Player-Specific Behavior](./bms-spec.md#player-specific-behavior). Only `.pms` and `.n2s` name a mode; every other
 extension leaves the decision to the lanes in use, so a `.bme` chart without a 6 / 7 key column is `5 KEY SP` /
 `5 KEY DP`, as in beatoraja.

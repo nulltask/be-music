@@ -111,9 +111,22 @@ const NUMBERS: readonly Rewrite[] = [
   [/!Z&&\/\^\[-0123456789\]\+\$\/\.test\(t\)&&\(t\+="\.0"\),/g, 1, ''],
 ];
 
+/**
+ * A backslash LuaJ knows no escape for leaves the character after it (`LexState.read_string`), so `"\("` is `(`. 5.3
+ * refuses the whole file. That holds for `\u` too, which 5.3 reads as a code point and LuaJ does not know.
+ */
+const ESCAPES: readonly Rewrite[] = [
+  [/case 117:q\(t\),e="no_save";break;/g, 1, ''],
+  [
+    /Y\(t,f\(t\.current\),l\("invalid escape sequence",!0\)\),n=W\(t\),e="only_save"/g,
+    1,
+    'f(t.current)?(n=W(t),e="only_save"):(n=t.current,e="read_save")',
+  ],
+];
+
 export function patchFengariBundle(bundle: string): string {
   let patched = bundle;
-  for (const [from, count, to] of [...STACK, ...CALLS, ...NUMBERS]) {
+  for (const [from, count, to] of [...STACK, ...CALLS, ...NUMBERS, ...ESCAPES]) {
     const found = patched.match(from)?.length ?? 0;
     if (found !== count) throw new Error(`${from} occurs ${found} times in the bundle, not ${count}`);
     patched = patched.replace(from, to);

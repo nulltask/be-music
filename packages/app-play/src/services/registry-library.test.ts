@@ -472,6 +472,36 @@ describe('readLibraryCatalogs', () => {
     expect([...contextNames]).toEqual([[`creator:${uuid(1)}`, 'Ann (added)']]);
   });
 
+  test('reads several at once and gives them in the order listed, whichever answers first', async () => {
+    const answers: Array<() => void> = [];
+    const ids = [1, 2, 3];
+    const catalogs = readLibraryCatalogs({
+      subscriptions: ids.map((id) => ({
+        ...subscription,
+        id: uuid(id),
+        name: `Artist ${id}`,
+        catalogURL: `https://registry.example/v0/catalogs/artist/${uuid(id)}`,
+      })),
+      externalURLs: [external],
+      read: new Map(),
+      contextNames: new Map(),
+      signal: new AbortController().signal,
+      warn: () => undefined,
+      fetch: async (url) => {
+        await new Promise<void>((resolve) => answers.push(resolve));
+        const id = ids.find((value) => String(url).endsWith(uuid(value)))!;
+        return json({ ...page([entry(id)], 1), target: { type: 'artist', id: uuid(id), name: `Artist ${id}` } });
+      },
+      externalFetch: async () => json(page([entry(4)], 1)),
+    });
+    expect(answers).toHaveLength(3);
+    for (const answer of answers.reverse()) {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    expect((await catalogs).map(({ entries }) => entries[0]?.title)).toEqual(['Song 1', 'Song 2', 'Song 3', 'Song 4']);
+  });
+
   test('keeps what a catalog listed when it cannot be read, and drops one that is gone', async () => {
     const read = new Map();
     const options = {
