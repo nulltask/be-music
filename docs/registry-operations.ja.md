@@ -185,7 +185,7 @@ await migrateStorage('files');
 
 ### 6.4 シークレットが漏れた
 
-- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` で新しい値を設定します _（未検証）_。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
+- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` で新しい値を設定します _（未検証）_。値はシェルがその場で作るので、画面にもシェルの履歴にも残りません。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
 - **OIDC や Accounts のシークレット**: Dashboard の手順に従います。Registry 側の変更は要りません。
 - **モデレーターのアカウント**: その `sub` を `MODERATOR_SUBS` から外し、`audit_events` で何をしたかを確認します。
 

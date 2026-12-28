@@ -185,7 +185,7 @@ If the catalogs still list it a few minutes later, check the outbox: `select id,
 
 ### 6.4 A secret leaked
 
-- **`SESSION_SECRET`**: set a new one with `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` _(unverified)_. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
+- **`SESSION_SECRET`**: set a new one with `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` _(unverified)_. The shell makes the value in place, so it reaches neither the screen nor the shell history. Every Registry session ends; authors sign in again. Preview links signed with it stop working.
 - **OIDC or Accounts secrets**: follow the Dashboard's procedure; the Registry needs no change.
 - **A moderator's account**: remove its `sub` from `MODERATOR_SUBS`, then check `audit_events` for what it did.
 
