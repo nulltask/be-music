@@ -2,7 +2,10 @@ import { resolveModifierLanes, collectModifierTimelines } from './chart-modifier
 import type { LongNoteMode, ResolvedChart } from '@be-music/chart-model';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 
-/** Applies the source's head-only modifier to fresh play notes, retaining the head's keysound and timing. */
+/**
+ * Applies the source's head-only modifier to fresh play notes, retaining the head's keysound and timing. A FREE ZONE has
+ * a tail but is no long note, judged or not, and stays as it is.
+ */
 export function removeLongNoteTails(
   notes: TimedPlayableNote[],
   mode: 'OFF' | 'LEGACY' | 'REMOVE',
@@ -12,6 +15,7 @@ export function removeLongNoteTails(
   let changed = 0;
   for (const note of notes) {
     if (note.endSeconds === undefined || note.endSeconds <= note.seconds) continue;
+    if (note.freeZone === true || note.judgedZone === true) continue;
     if (mode === 'LEGACY' && (note.longNoteMode ?? chartLNMode) !== 2) continue;
     // Assign rather than `delete`, which would drop the note into dictionary mode.
     note.endSeconds = undefined;

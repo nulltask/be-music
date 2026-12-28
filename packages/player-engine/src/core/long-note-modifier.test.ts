@@ -38,6 +38,17 @@ test('LEGACY removes charge-note and scratch tails but retains ordinary LN', () 
   expect(notes.map((value) => value.channel)).toEqual(['11', '12', '16', '26']);
 });
 
+test('REMOVE and LEGACY leave FREE ZONEs, which are no long notes', () => {
+  const notes = [
+    { ...note('17', 2), freeZone: true as const },
+    { ...note('17', 2), judgedZone: true as const },
+  ];
+  const before = structuredClone(notes);
+  expect(removeLongNoteTails(notes, 'REMOVE', 1)).toBe(0);
+  expect(removeLongNoteTails(notes, 'LEGACY', 2)).toBe(0);
+  expect(notes).toEqual(before);
+});
+
 test('LN REMOVE handles all modes and chart fallback without changing taps', () => {
   const tap = note('13');
   delete tap.endSeconds;
