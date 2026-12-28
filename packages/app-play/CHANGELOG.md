@@ -1,5 +1,217 @@
 # @be-music/app-play
 
+## 0.19.0
+
+### Minor Changes
+
+- d125539: Play the synthesizer sounds of KaleidBeat `.bmd` charts. The default SoundFont, GeneralUser GS, is downloaded when a chart needs it and kept by the service worker, and the Help's Acknowledgements list shows its licence.
+- b12c61a: The built-in select screen lists the library by category: Library, Favorites, Recent, Challenges, Rivals, Level, Difficulty tables, Courses, Records, Added from and Discover the Registry.
+  
+  - Discover the Registry lists the Be-Music Registry's public Packages, its newest releases, its event Packages, and the loaded releases by level and by publication year, to try without adding them to the library. A Package's charts are read once its folder is opened. The Packages and the newest releases are listed 50 at a time as the cursor nears the end of those listed (or wraps to it). A library with nothing to play opens on the Packages. Entries already loaded stay as they are until you refresh them in the Catalogs tab of Options.
+  - While the cursor is on a Registry chart outside the library, an Add to library panel under the select screen adds that one chart.
+  - Challenges has an Almost there folder of the charts whose best record is just short of the next DJ rank or a FULL COMBO, each saying by how much.
+  - Favorites are kept across visits and synced with the settings to the account. Edits made in several browsers are merged, and changes that have not synced are reported and retried on reconnect. A Registry chart marked outside the library stays listed after a reload, even when its release can no longer be downloaded, and one marked on another device is looked up on the Registry. A Registry chart keeps its favorites and cursor position when its release's metadata is updated.
+  - Added from holds the Packages, the creators, and the folders and servers the charts came from. Local charts can be browsed by their original directory or by top folder, and each folder is indexed only when it is opened.
+  - Every fixed course is reviewed before it starts: its stages in order with their key counts, levels and note counts, the estimated duration, the known sizes of remote audio, BGA images and videos, and the reason when a stage cannot be played. The review does not fetch the samples. The Courses list also keeps a random course draw, so you can play the same stages again.
+  - A local folder can be saved for offline play in browsers with a directory picker and OPFS. Every file is verified before the copy is opened again, a copy with missing files is marked incomplete and can be deleted, and a failure tells missing files from denied access.
+  - A gamepad can confirm a course, and retry or cancel a download.
+- 003c614: The select screen says which charts are played online, which cannot be played and why. A Registry chart that fails to load is marked with the reason: its release was taken down, deleted or made private, the server could not be reached, or this player does not support it. Starting a chart whose server could not be reached tries it again.
+  
+  Charts that need the network are marked as unavailable while offline, and their status is checked again on reconnect.
+- 3949749: Play the `#CONDITIONAL` branches of KaleidBeat charts, with `LAMP` taken from the chart's best record under the selected judge ruleset. The song list, the course confirmation, the choice of play skin and the PRACTICE bar picker read such a chart with its `#DEFAULT` branches.
+  
+  Keep separate local best records for charts with conditional branches, declared keyboards, STRICTMINE, judged zones or foot pedals. Earlier records stay under their original keys. A Registry chart shows its record before it loads.
+  
+  Keep course best records separate when a stage uses a revised scoring or lane interpretation. Existing records stay under their original keys, and a course has one record whether or not a run reached its last stages.
+- 11efbaa: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode, in the Options dialog, its help and the options it is the source of, such as `BATTLE (DX Mode)`. Its rules do not change. Its earlier id is no longer read: settings that name it fall back to their defaults, best records and dan ranks kept under it start again, and replays played under it no longer open.
+- a80b60b: The embed's video controls have an options menu, behind a gear left of the full-screen button: AUTO, the key sounds, the BGM, the invisible notes (off by default) and the hi-speed from 1x to 10x. A change applies to the running play and carries over to the next one.
+  
+  Turning AUTO on or off hands the lanes over in place, so nothing is loaded again and the sound, the position, the score and the gauge go on. Cleared, the viewer plays the notes from there; checked, AUTO does, and finishes a long note the viewer was holding. A two-player chart is made again in the other mode instead and goes on from the second it had reached, without its intro.
+- 6786ed9: The embed (`/embed/?release=`) previews a Be-Music Registry release as well as a chart archive: it reads the release's manifest from the Registry, picks the profile the browser supports, checks every file against the manifest, and downloads an asset only when a play needs it. A release ID works as a shortcut for the Registry of the player's environment (`/embed/?release=<release ID>`), and a manifest URL must be HTTPS or on the player's origin. `mode`, `chart`, `course` and `courseName` work as they do for an archive, and `chart` also takes a chart ID. `track` wins when `track` and `release` are both given, and the Load button on a phone shows the release's track title. `/embed/?catalog=<catalog URL>` lists the releases of a Registry catalog together, such as a Package's: up to 100 releases, each read as `release` reads one, their charts in the catalog's order under the catalog's name, and a release that cannot be read left out. `/embed/?package=<Package ID>` is the shortcut for a Package on the player's Registry.
+- c93d23e: Add a Catalogs tab to Options → Library & records for catalogs and release manifests from other sites. A URL is read once to tell what it is and kept in the synced settings, and its releases are listed in the library on every start. A Bemuse server's URL joins the Bemuse servers, and the address of an Artist, Team, Package, Track, Course or difficulty table on the Be-Music Registry opens the dialog that adds it to the library.
+  
+  - URLs on private hosts, with credentials or with a token in the query are refused. Document requests omit credentials and referrers and reject redirects.
+  - **Show only in source folders** keeps the charts of a Bemuse server, external catalog or release manifest out of Library and Level unless another registration includes them. They stay playable from their source.
+  - **Check for catalog updates** tells how many subscription and external catalogs have changed without replacing the list, and **Load more levels, years and events** loads the next page of those lists from the Registry.
+- 372b541: Add Be-Music Registry Artists, Teams, Packages, Tracks and charts to the library. An "Add to Be-Music Play" link (`/library/add?type=…&id=…`) opens a dialog that adds the target or removes it, and the select screen lists the charts of every catalog the account subscribes to, each release once.
+  
+  - The charts are listed before their files are downloaded, in the Package's order, and the chart you pick is loaded when play starts. A row shows the note count, duration and BPM range its catalog states, then the chart file's own title, artist, genre, level, BPM, notes and length once it is read.
+  - Preview audio and banners load without downloading the chart. Ghosts, ranking targets and replay slots work before the chart is read too, by the chart fingerprint its catalog states.
+  - The dialog asks before it removes a target and names the subscriptions that keep it in the library, such as a Package that also holds the chart. A target already there through another subscription says so before it is added on its own.
+  - A target can be kept in its source folder only, and single charts or a whole track can be hidden from the library and restored. These choices sync across signed-in sessions, and a retry does not overwrite what another device changed.
+  - The library is read again on coming back to the page and when the folders are reloaded. Catalogs are read a few at a time and revalidated with ETags, and the last complete one stays listed until a refresh succeeds.
+  - The Registry's charts stay in the library when an ended session cannot be renewed.
+  - An invalid catalog or subscription target is refused before a request is sent.
+  
+  The first 32 charts of a large local folder can be played while the rest are being parsed.
+  
+  A local-only mode in Options → Library & records uses local folders without contacting account or catalog services, and keeps its history and favorites apart from signed-in sessions.
+- f1d59e8: Add **Long Note Override** to the Options dialog: AUTO keeps the chart's long notes, and FORCE LN, FORCE CN and FORCE HCN play every one as that kind, under any judge rules. LN MODE is offered under every ruleset too. When the Scoreboard keeps an old replay out of a ranking because its long notes were judged by older rules, the status line says so.
+- 67687d4: Play a chart whose first note stands at the very start of measure 0 one measure later, as LR2 does. Until now that note was on the judgment line as the play started. **Note at measure 0** on the Modifiers page of the Options dialog chooses between **Shift one measure (LR2)**, the default, and **Do not shift**. NONSTOP courses apply it to their first stage, and replays play as they were recorded.
+- 06d201f: Add **Play side (SP)** to the Options dialog (Play → Arrangement): **2P** plays a 5 / 7 KEY chart with the 2P side's keys, and the built-in skins draw its lanes on the 2P side, the scratch on the right.
+- 93828ce: Fix missing avatars in the Be-Music Play preview by loading Accounts and Scoreboard images from the player's own origin. This lets the browser send the Cloudflare Access cookie.
+- 45cc833: Recent on the built-in select screen keeps the newest 200 charts played or opened, with the title, artist, key mode and level their rows showed. A chart whose dropped folder is gone or whose release is no longer delivered stays listed as UNAVAILABLE. A chart of a release opened by its link is kept as the Registry chart it came from, so a later visit finds it on the Be-Music Registry again and says LOOKING meanwhile. The newest 200 courses started are kept too, in a folder of their own; cancelling a course at its review does not add it.
+  
+  Recent also lists recently added charts apart from the play history, by Registry subscription dates, source registrations on this browser and manual imports during the current session. Charts kept in their source folder only, and restored ones without a date, stay out of that list.
+  
+  Recent and Favorites keep separate lists for each account and the guest.
+- cc20ce7: Add Courses and difficulty tables from the Be-Music Registry. A `/library/add?type=course|table&id=…` link adds a published Course under the Registry's course folders, or a difficulty table with its courses to the tables in Options.
+  
+  - A Course is kept on the device by its Registry, Course ID and revision. When the Registry publishes a newer revision, the select screen offers it under the cursor, and the saved revision changes only when you take it. The same panel removes the Course from the library.
+  - A play link, `?course=<course ID | course URL>`, opens the select screen on the course without adding it to the library or starting it. The course stays in Recent.
+  - Stages missing from the library are looked up on the Registry, by MD5 or SHA-256, and loaded when the course starts, both for a Course and for a course of a difficulty table added from the Registry. The loading overlay counts the stages read and has a Cancel button (or press Escape).
+  - A course that does not open, or whose stage fails to load, says why in a dialog, with Try again when the failure may pass.
+  - The difficulty table settings link to the Registry's course editor when online services are enabled.
+- 2f92a0e: Add a Be-Music Registry folder to the select screens of LR2 and beatoraja skins, grouped by kind: Artist (Artists, Teams and Tracks in the library, and releases opened by their own link), Package (Packages and external catalogs), Difficulty Table (every difficulty table, including those from Options, which used to sit at the root), and Course, Dan and Non Stop (Registry Courses). When several releases deliver the same chart file (the same SHA-256), the folder lists it once, from the newest release.
+- 68723fc: Add play links for Be-Music Registry releases. `?release=<release ID | manifest URL>` opens the select screen on the release's chart without starting it or adding it to the library. `chart` names a chart by its chart ID, and on the built-in select screen `from` names the Package, creator or difficulty table whose folder opens. A chart already in the library opens on its own row, and any other is listed in Recent. The link leaves the address once read, so a reload does not load it again.
+  
+  - The player validates the release's manifest, picks the first profile it supports (it decodes a short Ogg Opus sound to learn whether the browser plays the Opus profile), and checks every file's size and SHA-256, and each chart's MD5, before using it. A chart whose chart fingerprint differs from the manifest's is logged.
+  - Each bundle of small files is fetched once and its files are cut from it. A chart that needs only a small part of a bundle reads that part with HTTP Range.
+  - Opening a release, or starting a Registry chart from a list, shows the loading overlay with a Cancel button (or press Escape), which goes back to the select screen. For a release the overlay also counts the charts read. While a play loads, Now Loading moves with the bytes of the bundles, images and videos as they download.
+  - A release or chart that does not load says why in a dialog over the select screen (not found or private, taken down, unreachable, no playable chart, or a manifest or file that is not valid), with Try again when the failure may pass.
+  - Files are always asked from the Registry before the player's proxy. A temporary server outage is retried once through another catalog in the library that lists the same issuer, release and chart; a denied or withdrawn release is not.
+  - Release, asset and preview URLs are validated before they are requested, and download locations are refreshed when catalogs change. Assets are not downloaded when the manifest denies web playback, and a manifest over 8 MiB or slower than 15 seconds is given up. Chart and media downloads keep their own limits.
+  - Charts are matched by their issuer, release and chart IDs, so two editions of a chart are not taken for each other. A play link whose chart ID the release lacks, and manifest or catalog details that conflict when the history is restored, are refused.
+- f2a70cd: A search on the built-in select screen finds charts beyond the library. After the library's results come the matches from registered folders and difficulty tables, the charts you tried and played lately, and what the Be-Music Registry finds for the same text, to try. A chart in the library is listed there alone.
+  
+  The library's results show at once and the Registry's follow a pause in typing. The next page loads as the cursor nears the end, and earlier matches stay when it fails. A Registry search is given up after 15 seconds, and a Registry that cannot be searched says so in its own part only.
+  
+  You can hide a chart from new releases, or turn off discovery in this browser, and still search the Registry.
+- 0b62b93: A `?replay=<score ID>` link, which a Scoreboard score page opens, offers the replay of that play. The player finds the replay's chart by its file hash or chart fingerprint in the library, then on the Be-Music Registry, and plays the replay from the dialog's Watch button. When the chart is in neither, the dialog names it and comes back once the chart is loaded.
+- 2fd0cb3: The built-in select screen shows Scoreboard results and rivals, under the judge ruleset in force.
+  
+  - Rivals has a folder per rival, in the player's order, of the charts the player is behind on, those close between them, those only the rival cleared and those the rival played lately. Each chart shows the rival's clear lamp and by how many points the player leads or trails. A list is read once its folder is opened, 50 charts at a time, and again after a play is submitted or five minutes later. A chart the library does not hold can be tried from the Be-Music Registry when it delivers it, and the folder's count says how many charts can be played. A chart this device already cleared, or leads on, leaves the list it no longer belongs to. The category shows only for a player signed in with a rival, and signing out forgets it.
+  - Challenges has an Overtaken folder for a player signed in with a rival: the charts on which a rival passed them in the last 30 days, the latest first. Each row names the rival and the gap, and starts with NEW when it happened since the folder was last opened. A chart leaves the list once the player ties the rival or takes the lead back.
+  - Almost there also lists, for a signed-in player, the charts where a failed play ended within 10 points of gauge of a clear and those where the next place on the Scoreboard is within 1% of the maximum EX score. They follow the charts found from this device's records, and each row says what is missing.
+  - Challenges has a Not yet achieved folder, signed in or not: the library's charts nobody has cleared, full-comboed or played, as the Scoreboard tells them, each in a folder of its own. The library is asked about a part at a time as a folder is opened or its end nears.
+  - Every folder shows a rival's clear lamp on each row, and on the card the rival's EX score and the difference, the player's place among the players and how many of them cleared the chart. The rival is the one whose folder is open, else the one with the best score. The charts around the cursor are asked for once it rests, and nothing on the screen moves when the answer arrives.
+  - A folder can be sorted by the difference from your best rival, your place or the clear rate on the Scoreboard. It is read whole first and then put in order once, and charts without the information come last. Folders of more than 2,000 charts do not offer it.
+- bc4739a: Play against Scoreboard rivals: the score targets RIVAL TOP, RIVAL RANK 2 / 3 and RIVAL NEXT 1 to 3 pace towards a score among the rivals' bests and the player's own, counted as beatoraja's `RivalTargetProperty` counts them, RIVAL 1 to 3 towards the best of the n-th rival in the order the player sets on the Scoreboard, and the RIVAL TOP ghost plays the replay of the best run among the rivals. Both need sign-in and use the ruleset the play is judged by.
+  
+  The score graph's pacemaker and, beside a second playfield, the 2P plate name a rival ghost by the rival's `@handle`, else their display name.
+  
+  When a ghost does not show, the console says why: no session, no ranked run, a private replay, a skin without room for it, and so on.
+- 1a2654d: LR2 and beatoraja skins on the decide, play and result screens now receive the best record, the other charts of the folder, the play options, the target and the player's name, so they no longer show 0 or blanks there, and the select screen shows the player's name. An LR2 result skin written for beatoraja draws its graphs of the notes and judgments. Course stages use the skin LR2 would read for that stage on every screen, and the decide screen of a course replay is marked as one.
+  
+  A beatoraja select skin in Lua is loaded again on every return to the select screen, as beatoraja does, so the parts its own timers drive stay after a play. What it writes to a file stays too.
+  
+  The decide screen of a course names the course and its stages, and its result adds up the early and late judgments of every stage.
+  
+  Pick the options, files and offsets an LR2 skin declares in the skin options, which only listed a beatoraja skin's before, and a beatoraja skin's custom numbers in a new Numbers tab. The picks are kept per skin file.
+  
+  While you are signed in, LR2 and beatoraja skins show the Scoreboard's ranking and your rival where they would show their own internet ranking. As on the built-in select screen, the summaries of the charts around the cursor are read for it.
+  
+  The best records now keep the judgments and the score of the best play, how often a chart was cleared and failed, when it was last played and with which options, and the player's totals over every play are kept beside them. Both stay in the browser. Records from before have no judgments until a better EX score is set.
+  
+  A replay slot can follow LR2's save rules, **Clear (LR2)** and **Full combo (LR2)**, and a skin's own sliders and buttons change the volumes, the lane keys and the save rules.
+  
+  A theme that only has a beatoraja result skin now shows it after a play on another skin, and a beatoraja theme without a result skin shows the built-in result instead of going straight back to song select.
+- 89ecd68: On the built-in select screen a difficulty table lists a folder for each of its levels, then its courses, and each level lists every chart the table names. A chart the library does not hold is looked up on the Be-Music Registry once one of its level's charts is focused: one release lists it to try, several ask the player to pick one when it is decided (kept for later visits, and changed with Pick another release in the Add to library panel), and none leaves a row that cannot be played and lists the table's pages for it. The bars of the table and its levels tell the charts it names from those that can be played.
+  
+  A release with a different chart hash or distribution is refused, and if the distribution you picked disappears, the player asks before playing an alternative.
+  
+  A setting in the Catalogs tab of Options shows only the playable charts of difficulty tables for the session and keeps the total count.
+  
+  A table whose header lists no course but names a song list can be added too.
+
+### Patch Changes
+
+- b46228b: End a run of AUTO plays (F10) when Escape leaves the decide screen, and when files dropped or a skin change interrupt it. The run went on with the next chart in place of the select screen.
+- dc86d2f: Use Basecoat's components where the Play page drew its own:
+  
+  - The embedded preview's loading bar is Basecoat's progress bar instead of a native `<progress>`, with a sweeping bar while the size is unknown that stays still under reduced motion.
+  - Help's key labels are Basecoat's `.kbd`, and the history-scope and carried-LN checkboxes are Basecoat checkboxes like their neighbours.
+- 3c96bf7: The page's stylesheet takes only the Basecoat components the page uses instead of all of Basecoat, about 97 KB less CSS (24 KB to 15 KB gzipped for the Basecoat part).
+- 11c888b: The course result on a beatoraja skin compares the run with the player's target over the notes of the whole course, as beatoraja does. It had no target, so the target's numbers were hidden, and a Lua skin that works with `main_state.rate_rival()` as it loads gave way to the built-in result.
+- 771b1e7: A beatoraja theme's result compares the play with your best record from before it: the previous score, max combo, miss count and clear lamp and the differences from them, for a chart, a course stage, a course and a NONSTOP course. It always showed them as on a first play. A run that keeps no record, such as a replay or an AUTO play, is compared with the stored one.
+- eb4fcee: Keep a Bemuse song's `preview_start`, `readme` and `chart_names`, and each chart's `noteCount`, `bpm`, `duration`, `keys`, `scratch` and `bga`, as the index gives them. They are left out of the song's version, so no kept song is fetched again.
+- e49ffea: The Bemuse server field now requires a public HTTPS URL without embedded credentials or secret query parameters. Be-Music Play skips blocked URLs in older lists and applies the same checks to linked files before requesting them directly or through the proxy.
+- 4f16a55: Read the Bemuse servers added together at once instead of one after another. They are still listed in the order given, and a server that fails is still reported on its own.
+- 1d274e2: List the files of `#WAVxx`, `#BMPxx`, `#PREVIEW`, `#STAGEFILE`, `#BANNER` and `#BACKBMP` lines that have another character than a space before the name, such as `#BMP01:movie.wmv`, for a song on a Bemuse server.
+- be786dd: Show the BGA a Bemuse server song serves as `.mpeg`, `.m1v`, `.m2v`, `.wmv`, `.mov` or `.mkv` under another extension than its chart names. Such a file was not recognized, and Bemuse's own video took the BGA's place.
+- 30492f1: Tell the decide screen the judge ruleset of the play about to start, so a skin that uses bmz-player's ids shows it.
+- 83234e7: Refreshing a Bemuse server now applies a 4 MiB size limit and a 15-second timeout to its metadata and sends no credentials. Oversized indexes no longer trigger a proxy retry or enter the cache. Chart and media downloads keep their separate limits.
+- 2dd95c8: Built-in skins get the player's language, so Synesthesia shows its select and result screens in Japanese, and switching the language redraws the screen on show.
+- 1f8e643: The player bundles Orbitron and M PLUS 1p and serves them itself instead of loading them from Google Fonts, so the built-in skin also shows them offline and in local-only mode, and an installed player keeps their files across updates instead of downloading them again.
+- 5e7e478: Fix beatoraja course-result skins showing no BPM graph, note counts by kind or TOTAL after an EXPERT or GRADE course. They now read the stage last played, as beatoraja's course result does.
+  
+  Under the course's name they also show that stage's subtitle, genre, artist, level, BPM and images, where they showed the first stage's with the number of stages reached as the subtitle.
+- 36a7e98: Send a course run that went on past a stage given up with ESC, as LR2's courses do, to the Scoreboard, which ranks it as a failed run. It was not sent.
+- cad0083: Fix the level and the table name on the decide screen of beatoraja skins that read them as they load, such as mz-select, which showed `HYPER0` for a level 5 chart. The chart's `#RANDOM` branches are now drawn before the skin loads, so the skin, the screen and the play have the same ones.
+- aa27b89: The background video of an LR2 skin's decide screen shows from the first play on. It is transcoded while the select screen shows. It had to wait for the select screen's own videos, which held it back until the decide screen had gone.
+- e16b985: Keep the start card's close button reachable on a landscape phone. The card was taller than the screen, so its top, the close button included, sat under the site header; the card now stays within the stage and scrolls its content, with the close button fixed in its corner. A tap on the card also no longer puts the player into fullscreen, which moved the card before the tap reached its button.
+- a80b60b: Fix the embed cutting off a long sound after the last note. A play now lasts until its last sound has rung out, and the play time and the seek bar count it.
+- 489ed1c: The embed's Beta badge no longer covers the chart list's heading: the heading starts past the badge, which sits in the heading's row.
+- a80b60b: The embed shows that a play is loading instead of an empty stage: a card while a picked chart is fetched or a course is prepared, then a spinner with the loaded share until the samples and the BGA are in.
+- ad4c649: Update fflate to 0.8.4, which fixes hangs and crashes on malformed compressed data.
+- 44b2fd0: A new ffmpeg.wasm core reaches players who already have the earlier one. The core was served from a URL without its version and cached for a year, so a browser could keep the old files after an update; the URL now names the version. The deploy workflow uploads the core to R2 when the bucket lacks it.
+- 9cad4cf: Be-Music Play opens directly on chart selection instead of the start card. Players can browse new Registry tracks and public Packages or load a local folder or ZIP without dismissing a dialog.
+  
+  Signed-out players are invited to join the rankings on their first recorded result, without interrupting play.
+  
+  Signing up, signing in and starting as a guest open the shared Be-Music Accounts page, which returns to Play, instead of dialogs in the player. The handle and name typed in the sign-up dialog used to be lost; Accounts asks for them once the account is made. A guest can sign in to another account there instead of returning as the same guest.
+- 11080c2: Go fullscreen on a phone's first tap on the stage. The request was made as the finger went down, before the browser counts the touch as a user gesture, so on a fresh visit it was refused and never made again. It now follows the tap's click, a refused request leaves the next tap to try again, and lane touches during play no longer ask.
+- a20c165: Assign the seven keys, pedal and scratch independently in Options → Keys → FOOTPEDAL. Changing the pedal key leaves double-play bindings intact.
+  
+  Offer FOOTPEDAL skins in the beatoraja skin picker.
+- d9e053e: Show only the avatar in the header: the handle moves to a tooltip on it, and an account without an avatar gets a user icon. The avatar opens a menu with My page on the Scoreboard and Account settings, both in another tab, and Sign out, which signs out without leaving the player. It used to open the Scoreboard page directly.
+- 6b022e0: Switching profiles could load another player's Bemuse servers and difficulty tables. Be-Music Play now saves each profile's sources, external catalogs included, separately and restores them from that profile's existing settings.
+  
+  Difficulty tables restored from an older client now appear even if this device previously marked them as removed.
+- b1fbdc4: Play a KaleidBeat chart's own decide, play-stop and result sounds, including its first-play result sound on a recorded play of a chart with no record before it.
+- 558bf54: Give a pressed key to one row of the key config. A row left waiting on one page took the key as well when a row on another page was clicked next.
+- c550862: The key filter in Options offers every supported bmson key count, 24 and 48 keys included. Saved settings and selection positions keep it across visits.
+- c05893b: Show what the player asked for last, however slowly an earlier choice loads. A chart, a course, a replay or a skin that finished loading late could take the screen from a chart started since, lock the options of a play that never showed, or replace its status line.
+  
+  Keep the skin family and the skin options picked last. When two were picked in quick succession, the one whose files took longer to load replaced the later pick.
+  
+  Keep a chart that was just picked when the select screen lists new courses in the background, instead of going back to the select screen.
+- d42f746: A large library takes less memory and browser storage, and its charts are read faster the first time: each chart kept its list of sound files three times.
+- ec63383: Show the footer's build time in the viewer's time zone instead of UTC.
+- daa3d35: - The start card's Submit checkbox is remembered on the next visit, as the same setting in the Options dialog is.
+  - The select screen comes back after "Open files" or the folder picker is given files with nothing to import. It used to leave the stage empty.
+- ce45181: A file of an LR2 theme that cannot be read is named in a console warning.
+- d2eb5cf: An LR2 GRADE course now starts with the BATTLE mode, EXTRA MODE, GAMBOL, ADD NOTES, LOUDNESS and the LR2 note effects turned off, as LR2 does. A stage used to play with them, so a course could be played on a chart D-BATTLE or ADD NOTES had changed. The player's own settings come back after the course.
+- 2989d1e: Fixes to NONSTOP courses:
+  
+  - The connections shown for a RANDOM MIX of more than six stages are the ones it is played with, and changing one no longer turns others into FADE. A saved mix is corrected when it is read.
+  - A NONSTOP course that cannot be stitched because of an error says so. Nothing happened before.
+- 087d4e1: - With the player open in two tabs, a play in one no longer erases the best records, dan ranks and play totals the other kept since it opened. The tabs add to the same ones, also when both save at the same moment, and each shows the other's.
+  - A course made, edited or deleted in one tab stays so when another tab saves its courses, and the list of kept Bemuse song files covers every tab, so they stay within their share of the disk.
+  - A Bemuse server or difficulty table added or removed in one tab stays so when the list is edited in another, and so does a Be-Music Skin's setting. Each tab used to store its own copy over the others'. The lists open in the Options dialog follow the other tabs.
+  - An option changed in one tab, a compressor's tuning included, stays so when another option is changed in another tab, and a change made after a reset in the other tab no longer brings the old settings back.
+  - **Reset settings and reload** keeps the dan ranks, as it keeps the best records and the play totals.
+- b6721de: Fix two places where the Options dialog told a play wrongly:
+  
+  - The record line for SP TO DP corrected left out its LIGHT ASSIST. It now reads as for SP TO DP, which is how the play is recorded.
+  - PRACTICE under plugout offered a JUDGERANK that changed nothing. It is now hidden there.
+- 067d2e3: Fix the Options dialog showing, and saving, other options than the plays use. "Reuse previous arrangement", FLOATING HI-SPEED turning HS-FIX off, and FLOATING HI-SPEED switched during a play did not reach the dialog, so the old values were back after a reload. Every change of a play option now reaches the dialog from one place.
+- c17a18d: After an update, a tab still running the previous version no longer writes its parsed charts into the new version's cache, which then listed and played those charts as the old version read them. It no longer reads the new version's either.
+- 56356bd: The play screen's 1P plate names a signed-in player by their handle as `@handle` instead of their display name (which, left blank, showed nothing).
+- 616c9e5: The PRACTICE bar picker no longer cuts the lowest bars off the score in a low window, nor puts its buttons out of reach on a phone. The dialog now scrolls under its buttons, which stay at the bottom, and the score keeps its whole height.
+- 8d7bfd6: Editing library sources in two browsers could restore removed URLs or discard new ones, and removing a source while its addition was still syncing could leave it registered after a connection failure. Be-Music Play now merges edits to external catalogs, manifests, Bemuse servers and difficulty tables by URL, and retries offline changes, removals included, on reconnect.
+  
+  The library source settings show when changes are waiting to sync with your account. The notice clears after a successful retry.
+- e76f2ec: Find the files of a packaged Bemuse song through an index instead of searching the whole list for each one.
+- 7a8a450: Keep the language picked in the header or Help for the next visit; a reload used to go back to the browser's language. `?lang=` in the address picks a language too, and the silent mode texts follow the language shown. The start card's "Play in silent mode" label no longer repeats itself in Safari.
+- 443a5bf: A LIFT changed during play is kept for the next play, as the hi-speed is.
+- b5d539c: Fix a difficulty table that came back until the next reload when it was removed while it was being read.
+- 750855e: An offline settings reset could remain unsynced after a reload. Be-Music Play now retries the reset on reconnect, preserves subsequent edits, and discards queued saves superseded by another tab's reset.
+- 16d6efd: **Reuse previous arrangement** works under every ruleset: under any but beatoraja's the button said the arrangement was selected, but the next play drew a new one.
+  
+  A reused arrangement is dropped when LN MODE or **Note at measure 0** changes, and restores both: the next play kept the recorded ones while the Options dialog showed the new choice.
+- 5c56145: Keep up to 128 recent folder and category positions on this device for each account and the guest, with the sort chosen for each key filter and folder. Positions are not read or written while the account cannot be verified.
+- a1cad55: Fix a play sent from a player left open for more than ten minutes failing with "sign in first": the player's session had ended, so before sending a play or a course run it now renews the session in a hidden frame while Accounts is still signed in, and sends again once if the session ended between the check and the send.
+- f4e25d5: Fix the player staying signed out after a sign-in on another Be-Music host when its page came from the service worker's cache or the back-forward cache, which skip the Worker's silent sign-in: on start and on a restored page, the player asks whether a silent sign-in would succeed and runs it.
+- 4efea4a: Show Japanese help for difficulty tables and recording settings. Explain how gauge rules, replay settings and key assignments work.
+- 9c4a396: Long library source names now wrap beside the Remove button in narrow settings panels, keeping the action visible alongside its source.
+- b5d539c: Keep a play going when a Bemuse server is added while it runs. Adding one threw the play, its decide screen or its result away for the select screen; the server is now read once the select screen is back, as the other sources are.
+- 8cb446c: Switch services from the Play header.
+- a331114: Point every tooltip at its button: only the header's tooltips had a point. Play now takes the services' shared tooltip styles and draws the point in its black bubble's colours and border.
+- 3eb9658: Give the Quit button of a paused play on a phone a solid background. On an upright phone the header's "PLAY" showed through it. It also lines up with the Pause button.
+- c422b85: Fix an automatic recording ending on a bright result screen instead of black when the result screen renders slowly: it now waits for the recorder's fully faded frame before holding black and saving.
+- Updated dependencies: `@be-music/player-browser@0.24.0`, `@be-music/skin-beatoraja@0.9.0`, `@be-music/player-skin-sdk@0.17.0`, `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/skin-lr2@0.8.0`, `@be-music/player-scene-model@0.13.0`, `@be-music/player-engine@0.21.0`, `@be-music/player-ui@0.11.0`, `@be-music/registry-schema@0.1.0`, `@be-music/service-web-theme@0.7.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.18.0
 
 ### Minor Changes

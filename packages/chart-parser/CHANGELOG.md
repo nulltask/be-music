@@ -1,5 +1,52 @@
 # @be-music/chart-parser
 
+## 0.9.0
+
+### Minor Changes
+
+- 09d2f30: Add `applyBMSHeader(json, header, value)`, which sets a BMS header of a parsed chart in the field the parser keeps it in, and `removeBMSHeader(json, header)`, which takes one out.
+- 1a73e10: Export `BMSON_HEADER_FIELDS` and `BMSON_OBJECT_FIELDS`, the bmson fields the reader takes as BMS headers and objects.
+- 4ee40a8: Read `#CHARFILE` into `bms.charFile`, and move the value out of `metadata.extras` when a legacy Be-Music JSON kept it there.
+- 3c5edc5: Add the `conditionalBranches` option to `resolveBMSControlFlowWithDraws`: it keeps the objects of every KaleidBeat `#CONDITIONAL` branch, each tagged with its block and branch, and lists the blocks in `bms.conditionalBlocks`. Nested branches keep the tags of the branches around them, and the measure lengths (channel 02) of a branch stay with it. Be-Music JSON keeps all of this. The conditional reversal paths stay with the default chart and with chart JSON.
+  
+  Read a bmson chart's KaleidBeat `conditional_blocks`, in order of `y` whatever order the document has them in:
+  
+  - The sound, key and mine channels, the `bpm_events`, `stop_events` and `scroll_events`, and the KaleidBeat fields of each branch are read as the document's are, and every branch's sounds get WAV slots.
+  - The `default` branches play like the chart's own objects. The `conditionalBranches` option adds the other branches, tagged, and lists the blocks as for BMS.
+  - Be-Music JSON keeps the other branches in `bmson.conditional`, and reading it back restores them, so an edited chart is written to bmson with every branch once.
+  
+  Add `resolveUndrawnControlFlow`, which builds the chart a song list shows before any draw: the unconditional content plus the `#DEFAULT` branches of the KaleidBeat `#CONDITIONAL` blocks outside every `#IF` / `#SWITCH`. A chart without `#CONDITIONAL` is returned as it is.
+- a1dda08: Read KaleidBeat's `.bmc` commands and its `.bmd` dialect (`parseBMS(text, { bmd: true })`, `parseChart(text, 'bmd')`). The headers are kept in fields of `bms`, which `EXTENSION_HEADER_COMMANDS` and `END_OBJECT_HEADER_COMMANDS` list. `#CONDITIONAL` blocks are kept in `bms.controlFlow`; without the `conditionalBranches` option their first `#DEFAULT` block is played, with an `unsupported-conditional` diagnostic.
+  
+  Read KaleidBeat's bmson fields, which stay in the document, so a bmson chart is written back with them:
+  
+  - `ln_type` and a note's `t` of `4` make an HLN. `info.difficulty`, `comment`, `midi_file`, `chara_file`, the loading images, the system sounds, `song_sound_mode`, `options` (with `enable_constant`, `enable_forecast` and `display_invisible`), `target_hash` and `bga.poor_mode` fill what `#DIFFICULTY`, `#COMMENT`, `#MIDIFILE`, `#CHARFILE`, `#LOADINGFILE` … `#TARGETHASH` and `#POORBGA` fill.
+  - `text_events`, `judge_rank_events` and `speed_events` become `#TEXTxx`, `#EXRANKxx` and `#SPEEDxx` objects.
+  - `potion_notes`, `dummy_notes`, `dummy_mine_notes` and `dummy_potion_notes` become potion and dummy objects on the lanes their `x` names, a potion keeping its exact `recovery` on `event.bmson.recovery`.
+  - A zone of `free_zone_channels` on the scratch lane (`x` 8, or 16 for the 2P side) becomes `SG` / `SI` FREE ZONE objects from `y` to `y + l` (one beat without `l`). Zones that overlap or touch on one side are merged, and the entry's `name` sound plays as a BGM object at each zone's start.
+  
+  Read `#DISPLAYBPM` and numeric bmson `info.display_bpm` as selection metadata.
+- ae27db6: Read `#4K`, `#6K` and UE-style `#8K` into `bms.keyMode`, also from Be-Music JSON. `#4K` has priority over `#6K`, as in Qwilight. These lines were dropped because their names start with a digit, so a chart written back lost them. The declared keyboard decides the lane mode, whatever lanes are in use.
+- 5be3305: Add the `preserveObjectLines` option to `parseBMS` and `parseBMSBytes`. `false` leaves the object data lines outside control flow out of `preservation.bms`, which only writing the chart back reads, so a listing or a play makes each object once instead of twice. Reading the lines of a BMS file and detecting its encoding also take less time.
+
+### Patch Changes
+
+- 562ff2a: A `#BASE 62` chart read back from Be-Music JSON played the wrong sounds inside `#RANDOM` and `#SWITCH`, as the lowercase ids there were turned into uppercase. They keep their case now.
+- ad4c649: Update fflate to 0.8.4, which fixes hangs and crashes on malformed compressed data.
+- ee27d23: Fixes v0.21 bmson charts:
+  
+  - They recovered the gauge far too fast and were judged at the default width: their `total` was read as a percentage and their `judgeRank` was dropped. The `total` is now an absolute TOTAL, as `#TOTAL` is, and `judgeRank` is read as `judge_rank`. The fingerprint of such a chart changes when it has either field.
+  - A chart with a `null` in `bpmNotes` or `stopNotes` failed to load. The entry is now skipped, as in a 1.0.0 chart.
+- a32fb31: Record the line order of mines (`bmsLineOrder`) where a measure and channel has several lines, so that of two mines at one position the one of the first line counts, as in beatoraja.
+- de8c42a: A BPM, STOP, SCROLL or SPEED object in a `#RANDOM` or `#SWITCH` branch took effect even when a later line outside the branch had one at the same position. The parser now records the order of these lines (`bmsLineOrder`), as it does for notes, so that the later line counts, against a `#CONDITIONAL` branch too. The length a branch sets for a measure (`02`) had the same fault and is fixed the same way.
+- a11c9be: A header with another character than a space after its name was dropped, such as `#BMP01:movie.wmv`, `#SUBTITLE<SP ANOTHER>` or `#PLAYLEVEL:5`, and an `#ENDIF;` left its block open. They are read where LR2 and beatoraja read them.
+  
+  Damaged object data keeps its other objects in place: every two characters are a slot, and an unusable character, a space included, reads as `0`, as in LR2. Unusable characters took no slot before, and the data ended at the first space.
+  
+  Read `#GENLE`, a misspelling, as `#GENRE`, as uBMplay does.
+- 877d857: `parseBMSBytes` lists in `bms.wavNameBytePrefixes` only the `#WAV` file names whose text does not tell their first two bytes. It listed every name, which took time to build and to keep for a chart with hundreds of sounds. Use `wavNameBytePrefixOfText` from `@be-music/chart-model` for a name that is not listed.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-source@0.10.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.8.1
 
 ### Patch Changes

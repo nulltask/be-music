@@ -1,5 +1,42 @@
 # @be-music/player-ui
 
+## 0.11.0
+
+### Minor Changes
+
+- e96e779: `be-music-chart-list` shows a folder's icon in place of the `DIR` badge, named for screen readers by what the folder lists: a folder, a Bemuse server, a difficulty table, a Registry Artist, Team or Package, or a category of the built-in select screen (Library, Favorites, Recent, Challenges, Rivals, Level, Courses, Records, Added from, Creators, Folders and servers and Discover the Registry). The heading bars of the search results get a rule, and the bar listed while more of a folder is read a turning loader.
+  
+  A chart's row shows what its folder says of it (an entry's `note`) before the artist.
+  
+  Render only the visible rows, nearby entries and the selected row in large chart lists to keep scrolling responsive.
+- 45e0404: `be-music-chart-score` colours a 9 KEY chart lane by lane: the notes, long notes and lanes take the colours of the nine buttons, as in the playfield, instead of the white and blue of the keys-and-scratch modes. `ChartScoreLane` carries the lane's `button`, and the `--be-music-chart-score-button-*` custom properties (`white`, `yellow`, `green`, `blue`, `red`) set the colours.
+- 4addf35: `be-music-chart-list` lights the player's and an opponent's clear lamps on a chart's row, and `be-music-chart-details` shows the player's place, the clear rate and the opponent's score, through their new `bestRecord` and `scoreboard` properties. `be-music-select-screen` hands both on from its frame.
+- c98b937: The select screen has controls that filter the open folder: by text, by source or folder name, by the limits of the initial BPM, the note count and the chart level, by clear lamp and DJ level, and Playable only. It emits `folder-filter-change` when users edit or clear them.
+  
+  When Playable only hides matching charts that need a connection, the screen shows how many, and players can show unplayable charts again without losing the other filters. It also shows the controller menu.
+- b96e9c8: `be-music-notes` and `be-music-playfield` draw `frame.invisibleNotes`, the notes that only sound, as green bars under the notes to hit.
+- fc473cc: Count an empty POOR once. Under LR2 the BP counted each twice, and the notes judged, the pacemaker and the combo breaks counted them as notes. The panels of both players now read the counts the runtime gives, and `resolveGameplayPanels` returns the combo breaks as `comboBreaks`.
+- 405dcd8: Show the Long Note Override in the play settings panel.
+- 89cebc8: `be-music-playback-controls` and `be-music-preview-hud` have a gear left of the full-screen button that opens an options menu. Set `autoPlay` for an AUTO checkbox (`auto-play-change`), and `options` in the controls' `data`, or `playbackOptions` on the HUD, for the key sounds, the BGM, the invisible notes and a hi-speed slider from 1x to 10x (`playback-option-change`). Without either there is no gear.
+- b96e9c8: `be-music-preview-hud` shows a centred spinner with the loaded share while the play loads its samples and BGA (`stage: 'loading'`). Style or hide it through the `buffering` part.
+- cb8f3af: The gameplay HUD names the 2P player (`BeMusicSecondPlayerRuntime.name`, such as a rival ghost's): the cabinet's 2P plate shows it in place of Player 2P, held to the 1P plate's width, and the compact HUD's 2P block in place of 2P.
+
+### Patch Changes
+
+- adcec48: Use Basecoat's components in the DOM player screens: the decide screen's loading bar is Basecoat's progress bar instead of a native `<progress>`, the seek and volume sliders take Basecoat's range style (thumb ring and disabled look), and the judgment table is a Basecoat `.table` that keeps its compact rows.
+- 3c96bf7: `basecoatTheme` carries only the Basecoat components the elements use instead of all of Basecoat: its stylesheet, which ships inside the JavaScript, shrinks from about 222 KB to 92 KB (22 KB to 10 KB gzipped). The elements look the same.
+- 11515a7: A BGA video drawn by a DOM playfield, such as the embed preview, is no longer squeezed into the square BGA frame: it keeps its aspect, centered over black, as the built-in view draws it.
+- 77cecbb: The playfield draws 9 KEY notes as round, glossy bars in the colours of the nine buttons, instead of the flat white and blue bars of the keys-and-scratch modes. The lanes, their key beams and their hold marks take the same colours, and the keys under the judgement line are round instead of square. A line across a note's middle marks its judgement position, which the note is centred on; mines, potions and invisible notes are centred too.
+- 11efbaa: Show the ruleset `dx` as DX Mode in the play settings.
+- 3eb47b5: Draw the foot pedal's lane in lime, with a flat plate under it instead of a key.
+- 548af56: Count only the notes the player scores in the chart score's note counts: a FREE ZONE of `17` / `27` is drawn but not counted, and a KaleidBeat `SF`–`SI` zone counts once without the scratch notes inside it. `be-music-notes` and `be-music-playfield` draw `frame.freeZones` as a band under the notes.
+- beed5b3: The icon-only buttons of `be-music-playback-controls` (play / pause, mute, options, full screen) and the paused preview's play button name themselves in a tooltip on hover, as their `aria-label` does for screen readers. The Basecoat theme now includes Basecoat's tooltip, with a point toward its button as in the services' tooltips.
+- 445ec79: The DOM playfield dropped frames on dense charts because every part canvas cleared and repainted each frame. A part now repaints only when its data changed (a still BGA image counts as unchanged; a video or keyed layer still repaints), hides its canvas while it has nothing to draw so the browser does not composite an empty layer, and the judgment display sets the canvas font only when it changes.
+- 79c3ef1: The playfield paints a KaleidBeat potion in the mine's colours inverted, a teal edge with a light core.
+- d55ecd4: The playfield marks a charge note to let go of at its end with a solid triangle on its tail, so it does not look like a note to hit, and draws an HLN's tail as faint as an LN's, since nothing is judged there. The triangle and the back-spin chevron are lime inside a dark rim and point down at the tail: the white chevron pointing up blended into the white notes beside it and was hard to see on a lit key beam.
+- dce645e: Show chart modes, difficulty, clear lamps and playability in selection details and expose them to assistive technology, with a note when a chart requires a connection or its release is unavailable. Offer details for unresolved charts and missing course stages while keeping retries available.
+- Updated dependencies: `@be-music/player-skin-sdk@0.17.0`, `@be-music/chart-model@0.14.0`
+
 ## 0.10.3
 
 ### Patch Changes

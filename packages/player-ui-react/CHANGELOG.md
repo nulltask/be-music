@@ -1,5 +1,15 @@
 # @be-music/player-ui-react
 
+## 0.4.0
+
+### Minor Changes
+
+- 479881f: Add `BeMusicReadmeDialog`, the React wrapper of `<be-music-readme-dialog>`, the one element that had none.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/player-ui@0.11.0`
+
 ## 0.3.6
 
 ### Patch Changes

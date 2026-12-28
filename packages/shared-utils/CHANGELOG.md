@@ -1,5 +1,19 @@
 # @be-music/shared-utils
 
+## 0.9.0
+
+### Minor Changes
+
+- 8e92aba: Add `createSHA256` to `@be-music/shared-utils/hash`: a SHA-256 fed piece by piece, for files too large to hold in memory at once.
+- 254a746: Add `EveryField` and `withoutUndefined`: code that builds an object with them names every field, the optional ones too, so a field added to the type does not compile until each place has decided on it. `NoneLeftOut` does the same for a list of a type's keys.
+- a4e7820: Add `md5HexOfBytes` to `@be-music/shared-utils/hash`, moved from the browser player so the Registry identifies charts by MD5 the same way.
+- 2b8137b: Add `unzipEntries` in `@be-music/shared-utils/zip`: it unpacks a ZIP and reads the names an archiver wrote without the UTF-8 flag as UTF-8 or Shift_JIS. The rule moves here from the browser player, so the player and the Registry read an archive's names the same way.
+
+### Patch Changes
+
+- ad4c649: Update fflate to 0.8.4, which fixes hangs and crashes on malformed compressed data.
+- 12bc372: Check a malicious asset path (`isMaliciousAssetPath`) with one pattern instead of splitting the path into segments, about five times faster. Asset lookups check every candidate path, so resolving a chart's sounds and images gets faster too.
+
 ## 0.8.1
 
 ### Patch Changes

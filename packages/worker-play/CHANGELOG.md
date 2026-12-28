@@ -1,5 +1,30 @@
 # @be-music/worker-play
 
+## 0.3.0
+
+### Minor Changes
+
+- d125539: Serve the default SoundFont of KaleidBeat `.bmd` charts from R2 at `/soundfont/`, cached as immutable.
+- 2be1efc: Store library preferences separately for each account and reject stale updates with a revision check and conditional writes. A deployment can pause their sync with `LIBRARY_PREFERENCES_SYNC=off`, without changing stored revisions or interrupting Options saves.
+
+### Patch Changes
+
+- 3edbb1a: Fix a page opened while another tab was signing in showing up signed out, or a sign-in in one tab failing because another tab started one: each sign-in now keeps its transaction in its own cookie, and a silent sign-in pauses the next ones for a minute only after it fails, not while it runs.
+- 44b2fd0: Serve each version of the ffmpeg.wasm core from its own path, `/ffmpeg-core/<version>/`, so an update is never answered from a cache of the earlier core. The earlier paths still answer for pages opened before the update.
+- c98b937: Keep settings for each signed-in player and the guest separate when Be-Music Play sends its library owner. Reject requests from a page whose session has changed.
+  
+  Check the page owner before forwarding subscription reads and writes to the Scoreboard.
+- 93828ce: Serve preview avatars through the Accounts and Scoreboard service bindings. Keep avatar redirects on the player origin without forwarding browser credentials to either service.
+- a78eff5: Keep the preview out of search engines: every response carries `X-Robots-Tag: noindex`, because the embed and its assets are open without Cloudflare Access.
+- 087d4e1: The proxy for charts, tables and archives on other sites answers with `x-content-type-options: nosniff` and `content-security-policy: default-src 'none'; sandbox`, its errors included, so nothing it passes on runs as a page or a script of the player's origin. It names the upstream type only for archives, JSON, plain text, sounds, images and videos, and answers everything else as `application/octet-stream`.
+- c98b937: Check each archive proxy destination, including redirects. Reject private hosts and credential-bearing URLs, drop validators on cross-origin redirects and omit upstream details from error responses.
+- 656f563: Pass the Registry's origin to the player (`REGISTRY_ORIGIN`), so it reads catalogs from the Registry of its own environment.
+- a1cad55: Serve `/session-renewed`, the empty page where the player's hidden frame lands after renewing its session.
+- 1ece9ef: Reject stale account settings writes that include the last synchronized timestamp so Play can retry concurrent edits.
+- f8676ca: Fix signing in or out on another Be-Music host not reaching this one: it now shares the sign-in state on the site's domain, so it signs in on its next page after a sign-in elsewhere, signs out with any other host, and signing out here signs every host out, Accounts included.
+- 4e8571a: Fix the player's page answering with a JSON error when a silent sign-in failed: the page now shows signed out.
+- Updated dependencies: `@be-music/app-play@0.19.0`, `@be-music/service-auth-client@0.3.0`
+
 ## 0.2.0
 
 ### Minor Changes

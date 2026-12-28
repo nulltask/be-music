@@ -1,5 +1,16 @@
 # @be-music/player-node-audio
 
+## 0.3.0
+
+### Minor Changes
+
+- d125539: Play the synthesizer sounds of KaleidBeat `.bmd` charts: the session renders them with a SoundFont before the play and sounds them as it sounds a sample.
+- 5aadd14: Play the MIDI file a chart names with `#MIDIFILE` as background music: the session renders it with a SoundFont before the play and sounds it from the start of the chart. Without the file or a font the chart plays on after a warning.
+
+### Patch Changes
+
+- Updated dependencies: `@be-music/audio-sample@0.2.0`, `@be-music/chart-model@0.14.0`, `@be-music/chart-source@0.10.0`, `@be-music/player-engine@0.21.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.2.11
 
 ### Patch Changes
