@@ -97,6 +97,8 @@ export function relaxBeatorajaJSON(source: string): string {
   const length = source.length;
   for (let i = 0; i < length; i += 1) {
     const code = source.charCodeAt(i);
+    // Whitespace, digits, `:` and `[` are most of what stands outside strings, and nothing here acts on them.
+    if (code <= 0x20 || (code >= 0x30 && code <= OPEN_BRACKET)) continue;
     if (code === QUOTE) {
       // Skip to the closing quote; nothing inside a string is relaxed.
       for (i += 1; i < length; i += 1) {
@@ -115,37 +117,35 @@ export function relaxBeatorajaJSON(source: string): string {
       }
       continue;
     }
+    if (code !== COMMA && code !== OPEN_BRACE && !isClose(code)) continue;
+    // What these need depends on the character after them, past whitespace and comments.
+    const after = skipWhitespace(source, i + 1);
+    const next = after < length && source.charCodeAt(after) === SLASH ? peekNonWhitespace(source, after) : after;
+    // No character is -1; reading past the end would make this a floating-point number.
+    const nextCode = next >= 0 && next < length ? source.charCodeAt(next) : -1;
     if (code === COMMA) {
-      // Trailing-comma drop: look ahead past whitespace; if we land on `]`/`}`, swallow the comma.
-      const next = peekNonWhitespace(source, i + 1);
-      if (next !== -1 && isClose(source.charCodeAt(next))) {
+      // Trailing-comma drop: before a `]`/`}`, swallow the comma.
+      if (isClose(nextCode)) {
         result += source.slice(start, i);
         start = i + 1;
       }
-      continue;
-    }
-    if (code === OPEN_BRACE) {
+    } else if (code === OPEN_BRACE) {
       // `{{` doubled-open typo: when the next non-whitespace character is another `{`, drop THIS one
       // (the outer of the pair) — `play5.json` line 307 has `"value": {{"x":20, …}},` where the
       // matching `}}` only closes the entry + value pair, NOT the typo `{`. So eliding the typo open
       // alone leaves the close braces correctly balanced. Skipping the SECOND `{` instead (which the
       // earlier draft did via a stack) would make the relaxer also drop a real close brace later, and
       // a depth-balanced object falls out unclosed.
-      const next = peekNonWhitespace(source, i + 1);
-      if (next !== -1 && source.charCodeAt(next) === OPEN_BRACE) {
+      if (nextCode === OPEN_BRACE) {
         result += source.slice(start, i);
         start = i + 1;
       }
-      continue;
+    } else if (startsNewElement(nextCode)) {
+      // Missing-comma insert: the next non-whitespace character starts a new value, so inject a `,`.
+      result += `${source.slice(start, i + 1)},`;
+      start = i + 1;
     }
-    if (isClose(code)) {
-      // Missing-comma insert: if the next non-whitespace character starts a new value, inject a `,`.
-      const next = peekNonWhitespace(source, i + 1);
-      if (next !== -1 && startsNewElementChar(source[next]!)) {
-        result += `${source.slice(start, i + 1)},`;
-        start = i + 1;
-      }
-    }
+    i = after - 1;
   }
   return start === 0 ? source : result + source.slice(start);
 }
@@ -154,6 +154,7 @@ const QUOTE = 0x22;
 const BACKSLASH = 0x5c;
 const COMMA = 0x2c;
 const OPEN_BRACE = 0x7b;
+const OPEN_BRACKET = 0x5b;
 const SLASH = 0x2f;
 const ASTERISK = 0x2a;
 const NEWLINE = 0x0a;
@@ -179,6 +180,13 @@ function isWhitespace(code: number): boolean {
   return code === 0x20 || code === 0x09 || code === NEWLINE || code === 0x0d;
 }
 
+/** The first index from `from` that holds no whitespace, or the end. */
+function skipWhitespace(source: string, from: number): number {
+  let index = from;
+  while (index < source.length && isWhitespace(source.charCodeAt(index))) index += 1;
+  return index;
+}
+
 /** The next character that is neither whitespace nor part of a comment. */
 function peekNonWhitespace(source: string, from: number): number {
   for (let i = from; i < source.length; i += 1) {
@@ -191,13 +199,12 @@ function peekNonWhitespace(source: string, from: number): number {
   return -1;
 }
 
-function startsNewElementChar(ch: string): boolean {
-  if (ch === '{' || ch === '[' || ch === '"') return true;
+function startsNewElement(code: number): boolean {
+  if (code === OPEN_BRACE || code === OPEN_BRACKET || code === QUOTE) return true;
   // Numeric / sign starters.
-  if ((ch >= '0' && ch <= '9') || ch === '-' || ch === '+') return true;
+  if ((code >= 0x30 && code <= 0x39) || code === 0x2d || code === 0x2b) return true;
   // Bare keywords (`true`, `false`, `null`) — rarely seen in skins, but cheap to honor.
-  if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) return true;
-  return false;
+  return (code >= 0x61 && code <= 0x7a) || (code >= 0x41 && code <= 0x5a);
 }
 
 // A string, a structural character, or a bare run. libGDX ends a bare name at `:` and a bare value at a line end, `,`

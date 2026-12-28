@@ -70,6 +70,22 @@ describe('expandBeatorajaWildcard', () => {
     expect(expandBeatorajaWildcard(files, 'skin/default/play.json', 'system.png')).toEqual(['skin/default/system.png']);
   });
 
+  it.each([
+    ['a*.png', ['A1.png', 'a(1).png', 'a.png', 'aba.png']],
+    ['*(1)*', ['a(1).png', 'b(1).PNG']],
+    ['a*1*.png', ['A1.png', 'a(1).png']],
+    ['*.p*g', ['A1.png', 'a(1).png', 'a.png', 'aba.png', 'b(1).PNG']],
+    // The texts around a `*` never share a character.
+    ['ab*ba.png', []],
+    ['a**ba.png', ['aba.png']],
+    ['*', ['A1.png', 'a(1).png', 'a.png', 'aba.png', 'b(1).PNG', 'readme']],
+    ['a.*.png', []],
+  ])('matches %s whatever the case, with every other character as written', (pattern, names) => {
+    const all = ['a.png', 'b(1).PNG', 'readme', 'a(1).png', 'A1.png', 'aba.png'];
+    const files = makeFiles([['play.json', '{}'], ...all.map((name) => [`lane/${name}`, ''] as const)]);
+    expect(expandBeatorajaWildcard(files, 'play.json', `lane/${pattern}`)).toEqual(names.map((name) => `lane/${name}`));
+  });
+
   it('returns an empty array when no files match', () => {
     const files = makeFiles([['skin/default/play.json', '{}']]);
     expect(expandBeatorajaWildcard(files, 'skin/default/play.json', 'play/background/*.png')).toEqual([]);
