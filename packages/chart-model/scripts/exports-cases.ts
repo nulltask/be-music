@@ -32,6 +32,10 @@ BENCH_BMD_CHART.events = Array.from({ length: 64 }, (_, index) => ({
   position: [index & 3, 4] as const,
   value: index % 2 === 0 ? '01' : '02',
 }));
+const BENCH_MIDI_CHART = createEmptyJSON('bms');
+BENCH_MIDI_CHART.bms.midiFile = 'song.mid';
+BENCH_MIDI_CHART.bms.soundFont = 'own.sf2';
+
 let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
@@ -1027,6 +1031,21 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.resolveLandmineDamageBase', {
     run: () => {
       chartAPI.resolveLandmineDamageBase({ bms: { bmd: true } });
+    },
+  });
+  define('chart-model.resolveChartMIDIFile', {
+    run: () => {
+      chartAPI.resolveChartMIDIFile(BENCH_MIDI_CHART);
+    },
+  });
+  define('chart-model.midiFileSampleKey', {
+    run: () => {
+      chartAPI.midiFileSampleKey(3);
+    },
+  });
+  define('chart-model.createMIDIFileEvent', {
+    run: () => {
+      chartAPI.createMIDIFileEvent(3);
     },
   });
   define('chart-model.parseBMDSoundDefinition', {
