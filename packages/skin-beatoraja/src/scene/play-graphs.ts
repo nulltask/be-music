@@ -5,6 +5,7 @@ import {
   type PlayHistory,
   type PlayJudgment,
 } from '@be-music/player-scene-model';
+import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 import { beatorajaGaugeModeFromString, type BeatorajaGaugeState } from '../elements/gauge.ts';
 import {
   JUDGE_LANE_REF_1P_BASE,
@@ -168,13 +169,22 @@ interface TrackedNote extends BeatorajaJudgeGraphNote {
   judged: boolean;
 }
 
+/** The notes of a lane in time order, with what finds the waiting ones without going through all of them. */
+interface TrackedLane {
+  readonly notes: readonly TrackedNote[];
+  /** For each note, the latest end of it and the notes before it, so none of those ends later. */
+  readonly latestEndMs: readonly number[];
+  /** Every note before this one is judged. */
+  firstWaiting: number;
+}
+
 /**
  * The judge graphs of a play (`judgegraph[].type` 1 and 2, `SkinNoteDistributionGraph` TYPE_JUDGE and TYPE_EARLYLATE):
  * per second of the chart, how many of its notes wait for a judgment and how many got each one. Type 2 parts the
  * judgments under PERFECT into early and late.
  */
 export class BeatorajaJudgeStateTracker {
-  private readonly lanes = new Map<string, TrackedNote[]>();
+  private readonly lanes = new Map<string, TrackedLane>();
   private readonly graphs: { readonly 1: BeatorajaNoteGraph; readonly 2: BeatorajaNoteGraph };
   private readonly judges: number[][];
   private readonly earlyLate: number[][];
@@ -186,13 +196,14 @@ export class BeatorajaJudgeStateTracker {
       Array.from({ length: seconds }, () => Array.from({ length: slots }, () => 0));
     this.judges = columns(JUDGE_SLOTS);
     this.earlyLate = columns(EARLY_LATE_SLOTS);
+    const byChannel = new Map<string, TrackedNote[]>();
     for (const note of notes) {
       if (this.secondOf(note) === undefined) continue;
-      const lane = this.lanes.get(note.channel);
-      if (lane === undefined) this.lanes.set(note.channel, [{ ...note, judged: false }]);
+      const lane = byChannel.get(note.channel);
+      if (lane === undefined) byChannel.set(note.channel, [{ ...note, judged: false }]);
       else lane.push({ ...note, judged: false });
     }
-    for (const lane of this.lanes.values()) lane.sort((left, right) => left.startMs - right.startMs);
+    for (const [channel, lane] of byChannel) this.lanes.set(channel, trackLane(lane));
     this.reset();
     const maxCount = beatorajaNoteGraphHeight(this.judges.map((bucket) => bucket[0]!));
     this.graphs = {
@@ -224,7 +235,8 @@ export class BeatorajaJudgeStateTracker {
   private reset(): void {
     for (const bucket of [...this.judges, ...this.earlyLate]) bucket.fill(0);
     for (const lane of this.lanes.values()) {
-      for (const note of lane) {
+      lane.firstWaiting = 0;
+      for (const note of lane.notes) {
         note.judged = false;
         const second = this.secondOf(note)!;
         this.judges[second]![0]! += 1;
@@ -242,12 +254,13 @@ export class BeatorajaJudgeStateTracker {
   private judge(judgment: PlayJudgment): void {
     const slot = beatorajaJudgeStateSlot(judgment.judge);
     if (slot < 1) return;
-    const note = this.findNote(judgment);
-    if (note === undefined) return;
+    const found = this.findNote(judgment);
+    if (found === undefined) return;
+    const { lane, index } = found;
+    const note = lane.notes[index]!;
     this.settle(note, slot, judgment.deltaMs);
     if (note.head !== true || slot !== beatorajaJudgeStateSlot('POOR')) return;
-    const lane = this.lanes.get(note.channel)!;
-    const tail = lane[lane.indexOf(note) + 1];
+    const tail = lane.notes[index + 1];
     if (tail !== undefined && !tail.judged) this.settle(tail, slot, judgment.deltaMs);
   }
 
@@ -270,35 +283,51 @@ export class BeatorajaJudgeStateTracker {
     return second >= 0 && second < this.judges.length ? second : undefined;
   }
 
-  private findNote({ seconds, deltaMs, channel }: PlayJudgment): TrackedNote | undefined {
+  private findNote({ seconds, deltaMs, channel }: PlayJudgment): { lane: TrackedLane; index: number } | undefined {
     const atMs = seconds * 1000;
     const lane = channel === undefined ? undefined : this.lanes.get(channel);
     const own = lane === undefined ? undefined : findWaitingNote(lane, atMs, deltaMs);
-    if (own !== undefined) return own;
-    let nearest: TrackedNote | undefined;
+    if (own !== undefined) return { lane: lane!, index: own };
+    let nearest: { lane: TrackedLane; index: number } | undefined;
+    let nearestMs = Infinity;
     for (const other of this.lanes.values()) {
       if (other === lane) continue;
-      const note = findWaitingNote(other, atMs, deltaMs);
-      if (note !== undefined && (nearest === undefined || note.startMs < nearest.startMs)) nearest = note;
+      const index = findWaitingNote(other, atMs, deltaMs);
+      if (index === undefined || other.notes[index]!.startMs >= nearestMs) continue;
+      nearest = { lane: other, index };
+      nearestMs = other.notes[index]!.startMs;
     }
     return nearest;
   }
 }
 
-/** The waiting note of a lane, in time order, that a judgment `deltaMs` off (> 0 late) at `atMs` is for. */
-function findWaitingNote(lane: readonly TrackedNote[], atMs: number, deltaMs?: number): TrackedNote | undefined {
+function trackLane(notes: TrackedNote[]): TrackedLane {
+  notes.sort((left, right) => left.startMs - right.startMs);
+  let latest = -Infinity;
+  const latestEndMs = notes.map((note) => (latest = Math.max(latest, note.endMs)));
+  return { notes, latestEndMs, firstWaiting: 0 };
+}
+
+/** The index of a lane's waiting note that a judgment `deltaMs` off (> 0 late) at `atMs` is for. */
+function findWaitingNote(lane: TrackedLane, atMs: number, deltaMs?: number): number | undefined {
+  const { notes } = lane;
   if (deltaMs === undefined) {
-    return lane.find((note) => !note.judged && note.startMs <= atMs + UNTIMED_JUDGE_LEAD_MS);
+    while (notes[lane.firstWaiting]?.judged === true) lane.firstWaiting += 1;
+    const first = notes[lane.firstWaiting];
+    return first !== undefined && first.startMs <= atMs + UNTIMED_JUDGE_LEAD_MS ? lane.firstWaiting : undefined;
   }
   const noteMs = atMs - deltaMs;
-  let nearest: TrackedNote | undefined;
+  let nearest: number | undefined;
   let distance = JUDGE_NOTE_REACH_MS;
-  for (const note of lane) {
+  // The notes before the first that ends within reach all end out of it.
+  const from = findFirstIndexAtOrAfter(lane.latestEndMs, noteMs - JUDGE_NOTE_REACH_MS, (endMs) => endMs);
+  for (let index = from; index < notes.length; index += 1) {
+    const note = notes[index]!;
     if (note.startMs > noteMs + distance) break;
     if (note.judged) continue;
     const off = Math.max(note.startMs - noteMs, noteMs - note.endMs, 0);
     if (off < distance) {
-      nearest = note;
+      nearest = index;
       distance = off;
     }
   }
