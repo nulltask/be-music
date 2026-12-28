@@ -1,5 +1,5 @@
 import type { CourseDefinition, NonstopConnection } from './definition.ts';
-import { finishCourseDraft, LR2_COURSE_MAKER_MAX_STAGES, withNonstopConnection } from './maker.ts';
+import { finishCourseDraft, LR2_COURSE_MAKER_MAX_STAGES } from './maker.ts';
 import { LR2_RANDOM_MIX_NAME, resolveLR2RandomMixSettings, type LR2RandomMixSettings } from './random-mix.ts';
 
 /*
@@ -334,7 +334,7 @@ export function createRandomMixCourse(
   options: { defaultConnection?: NonstopConnection } = {},
 ): CourseDefinition | undefined {
   if (stages.length === 0) return undefined;
-  const course = finishCourseDraft(
+  return finishCourseDraft(
     {
       kind,
       name: LR2_RANDOM_MIX_NAME,
@@ -348,13 +348,4 @@ export function createRandomMixCourse(
     },
     options.defaultConnection !== undefined ? { defaultConnection: options.defaultConnection } : {},
   );
-  // `finishCourseDraft` gives the default only after LR2's five course-maker stages; a draw has it after every one.
-  if (course?.kind === 'nonstop') {
-    const connection = options.defaultConnection ?? 'fade';
-    const connections: NonstopConnection[] = [];
-    for (let index = 1; index < stages.length; index += 1) connections.push(connection);
-    // Setting one of them again writes them all into the course's hash.
-    return withNonstopConnection({ ...course, connections }, 0, connection);
-  }
-  return course;
 }
