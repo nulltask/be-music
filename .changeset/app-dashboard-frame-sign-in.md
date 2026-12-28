@@ -2,4 +2,4 @@
 '@be-music/app-dashboard': patch
 ---
 
-Let Be-Music Play renew a session in its hidden frame. In Chromium the authorization redirect was blocked there, so a player open for more than ten minutes could not submit its plays to the Scoreboard.
+Let Be-Music Play renew an ended session in a hidden frame, so a player left open can go on submitting its plays to the Scoreboard.

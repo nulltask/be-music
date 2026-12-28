@@ -2,22 +2,14 @@
 '@be-music/player-browser': minor
 ---
 
-The built-in select screen lists the library by category, while the LR2 and beatoraja screens keep their own folders: a select policy's `layout` picks the tree, a collection's `categories` gives what the host knows of it, and `createSelectScene` takes the player's `favorites` and reports changes through `on.favorites`. A position carried from one tree to the other lands on the same chart. The built-in screen opens a library with nothing to play on the Registry's offer, asks the host for the next part of a folder read in parts through `on.more`, and its skins draw the loading bar and what a folder says of a chart (an entry's `note`).
+The built-in select screen lists the library by category, while the LR2 and beatoraja screens keep their own folders. A collection's `categories` gives what the host knows of it, and `createSelectScene` takes the player's `favorites` and reports changes through `on.favorites`. A position carried from one tree to the other lands on the same chart.
 
-The built-in screen remembers the folder, focused chart and sort for each key filter across plays.
-
-Press F9 to toggle a chart or fixed course favorite and F10 to switch between music and courses on the built-in screen.
-
-Expose `createGamepadMenuInput` so dialogs can accept the same controller buttons as the player. The built-in screen assigns gamepad keys 3 and 5 to favorites and course selection.
-
-Keep the current Discover chart order while browsing, apply removals and availability changes immediately, and use the published order on re-entry.
-
-Keep the selected row and visible order during catalog updates in Library, Level, Added from and Discover. Apply removals immediately and show the new order when the folder reopens.
-
-The native select screen can filter the open folder by text, source and playability or launch a separate global text search.
-
-Restore the built-in sort when reopening a folder while preserving fixed list orders.
-
-Export `playSampleRemoteBytes` so hosts can estimate known remote sample sizes for a chart without loading audio.
-
-Press F10 in a package, artist or team folder to open a fixed course containing the selected chart or another visible chart. Press F10 again to return with the same folder filter.
+- A library with nothing to play opens on the Registry's offer. A folder read in parts asks the host for its next part through `on.more`.
+- The skins draw a loading bar, whose icon spins on Synesthesia (slower with reduced effects, still with effects off), and what a folder says of a chart (an entry's `note`). The Plain skin counts a folder of folders by its folders, and Synesthesia heads such a list as folders and gives the folder of a Registry Artist, Team or Package its own icon.
+- The screen remembers the folder, the focused chart and the sort for each key filter across plays, and the last selected entry of closed folders and nested categories across sessions, even when the chart order changes. Folders of the same name keep separate sorts, and lists with a fixed order keep it.
+- Library, Level, Added from and Discover keep the selected row and the visible order during catalog updates. Removals and availability changes apply immediately, and the new order shows when the folder reopens.
+- The native select screen can filter the open folder by text, source and playability, tells how many charts the playability filter hides while offline, and can launch a separate global text search.
+- A changed search text is reported through `on.searched`, so the host can search the Be-Music Registry. The results past the library's are listed under heading bars, which the Plain and Synesthesia skins draw as rules.
+- The key filter goes on after 9 keys to 24 and 48 keys, and to the other key counts found in the library: those of bmson charts and the declared `#4K`, `#6K` and `#8K` of BMS charts. LR2 keeps its original cycle.
+- F9 toggles a chart or fixed course favorite, and F10 switches between music and courses. In a package, artist or team folder, F10 opens a fixed course containing the selected chart or another visible chart, and F10 again returns with the same folder filter. Gamepad keys 3 and 5 are assigned to favorites and course selection.
+- The controller menu switches categories and adjusts the folder filters. `createGamepadMenuInput` is exposed so that dialogs can accept the same controller buttons as the player.

@@ -6,4 +6,4 @@ Know the ids bmz-player adds to beatoraja's for the decide, play and result scre
 
 Add the resolvers behind them to `/scene`: `resolveBMZNumber`, `resolveBMZIndex`, `resolveBMZText` and `resolveBMZOps` over `BMZFacts`, `planBMZBPMChanges` and `findBMZBPMChanges` for the BPM changes, and `resolveBMZSplitJudge` for the judge areas. No id of beatoraja's changes its meaning.
 
-Read bmz-player's conditions joined with `&&` in a `draw` and an `op`, such as `"number(19062) >= 10 && number(19062) < 100"`, in Lua skins too. They failed as Lua, so its bundled antique skin drew every form of its BPM change over the others.
+Read bmz-player's conditions joined with `&&` in a `draw` and an `op`, such as `"number(19062) >= 10 && number(19062) < 100"`, in Lua skins too, as its bundled antique skin does to draw one form of its BPM change at a time.
