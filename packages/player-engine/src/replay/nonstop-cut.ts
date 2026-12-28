@@ -1,6 +1,6 @@
 import { shiftChartOptionProgram } from './chart-options.ts';
 import type { ReplayConditionalBlock } from './conditional-blocks.ts';
-import { applyFieldRules, type FieldRules } from './field-rules.ts';
+import { applyFieldRules, applyFieldRulesToAll, type FieldRules } from './field-rules.ts';
 import type {
   BeMusicReplay,
   ReplayChart,
@@ -120,8 +120,8 @@ const INPUT_RULES: FieldRules<ReplayInputEvent, NonstopStageCut> = {
 };
 
 function cutInputs(cut: NonstopStageCut): ReplayInputEvent[] {
-  const { offsetUs } = cut.stage;
-  return cut.inputs.map((input, seq) => applyFieldRules({ ...input, seq }, INPUT_RULES, offsetUs, cut));
+  const copies = cut.inputs.map((input, seq) => ({ ...input, seq }));
+  return applyFieldRulesToAll(copies, INPUT_RULES, cut.stage.offsetUs, cut);
 }
 
 const CONDITIONAL_BLOCK_RULES: FieldRules<ReplayConditionalBlock, NonstopStageCut> = {
@@ -141,8 +141,8 @@ const JUDGE_RANK_RULES: FieldRules<ReplayJudgeRank, NonstopStageCut> = {
 };
 
 function cutNotes(notes: readonly ReplayNote[], cut: NonstopStageCut): ReplayNote[] {
-  const { offsetUs } = cut.stage;
-  return notes.map((note, id) => applyFieldRules({ ...note, id }, NOTE_RULES, offsetUs, cut));
+  const copies = notes.map((note, id) => ({ ...note, id }));
+  return applyFieldRulesToAll(copies, NOTE_RULES, cut.stage.offsetUs, cut);
 }
 
 const CHART_RULES: FieldRules<ReplayChart, NonstopStageCut> = {
