@@ -314,6 +314,8 @@ Catalog pages are bound to one snapshot / ETag; if it changes midway, start agai
 
 ### 3.7 Courses, dan certifications and difficulty tables (normative)
 
+The initial release hides Courses, dan certifications and difficulty tables from public pages, search and Studio. Set `SHOW_COURSES_AND_TABLES=true` to enable their pages and forms. While hidden, those routes return HTTP 404. The v0 API, stored data and published `header.json` and `data.json` files remain available.
+
 Besides delivering charts, the Registry registers and publishes lists that refer to charts. Each refers to charts only by chart fingerprint and file hashes, never copying audio or chart files, and may refer to charts the Registry does not host (charts distributed elsewhere).
 
 | Kind              | What it is                                                                                                        | Existing format                                                                                                                                                  |

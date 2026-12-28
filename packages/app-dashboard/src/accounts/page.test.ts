@@ -57,7 +57,7 @@ describe('Accounts page', () => {
     expect(page).toMatch(/<a class="[^"]*" data-link href="https:\/\/play\.example\/api\/auth\/sign-in"/);
     expect(page).not.toContain('data-auth-action="guest"');
   });
-  test('keeps preview Donate only in the footer', () => {
+  test('keeps Donate in the footer when enabled', () => {
     const page = renderAccountPage({
       ...input,
       showDonateLink: true,
@@ -65,16 +65,36 @@ describe('Accounts page', () => {
     });
     expect(page.split('</main>')[0]).not.toContain('https://donate.example');
     // The footer links the configured Play; the rest follow the request's host.
-    expect(page).toContain(
-      '<footer class="text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs"><p lang="en">Public Beta. Data may be deleted without notice.</p><nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services"><a class="underline underline-offset-4 hover:text-foreground" data-service="dashboard" href="https://be-music.app/dashboard">Dashboard</a><a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.example/">Play</a><a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a><a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.be-music.app/">Registry</a></nav><div class="space-y-2"><a class="underline underline-offset-4 hover:text-foreground" href="https://donate.example/api/auth/sign-in">Donate</a></div><p>© 2026 Be-Music Dev Team · MIT License</p></footer>',
+    const footer = page.slice(page.lastIndexOf('<footer'));
+    expect(footer).toContain(
+      '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
     );
+    expect(footer).toContain('<nav class="flex flex-wrap items-center gap-x-4 gap-y-1" aria-label="Services">');
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="dashboard" href="https://be-music.app/dashboard">Dashboard</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="play" href="https://play.example/">Play</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="scoreboard" href="https://scoreboard.be-music.app/">Scoreboard</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" data-service="registry" href="https://registry.be-music.app/">Registry</a>',
+    );
+    expect(footer).toContain(
+      '<a class="underline underline-offset-4 hover:text-foreground" href="https://donate.example/api/auth/sign-in">Donate</a>',
+    );
+    expect(footer).toContain('<p>© 2026 Be-Music Dev Team · MIT License</p>');
     expect(page).not.toContain('>Accounts</a>');
     expect(page).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');
     expect(page).not.toContain('>beta</span>');
     expect(page.slice(page.lastIndexOf('<footer'))).not.toContain('>Beta</span>');
     const japanese = renderAccountPage({ ...input, locale: 'ja' });
     expect(japanese).toContain('>Be-Music Accounts</a><span class="badge" data-variant="outline">Beta</span>');
-    expect(japanese).toContain('<p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p>');
+    expect(japanese).toContain(
+      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+    );
     expect(japanese).toContain('lang="ja"');
     expect(japanese).not.toContain('Public Beta');
   });
