@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createLaneHoldHistory,
-  LANE_HOLD_HISTORY_MS,
+  LANE_HOLD_HISTORY_US,
   recordLaneDown,
   recordLaneUp,
   wasLaneDownAt,
@@ -51,24 +51,24 @@ describe('lane hold history', () => {
     const history = createLaneHoldHistory();
     recordLaneDown(history, ['a'], 0);
     recordLaneUp(history, ['a'], 10);
-    recordLaneDown(history, ['a'], 20 + LANE_HOLD_HISTORY_MS);
+    recordLaneDown(history, ['a'], 20 + LANE_HOLD_HISTORY_US);
     expect(history.spans).toHaveLength(1);
   });
 
   test('pruning keeps the recent spans in order', () => {
     const history = createLaneHoldHistory();
-    for (const downMs of [0, 100, 200, 300]) {
-      recordLaneDown(history, ['a'], downMs);
-      recordLaneUp(history, ['a'], downMs + 50);
+    for (const downUs of [0, 100_000, 200_000, 300_000]) {
+      recordLaneDown(history, ['a'], downUs);
+      recordLaneUp(history, ['a'], downUs + 50_000);
     }
-    // At 2_160 ms the horizon is 160 ms: the spans ending at 50 and 150 go, the ones ending at 250 and 350 stay.
-    recordLaneDown(history, ['a'], 2160);
+    // At 2.16 s the horizon is 0.16 s: the spans ending at 50 and 150 ms go, the ones ending at 250 and 350 ms stay.
+    recordLaneDown(history, ['a'], 2_160_000);
     expect(history.spans).toEqual([
-      { downMs: 200, upMs: 250 },
-      { downMs: 300, upMs: 350 },
-      { downMs: 2160, upMs: undefined },
+      { downUs: 200_000, upUs: 250_000 },
+      { downUs: 300_000, upUs: 350_000 },
+      { downUs: 2_160_000, upUs: undefined },
     ]);
-    expect(wasLaneDownAt(history, 225)).toBe(true);
-    expect(wasLaneDownAt(history, 275)).toBe(false);
+    expect(wasLaneDownAt(history, 225_000)).toBe(true);
+    expect(wasLaneDownAt(history, 275_000)).toBe(false);
   });
 });
