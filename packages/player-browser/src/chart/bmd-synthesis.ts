@@ -12,9 +12,10 @@ import {
   type ResolvedChart,
 } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
-import { loadAssetBytes, resolveChartAsset } from '../collection/collection.ts';
-import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
+import { loadAssetBytes } from '../collection/collection.ts';
+import type { BrowserAssetEntry } from '../collection/types.ts';
 import { logger } from '../logger.ts';
+import { readDefaultSoundFont, resolveChartSoundFont, type SoundFontSource } from './sound-font.ts';
 
 const log = logger('bmd-synthesis');
 
@@ -39,13 +40,11 @@ let rendered: { sampleRate: number; buffers: Map<SoundBank, Map<string, AudioBuf
 /** How long the renders may hold the main thread before they let a frame through, in milliseconds. */
 const RENDER_SLICE_MS = 12;
 
-export interface LoadBMDSynthSamplesOptions {
+export interface LoadBMDSynthSamplesOptions extends SoundFontSource {
   /** Makes the buffers; only its `createBuffer` and `sampleRate` are used. */
   audioContext: Pick<BaseAudioContext, 'createBuffer' | 'sampleRate'>;
   /** The chart as the play resolved it: its objects are the keys of the result. */
   resolved: Pick<ResolvedChart, 'source' | 'sampleTriggers' | 'timing'>;
-  source: BrowserAssetSource;
-  chartPath: string;
   /**
    * Multiplies every BPM: the play tempo when the samples keep their pitch, so a gate ends on its tick at that tempo
    * while the sound keeps its own pitch. 1 when the samples' playback rate follows the tempo.
@@ -60,8 +59,6 @@ export interface LoadBMDSynthSamplesOptions {
   isCancelled?: () => boolean;
   /** Fraction of the sounds rendered. */
   onProgress?: (fraction: number) => void;
-  /** Reads the default SoundFont; `fetch` of `DEFAULT_SOUND_FONT.servedPath` when absent. */
-  fetchDefaultSoundFont?: (servedPath: string) => Promise<Uint8Array>;
 }
 
 export interface BMDSynthSamples {
@@ -153,9 +150,9 @@ export async function loadBMDSynthSamples(options: LoadBMDSynthSamplesOptions): 
 async function resolveSoundBank(
   synth: AudioSynth,
   soundFont: string | undefined,
-  options: Pick<LoadBMDSynthSamplesOptions, 'source' | 'chartPath' | 'fetchDefaultSoundFont'>,
+  options: SoundFontSource,
 ): Promise<SoundBank | undefined> {
-  const entry = soundFont === undefined ? undefined : resolveChartAsset(options.source, options.chartPath, soundFont);
+  const entry = resolveChartSoundFont(soundFont, options);
   if (entry !== undefined) {
     let pending = chartSoundBanks.get(entry);
     if (pending === undefined) {
@@ -169,12 +166,9 @@ async function resolveSoundBank(
     }
     const soundBank = await pending;
     if (soundBank !== undefined) return soundBank;
-  } else if (soundFont !== undefined) {
-    log.info('the chart’s #SOUNDFONT is not in its folder; using the default', { soundFont });
   }
   if (defaultSoundBank === undefined) {
-    const read = options.fetchDefaultSoundFont ?? fetchSoundFont;
-    const pending = read(synth.DEFAULT_SOUND_FONT.servedPath)
+    const pending = readDefaultSoundFont(synth.DEFAULT_SOUND_FONT.servedPath, options)
       .then((bytes) => synth.loadSoundBank(bytes))
       .catch((error: unknown) => {
         log.warn('the default SoundFont could not be loaded', { error });
@@ -184,12 +178,6 @@ async function resolveSoundBank(
     defaultSoundBank = pending;
   }
   return defaultSoundBank;
-}
-
-async function fetchSoundFont(servedPath: string): Promise<Uint8Array> {
-  const response = await fetch(servedPath);
-  if (!response.ok) throw new Error(`${servedPath} answered ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
 }
 
 /** Forgets the loaded fonts and the rendered sounds (tests). */

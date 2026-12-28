@@ -1,8 +1,9 @@
 import { BasicSoundBank, SoundBankLoader } from 'spessasynth_core';
 
 /**
- * A loaded SoundFont: the instruments a `.bmd` sound definition is rendered with. Load one with {@link loadSoundBank}
- * and pass it to `renderBMDSound`; it holds the whole file in memory, so keep one per font.
+ * A loaded SoundFont: the instruments a `.bmd` sound definition or a MIDI file is rendered with. Load one with
+ * {@link loadSoundBank} and pass it to `renderBMDSound` or `renderMIDIFile`; it holds the whole file in memory, so keep
+ * one per font.
  */
 export interface SoundBank {
   /** How many presets (instruments and drum kits) the font holds. */

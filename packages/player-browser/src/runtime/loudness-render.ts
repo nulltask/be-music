@@ -52,6 +52,7 @@ import {
   clampSampleOffset,
   createWebAudioSession,
   decodedSampleKey,
+  type WebAudioMIDIFile,
   type WebAudioSessionSlicePlayback,
 } from './web-audio-session.ts';
 
@@ -101,6 +102,8 @@ export interface LoudnessMixInput {
   readonly synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer>;
   /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
   readonly synthesizedVoices?: ReadonlyMap<BeMusicEvent, string>;
+  /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
+  readonly midiFiles?: readonly WebAudioMIDIFile[];
   /** Every sample's playback rate (`resolveSamplePlaybackRate`). */
   readonly playbackRate: number;
   /** The play tempo: chart seconds per second of output. */
@@ -175,6 +178,12 @@ export function planLoudnessMix(input: LoudnessMixInput): LoudnessMixPlan {
         : Math.max(0, buffer.duration - offset);
     const voiceRate = slice?.rate !== undefined && slice.rate > 0 ? slice.rate : 1;
     endSeconds = Math.max(endSeconds, outputSeconds + sampleSeconds / (rate * voiceRate));
+  }
+  for (const { event, seconds, buffer } of input.midiFiles ?? []) {
+    const outputSeconds = outputAt(seconds);
+    sounds.push({ event, outputSeconds, sampleKey: event.value, order: 1 });
+    buffers.add(buffer);
+    endSeconds = Math.max(endSeconds, outputSeconds + buffer.duration / rate);
   }
   sounds.sort((left, right) => left.outputSeconds - right.outputSeconds || left.order - right.order);
   return {
@@ -477,6 +486,7 @@ async function renderLoudnessSegment(
     ...(input.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: input.bmsonSlicePlayback } : {}),
     ...(input.synthesizedSamples !== undefined ? { synthesizedSamples: input.synthesizedSamples } : {}),
     ...(input.synthesizedVoices !== undefined ? { synthesizedVoices: input.synthesizedVoices } : {}),
+    ...(input.midiFiles !== undefined ? { midiFiles: input.midiFiles } : {}),
     playbackRate: input.playbackRate,
     tempo: input.tempo,
     getChartStartContextTime: () => -startSeconds,

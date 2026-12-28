@@ -14,12 +14,12 @@ pnpm run audio-render chart.bms out.aiff --sample-rate 48000
 pnpm run audio-render chart.bmd out.wav --soundfont ./font.sf2
 ```
 
-KaleidBeat の `.bmd` 譜面は、`#SOUNDFONT` が指す SoundFont、`--soundfont <path>`、既定の SoundFont の順に探してレンダリングします。既定の SoundFont は、初回にユーザーのキャッシュフォルダへダウンロードします（[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音)）。
+KaleidBeat の `.bmd` 譜面と `#MIDIFILE` を持つ譜面は、`#SOUNDFONT` が指す SoundFont、`--soundfont <path>`、既定の SoundFont の順に探してレンダリングします。既定の SoundFont は、初回にユーザーのキャッシュフォルダへダウンロードします（[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音)）。
 
 ## 対応状況
 
 - BMS / bmson / JSON 入力に対応
-- KaleidBeat の `.bmd` 譜面の音の定義を SoundFont で合成
+- KaleidBeat の `.bmd` 譜面の音の定義と、`#MIDIFILE` が指す MIDI ファイルを SoundFont で合成
 - 出力形式 `.wav` / `.aiff`
 - サンプル読込: `WAV` / `MP3` / `OGG` (Vorbis/Opus) / `OPUS`
 - 小節長 / BPM / STOP を反映

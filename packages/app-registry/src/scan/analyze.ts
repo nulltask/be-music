@@ -14,6 +14,7 @@ import {
   resolveChartAssetKey,
   resolveChartAudioKey,
   resolveChartBGAKey,
+  resolveChartMIDIFile,
   resolveChartPlayVariant,
   type ChartAssetLookup,
 } from '@be-music/chart-model';
@@ -66,7 +67,8 @@ export interface ScanIssue {
     | 'missing-title'
     | 'missing-audio'
     | 'missing-image'
-    | 'missing-soundfont';
+    | 'missing-soundfont'
+    | 'missing-midi';
   path: string;
   message: string;
 }
@@ -98,14 +100,16 @@ export interface ScanChart {
   previewPath?: string;
   bannerPath?: string;
   /**
-   * The SoundFont file a `.bmd` chart's `#SOUNDFONT` names, which its synthesizer sounds are rendered with; it is in
-   * `assetRefs` too. Absent when the chart defines no synthesizer sound, names no font, or names one the draft lacks.
+   * The SoundFont file a chart's `#SOUNDFONT` names, which the synthesizer sounds of a `.bmd` and a `#MIDIFILE` are
+   * rendered with; it is in `assetRefs` too. Absent when the chart has neither, names no font, or names one the draft
+   * lacks.
    */
   soundFontPath?: string;
   /**
    * What the chart's synthesizer sounds play on `soundFontPath`, each written once (`soundFontNoteOf`), sorted: the
-   * prepare job keeps only these parts of the font. Absent with `soundFontPath`, and in a report made before the scan
-   * listed them, whose font is then delivered whole.
+   * prepare job keeps only these parts of the font. Absent with `soundFontPath`. The font is delivered whole when only
+   * these are absent: for a chart with a `#MIDIFILE`, which may play any of it, and in a report made before the scan
+   * listed them.
    */
   soundFontNotes?: string[];
   /** Sound references that resolved to no file. */
@@ -253,8 +257,10 @@ interface ChartAssets {
   soundFontNotes?: string[];
   missingAudio: string[];
   missingImages: string[];
-  /** The `#SOUNDFONT` a `.bmd` chart names when no file of the draft is it. */
+  /** The `#SOUNDFONT` a chart plays sounds with when no file of the draft is it. */
   missingSoundFont?: string;
+  /** The chart's `#MIDIFILE` when no file of the draft is it. */
+  missingMIDIFile?: string;
 }
 
 /**
@@ -300,19 +306,28 @@ export function resolveChartAssets(chart: BeMusicJSON, path: string, lookup: Cha
       if (image === banner) bannerPath = key;
     }
   }
+  // The player plays the chart without a MIDI file it does not find.
+  const midiFile = resolveChartMIDIFile(chart)?.path;
+  const midiFilePath = midiFile === undefined ? undefined : resolveChartAssetKey(path, midiFile, lookup);
+  if (midiFilePath !== undefined) assetRefs.add(midiFilePath);
   // The player looks for the font in the chart's folder and falls back to its default one, so a missing font leaves
   // the chart playable.
-  const soundFont = soundFontNotes.size > 0 ? chart.bms.soundFont?.trim() : undefined;
+  const soundFont =
+    soundFontNotes.size > 0 || midiFilePath !== undefined ? chart.bms.soundFont?.trim() || undefined : undefined;
   const soundFontPath = soundFont ? resolveChartAssetKey(path, soundFont, lookup) : undefined;
   if (soundFontPath !== undefined) assetRefs.add(soundFontPath);
   return {
     ...(previewPath === undefined ? {} : { previewPath }),
     ...(bannerPath === undefined ? {} : { bannerPath }),
-    ...(soundFontPath === undefined ? {} : { soundFontPath, soundFontNotes: [...soundFontNotes].sort() }),
+    ...(soundFontPath === undefined ? {} : { soundFontPath }),
+    ...(soundFontPath === undefined || midiFilePath !== undefined
+      ? {}
+      : { soundFontNotes: [...soundFontNotes].sort() }),
     assetRefs: [...assetRefs],
     missingAudio: [...missingAudio],
     missingImages: [...missingImages],
     ...(soundFont && soundFontPath === undefined ? { missingSoundFont: soundFont } : {}),
+    ...(midiFile !== undefined && midiFilePath === undefined ? { missingMIDIFile: midiFile } : {}),
   };
 }
 
@@ -368,7 +383,15 @@ function analyzeChart(
       message: `The SoundFont resolves to no file, so the player's default one is used: ${assets.missingSoundFont}`,
     });
   }
-  const { missingSoundFont: _missingSoundFont, ...chartAssets } = assets;
+  if (assets.missingMIDIFile !== undefined) {
+    issues.push({
+      severity: 'warning',
+      code: 'missing-midi',
+      path: file.path,
+      message: `The MIDI file resolves to no file, so the chart plays without it: ${assets.missingMIDIFile}`,
+    });
+  }
+  const { missingSoundFont: _missingSoundFont, missingMIDIFile: _missingMIDIFile, ...chartAssets } = assets;
   return {
     path: file.path,
     format,

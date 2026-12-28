@@ -105,3 +105,4 @@
 - [0066: 最近の履歴とお気に入りをアカウントごとに分ける](./0066-library-owner.ja.md)
 - [0067: 名前を言ってはいけないあのゲームに準拠したルールセットを DX Mode と呼ぶ](./0067-dx-mode-ruleset.ja.md)
 - [0068: 譜面をずらさず、譜面より前からプレイを始める](./0068-play-starts-before-its-chart.ja.md)
+- [0069: 譜面の `#MIDIFILE` をプレイ前にレンダリングし、譜面の先頭から鳴らす](./0069-midi-file-background-sound.ja.md)

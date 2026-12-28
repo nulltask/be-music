@@ -57,7 +57,7 @@ export interface CLIArgs {
   endOnFailure?: boolean;
   debugActiveAudio: boolean;
   renderAudioPath?: string;
-  /** A SoundFont file for a KaleidBeat `.bmd` chart that brings none (`PlayerOptions.soundFontPath`). */
+  /** A SoundFont file for a chart that needs one and brings none (`PlayerOptions.soundFontPath`). */
   soundFontPath?: string;
   audio: boolean;
   volume?: number;
@@ -459,7 +459,7 @@ export function printUsage(): void {
       '  --high-speed <rate>       TUI note fall speed multiplier, 0.5-10.0 in 0.5 steps (default: 1.0)',
       '  --audio / --no-audio      Enable or disable in-game audio playback (default: on)',
       '                           Audio backend: node-web-audio-api (fixed)',
-      '  --soundfont <path>        SoundFont for a .bmd chart that brings none (default: fetched once and cached)',
+      '  --soundfont <path>        SoundFont for a .bmd chart or #MIDIFILE without one (default: fetched once and cached)',
       '  --tui / --no-tui          Enable or disable TUI play screen (default: on in TTY)',
       '                           When disabled, playback runs in AUTO mode and prints realtime trigger logs',
       '  --kitty-graphics          Enable Kitty graphics protocol BGA rendering when supported (default: on)',

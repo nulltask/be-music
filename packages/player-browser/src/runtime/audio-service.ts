@@ -43,6 +43,7 @@ import {
   type ChartPreviewTarget,
   type ChartPreviewWindow,
 } from '../chart/preview.ts';
+import { keepMIDIFilesOfTrack, releaseMIDIFiles } from '../chart/midi-file.ts';
 import { logger } from '../logger.ts';
 import type { BeatorajaSkinAudio } from '../skin/beatoraja/audio.ts';
 import { AudioAnalyzer, SILENT_AUDIO, type AudioFeatures } from './audio-analysis.ts';
@@ -611,6 +612,7 @@ function createPreviewControls(s: ServiceState): AudioServicePreview {
       // The samples kept from the last play stay while the cursor is on a chart of its track, for a play of another
       // chart of it (`ChartSampleCache.keepTrackOf`).
       s.chartSamples.keepTrackOf(target?.source, target?.chart.chartPath);
+      keepMIDIFilesOfTrack(target?.source, target?.chart.chartPath);
       if (target === undefined) {
         s.previewEngine?.focus(undefined);
         s.previewOwner = undefined;
@@ -737,6 +739,7 @@ function disposeService(s: ServiceState): void {
   }
   s.theme = {};
   s.chartSamples.release();
+  releaseMIDIFiles();
   if (s.system !== undefined) {
     const { context, musicBus, bgmDuck, previewBus, cueBus, analyzer } = s.system;
     s.system = undefined;

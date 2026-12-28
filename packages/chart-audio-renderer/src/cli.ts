@@ -102,7 +102,7 @@ function printUsage(): void {
       '',
       'Advanced options:',
       '  --base-dir <path>         Base directory to resolve audio samples',
-      '  --soundfont <path>        SoundFont for a .bmd chart that brings none (default: fetched once and cached)',
+      '  --soundfont <path>        SoundFont for a .bmd chart or #MIDIFILE without one (default: fetched once and cached)',
       '  --normalize               Enable peak normalization (default)',
       '  --no-normalize            Disable normalization',
     ].join('\n') + '\n',

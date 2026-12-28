@@ -225,6 +225,7 @@ export {
   type BMDSoundRender,
   type BMDSynthesisPlan,
 } from './bmd-synthesis.ts';
+export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
 export { resolvePotionRecovery } from './potion-dummy-notes.ts';
 export {
   detectBGAOverflow,

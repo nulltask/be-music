@@ -52,6 +52,7 @@ import {
 } from './engine-trace.ts';
 import type {
   AudioSession,
+  AudioSessionBackgroundSound,
   CreatePlayerUIRuntimeContext,
   PlayerInputRuntime,
   PlayerOptions,
@@ -662,15 +663,17 @@ function createSessionRealtimeAudio(
       queueAudioEvent(change.event, change.seconds);
     },
   );
+  const added = new Map(audioSession?.backgroundSounds?.map((sound) => [sound.event, sound]));
   const backgroundAudio = createRealtimeAudioCursor(
-    queuesAudio ? backgroundTriggers : [],
+    queuesAudio ? withSessionSounds(backgroundTriggers, [...added.values()]) : [],
     (trigger) => {
       // A `#CONDITIONAL` branch sounds only where it is played: the play loop queues these sounds after the judge on such
       // a chart, so a block the tick reaches has taken its branch. In a two-player play they follow the 1P player's.
       if (!firesBeforeTempoReversal(chartInPlay.reversal, trigger.seconds, trigger.channel)) return;
       if (!isConditionalSoundPlayed(conditional, trigger.event, trigger.seconds)) return;
       if (!uiEnabled) {
-        writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
+        const path = added.get(trigger.event)?.path ?? wavResources[trigger.sampleKey];
+        writeRealtimeTriggeredEventLog(writeOutput, trigger, path, 'realtime');
       }
       queueAudioEvent(trigger.event, trigger.seconds);
     },
@@ -678,6 +681,26 @@ function createSessionRealtimeAudio(
     conditional,
   );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
+}
+
+type BackgroundTrigger = Pick<
+  SessionChart['backgroundTriggers'][number],
+  'event' | 'seconds' | 'channel' | 'sampleKey'
+>;
+
+/** The chart's background sounds with the audio session's own (`AudioSession.backgroundSounds`) in time order. */
+function withSessionSounds(
+  triggers: readonly BackgroundTrigger[],
+  sounds: readonly AudioSessionBackgroundSound[],
+): readonly BackgroundTrigger[] {
+  if (sounds.length === 0) return triggers;
+  const added = sounds.map(({ event, seconds }) => ({
+    event,
+    seconds,
+    channel: event.channel,
+    sampleKey: event.value,
+  }));
+  return [...added, ...triggers].sort((left, right) => left.seconds - right.seconds);
 }
 
 /** The estimate of the sounds still ringing that `debugActiveAudio` shows, for a strategy that wants one. */

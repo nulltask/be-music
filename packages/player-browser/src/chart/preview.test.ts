@@ -51,6 +51,10 @@ const synthMocks = vi.hoisted(() => ({ loadBMDSynthSamples: vi.fn() }));
 
 vi.mock('./bmd-synthesis.ts', () => synthMocks);
 
+const midiMocks = vi.hoisted(() => ({ loadMIDIFiles: vi.fn() }));
+
+vi.mock(import('./midi-file.ts'), async (importOriginal) => ({ ...(await importOriginal()), ...midiMocks }));
+
 /**
  * Pure helpers plus a tiny fake-AudioContext harness for the chart-preview engine. The real asset lookup wiring is
  * already covered in collection-level tests; here we only need to observe preview scheduling behavior.
@@ -151,6 +155,8 @@ beforeEach(() => {
   collectionMocks.resolveChartAudioAsset.mockImplementation((_source, _chartPath, path) => ({ path }));
   synthMocks.loadBMDSynthSamples.mockReset();
   synthMocks.loadBMDSynthSamples.mockResolvedValue(undefined);
+  midiMocks.loadMIDIFiles.mockReset();
+  midiMocks.loadMIDIFiles.mockResolvedValue([]);
 });
 
 describe('resolveChartPreviewPath', () => {
@@ -337,6 +343,32 @@ describe('ChartPreviewEngine', () => {
     expect(sources[0]!.buffer).toBe(synthesized);
     expect(sources[1]!.buffer).not.toBe(synthesized);
     expect(synthMocks.loadBMDSynthSamples.mock.calls[0]![0]).toMatchObject({ chartPath: 'song/test.bms' });
+  });
+
+  test('plays the chart’s MIDI file from its first sound, with the keysounds in time with it', async () => {
+    const chart = createEmptyJSON('bms');
+    chart.metadata.bpm = 120;
+    chart.measures = [{ index: 0, length: 1 }];
+    chart.events = [{ measure: 1, channel: '11', position: [0, 1], value: 'AA' }];
+    chart.resources.wav = { AA: 'key.wav' };
+    chart.bms.midiFile = 'song.mid';
+    // A bar of setup: silent for its first second.
+    const pcm = new Float32Array(400).fill(0.5, 100);
+    const buffer = Object.assign(makeMockAudioBuffer(4), { length: 400, sampleRate: 100, getChannelData: () => pcm });
+    midiMocks.loadMIDIFiles.mockImplementation(async ([plan]) => [{ event: plan.event, seconds: 0, buffer }]);
+    const { audioContext, output, sources } = makePreviewAudioMocks();
+    const engine = new ChartPreviewEngine(audioContext, output, { focusDelayMs: 0, fallbackDurationSeconds: 3 });
+
+    engine.focus(makePreviewTarget(chart));
+
+    await vi.waitFor(() => expect(sources).toHaveLength(2));
+    expect(sources[0]!.buffer).toBe(buffer);
+    const [startAt, offset] = sources[0]!.start.mock.calls[0]! as [number, number];
+    expect(startAt).toBe(0);
+    expect(offset).toBeCloseTo(1, 1);
+    // The keysound at chart second 2 keeps its place against the file.
+    expect(sources[1]!.start.mock.calls[0]![0]).toBeCloseTo(2 - offset, 6);
+    expect(midiMocks.loadMIDIFiles.mock.calls[0]![1].preview.maxSeconds).toBe(3);
   });
 
   test('plays a slot that only #EXWAV declares', async () => {

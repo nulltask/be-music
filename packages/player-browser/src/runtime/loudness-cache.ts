@@ -173,12 +173,15 @@ export async function resolveLoudnessCacheIdentity(
   analyzerVersion: string,
 ): Promise<LoudnessCacheIdentity> {
   const wavResources = resolveBmsWAVResources(input.chart);
+  const midiFiles = new Map((input.midiFiles ?? []).map(({ event, buffer }) => [event.value, buffer]));
   const keys = [
     ...new Set(plan.sounds.flatMap((sound) => (sound.sampleKey === undefined ? [] : [sound.sampleKey]))),
   ].sort();
   // The samples hash side by side: Web Crypto digests off the main thread.
   const assets = await Promise.all(
     keys.flatMap((key) => {
+      const midiFile = midiFiles.get(key);
+      if (midiFile !== undefined) return [digestAudioBuffer(midiFile).then((digest) => `${key}=${digest}`)];
       const path = wavResources[key];
       if (typeof path !== 'string') return [];
       const buffer =

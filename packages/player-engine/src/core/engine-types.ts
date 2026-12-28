@@ -372,8 +372,9 @@ export interface PlayerPlayRuntime {
   holdAfterChart?: { signal: AbortSignal; onSettled?: () => void };
   audioBaseDir?: string;
   /**
-   * A SoundFont file for the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the chart's own `#SOUNDFONT`
-   * is not in its folder. Read by an audio session that reads files; without it such a session uses its default font.
+   * A SoundFont file for the chart's `#MIDIFILE` and the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the
+   * chart's own `#SOUNDFONT` is not in its folder. Read by an audio session that reads files; without it such a session
+   * uses its default font.
    */
   soundFontPath?: string;
   onLoadProgress?: (progress: PlayerLoadProgress) => void;
@@ -647,6 +648,12 @@ export interface AudioSession {
   getClockState?: () => AudioSinkClockState;
   getActiveAudioFiles?: () => string[];
   getActiveAudioVoiceCount?: () => number;
+  /**
+   * Background sounds the backend plays beside the chart's own: its `#MIDIFILE`, which no object of the chart plays. The
+   * engine starts each at its chart second and, after a seek, partway, as it does a BGM object's. They are not part of
+   * the chart: no judgment, replay or chart end depends on them.
+   */
+  readonly backgroundSounds?: readonly AudioSessionBackgroundSound[];
   triggerEvent?: (event: BeMusicEvent) => void;
   /**
    * Plays `event`'s sound at `outputSeconds` on the clock {@link getClockState} reports (`outputSeconds`): the engine
@@ -681,6 +688,16 @@ export interface AudioSession {
    * backend without it keeps playing at the tempo it started with.
    */
   setTempo?: (tempo: number) => void;
+}
+
+/** A sound an {@link AudioSession} adds to the chart's background ({@link AudioSession.backgroundSounds}). */
+export interface AudioSessionBackgroundSound {
+  /** What the engine hands back to the session to play the sound; the session knows it by identity. */
+  readonly event: BeMusicEvent;
+  /** The chart second it starts at. */
+  readonly seconds: number;
+  /** The file it comes from, for the event log. */
+  readonly path?: string;
 }
 
 /**

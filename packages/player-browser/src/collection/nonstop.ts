@@ -15,8 +15,8 @@ export interface NonstopAssetStage {
 /** The chart path a stitched NONSTOP chart is played under: its resources are named from the source root. */
 export const NONSTOP_CHART_PATH = 'nonstop.bms';
 
-/** What a stage's path names: a keysound, an image or video, or the SoundFont of a `.bmd` chart. */
-type NonstopAssetKind = 'wav' | 'bmp' | 'soundfont';
+/** What a stage's path names: a keysound, an image or video, a MIDI file, or the SoundFont a chart is synthesized with. */
+type NonstopAssetKind = 'wav' | 'bmp' | 'midi' | 'soundfont';
 
 /** How a stage's WAV / BMP path resolved: the name it is filed under, and the files behind it (none when missing). */
 interface NonstopAssetMatch {
@@ -32,7 +32,7 @@ const PREFETCH_SLICE_MS = 8;
 /**
  * The assets of a stitched NONSTOP chart, whose stages can come from different folders or sources:
  *
- * - `assetPath` is `stitchNonstopCourse`'s `assetPath`: it finds a stage's WAV, BMP or SoundFont file the way that stage alone would
+ * - `assetPath` is `stitchNonstopCourse`'s `assetPath`: it finds a stage's WAV, BMP, MIDI or SoundFont file the way that stage alone would
  *   (`#PATH_WAV`, the codec and image-extension fallbacks, LR2's parent-folder lookup) and names it `s<stage>/<the file's
  *   key in its source>`; a file that is not there keeps its declared path under the stage's chart folder;
  * - `source` holds every file `assetPath` found, under those names, for the stitched chart (played as
@@ -98,7 +98,7 @@ export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
       if (first !== undefined && firstKey !== undefined) {
         match = { name: `s${index}/${firstKey}`, entry: first.entry, candidates: found.map(({ entry }) => entry) };
       }
-    } else if (kind === 'soundfont') {
+    } else if (kind === 'midi' || kind === 'soundfont') {
       const entry = resolveChartAsset(stage.source, stage.chartPath, path);
       const key = entry === undefined ? undefined : keyIn(index, entry);
       if (entry !== undefined && key !== undefined) match = { name: `s${index}/${key}`, entry };
