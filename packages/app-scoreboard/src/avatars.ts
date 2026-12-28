@@ -1,19 +1,21 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import { profile } from './db/schema.ts';
-import { prepareAvatarUpload, type AvatarUpload } from '@be-music/service-avatar';
+import { GENERATED_AVATAR_VERSION, prepareAvatarUpload, type AvatarUpload } from '@be-music/service-avatar';
 export {
   AVATAR_MAX_BYTES,
+  GENERATED_AVATAR_VERSION,
   detectAvatarType,
   generatedAvatarSVG,
   type AvatarType,
   type AvatarUpload,
 } from '@be-music/service-avatar';
 
-/** The URL of a player's icon; the version (the upload's hash, or `g` for the generated one) busts caches on change. */
+/** The URL of a player's icon; the version (the upload's hash, or the generated icon's) busts caches on change. */
 export function avatarURL(handle: string, avatarKey: string | null): string {
   if (avatarKey?.startsWith('https://')) return avatarKey;
-  const version = avatarKey === null ? 'g' : (/\/([0-9a-f]{16})[0-9a-f]*\.\w+$/.exec(avatarKey)?.[1] ?? 'u');
+  const version =
+    avatarKey === null ? GENERATED_AVATAR_VERSION : (/\/([0-9a-f]{16})[0-9a-f]*\.\w+$/.exec(avatarKey)?.[1] ?? 'u');
   return `/players/${encodeURIComponent(handle)}/avatar?v=${version}`;
 }
 
