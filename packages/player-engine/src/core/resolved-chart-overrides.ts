@@ -54,6 +54,9 @@ export function withChartOverrides(source: ResolvedChart, overrides: Partial<Res
     get shadowedNotes() {
       return source.shadowedNotes;
     },
+    get coveredBmsonEvents() {
+      return source.coveredBmsonEvents;
+    },
     get mines() {
       return source.mines;
     },

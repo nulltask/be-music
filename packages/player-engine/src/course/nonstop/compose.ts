@@ -85,10 +85,10 @@ export interface NonstopStageInput {
  * moves a stitched note, sound, rank, timing or scroll change, or changes gauge inputs; keep earlier rules reachable
  * through `options.stitch`.
  */
-export const NONSTOP_STITCH_VERSION = 8;
+export const NONSTOP_STITCH_VERSION = 9;
 
 /** The stitching rule versions {@link stitchNonstopCourse} can follow. */
-export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
+export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 export interface StitchNonstopOptions extends NonstopPlanOptions {
   /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default); one it does not know is refused. */
@@ -258,10 +258,15 @@ const STOP_THAW_SECONDS = (2 * MEASURE_SECONDS) / GRID_PER_MEASURE;
 const LENGTH_SLACK = 1e-4;
 /**
  * A stage with every mine its chart has. The stitched chart then leaves out those a note takes the place of like any
- * other chart, or keeps them for a replay that was recorded with them.
+ * other chart, or keeps them for a replay that was recorded with them. From rule version 9 the notes its long notes
+ * cover are left out as in the stage alone.
  */
-function resolveStage(source: BeMusicJSON, pms: boolean): ResolvedChart {
-  return resolveChart(source, { keepCoveredMines: true, ...(pms ? { chartPath: '.pms' } : {}) });
+function resolveStage(source: BeMusicJSON, pms: boolean, stitch: number = NONSTOP_STITCH_VERSION): ResolvedChart {
+  return resolveChart(source, {
+    keepCoveredMines: true,
+    keepCoveredNotes: stitch < 9,
+    ...(pms ? { chartPath: '.pms' } : {}),
+  });
 }
 
 /** {@link stitchNonstopCourse}, with bmson output forced by `bmsonOutput`. */
@@ -290,7 +295,7 @@ function stitchNonstopCourseAs(
     if ((options.stitch ?? NONSTOP_STITCH_VERSION) < 3 && source.events.some((event) => event.bmson?.up === true)) {
       source = { ...source, events: source.events.map(withoutBmsonUp) };
     }
-    return resolveStage(source, bmsonStage >= 0 && stage.pms === true);
+    return resolveStage(source, bmsonStage >= 0 && stage.pms === true, options.stitch);
   });
   if (resolved.some((chart) => chart.playVariant.startsWith('generic-'))) {
     const incompatible = resolved.findIndex((chart) => chart.playVariant !== resolved[0]!.playVariant);
@@ -313,7 +318,7 @@ function stitchNonstopCourseAs(
       ((options.stitch ?? NONSTOP_STITCH_VERSION) >= 3 &&
         resolved.some((stage) => stage.notes.some((note) => isHeldLongNote(note) && note.lnMode !== 1))));
   if (asBmson && bmsonStage < 0)
-    resolved = resolved.map((stage, index) => resolveStage(stage.source, stages[index]!.pms === true));
+    resolved = resolved.map((stage, index) => resolveStage(stage.source, stages[index]!.pms === true, options.stitch));
   const state = createStitchState({
     stages,
     options,
@@ -1065,7 +1070,8 @@ function addStageObjects(
   for (const event of chart.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const value = normalizeObjectKey(event.value, chart.idBase, chart.sourceFormat === 'bmson');
-    if (channel === '01') add(chart.timing.eventToSeconds(event), '01', wav(value, event), event);
+    if (channel === '01' || chart.coveredBmsonEvents.has(event))
+      add(chart.timing.eventToSeconds(event), '01', wav(value, event), event);
     else if (!asBmson && BGA_CHANNELS.has(channel)) add(chart.timing.eventToSeconds(event), channel, bmp(value));
   }
   if (asBmson) {

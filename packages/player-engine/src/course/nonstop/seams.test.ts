@@ -165,11 +165,36 @@ describe('a note that starts inside a long note of the stage before', () => {
     ]);
   });
 
-  test('leaves what the notes of one stage do to each other to its chart', () => {
-    const stage = bms('#BPM 120', '#LNTYPE 1', '#WAV01 a.wav', '#00151:0100000100000000', '#00111:0001000000000000');
-    expect(spans(stitch([stage, stage], { connections: ['blank2'] }).resolved.notes.slice(0, 2))).toEqual(
-      spans(resolveChart(stage).notes),
-    );
+  describe('in one stage', () => {
+    const covering = ['#LNTYPE 1', '#00151:0100000100000000', '#00111:0002000000000000'];
+    const stage = bms('#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav', ...covering);
+    const stageBmson = bmson([
+      { x: 1, y: 960, l: 360 },
+      { x: 1, y: 1080 },
+    ]);
+
+    test.each([
+      { format: 'BMS', stage, background: [] },
+      { format: 'bmson', stage: stageBmson, background: ['n1.wav'] },
+    ])('is left out as in the stage alone ($format)', ({ stage, background }) => {
+      const { resolved, chart } = stitch([stage, stage], { connections: ['blank2'] });
+      expect(spans(resolved.notes.slice(0, 1))).toEqual(spans(resolveChart(stage).notes));
+      expect(resolved.notes).toHaveLength(2);
+      const heard = resolved.sampleTriggers.filter(({ channel }) => channel === '01');
+      expect(heard.map(({ samplePath }) => samplePath)).toEqual([...background, ...background]);
+      // It is not in the stitched chart as a note at all.
+      expect(resolveChart(chart, { keepCoveredNotes: true }).notes).toHaveLength(2);
+    });
+
+    test.each([
+      { format: 'BMS', stage },
+      { format: 'bmson', stage: stageBmson },
+    ])('stays for a replay of an earlier rule version ($format)', ({ stage }) => {
+      const { chart } = stitch([stage, stage], { connections: ['blank2'], stitch: 8 });
+      const { notes } = resolveChart(chart, { keepCoveredNotes: true });
+      expect(spans(notes.slice(0, 2))).toEqual(spans(resolveChart(stage, { keepCoveredNotes: true }).notes));
+      expect(notes).toHaveLength(4);
+    });
   });
 });
 
