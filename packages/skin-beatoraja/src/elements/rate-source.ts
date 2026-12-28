@@ -1,7 +1,7 @@
 // The fields a `graph[]` and a `slider[]` entry share: the animated source image and the number a rate is made of.
 
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
-import { boolField, numberField, positiveIntField } from './fields.ts';
+import { boolField, numberField, positiveIntField, timerIdField } from './fields.ts';
 
 /** The cells of a source rect and the clock that steps them, as on an `image[]` entry. */
 export interface BeatorajaSourceAnimation {
@@ -26,7 +26,7 @@ export function sourceAnimationFields(f: Readonly<Record<string, unknown>>): Bea
   return {
     divx: positiveIntField(f, 'divx', 1),
     divy: positiveIntField(f, 'divy', 1),
-    timer: numberField(f, 'timer', 0),
+    timer: timerIdField(f.timer),
     ...(isBeatorajaLuaFunctionValue(f.timer) ? { timerFunction: f.timer } : {}),
     cycle: numberField(f, 'cycle', 0),
   };

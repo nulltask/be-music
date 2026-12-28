@@ -8,10 +8,12 @@
 // This module gives the sandbox a file store that lives in memory for one Lua runtime, which is one evaluation of
 // one skin scene:
 //
-// - A file exists once the skin has written it, and reads back what was written.
-// - Opening a file that was never written for reading fails as Lua specifies: `nil`, a message and an error number,
-//   so a skin's own existence check (`io.open(path, "r") == nil`) and its `pcall` paths see the truth.
-// - Nothing outlives the runtime. No read ever reaches a real file, and no write ever leaves memory.
+// - A file exists once the skin has written it, and reads back what was written. Until then the theme's own file of that
+//   path answers: what was written comes first and the real file second, as in beatoraja's skin preview
+//   (`SkinLuaAccessor.openPreviewFile`).
+// - Opening a file that is in neither for reading fails as Lua specifies: `nil`, a message and an error number, so a
+//   skin's own existence check (`io.open(path, "r") == nil`) and its `pcall` paths see the truth.
+// - Nothing outlives the runtime. No read reaches a file outside the theme, and no write ever leaves memory.
 //
 // Community skins write to files without checking `io.open`'s result (ModernChic's result screen appends its play
 // history that way), so failing every write would raise Lua errors in skins that work in beatoraja. Keeping writes for
@@ -135,8 +137,9 @@ export function readLuaFileFormat(
       if (position >= text.length) return { value: undefined, position };
       const end = text.indexOf('\n', position);
       const stop = end < 0 ? text.length : end + 1;
-      const line = text.slice(position, name.charAt(0) === 'L' || end < 0 ? stop : end);
-      return { value: line, position: stop };
+      if (name.charAt(0) === 'L') return { value: text.slice(position, stop), position: stop };
+      // LuaJ leaves every carriage return out of a line read without its end (`IoLib.freaduntil`).
+      return { value: text.slice(position, end < 0 ? stop : end).replaceAll('\r', ''), position: stop };
     }
     default:
       return { value: undefined, position };
@@ -167,11 +170,14 @@ function readFormatAt(L: lua_State, index: number): string | number {
   return lua_type(L, index) === LUA_TSTRING ? lua_tojsstring(L, index) : 'l';
 }
 
-/** Pushes an open handle on `path`: a table of methods over the store, called as `f:read()`, `f:write()`, ... */
-function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode: LuaFileMode): void {
-  let position = mode.append ? (files.get(path) ?? '').length : 0;
+/**
+ * Pushes an open handle on `path`: a table of methods over the store, called as `f:read()`, `f:write()`, ... `original`
+ * is the theme's own file, read while the skin has written none of that path.
+ */
+function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode: LuaFileMode, original = ''): void {
+  const text = (): string => files.get(path) ?? original;
+  let position = mode.append ? text().length : 0;
   let closed = false;
-  const text = (): string => files.get(path) ?? '';
   const closedFailure = (state: lua_State): number =>
     pushFailure(state, 'attempt to use a closed file', LUA_ERRNO_BAD_FILE);
 
@@ -254,8 +260,21 @@ function pathAt(L: lua_State, index: number): string | undefined {
   return lua_type(L, index) === LUA_TSTRING ? lua_tojsstring(L, index) : undefined;
 }
 
-/** Pushes the `io` table over `files`: `open`, `lines`, `type`, and the standard streams as empty ones. */
-export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
+/**
+ * Pushes the `io` table over `files`: `open`, `lines`, `type`, and the standard streams as empty ones. `read` gives the
+ * theme's own file of a path the skin has not written, or `undefined`.
+ */
+export function pushLuaVirtualIO(
+  L: lua_State,
+  files: LuaVirtualFiles,
+  read: (path: string) => Uint8Array | undefined = () => undefined,
+): void {
+  const contentOf = (path: string): string | undefined => {
+    const written = files.get(path);
+    if (written !== undefined) return written;
+    const bytes = read(path);
+    return bytes === undefined ? undefined : bytesToContent(bytes);
+  };
   lua_createtable(L, 0, 6);
   pushField(L, 'open', (state) => {
     const path = pathAt(state, 1);
@@ -263,14 +282,12 @@ export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
     const modeText = lua_type(state, 2) === LUA_TSTRING ? lua_tojsstring(state, 2) : 'r';
     const mode = parseLuaFileMode(modeText);
     if (mode === undefined) return luaL_error(state, to_luastring("bad argument #2 to 'open' (invalid mode)"));
-    if (!files.has(path)) {
-      // Be-Music reads no real file: one the skin never wrote does not exist.
-      if (mode.mustExist) return pushFailure(state, `${path}: No such file or directory`, LUA_ERRNO_NO_ENTRY);
-      files.set(path, '');
-    } else if (mode.truncate) {
-      files.set(path, '');
-    }
-    pushFileHandle(state, files, path, mode);
+    const content = mode.truncate ? '' : contentOf(path);
+    if (content === undefined && mode.mustExist)
+      return pushFailure(state, `${path}: No such file or directory`, LUA_ERRNO_NO_ENTRY);
+    // Only a handle that may write makes the file one of the skin's.
+    if (mode.writable) files.set(path, content ?? '');
+    pushFileHandle(state, files, path, mode, content);
     return 1;
   });
   pushField(L, 'lines', (state) => {
@@ -284,10 +301,11 @@ export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
       return 1;
     }
     // Lua raises an error here instead of returning one.
-    if (!files.has(path)) return luaL_error(state, to_luastring(`${path}: No such file or directory`));
+    const original = contentOf(path);
+    if (original === undefined) return luaL_error(state, to_luastring(`${path}: No such file or directory`));
     let position = 0;
     lua_pushjsfunction(state, (inner) => {
-      const result = readLuaFileFormat(files.get(path) ?? '', position, 'l');
+      const result = readLuaFileFormat(files.get(path) ?? original, position, 'l');
       position = result.position;
       pushReadValue(inner, result.value);
       return 1;
