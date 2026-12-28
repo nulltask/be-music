@@ -428,6 +428,22 @@ describe('verifyReplayChart', () => {
     });
   });
 
+  test('a replay from before the notes a long note covers were left out no longer matches its chart', async () => {
+    const source = bms(['#LNTYPE 1', '#00151:01000100', '#00111:00010000', '#00311:01']);
+    const now = await record(source, undefined);
+    expect(now.replay.chart.notes).toHaveLength(2);
+    expect(verifyReplayChart(now.replay, now.playDocument)).toEqual({ status: 'verified' });
+    const preparedChart = preparePlaybackChart(resolveChart(source, { keepCoveredNotes: true }));
+    const before = await record(source, undefined, { preparedChart });
+    expect(before.replay.chart.notes).toHaveLength(3);
+    expect(verifyReplayChart(before.replay, before.playDocument)).toMatchObject({
+      status: 'mismatch',
+      reason: 'notes',
+    });
+    // It is judged again with all the notes it has.
+    expect(simulateReplay(before.replay, { ruleset: 'lr2' }).noteCount).toBe(3);
+  });
+
   test('a mine a note takes the place of may be in the replay or not', async () => {
     // One mine on a tap, three inside a long note and at its end, two at one place, and one that stands alone.
     const source = bms([

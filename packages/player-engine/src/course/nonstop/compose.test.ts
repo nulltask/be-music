@@ -544,7 +544,7 @@ test('NONSTOP version 2 retains the last declared TOTAL, while version 1 preserv
   };
   const current = build(2),
     legacy = build(1);
-  expect(NONSTOP_STITCH_VERSION).toBe(8);
+  expect(NONSTOP_STITCH_VERSION).toBe(9);
   expect(current.chart.metadata.total).toBe(80);
   expect(legacy.chart.metadata.total).toBeUndefined();
   expect(resolveChart(current.chart).notes.map((note) => [note.seconds, note.endSeconds])).toEqual(
@@ -633,7 +633,8 @@ test('NONSTOP stitch rules before version 3 keep an up slice as the judged note 
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const resolved = resolveChart(result.chart);
+    // The note is at the end of a long note, where only a replay from before those were left out has it.
+    const resolved = resolveChart(result.chart, { keepCoveredNotes: true });
     expect(resolved.notes.some((note) => note.endSoundEvent !== undefined)).toBe(false);
     expect(resolved.notes.filter((note) => result.chart.resources.wav[note.sampleKey] === 's0/end.wav')).toHaveLength(
       1,
