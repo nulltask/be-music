@@ -1,6 +1,7 @@
 import { actionIcon } from './action-icon.ts';
 import { publisherLabel, teamAvatar } from './publisher-label.ts';
 import { compactList, compactRow } from './compact-list.ts';
+import { GENERATED_AVATAR_VERSION } from '@be-music/service-avatar';
 import type { Locale } from '@be-music/service-web-theme';
 import { html, nothing, type TemplateResult } from '@be-music/service-web-theme/server';
 import { publisherPath } from '../browse/browse.ts';
@@ -277,7 +278,7 @@ function avatarForm(t: PublisherText, input: TeamManageInput) {
         <button class="btn" type="submit">${actionIcon('Upload')} ${t.avatarUpload}</button>
       </form>
       ${
-        input.avatarVersion === undefined || input.avatarVersion === 'g'
+        input.avatarVersion === undefined || input.avatarVersion === GENERATED_AVATAR_VERSION
           ? nothing
           : html`<form method="post" action=${`${action}/remove`}>
               <button class="btn" data-variant="outline" type="submit">${actionIcon('X')} ${t.avatarRemove}</button>

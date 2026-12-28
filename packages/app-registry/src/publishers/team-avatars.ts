@@ -1,4 +1,9 @@
-import { generatedAvatarSVG, prepareAvatarUpload, type AvatarUpload } from '@be-music/service-avatar';
+import {
+  GENERATED_AVATAR_VERSION,
+  generatedAvatarSVG,
+  prepareAvatarUpload,
+  type AvatarUpload,
+} from '@be-music/service-avatar';
 import { and, eq } from 'drizzle-orm';
 import { auditStatement } from '../audit.ts';
 import type { Actor, AppContext } from '../context.ts';
@@ -19,9 +24,9 @@ export function teamAvatarURL(slug: string, version?: string): string {
   return `/teams/${encodeURIComponent(slug)}/avatar${version === undefined ? '' : `?v=${version}`}`;
 }
 
-/** A short version of the avatar under `avatarKey`: its hash's prefix, or `g` for the generated one. */
+/** A short version of the avatar under `avatarKey`: its hash's prefix, or the generated one's version. */
 export function teamAvatarVersion(avatarKey: string | null): string {
-  if (avatarKey === null) return 'g';
+  if (avatarKey === null) return GENERATED_AVATAR_VERSION;
   return /\/([0-9a-f]{16})[0-9a-f]*\.\w+$/.exec(avatarKey)?.[1] ?? 'u';
 }
 
