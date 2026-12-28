@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  cloneEvents,
   cloneJSON,
   createEmptyJSON,
   DEFAULT_BPM,
@@ -8,6 +9,7 @@ import {
   normalizeChannel,
   normalizeObjectKey,
   parseBmsonSubartist,
+  type BeMusicEvent,
 } from './index.ts';
 
 describe('json', () => {
@@ -48,6 +50,30 @@ describe('json', () => {
     cloned.events[0]!.lrx!.length = 1;
     expect(source.lrx.barTicks).toEqual([0, 1920]);
     expect(source.events[0]!.lrx).toEqual({ length: 480 });
+  });
+  test('cloneEvents copies every field of the events without sharing any', () => {
+    const source: BeMusicEvent[] = [
+      { measure: 1, channel: '11', position: [1, 2], value: '01', bmsLineOrder: 3 },
+      {
+        measure: 0,
+        channel: '12',
+        position: [0, 1],
+        value: '02',
+        bmson: { l: 240, extraFields: { vendor: { tags: [1, null] } } },
+        lrx: { length: 480 },
+        conditional: { block: 0, branch: 1 },
+      },
+    ];
+    const before = structuredClone(source);
+    const cloned = cloneEvents(source);
+    expect(cloned).toStrictEqual(source);
+    expect(cloned[0]!.position).not.toBe(source[0]!.position);
+    cloned[0]!.value = 'ZZ';
+    cloned[1]!.bmson!.l = 1;
+    cloned[1]!.lrx!.length = 1;
+    cloned[1]!.conditional!.branch = 0;
+    expect(source).toStrictEqual(before);
+    expect(cloneEvents([])).toEqual([]);
   });
   test('cloneJSON preserves LRX BGA transforms without sharing their arrays', () => {
     const source = createEmptyJSON('lrx');
