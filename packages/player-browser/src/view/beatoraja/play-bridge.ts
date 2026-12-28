@@ -656,6 +656,7 @@ export class BeatorajaPlayBridge {
   /** What bmz-player's own ids read of the frame. */
   private applyBMZ(frame: BeatorajaPlayBridgeFrame): void {
     const { engine, heldButtons, judgeWindows, longNotes } = frame;
+    const tableLevels = frame.hostFacts?.tableLevels;
     const greenNumber = resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN, this.play);
     this.bmz.update(
       {
@@ -679,6 +680,7 @@ export class BeatorajaPlayBridge {
         ...(heldButtons !== undefined ? { heldButtons } : {}),
         ...(judgeWindows !== undefined ? { judgeWindows } : {}),
         ...(longNotes !== undefined ? { longNotes } : {}),
+        ...(tableLevels !== undefined ? { tableLevels } : {}),
       },
       this.activeOps,
     );

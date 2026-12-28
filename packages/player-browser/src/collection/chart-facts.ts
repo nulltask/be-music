@@ -32,6 +32,11 @@ export interface HostChartFacts {
   readonly hashes?: { readonly md5?: string; readonly sha256?: string };
   /** The difficulty table and its level the play was picked from, as they are listed. */
   readonly table?: { readonly name: string; readonly level: string };
+  /**
+   * The chart's level in each difficulty table that lists it, with the table's symbol (`★11`), in the order the player
+   * keeps the tables; empty or absent for a chart no table is known to list.
+   */
+  readonly tableLevels?: readonly string[];
   /** The host itself: its name with the version, and the name of the internet ranking it reads. */
   readonly app?: { readonly version?: string; readonly rankingName?: string };
 }

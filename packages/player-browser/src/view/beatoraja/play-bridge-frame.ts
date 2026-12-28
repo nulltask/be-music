@@ -11,7 +11,12 @@ import { chartToPlaySeconds, resolvePlayTime, type PlayedTempo } from '@be-music
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
 import { resolveLibraryChartPlayVariant, type PlayOptions } from '@be-music/player-scene-model';
 import { findLastIndexAtOrBefore } from '@be-music/shared-utils/core';
-import { beatorajaPlannedPlayStyle, beatorajaPlayStyle, bmzKeyMode } from '@be-music/skin-beatoraja/scene';
+import {
+  beatorajaPlannedPlayStyle,
+  beatorajaPlayStyle,
+  bmzKeyMode,
+  planBMZSessionMode,
+} from '@be-music/skin-beatoraja/scene';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import type { PlayFrame } from '../types.ts';
 import type { BeatorajaPlayBridgeFrame, BeatorajaPlayBridgeOptions, BeatorajaPlayEngineInput } from './play-bridge.ts';
@@ -45,6 +50,10 @@ export type BeatorajaPlayBridgeSource = Pick<
     readonly replay?: RecordedPlay;
     readonly fixedArrangement?: RecordedPlay;
     readonly nonstop?: { readonly chartText?: NonstopStitchMap['chartText'] };
+    /** Set for a stage of a course. */
+    readonly course?: object;
+    /** The bars a PRACTICE loops. */
+    readonly practiceRange?: object;
     readonly battleMode?: PlayOptions['battleMode'];
     readonly judgeRuleset?: string;
   };
@@ -80,10 +89,18 @@ export function beatorajaPlayBridgeStart(
   const keyMode = bmzKeyMode(play.chartPlayVariant);
   const sourceKeyMode =
     chart !== undefined ? bmzKeyMode(resolveLibraryChartPlayVariant(chart, play.resolvedChart)) : undefined;
+  const sessionMode = planBMZSessionMode({
+    replay: options?.replay !== undefined,
+    course: options?.course !== undefined || options?.nonstop !== undefined,
+    practice: options?.practiceRange !== undefined,
+    autoPlay,
+    battle: planned === 'BATTLE',
+  });
   const nonstopText = options?.nonstop?.chartText;
   return {
     bmz: {
       facts: {
+        sessionMode,
         ...(keyMode !== undefined ? { keyMode } : {}),
         ...(sourceKeyMode !== undefined ? { sourceKeyMode } : {}),
       },
