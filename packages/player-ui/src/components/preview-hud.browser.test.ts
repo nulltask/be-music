@@ -5,7 +5,7 @@ import {
   type BeMusicDOMGameplayFrame,
 } from '@be-music/player-skin-sdk';
 import { parseBMS } from '@be-music/chart-parser';
-import { createPlayState } from '@be-music/player-scene-model';
+import { createPlayState, skinPlayState } from '@be-music/player-scene-model';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
 
@@ -16,7 +16,7 @@ function frame(parts: object = {}): BeMusicDOMGameplayFrame {
     layout: resolveGameplayLayout({ laneChannels: ['16', '11', '12', '13', '14', '15', '18', '19'] }, wideStage),
     chart: { title: 'Song', artist: 'Artist', playLevel: 12, totalNotes: 500, chart: parseBMS('#TITLE Song') },
     state: {
-      ...createPlayState({ totalSeconds: 120, gauge: 80 }),
+      ...skinPlayState(createPlayState({ totalSeconds: 120, gauge: 80 })),
       cleared: true,
       exScore: 600,
       combo: 40,

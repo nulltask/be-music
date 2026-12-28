@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createHiSpeedState } from './hi-speed.ts';
+import { skinPlayState } from './skin-state.ts';
 import {
   createPlayState,
   playEventFromUICommand,
@@ -34,12 +35,12 @@ describe('graphs', () => {
       frame(3, 23),
       judge('GREAT', 2, 50),
     );
-    expect(state.gaugeHistory).toEqual([
+    expect([...state.gaugeHistory]).toEqual([
       { progress: 0, value: 20 },
       { progress: 0.25, value: 22 },
       { progress: 0.5, value: 23 },
     ]);
-    expect(state.scoreHistory).toEqual([
+    expect([...state.scoreHistory]).toEqual([
       { progress: 0, exScore: 0 },
       { progress: 0.25, exScore: 2 },
       { progress: 0.5, exScore: 3 },
@@ -48,8 +49,8 @@ describe('graphs', () => {
 
   test('start at the first frame when the starting gauge was not given', () => {
     const state = run(createPlayState(), frame(0, 100));
-    expect(state.gaugeHistory).toEqual([{ progress: 0, value: 100 }]);
-    expect(state.scoreHistory).toEqual([{ progress: 0, exScore: 0 }]);
+    expect([...state.gaugeHistory]).toEqual([{ progress: 0, value: 100 }]);
+    expect([...state.scoreHistory]).toEqual([{ progress: 0, exScore: 0 }]);
     expect(state.totalSeconds).toBe(100);
   });
 
@@ -161,7 +162,7 @@ describe('judge timings', () => {
       judge('GREAT', 3, 3, -20),
       judge('PERFECT', 4, 4, 0),
     );
-    expect(state.judgeTimings).toEqual([
+    expect([...state.judgeTimings]).toEqual([
       { atMs: 1000, deltaMs: -4, judge: 'PERFECT', channel: '11' },
       { atMs: 2000, deltaMs: 15, judge: 'GREAT' },
       { atMs: 3000, deltaMs: -20, judge: 'GREAT' },
@@ -179,7 +180,7 @@ describe('judge timings', () => {
       judge('POOR', 0, 2, Number.NaN),
       judge('MISS', 0, 3, 5),
     );
-    expect(state.judgeTimings).toEqual([]);
+    expect([...state.judgeTimings]).toEqual([]);
     expect(state.lastJudgeDeltaMs).toBeUndefined();
   });
 
@@ -198,12 +199,12 @@ describe('judge timings', () => {
       judge('READY', 0, 4),
       judge('POOR', 0, 5, 200, '13'),
     );
-    expect(state.judgments).toEqual([
+    expect([...state.judgments]).toEqual([
       { judge: 'PERFECT', seconds: 1, channel: '11' },
       { judge: 'GREAT', seconds: 2, deltaMs: 15, channel: '12' },
       { judge: 'POOR', seconds: 5, deltaMs: 200, channel: '13' },
     ]);
-    expect(state.judgeTimings.map(({ judge }) => judge)).toEqual(['GREAT', 'POOR']);
+    expect([...state.judgeTimings].map(({ judge }) => judge)).toEqual(['GREAT', 'POOR']);
   });
 
   test('keep the latest ones for a live meter, the same array until a judgment arrives', () => {
@@ -364,7 +365,7 @@ describe('seek', () => {
         ],
       },
     });
-    expect(sought).toEqual({ ...played, gaugeType: 'GROOVE' });
+    expect({ ...skinPlayState(sought) }).toEqual({ ...skinPlayState(played), gaugeType: 'GROOVE' });
   });
 
   test('keeps an empty POOR before the second sought out of the judgments', () => {
@@ -380,7 +381,7 @@ describe('seek', () => {
         ],
       },
     });
-    expect(sought.judgments).toEqual([{ judge: 'POOR', seconds: 30, channel: '12' }]);
+    expect([...sought.judgments]).toEqual([{ judge: 'POOR', seconds: 30, channel: '12' }]);
     expect(sought.gaugeHistory).toHaveLength(3);
   });
 
@@ -414,9 +415,9 @@ describe('seek', () => {
     });
     expect(sought.view).toBe(played.view);
     // Chart time ran twice as fast as the play clock: 10 chart seconds before the seek are 5 s of play clock.
-    expect(sought.judgeTimings).toEqual([{ atMs: 65_000, deltaMs: 5, judge: 'PERFECT' }]);
+    expect([...sought.judgeTimings]).toEqual([{ atMs: 65_000, deltaMs: 5, judge: 'PERFECT' }]);
     expect(sought.earlyLate.PERFECT).toEqual({ early: 0, late: 1 });
-    expect(sought.gaugeHistory).toEqual([
+    expect([...sought.gaugeHistory]).toEqual([
       { progress: 0, value: 20 },
       { progress: 0.1, value: 22 },
     ]);
@@ -427,7 +428,7 @@ describe('seek', () => {
     const sought = reducePlayState(played, { type: 'seek', seconds: 0, atMs: 0, snapshot: emptySnapshot });
     expect(sought).toMatchObject({ gauge: 20, exScore: 0, combo: 0, maxCombo: 0, judgeTimings: [] });
     // The graphs keep the start sample of the play (the first frame's gauge here).
-    expect(sought.gaugeHistory).toEqual([{ progress: 0, value: 30 }]);
+    expect([...sought.gaugeHistory]).toEqual([{ progress: 0, value: 30 }]);
     expect(sought.lastJudgeDeltaMs).toBeUndefined();
     // Without a start sample yet, the gauge's initial value starts the graphs.
     const fresh = reducePlayState(createPlayState({ totalSeconds: 100 }), {
@@ -436,8 +437,8 @@ describe('seek', () => {
       atMs: 0,
       snapshot: emptySnapshot,
     });
-    expect(fresh.gaugeHistory).toEqual([{ progress: 0, value: 20 }]);
-    expect(fresh.scoreHistory).toEqual([{ progress: 0, exScore: 0 }]);
+    expect([...fresh.gaugeHistory]).toEqual([{ progress: 0, value: 20 }]);
+    expect([...fresh.scoreHistory]).toEqual([{ progress: 0, exScore: 0 }]);
   });
 
   test('takes a course stage course combo from the snapshot', () => {

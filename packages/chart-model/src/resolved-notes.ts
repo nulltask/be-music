@@ -422,27 +422,26 @@ function pairJudgedZones(objects: ZoneObject[]): JudgedZone[] {
 /**
  * Marks the taps inside a judged zone: those of the scratch lane beside the zone's column (`16` for `17`, `26` for
  * `27`) from the zone's start to its end, both included. A tap inside two zones belongs to the one that starts first.
- * Long notes keep their own judgment.
+ * Long notes keep their own judgment. `notes` is in beat order, so the zones that start by a note are followed along
+ * with it, and the latest end among them tells whether one still covers it.
  */
 function markZoneInnerNotes(notes: MutableNote[]): void {
-  const zonesByLane = new Map<string, MutableNote[]>();
+  const zonesByLane = new Map<string, { zones: MutableNote[]; next: number; coveredUntil: number }>();
   for (const note of notes) {
     if (note.judgedZone !== true) continue;
     const lane = note.channel === '17' ? '16' : '26';
     const list = zonesByLane.get(lane);
-    if (list) list.push(note);
-    else zonesByLane.set(lane, [note]);
+    if (list) list.zones.push(note);
+    else zonesByLane.set(lane, { zones: [note], next: 0, coveredUntil: Number.NEGATIVE_INFINITY });
   }
   if (zonesByLane.size === 0) return;
   for (const note of notes) {
     if (note.endBeat !== undefined) continue;
-    for (const zone of zonesByLane.get(note.channel) ?? []) {
-      if (zone.beat > note.beat) break;
-      if (note.beat <= zone.endBeat! + ZONE_MERGE_EPSILON_BEATS) {
-        note.zoneInner = true;
-        break;
-      }
-    }
+    const lane = zonesByLane.get(note.channel);
+    if (lane === undefined) continue;
+    for (; lane.next < lane.zones.length && lane.zones[lane.next]!.beat <= note.beat; lane.next += 1)
+      lane.coveredUntil = Math.max(lane.coveredUntil, lane.zones[lane.next]!.endBeat!);
+    if (note.beat <= lane.coveredUntil + ZONE_MERGE_EPSILON_BEATS) note.zoneInner = true;
   }
 }
 

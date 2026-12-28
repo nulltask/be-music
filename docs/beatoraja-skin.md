@@ -311,6 +311,8 @@ and keeps the once-only set; the beatoraja play view's bridge (`BeatorajaPlayBri
   ruleset's margin, and an HCN's while it gains (`JudgeManager`).
 - The rhythm timer (140) counts from the last bar line, 1000 ms to a beat, and goes on through a STOP
   (`advanceBeatorajaRhythm`, beatoraja's `RhythmTimerProcessor`).
+- Timer 141 never starts. beatoraja runs it only in its chart preview, while the chart loads and START or SELECT is held
+  (`BMSPlayer`), and Be-Music has no such preview. ModernChic shows "Pattern Preview..." on the lanes while it runs.
 
 ```mermaid
 sequenceDiagram

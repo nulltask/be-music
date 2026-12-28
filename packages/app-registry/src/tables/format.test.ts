@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { orderedLevels, parseTableTSV, servedEntries, tableHeader, tableTSV, type TableEntry } from './format.ts';
+import {
+  entriesNotListed,
+  orderedLevels,
+  parseTableTSV,
+  servedEntries,
+  tableHeader,
+  tableTSV,
+  type TableEntry,
+} from './format.ts';
 
 describe('Difficulty table format', () => {
   test('reads and writes the tab-separated entries', () => {
@@ -23,6 +31,19 @@ describe('Difficulty table format', () => {
     expect(servedEntries(stored, new Set(['kept']))).toEqual([
       { md5: 'a'.repeat(32), level: '1' },
       { md5: 'c'.repeat(32), level: '2' },
+    ]);
+  });
+
+  test('leaves out the entries of charts the table lists already', () => {
+    const listed = [{ md5: 'a' }, { md5: 'b' }];
+    const added = [
+      { md5: 'c', level: '1' },
+      { md5: 'a', level: '2' },
+      { md5: 'c', level: '3' },
+    ];
+    expect(entriesNotListed(listed, added)).toEqual([
+      { md5: 'c', level: '1' },
+      { md5: 'c', level: '3' },
     ]);
   });
 

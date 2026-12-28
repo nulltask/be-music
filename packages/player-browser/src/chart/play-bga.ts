@@ -228,6 +228,28 @@ export function playBGARemoteBytes(
   );
 }
 
+/** The BMP keys each track of a play shows. */
+export interface BGATrackKeys {
+  base: ReadonlySet<string>;
+  firstLayer: ReadonlySet<string>;
+  secondLayer: ReadonlySet<string>;
+  poor: ReadonlySet<string>;
+}
+
+/**
+ * The keys a video is loaded under: its own, and one more for each further track that shows it, since every track needs
+ * a playhead of its own. The further keys begin with NUL, so none is the key of an asset. `loadsBase` says whether the
+ * play loads the video for the base track, which the POOR layer alone can also ask for.
+ */
+export function bgaVideoKeys(key: string, tracks: BGATrackKeys, loadsBase: boolean): string[] {
+  const keys = [key];
+  const further = (track: string) => keys.push(`${String.fromCharCode(0)}${track}:${key}`);
+  if (loadsBase && tracks.firstLayer.has(key)) further('layer');
+  if ((loadsBase || tracks.firstLayer.has(key)) && tracks.secondLayer.has(key)) further('layer2');
+  if (tracks.poor.has(key) && tracks.base.has(key)) further('poor');
+  return keys;
+}
+
 async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: BmsARGB): Promise<void> {
   const { chart, source, chartPath, into } = options;
   const isCancelled = options.isCancelled ?? (() => false);
@@ -248,17 +270,19 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
     swBGAColorKey === undefined
       ? collectBmsonBGAFrameKeys(chart, options.bmsonBGACues)
       : { layer: new Set<string>(), poor: new Set<string>() };
-  const firstLayer = trackKeys([
-    ...options.timeline.layer,
-    ...[...sequenceKeys.layer].map((bmpKey) => ({ seconds: 0, bmpKey })),
-  ]);
-  const secondLayer = trackKeys(options.timeline.layer2 ?? []);
-  const baseOnly = trackKeys(options.timeline.base);
-  const poor = trackKeys([
-    ...options.timeline.poor,
-    ...[...sequenceKeys.poor].map((bmpKey) => ({ seconds: 0, bmpKey })),
-    ...(options.poorFallbackKey ? [{ seconds: 0, bmpKey: options.poorFallbackKey }] : []),
-  ]);
+  const tracks: BGATrackKeys = {
+    firstLayer: trackKeys([
+      ...options.timeline.layer,
+      ...[...sequenceKeys.layer].map((bmpKey) => ({ seconds: 0, bmpKey })),
+    ]),
+    secondLayer: trackKeys(options.timeline.layer2 ?? []),
+    base: trackKeys(options.timeline.base),
+    poor: trackKeys([
+      ...options.timeline.poor,
+      ...[...sequenceKeys.poor].map((bmpKey) => ({ seconds: 0, bmpKey })),
+      ...(options.poorFallbackKey ? [{ seconds: 0, bmpKey: options.poorFallbackKey }] : []),
+    ]),
+  };
   const loadResource = async ([key, path]: [string, string], report: (fraction: number) => void): Promise<void> => {
     if (isCancelled()) return;
     const resolved = resolveChartBGAAsset(source, chartPath, path);
@@ -267,13 +291,7 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
         // A video plays (and transcodes) from its file, which is not read into memory.
         const file = await loadAssetFile(resolved?.entry);
         if (!file || isCancelled()) return;
-        // Reused video BMPs need an independent playhead on each track.
-        // NUL-prefixed keys are internal and cannot collide with an external asset path.
-        const videoKeys = [key];
-        if (base.has(key) && firstLayer.has(key)) videoKeys.push(String.fromCharCode(0) + 'layer:' + key);
-        if ((base.has(key) || firstLayer.has(key)) && secondLayer.has(key))
-          videoKeys.push(String.fromCharCode(0) + 'layer2:' + key);
-        if (poor.has(key) && baseOnly.has(key)) videoKeys.push(String.fromCharCode(0) + 'poor:' + key);
+        const videoKeys = bgaVideoKeys(key, tracks, base.has(key));
         for (const [index, videoKey] of videoKeys.entries()) {
           const transcode = aliasSources.has(key) ? { ...options.transcode, maxLongEdgePx: 0 } : options.transcode;
           const handle = await loadVideoTexture(

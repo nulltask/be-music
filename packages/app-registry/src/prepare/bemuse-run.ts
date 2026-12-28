@@ -41,6 +41,47 @@ export interface BemuseExportResult {
 
 const BEMUSE_CHART_FORMATS = new Set(['bms', 'bme', 'bml']);
 
+/** Where a sound's Ogg Vorbis comes from: a blob that is one already, or a conversion of the source. */
+export type BemuseSoundSource =
+  | { name: string; from: 'blob'; sha256: string; size: number }
+  | { name: string; from: 'conversion'; path: string; sha256: string; size: number };
+
+/**
+ * Where each sound of an export comes from: an Ogg file is packed as it is, one the download profile converted
+ * (`vorbisSounds`, by the source's SHA-256) takes that, and any other is converted.
+ */
+export function bemuseSoundSources(
+  sounds: readonly { name: string; sourcePath: string }[],
+  files: ReadonlyMap<string, { sha256: string; size: number }>,
+  vorbisSounds?: ReadonlyMap<string, { sha256: string; size: number }>,
+): BemuseSoundSource[] {
+  return sounds.map(({ name, sourcePath }) => {
+    const { sha256, size } = files.get(sourcePath)!;
+    if (inputExtensionOf(sourcePath) === 'ogg') return { name, from: 'blob', sha256, size };
+    const vorbis = vorbisSounds?.get(sha256);
+    if (vorbis !== undefined) return { name, from: 'blob', sha256: vorbis.sha256, size: vorbis.size };
+    return { name, from: 'conversion', path: sourcePath, sha256, size };
+  });
+}
+
+/** Why a planned export is not made, or undefined when it is. */
+export function bemuseSkipReason(
+  plan: { charts: readonly unknown[]; sounds: readonly { sourcePath: string }[] },
+  files: ReadonlyMap<string, { size: number }>,
+  sources: readonly BemuseSoundSource[],
+  allowed: { derivatives: boolean; converter: boolean },
+): BemuseSkip | undefined {
+  if (plan.charts.length === 0) return 'no-charts';
+  // Every sound is read whole, to convert it or to pack it into a chunk: one the Worker cannot hold skips the export
+  // instead of failing the preparation, whose native profile needs none of this.
+  if (plan.sounds.some((sound) => files.get(sound.sourcePath)!.size > MAX_CONVERSION_INPUT_BYTES)) {
+    return 'sound-too-large';
+  }
+  if (!sources.some((source) => source.from === 'conversion')) return undefined;
+  if (!allowed.derivatives) return 'conversion-not-allowed';
+  return allowed.converter ? undefined : 'no-converter';
+}
+
 async function readBytes(bucket: R2Bucket, key: string): Promise<Uint8Array> {
   const object = await readBlob(bucket, key);
   if (object === null) throw new Error(`${key} is missing from the artifacts.`);
@@ -99,27 +140,13 @@ export async function exportBemuse(
     };
   });
   const plan = planBemuseExport(charts, files.keys());
-  const skip = (skipped: BemuseSkip): BemuseExportResult => ({
-    chartIds: [],
-    excludedCharts: plan.excluded,
-    skipped,
-    chunks: 0,
-    bytes: 0,
-  });
-  if (plan.charts.length === 0) return skip('no-charts');
-  // Every sound is read whole, to convert it or to pack it into a chunk: one the Worker cannot hold skips the export
-  // instead of failing the preparation, whose native profile needs none of this.
-  if (plan.sounds.some((sound) => files.get(sound.sourcePath)!.size > MAX_CONVERSION_INPUT_BYTES)) {
-    return skip('sound-too-large');
-  }
-  const converted = plan.sounds.filter(
-    (sound) =>
-      inputExtensionOf(sound.sourcePath) !== 'ogg' &&
-      !(input.vorbisSounds?.has(files.get(sound.sourcePath)!.sha256) ?? false),
-  );
-  if (converted.length > 0 && !input.rights.derivatives) return skip('conversion-not-allowed');
+  const sources = bemuseSoundSources(plan.sounds, files, input.vorbisSounds);
   const converter = runner.converter;
-  if (converted.length > 0 && converter === undefined) return skip('no-converter');
+  const skipped = bemuseSkipReason(plan, files, sources, {
+    derivatives: input.rights.derivatives,
+    converter: converter !== undefined,
+  });
+  if (skipped !== undefined) return { chartIds: [], excludedCharts: plan.excluded, skipped, chunks: 0, bytes: 0 };
 
   // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion. A blob has its
   // SHA-256, by which `stored` may hold it.
@@ -146,24 +173,19 @@ export async function exportBemuse(
     return stored.size;
   };
   let found = 0;
-  await runWithConcurrency(plan.sounds, CONVERSIONS_IN_FLIGHT, async (sound) => {
+  await runWithConcurrency(sources, CONVERSIONS_IN_FLIGHT, async (source) => {
     await keepLease();
     await progress('bemuse', found, steps);
-    const source = files.get(sound.sourcePath)!;
-    const vorbis = input.vorbisSounds?.get(source.sha256);
-    if (inputExtensionOf(sound.sourcePath) === 'ogg') {
-      keys.set(sound.name, { key: input.blobKey(source.sha256), size: source.size, sha256: source.sha256 });
-    } else if (vorbis !== undefined) {
-      // The same recipe made it for the download profile.
-      keys.set(sound.name, { key: input.blobKey(vorbis.sha256), size: vorbis.size, sha256: vorbis.sha256 });
+    if (source.from === 'blob') {
+      keys.set(source.name, { key: input.blobKey(source.sha256), size: source.size, sha256: source.sha256 });
     } else {
       const key = derivedKey(BEMUSE_OGG_RECIPE.recipeId, source.sha256);
       let size = sizes.get(key);
       if (size === undefined) {
-        size = convertOnce(key, sound.sourcePath, source);
+        size = convertOnce(key, source.path, source);
         sizes.set(key, size);
       }
-      keys.set(sound.name, { key, size: await size });
+      keys.set(source.name, { key, size: await size });
     }
     found += 1;
   });

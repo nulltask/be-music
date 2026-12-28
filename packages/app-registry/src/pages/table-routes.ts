@@ -6,7 +6,7 @@ import { TABLE_VISIBILITIES } from '../db/schema.ts';
 import { formFiles, identifyChartFiles } from '../charts/identify.ts';
 import { currentActor, type Actor, type AppContext, type AppEnv } from '../context.ts';
 import { Problem } from '../http/problem.ts';
-import { parseTableTSV } from '../tables/format.ts';
+import { entriesNotListed, parseTableTSV } from '../tables/format.ts';
 import { listedChartLinks } from '../browse/chart-links.ts';
 import { mountTableDelivery, servedTablePage } from '../tables/serve.ts';
 import {
@@ -213,7 +213,7 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       const added = await releaseEntries(c, text(form, 'releaseId') ?? '', text(form, 'level') ?? '');
       const entries = [
         ...draft.entries.map(({ chartFingerprint: _chartFingerprint, ...entry }) => entry),
-        ...added.filter((entry) => !draft.entries.some((known) => known.md5 === entry.md5)),
+        ...entriesNotListed(draft.entries, added),
       ];
       await updateTableDraft(c, author.actor, id, generationOf(form), parse(tableDraftPatchSchema, { entries }));
     });
@@ -229,15 +229,13 @@ export function mountTablePages(pages: Hono<AppEnv>): void {
       const draft = await loadTableDraft(c, author.actor, id);
       const level = text(form, 'level') ?? '';
       const identities = await identifyChartFiles(c, author.actor, formFiles(form));
-      const added = identities
-        .filter((identity) => !draft.entries.some((known) => known.md5 === identity.md5))
-        .map(({ md5, sha256, title, artist }) => ({
-          md5,
-          sha256,
-          level,
-          title,
-          ...(artist === undefined ? {} : { artist }),
-        }));
+      const added = entriesNotListed(draft.entries, identities).map(({ md5, sha256, title, artist }) => ({
+        md5,
+        sha256,
+        level,
+        title,
+        ...(artist === undefined ? {} : { artist }),
+      }));
       const entries = [...draft.entries.map(({ chartFingerprint: _chartFingerprint, ...entry }) => entry), ...added];
       await updateTableDraft(c, author.actor, id, generationOf(form), parse(tableDraftPatchSchema, { entries }));
     });
