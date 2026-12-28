@@ -126,21 +126,22 @@ export async function reassignChartFiles(
 
 /**
  * Asks the Registry which charts the claimed files are: it has read the files its Releases deliver and those identified
- * for Courses and tables, so its answer overrides the players'. Asks about one chart's files, or about up to
- * {@link MAX_BINDING_HASHES}, the ones never asked about first. A file it does not know is asked about again after
+ * for Courses and tables, so its answer overrides the players'. Asks about up to {@link MAX_BINDING_HASHES} files, of
+ * all or of those in `scope`, the ones never asked about first. A file it does not know is asked about again after
  * {@link RECHECK_FILE_MS}. Returns how many files it confirmed.
  */
 export async function confirmByRegistry(
   db: Database,
   env: Pick<Env, 'REGISTRY'>,
   now: number,
-  chartFingerprint?: string,
+  { userId, chartFingerprint }: Partial<ClaimScope> = {},
 ): Promise<number> {
   const asked = await db
     .select({ kind: chartFileClaim.kind, hash: chartFileClaim.hash })
     .from(chartFileClaim)
     .where(
       and(
+        userId === undefined ? undefined : eq(chartFileClaim.userId, userId),
         chartFingerprint === undefined ? undefined : eq(chartFileClaim.chartFingerprint, chartFingerprint),
         sql`(${chartFileClaim.registryCheckedAt} is null or ${chartFileClaim.registryCheckedAt} < ${now - RECHECK_FILE_MS})`,
         notExists(

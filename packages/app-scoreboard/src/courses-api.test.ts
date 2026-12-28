@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { ORIGIN, signInAnonymously, startTestBindings } from './test-support/support.ts';
 import {
   courseBody,
@@ -11,7 +11,7 @@ import {
 } from './test-support/courses.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
-import { course, courseScore, score } from './db/schema.ts';
+import { confirmedChartFile, course, courseScore, score } from './db/schema.ts';
 import type { Env } from './env.ts';
 import { simulateReplay, type ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
@@ -87,6 +87,44 @@ describe('POST /api/v0/course-scores', () => {
     expect(((await again.json()) as CourseOutcome).courseScoreId).toBe(body.courseScoreId);
     const other = await signInAnonymously(fetchApp);
     expect((await submitCourse(other, courseBody(log, charts))).status).toBe(409);
+  });
+
+  test('asks the Registry about the files of the stages once the run is stored', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const played = [stageChart('16'), stageChart('17')];
+    const files = [
+      { kind: 'sha256' as const, hash: '1'.repeat(64) },
+      { kind: 'sha256' as const, hash: '2'.repeat(64) },
+    ];
+    const log = courseRun(played, [10, 10], {
+      tamper: (stage, index) => {
+        stage.chart.sha256 = files[index]!.hash;
+      },
+    });
+    const chartFiles = vi.fn(async () => ({ [`sha256:${files[0]!.hash}`]: [played[0]!.chartFingerprint] }));
+    const pending: Promise<unknown>[] = [];
+    const context = { waitUntil: (work: Promise<unknown>) => pending.push(work), passThroughOnException: () => {} };
+    const submit = (path: string, init?: RequestInit) =>
+      Promise.resolve(
+        app.request(
+          `${ORIGIN}${path}`,
+          init,
+          { ...env, REGISTRY: { chartFiles } as unknown as Env['REGISTRY'] },
+          context as unknown as ExecutionContext,
+        ),
+      );
+    expect((await postCourse(submit, cookie, courseBody(log, played))).status).toBe(201);
+    await Promise.all(pending);
+    expect(chartFiles).toHaveBeenCalledTimes(1);
+    expect(chartFiles).toHaveBeenCalledWith(expect.arrayContaining(files));
+    const confirmed = await openDatabase(env.DB).select().from(confirmedChartFile);
+    expect(confirmed).toMatchObject([
+      { ...files[0]!, chartFingerprint: played[0]!.chartFingerprint, confirmedBy: 'registry' },
+    ]);
+    // The run sent again is stored already and has nothing to ask.
+    pending.length = 0;
+    expect((await postCourse(submit, cookie, courseBody(log, played))).status).toBe(200);
+    expect(pending).toEqual([]);
   });
 
   test('names the rulesets that cannot judge a run again when it is sent again', async () => {

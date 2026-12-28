@@ -357,7 +357,7 @@ function mountScoreSubmissionRoute(
       // for the first time is filed under its chartset.
       if (status === 'accepted') {
         afterResponse(c, async () => {
-          await confirmByRegistry(c.get('db'), c.env, now(), rest.chartFingerprint);
+          await confirmByRegistry(c.get('db'), c.env, now(), { chartFingerprint: rest.chartFingerprint });
           await refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now());
         });
       }
