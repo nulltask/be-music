@@ -1228,11 +1228,13 @@ function layOnGrid(
 }
 
 /** The seconds of every object and of every long note's end. */
-function* objectTimes(objects: readonly StitchedObject[]): Generator<number> {
+function objectTimes(objects: readonly StitchedObject[]): number[] {
+  const times: number[] = [];
   for (const object of objects) {
-    yield object.seconds;
-    if (object.endSeconds !== undefined) yield object.endSeconds;
+    times.push(object.seconds);
+    if (object.endSeconds !== undefined) times.push(object.endSeconds);
   }
+  return times;
 }
 
 /** A mine's damage as the base-36 object value a BMS chart gives it, which holds at most `ZZ`. */
