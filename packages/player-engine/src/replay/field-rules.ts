@@ -54,8 +54,28 @@ export function applyFieldRules<Source extends object, Context>(
   offsetUs: number,
   context: Context,
 ): Source {
-  const { shifted, dropped, made } = ruleChangesOf(rules);
-  const record = copy as Record<string, unknown>;
+  rewriteFields(copy as Record<string, unknown>, ruleChangesOf(rules), offsetUs, context);
+  return copy;
+}
+
+/** {@link applyFieldRules} for a list of copies: a play has thousands of notes and inputs to rewrite by one table. */
+export function applyFieldRulesToAll<Source extends object, Context>(
+  copies: Source[],
+  rules: FieldRules<Source, Context>,
+  offsetUs: number,
+  context: Context,
+): Source[] {
+  const changes = ruleChangesOf(rules);
+  for (const copy of copies) rewriteFields(copy as Record<string, unknown>, changes, offsetUs, context);
+  return copies;
+}
+
+function rewriteFields(
+  record: Record<string, unknown>,
+  { shifted, dropped, made }: RuleChanges,
+  offsetUs: number,
+  context: unknown,
+): void {
   for (const key of shifted) {
     const timeUs = record[key] as number | undefined;
     if (timeUs !== undefined) record[key] = timeUs - offsetUs;
@@ -67,5 +87,4 @@ export function applyFieldRules<Source extends object, Context>(
     if (value !== undefined) record[key] = value;
     else if (old !== undefined) delete record[key];
   }
-  return copy;
 }

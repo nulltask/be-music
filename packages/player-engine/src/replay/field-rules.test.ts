@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { applyFieldRules, type FieldRules } from './field-rules.ts';
+import { applyFieldRules, applyFieldRulesToAll, type FieldRules } from './field-rules.ts';
 
 interface Entry {
   timeUs: number;
@@ -58,6 +58,17 @@ describe('applyFieldRules', () => {
     };
     const record = applyFieldRules({ timeUs: 0, label: 'a', note: 'b', count: 2 }, rules, 0, undefined);
     expect(Object.keys(record)).toEqual(['timeUs', 'label']);
+  });
+
+  test('rewrites every copy of a list', () => {
+    const copies: Entry[] = [
+      { timeUs: 500, label: 'a', note: 'b' },
+      { timeUs: 700, label: 'c', count: 2 },
+    ];
+    expect(applyFieldRulesToAll(copies, RULES, 0, { offsetUs: 200 })).toStrictEqual([
+      { timeUs: 300, label: 'a', count: 1 },
+      { timeUs: 500, label: 'c', count: 3 },
+    ]);
   });
 
   test('does not compile without a rule for every field', () => {
