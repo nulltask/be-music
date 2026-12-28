@@ -495,6 +495,21 @@ export async function keepBemuseLibraryIndex(
   });
 }
 
+/** The parse keys of `index` that still hold: those of the songs `songs` lists with the same files as it does. */
+export function reusableChartKeys(
+  index: BemuseLibraryIndex | undefined,
+  songs: readonly IndexedBemuseSong[],
+): Map<string, string> {
+  if (index === undefined) return new Map();
+  const before = new Map(index.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
+  const unchanged = new Set<string>();
+  for (const { folder, track, paths } of songs) {
+    if (before.get(folder) !== bemuseTrackVersionJSON(track)) continue;
+    for (const path of paths) unchanged.add(`${folder}/${path}`);
+  }
+  return new Map(index.chartKeys.filter(([path]) => unchanged.has(path)));
+}
+
 /** Rebuilds the last file inventory. The first read of a song connects its files to the usual Bemuse readers. */
 export function openBemuseLibraryIndex(
   index: BemuseLibraryIndex,
