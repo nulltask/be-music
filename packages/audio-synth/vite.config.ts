@@ -6,6 +6,8 @@ export default defineConfig({
     packageDir: import.meta.dirname,
     entries: {
       index: 'src/index.ts',
+      // The default font's name and address, without the synthesizer.
+      'default-sound-font': 'src/default-sound-font.ts',
       // Node only: compresses a SoundFont's samples with FFmpeg processes.
       ffmpeg: 'src/ffmpeg.ts',
     },
