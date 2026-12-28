@@ -62,5 +62,6 @@ flowchart LR
 
 - **Synthesize while the chart plays**, in an audio worklet or in chunks from a worker. A play would start sooner and hold less memory. But seeking would have to replay the file's controller state, the tail, the loudness measurement and the offline renderer would need another path, and a slow machine would drop out mid-song instead of loading longer. The measurements do not call for it.
 - **Turn the file's notes into chart events.** They would follow the chart's BPM, but they would enter the event list that the fingerprint, the replay and the note count read, and the file has a tempo map of its own.
+- **Read the file with a general-purpose MIDI parser from another package.** `spessasynth_core`, which already synthesizes `.bmd` sounds, has a parser of its own (`BasicMIDI`), and its sequencer takes what that parser returns. Another parser would add a dependency, and we would have to convert its result to `BasicMIDI` or write a sequencer that handles tempo changes and controllers. We therefore did not compare other parsers.
 - **Loop the file until the chart ends.** No reference documents it, and a BGM in `#WAVxx` does not loop.
 - **Lower it by the 6 dB headroom of `.bmd` sounds.** That headroom exists because many `.bmd` sounds overlap. A MIDI file is one mix.
