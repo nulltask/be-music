@@ -15,6 +15,20 @@ const keys = (table: string): unknown =>
   run(`local seen = {} for k in pairs(${table}) do seen[#seen + 1] = tostring(k) end
     return { v = table.concat(seen, " ") }`);
 
+describe('the escapes of LuaJ', () => {
+  it('keeps the character after a backslash that starts no escape', () => {
+    expect(value(String.raw`"RESULT \(lua\) \."`)).toBe('RESULT (lua) .');
+    expect(value(String.raw`"\u0041 \u{41}"`)).toBe('u0041 u{41}');
+  });
+
+  it('reads the escapes of Lua 5.2 as before', () => {
+    expect(
+      value(String.raw`"a\tb\065\x42\\\"\z
+      c"`),
+    ).toBe('a\tbAB\\"c');
+  });
+});
+
 describe('the numbers of LuaJ', () => {
   it('keeps a whole number an integer however it came about', () => {
     expect(value('"img_" .. 10 / 2')).toBe('img_5');
