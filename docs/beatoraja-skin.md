@@ -19,10 +19,10 @@
 
 beatoraja themes ship two interchangeable entry formats:
 
-| extension                     | format                                                                     | discovery                       |
-| ----------------------------- | -------------------------------------------------------------------------- | ------------------------------- |
-| `*.json`                      | static JSON skin tree (with optional trailing commas, which we strip)      | parsed eagerly via `JSON.parse` |
-| `*.luaskin` + sibling `*.lua` | Lua script that returns a skin table; uses `require()` for sibling modules | evaluated by Fengari, see below |
+| extension                     | format                                                                                       | discovery                       |
+| ----------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------- |
+| `*.json`                      | static JSON skin tree (with optional trailing commas, which we strip), in UTF-8 or Shift_JIS | parsed eagerly via `JSON.parse` |
+| `*.luaskin` + sibling `*.lua` | Lua script that returns a skin table; uses `require()` for sibling modules                   | evaluated by Fengari, see below |
 
 Both formats produce values matching `BeatorajaSkin` (full) and `BeatorajaSkinHeader` (selector-UI summary).
 
@@ -79,10 +79,11 @@ as LuaJ:
 - `pairs` and `next` go through the array of a table in order, then through its other keys. LuaJ takes those by their hash; the sandbox takes them in the order they were added.
 - `table.sort` sorts as LuaJ's heap sort does: entries that compare equal end up in its order, and a comparison function that contradicts itself raises no error.
 - `0xFFFFFFFF` is 4294967295, and a `for` that ends at the largest integer ends there.
+- A backslash before a character that starts no escape stands for the character (`"\("` is `(`), where 5.3 refuses the whole script. `\u` is no escape either.
 - `os.time` takes a date table, and `os.difftime` is there.
 - `math.pow`, `atan2`, `cosh`, `sinh`, `tanh`, `ldexp` and `frexp` and the `bit32` library are there. What only 5.3 has, such as `//` and `utf8`, works too.
 
-The numbers are a patch of the `fengari-web` bundle, which [`patch-fengari.ts`](../packages/skin-beatoraja/scripts/patch-fengari.ts) makes; the rest is in [`lua-base.ts`](../packages/skin-beatoraja/src/lua-base.ts).
+The numbers and the escapes are a patch of the `fengari-web` bundle, which [`patch-fengari.ts`](../packages/skin-beatoraja/scripts/patch-fengari.ts) makes; the rest is in [`lua-base.ts`](../packages/skin-beatoraja/src/lua-base.ts).
 
 The table a skin returns is read as beatoraja's `LuaSkinLoader` reads it. A list takes the values of all its keys, so a gap, or a name among the entries (`dst = { {...}, stretch = 1 }`), loses none of them. A number a function returns may come in quotes, and any value that is no number counts as 0. A timer is off only at `timer_off_value` or when its function fails, so a start before the scene's own still counts as on.
 
@@ -95,11 +96,12 @@ works too, and a module that requires itself fails as in LuaJ.
 
 `os.clock()` reads the host-provided scene clock in seconds, so delayed Lua draw predicates (including WMII_FHD key beams and key flashes) advance with rendering. Limited `os` and `io` stand-ins are restored after the standard libraries are removed. Process operations remain inert (`os.execute` and `os.getenv` return nil).
 
-beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)). Be-Music has no file system to give, so as a platform policy `io` works on files kept in memory ([`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)). The host hands the same ones to every screen of a theme (`LoadBeatorajaSkinOptions.writtenFiles`):
+beatoraja gives a skin real files through `io.open` [V] ([SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)). Be-Music has no file system to give, so as a platform policy `io` reads the theme's files and keeps what a skin writes in memory ([`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)). The host hands the same ones to every screen of a theme (`LoadBeatorajaSkinOptions.writtenFiles`):
 
-- A file exists once the skin has written it, and reads back what was written. `os.remove` and `os.rename` act on the same files.
-- Opening a file the skin never wrote for reading fails as Lua specifies (`nil`, a message, error number 2), and `io.lines` on it raises an error, so a skin's existence check and its `pcall` paths see that there is no file. A handle used after `close`, or against its mode, reports the failure too.
-- What a skin wrote is there on its next screen, and for the theme's other skins, until another theme is loaded or the page is closed: ModernChic's side menu comes back as it was left. Nothing is persisted and no real file is read. A host that passes no files gives each evaluation its own, empty. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
+- What the skin wrote comes first and the theme's own file second, the order of beatoraja's skin preview. Opening a theme's file to append or update copies it to memory. A host has to load a file before the skin for `io` to find it; the web player loads `.txt` and `.csv` with the scripts and images. `os.remove` and `os.rename` act only on what the skin wrote.
+- Reading a line leaves out its carriage returns, as beatoraja's LuaJ does.
+- Opening a file that is in neither for reading fails as Lua specifies (`nil`, a message, error number 2), and `io.lines` on it raises an error, so a skin's existence check and its `pcall` paths see that there is no file. A handle used after `close`, or against its mode, reports the failure too.
+- What a skin wrote is there on its next screen, and for the theme's other skins, until another theme is loaded or the page is closed: ModernChic's side menu comes back as it was left. Nothing is persisted, and no file outside the theme is read. A host that passes no files gives each evaluation its own, empty. Skins that write without checking `io.open`'s result (ModernChic's result screen does) keep running.
 - `luajava` knows `java.io.File`, as a view of the theme's files and of what the skin wrote: `exists`, `isFile`, `isDirectory`, `listFiles`, `getName`, `getPath` and `mkdir(s)` ([`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)). It also knows `com.badlogic.gdx.Gdx`, the `Input` of `Gdx.input` with its `Keys` and `Buttons`, and `com.badlogic.gdx.controllers.Controllers`, which lists no controller. Another class is an empty table, so a method call on it is a Lua error the skin can catch with `pcall`; beatoraja raises an error on the class itself.
 - `skin_config.file_path` maps each `filepath[].name` to the name of the file or folder picked, as in beatoraja.
 
@@ -270,7 +272,8 @@ The screens share their tables, as beatoraja's `IntegerPropertyFactory` answers 
 - The comparison table (`comparison.ts`): the best record (150, 152, 170, 172, 183 / 184), the target (108, 121-123, 128,
   135 / 136, 151, 153, 157 / 158, 271) and the points to the next rank (154), with the ops 320-327, 335 / 1335 and
   352-354 and the bar types 110-115. During a play the record and the target count by their share of the notes judged so
-  far, and the target by its ghost when it has one.
+  far, and the target by its ghost when it has one. A course result always has a target, as in beatoraja: the player's
+  target over the notes of the whole course, or NO DATA with a score of 0 for a ranking's or a rival's.
 - The chart's numbers (its BPMs, `#PLAYLEVEL`, `#TOTAL`, note kinds, densities and length), the play options (10, 12, 310-313), the
   clock, the frame rate and the volumes. A chart without a readable `#PLAYLEVEL` is level 0 on every screen.
 
@@ -311,6 +314,8 @@ and keeps the once-only set; the beatoraja play view's bridge (`BeatorajaPlayBri
   ruleset's margin, and an HCN's while it gains (`JudgeManager`).
 - The rhythm timer (140) counts from the last bar line, 1000 ms to a beat, and goes on through a STOP
   (`advanceBeatorajaRhythm`, beatoraja's `RhythmTimerProcessor`).
+- Timer 141 never starts. beatoraja runs it only in its chart preview, while the chart loads and START or SELECT is held
+  (`BMSPlayer`), and Be-Music has no such preview. ModernChic shows "Pattern Preview..." on the lanes while it runs.
 
 ```mermaid
 sequenceDiagram
@@ -699,7 +704,8 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
   destination. The note and judge graphs run over whole seconds to the end of the chart, the note graph a second longer.
   The BPM graph ends a second after the chart and plots the BPM times `#SCROLL`, a stop at 0.
 - **Movies**: a `source[]` that is a video plays in a loop from the start of the screen, without sound, and an image cut
-  from it shows the whole picture. What the browser cannot play is converted first, as a BGA is.
+  from it shows the whole picture. A theme loads without reading its videos; each is read once a skin names it. What the
+  browser cannot play is converted first, as a BGA is.
 - **Song list**: `songlist` as `BarRenderer` draws it. Each slot's bar takes the image of its `imageset` for what it holds (a
   song, a folder, a table, a course, a missing chart), and the title, level, lamp, trophy, labels (LN, CN, HCN, RANDOM,
   mines) and folder graph sit on it, counted from its bottom-left corner, one kind after another over all the bars. The

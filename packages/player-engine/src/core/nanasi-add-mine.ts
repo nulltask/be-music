@@ -69,7 +69,7 @@ function drawDamagePoints(random: NanasiRandom, thresholds: LanePattern['thresho
 
 /**
  * The mines ADDMINE adds to `lanes` (in that order, each lane drawing in turn) of a chart `endBeat` beats long, given each
- * lane's note beats. Mines are returned lane by lane, in beat order.
+ * lane's note beats, in any order. Mines are returned lane by lane, in beat order.
  */
 export function addNanasiMines(
   lanes: readonly string[],
@@ -81,11 +81,14 @@ export function addNanasiMines(
   const endUnits = endBeat * UNITS_PER_BEAT;
   for (const lane of lanes) {
     const pattern = drawLanePattern(random);
-    const notes = (noteBeats.get(lane) ?? []).map((beat) => beat * UNITS_PER_BEAT);
+    const notes = (noteBeats.get(lane) ?? []).map((beat) => beat * UNITS_PER_BEAT).sort((a, b) => a - b);
+    // The first note not yet too far behind: the positions only move forward, so no note before it blocks one again.
+    let near = 0;
     let position = draw(random, pattern.firstStep) + STEP_BASE_UNITS;
     while (position < endUnits) {
       if (draw(random, 5) !== 0) {
-        const blocked = notes.some((note) => Math.abs(note - position) <= NOTE_CLEARANCE_UNITS);
+        while (near < notes.length && position - notes[near]! > NOTE_CLEARANCE_UNITS) near += 1;
+        const blocked = near < notes.length && Math.abs(notes[near]! - position) <= NOTE_CLEARANCE_UNITS;
         if (!blocked) {
           const points = drawDamagePoints(random, pattern.thresholds);
           mines.push({ lane, beat: position / UNITS_PER_BEAT, damage: points > 0 ? points / 2 : 0 });

@@ -37,14 +37,8 @@ import {
   type PlayVerification,
 } from '../scores/played-chart.ts';
 import { checkChartPlayOptions } from '../scores/chart-play-options.ts';
-import {
-  identifyPlay,
-  notSimulatedOf,
-  type NotSimulatedOutcome,
-  type SubmissionDeps,
-  outcomeOf,
-  resultOutcome,
-} from '../scores/submit.ts';
+import { identifyPlay, notSimulatedOf, type SubmissionDeps, outcomeOf } from '../scores/submit.ts';
+import { resultOutcome, type NotSimulatedOutcome } from '../scores/simulate-play.ts';
 import { storeOnce } from '../scores/store-once.ts';
 import { mergeBestScores } from '../scoring/best.ts';
 import { clearLampRank } from '@be-music/player-engine/ruleset';

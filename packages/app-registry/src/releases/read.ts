@@ -12,7 +12,7 @@ import { DEFAULT_PAGE_SIZE, loadPublisher, MAX_PAGE_SIZE } from '../publishers/p
 import { ARCHIVE_ALLOWED } from './archive-rights.ts';
 import { etagMatches, PUBLIC_MAX_AGE_SECONDS } from './delivery.ts';
 import { releaseManifestKey } from './manifest-path.ts';
-import { contentOriginOf, releaseManifestURL, releaseView, type ReleaseView } from './publish.ts';
+import { contentOriginOf, releaseManifestURL, releaseView } from './publish.ts';
 import { releaseContentPath, trackSearchText } from './stamp.ts';
 
 async function sourceAvailable(c: AppContext, releaseId: string): Promise<boolean> {
@@ -360,18 +360,20 @@ export async function trackView(c: AppContext, trackId: string) {
       ),
     );
   if (current.length === 0) throw notFound('The track');
-  const items: { distributionId: string; publisherId: string; release: ReleaseView; charts: ChartCandidate[] }[] = [];
-  for (const { distribution, release } of current) {
-    const rows = await c.env.DB.prepare(`${CANDIDATE_SELECT} where r.id = ? order by rc.source_path`)
-      .bind(release.id)
-      .all<CandidateRow>();
-    items.push({
-      distributionId: distribution.id,
-      publisherId: distribution.publisherId,
-      release: releaseView(c, release),
-      charts: rows.results.map((row) => candidate(c, row)),
-    });
-  }
+  // The charts of every Distribution's Release in one round trip.
+  const rows = await c.env.DB.prepare(
+    `${CANDIDATE_SELECT} where r.id in (select value from json_each(?)) order by rc.source_path`,
+  )
+    .bind(JSON.stringify(current.map(({ release }) => release.id)))
+    .all<CandidateRow>();
+  const charts = new Map<string, ChartCandidate[]>(current.map(({ release }) => [release.id, []]));
+  for (const row of rows.results) charts.get(row.release_id)?.push(candidate(c, row));
+  const items = current.map(({ distribution, release }) => ({
+    distributionId: distribution.id,
+    publisherId: distribution.publisherId,
+    release: releaseView(c, release),
+    charts: charts.get(release.id) ?? [],
+  }));
   return {
     ...trackSummary(track),
     publisher: (await loadPublisher(db, track.publisherId)) ?? null,

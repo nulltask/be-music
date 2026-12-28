@@ -194,6 +194,60 @@ export class BundleReader {
   }
 }
 
+/**
+ * How a release's file is read: `whole` where it is a file of its own, `range` for a slice worth a request of its own,
+ * and `bundle` for one cut from its bundle, which is fetched once for all.
+ */
+export type ReleaseFileRead = 'whole' | 'range' | 'bundle';
+
+/**
+ * How each file of a release is read. Where one chart is opened (`oneChart`), the only slice of a bundle that chart
+ * needs is read alone when it is at most a quarter of the bundle: it costs one request either way.
+ */
+export function planReleaseReads<T extends Pick<ResolvedReleaseFile, 'url' | 'range'>>(
+  files: readonly T[],
+  bundleSizes: ReadonlyMap<string, number>,
+  oneChart: boolean,
+): (file: T) => ReleaseFileRead {
+  const slices = new Map<string, number>();
+  if (oneChart) {
+    for (const file of files) if (file.range !== undefined) slices.set(file.url, (slices.get(file.url) ?? 0) + 1);
+  }
+  return ({ url, range }) => {
+    if (range === undefined) return 'whole';
+    return slices.get(url) === 1 && range.length * 4 <= (bundleSizes.get(url) ?? 0) ? 'range' : 'bundle';
+  };
+}
+
+/** Throws unless the manifest is that of the catalog's release. */
+function requireExpectedRelease(
+  manifest: BMSReleaseManifestV0,
+  manifestDigest: string,
+  expected: RegistryReleaseReadOptions['expectedRelease'],
+): void {
+  if (
+    expected !== undefined &&
+    (expected.issuer !== manifest.issuer ||
+      expected.releaseId !== manifest.releaseId ||
+      expected.manifestDigest !== manifestDigest)
+  )
+    throw new RegistryReleaseError('invalid', 'The manifest does not match the catalog release.');
+}
+
+/** The profile a player of these capabilities plays. Throws, saying what each profile needs, when it plays none. */
+function requireSupportedProfile(
+  manifest: BMSReleaseManifestV0,
+  capabilities: ReadonlySet<string>,
+  chartIds: readonly string[] | undefined,
+) {
+  const selection = selectManifestProfile(manifest, capabilities, chartIds?.length === 1 ? chartIds[0] : undefined);
+  if (selection.profile !== undefined) return selection.profile;
+  const reasons = selection.unsupported.map(
+    ({ profileId, missingCapabilities }) => `${profileId} needs ${missingCapabilities.join(', ')}`,
+  );
+  throw new RegistryReleaseError('unsupported', `no profile of the release is supported: ${reasons.join('; ')}`);
+}
+
 function requireWebPlayback(manifest: BMSReleaseManifestV0): void {
   if (!manifest.rights.webPlayback)
     throw new RegistryReleaseError('taken-down', 'The publisher does not allow web playback.');
@@ -273,27 +327,10 @@ export async function readRegistryReleaseFiles(
     throw new RegistryReleaseError('invalid', `the release manifest is not valid: ${issues.join(', ')}`);
   }
   const { manifest, manifestDigest } = parsed;
-  const expected = options.expectedRelease;
-  if (
-    expected !== undefined &&
-    (expected.issuer !== manifest.issuer ||
-      expected.releaseId !== manifest.releaseId ||
-      expected.manifestDigest !== manifestDigest)
-  )
-    throw new RegistryReleaseError('invalid', 'The manifest does not match the catalog release.');
+  requireExpectedRelease(manifest, manifestDigest, options.expectedRelease);
   requireWebPlayback(manifest);
-  const selection = selectManifestProfile(
-    manifest,
-    options.capabilities ?? (await playerReleaseCapabilities()),
-    options.chartIds?.length === 1 ? options.chartIds[0] : undefined,
-  );
-  if (selection.profile === undefined) {
-    const reasons = selection.unsupported.map(
-      ({ profileId, missingCapabilities }) => `${profileId} needs ${missingCapabilities.join(', ')}`,
-    );
-    throw new RegistryReleaseError('unsupported', `no profile of the release is supported: ${reasons.join('; ')}`);
-  }
-  const profile = selection.profile;
+  const capabilities = options.capabilities ?? (await playerReleaseCapabilities());
+  const profile = requireSupportedProfile(manifest, capabilities, options.chartIds);
   const folder = registryReleaseFolder(manifest);
   const resolved = resolveProfileFiles(manifest, profile, manifestURL, options.chartIds);
   if (resolved.some((file) => !checkExternalURL(file.url).ok))
@@ -301,26 +338,21 @@ export async function readRegistryReleaseFiles(
   // What arrives is counted for the play's Now Loading (`remoteDownloads`), which follows the assets it waits for.
   const downloaded = (count: number): void => remoteDownloads.add(count);
   const bundles = new BundleReader((url) => fetcher.bytes(url, undefined, downloaded));
-  const ranges = new Map<string, number>();
-  if (options.chartIds?.length === 1) {
-    for (const file of resolved) {
-      if (file.range !== undefined) ranges.set(file.url, (ranges.get(file.url) ?? 0) + 1);
-    }
-  }
   const bundleSizes = new Map(
     (profile.bundles ?? []).map(({ blob }) => [new URL(blob.url, manifestURL).href, blob.size]),
   );
+  const wayOf = planReleaseReads(resolved, bundleSizes, options.chartIds?.length === 1);
   const readVerified = async (file: ResolvedReleaseFile): Promise<Uint8Array> => {
     const { range, url } = file;
+    const way = wayOf(file);
     let bytes: Uint8Array;
-    if (range === undefined) {
+    if (range === undefined || way === 'whole') {
       bytes = await fetcher.bytes(
         url,
         file.role === 'chart' && signal !== undefined ? { signal } : undefined,
         file.role === 'asset' ? downloaded : undefined,
       );
-    } else if (ranges.get(url) === 1 && range.length * 4 <= (bundleSizes.get(url) ?? 0)) {
-      // One small slice costs one request whether we read that slice or the entire bundle.
+    } else if (way === 'range') {
       const end = range.offset + range.length;
       const body = await fetcher.bytes(url, { headers: { range: `bytes=${range.offset}-${end - 1}` } }, downloaded);
       bytes = body.byteLength === bundleSizes.get(url) ? body.subarray(range.offset, end) : body;
@@ -385,12 +417,22 @@ export function releaseFingerprintMismatches(
   expected: ReadonlyMap<string, string>,
   charts: Iterable<{ chartPath: string; fingerprint: string | undefined }>,
 ): Array<{ chartPath: string; expected: string; actual: string | undefined }> {
-  // The library may key a chart by its path inside the drop's source, so a path matches the end of an expected one.
-  const entries = [...expected].map(([path, fingerprint]) => [path.toLowerCase(), fingerprint] as const);
+  // The library may key a chart by its path inside the drop's source, so a path matches the end of an expected one, the
+  // first of several.
+  const byEnd = new Map<string, string>();
+  for (const [path, fingerprint] of expected) {
+    const lower = path.toLowerCase();
+    for (let start = 0; ;) {
+      const end = lower.slice(start);
+      if (!byEnd.has(end)) byEnd.set(end, fingerprint);
+      const slash = lower.indexOf('/', start);
+      if (slash < 0) break;
+      start = slash + 1;
+    }
+  }
   const mismatches: Array<{ chartPath: string; expected: string; actual: string | undefined }> = [];
   for (const { chartPath, fingerprint } of charts) {
-    const lower = chartPath.toLowerCase();
-    const want = entries.find(([path]) => path === lower || path.endsWith(`/${lower}`))?.[1];
+    const want = byEnd.get(chartPath.toLowerCase());
     if (want !== undefined && want !== fingerprint) {
       mismatches.push({ chartPath, expected: want, actual: fingerprint });
     }

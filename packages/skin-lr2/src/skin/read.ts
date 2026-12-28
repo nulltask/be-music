@@ -218,12 +218,15 @@ function readHeaderCommand(
   command: string,
   row: string[],
 ): boolean {
+  // OpenLR2 and beatoraja read the screen's size from the skin file alone, never from a file it includes: Colorbleed's
+  // included `select.csv` names UHD for a skin laid out in HD.
+  const isSkinFile = files.size === 1;
   if (command === '#INFORMATION') {
     context.name = row[2] || context.name;
     // OpenLR2 takes the screen's size from the 6th and 7th columns when both are given, at least 640 × 480.
     const width = Math.trunc(toNumber(row[6], 0));
     const height = Math.trunc(toNumber(row[7], 0));
-    if (width !== 0 && height !== 0) {
+    if (isSkinFile && width !== 0 && height !== 0) {
       context.width = Math.max(width, 640);
       context.height = Math.max(height, 480);
       context.explicitResolution = true;
@@ -240,7 +243,7 @@ function readHeaderCommand(
     const indexed = row[1]?.trim() && !row[2]?.trim() && Number.isInteger(index) ? indexedSizes[index] : undefined;
     const width = indexed?.[0] ?? toNumber(row[1], 0);
     const height = indexed?.[1] ?? toNumber(row[2], 0);
-    if (width > 0 && height > 0) {
+    if (isSkinFile && width > 0 && height > 0) {
       context.width = width;
       context.height = height;
       context.explicitResolution = true;

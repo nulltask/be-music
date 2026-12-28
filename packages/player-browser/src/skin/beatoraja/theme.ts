@@ -25,6 +25,9 @@ import type {
 } from '@be-music/skin-beatoraja';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { LoadProgressCallback } from '../../collection/types.ts';
+import { logger } from '../../logger.ts';
+
+const log = logger('beatoraja-theme');
 
 /** Single discovered skin entry, sized to live alongside its loaded byte map. */
 export interface BeatorajaThemeBundle {
@@ -59,6 +62,7 @@ export async function loadBeatorajaThemeFromFiles(
     onRead: (_path, current) => {
       options.onProgress?.({ phase: 'reading', current, total });
     },
+    onReadError: (path, error) => log.warn(`could not read a file of the beatoraja theme: ${path}`, error),
   });
   const { theme, warnings } = discoverBeatorajaTheme(fileMap);
   return { files: fileMap, theme, warnings };
@@ -68,6 +72,9 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
   '.json',
   '.luaskin',
   '.lua',
+  // Text files a Lua skin reads with `io.open`, which cannot wait for one to load.
+  '.txt',
+  '.csv',
   '.png',
   '.jpg',
   '.jpeg',
@@ -80,8 +87,8 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
 ] as const;
 
 function shouldDeferBeatorajaThemeFile(path: string): boolean {
-  // Whole beatoraja folder drops often include JRE/runtime artifacts. Keep only skin scripts and
-  // images eager; fonts/audio/other files are loaded on demand by their dedicated loaders.
+  // Whole beatoraja folder drops often include JRE/runtime artifacts. Keep only skin scripts, text
+  // files and images eager; fonts/audio/other files are loaded on demand by their dedicated loaders.
   const lower = path.toLowerCase();
   return !EAGER_BEATORAJA_THEME_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }

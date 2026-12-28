@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { keyBoundBGAResourceKey } from './key-bound-bga.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import {
+  bgaVideoKeys,
   collectPlayBGAResources,
   estimateBGADownloadBytes,
   loadPlayBGA,
@@ -821,4 +822,35 @@ test('estimates known BGA download bytes once per file without opening it', () =
   } finally {
     mocks.resolveChartBGAAsset.mockReset();
   }
+});
+
+describe('bgaVideoKeys', () => {
+  const nul = String.fromCharCode(0);
+  const tracks = (shown: { base?: boolean; firstLayer?: boolean; secondLayer?: boolean; poor?: boolean }) => {
+    const keys = (shows: boolean | undefined) => new Set(shows ? ['01'] : []);
+    return {
+      base: keys(shown.base),
+      firstLayer: keys(shown.firstLayer),
+      secondLayer: keys(shown.secondLayer),
+      poor: keys(shown.poor),
+    };
+  };
+
+  test('gives a video on one track its own key alone', () => {
+    expect(bgaVideoKeys('01', tracks({ base: true }), true)).toEqual(['01']);
+    expect(bgaVideoKeys('01', tracks({ secondLayer: true }), false)).toEqual(['01']);
+  });
+
+  test('gives each further track a key of its own', () => {
+    expect(bgaVideoKeys('01', tracks({ base: true, firstLayer: true, secondLayer: true, poor: true }), true)).toEqual([
+      '01',
+      `${nul}layer:01`,
+      `${nul}layer2:01`,
+      `${nul}poor:01`,
+    ]);
+    expect(bgaVideoKeys('01', tracks({ firstLayer: true, secondLayer: true }), false)).toEqual([
+      '01',
+      `${nul}layer2:01`,
+    ]);
+  });
 });

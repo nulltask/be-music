@@ -1,4 +1,5 @@
 import { getPlayModeLayouts } from '@be-music/chart-model';
+import { removeInPlace } from './array-removal.ts';
 import type { PreparedPlaybackChartData } from './bootstrap.ts';
 import {
   createInputTokenToChannelsMap,
@@ -54,7 +55,7 @@ export function applySevenToNine(chart: PreparedPlaybackChartData, options: Seve
   const lists = [chart.notes, chart.landmineNotes, chart.invisibleNotes];
   // A list drawn in another order than it is judged in is an array of its own.
   for (const notes of new Set([...lists, chart.renderNotes, chart.renderLandmineNotes, chart.renderInvisibleNotes]))
-    for (let index = notes.length - 1; index >= 0; index--) if (!supported(notes[index]!)) notes.splice(index, 1);
+    removeInPlace<{ channel: string }>(notes, (note) => !supported(note));
   chart.laneSoundNotes = chart.laneSoundNotes.filter(supported);
   if (chart.shadowedNotes) chart.shadowedNotes = chart.shadowedNotes.filter(supported);
   const [keyLane, scLane, restLane] = PATTERNS[pattern]!;

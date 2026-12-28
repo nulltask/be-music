@@ -1,6 +1,7 @@
 import type { ResolvedChart, TimedSampleTrigger } from '@be-music/chart-model';
 import type { BeMusicEvent } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import { removeInPlace } from './array-removal.ts';
 
 /**
  * Source `PatternModifier.moveToBackground`: remove the judged objects `removes` picks and sound each removed note's
@@ -17,13 +18,11 @@ export function moveNotesToBackground(
 ): TimedSampleTrigger[] {
   const triggerByEvent = new Map(source.sampleTriggers.map((trigger) => [trigger.event, trigger]));
   const added: TimedSampleTrigger[] = [];
-  for (let index = notes.length - 1; index >= 0; index--) {
-    const note = notes[index]!;
-    if (!removes(note)) continue;
-    notes.splice(index, 1);
+  removeInPlace(notes, (note) => {
+    if (!removes(note)) return false;
     // A copied note's event is a clone; its keysound trigger belongs to the original.
     const original = triggerByEvent.get(options.originOf?.get(note.event) ?? note.event);
-    if (original === undefined) continue;
+    if (original === undefined) return true;
     added.push({
       ...original,
       event: { ...note.event, channel: '01' },
@@ -31,11 +30,10 @@ export function moveNotesToBackground(
       beat: note.beat,
       seconds: note.seconds,
     });
-  }
-  for (let index = mines.length - 1; index >= 0; index--) {
-    const mine = mines[index]!;
-    if (!removes(mine)) continue;
-    mines.splice(index, 1);
+    return true;
+  });
+  removeInPlace(mines, (mine) => {
+    if (!removes(mine)) return false;
     if (options.mineSample && !mine.silent)
       added.push({
         event: { ...mine.event, channel: '01', value: '00' },
@@ -46,6 +44,7 @@ export function moveNotesToBackground(
         beat: mine.beat,
         seconds: mine.seconds,
       });
-  }
+    return true;
+  });
   return [...source.sampleTriggers, ...added].sort((a, b) => a.seconds - b.seconds);
 }

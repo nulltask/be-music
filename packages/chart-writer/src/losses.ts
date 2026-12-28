@@ -575,7 +575,10 @@ function isNumeric(value: unknown): value is number | string {
 
 /** The entries of a table, or the names of a list, the output does not have as the source does. */
 function lostEntries(value: unknown, kept: unknown): string[] {
-  if (Array.isArray(value)) return value.filter((name) => !(Array.isArray(kept) && kept.includes(name)));
+  if (Array.isArray(value)) {
+    const names = new Set<unknown>(Array.isArray(kept) ? kept : []);
+    return value.filter((name) => !names.has(name));
+  }
   const table = (kept ?? {}) as Readonly<Record<string, unknown>>;
   return Object.entries((value ?? {}) as Readonly<Record<string, unknown>>)
     .filter(([key, entry]) => !isKept(entry, table[key]))

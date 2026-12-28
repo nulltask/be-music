@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   countsAsZoneHit,
+  createZoneLookup,
   isJudgedZoneOpen,
   judgedZoneDueUs,
   judgedZoneJudge,
@@ -65,5 +66,39 @@ describe('judged FREE ZONE rules', () => {
     expect(resolveZonePress(false, 'none', undefined)).toBe('judge');
     expect(resolveZonePress(false, 'tap', 3)).toBe('judge');
     expect(resolveZonePress(false, 'long', 0)).toBe('judge');
+  });
+});
+
+describe('createZoneLookup', () => {
+  test('finds the first zone, by start, that a time lies in, ends included', () => {
+    const long = { startUs: 0, endUs: 100 };
+    const inside = { startUs: 10, endUs: 20 };
+    const late = { startUs: 90, endUs: 200 };
+    const zoneAt = createZoneLookup([long, inside, late]);
+    expect(zoneAt(-1)).toBeUndefined();
+    expect([0, 15, 20, 95, 100].map((timeUs) => zoneAt(timeUs))).toEqual([long, long, long, long, long]);
+    expect([101, 200].map((timeUs) => zoneAt(timeUs))).toEqual([late, late]);
+    expect(zoneAt(201)).toBeUndefined();
+    // The next one that is accepted, when the first is not.
+    expect(zoneAt(15, (zone) => zone !== long)).toBe(inside);
+    expect(zoneAt(50, (zone) => zone !== long)).toBeUndefined();
+    expect(createZoneLookup([])(0)).toBeUndefined();
+  });
+
+  test('answers as a search through every zone does', () => {
+    let state = 7;
+    const pick = (count: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
+      return (state >>> 16) % count;
+    };
+    for (let round = 0; round < 50; round += 1) {
+      const zones = Array.from({ length: pick(12) }, () => {
+        const startUs = pick(60);
+        return { startUs, endUs: startUs + 1 + pick(25) };
+      }).sort((left, right) => left.startUs - right.startUs);
+      const zoneAt = createZoneLookup(zones);
+      for (let timeUs = 0; timeUs < 90; timeUs += 1)
+        expect(zoneAt(timeUs)).toBe(zones.find((zone) => zone.startUs <= timeUs && timeUs <= zone.endUs));
+    }
   });
 });
