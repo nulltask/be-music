@@ -10,7 +10,8 @@ import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import {
   findZoneMismatch,
-  marksZoneInner,
+  zoneInnerCheck,
+  zoneStartCheck,
   type DocumentTime,
   type DocumentZoneObject,
 } from './chart-verification-zones.ts';
@@ -443,9 +444,14 @@ function createDocumentTiming(document: PlayDocument): DocumentTiming {
     oneBeatAfter(at) {
       const beat = beatOf(at) + 1;
       const timeUs = beatTimeUs(beat);
+      // The listed measures that start before it, too.
       let measures = lengthIndexBefore(at.measure + 1);
-      while (measures < lengths.length && 4 * (lengths[measures]!.measure + extraBefore[measures]!) < beat)
-        measures += 1;
+      let high = lengths.length;
+      while (measures < high) {
+        const middle = (measures + high) >> 1;
+        if (4 * (lengths[middle]!.measure + extraBefore[middle]!) < beat) measures = middle + 1;
+        else high = middle;
+      }
       return { timeUs, toleranceUs: toleranceBehind(measures, timeUs) };
     },
     snapBeats: (fromMeasure, toMeasure) =>
@@ -723,17 +729,17 @@ function checkJudgedZones(
     })
     .sort((left, right) => left.beat - right.beat);
   // An `#LNOBJ` object and another one at one position are one object that may end a zone.
-  const merged = objects.filter((object) => {
-    const same = objects.find(
-      (other) => other.column === object.column && other.paired === object.paired && other.beat === object.beat,
-    )!;
-    if (same !== object && object.ends) same.ends = true;
-    return same === object;
-  });
+  const merged = new Map<string, DocumentZoneObject>();
+  for (const object of objects) {
+    const place = `${object.column}:${object.paired}:${object.beat}`;
+    const same = merged.get(place);
+    if (same === undefined) merged.set(place, object);
+    else if (object.ends) same.ends = true;
+  }
   const freeZoneNotes = document.notes.flatMap((note) =>
     note.freeZone ? [{ column: note.lane, at: documentTime(timing, note) }] : [],
   );
-  const detail = findZoneMismatch(zones, merged, freeZoneNotes, (from, to) =>
+  const detail = findZoneMismatch(zones, [...merged.values()], freeZoneNotes, (from, to) =>
     timing.snapBeats(from.measure, to.measure),
   );
   return detail === undefined ? undefined : mismatch('notes', detail);
@@ -742,13 +748,6 @@ function checkJudgedZones(
 function documentTime(timing: DocumentTiming, at: DocumentPosition): DocumentTime {
   const timeUs = timing.timeUs(at);
   return { timeUs, toleranceUs: timing.toleranceUs(at, timeUs) };
-}
-
-/** Whether a FREE ZONE note of the document shares its start with a recorded zone, which is played in its place. */
-function startsWithZone(note: DocumentNote, zones: readonly ReplayNote[], timing: DocumentTiming): boolean {
-  if (!note.freeZone || zones.length === 0) return false;
-  const { timeUs, toleranceUs } = documentTime(timing, note);
-  return zones.some((zone) => sourceLane(zone) === note.lane && Math.abs(zone.timeUs - timeUs) <= toleranceUs);
 }
 
 function checkNotes(
@@ -769,9 +768,14 @@ function checkNotes(
     ),
     sourceLane,
   );
+  const startsZone = zoneStartCheck(zones);
+  const marksInner = zoneInnerCheck(zones);
   const expected = byLane(
     document.notes.filter(
-      (note) => ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined && !startsWithZone(note, zones, timing),
+      (note) =>
+        ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined &&
+        // A FREE ZONE note that starts with a recorded zone is played as that zone.
+        !(note.freeZone && startsZone(note.lane, documentTime(timing, note))),
     ),
     (note) => note.lane,
   );
@@ -794,7 +798,7 @@ function checkNotes(
       // A FREE ZONE note is not scored, so a judged note must not pass for one.
       if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
       if (source.freeZone) continue;
-      if (!marksZoneInner(note, lane, source.end === undefined, zones))
+      if (!marksInner(note, lane, source.end === undefined))
         return mismatch('notes', `lane ${lane} note ${index}: inner note of a zone`);
       const mode = note.sourceLNMode ?? note.lnMode ?? chart.lnMode;
       if (note.type === 'long') {
