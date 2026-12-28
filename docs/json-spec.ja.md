@@ -341,7 +341,7 @@ classDiagram
 - `swBGA`: `#SWBGAxx` のマップ
 - `videoFile`: `#VIDEOFILE` の値
 - `charFile`: `#CHARFILE` の値。譜面の POMYU キャラクター（`.chp`）
-- `midiFile`: `#MIDIFILE` の値
+- `midiFile`: `#MIDIFILE` の値。プレイヤーが BGM として合成する MIDI ファイル（[ADR 0069](./adr/0069-midi-file-background-sound.ja.md)）
 - `materials`: `#MATERIALS` の値
 - `divideProp`: `#DIVIDEPROP` の値
 - `charset`: `#CHARSET` の値

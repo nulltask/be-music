@@ -673,7 +673,7 @@ flowchart TD
 - BMS/BME/BML/PMS/BMC/BMD/bmson/`.n2s` の原本MD5/SHA-256と chart fingerprint を計算する。LRX（`.lrs`、`.lrh`）はまだ解析しない。ファイルは保管し、未対応の形式として報告する。`.bmc` は BMS として、`.bmd` は Player と同じくオブジェクト ID を 62 進で読む（[ADR 0057](./adr/0057-bmd-synthesis.ja.md)）。UTF-8/BOM、CP932/Shift_JIS等の文字コード判定。曖昧な場合は選択させる。bmson JSONはUTF-8として検証する。
 - 同一楽曲の候補を提示するが、タイトル文字列やハッシュだけで別作者の楽曲に自動統合しない。候補には Registry 内の Track と、Scoreboard の `chartset`（BMS Search の作品）を使う。chartset との対応は参考情報として記録し、Track の所有や権限には使わない。1 時間ごとの処理で公開中の Track の chartset を記録し（`tracks.chartset_id`）、ドラフトのページには、譜面が分類されている作品と、Registry にある同じ作品のほかの Track を表示する（[ADR 0055](./adr/0055-registry-scoreboard-bindings.ja.md)）。共通フォルダprefixを除く場合はパス参照を検証する。
 - BPM/STOP/SCROLL/RANDOM/LN/BGA/モード等を既存parser（`@be-music/chart-parser`。Worker か Workflow の中で動かす）と `@be-music/chart-model` で抽出する。noteCountはアルゴリズムと版を明記。RANDOMは分岐ごとに依存素材を確認し、探索上限超過は警告ではなく対象譜面の公開をブロックする。
-- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。
+- BMSのアセット参照のケース、相対パス、拡張子代替を既存playerと同一にする。規則は runtime-neutral な `@be-music/chart-model`（`resolveChartAssetKey`、`resolveChartAudioKey`、`resolveChartBGAKey` と、それらがたどる候補の一覧）にある。Player と Container は、それぞれ大文字小文字を区別しないファイル索引を lookup として渡す。欠落音源、競合、壊れたファイルを分類する。BGAがないこと自体はエラーではない。リリースが配信するのは、譜面が参照するファイルである。プレイヤーが読み込む音（有効な `#EXWAV` があるスロットでは、`#WAV` ではなく `#EXWAV` のファイル）、解決できた `#PREVIEW` のファイル（bmson では `preview_music`）、BGA、ヘッダー画像がこれにあたる。`.bmd` の `#WAV` のうちシンセ音を定義するものはファイルを指さないので、欠落にならない。そうした譜面の `#SOUNDFONT` のファイルは譜面のアセットに含める。ドラフトにその音源がなければ警告にとどめる。Player は既定の音源で鳴らすからである。`#MIDIFILE` のファイルも、その譜面の `#SOUNDFONT` とともに譜面のアセットに含める。ドラフトに MIDI ファイルがなければ警告（`missing-midi`）にとどめる。Player は MIDI なしで譜面を再生するからである。
 
 ### 5.3 メディア変換
 
@@ -809,7 +809,7 @@ sequenceDiagram
 
 - scan は、`.bmd` 譜面の音色定義がそれぞれ音源で何を鳴らすかを記録する（`ScanChart.soundFontNotes`）。記録するのは音色、音の高さ、ベロシティで、`P48 B16 N65 V70` のように音色定義の形で書く。ゲート、パン、カーブ、CC は鳴り方を変えるだけで、どのサンプルが鳴るかは変えない。変換では、その音源を指定するすべての譜面が鳴らす部分を残す。中身が同じ別のパスを指定する譜面の分も含める。
 - 変換では、サンプルを圧縮する前に、どの音も鳴らさないプリセット、インストゥルメントのゾーン、サンプルを取り除く。音のプリセットは、シンセがその音に選ぶプリセットとする。音源にないバンクやプログラムを指定した音では、シンセが代わりに選ぶプリセットになる。プリセットには、そのプリセットで鳴らす音の高さとベロシティを範囲に含むゾーンを残す。取り除いた結果、どれかの音が選ぶプリセットが変わる場合は、音源を削らずにそのまま使う。GeneralUser GS（32 MB）を 9 音分に削ると PCM で 0.75 MB になり、どの音も削る前と同じサンプル列で鳴る。
-- scan の結果にこの記録がない譜面（記録を始める前に scan した譜面など）が指定する音源は、削らずにそのまま使う。
+- scan の結果にこの記録がない譜面が指定する音源は、削らずにそのまま使う。`#MIDIFILE` を持つ譜面と、記録を始める前に scan した譜面がこれにあたる。MIDI ファイルは、音源のどの音色も使う可能性がある。
 - すでに圧縮されたサンプル（SF3 や SFe の Vorbis ストリーム）は再圧縮しない。サンプルレートのないサンプル、2 フレーム未満のサンプル、libvorbis が受け付けないサンプルもそのまま残す。INFO チャンク（著作権表示やコメントを含む）など、バンクのほかのチャンクは読んだとおりに書き出す。
 - 変換は動画用の Container で動かす。Node が `container/compress-soundfont.ts` の bundle（`pnpm run build:container`）を実行し、サンプルごとに FFmpeg を起動する。Durable Object は動画と同じく音源を R2 から Container へ、できたバンクを R2 へストリームで送るので、音源が Worker のメモリに載ることはない。
 - ブラウザ向け profile は、できたバンクを譜面が指定するパスで配信する。Player はそれを譜面自身の音源として読む。シンセは拡張子ではなく中身で SFe と判断する。ダウンロード向け profile はアップロードされたファイルのままにする。KaleidBeat が SFe を読めるかはわかっていないからである。
@@ -820,7 +820,7 @@ sequenceDiagram
 
 譜面の `presentation.preview` は、`#PREVIEW`（bmson では `preview_music`）が指定するファイルである。ドラフトにそのファイルがある場合に限る。配信する譜面にこれがないものがあれば、manifest 自体に `presentation.preview` を載せ、カタログではその譜面のプレビューとして扱う。中身は、配信するほかの譜面が指定するプレビューのうち最初のものとする。どの譜面にも指定がなく、`derivatives` の許諾があれば、prepare ジョブが生成する。`preview-ogg-1` は、譜面を音声ごとレンダリングし、そのうち30秒をOgg Vorbis（libvorbis の quality 4、44.1 kHz ステレオ）にする。
 
-- レンダリングする譜面は、音声がすべて解決できたものから1つ選ぶ（`previewSource`）。`#RANDOM` のない譜面を優先し、その中でノーツ数が最も多い譜面を選ぶ。同数ならパスの順で決める。ドラフト内の SoundFont を指定しない `.bmd` 譜面は最後に回す。Container は Player の既定の音源を持たず、取得するためのネットワークもないからである。
+- レンダリングする譜面は、音声がすべて解決できたものから1つ選ぶ（`previewSource`）。`#RANDOM` のない譜面を優先し、その中でノーツ数が最も多い譜面を選ぶ。同数ならパスの順で決める。ドラフト内の SoundFont を指定しない `.bmd` 譜面は最後に回す。Container は Player の既定の音源を持たず、取得するためのネットワークもないからである。同じ理由で、プレビューには `#MIDIFILE` を入れない。
 - `@be-music/chart-audio-renderer` が、すべてのノーツを叩いたものとして譜面全体をレンダリングする。`#RANDOM` と `#SWITCH` は最初の分岐を選ぶので、同じファイルからは同じ曲になる。レンダラーがデコードできない形式の音声は、先に FFmpeg でデコードする。FFmpeg でも読めない音声は無音にする。
 - プレビューは小節線から始める。続く30秒のエネルギーが最大になる小節線を選び、差が2%以内のものがほかにあれば、そのうち最も早いものにする。フェードインは20ミリ秒、フェードアウトは3秒とする。30秒以下の曲は、曲全体をプレビューにする。
 - 譜面が音声を指定していない場合、譜面と音声の合計が512 MiBを超える場合、圧縮音声が合計128 MiBを超える場合は生成しない。Container は圧縮音声をすべてデコードし、インスタンスの6 GiBに載せるからである。最後の音が30分より後に始まる場合、シンセ音を鳴らすのに音源がない場合、結果が無音（ピークが −60 dBFS 未満）の場合も生成しない。
