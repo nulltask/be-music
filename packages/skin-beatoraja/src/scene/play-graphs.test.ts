@@ -216,6 +216,28 @@ describe('BeatorajaJudgeStateTracker', () => {
     expect(bucketsOf(tracker)?.[0]).toEqual([0, 0, 0, 1, 0, 0]);
   });
 
+  it('finds a note held past later ones, and passes over the notes judged or left behind', () => {
+    const held = { channel: '11', startMs: 0, endMs: 9000 };
+    const tracker = new BeatorajaJudgeStateTracker([held, tap('11', 2000), tap('11', 4000), tap('11', 8900)], 10, 9000);
+    tracker.follow([
+      // No other note is near: the held one, though two notes start between its start and here.
+      { judge: 'GREAT', seconds: 6, deltaMs: 0, channel: '11' },
+      { judge: 'GOOD', seconds: 4, deltaMs: 0, channel: '11' },
+      { judge: 'PERFECT', seconds: 8.9, deltaMs: 0, channel: '11' },
+      // No timed judgment came for the note at 2 s: the first that waits is still due.
+      { judge: 'BAD', seconds: 9, channel: '11' },
+      { judge: 'POOR', seconds: 9, channel: '11' },
+    ]);
+    const waiting = bucketsOf(tracker)!.map((bucket) => bucket[0]);
+    expect(waiting).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(bucketsOf(tracker)![0]).toEqual([0, 0, 1, 0, 0, 0]);
+    expect(bucketsOf(tracker)![2]).toEqual([0, 0, 0, 0, 1, 0]);
+    expect(bucketsOf(tracker)![4]).toEqual([0, 0, 0, 1, 0, 0]);
+    // A seek back: the notes wait again, from the first.
+    tracker.follow([{ judge: 'PERFECT', seconds: 0, channel: '11' }]);
+    expect(bucketsOf(tracker)!.map((bucket) => bucket[0])).toEqual([0, 0, 1, 0, 1, 0, 0, 0, 1, 0]);
+  });
+
   it('counts a CN missed at its head as missed at its end too', () => {
     const head = (startMs: number): BeatorajaJudgeGraphNote => ({ ...tap('11', startMs), head: true });
     const tracker = new BeatorajaJudgeStateTracker([head(500), tap('11', 2500), head(3500), tap('11', 4500)], 5, 4500);
