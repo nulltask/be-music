@@ -319,23 +319,31 @@ function nativeSnapshot(
  * MD5), and is left out if none of them is in the export. A song whose export cannot be read is left out rather than
  * failing the whole catalog.
  */
-async function bemuseSnapshot(ctx: CatalogContext, rows: ListedRow[]) {
+export async function bemuseSnapshot(ctx: CatalogContext, rows: readonly ListedRow[]) {
   const content = contentOriginOf(ctx.env) || registryBase(ctx.env);
-  const songs: Record<string, unknown>[] = [];
-  for (const row of rows) {
+  const listed = rows.map((): Record<string, unknown> | undefined => undefined);
+  await runWithConcurrency(rows, 6, async (row, index) => {
     const object = await ctx.env.ARTIFACTS?.get(`${row.bemuse_prefix}bemuse-song.json`);
-    if (object === null || object === undefined) continue;
-    let song = (await object.json()) as Record<string, unknown>;
-    const selected = selectedChartIds(row);
-    if (selected !== undefined) {
-      const md5s = await selectedChartMD5s(ctx, row.release_id, selected);
-      const charts = ((song.charts ?? []) as { md5?: string }[]).filter((chart) => md5s.has(chart.md5 ?? ''));
-      if (charts.length === 0) continue;
-      song = { ...song, charts };
-    }
-    songs.push({ ...song, id: row.distribution_id, path: `${content}${releaseContentPath(row.release_id)}bemuse/` });
-  }
-  return { songOfTheDayEnabled: false, songs };
+    if (object === null || object === undefined) return;
+    const song = (await object.json()) as Record<string, unknown>;
+    const chartIds = selectedChartIds(row);
+    const selected = chartIds === undefined ? undefined : await selectedChartMD5s(ctx, row.release_id, chartIds);
+    listed[index] = bemuseSongOf(row, song, content, selected);
+  });
+  return { songOfTheDayEnabled: false, songs: listed.filter((song) => song !== undefined) };
+}
+
+/** A Release's `bemuse-song.json` as the index lists it, with the charts of the `selected` MD5s where there are any. */
+function bemuseSongOf(
+  row: ListedRow,
+  song: Record<string, unknown>,
+  content: string,
+  selected: ReadonlySet<string> | undefined,
+): Record<string, unknown> | undefined {
+  const entry = { id: row.distribution_id, path: `${content}${releaseContentPath(row.release_id)}bemuse/` };
+  if (selected === undefined) return { ...song, ...entry };
+  const charts = ((song.charts ?? []) as { md5?: string }[]).filter((chart) => selected.has(chart.md5 ?? ''));
+  return charts.length === 0 ? undefined : { ...song, charts, ...entry };
 }
 
 /** The MD5s of the charts of a Release a Package entry selects. */

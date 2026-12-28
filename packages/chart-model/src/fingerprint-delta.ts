@@ -28,6 +28,7 @@ import {
   formatTimeline,
   formatTotal,
   HEADER_BUCKET,
+  isLaneModeChannel,
   LENGTHS_BUCKET,
   MINES_BUCKET,
   parseJudge,
@@ -47,7 +48,6 @@ import {
   type NoteItem,
   type TimelineItem,
 } from './fingerprint-items.ts';
-import { resolveExtensionLane } from './play-variant.ts';
 import {
   type FingerprintBranch,
   type FingerprintDeltaLists,
@@ -71,7 +71,15 @@ interface DeltaLists {
   lengths: Array<Keyed<[number, Rational]>>;
 }
 
-type HeaderField = 'bpm' | 'baseBPM' | 'judge' | 'total' | 'player3' | 'extensionLanes' | 'playOptions';
+type HeaderField =
+  | 'bpm'
+  | 'baseBPM'
+  | 'judge'
+  | 'total'
+  | 'player3'
+  | 'extensionLanes'
+  | 'unjudgedLanes'
+  | 'playOptions';
 export const HEADER_FIELDS: ReadonlyArray<HeaderField> = [
   'bpm',
   'baseBPM',
@@ -79,6 +87,7 @@ export const HEADER_FIELDS: ReadonlyArray<HeaderField> = [
   'total',
   'player3',
   'extensionLanes',
+  'unjudgedLanes',
   'playOptions',
 ];
 
@@ -151,6 +160,8 @@ function formatHeaderField(header: Partial<HeaderItems>, field: HeaderField): un
       return header.player3;
     case 'extensionLanes':
       return header.extensionLanes === undefined ? undefined : [...header.extensionLanes];
+    case 'unjudgedLanes':
+      return header.unjudgedLanes === undefined ? undefined : [...header.unjudgedLanes];
     case 'playOptions':
       return header.playOptions === undefined ? undefined : { ...header.playOptions };
     default:
@@ -383,7 +394,7 @@ function replayEntries(
     if (bucket === undefined) {
       continue;
     }
-    if (entry.events.length > 0 && resolveExtensionLane(channel) !== undefined) touched.add(HEADER_BUCKET);
+    if (entry.events.length > 0 && isLaneModeChannel(channel)) touched.add(HEADER_BUCKET);
     for (const event of entry.events) {
       // Optional fields are assigned, not spread, to keep the hidden classes of parsed events.
       const replayed: BeMusicEvent = {
@@ -771,6 +782,9 @@ export function parseDelta(branch: FingerprintBranch): ItemDelta {
   }
   if (change.extensionLanes !== undefined) {
     header.extensionLanes = [...change.extensionLanes];
+  }
+  if (change.unjudgedLanes !== undefined) {
+    header.unjudgedLanes = [...change.unjudgedLanes];
   }
   if (change.playOptions !== undefined) {
     header.playOptions = { ...change.playOptions };

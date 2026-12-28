@@ -1,7 +1,8 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
-import { manualPlay, preparePlaybackChart } from '../index.ts';
+import { preparePlaybackChart } from '../index.ts';
+import { manualPlay } from '../test-support/virtual-player.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import { recordPlayFromSummary } from '../records/best-record.ts';
@@ -84,8 +85,7 @@ function reversalScenarioChart(): BeMusicJSON {
 
 const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
-// Each test plays its own engine on wall-clock timers at 16x and shares no state, so they wait out their charts together.
-describe.concurrent('engine / simulator equivalence', () => {
+describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: a mixed-timing pass over a key cluster agrees judge for judge', async (ruleset) => {
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1], value: '01' }, // 1.000

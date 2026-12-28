@@ -101,7 +101,7 @@ export interface SelectRouteDeps {
   /** The course being made, which a chart started on the screen joins, and its card. */
   readonly courseMaker: Pick<CourseMakerService, 'maker' | 'panel' | 'addChartToCourseBeingMade'>;
   /** The family that draws the screen, and its sounds. */
-  readonly familyKits: Pick<FamilyKits, 'familyDispatchState' | 'selectSoundSet'>;
+  readonly familyKits: Pick<FamilyKits, 'familyDispatchState' | 'selectSoundSet' | 'prepareDecideVideos'>;
   /** The LR2 theme's select skin. */
   readonly lr2: Pick<LR2ThemeService, 'selectSkin' | 'startingSkin'>;
   /** The beatoraja theme's select entry (loaded once, and handed again while it stays the same) and its options. */
@@ -349,6 +349,8 @@ export class SelectRoute {
       await this.dropSelect();
       if (!navigation.current) return;
     }
+    // The decide screen is too short to wait for its video's transcode.
+    this.familyKits.prepareDecideVideos();
     const sounds = this.familyKits.selectSoundSet(kit.family);
     // Whatever shows (a play, a result, a decide splash, Escape from it included) exits as the select screen enters and
     // then goes, and so does a play loading behind a decide splash; the router keeps the select scene.

@@ -239,6 +239,55 @@ describe('io in the Lua sandbox', () => {
   });
 });
 
+describe('the files of the theme', () => {
+  const FILES = new Map([
+    ['m_select/list.txt', 'one\r\ntwo\r\n'],
+    ['m_select/log.txt', 'old\n'],
+  ]);
+  const read = (lines: readonly string[], writtenFiles = new Map<string, string>()): unknown => {
+    const result = evaluateBeatorajaLuaSkin({
+      entry: enc(lines.join('\n')),
+      modules: [],
+      writtenFiles,
+      dofileResolver: (path) => {
+        const text = FILES.get(path);
+        return text === undefined ? undefined : enc(text);
+      },
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  };
+
+  it('reads one the skin ships, by its path from the working directory, without the carriage returns of its lines', () => {
+    const writtenFiles = new Map<string, string>();
+    expect(
+      read(
+        [
+          'local path, names = "skin/m_select/list.txt", {}',
+          'for line in io.open(path, "r"):lines() do names[#names + 1] = line end',
+          'for line in io.lines(path) do names[#names + 1] = line end',
+          'return { names = names, raw = #io.open(path, "rb"):read("*a") }',
+        ],
+        writtenFiles,
+      ),
+    ).toEqual({ names: ['one', 'two', 'one', 'two'], raw: 10 });
+    expect(writtenFiles.size).toBe(0);
+  });
+
+  it('appends to it and empties it in memory, and then reads what was written', () => {
+    expect(
+      read([
+        'local path = "m_select/log.txt"',
+        'local f = io.open(path, "a") f:write("new") f:close()',
+        'local appended = io.open(path):read("*a")',
+        'f = io.open(path, "w") f:close()',
+        'return { appended = appended, emptied = io.open(path):read("*a") }',
+      ]),
+    ).toEqual({ appended: 'old\nnew', emptied: '' });
+    expect(FILES.get('m_select/log.txt')).toBe('old\n');
+  });
+});
+
 describe('a file a host hands from one evaluation to the next', () => {
   /** ModernChic's play skin in short: the last title played, cut to 32 bytes, on the first line of a file. */
   const SKIN = [

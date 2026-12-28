@@ -1,10 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
@@ -12,13 +7,10 @@ import { parseChart, parseBmson } from '../../chart-parser/src/index.ts';
 import { preparePlaybackChartData } from './core/bootstrap.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './replay/index.ts';
 import {
-  resetAudioSinkState,
   createLandmineOnlyChart,
   HELD_LANDMINE_INPUT,
   createScheduledInputRuntime,
 } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 describe('player', () => {
   test('player: an LR2 BAD press never re-judges another lane', async () => {
@@ -101,24 +93,24 @@ describe('player', () => {
     expect(replay!.inputs).toHaveLength(0);
   });
 
-  test('preparePlaybackChartData: lane mode comes from the shared play-variant rule, not mines or invisible objects', () => {
+  test('preparePlaybackChartData: lane mode comes from the shared play-variant rule, mines and invisible objects included', () => {
     const chart = (...lines: string[]) =>
       parseChart(['#PLAYER 1', '#BPM 120', '#WAV01 a.wav', ...lines, ''].join('\n'));
     const laneMode = (json: ReturnType<typeof parseChart>, laneModeExtension?: string) =>
       preparePlaybackChartData(json, { laneModeExtension }, true, 0).laneDisplayMode;
 
-    // Same pressable notes (1P lanes 1..5); a mine on lane 8 and an invisible object on lane 9 must not turn the
-    // chart into 7 KEY (and the beatoraja ruleset must not swap its 5 KEY judge windows for the 7 KEY ones).
+    // Same pressable notes (1P lanes 1..5); a mine on lane 8 and an invisible object on lane 9 turn the chart into
+    // 7 KEY, as in beatoraja.
     const plain = chart('#00111:01', '#00115:01');
     const withMineAndInvisible = chart('#00111:01', '#00115:01', '#001D8:01', '#00139:01');
     expect(laneMode(plain, '.bms')).toBe('5 KEY SP');
-    expect(laneMode(withMineAndInvisible, '.bms')).toBe('5 KEY SP');
-    expect(laneMode(withMineAndInvisible)).toBe('5 KEY SP');
+    expect(laneMode(withMineAndInvisible, '.bms')).toBe('7 KEY SP');
+    expect(laneMode(withMineAndInvisible)).toBe('7 KEY SP');
     expect(preparePlaybackChartData(withMineAndInvisible, {}, true, 0).landmineNotes).toHaveLength(1);
 
     // The `.bme` extension does not complete the mode: the lanes in use decide, as in beatoraja.
     expect(laneMode(plain, '.bme')).toBe('5 KEY SP');
-    expect(laneMode(withMineAndInvisible, '.bme')).toBe('5 KEY SP');
+    expect(laneMode(withMineAndInvisible, '.bme')).toBe('7 KEY SP');
 
     // `#LNOBJ` and `#LNTYPE 1` spellings of the same long note on lane 8 resolve to the same lane mode.
     expect(laneMode(chart('#LNOBJ ZZ', '#WAVZZ z.wav', '#00111:01', '#00118:01', '#00218:ZZ'), '.bms')).toBe(
