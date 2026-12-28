@@ -24,7 +24,6 @@ import { wireInstallButton } from './install-button.ts';
 import { installDialogShortcuts } from './ui/dialog-shortcuts.ts';
 import { bindPlayerHeader, mountPlayerHeader } from './player-header.ts';
 import { PLAYER_APP_TEMPLATE } from './dom-template.ts';
-import { opensDropPromptAtLaunch } from './url-load.ts';
 import { renderBrowserCompatPanel } from './compat-panel.ts';
 import { readDeviceSignals, resolveDeviceProfile } from './device-profile.ts';
 import { waitForDefaultUIFonts } from './services/built-in-skins.ts';
@@ -63,15 +62,13 @@ if (!app) {
 
 defineServiceUI();
 render(PLAYER_APP_TEMPLATE, app);
-if (!opensDropPromptAtLaunch(window.location.href)) {
-  app.querySelector('.shell')?.classList.remove('drop-prompt-open');
-}
 renderStartAccountLoading(app);
 
 // Browser compatibility probe runs first so the drop card paints the readiness verdict immediately on first render. We
 // do this BEFORE constructing the player app so that even a hard-fail (Pixi `Application.init()` throwing on a no-WebGL2
 // browser) still leaves the user looking at the unsupported-browser message rather than a blank canvas.
 const browserCompat = checkBrowserCompat();
+if (!browserCompat.ok) app.querySelector('.shell')?.classList.add('drop-prompt-open');
 renderBrowserCompatPanel(browserCompat);
 onPlayerLangChange(() => renderBrowserCompatPanel(browserCompat));
 

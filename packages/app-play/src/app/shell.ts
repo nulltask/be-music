@@ -109,6 +109,7 @@ export class PlayerShell {
     this.wasInGameplay = inGameplay;
     const { shell } = this.elements;
     shell.classList.toggle('in-gameplay', inGameplay);
+    if (inGameplay) shell.classList.add('played');
     for (const element of shell.querySelectorAll<HTMLElement>('.player-service-header, .service-page-footer')) {
       element.inert = inGameplay;
     }
