@@ -355,9 +355,10 @@ function splitExWAVByWAVOrder(json: BeMusicJSON): {
 } {
   const beforeWAV: Record<string, string> = {};
   const afterWAV: Record<string, string> = {};
+  const redefined = new Set(json.bms.exWAVOverridden);
   for (const [key, value] of Object.entries(json.bms.exWAV)) {
     const wav = json.resources.wav[key];
-    const exWAVWins = wav !== undefined && wav.length > 0 && json.bms.exWAVOverridden?.includes(key) !== true;
+    const exWAVWins = wav !== undefined && wav.length > 0 && !redefined.has(key);
     (exWAVWins ? afterWAV : beforeWAV)[key] = value;
   }
   return { beforeWAV, afterWAV };

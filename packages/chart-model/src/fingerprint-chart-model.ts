@@ -197,39 +197,8 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
   }
 
   // Factors: segments whose outcomes interact are evaluated together.
-  const parent = segments.map((_, index) => index);
-  const find = (index: number): number => {
-    let root = index;
-    while (parent[root] !== root) {
-      root = parent[root]!;
-    }
-    parent[index] = root;
-    return root;
-  };
-  for (let left = 0; left < segments.length; left += 1) {
-    for (let right = left + 1; right < segments.length; right += 1) {
-      if (segmentsInteract(segments[left]!, segments[right]!)) {
-        const a = find(left);
-        const b = find(right);
-        if (a !== b) {
-          parent[Math.max(a, b)] = Math.min(a, b);
-        }
-      }
-    }
-  }
-  const groups = new Map<number, SegmentModel[]>();
-  for (const segment of segments) {
-    const root = find(segment.index);
-    const group = groups.get(root);
-    if (group) {
-      group.push(segment);
-    } else {
-      groups.set(root, [segment]);
-    }
-  }
-
   const factors: FactorModel[] = [];
-  for (const group of groups.values()) {
+  for (const group of groupInteractingSegments(segments)) {
     factors.push(buildFactor(group, entries, context, analysis));
   }
 
@@ -535,52 +504,115 @@ function collectDynamicKeys(
       model.hulls.set(stream, [null, null]);
       continue;
     }
-    let before: FpTime | null = null;
-    let after: FpTime | null = null;
-    for (const time of pairing.topTimes.get(stream) ?? []) {
-      if (compareTime(time, low) < 0) {
-        before = time;
-      } else if (compareTime(time, high) > 0) {
-        after = time;
-        break;
+    const times = pairing.topTimes.get(stream) ?? [];
+    const before = countTimes(times, (time) => compareTime(time, low) < 0) - 1;
+    const after = countTimes(times, (time) => compareTime(time, high) <= 0);
+    model.hulls.set(stream, [times[before] ?? null, times[after] ?? null]);
+  }
+}
+
+/** How many of `times`, in order, `holds` accepts, given that it accepts none after one it refuses. */
+function countTimes(times: readonly FpTime[], holds: (time: FpTime) => boolean): number {
+  let low = 0;
+  let high = times.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (holds(times[middle]!)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+/**
+ * The segments in groups that interact, directly or through others, each group in file order and the groups in the
+ * order of their first segments. Spec 3.6.3: two segments interact when one's outcome can change how the other's
+ * content plays, that is when one sets what the other sets or uses, when both touch one time, or when the stretches
+ * they can affect in one lane overlap. The segments are looked up by what they share instead of pair by pair, so the
+ * work follows how much they touch and not the square of their number.
+ */
+function groupInteractingSegments(segments: readonly SegmentModel[]): Iterable<SegmentModel[]> {
+  const parent = segments.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) {
+      root = parent[root]!;
+    }
+    parent[index] = root;
+    return root;
+  };
+  const join = (left: number, right: number): void => {
+    const a = find(left);
+    const b = find(right);
+    parent[Math.max(a, b)] = Math.min(a, b);
+  };
+  /** Joins each segment to the first one seen with a key of its own. */
+  const joinByKey = (owners: Map<string, number>, index: number, keys: Iterable<string>): void => {
+    for (const key of keys) {
+      const owner = owners.get(key);
+      if (owner === undefined) {
+        owners.set(key, index);
+      } else {
+        join(owner, index);
       }
     }
-    model.hulls.set(stream, [before, after]);
-  }
-}
-
-function hullsOverlap(left: [FpTime | null, FpTime | null], right: [FpTime | null, FpTime | null]): boolean {
-  // Closed intervals; `null` is −∞ for a low end and +∞ for a high end.
-  const leftLowBeforeRightHigh = left[0] === null || right[1] === null || compareTime(left[0], right[1]) <= 0;
-  const rightLowBeforeLeftHigh = right[0] === null || left[1] === null || compareTime(right[0], left[1]) <= 0;
-  return leftLowBeforeRightHigh && rightLowBeforeLeftHigh;
-}
-
-function intersects(left: Set<string>, right: Set<string>): boolean {
-  const [small, large] = left.size <= right.size ? [left, right] : [right, left];
-  for (const key of small) {
-    if (large.has(key)) {
-      return true;
+  };
+  const setters = new Map<string, number>();
+  const byTime = new Map<string, number>();
+  const hulls = new Map<string, Array<{ index: number; low: FpTime | null; high: FpTime | null }>>();
+  for (const { index, sets, timeKeys, hulls: own } of segments) {
+    joinByKey(setters, index, sets);
+    joinByKey(byTime, index, timeKeys);
+    for (const [lane, [low, high]] of own) {
+      const list = hulls.get(lane);
+      if (list) {
+        list.push({ index, low, high });
+      } else {
+        hulls.set(lane, [{ index, low, high }]);
+      }
     }
   }
-  return false;
-}
-
-/** Spec 3.6.3: two segments interact when one's outcome can change how the other's content plays. */
-function segmentsInteract(left: SegmentModel, right: SegmentModel): boolean {
-  if (intersects(left.sets, right.sets) || intersects(left.sets, right.uses) || intersects(right.sets, left.uses)) {
-    return true;
-  }
-  if (intersects(left.timeKeys, right.timeKeys)) {
-    return true;
-  }
-  for (const [bucket, hull] of left.hulls) {
-    const other = right.hulls.get(bucket);
-    if (other && hullsOverlap(hull, other)) {
-      return true;
+  // Two segments that only use a definition do not interact.
+  for (const { index, uses } of segments) {
+    for (const key of uses) {
+      const setter = setters.get(key);
+      if (setter !== undefined) {
+        join(setter, index);
+      }
     }
   }
-  return false;
+  // Closed intervals; `null` is −∞ for a low end and +∞ for a high end. In the order they start, one overlaps an
+  // earlier one when it overlaps the one that reaches furthest.
+  for (const list of hulls.values()) {
+    list.sort((left, right) => {
+      if (left.low === null || right.low === null) {
+        return Number(left.low !== null) - Number(right.low !== null);
+      }
+      return compareTime(left.low, right.low);
+    });
+    let furthest = list[0]!;
+    for (const hull of list.slice(1)) {
+      if (hull.low === null || furthest.high === null || compareTime(hull.low, furthest.high) <= 0) {
+        join(furthest.index, hull.index);
+      }
+      if (furthest.high !== null && (hull.high === null || compareTime(hull.high, furthest.high) > 0)) {
+        furthest = hull;
+      }
+    }
+  }
+  const groups = new Map<number, SegmentModel[]>();
+  for (const segment of segments) {
+    const root = find(segment.index);
+    const group = groups.get(root);
+    if (group) {
+      group.push(segment);
+    } else {
+      groups.set(root, [segment]);
+    }
+  }
+  return groups.values();
 }
 
 /** All paths of a segment's diagram, iteratively. */

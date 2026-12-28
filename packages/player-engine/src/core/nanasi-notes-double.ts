@@ -1,5 +1,6 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { TimedPlayableNote } from '../playable-notes.ts';
+import { OccupiedSpans } from './occupied-spans.ts';
 
 /**
  * nanasigroove 1.552's NOTES DOUBLE (`774:NOTES_DOUBLE`, #1184), the reading of a version 3 chart gameplay program
@@ -147,14 +148,14 @@ export function doubleNanasiChartNotes(
     });
     const wins = (time: number, index: number): boolean => winners.get(time)?.index === index;
     // Spans the lane's visible objects hold (µs, inclusive); a key note is a point.
-    const spans: Array<[number, number]> = [];
     const spanOf = (note: TimedPlayableNote): [number, number] => {
       const start = toMicroseconds(note.seconds);
       return [start, isLongNote(note) ? Math.max(start, toMicroseconds(note.endSeconds!)) : start];
     };
+    const spans = new OccupiedSpans(list.flatMap(({ source }) => spanOf(source)));
     for (let index = 0; index < ownCount; index++) {
       const source = list[index]!.source;
-      if (source.invisible !== true) spans.push(spanOf(source));
+      if (source.invisible !== true) spans.add(...spanOf(source));
     }
     for (let index = ownCount; index < list.length; index++) {
       const { source } = list[index]!;
@@ -162,8 +163,8 @@ export function doubleNanasiChartNotes(
       if (isLongNote(source) && !wins(toMicroseconds(source.endSeconds!), index)) continue;
       if (source.invisible !== true) {
         const [start, end] = spanOf(source);
-        if (spans.some(([from, to]) => from <= end && start <= to)) continue;
-        spans.push([start, end]);
+        if (spans.meets(start, end)) continue;
+        spans.add(start, end);
       }
       // Overriding in a spread keeps the field order (one hidden class for every play note).
       const copy: TimedPlayableNote = {

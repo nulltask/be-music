@@ -1,5 +1,5 @@
 import type { JudgedZoneLink, TimedPlayableNote } from '../playable-notes.ts';
-import { judgedZoneLane } from '../ruleset/judged-zone.ts';
+import { createZoneLookup, judgedZoneLane } from '../ruleset/judged-zone.ts';
 
 /** The notes of a prepared chart {@link linkJudgedZones} reads and rewrites. */
 export interface JudgedZoneChart {
@@ -51,18 +51,19 @@ export function linkJudgedZones(chart: JudgedZoneChart): void {
     return { note, link, startUs: toUs(column.seconds), endUs: toUs(column.endSeconds!) };
   });
 
+  const zoneAt = new Map(
+    [...new Set(zones.map((zone) => zone.note.channel))].map((channel) => [
+      channel,
+      createZoneLookup(zones.filter((zone) => zone.note.channel === channel)),
+    ]),
+  );
   const inner = new Set<TimedPlayableNote>();
   for (const note of chart.notes) {
     if (note.zoneInner !== true || note.endSeconds !== undefined || note.endBeat !== undefined) continue;
-    const timeUs = toUs(note.seconds);
-    for (const zone of zones) {
-      if (zone.startUs > timeUs) break;
-      if (timeUs <= zone.endUs && zone.note.channel === note.channel && !inOtherBranch(zone.link.column, note)) {
-        zone.link.inner.push(note);
-        inner.add(note);
-        break;
-      }
-    }
+    const zone = zoneAt.get(note.channel)?.(toUs(note.seconds), ({ link }) => !inOtherBranch(link.column, note));
+    if (zone === undefined) continue;
+    zone.link.inner.push(note);
+    inner.add(note);
   }
 
   const scorable = chart.notes.filter((note) => !chart.activeFreeZoneChannels.has(note.channel) && !inner.has(note));
