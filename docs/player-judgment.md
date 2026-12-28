@@ -438,7 +438,9 @@ However, the final decision timing depends on the note's mode, after the play op
   `BAD` when that is `BAD` or worse. The release settles the LN at once, except under `beatoraja`, which follows
   beatoraja 0.9.0 ([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)):
   a release judged `GOOD` or better counts only once the tail passes (`lnReleaseWaitsForTail`), and pressing the lane
-  again before then takes it back, so the LN keeps its head judgment. A `BAD` waits out the release margin (200 ms on
+  again before then takes it back, so the LN keeps its head judgment. beatoraja drops the notes a chart puts inside a
+  long note or at its tail, so it has no rule for them. Be-Music keeps them: when an LN has one, a release judged `GOOD`
+  or better settles it at once, and the next press can hit that note. A `BAD` waits out the release margin (200 ms on
   PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
   gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
   (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
