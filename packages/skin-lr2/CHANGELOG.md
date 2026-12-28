@@ -1,5 +1,58 @@
 # @be-music/skin-lr2
 
+## 0.8.0
+
+### Minor Changes
+
+- 1080dff: LR2 themes load faster and hold far less memory, above all a theme packed in `.dxa` archives, such as LITONE4: its files are unpacked when a scene reads them, not all of them up front.
+  
+  `openDxaArchive` lists the files of an archive as `DxaArchivedFile`s without unpacking them, and `openDxaArchivesAsFlatFiles` replaces `extractDxaArchivesAsFlatFiles`. An entry of `LR2Skin.files` can be such a file, which `readLR2FileBytes` reads. A damaged archive does not stall the load or stop it with an error.
+  
+  Less work is repeated for every kind of theme:
+  
+  - DDS and 32-bit TGA sheets decode several times as fast.
+  - The type in the `#INFORMATION` row of each `.lr2skin` is read once per theme, instead of once for every skin the loader looks for.
+  - The play skins of one theme share the search for the files of a `#CUSTOMFILE`, and an image path with a `*` in its file name looks through its own folder instead of every file of the theme.
+  - The CSV files of a skin are split into rows faster, and a `.lr2font` is read without the megabytes of temporary strings that delayed the start of a song.
+- 6b762dd: Read and resolve LR2 skins closer to LR2 and OpenLR2, checked against the skins people use:
+  
+  - Read a skin for the state its scene starts in: `readLR2SkinForState` evaluates the `#IF` rows on the ops that hold at that moment, and `loadedLR2Skin` returns the skin as it was loaded.
+  - Go by the innermost `#IF` alone, as LR2 does. Skins set one `#IF` after another without an `#ENDIF`, and every block after the first one that did not hold was dropped: a result screen stayed black with the BGA size on EXTEND, and a rank's background was missing.
+  - Answer the same ids on every screen. The decide, play and result states resolve the best record, the charts of the folder, the target, the options, their buttons and the course, and the id tables name every op, number, timer, slider, button and bar graph (`LR2_BARGRAPH`) LR2 has, with OpenLR2's own (FAST / SLOW, LIFT, lane arrangements).
+  - Recognize a skin written for beatoraja (`LR2Skin.dialect`) and read beatoraja's columns in it: negated conditions, digit padding and spacing, gauge parts and `#SRC_GROOVEGAUGE_EX`, judgments for up to three places and the states of a `#SRC_BUTTON`. Its graphs of the notes, the BPM and the timings (`#SRC_NOTECHART`, `#SRC_BPMCHART`, `#SRC_TIMING_1P`, `#SRC_TIMINGCHART_1P`) are in `LR2Skin.beatorajaCharts`.
+  - Drop draw conditions on the elements LR2 never checks them for, where a stray value hid judgments, gauges, lines or graphs.
+  - Take the default file of a `#CUSTOMFILE`, else the first in name order, and pick the canvas by the size the full-screen destinations cover, so 640×480 skins with far slide-ins keep their size.
+  - Keep the canvas a skin was loaded with in every state a scene reads it for. The size OpenLR2 reads from an `#INFORMATION` row counts too, and one declared in a file the skin includes does not, as in OpenLR2 and beatoraja: Colorbleed's select screen was drawn at a third of its size.
+  - Place each level, lamp, rank and rival image of a bar at its own destination (`#DST_BAR_LEVEL`, `#DST_BAR_LAMP` and the rest by index), as LR2 does. In `LR2BarLayout`, `LR2BarLevelPart`, `LR2BarLampPart`, `LR2BarRankPart` and `LR2BarRivalPart` carry it and replace `LR2BarLevelSource`, `LR2BarLampSource`, `LR2BarRankSource`, `LR2BarRivalSource` and `LR2BarRivalLampSet`.
+  - Read `#BAR_AVAILABLE,from,to` as the range of bars a click moves the focus to. `LR2BarLayout.available` is `{ from, to }`, or `undefined` without the command, instead of a number.
+  - Swap every part of a skin with a `#FLIPSIDE` in its own file, not in one it includes, and read `#SCRATCHSIDE`, `#NOBGA`, `#SCENETIME` and `#CUSTOMFOLDER`.
+  - Tell the lane an auto scratch plays on the 2P side too (`isLR2AutoLane`), for its `#SRC_AUTO_*` notes.
+  - Leave a theme without a play skin without one. A theme of a decide skin alone was played on that skin, with nothing but notes on the screen.
+  - Read a skin with the `#CUSTOMOPTION`, `#CUSTOMFILE` and `#CUSTOMOFFSET` values a player picked (`readLR2SkinWithConfig`, `LR2SkinConfig`), and draw RANDOM afresh each time a scene reads the skin.
+  - Show what the player has done and set: the judgments, score, clears and fails of the best record, the totals over every play, the options a chart was cleared with, the volumes (57-59) and the replay save rule (text 81).
+  - Show the internet ranking and the rival of a chart, with the rival's lamp beside the player's on the bars.
+  - Answer more buttons (13, 14, 19, 76, 77, 83, 90, 200-209 and 331), and say where the pointer holds a slider and what it sets there (`resolveLR2SliderGrip`, `resolveLR2SliderChange`, `resolveLR2ListSlider`).
+  - Read `#HELPFILE` (`readLR2HelpFile`) and the bar titles for new charts (`isLR2NewChart`).
+  - Read the rest of beatoraja's commands on a skin written for it: the lane covers and LIFT, image sets, number ranges, missed and growing notes, PMS characters, bar labels, trophies and graphs, and its built-in offsets and Judge Detail option.
+- ae6d991: Recognize FOOTPEDAL play skins (type 19) and reserve them for pedal charts. Use 9KEYS, 14KEYS or 10KEYS skins when a dedicated skin is unavailable.
+- 57c0366: Read KaleidBeat's note images in LR2 skin CSVs: `#SRC_CN_*`, `#SRC_HCN_*` and `#SRC_HLN_*` long-note parts, the long-note body images by state (`#SRC_LN_BODY_ACTIVE`, `#SRC_HCN_REACTIVE`, `#SRC_HCN_DAMAGE` and the rest) and `#SRC_POTION`. `listLR2LongNoteSourceKinds` lists the images a long-note part tries, in KaleidBeat's fallback order.
+- 6640194: `loadLR2ThemeSkinsFromFiles` takes `onReadError`, called for each theme file that cannot be read. Such a file was skipped in silence.
+
+### Patch Changes
+
+- 0b88b4a: Show the note count and BPM a catalog gives for a chart (`LibraryChart.catalogStats`) on the select screen, and leave the numbers it does not give unset.
+- e178779: Light LR2's BGA, long note and BPM change ops (170-173, 176 and 177) on the select screen for objects in the `#DEFAULT` branch of a KaleidBeat `#CONDITIONAL` block, and let a `#RANK` in it decide the judge rank ops (180-183).
+- b46ae26: Show a chart's declared display BPM in the selection screen's start, minimum and maximum BPM numbers.
+- 071bc57: Read BATTLE by its new option value `dx:BATTLE`, which follows the ruleset's new name, DX Mode.
+- 84efc59: Show half-width katakana and the IBM extension characters, such as 髙, 﨑 and ⅰ to ⅹ, in LR2 bitmap fonts (`.lr2font`). They were left blank in titles, artists and other text: the codes of the katakana were not looked up, and the extension characters were looked up under NEC's second set of codes, which Windows, and so the fonts, do not use.
+- 4edadee: Leave the mine hits out of the notes judged and the combo breaks (numbers 216 and 218, the running score rate and the ranks). Under LR2 they count in the POORs, and each lowered the rate as a missed note does.
+  
+  Read the notes judged from the play's own count on 9 KEY under beatoraja's rules, where a BAD leaves its note to be judged again and the judgments do not add up to the notes.
+- 7f2d535: Fix the play time, the time remaining and the song progress (numbers 161 to 164, slider 6 and bar graph 1) at a tempo other than 1: they followed the chart's time instead of the time played, which LR2 shows. `LR2PlayFrame.time` carries it, in place of `LR2PlayView.totalSeconds`.
+- ab02cc7: Light `PLAYABLE_BAR` (op 5) on a course whose missing stages the Be-Music Registry delivers, as it can start (`canStartCourse`).
+- 66a47c9: Resolve the select, decide, play and result states faster: the ops of the chart, the player's facts and the options are added to one set instead of a list for each group, and a play frame copies the ops of its setup as a set.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-source@0.10.0`, `@be-music/player-scene-model@0.13.0`, `@be-music/player-engine@0.21.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.7.8
 
 ### Patch Changes

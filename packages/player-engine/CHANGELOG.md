@@ -1,5 +1,196 @@
 # @be-music/player-engine
 
+## 0.21.0
+
+### Minor Changes
+
+- 829f7d5: Add the `{ kind: 'auto-play', enabled }` input command: a host hands the lanes of a running manual play to AUTO, or back to the player, without a seek. The audio, the clock, the score, the gauge and the combo go on, AUTO finishes the long notes in flight, and the play records no replay. A seek waiting for the same tick applies after the hand-over, so a play AUTO starts partway counts the notes before the second sought. A replay, an AUTO play and a two-player play ignore it.
+- a4f32be: Follow beatoraja 0.9.0 instead of 0.8.9 where the two differ. A replay names the beatoraja release whose rules it was played by (`play.beatorajaRules`). An older replay names none, is judged by the rules of 0.8.9 and keeps its result.
+  
+  - The EX-HARD gauge on 5 and 10 keys loses the same amount on every chart. It lost more on a chart with a low TOTAL or only a few notes.
+  - An LN let go early under the beatoraja rules is judged when its tail passes, and pressing the lane again before then resumes it with the judgment of its head. The release settled it at once. It still does when the chart has another note inside the LN or at its tail, a case beatoraja has no rule for.
+  - BATTLE AS counts as ASSIST. It was LIGHT ASSIST.
+  - The automatic judge timing adds a 30th of each hit's offset, and every whole millisecond moves the timing at once, within ±500 ms. Offsets under 15 ms never moved it.
+  - PRACTICE's LR2 HARD and EX-HARD gauges lose more on a chart of fewer than 1,000 notes. The note count hardly ever counted.
+  - S-RANDOM PLAYABLE plays a chart whose chords come too fast for its jack threshold: such a chord goes into one of the playable shapes with its jacks. The chart did not start.
+  
+  `PlayerPlaySettings.beatorajaRules` plays a chart by the rules of a named beatoraja release, and `resolveReplayBeatorajaRules` reads the release a replay was played by. A host that plays a replay back passes one to the other. `adjustBeatorajaJudgeTiming` now takes the correction left over from the hits before as its second argument, from the new `createBeatorajaJudgeTimingCorrection`.
+- f41b07d: A best record keeps more of what was played: the judgment counts, early and late, and the displayed score of the play with the best EX score, the clears and the fails, the date of the last play, and the options the chart was played with as LR2 keeps them (`resolveLR2ClearOptions`). A record from before keeps what it has.
+  
+  - `PlayerTotals` and `addPlayToTotals` add up every play of a player: plays, clears, fails, judgments, the combo carried from play to play (`resolvePlayComboRuns`) and the time played.
+  - `resolveGaugeBorders` on `/ruleset` gives the maximum and the clear border of every gauge of a mode under a ruleset.
+- 5147e17: Play KaleidBeat `.bmd` charts:
+  
+  - `PlayerOptions.soundFontPath` names the SoundFont an audio session synthesizes the chart with when the chart names none.
+  - A `.bmd` chart's mines deal the damage read in base 62, in play and in the replay.
+  - A replay marks such a chart with `chart.bmd: true`, so that a display can tell its scores apart. The replay of a BMD stage cut out of a NONSTOP play has the mark too.
+- e2afdd4: Play KaleidBeat's `#CONDITIONAL` branches. Each block is evaluated at its chart position, in the order of the positions, from the values of the play, and the play then sounds and is judged as the same chart written without the blocks, with only the lines of the branches taken. A block without a `#DEFAULT` takes no branch when none of its conditions holds. A nested block is evaluated only on the branch taken, and closes when its parent takes another one. The note count, TOTAL and the maximum score are those of the chart with its `#DEFAULT` branches; plugout's AUTO SCRATCH leaves only the scratch notes of those branches out of the count.
+  
+  How a host plays such a chart:
+  
+  - `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, which `PlayerOptions.conditionalChart` and `preparePlaybackChart` take. Without it a play has the `#DEFAULT` branches only.
+  - `PlayerOptions.conditionalLamp` supplies `LAMP`. `RATE` is the score rate the result shows.
+  - A frame note carries `conditionalHidden` for a note of a branch the play is not taking. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes the branches with the new timeline, those of the 2P player as a third argument.
+  - `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` follows KaleidBeat's keyboard declarations, branch timing restrictions and treatment of nested blocks; `chartPath` tells it the layout. Channel 26 then stays on the second side unless `#PLAYER 3` and the lane arrangement make it a pedal. Default chart handling does not change.
+  
+  What a branch changes:
+  
+  - Notes, mines, invisible objects and background sounds, and the notes outside the block that share a place with them. A long note begun outside a block ends where the branch taken has its end, or at the block when that branch has none.
+  - BPM, STOP, SCROLL and SPEED objects and measure lengths, with the time of all that follows, up to the next change in play. A negative STOP lasts as long as LR2's unset slot. Of several changes at one place, the later line of the file counts. A BPM, STOP or SCROLL object that a branch places before its block cannot depend on the choice: that of `#DEFAULT` holds in every branch.
+  - LR2's negative-BPM reversal, which a branch can bring in or take away, and scroll REMOVE, ADD and SOFTLANDING.
+  - The volume (`97` / `98`), `#EXRANKxx` (`A0`), the text (`99`), the key-bound BGA (`A5`, `#SWBGA`), the CHANGEOPTION cues, and the duration and the end of the play.
+  
+  A seek, a start partway, a PRACTICE range and its loop, and AUTO taking over a manual play follow the branches in play in the same way, their sounds included. PRACTICE keeps the selected notes and moves the range with the music.
+  
+  How presses and results count:
+  
+  - A press shortly before a block sounds at once and waits for the branch, then is judged at its own time against the notes of that branch, after the judgments made meanwhile on other lanes. So does a press that the block decides the ANY KEY lane, a mine or a potion for, and one inside a FREE ZONE. An empty POOR does not wait: it is charged at the press, against the notes on the lane then.
+  - A play is a full combo when every note it judged is GOOD or better. The BP and the clear of an LR2 course count the notes left unjudged in the branches taken. LR2's money score stops at 200000. The summary and the replay results carry `fullCombo` and `playedNoteCount` for such a chart, and `isFullCombo` and `resolveCourseClearLamp` follow the verdict when it is present.
+  - In a two-player play each player takes the branches by their own values. What the players share follows the 1P player's branches: the background sounds, the clock, the volume and the `#EXRANKxx` changes.
+  - LR2's S-RANDOM, SCATTER and CONVERGE let notes that no play shows together share a lane when the notes of every branch do not fit side by side.
+  
+  Replays:
+  
+  - A replay records each block with the branch it took (`chart.conditionalBlocks`, `secondPlayer` for the 2P player's), the notes with the block they belong to (`conditional`, `conditional.clock` for one that the 1P player's tempo moved), the `LAMP` the play started with (`chart.conditionalLamp`), the end a note was played to (`playedEndTimeUs`), what a press near a block had ahead of it (`ReplayInputEvent.undecided`, `ReplayNote.movedAtUs`), and the notes as the play laid them out when a branch moved, replaced or left out any (`chart.arrangedNotes`). It also records the effective reversal, `#EXRANKxx` changes and CHANGEOPTION cues. Re-judging follows them and gives the result of the play.
+  - `PlayerOptions.conditionalSelections` and `conditionalSelections2P` play a replay back on its branches.
+  - `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played, `resolveReplayNotesEndUs` when the last of them ends, `resolveReplayConditionalBranch` the branch a block took for the player of a lane, and `resolveReplayArrangedNotes` where the play had its notes.
+  - Parsing rejects a note tagged with a block that the replay does not have.
+  
+  A BGA change no longer flashes the previous image when the frame clock rounds to just below the cue (`pickActiveBGACue`).
+- 7b21dcb: Adds `findCourseReplayNotSimulatedReason` to `@be-music/player-engine/replay`: why a course replay cannot be judged under a ruleset, and the stage that says so, without judging it. `rejudgeCourseReplay` answers by the same rule.
+- 071bc57: Rename the ruleset that follows That-Which-Must-Not-Be-Named to DX Mode. Its id is `dx`, its revision `dx/0` and its option values `dx:BATTLE`. Exports that carried the earlier id carry `DX` instead: `resolveDXGauge`, `resolveDXGaugeUnit`, `resolveDXRankIndexFromScore`, `resolveDXRankLabel`, `DX_RANK_LABELS` and `DXRankLabel`. The windows, gauges and judging rules do not change.
+  
+  Replays and course replays that name the earlier id, as their ruleset or as the source of their gauge or BATTLE, are rejected as ones of an unknown ruleset.
+- 9f8880a: Fix the judgment cue of an empty POOR, which named no lane, so a press by the 2P player of a two-player play showed on the 1P side. The cue now carries the lane pressed, as LR2 and beatoraja have it, in a one-player double play too.
+  
+  Tell more about an empty POOR (空POOR):
+  
+  - The judge cue (`PlayerJudgeComboSignalState`) and a judgment that a seek rebuilds (`PlayerUISeekJudgment`) say that it is one with `poor`, because an empty POOR takes no note.
+  - The cue (`publishJudgeCombo` too) carries how early or late the press was for the nearest note in reach as `emptyPoorDeltaMs`. Its `deltaMs` stays absent, so the FAST / SLOW counts and the automatic judge timing do not change.
+- c9da5d0: Judge KaleidBeat foot pedals independently of scratches and FREE ZONEs. `laneKeys.footPedal.fp` binds the pedal, and a replay records the FOOTPEDAL lane mode.
+  
+  - The pedal stays in place under lane shuffles, MIRROR and DP FLIP, and a pedal chart plays on seven keys even when its source channels suggest double play.
+  - `recordReplay.chartPath` takes the source chart's path, and the replay's fingerprints are computed with it, so that a pedal chart keeps its identity when a `#RANDOM` branch or a battle mode leaves the pedal out.
+  - Channel 17 is the pedal or the FREE ZONE it is outside the block in every `#CONDITIONAL` branch.
+  - A course counts the pedal's notes in a stage the run never reached, and channel 26 stays the pedal in a NONSTOP course that is stitched as bmson.
+- f8e9b21: `resolveGaugeClearPercent` gives the value at which a single play's recovery gauge clears, per ruleset, gauge and lane mode, so a caller can tell how far a failed play was from a clear without copying the gauge tables.
+- b9cb5c2: Count every judged note of a play under LR2: the frame's `judgedNoteCount` lost one note for each empty POOR, so it never reached the chart's note count in a play that had any.
+  
+  Add `countJudgedNotes`, `countJudgmentTotals` and `resolveResultJudgments` to `@be-music/player-engine/ruleset`: the one count of the notes judged, the notes missed, the combo breaks and the BP, which the records, the replay results and every screen now read. `countResultJudgedNotes` (`@be-music/player-engine/replay`) reads a replay's result the same way.
+- c5defea: Play KaleidBeat's extensions under every ruleset:
+  
+  - HLN long notes (mode 4) are judged once and tick the gauge. An HLN let go early keeps its head judgment and its gauge ticks.
+  - Potion notes restore the gauge when held through. A frame's landmine notes carry `potion` for them, so that views can draw them apart from mines.
+  - Dummy objects are drawn and never judged; `PlayerUIFrameNote` carries `dummy` for them.
+  - Under `#OPTION STRICTMINE` the first mine or potion in reach on a lane takes a key press: it goes off inside the GREAT window, including just after the crossing, and the note behind it cannot be hit until it has passed.
+  - A FREE ZONE placed by `SF`–`SI` is one judged note of its scratch lane: a PGREAT when every tap inside it was hit, a GREAT when it was pressed at all and a missed POOR otherwise. The taps inside it are not judged or counted, and a press inside it charges no empty POOR.
+  
+  Replays record the note type `potion`, `lnMode: 4`, `chartPlayOptions.options.strictMine`, and `zone` / `zoneInner` on the notes of a judged zone, and the simulators re-judge them. A potion that a lane option moved and a judged zone that DP FLIP moved keep the lane they were charted on, so that the Scoreboard can match them to the chart.
+- 2e2d16b: Play a chart's long notes as the kind the chart gives them (`#LNMODE`, `#CNOBJ`, `#HLNOBJ`, bmson's `t`) under every judge ruleset. LR2 rules played every one as an LN, and DX Mode and plugout rules played every one as a CN or HCN, so the chart's kind had no effect there. A ruleset now supplies its windows and gauge ticks for the kinds its source lacks, and the note count, TOTAL and EX-SCORE total follow the kinds played (ADR 0063).
+  
+  - Add the Long Note Override (`PlayerOptions.longNoteOverride`: `AUTO`, `FORCE_LN`, `FORCE_CN`, `FORCE_HCN`). It leaves FREE ZONEs alone. A play in which it changed a note keeps no record.
+  - Record `play.longNoteSemantics`, `play.longNoteOverride`, its change count and each changed note's `sourceLNMode` in replays. A replay without `longNoteSemantics` keeps the result it had; `hasLegacyLongNoteStructure` and `hasLegacyCourseLongNoteStructure` tell whether it compares with a play today.
+  - Add `resolveReplayNoteStatistics`, which counts a replay's notes and judgments per kind as charted, as played and over the `#CONDITIONAL` branches taken.
+  - Remove `longNoteStyle` from the ruleset and from `PlayerRulesetInfo`.
+- f462e39: Fix the play options an LR2 GRADE course leaves on. `resolveLR2GradeCoursePlaySettings` and `resolveCourseStagePlaySettings` now also turn off the BATTLE mode, EXTRA MODE, GAMBOL, ADD NOTES, LOUDNESS and the note effects, as LR2 does when such a course starts. They reset only the settings they are given, so a host can pass any part of its options. ADD MINES, ADD LONGNOTES and SUPERLOOP stay on, as in LR2.
+- 0439787: Add `AudioSession.backgroundSounds`: sounds a session plays beside the chart's own, each from a given second of the chart. The engine starts, pauses and seeks them with the background sounds; judgments, the end of the chart and replays do not depend on them. A stitched NONSTOP course lists each stage's `#MIDIFILE` in `NonstopStitchStage.midiFile`, and `assetPath` receives the new kind `midi` for it.
+- db7a5d6: Add `resolveNextDXRank`, the DJ Rank above the one an EX score has and the points still missing, so a host can tell how close a record is to it.
+- 4f6a872: NONSTOP courses are stitched by new rules, version 9. Replays made under versions 1 to 4 are still rebuilt by their own rules. A server that rebuilds NONSTOP runs needs this version before its players do, or it refuses their runs as made by an unknown version.
+  
+  How the stages are joined:
+  
+  - A note or sound that falls inside another stage's STOP keeps its own time. It sounded, and was judged, when the STOP began.
+  - A note that starts while a long note of another stage is held on its lane is left out, as LR2's lanes do. Two such long notes could take each other's ends.
+  - A note of the next stage where a long note of the stage before ends stays a note. In BMS output it became background sound. A long note that does become background sound no longer leaves its release sound behind in bmson output.
+  - The title image of the first stage is kept, as are its loading and ready images.
+  - Two notes that two stages have at one time are given to their own stages. They could go to each other's, and the stage results with them.
+  - The stitched chart keeps the mines on a note or inside a long note, so that a replay recorded with them plays with them. A new play leaves them out.
+  - KaleidBeat's extensions work across stages: the potions and dummy notes of a stage, its judged FREE ZONEs, and declared 4K, 6K and 8K keyboards. Where two stages meet, a later stage's zone that starts before the earlier one ends is left out, and overlapping zones on one side of a stage are reported (`overlapping-free-zones`) when their boundaries cannot be kept.
+  - A `.bmd` stage plays its synthesizer sounds with its own SoundFont, which `assetPath` is asked for with the new kind `soundfont`, and its mines keep their damage.
+  
+  A stage cut out of a NONSTOP play is judged on the gauge of the whole play, whose note counts it carries (`play.course.gaugeNotes`, `ReplayGaugeNotes`). The values of its gauge came from the stage's own notes, so LR2's HARD took more for a miss than it had in the play. Stages of earlier course replays are corrected as well.
+  
+  Courses and their files:
+  
+  - A RANDOM MIX, or any other draft longer than LR2's course maker takes, has its connection after every stage (`createRandomMixCourse`, `finishCourseDraft`), and `withNonstopConnection` changes any connection of a course of more than ten stages and keeps the others. The hash held FADE after the sixth stage and later, and an edit made the course play with it.
+  - Stitching a course of about 115,000 objects or more no longer throws a `RangeError`.
+  - A table page with a character reference out of range, such as `&#x110000;`, loads. The reference stays as written.
+  - A `.lr2crs` file with an unclosed `<course>` keeps the courses after it.
+  - A replay with a `__proto__` key in its results is refused with a `ReplayParseError`. A course replay with one failed with a `TypeError`, and a single replay ignored it.
+- 95e465e: Let a play start before its chart, so that a note at the chart's very start can be seen coming and pressed early. Such a note was on the judgment line the moment the play started.
+  
+  `openingMeasureSeconds` starts the play that long before the chart's second 0, and `resolveOpeningMeasureSeconds` gives the length LR2's blank measure has: one measure when a note or an invisible note stands at the start of measure 0. The chart keeps its times, so the play clock is negative until the chart starts. `AudioSession.start` is given the second the play starts at, and `@be-music/player-engine/lanes` exports the choices as `OPENING_MEASURES`.
+  
+  A replay records the length as `play.openingMeasureUs` and plays back from there. A replay without the field starts with its chart, as before.
+- a0574ce: Add `LaneModeOptions.playSide`: on `'2P'`, `createLaneBindings` binds a 5 / 7 KEY chart's lanes to the 2P side's keys (`B H N J M K ,` and Right Shift by default, or the player's own 2P `laneKeys`), the scratch's second key on Right Ctrl. The lanes keep their channels. `preparePlaybackChart` passes it through.
+- 7d6ade5: Count the play time of a course stage given up with ESC in seconds of play rather than chart time, which differ at a tempo other than 1. `chartToPlaySeconds`, `resolvePlayTime` and `resolvePlayedTempo` (`@be-music/player-engine/replay`) turn chart time into the time played at the tempo, the tempo changes and the chart's own speed a play ran at.
+- 63e5d98: Charge a note one miss at most on 9 KEY under the `beatoraja` ruleset, as beatoraja does. A BAD leaves its note on the lane, where a press within GOOD can still take it; a note that drew an empty POOR draws no other; and a note that drew a miss goes by without a POOR. Such plays lost more gauge and counted more BP than in beatoraja. Re-judging follows the same rule, so an earlier 9 KEY replay can get another result.
+  
+  The judgments then no longer tell how many notes were judged, so summaries, frames, replay results and course results carry the count as `judgedNotes`. Hosts hear of a note that goes by without a POOR as the UI command `note-passed` (`PlayerUIPassedNote`), a judge cue and a seek's judgments mark a BAD that leaves its note (`keepsNote`), and a seek's snapshot lists the `passedNotes`.
+- 05c4961: `practiceReadsJudgeRank` and `practiceReadsTotal` replace `practiceReadsJudgeRankAndTotal`, which was wrong for plugout: its rules read PRACTICE's TOTAL but not its JUDGERANK.
+- 7608e3f: `fetchTableHeaderCourses` also returns the table's `symbol`, its `level_order` (`levelOrder`) and the key count its `mode` names (`keyMode`), so a host can list the table's charts by level in the table's own order.
+- 32e39f5: `@be-music/player-engine/replay` exports `verifyReplayChart`, which compares a replay's `chart` section with a play fingerprint document, so a server can tell an edited replay from the chart it claims to have played. It checks the lane mode, each note's time rebuilt from the document's positions, measure lengths, BPM changes and stops, long notes, mines, the judge rank and TOTAL (absolute for a v0.21 bmson chart), and the judged FREE ZONEs with their lane, start, end and inner notes. A long-note or mine modifier may change only what it is defined to, and the count the replay reports for it must be the number of changes found.
+  
+  It reports one of three results:
+  
+  - `verified`.
+  - `mismatch` with its reason.
+  - `unchecked` for a play it cannot compare: an option that builds another chart such as EXTRA NOTE or BATTLE, a NONSTOP run, a chart's own NOTES option, a negative BPM or STOP, or a `#CONDITIONAL` block in which either player took a branch other than `#DEFAULT`.
+  
+  It accepts the mines on a note or inside a long note that an older replay holds: a play leaves such mines out now, but the replay plays back and re-judges with them.
+
+### Patch Changes
+
+- 6dd7ac5: Prepare large charts in time that grows with their size instead of its square: NOTES DOUBLE, D-BATTLE, BATTLE AS, 7 TO 9 and the mine options no longer search or shift the whole note list for each note. NANASI_ADD no longer fails with `Maximum call stack size exceeded` on a chart with a very large number of notes. Results and replays are unchanged.
+- 18dff1a: Mark the FREE ZONE objects of `17` / `27` on the play's notes (`TimedPlayableNote.freeZone`), so that a view can draw them as zones. They are still judged by nobody, and the scratch notes inside them still count one by one, as in LR2 and beatoraja.
+- 1cf55b8: A course played with Gauge auto-shift on BEST CLEAR or SELECT TO UNDER is judged again to the gauge and the lamp the run had. Re-judging started every gauge of the ladder from the reported one's value in each stage after the first, so a clear could turn into a lower lamp or a failure, and the Scoreboard could refuse an honest run of three stages or more. A stage cut out of a NONSTOP play carries every gauge of the ladder too.
+- 14ced1e: Accept a course run with a stage given up before its last stage in `checkCourseReplayEligibility`: LR2's course gauge goes on past a stage given up while it holds, so such a run is an ordinary failed run. The reason `aborted` no longer exists there.
+  
+  Fix `rejudgeCourseReplay` reporting such a run as `truncated` under a ruleset whose course ends on the stage given up, when the run failed a later stage under the ruleset it was played with. The run is complete there, so it is `simulated`.
+- b57cc38: Stop judging the notes that a long note of their lane covers, which nobody holding the long note could press. In BMS they are gone, as in LR2; in bmson their sounds play in the background, as in beatoraja. The branches of `#CONDITIONAL` blocks decide it as if they were written in place.
+  
+  A replay recorded before plays and re-judges with the notes it holds, but does not match its chart when it is checked against it (`verifyReplayChart`). A NONSTOP course leaves out such notes of each stage (stitching rule version 9); replays of earlier versions stitch as they did.
+- 94b39a4: LN REMOVE and LEGACY NOTE now leave FREE ZONEs alone. They changed the zones as if they were long notes, which could mark a play as assisted or unranked on a chart that has no long notes, and made the Scoreboard refuse the play.
+- 4bd9fd7: Fixes to held lanes, PRACTICE, seeking and re-judging:
+  
+  - A held scratch long note no longer ends when one of two keys on the scratch lane comes up, as when the turntable turns back. Under `lr2`, `dx` and `plugout` the lane now comes up with its last key, as LR2 reads the turntable's two directions as one button. `beatoraja` keeps its rule, by which only the key that started the note lets it go. Re-judging follows the same rule, so a replay with such a release can get another result than before.
+  - PRACTICE no longer loses a press for the first beat of the next round. A press around the loop that hits one of the next round's notes is judged in that round, as early or late as it was made.
+  - AUTO sought past a negative-BPM reversal draws the lanes where a play from the start draws them. It mirrored them at the second sought.
+  - Re-judging under `beatoraja` runs the release margin of a long note on past a negative-BPM reversal, as the live play does. The margin never ran out there, so a replay with such a release can get another result than before.
+- 47ead7e: A course replay keeps the TOTAL unit of the stages it did not reach (`totalUnit`), so that a v0.21 bmson stage, whose `total` is absolute, is re-judged by it.
+- 3c5ad88: A live play now ends with the result that re-judging its replay gives where the two differed:
+  
+  - Each judgment is settled at its own instant. A live play judged a whole frame at once, and a key press before the judgments that had fallen due since the last frame. Near the top of the gauge, a Hell Charge tick and a miss in the same frame could then leave another final gauge, and the combo was wrong when a miss fell due just before a press.
+  - A release that reaches the engine late, after a frame that ran past the time the key moved, is judged at its own time, as a press is. It was judged when the engine picked it up but recorded at its own time, so the end of a long note could be judged differently.
+  - A key event that arrives after such a frame has settled a miss or a Hell Charge tick is judged and recorded right after that judgment, which LR2 and beatoraja never take back either. The replay put the key event before it.
+  - Whether a key was down as a mine crosses the judge line is read in whole microseconds, the unit a replay records its inputs in. A key pressed or let go at the very microsecond of the crossing could be read the other way.
+  - A long note that ends exactly where a negative BPM starts to scroll the chart back stays open in the play instead of being completed.
+  
+  Re-judging does not change in these cases, so recorded replays keep their results. It changes in one: a press on a lane whose long note is held, by a second key or a turn back of the scratch, sets off the lane's mines when re-judging as it does in the play. A replay with such a press can get another result than before.
+- 205a22d: Run beatoraja's class gauges in single precision with its LR2 gauge set too (a course with `gauge_lr2`), as beatoraja does. They ran in double precision, so the gauge could end a rounding step away from beatoraja's.
+- 32bcd2e: Judge a press as LR2 does near mines, long notes and empty POORs, in the play and on re-judging alike. A replay with such presses can get another result than before.
+  
+  - Mines (`lr2`, `dx`, `plugout`): while a mine is the lane's next object, a press goes to it alone. It judged the note behind the mine as well. A mine behind a note still to be judged waits for that note.
+  - Empty POORs (`lr2`, `plugout`): only the lane's next unjudged note draws one, under `lr2` less than a second ahead. Notes already judged drew them too, so pressing a lane after its last note cost gauge.
+  - BADs (`lr2`): the press goes on to the lane's next object in the BAD window even when that is a long note or a mine.
+  - Keysounds (all rulesets but `plugout`): an empty POOR plays the note it is about, as in LR2 and beatoraja, and any other press the last note the lane has got to. It could play the note before.
+- f0c2da2: Fix DP FLIP on a chart with a FREE ZONE on one side only: its replay could not be opened. The zone's column stayed on its side, so the moved zone was recorded as a long note. FREE ZONE columns now change sides with the notes.
+- 149f95a: Judge every stage of a NONSTOP course by its own `#RANK` under beatoraja. A course of BMS stages kept the first stage's judge windows to the end unless one of them had a CN or HCN note, so the same `#RANK` was judged differently from course to course. A replay of such a course judges its later stages by their own rank from now on, so its beatoraja result can change.
+- b5472de: Stitching a NONSTOP course takes time in proportion to its STOPs and objects. It grew with the square of the STOPs, so a course with very many of them took seconds. The stitched chart is unchanged under every stitching rule version, so earlier replays still open.
+- 6e06d60: Fix the stages of a NONSTOP course replay. A run played with GOOD2BAD, GREAT2BAD or HELLJUDGE was saved with stages that left the chart's options out, so the replay could not be opened again. After a negative BPM the stages were judged differently from the run, and their changes of options, view and tempo stayed on the clock of the whole course.
+- 1d08432: Take no 2P option for an assist on a chart without a 2P side. On a 9 KEY chart and a generic keyboard of more than 35 keys, a 2P AUTO SCRATCH that played nothing capped the clear lamp, and so did an assisted beatoraja lane option on 2P, because their lanes use 2P channels.
+- 1aeb3bf: `diffReplayOptions` no longer allocates when the options are unchanged, which a play scene checks every frame.
+- 84efc59: Fix plays whose result or replay did not hold what was played:
+  
+  - The 2P player of a two-player play is judged with the play's judge algorithm, LR2 GAMBOL and CUSTOM JUDGE, as the 1P player and the replay are. The live play judged them with the defaults.
+  - A replay of LR2's corrected HAZARD (`DEATH-CORRECTED`) with Gauge auto-shift on BEST CLEAR or SELECT TO UNDER can be read back. It was refused for an unknown gauge.
+- 76bd2a7: Scroll `#SPEED` charts as Bemuse and beatoraja 0.9.0 do: the value at the playhead scales the whole lane at once, where notes further up used to be spaced by the value at their own position. The first value holds from the start of the chart instead of being reached by a ramp from 1, and a negative value turns the lane over.
+  
+  A NONSTOP course gives a stage its first `#SPEED` from the stage's start and keeps the stages before it at 1 (stitching rule version 9). Earlier runs are still rebuilt by the rules they were played on.
+- 5bc1118: Fix the 2P player of a two-player play getting a full-combo lamp after an empty POOR in the modes where it breaks the combo (beatoraja's 5-key and PMS). The summary carried the full-combo verdict for the 1P player only, so the 2P player's lamp fell back to the judgment counts and became MAX where re-judging the replay gave NORMAL. Both players now get their own verdict, in the summary and in the recorded `results.secondPlayer`.
+- b6a8af4: A seek in a two-player play mixed both players' judgments into the one snapshot of the `seek` UI command. The snapshot is now the 1P player's and carries the 2P player's as `secondPlayer`, each with that player's own summary, combo, max combo and judgments. A one-player play's snapshot, double play included, is unchanged.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.20.0
 
 ### Minor Changes

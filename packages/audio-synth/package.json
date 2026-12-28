@@ -1,6 +1,6 @@
 {
   "name": "@be-music/audio-synth",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Render KaleidBeat .bmd synthesizer sound definitions and MIDI files to PCM with a SoundFont",
   "license": "MIT",
   "files": [

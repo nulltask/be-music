@@ -1,5 +1,64 @@
 # @be-music/chart-writer
 
+## 0.8.0
+
+### Minor Changes
+
+- 8a8c4d9: Add a Bemuse writer: `packBemuseAssets` packs sounds into `.bemuse` chunks and `assets/metadata.json` as the official packer does, and `planBemuseChunks` with `writeBemuseChunkGroup` do the same one chunk at a time from the sizes, and `bemuseChartEntry` / `bemuseSongEntry` compute a music server's chart and song entries (keys, scratch, note count, time-weighted BPM and duration) the way bemuse-indexer does. The sub-artist of an entry is the chart's `#SUBARTIST`, or KaleidBeat's `#MAKER` without one. `bemuseExportSupport` says whether Bemuse can play a chart (BMS in 5K or 7K).
+- c5ca96a: Report everything a converted chart loses, not only the losses that change judging. The writers read their output back and compare it with the chart, so a field they do not write is named in a report instead of vanishing.
+  
+  - `onDiagnostic` has new codes: `control-flow`, `play-mode`, `free-zone`, `potion`, `option`, `sound-file`, `sound-playback`, `text`, `bar-lines`, `object`, `metadata` and `unknown-field`.
+  - `bms-stringify` prints the reports to standard error.
+  - The absolute TOTAL of a chart stitched from a bmson NONSTOP course is written to BMS as `#TOTAL`, and no longer to bmson as a percentage.
+  - An object on a channel no format defines (`AA`) becomes a background note in bmson. It was given a lane, which made it a judged note and changed the play mode.
+- bbf202e: Charts written after an edit, or converted between formats, could play differently from the chart they came from. They now keep:
+  
+  - every sound stacked at one position on the BGM channel, where all but the last were lost
+  - the note that is played where several share a lane and time, with the sounds of the others on the BGM channel where the chart plays them: a bmson tap could become a long note in BMS, a BMS long note with a tap at its start became a tap in bmson, and a Be-Music JSON chart, or a BMS chart with notes added in an editor, was written to BMS with the note of the highest object id and without the sounds of the others
+  - the way a note that a long note of its lane covers plays, which the output had as a judged note: from bmson to BMS its sound goes to the background, and from BMS to bmson it is left out
+  - the order of the sound channels of an edited bmson chart, which decides the note that is judged where several share a place; the channels followed their first notes
+  - the length of `#LNTYPE 2` long notes, whose lines were written on a coarser grid
+  - LRX long notes, which became taps in BMS and bmson
+  - the source lines and the case of the ids of a `#BASE 62` chart
+  - the banner, back image and preview, and edits to them, also between BMS and bmson
+  - all digits of BMS numbers, where a very small measure length became 0
+  - the timing of two `#STOP`s at one position, which added up in bmson
+  - the total length of bmson stops on one pulse, of which only one reached BMS
+  - an edited measure length of a bmson chart, whose bar lines stayed where they were
+  
+  `onDiagnostic` reports two more changes, where a format cannot hold the notes as the chart plays them:
+  
+  - `layered-note`: the other sounds layered on a note of a bmson chart play in the background in BMS, instead of being lost.
+  - `long-note-overlap`: a long note ends one pulse before the next long note of its lane or the tap at its end, and a tap inside it plays in the background. This happens to LRX charts and Be-Music JSON, whose notes under a long note are judged, in BMS and bmson, and to a `#LNTYPE 2` long note that ends where the next note starts, in bmson.
+  
+  A bmson stop that is not a whole number of 1/192 measures lost its fraction in BMS, and one shorter than that turned into a negative stop. It is now rounded to the nearest whole number of at least 1 and reported as `stop`.
+  
+  `stringifyBMS` takes `charset`, the encoding the text is written in, and names it on the chart's own `#CHARSET` line. `bms-stringify` passes UTF-8, as a chart that declared Shift_JIS came out garbled.
+
+### Patch Changes
+
+- 0e8ead2: Write `bms.charFile` back as `#CHARFILE`, and compare it when checking that two charts are equivalent.
+- d22e11a: Exporting a bmson chart whose `bga_header` lists one id twice to BMS now takes the last image, the one the player shows. It took the first.
+- fa1abf4: An edit could be undone by the text kept from the source file, because the writer took the chart for unchanged: a new value of a BPM, STOP, SCROLL or SPEED object, of the base of the object ids or of a mine's damage was not written to BMS. The writer now compares every field of the chart.
+- c5defea: Write KaleidBeat's headers and `#CONDITIONAL` blocks back, and write a `.bmd` chart in its own dialect with base-62 object IDs.
+  
+  Write KaleidBeat's bmson fields back as they were read. The objects and sounds they stand for (`conditional_blocks`, `free_zone_channels` and the like) are not written to the root channels as well, and `speed_events` and `judge_rank_events` are not reported as lost.
+  
+  Convert between BMS and bmson:
+  
+  - `#LNMODE 4` (HLN) becomes bmson `ln_type` 4, and a bmson `ln_type` or `t` of 4 becomes `#LNMODE 4`.
+  - The sound on the end of a `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ` long note becomes the end sound (`up`) of that note in bmson.
+  - A `.bmd` chart's mine damage is written to bmson as read in base 62.
+  - `#TARGETHASH` becomes `info.target_hash`.
+  - A positive numeric selection BPM (`#DISPLAYBPM`, bmson `info.display_bpm`) is kept in both directions.
+  
+  Changing the bmson resolution rescales conditional block positions, branch timing events and note endpoints together, and with them KaleidBeat's fields of the document itself (`text_events`, `dummy_notes`, `free_zone_channels` and the like). A long note that would collapse to a tap raises a RangeError.
+- 0901f3c: Write `#4K`, `#6K` and `#8K` back from `bms.keyMode`, and tell apart two charts that differ only in it. In bmson the lanes of the declared keyboard are packed into a generic keyboard, and a chart with objects outside that keyboard raises a RangeError instead of losing them.
+- 30f2574: A chart with more than about 115,000 BGA events is written as BMS and as bmson. It threw a `RangeError`.
+- 1ccb040: Write charts with many `#EXWAV` declarations faster: the writer no longer searches the whole list for each declaration.
+- 95016b0: Writing an edited chart as BMS puts the `#RANDOM`, `#SWITCH` and `#CONDITIONAL` branches last. A measure length, BPM, STOP, SCROLL or SPEED object of a branch that a later line of the chart replaces is now left out, so that it does not take effect when the file is read again.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.7.1
 
 ### Patch Changes

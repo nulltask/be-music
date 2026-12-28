@@ -1,5 +1,37 @@
 # @be-music/chart-source
 
+## 0.10.0
+
+### Minor Changes
+
+- 0e8ead2: Add `bms.charFile` to `BMSExtensions` for `#CHARFILE`, the chart's POMYU character file (`.chp`).
+- f5bfdca: `cloneJSON` copies the warnings of a chart instead of sharing them with the copy. It copies every field of a chart without listing them, so a field added to a chart type is not left out.
+  
+  Add `cloneEvents`, which copies a list of events as `cloneJSON` copies those of a whole chart, for callers that need only the events.
+- 2672737: Hold the branches of KaleidBeat's `#CONDITIONAL` blocks and of its bmson `conditional_blocks`:
+  
+  - `BeMusicEvent.conditional` tags the objects of each branch, and `bms.conditionalBlocks` (`BMSConditionalBlock`) lists the blocks of a chart resolved with every branch kept.
+  - The optional `BMSConditionalBlock.parent` tags the branch around a nested block, and `BMSConditionalBlock.measureLengths` holds the measure lengths a branch sets.
+  - `BmsonExtensions.conditional` (`BmsonConditionalBranches`) keeps the blocks of a bmson chart, the objects of the branches other than each block's `default`, and the WAV keys of every branch's sounds. `event.bmson.conditional` marks an object of a `default` branch.
+  
+  `cloneJSON` copies all of these, and the conditional reversal paths of a chart.
+- c5defea: Add fields to `bms` in Be-Music JSON for the commands only KaleidBeat defines: `cnObjs`, `hcnObjs`, `hlnObjs`, the chart's own loading images and system sounds, `songSoundMode`, `bgaOverflow`, `targetHash`, `soundFont` and the `.bmd` marker `bmd`.
+  
+  Add fields to `event.bmson` for KaleidBeat's bmson fields: `recovery`, the gauge recovery of a potion read from `potion_notes`, and `freeZoneSound`, which marks the BGM object a `free_zone_channels` entry plays at the start of each of its zones.
+  
+  Add `resources.wavSynthesis` (`WAVSlotSynthesis`), the synthesizer sound of a WAV slot, for charts put together from several, such as a NONSTOP chart.
+  
+  Keep the selection BPM in `bms.displayBPM`, separate from the playback tempo.
+  
+  Prepared charts can mark channel 26 as a second scratch, or as the foot pedal of a chart that is not in BMS format, with `bms.channel26Role`. Charts without this field retain automatic pedal detection.
+- 0901f3c: Add `bms.keyMode` for the scratchless keyboard a BMS chart declares: `4` or `6` for Qwilight's `#4K` / `#6K` headers, `8` for UE-style `#8K`.
+- d3aa024: Add `bmsLineOrder` to `BeMusicMeasure` and to the object entries of `bms.controlFlow`: the order of the line that sets the length of a measure, where a `#RANDOM`, `#SWITCH` or `#CONDITIONAL` branch sets it as well. `cloneJSON` keeps it.
+
+### Patch Changes
+
+- 59f17bb: `bms.wavNameBytePrefixes` of a parsed chart lists only the `#WAV` file names whose text does not tell their first two bytes, which few charts have.
+- Updated dependencies: `@be-music/shared-utils@0.9.0`
+
 ## 0.9.1
 
 ### Patch Changes

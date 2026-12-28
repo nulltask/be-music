@@ -1,5 +1,42 @@
 # @be-music/player-terminal
 
+## 0.11.0
+
+### Minor Changes
+
+- 5147e17: Play the synthesizer sounds of KaleidBeat `.bmd` charts. `--soundfont <path>` names the SoundFont for a chart that brings none; without it the default font is downloaded on first use.
+- 9d7e5aa: The terminal player plays KaleidBeat `#CONDITIONAL` branches from the play's values, and draws the notes of the branches in play only. It keeps no records, so `LAMP` is 0.
+  
+  Use `--chart-compatibility kaleidbeat-1.0.4` to play charts with KaleidBeat's branch and keyboard behavior independently of the judgment ruleset.
+  
+  With that profile, `#PLAYER 1` charts keep channel 26 on the second scratch instead of assigning it to a pedal.
+- 071bc57: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode: `bms-player --ruleset`, `--gauge` and `bms-replay --ruleset` take `dx`, and output shows it. The earlier id is no longer accepted, and replays that name it no longer read.
+- c5defea: Accept `.bmc` and `.bmd` chart files, and show KaleidBeat's `#MAKER` as the sub-artist of a chart without `#SUBARTIST`.
+- 2ab734e: Play the MIDI file a chart names with `#MIDIFILE` as background music, in plays and in the select screen's previews. `--soundfont <path>` names the SoundFont for a chart that brings none.
+- 3c85fcb: Play a chart whose first note stands at its very start one measure later, as LR2 does, and add `--opening-measure <lr2|off>`: `off` starts the play with the chart.
+
+### Patch Changes
+
+- 1eeb85b: Play `.m1v` and `.m2v` BGA videos, as beatoraja does. One shipped under another extension than the chart names was not found, and an `.m2v` jumped to its last frame.
+  
+  Play the BGA videos whose files time only some of their frames, as most `.mpg` and `.avi` ones do, at their own rate. A frame without a time took the place of the one before it, so up to one in three was skipped.
+- 5d5c4d9: Fix keyboard input and what the play, result and select screens show:
+  
+  - Holding a key on a Windows terminal counted as a stream of presses. A held key is one press until it is released.
+  - No letter key worked in a terminal with the kitty keyboard protocol while Num Lock or Caps Lock was on.
+  - `SCORE` was shown out of 200000 under every judge ruleset. It is out of the ruleset's own maximum now, and left out where the score is the EX-SCORE.
+  - `NOTES` counted every mine hit as a judged note under the LR2 ruleset, during a play and on the result screen, so it reached the total early.
+  - Restarting a play went back to the high-speed the first run started with. It keeps the one the player changed to.
+  - Loading and select screen lines with full-width text ran past the edge of the terminal, and the text over a STAGEFILE took its colours from the wrong columns.
+  - `G` on the select screen went to the first entry instead of the last.
+  - With `--no-video-bga-streaming`, a play went on until a BGA video longer than the chart had ended. It ends with the chart, as with streaming and in the browser player.
+- ad9c0c3: Play the scratch with `a` (1P) and `l` (2P) as well as with the Shift keys. A terminal without the kitty keyboard protocol does not report Shift on its own, so the scratch had no key there.
+- 76bd2a7: Draw `#SPEED` charts as Bemuse and beatoraja 0.9.0 do: every gap on the lane widens or narrows together, and the first value holds from the start of the chart.
+- 60f5c63: Keep a note on the judge line until it is judged, as LR2 does. A note disappeared as soon as its beat had passed, although it could still be hit late. A chart with `#SCROLL` or `#SPEED` follows beatoraja, where a note goes at its beat.
+  
+  Take a FREE ZONE off the lane at its end. It left one cell on the judge line for several beats.
+- Updated dependencies: `@be-music/chart-audio-renderer@0.6.0`, `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/player-engine@0.21.0`, `@be-music/player-node-audio@0.3.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.10.2
 
 ### Patch Changes

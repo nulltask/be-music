@@ -1,5 +1,93 @@
 # @be-music/chart-model
 
+## 0.14.0
+
+### Minor Changes
+
+- 38f0f4e: Add the chart asset resolution rules the browser player uses, runtime-neutral, so other hosts resolve a chart's assets the same way:
+  
+  - the folders looked in: `chartAssetLookupFolders`, `chartAssetCandidatesInFolder`
+  - the sound, image and video names tried in order: `chartAudioPathsInFolder`, `chartImageFallbackPaths` and others
+  - `isChartVideoPath`, which tells a video by its name. `.m1v` and `.m2v` are videos too, tried after `.mpeg` when a chart's video is not there under its own name.
+  - resolvers over a host's own file lookup: `resolveChartAssetKey`, `resolveChartAudioKey`, `resolveChartBGAKey`
+- 86e9f64: Add `readBGAOverflowDeclaration`, `detectBGAOverflow` and `resolveBGAOverflow` for KaleidBeat's BGA overflow: `#BGAOVERFLOW 0` / `1` / `Y`, bmson `bga.overflow` with its base size and `center`, and KaleidBeat's guess for a chart that declares nothing (only `.bmp` images, a 256 x 256 one and a larger one, a song folder from 2010 or earlier).
+- 5147e17: Add `planBMDSynthesis`, which lists the sounds a KaleidBeat `.bmd` chart asks a synthesizer for (one for each definition and each length its gate lasts) with the voice each object plays in, `isBMDSoundTempoDependent`, `bmdGateMilliseconds` and `bmdVoiceKey`. A gate lasts from its object to the point its ticks end on the chart's timeline, so a BPM change inside it counts; the voice is the `#WAVxx` slot and the gate's length. A slot listed in `resources.wavSynthesis` plays the sound given there, so a NONSTOP chart keeps the sounds and the SoundFonts of its BMD stages.
+- 5e00958: Give the generic keyboards of up to 8 keys (4 / 6 / 8 KEY and the like) white and black keys that mirror from hand to hand instead of all-white ones, and export `MAX_COMPACT_GENERIC_KEYS`, the most keys such a keyboard has.
+- 4e83800: Add helpers for KaleidBeat's `#CONDITIONAL` blocks, whose branch is picked from the values of the play:
+  
+  - `collectConditionalBranches` lists the blocks a control flow reaches and the object lines of every branch. The blocks, nested ones included, are in order of position, those at one position in the order of the file, and keep the tags of the branches around them. `bms.conditionalBlocks` of a resolved chart has the same order.
+  - `parseConditionalCondition`, `evaluateConditionalCondition`, `selectConditionalBranch` and `findConditionalDefaultBranch` read conditions such as `MISS>=100` and pick a block's branch.
+  - `settleConditionalTiming` settles the BPM, STOP and SCROLL objects a branch places before its block: those of `#DEFAULT` hold in every branch, the others never.
+  - `conditionalReversalPaths` and `readConditionalReversalPaths` give the LR2 reversals the branches can reach, which play fingerprints contain (`conditionalReversals`).
+  - `collectUndrawnControlFlow` lists the lines of these blocks that play by default before any `#RANDOM` / `#SWITCH` draw, and `hasConditionalBlock` tells whether a chart has such a block.
+  - Each `#EXRANKxx` change in `resolveChart(json).judgeRank.changes` carries its chart `event`, as each volume change does, so a player can tell the branch it belongs to.
+  
+  A measure length in a branch is ignored when the measure begins before the block, in the default resolution and the fingerprint as in the play. A block at a rounded position, such as `#CONDITIONAL 2.666667` for two thirds of measure 2, is evaluated at the objects it means.
+- 6ba2c2b: Leave out the notes that a long note of their lane covers: those after its start and no later than its end. They were judged beside the long note, so whoever held it missed each of them. In BMS they are dropped with their sounds, as in LR2. In bmson they play in the background, as in beatoraja, and `ResolvedChart.coveredBmsonEvents` lists them. LRX charts and Be-Music JSON keep them.
+  
+  The note counts and the fingerprints of charts with such notes change. `keepCoveredNotes` of `resolveChart` keeps the notes, for a replay recorded with them.
+- fdeff1e: Add `resolveExtendedBPM`, the BPM a channel `08` object sets, and `isReversingBPMEvent`, whether that object reverses the scroll. Both read a `#BPMxx` that a BMS chart does not define as -1, as LR2 and the chart's timing do.
+- c9da5d0: Expose `detectFootPedal` and `ResolvedChart.footPedalChannel` and distinguish pedal charts in play fingerprints. Use `recordedLaneMode` to restore the lane interpretation of a replay.
+  
+  Honor the prepared channel 26 role in pedal detection and play fingerprints. A recorded pedal layout still takes precedence during replay playback.
+  
+  Decide the foot pedal of a chart with `#RANDOM` or `#SWITCH` per outcome and pack the `#4K`, `#6K` and `#8K` lanes inside its branches, so that a play fingerprint matches the chart document it comes from. A chart that declares a keyboard inside a branch leaves the match undecided.
+  
+  Add `hasFootPedalPath`, which tells whether a chart's path marks channel 17 as a foot pedal. The chart document names a pedal only when an outcome of the chart has one.
+- c5defea: Resolve KaleidBeat's extensions, in BMS charts and in the bmson fields that stand for them:
+  
+  - Long notes that end on `#CNOBJ`, `#HCNOBJ` or `#HLNOBJ`, and long-note mode 4 (HLN), which is `ln_type` 4 in bmson.
+  - Potion notes: `ResolvedChart.potions` and `resolvePotionRecovery`. The `event.bmson.recovery` of a potion wins over its object value.
+  - Dummy objects: `ResolvedChart.dummyNotes`. The `event.bmson.t` of a dummy long note wins over the chart's long-note mode.
+  - `ST` bar lines, and the `#EXRANKxx` changes of a bmson chart's `judge_rank_events`.
+  - The FREE ZONE objects `SF`–`SI` as judged zones, those read from bmson `free_zone_channels` included: `ResolvedNote.judgedZone` on the zone, `zoneInner` on the scratch taps inside it. Overlapping `SF` / `SH` objects merge, and an `#LNOBJ` object ends a zone.
+  - The `#OPTION` words, also from bmson `info.options`: `resolveOptionWordFlags` and `parseOptionWordDeclaration`.
+  - The mine damage of a `.bmd` chart, which is in base 62. `resolveLandmineDamageBase` gives the base of a chart's mine damage, `36` for every other chart, `#BASE 62` included.
+  - `#MAKER`: `resolveBMSSubartist` reads a BMS chart's `#SUBARTIST` and falls back on it.
+  
+  `classifyExtensionChannel`, `isExtensionChannel`, `parseBMDSoundDefinition`, `isLongNoteMode` and `isCountedNote` are new exports. `countScoredNotes` counts a judged zone once and leaves its inner notes out.
+  
+  Potions and dummy objects count as a use of their lane for the lane mode, in the fingerprint too. The fingerprint lists a potion among the mines with a negative damage and each `SF`–`SI` object among the notes under its channel, and adds `playOptions.strictMine` for a chart that declares `STRICTMINE`. A chart that uses none of these extensions keeps its fingerprint.
+  
+  Resolve the scratchless keyboards that `#4K`, `#6K` and `#8K` declare, with empty columns intact. Play fingerprints include their declared layouts.
+- 1d08432: Add `resolveLaneSide`, which tells the play side a lane is on. The channel's bank does not: keys 6 to 9 of a PMS chart, the keys past 35 of a generic keyboard and a foot pedal on channel 26 are on 2P channels and belong to the one player.
+- 6f593b3: Fixes long notes and sounds of BMS charts that write several objects at one place or `#LNOBJ` objects in a row, or mix `#LNOBJ` with `5x` / `6x` channels. The charts it changes get new fingerprints:
+  
+  - `#LNOBJ` objects in a row pair as in LR2: one with no note to end is an ordinary note, and the next one ends it as a long note. It used to stay a tap, and so did every one after it.
+  - An `#LNOBJ` object no longer ends a note that lies before a `5x` / `6x` long note of the same lane, which laid one long note over the other. The note stays a tap, as in beatoraja.
+  - A `5x` / `6x` start that an `#LNOBJ` object ends is now one long note, as in LR2 and beatoraja. It was two ordinary notes.
+  - Two `5x` / `6x` objects at one position no longer turn every later start of the lane into an end.
+  - An `#LNOBJ` object at the position of a `5x` / `6x` object ends no note on whichever grid the two are written. It did when their grids differed.
+  - A note added in an editor at a place where several lines have an object no longer stops the `#LNOBJ` end on the last of those lines from ending its long note. The added note itself was not played.
+  - `collectSampleTriggers` and `ResolvedChart.sampleTriggers` leave out an object that a later line of the same lane and position replaces, with a note or an `#LNOBJ` end, so rendered audio and previews no longer sound a note the player does not play.
+  
+  Add `pairLaneObjects` and `createLaneRoleReader`, the one reading of which objects of a lane start and end its long notes: `#LNTYPE 1` pairs, `#LNOBJ` and KaleidBeat's end objects. `resolveBMSLongNotes` and `resolveLNOBJLongNotes` are built on them.
+- faf8ca0: `matchChartDocumentOutcome` tells whether a play fingerprint document is one of the outcomes of a chart fingerprint document's `#RANDOM` / `#SWITCH` branches, from the documents alone, so a verifier without the chart file can refuse a play whose chart the claimed chart cannot resolve to. It composes at most `CHART_DOCUMENT_OUTCOME_LIMIT` (256) combinations of branches, narrowing each factor to the branches the play document fits when there are more, and answers `outcome`, `not-an-outcome` or `undecidable`.
+- ae9331a: Add `resolveChartMIDIFile`, which gives the MIDI file a chart names with `#MIDIFILE` and the `#SOUNDFONT` it asks for, and `createMIDIFileEvent` and `midiFileSampleKey`, the background object and the sample key an audio backend plays the rendered file with. No chart holds that object, so notes, replays and fingerprints stay as they were.
+- 4d36328: Drop a mine on a note or inside a long note, both ends included, and keep one mine per lane and position, the one of the first line as in beatoraja. LR2 and beatoraja play no mine inside a long note; Be-Music kept them, so holding the note set them off. `keepCoveredMines` of `resolveChart` keeps every mine, for a replay recorded with them, and `createMineCoverTest` tells whether a note leaves no place for a mine.
+  
+  Count mines and invisible notes when deciding between 5, 7, 10 and 14 KEY, as beatoraja does. A chart whose 6th, 7th or 2P lanes hold only such objects now plays in the larger mode, and is no longer shown with those lanes missing.
+  
+  The play fingerprint changes for the charts either rule affects. The chart fingerprint of a chart with `#RANDOM` or `#SWITCH` also changes when it has mines or invisible notes on the 6 / 7 key or 2P lanes.
+- 3a0e855: Give the beats before a chart starts. `createBeatAtSecondsResolverFromTimingResolver` takes the second a play starts at: with one below 0, the beats up to the chart's start are negative and run at the header BPM. `TimingResolver.openingBPM` is that BPM where a change on the chart's first beat replaces it.
+- 95016b0: Of several BPM, STOP, SCROLL or SPEED objects at one position, the one of a `#RANDOM` or `#SWITCH` branch always counted, even when a line of the chart stood below it. `compareEvents` and `sortEvents` now put them in the order of their lines (`bmsLineOrder`), so the later line counts as in LR2 and beatoraja. The length of a measure (`02`) follows the same rule, and so do the lines of a `#CONDITIONAL` branch. The fingerprints of charts with such lines change.
+  
+  Add `isFileOrderChannel`, which tells the channels this holds for, and `replacesMeasureLength`, which tells which of two lengths of a measure counts.
+- 5086375: Add `wavNameBytePrefixOfText`: the first two bytes of a `#WAV` file name in hex where its text alone tells them, as for every ASCII name. `bms.wavNameBytePrefixes` lists the bytes of the other names.
+
+### Patch Changes
+
+- 019c3f6: A mine with a lower-case value in a `#BASE 62` chart, such as `0a`, dealt the default 4%. Its value is now read in base 36 whatever its case, as in beatoraja, so `0a` deals 10%. The fingerprint of such a chart changes.
+- c18321a: Finding a chart's play mode looks at each channel once instead of at every object, so listing a chart takes less time.
+- fb798bf: The fingerprint of a BMS chart with a negative `#BPM` header, which plays as reverse scroll, keeps that BPM instead of writing 130. The Scoreboard refused genuine plays of such a chart as another chart's. These charts get new fingerprints.
+- 4dad7ba: A line inside nested `#IF` blocks, or after an `#IF` whose `#ENDIF` is missing, plays by the innermost open `#IF` alone, as in LR2 and beatoraja. The `#IF` blocks around it had to be taken too. The fingerprint of a chart with such blocks changes.
+- 30f2574: The fingerprint of a chart with more than about 115,000 objects of one kind is computed. It threw a `RangeError`.
+- 1d2a213: Compute the fingerprint of a chart with many `#RANDOM` blocks or `#EXWAV` declarations in time that grows with their number instead of its square. The fingerprints are unchanged.
+- f079260: A long note of a bmson or LRX chart that ends on the pulse of a STOP could end after the STOP, on a triplet grid or with uneven bar lines, so its release was due late by the whole STOP. It now ends before the STOP, as in BMS charts and in beatoraja. Chart fingerprints do not change.
+- 533f773: Keep STEALTH active when a simultaneous HIDDEN OFF follows it on channel A6, as nanasigroove does.
+- 7592096: Read `#SPEED` as Bemuse and beatoraja 0.9.0 do: the first keyframe's value holds from the start of the chart, and a negative value counts instead of being ignored. The chart and play fingerprints of a chart whose first `#SPEED` comes after the start with a value other than 1, or that has a negative one, change with it. Every other fingerprint stays the same.
+- Updated dependencies: `@be-music/chart-source@0.10.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.13.0
 
 ### Minor Changes

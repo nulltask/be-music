@@ -1,5 +1,39 @@
 # @be-music/service-web-theme
 
+## 0.7.0
+
+### Minor Changes
+
+- 3e3dd3f: The service header shows only the avatar of the signed-in account, or a user icon for an account without one, with the handle in a tooltip on it, and opens a menu from it instead of going straight to Account settings. The menu shows who is signed in, the service's own links (`accountMenu.links`, whose `kind` is `dashboard`, `player`, `registrations`, `settings` or `teams` and picks the icon), Account settings (`accountHref`) and, when the service gives one, Sign out as a form (`accountMenu.signOut.formAction`) or as a button the page handles (`data-service-header="sign-out"`). `accountNewTab` now opens only Account settings in another tab.
+- 361b689: Link the Registry from the service footer instead of Accounts, which the Dashboard already leads to: `SERVICE_NAMES` is now Dashboard, Play, Scoreboard and Registry, `serviceOrigins` returns the Registry's origin, and `configuredServiceOrigins` takes a configured `registry` and no longer adds `accounts`. `serviceSite` resolves a Registry host to its site, so the links of the Registry preview stay in the preview environment.
+  
+  The Dashboard link opens `/dashboard`, because the top page of its host now introduces Be-Music.
+- 758122c: Add `localTimeTemplate` and the `<be-music-local-time>` element, which `defineServiceUI()` now registers, so a service page shows a time in the viewer's time zone over its server-rendered UTC text. The footer's build time uses it, and `localTimePresentation` moves here from the Scoreboard with three new precisions: `date`, `datetime`, and `recent`, which reads as relative within a week (`3 days ago`) and as a date in the page language's medium style after that (`13 Oct 2026`).
+- 23c3350: Add `percentDecoded`, which decodes a part of an address or a cookie and answers `undefined` for a malformed escape. `localeFromCookie` uses it, so a malformed language cookie falls back to the browser's language instead of failing the page.
+- 6169c34: Let `popoverTemplate` render its button as an outlined icon button (`buttonSize: 'icon'`, `buttonVariant: 'outline'`), so a menu can sit beside the other icon buttons of a list row.
+- 1b319c0: Add `progressTemplate` and `resolveProgress`, Basecoat's progress bar (`.progress`) for the services: a muted track with a filled span that follows the theme, instead of a native `<progress>` that each browser draws its own way. It is a `progressbar` with its value and maximum for assistive technology. A determinate bar eases to its new value unless reduced motion is requested.
+- 083a35f: Drop the handle and name fields from the sign-up panel, whose values Accounts never received: it now offers a passkey (`data-auth-action="sign-up"`), Google and Discord. The account dialogs explain, in English and Japanese, how a guest can add a sign-in method and join the rankings.
+- 0fb594c: Add `SERVICE_STYLESHEET_PATH` and `SERVICE_STYLESHEET_HEADERS`, so a service serves `SERVICE_CSS` as a file named after its content hash, which browsers can keep for a year, instead of inlining it into every page.
+  
+  The stylesheet also takes only the Basecoat components the pages use, listed in `scripts/build-css.ts`, instead of all of Basecoat: it shrinks from about 240 KB to 138 KB (26 KB to 17 KB gzipped).
+- 1747b5d: Add a shared service switcher with localized descriptions to the header. Its Dashboard link opens `/dashboard`.
+- 7605812: Add a `shape: 'squircle'` option to `avatarTemplate`, for a group's avatar such as a Registry Team's.
+- c4b6616: Auth buttons accept a disabled option so services can show the status of a sign-in method without offering an action.
+
+### Patch Changes
+
+- 59f0427: Show a badge's tooltip: Basecoat clips a badge's overflow, which hid a `data-tooltip` on a `.badge` whole, and keeps a tooltip on one line. A badge's tooltip now shows outside the badge, wraps within the screen and reads from the start.
+- d3fa8e2: Draw shared components with Basecoat's own markup so they follow the theme like the rest of the page:
+  
+  - `avatarTemplate` wraps the image in Basecoat's `.avatar`, whose hairline border follows the circle.
+  - The sign-in panel's "or" divider is Basecoat's `.field-separator`, its rule centred on the label.
+- f4ae7d1: Place service links and the beta notice on the left and copyright and build details on the right on wide screens. Stack the groups on narrow screens.
+- 5e898bf: Links in the body of the Dashboard and Accounts pages were the colour of the text around them and hard to spot; body links are now blue, a lighter blue on the dark scheme. Buttons, badges, cards, menu items and navigation keep their look, and so do the links in the Registry's compact lists, whose rows read as entries rather than as a column of links. The rule lives in `link.css`, which the Scoreboard imports too.
+  
+  A link the body rule leaves out, such as a card's own link or text links grouped in a `<nav>`, can take the link colour with `data-link`.
+- 57a2902: The stylesheet opts pages in to cross-document view transitions, unless reduced motion is requested, and animates only the Registry header's current-link underlines (`data-nav-underline`). The rest of the page still changes at once.
+- 5d4d20c: Add arrows to tooltips, below or above their controls, so they point to the corresponding controls: Basecoat draws none.
+
 ## 0.6.0
 
 ### Minor Changes
