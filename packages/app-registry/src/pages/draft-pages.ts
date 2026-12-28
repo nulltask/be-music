@@ -1074,7 +1074,10 @@ function bemuseExportView(t: PageText, prepared: PrepareSummary | null) {
             <ul class="list-disc ps-5">
               ${[...paths].map(
                 ([reason, charts]) =>
-                  html`<li>${texts.reasons[reason]}: ${charts.map((path) => html`<code>${path}</code> `)}</li>`,
+                  html`<li>
+                    ${texts.reasons[reason]}:
+                    ${charts.map((path, index) => html`${index === 0 ? '' : ', '}<code>${path}</code>`)}
+                  </li>`,
               )}
             </ul>`
     }
