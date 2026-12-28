@@ -11,7 +11,11 @@ test.each([
   for (const path of [published, registrations, detail, edit]) {
     const mine = path === registrations || path === edit;
     const current = mine ? registrations : published;
-    const page = renderPage({ locale: 'ja', requestURL: `https://registry.be-music.app${path}` }, '', html``);
+    const page = renderPage(
+      { locale: 'ja', showCoursesAndTables: true, requestURL: `https://registry.be-music.app${path}` },
+      '',
+      html``,
+    );
     const scope = page.split('data-registry-scope')[1]!.split('</nav>')[0]!.replace(/\s+/g, ' ');
     expect(scope).toContain('探す');
     expect(scope).toContain('管理する');

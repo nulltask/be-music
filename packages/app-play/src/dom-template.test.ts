@@ -53,10 +53,10 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
     pageHTML.indexOf('id="scoreboard-sign-in"'),
   );
   expect(dropCard).toContain(
-    '<p data-public-beta-notice="en" lang="en">Public Beta. Data may be deleted without notice.</p>',
+    '<p data-public-beta-notice="en" lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
   );
   expect(dropCard).toContain(
-    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのためデータは予告なく削除されることがあります。</p>',
+    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
   );
   // The card's content scrolls on a short screen, and the close button stays out of the scrolling part.
   const dropCardBody = dropCard.indexOf('class="drop-card-body');

@@ -80,6 +80,7 @@ export const STUDIO_RECENT_TRACKS = 8;
 export const STUDIO_RECENT_OTHERS = 4;
 
 export interface StudioInput {
+  showCoursesAndTables?: boolean | undefined;
   issuer?: string | undefined;
   context: PublisherContext;
   /** The Publisher's registrations, as its list shows them (not archived). */
@@ -143,31 +144,37 @@ function tallies(t: Text, input: StudioInput): Tally[] {
  */
 function tallyTiles(locale: Locale, t: Text, input: StudioInput): TemplateResult {
   const nav = browseText(locale).nav;
-  return html`<ul class="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label=${t.counts} data-studio-counts>
-    ${tallies(t, input).map((tally) => {
-      const [, href, dialog] = CREATE_ITEMS.find(([name]) => name === tally.key)!;
-      return html`<li
-        class="card flex-row items-center gap-3 overflow-visible px-3 py-2.5"
-        data-studio-count=${tally.key}
-      >
-        <span class="text-xl">${entityIcon(tally.kind)}</span>
-        <a class="grid min-w-0 flex-1 no-underline" href=${href}>
-          <span class="text-muted-foreground text-xs">${nav[tally.key]}</span>
-          <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value>${tally.total}</span>
-          <span class="text-muted-foreground text-xs">${t.published(tally.published)} · ${tally.other}</span>
-        </a>
-        <a
-          class="btn"
-          data-size="icon-sm"
-          data-variant="ghost"
-          href=${`${href}#${dialog}`}
-          data-dialog-open=${dialog}
-          aria-label=${`${t.create}: ${nav[tally.key]}`}
-          data-tooltip=${t.create}
-          >${actionIcon('Plus')}</a
+  return html`<ul
+    class=${input.showCoursesAndTables ? 'grid grid-cols-2 gap-2 lg:grid-cols-4' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}
+    aria-label=${t.counts}
+    data-studio-counts
+  >
+    ${tallies(t, input)
+      .filter(({ key }) => input.showCoursesAndTables || (key !== 'courses' && key !== 'tables'))
+      .map((tally) => {
+        const [, href, dialog] = CREATE_ITEMS.find(([name]) => name === tally.key)!;
+        return html`<li
+          class="card flex-row items-center gap-3 overflow-visible px-3 py-2.5"
+          data-studio-count=${tally.key}
         >
-      </li>`;
-    })}
+          <span class="text-xl">${entityIcon(tally.kind)}</span>
+          <a class="grid min-w-0 flex-1 no-underline" href=${href}>
+            <span class="text-muted-foreground text-xs">${nav[tally.key]}</span>
+            <span class="text-lg leading-6 font-semibold tabular-nums" data-count-value>${tally.total}</span>
+            <span class="text-muted-foreground text-xs">${t.published(tally.published)} · ${tally.other}</span>
+          </a>
+          <a
+            class="btn"
+            data-size="icon-sm"
+            data-variant="ghost"
+            href=${`${href}#${dialog}`}
+            data-dialog-open=${dialog}
+            aria-label=${`${t.create}: ${nav[tally.key]}`}
+            data-tooltip=${t.create}
+            >${actionIcon('Plus')}</a
+          >
+        </li>`;
+      })}
   </ul>`;
 }
 
@@ -267,17 +274,19 @@ export function studioBody(locale: Locale, input: StudioInput): TemplateResult {
         empty: t.noTracks,
       })}
       <div class="grid min-w-0 content-start gap-8">
-        ${others.map(([key, kind, rows]) =>
-          studioSection({
-            id: `studio-${key}`,
-            kind,
-            heading: t.recent[key],
-            href: CREATE_ITEMS.find(([name]) => name === key)![1],
-            seeAll: t.seeAll,
-            rows,
-            empty: t.none,
-          }),
-        )}
+        ${others
+          .filter(([key]) => input.showCoursesAndTables || key === 'packages')
+          .map(([key, kind, rows]) =>
+            studioSection({
+              id: `studio-${key}`,
+              kind,
+              heading: t.recent[key],
+              href: CREATE_ITEMS.find(([name]) => name === key)![1],
+              seeAll: t.seeAll,
+              rows,
+              empty: t.none,
+            }),
+          )}
       </div>
     </div>
     <section class="card" data-size="sm" aria-labelledby="studio-settings-heading" data-studio-settings>

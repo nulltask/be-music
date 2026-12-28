@@ -19,6 +19,14 @@ const renderIntroduction = (input: Partial<Parameters<typeof renderPage>[0]> = {
 const mainOf = (html: string) => html.slice(html.indexOf('<main'), html.indexOf('</main>'));
 
 describe('renderIntroduction', () => {
+  test.each(['ja', 'en'] as const)('shows both lines of the introduction and the cost in %s', (locale) => {
+    const main = mainOf(renderIntroduction({ locale }));
+    const { heading, lead, cost } = INTRODUCTION_COPY[locale];
+    expect(main).toContain(`>${heading}</h1>`);
+    expect(main).toContain(`${lead[0]}<br />${lead[1]}`);
+    expect(main).toContain(cost);
+  });
+
   test('introduces each service with a link to it', () => {
     const main = mainOf(renderIntroduction());
     for (const [name, href] of [
@@ -29,7 +37,26 @@ describe('renderIntroduction', () => {
       const section = main.slice(main.indexOf(`id="${name!.toLowerCase()}-heading">${name}</h2>`));
       expect(section.slice(0, section.indexOf('</a>')), name).toContain(`href="${href}"`);
     }
+    expect(main.match(/<a class="btn[^"]*"[^>]*><svg aria-hidden="true"/g)).toHaveLength(8);
     expect(main.match(/<h1/g)).toHaveLength(1);
+  });
+
+  test.each([
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'macos'],
+    ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'windows'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Mobile/15E148', 'mobile'],
+    ['Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', 'mobile'],
+    ['Mozilla/5.0 (Linux; Android 14)', 'mobile'],
+    ['Mozilla/5.0 (X11; Linux x86_64)', 'generic'],
+    ['', 'generic'],
+  ])('frames all three screenshots for %s', (userAgent, platform) => {
+    const main = mainOf(renderIntroduction({ userAgent }));
+    expect(main.split(`data-browser-frame="${platform}"`)).toHaveLength(4);
+    for (const service of ['play', 'scoreboard', 'registry']) {
+      expect(main).toContain(`>${service}.be-music.app</span>`);
+    }
+    expect(main.includes('bg-[#ff5f57]')).toBe(platform === 'macos');
+    expect(main.includes('viewBox="0 0 56 12"')).toBe(platform === 'windows');
   });
 
   test('shows the screenshot of Play in its section', () => {
@@ -42,6 +69,8 @@ describe('renderIntroduction', () => {
   test('shows the pages of the services in the language of the reader and in both colour schemes', () => {
     for (const locale of ['ja', 'en'] as const) {
       const main = mainOf(renderIntroduction({ locale }));
+      expect(main.split('pb-[calc(100%*14/1460)]')).toHaveLength(2);
+      expect(main.slice(main.indexOf('aria-labelledby="registry-heading"'))).toContain('pb-[calc(100%*14/1460)]');
       const other = locale === 'ja' ? 'en' : 'ja';
       for (const page of ['scoreboard', 'registry'] as const) {
         expect(main).toContain(
@@ -52,6 +81,19 @@ describe('renderIntroduction', () => {
       }
     }
   });
+
+  test.each(['ja', 'en'] as const)(
+    'shows the submission condition below the three Scoreboard features in %s',
+    (locale) => {
+      const main = mainOf(renderIntroduction({ locale }));
+      const start = main.indexOf('aria-labelledby="scoreboard-heading"');
+      const section = main.slice(start, main.indexOf('</section>', start));
+      expect(section.match(/<dt /g)).toHaveLength(3);
+      expect(section.indexOf(INTRODUCTION_COPY[locale].services.scoreboard.submissionNote)).toBeGreaterThan(
+        section.indexOf('</dl>'),
+      );
+    },
+  );
 
   test('tells players and authors apart in the Registry section', () => {
     for (const locale of ['ja', 'en'] as const) {
@@ -69,13 +111,27 @@ describe('renderIntroduction', () => {
     }
   });
 
+  test.each(['ja', 'en'] as const)('lists the account benefits and sign-up options in %s', (locale) => {
+    const main = mainOf(renderIntroduction({ locale }));
+    const start = main.indexOf('aria-labelledby="account-heading"');
+    const section = main.slice(start, main.indexOf('</section>', start));
+    const { account, signUp } = INTRODUCTION_COPY[locale];
+    expect(section).toContain(account.title);
+    expect(section.match(/<li>/g)).toHaveLength(4);
+    for (const benefit of account.benefits) expect(section).toContain(`<li>${benefit}</li>`);
+    expect(section).toContain(account.text);
+    expect(section).toContain('href="/sign-in"');
+    expect(section).toContain(signUp);
+  });
+
   test('offers sign-up to visitors and the Dashboard to a signed-in reader', () => {
     const visitor = renderIntroduction();
-    expect(mainOf(visitor)).toContain('href="/sign-in">Sign up or sign in</a>');
+    expect(mainOf(visitor)).toMatch(/href="\/sign-in"><svg [^>]*><path [^>]*><\/path><\/svg>Sign up or sign in<\/a>/);
     expect(mainOf(visitor)).not.toContain('href="/dashboard"');
     const reader = renderIntroduction({ account: { handle: 'alice', displayName: 'Alice', anonymous: false } });
-    expect(mainOf(reader)).toContain('href="/dashboard">Open the Dashboard</a>');
+    expect(mainOf(reader)).toMatch(/href="\/dashboard"><svg [^>]*><path [^>]*><\/path><\/svg>Open the Dashboard<\/a>/);
     expect(mainOf(reader)).not.toContain('href="/sign-in"');
+    expect(mainOf(reader).match(/href="\/dashboard"/g)).toHaveLength(3);
     const menu = reader.slice(reader.indexOf('id="account-menu"'), reader.indexOf('</header>'));
     expect(menu.indexOf('href="/dashboard"')).toBeGreaterThan(0);
     expect(menu.indexOf('href="/dashboard"')).toBeLessThan(menu.indexOf('/players/alice'));

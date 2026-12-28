@@ -41,12 +41,44 @@ function sectionHead(contents: unknown) {
   return html`<div class="flex flex-col items-start lg:sticky lg:top-24 lg:self-start lg:pe-10">${contents}</div>`;
 }
 
+const buttonPaths = {
+  play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
+  signIn: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 7l5 5-5 5M15 12H3',
+  dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  scoreboard: 'M8 21V4h8v17M8 10H2v11h20v-8h-6',
+  registry: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
+};
+
+function buttonIcon(name: keyof typeof buttonPaths) {
+  return html`<svg
+    aria-hidden="true"
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d=${buttonPaths[name]}></path>
+  </svg>`;
+}
+
 /** A service's name, what it is for and its button. */
-function serviceHead(input: { id: string; name: string; lead: string; open: string; href: string }) {
+function serviceHead(input: {
+  id: 'play' | 'scoreboard' | 'registry';
+  name: string;
+  lead: string;
+  open: string;
+  href: string;
+}) {
   return sectionHead(
     html`<h2 class="text-3xl font-semibold tracking-tight" id=${`${input.id}-heading`}>${input.name}</h2>
       <p class="mt-3 max-w-xl leading-relaxed">${input.lead}</p>
-      <a class="btn mt-6 no-underline" data-variant="outline" href=${input.href}>${input.open}</a>`,
+      <a class="btn mt-6 no-underline" data-variant="outline" href=${input.href}
+        >${buttonIcon(input.id)}${input.open}</a
+      >`,
   );
 }
 
@@ -58,10 +90,12 @@ function pageScreenshot(input: {
   copy: Pick<ServiceCopy, 'screenshotAlt'>;
 }) {
   const image = (scheme: 'light' | 'dark') => IMAGES[`${input.page}-${input.locale}-${scheme}`].path;
-  return html`<picture>
+  // The Registry capture has 32px side margins and 18px below the preview at 1460px wide.
+  const inset = input.page === 'registry' ? 'block pb-[calc(100%*14/1460)]' : nothing;
+  return html`<picture class=${inset}>
     <source srcset=${image('dark')} media="(prefers-color-scheme: dark)" />
     <img
-      class="block h-auto w-full border"
+      class="block h-auto w-full"
       src=${image('light')}
       width="1460"
       height=${input.height}
@@ -136,17 +170,95 @@ function questions(copy: IntroductionCopy) {
   </section>`;
 }
 
+function browserFrame(host: string, image: ReturnType<typeof html>, agent = '') {
+  const mobile = /Mobile|Android|iPhone|iPad|iPod/i.test(agent);
+  const platform = mobile
+    ? 'mobile'
+    : /Windows NT/i.test(agent)
+      ? 'windows'
+      : /Macintosh/i.test(agent)
+        ? 'macos'
+        : 'generic';
+  return html`<div class="bg-background overflow-hidden rounded-xl border shadow-md" data-browser-frame=${platform}>
+    <div
+      aria-hidden="true"
+      class=${`bg-muted text-muted-foreground relative flex h-9 items-center justify-center border-b ${mobile ? 'px-10' : 'px-14 sm:h-11 sm:px-20'}`}
+    >
+      ${
+        mobile
+          ? html`<svg
+              class="absolute left-3 size-4"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m10 3-5 5 5 5"></path>
+            </svg>`
+          : platform === 'macos'
+            ? html`<span class="absolute left-3 flex gap-1 sm:left-4 sm:gap-1.5">
+                <span class="size-2 rounded-full bg-[#ff5f57] sm:size-2.5"></span>
+                <span class="size-2 rounded-full bg-[#febc2e] sm:size-2.5"></span>
+                <span class="size-2 rounded-full bg-[#28c840] sm:size-2.5"></span>
+              </span>`
+            : nothing
+      }
+      <span
+        class=${`bg-background flex w-full max-w-xs items-center justify-center gap-1.5 px-2 py-1 text-[10px] sm:text-xs ${mobile ? 'rounded-full' : 'rounded-md'}`}
+      >
+        <svg
+          width="12"
+          height="12"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          class="shrink-0"
+        >
+          <rect x="5" y="10" width="14" height="11" rx="2"></rect>
+          <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+        </svg>
+        <span class="truncate">${host}</span>
+      </span>
+      ${
+        mobile
+          ? html`<svg class="absolute right-3 size-4" viewBox="0 0 16 16" fill="currentColor">
+              <circle cx="3" cy="8" r="1.25"></circle>
+              <circle cx="8" cy="8" r="1.25"></circle>
+              <circle cx="13" cy="8" r="1.25"></circle>
+            </svg>`
+          : platform === 'windows'
+            ? html`<svg
+                class="absolute right-2 w-11 sm:right-4 sm:w-14"
+                viewBox="0 0 56 12"
+                fill="none"
+                stroke="currentColor"
+              >
+                <path d="M0 6h10M24 2h8v8h-8zM47 2l8 8m0-8-8 8"></path>
+              </svg>`
+            : nothing
+      }
+    </div>
+    ${image}
+  </div>`;
+}
+
 export function renderIntroduction(input: {
   account: DashboardAccount | undefined;
   locale: Locale;
   /** The address of this page, with its `lang` query when the reader chose a language. */
   requestURL: string;
   links: { play: string; scoreboard: string; registry: string; donate: string };
+  userAgent?: string;
   showDonateLink?: boolean;
   buildInfo?: BuildInfo;
 }): string {
   const copy = INTRODUCTION_COPY[input.locale];
   const { links } = input;
+  const screenshot = (service: keyof IntroductionCopy['services'], image: ReturnType<typeof html>) =>
+    browserFrame(new URL(links[service], input.requestURL).host, image, input.userAgent);
   const page = new URL(input.requestURL);
   const services = {
     hostname: page.hostname,
@@ -157,15 +269,17 @@ export function renderIntroduction(input: {
       registry: links.registry,
     }),
   };
+  const accountAction =
+    input.account === undefined
+      ? html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/sign-in"
+          >${buttonIcon('signIn')}${copy.signUp}</a
+        >`
+      : html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/dashboard"
+          >${buttonIcon('dashboard')}${copy.dashboard}</a
+        >`;
   const actions = html`<div class="flex flex-wrap gap-3">
-    <a class="btn no-underline" data-size="lg" href=${links.play}>${copy.play}</a>
-    ${
-      input.account === undefined
-        ? html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/sign-in">${copy.signUp}</a>`
-        : html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/dashboard"
-            >${copy.dashboard}</a
-          >`
-    }
+    <a class="btn no-underline" data-size="lg" href=${links.play}>${buttonIcon('play')}${copy.play}</a>
+    ${accountAction}
   </div>`;
   const footerLink = (href: string, label: string) =>
     html`<a class=${SERVICE_FOOTER_LINK_CLASS} href=${href}>${label}</a>`;
@@ -191,22 +305,25 @@ export function renderIntroduction(input: {
           <main class="[word-break:auto-phrase]" id="main">
             <div class=${`${COLUMN_CLASS} pt-14 pb-24 sm:pt-20`}>
               <h1 class="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">${copy.heading}</h1>
-              <p class="mt-5 max-w-2xl text-lg text-pretty">${copy.lead}</p>
+              <p class="mt-5 max-w-2xl text-lg text-pretty">${copy.lead[0]}<br />${copy.lead[1]}</p>
               <div class="mt-8">${actions}</div>
               <p class="text-muted-foreground mt-3 text-sm">${copy.cost}</p>
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="play-heading">
                 ${serviceHead({ id: 'play', name: 'Play', href: links.play, ...copy.services.play })}
                 <div class="lg:pt-1.5">
-                  <img
-                    class="block h-auto w-full"
-                    src=${IMAGES.play960.path}
-                    srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
-                    sizes="(min-width: 64rem) 44.5rem, 100vw"
-                    width="1920"
-                    height="1080"
-                    decoding="async"
-                    alt=${copy.services.play.screenshotAlt}
-                  />
+                  ${screenshot(
+                    'play',
+                    html`<img
+                      class="block h-auto w-full"
+                      src=${IMAGES.play960.path}
+                      srcset=${`${IMAGES.play960.path} 960w, ${IMAGES.play1920.path} 1920w`}
+                      sizes="(min-width: 64rem) 44.5rem, 100vw"
+                      width="1920"
+                      height="1080"
+                      decoding="async"
+                      alt=${copy.services.play.screenshotAlt}
+                    />`,
+                  )}
                   <dl class="grid gap-x-10 gap-y-8 sm:grid-cols-2 mt-10">
                     ${copy.services.play.items.map(
                       (item) =>
@@ -227,7 +344,7 @@ export function renderIntroduction(input: {
                   ...copy.services.scoreboard,
                 })}
                 <div class="lg:pt-1.5">
-                  ${pageScreenshot({ page: 'scoreboard', locale: input.locale, height: 820, copy: copy.services.scoreboard })}
+                  ${screenshot('scoreboard', pageScreenshot({ page: 'scoreboard', locale: input.locale, height: 820, copy: copy.services.scoreboard }))}
                   <dl class="mt-4 divide-y border-b">
                     ${copy.services.scoreboard.items.map(
                       (item) =>
@@ -237,38 +354,44 @@ export function renderIntroduction(input: {
                         </div>`,
                     )}
                   </dl>
+                  <p class="text-muted-foreground mt-4 text-sm">${copy.services.scoreboard.submissionNote}</p>
                 </div>
               </section>
 
               <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-8`} aria-labelledby="registry-heading">
                 ${serviceHead({ id: 'registry', name: 'Registry', href: links.registry, ...copy.services.registry })}
                 <div class="lg:pt-1.5">
-                  ${pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry })}
+                  ${screenshot('registry', pageScreenshot({ page: 'registry', locale: input.locale, height: 1322, copy: copy.services.registry }))}
                   <div class="mt-10 grid gap-x-10 gap-y-12 sm:grid-cols-2 sm:gap-y-6">
                     ${copy.services.registry.audiences.map(registryAudience)}
                   </div>
                 </div>
               </section>
 
-              ${copy.common.map(
-                (item, index) =>
-                  html`<section
-                    class=${`${SECTION_CLASS} ${index === 0 ? SECTION_SPACE_CLASS : 'mt-12 sm:mt-14'} gap-3`}
-                  >
-                    ${sectionHead(html`<h2 class="text-xl font-semibold tracking-tight">${item.title}</h2>`)}
-                    <div class="max-w-2xl leading-relaxed lg:pt-0.5">
-                      <p>${item.text}</p>
-                      ${index === 1 ? html`<p class="mt-3"><a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a></p>` : nothing}
-                    </div>
-                  </section>`,
-              )}
+              <section class=${`${SECTION_CLASS} ${SECTION_SPACE_CLASS} gap-3`} aria-labelledby="account-heading">
+                ${sectionHead(html`<h2 id="account-heading" class="text-xl font-semibold tracking-tight text-balance">${copy.account.title}</h2>`)}
+                <div class="max-w-2xl space-y-4 leading-relaxed lg:pt-0.5">
+                  <ul class="list-disc space-y-1 ps-5">
+                    ${copy.account.benefits.map((benefit) => html`<li>${benefit}</li>`)}
+                  </ul>
+                  <p>${copy.account.text}</p>
+                  ${accountAction}
+                </div>
+              </section>
+              <section class=${`${SECTION_CLASS} mt-12 gap-3 sm:mt-14`} aria-labelledby="source-heading">
+                ${sectionHead(html`<h2 id="source-heading" class="text-xl font-semibold tracking-tight text-balance">${copy.source.title}</h2>`)}
+                <div class="max-w-2xl leading-relaxed lg:pt-0.5">
+                  <p>${copy.source.text}</p>
+                  <p class="mt-3"><a class="underline underline-offset-4" href=${SOURCE_URL}>${copy.sourceLink}</a></p>
+                </div>
+              </section>
               ${questions(copy)}
 
               <section class=${SECTION_SPACE_CLASS} aria-labelledby="start-heading">
                 <h2 class="text-3xl font-semibold tracking-tight text-balance" id="start-heading">
                   ${copy.closing.heading}
                 </h2>
-                <p class="mt-3 mb-8 max-w-xl text-lg">${copy.closing.text}</p>
+                <p class="mt-3 mb-8 max-w-2xl text-lg text-balance">${copy.closing.text}</p>
                 ${actions}
               </section>
             </div>

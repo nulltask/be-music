@@ -24,14 +24,22 @@ export function mountStudioPages(pages: Hono<AppEnv>): void {
     const [drafts, packages, courses, tables] = await Promise.all([
       listMyDrafts(c, author.actor, { publisherId, includePublication: true }),
       listMyPackages(c, author.actor, publisherId),
-      listMyCourses(c, author.actor, publisherId),
-      listMyTables(c, author.actor, publisherId),
+      frame.showCoursesAndTables ? listMyCourses(c, author.actor, publisherId) : [],
+      frame.showCoursesAndTables ? listMyTables(c, author.actor, publisherId) : [],
     ]);
     return page(
       c,
       frame,
       browseText(frame.locale).nav.studio,
-      studioBody(frame.locale, { issuer: c.env.AUTH_ISSUER, context, drafts, packages, courses, tables }),
+      studioBody(frame.locale, {
+        issuer: c.env.AUTH_ISSUER,
+        showCoursesAndTables: frame.showCoursesAndTables,
+        context,
+        drafts,
+        packages,
+        courses,
+        tables,
+      }),
     );
   });
 }

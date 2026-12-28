@@ -34,6 +34,7 @@ export function signInHref(requestURL: string): string {
 }
 
 export interface PageFrame {
+  showCoursesAndTables?: boolean;
   issuer?: string | undefined;
   locale: Locale;
   requestURL: string;
@@ -299,7 +300,8 @@ const navUnderline = (underline: 'scope' | 'section', colour: string) =>
  * Keep the category when changing scope, including from a detail or edit page. Studio's own scope link leads to its
  * overview from anywhere inside Studio.
  */
-function registryNavigation(locale: Locale, pathname: string, authorSection: AuthorSection | 'home' | undefined) {
+function registryNavigation(frame: PageFrame, pathname: string, authorSection: AuthorSection | 'home' | undefined) {
+  const { locale } = frame;
   const nav = browseText(locale).nav;
   const mine = authorSection !== undefined;
   const current = authorSection ?? sectionOf(pathname);
@@ -320,7 +322,9 @@ function registryNavigation(locale: Locale, pathname: string, authorSection: Aut
   const publisher = publisherText(locale);
   const names = { ...nav, profile: publisher.settings, teams: publisher.teamsTitle };
   const kinds = { ...SECTION_KINDS, profile: 'artist', teams: 'team' } as const;
-  const sections = mine ? AUTHOR_SECTIONS : SECTIONS;
+  const sections = (mine ? AUTHOR_SECTIONS : SECTIONS).filter(
+    ([name]) => frame.showCoursesAndTables || (name !== 'courses' && name !== 'tables'),
+  );
   const selected = sections.find(([name]) => name === current)?.[0];
   const links = (mobile: boolean) =>
     sections.map(
@@ -387,7 +391,9 @@ function authorNavigation(frame: PageFrame, section: AuthorSection | 'home', pat
           width: 'w-48',
           trigger: html`${actionIcon('Plus')} <span>${createNew}</span> <span aria-hidden="true">▾</span>`,
           content: html`<nav class="grid" aria-label=${createNew} data-create-menu>
-            ${CREATE_ITEMS.map(
+            ${CREATE_ITEMS.filter(
+              ([name]) => frame.showCoursesAndTables || (name !== 'courses' && name !== 'tables'),
+            ).map(
               ([name, href, dialog]) =>
                 html`<a
                   class="hover:bg-muted rounded-md px-2 py-1.5"
@@ -490,7 +496,7 @@ export function renderPage(frame: PageFrame, title: string, content: TemplateRes
             renderHTML(
               html`<div class="border-t">
                   <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-x-1 px-4 sm:gap-x-6">
-                    ${registryNavigation(frame.locale, pathname, authorSection)}
+                    ${registryNavigation(frame, pathname, authorSection)}
                   </div>
                 </div>
                 ${
