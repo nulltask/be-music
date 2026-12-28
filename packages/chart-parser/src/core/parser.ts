@@ -463,15 +463,8 @@ function parseObjectDataLine(line: string): ParsedObjectDataLine | undefined {
     return undefined;
   }
 
-  cursor += 1;
-  while (cursor < line.length && isASCIIWhitespace(line.charCodeAt(cursor))) {
-    cursor += 1;
-  }
-  if (cursor >= line.length) {
-    return undefined;
-  }
-
-  const data = line.slice(cursor).trim();
+  // The slots start right after the colon: LR2 and beatoraja count whitespace there as part of the data.
+  const data = line.slice(cursor + 1);
   if (data.length === 0) {
     return undefined;
   }

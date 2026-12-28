@@ -161,19 +161,25 @@ describe('parser', () => {
     expect(endOther.metadata.extras.END).toBe('CREDITS');
   });
 
-  test('BMS: object data is truncated at the first whitespace', () => {
-    // De-facto rule: the channel stream is one contiguous token run. Trailing text after whitespace must neither
-    // fabricate events (e.g. "junk" → JU/NK) nor inflate the denominator of the tokens before it.
-    const parsed = parseChart('#BPM 120\n#00111:0102 0304\n#00211:0102  junk words\n');
+  test.each([
+    // An unusable pair is a rest, and the objects around it stay in place.
+    ['01--02', ['0/3=01', '2/3=02']],
+    // LR2 reads an unusable character as 0 and keeps the other one of its slot. beatoraja drops the whole slot.
+    ['0!02', ['1/2=02']],
+    ['!102', ['0/2=01', '1/2=02']],
+    // Whitespace takes slots too, and text after the data is read as objects.
+    ['0102  03', ['0/4=01', '1/4=02', '3/4=03']],
+    ['0102 0304', ['0/4=01', '1/4=02', '3/4=30']],
+    [' 0102', ['1/2=10']],
+    // A trailing odd character is dropped.
+    ['01020', ['0/2=01', '1/2=02']],
+  ])('BMS: every two characters of the object data %j are one slot', (data, expected) => {
+    const slots = (events: ReturnType<typeof parseChart>['events']) =>
+      events.map(({ position, value }) => `${position.join('/')}=${value}`);
+    expect(slots(parseChart(`#BPM 120\n#00111:${data}\n`).events)).toEqual(expected);
 
-    expect(parsed.events.filter((event) => event.measure === 1)).toEqual([
-      { measure: 1, channel: '11', position: [0, 2], value: '01' },
-      { measure: 1, channel: '11', position: [1, 2], value: '02' },
-    ]);
-    expect(parsed.events.filter((event) => event.measure === 2)).toEqual([
-      { measure: 2, channel: '11', position: [0, 2], value: '01' },
-      { measure: 2, channel: '11', position: [1, 2], value: '02' },
-    ]);
+    const branched = parseChart(`#BPM 120\n#RANDOM 1\n#IF 1\n#00111:${data}\n#ENDIF\n#ENDRANDOM\n`);
+    expect(slots(resolveBMSControlFlow(branched, { random: () => 0 }).events)).toEqual(expected);
   });
 
   test('BMS: accepts CR-only line endings', () => {
@@ -446,14 +452,12 @@ describe('parser', () => {
 
   test('BMS: counts complete slots in captured and preserved object streams', () => {
     const parsed = parseChart(
-      ['#BASE 62', '#00111:0a!000BZ discarded', '#RANDOM 1', '#IF 1', '#00211:000aZ', '#ENDIF', '#ENDRANDOM'].join(
-        '\n',
-      ),
+      ['#BASE 62', '#00111:0a!000BZ', '#RANDOM 1', '#IF 1', '#00211:000aZ', '#ENDIF', '#ENDRANDOM'].join('\n'),
     );
     const eventSlots = (events: typeof parsed.events) => events.map(({ position, value }) => [position, value]);
     expect(eventSlots(parsed.events)).toEqual([
-      [[0, 3], '0a'],
-      [[2, 3], '0B'],
+      [[0, 4], '0a'],
+      [[3, 4], 'BZ'],
     ]);
     expect(eventSlots(parsed.preservation.bms.objectLines[0]!.events)).toEqual(eventSlots(parsed.events));
     const captured = parsed.bms.controlFlow.find((entry) => entry.kind === 'object');
