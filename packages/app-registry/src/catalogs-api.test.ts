@@ -63,6 +63,7 @@ describe('public reading contract', () => {
       spec.paths['/v0/releases/{id}'].get.responses['200'].content['application/json'].schema.properties,
     ).toHaveProperty('originalArchive');
     expect(spec.info.version).toBe('0.0.0');
+    expect(spec.paths['/v0/pages/resolve'].get.responses).toHaveProperty('404');
     for (const format of ['release', 'catalog']) {
       const path = `/schemas/bms-${format}/0.0.0.json`;
       const response = await registry.request(path);

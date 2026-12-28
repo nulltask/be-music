@@ -111,6 +111,16 @@ export async function loadPreparedGeneration(c: AppContext, draftId: string, gen
   };
 }
 
+/** What the latest preparation at `generation` made, from its job alone; `null` without one. */
+export async function loadPrepareSummary(
+  c: RegistryData,
+  draftId: string,
+  generation: number,
+): Promise<PrepareSummary | null> {
+  const job = await latestPrepareJob(c, draftId, generation);
+  return job === undefined ? null : (JSON.parse(job.progressJSON) as PrepareSummary);
+}
+
 /** The draft's latest succeeded preparation at `generation`, if any. */
 export async function latestPrepareJob(c: RegistryData, draftId: string, generation: number) {
   const [job] = await c

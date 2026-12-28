@@ -275,7 +275,7 @@ sequenceDiagram
 - Registry の購読はアカウント側（Registry D1）に保存し、端末間同期する。複数経路で同じリリース/Chartを取得した場合、どの一覧でも `(issuer, releaseId, chartId)` をキーに重複排除し、譜面はそれをもたらすアーティスト・チーム・Packageそれぞれのフォルダに入る。同じChart SHA-256やchart fingerprintでも素材またはリリースが異なるものは自動統合しない。作品集の固定旧版とアーティストの最新版は区別して表示する。記録（ベスト・ランプ）は既存どおり chart fingerprint で引くため、経路が違っても同じ譜面の記録を共有する。
 - 購読直後・Player起動時・ページに戻ったとき・フォルダの手動再読み込み時に再検証し、プレイ中はリストや譜面を差し替えない。一定間隔での確認はしない。見ている最中のリストがひとりでに変わらないようにするためである。ETag/304を使い、カタログの変更はページングで取得する。WebSocketは不要。セッション切れで購読のAPIが拒否されたときは、セッションを更新してからもう一度呼ぶ。読めなかったカタログは前回の内容を残し、なくなったカタログ（404、410）は何も並べない。リリースの配信が止まった譜面はその旨を示し、開始しない。
 - カタログとメタデータだけを登録時に取得し、キー音・BGA等は選曲時に必要分を取得する。キャッシュは既存の Cache Storage 方式（`services/remote-cache.ts`、`bemuse-chunk-store.ts`）に倣い、容量制限とLRU、利用者による削除を用意する。購読解除はプレイ履歴・スコア・他の購読経由の曲を削除しない。公開停止された曲は新規取得を拒否し履歴からは削除しない。購入・限定公開アクセスの権利は購読で付与しない。
-- 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定origin/パスからIDを解決する。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
+- 外部URL（External）は公開ページURL、native catalog/manifest、Bemuse catalog/manifestを認識する。Registryの公開ページは自サービスの固定originで見分ける。曲のページはパスにIDがある。アーティスト・チーム・Package・コース・難易度表のページはパスにslugしかないので、プレイヤーがRegistryに問い合わせてIDを得る（`GET /v0/pages/resolve?path=`、§7）。外部ソースは既存の Bemuse サーバURL・難易度表URLと同じく Options の設定ドキュメント（アカウントで同期済み）に保存し、Registry に別のテーブル・APIを作らない。外部ソースはRegistryの楽曲として再公開しない。
 - 外部URLの取得は Player が行い、Registry は代理取得しない。Player は既存の方式（直接fetch、CORSで拒否されたときだけ `/__url-load-proxy`）を使う。直接取得では credentials omit、size/time limit、schema validation を行う。ローカル/プライベートネットワーク宛、非HTTPS、資格情報入りURL、秘密トークン入りURLを登録しない。未知の形式は明示する。
 - テストプレイに購読は要らない。楽曲・Package・コース・難易度表の公開ページの「プレイ」リンクは選曲画面でその譜面を開き、プレイヤーがそこから開始する。未対応profile、権利停止、取得失敗は明示し、誤って別譜面をプレイしない。
 
@@ -1029,6 +1029,7 @@ Exporterの派生譜面を生成する必要がある場合、そのMD5は配信
 | GET            | `/v0/charts/resolve?fingerprint=...`                                                                  | chart fingerprint から配信候補を検索（コース・Scoreboard からの参照）                                                                                                     |
 | GET            | `/v0/charts/resolve?sha256=...`                                                                       | 譜面原本ハッシュから配信候補を検索                                                                                                                                        |
 | GET            | `/v0/charts/resolve?md5=...`                                                                          | LR2等との互換検索                                                                                                                                                         |
+| GET            | `/v0/pages/resolve?path=...`                                                                          | アーティスト・チーム・Package・コース・難易度表の公開ページのパスから、その対象の種類・ID・名前を返す（貼り付けたページURL用）                                            |
 | POST           | `/v0/drafts`                                                                                          | 新規登録・既存distributionの更新下書き（publisherId必須、更新時は所有主体一致）。同じPublisherのpackageIdを任意で指定すると、公開時にリリースをそのPackageのdraftに加える |
 | GET            | `/v0/drafts`                                                                                          | 自分の下書きの一覧（新しい順）。`?archived=true` はアーカイブしたものだけを返す                                                                                           |
 | GET            | `/v0/drafts/:id`                                                                                      | 下書きと状態・最新ジョブ                                                                                                                                                  |
@@ -1407,6 +1408,17 @@ flowchart TD
 | AC-36 | Dashboard がサインイン中のアカウントの Registry の要約だけを表示し、Registry が応答しなくても Dashboard の表示が壊れない                                                                          |
 | AC-37 | `usercontent.be-music.app` が HTML・SVG を配信せず、全応答に `nosniff` と `sandbox` の CSP が付き、ADR 0048 が求める cookie がすべて `__Host-` 付きである                                         |
 | AC-38 | guest アカウントは公開できず、Publisher の初回公開は審査待ちになり、権利侵害の通報で対象が一時非公開になって作者に通知され、異議申立てから再公開できる                                            |
+
+上の表は目標を示す。2026-12-28 にコードとテストに照らしたところ、次の基準にはまだ満たしていない部分がある。
+
+| ID    | 足りないもの                                                                                                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------- |
+| AC-05 | LRX ファイルは保管するだけでスキャンせず、譜面の fingerprint がない                                                  |
+| AC-10 | packer のテストが確かめるのは、§6.3 の形式と、プレイヤーが読み戻せることである。公式 packer の出力とは比較していない |
+| AC-17 | ブラウザ互換表がない                                                                                                 |
+| AC-38 | 公開前の審査、作者への通知、異議申立てがない（§10.1）                                                                |
+
+次の基準は、指定したデータや環境で試した記録がない: AC-08（テストは自作のデータを使う）、AC-09 と AC-27（Bemuse 本体）、AC-18（preview での 512 MiB 級の入力と各種の制限）、AC-35（beatoraja）。Registry はラウドネスをまだ公開しないため、AC-33 の対象はない。preview に残る作業は[運用ガイド](./registry-operations.ja.md#7-未計測のもの)にある。基準を満たしたら、この 2 つの一覧を更新する。
 
 テスト層: parser/resolver・schema・packerのunit、API/D1/R2のintegration、ブラウザE2E、実Bemuseとの互換性テスト、Cloudflare preview負荷テスト。小さい自作fixtureをリポジトリに置き、第三者楽曲の無断再配布を避ける。Bemuse本体の検証対象commitまたはリリースと検証日を記録する。ブラウザのオーディオautoplay制限はユーザー操作を用いたE2Eで検証する。
 

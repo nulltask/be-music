@@ -198,6 +198,10 @@ const en = {
     externalSourceKinds: { catalog: 'Catalog', manifest: 'Release' },
     externalSourceAdded: (name: string) => `Added ${name}.`,
     externalSourceUnknown: 'This URL is not a catalog, a release manifest or a Bemuse server.',
+    registryPageFailures: {
+      'not-found': 'This Registry page is not published, or no longer available.',
+      unavailable: 'The Registry could not be reached. Try again later.',
+    },
     sourceFolderOnly: 'Show only in source folders',
     librarySourcesPending: 'Library source changes are waiting to sync with your account.',
     externalSourceUnreadable: (reason: string) => `Could not read the URL: ${reason}`,
@@ -842,6 +846,10 @@ const ja: typeof en = {
     externalSourceKinds: { catalog: 'カタログ', manifest: 'リリース' },
     externalSourceAdded: (name: string) => `${name} を追加しました。`,
     externalSourceUnknown: 'この URL はカタログでもリリースの manifest でも Bemuse サーバーでもありません。',
+    registryPageFailures: {
+      'not-found': 'この Registry のページは公開されていないか、もう利用できません。',
+      unavailable: 'Registry に接続できませんでした。あとでもう一度試してください。',
+    },
     sourceFolderOnly: '選曲元のフォルダだけに表示',
     librarySourcesPending: '選曲元の変更はまだアカウントに同期されていません。',
     externalSourceUnreadable: (reason: string) => `URL を読めませんでした: ${reason}`,

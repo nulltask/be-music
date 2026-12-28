@@ -4,7 +4,7 @@ import { LOCAL_ONLY_KEY } from '../../services/library-owner.ts';
 import { localOnly } from '../../local-only.ts';
 // The Options dialog's list of external sources, in the Library folder (docs/registry-spec.md §3.5): catalogs and
 // release manifests from other sites, each with a remove button, and a field that adds one. The field reads the URL
-// once to tell what it is. A Registry URL opens the follow dialog, and a Bemuse server joins the Bemuse servers.
+// once to tell what it is. A Registry page or catalog URL opens the add dialog, and a Bemuse server joins the Bemuse servers.
 import { html, render } from 'lit';
 import { bemuseServerLabel, bemuseServerList } from '../../bemuse-server.ts';
 import { playerText } from '../../player-copy.ts';
@@ -14,11 +14,12 @@ import {
   checkExternalURL,
   detectExternalSource,
   externalSourceList,
+  registryPagePathOf,
   registryRequestOf,
   type ExternalSource,
 } from '../../services/external-sources.ts';
 import type { LibraryService } from '../../services/library.ts';
-import type { LibraryAddRequest } from '../../services/registry-library.ts';
+import { fetchRegistryPage, type LibraryAddRequest } from '../../services/registry-library.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import { onSourceListChange, sourceFolderControl, sourceSyncStatus } from './source-sync-status.ts';
 import { localized } from '../localized.ts';
@@ -29,6 +30,15 @@ function addServer(url: string, library: Pick<LibraryService, 'loadBemuseServers
   recordSourceAddition(url, Date.now());
   save();
   void library.loadBemuseServers([url]);
+}
+
+/** What a Registry URL adds: read from its path, or asked of the Registry for a page whose path has only a slug. */
+function registryTargetOf(url: string) {
+  const registry = registryOrigin(location.hostname);
+  const request = registryRequestOf(url, registry);
+  if (request !== undefined) return { ok: true as const, value: request };
+  const path = registryPagePathOf(url, registry);
+  return path === undefined ? undefined : fetchRegistryPage(registry, path);
 }
 
 function sourceRow(
@@ -95,12 +105,20 @@ export function mountExternalSourceManager(
       update();
       return;
     }
-    const request = registryRequestOf(checked.url, registryOrigin(location.hostname));
-    if (request !== undefined) {
-      draft = '';
-      message = undefined;
+    const target = registryTargetOf(checked.url);
+    if (target !== undefined) {
+      busy = true;
       update();
-      openLibraryAdd(request);
+      const answer = await target;
+      busy = false;
+      if (answer.ok) {
+        draft = '';
+        message = undefined;
+      } else {
+        say(text().registryPageFailures[answer.failure === 'not-found' ? 'not-found' : 'unavailable'], true);
+      }
+      update();
+      if (answer.ok) openLibraryAdd(answer.value);
       return;
     }
     const isListed = (url: string) => externalSourceList.current().some((source) => source.url === url);

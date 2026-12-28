@@ -1,6 +1,8 @@
 import type { Locale } from '@be-music/service-web-theme';
 import type { DraftState } from '../db/schema.ts';
 import type { RightsUse } from '../drafts/rights-model.ts';
+import type { BemuseExclusion } from '../prepare/bemuse-export.ts';
+import type { BemuseSkip } from '../prepare/bemuse-run.ts';
 import type { ScanIssue } from '../scan/analyze.ts';
 
 /** The author pages' text (docs/registry-spec.md section 3.1). Codes stay machine-readable; these explain them. */
@@ -147,6 +149,27 @@ const TEXT = {
       summary: (charts: number, files: number) =>
         `${charts} playable ${charts === 1 ? 'chart' : 'charts'}, ${files} ${files === 1 ? 'file' : 'files'}.`,
       excluded: 'Left out because sounds are missing:',
+      bemuse: {
+        charts: (count: number) => `Bemuse Server gets ${count} ${count === 1 ? 'chart' : 'charts'}.`,
+        skipped: {
+          'no-charts': 'Bemuse Server gets none of the charts.',
+          'conversion-not-allowed':
+            'Bemuse Server gets none of the charts: their sounds have to be converted to Ogg, and “Convert and generate previews” is off.',
+          'no-converter': 'Bemuse Server gets none of the charts: this Registry cannot convert their sounds to Ogg.',
+          'sound-too-large': 'Bemuse Server gets none of the charts: one of their sound files is too large to pack.',
+        } satisfies Record<BemuseSkip, string>,
+        excluded: 'Left out of Bemuse Server:',
+        reasons: {
+          'not-bms': 'Not a .bms, .bme or .bml file',
+          'unsupported-keys': 'Not a 5-key or 7-key chart',
+          empty: 'No notes',
+          unreadable: 'The chart cannot be read',
+          'unresolved-assets': 'Sounds are missing',
+          'other-folder': 'In another folder than most of the charts',
+          'path-wav': 'Uses #PATH_WAV, which Bemuse does not read',
+          'sound-name-collision': 'Gives a sound the name another chart uses for a different file',
+        } satisfies Record<BemuseExclusion, string>,
+      },
       tryIt: 'Try in Be-Music Play',
       previewTitle: 'Preview of the prepared draft in Be-Music Play',
     },
@@ -425,6 +448,27 @@ const TEXT = {
       cancel: '配信準備をキャンセル',
       summary: (charts: number, files: number) => `プレイできる譜面 ${charts} 件、ファイル ${files} 件。`,
       excluded: '音声ファイルが足りないため除いた譜面:',
+      bemuse: {
+        charts: (count: number) => `Bemuse Server で配信する譜面は ${count} 件です。`,
+        skipped: {
+          'no-charts': 'Bemuse Server で配信できる譜面はありません。',
+          'conversion-not-allowed':
+            'Bemuse Server では配信しません。音声を Ogg に変換する必要がありますが、「変換とプレビューの生成」を許可していません。',
+          'no-converter': 'Bemuse Server では配信しません。この Registry では音声を Ogg に変換できません。',
+          'sound-too-large': 'Bemuse Server では配信しません。大きすぎて配信用にまとめられない音声ファイルがあります。',
+        } satisfies Record<BemuseSkip, string>,
+        excluded: 'Bemuse Server で配信しない譜面:',
+        reasons: {
+          'not-bms': '.bms・.bme・.bml ではない',
+          'unsupported-keys': '5 鍵・7 鍵の譜面ではない',
+          empty: 'ノーツがない',
+          unreadable: '譜面を読み込めない',
+          'unresolved-assets': '音声ファイルが足りない',
+          'other-folder': 'ほとんどの譜面とは別のフォルダにある',
+          'path-wav': 'Bemuse が対応していない #PATH_WAV を使っている',
+          'sound-name-collision': 'ほかの譜面と同じ名前で別の音声ファイルを使っている',
+        } satisfies Record<BemuseExclusion, string>,
+      },
       tryIt: 'Be-Music Play で試す',
       previewTitle: '配信準備した下書きの Be-Music Play でのプレビュー',
     },
