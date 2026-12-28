@@ -1,5 +1,5 @@
 import type { BeMusicEvent } from '@be-music/chart-source';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import type { LR2SkinInputFile } from './file-lookup.ts';
 import {
   loadLR2ThemeSkinsFromFiles,
@@ -69,6 +69,15 @@ describe('LR2 play-skin helpers', () => {
 
   test('pickLR2PlaySkin returns undefined when no play skin is available', () => {
     expect(pickLR2PlaySkin({}, chartWithChannels(['11']))).toBeUndefined();
+  });
+
+  test('reserves type 19 for pedal charts and falls back to nine keys before DP', () => {
+    const entry = chartWithChannels(['11', '26']);
+    const pedal = { ...entry, chart: { ...entry.chart, sourceFormat: 'bms' } };
+    const skins = { '9': skin('9'), '14': skin('14') };
+    expect(pickLR2PlaySkinVariant({ ...skins, fp: skin('fp') }, pedal)).toBe('fp');
+    expect(pickLR2PlaySkinVariant(skins, pedal)).toBe('9');
+    expect(pickLR2PlaySkinVariant({ fp: skin('fp') }, chartWithChannels(['11']))).toBeUndefined();
   });
 
   test('pickLR2PlaySkinVariant names the variant pickLR2PlaySkin plays on', () => {
@@ -219,6 +228,21 @@ describe('loadLR2ThemeSkinsFromFiles progress events', () => {
     // Every event after the prelude carries a sub-task label (`play/7K`, `select`, `bgm/decide`, …) — handy for the UI.
     const labeled = themeEvents.slice(1);
     expect(labeled.every((event) => typeof event.label === 'string' && event.label.length > 0)).toBe(true);
+  });
+
+  test('reports the files it cannot read, and loads the theme without them', async () => {
+    const lost = new Error('gone');
+    const onReadError = vi.fn();
+    const rows = new TextEncoder().encode('#INFORMATION,0,SP,a,t.bmp');
+    const theme = await loadLR2ThemeSkinsFromFiles(
+      [
+        { name: 'play_7.lr2skin', webkitRelativePath: 'T/play_7.lr2skin', arrayBuffer: async () => rows.buffer },
+        { name: 'font.png', webkitRelativePath: 'T/font.png', arrayBuffer: () => Promise.reject(lost) },
+      ],
+      { onReadError },
+    );
+    expect(onReadError.mock.calls).toEqual([['T/font.png', lost]]);
+    expect(theme.playSkins['7']?.name).toBe('SP');
   });
 
   test('loads the course-result skin and re-parses skins with extra parse ops', async () => {

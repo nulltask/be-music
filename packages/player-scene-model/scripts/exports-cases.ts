@@ -64,6 +64,26 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.libraryEntryKey(BENCH_CHART_ENTRY);
     },
   });
+  define('player-scene-model.canStartChart', {
+    run: () => {
+      sceneModelAPI.canStartChart(BENCH_CHARTS[3]!);
+    },
+  });
+  define('player-scene-model.isPlayableListing', {
+    run: () => {
+      sceneModelAPI.isPlayableListing(BENCH_CHARTS[3]!);
+    },
+  });
+  define('player-scene-model.countFolderLamps', {
+    run: () => {
+      sceneModelAPI.countFolderLamps({ charts: BENCH_CHARTS }, () => 'HARD');
+    },
+  });
+  define('player-scene-model.canStartCourse', {
+    run: () => {
+      sceneModelAPI.canStartCourse(BENCH_COURSE);
+    },
+  });
   define('player-scene-model.groupChartsByFolder', {
     run: () => {
       sceneModelAPI.groupChartsByFolder(BENCH_CHARTS);
@@ -79,10 +99,78 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.libraryRootFolders(BENCH_LIBRARY);
     },
   });
-  define('player-scene-model.resolveLibraryChartPlayVariant', {
+  define('player-scene-model.buildLibraryCategories', {
     run: () => {
-      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!);
-      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, BENCH_CHART);
+      sceneModelAPI.buildLibraryCategories({
+        charts: BENCH_CHARTS,
+        favorites: { music: [BENCH_CHARTS[0]!.id], charts: [BENCH_CHARTS[1]!.id] },
+        recentChartIds: [BENCH_CHARTS[2]!.id],
+        recordOf: () => ({ lamp: 'HARD' }),
+      });
+    },
+  });
+  define('player-scene-model.nearGoalFolder', {
+    run: () => {
+      sceneModelAPI.nearGoalFolder(BENCH_CHARTS, () => ({ lamp: 'HARD', exScore: 100, missCount: 2 }), {
+        almostThere: 'Almost there',
+        nearRank: (rank, points) => `${points} to ${rank}`,
+        nearFullCombo: (bp) => `${bp} BP`,
+        nothingListed: 'Nothing',
+      });
+    },
+  });
+  define('player-scene-model.nearGoalOf', {
+    run: () => {
+      sceneModelAPI.nearGoalOf({ lamp: 'HARD', exScore: 1770, missCount: 2 }, 1000);
+    },
+  });
+  define('player-scene-model.buildLibrarySearchSections', {
+    run: () => {
+      sceneModelAPI.buildLibrarySearchSections({
+        charts: BENCH_CHARTS,
+        trialChartIds: new Set([BENCH_CHARTS[0]!.id]),
+        recentChartIds: [BENCH_CHARTS[0]!.id, BENCH_CHARTS[2]!.id],
+        registrySearch: { query: 'bench', state: 'done', charts: [BENCH_CHARTS[1]!] },
+      });
+    },
+  });
+  define('player-scene-model.levelFolders', {
+    run: () => {
+      sceneModelAPI.levelFolders(BENCH_CHARTS);
+    },
+  });
+  define('player-scene-model.recordFolders', {
+    run: () => {
+      sceneModelAPI.recordFolders(BENCH_CHARTS, () => 'EASY');
+    },
+  });
+  define('player-scene-model.chartMusicKey', {
+    run: () => {
+      sceneModelAPI.chartMusicKey(BENCH_CHARTS[0]!);
+    },
+  });
+  define('player-scene-model.locateLibraryFolder', {
+    run: () => {
+      sceneModelAPI.locateLibraryFolder(BENCH_LIBRARY, [sceneModelAPI.chartFolderLabel(BENCH_CHARTS.at(-1)!)]);
+    },
+  });
+  define('player-scene-model.locateLibraryEntry', {
+    run: () => {
+      sceneModelAPI.locateLibraryEntry(BENCH_LIBRARY, `chart:${BENCH_CHARTS.at(-1)!.id}`);
+    },
+  });
+  define('player-scene-model.resolveLibraryChartPlayVariant', {
+    revision: 2,
+    run: (fixtures) => {
+      // A new chart object each time, which no cache knows; the second call finds it in the cache.
+      const chart = { ...fixtures.largeControlFlowJSON };
+      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, chart);
+      sceneModelAPI.resolveLibraryChartPlayVariant(BENCH_CHARTS[0]!, chart);
+    },
+  });
+  define('player-scene-model.resolveListedChart', {
+    run: () => {
+      sceneModelAPI.resolveListedChart(BENCH_CHART);
     },
   });
   define('player-scene-model.seedLibraryChartPlayVariant', {
@@ -182,6 +270,24 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.sortLibraryEntries(BENCH_ENTRIES, 'LEVEL');
     },
   });
+  const benchKeys = new Map(
+    BENCH_ENTRIES.flatMap((entry, index) => (entry.kind === 'chart' ? [[entry.chart.id, -index] as const] : [])),
+  );
+  define('player-scene-model.sortEntriesByKeys', {
+    run: () => {
+      sceneModelAPI.sortEntriesByKeys(BENCH_ENTRIES, benchKeys);
+    },
+  });
+  define('player-scene-model.isScoreboardSort', {
+    run: () => {
+      sceneModelAPI.isScoreboardSort('CLEAR_RATE');
+    },
+  });
+  define('player-scene-model.libraryFolderKey', {
+    run: () => {
+      sceneModelAPI.libraryFolderKey(BENCH_IN_FOLDER.path);
+    },
+  });
   define('player-scene-model.createBrowseState', {
     run: () => {
       sceneModelAPI.createBrowseState({ list: { sort: 'TITLE' } });
@@ -195,6 +301,14 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.browseFolder', {
     run: () => {
       sceneModelAPI.browseFolder(BENCH_IN_FOLDER);
+    },
+  });
+  define('player-scene-model.browseHiddenOfflineCount', {
+    run: () => {
+      sceneModelAPI.browseHiddenOfflineCount(BENCH_LIBRARY, {
+        ...BENCH_IN_FOLDER,
+        folderFilter: { text: '', source: '', playableOnly: true },
+      });
     },
   });
   define('player-scene-model.browseEntries', {
@@ -220,6 +334,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.focusedCourse', {
     run: () => {
       sceneModelAPI.focusedCourse(BENCH_LIBRARY, BENCH_IN_FOLDER);
+    },
+  });
+  define('player-scene-model.browseWantsMore', {
+    run: () => {
+      sceneModelAPI.browseWantsMore(BENCH_LIBRARY, BENCH_IN_FOLDER);
     },
   });
   define('player-scene-model.isFavorite', {
@@ -298,6 +417,13 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveScoreTarget('RANK_NEXT', { totalNotes: 1234, bestEXScore: 2000 });
     },
   });
+  define('player-scene-model.scoreTargetLabel', {
+    run: () => {
+      sceneModelAPI.scoreTargetLabel('RATE_AAA');
+      sceneModelAPI.scoreTargetLabel('SCORE_RATE', 87.5);
+      sceneModelAPI.scoreTargetLabel('IR_NEXT_3');
+    },
+  });
   define('player-scene-model.clampScoreTargetRate', {
     run: () => {
       sceneModelAPI.clampScoreTargetRate(85.54);
@@ -306,6 +432,23 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.parseRankingScoreTarget', {
     run: () => {
       sceneModelAPI.parseRankingScoreTarget('IR_RANKRATE_25');
+    },
+  });
+  define('player-scene-model.resolveRivalTargetEXScore', {
+    run: () => {
+      sceneModelAPI.resolveRivalTargetEXScore({ kind: 'NEXT', value: 2 }, [2400, 2210, 1980, 1500], 2000);
+    },
+  });
+  define('player-scene-model.resolveRivalIndexTargetEXScore', {
+    run: () => {
+      sceneModelAPI.resolveRivalIndexTargetEXScore(
+        { value: 2 },
+        ['alice', 'bob', 'carol'],
+        new Map([
+          ['alice', 2400],
+          ['bob', 2210],
+        ]),
+      );
     },
   });
   define('player-scene-model.resolveRankingTargetIndex', {
@@ -346,7 +489,7 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.resolvePracticeSelection', {
     run: () => {
       sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, 'lr2');
-      sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, '____', {
+      sceneModelAPI.resolvePracticeSelection(sceneModelAPI.DEFAULT_PLAY_OPTIONS, 'dx', {
         startMs: 2000,
         endMs: 6000,
       });
@@ -512,6 +655,18 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.reduceHiSpeed(BENCH_HI_SPEED, { type: 'chart-hi-speed', value: 100 });
     },
   });
+  define('player-scene-model.LaneCoverTransition', {
+    run: () => {
+      const transition = new sceneModelAPI.LaneCoverTransition();
+      const covers = sceneModelAPI.laneCoversFromPlayOptions(BENCH_COVER_OPTIONS, ['1P', '2P']);
+      transition.update(covers, 1_000);
+      transition.update(
+        covers.map((cover) => ({ ...cover, sudden: cover.sudden + 0.05 })),
+        1_100,
+      );
+      transition.update(covers, 1_150);
+    },
+  });
   define('player-scene-model.laneCoversFromPlayOptions', {
     run: () => {
       sceneModelAPI.laneCoversFromPlayOptions(BENCH_COVER_OPTIONS, ['1P', '2P']);
@@ -548,17 +703,38 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.reducePlayState', {
+    revision: 2,
     run: () => {
-      let state = sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME);
-      state = sceneModelAPI.reducePlayState(state, BENCH_JUDGE);
+      // A play of 2,000 judgments, from its start.
+      const state = playBenchJudgments();
       sceneModelAPI.reducePlayState(state, { type: 'hi-speed-step', delta: 0.1 });
-      // A seek rebuilding 200 judgments.
+      // A seek rebuilding them.
       sceneModelAPI.reducePlayState(BENCH_PLAYED, BENCH_SEEK);
+    },
+  });
+  define('player-scene-model.countJudgmentTotals', {
+    run: () => {
+      sceneModelAPI.countJudgmentTotals({ ...BENCH_SCORE, emptyPoor: 4, minePoor: 1 });
     },
   });
   define('player-scene-model.recentJudgeTimings', {
     run: () => {
       sceneModelAPI.recentJudgeTimings(BENCH_PLAYED, 16);
+    },
+  });
+  define('player-scene-model.playHistoryArray', {
+    revision: 2,
+    run: () => {
+      // A new list each time, as after every judgment of a play; the second call finds its array in the cache.
+      const history: typeof BENCH_PLAYED.gaugeHistory = Object.create(BENCH_PLAYED.gaugeHistory);
+      sceneModelAPI.playHistoryArray(history);
+      sceneModelAPI.playHistoryArray(history);
+    },
+  });
+  define('player-scene-model.skinPlayState', {
+    run: () => {
+      // A new state each time, as at every judgment of a play.
+      sceneModelAPI.skinPlayState({ ...BENCH_PLAYED });
     },
   });
   define('player-scene-model.resolveWhiteNumber', {
@@ -574,6 +750,16 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.resolveGreenNumber', {
     run: () => {
       sceneModelAPI.resolveGreenNumber(640);
+    },
+  });
+  define('player-scene-model.resolveACCoverLength', {
+    run: () => {
+      sceneModelAPI.resolveACCoverLength(482 / 723);
+    },
+  });
+  define('player-scene-model.resolveACGreenNumber', {
+    run: () => {
+      sceneModelAPI.resolveACGreenNumber(873.4);
     },
   });
   define('player-scene-model.captureReplayView', {
@@ -618,21 +804,30 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
     },
   });
   define('player-scene-model.playResultFromPlayState', {
+    revision: 2,
     run: () => {
       sceneModelAPI.playResultFromPlayState(BENCH_PLAYED, {
         chart: BENCH_CHARTS[0]!,
-        score: BENCH_SCORE,
+        score: { ...BENCH_SCORE, shownPoor: BENCH_SCORE.poor },
         seconds: 100,
+        tempo: { tempo: 0.8 },
         judgeRuleset: 'lr2',
       });
     },
   });
   define('player-scene-model.joinCourseStageHistories', {
+    revision: 2,
     run: () => {
       sceneModelAPI.joinCourseStageHistories([BENCH_STAGE_HISTORY, BENCH_STAGE_HISTORY], [120, 90, 100]);
     },
   });
+  define('player-scene-model.resolveCourseRunScore', {
+    run: () => {
+      sceneModelAPI.resolveCourseRunScore(BENCH_COURSE_RESULT, 'lr2');
+    },
+  });
   define('player-scene-model.playResultFromCourseRun', {
+    revision: 2,
     run: () => {
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);
     },
@@ -661,6 +856,39 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   });
 
   // System sounds
+  define('player-scene-model.resolveChartSystemSoundPaths', {
+    run: () => {
+      sceneModelAPI.resolveChartSystemSoundPaths({
+        decideFile: 'decide.wav',
+        resultClearFile: 'clear.ogg',
+        songSoundMode: 'MIX',
+      });
+    },
+  });
+  define('player-scene-model.hasChartSystemSounds', {
+    run: () => {
+      sceneModelAPI.hasChartSystemSounds({ result: 'result.wav', mix: false });
+    },
+  });
+  define('player-scene-model.resolveChartResultSound', {
+    run: () => {
+      sceneModelAPI.resolveChartResultSound(
+        { clear: 'c.wav', result: 'r.wav', first: '1.wav', mix: false },
+        true,
+        false,
+      );
+    },
+  });
+  define('player-scene-model.replacesThemeSystemSound', {
+    run: () => {
+      sceneModelAPI.replacesThemeSystemSound({ decide: 'decide.wav', mix: false }, 'decide');
+    },
+  });
+  define('player-scene-model.layerChartSystemSound', {
+    run: () => {
+      sceneModelAPI.layerChartSystemSound('theme.wav', 'chart.wav', true);
+    },
+  });
   define('player-scene-model.systemSoundSetFromBeatoraja', {
     run: () => {
       sceneModelAPI.systemSoundSetFromBeatoraja({
@@ -728,61 +956,67 @@ const BENCH_FRAME: sceneModelAPI.PlayEvent = {
     summary: { exScore: 40, gauge: { current: 46, max: 100, cleared: false, type: 'GROOVE' } },
   },
 };
-const BENCH_JUDGE: sceneModelAPI.PlayEvent = {
+const BENCH_JUDGMENTS = Array.from({ length: 2000 }, (_, index) => ({
+  judge: index % 3 === 0 ? 'GREAT' : 'PERFECT',
+  combo: index + 1,
+  channel: '11',
+  deltaMs: (index % 21) - 10,
+  seconds: index / 20,
+}));
+const BENCH_JUDGE_EVENTS = BENCH_JUDGMENTS.map(({ seconds, ...judge }): sceneModelAPI.PlayEvent => ({
   type: 'judge',
-  judge: { judge: 'GREAT', combo: 21, channel: '11', deltaMs: -12 },
-  seconds: 30,
-  atMs: 30_000,
-};
-const BENCH_PLAYED = Array.from({ length: 200 }, (_, index): sceneModelAPI.PlayEvent => ({
-  type: 'judge',
-  judge: { judge: index % 3 === 0 ? 'GREAT' : 'PERFECT', combo: index + 1, deltaMs: (index % 21) - 10 },
-  seconds: index / 2,
-  atMs: index * 500,
-})).reduce(sceneModelAPI.reducePlayState, sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME));
+  judge,
+  seconds,
+  atMs: seconds * 1000,
+}));
+/** The state of a play after {@link BENCH_JUDGE_EVENTS}. */
+function playBenchJudgments(): sceneModelAPI.PlayState {
+  return BENCH_JUDGE_EVENTS.reduce(
+    sceneModelAPI.reducePlayState,
+    sceneModelAPI.reducePlayState(BENCH_PLAY_STATE, BENCH_FRAME),
+  );
+}
+const BENCH_PLAYED = playBenchJudgments();
 const BENCH_SEEK: sceneModelAPI.PlayEvent = {
   type: 'seek',
   seconds: 100,
   atMs: 100_000,
   snapshot: {
-    summary: { exScore: 334, gauge: { current: 80, max: 100, initial: 20, cleared: true, type: 'GROOVE' } },
-    combo: 200,
-    maxCombo: 200,
-    judgments: Array.from({ length: 200 }, (_, index) => ({
-      judge: index % 3 === 0 ? 'GREAT' : 'PERFECT',
-      combo: index + 1,
-      deltaMs: (index % 21) - 10,
-      seconds: index / 2,
-      gauge: Math.min(100, 20 + index),
+    summary: { exScore: 3333, gauge: { current: 80, max: 100, initial: 20, cleared: true, type: 'GROOVE' } },
+    combo: 2000,
+    maxCombo: 2000,
+    judgments: BENCH_JUDGMENTS.map((judgment, index) => ({
+      ...judgment,
+      gauge: Math.min(100, 20 + index / 20),
       exScore: index * 2,
     })),
   },
 };
 const BENCH_SCORE = {
-  total: 200,
-  perfect: 133,
-  great: 67,
+  total: 2000,
+  perfect: 1333,
+  great: 667,
   good: 0,
   bad: 0,
   poor: 0,
   emptyPoor: 0,
-  exScore: 333,
-  score: 333,
+  exScore: 3333,
+  score: 3333,
 };
 const BENCH_STAGE_HISTORY: sceneModelAPI.CourseStageHistory = {
-  gaugeHistory: BENCH_PLAYED.gaugeHistory,
-  scoreHistory: BENCH_PLAYED.scoreHistory,
+  gaugeHistory: sceneModelAPI.playHistoryArray(BENCH_PLAYED.gaugeHistory),
+  scoreHistory: sceneModelAPI.playHistoryArray(BENCH_PLAYED.scoreHistory),
   playSeconds: 100,
 };
 const BENCH_COURSE_RESULT: Parameters<typeof sceneModelAPI.playResultFromCourseRun>[1] = {
   ruleset: 'lr2',
-  judge: { pgreat: 133, great: 67, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
-  fast: 30,
-  slow: 37,
-  exScore: 333,
-  noteCount: 200,
+  judge: { pgreat: 1333, great: 667, good: 0, bad: 0, poor: 0, emptyPoor: 0 },
+  fast: 300,
+  slow: 367,
+  exScore: 3333,
+  noteCount: 2000,
   missCount: 0,
-  maxCombo: 200,
+  maxCombo: 2000,
   djLevel: 'AA',
   gauge: { type: 'GRADE', final: 80, cleared: true },
   stagesPlayed: 1,

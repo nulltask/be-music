@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import { formatJudgeComboDisplay, PlayerTUI } from './tui.ts';
 import type { TUINoteHeight } from '@be-music/player-engine/display';
 import type { ChartOptionState } from '@be-music/chart-model';
@@ -11,8 +11,18 @@ function stripANSI(value: string): string {
 const PLAY_PROGRESS_HEAD_MARKER = '\u001b[38;2;255;186;54m┃\u001b[0m';
 const PLAY_PROGRESS_GROOVE_MARKER = '\u001b[38;2;18;18;18m┃\u001b[0m';
 
+interface TestNote {
+  channel: string;
+  beat: number;
+  seconds: number;
+  endBeat?: number;
+  judged?: boolean;
+  visibleUntilBeat?: number;
+  freeZone?: true;
+}
+
 function renderOutputRaw(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   options: {
     chartText?: string;
     chartOptions?: ChartOptionState;
@@ -77,8 +87,8 @@ function renderOutputRaw(
         score: 0,
       },
       notes: notes.map((note) => ({
-        ...note,
         judged: false,
+        ...note,
       })),
       landmineNotes: options.landmineNotes?.map((note) => ({
         ...note,
@@ -100,7 +110,7 @@ function renderOutputRaw(
 }
 
 function renderOutput(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   options: {
     chartText?: string;
     chartOptions?: ChartOptionState;
@@ -123,7 +133,7 @@ function renderOutput(
 }
 
 function renderRowsContaining(
-  notes: Array<{ channel: string; beat: number; seconds: number; endBeat?: number }>,
+  notes: TestNote[],
   fragment: string,
   currentBeat = 0,
   options: {
@@ -247,18 +257,26 @@ describe('player-terminal', () => {
     expect(longNoteTailRows[0]).toBe(regularHeadRows[0]);
   });
 
-  test('speed timeline increases note spacing by interpolated keyframes', () => {
-    const baselineRows = renderRowsContaining([{ channel: '11', beat: 0.5, seconds: 0.25 }], '███');
-    const acceleratedRows = renderRowsContaining([{ channel: '11', beat: 0.5, seconds: 0.25 }], '███', 0, {
-      speedTimeline: [
-        { beat: 0, speed: 1 },
-        { beat: 0.5, speed: 4 },
-      ],
-    });
-
-    expect(baselineRows.length).toBeGreaterThanOrEqual(1);
-    expect(acceleratedRows.length).toBeGreaterThanOrEqual(1);
-    expect(acceleratedRows[0]).toBeLessThan(baselineRows[0]);
+  test('the #SPEED at the playhead scales the whole lane', () => {
+    const rowsAt = (currentBeat: number, speedTimeline?: Array<{ beat: number; speed: number }>) =>
+      renderRowsContaining(
+        [{ channel: '11', beat: currentBeat + 0.5, seconds: (currentBeat + 0.5) / 2 }],
+        '███',
+        currentBeat,
+        speedTimeline ? { speedTimeline } : {},
+      );
+    const ramp = [
+      { beat: 0, speed: 1 },
+      { beat: 0.5, speed: 4 },
+    ];
+    // The last row holds the measure line, which draws the same blocks; the note stands two rows above it at 1.
+    expect(rowsAt(0)).toEqual([14, 16]);
+    // At the ramp's start nothing has changed yet, whatever comes before the note reaches the line.
+    expect(rowsAt(0, ramp)).toEqual([14, 16]);
+    // Halfway up the ramp the lane is 2.5 times as long.
+    expect(rowsAt(0.25, ramp)).toEqual([11, 16]);
+    // The first keyframe counts from the start of the chart.
+    expect(rowsAt(0, [{ beat: 4, speed: 2 }])).toEqual([12, 16]);
   });
 
   test('renders notes that re-enter the visible window under bidirectional scroll', () => {
@@ -374,6 +392,48 @@ describe('player-terminal', () => {
     expect(bodyRows).toHaveLength(0);
   });
 
+  /** The grid's judge row with its colours: the judge line is made of the same blocks as a note. */
+  const judgeRow = (notes: TestNote[], currentBeat: number, options: Parameters<typeof renderOutputRaw>[1] = {}) =>
+    renderOutputRaw(notes, { totalSeconds: 100, ...options, currentBeat })
+      .filter((line) => isLeftProgressRailLineRaw(line))
+      .at(-1);
+
+  test('holds a note past its beat on the judge line until it is judged', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5 };
+    const reached = judgeRow([note], 1);
+    expect(reached).not.toBe(judgeRow([], 1));
+
+    expect(judgeRow([note], 1.5)).toBe(reached);
+    // However far past: a late window lasts many beats at a fast tempo.
+    expect(judgeRow([note], 41.5)).toBe(reached);
+    // The miss takes it off, and one judged early goes at its beat.
+    expect(judgeRow([{ ...note, judged: true }], 1.5)).toBe(judgeRow([], 1.5));
+  });
+
+  test('holds the head of a long note not yet judged on the judge line, past its end too', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5, endBeat: 2 };
+    const reached = judgeRow([note], 1);
+    expect(judgeRow([note], 1.25)).toBe(reached);
+    expect(judgeRow([note], 2.5)).toBe(reached);
+    expect(judgeRow([{ ...note, judged: true, visibleUntilBeat: 2 }], 2.5)).toBe(judgeRow([], 2.5));
+  });
+
+  test('takes a note off at its beat, judged or not, in a chart with #SCROLL or #SPEED', () => {
+    const note = { channel: '11', beat: 1, seconds: 0.5 };
+    const changing = [{ beat: 2, speed: 2 }];
+    for (const timeline of [{ scrollTimeline: changing }, { speedTimeline: changing }]) {
+      expect(judgeRow([note], 1, timeline)).not.toBe(judgeRow([], 1, timeline));
+      expect(judgeRow([note], 1.5, timeline)).toBe(judgeRow([], 1.5, timeline));
+    }
+  });
+
+  test('takes a FREE ZONE off at its end: nothing judges it', () => {
+    const lanes = [{ channel: '16', key: 'a', isScratch: true }];
+    const zone = { channel: '17', beat: 1, seconds: 0.5, endBeat: 2, freeZone: true as const };
+    expect(judgeRow([zone], 1.5, { lanes })).not.toBe(judgeRow([], 1.5, { lanes }));
+    expect(judgeRow([zone], 2.5, { lanes })).toBe(judgeRow([], 2.5, { lanes }));
+  });
+
   test('renders play progress indicator on the left side of a single playfield', () => {
     const lines = renderOutput([]);
     const playfieldLines = lines.filter((line) => isLeftProgressRailLine(line));
@@ -475,6 +535,53 @@ describe('player-terminal', () => {
       expect(secondRender).toContain('a=d,d=I,i=1337');
     } finally {
       process.stdout.write = originalWrite;
+    }
+  });
+
+  test.each([
+    [undefined, 200000, 'EX 2/2  SCORE 200000/200000'],
+    ['plugout', 100000, 'EX 2/2  SCORE 100000/100000'],
+    ['beatoraja', 2, 'EX 2/2'],
+    ['dx', 2, 'EX 2/2'],
+  ] as const)('shows the score of the ruleset the play is judged under (%s)', (judgeRuleset, score, text) => {
+    const chunks: string[] = [];
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+    vi.useFakeTimers();
+    try {
+      const tui = new PlayerTUI({
+        mode: 'AUTO',
+        laneDisplayMode: '5 KEY SP',
+        title: 'test',
+        lanes: [{ channel: '11', key: 'z' }],
+        speed: 1,
+        highSpeed: 1,
+        judgeWindowMs: 100,
+        judgeRuleset,
+        stdoutIsTTY: true,
+        stdinIsTTY: true,
+      });
+      tui.setTerminalSize(80, 24);
+      tui.start();
+      const frame = {
+        currentBeat: 0,
+        currentSeconds: 0,
+        totalSeconds: 10,
+        summary: { ...createSummary(score), perfect: 1, exScore: 2 },
+        notes: [],
+      };
+      // The score counts up to its value.
+      tui.render(frame);
+      vi.advanceTimersByTime(60_000);
+      tui.render(frame);
+      tui.stop();
+      const readouts = stripANSI(chunks.join('')).match(/(?<=NOTES 1\/1 {2})EX \S+(?: {2}SCORE \S+)?/g);
+      expect(readouts?.at(-1)).toBe(text);
+    } finally {
+      vi.useRealTimers();
+      write.mockRestore();
     }
   });
 

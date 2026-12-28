@@ -1,3 +1,6 @@
+import { checkExternalURL } from './services/external-url.ts';
+import { readSourceSetting } from './services/library-owner.ts';
+import { StoredList } from './services/stored-list.ts';
 // Reading a Bemuse music server: its index (`index.json`, or a single-song `bemuse-song.json`), each song's asset index
 // (`assets/metadata.json`) and the `*.bemuse` chunks the asset index points into. The formats and the rules below follow
 // Bemuse's own loader (docs/bemuse-spec.md). Everything here is pure; the fetching lives in `services/bemuse-servers.ts`.
@@ -7,11 +10,43 @@ import { PLAYER_STORAGE_PREFIX } from './player-storage.ts';
 /** `localStorage` key of the registered Bemuse music server URLs, loaded again each time the player opens. */
 export const BEMUSE_SERVER_URLS_STORAGE_KEY = `${PLAYER_STORAGE_PREFIX}bemuse-server-urls`;
 
+/**
+ * What the index says about a chart beyond its file and MD5 (`charts[]`), kept as the index gives it. Be-Music reads
+ * these from the chart itself, so they only describe the index; they are not part of a song's version.
+ */
+export interface BemuseChartIndexInfo {
+  noteCount?: number;
+  bpm?: { init?: number; min?: number; median?: number; max?: number };
+  /** `duration`, in seconds. */
+  durationSeconds?: number;
+  /** `keys`, such as `7K` or `14K`. */
+  keys?: string;
+  scratch?: boolean;
+  /** `bga`, kept as the JSON value the index gives: Bemuse's indexer and documentation do not settle its shape. */
+  bga?: unknown;
+}
+
 /** A chart of a song, with the MD5 the index lists for its file (when it lists one). */
 export interface BemuseServerChart {
   /** The chart file (`charts[].file`), relative to the song folder. */
   file: string;
   md5: string | undefined;
+  /** Present when the index gives any of it. */
+  indexInfo?: BemuseChartIndexInfo;
+}
+
+/**
+ * What the index says about a song that Be-Music keeps but does not use (docs/bemuse-spec.md): Bemuse uses
+ * `preview_start` only to make the preview file, and Be-Music shows no readme or chart names from the index yet. Not
+ * part of a song's version.
+ */
+export interface BemuseSongIndexMetadata {
+  /** `preview_start`, in seconds. */
+  previewStartSeconds?: number;
+  /** `readme`, resolved against the song folder. */
+  readmeURL?: string;
+  /** `chart_names`: a name for each chart file. */
+  chartNames?: Record<string, string>;
 }
 
 /** The video Bemuse plays behind a song: the URLs it tries in order, and when in the song it starts. */
@@ -44,6 +79,18 @@ export interface BemuseServerTrack {
   backImageURL: string | undefined;
   /** `replaygain` in dB, when it is in Bemuse's `"<number> dB"` form. */
   replayGainDb: number | undefined;
+  /** Present when the index gives any of it. */
+  indexMetadata?: BemuseSongIndexMetadata;
+}
+
+/**
+ * A track as its version sees it: the index's description of the song without what Be-Music only keeps
+ * (`indexMetadata`, each chart's `indexInfo`). A song whose kept files serve is compared by this, so keeping more of the
+ * index never makes a browser fetch a song again.
+ */
+export function bemuseTrackVersionJSON(track: BemuseServerTrack): string {
+  const { indexMetadata: _metadata, charts, ...rest } = track;
+  return JSON.stringify({ ...rest, charts: charts.map(({ indexInfo: _info, ...chart }) => chart) });
 }
 
 /** A Bemuse music server's index, as Be-Music reads it. */
@@ -74,22 +121,16 @@ const BEMUSEPACK_HEADER_BYTES = 14;
 /**
  * The URL of a server's index file, as Bemuse resolves a `?server=` value: a URL ending in `/bemuse-song.json` is a
  * single-song server and is read as it is; any other names the server folder, whose `index.json` is read (a trailing
- * `/` or `/index.json` is accepted). `undefined` for a value that is not an absolute http(s) URL.
+ * `/` or `/index.json` is accepted). `undefined` for a value that is not a public HTTPS source.
  */
 export function bemuseServerIndexURL(input: string): string | undefined {
-  const trimmed = input.trim();
-  if (trimmed.length === 0) return undefined;
-  let url: URL;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    return undefined;
+  const checked = checkExternalURL(input);
+  if (!checked.ok) return undefined;
+  const url = new URL(checked.url);
+  if (!url.pathname.endsWith('/bemuse-song.json')) {
+    url.pathname = `${url.pathname.replace(/\/(?:index\.json)?$/, '')}/index.json`;
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
-  url.hash = '';
-  if (url.pathname.endsWith('/bemuse-song.json')) return url.href;
-  url.pathname = `${url.pathname.replace(/\/(?:index\.json)?$/, '')}/index.json`;
-  return url.href;
+  return checkExternalURL(url.href).ok ? url.href : undefined;
 }
 
 /** A short name for a server: its host and folder, without the index file name. */
@@ -160,6 +201,55 @@ function songVideo(song: Record<string, unknown>, baseURL: string): BemuseServer
   return urls.length > 0 ? { urls, offsetSeconds } : undefined;
 }
 
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** `charts[]`'s extras, or `undefined` when the index gives none of them. */
+function chartIndexInfo(chart: Record<string, unknown>): BemuseChartIndexInfo | undefined {
+  const info: BemuseChartIndexInfo = {};
+  const noteCount = finiteNumber(chart['noteCount']);
+  if (noteCount !== undefined && Number.isSafeInteger(noteCount) && noteCount >= 0) info.noteCount = noteCount;
+  const bpmRecord = asRecord(chart['bpm']);
+  if (bpmRecord !== undefined) {
+    const bpm: NonNullable<BemuseChartIndexInfo['bpm']> = {};
+    for (const key of ['init', 'min', 'median', 'max'] as const) {
+      const value = finiteNumber(bpmRecord[key]);
+      if (value !== undefined) bpm[key] = value;
+    }
+    if (Object.keys(bpm).length > 0) info.bpm = bpm;
+  }
+  const duration = finiteNumber(chart['duration']);
+  if (duration !== undefined && duration >= 0) info.durationSeconds = duration;
+  if (typeof chart['keys'] === 'string' && chart['keys'].length > 0) info.keys = chart['keys'];
+  if (typeof chart['scratch'] === 'boolean') info.scratch = chart['scratch'];
+  if (chart['bga'] !== undefined && chart['bga'] !== null) info.bga = chart['bga'];
+  return Object.keys(info).length > 0 ? info : undefined;
+}
+
+/** The song's `preview_start`, `readme` and `chart_names`, or `undefined` when it gives none. */
+function songIndexMetadata(song: Record<string, unknown>, baseURL: string): BemuseSongIndexMetadata | undefined {
+  const metadata: BemuseSongIndexMetadata = {};
+  const previewStart = finiteNumber(song['preview_start']);
+  if (previewStart !== undefined && previewStart >= 0) metadata.previewStartSeconds = previewStart;
+  const readmeURL = optionalURL(song['readme'], baseURL);
+  if (readmeURL !== undefined) metadata.readmeURL = readmeURL;
+  const names = asRecord(song['chart_names']);
+  if (names !== undefined) {
+    const chartNames = Object.fromEntries(
+      Object.entries(names).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    );
+    if (Object.keys(chartNames).length > 0) metadata.chartNames = chartNames;
+  }
+  return Object.keys(metadata).length > 0 ? metadata : undefined;
+}
+
+function withIndexMetadata(indexMetadata: BemuseSongIndexMetadata | undefined): {
+  indexMetadata?: BemuseSongIndexMetadata;
+} {
+  return indexMetadata === undefined ? {} : { indexMetadata };
+}
+
 /** `replaygain` in dB, read as Bemuse reads it: only the `"<number> dB"` form counts. */
 export function parseBemuseReplayGain(value: unknown): number | undefined {
   if (typeof value !== 'string' || !/^\S+\s+dB$/.test(value)) return undefined;
@@ -227,9 +317,11 @@ export function parseBemuseServerIndex(json: unknown, indexURL: string): BemuseS
       const file = chart?.['file'];
       if (typeof file !== 'string' || file.length === 0 || charts.some((known) => known.file === file)) continue;
       const md5 = chart?.['md5'];
+      const indexInfo = chartIndexInfo(chart!);
       charts.push({
         file,
         md5: typeof md5 === 'string' && /^[0-9a-f]{32}$/i.test(md5) ? md5.toLowerCase() : undefined,
+        ...(indexInfo === undefined ? {} : { indexInfo }),
       });
     }
     if (charts.length === 0) continue;
@@ -253,6 +345,7 @@ export function parseBemuseServerIndex(json: unknown, indexURL: string): BemuseS
       eyecatchImageURL: optionalURL(song['eyecatch_image_url'], baseURL),
       backImageURL: optionalURL(song['back_image_url'], baseURL),
       replayGainDb: parseBemuseReplayGain(song['replaygain']),
+      ...withIndexMetadata(songIndexMetadata(song, baseURL)),
     });
   }
   return { indexURL, tracks };
@@ -329,8 +422,8 @@ export interface ChartFileReferences {
   images: string[];
 }
 
-const BMS_SOUND_HEADER = /^\s*#(?:WAV[0-9A-Za-z]{2}|PREVIEW)[ \t]+(.+?)\s*$/i;
-const BMS_IMAGE_HEADER = /^\s*#(?:BMP[0-9A-Za-z]{2}|STAGEFILE|BANNER|BACKBMP)[ \t]+(.+?)\s*$/i;
+const BMS_SOUND_HEADER = /^\s*#(?:WAV(?!CMD\s)[0-9A-Z]{2}.|PREVIEW\W)\s*(.+?)\s*$/i;
+const BMS_IMAGE_HEADER = /^\s*#(?:BMP[0-9A-Z]{2}.|(?:STAGEFILE|BANNER|BACKBMP)\W)\s*(.+?)\s*$/i;
 
 /**
  * The files a chart file names, read from its text without parsing it: a BMS chart's `#WAVxx` / `#PREVIEW` and `#BMPxx`
@@ -385,7 +478,13 @@ export function parseStoredBemuseServerURLs(
           const url = typeof value === 'string' ? bemuseServerIndexURL(value) : undefined;
           if (url !== undefined && !urls.includes(url)) urls.push(url);
         }
-        if (urls.length > 0 || parsed.length === 0) return urls;
+        // Do not replace a blocked legacy server with unrelated default servers.
+        if (
+          urls.length > 0 ||
+          parsed.length === 0 ||
+          parsed.some((value) => typeof value === 'string' && /^https?:/i.test(value.trim()))
+        )
+          return urls;
       }
     } catch {
       // A malformed value uses the same fallback as a missing one.
@@ -413,25 +512,21 @@ export const DEFAULT_BEMUSE_SERVER_URLS: readonly string[] = [
  */
 export function readStoredBemuseServerURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
   try {
-    return parseStoredBemuseServerURLs(storage?.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY), DEFAULT_BEMUSE_SERVER_URLS);
+    return parseStoredBemuseServerURLs(
+      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs'),
+      DEFAULT_BEMUSE_SERVER_URLS,
+    );
   } catch {
     return [...DEFAULT_BEMUSE_SERVER_URLS];
   }
 }
 
-/** Stores `urls` as the registered servers and returns what was stored; blocked storage keeps nothing. */
-export function storeBemuseServerURLs(
-  urls: readonly string[],
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const stored = parseStoredBemuseServerURLs(JSON.stringify(urls));
-  try {
-    storage?.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(stored));
-  } catch {
-    // Private windows / blocked storage: the server still loads for this session.
-  }
-  return stored;
-}
+/** The registered servers, as index URLs. */
+export const bemuseServerList = new StoredList<string>({
+  read: readStoredBemuseServerURLs,
+  clean: (urls) => parseStoredBemuseServerURLs(JSON.stringify(urls)),
+  keys: { [BEMUSE_SERVER_URLS_STORAGE_KEY]: (urls) => urls },
+});
 
 function defaultStorage(): Storage | undefined {
   try {

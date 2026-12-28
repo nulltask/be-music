@@ -7,6 +7,7 @@
 
 import type { LongNoteMode } from '@be-music/chart-model';
 import {
+  isReplayNotePlayed,
   resolveReplayJudgmentTimeline,
   type BeMusicReplay,
   type ReplayJudgmentKind,
@@ -34,6 +35,8 @@ export interface GhostJudgmentCounts {
   readonly bad: number;
   readonly poor: number;
   readonly emptyPoor: number;
+  /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`). */
+  readonly judgedNotes?: number;
 }
 
 /** One judgment of the replay, with the running totals just after it. */
@@ -85,7 +88,7 @@ const PLATE: Readonly<Record<ReplayJudgmentKind, JudgmentKind>> = {
   'empty-poor': 'POOR',
 };
 
-const COUNT_KEY: Readonly<Record<ReplayJudgmentKind, keyof GhostJudgmentCounts>> = {
+const COUNT_KEY: Readonly<Record<ReplayJudgmentKind, Exclude<keyof GhostJudgmentCounts, 'judgedNotes'>>> = {
   pgreat: 'perfect',
   great: 'great',
   good: 'good',
@@ -115,7 +118,11 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
       if (!settledAtUs.has(key)) settledAtUs.set(key, event.atUs);
     }
     const countKey = COUNT_KEY[event.judgment];
-    counts = { ...counts, [countKey]: counts[countKey] + 1 };
+    counts = {
+      ...counts,
+      [countKey]: counts[countKey] + 1,
+      ...(event.judgedNotes !== undefined ? { judgedNotes: event.judgedNotes } : {}),
+    };
     judgments.push({
       seconds: event.atUs / 1_000_000,
       judgment: PLATE[event.judgment],
@@ -131,17 +138,20 @@ export function buildGhostTimeline(replay: BeMusicReplay, ruleset?: RulesetId): 
   const notes: GhostNoteTiming[] = [];
   const mines: { channel: string; seconds: number }[] = [];
   for (const note of replay.chart.notes) {
+    // The objects of `#CONDITIONAL` branches the recorded play did not take.
+    if (!isReplayNotePlayed(note, replay.chart.conditionalBlocks)) continue;
     if (note.type === 'mine') {
       mines.push({ channel: note.channel, seconds: note.timeUs / 1_000_000 });
       continue;
     }
     if (note.type !== 'normal' && note.type !== 'long') continue;
     const settled = settledAtUs.get(noteKey(note.channel, note.timeUs));
-    const long = note.type === 'long' && note.endTimeUs !== undefined && note.endTimeUs > note.timeUs;
+    const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
+    const long = note.type === 'long' && endTimeUs !== undefined && endTimeUs > note.timeUs;
     notes.push({
       channel: note.channel,
       seconds: note.timeUs / 1_000_000,
-      ...(long ? { endSeconds: note.endTimeUs! / 1_000_000 } : {}),
+      ...(long ? { endSeconds: endTimeUs / 1_000_000 } : {}),
       ...(long && note.lnMode !== undefined ? { longNoteMode: note.lnMode } : {}),
       ...(settled !== undefined ? { settledAtSeconds: settled / 1_000_000 } : {}),
     });

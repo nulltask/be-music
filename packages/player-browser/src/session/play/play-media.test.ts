@@ -1,8 +1,14 @@
+import { resolveChart } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser';
+import { createEmptyJSON } from '@be-music/chart-source';
+import { resolvePlayChart } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { beforeEach, expect, test, vi } from 'vite-plus/test';
+import { loadMIDIFiles, planMIDIFiles } from '../../chart/midi-file.ts';
 import { loadPlaySamples } from '../../chart/play-audio.ts';
 import { loadPlayBGA } from '../../chart/play-bga.ts';
 import { createChartSampleCache, type ChartSampleCache } from '../../runtime/chart-sample-cache.ts';
+import { createWebAudioSession } from '../../runtime/web-audio-session.ts';
 import {
   decodeGuideSounds,
   hasLoadedBGA,
@@ -16,6 +22,10 @@ import {
 vi.mock('../../chart/play-audio.ts', () => ({ loadPlaySamples: vi.fn(async () => false) }));
 vi.mock('../../chart/play-bga.ts', () => ({ loadPlayBGA: vi.fn(async () => undefined), releaseVideo: vi.fn() }));
 vi.mock('../../runtime/web-audio-session.ts', () => ({ createWebAudioSession: vi.fn(() => ({})) }));
+vi.mock(import('../../chart/midi-file.ts'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  loadMIDIFiles: vi.fn(async () => []),
+}));
 
 function replayWith(judgeTimingAutoAdjust: unknown): BeMusicReplay {
   return { play: { mode: 'manual', options: { judgeTimingAutoAdjust } } } as unknown as BeMusicReplay;
@@ -36,11 +46,12 @@ function context(
   const handle = { audioContext: {}, audioBus, analyzer: undefined };
   return {
     options: { audio: { openPlayGraph: () => handle, chartSamples } as never, ...options },
-    chart: { chart: {}, chartPath: 'a/chart.bms' } as never,
+    chart: { chart: createEmptyJSON('bms'), chartPath: 'a/chart.bms' } as never,
     source: {} as never,
-    resolvedChart: {} as never,
+    resolvedChart: createEmptyJSON('bms'),
     disposed: false,
     tempo: 1,
+    playbackTempo: 1,
     audioVolumes: { key: 1, bgm: 1 },
     audioCompressorParams: {},
     decodedSamples: new Map(),
@@ -50,6 +61,8 @@ function context(
 
 beforeEach(() => {
   vi.mocked(loadPlaySamples).mockClear();
+  vi.mocked(loadMIDIFiles).mockClear();
+  vi.mocked(createWebAudioSession).mockClear();
 });
 
 test('a play is silent under LR2 SILENT: the selected mode live, the recorded one in a replay', () => {
@@ -102,6 +115,25 @@ test('keep-pitch decodes at the effective chart and player rate', async () => {
   });
 });
 
+test('the chart’s #MIDIFILE reaches the audio session, rendered at the play tempo when the pitch is kept', async () => {
+  const chart = createEmptyJSON('bms');
+  chart.bms.midiFile = 'song.mid';
+  const file = { event: planMIDIFiles(chart)[0]!.event, seconds: 0, buffer: {} as AudioBuffer };
+  vi.mocked(loadMIDIFiles).mockResolvedValue([file]);
+  const media = { ...context({ tempoPitchMode: 'keep-pitch' }), resolvedChart: chart, playbackTempo: 1.5 };
+  await prepareAudio(media);
+  expect(vi.mocked(loadMIDIFiles).mock.calls[0]![0]).toEqual(planMIDIFiles(chart, { keepPitchTempo: 1.5 }));
+  expect(media.midiFiles).toEqual([file]);
+  expect(vi.mocked(createWebAudioSession).mock.calls[0]![0].midiFiles).toEqual([file]);
+
+  // The playback rate follows the tempo otherwise, and LR2 SILENT plays nothing of the chart.
+  await prepareAudio({ ...media, options: context({ tempoPitchMode: 'pitch' }).options });
+  expect(vi.mocked(loadMIDIFiles).mock.calls[1]![0]).toEqual(planMIDIFiles(chart));
+  await prepareAudio({ ...media, options: context({ judgeTimingAutoAdjust: 'LR2-SILENT' }).options });
+  expect(vi.mocked(loadMIDIFiles).mock.calls[2]![0]).toEqual([]);
+  vi.mocked(loadMIDIFiles).mockResolvedValue([]);
+});
+
 test('the guide sounds are decoded through the audio service: the ones the set has and that decode', async () => {
   const buffer = (id: number) => ({ id }) as unknown as AudioBuffer;
   const decodeSound = vi.fn(async (sound: { path?: string }) =>
@@ -138,6 +170,8 @@ test('marks the BGA missing when the chart names one but none of its files loads
   const bgaContext = () =>
     ({
       ...context({}),
+      resolvedChart: createEmptyJSON(),
+      source: { files: new Map() },
       hasBGA: true,
       bgaMissing: false,
       bgaTimeline: { base: [], layer: [], poor: [] },
@@ -157,4 +191,52 @@ test('marks the BGA missing when the chart names one but none of its files loads
   const loaded = bgaContext();
   await prepareBGA(loaded);
   expect(loaded.bgaMissing).toBe(false);
+});
+
+test('sets the BGA overflow the chart declares once the BGA has loaded', async () => {
+  const chart = createEmptyJSON();
+  chart.bms.bgaOverflow = 'Y';
+  const ctx = {
+    ...context({}),
+    resolvedChart: chart,
+    source: { files: new Map() },
+    hasBGA: true,
+    bgaMissing: false,
+    bgaOverflow: undefined,
+    bgaTimeline: { base: [], layer: [], poor: [] },
+    bgaTextures: new Map(),
+    bgaLayerTextures: new Map(),
+    bgaVideos: new Map(),
+    bgaSubRegionOrigins: new Map(),
+    preparePixiUpload: async () => undefined,
+  } as unknown as PlayMediaContext;
+  await prepareBGA(ctx);
+  expect(ctx.bgaOverflow).toEqual({ up: true, baseWidth: 256, baseHeight: 256 });
+});
+
+test('a `#CONDITIONAL` play loads the key-bound BGA of every branch', async () => {
+  const lines = [
+    '#BMP01 a.bmp',
+    '#SWBGA01 100:400:11:0:255,255,255,255 01',
+    '#SWBGA02 100:400:11:0:255,255,255,255 01',
+  ];
+  const block = ['#CONDITIONAL 1', '#WHEN COMBO>=9', '#001A5:01', '#DEFAULT', '#001A5:02', '#ENDCONDITIONAL'];
+  const { chart, conditionalChart } = resolvePlayChart(parseBMS([...lines, '#00211:01', ...block].join('\n')), {
+    conditionalBranches: true,
+  });
+  const media = {
+    ...context({}),
+    source: { files: new Map() },
+    hasBGA: true,
+    bgaTextures: new Map(),
+    bgaLayerTextures: new Map(),
+    bgaVideos: new Map(),
+    resolvedChart: chart,
+    conditionalChart,
+    preparedChart: { resolvedChart: resolveChart(chart) },
+    preparePixiUpload: async () => undefined,
+  };
+  await prepareBGA(media as unknown as PlayMediaContext);
+  const loaded = vi.mocked(loadPlayBGA).mock.lastCall![0].keyBoundBGACues!;
+  expect(loaded.map((cue) => cue.definitionId)).toEqual(['01', '02']);
 });

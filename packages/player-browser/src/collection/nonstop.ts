@@ -2,7 +2,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import { normalizePath } from '@be-music/shared-utils/core';
 import { parseBMSExBMP, resolveBmsWAVResources } from '@be-music/chart-model';
 import { yieldToTask } from '../compute/yield.ts';
-import { resolveChartAudioAssetCandidates, resolveChartBGAAsset } from './collection.ts';
+import { resolveChartAsset, resolveChartAudioAssetCandidates, resolveChartBGAAsset } from './collection.ts';
 import type { BrowserAssetEntry, BrowserAssetSource } from './types.ts';
 
 /** One stage of a NONSTOP course as the host has it: its chart, where it was loaded from, and its chart path. */
@@ -14,6 +14,9 @@ export interface NonstopAssetStage {
 
 /** The chart path a stitched NONSTOP chart is played under: its resources are named from the source root. */
 export const NONSTOP_CHART_PATH = 'nonstop.bms';
+
+/** What a stage's path names: a keysound, an image or video, a MIDI file, or the SoundFont a chart is synthesized with. */
+type NonstopAssetKind = 'wav' | 'bmp' | 'midi' | 'soundfont';
 
 /** How a stage's WAV / BMP path resolved: the name it is filed under, and the files behind it (none when missing). */
 interface NonstopAssetMatch {
@@ -29,7 +32,7 @@ const PREFETCH_SLICE_MS = 8;
 /**
  * The assets of a stitched NONSTOP chart, whose stages can come from different folders or sources:
  *
- * - `assetPath` is `stitchNonstopCourse`'s `assetPath`: it finds a stage's WAV / BMP file the way that stage alone would
+ * - `assetPath` is `stitchNonstopCourse`'s `assetPath`: it finds a stage's WAV, BMP, MIDI or SoundFont file the way that stage alone would
  *   (`#PATH_WAV`, the codec and image-extension fallbacks, LR2's parent-folder lookup) and names it `s<stage>/<the file's
  *   key in its source>`; a file that is not there keeps its declared path under the stage's chart folder;
  * - `source` holds every file `assetPath` found, under those names, for the stitched chart (played as
@@ -42,7 +45,7 @@ const PREFETCH_SLICE_MS = 8;
  */
 export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
   source: BrowserAssetSource;
-  assetPath: (stage: number, kind: 'wav' | 'bmp', path: string) => string;
+  assetPath: (stage: number, kind: NonstopAssetKind, path: string) => string;
   prefetch: (options?: { yieldToHost?: () => Promise<void>; now?: () => number }) => Promise<void>;
   setStageCharts: (charts: readonly BeMusicJSON[]) => void;
 } {
@@ -73,9 +76,9 @@ export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
     const pathWAV = charts[index]?.bms.pathWAV;
     return typeof pathWAV === 'string' ? pathWAV : undefined;
   };
-  const matchKey = (index: number, kind: 'wav' | 'bmp', path: string): string =>
-    kind === 'wav' ? `${index}\0wav\0${pathPrefixOf(index) ?? ''}\0${path}` : `${index}\0bmp\0${path}`;
-  const resolve = (index: number, kind: 'wav' | 'bmp', path: string): NonstopAssetMatch | undefined => {
+  const matchKey = (index: number, kind: NonstopAssetKind, path: string): string =>
+    kind === 'wav' ? `${index}\0wav\0${pathPrefixOf(index) ?? ''}\0${path}` : `${index}\0${kind}\0${path}`;
+  const resolve = (index: number, kind: NonstopAssetKind, path: string): NonstopAssetMatch | undefined => {
     const stage = stages[index];
     if (stage === undefined) return undefined;
     const key = matchKey(index, kind, path);
@@ -95,6 +98,10 @@ export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
       if (first !== undefined && firstKey !== undefined) {
         match = { name: `s${index}/${firstKey}`, entry: first.entry, candidates: found.map(({ entry }) => entry) };
       }
+    } else if (kind === 'midi' || kind === 'soundfont') {
+      const entry = resolveChartAsset(stage.source, stage.chartPath, path);
+      const key = entry === undefined ? undefined : keyIn(index, entry);
+      if (entry !== undefined && key !== undefined) match = { name: `s${index}/${key}`, entry };
     } else {
       const found = resolveChartBGAAsset(stage.source, stage.chartPath, path);
       if (found !== undefined) match = { name: `s${index}/${found.key}`, entry: found.entry };
@@ -108,7 +115,7 @@ export function createNonstopAssets(stages: readonly NonstopAssetStage[]): {
     matches.set(key, match);
     return match;
   };
-  const assetPath = (index: number, kind: 'wav' | 'bmp', path: string): string => {
+  const assetPath = (index: number, kind: NonstopAssetKind, path: string): string => {
     const match = resolve(index, kind, path);
     if (match === undefined) return path;
     if (match.entry === undefined) return match.name;

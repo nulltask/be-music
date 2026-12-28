@@ -1,5 +1,95 @@
 # @be-music/app-scoreboard
 
+## 0.8.0
+
+### Minor Changes
+
+- ac48e58: Score and course run pages say that the Scoreboard calculated the score from the key presses in the replay, which only a help tip said before. The line links to the help, which now also says what the Scoreboard does not check: whether a person played.
+- 18f93c1: Add the `ScoreboardCharts` entrypoint, which the Registry calls over a service binding. It looks up chart fingerprints by the hashes of confirmed chart files, so the Registry's Courses over charts it does not host share the Scoreboard's rankings, and answers the Registry's track and draft pages with a listed chart's chartset and LR2 play counts.
+- f569fc7: `POST /api/v0/charts/summaries` says of up to 200 charts at once how many players have a record, how many cleared it and how many have a FULL COMBO or better, and for a signed-in player their rank and their three best rivals, so the web player can show them on its select screen. A chart that is not listed yet is summarized only for a player with a record on it, and counts only that player.
+- 071bc57: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode. The API and links name it `dx` and no longer take its earlier id. A migration renames it in the stored scores, results, bests, gauges and lane options; no figure or rank changes. The migration can run again after the deploy, to take in plays stored under the earlier id in between. Replays uploaded under the earlier id stay stored, but no longer open in Play.
+- ed6901f: Add events: a player creates a ranking over one to ten charts and a period under one ruleset on the new `/events` page, and shares its link. Whoever has the link joins with any account, a guest one included, and `/events/:id` ranks the players who joined by the sum of their best EX scores on each chart among the unassisted plays accepted in the period.
+  
+  - An event's maximum counts the judgments of its charts, so a charge note counts twice, and each chart of an event carries its `judgmentCount`.
+  - The API gains `/events`, `/events/{id}`, `/events/{id}/entry` and `/me/events`.
+  - The pages are hidden unless the deployment sets `SHOW_EVENTS` to `true`; the API and the stored data do not depend on it.
+- 6e2c91e: Rate a play over its own judgments on charts with charge notes. A charge note is judged twice but counted once in the chart's note count, so the chart page and a player's average and DJ LEVEL spread read too high, up to 75% where the play's own page said 60%. Each entry of `GET /charts/{chartFingerprint}/scoreboard` carries the `noteCount` of its play.
+- a739bcf: Rank together only plays whose long notes were judged alike. LR2, DX Mode and plugout rules used to change a chart's long notes, so an old result can count other judgments than a play today. Such a result stays stored with the outcome `legacy-long-notes`, out of the rankings and personal bests, and its page says why. A migration marks the results already stored. The chart page names the HLN mode.
+- a9c0fcc: Add `/api/v0/library/subscriptions`: the signed-in account's Be-Music Registry subscriptions, charts included, read and changed through the Registry's `RegistryLibrary` service binding. A subscription is answered with its current revision, and conditional changes are forwarded to the Registry.
+  
+  Add `GET /api/v0/library/contains?type=&id=`, which says why a target is in the signed-in account's Registry library.
+- 8de2511: Add `GET /api/v0/me/summary`, the signed-in account's totals for the Dashboard, which only the Accounts issuer's origin may read from the browser with credentials.
+- 0e08140: `GET /api/v0/me/near` lists the charts on which the player is just short of a clear (a failed play that ended within 10 points of its gauge's clear border) or of the place above theirs (within 1% of the maximum EX score, counted over the chart's judgments). Each chart is listed once, the nearest goal first, with its `judgmentCount`.
+- 1b77558: `GET /api/v0/charts/{chartFingerprint}/opponents` lists the players the caller can race on a chart: their rivals whose best has a public replay, and the player on the place above.
+- b1b3816: `GET /api/v0/me/overtaken` lists the charts on which a rival passed the player in the last 30 days: where the rival leads now and first beat the player's present best after the player set it. Each chart is listed once, the latest first, with the best of the rivals who passed.
+- 33a98f5: Show where Be-Music Registry publishes a chart or a course on its Scoreboard page, and name a chart whose plays never gave a title or artist after its Registry release. Each page waits at most 1.5 seconds for the Registry and renders without it when it is missing or fails. Links use the new `REGISTRY_ORIGIN` binding.
+- 6b94565: The Scoreboard checks the chart a replay carries. It refuses a replay whose notes, judge rank or TOTAL are not the ones its play document describes (`422 replay-chart-mismatch`), judged FREE ZONEs included (their lane, start, end and inner notes), and a play of a chart with `#RANDOM` whose play document is none of the chart document's outcomes (`422 play-not-a-chart-outcome`). The counts a replay reports for its long-note and mine modifiers, which decide whether it ranks as assisted, must be the changes its notes show.
+  
+  A play that passes is stored at the new verification level L5, which the score page and the help explain; a new `#RANDOM` outcome reaches L4 and L5 instead of staying at L3. Plays with an option that builds another chart (EXTRA NOTE, BATTLE and the like), NONSTOP course runs, charts with a negative BPM or STOP and plays that took a `#CONDITIONAL` branch other than `#DEFAULT` cannot be compared and stay at L4.
+- 77d3900: `GET /api/v0/me/rivals/{handle}/charts` lists the charts a player and one of their rivals are compared on: where the rival leads, where the scores are within 1% of the chart's maximum, what only the rival has cleared, and what the rival played lately. The maximum counts the chart's judgments, so a charge note counts twice, and each chart carries its `judgmentCount`. `POST /api/v0/charts/offers` says where the Be-Music Registry delivers charts, so the web player can list a chart its library does not hold. Both use a rate limit apart from the submissions'.
+- fc8ad28: Add rivals: a player follows up to 100 other players one way, without approval or a notice, from the buttons on a player page and on the player's rows in chart and course rankings. On the new `/rivals` page they manage their rivals and put them in the order the `RIVAL_<n>` targets count in (a new rival goes last).
+  
+  - `/rivals` also lists the players who have you as a rival, shown to you alone, marks mutual rivals and offers buttons that add a follower back or block them.
+  - A player can stop others from adding them or block one player, and both refusals answer alike.
+  - `rivals=1` on a chart's or a course's ranking, and the Rivals switch on their pages, keep only the signed-in player's rivals.
+  - The API gains `/me/rivals` (`PATCH` with `order` sets the order) and `/me/blocks`.
+- 9cbbfdf: Add difficulty-table progress: a player's page links to each difficulty table the Scoreboard follows, and `/players/:handle/tables/:tableId` shows the clear lamps of their unassisted bests per level under each of the three rulesets side by side, with the charts of a level behind `?level=`. A link with a player's former handle leads to their new one.
+  
+  - The Scoreboard reads a fixed list of tables from their sites once a day, and follows every difficulty table the Registry publishes until the Registry no longer does.
+  - A chart a table names is listed publicly once its chart file is confirmed.
+  - The API gains `GET /tables` and `GET /players/{handle}/tables/{tableId}`.
+  - The pages are hidden unless the deployment sets `SHOW_TABLE_PROGRESS` to `true`; the API and the stored data do not depend on it.
+- 4331014: The Scoreboard scores and ranks every play under three rulesets: LR2, beatoraja and DX Mode. plugout is no longer one of them: the pages and the API leave out its results, and a ranking request for it is answered with 400. A play or course run made under plugout is still accepted and ranked under the three rulesets.
+- 4a41818: A score page with a public replay has a Watch the replay button, which opens the replay in the web player instead of only offering its file to download.
+- bb776ae: Show replay statistics and input device filters on charts, aggregate public results for Registry creators and expose the top ten through a versioned read API and embeddable ranking.
+  
+  Players can compare local SQLite records without submitting them, read in the browser with the inline WebAssembly build of sql.js 1.17.0. They can also report scores for moderator review; the moderation queue stays inaccessible until an operator sets the optional `MODERATOR_SUBS`.
+
+### Patch Changes
+
+- b1ce2b1: Show how to register with a passkey, Google or Discord from Settings alongside guest access.
+- aefb640: Fill in the chart file and length of older plays six at a time instead of one after another. Each play is still written on its own, so a run that is cut short keeps what it did.
+- 2729937: Fix help cards losing their place: the cards marked themselves with `data-tooltip`, Basecoat's tooltip attribute, which pinned them in the page flow and could draw an empty bubble on hover. The sign-in and sign-up dialogs now use Basecoat's dialog, and the help "?" button is a Basecoat ghost icon button at its former size, so a line holding it keeps its height.
+- 2c52c0c: The pages' stylesheet takes only the Basecoat components the pages use instead of all of Basecoat: it shrinks from about 243 KB to 130 KB (26 KB to 17 KB gzipped).
+- bb362bf: Update Better Auth to 1.7.32, a set of session, cookie and sign-in fixes.
+- bee8a09: Fix a page opened while another tab was signing in showing up signed out, or a sign-in in one tab failing because another tab started one: each sign-in now keeps its transaction in its own cookie, and a silent sign-in pauses the next ones for a minute only after it fails, not while it runs.
+- 5bb82b7: A chart file's SHA-256 and MD5 now name a chart for everyone only once they are confirmed: two players who are not guests report the same chart, or the Registry has read the file. Until then a player's report counts on that player's own table progress and chart pages alone. Difficulty-table listing, the BMS Search lookup and the answers to the Registry use confirmed files only, and the Registry's reading overrides the players'. Existing files are kept where two such players reported them.
+- 6e2c91e: Read which plays count from one rule in every list, count and ranking.
+  
+  - Stop telling that a chart not listed yet was played. Its page showed how many plays and players each of its files had, and its chartset showed the number of players.
+  - Leave hidden plays out of the player counts of a chartset.
+  - Fill the lists of the latest plays and course runs when the newest ones were cut short under the ruleset shown. The lists came out short, or empty.
+  - Compare a play in those lists with the player's earlier best, not with an earlier result that was cut short.
+- 14ced1e: Store and rank a course run that went on past a stage given up with ESC, as LR2's courses do, as a failed run. It was refused as `aborted`.
+- 1d369d0: Accept a course run in which a foot-pedal chart is a stage the run never reached or a NONSTOP stage. The submission's stage chart can carry `pedal`, which says that the chart's file or folder name marks channel 17 as a foot pedal, so the server rebuilds the stage with it instead of with FREE ZONEs.
+- 9a24775: Fix visitors being sent in circles between two addresses after a player took an old handle back: a browser kept the redirects of a former handle for good, and now checks them every time.
+- f7134dc: Show only the avatar in the header: the handle moves to a tooltip on it, and an account without an avatar gets a user icon.
+- ccf3ae6: Update hono to 5.0.0. hono-openapi 1.5.0 imports `checkOptionalParameter`, which Hono 5 removed, so a patch replaces it with a local copy until an upstream release supports Hono 5 (rhinobase/hono-openapi#335).
+- 083a35f: Fix a player showing as signed out for up to ten minutes after keeping a guest account: a token made while the account was a guest now counts as the account it has become. Public pages no longer answer with a JSON error when a silent sign-in failed.
+- 3fbcf44: Links in the body of the Scoreboard's pages were the colour of the text around them and hard to spot; they are now blue, a lighter blue on the dark scheme. Buttons, badges, cards, menu items and navigation keep their look.
+- 758122c: Show the footer's build time in the viewer's time zone instead of UTC.
+- 14fb052: Fit the header on phones and narrow tablets, so its buttons do not make the page scroll sideways. Below 768 px the ruleset choice joins Help, Sign up and the language in the header's menu, the site name wraps onto two lines on screens under 420 px, and the Beta badge and the words on the Play and ruleset buttons show from 1024 px.
+- 1cf55b8: Two plays of one chart sent at the same time, or two runs of one course, could leave the lower one as the best and count one play fewer. Each submission now merges into the stored best where it is written, so the order they land in does not matter, and the returned rank and update follow what was stored.
+  
+  A guest's plays could stay out of the bests of the account they were linked to when a request failed partway through the merge. The next request now finishes it.
+  
+  The return path of the ruleset and language switches goes to the front page when a browser would read it as another site's address.
+- 43e350a: An account could not sign in to the Scoreboard when it had taken a handle that a merged or deleted account still held here. The Scoreboard now follows Accounts: the new owner gets the handle, and the earlier player's profile shows a generated one.
+- 02eca52: Record possible replay reuse when different accounts submit the same sequence of inputs and intervals for a chart or course. These internal records leave rankings, personal bests, and API responses unchanged.
+- 798e3e1: Answer the same play or course run sent twice at once with the stored result. The request that finished last returned 500 and left an unused replay in storage.
+  
+  - Answer a course run sent again with `notSimulated` as the first time. The answer left out which rulesets cannot judge the run, so Be-Music Play dropped its note about them.
+  - Rank a player among the others only when they send an older, lower play again. It came back one place below their own better play.
+  - Ask again before a cached course replay is used, as for a play's replay. It was kept for a year, so a run its player hid later could still be read.
+- e205fa4: Fix signing in or out on another Be-Music host not reaching this one: it now shares the sign-in state on the site's domain, so it signs in on its next page after a sign-in elsewhere, signs out with any other host, and signing out here signs every host out, Accounts included.
+- f8cb685: Help shows a sample play alongside the explanations of clear lamps, misses, rank and EX-Score, and lists the lamps in the right order. It explains how the Scoreboard verifies replays, step by step from L0 to L5: every stored play has passed L0 to L3, so the level shown on a play is L3, L4 or L5.
+- 3816663: Update @hono/standard-validator to 0.4.3, which no longer echoes the cookie header in nested parts of the default error for an invalid header.
+- 1747b5d: Switch services from the Scoreboard header.
+- 5d4d20c: Point header tooltips and help and play detail cards at their triggers, including when a card opens above its button.
+- 6621a98: A player without an uploaded avatar now gets a turntable drawn from their account ID instead of a 5 by 5 grid.
+- 5b5e441: Label plays on a KaleidBeat `.bmd` chart: a `.bmd` tag in the lists and a chart format row in the play's details. They stay ranked like any other play. The length of a play with KaleidBeat `#CONDITIONAL` branches comes from the notes of the branches taken and from where its long notes ended in them.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/player-engine@0.21.0`, `@be-music/registry-schema@0.1.0`, `@be-music/service-auth-client@0.3.0`, `@be-music/service-avatar@0.2.0`, `@be-music/service-web-theme@0.7.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.7.0
 
 ### Minor Changes
@@ -122,7 +212,7 @@
 
 ### Patch Changes
 
-- 7e0797c: Display `????` for the That-Which-Must-Not-Be-Named ruleset and use `____` in API values, rankings and score-card excerpt data.
+- 7e0797c: Rename the That-Which-Must-Not-Be-Named ruleset, and use its new id in API values, rankings and score-card excerpt data.
 - 3f39d5d: Rebuild and verify intended-placement NONSTOP submissions containing bmson stages with the shared stitching pipeline, including mixed BMS/bmson courses and their stage-specific judge ranks.
 - 15c8321: A play's BP now counts the notes it never judged because it failed or was given up mid-way, under every ruleset, so a play that dies early no longer lowers a player's fewest BP. A single play given up with ESC is accepted and ranked as a failed play instead of being refused as `aborted`. BP stored before this change is left as it was.
 - c8c795f: Use the shared service footer on the Scoreboard, and keep About, Help, the API, GitHub and the beta notice in this site's own row.

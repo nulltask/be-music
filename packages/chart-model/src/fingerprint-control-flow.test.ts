@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '../../chart-parser/src/index.ts';
 import { drawRandomOutcomes, type RandomDraws } from './control-flow.ts';
+import { resolveChart } from './resolved-chart.ts';
 import { createOutcomeComposer, expandChartFingerprintDocument } from './fingerprint-compose.ts';
 import {
   canonicalizeFingerprintDocument,
@@ -35,17 +36,27 @@ const CONTENT_LINES: ReadonlyArray<(pick: (n: number) => number) => string> = [
   (pick) => `#00${pick(3) + 1}SC:${['01', '0001'][pick(2)]}`,
   (pick) => `#00${pick(3) + 1}SP:${['01', '0001', '02'][pick(3)]}`,
   (pick) => `#00${pick(3) + 1}02:${['0.75', '1.5', '1'][pick(3)]}`,
-  (pick) => `#00${pick(3) + 1}D1:${['0A', '01'][pick(2)]}`,
+  // Mines, also at the place of a note or of each other, and invisible objects, on lanes that can decide the lane mode.
+  (pick) => `#00${pick(3) + 1}${['D1', 'D1', 'D2', 'D8', 'E3'][pick(5)]}:${['0A', '01', '000A', '00050000'][pick(4)]}`,
+  (pick) => `#00${pick(3) + 1}${['31', '39', '42'][pick(3)]}:01`,
   (pick) => `#BPM01 ${[200, 300, 120][pick(3)]}`,
   (pick) => `#BPM02 ${[180, 150][pick(2)]}`,
   (pick) => `#STOP01 ${[48, 96][pick(2)]}`,
   (pick) => `#SCROLL01 ${[0.5, 2][pick(2)]}`,
   (pick) => `#SPEED01 ${[1, 2][pick(2)]}`,
   (pick) => `#SPEED02 ${[1, 0.5][pick(2)]}`,
-  (pick) => `#BPM ${[150, 160][pick(2)]}`,
+  (pick) => `#BPM ${[150, 160, -150, 0][pick(4)]}`,
   (pick) => `#TOTAL ${[200, 0][pick(2)]}`,
   (pick) => `#RANK ${[1, 3][pick(2)]}`,
   () => '#LNOBJ ZZ',
+  // KaleidBeat: the `#LNOBJ` variants, an object one of them can name, and a potion.
+  (pick) => `#${['CNOBJ', 'HCNOBJ', 'HLNOBJ'][pick(3)]} ${['ZZ', 'ZY'][pick(2)]}`,
+  (pick) => `#00${pick(3) + 1}11:${['0100ZY00', '00ZY'][pick(2)]}`,
+  (pick) => `#00${pick(3) + 1}F1:${['0A', '01'][pick(2)]}`,
+  // KaleidBeat: dummy objects, on lanes that can decide the lane mode.
+  (pick) => `#00${pick(3) + 1}${['H8', 'H9', 'J1', 'I2'][pick(4)]}:${['01', '0001'][pick(2)]}`,
+  // KaleidBeat: FREE ZONE objects, one of which `#LNOBJ ZZ` can turn into the end of a zone.
+  (pick) => `#00${pick(3) + 1}${['SF', 'SG', 'SH', 'SI'][pick(4)]}:${['01', '0001', '01ZZ', '01000100'][pick(4)]}`,
   (pick) => `#LNTYPE ${[1, 2][pick(2)]}`,
   (pick) => `#STP 00${pick(3) + 1}.500 ${[100, 250][pick(2)]}`,
   (pick) => `#OPTION 774:${['RANDOM_MIRROR', 'NOTES_COPY', 'NOTES_OFF', 'CRAZY_ADDMINE', 'CRAZY_OFF'][pick(5)]}`,
@@ -172,6 +183,15 @@ function checkAgainstParser(text: string, label: string): number {
   for (const vector of outcomes) {
     const draws = drawsFor(text, vector);
     const expected = createPlayFingerprintDocument(resolveBMSControlFlowWithDraws(json, draws), OPTIONS);
+    // The Resolved layer plays what the fingerprint lists.
+    const resolved = resolveChart(resolveBMSControlFlowWithDraws(json, draws), OPTIONS);
+    expect(expected.laneMode, `${label}\n${text}`).toBe(resolved.playVariant);
+    expect(
+      expected.mines
+        .flatMap(({ m, lane, damage }) => (damage.startsWith('-') ? [] : [`${m}/${lane}/${damage}`]))
+        .sort(),
+      `${label}, outcome ${vector.join(',')}\n${text}`,
+    ).toEqual(resolved.mines.map(({ event, channel, damage }) => `${event.measure}/${channel}/${damage}`).sort());
     const composed = compose(draws);
     expect(composed, `${label}, outcome ${vector.join(',')}\n${text}`).toEqual(expected);
     const key = canonicalizeFingerprintDocument(expected);
@@ -301,6 +321,119 @@ describe('reviewer repros (finding A6)', () => {
       ['#BPM 150', '#LNOBJ ZZ', '#00111:01', '#RANDOM 2', '#IF 1', '#00211:ZZ', '#ENDIF', '#ENDRANDOM'],
     ],
     [
+      'a KaleidBeat end object declared in a branch, and a potion placed in one',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#00211:ZZ',
+        '#RANDOM 2',
+        '#IF 1',
+        '#HLNOBJ ZZ',
+        '#003F1:0A',
+        '#ENDIF',
+        '#IF 2',
+        '#CNOBJ ZZ',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
+      'a dummy object or a potion in a branch that alone decides the lane mode',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#RANDOM 3',
+        '#IF 1',
+        '#002H8:01',
+        '#ENDIF',
+        '#IF 2',
+        '#002G1:0A',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
+      'dummy objects of two blocks on lanes that decide the lane mode together',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#RANDOM 2',
+        '#IF 1',
+        '#002H8:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#RANDOM 2',
+        '#IF 1',
+        '#002I1:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
+      'a mine in one block at the place of a note in another',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#002D1:0A',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00211:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#RANDOM 2',
+        '#IF 1',
+        '#001D1:0A',
+        '#ENDIF',
+        '#IF 2',
+        '#002D1:05',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
+      'mines of two blocks at one position',
+      [
+        '#BPM 150',
+        '#00111:01',
+        ...['0A', '05'].flatMap((value) => ['#RANDOM 2', '#IF 1', `#002D2:${value}`, '#ENDIF', '#ENDRANDOM']),
+      ],
+    ],
+    [
+      'a mine and an invisible object of two blocks that decide the lane mode together',
+      [
+        '#BPM 150',
+        '#00111:01',
+        ...['D8', '41', '31'].flatMap((channel) => ['#RANDOM 2', '#IF 1', `#002${channel}:01`, '#ENDIF', '#ENDRANDOM']),
+      ],
+    ],
+    [
+      'a negative #BPM in a branch',
+      ['#BPM 150', '#00111:01', '#RANDOM 2', '#IF 1', '#BPM -150', '#ENDIF', '#ENDRANDOM'],
+    ],
+    [
+      'a 5x start and the #LNOBJ object that ends it in two blocks',
+      [
+        '#BPM 150',
+        '#LNOBJ ZZ',
+        '#00112:01',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00151:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00311:ZZ',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00451:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
       'branch headers a later top-level line overrides (file order)',
       [
         '#BPM 150',
@@ -425,11 +558,16 @@ describe('evaluation budget (finding A7)', () => {
   test('a chart below the budget is not opaque', () => {
     const lines: string[] = ['#BPM 150', '#RANDOM 8'];
     for (let label = 1; label <= 8; label += 1) {
-      lines.push(`#IF ${label}`, '#RANDOM 4');
-      for (let inner = 1; inner <= 4; inner += 1) {
-        lines.push(`#IF ${inner}`, `#00${label}1${inner}:01`, '#ENDIF');
+      lines.push(`#IF ${label}`, `#00${label}11:01`);
+      // A nested #RANDOM counts in every outcome of the outer one, so each multiplies the paths (8 * 4 ** 3).
+      if (label <= 3) {
+        lines.push('#RANDOM 4');
+        for (let inner = 1; inner <= 4; inner += 1) {
+          lines.push(`#IF ${inner}`, `#00${label}1${inner + 1}:01`, '#ENDIF');
+        }
+        lines.push('#ENDRANDOM');
       }
-      lines.push('#ENDRANDOM', '#ENDIF');
+      lines.push('#ENDIF');
     }
     lines.push('#ENDRANDOM');
     const result = timed(lines.join('\n'));

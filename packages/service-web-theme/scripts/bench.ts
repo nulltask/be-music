@@ -52,7 +52,7 @@ const { renderPublicBetaNotice, serviceSkipLink } = await import('../src/server.
 for (const [name, run] of [
   ['buildInfoTemplate', () => buildInfoTemplate(info)],
   ['publicBetaNoticeTemplate', () => publicBetaNoticeTemplate('both')],
-  ['serviceFooterTemplate', () => serviceFooterTemplate({ current: 'accounts' })],
+  ['serviceFooterTemplate', () => serviceFooterTemplate({ current: 'registry' })],
   ['serviceSkipLinkTemplate', () => serviceSkipLinkTemplate('en')],
   ['renderPublicBetaNotice', () => renderPublicBetaNotice('both')],
   ['serviceSkipLink', () => serviceSkipLink('en')],
@@ -65,7 +65,8 @@ for (const [name, run] of [
 const { authButtonTemplate, authPanelTemplate } = await import('../src/auth-template.ts');
 const { resolveAccountIdentity } = await import('../src/account-model.ts');
 const { accountIdentityTemplate, avatarTemplate } = await import('../src/account-identity-template.ts');
-const { popoverTemplate, languageMenuTemplate, languageLinksTemplate } = await import('../src/popover-template.ts');
+const { serviceSwitcherTemplate, popoverTemplate, languageMenuTemplate, languageLinksTemplate } =
+  await import('../src/popover-template.ts');
 const { popoverTemplate: serverPopoverTemplate } = await import('../src/server.ts');
 const identity = { handle: 'alice', displayName: 'Alice', anonymous: false, avatarURL: '/avatar' };
 const choices = [
@@ -81,6 +82,7 @@ for (const [name, run] of [
   ['resolveAccountIdentity', () => resolveAccountIdentity(identity, 'en')],
   ['accountIdentityTemplate', () => accountIdentityTemplate({ account: identity, locale: 'en' })],
   ['avatarTemplate', () => avatarTemplate({ src: '/avatar', size: 24 })],
+  ['serviceSwitcherTemplate', () => serviceSwitcherTemplate({ locale: 'ja' })],
   ['popoverTemplate', () => popoverTemplate({ id: 'menu', label: 'Menu', trigger: 'Open', content: 'Choices' })],
   ['languageMenuTemplate', () => languageMenuTemplate({ label: 'Language', choices })],
   ['languageLinksTemplate', () => languageLinksTemplate(choices)],
@@ -94,6 +96,17 @@ for (const [name, run] of [
         content: html`<p>Choices</p>`,
       }),
   ],
+] as const) {
+  const started = performance.now();
+  for (let index = 0; index < 10000; index++) run();
+  console.log(JSON.stringify({ name, iterations: 10000, durationMs: performance.now() - started }));
+}
+
+const { resolveProgress } = await import('../src/progress-model.ts');
+const { progressTemplate } = await import('../src/progress-template.ts');
+for (const [name, run] of [
+  ['resolveProgress', () => resolveProgress({ value: 3, max: 8 })],
+  ['progressTemplate', () => progressTemplate({ value: 3, max: 8, label: 'Upload' })],
 ] as const) {
   const started = performance.now();
   for (let index = 0; index < 10000; index++) run();

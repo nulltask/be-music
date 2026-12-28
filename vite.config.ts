@@ -10,7 +10,9 @@ const workspacePackages = [
   'chart-parser',
   'chart-writer',
   'audio-sample',
+  'audio-synth',
   'service-avatar',
+  'registry-schema',
   'chart-audio-renderer',
   'player-engine',
   'player-node-audio',
@@ -24,6 +26,7 @@ const workspacePackages = [
   'player-browser',
   'service-auth-client',
   'app-dashboard',
+  'app-registry',
   'worker-play',
   'service-web-theme',
 ] as const;
@@ -45,10 +48,14 @@ const runtimeNeutralSources = [
   'packages/shared-utils/src/core.ts',
   'packages/shared-utils/src/audio-transform.ts',
   'packages/shared-utils/src/hash.ts',
+  'packages/shared-utils/src/md5.ts',
   'packages/shared-utils/src/async.ts',
+  'packages/shared-utils/src/every-field.ts',
   'packages/shared-utils/src/png.ts',
+  'packages/shared-utils/src/zip.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',
   'packages/chart-model/src/**/*.ts',
+  'packages/audio-synth/src/**/*.ts',
   'packages/chart-source/src/**/*.ts',
   'packages/skin-lr2/src/state/**/*.ts',
   'packages/chart-parser/src/**/*.ts',
@@ -67,6 +74,7 @@ const runtimeNeutralSources = [
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
   'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-branches.ts',
   'packages/player-engine/src/lane-lr2-sort-objects.ts',
   'packages/player-engine/src/lane-random-mode.ts',
   'packages/player-engine/src/playable-notes.ts',
@@ -77,9 +85,14 @@ const runtimeNeutralSources = [
   'packages/player-engine/src/state-signals.ts',
   'packages/player-engine/src/utils.ts',
   'packages/player-scene-model/src/**/*.ts',
+  'packages/registry-schema/src/**/*.ts',
 ];
 /** Node / CLI entry points inside those trees: the runtime adapters the rule above points to. */
-const runtimeAdapterSources = ['packages/chart-parser/src/cli.ts', 'packages/chart-parser/src/node-file.ts'];
+const runtimeAdapterSources = [
+  'packages/chart-parser/src/cli.ts',
+  'packages/chart-parser/src/node-file.ts',
+  'packages/audio-synth/src/ffmpeg.ts',
+];
 /**
  * The deterministic judge (`judge-core*.ts`, `auto-judge-core.ts`, the ruleset rules and the replay simulator): the
  * same inputs must give the same judgments, so these files read no clock, set no timer and draw no random number. The
@@ -93,6 +106,7 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/lane-scatter.ts',
   'packages/player-engine/src/lane-pms-random.ts',
   'packages/player-engine/src/lane-arrangement.ts',
+  'packages/player-engine/src/lane-branches.ts',
   'packages/player-engine/src/lane-lr2-sort-objects.ts',
   'packages/player-engine/src/lane-random-mode.ts',
   'packages/skin-beatoraja/src/scene/**/*.ts',
@@ -100,7 +114,14 @@ const deterministicJudgeSources = [
   'packages/player-engine/src/core/judge-*.ts',
   'packages/player-engine/src/core/auto-judge-core.ts',
   'packages/player-engine/src/ruleset/**/*.ts',
+  'packages/player-engine/src/replay/judgment-event.ts',
   'packages/player-engine/src/replay/simulate.ts',
+  'packages/player-engine/src/replay/simulate-lane.ts',
+  'packages/player-engine/src/replay/simulate-mines.ts',
+  'packages/player-engine/src/replay/simulate-select.ts',
+  'packages/player-engine/src/replay/simulate-wait.ts',
+  'packages/player-engine/src/replay/simulate-zone.ts',
+  'packages/player-engine/src/replay/judged-time.ts',
   'packages/player-engine/src/replay/judgment-timeline.ts',
   'packages/player-engine/src/replay/rejudge.ts',
   'packages/player-scene-model/src/**/*.ts',
@@ -217,11 +238,23 @@ const webAudioProperties = ['globalThis', 'window', 'self'].flatMap((object) =>
  * the others share. A service knows neither the UI nor the wiring: it imports no Tweakpane, `ui/` or `app/` module, not
  * even a type, and reaches the app through the deps it is given.
  */
+/**
+ * The web player fingerprints a library chart only through `services/library-chart-fingerprint.ts`: a chart listed
+ * before it is read (a Registry chart's placeholder) would otherwise be fingerprinted from its empty content.
+ */
+const libraryChartFingerprintSources = ['packages/app-play/src/services/library-chart-fingerprint.ts'];
+const libraryChartFingerprintImport = {
+  name: '@be-music/chart-model',
+  importNames: ['computeChartFingerprint'],
+  message:
+    'Fingerprint a library chart with libraryChartFingerprint (services/library-chart-fingerprint.ts), which knows a placeholder from a read chart.',
+};
+const webPlayerImports = { paths: [...engineTypeImports.paths, libraryChartFingerprintImport] };
 const webPlayerServiceSources = ['packages/app-play/src/services/**/*.ts'];
 const webPlayerServiceMessage =
   'A player service imports no Tweakpane, ui/ or app/ module; it takes what it needs as deps.';
 const webPlayerServiceImports = {
-  paths: [...engineTypeImports.paths, { name: 'tweakpane', message: webPlayerServiceMessage }],
+  paths: [...webPlayerImports.paths, { name: 'tweakpane', message: webPlayerServiceMessage }],
   patterns: [
     {
       group: ['tweakpane', 'tweakpane/*', '@tweakpane/core', '@tweakpane/core/*', ...webLayerGroup('ui', 'app')],
@@ -230,15 +263,39 @@ const webPlayerServiceImports = {
   ],
 };
 
-const browserTests = ['packages/*/src/**/*.browser.test.ts', 'packages/app-scoreboard/client/**/*.browser.test.ts'];
+const browserTests = [
+  'packages/*/src/**/*.browser.test.ts',
+  'packages/{app-registry,app-scoreboard}/client/**/*.browser.test.ts',
+];
 const nodeTestExcludes = [...configDefaults.exclude, ...browserTests];
+
+/** Packages whose tests need generated modules git does not keep, built by a global setup first. */
+const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], string>> = {
+  'app-registry': 'packages/app-registry/scripts/test-global-setup.ts',
+};
+/** Packages with a browser client next to `src/`, whose node tests run with the package's. */
+const clientTestPackages = new Set<string>(['app-registry']);
+/**
+ * Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. Every statement is a round
+ * trip to that process, so on a busy runner such a test outlasts Vitest's default timeout of 5 s.
+ */
+const workerdTestPackages = new Set<string>(['app-dashboard', 'app-registry']);
+/** Packages with tests that start Miniflare, which leaves its temp folder behind; see the setup file. */
+const miniflareTestPackages = new Set<string>(['app-dashboard', 'app-registry', 'service-web-theme']);
+const miniflareTestSetup = 'scripts/test/own-temp-folder.ts';
 
 const workspaceProjects = workspacePackages.map((name) => ({
   extends: true as const,
   test: {
     name: `@be-music/${name}`,
-    include: [`packages/${name}/src/**/*.test.ts`],
+    include: [
+      `packages/${name}/src/**/*.test.ts`,
+      ...(clientTestPackages.has(name) ? [`packages/${name}/client/**/*.test.ts`] : []),
+    ],
     exclude: nodeTestExcludes,
+    ...(generatedTestSetups[name] === undefined ? {} : { globalSetup: [generatedTestSetups[name]] }),
+    ...(workerdTestPackages.has(name) ? { testTimeout: 30_000, hookTimeout: 60_000 } : {}),
+    ...(miniflareTestPackages.has(name) ? { setupFiles: [miniflareTestSetup] } : {}),
   },
 }));
 
@@ -261,6 +318,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Node 26 warns on every read of `globalThis.localStorage` without `--localstorage-file`; the browser code under test
+    // reads it to see whether storage exists. Turning Web Storage off leaves it undefined, as it already was, but quiet.
+    execArgv: ['--no-webstorage'],
     // Many engine tests wait on the wall clock (input scheduled in real time) rather than compute, so on CI's few cores
     // more workers than cores keep them overlapping instead of queueing behind each other.
     ...(process.env.CI === 'true' ? { maxWorkers: '200%' } : {}),
@@ -280,6 +340,7 @@ export default defineConfig({
           name: '@be-music/app-scoreboard',
           // The pages' stylesheet, icons and client script are generated, not kept in git.
           globalSetup: ['packages/app-scoreboard/src/test-support/global-setup.ts'],
+          setupFiles: [miniflareTestSetup],
           include: ['packages/app-scoreboard/src/**/*.test.ts', 'packages/app-scoreboard/client/**/*.test.ts'],
           exclude: nodeTestExcludes,
           // The API tests start a workerd process (Miniflare) for real D1 and R2 bindings.
@@ -305,6 +366,12 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: browserTests,
+          // One Node process serves every module to the pages and reads every network event Chromium reports for them,
+          // over 100,000 in a run. More pages than it keeps up with leave it seconds behind the browser, and a click or a
+          // key waits in that queue: it times out, or goes to the iframe of the file before ("Frame was detached").
+          maxWorkers: 2,
+          // Vitest runs projects with different `maxWorkers` in groups of their own, this one after the Node projects.
+          sequence: { groupOrder: 1 },
           browser: {
             enabled: true,
             headless: true,
@@ -328,8 +395,11 @@ export default defineConfig({
             'scripts/bench/**/*.test.ts',
             'scripts/cloudflare/**/*.test.ts',
             'scripts/course-checklist/**/*.test.ts',
+            'scripts/css/**/*.test.ts',
             'scripts/lint/**/*.test.ts',
+            'scripts/performance/**/*.test.ts',
             'scripts/release/**/*.test.ts',
+            'scripts/worktree/**/*.test.ts',
           ],
         },
       },
@@ -341,11 +411,13 @@ export default defineConfig({
       include: [
         `packages/{${workspacePackages.join(',')},app-play,app-scoreboard}/src/**/*.ts`,
         'packages/app-scoreboard/client/**/*.ts',
+        'packages/app-registry/client/**/*.ts',
       ],
       exclude: [
         'packages/**/*.test.ts',
         'packages/app-scoreboard/src/test-support/**',
         'packages/app-scoreboard/src/**/*.generated.ts',
+        'packages/app-registry/src/**/*.generated.ts',
         'packages/app-scoreboard/client/**/*.d.ts',
         'packages/*/src/cli.ts',
         'packages/*/src/**/*.d.ts',
@@ -457,8 +529,11 @@ export default defineConfig({
       'packages/app-scoreboard/src/pages/icons.generated.ts',
       'packages/app-scoreboard/src/pages/fonts.generated.ts',
       'packages/app-scoreboard/src/pages/client.generated.ts',
+      'packages/app-scoreboard/src/pages/reference.generated.ts',
+      'packages/app-registry/src/pages/client.generated.ts',
       // Generated by drizzle-kit, which compares and rewrites them in its own layout.
       'packages/app-scoreboard/migrations/meta/**',
+      'packages/app-registry/migrations/meta/**',
       // Written by the Scoreboard's OpenAPI test, which compares it byte for byte.
       'packages/app-scoreboard/openapi.json',
     ],
@@ -481,6 +556,8 @@ export default defineConfig({
       'packages/app-scoreboard/src/pages/icons.generated.ts',
       'packages/app-scoreboard/src/pages/fonts.generated.ts',
       'packages/app-scoreboard/src/pages/client.generated.ts',
+      'packages/app-scoreboard/src/pages/reference.generated.ts',
+      'packages/app-registry/src/pages/client.generated.ts',
     ],
     options: {
       typeAware: true,
@@ -579,7 +656,7 @@ export default defineConfig({
       {
         files: webPlayerSources,
         rules: {
-          'no-restricted-imports': ['error', engineTypeImports],
+          'no-restricted-imports': ['error', webPlayerImports],
           'no-restricted-globals': ['error', ...webAudioGlobals],
           'no-restricted-properties': ['error', ...webAudioProperties],
         },
@@ -588,6 +665,18 @@ export default defineConfig({
         files: webPlayerServiceSources,
         rules: {
           'no-restricted-imports': ['error', webPlayerServiceImports],
+        },
+      },
+      {
+        files: libraryChartFingerprintSources,
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {
+              ...webPlayerServiceImports,
+              paths: webPlayerServiceImports.paths.filter((path) => path !== libraryChartFingerprintImport),
+            },
+          ],
         },
       },
       {

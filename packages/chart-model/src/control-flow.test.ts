@@ -1,6 +1,13 @@
 import type { BMSControlFlowEntry } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { drawRandomOutcomes, evaluateControlFlow, hasControlFlow, type RandomDraws } from './control-flow.ts';
+import {
+  collectUndrawnControlFlow,
+  drawRandomOutcomes,
+  evaluateControlFlow,
+  hasConditionalBlock,
+  hasControlFlow,
+  type RandomDraws,
+} from './control-flow.ts';
 
 const DIRECTIVES = new Set([
   'RANDOM',
@@ -16,6 +23,11 @@ const DIRECTIVES = new Set([
   'SKIP',
   'DEF',
   'ENDSW',
+  'CONDITIONAL',
+  'WHEN',
+  'ELSEWHEN',
+  'DEFAULT',
+  'ENDCONDITIONAL',
 ]);
 
 /**
@@ -175,8 +187,28 @@ describe('evaluateControlFlow', () => {
     ];
     expect(activeLines(lines, draws(1, 2))).toEqual(['11:01', '12:02']);
     expect(activeLines(lines, draws(1, 1))).toEqual(['12:02']);
-    // The inner line is still drawn (and must be in the draws) when its branch is not taken.
-    expect(activeLines(lines, draws(2, 2))).toEqual([]);
+    // Only the innermost #IF counts, as in LR2 and beatoraja: the outer one is not taken here.
+    expect(activeLines(lines, draws(2, 2))).toEqual(['11:01']);
+    // The inner #RANDOM is still drawn (and must be in the draws) when no branch is taken.
+    expect(activeLines(lines, draws(2, 1))).toEqual([]);
+  });
+
+  test('an #IF after one whose #ENDIF is missing decides alone', () => {
+    const lines = ['#RANDOM 2', '#IF 1', '#00111:01', '#IF 2', '#00112:02', '#ENDIF', '#00113:03'];
+    const draw = (value: number): RandomDraws => [{ command: 'RANDOM', range: 2, value }];
+    expect(activeLines(lines, draw(1))).toEqual(['11:01', '13:03']);
+    // Its #ENDIF gives the lines after it back to the #IF left open.
+    expect(activeLines(lines, draw(2))).toEqual(['12:02']);
+  });
+
+  test('a taken #IF does not bring back a #CASE that is not taken', () => {
+    const lines = ['#RANDOM 1', '#SWITCH 2', '#CASE 1', '#IF 1', '#00111:01', '#ENDIF', '#SKIP', '#ENDSW'];
+    const draws = (value: number): RandomDraws => [
+      { command: 'RANDOM', range: 1, value: 1 },
+      { command: 'SWITCH', range: 2, value },
+    ];
+    expect(activeLines(lines, draws(1))).toEqual(['11:01']);
+    expect(activeLines(lines, draws(2))).toEqual([]);
   });
 
   test('#SWITCH falls through from the matching #CASE until #SKIP, and #DEF takes the rest', () => {
@@ -266,5 +298,67 @@ describe('evaluateControlFlow', () => {
     expect(() => evaluateControlFlow(chart, [{ ...valid[0]!, range: 3 }, valid[1]!])).toThrow(RangeError);
     expect(() => evaluateControlFlow(chart, [{ ...valid[0]!, value: 3 }, valid[1]!])).toThrow(RangeError);
     expect(() => evaluateControlFlow(chart, [valid[0]!, { ...valid[1]!, value: 2 }])).toThrow(RangeError);
+  });
+});
+
+describe('collectUndrawnControlFlow', () => {
+  const undrawn = (lines: string[]) => {
+    const result = collectUndrawnControlFlow(source(lines));
+    return {
+      draws: result.draws,
+      lines: result.lines.map((entry) =>
+        entry.kind === 'header' ? `#${entry.command} ${entry.value}` : `${entry.channel}:${entry.events[0]!.value}`,
+      ),
+    };
+  };
+  const block = (...lines: string[]) => ['#CONDITIONAL 1', ...lines, '#ENDCONDITIONAL'];
+
+  test('lists the first #DEFAULT branch of each block, headers included', () => {
+    expect(
+      undrawn([
+        ...block('#00111:0A', '#WHEN MISS>0', '#00111:0B', '#DEFAULT', '#BPM 90', '#00111:0C', '#DEFAULT', '#00111:0D'),
+        ...block('#WHEN COMBO>0', '#00211:0E'),
+        ...block('#DEFAULT', '#00311:0F'),
+      ]),
+    ).toEqual({ draws: false, lines: ['#BPM 90', '11:0C', '11:0F'] });
+  });
+
+  test('lists a nested block only inside a #DEFAULT branch', () => {
+    expect(
+      undrawn([
+        ...block('#WHEN MISS>0', ...block('#DEFAULT', '#00111:0A'), '#DEFAULT', ...block('#DEFAULT', '#00111:0B')),
+      ]).lines,
+    ).toEqual(['11:0B']);
+  });
+
+  test('leaves out what an #IF or a #SWITCH decides, even with one outcome', () => {
+    const lines = [
+      '#RANDOM 1',
+      '#00111:0A',
+      '#IF 1',
+      ...block('#DEFAULT', '#00111:0B'),
+      '#ENDIF',
+      '#ENDRANDOM',
+      '#SETSWITCH 1',
+      '#CASE 1',
+      ...block('#DEFAULT', '#00111:0C'),
+      '#ENDSW',
+      ...block('#DEFAULT', '#RANDOM 2', '#IF 1', '#00111:0D', '#ENDIF', '#00111:0E', '#ENDRANDOM', '#00111:0F'),
+    ];
+    // The `#RANDOM` around `0E` decides nothing: no `#IF` holds the line.
+    expect(undrawn(lines)).toEqual({ draws: true, lines: ['11:0E', '11:0F'] });
+  });
+
+  test('lists the headers kept in the control flow outside every block', () => {
+    expect(undrawn(['#OPTION 1', '#RANDOM 2', '#OPTION 2', '#IF 1', '#OPTION 3', '#ENDIF', '#ENDRANDOM'])).toEqual({
+      draws: true,
+      lines: ['#OPTION 1'],
+    });
+  });
+
+  test('hasConditionalBlock finds a block at any depth', () => {
+    expect(hasConditionalBlock(source([]))).toBe(false);
+    expect(hasConditionalBlock(source(['#RANDOM 2', '#IF 1', '#00111:01', '#ENDIF', '#ENDRANDOM']))).toBe(false);
+    expect(hasConditionalBlock(source(['#RANDOM 2', '#IF 1', ...block('#DEFAULT')]))).toBe(true);
   });
 });

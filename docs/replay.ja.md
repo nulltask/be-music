@@ -13,7 +13,7 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 - [記録](#記録)
   - [解放のない入力](#解放のない入力)
 - [互換ルールセット](#互換ルールセット)
-- [LR2 / beatoraja / 名前を言ってはいけないあのゲーム リザルトの再現](#lr2--beatoraja--名前を言ってはいけないあのゲーム-リザルトの再現)
+- [LR2 / beatoraja / DX Mode リザルトの再現](#lr2--beatoraja--dx-mode-リザルトの再現)
   - [ほかのルールセットでの再判定](#ほかのルールセットでの再判定)
   - [再現度に関する注意](#再現度に関する注意)
 - [コースのリプレイ](#コースのリプレイ)
@@ -39,10 +39,12 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 1. **`chart`** — 実際に画面を流れた解決済み譜面。`#RANDOM` 制御構文の解決後、レーンシャッフル
    （RANDOM / MIRROR / S-RANDOM）と DP FLIP の適用後の最終配置です。ロングノートは `timeUs` / `endTimeUs`
-   を持つ 1 オブジェクトとして保存し、地雷は解決済みのゲージダメージを持ち、`#TOTAL` / `#RANK` /
+   を持つ 1 オブジェクトとして保存し、地雷は解決済みのゲージダメージを持ち（KaleidBeat のポーションは `recovery` を持つ種別
+   `potion` のノーツ、ロングノートの `lnMode` は KaleidBeat の HLN である `4` になることがあります）、`#TOTAL` / `#RANK` /
    `#DEFEXRANK` は生の値のまま保持します（各ルールセットが自分のデフォルト式を適用できるように）。
    `chart.sha256` には譜面**ファイル**の SHA-256 を刻印し、ログを内容ベースで元譜面と照合できます。
    `chart.md5` には同じバイト列の MD5（LR2 と LR2IR が使うキー）を刻印します。
+   KaleidBeat の `.bmd` 譜面には `chart.bmd: true` を付け、表示側がそのスコアを見分けられるようにします。ほかの譜面では省略します。
    2 つの Be-Music Fingerprint（`bmfp0:…`、[fingerprint-spec.ja.md](./fingerprint-spec.ja.md) を参照）は、
    ファイルのバイト列ではなく遊ぶ内容で譜面を識別するので、キー音 / BGA / メタデータの編集、保存し直し、
    BMS ↔ bmson の変換を経ても同じ譜面のログどうしが一致します。`chart.chartFingerprint` はすべての
@@ -51,8 +53,8 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
    ない譜面では 2 つは等しくなります。レーンオプション（RANDOM / MIRROR / S-RANDOM、DP FLIP）はどちらにも
    含みません（これらは `play` に記録します）。記録処理はどちらも元の譜面（`recordReplay.sourceChart`、読み込んだ
    ままの譜面。ホストが渡さなければエンジンは受け取った譜面を使います）と `play.randomDraws` から、譜面の
-   拡張子（`PlayerOptions.laneModeExtension`）をレーン構成の入力として求めます。エンジンに渡す前に `#RANDOM` を
-   解決したりレーンを書き換えたりするホスト（ブラウザプレイヤーはすべての譜面を解決し、beatoraja シーンは DP FLIP
+   パス（`recordReplay.chartPath`、なければ `PlayerOptions.laneModeExtension` の拡張子）をレーン構成の入力として
+   求めます。エンジンに渡す前に `#RANDOM` を解決したりレーンを書き換えたりするホスト（ブラウザプレイヤーはすべての譜面を解決し、beatoraja シーンは DP FLIP
    を譜面に焼き込みます）は元の譜面を渡します。渡さなければ譜面 fingerprint は省かれ、プレイ fingerprint はホストの
    作業用コピーを表してしまいます。求められなかったフィールドは省きます。これらのフィールドの無いログもそのまま
    読み込めます。
@@ -105,7 +107,11 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 `results.*.minePoor` は `judge.poor` に含まれる LR2 の地雷被弾数です。判定ノートを消費せず、コンボも切りません。コース BP では判定済みノート数から地雷を除き、POOR として各被弾を1回数えます。エンジンのサマリーと結果スコアも同じ任意フィールドを持ちます。修正後の beta3 地雷規則を適用するには、旧キャッシュを再シミュレーションし、保存済みの派生記録を再集計します。
 
-`results.*.fullCombo` は、beatoraja FIVEKEYS/PMS の空 POOR 後の終了時のフルコンボ可否を必要な場合に記録します。全ノート GOOD 以上も引き続き必要です。エンジンとシミュレータが現在のコンボから確定するため、最初のノートより前の空 POOR は、その後のフルコンボを妨げません。このフィールドのない旧キャッシュは判定数による互換動作を保つので、修正後のモード規則を適用するには再シミュレーションします。コース結果も可否を保持し、コース全体のコンボ条件と合わせて判定します。
+`results.*.fullCombo` は、判定数だけではフルコンボかどうかが決まらないプレイで、その可否を記録します。記録があればランプはこの値で決まり、ほかのプレイでは省きます。全ノート GOOD 以上も引き続き必要です。記録するプレイは 2 種類あります。1 つは beatoraja FIVEKEYS/PMS で空 POOR を出したプレイです。エンジンとシミュレータが現在のコンボから確定するため、最初のノートより前の空 POOR は、その後のフルコンボを妨げません。もう 1 つは `#CONDITIONAL` ブロックを持つ譜面のプレイです。分岐のノート数は `noteCount` より多いことも少ないこともあるため、プレイが判定するノートをすべて取ったかどうかで決めます。このフィールドのない旧キャッシュは判定数による互換動作を保つので、現在の規則を適用するには再シミュレーションします。コース結果も可否を保持し、コース全体のコンボがプレイした全ノートに届くという条件と合わせて判定します。
+
+`results.*.judgedNotes` は、beatoraja の 9 KEY の規則で判定したプレイの、判定済みのノート数です。この規則では 1 つのノートにつくミスが [1 回まで](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor) なので、BAD のノートは残ってもう一度判定され、ミスのついたノートは POOR なしで通り過ぎます。そのため、判定数を合計してもノート数になりません。BP に加える未判定のノートは、この値から求めます。ほかのプレイと、この規則より前のキャッシュにはありません。
+
+`results.*.playedNoteCount` は、`#CONDITIONAL` ブロックを持つ譜面のプレイが判定するはずだった数です。`noteCount` のうち `#DEFAULT` の枝のノートを、採った枝のノートに置き換えて数えます。評価しないまま終わったブロックは `#DEFAULT` の枝として数え、ルールセットが判定しないノート（plugout の AUTO SCRATCH）は含めません。BP と LR2 のコースのクリア判定では、未判定のノートをこの数から求めます。ほかの譜面の結果と旧キャッシュにはこのフィールドがなく、`noteCount` から求めます（`fullCombo` が `true` なら GOOD 以上の数から求めます）。旧キャッシュに現在の規則を適用するには再シミュレーションします。
 
 ### 入力ソース
 
@@ -153,7 +159,9 @@ Be-Music のリプレイには、プレイ時の譜面、入力、適用した�
 
 **実際に効いたプレイオプション。** 選択時のスナップショット（`play.options`、[プレイヤーが見ていたもの](./replay-browser.ja.md#プレイヤーが見ていたもの) を参照）とは別に、`play` は判定と譜面を決める型付きフィールドを持ち、オプションが OFF の間はそれぞれ省略されます。`judgeAlgorithm` と `customJudge`（beatoraja の判定アルゴリズムと CUSTOM JUDGE の倍率）、`gaugeAutoShift` と `bottomShiftableGauge`、`autoScratch1P` / `autoScratch2P`、`anyKey`（ANY KEY。`inputs` は各キー自身のレーンを残し、リプレイで割り当て直します）、変更内容を伴う譜面変更オプション — `longNoteModifier`・`longNoteRate`・`longNoteModifierChangeCount`、`mineModifier`・`mineModifierChangeCount`、`scrollModifier`・`scrollSection`・`scrollRate`・`scrollModifierTimeline`・`scrollModifierChanged`、`extraNoteDepth`・`extraNoteScratch`・`extraNoteChangeCount`、LR2 EXTRA MODE の `lr2ExtraMode`・`lr2ExtraLevel`・`lr2ExtraEffectiveLevel`・`lr2ExtraConvertedObjectCount`・`lr2ExtraTempo`、7 TO 9 の `sevenToNinePattern`・`sevenToNineType`・`sevenToNineThresholdBPM`・`sevenToNineApplied` — そしてバトル・変換モードの `battleMode`、元譜面の `battleSourceVariant`、`battleTempo`、`battleAssist1P` / `battleAssist2P`、`battleChangedObjectCount`、`battleDroppedObjectCount`、LR2 D-BATTLE の `dBattleScratch` です。`chart.notes` はこれらすべてを適用した後の譜面なので、リプレイやシミュレーションが再抽選することはありません。生成された LN の始点は `generatedLongNote: true`、生成された地雷は `silent: true` と解決済みの `damage`、移動したノートは `sourceChannel` を持ちます。`chart.headerBPM` と `chart.bpmRange` は、テンポで譜面を分類するオプションが読むヘッダ BPM と BPM の最小・最大を保持します。
 
-**2 人プレイ。** 2 人プレイ（`play.battleMode: "TWO-PLAYER"`：LR2 の BATTLE、または名前を言ってはいけないあのゲームの 2 人プレイ）は、両プレイヤーの押下を 1 本の `inputs` に記録し、それぞれ自分の側のチャンネル（`1x` / `2x`）に載せます。`results.native` は 1P、`results.secondPlayer` は 2P の結果で、形は同じです。`play.gauge2P` は 2P のゲージです。ログの再シミュレーションは、ライブのプレイと同じく各サイドを個別に判定します。
+**ロングノート。** `play.longNoteOverride` は [Long Note Override](./play-options-modifiers.ja.md#long-note-override) で、AUTO のときは省きます。`play.longNoteOverrideChangeCount` は変更したノートの数です。ノートの `lnMode` は演奏した種別で、Override が変えたノートには、譜面が指定した種別を `sourceLNMode` に残します。`resolveReplayNoteStatistics`（`@be-music/player-engine/replay`）は、種別ごとのノート数と判定数を、譜面のとおり、演奏したとおり、実際に通った `#CONDITIONAL` の枝だけ、の 3 通りで数えます。`chart.noteCount` は引き続きノートの数、結果の `noteCount` は判定の数です。
+
+**2 人プレイ。** 2 人プレイ（`play.battleMode: "COUPLE"` または `"TWO-PLAYER"`：LR2 の BATTLE、または名前を言ってはいけないあのゲームの 2 人プレイ）は、両プレイヤーの押下を 1 本の `inputs` に記録し、それぞれ自分の側のチャンネル（`1x` / `2x`）に載せます。`results.native` は 1P、`results.secondPlayer` は 2P の結果で、形は同じです。`play.gauge2P` は 2P のゲージです。ログの再シミュレーションは、ライブのプレイと同じく各サイドを個別に判定します。
 
 時刻は譜面ゼロ基準の整数マイクロ秒です（エンジンのノート時刻と同じ t = 0）。記録した入力が実際にどこまで細かいかは、入力イベントの時刻の精度で決まります。ブラウザーはこの時刻を粗くしますが、デプロイ版の player のような cross-origin isolated なページでは粗くする度合いが小さくなります（Chromium では 5 µs、それ以外では 100 µs）。ただし多くの場合は、入力デバイスのポーリング（125 Hz で 8 ms、1000 Hz で 1 ms）が先に精度の上限になります。
 
@@ -165,7 +173,7 @@ TypeScript 型・シリアライザ・防御的パーサは
 
 記録はエンジン側が担い、全ホスト（ブラウザの LR2 / beatoraja シーン、将来の TUI 採用）が 1 つの実装を共有
 します。`PlayerOptions.onReplayRecorded` を設定すると記録が有効になり、エンジンは prepared chart を
-スナップショットし、判定対象の押下（`lane-input`）と解放（`kitty-state` release。解放を伝えない入力では
+スナップショットし、判定対象の押下（`lane-input`）と解放（`kitty-state` の解放。解放を伝えない入力では
 エンジンが推定した解放、[解放のない入力](#解放のない入力)）を `pressedAt` 補正済みの譜面相対時刻で記録し、空 POOR を native キャッシュ用にカウントし、`autoPlay` / `manualPlay` の解決直前
 （ESC 中断時を含む）に組み上がった `BeMusicReplay` をコールバックへ渡します。すべてのノートの判定が済んだあとの
 ESC は中断ではありません。ホストが `holdAfterChart` を早めに放し、判定するものがなくなった時点でプレイは完了として
@@ -180,6 +188,16 @@ ESC は中断ではありません。ホストが `holdAfterChart` を早めに�
 進みます。そのため、ある入力のすぐあとに取り出した入力が、それより古く読めることがありました。入力は起きた順に
 エンジンへ届くので、この下限が取り除くのはそのずれだけです。短いタップが押下より前に解放を記録することは
 なくなりました。
+
+押下と解放は、リプレイに記録する時刻で判定します。入力は、その時刻を過ぎたティックのあとにエンジンへ届くことが
+あります。そのティックが、見逃し、Hell Charge のゲージの刻み、FREE ZONE の終わりをすでに確定していることもあります。
+エンジンは確定した判定を変えず、入力を、最後に確定した判定の 1 マイクロ秒後の時刻で判定して記録します。間に確定した
+判定がなければ、入力自身の時刻を使います。そのため、再判定はプレイ時と同じ順で入力と判定を適用します。入力の時刻が
+動く幅は、届くまでの遅れ以下で、ふつうは数ミリ秒です。LR2 と beatoraja も、確定した判定を取り消さず、遅れた入力を
+待ちません。LR2 は、入力を読み取ったループの時刻で判定します
+（[OpenLR2 `LR2f.cpp` L12613–L12629](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L12613-L12629)）。
+beatoraja は、入力自身の時刻で判定しますが、同じノートを二度は判定しません
+（[`JudgeManager.java` L346–L401](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/play/JudgeManager.java#L346-L401)）。
 
 各ログはトップレベルに、記録したソフトウェアを表す **`recorder`**（`{ name, version, build, engine, platform }`）
 を持ちます。アプリ側の項目はホストが `recordReplay.recorder` で宣言し（ブラウザプレイヤーは
@@ -237,13 +255,13 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 ## 互換ルールセット
 
 **このプレイヤーは独自の判定ロジックを持ちません。** すべてのライブプレイは 4 つの互換ルールセット
-`'lr2'`（デフォルト）/ `'beatoraja'` / `'____'` / `'plugout'`（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）のいずれかで動作し（`PlayerOptions.judgeRuleset`）、
+`'lr2'`（デフォルト）/ `'beatoraja'` / `'dx'` / `'plugout'`（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）のいずれかで動作し（`PlayerOptions.judgeRuleset`）、
 判定に関わる決定はすべてルールセットが所有します。
 
 - 判定幅（符号付き・文脈別: 鍵盤 / スクラッチ、通常ノート / ロングノート終端）。LR2 の `#EXRANKxx` タイムラインを含む
 - 押下がどのノートを取るか（`lowest` / `combo` / `duration` / `score`）と LR2 のタップを前方へ再判定する連鎖
-- ロングノートの扱い: LR2 はすべて LN、beatoraja は譜面の `#LNMODE` に従う、名前を言ってはいけないあのゲームはすべて CN。
-  チャージ系は始点と終点を別々に判定します
+- ロングノートの始点・終点・ゲージの刻みの判定方法。種別（LN、CN、HCN、HLN）自体は、どのルールセットでも譜面が決めます
+  （[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。
 - 空 POOR の窓と、コンボが切れるかどうか
 - ゲージの種類とカーブ、TOTAL のデフォルト、guts 緩和、クリア判定
 - スコア計算式と EX-SCORE の分母
@@ -255,32 +273,34 @@ kitty キーボードプロトコルのない端末は、キーを 1 回の押�
 
 ゲージ選択は独立したオプション（`PlayerOptions.gauge`）で、LR2 の名前（`GROOVE` / `EASY` / `HARD` / `DEATH`）
 で指定します。各ルールセットが自分のラインナップへ対応付けます（`GROOVE` は beatoraja の `NORMAL`、`DEATH` は
-`HAZARD`。名前を言ってはいけないあのゲームに HAZARD 相当は無いため `DEATH` は `EX-HARD` に丸められます）。
+`HAZARD`。名前を言ってはいけないあのゲームに HAZARD 相当は無いため、出典のない `DEATH` はコース以外ではエラーにします）。
 
-`bms-player` では `--ruleset <lr2|beatoraja|____>` と `--gauge <GROOVE|EASY|HARD|DEATH>` で指定できます。
+`bms-player` では `--ruleset <lr2|beatoraja|dx|plugout>` と
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>` で指定できます。出典を指定するゲージは `--gauge <source>:<NAME>`（`lr2:HARD`）です。
 
-## LR2 / beatoraja / 名前を言ってはいけないあのゲーム リザルトの再現
+## LR2 / beatoraja / DX Mode リザルトの再現
 
 `@be-music/player-engine/replay` の `simulateReplay(replay, { ruleset })` が 1 ルールセットで入力列を再生し、
-`simulateReplayRulesets(replay)` が 3 つ全てを実行します。判定幅・ノート選択・ロングノート仕様・
+`simulateReplayRulesets(replay)` が 4 つ全てを実行します。表にない `plugout` の規則は [ADR 0044](./adr/0044-plugout-ruleset.ja.md) にあります。判定幅・ノート選択・ロングノート仕様・
 空 POOR・ゲージ表がルールセットごとに異なります。定数の出典は
 [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) に記載しています。
 
-| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                    | 名前を言ってはいけないあのゲーム (`____/0`)                          |
-| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
-| 出典                  | lr2oraja / OpenLR2                                      | beatoraja master                                             | コミュニティ実測 (https://iidx.org)                                  |
-| 判定幅（RANK NORMAL） | ±18/±40/±100/±200 ms                                    | ±15/±45/±112.5/late 210 · early 165 ms（7K, judgerank 75 %） | ±16.67/±33.33/±116.67/±250 ms                                        |
-| ランクスケーリング    | LR2 アンカー補間、BAD 固定                              | judgerank 線形、空 POOR 窓固定                               | なし                                                                 |
-| ノート選択            | Lowest + multi-BAD 連鎖                                 | Combo（デフォルト。duration / lowest / score 選択可）        | Lowest                                                               |
-| ロングノート          | 全て LN（終端確定の 1 判定）                            | ノートごとの LN / CN / HCN                                   | 全て CN（mode 3 は HCN ゲージ）                                      |
-| 空 POOR 窓            | 早側のみ 1000 ms                                        | late 150 / early 500 ms（7K）                                | 未測定 — beatoraja の窓を代用                                        |
-| CN の離しの判定幅     | —                                                       | モードごとのロングノート終端の表                             | ±200 ms 以内は PGREAT のみ、BAD は +220 / −280 ms まで（範囲は暫定） |
-| 空 POOR でコンボ切断  | しない                                                  | 5K / PMS のみ                                                | しない                                                               |
-| マネースコア          | `(4·PG + 2·GR + GD) × 50000 / notes`                    | —                                                            | —（BISTROVER で廃止）                                                |
-| ゲージ                | lr2oraja LR2 表（2 % 未満即死、32 % 未満ダメージ ×0.6） | beatoraja ネイティブ表                                       | https://iidx.org 表（a 値回復、HARD は 30 % 以下でダメージ半減）     |
+| 項目                  | LR2 (`lr2/0`)                                           | beatoraja (`beatoraja/0`)                                               | DX Mode (`dx/0`)                                                     |
+| --------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 出典                  | lr2oraja / OpenLR2                                      | beatoraja master                                                        | コミュニティ実測 (https://iidx.org)                                  |
+| 判定幅（RANK NORMAL） | ±18/±40/±100/±200 ms                                    | ±15/±45/±112.5/late 210 · early 165 ms（7K, judgerank 75 %）            | ±16.67/±33.33/±116.67/±250 ms                                        |
+| ランクスケーリング    | LR2 アンカー補間、BAD 固定                              | judgerank 線形、空 POOR 窓固定                                          | なし                                                                 |
+| ノート選択            | Lowest + multi-BAD 連鎖                                 | Combo（デフォルト。duration / lowest 選択可、score はシミュレータのみ） | Lowest                                                               |
+| ロングノート          | ノート自身の種別（LN、CN、HCN、HLN）                    | 同じ                                                                    | 同じ                                                                 |
+| 空 POOR 窓            | 早側のみ 1000 ms                                        | late 150 / early 500 ms（7K）                                           | 未測定 — beatoraja の窓を代用                                        |
+| CN の離しの判定幅     | GOOD の窓の中は PGREAT、BAD は ±200 ms まで             | モードごとのロングノート終端の表                                        | ±200 ms 以内は PGREAT のみ、BAD は +220 / −280 ms まで（範囲は暫定） |
+| 空 POOR でコンボ切断  | しない                                                  | 5K / PMS のみ                                                           | しない                                                               |
+| ノートにつくミス      | 何度でも                                                | 何度でも。PMS は 1 回までで、BAD のノートは残る                         | 何度でも                                                             |
+| マネースコア          | `(4·PG + 2·GR + GD) × 50000 / notes`                    | —                                                                       | —（BISTROVER で廃止）                                                |
+| ゲージ                | lr2oraja LR2 表（2 % 未満即死、32 % 未満ダメージ ×0.6） | beatoraja ネイティブ表                                                  | https://iidx.org 表（a 値回復、HARD は 30 % 以下でダメージ半減）     |
 
-EX スコアは全ルールセットで PGREAT × 2 + GREAT × 1、DJ LEVEL は 名前を言ってはいけないあのゲームの 9 分率です。チャージノート系の
-ルールセットはロングノートの始点・終端を 2 判定ノートとして数えます（各ルールセットの分母は
+EX スコアは全ルールセットで PGREAT × 2 + GREAT × 1、DJ LEVEL は 名前を言ってはいけないあのゲームの 9 分率です。どのルールセットでも、
+CN と HCN は始点・終端の 2 判定ノート、LN と HLN は 1 判定ノートとして数えます（各ルールセットの分母は
 `result.noteCount` が報告します）。
 
 ### ほかのルールセットでの再判定
@@ -302,11 +322,11 @@ flowchart TD
 ```
 
 - **not-simulated** と理由（`findReplayNotSimulatedReason`）: 参照元のないゲージが対象に定義されていない場合は
-  `gauge` です（beatoraja での `P-ATTACK`、LR2 での `EX-HARD` と `ASSIST-EASY`、コース以外の ???? での
+  `gauge` です（beatoraja での `P-ATTACK`、LR2 での `EX-HARD` と `ASSIST-EASY`、コース以外の DX Mode での
   `DEATH`）。似たゲージには読み替えません。CUSTOM JUDGE を使ったリプレイは、CUSTOM JUDGE が
   beatoraja だけのものなので `custom-judge` です。ゲージオートシフトは理由にならず、対象のゲージの並びで持ち越します
   （[プレイオプション](./play-options-modifiers.ja.md#ゲージオートシフト)）。
-  名前を言ってはいけないあのゲームで、参照元のない `DEATH` を EX-HARD として記録した旧リプレイは、
+  DX Mode で、参照元のない `DEATH` を EX-HARD として記録した旧リプレイは、
   プレイ時のルールセットでも `gauge` になります。別のルールセットで再判定できる場合は、当時の
   EX-HARD の増減からゲージが尽きた時刻を求めます。参照元つきのゲージ（`play.gauge: "lr2:P-ATTACK"`）
   は、その参照元のゲージ、ラダー、コースゲージで再判定し、結果の `gauge.source` に参照元を記録します
@@ -360,7 +380,7 @@ flowchart TD
   s2 -->|extractCourseStage| single["単曲のリプレイ"]
 ```
 
-`simulateCourseReplay(log, { ruleset })` はコースの結果を導き直します。2 ステージ目以降は、記録された `carryIn` ではなく、**シミュレーションした**前のステージが残した状態から始め、ライブのプレイと同じく、ゲージが尽きた最初のステージでコースを止めます。ESC で投げたステージ（`play.aborted`）は、LR2 がコースの途中で投げたプレイを記録するのと同じく、ゲージにかかわらずコースを落ちたものにします。結果（`ReplayCourseResult`）は、遊んだステージの判定・FAST / SLOW・EX スコアを合計します。ノート数は全ステージで数え、判定されなかったノートはすべて BP（`missCount`）に加え、コース全体の最大コンボと最後のステージのゲージを取り、コースのランプとトロフィーを決めます（[コースと段位認定](./course.ja.md) を参照）。`createCourseReplay` は、ホストが記録したステージのログからコースのログを組み立て、エンジン自身のコース結果を `results.native` としてキャッシュします。このランプは、ステージを判定したルールセットで決めます。`resolveCoursePlayedRuleset(log)` はそのルールセットを返し（NONSTOP では結合したプレイのもの）、ステージごとに違えば `undefined` を返します。スコアボードはそのルールセットで順位を付け、ホストはそのルールセットの自己ベストに記録します。1 つの結果のランプは `resolveRulesetResultLamp(result, ruleset)` で、ランプ、コースのランプの規則、BP は `@be-music/player-engine/ruleset` の定義です（`resolveClearLamp`、`resolveCourseClearLamp`、`resolveMissCount`）。
+`simulateCourseReplay(log, { ruleset })` はコースの結果を導き直します。2 ステージ目以降は、記録された `carryIn` ではなく、**シミュレーションした**前のステージが残した状態（ゲージオートシフトでは対象のゲージすべての値）から始め、ライブのプレイと同じく、ゲージが尽きた最初のステージでコースを止めます。ESC で投げたステージ（`play.aborted`）は、LR2 がコースの途中で投げたプレイを記録するのと同じく、ゲージにかかわらずコースを落ちたものにします。結果（`ReplayCourseResult`）は、遊んだステージの判定・FAST / SLOW・EX スコアを合計します。ノート数は全ステージで数え、判定されなかったノートはすべて BP（`missCount`）に加え、コース全体の最大コンボと最後のステージのゲージを取り、コースのランプとトロフィーを決めます（[コースと段位認定](./course.ja.md) を参照）。`createCourseReplay` は、ホストが記録したステージのログからコースのログを組み立て、エンジン自身のコース結果を `results.native` としてキャッシュします。このランプは、ステージを判定したルールセットで決めます。`resolveCoursePlayedRuleset(log)` はそのルールセットを返し（NONSTOP では結合したプレイのもの）、ステージごとに違えば `undefined` を返します。スコアボードはそのルールセットで順位を付け、ホストはそのルールセットの自己ベストに記録します。1 つの結果のランプは `resolveRulesetResultLamp(result, ruleset)` で、ランプ、コースのランプの規則、BP は `@be-music/player-engine/ruleset` の定義です（`resolveClearLamp`、`resolveCourseClearLamp`、`resolveMissCount`）。
 
 **コースの識別。** `computeCourseFingerprint({ kind, constraints, stageChartFingerprints })` は、コースの種類、制約（`normalizeCourseConstraints` の読み方で正規化して並べ替えたもの）、各ステージの譜面フィンガープリントを順に並べたものから、コースを `bmcourse0:<sha256>` で表します（[fingerprint-spec.ja.md 8 章](./fingerprint-spec.ja.md#8-コース-fingerprint)）。NONSTOP コースは、ステージ間のつなぎ方（最後のステージの後に書かれたものは何もつながないので除きます）と配置モード（`intended` または `lr2`）も含めます。これらが実際に遊ぶ結合譜面を決めるからです。名前とトロフィーは含めません。そのため `.lr2crs`、beatoraja のコースファイル、難易度表のどれから読んだコースでも、譜面が同じなら同じキーになり、ランダムコースも抽選後は固定のコースと同じように扱われます。`computeCourseReplayFingerprint(log)` はログからステージのフィンガープリントを読み（遊んだステージも到達しなかったステージも読むので、失敗したプレイにもキーがつきます）、1 つでも欠けていれば `undefined` を返します。`checkCourseReplayEligibility(log)` は `checkReplayEligibility` のコース版です。遊んだステージはそれぞれ単曲と同じ確認を通る必要があり（ここではこのコースの種類のステージであることが拒否理由ではなく条件です）、遊んだステージが先に並び、どのステージのアシストもそのプレイの印になります。中断してよいのは最後に遊んだステージだけです。これは ESC で投げたプレイで、落ちたプレイとして数えます。
 
@@ -370,13 +390,16 @@ flowchart TD
 - `nonstop.connections` と `nonstop.placement`：譜面をどうつないだか。
 - `nonstop.stitch`：譜面をつないだ結合規則のバージョン（`NONSTOP_STITCH_VERSION`）。結合規則が変わっても、つないだ譜面を同じように作り直せるようにするためのものです。記録する前のログにはなく、バージョン 1 として読みます。コースのフィンガープリントには含めないので、結合処理を直してもそのコースのランキングは変わりません。
 - `nonstop.stages`：各ステージがプレイのどこにあったか（`offsetUs`、担当区間 `windowStartUs` / `windowEndUs`、FIT の `rate`）と、つなぐ前にそのステージの譜面を解決した `#RANDOM` / `#SWITCH` の抽選結果（`randomDraws`。単曲の `play.randomDraws` と同じ形で、制御構文のない譜面では省きます）。ステージの譜面とこの抽選結果があれば、つないだ譜面を作り直せます。
-- `nonstop.noteStages`：プレイの各ノーツがどのステージのものか（ノーツ id ごと）。`resolveNonstopNoteStages` が、つないだ譜面のステージ別のキーから求めます。
+- `nonstop.noteStages`：プレイの各ノーツがどのステージのものか（ノーツ id ごと）。`resolveNonstopNoteStages` が、つないだ譜面のステージ別のキーから求めます。`nonstop.stitch` が 6 以降なら、2 つのステージのノーツが同じ時刻にあるときはレーンで見分けます。1〜5 では当時の規則で求めた一覧のままなので、そうしたノーツのステージが入れ替わっていることがあります。
 
 `stages` には、これまでどおりステージごとに 1 件ずつ入ります。到達したステージは、`splitNonstopReplay` がプレイから切り出します。
 
-- ノーツはステージ自身の 0 からの時刻にし、遊んだときの FIT で変速した速さのままにします（`play.course.rate` に変速率を記録します）。
-- 打鍵は同じレーンで最も近いノーツのステージに、離鍵はその打鍵と同じステージに振り分けます。
+- ノーツを含むすべての時刻（入力、判定ランクの変更、LR2 の反転、オプション・表示・テンポの変更）は、ステージ自身の 0 から数えます。遊んだときの FIT で変速した速さのままにします（`play.course.rate` に変速率を記録します）。
+- 打鍵は同じレーンで最も近いノーツのステージに、離鍵はその打鍵と同じステージに振り分けます。LR2 の反転より後の打鍵は、判定に使われた時刻で振り分けます。
+- `play.options`、`play.view`、`play.tempo` は、ステージの担当区間が始まった時点の値です。変更の記録には、その区間での変更だけが入ります。
+- `play.randomDraws` は、ステージの譜面を解決した抽選結果です（`nonstop.stages` と同じもの）。
 - `play.course.carryIn` は、そのステージが始まったときのプレイの状態です（ステージの担当区間の始まりまでプレイをシミュレーションして求めます）。
+- `play.course.gaugeNotes` は、プレイ全体のノーツ数をノーツの種類ごとに持ちます。プレイは 1 本のゲージで進み、LR2 の HARD のダメージなどのゲージの増減量は、ステージ自身のノーツ数ではなくこの数から決まります。
 
 - `chart.chartFingerprint` にステージの譜面を記録します。到達しなかったステージの `chartFingerprint` と同じく、これでほかのコースと同じようにコースを特定できます。
 
@@ -384,7 +407,9 @@ flowchart TD
 
 `checkCourseReplayEligibility` は、NONSTOP のプレイをつないだプレイで確かめます。つないだプレイは単曲と同じ確認を通り（オートプレイは拒否し、ESC で投げたプレイは落ちたプレイとします）、`play.course.kind: 'nonstop'` を持ち、`nonstop.stages` がコースの全ステージを覆っている必要があります。各ステージは譜面を記録している必要があります。結果は、つないだプレイのフィンガープリントを `nonstop` に持ち、`stages` は空です。ステージは単体で遊んだものではないので、検証する側はステージの譜面から作り直します（記録した抽選結果、コースの制約、記録したつなぎ方・配置・結合規則で `prepareNonstopCourse` し、`resolveNonstopRun` を求めます。[コースと段位認定](./course.ja.md#nonstop-コース) と [スコアボードの設計](./scoreboard.ja.md#61-コースのランキング) を参照）。
 
-bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja はこのステージ別の判定幅を適用します。結合規則バージョン 4 以降の NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。通常のリプレイでは従来どおり `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
+NONSTOP の `nonstop.stitch` が 5 以降の場合、FREE ZONE を 1 つの採点単位として再構築します。1〜4 では従来どおり内側のノートを個別に採点するため、同じ譜面でも満点が異なる場合があります。
+
+bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja は、BMS でも bmson でも、NONSTOP のリプレイをステージ別のランクで判定します。結合規則バージョン 4 以降の NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。v0.21 の譜面のプレイには `absolute` が付き、ほかの通常のリプレイでは `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
 
 ### コースのリプレイを再生する
 
@@ -425,10 +450,10 @@ RULESET        EX     RATE     DJ   PG     GR     GD    BD    PR    EPR   FAST  
 be-music/native 1180  83.10%  AA   ...
 lr2/0          1180   83.10%   AA   ...                                          ...    140000  96.0% GROOVE CLEAR
 beatoraja/0    1174   82.68%   AA   ...
-????/0         1102   77.61%   AA   ...
+DX Mode/0         1102   77.61%   AA   ...
 ```
 
-オプション: `--ruleset=lr2,beatoraja,____|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
+オプション: `--ruleset=lr2,beatoraja,dx,plugout|all`、`--gauge=<id>`（ルールセット固有のゲージ上書き）、
 `--algorithm=combo|duration|lowest|score`（beatoraja のノート選択）、`--json`。
 
 ## バージョニング
@@ -449,14 +474,54 @@ beatoraja/0    1174   82.68%   AA   ...
 パースでき（ID は書かれたまま保持します）、再計算やリプレイでは現在のルールが適用されます。古いルールで再生する互換経路は
 ないため、数値が変わることがあります。キャッシュは正ではないので、そうしたエントリは単に古いものとして扱います。
 
-- **`lr2/0`、`beatoraja/0`、`____/0`** 開発用のリビジョン（上記）。`/1` から、地雷がルールセットの規則に従うようになりました。LR2beta3 は早い側の GREAT 境界の手前の押下・押したままの通過・地雷ごとの POOR/BP 1回加算を使います。地雷のない `____` は LR2 の方針を自身の GREAT 窓で取り入れ（暫定だった左右対称 PGREAT・ゲージのみのモデルを置き換え、その結果は残しません）、`beatoraja` では地雷の通過時にキーが押されている場合だけ爆発します（エンジン）。負の BPM の譜面は LR2 の逆スクロールに従い、反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED になります。`lr2` の DEATH ゲージは LR2 に従い、回復せず、空 POOR では減りません。 `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` は、LR2 のランクの間を補間するのではなく `#RANK 2` の判定幅を伸縮します。これらの譜面の判定には `chart.judgeRank.percent` を使わなくなりました。
+- **`dx`**（DX Mode）は、規則は同じまま ID が変わりました。ルールセットや、ゲージと BATTLE の出典に以前の ID が書かれたリプレイは、未知のルールセットとして拒否します。変更前のリーダーは `dx` を拒否します（[ADR 0067](./adr/0067-dx-mode-ruleset.ja.md)）。
+- **`lr2/0`、`beatoraja/0`、`dx/0`** 開発用のリビジョン（上記）。`/1` から、地雷がルールセットの規則に従うようになりました。LR2beta3 は早い側の GREAT 境界の手前の押下・押したままの通過・地雷ごとの POOR/BP 1回加算を使います。地雷のない `dx` は LR2 の方針を自身の GREAT 窓で取り入れ（暫定だった左右対称 PGREAT・ゲージのみのモデルを置き換え、その結果は残しません）、`beatoraja` では地雷の通過時にキーが押されている場合だけ爆発します（エンジン）。負の BPM の譜面は LR2 の逆スクロールに従い、反転より後の入力は鏡映したクロックで判定し、そこにある地雷は止まったままで、ノートを未判定のまま残したプレイは FAILED になります。`lr2` の DEATH ゲージは LR2 に従い、回復せず、空 POOR では減りません。 `lr2` では、BMS 譜面の `#DEFEXRANK`（`chart.judgeRank.sourceExRank`）と `#EXRANKxx` は、LR2 のランクの間を補間するのではなく `#RANK 2` の判定幅を伸縮します。これらの譜面の判定には `chart.judgeRank.percent` を使わなくなりました。
+- **ロングノートの種別**（すべての `/0`）。プレイは `play.longNoteSemantics: 1` を記録します。各ノートの `lnMode` は、どのルールセットでもそのとおりに判定した種別です。この欄がないリプレイは、`lr2` がすべてのロングノートを LN に、`dx` と `plugout` がすべてを CN か HCN にしていた頃のものです。その変換を通して読むため、結果は当時のままです（`withJudgedLongNotes`、[ADR 0063](./adr/0063-long-note-kinds.ja.md)）。結果の判定数が現在のプレイと違うかどうかは `hasLegacyLongNoteStructure` で分かります。これより古いリーダーはこの欄を無視し、ノートを変換して読みます。
+- **`#CONDITIONAL` のノート数**（すべての `/0`）。再判定のノート数と TOTAL は、実際のプレイと同じく `#DEFAULT` の枝だけを数えます。以前はすべての枝を数えていたため、こうしたリプレイではゲージの回復が少なくなっていました。
+- **`#CONDITIONAL` のフルコンボ**（すべての `/0`）。`#CONDITIONAL` ブロックを持つ譜面は、実際のプレイでも再判定でも、判定するノートがすべて GOOD 以上ならフルコンボです。以前は GOOD 以上の数をノート数と比べていたため、`#DEFAULT` より長い枝ではミスがあってもフルコンボになることがあり、短い枝ではフルコンボになりませんでした。`fullCombo` なしで保存した結果のランプは、判定し直すまで変わりません。
+- **`#CONDITIONAL` の未判定ノート**（すべての `/0`）。BP と LR2 のコースのクリア判定は、実際のプレイでも再判定でも、未判定のノートを採った枝のノート数（`playedNoteCount`）から求めます。以前は `noteCount` から求めていたため、短い枝を最後までプレイすると BP が多くなり、長い枝を途中でやめると BP が少なくなっていました。LR2 のコースは、こうしたステージで 1 つミスしただけで FAILED になっていました。`playedNoteCount` なしで保存した結果の BP は、判定し直すまで変わりません。
+- **2 人プレイの `#CONDITIONAL` の枝**（すべての `/0`）。2 人プレイでは各プレイヤーが自分の値で枝を採り、`RATE` も自分の側のノート数から求めます。再判定では、プレイヤーごとに記録した枝を使います。以前は 2 人で 1 つの一覧を共有し、あとから書き込んだ枝だけが残っていました。そのため、2 人が別の枝を採ると、片方のプレイヤーの再判定の結果が実際のプレイと違っていました。当時のリプレイにはこの一覧しかないので、いまも両プレイヤーをその枝で判定し直します。
+- **`#CONDITIONAL` のスコア**（`lr2/0`、`plugout/0`）。長い枝で GOOD 以上の数がノート数を超えたとき、再判定でも実際のプレイと同じく LR2 のマネースコアを 200000 で止めます。plugout の AUTO SCRATCH を使う実際のプレイでは、再判定と同じく `#DEFAULT` の枝のスクラッチだけをノート数から除きます。以前はすべての枝のスクラッチを除いていたため、ノート数と、そこから決まる TOTAL とスコアが低くなっていました。
+- **ブロックの近くの `#CONDITIONAL` の押鍵**（すべての `/0`）。ブロックの直前の空 POOR は、押した時点で、そのときレーンにあるノーツを基準に判定します。以前はブロックが分岐を選んでから判定していたため、最大 1 秒遅れ、先にゲージが尽きると判定されませんでした。再判定は、押した時点で先にあったノーツの記録（`undecided`、`movedAtUs`）に従います。以前は採った分岐のノーツと比べていたため、プレイとは別のノーツを取ったり、空 POOR の数が変わったりすることがありました。この記録のないリプレイは、いまも以前の方法で判定し直します。1 倍未満の速度でのプレイでは、ブロックまで実時間で 1 秒を超える押鍵にこの記録が付いていませんでした。
+- **ブロックを待った `#CONDITIONAL` の押鍵**（すべての `/0`）。再判定は、ブロックを待った押鍵を、実際のプレイと同じく、待っている間にほかのレーンで確定した判定のあとに判定します。以前は押した時刻の順に判定していたため、最大コンボとゲージがプレイと違うことがあり、ゲージが尽きてプレイが終わる場合は判定数も違うことがありました。ANY KEY、`STRICTMINE`、LR2 の BAD が次のノーツに続く判定では、ブロックが動かしたり外したりしたノーツを、押した時点の位置で扱います（`arrangedNotes`）。このようなブロックを持つ譜面のリプレイは、判定し直した結果が以前と変わることがあります。
+- **ブロックの外の `#CONDITIONAL` のノーツ**（すべての `/0`）。分岐がブロックの外のノーツを置き換えたときと、ブロックの外で始まったロングノートを終わらせたときは、実際にプレイ中だったノーツをリプレイに記録し、再判定もそれに従います。以前は同じ位置の両方のノーツを記録するか、どちらも記録せず、ロングノートの終点は `#DEFAULT` のままでした。そのころのリプレイには、誤って譜面に出たノーツがそのまま残っています。ブロックは位置の順に記録します。以前はファイルの順で、後ろのブロックより後に書かれたブロックは評価が遅れていました。
+- **BEST CLEAR と SELECT TO UNDER のコース**（すべての `/0`）。コースの再判定では、実際のプレイと同じく、オートシフトの対象のゲージをそれぞれの値のまま次のステージに持ち越します。NONSTOP のプレイから切り出したステージの `carryIn` も同じです。以前は、結果に出たゲージの値をすべてのゲージに使っていたため、ゲージとランプが実際のプレイと違うことがありました。以前に記録したコースのリプレイも必要な情報を持っているので、正しい結果になります。
+- **2 つのキーで押しているスクラッチレーン**（`lr2/0`、`dx/0`、`plugout/0`）。スクラッチレーンは、最後のキーを離したときに離したことになります。LR2 がターンテーブルの 2 方向をひとつのボタンとして読むためです。以前は、プレイでも再判定でも、どれかのキーを離した時点で保持中のスクラッチのロングノートが終わっていたため、ターンテーブルを逆に回すと途切れていました。このような離鍵を含むリプレイは、判定し直した結果が以前と変わることがあります。
+- **地雷の近くの押下**（`lr2/0`、`dx/0`、`plugout/0`）。プレイでも再判定でも、LR2 と同じく、レーンのオブジェクトを 1 つずつ扱います。レーンの次のオブジェクトが地雷の間、押下は地雷だけに向かい、未判定のノートの後ろにある地雷はそのノートを待ちます（[地雷](./player-spec.ja.md#地雷)）。以前は、1 回の押下が地雷を爆発させたうえでノートも判定し、地雷は手前に何があっても自分の時刻に確かめていました。このような押下を含むリプレイは、以前と違う結果になることがあります。
+- **レーンの次のノートだけにつく空 POOR**（`lr2/0`、`plugout/0`）。空 POOR は、レーンの次の未判定ノートだけにつきます。`lr2` では、そのノートが 1 秒未満の先になければなりません。以前は判定済みのノートからも発生し、LR2 の 1 秒はちょうどを含んでいました。そのため、リプレイの空 POOR が減り、ゲージが増えることがあります。
+- **ロングノートや地雷に続く BAD**（`lr2/0`）。BAD は、BAD 窓の中にあるレーンの次のオブジェクトへ押下を渡します。LN と地雷も含みます（[multi-BAD](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor)）。以前はロングノートで止まり、地雷は素通りしていました。このような押下を含むリプレイは、以前と違う結果になることがあります。
+- **9 KEY のノートにつくミスは 1 回まで**（`beatoraja/0`）。9 KEY では、beatoraja の `JudgeProperty.PMS` と同じく、プレイでも再判定でも 1 つのノートにつくミスは 1 回までです（[空 POOR](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor)）。以前は BAD がノートを取り、1 つのノートに空 POOR が何度でもつき、さらに見逃し POOR もついていたため、ゲージの減りと BP が多くなっていました。9 KEY のリプレイは、判定し直した結果が以前と変わり、取れたノートが増えることがあります。
+- **負の BPM による反転のあとの離鍵マージン**（`beatoraja/0`）。再判定でも、実際のプレイと同じく、ロングノートの離鍵マージンは反転のあとも進み、マージンの途中でプレイが終わればそこで確定します。以前はマージンが終わらず、ロングノートが未判定のまま残るか、次の押鍵で押し直したことになっていました。このような離鍵を含むリプレイは、判定し直した結果が以前と変わることがあります。
+- **5 鍵と 10 鍵の EX-HARD**（`beatoraja/0`、およびすべてのルールセットの `beatoraja:EX-HARD`）。プレイは、従った規則の beatoraja の版を `play.beatorajaRules: "0.9.0"` として記録します。0.9.0 では、5 鍵と 10 鍵の EX-HARD の減少量が譜面によらず 10 / 20 / 10 です。この項目のないリプレイは 0.8.9 の規則でプレイしたものです。0.8.9 では、TOTAL が 240 未満の譜面やノートがごく少ない譜面で減少量が増えていました。再判定でも同じ規則を使うため、結果は変わりません。
+- **LN の早い離し**（`beatoraja/0`）。0.9.0 の規則（`play.beatorajaRules`）では、`GOOD` 以上の離しは終点を過ぎたときに確定し、それまでにレーンを押し直すと取り消されます。終点で離しマージンが残っている `BAD` は `BAD` になります。0.8.9 の規則では、離した時点で確定し、その後の押下は次のノートを判定し、マージンの途中で終点を過ぎた LN は始点の判定になりました。この項目のないリプレイは 0.8.9 の規則で再判定するため、結果は変わりません。
+- **BATTLE AS**（`beatoraja/0`、およびすべてのルールセットでのアシストの区分）。0.9.0 の規則（`play.beatorajaRules`）では ASSIST として扱います。このフィールドがないリプレイは、0.8.9 の区分どおり LIGHT ASSIST のままです。
+- **NONSTOP のプレイから切り出したステージ**（すべての `/0`）。再判定では、ゲージの増減量を、プレイと同じく全体のノーツ数（`play.course.gaugeNotes`）から決めます。以前はステージ自身のノーツ数から決めていたため、たとえば LR2 の HARD では、プレイのときよりゲージが大きく減っていました。以前に記録したコースのリプレイもつないだプレイを持っているので、全体のノーツ数はそこから求めます。コースの結果は変わりません。
+- **ノートに場所を取られた地雷**（すべての `/0`）。プレイでは、ノートと同じ位置の地雷とロングノートの中の地雷を外し、同じ位置に重なった地雷は 1 つだけ残します（[player 仕様 — 地雷](./player-spec.ja.md#地雷)）。以前はこれらも爆発したため、ロングノートを押さえているだけでゲージが減り、POOR が付くことがありました。その頃のリプレイはこれらの地雷を記録しているので、再生も再判定も地雷を含めたまま行い、結果は変わりません。譜面との照合（`verifyReplayChart`）も、これらの地雷を認めます。
+- **地雷・不可視ノートとレーンモード**（すべての `/0`）。5・7・10・14 KEY のどれにするかを決めるとき、地雷と不可視ノートも数えます（[BMS 仕様](./bms-spec.ja.md)）。以前は数えていませんでした。プレイしたときのモードは `chart.laneMode` に入っていて、変更前のリプレイは再生も再判定もそのモードで行います。譜面のモードと fingerprint は今では別のものなので、譜面との照合は `lane-mode` で失敗します。
+- **ロングノートに隠れるノート**（すべての `/0`）。プレイでは、同じレーンのロングノートの中や終点から始まるノートを外します（[player 仕様 — 重複ノート](./player-spec.ja.md#重複ノート)）。以前はこれらも判定したため、ロングノートを押さえていると見逃しになりました。その頃のリプレイはこれらのノートを記録しているので、再生も再判定もノートを含めたまま行い、結果は変わりません。譜面のほうはノートが減って Fingerprint も変わったため、このリプレイを譜面と照合する（`verifyReplayChart`）と `notes` で失敗します。NONSTOP のリプレイには、記録したときの結合規則を使います。
 - **`plugout/0`** 最初のリビジョン。plugout4 -ARCADE EDITION- の判定幅、チャージノーツ、ゲージ、コースゲージ、スコア、ランプ（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。
 
 ## 譜面の実効表示オプション
 
-省略可能な `chart.chartOptions` は、元のプレイで受理した実効表示プログラムを記録します。version 1 の形は `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }` です。各命令は完全な譜面側の状態であり、空の状態は強制速度を解除して保存されたユーザーの view へ戻します。時刻は非負の安全な整数マイクロ秒で、非減少順です。HI-SPEED は 0.25–100 の有限数とし、未知のプロファイルバージョンや状態フィールドを拒否します。version 2 は省略可能な状態フィールド `hidden`・`changeHS`・`crazySize`・`crazyWave` を加えます。値はそれぞれ [ADR 0032](./adr/0032-chart-authored-visual-families.ja.md) に挙げた ID です（例：`{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`）。これらを持つ version 1 のプログラムは拒否するため、古い記録が後から実装した系列を有効にすることはありません。version 3 は `hidden: 'M-SUDDEN'`、`crazyWave` の値 `YWAVE`・`YWAVE2`・`XYWAVE`・`XYWAVE2`・`3DWAVE`・`3DWAVE2`、フィールド `crazyColor`・`crazySpin`・`crazyClone`・`crazyLine`・`crazyJudge`・`crazyDark`・`crazyReverse` を加えます（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）。これらを持つ version 2 のプログラムも同じく拒否します。新しい記録は version 3 で書きます。M-SUDDEN の間にプレイヤーが動かした SUDDEN+ カバーの高さは、ほかのカバーの変更と同じく `play.view` に記録します。
+省略可能な `chart.chartOptions` は、元のプレイで受理した実効表示プログラムを記録します。version 1 の形は `{ version: 1, initial: { hiSpeed? }, cues: [{ timeUs, state: { hiSpeed? } }] }` です。各命令は完全な譜面側の状態であり、空の状態は強制速度を解除して保存されたユーザーの view へ戻します。時刻は非負の安全な整数マイクロ秒で、非減少順です。HI-SPEED は 0.25–100 の有限数とし、未知のプロファイルバージョンや状態フィールドを拒否します。version 2 は省略可能な状態フィールド `hidden`・`changeHS`・`crazySize`・`crazyWave` を加えます。値はそれぞれ [ADR 0032](./adr/0032-chart-authored-visual-families.ja.md) に挙げた ID です（例：`{ hidden: 'SUDDEN', changeHS: 'ACCEL' }`）。これらを持つ version 1 のプログラムは拒否するため、古い記録が後から実装した系列を有効にすることはありません。version 3 は `hidden: 'M-SUDDEN'`、`crazyWave` の値 `YWAVE`・`YWAVE2`・`XYWAVE`・`XYWAVE2`・`3DWAVE`・`3DWAVE2`、フィールド `crazyColor`・`crazySpin`・`crazyClone`・`crazyLine`・`crazyJudge`・`crazyDark`・`crazyReverse` を加えます（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）。これらを持つ version 2 のプログラムも同じく拒否します。version 4 は状態フィールド `bgaMode`（`0`・`1`・`2`）を加えます。新しい記録は、BGAMODE を指定した譜面では version 4、それ以外では version 3 で書きます。M-SUDDEN の間にプレイヤーが動かした SUDDEN+ カバーの高さは、ほかのカバーの変更と同じく `play.view` に記録します。
 
-省略可能な `chart.chartPlayOptions` は、プレイで使った譜面指定のゲームプレイオプションを記録します。形は `{ version: 1, options: { random?, judge?, hellJudge?, addMine?, notes? } }` で、`random` は `MIRROR`・`RANDOM`・`RANDOM+`・`ALL`・`ALL+`、`judge` は `GOOD2BAD` か `GREAT2BAD`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。効いたものだけを持ちます。コースのステージは NOTES COPY を外すため、プログラムに `notes` はありません（DBLCOPY なら `DOUBLE`）。写した譜面の `chart.laneMode` はダブルプレイのモードで、再生は記録した `notes` でノーツを再び変換します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。配置と地雷の結果はすでに `chart.notes` にあります。シミュレーションは記録した判定変更を適用し、ソースを再コンパイルしないため、このフィールドのないリプレイは元の判定を保ちます。未知のバージョン・フィールド・値は拒否します。[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)を参照してください。
+省略可能な `chart.chartPlayOptions` は、プレイで使った譜面指定のゲームプレイオプションを記録します。形は `{ version, options: { random?, judge?, hellJudge?, addMine?, notes?, strictMine?, baseSpeed? } }` で、`random` は `MIRROR`・`RANDOM`・`RANDOM+`・`ALL`・`ALL+`、`judge` は `GOOD2BAD` か `GREAT2BAD`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。`strictMine` は、KaleidBeat の `#OPTION STRICTMINE` を宣言した譜面で `true` になります。このときシミュレーションは、どの ruleset でも地雷のキー押下による起爆を行い、ポーションにも適用します。version 2 は、譜面が指定する標準の再生速度 `baseSpeed`（1.2・1.5・2）を記録します。version 3 は `judge`・`hellJudge`・`addMine`・`notes` のどれかが効いたときに書き、それらを nanasigroove 1.552 と同じ動作で読みます。version 1 と 2 は以前の読み方のままです。プログラムは効いたものだけを持ちます。コースのステージは NOTES COPY を外すため、プログラムに `notes` はありません（DBLCOPY なら `DOUBLE`）。写した譜面の `chart.laneMode` はダブルプレイのモードで、再生は記録した `notes` でノーツを再び変換します（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。配置と地雷の結果はすでに `chart.notes` にあります。シミュレーションは記録した判定変更を適用し、ソースを再コンパイルしないため、このフィールドのないリプレイは元の判定を保ちます。未知のバージョン・フィールド・値は拒否します。[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)を参照してください。
+
+判定される FREE ZONE（KaleidBeat の `SF`〜`SI` のオブジェクト）は、`chart.notes` に、列（`17` / `27`）の `freezone` ノーツとして `zone: true` を付けて記録します。範囲は `timeUs` から `endTimeUs` までです。内側のノーツは、`zoneInner: true` を付けた `normal` ノーツとして記録します。DP FLIP で動いたゾーンは、ほかの動いたノートと同じく `sourceChannel` を持ちます。どのシミュレーションも、ゾーンを列の隣のスクラッチレーン（`16` / `26`）の 1 ノーツとして判定し、そのレーンでゾーンの時間内に記録された内側のノーツをゾーンに入れます。2 つのゾーンに入るノーツは、先に始まるゾーンのものです。`chart.noteCount` と各ルールセットのノーツ数は、ゾーンを 1 つと数え、内側のノーツを数えません。`zone` は、終点を持つ `17` / `27` の `freezone` ノーツ以外では拒否し、`zoneInner` は `normal` ノーツ以外では拒否します。どのゾーンにも入らない `zoneInner` のノーツは、ふつうのノーツとして判定します。`zone` のない `freezone` ノーツは、これまでどおり判定しません。ルールは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) にあります。リプレイのバージョンは `0` のままです。これらのフィールドがないリプレイの読み方は変わりません。
+
+ペダル譜面のプレイは `chart.laneMode` に `FOOTPEDAL` を記録します。プレイの指紋には `footPedalChannel`（`17` または `26`）を含め、ペダルを示すパス自体は含めません。ペダル対応の前に計算した指紋とは異なる場合があります。KaleidBeat 1.0.4 互換設定で 26 を 2P 側のスクラッチとして扱う場合、指紋にペダルの指定は入りません。再生時は記録済みのレーンモードを使います。
+
+KaleidBeat の `#CONDITIONAL` ブロックを持つ譜面を全分岐付きでプレイしたときは、親ブロックを子より先に `chart.conditionalBlocks` に記録します。各ブロックは `timeUs`（ブロックの時刻）、`defaultBranch`（`#DEFAULT` の分岐の番号。なければ分岐の総数）、`branch`（プレイが採った分岐。ブロックを評価する前にプレイが終わったときは省きます）を持ちます。親が別の分岐を採った子ブロックには、その選択の時刻と、空の分岐を表す `branch`（分岐の総数）を記録します。分岐のノーツには `conditional: { block, branch }` を付けます。`block` が `chart.conditionalBlocks` にない番号のときは拒否します。ブロックより前に始まるロングノートと FREE ZONE の終点を、採った分岐がテンポや自分の終点オブジェクトで動かしたときは、実際にプレイした終点を表す `playedEndTimeUs` も付けます。このとき `endTimeUs` は `#DEFAULT` の分岐を採った譜面での終点のままで、譜面の検証はこちらを照らし合わせます。どのシミュレーションもリプレイの表示も、ノーツを `playedEndTimeUs` で終えます。ブロックより前に離したロングノートには付けず、判定した時点の終点を保ちます。`endTimeUs` のないノーツにこのフィールドがあるときと、値が `timeUs` より前のときは拒否します。譜面の検証は、`endTimeUs` 以前のブロックで `#DEFAULT` 以外の分岐を採ったときだけ、`endTimeUs` と違う値を認めます。分岐がブロックの外のノーツを置き換えたときは、元のノーツを `#DEFAULT` の分岐のノーツとして、代わりのノーツを採った分岐のノーツとして記録します。どのシミュレーションも、印のないノーツ、ブロックの時刻より前の `#DEFAULT` のノーツ、その時刻以降は、レーンのプレイヤーがそのブロックで採った分岐（記録がなければ `#DEFAULT`）のノーツを判定し、ほかは判定しません。`chart.noteCount` は `#DEFAULT` の分岐を採った譜面で数え、譜面の検証はそのノーツをプレイドキュメントと照らし合わせます。ドキュメントはほかの分岐を持たないので、どちらかのプレイヤーが `#DEFAULT` 以外の分岐を採ったプレイは、残りがすべて一致しても `unchecked`（`conditional`）とします。`chart.judgeRank.timeline` には、プレイが採った分岐（2 人プレイでは 1P の分岐）の `#EXRANKxx` の変更を、プレイした時刻で記録します。譜面の検証は、`#DEFAULT` 以外の分岐を採った最初のブロックより前の変更を照らし合わせます。`chart.conditionalLamp` は条件が読む `LAMP`、つまりプレイ開始時のプレイヤーのベスト記録のクリアランプです（`CLEAR_LAMPS` での番号）。別のルールセットで判定し直すときも、記録した分岐を使います。ルールは [KaleidBeat の拡張の `#CONDITIONAL`](./research/kaleidbeat-extensions.ja.md#conditional) にあります。リプレイのバージョンは `0` のままです。
+
+分岐のテンポが `#DEFAULT` の譜面のノーツを動かしたときは、動く前と後の両方の位置で記録し、最初に `#DEFAULT` 以外を採ったブロックの印と `clock: true` を付けます。どちらをプレイしたかは、そのブロックで採った分岐で決まります。ノーツの `movedAtUs` は、そのノーツを最後に動かしたブロックの時刻です。これより前の押鍵には、ノーツが別の位置に見えていました。次のブロックまで譜面の時間で 1 秒以内の `down` には `undecided` を付け、採った分岐のノーツからは分からなくなる情報を残します。`waited: true` は、押鍵の判定がブロックを待ったことを表します。`noteTimeUs` は、押したレーンで先にあった最初のノーツの時刻で、判定済みのノーツも含みます。空 POOR はこの時刻を基準に判定します。`up` に `undecided` があるときは拒否します。
+
+2 人プレイでは各プレイヤーが自分の分岐を採ります。`branch` と `timeUs` には 1P の値を、`secondPlayer: { branch, timeUs }` には 2P の値を記録します。2P がブロックに達する前にプレイが終わったときは、`secondPlayer` の `branch` を省きます。`secondPlayer` の `timeUs` は、子ブロックが 2P でだけ閉じたときのように、1P と違う場合だけ記録します。ノーツがどちらのプレイヤーのものかは、レーン（`1x` / `2x`）で決まります。2 人は 1P の時計を共有するので、`clock: true` の付いた 2P のノーツをどちらの位置でプレイしたかも、1P の分岐で決まります。`secondPlayer` のない 2 人プレイのリプレイは、この項目ができる前のもので、`branch` を両プレイヤーの分岐として読みます。
+
+分岐によって負の BPM に到達する譜面では、プレイの指紋に `conditionalReversals` を追加します。各経路の分岐番号、判定時刻、反転時刻（反転なしは `null`）を記録し、リプレイと照合します。閉じた子ブロックの時刻は、それを閉じた選択の時刻です。表は最大 64 ブロック、256 経路で、経路の数に譜面の BPM・STOP のオブジェクトと小節長の合計を掛けた数が 100,000 までです。どれかを超える譜面、`#DEFAULT` の分岐がないブロックのある譜面、制御構文の中に乱数の抽選やヘッダ行がある譜面では表全体を省き、別の分岐にある反転は照合しません。対象譜面の指紋は変わります。旧形式の指紋では別の分岐にだけある反転を確認できません。
+
+分岐前に判定したノートはタグを外して記録し、選択先の同じレーン・同じ拍のノートは省きます。保持中のロングノートは元の終端を使います。分岐で時刻が変わる共通ノートは分岐ごとの時刻とタグを記録します。後続の分岐時刻が変わる場合は実際の時刻を記録します。共通ノートの変更前後の時刻は、最初に既定以外を選んだブロックの分岐として記録します。既存の形式で表現できるため、版は変わりません。
+
+採った分岐がノーツを動かしたり、差し替えたり、外したりしたときは、プレイが最初に配置したノーツを `chart.arrangedNotes` にも記録します。リプレイの再生とリトライは、準備し直した譜面をこのノーツと照らし合わせて（`resolveReplayArrangedNotes`）レーン配置を復元します。再判定は、ブロックより前の押鍵から見たノーツの位置をこのノーツから読み取りますが、このノーツ自体は判定しません。このフィールドがないリプレイの配置は `chart.notes` のとおりです。ただし、`#DEFAULT` を含むいずれかの分岐がテンポを変える譜面では、このフィールドがないリプレイの再生を拒否します（`no recorded normal note at …`）。ノーツが分岐のテンポに従うようになる前の記録で、時刻が譜面のどの配置とも合わないためです。判定し直すことはできます。
 
 省略可能な `play.playerChartPlayOptions` は、それらのオプションのうち、譜面の `#OPTION` ではなくプレイヤーが選んだものを示します。形は `{ judge?, hellJudge?, notes? }` で、`judge` は `GOOD2BAD` か `GREAT2BAD`、`hellJudge` は `true`、`notes` は `DOUBLE`・`COPY`・`DBLCOPY` です。どれも `chart.chartPlayOptions` の値と同じでなければなりません。ここにプレイヤーの COPY か DBLCOPY があると、そのプレイは `no-save` になります（[play-options.ja.md](./play-options.ja.md)、[#1243](https://github.com/nulltask/be-music/issues/1243)）。
 
@@ -466,6 +531,14 @@ beatoraja/0    1174   82.68%   AA   ...
 
 CHART HEADER（AUTO）は AUTO 自体ではなく、実効 COUPLE・TWO-PLAYER・OFF として記録します。記録されたモードが未指定なら引き続き OFF です。二人用録画の `simulateReplay` は既定で1Pを計算し、`player: 2` で2Pとそのゲージを選びます。二人用録画は一人用オンライン送信の対象外（`two-player`）とし、二人分のローカル結果と共通 replay は保持します。[ADR 0028](./adr/0028-player-header-selection.ja.md) を参照してください。
 
+## 先頭の空の小節
+
+`play.openingMeasureUs` は、譜面の 0 秒よりどれだけ前にプレイを始めたかを表します。先頭にノートがある譜面の前に置いた空の小節の長さです（[0 小節目のノート](./play-options-modifiers.ja.md#0-小節目のノート)）。単位は譜面時刻の µs です。リプレイの時刻はすべて元の譜面の時刻なので、負の値になるのは空の小節の中のものだけです。該当するのは、キー入力、オプション・表示・テンポの変更、LR2 の ADD MINES がそこに置いた地雷です。譜面の先頭から始めたプレイと、このオプションより前のリプレイにはフィールドがありません。正の数でない値は拒否します。リプレイのバージョンは `0` のままです。
+
+再生とリトライは、現在の設定にかかわらずこのフィールドの位置から始めます。再判定、譜面の照合、ゴースト、フィンガープリントにこの値は要りません。NONSTOP コースでは、コース全体と最初のステージのリプレイがフィールドを持ち、以降のステージのリプレイは持ちません。
+
+この変更より前のリーダーはフィールドを無視します。再判定と照合は通常どおり行い、再生は譜面の 0 秒から始めます。空の小節の中でオプションを変えたリプレイは、負の時刻を誤りとみなして拒否します。
+
 ## bmson TOTAL 0 の任意設定
 
-リプレイの `play.bmsonTotalMode` を使います。省略時の挙動と記録の扱いは [bmson TOTAL の方針](./adr/0030-bmson-zero-total.ja.md) を参照してください。
+プレイごとの `bmsonTotalMode` は既定で `beatoraja` です。`spec` は、正規化後の百分率 TOTAL が 0 のときだけ、正の回復を止めます。ブラウザ版は Play options の **bmson TOTAL 0**、端末版は `--bmson-total-mode spec` で選びます。判定に使うのは型付きのリプレイフィールドで、省略されていれば、再生する側の設定に関係なく互換モードとして扱います。影響を受けた手動プレイとコースも保存と再シミュレーションの対象ですが、`unranked: 'bmson-total'` が付き、通常のベスト記録とランキングは更新しません。TOTAL が正の譜面で `spec` を選んだプレイは、引き続きほかの記録と比べられます。ダメージ、開始 HP、コースの引き継ぎ、譜面のフィンガープリントは変わりません。[ADR 0030](./adr/0030-bmson-zero-total.ja.md) を参照してください。

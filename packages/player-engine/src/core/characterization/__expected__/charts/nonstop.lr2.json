@@ -73,6 +73,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "lr2",
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
@@ -109,18 +111,18 @@
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
-        "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
-        "fast": 2,
-        "slow": 2,
-        "exScore": 6,
+        "judge": {"pgreat":1,"great":2,"good":0,"bad":2,"poor":0,"emptyPoor":0},
+        "fast": 1,
+        "slow": 1,
+        "exScore": 4,
         "noteCount": 5,
-        "maxCombo": 5,
-        "djLevel": "B",
-        "gauge": {"type":"CLASS","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5}
+        "maxCombo": 3,
+        "djLevel": "D",
+        "gauge": {"type":"CLASS","final":99,"cleared":true},
+        "course": {"combo":0,"maxCombo":3}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 2,
         "slow": 2,
@@ -205,7 +207,7 @@
       "last": "4003.333 seconds=3.986667 beat=9.966667"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -282,6 +284,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "lr2",
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
@@ -349,7 +353,7 @@
       "last": "4016.667 seconds=4 beat=10"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -402,6 +406,8 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "lr2",
         "endOnFailure": true,
         "course": {"kind":"nonstop"}
@@ -448,8 +454,8 @@
         "gauge": {"type":"CLASS","final":100,"cleared":true},
         "course": {"combo":5,"maxCombo":5}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":5,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
@@ -514,7 +520,7 @@
       "last": "4016.667 seconds=4 beat=10"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-21000,21000],[-60000,60000],[-120000,120000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

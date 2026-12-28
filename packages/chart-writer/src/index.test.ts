@@ -541,7 +541,8 @@ describe('chart-writer', () => {
       genre: 'Genre',
       level: 7,
       init_bpm: 150,
-      mode_hint: 'generic-2keys',
+      // `AA`, a channel no format defines, only sounds: it is no lane.
+      mode_hint: 'beat-5k',
       resolution: 480,
     });
     // `metadata.rank` of a non-bmson chart is a BMS `#RANK` index (0..4); 75 is out of range, which judges as NORMAL, so
@@ -687,7 +688,7 @@ describe('chart-writer', () => {
 
   test('bmson stringify: BMS invisible objects become `key_channels` notes on their own lanes, not extra keys', () => {
     const json = parseChart(
-      ['#BPM 120', '#WAV01 key.wav', '#WAV02 hidden.wav', '#00111:01', '#00131:0002', '#00143:02', ''].join('\n'),
+      ['#BPM 120', '#WAV01 key.wav', '#WAV02 hidden.wav', '#00111:01', '#00131:0002', '#00137:02', ''].join('\n'),
     );
     const output = JSON.parse(stringifyBmson(json)) as {
       info: { mode_hint: string };
@@ -695,7 +696,7 @@ describe('chart-writer', () => {
       key_channels?: Array<{ name: string; notes: Array<{ x: number; y: number }> }>;
     };
 
-    // Lanes 11 and 23 are numbered `x` 1 / 2; the hidden notes take those lanes instead of new ones.
+    // Lane 17 is in no canonical table, so lanes 11 and 17 are numbered `x` 1 / 2; the hidden notes take those lanes instead of new ones.
     expect(output.info.mode_hint).toBe('generic-2keys');
     expect(output.sound_channels).toEqual([{ name: 'key.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }]);
     expect(output.key_channels).toEqual([
@@ -712,6 +713,17 @@ describe('chart-writer', () => {
         .events.filter((event) => /^[34]/.test(event.channel))
         .map((event) => event.channel),
     ).toEqual(['32', '31']);
+  });
+
+  test('bmson stringify: a BMS invisible object on the 2P side makes the chart beat-10k and keeps its lane', () => {
+    const json = parseChart(['#BPM 120', '#WAV01 key.wav', '#00111:01', '#00143:01', ''].join('\n'));
+    const output = stringifyBmson(json);
+    expect(JSON.parse(output).info.mode_hint).toBe('beat-10k');
+    expect(
+      parseBmson(output)
+        .events.map((event) => event.channel)
+        .sort(),
+    ).toEqual(['11', '43']);
   });
 
   test('bmson stringify: writes a 24 KEY chart as keyboard-24k with fixed x lanes, wheel included', () => {
@@ -1079,10 +1091,10 @@ describe('chart-writer', () => {
       const lateEdges = (set: JudgeWindowSetUs): number[] => set.judges.map((pair) => pair[1]);
 
       test.each(['#RANK 0', '#RANK 1', '#RANK 2', '#RANK 3', '#RANK 4', '#DEFEXRANK 120', '#RANK 7'])(
-        '____ (rank-independent windows) matches for %s',
+        'dx (rank-independent windows) matches for %s',
         (header) => {
           const { bms, bmson } = convert(bmsChart(header));
-          expect(windowsOf(bmson, '____')).toEqual(windowsOf(bms, '____'));
+          expect(windowsOf(bmson, 'dx')).toEqual(windowsOf(bms, 'dx'));
         },
       );
 
@@ -1148,5 +1160,15 @@ describe('#WAV and #EXWAV order (#1197)', () => {
     const reparsed = parseChart(output);
     expect(reparsed.bms.exWAV).toEqual(json.bms.exWAV);
     expect(reparsed.bms.exWAVOverridden).toEqual(['02']);
+  });
+
+  test('BMS stringify: writes #CHARFILE once, from the field and not from a leftover extra', () => {
+    const json = createEmptyJSON('bms');
+    json.bms.charFile = 'chara/dancer.chp';
+    json.metadata.extras.CHARFILE = 'stale.chp';
+    const output = stringifyBMS(json);
+    expect(output.match(/^#CHARFILE .*$/gm)).toEqual(['#CHARFILE chara/dancer.chp']);
+    expect(parseChart(output).bms.charFile).toBe('chara/dancer.chp');
+    expect(stringifyBMS(createEmptyJSON('bms'))).not.toMatch(/#CHARFILE/);
   });
 });

@@ -1,5 +1,7 @@
 import { qualifyGaugePick, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
 import type { ReplayCourseStage } from '../replay/format.ts';
+import type { BattleMode } from '../core/battle-mode.ts';
+import type { LongNoteOverride } from '../core/long-note-override.ts';
 import type { CourseConstraint, CourseDefinition } from './definition.ts';
 import { optionValueName, type QualifiedOptionValue } from '../ruleset/option-source.ts';
 
@@ -89,6 +91,17 @@ export function resolveCourseLaneOptions(
 }
 
 /**
+ * The Long Note Override a course allows: the player's, or `AUTO` in a course that sets its long notes itself (`ln` /
+ * `cn` / `hcn`), whose stages play the course's kinds. Be-Music's rule: neither LR2 nor beatoraja has the option.
+ */
+export function resolveCourseLongNoteOverride(
+  constraints: readonly CourseConstraint[],
+  picked: LongNoteOverride,
+): LongNoteOverride {
+  return constraints.includes('ln') || constraints.includes('cn') || constraints.includes('hcn') ? 'AUTO' : picked;
+}
+
+/**
  * Whether a course is an LR2 GRADE course: one read from a `.lr2crs` file or made with the course maker. LR2 resets
  * the player's play options when such a course starts ({@link resolveLR2GradeCoursePlaySettings}); a difficulty
  * table's grade or a beatoraja course is not one.
@@ -109,38 +122,82 @@ export interface LR2GradeResetSettings {
   dpFlip: boolean;
   /** The play tempo (1 = the chart's own). */
   tempo: number;
+  battleMode?: BattleMode;
+  lr2ExtraMode?: boolean;
+  lr2ExtraLevel?: number;
+  lr2AddNotes?: number;
+  lr2Loudness?: number;
+  lr2Gambol?: 0 | 1 | 2;
+  lr2SideJump?: number;
+  lr2SpiralEffect?: number;
+  lr2Wave?: number;
+  lr2SinCurve?: number;
+  lr2Nabeatsu?: number;
+  lr2Heartbeat?: number;
+  lr2Char?: number;
+  lr2Tornado?: number;
+  lr2Earthquake?: number;
+  lr2Acceleration?: 'OFF' | 'ACCELERATION' | 'DECELERATION' | 'RANDOM';
 }
+
+/**
+ * The value each option is left with when an LR2 GRADE course starts (OpenLR2 `Main.cpp` L1124-L1170). The gauge is not
+ * listed: only EASY and G-ATTACK are changed. LR2 leaves ADD MINES, ADD LONGNOTES and SUPERLOOP on.
+ */
+const LR2_GRADE_RESETS = {
+  hiddenSudden1P: 'OFF',
+  hiddenSudden2P: 'OFF',
+  autoScratch1P: false,
+  autoScratch2P: false,
+  dpFlip: false,
+  tempo: 1,
+  battleMode: 'OFF',
+  lr2ExtraMode: false,
+  lr2ExtraLevel: 0,
+  lr2AddNotes: 0,
+  lr2Loudness: 0,
+  lr2Gambol: 0,
+  lr2SideJump: 0,
+  lr2SpiralEffect: 0,
+  lr2Wave: 0,
+  lr2SinCurve: 0,
+  lr2Nabeatsu: 0,
+  lr2Heartbeat: 0,
+  lr2Char: 0,
+  lr2Tornado: 0,
+  lr2Earthquake: 0,
+  lr2Acceleration: 'OFF',
+} as const satisfies Required<Omit<LR2GradeResetSettings, 'gauge'>>;
 
 /**
  * The settings an LR2 GRADE course plays its stages with (OpenLR2 `Main.cpp` M1124-M1170, which LR2 applies when the
  * course starts): EASY and G.ATTACK gauge picks play on GROOVE, a source-qualified one on its own source's
  * (`beatoraja:EASY` on `beatoraja:GROOVE`; the reset reads the gauge type, a Be-Music choice no reference defines);
- * HIDDEN / SUDDEN, the assists (auto scratch), DP FLIP and the play tempo (LR2's pitch) are turned off. A course that is not an LR2 GRADE course
- * ({@link isLR2GradeCourse}) keeps the settings. The lane options are reset by the course's `grade` constraint
+ * HIDDEN / SUDDEN, the assists (auto scratch), DP FLIP, the play tempo (LR2's pitch), every BATTLE mode, EXTRA MODE and
+ * the mania options LR2 resets are turned off. Only the settings given are reset. A course that is not an LR2 GRADE
+ * course ({@link isLR2GradeCourse}) keeps the settings. The lane options are reset by the course's `grade` constraint
  * ({@link resolveCourseLaneOptions}). LR2 writes the resets into its config; a host applies them to the course's
  * stages only, so the player's own settings come back afterwards.
  */
-export function resolveLR2GradeCoursePlaySettings<T extends LR2GradeResetSettings>(
+export function resolveLR2GradeCoursePlaySettings<T extends Partial<LR2GradeResetSettings>>(
   definition: Pick<CourseDefinition, 'kind' | 'source'>,
   settings: T,
 ): T {
   // Spread over `settings` so the other fields a host carries along pass through.
   if (!isLR2GradeCourse(definition)) return settings;
-  return resetLR2GradePlaySettings({ ...settings, gauge: settings.gauge });
+  return resetLR2GradePlaySettings({ ...settings });
 }
 
-function resetLR2GradePlaySettings<T extends LR2GradeResetSettings>(settings: T): T {
+function resetLR2GradePlaySettings<T extends Partial<LR2GradeResetSettings>>(settings: T): T {
+  for (const key of Object.keys(LR2_GRADE_RESETS) as Array<keyof typeof LR2_GRADE_RESETS>) {
+    if (settings[key] !== undefined) Object.assign(settings, { [key]: LR2_GRADE_RESETS[key] });
+  }
+  if (settings.gauge === undefined) return settings;
   // A bare pick, the common case, needs no split.
   const pick = settings.gauge.includes(':') ? splitGaugePick(settings.gauge) : undefined;
   const type = pick?.type ?? settings.gauge;
   const reset = type === 'EASY' || type === 'G-ATTACK';
   if (reset) settings.gauge = pick?.source === undefined ? 'GROOVE' : qualifyGaugePick(pick.source, 'GROOVE');
-  settings.hiddenSudden1P = 'OFF';
-  settings.hiddenSudden2P = 'OFF';
-  settings.autoScratch1P = false;
-  settings.autoScratch2P = false;
-  settings.dpFlip = false;
-  settings.tempo = 1;
   return settings;
 }
 
@@ -158,7 +215,7 @@ export interface CourseStagePlaySettings extends CourseLaneOptions, LR2GradeRese
 /**
  * The settings a stage plays with in place of the player's picks: the lane options the course allows
  * ({@link resolveCourseLaneOptions}), then, on an LR2 GRADE course, LR2's resets ({@link resolveLR2GradeCoursePlaySettings}:
- * EASY gauge to GROOVE; HIDDEN / SUDDEN, auto scratch, FLIP and the tempo off). The other fields a host carries along
+ * EASY gauge to GROOVE; HIDDEN / SUDDEN, auto scratch, FLIP, BATTLE and the tempo off). The other fields a host carries along
  * pass through. The player's own settings are left as they are, so they come back after the course.
  */
 export function resolveCourseStagePlaySettings<T extends CourseStagePlaySettings>(

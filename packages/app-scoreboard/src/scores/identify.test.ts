@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { makeChart, makeReplay } from '../test-support/support.ts';
 import { identifyPlay } from './submit.ts';
 
-const chart = makeChart(['#00111:0101']);
+const chart = makeChart(['#00111:01010101']);
 
 describe('identifyPlay', () => {
   test('ignores when and by what software a play was recorded', () => {

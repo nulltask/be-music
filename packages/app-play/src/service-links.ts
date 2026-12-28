@@ -1,5 +1,6 @@
 import { configuredServiceOrigins, type ServiceName } from '@be-music/service-web-theme';
 import {
+  PLAY_AVATAR_PATH,
   parseServiceOriginsMetaContent,
   SERVICE_ORIGINS_META_NAME,
   type PlayServiceOrigins,
@@ -44,13 +45,34 @@ export function scoreboardLink(
   return `https://scoreboard.${scoreboardSite(hostname)}${path}`;
 }
 
-/** An avatar URL from the Scoreboard API, made absolute: a Scoreboard path resolves against {@link scoreboardLink}. */
+/**
+ * The Registry of the environment the player runs in: the one the Worker configures, else `registry.<site>` next to
+ * the Scoreboard's site, as {@link scoreboardLink} derives it.
+ */
+export function registryOrigin(hostname: string, origins: PlayServiceOrigins = pageServiceOrigins()): string {
+  if (origins.registry !== undefined) {
+    try {
+      return new URL(origins.registry).origin;
+    } catch {
+      // Fall through to the derived origin.
+    }
+  }
+  return `https://registry.${scoreboardSite(hostname)}`;
+}
+
+/** Use the preview Worker for the two local avatar routes. Keep third-party URLs unchanged. */
 export function scoreboardAvatarURL(
   url: string,
   hostname: string,
   origins: PlayServiceOrigins = pageServiceOrigins(),
 ): string {
-  return url.startsWith('/') ? scoreboardLink(url, hostname, origins) : url;
+  const absolute = url.startsWith('/') ? scoreboardLink(url, hostname, origins) : url;
+  if (origins.sameOriginAvatars && URL.canParse(absolute)) {
+    const avatar = new URL(absolute);
+    const expected = avatar.pathname.startsWith('/profiles/') ? origins.dashboard : origins.scoreboard;
+    if (avatar.origin === expected && PLAY_AVATAR_PATH.test(avatar.pathname)) return avatar.pathname + avatar.search;
+  }
+  return absolute;
 }
 
 /** `be-music.app` for `play.be-music.app`, `preview.be-music.app` for `play.preview.be-music.app`, else undefined. */
@@ -65,4 +87,13 @@ function scoreboardSite(hostname: string): string {
   return hostname.toLowerCase().endsWith('-play-preview.be-music.workers.dev')
     ? 'preview.be-music.app'
     : 'be-music.app';
+}
+
+/** Whether a release issued by `issuer` (its manifest's `issuer`) comes from the Registry at `registryOrigin`. */
+export function isRegistryIssuer(issuer: string, registryOrigin: string): boolean {
+  try {
+    return new URL(issuer).origin === new URL(registryOrigin).origin;
+  } catch {
+    return false;
+  }
 }

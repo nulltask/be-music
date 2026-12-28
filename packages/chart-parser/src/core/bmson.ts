@@ -477,8 +477,8 @@ export function createBmsonPositionResolver(
  * beatoraja bmson extension — long-note type values are `1` (LN), `2` (CN), `3` (HCN). Anything else (including the
  * spec-absent `0`) is treated as "unspecified" so the consumer falls back to the chart-level / player default.
  */
-function normalizeBmsonLongNoteType(value: unknown): 1 | 2 | 3 | undefined {
-  if (value === 1 || value === 2 || value === 3) {
+function normalizeBmsonLongNoteType(value: unknown): 1 | 2 | 3 | 4 | undefined {
+  if (value === 1 || value === 2 || value === 3 || value === 4) {
     return value;
   }
   return undefined;
@@ -519,8 +519,8 @@ export function normalizeBmsonInfoForIR(info: BmsonInfo, resolution: number): Be
   // round-trip re-parse) sees the canonical value. `total: 0` is kept as written; the spec says the lifebar then doesn't
   // increase, but the player's rulesets follow beatoraja and treat `total <= 0` as 100 % of their default TOTAL.
   copyIfFiniteNumberAbs(normalized, 'total', info.total);
-  // beatoraja bmson extension — `info.ln_type` picks the chart-wide long-note type (1: LN, 2: CN, 3: HCN). Per-note
-  // `t` entries override it downstream.
+  // beatoraja bmson extension — `info.ln_type` picks the chart-wide long-note type (1: LN, 2: CN, 3: HCN; KaleidBeat
+  // adds 4: HLN). Per-note `t` entries override it downstream.
   const lnType = normalizeBmsonLongNoteType(info.ln_type);
   if (lnType !== undefined) {
     normalized.lnType = lnType;

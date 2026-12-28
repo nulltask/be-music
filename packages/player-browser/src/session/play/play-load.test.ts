@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
   },
   launchSharedEngine: vi.fn(),
   prepareBGA: vi.fn(async (_context: unknown, _progress?: (fraction: number) => void) => {}),
+  prepareGhost: vi.fn(async (_context: unknown) => {}),
 }));
+
+vi.mock('./ghost/prepare-ghost.ts', () => ({ prepareGhost: mocks.prepareGhost }));
 
 vi.mock('./play-chart.ts', () => ({ prepareChart: vi.fn() }));
 vi.mock('./play-media.ts', async (importOriginal) => ({
@@ -61,7 +64,20 @@ afterEach(() => {
   vi.useRealTimers();
   mocks.launchSharedEngine.mockClear();
   mocks.prepareBGA.mockClear();
+  mocks.prepareGhost.mockClear();
 });
+
+/** Holds the next ghost read until the returned function is called. */
+function holdGhost(): () => void {
+  let release!: () => void;
+  mocks.prepareGhost.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+  );
+  return () => release();
+}
 
 describe('play loading', () => {
   test('a play on the stage starts its intro while the samples decode, and holds the chart for them', async () => {
@@ -123,5 +139,35 @@ describe('play loading', () => {
     mocks.decode.resolve();
     await loading;
     expect(mocks.launchSharedEngine).toHaveBeenCalledOnce();
+  });
+
+  test('a play behind a splash reads its ghost there, so it takes the stage in its final layout', async () => {
+    const { play } = setup();
+    const releaseGhost = holdGhost();
+    let loaded = false;
+    const loading = play.load(CHART).then(() => {
+      loaded = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    // The ghost is read from the start of the load, beside the samples.
+    expect(mocks.prepareGhost).toHaveBeenCalledOnce();
+    mocks.decode.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loaded).toBe(false);
+    releaseGhost();
+    await loading;
+    expect(mocks.prepareGhost).toHaveBeenCalledOnce();
+  });
+
+  test('a play on the stage shows once its ghost has settled the layout', async () => {
+    const { play } = setup();
+    const releaseGhost = holdGhost();
+    play.entered = true;
+    const loading = play.load(CHART);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(play.shown).toBe(false);
+    releaseGhost();
+    await loading;
+    expect(play.shown).toBe(true);
   });
 });

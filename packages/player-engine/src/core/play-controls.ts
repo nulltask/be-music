@@ -9,6 +9,7 @@ import {
 } from './playback-support.ts';
 import { writeRuntimeEventLog } from './engine-trace.ts';
 import type { PlayerInterruptReason } from './engine-types.ts';
+import { resolvePracticeStart } from './play-seek.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge } from './play-strategy.ts';
 
@@ -27,6 +28,11 @@ export interface PlayControls {
    * one wins), or the play's start (`PlayerOptions.startAtSeconds`) until the chart starts. Taking it clears it.
    */
   takeSeek(): number | undefined;
+  /**
+   * Who gets the lanes on this tick, if an `auto-play` command is waiting (the last one drained wins, also during the
+   * lead-in). Taking it clears it.
+   */
+  takeAutoPlay(): boolean | undefined;
   /** Applies the replay's recorded tempo changes due by `nowSec`. */
   followReplayTempoChanges(nowSec: number): void;
   /** Restores the replay tempo and cursor at a seek, including while paused. */
@@ -55,14 +61,16 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
   let highSpeed = session.highSpeed;
   let startRequested = options.waitForStart !== true;
   let interruptedReason: PlayerInterruptReason | undefined;
-  // The chart second a command takes effect at: the play clock's, or the chart's start before it runs.
-  const commandSeconds = (): number => (session.clock ? tempoClock.chartSecondsAt(session.clock.nowMs()) : 0);
+  // The chart second a command takes effect at: the play clock's, or the play's start before it runs.
+  const commandSeconds = (): number =>
+    session.clock ? tempoClock.chartSecondsAt(session.clock.nowMs()) : session.chartStartSeconds;
 
   // A pause sent during the lead-in holds the chart at its start.
   let pauseAtStart = false;
   // The seek waiting for the next tick: the play's start first, when its judge can start partway.
-  let pendingSeek: number | undefined =
-    judge.seek !== undefined && session.startAtSeconds > 0 ? session.startAtSeconds : undefined;
+  let pendingSeek: number | 'start' | undefined =
+    judge.seek !== undefined && session.startAtSeconds > 0 ? 'start' : undefined;
+  let pendingAutoPlay: boolean | undefined;
   const togglePause = (): void => {
     if (session.clock === undefined) {
       pauseAtStart = !pauseAtStart;
@@ -132,7 +140,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
           if (
             resolveChartOptionsAt(
               session.chartOptions,
-              Math.round(Math.min(commandSeconds(), session.resolvedChart.reversal?.seconds ?? Infinity) * 1_000_000),
+              Math.round(Math.min(commandSeconds(), session.chartInPlay.freezeSeconds) * 1_000_000),
             ).hiSpeed !== undefined
           )
             return;
@@ -168,6 +176,8 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
             if (!session.replay) {
               replayRecorder?.recordControlInput(command.action, commandSeconds(), command.button, command.code);
             }
+          } else if (command.kind === 'auto-play') {
+            if (judge.setAutoPlay !== undefined) pendingAutoPlay = command.enabled;
           } else if (command.kind === 'lane-input' || command.kind === 'kitty-state') handleLaneCommand?.(command);
         },
         logInterrupt: (reason) => traceInterrupt(reason, commandSeconds()),
@@ -176,7 +186,12 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
     takeSeek: () => {
       const seconds = pendingSeek;
       pendingSeek = undefined;
-      return seconds;
+      return seconds === 'start' ? resolvePracticeStart(session, 'play') : seconds;
+    },
+    takeAutoPlay: () => {
+      const enabled = pendingAutoPlay;
+      pendingAutoPlay = undefined;
+      return enabled;
     },
     interrupt: (reason, seconds) => {
       if (interruptedReason !== undefined) return;
@@ -211,7 +226,7 @@ export function createPlayControls(session: PlaySession, judge: PlayJudge): Play
       }
     },
     recordPendingViewChanges: () => {
-      recordPendingViewChanges(inputSignals, replayRecorder, Math.max(0, commandSeconds()));
+      recordPendingViewChanges(inputSignals, replayRecorder, commandSeconds());
     },
     get startRequested() {
       return startRequested;

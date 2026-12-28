@@ -1,10 +1,16 @@
-import type { ChartExportDiagnosticHandler } from './bga-export.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 export interface BMSStringifyOptions {
   eol?: '\n' | '\r\n';
-  /** Called for each part of a bmson chart that BMS cannot represent and the output leaves out. */
+  /** Called for each part of a bmson or LRX chart that BMS cannot represent and the output leaves out or changes. */
   onDiagnostic?: ChartExportDiagnosticHandler;
   maxResolution?: number;
+  /**
+   * The encoding the caller writes the returned text in, such as `UTF-8`. The chart's own `#CHARSET` lines then name it
+   * instead of the encoding the source file was in, so the written file reads back. A chart without `#CHARSET` gets none,
+   * and without this option the lines keep the chart's value.
+   */
+  charset?: string;
   /**
    * When `true`, skip the round-trip re-parse that normally verifies the preserved source / object lines still encode
    * the same chart as `json`. The default (`false`) re-runs `parseBMS` against the just-rendered output and falls back

@@ -1,28 +1,47 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { LongNoteTracker, resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
+import { LongNoteTracker, resolveBeMusicLongNoteMode, resolveLongNoteImageFamily } from './long-note-tracker.ts';
 
 describe('resolveBeMusicLongNoteMode', () => {
-  it('plays every long note as an LN under LR2', () => {
-    expect(resolveBeMusicLongNoteMode('ln', 1)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('ln', 2)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('ln', 3)).toBe('ln');
+  it('draws each note in its own mode, an HLN as the HCN it ticks like, defaulting to a charge note', () => {
+    expect(resolveBeMusicLongNoteMode(1)).toBe('ln');
+    expect(resolveBeMusicLongNoteMode(2)).toBe('cn');
+    expect(resolveBeMusicLongNoteMode(3)).toBe('hcn');
+    expect(resolveBeMusicLongNoteMode(4)).toBe('hcn');
+    expect(resolveBeMusicLongNoteMode(undefined)).toBe('cn');
   });
+});
 
-  it('follows the chart under beatoraja, defaulting to a charge note', () => {
-    expect(resolveBeMusicLongNoteMode('per-note', 1)).toBe('ln');
-    expect(resolveBeMusicLongNoteMode('per-note', 2)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('per-note', 3)).toBe('hcn');
-    expect(resolveBeMusicLongNoteMode('per-note', undefined)).toBe('cn');
-  });
-
-  it('plays charge notes under That-Which-Must-Not-Be-Named, hell charge where the chart asks', () => {
-    expect(resolveBeMusicLongNoteMode('charge', 1)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('charge', 2)).toBe('cn');
-    expect(resolveBeMusicLongNoteMode('charge', 3)).toBe('hcn');
+describe('resolveLongNoteImageFamily', () => {
+  it('takes the images of the mode the note plays in, an HLN played as a hell charge note apart', () => {
+    expect(resolveLongNoteImageFamily('ln', 1)).toBe('ln');
+    expect(resolveLongNoteImageFamily('cn', 2)).toBe('cn');
+    expect(resolveLongNoteImageFamily('hcn', 3)).toBe('hcn');
+    expect(resolveLongNoteImageFamily('hcn', 4)).toBe('hln');
   });
 });
 
 describe('LongNoteTracker', () => {
+  it('reads the body state: held, let go and draining, pressed again, and released well', () => {
+    const tracker = new LongNoteTracker();
+    expect(tracker.bodyStateOf('11', 4)).toBe('inactive');
+    tracker.start('11', 4, 'hcn', 1000);
+    tracker.hellCharge('11', 4, 'gaining');
+    expect(tracker.bodyStateOf('11', 4)).toBe('active');
+    tracker.hellCharge('11', 4, 'draining');
+    tracker.end('11', 'dropped', 1300);
+    expect(tracker.bodyStateOf('11', 4)).toBe('damage');
+    tracker.hellCharge('11', 4, 'gaining');
+    expect(tracker.bodyStateOf('11', 4)).toBe('reactive');
+    tracker.hellCharge('11', 4, 'passed');
+    expect(tracker.bodyStateOf('11', 4)).toBe('inactive');
+
+    tracker.start('11', 8, 'hcn', 2000);
+    tracker.hellCharge('11', 8, 'gaining');
+    tracker.end('11', 'complete', 2900);
+    // Released well before the tail: it still gains, but was never pressed again.
+    expect(tracker.bodyStateOf('11', 8)).toBe('inactive');
+  });
+
   it('reads unreached long notes as pending and missed ones as dropped', () => {
     const tracker = new LongNoteTracker();
     expect(tracker.stateOf('11', 4, false)).toBe('pending');

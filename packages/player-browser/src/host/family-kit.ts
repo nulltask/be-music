@@ -9,7 +9,7 @@
  */
 
 import type { LR2Skin } from '@be-music/skin-lr2';
-import type { BeMusicEffectLevel, BeMusicSkin } from '@be-music/player-skin-sdk';
+import type { BeMusicEffectLevel, BeMusicLang, BeMusicSkin } from '@be-music/player-skin-sdk';
 import type { BeatorajaSceneKit } from '../skin/beatoraja/scene-kit.ts';
 
 // The beatoraja kit's loaded entry is the skin layer's (`loadBeatorajaSceneKit` loads it).
@@ -38,6 +38,8 @@ export interface BuiltInKit {
   readonly settings?: Readonly<Record<string, unknown>>;
   /** How much motion the skin shows (entrance, outro, ambient); `'full'` without one. */
   readonly effects?: BeMusicEffectLevel;
+  /** The language the skin draws its words in; English without one. */
+  readonly lang?: BeMusicLang;
 }
 
 /** The LR2 skin for one screen. */

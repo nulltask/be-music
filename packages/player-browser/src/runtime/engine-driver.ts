@@ -13,9 +13,14 @@ import {
 import { IIDX_GAMEPAD_SCRATCH } from './arcade-gamepad.ts';
 import { logger } from '../logger.ts';
 import { type AudioBusHandle } from './audio-bus.ts';
-import { decodedSampleKey, createWebAudioSession, type WebAudioSessionSlicePlayback } from './web-audio-session.ts';
+import {
+  decodedSampleKey,
+  createWebAudioSession,
+  type WebAudioMIDIFile,
+  type WebAudioSessionSlicePlayback,
+} from './web-audio-session.ts';
 import { createWebInputRuntimeFactory } from './web-input-runtime.ts';
-import { createWebUIRuntimeFactory, type WebUIRuntimeCallbacks } from './web-ui-runtime.ts';
+import { createWebUIRuntimeFactory, type WebUIRuntimeCallbacks, type WebUIRuntimeOptions } from './web-ui-runtime.ts';
 
 const log = logger('engine-driver');
 
@@ -30,6 +35,12 @@ export interface EngineDriverAudioContext {
   decodedSamples: ReadonlyMap<string, AudioBuffer>;
   wavCmdVolumeMultipliers: ReadonlyMap<string, number>;
   bmsonSlicePlayback?: ReadonlyMap<BeMusicEvent, WebAudioSessionSlicePlayback>;
+  /** The synthesized sounds of a `.bmd` chart's objects (`WebAudioSessionContext.synthesizedSamples`). */
+  synthesizedSamples?: ReadonlyMap<BeMusicEvent, AudioBuffer> | undefined;
+  /** The voice each of those objects plays in (`WebAudioSessionContext.synthesizedVoices`). */
+  synthesizedVoices?: ReadonlyMap<BeMusicEvent, string> | undefined;
+  /** The chart's rendered MIDI files (`WebAudioSessionContext.midiFiles`). */
+  midiFiles?: readonly WebAudioMIDIFile[] | undefined;
   /** A stitched NONSTOP chart's per-stage rates and fades (`createNonstopStageMixer`). */
   stageMixer?: WebAudioStageMixer;
   /** Every sample's playback rate (`WebAudioSessionContext.playbackRate`): the play tempo when its pitch moves. */
@@ -57,7 +68,7 @@ export interface EngineDriverOptions {
   /** Engine play mode. Mirrors the play session's `autoPlay` option. */
   mode: 'manual' | 'auto';
   /** Pixi-side rendering callbacks. The driver subscribes them to the engine's `uiSignals`. */
-  ui: WebUIRuntimeCallbacks;
+  ui: WebUIRuntimeCallbacks & Pick<WebUIRuntimeOptions, 'playbackEndSeconds'>;
   /**
    * DOM key event source (defaults to `window`). Scoped targets work too — pass a focusable canvas to keep stray
    * keystrokes outside the player from reaching the engine.
@@ -131,6 +142,9 @@ export async function runEngineDriver(options: EngineDriverOptions): Promise<Eng
       decodedSamples: audio.decodedSamples,
       wavCmdVolumeMultipliers: audio.wavCmdVolumeMultipliers,
       bmsonSlicePlayback: audio.bmsonSlicePlayback,
+      ...(audio.synthesizedSamples !== undefined ? { synthesizedSamples: audio.synthesizedSamples } : {}),
+      ...(audio.synthesizedVoices !== undefined ? { synthesizedVoices: audio.synthesizedVoices } : {}),
+      ...(audio.midiFiles !== undefined ? { midiFiles: audio.midiFiles } : {}),
       ...(audio.stageMixer !== undefined ? { stageMixer: audio.stageMixer } : {}),
       ...(audio.playbackRate !== undefined ? { playbackRate: audio.playbackRate } : {}),
       ...(audio.playbackRateFollowsTempo === true ? { playbackRateFollowsTempo: true } : {}),

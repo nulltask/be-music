@@ -1,7 +1,13 @@
-import { keysOutBGALayerBlack, resolveChart, usesMonophonicWAVPlayback } from '@be-music/chart-model';
+import {
+  createBeatAtSecondsResolverFromTimingResolver,
+  keysOutBGALayerBlack,
+  resolveChart,
+  usesMonophonicWAVPlayback,
+} from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChartRulesetFacts } from '../../core/play-chart.ts';
+import { createScrollDistanceMapper } from '../../core/scroll-distance.ts';
 import { resolveRuleset } from '../../ruleset/index.ts';
 import { stitchNonstopCourse, type StitchNonstopOptions } from './compose.ts';
 
@@ -84,6 +90,23 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(resolveRuleset(facts, 'beatoraja').windowsAt(at)).toEqual(windows(changing, 'beatoraja'));
   });
 
+  // A CN makes the output bmson, a course without one stays BMS: neither changes how a stage is judged.
+  test.each(['bms', 'bmson'] as const)('beatoraja judges each stage with its own rank in %s output', (output) => {
+    const stages = [plain('#RANK 3'), plain('#RANK 0'), plain('#DEFEXRANK 80')];
+    const { chart, map } = stitch(output === 'bmson' ? [...stages, charge()] : stages);
+    expect(chart.sourceFormat).toBe(output);
+    const facts = resolveChartRulesetFacts(chart);
+    facts.judgeRank.stageRanks = map.stageRanks.map((entry) => ({ ...entry, timeUs: Math.round(entry.seconds * 1e6) }));
+    const ruleset = resolveRuleset(facts, 'beatoraja');
+    const switches = facts.judgeRank.stageRanks.filter((entry) => entry.timeUs > 0);
+    const starts = [0, ...switches.map((entry) => entry.timeUs)];
+    stages.forEach((stage, index) =>
+      expect(ruleset.windowsAt(starts[index]!)).toEqual(
+        resolveRuleset(resolveChartRulesetFacts(stage), 'beatoraja').windowsAt(0),
+      ),
+    );
+  });
+
   test('97 / 98 volume changes stay with their stage: a later stage starts at full volume', () => {
     const { chart, map } = stitch([plain('#00297:40', '#00298:80'), plain()]);
     const changes = resolveChart(chart).volumeChanges.map((change) => [change.bus, change.gain] as const);
@@ -122,6 +145,31 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(legacy.scroll).toEqual([]);
   });
 
+  test('SPEED of a later stage counts from its start, and not in the stages before it (rule version 8)', () => {
+    const late = plain('#SPEED01 2', '#002SP:01');
+    const speeds = (options: Partial<StitchNonstopOptions> = {}) => {
+      const { chart, map } = stitch([plain(), late, plain()], options);
+      const resolved = resolveChart(chart);
+      const [, second, third] = map.stages.map((stage) => stage.windowStart);
+      const mapper = createScrollDistanceMapper(resolved.scroll, resolved.speed);
+      const beatAt = createBeatAtSecondsResolverFromTimingResolver(resolved.timing);
+      return {
+        points: resolved.speed.map((point) => point.speed),
+        at: (seconds: number) => mapper.rateAt(beatAt(seconds)),
+        second: second!,
+        third: third!,
+      };
+    };
+    const current = speeds();
+    expect(current.points).toEqual([1, 2, 2, 2, 1]);
+    // The stage alone plays at 2 throughout; its neighbours at 1.
+    expect([0, 1, current.second - 0.01].map(current.at)).toEqual([1, 1, 1]);
+    expect([current.second + 0.01, current.third - 0.01].map(current.at)).toEqual([2, 2]);
+    expect(current.at(current.third + 0.01)).toBe(1);
+    // The chart of an earlier run stays as it was played, so it still matches its fingerprint.
+    expect(speeds({ stitch: 7 }).points).toEqual([2, 2, 1]);
+  });
+
   test('SCROLL survives bmson output', () => {
     const { chart } = stitch([charge(), plain('#SCROLL01 -1', '#002SC:01')]);
     expect(chart.sourceFormat).toBe('bmson');
@@ -137,6 +185,23 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(second).toEqual({ seconds: map.stages[1]!.windowStart });
     expect(stitch([plain(), plain()]).map.landmineSampleKeys).toBeUndefined();
     expect(stitch([plain('#WAV00 boom.wav')], { stitch: 3 }).map.landmineSampleKeys).toBeUndefined();
+  });
+
+  test.each([
+    ['BMS', plain('#001D1:0A', '#002D2:0B', '#002D2:0A')],
+    ['bmson', plain('#001D1:0A', '#002D2:0B', '#002D2:0A', '#LNTYPE 1', '#LNMODE 2', '#00452:0101')],
+  ])('a stage’s covered mines are in the stitched chart, which leaves them out (%s output)', (_format, stage) => {
+    const { chart } = stitch([stage, plain()]);
+    const damageOf = (keepCoveredMines: boolean) =>
+      resolveChart(chart, { keepCoveredMines }).mines.map(({ channel, damage }) => [channel, damage]);
+    // Of two at one position, the one of the first line stays.
+    expect(damageOf(false)).toEqual([['12', 11]]);
+    // A replay from before covered mines were left out holds them all.
+    expect(damageOf(true)).toEqual([
+      ['11', 10],
+      ['12', 10],
+      ['12', 11],
+    ]);
   });
 
   test('each stage’s #BACKBMP goes to the map, through assetPath, and the first one to the chart', () => {

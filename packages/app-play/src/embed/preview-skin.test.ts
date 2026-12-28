@@ -68,6 +68,7 @@ describe('createPreviewSkin', () => {
       drawsOnDOM: true,
       drawsBGA: true,
       drawsMines: true,
+      drawsInvisibleNotes: true,
       drawsLaneCover: true,
       drawsMeasureLines: true,
     });

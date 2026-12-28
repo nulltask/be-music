@@ -2,8 +2,8 @@ import { expect, test } from './support.ts';
 
 test('keeps a Bemuse server bar in place while its charts load', async ({ player }) => {
   const { page } = player;
-  const server = 'https://pending-bemuse.example';
-  const title = 'Bemuse pending-bemuse.example';
+  const server = 'https://pending-bemuse.example.com';
+  const title = 'Bemuse pending-bemuse.example.com';
   const row = page.locator('be-music-chart-list').getByRole('button', { name: title });
   let release!: () => void;
   const pending = new Promise<void>((resolve) => {
@@ -27,6 +27,8 @@ test('keeps a Bemuse server bar in place while its charts load', async ({ player
       'be-music.built-in-skin': 'native',
       'be-music.bemuse-server-urls': JSON.stringify([`${server}/index.json`]),
     });
+    // The built-in screen lists the servers under Added from › Folders and servers › Bemuse.
+    await player.openPath(['Added from', 'Folders and servers', 'Bemuse']);
     await player.cursorTo((bar) => bar.kind === 'folder' && bar.title === title, title);
     await expect(row).toBeDisabled();
     await expect(row).toHaveCSS('opacity', '0.45');
@@ -59,18 +61,17 @@ test('starts the default Bemuse library when the saved server list is malformed'
         })
       : route.fulfill({ headers, body: '#TITLE Restored chart\n#BPM 120\n#WAV01 key.wav\n#00111:01\n' });
   });
-  await player.open({ 'be-music.bemuse-server-urls': '{' }, {}, { keepDropCard: true });
-  await expect.poll(async () => (await player.state()).library.charts, { timeout: 5_000 }).toBe(1);
+  await player.open({ 'be-music.bemuse-server-urls': '{' });
+  // The sources load once the select screen is up, which takes seconds on a runner without a GPU: the default timeout.
+  await expect.poll(async () => (await player.state()).library.charts).toBe(1);
   const dropCard = page.locator('.drop-card');
-  await expect(dropCard).toBeVisible();
-  await dropCard.getByRole('button', { name: 'Close drop card' }).press('Enter');
   await expect(dropCard).toBeHidden();
   expect((await player.state()).scene.kind).toBe('select');
 });
 
 for (const slowSource of ['Bemuse server', 'saved folder', 'difficulty table'] as const) {
   test(`restores the other library sources while a ${slowSource} is still loading`, async ({ player: { page } }) => {
-    const server = 'https://startup-bemuse.example';
+    const server = 'https://startup-bemuse.example.com';
     const table = 'https://startup-table.example/header.json';
     const chart = (title: string) => `#TITLE ${title}\n#BPM 120\n#WAV01 key.wav\n#00111:01\n`;
 
@@ -153,19 +154,17 @@ for (const slowSource of ['Bemuse server', 'saved folder', 'difficulty table'] a
     try {
       await page.goto('/?e2e=1');
       if (slowSource === 'difficulty table') {
-        await expect.poll(async () => (await library())?.charts, { timeout: 8_000 }).toBe(2);
+        await expect.poll(async () => (await library())?.charts).toBe(2);
         expect((await library())?.courseFolders).not.toContain('Startup Table');
       } else {
-        await expect
-          .poll(library, { timeout: 8_000 })
-          .toEqual({ charts: 1, courseFolders: expect.arrayContaining(['Startup Table']) });
+        await expect.poll(library).toEqual({ charts: 1, courseFolders: expect.arrayContaining(['Startup Table']) });
       }
       await expect.poll(() => page.evaluate(() => window.__beMusicTest?.state().scene.kind)).toBe('select');
       if (slowSource === 'saved folder') {
         await page.locator('[data-service-header="settings"]').click();
         const dialog = page.locator('#options-modal');
         await dialog.getByRole('tab', { name: 'Library', exact: true }).click();
-        await expect(dialog.getByText('Saved charts', { exact: true })).toBeVisible({ timeout: 5_000 });
+        await expect(dialog.getByText('Saved charts', { exact: true })).toBeVisible();
       }
     } finally {
       release();
@@ -176,7 +175,7 @@ for (const slowSource of ['Bemuse server', 'saved folder', 'difficulty table'] a
 
 test('shows the cached library first and suspends refreshes during gameplay', async ({ player }) => {
   const { page } = player;
-  const servers = ['https://first-bemuse.example', 'https://second-bemuse.example'];
+  const servers = ['https://first-bemuse.example.com', 'https://second-bemuse.example.com'];
   const table = 'https://startup-table.example/header.json';
   let release!: () => void;
   const paused = new Promise<void>((resolve) => {
@@ -195,7 +194,7 @@ test('shows the cached library first and suspends refreshes during gameplay', as
       aborted += 1;
     }
   });
-  await page.route('https://*-bemuse.example/**', async (route) => {
+  await page.route('https://*-bemuse.example.com/**', async (route) => {
     const url = new URL(route.request().url());
     const first = url.origin === servers[0];
     const title = first ? 'First chart' : 'Second chart';
@@ -233,6 +232,11 @@ test('shows the cached library first and suspends refreshes during gameplay', as
     }
   });
   await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
+  // Only gameplay may end the held requests. The player gives an index 15 seconds and then keeps the cached one, which
+  // completes the refresh, and a CI runner can take longer than that to start playing.
+  await page.addInitScript(() => {
+    AbortSignal.timeout = () => new AbortController().signal;
+  });
   await player.open({
     'be-music.bemuse-server-urls': JSON.stringify(servers.map((url) => `${url}/index.json`)),
     'be-music.course-table-urls': JSON.stringify([table]),
@@ -262,7 +266,7 @@ test('shows the cached library first and suspends refreshes during gameplay', as
     expect(first.library.courseFolders).toContain('Saved Table');
     await expect.poll(() => indexRequests).toBe(2);
     await expect.poll(() => tableRequests).toBe(1);
-    const selected = await player.openFolder('Bemuse first-bemuse.example');
+    const selected = await player.openFolder('Bemuse first-bemuse.example.com');
     expect(selected.cursor?.bar).toMatchObject({ kind: 'chart', title: 'First chart' });
     await player.key('Enter');
     await player.waitFor((state) => state.scene.kind === 'play', 'the cached chart to start playing', 15_000);

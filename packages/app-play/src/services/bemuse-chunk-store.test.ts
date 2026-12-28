@@ -70,13 +70,14 @@ describe('createCacheStorageBemuseChunkStore', () => {
       setItem: (key: string, value: string) => void list.set(key, value),
     };
     let nowMs = 0;
-    const store = createCacheStorageBemuseChunkStore({
-      storage: { open: async () => cache } as unknown as CacheStorage,
-      listStorage,
-      budgetBytes,
-      now: () => ++nowMs,
-    })!;
-    return { store, responses, list };
+    const openTab = () =>
+      createCacheStorageBemuseChunkStore({
+        storage: { open: async () => cache } as unknown as CacheStorage,
+        listStorage,
+        budgetBytes,
+        now: () => ++nowMs,
+      })!;
+    return { store: openTab(), openTab, responses, list };
   }
 
   test('serves a stored chunk and drops the one used longest ago past the budget', async () => {
@@ -94,6 +95,39 @@ describe('createCacheStorageBemuseChunkStore', () => {
       'a',
       'c',
     ]);
+  });
+
+  test('shares one list between the open tabs, which keeps both within the budget', async () => {
+    const { store, openTab, responses, list } = setup(12);
+    const other = openTab();
+    const listed = () => parseBemuseChunkRecords(list.get(BEMUSE_CHUNK_LIST_STORAGE_KEY)).map((record) => record.url);
+    await store.put('a', new Uint8Array(4));
+    await vi.runAllTimersAsync();
+    await other.put('b', new Uint8Array(4));
+    await vi.runAllTimersAsync();
+    expect(listed()).toEqual(['a', 'b']);
+    // The other tab's chunks count towards the budget, and go when they were used longest ago.
+    await store.put('c', new Uint8Array(4));
+    await store.get('b');
+    await vi.runAllTimersAsync();
+    await other.put('d', new Uint8Array(4));
+    await vi.runAllTimersAsync();
+    expect([...responses.keys()].sort()).toEqual(['b', 'c', 'd']);
+    expect(listed().sort()).toEqual(['b', 'c', 'd']);
+  });
+
+  test('lists no chunk another tab dropped after it was read here', async () => {
+    const { store, openTab, list } = setup(8);
+    await store.put('a', new Uint8Array(4));
+    await vi.runAllTimersAsync();
+    const other = openTab();
+    await other.put('b', new Uint8Array(4));
+    await store.get('a');
+    // The other tab does not know of the use yet: it drops the chunk, and writes its list first.
+    await other.put('c', new Uint8Array(4));
+    await vi.runAllTimersAsync();
+    const urls = parseBemuseChunkRecords(list.get(BEMUSE_CHUNK_LIST_STORAGE_KEY)).map((record) => record.url);
+    expect(urls.sort()).toEqual(['b', 'c']);
   });
 
   test('stores no chunk larger than the whole budget', async () => {

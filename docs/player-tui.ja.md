@@ -58,9 +58,9 @@ TTY support がない場合や TUI 初期化に失敗した場合、player は t
 ## Entry flow
 
 input path が単一 chart の場合、CLI はその chart を parse し、loading screen を準備し、gameplay を実行し、その後 result screen を表示します。
-単一 chart mode の result screen は replay を受け付けます。
+result screen では、directory mode と同じく replay（`r`）もできます。
 
-input path が directory の場合、CLI は `.bms`、`.bme`、`.bml`、`.pms`、`.bmson`、`.n2s`（ナナシグルーヴ2）、LRX の `.lrs` file を再帰的に探索します。
+input path が directory の場合、CLI は `.bms`、`.bme`、`.bml`、`.pms`、KaleidBeat の `.bmc` と `.bmd`、`.bmson`、`.n2s`（ナナシグルーヴ2）、LRX の `.lrs` file を再帰的に探索します。
 Music Select list を構築し、次の小さな state machine で遷移します。
 
 - `select`: chart browse、difficulty filter、play mode 変更、high-speed 変更、random entry 選択を扱います。
@@ -73,9 +73,9 @@ stateDiagram-v2
   [*] --> select
   select --> play: chart を選ぶ
   select --> exit: Esc / Ctrl+C
-  play --> result: play が終わる
+  play --> result: play が終わる / Esc
   play --> play: restart
-  play --> select: Esc
+  play --> select: 読み込み中の Esc
   play --> exit: Ctrl+C
   result --> play: replay (r)
   result --> select: Enter / Esc
@@ -83,7 +83,7 @@ stateDiagram-v2
   exit --> [*]
 ```
 
-directory mode では gameplay 中の `Esc` は Music Select へ戻ります。
+gameplay 中の `Esc` は play を終えて result を表示し、loading screen での `Esc` は Music Select へ戻ります。
 `Ctrl+C` は exit code `130` で終了します。
 restart は新しい playback run を作り、control-flow random branch を引き直します。
 
@@ -134,11 +134,12 @@ engine はその timestamp を playback clock へ戻し、UI frame 間に入っ�
 
 TUI は song metadata、mode、BPM / SCROLL / STOP status、progress、current measure、judgment window、high-speed、score counter、FAST / SLOW、lane body、judge/combo state、input label、groove gauge、BGA、任意の audio debug line を表示します。
 target refresh rate の既定値は `60fps` です。`--tui-fps <value>` は任意の正の値を受け付けます。
+プレイ画面とリザルト画面の `SCORE` は、使っている判定ルールセットの満点とあわせて表示します。[スコア](./player-judgment.ja.md#score)が EX-SCORE そのもののルールセットでは、EX-SCORE だけを表示します。
 
 UI worker は可能な限り full frame payload ではなく compact frame patch を受け取ります。
 terminal resize event、pause state、high-speed change、judge/combo update、deferred UI command flush も追跡します。
 
-ロングノートの始点と終点を本体より優先して描き、地雷はそれらより優先します。レーン外の再生位置表示では、現在位置に最も近い行を明るい縦棒で示します。
+ロングノートの始点と終点を本体より優先して描き、地雷はどちらよりも後ろに描きます。打っていないノートは、LR2 と同じく、見逃しと判定されるまで判定ライン上で待ちます。`#SCROLL` / `#SPEED` のある譜面は beatoraja に従い、ノートは拍を過ぎると消えます（[ノートの描画](./format-compat-bms.ja.md#218-ノートの描画)）。レーン外の再生位置表示では、現在位置に最も近い行を明るい縦棒で示します。
 
 ## BGA と terminal image
 
@@ -148,7 +149,7 @@ terminal resize event、pause state、high-speed change、judge/combo update、d
 
 端末に十分な表示幅があれば、選曲画面に `#BANNER` または bmson の `info.banner_image` を表示します。対応端末では既定で Kitty graphics を使います。ANSI で描くには `--no-kitty-graphics` を指定してください。
 
-動画 BGA は既定で順次デコードします。再生前に全フレームをデコードするには `--no-video-bga-streaming` を指定してください。
+動画 BGA は既定で順次デコードします。再生前に全フレームをデコードするには `--no-video-bga-streaming` を指定してください。プレイは少なくとも最後の BGA の切り替えまで続きますが、ブラウザ版と同じく、終わりの時点で再生中の動画は待ちません。
 
 ## 読み込み画面
 
@@ -175,9 +176,13 @@ CLI は `~/.be-music/player.json` に次の設定を保存します。
 terminal player は LR2 skin file や beatoraja skin file を読み込みません。
 独自の TUI を描画し、note、scoring、gauge、input、timing、BGA cue、result summary は共有 engine semantics を使います。
 
-互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|____>`（既定 `lr2`）と
-`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`（既定 `GROOVE`）。各ルールセットが何を支配するかは
+互換ルールセットとゲージは選択できます: `--ruleset <lr2|beatoraja|dx|plugout>`（既定 `lr2`）と
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>`（既定 `GROOVE`）。`--gauge <source>:<NAME>` とすると、判定するルールセットに関係なく、ほかの source のゲージを
+選べます（`lr2:HARD`、`beatoraja:EX-HARD`）。各ルールセットが何を支配するかは
 [判定とゲージ](./player-judgment.ja.md) を参照してください。サバイバル系ゲージが尽きるとその場でプレイを終えます。
 `--no-end-on-failure` は練習用に最後まで判定を続けます（`PlayerOptions.endOnFailure: false`）。
+
+`--opening-measure <lr2|off>`（既定 `lr2`）は、先頭にノートがある譜面を 1 小節ずらして再生するかどうかを選びます
+（[0 小節目のノート](./play-options-modifiers.ja.md#0-小節目のノート)）。
 
 2P independent gauge variant と LR2 / beatoraja skin option panel は browser 側の関心事です。

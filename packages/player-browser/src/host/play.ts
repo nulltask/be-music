@@ -3,6 +3,7 @@
  * family and returns the scene to load with `prepare`, show with `PixiSceneHost.setScene` and begin with `start`.
  */
 
+import type { SceneChartFacts } from '../collection/chart-facts.ts';
 import { BGACameraFeed } from '../media/bga-camera.ts';
 import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
 import type { BeMusicReplay, ReplayCourseStage } from '@be-music/player-engine/replay';
@@ -15,6 +16,7 @@ import {
   type LibraryChart,
   type PlayOptions,
   type PlayResult,
+  type PlaySide,
   type PracticeRange,
   type GuideSoundSlot,
   type RankingScoreTarget,
@@ -34,17 +36,20 @@ import type {
 } from '../runtime/audio-bus.ts';
 import type { AudioOwner, AudioService } from '../runtime/audio-service.ts';
 import type { PlayDisposeOptions, PlaySessionOptions, SkinAdjust } from '../session/play/play-options.ts';
+import type { GhostSource } from '../session/play/ghost/ghost.ts';
 import type { PlayLoudnessStatus } from '../session/play/play-loudness.ts';
 import type { PlayOutputLatency } from '../runtime/output-latency.ts';
 import type { PixiSceneHost } from './scene-host.ts';
 import { PlaySceneSession } from '../session/play/play-scene-session.ts';
 import { PlaySession } from '../session/play/play-session.ts';
 import type { PlayReplayViewScale, PlaySessionTheme } from '../session/play/play-session-theme.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { logger } from '../logger.ts';
 import { BeatorajaPlayView } from '../view/beatoraja/play-view.ts';
 import { BuiltInPlayView, LIFT_SKINS } from '../view/built-in/play-view.ts';
 import { LR2PlayView } from '../view/lr2/play-view.ts';
+import { readLR2SongSkin } from '../view/lr2/scene-skin.ts';
 import { LR2TextureRetainer } from '../view/lr2/texture-retainer.ts';
 import type { PlayFrame, PlayIntent, PlayView, PlayfieldSkin } from '../view/types.ts';
 import type { BeatorajaKit, BuiltInKit, LR2PlayKit } from './family-kit.ts';
@@ -52,6 +57,7 @@ import type { BPMGuideKinds } from '../chart/bpm-guide.ts';
 import { resolveLaneInputTokens } from '../session/play/play-cover-keys.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { keyboardEventToTokens } from '../runtime/web-input-runtime.ts';
+import { chartSoundsOf, loadChartSystemSounds } from '../chart/chart-system-sounds.ts';
 
 const log = logger('gameplay');
 
@@ -74,12 +80,14 @@ export type PlaySceneSettings = Omit<
   | 'onChartFinished'
   | 'onJudgeTimingChange'
   | 'onHiSpeedChange'
+  | 'onLiftChange'
   | 'onSkinAdjustChange'
   | 'onTempoChange'
   | 'onLoudnessAnalysis'
   | 'onOutputLatency'
   | 'replay'
   | 'preResolved'
+  | 'conditionalLamp'
   | 'audio'
   | 'course'
   | 'courseInfo'
@@ -105,6 +113,8 @@ export interface PlaySceneEvents {
   restart(): void;
   /** The player stepped the hi-speed; on the player's own scale, to remember for the next play. */
   hiSpeed?(hiSpeed: number, normalLevel?: number, floating?: boolean): void;
+  /** The player changed a side's LIFT (its height as a fraction of the lane, or whether it is on), to remember it. */
+  lift?(side: PlaySide, lift: number, liftOn: boolean): void;
   /** The play's tempo changed (a live change, or a replay following its log). */
   tempo?(tempo: number): void;
   judgeTiming?(judgeTimingMs: number): void;
@@ -128,6 +138,16 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   /** Allow manual seeking; the first seek makes the play practice and disables saved results. */
   readonly allowSeek?: 'practice';
   /**
+   * Let the play hand its lanes between the player and AUTO while it runs ({@link PlayScene.setAutoPlay}). It starts
+   * as `settings.autoPlay` says, can seek either way, and is practice from its start: no saved result, no replay.
+   */
+  readonly autoPlaySwitch?: boolean;
+  /**
+   * Start the chart as soon as it is ready, without the skin's intro: for a play that goes on from another one, which
+   * the viewer is already watching.
+   */
+  readonly skipIntro?: boolean;
+  /**
    * The bars a PRACTICE play loops, as chart milliseconds (`chartScoreRangeTimes` of the bars picked on the chart's
    * score). Read only when the play options turn PRACTICE on for a single fresh play; without it the whole chart loops.
    */
@@ -138,9 +158,16 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly replay?: BeMusicReplay;
   /**
    * The chart's `#RANDOM` / `#SWITCH` branches as the decide screen drew them (`DecideScene.resolved`), so the play
-   * plays the branches the screen showed. Without it the play draws its own; a replay plays its log's.
+   * plays the branches the screen showed. Without it the play draws its own; a replay plays its log's. A host
+   * that resolves the chart itself keeps the `#CONDITIONAL` branches (`resolvePlayChart` with `conditionalBranches`);
+   * without them the play takes `#DEFAULT` only.
    */
   readonly preResolved?: ResolvedPlayChart;
+  /**
+   * The `LAMP` KaleidBeat `#CONDITIONAL` conditions read: the clear lamp of the player's best on the chart as the play
+   * starts, as its index in `CLEAR_LAMPS`. 0 (NO PLAY) when absent; a replay plays with the one it recorded.
+   */
+  readonly conditionalLamp?: number;
   /** The host's audio service: the play opens its own context and bus through it. */
   readonly audio: AudioService;
   /** Optional theme sounds; `playStop` plays once when the play fails. */
@@ -149,12 +176,31 @@ export interface PlaySceneOptions extends SessionSceneOptions {
   readonly playOptions?: PlayOptions;
   readonly scoreTargets?: PlayFrame['scoreTargets'];
   /**
+   * The replay of the play `scoreTargets.bestEXScore` was made in, when the host keeps one: an LR2 or a beatoraja skin
+   * then paces the play against that play's course. Read beside the chart; the play does not wait for it.
+   */
+  readonly bestScoreReplay?: GhostSource;
+  /**
    * The EX score at a ranking target's place (`IR_*` in `PlayOptions.scoreTarget`) on the chart's ranking, or
    * `undefined` when the chart has none. Without it a ranking target shows nothing.
    */
   readonly rankingTarget?: (target: RankingScoreTarget) => Promise<number | undefined>;
+  /**
+   * What the player and the library have on the chart (`resolveSceneChartFacts`): an LR2 or beatoraja skin shows the
+   * best record, the folder's other charts and the text file's and replays' buttons from it.
+   */
+  readonly chartFacts?: SceneChartFacts;
   /** The signed-in player's name, which a skin may show beside the chart. */
   readonly playerName?: string;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether the play may better the record's score, which a beatoraja skin shows (ops 60-62): not with an assist on.
+   */
+  readonly savesScore?: boolean;
   /**
    * The host the scene will show on. With it the scene builds its layers as it loads, so the BGA uploads to the GPU
    * behind a decide screen instead of on its first cue.
@@ -168,7 +214,8 @@ export interface PlaySceneRecording {
   /** Starts recording the play in `format` (MP4 · H.264 by default) at `quality` (`standard` by default). */
   startRecording(options?: { format?: RecordingFormat; quality?: RecordingQuality }): void;
   stopRecording(): Promise<GameplayRecorderResult | undefined>;
-  fadeOutRecording?(durationMs: number): void;
+  /** Fades the recording to black; resolves once the fully faded frame is recorded. */
+  fadeOutRecording?(durationMs: number): Promise<void>;
   isRecording(): boolean;
 }
 
@@ -198,6 +245,15 @@ export interface PlayScene extends SessionScene<PlayFrame, PlayIntent> {
    * `allowSeek: 'practice'` and the first seek disables result persistence (`PlayFrame.seekable`).
    */
   seek(seconds: number): Promise<void>;
+  /** The chart second the play is at, on the scale {@link seek} takes; below 0 before the chart starts. */
+  getChartSeconds(): number;
+  /**
+   * Hands the lanes to AUTO (`enabled`) or back to the player while the play runs, as often as asked: the play is not
+   * started again, and its audio, its position, its score and its gauge go on. AUTO finishes the long notes the player
+   * holds, and the player gets the notes after the hand-back. Only a play made with `autoPlaySwitch` takes it; returns
+   * whether it did. `PlayFrame.autoPlay` follows.
+   */
+  setAutoPlay(enabled: boolean): boolean;
   /** Changes the play's tempo (pitch mode, not in a replay); whether it was taken. */
   setTempo(tempo: number): boolean;
   getTempo(): number;
@@ -275,6 +331,12 @@ interface FamilyPlayView {
   updateKit(kit: PlaySceneKit): void;
 }
 
+/** What a family's play view is made from, beside the play. */
+type PlayViewSource = Pick<
+  PlaySceneOptions,
+  'chart' | 'chartFacts' | 'playOptions' | 'settings' | 'course' | 'source' | 'audio' | 'replay'
+>;
+
 /**
  * The play view of `kit`'s family, drawing `play`. A beatoraja skin's Lua sounds play through the audio service as
  * `soundOwner`'s, so they stop as the scene leaves the stage.
@@ -283,14 +345,14 @@ interface FamilyPlayView {
 function viewDrawsKit(view: FamilyPlayView, kit: PlaySceneKit): boolean {
   if (view.view.family !== kit.family) return false;
   if (kit.family === 'beatoraja') return true;
-  if (kit.family === 'lr2') return view.view instanceof LR2PlayView && view.view.skin === kit.skin;
+  if (kit.family === 'lr2') return view.view instanceof LR2PlayView && view.view.drawsSkin(kit.skin);
   return view.view instanceof BuiltInPlayView && view.view.drawsSkin(kit.skin);
 }
 
 function createPlayView(
   kit: PlaySceneKit,
   play: PlaySession,
-  options: Pick<PlaySceneOptions, 'settings' | 'course' | 'source' | 'audio' | 'replay'>,
+  options: PlayViewSource,
   soundOwner: AudioOwner,
   textures: LR2TextureRetainer,
 ): FamilyPlayView {
@@ -336,7 +398,14 @@ function createPlayView(
     ...(source !== undefined ? { source } : {}),
   };
   if (kit.family === 'lr2') {
-    const view = new LR2PlayView(kit, play, {
+    const skin = readLR2SongSkin(kit.skin, {
+      ...options.chartFacts,
+      chart: options.chart,
+      options: options.playOptions ?? DEFAULT_PLAY_OPTIONS,
+      ...(course?.view !== undefined ? { course: course.view } : {}),
+      ...(options.replay !== undefined ? { replay: true } : {}),
+    });
+    const view = new LR2PlayView({ ...kit, skin }, play, {
       ...drawing,
       ...(settings.bgaSize !== undefined ? { bgaSize: settings.bgaSize } : {}),
       ...(settings.autoScratch1P !== undefined ? { autoScratch1P: settings.autoScratch1P } : {}),
@@ -355,6 +424,7 @@ function createPlayView(
     return {
       view,
       playfieldSkin: view.playfieldSkin,
+      drawsLift: view.drawsLift,
       prepareOn: (host) => view.prepareOn(host),
       prepareView: () => view.prepare(),
       uploadTextures: (textures, isCancelled) => view.uploadTextures(textures, isCancelled),
@@ -405,7 +475,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
   private readonly textures: LR2TextureRetainer;
   private readonly audio: AudioService;
   private readonly soundOwner: AudioOwner;
-  private readonly viewOptions: Pick<PlaySceneOptions, 'settings' | 'course' | 'source' | 'audio'>;
+  private readonly viewOptions: PlayViewSource;
   private readonly chart: LibraryChart;
   private readonly source: BrowserAssetSource | undefined;
   private readonly prepareHost: PixiSceneHost | undefined;
@@ -421,7 +491,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
       host?: PixiSceneHost;
       audio: AudioService;
       soundOwner: AudioOwner;
-      viewOptions: Pick<PlaySceneOptions, 'settings' | 'course' | 'source' | 'audio'>;
+      viewOptions: PlayViewSource;
       textures: LR2TextureRetainer;
     },
     options: SessionSceneOptions,
@@ -494,6 +564,14 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     return this.play.seek(seconds);
   }
 
+  public getChartSeconds(): number {
+    return this.play.currentSeconds();
+  }
+
+  public setAutoPlay(enabled: boolean): boolean {
+    return this.play.setAutoPlay(enabled);
+  }
+
   public setTempo(tempo: number): boolean {
     return this.play.setTempo(tempo);
   }
@@ -515,7 +593,8 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
   }
 
   public progress(): PlayResult | undefined {
-    return this.play.getResultData();
+    const result = this.play.getResultData();
+    return result === undefined ? undefined : completePlayResult(result, this.playSession, this.familySlot.current);
   }
 
   public get resolved(): ResolvedPlayChart | undefined {
@@ -599,7 +678,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
     const current = this.familySlot.current;
     if (viewDrawsKit(current, kit)) {
       current.updateKit(kit);
-      this.play.options.coverKeys = kit.family === 'beatoraja';
+      this.play.options.coverKeys = takesCoverKeys(kit);
       this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
       return;
     }
@@ -631,7 +710,7 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
       this.retire(next);
       return;
     }
-    this.play.options.coverKeys = kit.family === 'beatoraja';
+    this.play.options.coverKeys = takesCoverKeys(kit);
     this.play.options.controlScheme = resolveControlScheme(kit.family, this.play.options.builtInControlScheme);
     if (next.view instanceof LR2PlayView || next.view instanceof BeatorajaPlayView) next.view.joinRunningPlay();
     this.retire(current);
@@ -643,14 +722,9 @@ class FamilyPlayScene extends SessionScene<PlayFrame, PlayIntent> implements Pla
   }
 }
 
-/**
- * The play screen for `kit`: a play session (the chart, media, engine, input, view settings and ending around one
- * `PlayState`) drawn by the kit's family view. Load it with `prepare`, show it with `PixiSceneHost.setScene`, begin it
- * with `start`, and dispose it once it is gone (with `preserveAudioTail` after it finished, so its last samples ring
- * out).
- */
-export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): PlayScene {
-  const { settings, course, on } = options;
+/** The play options a play runs with: the player's, what the host sets for this play, and what a replay recorded. */
+function resolveScenePlayOptions(options: PlaySceneOptions) {
+  const { settings } = options;
   const recordedSpeed =
     options.replay !== undefined && (settings.replayView?.hiSpeed ?? true) ? options.replay.play.options : undefined;
   const speedProfile = recordedSpeed
@@ -664,7 +738,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
           : {}),
       }
     : {};
-  const playOptions = resolvePlayOptions({
+  return resolvePlayOptions({
     ...(options.playOptions ?? DEFAULT_PLAY_OPTIONS),
     ...Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)),
     ...(settings.initialHiSpeed !== undefined ? { hiSpeed: settings.initialHiSpeed } : {}),
@@ -676,13 +750,28 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       ? { fixedDisplayArea: options.replay.play.options.fixedDisplayArea }
       : {}),
   });
+}
+
+/**
+ * The play screen for `kit`: a play session (the chart, media, engine, input, view settings and ending around one
+ * `PlayState`) drawn by the kit's family view. Load it with `prepare`, show it with `PixiSceneHost.setScene`, begin it
+ * with `start`, and dispose it once it is gone (with `preserveAudioTail` after it finished, so its last samples ring
+ * out).
+ */
+export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): PlayScene {
+  const { settings, course, on } = options;
+  const playOptions = resolveScenePlayOptions(options);
   let sceneSession: PlaySceneSession | undefined;
   const familySlot: { current?: FamilyPlayView } = {};
   const textures = new LR2TextureRetainer();
-  const viewOptions = {
+  const viewOptions: { -readonly [K in keyof PlayViewSource]: PlayViewSource[K] } = {
+    chart: options.chart,
+    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
+    playOptions,
     settings,
     ...(course !== undefined ? { course } : {}),
     ...(options.source !== undefined ? { source: options.source } : {}),
+    ...(options.replay !== undefined ? { replay: options.replay } : {}),
     audio: options.audio,
   };
   // The view is made for the play below; the play asks its theme nothing before both exist.
@@ -701,7 +790,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
   const play = new PlaySession(
     {
       ...settings,
-      ...(kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id) ? { coverKeys: true } : {}),
+      ...(takesCoverKeys(kit) ? { coverKeys: true } : {}),
       controlScheme: resolveControlScheme(kit.family, settings.builtInControlScheme),
       ...(playOptions.windowHold ? { windowHold: true } : {}),
       // beatoraja's GUIDE SE: the sound set's judgment sounds, when the player turned them on.
@@ -737,7 +826,9 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       sevenToNineType: playOptions.sevenToNineType,
       battleMode: playOptions.battleMode,
       dBattleScratch: playOptions.dBattleScratch,
-      gauge2P: playOptions.gauge2P,
+      // A replay runs the 2P gauge it recorded, so a skin labels that one.
+      gauge2P:
+        options.replay !== undefined ? (options.replay.play.gauge2P ?? options.replay.play.gauge) : playOptions.gauge2P,
       mRan1P: playOptions.mRan1P,
       mRan2P: playOptions.mRan2P,
       longNoteMode: playOptions.longNoteMode,
@@ -753,6 +844,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       extraNoteScratch: playOptions.extraNoteScratch,
       gaugeAutoShift: playOptions.gaugeAutoShift,
       bmsonTotalMode: playOptions.bmsonTotalMode,
+      openingMeasure: playOptions.openingMeasure,
       bottomShiftableGauge: playOptions.bottomShiftableGauge,
       randomSeed1P: playOptions.randomSeed1P,
       randomSeed2P: playOptions.randomSeed2P,
@@ -775,7 +867,8 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       hsFix: playOptions.hsFix,
       recordingOptionState: { ...playOptions },
       ...(options.allowSeek !== undefined ? { allowSeek: options.allowSeek } : {}),
-      ...(kit.family === 'beatoraja' ? BEATORAJA_PLAY_SETTINGS : {}),
+      ...(options.skipIntro === true ? { skipIntro: true } : {}),
+      ...(options.autoPlaySwitch === true ? { autoPlaySwitch: true } : {}),
       ...(course !== undefined
         ? {
             course: course.stage,
@@ -785,6 +878,7 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
         : {}),
       ...(options.replay !== undefined ? { replay: options.replay } : {}),
       ...(options.preResolved !== undefined ? { preResolved: options.preResolved } : {}),
+      ...(options.conditionalLamp !== undefined ? { conditionalLamp: options.conditionalLamp } : {}),
       ...resolvePracticeSessionOptions(
         playOptions,
         settings.judgeRuleset,
@@ -794,13 +888,17 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
       audio: options.audio,
       onExit: () => on.exit(),
       onRestart: () => on.restart(),
-      onChartFinished: (result) => on.finish(result, result.replay),
+      onChartFinished: (result) =>
+        on.finish(completePlayResult(result, sceneSession, familySlot.current), result.replay),
       ...(on.judgeTiming !== undefined ? { onJudgeTimingChange: (value: number) => on.judgeTiming?.(value) } : {}),
       ...(on.hiSpeed !== undefined
         ? {
             onHiSpeedChange: (hiSpeed: number, normalLevel?: number, floating?: boolean) =>
               on.hiSpeed?.(hiSpeed, normalLevel, floating),
           }
+        : {}),
+      ...(on.lift !== undefined
+        ? { onLiftChange: (side: PlaySide, lift: number, liftOn: boolean) => on.lift?.(side, lift, liftOn) }
         : {}),
       ...(on.tempo !== undefined ? { onTempoChange: (tempo: number) => on.tempo?.(tempo) } : {}),
       ...(on.skinAdjust !== undefined ? { onSkinAdjustChange: (adjust: SkinAdjust) => on.skinAdjust?.(adjust) } : {}),
@@ -818,10 +916,15 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
     ...(course?.view !== undefined ? { course: course.view } : {}),
     playOptions,
     ...(options.scoreTargets !== undefined ? { scoreTargets: options.scoreTargets } : {}),
+    ...(options.bestScoreReplay !== undefined ? { bestScoreReplay: options.bestScoreReplay } : {}),
     ...(options.rankingTarget !== undefined ? { rankingTarget: options.rankingTarget } : {}),
+    ...(options.chartFacts !== undefined ? { chartFacts: options.chartFacts } : {}),
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
     audio: options.audio,
     ...(options.sounds !== undefined ? { sounds: options.sounds } : {}),
+    ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['playStop'])),
     // A ghost draws a field of its own (a second playfield, marks over the lanes) only on a built-in family view.
     showsGhost: () => familySlot.current?.view.family === 'built-in',
   });
@@ -848,15 +951,28 @@ export function createPlayScene(kit: PlaySceneKit, options: PlaySceneOptions): P
   );
 }
 
+/** A play's result with what its scene knows beside the play: the options, the target, and the play skin's wish. */
+function completePlayResult(
+  result: PlayResult,
+  session: PlaySceneSession | undefined,
+  family: FamilyPlayView | undefined,
+): PlayResult {
+  const completed = session?.completeResult(result) ?? result;
+  return family?.view instanceof LR2PlayView && family.view.skin.scratchFlip?.flipResult === true
+    ? { ...completed, flipResult: true }
+    : completed;
+}
+
 const NO_KEYS = { addEventListener: (): void => {}, removeEventListener: (): void => {} };
 
 /**
- * What a beatoraja play runs with over the host's settings: beatoraja's cover keys. The lane options (RANDOM, MIRROR,
- * S-RANDOM), HS-FIX and the lane covers it starts with are the host's, as on every family.
+ * Whether a play that `kit` draws takes the lane cover keys: under a beatoraja skin, and under a built-in one that draws
+ * the covers. The lane options (RANDOM, MIRROR, S-RANDOM), HS-FIX and the lane covers it starts with are the host's on
+ * every family.
  */
-const BEATORAJA_PLAY_SETTINGS: Pick<PlaySessionOptions, 'coverKeys'> = {
-  coverKeys: true,
-};
+function takesCoverKeys(kit: PlaySceneKit): boolean {
+  return kit.family === 'beatoraja' || (kit.family === 'built-in' && LIFT_SKINS.has(kit.skin.id));
+}
 
 /**
  * PRACTICE for a single fresh play, under every judge ruleset (#933): the bars picked and the rules read under the ruleset
@@ -875,6 +991,7 @@ function resolvePracticeSessionOptions(
     practiceRange: resolvePracticeSelection(playOptions, ruleset ?? 'lr2', range),
     battleMode: 'OFF',
     longNoteModifier: 'OFF',
+    longNoteOverride: 'AUTO',
     mineModifier: 'OFF',
     crazyJudge: 'OFF',
     crazyHellJudge: false,

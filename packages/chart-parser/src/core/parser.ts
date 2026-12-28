@@ -1,12 +1,23 @@
 import {
   BMS_JSON_FORMAT,
   type BMSControlFlowCommand,
+  type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
+  type BMSControlFlowObjectEntry,
   type BMSSourceLineEntry,
   type BeMusicJSON,
+  type BeMusicMeasure,
   createEmptyJSON,
 } from '@be-music/chart-source';
-import { drawRandomOutcomes, sortEventsInPlace, type RandomDraws } from '@be-music/chart-model';
+import {
+  collectUndrawnControlFlow,
+  drawRandomOutcomes,
+  hasConditionalBlock,
+  isFileOrderChannel,
+  isLandmineChannel,
+  sortEventsInPlace,
+  type RandomDraws,
+} from '@be-music/chart-model';
 import { normalizeASCIIBase36Code } from '@be-music/shared-utils/core';
 import { buildBMSObjectLineEntry, upsertMeasureLength } from './event-utils.ts';
 import type { BmsonDocument } from './bmson.ts';
@@ -20,11 +31,6 @@ import { pushHeaderLine, resolveHeaderCommandAlias, resolveHeaderDefinitionKey }
 import { parseJSONDocument } from './bms-json-document.ts';
 import { parseBmsonDocument } from './bmson-document.ts';
 
-/**
- * Pre-scans for the BMS `#BASE` directive (the beatoraja base-62 extension switch). Default base is 36; only `#BASE 62`
- * or `#BASE 36` are recognized. We do a one-pass forward scan and stop at the first object data line, mirroring real
- * implementations that require `#BASE` to come before any objects.
- */
 // A whole `#BASE 36` / `#BASE 62` line, with the leading / separating whitespace `parseBMS` trims (never a line break).
 const BASE_DIRECTIVE_REGEX = /^[^\S\r\n]*#BASE[^\S\r\n]+(36|62)\b/gim;
 const CONTROL_FLOW_COMMANDS: ReadonlySet<BMSControlFlowCommand> = new Set([
@@ -41,31 +47,81 @@ const CONTROL_FLOW_COMMANDS: ReadonlySet<BMSControlFlowCommand> = new Set([
   'SKIP',
   'DEF',
   'ENDSW',
+  'CONDITIONAL',
+  'WHEN',
+  'ELSEWHEN',
+  'DEFAULT',
+  'ENDCONDITIONAL',
 ]);
 
-type MeasureLengthEntry = BeMusicJSON['measures'][number];
+export interface ParseBMSOptions {
+  /**
+   * Reads the text as KaleidBeat's `.bmd` dialect: object ids are base 62 whether or not `#BASE 62` is written, object
+   * data lines skip whitespace and everything from a `;`, and a `#WAVxx` value ends at a `;` comment. The chart is
+   * marked `bms.bmd`.
+   */
+  bmd?: boolean;
+  /**
+   * Whether `preservation.bms` keeps the object data lines outside control flow, which only writing the chart back as
+   * it was written reads. `false` leaves them out, so a listing or a play makes each event once instead of twice.
+   * Defaults to `true`.
+   */
+  preserveObjectLines?: boolean;
+}
 
-export function parseBMS(input: string): BeMusicJSON {
+/** A line that sets the length of a measure (`02`), and whether it is inside control flow. */
+interface MeasureLengthLine {
+  readonly entry: BMSControlFlowObjectEntry;
+  readonly captured: boolean;
+  readonly order: number;
+}
+
+/**
+ * Gives the lines of a measure whose length several of them set their order in the file, where one is inside control
+ * flow: those are applied after the others, or during play, and the later line has to win all the same.
+ */
+function stampLengthLines(lines: readonly MeasureLengthLine[], measures: ReadonlyMap<number, BeMusicMeasure>): void {
+  const captured = new Set(lines.flatMap((line) => (line.captured ? [line.entry.measure] : [])));
+  if (captured.size === 0) return;
+  const counts = new Map<number, number>();
+  for (const { entry } of lines) counts.set(entry.measure, (counts.get(entry.measure) ?? 0) + 1);
+  for (const line of lines) {
+    const { measure } = line.entry;
+    if (!captured.has(measure) || counts.get(measure) === 1) continue;
+    line.entry.bmsLineOrder = line.order;
+    // The last of the lines outside control flow is the one whose length the chart has.
+    if (!line.captured) measures.get(measure)!.bmsLineOrder = line.order;
+  }
+}
+
+export function parseBMS(input: string, options: ParseBMSOptions = {}): BeMusicJSON {
   const json = createEmptyJSON('bms');
+  const bmd = options.bmd === true;
+  if (bmd) json.bms.bmd = true;
+  const preserveObjectLines = options.preserveObjectLines !== false;
+  // Lines left out of `sourceLines`, which still take their place in the order of the file.
+  let unlistedLines = 0;
   const controlFlowCaptureStack: ControlFlowCaptureFrameType[] = [];
   // Branch header lines by the header they define, until a later top-level line of the same header overrides them.
   const capturedHeadersByKey = new Map<string, BMSControlFlowHeaderEntry[]>();
-  const measureByIndex = new Map<number, MeasureLengthEntry>();
+  const measureByIndex = new Map<number, BeMusicMeasure>();
   let hasValidMainBPMHeader = false;
   // Resolve the chart's object-ID radix BEFORE main parsing so that every `#WAVxx` / `#BMPxx` key + every
   // channel-stream token gets normalized under the right rule. Default is base 36 (case-fold lowercase to uppercase).
   // `#BASE 62` opts into the beatoraja extension where lowercase `a-z` is a separate ID space.
-  const base = detectBMSBase(input);
+  const base = bmd ? 62 : detectBMSBase(input);
   if (base === 62) {
     json.bms.base = 62;
   }
 
-  // The first object line of each normal-channel measure, with the events it made (its preserved entry's and, outside
-  // control flow, their copies in `json.events`), so a duplicate line can stamp both with their line orders.
-  const firstNormalObjectLines = new Map<
+  // The first object line of each measure and channel where the later line wins a position, with the events it made (its
+  // preserved entry's and, outside control flow, their copies in `json.events`), so a duplicate line can stamp both with
+  // their line orders.
+  const firstObjectLines = new Map<
     number,
     { order: number; events: BeMusicJSON['events'] | undefined; copyStart: number | undefined }
   >();
+  const lengthLines: MeasureLengthLine[] = [];
   forEachLine(input, (rawLine) => {
     const line = rawLine.trim();
     if (!line.startsWith('#')) {
@@ -73,25 +129,32 @@ export function parseBMS(input: string): BeMusicJSON {
     }
 
     const second = line.charCodeAt(1);
-    const startsWithMeasure = second >= 0x30 && second <= 0x39;
+    // `#4K` / `#6K` / `#8K` are the only headers that start with a digit.
+    const startsWithMeasure = second >= 0x30 && second <= 0x39 && !isKeyModeHeaderLine(line);
     if (startsWithMeasure) {
-      const bmsLineOrder = json.preservation.bms.sourceLines.length;
+      const bmsLineOrder = json.preservation.bms.sourceLines.length + unlistedLines;
       const parsedLine = parseObjectDataLine(line);
       if (!parsedLine) {
         return;
       }
-      const { measure, channel, data } = parsedLine;
+      const { measure, channel } = parsedLine;
+      const data = bmd ? stripBMDObjectData(parsedLine.data) : parsedLine.data;
       const objectLine = buildBMSObjectLineEntry(measure, channel, data, base);
       if (!objectLine) return;
-      const entry = { kind: 'object' as const, ...objectLine };
-      json.preservation.bms.sourceLines.push(entry);
+      const entry: BMSControlFlowObjectEntry = { kind: 'object', ...objectLine };
       const captured = controlFlowCaptureStack.length > 0;
-      const copyStart = captured ? undefined : json.events.length;
-      if (channel[0] === '1' || channel[0] === '2') {
-        const key = measure * 256 + (channel[0] === '2' ? 128 : 0) + channel.charCodeAt(1);
-        const first = firstNormalObjectLines.get(key);
+      const listed = captured || preserveObjectLines;
+      if (listed) json.preservation.bms.sourceLines.push(entry);
+      else unlistedLines += 1;
+      if (entry.measureLength !== undefined) lengthLines.push({ entry, captured, order: bmsLineOrder });
+      const copyStart = captured || !listed ? undefined : json.events.length;
+      // Where the line decides which object of a position counts (the last one, of mines the first one), a line needs
+      // its order: the lines of a branch are applied after the others.
+      if (channel[0] === '1' || channel[0] === '2' || isFileOrderChannel(channel) || isLandmineChannel(channel)) {
+        const key = measure * 0x10000 + channel.charCodeAt(0) * 0x100 + channel.charCodeAt(1);
+        const first = firstObjectLines.get(key);
         if (first === undefined) {
-          firstNormalObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
+          firstObjectLines.set(key, { order: bmsLineOrder, events: entry.events, copyStart });
         } else {
           if (first.events !== undefined) {
             for (let index = 0; index < first.events.length; index += 1) {
@@ -106,11 +169,15 @@ export function parseBMS(input: string): BeMusicJSON {
       if (captured) {
         json.bms.controlFlow.push(entry);
       } else {
-        json.preservation.bms.objectLines.push(objectLine);
+        if (listed) json.preservation.bms.objectLines.push(objectLine);
         if (objectLine.measureLength !== undefined) {
-          upsertMeasureLength(json, measure, objectLine.measureLength, measureByIndex);
+          upsertMeasureLength(json, { index: measure, length: objectLine.measureLength }, measureByIndex);
         }
         for (const event of entry.events) {
+          if (!listed) {
+            json.events.push(event);
+            continue;
+          }
           const copy: BeMusicJSON['events'][number] = {
             measure,
             channel,
@@ -128,7 +195,8 @@ export function parseBMS(input: string): BeMusicJSON {
     if (!headerLine) {
       return;
     }
-    const { value } = headerLine;
+    const value =
+      bmd && /^WAV[0-9A-Za-z]{2}$/u.test(headerLine.command) ? stripBMDComment(headerLine.value) : headerLine.value;
     // `#EXBPMxx` is stored as `#BPMxx`, so round-tripped output is normalized like the control-flow spellings below.
     const { command, commandRaw } = resolveHeaderCommandAlias(headerLine.command, headerLine.commandRaw);
 
@@ -230,6 +298,7 @@ export function parseBMS(input: string): BeMusicJSON {
     // BMS compatibility: if #BPM is not declared, treat 130 as the default base BPM.
     json.metadata.bpm = 130;
   }
+  stampLengthLines(lengthLines, measureByIndex);
   json.measures.sort((left, right) => left.index - right.index);
   // Every event above was built normalized (channel and object ids folded, positions in range), so sorting is enough.
   sortEventsInPlace(json.events);
@@ -257,6 +326,9 @@ export function parseChart(input: string, formatHint?: string): BeMusicJSON {
   }
 
   const hint = formatHint?.toLowerCase();
+  if (hint === 'bmd') {
+    return parseBMS(input, { bmd: true });
+  }
   if (hint === 'bmson') {
     return parseBmson(input);
   }
@@ -302,8 +374,13 @@ export function resolveBMSControlFlow(input: BeMusicJSON, options: ResolveBMSCon
  *
  * @throws RangeError when `draws` was not drawn for `input`'s control flow.
  */
-export function resolveBMSControlFlowWithDraws(input: BeMusicJSON, draws: RandomDraws): BeMusicJSON {
+export function resolveBMSControlFlowWithDraws(
+  input: BeMusicJSON,
+  draws: RandomDraws,
+  options: { conditionalBranches?: boolean } = {},
+): BeMusicJSON {
   return resolveControlFlow(input, draws, {
+    ...(options.conditionalBranches === true ? { conditionalBranches: true } : {}),
     applyHeader: (json, command, commandRaw, value) => {
       // Replay path: prefer the case-preserved `commandRaw` when available so a `#WAV0a` captured inside a `#RANDOM` /
       // `#IF` block on a `#BASE 62` chart still registers under the lowercase key. Falls back to the uppercased
@@ -313,8 +390,41 @@ export function resolveBMSControlFlowWithDraws(input: BeMusicJSON, draws: Random
   });
 }
 
+/**
+ * The chart a list shows before any draw is made: `input`'s unconditional content plus the `#DEFAULT` branches of the
+ * `#CONDITIONAL` blocks that no `#RANDOM` / `#SWITCH` draw decides, which every play starts from. Lines that depend on a
+ * draw stay in the result's `bms.controlFlow`, so the result still reads as unresolved where a play draws; without such
+ * a draw the list is empty.
+ *
+ * A chart without `#CONDITIONAL` is returned as it is. The result is for facts such as the note count and the length:
+ * hash, store and play `input`, never the result.
+ */
+export function resolveUndrawnControlFlow(input: BeMusicJSON): BeMusicJSON {
+  if (!hasConditionalBlock(input)) return input;
+  const { lines, draws } = collectUndrawnControlFlow(input);
+  // Without directives, every line is active and no draw is asked for.
+  const resolved = resolveBMSControlFlowWithDraws({ ...input, bms: { ...input.bms, controlFlow: lines } }, []);
+  if (draws) {
+    const applied = new Set<BMSControlFlowEntry>(lines);
+    resolved.bms.controlFlow = input.bms.controlFlow.filter((entry) => !applied.has(entry));
+  }
+  return resolved;
+}
+
 export { decodeBMSText, decodeUTF8Text, type DecodedBMSText } from './bms-text-decode.ts';
 export { canonicalizeBMSCharset, extractDeclaredBMSCharset } from './bms-charset.ts';
+
+/** `.bmd` object data: everything from a `;` is a comment, and whitespace between objects takes no space. */
+function stripBMDObjectData(data: string): string {
+  const comment = data.indexOf(';');
+  return (comment < 0 ? data : data.slice(0, comment)).replace(/\s+/gu, '');
+}
+
+/** A `.bmd` `#WAVxx` value ends at a `;` comment: at the start of the value, or after whitespace. */
+function stripBMDComment(value: string): string {
+  const comment = value.search(/(?:^|\s);/u);
+  return comment < 0 ? value : value.slice(0, comment).trimEnd();
+}
 
 interface ParsedObjectDataLine {
   measure: number;
@@ -348,15 +458,8 @@ function parseObjectDataLine(line: string): ParsedObjectDataLine | undefined {
     return undefined;
   }
 
-  cursor += 1;
-  while (cursor < line.length && isASCIIWhitespace(line.charCodeAt(cursor))) {
-    cursor += 1;
-  }
-  if (cursor >= line.length) {
-    return undefined;
-  }
-
-  const data = line.slice(cursor).trim();
+  // The slots start right after the colon: LR2 and beatoraja count whitespace there as part of the data.
+  const data = line.slice(cursor + 1);
   if (data.length === 0) {
     return undefined;
   }
@@ -379,12 +482,57 @@ interface ParsedHeaderDirectiveLine {
   value: string;
 }
 
+/** Whether `line` is a `#4K` / `#6K` / `#8K` header (Qwilight), the only headers whose name starts with a digit. */
+function isKeyModeHeaderLine(line: string): boolean {
+  return KEY_MODE_HEADER_LINE.test(line);
+}
+
+const KEY_MODE_HEADER_LINE = /^#[468]K(?:\s|$)/iu;
+
+/**
+ * An indexed header whose value LR2 and beatoraja (`SCROLL` / `SPEED`: beatoraja) read from a fixed column, one character
+ * after the slot, whatever that character is: `#BMP01:movie.wmv`. `#WAVCMD` is a header of its own.
+ */
+const FIXED_COLUMN_HEADER = /^#((?!WAVCMD(?:\s|$))(?:WAV|BMP|BPM|STOP|SCROLL|SPEED)[0-9A-Z]{2})\S(.+)$/isu;
+
+/**
+ * Control-flow lines read by their first letters. Nothing after `#ENDIF` / `#ENDRANDOM` counts (`#ENDIF;`), and one
+ * character of any kind separates `#RANDOM` / `#IF` from its number (`#IF:1`).
+ */
+const PREFIXED_CONTROL_FLOW = /^#(?:(ENDIF|ENDRANDOM)\S.*|(RANDOM|IF)[^\s\w](.*))$/isu;
+
+/**
+ * Headers beatoraja reads with any one character after the name (`#SUBTITLE<SP ANOTHER>`). LR2 does the same or has no
+ * such header. `#RANK`, `#TOTAL` and `#LNOBJ` are left out, since LR2 reads them only with a space. A letter, a digit or
+ * an underscore after the name makes another header name.
+ */
+const ANY_SEPARATOR_HEADER =
+  /^#(TITLE|SUBTITLE|ARTIST|SUBARTIST|GENRE|PLAYLEVEL|DIFFICULTY|STAGEFILE|BANNER|BACKBMP|PLAYER|VOLWAV|PREVIEW|LNMODE|DEFEXRANK)[^\s\w](.*)$/isu;
+
+/** Reads a header line whose name is not followed by whitespace, as far as LR2 and beatoraja read it. */
+function parseUnseparatedHeaderLine(line: string): ParsedHeaderDirectiveLine | undefined {
+  const header = (commandRaw: string, value: string) => ({
+    command: commandRaw.toUpperCase(),
+    commandRaw,
+    value: value.trim(),
+  });
+  const indexed = FIXED_COLUMN_HEADER.exec(line);
+  if (indexed) return header(indexed[1]!, indexed[2]!);
+  const controlFlow = PREFIXED_CONTROL_FLOW.exec(line);
+  if (controlFlow) return header(controlFlow[1] ?? controlFlow[2]!, controlFlow[3] ?? '');
+  const named = ANY_SEPARATOR_HEADER.exec(line);
+  return named ? header(named[1]!, named[2]!) : undefined;
+}
+
+/** Where `#ENDIF`, the shortest name that a further letter may follow, ends. */
+const SHORTEST_UNSEPARATED_NAME = '#ENDIF'.length;
+
 function parseHeaderDirectiveLine(line: string): ParsedHeaderDirectiveLine | undefined {
   if (line.length < 2 || line.charCodeAt(0) !== 0x23) {
     return undefined;
   }
   const commandStart = line.charCodeAt(1);
-  if (!isASCIILetter(commandStart)) {
+  if (!isASCIILetter(commandStart) && !isKeyModeHeaderLine(line)) {
     return undefined;
   }
 
@@ -392,9 +540,13 @@ function parseHeaderDirectiveLine(line: string): ParsedHeaderDirectiveLine | und
   while (cursor < line.length && isHeaderCommandChar(line.charCodeAt(cursor))) {
     cursor += 1;
   }
-  if (cursor < line.length && !isASCIIWhitespace(line.charCodeAt(cursor))) {
-    return undefined;
+  const separated = cursor >= line.length || isASCIIWhitespace(line.charCodeAt(cursor));
+  // A name longer than a slot allows (`#WAV01a.wav`) or a character that no name has (`#ENDIF;`).
+  if (!separated || cursor > SHORTEST_UNSEPARATED_NAME) {
+    const unseparated = parseUnseparatedHeaderLine(line);
+    if (unseparated) return unseparated;
   }
+  if (!separated) return undefined;
 
   const commandRaw = line.slice(1, cursor);
   const command = commandRaw.toUpperCase();
@@ -425,25 +577,21 @@ function isControlFlowCommand(command: string): command is BMSControlFlowCommand
   return CONTROL_FLOW_COMMANDS.has(command as BMSControlFlowCommand);
 }
 
+/** Visits the lines of `input`, which end at LF, CR or CRLF, without their line ends. */
 function forEachLine(input: string, visitor: (line: string) => void): void {
   let lineStart = 0;
-  let index = 0;
-  while (index < input.length) {
-    const code = input.charCodeAt(index);
-    if (code !== 0x0a && code !== 0x0d) {
-      index += 1;
-      continue;
-    }
-
-    visitor(input.slice(lineStart, index));
-
-    if (code === 0x0d && index + 1 < input.length && input.charCodeAt(index + 1) === 0x0a) {
-      index += 1;
-    }
-    lineStart = index + 1;
-    index += 1;
+  let lineFeed = input.indexOf('\n');
+  let carriageReturn = input.indexOf('\r');
+  while (lineFeed !== -1 || carriageReturn !== -1) {
+    const endsAtReturn = carriageReturn !== -1 && (lineFeed === -1 || carriageReturn < lineFeed);
+    const lineEnd = endsAtReturn ? carriageReturn : lineFeed;
+    visitor(input.slice(lineStart, lineEnd));
+    lineStart = endsAtReturn && lineFeed === lineEnd + 1 ? lineEnd + 2 : lineEnd + 1;
+    // Each search starts past the last hit, so the text is read once for each of the two characters.
+    if (lineFeed !== -1 && lineFeed < lineStart) lineFeed = input.indexOf('\n', lineStart);
+    if (endsAtReturn) carriageReturn = input.indexOf('\r', lineStart);
   }
-  visitor(input.slice(lineStart, input.length));
+  visitor(input.slice(lineStart));
 }
 
 /**

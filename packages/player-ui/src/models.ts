@@ -4,8 +4,10 @@ import type {
   BeMusicDOMGameplayFrame,
   BeMusicGameplayRuntime,
   BeMusicLaneFrame,
+  BeMusicFreeZone,
   BeMusicLongNote,
   BeMusicMeasureLine,
+  BeMusicInvisibleNote,
   BeMusicMine,
   BeMusicNote,
   BeMusicRect,
@@ -67,7 +69,11 @@ export interface BeMusicLanesData {
 export interface BeMusicNotesData {
   readonly notes: readonly BeMusicNote[];
   readonly longNotes: readonly BeMusicLongNote[];
+  /** FREE ZONEs, drawn under the notes. */
+  readonly freeZones?: readonly BeMusicFreeZone[];
   readonly mines: readonly BeMusicMine[];
+  /** Notes that only sound, while the player shows them. */
+  readonly invisibleNotes?: readonly BeMusicInvisibleNote[];
   readonly measureLines: readonly BeMusicMeasureLine[];
   /** Play time of the frame, for the marks that move (a held hell charge note's flowing rungs). */
   readonly nowMs?: number;
@@ -151,4 +157,21 @@ export interface BeMusicPlaybackData {
   readonly volume: number;
   readonly muted: boolean;
   readonly fullscreen: boolean;
+  /** AUTO plays the chart by itself; off, the viewer plays it. Set, the options menu has an AUTO checkbox. */
+  readonly autoPlay?: boolean;
+  /** Set, the options menu has these too. */
+  readonly options?: BeMusicPlaybackOptions;
+}
+/** What the playback controls' options menu shows besides AUTO. */
+export interface BeMusicPlaybackOptions {
+  /** The keysounds are heard. */
+  readonly keySound: boolean;
+  /** The background sounds are heard. */
+  readonly bgm: boolean;
+  /** Invisible notes are drawn. */
+  readonly invisibleNotes: boolean;
+  /** The player's hi-speed, 1 to 10 (`PLAYBACK_HI_SPEED_MIN` to `PLAYBACK_HI_SPEED_MAX`). */
+  readonly hiSpeed: number;
+  /** The chart or the course sets the hi-speed, so the slider is disabled. */
+  readonly hiSpeedLocked?: boolean;
 }

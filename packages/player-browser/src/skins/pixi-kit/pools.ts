@@ -30,13 +30,21 @@ export class LaggedDisposer {
 }
 
 /**
+ * Takes last frame's drawing off `graphics`. One that is already blank is left alone: clearing it would still make Pixi
+ * take it apart again and rebuild the draw list it is on, every frame.
+ */
+export function clearGraphics(graphics: Graphics): void {
+  if (graphics.context.instructions.length > 0) graphics.clear();
+}
+
+/**
  * Per-frame `Sprite` / `Graphics` / `Text` recycler for a single `Container` layer.
  *
  * The render pass calls `begin()` to reset the cursor, then `acquireSprite()` / `acquireGraphics()` /
  * `acquireText()` for each child it wants to draw. The pool returns a previously-allocated, parented child when
  * possible (just toggling it back to `visible = true`); only when the cursor outruns the pool does it allocate a
  * fresh one and parent it. After the pass, `end()` hides every child the pass didn't claim — so the next render's
- * `begin()` starts from a known clean state without paying the GC cost of `disposeChildren`'s destroy + recreate.
+ * `begin()` starts from a known clean state without paying the GC cost of destroying and making them again.
  *
  * Three separate sub-cursors are tracked so a single render pass can mix sprite / graphics / text reuse without one
  * starvation type forcing churn on another. A `Graphics` returned from `acquireGraphics()` is `clear()`ed so the
@@ -136,7 +144,7 @@ export class ChildPool {
       this.graphicsHost.addChild(graphics);
       this.graphics.push(graphics);
     }
-    graphics.clear();
+    clearGraphics(graphics);
     graphics.visible = true;
     if (graphics.tint !== 0xffffff) graphics.tint = 0xffffff;
     graphics.alpha = 1;

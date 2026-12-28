@@ -91,6 +91,11 @@ export function firesBeforeTempoReversal(
 export interface TimingResolver {
   tempoPoints: TempoPoint[];
   stopPoints: StopPoint[];
+  /**
+   * The header BPM, when a BPM change on beat 0 replaces it before anything plays at it. A play that starts before the
+   * chart (at a negative beat) runs at it until the chart's own start.
+   */
+  openingBPM?: number;
   /** Last position of an LR2 timing table whose entries can run backwards in time. */
   nonMonotonicEndBeat?: number;
   /** NOWBPM latched by the first reversing event in playback order. */
@@ -122,7 +127,8 @@ export function createTimingResolver(json: BeMusicJSON): TimingResolver {
 
 export function createTimingResolverWithContext(json: BeMusicJSON, context: TimingBuildContext): TimingResolver {
   const { sortedEvents, beatResolver } = context;
-  const { points: tempoPoints, reversingChanges } = createTempoPoints(json, sortedEvents, beatResolver);
+  const { points: tempoPoints, headerBPM, reversingChanges } = createTempoPoints(json, sortedEvents, beatResolver);
+  const openingBPM = headerBPM > 0 && headerBPM !== tempoPoints[0]!.bpm ? headerBPM : undefined;
   const stopPoints = createStopPoints(json, tempoPoints, sortedEvents, beatResolver);
 
   const beatToSecondsWithoutStops = (beat: number): number => {
@@ -136,6 +142,9 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 
   const bpmAtBeat = (beat: number): number => {
+    if (beat < 0 && openingBPM !== undefined) {
+      return openingBPM;
+    }
     if (tempoPoints.length === 0) {
       return json.metadata.bpm > 0 ? json.metadata.bpm : DEFAULT_BPM;
     }
@@ -144,6 +153,9 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 
   const displayBPMAtBeat = (beat: number): number => {
+    if (beat < 0 && openingBPM !== undefined) {
+      return openingBPM;
+    }
     if (tempoPoints.length === 0) {
       return json.metadata.bpm > 0 ? json.metadata.bpm : DEFAULT_BPM;
     }
@@ -177,6 +189,7 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   return {
     tempoPoints,
     stopPoints,
+    ...(openingBPM !== undefined ? { openingBPM } : {}),
     ...(tempoPoints[0]!.bpm < 0 || stopPoints.some((stop) => stop.seconds < 0)
       ? {
           nonMonotonicEndBeat: Math.max(
@@ -195,8 +208,20 @@ export function createTimingResolverWithContext(json: BeMusicJSON, context: Timi
   };
 }
 
+/**
+ * The BPM a chart opens with, as its timing and its fingerprint read it: the header's. A BMS chart keeps a negative one,
+ * whose timeline runs backwards as in LR2; anything else that is not positive is the default BPM.
+ */
+export function resolveInitialBPM(json: Pick<BeMusicJSON, 'metadata' | 'sourceFormat'>): number {
+  const header = json.metadata.bpm;
+  if (header > 0) return header;
+  return json.sourceFormat === 'bms' && Number.isFinite(header) && header < 0 ? header : DEFAULT_BPM;
+}
+
 interface TempoIntegration {
   points: TempoPoint[];
+  /** The BPM the chart's header gives, whatever a change on beat 0 makes of the first point. */
+  headerBPM: number;
   /** Beat of the first negative `#BPMxx` event, if any — the LR2 reverse-scroll anchor. */
   reversingChanges: Array<{ beat: number; displayBPM: number }>;
 }
@@ -206,9 +231,7 @@ function createTempoPoints(
   sortedEvents: BeMusicEvent[],
   beatResolver: BeatResolver,
 ): TempoIntegration {
-  const header = json.metadata.bpm;
-  const baseBPM =
-    header > 0 || (json.sourceFormat === 'bms' && Number.isFinite(header) && header < 0) ? header : DEFAULT_BPM;
+  const baseBPM = resolveInitialBPM(json);
   const points: TempoPoint[] = [{ beat: 0, bpm: baseBPM, seconds: 0 }];
   const reversingChanges: TempoIntegration['reversingChanges'] = [];
   for (const { event, bpm } of collectTempoChanges(json, sortedEvents)) {
@@ -223,7 +246,7 @@ function createTempoPoints(
     // the last in chart order wins.
     integrateTempoPoint(points, beat, Math.abs(bpm), bpm < 0 ? Math.abs(Math.trunc(bpm)) : undefined);
   }
-  return { points, reversingChanges };
+  return { points, headerBPM: baseBPM, reversingChanges };
 }
 
 /** A BPM change object (`03`, or `08` with `#BPMxx`) that sets a non-zero BPM. */
@@ -254,12 +277,37 @@ export function collectTempoChanges(json: BeMusicJSON, sortedEvents: ReadonlyArr
       }
       continue;
     }
-    const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
-    const bpm = json.resources.bpm[key] ?? (json.sourceFormat === 'bms' ? -1 : undefined);
-    if (typeof bpm !== 'number' || !Number.isFinite(bpm) || bpm === 0) continue;
+    const bpm = resolveExtendedBPM(json, event.value, idBase);
+    if (bpm === undefined || bpm === 0) continue;
     changes.push({ event, bpm });
   }
   return changes;
+}
+
+/** LR2's exBPM table starts out as -1, so a `08` object whose `#BPMxx` is not defined reverses the scroll. */
+const LR2_UNSET_EXTENDED_BPM = -1;
+
+/**
+ * The BPM a channel `08` object of the value `value` sets, with its sign: its `#BPMxx`, or -1 in a BMS chart that defines
+ * none, as in LR2. `undefined` for an undefined slot of another format and for a slot that is no number. Every reader of
+ * `08` objects asks here, so all of them agree on which one reverses the scroll.
+ */
+export function resolveExtendedBPM(
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  value: string,
+  idBase: 36 | 62 = resolveBMSBase(json),
+): number | undefined {
+  const bpm = json.resources.bpm[normalizeObjectKey(value, idBase, json.sourceFormat === 'bmson')];
+  if (bpm === undefined) return json.sourceFormat === 'bms' ? LR2_UNSET_EXTENDED_BPM : undefined;
+  return typeof bpm === 'number' && Number.isFinite(bpm) ? bpm : undefined;
+}
+
+/** Whether an event is a channel `08` object that reverses the scroll: LR2 truncates its BPM before the `< 0` check. */
+export function isReversingBPMEvent(
+  json: Pick<BeMusicJSON, 'resources' | 'sourceFormat' | 'bms'>,
+  event: Pick<BeMusicEvent, 'channel' | 'value'>,
+): boolean {
+  return normalizeChannel(event.channel) === '08' && Math.trunc(resolveExtendedBPM(json, event.value) ?? 0) < 0;
 }
 
 /**

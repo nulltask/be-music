@@ -1,10 +1,11 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
-import { isHeldLongNote, resolveChart, resolveChartPlayVariant } from '@be-music/chart-model';
+import { detectFootPedal, isHeldLongNote, resolveChart, type ChartPlayVariant } from '@be-music/chart-model';
+import { resolveLibraryChartPlayVariant, resolveListedChart } from '@be-music/player-scene-model';
 import type { LibraryChart } from './chart.ts';
 
 /**
  * What a player wants to know about a chart before starting it, beyond its title and level: how long it runs, the
- * tempo range it travels (soflan), and the gimmicks it carries (long notes, mines, stops).
+ * tempo range it travels, and the gimmicks it carries (long notes, mines, stops).
  */
 export interface ChartStats {
   /** Seconds from the chart's start to the last playable note's end. */
@@ -34,7 +35,9 @@ export function resolveChartStats(chartEntry: Pick<LibraryChart, 'chart' | 'bpm'
   return stats;
 }
 
-function computeChartStats(chart: BeMusicJSON, fallbackBPM: number | undefined): ChartStats {
+function computeChartStats(source: BeMusicJSON, fallbackBPM: number | undefined): ChartStats {
+  // The song list sees the chart before any `#RANDOM` draw: its unconditional content and its `#CONDITIONAL` defaults.
+  const chart = resolveListedChart(source);
   let lengthSeconds = 0;
   let longNotes = 0;
   let mines = 0;
@@ -43,7 +46,6 @@ function computeChartStats(chart: BeMusicJSON, fallbackBPM: number | undefined):
   let stops = false;
   let rankChanges = false;
   try {
-    // The song list sees the chart before any `#RANDOM` draw: only its unconditional content counts.
     const resolved = resolveChart(chart, { inferBmsLNTypeWhenMissing: false });
     for (const note of resolved.notes) {
       lengthSeconds = Math.max(lengthSeconds, note.endSeconds ?? note.seconds);
@@ -111,11 +113,10 @@ export function formatBPMRange(minBPM: number, maxBPM: number): string {
   return low === high ? String(high) : `${low}-${high}`;
 }
 
-/** Short gimmick tags for a row: `LN`, `MINE`, `STOP`, and `SOFLAN` when the tempo moves. */
+/** Short gimmick tags for a row: `LN`, `STOP` and `MINE`. A tempo change has none: the BPM range already shows it. */
 export function resolveChartTags(stats: ChartStats): string[] {
   const tags: string[] = [];
   if (stats.longNotes > 0) tags.push('LN');
-  if (Math.round(stats.minBPM) !== Math.round(stats.maxBPM)) tags.push('SOFLAN');
   if (stats.stops) tags.push('STOP');
   if (stats.mines > 0) tags.push('MINE');
   return tags;
@@ -129,8 +130,20 @@ export interface ChartRowFacts {
   tags: string[];
 }
 
-export function resolveChartRowFacts(chartEntry: Pick<LibraryChart, 'chart' | 'bpm' | 'totalNotes'>): ChartRowFacts {
+export function resolveChartRowFacts(
+  chartEntry: Pick<LibraryChart, 'chart' | 'bpm' | 'totalNotes' | 'catalogStats'>,
+): ChartRowFacts {
   const stats = resolveChartStats(chartEntry);
+  const catalog = chartEntry.catalogStats;
+  if (catalog !== undefined) {
+    const { bpm, durationMs, noteCount } = catalog;
+    return {
+      notes: noteCount === undefined ? '—' : String(noteCount),
+      length: durationMs === undefined ? '—' : formatChartLength(durationMs / 1000),
+      bpm: bpm === undefined ? '—' : formatBPMRange(bpm.min, bpm.max),
+      tags: resolveChartTags(stats),
+    };
+  }
   return {
     notes: String(Math.max(0, chartEntry.totalNotes)),
     length: formatChartLength(stats.lengthSeconds),
@@ -139,7 +152,27 @@ export function resolveChartRowFacts(chartEntry: Pick<LibraryChart, 'chart' | 'b
   };
 }
 
-/** `'7K KEYS'`-style mode label for a song's play variant. */
+/**
+ * `'7 KEYS'`-style mode label for a chart's play variant (`resolveLibraryChartPlayVariant`): the one its loader
+ * recorded, as a catalog row's before its chart is read, else the one its events resolve to. A generic keyboard is named
+ * by its key count (`'4 KEYS'`), and a nanasi pedal chart by what it is played with (`'7K+PEDAL'`).
+ */
 export function formatPlayVariantLabel(chartEntry: Pick<LibraryChart, 'chartPath' | 'chart'>): string {
-  return `${resolveChartPlayVariant({ chartPath: chartEntry.chartPath, events: chartEntry.chart.events, bms: chartEntry.chart.bms, bmson: chartEntry.chart.bmson, lrx: chartEntry.chart.lrx })} KEYS`;
+  const variant = resolveLibraryChartPlayVariant(chartEntry);
+  if (hasFootPedal(chartEntry, variant)) return '7K+PEDAL';
+  return `${variant.startsWith('generic-') ? variant.slice('generic-'.length) : variant} KEYS`;
+}
+
+/** Whether a chart has a foot pedal, by chart: telling unpacks its events, and the select screen asks every frame. */
+const FOOT_PEDALS = new WeakMap<BeMusicJSON, { chartPath: string; variant: ChartPlayVariant; pedal: boolean }>();
+
+function hasFootPedal(
+  { chart, chartPath }: Pick<LibraryChart, 'chartPath' | 'chart'>,
+  variant: ChartPlayVariant,
+): boolean {
+  const cached = FOOT_PEDALS.get(chart);
+  if (cached !== undefined && cached.chartPath === chartPath && cached.variant === variant) return cached.pedal;
+  const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath) !== undefined;
+  FOOT_PEDALS.set(chart, { chartPath, variant, pedal });
+  return pedal;
 }

@@ -8,7 +8,7 @@ import {
   type BeMusicStage,
 } from '@be-music/player-skin-sdk';
 import { parseBMS } from '@be-music/chart-parser';
-import { createPlayState } from '@be-music/player-scene-model';
+import { createPlayState, skinPlayState } from '@be-music/player-scene-model';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
 
@@ -29,7 +29,7 @@ function frame(stage: BeMusicStage = wideStage, parts: object = {}): BeMusicDOMG
       chart: parseBMS('#TITLE Song'),
     },
     state: {
-      ...createPlayState({ totalSeconds: 120, gauge: 80 }),
+      ...skinPlayState(createPlayState({ totalSeconds: 120, gauge: 80 })),
       cleared: true,
       exScore: 600,
       combo: 40,
@@ -130,8 +130,16 @@ test('shows the 2P player’s score and gauge in a two-player play', async () =>
   };
   const value = frame(wideStage, { runtime: { ...frame().runtime, secondPlayer: second } });
   const { root, hud } = await mount({ ...value, state2P: value.state });
-  expect(root.querySelector('[part=second-player]')).not.toBeNull();
+  expect(root.querySelector('[part=second-player] .eyebrow')!.textContent).toBe('2P');
   expect(root.querySelectorAll('be-music-judgment-table')).toHaveLength(2);
+  // A ghost names the 2P player, as a rival ghost names its rival.
+  hud.frame = {
+    ...value,
+    state2P: value.state,
+    runtime: { ...value.runtime, secondPlayer: { ...second, name: 'Rival One' } },
+  };
+  await hud.updateComplete;
+  expect(root.querySelector('[part=second-player] .eyebrow')!.textContent).toBe('Rival One');
   hud.frame = { ...value, runtime: { ...value.runtime, hidesJudgeCounts: true } };
   await hud.updateComplete;
   expect(root.querySelectorAll('be-music-judgment-table')).toHaveLength(0);
@@ -153,6 +161,40 @@ test('arranges a landscape play as the cabinet, with the details behind Info', a
   await (root.host as HTMLElementTagNameMap['be-music-gameplay-hud']).updateComplete;
   expect(button('Info').getAttribute('aria-expanded')).toBe('true');
   expect(root.querySelector('.hud-extra')).not.toBeNull();
+});
+
+test("draws round keys in the buttons' colours under the 9 KEY lanes, and square ones under the others", async () => {
+  const laneChannels = ['11', '12', '13', '14', '15', '22', '23', '24', '25'];
+  const nine = frame(cabinetStage, {
+    layout: resolveGameplayLayout({ laneChannels, playVariant: '9' }, cabinetStage),
+    runtime: { playVariant: '9', keyBeams: { '15': 1 } },
+  });
+  const { root } = await mount(nine, true);
+  const keys = [...root.querySelectorAll<HTMLElement>('.key')];
+  expect(keys.map((key) => key.dataset.button)).toEqual([
+    'white',
+    'yellow',
+    'green',
+    'blue',
+    'red',
+    'blue',
+    'green',
+    'yellow',
+    'white',
+  ]);
+  for (const key of keys) {
+    const { backgroundColor, backgroundImage } = getComputedStyle(key);
+    expect(backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(backgroundImage).toContain('radial-gradient');
+  }
+  expect(getComputedStyle(keys[4]!).backgroundImage).toContain('rgb(255, 82, 82)');
+  expect(keys.map((key) => getComputedStyle(key).opacity === '1')).toEqual(laneChannels.map((lane) => lane === '15'));
+
+  const seven = await mount(frame(cabinetStage), true);
+  for (const key of seven.root.querySelectorAll<HTMLElement>('.key')) {
+    expect(key.dataset.button).toBeUndefined();
+    expect(getComputedStyle(key).backgroundImage).toBe('none');
+  }
 });
 
 test('keeps the column on a tall stage even as a cabinet', async () => {

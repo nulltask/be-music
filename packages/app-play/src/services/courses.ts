@@ -1,17 +1,18 @@
-// The course run in progress: the EXPERT / GRADE course between its stages, the AUTO it was started with, and where the
-// select screen was when it started. Every change to them is one of the transitions below, made by the course and
-// NONSTOP routes (`app/routes/course.ts`, `app/routes/nonstop.ts`), the play and result screens, and the scene router's
-// interrupt. What a course's flow decides is `course-flow.ts`'s, and the run itself is `CourseRun`
-// (`@be-music/player-engine/course`).
+// The run in progress: the EXPERT / GRADE course between its stages, the AUTO it was started with, where the select
+// screen was when it started, and the charts beatoraja's F10 still has to play. Every change to them is one of the
+// transitions below, made by the course and NONSTOP routes (`app/routes/course.ts`, `app/routes/nonstop.ts`), the
+// select, play and result screens, and the scene router's interrupt. What a course's flow decides is `course-flow.ts`'s,
+// and the run itself is `CourseRun` (`@be-music/player-engine/course`).
 
 import type { BeMusicCourseReplay, BeMusicReplay } from '@be-music/player-engine/replay';
-import type { BrowseSnapshot, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse, PlayResult } from '@be-music/player-scene-model';
 import { startCourseRun, type ActiveCourse, type EndlessRandomMix } from '../course-flow.ts';
 
 /**
- * The course run in progress, from the course bar started to its course result, or until a navigation the scenes did
- * not ask for ends it ({@link endRun}). A NONSTOP course is one play and keeps no run here, only its AUTO and where the
- * select screen was.
+ * The course run in progress, from the course bar started to its course result, or until {@link endRun}: a navigation
+ * the scenes did not ask for, and the select screen itself, end it. A NONSTOP course is one play and keeps no run here,
+ * only its AUTO and where the select screen was. A folder played through with beatoraja's F10 is a run as well, and
+ * ends the same way.
  */
 export class CourseRunService {
   /** The EXPERT / GRADE course being played, between its stages. */
@@ -23,6 +24,8 @@ export class CourseRunService {
    * keeps this to put the cursor back on the course bar once it is over.
    */
   private courseReturnNavigation: BrowseSnapshot | undefined;
+  /** The charts beatoraja's F10 still has to play. */
+  private folderCharts: readonly LibraryChart[] = [];
 
   /** The EXPERT / GRADE course being played, between its stages. */
   public get active(): ActiveCourse | undefined {
@@ -35,6 +38,18 @@ export class CourseRunService {
    */
   public get autoPlay(): boolean | undefined {
     return this.courseAutoPlay;
+  }
+
+  /** beatoraja's F10: `charts` play in AUTO one after the other, each after the last one's result. */
+  public startFolder(charts: readonly LibraryChart[]): void {
+    this.folderCharts = [...charts];
+  }
+
+  /** The next chart of the folder F10 plays through, taken once; `undefined` after its last one, or outside a run. */
+  public takeFolderChart(): LibraryChart | undefined {
+    const [next, ...rest] = this.folderCharts;
+    this.folderCharts = rest;
+    return next;
   }
 
   /** A course bar is started: with AUTO (`true`), or with PLAY (`undefined`). */
@@ -90,13 +105,15 @@ export class CourseRunService {
   }
 
   /**
-   * Ends the course run (EXPERT, GRADE or NONSTOP) when a navigation the scenes did not ask for takes over (the router's
-   * `onInterrupt`: a drop, a skin or theme change, files or a replay loaded): the run is dropped unrecorded, so the
-   * next single play is not taken for its next stage. Returns where the select screen was when the course started, for
-   * the select screen to come back to unless that navigation has put it somewhere already (a drop opens what it
-   * brought). Outside a run it does nothing and returns `undefined`.
+   * Ends the run (EXPERT, GRADE, NONSTOP or F10's folder) when a navigation the scenes did not ask for takes over (the
+   * router's `onInterrupt`: a drop, a skin or theme change, files or a replay loaded), and when the select screen shows
+   * again: a run in progress is dropped unrecorded, so the next single play is not taken for its next stage and no
+   * chart starts behind the select screen. Returns where the select screen was when the course started, for the select
+   * screen to come back to unless that navigation has put it somewhere already (a drop opens what it brought). Outside
+   * a run it does nothing and returns `undefined`.
    */
   public endRun(): BrowseSnapshot | undefined {
+    this.folderCharts = [];
     this.activeCourse = undefined;
     this.courseAutoPlay = undefined;
     const navigation = this.courseReturnNavigation;

@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { LR2_BAR_BODY_KINDS, LR2_BAR_LAMP_KINDS } from '../ids/bar.ts';
+import { LR2_BAR_BODY_KINDS } from '../ids/bar.ts';
 import {
   clampColorByte,
   parseBarBodyKind,
   parseBarGraphMuki,
-  parseBarLampKind,
-  parseBarLevelKind,
-  parseBarRankKind,
-  parseBarRivalKind,
   parseDestination,
   parseNowComboAlignment,
   parseNumberAlignment,
@@ -23,6 +19,12 @@ describe('toNumber', () => {
     expect(toNumber(undefined, 7)).toBe(7);
     expect(toNumber('', 7)).toBe(7);
     expect(toNumber('abc', 7)).toBe(7);
+  });
+
+  it('negates a number after a !, as LR2 turns a draw condition around', () => {
+    expect(toNumber('!160', 0)).toBe(-160);
+    expect(toNumber('!0', 0)).toBe(0);
+    expect(toNumber('!', 7)).toBe(7);
   });
 });
 
@@ -123,34 +125,21 @@ describe('alignment and direction columns', () => {
   it('reads BARGRAPH and SLIDER muki', () => {
     expect([parseBarGraphMuki('0'), parseBarGraphMuki('1')]).toEqual(['horizontal', 'vertical']);
     expect([parseSliderMuki('0'), parseSliderMuki('1'), parseSliderMuki('2'), parseSliderMuki('3')]).toEqual([
-      'right',
-      'left',
-      'down',
       'up',
+      'right',
+      'down',
+      'left',
     ]);
   });
 });
 
 describe('bar kind columns', () => {
-  it('maps every bar body and bar lamp index to its kind', () => {
+  it('maps every bar body index to its kind', () => {
     LR2_BAR_BODY_KINDS.forEach((kind, index) => expect(parseBarBodyKind(String(index))).toBe(kind));
-    LR2_BAR_LAMP_KINDS.forEach((kind, index) => expect(parseBarLampKind(String(index))).toBe(kind));
   });
 
-  it('maps bar level, rank and rival indices to their kinds', () => {
-    expect([parseBarLevelKind('0'), parseBarLevelKind('3'), parseBarLevelKind('6')]).toEqual([
-      'undefined',
-      'hyper',
-      'irRanking',
-    ]);
-    expect([parseBarRankKind('0'), parseBarRankKind('1'), parseBarRankKind('8')]).toEqual(['noplay', 'F', 'AAA']);
-    expect([parseBarRivalKind('0'), parseBarRivalKind('1'), parseBarRivalKind('2')]).toEqual(['win', 'lose', 'draw']);
-  });
-
-  it('rejects indices outside each table', () => {
-    for (const parse of [parseBarBodyKind, parseBarLampKind, parseBarLevelKind, parseBarRankKind, parseBarRivalKind]) {
-      expect(parse('99')).toBeUndefined();
-      expect(parse(undefined)).toBeUndefined();
-    }
+  it('rejects indices outside the table', () => {
+    expect(parseBarBodyKind('99')).toBeUndefined();
+    expect(parseBarBodyKind(undefined)).toBeUndefined();
   });
 });

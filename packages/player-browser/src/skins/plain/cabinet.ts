@@ -1,9 +1,16 @@
 import {
+  BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
+  firstScoreCaption,
   formatScoreDiff,
+  namesPlayersOnScore,
+  secondScoreCaption,
   resolveCabinetLayout,
   resolveScratchAngle,
   resolveDifficultyName,
   formatPacemakerLabel,
+  formatRulesetLabel,
+  resolveRuntimeJudgmentTotals,
   resolveScorePace,
   resolveSongInfoLayers,
   resolveStageLabel,
@@ -13,7 +20,7 @@ import {
   type CabinetLayout,
   type ScorePace,
 } from '@be-music/player-skin-sdk';
-import { ACCENT, DANGER, INK, LINE, MUTED, NOTE_FILL, PANEL, TEXT, drawSongInfoLayers, text } from './theme.ts';
+import { ACCENT, DANGER, INK, LINE, MUTED, NOTE_FILL, PANEL, TEXT, css, drawSongInfoLayers, text } from './theme.ts';
 
 /** The gauge as a row of cells, the way a cabinet's groove gauge reads. */
 const GAUGE_CELLS = 50;
@@ -41,7 +48,7 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   drawKeys(ctx, frame, cabinet.keys);
   drawGauges(ctx, runtime, cabinet);
   if (cabinet.center) drawCenter(ctx, cabinet.center, runtime);
-  drawFigure(ctx, cabinet.score, cabinet.secondSide ? '1P SCORE' : 'SCORE', String(runtime.score ?? 0));
+  drawFigure(ctx, cabinet.score, firstScoreCaption(cabinet, runtime), String(runtime.score ?? 0));
   drawFigure(
     ctx,
     cabinet.hiSpeed,
@@ -52,10 +59,15 @@ export function drawCabinetHUD(ctx: CanvasRenderingContext2D, frame: BeMusicGame
   if (cabinet.graph) drawGraph(ctx, cabinet.graph, pace, runtime);
   drawStage(ctx, cabinet.stage, resolveStageLabel(runtime.course, runtime.practice), nowMs);
   if (cabinet.controls) drawControls(ctx, cabinet.controls, runtime);
-  if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs);
+  if (cabinet.doublePlay) drawChartStack(ctx, cabinet.players, runtime, nowMs, !namesPlayersOnScore(cabinet));
   else drawPlayers(ctx, cabinet.players, runtime, nowMs);
   if (cabinet.secondSide && runtime.secondPlayer) {
-    drawFigure(ctx, cabinet.secondSide.score, '2P SCORE', String(runtime.secondPlayer.score ?? 0));
+    drawFigure(
+      ctx,
+      cabinet.secondSide.score,
+      secondScoreCaption(cabinet, runtime),
+      String(runtime.secondPlayer.score ?? 0),
+    );
     drawFigure(
       ctx,
       cabinet.secondSide.hiSpeed,
@@ -74,7 +86,8 @@ function panel(ctx: CanvasRenderingContext2D, rect: BeMusicRect, caption?: strin
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
   ctx.strokeStyle = LINE;
   ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
-  if (caption) text(ctx, caption, rect.x + 8, rect.y + 10, { size: 9, color: MUTED, weight: 700 });
+  if (caption)
+    text(ctx, caption, rect.x + 8, rect.y + 10, { size: 9, color: MUTED, weight: 700, maxWidth: rect.w - 16 });
 }
 
 function drawProgress(ctx: CanvasRenderingContext2D, rect: BeMusicRect, ratio: number): void {
@@ -85,12 +98,25 @@ function drawProgress(ctx: CanvasRenderingContext2D, rect: BeMusicRect, ratio: n
   ctx.fillRect(rect.x, rect.y, rect.w, filled);
 }
 
-/** A key or turntable under each lane, lit while held and flashing on a press. */
+/**
+ * A key, turntable or foot pedal under each lane, lit while held and flashing on a press; in 9 KEY a round button in its
+ * colour.
+ */
 function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, rect: BeMusicRect): void {
   for (const lane of frame.lanes) {
     const flash = lane.pressedAtMs !== undefined && frame.nowMs - lane.pressedAtMs < KEY_FLASH_MS;
     const lit = Math.max(lane.beam, flash ? 1 : 0);
     const inset = Math.min(2, lane.w / 6);
+    if (lane.button) {
+      const key = buttonKeyCircle(lane.x, lane.w, rect.y, rect.h);
+      ctx.beginPath();
+      ctx.arc(key.x, key.y, key.radius, 0, Math.PI * 2);
+      ctx.fillStyle = css(BUTTON_NOTE_LOOKS[lane.button].face);
+      ctx.globalAlpha = 0.35 + 0.65 * lit;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      continue;
+    }
     if (lane.kind === 'white' || lane.kind === 'black') {
       const y = lane.kind === 'black' ? rect.y : rect.y + 8;
       ctx.fillStyle = lane.kind === 'white' ? '#d8d8dc' : '#2a2a32';
@@ -101,6 +127,10 @@ function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, re
         ctx.fillRect(lane.x + inset, y, lane.w - 2 * inset, rect.h - 8);
         ctx.globalAlpha = 1;
       }
+      continue;
+    }
+    if (lane.kind === 'pedal') {
+      drawPedal(ctx, { x: lane.x + inset, y: rect.y + rect.h / 2, w: lane.w - 2 * inset, h: rect.h / 2 }, lit);
       continue;
     }
     // A scratch or wheel lane: a disc.
@@ -123,6 +153,24 @@ function drawKeys(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame, re
     ctx.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
     ctx.strokeStyle = TEXT;
     ctx.stroke();
+  }
+}
+
+/** The foot pedal: a flat plate with two treads, down at the player's feet, in its notes' colour while it is lit. */
+function drawPedal(ctx: CanvasRenderingContext2D, plate: BeMusicRect, lit: number): void {
+  ctx.fillStyle = '#2a2a32';
+  ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
+  if (lit > 0) {
+    ctx.globalAlpha = lit * 0.8;
+    ctx.fillStyle = NOTE_FILL.pedal;
+    ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
+    ctx.globalAlpha = 1;
+  }
+  ctx.fillStyle = NOTE_FILL.pedal;
+  ctx.fillRect(plate.x, plate.y, plate.w, 2);
+  ctx.fillStyle = LINE;
+  for (const share of [1 / 3, 2 / 3]) {
+    ctx.fillRect(plate.x + 2, Math.round(plate.y + plate.h * share), plate.w - 4, 1);
   }
 }
 
@@ -307,9 +355,8 @@ function drawControls(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime:
     color: ACCENT,
     maxWidth: rect.w / 2 - 8,
   });
-  const ruleset = runtime.rulesetLabel?.toUpperCase();
-  if (ruleset) {
-    text(ctx, ruleset, rect.x + rect.w - 8, y, {
+  if (runtime.rulesetLabel) {
+    text(ctx, formatRulesetLabel(runtime.rulesetLabel), rect.x + rect.w - 8, y, {
       size: 9,
       weight: 700,
       color: MUTED,
@@ -374,17 +421,27 @@ function drawPlayers(
   });
   if (second) {
     const x = rect.x + rect.w - plateW + 4;
-    text(ctx, 'PLAYER 2P', x, rect.y + 11, { size: 9, color: MUTED, weight: 700 });
+    text(ctx, second.name ?? 'PLAYER 2P', x, rect.y + 11, {
+      size: 9,
+      color: MUTED,
+      weight: 700,
+      maxWidth: plateW - 12,
+      nowMs,
+    });
     text(ctx, `EX ${second.exScore ?? 0}`, x, rect.y + 30, { size: 12, weight: 800, maxWidth: plateW - 12 });
   }
 }
 
-/** The double-play chart panel, narrow: the title and artist over the difficulty, the level and the player's name. */
+/**
+ * The double-play chart panel, narrow: the title and artist over the difficulty, the level and, unless the score panels
+ * name the players (`namesPlayer` false), the player's name.
+ */
 function drawChartStack(
   ctx: CanvasRenderingContext2D,
   rect: BeMusicRect,
   runtime: BeMusicGameplayRuntime,
   nowMs: number,
+  namesPlayer: boolean,
 ): void {
   panel(ctx, rect);
   const inner = rect.w - 16;
@@ -402,7 +459,7 @@ function drawChartStack(
     x += 62;
   }
   text(ctx, level === undefined ? 'Lv.-' : `Lv.${level}`, x, rect.y + 46, { size: 11, weight: 800 });
-  if (runtime.playerName) {
+  if (namesPlayer && runtime.playerName) {
     text(ctx, runtime.playerName, rect.x + rect.w - 8, rect.y + 46, {
       size: 8,
       color: MUTED,
@@ -414,10 +471,16 @@ function drawChartStack(
   }
 }
 
-/** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
 /** Closest the judgement panel's count rows sit, in design px, before they go in a grid instead. */
 const MIN_JUDGE_ROW_PITCH = 14;
+/**
+ * A panel narrower than this has no room for the grid beside FAST / SLOW and the timing meter (single play on a 4:3
+ * stage), so its rows may sit a little closer.
+ */
+const MIN_JUDGE_GRID_WIDTH = 160;
+const NARROW_JUDGE_ROW_PITCH = 13;
 
+/** The counts, FAST / SLOW, and where the last timed press landed between EARLY and LATE. */
 function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: BeMusicGameplayRuntime): void {
   panel(ctx, rect, runtime.secondPlayer ? '1P JUDGE' : 'JUDGE');
   // The player turned the judgment counts off: the panel keeps its frame and its name.
@@ -428,11 +491,11 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
     ['GD', runtime.good ?? 0],
     ['BD', runtime.bad ?? 0],
     ['PR', runtime.poor ?? 0],
-    ['CB', (runtime.bad ?? 0) + (runtime.poor ?? 0)],
+    ['CB', resolveRuntimeJudgmentTotals(runtime).comboBreaks],
   ];
   const pitch = (rect.h - 26) / counts.length;
   let middle: number;
-  if (pitch < MIN_JUDGE_ROW_PITCH) {
+  if (pitch < (rect.w < MIN_JUDGE_GRID_WIDTH ? NARROW_JUDGE_ROW_PITCH : MIN_JUDGE_ROW_PITCH)) {
     // Too short for a row each (two players' panel, about 92 px): the counts go in a grid of three columns and two
     // rows, each name over its count, so the rows keep their air.
     const gridW = Math.min(rect.w * 0.62, 150);
@@ -447,7 +510,8 @@ function drawJudge(ctx: CanvasRenderingContext2D, rect: BeMusicRect, runtime: Be
     });
     middle = rect.x + gridW + (rect.w - gridW - 22) / 2;
   } else {
-    const countW = Math.min(84, rect.w * 0.42);
+    // At least 60 px, so a four-digit count clears its label.
+    const countW = Math.min(84, Math.max(60, rect.w * 0.42));
     counts.forEach(([label, count], index) => {
       const y = rect.y + 24 + pitch * (index + 0.5);
       text(ctx, label, rect.x + 10, y, { size: 10, color: MUTED, weight: 700 });

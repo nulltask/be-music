@@ -1,3 +1,4 @@
+import { midiFileSampleKey } from '@be-music/chart-model';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { createNonstopStageMixer, nonstopFadeCurve, nonstopStageGainAt } from './nonstop-audio.ts';
@@ -94,6 +95,7 @@ describe('createNonstopStageMixer', () => {
     const destination = {} as AudioNode;
     const mixer = createNonstopStageMixer(context, destination, MAP);
     expect([mixer.stageOf('01'), mixer.stageOf('03'), mixer.stageOf('zz')]).toEqual([0, 1, undefined]);
+    expect([mixer.stageOf(midiFileSampleKey(0)), mixer.stageOf(midiFileSampleKey(1))]).toEqual([0, 1]);
     expect([mixer.rate(0), mixer.rate(1)]).toEqual([1, 1.25]);
     expect([mixer.sliceRate!(0), mixer.sliceRate!(1)]).toEqual([1, 1]);
     expect(gains.map((gain) => gain.gain.value)).toEqual([1, 0]);

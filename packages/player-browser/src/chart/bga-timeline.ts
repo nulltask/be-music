@@ -1,4 +1,5 @@
 import type { BmsonBGAFrame } from '@be-music/player-engine/display';
+import type { BGAOverflow } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { collectBGASubRegions } from './bga-subregions.ts';
 import {
@@ -103,7 +104,7 @@ function addReferencedSubRegionSources(chart: BeMusicJSON, keys: Set<string>): v
 
 export function isVideoExtension(path: string): boolean {
   const lower = path.toLowerCase();
-  return /\.(mpg|mpeg|mp4|m4v|avi|mov|wmv|webm|mkv)$/u.test(lower);
+  return /\.(mpg|mpeg|m1v|m2v|mp4|m4v|avi|mov|wmv|webm|mkv)$/u.test(lower);
 }
 
 /** Edge length of the BMS BGA canvas: every BGA rect on screen stands for this 256x256 image space. */
@@ -150,6 +151,24 @@ export function resolveBGAImageRect(
     w: imageWidth * scaleX,
     h: imageHeight * scaleY,
   };
+}
+
+/**
+ * Where a still BGA image larger than the overflow's base canvas lands when the chart lets the BGA overflow
+ * (KaleidBeat's `#BGAOVERFLOW`): at its own scale against the base canvas the `rect` stands for, centred horizontally
+ * and against the top edge, or centred both ways when it may spill upwards too. It may reach past `rect`, and nothing
+ * clips it. `undefined` for an image that fits the base canvas, which is placed as usual.
+ */
+export function resolveOverflowBGAImageRect(
+  imageWidth: number,
+  imageHeight: number,
+  rect: BGARect,
+  overflow: BGAOverflow,
+): BGARect | undefined {
+  if (!(imageWidth > overflow.baseWidth || imageHeight > overflow.baseHeight)) return undefined;
+  const w = (imageWidth * rect.w) / overflow.baseWidth;
+  const h = (imageHeight * rect.h) / overflow.baseHeight;
+  return { x: rect.x + (rect.w - w) / 2, y: overflow.up ? rect.y + (rect.h - h) / 2 : rect.y, w, h };
 }
 
 /** The BGA keys showing this frame, as `renderBGA` resolved them (`#SWBGA` frames already picked). */

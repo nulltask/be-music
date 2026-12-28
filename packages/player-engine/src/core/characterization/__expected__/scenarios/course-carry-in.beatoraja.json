@@ -99,6 +99,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
@@ -145,8 +147,8 @@
         "gauge": {"type":"EXCLASS","final":68.700012,"cleared":true},
         "course": {"combo":4,"maxCombo":30}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":6,"great":2,"good":1,"bad":1,"poor":1,"emptyPoor":1},
         "fast": 1,
         "slow": 2,
@@ -184,7 +186,7 @@
       "2000.000 trigger 98:C0@1+0/1",
       "2000.000 trigger 19:02@1+0/1",
       "2000.000 trigger 01:01@1+0/1",
-      "2150.000 trigger 11:02@0+1/4",
+      "2150.000 trigger 11:02@1+1/4",
       "2500.000 trigger 11:02@1+1/4",
       "3000.000 trigger 12:03@1+1/2",
       "3000.000 trigger 13:04@0+2/4",
@@ -200,9 +202,9 @@
       "1370.000 GOOD combo=4 ch=16 delta=120 gauge=76.830002",
       "1500.000 PERFECT combo=5 ch=14 delta=0 gauge=76.980003",
       "1500.000 PERFECT combo=6 ch=15 delta=0 gauge=77.130005",
-      "1976.667 POOR combo=0 ch=18 delta=226.666667 gauge=71.130005",
+      "1976.667 POOR combo=0 ch=18 delta=210.001 gauge=71.130005",
       "2000.000 PERFECT combo=1 ch=19 delta=0 gauge=71.280006",
-      "2150.000 POOR combo=1 gauge=68.280006",
+      "2150.000 POOR combo=1 ch=11 gauge=68.280006",
       "2500.000 PERFECT combo=2 ch=11 delta=0 gauge=68.430008",
       "3000.000 PERFECT combo=3 ch=12 delta=0 gauge=68.580009",
       "3525.000 GREAT combo=4 ch=11 delta=25 gauge=68.700012"
@@ -239,7 +241,7 @@
       "1500.000 press-lane 15",
       "1560.000 release-lane 14",
       "1560.000 release-lane 15",
-      "1976.667 trigger-poor-bga seconds=1.976667",
+      "1976.667 trigger-poor-bga seconds=1.960001",
       "2000.000 flash-lane 19",
       "2000.000 flash-lane 19",
       "2000.000 clear-poor-bga",
@@ -286,7 +288,7 @@
       "last": "4718.333 seconds=4.701667 beat=9.403333"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -366,6 +368,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "HARD",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
@@ -387,7 +391,7 @@
       "2000.000 trigger 19:02@1+0/1",
       "2000.000 trigger 98:C0@1+0/1",
       "2000.000 trigger 01:01@1+0/1",
-      "2150.000 trigger 11:02@0+1/4",
+      "2150.000 trigger 11:02@1+1/4",
       "2500.000 trigger 11:02@1+1/4",
       "3000.000 trigger 12:03@1+1/2",
       "3000.000 trigger 13:04@0+2/4",
@@ -405,7 +409,7 @@
       "1500.000 PERFECT combo=6 ch=15 delta=0 gauge=77.130005",
       "1966.667 POOR combo=0 ch=18 delta=210.001 gauge=71.130005",
       "2000.000 PERFECT combo=1 ch=19 delta=0 gauge=71.280006",
-      "2150.000 POOR combo=1 gauge=68.280006",
+      "2150.000 POOR combo=1 ch=11 gauge=68.280006",
       "2500.000 PERFECT combo=2 ch=11 delta=0 gauge=68.430008",
       "3000.000 PERFECT combo=3 ch=12 delta=0 gauge=68.580009",
       "3533.333 GREAT combo=4 ch=11 delta=25 gauge=68.700012"
@@ -489,7 +493,7 @@
       "last": "4733.333 seconds=4.716667 beat=9.433333"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -542,6 +546,8 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "HARD",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"grade","carryIn":{"gauge":76.5,"combo":7,"maxCombo":30}},
@@ -588,8 +594,8 @@
         "gauge": {"type":"EXCLASS","final":78.150017,"cleared":true},
         "course": {"combo":18,"maxCombo":30}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":11,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
@@ -679,7 +685,7 @@
       "last": "4733.333 seconds=4.716667 beat=9.433333"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-15000,15000],[-45000,45000],[-112500,112500],[-210000,165000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

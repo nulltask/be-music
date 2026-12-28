@@ -3,7 +3,7 @@ import { d1DatabaseId } from './env.ts';
 
 /**
  * `node d1-migrate.ts <ID variable> [cf flags...]` runs `cf d1 migrations apply` on the database whose ID the variable
- * holds, with `--dir migrations` and the given flags (e.g. `--local --persist-to .wrangler/state`).
+ * holds, with `--dir migrations` and the given flags (e.g. `--local --persist-to .cloudflare/state`).
  */
 const [variable, ...flags] = process.argv.slice(2);
 if (!variable) {

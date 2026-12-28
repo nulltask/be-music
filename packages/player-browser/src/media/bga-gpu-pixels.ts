@@ -84,7 +84,24 @@ let processor: Processor | undefined;
 /** Set once WebGL2 is missing or its context was lost: callers fall back to their CPU path for the session. */
 let unavailable = false;
 
-/** The shared context, or `undefined` where WebGL2 is missing or fails to set up (a driver can throw here). */
+/** Renderers that draw on the CPU: Chromium's SwiftShader, Mesa's llvmpipe / softpipe and Windows' WARP. */
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render/i;
+
+/**
+ * Whether `gl` draws on the CPU. There every frame read back from it holds the main thread, for seconds after a video
+ * restarts, while the CPU path stays cheap. Chromium does not count SwiftShader on Vulkan as a major performance
+ * caveat, so the renderer's name is what tells.
+ */
+function drawsInSoftware(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer: unknown = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  return typeof renderer === 'string' && SOFTWARE_RENDERER.test(renderer);
+}
+
+/**
+ * The shared context, or `undefined` where WebGL2 is missing, draws in software, or fails to set up (a driver can throw
+ * here).
+ */
 function createProcessor(): Processor | undefined {
   try {
     return setUpProcessor();
@@ -105,6 +122,10 @@ function setUpProcessor(): Processor | undefined {
     stencil: false,
   });
   if (!gl) return undefined;
+  if (drawsInSoftware(gl)) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return undefined;
+  }
   const compile = (type: number, source: string): WebGLShader | undefined => {
     const shader = gl.createShader(type);
     if (!shader) return undefined;

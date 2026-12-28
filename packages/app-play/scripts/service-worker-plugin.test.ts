@@ -3,7 +3,6 @@ import { resolve } from 'node:path';
 import { describe, expect, test } from 'vite-plus/test';
 import {
   MANIFEST_PLACEHOLDER,
-  findFontStylesheets,
   injectManifest,
   isNeverPrecached,
   precacheURL,
@@ -27,8 +26,8 @@ describe('selectPrecacheFiles', () => {
     { fileName: 'acknowledgements.json', references: [] },
     { fileName: 'favicon.svg', references: [] },
     { fileName: 'sw.js', references: [] },
-    { fileName: 'ffmpeg-core/ffmpeg-core.wasm', references: [] },
-    { fileName: 'ffmpeg-core/ffmpeg-core.js', references: [] },
+    { fileName: 'ffmpeg-core/0.12.10/ffmpeg-core.wasm', references: [] },
+    { fileName: 'ffmpeg-core/0.12.10/ffmpeg-core.js', references: [] },
   ];
 
   test('keeps what the player loads, shared chunks included, and drops what only the embed page loads', () => {
@@ -55,7 +54,7 @@ describe('isNeverPrecached', () => {
   test('leaves out the worker, the ffmpeg core, hidden files and source maps', () => {
     for (const name of [
       'sw.js',
-      'ffmpeg-core/ffmpeg-core.wasm',
+      'ffmpeg-core/0.12.10/ffmpeg-core.wasm',
       '.assetsignore',
       '.vite/manifest.json',
       'icons/.DS_Store',
@@ -102,12 +101,12 @@ describe('versionedPWAURL', () => {
 
 describe('injectManifest', () => {
   test('writes the manifest in place of the placeholder', () => {
-    const manifest = { version: 'abc', urls: ['/'], ffmpegCoreVersion: '0.12.10', fontStylesheets: [] };
+    const manifest = { version: 'abc', urls: ['/'], ffmpegCoreVersion: '0.12.10', fontFiles: [] };
     expect(injectManifest(`var m=${MANIFEST_PLACEHOLDER};`, manifest)).toBe(`var m=${JSON.stringify(manifest)};`);
   });
 
   test('refuses a worker without exactly one placeholder', () => {
-    const manifest = { version: 'abc', urls: [], ffmpegCoreVersion: '0', fontStylesheets: [] };
+    const manifest = { version: 'abc', urls: [], ffmpegCoreVersion: '0', fontFiles: [] };
     expect(() => injectManifest('var m=1;', manifest)).toThrow(/found 0/);
     expect(() => injectManifest(`${MANIFEST_PLACEHOLDER}${MANIFEST_PLACEHOLDER}`, manifest)).toThrow(/found 2/);
   });
@@ -152,22 +151,5 @@ describe('the web app manifest', () => {
     for (const icon of manifest.icons) {
       expect(() => readFileSync(resolve(publicDir, icon.src.slice(1)))).not.toThrow();
     }
-  });
-});
-
-describe('findFontStylesheets', () => {
-  test('finds the Google Fonts stylesheets a page links to, each once, unescaped', () => {
-    const html = `<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500&amp;display=swap" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500&amp;display=swap" />`;
-    expect(findFontStylesheets(html)).toEqual([
-      'https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500&display=swap',
-    ]);
-  });
-
-  test('finds the stylesheet the player shell links to', () => {
-    const html = readFileSync(resolve(import.meta.dirname, '../index.html'), 'utf8');
-    expect(findFontStylesheets(html)).toHaveLength(1);
-    expect(findFontStylesheets(html)[0]).toContain('family=Orbitron');
   });
 });

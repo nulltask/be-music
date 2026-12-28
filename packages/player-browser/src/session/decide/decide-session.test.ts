@@ -7,6 +7,7 @@ import type { SceneViewTiming } from '../../view/types.ts';
 import type { SessionKeyEvent } from '../session-scene.ts';
 import { DecideSession, resolveDecideKeyAction, type DecideAudio } from './decide-session.ts';
 import { resolveControlActions } from '../controls/control-actions.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 
 const CHART: LibraryChart = {
   id: 'chart',
@@ -46,7 +47,12 @@ function key(key: string, overrides: Partial<SessionKeyEvent> = {}): SessionKeyE
 }
 
 function createSession(
-  options: { timing?: Partial<SceneViewTiming>; sounds?: SystemSoundSet; progress?: () => number | undefined } = {},
+  options: {
+    timing?: Partial<SceneViewTiming>;
+    sounds?: SystemSoundSet;
+    progress?: () => number | undefined;
+    chartSounds?: ChartSystemSoundLoads;
+  } = {},
 ) {
   const audio = createAudio();
   const on = { continue: vi.fn<() => void>(), cancel: vi.fn<() => void>() };
@@ -56,10 +62,30 @@ function createSession(
     audio,
     timing: { inputDelayMs: 0, fadeOutMs: 0, ...options.timing },
     ...(options.progress !== undefined ? { progress: options.progress } : {}),
+    ...(options.chartSounds !== undefined ? { chartSounds: options.chartSounds } : {}),
     on,
   });
   return { session, audio, on };
 }
+
+describe('the settings of a skin’s own controls', () => {
+  it('shows the player’s volumes and whether the play may better the record, and sets a volume a view asks for', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const session = new DecideSession({
+      chart: CHART,
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      volumes,
+      savesScore: false,
+      on: { continue: vi.fn(), cancel: vi.fn() },
+    });
+    session.enter(0);
+    expect(session.frame(0)).toMatchObject({ volumes: volumes.read(), savesScore: false });
+    session.dispatch({ type: 'set-volume', channel: 'bgm', value: 0.75 });
+    expect(volumes.set.mock.calls).toEqual([['bgm', 0.75]]);
+  });
+});
 
 describe('resolveDecideKeyAction', () => {
   it('continues on Enter and Space', () => {
@@ -225,6 +251,32 @@ describe('DecideSession', () => {
     expect(audio.stopOwned).toHaveBeenCalledTimes(2);
   });
 
+  it("plays the chart's decide sound in place of the jingle, or with it under MIX", async () => {
+    const chart = { bytes: new Uint8Array([9]), path: 'kb.wav' };
+    const exclusive = createSession({
+      sounds: { decideBGM: JINGLE },
+      chartSounds: { decide: Promise.resolve(chart), mix: false },
+    });
+    exclusive.session.enter(0);
+    await Promise.resolve();
+    expect(exclusive.audio.playJingle.mock.calls).toEqual([[chart, { owner: exclusive.session }]]);
+
+    const mixed = createSession({
+      sounds: { decideBGM: JINGLE },
+      chartSounds: { decide: Promise.resolve(chart), mix: true },
+    });
+    mixed.session.enter(0);
+    await Promise.resolve();
+    expect(mixed.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([JINGLE, chart]);
+
+    // A sound read after the screen left does not play.
+    const left = createSession({ chartSounds: { decide: Promise.resolve(chart), mix: false } });
+    left.session.enter(0);
+    left.session.exit();
+    await Promise.resolve();
+    expect(left.audio.playJingle).not.toHaveBeenCalled();
+  });
+
   it('plays no jingle without one', () => {
     const { session, audio } = createSession({ sounds: { decide: { path: 'decide.wav' } } });
     session.enter(0);
@@ -282,6 +334,45 @@ describe('DecideSession', () => {
     expect(random).not.toHaveBeenCalled();
   });
 
+  it('shows the #DEFAULT content of a #CONDITIONAL chart and keeps every branch for the play', () => {
+    const chart = parseChart(
+      [
+        '#RANDOM 2',
+        '#IF 1',
+        '#00111:01',
+        '#ENDIF',
+        '#IF 2',
+        '#00112:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#CONDITIONAL 2',
+        '#WHEN COMBO>=1',
+        '#00213:01',
+        '#DEFAULT',
+        '#00214:01',
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    );
+    const random = vi.fn(() => 0.9);
+    const session = new DecideSession({
+      chart: { ...CHART, chart },
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      random,
+      on: { continue: () => undefined, cancel: () => undefined },
+    });
+    const channels = (json: typeof chart | undefined) => json?.events.map((event) => event.channel);
+    expect(channels(session.resolved.chart)).toEqual(['12', '14']);
+    // Every branch, on the `#RANDOM` branch the screen drew.
+    expect(session.resolved.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    expect(channels(session.resolved.conditionalChart)).toEqual(['12', '13', '14']);
+    expect(random).toHaveBeenCalledTimes(1);
+    session.enter(0);
+    expect(session.frame(0).playChart).toBe(session.resolved.chart);
+  });
+
   it("draws the chart's #RANDOM branches once, for the screen and the play alike", () => {
     const chart = parseChart(
       ['#RANDOM 2', '#IF 1', '#00111:01', '#ENDIF', '#IF 2', '#00112:01', '#ENDIF', '#ENDRANDOM'].join('\n'),
@@ -326,5 +417,14 @@ describe('the decide screen’s lane keys and START + SELECT', () => {
     expect(session.handleKey(key('KeyQ', { timeStamp: 10 }))).toBe(false);
     expect(session.handleKey(key('KeyW', { timeStamp: 20 }))).toBe(true);
     expect(on.cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not back out on SELECT alone once START was let go as the window lost focus', () => {
+    const { session, on } = createSession();
+    session.enter(0);
+    session.handleKey(key('KeyQ', { timeStamp: 10 }));
+    session.releaseKeys();
+    expect(session.handleKey(key('KeyW', { timeStamp: 20 }))).toBe(false);
+    expect(on.cancel).not.toHaveBeenCalled();
   });
 });

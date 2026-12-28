@@ -40,7 +40,7 @@ export default defineConfig(({ mode }) => {
       env: {
         BUILD_TIMESTAMP: bindings.text(buildInfo.builtAt),
         BUILD_REVISION: bindings.text(buildInfo.revision),
-        SHOW_DONATE_LINK: bindings.text(String(preview)),
+        SHOW_DONATE_LINK: bindings.text('false'),
         DB: bindings.d1({
           name: `dashboard${suffix}`,
           id: d1DatabaseId(preview ? 'DASHBOARD_D1_PREVIEW_ID' : 'DASHBOARD_D1_PRODUCTION_ID'),
@@ -49,7 +49,12 @@ export default defineConfig(({ mode }) => {
         BLOBS: bindings.r2({ name: `accounts${suffix}` }),
         AUTH_ORIGIN: bindings.text(`https://${hosts.dashboard}`),
         PASSKEY_RP_ID: bindings.text(hosts.dashboard),
+        // The site whose cookie carries the shared sign-in state (docs/adr/0050-shared-sign-in-state.md). workers.dev
+        // hosts are separate sites, so they keep each host's own sign-in.
+        ...(customDomains ? { SHARED_SIGN_IN_DOMAIN: bindings.text(hosts.dashboard) } : {}),
         API_AUDIENCE: bindings.text(`https://${hosts.scoreboard}`),
+        // The Registry's own audience: `API_AUDIENCE` in packages/app-registry/cloudflare.config.ts.
+        REGISTRY_API_AUDIENCE: bindings.text(`https://${hosts.registry}`),
         OIDC_CLIENTS: bindings.text(
           JSON.stringify(
             Object.fromEntries(
@@ -60,6 +65,7 @@ export default defineConfig(({ mode }) => {
         PLAY_ORIGIN: bindings.text(`https://${hosts.play}/`),
         SCOREBOARD_ORIGIN: bindings.text(`https://${hosts.scoreboard}/`),
         DONATE_ORIGIN: bindings.text(`https://${hosts.donate}/`),
+        REGISTRY_ORIGIN: bindings.text(`https://${hosts.registry}/`),
         BETTER_AUTH_SECRET: bindings.secret(),
         DISCORD_CLIENT_ID: bindings.secret(),
         DISCORD_CLIENT_SECRET: bindings.secret(),

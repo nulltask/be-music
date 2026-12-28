@@ -59,6 +59,17 @@ export function isScrollChannel(channel: string): boolean {
   return matchesPackedOrNormalizedChannel(channel, isPackedScrollChannel, isScrollNormalizedChannel);
 }
 
+/** BPM, STOP, SCROLL and SPEED channels, where the last object at a position takes effect. */
+const FILE_ORDER_CHANNELS: ReadonlySet<string> = new Set(['03', '08', '09', 'SC', 'SP']);
+
+/**
+ * Whether several objects of `channel` at one position keep the order of their lines, the last one taking effect: BPM
+ * (`03`, `08`), STOP (`09`), SCROLL (`SC`) and SPEED (`SP`). `channel` is a normalized one, as events hold it.
+ */
+export function isFileOrderChannel(channel: string): boolean {
+  return FILE_ORDER_CHANNELS.has(channel);
+}
+
 export function isLandmineChannel(channel: string): boolean {
   if (channel.length === 2) {
     const high = channel.charCodeAt(0) & 0xdf;
@@ -89,7 +100,7 @@ export function isSampleTriggerChannel(channel: string): boolean {
     if ((highCode & 0xdf) === 0x53 && (lowCode & 0xdf) === 0x50) {
       return false;
     }
-    return true;
+    return !isExtensionChannelCode(highCode & 0xdf, lowCode);
   }
   return matchesPackedOrNormalizedChannel(channel, isPackedSampleTriggerChannel, isSampleTriggerNormalizedChannel);
 }
@@ -256,7 +267,7 @@ function isPackedScrollChannel(packed: number): boolean {
 }
 
 function isLandmineNormalizedChannel(normalized: string): boolean {
-  return /^[DE][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x44, 0x45);
 }
 
 function isSampleTriggerNormalizedChannel(normalized: string): boolean {
@@ -269,20 +280,21 @@ function isSampleTriggerNormalizedChannel(normalized: string): boolean {
     normalized !== '99' &&
     !/^A[0-6]$/u.test(normalized) &&
     normalized !== 'SC' &&
-    normalized !== 'SP'
+    normalized !== 'SP' &&
+    !isExtensionChannelCode(normalized.charCodeAt(0), normalized.charCodeAt(1))
   );
 }
 
 export function isPlayableNormalizedChannel(normalized: string): boolean {
-  return /^[12][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x31, 0x32);
 }
 
 function isBMSLongNoteNormalizedChannel(normalized: string): boolean {
-  return /^[56][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x35, 0x36);
 }
 
 function isPlayLaneSoundNormalizedChannel(normalized: string): boolean {
-  return /^[1-6][1-9A-Z]$/.test(normalized);
+  return isNormalizedLaneRange(normalized, 0x31, 0x36);
 }
 
 function isBmsBGMVolumeChangeNormalizedChannel(normalized: string): boolean {
@@ -301,8 +313,20 @@ export function mapBMSLongNoteNormalizedChannelToPlayable(normalized: string): s
   if (!isBMSLongNoteNormalizedChannel(normalized)) {
     return undefined;
   }
-  const lane = normalized[1]!;
-  return normalized.charCodeAt(0) === 0x35 ? `1${lane}` : `2${lane}`;
+  const lanes = normalized.charCodeAt(0) === 0x35 ? PLAYABLE_1P_CHANNELS : PLAYABLE_2P_CHANNELS;
+  return lanes[normalized.charCodeAt(1) - FIRST_LANE_CODE]!;
+}
+
+const FIRST_LANE_CODE = 0x31; // '1'
+/** The `1x` / `2x` channels by lane code from {@link FIRST_LANE_CODE}, so mapping an object to its lane builds no string. */
+const PLAYABLE_1P_CHANNELS = listPlayableChannels('1');
+const PLAYABLE_2P_CHANNELS = listPlayableChannels('2');
+
+function listPlayableChannels(side: '1' | '2'): readonly string[] {
+  return Array.from(
+    { length: EXTENDED_LANE_CODE_MAX - FIRST_LANE_CODE + 1 },
+    (_, index) => side + String.fromCharCode(FIRST_LANE_CODE + index),
+  );
 }
 
 /**
@@ -312,6 +336,13 @@ export function mapBMSLongNoteNormalizedChannelToPlayable(normalized: string): s
  */
 function isLaneCode(code: number): boolean {
   return (code >= 0x31 && code <= 0x39) || (code >= EXTENDED_LANE_CODE_MIN && code <= EXTENDED_LANE_CODE_MAX);
+}
+
+/** Whether a normalized channel is a lane of the families whose first characters run from `highStart` to `highEnd`. */
+function isNormalizedLaneRange(normalized: string, highStart: number, highEnd: number): boolean {
+  if (normalized.length !== 2) return false;
+  const high = normalized.charCodeAt(0);
+  return high >= highStart && high <= highEnd && isLaneCode(normalized.charCodeAt(1));
 }
 
 function isPackedLaneRange(packed: number, highStart: number, highEnd: number): boolean {
@@ -336,7 +367,26 @@ function isPackedSampleTriggerChannel(packed: number): boolean {
   ) {
     return false;
   }
+  if (isExtensionChannelCode((packed >> 8) & 0xff, packed & 0xff)) {
+    return false;
+  }
   return packed < 0x4130 || packed > 0x4136;
+}
+
+/**
+ * The channels only KaleidBeat defines (`classifyExtensionChannel`): `F1`-`O9` (potions and dummy notes) and `ST` /
+ * `SF` / `SG` / `SH` / `SI` (a barline and FREE ZONEs). Their object values are not keysounds to play as BGM. `high` is
+ * the uppercased first character.
+ */
+function isExtensionChannelCode(high: number, low: number): boolean {
+  if (high >= 0x46 && high <= 0x4f) {
+    return low >= 0x31 && low <= 0x39;
+  }
+  if (high !== 0x53) {
+    return false;
+  }
+  const letter = low & 0xdf;
+  return letter === 0x54 || (letter >= 0x46 && letter <= 0x49);
 }
 
 function isPackedPlayableChannel(packed: number): boolean {

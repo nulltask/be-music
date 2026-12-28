@@ -1,3 +1,4 @@
+import { RULESET_IDS } from '../ruleset/index.ts';
 import { describe, expect, test } from 'vite-plus/test';
 import { basicChart, longNoteChart } from './characterization/charts.ts';
 import { command, observePlay, type CharacterizationPlay } from './characterization/harness.ts';
@@ -36,11 +37,14 @@ describe('HCN UI frame facts from the existing judge', () => {
     expect(at(1.2)).toBe(true);
     expect(at(1.6)).toBeUndefined();
   });
-  test('AUTO reports HCNs as gaining; LR2 plain LNs never report HCN state', async () => {
+  test('AUTO and every ruleset report HCNs', async () => {
     const auto = await states({ driver: 'auto', script: [] });
     expect(auto.find((sample) => sample.seconds >= 0.6)?.gaining).toBe(true);
-    const lr2 = await states({ options: { judgeRuleset: 'lr2' } });
-    expect(lr2.every((sample) => sample.gaining === undefined)).toBe(true);
+    for (const judgeRuleset of RULESET_IDS) {
+      const samples = await states({ options: { judgeRuleset } });
+      expect(samples.find((sample) => sample.seconds >= 0.6)?.gaining, judgeRuleset).toBe(true);
+      expect(samples.find((sample) => sample.seconds >= 0.9)?.gaining, judgeRuleset).toBe(false);
+    }
   });
   test('a missed HCN head begins damage only once judged, and a later hold gains again', async () => {
     const samples = await states({ script: [{ atMs: 1000, down: ['11'] }] });
@@ -84,8 +88,9 @@ describe('HCN UI frame facts from the existing judge', () => {
     expect(samples.find((sample) => sample.generation === 2)?.channel).toBeUndefined();
   });
   test('the judged-note count excludes empty POOR under every ruleset', async () => {
-    for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+    for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
       let atEarlyPress: number | undefined;
+      let last: { judged?: number; emptyPoor: number; total: number } | undefined;
       await observePlay({
         driver: 'manual',
         chart: basicChart(),
@@ -93,9 +98,14 @@ describe('HCN UI frame facts from the existing judge', () => {
         script: [{ atMs: 100, down: ['11'] }],
         onFrame: (frame) => {
           if (frame.currentSeconds >= 0.2 && frame.currentSeconds < 0.3) atEarlyPress = frame.judgedNoteCount;
+          const { emptyPoor, total } = frame.summary;
+          last = { judged: frame.judgedNoteCount, emptyPoor, total };
         },
       });
       expect(atEarlyPress).toBe(0);
+      // Every note went by: the count reaches the chart's, the empty POOR taken off no note.
+      expect(last, judgeRuleset).toMatchObject({ judged: last!.total });
+      if (judgeRuleset === 'lr2') expect(last!.emptyPoor).toBe(1);
     }
   });
   test('AUTO SCRATCH reports an HCN wheel while its existing pending hold gains', async () => {

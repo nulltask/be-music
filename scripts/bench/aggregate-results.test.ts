@@ -27,7 +27,9 @@ function createSnapshot(
       'chart-writer': [],
       'chart-editor': [],
       'audio-sample': [],
+      'audio-synth': [],
       'service-avatar': [],
+      'registry-schema': [],
       'chart-audio-renderer': [],
       'player-engine': [],
       'player-node-audio': [],
@@ -173,5 +175,12 @@ describe('aggregateBenchmarkSnapshots', () => {
         }),
       ]),
     ).toThrow('Benchmark snapshots are incompatible');
+  });
+
+  it('keeps the revisions of the cases, which every run must share', () => {
+    const revisions = { 'shared-utils.clamp': 2 };
+    const run = () => createSnapshot(100, 10, { revisions });
+    expect(aggregateBenchmarkSnapshots([run(), run()]).revisions).toEqual(revisions);
+    expect(() => aggregateBenchmarkSnapshots([run(), createSnapshot(100, 10)])).toThrow('revisions does not match');
   });
 });

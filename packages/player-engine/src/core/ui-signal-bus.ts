@@ -1,5 +1,5 @@
 import type { ScratchSpin } from './scratch-spin.ts';
-import type { ChartOptionState, TempoReversalPoint } from '@be-music/chart-model';
+import type { ChartOptionState, LongNoteMode, TempoReversalPoint } from '@be-music/chart-model';
 import type { BmsonBGAFrame } from './bmson-bga.ts';
 import { signal } from 'alien-signals';
 import type { KeyBoundBGAFrame } from './key-bound-bga.ts';
@@ -20,12 +20,18 @@ export interface PlayerUIFrameSummary {
   poor: number;
   /** Empty POOR (空POOR) count — see `PlayerSummary.emptyPoor`. */
   emptyPoor: number;
+  /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`). */
+  judgedNotes?: number;
   exScore: number;
   score: number;
   /** The combo running now (`PlayerSummary.combo`); absent from a summary a host builds itself. */
   combo?: number;
   /** The highest combo so far (`PlayerSummary.maxCombo`). */
   maxCombo?: number;
+  /** Whether the play is a full combo so far, where the counts cannot tell (`PlayerSummary.fullCombo`). */
+  fullCombo?: boolean;
+  /** How many judgments a play with `#CONDITIONAL` blocks has to make (`PlayerSummary.playedNoteCount`). */
+  playedNoteCount?: number;
   gauge?: PlayerGaugeSummary;
   /** A course stage's course-wide combo and max combo (`PlayerSummary.course`). */
   course?: { combo: number; maxCombo: number };
@@ -72,7 +78,7 @@ export interface PlayerGaugeSummary {
    * The source whose gauge {@link type} names, when the play runs another source's gauge than the judge ruleset's own
    * (`'lr2:HARD'` under beatoraja judging, #1171). Absent: the judge ruleset's own.
    */
-  source?: 'lr2' | 'beatoraja' | '____' | 'plugout';
+  source?: 'lr2' | 'beatoraja' | 'dx' | 'plugout';
   /** True for gauges that fail at 0 % instead of clearing on a threshold (HARD / EX-HARD / HAZARD families). */
   survival?: boolean;
   /** True once a survival gauge bottomed out mid-play; the run keeps judging but can no longer clear. */
@@ -87,7 +93,13 @@ export interface PlayerUIFrameNote {
   seconds: number;
   judged: boolean;
   mine?: boolean;
+  /** A KaleidBeat potion, drawn with the mines (`mine` is set too). */
+  potion?: boolean;
   invisible?: boolean;
+  /** A KaleidBeat dummy note, long note, mine or potion: drawn, never judged. */
+  dummy?: boolean;
+  /** A note of a KaleidBeat `#CONDITIONAL` branch the play is not taking: never drawn. */
+  conditionalHidden?: true;
   /**
    * Long-note mode for the note's pair: `1` = LN (legacy long note), `2` = CN (charge note),
    * `3` = HCN (hell charge note). Only meaningful when `endBeat` is set. Undefined for tap
@@ -107,7 +119,7 @@ export interface PlayerUIFrameNote {
    * upstream's full note-sized head. LR2 renderers that don't
    * inspect this field continue to render as before.
    */
-  longNoteMode?: 1 | 2 | 3;
+  longNoteMode?: LongNoteMode;
 }
 
 /** A Hell Charge note passing the judgment line and whether its gauge currently gains. */
@@ -164,6 +176,10 @@ export interface PlayerUISeekJudgment {
   channel?: string;
   /** Signed timing offset (positive = late), as on a judge cue; absent for AUTO judgments and misses. */
   deltaMs?: number;
+  /** A POOR that takes no note, as on a judge cue; absent for a POOR on a note. */
+  poor?: 'empty' | 'remaining';
+  /** A BAD that leaves its note on the lane, as on a judge cue. */
+  keepsNote?: true;
   /** The chart second the judgment was made at. */
   seconds: number;
   /** The gauge right after it. */
@@ -173,14 +189,31 @@ export interface PlayerUISeekJudgment {
 }
 
 /**
+ * A note that went by after it had drawn its one miss, a BAD or an empty POOR (`RulesetConfig.oneMissPerNote`): it is
+ * missed, but no judgment says so.
+ */
+export interface PlayerUIPassedNote {
+  readonly channel: string;
+  /** The chart second of the press that drew the miss. */
+  readonly seconds: number;
+  /** How late (ms, < 0 early) that press was for the note. */
+  readonly deltaMs: number;
+}
+
+/**
  * What a seek rebuilt the play to: its summary at the second sought (the combo and max combo with it) and every
- * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them.
+ * judgment before it, so a host can rebuild what it derives from the judge cues (graphs, timings) without them. Each
+ * player of a two-player play has a snapshot of its own; a double play has one player, whose judgments are both sides'.
  */
 export interface PlayerUISeekSnapshot {
   summary: PlayerUIFrameSummary;
   combo: number;
   maxCombo: number;
   judgments: PlayerUISeekJudgment[];
+  /** The notes that went by after they had drawn their miss; absent when there is none. */
+  passedNotes?: PlayerUIPassedNote[];
+  /** The 2P player's, in a two-player play; the snapshot itself is then the 1P player's. */
+  secondPlayer?: Omit<PlayerUISeekSnapshot, 'secondPlayer'>;
 }
 
 /**
@@ -219,6 +252,8 @@ export type PlayerUICommand =
   | { kind: 'long-note-start'; channel: string; beat: number; mode: PlayerUILongNoteMode }
   /** The long note held on `channel` (announced by the last `long-note-start` there) finished. */
   | { kind: 'long-note-end'; channel: string; outcome: PlayerUILongNoteOutcome }
+  /** A note whose miss was charged before went by without another judgment ({@link PlayerUIPassedNote}). */
+  | ({ kind: 'note-passed' } & PlayerUIPassedNote)
   /**
    * A hell charge note on `channel` (its head at `beat`) switched between gaining and draining the gauge, or finished
    * passing the judgement line. Sent by the judge core from its head's judgment (pressed or missed) until its tail, once

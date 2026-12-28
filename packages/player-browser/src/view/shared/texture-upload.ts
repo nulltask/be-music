@@ -8,6 +8,9 @@ import { logger } from '../../logger.ts';
 
 const log = logger('gameplay');
 
+// Match Pixi's default uploads per frame. A separate await per image costs a tick even for cached sheets.
+const UPLOAD_BATCH_SIZE = 4;
+
 /**
  * Hands `textures` to Pixi's `PrepareSystem` so the renderer's GPU upload happens NOW, before the first frame that
  * would otherwise touch them. Without this, Pixi defers the upload to the moment a sprite first samples each texture —
@@ -22,7 +25,7 @@ const log = logger('gameplay');
  *
  * Errors thrown by the upload (e.g. a corrupt texture, a transient WebGL context loss) are logged and the loop stops —
  * there's no point queuing more uploads on a renderer that just rejected one. The textures not yet uploaded fall
- * through to lazy upload on first paint, which is the original behavior. `isCancelled` stops the loop between textures
+ * through to lazy upload on first paint, which is the original behavior. `isCancelled` stops the loop between batches
  * (the play was disposed).
  */
 export async function uploadTextures(
@@ -31,25 +34,41 @@ export async function uploadTextures(
   isCancelled: () => boolean,
 ): Promise<void> {
   if (!renderer) return;
-  type PrepareLike = { upload: (resource: Texture) => Promise<unknown> };
+  type PrepareLike = { upload: (resource: Texture | Texture[]) => Promise<unknown> };
   const prepare = (renderer as { prepare?: PrepareLike }).prepare;
   if (!prepare || typeof prepare.upload !== 'function') return;
-  for (const texture of textures) {
-    if (isCancelled()) return;
-    if (!texture) continue;
-    // BGA video textures are skipped: the underlying `<video>` element hasn't decoded any frames yet at load time (the
-    // chart hasn't started, the cue hasn't fired), so its `videoFrame` / `videoSource` is empty. WebGPU's
-    // `copyExternalImageToTexture` rejects an unbacked `<video>` with "Failed to import texture from video element
-    // that doesn't have back resource", which Pixi propagates as an uncaught `OperationError` that recurs every frame
-    // inside the renderer's PrepareSystem queue. Skipping the eager upload lets each video texture take Pixi's lazy
-    // first-frame path (`Texture.source.update()` once a frame is decoded), which is bounded by the video's natural
-    // decode latency rather than a runaway rAF loop.
-    if (texture.source instanceof VideoSource) continue;
+  const seen = new Set<Texture['source']>();
+  let batch: Texture[] = [];
+  const flush = async (): Promise<boolean> => {
     try {
-      await prepare.upload(texture);
+      await prepare.upload(batch.length === 1 ? batch[0]! : batch);
+      batch = [];
+      return true;
     } catch (error) {
       log.warn('prepare.upload failed; falling back to lazy upload for the rest', error);
-      return;
+      return false;
     }
+  };
+  for (const texture of textures) {
+    if (isCancelled()) return;
+    if (!texture || texture.destroyed || seen.has(texture.source)) continue;
+    seen.add(texture.source);
+    // The BGA loader waits for the first decoded frame. Upload it before the cue so the first video
+    // copy cannot stall the playfield. Pixi's prepare queue runs on a later tick, when disposal or a
+    // seek may already have invalidated the frame. Check and upload in the same turn for WebGPU.
+    if (texture.source instanceof VideoSource) {
+      const source = texture.source;
+      const video = source.resource;
+      if (!source.isValid || video.readyState < 2 || video.seeking) continue;
+      try {
+        renderer.texture.initSource(source);
+      } catch (error) {
+        log.warn('Video upload failed; falling back to lazy upload', error);
+      }
+      continue;
+    }
+    batch.push(texture);
+    if (batch.length === UPLOAD_BATCH_SIZE && !(await flush())) return;
   }
+  if (batch.length > 0 && !isCancelled()) await flush();
 }

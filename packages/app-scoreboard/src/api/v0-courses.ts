@@ -14,8 +14,11 @@ import { loadCourseRanking } from '../courses/ranking.ts';
 import { loadRecentCourseRuns } from '../courses/runs.ts';
 import { submitCourseScore } from '../courses/submit.ts';
 import { setCourseScoreHidden } from '../courses/visibility.ts';
+import { afterResponse } from '../http/after-response.ts';
 import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
+import { confirmByRegistry } from '../scores/chart-files.ts';
+import { replayResponse } from './replay-response.ts';
 import {
   courseRankingResponse,
   courseResponse,
@@ -45,14 +48,15 @@ const COURSE_REJECTIONS = [
   'invalid-replay',
   'auto-play',
   'two-player',
-  'aborted',
   'missing-fingerprint',
   'not-a-course-run',
   'play-document-not-a-document',
   'play-document-fingerprint-mismatch',
   'chart-document-not-a-document',
   'chart-document-fingerprint-mismatch',
+  'play-not-a-chart-outcome',
   'chart-play-options-mismatch',
+  'replay-chart-mismatch',
   'course-ruleset-mismatch',
   'stage-chart-required',
   'stage-chart-invalid',
@@ -63,6 +67,7 @@ const COURSE_REJECTIONS = [
   'nonstop-stage-mismatch',
   'course-constraint-mismatch',
   'course-carry-in-mismatch',
+  'aborted',
 ] as const;
 
 /**
@@ -71,6 +76,15 @@ const COURSE_REJECTIONS = [
  * share its session middleware and its OpenAPI document.
  */
 export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number; newId: () => string }): void {
+  const { now, newId } = options;
+
+  mountCourseSubmissionRoute(v0, { now, newId });
+  mountCourseScoreRoutes(v0, { now });
+  mountCourseRankingRoutes(v0);
+}
+
+/** Mounts `POST /course-scores`, which takes a course replay with its stages' documents or charts. */
+function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => number; newId: () => string }): void {
   const { now, newId } = options;
 
   v0.post(
@@ -149,9 +163,18 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
         );
       }
       const { status, ...rest } = outcome;
+      // After the response, without holding it up: the Registry says whether it knows the files of the stages played.
+      if (status === 'accepted') {
+        afterResponse(c, () => confirmByRegistry(c.get('db'), c.env, now(), { userId }));
+      }
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },
   );
+}
+
+/** Mounts the routes of stored course runs: one run, the latest runs, a run's replay, hiding it and its share card. */
+function mountCourseScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/course-scores/:id',
@@ -204,21 +227,7 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
         404: notFound('The run or its replay'),
       },
     }),
-    async (c) => {
-      const access = await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'));
-      if (access === undefined) return c.json({ error: 'not-found' }, 404);
-      const object = await c.env.BLOBS.get(access.key);
-      if (object === null) return c.json({ error: 'not-found' }, 404);
-      return new Response(object.body, {
-        headers: {
-          'content-type': 'application/json',
-          'content-encoding': 'gzip',
-          // As a play's log: a stored log never changes.
-          'cache-control': access.public ? 'public, max-age=31536000, immutable' : 'private',
-        },
-        encodeBody: 'manual',
-      });
-    },
+    async (c) => replayResponse(c, await loadCourseReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
   );
 
   v0.patch(
@@ -281,7 +290,10 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       return c.json({ cardUrl: courseCardURL(c.req.param('id'), result.cardKey) });
     },
   );
+}
 
+/** Mounts a course, its ranking and my rank on it. */
+function mountCourseRankingRoutes(v0: Hono<AppEnv>): void {
   v0.get(
     '/courses/:courseFingerprint',
     describeRoute({
@@ -303,20 +315,29 @@ export function mountCourseRoutes(v0: Hono<AppEnv>, options: { now: () => number
       tags: ['Courses'],
       summary: 'A course’s ranking',
       description:
-        'Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned.',
-      responses: { 200: json('A page of the ranking.', courseRankingResponse) },
+        'Players by best course EX-Score under one ruleset, ranked like a chart; ties share a rank. `exScoreId` is the course run that set it, and `trophy` the best trophy each player earned. With `rivals`, only my rivals, guests among them included.',
+      responses: {
+        200: json('A page of the ranking.', courseRankingResponse),
+        401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
+      },
     }),
     validator('query', rankingQuery),
     async (c) => {
       const query = c.req.valid('query');
+      const rivals = isOn(query.rivals);
+      const userId = c.get('userId');
+      if (rivals) c.header('cache-control', 'private, no-store');
+      if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const ranking = await loadCourseRanking(
         c.get('db'),
         {
           courseFingerprint: c.req.param('courseFingerprint'),
           ruleset: query.ruleset,
           assisted: isOn(query.assisted),
-          includeAnonymous: isOn(query.anonymous),
+          // A rival is someone the player picked, guest or not.
+          includeAnonymous: rivals || isOn(query.anonymous),
           playedHereOnly: isOn(query.played),
+          ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
         },
         { offset: query.offset, limit: query.limit },
       );

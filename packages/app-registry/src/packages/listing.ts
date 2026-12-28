@@ -1,0 +1,171 @@
+import { LISTED_RELEASE } from '../catalogs/build.ts';
+import { searchTextCondition } from '../browse/search-text.ts';
+import type { Actor, AppContext } from '../context.ts';
+import { publisherAllows } from '../drafts/access.ts';
+import { notFound } from '../http/problem.ts';
+import { trackSearchText } from '../releases/stamp.ts';
+import { entryAllowed } from './rules.ts';
+import { PACKAGE_SELECT, packageView, isPubliclyReadable, type PackageRow, type PackageView } from './packages.ts';
+
+/**
+ * Every Package of the Publishers the Account may author for, newest first (the author pages); only those of
+ * `publisherId` when given.
+ */
+export async function listMyPackages(c: AppContext, actor: Actor, publisherId?: string): Promise<PackageView[]> {
+  const rows = await c.env.DB.prepare(
+    `${PACKAGE_SELECT}
+     where p.status = 'active' and (
+       exists (select 1 from artists a where a.publisher_id = c.owner_publisher_id and a.account_sub = ?1)
+       or exists (select 1 from team_members m where m.team_id = c.owner_publisher_id
+         and m.account_sub = ?1))
+       and (?2 is null or c.owner_publisher_id = ?2)
+     order by c.created_at desc, c.id desc limit 200`,
+  )
+    .bind(actor.sub, publisherId ?? null)
+    .all<PackageRow>();
+  return rows.results.map((row) => packageView(c, row));
+}
+
+/** A Package by its slug, if anyone may read it or the actor may edit it; 404 otherwise. */
+export async function loadPackageBySlug(c: AppContext, actor: Actor | null, slug: string) {
+  const row = await c.env.DB.prepare(`${PACKAGE_SELECT} where c.slug = ?`).bind(slug).first<PackageRow>();
+  const editable =
+    row !== null && actor !== null && (await publisherAllows(c, actor, row.owner_publisher_id, 'author')) !== undefined;
+  if (row === null || !(isPubliclyReadable(row) || editable)) throw notFound('The Package');
+  return { package: packageView(c, row), editable };
+}
+
+/** What the author pages show of a Release: its Track, revision, Publisher and state. */
+export interface ReleaseSummary {
+  id: string;
+  title: string;
+  artist: string;
+  revision: number;
+  publisherName: string;
+  publisherKind: 'artist' | 'team';
+  publisherSlug: string;
+  visibility: 'public' | 'unlisted' | 'private';
+  state: 'published' | 'yanked';
+  held: boolean;
+}
+
+interface SummaryRow {
+  id: string;
+  title: string;
+  artist: string;
+  revision: number;
+  publisher_name: string;
+  publisher_kind: 'artist' | 'team';
+  publisher_slug: string;
+  visibility: ReleaseSummary['visibility'];
+  state: ReleaseSummary['state'];
+  held_at: number | null;
+}
+
+const SUMMARY_SELECT = `select r.id, t.title, t.artist, r.revision, p.display_name as publisher_name,p.kind as publisher_kind,p.slug as publisher_slug, r.visibility,
+    r.state, r.held_at
+  from releases r join distributions d on d.id = r.distribution_id join tracks t on t.id = d.track_id
+    join publishers p on p.id = d.publisher_id`;
+
+const summaryOf = (row: SummaryRow): ReleaseSummary => ({
+  id: row.id,
+  title: row.title,
+  artist: row.artist,
+  revision: row.revision,
+  publisherName: row.publisher_name,
+  publisherKind: row.publisher_kind,
+  publisherSlug: row.publisher_slug,
+  visibility: row.visibility,
+  state: row.state,
+  held: row.held_at !== null,
+});
+
+/** Summaries of the given Releases, by ID; an unknown ID is left out. */
+export async function releaseSummaries(c: AppContext, ids: readonly string[]): Promise<Map<string, ReleaseSummary>> {
+  if (ids.length === 0) return new Map();
+  const rows = await c.env.DB.prepare(`${SUMMARY_SELECT} where r.id in (select value from json_each(?))`)
+    .bind(JSON.stringify(ids))
+    .all<SummaryRow>();
+  return new Map(rows.results.map((row) => [row.id, summaryOf(row)]));
+}
+
+/** The latest published, not private Release of each of a Publisher's Distributions: what it can add to its own. */
+export async function ownReleaseCandidates(c: AppContext, publisherId: string): Promise<ReleaseSummary[]> {
+  const rows = await c.env.DB.prepare(
+    `${SUMMARY_SELECT} where d.publisher_id = ? and r.id = d.current_release_id and r.state = 'published'
+       and r.visibility <> 'private' and r.held_at is null
+     order by t.title, r.id limit 500`,
+  )
+    .bind(publisherId)
+    .all<SummaryRow>();
+  return rows.results.map(summaryOf);
+}
+
+/**
+ * Releases to suggest for a Package's entries as an author types: the current Release of the tracks anyone can
+ * find whose title or artist holds `q`, newest first. Nothing for an empty search.
+ */
+export async function suggestReleases(c: AppContext, q: string, limit = 8): Promise<ReleaseSummary[]> {
+  const normalized = trackSearchText({ title: q, artist: '' });
+  if (normalized === '') return [];
+  const search = searchTextCondition('t', 'tracks_search', normalized);
+  const rows = await c.env.DB.prepare(
+    `${SUMMARY_SELECT} where r.id = d.current_release_id and ${LISTED_RELEASE} and p.status = 'active'
+       and ${search.sql}
+     order by r.published_at desc, r.id desc limit ?`,
+  )
+    .bind(search.param, limit)
+    .all<SummaryRow>();
+  return rows.results.map(summaryOf);
+}
+
+/** A public Publisher page's subject: an active Artist or Team by its slug. */
+export async function loadPublisherBySlug(c: AppContext, kind: 'artist' | 'team', slug: string) {
+  const row = await c.env.DB.prepare(
+    `select id, display_name from publishers where kind = ? and slug = ? and status = 'active'`,
+  )
+    .bind(kind, slug)
+    .first<{ id: string; display_name: string }>();
+  if (row === null) throw notFound(kind === 'artist' ? 'The Artist' : 'The Team');
+  return { id: row.id, name: row.display_name };
+}
+
+/** A Release a published Package lists now, as its row in the Package list offers it for download. */
+export interface PackageListedRelease {
+  releaseId: string;
+  title: string;
+}
+
+/**
+ * The Releases each of `packageIds` lists in its latest Edition and may list now (section 3.4), in the Edition's
+ * order: one query for a whole page of the Package list.
+ */
+export async function packageListedReleases(
+  c: AppContext,
+  packageIds: readonly string[],
+): Promise<Map<string, PackageListedRelease[]>> {
+  const listed = new Map<string, PackageListedRelease[]>();
+  if (packageIds.length === 0) return listed;
+  const allowed = entryAllowed({
+    release: 'r',
+    packageId: 'c.id',
+    visibility: 'c.visibility',
+    ownerPublisherId: 'c.owner_publisher_id',
+  });
+  const rows = await c.env.DB.prepare(
+    `select c.id as package_id, r.id as release_id, t.title
+     from packages c join package_entries e on e.edition_id = c.current_edition_id
+       join releases r on r.id = e.release_id join distributions d on d.id = r.distribution_id
+       join tracks t on t.id = d.track_id
+     where c.id in (select value from json_each(?)) and c.state = 'published' and ${allowed}
+     order by c.id, e.position`,
+  )
+    .bind(JSON.stringify(packageIds))
+    .all<{ package_id: string; release_id: string; title: string }>();
+  for (const row of rows.results) {
+    const releases = listed.get(row.package_id) ?? [];
+    releases.push({ releaseId: row.release_id, title: row.title });
+    listed.set(row.package_id, releases);
+  }
+  return listed;
+}

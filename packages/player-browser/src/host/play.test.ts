@@ -7,12 +7,12 @@ import {
   type BeatorajaSkin,
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON } from '@be-music/chart-source';
-import type { LR2Skin } from '@be-music/skin-lr2';
+import { loadLR2SkinFromSourceFiles, type LR2Skin } from '@be-music/skin-lr2';
 import { parseChart } from '@be-music/chart-parser';
 import { autoPlay } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import { createPlayerUISignalBus, type PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
 import type { Texture } from 'pixi.js';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { AudioService } from '../runtime/audio-service.ts';
@@ -191,6 +191,25 @@ describe('createPlayScene', () => {
     scene.dispose();
   });
 
+  it('takes the cover keys by the family that draws the play now', async () => {
+    const fake = createFakeHost();
+    const { scene } = create({ host: fake.host }, plainSkin);
+    await scene.prepare();
+    await scene.enter(fake.host);
+    const { options } = (scene as unknown as { playSession: PlaySceneSession }).playSession.play;
+    expect(options.coverKeys).toBe(true);
+    // The same skin again (its options changed), then another family's and back.
+    await scene.replaceFamily({ family: 'built-in', skin: plainSkin });
+    expect(options.coverKeys).toBe(true);
+    await scene.replaceFamily({ family: 'lr2', skin: lr2PlaySkin() });
+    expect(options.coverKeys).toBe(false);
+    await scene.replaceFamily({ family: 'built-in', skin: synesthesiaSkin });
+    expect(options.coverKeys).toBe(true);
+    await scene.replaceFamily({ family: 'built-in', skin: { ...synesthesiaSkin, id: 'added-skin' } });
+    expect(options.coverKeys).toBe(false);
+    scene.dispose();
+  });
+
   it('loads the chart off stage and reports its progress', async () => {
     const { scene } = create();
     const progress: number[] = [];
@@ -289,6 +308,7 @@ function lr2PlaySkin(timing: LR2Skin['timing'] = {}, size = { width: 640, height
     ...size,
     timing,
     images: [],
+    buttons: [],
     judgeLines: [],
     numbers: [],
     grooveGauges: [],
@@ -305,6 +325,7 @@ function lr2PlaySkin(timing: LR2Skin['timing'] = {}, size = { width: 640, height
     customOptions: [],
     customFiles: [],
     lr2FontPaths: [],
+    systemFonts: [],
     files: new Map(),
   } as unknown as LR2Skin;
 }
@@ -321,6 +342,16 @@ describe('resolveLR2PlayTiming', () => {
       closeMs: 0,
     });
     expect(resolveLR2PlayTiming({ timing: { loadEnd: -5, fadeOut: -1 } }).fadeOutMs).toBe(0);
+  });
+
+  it("ends as beatoraja's play does where a skin of its dialect gives a #FINISHMARGIN", () => {
+    const load = (lines: string[]) =>
+      loadLR2SkinFromSourceFiles(new Map([['play/skin.lr2skin', new TextEncoder().encode(lines.join('\n'))]]))!;
+    expect(resolveLR2PlayTiming(load(['#STRETCH,1', '#FINISHMARGIN,3000']))).toMatchObject({
+      musicEndDelayMs: 5000,
+      finishMarginMs: 3000,
+    });
+    expect(resolveLR2PlayTiming(load(['#STRETCH,1']))).not.toHaveProperty('finishMarginMs');
   });
 });
 
@@ -705,6 +736,7 @@ describe('createPlayScene with a beatoraja kit', () => {
     // A log of the two-lane chart as played on MIRROR: lane 1's note on lane 2 and lane 2's on lane 1.
     let recorded: BeMusicReplay | undefined;
     await autoPlay(TWO_LANE_CHART, {
+      writeOutput: () => undefined,
       speed: 64,
       leadInMs: 0,
       audio: false,
@@ -732,6 +764,21 @@ describe('createPlayScene with a beatoraja kit', () => {
     expect(play.notes.map((note) => note.channel)).toEqual(['12', '11']);
     expect(play.resolveSelectedGauge()).toBe('HARD');
     scene.dispose();
+  });
+
+  it.each([
+    ['its own', { gauge: 'GROOVE', gauge2P: 'HARD' }, 'HARD'],
+    ["the 1P player's, when it recorded no other", { gauge: 'GROOVE' }, 'GROOVE'],
+  ] as const)('shows the 2P gauge a replay recorded, not the viewer’s choice: %s', (_name, recorded, shown) => {
+    const { scene, play } = createBeatoraja({
+      playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' },
+      replay: { chart: { notes: [] }, play: { mode: 'manual', ...recorded }, inputs: [] } as unknown as BeMusicReplay,
+    });
+    expect(play.options.gauge2P).toBe(shown);
+    scene.dispose();
+    const live = createBeatoraja({ playOptions: { ...DEFAULT_PLAY_OPTIONS, gauge2P: 'EASY' } });
+    expect(live.play.options.gauge2P).toBe('EASY');
+    live.scene.dispose();
   });
 
   it('takes a kit of its own family (the skin options changed mid-play), and ignores another family', async () => {

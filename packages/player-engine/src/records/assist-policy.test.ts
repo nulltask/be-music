@@ -36,10 +36,20 @@ describe('classifyReplayAssists', () => {
     expect(classifyReplayAssists(replay())).toEqual([]);
     expect(classOf({ randomLane: { p1: 'RANDOM', p2: 'MIRROR' }, dpFlip: true })).toBe('none');
     // RANDOM and S-RANDOM set no assist in any source, qualified or not.
-    expect(classOf({ randomLane: { p1: 'beatoraja:RANDOM', p2: 'lr2:S-RANDOM' }, judgeRuleset: '____' })).toBe('none');
+    expect(classOf({ randomLane: { p1: 'beatoraja:RANDOM', p2: 'lr2:S-RANDOM' }, judgeRuleset: 'dx' })).toBe('none');
     // R-RANDOM (beatoraja ROTATE), SYNCHRONIZE / SYMMETRY RANDOM and M-RAN set no assist in their sources.
     expect(classOf({ randomLane: { p1: 'R-RANDOM' } })).toBe('none');
     expect(classOf({ randomLane: { p1: 'SYNCHRONIZE-RANDOM' } })).toBe('none');
+  });
+
+  test('the Long Note Override keeps no record once it changed a note, and only then', () => {
+    expect(classifyReplayAssists(replay({ longNoteOverride: 'FORCE_HCN', longNoteOverrideChangeCount: 3 }))).toEqual([
+      { option: 'long-note-override:FORCE_HCN', source: 'be-music', assistClass: 'no-save' },
+    ]);
+    expect(classOf({ longNoteOverride: 'FORCE_HCN' })).toBe('none');
+    // An added CN is an assist by the kind the modifier gave it, whatever the override made of it.
+    const added = { notes: [note('11', { type: 'long', generatedLongNote: true, lnMode: 1, sourceLNMode: 2 })] };
+    expect(classOf({ longNoteModifier: 'ADD_CN', longNoteModifierChangeCount: 1 }, added)).toBe('assist');
   });
 
   test('a 2P lane option counts only on a chart with a 2P side, except LR2 own (#1080)', () => {
@@ -55,7 +65,7 @@ describe('classifyReplayAssists', () => {
   // Each option, classified by the rules of the source it comes from.
   test.each<[string, Partial<BeMusicReplay['play']>, Partial<AssistReplay['chart']>, string, string, string]>([
     ['LR2 AUTO SCRATCH', { autoScratch1P: true, judgeRuleset: 'lr2' }, {}, 'auto-scratch', 'lr2', 'light'],
-    ['AC AUTO SCRATCH', { autoScratch1P: true, judgeRuleset: '____' }, {}, 'auto-scratch', '____', 'light'],
+    ['AC AUTO SCRATCH', { autoScratch1P: true, judgeRuleset: 'dx' }, {}, 'auto-scratch', 'dx', 'light'],
     [
       'AUTO SCRATCH under beatoraja',
       { autoScratch1P: true, judgeRuleset: 'beatoraja' },
@@ -119,20 +129,28 @@ describe('classifyReplayAssists', () => {
     ['RANDOM_PLAYABLE', { randomLane: { p1: 'RANDOM_PLAYABLE' } }, {}, 'RANDOM_PLAYABLE', 'beatoraja', 'light'],
     ['S_RANDOM_PLAYABLE', { randomLane: { p1: 'S_RANDOM_PLAYABLE' } }, {}, 'S_RANDOM_PLAYABLE', 'beatoraja', 'light'],
     ['beatoraja BATTLE', { battleMode: 'BATTLE', judgeRuleset: 'beatoraja' }, {}, 'BATTLE', 'beatoraja', 'light'],
-    ['AC BATTLE', { battleMode: 'BATTLE', judgeRuleset: '____' }, {}, 'BATTLE', '____', 'no-save'],
+    ['AC BATTLE', { battleMode: 'BATTLE', judgeRuleset: 'dx' }, {}, 'BATTLE', 'dx', 'no-save'],
     // A source-qualified BATTLE is classified by its own source, whatever the judge rules (ADR 0019).
-    ['AC BATTLE under LR2 rules', { battleMode: '____:BATTLE', judgeRuleset: 'lr2' }, {}, 'BATTLE', '____', 'no-save'],
+    ['AC BATTLE under LR2 rules', { battleMode: 'dx:BATTLE', judgeRuleset: 'lr2' }, {}, 'BATTLE', 'dx', 'no-save'],
     [
       'beatoraja BATTLE under AC rules',
-      { battleMode: 'beatoraja:BATTLE', judgeRuleset: '____' },
+      { battleMode: 'beatoraja:BATTLE', judgeRuleset: 'dx' },
       {},
       'BATTLE',
       'beatoraja',
       'light',
     ],
-    ['PC ANY KEY', { anyKey: true, judgeRuleset: '____' }, {}, 'any-key', '____', 'no-save'],
-    ['PC ANY KEY under LR2 rules', { anyKey: true, judgeRuleset: 'lr2' }, {}, 'any-key', '____', 'no-save'],
-    ['BATTLE AS', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'light'],
+    ['PC ANY KEY', { anyKey: true, judgeRuleset: 'dx' }, {}, 'any-key', 'dx', 'no-save'],
+    ['PC ANY KEY under LR2 rules', { anyKey: true, judgeRuleset: 'lr2' }, {}, 'any-key', 'dx', 'no-save'],
+    ['BATTLE AS under 0.8.9 rules', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'light'],
+    [
+      'BATTLE AS under 0.9.0 rules',
+      { battleMode: 'BATTLE-AS', beatorajaRules: '0.9.0' },
+      {},
+      'BATTLE-AS',
+      'beatoraja',
+      'assist',
+    ],
     ['7 TO 9', { sevenToNineApplied: true }, {}, 'seven-to-nine', 'beatoraja', 'light'],
     [
       'BPM GUIDE on a BPM-changing chart',
@@ -158,13 +176,13 @@ describe('classifyReplayAssists', () => {
       'beatoraja',
       'light',
     ],
-    ['LEGACY NOTE', { longNoteModifier: 'LEGACY' }, {}, 'long-note:LEGACY', '____', 'light'],
+    ['LEGACY NOTE', { longNoteModifier: 'LEGACY' }, {}, 'long-note:LEGACY', 'dx', 'light'],
     [
       'LEGACY NOTE that converted charge notes',
       { longNoteModifier: 'LEGACY', longNoteModifierChangeCount: 3 },
       {},
       'long-note:LEGACY',
-      '____',
+      'dx',
       'light',
     ],
     [
@@ -310,6 +328,18 @@ describe('classifyReplayAssists', () => {
   test('counts the 2P AUTO SCRATCH only on a chart with a 2P side', () => {
     expect(classOf({ autoScratch1P: false, autoScratch2P: true })).toBe('none');
     expect(classOf({ autoScratch1P: false, autoScratch2P: true }, { notes: [note('11'), note('26')] })).toBe('light');
+    const doublePlay = { laneMode: '14 KEY DP', notes: [note('11'), note('26')] };
+    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, doublePlay)).toBe('light');
+  });
+
+  test.each([
+    ['9 KEY, whose keys 6..9 are on the 2P bank', '9 KEY (PMS-STD)', ['15', '22', '25']],
+    ['a generic keyboard past 35 keys', '40 KEY GENERIC', ['11', '21']],
+    ['a foot pedal chart with its pedal on 26', 'FOOTPEDAL', ['11', '16', '26']],
+  ])('takes no 2P option for an assist on %s', (_, laneMode, channels) => {
+    const chart = { laneMode, notes: channels.map((channel) => note(channel)) };
+    expect(classOf({ autoScratch1P: false, autoScratch2P: true }, chart)).toBe('none');
+    expect(classOf({ randomLane: { p2: 'H-RANDOM' }, judgeRuleset: 'beatoraja' }, chart)).toBe('none');
   });
 });
 
@@ -318,7 +348,7 @@ describe('resolveAssistClass', () => {
     expect(ASSIST_CLASSES).toEqual(['none', 'light', 'assist', 'no-save']);
     expect(resolveAssistClass([])).toBe('none');
     expect(classOf({ randomLane: { p1: 'H-RANDOM' }, judgeWindowOverrideMs: 100 })).toBe('assist');
-    expect(classOf({ battleMode: 'BATTLE', judgeRuleset: '____', customJudge: DEFAULT_BEATORAJA_CUSTOM_JUDGE })).toBe(
+    expect(classOf({ battleMode: 'BATTLE', judgeRuleset: 'dx', customJudge: DEFAULT_BEATORAJA_CUSTOM_JUDGE })).toBe(
       'no-save',
     );
     expect(resolveAssistClass([{ assistClass: 'none' }, { assistClass: 'light' }])).toBe('light');
@@ -327,29 +357,26 @@ describe('resolveAssistClass', () => {
 
 const light: AssistFinding = { option: 'H-RANDOM', source: 'beatoraja', assistClass: 'light' };
 const assist: AssistFinding = { option: 'custom-judge', source: 'beatoraja', assistClass: 'assist' };
-const noSave: AssistFinding = { option: 'BATTLE', source: '____', assistClass: 'no-save' };
+const noSave: AssistFinding = { option: 'BATTLE', source: 'dx', assistClass: 'no-save' };
 const autoScratch: AssistFinding = { option: 'auto-scratch', source: 'lr2', assistClass: 'light' };
 const dBattle: AssistFinding = { option: 'D-BATTLE', source: 'lr2', assistClass: 'light', lr2Slot: 'd-battle' };
 const scatter: AssistFinding = { option: 'SCATTER', source: 'lr2', assistClass: 'light' };
 
 describe('resolveRecordPolicy', () => {
-  test.each<RulesetId>(['lr2', 'beatoraja', '____', 'plugout'])(
-    'keeps an unassisted play whole under %s',
-    (ruleset) => {
-      expect(resolveRecordPolicy([], ruleset)).toEqual({
-        ruleset,
-        assistClass: 'none',
-        keepsRecord: true,
-        updatesScore: true,
-        recordSlot: 'main',
-        keepsCourseRecord: true,
-        scoreboard: 'main',
-        keepsReplay: true,
-      });
-    },
-  );
+  test.each<RulesetId>(['lr2', 'beatoraja', 'dx', 'plugout'])('keeps an unassisted play whole under %s', (ruleset) => {
+    expect(resolveRecordPolicy([], ruleset)).toEqual({
+      ruleset,
+      assistClass: 'none',
+      keepsRecord: true,
+      updatesScore: true,
+      recordSlot: 'main',
+      keepsCourseRecord: true,
+      scoreboard: 'main',
+      keepsReplay: true,
+    });
+  });
 
-  test.each<RulesetId>(['lr2', 'beatoraja', '____', 'plugout'])(
+  test.each<RulesetId>(['lr2', 'beatoraja', 'dx', 'plugout'])(
     'keeps nothing from a no-save play under %s',
     (ruleset) => {
       expect(resolveRecordPolicy([light, noSave], ruleset)).toMatchObject({
@@ -369,8 +396,8 @@ describe('resolveRecordPolicy', () => {
     ['lr2', [assist], { lamp: { rule: 'cap', lamp: 'EASY' } }],
     ['beatoraja', [light], { lamp: { rule: 'replace', lamp: 'LIGHT_ASSIST_EASY' } }],
     ['beatoraja', [light, assist], { lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } }],
-    ['____', [light], { lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } }],
-    ['____', [assist], { lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } }],
+    ['dx', [light], { lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } }],
+    ['dx', [assist], { lamp: { rule: 'replace', lamp: 'ASSIST_EASY' } }],
   ])('limits an assisted play under %s', (ruleset, findings, expected) => {
     expect(resolveRecordPolicy(findings, ruleset)).toMatchObject({
       ...expected,
@@ -400,7 +427,7 @@ describe('resolveRecordPolicy', () => {
     const play = replay({ randomLane: { p1: 'H-RANDOM' }, judgeRuleset: 'lr2' });
     expect(resolveReplayRecordPolicy(play).lamp).toEqual({ rule: 'cap', lamp: 'EASY' });
     expect(resolveReplayRecordPolicy(play, 'beatoraja').lamp).toEqual({ rule: 'replace', lamp: 'LIGHT_ASSIST_EASY' });
-    expect(resolveReplayRecordPolicy(play, '____').lamp).toEqual({ rule: 'replace', lamp: 'ASSIST_EASY' });
+    expect(resolveReplayRecordPolicy(play, 'dx').lamp).toEqual({ rule: 'replace', lamp: 'ASSIST_EASY' });
   });
 });
 

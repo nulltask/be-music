@@ -1,14 +1,13 @@
+import { replayObservation } from './replay-reuse.ts';
 import { eq } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   checkReplayEligibility,
   findReplayNotSimulatedReason,
-  rejudgeReplay,
   REPLAY_ENGINE_VERSION,
   resolveRulesetResultLamp,
   resolveRulesetResultMissCount,
   type BeMusicReplay,
-  type ReplayNotSimulatedReason,
   type RulesetId,
   type ReplayRulesetResult,
   type ReplayUnrankedReason,
@@ -21,11 +20,20 @@ import { mergeBestScores } from '../scoring/best.ts';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { sha256HexAsync as sha256Hex } from '@be-music/shared-utils/hash';
+import { replayDevice } from './device.ts';
 import { playedFileOf } from './played-file.ts';
 import { checkChartPlayOptions } from './chart-play-options.ts';
-import { checkPlayedChart, gzipText, playedChartStatements, putChartDocument } from './played-chart.ts';
-import { byRulesetOrder, RULESET_IDS } from '../rulesets.ts';
-import { loadBestScores, toBestScoreRow } from './bests.ts';
+import {
+  checkPlayedChart,
+  checkReplayChart,
+  gzipText,
+  playedChartStatements,
+  putChartDocument,
+} from './played-chart.ts';
+import { byRulesetOrder, rankedResults, RULESET_IDS, type ResultOutcome } from '../rulesets.ts';
+import { mergedBestColumns, selectBestScores, toBestScoreRow, toBestScores } from './bests.ts';
+import { simulatePlay, type NotSimulatedOutcome } from './simulate-play.ts';
+import { storeOnce } from './store-once.ts';
 
 export interface SubmissionInput {
   userId: string;
@@ -57,16 +65,9 @@ export interface RulesetOutcome {
   players: number;
   improved: { exScore: boolean; lamp: boolean; missCount: boolean };
   /**
-   * `truncated` when the play stopped where its played gauge emptied and this ruleset's would have carried on: its
-   * figures go only up to that point, unranked (ADR 0019). Absent for a play simulated in full.
+   * Why the figures are stored unranked ({@link ResultOutcome}). Absent for a play judged in full by today's rules.
    */
-  outcome?: 'truncated';
-}
-
-/** A ruleset a play cannot be judged under, with the reason (ADR 0019): it has no figures. */
-export interface NotSimulatedOutcome {
-  ruleset: RulesetId;
-  reason: ReplayNotSimulatedReason;
+  outcome?: ResultOutcome;
 }
 
 export type SubmissionOutcome =
@@ -80,7 +81,7 @@ export type SubmissionOutcome =
       /** Why the play was stored without ranking it; its results then carry rank and players 0. */
       unranked?: ReplayUnrankedReason;
     }
-  | { status: 'rejected'; httpStatus: 409 | 422; reason: string };
+  | { status: 'rejected'; httpStatus: 409 | 422; reason: string; detail?: string };
 
 /**
  * Accepts one play (docs/scoreboard.md section 5). Rejections never write anything; an accepted play writes its
@@ -99,28 +100,10 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   const assisted = assistClass !== 'none';
 
   const submissionId = await sha256Hex(identifyPlay(input.replay, playFingerprint));
-  const existing = await db.query.score.findFirst({ where: eq(score.submissionId, submissionId) });
-  if (existing !== undefined && existing.userId !== input.userId) {
-    // The same inputs on the same chart from another account: a copied replay, not a play.
-    return { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' };
-  }
-  if (existing !== undefined) {
-    return {
-      status: 'duplicate',
-      scoreId: existing.id,
-      chartFingerprint: existing.chartFingerprint,
-      results: await loadOutcomes(db, existing.id, existing.chartFingerprint, existing.assisted, existing.unranked),
-      ...notSimulatedOf(
-        RULESET_IDS.flatMap((ruleset) => {
-          const reason = findReplayNotSimulatedReason(input.replay, ruleset);
-          return reason === undefined ? [] : [{ ruleset, reason }];
-        }),
-      ),
-      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
-    };
-  }
+  const existing = await findStoredPlay(db, submissionId, input);
+  if (existing !== undefined) return existing.answer;
 
-  const played = await checkPlayedChart(db, {
+  const played = await checkPlayedChart(db, blobs, {
     chartFingerprint,
     playFingerprint,
     playDocument: input.playDocument,
@@ -134,37 +117,20 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   if (!chartOptions.ok) {
     return { status: 'rejected', httpStatus: 422, reason: chartOptions.reason };
   }
-  const { verification } = played;
+  // L5: the notes, judge rank and TOTAL the play is re-judged from must be the chart's.
+  const replayChart = checkReplayChart(input.replay, input.playDocument, played.verification);
+  if (!replayChart.ok) {
+    return { status: 'rejected', httpStatus: 422, reason: replayChart.reason, detail: replayChart.detail };
+  }
+  const { verification } = replayChart;
 
-  // A play given up with ESC did not clear, whatever its gauge stood at: it is ranked as a failed play, as LR2 and
-  // beatoraja save one, its BP counting the notes it never reached.
-  const givenUp = input.replay.play.aborted === true;
-  // Each ruleset re-judges the play by ADR 0019's rules: one that cannot read it stores nothing, and one under which a
-  // run that ended on failure would have survived stores its truncated figures, unranked.
-  const notSimulated: NotSimulatedOutcome[] = [];
-  const simulated = RULESET_IDS.flatMap((ruleset) => {
-    const outcome = rejudgeReplay(input.replay, { ruleset });
-    if (outcome.status === 'not-simulated') {
-      notSimulated.push({ ruleset, reason: outcome.reason });
-      return [];
-    }
-    const { result } = outcome;
-    return [
-      {
-        ruleset,
-        truncated: outcome.status === 'truncated',
-        result: givenUp ? { ...result, gauge: { ...result.gauge, cleared: false } } : result,
-      },
-    ];
-  });
+  const { simulated, notSimulated } = simulatePlay(input.replay);
 
   const now = deps.now();
   const scoreId = deps.newId();
   const replayKey = `replays/${scoreId}.bmplay.json.gz`;
-  // The stored files and the current bests do not depend on each other: one wait for all of them. The play's rows are
-  // written only once every file is stored, as before.
-  const [currentBests] = await Promise.all([
-    unranked === undefined ? loadBestScores(db, input.userId, chartFingerprint, assisted) : new Map(),
+  // One wait for all the stored files. The play's rows are written only once every file is stored.
+  await Promise.all([
     gzipText(input.replayText).then((compressed) =>
       blobs.put(replayKey, compressed, {
         httpMetadata: { contentType: 'application/json', contentEncoding: 'gzip' },
@@ -173,7 +139,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
     putChartDocument(blobs, played),
   ]);
   const playedRuleset = input.replay.play.judgeRuleset ?? 'lr2';
-  const figures = simulated.map(({ ruleset, truncated, result }) => {
+  const figures = simulated.map(({ ruleset, outcome, result, failureSegment }) => {
     // The lamp each ruleset gives the play, limited by its assisted options under that ruleset's rules (#602).
     const lamp = clearLampRank(
       applyRecordPolicyLamp(
@@ -182,22 +148,22 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       ),
     );
     const missCount = resolveRulesetResultMissCount(result);
-    const current = currentBests.get(ruleset);
-    const update = mergeBestScores(current, { scoreId, playedAt: now, exScore: result.exScore, lamp, missCount });
-    const playedHere = (current?.playedHere ?? false) || playedRuleset === ruleset;
-    return { ruleset, truncated, result, lamp, missCount, update, playedHere };
+    const play = { scoreId, playedAt: now, exScore: result.exScore, lamp, missCount };
+    return { ruleset, outcome, result, lamp, missCount, play, failureSegment };
   });
-  // A truncated result moves no personal best and takes no place in a ranking.
-  const ranked = figures.filter(({ truncated }) => !truncated);
+  // A result with an outcome moves no personal best and takes no place in a ranking.
+  const ranked = figures.filter(({ outcome }) => outcome === undefined);
 
   const statements: BatchItem<'sqlite'>[] = [
-    ...playedChartStatements(db, input.replay, played, now),
+    ...playedChartStatements(db, input.userId, input.replay, played, now),
     db.insert(score).values({
       id: scoreId,
       submissionId,
+      ...(await replayObservation(score, input.userId, chartFingerprint, [input.replay])),
       userId: input.userId,
       chartFingerprint,
       playFingerprint,
+      device: replayDevice(input.replay),
       ...playedFileOf(input.replay),
       playedRuleset,
       gauge: input.replay.play.gauge,
@@ -212,31 +178,46 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
       createdAt: new Date(now),
       updatedAt: new Date(now),
     }),
-    ...figures.map(({ ruleset, truncated, result, lamp, missCount }) =>
-      db.insert(scoreResult).values(toScoreResultRow(scoreId, ruleset, result, lamp, missCount, truncated)),
+    ...figures.map(({ ruleset, outcome, result, lamp, missCount, failureSegment }) =>
+      db.insert(scoreResult).values({
+        ...toScoreResultRow(scoreId, ruleset, result, lamp, missCount, outcome),
+        failureSegment: failureSegment ?? null,
+      }),
     ),
-    // An unranked play moves no personal best.
-    ...(unranked !== undefined ? [] : ranked).map(({ ruleset, update, playedHere }) => {
-      const row = toBestScoreRow(
-        { userId: input.userId, chartFingerprint, ruleset, assisted },
-        update.next,
-        playedHere,
-        now,
-      );
-      return db
+    // An unranked play moves no personal best. The row holds this play alone; a stored best is merged with it.
+    ...(unranked !== undefined ? [] : ranked).map(({ ruleset, play }) =>
+      db
         .insert(bestScore)
-        .values(row)
+        .values(
+          toBestScoreRow(
+            { userId: input.userId, chartFingerprint, ruleset, assisted },
+            mergeBestScores(undefined, play).next,
+            playedRuleset === ruleset,
+            now,
+          ),
+        )
         .onConflictDoUpdate({
           target: [bestScore.userId, bestScore.chartFingerprint, bestScore.ruleset, bestScore.assisted],
-          set: row,
-        });
-    }),
+          set: mergedBestColumns(bestScore, play.lamp),
+        }),
+    ),
   ];
-  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
-  // The results that take no place in a ranking: every one of an unranked play, and the truncated ones.
-  const unrankedOutcomes = figures.flatMap(({ ruleset, truncated, result, lamp, missCount }) =>
-    truncated || unranked !== undefined
-      ? [{ ...unrankedOutcome(ruleset, result.ruleset, result, lamp, missCount), ...outcomeOf(truncated) }]
+  // The batch is one transaction, so the bests it reads first are the very ones its upserts merge the play into, even
+  // when another play of the same player is being stored at the same time.
+  const batch = await storeOnce({
+    id: scoreId,
+    store: () => db.batch([selectBestScores(db, input.userId, chartFingerprint, assisted), ...statements]),
+    findStored: () => findStoredPlay(db, submissionId, input),
+    blobs,
+    replayKey,
+  });
+  if ('stored' in batch) return batch.stored;
+  const [bestsBefore] = batch.rows;
+  const currentBests = new Map(bestsBefore.map((row) => [row.ruleset, toBestScores(row)]));
+  // The results that take no place in a ranking: every one of an unranked play, and those with an outcome.
+  const unrankedOutcomes = figures.flatMap(({ ruleset, outcome, result, lamp, missCount }) =>
+    outcome !== undefined || unranked !== undefined
+      ? [{ ...unrankedOutcome(ruleset, result.ruleset, result, lamp, missCount), ...outcomeOf(outcome) }]
       : [],
   );
   if (unranked !== undefined) {
@@ -254,10 +235,11 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   const [, rankedOutcomes] = await Promise.all([
     refreshChartListing(db, chartFingerprint),
     Promise.all(
-      ranked.map(async ({ ruleset, result, lamp, missCount, update }): Promise<RulesetOutcome> => {
+      ranked.map(async ({ ruleset, result, lamp, missCount, play }): Promise<RulesetOutcome> => {
+        const update = mergeBestScores(currentBests.get(ruleset), play);
         const filter = { chartFingerprint, ruleset, assisted, includeAnonymous: true, playedHereOnly: false };
         const [rank, players] = await Promise.all([
-          rankOfExScore(db, filter, update.next.bestEx),
+          rankOfExScore(db, filter, update.next.bestEx, input.userId),
           countPlayers(db, filter),
         ]);
         return {
@@ -278,14 +260,44 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   return { status: 'accepted', scoreId, chartFingerprint, results, ...notSimulatedOf(notSimulated) };
 }
 
+/** The play stored under a submission id and the answer to its resubmission; undefined when none is. */
+async function findStoredPlay(
+  db: Database,
+  submissionId: string,
+  input: SubmissionInput,
+): Promise<{ id: string; answer: SubmissionOutcome } | undefined> {
+  const existing = await db.query.score.findFirst({ where: eq(score.submissionId, submissionId) });
+  if (existing === undefined) return undefined;
+  if (existing.userId !== input.userId) {
+    // The same inputs on the same chart from another account: a copied replay, not a play.
+    return { id: existing.id, answer: { status: 'rejected', httpStatus: 409, reason: 'play-already-submitted' } };
+  }
+  return {
+    id: existing.id,
+    answer: {
+      status: 'duplicate',
+      scoreId: existing.id,
+      chartFingerprint: existing.chartFingerprint,
+      results: await loadOutcomes(db, existing),
+      ...notSimulatedOf(
+        RULESET_IDS.flatMap((ruleset) => {
+          const reason = findReplayNotSimulatedReason(input.replay, ruleset);
+          return reason === undefined ? [] : [{ ruleset, reason }];
+        }),
+      ),
+      ...(existing.unranked !== null ? { unranked: existing.unranked } : {}),
+    },
+  };
+}
+
 /** The `notSimulated` field of an outcome: absent when every ruleset judged the play. */
-function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: NotSimulatedOutcome[] } {
+export function notSimulatedOf(notSimulated: NotSimulatedOutcome[]): { notSimulated?: NotSimulatedOutcome[] } {
   return notSimulated.length > 0 ? { notSimulated } : {};
 }
 
-/** The `outcome` field of a result: absent for a play simulated in full. */
-function outcomeOf(truncated: boolean): { outcome?: 'truncated' } {
-  return truncated ? { outcome: 'truncated' } : {};
+/** The `outcome` field of a result: absent when there is none. */
+export function outcomeOf(outcome: ResultOutcome | null | undefined): { outcome?: ResultOutcome } {
+  return outcome === undefined || outcome === null ? {} : { outcome };
 }
 
 /** The outcome of an unranked play under one ruleset: its figures, with no rank, players or best moved. */
@@ -326,7 +338,7 @@ function toScoreResultRow(
   result: ReplayRulesetResult,
   lamp: number,
   missCount: number,
-  truncated: boolean,
+  outcome: ResultOutcome | undefined,
 ): typeof scoreResult.$inferInsert {
   return {
     scoreId,
@@ -340,25 +352,23 @@ function toScoreResultRow(
     gaugeType: result.gauge.type,
     gaugeFinal: result.gauge.final,
     judges: { ...result.judge, fast: result.fast, slow: result.slow },
-    outcome: truncated ? 'truncated' : null,
+    outcome: outcome ?? null,
   };
 }
 
 /** The outcome of an already stored play, for a resubmission. Ranks reflect the current standings. */
 async function loadOutcomes(
   db: Database,
-  scoreId: string,
-  chartFingerprint: string,
-  assisted: boolean,
-  unranked: string | null,
+  play: Pick<typeof score.$inferSelect, 'id' | 'userId' | 'chartFingerprint' | 'assisted' | 'unranked'>,
 ): Promise<RulesetOutcome[]> {
-  const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, scoreId));
+  const { chartFingerprint, assisted } = play;
+  const rows = await db.select().from(scoreResult).where(eq(scoreResult.scoreId, play.id));
   const outcomes = await Promise.all(
-    rows.map(async (row): Promise<RulesetOutcome> => {
-      if (unranked !== null || row.outcome !== null) {
+    rankedResults(rows).map(async (row): Promise<RulesetOutcome> => {
+      if (play.unranked !== null || row.outcome !== null) {
         return {
           ...unrankedOutcome(row.ruleset, row.rulesetRevision, row, row.clearLamp, row.missCount),
-          ...outcomeOf(row.outcome === 'truncated'),
+          ...outcomeOf(row.outcome),
         };
       }
       const filter = {
@@ -368,7 +378,10 @@ async function loadOutcomes(
         includeAnonymous: true,
         playedHereOnly: false,
       };
-      const [rank, players] = await Promise.all([rankOfExScore(db, filter, row.exScore), countPlayers(db, filter)]);
+      const [rank, players] = await Promise.all([
+        rankOfExScore(db, filter, row.exScore, play.userId),
+        countPlayers(db, filter),
+      ]);
       return {
         ruleset: row.ruleset,
         rulesetRevision: row.rulesetRevision,

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vite-plus/test';
-import { describeProfileError, describeStartAccount } from './account.ts';
+import { describeStartAccount } from './account.ts';
 import { describeScoreboardResult } from './scoreboard.ts';
-import { onPlayerLangChange, playerText, resolvePlayerLang, setPlayerLang } from './player-copy.ts';
+import { onPlayerLangChange, playerText, setPlayerLang } from './player-copy.ts';
 
 afterEach(() => {
   setPlayerLang('en');
@@ -19,12 +19,6 @@ test('rebuilds views that listen when the language changes', () => {
   expect(seen).toBe('閉じる');
 });
 
-test('treats ja locales as Japanese and everything else as English', () => {
-  expect(resolvePlayerLang('ja-JP')).toBe('ja');
-  expect(resolvePlayerLang('en-US')).toBe('en');
-  expect(resolvePlayerLang(undefined)).toBe('en');
-});
-
 test('says the same facts in Japanese for the shell, account and a scoreboard result', () => {
   expect(playerText().shell.dropTitle).toBe('Drop to load');
   expect(playerText().replay.notLoaded('Twin')).toBe('Replay: chart not loaded (Twin)');
@@ -37,8 +31,6 @@ test('says the same facts in Japanese for the shell, account and a scoreboard re
   expect(playerText().course.making).not.toContain('曲');
   expect(describeStartAccount(undefined).label).toBe('ログインしていません');
   expect(describeStartAccount(undefined).hint).toContain('ゲスト');
-  expect(describeProfileError('handle-taken')).toBe('このユーザー名はすでに使われています。');
-  expect(describeProfileError('sign-in-required')).toBe('先にログインしてください。');
   expect(
     describeScoreboardResult(
       {

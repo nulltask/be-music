@@ -28,12 +28,14 @@ export interface ParsedChartCache {
  * the `.pms` extension that decides the play variant (an `.n2s` chart is PMS too). Two files with the same bytes under
  * the same kind of name parse the same.
  */
-export function parsedChartPathKind(path: string): 'bmson' | 'lrx' | 'n2s' | 'pms' | 'bms' {
+export function parsedChartPathKind(path: string): 'bmson' | 'lrx' | 'n2s' | 'pms' | 'bmd' | 'bms' {
   // The extension is compared in place, without lowercasing a copy of the path.
   if (endsWithASCIIIgnoringCase(path, '.bmson')) return 'bmson';
   if (endsWithASCIIIgnoringCase(path, '.lrs')) return 'lrx';
   if (endsWithASCIIIgnoringCase(path, '.n2s')) return 'n2s';
   if (endsWithASCIIIgnoringCase(path, '.pms')) return 'pms';
+  // A KaleidBeat `.bmd` reads its object ids in base 62 without `#BASE 62`.
+  if (endsWithASCIIIgnoringCase(path, '.bmd')) return 'bmd';
   return 'bms';
 }
 

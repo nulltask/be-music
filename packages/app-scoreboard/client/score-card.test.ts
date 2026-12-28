@@ -24,7 +24,7 @@ import {
 const tone = (i: number): ExcerptLane['tone'] => (i === 0 ? 'red' : i % 2 === 0 ? 'blue' : 'white');
 /** 7 KEY: the scratch on the left, then keys 1..7. */
 const lanes7: Pick<ChartExcerpt, 'lanes' | 'widths'> = {
-  widths: '____',
+  widths: 'fixed',
   lanes: Array.from({ length: 8 }, (_, i) => ({ tone: tone(i), side: '1P' })),
 };
 const excerpt7: ChartExcerpt = { ...lanes7, beats: EXCERPT_BEATS, notes: [], bars: [] };
@@ -36,7 +36,7 @@ const lanes14: ChartExcerpt = {
 import { safeAreaViolation, X_DOMAIN_LABEL_ZONE } from '../src/pages/share-card-safe-area.ts';
 
 // A stand-in for canvas measurement: every character is 0.6 em wide.
-const measure = (text: string, size = 10) => [...text].length * size * 0.6;
+const measure = (text: string, size = 10) => Array.from(text).length * size * 0.6;
 
 describe('score card layout', () => {
   test('fitFontSize shrinks a long title until it fits, but not below the minimum', () => {
@@ -169,7 +169,7 @@ describe('score card layout', () => {
     }));
     const rects = excerptRects({
       lanes,
-      widths: count === 9 ? 'shared' : '____',
+      widths: count === 9 ? 'shared' : 'fixed',
       beats: EXCERPT_BEATS,
       // A note on every lane at the window's start and its end, and a long note running far past it.
       notes: lanes.flatMap((_, lane) => [

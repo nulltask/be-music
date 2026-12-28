@@ -1,4 +1,10 @@
-export { MAX_GENERIC_BMSON_KEYS, resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './generic-bmson.ts';
+export { readConditionalReversalPaths, conditionalReversalPaths } from './conditional-reversals.ts';
+export {
+  MAX_COMPACT_GENERIC_KEYS,
+  MAX_GENERIC_BMSON_KEYS,
+  resolveGenericBmsonKeyCount,
+  type GenericBmsonPlayVariant,
+} from './generic-bmson.ts';
 
 export {
   BMSON_MODE_HINT_LAYOUTS,
@@ -6,6 +12,7 @@ export {
   findPlayModeLane,
   getPlayModeLayouts,
   resolveBmsonModeHintLayout,
+  resolveLaneSide,
   resolvePlayLaneChannels,
   type BmsonModeHint,
   type BmsonModeHintLayout,
@@ -20,22 +27,42 @@ export {
 } from './play-modes.ts';
 
 export {
+  collectConditionalBranches,
+  collectUndrawnControlFlow,
   drawRandomOutcomes,
   evaluateControlFlow,
+  hasConditionalBlock,
   hasControlFlow,
   type ActiveControlFlowEntry,
+  type ConditionalBranchLines,
   type ControlFlowSource,
   type RandomDraw,
   type RandomDrawCommand,
   type RandomDraws,
+  type UndrawnControlFlow,
 } from './control-flow.ts';
+export {
+  evaluateConditionalCondition,
+  findConditionalDefaultBranch,
+  parseConditionalCondition,
+  selectConditionalBranch,
+  type ConditionalBlock,
+  type ConditionalBranch,
+  type ConditionalCondition,
+  type ConditionalOperator,
+  type ConditionalPlayState,
+  type ConditionalVariable,
+} from './conditional.ts';
+export { settleConditionalTiming } from './conditional-timing.ts';
 
 export {
   createTimingBuildContext,
   createTimingResolver,
   createTimingResolverWithContext,
   firesBeforeTempoReversal,
+  isReversingBPMEvent,
   mirrorBeatAtTempoReversal,
+  resolveExtendedBPM,
   type StopPoint,
   type TempoPoint,
   type TempoReversalPoint,
@@ -82,13 +109,17 @@ export {
 export {
   DEFAULT_LANDMINE_DAMAGE,
   DEFAULT_LONG_NOTE_MODE,
+  isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type LongNoteMode,
 } from './note-rules.ts';
 
 export {
   countScoredNotes,
+  detectFootPedal,
+  hasFootPedalPath,
   resolveChart,
   type ResolveChartOptions,
   type ScoredNoteCount,
@@ -99,13 +130,22 @@ export {
 } from './resolved-chart.ts';
 
 export {
+  createMineCoverTest,
   isFreeZoneChannel,
+  isCountedNote,
   isHeldLongNote,
   isInvisibleNoteChannel,
+  type MineCover,
   type ResolvedChainSound,
   type ResolvedNote,
   type ResolvedNoteKind,
 } from './resolved-notes.ts';
+
+export {
+  CHART_DOCUMENT_OUTCOME_LIMIT,
+  matchChartDocumentOutcome,
+  type ChartDocumentOutcomeMatch,
+} from './fingerprint-compose.ts';
 
 export {
   canonicalizeFingerprintDocument,
@@ -146,6 +186,7 @@ export {
   eventToBeat,
   getMeasureBeats,
   measureToBeat,
+  replacesMeasureLength,
   sortEvents,
   type BeatResolver,
 } from './beats.ts';
@@ -162,6 +203,7 @@ export {
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
   isBMSLongNoteChannel,
+  isFileOrderChannel,
   isLandmineChannel,
   isPlayableChannel,
   isPlayLaneSoundChannel,
@@ -175,9 +217,40 @@ export {
   parseBPMFrom03Token,
 } from './channels.ts';
 
+export { classifyExtensionChannel, isExtensionChannel, type ExtensionChannel } from './extension-channels.ts';
+export { parseBMDSoundDefinition, type BMDCurvePoint, type BMDSoundDefinition } from './bmd-sound.ts';
+export {
+  bmdGateMilliseconds,
+  bmdVoiceKey,
+  isBMDSoundTempoDependent,
+  planBMDSynthesis,
+  type BMDSoundRender,
+  type BMDSynthesisPlan,
+} from './bmd-synthesis.ts';
+export { createMIDIFileEvent, midiFileSampleKey, resolveChartMIDIFile, type ChartMIDIFile } from './midi-file.ts';
+export { resolvePotionRecovery } from './potion-dummy-notes.ts';
+export {
+  detectBGAOverflow,
+  readBGAOverflowDeclaration,
+  resolveBGAOverflow,
+  type BGAOverflow,
+  type BGAOverflowEvidence,
+} from './bga-overflow.ts';
+export {
+  OPTION_WORDS,
+  parseOptionWordDeclaration,
+  resolveOptionWordFlags,
+  type OptionWordFlags,
+  type OptionWordDeclaration,
+  type OptionWord,
+} from './option-words.ts';
+
+export { resolveBMSSubartist } from './subartist.ts';
+
 export { resolveChartReferenceBPM } from './reference-bpm.ts';
 export { buildChartTextTimeline, pickChartText, type ChartTextCue, type ChartTextTimeline } from './chart-text.ts';
 export { collectBmsWAVPlaybackModifiers, resolveBmsWAVPlayback, type BmsWAVPlaybackModifiers } from './wav-playback.ts';
+export { wavNameBytePrefixOfText } from './wav-name-bytes.ts';
 export {
   buildBGAOpacityTimelines,
   pickBGAOpacity,
@@ -214,6 +287,7 @@ export {
 
 export {
   collectLNOBJEndEvents,
+  createLaneRoleReader,
   resolveBMSLongNotes,
   resolveLNOBJLongNotes,
   type BMSLongNote,
@@ -221,6 +295,7 @@ export {
   type LNOBJLongNoteResolution,
   type ResolveBMSLongNotesOptions,
 } from './long-notes.ts';
+export { pairLaneObjects, type LaneSpot, type LaneRole, type LanePairs } from './lane-pairs.ts';
 
 export { applyBMSColorKey, resolveBMSExBMPColorKey } from './bga-color-key.ts';
 
@@ -350,3 +425,17 @@ export {
   type LRXBGASprite,
 } from './lrx-bga.ts';
 export { LRX_PLAY_END_TAIL_SECONDS, resolveLRXPlayEndSeconds } from './lrx-play-end.ts';
+export {
+  chartAssetCandidatesInFolder,
+  chartAssetLookupFolders,
+  chartAudioFallbackPaths,
+  chartAudioPathsInFolder,
+  chartImageFallbackPaths,
+  chartStillImageFallbackPaths,
+  isChartVideoPath,
+  joinChartPathWAVPrefix,
+  resolveChartAssetKey,
+  resolveChartAudioKey,
+  resolveChartBGAKey,
+  type ChartAssetLookup,
+} from './asset-resolution.ts';

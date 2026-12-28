@@ -34,6 +34,28 @@
 - **Options → Audio → Output buffer (next play)**（`PlaySessionOptions.audioOutputBuffer`）で、プレイ専用の context が音を作るバッファを選びます。**Standard**（既定）は `latencyHint: 'interactive'` を求めます。**Small** は `latencyHint: 0`、つまりブラウザーが出せるいちばん小さいバッファを求めます。macOS の Chromium ではバッファが 256 フレームから 128 フレームに半減し、`baseLatency` は 5.8 ms から 2.9 ms に、`outputLatency` は 24 ms から 16 ms に、実測の出力遅延は約 24 ms から約 18.5 ms に縮みます。3 ms 以上の hint では 256 フレームのままです。余裕が減るので、処理が重い瞬間にアンダーランすることがあります。約 1 分の負荷テスト用の譜面（2 秒のサンプルが常に 100 前後重なり、低遅延コンプレッサーはオン）では、譜面が鳴っている間はどちらのバッファもアンダーランしませんでした。Small では、プレイの読み込み中とリザルトへの切り替え時に、3〜11 ms のアンダーランが 1〜2 回起きました。オーディオサービスの system context は `interactive` のままなので、選曲画面やリザルト画面はこの影響を受けません。確かめたのは macOS の Chromium だけです。小さいバッファがないブラウザーでは、どちらの設定も同じ動きになります。
 - beatoraja theme audio は Lua `main_state.audio_play` / `audio_loop` call、select BGM、navigation system sound、decide BGM、result jingle に同じ browser bundle lookup を使います。
 
+### `.bmd` 譜面の合成音
+
+KaleidBeat の `.bmd` 譜面は、音声ファイルの代わりにシンセサイザーの音として音を定義できます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmd-の合成)）。プレイは、サンプルをデコードしたあとでこれをレンダリングし（`chart/bmd-synthesis.ts`）、それぞれを `AudioBuffer` として、サンプルと同じバスで鳴らします。
+
+- **SoundFont。** 譜面の `#SOUNDFONT` が指すファイルを、譜面のフォルダかアーカイブから読みます。なければ既定の SoundFont を、プレイヤー自身のオリジンの `/soundfont/` から取得します。取得したファイルは Service Worker が保存します（[プレイヤーのインストール](./player-browser.ja.md#プレイヤーのインストール)）。どちらも読み込めないときは、その音を鳴らさずにプレイを続け、警告をログに出します。
+- **コード。** `@be-music/audio-synth` とシンセサイザーは、必要なプレイが初めて始まるときに読み込みます。ほかのプレイがダウンロードすることはありません。
+- **レンダリング。** ロード画面を表示しているあいだに、メインスレッドで 12 ms ずつ区切って実行します。直前にプレイした譜面のレンダリング結果は保持するので、リトライでは再レンダリングしません。
+- **テンポ。** **Keep pitch** では、ゲートかカーブを持つ音を、引き伸ばす代わりにプレイのテンポでレンダリングします。**Pitch follows tempo (LR2)** では、譜面の BPM でレンダリングした音を、サンプルと同じくプレイの速度で再生します。
+- **音量の正規化**は、サンプルと合わせて測定します。
+- プレビュー用のファイルがない譜面の選曲画面でのプレビューと、PRACTICE の小節の試聴でも、合成音をレンダリングします。
+
+### `#MIDIFILE`
+
+プレイは、譜面の `#MIDIFILE` が指す MIDI ファイルを、サンプルをデコードしているあいだにレンダリングし（`chart/midi-file.ts`）、終わるのを待ってから譜面を始めます。ファイルは、譜面の 0 秒から始まる 1 つの長い BGM として鳴ります。シーク、テンポ、NONSTOP のステージでの鳴り方は [ADR 0069](./adr/0069-midi-file-background-sound.ja.md) にあります。
+
+- **SoundFont。** `.bmd` の音と同じです。SoundFont は、MIDI ファイルが見つかったときだけ探します。
+- **レンダリング。** CPU 用の Worker プールで実行します。Worker がなければ、メインスレッドで短く区切って実行します。直前のプレイのファイルはデコード済みのサンプルと一緒に保持するので、リトライや同じ曲の別難易度では再レンダリングしません。
+- **テンポ。** **Keep pitch** では、プレイのテンポでレンダリングします。**Pitch follows tempo (LR2)** では、サンプルと同じくプレイの速度で再生します。
+- **音量の正規化**は、サンプルと合わせて測定します。
+- **譜面のあと。** 譜面より長いファイルは、ほかの長い音と同じく、リザルト画面へ移るあいだも最長 30 秒鳴り続けます。
+- **プレビュー。** プレビュー用のファイルがない譜面の選曲画面でのプレビューでは鳴らします。PRACTICE の小節の試聴では鳴らしません。
+
 ### 音量の正規化
 
 **Options → Audio → Loudness normalization (next play)**（`PlaySessionOptions.loudnessNormalization`、既定はオフ）は、譜面ごとに 1 つの固定ゲインで鳴らします。AUTO プレイのミックスを −18 LUFS（ReplayGain 2.0）にするゲインで、ミックスのトゥルーピークは −3 dBTP 以下に保ち、上げ幅は最大 +12 dB です。プレイの読み込み中に、プレイと同じ音声経路でミックスをオフラインでレンダリングし、Be-Music 自身の BS.1770 の測定器で測ります。測定値は譜面ごとに保存し、譜面はゲインが決まってから始まります。**Loudness offset (dB)** で目標を −12〜+12 dB 動かせます。
@@ -92,13 +114,13 @@ LR2 と beatoraja はどちらも低遅延のネイティブ音声で鳴らす�
 
 リザルト画面を開くと、ブラウザーは譜面からフィンガープリントのドキュメントを組み立て直し、リプレイと照合します。サーバーから求められた場合は譜面ドキュメントを添えて再送します。順位はステータス行に表示します。[Scoreboard 仕様](./scoreboard.ja.md)
 
-デプロイ先の Worker は `/api/*` と `/scoreboard/*` を Service Binding 経由で Scoreboard の Worker に転送します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
+デプロイ先の Worker は `/api/*` を Service Binding 経由で Scoreboard の Worker に転送します。プレイヤーの設定とライブラリの設定だけは、自分で応答します。`pnpm player:web` を使う場合は、`pnpm --filter @be-music/app-scoreboard run dev` で起動したローカルの Scoreboard か、`SCOREBOARD_DEV_ORIGIN` で指定した先にプロキシします。
 
 ゲストアカウントを引き継ぐには Options → Scoreboard の「このアカウントを保存」を選び、パスキーを登録するか Google または Discord を連携します。引き継いだプレイはアカウントのユーザー名で一覧に表示されます。パスキー・Google・Discord で別のアカウントにログインすると、このブラウザーのゲストプレイがそのアカウントに移ります。
 
 ### BGA 動画の transcode
 
-ブラウザが BGA 動画をデコードできないとき、`loadVideoTextureFromBytes` はそれを H.264 に transcode し、ネイティブの動画と同じ `<video>` / Pixi `VideoSource` の経路で再生します。ホストが Worker を登録し（`./compute` の `configureBGAVideoWorkers`。各エントリーは `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()` を呼ぶ）、ブラウザに Media Source Extensions があれば、transcode は逐次的に進みます。動画は fragmented MP4 を `MediaSource`（iPhone のように `ManagedMediaSource` があればそちら）経由で届いた順に再生するため、BGA は最初のフレームができた時点で使えます。
+ブラウザが BGA 動画をデコードできないとき、`loadVideoTexture` はそれを H.264 に transcode し、ネイティブの動画と同じ `<video>` / Pixi `VideoSource` の経路で再生します。ホストが Worker を登録し（`./compute` の `configureBGAVideoWorkers`。各エントリーは `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()` を呼ぶ）、ブラウザに Media Source Extensions があれば、transcode は逐次的に進みます。動画は fragmented MP4 を `MediaSource`（iPhone のように `ManagedMediaSource` があればそちら）経由で届いた順に再生するため、BGA は最初のフレームができた時点で使えます。
 
 ```mermaid
 flowchart LR
@@ -118,6 +140,7 @@ flowchart LR
 - cross-origin isolated なページでは、ffmpeg が y4m の生フレームを書き、エンコード Worker が WebCodecs（ハードウェア優先）で符号化して Mediabunny で多重化します。デコーダはエンコーダより数フレーム以上先行すると `SharedArrayBuffer` のカウンターで待つ（`Atomics.wait`）ため、フレームを捨てることも生フレームが溜まることもありません。
 - それ以外のページ（`Cross-Origin-Embedder-Policy: credentialless` に対応しない Safari など、ページを isolated にできないブラウザー）、「Use WebCodecs encoder」がオフのとき、WebCodecs のエンコーダが失敗したときは、ffmpeg 自身の libx264 で直接 fragmented MP4 を書きます。デコードと同じスレッドで符号化するので、デコードの速さは自然に抑えられます。
 - media source は stream が終わるまで仮の長さを宣言するため、まだ transcode されていない位置へシークした cue はそこでフレームを待ちます。複数のトラックで同じバイト列を使う動画は 1 つの transcode を共有し、transcode は同時に 2 本まで走り、それを使う最後の動画を閉じると取り消します。
+- LR2 スキンの動画も同じ経路を通ります。決定画面は数秒で終わり、選曲画面の動画を待てないため、決定画面の動画は選曲画面を表示している間に 3 本目の枠で transcode しておきます（`prepareLR2DecideVideos`）。
 - Worker か MSE がないとき、または最初のフレームより前に stream が失敗したときは、従来どおりファイル全体を transcode してから再生します。
 - **Transcode quality**（Options → Advanced → BGA video transcode。低、標準（既定）、高、最高）で、どの経路で変換するときの画質も決めます。libx264 の `-crf`（34、30、25、21。`resolveBGATranscodeCRF`）と、WebCodecs のエンコーダーのビットレート（1 ピクセル・1 フレームあたり 0.05、0.08、0.15、0.25 ビット、最低 500 kb/s。`estimateBGATranscodeBitrate`）です。次に読み込む譜面から反映し、別の画質で変換済みのストリームは使い回しません。
 

@@ -1,3 +1,4 @@
+import { LaneRoomError } from './lane-branches.ts';
 import { randomizeLR2DoubleNotes, type LR2DoubleRandomOptions } from './lane-lr2-double.ts';
 import { drawLaneRandomIndex } from './lane-random-source.ts';
 import type { RulesetId } from './ruleset/definitions.ts';
@@ -119,10 +120,10 @@ const PMS_PLAYABLE_CHORDS = [
 ] as const;
 
 /**
- * beatoraja 0.8.9 PMS S_RANDOM_PLAYABLE prioritizes one source six-key playable
+ * beatoraja's PMS S_RANDOM_PLAYABLE prioritizes one source six-key playable
  * combination per row, retaining holds and the configurable H-RANDOM threshold.
- * The pinned source throws on its empty post-threshold candidate list; preserve
- * that failure explicitly rather than inventing a different fallback policy.
+ * A row that no combination takes without a jack goes into any of them, jacks
+ * included, as beatoraja 0.9.0 has it (`NoMurioshiRandomizer`); 0.8.9 threw there.
  */
 export function randomizePMSPlayableNotes(
   notes: readonly SRandomNote[],
@@ -205,6 +206,8 @@ function randomizeTimeBasedNotes(
       if (domain.has(note.channel) && (note.kind ?? 'note') === 'note') scoring.add(note.channel);
     }
     let playableCombination: readonly string[] | undefined;
+    /** Whether the row's scoring notes already have their lanes. */
+    let placed = false;
     if (playable) {
       // getNoteExistLane includes LN tails; source noteCount additionally counts
       // every active hold, so tails contribute twice on their exact timeline.
@@ -218,11 +221,19 @@ function randomizeTimeBasedNotes(
           const candidates = combinations
             .map((chord) => chord.filter((lane) => Math.trunc(timeMs) - lastNoteTime.get(lane)! >= thresholdMs))
             .filter((chord) => chord.length >= noteCount);
-          if (candidates.length === 0)
-            throw new RangeError(
-              'beatoraja 0.8.9 S_RANDOM_PLAYABLE has no post-threshold candidate (upstream nextInt(0)).',
-            );
-          playableCombination = pickRandom(candidates, options.random);
+          if (candidates.length > 0) {
+            playableCombination = pickRandom(candidates, options.random);
+          } else {
+            // A playable shape matters more than a jack. Upstream leaves these notes out of the jack times.
+            const shape = pickRandom(combinations, options.random).filter((lane) => free.includes(lane));
+            for (const source of lanes) {
+              if (!scoring.has(source) || held.has(source)) continue;
+              const target = shape.splice(drawLaneRandomIndex(shape.length, options.random), 1)[0]!;
+              map.set(source, target);
+              free.splice(free.indexOf(target), 1);
+            }
+            placed = true;
+          }
         }
       }
     }
@@ -242,7 +253,7 @@ function randomizeTimeBasedNotes(
     const nowMs = Math.trunc(timeMs);
     const pastThreshold = (lane: string): boolean => nowMs - lastNoteTime.get(lane)! > thresholdMs;
     for (const source of sources) {
-      if (!scoring.has(source)) continue;
+      if (placed || !scoring.has(source)) continue;
       let candidates = free.filter(pastThreshold);
       const hasPast = candidates.length > 0;
       if (!hasPast) {
@@ -340,7 +351,8 @@ function randomizeLR2Notes(
       .sort((left, right) => lanes.indexOf(notes[left]!.channel) - lanes.indexOf(notes[right]!.channel));
     for (const index of visible) {
       const note = notes[index]!;
-      if (free.length === 0) throw new RangeError('S-RANDOM has more simultaneous events than available lanes.');
+      if (free.length === 0)
+        throw new LaneRoomError('S-RANDOM has more simultaneous events than available lanes.', destinations.length);
       const target = pickRandom(free, random);
       free.splice(free.indexOf(target), 1);
       channels[index] = target;

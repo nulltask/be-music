@@ -1,5 +1,17 @@
 # @be-music/player-ui-vue
 
+## 0.4.0
+
+### Minor Changes
+
+- 2667394: `BeMusicChartList` and `BeMusicChartDetails` take the new `bestRecord` and `scoreboard` props, which show clear lamps on the rows and the Scoreboard's summary of the focused chart.
+- 6b142f4: Add `BeMusicReadmeDialog`, the Vue wrapper of `<be-music-readme-dialog>`, the one element that had none.
+
+### Patch Changes
+
+- d9a206f: Leave an element its defaults where a prop is not set. Vue wrote 0 or an empty string instead, so `BeMusicPreviewHUD` started at volume 0 without `volume`, `BeMusicPreviewStart` had no mode, and `BeMusicChartScore` had no column length or beat height. A prop set back to `undefined` returns to the default too.
+- Updated dependencies: `@be-music/player-ui@0.11.0`
+
 ## 0.3.6
 
 ### Patch Changes

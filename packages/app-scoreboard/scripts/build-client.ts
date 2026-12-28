@@ -33,3 +33,22 @@ writeFileSync(
   ].join('\n'),
 );
 console.log(`wrote ${output} (${js.length} bytes, ${hash})`);
+
+// Load SQLite only for a local import. The inline build embeds its WebAssembly binary, so it needs no second request.
+const reader = await build({
+  entryPoints: [join(packageDir, 'client/reference-worker.ts')],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  platform: 'browser',
+  target: 'es2020',
+  alias: { 'sql.js': 'sql.js/dist/sql-wasm-inline.js' },
+  external: ['node:*'],
+  write: false,
+});
+const readerJS = reader.outputFiles[0]!.text;
+const readerHash = createHash('sha256').update(readerJS).digest('hex').slice(0, 12);
+writeFileSync(
+  join(packageDir, 'src/pages/reference.generated.ts'),
+  `export const READER_PATH='/assets/reference.${readerHash}.js';\nexport const READER_JS=${JSON.stringify(readerJS)};\n`,
+);

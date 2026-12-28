@@ -1,9 +1,6 @@
-import { firstReplaySlot, snapClassicHiSpeed, stepClassicHiSpeed, stepReplaySlot } from '@be-music/player-scene-model';
 /**
- * The select screen's behaviour, whatever family draws it: where the player is in the library, as the browse model of
- * `@be-music/player-scene-model` keeps it (`BrowseState`, changed by `reduceBrowse`, its list derived by `browseEntries`), the
- * play options and the option panels, the search, the README dialog, starting a chart or a course, and the screen's
- * sound. What the browse model leaves to the screen comes from the family's select policy (`select-policy.ts`).
+ * The select session owns browsing, options, search, the README dialog, playback and sound.
+ * Each skin family supplies its select policy (select-policy.ts).
  *
  * The sound goes through the audio service: the select BGM (ducked under the chart preview) and the preview of the
  * chart under the cursor belong to the session and stop when the screen leaves the stage; the cues and the decide
@@ -16,36 +13,51 @@ import { firstReplaySlot, snapClassicHiSpeed, stepClassicHiSpeed, stepReplaySlot
 import type { CourseChartRecord } from '@be-music/player-engine/course';
 import {
   browseCursor,
+  browseWantsMore,
+  canStartChart,
   browseEntries,
+  browseHiddenOfflineCount,
+  browseFolder,
   browseSearchError,
   browseSystemSound,
+  buildLibraryCategories,
+  buildLibrarySearchSections,
   captureBrowse,
   chartFolderLabel,
-  clampHiSpeed,
   clampFloatingHiSpeed,
-  cyclePlayOptionValue,
   DEFAULT_PLAY_OPTIONS,
+  firstReplaySlot,
   focusedChart,
   focusedEntry,
-  HISPEED_STEP,
   isListPlayOption,
-  KEYS_FILTER_CYCLE,
+  isScoreboardSort,
   libraryEntryKey,
+  libraryFolderKey,
+  nextChoice,
   reduceBrowse,
+  replacesThemeSystemSound,
+  resolveChartSystemSoundPaths,
   resolvePlayOptions,
   resolvePlayOptionValue,
   sameBrowseListOptions,
+  SCOREBOARD_SORT_LIMIT,
+  snapClassicHiSpeed,
   SORT_CYCLE,
   startSystemSound,
+  stepReplaySlot,
   type BrowseCommand,
+  type BrowseFavorites,
   type BrowseEvent,
   type BrowseListOptions,
   type BrowseSnapshot,
+  type BrowseSort,
   type BrowseState,
   type Library,
   type LibraryChart,
   type LibraryCourse,
   type LibraryEntry,
+  type LibraryFolder,
+  type LibraryFolderOrder,
   type PlayOptions,
   type SystemSoundSet,
   type SystemSoundSlot,
@@ -65,28 +77,37 @@ import type {
   SelectViewEvent,
 } from '../../view/types.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
-import { resolveSelectKeyAction } from './select-keys.ts';
+import { AROUND_ROWS, chartsAround } from './charts-around.ts';
+import { pressHeldKey, RANKING_HOLD_MS, REPLAY_HOLD_MS, type HeldSelectKey } from './held-key.ts';
+import { resolveSelectKeyAction, toggleACBattle } from './select-keys.ts';
+import { steppedListOption, steppedPlayOption } from './select-play-options.ts';
+import {
+  readSelectSettings,
+  runSettingIntent,
+  type SelectSettingEvents,
+  type SelectSettings,
+} from './select-settings.ts';
 import { nextDifficultyIndex } from './select-difficulty.ts';
 import { DEFAULT_CONTROL_ACTIONS, type ControlActionMap } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
 import { createControlButtonTracker, isStartAndSelectDown } from '../controls/button-tracker.ts';
-import { openLibrary, restoreSelectBrowse, SELECT_POLICIES, type SelectPolicy } from './select-policy.ts';
+import type { ScoreboardSortSource } from './select-scoreboard-sort.ts';
+export type { ScoreboardSortSource, ScoreboardSortRequest } from './select-scoreboard-sort.ts';
+import { KeyPositions, openLibrary, restoreSelectBrowse, SELECT_POLICIES, type SelectPolicy } from './select-policy.ts';
 import { findReadtextsForChart } from '../../collection/readtext.ts';
 
 /** A bar the player starts: a chart or a course. */
 export type SelectStartEntry = Exclude<LibraryEntry, { kind: 'folder' }>;
 
 /** Where the select screen leads, and what it tells the host. */
-/** How long LR2's key 6 is held for the saved replay instead of AUTO, as LR2 holds it (`> 2000`). */
-export const REPLAY_HOLD_MS = 2000;
-
-/** How long LR2's key 4 is held for the chart's ranking. */
-export const RANKING_HOLD_MS = 300;
+export { RANKING_HOLD_MS, REPLAY_HOLD_MS } from './held-key.ts';
 
 /** How long the panel key is held for the panel to show only while it is (LR2's), rather than stay open. */
 export const PANEL_HOLD_MS = 300;
 
-export interface SelectSessionEvents {
+export { AROUND_ROWS, chartsAround } from './charts-around.ts';
+
+export interface SelectSessionEvents extends SelectSettingEvents {
   /**
    * The player started a chart or a course (in AUTO with `autoPlay`). A course with a stage missing is handed over too,
    * so the host can say why it does not start. Return `false` when the entry starts no play (the course being made
@@ -104,19 +125,38 @@ export interface SelectSessionEvents {
    * surfaces for it (the replay slots' card) follow it. Reported from the frame.
    */
   focus?(entry: LibraryEntry | undefined): void;
+  /**
+   * The cursor nears the end of a folder read in parts (`browseWantsMore`): the host reads its next part (`id`, the
+   * folder's `moreId`) and gives the screen the library again. Reported from the frame, again whenever the cursor or
+   * the list changes while it still wants more, so a host that could not read the part is asked once more as the player
+   * moves on.
+   */
+  more?(id: string): void;
+  /**
+   * The charts around the cursor, the nearest first, in the folders of `path`: the rows on screen and about a screen
+   * either way. Reported from the frame whenever the cursor or the list changes, for a host that fetches what it shows
+   * of them (`SelectRecords.scoreboard` and `hostFacts`).
+   */
+  around?(charts: readonly LibraryChart[], path: readonly LibraryFolder[]): void;
   practice?(chart: LibraryChart): void;
+  /** The player marked or unmarked a favourite: the favourites as they are now, for the host to keep. */
+  favorites?(favorites: BrowseFavorites): void;
   /** The player changed the play options on the screen; the host's own `setPlayOptions` is not reported. */
   playOptions?(options: PlayOptions): void;
   /** The player asked to type a search: the host lays its text field over the skin's search box. */
   search?(): void;
+  /**
+   * The text searched for changed on the built-in screen, whose search lists results beyond the library: the host
+   * searches the Be-Music Registry for it and gives the screen the library again with what it found
+   * (`LibraryCategorySources.registrySearch`). `''` when the search was cleared.
+   */
+  searched?(text: string): void;
   /**
    * Shows a chart's text file in the host's own way. Without it, the view shows its README dialog over the screen.
    */
   readtext?(chart: LibraryChart): void;
   /** The course maker: name the course being made, or delete the player's own course under the cursor. */
   courseMaker?(action: 'name' | 'delete', course: LibraryCourse | undefined): void;
-  /** The player asked for the skin's options. */
-  skinConfig?(): void;
   /** The player left the screen (a back-out at the root, under a policy that leaves). */
   exit?(): void;
   /**
@@ -150,7 +190,7 @@ export type SelectAudio = Pick<
   'playBGM' | 'stopBGM' | 'playCue' | 'playJingle' | 'stopOwned' | 'resume' | 'preview' | 'analyzer'
 >;
 
-export interface SelectSessionOptions {
+export interface SelectSessionOptions extends Omit<SelectSettings, 'on'> {
   /** The library to browse, with its charts' files (the preview's samples, the text files). */
   readonly library: BrowserChartCollection;
   /** Where to open it: a saved browse position. Without one, a library of one chart folder opens it. */
@@ -159,6 +199,8 @@ export interface SelectSessionOptions {
   readonly playOptions?: Partial<PlayOptions>;
   /** The player's best records, for the bars and panels. */
   readonly records?: SelectRecords;
+  /** The player's favourites, kept by the host (`on.favorites`). */
+  readonly favorites?: BrowseFavorites;
   /** The theme's sounds: the select BGM, the cues and the decide jingle (`decideBGM`). */
   readonly sounds: SystemSoundSet;
   readonly audio: SelectAudio;
@@ -177,6 +219,10 @@ export interface SelectSessionOptions {
    * run on it, and its state shows in the frame.
    */
   readonly courseMaker?: SelectCourseMaker;
+  /** The sorts by the Be-Music Scoreboard's records, on the built-in screen; without it, it has none. */
+  readonly scoreboardSorts?: ScoreboardSortSource;
+  /** The signed-in player's name now, as a skin shows it. */
+  readonly playerName?: () => string | undefined;
   readonly on: SelectSessionEvents;
 }
 
@@ -229,19 +275,21 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * chart through. Made again when the library or the records change, so a search lists by the records as they are.
    */
   private browseLibrary: Library;
-  /** Each chart's filter record, resolved once: only its `score` row is read again, from the records in force. */
-  private readonly filterRecords = new WeakMap<LibraryChart, CourseChartRecord>();
+  /** Each chart's filter record, resolved once for its parsed chart: only its `score` row is read again, from the records in force. */
+  private readonly filterRecords = new WeakMap<
+    LibraryChart,
+    { parsed: LibraryChart['chart']; record: CourseChartRecord }
+  >();
   private browse: BrowseState;
+  private readonly keyPositions: KeyPositions;
   private playOptions: PlayOptions;
   private records: SelectRecords;
   private sounds: SystemSoundSet;
   private panel: number | undefined;
   /** The control buttons held, for beatoraja's START + SELECT. */
   private readonly buttonsHeld = createControlButtonTracker();
-  /** LR2's key 4 or 6 held: which, its key, when it went down, and whether its hold has acted. */
-  private heldKey:
-    | { readonly kind: 'auto' | 'ranking'; readonly code: string; readonly atMs: number; fired?: boolean }
-    | undefined;
+  /** LR2's key 4 or 6 held. */
+  private heldKey: HeldSelectKey | undefined;
   /** Whether LR2's F3 is held, which turns the arrows to the level edit. */
   private levelEditHeld = false;
   /** When the panel key that opened the panel went down, while it is still held. */
@@ -267,37 +315,55 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
   private replayPick: { readonly entry: SelectStartEntry; readonly slot: number } | undefined;
   /** The bar last reported through `on.focus`; `null` before the first report of an entry. */
   private reportedFocus: LibraryEntry | undefined | null = null;
+  /** The order the host read for a folder, under a Scoreboard sort. */
+  private folderOrder: LibraryFolderOrder | undefined;
+  /** The folder and sort the host was last asked an order for, as `sort:folder`; none away from such a folder. */
+  private reportedSort: string | undefined;
+  /** The list and the cursor last reported through `on.around`. */
+  private reportedAround: { entries: readonly LibraryEntry[]; cursor: number } | undefined;
+  /** The part last asked for through `on.more`, with the list and the cursor it was asked from. */
+  private reportedMore: { id: string; entries: readonly LibraryEntry[]; cursor: number } | undefined;
 
   public constructor(options: SelectSessionOptions) {
     this.options = options;
     this.policy = options.policy ?? SELECT_POLICIES.lr2;
     this.now = options.now ?? (() => performance.now());
     this.random = options.random ?? Math.random;
+    this.keyPositions = new KeyPositions(
+      this.policy.layout === 'categories' ? options.browse?.keyPositions : undefined,
+      this.policy.layout === 'categories' ? options.browse?.folderSorts : undefined,
+      this.policy.layout === 'categories' ? options.browse?.folderPositions : undefined,
+    );
     this.library = options.library;
     this.records = options.records ?? NO_RECORDS;
     this.browseLibrary = this.createBrowseLibrary();
     this.sounds = options.sounds;
-    this.playOptions = resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions });
+    this.playOptions = this.withOwnSort(resolvePlayOptions({ ...DEFAULT_PLAY_OPTIONS, ...options.playOptions }));
     // Under a policy that keeps the sort and the filters in the browse position (beatoraja's MODE and SORT), the play
     // options' do not shape the list.
-    const base = openLibrary(
-      this.browseLibrary,
-      this.policy,
-      this.policy.listOptions === 'play-options' ? { list: listOptionsOf(this.playOptions) } : {},
-    );
+    const base = openLibrary(this.browseLibrary, this.policy, {
+      ...(this.policy.listOptions === 'play-options' ? { list: listOptionsOf(this.playOptions) } : {}),
+      ...(options.favorites !== undefined ? { favorites: options.favorites } : {}),
+    });
     this.browse =
       options.browse === undefined
         ? base
         : restoreSelectBrowse(this.browseLibrary, options.browse, base, this.policy).state;
+    this.applyFolderSort(false);
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
-  // What the host reads and sets
-  // ---------------------------------------------------------------------------------------------------------------------
+  private applyFolderSort(notify = true, opening = false): void {
+    const sort = this.keyPositions.folderSort(this.browse, this.browseLibrary);
+    if (!sort || sort === this.playOptions.sort || !this.sortChoices().includes(sort)) return;
+    this.playOptions = { ...this.playOptions, sort };
+    if (opening) this.browse = { ...this.browse, list: { ...this.browse.list, sort }, retainedOrder: undefined };
+    else this.updateList();
+    if (notify) this.options.on.playOptions?.({ ...this.playOptions });
+  }
 
   /** The browse position as plain data (`captureBrowse`), to open the screen on again later. */
   public snapshot(): BrowseSnapshot {
-    return captureBrowse(this.browseLibrary, this.browse);
+    return { ...captureBrowse(this.browseLibrary, this.browse), ...this.keyPositions.snapshot() };
   }
 
   /** The bar under the cursor, or `undefined` when the list is empty. */
@@ -321,14 +387,52 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * keeps them in the play options. Not reported back through `on.playOptions`, and no cue plays.
    */
   public setPlayOptions(partial: Partial<PlayOptions>): void {
-    this.playOptions = resolvePlayOptions({ ...this.playOptions, ...partial });
+    this.playOptions = this.withOwnSort(resolvePlayOptions({ ...this.playOptions, ...partial }));
     this.syncListOptions();
+    this.changed();
+  }
+
+  /** `options` without a sort only the built-in screen has, on another family's. */
+  private withOwnSort(options: PlayOptions): PlayOptions {
+    return this.policy.layout !== 'categories' && isScoreboardSort(options.sort)
+      ? { ...options, sort: 'OFF' }
+      : options;
+  }
+
+  /**
+   * The sorts the player can pick where they are: LR2's, and on the built-in screen the Scoreboard's, unless the folder
+   * shown holds more charts than can be asked about at once (`SCOREBOARD_SORT_LIMIT`).
+   */
+  public sortChoices(): readonly BrowseSort[] {
+    const available = this.policy.layout === 'categories' ? (this.options.scoreboardSorts?.available() ?? []) : [];
+    const large = (browseFolder(this.browse)?.charts.length ?? 0) > SCOREBOARD_SORT_LIMIT;
+    return available.length === 0 || large ? SORT_CYCLE : [...SORT_CYCLE, ...available];
+  }
+
+  /**
+   * Takes the order of a folder's charts under a Scoreboard sort, or forgets it (`undefined`) so the host is asked
+   * again. The cursor stays on its bar, or on the first row when it is there.
+   */
+  public setFolderOrder(order: LibraryFolderOrder | undefined): void {
+    const before = focusedEntry(this.browseLibrary, this.browse);
+    const cursor = browseCursor(this.browse);
+    this.folderOrder = order;
+    if (order === undefined) this.reportedSort = undefined;
+    this.browseLibrary = this.createBrowseLibrary();
+    if (cursor > 0 && before !== undefined) {
+      const key = libraryEntryKey(before);
+      const index = browseEntries(this.browseLibrary, this.browse).findIndex((entry) => libraryEntryKey(entry) === key);
+      if (index >= 0 && index !== cursor) {
+        this.browse = reduceBrowse(this.browseLibrary, this.browse, { type: 'jump', index }).state;
+      }
+    }
     this.changed();
   }
 
   /**
    * Takes a library. The same one again only redraws (the course being made, the records). A new one keeps the
-   * player's place over it, restored by folder label and bar key; a first library with one chart folder opens it.
+   * player's place over it, restored by folder label and bar key. The first library with something to play opens as a
+   * screen's first does (one chart folder opens it), unless the player has moved meanwhile.
    */
   public setLibrary(library: BrowserChartCollection): void {
     if (library === this.library) {
@@ -336,31 +440,65 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return;
     }
     const previous = this.library;
+    const previousBrowseLibrary = this.browseLibrary;
     const place = captureBrowse(this.browseLibrary, this.browse);
+    const unmoved = this.atOpeningPlace();
     this.library = library;
     this.browseLibrary = this.createBrowseLibrary();
-    const empty =
-      previous.charts.length === 0 &&
-      (previous.courseFolders?.length ?? 0) === 0 &&
-      (previous.bemuseServerFolders?.length ?? 0) === 0;
-    this.browse = empty
-      ? openLibrary(this.browseLibrary, this.policy, { searchText: this.browse.searchText, list: this.browse.list })
-      : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
+    // A library with nothing to play yet (difficulty tables list only charts it has) keeps the player's place while it
+    // stays so: the tables and the Registry's offer arriving in parts relist it.
+    const isEmpty = (collection: BrowserChartCollection) =>
+      collection.charts.length === 0 && (collection.bemuseServerFolders?.length ?? 0) === 0;
+    const first = isEmpty(previous) && !isEmpty(library);
+    this.browse =
+      first && unmoved
+        ? openLibrary(this.browseLibrary, this.policy, this.browse)
+        : restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy, previousBrowseLibrary).state;
+    this.browse = this.pastSearchHeading(this.browse);
     this.readText = undefined;
     this.changed();
   }
 
+  /** Whether the cursor is where the library opens, or on the root's first bar: the player has not moved it. */
+  private atOpeningPlace(): boolean {
+    const { path, cursors } = this.browse;
+    if (path.length === 0) return (cursors[0] ?? 0) === 0;
+    const opening = openLibrary(this.browseLibrary, this.policy, { list: this.browse.list });
+    return (
+      path.length === opening.path.length &&
+      path.every((folder, index) => folder.label === opening.path[index]?.label) &&
+      browseCursor(this.browse) === browseCursor(opening)
+    );
+  }
+
+  /**
+   * `state` with the cursor moved off a heading of the search results onto the first bar after it, when there is one:
+   * the Registry's results arrive after the search put the cursor on the top of the list.
+   */
+  private pastSearchHeading(state: BrowseState): BrowseState {
+    const entries = browseEntries(this.browseLibrary, state);
+    const at = browseCursor(state);
+    const isHeading = (entry: LibraryEntry | undefined) => entry?.kind === 'folder' && entry.folder.kind === 'section';
+    if (!isHeading(entries[at])) return state;
+    const next = entries.findIndex((entry, index) => index > at && !isHeading(entry) && entry.kind !== 'folder');
+    return next < 0 ? state : reduceBrowse(this.browseLibrary, state, { type: 'jump', index: next }).state;
+  }
+
   /** Puts the player back where a snapshot says, over the library as it is now (`restoreSelectBrowse`). */
   public restore(snapshot: BrowseSnapshot): void {
-    this.browse = restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state;
+    this.browse = this.pastSearchHeading(
+      restoreSelectBrowse(this.browseLibrary, snapshot, this.browse, this.policy).state,
+    );
+    this.applyFolderSort();
     this.changed();
   }
 
   /** The records changed: the bars and panels draw them again. */
   public refreshRecords(records?: SelectRecords): void {
     if (records !== undefined) this.records = records;
+    const place = captureBrowse(this.browseLibrary, this.browse);
     this.browseLibrary = this.createBrowseLibrary();
-    this.changed();
+    this.restore(place);
   }
 
   /** The error of the chart filter expression searched for, when it does not parse (`browseSearchError`). */
@@ -375,15 +513,36 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       charts,
       ...(bemuseServerFolders !== undefined ? { bemuseServerFolders } : {}),
       ...(courseFolders !== undefined ? { courseFolders } : {}),
+      ...(this.policy.layout === 'categories'
+        ? {
+            rootFolders: this.categoryFolders(),
+            searchWholeLibrary: true as const,
+            searchSections: buildLibrarySearchSections({ ...this.library.categories, charts }),
+            ...(this.folderOrder !== undefined ? { folderOrder: this.folderOrder } : {}),
+          }
+        : {}),
       chartFilterRecord: (chart) => {
-        let record = this.filterRecords.get(chart);
+        const kept = this.filterRecords.get(chart);
+        let record = kept?.parsed === chart.chart ? kept.record : undefined;
         if (record === undefined) {
           record = createCourseChartRecord(chart, {}, () => this.records.chart(chart));
-          this.filterRecords.set(chart, record);
+          this.filterRecords.set(chart, { parsed: chart.chart, record });
         }
         return record;
       },
     };
+  }
+
+  /** The built-in screen's categories over the library, the favourites and the records in force. */
+  private categoryFolders(): readonly LibraryFolder[] {
+    // Built before the browse state exists, as the screen opens: the favourites are the ones it opens with then.
+    const browse = this.browse as BrowseState | undefined;
+    return buildLibraryCategories({
+      ...this.library.categories,
+      charts: this.library.charts,
+      favorites: browse?.favorites ?? this.options.favorites ?? { music: [], charts: [] },
+      recordOf: (chart) => this.records.chart(chart),
+    });
   }
 
   /** Searches for `text` (`reduceBrowse`'s `search`): a changed query puts the cursor on the top of the new list. */
@@ -404,9 +563,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (this.entered) this.playBGM();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The scene session
-  // ---------------------------------------------------------------------------------------------------------------------
 
   public enter(nowMs: number): void {
     if (this.disposed) return;
@@ -425,10 +582,17 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.entered = false;
     this.launch = undefined;
     this.reportedFocus = null;
+    this.reportedMore = undefined;
+    this.reportedAround = undefined;
+    this.releaseKeys();
+    this.options.audio.stopOwned(this);
+  }
+
+  /** Lets the held keys go without acting on them (the window lost focus, the screen left). */
+  public releaseKeys(): void {
     this.heldKey = undefined;
     this.levelEditHeld = false;
     this.buttonsHeld.reset();
-    this.options.audio.stopOwned(this);
   }
 
   public dispose(): void {
@@ -456,6 +620,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       {
         panel: this.panel,
         readTextOpen: this.readText !== undefined,
+        browse: this.browse,
+        categories: this.policy.layout === 'categories',
         doublePlayFilter: this.playOptions.keysFilter === 'KEYS_10' || this.playOptions.keysFilter === 'KEYS_14',
       },
       this.policy.keys,
@@ -504,12 +670,12 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'auto':
         if (this.focused()?.kind === 'folder') this.activate(atMs);
         // LR2's key 6 waits for its release: let go, it starts in AUTO; held for REPLAY_HOLD_MS, the saved replay.
-        else if (this.policy.keys === 'lr2') this.heldKey ??= { kind: 'auto', code: event.code, atMs };
+        else if (this.policy.keys === 'lr2') this.heldKey = pressHeldKey(this.heldKey, 'auto', event);
         else this.start(true, atMs);
         return true;
       case 'ranking':
         // LR2's key 4: held, the chart's ranking opens (in `frame`); a tap backs out on its release.
-        this.heldKey ??= { kind: 'ranking', code: event.code, atMs };
+        this.heldKey = pressHeldKey(this.heldKey, 'ranking', event);
         return true;
       case 'level-edit':
         this.levelEditHeld = true;
@@ -539,9 +705,29 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         if (this.options.on.maniaOptions === undefined) return false;
         this.options.on.maniaOptions();
         return true;
-      case 'favorite':
-        this.applyBrowse({ type: 'favorite', list: action.list }, atMs);
+      case 'category': {
+        const saved = this.keyPositions.category(this.browseLibrary, this.browse, action.step);
+        if (saved) {
+          this.restorePosition(saved, true);
+          this.applyFolderSort();
+          this.changed();
+        }
         return true;
+      }
+      case 'toggle-courses': {
+        if (this.policy.layout !== 'categories' || this.browse.searchText) return false;
+        const position = this.keyPositions.toggle(this.browseLibrary, this.browse);
+        if (!position) return false;
+        this.restorePosition(position, true);
+        this.changed();
+        return true;
+      }
+      case 'favorite': {
+        const course =
+          this.policy.layout === 'categories' && action.list === 'charts' && this.focused()?.kind === 'course';
+        this.applyBrowse({ type: 'favorite', list: course ? 'courses' : action.list }, atMs);
+        return true;
+      }
       case 'copy-hash': {
         const chart = focusedChart(this.browseLibrary, this.browse);
         if (chart === undefined || this.options.on.copyChartHash === undefined) return false;
@@ -557,7 +743,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         this.toggleReadText();
         return true;
       case 'play-option':
-        this.stepPlayOption(action.key, action.step);
+        this.stepPanelOption(action.key, action.step);
         return true;
       case 'readtext-scroll':
         this.events.push({ kind: 'readtext-scroll', delta: action.delta });
@@ -613,6 +799,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
           intent.key === 'hiSpeed' && this.playOptions.floatingHiSpeed && typeof intent.value === 'number'
             ? clampFloatingHiSpeed(intent.value)
             : resolvePlayOptionValue(intent.key, intent.value);
+        // One the screen does not offer here is ignored, as any value outside an option's choices.
+        if (intent.key === 'sort' && isScoreboardSort(value) && !this.sortChoices().includes(value)) return;
         this.setPlayOption(intent.key, value);
         return;
       case 'panel':
@@ -627,16 +815,69 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       case 'readtext-tab':
         this.selectReadText(intent.index);
         return;
+      case 'skin-text':
+        this.showReadText({ files: [intent.file], selected: 0 }, 'optionChange');
+        return;
       case 'course-maker':
         this.runCourseMaker(intent.action);
         return;
+      case 'scroll-to': {
+        const { length } = browseEntries(this.browseLibrary, this.browse);
+        const index = Math.floor(length * intent.ratio);
+        if (index >= 0 && index < length) this.applyBrowse({ type: 'jump', index }, atMs, false);
+        return;
+      }
       case 'skin-config':
-        this.options.on.skinConfig?.();
+      case 'key-config':
+      case 'replay-auto-save':
+      case 'set-volume':
+        if (runSettingIntent(intent, this.options)) this.playCue('optionChange');
         return;
       case 'exit':
         this.options.on.exit?.();
         return;
     }
+  }
+
+  /** Asks the host for the next part of the folder shown when the cursor nears its end (`on.more`). */
+  private reportMore(entries: readonly LibraryEntry[]): void {
+    const id = browseWantsMore(this.browseLibrary, this.browse);
+    const cursor = browseCursor(this.browse);
+    // Away from such a folder the report is forgotten: opening one again asks again for a part that could not be read.
+    if (id === undefined) this.reportedMore = undefined;
+    const reported = this.reportedMore;
+    if (id === undefined || (reported?.id === id && reported.entries === entries && reported.cursor === cursor)) return;
+    this.reportedMore = { id, entries, cursor };
+    this.options.on.more?.(id);
+  }
+
+  /** Asks the host for the order of the folder shown, once each time it is opened or put in a Scoreboard sort. */
+  private reportSort(): void {
+    const { sort } = this.browse.list;
+    const folder = browseFolder(this.browse);
+    const sorted =
+      isScoreboardSort(sort) &&
+      folder !== undefined &&
+      folder.ordered !== true &&
+      folder.charts.length > 0 &&
+      folder.charts.length <= SCOREBOARD_SORT_LIMIT;
+    if (!sorted) {
+      this.reportedSort = undefined;
+      return;
+    }
+    const key = libraryFolderKey(this.browse.path);
+    if (this.reportedSort === `${sort}:${key}`) return;
+    this.reportedSort = `${sort}:${key}`;
+    this.options.scoreboardSorts?.wanted({ sort, folder: key, charts: folder.charts });
+  }
+
+  /** Tells the host which charts are around the cursor when it or the list changed (`on.around`). */
+  private reportAround(entries: readonly LibraryEntry[]): void {
+    if (this.options.on.around === undefined) return;
+    const cursor = browseCursor(this.browse);
+    if (this.reportedAround?.entries === entries && this.reportedAround.cursor === cursor) return;
+    this.reportedAround = { entries, cursor };
+    this.options.on.around(chartsAround(entries, cursor, AROUND_ROWS), this.browse.path);
   }
 
   public frame(nowMs: number): SelectFrame {
@@ -647,6 +888,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.settleHeldKey();
       this.refreshPreview();
     }
+    // Before the list is derived: an order the host has already is in force from the first frame.
+    if (this.entered) this.reportSort();
     const events = this.events;
     this.events = [];
     const entries = browseEntries(this.browseLibrary, this.browse);
@@ -656,18 +899,25 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.reportedFocus = focused;
       this.options.on.focus?.(focused);
     }
+    if (this.entered) {
+      this.reportMore(entries);
+      this.reportAround(entries);
+    }
     const replaySlots = this.replaySlotsOf(focused);
     return {
       clock: { nowMs, enteredAtMs: this.enteredAtMs },
       library: this.library,
       browse: this.browse,
+      hiddenOfflineCount: browseHiddenOfflineCount(this.browseLibrary, this.browse),
       entries,
       cursor: browseCursor(this.browse),
       revision: this.revision,
       events,
       playOptions: this.playOptions,
+      sortChoices: this.sortChoices(),
       ...(this.panel !== undefined ? { panel: this.panel } : {}),
       records: this.records,
+      playerName: this.options.playerName?.(),
       searchEditing: this.searchEditing,
       ...(searchError !== undefined ? { searchError } : {}),
       ...(this.launch !== undefined ? { startedAtMs: this.launch.atMs } : {}),
@@ -676,6 +926,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         ? { courseMaker: this.courseMakerState(this.options.courseMaker) }
         : {}),
       ...(replaySlots !== undefined ? { replaySlots } : {}),
+      ...readSelectSettings(this.options),
       // Analysed only when a view reads it (an audio-reactive skin with its effects on).
       get audio() {
         return analyzer.sample(nowMs);
@@ -683,20 +934,14 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     };
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Browsing
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Something the frame shows changed. */
   private changed(): void {
     this.revision += 1;
   }
 
-  /**
-   * Applies a browse command (`reduceBrowse`), reports what it did to the view and plays its cue (`browseSystemSound`).
-   * A back-out at the root follows the policy: the built-in and LR2 screens stay, silently.
-   */
-  private applyBrowse(command: BrowseCommand, atMs: number): BrowseEvent {
+  private applyBrowse(command: BrowseCommand, atMs: number, cursorCue = true): BrowseEvent {
     const { state, event } = reduceBrowse(this.browseLibrary, this.browse, command);
     if (event.kind === 'at-root') {
       if (this.options.on.exitMenu !== undefined) {
@@ -708,9 +953,18 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       return event;
     }
     if (event.kind === 'none' && state === this.browse) return event;
+    const categories = this.policy.layout === 'categories';
+    if (categories && event.kind === 'folder-closed') this.keyPositions.leave(this.browseLibrary, this.browse);
+    const searched = state.searchText !== this.browse.searchText;
     this.browse = state;
+    if (searched || event.kind === 'folder-opened' || event.kind === 'folder-closed')
+      this.applyFolderSort(true, event.kind === 'folder-opened');
+    if (categories && event.kind === 'folder-opened')
+      this.browse = this.keyPositions.enter(this.browseLibrary, this.browse);
+    if (searched && this.policy.layout === 'categories') this.options.on.searched?.(state.searchText);
     this.changed();
     if (event.kind === 'none') return event;
+    if (event.kind === 'favorite') this.favoritesChanged();
     this.events.push({ kind: 'browse', event, atMs });
     if (event.kind === 'cursor' || event.kind === 'folder-opened' || event.kind === 'folder-closed') {
       // The README shown belongs to the bar left; it closes without a cue, as the cursor cue plays.
@@ -718,11 +972,23 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.readTextLookup += 1;
       // On LR2 the cursor cue plays with every slide of the list, a folder opened or closed included; beatoraja plays
       // the folder's cue alone.
-      if (event.kind === 'cursor' || this.policy.folderCursorCue) this.playCue('cursor');
+      if (event.kind === 'cursor' ? cursorCue : this.policy.folderCursorCue) this.playCue('cursor');
     }
     const slot = browseSystemSound(command, event);
     if (slot !== undefined && slot !== 'cursor') this.playCue(slot);
     return event;
+  }
+
+  /**
+   * The favourites changed: the host keeps them, and the built-in screen lists its Favorites category again, the
+   * cursor kept on its bar.
+   */
+  private favoritesChanged(): void {
+    this.options.on.favorites?.(this.browse.favorites);
+    if (this.policy.layout !== 'categories') return;
+    const place = captureBrowse(this.browseLibrary, this.browse);
+    this.browseLibrary = this.createBrowseLibrary();
+    this.browse = restoreSelectBrowse(this.browseLibrary, place, this.browse, this.policy).state;
   }
 
   /**
@@ -758,9 +1024,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.launchEntry(entry, autoPlay, atMs);
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Replay slots
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /**
    * The replay slots of `entry` and the one picked, when the host keeps replay slots and `entry` is a chart or a course.
@@ -768,9 +1032,9 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    * when the slot picked no longer holds one (the slots load after the screen shows, or a replay was removed).
    */
   private replaySlotsOf(entry: LibraryEntry | undefined): { exists: readonly boolean[]; selected: number } | undefined {
-    const lookup = this.records.replaySlots;
-    if (lookup === undefined || entry === undefined || entry.kind === 'folder') return undefined;
-    const exists = lookup.call(this.records, entry);
+    const records = this.records;
+    if (records.replaySlots === undefined || entry === undefined || entry.kind === 'folder') return undefined;
+    const exists = records.replaySlots(entry);
     const pick = this.replayPick;
     if (pick === undefined || pick.entry !== entry || pick.slot < 0 || exists[pick.slot] !== true) {
       this.replayPick = { entry, slot: firstReplaySlot(exists) };
@@ -821,9 +1085,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     );
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Starting
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /**
    * Starts `entry`: a chart waits for the skin's launch outro, if any (input waits too); a course is handed on at once,
@@ -831,7 +1093,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
    */
   private launchEntry(entry: SelectStartEntry, autoPlay: boolean, atMs: number, replaySlot?: number): void {
     if (this.launch !== undefined) return;
-    const outroMs = entry.kind === 'chart' ? (this.options.launchOutroMs?.() ?? 0) : 0;
+    // Only a chart that starts a play has an outro: a difficulty table's chart to pick or not found goes to the host.
+    const outroMs = entry.kind === 'chart' && canStartChart(entry.chart) ? (this.options.launchOutroMs?.() ?? 0) : 0;
     if (outroMs <= 0) {
       this.handOn(entry, autoPlay, replaySlot);
       return;
@@ -866,13 +1129,17 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     }
     if (!started) return;
     if (cue !== undefined) this.playCue(cue);
+    // A chart's own decide sound (KaleidBeat's `#DECIDEFILE`) plays on the decide screen in place of this one.
+    if (
+      entry.kind === 'chart' &&
+      replacesThemeSystemSound(resolveChartSystemSoundPaths(entry.chart.chart.bms), 'decide')
+    )
+      return;
     const jingle = this.sounds.decideBGM;
     if (jingle !== undefined) void this.options.audio.playJingle(jingle);
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Play options and panels
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Opens `panel` (closing the one open), or closes it when it is the one open; `undefined` changes nothing. */
   /** A held key's release (LR2's keys 4 and 6, and F3): what it does depends on how long it was held. */
@@ -993,13 +1260,8 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.stepPlayOption(option, 1);
       return;
     }
-    const cycle: readonly string[] =
-      option === 'sort'
-        ? (this.policy.listCycles?.sort ?? SORT_CYCLE)
-        : (this.policy.listCycles?.keysFilter ?? KEYS_FILTER_CYCLE);
-    const current = this.browse.list[option];
-    const next = cycle[(cycle.indexOf(current) + 1) % cycle.length]!;
-    this.applyBrowse({ type: 'list', options: { [option]: next } }, this.now());
+    const options = steppedListOption(this.policy, this.browse.list, option);
+    this.applyBrowse({ type: 'list', options }, this.now());
   }
 
   private togglePanel(panel: number | undefined, atMs: number): void {
@@ -1018,21 +1280,26 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
+  /** Steps a play option from an option panel's key, in the family's own choices where it has them. */
+  private stepPanelOption(key: keyof PlayOptions, step: 1 | -1): void {
+    const chart = focusedChart(this.browseLibrary, this.browse);
+    const changed = this.policy.stepPanelOption?.(key, this.playOptions, step, chart);
+    if (changed === undefined) return this.stepPlayOption(key, step);
+    for (const name of Object.keys(changed) as (keyof PlayOptions)[]) this.setPlayOption(name, changed[name]);
+  }
+
   /** Steps a play option through its choices, or the hi-speed by its step. */
   private stepPlayOption(key: keyof PlayOptions, step: number): void {
-    // beatoraja's panel 3 steps the visible time and the judge timing by 1 ms.
-    if (key === 'noteDurationMs' || key === 'judgeTimingMs') {
-      this.setPlayOption(key, resolvePlayOptionValue(key, this.playOptions[key] + step));
+    if (key === 'sort') {
+      this.setPlayOption('sort', nextChoice(this.sortChoices(), this.playOptions.sort, step));
       return;
     }
-    if (key === 'hiSpeed') {
-      const value = this.playOptions.classicHiSpeed
-        ? stepClassicHiSpeed(this.playOptions.hiSpeed, step)
-        : clampHiSpeed(this.playOptions.hiSpeed + (step < 0 ? -1 : 1) * HISPEED_STEP);
-      this.setPlayOption('hiSpeed', value);
+    if (key === 'keysFilter' && this.policy.layout === 'categories') {
+      const filter = this.keyPositions.nextFilter(this.browseLibrary, this.playOptions.keysFilter, step);
+      this.setPlayOption('keysFilter', filter);
       return;
     }
-    this.setPlayOption(key, cyclePlayOptionValue(key, this.playOptions[key], step));
+    this.setPlayOption(key, steppedPlayOption(this.playOptions, key, step));
   }
 
   /** The player's change of a play option: reported to the host, with the option-change cue. */
@@ -1043,18 +1310,43 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
       this.playOptions.hiSpeed = snapClassicHiSpeed(this.playOptions.hiSpeed)!;
       this.playOptions.hsFix = 'OFF';
     }
+    if (isListPlayOption(key)) this.syncListOptions(false);
     this.options.on.playOptions?.({ ...this.playOptions });
     this.playCue('optionChange');
-    if (isListPlayOption(key)) this.syncListOptions();
     this.changed();
   }
 
-  /**
-   * Shapes the list by the play options' sort and filters, when they changed, under a policy that keeps them there:
-   * the cursor stays on the bar it was on while it is still listed, else on its row, clamped.
-   */
-  private syncListOptions(): void {
+  /** Apply list options while keeping the focused entry or its nearest surviving row. */
+  private syncListOptions(notify = true): void {
     if (this.policy.listOptions !== 'play-options') return;
+    const previous = this.browse.list;
+    const keys = this.playOptions.keysFilter;
+    if (this.policy.layout === 'categories' && previous.keysFilter === keys && previous.sort !== this.playOptions.sort)
+      this.keyPositions.rememberSort(this.browse, this.playOptions.sort, this.browseLibrary);
+    if (this.policy.layout === 'categories' && previous.keysFilter !== keys && !this.browse.searchText) {
+      const saved = this.keyPositions.switchTo(keys, this.browseLibrary, this.browse);
+      if (saved) {
+        this.restorePosition(saved, notify);
+        return;
+      }
+    }
+    this.updateList();
+  }
+
+  private restorePosition(saved: BrowseSnapshot, notify: boolean): void {
+    const sort = saved.list?.sort;
+    const restoreSort =
+      sort !== undefined &&
+      this.browse.list.sort === this.playOptions.sort &&
+      sort !== this.browse.list.sort &&
+      this.sortChoices().includes(sort);
+    if (restoreSort) this.playOptions = { ...this.playOptions, sort };
+    const base = { ...this.browse, list: listOptionsOf(this.playOptions) };
+    this.browse = restoreSelectBrowse(this.browseLibrary, saved, base, this.policy).state;
+    if (restoreSort && notify) this.options.on.playOptions?.({ ...this.playOptions });
+  }
+
+  private updateList(): void {
     const list = listOptionsOf(this.playOptions);
     if (sameBrowseListOptions(list, this.browse.list)) return;
     const { state, event } = reduceBrowse(this.browseLibrary, this.browse, { type: 'list', options: list });
@@ -1062,9 +1354,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (event.kind !== 'none') this.events.push({ kind: 'browse', event, atMs: this.now() });
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The course maker
-  // ---------------------------------------------------------------------------------------------------------------------
 
   private courseMakerState(maker: SelectCourseMaker): SelectCourseMakerState {
     const draft = maker.draft;
@@ -1123,9 +1413,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // The README dialog
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Shows the text file of the chart under the cursor, or closes the one shown. */
   private toggleReadText(): void {
@@ -1149,10 +1437,15 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
         return;
       }
       // The likeliest README comes first.
-      this.readText = { chart, files, selected: 0 };
-      this.playCue('optionOpen');
-      this.changed();
+      this.showReadText({ chart, files, selected: 0 }, 'optionOpen');
     });
+  }
+
+  private showReadText(readText: SelectReadText, cue: SystemSoundSlot): void {
+    this.readTextLookup += 1;
+    this.readText = readText;
+    this.playCue(cue);
+    this.changed();
   }
 
   /** Shows the README dialog's text file at `index`, wrapping around either end. */
@@ -1175,9 +1468,7 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     this.changed();
   }
 
-  // ---------------------------------------------------------------------------------------------------------------------
   // Sound
-  // ---------------------------------------------------------------------------------------------------------------------
 
   /** Plays a cue of the theme's sounds, without an owner: it plays out when the screen leaves. */
   private playCue(slot: SystemSoundSlot): void {
@@ -1205,9 +1496,4 @@ export class SelectSession implements SceneSession<SelectFrame, SelectIntent> {
     if (chart === undefined || source === undefined) this.options.audio.preview.focus(undefined);
     else this.options.audio.preview.focus({ chart: chart, source }, this);
   }
-}
-
-/** AC's one-player BATTLE switched by its key: on from any other battle mode, off from itself. */
-export function toggleACBattle(battleMode: PlayOptions['battleMode']): PlayOptions['battleMode'] {
-  return battleMode === '____:BATTLE' ? 'OFF' : '____:BATTLE';
 }

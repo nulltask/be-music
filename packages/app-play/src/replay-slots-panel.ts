@@ -221,6 +221,7 @@ export class ReplaySlotsPanel {
                 this.expanded && this.historyOpen
                   ? html`<label class="replay-history-scope">
                         <input
+                          class="input"
                           type="checkbox"
                           .checked=${all}
                           ?disabled=${target === undefined}

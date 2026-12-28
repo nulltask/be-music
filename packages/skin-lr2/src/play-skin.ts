@@ -1,10 +1,15 @@
-import { type ChartPlayVariant, resolveChartPlayVariant } from '@be-music/chart-model';
+import { detectFootPedal, type ChartPlayVariant, resolveChartPlayVariant } from '@be-music/chart-model';
 import { isSPToDPBattleMode, resolveEffectiveBattleMode, type BattleMode } from '@be-music/player-engine/lanes';
 import { normalizePath } from '@be-music/shared-utils/core';
-import { extractDxaArchivesAsFlatFiles } from './dxa.ts';
-import { asLoadedBytes, readFilesIntoBytesMap, type LR2SkinFileEntry } from './file-lookup.ts';
+import { openDxaArchivesAsFlatFiles } from './dxa.ts';
+import {
+  readLR2FileBytes,
+  readLR2SkinInformationType,
+  readFilesIntoBytesMap,
+  type LR2SkinFileEntry,
+} from './file-lookup.ts';
 import type { LR2SkinInputFile } from './file-lookup.ts';
-import { informationTypeToPlayVariant, peekLR2SkinInformationType } from './paths.ts';
+import { informationTypeToPlayVariant } from './paths.ts';
 import { loadLR2SkinFromSourceFiles, type LoadLR2SkinOptions, type LR2PlayVariant, type LR2Skin } from './skin.ts';
 import { readLR2SoundSet, resolveLR2SoundSetPath, type LR2SoundSet, type LR2SoundSetKey } from './sound-set.ts';
 
@@ -157,6 +162,8 @@ export interface LoadLR2ThemeOptions {
    * sounds). Sub-tasks fire in parallel; the callback receives the running "completed so far" tally.
    */
   onProgress?: LR2ThemeLoadProgressCallback;
+  /** Called for each file that cannot be read. The theme loads without it, so a host should tell the player. */
+  onReadError?: (path: string, error: unknown) => void;
 }
 
 export async function loadLR2ThemeSkinsFromFiles(
@@ -171,7 +178,10 @@ export async function loadLR2ThemeSkinsFromFiles(
   // reads, dominating the load time. Reading once and dispatching against the resulting `Map<path, bytes>` removes that
   // duplication entirely; the play / select / result / decide skins all share the same map by reference, so memory cost
   // is also lower.
-  const sharedFiles = await readFilesIntoBytesMap(sourceFiles);
+  const sharedFiles = await readFilesIntoBytesMap(
+    sourceFiles,
+    options.onReadError !== undefined ? { onReadError: options.onReadError } : {},
+  );
   // DXA flattening pass. Themes like LITONE4 pack most of their textures + bitmap fonts into `.dxa` archives sitting
   // beside the bare `.dds` / `.lr2font` files (`Play/parts/common.dxa` containing `default.dds`, etc.). The skin's
   // CSV directives reference those inner paths as if the DXA were a folder (`#IMAGE,Play/parts/common/default.dds`),
@@ -180,18 +190,16 @@ export async function loadLR2ThemeSkinsFromFiles(
   // We expand here, once per theme load, into the same map every downstream consumer reads. On-disk files always win
   // over DXA-internal candidates so an explicitly extracted folder (LR2 default ships `parts/normal/lane/default.dds`
   // both as a bare file AND inside `parts/normal.dxa`) doesn't get shadowed by stale bytes from inside the archive.
-  // Failures during DXA decode are silent — a malformed archive simply contributes no virtual entries.
+  // Failures during DXA decode are silent — a malformed archive simply contributes no virtual entries. The files stay
+  // packed until a scene reads them (`readLR2FileBytes`): LITONE4's 380 MB of archives unpack to 1.6 GB.
   const dxaSeed: Array<readonly [string, Uint8Array]> = [];
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.dxa')) continue;
-    const bytes = asLoadedBytes(entry);
+    const bytes = readLR2FileBytes(entry);
     if (bytes) dxaSeed.push([path, bytes]);
   }
-  for (const { path, bytes } of extractDxaArchivesAsFlatFiles(dxaSeed)) {
-    if (sharedFiles.has(path)) continue;
-    // The asset map is `Map<string, LR2SkinFileEntry>` where `AssetFileEntry = Uint8Array | InputFile`. The Uint8Array
-    // branch is the eager-loaded one that `asLoadedBytes` returns directly, so DXA-extracted bytes can go in as-is.
-    (sharedFiles as Map<string, LR2SkinFileEntry>).set(path, bytes);
+  for (const { path, file } of openDxaArchivesAsFlatFiles(dxaSeed)) {
+    if (!sharedFiles.has(path)) sharedFiles.set(path, file);
   }
   // Total = play variants (one per LR2_PLAY_VARIANTS entry) + select skin + result skin + decide skin + course-result
   // skin + 7 theme BGMs (select / decide / clear / fail / result / course clear / course fail) + 7 system sounds
@@ -208,7 +216,7 @@ export async function loadLR2ThemeSkinsFromFiles(
     });
   // LR2 finds its system sounds through the sound set (`LR2files/Sound/lr2.lr2ss`), which names each file; the
   // stems below are only the fallback for a drop that has no sound set or lacks the file it names.
-  const soundSet = readLR2SoundSet(sharedFiles, (path) => asLoadedBytes(sharedFiles.get(path)));
+  const soundSet = readLR2SoundSet(sharedFiles, (path) => readLR2FileBytes(sharedFiles.get(path)));
   const pickSound = (key: LR2SoundSetKey, stems: readonly string[]): LR2ThemeAudioRef | undefined =>
     pickFromSoundSet(sharedFiles, soundSet, key) ??
     stems.reduce<LR2ThemeAudioRef | undefined>(
@@ -231,15 +239,17 @@ export async function loadLR2ThemeSkinsFromFiles(
   );
   // A BATTLE play skin only from a theme that declares one: the loader would otherwise borrow an SP skin for it. A 5KEY
   // BATTLE takes the 7KEY one when the theme has no 5KEY one.
-  const declaredBattleVariants = new Set<LR2PlayVariant>();
+  const optionalVariants: LR2PlayVariant[] = [...LR2_BATTLE_PLAY_VARIANTS, 'fp'];
+  const declaredVariants = new Set<LR2PlayVariant>();
   for (const [path, entry] of sharedFiles) {
     if (!path.toLowerCase().endsWith('.lr2skin')) continue;
-    const declared = informationTypeToPlayVariant(peekLR2SkinInformationType(asLoadedBytes(entry)) ?? -1);
-    if (declared === '7-battle') declaredBattleVariants.add('7-battle').add('5-battle');
-    if (declared === '5-battle') declaredBattleVariants.add('5-battle');
+    const declared = informationTypeToPlayVariant(readLR2SkinInformationType(entry) ?? -1);
+    if (declared === '7-battle') declaredVariants.add('7-battle').add('5-battle');
+    if (declared === 'fp') declaredVariants.add('fp');
+    if (declared === '5-battle') declaredVariants.add('5-battle');
   }
-  const battlePlaySkins = LR2_BATTLE_PLAY_VARIANTS.map((playVariant) =>
-    declaredBattleVariants.has(playVariant)
+  const optionalSkins = optionalVariants.map((playVariant) =>
+    declaredVariants.has(playVariant)
       ? loadLR2SkinFromSourceFiles(sharedFiles, { kind: 'play', playVariant, resources: beforePlay })
       : undefined,
   );
@@ -312,8 +322,8 @@ export async function loadLR2ThemeSkinsFromFiles(
       playSkins[variant] = skin;
     }
   });
-  LR2_BATTLE_PLAY_VARIANTS.forEach((variant, index) => {
-    const skin = battlePlaySkins[index];
+  optionalVariants.forEach((variant, index) => {
+    const skin = optionalSkins[index];
     if (skin) playSkins[variant] = skin;
   });
   return {
@@ -597,6 +607,9 @@ export function pickLR2PlaySkinVariant(
           ),
         }
       : battle;
+  if ((effective?.battleMode ?? 'OFF') === 'OFF' && detectFootPedal(chartEntry.chart, target, chartEntry.chartPath)) {
+    return (['fp', '9', '14', '10'] as const).find((key) => playSkins[key] !== undefined);
+  }
   return playSkinOrder(target, effective).find((variant) => playSkins[variant] !== undefined);
 }
 

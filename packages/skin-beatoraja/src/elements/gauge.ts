@@ -17,22 +17,18 @@
 //   - 0 RANDOM:    `animation = floor(random() * (range + 1))`
 //   - 1 INCLEASE:  `animation = (animation + range) % (range + 1)`
 //   - 2 DECLEASE:  `animation = (animation + 1) % (range + 1)`
-//   - 3 FLICKERING: special case — `animation = (time % cycle)` is unused; instead the picker
-//     paints filled / empty + an extra "bright top" overlay at `i == notes`.
+//   - 3 FLICKERING: the picker paints filled / empty + an extra "bright top" overlay at
+//     `i == notes`, whose alpha runs up and down over each `cycle` (`beatorajaGaugeFlickerAlpha`).
 //
 // `range` is the animation frame stride (NOT a "rim distance threshold" as the previous
 // heuristic claimed). `cycle` (= `duration` in Java) is the per-frame interval in ms.
 //
-// **Node layout for default play9** (12 nodes, type=3 FLICKERING):
-//
-//   nodes[0..5]   = NORMAL gauge mode (above-border / below-border × 3 frame slots)
-//   nodes[6..11]  = (overlap; default play9 only authors enough for one mode)
-//
-// In practice authors don't ship the full 9 modes × 6 = 54 cells. They ship the modes their
-// chart actually exercises and the resolver clamps via `Math.min(idx, nodes.length - 1)` so
-// out-of-range indices fall back to the last available cell.
+// **Node layouts.** The six slabs take 36 nodes. A skin may author 4, 8 or 12 instead, which
+// `JsonSkinObjectLoader` spreads over the 36 (`expandBeatorajaGaugeNodes`): the default skin's
+// 9 KEY and 14 KEY gauges author 4.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
 
 /**
@@ -128,7 +124,7 @@ export function beatorajaGaugeModeFromString(type: string | undefined): Beatoraj
 export interface BeatorajaGaugeElement {
   /** Destination id this gauge targets. Same id space as image / value / text / graph / slider. */
   id: BeatorajaImageId;
-  /** Sub-image ids — packed in 6-cell slabs per gauge mode (see file header). */
+  /** Sub-image ids in 6-cell slabs per gauge mode, a 4, 8 or 12-node gauge spread over all six (see file header). */
   nodes: ReadonlyArray<BeatorajaImageId>;
   /** Total cell count painted across the destination rect's width. Defaults to 50. */
   parts: number;
@@ -143,8 +139,9 @@ export interface BeatorajaGaugeElement {
   range: number;
   /** Per-cycle interval in ms (beatoraja `SkinGauge.duration`). Defaults to `33`. */
   cycle: number;
-  /** Pulse keyframe times — preserved for forward compat; not consumed by the picker today. */
+  /** When a result screen's gauge starts filling up from its minimum, in ms (`SkinGauge.starttime`). Defaults to `0`. */
   starttime: number;
+  /** When it reaches the final value, in ms (`SkinGauge.endtime`). Defaults to `500`. */
   endtime: number;
   /** `if` codes that gate visibility. */
   ifCodes: ReadonlyArray<number>;
@@ -175,6 +172,63 @@ export function normalizeBeatorajaGauge(input: unknown): BeatorajaGaugeElement |
   return undefined;
 }
 
+/**
+ * Which of the 36 nodes each authored node stands for, by how many a skin authors (`JsonSkinObjectLoader`'s
+ * `indexmap`). Six nodes make a gauge mode's slab: lit, unlit and tip, each above and below the clear border.
+ */
+const GAUGE_NODE_MAPS: ReadonlyMap<number, readonly (readonly number[])[]> = new Map([
+  [
+    4,
+    [
+      [0, 4, 6, 10, 12, 16, 18, 22, 24, 28, 30, 34],
+      [1, 5, 7, 11, 13, 17, 19, 23, 25, 29, 31, 35],
+      [2, 8, 14, 20, 26, 32],
+      [3, 9, 15, 21, 27, 33],
+    ],
+  ],
+  [
+    8,
+    [
+      [12, 16, 18, 22],
+      [13, 17, 19, 23],
+      [14, 20],
+      [15, 21],
+      [0, 4, 6, 10, 24, 28, 30, 34],
+      [1, 5, 7, 11, 25, 29, 31, 35],
+      [2, 8, 26, 32],
+      [3, 9, 27, 33],
+    ],
+  ],
+  [
+    12,
+    [
+      [12, 18],
+      [13, 19],
+      [14, 20],
+      [15, 21],
+      [0, 6, 24, 30],
+      [1, 7, 25, 31],
+      [2, 8, 26, 32],
+      [3, 9, 27, 33],
+      [16, 22],
+      [17, 23],
+      [4, 10, 28, 34],
+      [5, 11, 29, 35],
+    ],
+  ],
+]);
+
+/** Spreads a 4, 8 or 12-node gauge over the 36 nodes the picker indexes; any other count stays as authored. */
+export function expandBeatorajaGaugeNodes(nodes: readonly BeatorajaImageId[]): readonly BeatorajaImageId[] {
+  const map = GAUGE_NODE_MAPS.get(nodes.length);
+  if (map === undefined) return nodes;
+  const expanded: BeatorajaImageId[] = [];
+  map.forEach((indices, node) => {
+    for (const index of indices) expanded[index] = nodes[node]!;
+  });
+  return expanded;
+}
+
 function normalizeOne(entry: NormalizedElement): BeatorajaGaugeElement | undefined {
   const f = entry.fields;
   const id = f.id;
@@ -188,7 +242,7 @@ function normalizeOne(entry: NormalizedElement): BeatorajaGaugeElement | undefin
   if (nodes.length === 0) return undefined;
   return {
     id,
-    nodes,
+    nodes: expandBeatorajaGaugeNodes(nodes),
     parts: numberField(f, 'parts', 50),
     type: numberField(f, 'type', 0),
     range: numberField(f, 'range', 3),
@@ -225,6 +279,37 @@ export function computeBeatorajaGaugeAnimation(gauge: BeatorajaGaugeElement, now
       // values — matches the visual feel without the per-frame instability of true random.
       return ((cycleCount * 1664525 + 1013904223) >>> 0) % period;
   }
+}
+
+/**
+ * The FLICKERING overlay's alpha at `nowMs`: up over the first half of each `cycle` and down over the second
+ * (`SkinGauge.draw`, whose `animation` is `time % duration` for this style).
+ */
+export function beatorajaGaugeFlickerAlpha(gauge: Pick<BeatorajaGaugeElement, 'cycle'>, nowMs: number): number {
+  const { cycle } = gauge;
+  const peak = cycle / 2 - 1;
+  if (!(peak > 0) || !Number.isFinite(nowMs)) return 1;
+  const animation = Math.trunc(Math.max(0, nowMs)) % cycle;
+  const alpha = (animation < cycle / 2 ? animation : cycle - 1 - animation) / peak;
+  return Math.min(1, Math.max(0, alpha));
+}
+
+/**
+ * The gauge as a result screen shows it `nowMs` into the scene: at its minimum before `starttime`, then filling up to
+ * the final value until `endtime` (`SkinGauge.prepare`). beatoraja's recovery gauges have a minimum of 2 % and its
+ * survival and course gauges none (`GaugeProperty`).
+ */
+export function resolveBeatorajaResultGaugeFill(
+  gauge: Pick<BeatorajaGaugeElement, 'starttime' | 'endtime'>,
+  state: BeatorajaGaugeState,
+  nowMs: number,
+): BeatorajaGaugeState {
+  const { starttime, endtime } = gauge;
+  if (!Number.isFinite(nowMs) || nowMs >= Math.max(starttime, endtime)) return state;
+  const min = state.mode <= BEATORAJA_GAUGE_MODE.NORMAL ? 2 : 0;
+  if (nowMs < starttime) return { ...state, value: min };
+  const filled = (state.max * (nowMs - starttime)) / (endtime - starttime);
+  return { ...state, value: Math.min(state.value, Math.max(filled, min)) };
 }
 
 /**
@@ -305,7 +390,22 @@ function pickNode(nodes: ReadonlyArray<BeatorajaImageId>, index: number): Beator
   return nodes[index];
 }
 
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+/**
+ * How many cells a gauge of `parts` has once a chart option has changed the play mode (`SkinGauge.prepare`): for each
+ * gauge the mode has, the fewest from `parts` up to its maximum whose edges meet its clear border, and the most of
+ * those. beatoraja counts in 32-bit floats, in which a third or a seventh of a gauge meets nothing.
+ */
+export function resolveBeatorajaGaugeParts(
+  parts: number,
+  gauges: Iterable<{ readonly max: number; readonly border: number }>,
+): number {
+  let most = parts;
+  for (const { max, border } of gauges) {
+    for (let count = Math.max(1, parts); count <= max; count += 1) {
+      if (border % Math.fround(max / count) !== 0) continue;
+      most = Math.max(most, count);
+      break;
+    }
+  }
+  return most;
 }

@@ -9,9 +9,11 @@ import {
   normalizeObjectKey,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BeMusicMeasure,
   type BMSControlFlowEntry,
   type BMSControlFlowHeaderEntry,
 } from '@be-music/chart-source';
+import { replacesMeasureLength } from './beats.ts';
 import { formatRational, type Rational } from './fingerprint-rational.ts';
 import {
   bucketEvents,
@@ -26,6 +28,7 @@ import {
   formatTimeline,
   formatTotal,
   HEADER_BUCKET,
+  isLaneModeChannel,
   LENGTHS_BUCKET,
   MINES_BUCKET,
   parseJudge,
@@ -68,8 +71,25 @@ interface DeltaLists {
   lengths: Array<Keyed<[number, Rational]>>;
 }
 
-type HeaderField = 'bpm' | 'baseBPM' | 'judge' | 'total' | 'player3' | 'playOptions';
-export const HEADER_FIELDS: ReadonlyArray<HeaderField> = ['bpm', 'baseBPM', 'judge', 'total', 'player3', 'playOptions'];
+type HeaderField =
+  | 'bpm'
+  | 'baseBPM'
+  | 'judge'
+  | 'total'
+  | 'player3'
+  | 'extensionLanes'
+  | 'unjudgedLanes'
+  | 'playOptions';
+export const HEADER_FIELDS: ReadonlyArray<HeaderField> = [
+  'bpm',
+  'baseBPM',
+  'judge',
+  'total',
+  'player3',
+  'extensionLanes',
+  'unjudgedLanes',
+  'playOptions',
+];
 
 export interface ItemDelta {
   add: DeltaLists;
@@ -86,7 +106,7 @@ export function timeKey(time: FpTime): string {
 }
 
 function noteKey(note: NoteItem): string {
-  return `${timeKey(note.t)}|${note.lane}|${note.end ? timeKey(note.end) : ''}|${note.ln ?? ''}|${note.fz ?? ''}`;
+  return `${timeKey(note.t)}|${note.lane}|${note.end ? timeKey(note.end) : ''}|${note.ln ?? ''}|${note.fz ?? ''}${note.zoneEnd === true ? '|e' : ''}`;
 }
 
 function mineKey(mine: MineItem): string {
@@ -109,7 +129,8 @@ function sameNote(a: NoteItem, b: NoteItem): boolean {
     sameTime(a.t, b.t) &&
     (a.end === undefined ? b.end === undefined : b.end !== undefined && sameTime(a.end, b.end)) &&
     a.ln === b.ln &&
-    a.fz === b.fz
+    a.fz === b.fz &&
+    a.zoneEnd === b.zoneEnd
   );
 }
 
@@ -137,6 +158,10 @@ function formatHeaderField(header: Partial<HeaderItems>, field: HeaderField): un
       return header.total === undefined ? undefined : formatTotal(header.total);
     case 'player3':
       return header.player3;
+    case 'extensionLanes':
+      return header.extensionLanes === undefined ? undefined : [...header.extensionLanes];
+    case 'unjudgedLanes':
+      return header.unjudgedLanes === undefined ? undefined : [...header.unjudgedLanes];
     case 'playOptions':
       return header.playOptions === undefined ? undefined : { ...header.playOptions };
     default:
@@ -304,6 +329,13 @@ export interface ReplayContext {
   laneCache?: LaneNotesCache;
 }
 
+/** The measures by index: the first one listed where a chart lists one twice. */
+function firstMeasures(measures: readonly BeMusicMeasure[]): Map<number, BeMusicMeasure> {
+  const byIndex = new Map<number, BeMusicMeasure>();
+  for (const measure of measures) if (!byIndex.has(measure.index)) byIndex.set(measure.index, measure);
+  return byIndex;
+}
+
 /**
  * The chart for one outcome, as the parser's `resolveControlFlow` builds it: the content outside control flow, then the
  * applied lines in file order (headers re-applied with the parser's rules, objects appended). Returns the buckets the
@@ -319,7 +351,7 @@ function replayEntries(
     ...top,
     metadata: { ...top.metadata },
     resources: { ...top.resources, bpm: { ...top.resources.bpm }, stop: { ...top.resources.stop } },
-    measures: top.measures.map((measure) => ({ index: measure.index, length: measure.length })),
+    measures: top.measures.map((measure) => ({ ...measure })),
     bms: {
       ...top.bms,
       lnObjs: [...(top.bms.lnObjs ?? [])],
@@ -332,6 +364,7 @@ function replayEntries(
   };
   const touched = new Set<string>();
   const added = new Map<string, BeMusicEvent[]>();
+  let measures: Map<number, BeMusicMeasure> | undefined;
   for (const index of applied) {
     const entry = entries[index]!;
     if (entry.kind === 'header') {
@@ -342,19 +375,26 @@ function replayEntries(
       continue;
     }
     if (typeof entry.measureLength === 'number' && entry.measureLength > 0) {
-      const existing = json.measures.find((measure) => measure.index === entry.measure);
-      if (existing) {
-        existing.length = entry.measureLength;
-      } else {
-        json.measures.push({ index: entry.measure, length: entry.measureLength });
+      const { measure: index, measureLength: length, bmsLineOrder } = entry;
+      measures ??= firstMeasures(json.measures);
+      const existing = measures.get(index);
+      if (replacesMeasureLength(entry, existing)) {
+        if (existing) {
+          Object.assign(existing, { length, bmsLineOrder });
+        } else {
+          const measure = { index, length, bmsLineOrder };
+          json.measures.push(measure);
+          measures.set(index, measure);
+        }
+        touched.add(LENGTHS_BUCKET);
       }
-      touched.add(LENGTHS_BUCKET);
     }
     const channel = normalizeChannel(entry.channel);
     const bucket = bucketOfChannel(channel);
     if (bucket === undefined) {
       continue;
     }
+    if (entry.events.length > 0 && isLaneModeChannel(channel)) touched.add(HEADER_BUCKET);
     for (const event of entry.events) {
       // Optional fields are assigned, not spread, to keep the hidden classes of parsed events.
       const replayed: BeMusicEvent = {
@@ -500,6 +540,16 @@ function applyFingerprintHeader(
     case 'LNOBJ':
       if (value.length > 0) {
         json.bms.lnObjs = [...(json.bms.lnObjs ?? []), normalizeObjectKey(value, base)];
+        touched.add(ALL_LANES);
+      }
+      return;
+    case 'CNOBJ':
+    case 'HCNOBJ':
+    case 'HLNOBJ':
+      if (value.length > 0) {
+        // KaleidBeat's `#LNOBJ` variants add up over their lines too.
+        const field = command === 'CNOBJ' ? 'cnObjs' : command === 'HCNOBJ' ? 'hcnObjs' : 'hlnObjs';
+        json.bms[field] = [...(json.bms[field] ?? []), normalizeObjectKey(value, base)];
         touched.add(ALL_LANES);
       }
       return;
@@ -729,6 +779,12 @@ export function parseDelta(branch: FingerprintBranch): ItemDelta {
   }
   if (change.player3 !== undefined) {
     header.player3 = change.player3;
+  }
+  if (change.extensionLanes !== undefined) {
+    header.extensionLanes = [...change.extensionLanes];
+  }
+  if (change.unjudgedLanes !== undefined) {
+    header.unjudgedLanes = [...change.unjudgedLanes];
   }
   if (change.playOptions !== undefined) {
     header.playOptions = { ...change.playOptions };

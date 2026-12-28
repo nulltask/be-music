@@ -10,7 +10,7 @@ import type { PlaySessionOptions } from './play-options.ts';
 
 /** The play's members a seek reads and writes: the play session's members of these names. */
 export interface PlaySeekContext {
-  readonly options: Readonly<Pick<PlaySessionOptions, 'autoPlay' | 'replay' | 'allowSeek'>>;
+  readonly options: Readonly<Pick<PlaySessionOptions, 'autoPlay' | 'autoPlaySwitch' | 'replay' | 'allowSeek'>>;
   readonly disposed: boolean;
   readonly exiting: boolean;
   readonly sharedEngineInputSignals: PlayerInputSignalBus | undefined;
@@ -20,7 +20,10 @@ export interface PlaySeekContext {
 /** Whether `play` can seek now: an AUTO play, replay or opted-in practice play whose engine is prepared and is not leaving. Intro seeks choose its starting position. */
 export function canSeekPlay(play: PlaySeekContext): boolean {
   return (
-    (play.options.autoPlay === true || play.options.replay !== undefined || play.options.allowSeek === 'practice') &&
+    (play.options.autoPlay === true ||
+      play.options.autoPlaySwitch === true ||
+      play.options.replay !== undefined ||
+      play.options.allowSeek === 'practice') &&
     !play.disposed &&
     !play.exiting &&
     play.sharedEngineInputSignals !== undefined
@@ -53,6 +56,37 @@ export function resolveSeekWaiters(play: Pick<PlaySeekContext, 'seekWaiters'>, s
     if (Math.abs(waiters[index]!.seconds - seconds) < 1e-9) last = index;
   }
   for (const waiter of waiters.splice(0, last >= 0 ? last + 1 : waiters.length)) waiter.resolve();
+}
+
+/** The play's members a hand-over of the lanes reads and writes: the play session's members of these names. */
+export interface PlayAutoSwitchContext {
+  readonly options: Pick<PlaySessionOptions, 'autoPlay' | 'autoPlaySwitch' | 'replay'>;
+  readonly disposed: boolean;
+  readonly exiting: boolean;
+  readonly sharedEngineInputSignals: PlayerInputSignalBus | undefined;
+  readonly secondPlayer?: unknown;
+}
+
+/**
+ * Whether `play` hands its lanes between the player and AUTO: one made to (`PlaySessionOptions.autoPlaySwitch`) that
+ * is neither a replay nor a two-player play, whose engine plays one way only.
+ */
+export function canSwitchAutoPlay(play: Pick<PlayAutoSwitchContext, 'options' | 'secondPlayer'>): boolean {
+  return play.options.autoPlaySwitch === true && play.options.replay === undefined && play.secondPlayer === undefined;
+}
+
+/**
+ * Hands the lanes of a play that can switch (`PlaySessionOptions.autoPlaySwitch`) to AUTO (`enabled`) or back to the
+ * player: the engine changes who judges at its next tick, in place (`{ kind: 'auto-play' }`), and the play's `autoPlay`
+ * option follows, which the frames and the keys read. Before the engine is up it sets who starts the chart. Returns
+ * whether the play took it: not one that cannot switch ({@link canSwitchAutoPlay}) or that is leaving.
+ */
+export function setPlayAutoPlay(play: PlayAutoSwitchContext, enabled: boolean): boolean {
+  if (!canSwitchAutoPlay(play) || play.disposed || play.exiting) return false;
+  if ((play.options.autoPlay === true) === enabled) return true;
+  play.options.autoPlay = enabled;
+  play.sharedEngineInputSignals?.pushCommand({ kind: 'auto-play', enabled });
+  return true;
 }
 
 /** The engine is gone (the play ended or was disposed): every seek still waiting settles. */

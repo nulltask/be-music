@@ -1,7 +1,7 @@
 import type { PlayerLoadComponentStatus } from '@be-music/player-engine';
 import type { StageFileANSIImage } from '../bga.ts';
 import { buildKittyGraphicsDeleteImageSequence, buildKittyGraphicsRenderSequence } from '../tui/kitty-graphics.ts';
-import { truncateForDisplay } from './selection-format.ts';
+import { measureDisplayWidth, padDisplayWidth, truncateForDisplay } from './selection-format.ts';
 
 export interface PlayLoadingProgress {
   ratio: number;
@@ -189,7 +189,7 @@ export function clearPlayLoadingStageFileImage(state: PlayLoadingScreenRenderSta
 }
 
 function stylePlayLoadingOverlayFallbackLine(text: string, lineWidth: number): string {
-  return `\u001b[38;2;255;255;255;48;2;0;0;0m${truncateForDisplay(text, lineWidth).padEnd(lineWidth, ' ')}\u001b[0m`;
+  return `\u001b[38;2;255;255;255;48;2;0;0;0m${padDisplayWidth(truncateForDisplay(text, lineWidth), lineWidth)}\u001b[0m`;
 }
 
 function stylePlayLoadingOverlayLineOnImage(
@@ -198,22 +198,24 @@ function stylePlayLoadingOverlayLineOnImage(
   rowIndex: number,
   stageFileImage: StageFileANSIImage,
 ): string {
-  const content = truncateForDisplay(text, lineWidth).padEnd(lineWidth, ' ');
+  const content = padDisplayWidth(truncateForDisplay(text, lineWidth), lineWidth);
   if (rowIndex >= stageFileImage.height) {
     return stylePlayLoadingOverlayFallbackLine(content, lineWidth);
   }
 
   let line = '';
   let currentStyle = '';
-  for (let index = 0; index < content.length; index += 1) {
-    const bg = getStageFilePixel(stageFileImage, rowIndex, index);
+  let column = 0;
+  for (const character of content) {
+    const bg = getStageFilePixel(stageFileImage, rowIndex, column);
+    column += measureDisplayWidth(character);
     const fg = resolveOverlayTextColor(bg.r, bg.g, bg.b);
     const nextStyle = `\u001b[38;2;${fg.r};${fg.g};${fg.b};48;2;${bg.r};${bg.g};${bg.b}m`;
     if (nextStyle !== currentStyle) {
       line += nextStyle;
       currentStyle = nextStyle;
     }
-    line += content[index];
+    line += character;
   }
   if (currentStyle.length > 0) {
     line += '\u001b[0m';
@@ -227,15 +229,17 @@ function stylePlayLoadingOverlayLineOnKittyImage(
   rowIndex: number,
   stageFileImage: StageFileANSIImage,
 ): string {
-  const content = truncateForDisplay(text, lineWidth).padEnd(lineWidth, ' ');
+  const content = padDisplayWidth(truncateForDisplay(text, lineWidth), lineWidth);
   if (rowIndex >= stageFileImage.height) {
     return truncateForDisplay(text, lineWidth);
   }
 
   let line = '';
   let currentStyle = '';
-  for (let index = 0; index < content.length; index += 1) {
-    const character = content[index] ?? ' ';
+  let column = 0;
+  for (const character of content) {
+    const characterColumn = column;
+    column += measureDisplayWidth(character);
     if (character === ' ') {
       if (currentStyle.length > 0) {
         line += '\u001b[0m';
@@ -245,7 +249,7 @@ function stylePlayLoadingOverlayLineOnKittyImage(
       continue;
     }
 
-    const bg = getStageFilePixel(stageFileImage, rowIndex, index);
+    const bg = getStageFilePixel(stageFileImage, rowIndex, characterColumn);
     const fg = resolveOverlayTextColor(bg.r, bg.g, bg.b);
     const nextStyle = `\u001b[38;2;${fg.r};${fg.g};${fg.b}m`;
     if (nextStyle !== currentStyle) {

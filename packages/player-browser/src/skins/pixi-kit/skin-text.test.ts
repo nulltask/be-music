@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { addHitArea, collectHitAreas } from './skin-text.ts';
+import { noteFontArrival } from './font-arrival.ts';
+import { addHitArea, collectHitAreas, resolveSkinTextStyle } from './skin-text.ts';
+
+describe('resolveSkinTextStyle', () => {
+  it('shares one style per look until a face arrives that draws the text differently', () => {
+    const options = { size: 12, fontFamily: 'M PLUS 1p, sans-serif' };
+    const [label, title] = [resolveSkinTextStyle('LEVEL', options), resolveSkinTextStyle('曲名', options)];
+    expect(resolveSkinTextStyle('BPM', options)).toBe(label);
+    noteFontArrival([{ unicodeRange: 'U+66F2, U+540D' }]);
+    expect(resolveSkinTextStyle('LEVEL', options)).toBe(label);
+    expect(resolveSkinTextStyle('曲名', options)).not.toBe(title);
+  });
+});
 
 describe('collectHitAreas', () => {
   it('gathers the hit areas declared while building', () => {

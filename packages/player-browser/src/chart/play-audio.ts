@@ -14,6 +14,7 @@ import {
 import { normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import { loadAssetBytes, resolveChartAudioAsset } from '../collection/collection.ts';
+import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetEntry, BrowserAssetSource } from '../collection/types.ts';
 import {
   resolveSampleStretchRates,
@@ -21,6 +22,7 @@ import {
   type TempoPitchMode,
   type TimeStretchAlgorithm,
 } from '../runtime/play-tempo.ts';
+import { decodeAudioBytes } from '../runtime/audio-decode.ts';
 import type { ChartSampleCache } from '../runtime/chart-sample-cache.ts';
 import { decodedSampleKey } from '../runtime/web-audio-session.ts';
 import { prepareWAVPlaybackBuffer, readNativeAudioSampleRate } from '../runtime/wav-playback.ts';
@@ -136,6 +138,16 @@ export function estimateMaxAudioSeconds(bytes: Uint8Array): number {
   return compressed;
 }
 
+/** The bytes the chart's samples download before they decode (`remoteBytesOf`): 0 for files on this device. */
+export function playSampleRemoteBytes(options: Pick<LoadPlaySamplesOptions, 'chart' | 'source' | 'chartPath'>): number {
+  const { chart, source, chartPath } = options;
+  const pathPrefix = typeof chart.bms.pathWAV === 'string' ? chart.bms.pathWAV : undefined;
+  const paths = Object.values(resolveReferencedBmsWAVResources(chart)).filter(
+    (path): path is string => typeof path === 'string',
+  );
+  return remoteBytesOf(paths.map((path) => resolveChartAudioAsset(source, chartPath, path, { pathPrefix })));
+}
+
 /**
  * Decodes every `#WAVxx` sample the chart plays into `samples` (codec fallbacks via `resolveChartAudioAsset`, honouring
  * `#PATH_WAV`) and, for keep pitch, stretches them to the play tempo once so they then play at their own pitch.
@@ -209,7 +221,7 @@ export async function loadPlaySamples(options: LoadPlaySamplesOptions): Promise<
         // Triggered only before the window: decoded when it may still ring at its start.
         if (ringsFrom !== undefined && ringsFrom + estimateMaxAudioSeconds(bytes) <= options.window!.startSeconds)
           return;
-        const decoded = await audioContext.decodeAudioData(bytes.slice().buffer);
+        const decoded = await decodeAudioBytes(audioContext, bytes);
         let nativeSampleRate: number | undefined;
         if (nativeRatePaths.has(path)) {
           // The PCM decoded; an unreadable container header only loses the EXWAV native-rate reference.
@@ -236,11 +248,20 @@ export async function loadPlaySamples(options: LoadPlaySamplesOptions): Promise<
       }
     }
   };
+  // A sound read from a server downloads before it decodes: the progress follows the bytes as well as the files.
+  const progress = followRemoteLoad(
+    remoteBytesOf(decodePaths.map((path) => resolveChartAudioAsset(source, chartPath, path, { pathPrefix }))),
+    (fraction) => options.onDecodeProgress?.(fraction),
+  );
   let processed = 0;
-  await runWithConcurrency(decodePaths, concurrency, async (path) => {
-    await decodePath(path);
-    if (!isCancelled()) options.onDecodeProgress?.(++processed / decodePaths.length);
-  });
+  try {
+    await runWithConcurrency(decodePaths, concurrency, async (path) => {
+      await decodePath(path);
+      if (!isCancelled()) progress.items(++processed / decodePaths.length);
+    });
+  } finally {
+    progress.close();
+  }
   const stretchResources: Record<string, string> = {};
   for (const [key, path] of Object.entries(wavResources)) {
     const modifiers = playbackModifiers.get(key);

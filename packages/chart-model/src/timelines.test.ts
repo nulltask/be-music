@@ -48,6 +48,21 @@ describe('timeline', () => {
     expect(beatAtSeconds(3.5)).toBeCloseTo(3, 6);
   });
 
+  test('createBeatAtSecondsResolverFromTimingResolver: runs the header BPM from a start before the chart', () => {
+    const json = createEmptyJSON('bms');
+    json.metadata.bpm = 60;
+    json.events = [
+      { measure: 0, position: [0, 1], channel: '03', value: '78' },
+      { measure: 0, position: [0, 1], channel: '11', value: '01' },
+    ];
+    const timing = createTimingResolver(json);
+    const beatAt = createBeatAtSecondsResolverFromTimingResolver(timing, -4);
+    expect([-5, -4, -1, 0, 1].map(beatAt)).toEqual([-4, -4, -1, 0, 2]);
+    // Without a start, or with one inside the chart, the chart's first beat is the earliest.
+    for (const start of [undefined, 0, 3, Number.NaN])
+      expect([-4, 0, 1].map(createBeatAtSecondsResolverFromTimingResolver(timing, start))).toEqual([0, 0, 2]);
+  });
+
   test('createBeatAtSecondsResolver: works for non-monotonic queries', () => {
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
@@ -167,6 +182,22 @@ describe('timeline', () => {
     ]);
   });
 
+  test('createMeasureBoundariesBeats adds a bar line at each KaleidBeat ST object', () => {
+    const json = createEmptyJSON('bms');
+    json.events = [
+      { measure: 1, channel: '11', position: [0, 1], value: '01' },
+      { measure: 0, channel: 'ST', position: [1, 2], value: '01' },
+      { measure: 1, channel: 'st', position: [0, 4], value: 'ZZ' },
+      { measure: 1, channel: 'ST', position: [3, 4], value: '01' },
+      { measure: 1, channel: 'ST', position: [3, 4], value: '02' },
+      { measure: 1, channel: 'ST', position: [1, 4], value: '00' },
+    ];
+    // Measure starts 0 and 4, and the objects at beats 2 and 7; the one on the measure start adds nothing.
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 2, 4, 7]);
+    json.sourceFormat = 'bmson';
+    expect(createMeasureBoundariesBeats(json, createBeatResolver(json))).toEqual([0, 4]);
+  });
+
   test('createMeasureBoundariesBeats draws exactly the lines a bmson chart authors', () => {
     const json = createEmptyJSON('bmson');
     json.events = [{ measure: 1, channel: '11', position: [0, 1], value: '01' }];
@@ -222,17 +253,20 @@ describe('timeline', () => {
     ]);
   });
 
-  test('createScrollTimeline and createSpeedTimeline ignore missing, invalid, and negative values', () => {
+  test('createScrollTimeline and createSpeedTimeline ignore missing and invalid values', () => {
     const json = createEmptyJSON('bms');
     json.bms.scroll['01'] = 1.5;
     json.bms.scroll['02'] = Number.NaN;
     json.bms.speed['01'] = 1;
     json.bms.speed['02'] = -1;
+    json.bms.speed['03'] = Number.POSITIVE_INFINITY;
     json.events = [
       { measure: -1, channel: 'SC', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SC', position: [0, 1], value: '02' },
       { measure: 1, channel: 'SC', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SP', position: [0, 1], value: '02' },
+      { measure: 1, channel: 'SP', position: [0, 1], value: '03' },
+      { measure: 1, channel: 'SP', position: [0, 1], value: '04' },
       { measure: 2, channel: 'SP', position: [0, 1], value: '01' },
     ];
 
@@ -245,7 +279,11 @@ describe('timeline', () => {
       },
     } as unknown as ReturnType<typeof createBeatResolver>;
     expect(createScrollTimeline(json, beatResolver)).toEqual([{ beat: 4, speed: 1.5 }]);
-    expect(createSpeedTimeline(json, beatResolver)).toEqual([{ beat: 8, speed: 1 }]);
+    // A negative SPEED counts, as in Bemuse and beatoraja.
+    expect(createSpeedTimeline(json, beatResolver)).toEqual([
+      { beat: 0, speed: -1 },
+      { beat: 8, speed: 1 },
+    ]);
   });
 
   test('createBeatAtSecondsResolverFromTimingResolver falls back cleanly without tempo points', () => {

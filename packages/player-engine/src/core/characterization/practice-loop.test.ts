@@ -121,6 +121,138 @@ describe('PRACTICE loop (#949)', () => {
     expect((play.summary?.perfect ?? 0) + (play.summary?.great ?? 0)).toBe(1);
   });
 
+  describe('a press around the loop, meant for the next round’s first beat', () => {
+    // Bar 2 with 11 @ 4.0 on its first beat, which the first round hits on the play clock's 2000.
+    const loopBar = (restBarsAfter: number, extra: readonly string[] = []) => ({
+      driver: 'manual' as const,
+      chart: parseChart(
+        ['#PLAYER 1', '#BPM 120', '#RANK 2', '#TOTAL 160', '#WAV02 key.wav', '#00211:0200', ...extra].join('\n'),
+        'bms',
+      ),
+      options: {
+        practice: { ...range, startMs: 4000, endMs: 6000, restBarsBefore: 0, restBarsAfter, loop: true },
+      },
+    });
+    const judged = (judges: readonly string[], fromMs: number): string[] =>
+      judges
+        .filter((entry) => Number.parseFloat(entry) >= fromMs)
+        .map((entry) =>
+          entry
+            .replace(/^\S+ /, '')
+            .replace(/combo=\S+ /, '')
+            .replace(/ gauge.*/, ''),
+        );
+
+    for (const [judgeRuleset, gauge] of [
+      ['lr2', 'GROOVE'],
+      ['beatoraja', 'NORMAL'],
+      ['dx', 'NORMAL'],
+      ['plugout', 'NORMAL'],
+    ] as const) {
+      test.each([
+        [0, -60],
+        [0, -10],
+        [0, 0],
+        [0, 10],
+        [1, -60],
+        [1, 10],
+      ])(`${judgeRuleset}: with %i bars of rest after, pressed %i ms off it, hits it`, async (restAfter, offMs) => {
+        const base = loopBar(restAfter);
+        const beatMs = 4000 + restAfter * 2000;
+        const play = await observePlay({
+          ...base,
+          options: { ...base.options, practice: { ...base.options.practice, gauge }, judgeRuleset },
+          script: [
+            ...tap(2000, '11'),
+            ...tap(beatMs + offMs, '11'),
+            command(beatMs + 500, { kind: 'interrupt', reason: 'escape' }),
+          ],
+        });
+        const [hit, ...rest] = judged(play.judges, 2500);
+        expect(rest).toEqual([]);
+        expect(hit).toMatch(/^(PERFECT|GREAT|GOOD) ch=11/);
+        expect(Number(/delta=(\S+)/.exec(hit!)?.[1] ?? 0)).toBeCloseTo(offMs, 0);
+        expect(play.summary).toMatchObject({ bad: 0, poor: 0, emptyPoor: 0 });
+      });
+    }
+
+    test('sounds the note at the press, and goes on from there after the loop', async () => {
+      const base = loopBar(0);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [...tap(2000, '11'), ...tap(3940, '11'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      const sounds = play.audio.filter((entry) => / (trigger|trigger-at|seek) /.test(entry)).slice(2);
+      expect(sounds.map((entry) => entry.replace(/^\S+ /, ''))).toEqual([
+        'trigger 11:02@2+0/2',
+        expect.stringMatching(/^seek 4(\.0\d*)?$/),
+        expect.stringMatching(/^trigger-at 11:02@2\+0\/2 \+0\.0[67]/),
+      ]);
+      expect(sounds[0]).toMatch(/^3940\.000 /);
+    });
+
+    test('hits it when the engine hears of the press only after the loop', async () => {
+      const base = loopBar(0);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [
+          ...tap(2000, '11'),
+          { atMs: 4015, down: ['11'], pressedAtMs: 3990 },
+          command(4_500, { kind: 'interrupt', reason: 'escape' }),
+        ],
+      });
+      expect(judged(play.judges, 2500)).toEqual([expect.stringMatching(/^PERFECT ch=11 delta=-(10|9\.99)/)]);
+    });
+
+    test('ANY KEY takes it to that note from any lane', async () => {
+      const base = loopBar(0, ['#00312:02']);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja', anyKey: true },
+        script: [...tap(2000, '12'), ...tap(3970, '12'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      expect(judged(play.judges, 2500)).toEqual([expect.stringMatching(/^GREAT ch=11 delta=-30/)]);
+    });
+
+    test('holds a long note from there, and lets it go when the key comes up', async () => {
+      const base = loopBar(0, ['#LNTYPE 1', '#00253:0202']);
+      const hold = (upMs: number) =>
+        observePlay({
+          ...base,
+          options: { ...base.options, judgeRuleset: 'beatoraja' },
+          script: [
+            ...tap(2000, '13', 1000),
+            { atMs: 3970, down: ['13'] },
+            { atMs: upMs, up: ['13'] },
+            command(5_500, { kind: 'interrupt', reason: 'escape' }),
+          ],
+        });
+      expect(judged((await hold(5000)).judges, 3500).filter((entry) => entry.includes('ch=13'))).toEqual([
+        expect.stringMatching(/^(PERFECT|GREAT) ch=13/),
+      ]);
+      // Let go before the loop, it breaks in the next round.
+      expect(judged((await hold(3990)).judges, 3500).filter((entry) => entry.includes('ch=13'))).toEqual([
+        expect.stringMatching(/^(BAD|POOR) ch=13/),
+      ]);
+    });
+
+    test('a press that hits a note of the round that ends stays there', async () => {
+      // 11 @ 5.875 is 125 ms before the loop: the press late for it takes it, and the next round's first beat is missed.
+      const base = loopBar(0, [`#00211:${'00'.repeat(15)}02`]);
+      const play = await observePlay({
+        ...base,
+        options: { ...base.options, judgeRuleset: 'beatoraja' },
+        script: [...tap(2000, '11'), ...tap(3890, '11'), command(4_500, { kind: 'interrupt', reason: 'escape' })],
+      });
+      expect(judged(play.judges, 2500)).toEqual([
+        expect.stringMatching(/^(PERFECT|GREAT) ch=11/),
+        expect.stringMatching(/^POOR ch=11/),
+      ]);
+    });
+  });
+
   test('AUTO plays the range’s first beat each time round, on its tick rather than as a sound already ringing', async () => {
     const play = await observePlay({
       driver: 'auto',
@@ -156,4 +288,131 @@ describe('PRACTICE loop (#949)', () => {
     expect(play.endedAtMs).toBeGreaterThanOrEqual(6000);
     expect(play.endedAtMs).toBeLessThan(6100);
   });
+});
+
+test.each([
+  [120, 7500],
+  [480, 4500],
+])('overlapping choices reset on a practice loop after a change to %i BPM', async (bpm, end) => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 ' + bpm,
+      '#STOP01 96',
+      '#WAV01 a.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00308:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#CONDITIONAL 2',
+      '#WHEN COMBO>=0',
+      '#00209:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00411:01',
+      '#00401:01',
+      '#00712:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const at = bpm === 120 ? 5500 : 4000;
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: 5000, restBarsAfter: 0, loop: true },
+    },
+    script: [
+      ...tap(at, '11'),
+      ...tap(end + at, '11'),
+      command(end + at + 200, { kind: 'interrupt', reason: 'escape' }),
+    ],
+  });
+  expect(played.frames.generations?.at(-1)).toContain('generation=1');
+  expect(Number.parseFloat(played.frames.generations?.at(-1) ?? '')).toBeCloseTo(end, -2);
+  expect(played.summary?.perfect).toBe(1);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@4'))).toHaveLength(2);
+});
+
+test.each([true, false])('practice recomputes the range when a branch selects negative BPM: %s', async (reverse) => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#WAV01 key.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      reverse ? '#00208:01' : '#00203:F0',
+      '#DEFAULT',
+      reverse ? '#00203:F0' : '#00208:01',
+      '#ENDCONDITIONAL',
+      '#00101:01',
+      '#00301:01',
+      '#00311:01',
+      '#00612:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const end = reverse ? 6000 : 4000;
+  const played = await observePlay({
+    driver: 'manual',
+    chart,
+    audio: { writeAheadMs: 250, schedulesAhead: true },
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: reverse ? 4000 : 6000, restBarsAfter: 0, loop: true },
+    },
+    script: [
+      ...tap(3000, '11'),
+      ...tap(end + 3000, '11'),
+      command(end + 3500, { kind: 'interrupt', reason: 'escape' }),
+    ],
+  });
+  expect(Number.parseFloat(played.frames.generations?.at(-1) ?? '')).toBeCloseTo(end, -2);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@1'))).toHaveLength(2);
+  expect(played.audio.filter((line) => line.includes(' schedule 01:01@3'))).toHaveLength(reverse ? 0 : 2);
+  expect(played.summary?.perfect).toBe(reverse ? 0 : 1);
+});
+
+test('a practice seek resumes BGM on the reversal tick but skips later sounds', async () => {
+  const { resolvePlayChart } = await import('../play-chart.ts');
+  const source = parseChart(
+    [
+      '#BPM 240',
+      '#BPM01 -120',
+      '#WAV01 song.wav',
+      '#CONDITIONAL 1',
+      '#WHEN COMBO>=0',
+      '#00208:01',
+      '#DEFAULT',
+      '#ENDCONDITIONAL',
+      '#00111:01',
+      '#00201:01',
+      '#00301:01',
+      '#00611:01',
+    ].join('\n'),
+    'bms',
+  );
+  const { chart, conditionalChart } = resolvePlayChart(source, { conditionalBranches: true });
+  const played = await observePlay({
+    driver: 'auto',
+    chart,
+    options: {
+      conditionalChart,
+      judgeRuleset: 'beatoraja',
+      practice: { ...range, startMs: 0, endMs: 5000, restBarsAfter: 0 },
+    },
+    script: [command(1500, { kind: 'seek', seconds: 4.5 }), command(2100, { kind: 'interrupt', reason: 'escape' })],
+  });
+  const resumed = played.audio.filter((line) => line.includes('trigger-at 01:'));
+  expect(resumed).toEqual([expect.stringContaining('01:01@2+0/1 +2.5')]);
 });

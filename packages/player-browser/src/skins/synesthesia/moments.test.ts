@@ -215,4 +215,20 @@ describe('count-in and full combo in the lanes', () => {
       expect(call.maxWidth).toBeLessThanOrEqual(bank.half * 2);
     }
   });
+
+  it('shows FULL COMBO on the last note of a play whose POOR counts empty POORs and mine hits', () => {
+    // 2 empty POORs and a mine hit under LR2: no note missed, and none judged by them either.
+    const at = (nowMs: number, perfect: number) => ({
+      nowMs,
+      totalNotes: 10,
+      perfect,
+      combo: perfect,
+      poor: 3,
+      judgmentTotals: { notePoor: 0, emptyPoor: 2, judgedNotes: perfect, comboBreaks: 0, missCount: 3 },
+    });
+    const shows = (...runtimes: ReturnType<typeof at>[]) =>
+      drawTexts('SP', runtimes).texts.some((call) => call.text === 'FULL COMBO');
+    expect(shows(at(0, 8), at(100, 9), at(600, 9))).toBe(false);
+    expect(shows(at(0, 9), at(100, 10), at(600, 10))).toBe(true);
+  });
 });

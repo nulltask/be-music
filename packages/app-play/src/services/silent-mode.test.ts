@@ -6,7 +6,7 @@ describe('SilentModeSetting', () => {
     const settings = { playInSilentMode: false };
     const silentMode = new SilentModeSetting({ settings, touchFirst: true });
     const controller = { refresh: vi.fn() };
-    const startOption = { setChecked: vi.fn() };
+    const startOption = { setChecked: vi.fn(), setStrings: vi.fn() };
     silentMode.controller = controller;
     silentMode.startOption = startOption;
 

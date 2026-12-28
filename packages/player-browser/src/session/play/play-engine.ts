@@ -1,4 +1,4 @@
-import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
+import type { WebAudioMIDIFile, WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 /**
  * The engine side of a play on the built-in and LR2 play screens (`PlaySession`): launches the shared engine
  * (`runEngineDriver`) on the prepared chart, drains its UI signals each frame into the score, gauge, judgement, combo
@@ -8,7 +8,13 @@ import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-sessi
  * The functions read and write the scene's state through {@link PlayEngineContext}; the play session passes itself.
  */
 
-import type { RandomDraws, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
+import type {
+  ChartPlayVariant,
+  RandomDraws,
+  ResolvedChart,
+  TimedSampleTrigger,
+  TimingResolver,
+} from '@be-music/chart-model';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   PlayerInterruptedError,
@@ -16,7 +22,7 @@ import {
   type PlayerSummary,
   type PreparedPlaybackChartData,
 } from '@be-music/player-engine';
-import { resolveLR2LaneIndex, clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
+import { clampHRandomThresholdBPM } from '@be-music/player-engine/lanes';
 import type {
   PlayerInputSignalBus,
   PlayerGaugeSummary,
@@ -33,26 +39,23 @@ import type {
   ReplayViewState,
   ReplayOptionState,
 } from '@be-music/player-engine/replay';
+import { resolveDisplayedPoor, type GaugePick, type JudgmentKind } from '@be-music/player-engine/ruleset';
 import {
-  resolveDisplayedPoor,
-  type GaugePick,
-  type JudgmentKind,
-  type LongNoteStyle,
-  type ScoreSummary,
-} from '@be-music/player-engine/ruleset';
-import {
+  countJudgmentTotals,
   playEventFromUICommand,
   reducePlayState,
   ReplayViewCursor,
+  type DisplayedScore,
   type LibraryChart,
   type PlayResult,
+  type PlayState,
 } from '@be-music/player-scene-model';
 import { resolveScratchAngle } from '@be-music/player-skin-sdk';
 import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { AudioBusHandle } from '../../runtime/audio-bus.ts';
 import { runEngineDriver } from '../../runtime/engine-driver.ts';
 import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
-import { supportsLiveTempoChange, type ReplayTempo } from '../../runtime/play-tempo.ts';
+import type { ReplayTempo } from '../../runtime/play-tempo.ts';
 import { drainWebUISignals, type WebUIRuntimeCallbacks } from '../../runtime/web-ui-runtime.ts';
 import type { PlayChartContext } from './play-chart.ts';
 import { resolvePlayerMineModifier, type PlaySessionOptions } from './play-options.ts';
@@ -60,18 +63,20 @@ import { toBeMusicJudgeWindows } from './judge-windows.ts';
 import type { LongNoteTracker } from './long-note-tracker.ts';
 import type { LiveTempo } from './live-tempo.ts';
 import { logger } from '../../logger.ts';
-import { resolveBeMusicLaneKind } from '../../skin/be-music/registry.ts';
+import { buildEngineAudio, resolveEngineSetupOptions, type SharedEngineOptions } from './play-engine-options.ts';
+import { resolvePlayLaneKind, resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicJudgmentKind } from '../../skin/be-music/types.ts';
+import { selectNotesInPlay } from './notes-in-play.ts';
 import { beginExitSequence, isEveryNoteJudged, resolvePlayEnding, type PlayEndingContext } from './play-ending.ts';
 import { advanceJudgeSideTimings, type PlayPresentation } from './play-presentation.ts';
-import { resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
+import { canSwitchAutoPlay, resolveSeekWaiters, settleSeekWaiters } from './play-seek.ts';
 import { applyPlayEvent } from './play-state.ts';
 import { resolveLaneInputTokens } from './play-cover-keys.ts';
 import { shouldSkipPlayKey } from './play-keys.ts';
 import { samplePlaybackRate } from './play-media.ts';
+import { resolveAudioEndSeconds } from './result-delay.ts';
 import {
   flushReplayView,
-  followTempoChange,
   startReplayView,
   updateReplayView,
   type PlayViewSettingsContext,
@@ -89,12 +94,14 @@ export interface PlayEngineContext
       | 'judgeTimingAutoAdjust'
       | 'onJudgeTimingChange'
       | 'autoPlay'
+      | 'autoPlaySwitch'
       | 'allowSeek'
       | 'judgeAlgorithm'
       | 'customJudge'
       | 'lr2Gambol'
       | 'longNoteModifier'
       | 'longNoteRate'
+      | 'longNoteOverride'
       | 'sevenToNinePattern'
       | 'sevenToNineType'
       | 'battleMode'
@@ -111,11 +118,13 @@ export interface PlayEngineContext
       | 'crazyAddMine'
       | 'gaugeAutoShift'
       | 'bmsonTotalMode'
+      | 'openingMeasure'
       | 'bottomShiftableGauge'
       | 'autoScratch1P'
       | 'autoScratch2P'
       | 'anyKey'
       | 'laneKeys'
+      | 'playSide'
       | 'chartMD5'
       | 'chartSHA256'
       | 'course'
@@ -128,6 +137,7 @@ export interface PlayEngineContext
       | 'onExit'
       | 'onRestart'
       | 'replayRecorder'
+      | 'conditionalLamp'
       | 'replayDeviceNames'
       | 'randomSeed1P'
       | 'randomSeed2P'
@@ -141,6 +151,7 @@ export interface PlayEngineContext
       | 'replay'
       | 'fixedArrangement'
       | 'tempoPitchMode'
+      | 'playAudioTail'
       | 'hsFix'
       | 'classicHiSpeed'
       | 'floatingHiSpeed'
@@ -148,6 +159,7 @@ export interface PlayEngineContext
       | 'normalHiSpeedLevel'
       | 'hiSpeedLocked'
       | 'onHiSpeedChange'
+      | 'onLiftChange'
       | 'onTempoChange'
       | 'replayView'
       | 'laneCover'
@@ -159,18 +171,27 @@ export interface PlayEngineContext
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly randomDraws: RandomDraws | undefined;
+  readonly conditionalChart?: BeMusicJSON | undefined;
+  readonly activePlayChart?: ResolvedChart | undefined;
+  /** The chart second the play starts at (`prepareChart`). */
+  readonly chartStartSeconds: number;
   readonly randomSeeds?: { p1?: string; p2?: string };
   /** The chart's own gameplay options and the lane / mine selection they leave (#844). */
   readonly chartPlay?: PlayChartContext['chartPlay'];
   readonly preparedChart: PreparedPlaybackChartData | undefined;
   readonly notes: TimedPlayableNote[];
+  readonly autoSampleTriggers: readonly TimedSampleTrigger[];
   readonly timingResolver: TimingResolver | undefined;
   readonly chartPlayVariant: ChartPlayVariant;
+  readonly footPedalChannel?: string;
   readonly audioContext: AudioContext | undefined;
   readonly audioBus: AudioBusHandle | undefined;
   readonly decodedSamples: Map<string, AudioBuffer>;
   readonly wavCmdVolumeMultipliers: Map<string, number>;
   readonly bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
+  readonly synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  readonly synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
+  readonly midiFiles: readonly WebAudioMIDIFile[];
   readonly nonstopMixer: NonstopStageMixer | undefined;
   /** The output latency the clocks run behind the audio context, set as the play starts (`outputLatencyCompensation`). */
   readonly outputDelaySeconds: number;
@@ -186,6 +207,7 @@ export interface PlayEngineContext
   sharedEngineInterrupt: 'escape' | 'restart' | undefined;
   sharedEngineChartSettled: boolean;
   engineFrame: Readonly<PlayerUIFramePayload> | undefined;
+  chartDurationSeconds: number;
   seekGeneration: number;
   practice: boolean;
   engineStartRequested: boolean;
@@ -200,24 +222,19 @@ export interface PlayEngineContext
   replay: BeMusicReplay | undefined;
   readonly replayWaiters: Array<(replay: BeMusicReplay) => void>;
   replayViewCursor: ReplayViewCursor | undefined;
-  score: ScoreSummary;
+  score: DisplayedScore;
+  /** Whether the POOR shown folds the empty POORs in (LR2). */
+  resolveEmptyPoorCountsInPoorDisplay(): boolean;
   gaugeState: PlayerGaugeSummary;
   fastCount: number;
   slowCount: number;
   judgeWindows: BeMusicJudgeWindows | undefined;
-  longNoteStyle: LongNoteStyle | undefined;
   readonly longNotes: LongNoteTracker;
   readonly playMoments: PlayPresentation['playMoments'];
   pauseAllBGAVideos(): void;
   resolveSelectedGauge(): GaugePick;
   getResultData(): PlayResult | undefined;
 }
-
-/**
- * How long a PRACTICE play fades in as it starts, and how long each loop back to its start crossfades: the end of the
- * round fades out under the start of the next (#949).
- */
-const PRACTICE_LOOP_CROSSFADE_SECONDS = 0.5;
 
 /**
  * "Fully on" hold time before {@link flashKeyBeam} hands the lane laser to the release-fade path.
@@ -340,11 +357,13 @@ function flashKeyBeam(ctx: PlayEngineContext, channel: string): void {
   ctx.keyFlashTimeouts.add(timeout);
 }
 
+/** Shows a judgment. `playState` is that of the player who made it, with the judgment already taken in. */
 function publishJudge(
   ctx: PlayEngineContext,
   judge: JudgmentKind,
   seconds: number,
-  state: Readonly<Pick<PlayerJudgeComboSignalState, 'channel' | 'deltaMs' | 'combo'>>,
+  state: Readonly<Pick<PlayerJudgeComboSignalState, 'channel' | 'deltaMs' | 'combo' | 'poor' | 'emptyPoorDeltaMs'>>,
+  playState: Readonly<Pick<PlayState, 'combo' | 'courseCombo'>>,
 ): void {
   const until = seconds + 0.6;
   const channel = state.channel;
@@ -355,9 +374,8 @@ function publishJudge(
   // `#DST_NOWJUDGE` / `#DST_NOWCOMBO` chains from time=0 per hit). When `channel` isn't supplied (legacy callers) we
   // default to the 1P side. PMS / 9 KEY is single-side so every judgement collapses onto 1P regardless of the
   // sourcing channel — the LR2 9-key skin authors only the 1P judge plate (channels 22..25 belong to the central /
-  // right half of the Pop'n nine-lane bank, not the second player).
-  const isPlayer2 = ctx.chartPlayVariant !== '9' && typeof channel === 'string' && channel.startsWith('2');
-  const side: '1P' | '2P' = isPlayer2 ? '2P' : '1P';
+  // right half of the Pop'n nine-lane bank, not the second player). So are a generic keyboard and a foot pedal's chart.
+  const side = resolvePlayLaneSide(ctx, channel);
   // The judgment goes with the moment, so a view keeps each lane's and each plate's own (a beatoraja skin's).
   ctx.theme.moment({
     kind: 'judge',
@@ -366,15 +384,26 @@ function publishJudge(
     judge,
     ...(channel !== undefined ? { channel } : {}),
     ...(typeof state.deltaMs === 'number' && Number.isFinite(state.deltaMs) ? { deltaMs: state.deltaMs } : {}),
+    ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
+    ...(state.emptyPoorDeltaMs !== undefined ? { emptyPoorDeltaMs: state.emptyPoorDeltaMs } : {}),
     combo: state.combo,
   });
   // Snapshot the verdict + combo for this side so DP rendering shows each lane group's *own* combo number — frozen at
   // the moment that side last hit a note — rather than mirroring the global running combo on both sides.
-  // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course.
-  const { combo, courseCombo } = ctx.playState;
-  const timings = advanceJudgeSideTimings(ctx.judgeSideState[side].timings, judge, channel, state.deltaMs, until);
+  // A course stage also snapshots the course combo, which an LR2 skin shows there during an expert or grade course. The
+  // 2P player of a two-player play has none: one player plays a course.
+  const { combo, courseCombo } = playState;
+  const timings = advanceJudgeSideTimings(
+    ctx.judgeSideState[side].timings,
+    judge,
+    // By the lane's kind, not its channel: a generic keyboard has a key on 16, and a foot pedal can be on 26.
+    channel !== undefined && resolvePlayLaneKind(ctx, channel) === 'scratch' ? 'scratch' : 'keys',
+    state.deltaMs,
+    until,
+  );
   ctx.judgeSideState[side] = {
     judge,
+    ...(state.poor === 'empty' ? { emptyPoor: true } : {}),
     until,
     combo,
     ...(courseCombo !== undefined ? { courseCombo: courseCombo.combo } : {}),
@@ -390,9 +419,10 @@ function publishJudge(
 
 /**
  * Raises the `full-combo` theme event (LR2 timers 48 = 1P, 49 = 2P) the moment the player's running combo equals the
- * chart's playable note count — i.e. every note has been hit GREAT-or-better and the chain never broke. Latches
- * `fullComboFired` so subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from
- * time=0).
+ * chart's playable note count — i.e. every note has been hit GOOD-or-better and the chain never broke. The counts have
+ * no say: an empty POOR, which LR2 counts among the POORs, leaves the combo alone. Latches `fullComboFired` so
+ * subsequent judges don't re-raise it (which would replay the skin's FC slide-in animation from time=0). Where the engine gives its own verdict (`fullCombo`), that decides: on a chart with `#CONDITIONAL` blocks the
+ * branch taken may hold more or fewer notes than the count.
  *
  * AUTO mode also reaches this state on the very last note (every judge is auto-PERFECT, so combo === total at the
  * end) — the player specifically asked for the FC presentation to fire in AUTO too, which falls out for free since
@@ -403,9 +433,7 @@ function publishJudge(
  */
 function maybeFireFullCombo(ctx: PlayEngineContext): void {
   if (ctx.fullComboFired) return;
-  if (ctx.score.bad > 0 || ctx.score.poor > 0) return;
-  if (ctx.score.total <= 0) return;
-  if (ctx.playState.combo < ctx.score.total) return;
+  if (!(ctx.score.fullCombo ?? (ctx.score.total > 0 && ctx.playState.combo >= ctx.score.total))) return;
   ctx.fullComboFired = true;
   ctx.theme.moment({ kind: 'full-combo', at: ctx.playClock() });
   log.info('FULL COMBO');
@@ -414,11 +442,7 @@ function maybeFireFullCombo(ctx: PlayEngineContext): void {
 /** Records the latest key press / autoplay hit for input-reactive skin visuals. */
 function noteImpulse(ctx: PlayEngineContext, channel: string): void {
   ctx.lastImpulseAt = ctx.playClock();
-  ctx.lastImpulseKind = resolveBeMusicLaneKind(
-    channel,
-    resolveLR2LaneIndex(channel, ctx.chartPlayVariant),
-    ctx.chartPlayVariant,
-  );
+  ctx.lastImpulseKind = resolvePlayLaneKind(ctx, channel);
 }
 
 /**
@@ -491,6 +515,7 @@ export function resolveReplayRecording(
     | 'customJudge'
     | 'longNoteModifier'
     | 'longNoteRate'
+    | 'longNoteOverride'
     | 'sevenToNinePattern'
     | 'sevenToNineType'
     | 'battleMode'
@@ -505,6 +530,7 @@ export function resolveReplayRecording(
     | 'mineModifier'
     | 'gaugeAutoShift'
     | 'bmsonTotalMode'
+    | 'openingMeasure'
     | 'bottomShiftableGauge'
     | 'autoScratch1P'
     | 'autoScratch2P'
@@ -568,6 +594,7 @@ export function resolveReplayRecording(
     customJudgeLongNoteMargin: options.customJudge?.longNoteMargin,
     longNoteModifier: options.longNoteModifier,
     longNoteRate: options.longNoteRate,
+    longNoteOverride: options.longNoteOverride,
     sevenToNinePattern: options.sevenToNinePattern,
     sevenToNineType: options.sevenToNineType,
     battleMode: options.battleMode,
@@ -582,6 +609,7 @@ export function resolveReplayRecording(
     scrollRate: options.scrollRate,
     gaugeAutoShift: options.gaugeAutoShift,
     bmsonTotalMode: options.bmsonTotalMode,
+    openingMeasure: options.openingMeasure,
     bottomShiftableGauge: options.bottomShiftableGauge,
     autoScratch1P: options.autoScratch1P,
     autoScratch2P: options.autoScratch2P,
@@ -595,7 +623,7 @@ export function resolveReplayRecording(
     ...(options.chartMD5 !== undefined ? { chartMD5: options.chartMD5 } : {}),
     ...(options.replayRecorder !== undefined ? { recorder: options.replayRecorder } : {}),
     ...(options.replayDeviceNames === true ? { includeDeviceNames: true } : {}),
-    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart } : {}),
+    ...(chartEntry !== undefined ? { sourceChart: chartEntry.chart, chartPath: chartEntry.chartPath } : {}),
     ...(options.random1P !== undefined || options.random2P !== undefined
       ? {
           randomLane: {
@@ -607,6 +635,100 @@ export function resolveReplayRecording(
     ...(options.dpFlip !== undefined ? { dpFlip: options.dpFlip } : {}),
     view,
     ...(chartEntry?.chartPath !== undefined ? { native: { chartPath: chartEntry.chartPath } } : {}),
+  };
+}
+
+/** Where a play that waits for its last sound ends (`playAudioTail`); `undefined` for one that ends with its chart. */
+function resolveAudioTailEndSeconds(ctx: PlayEngineContext): number | undefined {
+  const chart = ctx.resolvedChart ?? ctx.chart?.chart;
+  if (ctx.options.playAudioTail !== true || chart === undefined) return undefined;
+  // plugout ends an LRX chart at its own end, whatever still sounds; a PRACTICE play ends with its range.
+  if (chart.sourceFormat === 'lrx' || ctx.options.practiceRange !== undefined) return undefined;
+  return resolveAudioEndSeconds(
+    {
+      chart,
+      notes: selectNotesInPlay(ctx, ctx.notes),
+      autoSampleTriggers: ctx.autoSampleTriggers,
+      decodedSamples: ctx.decodedSamples,
+      bmsonSlicePlayback: ctx.bmsonSlicePlayback,
+      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      midiFiles: ctx.midiFiles,
+      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
+    },
+    ctx.playbackTempo / samplePlaybackRate(ctx),
+  );
+}
+
+/** {@link resolveAudioTailEndSeconds} as the play goes: a `#CONDITIONAL` branch taken changes what sounds. */
+function followAudioTailEndSeconds(ctx: PlayEngineContext): () => number | undefined {
+  let sounds = ctx.autoSampleTriggers;
+  let end = resolveAudioTailEndSeconds(ctx);
+  return () => {
+    if (ctx.autoSampleTriggers !== sounds) {
+      sounds = ctx.autoSampleTriggers;
+      end = resolveAudioTailEndSeconds(ctx);
+    }
+    return end;
+  };
+}
+
+/** The engine options of a replay's playback: its recorded input stream, and where and how the recorded play ended. */
+function resolveReplayEngineOptions(
+  ctx: PlayEngineContext,
+  replay: NonNullable<PlayEngineContext['options']['replay']>,
+): Partial<SharedEngineOptions> {
+  return {
+    // Replay playback — feed the recorded input stream; the engine ignores live lane input, and the run
+    // records no new replay (replaying a replay would only duplicate the file). The judging setup is the recorded
+    // one too (`resolveEngineSetupOptions`), with the debug judge-window override restored here.
+    replayInputs: replay.inputs,
+    replayCompletedAtReversal: replay.play.completedAtReversal,
+    replayReversalActivationUs: replay.chart.reversalActivationUs,
+    replayInputSources: replay.play.inputSources,
+    // The tempo changes of the play, followed as the replay reaches them (`resolveReplayTempo`).
+    ...(ctx.replayTempo !== undefined && ctx.replayTempo.changes.length > 0
+      ? { replayTempoChanges: ctx.replayTempo.changes }
+      : {}),
+    // A play given up with ESC replays up to where it was given up, as its re-simulations do.
+    ...(replay.play.aborted === true && replay.play.abortedAtUs !== undefined
+      ? {
+          replayAbortedAtUs: replay.play.abortedAtUs,
+          replayExitedReversal: replay.play.exitedReversal,
+        }
+      : {}),
+    ...(replay.play.judgeWindowOverrideMs !== undefined ? { judgeWindowMs: replay.play.judgeWindowOverrideMs } : {}),
+  };
+}
+
+/** The engine options of a new play: the replay it records. */
+function resolveRecordingEngineOptions(ctx: PlayEngineContext): Partial<SharedEngineOptions> {
+  return {
+    // Replay recording: the engine snapshots the resolved (post-shuffle) chart and the raw input
+    // replay, then hands the assembled log here right before the play promise settles. The host reads it
+    // back through `getResultData().replay` for the result screen's auto-save.
+    // What the player sees at the start; the changes during the play go in as `view` commands. A play that
+    // seeks records none: the engine discards its recorder at the first seek.
+    // A chart's RANDOM / ADDMINE (#844) replaced the player's lane and mine options: record what was played.
+    // The player's own nanasigroove options are recorded apart from the chart's (#1243).
+    recordReplay: {
+      ...resolveReplayRecording(
+        { ...ctx.options, ...ctx.chartPlay?.selection } as typeof ctx.options,
+        ctx.chart,
+        startReplayView(ctx),
+        ctx.playState.view.hiSpeed.player,
+        ctx.randomSeeds,
+      ),
+      ...(ctx.chartPlay !== undefined && Object.keys(ctx.chartPlay.player).length > 0
+        ? { playerChartPlayOptions: ctx.chartPlay.player }
+        : {}),
+    },
+    onReplayRecorded: ctx.practice
+      ? undefined
+      : (replay: BeMusicReplay) => {
+          ctx.replay = replay;
+          const waiters = ctx.replayWaiters.splice(0);
+          for (const resolve of waiters) resolve(replay);
+        },
   };
 }
 
@@ -628,6 +750,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       ctx.sharedEngineSignals = signals;
     },
   };
+  const audioTailEndSeconds = followAudioTailEndSeconds(ctx);
+  ctx.chartDurationSeconds = Math.max(ctx.chartDurationSeconds, audioTailEndSeconds() ?? 0);
   ctx.engineFrame = undefined;
   applyPlayEvent(ctx, { type: 'chart-hi-speed' });
   // A replay shows its recorded view along the playhead; a recorded replays its own from the start.
@@ -638,26 +762,10 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       : undefined;
   ctx.sharedEnginePromise = runEngineDriver({
     chart,
-    audio: {
-      audioContext: ctx.audioContext,
-      audioBus: ctx.audioBus,
-      decodedSamples: ctx.decodedSamples,
-      wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
-      bmsonSlicePlayback: ctx.bmsonSlicePlayback,
-      // The engine plays through its own session: a stitched NONSTOP chart's stage rates (FIT) and fades go with it.
-      ...(ctx.nonstopMixer !== undefined ? { stageMixer: ctx.nonstopMixer } : {}),
-      playbackRate: samplePlaybackRate(ctx),
-      playbackRateFollowsTempo: supportsLiveTempoChange(ctx.options.tempoPitchMode ?? 'pitch'),
-      tempo: ctx.playbackTempo ?? ctx.tempo,
-      // A looping PRACTICE play fades in and crossfades back to its start each time round (#949).
-      ...(!ctx.options.replay && ctx.options.practiceRange !== undefined
-        ? { seekCrossfadeSeconds: PRACTICE_LOOP_CROSSFADE_SECONDS }
-        : {}),
-      // Read as the engine's session starts, after the play-start gate has measured it.
-      getOutputDelaySeconds: () => ctx.outputDelaySeconds,
-    },
-    mode: ctx.options.autoPlay ? 'auto' : 'manual',
-    ui: callbacks,
+    audio: buildEngineAudio(ctx, ctx.audioContext, ctx.audioBus),
+    // A play that can hand its lanes to AUTO is a manual play; AUTO takes the lanes by command (below).
+    mode: ctx.options.autoPlay && !canSwitchAutoPlay(ctx) ? 'auto' : 'manual',
+    ui: { ...callbacks, playbackEndSeconds: audioTailEndSeconds },
     onInputSignalsReady: (signals) => {
       ctx.sharedEngineInputSignals = signals.inputSignals;
       ctx.sharedEngineInterrupt = undefined;
@@ -665,6 +773,9 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
       // A tempo asked for while the engine was starting.
       ctx.liveTempo.attach(signals.inputSignals);
       if (ctx.paused) signals.inputSignals.pushCommand({ kind: 'toggle-pause' });
+      // Who starts the chart of a play that can switch: read now, so a change made while the engine was starting counts.
+      if (canSwitchAutoPlay(ctx) && ctx.options.autoPlay === true)
+        signals.inputSignals.pushCommand({ kind: 'auto-play', enabled: true });
       if (ctx.engineStartRequested) signals.inputSignals.pushCommand({ kind: 'start' });
     },
     // Listen on the window (default) so the runtime sees keyboard events regardless of which DOM element
@@ -673,149 +784,9 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
     // only fire after the user clicked the canvas first.
     shouldSkipKey: (event) => shouldSkipPlayKey(event, resolveLaneInputTokens(ctx.preparedChart?.laneBindings)),
     engineOptions: {
-      // The draws `resolvedChart` was resolved with; the engine plays that chart as is and names them in its summary.
-      ...(ctx.randomDraws !== undefined ? { randomDraws: ctx.randomDraws } : {}),
-      // Prepare during the skin intro; chart time and audio wait for its PLAY START command.
-      leadInMs: 0,
-      waitForStart: true,
-      // The play tempo: the engine's clock runs `tempo` times as fast and judges in chart time. A change during the
-      // play comes back through `onTempoChange`, at the chart second the engine took it.
-      speed: ctx.tempo,
-      onTempoChange: (change) => followTempoChange(ctx, change),
-      // Only the selected side's scratch lanes are assisted by the engine.
-      autoScratch: ctx.options.autoScratch1P === true || ctx.options.autoScratch2P === true,
-      bottomShiftableGauge: ctx.options.replay?.play.bottomShiftableGauge ?? ctx.options.bottomShiftableGauge,
-      gaugeAutoShift:
-        ctx.options.replay !== undefined ? ctx.options.replay.play.gaugeAutoShift : ctx.options.gaugeAutoShift,
-      judgeAlgorithm: ctx.options.replay?.play.judgeAlgorithm ?? ctx.options.judgeAlgorithm,
-      bmsonTotalMode: ctx.options.replay
-        ? (ctx.options.replay.play.bmsonTotalMode ?? 'beatoraja')
-        : ctx.options.bmsonTotalMode,
-      customJudge: ctx.options.replay ? ctx.options.replay.play.customJudge : ctx.options.customJudge,
-      lr2Gambol: ctx.options.replay ? ctx.options.replay.play.lr2Gambol : ctx.options.lr2Gambol,
-      judgeTimingAutoAdjust: ctx.options.replay === undefined ? (ctx.options.judgeTimingAutoAdjust ?? 'OFF') : 'OFF',
-      judgeTimingMs: ctx.options.judgeTimingMs,
-      battleMode: ctx.options.replay
-        ? (ctx.options.replay.play.battleMode ?? 'OFF')
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.battleMode ?? 'OFF')
-          : ctx.options.battleMode,
-      // A PRACTICE play loops its range in place until ESC (#949): the engine goes back to the start where the play would
-      // end, and the scene takes it as a seek, keeping its samples, BGA and skin.
-      practice:
-        ctx.options.replay || ctx.options.practiceRange === undefined
-          ? undefined
-          : { ...ctx.options.practiceRange, loop: true },
-      dBattleScratch: ctx.options.replay
-        ? (ctx.options.replay.play.dBattleScratch ?? false)
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.dBattleScratch ?? false)
-          : (ctx.preparedChart?.dBattleScratch ?? ctx.options.dBattleScratch),
-      lr2ExtraMode: ctx.options.replay
-        ? (ctx.options.replay.play.lr2ExtraMode ?? false)
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.lr2ExtraMode ?? false)
-          : ctx.options.lr2ExtraMode,
-      lr2ExtraLevel: ctx.options.replay
-        ? (ctx.options.replay.play.lr2ExtraLevel ?? 0)
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.lr2ExtraLevel ?? 0)
-          : ctx.options.lr2ExtraLevel,
-      extraNoteDepth: ctx.options.replay
-        ? (ctx.options.replay.play.extraNoteDepth ?? 0)
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.extraNoteDepth ?? 0)
-          : ctx.options.extraNoteDepth,
-      extraNoteScratch: ctx.options.replay
-        ? (ctx.options.replay.play.extraNoteScratch ?? false)
-        : ctx.options.fixedArrangement
-          ? (ctx.options.fixedArrangement.play.extraNoteScratch ?? false)
-          : ctx.options.extraNoteScratch,
-      longNoteRate:
-        ctx.options.replay?.play.longNoteRate ??
-        ctx.options.fixedArrangement?.play.longNoteRate ??
-        ctx.options.longNoteRate,
-      longNoteModifier:
-        ctx.options.replay?.play.longNoteModifier ??
-        ctx.options.fixedArrangement?.play.longNoteModifier ??
-        ctx.options.longNoteModifier,
-      scrollSection:
-        ctx.options.replay?.play.scrollSection ??
-        ctx.options.fixedArrangement?.play.scrollSection ??
-        ctx.options.scrollSection,
-      scrollRate:
-        ctx.options.replay?.play.scrollRate ?? ctx.options.fixedArrangement?.play.scrollRate ?? ctx.options.scrollRate,
-      scrollModifier:
-        ctx.options.replay?.play.scrollModifier ??
-        ctx.options.fixedArrangement?.play.scrollModifier ??
-        ctx.options.scrollModifier,
-      mineModifier:
-        ctx.options.replay?.play.mineModifier ??
-        ctx.options.fixedArrangement?.play.mineModifier ??
-        ctx.chartPlay?.selection.mineModifier ??
-        resolvePlayerMineModifier(ctx.options),
-      // The chart's gameplay program (#844): a replay's recorded one, or none for an older replay without it.
-      chartPlayOptionProgram: ctx.options.replay
-        ? (ctx.options.replay.chart.chartPlayOptions ?? { version: 1 as const, options: {} })
-        : ctx.chartPlay?.program,
-      autoScratch1P: ctx.options.autoScratch1P === true,
-      autoScratch2P: ctx.options.autoScratch2P === true,
-      anyKey: ctx.options.replay ? ctx.options.replay.play.anyKey === true : ctx.options.anyKey === true,
-      // Hand the engine the same `PreparedPlaybackChartData` instance the renderer is already pointing at
-      // (`this.notes` / `this.mineNotes` / `this.invisibleNotes` are references into this bundle). The
-      // engine's `autoPlay` / `manualPlay` use it verbatim instead of running their own
-      // `preparePlaybackChartData` pass, so the renderer's parallel arrays and the engine's playable note
-      // arrays are guaranteed to be the same instances — no `inferBmsLNTypeWhenMissing` flag to keep in
-      // sync, no `laneModeExtension` to forward separately (the bundle already encodes the lane bindings
-      // computed under the right extension), no `bms.controlFlow` re-resolve to deduplicate, no
-      // `random1P: 'OFF'` truthy-check to fix. Every "view extracted differently than engine" bug is
-      // structurally impossible because there is only one extract.
-      preparedChart: ctx.preparedChart,
-      sevenToNinePattern: ctx.preparedChart?.sevenToNinePattern,
-      sevenToNineType: ctx.preparedChart?.sevenToNineType,
-      hRandomThresholdBPM: ctx.preparedChart?.sevenToNineThresholdBPM,
-      // The gauge is part of the judging setup, not just a skin colour: the engine resolves it against the active
-      // ruleset's gauge line-up and runs its curve, so HARD really drains and DEATH really ends the run.
-      // `resolveSelectedGauge` prefers the replay's recorded pick, so a played-back log runs its original gauge.
-      gauge: ctx.resolveSelectedGauge(),
-      ...(ctx.options.replay !== undefined
-        ? ctx.options.replay.play.gauge2P !== undefined
-          ? { gauge2P: ctx.options.replay.play.gauge2P }
-          : {}
-        : ctx.options.gauge2P !== undefined
-          ? { gauge2P: ctx.options.gauge2P }
-          : {}),
-      ...(ctx.options.replay === undefined && ctx.options.course !== undefined ? { course: ctx.options.course } : {}),
-      keyBoundBGACues: ctx.options.nonstop?.keyBoundBGA,
-      bmsonBGACues: ctx.options.nonstop?.bmsonBGA,
-      ...(ctx.options.replay
-        ? {
-            chartOptionProgram: ctx.options.replay.chart.chartOptions ?? { version: 1 as const, initial: {}, cues: [] },
-          }
-        : {
-            chartOptionProgram: ctx.options.nonstop?.chartOptions,
-            chartOptionDiagnostics: [
-              ...(ctx.options.nonstop?.chartOptionDiagnostics ?? []),
-              ...(ctx.chartPlay?.diagnostics ?? []),
-            ],
-          }),
-      chartTextStages: ctx.options.nonstop?.chartText,
-      // Each stitched NONSTOP stage's mines explode with its own #WAV00.
-      landmineSampleKeys: ctx.options.nonstop?.landmineSampleKeys,
-      // A stitched NONSTOP chart's later stages take over the judge rank (a replay restores the recorded changes).
-      ...(ctx.options.replay === undefined && ctx.options.nonstop !== undefined
-        ? { stageRanks: ctx.options.nonstop.stageRanks }
-        : {}),
-      ...(ctx.options.replay?.chart.judgeRank.stageRanks !== undefined
-        ? {
-            stageRanks: ctx.options.replay.chart.judgeRank.stageRanks.map((change) => ({
-              ...change,
-              seconds: change.timeUs / 1_000_000,
-            })),
-          }
-        : {}),
+      ...resolveEngineSetupOptions(ctx),
       // The engine reports the ruleset after applying the judge ruleset, the debug window override, and (for a
-      // replay) the recorded settings below, so the windows skins see are the ones the run is judged with.
+      // replay) the recorded settings, so the windows skins see are the ones the run is judged with.
       onRulesetResolved: (info) => applyResolvedRuleset(ctx, info),
       signal: (ctx.sharedEngineAbortController = new AbortController()).signal,
       // Keys stay live after the last note until the fade-out is over; the outro starts when the chart settles.
@@ -828,66 +799,8 @@ export function launchSharedEngine(ctx: PlayEngineContext): void {
         },
       },
       ...(ctx.options.replay !== undefined
-        ? {
-            // Replay playback — feed the recorded input stream; the engine ignores live lane input, and the run
-            // records no new replay (replaying a replay would only duplicate the file). Auto scratch, the
-            // judge ruleset, the debug judge-window override, the end-on-failure flag and the course stage are
-            // restored from the log so the judging setup matches the recording.
-            replayInputs: ctx.options.replay.inputs,
-            replayCompletedAtReversal: ctx.options.replay.play.completedAtReversal,
-            replayReversalActivationUs: ctx.options.replay.chart.reversalActivationUs,
-            replayInputSources: ctx.options.replay.play.inputSources,
-            // The tempo changes of the play, followed as the replay reaches them (`resolveReplayTempo`).
-            ...(ctx.replayTempo !== undefined && ctx.replayTempo.changes.length > 0
-              ? { replayTempoChanges: ctx.replayTempo.changes }
-              : {}),
-            // A play given up with ESC replays up to where it was given up, as its re-simulations do.
-            ...(ctx.options.replay.play.aborted === true && ctx.options.replay.play.abortedAtUs !== undefined
-              ? {
-                  replayAbortedAtUs: ctx.options.replay.play.abortedAtUs,
-                  replayExitedReversal: ctx.options.replay.play.exitedReversal,
-                }
-              : {}),
-            autoScratch: ctx.options.replay.play.autoScratch,
-            autoScratch1P: ctx.options.replay.play.autoScratch1P,
-            autoScratch2P: ctx.options.replay.play.autoScratch2P,
-            judgeRuleset: ctx.options.replay.play.judgeRuleset ?? 'lr2',
-            // Logs from before plays ended on failure kept judging to the end; replay them that way.
-            endOnFailure: ctx.options.replay.play.endOnFailure === true,
-            ...(ctx.options.replay.play.course !== undefined ? { course: ctx.options.replay.play.course } : {}),
-            ...(ctx.options.replay.play.judgeWindowOverrideMs !== undefined
-              ? { judgeWindowMs: ctx.options.replay.play.judgeWindowOverrideMs }
-              : {}),
-          }
-        : {
-            ...(ctx.options.judgeRuleset !== undefined ? { judgeRuleset: ctx.options.judgeRuleset } : {}),
-            // Replay recording: the engine snapshots the resolved (post-shuffle) chart and the raw input
-            // replay, then hands the assembled log here right before the play promise settles. The host reads it
-            // back through `getResultData().replay` for the result screen's auto-save.
-            // What the player sees at the start; the changes during the play go in as `view` commands. A play that
-            // seeks records none: the engine discards its recorder at the first seek.
-            // A chart's RANDOM / ADDMINE (#844) replaced the player's lane and mine options: record what was played.
-            // The player's own nanasigroove options are recorded apart from the chart's (#1243).
-            recordReplay: {
-              ...resolveReplayRecording(
-                { ...ctx.options, ...ctx.chartPlay?.selection } as typeof ctx.options,
-                ctx.chart,
-                startReplayView(ctx),
-                ctx.playState.view.hiSpeed.player,
-                ctx.randomSeeds,
-              ),
-              ...(ctx.chartPlay !== undefined && Object.keys(ctx.chartPlay.player).length > 0
-                ? { playerChartPlayOptions: ctx.chartPlay.player }
-                : {}),
-            },
-            onReplayRecorded: ctx.practice
-              ? undefined
-              : (replay: BeMusicReplay) => {
-                  ctx.replay = replay;
-                  const waiters = ctx.replayWaiters.splice(0);
-                  for (const resolve of waiters) resolve(replay);
-                },
-          }),
+        ? resolveReplayEngineOptions(ctx, ctx.options.replay)
+        : resolveRecordingEngineOptions(ctx)),
     },
   })
     .then((summary) => {
@@ -949,6 +862,8 @@ export function drainSharedEngineSignals(ctx: PlayEngineContext): void {
     },
   );
   ctx.sharedEngineLastJudgeComboTick = result.lastJudgeComboTick;
+  // A `#CONDITIONAL` block that takes a branch without notes can end the notes after the last judgment.
+  if (ctx.score.fullCombo === true) maybeFireFullCombo(ctx);
 }
 
 /**
@@ -970,32 +885,42 @@ function applyEngineFrame(ctx: PlayEngineContext, frame: Readonly<PlayerUIFrameP
   ctx.chartEndGate?.(frame.currentSeconds);
 }
 
+/**
+ * A player's score as the readouts show it, from the engine's summary of them: the 1P player's and a two-player play's
+ * 2P one alike. Under LR2 the POOR counter folds the empty POORs in, matching the real thing (OpenLR2 `ApplyJudgeNote`
+ * increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat): every LR2 read-out — the
+ * POOR row, BP, the per-judge rates, the skin's num 84 / 89 / 114 — goes through this object, so folding here keeps
+ * them all consistent. The folded count goes beside the engine's own (`shownPoor`), so the notes judged, the combo breaks
+ * and BP (`countJudgmentTotals`) come out the same under every ruleset.
+ */
+function displayedScoreOf(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): DisplayedScore {
+  return {
+    // `summary.total` is the engine's authoritative scorable-note count (`scorableNotes.length`, which excludes
+    // Free-Zone channels). The view's own initial `score.total` is computed independently in `prepareChart` from
+    // `notes.filter(isPlayableInputChannel).length`, which DOES include Free-Zone — so on charts that use
+    // channel `17` / `27` as Free-Zone the two diverge by the Free-Zone count. That mismatch makes
+    // `maybeFireFullCombo`'s `combo === score.total` predicate unreachable (combo can only ever climb to
+    // the engine's smaller scorable count) and the FC presentation never fires. Sync `score.total` to the
+    // engine's value here so the view always agrees with the authority on the scorable population.
+    total: summary.total,
+    ...(summary.fullCombo !== undefined ? { fullCombo: summary.fullCombo } : {}),
+    ...(summary.playedNoteCount !== undefined ? { playedNoteCount: summary.playedNoteCount } : {}),
+    perfect: summary.perfect,
+    great: summary.great,
+    good: summary.good,
+    bad: summary.bad,
+    poor: summary.poor,
+    shownPoor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
+    emptyPoor: summary.emptyPoor,
+    ...(summary.minePoor !== undefined ? { minePoor: summary.minePoor } : {}),
+    ...(summary.judgedNotes !== undefined ? { judgedNotes: summary.judgedNotes } : {}),
+    exScore: summary.exScore,
+    score: summary.score,
+  };
+}
+
 function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): void {
-  // `summary.total` is the engine's authoritative scorable-note count (`scorableNotes.length`, which excludes
-  // Free-Zone channels). The view's own initial `score.total` is computed independently in `prepareChart` from
-  // `notes.filter(isPlayableInputChannel).length`, which DOES include Free-Zone — so on charts that use
-  // channel `17` / `27` as Free-Zone the two diverge by the Free-Zone count. That mismatch makes
-  // `maybeFireFullCombo`'s `combo === score.total` predicate unreachable (combo can only ever climb to
-  // the engine's smaller scorable count) and the FC presentation never fires. Sync `score.total` to the
-  // engine's value here so the view always agrees with the authority on the scorable population.
-  ctx.score.total = summary.total;
-  if (summary.fullCombo !== undefined) ctx.score.fullCombo = summary.fullCombo;
-  else delete ctx.score.fullCombo;
-  ctx.score.perfect = summary.perfect;
-  ctx.score.great = summary.great;
-  ctx.score.good = summary.good;
-  ctx.score.bad = summary.bad;
-  ctx.score.emptyPoor = summary.emptyPoor;
-  if (summary.minePoor !== undefined) ctx.score.minePoor = summary.minePoor;
-  else delete ctx.score.minePoor;
-  // `this.score` is the DISPLAY copy: under LR2 the POOR counter folds empty POORs in, matching the real thing
-  // (OpenLR2 `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch, and LR2 exposes no
-  // separate stat). Every LR2 read-out — the POOR row, BP, the per-judge rates, the skin's num 84 / 89 / 114 —
-  // goes through this object, so folding here keeps them all consistent. `summary.poor` itself stays split, and the
-  // result carries it beside the folded count (`judgedPoor`, `getResultData`) for a record's BP.
-  ctx.score.poor = resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay());
-  ctx.score.exScore = summary.exScore;
-  ctx.score.score = summary.score;
+  ctx.score = displayedScoreOf(ctx, summary);
   ctx.fastCount = summary.fast;
   ctx.slowCount = summary.slow;
   // The play state's gauge and EX score, the graphs' next samples. The graphs run over the scene's own chart length.
@@ -1017,9 +942,8 @@ function applyEngineSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSumm
     }
     if (summary.gauge.failedMidPlay === true) ctx.playMoments.failedAtMs ??= ctx.playClock();
   }
-  // `poor` excludes empty POORs, so this counts judged notes only.
-  const judged = summary.perfect + summary.great + summary.good + summary.bad + summary.poor;
-  if (summary.total > 0 && judged >= summary.total) ctx.playMoments.allNotesDoneAtMs ??= ctx.playClock();
+  const { judgedNotes } = countJudgmentTotals(summary);
+  if (summary.total > 0 && judgedNotes >= summary.total) ctx.playMoments.allNotesDoneAtMs ??= ctx.playClock();
   // Note: the per-note `judged` flag is no longer synced here. The renderer's `this.notes` /
   // `this.mineNotes` are references into the same `PreparedPlaybackChartData` instance the engine is
   // judging against (handed in via `engineOptions.preparedChart`), so when the engine sets
@@ -1049,18 +973,7 @@ export function applyFinalSummary(ctx: PlayEngineContext, summary: Readonly<Play
 function applySecondPlayerSummary(ctx: PlayEngineContext, summary: Readonly<PlayerSummary>): void {
   const second = ctx.secondPlayer;
   if (second === undefined) return;
-  second.score = {
-    ...second.score,
-    total: summary.total,
-    perfect: summary.perfect,
-    great: summary.great,
-    good: summary.good,
-    bad: summary.bad,
-    emptyPoor: summary.emptyPoor,
-    poor: resolveDisplayedPoor(summary, ctx.resolveEmptyPoorCountsInPoorDisplay()),
-    exScore: summary.exScore,
-    score: summary.score,
-  };
+  second.score = displayedScoreOf(ctx, summary);
   if (summary.gauge !== undefined) second.gauge = { ...summary.gauge };
   second.playState = reducePlayState(second.playState, {
     type: 'frame',
@@ -1126,6 +1039,9 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
       // start in autoplay.
       triggerBomb(ctx, command.channel);
       break;
+    case 'note-passed':
+      applyPlayEvent(ctx, playEventFromUICommand(command)!);
+      break;
     case 'trigger-poor-bga': {
       // Commands carry chart seconds, but the shared miss-image window runs on the pause-aware play clock.
       ctx.lastPoorAt = ctx.playClock();
@@ -1156,8 +1072,9 @@ function applyEngineCommand(ctx: PlayEngineContext, command: PlayerUICommand): v
  * The engine sought: what the play showed of the old position is void — the lane effects, the held long notes, the
  * plates, the POOR image and the latched moments ({@link PlayPresentation.resetPresentation}), the lead-out and the
  * BGA videos — and the score, the gauge and the play state become the snapshot it rebuilt (the combo, the max combo,
- * the graphs and the timings of the judgments before the second sought included). The long notes held across it come
- * next, as the commands that follow. The view hears of it (`seek` moment), and the seeks waiting on it settle.
+ * the graphs and the timings of the judgments before the second sought included). The 2P player of a two-player play
+ * takes those of its own snapshot. The long notes held across it come next, as the commands that follow. The view hears
+ * of it (`seek` moment), and the seeks waiting on it settle.
  */
 function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUICommand, { kind: 'seek' }>): void {
   const { snapshot, seconds, generation } = command;
@@ -1188,13 +1105,24 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   ctx.bgaActiveVideos = {};
   applyEngineSummary(ctx, snapshot.summary);
   ctx.displayedScore = ctx.score.score;
-  applyPlayEvent(ctx, { type: 'seek', snapshot, seconds, atMs: ctx.playClock(), tempo: ctx.tempo });
+  const sought = { type: 'seek', seconds, atMs: ctx.playClock(), tempo: ctx.playbackTempo } as const;
+  applyPlayEvent(ctx, { ...sought, snapshot });
+  const second = ctx.secondPlayer;
+  const snapshot2P = snapshot.secondPlayer;
+  if (second !== undefined && snapshot2P !== undefined) {
+    applySecondPlayerSummary(ctx, snapshot2P.summary);
+    second.playState = reducePlayState(second.playState, { ...sought, snapshot: snapshot2P });
+  }
   ctx.lastPoorAt = -Number.POSITIVE_INFINITY;
   ctx.theme.moment({
     kind: 'seek',
     seconds,
     gauge: ctx.playState.gauge,
-    judgments: snapshot.judgments,
+    // The view is told both players' judgments as they are made, so it takes them back together too.
+    judgments:
+      snapshot2P === undefined
+        ? snapshot.judgments
+        : [...snapshot.judgments, ...snapshot2P.judgments].sort((left, right) => left.seconds - right.seconds),
     at: ctx.playClock(),
   });
   updateReplayView(ctx, seconds, true);
@@ -1205,9 +1133,8 @@ function applyEngineSeek(ctx: PlayEngineContext, command: Extract<PlayerUIComman
   }
 }
 
-/** Keeps the engine's long-note style and its judge windows (converted to ms) for the skin runtime. */
+/** Keeps the engine's judge windows (converted to ms) for the skin runtime. */
 function applyResolvedRuleset(ctx: PlayEngineContext, info: PlayerRulesetInfo): void {
-  ctx.longNoteStyle = info.longNoteStyle;
   ctx.judgeWindows = toBeMusicJudgeWindows(info.windows);
 }
 
@@ -1229,10 +1156,11 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
   if (state.judge === 'READY') return;
   const judgeKind = state.judge as JudgmentKind;
   const seconds = ctx.currentSeconds();
-  // Autoplay hits, mine BADs, and missed notes carry no `deltaMs`: the play state keeps no timing for them.
-  const second = ctx.secondPlayer;
-  if (second !== undefined && state.channel?.startsWith('2') === true) {
-    // A two-player play's 2P judgment is the 2P player's.
+  // Autoplay hits and mine BADs carry no `deltaMs`: the play state keeps no timing for them. A missed note is late by
+  // its window.
+  // A two-player play's 2P judgment is the 2P player's; in a double play both sides are the one player's.
+  const second = state.channel?.startsWith('2') === true ? ctx.secondPlayer : undefined;
+  if (second !== undefined) {
     second.playState = reducePlayState(second.playState, {
       type: 'judge',
       judge: state,
@@ -1240,7 +1168,7 @@ function applyEngineJudgeCombo(ctx: PlayEngineContext, state: Readonly<PlayerJud
       atMs: ctx.playClock(),
     });
   } else applyPlayEvent(ctx, { type: 'judge', judge: state, seconds, atMs: ctx.playClock() });
-  publishJudge(ctx, judgeKind, seconds, state);
+  publishJudge(ctx, judgeKind, seconds, state, (second ?? ctx).playState);
   if ((judgeKind === 'PERFECT' || judgeKind === 'GREAT') && state.channel) {
     triggerBomb(ctx, state.channel, judgeKind);
   }
@@ -1270,10 +1198,10 @@ function handleSharedEngineChartFinished(
   const viewTiming = ctx.theme.timing();
   const ending = resolvePlayEnding({
     summary: finalSummary,
-    notes: ctx.notes,
+    notes: selectNotesInPlay(ctx, ctx.notes),
     timing: ctx.timingResolver,
     currentSeconds: ctx.currentSeconds(),
-    tempo: ctx.tempo,
+    tempo: ctx.playbackTempo,
     musicEndDelayMs: viewTiming.musicEndDelayMs,
     finishMarginMs: viewTiming.finishMarginMs,
     ...(ctx.options.autoPlay ? { chartEndSeconds: ctx.resolveChartDurationSeconds() } : {}),

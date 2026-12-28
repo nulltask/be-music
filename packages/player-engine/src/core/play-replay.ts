@@ -3,7 +3,7 @@ import type { PlaySession } from './play-session.ts';
 import type { JudgeStrategy, PlayJudge } from './play-strategy.ts';
 import { createPlayJudgeCore, judgeCoreJudge, writeManualIntro } from './play-manual.ts';
 import { createSeekRebuildSink } from './play-seek.ts';
-import { resolveRulesetLongNoteMode, toUILongNoteMode } from './judge-rules.ts';
+import { resolvePlayableLongNoteMode, toUILongNoteMode } from './judge-rules.ts';
 
 /**
  * The replay judge strategy: the manual judge core re-driven by a recorded replay input stream
@@ -24,7 +24,11 @@ function createReplayJudge(session: PlaySession): PlayJudge {
     isSettled: () => coreJudge.isSettled(),
     isClosed: () => coreJudge.isClosed(),
     finish: () => coreJudge.finish(),
-    seek: (seconds) => {
+    abort: () => coreJudge.abort?.(),
+    advanceTo: (seconds) => {
+      advanceJudgeCoreReplay(judgeCore, replay, seconds, applyJudgeEffect);
+    },
+    seek: (seconds, alongside) => {
       judgeCore = createPlayJudgeCore(session, 1000);
       coreJudge = judgeCoreJudge(session, judgeCore);
       replay = createJudgeCoreReplay(session.options.replayInputs ?? [], session.options.replayInputSources);
@@ -32,7 +36,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
       // Rebuild silently, retaining keysounds not cut by a later stop on their lane.
       const sounds = new Map<string, Array<Extract<JudgeCoreEffect, { kind: 'sound' }>>>();
       const chains: Array<Extract<JudgeCoreEffect, { kind: 'chain-sounds' }>> = [];
-      advanceJudgeCoreReplay(judgeCore, replay, seconds, (effect) => {
+      const emit = (effect: JudgeCoreEffect): void => {
         rebuilt.emit(effect);
         if (effect.kind === 'sound') {
           const lane = sounds.get(effect.channel) ?? [];
@@ -40,7 +44,10 @@ function createReplayJudge(session: PlaySession): PlayJudge {
           sounds.set(effect.channel, lane);
         } else if (effect.kind === 'stop-sound') sounds.delete(effect.channel);
         else if (effect.kind === 'chain-sounds') chains.push(effect);
-      });
+      };
+      const rebuildTo = (at: number): void => advanceJudgeCoreReplay(judgeCore, replay, at, emit);
+      alongside?.(rebuildTo);
+      rebuildTo(seconds);
       for (const lane of sounds.values()) {
         for (const sound of lane)
           session.audioSession?.triggerEventAt?.(sound.event, Math.max(0, seconds - sound.seconds));
@@ -70,7 +77,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
             channel: note.channel,
             beat: note.beat,
             endBeat: note.endBeat,
-            mode: toUILongNoteMode(resolveRulesetLongNoteMode(session.ruleset.longNoteStyle, note) ?? 2),
+            mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
           })),
         ],
         hellChargeNotes: [...judgeCore.hcnPassing.values()].flatMap((first) => {
@@ -90,7 +97,7 @@ function createReplayJudge(session: PlaySession): PlayJudge {
     // A replay has only judged up to its last chart-time step, which can trail the tick by up to one step.
     judgedThroughSeconds: () => replay.judgedThroughSeconds,
     // Everything due by the last step's chart time has been judged, whether or not a judgment fell on it.
-    settledThroughSeconds: () => Math.max(0, replay.judgedThroughSeconds),
+    settledThroughSeconds: () => Math.max(session.chartStartSeconds, replay.judgedThroughSeconds),
     beforeFinish: () => {
       if (replay.events.length > 0) {
         // The loop can end once every note is judged while inputs are still queued — typically the release that

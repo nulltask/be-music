@@ -1,16 +1,9 @@
-import { manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 
-import { createVirtualClock } from './core/characterization/virtual-clock.ts';
-import { resolveBGMHeadroomGain, shouldUseAutoMixBGMHeadroomControl } from '../../player-node-audio/src/session.ts';
 import { extractPlayableNotes, resolveDisplayedJudgeRankLabel, resolveDisplayedJudgeRankValue } from './display.ts';
 import { resolveJudgeWindowsMs } from './ruleset/vocabulary.ts';
 import {
@@ -19,13 +12,10 @@ import {
   type PlayerInputCommand,
 } from './signals.ts';
 import {
-  resetAudioSinkState,
   createLNOBJLongNoteChart,
   createDynamicExRankChart,
   createScheduledInputRuntime,
 } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
 
 describe('player', () => {
   test('player: LNMODE=1 treats early release as BAD', async () => {
@@ -59,83 +49,38 @@ describe('player', () => {
       ]),
     });
 
-    expect(summary.total).toBe(1);
-    expect(summary.perfect).toBe(0);
-    expect(summary.great).toBe(0);
-    expect(summary.good).toBe(0);
+    // The CN's head is judged on the press; its tail, never reached, is a miss. (LR2 used to play it as an LN.)
+    expect(summary.total).toBe(2);
+    expect(summary.perfect + summary.great).toBe(1);
     expect(summary.bad + summary.poor).toBe(1);
   });
 
-  test('player: an LR2 mine inside an LN counts POOR without breaking the hold', async () => {
-    // LR2beta3 applies raw mine damage and increments POOR once while preserving the LN hold, combo and score. Without this guard, an HCN-style chart that routes mine
-    // columns through active holds was unclear-able: every mine inside a hold cost a BAD
-    // (combo reset + scoreboard slot waste) on top of the gauge hit.
-    //
-    // BPM 480 → measure 1 = 0.5 sec, measure 3 = 1.5 sec.  Schedule:
-    //   - Player taps 'z' at 520 ms (real time) → LN head at chart 0.5 sec (PERFECT).
-    //   - Mine on D1 lands at chart 0.75 sec (measure 1.5) → 230 ms after head, inside
-    //     the 380 ms initial hold grace window.
-    //   - LN tail at chart 1.5 sec; the per-frame loop reaches it before the interrupt
-    //     and finalizes with the head's PERFECT verdict.
-    //   - Interrupt fires at 1700 ms (200 ms after tail) — well within the tail-finalize
-    //     window, matching the LNMODE=3 baseline test's timing.
-    //
-    // We run a baseline scenario without the mine to capture the reference gauge value
-    // (PERFECT-only run), then assert the mine-present run lands the SAME verdict counts
-    // but a STRICTLY LOWER gauge — proving the mine drained gauge silently.
-    // The first lane-input tap hits the LN head; the rest tap again around the mine time so
-    // `handleMappedInputTokens` is called with the LN still active — that's the codepath that
-    // resolves a mine candidate (the engine only looks for landmines on lane-input dispatches,
-    // not as a per-frame sweep). Without such a tap, the mine expires silently via
-    // `markExpiredLandmines` and the silent-damage branch never runs. The taps are real-time
-    // timers, so one tap exactly at the mine missed its window whenever a loaded CI runner
-    // delayed it; a burst every 50 ms across 600–950 ms keeps one inside the window. Re-taps
-    // during the hold are neutral (no verdict, no empty POOR), and the baseline run replays the
-    // same schedule, so the verdict comparison below is unaffected.
-    const inputSchedule: Array<{ delayMs: number; command: PlayerInputCommand }> = [
-      { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
-      ...Array.from({ length: 8 }, (_, index) => ({
-        delayMs: 600 + index * 50,
-        command: { kind: 'lane-input', tokens: ['z'] } as PlayerInputCommand,
-      })),
-      { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
+  test('player: a mine inside an LN is not there to set off', async () => {
+    // A lane holds nothing between the ends of a long note, in LR2 and beatoraja alike. Holding the note and pressing its
+    // lane again at the mine (0.75 s, from 0.5 to 1.5 s at BPM 480) both leave the play as it is without the mine.
+    const press = (delayMs: number) => ({
+      delayMs,
+      command: { kind: 'lane-input', tokens: ['z'] } as PlayerInputCommand,
+    });
+    const inputSchedule = [
+      press(520),
+      ...Array.from({ length: 8 }, (_, index) => press(600 + index * 50)),
+      { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } as PlayerInputCommand },
     ];
-    const baselineSummary = await manualPlay(createLNOBJLongNoteChart(2), {
-      speed: 1,
-      leadInMs: 0,
-      audio: false,
-      tui: false,
-      createInputRuntime: createScheduledInputRuntime(inputSchedule),
-    });
+    const play = (json: ReturnType<typeof createLNOBJLongNoteChart>) =>
+      manualPlay(json, {
+        speed: 1,
+        leadInMs: 0,
+        audio: false,
+        tui: false,
+        createInputRuntime: createScheduledInputRuntime(inputSchedule),
+      });
+    const mined = createLNOBJLongNoteChart(2);
+    mined.events.push({ measure: 1, channel: 'D1', position: [1, 2] as const, value: '08' });
 
-    const json = createLNOBJLongNoteChart(2);
-    json.events.push({ measure: 1, channel: 'D1', position: [1, 2] as const, value: '08' });
-
-    const summary = await manualPlay(json, {
-      speed: 1,
-      leadInMs: 0,
-      audio: false,
-      tui: false,
-      createInputRuntime: createScheduledInputRuntime(inputSchedule),
-    });
-
-    // Scoring judgments match the mine-free baseline; POOR additionally counts the mine.
-    // Combo and target-note count stay unchanged. We compare against the baseline (rather
-    // than pinning specific values) because the LN's tail-finalize verdict depends on
-    // tick alignment that's independent of the mine-handling code path being verified.
-    expect(summary.perfect).toBe(baselineSummary.perfect);
-    expect(summary.great).toBe(baselineSummary.great);
-    expect(summary.good).toBe(baselineSummary.good);
-    expect(summary.bad).toBe(baselineSummary.bad);
-    expect(summary.poor).toBe(baselineSummary.poor + 1);
-    expect(summary.minePoor).toBe(1);
-    expect(summary.maxCombo).toBe(baselineSummary.maxCombo);
-    expect(summary.total).toBe(baselineSummary.total);
-    // Gauge took the mine's damage despite the silent treatment — strictly below the
-    // mine-free baseline. This is the affirmative half: silent doesn't mean free.
-    const baselineGauge = baselineSummary.gauge?.current ?? 100;
-    const withMineGauge = summary.gauge?.current ?? 100;
-    expect(withMineGauge).toBeLessThan(baselineGauge);
+    const summary = await play(mined);
+    expect(summary.minePoor ?? 0).toBe(0);
+    expect(summary).toEqual(await play(createLNOBJLongNoteChart(2)));
   });
 
   test('player: LNMODE=3 drains groove gauge while the hold is broken', async () => {
@@ -144,20 +89,18 @@ describe('player', () => {
     // it. LR2 plays every long note as a plain LN (asserted below).
     async function playLongNote(mode: 2 | 3) {
       const output: string[] = [];
-      const summary = await createVirtualClock().run(() =>
-        manualPlay(createLNOBJLongNoteChart(mode), {
-          speed: 1,
-          leadInMs: 0,
-          audio: false,
-          tui: false,
-          judgeRuleset: 'beatoraja',
-          writeOutput: (line) => output.push(line),
-          createInputRuntime: createScheduledInputRuntime([
-            { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
-            { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
-          ]),
-        }),
-      );
+      const summary = await manualPlay(createLNOBJLongNoteChart(mode), {
+        speed: 1,
+        leadInMs: 0,
+        audio: false,
+        tui: false,
+        judgeRuleset: 'beatoraja',
+        writeOutput: (line) => output.push(line),
+        createInputRuntime: createScheduledInputRuntime([
+          { delayMs: 520, command: { kind: 'lane-input', tokens: ['z'] } },
+          { delayMs: 1700, command: { kind: 'interrupt', reason: 'escape' } },
+        ]),
+      });
       const drains = output.flatMap((line) => {
         const match = /time:(\S+).*delta:(-?[\d.]+) reason:hold-drain/.exec(line);
         return match ? [[match[1], Number(match[2])]] : [];
@@ -179,9 +122,8 @@ describe('player', () => {
     expect(hcn.summary.gauge?.current).toBeCloseTo(91);
   });
 
-  test('player: LR2 plays every long note as an LN, whatever #LNMODE says', async () => {
-    // `longNoteStyle: 'ln'` — LR2 has neither CN nor HCN, so a `#LNMODE 3` chart is one deferred judgment with no
-    // hold-drain, exactly like a `#LNMODE 1` chart.
+  // ADR 0063: LR2 used to play this HCN as an LN, one judgment; a ruleset no longer changes a chart's long notes.
+  test('player: an HCN is judged at its head and its tail under LR2 too', async () => {
     const summary = await manualPlay(createLNOBJLongNoteChart(3), {
       speed: 1,
       leadInMs: 0,
@@ -193,8 +135,8 @@ describe('player', () => {
       ]),
     });
 
-    expect(summary.total).toBe(1);
-    expect(summary.perfect + summary.great + summary.good + summary.bad + summary.poor).toBe(1);
+    expect(summary.total).toBe(2);
+    expect(summary.perfect + summary.great + summary.good + summary.bad + summary.poor).toBe(2);
   });
 
   test('player: no-TUI logs long-note, gauge, combo, sample-stop, and result events', async () => {
@@ -205,7 +147,7 @@ describe('player', () => {
       leadInMs: 0,
       audio: false,
       tui: false,
-      // The hold-drain ticks this asserts on are an HCN mechanic, which only beatoraja runs.
+      // The hold-drain ticks this asserts on are beatoraja's.
       judgeRuleset: 'beatoraja',
       writeOutput: (text) => {
         output.push(text);
@@ -266,33 +208,6 @@ describe('player', () => {
     expect(windows.great).toBeCloseTo(40, 6);
     expect(windows.good).toBeCloseTo(100, 6);
     expect(windows.bad).toBe(200);
-  });
-
-  test('player: bgm headroom gain does not mute BGM when play lane already clips', () => {
-    const playable = {
-      sampleRate: 44_100,
-      left: new Float32Array([1.2, 0.8]),
-      right: new Float32Array([1.1, 0.8]),
-      durationSeconds: 2 / 44_100,
-      peak: 1.2,
-    };
-    const bgm = {
-      sampleRate: 44_100,
-      left: new Float32Array([0.5, 0.5]),
-      right: new Float32Array([0.5, 0.5]),
-      durationSeconds: 2 / 44_100,
-      peak: 0.5,
-    };
-
-    const gain = resolveBGMHeadroomGain(playable, bgm);
-    expect(gain).toBeGreaterThan(0);
-    expect(gain).toBeLessThanOrEqual(1);
-  });
-
-  test('player: auto mix headroom control is disabled while limiter is enabled', () => {
-    expect(shouldUseAutoMixBGMHeadroomControl({})).toBe(false);
-    expect(shouldUseAutoMixBGMHeadroomControl({ limiter: true })).toBe(false);
-    expect(shouldUseAutoMixBGMHeadroomControl({ limiter: false })).toBe(true);
   });
 
   test('player: narrows judge windows for bms RANK=0 (LR2 VERY HARD)', () => {

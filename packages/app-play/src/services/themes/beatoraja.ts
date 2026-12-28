@@ -27,7 +27,9 @@ import {
 } from '@be-music/skin-beatoraja/scene';
 import {
   BEATORAJA_SKIN_TYPE,
+  detectBeatorajaSkinFormat,
   expandBeatorajaWildcard,
+  type BeatorajaLuaRuntimeContext,
   type BeatorajaSkinConfig,
   type BeatorajaSkinEntry,
   type BeatorajaSkinHeader,
@@ -39,6 +41,7 @@ import {
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
 import { chartShapeFor, resolveBeatorajaSkinVariant } from '../../chart-shape.ts';
+import { Latest } from '../../latest.ts';
 import { playSkinTypeForVariant } from '../../player-utils.ts';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
 
@@ -78,6 +81,9 @@ export interface BeatorajaPlayEntry {
 /** The beatoraja theme loaded, and its entries loaded as the kits the beatoraja screens are drawn with. */
 export class BeatorajaThemeService {
   private pendingTheme: BeatorajaThemeBundle | undefined;
+  /** The options applied to the play on the stage and to the select screen: each shows those picked last. */
+  private readonly playSkinChanges = new Latest();
+  private readonly selectSkinChanges = new Latest();
   public hasPendingTheme(): boolean {
     return this.pendingTheme !== undefined;
   }
@@ -136,8 +142,9 @@ export class BeatorajaThemeService {
   /** {@link activeBeatorajaPlay}, with the play it was set for. */
   private activePlay: { readonly view: PlayScene | undefined; readonly entry: BeatorajaPlayEntry } | undefined;
   /**
-   * The beatoraja theme's select entry as last loaded (`loadBeatorajaSelectKit`): the select screen takes it again on
-   * every return to it while the theme and the entry stay the same, rather than loading the skin again.
+   * The beatoraja theme's select entry as last loaded (`loadBeatorajaSelectKit`): the select screen takes a JSON skin
+   * again on every return to it while the theme and the entry stay the same, rather than loading the skin again, and
+   * goes on with a Lua skin's while it is up.
    */
   public beatorajaSelectKit:
     | {
@@ -156,6 +163,7 @@ export class BeatorajaThemeService {
    * - `skinConfigs`: the config picks. The skin-options panel mutates these and the active scene re-mounts with the
    *   updated values. Survives scene transitions so navigating away and back preserves the user's choices for each
    *   skin (a select skin and a play skin can carry independent configs).
+   * - `writtenFiles`: what the theme's Lua skins wrote, which they find again on every screen until a new theme comes.
    */
   public readonly beatorajaKitCaches: BeatorajaSceneKitCaches = createBeatorajaSceneKitCaches();
   /**
@@ -259,10 +267,8 @@ export class BeatorajaThemeService {
         bundle.warnings.length > 0 ? ` · warnings=${bundle.warnings.length}` : ''
       }`,
     );
-    if (bundle.warnings.length > 0) {
-      for (const w of bundle.warnings) {
-        dropLog.warn(`beatoraja skin warning: ${w.entryPath}: ${w.message}`);
-      }
+    for (const w of bundle.warnings) {
+      dropLog.warn(`beatoraja skin warning: ${w.entryPath}: ${w.message}`);
     }
   }
 
@@ -347,8 +353,8 @@ export class BeatorajaThemeService {
 
   /**
    * Applies new skin options (or another play entry the Options dialog picked) to the beatoraja play on the stage without
-   * restarting the chart: the entry is loaded again with them (its textures decoded again, as an option can change
-   * `source[]`) and handed to the play (`PlayScene.updateKit`), which rebuilds its skin and keeps its state.
+   * restarting the chart: the entry is loaded again with them (and the files that they add to `source[]` and `font[]`)
+   * and handed to the play (`PlayScene.updateKit`), which rebuilds its skin and keeps its state.
    */
   public async applyBeatorajaPlaySkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void> {
     const bundle = this.beatorajaTheme;
@@ -357,6 +363,7 @@ export class BeatorajaThemeService {
     if (bundle === undefined || view === undefined || view.identity.family !== 'beatoraja' || active === undefined) {
       return;
     }
+    const request = this.playSkinChanges.begin();
     const load = await loadBeatorajaSceneKit({
       files: bundle.files,
       entryPath,
@@ -364,7 +371,8 @@ export class BeatorajaThemeService {
       skinConfig: config,
       reloadTextures: true,
     });
-    if (!load.ok || this.gameplayView() !== view) return;
+    // The play may have ended, or draw with another family, by now.
+    if (!load.ok || !request.current || this.gameplayView() !== view || view.identity.family !== 'beatoraja') return;
     view.updateKit({ family: 'beatoraja', kit: { ...load.kit, skinConfig: config } });
     this.activeBeatorajaPlay = { entryPath, header: load.header, variant: active.variant };
     this.refreshBeatorajaPlaySkinOptions();
@@ -374,10 +382,11 @@ export class BeatorajaThemeService {
    * The beatoraja theme's select entry as a select kit, or `undefined` when there is none to show: no select skin in the
    * theme, or one that failed to load (the status says why). The player's pick in the Options dialog wins over the
    * discovery's (`theme.selectSkin`). The entry is loaded with the player's options for it (`loadBeatorajaSceneKit`:
-   * the header pass seeds them the first time), or the kit last loaded is taken again while the theme and the entry stay
-   * the same.
+   * the header pass seeds them the first time), or a JSON skin's kit last loaded is taken again while the theme and the
+   * entry stay the same. `isShown` says that the select screen is up and only lists its library again: it goes on with
+   * the kit it draws, a Lua skin's too.
    */
-  public async loadBeatorajaSelectKit(): Promise<BeatorajaKit | undefined> {
+  public async loadBeatorajaSelectKit(isShown = false): Promise<BeatorajaKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
     const selectCandidates = bundle.theme.entries.filter(
@@ -393,8 +402,17 @@ export class BeatorajaThemeService {
       this.setStatus('Beatoraja select unavailable: no select skin');
       return undefined;
     }
+    // A Lua skin is loaded again on every return, as beatoraja does (`MusicSelector.create`): the screen's clock starts
+    // over, and the timers the skin's own functions had started would lie in the future.
     const kept = this.beatorajaSelectKit;
-    if (kept !== undefined && kept.bundle === bundle && kept.entryPath === selectedEntry.entryPath) return kept.kit;
+    if (
+      kept !== undefined &&
+      kept.bundle === bundle &&
+      kept.entryPath === selectedEntry.entryPath &&
+      (isShown || detectBeatorajaSkinFormat(kept.entryPath) !== 'lua')
+    ) {
+      return kept.kit;
+    }
     // The options' `filepath[]` picks (the header's default file of each wildcard the first time) choose the files of
     // `source[]`, as on the other screens.
     const load = await loadBeatorajaSceneKit({
@@ -422,14 +440,15 @@ export class BeatorajaThemeService {
 
   /**
    * Applies the player's new options for a beatoraja select entry to the select screen shown, without making it again:
-   * the skin's Lua `main()` runs again (or its JSON is parsed again) with them, its textures are decoded again (other
-   * options can build another `source[]`), and the screen takes the kit (`updateKit`), keeping its place.
+   * the skin's Lua `main()` runs again (or its JSON is parsed again) with them, the files that they add to `source[]`
+   * and `font[]` are loaded, and the screen takes the kit (`updateKit`), keeping its place.
    */
   public async applyBeatorajaSelectSkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void> {
     const bundle = this.beatorajaTheme;
     if (!bundle || this.selectView()?.identity.family !== 'beatoraja') return;
+    const request = this.selectSkinChanges.begin();
     // Load the SPECIFIC entry — different from the discovery's "best" pick when the user picked an alternate skin from
-    // the Options dialog's skin-picker dropdown. A font cache miss (fonts may differ between skins) loads them fresh.
+    // the Options dialog's skin-picker dropdown.
     const load = await loadBeatorajaSceneKit({
       files: bundle.files,
       entryPath,
@@ -437,7 +456,7 @@ export class BeatorajaThemeService {
       skinConfig: config,
       reloadTextures: true,
     });
-    if (!load.ok || this.beatorajaTheme !== bundle) return;
+    if (!load.ok || !request.current || this.beatorajaTheme !== bundle) return;
     const kit: BeatorajaKit = { family: 'beatoraja', kit: load.kit };
     this.beatorajaSelectKit = { bundle, entryPath, kit, header: load.header };
     const select = this.selectView();
@@ -450,9 +469,13 @@ export class BeatorajaThemeService {
   /**
    * The beatoraja theme's decide skin for `song`, loaded as a scene kit, or `undefined` when there is none to show: no
    * beatoraja theme, no decide skin in it, or one that failed to load. The player's pick in the Options dialog wins over the
-   * discovery's (`theme.decideSkin`, not `decideCandidates[0]`, which is only the first in the file walk).
+   * discovery's (`theme.decideSkin`, not `decideCandidates[0]`, which is only the first in the file walk). `state` is
+   * what the skin's `main()` reads of the play about to start as it loads (`createBeatorajaDecideLoadState`).
    */
-  public async loadBeatorajaDecideKit(chartEntry: LibraryChart): Promise<DecideSceneKit | undefined> {
+  public async loadBeatorajaDecideKit(
+    chartEntry: LibraryChart,
+    state?: BeatorajaLuaRuntimeContext,
+  ): Promise<DecideSceneKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
     const decideCandidates = bundle.theme.entries.filter((entry) => entry.header.type === BEATORAJA_SKIN_TYPE.DECIDE);
@@ -469,7 +492,7 @@ export class BeatorajaThemeService {
       files: bundle.files,
       entryPath: selectedEntry.entryPath,
       caches: this.beatorajaKitCaches,
-      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig),
+      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig, state),
     });
     if (!load.ok) {
       gamereplay.warn(`beatoraja decide: ${load.message}`);
@@ -482,11 +505,13 @@ export class BeatorajaThemeService {
    * The beatoraja theme's result skin for `song`, loaded as a kit, or `undefined` when there is none to show: no
    * beatoraja theme, no result skin in it, or one that failed to load. A course run's result (`courseResult`) takes the
    * theme's COURSE_RESULT skin, falling back to its result skin. The player's pick in the Options dialog wins over the
-   * discovery's.
+   * discovery's. `state` is what the skin's `main()` reads of the result as it loads
+   * (`createBeatorajaResultLoadState`): a skin that works out its layout from the score fails to load without it.
    */
   public async loadBeatorajaResultKit(
     chartEntry: LibraryChart,
     courseResult: boolean,
+    state?: BeatorajaLuaRuntimeContext,
   ): Promise<BeatorajaKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
@@ -513,7 +538,7 @@ export class BeatorajaThemeService {
       files: bundle.files,
       entryPath: selectedEntry.entryPath,
       caches: this.beatorajaKitCaches,
-      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig),
+      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig, state),
     });
     if (!load.ok) {
       gamereplay.warn(`beatoraja result: ${load.message}`);
@@ -559,15 +584,19 @@ export class BeatorajaThemeService {
 
   /**
    * The `main_state` a decide / result skin sees while its `main()` runs: the chart's difficulty ops and the skin
-   * config's ops, with `main_state.audio_*` wired to the audio service's skin sounds, owned by the theme
-   * (`createBeatorajaSkinLoadContext`).
-   * ModernChic's decide.lua crashes its whole `main()` without the difficulty ops, and its `Root/customsound.lua` calls
-   * the audio accessors from every panel toggle.
+   * config's ops, the rest read from `state`, with `main_state.audio_*` wired to the audio service's skin sounds, owned
+   * by the theme (`createBeatorajaSkinLoadContext`). ModernChic's decide.lua crashes its whole `main()` without the
+   * difficulty ops, and its `Root/customsound.lua` calls the audio accessors from every panel toggle.
    */
-  private buildBeatorajaSkinLoadContext(chartEntry: LibraryChart, skinConfig: BeatorajaSkinConfig) {
+  private buildBeatorajaSkinLoadContext(
+    chartEntry: LibraryChart,
+    skinConfig: BeatorajaSkinConfig,
+    state?: BeatorajaLuaRuntimeContext,
+  ) {
     return createBeatorajaSkinLoadContext({
       difficulty: resolveLibraryChartDifficultyValue(chartEntry),
       skinConfig,
+      ...(state !== undefined ? { state } : {}),
       skinAudio: this.audio.skinSounds.owned(this.themeOwner),
     });
   }

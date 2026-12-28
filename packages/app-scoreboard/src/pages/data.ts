@@ -1,11 +1,13 @@
-import { and, asc, countDistinct, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, countDistinct, desc, eq, or, sql, type SQL } from 'drizzle-orm';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 import { avatarURL } from '../avatars.ts';
+import { countedPlay, countedResult, listableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
-import type { RulesetId } from '../rulesets.ts';
+import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 import {
   chart,
-  chartAlias,
+  confirmedChartFile,
+  chartFileClaim,
   chartset,
   courseScore,
   courseScoreResult,
@@ -14,7 +16,7 @@ import {
   scoreResult,
   user,
 } from '../db/schema.ts';
-import { byRulesetOrder } from '../rulesets.ts';
+import { rankedResults } from '../rulesets.ts';
 import type { ChartAlias } from './external.ts';
 import { PLAY_INFO_COLUMNS, toPlayInfo, type PlayInfo } from '../play-info.ts';
 
@@ -37,9 +39,11 @@ export interface RecentScore {
   hidden: boolean;
   playLevel: string | null;
   difficulty: number | null;
-  playedRuleset: RulesetId;
+  playedRuleset: PlayedRulesetId;
   /** The lane arrangement (`RANDOM`, ...), `OFF` for none; null or `-` when unknown. */
   laneOption: string | null;
+  /** Whether the chart is a KaleidBeat `.bmd` file. */
+  bmd: boolean;
   assisted: boolean;
   exScore: number;
   noteCount: number;
@@ -97,8 +101,12 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
   // Hidden plays stay out, except for their own player.
   const shown = eq(score.hidden, false);
   conditions.push(filter.ownerUserId === undefined ? shown : or(shown, eq(score.userId, filter.ownerUserId))!);
-  // Plays stored without ranking (another tempo, a course stage) stay out of every list.
-  conditions.push(isNull(score.unranked));
+  // Plays without a listable result under the ruleset (stored without ranking, or a truncated result) stay out of every
+  // list. The page leaves them out itself: dropped after it, they would take the place of the plays before them.
+  conditions.push(
+    sql`exists (select 1 from score_result r where r.score_id = ${score.id} and r.ruleset = ${filter.ruleset}
+      and ${listableResult('score', 'r')})`,
+  );
   if (filter.handle !== undefined) conditions.push(eq(profile.handle, filter.handle));
   const page = db
     .select({ id: score.id, createdAt: score.createdAt })
@@ -128,6 +136,7 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
       difficulty: chart.difficulty,
       playedRuleset: score.playedRuleset,
       laneOption: score.laneOption,
+      bmd: score.bmd,
       assisted: score.assisted,
       exScore: scoreResult.exScore,
       noteCount: scoreResult.noteCount,
@@ -141,11 +150,7 @@ export async function loadRecentScores(db: Database, filter: RecentScoresFilter)
     })
     .from(page)
     .innerJoin(score, eq(score.id, page.id))
-    // A truncated result stays out of the lists, as an unranked play does (ADR 0019).
-    .innerJoin(
-      scoreResult,
-      and(eq(scoreResult.scoreId, score.id), eq(scoreResult.ruleset, filter.ruleset), isNull(scoreResult.outcome)),
-    )
+    .innerJoin(scoreResult, and(eq(scoreResult.scoreId, score.id), eq(scoreResult.ruleset, filter.ruleset)))
     .innerJoin(chart, eq(chart.chartFingerprint, score.chartFingerprint))
     .innerJoin(user, eq(user.id, score.userId))
     .innerJoin(profile, eq(profile.userId, score.userId))
@@ -194,8 +199,8 @@ function previousBest(ruleset: RulesetId) {
   const earlier = (column: SQL) => sql`(
     select ${column} from score p join score_result pr on pr.score_id = p.id and pr.ruleset = ${ruleset}
     where p.user_id = ${score.userId} and p.chart_fingerprint = ${score.chartFingerprint}
-      and p.assisted = ${score.assisted} and p.created_at < ${score.createdAt} and p.hidden = 0
-      and p.unranked is null
+      and p.assisted = ${score.assisted} and p.created_at < ${score.createdAt}
+      and ${countedResult('p', 'pr')}
   )`;
   return {
     previousEx: sql<number | null>`${earlier(sql`max(pr.ex_score)`)}`,
@@ -248,8 +253,8 @@ export interface ChartsetChart {
   laneMode: string | null;
   noteCount: number;
   packType: 'included' | 'additional' | null;
-  listed: boolean;
-  players: number;
+  /** How many players have played it; null for a chart not listed yet, since nobody else may learn that one has. */
+  players: number | null;
 }
 
 /** The charts of a chartset with their player counts: the work's own charts first, then the add-ons, by note count. */
@@ -267,14 +272,14 @@ export async function loadChartsetCharts(db: Database, chartsetId: string): Prom
       players: countDistinct(score.userId),
     })
     .from(chart)
-    .leftJoin(score, and(eq(score.chartFingerprint, chart.chartFingerprint), isNull(score.unranked)))
+    .leftJoin(score, and(eq(score.chartFingerprint, chart.chartFingerprint), countedPlay('score')))
     .where(eq(chart.chartsetId, chartsetId))
     .groupBy(chart.chartFingerprint)
     .orderBy(asc(chart.noteCount));
   const order = (packType: ChartsetChart['packType']): number =>
     packType === 'included' ? 0 : packType === 'additional' ? 1 : 2;
   return rows
-    .map(({ status, ...row }) => ({ ...row, listed: status === 'listed' }))
+    .map(({ status, players, ...row }) => ({ ...row, players: status === 'listed' ? players : null }))
     .sort((a, b) => order(a.packType) - order(b.packType) || a.noteCount - b.noteCount);
 }
 
@@ -301,13 +306,25 @@ export async function loadPlayer(db: Database, handle: string) {
       };
 }
 
-/** The file hashes known for a chart, in a stable order. */
-export async function loadChartAliases(db: Database, chartFingerprint: string): Promise<ChartAlias[]> {
-  return db
-    .select({ kind: chartAlias.kind, hash: chartAlias.hash })
-    .from(chartAlias)
-    .where(eq(chartAlias.chartFingerprint, chartFingerprint))
-    .orderBy(chartAlias.kind, chartAlias.hash);
+/** The file hashes confirmed for a chart, with those of the viewer's own plays of it, in a stable order. */
+export async function loadChartAliases(
+  db: Database,
+  chartFingerprint: string,
+  viewerId: string | undefined,
+): Promise<ChartAlias[]> {
+  const confirmed = db
+    .select({ kind: confirmedChartFile.kind, hash: confirmedChartFile.hash })
+    .from(confirmedChartFile)
+    .where(eq(confirmedChartFile.chartFingerprint, chartFingerprint));
+  if (viewerId === undefined) return confirmed.orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
+  return confirmed
+    .union(
+      db
+        .select({ kind: chartFileClaim.kind, hash: chartFileClaim.hash })
+        .from(chartFileClaim)
+        .where(and(eq(chartFileClaim.userId, viewerId), eq(chartFileClaim.chartFingerprint, chartFingerprint))),
+    )
+    .orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
 }
 
 /** One course run with its player (null when the profile is gone) and its figures under every ruleset, for its page. */
@@ -337,7 +354,7 @@ export async function loadCourseRun(db: Database, courseScoreId: string) {
           avatarKey: row.avatarKey,
         }
       : null;
-  return { run: row.run, player, results: results.sort(byRulesetOrder) };
+  return { run: row.run, player, results: rankedResults(results) };
 }
 
 export type { PlayInfo } from '../play-info.ts';

@@ -1,7 +1,8 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
-import { manualPlay, preparePlaybackChart } from '../index.ts';
+import { preparePlaybackChart } from '../index.ts';
+import { manualPlay } from '../test-support/virtual-player.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
 import { recordPlayFromSummary } from '../records/best-record.ts';
@@ -82,10 +83,9 @@ function reversalScenarioChart(): BeMusicJSON {
   return json;
 }
 
-const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
-// Each test plays its own engine on wall-clock timers at 16x and shares no state, so they wait out their charts together.
-describe.concurrent('engine / simulator equivalence', () => {
+describe('engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: a mixed-timing pass over a key cluster agrees judge for judge', async (ruleset) => {
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1], value: '01' }, // 1.000
@@ -164,10 +164,9 @@ describe.concurrent('engine / simulator equivalence', () => {
       simulated.judge.poor,
     ]);
     expect(summary.exScore).toBe(simulated.exScore);
-    // The ruleset decides how many judgments one long note is worth: LR2 plays it as an LN (one), beatoraja
-    // honours `#LNMODE 2` as a CN and That-Which-Must-Not-Be-Named charges everything (head and tail, so two).
+    // `#LNMODE 2` is a CN under every ruleset: its head and its tail, and the tap.
     expect(summary.total).toBe(simulated.noteCount);
-    expect(summary.total).toBe(ruleset === 'lr2' ? 2 : 3);
+    expect(summary.total).toBe(3);
   });
 
   test.each(RULESETS)('%s: releasing a long note early agrees on both sides', async (ruleset) => {
@@ -378,7 +377,7 @@ describe.concurrent('engine / simulator equivalence', () => {
 
   // `#EXRANK` changes are recorded whatever ruleset the play ran under, so re-simulating a beatoraja or That-Which-Must-Not-Be-Named log under
   // LR2 uses the windows an LR2 play of the same inputs used.
-  test.each(['beatoraja', '____'] as const)(
+  test.each(['beatoraja', 'dx'] as const)(
     'a %s log re-simulates under lr2 with the #EXRANK changes',
     async (ruleset) => {
       const json = chart([
@@ -787,8 +786,8 @@ describe.concurrent('engine / simulator equivalence', () => {
       1,
     );
     json.bms.lnObjs = ['AA'];
-    // No input between the BAD press and the LN head's deadline, so the next advance spans that deadline.
-    const inputs = [down(0, 1_091_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
+    // No input before the LN head's deadline, so the press's advance spans it. The press is a BAD on the note ahead.
+    const inputs = [down(0, 1_160_000, '11'), down(1, 1_170_000, '12'), up(2, 1_180_000, '12'), up(3, 1_190_000, '11')];
 
     const { summary, replay } = await runRecordedPlay(json, inputs, 'lr2');
     const simulated = simulateReplay(replay, { ruleset: 'lr2' });
@@ -811,14 +810,20 @@ describe.concurrent('engine / simulator equivalence', () => {
     json.bms.lnObjs = ['AA'];
     const inputs = [down(0, 1_150_000, '13'), up(1, 1_490_000, '13'), down(2, 1_490_001, '13'), up(3, 1_600_000, '13')];
 
-    const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '9' });
+    const { summary, replay } = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '7' });
     const simulated = simulateReplay(replay, { ruleset: 'beatoraja' });
 
-    expect(summary.bad).toBe(1);
-    expect(summary.emptyPoor).toBe(1);
-    expect(simulated.judge.emptyPoor).toBe(summary.emptyPoor);
-    expect(summary.gauge).toMatchObject({ max: 120, current: 16 });
+    expect(summary).toMatchObject({ bad: 1, emptyPoor: 1, poor: 1 });
+    expect(simulated.judge).toMatchObject({ bad: 1, emptyPoor: 1, poor: 1 });
     expect(simulated.gauge.final).toBe((summary.gauge!.current / summary.gauge!.max) * 100);
+
+    // On 9 KEY the BAD starts no hold and leaves the head, which goes by; the note ahead has drawn its miss.
+    const nine = await runRecordedPlay(json, inputs, 'beatoraja', { playVariant: '9' });
+    const nineSimulated = simulateReplay(nine.replay, { ruleset: 'beatoraja' });
+    expect(nine.summary).toMatchObject({ bad: 1, emptyPoor: 1, poor: 0, judgedNotes: 2 });
+    expect(nineSimulated.judge).toMatchObject({ bad: 1, emptyPoor: 1, poor: 0 });
+    expect(nine.summary.gauge).toMatchObject({ max: 120, current: 22 });
+    expect(nineSimulated.gauge.final).toBe((22 / 120) * 100);
   });
 
   // beatoraja ticks the Hell Charge note crossing the judge line. Pressing the lane's next HCN early, before the one
@@ -1099,6 +1104,7 @@ describe.concurrent('engine / simulator equivalence', () => {
     const triggered: string[] = [];
     let replay: BeMusicReplay | undefined;
     const summary = await manualPlay(json, {
+      writeOutput: () => undefined,
       speed: 16,
       leadInMs: 0,
       audio: true,
@@ -1250,7 +1256,7 @@ for (const longNoteModifier of ['LEGACY', 'REMOVE'] as const) {
 test('A-SCR & LEGACY NOTE retains both operations in the recorded effective setup', async () => {
   const json = longNoteChart(2);
   json.events = json.events.filter((event) => event.channel === '11').map((event) => ({ ...event, channel: '16' }));
-  const run = await runRecordedPlay(json, [], '____', {
+  const run = await runRecordedPlay(json, [], 'dx', {
     longNoteModifier: 'LEGACY',
     autoScratch1P: true,
     autoScratch2P: true,
@@ -1258,7 +1264,7 @@ test('A-SCR & LEGACY NOTE retains both operations in the recorded effective setu
   expect(run.replay.play).toMatchObject({ longNoteModifier: 'LEGACY', autoScratch1P: true, autoScratch2P: true });
   expect(run.replay.chart.notes).toEqual([expect.objectContaining({ type: 'normal', channel: '16' })]);
   expect(run.replay.results!.native!.judge).toMatchObject({ pgreat: 1, poor: 0 });
-  expect(simulateReplay(run.replay, { ruleset: '____' }).judge).toEqual(run.replay.results!.native!.judge);
+  expect(simulateReplay(run.replay, { ruleset: 'dx' }).judge).toEqual(run.replay.results!.native!.judge);
 });
 
 for (const judgeAlgorithm of ['combo', 'duration', 'lowest'] as const) {

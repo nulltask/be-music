@@ -8,8 +8,8 @@ Be-Music プレイヤーの各画面が何を表示し、どう振る舞うか�
 ターミナルプレイヤーやスキンパッケージからも使えます。現在は Web ランタイム、スキン SDK、LR2 と beatoraja の状態を求める関数が使っています。
 
 このパッケージは実行環境に依存しません。レンダラー・DOM・Node を使わず、時刻と乱数は入力として受け取るため、どの
-モデルもブラウザ・Node・テストで同じように動きます。依存するのは `@be-music/chart-model`・`@be-music/chart-source`・
-`@be-music/player-engine` だけです。
+モデルもブラウザ・Node・テストで同じように動きます。依存するのは `@be-music/chart-model`・
+`@be-music/chart-parser/core`・`@be-music/chart-source`・`@be-music/player-engine`・`@be-music/shared-utils` だけです。
 
 モデルとその規則は [シーンモデル](../../docs/scene-model.ja.md) で説明しています。
 
@@ -22,8 +22,9 @@ Be-Music プレイヤーの各画面が何を表示し、どう振る舞うか�
   状態（`BrowseState`）にまとめたもの。コマンド（`reduceBrowse`）で変わり、画面の効果音やアニメーションのために何が
   起きたかを返します。そこから導かれる一覧（`browseEntries`）とスナップショット（`captureBrowse` /
   `restoreBrowse`）も含みます。どの選曲画面もプレイをまたいでこのスナップショットを保ちます。
-- **プレイオプション**: プレイ前にプレイヤーが選ぶもの（`PlayOptions`）、既定値、各オプションの選択肢、型のない入力
-  から設定された値の検証（`resolvePlayOptionValue`・`resolvePlayOptions`）、巡回（`cyclePlayOptionValue`）、
+- **プレイオプション**: プレイ前にプレイヤーが選ぶもの（`PlayOptions`）、既定値、各オプションの選択肢と役割
+  （`PLAY_OPTION_ROLES`。プレイする内容を決めるか、判定を決めるか、描画だけを変えるか）、
+  型のない入力から設定された値の検証（`resolvePlayOptionValue`・`resolvePlayOptions`）、巡回（`cyclePlayOptionValue`）、
   ハイスピードの範囲（`snapHiSpeed`・`stepPlayerHiSpeed`・`HiSpeedTransition`）。
 - **プレイ状態**: 進行中のゲージと EX スコアとそのグラフ、コンボ（コースのステージではコースのコンボも）、早い / 遅いの
   数つきの判定タイミング、HS-FIX を含むハイスピード、LIFT と HIDDEN を含むレーンカバーを、エンジンのフレームと判定で

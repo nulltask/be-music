@@ -1,5 +1,6 @@
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import { GENERATED_AVATAR_VERSION } from '../avatars.ts';
 import { Avatar } from './components/basics.ts';
 import { Layout, PageHeader } from './layout.ts';
 import { meta, PAGE_CACHE, pageMessages, type PageContext } from './page.ts';
@@ -41,7 +42,7 @@ export async function settingsPage(c: PageContext<'/settings'>) {
     );
   }
   if (c.env.AUTH_ISSUER) return c.redirect(new URL('/account', c.env.AUTH_ISSUER).href, 302);
-  const hasUpload = !viewer.avatarUrl.endsWith('?v=g');
+  const hasUpload = !viewer.avatarUrl.endsWith(`?v=${GENERATED_AVATAR_VERSION}`);
   return c.html(
     renderHTML(
       Layout({

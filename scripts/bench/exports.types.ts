@@ -8,8 +8,10 @@ export const PACKAGE_NAMES = [
   'chart-parser',
   'chart-writer',
   'chart-editor',
+  'audio-synth',
   'audio-sample',
   'service-avatar',
+  'registry-schema',
   'chart-audio-renderer',
   'player-engine',
   'player-node-audio',
@@ -80,6 +82,8 @@ export interface ExportsBenchmarkSnapshot {
   skipped: Record<string, string>;
   /** Keys of the cases marked `ioBound`; absent in snapshots from before the mark. */
   ioBound?: string[];
+  /** The {@link BenchmarkCaseDefinition.revision} of each case that has one. */
+  revisions?: Record<string, number>;
   results: Record<string, BenchmarkTaskStats>;
 }
 
@@ -91,6 +95,12 @@ export interface BenchmarkCaseDefinition {
    * code, so reports list it apart and never call its change a regression or an improvement.
    */
   ioBound?: boolean;
+  /**
+   * Raise it (from 1, which goes without saying) when the case comes to measure other work under the same key: a larger
+   * input, or one that takes another path through the function. A case whose revisions differ is not compared, so the
+   * change of input is neither reported as a regression nor hides one.
+   */
+  revision?: number;
   timeMs?: number;
   warmupTimeMs?: number;
 }
@@ -113,6 +123,19 @@ export interface BenchFixtures {
   sampleJsonIR: BeMusicJSON;
   controlFlowJSON: BeMusicJSON;
   emptyBmsJSON: BeMusicJSON;
+  /**
+   * A chart of a real size (`LARGE_CHART_SIZE` in `chart-fixtures.ts`), for every case whose cost grows with the chart.
+   * On a handful of notes such a case measures its fixed cost, and a change of 1 µs there reads as a regression. Cases
+   * share these objects, so none may change them.
+   */
+  largeBMSText: string;
+  largeBMSBuffer: Buffer;
+  largeBmsonText: string;
+  /** The BMS chart as parsed, its `#RANDOM` blocks still undrawn. */
+  largeControlFlowJSON: BeMusicJSON;
+  /** The BMS chart as played: every `#RANDOM` drew 1. */
+  largeBmsJSON: BeMusicJSON;
+  largeBmsonJSON: BeMusicJSON;
   eventA: BeMusicEvent;
   eventB: BeMusicEvent;
   fractionItems: ReadonlyArray<{ value: number }>;

@@ -6,6 +6,7 @@
 import { Container, Graphics, Text, TextStyle, type Texture } from 'pixi.js';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { TimedLandmineNote } from '@be-music/player-engine/display';
+import type { PlaySide } from '@be-music/player-scene-model';
 import { resolveGameplayLaneGeometry, type GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { AudioFeatures } from '../../runtime/audio-analysis.ts';
 import { CORE_TEXT_FONT } from './fonts.ts';
@@ -47,9 +48,11 @@ export class PlayLayers {
   beMusicLayout:
     | {
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         layoutMode: GameplayLayoutMode;
         channels: readonly string[];
         variant: ChartPlayVariant | undefined;
+        footPedalChannel: string | undefined;
         stage: BeMusicStage;
         layout: BeMusicGameplayLayout;
       }
@@ -84,6 +87,7 @@ export class PlayLayers {
    * `playOptions.shutter`.
    */
   readonly shutterLayer: Graphics = new Graphics();
+  readonly overflowCoverMask = new Graphics();
   readonly bombLayer: Container = new Container();
   /**
    * Sits above `noteLayer` / `bombLayer` and below `textLayer`. Holds the chrome that should visually punch through the
@@ -92,9 +96,8 @@ export class PlayLayers {
   readonly overlayLayer: Container = new Container();
   readonly textLayer: Container = new Container();
   /**
-   * Per-frame `Sprite` / `Graphics` / `Text` recyclers — one per layer that previously paid for
-   * `disposeChildren(layer)` + fresh allocations on every render tick. The pool reuses parented children across
-   * frames (toggling `visible` and overwriting properties), eliminating the allocation churn that historically
+   * Per-frame `Sprite` / `Graphics` / `Text` recyclers, one per layer that is drawn anew on every render tick. The
+   * pool reuses parented children across frames (toggling `visible` and overwriting properties), eliminating the allocation churn that historically
    * dominated GC pauses during dense charts.
    *
    * Each render pass calls `pool.begin()`, `pool.acquireSprite|Graphics|Text()` for every child it draws, then
@@ -133,8 +136,19 @@ export class PlayLayers {
     | undefined;
   /** Notes and mines gone under LR2's rules, so the mirrored scroll past a negative-BPM reversal does not redraw them. */
   readonly goneDrawObjects: GoneDrawObjects = new GoneDrawObjects();
-  /** This frame's audio features (sampled once per render, on the play clock). */
-  audioFrame: AudioFeatures | undefined;
+  /**
+   * Reads this frame's audio features: set by each render, run only when something reads {@link audioFrame}, so a skin
+   * that never looks at the audio costs no analysis (an FFT and the waveform) at all.
+   */
+  audioSource: (() => AudioFeatures) | undefined;
+  private sampledAudio: { readonly source: () => AudioFeatures; readonly features: AudioFeatures } | undefined;
+  /** This frame's audio features (sampled on the play clock, once per render, when first read). */
+  get audioFrame(): AudioFeatures | undefined {
+    const source = this.audioSource;
+    if (source === undefined) return undefined;
+    if (this.sampledAudio?.source !== source) this.sampledAudio = { source, features: source() };
+    return this.sampledAudio.features;
+  }
   /**
    * Lane runs measure lines cross for a skin that draws them (`drawsMeasureLines`), with the lane geometry they were
    * worked out from; rebuilt only when the lanes move.
@@ -153,7 +167,9 @@ export class PlayLayers {
         laneChannels: readonly string[];
         laneCount: number;
         twoPlayer: boolean;
+        playSide: PlaySide | undefined;
         playVariant: unknown;
+        footPedalChannel: string | undefined;
         layoutMode: unknown;
         stage: BeMusicStage | undefined;
         geometry: ReturnType<typeof resolveGameplayLaneGeometry>;
@@ -167,12 +183,6 @@ export class PlayLayers {
    * carry the crop the way a Pixi sub-texture does). `null` while the crop is being made.
    */
   readonly skinBGACrops: Map<Texture, ImageBitmap | null> = new Map<Texture, ImageBitmap | null>();
-  /**
-   * Cached cumulative beats at each measure boundary, keyed by song identity. Computed on first access so we don't walk
-   * the measure list every frame. Each entry is the beat count at the *start* of the measure with that index (measure 0
-   * starts at beat 0).
-   */
-  measureBeatCache: { chartId: string | undefined; beats: number[] } = { chartId: undefined, beats: [] };
 
   public constructor(play: PlayfieldRuntime) {
     this.play = play;

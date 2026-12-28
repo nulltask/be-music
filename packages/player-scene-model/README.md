@@ -9,8 +9,8 @@ the terminal player and the skin packages can use them too. The web runtime, the
 state resolvers use them today.
 
 The package is runtime-neutral: no renderer, no DOM, no Node. Time and randomness come in as inputs, so every model
-runs the same in the browser, in Node and in tests. It builds on `@be-music/chart-model`, `@be-music/chart-source` and
-`@be-music/player-engine` only.
+runs the same in the browser, in Node and in tests. It builds on `@be-music/chart-model`, `@be-music/chart-parser/core`,
+`@be-music/chart-source`, `@be-music/player-engine` and `@be-music/shared-utils` only.
 
 The models and the rules behind them are described in [Scene models](../../docs/scene-model.md).
 
@@ -23,9 +23,10 @@ The models and the rules behind them are described in [Scene models](../../docs/
   (`BrowseState`), changed by commands (`reduceBrowse`) that report what happened for the screen's sounds and
   animations; the list derived from it (`browseEntries`); and its snapshot (`captureBrowse` / `restoreBrowse`), which
   every select screen keeps across a play.
-- **Play options**: what the player picks before a play (`PlayOptions`), its defaults, each option's choices,
-  validation of values set from untyped input (`resolvePlayOptionValue`, `resolvePlayOptions`), cycling
-  (`cyclePlayOptionValue`), and the hi-speed range (`snapHiSpeed`, `stepPlayerHiSpeed`, `HiSpeedTransition`).
+- **Play options**: what the player picks before a play (`PlayOptions`), its defaults, each option's choices and role
+  (`PLAY_OPTION_ROLES`: whether it shapes what is played, how it is judged or only what is drawn), validation of
+  values set from untyped input (`resolvePlayOptionValue`, `resolvePlayOptions`), cycling (`cyclePlayOptionValue`),
+  and the hi-speed range (`snapHiSpeed`, `stepPlayerHiSpeed`, `HiSpeedTransition`).
 - **Play state**: the running gauge and EX score with their graphs, the combo (and a course stage's course combo),
   the timed judgments with early / late counts, the hi-speed under HS-FIX and the lane covers with LIFT and HIDDEN, as
   one immutable state fed by the engine's frames and judgments (`PlayState`, `reducePlayState`), and the view in the

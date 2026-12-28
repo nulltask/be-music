@@ -5,21 +5,36 @@
 
 import { DOMSelectView } from '../view/built-in/dom-view.ts';
 import type { BeatorajaSkinConfig } from '@be-music/skin-beatoraja';
-import type { BrowseSnapshot, LibraryEntry, PlayOptions, SystemSoundSet } from '@be-music/player-scene-model';
+import type {
+  BrowseFavorites,
+  BrowseSnapshot,
+  BrowseSort,
+  LibraryEntry,
+  LibraryFolderOrder,
+  PlayOptions,
+  SystemSoundSet,
+} from '@be-music/player-scene-model';
 import type { BrowserChartCollection } from '../collection/types.ts';
 import { logger } from '../logger.ts';
 import type { AudioService } from '../runtime/audio-service.ts';
-import { SELECT_POLICIES } from '../session/select/select-policy.ts';
-import { SelectSession, type SelectCourseMaker, type SelectSessionEvents } from '../session/select/select-session.ts';
+import {
+  SelectSession,
+  type ScoreboardSortSource,
+  type SelectCourseMaker,
+  type SelectSessionEvents,
+} from '../session/select/select-session.ts';
+import type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+import type { SceneVolumeSettings } from '../session/scene-volumes.ts';
 import { SessionScene, type SessionSceneOptions } from '../session/session-scene.ts';
 import { BeatorajaSelectView } from '../view/beatoraja/select-view.ts';
 import { BuiltInSelectView } from '../view/built-in/select-view.ts';
+import { readLR2SelectSkin } from '../view/lr2/scene-skin.ts';
 import { LR2SelectView } from '../view/lr2/select-view.ts';
 import type { SelectFrame, SelectIntent, SelectRecords, SelectView } from '../view/types.ts';
-import type { SelectKit } from './family-kit.ts';
+import type { LR2Kit, SelectKit } from './family-kit.ts';
 import { resolveControlScheme } from '../session/controls/control-buttons.ts';
 import { resolveFamilyControlActions } from '../session/controls/control-actions.ts';
-import { BEATORAJA_KEYS_FILTERS, BEATORAJA_SORTS } from '@be-music/skin-beatoraja/scene';
+import { resolveSelectPolicy } from './select-policy.ts';
 
 const log = logger('select');
 
@@ -47,6 +62,8 @@ export interface SelectSceneOptions extends SessionSceneOptions {
   readonly playOptions?: Partial<PlayOptions>;
   /** The player's best records, for the bars and panels. */
   readonly records?: SelectRecords;
+  /** The player's favourites, kept by the host through `on.favorites`. */
+  readonly favorites?: BrowseFavorites;
   /**
    * The theme's sounds: the select BGM (`selectBGM`, ducked under the chart preview), the cues, and the decide jingle
    * (`decideBGM`), which plays out through the screens that follow.
@@ -58,6 +75,25 @@ export interface SelectSceneOptions extends SessionSceneOptions {
    * cancel and connection buttons run on it.
    */
   readonly courseMaker?: SelectCourseMaker;
+  /** The sorts by the Be-Music Scoreboard's records, which only the built-in screen offers; without it, it has none. */
+  readonly scoreboardSorts?: ScoreboardSortSource;
+  /** The signed-in player's name now, as an LR2 or beatoraja skin shows it; read each frame, as it may change. */
+  readonly playerName?: () => string | undefined;
+  /**
+   * The player's volume settings, which a classic skin shows and its volume sliders change: `read` is asked every
+   * frame, `set` when the player moves one. Without them a skin's volume sliders do nothing.
+   */
+  readonly volumes?: SceneVolumeSettings;
+  /**
+   * Whether a play started now may better the record's score, which a beatoraja skin shows (ops 60-62): not with an
+   * assist on.
+   */
+  readonly savesScore?: () => boolean;
+  /**
+   * The replay slots' auto-save rules, which a classic skin shows and its buttons step: every slot's on a beatoraja skin
+   * (321-324), the first slot's on an LR2 skin (83).
+   */
+  readonly replayAutoSave?: ReplayAutoSaveSettings;
   /** What the screen tells the host: a chart or a course started, the play options changed, and the rest. */
   readonly on: SelectSceneEvents;
 }
@@ -85,6 +121,13 @@ export interface SelectScene extends SessionScene<SelectFrame, SelectIntent> {
    * bar key).
    */
   setLibrary(library: BrowserChartCollection): void;
+  /** The sorts the player can pick where they are: on the built-in screen, the Scoreboard's among them. */
+  sortChoices(): readonly BrowseSort[];
+  /**
+   * Takes the order of the folder `scoreboardSorts.wanted` named, or forgets it (`undefined`) and asks again. The cursor
+   * stays on its bar, or on the first row when it is there.
+   */
+  setFolderOrder(order: LibraryFolderOrder | undefined): void;
   /** Puts the player back where a snapshot says, over the library as it is now. */
   restore(snapshot: BrowseSnapshot): void;
   /** The records changed (another judge ruleset, a new best, a replay slot saved): the bars and panels draw them again. */
@@ -133,8 +176,19 @@ function createSelectView(
 ): FamilySelectView {
   switch (kit.family) {
     case 'lr2': {
-      const view = new LR2SelectView(kit);
-      return { view, updateKit: (next) => (next.family === 'lr2' ? view.updateKit(next) : ignoreKit(next, 'lr2')) };
+      // LR2 reads the skin as the screen starts, for the options of that moment.
+      const read = (from: LR2Kit): LR2Kit => ({
+        ...from,
+        skin: readLR2SelectSkin(from.skin, session.getPlayOptions()),
+      });
+      const view = new LR2SelectView(read(kit));
+      return {
+        view,
+        updateKit: (next) => {
+          if (next.family !== 'lr2') ignoreKit(next, 'lr2');
+          else if (!view.drawsSkin(next.skin)) view.updateKit(read(next));
+        },
+      };
     }
     case 'beatoraja': {
       const { on } = options;
@@ -202,6 +256,14 @@ class FamilySelectScene extends SessionScene<SelectFrame, SelectIntent> implemen
     this.selectSession.setLibrary(library);
   }
 
+  public sortChoices(): readonly BrowseSort[] {
+    return this.selectSession.sortChoices();
+  }
+
+  public setFolderOrder(order: LibraryFolderOrder | undefined): void {
+    this.selectSession.setFolderOrder(order);
+  }
+
   public restore(snapshot: BrowseSnapshot): void {
     this.selectSession.restore(snapshot);
   }
@@ -250,22 +312,21 @@ class FamilySelectScene extends SessionScene<SelectFrame, SelectIntent> implemen
 export function createSelectScene(kit: SelectSceneKit, options: SelectSceneOptions): SelectScene {
   // The session asks the view for its skin's launch outro, and a beatoraja view's skin sounds belong to the session.
   let familyView: FamilySelectView | undefined;
-  const scheme = resolveControlScheme(kit.family, options.controls?.builtInScheme);
   const session = new SelectSession({
     library: options.library,
     ...(options.browse !== undefined ? { browse: options.browse } : {}),
     ...(options.playOptions !== undefined ? { playOptions: options.playOptions } : {}),
     ...(options.records !== undefined ? { records: options.records } : {}),
+    ...(options.favorites !== undefined ? { favorites: options.favorites } : {}),
     sounds: options.sounds,
     audio: options.audio,
     ...(options.courseMaker !== undefined ? { courseMaker: options.courseMaker } : {}),
-    policy: {
-      ...SELECT_POLICIES[kit.family],
-      keys: scheme,
-      ...(kit.family === 'beatoraja'
-        ? { listCycles: { sort: BEATORAJA_SORTS, keysFilter: BEATORAJA_KEYS_FILTERS } }
-        : {}),
-    },
+    ...(options.scoreboardSorts !== undefined ? { scoreboardSorts: options.scoreboardSorts } : {}),
+    ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
+    ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
+    ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
+    ...(options.replayAutoSave !== undefined ? { replayAutoSave: options.replayAutoSave } : {}),
+    policy: resolveSelectPolicy(kit.family, resolveControlScheme(kit.family, options.controls?.builtInScheme)),
     actions: resolveFamilyControlActions(kit.family, options.controls),
     launchOutroMs: () => familyView?.view.launchOutroMs ?? 0,
     ...(options.now !== undefined ? { now: options.now } : {}),

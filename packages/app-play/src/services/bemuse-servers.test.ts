@@ -1,11 +1,14 @@
 import { md5HexOfBytes } from '@be-music/player-browser/collection';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import { describe, expect, test } from 'vite-plus/test';
 import type { BemuseChunkStore } from './bemuse-chunk-store.ts';
 import {
+  markBemuseCharts,
   keepBemuseLibraryIndex,
   openBemuseLibraryIndex,
   readBemuseLibraryIndex,
   readBemuseServerFiles,
+  reusableChartKeys,
 } from './bemuse-servers.ts';
 import { createMemoryRemoteStore } from './remote-cache.ts';
 
@@ -200,6 +203,28 @@ describe('readBemuseServerFiles', () => {
   });
 });
 
+describe('reusableChartKeys', () => {
+  test('keeps the keys of the songs that still list the same files', async () => {
+    const url = 'https://ex.com/index.json';
+    const song = (path: string, file: string) => ({ path, bemusepack_url: null, charts: [{ file }] });
+    const listed = async (songs: object[]) => {
+      const files = { 'a/A.bms': '#TITLE A\n', 'b/B.bms': '#TITLE B\n', 'b/B2.bms': '#TITLE B2\n' };
+      const routes = Object.entries(files).map(([path, body]) => [`https://ex.com/${path}`, body]);
+      return (await read(url, fakeServer({ [url]: { songs }, ...Object.fromEntries(routes) }).fetch)).indexedSongs;
+    };
+    const before = await listed([song('a', 'A.bms'), song('b', 'B.bms')]);
+    const [a, b] = before.map(({ folder }) => folder);
+    const chartKeys: Array<[string, string]> = [
+      [`${a}/A.bms`, 'key a'],
+      [`${b}/B.bms`, 'key b'],
+    ];
+    const after = await listed([song('a', 'A.bms'), song('b', 'B2.bms')]);
+    expect([...reusableChartKeys({ songs: before, chartKeys }, before)]).toEqual(chartKeys);
+    expect([...reusableChartKeys({ songs: before, chartKeys }, after)]).toEqual([[`${a}/A.bms`, 'key a']]);
+    expect(reusableChartKeys(undefined, after).size).toBe(0);
+  });
+});
+
 describe('readBemuseServerFiles with kept copies', () => {
   const INDEX = 'https://ex.com/index.json';
   const HOUR = 60 * 60 * 1000;
@@ -335,4 +360,72 @@ describe('readBemuseServerFiles with kept copies', () => {
     expect(await fileText(result, 'kick.m4a')).toBe('KICK');
     expect(chunkStore.chunks.size).toBe(0);
   });
+});
+
+test('refreshes a saved Bemuse index without credentials and keeps caller cancellation', async () => {
+  const controller = new AbortController();
+  let sent: RequestInit | undefined;
+  await readBemuseServerFiles('https://index.example.com/index.json', {
+    useCaches: false,
+    signal: controller.signal,
+    fetch: async (_url, init) => {
+      sent = init;
+      return Response.json({ songs: [] });
+    },
+  });
+  expect(sent).toMatchObject({
+    cache: 'no-cache',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    redirect: 'error',
+  });
+  expect(sent?.signal).not.toBe(controller.signal);
+  controller.abort();
+  expect(sent?.signal?.aborted).toBe(true);
+});
+
+test('rejects an oversized index before caching it and does not retry it through the proxy', async () => {
+  const url = 'https://oversize.example.com/index.json';
+  const calls: string[] = [];
+  const remoteStore = createMemoryRemoteStore();
+  await expect(
+    readBemuseServerFiles(url, {
+      remoteStore,
+      useCaches: false,
+      pageHref: 'https://play.example/',
+      fetch: async (key) => {
+        calls.push(key);
+        return Response.json({ songs: [] }, { headers: { 'content-length': '4194305' } });
+      },
+    }),
+  ).rejects.toThrow(/larger than/);
+  expect(calls).toEqual([url]);
+  expect(await remoteStore.get(url)).toBeUndefined();
+});
+
+test('does not parse an oversized index kept by an earlier client', async () => {
+  const url = 'https://old.example.com/index.json';
+  const store = createMemoryRemoteStore();
+  await store.put(url, { bytes: new Uint8Array(4194305), fetchedAt: 10 });
+  await expect(
+    readBemuseServerFiles(url, {
+      remoteStore: store,
+      useCaches: false,
+      now: () => 11,
+      fetch: async () => {
+        throw new Error('unexpected fetch');
+      },
+    }),
+  ).rejects.toThrow(/larger than/);
+});
+
+test('marks the charts of a Bemuse server’s load, unavailable while offline', () => {
+  const chartsOf = () => [{ sourceId: 'server' }, { sourceId: 'folder' }] as LibraryChart[];
+  const loads = [{ bemuseURL: 'https://example.com/index.json', sourceIds: ['server'] }, { sourceIds: ['folder'] }];
+  const online = chartsOf();
+  markBemuseCharts(online, loads, true);
+  expect(online).toEqual([{ sourceId: 'server', bemuseServer: true, availability: 'online' }, { sourceId: 'folder' }]);
+  const offline = chartsOf();
+  markBemuseCharts(offline, loads, false);
+  expect(offline[0]).toMatchObject({ availability: 'unavailable', unavailableReason: 'offline' });
 });

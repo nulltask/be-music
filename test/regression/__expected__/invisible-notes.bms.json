@@ -40,12 +40,7 @@
       "speed": {},
       "swBGA": {},
       "player": 1,
-      "lnType": 1,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "right.wav": "7269"
-      }
+      "lnType": 1
     },
     "controlFlow": [],
     "events": [
@@ -124,7 +119,7 @@
     "default": {
       "randomPatterns": [],
       "title": "Invisible Keysound Channels",
-      "playVariant": "7",
+      "playVariant": "14",
       "referenceBPM": 120,
       "timing": {
         "tempo": [
@@ -172,7 +167,7 @@
       ],
       "replayChart": {
         "sourceFormat": "bms",
-        "laneMode": "7 KEY SP",
+        "laneMode": "14 KEY DP",
         "lnMode": 1,
         "judgeRank": {
           "percent": 75
@@ -183,8 +178,8 @@
           "min": 120,
           "max": 120
         },
-        "chartFingerprint": "bmfp0:2b022c776f86c3bb6b46d6044ba8f40edef811a37d94d9a8c1e954a52d16f562",
-        "playFingerprint": "bmfp0:2b022c776f86c3bb6b46d6044ba8f40edef811a37d94d9a8c1e954a52d16f562",
+        "chartFingerprint": "bmfp0:0e1af0bc169647507b31c0ff11b49dfaa81c4ef9bd99f3c768d14cb8eb826c8a",
+        "playFingerprint": "bmfp0:0e1af0bc169647507b31c0ff11b49dfaa81c4ef9bd99f3c768d14cb8eb826c8a",
         "title": "Invisible Keysound Channels",
         "subtitle": "Channels 3x / 4x sound without being drawn or judged",
         "artist": "Be-Music Dev Team",
@@ -279,8 +274,8 @@
               "cleared": false
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 0,
               "great": 0,
@@ -377,7 +372,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 16,
               "perfect": 0,
               "fast": 0,
@@ -396,6 +391,32 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 250,
+                "cleared": false,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 16,
+              "perfect": 0,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 16,
+              "emptyPoor": 0,
+              "exScore": 0,
+              "score": 0,
+              "combo": 0,
+              "maxCombo": 0,
+              "gauge": {
+                "current": 2,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 250,
                 "cleared": false,
                 "type": "NORMAL",
@@ -452,8 +473,8 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 16,
               "great": 0,
@@ -550,7 +571,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 16,
               "perfect": 16,
               "fast": 0,
@@ -569,6 +590,32 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 250,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 16,
+              "perfect": 16,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0,
+              "exScore": 32,
+              "score": 100000,
+              "combo": 16,
+              "maxCombo": 16,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 250,
                 "cleared": true,
                 "type": "NORMAL",
@@ -625,8 +672,8 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 6,
               "great": 4,
@@ -723,7 +770,7 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
+            "dx": {
               "total": 16,
               "perfect": 6,
               "fast": 3,
@@ -742,6 +789,32 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 250,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 16,
+              "perfect": 6,
+              "fast": 3,
+              "slow": 3,
+              "great": 4,
+              "good": 2,
+              "bad": 2,
+              "poor": 2,
+              "emptyPoor": 0,
+              "exScore": 16,
+              "score": 53125,
+              "combo": 0,
+              "maxCombo": 6,
+              "gauge": {
+                "current": 96.8125,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 250,
                 "cleared": true,
                 "type": "NORMAL",

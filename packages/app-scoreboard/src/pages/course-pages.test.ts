@@ -96,6 +96,35 @@ describe('course pages', () => {
     expect((await page('/courses/bmcourse0:unknown')).status).toBe(404);
   });
 
+  test('the course page names where Be-Music Registry publishes the course', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    // A run of its own: the same run twice is refused.
+    const outcome = await run(cookie, [10, 9, 8]);
+    const path = `/courses/${encodeURIComponent(outcome.courseFingerprint)}`;
+    expect((await page(path)).html).not.toContain('data-registry');
+    const asked: string[] = [];
+    env.REGISTRY = {
+      subscriptions: async () => ({ ok: true, value: [] }),
+      subscribe: async () => ({ ok: false, status: 503, code: 'x', detail: 'x' }),
+      unsubscribe: async () => ({ ok: true, value: null }),
+      coursesByFingerprint: async (fingerprint) => {
+        asked.push(fingerprint);
+        return [{ slug: 'page-dan', name: 'Page Dan on the Registry', publisher: 'Dan Maker' }];
+      },
+    };
+    env.REGISTRY_ORIGIN = 'https://registry.example.test/';
+    try {
+      const course = await page(path);
+      expect(asked).toEqual([outcome.courseFingerprint]);
+      expect(course.html).toContain('data-registry');
+      expect(course.html).toContain('href="https://registry.example.test/courses/page-dan"');
+      expect(course.html).toContain('by Dan Maker');
+    } finally {
+      delete env.REGISTRY;
+      delete env.REGISTRY_ORIGIN;
+    }
+  });
+
   test('a course nobody with an account ran stays out of search engines', async () => {
     const carol = await signInAnonymously(fetchApp);
     const only = (await (
@@ -121,6 +150,7 @@ describe('course pages', () => {
     // Stage 1 cleared, stage 2 failed on its first POOR, stage 3 never reached.
     expect(runPage.html).toContain('not reached');
     expect(runPage.html).toContain('2 / 3');
+    expect(runPage.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
     expect(runPage.html).toContain(`/api/v0/course-scores/${failed.courseScoreId}/replay`);
     // The stage list links the stage charts.
     expect(runPage.html).toContain(`href="/charts/${encodeURIComponent(charts[2]!.chartFingerprint)}"`);
@@ -193,6 +223,7 @@ describe('course pages', () => {
     expect(response.status).toBe(200);
 
     expect((await page(`/course-scores/${hidden.courseScoreId}`)).status).toBe(404);
+    expect((await fetchApp(`/course-scores/${hidden.courseScoreId}/card`)).status).toBe(404);
     const own = await page(`/course-scores/${hidden.courseScoreId}`, erin);
     expect(own.html).toContain('This run is hidden');
     expect(own.html).toContain('data-account-action="show-score"');

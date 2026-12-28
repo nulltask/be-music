@@ -1,4 +1,4 @@
-import type { BGAOpacityTimelines } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 /**
  * What the shared playfield's passes (`view/shared/playfield/*`) read and write: the layers and pools they draw into,
  * the skin's answers ({@link PlayfieldSkin}), the view's own drawing around them ({@link PlayChrome}) and its caches,
@@ -7,12 +7,20 @@ import type { BGAOpacityTimelines } from '@be-music/chart-model';
  */
 
 import type { BGAFeed } from '../../../media/bga-camera.ts';
+import type { ChartConstantLatch } from '../../../chart/chart-constant.ts';
 import type { ResolvedChart, TimingResolver, ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { ScrollDistanceMapperLike, TimedLandmineNote, TimedPlayableNote } from '@be-music/player-engine/display';
+import type { PlayedTempo } from '@be-music/player-engine/replay';
 import type { PlayerGaugeSummary, PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { JudgmentKind, ScoreSummary } from '@be-music/player-engine/ruleset';
-import type { HiSpeedTransition, LibraryChart, PlayState } from '@be-music/player-scene-model';
+import type { JudgmentKind } from '@be-music/player-engine/ruleset';
+import type {
+  DisplayedScore,
+  HiSpeedTransition,
+  LibraryChart,
+  PlaySide,
+  PlayState,
+} from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicLaneKind, BeMusicLongNote } from '@be-music/player-skin-sdk';
 import type { Graphics, Text, Texture } from 'pixi.js';
 import type { AudioAnalyzer, AudioFeatures } from '../../../runtime/audio-analysis.ts';
@@ -25,7 +33,7 @@ import type { ChildPool } from '../../../stage/pixi-utils.ts';
 import type { BeMusicGameplayBinding } from '../../../skin/be-music/binding.ts';
 import type { BeMusicJudgmentKind, BeMusicLaneCover } from '../../../skin/be-music/types.ts';
 import type { LaneGeometryContext } from '../../built-in/play-chrome.ts';
-import type { PlayfieldLaneRect, PlayfieldSkin } from '../../types.ts';
+import type { PlayfieldLaneRect, PlayfieldLongNoteLook, PlayfieldSkin } from '../../types.ts';
 import type { SideLaneRun } from './measure-line-runs.ts';
 import type { GhostLaneOverlay } from './ghost-lanes.ts';
 
@@ -70,8 +78,22 @@ export interface PlayfieldRuntime {
   readonly chart: LibraryChart | undefined;
   readonly resolvedChart: BeMusicJSON | undefined;
   readonly resolvedPlayChart: ResolvedChart | undefined;
+  /**
+   * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
+   * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
+   */
+  readonly activePlayChart?: ResolvedChart;
+  /** The chart with every `#CONDITIONAL` branch still in it, when it has blocks. */
+  readonly conditionalChart?: BeMusicJSON | undefined;
+  /** The visible time the chart's `#OPTION CONSTANT` is fixed at. */
+  readonly chartConstant: ChartConstantLatch;
   readonly laneChannels: string[];
   readonly chartPlayVariant: ChartPlayVariant;
+  /**
+   * The foot pedal's channel when the play is a nanasi pedal chart's (FOOTPEDAL): `laneChannels` are then seven keys, the
+   * pedal and the scratch, whatever {@link chartPlayVariant} the chart's channels alone suggest.
+   */
+  readonly footPedalChannel?: string;
   /** The play variant of the chart a battle mode converted (`chartPlayVariant` is the converted one's). */
   readonly battleSourceVariant?: ChartPlayVariant;
   readonly laneX: Map<string, PlayfieldLaneRect>;
@@ -91,12 +113,28 @@ export interface PlayfieldRuntime {
   readonly laneTimelineBeats: Float64Array;
   readonly scrollHiSpeed: HiSpeedTransition;
   readonly tempo: number;
-  readonly playbackTempo?: number;
+  /** Chart seconds per second of play: {@link tempo} times the speed the chart itself sets (`#OPTION`). */
+  readonly playbackTempo: number;
+  /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
+  readonly playedTempo: PlayedTempo;
   readonly playState: PlayState;
-  readonly score: ScoreSummary;
-  /** The 2P player of a two-player play (LR2 BATTLE): its scores, play state and the engine's gauge for it. */
+  readonly score: DisplayedScore;
+  /**
+   * The side the player plays a single-play chart on (`PlaySessionOptions.playSide`). The built-in skins draw a 5 / 7
+   * KEY chart's lanes on the 2P side for `'2P'`; LR2 and beatoraja skins place lanes by their own options.
+   */
+  readonly playSide?: PlaySide;
+  /**
+   * The 2P player of a two-player play (LR2 BATTLE, or a replay ghost on the 2P side): its scores, play state, the
+   * engine's gauge for it, and its name where it has one (a ghost's, such as the rival who set its run).
+   */
   readonly secondPlayer:
-    | { readonly score: ScoreSummary; readonly playState: PlayState; readonly gauge?: PlayerGaugeSummary }
+    | {
+        readonly score: DisplayedScore;
+        readonly playState: PlayState;
+        readonly gauge?: PlayerGaugeSummary;
+        readonly name?: string;
+      }
     | undefined;
   /** The score readout, easing toward the score after each judgment. */
   readonly displayedScore: number;
@@ -110,6 +148,8 @@ export interface PlayfieldRuntime {
     '1P' | '2P',
     {
       judge: JudgmentKind | '';
+      /** The POOR is an empty one, for a press no note was near. */
+      emptyPoor?: true;
       until: number;
       combo: number;
       courseCombo?: number;
@@ -176,12 +216,24 @@ export interface PlayfieldRuntime {
   readonly lastPoorAt: number;
   readonly engineFrame?: Pick<
     PlayerUIFramePayload,
-    'keyBoundBGA' | 'bmsonBGA' | 'reversalActivation' | 'currentSeconds' | 'chartOptions' | 'summary'
+    | 'keyBoundBGA'
+    | 'bmsonBGA'
+    | 'reversalActivation'
+    | 'reversalSeconds'
+    | 'currentSeconds'
+    | 'currentBeat'
+    | 'chartOptions'
+    | 'summary'
+    | 'summary2P'
+    | 'hcnLanes'
+    | 'judgedNoteCount'
   >;
   readonly bgaTextures: Map<string, Texture>;
   readonly bgaLayerTextures: Map<string, Texture>;
   readonly bgaVideos: Map<string, { video: HTMLVideoElement; objectURL: string }>;
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }>;
+  /** KaleidBeat's BGA overflow: a large still image spills out of the BGA rect, over the skin. */
+  readonly bgaOverflow?: BGAOverflow;
   bgaActiveVideos: Record<string, { key: string; cueSeconds: number } | undefined>;
   readonly audioAnalyzer: AudioAnalyzer | undefined;
   readonly audioContextStartTime: number;
@@ -193,6 +245,8 @@ export interface PlayfieldRuntime {
   playClock(): number;
   /** True once the play's intro timeline has started. A view attached later seeds its skin timers from the clock. */
   hasSceneStarted?(): boolean;
+  /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
+  readonly chartStartSeconds: number;
   currentSeconds(): number;
   currentBeat(seconds: number): number;
   nowBPM(seconds: number): number | undefined;
@@ -202,7 +256,10 @@ export interface PlayfieldRuntime {
   /** The scratch lanes AUTO SCRATCH plays (empty when it is off, and under a full AUTO play's own switch). */
   readonly autoScratchChannels: ReadonlySet<string>;
   resolveLaneCovers(): readonly BeMusicLaneCover[];
+  resolveSettledLaneCovers(): readonly BeMusicLaneCover[];
   resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'];
+  /** Which images the long note's parts take this frame, for a skin with images by mode and state. */
+  resolveLongNoteLook(note: RuntimeNote): PlayfieldLongNoteLook;
   resolveChartDurationSeconds(): number;
   resolveVisibleMs(
     cover: BeMusicLaneCover | undefined,
@@ -269,7 +326,6 @@ export interface PlayfieldContext extends LaneGeometryContext {
       }
     | undefined;
   readonly goneDrawObjects: GoneDrawObjects;
-  measureBeatCache: { chartId: string | undefined; beats: number[] };
   measureLineRuns: { signature: number; runs: SideLaneRun[] } | undefined;
   readonly audioFrame: AudioFeatures | undefined;
 }

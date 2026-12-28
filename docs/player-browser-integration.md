@@ -29,15 +29,46 @@ The browser fetches same-origin archives directly and other HTTPS archives throu
 ></iframe>
 ```
 
-The preview plays in AUTO by default and ignores lane input. Add `mode=play` to let viewers play with the default lane keys. Manual play uses normal judgment and disables seeking. The embed has no touch lanes. Neither mode saves scores or replays.
+While a picked chart is fetched or a course is prepared, a card covers the stage. Once the play is on the stage, a spinner shows how much of its samples and BGA has loaded, until the chart can start.
+
+A play lasts until its last sound has rung out, and the play time and the seek bar count that sound in (`PlaySceneSettings.playAudioTail`, off by default). An LRX chart ends where its format defines the end.
+
+The preview plays in AUTO by default and ignores lane input. Add `mode=play` to let viewers play with the default lane keys. Manual play uses normal judgment. The seek bar works there too, but as practice: the notes before the second sought are skipped without scoring, and the score, the gauge and the combo start again. The embed has no touch lanes. Neither mode saves scores or replays.
 
 During manual play, M and F act as lane keys. Before play, they mute audio and toggle fullscreen. During play, use the controls bar for those actions. To pause, use the bar or the pause key. Clicking or tapping the stage leaves the play running.
 
-Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode.
+Viewers can switch modes with the **AUTO** checkbox in the chart list header or beneath a single chart’s Play button. The box starts checked in `preview` mode and unchecked in `play` mode. Changing it beneath the Play button reloads the chart in the selected mode. The video controls carry the same checkbox during a play, in the options menu, and it hands the lanes over in place (`PlaySceneOptions.autoPlaySwitch`, `PlayScene.setAutoPlay`): nothing is loaded again, and the sound, the position, the score and the gauge go on. Cleared, the viewer plays the notes from there; checked, AUTO does, and finishes a long note the viewer was holding. Such a play is practice and can seek in either mode. A two-player chart cannot switch in place: it is made again in the other mode and goes on from the second it had reached, without its intro.
+
+The gear left of the full-screen button opens the options menu. Changes apply to the running play at once and last until the page closes.
+
+| Option               | Default | Effect                                                                                                                       |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| AUTO                 | `mode`  | AUTO plays the chart; cleared, the viewer does.                                                                              |
+| Key sounds           | On      | Plays the sounds of the notes.                                                                                               |
+| BGM                  | On      | Plays the background sounds.                                                                                                 |
+| Show invisible notes | Off     | Draws the notes that only sound when their lane is pressed, as green bars.                                                   |
+| Hi-speed             | 2.0x    | Sets the scroll speed from 1.0x to 10.0x. The slider is disabled when the chart or a course (`NO_SPEED`) fixes the hi-speed. |
 
 | Parameter | Meaning                                                                       |
 | --------- | ----------------------------------------------------------------------------- |
 | `mode`    | `preview` (the default) plays in AUTO; `play` lets the viewer play the chart. |
+
+### Preview a Registry release
+
+`/embed/?release=<manifest URL>` previews a Be-Music Registry release instead of an archive. The embed reads the release's manifest from the Registry directly, picks the profile the browser supports, checks each file against the manifest, and downloads an asset only when a play needs it. A release ID is a shortcut for the Registry of the player's environment: on `play.be-music.app`, `/embed/?release=<release ID>` reads `https://registry.be-music.app/v0/releases/<release ID>/manifest`. A manifest URL must be HTTPS or on the player's origin. When the page gives both, `track` wins. `mode`, `chart`, `course` and `courseName` work as they do for an archive (`chart` also takes the manifest's chart ID, as a play link does), and the Load button shows the release's track title.
+
+```html
+<iframe
+  src="https://play.be-music.app/embed/?release=0190f3a4-5b6c-7d8e-9f01-23456789abcd"
+  width="854"
+  height="480"
+  allow="autoplay; fullscreen"
+></iframe>
+```
+
+A Registry track page embeds its newest release this way and offers the iframe code to copy.
+
+`/embed/?catalog=<catalog URL>` lists the releases of a Be-Music Registry catalog together (BMS Library Catalog v0, such as a Package's). The embed reads the catalog page by page, reads up to 100 releases as `release` reads one, each into its own folder, and lists their charts in the catalog's order under the catalog's name. A release that cannot be read is left out, and the embed fails only when none can be read. `/embed/?package=<Package ID>` is the shortcut for a Package on the Registry of the player's environment, and a catalog URL must be HTTPS or on the player's origin. `track` and then `release` win over a catalog. A Registry Package page embeds its catalog this way, and the Package's edit page plays its unpublished entries through a short-lived catalog of the draft.
 
 ### Select a chart or course
 
@@ -104,7 +135,7 @@ unsubscribe();
 controller.dispose();
 ```
 
-The existing Pixi scenes expose the same controller as `scene.controller`. The host already advances it; observers must not advance it again. Gameplay preparation and its internal `PlayfieldRuntime` still contain rendering resources and are not a standalone public gameplay controller. Canvas screenshots and video recording capture the player's canvas; they do not capture DOM screens, so they show nothing of Native's screens. See [ADR 0012](./adr/0012-native-skin-screens.md) and [ADR 0014](./adr/0014-native-playfield-components.md).
+The existing Pixi scenes expose the same controller as `scene.controller`. The host already advances it; observers must not advance it again. Gameplay preparation and its internal `PlayfieldRuntime` still contain rendering resources and are not a standalone public gameplay controller. Canvas screenshots and video recording capture the player's canvas; they do not capture DOM screens, so they show nothing of Native's screens. With **Record every play** on, the web player therefore draws the play and the result with Synesthesia instead of Native. See [ADR 0012](./adr/0012-native-skin-screens.md) and [ADR 0014](./adr/0014-native-playfield-components.md).
 
 Native screens are composed from the Lit Web Components in `@be-music/player-ui`; the skin modules only adapt frame delivery and request events. The same screen and panel elements are available through `@be-music/player-ui-react` and `@be-music/player-ui-vue`. See the [Player UI guide](../packages/player-ui/README.md) and [ADR 0013](./adr/0013-player-ui-components.md).
 

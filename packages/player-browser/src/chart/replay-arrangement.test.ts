@@ -61,6 +61,23 @@ describe('replay-arrangement', () => {
     expect(target.notes.map((entry) => entry.channel)).toEqual(['15', '13']);
   });
 
+  test('tells the notes of two #CONDITIONAL branches on one lane at one time apart', () => {
+    const branchNote = (branch: number) => ({
+      ...note('11', 1),
+      event: { channel: '11', conditional: { block: 0, branch } },
+    });
+    const recorded = (channel: string, branch: number) =>
+      replayNote({ channel, sourceChannel: '11', timeUs: 1_000_000, conditional: { block: 0, branch } });
+    const target = {
+      notes: [branchNote(0), branchNote(1)],
+      landmineNotes: [],
+      invisibleNotes: [],
+      activeFreeZoneChannels: new Set<string>(),
+    };
+    expect(applyReplayArrangement([recorded('15', 1), recorded('13', 0)], target)).toEqual({ ok: true });
+    expect(target.notes.map((entry) => entry.channel)).toEqual(['13', '15']);
+  });
+
   test('matches long notes by tail time and keeps mines / invisibles / freezones separate', () => {
     const target = {
       notes: [note('11', 1, 2), note('12', 1), note('17', 3, 4)],
@@ -83,6 +100,30 @@ describe('replay-arrangement', () => {
     expect(target.notes.map((entry) => entry.channel)).toEqual(['15', '11', '17']);
     expect(target.landmineNotes[0]!.channel).toBe('12');
     expect(target.invisibleNotes[0]!.channel).toBe('13');
+  });
+
+  test('a KaleidBeat potion takes its recorded lane apart from a mine at the same time, and a dummy keeps its own', () => {
+    const target = {
+      notes: [note('11', 1)],
+      landmineNotes: [
+        note('13', 2),
+        { ...note('13', 2), potion: true as const },
+        { ...note('14', 2), dummy: true as const },
+        { ...note('15', 2), potion: true as const, dummy: true as const },
+      ],
+      invisibleNotes: [],
+      activeFreeZoneChannels: new Set<string>(),
+    };
+    const result = applyReplayArrangement(
+      [
+        replayNote({ channel: '19', timeUs: 1_000_000 }),
+        replayNote({ channel: '18', type: 'potion', timeUs: 2_000_000, recovery: 10 }),
+        replayNote({ channel: '12', type: 'mine', timeUs: 2_000_000, damage: 4 }),
+      ],
+      target,
+    );
+    expect(result).toEqual({ ok: true });
+    expect(target.landmineNotes.map((entry) => entry.channel)).toEqual(['12', '18', '14', '15']);
   });
 
   test('fails without mutating when the prepared chart has a note the log does not', () => {

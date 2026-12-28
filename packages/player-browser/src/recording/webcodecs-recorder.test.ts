@@ -31,6 +31,13 @@ describe('resolveFrameTimestamp', () => {
     expect(resolveFrameTimestamp(12.4, 10, 2.5)).toBeUndefined();
   });
 
+  it('stamps a frame that must be kept one step after the previous one when the clock has not moved past it', () => {
+    expect(resolveFrameTimestamp(12.5, 10, 2.5, 1 / 50)).toBeCloseTo(2.52);
+    expect(resolveFrameTimestamp(12.4, 10, 2.5, 1 / 50)).toBeCloseTo(2.52);
+    expect(resolveFrameTimestamp(12.6, 10, 2.5, 1 / 50)).toBeCloseTo(2.6);
+    expect(resolveFrameTimestamp(9.99, 10, undefined, 1 / 50)).toBeUndefined();
+  });
+
   it('rejects a non-finite clock', () => {
     expect(resolveFrameTimestamp(Number.NaN, 10, undefined)).toBeUndefined();
   });

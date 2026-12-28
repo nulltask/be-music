@@ -1,6 +1,7 @@
 import { resolveGenericBmsonKeyCount, resolveChartPlayVariant, type ChartPlayVariant } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { LibraryChart } from './entries.ts';
+import { resolveListedChart } from './listed-chart.ts';
 
 /**
  * Play variant per chart object. Select screens filter the whole library by key mode, and library charts keep their
@@ -14,22 +15,23 @@ const PLAY_VARIANT_BY_CHART = new WeakMap<BeMusicJSON, { chartPath: string; vari
  * layout: `@be-music/chart-model`'s `resolveChartPlayVariant` (the lane-mode rule the engine and the CLI use too) fed with the
  * chart's path (for the `.pms` extension rule), events and `#PLAYER`, cached per chart.
  *
- * `chart` defaults to the parsed chart, which is what the select screen sees before any `#RANDOM` roll. A gameplay
- * scene passes the chart it resolved for the play instead, so lanes added by the chosen `#RANDOM` / `#SWITCH` branch
- * count toward the variant.
+ * `chart` defaults to the parsed chart, read as the select screen lists it before any `#RANDOM` roll
+ * ({@link resolveListedChart}). A gameplay scene passes the chart it resolved for the play instead, so lanes added by
+ * the chosen `#RANDOM` / `#SWITCH` branch count toward the variant.
  */
 export function resolveLibraryChartPlayVariant(
-  entry: LibraryChart,
+  entry: Pick<LibraryChart, 'chartPath' | 'chart'>,
   chart: BeMusicJSON = entry.chart,
 ): ChartPlayVariant {
   const cached = PLAY_VARIANT_BY_CHART.get(chart);
   if (cached !== undefined && cached.chartPath === entry.chartPath) return cached.variant;
+  const listed = resolveListedChart(chart);
   const variant = resolveChartPlayVariant({
     chartPath: entry.chartPath,
-    events: chart.events,
-    bms: chart.bms,
-    bmson: chart.bmson,
-    lrx: chart.lrx,
+    events: listed.events,
+    bms: listed.bms,
+    bmson: listed.bmson,
+    lrx: listed.lrx,
   });
   PLAY_VARIANT_BY_CHART.set(chart, { chartPath: entry.chartPath, variant });
   return variant;
@@ -59,7 +61,11 @@ const MODE_HINT_KEY_MODES: ReadonlyArray<readonly [string, KeyMode]> = [
   ['5k', 5],
 ];
 
-const PLAY_VARIANT_KEY_MODES: Readonly<Record<ChartPlayVariant, KeyMode>> = {
+const GENERIC_VARIANT_PREFIX = 'generic-';
+
+type GenericPlayVariant = Extract<ChartPlayVariant, `${typeof GENERIC_VARIANT_PREFIX}${number}`>;
+
+const PLAY_VARIANT_KEY_MODES: Readonly<Record<Exclude<ChartPlayVariant, GenericPlayVariant>, KeyMode>> = {
   '5': 5,
   '7': 7,
   '9': 9,
@@ -69,17 +75,28 @@ const PLAY_VARIANT_KEY_MODES: Readonly<Record<ChartPlayVariant, KeyMode>> = {
   '48': 48,
 };
 
+function isGenericPlayVariant(variant: ChartPlayVariant): variant is GenericPlayVariant {
+  return variant.startsWith(GENERIC_VARIANT_PREFIX);
+}
+
 /**
  * The key mode a library chart is listed under: the one a bmson chart's `mode_hint` names (`beat-7k`, `popn-9k`, …),
  * else its play variant ({@link resolveLibraryChartPlayVariant}). A 24-key chart is its own mode (24, or 48 for double
  * play) rather than folded onto 7 keys.
  */
 export function resolveLibraryChartKeyMode(entry: LibraryChart): KeyMode {
-  const genericKeys = resolveGenericBmsonKeyCount(entry.chart.bmson.info?.modeHint);
-  if (genericKeys !== undefined) return genericKeys;
-  const hint = entry.chart.bmson.info?.modeHint?.toLowerCase() ?? '';
-  for (const [needle, keyMode] of MODE_HINT_KEY_MODES) {
-    if (hint.includes(needle)) return keyMode;
+  const hint = entry.chart.bmson.info?.modeHint;
+  if (hint !== undefined) {
+    const genericKeys = resolveGenericBmsonKeyCount(hint);
+    if (genericKeys !== undefined) return genericKeys;
+    const lowerCased = hint.toLowerCase();
+    for (const [needle, keyMode] of MODE_HINT_KEY_MODES) {
+      if (lowerCased.includes(needle)) return keyMode;
+    }
   }
-  return PLAY_VARIANT_KEY_MODES[resolveLibraryChartPlayVariant(entry)];
+  const variant = resolveLibraryChartPlayVariant(entry);
+  // A declared `#4K` / `#6K` / `#8K` BMS keyboard is a generic variant without a `mode_hint`.
+  return isGenericPlayVariant(variant)
+    ? Number(variant.slice(GENERIC_VARIANT_PREFIX.length))
+    : PLAY_VARIANT_KEY_MODES[variant];
 }

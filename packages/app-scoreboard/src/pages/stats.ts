@@ -1,16 +1,18 @@
-import { and, count, countDistinct, eq, isNull, max, min, sql, type SQL } from 'drizzle-orm';
+import { and, count, countDistinct, eq, inArray, max, min, sql, type SQL } from 'drizzle-orm';
 import {
   compareClearLampRanks,
   computeScoreRate,
-  _____RANK_LABELS,
-  type ____RankLabel,
+  DX_RANK_LABELS,
+  type DXRankLabel,
   type RulesetId,
 } from '@be-music/player-engine/ruleset';
+import { countedPlay } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { courseFilterConditions, type CourseRankingFilter } from '../courses/ranking.ts';
-import { bestScore, chart, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
+import { bestScore, courseBestScore, courseScore, score, scoreResult, user } from '../db/schema.ts';
 import { filterConditions, type RankingFilter } from '../ranking.ts';
-import { RULESET_IDS } from '../rulesets.ts';
+import { rivalIdsOf } from '../rivals.ts';
+import { PLAYED_RULESET_IDS } from '../rulesets.ts';
 import { djLevel, LAMP_STYLES } from './format.ts';
 
 /** How many players hold each clear lamp (or DJ Rank), highest first. */
@@ -24,7 +26,7 @@ const LAMPS_HIGH_TO_LOW = Object.keys(LAMP_STYLES)
   .map(Number)
   .sort((a, b) => compareClearLampRanks(b, a));
 
-export type DjRank = ____RankLabel;
+export type DjRank = DXRankLabel;
 
 /** Lamp counts (`{lamp, count}` rows from a GROUP BY) as a distribution over every lamp, highest first. */
 export function lampDistribution(rows: ReadonlyArray<{ lamp: number; count: number }>): Distribution<number> {
@@ -34,7 +36,7 @@ export function lampDistribution(rows: ReadonlyArray<{ lamp: number; count: numb
   return { total: buckets.reduce((sum, bucket) => sum + bucket.count, 0), buckets };
 }
 
-/** DJ Ranks of best EX-Scores, AAA first. Charts without notes are left out. */
+/** DJ Ranks of best EX-Scores, each over its own play's judgments, AAA first. Charts without notes are left out. */
 export function djRankDistribution(bests: ReadonlyArray<{ exScore: number; noteCount: number }>): Distribution<DjRank> {
   const counts = new Map<string, number>();
   let total = 0;
@@ -44,7 +46,7 @@ export function djRankDistribution(bests: ReadonlyArray<{ exScore: number; noteC
     counts.set(rank, (counts.get(rank) ?? 0) + 1);
     total += 1;
   }
-  return { total, buckets: _____RANK_LABELS.map((rank) => ({ key: rank, count: counts.get(rank) ?? 0 })) };
+  return { total, buckets: DX_RANK_LABELS.map((rank) => ({ key: rank, count: counts.get(rank) ?? 0 })) };
 }
 
 /** Mean score rate (0–1) of best EX-Scores, or null without any. */
@@ -75,10 +77,10 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
   const playConditions: SQL[] = [
     eq(score.chartFingerprint, filter.chartFingerprint),
     eq(score.assisted, filter.assisted),
-    eq(score.hidden, false),
-    isNull(score.unranked),
+    countedPlay('score'),
   ];
   if (!filter.includeAnonymous) playConditions.push(eq(user.isAnonymous, false));
+  if (filter.rivalsOf !== undefined) playConditions.push(inArray(score.userId, rivalIdsOf(db, filter.rivalsOf)));
   const [[plays], lampRows] = await Promise.all([
     db
       .select({
@@ -94,7 +96,7 @@ export async function loadChartStats(db: Database, filter: RankingFilter): Promi
       .select({ lamp: bestScore.bestLamp, count: count() })
       .from(bestScore)
       .innerJoin(user, eq(user.id, bestScore.userId))
-      .where(and(...filterConditions(filter)))
+      .where(and(...filterConditions(db, filter)))
       .groupBy(bestScore.bestLamp),
   ]);
   return {
@@ -111,10 +113,10 @@ export async function loadCourseStats(db: Database, filter: CourseRankingFilter)
   const runConditions: SQL[] = [
     eq(courseScore.courseFingerprint, filter.courseFingerprint),
     eq(courseScore.assisted, filter.assisted),
-    eq(courseScore.hidden, false),
-    isNull(courseScore.unranked),
+    countedPlay('course_score'),
   ];
   if (!filter.includeAnonymous) runConditions.push(eq(user.isAnonymous, false));
+  if (filter.rivalsOf !== undefined) runConditions.push(inArray(courseScore.userId, rivalIdsOf(db, filter.rivalsOf)));
   const [[runs], lampRows] = await Promise.all([
     db
       .select({
@@ -191,7 +193,7 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
         first: min(score.createdAt),
         last: max(score.createdAt),
         ...Object.fromEntries(
-          RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${score.playedRuleset} = ${id})`]),
+          PLAYED_RULESET_IDS.map((id) => [`played:${id}`, sql<number>`sum(${score.playedRuleset} = ${id})`]),
         ),
         playTimeMs: sql<number | null>`sum(case when ${hasResult} then ${score.durationMs} end)`,
         notes: sql<number | null>`sum(${scoreResult.noteCount})`,
@@ -199,16 +201,19 @@ export async function loadPlayerStats(db: Database, userId: string, ruleset: Rul
       })
       .from(score)
       .leftJoin(scoreResult, and(eq(scoreResult.scoreId, score.id), eq(scoreResult.ruleset, ruleset)))
-      .where(and(eq(score.userId, userId), eq(score.hidden, false), isNull(score.unranked))),
+      .where(and(eq(score.userId, userId), countedPlay('score'))),
     db
-      .select({ lamp: bestScore.bestLamp, exScore: bestScore.bestEx, noteCount: chart.noteCount })
+      .select({ lamp: bestScore.bestLamp, exScore: bestScore.bestEx, noteCount: scoreResult.noteCount })
       .from(bestScore)
-      .innerJoin(chart, eq(chart.chartFingerprint, bestScore.chartFingerprint))
+      .innerJoin(
+        scoreResult,
+        and(eq(scoreResult.scoreId, bestScore.bestExScoreId), eq(scoreResult.ruleset, bestScore.ruleset)),
+      )
       .where(and(eq(bestScore.userId, userId), eq(bestScore.ruleset, ruleset), eq(bestScore.assisted, false))),
   ]);
   const totals = plays as Record<string, unknown> | undefined;
   // Most played first; a tie in ruleset id order, as the grouped query listed them.
-  const byRuleset = RULESET_IDS.map((id) => ({ ruleset: id, count: Number(totals?.[`played:${id}`] ?? 0) }))
+  const byRuleset = PLAYED_RULESET_IDS.map((id) => ({ ruleset: id, count: Number(totals?.[`played:${id}`] ?? 0) }))
     .filter((entry) => entry.count > 0)
     .sort((left, right) => right.count - left.count || (left.ruleset < right.ruleset ? -1 : 1));
   const totalOf = (value: unknown) => Number(value ?? 0);

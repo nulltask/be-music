@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { libraryOwner } from './services/library-owner.ts';
 import { playerText } from './player-copy.ts';
 
 /** The player's Scoreboard account as `GET /api/v0/me` reports it. */
@@ -8,6 +10,29 @@ export interface ScoreboardAccount {
   passkeys: number;
   /** The player's avatar: a Scoreboard path (`/players/<handle>/avatar?v=…`) or an absolute URL. */
   avatarUrl?: string;
+}
+
+/**
+ * The name a play shows for a Scoreboard player: their handle as `@handle`, else their display name; `undefined` when
+ * neither is set.
+ */
+export function scoreboardPlayerName(player: {
+  readonly handle?: unknown;
+  readonly displayName?: unknown;
+}): string | undefined {
+  const handle = typeof player.handle === 'string' ? player.handle.trim() : '';
+  if (handle.length > 0) return `@${handle}`;
+  const displayName = typeof player.displayName === 'string' ? player.displayName.trim() : '';
+  return displayName.length > 0 ? displayName : undefined;
+}
+
+/**
+ * The name a play shows for the signed-in player (see {@link scoreboardPlayerName}); `undefined` signed out or as a
+ * guest, whose generated name names no one.
+ */
+export function accountPlayerName(account: ScoreboardAccount | undefined): string | undefined {
+  if (account === undefined || account.anonymous) return undefined;
+  return scoreboardPlayerName(account);
 }
 
 export type AccountActionResult = { ok: true } | { ok: false; error: string; code?: string };
@@ -26,13 +51,23 @@ export async function loadScoreboardAccount(doFetch: typeof fetch = fetch): Prom
  */
 export async function readScoreboardAccount(
   doFetch: typeof fetch = fetch,
-): Promise<{ account: ScoreboardAccount | undefined; reached: boolean }> {
+): Promise<{ account: ScoreboardAccount | undefined; reached: boolean; silentSignIn?: boolean; owner?: string }> {
   try {
+    if (localOnly) return { account: undefined, reached: false };
     const session = await doFetch('/api/auth/get-session', { credentials: 'same-origin' });
-    if (!session.ok || (await session.json()) === null) return { account: undefined, reached: session.ok };
+    const data: unknown = session.ok ? await session.json() : undefined;
+    if (!session.ok || data === null)
+      return {
+        account: undefined,
+        reached: session.ok,
+        ...(session.ok ? { owner: libraryOwner(null)! } : {}),
+        // `SILENT_SIGN_IN_HEADER` of `@be-music/service-auth-client`, which this browser bundle does not import.
+        ...(session.headers.get('be-music-sign-in') === 'available' ? { silentSignIn: true } : {}),
+      };
+    const owner = libraryOwner(data);
     const response = await doFetch('/api/v0/me', { credentials: 'same-origin' });
     return response.ok
-      ? { account: (await response.json()) as ScoreboardAccount, reached: true }
+      ? { account: (await response.json()) as ScoreboardAccount, reached: true, ...(owner ? { owner } : {}) }
       : { account: undefined, reached: response.status === 401 };
   } catch {
     return { account: undefined, reached: false };
@@ -53,83 +88,33 @@ export type AccountProvider = 'google' | 'discord';
 
 /**
  * Accounts sign-in for this page. `method` asks Accounts to start Google or Discord; omitted, the
- * login page offers a passkey, as {@link signInToScoreboard} does.
+ * login page offers a passkey, as {@link signInToScoreboard} does. `chooseAccount` has Accounts show its login page to
+ * a guest, who would otherwise come straight back as the same guest (`CHOOSE_ACCOUNT_PARAM` of
+ * `@be-music/service-auth-client`, which this browser bundle does not import).
  */
-export function accountSignInPath(returnTo: string, method?: AccountProvider): string {
+export function accountSignInPath(returnTo: string, method?: AccountProvider, chooseAccount = false): string {
   const params = new URLSearchParams();
   if (returnTo !== '') params.set('returnTo', returnTo);
   if (method !== undefined) params.set('method', method);
+  if (chooseAccount) params.set('choose_account', '1');
   const query = params.toString();
   return query === '' ? '/api/auth/sign-in' : `/api/auth/sign-in?${query}`;
 }
 
-/** The provider a sign-in or sign-up button names, if it is Google or Discord. */
-export function accountProviderFromAction(action: string | undefined): AccountProvider | undefined {
-  if (action === 'sign-in-google' || action === 'sign-up-google') return 'google';
-  if (action === 'sign-in-discord' || action === 'sign-up-discord') return 'discord';
-  return undefined;
+/**
+ * The path that signs this page in without a prompt, picking up a sign-in made on another Be-Music host
+ * (`silentSignInPath` of `@be-music/service-auth-client`).
+ */
+export function silentSignInPath(returnTo: string): string {
+  return `/api/auth/sign-in?${new URLSearchParams({ automatic: '1', returnTo })}`;
 }
 
-/** Open Accounts to sign in with any method it offers; the OIDC callback returns to this player. */
-export async function signInToScoreboard(): Promise<AccountActionResult> {
-  location.assign(accountSignInPath(`${location.pathname}${location.search}`));
-  return { ok: true };
-}
-
-/** Open Accounts and start Google or Discord. The session and return path match a passkey sign-in. */
-export async function signInWithAccountProvider(method: AccountProvider): Promise<AccountActionResult> {
-  location.assign(accountSignInPath(`${location.pathname}${location.search}`, method));
-  return { ok: true };
-}
-
-/** The handle and name a new account is made with. */
-export interface SignUpDetails {
-  handle: string;
-  displayName: string;
-}
-
-/** Save a signed-in player's profile when possible, then open the central Accounts sign-in. */
-export async function signUpForScoreboard(
-  details: SignUpDetails,
-  doFetch: typeof fetch = fetch,
-): Promise<AccountActionResult> {
-  const saved = await saveProfile(details, doFetch);
-  if (!saved.ok && saved.code !== 'sign-in-required') return saved;
-  location.assign('/api/auth/sign-in');
-  return { ok: true };
-}
-
-/** Saves the handle and name of the signed-in account (`PATCH /api/v0/me`). */
-export async function saveProfile(details: SignUpDetails, doFetch: typeof fetch = fetch): Promise<AccountActionResult> {
-  const response = await doFetch('/api/v0/me', {
-    method: 'PATCH',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(details),
-  });
-  if (response.ok) return { ok: true };
-  const body = (await response.json().catch(() => ({}))) as { error?: string; detail?: string };
-  const code = body.error ?? `http-${response.status}`;
-  return { ok: false, error: describeProfileError(code, body.detail), code };
-}
-
-/** A message for an error the account API answered when saving a handle and name (`{ error, detail? }`). */
-export function describeProfileError(error: string, detail?: string): string {
-  const copy = playerText().account;
-  switch (error) {
-    case 'invalid-handle':
-      return detail === 'reserved' ? copy.handleReserved : copy.handleFormat;
-    case 'invalid-display-name':
-      if (detail === 'empty') return copy.nameEmpty;
-      if (detail === 'length') return copy.nameLength;
-      return copy.nameCharacters;
-    case 'handle-taken':
-      return copy.handleTaken;
-    case 'sign-in-required':
-      return copy.signInFirst;
-    default:
-      return copy.somethingWrong(error);
-  }
+/**
+ * Keep the live path and query so Accounts can return a newly onboarded player to the same Play page.
+ * A guest signing in to a different account must see the account chooser.
+ */
+export function signInToScoreboard(guest: boolean): void {
+  location.assign(accountSignInPath(`${location.pathname}${location.search}`, undefined, guest));
 }
 
 export async function signOutOfScoreboard(): Promise<AccountActionResult> {
@@ -141,7 +126,7 @@ export async function signOutOfScoreboard(): Promise<AccountActionResult> {
 export function describeScoreboardAccount(account: ScoreboardAccount | undefined): string {
   const copy = playerText().account;
   if (account === undefined) return copy.notSignedIn;
-  // Short enough for the Options dialog row; the "Keep this account" button carries the hint.
+  // Short enough for the Options dialog row; the "Add a sign-in method" button carries the hint.
   if (account.anonymous) return `${account.handle} (${copy.anonymous})`;
   // An account kept with Google or Discord alone has no passkey to count.
   if (account.passkeys === 0) return `${account.displayName} @${account.handle}`;
@@ -186,7 +171,7 @@ export function describeAccountChip(account: ScoreboardAccount | undefined): Acc
 }
 
 /** An action the start card offers for the account. */
-export type StartAccountAction = 'sign-in' | 'sign-up' | 'keep' | 'sign-out';
+export type StartAccountAction = 'sign-in' | 'keep' | 'sign-out';
 
 /** What the start card's Scoreboard row shows: who the plays go to, and what the player can do about it. */
 export interface StartAccountView {
@@ -203,25 +188,18 @@ export interface StartAccountView {
 }
 
 /** The button text of each start card action, in the player's language. */
-export function startAccountActionLabels(): Readonly<Record<StartAccountAction, string>> {
+export function startAccountActionLabels(state: AccountChip['state']): Readonly<Record<StartAccountAction, string>> {
   const copy = playerText().account;
   const shell = playerText().shell;
   return {
-    'sign-in': shell.signIn,
-    'sign-up': copy.signUp,
+    'sign-in': state === 'signed-out' ? copy.entry : shell.signIn,
     keep: copy.keep,
     'sign-out': copy.signOut,
   };
 }
 
 /** What the Options dialog's Scoreboard account form offers. */
-export type ScoreboardAccountFormAction =
-  | 'keep'
-  | 'sign-in-passkey'
-  | 'sign-in-google'
-  | 'sign-in-discord'
-  | 'sign-up'
-  | 'sign-out';
+export type ScoreboardAccountFormAction = StartAccountAction;
 
 /** The Options dialog's Scoreboard account form, as a sign-in form reads. */
 export interface ScoreboardAccountFormView {
@@ -233,11 +211,7 @@ export interface ScoreboardAccountFormView {
   readonly actions: readonly ScoreboardAccountFormAction[];
 }
 
-/**
- * The Scoreboard account form. Signed out: a sign-in form, a passkey first and Google and Discord after, with signing up
- * below. Guest: the account, keeping it first, then signing in to another, and signing out. Signed in: the account
- * and signing out.
- */
+/** The shared Accounts entry point, or the actions available to a guest or a registered player. */
 export function describeScoreboardAccountForm(account: ScoreboardAccount | undefined): ScoreboardAccountFormView {
   const copy = playerText().account;
   if (account === undefined)
@@ -245,14 +219,14 @@ export function describeScoreboardAccountForm(account: ScoreboardAccount | undef
       state: 'signed-out',
       title: copy.signIn,
       lead: copy.signInLead,
-      actions: ['sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-up'],
+      actions: ['sign-in'],
     };
   if (account.anonymous)
     return {
       state: 'anonymous',
       title: undefined,
       lead: copy.anonymousLead,
-      actions: ['keep', 'sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-out'],
+      actions: ['keep', 'sign-in', 'sign-out'],
     };
   return { state: 'signed-in', title: undefined, lead: copy.signedInLead, actions: ['sign-out'] };
 }
@@ -268,7 +242,7 @@ export function describeStartAccount(account: ScoreboardAccount | undefined): St
       state: 'signed-out',
       label: copy.notSignedIn,
       href: undefined,
-      actions: ['sign-in', 'sign-up'],
+      actions: ['sign-in'],
       hint: copy.startSignedOutHint,
     };
   }

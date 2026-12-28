@@ -26,6 +26,9 @@
 - [Be-Music Fingerprint 仕様](fingerprint-spec.ja.md)
 - [Scoreboard 仕様](scoreboard.ja.md)
 - [サービスと環境](services.ja.md)
+- [Be-Music Registry 実装仕様（草案）](./registry-spec.ja.md)
+- [Registry の運用](./registry-operations.ja.md)
+- [Play と Registry の受け入れ確認](./play-registry-acceptance.ja.md)
 - [LR2 skin 実装メモ](lr2-skin.ja.md)
 - [beatoraja skin 実装メモ](beatoraja-skin.ja.md)
 - [Be-Music Skin の作り方](be-music-skin.ja.md)
@@ -33,12 +36,14 @@
 - [共有ユーティリティ](./shared-utils.ja.md)
 - [再利用可能な Player UI・React / Vue 連携](../packages/player-ui/README.ja.md)
 - [用語集](glossary.ja.md)
+- [コードの語彙](./code-vocabulary.ja.md)
+- [調査メモ](./research/)
 
 補足:
 
 - 公式仕様そのものではなく、**このリポジトリの実装がどう解釈するか**を優先して記述しています。
 - 公式仕様と齟齬が出る場合は、まず実装方針を決めてからこのドキュメントを更新してください。
-- これらの文書は現在の実装に集中させます。過去の判断は pull request、commit message、changelog に残してください。
+- これらの文書は現在の実装に集中させます。後から変えにくい判断は[設計判断の記録](adr/README.ja.md)に書き、ほかの経緯は pull request、commit message、changelog に残してください。
 - `@be-music/chart-source` は pure IR（Source レイヤー）、`@be-music/chart-model` は beat 解決やイベント順序などの譜面意味論を担当します。プレイヤー側のすべてのパッケージが読む Resolved レイヤーへ変える唯一の関数 `resolveChart` も `@be-music/chart-model` にあります（[アーキテクチャ](architecture.ja.md) を参照）。
 - `@be-music/player-engine` は共有の規則と engine の package です。terminal 固有の挙動は `@be-music/player-terminal` と [Terminal player 実装メモ](player-tui.ja.md)、browser 固有の挙動は `@be-music/player-browser` と [Browser player 実装メモ](player-browser.ja.md) に置きます。
 - `@be-music/player-scene-model` は、スキンの種類によらず各画面が何を見せ、どう振る舞うかを持ちます（[シーンモデル](scene-model.ja.md)）。`@be-music/player-browser` ではシーンセッションがそれを動かし、ファミリービューが描きます。

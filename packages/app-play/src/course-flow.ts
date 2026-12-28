@@ -1,4 +1,5 @@
 import { playerText } from './player-copy.ts';
+import type { ResolvedPlayChart } from '@be-music/player-engine';
 import {
   CourseRun,
   createRandomMixCourse,
@@ -20,6 +21,8 @@ import {
   type ReplayCourseResult,
 } from '@be-music/player-engine/replay';
 import {
+  canStartCourse,
+  resolveCourseRunScore,
   resolveCourseView,
   resolveLibraryChartKeyMode,
   type CourseView,
@@ -32,7 +35,12 @@ import type { RandomMixDrawnStage } from './random-mix-draw.ts';
 import type { RandomMixRun } from './random-mix-save.ts';
 import { EMPTY_COURSE_STAGE_HISTORY, type CourseStageHistory } from './course-result.ts';
 import type { NonstopPlayFailure } from './nonstop-course.ts';
-import { courseRunKeepsRecord, courseRunRecordPlay, type RecordPlay } from '@be-music/player-engine/records';
+import {
+  courseRunKeepsRecord,
+  courseRunRecordPlay,
+  resolveLR2ClearOptions,
+  type RecordPlay,
+} from '@be-music/player-engine/records';
 import { rulesetRecordKey } from './chart-best-records.ts';
 import { resolveDanRankUpdate } from './dan-ranks.ts';
 import type { DanRank } from '@be-music/player-engine/records';
@@ -50,6 +58,8 @@ export type CourseStartPlan =
   | { action: 'random-mix'; kind: 'expert' | 'nonstop' }
   /** A course with a stage missing from the collection: nothing starts. */
   | { action: 'unplayable' }
+  /** A course whose missing stages the Registry delivers (`registryReleases`): load them, then plan it again. */
+  | { action: 'fetch' }
   /** A random course: draw its stages first, then plan the drawn course. */
   | { action: 'draw' }
   /** A NONSTOP course: stitch its stages and play them as one chart. */
@@ -62,7 +72,7 @@ export function planCourseStart(entry: LibraryCourse): CourseStartPlan {
   if (entry.randomMix === true && entry.definition.kind !== 'grade') {
     return { action: 'random-mix', kind: entry.definition.kind };
   }
-  if (!entry.playable) return { action: 'unplayable' };
+  if (!entry.playable) return canStartCourse(entry) ? { action: 'fetch' } : { action: 'unplayable' };
   if (entry.random !== undefined) return { action: 'draw' };
   return entry.definition.kind === 'nonstop' ? { action: 'nonstop' } : { action: 'stages' };
 }
@@ -82,6 +92,11 @@ export interface ActiveCourse {
   unkept?: true;
   /** Set on a RANDOM MIX run: what it was started with, for the save dialog once it is over. */
   randomMix?: RandomMixRun;
+  /**
+   * The chart of the stage last played, as its play played it (its `#RANDOM` branches drawn): beatoraja's course result
+   * still holds that stage's song data, so its skin's chart graphs and numbers read it.
+   */
+  lastStageChart?: ResolvedPlayChart['chart'] | undefined;
 }
 
 /** The draw an endless RANDOM MIX takes its stages from, and the stages drawn so far. */
@@ -151,6 +166,8 @@ export interface ActiveCourseReplay {
 /** A stage of a running course as the player plays it: the run's plan, with the course as the skins show it there. */
 export interface CourseStagePlay extends CourseRunStagePlan<LibraryChart> {
   courseInfo: CourseView;
+  /** The course the stage is of. */
+  definition: CourseDefinition;
   /** The stage's recorded replay, when the run plays a course replay back: it plays with the state it carried in. */
   replay?: BeMusicReplay;
 }
@@ -185,9 +202,10 @@ export function nextCourseStagePlay(active: ActiveCourse): CourseStagePlay | und
   const plan = active.run.nextStage();
   if (plan === undefined) return undefined;
   const courseInfo = resolveCourseView(active.course, plan.index);
-  if (active.replay === undefined) return { ...plan, courseInfo };
+  const { definition } = active.run;
+  if (active.replay === undefined) return { ...plan, courseInfo, definition };
   const recorded = active.replay.stages[plan.index];
-  return recorded === undefined ? undefined : { ...plan, courseInfo, replay: recorded.replay };
+  return recorded === undefined ? undefined : { ...plan, courseInfo, definition, replay: recorded.replay };
 }
 
 /**
@@ -323,7 +341,8 @@ export function courseStageHistories(active: ActiveCourse): CourseStageHistory[]
 
 /**
  * The song the decide screen shows before a course's first stage. It names the selected bar, the course, as LR2's
- * splash does; the first stage's chart supplies the rest, without the stage's own subtitle, artist and genre.
+ * splash does; the first stage's chart supplies the rest, without the stage's own subtitle, artist and genre. A
+ * beatoraja skin shows those three, and reads them off the course's view.
  */
 export function courseDecideSong(course: LibraryCourse, first: LibraryChart): LibraryChart {
   const { subtitle: _subtitle, artist: _artist, genre: _genre, ...stage } = first;
@@ -371,7 +390,16 @@ export function resolveCourseBestRecordUpdate(
 ): { key: string; play: RecordPlay } | undefined {
   const ruleset = resolveCoursePlayedRuleset(courseLog);
   if (ruleset === undefined || !courseRunKeepsRecord(courseLog)) return undefined;
-  return { key: rulesetRecordKey(ruleset, key), play: courseRunRecordPlay(result) };
+  // The options a course was cleared with are its last stage's, as LR2 reads them at the course's result.
+  const lastReplay =
+    courseLog.nonstop?.replay ?? [...courseLog.stages].reverse().find((entry) => entry.played === true)?.replay;
+  return {
+    key: rulesetRecordKey(ruleset, key),
+    play: {
+      ...courseRunRecordPlay(result, resolveCourseRunScore(result, ruleset)),
+      ...(lastReplay !== undefined ? { lr2ClearOptions: resolveLR2ClearOptions(lastReplay, result.lamp) } : {}),
+    },
+  };
 }
 
 /**
@@ -442,13 +470,13 @@ export function playAgainOverrides<L>(play: { autoPlay: boolean; replay?: L | un
  * play started is this chart's; a course stage or a course result offers no retry, as LR2 and beatoraja disable quick
  * retry there.
  */
-export function resolveResultRetry<T>(options: {
+export function resolveResultRetry<T, R>(options: {
   /** Whether the result offers quick retry at all (`resolveResultPresentation`). */
   quickRetry: boolean;
-  nonstopRetry?: () => void;
+  nonstopRetry?: R;
   chartId: string;
   lastPlay?: { chartId: string; play: T };
-}): { kind: 'nonstop'; retry: () => void } | { kind: 'replay'; play: T } | undefined {
+}): { kind: 'nonstop'; retry: R } | { kind: 'replay'; play: T } | undefined {
   if (options.nonstopRetry !== undefined) return { kind: 'nonstop', retry: options.nonstopRetry };
   if (!options.quickRetry || options.lastPlay?.chartId !== options.chartId) return undefined;
   return { kind: 'replay', play: options.lastPlay.play };

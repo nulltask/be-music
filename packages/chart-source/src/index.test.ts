@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  cloneEvents,
   cloneJSON,
   createEmptyJSON,
   DEFAULT_BPM,
@@ -8,6 +9,7 @@ import {
   normalizeChannel,
   normalizeObjectKey,
   parseBmsonSubartist,
+  type BeMusicEvent,
 } from './index.ts';
 
 describe('json', () => {
@@ -20,6 +22,22 @@ describe('json', () => {
     cloned.resources.wavGain!['01'] = 0;
     expect(source.resources.wavGain['01']).toBe(0.77);
   });
+  test('cloneJSON keeps the order of the lines that set a measure length', () => {
+    const source = createEmptyJSON('bms');
+    source.measures = [
+      { index: 2, length: 0.5, bmsLineOrder: 4 },
+      { index: 3, length: 2 },
+    ];
+    source.bms.controlFlow = [
+      { kind: 'object', measure: 2, channel: '02', events: [], measureLength: 3, bmsLineOrder: 1 },
+    ];
+    const cloned = cloneJSON(source);
+    expect(cloned.measures).toStrictEqual(source.measures);
+    expect(cloned.bms.controlFlow).toStrictEqual(source.bms.controlFlow);
+    cloned.measures[0]!.length = 1;
+    expect(source.measures[0]!.length).toBe(0.5);
+  });
+
   test('cloneJSON copies the LRX blocks independently and adds none to other charts', () => {
     expect('lrx' in cloneJSON(createEmptyJSON())).toBe(false);
     const source = createEmptyJSON('lrx');
@@ -32,6 +50,30 @@ describe('json', () => {
     cloned.events[0]!.lrx!.length = 1;
     expect(source.lrx.barTicks).toEqual([0, 1920]);
     expect(source.events[0]!.lrx).toEqual({ length: 480 });
+  });
+  test('cloneEvents copies every field of the events without sharing any', () => {
+    const source: BeMusicEvent[] = [
+      { measure: 1, channel: '11', position: [1, 2], value: '01', bmsLineOrder: 3 },
+      {
+        measure: 0,
+        channel: '12',
+        position: [0, 1],
+        value: '02',
+        bmson: { l: 240, extraFields: { vendor: { tags: [1, null] } } },
+        lrx: { length: 480 },
+        conditional: { block: 0, branch: 1 },
+      },
+    ];
+    const before = structuredClone(source);
+    const cloned = cloneEvents(source);
+    expect(cloned).toStrictEqual(source);
+    expect(cloned[0]!.position).not.toBe(source[0]!.position);
+    cloned[0]!.value = 'ZZ';
+    cloned[1]!.bmson!.l = 1;
+    cloned[1]!.lrx!.length = 1;
+    cloned[1]!.conditional!.branch = 0;
+    expect(source).toStrictEqual(before);
+    expect(cloneEvents([])).toEqual([]);
   });
   test('cloneJSON preserves LRX BGA transforms without sharing their arrays', () => {
     const source = createEmptyJSON('lrx');
@@ -74,7 +116,11 @@ describe('json', () => {
     expect(cloneJSON(source).resources.bmpSourceFormat).toBeUndefined();
     source.resources.wavSourceFormat = { a1: 'bms' };
     source.resources.bmpSourceFormat = { b1: 'bms' };
+    source.resources.wavSynthesis = { a1: { definition: 'P0 N60', bpm: 120, voice: '0:01' } };
     const cloned = cloneJSON(source);
+    expect(cloned.resources.wavSynthesis).toEqual(source.resources.wavSynthesis);
+    cloned.resources.wavSynthesis!.a1!.bpm = 60;
+    expect(source.resources.wavSynthesis.a1!.bpm).toBe(120);
     expect(cloned.resources.wavSourceFormat).toEqual({ a1: 'bms' });
     expect(cloned.resources.bmpSourceFormat).toEqual({ b1: 'bms' });
     cloned.resources.wavSourceFormat!.a1 = 'bmson';
@@ -132,6 +178,26 @@ describe('json', () => {
     expect(source.preservation.bms.sourceLines[0]).toEqual({ kind: 'header', command: 'TITLE', value: 'original' });
     expect(source.preservation.bmson.soundChannels[0]!.notes[0]!.y).toBe(0);
     expect(source.bms.speed['01']).toBe(1.5);
+  });
+
+  test('json: cloneJSON copies every resource table independently', () => {
+    const source = createEmptyJSON('bms');
+    source.resources = {
+      wav: { '01': 'kick.wav' },
+      bmp: { '01': 'back.png' },
+      bpm: { '01': 150 },
+      stop: { '01': 48 },
+      text: { '01': 'hello' },
+      wavSynthesis: {},
+    };
+
+    const cloned = cloneJSON(source);
+
+    expect(cloned.resources).toEqual(source.resources);
+    expect(Object.keys(cloned.resources)).toEqual(Object.keys(source.resources));
+    for (const key of ['wav', 'bmp', 'bpm', 'stop', 'text', 'wavSynthesis'] as const) {
+      expect(cloned.resources[key]).not.toBe(source.resources[key]);
+    }
   });
 
   test('json: cloneJSON preserves omitted optional fields', () => {
@@ -250,4 +316,31 @@ test('cloneJSON owns ordered option declarations and does not add optional metad
   expect(cloned.bms.optionHeadersInControlFlow).toBe(true);
   cloned.bms.options![0] = '774:HIDDEN_STEALTH';
   expect(source.bms.options[0]).toBe('774:HI-SPEED_x2.00');
+});
+
+test('cloneJSON copies #CONDITIONAL blocks and the branch tags of events', () => {
+  const json = createEmptyJSON('bms');
+  json.bms.conditionalReversals = [
+    { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 5000000 }], reversalTimeUs: 6000000 },
+  ];
+  json.bms.conditionalBlocks = [
+    { measure: 1, branches: [{ default: true }] },
+    {
+      parent: { block: 0, branch: 0 },
+      measureLengths: [{ branch: 0, index: 3, length: 2 }],
+      measure: 2.5,
+      branches: [{ when: 'MISS>=1' }, { default: true }],
+    },
+  ];
+  json.events = [{ measure: 3, channel: '11', position: [0, 1], value: '01', conditional: { block: 0, branch: 1 } }];
+  const copy = cloneJSON(json);
+  expect(copy.bms.conditionalBlocks).toEqual(json.bms.conditionalBlocks);
+  expect(copy.bms.conditionalReversals).toEqual(json.bms.conditionalReversals);
+  expect(copy.bms.conditionalReversals![0]!.blocks).not.toBe(json.bms.conditionalReversals[0]!.blocks);
+  expect(copy.bms.conditionalBlocks![1]!.parent).not.toBe(json.bms.conditionalBlocks[1]!.parent);
+  expect(copy.bms.conditionalBlocks![1]!.measureLengths).not.toBe(json.bms.conditionalBlocks[1]!.measureLengths);
+  expect(copy.bms.conditionalBlocks).not.toBe(json.bms.conditionalBlocks);
+  expect(copy.bms.conditionalBlocks![0]!.branches).not.toBe(json.bms.conditionalBlocks[0]!.branches);
+  expect(copy.events[0]!.conditional).toEqual({ block: 0, branch: 1 });
+  expect(copy.events[0]!.conditional).not.toBe(json.events[0]!.conditional);
 });

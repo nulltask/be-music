@@ -9,7 +9,7 @@
  */
 
 import type { InputSource, PlayerInputSignalBus } from '@be-music/player-engine/signals';
-import { HISPEED_STEP } from '@be-music/player-scene-model';
+import { HISPEED_STEP, type PlaySide } from '@be-music/player-scene-model';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { QuitHoldController } from './quit-hold.ts';
 import { logger } from '../../logger.ts';
@@ -140,7 +140,8 @@ export function detachPlayInput(ctx: PlayInputContext): void {
   window.removeEventListener('keydown', ctx.handleSharedEngineExitKey, { capture: true });
   window.removeEventListener('keyup', ctx.handleQuitHoldKeyUp);
   window.removeEventListener('blur', ctx.cancelQuitHold);
-  ctx.quitHold.cancel();
+  // The keys held now come up out of the play's hearing: a START + SELECT hold must not quit a play that has left.
+  ctx.cancelQuitHold();
   if (ctx.host) {
     ctx.host.app.canvas.removeEventListener('pointerdown', ctx.focus);
     // The view forgets its fingers as it detaches; the lanes they held are dropped with them, as the play leaves.
@@ -519,6 +520,27 @@ const quitKeyDownAtByPlay = new WeakMap<PlayInputContext, number>();
 /** How long START+SELECT are held to quit, as beatoraja's `exitPressDuration` (LR2 quits on the hold too). */
 export const START_SELECT_QUIT_MS = 1000;
 
+/** The timer of each play's running START+SELECT hold. */
+const startSelectHoldByPlay = new WeakMap<PlayInputContext, ReturnType<typeof setTimeout>>();
+
+/** Quits `ctx`'s play once START and SELECT have been held for {@link START_SELECT_QUIT_MS}, unless a hold runs already. */
+function beginStartSelectHold(ctx: PlayInputContext): void {
+  if (startSelectHoldByPlay.has(ctx)) return;
+  startSelectHoldByPlay.set(
+    ctx,
+    setTimeout(() => {
+      startSelectHoldByPlay.delete(ctx);
+      ctx.requestExit();
+    }, START_SELECT_QUIT_MS),
+  );
+}
+
+/** Ends the START+SELECT hold: one of the two came up, or the play let its keys go. */
+function cancelStartSelectHold(ctx: PlayInputContext): void {
+  clearTimeout(startSelectHoldByPlay.get(ctx));
+  startSelectHoldByPlay.delete(ctx);
+}
+
 /** How long the quit key is held through the fade-out for a quick retry (That-Which-Must-Not-Be-Named PC's). */
 export const QUICK_RETRY_HOLD_MS = 500;
 
@@ -533,6 +555,24 @@ function controlButtonsHeld(ctx: PlayInputContext): ControlButtonTracker {
     controlButtonsHeldByPlay.set(ctx, tracker);
   }
   return tracker;
+}
+
+/** Whether the player holds START and SELECT now, on either side. */
+export function heldStartSelect(ctx: PlayInputContext): { readonly start: boolean; readonly select: boolean } {
+  const tracker = controlButtonsHeld(ctx);
+  return {
+    start: tracker.isDown('1P-start') || tracker.isDown('2P-start'),
+    select: tracker.isDown('1P-select') || tracker.isDown('2P-select'),
+  };
+}
+
+/** Whether each side holds START or SELECT now, the buttons that move its lane cover. */
+export function heldCoverKeys(ctx: PlayInputContext): Readonly<Record<PlaySide, boolean>> {
+  const tracker = controlButtonsHeld(ctx);
+  return {
+    '1P': tracker.isDown('1P-start') || tracker.isDown('1P-select'),
+    '2P': tracker.isDown('2P-start') || tracker.isDown('2P-select'),
+  };
 }
 
 /** The control buttons a key is in `ctx`'s play. */
@@ -575,18 +615,22 @@ export function trackPlayKey(ctx: PlayInputContext, type: 'down' | 'up', event: 
     if (type === 'down') quitKeyDownAtByPlay.set(ctx, event.timeStamp);
     else quitKeyDownAtByPlay.delete(ctx);
   }
-  return controlButtonsHeld(ctx).handle({
+  const tracker = controlButtonsHeld(ctx);
+  const changes = tracker.handle({
     type,
     code: event.code,
     repeat: event.repeat,
     timeStamp: event.timeStamp,
     buttons: controlButtonsOfPlayKey(ctx, event),
   });
+  if (!isStartAndSelectDown(tracker)) cancelStartSelectHold(ctx);
+  return changes;
 }
 
 /** Lets the play's buttons and quit key go (the page lost focus, the play left). */
 export function releasePlayKeys(ctx: PlayInputContext): void {
   controlButtonsHeldByPlay.get(ctx)?.reset();
+  cancelStartSelectHold(ctx);
   digitsHeldByPlay.get(ctx)?.clear();
   const before = tempoBeforeSpeedKeyByPlay.get(ctx);
   if (before !== undefined) {
@@ -660,9 +704,7 @@ function handleStartSelect(ctx: PlayInputContext, changes: readonly ControlButto
     if (button === 'start' || button === 'select') {
       control = true;
       if (isStartAndSelectDown(tracker)) {
-        setTimeout(() => {
-          if (isStartAndSelectDown(tracker)) ctx.requestExit();
-        }, START_SELECT_QUIT_MS);
+        beginStartSelectHold(ctx);
         continue;
       }
       if (ctx.playMoments.allNotesDoneAtMs !== undefined) {

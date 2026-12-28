@@ -1,10 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { unzipSync, zipSync } from 'fflate';
 import { createHash } from 'node:crypto';
 import { lr2CourseList } from '../../../scripts/course-checklist/fixtures.ts';
-import { smokeGroup } from './support.ts';
+import { blockExternalHosts, expect, smokeGroup, test } from './support.ts';
 
 /** Where the specs serve the zipped fixture folders on the embed's own origin. */
 const TRACK_ROUTE = '/__e2e/track/';
@@ -79,7 +79,7 @@ test(
   },
 );
 
-test('?mode=play lets the viewer play: no seeking, and M is a lane rather than mute', async ({ page }) => {
+test('?mode=play lets the viewer play: the seek bar works, and M is a lane rather than mute', async ({ page }) => {
   await openEmbed(page, ['songs/fixA'], undefined, 'play');
   const play = page.getByRole('button', { name: 'Play', exact: true });
   await expect(play).toBeEnabled({ timeout: 60_000 });
@@ -92,7 +92,8 @@ test('?mode=play lets the viewer play: no seeking, and M is a lane rather than m
   // The picture is a Pause button too: ask the controls bar's.
   const controls = hud.locator('be-music-playback-controls');
   await expect(controls.getByRole('button', { name: 'Pause', exact: true })).toBeAttached({ timeout: 30_000 });
-  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeDisabled();
+  // A play that can switch to AUTO seeks in either mode (ADR 0049), here as practice.
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
   await page.keyboard.press('KeyM');
   await expect(hud.getByRole('button', { name: 'Mute', exact: true })).toBeAttached();
   await expect(hud.getByRole('button', { name: 'Unmute' })).toHaveCount(0);
@@ -117,15 +118,16 @@ test("the AUTO checkbox switches between the AUTO preview and the viewer's play 
   await expect(play).toBeEnabled({ timeout: 60_000 });
   await expect(auto).not.toBeChecked();
   await play.click();
-  // The viewer's play: no seeking, and no tap-to-pause layer over the stage.
+  // The viewer's play: it seeks like the AUTO one, and has no tap-to-pause layer over the stage.
   const hud = page.locator('be-music-preview-hud');
-  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeDisabled({ timeout: 30_000 });
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
   await expect(hud.locator('.stage-hit')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.get('mode')).toBeNull();
 });
 
 test('a phone waits for Load, which shows the archive size, before downloading the track', async ({ browser }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  await blockExternalHosts(context);
   const page = await context.newPage();
   let downloads = 0;
   page.on('request', (request) => {
@@ -435,3 +437,121 @@ test('missing course files and missing stage charts show an error instead of pla
     timeout: 60_000,
   });
 });
+
+test('a play shows how much has loaded until its samples are in', async ({ page }, info) => {
+  // Hold the samples back, as a large track or a slow download does.
+  await page.addInitScript(() => {
+    // Called below on the context it was taken from.
+    // eslint-disable-next-line typescript/unbound-method
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    const held = new Promise<void>((resolve) => Object.assign(window, { releaseSamples: resolve }));
+    BaseAudioContext.prototype.decodeAudioData = async function (...args) {
+      await held;
+      return decode.apply(this, args);
+    };
+  });
+  await openEmbed(page, ['songs/fixA']);
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await expect(play).toBeEnabled({ timeout: 60_000 });
+  const buffering = page.locator('be-music-preview-hud').getByRole('progressbar', { name: 'Loading' });
+  // The play button stands alone; the loading sign takes its place once it is pressed.
+  await expect(buffering).toBeHidden();
+  await play.click();
+  await expect(buffering).toBeVisible();
+  await expect(buffering).toContainText(/Loading \d+%/);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('embed-buffering.png') });
+  await page.evaluate(() => (window as unknown as { releaseSamples: () => void }).releaseSamples());
+  await expect(buffering).toHaveCount(0);
+});
+
+test('the options menu turns the sounds, invisible notes and the hi-speed while the chart plays', async ({
+  page,
+}, info) => {
+  const lane = Array.from({ length: 12 }, (_, measure) => `#${String(measure + 1).padStart(3, '0')}31:01010101`);
+  const chart = ['#TITLE Invisible', '#BPM 120', '#WAV01 a.wav', '#01211:01', ...lane].join('\n');
+  const body = Buffer.from(zipSync({ 'invisible/a.bms': new TextEncoder().encode(chart) }));
+  await page.route(`**${TRACK_ROUTE}invisible.zip`, (route) => route.fulfill({ body, contentType: 'application/zip' }));
+  await page.goto(`/embed/?track=${encodeURIComponent(`${TRACK_ROUTE}invisible.zip`)}`);
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60_000 });
+  const hud = page.locator('be-music-preview-hud');
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled({ timeout: 30_000 });
+  const gear = hud.getByRole('button', { name: 'Options' });
+  const full = (await hud.getByRole('button', { name: 'Full screen' }).boundingBox())!;
+  expect((await gear.boundingBox())!.x).toBeLessThan(full.x);
+  await gear.click();
+  const menu = hud.getByRole('group', { name: 'Options' });
+  await expect(menu.getByRole('checkbox', { name: 'AUTO' })).toBeChecked();
+  await expect(menu.getByRole('checkbox', { name: 'Key sounds' })).toBeChecked();
+  await expect(menu.getByRole('checkbox', { name: 'BGM' })).toBeChecked();
+  const invisible = menu.getByRole('checkbox', { name: 'Show invisible notes' });
+  await expect(invisible).not.toBeChecked();
+  /** Whether the notes canvas shows the overlay's green. */
+  const showsGreen = () =>
+    page.locator('be-music-notes canvas').evaluate((canvas: HTMLCanvasElement) => {
+      if (canvas.width === 0 || canvas.height === 0) return false;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      for (let at = 0; at < data.length; at += 4)
+        if (data[at + 3]! > 200 && data[at + 1]! > 200 && data[at]! < 80 && data[at + 2]! < 130) return true;
+      return false;
+    });
+  expect(await showsGreen()).toBe(false);
+  await invisible.check();
+  await expect.poll(showsGreen).toBe(true);
+  const hiSpeed = menu.getByRole('slider', { name: 'Hi-speed' });
+  await hiSpeed.fill('10');
+  await expect(menu).toContainText('10.0x');
+  await hiSpeed.fill('3');
+  await expect(menu).toContainText('3.0x');
+  await page.screenshot({ path: info.outputPath('embed-options.png') });
+  // Escape closes the menu and leaves the play running.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(hud.getByRole('slider', { name: 'Seek' })).toBeEnabled();
+  // The choices carry over to the replay.
+  await expect(page.getByRole('button', { name: 'Replay', exact: true })).toBeEnabled({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Replay', exact: true }).click();
+  await gear.click();
+  await expect(invisible).toBeChecked();
+  await expect(menu).toContainText('3.0x');
+});
+
+test('a play lasts until its last sound has rung out, and its time counts it', async ({ page }) => {
+  // One note at 2 s whose sound rings for 14 s: the chart ends at 16 s, well past the lead-out after the note.
+  const chart = ['#TITLE Tail', '#BPM 120', '#WAV01 tail.wav', '#00111:01'].join('\n');
+  const body = Buffer.from(
+    zipSync({ 'tail/a.bms': new TextEncoder().encode(chart), 'tail/tail.wav': silentWAV(14) }, { level: 1 }),
+  );
+  await page.route(`**${TRACK_ROUTE}tail.zip`, (route) => route.fulfill({ body, contentType: 'application/zip' }));
+  await page.goto(`/embed/?track=${encodeURIComponent(`${TRACK_ROUTE}tail.zip`)}`);
+  await page.getByRole('button', { name: 'Play', exact: true }).click({ timeout: 60_000 });
+  const seek = page.locator('be-music-preview-hud').getByRole('slider', { name: 'Seek' });
+  await expect(seek).toBeEnabled({ timeout: 30_000 });
+  await expect.poll(async () => Number(await seek.getAttribute('max'))).toBeCloseTo(16, 1);
+  // Past the last note and its 4 s lead-out, the sound still plays.
+  await expect.poll(async () => Number(await seek.inputValue()), { timeout: 30_000 }).toBeGreaterThan(12);
+  const replay = page.getByRole('button', { name: 'Replay', exact: true });
+  await expect(replay).toBeHidden();
+  await expect(replay).toBeVisible({ timeout: 30_000 });
+});
+
+/** A mono 8-bit PCM WAV of `seconds` of silence. */
+function silentWAV(seconds: number): Uint8Array {
+  const rate = 8000;
+  const size = seconds * rate;
+  const wav = Buffer.alloc(44 + size, 0x80);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + size, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(size, 40);
+  return new Uint8Array(wav);
+}

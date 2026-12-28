@@ -43,6 +43,16 @@ describe('layoutChartScore', () => {
     expect(score.noteCount).toBe(5);
   });
 
+  it('draws a FREE ZONE on the scratch lane and counts only the scratch notes', () => {
+    // A zone on 17 over the first beat of measure 1, one scratch note at its start and two after it.
+    const score = layout(['#BPM 120', '#PLAYER 1', '#00111:01', '#00116:01010001', '#00117:01']);
+    expect(score.bars[1]!.longNotes).toEqual([expect.objectContaining({ lane: 0, from: 0, to: 0.25 })]);
+    expect(score.bars[1]!.notes.filter((note) => note.lane === 0)).toHaveLength(3);
+    // The tap on 11 and the three scratch notes: nobody judges the zone.
+    expect(score.noteCount).toBe(4);
+    expect(score.bars[1]!.noteCount).toBe(4);
+  });
+
   it('reads #xxx02 measure lengths, tempo changes and stops through the bar times', () => {
     const score = layout([
       '#BPM 120',
@@ -90,7 +100,7 @@ describe('layoutChartScore', () => {
   });
 
   it('lays out a 14 KEY chart with each side scratch on the outer edge and mines on their lanes', () => {
-    const score = layout(['#BPM 150', '#PLAYER 3', '#00111:01', '#00128:01', '#00226:01', '#001D1:02']);
+    const score = layout(['#BPM 150', '#PLAYER 3', '#00111:01', '#00128:01', '#00226:01', '#001D2:02']);
     expect(score.layoutId).toBe('14');
     expect(score.lanes.map((lane) => lane.channel)).toEqual([
       '16',
@@ -115,7 +125,7 @@ describe('layoutChartScore', () => {
       { lane: 13, position: 0 },
     ]);
     expect(score.bars[2]!.notes).toEqual([{ lane: 15, position: 0 }]);
-    expect(score.bars[1]!.mines).toEqual([{ lane: 1, position: 0 }]);
+    expect(score.bars[1]!.mines).toEqual([{ lane: 2, position: 0 }]);
   });
 
   it('lays out a 5 KEY and a 10 KEY chart on their own lanes', () => {
@@ -137,6 +147,24 @@ describe('layoutChartScore', () => {
       { lane: 0, position: 0 },
       { lane: 8, position: 0 },
     ]);
+  });
+
+  it('gives the lanes of either 9 KEY layout the colours of the nine buttons, and no other mode any', () => {
+    const buttons = ['white', 'yellow', 'green', 'blue', 'red', 'blue', 'green', 'yellow', 'white'];
+    const parse = (lines: readonly string[]) =>
+      layoutChartScore(resolveChart(parseChart(['#WAV01 a.wav', ...lines].join('\n'), 'pms')));
+    const std = parse(['#00111:01', '#00122:01', '#00125:01']);
+    expect(std.layoutId).toBe('9-pms');
+    expect(std.lanes.map((lane) => lane.button)).toEqual(buttons);
+    // A chart on every one of `11..19` is the BME type.
+    const bme = parse(Array.from('123456789', (code) => `#0011${code}:01`));
+    expect(bme.layoutId).toBe('9-bme');
+    expect(bme.lanes.map((lane) => lane.button)).toEqual(buttons);
+    for (const lines of [
+      ['#00111:01', '#00119:01'],
+      ['#PLAYER 3', '#00111:01', '#00129:01'],
+    ])
+      expect(layout(lines).lanes.some((lane) => 'button' in lane)).toBe(false);
   });
 
   it('keeps the bars a BGM sound lasts into', () => {

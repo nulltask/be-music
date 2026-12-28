@@ -38,7 +38,7 @@ describe('page formatting', () => {
   test('rulesetName names a ruleset as the rules a score is counted by, not as a player', () => {
     expect(rulesetName('lr2')).toBe('LR2 rules');
     expect(rulesetName('beatoraja')).toBe('beatoraja rules');
-    expect(rulesetName('____')).toBe('???? rules');
+    expect(rulesetName('dx')).toBe('DX Mode rules');
     expect(rulesetName('unknown')).toBe('unknown rules');
   });
 
@@ -112,7 +112,7 @@ describe('chart metadata', () => {
   });
 
   test('formatLNMode and formatPercent', () => {
-    expect([1, 2, 3, null].map((mode) => formatLNMode(mode).split(' ')[0])).toEqual(['LN', 'CN', 'HCN', '-']);
+    expect([1, 2, 3, 4, null].map((mode) => formatLNMode(mode).split(' ')[0])).toEqual(['LN', 'CN', 'HCN', 'HLN', '-']);
     expect(formatPercent(0.77884)).toBe('77.88%');
     expect(formatPercent(null)).toBe('-');
   });
@@ -151,9 +151,10 @@ describe('chart and play labels', () => {
     expect(showsGauge(clearLampRank('EASY'))).toBe(false);
   });
 
-  test('verificationMeaning explains L3 and L4 and passes anything else through', () => {
+  test('verificationMeaning explains L3, L4 and L5 and passes anything else through', () => {
+    expect(verificationMeaning('L5')).toMatch(/^L5 — /);
     expect(verificationMeaning('L4')).toMatch(/^L4 — /);
     expect(verificationMeaning('L3')).toMatch(/^L3 — /);
-    expect(verificationMeaning('L5')).toBe('L5');
+    expect(verificationMeaning('L6')).toBe('L6');
   });
 });

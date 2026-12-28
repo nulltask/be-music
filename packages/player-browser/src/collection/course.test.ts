@@ -114,6 +114,35 @@ describe('random courses', () => {
     expect(createRandomCourseEntry('x', { ...random, stages: [] }).playable).toBe(false);
   });
 
+  test('createCourseChartRecord counts the end of a CN or HCN, and not of an LN or HLN', () => {
+    const count = (lnMode: number) => {
+      const chart = parseChart(`#BPM 120\n#LNTYPE 1\n#LNMODE ${lnMode}\n#00151:0101\n#00211:01`, 'bms');
+      const { information } = createCourseChartRecord({ ...chartEntry('c', 'Chart C'), chart }, {});
+      return [information!.n, information!.ln];
+    };
+    expect([1, 2, 3, 4].map(count)).toEqual([
+      [1, 1],
+      [1, 2],
+      [1, 2],
+      [1, 1],
+    ]);
+  });
+
+  test('createCourseChartRecord reads the #DEFAULT branches of #CONDITIONAL blocks', () => {
+    const header = '#BPM 240\n#LNTYPE 1\n#STOP01 48\n#00111:01010101';
+    const lines = '#RANK 3\n#TOTAL 500\n#00218:0101\n#00303:78\n#00309:01\n#00451:01000001';
+    const read = (text: string) => {
+      const { judge, mode, minbpm, maxbpm, length, feature, information } = createCourseChartRecord({
+        ...chartEntry('d', 'Default'),
+        chart: parseChart(text, 'bms'),
+      });
+      return { judge, mode, minbpm, maxbpm, length, feature, information };
+    };
+    const record = read(`${header}\n#CONDITIONAL 2\n#DEFAULT\n${lines}\n#ENDCONDITIONAL`);
+    expect(record).toEqual(read(`${header}\n${lines}`));
+    expect(record).toMatchObject({ judge: 3, mode: 7, minbpm: 120, information: { n: 6, ln: 1, total: 500 } });
+  });
+
   test('createCourseChartRecord maps a song and its chart onto the filter columns', () => {
     const chart = parseChart(
       [
@@ -131,7 +160,7 @@ describe('random courses', () => {
         '#00111:0101',
         '#00211:ZZ00',
         '#00311:01',
-        '#003D1:01',
+        '#003D2:01',
       ].join('\n'),
       'bms',
     );
@@ -150,7 +179,7 @@ describe('random courses', () => {
       difficulty: 4,
       notes: 100,
       judge: 2,
-      // Only lane 1 is used, so the chart plays as 5 KEYS (beatoraja mode 5).
+      // Only lanes 1 and 2 are used, so the chart plays as 5 KEYS (beatoraja mode 5).
       mode: 5,
       minbpm: 150,
       maxbpm: 300,
@@ -182,6 +211,18 @@ describe('random courses', () => {
       0,
       undefined,
     ]);
+  });
+
+  test('createCourseChartRecord ends a chart with its last note, sound or image, and a STOP with a length is one', () => {
+    const read = (...lines: string[]) => {
+      const chart = parseChart(['#BPM 120', '#BPM01 240', '#STOP01 48', '#00011:01', ...lines].join('\n'), 'bms');
+      const { length, feature } = createCourseChartRecord({ ...chartEntry('l', 'Length'), chart });
+      return [length, feature];
+    };
+    // A BPM change after the last sound adds nothing, and the STOP at it is a feature of the chart still.
+    expect(read('#00101:01', '#00408:01')).toEqual([2000, 0]);
+    expect(read('#00101:01', '#00409:01')).toEqual([2000, 64]);
+    expect(read('#00101:01', '#00409:02')).toEqual([2000, 0]);
   });
 
   test('createCourseChartRecord counts scratch notes apart and reads #TOTAL', () => {
@@ -330,6 +371,23 @@ describe('Nanasi Groove 2 chart lists', () => {
       { chart: b, sha256: SHA_B },
     ]);
     expect(bound[0]!.courses[0]!.stages.map((stage) => stage.md5 ?? stage.sha256)).toEqual([MD5_A, SHA_B]);
+  });
+
+  test('bindCourseStagePaths takes the first chart in library order among those that match by the end of a path', () => {
+    const groups = readCourseFile('TM3/music/amanas.n2x', new TextEncoder().encode(LIST));
+    const hash = (digit: string) => digit.repeat(32);
+    const boundTo = (...paths: string[]) =>
+      bindCourseStagePaths(
+        groups,
+        paths.map((path, index) => ({ chart: listChart(path, path, path), md5: hash(String(index)) })),
+      )[0]!.courses[0]!.stages[1]!.md5;
+    // The stage is `TM3/extra/b.n2s`.
+    expect(boundTo('b.n2s', 'pack/TM3/extra/b.n2s')).toBe(hash('0'));
+    expect(boundTo('pack/TM3/extra/b.n2s', 'extra/b.n2s')).toBe(hash('0'));
+    expect(boundTo('other/b.n2s', 'extra/b.n2s', 'b.n2s')).toBe(hash('1'));
+    // The chart at the very path wins wherever it is, and a name that only ends alike is another chart.
+    expect(boundTo('extra/b.n2s', 'TM3/Extra/B.n2s')).toBe(hash('1'));
+    expect(boundTo('xb.n2s', 'packTM3/extra/b.n2s')).toBeUndefined();
   });
 
   test('bindCourseStagePaths leaves courses without path stages as they are', () => {

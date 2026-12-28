@@ -10,13 +10,15 @@
 // and `bpmgraph` destinations. Caches at the host level keyed by `song.id` — the analysis
 // is pure-data and stable for the chart's lifetime.
 
-import { resolveChart, resolveChartMainBPM } from '@be-music/chart-model';
-import type { BeMusicJSON } from '@be-music/chart-source';
+import { isCountedNote, resolveChartMainBPM, type ResolvedChart } from '@be-music/chart-model';
 import {
-  collectBeatorajaChartTimedEntries,
-  computeBeatorajaMeasureBaseBeats,
-  resolveBeatorajaInitialBPM,
-} from './timing.ts';
+  beatorajaNoteGraphHeight,
+  BeatorajaJudgeStateTracker,
+  type BeatorajaJudgeGraphNote,
+} from '@be-music/skin-beatoraja/scene';
+import { beatorajaLastTimeMs, MAX_ANALYSIS_DURATION_MS } from './density.ts';
+import { isBeatorajaScratchLane } from './note-counts.ts';
+import { resolveBeatorajaInitialBPM } from './timing.ts';
 
 /**
  * Note distribution category indices. Mirrors `SkinNoteDistributionGraph.JGRAPH[0]` —
@@ -42,21 +44,6 @@ export const NOTE_DISTRIBUTION_CATEGORIES = {
 const NOTE_DISTRIBUTION_CATEGORY_COUNT = 7;
 
 /**
- * RGB tints (hex) for each category, matching upstream beatoraja's `JGRAPH[0]` palette.
- * The renderer fills 4×4 chips with these colors. Order parallels
- * {@link NOTE_DISTRIBUTION_CATEGORIES}.
- */
-export const NOTE_DISTRIBUTION_COLORS: ReadonlyArray<number> = [
-  0x44ff44, // SCRATCH_LN_END  (light green)
-  0x228822, // SCRATCH_LN_BODY (dark green)
-  0xff4444, // SCRATCH_NORMAL  (red)
-  0x4444ff, // KEY_LN_END      (blue)
-  0x222288, // KEY_LN_BODY     (dark blue)
-  0xcccccc, // KEY_NORMAL      (light gray)
-  0x880000, // MINE            (dark red)
-];
-
-/**
  * BPM transition point produced by the chart walk. `timeMs = 0` for the chart's initial
  * BPM; subsequent entries are at the millisecond offset of each `#BPMxx` change event in
  * playback time order. STOP events produce a synthetic `(stopStart, 0)` entry per the
@@ -71,231 +58,130 @@ export interface BeatorajaBPMSegment {
 
 export interface BeatorajaChartNoteDistribution {
   /**
-   * One bucket per second of chart playback (`buckets.length = ceil(totalMs / 1000) + 1`).
-   * Each entry is a 7-element array indexed by {@link NOTE_DISTRIBUTION_CATEGORIES}.
+   * One bucket per second of chart playback up to `totalMs` and one more, as `SongInformation` counts them; none for a
+   * chart without anything in it or one beatoraja finds too long to analyse. Each entry is a 7-element array indexed by
+   * {@link NOTE_DISTRIBUTION_CATEGORIES}.
    */
   buckets: ReadonlyArray<ReadonlyArray<number>>;
-  /** Y-axis max — `max(20, ceil(densest_bucket_total / 10) * 10)` capped at 100. */
+  /** The graph's height in notes ({@link beatorajaNoteGraphHeight}). */
   maxCount: number;
-  /** Total chart length in ms (= last note's wallclock time, rounded up). */
+  /**
+   * The notes a judgment each falls to, in chart time: every tap, long note (from its head to its end) and, for a CN or
+   * HCN, its end as a note of its own. Mines are not among them. The judge graphs (`judgegraph[]` types 1 and 2) follow
+   * them.
+   */
+  judgedNotes: readonly BeatorajaJudgeGraphNote[];
+  /** Whether the chart is for 9 keys (`Mode.POPN_9K`), whose judge graphs have colours of their own. */
+  popn: boolean;
+  /** The chart's end in ms: its last note, mine, invisible object, BGM or BGA image ({@link beatorajaLastTimeMs}). */
   totalMs: number;
   /** BPM transitions in playback time order. First entry is at `timeMs = 0`. */
   bpmSegments: ReadonlyArray<BeatorajaBPMSegment>;
   /**
    * The chart's main BPM, the BPM the most judged notes sit at (`resolveChartMainBPM`, the one
    * rule HS-FIX and the replay read too), else the initial BPM for a chart without notes.
-   * Beatoraja's BPM graph normalises the y axis around this value, so segments at `mainBPM`
-   * paint at the vertical centre and segments at half / double map to the bottom / top edges.
    */
   mainBPM: number;
-  /** Minimum positive BPM observed (excluding stops). */
-  minBPM: number;
-  /** Maximum BPM observed. */
-  maxBPM: number;
+}
+
+/** The judge graphs (`judgegraph[]` types 1 and 2) of a chart's notes, none of them judged yet. */
+export function trackBeatorajaJudgeStates({
+  judgedNotes,
+  buckets,
+  totalMs,
+  popn,
+}: BeatorajaChartNoteDistribution): BeatorajaJudgeStateTracker {
+  // The judge graphs count from the chart itself, which leaves them a second shorter than the note graph.
+  const seconds = buckets.length > 0 ? Math.floor(totalMs / 1000) + 1 : 0;
+  return new BeatorajaJudgeStateTracker(judgedNotes, seconds, totalMs, popn);
 }
 
 /**
- * Walk a chart's events in beat-then-time order, accumulating wallclock seconds across
- * BPM changes and stops, and bucket every playable note into 1-second windows by
- * category. Returns the analysis bundle the bpmgraph + notes-graph renderers need.
+ * Counts a chart's notes per second of its time and category, and lists its BPM changes and STOPs, for the judgegraph
+ * elements and the skin's BPM numbers. The bpmgraph elements plot `computeBeatorajaBPMGraph`.
  *
- * Mirrors `SkinNoteDistributionGraph.updateData()` for the per-bucket categorisation and
- * `SkinBPMGraph.updateGraph(BMSModel)` for the BPM segments. The main BPM is the chart's
- * (`resolveChartMainBPM`), which `SkinBPMGraph` counts the same way.
+ * Mirrors `SkinNoteDistributionGraph.updateData()` for the categories: a long note's body counts in every second it
+ * spans, and under LN its last second counts as the end instead. The main BPM is the chart's (`resolveChartMainBPM`).
  */
-export function computeBeatorajaChartNoteDistribution(chart: BeMusicJSON): BeatorajaChartNoteDistribution {
-  const measureBaseBeat = computeBeatorajaMeasureBaseBeats(chart);
-  if (measureBaseBeat.length === 0) {
-    return {
-      buckets: [],
-      maxCount: 20,
-      totalMs: 0,
-      bpmSegments: [],
-      mainBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-      minBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-      maxBPM: chart.metadata.bpm > 0 ? chart.metadata.bpm : 130,
-    };
-  }
+export function computeBeatorajaChartNoteDistribution(resolved: ResolvedChart): BeatorajaChartNoteDistribution {
+  const initialBPM = resolveBeatorajaInitialBPM(resolved.source);
+  const bpmSegments = collectBPMSegments(resolved, initialBPM);
+  const popn = resolved.playVariant === '9';
 
-  // LN object table — channels `1X..2X` notes whose value matches an `lnObjs` entry close
-  // an LN that opened earlier on the same lane. We track open LN states per lane while
-  // walking events.
-  const lnObjs = new Set((chart.bms?.lnObjs ?? []).map((v) => v.toUpperCase()));
-
-  // Build a unified entry list keyed by beat. Note events carry channel + value so we
-  // can classify them (scratch vs. key, normal vs. LN, mine).
-  const entries = collectBeatorajaChartTimedEntries(chart, measureBaseBeat, (event) =>
-    isNoteChannel(event.channel) ? { channel: event.channel, value: event.value } : undefined,
-  );
-
-  // Walk and convert to wallclock ms. Track:
-  //   - `bpmSegments`: list of (timeMs, bpm) BPM transitions. Stops emit `(stopStart, 0)`
-  //     and `(stopEnd, prevBPM)` so the bpm-graph can render the magenta stop line.
-  //   - LN body span: per-lane (channel) tracking of open LNs so each bucket the LN
-  //     covers gets its body cell incremented.
-  const initialBPM = resolveBeatorajaInitialBPM(chart);
-  let bpm = initialBPM;
-  let timeMs = 0;
-  let cursorBeat = 0;
-  const bpmSegments: BeatorajaBPMSegment[] = [{ timeMs: 0, bpm: initialBPM }];
-  // Per-lane LN open state — `key = channel` (e.g. '11'), `value = startTimeMs`. Channel
-  // mapping: BMS uses `1X` / `2X` for visible notes and `5X` / `6X` for LN-channel-style
-  // longs; we treat both, plus `#LNOBJ`-marker LN closures on the visible channels.
-  const openLNs = new Map<string, number>();
-  // Note time-stamps (ms) per category — bucketed at the end so we know `totalMs` first.
-  type NoteEvent = { timeMs: number; category: number };
-  const noteEvents: NoteEvent[] = [];
-
-  for (const e of entries) {
-    if (e.beat > cursorBeat) {
-      timeMs += ((e.beat - cursorBeat) * 60_000) / bpm;
-      cursorBeat = e.beat;
+  const cells: { readonly second: number; readonly category: number }[] = [];
+  const judgedNotes: BeatorajaJudgeGraphNote[] = [];
+  const add = (ms: number, category: number): void => {
+    cells.push({ second: Math.max(0, Math.floor(ms / 1000)), category });
+  };
+  for (const note of resolved.notes) {
+    const { channel } = note;
+    const startMs = secondsToMs(note.seconds);
+    const scratch = isBeatorajaScratchLane(channel, resolved);
+    if (note.kind !== 'ln' || note.endSeconds === undefined) {
+      add(startMs, scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL : NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL);
+      if (isCountedNote(note)) judgedNotes.push({ channel, startMs, endMs: startMs });
+      continue;
     }
-    if (e.kind === 'bpm') {
-      // STOP-then-BPM at the same beat is rare; the next iteration's beat advance handles
-      // pre-stop time, then this branch installs the new BPM for forward time.
-      bpm = e.bpm;
-      bpmSegments.push({ timeMs, bpm });
-    } else if (e.kind === 'stop') {
-      // Stop emits a `(stopStart, 0)` then `(stopEnd, prevBPM)` segment pair so the bpm
-      // graph can render a magenta horizontal at the stop region.
-      bpmSegments.push({ timeMs, bpm: 0 });
-      timeMs += (e.durationBeats * 60_000) / bpm;
-      bpmSegments.push({ timeMs, bpm });
-    } else if (e.kind === 'note') {
-      const { channel, value } = e.note;
-      const isScratch = isScratchChannel(channel);
-      const isLNChannel = channel[0] === '5' || channel[0] === '6';
-      const isMine = channel[0] === 'D' || channel[0] === 'E' || channel[0] === 'd' || channel[0] === 'e';
-      if (isMine) {
-        noteEvents.push({ timeMs, category: NOTE_DISTRIBUTION_CATEGORIES.MINE });
-        continue;
-      }
-      if (isLNChannel) {
-        // Channel `5X` / `6X` LN — paired note: opening sets the start, closing emits the
-        // end-event AND the body-spans get backfilled below. Pair detection: if the lane
-        // is open, this note CLOSES the LN; otherwise it opens.
-        const open = openLNs.get(channel);
-        if (open === undefined) {
-          openLNs.set(channel, timeMs);
-          continue;
-        }
-        // Closing — emit body events spanning [openTimeMs, timeMs] in 1-second buckets.
-        // Body category depends on lane; end gets its own category.
-        pushLongNoteDistributionEvents(noteEvents, open, timeMs, isScratch);
-        openLNs.delete(channel);
-        continue;
-      }
-      // Visible note channel (`1X` / `2X`). LNOBJ-marker closure: if the value matches
-      // an `lnObjs` entry AND a previous note opened on the same lane, this note CLOSES
-      // the LN at body end time.
-      if (lnObjs.has(value.toUpperCase())) {
-        const open = openLNs.get(channel);
-        if (open !== undefined) {
-          pushLongNoteDistributionEvents(noteEvents, open, timeMs, isScratch);
-          openLNs.delete(channel);
-          continue;
-        }
-        // No prior open on this lane — record the LNOBJ marker as the opening tap. The
-        // chart's NEXT note on this lane will close it.
-        openLNs.set(channel, timeMs);
-        // Also count the head as a normal note in the distribution (matches beatoraja's
-        // "head visible like a regular tap").
-        const cat = isScratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL : NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL;
-        noteEvents.push({ timeMs, category: cat });
-        continue;
-      }
-      // Plain visible tap.
-      const cat = isScratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_NORMAL : NOTE_DISTRIBUTION_CATEGORIES.KEY_NORMAL;
-      noteEvents.push({ timeMs, category: cat });
+    const endMs = secondsToMs(note.endSeconds);
+    // A CN's or HCN's end is judged on its own; under LN the head's judgment covers the whole note.
+    const endIsJudged = note.lnMode === 2 || note.lnMode === 3;
+    const body = scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_BODY : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_BODY;
+    const end = scratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_END : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END;
+    const endSecond = Math.floor(endMs / 1000);
+    for (let second = Math.floor(startMs / 1000); second < endSecond; second += 1) add(second * 1000, body);
+    add(endMs, endIsJudged ? body : end);
+    if (endIsJudged) {
+      judgedNotes.push({ channel, startMs, endMs: startMs, head: true }, { channel, startMs: endMs, endMs });
+    } else {
+      judgedNotes.push({ channel, startMs, endMs });
     }
   }
+  for (const mine of resolved.mines) add(secondsToMs(mine.seconds), NOTE_DISTRIBUTION_CATEGORIES.MINE);
 
-  // Determine totalMs — last event time (note or BPM). Round up to the next second so the
-  // last bucket includes any trailing notes.
-  let lastEventMs = 0;
-  for (const ne of noteEvents) {
-    if (ne.timeMs > lastEventMs) lastEventMs = ne.timeMs;
-  }
-  for (const seg of bpmSegments) {
-    if (seg.timeMs > lastEventMs) lastEventMs = seg.timeMs;
-  }
-  const totalMs = lastEventMs;
-  // Empty chart (no notes / no BPM transitions beyond the initial seed) → no buckets at all
-  // so callers can hide the graph cleanly. Anything non-zero → at least 1 bucket.
-  const hasContent = noteEvents.length > 0 || bpmSegments.length > 1;
-  const bucketCount = hasContent ? Math.floor(totalMs / 1000) + 1 : 0;
-
-  // Allocate buckets and fill. Each bucket is its own 7-element array.
-  const buckets: number[][] = Array.from({ length: bucketCount }, () =>
+  // A chart with nothing in it has no seconds, so its graphs stay hidden, and one too long to analyse is left empty.
+  const lastMs = beatorajaLastTimeMs(resolved);
+  const totalMs = Math.max(0, lastMs ?? 0);
+  const hasSeconds = (lastMs !== undefined || bpmSegments.length > 1) && totalMs <= MAX_ANALYSIS_DURATION_MS;
+  const secondCount = hasSeconds ? Math.floor(totalMs / 1000) + 2 : 0;
+  const buckets = Array.from({ length: secondCount }, () =>
     Array.from({ length: NOTE_DISTRIBUTION_CATEGORY_COUNT }, () => 0),
   );
-  for (const ne of noteEvents) {
-    if (bucketCount === 0) break;
-    const idx = Math.min(bucketCount - 1, Math.max(0, Math.floor(ne.timeMs / 1000)));
-    buckets[idx]![ne.category] += 1;
-  }
+  for (const { second, category } of cells) if (second < secondCount) buckets[second]![category]! += 1;
+  const maxCount = beatorajaNoteGraphHeight(buckets.map((bucket) => bucket.reduce((sum, count) => sum + count, 0)));
 
-  // Y-axis max — match upstream's "snap to next 10, cap at 100" rule.
-  let densest = 0;
-  for (const bucket of buckets) {
-    let total = 0;
-    for (const v of bucket) total += v;
-    if (total > densest) densest = total;
-  }
-  const maxCount = Math.max(20, Math.min(100, Math.ceil(densest / 10) * 10));
+  // The chart's main BPM: one rule for the graph, the skin's main-BPM numbers, HS-FIX and the replay.
+  const mainBPM = resolveChartMainBPM(resolved) ?? initialBPM;
 
-  // The chart's main BPM: one rule for the graph, the skin's main-BPM numbers, HS-FIX and the replay. A chart
-  // the walk found no notes in has none, so it skips resolving the chart.
-  const mainBPM = (noteEvents.length > 0 ? resolveChartMainBPM(resolveChart(chart)) : undefined) ?? initialBPM;
-
-  // Min / max BPM — exclude stops (bpm = 0).
-  let minBPM = Number.POSITIVE_INFINITY;
-  let maxBPM = 0;
-  for (const seg of bpmSegments) {
-    if (seg.bpm <= 0) continue;
-    if (seg.bpm < minBPM) minBPM = seg.bpm;
-    if (seg.bpm > maxBPM) maxBPM = seg.bpm;
-  }
-  if (!Number.isFinite(minBPM)) minBPM = initialBPM;
-  if (maxBPM <= 0) maxBPM = initialBPM;
-
-  return { buckets, maxCount, totalMs, bpmSegments, mainBPM, minBPM, maxBPM };
+  return { buckets, maxCount, totalMs, bpmSegments, mainBPM, judgedNotes, popn };
 }
 
-function isNoteChannel(channel: string): boolean {
-  if (channel.length !== 2) return false;
-  const lead = channel[0]!;
-  return (
-    lead === '1' ||
-    lead === '2' ||
-    lead === '5' ||
-    lead === '6' ||
-    lead === 'D' ||
-    lead === 'E' ||
-    lead === 'd' ||
-    lead === 'e'
-  );
+/** Chart seconds in ms, without the float error that would put a note on a second's edge in the second before. */
+function secondsToMs(seconds: number): number {
+  return Math.round(seconds * 1e6) / 1e3;
 }
 
-function pushLongNoteDistributionEvents(
-  noteEvents: Array<{ timeMs: number; category: number }>,
-  openTimeMs: number,
-  closeTimeMs: number,
-  isScratch: boolean,
-): void {
-  const bodyCat = isScratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_BODY : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_BODY;
-  const endCat = isScratch ? NOTE_DISTRIBUTION_CATEGORIES.SCRATCH_LN_END : NOTE_DISTRIBUTION_CATEGORIES.KEY_LN_END;
-  const startBucket = Math.floor(openTimeMs / 1000);
-  const endBucket = Math.floor(closeTimeMs / 1000);
-  for (let b = startBucket; b <= endBucket; b += 1) {
-    noteEvents.push({ timeMs: b * 1000, category: bodyCat });
+/** The BPM changes in time order from the header's, a STOP as BPM 0 from its start to the BPM after it. */
+function collectBPMSegments({ timing }: ResolvedChart, initialBPM: number): BeatorajaBPMSegment[] {
+  const segments: BeatorajaBPMSegment[] = [{ timeMs: 0, bpm: initialBPM }];
+  const { tempoPoints, stopPoints } = timing;
+  let stopIndex = 0;
+  let bpm = initialBPM;
+  const addStopsBefore = (beat: number): void => {
+    for (; stopIndex < stopPoints.length && stopPoints[stopIndex]!.beat < beat; stopIndex += 1) {
+      const stop = stopPoints[stopIndex]!;
+      if (!(stop.seconds > 0)) continue;
+      // Stops on one beat follow one another.
+      const timeMs = Math.max(timing.beatToSeconds(stop.beat) * 1000, segments.at(-1)!.timeMs);
+      segments.push({ timeMs, bpm: 0 }, { timeMs: timeMs + stop.seconds * 1000, bpm });
+    }
+  };
+  for (const point of tempoPoints) {
+    addStopsBefore(point.beat);
+    // The header's own point, or one of a header without a BPM above 0, which beatoraja reads as 130.
+    if (!(point.bpm > 0) || (point.beat <= 0 && point.bpm === bpm)) continue;
+    bpm = point.bpm;
+    segments.push({ timeMs: Math.max(timing.beatToSeconds(point.beat) * 1000, segments.at(-1)!.timeMs), bpm });
   }
-  noteEvents.push({ timeMs: closeTimeMs, category: endCat });
-}
-
-function isScratchChannel(channel: string): boolean {
-  if (channel.length !== 2) return false;
-  // Scratch is lane '6' on both 1P and 2P (channels `16`, `26`, `56`, `66`, `D6`, `E6`).
-  return channel[1] === '6';
+  addStopsBefore(Number.POSITIVE_INFINITY);
+  return segments;
 }

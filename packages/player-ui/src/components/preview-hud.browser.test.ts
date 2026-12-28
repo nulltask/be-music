@@ -5,7 +5,7 @@ import {
   type BeMusicDOMGameplayFrame,
 } from '@be-music/player-skin-sdk';
 import { parseBMS } from '@be-music/chart-parser';
-import { createPlayState } from '@be-music/player-scene-model';
+import { createPlayState, skinPlayState } from '@be-music/player-scene-model';
 import { afterEach, expect, test } from 'vite-plus/test';
 import { defineBeMusicElements } from '../register.ts';
 
@@ -16,7 +16,7 @@ function frame(parts: object = {}): BeMusicDOMGameplayFrame {
     layout: resolveGameplayLayout({ laneChannels: ['16', '11', '12', '13', '14', '15', '18', '19'] }, wideStage),
     chart: { title: 'Song', artist: 'Artist', playLevel: 12, totalNotes: 500, chart: parseBMS('#TITLE Song') },
     state: {
-      ...createPlayState({ totalSeconds: 120, gauge: 80 }),
+      ...skinPlayState(createPlayState({ totalSeconds: 120, gauge: 80 })),
       cleared: true,
       exScore: 600,
       combo: 40,
@@ -101,6 +101,17 @@ test('pauses on a stage click and offers play and back while paused', async () =
   expect(events).toEqual(['pause-request', 'pause-request', 'quit-request']);
 });
 
+test('shows the loaded share while the play loads, and only then', async () => {
+  const { hud, part } = await mount(frame({ stage: 'loading', progress: 0.424 }));
+  expect(part('buffering')!.getAttribute('aria-valuenow')).toBe('42');
+  expect(part('buffering')!.textContent!.trim()).toBe('Loading 42%');
+  for (const stage of ['intro', 'playing', 'paused', 'ending']) {
+    hud.frame = frame({ stage });
+    await hud.updateComplete;
+    expect(part('buffering')).toBeNull();
+  }
+});
+
 test('takes no stage clicks while the viewer plays', async () => {
   const { hud, part } = await mount();
   hud.stageTapPauses = false;
@@ -122,4 +133,13 @@ test('reflects hidden controls for the host’s stylesheet', async () => {
   hud.controlsHidden = true;
   await hud.updateComplete;
   expect(hud.hasAttribute('controls-hidden')).toBe(true);
+});
+
+test('hands the host’s AUTO mode to the video controls', async () => {
+  const { hud, root } = await mount();
+  const controls = root.querySelector('be-music-playback-controls')!;
+  expect(controls.data).not.toHaveProperty('autoPlay');
+  hud.autoPlay = false;
+  await hud.updateComplete;
+  expect(controls.data).toMatchObject({ autoPlay: false });
 });

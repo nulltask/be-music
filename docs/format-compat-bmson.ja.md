@@ -57,7 +57,7 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 | `y: 0` のない `lines` | 0 の小節線は省略してよい                                                            | —                                                                                 | 0 の小節線を補う                                                                                                                                                                                                   |
 | `lines` がある        | 各 `y` に小節線                                                                     | その小節線だけ [V]（[BMSONDecoder L177-185][j-bmson-lines-draw]）                 | その小節線だけを引き、最後の後には足さない（[`timelines.ts`][bm-timelines] `createMeasureBoundariesBeats`）。BMS も beatoraja のセクション `0..maxsec` と同じく各小節の頭に 1 本ずつで、最後の小節の後には引かない |
 | `resolution`          | 既定値は 4 分音符あたり 240 パルス。0 / `null` は既定値、負の値は絶対値（L419-427） | 0 以下なら 240 [V]（[BMSONDecoder L139][j-bmson-res]）                            | `info.resolution`、ルート直下の `resolution`、240 の順。負の値は仕様どおり絶対値として読む（[`bmson.ts`][bm-bmson] `resolveBmsonResolution`）                                                                      |
-| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める                                                                                                                                                                                             |
+| 整数でない `y`        | `y` は符号なし整数（L72、L83）                                                      | `int` のフィールド。Jackson の型変換は確認していない。負の `y` は譜面ごと無効 [V] | 最も近いパルスに丸める。小節線の `y` は切り捨てる                                                                                                                                                                  |
 
 ### 3.4 ロングノート：`l`、`c`、`ln_type`、`t`、`up`
 
@@ -65,8 +65,10 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 `ln_type`、ノートごとの `t`、`up` は beatoraja の拡張で、仕様のフィールドではありません。
 
 - beatoraja：`ln_type` 1〜3 で譜面の LN / CN / HCN を決め、`t` がノートごとに上書きし、`up` は LN の終点に専用の音を与える [V]（[BMSONDecoder L114-116, L213-296][j-bmson-ln]）。
-- Be-Music：`t` > `ln_type` > LN の順で決め、その要求を BMS の `#LNMODE` と同じくルールセットが解釈する（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[`resolved-notes.ts`][bm-resolved-notes]）。`up` はロングノート終点の音として読む。`c` は仕様どおりで、「同じパルスに 1 つでも `false` があれば鳴らし直す」も含む（[`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`）。
+- Be-Music：`t` > `ln_type` > LN の順で決める。BMS の `#LNMODE` と同じく、どのルールセットでも変わらない（[§2.5](./format-compat-bms.ja.md#25-ロングノート)、[`resolved-notes.ts`][bm-resolved-notes]）。`up` はロングノート終点の音として読む。`c` は仕様どおりで、「同じパルスに 1 つでも `false` があれば鳴らし直す」も含む（[`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`）。
 - Bemuse は `ln_type` を無視し、Qwilight は 2 と 3 を CN 風に遊ぶ [V]。
+- KaleidBeat は `ln_type` と `t` に HLN の `4` を加える [C]。Be-Music は BMS の `#LNMODE 4` として読む（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#hln)）。
+- 同じレーンのロングノートの中にあるノートも、仕様に定めがない。beatoraja は sound channel を順に処理し、先に置いたロングノートの始点より後から終点まで（終点を含む）にあるノートと、先に置いたノートに重なるロングノートを、背景音として鳴らす [V]（[BMSONDecoder L213-296][j-bmson-ln]）。LR2 には bmson がないので、Be-Music はどの ruleset でも beatoraja に合わせる（[`resolved-notes.ts`][bm-resolved-notes] `takeCoveredBmsonNotes`）。
 
 ### 3.5 地雷と隠しノート
 
@@ -75,16 +77,18 @@ Be-Music は `generic-Nkeys`（1〜70）を、N 個の通常キーを持つ明�
 - `mine_channels`：地雷。ノートごとの `damage` をゲージの % として使う。LN の中や、ほかのノートがある位置の地雷は捨てる。
 - `key_channels`：隠し（不可視）ノートで、地雷ではない。
 
-Be-Music も beatoraja と同じく読みます。`mine_channels` は `damage` を保持した地雷（`D` / `E` チャンネル、`damage` がなければ 0 %）に、`key_channels` は不可視ノート（`3x` / `4x`）になります（[`bmson-document.ts`][bm-bmson-document]、[`note-rules.ts`][bm-note-rules]）。beatoraja と異なり、LR2 が BMS のそうした地雷を残すのと同じく、LN の中や、ほかのノートがある位置の地雷も残します（[§2.6](./format-compat-bms.ja.md#26-地雷)、[`resolved-notes.ts`][bm-resolved-notes]）。Qwilight は `mine_channels` を罠として読みます [V]。
+Be-Music も beatoraja と同じく読みます。`mine_channels` は `damage` を保持した地雷（`D` / `E` チャンネル、`damage` がなければ 0 %）に、`key_channels` は不可視ノート（`3x` / `4x`）になります（[`bmson-document.ts`][bm-bmson-document]、[`note-rules.ts`][bm-note-rules]）。LN の中や、ほかのノートがある位置の地雷は、beatoraja と同じく、BMS の場合と同様に捨てます（[§2.6](./format-compat-bms.ja.md#26-地雷)、[`resolved-notes.ts`][bm-resolved-notes]）。Qwilight は `mine_channels` を罠として読みます [V]。
+
+KaleidBeat は、ゲージを回復する `potion_notes` と、描画だけで判定しない `dummy_notes`、`dummy_mine_notes`、`dummy_potion_notes` を加えています [C]。Be-Music は BMS のポーションとダミーのチャンネルとして読みます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#bmson)）。
 
 ### 3.6 `judge_rank`
 
 仕様（L331-347）は判定幅をプレイヤーに委ねています。既定値 `100` はプレイヤー自身の既定の判定幅で、百分率としての解釈は非規範とされています。例には LR2 の `#RANK 2` の判定幅が使われています。プレイヤーの解釈は 2 つに割れており、どのプレイヤーでも同じ判定幅になる値はありません。
 
-| `judge_rank: 100` の解釈          | プレイヤー                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NORMAL（`#RANK 2`）               | [Bemuse](https://github.com/bemusic/bemuse/blob/4bf3e7d98a44841b323741cc403ecb7b41618ade/packages/bemuse-notechart/src/loader/BmsonNotechartLoader.ts#L35-L43)（表示用の判定幅）、[Qwilight](https://github.com/thenist/Qwilight/blob/6d3887f6688a1f97c1fbe2bffd28feaedc9920b6/Qwilight/Compiler/BMSONCompiler.cs#L375)、[raindrop](https://github.com/zardoru/raindrop/blob/662dd11f05994f6f36493575b04ecb64b04dcd7b/src/NoteLoaderBMSON.cpp#L200-L215)、Be-Music の `lr2` / `____` ルールセット |
-| EASY（`#RANK 3`。NORMAL は `75`） | [beatoraja](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L66)（値を judgerank そのものとして使う。一方 `#DEFEXRANK` は `100` が NORMAL になるよう換算する）、LR2oraja、Be-Music の `beatoraja` ルールセット                                                                                                                                                                                          |
+| `judge_rank: 100` の解釈          | プレイヤー                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NORMAL（`#RANK 2`）               | [Bemuse](https://github.com/bemusic/bemuse/blob/4bf3e7d98a44841b323741cc403ecb7b41618ade/packages/bemuse-notechart/src/loader/BmsonNotechartLoader.ts#L35-L43)（表示用の判定幅）、[Qwilight](https://github.com/thenist/Qwilight/blob/6d3887f6688a1f97c1fbe2bffd28feaedc9920b6/Qwilight/Compiler/BMSONCompiler.cs#L375)、[raindrop](https://github.com/zardoru/raindrop/blob/662dd11f05994f6f36493575b04ecb64b04dcd7b/src/NoteLoaderBMSON.cpp#L200-L215)、Be-Music の `lr2` / `dx` ルールセット |
+| EASY（`#RANK 3`。NORMAL は `75`） | [beatoraja](https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L66)（値を judgerank そのものとして使う。一方 `#DEFEXRANK` は `100` が NORMAL になるよう換算する）、LR2oraja、Be-Music の `beatoraja` ルールセット                                                                                                                                                                                        |
 
 境界値：
 
@@ -97,11 +101,11 @@ Be-Music も beatoraja と同じく読みます。`mine_channels` は `damage` �
 
 仕様（L366-386）：既定値は `100` で、プレイヤーの既定のゲージ増加率に対する割合。0 以上でなければならず、`0` ならゲージは増えない。負の値は絶対値とみなす。
 
-| プレイヤー | 挙動                                                                                                                                                                                                                                                                                                                                                                                     |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| beatoraja  | 既定の TOTAL の `total / 100` 倍。0 以下は 100 % [V]（[BMSONDecoder L98-103][j-bmson-total]、[BMSPlayerRule L77-80][b-rule]）                                                                                                                                                                                                                                                            |
-| その他     | Qwilight は `total` から独自の HP 増加率を求め、raindrop は既定の式に掛ける。Bemuse にはゲージがない [V]                                                                                                                                                                                                                                                                                 |
-| Be-Music   | パーサは絶対値をとり、`0` は残す（[`bmson.ts`][bm-bmson]）。どのルールセットも `total` を自身の既定の TOTAL に対する百分率として読み（`lr2` は LR2 の曲線、`beatoraja` は beatoraja の式。`____` のゲージは TOTAL を使わない）、0 以下は既定値なので、仕様と異なり `0` でもゲージは止まらない。これは beatoraja に合わせたもの（[`definitions.ts`][bm-ruleset] `resolveEffectiveTotal`） |
+| プレイヤー | 挙動                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| beatoraja  | 既定の TOTAL の `total / 100` 倍。0 以下は 100 % [V]（[BMSONDecoder L98-103][j-bmson-total]、[BMSPlayerRule L77-80][b-rule]）                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| その他     | Qwilight は `total` から独自の HP 増加率を求め、raindrop は既定の式に掛ける。Bemuse にはゲージがない [V]                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Be-Music   | パーサは絶対値をとり、`0` は残す（[`bmson.ts`][bm-bmson]）。どのルールセットも `total` を自身の既定の TOTAL に対する百分率として読み（`lr2` は LR2 の曲線、`beatoraja` は beatoraja の式。`dx` のゲージは TOTAL を使わない）、0 以下は既定値なので、仕様と異なり `0` でもゲージは止まらない。これは beatoraja に合わせたもの（[`definitions.ts`][bm-ruleset] `resolveEffectiveTotal`）。`bmsonTotalMode: 'spec'` を選ぶと仕様に従う（[ADR 0030](./adr/0030-bmson-zero-total.ja.md)）。v0.21 の譜面の `total` は `#TOTAL` と同じ絶対値の TOTAL として読む。割合になったのは 1.0.0 から（仕様の変更履歴） |
 
 ### 3.8 `bpm_events` と `stop_events`
 
@@ -126,7 +130,7 @@ Be-Music も beatoraja と同じく読みます。`mine_channels` は `damage` �
 
 ### 譜面読み込み時の警告
 
-Be-Music は、ブラウザの選曲・決定画面とターミナルプレイヤーの標準エラー出力に、読み込みを継続できる場合の警告を表示します。対象は旧形式の bmson の変換、未対応または無効な bmson のモード指定、長さの違いで除外された bmson の重複ノート、定義されていない譜面内の参照先、適用できなかった譜面オプションです。制御構文を含む BMS の参照先は、分岐を確定してから確認します。
+Be-Music は、ブラウザの選曲・決定画面とターミナルプレイヤーの標準エラー出力に、読み込みを継続できる場合の警告を表示します。対象は旧形式の bmson の変換、未対応または無効な bmson のモード指定、長さの違いで除外された bmson の重複ノート、定義されていない譜面内の参照先、適用できなかった譜面オプション、Be-Music が演奏できない LRX のレーン種別とチャンネル、`#DEFAULT` の内容だけを演奏する `#CONDITIONAL` ブロックです。制御構文を含む BMS の参照先は、分岐を確定してから確認します。
 
 ツールでは `BeMusicJSON.diagnostics` からパーサーの警告を、`resolveChart(chart).diagnostics` から読み込みと解決の両方の警告を取得できます。各警告にはコード、メッセージ、フィールドのパスまたは小節・小節内の位置・チャンネルが含まれます。警告は判定、再生、フィンガープリントに影響しません。
 
@@ -155,4 +159,4 @@ Be-Music は、ブラウザの選曲・決定画面とターミナルプレイ�
 [j-bmson-timeline]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L588-L606
 [j-bmson-lines-draw]: https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L177-L185
 [b-rule]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/BMSPlayerRule.java#L57-L88
-[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L135-L209
+[b-bga]: https://github.com/exch-bms2/beatoraja/blob/8320241d8481e0826c703878c3eba01cd81ca3e4/src/bms/player/beatoraja/play/bga/BGAProcessor.java#L318-L352

@@ -2,10 +2,23 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vite-plus/test';
-import { parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSON } from './json.ts';
+import { copyJSON, parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSON } from './json.ts';
 
 const fixtureDir = resolve(dirname(fileURLToPath(import.meta.url)), '__fixtures__');
 const readFixture = (name: string): string => readFileSync(resolve(fixtureDir, name), 'utf-8');
+
+describe('copyJSON', () => {
+  it('copies every level and shares none, a field named __proto__ too', () => {
+    const value = JSON.parse('{"a":[1,{"b":null}],"c":{"d":"e"},"__proto__":{"f":[true]}}') as Record<string, unknown>;
+    const copy = copyJSON(value);
+    expect(JSON.stringify(copy)).toBe(JSON.stringify(value));
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+    expect(copy).not.toBe(value);
+    expect(copy.a).not.toBe(value.a);
+    expect((copy.a as unknown[])[1]).not.toBe((value.a as unknown[])[1]);
+    expect(copy.c).not.toBe(value.c);
+  });
+});
 
 describe('relaxBeatorajaJSON — trailing commas', () => {
   it('drops trailing commas before ] and }', () => {
@@ -70,6 +83,52 @@ describe('relaxBeatorajaJSON — missing commas', () => {
 
   it('does not touch closers that end the document', () => {
     expect(relaxBeatorajaJSON('[1,2]\n  ')).toBe('[1,2]\n  ');
+  });
+});
+
+describe('relaxBeatorajaJSON — comments', () => {
+  it('drops line and block comments, and the comma one of them hides', () => {
+    const before = '{\n// {"id":1},\n"a":[1, 2, // last\n], /* "b": 2,\n*/ "c": 3, // end\n}';
+    expect(JSON.parse(relaxBeatorajaJSON(before))).toEqual({ a: [1, 2], c: 3 });
+  });
+
+  it('sees a missing comma through a comment', () => {
+    expect(JSON.parse(relaxBeatorajaJSON('[{"a":1} // one\n{"b":2}]'))).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+
+  it('keeps comment markers inside strings, and takes an unclosed block comment to the end', () => {
+    expect(relaxBeatorajaJSON('["//a", "/*b*/", "http://c"]')).toBe('["//a", "/*b*/", "http://c"]');
+    expect(JSON.parse(relaxBeatorajaJSON('[1] /* tail'))).toEqual([1]);
+  });
+});
+
+describe('parseBeatorajaSkinJSON — what libGDX accepts', () => {
+  const parse = (text: string): unknown => parseBeatorajaSkinJSON(text);
+
+  it('quotes bare keys and values', () => {
+    expect(parse('{type: 5, name: my skin, "path": a/b.png, on: true, none: null}')).toEqual({
+      type: 5,
+      name: 'my skin',
+      path: 'a/b.png',
+      on: true,
+      none: null,
+    });
+  });
+
+  it('reads the numbers JSON rejects', () => {
+    expect(parse('{"a": 007, "b": +1, "c": .5, "d": 2., "e": -0.5}')).toEqual({ a: 7, b: 1, c: 0.5, d: 2, e: -0.5 });
+  });
+
+  it('takes a line break as a comma', () => {
+    expect(parse('{\n"a": 1\n"b": "x"\n"c": [1\n2]\n}')).toEqual({ a: 1, b: 'x', c: [1, 2] });
+  });
+
+  it('keeps raw line breaks and tabs in strings', () => {
+    expect(parse('{"a": "x\ty\nz"}')).toEqual({ a: 'x\ty\nz' });
+  });
+
+  it('still reports a broken document', () => {
+    expect(() => parse('{"a": [1, 2}')).toThrow(SyntaxError);
   });
 });
 
@@ -184,5 +243,19 @@ describe('relaxBeatorajaJSON — run copying', () => {
   it('returns well-formed JSON unchanged', () => {
     const text = '{"a": [1, 2, {"b": "c,]"}], "d": "\\"}"}';
     expect(relaxBeatorajaJSON(text)).toBe(text);
+  });
+});
+
+describe('parseBeatorajaSkinJSON — text encoding', () => {
+  it('reads a Shift_JIS skin, whose characters may end in a backslash byte', () => {
+    // 0x95 0x5c is \u8868: read as UTF-8, its second byte escapes the closing quote.
+    const bytes = Uint8Array.from([...new TextEncoder().encode('{"name":"'), 0x95, 0x5c, 0x22, 0x7d]);
+    expect(parseBeatorajaSkinJSON(bytes)).toEqual({ name: '\u8868' });
+  });
+
+  it('reads a UTF-8 skin, with or without a byte order mark', () => {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    expect(parseBeatorajaSkinJSON(encode('{"name":"\u8868"}'))).toEqual({ name: '\u8868' });
+    expect(parseBeatorajaSkinJSON(encode('\ufeff{"name":"\u8868"}'))).toEqual({ name: '\u8868' });
   });
 });

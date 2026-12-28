@@ -25,12 +25,13 @@ describe('designed entries', () => {
       'resolveChartRulesetFacts',
       'resolveEffectiveChartPlayOptions',
       'resolveGuideSound',
+      'resolveOpeningMeasureSeconds',
       'resolvePlayChart',
     ]);
   });
 
   it('@be-music/player-engine/replay leaves the score vocabulary to @be-music/player-engine/ruleset', () => {
-    for (const name of ['computeScoreRate', 'resolve____RankLabel', '_____RANK_LABELS']) {
+    for (const name of ['computeScoreRate', 'resolveDXRankLabel', 'DX_RANK_LABELS']) {
       expect(replay).not.toHaveProperty(name);
     }
   });
@@ -53,6 +54,8 @@ describe('designed entries', () => {
   it('@be-music/player-engine/lanes exports the lane layout and the key bindings', () => {
     expect(exportedValues(lanes)).toEqual([
       'LANE_KEY_CONFIG',
+      'LONG_NOTE_OVERRIDES',
+      'OPENING_MEASURES',
       'addLongNotes',
       'appendFreeZoneInputChannels',
       'applyBattleRandomMode',
@@ -75,6 +78,7 @@ describe('designed entries', () => {
       'flipDPChannel',
       'hasScratchCounterpart',
       'inputSourceKey',
+      'isLongNoteOverride',
       'isOnePlayerBattleMode',
       'isPlayableInputChannel',
       'isSPToDPBattleMode',
@@ -104,7 +108,9 @@ describe('designed entries', () => {
       'resolveLaneChannels',
       'resolveLaneDisplayMode',
       'resolveLaneOptionChannels',
+      'resolveOverriddenLongNoteMode',
       'resolvePlayVariantLaneChannels',
+      'resolvePlayedLongNoteOverride',
       'resolveScratchSpin',
       'resolveSideKeySlot',
       'resolveSideRelativeLaneIndex',
@@ -126,6 +132,7 @@ describe('designed entries', () => {
       'ScrollDistanceMapper',
       'TUI_NOTE_HEIGHT_HALF',
       'adjustBeatorajaJudgeTiming',
+      'createBeatorajaJudgeTimingCorrection',
       'createLR2ConstantScrollMapper',
       'createScrollDistanceMapper',
       'estimateDifficultyFromNames',
@@ -140,6 +147,7 @@ describe('designed entries', () => {
       'pickActiveBGACue',
       'pickActiveBGAKey',
       'resolveAltModifierLabel',
+      'resolveConditionalBranches',
       'resolveDisplayedDifficulty',
       'resolveDisplayedDifficultyValue',
       'resolveDisplayedJudgeRankLabel',

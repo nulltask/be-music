@@ -64,17 +64,20 @@ describe('clear lamp ranks', () => {
 
   it('tops LR2 and That-Which-Must-Not-Be-Named at FULL COMBO, beatoraja and unknown rulesets at MAX', () => {
     expect(topClearLamp('lr2')).toBe('FULL_COMBO');
-    expect(topClearLamp('____')).toBe('FULL_COMBO');
+    expect(topClearLamp('dx')).toBe('FULL_COMBO');
     expect(topClearLamp('beatoraja')).toBe('MAX');
     expect(topClearLamp(undefined)).toBe('MAX');
   });
 });
 
 describe('isFullCombo', () => {
-  it('honors final combo eligibility without granting an incomplete play a full combo', () => {
+  it("follows the play's own verdict where it gives one, whatever the note count says", () => {
     expect(isFullCombo({ ...score(100, 0, 0), fullCombo: false })).toBe(false);
     expect(isFullCombo({ ...score(100, 0, 0), fullCombo: true })).toBe(true);
-    expect(isFullCombo({ ...score(99, 0, 0), fullCombo: true })).toBe(false);
+    // A `#CONDITIONAL` branch with more notes than the default's, some of them missed, and one with fewer, all hit.
+    expect(isFullCombo({ ...score(101, 0, 0), fullCombo: false })).toBe(false);
+    expect(isFullCombo({ ...score(99, 0, 0), fullCombo: true })).toBe(true);
+    expect(isFullCombo(score(99, 0, 0))).toBe(false);
   });
 
   it('needs every note judged GOOD or better', () => {
@@ -133,7 +136,7 @@ describe('resolveClearLamp under a ruleset', () => {
   it('LR2 and That-Which-Must-Not-Be-Named stop at FULL COMBO, beatoraja keeps PERFECT and MAX', () => {
     const max = score(100, 0, 0);
     expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'lr2' })).toBe('FULL_COMBO');
-    expect(resolveClearLamp({ cleared: true, score: max, ruleset: '____' })).toBe('FULL_COMBO');
+    expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'dx' })).toBe('FULL_COMBO');
     expect(resolveClearLamp({ cleared: true, score: max, ruleset: 'beatoraja' })).toBe('MAX');
     expect(resolveClearLamp({ cleared: true, score: score(90, 10, 0), ruleset: 'beatoraja' })).toBe('PERFECT');
     expect(resolveClearLamp({ cleared: true, score: max })).toBe('MAX');
@@ -175,6 +178,12 @@ describe('resolveCourseClearLamp', () => {
     expect(resolveCourseClearLamp(run({ cleared: false, maxCombo: 100 }))).toBe('FAILED');
   });
 
+  it("follows the run's own full-combo verdict over its note count", () => {
+    expect(resolveCourseClearLamp(run({ maxCombo: 100 }))).toBe('FULL_COMBO');
+    expect(resolveCourseClearLamp(run({ maxCombo: 101, fullCombo: false }))).toBe('NORMAL');
+    expect(resolveCourseClearLamp(run({ maxCombo: 98, fullCombo: true }))).toBe('FULL_COMBO');
+  });
+
   it('follows the gauge pick under LR2: EASY, HARD, and NORMAL for GROOVE and DEATH', () => {
     expect(resolveCourseClearLamp(run({ gaugeType: 'EASY', gauge: 'COURSE-EASY' }))).toBe('EASY');
     // A grade course resets an EASY pick to GROOVE.
@@ -187,7 +196,7 @@ describe('resolveCourseClearLamp', () => {
   it('follows the class gauge under beatoraja and That-Which-Must-Not-Be-Named', () => {
     expect(resolveCourseClearLamp(run({ ruleset: 'beatoraja', gauge: 'CLASS' }))).toBe('NORMAL');
     expect(resolveCourseClearLamp(run({ ruleset: 'beatoraja', gauge: 'EXCLASS' }))).toBe('HARD');
-    expect(resolveCourseClearLamp(run({ ruleset: '____', gauge: 'EXHARDCLASS' }))).toBe('EX_HARD');
+    expect(resolveCourseClearLamp(run({ ruleset: 'dx', gauge: 'EXHARDCLASS' }))).toBe('EX_HARD');
   });
 
   it('is a full combo when the course max combo covers every note, kept to the ruleset’s lamps', () => {
@@ -228,7 +237,7 @@ it('awards LR2 FULL COMBO before a failed GROOVE gauge, while other rulesets sti
   const play = { cleared: false, gauge: 'GROOVE', score: score(80, 15, 5) };
   expect(resolveClearLamp({ ...play, ruleset: 'lr2' })).toBe('FULL_COMBO');
   expect(resolveClearLamp({ ...play, ruleset: 'beatoraja' })).toBe('FAILED');
-  expect(resolveClearLamp({ ...play, ruleset: '____' })).toBe('FAILED');
+  expect(resolveClearLamp({ ...play, ruleset: 'dx' })).toBe('FAILED');
   expect(resolveClearLamp({ ...play, ruleset: 'lr2', score: score(80, 15, 4) })).toBe('FAILED');
 });
 

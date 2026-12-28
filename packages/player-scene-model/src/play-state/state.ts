@@ -2,6 +2,8 @@ import { normalizeFloatingLaneCover } from '../play-options/floating-hi-speed.ts
 import { createCourseCombo, reduceCourseCombo, type CourseComboState } from '../course-view/course-combo.ts';
 import type { HSFix } from '../play-options/options.ts';
 import { createHiSpeedState, reduceHiSpeed, type HiSpeedCommand, type HiSpeedState } from './hi-speed.ts';
+import { appendPlayHistory, playHistoryArray, type PlayHistory } from './history.ts';
+import { countJudgmentTotals } from './judgment-totals.ts';
 import { reduceLaneCovers, type LaneCoverCommand, type LaneCoverState } from './lane-cover.ts';
 import {
   gaugePercent,
@@ -12,6 +14,8 @@ import {
   type JudgmentTiming,
   type PlayFrameInput,
   type PlayJudgeInput,
+  type PlayJudgment,
+  type PlayPassedNote,
   type PlayScoreInput,
   type PlaySeekSnapshot,
   type ScoreHistorySample,
@@ -38,7 +42,8 @@ export interface PlayViewState {
  * The state of a play as every screen reads it, fed by the engine's frames and judgments: the running gauge and EX
  * score with their graphs, the combo and max combo (and the course combo of a course stage), every timed judgment with
  * the early / late count of each judgment, and the view. Immutable: {@link reducePlayState} returns a new state, keeping
- * the parts that did not change, and the same state when nothing did.
+ * the parts that did not change, and the same state when nothing did. What grows with every judgment is a
+ * {@link PlayHistory}, so that taking a judgment in costs the same early and late in a play.
  */
 export interface PlayState {
   /** The chart's length in seconds: chart-time fractions of the graphs are taken over it. */
@@ -55,10 +60,15 @@ export interface PlayState {
   readonly maxCombo: number;
   /** A course stage's course-wide combo; absent outside a course. */
   readonly courseCombo?: CourseComboState;
-  readonly gaugeHistory: readonly GaugeHistorySample[];
-  readonly scoreHistory: readonly ScoreHistorySample[];
+  readonly gaugeHistory: PlayHistory<GaugeHistorySample>;
+  readonly scoreHistory: PlayHistory<ScoreHistorySample>;
   /** Every timed judgment, oldest first. */
-  readonly judgeTimings: readonly JudgmentTiming[];
+  readonly judgeTimings: PlayHistory<JudgmentTiming>;
+  /**
+   * The judgment of every note so far, oldest first: beside the timed ones the autoplayed notes, but no empty POOR,
+   * which judges no note.
+   */
+  readonly judgments: PlayHistory<PlayJudgment>;
   readonly earlyLate: Readonly<Record<JudgmentKind, EarlyLateCount>>;
   /** The signed offset of the latest timed judgment; absent before the first. */
   readonly lastJudgeDeltaMs?: number;
@@ -95,6 +105,7 @@ export function createPlayState(init: PlayStateInit = {}): PlayState {
     gaugeHistory: seeded ? [{ progress: 0, value: gauge }] : [],
     scoreHistory: seeded ? [{ progress: 0, exScore: 0 }] : [],
     judgeTimings: [],
+    judgments: [],
     earlyLate: NO_EARLY_LATE,
     view: {
       hiSpeed: init.view?.hiSpeed ?? createHiSpeedState(),
@@ -119,6 +130,8 @@ export type PlayEvent =
    * sampled (the engine's `trigger-poor-bga` command; see {@link playEventFromUICommand}).
    */
   | { type: 'empty-poor'; seconds: number }
+  /** A note went by after it had drawn its one miss (the engine's `note-passed` command): missed, without a judgment. */
+  | { type: 'note-passed'; note: PlayPassedNote }
   /** The play's final judgment counts: a full combo's max combo is every note. */
   | { type: 'finish'; summary: PlayScoreInput }
   /**
@@ -130,8 +143,17 @@ export type PlayEvent =
   | HiSpeedCommand
   | LaneCoverCommand;
 
-/** The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`). */
-export function playEventFromUICommand(command: { kind: string; seconds?: number }): PlayEvent | undefined {
+/**
+ * The play event an engine UI command stands for, when it stands for one (`trigger-poor-bga` → `empty-poor`,
+ * `note-passed`).
+ */
+export function playEventFromUICommand(
+  command: { kind: string; seconds?: number } | ({ kind: 'note-passed' } & PlayPassedNote),
+): PlayEvent | undefined {
+  if (command.kind === 'note-passed') {
+    const { channel, seconds, deltaMs } = command as PlayPassedNote;
+    return { type: 'note-passed', note: { channel, seconds, deltaMs } };
+  }
   return command.kind === 'trigger-poor-bga' && command.seconds !== undefined
     ? { type: 'empty-poor', seconds: command.seconds }
     : undefined;
@@ -146,8 +168,8 @@ export function playProgress(state: Pick<PlayState, 'totalSeconds'>, seconds: nu
 function sample(state: PlayState, seconds: number): Pick<PlayState, 'gaugeHistory' | 'scoreHistory'> {
   const progress = playProgress(state, seconds);
   return {
-    gaugeHistory: [...state.gaugeHistory, { progress, value: state.gauge }],
-    scoreHistory: [...state.scoreHistory, { progress, exScore: state.exScore }],
+    gaugeHistory: appendPlayHistory(state.gaugeHistory, { progress, value: state.gauge }),
+    scoreHistory: appendPlayHistory(state.scoreHistory, { progress, exScore: state.exScore }),
   };
 }
 
@@ -209,6 +231,21 @@ function frameCourseCombo(
   return { combo: course.combo, maxCombo, stageCombo };
 }
 
+/** The judgment of a note a judgment stands for: none for a readout reset, or a POOR or BAD that takes no note. */
+function noteJudgment(judge: PlayJudgeInput, seconds: number): PlayJudgment | undefined {
+  if (!isJudgmentKind(judge.judge) || judge.poor !== undefined || judge.keepsNote === true) return undefined;
+  // Filled in, not spread together: a seek makes one for every judgment of the play.
+  const judgment: { -readonly [K in keyof PlayJudgment]: PlayJudgment[K] } = { judge: judge.judge, seconds };
+  if (judge.deltaMs !== undefined && Number.isFinite(judge.deltaMs)) judgment.deltaMs = judge.deltaMs;
+  if (judge.channel !== undefined) judgment.channel = judge.channel;
+  return judgment;
+}
+
+/** What a note that went by after it had drawn its miss came to: a POOR, at the press that drew it. */
+function passedNoteJudgment({ channel, seconds, deltaMs }: PlayPassedNote): PlayJudgment {
+  return { judge: 'POOR', seconds, deltaMs, channel };
+}
+
 function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, atMs: number): PlayState {
   // The engine publishes READY to reset its readouts; it is no judgment.
   if (judge.judge === 'READY') return state;
@@ -220,11 +257,13 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
     ...sample(state, seconds),
   };
   if (state.courseCombo !== undefined) next.courseCombo = reduceCourseCombo(state.courseCombo, combo);
+  const judgment = noteJudgment(judge, seconds);
+  if (judgment !== undefined) next.judgments = appendPlayHistory(state.judgments, judgment);
   const deltaMs = judge.deltaMs;
   if (deltaMs !== undefined && Number.isFinite(deltaMs) && isJudgmentKind(judge.judge)) {
     const timing: JudgmentTiming = { atMs, deltaMs, judge: judge.judge };
     if (judge.channel !== undefined) timing.channel = judge.channel;
-    next.judgeTimings = [...state.judgeTimings, timing];
+    next.judgeTimings = appendPlayHistory(state.judgeTimings, timing);
     next.lastJudgeDeltaMs = deltaMs;
     if (deltaMs !== 0) {
       const count = state.earlyLate[judge.judge];
@@ -240,14 +279,18 @@ function applyJudge(state: PlayState, judge: PlayJudgeInput, seconds: number, at
 function applyFinish(state: PlayState, summary: PlayScoreInput): PlayState {
   // Every note judged GOOD or better and none BAD or POOR: the combo never broke, so it reached every note, even where
   // the engine published no combo for some of them (an autoplayed chord).
-  const judged = summary.perfect + summary.great + summary.good + summary.bad + summary.poor;
-  const fullCombo = summary.total > 0 && judged >= summary.total && summary.bad === 0 && summary.poor === 0;
-  if (summary.fullCombo === false || !fullCombo || state.maxCombo >= summary.total) return state;
-  const combo = Math.max(state.combo, summary.total);
+  const hits = summary.perfect + summary.great + summary.good;
+  const fullCombo =
+    summary.fullCombo ?? (summary.total > 0 && hits >= summary.total && countJudgmentTotals(summary).comboBreaks === 0);
+  // A full combo by the play's own verdict holds the notes played, which on a chart with `#CONDITIONAL` blocks may be
+  // more or fewer than its total.
+  const notes = summary.fullCombo === true ? hits : summary.total;
+  if (!fullCombo || state.maxCombo >= notes) return state;
+  const combo = Math.max(state.combo, notes);
   return {
     ...state,
     combo,
-    maxCombo: summary.total,
+    maxCombo: notes,
     ...(state.courseCombo !== undefined ? { courseCombo: reduceCourseCombo(state.courseCombo, combo) } : {}),
   };
 }
@@ -263,12 +306,16 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
   const { summary } = snapshot;
   const gauge = summary.gauge;
   const startGauge =
-    state.gaugeHistory[0]?.value ??
+    state.gaugeHistory.at(0)?.value ??
     (gauge?.initial !== undefined ? gaugePercent({ ...gauge, current: gauge.initial }) : undefined);
   const gaugeHistory: GaugeHistorySample[] = startGauge !== undefined ? [{ progress: 0, value: startGauge }] : [];
   const scoreHistory: ScoreHistorySample[] = startGauge !== undefined ? [{ progress: 0, exScore: 0 }] : [];
   const judgeTimings: JudgmentTiming[] = [];
-  const earlyLate: Record<JudgmentKind, EarlyLateCount> = { ...NO_EARLY_LATE };
+  const judgments: PlayJudgment[] = [];
+  const earlyLate = Object.fromEntries(JUDGMENT_KINDS.map((judge) => [judge, { early: 0, late: 0 }])) as Record<
+    JudgmentKind,
+    { -readonly [K in keyof EarlyLateCount]: EarlyLateCount[K] }
+  >;
   let lastJudgeDeltaMs: number | undefined;
   let gaugeValue = startGauge ?? 0;
   for (const judgment of snapshot.judgments) {
@@ -278,6 +325,8 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     const progress = playProgress(state, judgment.seconds);
     gaugeHistory.push({ progress, value: gaugeValue });
     scoreHistory.push({ progress, exScore: judgment.exScore });
+    const ofNote = noteJudgment(judgment, judgment.seconds);
+    if (ofNote !== undefined) judgments.push(ofNote);
     const deltaMs = judgment.deltaMs;
     if (deltaMs === undefined || !Number.isFinite(deltaMs) || !isJudgmentKind(judgment.judge)) continue;
     const timing: JudgmentTiming = {
@@ -288,12 +337,10 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     if (judgment.channel !== undefined) timing.channel = judgment.channel;
     judgeTimings.push(timing);
     lastJudgeDeltaMs = deltaMs;
-    if (deltaMs !== 0) {
-      const count = earlyLate[judgment.judge];
-      earlyLate[judgment.judge] =
-        deltaMs < 0 ? { ...count, early: count.early + 1 } : { ...count, late: count.late + 1 };
-    }
+    if (deltaMs < 0) earlyLate[judgment.judge].early += 1;
+    else if (deltaMs > 0) earlyLate[judgment.judge].late += 1;
   }
+  for (const note of snapshot.passedNotes ?? []) judgments.push(passedNoteJudgment(note));
   const { lastJudgeDeltaMs: _previousDelta, ...kept } = state;
   const gaugeType = gauge?.type ?? state.gaugeType;
   const gaugeSource = gauge?.source ?? state.gaugeSource;
@@ -318,6 +365,7 @@ function applySeek(state: PlayState, event: Extract<PlayEvent, { type: 'seek' }>
     gaugeHistory,
     scoreHistory,
     judgeTimings,
+    judgments,
     earlyLate,
     ...(lastJudgeDeltaMs !== undefined ? { lastJudgeDeltaMs } : {}),
   };
@@ -335,6 +383,8 @@ export function reducePlayState(state: PlayState, event: PlayEvent): PlayState {
       return applyJudge(state, event.judge, event.seconds, event.atMs);
     case 'empty-poor':
       return { ...state, ...sample(state, event.seconds) };
+    case 'note-passed':
+      return { ...state, judgments: appendPlayHistory(state.judgments, passedNoteJudgment(event.note)) };
     case 'finish':
       return applyFinish(state, event.summary);
     case 'seek':
@@ -405,7 +455,7 @@ export function recentJudgeTimings(
   count: number = RECENT_JUDGE_TIMING_COUNT,
 ): readonly JudgmentTiming[] {
   const all = state.judgeTimings;
-  if (all.length <= count) return all;
+  if (all.length <= count) return playHistoryArray(all);
   const key = `${count}`;
   let byCount = RECENT_MEMO.get(all);
   if (byCount === undefined) {
@@ -423,4 +473,4 @@ export function recentJudgeTimings(
 /** How many judgments {@link recentJudgeTimings} keeps by default. */
 export const RECENT_JUDGE_TIMING_COUNT = 64;
 
-const RECENT_MEMO = new WeakMap<readonly JudgmentTiming[], Map<string, readonly JudgmentTiming[]>>();
+const RECENT_MEMO = new WeakMap<PlayHistory<JudgmentTiming>, Map<string, readonly JudgmentTiming[]>>();

@@ -35,7 +35,7 @@ describe('describeOutputLatency', () => {
 
   test('says when the browser reported none', () => {
     expect(describeOutputLatency({ measuredSeconds: undefined, appliedSeconds: 0, compensated: true })).toBe(
-      'Not reported, so not compensated',
+      'Latency unavailable. No compensation applied.',
     );
   });
 });

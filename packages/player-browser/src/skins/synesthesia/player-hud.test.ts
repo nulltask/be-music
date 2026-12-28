@@ -1,36 +1,33 @@
-import { describe, expect, it } from 'vite-plus/test';
 import type { Graphics } from 'pixi.js';
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { retainedShapesFor } from '../pixi-kit/index.ts';
+import { layerWithGraphics, shownShapes } from '../pixi-kit/test-support.ts';
 import { drawGaugeCells } from './player-hud.ts';
+
+const groove = { x: 20, y: 100, w: 200, h: 14 };
 
 describe('drawGaugeCells', () => {
   it.each([10, 12, 14])('keeps the clear marker inside a %i-pixel gauge', (barH) => {
-    const rectangles: number[][] = [];
-    const graphics = {
-      rect(...coordinates: number[]) {
-        rectangles.push(coordinates);
-        return this;
-      },
-      save() {
-        return this;
-      },
-      restore() {
-        return this;
-      },
-      texture() {
-        return this;
-      },
-      setFillStyle() {
-        return this;
-      },
-      fill() {
-        return this;
-      },
+    const { layer, graphics } = layerWithGraphics();
+    drawGaugeCells(retainedShapesFor(graphics), { gauge: 53, clearThreshold: 80 }, groove, barH);
+    const marker = shownShapes(layer).at(-1)!;
+    expect(marker.y).toBe(groove.y + (groove.h - barH) / 2);
+    expect(marker.h).toBe(barH);
+    expect(marker.y + marker.h).toBeLessThanOrEqual(groove.y + groove.h);
+  });
+
+  it('fills up by colour and opacity, building no shape again', () => {
+    const { layer, graphics } = layerWithGraphics();
+    const draw = (gauge: number) => {
+      drawGaugeCells(retainedShapesFor(graphics), { gauge, clearThreshold: 80 }, groove, 12);
+      return shownShapes(layer);
     };
-    const groove = { x: 20, y: 100, w: 200, h: 14 };
-    drawGaugeCells(graphics as unknown as Graphics, { gauge: 53, clearThreshold: 80 }, groove, barH);
-    const marker = rectangles.at(-1)!;
-    expect(marker[1]).toBe(groove.y + (groove.h - barH) / 2);
-    expect(marker[3]).toBe(barH);
-    expect(marker[1]! + marker[3]!).toBeLessThanOrEqual(groove.y + groove.h);
+    const low = draw(20);
+    const contexts = layer.getChildByLabel('retained-shapes')!.children.map((child) => (child as Graphics).context);
+    const clears = contexts.map((context) => vi.spyOn(context, 'clear'));
+    const full = draw(100);
+    for (const clear of clears) expect(clear).not.toHaveBeenCalled();
+    expect(layer.getChildByLabel('retained-shapes')!.children).toHaveLength(contexts.length);
+    expect(full.map(({ color, alpha }) => [color, alpha])).not.toEqual(low.map(({ color, alpha }) => [color, alpha]));
   });
 });

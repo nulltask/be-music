@@ -47,11 +47,11 @@ test('AC SURVIVAL TO GROOVE continues on NORMAL after EX-HARD empties, in the li
   const misses = chart(
     Array.from({ length: 8 }, (_, index) => ({ measure: index + 1, channel: '11', position: [0, 1], value: '01' })),
   );
-  const run = await runRecordedPlay(misses, [], '____', { gauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
+  const run = await runRecordedPlay(misses, [], 'dx', { gauge: 'EX-HARD', gaugeAutoShift: 'SURVIVAL_TO_GROOVE' });
   const replay = parseReplay(serializeReplay(run.replay));
   expect(run.summary.gauge?.type).toBe('NORMAL');
   expect(replay.play.endOnFailure).toBeUndefined();
-  expect(simulateReplay(replay, { ruleset: '____' }).gauge).toEqual(replay.results!.native!.gauge);
+  expect(simulateReplay(replay, { ruleset: 'dx' }).gauge).toEqual(replay.results!.native!.gauge);
 });
 
 test('LR2 SELECT TO UNDER never shifts above the picked gauge', async () => {
@@ -123,3 +123,16 @@ test('a beatoraja BEST CLEAR replay is re-judged under LR2 along LR2’s ladder'
   expect(outcome.result.gauge.type).toBe('GROOVE');
   expect(outcome.result.gauge.values).toMatchObject({ HARD: 0, DEATH: 0 });
 });
+
+test.each(['BEST_CLEAR', 'SELECT_TO_UNDER'] as const)(
+  "LR2's corrected HAZARD takes HAZARD's place on the ladder, and its replay reads back: %s",
+  async (gaugeAutoShift) => {
+    const run = await runRecordedPlay(NOTES, [down(0, 1000000, '11'), down(1, 3000000, '13')], 'lr2', {
+      gauge: 'DEATH-CORRECTED',
+      gaugeAutoShift,
+    });
+    const replay = parseReplay(serializeReplay(run.replay));
+    expect(Object.keys(replay.results!.native!.gauge.values!)).toEqual(['EASY', 'GROOVE', 'HARD', 'DEATH-CORRECTED']);
+    expect(simulateReplay(replay, { ruleset: 'lr2' }).gauge).toEqual(replay.results!.native!.gauge);
+  },
+);

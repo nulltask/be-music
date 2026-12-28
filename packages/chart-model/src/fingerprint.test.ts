@@ -132,6 +132,33 @@ describe('fingerprint document', () => {
   });
 });
 
+describe('a chart with more objects of one kind than a call takes arguments', () => {
+  const objects = (channel: string) =>
+    Array.from(
+      { length: 130 },
+      (_, measure) => `#${String(measure + 1).padStart(3, '0')}${channel}:${'0102'.repeat(500)}`,
+    );
+
+  test.each([
+    ['notes in one lane', '11'],
+    ['BPM changes', '08'],
+  ])(
+    'is fingerprinted: %s',
+    (_name, channel) => {
+      const lines = ['#BPM 160', '#WAV01 a.wav', '#WAV02 b.wav', '#BPM01 170', '#BPM02 180', '#13211:01'];
+      const chart = parseBMS([...lines, ...objects(channel)].join('\n'));
+      const fingerprint = computeChartFingerprint(chart, { chartPath: 'a.bms' });
+      expect(fingerprint).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+      expect(computePlayFingerprint(resolveBMSControlFlow(chart), { chartPath: 'a.bms' })).toBe(fingerprint);
+      // The same objects in the `#ELSE` of a `#RANDOM`, which plays them in every outcome but one.
+      const branched = parseBMS([...lines, '#RANDOM 2', '#IF 1', '#ELSE', ...objects(channel), '#ENDIF'].join('\n'));
+      expect(computeChartFingerprint(branched, { chartPath: 'a.bms' })).toMatch(/^bmfp0:[0-9a-f]{64}$/u);
+    },
+    // Coverage on CI takes several times as long over this many objects as a plain local run.
+    30_000,
+  );
+});
+
 describe('fingerprint invariance', () => {
   test('ignores line order', () => {
     const lines = chart('#BPM01 180', '#00308:01', '#001D3:0A').split('\n');
@@ -176,7 +203,7 @@ describe('fingerprint invariance', () => {
       chart('#BMP01 bg.bmp', '#00104:01', '#00107:01', '#00106:01'),
       chart('#00101:0102', '#00201:02'),
       chart().replace('#00111:01020102', '#00111:02010201'),
-      chart('#00131:01', '#00241:02'),
+      chart('#00131:01', '#00235:02'),
       chart('#GENRE other', '#PLAYLEVEL 12', '#DIFFICULTY 4', '#STAGEFILE s.png', '#BANNER b.png', '#COMMENT hi'),
       chart('#WAV03 c.wav', '#VOLWAV 50', '#00197:80'),
       chart('#CHANGEOPTION01 MIRROR', '#OPTION HRAN'),
@@ -184,6 +211,31 @@ describe('fingerprint invariance', () => {
     for (const variant of variants) {
       expect(playFingerprint(variant)).toBe(base);
     }
+  });
+
+  test('reads the lane mode with the lanes of mines and invisible notes', () => {
+    const modes = (line: string): string => playDocument(['#BPM 150', '#00111:01', line].join('\n')).laneMode;
+    expect(['#00231:01', '#00239:01', '#002D8:01', '#00241:01', '#002E1:01', '#00248:01'].map(modes)).toEqual([
+      '5',
+      '7',
+      '7',
+      '10',
+      '10',
+      '14',
+    ]);
+  });
+
+  test('leaves out the mines a note takes the place of, and all but one of those at one position', () => {
+    const lines = ['#BPM 150', '#LNTYPE 1', '#00112:01', '#00151:0101', '#001D3:05'];
+    const base = playDocument(lines.join('\n'));
+    expect(base.mines).toEqual([{ m: '1', p: '0', lane: '13', damage: '5' }]);
+    // On a tap, on the start, inside and on the end of a long note, and on another mine.
+    for (const line of ['#001D2:0A', '#001D1:0A', '#001D1:000A0000', '#001D1:000A', '#001D3:0A']) {
+      expect(playDocument([...lines, line].join('\n')), line).toEqual(base);
+    }
+    expect(playDocument([...lines, '#001D1:0000000A'].join('\n')).mines).toHaveLength(2);
+    // A potion is no mine.
+    expect(playDocument([...lines, '#001F2:0A'].join('\n')).mines).toHaveLength(2);
   });
 
   test('treats LNOBJ and channel 5x long notes alike', () => {
@@ -215,6 +267,83 @@ describe('fingerprint invariance', () => {
     expect(playFingerprint(both)).toBe(playFingerprint(last));
     // Channel 08 wins over 03 at one time.
     expect(playFingerprint(chart('#BPM01 200', '#00303:B4', '#00308:01'))).toBe(playFingerprint(last));
+  });
+
+  test('keeps the later line of one time, whether a branch or the chart has it', () => {
+    const definitions = ['#BPM01 180', '#BPM02 200', '#STOP01 96', '#STOP02 192'];
+    const branch = (count: number, ...lines: string[]) => [
+      `#RANDOM ${count}`,
+      '#IF 1',
+      ...lines,
+      '#ENDIF',
+      '#ENDRANDOM',
+    ];
+    const shared = ['#00308:02', '#00409:02'];
+    const own = ['#00308:01', '#00409:01'];
+    const plain = chartFingerprint(chart(...definitions, ...shared));
+    // Under any draw the later lines of the chart replace those of the branch.
+    expect(chartFingerprint(chart(...definitions, ...branch(1, ...own), ...shared))).toBe(plain);
+    expect(chartFingerprint(chart(...definitions, ...branch(2, ...own), ...shared))).toBe(plain);
+    expect(chartFingerprint(chart(...definitions, ...shared, ...branch(1, ...own)))).toBe(
+      chartFingerprint(chart(...definitions, ...own)),
+    );
+    expect(chartFingerprint(chart(...definitions, ...shared, ...branch(2, ...own)))).not.toBe(plain);
+  });
+
+  test('keeps the later line of a measure length, whether a branch or the chart has it', () => {
+    const branch = (count: number, ...lines: string[]) => [
+      `#RANDOM ${count}`,
+      '#IF 1',
+      ...lines,
+      '#ENDIF',
+      '#ENDRANDOM',
+    ];
+    const print = (...lines: string[]) => chartFingerprint(chart(...lines, '#00511:01'));
+    const plain = print('#00302:2');
+    expect(plain).not.toBe(print('#00302:0.5'));
+    expect(print(...branch(1, '#00302:0.5'), '#00302:2')).toBe(plain);
+    expect(print(...branch(2, '#00302:0.5'), '#00302:2')).toBe(plain);
+    expect(print('#00302:2', ...branch(1, '#00302:0.5'))).toBe(print('#00302:0.5'));
+    expect(print('#00302:2', ...branch(2, '#00302:0.5'))).not.toBe(plain);
+    // A line that never counts ties no two draws to each other.
+    const draws = (length: readonly string[]) => [
+      ...branch(2, '#00113:01', ...length),
+      ...branch(2, '#00514:01', ...length),
+    ];
+    expect(print(...draws(['#00302:0.5']), '#00302:2')).toBe(print(...draws([]), '#00302:2'));
+  });
+
+  test('times the reversals of the branches by the later line of one measure length', () => {
+    const reversals = (...lines: string[]) =>
+      playDocument(chart('#BPM03 -200', '#00508:03', ...lines)).conditionalReversals!.map(
+        ({ reversalTimeUs }) => reversalTimeUs,
+      );
+    const block = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00302:3', '#DEFAULT', '#ENDCONDITIONAL'];
+    const [replaced, fallback] = reversals(...block, '#00302:2');
+    expect(replaced).toBe(fallback);
+    const [taken] = reversals('#00302:2', ...block);
+    expect(taken).toBeGreaterThan(fallback!);
+  });
+
+  test('lists the reversal an undefined #BPMxx makes in a branch, as a negative one', () => {
+    const reversals = (bpm: string) =>
+      playDocument(
+        chart('#BPM03 -200', '#CONDITIONAL 3', '#WHEN COMBO>=0', `#00508:${bpm}`, '#DEFAULT', '#ENDCONDITIONAL'),
+      ).conditionalReversals!;
+    expect(reversals('ZZ').some((entry) => entry.reversalTimeUs !== undefined)).toBe(true);
+    expect(reversals('ZZ')).toEqual(reversals('03'));
+  });
+
+  test('times the reversals of the branches by the later line of one time', () => {
+    const reversals = (...lines: string[]) =>
+      playDocument(chart('#BPM01 180', '#BPM02 200', '#BPM03 -200', '#00508:03', ...lines)).conditionalReversals!.map(
+        ({ reversalTimeUs }) => reversalTimeUs,
+      );
+    const block = ['#CONDITIONAL 3', '#WHEN COMBO>=0', '#00308:01', '#DEFAULT', '#ENDCONDITIONAL'];
+    const [replaced, fallback] = reversals(...block, '#00308:02');
+    expect(replaced).toBe(fallback);
+    const [taken] = reversals('#00308:02', ...block);
+    expect(taken).toBeGreaterThan(fallback!);
   });
 
   test('drops an #EXRANK change to the value of the previous one', () => {
@@ -391,7 +520,7 @@ describe('SPEED (finding A1)', () => {
   const speeds = ['#SPEED01 1', '#SPEED02 2', '#00411:01'];
 
   test('keeps a keyframe that starts a ramp even when it repeats the default', () => {
-    // A ramps 1 → 2 over measures 1..3; B jumps to 2 (held from the start) at measure 3.
+    // A ramps 1 → 2 over measures 1..3; B is 2 from the start.
     const ramp = chart(...speeds, '#001SP:01', '#003SP:02');
     const single = chart(...speeds, '#003SP:02');
     expect(playFingerprint(ramp)).not.toBe(playFingerprint(single));
@@ -401,14 +530,26 @@ describe('SPEED (finding A1)', () => {
     ]);
   });
 
-  test('ramps from 1 at the chart start to the first keyframe', () => {
-    // A keyframe after the start is reached by a ramp from 1, so where it sits matters.
-    expect(playFingerprint(chart(...speeds, '#003SP:02'))).not.toBe(playFingerprint(chart(...speeds, '#002SP:02')));
-    expect(playDocument(chart(...speeds, '#003SP:02')).timeline).toEqual([{ m: '3', p: '0', type: 'speed', v: '2' }]);
-    // A keyframe at the start applies at once: the curve is the constant 2.
-    expect(playDocument(chart(...speeds, '#000SP:02', '#003SP:02')).timeline).toEqual([
-      { m: '0', p: '0', type: 'speed', v: '2' },
+  test('holds the first keyframe from the chart start', () => {
+    // A lone keyframe is a constant curve wherever it stands.
+    const constant = chart(...speeds, '#000SP:02');
+    expect(playDocument(constant).timeline).toEqual([{ m: '0', p: '0', type: 'speed', v: '2' }]);
+    for (const line of ['#002SP:02', '#003SP:02']) {
+      expect(playFingerprint(chart(...speeds, line))).toBe(playFingerprint(constant));
+      expect(chartFingerprint(chart(...speeds, line))).toBe(chartFingerprint(constant));
+    }
+    expect(playFingerprint(chart(...speeds, '#000SP:02', '#003SP:02'))).toBe(playFingerprint(constant));
+    // The first value counts from the start with or without a keyframe there; where a ramp leaves it matters.
+    const ramp = chart(...speeds, '#002SP:02', '#003SP:01');
+    expect(playDocument(ramp).timeline.map((event) => [event.m, event.v])).toEqual([
+      ['0', '2'],
+      ['2', '2'],
+      ['3', '1'],
     ]);
+    expect(playFingerprint(ramp)).toBe(playFingerprint(chart(...speeds, '#000SP:02', '#002SP:02', '#003SP:01')));
+    expect(playFingerprint(ramp)).not.toBe(playFingerprint(chart(...speeds, '#001SP:02', '#003SP:01')));
+    // A negative value counts as any other.
+    expect(playDocument(chart('#SPEED01 -1', '#002SP:01')).timeline.map((event) => event.v)).toEqual(['-1']);
     // Keyframes of 1 only, wherever they are, leave the speed at 1 throughout.
     expect(playFingerprint(chart(...speeds, '#000SP:01', '#003SP:01'))).toBe(playFingerprint(chart(...speeds)));
   });
@@ -417,7 +558,7 @@ describe('SPEED (finding A1)', () => {
     const full = chart(...speeds, '#SPEED03 3', '#001SP:02', '#002SP:02', '#003SP:02', '#004SP:03', '#005SP:03');
     const reduced = chart(...speeds, '#SPEED03 3', '#001SP:02', '#003SP:02', '#004SP:03');
     expect(playFingerprint(full)).toBe(playFingerprint(reduced));
-    // A middle run keeps both of its ends; a leading run of 1 joins the ramp's head and keeps only its last keyframe.
+    // A middle run keeps both of its ends; a leading run of 1 keeps only its last keyframe.
     const middle = chart(...speeds, '#SPEED03 3', '#001SP:01', '#002SP:02', '#003SP:02', '#004SP:03');
     expect(playDocument(middle).timeline.map((event) => event.m)).toEqual(['1', '2', '3', '4']);
     const leading = chart(...speeds, '#SPEED03 3', '#000SP:01', '#001SP:01', '#002SP:03');
@@ -507,6 +648,17 @@ describe('positions are exact (findings A2 – A5)', () => {
       { m: '3', p: '0', lane: '14', end: { m: '3', p: '19/384' }, ln: '1' },
     ]);
   });
+
+  test("takes KaleidBeat's bmson ln_type 4 as the HLN of #LNMODE 4", () => {
+    const bmson = JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 150, mode_hint: 'beat-7k', resolution: 240, ln_type: 4 },
+      sound_channels: [{ name: 'a.wav', notes: [{ x: 4, y: 960, l: 240, c: false }] }],
+    });
+    expect(createPlayFingerprintDocument(parseBmson(bmson), NO_PATH).notes).toEqual([
+      { m: '1', p: '0', lane: '14', end: { m: '1', p: '1/4' }, ln: '4' },
+    ]);
+  });
 });
 
 describe('engine fallbacks (findings A10 – A13)', () => {
@@ -563,6 +715,23 @@ describe('engine fallbacks (findings A10 – A13)', () => {
     // A zero slot keeps the preceding tempo. An undefined BMS slot reverses at 1 BPM.
     expect(playFingerprint(chart('#BPM01 0', '#00208:01'))).toBe(playFingerprint(chart()));
     expect(playFingerprint(chart('#00208:01'))).toBe(playFingerprint(chart('#BPM01 -1', '#00208:01')));
+  });
+
+  test('keeps a negative #BPM header, which plays as reverse scroll', () => {
+    const withBPM = (bpm: string): string => ['#PLAYER 1', `#BPM ${bpm}`, '#00111:01'].join('\n');
+    expect(playDocument(withBPM('-150')).bpm).toBe('-150');
+    expect(playDocument(withBPM('150')).bpm).toBe('150');
+    expect(playDocument(withBPM('0')).bpm).toBe('130');
+  });
+
+  test.each([
+    ['a dummy object', '#002H8:01'],
+    ['a potion', '#002F8:0A'],
+  ])('counts a lane only %s uses, as the play variant does', (_name, line) => {
+    const text = ['#PLAYER 1', '#BPM 150', '#00111:01', line].join('\n');
+    expect(resolveChartPlayVariant(parseBMS(text))).toBe('7');
+    expect(playDocument(text).laneMode).toBe('7');
+    expect(playDocument(['#PLAYER 1', '#BPM 150', '#00111:01'].join('\n')).laneMode).toBe('5');
   });
 
   test('treats a #TOTAL of 0 or below as absent', () => {
@@ -622,6 +791,9 @@ describe('engine fallbacks (findings A10 – A13)', () => {
       computePlayFingerprint(parseBmson(bmson({ total: 100 })), NO_PATH),
     );
     expect(document(bmson({ total: 0 })).total).toBeNull();
+    // v0.21's TOTAL is absolute, as `#TOTAL`.
+    const legacy = { info: { initBPM: 120, total: 300, judgeRank: 80 }, soundChannel: [] };
+    expect(document(JSON.stringify(legacy))).toMatchObject({ total: { bms: '300' }, judge: { exRank: '80' } });
     expect(document(bmson({ total: 120 })).total).toEqual({ bmson: '120' });
     expect(document(bmson({})).judge).toEqual({ exRank: '100' });
     const mines = { mine_channels: [{ name: 'mine.wav', notes: [{ x: 2, y: 960 }] }] };

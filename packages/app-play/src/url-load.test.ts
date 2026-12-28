@@ -11,6 +11,15 @@ describe('URL media auto-load helpers', () => {
     expect(params.skinURL).toBe('https://assets.example/skin.zip');
   });
 
+  test('parseURLMediaParams extracts a Registry release manifest URL', () => {
+    const params = parseURLMediaParams('http://localhost:5174/?release=https%3A%2F%2Fregistry.example%2Fm.json');
+    expect(params).toEqual({
+      musicURL: undefined,
+      skinURL: undefined,
+      releaseURL: 'https://registry.example/m.json',
+    });
+  });
+
   test('resolveURLLoadFetchURL routes cross-origin archives through the same-origin proxy', () => {
     const resolved = resolveURLLoadFetchURL(
       'https://assets.be-music.app/LR2beta3.zip',

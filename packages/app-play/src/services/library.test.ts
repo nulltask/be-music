@@ -1,11 +1,15 @@
 import { BEMUSE_SERVER_URLS_STORAGE_KEY } from '../bemuse-server.ts';
 import { strToU8, zipSync } from 'fflate';
-import { readDropEntries, type BrowserChartCollection } from '@be-music/player-browser/collection';
+import { md5HexOfBytes, readDropEntries, type BrowserChartCollection } from '@be-music/player-browser/collection';
 import type { SceneKind, SelectScene } from '@be-music/player-browser/host';
-import type { BrowseSnapshot, LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
+import type { BrowseSnapshot, LibraryChart, LibraryCourse, LibraryFolder } from '@be-music/player-scene-model';
+import type { BMSReleaseManifestV0 } from '@be-music/registry-schema';
+import { sha256HexOfBytes } from '@be-music/shared-utils/hash';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { COURSE_TABLE_URLS_STORAGE_KEY, DEFAULT_COURSE_TABLE_URLS } from '../course-table-import.ts';
-import { LibraryService, type LibraryServiceOptions } from './library.ts';
+import { LibraryService } from './library.ts';
+import type { LibraryServiceOptions } from './library-options.ts';
+import { LIBRARY_SUBSCRIPTIONS_PATH } from './registry-library.ts';
 
 // The loading overlay draws with Lit, which needs a DOM: a load here only reports its progress to it.
 vi.mock('../loading-overlay.ts', async (importOriginal) => ({
@@ -90,11 +94,37 @@ function stubFetch(pages: Record<string, string>): ReturnType<typeof vi.fn> {
   return fetch;
 }
 
+/** The URLs `fetch` was asked for, leaving out the Library's subscriptions and session, which a signed-out test lacks. */
+function requestedURLs(fetch: ReturnType<typeof vi.fn>): string[] {
+  return fetch.mock.calls
+    .map(([url]) => url as string)
+    .filter((url) => {
+      const { pathname } = new URL(url, 'http://localhost');
+      return pathname !== LIBRARY_SUBSCRIPTIONS_PATH && pathname !== '/api/auth/get-session';
+    });
+}
+
 /** The URL a `/__url-load-proxy?url=` request carries, else the URL itself. */
 function proxiedURL(url: string): string {
   const parsed = new URL(url);
   return parsed.pathname === '/__url-load-proxy' ? (parsed.searchParams.get('url') ?? url) : url;
 }
+
+/**
+ * The course folders as the select screen reaches them: the root's, with the Be-Music Registry folder's difficulty
+ * tables and course kinds in its place.
+ */
+function listedCourseFolders(collection: BrowserChartCollection): LibraryFolder[] {
+  return (collection.courseFolders ?? []).flatMap((folder) =>
+    folder.label === 'Be-Music Registry'
+      ? (folder.folders ?? []).flatMap((group) => group.folders ?? [group])
+      : [folder],
+  );
+}
+
+/** The course folder labelled `label`, wherever the select screen lists it. */
+const courseFolderOf = (collection: BrowserChartCollection, label: string): LibraryFolder | undefined =>
+  listedCourseFolders(collection).find((folder) => folder.label === label);
 
 function harness(overrides: Partial<LibraryServiceOptions> = {}) {
   const statuses: string[] = [];
@@ -111,6 +141,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     elements,
     resolveChartHashes: async () => undefined,
     courseMaker: { courses: [] },
+    showDiscovery: () => {},
     selectView: () => undefined,
     showing: () => showing.current,
     setStatus: (text) => {
@@ -133,7 +164,7 @@ function harness(overrides: Partial<LibraryServiceOptions> = {}) {
     ...overrides,
   };
   const library = new LibraryService(options);
-  const folders = (): string[] => (library.collection.courseFolders ?? []).map((folder) => folder.label);
+  const folders = (): string[] => listedCourseFolders(library.collection).map((folder) => folder.label);
   return { library, options, statuses, shown, showing, elements, folders };
 }
 
@@ -158,11 +189,30 @@ describe('LibraryService difficulty tables', () => {
     const { library, statuses, shown, folders } = harness();
     await library.reloadCharts();
     expect(statuses).not.toContain('No folders to reload');
-    expect(fetch.mock.calls.map(([url]) => proxiedURL(url as string))).toEqual([TABLE_PAGE, TABLE_HEADER]);
+    expect(requestedURLs(fetch).map(proxiedURL)).toEqual([TABLE_PAGE, TABLE_HEADER]);
     // Asked as revalidations, so an unchanged table comes back as a 304.
-    expect(fetch.mock.calls.every(([, init]) => (init as RequestInit | undefined)?.cache === 'no-cache')).toBe(true);
+    const tables = fetch.mock.calls.filter(([url]) => [TABLE_PAGE, TABLE_HEADER].includes(proxiedURL(url as string)));
+    expect(tables.map(([, init]) => (init as RequestInit | undefined)?.cache)).toEqual(['no-cache', 'no-cache']);
+    // The Registry's library is read again with them.
+    expect(fetch.mock.calls.map(([url]) => url as string)).toContainEqual(
+      expect.stringContaining(LIBRARY_SUBSCRIPTIONS_PATH),
+    );
     expect(folders()).toContain('Insane');
     expect(shown).toHaveLength(1);
+  });
+
+  test('a table imported with the select screen up lists its courses there in place, where the player is', async () => {
+    stubStorage();
+    stubFetch({ [TABLE_PAGE]: '<meta name="bmstable" content="header.json">', [TABLE_HEADER]: tableHeader() });
+    const position = { folderPath: ['pack'] };
+    const view = { snapshot: vi.fn(() => position), setLibrary: vi.fn(), restore: vi.fn() };
+    const { library, shown, folders } = harness({ selectView: () => view as unknown as SelectScene });
+    await library.importCourseTables([TABLE_PAGE], true);
+    expect(folders()).toContain('Insane');
+    expect(view.setLibrary).toHaveBeenCalledExactlyOnceWith(library.collection);
+    expect(view.restore).toHaveBeenCalledExactlyOnceWith(position);
+    // Showing the screen anew would begin a navigation, and a chart picked meanwhile would not play.
+    expect(shown).toEqual([]);
   });
 
   test("lists a table's courses by its URL, remembers the URL when asked, and shows the select screen again", async () => {
@@ -173,6 +223,12 @@ describe('LibraryService difficulty tables', () => {
     await library.importCourseTables([TABLE_PAGE], true);
     expect(statuses).toEqual(['Fetching course table…', 'Course table: Insane (1 courses)']);
     expect(folders()).toContain('Insane');
+    // The table is listed in the Be-Music Registry folder's Difficulty Table folder, not at the root.
+    const registry = library.collection.courseFolders![0]!;
+    expect(registry.label).toBe('Be-Music Registry');
+    expect(
+      registry.folders!.find((folder) => folder.label === 'Difficulty Table')!.folders!.map(({ label }) => label),
+    ).toEqual(['Insane']);
     // A new library, so the select screen takes it as one rather than redrawing the old one.
     expect(library.collection).not.toBe(before);
     expect(shown).toEqual([library.collection]);
@@ -254,8 +310,45 @@ describe('LibraryService difficulty tables', () => {
     expect(fetch).not.toHaveBeenCalled();
     ready();
     await loaded;
-    expect(fetch.mock.calls.map(([url]) => proxiedURL(url as string))).toEqual([TABLE_HEADER]);
+    expect(requestedURLs(fetch).map(proxiedURL)).toEqual([TABLE_HEADER]);
     expect(folders()).toContain('Insane');
+  });
+});
+
+describe('LibraryService difficulty tables on the Registry', () => {
+  const REGISTRY_HEADER = 'https://registry.be-music.app/tables/insane/header.json';
+  const resolveURL = `https://registry.be-music.app/v0/charts/resolve?md5=${MD5[0]}`;
+  const MANIFEST = 'https://registry.be-music.app/v0/releases/r1/manifest';
+  const tableCourse = (library: LibraryService) =>
+    library.collection.courseFolders![0]!.folders!.find((folder) => folder.label === 'Difficulty Table')!.folders![0]!
+      .courses![0]!;
+
+  test('a course whose missing stages the Registry delivers carries their releases', async () => {
+    stubStorage();
+    vi.stubGlobal('location', { hostname: 'play.be-music.app', href: 'https://play.be-music.app/' });
+    const fetch = stubFetch({
+      [REGISTRY_HEADER]: tableHeader(),
+      [resolveURL]: JSON.stringify({ items: [{ sha256: 'a'.repeat(64), release: { manifestURL: MANIFEST } }] }),
+    });
+    const { library } = harness();
+    await library.importCourseTables([REGISTRY_HEADER], false);
+    await vi.waitFor(() => expect(tableCourse(library).registryReleases).toEqual([MANIFEST]));
+    expect(tableCourse(library).playable).toBe(false);
+    expect(requestedURLs(fetch).filter((url) => url.includes('/v0/charts/resolve'))).toEqual([resolveURL]);
+  });
+
+  test('a table from elsewhere is not looked up on the Registry', async () => {
+    stubStorage();
+    vi.stubGlobal('location', { hostname: 'play.be-music.app', href: 'https://play.be-music.app/' });
+    const fetch = stubFetch({
+      [TABLE_PAGE]: '<meta name="bmstable" content="header.json">',
+      [TABLE_HEADER]: tableHeader(),
+    });
+    const { library } = harness();
+    await library.importCourseTables([TABLE_PAGE], false);
+    await Promise.resolve();
+    expect(tableCourse(library).registryReleases).toBeUndefined();
+    expect(requestedURLs(fetch).some((url) => url.includes('/v0/charts/resolve'))).toBe(false);
   });
 });
 
@@ -268,7 +361,7 @@ describe('LibraryService missing course stages', () => {
   });
   const songs = JSON.stringify([{ md5: MD5[0], title: 'Song A', url: 'https://venue.example/a' }]);
   const courseOf = (library: LibraryService): LibraryCourse =>
-    library.collection.courseFolders!.find((folder) => folder.label === 'Insane')!.courses![0]!;
+    courseFolderOf(library.collection, 'Insane')!.courses![0]!;
 
   test("looks a missing stage's pages up in its table's song list, fetched once", async () => {
     stubStorage();
@@ -322,7 +415,7 @@ describe('LibraryService well-known difficulty tables', () => {
     const fetch = stubFetch({ [DEFAULT_COURSE_TABLE_URLS[0]!]: tableHeader() });
     const { library, folders } = harness();
     await library.autoLoad('https://play.example/', Promise.resolve());
-    const requested = fetch.mock.calls.map(([url]) => url as string);
+    const requested = requestedURLs(fetch);
     expect(requested.map(proxiedURL)).toEqual(DEFAULT_COURSE_TABLE_URLS);
     expect(requested.every((url) => url.startsWith('https://play.example/__url-load-proxy?url='))).toBe(true);
     // The tables that could not be fetched are skipped; the one that answered lists its courses.
@@ -428,9 +521,7 @@ describe('LibraryService drops', () => {
     const { library, statuses, shown, folders } = harness();
     await library.processIncomingFiles([dropped('seven-stages.lr2crs', lr2CourseList('SEVEN', 7))]);
     expect(folders()).toContain('seven-stages');
-    expect(
-      library.collection.courseFolders?.find((folder) => folder.label === 'seven-stages')?.courses?.[0]?.stages,
-    ).toHaveLength(5);
+    expect(courseFolderOf(library.collection, 'seven-stages')?.courses?.[0]?.stages).toHaveLength(5);
     expect(statuses).toEqual([
       'seven-stages.lr2crs: 1 course(s) list more than 5 stages; LR2 plays only the first 5, so the rest were left out',
     ]);
@@ -482,7 +573,7 @@ describe('LibraryService made courses', () => {
 });
 
 describe('LibraryService chart hashing for courses', () => {
-  const chart = { id: 'a', chartPath: 'a.bms' } as unknown as LibraryChart;
+  const chart = { id: 'a', chartPath: 'a.bms', directoryLabel: '' } as unknown as LibraryChart;
 
   test('hashes no chart while no course has fixed stages', async () => {
     const resolveChartHashes = vi.fn(async () => undefined);
@@ -528,6 +619,7 @@ describe('LibraryService kept random courses', () => {
       sources: [],
       charts: [],
       errors: [],
+      categories: { courses: [{ label: 'MY COURSES', charts: [], courses: [drawn] }] },
       courseFolders: [
         { label: 'MY COURSES', charts: [], courses: [drawn] },
         { label: 'MY DAN', charts: [], courses: [drawn] },
@@ -550,6 +642,7 @@ describe('LibraryService kept random courses', () => {
     first.remember();
     second.remember();
     expect(library.collection.courseFolders![0]!.courses).toEqual([drawn, first.course, second.course]);
+    expect(library.collection.categories?.courses?.[0]?.courses).toEqual([drawn, first.course, second.course]);
     expect(library.collection.courseFolders![1]!.courses).toEqual([drawn]);
     expect(drawn.definition.name).toBe('Random');
     expect(drawn.definition.release).toBe(true);
@@ -616,6 +709,24 @@ describe('the folder reload', () => {
     } as unknown as FileSystemEntry;
   }
   const bms = (title: string) => `#PLAYER 1\n#TITLE ${title}\n#BPM 120\n#00111:01\n`;
+
+  test('opens the first charts before completing a large folder and keeps their paths and ids', async () => {
+    const { library } = harness();
+    const files = Array.from({ length: 130 }, (_, i) => dropped('Pack/Set/' + i + '/chart.bms', bms('track ' + i)));
+    const readFiles = vi.fn(async () => files);
+    const onLoaded = vi.fn();
+    await library.processIncomingFiles(files, { readFiles, onLoaded });
+    const first = library.collection.charts;
+    expect(first).toHaveLength(32);
+    expect(first[0]?.chartPath).toBe('Pack/Set/0/chart.bms');
+    expect(onLoaded).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onLoaded).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    expect(library.collection.charts).toHaveLength(130);
+    expect(library.collection.charts[0]?.id).toBe(first[0]?.id);
+    expect(readFiles).not.toHaveBeenCalled();
+    await library.refreshCharts();
+    expect(readFiles).toHaveBeenCalledTimes(1);
+  });
 
   test('walks a dropped folder again, so charts added on disk since show up', async () => {
     const { library, shown } = harness();
@@ -710,5 +821,141 @@ describe('the folder reload', () => {
     const { library, statuses } = harness();
     await library.reloadCharts();
     expect(statuses).toContain('No folders to reload');
+  });
+});
+
+test('a slower source listing cannot overwrite a later library refresh', async () => {
+  const { library } = harness();
+  const chart = (id: string) => ({ id, chartPath: id + '.bms', directoryLabel: id, sourceLabel: id }) as LibraryChart;
+  library.collection = { ...library.collection, charts: Array.from({ length: 1025 }, (_, i) => chart('old' + i)) };
+  const pending = library.refreshMadeCourses();
+  library.collection = { ...library.collection, charts: [chart('new')] };
+  await library.refreshMadeCourses();
+  const latest = library.collection.categories;
+  expect(latest?.sources?.[0]?.folders?.[0]?.label).toBe('new');
+  await pending;
+  expect(library.collection.categories).toBe(latest);
+});
+
+describe('LibraryService external releases', () => {
+  /** A release of one chart, published at its own site. */
+  function release(n: number): { url: string; pages: Record<string, string> } {
+    const chart = `#TITLE Song ${n}\n#ARTIST Artist\n#BPM 120\n#00111:01\n`;
+    const bytes = new TextEncoder().encode(chart);
+    const id = (k: number) => `018bcfe5-6800-7000-8000-0000000${n}000${k}`;
+    const sourcePath = 'song/7key.bms';
+    const url = `https://r${n}.example.com/manifest.json`;
+    const manifest: BMSReleaseManifestV0 = {
+      schemaVersion: '0.0.0',
+      issuer: `https://r${n}.example.com`,
+      distributionId: id(2),
+      trackId: id(3),
+      releaseId: id(4),
+      revision: 1,
+      publishedAt: '2026-12-07T00:00:00Z',
+      publisher: { id: id(5), kind: 'artist', name: 'Artist' },
+      track: { title: `Song ${n}`, artist: 'Artist', credits: [] },
+      rights: { webPlayback: true, originalDownload: true, derivatives: true, bemuseDistribution: false },
+      sourceFiles: [
+        {
+          path: sourcePath,
+          role: 'chart',
+          sha256: sha256HexOfBytes(bytes),
+          size: bytes.length,
+          mediaType: 'text/plain',
+          url: 'chart',
+        },
+      ],
+      charts: [
+        {
+          chartId: id(1),
+          format: 'bms',
+          sourcePath,
+          sha256: sha256HexOfBytes(bytes),
+          md5: md5HexOfBytes(bytes),
+          chartFingerprint: `bmfp0:${'d'.repeat(64)}`,
+          encoding: 'shift_jis',
+          mode: '7',
+          title: `Song ${n}`,
+          features: [],
+          requiredCapabilities: ['bms'],
+          assetRefs: [],
+          resolutionComplete: true,
+        },
+      ],
+      profiles: [
+        { id: 'native-original', kind: 'original', chartIds: [id(1)], requiredCapabilities: ['bms'], assets: [] },
+      ],
+    };
+    return { url, pages: { [url]: JSON.stringify(manifest), [new URL('chart', url).href]: chart } };
+  }
+
+  /** A library of two releases. A play interrupts the read once, as it fetches `at`. */
+  function setUp(at?: string, overrides: Partial<LibraryServiceOptions> = {}) {
+    const releases = [release(1), release(2)];
+    stubStorage({
+      'be-music.external-sources': JSON.stringify(releases.map(({ url }) => ({ url, kind: 'manifest' }))),
+    });
+    const pages: Record<string, string> = Object.assign({}, ...releases.map((each) => each.pages));
+    let waiting = at;
+    const h = harness(overrides);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === waiting) {
+          waiting = undefined;
+          const aborted = new Promise<never>((_, reject) =>
+            init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error), { once: true }),
+          );
+          // A play takes the stage, and the select screen comes back after it.
+          h.library.pauseBackgroundRefresh();
+          h.library.selectShown();
+          await aborted;
+        }
+        const page = pages[url];
+        return page === undefined ? new Response('null', { status: 404 }) : new Response(page);
+      }),
+    );
+    const titles = () => h.library.collection.charts.map((chart) => chart.title).sort();
+    return { ...h, titles };
+  }
+
+  test('a play started while the releases are read loses none of the ones read before it', async () => {
+    const { library, titles } = setUp('https://r2.example.com/manifest.json');
+    await library.refreshRegistryLibrary();
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+    // Each release is loaded once, however often the library is read.
+    await library.refreshRegistryLibrary();
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+  });
+
+  test('a play started once their charts are in lists them after it, without loading them again', async () => {
+    let interrupted = false;
+    const stage = { md5: MD5[0]! };
+    const made = {
+      name: 'Made',
+      kind: 'expert' as const,
+      stages: [stage],
+      constraints: [],
+      trophies: [],
+      release: false,
+      source: { format: 'lr2crs' as const, type: 0, header: '', hash: '' },
+    };
+    const { library, titles, shown } = setUp(undefined, {
+      courseMaker: { courses: [made] },
+      resolveChartHashes: async () => {
+        if (!interrupted) {
+          interrupted = true;
+          library.pauseBackgroundRefresh();
+          library.selectShown();
+        }
+        return undefined;
+      },
+    });
+    await library.refreshRegistryLibrary();
+    expect(interrupted).toBe(true);
+    expect(titles()).toEqual(['Song 1', 'Song 2']);
+    expect(library.collection.courseFolders).toBeDefined();
+    expect(shown.at(-1)).toBe(library.collection);
   });
 });

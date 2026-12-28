@@ -11,10 +11,12 @@
 // that, and a chart whose bytes do not have it is still kept); and the chunks for good, since a chunk's name carries
 // its payload's hash, until they pass their share of the disk.
 import { DeferredDroppedFile, md5HexOfBytes, type BrowserDroppedFile } from '@be-music/player-browser/collection';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import {
   BEMUSE_UNPACKED_FILE_PATTERN,
   bemusePackPayload,
+  bemuseTrackVersionJSON,
   bemuseReplayGainLinear,
   bemuseServerLabel,
   bemuseSoundFileCandidates,
@@ -26,7 +28,13 @@ import {
   type BemuseServerTrack,
 } from '../bemuse-server.ts';
 import { BEMUSE_EXTRAS_FOLDER, type BemuseSongExtras } from '../bemuse-song-extras.ts';
-import { createBemuseFetcher, type BemuseFetcher, type Fetch } from './bemuse-fetch.ts';
+import {
+  createBemuseFetcher,
+  limitedFetch,
+  EXTERNAL_DOCUMENT_MAX_BYTES,
+  type BemuseFetcher,
+  type Fetch,
+} from './bemuse-fetch.ts';
 import { pageBemuseChunkStore, type BemuseChunkStore } from './bemuse-chunk-store.ts';
 import {
   BEMUSE_INDEX_MAX_AGE_MS,
@@ -245,7 +253,7 @@ class SongFileList {
 /** Reads a file through the kept copies: `key` names it, `policy` says when the kept copy serves. */
 type CachedRead = (
   key: string,
-  policy: RemoteCachePolicy,
+  policy: RemoteCachePolicy & { document?: boolean },
   signal?: AbortSignal,
 ) => Promise<{ bytes: Uint8Array; source: RemoteCacheSource }>;
 
@@ -269,7 +277,7 @@ function decodeJSON(bytes: Uint8Array): unknown {
  * the index lists the song the same way.
  */
 function trackVersion(track: BemuseServerTrack): string {
-  return md5HexOfBytes(new TextEncoder().encode(JSON.stringify(track)));
+  return md5HexOfBytes(new TextEncoder().encode(bemuseTrackVersionJSON(track)));
 }
 
 /**
@@ -297,6 +305,22 @@ async function defaultPreviewExists(
   return exists;
 }
 
+/** The files of each package by path in lower case, the first of a name: a play reads hundreds of them. */
+const filesOfPackage = new WeakMap<BemuseAssetIndex, Map<string, BemuseAssetIndex['files'][number]>>();
+
+function packedFiles(index: BemuseAssetIndex): Map<string, BemuseAssetIndex['files'][number]> {
+  let files = filesOfPackage.get(index);
+  if (files === undefined) {
+    files = new Map();
+    for (const file of index.files) {
+      const path = songRelativePath(file.name).toLowerCase();
+      if (!files.has(path)) files.set(path, file);
+    }
+    filesOfPackage.set(index, files);
+  }
+  return files;
+}
+
 async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, now, signal }: SongContext): Promise<{
   files: BrowserDroppedFile[];
   song: BemuseServerSong;
@@ -307,7 +331,7 @@ async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, n
     if (assetIndexURL === undefined) return undefined;
     const read = await cached(
       assetIndexURL,
-      { maxAgeMs: Infinity, version, ...(refreshedSince !== undefined ? { refreshedSince } : {}) },
+      { document: true, maxAgeMs: Infinity, version, ...(refreshedSince !== undefined ? { refreshedSince } : {}) },
       // A later read on behalf of gameplay is independent of the library refresh.
       refreshedSince === undefined ? signal : undefined,
     );
@@ -321,8 +345,7 @@ async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, n
   let renewed: Promise<BemuseAssetIndex | undefined> | undefined;
   const readPacked = async (name: string): Promise<Uint8Array> => {
     const from = async (index: BemuseAssetIndex) => {
-      const lower = name.toLowerCase();
-      const file = index.files.find((entry) => songRelativePath(entry.name).toLowerCase() === lower);
+      const file = packedFiles(index).get(name.toLowerCase());
       if (file === undefined) throw new Error(`${name} is not in the song's package`);
       return extractBemuseAssetFile(
         await chunks.payload(index.chunkURLs[file.chunk]!, index.chunkHashes[file.chunk]),
@@ -427,6 +450,11 @@ function bemuseReadContext(options: BemuseServerReadOptions): Omit<SongContext, 
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.pageHref ? { pageHref: options.pageHref } : {}),
   });
+  // Bound JSON metadata independently of chart and media downloads.
+  const documents = createBemuseFetcher({
+    fetch: limitedFetch(options.fetch ?? ((url, init) => globalThis.fetch(url, init))),
+    ...(options.pageHref ? { pageHref: options.pageHref } : {}),
+  });
   const remoteStore = options.remoteStore ?? (useCaches ? pageRemoteCacheStore() : undefined);
   const chunkStore = options.chunkStore ?? (useCaches ? pageBemuseChunkStore() : undefined);
   const now = options.now ?? Date.now;
@@ -438,13 +466,18 @@ function bemuseReadContext(options: BemuseServerReadOptions): Omit<SongContext, 
       key,
       () => {
         signal?.throwIfAborted();
-        return fetcher.bytes(key, { cache: 'no-cache', ...(signal === undefined ? {} : { signal }) });
+        return (policy.document ? documents : fetcher).bytes(key, {
+          cache: 'no-cache',
+          ...(signal === undefined ? {} : { signal }),
+        });
       },
       remoteStore,
       policy,
       now(),
     );
     signal?.throwIfAborted();
+    if (policy.document && read.bytes.byteLength > EXTERNAL_DOCUMENT_MAX_BYTES)
+      throw new Error(`External document is larger than ${EXTERNAL_DOCUMENT_MAX_BYTES} bytes`);
     return read;
   };
   return { fetcher, remoteStore, now, cached, chunks: new ChunkCache(fetcher, chunkStore) };
@@ -475,6 +508,21 @@ export async function keepBemuseLibraryIndex(
     bytes: new TextEncoder().encode(JSON.stringify(index)),
     fetchedAt: Date.now(),
   });
+}
+
+/** The parse keys of `index` that still hold: those of the songs `songs` lists with the same files as it does. */
+export function reusableChartKeys(
+  index: BemuseLibraryIndex | undefined,
+  songs: readonly IndexedBemuseSong[],
+): Map<string, string> {
+  if (index === undefined) return new Map();
+  const before = new Map(index.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
+  const unchanged = new Set<string>();
+  for (const { folder, track, paths } of songs) {
+    if (before.get(folder) !== bemuseTrackVersionJSON(track)) continue;
+    for (const path of paths) unchanged.add(`${folder}/${path}`);
+  }
+  return new Map(index.chartKeys.filter(([path]) => unchanged.has(path)));
 }
 
 /** Rebuilds the last file inventory. The first read of a song connects its files to the usual Bemuse readers. */
@@ -522,6 +570,7 @@ export async function readBemuseServerFiles(
   const indexRead = await cached(
     indexURL,
     {
+      document: true,
       maxAgeMs: BEMUSE_INDEX_MAX_AGE_MS,
       ...(options.refreshedSince !== undefined ? { refreshedSince: options.refreshedSince } : {}),
     },
@@ -534,7 +583,9 @@ export async function readBemuseServerFiles(
     displayed !== undefined &&
     (indexRead.source === 'stale' ||
       (displayed.length === index.tracks.length &&
-        index.tracks.every((track, index) => JSON.stringify(track) === JSON.stringify(displayed[index]!.track))))
+        index.tracks.every(
+          (track, index) => bemuseTrackVersionJSON(track) === bemuseTrackVersionJSON(displayed[index]!.track),
+        )))
   ) {
     return {
       folder: root,
@@ -592,4 +643,19 @@ export async function readBemuseServerFiles(
       extras: song.extras,
     })),
   };
+}
+
+/** Marks the charts of the Bemuse servers' loads, which are read from their server as they are played. */
+export function markBemuseCharts(
+  charts: readonly LibraryChart[],
+  loads: readonly { readonly bemuseURL?: string; readonly sourceIds: readonly string[] }[],
+  online: boolean,
+): void {
+  const sourceIds = new Set(loads.flatMap((load) => (load.bemuseURL ? load.sourceIds : [])));
+  for (const chart of charts) {
+    if (!sourceIds.has(chart.sourceId)) continue;
+    chart.bemuseServer = true;
+    chart.availability = online ? 'online' : 'unavailable';
+    if (!online) chart.unavailableReason = 'offline';
+  }
 }

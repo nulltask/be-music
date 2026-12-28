@@ -82,6 +82,29 @@ describe('discoverBeatorajaTheme', () => {
     expect(discoverBeatorajaTheme(files).theme.playSkins['7']?.header.name).toBe('updated');
   });
 
+  it('gives a Lua skin its own files while it reads the header', () => {
+    const skin = (type: number, name: string): string => `return { type = ${type}, name = ${name}, w = 1280, h = 720 }`;
+    const files: Map<string, BeatorajaSkinFileEntry> = new Map([
+      ['skin/a/play7.luaskin', enc(`local name = dofile("skin/a/name.lua") ${skin(0, 'name')}`)],
+      ['skin/a/name.lua', enc('return "dofile"')],
+      [
+        'skin/a/play5.luaskin',
+        enc(`package.path = package.path .. ";skin/a/lib/?.lua" ${skin(1, 'require("shared")')}`),
+      ],
+      ['skin/a/lib/shared.lua', enc('return "package.path"')],
+      [
+        'skin/a/result.luaskin',
+        enc(`local File = require("luajava").bindClass("java.io.File")
+          ${skin(7, '#require("luajava").newInstance("java.io.File", "skin/a/lib"):listFiles() .. " file"')}`),
+      ],
+    ]);
+    const { theme, warnings } = discoverBeatorajaTheme(files);
+    expect(warnings).toEqual([]);
+    expect(theme.playSkins['7']?.header.name).toBe('dofile');
+    expect(theme.playSkins['5']?.header.name).toBe('package.path');
+    expect(theme.resultSkin?.header.name).toBe('1 file');
+  });
+
   it('skips unrelated JSON files outside skin/ without warnings', () => {
     const files: Map<string, BeatorajaSkinFileEntry> = new Map([
       ['beatoraja/practice/abc.json', enc('not-a-skin-just-state-bytes')],
@@ -197,14 +220,16 @@ describe('pickBeatorajaPlaySkinVariant', () => {
     ['10', ['10', '14', '7', '5', '9', '24d', '24']],
     ['9', ['9', '7', '14', '5', '10', '24', '24d']],
     ['24', ['24', '24d', '9', '7', '14', '5', '10']],
+    ['fp', ['fp', '9', '14', '10']],
     ['24d', ['24d', '24', '9', '14', '7', '10', '5']],
   ] as const)('falls back for %s through %j', (desired, list) => {
     expect(fallbackList(desired)).toEqual(list);
   });
 
-  it('reaches every variant from every chart, so any theme with a play skin plays any chart', () => {
-    for (const desired of BEATORAJA_PLAY_VARIANTS) {
-      expect([...fallbackList(desired)].sort()).toEqual([...BEATORAJA_PLAY_VARIANTS].sort());
+  it('keeps all ordinary fallbacks available without borrowing pedal skins', () => {
+    const ordinary = BEATORAJA_PLAY_VARIANTS.filter((key) => key !== 'fp');
+    for (const desired of ordinary) {
+      expect([...fallbackList(desired)].sort()).toEqual([...ordinary].sort());
     }
   });
 

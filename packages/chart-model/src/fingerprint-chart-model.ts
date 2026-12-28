@@ -1,3 +1,4 @@
+import { normalizeQwilightKeyboard } from './resolved-chart.ts';
 import { parseHDXLongNoteMode } from './hdx-long-note-mode.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 /**
@@ -13,6 +14,8 @@ import {
   type BeMusicJSON,
   type BMSControlFlowEntry,
 } from '@be-music/chart-source';
+import { replacesMeasureLength } from './beats.ts';
+import { isLandmineChannel } from './channels.ts';
 import { formatRational, isRationalEqual } from './fingerprint-rational.ts';
 import {
   analyzeControlFlow,
@@ -39,12 +42,14 @@ import {
   formatNote,
   formatTimeline,
   formatTotal,
+  LANES_ONLY_BUCKET,
   TIMELINE_TYPES,
   type ChartItems,
   type FlatItems,
   type FpTime,
   type HeaderItems,
-  type LaneModeExtension,
+  type LaneModeSource,
+  resolveLaneModeSource,
   type TimelineItem,
 } from './fingerprint-items.ts';
 import { sha256Hex } from '@be-music/shared-utils/hash';
@@ -75,6 +80,7 @@ import {
   subtractKeyed,
   timeKey,
 } from './fingerprint-delta.ts';
+import { selectReachableFootPedals } from './fingerprint-foot-pedal.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Chart model: segments, factors, decision trees
@@ -118,15 +124,31 @@ interface ChartModel {
   /** Content every outcome plays, after hoisting, before the state-dependent drops. */
   topFlat?: FlatItems;
   factors: FactorModel[];
-  extension: LaneModeExtension;
+  source: LaneModeSource;
 }
 
-export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension): ChartModel {
-  const entries = json.bms.controlFlow;
+/** Headers that change which lanes every object of the chart is on (`normalizeQwilightKeyboard`). */
+const KEYBOARD_COMMANDS: ReadonlySet<string> = new Set(['4K', '6K', '8K']);
+
+/** The control flow without the measure lengths that a later line outside it replaces under every outcome. */
+function appliedEntries({ measures, bms }: BeMusicJSON): ReadonlyArray<BMSControlFlowEntry> {
+  const lengths = new Map(measures.map((measure) => [measure.index, measure]));
+  return bms.controlFlow.filter(
+    (entry) =>
+      entry.kind !== 'object' ||
+      entry.measureLength === undefined ||
+      replacesMeasureLength(entry, lengths.get(entry.measure)),
+  );
+}
+
+export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefined): ChartModel {
+  const json = normalizeQwilightKeyboard(chart);
+  const source = resolveLaneModeSource(chartPath, json);
+  const entries = appliedEntries(json);
   const topBuckets = bucketEvents(json.events);
   const topItems = computeChartItems(json, topBuckets);
   if (entries.length === 0) {
-    return { document: assemblePlayDocument(flattenItems(topItems), extension), factors: [], extension };
+    return { document: assemblePlayDocument(flattenItems(topItems), source), factors: [], source };
   }
 
   const analysis = analyzeControlFlow(entries);
@@ -155,8 +177,17 @@ export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension)
       hulls: new Map(),
     };
     collectStaticKeys(model, entries, context.base);
+    // A keyboard declared inside a branch moves every lane of the chart, which no delta describes: such a segment is
+    // opaque, so its outcomes are left undecided instead of being taken for another chart's.
+    const declaresKeyboard = entries
+      .slice(segment.start, segment.end)
+      .some(
+        (entry) =>
+          entry.kind === 'header' && KEYBOARD_COMMANDS.has(entry.command) && entry.overriddenByLaterHeader !== true,
+      );
     if (
       segment.root &&
+      !declaresKeyboard &&
       countOutcomePaths(segment.root, FINGERPRINT_FACTOR_OUTCOME_LIMIT) <= FINGERPRINT_FACTOR_OUTCOME_LIMIT
     ) {
       model.paths = enumeratePaths(segment.root);
@@ -167,39 +198,8 @@ export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension)
   }
 
   // Factors: segments whose outcomes interact are evaluated together.
-  const parent = segments.map((_, index) => index);
-  const find = (index: number): number => {
-    let root = index;
-    while (parent[root] !== root) {
-      root = parent[root]!;
-    }
-    parent[index] = root;
-    return root;
-  };
-  for (let left = 0; left < segments.length; left += 1) {
-    for (let right = left + 1; right < segments.length; right += 1) {
-      if (segmentsInteract(segments[left]!, segments[right]!)) {
-        const a = find(left);
-        const b = find(right);
-        if (a !== b) {
-          parent[Math.max(a, b)] = Math.min(a, b);
-        }
-      }
-    }
-  }
-  const groups = new Map<number, SegmentModel[]>();
-  for (const segment of segments) {
-    const root = find(segment.index);
-    const group = groups.get(root);
-    if (group) {
-      group.push(segment);
-    } else {
-      groups.set(root, [segment]);
-    }
-  }
-
   const factors: FactorModel[] = [];
-  for (const group of groups.values()) {
+  for (const group of groupInteractingSegments(segments)) {
     factors.push(buildFactor(group, entries, context, analysis));
   }
 
@@ -214,10 +214,19 @@ export function buildChartModel(json: BeMusicJSON, extension: LaneModeExtension)
     (factor) => factor.opaque !== undefined || (factor.tree && !isEmptyTree(factor.tree)),
   );
   if (liveFactors.length === 0) {
-    return { document: assemblePlayDocument(topFlat, extension), analysis, topFlat, factors: [], extension };
+    return { document: assemblePlayDocument(topFlat, source), analysis, topFlat, factors: [], source };
   }
-  const document = assembleChartDocument(topFlat, liveFactors, extension, analysis, context.measureLimit);
-  return { document, analysis, topFlat, factors: liveFactors, extension };
+  const footPedal = selectReachableFootPedals(
+    source.footPedal ?? [],
+    topFlat,
+    liveFactors.map((factor) => (factor.tree ? [...treeLeaves(factor.tree)] : undefined)),
+  );
+  const reachable: LaneModeSource = {
+    extension: source.extension,
+    ...(footPedal.length > 0 ? { footPedal } : {}),
+  };
+  const document = assembleChartDocument(topFlat, liveFactors, reachable, analysis, context.measureLimit);
+  return { document, analysis, topFlat, factors: liveFactors, source: reachable };
 }
 
 const STP_MEASURE_PATTERN = /^\s*(\d{3})/;
@@ -254,7 +263,8 @@ function resolveMeasureLimit(top: ChartItems, entries: ReadonlyArray<BMSControlF
       continue;
     }
     const channel = normalizeChannel(entry.channel);
-    if (bucketOfChannel(channel) === undefined) {
+    const bucket = bucketOfChannel(channel);
+    if (bucket === undefined || bucket === LANES_ONLY_BUCKET) {
       continue;
     }
     const legacy = streamOfChannel(channel)?.legacy === true;
@@ -287,12 +297,21 @@ function streamOfChannel(channel: string): { stream: string; legacy: boolean } |
   return undefined;
 }
 
+/** `#LNOBJ` and KaleidBeat's variants of it: each names an object that ends a long note. */
+const LONG_NOTE_END_OBJECT_COMMANDS: ReadonlySet<string> = new Set(['LNOBJ', 'CNOBJ', 'HCNOBJ', 'HLNOBJ']);
+
 function resolvePairingStreams(
   json: BeMusicJSON,
   entries: ReadonlyArray<BMSControlFlowEntry>,
   topBuckets: Map<string, BeMusicEvent[]>,
 ): PairingStreams {
-  let obj = json.sourceFormat === 'bms' && (json.bms.lnObjs ?? []).length > 0;
+  let obj =
+    json.sourceFormat === 'bms' &&
+    (json.bms.lnObjs ?? []).length +
+      (json.bms.cnObjs ?? []).length +
+      (json.bms.hcnObjs ?? []).length +
+      (json.bms.hlnObjs ?? []).length >
+      0;
   const lnLanes = new Set<string>();
   const topTimes = new Map<string, FpTime[]>();
   for (const [bucket, events] of topBuckets) {
@@ -319,7 +338,7 @@ function resolvePairingStreams(
     list.sort(compareTime);
   }
   for (const entry of entries) {
-    if (entry.kind === 'header' && entry.command === 'LNOBJ' && entry.value.length > 0) {
+    if (entry.kind === 'header' && LONG_NOTE_END_OBJECT_COMMANDS.has(entry.command) && entry.value.length > 0) {
       obj = true;
     } else if (entry.kind === 'object') {
       const target = streamOfChannel(normalizeChannel(entry.channel));
@@ -363,6 +382,9 @@ function collectStaticKeys(model: SegmentModel, entries: ReadonlyArray<BMSContro
           else if (isChartPlayOptionDeclaration(entry.value)) model.sets.add('H:OPTION');
           break;
         case 'LNOBJ':
+        case 'CNOBJ':
+        case 'HCNOBJ':
+        case 'HLNOBJ':
         case 'LNTYPE':
         case 'LNMODE':
           model.sets.add('D:LN');
@@ -388,6 +410,13 @@ function collectStaticKeys(model: SegmentModel, entries: ReadonlyArray<BMSContro
       // A lane keeps one judged note per position, so notes of two segments at one position compete.
       for (const event of entry.events) {
         model.timeKeys.add(`${bucket}|${timeKey(eventTime({ ...event, measure: entry.measure }))}`);
+      }
+      continue;
+    }
+    if (isLandmineChannel(channel)) {
+      // A lane keeps one mine per position too.
+      for (const event of entry.events) {
+        model.timeKeys.add(`${channel}|${timeKey(eventTime({ ...event, measure: entry.measure }))}`);
       }
       continue;
     }
@@ -453,10 +482,16 @@ function collectDynamicKeys(
       if (target.legacy) {
         // A `5x` / `6x` object also resets `#LNOBJ` pairing at its tick.
         widen(`obj:${target.stream.slice(3)}`, time);
+      } else {
+        // The long notes of the lane decide whether it is a note at all, and no delta lists one they cover.
+        widen(`ln:${target.stream.slice(4)}`, time);
       }
     }
   }
   for (const delta of model.deltas ?? []) {
+    // Each segment lists the lanes with only its own objects added, so two that change them depend on each other.
+    if (delta.header.extensionLanes !== undefined) model.sets.add('H:EXTENSION-LANES');
+    if (delta.header.unjudgedLanes !== undefined) model.sets.add('H:UNJUDGED-LANES');
     for (const lists of [delta.add, delta.remove]) {
       for (const { item } of lists.timeline) {
         model.timeKeys.add(`tl:${item.type}|${timeKey(item.t)}`);
@@ -481,52 +516,115 @@ function collectDynamicKeys(
       model.hulls.set(stream, [null, null]);
       continue;
     }
-    let before: FpTime | null = null;
-    let after: FpTime | null = null;
-    for (const time of pairing.topTimes.get(stream) ?? []) {
-      if (compareTime(time, low) < 0) {
-        before = time;
-      } else if (compareTime(time, high) > 0) {
-        after = time;
-        break;
+    const times = pairing.topTimes.get(stream) ?? [];
+    const before = countTimes(times, (time) => compareTime(time, low) < 0) - 1;
+    const after = countTimes(times, (time) => compareTime(time, high) <= 0);
+    model.hulls.set(stream, [times[before] ?? null, times[after] ?? null]);
+  }
+}
+
+/** How many of `times`, in order, `holds` accepts, given that it accepts none after one it refuses. */
+function countTimes(times: readonly FpTime[], holds: (time: FpTime) => boolean): number {
+  let low = 0;
+  let high = times.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (holds(times[middle]!)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
+}
+
+/**
+ * The segments in groups that interact, directly or through others, each group in file order and the groups in the
+ * order of their first segments. Spec 3.6.3: two segments interact when one's outcome can change how the other's
+ * content plays, that is when one sets what the other sets or uses, when both touch one time, or when the stretches
+ * they can affect in one lane overlap. The segments are looked up by what they share instead of pair by pair, so the
+ * work follows how much they touch and not the square of their number.
+ */
+function groupInteractingSegments(segments: readonly SegmentModel[]): Iterable<SegmentModel[]> {
+  const parent = segments.map((_, index) => index);
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) {
+      root = parent[root]!;
+    }
+    parent[index] = root;
+    return root;
+  };
+  const join = (left: number, right: number): void => {
+    const a = find(left);
+    const b = find(right);
+    parent[Math.max(a, b)] = Math.min(a, b);
+  };
+  /** Joins each segment to the first one seen with a key of its own. */
+  const joinByKey = (owners: Map<string, number>, index: number, keys: Iterable<string>): void => {
+    for (const key of keys) {
+      const owner = owners.get(key);
+      if (owner === undefined) {
+        owners.set(key, index);
+      } else {
+        join(owner, index);
       }
     }
-    model.hulls.set(stream, [before, after]);
-  }
-}
-
-function hullsOverlap(left: [FpTime | null, FpTime | null], right: [FpTime | null, FpTime | null]): boolean {
-  // Closed intervals; `null` is −∞ for a low end and +∞ for a high end.
-  const leftLowBeforeRightHigh = left[0] === null || right[1] === null || compareTime(left[0], right[1]) <= 0;
-  const rightLowBeforeLeftHigh = right[0] === null || left[1] === null || compareTime(right[0], left[1]) <= 0;
-  return leftLowBeforeRightHigh && rightLowBeforeLeftHigh;
-}
-
-function intersects(left: Set<string>, right: Set<string>): boolean {
-  const [small, large] = left.size <= right.size ? [left, right] : [right, left];
-  for (const key of small) {
-    if (large.has(key)) {
-      return true;
+  };
+  const setters = new Map<string, number>();
+  const byTime = new Map<string, number>();
+  const hulls = new Map<string, Array<{ index: number; low: FpTime | null; high: FpTime | null }>>();
+  for (const { index, sets, timeKeys, hulls: own } of segments) {
+    joinByKey(setters, index, sets);
+    joinByKey(byTime, index, timeKeys);
+    for (const [lane, [low, high]] of own) {
+      const list = hulls.get(lane);
+      if (list) {
+        list.push({ index, low, high });
+      } else {
+        hulls.set(lane, [{ index, low, high }]);
+      }
     }
   }
-  return false;
-}
-
-/** Spec 3.6.3: two segments interact when one's outcome can change how the other's content plays. */
-function segmentsInteract(left: SegmentModel, right: SegmentModel): boolean {
-  if (intersects(left.sets, right.sets) || intersects(left.sets, right.uses) || intersects(right.sets, left.uses)) {
-    return true;
-  }
-  if (intersects(left.timeKeys, right.timeKeys)) {
-    return true;
-  }
-  for (const [bucket, hull] of left.hulls) {
-    const other = right.hulls.get(bucket);
-    if (other && hullsOverlap(hull, other)) {
-      return true;
+  // Two segments that only use a definition do not interact.
+  for (const { index, uses } of segments) {
+    for (const key of uses) {
+      const setter = setters.get(key);
+      if (setter !== undefined) {
+        join(setter, index);
+      }
     }
   }
-  return false;
+  // Closed intervals; `null` is −∞ for a low end and +∞ for a high end. In the order they start, one overlaps an
+  // earlier one when it overlaps the one that reaches furthest.
+  for (const list of hulls.values()) {
+    list.sort((left, right) => {
+      if (left.low === null || right.low === null) {
+        return Number(left.low !== null) - Number(right.low !== null);
+      }
+      return compareTime(left.low, right.low);
+    });
+    let furthest = list[0]!;
+    for (const hull of list.slice(1)) {
+      if (hull.low === null || furthest.high === null || compareTime(hull.low, furthest.high) <= 0) {
+        join(furthest.index, hull.index);
+      }
+      if (furthest.high !== null && (hull.high === null || compareTime(hull.high, furthest.high) > 0)) {
+        furthest = hull;
+      }
+    }
+  }
+  const groups = new Map<number, SegmentModel[]>();
+  for (const segment of segments) {
+    const root = find(segment.index);
+    const group = groups.get(root);
+    if (group) {
+      group.push(segment);
+    } else {
+      groups.set(root, [segment]);
+    }
+  }
+  return groups.values();
 }
 
 /** All paths of a segment's diagram, iteratively. */
@@ -571,7 +669,7 @@ function buildFactor(
   const opaque = (): FactorModel => {
     const lines: BMSControlFlowEntry[] = [];
     for (const segment of segments) {
-      lines.push(...entries.slice(segment.start, segment.end));
+      for (const entry of entries.slice(segment.start, segment.end)) lines.push(entry);
     }
     return { segments, opaque: sha256Hex(canonicalizeJSONValue(lines)) };
   };
@@ -813,7 +911,7 @@ function formatTree(tree: DeltaTree & { kind: 'node' }, analysis: ControlFlowAna
 function assembleChartDocument(
   top: FlatItems,
   factors: ReadonlyArray<FactorModel>,
-  extension: LaneModeExtension,
+  source: LaneModeSource,
   analysis: ControlFlowAnalysis,
   count: number,
 ): BeMusicChartFingerprintDocument {
@@ -843,7 +941,8 @@ function assembleChartDocument(
   const timeline: TimelineItem[] = [];
   for (const type of TIMELINE_TYPES) {
     const items = top.timeline.filter((item) => item.type === type);
-    timeline.push(...(anyOpaque || touched.has(type) ? items : dropNoOpChanges(type, items, top.header.bpm)));
+    const kept = anyOpaque || touched.has(type) ? items : dropNoOpChanges(type, items, top.header.bpm);
+    for (const item of kept) timeline.push(item);
   }
   timeline.sort(compareTimelineItems);
 
@@ -858,10 +957,12 @@ function assembleChartDocument(
   return {
     v: FINGERPRINT_VERSION,
     lanes: {
-      extension,
+      ...source,
       player3: header.player3,
       ...(header.modeHint !== null ? { modeHint: header.modeHint } : {}),
       ...(header.lrxLaneType !== null ? { lrxLaneType: header.lrxLaneType } : {}),
+      ...(header.extensionLanes.length > 0 ? { extensionLanes: header.extensionLanes } : {}),
+      ...(header.unjudgedLanes.length > 0 ? { unjudgedLanes: header.unjudgedLanes } : {}),
     },
     bpm: formatRational(header.bpm),
     baseBPM:

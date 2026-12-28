@@ -1,7 +1,13 @@
 import { expect, test } from 'vite-plus/test';
 import { parseChart } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { CourseRun, prepareNonstopCourse, buildNonstopCourseReplay, parseLR2CourseFile } from '../course/index.ts';
+import {
+  CourseRun,
+  prepareNonstopCourse,
+  buildNonstopCourseReplay,
+  NONSTOP_STITCH_VERSION,
+  parseLR2CourseFile,
+} from '../course/index.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { parseCourseReplay, serializeCourseReplay, simulateCourseReplay } from './course.ts';
 
@@ -121,7 +127,7 @@ test('G.ATTACK NONSTOP records and re-simulates one continuous gauge across both
   const replay = parseCourseReplay(
     serializeCourseReplay(buildNonstopCourseReplay(definition, prepared.course, run.replay)),
   );
-  expect(replay.nonstop!.stitch).toBe(4);
+  expect(replay.nonstop!.stitch).toBe(NONSTOP_STITCH_VERSION);
   const native = replay.results!.native!;
   const simulated = simulateCourseReplay(replay, { ruleset: 'lr2' });
   expect(native).toMatchObject({ stagesPlayed: 2, gauge: { type: 'G-ATTACK', cleared: true }, lamp: 'FULL_COMBO' });

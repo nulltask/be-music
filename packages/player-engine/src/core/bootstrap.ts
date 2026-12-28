@@ -1,3 +1,6 @@
+import { linkJudgedZones } from './judged-zones.ts';
+import { compareLaneSoundNotes, inBeatOrder } from './note-order.ts';
+import { addConditionalAlternatives, branchChartOptions, type ConditionalChanges } from './conditional-branches.ts';
 import {
   addLR2LongNotes,
   addLR2Mines,
@@ -31,6 +34,7 @@ import {
   resolvePracticeRange,
 } from './practice.ts';
 import { isDuplicatedBattleMode, resolveEffectiveBattleMode } from './battle-mode.ts';
+import { isTwoPlayerChart } from './two-player.ts';
 import { convertLR2SPToDPChart } from './lr2-sp-to-dp-chart.ts';
 import type { EffectiveBattleMode } from './battle-mode.ts';
 import { convertLR2ExtraChart } from './lr2-extra-chart.ts';
@@ -44,6 +48,8 @@ import {
   removeScrollChanges,
   type ScrollModifier,
 } from './scroll-modifier.ts';
+import { legacyLongNoteMode } from '../replay/legacy-long-notes.ts';
+import { applyLongNoteOverride, type LongNoteOverride } from './long-note-override.ts';
 import { addLongNotes, clampLongNoteRate, removeLongNoteTails, type LongNoteModifier } from './long-note-modifier.ts';
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import {
@@ -68,7 +74,9 @@ import {
 import { type PlayerGaugeSummary, type PlayerUISignalBus } from './ui-signal-bus.ts';
 import type { CreatePlayerUIRuntimeContext, PlayerOptions, PlayerSummary, PlayerUIRuntime } from './engine-types.ts';
 import {
+  toTimedDummyNote,
   toTimedInvisibleNote,
+  toTimedPotionNote,
   toTimedPlayableNote,
   type TimedLandmineNote,
   type TimedPlayableNote,
@@ -121,6 +129,7 @@ export interface PreparedPlaybackChartData {
   practicePlayStartSeconds?: number;
   /** Where a looping PRACTICE play goes back to: the head of the rest bars before the range, or the range itself. */
   practiceLoopStartSeconds?: number;
+  practicePreviewShift?: { seconds: number; beats: number };
   practiceEndSeconds?: number;
   practiceSourceNotes?: import('../ruleset/facts.ts').RulesetNoteCounts;
   practiceChangedObjectCount?: number;
@@ -146,11 +155,27 @@ export interface PreparedPlaybackChartData {
   longNoteModifierApplied?: LongNoteModifier;
   longNoteModifierRate?: number;
   longNoteModifierChangeCount?: number;
+  /** The Long Note Override the notes were prepared with, and how many notes changed kind. */
+  longNoteOverrideApplied?: LongNoteOverride;
+  longNoteOverrideChangeCount?: number;
   /** Number of mines actually changed; selection alone does not imply a source assist. */
   mineModifierChangeCount?: number;
   mineModifierApplied?: MineModifier;
   invisibleNotes: TimedPlayableNote[];
+  /**
+   * KaleidBeat dummy taps and dummy long notes: in `renderNotes` to be drawn, in no list the judge reads. The judge
+   * retires each one as it reaches the judgment line. Absent when the chart has none.
+   */
+  dummyNotes?: TimedPlayableNote[];
+  /**
+   * What the playfield draws, in beat order: `notes` with the dummy notes and a PRACTICE loop's next round, the mines and
+   * the invisible notes. The judge walks `scorableNotes`, `landmineNotes` and `invisibleNotes` in time order. The two
+   * orders differ when the branches of a `#CONDITIONAL` block run at other tempos, so a chart with blocks has arrays of
+   * its own for the drawn mines and invisible notes.
+   */
   renderNotes: TimedPlayableNote[];
+  renderLandmineNotes: TimedLandmineNote[];
+  renderInvisibleNotes: TimedPlayableNote[];
   totalSeconds: number;
   /**
    * `totalSeconds` is the chart's own end (an LRX chart's, `resolveLRXPlayEndSeconds`): option text, BGA and audio
@@ -169,6 +194,25 @@ export interface PreparedPlaybackChartData {
   shadowedNotes?: TimedPlayableNote[];
   /** The resolved chart the notes were prepared from (`resolveChart`): its tempo map, triggers and chart facts. */
   resolvedChart: ResolvedChart;
+  /**
+   * Refresh host timelines after a branch switch or seek. `branches` holds the branch in play of each `#CONDITIONAL`
+   * block, as `resolveConditionalBranches` gives it. In a two-player play it is the 1P player's, whose branches `active`
+   * is made of, and `secondPlayerBranches` holds the 2P player's, who plays the notes of their own.
+   */
+  onConditionalTimeline?: (
+    active: ResolvedChart,
+    branches: readonly (number | undefined)[],
+    secondPlayerBranches?: readonly (number | undefined)[],
+  ) => void;
+  conditionalTimeline?: BeMusicJSON;
+  /**
+   * The chart with the objects of every `#CONDITIONAL` branch, before the player's options converted it: present when the
+   * play has to settle its notes at each choice (`conditional-settled-notes.ts`).
+   */
+  conditionalCandidates?: ResolvedChart;
+  conditionalTimings?: ReadonlyMap<number, ReadonlyMap<number, ResolvedChart['timing']>>;
+  /** The volume and `#EXRANKxx` changes of every `#CONDITIONAL` branch, when the chart has any. */
+  conditionalChanges?: ConditionalChanges;
 }
 
 export interface InitializedPlayerUIRuntime {
@@ -229,6 +273,7 @@ export function createInitialPlayerSummary(
     bad: 0,
     poor: 0,
     emptyPoor: 0,
+    ...(ruleset.oneMissPerNote === true ? { judgedNotes: 0 } : {}),
     exScore: 0,
     score: 0,
     combo: 0,
@@ -260,6 +305,7 @@ export function createInitialPlayerSummary(
       gauge = new RulesetGauge(ruleset.gauge, ruleset.gaugeFallback, ruleset.gaugeBank);
       syncGaugeSummary();
       delete summary.minePoor;
+      if (summary.judgedNotes !== undefined) summary.judgedNotes = 0;
       for (const key of ['perfect', 'fast', 'slow', 'great', 'good', 'bad', 'poor', 'emptyPoor', 'exScore'] as const) {
         summary[key] = 0;
       }
@@ -278,6 +324,57 @@ const GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX: Record<GrooveGaugeJudgmentKind, Gauge
   EMPTY_POOR: GAUGE_JUDGE_EMPTY_POOR,
 };
 
+/** The play options {@link preparePlaybackChart} reads. */
+type PreparePlaybackChartOptions = Pick<
+  PlayerOptions,
+  | 'laneModeExtension'
+  | 'longNoteModifier'
+  | 'battleMode'
+  | 'dBattleScratch'
+  | 'practice'
+  | 'openingMeasureSeconds'
+  | 'judgeRuleset'
+  | 'autoScratch'
+  | 'autoScratch1P'
+  | 'autoScratch2P'
+  | 'lr2ExtraMode'
+  | 'lr2ExtraLevel'
+  | 'lr2Mania'
+  | 'course'
+  | 'speed'
+  | 'extraNoteDepth'
+  | 'extraNoteScratch'
+  | 'longNoteRate'
+  | 'longNoteModifierPlacements'
+  | 'longNoteOverride'
+  | 'legacyLongNotes'
+  | 'mineModifier'
+  | 'mineModifierPlacements'
+  | 'scrollModifier'
+  | 'scrollSection'
+  | 'scrollRate'
+  | 'scrollModifierTimeline'
+  | 'conditionalChart'
+> & {
+  /**
+   * The chart's NOTES conversion (#932), from its gameplay program (a replay's recorded one). It replaces the player's
+   * battle conversion when it copies the chart, and is narrowed to what can take effect (`resolveChartNotesOption`).
+   */
+  chartNotes?: ChartNotesOption;
+  /** Whether `chartNotes` comes from a version 1 / 2 gameplay program, which keeps Be-Music's earlier readings. */
+  chartNotesLegacy?: boolean;
+  /** The player's own lane keys (`LaneModeOptions.laneKeys`). */
+  laneKeys?: LaneKeyOverrides;
+  /** The side a single-play chart is played on (`LaneModeOptions.playSide`). */
+  playSide?: '1P' | '2P';
+  /**
+   * LR2 two-player BATTLE (`TWO-PLAYER`) with the same lane option on both sides: LR2 copies the arranged 1P lanes to
+   * 2P, mines included (OpenLR2 `LR2f.cpp` L27473-L27492), so 2P gets the mines too. With different options LR2
+   * copies only the note cells at load time (L26244) and 2P gets none.
+   */
+  twoPlayerMines?: boolean;
+};
+
 /**
  * Prepares a play from a resolved chart (`resolveChart` in `@be-music/chart-model`): fresh mutable note arrays for the engine
  * and the renderer, the lane bindings for the chart's play variant, and the scorable notes (FREE ZONE columns the
@@ -285,57 +382,127 @@ const GROOVE_GAUGE_JUDGE_TO_RULESET_INDEX: Record<GrooveGaugeJudgmentKind, Gauge
  */
 export function preparePlaybackChart(
   resolved: ResolvedChart,
-  options: Pick<
-    PlayerOptions,
-    | 'laneModeExtension'
-    | 'longNoteModifier'
-    | 'battleMode'
-    | 'dBattleScratch'
-    | 'practice'
-    | 'judgeRuleset'
-    | 'autoScratch'
-    | 'autoScratch1P'
-    | 'autoScratch2P'
-    | 'lr2ExtraMode'
-    | 'lr2ExtraLevel'
-    | 'lr2Mania'
-    | 'course'
-    | 'speed'
-    | 'extraNoteDepth'
-    | 'extraNoteScratch'
-    | 'longNoteRate'
-    | 'longNoteModifierPlacements'
-    | 'mineModifier'
-    | 'mineModifierPlacements'
-    | 'scrollModifier'
-    | 'scrollSection'
-    | 'scrollRate'
-    | 'scrollModifierTimeline'
-  > & {
-    /**
-     * The chart's NOTES conversion (#932), from its gameplay program (a replay's recorded one). It replaces the player's
-     * battle conversion when it copies the chart, and is narrowed to what can take effect (`resolveChartNotesOption`).
-     */
-    chartNotes?: ChartNotesOption;
-    /** Whether `chartNotes` comes from a version 1 / 2 gameplay program, which keeps Be-Music's earlier readings. */
-    chartNotesLegacy?: boolean;
-    /** The player's own lane keys (`LaneModeOptions.laneKeys`). */
-    laneKeys?: LaneKeyOverrides;
-    /**
-     * LR2 two-player BATTLE (`TWO-PLAYER`) with the same lane option on both sides: LR2 copies the arranged 1P lanes to
-     * 2P, mines included (OpenLR2 `LR2f.cpp` L27473-L27492), so 2P gets the mines too. With different options LR2
-     * copies only the note cells at load time (L26244) and 2P gets none.
-     */
-    twoPlayerMines?: boolean;
-  } = {},
+  options: PreparePlaybackChartOptions = {},
   auxiliaryPlaybackEndSeconds = 0,
   random?: () => number,
 ): PreparedPlaybackChartData {
-  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
-  const lr2Extra = lr2ExtraMode
-    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
-    : undefined;
-  resolved = lr2Extra?.chart ?? resolved;
+  const converted = convertPlaybackChart(resolved, options, random);
+  const { lr2ExtraMode, lr2Extra, battleSourceVariant, chartNotes, battleMode, battleAssist1P, battleAssist2P } =
+    converted;
+  const { battle, scrollAddition, softLanding, scrollResult } = converted;
+  const { conditionalTimeline, conditionalCandidates, conditionalTimings, conditionalChanges } = converted;
+  const placed = placePlaybackNotes(converted, options, random);
+  const { notes, mania, longMode, longChanges, mineResult, landmineNotes, dummyNotes, extraResult } = placed;
+  const { invisibleNotes, chartNotesChangedObjectCount, dBattleScratch, duplicateBattle, longNoteOverrideChanges } =
+    placed;
+  const laid = layOutPlaybackChart(converted, placed, options, auxiliaryPlaybackEndSeconds);
+  resolved = laid.chart;
+  const { totalSeconds, practiceRange, practice, practiceWindow, loopShift, fixedEnd, laneSoundNotes } = laid;
+  const { renderNotes, renderLandmineNotes, renderInvisibleNotes } = laid;
+  const { laneBindings, laneDisplayMode, activeFreeZoneChannels, scorableNotes, inputTokenToChannels } = laid;
+
+  return {
+    ...(chartNotes !== undefined ? { chartNotes, chartNotesChangedObjectCount } : {}),
+    ...(options.battleMode !== undefined
+      ? {
+          battleMode,
+          battleSourceVariant,
+          battleTempo: options.speed ?? 1,
+          battleAssist1P,
+          battleAssist2P,
+          battleChangedObjectCount: duplicateBattle?.changedObjectCount ?? battle?.changedObjectCount ?? 0,
+          battleDroppedObjectCount: battle?.droppedObjectCount ?? 0,
+          ...(battleMode === 'D-BATTLE' ? { dBattleScratch } : {}),
+        }
+      : {}),
+    ...(practiceRange && practice
+      ? {
+          practicePlayStartSeconds: practiceWindow?.firstStartSeconds ?? 0,
+          practiceLoopStartSeconds: practiceWindow?.startSeconds ?? 0,
+          practicePreviewShift: loopShift,
+          practiceStartSeconds: practiceRange.startMs / 1000,
+          practiceEndSeconds: practiceRange.endMs / 1000,
+          practiceSourceNotes: practice.sourceNotes,
+          practiceChangedObjectCount: practice.changedObjectCount,
+        }
+      : {}),
+    ...(mania !== undefined ? { lr2Mania: { ...mania.rates, seed: mania.seed, changes: mania.changes } } : {}),
+    ...(options.lr2ExtraMode !== undefined
+      ? {
+          lr2ExtraMode,
+          lr2ExtraLevel: options.lr2ExtraLevel ?? 0,
+          lr2ExtraEffectiveLevel: lr2Extra?.level ?? options.lr2ExtraLevel ?? 0,
+          lr2ExtraConvertedObjectCount: lr2Extra?.changes ?? 0,
+          lr2ExtraTempo: options.speed ?? 1,
+        }
+      : {}),
+    ...(options.extraNoteDepth !== undefined || options.extraNoteScratch !== undefined
+      ? {
+          extraNoteDepth: clampExtraNoteDepth(options.extraNoteDepth ?? 0),
+          extraNoteScratch: options.extraNoteScratch ?? false,
+          extraNoteChangeCount: extraResult.changes,
+        }
+      : {}),
+    notes,
+    ...(options.longNoteModifier !== undefined
+      ? {
+          longNoteModifierApplied: longMode,
+          longNoteModifierChangeCount: longChanges,
+          longNoteModifierRate: clampLongNoteRate(options.longNoteRate ?? 1),
+        }
+      : {}),
+    ...(options.longNoteOverride !== undefined
+      ? {
+          longNoteOverrideApplied: options.longNoteOverride,
+          longNoteOverrideChangeCount: longNoteOverrideChanges,
+        }
+      : {}),
+    laneSoundNotes,
+    landmineNotes,
+    ...(options.mineModifier !== undefined
+      ? { mineModifierChangeCount: mineResult.changes, mineModifierApplied: options.mineModifier }
+      : {}),
+    invisibleNotes,
+    ...(dummyNotes.length > 0 ? { dummyNotes } : {}),
+    renderNotes,
+    renderLandmineNotes,
+    renderInvisibleNotes,
+    totalSeconds,
+    ...(fixedEnd ? { fixedEnd } : {}),
+    laneBindings,
+    laneDisplayMode,
+    activeFreeZoneChannels,
+    scorableNotes,
+    inputTokenToChannels,
+    shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
+    resolvedChart: resolved,
+    ...(conditionalTimeline ? { conditionalTimeline } : {}),
+    ...(conditionalCandidates ? { conditionalCandidates } : {}),
+    ...(conditionalTimings ? { conditionalTimings } : {}),
+    ...(conditionalChanges ? { conditionalChanges } : {}),
+    ...(scrollAddition
+      ? {
+          scrollSection: scrollAddition.section,
+          scrollRate: scrollAddition.rate,
+          scrollModifierTimeline: scrollAddition.timeline,
+        }
+      : {}),
+    ...(softLanding ? { scrollModifierTimeline: softLanding.timeline } : {}),
+    ...(options.scrollModifier !== undefined
+      ? { scrollModifierApplied: options.scrollModifier, scrollModifierChanged: scrollResult?.changed ?? false }
+      : {}),
+  };
+}
+
+/**
+ * The chart conversions that replace the chart before its notes are prepared: `#CONDITIONAL` branches, LR2's EXTRA
+ * mode, the battle conversions and the scroll modifiers.
+ */
+function convertPlaybackChart(
+  resolved: ResolvedChart,
+  options: PreparePlaybackChartOptions,
+  random: (() => number) | undefined,
+) {
   const battleSourceVariant = resolved.playVariant;
   const chartNotesLegacy = options.chartNotesLegacy === true;
   const chartNotes = resolveChartNotesOption(
@@ -353,6 +520,31 @@ export function preparePlaybackChart(
         options.course !== undefined,
         resolved.sourceFormat === 'bms' ? resolved.source.bms.player : undefined,
       );
+  // The other branches of `#CONDITIONAL` blocks join the play on the default chart's lane mode; the judge keeps them
+  // dormant until their block takes them (`conditional-play.ts`).
+  let conditionalTimeline: BeMusicJSON | undefined;
+  let conditionalCandidates: ResolvedChart | undefined;
+  let conditionalTimings: PreparedPlaybackChartData['conditionalTimings'];
+  let conditionalChanges: ConditionalChanges | undefined;
+  if (options.conditionalChart !== undefined) {
+    const alternatives = addConditionalAlternatives(
+      resolved,
+      options.conditionalChart,
+      branchChartOptions(resolved),
+      // The players of a two-player play can take different branches on one clock, so no branch comes timed on its own.
+      options.practice !== undefined || options.scrollModifier === 'REMOVE' || isTwoPlayerChart({ battleMode }),
+    );
+    resolved = alternatives.chart;
+    conditionalTimeline = alternatives.carry;
+    if (alternatives.settles === true) conditionalCandidates = alternatives.chart;
+    conditionalTimings = alternatives.timings;
+    conditionalChanges = alternatives.changes;
+  }
+  const lr2ExtraMode = options.lr2ExtraMode === true && options.course === undefined;
+  const lr2Extra = lr2ExtraMode
+    ? convertLR2ExtraChart(resolved, { level: options.lr2ExtraLevel ?? 0, tempo: options.speed })
+    : undefined;
+  resolved = lr2Extra?.chart ?? resolved;
   if (battleMode === 'COUPLE' && (resolved.playVariant === '5' || resolved.playVariant === '7')) {
     const playVariant = resolved.playVariant === '5' ? '10' : '14';
     resolved = withChartOverrides(resolved, { playVariant, layouts: getPlayModeLayouts(playVariant) });
@@ -385,8 +577,42 @@ export function preparePlaybackChart(
       })
     : undefined;
   const scrollResult =
-    scrollAddition ?? softLanding ?? (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved) : undefined);
+    scrollAddition ??
+    softLanding ??
+    (options.scrollModifier === 'REMOVE' ? removeScrollChanges(resolved, !!conditionalTimeline) : undefined);
   resolved = scrollResult?.chart ?? resolved;
+  return {
+    chart: resolved,
+    lr2ExtraMode,
+    lr2Extra,
+    battleSourceVariant,
+    chartNotesLegacy,
+    chartNotes,
+    battleMode,
+    battleAssist1P,
+    battleAssist2P,
+    battle,
+    scrollAddition,
+    softLanding,
+    scrollResult,
+    conditionalTimeline,
+    conditionalCandidates,
+    conditionalTimings,
+    conditionalChanges,
+  };
+}
+
+/**
+ * The play's notes, mines and invisible notes under the note options: LR2's mania generators, the long-note, mine and
+ * extra-note modifiers, the chart's NOTES conversion, the duplicated battle chart and the long-note override.
+ */
+function placePlaybackNotes(
+  converted: ReturnType<typeof convertPlaybackChart>,
+  options: PreparePlaybackChartOptions,
+  random: (() => number) | undefined,
+) {
+  let resolved = converted.chart;
+  const { lr2ExtraMode, battleSourceVariant, chartNotesLegacy, chartNotes, battleMode } = converted;
   let playVariant = resolved.playVariant;
   const notes = resolved.notes.map(toTimedPlayableNote);
   // LR2's mania chart generators (#1110-#1113), outside courses and PRACTICE as LR2 skips them in a course. One seeded
@@ -422,6 +648,20 @@ export function preparePlaybackChart(
     placements: options.mineModifierPlacements,
   });
   const landmineNotes = mineResult.mines;
+  // KaleidBeat potions travel with the mines and outlive mine REMOVE; dummy mines leave with the mines, and every
+  // potion and dummy leaves in LR2's EXTRA mode, whose chart is rebuilt from the notes, as the mines do.
+  const dummySources = lr2ExtraMode ? [] : resolved.dummyNotes;
+  const potionNotes = [
+    ...(lr2ExtraMode ? [] : resolved.potions),
+    ...dummySources.filter(
+      (note) => note.kind === 'potion' || (note.kind === 'mine' && (options.mineModifier ?? 'OFF') !== 'REMOVE'),
+    ),
+  ].map(toTimedPotionNote);
+  if (potionNotes.length > 0) {
+    landmineNotes.push(...potionNotes);
+    landmineNotes.sort((left, right) => left.seconds - right.seconds);
+  }
+  const dummyNotes = dummySources.filter((note) => note.kind === 'tap' || note.kind === 'ln').map(toTimedDummyNote);
   if (mania !== undefined) {
     if (mania.rates.addLongNotes > 0)
       mania.changes.addLongNotes = addLR2LongNotes(
@@ -433,6 +673,7 @@ export function preparePlaybackChart(
         resolveLR2ManiaEndSeconds(resolved, notes),
         (seconds) => createLR2ManiaLocator(resolved)(seconds).beat,
       );
+    const playStartSeconds = -(options.openingMeasureSeconds ?? 0);
     if (mania.rates.addMines > 0)
       mania.changes.addMines = addLR2Mines(
         notes,
@@ -440,7 +681,8 @@ export function preparePlaybackChart(
         maniaSides,
         mania.rates.addMines,
         mania.random,
-        createLR2ManiaLocator(resolved),
+        createLR2ManiaLocator(resolved, playStartSeconds),
+        playStartSeconds,
       );
   }
   const extraResult = addExtraNotes(resolved, notes, landmineNotes, {
@@ -469,7 +711,7 @@ export function preparePlaybackChart(
         // LR2 copies only 1x/3x/5x cells (D-BATTLE, BATTLE); That-Which-Must-Not-Be-Named gives both players one chart.
         duplicateMines: !(
           battleMode === 'D-BATTLE' ||
-          (battleMode === 'TWO-PLAYER' && options.judgeRuleset !== '____' && options.twoPlayerMines !== true)
+          (battleMode === 'TWO-PLAYER' && options.judgeRuleset !== 'dx' && options.twoPlayerMines !== true)
         ),
         backgroundScratch: battleMode === 'BATTLE-AS' || (battleMode === 'D-BATTLE' && !dBattleScratch),
         backgroundMineSample: battleMode === 'D-BATTLE',
@@ -477,12 +719,82 @@ export function preparePlaybackChart(
     : undefined;
   resolved = duplicateBattle?.chart ?? resolved;
   playVariant = resolved.playVariant;
-  // Leave one chart second to present the final selection, even after the last playable note.
-  const lastTextCue = buildChartTextTimeline(resolved.source, resolved.timing)
-    .cues.filter((cue) => cue.seconds <= (resolved.reversal?.seconds ?? Infinity))
+  // Last of the note options, over every long note the play judges, whatever added or copied it, and over the notes of
+  // every `#CONDITIONAL` branch. The resolved chart keeps its own kinds.
+  const longNoteOverrideChanges = applyLongNoteOverride(notes, options.longNoteOverride ?? 'AUTO', resolved.lnMode);
+  if (options.legacyLongNotes !== undefined) {
+    for (const note of notes) {
+      if (note.endSeconds !== undefined && note.judgedZone !== true)
+        note.longNoteMode = legacyLongNoteMode(options.legacyLongNotes, note.longNoteMode ?? resolved.lnMode);
+    }
+  }
+  return {
+    chart: resolved,
+    playVariant,
+    notes,
+    mania,
+    longMode,
+    longChanges,
+    mineResult,
+    landmineNotes,
+    dummyNotes,
+    extraResult,
+    invisibleNotes,
+    chartNotesChangedObjectCount,
+    dBattleScratch,
+    duplicateBattle,
+    longNoteOverrideChanges,
+  };
+}
+
+/** The 7-key bindings of a foot pedal chart, with the pedal on its own key and the scratch lane last. */
+export function createFootPedalLaneBindings(
+  channels: readonly string[],
+  pedal: string,
+  options: NonNullable<Parameters<typeof createLaneBindings>[1]>,
+): LaneBinding[] {
+  const pedalKeys = options.laneKeys?.footPedal;
+  const laneBindings = createLaneBindings(['16', ...channels.filter((channel) => channel !== pedal)], {
+    ...options,
+    playVariant: '7',
+    playSide: '1P',
+    laneKeys: { beat: pedalKeys },
+  });
+  const assigned = (pedalKeys?.fp ?? options.laneKeys?.beat?.fp)?.filter(Boolean);
+  const used = new Set(laneBindings.flatMap((binding) => binding.inputTokens));
+  const fallback = ['b', 'a', 'g', 'p', 'u', 'i', 'o'].find((token) => !used.has(token)) ?? 'b';
+  const tokens = assigned?.length ? [...assigned] : [fallback];
+  laneBindings.push({ channel: pedal, keyLabel: tokens[0]!, inputTokens: tokens, side: '1P', isScratch: false });
+  const scratch = laneBindings.findIndex((binding) => binding.channel === '16');
+  if (scratch >= 0) laneBindings.push(...laneBindings.splice(scratch, 1));
+  return laneBindings;
+}
+
+/**
+ * Where a chart's text holds its play open until: one chart second to present the final selection, even after the last
+ * playable note.
+ */
+export function resolveChartTextEndSeconds(chart: Pick<ResolvedChart, 'source' | 'timing' | 'reversal'>): number {
+  const last = buildChartTextTimeline(chart.source, chart.timing)
+    .cues.filter((cue) => cue.seconds <= (chart.reversal?.seconds ?? Infinity))
     .at(-1);
-  const lastTextSeconds = lastTextCue === undefined ? 0 : lastTextCue.seconds + 1;
-  let totalSeconds = Math.max(resolved.lastNoteSeconds, auxiliaryPlaybackEndSeconds, lastTextSeconds);
+  return last === undefined ? 0 : last.seconds + 1;
+}
+
+/** The play's length, its PRACTICE range and the lanes the notes are bound to. */
+function layOutPlaybackChart(
+  { battleMode, chartNotes }: ReturnType<typeof convertPlaybackChart>,
+  placed: ReturnType<typeof placePlaybackNotes>,
+  options: PreparePlaybackChartOptions,
+  auxiliaryPlaybackEndSeconds: number,
+) {
+  let resolved = placed.chart;
+  const { playVariant, notes, landmineNotes, dummyNotes, invisibleNotes } = placed;
+  let totalSeconds = Math.max(
+    resolved.lastNoteSeconds,
+    auxiliaryPlaybackEndSeconds,
+    resolveChartTextEndSeconds(resolved),
+  );
   for (const note of notes) totalSeconds = Math.max(totalSeconds, note.endSeconds ?? note.seconds);
   for (const mine of landmineNotes) totalSeconds = Math.max(totalSeconds, mine.seconds);
   // An LRX chart plays for as long as plugout plays it: to its end-of-song note, else 3 s past its last sound note,
@@ -503,7 +815,13 @@ export function preparePlaybackChart(
   // A practice play runs from the head of the bar before its range to the head of the bar after it (#954).
   const practiceWindow =
     practiceRange && options.practice
-      ? resolvePracticePlayWindow(resolved, options.practice, practiceRange, practice?.carriedFromMs)
+      ? resolvePracticePlayWindow(
+          resolved,
+          options.practice,
+          practiceRange,
+          practice?.carriedFromMs,
+          options.openingMeasureSeconds,
+        )
       : undefined;
   if (practiceWindow) totalSeconds = practiceWindow.endSeconds;
   const fixedEnd = lrxEndSeconds !== undefined && practiceWindow === undefined;
@@ -513,97 +831,46 @@ export function preparePlaybackChart(
     practiceWindow && options.practice
       ? resolvePracticeLoopShift(resolved, options.practice, practiceWindow)
       : undefined;
-  const renderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
+  const playedRenderNotes = loopShift ? [...notes, ...createPracticeLoopPreviewNotes(notes, loopShift)] : notes;
+  const renderNotes = inBeatOrder(dummyNotes.length > 0 ? [...playedRenderNotes, ...dummyNotes] : playedRenderNotes);
   const channels = collectUniqueNoteChannels(notes, landmineNotes, invisibleNotes);
   const laneModeOptions = {
     player: resolved.source.bms.player,
     chartExtension: options.laneModeExtension,
     playVariant,
     laneKeys: options.laneKeys,
+    playSide: options.playSide,
   };
-  const laneBindings = createLaneBindings(channels, laneModeOptions);
+  const pedal = battleMode === 'OFF' && !chartNotesCopies(chartNotes) ? resolved.footPedalChannel : undefined;
+  const laneBindings = pedal
+    ? createFootPedalLaneBindings(channels, pedal, laneModeOptions)
+    : createLaneBindings(channels, laneModeOptions);
   const inputTokenToChannels = createInputTokenToChannelsMap(laneBindings);
   appendFreeZoneInputChannels(inputTokenToChannels, laneBindings, channels);
-  const laneDisplayMode = resolveLaneDisplayMode(channels, laneModeOptions);
+  const laneDisplayMode = pedal ? 'FOOTPEDAL' : resolveLaneDisplayMode(channels, laneModeOptions);
   const activeFreeZoneChannels = resolveActiveFreeZoneChannels(channels, laneBindings);
   const scorableNotes = notes.filter((note) => !isActiveFreeZoneChannel(note.channel, activeFreeZoneChannels));
+  // A judged FREE ZONE is one note of its scratch lane, and the taps inside it are not judged themselves.
+  linkJudgedZones({ notes, scorableNotes, activeFreeZoneChannels });
 
   return {
-    ...(chartNotes !== undefined ? { chartNotes, chartNotesChangedObjectCount } : {}),
-    ...(options.battleMode !== undefined
-      ? {
-          battleMode,
-          battleSourceVariant,
-          battleTempo: options.speed ?? 1,
-          battleAssist1P,
-          battleAssist2P,
-          battleChangedObjectCount: duplicateBattle?.changedObjectCount ?? battle?.changedObjectCount ?? 0,
-          battleDroppedObjectCount: battle?.droppedObjectCount ?? 0,
-          ...(battleMode === 'D-BATTLE' ? { dBattleScratch } : {}),
-        }
-      : {}),
-    ...(practiceRange && practice
-      ? {
-          practicePlayStartSeconds: practiceWindow?.firstStartSeconds ?? 0,
-          practiceLoopStartSeconds: practiceWindow?.startSeconds ?? 0,
-          practiceStartSeconds: practiceRange.startMs / 1000,
-          practiceEndSeconds: practiceRange.endMs / 1000,
-          practiceSourceNotes: practice.sourceNotes,
-          practiceChangedObjectCount: practice.changedObjectCount,
-        }
-      : {}),
-    ...(mania !== undefined ? { lr2Mania: { ...mania.rates, seed: mania.seed, changes: mania.changes } } : {}),
-    ...(options.lr2ExtraMode !== undefined
-      ? {
-          lr2ExtraMode,
-          lr2ExtraLevel: options.lr2ExtraLevel ?? 0,
-          lr2ExtraEffectiveLevel: lr2Extra?.level ?? options.lr2ExtraLevel ?? 0,
-          lr2ExtraConvertedObjectCount: lr2Extra?.changes ?? 0,
-          lr2ExtraTempo: options.speed ?? 1,
-        }
-      : {}),
-    ...(options.extraNoteDepth !== undefined || options.extraNoteScratch !== undefined
-      ? {
-          extraNoteDepth: clampExtraNoteDepth(options.extraNoteDepth ?? 0),
-          extraNoteScratch: options.extraNoteScratch ?? false,
-          extraNoteChangeCount: extraResult.changes,
-        }
-      : {}),
-    notes,
-    ...(options.longNoteModifier !== undefined
-      ? {
-          longNoteModifierApplied: longMode,
-          longNoteModifierChangeCount: longChanges,
-          longNoteModifierRate: clampLongNoteRate(options.longNoteRate ?? 1),
-        }
-      : {}),
-    laneSoundNotes,
-    landmineNotes,
-    ...(options.mineModifier !== undefined
-      ? { mineModifierChangeCount: mineResult.changes, mineModifierApplied: options.mineModifier }
-      : {}),
-    invisibleNotes,
-    renderNotes,
+    chart: resolved,
     totalSeconds,
-    ...(fixedEnd ? { fixedEnd } : {}),
+    practiceRange,
+    practice,
+    practiceWindow,
+    loopShift,
+    fixedEnd,
+    laneSoundNotes,
+    renderNotes,
+    // The judge puts its own lists in another order when a branch moves the notes (`orderNotesByTime`).
+    renderLandmineNotes: inBeatOrder(options.conditionalChart ? [...landmineNotes] : landmineNotes),
+    renderInvisibleNotes: inBeatOrder(options.conditionalChart ? [...invisibleNotes] : invisibleNotes),
     laneBindings,
     laneDisplayMode,
     activeFreeZoneChannels,
     scorableNotes,
     inputTokenToChannels,
-    shadowedNotes: resolved.shadowedNotes.map(toTimedPlayableNote),
-    resolvedChart: resolved,
-    ...(scrollAddition
-      ? {
-          scrollSection: scrollAddition.section,
-          scrollRate: scrollAddition.rate,
-          scrollModifierTimeline: scrollAddition.timeline,
-        }
-      : {}),
-    ...(softLanding ? { scrollModifierTimeline: softLanding.timeline } : {}),
-    ...(options.scrollModifier !== undefined
-      ? { scrollModifierApplied: options.scrollModifier, scrollModifierChanged: scrollResult?.changed ?? false }
-      : {}),
   };
 }
 
@@ -698,21 +965,6 @@ export async function initializePlayerUIRuntime({
     uiEnabled,
     activeStateSignals: uiEnabled ? stateSignals : undefined,
   };
-}
-
-function compareLaneSoundNotes(left: TimedPlayableNote, right: TimedPlayableNote): number {
-  if (left.seconds !== right.seconds) {
-    return left.seconds - right.seconds;
-  }
-  const leftSourceChannel = normalizeChannel(left.event.channel);
-  const rightSourceChannel = normalizeChannel(right.event.channel);
-  if (leftSourceChannel !== rightSourceChannel) {
-    return leftSourceChannel < rightSourceChannel ? -1 : 1;
-  }
-  if (left.event.value !== right.event.value) {
-    return left.event.value < right.event.value ? -1 : 1;
-  }
-  return 0;
 }
 
 export function collectUniqueNoteChannels(

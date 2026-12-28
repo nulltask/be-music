@@ -1,6 +1,15 @@
 import * as jsonAPI from '@be-music/chart-source';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
+/** As many events as a chart of a real size has. */
+const EVENTS: jsonAPI.BeMusicEvent[] = Array.from({ length: 2_000 }, (_, index) => ({
+  measure: Math.floor(index / 40),
+  channel: `1${(index % 5) + 1}`,
+  position: [index % 8, 8],
+  value: '01',
+  bmsLineOrder: index,
+}));
+
 export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
   define('chart-source.cloneJSONFields', {
     run: () => {
@@ -18,8 +27,9 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-source.cloneJSON', {
+    revision: 2,
     run: (fixtures) => {
-      jsonAPI.cloneJSON(fixtures.sampleBmsJSON);
+      jsonAPI.cloneJSON(fixtures.largeBmsJSON);
       jsonAPI.cloneJSON({
         ...fixtures.sampleBmsJSON,
         bmson: {
@@ -32,6 +42,11 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
         ...fixtures.sampleBmsJSON,
         resources: { ...fixtures.sampleBmsJSON.resources, wavGain: { '01': 0.77 } },
       });
+    },
+  });
+  define('chart-source.cloneEvents', {
+    run: () => {
+      jsonAPI.cloneEvents(EVENTS);
     },
   });
   define('chart-source.normalizeObjectKey', {
@@ -62,9 +77,12 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-source.ensureMeasure', {
+    revision: 2,
     run: (fixtures) => {
-      const cloned = jsonAPI.cloneJSON(fixtures.sampleBmsJSON);
-      jsonAPI.ensureMeasure(cloned, 32);
+      // It adds to the list, so each call gets its own: a measure past the last one, then one that the list has.
+      const chart = { ...fixtures.largeBmsJSON, measures: [...fixtures.largeBmsJSON.measures] };
+      jsonAPI.ensureMeasure(chart, 200);
+      jsonAPI.ensureMeasure(chart, 90);
     },
   });
 }

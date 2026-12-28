@@ -14,7 +14,12 @@ import { clampJudgeTimingMs, resolvePlayOptionValue } from '@be-music/player-sce
 
 import { compileChartGaugeOptions, mirrorBeatAtTempoReversal } from '@be-music/chart-model';
 import { nonstopBPMAt } from '@be-music/player-engine/course';
-import { DEFAULT_REPLAY_PLAYBACK_OPTIONS, type BeMusicReplay } from '@be-music/player-engine/replay';
+import {
+  DEFAULT_REPLAY_PLAYBACK_OPTIONS,
+  type BeMusicReplay,
+  type PlayedTempo,
+  type ReplayTempoChange,
+} from '@be-music/player-engine/replay';
 import { resolveChartGaugeType, type GaugePick } from '@be-music/player-engine/ruleset';
 import { createHiSpeedState, createPlayState, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import type { BeMusicLongNote } from '@be-music/player-skin-sdk';
@@ -49,22 +54,23 @@ import {
   resolvePlayOutputLatency,
 } from '../../runtime/output-latency.ts';
 import { NO_SKIN_ADJUST, type PlayDisposeOptions, type PlaySessionOptions, type SkinAdjust } from './play-options.ts';
-import { resolveBeMusicLongNoteMode } from './long-note-tracker.ts';
-import { FALLBACK_INTRO_DELAY_MS, KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
+import { resolveBeMusicLongNoteMode, resolveLongNoteImageFamily } from './long-note-tracker.ts';
+import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
+import { playIntroMs } from './play-intro.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { LiveTempo } from './live-tempo.ts';
 import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { QuitHoldController } from './quit-hold.ts';
 import type { BeMusicLaneCover } from '../../skin/be-music/types.ts';
 import type { RuntimeNote } from '../../view/shared/playfield/context.ts';
-import type { PlayViewTiming } from '../../view/types.ts';
+import type { PlayfieldLongNoteLook, PlayViewTiming } from '../../view/types.ts';
 import { prepareChart } from './play-chart.ts';
 import { prepareGhost } from './ghost/prepare-ghost.ts';
 import { toPlayOptionMismatch } from './play-option-mismatch.ts';
-import { beginExitSequence, getResultData } from './play-ending.ts';
+import { beginExitSequence, cancelPendingHandOver, getResultData } from './play-ending.ts';
 import { finishPlayOnExit, interruptSharedEngine, launchSharedEngine, stopSharedEngine } from './play-engine.ts';
 import { chartSecondsFromFrame } from './play-clock.ts';
-import { seekPlay } from './play-seek.ts';
+import { seekPlay, setPlayAutoPlay } from './play-seek.ts';
 import {
   attachPlayInput,
   detachPlayInput,
@@ -85,14 +91,20 @@ import {
   disposePlayAudio,
   hasLoadedBGA,
   openPlayAudio,
+  playRemoteBytes,
   prepareBGA,
 } from './play-media.ts';
 import { applyPlayLoudnessGain, startPlayLoudnessAnalysis } from './play-loudness.ts';
-import { resolveTaskLoadProgress } from './play-load-progress.ts';
+import {
+  BEFORE_SAMPLES_LOAD_PROGRESS,
+  REMOTE_BGA_TASK_WEIGHT,
+  resolveAfterSamplesLoadProgress,
+  resolveTaskLoadProgress,
+} from './play-load-progress.ts';
 import { PlaySessionState } from './play-session-state.ts';
 import type { PlaySessionTheme } from './play-session-theme.ts';
 import { applyPlayEvent } from './play-state.ts';
-import { resolveLaneCovers, resolveVisibleMs } from './play-view-settings.ts';
+import { resolveLaneCovers, resolveSettledLaneCovers, resolveVisibleMs } from './play-view-settings.ts';
 
 const log = logger('gameplay');
 
@@ -112,6 +124,10 @@ export class PlaySession extends PlaySessionState {
    * chart seconds per clock second.
    */
   tempo: number;
+  /** The tempo the play started at. */
+  private readonly initialTempo: number;
+  /** The tempo changes of the play: a replay's from its start, a live play's as they are made (`followTempoChange`). */
+  tempoChanges: readonly ReplayTempoChange[];
   /** The tempo a replay plays at and the changes it follows (`resolveReplayTempo`). */
   readonly replayTempo: ReplayTempo | undefined;
   /** The live tempo changes asked for ({@link setTempo}), pushed to the engine (held until its input bus is up). */
@@ -133,7 +149,8 @@ export class PlaySession extends PlaySessionState {
         : undefined;
     if (recordedHSFix !== undefined) options = { ...options, hsFix: recordedHSFix };
     this.options = options;
-    this.practice = options.practice === true;
+    // A play that can hand its lanes to AUTO has no result worth keeping.
+    this.practice = options.practice === true || options.autoPlaySwitch === true;
     this.theme = theme;
     // A replay plays back at the tempo it was played at, unless its viewer keeps their own (`replayView.tempo`).
     this.replayTempo =
@@ -146,9 +163,10 @@ export class PlaySession extends PlaySessionState {
           })
         : undefined;
     this.tempo = this.replayTempo?.tempo ?? clampPlayTempo(options.tempo);
+    this.initialTempo = this.tempo;
+    this.tempoChanges = this.replayTempo?.changes ?? [];
     // Only in pitch mode (kept pitch stretched the samples to the tempo they loaded at), and not for a replay.
     this.liveTempo = new LiveTempo(
-      this.tempo,
       options.replay === undefined && supportsLiveTempoChange(options.tempoPitchMode ?? 'pitch'),
     );
     // The player's hi-speed, snapped to the 1/1000 grid the hotkey steps on, so a host-supplied `1.5000000000000002`
@@ -162,6 +180,7 @@ export class PlaySession extends PlaySessionState {
           floating: options.floatingHiSpeed,
           normalLevel: options.classicHiSpeed ? undefined : options.normalHiSpeedLevel,
           locked: options.hiSpeedLocked === true,
+          max: options.hiSpeedMax,
         }),
       },
     });
@@ -207,25 +226,39 @@ export class PlaySession extends PlaySessionState {
       // An option that does not fit the chart is the player's to change: the host says which, other errors go on.
       throw toPlayOptionMismatch(error, this.options) ?? error;
     }
+    // The ghost's replay is read now, beside the samples, so the play takes the stage in its final layout: a second
+    // playfield that appeared once the play was showing would switch it from one player to two.
+    const ghostReady = prepareGhost(this);
+    this.ghostReadyPromise = ghostReady;
     if (this.entered) {
       // No splash covers the load window: hold the chart clock before its start (see `start()`) and draw the loading
-      // playfield while assets decode, instead of a blank stage.
+      // playfield while assets decode, instead of a blank stage, once the ghost has settled the layout.
       this.startTime = Number.POSITIVE_INFINITY;
+      await ghostReady;
+      if (this.disposed) return;
       this.shown = true;
     }
     // The view's own assets (an LR2 skin's images, fonts and timer spans) load now, before the samples decode.
     await this.theme.prepareView?.();
     if (this.disposed) return;
     // The graph opens now, so the play has its AudioContext when load returns (a recording starts on it).
-    this.loadProgress = 0.1;
+    this.loadProgress = BEFORE_SAMPLES_LOAD_PROGRESS;
+    // A play that downloads its BGA shares the progress by what each side downloads (a release's video).
+    const remote = playRemoteBytes(this);
+    this.remoteBGA = remote.bga > 0;
+    this.afterSamplesProgress = resolveAfterSamplesLoadProgress(remote.samples, remote.bga);
+    // The samples decode over two thirds of their stretch and are stretched to the tempo over the rest.
+    const samplesSpan = this.afterSamplesProgress - 0.01 - BEFORE_SAMPLES_LOAD_PROGRESS;
+    const decodedProgress = BEFORE_SAMPLES_LOAD_PROGRESS + (samplesSpan * 2) / 3;
     const samplesDecoded = openPlayAudio(this)
       ? decodePlayAudio(
           this,
           (fraction) => {
-            this.loadProgress = 0.1 + 0.4 * fraction;
+            this.loadProgress =
+              BEFORE_SAMPLES_LOAD_PROGRESS + (decodedProgress - BEFORE_SAMPLES_LOAD_PROGRESS) * fraction;
           },
           (fraction) => {
-            this.loadProgress = 0.5 + 0.19 * fraction;
+            this.loadProgress = decodedProgress + (samplesSpan / 3) * fraction;
           },
         )
       : Promise.resolve();
@@ -238,8 +271,8 @@ export class PlaySession extends PlaySessionState {
         })
         .then(() => this.loadAfterSamples());
     } else {
-      // Behind a splash the samples decode before the play takes the stage.
-      await samplesDecoded;
+      // Behind a splash the samples decode, and the ghost is read, before the play takes the stage.
+      await Promise.all([samplesDecoded, ghostReady]);
       if (this.disposed) return;
       this.assetsReadyPromise = this.loadAfterSamples();
     }
@@ -260,7 +293,11 @@ export class PlaySession extends PlaySessionState {
     let analyzing = false;
     const updateProgress = (): void => {
       if (this.loadProgress >= 1) return;
-      this.loadProgress = resolveTaskLoadProgress(analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga]);
+      this.loadProgress = resolveTaskLoadProgress(
+        analyzing ? [tasks.bga, tasks.loudness] : [tasks.bga],
+        this.afterSamplesProgress,
+        [this.remoteBGA ? REMOTE_BGA_TASK_WEIGHT : 1, 1],
+      );
     };
     updateProgress();
     this.bgaReadyPromise = prepareBGA(this, (fraction) => {
@@ -282,8 +319,8 @@ export class PlaySession extends PlaySessionState {
     });
     analyzing = this.loudness !== undefined;
     updateProgress();
-    // The ghost's replay is read and simulated while the BGA loads; the chart waits for all of them.
-    return Promise.all([this.bgaReadyPromise, prepareGhost(this), this.loudness?.settled]).then(() => undefined);
+    // The chart waits for the BGA, the loudness analysis and the ghost (read since the load began).
+    return Promise.all([this.bgaReadyPromise, this.ghostReadyPromise, this.loudness?.settled]).then(() => undefined);
   }
 
   /**
@@ -322,15 +359,14 @@ export class PlaySession extends PlaySessionState {
     // as the pause-aware reads further below.
     const now = this.playClock();
     this.sceneStartTime = now;
+    // The gesture that starts a prepared play may be the first since its context was opened, and a host that takes the
+    // key for itself keeps it from the context's own listeners (`startContextOnActivation`).
+    void this.audioContext?.resume?.().catch(() => undefined);
     const { loadEndOffsetMs, playStartOffsetMs, inputStartOffsetMs, playStartAfterLoadEndMs } = this.theme.timing();
     // Skinless / non-LR2 players have no timing directives; fall back to the legacy 3-second wait so the slide-in chrome
     // of the built-in fallback frame still has room to land before notes begin.
-    const introMs =
-      playStartAfterLoadEndMs !== undefined
-        ? loadEndOffsetMs + playStartAfterLoadEndMs
-        : playStartOffsetMs > 0
-          ? playStartOffsetMs
-          : FALLBACK_INTRO_DELAY_MS;
+    const skipIntro = this.options.skipIntro === true;
+    const introMs = playIntroMs({ loadEndOffsetMs, playStartOffsetMs, playStartAfterLoadEndMs }, skipIntro);
     this.scheduledIntroMs = introMs;
     // The chart waits on BOTH the configured PLAY START delay AND the BGA preload (which may still be transcoding video
     // in the background — see `load()`). Until the gate opens below, `startTime = +Infinity` keeps `isIntroPlaying`
@@ -379,7 +415,7 @@ export class PlaySession extends PlaySessionState {
     // beatoraja's READY interval starts at actual load end, so a slow preload cannot consume it. LR2 keeps its
     // absolute PLAY START gate. Both anchor the animation, engine and BGM clocks at the same chart start.
     const playStart =
-      playStartAfterLoadEndMs === undefined
+      playStartAfterLoadEndMs === undefined || skipIntro
         ? Promise.all([bgaReady, this.delaySceneStage(introMs)])
         : loadEnd.then(() => {
             if (isCurrent() && playStartAfterLoadEndMs > 0) return this.delaySceneStage(playStartAfterLoadEndMs);
@@ -442,6 +478,15 @@ export class PlaySession extends PlaySessionState {
    */
   public seek(seconds: number): Promise<void> {
     return seekPlay(this, seconds);
+  }
+
+  /**
+   * Hands the lanes to AUTO (`enabled`) or back to the player while the play runs (`setPlayAutoPlay`): nothing is
+   * started again, and the audio, the position, the score and the gauge go on. Only a play that can switch
+   * (`PlaySessionOptions.autoPlaySwitch`) takes it; returns whether it did.
+   */
+  public setAutoPlay(enabled: boolean): boolean {
+    return setPlayAutoPlay(this, enabled);
   }
 
   /**
@@ -650,8 +695,8 @@ export class PlaySession extends PlaySessionState {
     return this.recorder?.isActive() ?? false;
   }
 
-  public fadeOutRecording(durationMs: number): void {
-    this.recorder?.fadeOut(durationMs);
+  public fadeOutRecording(durationMs: number): Promise<void> {
+    return this.recorder?.fadeOut(durationMs) ?? Promise.resolve();
   }
 
   /**
@@ -678,14 +723,7 @@ export class PlaySession extends PlaySessionState {
    * recording, the engine, and the audio graph (after its tail with `preserveAudioTail`). The textures stay.
    */
   private stopPlay(options: PlayDisposeOptions): void {
-    if (this.exitFadeOutHandle !== undefined) {
-      window.clearTimeout(this.exitFadeOutHandle);
-      this.exitFadeOutHandle = undefined;
-    }
-    if (this.exitCloseHandle !== undefined) {
-      window.clearTimeout(this.exitCloseHandle);
-      this.exitCloseHandle = undefined;
-    }
+    cancelPendingHandOver(this);
     for (const timeout of this.sceneStageTimeouts) {
       window.clearTimeout(timeout);
     }
@@ -730,12 +768,14 @@ export class PlaySession extends PlaySessionState {
   private clearPlay(): void {
     this.decodedSamples.clear();
     this.bmsonSlicePlayback = undefined;
+    this.synthesizedSamples = undefined;
+    this.synthesizedVoices = undefined;
+    this.midiFiles = [];
     this.autoSampleTriggers = [];
     this.pressedChannels.clear();
     this.lanePressedAt.clear();
     this.laneReleasedAt.clear();
     this.longNotes.clear();
-    this.longNoteStyle = undefined;
     this.judgeWindows = undefined;
     this.keyBeamStartedAt.clear();
     this.bombStartedAt.clear();
@@ -743,6 +783,7 @@ export class PlaySession extends PlaySessionState {
     this.keyBeamFadeStartedAt.clear();
     this.wavCmdVolumeMultipliers.clear();
     this.bgaSubRegionOrigins.clear();
+    this.bgaOverflow = undefined;
     this.playState = createPlayState();
     this.notes = [];
     this.drawNotes = [];
@@ -753,20 +794,26 @@ export class PlaySession extends PlaySessionState {
     this.touchTokenByChannel = undefined;
     this.resolvedChart = undefined;
     this.resolvedPlayChart = undefined;
+    this.activePlayChart = undefined;
+    this.secondPlayerEvents = undefined;
+    this.chartConstant.reset();
     this.randomDraws = undefined;
     this.randomSeeds = {};
+    this.chartStartSeconds = 0;
     this.beatAtSeconds = undefined;
     this.scrollMapper = undefined;
     this.timingResolver = undefined;
     this.bpmGuideEvents = [];
     this.bgaTimeline = { base: [], layer: [], poor: [] };
     this.laneChannels = [];
+    this.footPedalChannel = undefined;
     this.laneX.clear();
     this.poorBGAFallbackKey = undefined;
     this.poorBGAFallbackUntilSeconds = Number.POSITIVE_INFINITY;
     this.hasBGA = false;
     this.bgaMissing = false;
     this.bgaReadyPromise = undefined;
+    this.ghostReadyPromise = undefined;
     this.assetsReadyPromise = undefined;
     this.ghost = undefined;
     this.samplesDecoded = false;
@@ -1043,7 +1090,7 @@ export class PlaySession extends PlaySessionState {
    * frame on the audio clock — `audioContext.currentTime` without its render-callback steps (`drawClock`), so it moves
    * smoothly and stays on the clock the sounds are scheduled on, through pauses, tempo changes and seeks. Before the
    * engine's first frame, the chart runs from the play-start gate at the play's tempo (audio clock, else wall clock
-   * while the audio context is not up).
+   * while the audio context is not up), from the second the play starts at (`chartStartSeconds`).
    */
   currentSeconds(): number {
     const context = this.audioContext;
@@ -1058,15 +1105,27 @@ export class PlaySession extends PlaySessionState {
     }
     if (context !== undefined && this.audioContextStartTime > 0) {
       // The engine starts the chart the output latency after the gate, on its own clock as far behind.
-      return (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo;
+      return (
+        this.chartStartSeconds +
+        (context.currentTime - this.outputDelaySeconds - this.audioContextStartTime) * this.playbackTempo
+      );
     }
     const nowMs = this.paused ? this.pauseTime : performance.now();
-    return ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
+    return this.chartStartSeconds + ((nowMs - this.startTime - this.pauseTotal) / 1000) * this.playbackTempo;
   }
 
   /** The physical rate, including the chart's authored standard speed. */
   get playbackTempo(): number {
-    return this.tempo * (this.chartPlay?.program?.options.baseSpeed ?? 1);
+    return this.tempo * this.chartBaseSpeed;
+  }
+
+  /** The tempo the play has run at so far, which turns chart time into the time played (`chartToPlaySeconds`). */
+  get playedTempo(): PlayedTempo {
+    return { tempo: this.initialTempo, changes: this.tempoChanges, baseSpeed: this.chartBaseSpeed };
+  }
+
+  private get chartBaseSpeed(): number {
+    return this.chartPlay?.program?.options.baseSpeed ?? 1;
   }
 
   /** The play tempo in force: the one the play started at, or the last change. */
@@ -1091,18 +1150,23 @@ export class PlaySession extends PlaySessionState {
   }
 
   /**
-   * Milliseconds since the chart's first beat for chrome count-ins. Before the play-start gate opens (`startTime` is
-   * still +Infinity) it counts toward the scheduled intro end and holds just below zero if the BGA preload runs long.
+   * Milliseconds since the play started for chrome count-ins. Before the play-start gate opens (`startTime` is still
+   * +Infinity) it counts toward the scheduled intro end and holds just below zero if the BGA preload runs long.
    */
   resolveChartMs(): number | undefined {
     if (this.startTime === 0) return undefined;
-    if (Number.isFinite(this.startTime)) return this.currentSeconds() * 1000;
+    if (Number.isFinite(this.startTime)) return (this.currentSeconds() - this.chartStartSeconds) * 1000;
     return Math.min(-1, this.playClock() - this.sceneStartTime - this.scheduledIntroMs);
   }
 
   /** The lane covers each play side shows (`resolveLaneCovers` in `play-view-settings.ts`), for the playfield and chrome. */
   resolveLaneCovers(): readonly BeMusicLaneCover[] {
     return resolveLaneCovers(this);
+  }
+
+  /** The covers' setting, where they end their slide (`resolveSettledLaneCovers`), for the readouts' numbers. */
+  resolveSettledLaneCovers(): readonly BeMusicLaneCover[] {
+    return resolveSettledLaneCovers(this);
   }
 
   /** How long a note stays visible below `cover` (`resolveVisibleMs` in `play-view-settings.ts`), for the chrome. */
@@ -1123,14 +1187,17 @@ export class PlaySession extends PlaySessionState {
   }
 
   /**
-   * The mode a long note plays in: the one the engine announced while it is held, otherwise worked out from the
-   * ruleset's long-note style (unknown until the engine reports its ruleset).
+   * The images a long note takes, from its mode and where its hold stands.
    */
-  resolveLongNoteMode(note: RuntimeNote): BeMusicLongNote['mode'] {
-    const held = this.longNotes.heldMode(note.channel, note.beat);
-    if (held !== undefined) return held;
-    return this.longNoteStyle === undefined
-      ? undefined
-      : resolveBeMusicLongNoteMode(this.longNoteStyle, note.longNoteMode);
+  resolveLongNoteLook(note: RuntimeNote): PlayfieldLongNoteLook {
+    return {
+      family: resolveLongNoteImageFamily(this.resolveLongNoteMode(note), note.longNoteMode),
+      body: this.longNotes.bodyStateOf(note.channel, note.beat),
+    };
+  }
+
+  /** The mode a long note plays in: the one the engine announced while it is held, otherwise the note's own. */
+  resolveLongNoteMode(note: RuntimeNote): NonNullable<BeMusicLongNote['mode']> {
+    return this.longNotes.heldMode(note.channel, note.beat) ?? resolveBeMusicLongNoteMode(note.longNoteMode);
   }
 }

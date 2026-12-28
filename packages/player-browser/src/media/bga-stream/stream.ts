@@ -45,8 +45,17 @@ export function configureBGAVideoWorkers(factories: BGAVideoWorkerFactories | un
   workerFactories = factories;
 }
 
-/** Transcodes that run at once; later ones wait for a slot. Each decodes on a core of its own. */
-const MAX_RUNNING_STREAMS = 2;
+/** Runs so many transcodes at once; later ones wait for a slot. Each decodes on a core of its own. */
+interface TranscodeLane {
+  readonly slots: number;
+  running: number;
+  readonly waiting: (() => void)[];
+}
+
+/** The transcodes of the videos on screen. */
+const mainLane: TranscodeLane = { slots: 2, running: 0, waiting: [] };
+/** Those of the videos of a later screen, which must not wait for the ones on screen: these may run for minutes. */
+const aheadLane: TranscodeLane = { slots: 1, running: 0, waiting: [] };
 /** How far into the stream to look for the init segment's `avcC` box. */
 const CODEC_SCAN_BYTES = 256 * 1024;
 
@@ -61,6 +70,8 @@ export interface BGAVideoStreamOptions {
    * otherwise (or when it fails) the core's libx264 encodes.
    */
   useWebCodecs: boolean;
+  /** Transcode in the slot kept for the videos of a later screen, whatever runs for the present one. */
+  ahead?: boolean;
 }
 
 /**
@@ -109,7 +120,7 @@ export class BGAVideoStream {
 
   /** Runs the transcode; settles when it ends, however it ends. */
   public async run(): Promise<void> {
-    const release = await acquireSlot();
+    const release = await acquireSlot(this.options.ahead === true ? aheadLane : mainLane);
     try {
       if (this.settled) return;
       const startedAt = performance.now();
@@ -169,7 +180,7 @@ export class BGAVideoStream {
         const start: BGADecodeStartMessage = {
           type: 'start',
           coreURL: assets.coreURL,
-          wasmModule: assets.wasmModule,
+          wasmURL: assets.wasmURL,
           // A blob crosses to the worker as a handle: its data is neither copied nor read here.
           input: this.source,
           inputName: `bga-input${pickInputExtension(this.path)}`,
@@ -291,54 +302,45 @@ export function resolveMediaSourceClass(): typeof MediaSource | undefined {
   return scope.ManagedMediaSource ?? scope.MediaSource;
 }
 
-let running = 0;
-const waiting: (() => void)[] = [];
-
-function acquireSlot(): Promise<() => void> {
+function acquireSlot(lane: TranscodeLane): Promise<() => void> {
   return new Promise((resolve) => {
     const grant = (): void => {
-      running++;
+      lane.running++;
       let released = false;
       resolve(() => {
         if (released) return;
         released = true;
-        running--;
-        waiting.shift()?.();
+        lane.running--;
+        lane.waiting.shift()?.();
       });
     };
-    if (running < MAX_RUNNING_STREAMS) grant();
-    else waiting.push(grant);
+    if (lane.running < lane.slots) grant();
+    else lane.waiting.push(grant);
   });
 }
 
 interface CoreAssets {
   coreURL: string;
-  wasmModule: WebAssembly.Module;
+  wasmURL: string;
 }
 
 let coreAssets: Promise<CoreAssets> | undefined;
 
-/** The core script as a blob URL (module workers import it) and its wasm compiled once for every worker. */
+/**
+ * The core script as a blob URL (module workers import it) and the URL of its wasm. Each worker fetches the wasm from
+ * the HTTP or service worker cache, which lets the browser reuse the code it compiled for that URL.
+ */
 function loadCoreAssets(): Promise<CoreAssets> {
   coreAssets ??= (async () => {
-    const [script, wasmModule] = await Promise.all([fetchOK(FFMPEG_CORE_URL).then((res) => res.blob()), compileWasm()]);
+    const script = await (await fetchOK(FFMPEG_CORE_URL)).blob();
     const coreURL = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
-    return { coreURL, wasmModule };
+    return { coreURL, wasmURL: new URL(FFMPEG_WASM_URL, location.href).href };
   })().catch((error: unknown) => {
     // A network blip shouldn't disable streaming for the rest of the session.
     coreAssets = undefined;
     throw error;
   });
   return coreAssets;
-}
-
-async function compileWasm(): Promise<WebAssembly.Module> {
-  try {
-    return await WebAssembly.compileStreaming(fetchOK(FFMPEG_WASM_URL));
-  } catch {
-    // `compileStreaming` needs an `application/wasm` response; some hosts send another type.
-    return WebAssembly.compile(await (await fetchOK(FFMPEG_WASM_URL)).arrayBuffer());
-  }
 }
 
 async function fetchOK(url: string): Promise<Response> {
@@ -368,7 +370,9 @@ export function pickInputExtension(path: string): string {
   const dotIndex = lower.lastIndexOf('.');
   if (dotIndex < 0) return '.mpg';
   const ext = lower.slice(dotIndex);
-  if (['.mpg', '.mpeg', '.avi', '.wmv', '.mov', '.mp4', '.webm', '.mkv', '.ogv', '.ogg'].includes(ext)) {
+  if (
+    ['.mpg', '.mpeg', '.m1v', '.m2v', '.avi', '.wmv', '.mov', '.mp4', '.webm', '.mkv', '.ogv', '.ogg'].includes(ext)
+  ) {
     return ext;
   }
   return '.mpg';

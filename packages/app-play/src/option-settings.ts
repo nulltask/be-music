@@ -1,3 +1,12 @@
+import { checkExternalURL } from './services/external-url.ts';
+import {
+  libraryKey,
+  currentLibraryOwner,
+  UNVERIFIED_OWNER,
+  OPTION_SETTINGS_STORAGE_KEY,
+  mayImportDeviceSources,
+  readSourceSetting,
+} from './services/library-owner.ts';
 // One document for every Options dialog setting. The browser copy lives in `localStorage`. A copy on the player origin
 // is addressed by a cookie the server sets, so Safari can delete this `localStorage` entry after seven days of use
 // and the next visit still restores it (`option-settings-sync.ts`).
@@ -11,7 +20,7 @@ import {
 import { isGaugePick, isRulesetId, migrateOptionValue, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   DIFFICULTY_FILTER_CYCLE,
-  KEYS_FILTER_CYCLE,
+  SUPPORTED_KEYS_FILTERS,
   PLAY_OPTION_CHOICES,
   resolvePlayOptionValue,
   clampShutter,
@@ -32,6 +41,12 @@ import {
   parseStoredBemuseServerURLs,
   readStoredBemuseServerURLs,
 } from './bemuse-server.ts';
+import {
+  EXTERNAL_SOURCES_STORAGE_KEY,
+  parseExternalSources,
+  readStoredExternalSources,
+  type ExternalSource,
+} from './services/external-sources.ts';
 import { parseCompressorTunings, type CompressorTuning } from './compressor-tuning.ts';
 import { parseStoredHiSpeed, HI_SPEED_STORAGE_KEY } from './hi-speed-storage.ts';
 import { parseStoredPlayTempoSettings, PLAY_TEMPO_STORAGE_KEY, type PlayTempoSettings } from './play-tempo-settings.ts';
@@ -53,6 +68,8 @@ import {
 import { SCOREBOARD_SUBMIT_RULES } from './scoreboard-submit-rule.ts';
 import { REPLAY_AUTO_SAVE_RULES, type ReplayAutoSaveRule } from './services/replay-slots.ts';
 import { GHOST_MODES, GHOST_SOURCES } from './services/ghost.ts';
+import { FAVORITES_STORAGE_KEY, parseStoredFavorites, readStoredFavorites } from './services/favorites-storage.ts';
+import type { BrowseFavorites } from '@be-music/player-scene-model';
 import type { PlayerGUIState, SkinFamilyOverride } from './types.ts';
 import { WORKER_COUNT_STORAGE_KEY } from './worker-settings.ts';
 import { parseLaneKeys } from './lane-keys.ts';
@@ -61,7 +78,7 @@ import type { ControlActionOverrides, ControlKeyOverrides, ControlScheme } from 
 import type { LaneKeyOverrides } from '@be-music/player-engine/lanes';
 
 /** `localStorage` key of the whole Options dialog document. Reset deletes it with the other `be-music.*` settings. */
-export const OPTION_SETTINGS_STORAGE_KEY = 'be-music.option-settings';
+export { OPTION_SETTINGS_STORAGE_KEY };
 /**
  * The stored document's revision. `0` while the shape is still being defined: it may change incompatibly without the
  * number moving. Any other stamp is unreadable. The worker copy uses the same number. Values are migrated as they are
@@ -164,10 +181,12 @@ export interface OptionSettings {
   lr2Earthquake: PlayerGUIState['lr2Earthquake'];
   lr2Acceleration: PlayerGUIState['lr2Acceleration'];
   autoScratchNotes: PlayerGUIState['autoScratchNotes'];
+  playSide: PlayerGUIState['playSide'];
   judgeTimingAutoAdjust: PlayerGUIState['judgeTimingAutoAdjust'];
   judgeAlgorithm: PlayerGUIState['judgeAlgorithm'];
   longNoteModifier: PlayerGUIState['longNoteModifier'];
   longNoteRate: number;
+  longNoteOverride: PlayerGUIState['longNoteOverride'];
   extraNoteDepth: number;
   extraNoteScratch: boolean;
   sevenToNinePattern: PlayerGUIState['sevenToNinePattern'];
@@ -208,6 +227,7 @@ export interface OptionSettings {
   gaugeAutoShift: PlayerGUIState['gaugeAutoShift'];
   bottomShiftableGauge: PlayerGUIState['bottomShiftableGauge'];
   bmsonTotalMode: PlayerGUIState['bmsonTotalMode'];
+  openingMeasure: PlayerGUIState['openingMeasure'];
   autoScratch1P: boolean;
   autoScratch2P: boolean;
   anyKey: boolean;
@@ -258,6 +278,12 @@ export interface OptionSettings {
   removedDefaultCourseTableURLs: string[];
   /** The registered Bemuse music servers (Options → Library & records), as index URLs. */
   bemuseServerURLs: string[];
+  /** The registered external catalogs and manifests (Options → Library & records). */
+  externalSources: ExternalSource[];
+  /** Registered external sources kept out of the everyday library. */
+  folderOnlySourceURLs?: string[];
+  /** The favourites marked on the select screen, by chart id: the player's own marks, synced with the settings. */
+  favorites: BrowseFavorites;
 }
 
 /** The document in `localStorage` and on the player origin. `settings` holds only the fields that were saved. */
@@ -284,6 +310,14 @@ const RECORDING_FORMAT_KEY = 'be-music.recording-format';
 const COMPRESSOR_TUNING_KEY = 'be-music.compressor-tuning';
 const SKIN_SETTINGS_KEY = 'be-music.skin-settings';
 
+function removeSources(document: OptionSettingsDocument): void {
+  delete document.settings.folderOnlySourceURLs;
+  delete document.settings.externalSources;
+  delete document.settings.bemuseServerURLs;
+  delete document.settings.courseTableURLs;
+  delete document.settings.removedDefaultCourseTableURLs;
+}
+
 const LEGACY_KEYS = [
   VOLUME_KEY,
   PLAY_IN_SILENT_MODE_STORAGE_KEY,
@@ -298,9 +332,7 @@ const LEGACY_KEYS = [
   WORKER_COUNT_STORAGE_KEY,
   COMPRESSOR_TUNING_KEY,
   SKIN_SETTINGS_KEY,
-  COURSE_TABLE_URLS_STORAGE_KEY,
-  REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
-  BEMUSE_SERVER_URLS_STORAGE_KEY,
+  FAVORITES_STORAGE_KEY,
 ] as const;
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | undefined {
@@ -363,10 +395,8 @@ function migrateStoredOption<K extends 'random1P' | 'random2P' | 'battleMode'>(
   return (resolvePlayOptionValue(key, migrated) ?? valid) as OptionSettings[K];
 }
 
-function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
-  const settings: Partial<OptionSettings> = {};
-  // The settings this document was saved with default to LR2 rules, as a fresh visit does.
-  const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
+/** Picks the app, audio, guide, replay and Scoreboard settings. */
+function pickAppSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   assign(settings, 'autoPlay', booleanOf(raw.autoPlay));
   assign(settings, 'recordGameplay', booleanOf(raw.recordGameplay));
   if (
@@ -426,6 +456,14 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'dpFlip', booleanOf(raw.dpFlip));
   assign(settings, 'bpmGuide', booleanOf(raw.bpmGuide));
   assign(settings, 'bpmChangeWarning', booleanOf(raw.bpmChangeWarning));
+}
+
+/** Picks the play options: judge display, LR2 modifiers, gauges, practice and custom judge windows. */
+function pickPlayOptionSettings(
+  raw: Record<string, unknown>,
+  settings: Partial<OptionSettings>,
+  storedRuleset: RulesetId,
+): void {
   assign(settings, 'guideSE', resolvePlayOptionValue('guideSE', raw.guideSE));
   assign(settings, 'windowHold', resolvePlayOptionValue('windowHold', raw.windowHold));
   assign(settings, 'judgeCounts', resolvePlayOptionValue('judgeCounts', raw.judgeCounts));
@@ -456,6 +494,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'lr2Earthquake', resolvePlayOptionValue('lr2Earthquake', raw.lr2Earthquake));
   assign(settings, 'lr2Acceleration', resolvePlayOptionValue('lr2Acceleration', raw.lr2Acceleration));
   assign(settings, 'autoScratchNotes', resolvePlayOptionValue('autoScratchNotes', raw.autoScratchNotes));
+  assign(settings, 'playSide', resolvePlayOptionValue('playSide', raw.playSide));
   // A boolean from before the modes is beatoraja's switch.
   assign(settings, 'judgeTimingAutoAdjust', resolvePlayOptionValue('judgeTimingAutoAdjust', raw.judgeTimingAutoAdjust));
   assign(settings, 'visualConstant', booleanOf(raw.visualConstant));
@@ -473,6 +512,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'judgeAlgorithm', oneOf(raw.judgeAlgorithm, ['combo', 'duration', 'lowest'] as const));
   assign(settings, 'gaugeAutoShift', resolvePlayOptionValue('gaugeAutoShift', raw.gaugeAutoShift));
   assign(settings, 'bmsonTotalMode', resolvePlayOptionValue('bmsonTotalMode', raw.bmsonTotalMode));
+  assign(settings, 'openingMeasure', resolvePlayOptionValue('openingMeasure', raw.openingMeasure));
   assign(settings, 'bottomShiftableGauge', resolvePlayOptionValue('bottomShiftableGauge', raw.bottomShiftableGauge));
   assign(settings, 'scrollSection', resolvePlayOptionValue('scrollSection', raw.scrollSection));
   assign(settings, 'scrollRate', resolvePlayOptionValue('scrollRate', raw.scrollRate));
@@ -537,6 +577,15 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'extraNoteScratch', resolvePlayOptionValue('extraNoteScratch', raw.extraNoteScratch));
   assign(settings, 'longNoteRate', resolvePlayOptionValue('longNoteRate', raw.longNoteRate));
   assign(settings, 'longNoteModifier', resolvePlayOptionValue('longNoteModifier', raw.longNoteModifier));
+  assign(settings, 'longNoteOverride', resolvePlayOptionValue('longNoteOverride', raw.longNoteOverride));
+}
+
+/** Picks the key bindings, ghost, ruleset, lane options, select-screen filters, display and volume settings. */
+function pickControlAndDisplaySettings(
+  raw: Record<string, unknown>,
+  settings: Partial<OptionSettings>,
+  storedRuleset: RulesetId,
+): void {
   assign(settings, 'autoScratch1P', booleanOf(raw.autoScratch1P));
   assign(settings, 'autoScratch2P', booleanOf(raw.autoScratch2P));
   assign(settings, 'anyKey', booleanOf(raw.anyKey));
@@ -569,7 +618,7 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'random1P', migrateStoredOption('random1P', raw.random1P, storedRuleset));
   assign(settings, 'random2P', migrateStoredOption('random2P', raw.random2P, storedRuleset));
   assign(settings, 'sort', oneOf(raw.sort, SORT_CYCLE));
-  assign(settings, 'keysFilter', oneOf(raw.keysFilter, KEYS_FILTER_CYCLE));
+  assign(settings, 'keysFilter', oneOf(raw.keysFilter, SUPPORTED_KEYS_FILTERS));
   assign(settings, 'difficultyFilter', oneOf(raw.difficultyFilter, DIFFICULTY_FILTER_CYCLE));
   assign(settings, 'confirmDroppedSkin', booleanOf(raw.confirmDroppedSkin));
   assign(settings, 'skipDroppedSkin', booleanOf(raw.skipDroppedSkin));
@@ -591,6 +640,10 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
   assign(settings, 'masterVolume', percentOf(raw.masterVolume));
   assign(settings, 'keyVolume', percentOf(raw.keyVolume));
   assign(settings, 'bgmVolume', percentOf(raw.bgmVolume));
+}
+
+/** Picks the settings stored as numbers, strings, lists and nested objects that need their own checks. */
+function pickStructuredSettings(raw: Record<string, unknown>, settings: Partial<OptionSettings>): void {
   if (typeof raw.tempoPercent === 'number' && Number.isFinite(raw.tempoPercent)) {
     settings.tempoPercent = parseStoredPlayTempoSettings(
       JSON.stringify({ tempoPercent: raw.tempoPercent }),
@@ -653,6 +706,29 @@ function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
     const urls = parseStoredBemuseServerURLs(JSON.stringify(raw.bemuseServerURLs));
     if (urls.length > 0 || raw.bemuseServerURLs.length === 0) settings.bemuseServerURLs = urls;
   }
+  if (Array.isArray(raw.folderOnlySourceURLs)) {
+    const urls = new Set<string>();
+    for (const url of raw.folderOnlySourceURLs) {
+      if (typeof url !== 'string') continue;
+      const checked = checkExternalURL(url);
+      if (checked.ok) urls.add(checked.url);
+    }
+    settings.folderOnlySourceURLs = [...urls];
+  }
+  if (Array.isArray(raw.externalSources)) settings.externalSources = parseExternalSources(raw.externalSources);
+  if (typeof raw.favorites === 'object' && raw.favorites !== null && !Array.isArray(raw.favorites)) {
+    settings.favorites = parseStoredFavorites(JSON.stringify(raw.favorites));
+  }
+}
+
+function pickSettings(raw: Record<string, unknown>): Partial<OptionSettings> {
+  const settings: Partial<OptionSettings> = {};
+  // The settings this document was saved with default to LR2 rules, as a fresh visit does.
+  const storedRuleset: RulesetId = isRulesetId(raw.judgeRuleset) ? raw.judgeRuleset : 'lr2';
+  pickAppSettings(raw, settings);
+  pickPlayOptionSettings(raw, settings, storedRuleset);
+  pickControlAndDisplaySettings(raw, settings, storedRuleset);
+  pickStructuredSettings(raw, settings);
   return settings;
 }
 
@@ -661,7 +737,14 @@ export function readStoredOptionSettings(
   storage: Pick<Storage, 'getItem'> | undefined,
 ): OptionSettingsDocument | undefined {
   try {
-    return parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
+    const own = parseOptionSettingsDocument(storage?.getItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY)));
+    if (own || !currentLibraryOwner()) return own;
+    // Retain the device's controls on first use. Unattributed favourites stay in the original document.
+    const previous = parseOptionSettingsDocument(storage?.getItem(OPTION_SETTINGS_STORAGE_KEY));
+    if (!previous || previous.deleted) return undefined;
+    delete previous.settings.favorites;
+    if (!storage || !mayImportDeviceSources(storage)) removeSources(previous);
+    return { ...previous, updatedAt: 0 };
   } catch {
     return undefined;
   }
@@ -670,7 +753,14 @@ export function readStoredOptionSettings(
 /** Whether any of the older per-setting keys is present, so the first visit after this change can upload them. */
 export function hasLegacyOptionSettings(storage: Pick<Storage, 'getItem'> | undefined): boolean {
   try {
-    return LEGACY_KEYS.some((key) => storage?.getItem(key) != null);
+    return (
+      LEGACY_KEYS.some((key) => storage?.getItem(key) != null) ||
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') !== null ||
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') !==
+        null ||
+      readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') !== null ||
+      readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') !== null
+    );
   } catch {
     return false;
   }
@@ -717,17 +807,25 @@ export function optionSettingsFromLegacy(
   if (tuning != null) settings.compressorTuning = parseCompressorTunings(tuning);
   const skinSettings = parseStoredSkinSettings(storage?.getItem(SKIN_SETTINGS_KEY));
   if (skinSettings.size > 0) settings.skinSettings = Object.fromEntries(skinSettings);
-  if (storage?.getItem(COURSE_TABLE_URLS_STORAGE_KEY) != null) {
-    settings.courseTableURLs = parseStoredCourseTableURLs(storage.getItem(COURSE_TABLE_URLS_STORAGE_KEY));
-  }
-  if (storage?.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY) != null) {
-    settings.removedDefaultCourseTableURLs = parseStoredCourseTableURLs(
-      storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
+  if (readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs') != null) {
+    settings.courseTableURLs = parseStoredCourseTableURLs(
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs'),
     );
   }
-  if (storage?.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY) != null) {
+  if (
+    readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs') != null
+  ) {
+    settings.removedDefaultCourseTableURLs = parseStoredCourseTableURLs(
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
+    );
+  }
+  if (readSourceSetting(storage, BEMUSE_SERVER_URLS_STORAGE_KEY, 'bemuseServerURLs') != null) {
     settings.bemuseServerURLs = readStoredBemuseServerURLs(storage);
   }
+  if (readSourceSetting(storage, EXTERNAL_SOURCES_STORAGE_KEY, 'externalSources') != null) {
+    settings.externalSources = readStoredExternalSources(storage);
+  }
+  if (storage?.getItem(libraryKey(FAVORITES_STORAGE_KEY)) != null) settings.favorites = readStoredFavorites(storage);
   return { version: DOCUMENT_VERSION, updatedAt, settings };
 }
 
@@ -823,6 +921,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('lr2Earthquake');
   assignState('lr2Acceleration');
   assignState('autoScratchNotes');
+  assignState('playSide');
   assignState('judgeTimingAutoAdjust');
   assignState('visualConstant');
   assignState('noteDurationMs');
@@ -840,6 +939,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('judgeAlgorithm');
   assignState('longNoteModifier');
   assignState('longNoteRate');
+  assignState('longNoteOverride');
   assignState('sevenToNinePattern');
   assignState('sevenToNineType');
   assignState('battleMode');
@@ -879,6 +979,7 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('scrollRate');
   assignState('gaugeAutoShift');
   assignState('bmsonTotalMode');
+  assignState('openingMeasure');
   assignState('bottomShiftableGauge');
   assignState('autoScratch1P');
   assignState('autoScratch2P');
@@ -924,19 +1025,23 @@ export function overlayOptionSettings(state: PlayerGUIState, settings: Partial<O
   assignState('recordingQuality');
 }
 
+/** The settings kept beside the Options dialog's state, which {@link captureOptionSettings} adds to its document. */
+export interface OptionSettingsExtras {
+  compressorTuning: Record<TunableCompressor, CompressorTuning>;
+  skinSettings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>;
+  courseTableURLs: readonly string[];
+  removedDefaultCourseTableURLs: readonly string[];
+  bemuseServerURLs: readonly string[];
+  externalSources: readonly ExternalSource[];
+  folderOnlySourceURLs?: readonly string[];
+  /** The select screen's favourites; `pickSettings` copies them, and leaves them out when there are none. */
+  favorites?: BrowseFavorites;
+  workerCount: number;
+  updatedAt?: number;
+}
+
 /** The live Options dialog, plus the settings kept beside it, as one document. */
-export function captureOptionSettings(
-  state: PlayerGUIState,
-  extras: {
-    compressorTuning: Record<TunableCompressor, CompressorTuning>;
-    skinSettings: ReadonlyMap<string, Record<string, StoredSkinSettingValue>>;
-    courseTableURLs: readonly string[];
-    removedDefaultCourseTableURLs: readonly string[];
-    bemuseServerURLs: readonly string[];
-    workerCount: number;
-    updatedAt?: number;
-  },
-): OptionSettingsDocument {
+export function captureOptionSettings(state: PlayerGUIState, extras: OptionSettingsExtras): OptionSettingsDocument {
   const settings: Partial<OptionSettings> = {
     autoPlay: state.autoPlay,
     autoPauseOnBlur: state.autoPauseOnBlur,
@@ -1014,6 +1119,7 @@ export function captureOptionSettings(
     lr2Earthquake: state.lr2Earthquake,
     lr2Acceleration: state.lr2Acceleration,
     autoScratchNotes: state.autoScratchNotes,
+    playSide: state.playSide,
     judgeTimingAutoAdjust: state.judgeTimingAutoAdjust,
     visualConstant: state.visualConstant,
     noteDurationMs: state.noteDurationMs,
@@ -1031,6 +1137,7 @@ export function captureOptionSettings(
     judgeAlgorithm: state.judgeAlgorithm,
     longNoteModifier: state.longNoteModifier,
     longNoteRate: state.longNoteRate,
+    longNoteOverride: state.longNoteOverride,
     sevenToNinePattern: state.sevenToNinePattern,
     sevenToNineType: state.sevenToNineType,
     battleMode: state.battleMode,
@@ -1070,6 +1177,7 @@ export function captureOptionSettings(
     scrollRate: state.scrollRate,
     gaugeAutoShift: state.gaugeAutoShift,
     bmsonTotalMode: state.bmsonTotalMode,
+    openingMeasure: state.openingMeasure,
     bottomShiftableGauge: state.bottomShiftableGauge,
     autoScratch1P: state.autoScratch1P,
     autoScratch2P: state.autoScratch2P,
@@ -1119,6 +1227,9 @@ export function captureOptionSettings(
     courseTableURLs: [...extras.courseTableURLs],
     removedDefaultCourseTableURLs: [...extras.removedDefaultCourseTableURLs],
     bemuseServerURLs: [...extras.bemuseServerURLs],
+    ...(extras.folderOnlySourceURLs ? { folderOnlySourceURLs: [...extras.folderOnlySourceURLs] } : {}),
+    externalSources: extras.externalSources.map((source) => ({ ...source })),
+    favorites: extras.favorites,
   };
   return { version: DOCUMENT_VERSION, updatedAt: extras.updatedAt ?? Date.now(), settings: pickSettings(settings) };
 }
@@ -1126,9 +1237,14 @@ export function captureOptionSettings(
 /** Writes the document and the older keys the rest of the app still reads at boot. */
 export function writeOptionSettings(document: OptionSettingsDocument, storage: StorageLike | undefined): void {
   if (!storage) return;
+  if (currentLibraryOwner() === UNVERIFIED_OWNER) {
+    document = { ...document, settings: { ...document.settings } };
+    delete document.settings.favorites;
+    removeSources(document);
+  }
   const { settings } = document;
   try {
-    storage.setItem(OPTION_SETTINGS_STORAGE_KEY, JSON.stringify(document));
+    storage.setItem(libraryKey(OPTION_SETTINGS_STORAGE_KEY), JSON.stringify(document));
     writeVolumes(storage, settings);
     if (settings.playInSilentMode !== undefined) {
       storage.setItem(PLAY_IN_SILENT_MODE_STORAGE_KEY, serializePlayInSilentMode(settings.playInSilentMode));
@@ -1164,15 +1280,21 @@ export function writeOptionSettings(document: OptionSettingsDocument, storage: S
       storage.setItem(SKIN_SETTINGS_KEY, serializeStoredSkinSettings(new Map(Object.entries(settings.skinSettings))));
     }
     if (settings.courseTableURLs)
-      storage.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(settings.courseTableURLs));
-    if (settings.removedDefaultCourseTableURLs) {
+      storage.setItem(libraryKey(COURSE_TABLE_URLS_STORAGE_KEY), JSON.stringify(settings.courseTableURLs));
+    // Older clients send the table list without removal metadata. The previous list's
+    // removals must not hide tables restored by the incoming list.
+    if (settings.courseTableURLs || settings.removedDefaultCourseTableURLs) {
       storage.setItem(
-        REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
-        JSON.stringify(settings.removedDefaultCourseTableURLs),
+        libraryKey(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY),
+        JSON.stringify(settings.removedDefaultCourseTableURLs ?? []),
       );
     }
     if (settings.bemuseServerURLs)
-      storage.setItem(BEMUSE_SERVER_URLS_STORAGE_KEY, JSON.stringify(settings.bemuseServerURLs));
+      storage.setItem(libraryKey(BEMUSE_SERVER_URLS_STORAGE_KEY), JSON.stringify(settings.bemuseServerURLs));
+    if (settings.externalSources) {
+      storage.setItem(libraryKey(EXTERNAL_SOURCES_STORAGE_KEY), JSON.stringify(settings.externalSources));
+    }
+    if (settings.favorites) storage.setItem(libraryKey(FAVORITES_STORAGE_KEY), JSON.stringify(settings.favorites));
   } catch {
     // Blocked or full storage: the visit still has the values in memory.
   }

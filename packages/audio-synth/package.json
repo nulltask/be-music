@@ -1,0 +1,39 @@
+{
+  "name": "@be-music/audio-synth",
+  "version": "0.1.0",
+  "description": "Render KaleidBeat .bmd synthesizer sound definitions and MIDI files to PCM with a SoundFont",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./default-sound-font": {
+      "source": "./src/default-sound-font.ts",
+      "types": "./dist/default-sound-font.d.ts",
+      "default": "./dist/default-sound-font.js"
+    },
+    "./ffmpeg": {
+      "source": "./src/ffmpeg.ts",
+      "types": "./dist/ffmpeg.d.ts",
+      "default": "./dist/ffmpeg.js"
+    }
+  },
+  "scripts": {
+    "build:bundle": "vp pack",
+    "build": "vp pack",
+    "clean": "rimraf dist",
+    "bench": "node --conditions=source scripts/bench.ts"
+  },
+  "dependencies": {
+    "@be-music/chart-model": "workspace:*",
+    "spessasynth_core": "4.4.16"
+  }
+}

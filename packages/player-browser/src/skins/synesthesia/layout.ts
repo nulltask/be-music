@@ -5,6 +5,7 @@ import {
   type BeMusicGameplayLayout,
   type BeMusicRect,
 } from '@be-music/player-skin-sdk';
+import { synesthesiaText, type SynesthesiaText } from './copy.ts';
 
 /** Synesthesia's own HUD geometry on the 16:9 stage, and on the 9:16 portrait stage. */
 
@@ -79,7 +80,8 @@ export function formatSelectBreadcrumb(
   folderPath: readonly string[] | undefined,
   folderLabel: string | undefined,
   searchQuery: string,
+  text: Pick<SynesthesiaText, 'library' | 'search'> = synesthesiaText(undefined),
 ): string {
   const path = folderPath ?? (folderLabel ? [folderLabel] : []);
-  return ['Library', ...path, ...(searchQuery ? [`Search: ${searchQuery}`] : [])].join(' › ');
+  return [text.library, ...path, ...(searchQuery ? [text.search(searchQuery)] : [])].join(' › ');
 }

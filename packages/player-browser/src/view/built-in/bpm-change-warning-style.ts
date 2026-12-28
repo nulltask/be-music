@@ -6,6 +6,7 @@ import { DEFAULT_BPM_CHANGE_WARNING_STYLE, type BPMChangeWarningStyle } from '..
 /**
  * The BPM-change warning in each built-in skin's own tone: its type, its blue and red (the ones its FAST and SLOW
  * take) and a frame like its panels'. The player draws the box over the skin, so the look is chosen here by skin id.
+ * The display-area readouts take the same type and frame (`DisplayAreaInfoStyle`).
  */
 const STYLES: Readonly<Record<string, BPMChangeWarningStyle>> = {
   // Plain: the system sans-serif at its label weight, on its panel colour, with a square hairline frame.

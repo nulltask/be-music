@@ -58,24 +58,10 @@ describe('resolveFrameSelection', () => {
   });
 });
 
-describe('resolveTimelinePlaybackEndSeconds', () => {
-  test('adds the length of the last cue’s video to its time', () => {
-    const sources = new Map<string, FrameSource>([
-      ['still', createStaticFrameSource(createRedBlueFrame())],
-      ['clip', createVideo([0, 0.5, 1])],
-      ['long', createVideo([0, 0.5, 1], 3)],
-      ['single', createVideo([0.4])],
-    ]);
-    expect(resolveTimelinePlaybackEndSeconds([{ seconds: 2, key: 'still' }], sources)).toBe(2);
-    expect(resolveTimelinePlaybackEndSeconds([{ seconds: 2, key: 'clip' }], sources)).toBe(3.5);
-    expect(resolveTimelinePlaybackEndSeconds([{ seconds: 2, key: 'long' }], sources)).toBe(5);
-    expect(resolveTimelinePlaybackEndSeconds([{ seconds: 2, key: 'single' }], sources)).toBe(2.4);
-  });
-
-  test('is the last cue’s time without a key, and 0 without cues', () => {
-    expect(resolveTimelinePlaybackEndSeconds([{ seconds: 1 }, { seconds: 4 }], new Map())).toBe(4);
-    expect(resolveTimelinePlaybackEndSeconds([], new Map())).toBe(0);
-  });
+test('the cues keep a play going to the last one', () => {
+  expect(resolveTimelinePlaybackEndSeconds([{ seconds: 1 }, { seconds: 4 }])).toBe(4);
+  expect(resolveTimelinePlaybackEndSeconds([{ seconds: 2, key: 'clip' }])).toBe(2);
+  expect(resolveTimelinePlaybackEndSeconds([])).toBe(0);
 });
 
 describe('startStreamingFrameSourceMap', () => {

@@ -27,3 +27,5 @@ Accounts のログアウト後は新しい SSO セッションを作れません
 公開プロフィールとアバターは [ADR 0009](./0009-accounts-profiles.ja.md) に従って Accounts へ移し、Scoreboard はランキング用のコピーを保持します。
 
 Accounts は [ADR 0039](./0039-accounts-in-dashboard.ja.md) に従って Dashboard の Worker で Dashboard のホストに置きます。
+
+サービスが同じサイトのドメインを共有する環境では、[ADR 0050](./0050-shared-sign-in-state.ja.md) に従い、そのドメインの Cookie 1 つにサインインの状態を持たせ、サインアウトするとすべてのホストのセッションを終わらせます。

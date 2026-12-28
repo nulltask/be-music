@@ -1,8 +1,10 @@
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import { resolveLR2LaneIndex } from '@be-music/player-engine/lanes';
-import { resolveBeMusicLaneKind } from './lane-geometry.ts';
+import { resolveButtonColor } from './button-notes.ts';
+import { resolveBeMusicLaneKind, resolveLanePlayVariant } from './lane-geometry.ts';
+import { resolvePlaySideBGARect } from './play-side.ts';
 import { resolveGameplayLaneGeometry } from './touch-layout.ts';
-import type { BeMusicGameplayLayout, BeMusicStage, GameplayLayoutMode } from './types.ts';
+import type { BeMusicGameplayLayout, BeMusicSide, BeMusicStage, GameplayLayoutMode } from './types.ts';
 
 /** What {@link resolveGameplayLayout} needs to know about the chart: its lane channels and play variant. */
 export interface GameplayLayoutInput {
@@ -11,11 +13,18 @@ export interface GameplayLayoutInput {
   laneChannels?: readonly string[];
   laneCount?: number;
   playVariant?: ChartPlayVariant;
+  /** The foot pedal's channel in a nanasi pedal chart, which is laid out as 7 KEY with a pedal lane beside the keys. */
+  footPedalChannel?: string;
   /**
    * `'touch'` asks for the touch layout (see {@link resolveGameplayLaneGeometry}); play modes it does not cover keep the
    * standard one. Defaults to `'standard'`.
    */
   layoutMode?: GameplayLayoutMode;
+  /**
+   * The side the player plays a single-play chart on. `'2P'` puts the lanes on the right of the stage, the scratch on
+   * their right, where the layout supports it (`supportsPlaySide`). Defaults to `'1P'`.
+   */
+  playSide?: BeMusicSide;
 }
 
 /**
@@ -25,14 +34,17 @@ export interface GameplayLayoutInput {
  */
 export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusicStage): BeMusicGameplayLayout {
   const channels = input.laneChannels;
-  const variant = input.playVariant;
-  const { mode, orientation, lanes, left, right, top, judgementY, twoPlayer } = resolveGameplayLaneGeometry(
+  const pedal = input.footPedalChannel;
+  const variant = resolveLanePlayVariant(input.playVariant, pedal);
+  const { mode, orientation, lanes, left, right, top, judgementY, twoPlayer, playSide } = resolveGameplayLaneGeometry(
     channels,
     input.laneCount ?? channels?.length,
     variant,
     input.layoutMode,
     stage,
     input.twoPlayer,
+    input.playSide,
+    pedal,
   );
   const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
   const layoutLanes = lanes.map((lane, index) => {
@@ -41,13 +53,16 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
       ? { left: Math.min(bounds.left, lane.x), right: Math.max(bounds.right, lane.x + lane.w) }
       : { left: lane.x, right: lane.x + lane.w };
     const channel = lane.channel;
+    const laneIndex = channel ? resolveLR2LaneIndex(channel, variant) : -1;
+    const button = resolveButtonColor(laneIndex, variant);
     return {
       channel,
       kind: channel
-        ? resolveBeMusicLaneKind(channel, resolveLR2LaneIndex(channel, variant), variant)
+        ? resolveBeMusicLaneKind(channel, laneIndex, variant, pedal)
         : index === 0
           ? ('scratch' as const)
           : ('white' as const),
+      ...(button !== undefined ? { button } : {}),
       side: lane.side,
       x: lane.x,
       w: lane.w,
@@ -55,11 +70,14 @@ export function resolveGameplayLayout(input: GameplayLayoutInput, stage: BeMusic
   });
   // The landscape touch layout gives the BGA's room to the lanes; a portrait stage keeps it above them.
   const bga =
-    mode === 'touch' && orientation === 'landscape' ? undefined : stage.resolveBGARect(right, left, twoPlayer);
+    mode === 'touch' && orientation === 'landscape'
+      ? undefined
+      : resolvePlaySideBGARect(stage, left, right, twoPlayer, playSide);
   return {
     mode,
     orientation,
     ...(twoPlayer ? { twoPlayer: true } : {}),
+    ...(playSide === '2P' ? { playSide } : {}),
     stage: { width: stage.width, height: stage.height },
     lanes: layoutLanes,
     playfield: {

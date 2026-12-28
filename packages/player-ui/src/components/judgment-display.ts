@@ -21,4 +21,8 @@ export class BeMusicJudgmentDisplayElement extends BeMusicPlayfieldCanvasElement
   protected override paint(context: BeMusicPlayfieldPaintContext, data: BeMusicJudgmentDisplayData): void {
     paintJudgmentDisplay(context, data);
   }
+
+  protected override isBlank(data: BeMusicJudgmentDisplayData): boolean {
+    return data.words.length === 0;
+  }
 }

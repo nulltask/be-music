@@ -1,0 +1,1 @@
+ALTER TABLE `score` ADD `bmd` integer DEFAULT false NOT NULL;

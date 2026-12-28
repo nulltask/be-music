@@ -14,14 +14,17 @@
  */
 
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
-import type { ScoreSummary } from '@be-music/player-engine/ruleset';
+import type { JudgmentCounts } from '@be-music/player-scene-model';
 import type { PlayfieldRuntime } from '../../../view/shared/playfield/context.ts';
 
 /** Which replay a ghost plays. */
 export interface GhostSource {
   /** What the source is, for logs (`'own-best'`, `'replay-slot'`, `'scoreboard'`, `'replay-file'`). */
   readonly kind: string;
-  /** The pacemaker's name a score graph shows for it (`GHOST` when absent). */
+  /**
+   * The ghost's name: the pacemaker's a score graph shows, and the 2P player's beside a second playfield (`GHOST` when
+   * absent). Read once {@link load} has settled, so a source may name the ghost after what it read (a rival's name).
+   */
   readonly label?: string;
   /** The replay, or `undefined` when there is none to play. Read once, while the play loads. */
   load(): Promise<BeMusicReplay | undefined>;
@@ -49,7 +52,7 @@ export interface GhostScoreTarget {
 }
 
 /** The judgment counts a pacemaker reads off the live play to know how many notes it has judged. */
-export type GhostPaceScore = Pick<ScoreSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor'>;
+export type GhostPaceScore = JudgmentCounts;
 
 /** How a ghost shows its timeline while the play runs. */
 export interface GhostPresentation {

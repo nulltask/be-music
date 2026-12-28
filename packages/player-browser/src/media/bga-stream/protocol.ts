@@ -13,8 +13,8 @@ export interface BGADecodeStartMessage {
   type: 'start';
   /** Blob URL of the ESM `ffmpeg-core.js`. */
   coreURL: string;
-  /** The core's wasm, compiled once on the main thread and shared by every decode worker. */
-  wasmModule: WebAssembly.Module;
+  /** Absolute URL of the core's wasm: the worker's script has another base, and the core's own a `blob:` one. */
+  wasmURL: string;
   /**
    * The source file. The worker mounts it read-only (Emscripten's WORKERFS) and ffmpeg reads the parts it needs, so the
    * file is never held in memory as a whole: a dropped `File` stays on disk.

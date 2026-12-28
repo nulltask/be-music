@@ -30,7 +30,7 @@ test('PracticeModifier moves every object outside the range to the background', 
     practiceStartSeconds: 3,
     practiceEndSeconds: 6,
     practiceChangedObjectCount: 4,
-    practiceSourceNotes: { normal: 4, long: { 1: 1, 2: 0, 3: 0 } },
+    practiceSourceNotes: { normal: 4, long: { 1: 1, 2: 0, 3: 0, 4: 0 } },
     // 3 s lies in bar 1 and 6 s in bar 3: the play runs from the head of bar 0 to the head of bar 4 (#954).
     practicePlayStartSeconds: 0,
     totalSeconds: 8,
@@ -79,12 +79,12 @@ const FACTS: RulesetChartFacts = {
   laneMode: '7',
   lnMode: 1,
   judgeRank: { percent: 75, sourceRank: 2 },
-  notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 50, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
   total: 300,
 };
 
 test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gauge and judgerank', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const normal = resolveRuleset(FACTS, 'beatoraja', {
     practice: { sourceNotes, gauge: 'NORMAL', startGauge: 50 },
   });
@@ -110,8 +110,29 @@ test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gau
   );
 });
 
+test.each([
+  // beatoraja 0.9.0's `GaugeModifier.lr2NoteDamageMultiplier`: 1 from 1000 notes on, then steeper at each step down.
+  [1000, 1],
+  [750, 1.5],
+  [500, 2],
+  [250, 3],
+  [125, 4],
+  [60, 5],
+  [30, 7],
+  [29, 8.2],
+  [20, 10],
+  [19, 10],
+  [1, 10],
+])('PRACTICE’s LR2 HARD gauge loses more on a chart of %i notes: × %f', (normal, factor) => {
+  const notes = { normal, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
+  const { gauge } = resolveRuleset({ ...FACTS, notes }, 'beatoraja', {
+    practice: { sourceNotes: notes, gauge: 'HARD', gaugeCategory: 'LR2', startGauge: 100, total: 300 },
+  });
+  expect(gauge.values[3]! / -6).toBeCloseTo(factor, 5);
+});
+
 test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s #RANK table and TOTAL as is (#933)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const groove = resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'GROOVE', startGauge: 1 } });
   // No note-count scaling: the chart's #TOTAL as is, and the gauge starts at GAUGE VALUE clamped to its floor.
   expect(groove.effectiveTotal).toBe(300);
@@ -136,30 +157,30 @@ test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s 
 });
 
 test('PRACTICE under AC rules sets only the gauge: its windows are fixed and its gauges do not use TOTAL (#933)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
-  const plain = resolveRuleset(FACTS, '____');
-  const practised = resolveRuleset(FACTS, '____', {
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
+  const plain = resolveRuleset(FACTS, 'dx');
+  const practised = resolveRuleset(FACTS, 'dx', {
     practice: { sourceNotes, gauge: 'EX-HARD', startGauge: 50, total: 1000, judgeRank: 25 },
   });
   expect(practised.gauge).toMatchObject({ id: 'EX-HARD', initial: 50 });
   expect(practised.windows).toEqual(plain.windows);
   expect(practised.effectiveTotal).toBe(plain.effectiveTotal);
   expect(
-    resolveRuleset(FACTS, '____', { practice: { sourceNotes, gauge: 'ASSISTED-EASY', startGauge: 20 } }).gauge.id,
+    resolveRuleset(FACTS, 'dx', { practice: { sourceNotes, gauge: 'ASSISTED-EASY', startGauge: 20 } }).gauge.id,
   ).toBe('ASSISTED-EASY');
-  expect(() => resolveRuleset(FACTS, '____', { practice: { sourceNotes, gauge: 'HAZARD', startGauge: 20 } })).toThrow(
+  expect(() => resolveRuleset(FACTS, 'dx', { practice: { sourceNotes, gauge: 'HAZARD', startGauge: 20 } })).toThrow(
     RangeError,
   );
 });
 
 test('PRACTICE plays on its own gauge whatever the play’s gauge pick is', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   // A pick of another source's gauge, one the judge ruleset lacks, used to stop the practice play with a RangeError.
   for (const [ruleset, selectedGauge, gauge] of [
     ['lr2', 'beatoraja:ASSIST-EASY', 'GROOVE'],
     ['lr2', 'beatoraja:EX-HARD', 'HARD'],
     ['beatoraja', 'lr2:P-ATTACK', 'NORMAL'],
-    ['____', 'lr2:G-ATTACK', 'EASY'],
+    ['dx', 'lr2:G-ATTACK', 'EASY'],
   ] as const)
     expect(
       resolveRuleset(FACTS, ruleset, { selectedGauge, practice: { sourceNotes, gauge, startGauge: 20 } }).gauge,
@@ -169,7 +190,7 @@ test('PRACTICE plays on its own gauge whatever the play’s gauge pick is', () =
 });
 
 test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (ADR 0019)', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   // beatoraja's ASSIST EASY under LR2 judging: beatoraja's gauge and TOTAL reading, LR2's windows.
   const lr2 = resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'GROOVE', startGauge: 20 } });
   const borrowed = resolveRuleset(FACTS, 'lr2', {
@@ -187,7 +208,7 @@ test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (
     resolveRuleset(FACTS, 'beatoraja', { practice: { sourceNotes, gauge: 'lr2:P-ATTACK', startGauge: 20 } }).gauge.id,
   ).toBe('P-ATTACK');
   expect(
-    resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: '____:ASSISTED-EASY', startGauge: 20 } }).gauge.id,
+    resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'dx:ASSISTED-EASY', startGauge: 20 } }).gauge.id,
   ).toBe('ASSISTED-EASY');
   // A pick qualified with the judge ruleset is its own gauge.
   expect(resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'lr2:HARD', startGauge: 60 } })).toMatchObject({
@@ -207,11 +228,11 @@ test('PRACTICE plays on another source’s gauge when its GAUGE TYPE names one (
 });
 
 test('PRACTICE plays a single chart under every ruleset', () => {
-  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0 } };
+  const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   for (const [ruleset, gauge] of [
     ['lr2', 'GROOVE'],
     ['beatoraja', 'NORMAL'],
-    ['____', 'NORMAL'],
+    ['dx', 'NORMAL'],
   ] as const)
     expect(() =>
       resolveRuleset(FACTS, ruleset, { practice: { sourceNotes, gauge, startGauge: 20 }, course: { kind: 'grade' } }),
@@ -304,6 +325,23 @@ describe('resolvePracticePlayWindow (#954)', () => {
     });
     // One that starts in the range's own bar or later changes nothing.
     expect(resolvePracticePlayWindow(chart, { ...range }, range, 9000)).toMatchObject({ startSeconds: 6 });
+  });
+
+  test('rest bars past the first bar start with the play, before the chart when it opens with a measure', () => {
+    const chart = resolveChart(parseBMS(['#BPM 120', '#00011:01', '#00911:01', ''].join('\n')), { playVariant: '7' });
+    const windowAt = (range: { startMs: number; endMs: number }, rest = {}) =>
+      resolvePracticePlayWindow(chart, { ...range, ...rest }, range, undefined, 2);
+    const first = { startMs: 0, endMs: 2000 };
+    expect(windowAt(first)).toEqual({ startSeconds: -2, endSeconds: 4, firstStartSeconds: -2 });
+    // No rest: the loop starts at the range, the first round with the room in front of it.
+    expect(windowAt(first, { restBarsBefore: 0 })).toMatchObject({ startSeconds: 0, firstStartSeconds: -2 });
+    const second = { startMs: 2000, endMs: 4000 };
+    expect(windowAt(second)).toMatchObject({ startSeconds: 0, firstStartSeconds: 0 });
+    expect(windowAt(second, { restBarsBefore: 2 })).toMatchObject({ startSeconds: -2, firstStartSeconds: -2 });
+    // The next round's notes come down one whole round later, the lead-in included.
+    expect(
+      resolvePracticeLoopShift(chart, { ...first, loop: true, restBarsAfter: 0 }, { startSeconds: -2, endSeconds: 2 }),
+    ).toEqual({ seconds: 4, beats: 8 });
   });
 
   test('without an END TIME, ends 1000 ms past the range’s end as before', () => {

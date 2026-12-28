@@ -1,5 +1,268 @@
 # @be-music/player-browser
 
+## 0.24.0
+
+### Minor Changes
+
+- 4fbba71: Add `PlaySceneOptions.autoPlaySwitch` and `PlayScene.setAutoPlay`: a play made to switch hands its lanes between the player and AUTO while it runs, and `PlayFrame.autoPlay` follows. Such a play is practice from its start and can seek in either mode.
+- d67d0fd: Show the run and the record before it on a beatoraja skin's result and course result. The default skin always showed 0 for the run's score, max combo and miss count, NO PLAY and a previous score of 0. It now shows the run's numbers, the previous score, max combo, miss count and clear lamp, and the run's differences from them. The host passes the best record from before the play as `createResultScene`'s new `previousBest`; without a record the comparison with a previous max combo and miss count stays blank.
+  
+  Show the running EX score, the highest EX score and the distance to the next rank on a beatoraja play skin that reads them on numbers 71, 72 and 154, and the last two on its result, instead of 0.
+- 92bf065: Draw beatoraja skins closer to beatoraja, checked against its source and the skins people use:
+  
+  - Place texts by the top of their capitals, as libGDX does. They sat too low, by up to half a line in skins with `.fnt` fonts. TTF and `.fnt` texts now have their shadow, distance-field fonts their outline, a letter the font lacks comes from its fallback, and a text whose destination has no width is no longer hidden.
+  - Draw every `bga` destination a skin has, each in its own place in the order, and follow each destination's `stretch`, cropped where beatoraja crops. One without a `stretch` takes the player's BGA size and leaves the rest of its place to the skin, while the transparent parts of the picture itself show black.
+  - Draw the bar lines and the BGA by their destination's keyframes, timer, conditions, Lua, blend and offsets, as every other element. A line that fades in from nothing never showed. The lines' keyframes run from the start of the play, and under LIFT the lines of every beat in the lane show, whatever their offsets.
+  - Draw the judge words and combo digits at the place and in the order of the skin's `judge` destinations, with their offsets and `shift`. A skin with one judge plate shows every lane's judgments there in 9 KEY and double play too.
+  - Draw notes as tall as `note.size`, stepped by their image's timer and grown by the beat (`note.expansionrate`), let missed notes fall where the skin has `note.dst2`, and show the four bodies of hell charge notes. The notes' `offsetcenter` says which point of a note stays in place when an offset changes its size; with it the notes grow around their own middle, and the falling and hidden notes take the offsets too.
+  - Apply the offsets a player sets on every screen, "All offset(%)" for the whole skin included.
+  - Blend with beatoraja's factors (add, multiply, inverted), and tint with the destination's colour.
+  - Draw the hit error meter, the timing distribution, the gauge, judge and score graphs and the BPM graph from the play's own judgments, the ones with a negative width or height from the other side. Missed notes leave the two timing displays, and the average of the hit error meter, as they were.
+  - Draw the song list as beatoraja does: each bar's own image, title (new charts included), level, lamp, trophy and labels, a rival's lamps, and a folder's lamp and graph. A click opens or starts a bar at once.
+  - Show the elements a skin draws under the pointer alone (`mouseRect`) only there.
+  - Play the movies a skin uses as images, looped from the start of each screen.
+  - Show the first stage's subtitle, genre and artist on the decide screen of a course, below the course's name. They were blank.
+  - Show an element only while both its `op` codes and its `draw` hold, and return to the first keyframe when `loop` is past the last one. A `draw` replaced the `op` codes, so a skin whose judge words have a `draw` showed every word at once.
+  - Keep the files a theme's Lua skins write until another theme is loaded (`BeatorajaSceneKitCaches.writtenFiles`), so a setting a skin stores in one, such as ModernChic's open side menu, is there on its next screen.
+  - Step a setting back on Shift or on the side of a button its `click` names, and run a button's Lua function.
+  - Move the volumes and the song list by dragging a skin's sliders, and set the lane keys and the replay slots' save rules from its buttons.
+  - Show the internet ranking and the rival on the select and result screens.
+  - Cut a destination by its `clip_x` to `clip_h`, and let a skin's Lua read the keyboard and the pointer.
+  - Run the note and judge graphs over whole seconds to the end of the chart.
+  - Hide an `imageset` whose value picks no image instead of showing another one, and use an image's whole texture for a size of -1.
+  - Give a skin the play while its Lua `main()` runs: a decide skin the play about to start (`createBeatorajaDecideLoadState`), a result skin the one it is about to show (`createBeatorajaResultLoadState`). `main_state` read its defaults there, so a decide skin that makes a text of the chart's level as it loads showed level 0.
+- 5147e17: Play the synthesizer sounds of KaleidBeat `.bmd` charts. A play renders them while the samples decode, with the chart's `#SOUNDFONT` file or with the default font, which it fetches from `/soundfont/` on the host's origin when a chart needs it. With Keep pitch a sound is rendered at the play's tempo instead of being stretched. A synthesized sound cuts only an earlier sound of its slot whose gate lasts as long, so sounds of one slot with gates of different lengths ring together. The BMD stages of a NONSTOP course play their sounds too, each with its own font, and so do the PRACTICE bar auditions and the select screen's preview of a chart without a preview file.
+- 35346f7: Show what bmz-player's own ids ask for on the decide, play and result screens of beatoraja skins, and of LR2 skins written for beatoraja: the chart's text, the last judgment of the scratch and of the keys apart, a notice of the next BPM change, the grades around the score, the key mode, the long-note policy, a course's stages and more. A skin that draws the chart's text itself does not get Be-Music's own over it.
+  
+  A beatoraja result skin is told when START and SELECT are held, by ids 1920, 1921 and 1928 with their timers and by `main_state.start_pressed()` and `select_pressed()`, so BniTHM's gauge graph enlarges on START and its ranking panel opens on SELECT.
+  
+  `createDecideScene` takes the `judgeRuleset` the play will run under, which such a skin shows.
+- 75102e8: The built-in select screen lists the library by category, while the LR2 and beatoraja screens keep their own folders. A collection's `categories` gives what the host knows of it, and `createSelectScene` takes the player's `favorites` and reports changes through `on.favorites`. A position carried from one tree to the other lands on the same chart.
+  
+  - A library with nothing to play opens on the Registry's offer. A folder read in parts asks the host for its next part through `on.more`.
+  - The skins draw a loading bar, whose icon spins on Synesthesia (slower with reduced effects, still with effects off), and what a folder says of a chart (an entry's `note`). The Plain skin counts a folder of folders by its folders, and Synesthesia heads such a list as folders and gives the folder of a Registry Artist, Team or Package its own icon.
+  - The screen remembers the folder, the focused chart and the sort for each key filter across plays, and the last selected entry of closed folders and nested categories across sessions, even when the chart order changes. Folders of the same name keep separate sorts, and lists with a fixed order keep it.
+  - Library, Level, Added from and Discover keep the selected row and the visible order during catalog updates. Removals and availability changes apply immediately, and the new order shows when the folder reopens.
+  - The native select screen can filter the open folder by text, source and playability, tells how many charts the playability filter hides while offline, and can launch a separate global text search.
+  - A changed search text is reported through `on.searched`, so the host can search the Be-Music Registry. The results past the library's are listed under heading bars, which the Plain and Synesthesia skins draw as rules.
+  - The key filter goes on after 9 keys to 24 and 48 keys, and to the other key counts found in the library: those of bmson charts and the declared `#4K`, `#6K` and `#8K` of BMS charts. LR2 keeps its original cycle.
+  - F9 toggles a chart or fixed course favorite, and F10 switches between music and courses. In a package, artist or team folder, F10 opens a fixed course containing the selected chart or another visible chart, and F10 again returns with the same folder filter. Gamepad keys 3 and 5 are assigned to favorites and course selection.
+  - The controller menu switches categories and adjusts the folder filters. `createGamepadMenuInput` is exposed so that dialogs can accept the same controller buttons as the player.
+- 522a377: The built-in skins draw 9 KEY in the colours of the nine buttons, instead of the flat white and blue of the keys-and-scratch modes. The notes are round, glossy bars, the lanes and their key beams take the buttons' colours, and the keys under the judgement line are round instead of square. A line across a note's middle marks its judgement position, which the note is centred on; mines, potions and invisible notes are centred too.
+  
+  A Pixi skin receives the colour as `button` in `renderNote`, `renderLongNote` and `renderMine`, and the stage's `layout` in `renderLanes`.
+- 0e8ead2: Draw a chart's `#CHARFILE` character on beatoraja play skins that have a `pmchara[]` character: the `.chp` motions animate on the POMYU timers in place of the skin's 2P-side character. A character that cannot be read is left out. `BeatorajaPlaySkinViewOptions.pomyuCharaProvider` supplies the character.
+- 7608e3f: The select screens show charts and courses that are not files at hand, such as those of the Be-Music Registry:
+  
+  - The built-in skins say in words how such a chart is played, or why it is not: ONLINE for one of the library's read from a server, TRIAL, PICK, LOOKING, NOT FOUND, UNAVAILABLE for one out of reach and NOT SUPPORTED for one this player lacks something for. The last two, a chart being looked up and one not found are drawn faint, and the card says why an unavailable or unsupported chart cannot be played when the cursor is on it.
+  - Deciding a chart that cannot start hands it to the host at once, without the launch outro.
+  - The built-in select screens show the statistics the catalog gives and mark missing values with a dash.
+  - beatoraja skins show a Registry chart's own note counts, density, length, BPM range and texts, and filter by them, once its chart file is read.
+  - The Be-Music Skins and beatoraja skins do not grey out a course whose missing stages the Registry delivers (`canStartCourse`).
+- 5a2c5b0: The built-in select screens show what the Be-Music Scoreboard knows of a chart: the opponent's clear lamp beside the player's on each row, and on the card the opponent's score and the difference, the player's place and the clear rate. The host answers it through `records.scoreboard`, and the new `on.around` event reports the charts around the cursor for it to ask about. The space is kept while nothing is known, so a late answer moves nothing.
+  
+  The built-in select screen can also offer sorts by the Scoreboard's records: pass `scoreboardSorts` to `createSelectScene`, and give the order of the folder it asks for with `SelectScene.setFolderOrder`. `SelectScene.sortChoices` tells the sorts on offer, and Synesthesia names the sort in force beside the number of charts.
+- 68b0074: Play KaleidBeat `#CONDITIONAL` branches. The play scene draws the notes of the branches in play only and takes `LAMP` from the new `conditionalLamp` option, and a replay plays back the branches and `LAMP` it recorded.
+  
+  - When a branch changes the tempo, the scroll rate or the length of a measure, the notes, bar lines and BPM and STOP guides follow it. On a beatoraja skin the BPM change warning, the current BPM, the white and green numbers and the end-of-notes timer follow it too.
+  - A long note that a branch lengthened stays drawn on a chart with `#SCROLL` or `#SPEED`, and the invisible notes of a branch not in play are left out.
+  - The BGA assets of every branch are preloaded, the key-bound images (`#SWBGA`) included, and the beat, scroll, speed and BGA timelines follow branch changes and seeks. The skin keeps its BGA area when only a branch brings a BGA or a key-bound one.
+  - The play's length, its audio tail and the wait before the result are measured by the branches in play.
+  - The skins' full-combo animation follows the engine's verdict, as the result's lamp does. The play's result carries the engine's count of the notes played, `playedNoteCount`, by which the BP of the chart's record and of a course stage is counted.
+  - A replay whose branches moved its notes can be played back and retried. A two-player replay gives each player the branches they took, and on a beatoraja skin the 2P end-of-notes timer (144) follows the last note of the 2P player's own branches.
+  - A replay's ghost shows the branches that replay took, with each long note ending where those branches put it, on the second playfield too. A ghost beside the playfield is placed by the notes in play.
+  - The decide screen keeps every branch in the chart it prepares (`DecideScene.resolved`), so a play made with it (`preResolved`) can take any of them, and AUTO plays and records the selected sounds. LN MODE also decides the undefined long notes of the `#WHEN` / `#ELSEWHEN` branches.
+  - The select screens count the `#DEFAULT` branches, as the play does, in a chart's note count, length, BPM range, main BPM, densities, graphs, key mode, judge rank, TOTAL and LN mode. The preview of a chart without `#PREVIEW` and the PRACTICE bar auditions sound them too, and random courses filter on the same values. Blocks inside a `#RANDOM` / `#SWITCH` branch stay out.
+- ae59d87: Add `estimateBGADownloadBytes` and `playSampleRemoteBytes`, by which a host estimates the remote BGA transfers and the known remote sample sizes of a chart without fetching files or loading audio. The BGA estimate counts each referenced file once per chart.
+- bdd5e57: The background video of an LR2 skin's decide screen can be transcoded before the screen shows (`prepareLR2DecideVideos`). Started with the screen, it waited for the videos of the select screen and came after the decide screen had gone.
+- 2737c9a: Display area info now shows AC's numbers in AC's layout: white numbers on 0–999 and green numbers rounded up, in a framed box on each cover with the white number and `NOTES-TIME` side by side. The built-in skins draw it in their own typeface and frame, with fixed-width figures. HIDDEN+ and LIFT each get a box when both are on, and the beatoraja family's green number no longer reads too high with a LIFT on. A play reports LIFT changes through `onLiftChange` (`PlaySceneEvents.lift`) so a host can keep them.
+- 071bc57: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode, with the id `dx`: the key binding, the mismatch warning and the built-in skins' play screens show DX Mode, and the select screen sets `dx:BATTLE`. Hosts that pass or compare the earlier id have to use `dx`.
+- a141f2d: Add the play setting `hiSpeedMax`, the fastest hi-speed the player can pick in a play (6.0 without it), and `playAudioTail`, which keeps a play going until its last sound has rung out and counts that sound in the play time and the seek range (off by default).
+  
+  Hand the invisible notes to skins that set `gameplay.drawsInvisibleNotes`. The Native skin now draws them: with "Show invisible notes" on, it showed none.
+- 562abba: A host can choose the folder the ffmpeg.wasm core is loaded from by defining `__BE_MUSIC_FFMPEG_CORE_BASE__` in its bundler, for example to put the core's version in the URL. Without it the core is still loaded from `/ffmpeg-core/`.
+- da22c88: The built-in skins' select card shows the focused folder instead of an empty card: its name, its size, and how many of its charts the player holds each clear lamp on, with the charts that cannot be played, as in a difficulty table, counted apart. Skins read the counts from `frame.folderLamps`. The bars for a difficulty table and its levels show how many of its charts can be played beside how many it names.
+- c9da5d0: Draw the pedal of nanasi pedal charts, which are recognized by the chart path, and keep the recorded lane mode when loading a replay.
+  
+  - The built-in skins draw the chart as one 7 KEY side with a lime pedal lane beside the keys.
+  - LR2 and beatoraja skins draw the pedal between the keys and scratch on type 19 and 9KEYS skins, and on the second scratch of double-play skins. Its key beams, bombs and long-note holds light on the lane its notes fall in, and the turntable stays still when it is pressed.
+  - Judgment timings of a generic keyboard's key on channel 16 count with the keys rather than the scratch.
+- 8e3f8c7: A replay ghost on the 2P side names the 2P player: the built-in skins' 2P plate shows the ghost's name (its `GhostSource.label`, such as a rival's) in place of PLAYER 2P. In their narrow two-playfield layout, where the chart panel has no player plates, each score panel names its side's player (`1P @handle`, `2P @rival`). A source's `label` is read once its replay has loaded, so a source may name the ghost after what it read.
+- c5defea: Accept `.bmc` and `.bmd` chart files, and follow KaleidBeat's extensions for a chart's notes, options, images and sounds:
+  
+  - Potions, dummy objects and HLN long notes are drawn. A dummy note, long note, mine or potion is never judged, so every skin draws it at 40% opacity. An HLN counts once, not twice, in a course chart's song information and in beatoraja skins' note density.
+  - LR2 skins draw each long note with its CN, HCN or HLN images and the body image for its state, falling back part by part to the LN images, and draw potions with `#SRC_POTION`. beatoraja skins draw potions with the note set's `potion` image. A skin without a potion image, the built-in skins included, draws a potion as its mine in inverted colours.
+  - CONSTANT, the BPM-change warning and the invisible-note overlay are turned on for a chart that declares `#OPTION CONSTANT`, `FORECAST` or `DISPLAYINVISIBLE`. A chart's `CONSTANT` keeps the white number the chart starts with as its visible time, as KaleidBeat does.
+  - A chart's `#LOADINGFILE` shows while the play loads and its `#READYFILE` from READY on, in the place where LR2 and beatoraja play skins draw the chart's `#STAGEFILE`. A chart without one shows its `#STAGEFILE`.
+  - A chart's `#DECIDEFILE` plays on the decide screen, its `#PLAYSTOPFILE` when the play fails, and its result sounds on a single play's result screen (`#RESULTFIRSTFILE` on the chart's first play, given as the result scene's new `firstPlay` option). They replace the theme's sounds, or play with them under `#SONGSOUNDMODE MIX`. A file that cannot be read leaves the theme's sound in its place.
+  - `#MAKER` shows as the sub-artist of a chart without `#SUBARTIST`.
+  - The declared display BPM is used for the main BPM and range on beatoraja selection screens.
+  - Missing audio and images of a difficulty patch are taken from the unique chart named by `#TARGETHASH` or `info.target_hash` in the same dropped source, also when the files are added to a library.
+- f9db4dd: Draw and play long notes as the kind the chart gives them under every judge ruleset, and take `longNoteOverride` in the play options. LN MODE now works under every ruleset instead of failing outside beatoraja's.
+- 92bf065: Draw LR2 skins closer to LR2 and OpenLR2, checked against the skins people use:
+  
+  - Read each skin again as its scene starts, so its `#IF` rows see the options, the chart, the course and the result of that moment.
+  - Draw every element in the order the skin declares it, with DxLib's blend modes (opaque, add, subtract, multiply, inverted), rectangles for the black and white special graphics, and `#TRANSCOLOR` for pictures without an alpha channel.
+  - Fill in the values that read 0 or blank on the decide, play and result screens: the best record, the folder's other charts, the target, the options, the course and the player's name.
+  - Follow the skin's own timing on the result screen (`#STARTINPUT`, the graph's draw time, the record update, `#FLIPRESULT`), and stamp the skin's cells along its gauge and score graphs.
+  - Draw the measure lines opaque and the `#SRC_AUTO_*` notes on the lanes an auto scratch plays, whatever the skin's options.
+  - Run the full gauge's timers from the start of a play whose gauge starts full, and on a course stage entered below 100 % on HARD, DEATH, P-ATTACK or G-ATTACK until its first judgment, and the full combo's after an empty POOR too.
+  - Run a timer on after its animation has played, keep the key-off animations, and draw a long note that is not held at half opacity.
+  - Draw CSV skins written for beatoraja with beatoraja's ids, gauges, judgments, buttons and digits, and with its graphs of the notes, the BPM and the timings on the select, play and result screens.
+  - Load `.cim` images, and free the stage files, back images and banners the select screen no longer draws.
+  - Move the volumes and the song list by dragging a skin's sliders, and set the lane keys, the skin's options and the replay save rule from its buttons.
+  - Show the internet ranking and the rival on the select and result screens, and pace a play against the course of the best score when the host has its replay.
+  - Show the filter column, the help texts (`#HELPFILE`), the titles for new charts and a rival's lamps on the select screen.
+  - Draw the lane covers, LIFT, image sets, missed and growing notes, PMS characters and bar parts of a CSV skin written for beatoraja.
+  - Keep the search box on the place the skin gives it on every canvas size, those of an LR2 patched to HD (1280×720) or FHD (1920×1080) included, and swipe the song list by the skin's own row height.
+  - Close a scene while one of its videos still loads without an error.
+  
+  The decide, play and result scenes take `chartFacts` (from the new `resolveSceneChartFacts`) and `playerName`, the select scene takes `playerName`, and the decide scene takes `replay`. Every scene takes `volumes` (`SceneVolumeSettings`). The select, decide and play scenes take `savesScore`, the select scene `replayAutoSave` (`ReplayAutoSaveSettings`) and `on.keyConfig`, the play scene `bestScoreReplay`, and the result scene `ranking`. `SelectRecords.hostFacts` gives a select skin what the host keeps of a chart and of the player, and `on.around` reports the charts around the cursor on every family's select screen.
+- 534d674: Play the MIDI file a chart names with `#MIDIFILE` as background music. It is synthesized in a worker before the play, with the chart's `#SOUNDFONT` or the default font, and sounds once from the start of the chart, at its own tempo and the BGM volume. It follows pauses, seeks, restarts, PRACTICE ranges and the Tempo option, and each stage of a NONSTOP course plays its own. The preview of a chart without a preview file includes it. Without the file or a font the chart plays on after a warning.
+- 00baee9: Add `canDecodeOggOpus` to the `audio` entry: it decodes a 40 ms Ogg Opus sound with `decodeAudioData` and tells whether the browser can, so a host picks an Opus delivery profile only where the keysounds will decode.
+- 8f4b614: Play a chart whose first note stands at its very start behind a blank measure, as LR2 does, so that the note can be seen coming and pressed early. The `openingMeasure` play option set to `OFF` starts the play with the chart. Replays and retries start as they were recorded, whatever the option says now.
+- 59e7337: Play a 5 / 7 KEY chart on the 2P side with `PlaySessionOptions.playSide`: the lanes take the 2P side's keys, and the built-in skins draw them at the stage's right edge with the scratch on their right and the play screen's panels on the left. LR2 and beatoraja skins keep their own 1P / 2P option. The chart, its judgment and its replay are the same on either side.
+- 7f2d535: Fix the time played at a tempo other than 1, or in a chart that sets its own speed with `#OPTION`: the result, the player's totals and the play screens of LR2 and beatoraja skins counted chart time instead, and beatoraja's play timer ran at the chart's pace. The wait after the last note also takes the chart's own speed into account. `PlayScene.getChartSeconds()` returns the chart second a play is at.
+- c235eb1: The built-in skins mark how a long note's tail is taken. A charge note to let go of at its end (CN / HCN) has a solid triangle on its tail, so it no longer looks like a note to hit, and an HLN's tail is as faint as an LN's, since nothing is judged there. A scratch HLN, and a scratch charge note under `plugout`, carry no back-spin chevron, since neither is spun back.
+  
+  The triangle and the chevron are lime inside a dark rim and point down at the tail. The chevron was white and pointed up, so it blended into the white notes beside it and was hard to see on a lit key beam.
+- b5220f1: Now Loading follows downloads: a deferred file may say how many bytes opening it downloads (`DeferredDroppedFile`'s `remoteSize`), whoever fetches such files counts the bytes that arrive on `remoteDownloads`, and the sample and BGA loads report half of their progress from those bytes (`followRemoteLoad`, `remoteBytesOf`, `createRemoteDownloads`). The progress no longer stands still while a bundle of keysounds or a large video is on its way. A play that downloads its BGA shares the progress by what the samples and the BGA each download, so a large video no longer waits near 70 %.
+- 2c65acb: Add `PlaySceneOptions.skipIntro`: the chart starts as soon as it is ready, without the skin's intro, for a play that goes on from another one the viewer is already watching.
+- c289522: Synesthesia draws its select and result screens in Japanese when the player shows Japanese: the list counts, the header and footer, the breadcrumb, the search placeholder and the fallback titles. The play terms styled as display type (`MUSIC SELECT`, `BPM`, `PGREAT`) keep their English names. A built-in kit takes the language as `lang`, which the select and result frames hand to the skin.
+
+### Patch Changes
+
+- e9addf4: Fix the page freezing for seconds whenever a colour-keyed BGA video restarts, and colour-keyed or ARGB-tinted BGA stuttering, where WebGL draws in software (no GPU, as on a CI runner, or a GPU the browser blocks): that work ran on a WebGL context drawn on the CPU, and reading each result back held the main thread. It now runs on the CPU path there, as it already did without WebGL2.
+- 94ddbfe: beatoraja skins draw their images, numbers, bar lists and judge graphs without making new objects for each of them every frame, so the browser stops for garbage collection far less often on heavy skins. What they draw is unchanged.
+- c75f0fa: Fix the Synesthesia and Plain skins splitting a double-play chart's 1P and 2P lanes to the edges of a screen narrower than 16:10, as BATTLE does. Double play keeps its lanes side by side at the centre on every landscape screen; BATTLE and a second-playfield ghost keep the split lanes.
+- acd1974: Fix the Synesthesia and Plain skins hiding the score graph in 5, 7 and 9 KEY play when the window is narrower than about 3:2. The stage name, the judgment counts and FAST / SLOW fit the narrower panels beside it.
+- efd44e1: LR2 themes packed in `.dxa` archives load faster and hold far less memory, as an image, font or video is unpacked only when a scene uses it. TGA images decode about five times as fast, and decoded TGA and DDS pixels are uploaded without copies.
+- ef51d5e: Shorten the pauses around the start of a song with an LR2 or beatoraja skin, and the stalls when an image is first used during play:
+  
+  - The skin, chart and character images of a beatoraja skin and the sheets of an LR2 skin's bitmap fonts are uploaded to the GPU before play starts, batched by texture source.
+  - An LR2 screen loads only the fonts it draws with, and their sheets are unpacked and colour-keyed without holding up the decide screen. The characters of a skin's `#LR2FONT` and `.fnt` fonts are read once instead of at every song.
+  - An image is freed with its texture. The images of the screens before stayed in memory until the browser collected them, which could hold up the decide screen and the play.
+- 84efc59: Find the Japanese-named sounds and images of a ZIP made without UTF-8 names: a name without the UTF-8 flag was read as Latin-1, so the files a chart names were reported missing. Such a name is now read as UTF-8 when its bytes are valid UTF-8, and as Shift_JIS otherwise. Skin archives follow the same rule.
+  
+  Leave a play once. A second Escape during the fade-out moves on at once, but the first exit still followed when its fade-out would have ended, so the player could be sent on twice.
+  
+  Quit on START + SELECT only when both are held for a whole second. Letting go and pressing them again within the second quit too early, and holding them as the play left could act after it.
+  
+  Let the last sounds of a play ring out:
+  
+  - A keep-pitch play above normal speed cut them short.
+  - A NONSTOP play lost its background sound as the result appeared, and cut its last sound off when FIT slowed its stage down with the pitch following the tempo.
+- 4ec88e7: Resolve chart assets through `@be-music/chart-model`'s shared rules; the folders, names and order are unchanged.
+- f890d20: Fix the BPM graph (`bpmgraph`) of beatoraja skins leaving `#SCROLL` out. The select, decide, play and result screens now plot BPM × SCROLL, as beatoraja's `SkinBPMGraph` does, and so do LR2 CSV skins written for beatoraja. The graph runs to a second past the chart's last object, BGM and BGA included, a STOP reads 0 until the next timeline, and a chart without judged notes has none.
+  
+  The play and result graphs follow the scroll modifier. After ADD or SOFTLANDING they show the SCROLL values the play drew. After REMOVE the result's graph is flat, also after a replay that recorded REMOVE, a practice play and a course stage, where it showed the chart's BPM changes.
+- 7259af0: Show a chart's long notes, note kinds, length and last note on beatoraja skins as the chart plays. They were read off the channel numbers alone:
+  
+  - A chart that writes its long notes with `#LNOBJ`, and any bmson chart, was shown as one without long notes, and the starts of its long notes counted as taps.
+  - Key 6 of a BME-type 9 KEY or a 24 KEY chart counted as a scratch and the 24 KEY wheel as keys, and the end-of-notes timers took the nine keys of a 9 KEY chart for two players.
+  - A CN or HCN counts twice among the long notes, as its end is judged too in beatoraja.
+  - A STOP without a `#STOPxx` above 0, and a BPM change within the same whole BPM, no longer meet a skin's conditions for STOPs and BPM changes. Random courses filter STOPs by the same rule.
+  - A chart's length ends with its last note, mine, sound or image. The select screen left out mines and images, and random courses counted BPM changes after the last of them.
+  - The condition for a chart that comes with a text file (`HAS_TEXT` 175, `NO_TEXT` 174) reads the files of the chart's folder on the select, decide, play and result screens. Only the play screen lit one, by the texts the notes show.
+- 025537d: A beatoraja skin's `.cim` and `.tga` images are drawn, as in beatoraja. They failed to decode, so a skin distributed with them lost its numbers and frames.
+- 14b65e7: Fix the white and green numbers of beatoraja skins:
+  
+  - They stayed the same through `#SCROLL` and `#SPEED` changes. They now follow the scroll the notes move at, so the scroll modifier counts too, and `#SPEED` does not while Visual CONSTANT is on.
+  - The "lane cover on" numbers (1312, 1313 and their main, lowest and highest BPM variants) jumped when SUDDEN+ was switched off. As in beatoraja, they keep showing the time under the cover the player set, on or off.
+- 0966b76: Place BPM changes, STOPs and notes inside a short or long measure (`#xxx02`) at their real time on beatoraja skins. The note distribution, BPM graph, song length and end-of-notes timer read a position inside any measure as if the measure were 4/4, so at 120 BPM a change in the middle of a half-length measure came at 1000 ms instead of 500 ms.
+- 08335bc: With Visual CONSTANT on, a beatoraja skin cuts the body of a long note at the note duration, without its end, and does not draw a long note whose head is further away, as in beatoraja 0.9.0. The body reached past the notes that show.
+- 331f5c9: Stop beatoraja's option panel keys from muting every play. Key 3 of panel 3 stepped the judge timing auto-adjust through LR2's modes too, so it could land on LR2 SILENT, which plays without sound, BGA, judgments and combo, while a beatoraja skin still showed OFF. The panel keys now step RANDOM, the gauge, the DP option, HS-FIX, the BGA and the auto-adjust through the same choices as the skin's buttons.
+- 69002c8: Fix ModernChic showing "Pattern Preview..." on its lanes for the whole play: the beatoraja play screen started timer 141 with the scene and never stopped it, while beatoraja runs it only during its chart preview, as the chart loads with START or SELECT held. Be-Music has no such preview, so the timer now stays off, and the lane dividers open at READY as the skin draws them.
+- f73a4ed: Fix beatoraja skins ignoring the scroll modifier. With REMOVE, ADD or SOFTLANDING selected, the notes and bar lines kept the scroll written in the chart, unlike the LR2 and built-in skins; they now follow the prepared play. Under REMOVE the bar lines, end-of-notes timer, BPM numbers, BPM graph and the BPM-change and STOP options follow it too, as in beatoraja, which changes the chart itself.
+- 92c1f67: Let a chart's large BGA images spill out of the BGA frame when it declares `#BGAOVERFLOW` (or bmson `bga.overflow`), or when KaleidBeat's guess holds and the song folder's file dates are known. The image keeps its scale against the 256 x 256 canvas and draws over the skin's decorations and, in the built-in, LR2 and beatoraja play views, over the lane covers. It stays under the notes, which remain hidden in the covered areas.
+- 61f4593: Show the chart's `#TEXT` (channel `99`) as a caption inside the skin's BGA frame. It was drawn across the top of the stage on every skin, over the lanes, score and title. The caption stands at the lower edge of the frame, wraps to its width and keeps clear of what LR2 and beatoraja skins draw over their BGA. Without a frame, as in the landscape touch layout, it goes beside the lanes.
+- 5e00958: Draw 4, 6 and 8 KEY charts on the built-in skins with white and black lanes in 7 KEY's proportions, in the place of a 7 KEY side. Every lane was white, and a 4 KEY lane was more than three times as wide as a 7 KEY one.
+- bb1d92a: Make courses and RANDOM MIX draws from charts that declare `#4K`, `#6K` or `#8K`, or a generic bmson keyboard. Their key count was not read as a number, so a course took no second chart. A bmson chart that uses only some of its lanes now counts by the keyboard its `mode_hint` names, as the key filter lists it.
+- c356404: Match the stages of a course to a large library through one index of chart paths instead of searching the library for each stage.
+- f61f0e1: Stop drawing and judging the notes that a long note of their lane covers, as LR2 and beatoraja do.
+  
+  A replay recorded with such notes, or with mines on a note or inside a long note, still plays with them. It plays in the lane mode it was recorded in when mines or invisible notes now give its chart a larger one.
+- bdc16ed: The embed preview player dropped frames because the Pixi host kept rendering its stage every frame while a DOM-drawn scene had taken the canvas out of the page, and because each frame analysed the audio spectrum even when the skin never reads it. The host now stops rendering while its canvas is out of the page, and the audio spectrum is analysed only when a skin reads it, at most once per frame.
+- 3c5e1ae: Fix what an empty POOR (空POOR) shows:
+  
+  - On a 2P lane its POOR showed on the 1P side, in a two-player play and in a one-player double play. It now shows on the lane's side.
+  - The judge plate of a beatoraja skin kept the FAST / SLOW and the timing number of the judgment before it. They now show how early or late the press was, as in beatoraja. The FAST / SLOW counts and the automatic judge timing do not change.
+  - The judge-state graph of a beatoraja skin (`judgegraph[]` type 1) turned a note not judged yet into a POOR. An empty POOR takes no note, so it leaves the graph as it was, as in beatoraja, also in the graph rebuilt after a seek.
+  - On a beatoraja skin it leaves the timer of a long note held on the lane running and does not light the lane's key beam.
+  
+  Give each judge plate of a beatoraja skin its own timing number (525-527), so a judgment on the 2P side no longer changes the 1P side's number.
+- 2230ae6: Fade Synesthesia's notes when the player asks for it. The skin ignored the opacity that CONSTANT, `#OPTION HIDDEN` and mark processed notes give a note, and drew them solid.
+- 42df1a8: Update fflate to 0.8.4, which fixes hangs and crashes on malformed compressed data.
+- ef0dc69: Update ffmpeg.wasm to 0.13.0, which transcodes BGA videos with FFmpeg 9 instead of 5. The core no longer accepts a compiled module, so the decode worker loads the wasm from its URL. A host that serves the core itself has to serve `@ffmpeg/core` 0.13.0.
+- f0c2da2: A replay of a DP FLIP play now opens with its FREE ZONEs on the side the flip moved them to. A chart with a FREE ZONE on one side only failed to open as a different chart.
+- 4b9053b: Draw FREE ZONEs, which no view drew: the zones of BM98's `17` / `27` objects, which are display-only, and those of KaleidBeat's `SF`–`SI` objects, which are judged. Every view now draws a zone on the scratch lane as a pale filled band with no line at either end, not as a long note, under the scratch notes inside it, and drops it once its end has passed; `17` / `27` objects close together draw as one zone. The notes to hit and the note counts of a chart with `17` / `27` do not change. Be-Music Skins get the zones as `frame.freeZones`, which the built-in Synesthesia and Plain skins draw.
+- 3513216: A play with a ghost on a second playfield no longer opens as a one-player play and switches to two once the ghost is read: the ghost is read from the start of the load, behind the decide screen, and a play already on the stage shows once it has settled the layout.
+- bd1d305: The beatoraja decide and result screens work out the chart's BPM graph, notes per second, judge graphs and main BPM the first time the skin asks for them. A skin that draws none of them shows the first frame of both screens sooner, and a result skin loads faster.
+- 75c6c7a: Run the Lua function behind a number, an image set or a text of a beatoraja skin while it is hidden too, as beatoraja does. A skin that follows the player's keys in the function of an unseen number, such as BniTHM's result, did not react to them.
+- e070a85: Fix the clear lamp of beatoraja skins whose lamps have several cells each, such as ModernChic's result screen, which showed FAILED for a CLEAR and did not animate. As in beatoraja, the `len` of an `image[]` now splits its cells into groups, its `ref` picks one, and the cells inside it animate. Without a `len` above 1, or inside an `imageset[]`, the image ignores its own `ref` and animates every cell.
+- 0169132: Fix a play that stayed at its first second on iOS. Safari starts a play's audio only once the finger that opened the play is up, and the play waited for a start that never came: its audio now starts at the next touch, key or click unless the play is paused. A play prepared earlier, such as an embed's replay, starts its audio when it is started.
+- 4edadee: Count the notes judged and the combo breaks the same way on every screen. Under LR2 the empty POORs and the mine hits, which its POOR count includes, were taken for judged notes:
+  
+  - The pacemaker, the MY BEST and AAA lines, the replay ghost's pace and the difference shown at each judgment ran ahead of the play.
+  - The built-in skins showed combo breaks in a play that had none, and Synesthesia could miss its FULL COMBO call.
+  - A play with mine hits could count as finished before its last note was judged.
+  - A play with empty POORs never did: ESC after its last note gave the play up instead of showing its result.
+  
+  On 9 KEY under beatoraja's rules, where a BAD leaves its note and a note can go by without a POOR, the notes judged are the play's own count, by which the progress, the pace against a ghost and a course's BP are shown.
+  
+  Show the second player's result of a two-player BATTLE by the same rules as the first player's: under LR2 its score rate and rank took the empty POORs and mine hits for notes.
+- c3d2b79: Keep the select screen where the player moved it when the library's first charts arrive; it used to go back to the top of the list, even from inside a folder.
+- d4f561c: SUDDEN+, HIDDEN+ and the LIFT no longer jump on screen when moved or switched during play: they slide to the new height over 100 ms. The play state, the judgment and the replay still take the new height at once, and the display-area readouts show the numbers of the new setting while their box follows the sliding edge.
+- 98f1bf5: Fix the key beams and bombs of beatoraja skins, which lit the PERFECT image on any judgment and went back to the first image after 250 ms. As in beatoraja, a lane now keeps its judgment, with FAST and SLOW told apart, until its next judgment or a press that judges nothing, and a value past the end of an image list shows the first image instead of the last.
+- 0aad4d7: Fix skin text staying in a fallback font, or clipped to its widths, when a web font arrives after the text was drawn: the Pixi kit now measures and draws the affected texts again once the font has loaded. This also covers the Japanese parts of a font, which the browser fetches only when a character first needs them.
+- 6a4c7e6: Keep long plays from slowing down as judgments add up: the play screens read the histories of the play state without copying them at every judgment, and DOM skins still get arrays.
+- 3f921e9: A chart of the library keeps about a third of the text it kept: the `#WAV` lines that repeat its sound list are written as their ids, and the bytes of a file name only where its text does not tell them. Parsing a chart for the list takes about a third less time.
+- b9c0e9d: Stepping a connection of a NONSTOP course of more than six stages starts from the connection the course is played with. It started from FADE for the later stages.
+- b2e7c57: A skin file that cannot be read or decoded is named in a console warning: the files of a beatoraja theme, and the images, videos and font sheets of an LR2 skin. Characters or pictures went missing without a word.
+- af04ff4: Update mediabunny to 1.66.8, which stops iterators from hanging when a decoder fails and fixes Vorbis timestamps and the memory muxers hold in long recordings.
+- 1d08432: Draw SUDDEN+ and HIDDEN+ over all nine keys of a PMS chart. Keys 6 to 9 followed the 2P settings, so a cover turned on for 1P left them bare, and the numbers on the cover were centred on keys 1 to 5. A generic keyboard of more than 35 keys had the same split.
+- 2fe705c: Stop showing a `SOFLAN` tag on the bundled skins' select screens: the BPM range already shows that the tempo changes.
+- 025537d: A skin image wider or taller than the GPU takes, such as a long strip of animation cells, is drawn from a smaller copy. An LR2 skin's image was not drawn at all, and a beatoraja skin's cells were cut at the wrong places.
+- 43e350a: Keep the lane cover keys of a built-in skin after the skin changes during a play. They stopped working until the next play.
+  
+  Play `.m1v` and `.m2v` BGA videos, as beatoraja does. They were read as images and left the BGA empty. An LR2 skin's `.m1v` and `.m2v` movies play too.
+- b11b90d: Release a play's audio when it ends. Its context closed while the low-latency compressors still ran, and the browser then kept both for as long as the page was open, for every play. `AudioBusHandle.dispose()` now returns a promise that resolves once the compressors have ended, or `undefined` when there is nothing to wait for.
+- 4bd9fd7: Fixes to held keys:
+  
+  - A lane key held as the window loses focus no longer stays down for the rest of the play. The page gets no key-up event for it, so the player now lets every held key go when the focus leaves.
+  - The select, decide and result screens forget the held keys then too. On the select screen LR2's key 6, 4 or F3 stayed held after switching to another application, so the next tap could play the saved replay, open the ranking or edit the level; on the result screen a key left held could start a retry.
+  - Turning a gamepad's turntable back presses the new direction before it lets the old one go, so the scratch lane stays down through the turn and a long note held on it goes on.
+- 82f1902: Free the `#SWBGA` videos and images of a play left while they load. The ones already loaded stayed in memory with their object URLs.
+- 0782a54: Sound the select screen's preview and the PRACTICE bar auditions as a play sounds the chart. Both ignored the pitch, length, volume, frequency and balance that `#WAVCMD` and `#EXWAV` give a sound and the volume changes of channels `97` and `98`, left out bmson notes that continue a sample (`c: true`), and played a slice that several notes share once for each of them. They now also fade a cut slice as a play does and apply an LRX note's balance and ramps.
+  
+  When the file `#PREVIEW` or `preview_music` names is missing or cannot be played, the select screen now plays the chart itself instead of staying silent.
+- 55cfdf0: An LR2 play skin showing a replay of a two-player play labels the 2P gauge the replay recorded, not the one the viewer has selected. The engine always ran the recorded one.
+- 22d35df: A replay plays back by the rules of the beatoraja release it was recorded under, so an EX-HARD gauge on 5 or 10 keys and a long note let go early end as they did in the play.
+- a362cb3: A note judged right before a negative-BPM reversal no longer comes back for the scroll back up the lane on the LR2 and built-in skins, when the frame that crossed the reversal landed further past it than the note was before it.
+- a60cb98: Ogg Vorbis keysounds no longer lose their attack in Safari. Safari's `decodeAudioData` drops the first 128 frames of nearly every Ogg Vorbis file, and up to 44 ms of a short keysound. The player now decodes a 40 ms probe before the first Ogg Vorbis sound, and where the start is cut it decodes Ogg Vorbis with libvorbis (`@wasm-audio-decoders/ogg-vorbis`, loaded on demand, on the compute workers). Chrome and Firefox decode natively as before.
+- 43e350a: Skins draw the files that they name for the screen being shown:
+  
+  - A beatoraja result skin that picks its images by the result (CLEAR or FAILED, as ModernChic does) shows the ones for this result, not those of the first result shown.
+  - A font picked in a beatoraja skin's options is used at once, not only after the theme is loaded again.
+  - Changing a beatoraja skin's options decodes only the images that the skin had not loaded yet. Each change decoded all of them again and kept the old ones in memory.
+- 84efc59: Skin and chart images no longer pile up in memory or go missing:
+  
+  - Leaving an LR2 select, decide or result screen, or changing the select skin, frees the sheets of its `#LR2FONT` bitmap fonts, which can take hundreds of megabytes. Sheets that finish loading after the screen is left are freed too.
+  - The beatoraja select screen keeps the `#STAGEFILE`, `#BACKBMP` and `#BANNER` images of the charts last shown, up to 24, and frees older ones. It kept every image it had shown until it was closed.
+  - beatoraja skins find a chart's `#STAGEFILE`, `#BACKBMP` and `#BANNER`, and the stage images of a NONSTOP course, wherever the other skins do: under another letter case or image extension, and one folder up from the chart.
+- e36a383: Draw `#SPEED` charts as Bemuse and beatoraja 0.9.0 do: every gap on the lane widens or narrows together, and the first value holds from the start of the chart. Guide: SPEED labels that first value at the start of the chart.
+- 025537d: A beatoraja theme's `.txt` and `.csv` files are loaded with its scripts, so that a Lua skin can read them with `io.open`.
+- fdfffae: In a two-player play, the 2P judgment plate of the built-in and LR2 play screens showed the 1P player's combo; it now shows the 2P player's. Both sides of a one-player double play still show its one combo.
+- b5ba3fb: After a seek in a two-player play, the 1P player's gauge and EX score graphs and judgment timings no longer include the 2P player's judgments, and the 2P player's graphs, timings, early / late counts and combos go back to the second sought instead of staying as they were before the seek.
+- 518d8e3: A chart whose `#STAGEFILE`, `#BACKBMP` or `#BANNER` could not be read, such as a song on a Bemuse server that does not serve the images its charts name, did not start on LR2 and beatoraja skins. The play now starts without the image, as on the built-in skins.
+- 04dd69d: Tell a BGA video's type from its first bytes rather than from its path: a WebM or MP4 delivered under another extension, such as a Registry release's converted video under the chart's `.mpg` path, now plays in Safari, which showed nothing when the type named the wrong format.
+- 0b93b60: An `#EXBMP` colour key reads whether a WebP image has alpha from its header, as it does for a BMP or a PNG. A WebP without alpha was treated as one with alpha, so a key with a non-zero alpha keyed pixels the BMP it was converted from would have kept.
+- 19ec490: Reduce playfield stutter when a BGA video starts by uploading its first decoded frame to the GPU while the chart loads.
+- ff8c785: Draw the built-in skin with less script time and far less memory per frame, so the browser stops for garbage collection less often during play and on the select screen. Its particle world and hit bursts reuse their memory. The play screen's panels, HUD frames, meters, gauge cells, lanes, key beams, notes and mines keep their geometry from one frame to the next and only move, stretch and change colour, where every one of them was taken apart into triangles and uploaded again 60 times a second. What it draws is unchanged.
+- 3fe3f3f: Fix a recording that fades out ending on a half-faded or unfaded frame when the scene renders slowly: the recorder now captures the fully faded frame when the fade ends, whatever the render rate, and keeps it even when the audio clock has not moved past the previous frame, and `fadeOutRecording` returns a promise that resolves once that frame is recorded.
+- 57bd322: Fix the select, decide and result screens of an LR2 skin making every sprite and text again on each frame, which filled the memory quickly on a skin with a long bar list. They now keep them from one frame to the next, as the play screen does, and lay a title out again only when it changes.
+- Updated dependencies: `@be-music/audio-synth@0.1.0`, `@be-music/skin-beatoraja@0.9.0`, `@be-music/player-skin-sdk@0.17.0`, `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/skin-lr2@0.8.0`, `@be-music/player-scene-model@0.13.0`, `@be-music/player-engine@0.21.0`, `@be-music/player-ui@0.11.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.23.0
 
 ### Minor Changes
@@ -142,7 +405,7 @@
 - 5f343fc: Add the LR2 mania options, AC and beatoraja display options, score targets and GUIDE SE, render with WebGL 2 by default, and follow LR2's lane options and each NONSTOP stage's rules more closely.
   
   - Dim the lanes under the notes by `laneBrightness`, and draw no judgment or combo while `judgeDisplay` is `OFF`, on the built-in, LR2 and beatoraja play screens.
-  - Add the select-screen operations **BATTLE (????)** (numpad 7), **M-RAN 1P** (numpad 6) and **M-RAN 2P** (Shift + numpad 6) to the key table, as AC 34's numpad sets them.
+  - Add the select-screen operations **BATTLE (DX Mode)** (numpad 7), **M-RAN 1P** (numpad 6) and **M-RAN 2P** (Shift + numpad 6) to the key table, as AC 34's numpad sets them.
   - Skip drawing the notes of the scratch lanes AUTO SCRATCH plays while `autoScratchNotes` is `HIDE`, on the built-in, LR2 and beatoraja playfields. The notes still play and count.
   - Draw beatoraja's judge area (the judge windows as coloured bands above the judge line) while `showJudgeArea` is on, and draw a judged tap note with the skin's processed-note image, or dimmed, while `markProcessedNotes` is on. Both work on the built-in, LR2 and beatoraja playfields.
   - The LR2 and beatoraja result screens scroll a course run's stage list when it has more stages than the skin's rows (LR2's five, beatoraja's ten): one stage up every two seconds until the last is on the bottom row, then from stage 1 again, so every stage is shown.
@@ -164,7 +427,7 @@
   - LR2's S-RANDOM and CONVERGE on a nine-key chart can put a note on the 2P scratch, outside the playfield, and LR2's CONVERGE puts its 2P target one lane to the right (key 0 is key 1, the last key points past the keys), as LR2 does. S-RANDOM 9KEY corrected keeps to the nine keys, and CONVERGE corrected does both corrections.
   - Play a recorded SOFTLANDING back from its scroll timeline, and reject a recording without one.
   - Add the select-screen operation **LR2 mania options** (`select.mania-options`, F2 on the LR2 key map, unbound on beatoraja's where F2 reloads the folders) and the `SelectSessionEvents.maniaOptions` callback a host shows them from.
-  - RANDOM draws the same arrangement under every source and ruleset, as beatoraja's lane shuffle does, so a seed gives beatoraja's arrangement; LR2's fixed key then moves the original key 1 to the chosen key under every ruleset. AC's S-RANDOM runs LR2's, as before, and a play option mismatch names it S-RANDOM (LR2 / ????).
+  - RANDOM draws the same arrangement under every source and ruleset, as beatoraja's lane shuffle does, so a seed gives beatoraja's arrangement; LR2's fixed key then moves the original key 1 to the chosen key under every ruleset. AC's S-RANDOM runs LR2's, as before, and a play option mismatch names it S-RANDOM (LR2 / DX Mode).
   - Show the song being played in a NONSTOP play: the built-in skins (Plain and Synesthesia) used to show the course's title for the whole run. They now show each stage's title, artist and genre, crossfading over 0.6 s as the next stage begins. LR2 and beatoraja skins keep their own rules.
   - Speed up stitching a NONSTOP course from a large library. `createNonstopAssets` built a reverse index over every file of each stage's source to name a found file, which on a library of hundreds of thousands of files made the stitch take most of a second and froze the page; it now takes the key the lookup found the file under. A WAV's codec and folder fallbacks are collected in one pass instead of one lookup chain per fallback.
     - New `resolveChartAudioAssetCandidates`: every file `resolveChartAudioAsset` can play for a path, best first, each with its key in the source.
@@ -438,7 +701,7 @@
 - 3f14736: Carry final combo eligibility from the engine into result scores so beatoraja FIVEKEYS/PMS results do not award full-combo lamps after empty POOR broke the combo.
 - 6475431: MIRROR and RANDOM now permute every key lane of the resolved mode instead of only occupied lanes. This fixes sparse charts, preserves long-note endpoints and secondary-note placement, and keeps historical replay arrangements unchanged.
 - b896eb3: Preserve the engine's mine-POOR count in result scores so LR2 course-stage records count mine hits and unjudged notes correctly.
-- 7e0797c: Display the That-Which-Must-Not-Be-Named ruleset as `????` in built-in skins and use `____` for engine and replay identifiers.
+- 7e0797c: Rename the That-Which-Must-Not-Be-Named ruleset in built-in skins, and use its new id for engine and replay identifiers.
 - 7f66a6f: Fix missing landmine notes in beatoraja skins by including the engine's separate mine list in the sorted note drawing stream, including the READY display before playback starts.
   
   Honor Show invisible notes in beatoraja skins, displaying hidden keysound objects as green inspection markers only while the option is enabled, including changes during play.
@@ -595,7 +858,7 @@
   - 24 KEY and 48 KEY charts no longer squeeze 24 lanes per side into the 7K playfield (8 px each): 24 KEY fills the column left of the BGA monitor (about 10.5 px a lane, the monitor stays), and 48 KEY spreads both banks across 616 px (about 12.8 px a lane). The core lane renderer and every built-in skin share the new layout, so chrome, notes, and judgements line up.
   - Key beams read more clearly in every built-in skin: a pressed lane lights a laser in its colour (cool white, electric blue, and red in Phantom; each lane's light in Synesthesia; graphite, cobalt, and vermilion ink in Lattice) that stands near solid at the judgement line and eases out up the lane, so the upper lane where notes are still falling only carries a faint tint.
   - 5 / 7 / 10 / 14 KEY lanes now have fixed widths in proportions taken from the arcade cabinet — a 41 px scratch, 24 px white keys, 19 px black keys (a 7K side stays 194 px) — so a 5K or DP chart never stretches its lanes sideways; the playfield narrows or widens instead. White-key lanes also get their own background tone in every built-in skin, while the scratch lane shares the black keys' background.
-  - Skinless lanes now sit edge to edge (the 2 px gaps between lanes are gone) and every built-in skin draws notes and long notes across the full lane width. In That-Which-Must-Not-Be-Named double play (10 / 14 KEY) the 1P and 2P banks stand 60 px apart, about 0.31 of a side as on the arcade cabinet (`_____DP_SIDE_GAP`), and every built-in skin draws the judgement line and lane grid per side (`resolveLaneRuns` in the skin SDK) so nothing crosses the gap; 48 KEY keeps its banks together.
+  - Skinless lanes now sit edge to edge (the 2 px gaps between lanes are gone) and every built-in skin draws notes and long notes across the full lane width. In That-Which-Must-Not-Be-Named double play (10 / 14 KEY) the 1P and 2P banks stand 60 px apart, about 0.31 of a side as on the arcade cabinet (`DX_DP_SIDE_GAP`), and every built-in skin draws the judgement line and lane grid per side (`resolveLaneRuns` in the skin SDK) so nothing crosses the gap; 48 KEY keeps its banks together.
   - Built-in skin text is now vertically aligned by its capitals: Pixi sizes a line box from accent and descender ink, so faces like Anton and Michroma sat visibly low in every plate and button; each face's offset is measured once and corrected through the text pivot.
   - Built-in skin text now rasterizes at the final device density (viewport scale x renderer resolution) instead of being magnified from the 640x480 design canvas, so labels and numbers stay crisp at any window size; glow shadows get texture padding so they no longer clip into hard rectangles.
   - The Pixi renderer now uses the display's full `devicePixelRatio` instead of capping it at 2x, so 3x displays render the scenes at native density.

@@ -7,6 +7,8 @@ import { serviceHeaderTemplate, serviceSkipLinkTemplate } from './header-templat
 export { serviceHeaderTemplate, serviceSkipLinkTemplate };
 import { buildInfoTemplate, publicBetaNoticeTemplate, serviceFooterTemplate } from './footer-template.ts';
 export { buildInfoTemplate, publicBetaNoticeTemplate, serviceFooterTemplate };
+export { localTimeTemplate, type LocalTimeInput } from './local-time-template.ts';
+export type { LocalTimePrecision } from './local-time-model.ts';
 import type { BuildInfo } from './build-info.ts';
 import type { Locale } from './locale.ts';
 import type { ServiceFooterInput } from './footer.ts';
@@ -62,10 +64,13 @@ export function serviceSkipLink(locale: Locale): string {
 
 export { authButtonTemplate, authPanelTemplate, type AuthButtonInput } from './auth-template.ts';
 export { avatarTemplate, accountIdentityTemplate } from './account-identity-template.ts';
-export type { ServiceAccountIdentity } from './account-model.ts';
+export { resolveAccountIdentity, type ServiceAccountIdentity } from './account-model.ts';
 export { skeletonGroupTemplate, skeletonTemplate } from './skeleton-template.ts';
 export type { SkeletonInput, SkeletonLength, SkeletonShape } from './skeleton-model.ts';
+export { progressTemplate } from './progress-template.ts';
+export type { ProgressInput } from './progress-model.ts';
 export {
+  serviceSwitcherTemplate,
   languageMenuTemplate,
   languageLinksTemplate,
   type PopoverInput,

@@ -36,7 +36,7 @@
   - [Increase/Decrease](#increasedecrease)
 - [Long Note](#long-note)
   - [How to count NOTES](#how-to-count-notes)
-  - [Long-note style](#long-note-style)
+  - [Long-note kinds](#long-note-kinds)
   - [Manual Play](#manual-play)
   - [Auto Play](#auto-play)
   - [AUTO SCRATCH](#auto-scratch)
@@ -45,7 +45,7 @@
 
 ## Compat rulesets
 
-Every play uses the compat ruleset selected through `PlayerOptions.judgeRuleset`. The available values are `lr2` (the default), `beatoraja`, `____`, or `plugout`. The ruleset determines judgment windows, which note a press judges, long-note behavior, empty POOR, gauge types and curves, and scoring. [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) · [`docs/replay.md`](./replay.md)
+Every play uses the compat ruleset selected through `PlayerOptions.judgeRuleset`. The available values are `lr2` (the default), `beatoraja`, `dx`, or `plugout`. The ruleset determines judgment windows, which note a press judges, long-note behavior, empty POOR, gauge types and curves, and scoring. [`packages/player-engine/src/ruleset/definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) · [`docs/replay.md`](./replay.md)
 
 The live engine and replay simulator read the same tables. An equivalence test suite checks that each judgment matches for the same recorded input stream.
 
@@ -62,6 +62,10 @@ The rest of this chapter describes the **`lr2` ruleset**, which is the default.
 A window is a signed `[late bound, early bound]` pair in microseconds, resolved per lane kind (key vs scratch) and
 per context (note vs long-note end). LR2 uses one table for all four contexts; beatoraja widens scratch by 10 ms
 per judge and gives long-note ends their own table.
+
+LR2 compares times in whole milliseconds. Be-Music compares them in microseconds under every ruleset, LR2's included: a
+replay records microseconds, lr2oraja judges LR2's windows in microseconds too, and the two never differ by more than
+1 ms.
 
 ### Baseline widths
 
@@ -82,7 +86,7 @@ empty-POOR path. `POOR` is a note that was missed outright.
 
 ### That-Which-Must-Not-Be-Named windows and their evidence
 
-The `____` ruleset rests on community measurement [C] for its ordinary notes only, and keeps every other bound visibly provisional ([#1189](https://github.com/nulltask/be-music/issues/1189)).
+The `dx` ruleset, DX Mode, follows That-Which-Must-Not-Be-Named. It rests on community measurement [C] for its ordinary notes only, and keeps every other bound visibly provisional ([#1189](https://github.com/nulltask/be-music/issues/1189)).
 
 | Context                    | Window                                                                             | Evidence                                                                                                                                                                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,7 +95,7 @@ The `____` ruleset rests on community measurement [C] for its ordinary notes onl
 | CN release                 | only PGREAT inside ±200 ms; BAD to +220 / -280 ms                                  | The rule is [C]: the release judgment "only has PGREAT; GREAT and GOODs get automatically upgraded to PGREAT". The bounds are provisional: beatoraja's SEVENKEYS long-note end GOOD and BAD windows (`JudgeProperty` [V]), unscaled |
 | CN after a BAD / POOR head | no tail judgment                                                                   | [C] (same page)                                                                                                                                                                                                                     |
 
-iidx.org's "±120, ±160, ±200, {+220, -280}" release windows describe beatoraja, not this game. A play judged under `____` stores these bounds in its result like any other; results that depend on an empty POOR or a CN release near a bound are only as exact as the borrowed values.
+iidx.org's "±120, ±160, ±200, {+220, -280}" release windows describe beatoraja, not this game. A play judged under `dx` stores these bounds in its result like any other; results that depend on an empty POOR or a CN release near a bound are only as exact as the borrowed values.
 
 ### BMS initial judgment width
 
@@ -131,13 +135,7 @@ If there are multiple `A0` events, they are applied in chronological order, and 
 In the current implementation, this dynamic change is applied on the manual judgment side of `manualPlay()` and `AUTO SCRATCH`.
 Normal `AUTO` treats all notes as `PERFECT`, so the judgment width derived from chart rank does not affect the score result.
 
-After changing the dynamic judgment width, use the new `BAD` width for the next process.
-
-- Input candidate note search
-- Classification of `PERFECT` / `GREAT` / `GOOD` / `BAD` / `POOR`
-- Missed note detection
-- Determination of expiration of mines/invisible notes
-- Determining the end point of a long note
+A `#EXRANKxx` change applies under `lr2` only. It moves `PGREAT` / `GREAT` / `GOOD`, for note heads and long-note ends alike. `BAD` stays at `±200ms`, so the search for a candidate note, the detection of a missed note and the expiry of an invisible note do not move.
 
 Each judgment reads the width in force at its own instant, as LR2 reads its one global `judgetime[]`: a press (the
 candidate search, its classification, the multi-BAD collector, a mine's press leg, a press on a held long note) uses the
@@ -162,8 +160,8 @@ In the current implementation, bmson does not have dynamic judgment width change
 
 ### Override for debugging
 
-The `judgeWindowMs` option directly overrides only the `BAD` width.
-`PGREAT` / `GREAT` / `GOOD` use the scaling result derived from rank as is.
+The `judgeWindowMs` option overrides the `BAD` width under `lr2` and `plugout`; `beatoraja` and `dx` ignore it.
+`PGREAT` / `GREAT` / `GOOD` keep the scaling result derived from rank, but under `lr2` none exceeds the override: `50` also makes `GOOD` ±50 ms.
 
 This override applies not only to the initial judgment width but also after dynamic changes by `#EXRANKxx` in BMS.
 This means that even if `#EXRANKxx` changes, the `BAD` width with debug overrides will always be that fixed value.
@@ -173,7 +171,7 @@ This means that even if `#EXRANKxx` changes, the `BAD` width with debug override
 The rank display resolved from the current chart is displayed on the song selection list, TUI, and result screen.
 BMS with `#DEFEXRANK` will display that number, and normal `#RANK 0-4` will display the corresponding label.
 Similarly, `PLAYLEVEL` uses the display value resolved from the chart, and if `#PLAYLEVEL` is omitted in BMS, it will give a BM98-compatible default value of `3`.
-When `PLAYLEVEL` is `0`, player uses `?` for display. The string `PLAYLEVEL` is displayed as is, and decimal values ​​​​are also displayed without rounding.
+The terminal player shows `?` for a `PLAYLEVEL` of `0` and rounds decimals to two places; the browser's built-in skins show the value as it is. A string `PLAYLEVEL` is displayed as is.
 `DIFFICULTY` only displays integers between `1-5`. In the song selection list, arrange them in the order of `PLAYER -> DIFFICULTY -> PLAYLEVEL -> filename`, use the keys `1-5` to switch the `DIFFICULTY` filter, and press `0` to cancel it. A chart whose `DIFFICULTY` is unspecified or out of range gets one estimated from its names instead (a difficulty word in the subtitle or a bracketed part of the title, such as `[SP ANOTHER]`, else a word or an abbreviation in the file name, such as `_hyper` or `7a`), as beatoraja fills one in for its song database. When the names suggest none, the note count gives one by beatoraja's bounds (under 250 notes BEGINNER, 600 NORMAL, 1000 HYPER, 2000 ANOTHER, else INSANE). An estimated value is sorted and filtered like a declared one and shown with a mark: `?` from the names (`3?`, `HYPER?`), `??` from the note count (`3??`, `HYPER??`), which is right far less often (about 60% against charts that name their difficulty, against 97% for the names). A chart with neither, or without notes, is not filtered and is displayed as `-`. Replays, scores and written charts keep only the chart's own `#DIFFICULTY`.
 
 A BMS that has dynamic changes using `#EXRANKxx` will have a displayed rank of `RANDOM`.
@@ -206,7 +204,7 @@ When the judgment is confirmed, do the following:
 - Add `summary.bad`.
 - Set combo back to 0.
 - Update score.
-- For ordinary note `BAD`, set groove gauge to `-4`.
+- For ordinary note `BAD`, apply the gauge's `BAD` change (`-4` on `GROOVE`).
 
 ### `POOR`
 
@@ -217,7 +215,7 @@ When `POOR` occurs, do the following:
 
 - Add `summary.poor`.
 - Set combo back to 0.
-- Set groove gauge to `-6`.
+- Apply the gauge's `POOR` change (`-6` on `GROOVE`).
 - Fire POOR BGA. The miss layer stays visible for 500 ms — the shipped default of LR2 (`<poorbga>500</poorbga>` in its `config.xml`) and of beatoraja (`misslayerDuration`). On a beatoraja skin the window runs from the miss whatever is judged meanwhile, and outside it the layer draws over the base, as `BGAProcessor` does.
 - Update judge/combo display to `POOR`.
 
@@ -229,37 +227,60 @@ A press goes through these steps in the judge core (`judge-core-press.ts`); the 
 
 ```mermaid
 flowchart TD
-  press(["press on lanes"]) --> mines["settle mines<br/>(never consumes the press)"]
-  mines --> held{"lane holds a<br/>long note?"}
+  press(["press on lanes"]) --> held{"lane holds a<br/>long note?"}
   held -->|"yes, for that lane"| ln["re-press or<br/>pressDuringLongNote"]
-  held -->|no| scan{"unjudged note whose own<br/>windows take the press?"}
+  held -->|no| mines{"LR2's mine rule, and a mine<br/>is the lane's next object?"}
+  mines -->|yes| mine(["the mine alone takes<br/>the press"])
+  mines -->|no| scan{"unjudged note whose own<br/>windows take the press?"}
   scan -->|"yes: best by<br/>ruleset selection"| judge["judge the note<br/>(+ multi-BAD)"]
-  scan -->|no| fb["lane fallback<br/>keysound"]
-  fb --> miss{"note within the<br/>ruleset miss window?"}
-  miss -->|yes| empty["empty POOR"]
-  miss -->|no| harmless(["nothing else"])
+  scan -->|no| miss{"note within the<br/>ruleset miss window?"}
+  miss -->|yes| empty["empty POOR, with<br/>that note's keysound"]
+  miss -->|no| harmless(["the lane's own<br/>keysound only"])
 ```
 
-- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's is `{0, 1 s}` (lr2oraja's `JudgeProperty` LR2 miss window — fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late.
-- It fires **repeatedly** for the same note while mashing in front of it (LR2's `MissCondition.ALWAYS`, including in front of already-judged notes).
+- The mines come first under `lr2`, `dx` and `plugout`: see [Landmines](./player-spec.md#landmines).
+- The trigger condition is that a note on the same lane falls inside the **ruleset's miss window**. LR2's reaches less than 1 s ahead of the note and never behind it (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7524`; fixed, independent of rank / EXRANK), so under `lr2` an empty POOR never fires after a note passes and a press with no note within the next second is harmless: only the keysound plays. beatoraja's window reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
+- Under `lr2` and `plugout` an empty POOR is about the lane's **next unjudged note** alone (`emptyPoorOnNextNoteOnly`). A note already judged draws none, so a lane whose last note is judged can be pressed freely. `beatoraja` and `dx` take the note nearest to the press, judged or not (beatoraja's `MissCondition.ALWAYS`).
+- It fires **repeatedly** for the same note while mashing in front of it, except on 9 KEY under `beatoraja`.
+
+A press can judge more than one note (**multi-BAD**, `multiBad`). Under `lr2`, a press that judges a tap BAD goes on to the lane's next object inside the BAD window, until it meets one that it does not judge BAD (OpenLR2 `ProcSinglenote`, `LR2f.cpp:7518-7521`):
+
+- An LN there is judged once, by its start point, and leaves the lane as a tap does.
+- A CN or HCN, which LR2 does not have, ends the chain untouched.
+- A mine ends the chain, and goes off if it is less than the early GREAT bound ahead.
+
+`plugout` passes the press on only to a note less than 3 ms after it.
+
+On 9 KEY, `beatoraja` charges a note **one miss at most** (`oneMissPerNote`, from beatoraja's `JudgeProperty.PMS`: `MissCondition.ONE`, and no BAD in `judgeVanish`):
+
+- A BAD costs gauge and breaks the combo as elsewhere, but leaves its note on the lane, and starts no hold on a long note. An empty POOR is charged to the nearest unjudged note that has drawn no miss.
+- From then on only a press within GOOD takes the note. A press farther from it passes on to the next note in reach.
+- If no press takes it, the note goes by without a POOR. The tail of a CN or HCN is still missed, once.
+- `summary.judgedNotes` counts the notes judged, since the judgments no longer tell: a note hit after its BAD has two, and one that goes by after an empty POOR has none.
+- A play is a FULL COMBO when the running combo covers every note, so an early BAD on the first note does not prevent it.
 
 Empty POOR mirrors LR2's phantom-press behaviour:
 
 - Increment `summary.emptyPoor`, and do NOT touch the note-judgment counters (`perfect` / `great` / `good` / `bad` / `poor`) — no note was consumed. Whether a player's POOR counter displays the two summed is a presentation choice; LR2's does (OpenLR2 `ApplyJudgeNote` increments `playerstat.poor` for the empty-POOR branch).
 - Do NOT change EX-SCORE or the score.
-- Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do, LR2 and That-Which-Must-Not-Be-Named do not.
+- Cut the combo only where the ruleset says to (`comboBreaksOnEmptyPoor`): beatoraja's five-key and PMS rules do; LR2, DX Mode and plugout do not.
 - Apply `EMPTY_POOR` to the gauge — the delta lives in the ruleset's gauge table ([`gauge-tables.ts`](../packages/player-engine/src/ruleset/gauge-tables.ts)). Under `lr2`: GROOVE `-2`, HARD `-2` (subject to the TOTAL multiplier), EASY `-1.6`, DEATH `0`. Nearly harmless on GROOVE / EASY; a drain on HARD.
 - Trigger POOR BGA (`trigger-poor-bga`).
-- Flash the judge display as `POOR` for 0.6 s (`publishJudgeCombo('POOR', combo)`). The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
+- Show `POOR` on the judge display of the lane pressed, for as long as the skin shows any judgment (1 s in the terminal) (`publishJudgeCombo`, with the lane as `channel`, `poor: 'empty'` and, as `emptyPoorDeltaMs`, how late the press is for the nearest note in reach, negative when early; it counts as neither FAST nor SLOW), so a press on a 2P lane shows on the 2P side, in a two-player play and in a one-player double play alike. LR2 and beatoraja agree: LR2 applies the empty POOR with its lane and takes the side from it (OpenLR2 `LR2f.cpp:7525`, `7585`, `ApplyJudgeNote`), and beatoraja passes it to `updateMicro` with the lane, which picks the judge region (`JudgeManager.java:440`, `452`, `458`, `677-692`). When a press reaches several lanes, it is the first with a note in reach. On a beatoraja skin the cue shows the [MISS image](./beatoraja-skin.md#judgment-image-on-the-judge-plate), ends no long note held on the lane and gives the lane the [judgment value](./beatoraja-skin.md#lane-judgment-values) 10 or 11, which puts a key beam of two images back to its first one. The LR2 spec separates op 246 (1P empty POOR) / 266 (2P empty POOR) from op 245 / 265 (missed POOR), but both NOWJUDGE indices currently resolve to the same `'poor'` skin slot in this implementation, so the rendered sprite is identical.
 
-If a keysound fallback exists, play it first.
-The fallback is the latest same-lane WAV whose early `BAD` window has already opened, so a blank press between two notes keeps playing the previous WAV until the next note's judgment window begins.
-The next note's WAV is never used before that window opens.
+A press that judges no note still sounds, as in LR2 and beatoraja:
+
+- An empty POOR plays the keysound of the note it is about.
+- Any other press plays the lane's own keysound: that of the last note the lane has got to. The lane gets to a visible note when the note is judged, or else at the note's time, and to an invisible note at its time. Before that it is the lane's first visible note.
+- While a mine is the lane's next object under LR2's mine rule, a press plays nothing.
+
+`plugout` moves the lane's sound by a rule of its own ([`plugout-lane-sound.ts`](../packages/player-engine/src/core/plugout-lane-sound.ts)).
+
 Without key-state input (a terminal that sends no release events, so key repeat re-sends the key that played a long note), a note-less press on a lane before the tail of a long note it played is taken as a key repeat: it judges nothing and fires no empty POOR. With key-state input (kitty keyboard protocol, browsers, replays) there is no such window: every press is a real press and is judged as LR2 and beatoraja judge it.
 
 ### Landmine
 
-A mine does not emit a judgment cue or change combo/EX-SCORE. LR2beta3 increments POOR and `minePoor` once, with only the mine's raw damage; the other rulesets keep gauge-only accounting.
+A mine does not emit a judgment cue or change combo/EX-SCORE. LR2beta3 increments POOR and `minePoor` once, with only the mine's raw damage. DX Mode and `plugout` take that policy; `beatoraja` keeps gauge-only accounting.
 It only applies the mine damage to the gauge and triggers `#WAV00` when defined. See [Landmines](./player-spec.md#landmines) for the detonation conditions and the damage rule.
 An object value that is not a two-character upper-case base36 ID (or is `00`) falls back to the default damage of `4%`; under `#BASE 62` this also covers lower-case values. A bmson mine without `damage` deals zero damage.
 
@@ -298,35 +319,37 @@ EX-SCORE is That-Which-Must-Not-Be-Named compatible.
 
 - `lr2` reports LR2's money score, `floor((4 × PGREAT + 2 × GREAT + GOOD) × 50000 / notes)`, capped at `200000`.
   It is purely a function of the judge tally — there is no combo term.
-- `beatoraja` and `____` report EX-SCORE, which is what they display. That-Which-Must-Not-Be-Named retired its own money score in
+- `beatoraja` and `dx` report EX-SCORE, which is what they display. That-Which-Must-Not-Be-Named retired its own money score in
   BISTROVER.
+- `plugout` reports plugout's own score, `100000 × PGREAT / notes + 50000 × GREAT / notes + 25000 × GOOD / notes`, each
+  term truncated to an integer, `100000` at most.
 
 Hosts import score types and helpers from `@be-music/player-engine/ruleset`: `ScoreSummary`, `JudgmentKind`,
-`createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolve____RankIndexFromScore`, `resolve____RankLabel`,
-`_____RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
+`createEmptyScore`, `computeScoreRate`, the DJ Ranks (`resolveDXRankIndexFromScore`, `resolveDXRankLabel`,
+`DX_RANK_LABELS`), `resolveLR2MoneyScore` and `resolveDisplayedPoor`.
 
 ### Empty POOR
 
 An empty POOR (空POOR) is a press with no note in reach but one inside the ruleset's miss window. It costs gauge
 and fires the POOR cue without consuming a note, so it never reaches EX-SCORE and is counted in
 `summary.emptyPoor` rather than `summary.poor`. LR2's miss window is early-only (`{0, 1 s}`) — a press up to a
-second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late.
-Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes, LR2 and That-Which-Must-Not-Be-Named say no.
+second before a note charges one, a press after never does; beatoraja's reaches 500 ms early and 150 ms late (175 ms on 9 KEY).
+Whether it breaks the combo is the ruleset's call: beatoraja's five-key and PMS rules say yes; LR2, DX Mode and plugout say no.
 
 Whether a player's POOR counter displays `poor` and `emptyPoor` summed is a presentation choice, carried by the
 ruleset as `emptyPoorCountsInPoorDisplay`. LR2's counter does sum them (OpenLR2 `ApplyJudgeNote` increments
 `playerstat.poor` for the empty-POOR branch, and LR2 exposes no separate stat), so the web play session folds
 them into its display copy under `lr2` — the POOR row, BP, and the per-judge rates all follow. beatoraja shows an empty-POOR
-figure of its own and That-Which-Must-Not-Be-Named's counter is unmeasured, so both keep them apart. `PlayerSummary` always reports the
+figure of its own, That-Which-Must-Not-Be-Named's counter is unmeasured, and `plugout` does not sum them either, so these three keep them apart. `PlayerSummary` always reports the
 split.
 
 ## Groove Gauge
 
 ### Basic policy
 
-- The gauge is picked with `PlayerOptions.gauge`, spelled in LR2's names (`GROOVE` / `EASY` / `HARD` / `DEATH`),
+- The gauge is picked with `PlayerOptions.gauge`, spelled in LR2's names (`GROOVE` / `EASY` / `HARD` / `DEATH` / `P-ATTACK` / `G-ATTACK`),
   and each ruleset maps that pick onto its own line-up: `GROOVE` is beatoraja's `NORMAL`, `DEATH` its `HAZARD`,
-  and That-Which-Must-Not-Be-Named refuses a bare `DEATH` outside a course. Its course gauges use `EXHARDCLASS` for `DEATH`.
+  and DX Mode refuses a bare `DEATH` outside a course. Its course gauges use `EXHARDCLASS` for `DEATH`.
 - The ruleset owns the curve: per-judge deltas, TOTAL scaling, guts softening, the death border, and the clear
   rule (a threshold for the recovery gauges, "never bottomed out" for the survival gauges).
 - The selected gauge governs the run. It is not a colour: HARD really drains, and a HARD run that bottoms out
@@ -334,7 +357,8 @@ split.
 - A survival gauge that empties ends the play there, as in LR2 and beatoraja (`PlayerOptions.endOnFailure`, default
   `true`): the judgment that emptied it is the last one counted, and the play stops. With `endOnFailure: false` the run
   keeps judging to the end of the chart on a dead gauge. The replay records the flag, so re-simulations stop at the
-  same judgment; logs from before it existed keep judging to the end.
+  same judgment; logs from before it existed keep judging to the end. A gauge auto-shift policy other than NONE plays
+  on, and so does a single chart on plugout's gauges, whose emptied gauge stays at 0 (`resolveGaugeEndOnFailure`).
 - A course stage (`PlayerOptions.course`) runs on the ruleset's course gauge instead, starting from the value the
   previous stage left. See [Courses and dan certification](./course.md#playing-a-course-stage). Under `lr2` a
   GROOVE or EASY pick still holds mine damage at `2%` on the course gauge, as LR2 does for those picks in a course
@@ -349,12 +373,14 @@ split.
 
 - `GROOVE` starts at `20%`, floors at `2%`, and clears at `80%`
 - `EASY` starts at `20%`, floors at `2%`, and clears at `80%` with gentler numbers
-- `HARD` / `EX-HARD` / `DEATH` start at `100%` and fail the moment they drop below `2%`
+- `HARD` / `DEATH` start at `100%` and fail the moment they drop below `2%`. LR2 has no `EX-HARD`; its `P-ATTACK` and
+  `G-ATTACK` are offered too ([Play options](./play-options.md))
 - Upper limit is `100%`
 - When `#TOTAL` is specified (and above 0), use that value as is
 - When `#TOTAL` is absent or ≤ 0, LR2's note-count formula supplies it (`LR2_bmsload.cpp`): `(n / 5 + 200) × 0.8` below
   400 notes, `((n - 400) / 2.5 + 280) × 0.8` below 600, `((n - 600) / 5 + 360) × 0.8` above. beatoraja uses its own
-  default (`max(260, 7.605 n / (0.01 n + 6.5))`); the That-Which-Must-Not-Be-Named gauge does not read TOTAL at all (its recovery comes from
+  default (`max(260, 7.605 n / (0.01 n + 6.5))`, or `max(300, 7.605 (n + 100) / (0.01 n + 6.5))` in the 24 / 48 KEY and
+  generic keyboard modes), and plugout LR2's curve without the `× 0.8`, truncated to an integer; the DX Mode gauge does not read TOTAL at all (its recovery comes from
   the note count), and the TOTAL it reports follows the LR2 curve.
 - By default, bmson `info.total` is not an absolute TOTAL but a percentage of the ruleset's default: every ruleset plays it as
   `total / 100 ×` its own default, and a value ≤ 0 means 100 % (beatoraja `BMSPlayerRule.validate`). A bmson chart
@@ -388,50 +414,70 @@ The `HARD` / `EASY` variants follow the LR2 values (beatoraja `GaugeProperty`'s 
   the comparison, so "display 30 %" is internal 32 %).
 - `EASY`: gains are `1.2×` GROOVE, damage is `0.8×` GROOVE (`BAD -3.2` / `POOR -4.8` / `empty POOR -1.6`). The clear threshold stays at `80%`, same as GROOVE.
 - `DEATH`: no recovery (`PGREAT` / `GREAT` / `GOOD` `0`); `BAD` / missed `POOR` are `-100` (instant death); an `empty POOR` costs nothing (`0`). beatoraja's `HAZARD` keeps its own `+0.15` / `+0.06` recovery and `empty POOR -10`.
-- `DEATH` (LR2's HAZARD) also needs `80%` or more at the end of a single chart to clear, as LR2's CheckClear checks it like GROOVE ([L1842-L1862](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L1842-L1862)): a mine can leave a surviving run FAILED, and a clear earns NORMAL. `DEATH-CORRECTED` (**DEATH corrected** in the Options dialog) is the same gauge without that border: it clears by surviving. Under beatoraja and ???? rules it reads as their `DEATH`, and a course plays both on the same course gauge ([#1082](https://github.com/nulltask/be-music/issues/1082)).
+- `DEATH` (LR2's HAZARD) also needs `80%` or more at the end of a single chart to clear, as LR2's CheckClear checks it like GROOVE ([L1842-L1862](https://github.com/GOMazk/OpenLR2/blob/583a38503555e59c4bafa49d60b9d0714c9007c2/LR2f.cpp#L1842-L1862)): a mine can leave a surviving run FAILED, and a clear earns NORMAL. `DEATH-CORRECTED` (**DEATH corrected** in the Options dialog) is the same gauge without that border: it clears by surviving. Under beatoraja rules it reads as beatoraja's `DEATH`, DX Mode refuses both outside a course, and a course plays both on the same course gauge ([#1082](https://github.com/nulltask/be-music/issues/1082)).
 - `HARD` / `DEATH` collapse to `0%` (FAILED, no recovery) the moment they drop below `2%`. Raw deltas such as mine damage bypass the guts softening and the TOTAL multiplier.
 
 ## Long Note
 
 ### How to count NOTES
 
-How many judgments a long note is worth is the ruleset's call. LR2 plays every long note as an LN and counts one;
-charge-note styles judge the head and the tail separately and count two.
+A long note's kind decides how many judgments it is worth, under every ruleset: an LN and an HLN one, a CN and an HCN
+two (head and tail). The note count, TOTAL's default and the EX-SCORE total follow the kinds the play uses, after the
+[Long Note Override](./play-options-modifiers.md#long-note-override).
 
 The terminal object of `#LNOBJ` itself is never counted.
 Long notes derived from `#mmm51-69` are counted the same way as `#LNOBJ` ones.
 
-### Long-note style
+### Long-note kinds
 
-The chart's `#LNMODE` is a request, not a decision — the ruleset maps it to what it actually plays:
+The chart says which kind each long note is, and no ruleset changes it ([ADR 0063](./adr/0063-long-note-kinds.md)):
 
-- `lr2` (`ln`): every long note is an LN, whatever `#LNMODE` says. One deferred judgment; a release more than the `GOOD` window before the tail is a `BAD`.
-- `beatoraja` (`per-note`): honours the chart — `1` is an LN, `2` a CN, `3` an HCN.
-- `____` (`charge`): every long note is a charge note, an HCN where the chart says `3`. A `BAD` or `POOR` on the
-  head cancels the tail judgment entirely.
+| Mode | Kind | Judgments | Tail judged | Gauge ticks while it passes |
+| ---- | ---- | --------- | ----------- | --------------------------- |
+| `1`  | LN   | 1         | No          | No                          |
+| `2`  | CN   | 2         | Yes         | No                          |
+| `3`  | HCN  | 2         | Yes         | Yes                         |
+| `4`  | HLN  | 1         | No          | Yes                         |
 
-If `#LNMODE` of BMS is not specified, it is treated as `1`.
-bmson resolves the mode via the beatoraja extensions `info.ln_type` and the per-note `t` (1: LN / 2: CN / 3: HCN, `t` takes precedence over `ln_type`); when neither is specified the LR2-aligned default `1` (LN) is used.
-FREE ZONE is not subject to `#LNMODE` and is treated as a note with a terminal.
+- In BMS the end object decides first (`#CNOBJ`, `#HCNOBJ`, `#HLNOBJ`), then `#LNMODE`. In bmson the per-note `t` takes precedence over `info.ln_type`.
+- A chart that names no kind takes the player's [LN MODE](./play-options-modifiers.md#ln-mode), and LN, the format's default, without one.
+- The Long Note Override may then play every judged long note as one kind, whichever ruleset judges.
+
+Each ruleset judges the kinds its source does not have with values supplied for them:
+
+- `lr2` judges a CN's or HCN's head and tail each on LR2's windows, the head with a late `BAD`, and gives an HCN and an
+  HLN the shared tick (below). A charge note on a scratch lane is a back-spin scratch, as under `beatoraja`.
+- `beatoraja` plays an HLN as one judgment with the HCN's ticks.
+- `dx` and `plugout` settle an LN once, as `beatoraja` does, with the worse of the head and the release. A `BAD` or
+  `POOR` on a charge note's head cancels its tail judgment, as before.
+
+FREE ZONE is not a long note and `#LNMODE` does not apply to it: it is drawn and never judged ([FREE ZONE](./player-spec.md#free-zone)).
 
 ### Manual Play
 
 In manual performance, the start point side judgment is calculated when inputting the long note start point.
-However, the final decision timing depends on the effective long-note mode.
-
-The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's raw `#LNMODE`.
+However, the final decision timing depends on the note's mode, after the play options.
 
 - Mode `1` (LN): the head judgment is held and confirmed once, at the end point. Releasing before the end point
-  stops the lane sound and settles the LN at once, by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
+  stops the lane sound and is judged by the ruleset (`lnEarlyRelease`): `lr2` makes a release more than
   the `GOOD` window before the tail a `BAD` and otherwise keeps the head judgment (OpenLR2 `ProcLongnote`);
   `beatoraja` takes the worse of the head and the release judged against the long-note-end windows, and makes it a
-  `BAD` when that is `BAD` or worse (`JudgeManager` L533-545). Under `lr2` the head has no late `BAD`: it is missed
+  `BAD` when that is `BAD` or worse. The release settles the LN at once, except under `beatoraja`, which follows
+  beatoraja 0.9.0 ([`JudgeManager`](https://github.com/exch-bms2/beatoraja/blob/8223d81755b929438257edcc008d662747d85fbe/src/bms/player/beatoraja/play/JudgeManager.java)):
+  a release judged `GOOD` or better counts only once the tail passes (`lnReleaseWaitsForTail`), and pressing the lane
+  again before then takes it back, so the LN keeps its head judgment. beatoraja drops the notes a chart puts inside a
+  long note or at its tail, so it has no rule for them. Be-Music keeps them: when an LN has one, a release judged `GOOD`
+  or better settles it at once, and the next press can hit that note. A `BAD` waits out the release margin (200 ms on
+  PMS keys, none elsewhere) or the tail, whichever comes first. beatoraja 0.8.9 settled a `GOOD` or better at once and
+  gave the head judgment to an LN whose tail came within the margin; a replay of a play by those rules keeps them
+  (`play.beatorajaRules`, [Versioning](./replay.md#versioning)). Under `lr2` the head has no late `BAD`: it is missed
   once time moves past its late `GOOD` leg, and a press after that judges whatever else is in reach (OpenLR2
   `ProcLongnote`, LR2f.cpp:7542).
 - Mode `2` (CN): the head scores immediately on the press. The tail is judged on the RELEASE — against the exact
   release instant, not the frame that noticed it — and contributes a second judgment. Holding past the end point
   is not yet a judgment: the player has until the tail's late window closes to let go. Still holding when it
-  closes makes the tail a missed `POOR` (beatoraja's `CN end poor`). The lane sound stops on release.
+  closes makes the tail a missed `POOR` (beatoraja's `CN end poor`); under `plugout` it is a `BAD`, as is a release
+  before the tail's windows. The lane sound stops on release.
 - Mode `3` (HCN): judged exactly as mode `2` (the tail on the release), plus beatoraja's gauge ticks
   (`JudgeManager` L289-L340, `HCNTickCounter`). From the later of the start point and the head's judgment (pressed, or
   missed) until the end point passes, a signed counter runs up while the lane gains — a key on it is down, or the
@@ -440,6 +486,13 @@ The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's
   keep running after an early release, so pressing the lane again before the end point gains once more. Only the note
   crossing the judge line ticks (`JudgeManager` L235-L242): one judged early waits until the one ahead of it on the
   lane has passed, and a head missed only after its end point passed has no ticks. AUTO SCRATCH lanes have none.
+- Mode `4` (HLN): the head's judgment is held and confirmed once, at the end point, as an LN's. Letting go before it
+  costs nothing under any ruleset: the note keeps its head judgment. The gauge ticks as for mode `3`, and after a
+  release only a key that is down makes the lane gain, as there is no tail to have let go well.
+- The tick is the ruleset's where it has one (`RulesetConfig.hcnTick`): `dx` and `plugout` gain a `PGREAT` and lose an
+  empty `POOR`. `lr2` has none and takes beatoraja's, read off its own gauge (`DEFAULT_LONG_NOTE_TICK`).
+- `plugout` has no back-spin scratch: a scratch still held when a mode `2` / `3` long note ends scores the tail a
+  `PGREAT`. Under the other rulesets the next rule applies.
 - Back-spin scratch (BSS): a mode `2` / `3` long note on a scratch lane (`isBackSpinScratch`) has its tail judged on a
   press from another input source instead of the release, as beatoraja does ("BSS終端処理", `JudgeManager` L351-L370).
   The press that hits the head records its [input source](#input-sources) (beatoraja's `sckey`); a later press on the
@@ -447,18 +500,22 @@ The modes below are the EFFECTIVE modes the ruleset resolved to, not the chart's
   its timing against the long-scratch-end windows (`POOR` outside them, no release margin), and plays the tail's
   keysound. A press from the head's own source is a re-press. A release settles nothing, with one exception under
   beatoraja (`scratchHoldsBySource`, `JudgeManager` L494-L511): a release of the head's source that would judge `POOR`
-  against the long-scratch-end windows (too early for any of them) ends the note there as a `POOR`. That-Which-Must-Not-Be-Named ignores
+  against the long-scratch-end windows (too early for any of them) ends the note there as a `POOR`. DX Mode ignores
   every release. The gauge ticks of a hell-charge BSS still follow whether the lane is down. A tail never ended this way
-  is a missed `POOR` once its late window closes, held or not. LR2 plays every long note as an LN, so it has no BSS.
+  is a missed `POOR` once its late window closes, held or not. `lr2` takes the same rule without
+  beatoraja's exception.
 - Scratch LN under beatoraja: an LN (mode `1`) on a scratch lane remembers its head's source too, and only that source's
   release lets it go; a release from another source is ignored and the lane stays held (`JudgeManager` L522-L531).
-  LR2 releases a scratch LN on any of the lane's keys, as before.
+- Under the other rulesets a scratch lane stays down while any of its sources holds it (`keepsScratchLaneDown`), as LR2
+  reads the turntable's two directions as one button: a long note on it is let go when the last of them comes up. DX
+  Mode and plugout4 document no rule of their own, so `dx` and `plugout` take LR2's. On a key lane the release of any key
+  bound to it lets the long note go, as in LR2.
 
 A release is settled at its own instant. The one exception is the ruleset's long-note release margin
 (`longNoteReleaseMarginUs`, beatoraja's `longnoteMargin` / `longscratchMargin`): under beatoraja's PMS rule a release
 that would score an early `BAD` or worse before the tail waits 200 ms (for an LN the timing is the head's when the head
 was further off than the release, so a late `BAD` head settles at once), and pressing the lane again inside it resumes the hold as
-if it had never been let go. LR2, That-Which-Must-Not-Be-Named and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
+if it had never been let go. LR2, DX Mode, plugout and beatoraja's other modes have no margin. For input without release events (a terminal without the kitty
 keyboard protocol) the engine infers the release: 120 ms after the key's last repeat, or 380 ms after the press that
 hit the long note's head when no repeat followed.
 
@@ -466,7 +523,8 @@ A press on a lane whose long note is held (a second key bound to the lane, such 
 never judges another note on that lane: the lane's current note is the long note. A press from another source on a
 back-spin scratch judges its tail (above). What any other press does is the ruleset's (`pressDuringLongNote`): `lr2` judges the LN's head
 again when the press falls within its `BAD` window and charges an empty `POOR` otherwise (OpenLR2 `ProcLongnote`);
-`beatoraja` ignores it as a re-press (`JudgeManager` L355-377), and `____` does the same.
+`beatoraja` ignores it as a re-press (`JudgeManager` L355-377), and `dx` and `plugout` do the same. Under `lr2` a press on a held
+CN or HCN is an empty `POOR`, as its head is already judged.
 
 #### Input sources
 
@@ -478,6 +536,10 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
 - A keyboard key is its own source, named by its first token (`keyboardInputSource`): a scratch lane's Shift, Ctrl
   (Option / Alt in a macOS terminal) and Space are three sources. A host passes no source for a key; the engine takes
   it from the tokens.
+- The web player lets every held lane key go when the window loses focus, as beatoraja does. LR2 keeps the keys down and
+  reads the keyboard again when it regains focus, but a page gets no `keyup` for a key let go in another window and
+  cannot read which keys are down. A key still down after that counts from its next press. Gamepads are polled, so their
+  buttons keep the state the browser reports.
 - A touch zone is one source per lane (`kind: 'button'`, `device: 'touch'`, named by the lane's key token); the web
   player sends it on the touch lane's `lane-input` and `kitty-state` commands.
 - A controller passes its source on the `lane-input` and `kitty-state` commands: a turntable is two sources, `up` and
@@ -486,7 +548,8 @@ judge core, a replay and the replay simulator all key a scratch hold by the same
   assignment: D-pad to key 1, L1 / Square / R1 / Cross / Triangle / Circle to keys 2–7, and L2 / R2 to the two
   turntable directions. Its source labels are generic button / turntable names, never a device id. A controller source
   also carries the pad's `Gamepad.id` as `deviceName`, which a replay keeps only when the player opts in
-  ([Replays, Input sources](./replay.md#input-sources)); judging never reads it.
+  ([Replays, Input sources](./replay.md#input-sources)); judging never reads it. A turntable that turned back between two
+  polls presses its new direction before it lets the old one go, so the lane stays down through the turn.
 
   For USB arcade controllers, select the INFINITAS HID mode (including on compatible GAMO2/DJDAO PHOENIXWAN firmware).
   The browser must expose the controller through Gamepad API. Be-Music recognizes the INFINITAS VID/PID
@@ -528,27 +591,27 @@ input's `spin`), for display only: the turntable's animation, live and in a repl
 sends the direction it turned; a keyboard uses odd-even, its scratch lane's keys alternating as the two directions
 (`LaneBinding.inputKeys`, `createScratchSpinByToken`); a touch lane sends `spin: null`. Judging does not read it.
 
-A long note the player never touched owes one `POOR` for the head, plus a second for the tail under charge modes —
-except under That-Which-Must-Not-Be-Named, where the cancelled tail owes nothing.
+A long note the player never touched owes one `POOR` for the head, plus a second for the tail of a CN or HCN —
+except under DX Mode and `plugout`, where the cancelled tail owes nothing.
 
-The life of a long note in manual play, by the effective mode:
+The life of a long note in manual play, by its mode:
 
 ```mermaid
 stateDiagram-v2
   state "waiting for the head" as Pending
   state "held" as Held
-  state "release margin" as Margin
+  state "let go, not settled" as Margin
   state "head missed" as Missed
   state "settled" as Done
   [*] --> Pending
   Pending --> Missed: head window passes
   Pending --> Held: head pressed
-  Pending --> Done: ???? CN/HCN head BAD/POOR
-  Held --> Margin: early release under a margin
+  Pending --> Done: DX Mode / plugout CN/HCN head BAD/POOR
+  Held --> Margin: early release that waits
   Margin --> Held: pressed again
-  Margin --> Done: margin elapses
+  Margin --> Done: margin elapses / LN tail passes
   Held --> Done: LN let go early
-  Held --> Done: LN reaches its tail
+  Held --> Done: LN / HLN reaches its tail
   Held --> Done: CN / HCN released
   Held --> Done: BSS spun back
   Held --> Done: CN / HCN tail window closes
@@ -558,11 +621,11 @@ stateDiagram-v2
 
 ### Auto Play
 
-A long note starts keysound playback and lane holding display at the start point. Under LN styles it scores its one
-`PGREAT` at the end point; under charge styles it scores the head's `PGREAT` at the start point and the tail's at the
+A long note starts keysound playback and lane holding display at the start point. An LN or HLN scores its one
+`PGREAT` at the end point; a CN or HCN scores the head's `PGREAT` at the start point and the tail's at the
 end point, as beatoraja's autoplay does. `AUTO` and `AUTO SCRATCH` score them alike.
 
 ### AUTO SCRATCH
 
 `AUTO SCRATCH` is a mode that automatically processes only the scratch lane (`16` / `26`) with the manual judge strategy.
-An LN-style long note scores its one `PGREAT` at the end point; a charge note scores its head's `PGREAT` at the start point and its tail's at the end point, as beatoraja's autoplay does. The scratch lanes are the play mode's (`scratch` lanes of the play-mode table), so channel `16` / `26` is an ordinary key in the 9 KEY BME-type layout and the keyboard modes.
+An LN or HLN scores its one `PGREAT` at the end point; a charge note scores its head's `PGREAT` at the start point and its tail's at the end point, as beatoraja's autoplay does. The scratch lanes are the play mode's (`scratch` lanes of the play-mode table), so channel `16` / `26` is an ordinary key in the 9 KEY BME-type layout and the keyboard modes. Under `plugout` the lane only sounds its notes: they are neither judged nor counted ([ADR 0044](./adr/0044-plugout-ruleset.md)).

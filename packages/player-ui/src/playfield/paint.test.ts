@@ -180,7 +180,27 @@ describe('playfield painters', () => {
     expect(ctx.globalAlpha).toBe(1);
   });
 
-  it('tells the long-note kinds apart by shape: an HCN zigzag and a BSS chevron', () => {
+  it('paints a KaleidBeat potion as a mine in inverted colours', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [],
+      notes: [],
+      mines: [
+        { kind: 'white', x: 30, w: 20, y: 80 },
+        { kind: 'white', x: 30, w: 20, y: 120, potion: true, alpha: 0.5 },
+      ],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 30,76,20,4 #ff5c6c 1',
+      'fillRect 32,78,16,0 #10151f 1',
+      'fillRect 30,116,20,4 #00a393 0.5',
+      'fillRect 32,118,16,0 #efeae0 0.5',
+    ]);
+    expect(ctx.globalAlpha).toBe(1);
+  });
+
+  it('tells the long-note kinds apart by shape: an HCN zigzag, a BSS chevron and a release triangle', () => {
     const paint = (longNote: Parameters<typeof paintNotes>[1]['longNotes'][number]): string[] => {
       const ctx = recorder();
       paintNotes(ctx, { measureLines: [], notes: [], mines: [], longNotes: [longNote], nowMs: 0 });
@@ -198,10 +218,26 @@ describe('playfield painters', () => {
     expect(hcn).toContain('stroke');
     expect(hcn.filter((call) => call.startsWith('lineTo')).length).toBeGreaterThan(5);
     expect(hcn.some((call) => call.startsWith('fillRect 2,'))).toBe(false);
+    // HLN: an HCN with the faint tail cap of an LN, nothing being judged there.
+    const hln = paint({ ...base, mode: 'hcn', judgedTail: false });
+    expect(hln.slice(0, -1)).toEqual(hcn.slice(0, -1));
+    expect(hcn.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 1');
+    expect(hln.at(-1)).toBe('fillRect 0,12,40,8 #ffa8b3 0.4');
     // BSS: a filled chevron polygon after the caps.
     expect(bss.slice(0, 4)).toEqual(cn);
-    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'fill #ffffff 1']));
+    expect(bss.slice(4)).toEqual(expect.arrayContaining(['beginPath', 'closePath', 'stroke', 'fill #7dff00 1']));
     expect(bss.filter((call) => call.startsWith('lineTo'))).toHaveLength(5);
+    // A tail judged on the release: a filled triangle in a dark rim, pointing down, clear above the tail cap (12..20).
+    const release = paint({ ...base, kind: 'white', mode: 'cn', releaseTail: true });
+    expect(release.slice(4)).toEqual([
+      'beginPath',
+      expect.stringMatching(/^moveTo 8,0\.[34]/u),
+      'lineTo 20,10',
+      expect.stringMatching(/^lineTo 32,0\.[34]/u),
+      'closePath',
+      'stroke',
+      'fill #7dff00 1',
+    ]);
   });
 
   it('shows how a hell charge note stands by colour, glow and zigzag motion together', () => {
@@ -251,6 +287,52 @@ describe('playfield painters', () => {
     ]);
   });
 
+  it("tints a 9 KEY lane, its beam and its hold with the colour of the lane's button", () => {
+    const ctx = recorder();
+    paintLanes(ctx, {
+      lanes: [
+        { channel: '15', kind: 'white', button: 'red', x: 10, w: 20, top: 0, bottom: 100, beam: 0.5, holding: true },
+      ],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 10,0,20,100 #382836 1',
+      'fillRect 10,0,20,100 #ff5252 0.15',
+      'fillRect 10,96,20,4 #ff5252 1',
+    ]);
+  });
+
+  it('draws invisible notes as green bars under the notes', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [],
+      mines: [],
+      notes: [{ kind: 'black', x: 10, w: 20, y: 60 }],
+      invisibleNotes: [{ kind: 'black', x: 10, w: 20, y: 60, alpha: 0.5 }],
+    });
+    expect(ctx.calls).toEqual([
+      'fillRect 10,56,20,4 #33dd66 0.175',
+      'fillRect 10,56,20,1 #33dd66 0.5',
+      'fillRect 10,59,20,1 #33dd66 0.5',
+      'fillRect 10,56,20,4 #88b9ff 1',
+    ]);
+  });
+
+  it('draws a FREE ZONE as a filled band, with no edge lines, under the scratch notes inside it', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [],
+      mines: [],
+      notes: [{ kind: 'scratch', x: 0, w: 30, y: 60 }],
+      freeZones: [{ kind: 'scratch', x: 0, w: 30, top: 20, bottom: 100, alpha: 0.5 }],
+    });
+    expect(ctx.calls[0]).toBe('fillRect 0,20,30,80 #ffffff 0.11');
+    // The scratch note inside it draws over the band.
+    expect(ctx.calls.at(-1)).toMatch(/^fillRect 0,\d+,30,\d+ /);
+    expect(ctx.calls).toHaveLength(2);
+  });
+
   it('draws measure lines under the notes and mines unlike playable notes', () => {
     const ctx = recorder();
     paintNotes(ctx, {
@@ -286,6 +368,57 @@ describe('playfield painters', () => {
       'fillRect 41,55,24,5 #e5efff 1',
       'fillRect 65,55,19,5 #88b9ff 1',
     ]);
+  });
+
+  it('draws the release triangle as large on every lane as on a black key', () => {
+    const ctx = recorder();
+    const cn = { top: 20, bottom: 60, mode: 'cn', releaseTail: true } as const;
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [
+        { ...cn, kind: 'white', x: 0, w: 24 },
+        { ...cn, kind: 'black', x: 24, w: 19 },
+      ],
+      notes: [],
+      mines: [],
+      whiteLaneWidth: 24,
+    });
+    const xs = ctx.calls
+      .filter((call) => /^(?:moveTo|lineTo) /u.test(call))
+      .map((call) => Number(call.split(' ')[1]!.split(',')[0]));
+    expect(xs).toHaveLength(6);
+    expect(xs[2]! - xs[0]!).toBeCloseTo(19 * 0.3 * 2);
+    expect(xs[5]! - xs[3]!).toBeCloseTo(19 * 0.3 * 2);
+  });
+
+  it('draws 9 KEY notes as round bars in the colours of their buttons', () => {
+    const ctx = recorder();
+    paintNotes(ctx, {
+      measureLines: [],
+      longNotes: [{ kind: 'black', button: 'yellow', x: 24, w: 19, top: 20, bottom: 80, mode: 'ln' }],
+      notes: [{ kind: 'white', button: 'red', x: 0, w: 24, y: 100, alpha: 0.5 }],
+      mines: [{ kind: 'white', button: 'white', x: 60, w: 24, y: 100 }],
+      invisibleNotes: [{ kind: 'white', button: 'white', x: 90, w: 24, y: 100 }],
+      whiteLaneWidth: 24,
+    });
+    // The body fills the space between the two caps, along their round ends, in the button's colour.
+    expect(ctx.calls.slice(0, 2)).toEqual(['beginPath', 'moveTo 24,20']);
+    expect(ctx.calls.find((call) => call.startsWith('fill '))).toBe('fill #ffd93b 0.35');
+    // Its centre line runs only between the caps.
+    expect(ctx.calls).toContain('fillRect 32.5,26,2,48 #ffffff 0.6');
+    // A solid note is a base, a face, a gloss and a line; a translucent one has no base. The body, the head, the unjudged
+    // tail, the tap.
+    const fills = ctx.calls.filter((call) => call.startsWith('fill #')).map((call) => call.split(' ')[1]);
+    expect(fills.join(' ')).toBe(
+      '#ffd93b #c98f10 #ffd93b #ffffff #10131c #ffd93b #ffffff #10131c #ff5252 #ffffff #10131c',
+    );
+    expect(ctx.calls).toContain('fill #ffd93b 0.4');
+    expect(ctx.calls).toContain('fill #ff5252 0.5');
+    // Both notes are as tall as each other, centred on their judgement position, and so are the flat bars beside them.
+    expect(ctx.calls).toContain('arc 30,80,6 1');
+    expect(ctx.calls).toContain('arc 6,100,6 0.5');
+    expect(ctx.calls.some((call) => call.startsWith('fillRect 60,98,24,5 '))).toBe(true);
+    expect(ctx.calls.some((call) => call.startsWith('fillRect 90,98,24,5 '))).toBe(true);
   });
 
   it('draws a white centre line down a long note body', () => {
@@ -397,11 +530,20 @@ describe('playfield painters', () => {
     expect(line.calls).toEqual(['fillRect 0,90,50,2 #ffa8b3 1']);
   });
 
-  it('keeps a still image that fits the 256 canvas at its size, top-centered, and stretches anything larger', () => {
+  it('keeps a still image that fits the 256 canvas at its size, top-centered, and stretches a larger one', () => {
     const rect = { x: 100, y: 10, w: 128, h: 128 };
     expect(placeBGAImage(128, 64, false, rect)).toEqual({ x: 132, y: 10, w: 64, h: 32 });
     expect(placeBGAImage(512, 512, false, rect)).toEqual(rect);
-    expect(placeBGAImage(128, 64, true, rect)).toEqual(rect);
+    expect(placeBGAImage(1280, 256, false, rect)).toEqual(rect);
+  });
+
+  it('fits a video into the rect at its own aspect, centered', () => {
+    const rect = { x: 100, y: 10, w: 128, h: 128 };
+    expect(placeBGAImage(128, 64, true, rect)).toEqual({ x: 100, y: 42, w: 128, h: 64 });
+    expect(placeBGAImage(1280, 720, true, rect)).toEqual({ x: 100, y: 38, w: 128, h: 72 });
+    expect(placeBGAImage(480, 640, true, rect)).toEqual({ x: 116, y: 10, w: 96, h: 128 });
+    expect(placeBGAImage(256, 256, true, rect)).toEqual(rect);
+    expect(placeBGAImage(0, 0, true, rect)).toEqual(rect);
   });
 
   it('shows the POOR image in place of the base and layer, over black', () => {

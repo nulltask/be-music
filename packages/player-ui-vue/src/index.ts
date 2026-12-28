@@ -62,14 +62,22 @@ export type BeMusicChartListProps = {
   entries?: readonly LibraryEntry[];
   selectedIndex?: number;
   disabled?: boolean;
+  bestRecord?: BeMusicDOMSelectFrame['chartBestRecord'];
+  scoreboard?: BeMusicDOMSelectFrame['chartScoreboard'];
 } & BeMusicVueEventHandlers<'selection-change' | 'activate-request'>;
 export const BeMusicChartList: DefineComponent<BeMusicChartListProps, BeMusicVueElementRef> = wrap<
-  { entries?: readonly LibraryEntry[]; selectedIndex?: number; disabled?: boolean },
+  {
+    entries?: readonly LibraryEntry[];
+    selectedIndex?: number;
+    disabled?: boolean;
+    bestRecord?: BeMusicDOMSelectFrame['chartBestRecord'];
+    scoreboard?: BeMusicDOMSelectFrame['chartScoreboard'];
+  },
   'selection-change' | 'activate-request'
 >(
   'BeMusicChartList',
   'be-music-chart-list',
-  ['entries', 'selectedIndex', 'disabled'],
+  ['entries', 'selectedIndex', 'disabled', 'bestRecord', 'scoreboard'],
   ['selection-change', 'activate-request'],
 );
 
@@ -77,15 +85,48 @@ export type BeMusicChartDetailsProps = {
   entry?: LibraryEntry;
   launching?: boolean;
   readmeAvailable?: boolean;
+  bestRecord?: BeMusicDOMSelectFrame['chartBestRecord'];
+  scoreboard?: BeMusicDOMSelectFrame['chartScoreboard'];
 } & BeMusicVueEventHandlers<'play-request' | 'readme-request'>;
 export const BeMusicChartDetails: DefineComponent<BeMusicChartDetailsProps, BeMusicVueElementRef> = wrap<
-  { entry?: LibraryEntry; launching?: boolean; readmeAvailable?: boolean },
+  {
+    entry?: LibraryEntry;
+    launching?: boolean;
+    readmeAvailable?: boolean;
+    bestRecord?: BeMusicDOMSelectFrame['chartBestRecord'];
+    scoreboard?: BeMusicDOMSelectFrame['chartScoreboard'];
+  },
   'play-request' | 'readme-request'
 >(
   'BeMusicChartDetails',
   'be-music-chart-details',
-  ['entry', 'launching', 'readmeAvailable'],
+  ['entry', 'launching', 'readmeAvailable', 'bestRecord', 'scoreboard'],
   ['play-request', 'readme-request'],
+);
+
+export type BeMusicReadmeDialogProps = {
+  text?: string;
+  tabs?: readonly string[];
+  selectedTab?: number;
+  heading?: string;
+  subheading?: string;
+  hint?: string;
+} & BeMusicVueEventHandlers<'readme-close' | 'readme-tab'>;
+export const BeMusicReadmeDialog: DefineComponent<BeMusicReadmeDialogProps, BeMusicVueElementRef> = wrap<
+  {
+    text?: string;
+    tabs?: readonly string[];
+    selectedTab?: number;
+    heading?: string;
+    subheading?: string;
+    hint?: string;
+  },
+  'readme-close' | 'readme-tab'
+>(
+  'BeMusicReadmeDialog',
+  'be-music-readme-dialog',
+  ['text', 'tabs', 'selectedTab', 'heading', 'subheading', 'hint'],
+  ['readme-close', 'readme-tab'],
 );
 
 export type BeMusicPlayOptionsProps = {

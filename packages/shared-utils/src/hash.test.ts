@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'vite-plus/test';
-import { sha256Hex, sha256HexOfBytes, sha256HexAsync } from './hash.ts';
+import { createSHA256, sha256Hex, sha256HexOfBytes, sha256HexAsync } from './hash.ts';
 
 function nodeSHA256(input: string | Uint8Array): string {
   return createHash('sha256').update(input).digest('hex');
@@ -55,6 +55,47 @@ describe('sha256HexOfBytes', () => {
     const buffer = Uint8Array.from({ length: 300 }, (_, index) => index & 0xff);
     const window = buffer.subarray(37, 37 + 150);
     expect(sha256HexOfBytes(window)).toBe(nodeSHA256(window));
+  });
+});
+
+describe('createSHA256', () => {
+  const bytes = Uint8Array.from({ length: 1000 }, (_, index) => (index * 57 + 5) & 0xff);
+
+  test('hashes no bytes to the digest of the empty message', () => {
+    expect(createSHA256().digestHex()).toBe(nodeSHA256(''));
+  });
+
+  test('matches node:crypto however the message is cut into pieces', () => {
+    for (const piece of [1, 3, 63, 64, 65, 127, 128, 500, 1000]) {
+      const hasher = createSHA256();
+      for (let offset = 0; offset < bytes.length; offset += piece)
+        hasher.update(bytes.subarray(offset, offset + piece));
+      expect(hasher.digestHex()).toBe(nodeSHA256(bytes));
+    }
+  });
+
+  test('takes empty pieces and pieces that end inside a block', () => {
+    const hasher = createSHA256();
+    for (const [start, end] of [
+      [0, 0],
+      [0, 10],
+      [10, 10],
+      [10, 70],
+      [70, 200],
+      [200, 200],
+    ] as const) {
+      hasher.update(bytes.subarray(start, end));
+    }
+    expect(hasher.digestHex()).toBe(nodeSHA256(bytes.subarray(0, 200)));
+  });
+
+  test('gives the digest so far and goes on', () => {
+    const hasher = createSHA256();
+    hasher.update(bytes.subarray(0, 100));
+    expect(hasher.digestHex()).toBe(nodeSHA256(bytes.subarray(0, 100)));
+    expect(hasher.digestHex()).toBe(nodeSHA256(bytes.subarray(0, 100)));
+    hasher.update(bytes.subarray(100));
+    expect(hasher.digestHex()).toBe(nodeSHA256(bytes));
   });
 });
 

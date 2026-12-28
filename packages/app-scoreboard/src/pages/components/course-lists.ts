@@ -11,15 +11,33 @@ import { type Messages } from '../i18n/index.ts';
 import { ABOVE, Avatar, chartHref, courseHref, courseRunHref, Empty, LINK, playerHref, Tag } from './basics.ts';
 import { EntityIcon } from './entity-icon.ts';
 import { When } from './play-info.ts';
-import { AnonymousMark, LampBar, LampLabel, List, PrivacyBadge, Row, Score, wideOnly } from './lists.ts';
+import {
+  AnonymousMark,
+  LampBar,
+  LampLabel,
+  List,
+  PrivacyBadge,
+  RankingRivalButton,
+  RivalStatus,
+  Row,
+  Score,
+  wideOnly,
+  type RankingRivals,
+} from './lists.ts';
 
-/** A course's ranking under the display ruleset; a row opens the run that set the player's best EX-Score. */
-export function CourseRankingList(props: { entries: CourseRankingEntry[]; highlight?: string }, messages: Messages) {
+/**
+ * A course's ranking under the display ruleset; a row opens the run that set the player's best EX-Score. `rivals` puts
+ * the rival buttons on the other players' rows, as the chart ranking does.
+ */
+export function CourseRankingList(
+  props: { entries: CourseRankingEntry[]; highlight?: string; rivals?: RankingRivals },
+  messages: Messages,
+) {
   const t = messages;
   if (props.entries.length === 0) {
     return Empty({ title: t.lists.nobody, children: html`${t.lists.noMatch}` });
   }
-  return List({
+  return html`${RivalStatus({ rivals: props.rivals })}${List({
     label: t.lists.ranking,
     children: html`${props.entries.map((entry) =>
       Row(
@@ -35,7 +53,10 @@ export function CourseRankingList(props: { entries: CourseRankingEntry[]; highli
           >`,
           title: html`<a class=${`${LINK} ${ABOVE} truncate`} href=${playerHref(entry.handle) ?? nothing}
               >${entry.displayName}</a
-            >${entry.anonymous ? AnonymousMark(messages) : null}`,
+            >${entry.anonymous ? AnonymousMark(messages) : null}${RankingRivalButton(
+              { entry, rivals: props.rivals, viewer: props.highlight },
+              messages,
+            )}`,
           details: [
             LampLabel({ lamp: entry.clearLamp }, messages),
             html`BP ${entry.missCount}`,
@@ -48,7 +69,7 @@ export function CourseRankingList(props: { entries: CourseRankingEntry[]; highli
         messages,
       ),
     )}`,
-  });
+  })}`;
 }
 
 /**

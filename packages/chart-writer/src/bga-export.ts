@@ -7,39 +7,7 @@ import {
   type BeMusicEvent,
   type BeMusicJSON,
 } from '@be-music/chart-source';
-
-/**
- * Something a format conversion could not carry over exactly; the output still loads, without that part or with it
- * changed (#1198). A caller that must not convert with such a loss can throw from the handler.
- *
- * - Judging changes: `mine-damage` (the gauge a mine drains), `total` (the gauge's TOTAL), `long-note-mode` (how a long
- *   note is judged), `stp` (BMS `#STP` stops, which move every later note), `exrank` (BMS `#EXRANKxx` changes,
- *   which the LR2 ruleset judges by), `bpm` (BMS negative or undefined `#BPMxx`, LR2's reverse scroll) and `stop` (BMS
- *   STOPs without a positive `#STOPxx`, which move every later note 1/192 of a measure earlier).
- * - Presentation changes: `speed` (BMS `SPEED` scroll changes), `sound-continuation` (bmson `c`, a note that continues
- *   its sound slice), `ln-end-sound` (beatoraja's `up`, a long note's end keysound) and the `bga-*` codes.
- */
-export interface ChartExportDiagnostic {
-  code:
-    | 'bga-layer2'
-    | 'bga-extended'
-    | 'bga-layer-black-key'
-    | 'bga-poor-mode'
-    | 'bga-sequence'
-    | 'mine-damage'
-    | 'total'
-    | 'long-note-mode'
-    | 'stp'
-    | 'exrank'
-    | 'bpm'
-    | 'stop'
-    | 'speed'
-    | 'sound-continuation'
-    | 'ln-end-sound';
-  message: string;
-}
-
-export type ChartExportDiagnosticHandler = (diagnostic: ChartExportDiagnostic) => void;
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
 
 interface BmsonBGAEventOutput {
   y: number;
@@ -85,6 +53,18 @@ export function convertBmsBGAToBmson(
     else if (channel === BMS_LAYER2_CHANNEL) layer2Cues += 1;
     else if (BMS_EXTENDED_BGA_CHANNELS.has(channel)) extendedControls += 1;
   }
+  if (layer2Cues > 0)
+    report?.({
+      code: 'bga-layer2',
+      message: `${layer2Cues} BMS layer2 (0A) cue(s) dropped: native bmson has a single layer plane.`,
+    });
+  const transformed = Object.keys(json.bms.bga).length + Object.keys(json.bms.exBMP).length;
+  if (extendedControls > 0 || transformed > 0 || Object.keys(json.bms.swBGA).length > 0)
+    report?.({
+      code: 'bga-extended',
+      message:
+        'BMS BGA extensions (#BGAxx crops, #EXBMPxx keys, #ARGBxx / #SWBGAxx, channels 0B–0E / A1–A5) have no native bmson form and were not converted.',
+    });
   const images = Object.entries(json.resources.bmp).filter(([, name]) => typeof name === 'string' && name.length > 0);
   const poorMode = resolvePoorBGAMode(json.bms.poorBGA);
   const fallbackPoor = poorMode !== 2 && images.some(([key]) => key === '00');
@@ -110,18 +90,6 @@ export function convertBmsBGAToBmson(
   const poorEvents = poorMode === 2 ? [] : toEvents(cues.poor);
   if (fallbackPoor && !poorEvents.some((event) => event.y === 0)) poorEvents.unshift({ y: 0, id: idOf('00') });
 
-  if (layer2Cues > 0)
-    report?.({
-      code: 'bga-layer2',
-      message: `${layer2Cues} BMS layer2 (0A) cue(s) dropped: native bmson has a single layer plane.`,
-    });
-  const transformed = Object.keys(json.bms.bga).length + Object.keys(json.bms.exBMP).length;
-  if (extendedControls > 0 || transformed > 0 || Object.keys(json.bms.swBGA).length > 0)
-    report?.({
-      code: 'bga-extended',
-      message:
-        'BMS BGA extensions (#BGAxx crops, #EXBMPxx keys, #ARGBxx / #SWBGAxx, channels 0B–0E / A1–A5) have no native bmson form and were not converted.',
-    });
   if (cues.layer.length > 0)
     report?.({
       code: 'bga-layer-black-key',
@@ -167,9 +135,9 @@ export function convertBmsonBGAToBMS(
   };
   const bmp: Record<string, string> = {};
   const keyById = new Map<number, string>();
+  // Of several entries with one id the last counts, as in play.
   for (const entry of bga.header) {
-    if (keyById.has(entry.id)) continue;
-    const key = allocate();
+    const key = keyById.get(entry.id) ?? allocate();
     keyById.set(entry.id, key);
     bmp[key] = entry.name;
   }

@@ -1,13 +1,23 @@
 import type { PageContent } from './template.ts';
 import { html, nothing, renderHTML } from '@be-music/service-web-theme/server';
+import { ReportForm } from './moderation.ts';
 import { HelpTip } from './components/help-tip.ts';
 import { openDatabase } from '../db/client.ts';
 import { loadScoreDetail } from '../scores/detail.ts';
 import { readStoredJSON } from '../scores/stored-json.ts';
+import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { chartHref, LocalTime, playerHref, Tag } from './components/basics.ts';
+import {
+  CalculatedScoreNote,
+  chartHref,
+  LocalTime,
+  playerAppHref,
+  playerHref,
+  Tag,
+  watchReplayHref,
+} from './components/basics.ts';
 import { loadChartsetOf } from './data.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { toPlayInfo } from '../play-info.ts';
@@ -112,7 +122,8 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
   const { player } = detail;
   const filed = await loadChartsetOf(db, detail.chart.chartsetId);
   const title = chartTitle(detail.chart.title, detail.chart.chartFingerprint);
-  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset);
+  // A play under a ruleset the Scoreboard does not rank is described and shared by its first ranked result.
+  const played = detail.results.find((result) => result.ruleset === detail.score.playedRuleset) ?? detail.results[0];
   const description =
     played !== undefined
       ? `${player.displayName} · ${title} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
@@ -132,6 +143,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
     gauge: detail.score.gauge,
     assistFlags: detail.score.assistFlags,
     laneOption: detail.score.laneOption,
+    bmd: detail.score.bmd,
     durationMs: detail.score.durationMs,
     verification: detail.score.verification,
     recordedBy: detail.score.recordedBy,
@@ -176,6 +188,16 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
               >${player.displayName}</a
             >${player.anonymous ? Tag({ children: html`${t.lists.anonymous}` }) : null}`,
         })}${
+          detail.score.replayVisibility === 'public'
+            ? html`<p>
+                <a
+                  class="btn no-underline"
+                  href=${watchReplayHref(pageMeta.services?.play ?? playerAppHref(c.req.url), detail.score.id)}
+                  >${t.score.watchReplay}</a
+                >
+              </p>`
+            : null
+        }${CalculatedScoreNote(messages)}${
           detail.score.unranked !== null
             ? html`<div class="alert" role="note">
                 <h2>${t.score.unrankedTitle}</h2>
@@ -202,7 +224,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                   </section>
                 </div>`
               : null
-        }${ResultCards(
+        }${LegacyLongNotesNote(detail.results, t.score)}${ResultCards(
           { results: detail.results, playedRuleset: detail.score.playedRuleset, displayRuleset: displayRuleset(c) },
           messages,
         )}${Details({
@@ -274,7 +296,7 @@ export async function scorePage(c: PageContext<'/scores/:id'>) {
                 messages,
               )
             : null
-        }${isOwner ? VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages) : null}`,
+        }${isOwner ? (detail.score.moderated ? html`<p role="status">${t.moderation.held}</p>` : VisibilityCard({ scoreId: detail.score.id, hidden: hidden }, messages)) : c.get('viewer') !== null ? ReportForm(detail.score.id, t, c.req.query('reported') === '1') : null}`,
       }),
     ),
   );

@@ -1,26 +1,24 @@
 import { Color, FillGradient, Graphics, type Container } from 'pixi.js';
-import {
-  burstParticlePositionInto,
-  burstParticles,
-  emberColor,
-  hsvToHex,
-  projectYawedInto,
-  scratchProjected,
-  type BurstParticle,
-  type Projected,
-  type Vec3,
-} from './space.ts';
+import { BurstFields, drawSkirt, drawSparks } from './burst.ts';
+import { emberColor, hsvToHex } from './space.ts';
 import {
   BURST_FRAME_BUDGET,
   BURST_SKIRT_FRAME_BUDGET,
   burstGrainCount,
   judgmentParticleMultiplier,
 } from './burst-budget.ts';
-import { drawReticle, sharedShapeBatch } from './draw.ts';
-import { SYN_GLOW_SIZE, synGlowTexture } from './style.ts';
+import { buttonKeyAlpha, drawButtonKey, drawReticle } from './draw.ts';
+import { SYN_GLOW_SIZE, SYN_LIME, SYN_VOID, synGlowTexture } from './style.ts';
 import {
   audioDrive,
   type BeMusicBomb,
+  type BeMusicButtonColor,
+  BUTTON_NOTE_LOOKS,
+  buttonKeyCircle,
+  buttonLaneColor,
+  buttonNoteBars,
+  buttonNoteBody,
+  type BeMusicGameplayLayout,
   type BeMusicLaneKind,
   comboTier,
   effectProfile,
@@ -33,9 +31,13 @@ import {
   backSpinChevron,
   hellChargeZigzag,
   longNoteCentreLineAlpha,
+  releaseTriangle,
+  resolveButtonNoteHeight,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
 } from '@be-music/player-skin-sdk';
 import {
   type PixiBombsContext,
@@ -44,6 +46,9 @@ import {
   type PixiNoteContext,
   type ChildPool,
   keyBeamGradient,
+  RetainedShapes,
+  retainedShapesFor,
+  type ShapeBuilder,
   wheelArrowPoints,
 } from '../pixi-kit/index.ts';
 
@@ -69,7 +74,13 @@ const LIGHTS: Record<BeMusicLaneKind, LaneLight> = {
   scratch: SCRATCH_LIGHT,
   'wheel-up': SCRATCH_LIGHT,
   'wheel-down': SCRATCH_LIGHT,
+  pedal: { body: 0xb6f03c, glow: SYN_LIME, hue: 0.22 },
 };
+
+/** The colour a lane's beam, rail, key and hold glow burn in: in 9 KEY its button's, as its notes. */
+function laneGlow({ kind, button }: Pick<BeMusicLaneFrame, 'kind' | 'button'>): number {
+  return button ? BUTTON_NOTE_LOOKS[button].face : LIGHTS[kind].glow;
+}
 
 export const SYNESTHESIA_BOMB_DURATION_MS = 620;
 
@@ -91,15 +102,55 @@ export function synesthesiaBombCrossAngle(nowMs: number, amount: number): number
   return -2 * Math.PI * turns;
 }
 
+/** Near-black bed of the lanes. */
+const LANE_BED = 0x050201;
+
+/**
+ * The key under a 9 KEY lane, round like the controller's buttons. The cabinet layout has its own keys further down
+ * (`cabinet.ts`), so nothing goes here. A portrait stage has room for a whole button under the notes on the line; the
+ * landscape touch layout only for a low bar with round ends, which those notes cover.
+ */
+function drawButtonLaneKey(
+  shapes: RetainedShapes,
+  { x, w, bottom, beam }: BeMusicLaneFrame,
+  color: number,
+  layout: BeMusicGameplayLayout | undefined,
+): void {
+  if (layout?.orientation === 'portrait') {
+    const y = bottom + resolveButtonNoteHeight(w) / 2;
+    const key = buttonKeyCircle(x, w, y, Math.min(w, layout.stage.height - y));
+    drawButtonKey(shapes, key, color, beam);
+  } else if (layout?.mode !== 'standard') {
+    const barW = Math.max(2, w - 2);
+    shapes.draw(BUTTON_BAR, x + 1, bottom + 3, barW, 10, SYN_VOID, 0.85);
+    shapes.draw(BUTTON_BAR, x + 1, bottom + 3, barW, 10, color, buttonKeyAlpha(beam));
+  }
+}
+
+const BUTTON_BAR: ShapeBuilder = (graphics, x, y, w, h) => {
+  graphics.roundRect(x, y, w, h, 5).fill(0xffffff);
+};
+
+const WHEEL_ARROWS = { 'wheel-up': wheelArrow('wheel-up'), 'wheel-down': wheelArrow('wheel-down') } as const;
+
+/** The arrow of a `kind` lane ({@link wheelArrowPoints}), as large as its square. */
+function wheelArrow(kind: 'wheel-up' | 'wheel-down'): ShapeBuilder {
+  return (graphics, x, y, w) => {
+    graphics.poly(wheelArrowPoints(kind, x + w / 2, y + w / 2, w / 2)!).fill(0xffffff);
+  };
+}
+
 export function renderSynesthesiaLanes({
   graphics,
   lanes,
+  layout,
   beatPhase,
   nowMs,
   combo,
   effects,
   audio,
 }: PixiLanesContext): void {
+  const shapes = retainedShapesFor(graphics);
   const pulse = (1 - beatPhase) ** 2;
   const drive = audioDrive(audio, effects);
   // The judgement line burns brighter as the run builds, and cycles the spectrum once it is in the zone.
@@ -113,50 +164,61 @@ export function renderSynesthesiaLanes({
   let gridLeft = Number.POSITIVE_INFINITY;
   for (const lane of lanes) {
     const { x, w, top, bottom } = lane;
-    const light = LIGHTS[lane.kind];
+    const glow = laneGlow(lane);
     const laneHeight = Math.max(1, bottom - top);
     gridTop = Math.min(gridTop, top);
     gridBottom = Math.max(gridBottom, bottom);
     gridLeft = Math.min(gridLeft, x);
 
     // Near-black bed, so the particle world behind the playfield reads only as a faint depth cue; white-key lanes take
-    // a warmer, lifted bed so they read apart from the black keys and the scratch.
-    graphics
-      .rect(x, top, w, laneHeight)
-      .fill(lane.kind === 'white' ? { color: 0x180c06, alpha: 0.88 } : { color: 0x050201, alpha: 0.8 });
+    // a warmer, lifted bed so they read apart from the black keys and the scratch. A 9 KEY lane is tinted its button's
+    // colour instead.
+    if (lane.button) shapes.rect(x, top, w, laneHeight, buttonLaneColor(lane.button, LANE_BED), 0.88);
+    else if (lane.kind === 'white') shapes.rect(x, top, w, laneHeight, 0x180c06, 0.88);
+    else shapes.rect(x, top, w, laneHeight, LANE_BED, 0.8);
 
     // Key beam: a column of the lane's light, near solid at the judgement line and easing out up the lane, so a press
     // reads clearly while the notes still on their way down keep their contrast.
-    if (lane.beam > 0) {
-      const beamHeight = Math.min(laneHeight, 250);
-      const beamAlpha = lane.beam * lane.beam * (3 - 2 * lane.beam);
-      graphics
-        .rect(x, bottom - beamHeight, w, beamHeight)
-        .fill({ fill: keyBeamGradient(light.glow), alpha: beamAlpha * 0.9 });
-      const coreHeight = Math.min(laneHeight, 26);
-      graphics
-        .rect(x, bottom - coreHeight, w, coreHeight)
-        .fill({ fill: resolveColumnGradient(0xffffff), alpha: beamAlpha * 0.25 });
-    }
+    const beam = Math.max(0, lane.beam);
+    const beamAlpha = beam * beam * (3 - 2 * beam);
+    const beamHeight = Math.min(laneHeight, 250);
+    shapes.stretch(
+      gradientFill(keyBeamGradient(glow)),
+      x,
+      bottom - beamHeight,
+      w,
+      beamHeight,
+      0xffffff,
+      beamAlpha * 0.9,
+    );
+    const coreHeight = Math.min(laneHeight, 26);
+    const core = gradientFill(resolveColumnGradient(0xffffff));
+    shapes.stretch(core, x, bottom - coreHeight, w, coreHeight, 0xffffff, beamAlpha * 0.25);
 
     // Fill the beam edge to edge, then redraw the rail so it remains a crisp boundary.
-    graphics.rect(x, top, 1, laneHeight).fill({ fill: resolveColumnGradient(light.glow), alpha: 0.5 });
+    shapes.stretch(gradientFill(resolveColumnGradient(glow)), x, top, 1, laneHeight, 0xffffff, 0.5);
+
+    if (lane.button) {
+      drawButtonLaneKey(shapes, lane, glow, layout);
+      continue;
+    }
 
     // Key caps: a glass sliver that lights up in the lane's colour on press.
     const pressed = lane.beam > 0.6;
-    graphics
-      .rect(x + 1, bottom + 4, Math.max(2, w - 2), 10)
-      .fill({ color: pressed ? light.glow : 0x140804, alpha: 0.9 });
-    graphics.rect(x + 1, bottom + 13, Math.max(2, w - 2), 1).fill({ color: light.glow, alpha: pressed ? 1 : 0.45 });
+    shapes.rect(x + 1, bottom + 4, Math.max(2, w - 2), 10, pressed ? glow : 0x140804, 0.9);
+    shapes.rect(x + 1, bottom + 13, Math.max(2, w - 2), 1, glow, pressed ? 1 : 0.45);
     // A wheel lane's cap carries the way it turns.
-    const arrow = wheelArrowPoints(lane.kind, x + w / 2, bottom + 8.5, Math.min(3.5, (w - 2) / 3));
-    if (arrow) graphics.poly(arrow).fill({ color: pressed ? 0x140804 : light.glow, alpha: 0.95 });
+    if (lane.kind === 'wheel-up' || lane.kind === 'wheel-down') {
+      const size = Math.min(3.5, (w - 2) / 3);
+      const color = pressed ? 0x140804 : glow;
+      shapes.draw(WHEEL_ARROWS[lane.kind], x + w / 2 - size, bottom + 8.5 - size, size * 2, size * 2, color, 0.95);
+    }
   }
   if (lanes.length === 0) return;
   // Close each play side's grid on its right edge (each lane only draws its left hairline).
   const runs = resolveLaneRuns(lanes);
   for (const run of runs) {
-    graphics.rect(run.right - 1, gridTop, 1, Math.max(1, gridBottom - gridTop)).fill({ color: 0xff7a1e, alpha: 0.25 });
+    shapes.rect(run.right - 1, gridTop, 1, Math.max(1, gridBottom - gridTop), 0xff7a1e, 0.25);
   }
 
   // Judgement line: a crisp white filament with no bloom around it — one per play side, so it never crosses the gap
@@ -170,17 +232,20 @@ export function renderSynesthesiaLanes({
       gridTop,
     );
     const beatHeight = Math.min(y - gridTop, 36 + 110 * pulse * (0.7 + 0.3 * heat));
-    graphics
-      .rect(run.left, y - 3 - beatHeight, lineW, beatHeight)
-      .fill({ fill: beatGradient(lineColor), alpha: beatAlpha });
-    graphics.rect(run.left, y - 3, lineW, 3).fill({ color: 0xffd08a, alpha: 0.85 });
-    graphics.rect(run.left, y - 2, lineW, 1).fill(0xffffff);
+    const wash = gradientFill(beatGradient(lineColor));
+    shapes.stretch(wash, run.left, y - 3 - beatHeight, lineW, beatHeight, 0xffffff, beatAlpha);
+    shapes.rect(run.left, y - 3, lineW, 3, 0xffd08a, 0.85);
+    shapes.rect(run.left, y - 2, lineW, 1, 0xffffff, 1);
   }
 }
 
-export function renderSynesthesiaNote({ graphics, kind, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
+export function renderSynesthesiaNote({ graphics, kind, button, x, w, y, whiteLaneWidth }: PixiNoteContext): void {
   const bodyW = Math.max(4, w);
-  drawNote(graphics, x, y, bodyW, resolveNoteHeight(bodyW, whiteLaneWidth), LIGHTS[kind]);
+  if (button) {
+    drawButtonNote(graphics, x, y, bodyW, resolveButtonNoteHeight(bodyW, whiteLaneWidth), button);
+    return;
+  }
+  drawNote(retainedShapesFor(graphics), x, y, bodyW, resolveNoteHeight(bodyW, whiteLaneWidth), LIGHTS[kind]);
 }
 
 /** Width (px) of one segment of a mine's broken filament, gap included. */
@@ -201,70 +266,101 @@ export function mineFilamentLit(laneX: number, segment: number, nowMs: number): 
  * A mine: shaped like a note so it reads in the same rhythm, but bright crimson in a throbbing red halo, with a broken,
  * flickering filament where a note carries its clean white one — a note that has gone wrong, to be left alone.
  */
-export function renderSynesthesiaMine({ graphics, x, w, y, nowMs, whiteLaneWidth }: PixiNoteContext): void {
+export function renderSynesthesiaMine({
+  graphics,
+  button,
+  x,
+  w,
+  y: judgeY,
+  nowMs,
+  whiteLaneWidth,
+}: PixiNoteContext): void {
   const bodyW = Math.max(4, w);
   const noteHeight = resolveNoteHeight(bodyW, whiteLaneWidth);
+  // In 9 KEY a mine is centred on its judgement position, like the notes beside it.
+  const y = button ? judgeY + Math.round(noteHeight / 2) : judgeY;
   // A red halo that throbs like a warning light (twice a second), so the mine stands out of the lane at a glance.
   const alarm = 0.5 + 0.5 * Math.sin((nowMs / 1000) * Math.PI * 4);
-  graphics
-    .rect(x - 4, y - noteHeight - 4, bodyW + 8, noteHeight + 8)
-    .fill({ color: 0xff2030, alpha: 0.18 + 0.22 * alarm });
-  graphics.rect(x - 1, y - noteHeight - 1, bodyW + 2, noteHeight + 2).fill({ color: 0x05010a, alpha: 0.9 });
-  graphics.rect(x, y - noteHeight, bodyW, noteHeight).fill(0xc4142c);
-  graphics.rect(x, y - noteHeight, bodyW, noteHeight).stroke({ color: 0xff6070, width: 1, alignment: 1 });
-  graphics.rect(x, y - noteHeight, bodyW, 2).fill({ color: 0xff8a94, alpha: 0.9 });
+  const shapes = retainedShapesFor(graphics);
+  const top = y - noteHeight;
+  shapes.rect(x - 4, top - 4, bodyW + 8, noteHeight + 8, 0xff2030, 0.18 + 0.22 * alarm);
+  shapes.rect(x - 1, top - 1, bodyW + 2, noteHeight + 2, 0x05010a, 0.9);
+  shapes.rect(x, top, bodyW, noteHeight, 0xc4142c, 1);
+  shapes.draw(MINE_RIM, x, top, bodyW, noteHeight, 0xff6070, 1);
+  shapes.rect(x, top, bodyW, 2, 0xff8a94, 0.9);
   // The broken filament burns white-hot where a note's runs clean.
   for (let segment = 0; segment * MINE_SEGMENT < bodyW; segment += 1) {
-    if (!mineFilamentLit(x, segment, nowMs)) continue;
     const left = segment * MINE_SEGMENT;
-    graphics
-      .rect(x + left, y - Math.round(noteHeight / 2) - 1, Math.min(MINE_SEGMENT - 2, bodyW - left), 2)
-      .fill(0xffe0e0);
+    const lit = mineFilamentLit(x, segment, nowMs) ? 1 : 0;
+    const segmentW = Math.min(MINE_SEGMENT - 2, bodyW - left);
+    shapes.rect(x + left, y - Math.round(noteHeight / 2) - 1, segmentW, 2, 0xffe0e0, lit);
   }
 }
+
+/** A hairline just inside the mine's edge. */
+const MINE_RIM: ShapeBuilder = (graphics, x, y, w, h) => {
+  graphics.rect(x, y, w, h).stroke({ color: 0xffffff, width: 1, alignment: 1 });
+};
 
 export function renderSynesthesiaLongNote({
   graphics,
   kind,
+  button,
   x,
   w,
   top,
   bottom,
   nowMs,
   mode,
+  judgedTail,
   backSpinScratch,
+  releaseTail,
   state,
   releasedElapsedMs,
   whiteLaneWidth,
 }: PixiLongNoteContext): void {
   const light = LIGHTS[kind];
-  const marks = resolveLongNoteMarks({ mode, backSpinScratch });
+  const marks = resolveLongNoteMarks({ mode, judgedTail, backSpinScratch, releaseTail });
   const bodyX = x;
   const bodyW = Math.max(4, w);
   // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
-  const noteHeight = resolveNoteHeight(bodyW, whiteLaneWidth);
-  const bodyTop = top - noteHeight;
+  const noteHeight = button ? resolveButtonNoteHeight(bodyW, whiteLaneWidth) : resolveNoteHeight(bodyW, whiteLaneWidth);
+  // A round cap is centred on its judgement position, a flat one stands on it. The body runs between two round caps
+  // along their curves, and the filament only between them.
+  const capBottom = button ? noteHeight / 2 : 0;
+  const bodyTop = button ? top : top - noteHeight;
   const bodyH = Math.max(1, bottom - top);
+  const lineTop = bodyTop + capBottom;
+  const lineH = button ? Math.max(0, bodyH - noteHeight) : bodyH;
+  const traceBody = (): Graphics =>
+    button
+      ? graphics.poly(buttonNoteBody(bodyX, bodyW, top, bottom, noteHeight, 1))
+      : graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH);
   // A hell charge note shows how it stands (`resolveHellChargeLook`): its colour, its glow and its zigzag filament's
   // motion change together — HELL violet with a still zigzag before it is reached, a bright orange glow with the zigzag
   // flowing into the line while it charges, a dim red with the zigzag flowing back up while it drains.
   const look = marks.hellCharge ? resolveHellChargeLook(state, nowMs) : undefined;
+  // A plain hold is rectangles alone, which keep their geometry as it falls. One with anything else on it (a round cap, a
+  // zigzag, a mark on its tail) is drawn afresh as a whole, so its parts stay in their order.
+  const plain = !button && !look && !marks.backSpin && !marks.release;
+  const fills = plain ? retainedShapesFor(graphics) : graphics;
   if (look) {
     if (look.glow > 0)
       graphics.rect(bodyX - 3, bodyTop, bodyW + 6, bodyH).fill({ color: look.color, alpha: 0.3 * look.glow });
-    graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH).fill({ color: look.color, alpha: 0.16 + 0.3 * look.glow });
+    traceBody().fill({ color: look.color, alpha: 0.16 + 0.3 * look.glow });
   } else {
     // A beam of light between head and tail: a translucent core with a bright centre filament.
-    graphics.rect(bodyX + 1, bodyTop, bodyW - 2, bodyH).fill({ color: light.body, alpha: 0.22 });
+    if (plain) fillRect(fills, bodyX + 1, bodyTop, bodyW - 2, bodyH, light.body, 0.22);
+    else traceBody().fill({ color: button ? BUTTON_NOTE_LOOKS[button].face : light.body, alpha: 0.22 });
   }
   // Let go early, the filament fades out with the hold.
   const line = longNoteCentreLineAlpha(releasedElapsedMs);
   if (!look && line > 0) {
-    graphics.rect(bodyX + bodyW / 2 - 1, bodyTop, 2, bodyH).fill({ color: 0xffffff, alpha: 0.55 * line });
+    fillRect(fills, bodyX + bodyW / 2 - 1, lineTop, 2, lineH, 0xffffff, 0.55 * line);
   }
   if (look) {
     // A hell charge note's filament zigzags: white-hot while it charges, a light tint of its colour otherwise.
-    const zigzag = hellChargeZigzag(bodyX, bodyW, bodyTop, bodyTop + bodyH, { nowMs, flow: look.flow });
+    const zigzag = hellChargeZigzag(bodyX, bodyW, lineTop, lineTop + lineH, { nowMs, flow: look.flow });
     if (line > 0 && zigzag.length >= 4) {
       graphics.moveTo(zigzag[0]!, zigzag[1]!);
       for (let index = 2; index < zigzag.length; index += 2) graphics.lineTo(zigzag[index]!, zigzag[index + 1]!);
@@ -276,29 +372,37 @@ export function renderSynesthesiaLongNote({
     }
     // The head on the judgement line glows with the note: brightest while charging, gone once it is over.
     if (look.glow > 0) {
-      graphics
-        .rect(bodyX - 4, bottom - noteHeight - 4, bodyW + 8, noteHeight + 8)
-        .fill({ color: look.color, alpha: 0.45 * look.glow });
+      const glow = [bodyX - 4, bottom + capBottom - noteHeight - 4, bodyW + 8, noteHeight + 8] as const;
+      (button ? graphics.roundRect(...glow, glow[3] / 2) : graphics.rect(...glow)).fill({
+        color: look.color,
+        alpha: 0.45 * look.glow,
+      });
     }
   }
-  drawNote(graphics, bodyX, bottom, bodyW, noteHeight, light);
-  // An LN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN tail is
-  // judged on release and keeps the full cap.
-  drawNote(graphics, bodyX, top, bodyW, noteHeight, light, marks.judgedTail ? 1 : LN_TAIL_ALPHA);
-  if (marks.backSpin) {
-    // A back-spin scratch: a dark-rimmed white chevron on the tail cap, pointing back up the lane — spin it back there.
-    const chevron = backSpinChevron(bodyX, bodyW, top, noteHeight);
-    graphics.poly(chevron).stroke({ color: 0x05010a, width: 2, alpha: 0.9 });
-    graphics.poly(chevron).fill(0xffffff);
+  if (button) drawButtonNote(graphics, bodyX, bottom, bodyW, noteHeight, button);
+  else drawNote(fills, bodyX, bottom, bodyW, noteHeight, light);
+  // An LN's or an HLN's tail is not judged, so it is drawn translucent: where to let go, not a note to hit. A CN / HCN
+  // tail is judged on release and keeps the full cap.
+  const tailAlpha = marks.judgedTail ? 1 : LN_TAIL_ALPHA;
+  if (button) drawButtonNote(graphics, bodyX, top, bodyW, noteHeight, button, tailAlpha);
+  else drawNote(fills, bodyX, top, bodyW, noteHeight, light, tailAlpha);
+  if (marks.backSpin || marks.release) {
+    // How the tail is taken, dark-rimmed over the tail cap and pointing down at it: a hollow chevron on a back-spin
+    // scratch — spin it back there — and a solid triangle where the release is judged — let go there.
+    const tailMark = marks.backSpin
+      ? backSpinChevron(bodyX, bodyW, top, noteHeight)
+      : releaseTriangle(bodyX, bodyW, top + capBottom, noteHeight, whiteLaneWidth);
+    graphics.poly(tailMark).stroke({ ...TAIL_MARK_RIM, join: 'round' });
+    graphics.poly(tailMark).fill(TAIL_MARK_COLOR);
   }
 }
 
-/** How opaque an LN's tail cap is: clearly the end of the note, but quieter than a cap to hit. */
+/** How opaque a tail cap nothing is judged at (an LN's, an HLN's) is: clearly the end of the note, but quieter than a cap to hit. */
 const LN_TAIL_ALPHA = 0.4;
 
 /** A flat bar with a white filament on top and a dark rim — a plain rectangle that reads at a glance. */
 function drawNote(
-  graphics: Graphics,
+  target: Graphics | RetainedShapes,
   x: number,
   y: number,
   w: number,
@@ -308,12 +412,50 @@ function drawNote(
 ): void {
   // A dark rim lifts the bar off the lit lane and the beam behind it. It sits outside the body: the body's bottom edge is
   // the judgement position.
-  graphics.rect(x - 1, y - noteHeight - 1, w + 2, noteHeight + 2).fill({ color: 0x05010a, alpha: 0.9 * alpha });
-  graphics.rect(x, y - noteHeight, w, noteHeight).fill({ color: light.body, alpha });
+  fillRect(target, x - 1, y - noteHeight - 1, w + 2, noteHeight + 2, 0x05010a, 0.9 * alpha);
+  fillRect(target, x, y - noteHeight, w, noteHeight, light.body, alpha);
   // A bright filament on top and a fainter one along the bottom: both edges of a coloured note stay distinct from the
   // rim, so a blue or magenta note reads as tall as a white one (whose body is already as bright as its edges).
-  graphics.rect(x, y - noteHeight, w, 2).fill({ color: 0xffffff, alpha: 0.6 * alpha });
-  graphics.rect(x, y - 1, w, 1).fill({ color: 0xffffff, alpha: 0.35 * alpha });
+  fillRect(target, x, y - noteHeight, w, 2, 0xffffff, 0.6 * alpha);
+  fillRect(target, x, y - 1, w, 1, 0xffffff, 0.35 * alpha);
+}
+
+/** Fills a rectangle on a `Graphics`, or as one of its retained shapes. */
+function fillRect(
+  target: Graphics | RetainedShapes,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: number,
+  alpha: number,
+): void {
+  if (target instanceof RetainedShapes) target.rect(x, y, w, h, color, alpha);
+  else target.rect(x, y, w, h).fill({ color, alpha });
+}
+
+/**
+ * A 9 KEY note centred on `y`: the round, glossy bar in its button's colour, lifted off the lane by the same dark rim as
+ * a flat one.
+ */
+function drawButtonNote(
+  graphics: Graphics,
+  x: number,
+  y: number,
+  w: number,
+  noteHeight: number,
+  button: BeMusicButtonColor,
+  alpha = 1,
+): void {
+  // A note the player fades comes with a translucent `graphics` of its own.
+  const translucent = alpha * graphics.alpha < 1;
+  const rimHeight = noteHeight + 2;
+  graphics
+    .roundRect(x - 1, y - rimHeight / 2, w + 2, rimHeight, rimHeight / 2)
+    .fill({ color: 0x05010a, alpha: 0.9 * alpha });
+  for (const bar of buttonNoteBars(button, x, w, y, noteHeight, translucent)) {
+    graphics.roundRect(bar.x, bar.y, bar.w, bar.h, bar.h / 2).fill({ color: bar.color, alpha: bar.alpha * alpha });
+  }
 }
 
 /** Sparks per hit at combo tier 0; each tier adds {@link BURST_PARTICLES_PER_TIER}. */
@@ -329,26 +471,8 @@ const BURST_SKIRT_PER_TIER = 16;
 const BURST_SKIRT_MAX = BURST_SKIRT + BURST_SKIRT_PER_TIER * 4;
 /** Seed offset so a hit's skirt flies in different directions from its sparks. */
 const SKIRT_SEED = 0x5f3759df;
-const BURST_FOCAL = 260;
-/** Grain size (0.4..1) from which a spark leaves a hairline trail / carries a glow sprite; the rest is fine powder. */
-const POWDER_TRAIL_SIZE = 0.85;
-const POWDER_GLINT_SIZE = 0.94;
-const SPARKS = new Map<number, BurstParticle[]>();
-const SKIRTS = new Map<number, BurstParticle[]>();
-
-function cachedBurst(cache: Map<number, BurstParticle[]>, seed: number, count: number): BurstParticle[] {
-  let particles = cache.get(seed);
-  if (particles && particles.length >= count) return particles;
-  // Re-seed the oldest storage once the window of recent hits fills.
-  if (!particles && cache.size >= 32) {
-    const oldest = cache.keys().next().value!;
-    particles = cache.get(oldest);
-    cache.delete(oldest);
-  }
-  particles = burstParticles(seed, count, particles);
-  cache.set(seed, particles);
-  return particles;
-}
+const SPARKS = new BurstFields();
+const SKIRTS = new BurstFields();
 
 const bombMasks = new WeakMap<Container, Graphics>();
 /** The shape each bomb mask was last drawn for ({@link maskShape}). */
@@ -468,7 +592,7 @@ function renderSynesthesiaHolds(
   for (const lane of lanes) {
     if (lane.holding !== true || lane.holdStartedAtMs === undefined) continue;
     const ageMs = nowMs - lane.holdStartedAtMs;
-    const light = LIGHTS[lane.kind];
+    const color = laneGlow(lane);
     const centerX = lane.x + lane.w / 2;
     const halo = pool.acquireSprite();
     halo.texture = glow;
@@ -477,7 +601,7 @@ function renderSynesthesiaHolds(
     halo.width = Math.max(14, lane.w) * 1.8;
     halo.height = Math.max(10, lane.w) * 1.4;
     halo.position.set(centerX, lane.bottom - 2);
-    halo.tint = light.glow;
+    halo.tint = color;
     halo.alpha = 0.65 + 0.25 * Math.sin(ageMs / 90);
     if (amount <= 0) continue;
     // The embers stay on the held note, under its end and inside its width, so the end stays easy to see.
@@ -499,7 +623,7 @@ function renderSynesthesiaHolds(
         lane.bottom - spark.rise,
       );
       // White-hot when born, cooling into the lane's colour as it rises.
-      ember.tint = spark.alpha > 0.7 ? 0xffffff : light.glow;
+      ember.tint = spark.alpha > 0.7 ? 0xffffff : color;
       ember.alpha = spark.alpha;
     }
   }
@@ -535,10 +659,6 @@ function bombLabel(channel: string): string {
   return label;
 }
 
-const BOMB_HEAD = scratchProjected();
-const BOMB_TAIL = scratchProjected();
-const BOMB_POSITION: Vec3 = { x: 0, y: 0, z: 0 };
-
 function renderBomb(
   pool: ChildPool,
   bomb: BeMusicBomb,
@@ -558,13 +678,6 @@ function renderBomb(
   const fade = 1 - t;
   // Slow spin around the vertical axis gives the burst parallax as it expands.
   const spin = (bomb.seed % 2 === 0 ? 1 : -1) * t * 0.9;
-  // The spin's cosine and sine once per bomb; every grain projects into the scratch results below without allocating.
-  const cosSpin = Math.cos(spin);
-  const sinSpin = Math.sin(spin);
-  const head = BOMB_HEAD;
-  const tail = BOMB_TAIL;
-  const position = BOMB_POSITION;
-
   const effects = pool.acquireGraphics();
   effects.label = bombLabel(bomb.channel);
   effects.blendMode = 'add';
@@ -575,106 +688,11 @@ function renderBomb(
     .rect(bomb.x, cy - pillarH, bomb.w, pillarH)
     .fill({ fill: resolveColumnGradient(light.glow), alpha: 0.55 * fade * fade * crowd });
 
-  // 2 + 3. Sparks: hairline trails and powder grains go through the shared batch (one fill per colour bucket instead of
-  // one per grain); the few coarse grains get a glow sprite. Everything here is additive, so draw order is free and no
-  // depth sort (or per-frame spark list) is needed.
-  const particles = cachedBurst(SPARKS, bomb.seed, Math.max(BURST_PARTICLES_MAX, grains));
-  const count = Math.min(particles.length, grains);
-  const radius = unit * 4.6 * (1 + 0.1 * tier);
-  const gravity = unit * 3.2;
-  // Fountain shaping: narrow the lateral spread so neighbouring lanes don't merge into one white band, and add an
-  // upward launch so sparks visibly leap off the line before gravity bends them back.
-  const fountainInto = (out: Projected, particle: BurstParticle, life: number): Projected => {
-    burstParticlePositionInto(position, particle, life, radius, gravity);
-    return projectYawedInto(
-      out,
-      position.x * 0.55,
-      position.y * 1.1 - unit * 2.8 * particle.speed * (1 - (1 - life) ** 2),
-      position.z * 0.8,
-      cosSpin,
-      sinSpin,
-      cx,
-      cy,
-      BURST_FOCAL,
-    );
-  };
-  const batch = sharedShapeBatch;
+  // 2 + 3. Sparks, and the skirt of powder along the line.
+  const pose = { cx, cy, unit, t, spin, radius: unit * 4.6 * (1 + 0.1 * tier), gravity: unit * 3.2, crowd };
+  drawSparks(effects, SPARKS.get(bomb.seed, light.hue, Math.max(BURST_PARTICLES_MAX, grains)), grains, pose);
+  drawSkirt(effects, SKIRTS.get(bomb.seed ^ SKIRT_SEED, light.hue, Math.max(BURST_SKIRT_MAX, skirt)), skirt, pose);
   const glow = synGlowTexture();
-  for (let index = 0; index < count; index += 1) {
-    const particle = particles[index]!;
-    const life = t / particle.life;
-    if (life >= 1) continue;
-    fountainInto(head, particle, life);
-    if (!head.visible) continue;
-    // Only the coarser grains leave a short, hairline trail; the powder itself just drifts.
-    const trailAlpha = particle.size >= POWDER_TRAIL_SIZE ? (1 - life) * 0.45 : 0;
-    if (trailAlpha > 0.02) {
-      fountainInto(tail, particle, Math.max(0, life - 0.07));
-      batch.line(
-        effects,
-        hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.35 + life * 2), 1),
-        trailAlpha,
-        Math.max(0.5, 1 * head.scale * particle.size),
-        tail.x,
-        tail.y,
-        head.x,
-        head.y,
-      );
-    }
-    const tint = hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.45 + life * 1.8), 1);
-    const sparkAlpha = (1 - life) ** 0.8 * (0.65 + 0.35 * crowd);
-    // Powder: most grains are tiny squares; only the coarsest few carry a soft glint.
-    if (particle.size < POWDER_GLINT_SIZE) {
-      const side = Math.max(0.7, (0.6 + 1 * particle.size) * head.scale * (1 - life * 0.5));
-      batch.rect(effects, tint, sparkAlpha, head.x - side / 2, head.y - side / 2, side, side);
-      continue;
-    }
-    const sprite = pool.acquireSprite();
-    sprite.texture = glow;
-    sprite.anchor.set(0.5);
-    sprite.blendMode = 'add';
-    const size = (1.6 + 2.4 * particle.size) * head.scale * Math.sqrt(1 - life);
-    sprite.width = size;
-    sprite.height = size;
-    sprite.position.set(head.x, head.y);
-    // White-hot at launch, cooling into the lane's hue.
-    sprite.tint = tint;
-    sprite.alpha = sparkAlpha;
-  }
-  // 3b. Skirt: fine, dimmer powder thrown out sideways along the judgement line. It rises at most about a lane's width
-  // and settles back, so the burst reads fuller while the lanes above — where the next notes fall — stay clear.
-  const skirtParticles = cachedBurst(SKIRTS, bomb.seed ^ SKIRT_SEED, Math.max(BURST_SKIRT_MAX, skirt));
-  const skirtCount = Math.min(skirtParticles.length, skirt);
-  for (let index = 0; index < skirtCount; index += 1) {
-    const particle = skirtParticles[index]!;
-    const life = t / particle.life;
-    if (life >= 1) continue;
-    burstParticlePositionInto(position, particle, life, radius * 0.85, gravity);
-    projectYawedInto(
-      head,
-      position.x * 1.1,
-      Math.min(unit * 0.4, position.y * 0.25 - unit * 0.7 * particle.speed * (1 - (1 - life) ** 2)),
-      position.z * 0.9,
-      cosSpin,
-      sinSpin,
-      cx,
-      cy,
-      BURST_FOCAL,
-    );
-    if (!head.visible) continue;
-    const tint = hsvToHex(light.hue + particle.hueShift, Math.min(0.9, 0.55 + life * 1.5), 1);
-    const side = Math.max(0.6, (0.5 + 0.7 * particle.size) * head.scale * (1 - life * 0.5));
-    batch.rect(
-      effects,
-      tint,
-      (1 - life) ** 1.2 * (0.45 + 0.25 * crowd),
-      head.x - side / 2,
-      head.y - side / 2,
-      side,
-      side,
-    );
-  }
-  batch.flush();
 
   // 4. Core flash + anamorphic streak.
   const flash = Math.max(0, 1 - t * 5);
@@ -714,6 +732,20 @@ function renderBomb(
     streak.tint = hsvToHex(light.hue, 0.35, 1);
     streak.alpha = streakAlpha * 0.6 * crowd;
   }
+}
+
+const GRADIENT_FILLS = new WeakMap<FillGradient, ShapeBuilder>();
+
+/** A rectangle filled with `gradient`, for {@link RetainedShapes.stretch}: the same builder for the same gradient. */
+function gradientFill(gradient: FillGradient): ShapeBuilder {
+  let fill = GRADIENT_FILLS.get(gradient);
+  if (!fill) {
+    fill = (graphics, x, y, w, h) => {
+      graphics.rect(x, y, w, h).fill({ fill: gradient });
+    };
+    GRADIENT_FILLS.set(gradient, fill);
+  }
+  return fill;
 }
 
 const COLUMN_GRADIENTS = new Map<number, FillGradient>();

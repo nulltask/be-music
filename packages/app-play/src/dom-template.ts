@@ -13,6 +13,19 @@ function playHostname(): string {
   return typeof location === 'undefined' ? 'localhost' : location.hostname;
 }
 
+const loadButtons = html`
+  <button class="btn" @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}>
+    ${localized('openFolder')}
+  </button>
+  <button
+    class="btn"
+    data-variant="outline"
+    @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
+  >
+    ${localized('openZIP')}
+  </button>
+`;
+
 /**
  * The player shell, rendered once into `#app` with Lit before the application binds its surfaces.
  *
@@ -31,8 +44,34 @@ function playHostname(): string {
  *  - `#songs` / `#search` / `#stage` / `#loading-*` / `.shell` — looked up in `main.ts` as `PlayAppElements`
  */
 export const PLAYER_APP_TEMPLATE = html`
-  <div class="shell empty drop-prompt-open">
-    <div id="player-service-header" class="player-service-header"></div>
+  <div class="shell no-chart">
+    <div class="player-service-header">
+      <div id="player-service-header"></div>
+      <div class="select-start">
+        <span class="registry-label">Registry</span>
+        <button class="btn" data-discover="exploreNewest">${localized('newestTracks')}</button>
+        <button class="btn" data-discover="explorePackages">${localized('publicPackages')}</button>
+        <div class="local-actions">
+          <span class="drag-hint">${localized('dragHint')}</span>
+          ${loadButtons}
+          <button
+            class="btn"
+            data-variant="ghost"
+            aria-label=${localized('loadOptions')}
+            data-tooltip=${localized('loadOptions')}
+            data-side="bottom"
+            @click=${(event: Event) => (event.currentTarget as HTMLButtonElement).closest('.shell')?.classList.add('drop-prompt-open')}
+          >
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+              <circle cx="4" cy="10" r="1.5" />
+              <circle cx="10" cy="10" r="1.5" />
+              <circle cx="16" cy="10" r="1.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="result-ranking"></div>
+    </div>
     <main id="main" class="player-main">
       <!--
       The auxiliary dock: the one place panels added over the stage go (chart warnings, replay slots, the course being
@@ -62,14 +101,17 @@ export const PLAYER_APP_TEMPLATE = html`
       />
       <p id="search-error" class="search-error" role="status" hidden></p>
       <div class="stage" id="stage">
-        <!-- The initial card stays visible until dismissed. A drag shows the hint again. -->
+        <!-- Show the card on request, on a drag or when the browser lacks required features. -->
         <div class="drop">
-          <div class="card drop-card px-8">
+          <div class="card drop-card">
             <button
               type="button"
               class="btn drop-card-close"
               data-variant="ghost"
               aria-label=${localized('closeDropCard')}
+              data-tooltip=${localized('closeDropCard')}
+              data-side="bottom"
+              data-align="end"
               @click=${(event: Event) => {
                 (event.currentTarget as HTMLButtonElement).closest('.shell')?.classList.remove('drop-prompt-open');
               }}
@@ -78,163 +120,144 @@ export const PLAYER_APP_TEMPLATE = html`
                 <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
             </button>
-            <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <!-- Scrolls on a screen too short for it; the close button above stays in the corner. -->
+            <div class="drop-card-body px-8">
+              <svg class="drop-icon" viewBox="0 0 48 48" aria-hidden="true">
+                <!--
+                Stylized download arrow. The two halves animate
+                independently so the head bounces while the
+                shaft holds steady — feels lighter than a single
+                translateY.
+              -->
+                <path
+                  class="drop-icon-shaft"
+                  d="M24 6 L24 30"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <path
+                  class="drop-icon-head"
+                  d="M14 22 L24 32 L34 22"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M10 38 L38 38"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                  opacity="0.55"
+                />
+              </svg>
+              <div class="drop-title">${localized('dropTitle')}</div>
+              <div class="drop-subtitle">
+                <span>${localized('dropFolder')}</span>
+                <span class="drop-subtitle-sep" aria-hidden="true">·</span>
+                <span>${localized('dropLR2Skin')}</span>
+                <span class="drop-subtitle-sep" aria-hidden="true">·</span>
+                <span>${localized('dropBeatorajaSkin')}</span>
+              </div>
+              <div class="start-load-actions">${loadButtons}</div>
+              <div data-remembered-folder-actions></div>
               <!--
-              Stylized download arrow. The two halves animate
-              independently so the head bounces while the
-              shaft holds steady — feels lighter than a single
-              translateY.
+              Scoreboard: whether this browser's plays are sent, and the
+              account they go to. Rendered by \`ScoreboardPanel\`
+              (scoreboard-ui.ts) from the account state; the checkbox is
+              the Options dialog's "Submit to Scoreboard" setting.
             -->
-              <path
-                class="drop-icon-shaft"
-                d="M24 6 L24 30"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-              />
-              <path
-                class="drop-icon-head"
-                d="M14 22 L24 32 L34 22"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M10 38 L38 38"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                opacity="0.55"
-              />
-            </svg>
-            <div class="drop-title">${localized('dropTitle')}</div>
-            <div class="drop-subtitle">
-              <span>${localized('dropFolder')}</span>
-              <span class="drop-subtitle-sep" aria-hidden="true">·</span>
-              <span>${localized('dropLR2Skin')}</span>
-              <span class="drop-subtitle-sep" aria-hidden="true">·</span>
-              <span>${localized('dropBeatorajaSkin')}</span>
-            </div>
-            <div class="start-load-actions">
-              <button
-                class="btn"
-                @click=${() => document.querySelector('#songs')?.dispatchEvent(new Event('open-folder'))}
-              >
-                ${localized('openFolder')}
-              </button>
-              <button
-                class="btn"
-                data-variant="outline"
-                @click=${() => document.querySelector<HTMLInputElement>('#files')?.click()}
-              >
-                ${localized('openZIP')}
-              </button>
-            </div>
-            <div data-remembered-folder-actions></div>
-            <!--
-            Scoreboard: whether this browser's plays are sent, and the
-            account they go to. Rendered by \`ScoreboardPanel\`
-            (scoreboard-ui.ts) from the account state; the checkbox is
-            the Options dialog's "Submit to Scoreboard" setting.
-          -->
-            <section class="start-scoreboard" id="start-scoreboard" aria-label=${localized('scoreboard')}>
-              <!-- One row: the checkbox, then the account's actions. Under it, one note: who the plays go to, and why. -->
-              <div class="start-scoreboard-row">
+              <section class="start-scoreboard" id="start-scoreboard" aria-label=${localized('scoreboard')}>
+                <!-- One row: the checkbox, then the account's actions. Under it, one note: who the plays go to, and why. -->
+                <div class="start-scoreboard-row">
+                  <label class="start-check">
+                    <input class="input" type="checkbox" id="start-submit" />
+                    <span>${localized('submitPlays')}</span>
+                  </label>
+                  <div class="start-account-actions" id="start-account-actions"></div>
+                </div>
+                <!-- \`loading\` until the account has been read, so a signed-in player never sees "Not signed in". -->
+                <p class="start-account" id="start-account" data-state="loading">
+                  <span class="start-account-label" id="start-account-label"></span
+                  ><span class="start-account-hint" id="start-account-hint"></span>
+                </p>
+                <be-music-status
+                  class="start-account-status"
+                  id="start-account-status"
+                  role="status"
+                  aria-live="polite"
+                ></be-music-status>
+              </section>
+              <!--
+              Sound in silent mode: Safari / iOS only (\`navigator.audioSession\`),
+              so hidden until \`mountStartSilentModeOption\`
+              (silent-mode-playback.ts) fills the label and note in the
+              player's language and shows it. The checkbox is the Debug
+              Menu's "Play in silent mode" setting.
+            -->
+              <section class="start-audio" id="start-silent-mode" aria-label=${localized('sound')} hidden>
                 <label class="start-check">
-                  <input class="input" type="checkbox" id="start-submit" />
-                  <span>${localized('submitPlays')}</span>
+                  <input class="input" type="checkbox" id="start-silent-mode-input" checked />
+                  <span data-silent-mode-label></span>
                 </label>
-                <div class="start-account-actions" id="start-account-actions"></div>
-              </div>
-              <!-- \`loading\` until the account has been read, so a signed-in player never sees "Not signed in". -->
-              <p class="start-account" id="start-account" data-state="loading">
-                <span class="start-account-label" id="start-account-label"></span
-                ><span class="start-account-hint" id="start-account-hint"></span>
-              </p>
-              <be-music-status
-                class="start-account-status"
-                id="start-account-status"
-                role="status"
-                aria-live="polite"
-              ></be-music-status>
-            </section>
-            <!--
-            Sound in silent mode: Safari / iOS only (\`navigator.audioSession\`),
-            so hidden until \`mountStartSilentModeOption\`
-            (silent-mode-playback.ts) fills the label and note in the
-            browser's language and shows it. The checkbox is the Debug
-            Menu's "Play in silent mode" setting.
-          -->
-            <section class="start-audio" id="start-silent-mode" aria-label=${localized('sound')} hidden>
-              <label class="start-check">
-                <input class="input" type="checkbox" id="start-silent-mode-input" checked />
-                <span data-silent-mode-label>Play in silent mode</span>
-              </label>
-              <p class="start-audio-note" data-silent-mode-note></p>
-            </section>
-            <!--
-            Browser-compatibility check, folded: the summary gives the
-            verdict at a glance, opening it lists every probed feature
-            split into Required / Optional. Opened up front when a
-            required feature is missing. Populated once at boot from
-            \`checkBrowserCompat()\` (compat-panel.ts).
-          -->
-            <details class="compat-panel" id="compat-panel">
-              <summary class="compat-panel-header">
-                <span class="compat-panel-badge" id="compat-panel-badge" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" class="compat-panel-badge-icon" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" />
-                    <path
-                      class="compat-panel-badge-mark compat-panel-badge-mark--check"
-                      d="M7 12 L11 16 L17 9"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                    <path
-                      class="compat-panel-badge-mark compat-panel-badge-mark--cross"
-                      d="M8 8 L16 16 M16 8 L8 16"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                </span>
-                <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
-                <span class="compat-panel-status" id="compat-panel-status"></span>
-                <span class="compat-panel-chevron" aria-hidden="true"></span>
-              </summary>
-              <div class="compat-panel-sections">
-                <section class="compat-panel-section">
-                  <h3 class="compat-panel-section-title">${localized('required')}</h3>
-                  <ul class="compat-panel-list" id="compat-panel-required"></ul>
-                </section>
-                <section class="compat-panel-section">
-                  <h3 class="compat-panel-section-title">${localized('optional')}</h3>
-                  <ul class="compat-panel-list" id="compat-panel-optional"></ul>
-                </section>
-              </div>
-            </details>
-            <!-- Public Beta, in both languages; Help shows the one it picked (help-modal.ts). -->
-            <div class="start-beta-notice">${publicBetaNoticeTemplate('both')}</div>
+                <p class="start-audio-note" data-silent-mode-note></p>
+              </section>
+              <!--
+              Browser-compatibility check, folded: the summary gives the
+              verdict at a glance, opening it lists every probed feature
+              split into Required / Optional. Opened up front when a
+              required feature is missing. Populated once at boot from
+              \`checkBrowserCompat()\` (compat-panel.ts).
+            -->
+              <details class="compat-panel" id="compat-panel">
+                <summary class="compat-panel-header">
+                  <span class="compat-panel-badge" id="compat-panel-badge" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" class="compat-panel-badge-icon" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" />
+                      <path
+                        class="compat-panel-badge-mark compat-panel-badge-mark--check"
+                        d="M7 12 L11 16 L17 9"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                      <path
+                        class="compat-panel-badge-mark compat-panel-badge-mark--cross"
+                        d="M8 8 L16 16 M16 8 L8 16"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.4"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                  </span>
+                  <span class="compat-panel-eyebrow">${localized('systemCheck')}</span>
+                  <span class="compat-panel-status" id="compat-panel-status"></span>
+                  <span class="compat-panel-chevron" aria-hidden="true"></span>
+                </summary>
+                <div class="compat-panel-sections">
+                  <section class="compat-panel-section">
+                    <h3 class="compat-panel-section-title">${localized('required')}</h3>
+                    <ul class="compat-panel-list" id="compat-panel-required"></ul>
+                  </section>
+                  <section class="compat-panel-section">
+                    <h3 class="compat-panel-section-title">${localized('optional')}</h3>
+                    <ul class="compat-panel-list" id="compat-panel-optional"></ul>
+                  </section>
+                </div>
+              </details>
+              <!-- Public Beta, in both languages; Help shows the one it picked (help-modal.ts). -->
+              <div class="start-beta-notice">${publicBetaNoticeTemplate('both')}</div>
+            </div>
           </div>
         </div>
       </div>
-      <!--
-      Scoreboard sign-in and sign-up, as on the Scoreboard's own pages:
-      a passkey, Google, or Discord. Each button starts Accounts sign-in
-      and the OIDC callback returns here. Opened from the start card's
-      account row; wired by \`wireAccountDialogs\` (account-dialogs.ts).
-    -->
-      <dialog class="dialog account-dialog" id="scoreboard-sign-in" aria-labelledby="scoreboard-sign-in-title"></dialog>
-      <dialog class="dialog account-dialog" id="scoreboard-sign-up" aria-labelledby="scoreboard-sign-up-title"></dialog>
       <!--
       "Drop a skin" — shown when the Options dialog's Skin system is set to LR2 or
       beatoraja with none of that system loaded. A drop anywhere closes it, and
@@ -480,6 +503,17 @@ export const PLAYER_APP_TEMPLATE = html`
           <div class="loading-label" id="loading-label"></div>
           <div class="progress loading-bar"><span class="loading-bar-fill" id="loading-bar-fill"></span></div>
           <div class="loading-counter" id="loading-counter"></div>
+          <button
+            class="btn self-center"
+            data-size="sm"
+            data-variant="outline"
+            id="loading-cancel"
+            data-be-music-gamepad
+            type="button"
+            hidden
+          >
+            ${localized(() => playerText().shell.cancel)}
+          </button>
         </div>
       </div>
       <!--
@@ -614,7 +648,14 @@ export const PLAYER_APP_TEMPLATE = html`
           <div id="options-search-results" class="options-search-results" hidden></div>
           <div data-remembered-folder-actions></div>
           <section id="options-modal-body" class="options-body"></section>
-          <button type="button" id="options-modal-close" aria-label=${localized('close')}>
+          <button
+            type="button"
+            id="options-modal-close"
+            aria-label=${localized('close')}
+            data-tooltip=${localized('close')}
+            data-side="bottom"
+            data-align="end"
+          >
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="24"
@@ -641,6 +682,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('helpAbout')}
+          data-tooltip=${localized('helpAbout')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             width="24"
@@ -663,6 +707,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('options')}
+          data-tooltip=${localized('options')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -689,6 +736,9 @@ export const PLAYER_APP_TEMPLATE = html`
           data-variant="secondary"
           data-size="icon"
           aria-label=${localized('fullscreenExit')}
+          data-tooltip=${localized('fullscreenExit')}
+          data-side="bottom"
+          data-align="end"
         >
           <svg
             width="24"

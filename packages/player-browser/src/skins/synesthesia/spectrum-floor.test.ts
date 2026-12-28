@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vite-plus/test';
 import {
   SPECTRUM_HISTORY_HZ,
   SPECTRUM_RIDGE_HEIGHT,
-  SPECTRUM_WAVE_SPEED,
   SpectrumHistory,
   floorRowStep,
   spectrumLevels,
-  spectrumRise,
+  spectrumRidge,
 } from './spectrum-floor.ts';
 
 const TICK = 1 / SPECTRUM_HISTORY_HZ;
@@ -89,16 +88,20 @@ describe('spectrumLevels', () => {
   });
 });
 
-describe('spectrumRise', () => {
+describe('spectrumRidge', () => {
   it('raises the band under x as it was when the wave at z left the viewer', () => {
     const history = new SpectrumHistory(2, 120);
     history.push([1, 0], TICK);
     history.push([0, 0], 0.5 + TICK / 2);
     // Bass (left) was loud half a second ago (30 ticks back) and is quiet now.
-    expect(spectrumRise(history, 0, 0)).toBe(0);
-    expect(spectrumRise(history, 0, SPECTRUM_WAVE_SPEED * 0.5)).toBe(SPECTRUM_RIDGE_HEIGHT);
+    expect(spectrumRidge(history.sample(0, 0))).toBe(0);
+    expect(spectrumRidge(history.sample(0, 0.5))).toBe(SPECTRUM_RIDGE_HEIGHT);
     // The highs (right) never played.
-    expect(spectrumRise(history, 1, SPECTRUM_WAVE_SPEED * 0.5)).toBe(0);
+    expect(spectrumRidge(history.sample(1, 0.5))).toBe(0);
+  });
+
+  it('eases quiet bands down', () => {
+    expect(spectrumRidge(0.25)).toBeCloseTo(SPECTRUM_RIDGE_HEIGHT * 0.25 ** 1.5, 9);
   });
 });
 

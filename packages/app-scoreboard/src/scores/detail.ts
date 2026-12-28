@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { chart, profile, score, scoreResult, user } from '../db/schema.ts';
-import { byRulesetOrder } from '../rulesets.ts';
+import { rankedResults } from '../rulesets.ts';
 import { canSeeScore } from './visibility.ts';
 
 /** One play with its chart, its player (null when the profile is gone) and its figures under every ruleset. */
@@ -33,7 +33,7 @@ export async function loadScoreDetail(db: Database, scoreId: string) {
           avatarKey: row.avatarKey,
         }
       : null;
-  return { score: row.score, chart: row.chart, player, results: results.sort(byRulesetOrder) };
+  return { score: row.score, chart: row.chart, player, results: rankedResults(results) };
 }
 
 export type ScoreDetail = NonNullable<Awaited<ReturnType<typeof loadScoreDetail>>>;
@@ -53,7 +53,7 @@ export function toScoreResponse(detail: ScoreDetail) {
     verification: found.verification,
     createdAt: found.createdAt.getTime(),
     hidden: found.hidden,
-    results: detail.results.map(({ scoreId: _scoreId, ...result }) => result),
+    results: detail.results.map(({ scoreId: _scoreId, failureSegment: _failureSegment, ...result }) => result),
   };
 }
 
@@ -73,5 +73,5 @@ export async function loadReplayAccess(
   if (found === undefined || !canSeeScore(found, viewerId)) return undefined;
   const isPublic = found.replayVisibility === 'public';
   if (!isPublic && found.userId !== viewerId) return undefined;
-  return { key: found.replayKey, public: isPublic };
+  return { key: found.replayKey, public: isPublic && !found.hidden };
 }

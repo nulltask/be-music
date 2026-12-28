@@ -1,17 +1,20 @@
 /**
  * The beatoraja select view's chart images and graphs (`BeatorajaSelectView`): the focused chart's `#STAGEFILE`,
- * `#BACKBMP` and `#BANNER` bitmaps for the skin's synthetic image ids (-100 / -101 / -102), decoded through the view and
- * kept per chart until the part is disposed, and the data of its BPM graph and notes graph, worked out once per chart.
+ * `#BACKBMP` and `#BANNER` bitmaps for the skin's synthetic image ids (-100 / -101 / -102), decoded through the view, the
+ * last few of them kept, and the data of its BPM graph and notes graph, worked out once per chart.
  *
  * The part reads the view's state through {@link BeatorajaSelectChartImagesContext}; the select view passes it.
  */
 
 import type { Texture } from 'pixi.js';
+import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 import {
   computeBeatorajaChartNoteDistribution,
   type BeatorajaChartNoteDistribution,
 } from '../../../chart/beatoraja/note-distribution.ts';
 import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
+import type { BeMusicJSON } from '@be-music/chart-source';
+import { resolveShownChart } from '../../../chart/main-bpm.ts';
 import { logger } from '../../../logger.ts';
 import { destroyTextureAndRevokeBlobURL } from '../../../media/textures.ts';
 import type { BeatorajaChartImages } from '../../../skin/beatoraja/chart-images.ts';
@@ -34,18 +37,17 @@ export class BeatorajaSelectChartImages {
   private readonly ctx: BeatorajaSelectChartImagesContext;
 
   /**
-   * Per-song chart-image cache. Keyed by `LibraryChart.id`; populated lazily by
-   * {@link refreshChartImagesForFocus} as the user moves the cursor. Re-focusing a
-   * previously-loaded song hits the cache and skips the IO. Sentinel `null` records a
-   * decode in flight, or one that failed, so we don't retry every cursor move.
+   * The decoded images by the file they came from ({@link chartImageKey}), the least recently drawn first: a chart of
+   * the same track naming the same `#BANNER` shows it at once, with no gap while its own decode runs. At most
+   * {@link CHART_IMAGE_CAPACITY} are kept, so that browsing a library does not fill the GPU's memory.
    */
-  private readonly chartImageCache = new Map<string, BeatorajaChartImages | null>();
+  private readonly images = new Map<string, Texture>();
   /**
-   * The decoded images by the file they came from ({@link chartAssetKey}), the first chart's texture for each: a chart
-   * of the same track naming the same `#BANNER` shows it at once, with no gap while its own decode runs. The textures
-   * belong to {@link chartImageCache}, which destroys them.
+   * The {@link images} keys of each chart decoded so far, by `LibraryChart.id`: a chart decodes again once one of them
+   * was let go. Empty while its decode is in flight, for a chart without images, and after a decode that failed, so we
+   * don't retry every cursor move.
    */
-  private readonly imagesByFile = new Map<string, Texture>();
+  private readonly decoded = new Map<string, readonly string[]>();
   private disposed = false;
 
   constructor(ctx: BeatorajaSelectChartImagesContext) {
@@ -54,55 +56,73 @@ export class BeatorajaSelectChartImages {
 
   /**
    * Lazily decode the focused song's `#STAGEFILE` / `#BACKBMP` / `#BANNER` bitmaps via the context's
-   * `decodeChartImages`. Caches by `song.id` so re-focusing a previously-loaded song hits the cache. Images that land
-   * after the cursor moved on are kept for when it comes back; those that land after the part is disposed are
-   * destroyed.
+   * `decodeChartImages`. Re-focusing a song whose images are still kept skips the IO. Images that land after the cursor
+   * moved on are kept for when it comes back; those that land after the part is disposed are destroyed.
    */
   refreshChartImagesForFocus(chartEntry: LibraryChart | undefined): void {
     if (chartEntry === undefined) return;
     const decoder = this.ctx.decodeChartImages;
     if (decoder === undefined) return;
-    if (this.chartImageCache.has(chartEntry.id)) return;
+    if (this.decoded.get(chartEntry.id)?.every((key) => this.images.has(key)) === true) return;
     // Mark as in-flight so concurrent focus changes don't fire duplicate decodes.
-    this.chartImageCache.set(chartEntry.id, null);
+    this.decoded.set(chartEntry.id, []);
     void decoder(chartEntry)
       .then((images) => {
         if (this.ctx.disposed || this.disposed) {
           destroyChartImages(images);
           return;
         }
-        // The next frame picks up the new texture via `chartImageProvider`, which reads the cache every frame.
-        this.chartImageCache.set(chartEntry.id, images);
-        for (const slot of CHART_IMAGE_SLOTS) {
-          const texture = images[slot.field];
-          const key = chartImageFileKey(chartEntry, slot);
-          if (texture !== undefined && key !== undefined && !this.imagesByFile.has(key))
-            this.imagesByFile.set(key, texture);
-        }
+        // The next frame picks up the new texture via `chartImageProvider`, which reads the images every frame.
+        this.keep(chartEntry, images);
       })
       .catch((error: unknown) => {
-        // Decode failed; leave the cache entry as `null` so we don't retry on every cursor settle. User-visible: the
+        // Decode failed; the chart stays marked as decoded so we don't retry on every cursor settle. User-visible: the
         // banner / stagefile / backbmp slot stays hidden.
         log.warn('chart-image decode failed', { chartId: chartEntry.id, error });
-        this.chartImageCache.set(chartEntry.id, null);
       });
+  }
+
+  /**
+   * Keeps the images of a chart, and frees the ones drawn longest ago beyond the capacity. An image already kept from
+   * the same file stays, and the new copy goes. The focused chart's images are never freed: they are on the screen, and
+   * a sprite must not draw a destroyed texture. The others are safe to free, and to decode again when their chart comes
+   * back, as each decode makes a texture of its own.
+   */
+  private keep(chartEntry: LibraryChart, images: BeatorajaChartImages): void {
+    const keys: string[] = [];
+    for (const slot of CHART_IMAGE_SLOTS) {
+      const texture = images[slot.field];
+      if (texture === undefined) continue;
+      const key = chartImageKey(chartEntry, slot);
+      keys.push(key);
+      const held = this.images.get(key);
+      if (held === undefined) this.images.set(key, texture);
+      else if (held !== texture) destroyTextureAndRevokeBlobURL(texture, true);
+    }
+    this.decoded.set(chartEntry.id, keys);
+    if (this.images.size <= CHART_IMAGE_CAPACITY) return;
+    const focused = this.ctx.entries[this.ctx.currentIndex];
+    const shown = focused?.kind === 'chart' ? CHART_IMAGE_SLOTS.map((slot) => chartImageKey(focused.chart, slot)) : [];
+    for (const [key, texture] of this.images) {
+      if (this.images.size <= CHART_IMAGE_CAPACITY) return;
+      if (shown.includes(key)) continue;
+      this.images.delete(key);
+      destroyTextureAndRevokeBlobURL(texture, true);
+    }
   }
 
   /** Destroys the decoded images; nothing decodes after. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    for (const images of this.chartImageCache.values()) {
-      if (images !== null) destroyChartImages(images);
-    }
-    this.chartImageCache.clear();
-    this.imagesByFile.clear();
+    for (const texture of this.images.values()) destroyTextureAndRevokeBlobURL(texture, true);
+    this.images.clear();
+    this.decoded.clear();
   }
 
   /**
-   * Per-frame resolver for the synthetic chart-bitmap ids. Returns the FOCUSED song's
-   * matching texture from the cache, or `undefined` (= destination hides) when the chart
-   * didn't ship that bitmap or the decode is still in flight / failed.
+   * Per-frame resolver for the synthetic chart-bitmap ids. Returns the FOCUSED song's matching texture, or `undefined`
+   * (= destination hides) when the chart didn't ship that bitmap or the decode is still in flight / failed.
    */
   resolveChartImageForFocus(syntheticId: number): Texture | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
@@ -110,68 +130,46 @@ export class BeatorajaSelectChartImages {
     const slot = CHART_IMAGE_SLOTS.find((candidate) => candidate.id === syntheticId);
     if (slot === undefined) return undefined;
     // The same file another chart decoded first, so moving between the charts of a track keeps the image up.
-    const key = chartImageFileKey(entry.chart, slot);
-    const shared = key === undefined ? undefined : this.imagesByFile.get(key);
-    if (shared !== undefined) return shared;
-    const cached = this.chartImageCache.get(entry.chart.id);
-    if (cached === null || cached === undefined) return undefined;
-    return cached[slot.field];
+    const key = chartImageKey(entry.chart, slot);
+    const texture = this.images.get(key);
+    if (texture === undefined) return undefined;
+    // Drawn just now, so it is the last to go.
+    this.images.delete(key);
+    this.images.set(key, texture);
+    return texture;
   }
 
-  /**
-   * Lazy analysis cache for the focused chart. `computeBeatorajaChartNoteDistribution`
-   * walks the chart's events once and produces both the per-bucket histogram AND the BPM
-   * segment list — sharing the walk between the bpmgraph and notes-graph renderers. Cached
-   * per song-id so cursor moves through a folder don't redundantly re-analyse.
-   */
-  private analysisFor(chartEntry: LibraryChart): BeatorajaChartNoteDistribution {
-    const cached = this.chartAnalysisCache.get(chartEntry.id);
-    if (cached !== undefined) return cached;
-    const result = computeBeatorajaChartNoteDistribution(chartEntry.chart);
-    this.chartAnalysisCache.set(chartEntry.id, result);
-    return result;
-  }
-  private readonly chartAnalysisCache = new Map<string, BeatorajaChartNoteDistribution>();
+  // The graphs are kept by the parsed chart, so moving through a folder works each out once, and a Registry chart's
+  // entry, which takes another parsed chart once its file is read, gets new ones.
+  private readonly distributions = new WeakMap<BeMusicJSON, BeatorajaChartNoteDistribution>();
+  private readonly bpmGraphs = new WeakMap<BeMusicJSON, { readonly graph: BeatorajaBPMGraph | undefined }>();
 
-  /**
-   * Per-frame resolver for the focused chart's BPM segment data (consumed by `bpmgraph`
-   * destinations under the spec-faithful renderer path).
-   */
-  resolveBPMGraphDataForFocus():
-    | {
-        segments: ReadonlyArray<{ timeMs: number; bpm: number }>;
-        mainBPM: number;
-        minBPM: number;
-        maxBPM: number;
-        totalMs: number;
-      }
-    | undefined {
+  /** The focused chart's BPM graph, worked out once per chart; `undefined` on another row or for a chart without one. */
+  resolveBPMGraphDataForFocus(): BeatorajaBPMGraph | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.bpmSegments.length === 0 || analysis.totalMs <= 0) return undefined;
-    return {
-      segments: analysis.bpmSegments,
-      mainBPM: analysis.mainBPM,
-      minBPM: analysis.minBPM,
-      maxBPM: analysis.maxBPM,
-      totalMs: analysis.totalMs,
-    };
+    const { chart, chartPath } = entry.chart;
+    let kept = this.bpmGraphs.get(chart);
+    if (kept === undefined) {
+      kept = { graph: computeBeatorajaShownBPMGraph(chart, { chartPath }) };
+      this.bpmGraphs.set(chart, kept);
+    }
+    return kept.graph;
   }
 
-  /**
-   * Per-frame resolver for the focused chart's note-distribution histogram (judgegraph
-   * type=0 under the spec-faithful renderer path). Returns the per-second × per-category
-   * bucket data the renderer needs for the upstream `SkinNoteDistributionGraph` look.
-   */
-  resolveNoteDistributionForFocus():
-    | { buckets: ReadonlyArray<ReadonlyArray<number>>; maxCount: number; totalMs: number }
-    | undefined {
+  /** The focused chart's notes per second, for the note graph; `undefined` on another row. */
+  resolveNoteDistributionForFocus(): BeatorajaChartNoteDistribution | undefined {
     const entry = this.ctx.entries[this.ctx.currentIndex];
     if (entry?.kind !== 'chart') return undefined;
-    const analysis = this.analysisFor(entry.chart);
-    if (analysis.buckets.length === 0) return undefined;
-    return { buckets: analysis.buckets, maxCount: analysis.maxCount, totalMs: analysis.totalMs };
+    const { chart, chartPath } = entry.chart;
+    let distribution = this.distributions.get(chart);
+    if (distribution === undefined) {
+      const resolved = resolveShownChart(chart, chartPath);
+      if (resolved === undefined) return undefined;
+      distribution = computeBeatorajaChartNoteDistribution(resolved);
+      this.distributions.set(chart, distribution);
+    }
+    return distribution;
   }
 }
 
@@ -182,8 +180,12 @@ const CHART_IMAGE_SLOTS = [
   { id: -102, field: 'banner', metadata: 'banner' },
 ] as const;
 
-function chartImageFileKey(chartEntry: LibraryChart, slot: (typeof CHART_IMAGE_SLOTS)[number]): string | undefined {
-  return chartAssetKey(chartEntry, chartEntry.chart.metadata[slot.metadata]);
+/** How many chart images are kept: the ones of the last few charts shown, as many as the LR2 select screen keeps. */
+const CHART_IMAGE_CAPACITY = 24;
+
+/** The file a slot's image comes from, which the charts of a track share ({@link chartAssetKey}). */
+function chartImageKey(chartEntry: LibraryChart, slot: (typeof CHART_IMAGE_SLOTS)[number]): string {
+  return chartAssetKey(chartEntry, chartEntry.chart.metadata[slot.metadata]) ?? `${chartEntry.id}\u0000${slot.field}`;
 }
 
 function destroyChartImages(images: BeatorajaChartImages): void {

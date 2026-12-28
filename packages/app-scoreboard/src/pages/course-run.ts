@@ -7,8 +7,9 @@ import { toPlayInfo } from '../play-info.ts';
 import { CourseStagesList } from './components/course-lists.ts';
 import { Details } from './components/cards.ts';
 import { EntityIcon } from './components/entity-icon.ts';
-import { courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
+import { CalculatedScoreNote, courseHref, LocalTime, playerHref, SectionHeading, Tag } from './components/basics.ts';
 import { HelpTip } from './components/help-tip.ts';
+import { LegacyLongNotesNote } from './components/legacy-long-notes.ts';
 import { ResultCards } from './components/lists.ts';
 import { pickPlayInfoRows } from './components/play-info.ts';
 import { ShareCard } from './components/share-card.ts';
@@ -60,7 +61,8 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
   const t = pageMessages(c);
   const rules = t.rules.name(RULESET_LABELS[ruleset] ?? ruleset);
   const shown = found.results.find((result) => result.ruleset === ruleset);
-  const played = found.results.find((result) => result.ruleset === run.playedRuleset);
+  // As on a score page: a run under a ruleset the Scoreboard does not rank goes by its first ranked result.
+  const played = found.results.find((result) => result.ruleset === run.playedRuleset) ?? found.results[0];
   const description =
     played !== undefined
       ? `${player.displayName} · ${course.name} · EX ${played.exScore} (${rulesetName(played.ruleset)})`
@@ -72,6 +74,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
     gauge: run.gauge,
     assistFlags: run.assistFlags,
     laneOption: null,
+    bmd: false,
     durationMs: null,
     verification: run.verification,
     recordedBy: run.recordedBy,
@@ -152,7 +155,7 @@ export async function courseRunPage(c: PageContext<'/course-scores/:id'>) {
                     </section>
                   </div>`
                 : null
-          }${ResultCards(
+          }${CalculatedScoreNote(messages)}${LegacyLongNotesNote(found.results, t.courseRun)}${ResultCards(
             {
               results: found.results,
               stageCount: course.stages.length,

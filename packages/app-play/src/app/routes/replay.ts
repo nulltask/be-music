@@ -3,7 +3,7 @@
 // library; and a course replay (`*.bmcourse.json`, dropped or kept in a course's replay slot) played back as its course,
 // once every stage's chart is.
 
-import { computeChartFingerprint } from '@be-music/chart-model';
+import { libraryChartFingerprint } from '../../services/library-chart-fingerprint.ts';
 import { logger } from '@be-music/player-browser';
 import { playerText } from '../../player-copy.ts';
 import type { BrowserDroppedFile } from '@be-music/player-browser/collection';
@@ -21,6 +21,7 @@ import type { ReplayHistoryRecord } from '../../services/replay-slots.ts';
 import type { ReplaySlotService } from '../../services/replay-slot-service.ts';
 import type { LibraryService } from '../../services/library.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { PlayerNavigation, PlayerRouter } from '../../types.ts';
 
 const dropLog = logger('drop');
 const gamereplay = logger('gameplay');
@@ -33,18 +34,26 @@ export interface ReplayRouteDeps {
   readonly setStatus: (text: string) => void;
   /** Shows a status about the play, which the select screen replaces when it comes back. */
   readonly setPlayStatus: (text: string) => void;
+  /** The scene router: the navigation of a replay picked from its history or a slot. */
+  readonly router: Pick<PlayerRouter, 'begin'>;
   /** Plays the chart back from the log (`PlayRoute.playChart`). */
   readonly playChart: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay: boolean; replay: BeMusicReplay },
   ) => Promise<void>;
-  readonly showSelect: () => Promise<void>;
+  readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
   /** The replay slots a replay is played from. */
   readonly replaySlots: Pick<ReplaySlotService, 'store' | 'targetOf'>;
   /** Plays an EXPERT / GRADE course replay back (`CourseRoute.startCourseReplay`). */
-  readonly startCourseReplay: (course: LibraryCourse, courseLog: BeMusicCourseReplay) => Promise<void>;
+  readonly startCourseReplay: (
+    navigation: PlayerNavigation,
+    course: LibraryCourse,
+    courseLog: BeMusicCourseReplay,
+  ) => Promise<void>;
   /** Plays a NONSTOP course replay back (`NonstopRoute.startNonstopCourse`). */
   readonly startNonstopCourse: (
+    navigation: PlayerNavigation,
     course: LibraryCourse,
     options: { decide?: boolean; replay?: BeMusicCourseReplay },
   ) => Promise<void>;
@@ -59,6 +68,7 @@ export interface ReplayRouteDeps {
 export class ReplayRoute {
   private readonly library: ReplayRouteDeps['library'];
   private readonly records: ReplayRouteDeps['records'];
+  private readonly router: ReplayRouteDeps['router'];
   private readonly setStatus: ReplayRouteDeps['setStatus'];
   private readonly setPlayStatus: ReplayRouteDeps['setPlayStatus'];
   private readonly playChart: ReplayRouteDeps['playChart'];
@@ -72,6 +82,7 @@ export class ReplayRoute {
     this.replaySlots = deps.replaySlots;
     this.library = deps.library;
     this.records = deps.records;
+    this.router = deps.router;
     this.setStatus = deps.setStatus;
     this.setPlayStatus = deps.setPlayStatus;
     this.playChart = deps.playChart;
@@ -86,10 +97,16 @@ export class ReplayRoute {
    * the exact `chartPath` the log recorded (`play.native.chartPath`); older logs without it fall back to a
    * title + artist match. When no match (or the chart's `#RANDOM` roll differs so the resolved notes can't be
    * re-aligned), the failure lands in the status row instead of throwing — a bad drop must never wedge the UI.
+   *
+   * `navigation` is the drop's: what the player starts while the replay is read and its chart looked for leaves the
+   * replay unplayed, and says nothing about it.
    */
-  public async startReplayReplayFromFile(file: Pick<BrowserDroppedFile, 'name' | 'text'>): Promise<void> {
+  public async startReplayReplayFromFile(
+    navigation: PlayerNavigation,
+    file: Pick<BrowserDroppedFile, 'name' | 'text'>,
+  ): Promise<void> {
     if (file.name.toLowerCase().endsWith(COURSE_REPLAY_FILE_SUFFIX)) {
-      await this.startCourseReplayFromFile(file);
+      await this.startCourseReplayFromFile(navigation, file);
       return;
     }
     let replay: BeMusicReplay;
@@ -98,44 +115,59 @@ export class ReplayRoute {
     } catch (error) {
       dropLog.warn('replay parse failed', error);
       // The drop took the select screen off the stage: it comes back, with the status.
-      await this.showSelect();
+      if (!navigation.current) return;
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.invalid((error as Error).message));
       return;
     }
     const chartEntry = await this.findSongForReplay(replay);
+    if (!navigation.current) return;
     if (!chartEntry) {
-      await this.showSelect();
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.notLoaded(replay.chart.title ?? playerText().replay.untitled));
       this.showMissingReplayCharts(playerText().replay.loadChart, [describeReplayChart(replay)]);
       return;
     }
+    await this.startReplayOnChart(navigation, replay, chartEntry);
+  }
+
+  /** Plays `replay` back on `chartEntry`, the chart it was recorded on; a failure lands on the status line. */
+  public async startReplayOnChart(
+    navigation: PlayerNavigation,
+    replay: BeMusicReplay,
+    chartEntry: LibraryChart,
+  ): Promise<void> {
     this.setPlayStatus(playerText().replay.replaying(chartEntry.title));
     try {
       // A replay plays on the gameplay family's own play screen, whichever family recorded it: the play session
       // re-applies the recorded arrangement and the engine replays the inputs the same way on every family.
-      await this.playChart(chartEntry, { autoPlay: replay.play.mode === 'auto', replay: replay });
+      await this.playChart(navigation, chartEntry, { autoPlay: replay.play.mode === 'auto', replay: replay });
     } catch (error) {
       gamereplay.warn('replay replay failed', error);
+      if (!navigation.current) return;
       this.setStatus(playerText().replay.failed((error as Error).message));
-      await this.showSelect();
+      await this.showSelect(navigation);
     }
   }
 
   /** Opens a history entry through the same chart matching and playback as a dropped replay. */
   public async startReplayFromHistory(record: ReplayHistoryRecord): Promise<void> {
+    const navigation = this.router.begin();
     let text: string | undefined;
     try {
       text = await this.replaySlots.store.readHistoryText(record.key);
     } catch (error) {
       gamereplay.warn('replay history read failed', error);
     }
+    if (!navigation.current) return;
     if (text === undefined) {
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.historyUnreadable);
       return;
     }
 
     const suffix = record.target.kind === 'course' ? COURSE_REPLAY_FILE_SUFFIX : REPLAY_FILE_SUFFIX;
-    await this.startReplayReplayFromFile({ name: `history${suffix}`, text: async () => text });
+    await this.startReplayReplayFromFile(navigation, { name: `history${suffix}`, text: async () => text });
   }
 
   /**
@@ -146,6 +178,7 @@ export class ReplayRoute {
   public startReplayFromSlot(entry: Exclude<LibraryEntry, { kind: 'folder' }>, slot: number): boolean {
     const target = this.replaySlots.targetOf(entry);
     if (target === undefined || this.replaySlots.store.exists(target)[slot] !== true) return false;
+    const navigation = this.router.begin();
     void (async () => {
       let payload;
       try {
@@ -153,23 +186,28 @@ export class ReplayRoute {
       } catch (error) {
         gamereplay.warn('replay slot read failed', error);
       }
+      if (!navigation.current) return;
       if (payload === undefined) {
         this.setStatus(playerText().replay.slotUnreadable(slot + 1));
-        await this.showSelect();
+        await this.showSelect(navigation);
         return;
       }
       try {
         if (payload.kind === 'chart' && entry.kind === 'chart') {
           this.setPlayStatus(playerText().replay.replayingSlot(slot + 1, entry.chart.title));
-          await this.playChart(entry.chart, { autoPlay: payload.replay.play.mode === 'auto', replay: payload.replay });
+          await this.playChart(navigation, entry.chart, {
+            autoPlay: payload.replay.play.mode === 'auto',
+            replay: payload.replay,
+          });
         } else if (payload.kind === 'course' && entry.kind === 'course') {
           // As a dropped course replay plays: every stage's chart found, a NONSTOP course stitched again.
-          await this.startCourseReplayFromLog(payload.replay);
+          await this.startCourseReplayFromLog(navigation, payload.replay);
         }
       } catch (error) {
         gamereplay.warn('replay slot replay failed', error);
+        if (!navigation.current) return;
         this.setStatus(playerText().replay.failed((error as Error).message));
-        await this.showSelect();
+        await this.showSelect(navigation);
       }
     })();
     return true;
@@ -181,34 +219,39 @@ export class ReplayRoute {
    * starts. The log's source does not matter here: a course replay from elsewhere (the Scoreboard) plays the same way
    * through {@link startCourseReplayFromLog}.
    */
-  public async startCourseReplayFromFile(file: Pick<BrowserDroppedFile, 'text'>): Promise<void> {
+  public async startCourseReplayFromFile(
+    navigation: PlayerNavigation,
+    file: Pick<BrowserDroppedFile, 'text'>,
+  ): Promise<void> {
     let courseLog: BeMusicCourseReplay;
     try {
       courseLog = parseCourseReplay(await file.text());
     } catch (error) {
       dropLog.warn('course replay parse failed', error);
       // The drop took the select screen off the stage: it comes back, with the status.
-      await this.showSelect();
+      if (!navigation.current) return;
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.invalidCourse((error as Error).message));
       return;
     }
-    await this.startCourseReplayFromLog(courseLog);
+    await this.startCourseReplayFromLog(navigation, courseLog);
   }
 
   /** Plays a parsed course replay back as its course, once every stage's chart is found in the library. */
-  public async startCourseReplayFromLog(courseLog: BeMusicCourseReplay): Promise<void> {
+  public async startCourseReplayFromLog(navigation: PlayerNavigation, courseLog: BeMusicCourseReplay): Promise<void> {
     const matched = await matchCourseReplayCharts(
       courseLog,
       this.library.collection.charts,
       async (chartEntry, needFingerprint) => {
         const hashes = await this.records.resolveChartHashes(chartEntry);
-        const chartFingerprint = needFingerprint ? fingerprintOf(chartEntry) : undefined;
+        const chartFingerprint = needFingerprint ? libraryChartFingerprint(chartEntry) : undefined;
         return { ...hashes, ...(chartFingerprint !== undefined ? { chartFingerprint } : {}) };
       },
     );
+    if (!navigation.current) return;
     const missing = matched.filter((stage) => stage.chart === undefined);
     if (missing.length > 0) {
-      await this.showSelect();
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.stagesMissing(missing.length, matched.length));
       this.showMissingReplayCharts(
         playerText().replay.loadStages(courseLog.course.name),
@@ -223,15 +266,33 @@ export class ReplayRoute {
     this.setPlayStatus(`Replaying course: ${course.definition.name}`);
     try {
       if (course.definition.kind === 'nonstop') {
-        await this.startNonstopCourse(course, { decide: true, replay: courseLog });
+        await this.startNonstopCourse(navigation, course, { decide: true, replay: courseLog });
         return;
       }
-      await this.startCourseReplay(course, courseLog);
+      await this.startCourseReplay(navigation, course, courseLog);
     } catch (error) {
       gamereplay.warn('course replay failed', error);
-      await this.showSelect();
+      if (!navigation.current) return;
+      await this.showSelect(navigation);
       this.setStatus(playerText().replay.courseFailed((error as Error).message));
     }
+  }
+
+  /**
+   * Finds the chart `replay` was recorded on by what identifies it, its file's SHA-256 (the recorded one or `sha256`),
+   * then its chart fingerprint among the charts of its title. Unlike {@link findSongForReplay} it never falls back to
+   * the path or the title, for a replay whose source the player did not pick (a link).
+   */
+  public async findRecordedChart(replay: BeMusicReplay, sha256?: string): Promise<LibraryChart | undefined> {
+    const recorded = replay.chart.sha256?.toLowerCase();
+    const { charts } = this.library.collection;
+    for (const entry of charts) {
+      const hash = await this.records.resolveChartSHA256(entry);
+      if (hash !== undefined && (hash === recorded || hash === sha256)) return entry;
+    }
+    const { chartFingerprint, title } = replay.chart;
+    if (chartFingerprint === undefined) return undefined;
+    return charts.find((entry) => entry.title === title && libraryChartFingerprint(entry) === chartFingerprint);
   }
 
   /**
@@ -273,13 +334,4 @@ export function describeReplayChart(replay: Pick<BeMusicReplay, 'chart' | 'play'
   return (
     sha256 ?? (typeof chartPath === 'string' && chartPath.length > 0 ? chartPath : playerText().replay.untitledChart)
   );
-}
-
-/** A loaded chart's Be-Music chart fingerprint, for a course replay stage named by it alone. */
-function fingerprintOf(chartEntry: LibraryChart): string | undefined {
-  try {
-    return computeChartFingerprint(chartEntry.chart, { chartPath: chartEntry.chartPath });
-  } catch {
-    return undefined;
-  }
 }

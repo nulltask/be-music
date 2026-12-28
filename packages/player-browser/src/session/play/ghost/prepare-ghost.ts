@@ -28,6 +28,7 @@ export interface GhostPlayContext extends SidePlayfieldGhostTarget, GhostFieldCh
   readonly options: Pick<PlaySessionOptions, 'ghost' | 'ghostMode' | 'replay' | 'course' | 'nonstop'>;
   readonly laneChannels: readonly string[];
   readonly chartPlayVariant: ChartPlayVariant;
+  readonly footPedalChannel?: string;
   readonly disposed: boolean;
   ghost: GhostPresentation | undefined;
 }
@@ -46,7 +47,7 @@ export function canShowGhost(ctx: Omit<GhostPlayContext, 'ghost'>): boolean {
   if (options.ghost === undefined) return false;
   if (options.replay !== undefined || options.course !== undefined || options.nonstop !== undefined) return false;
   if (resolveGhostMode(options) !== 'side-playfield') return true;
-  return resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant) !== undefined;
+  return resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant, ctx.footPedalChannel) !== undefined;
 }
 
 /** Reads, simulates and places the play's ghost (see the module comment). Never rejects. */
@@ -56,7 +57,11 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
   const source = ctx.options.ghost!;
   try {
     const replay = await source.load();
-    if (replay === undefined || ctx.disposed) return;
+    if (ctx.disposed) return;
+    if (replay === undefined) {
+      log.info(`ghost (${source.kind}) left out: its source holds no replay of this chart`);
+      return;
+    }
     const mode = resolveGhostMode(ctx.options);
     const label = source.label ?? DEFAULT_GHOST_LABEL;
     if (mode === 'pacemaker') {
@@ -67,13 +72,13 @@ export async function prepareGhost(ctx: GhostPlayContext): Promise<void> {
       ctx.ghost = new LaneOverlayGhost(buildGhostTimeline(replay), ctx.laneChannels, label);
       return;
     }
-    const side = resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant);
+    const side = resolveGhostSide(ctx.laneChannels, ctx.chartPlayVariant, ctx.footPedalChannel);
     if (side === undefined || !isSinglePlayReplay(replay)) {
       log.info(`ghost (${source.kind}) left out: its replay does not fit beside this play`);
       return;
     }
     const timeline = buildGhostTimeline(replay);
-    ctx.ghost = new SidePlayfieldGhost(timeline, side, buildGhostField(timeline, ctx), ctx);
+    ctx.ghost = new SidePlayfieldGhost(timeline, side, buildGhostField(timeline, ctx), ctx, label);
   } catch (error) {
     log.warn(`ghost (${source.kind}) could not be read; playing without it`, error);
   }

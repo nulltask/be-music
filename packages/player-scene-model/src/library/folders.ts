@@ -52,15 +52,24 @@ interface RootFoldersMemo {
 const ROOT_FOLDERS = new WeakMap<readonly LibraryChart[], RootFoldersMemo>();
 
 /**
- * The folder bars at the root of `library`: its chart folders ({@link groupChartsByFolder}), then its course folders.
- * Kept per chart list, so a select screen that reads it every frame groups the charts once per library.
+ * The folder bars at the root of `library`: its chart folders ({@link groupChartsByFolder}), then its course folders. A
+ * folder of folders among them labelled as a chart folder takes that folder's place, so a host can list a source's charts in folders of
+ * its own (the Be-Music Registry's by kind). Kept per chart list, so a select screen that reads it every frame groups
+ * the charts once per library.
  */
 export function libraryRootFolders(library: Library): readonly LibraryFolder[] {
+  // Only the memo lookup lives here: a select screen calls this every frame, and the engine inlines a body this small.
+  if (library.rootFolders !== undefined) return library.rootFolders;
   const memo = ROOT_FOLDERS.get(library.charts);
   const { bemuseServerFolders, courseFolders } = library;
   if (memo !== undefined && memo.courseFolders === courseFolders && memo.bemuseServerFolders === bemuseServerFolders) {
     return memo.folders;
   }
+  return buildRootFolders(library);
+}
+
+function buildRootFolders(library: Library): readonly LibraryFolder[] {
+  const { bemuseServerFolders, courseFolders } = library;
   const chartFolders = groupChartsByFolder(library.charts);
   const labels = new Set(chartFolders.map(({ label }) => label));
   for (const label of bemuseServerFolders ?? []) {
@@ -70,7 +79,13 @@ export function libraryRootFolders(library: Library): readonly LibraryFolder[] {
   }
   if (bemuseServerFolders?.length)
     chartFolders.sort((left, right) => JAPANESE_COLLATOR.compare(left.label, right.label));
-  const folders = [...chartFolders, ...(courseFolders ?? [])];
+  const replacing = new Map(
+    (courseFolders ?? []).flatMap((folder) => (folder.folders === undefined ? [] : [[folder.label, folder] as const])),
+  );
+  const folders = [
+    ...chartFolders.map((folder) => replacing.get(folder.label) ?? folder),
+    ...(courseFolders ?? []).filter((folder) => !(replacing.has(folder.label) && labels.has(folder.label))),
+  ];
   ROOT_FOLDERS.set(library.charts, { courseFolders, bemuseServerFolders, folders });
   return folders;
 }

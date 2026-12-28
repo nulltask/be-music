@@ -14,7 +14,8 @@ import type { CourseKind } from '@be-music/player-engine/course';
 import { RULESET_IDS, type ClearLamp, type RulesetId } from '@be-music/player-engine/ruleset';
 import type { BeMusicDanRank } from '@be-music/player-skin-sdk';
 
-const STORAGE_KEY = 'be-music.dan-ranks';
+/** `localStorage` key of the dan ranks. */
+export const DAN_RANKS_STORAGE_KEY = 'be-music.dan-ranks';
 /**
  * The stored map's revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. Any other stamp is unreadable, and so is an absent store: both read as no rank yet.
@@ -106,20 +107,4 @@ export function parseDanRanks(raw: string | null | undefined): Map<string, DanRa
 /** Serializes dan ranks as `{ version: 0, ranks: { [danRankKey]: DanRank } }`. */
 export function serializeDanRanks(ranks: ReadonlyMap<string, DanRank>): string {
   return JSON.stringify({ version: STORAGE_VERSION, ranks: Object.fromEntries(ranks) });
-}
-
-export function readStoredDanRanks(): Map<string, DanRank> {
-  try {
-    return parseDanRanks(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return new Map();
-  }
-}
-
-export function storeDanRanks(ranks: ReadonlyMap<string, DanRank>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializeDanRanks(ranks));
-  } catch {
-    // Private windows / blocked or full storage: the ranks still hold for this session.
-  }
 }

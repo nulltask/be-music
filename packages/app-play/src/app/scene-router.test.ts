@@ -129,13 +129,13 @@ describe('SceneRouter.show', () => {
     const { router, log, scene, play, finalize } = setup({ prepareResult: () => capture });
     const gameplay = play('play');
     const result = Object.assign(scene('result'), { setRecordingHeld: vi.fn() });
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(gameplay, { role: 'play' });
     finalize.mockClear();
-    await router.show(result, { role: 'result', playDispose: withTail, resultRecordingEntranceMs: 2_000 });
+    await router.begin().show(result, { role: 'result', playDispose: withTail, resultRecordingEntranceMs: 2_000 });
     expect(capture).toHaveBeenCalledWith(2_000);
     expect(result.setRecordingHeld).toHaveBeenCalledWith(true);
     expect(finalize).not.toHaveBeenCalled();
-    const leave = router.leave();
+    const leave = router.begin().leave();
     await settle();
     expect(router.current).toBe(result);
     expect(log).not.toContain('dispose:play:tail');
@@ -147,9 +147,9 @@ describe('SceneRouter.show', () => {
 
   test('tells the stage the role each scene is shown as', async () => {
     const { router, host, scene, play } = setup();
-    await router.show(scene('select'), { role: 'select' });
-    await router.show(play('play'), { role: 'play' });
-    await router.show(scene('result'), { role: 'result' });
+    await router.begin().show(scene('select'), { role: 'select' });
+    await router.begin().show(play('play'), { role: 'play' });
+    await router.begin().show(scene('result'), { role: 'result' });
     expect(host.roles).toEqual(['select', 'play', 'result']);
   });
 
@@ -158,11 +158,11 @@ describe('SceneRouter.show', () => {
     const select = scene('select');
     const gameplay = play('play');
     const result = scene('result');
-    await router.show(select, { role: 'select' });
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(select, { role: 'select' });
+    await router.begin().show(gameplay, { role: 'play' });
     log.length = 0;
 
-    const shown = router.show(result, { role: 'result', playDispose: withTail });
+    const shown = router.begin().show(result, { role: 'result', playDispose: withTail });
     expect(log).toEqual([]);
     await expect(shown).resolves.toBe(true);
     // The play exits as the result enters (the stage is never empty), and goes once the result is up.
@@ -179,12 +179,12 @@ describe('SceneRouter.show', () => {
     const decide = scene('decide');
     const gameplay = play('play');
     const result = scene('result');
-    await router.show(select, { role: 'select' });
-    await router.prepare(gameplay);
-    await router.show(decide, { role: 'decide' });
-    await router.show(gameplay, { role: 'play' });
-    await router.show(result, { role: 'result', playDispose: withTail });
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
+    await router.begin().prepare(gameplay);
+    await router.begin().show(decide, { role: 'decide' });
+    await router.begin().show(gameplay, { role: 'play' });
+    await router.begin().show(result, { role: 'result', playDispose: withTail });
+    await router.begin().show(select, { role: 'select' });
 
     expect(log.filter((entry) => entry.startsWith('dispose:'))).toEqual([
       'dispose:decide',
@@ -202,11 +202,11 @@ describe('SceneRouter.show', () => {
     const { router, log, scene, play } = setup();
     const decide = scene('decide');
     const gameplay = play('play');
-    await router.prepare(gameplay);
-    await router.show(decide, { role: 'decide' });
+    await router.begin().prepare(gameplay);
+    await router.begin().show(decide, { role: 'decide' });
     expect(router.play).toBe(gameplay);
     log.length = 0;
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(gameplay, { role: 'play' });
     expect(log).toEqual(['finalize', 'setScene:play', 'exit:decide', 'enter:play', 'dispose:decide']);
     expect(router.play).toBe(gameplay);
   });
@@ -215,18 +215,18 @@ describe('SceneRouter.show', () => {
     const { router, log, scene, play } = setup();
     const first = scene('select1');
     const second = scene('select2');
-    await router.show(first, { role: 'select' });
+    await router.begin().show(first, { role: 'select' });
     log.length = 0;
-    await router.show(second, { role: 'select' });
+    await router.begin().show(second, { role: 'select' });
     expect(log).toEqual(['finalize', 'setScene:select2', 'exit:select1', 'enter:select2', 'dispose:select1']);
     expect(router.select).toBe(second);
 
     // Off stage too: a play goes back to a new select scene, and both the play and the old select go.
     const gameplay = play('play');
     const third = scene('select3');
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(gameplay, { role: 'play' });
     log.length = 0;
-    await router.show(third, { role: 'select' });
+    await router.begin().show(third, { role: 'select' });
     expect(log).toEqual([
       'finalize',
       'setScene:select3',
@@ -242,10 +242,10 @@ describe('SceneRouter.show', () => {
     const { router, log, play } = setup();
     const first = play('play1');
     const second = play('play2');
-    await router.show(first, { role: 'play' });
+    await router.begin().show(first, { role: 'play' });
     log.length = 0;
-    await router.show(second, { role: 'play' });
-    await router.prepare(second);
+    await router.begin().show(second, { role: 'play' });
+    await router.begin().prepare(second);
     expect(log).toEqual(['finalize', 'setScene:play2', 'exit:play1', 'enter:play2', 'dispose:play1', 'prepare:play2']);
     expect(router.play).toBe(second);
   });
@@ -253,8 +253,8 @@ describe('SceneRouter.show', () => {
   test('a kept scene of another role is exited but left for its owner to dispose', async () => {
     const { router, log, scene } = setup();
     const result = scene('result');
-    await router.show(result, { role: 'result', keep: true });
-    await router.show(scene('select'), { role: 'select' });
+    await router.begin().show(result, { role: 'result', keep: true });
+    await router.begin().show(scene('select'), { role: 'select' });
     expect(log).toContain('exit:result');
     expect(log).not.toContain('dispose:result');
   });
@@ -266,9 +266,9 @@ describe('SceneRouter transitions in line', () => {
     const slow = scene('slow');
     const enterGate = gate();
     slow.enterGate = enterGate;
-    const first = router.show(slow, { role: 'decide' });
+    const first = router.begin().show(slow, { role: 'decide' });
     await settle();
-    const second = router.show(scene('next'), { role: 'result' });
+    const second = router.begin().show(scene('next'), { role: 'result' });
     await settle();
     expect(log).toEqual(['finalize', 'setScene:slow', 'enter:slow']);
     enterGate.open();
@@ -287,14 +287,14 @@ describe('SceneRouter transitions in line', () => {
 
   test('waits for the recording to be finalized before the stage changes or the play goes', async () => {
     const { router, log, finalize, play, scene } = setup();
-    await router.show(play('play'), { role: 'play' });
+    await router.begin().show(play('play'), { role: 'play' });
     log.length = 0;
     const saving = gate();
     finalize.mockImplementationOnce(async () => {
       log.push('finalize');
       await saving.promise;
     });
-    const toResult = router.show(scene('result'), { role: 'result', playDispose: withTail });
+    const toResult = router.begin().show(scene('result'), { role: 'result', playDispose: withTail });
     await settle();
     expect(log).toEqual(['finalize']);
     saving.open();
@@ -307,12 +307,12 @@ describe('SceneRouter generations', () => {
   test('a scene built for a navigation a newer one replaced is disposed instead of shown', async () => {
     const { router, log, scene } = setup();
     const select = scene('select');
-    const token = router.begin();
+    const navigation = router.begin();
     // The player goes back to the select screen while the result is still being built.
-    await router.show(select, { role: 'select' });
-    expect(router.isCurrent(token)).toBe(false);
+    await router.begin().show(select, { role: 'select' });
+    expect(navigation.current).toBe(false);
     const late = scene('result');
-    await expect(router.show(late, { role: 'result', token })).resolves.toBe(false);
+    await expect(navigation.show(late, { role: 'result' })).resolves.toBe(false);
     expect(log).toContain('dispose:result');
     expect(log).not.toContain('enter:result');
     expect(router.current).toBe(select);
@@ -321,15 +321,15 @@ describe('SceneRouter generations', () => {
   test('a transition in line goes stale when a newer navigation begins before its turn', async () => {
     const { router, log, scene } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
     const decide = scene('decide');
     const enterGate = gate();
     decide.enterGate = enterGate;
-    const token = router.begin();
-    const toDecide = router.show(decide, { role: 'decide', token });
+    const navigation = router.begin();
+    const toDecide = navigation.show(decide, { role: 'decide' });
     await settle();
-    const toResult = router.show(scene('result'), { role: 'result', token });
-    const back = router.show(select, { role: 'select' });
+    const toResult = navigation.show(scene('result'), { role: 'result' });
+    const back = router.begin().show(select, { role: 'select' });
     enterGate.open();
     await expect(toDecide).resolves.toBe(true);
     await expect(toResult).resolves.toBe(false);
@@ -342,52 +342,52 @@ describe('SceneRouter generations', () => {
 
   test('a transition still in line when a newer navigation begins does not run', async () => {
     const { router, log, scene } = setup();
-    const first = router.show(scene('first'), { role: 'decide' });
-    const second = router.show(scene('second'), { role: 'result' });
+    const first = router.begin().show(scene('first'), { role: 'decide' });
+    const second = router.begin().show(scene('second'), { role: 'result' });
     await expect(first).resolves.toBe(false);
     await expect(second).resolves.toBe(true);
     expect(log).toEqual(['dispose:first', 'finalize', 'setScene:second', 'enter:second']);
   });
 
-  test('a token handed to the transitions of one navigation keeps them all current', async () => {
+  test('the transitions of one navigation keep it current', async () => {
     const { router, scene, play } = setup();
-    await router.show(scene('select'), { role: 'select' });
-    const token = router.begin();
+    await router.begin().show(scene('select'), { role: 'select' });
+    const navigation = router.begin();
     const gameplay = play('play');
-    await expect(router.leave({ token })).resolves.toBe(true);
-    await expect(router.prepare(gameplay, { token })).resolves.toBe(true);
-    await expect(router.show(gameplay, { role: 'play', token })).resolves.toBe(true);
-    expect(router.isCurrent(token)).toBe(true);
+    await expect(navigation.leave()).resolves.toBe(true);
+    await expect(navigation.prepare(gameplay)).resolves.toBe(true);
+    await expect(navigation.show(gameplay, { role: 'play' })).resolves.toBe(true);
+    expect(navigation.current).toBe(true);
   });
 
   test('a prepared play goes when the decide screen is left for the select screen, and only once', async () => {
     const { router, log, scene, play } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
-    const token = router.begin();
+    await router.begin().show(select, { role: 'select' });
+    const navigation = router.begin();
     const gameplay = play('play');
     const prepareGate = gate();
     gameplay.prepareGate = prepareGate;
-    const loading = router.prepare(gameplay, { token });
-    await router.show(scene('decide'), { role: 'decide', token });
+    const loading = navigation.prepare(gameplay);
+    await navigation.show(scene('decide'), { role: 'decide' });
     expect(router.play).toBe(gameplay);
     expect(log).not.toContain('dispose:play');
 
     // ESC on the decide screen.
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
     expect(router.play).toBeUndefined();
     prepareGate.open();
     await expect(loading).resolves.toBe(false);
-    await expect(router.show(gameplay, { role: 'play', token })).resolves.toBe(false);
+    await expect(navigation.show(gameplay, { role: 'play' })).resolves.toBe(false);
     expect(log.filter((entry) => entry === 'dispose:play')).toHaveLength(1);
     expect(log).not.toContain('enter:play');
   });
 
   test('a play prepared for a stale navigation is disposed without loading', async () => {
     const { router, log, play } = setup();
-    const token = router.begin();
+    const navigation = router.begin();
     router.begin();
-    await expect(router.prepare(play('play'), { token })).resolves.toBe(false);
+    await expect(navigation.prepare(play('play'))).resolves.toBe(false);
     expect(log).toEqual(['dispose:play']);
   });
 });
@@ -397,7 +397,7 @@ describe('SceneRouter.prepare', () => {
     const { router, log, play } = setup();
     const gameplay = play('play');
     const progress = vi.fn();
-    await expect(router.prepare(gameplay, { onProgress: progress })).resolves.toBe(true);
+    await expect(router.begin().prepare(gameplay, { onProgress: progress })).resolves.toBe(true);
     expect(log).toEqual(['prepare:play']);
     expect(progress).toHaveBeenCalledWith(1);
     expect(router.play).toBe(gameplay);
@@ -409,7 +409,7 @@ describe('SceneRouter.prepare', () => {
     const gameplay = play('play');
     const prepareGate = gate();
     gameplay.prepareGate = prepareGate;
-    const loading = router.prepare(gameplay);
+    const loading = router.begin().prepare(gameplay);
     prepareGate.fail(new Error('no samples'));
     await expect(loading).rejects.toThrow('no samples');
     expect(log).toEqual(['prepare:play', 'dispose:play']);
@@ -418,9 +418,9 @@ describe('SceneRouter.prepare', () => {
 
   test('replaces a play waiting off stage', async () => {
     const { router, log, play } = setup();
-    await router.prepare(play('play1'));
+    await router.begin().prepare(play('play1'));
     const second = play('play2');
-    await router.prepare(second);
+    await router.begin().prepare(second);
     expect(log).toEqual(['prepare:play1', 'dispose:play1', 'prepare:play2']);
     expect(router.play).toBe(second);
   });
@@ -428,10 +428,10 @@ describe('SceneRouter.prepare', () => {
   test('leaves a play on stage to the transition that takes it off', async () => {
     const { router, log, play, scene } = setup();
     const first = play('play1');
-    await router.show(first, { role: 'play' });
-    await router.prepare(play('play2'));
+    await router.begin().show(first, { role: 'play' });
+    await router.begin().prepare(play('play2'));
     expect(log).not.toContain('dispose:play1');
-    await router.show(scene('result'), { role: 'result', playDispose: withTail });
+    await router.begin().show(scene('result'), { role: 'result', playDispose: withTail });
     expect(log).toContain('dispose:play1:tail');
   });
 });
@@ -440,42 +440,42 @@ describe('SceneRouter.leave', () => {
   test('takes the scene off the stage: the kept select stays, a play goes with its playDispose', async () => {
     const { router, log, scene, play } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
     log.length = 0;
-    await expect(router.leave()).resolves.toBe(true);
+    await expect(router.begin().leave()).resolves.toBe(true);
     expect(log).toEqual(['finalize', 'setScene:none', 'exit:select']);
     expect(router.current).toBeUndefined();
     expect(router.select).toBe(select);
 
     const gameplay = play('play');
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(gameplay, { role: 'play' });
     log.length = 0;
-    await router.leave({ playDispose: withTail });
+    await router.begin().leave({ playDispose: withTail });
     expect(log).toEqual(['finalize', 'setScene:none', 'exit:play', 'dispose:play:tail']);
     expect(router.play).toBeUndefined();
   });
 
   test('drops a play waiting off stage', async () => {
     const { router, log, scene, play } = setup();
-    await router.prepare(play('play'));
-    await router.show(scene('decide'), { role: 'decide' });
+    await router.begin().prepare(play('play'));
+    await router.begin().show(scene('decide'), { role: 'decide' });
     log.length = 0;
-    await router.leave();
+    await router.begin().leave();
     expect(log).toEqual(['finalize', 'setScene:none', 'exit:decide', 'dispose:decide', 'dispose:play']);
   });
 
   test('keeps a play loading since the launch for the decide screen of its navigation', async () => {
     const { router, log, scene, play } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
-    const token = router.begin();
+    await router.begin().show(select, { role: 'select' });
+    const navigation = router.begin();
     const gameplay = play('play');
-    await router.prepare(gameplay, { token });
+    await navigation.prepare(gameplay);
     log.length = 0;
-    await expect(router.leave({ token, keepHeldPlay: true })).resolves.toBe(true);
+    await expect(navigation.leave({ keepHeldPlay: true })).resolves.toBe(true);
     expect(log).toEqual(['finalize', 'setScene:none', 'exit:select']);
     expect(router.play).toBe(gameplay);
-    await router.show(scene('decide'), { role: 'decide', token });
+    await navigation.show(scene('decide'), { role: 'decide' });
     expect(router.play).toBe(gameplay);
   });
 });
@@ -484,7 +484,7 @@ describe('SceneRouter.dropSelect', () => {
   test('takes the select scene off the stage when it shows, then disposes it', async () => {
     const { router, log, scene } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
     log.length = 0;
     await router.dropSelect();
     expect(log).toEqual(['setScene:none', 'exit:select', 'dispose:select']);
@@ -494,9 +494,9 @@ describe('SceneRouter.dropSelect', () => {
 
   test('disposes a select scene off stage and leaves the scene showing alone', async () => {
     const { router, log, scene, play } = setup();
-    await router.show(scene('select'), { role: 'select' });
+    await router.begin().show(scene('select'), { role: 'select' });
     const gameplay = play('play');
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(gameplay, { role: 'play' });
     log.length = 0;
     await router.dropSelect();
     expect(log).toEqual(['dispose:select']);
@@ -506,10 +506,10 @@ describe('SceneRouter.dropSelect', () => {
   test('a dropped select scene is never shown again', async () => {
     const { router, log, scene } = setup();
     const select = scene('select');
-    await router.show(select, { role: 'select' });
+    await router.begin().show(select, { role: 'select' });
     await router.dropSelect();
     log.length = 0;
-    await expect(router.show(select, { role: 'select' })).resolves.toBe(false);
+    await expect(router.begin().show(select, { role: 'select' })).resolves.toBe(false);
     expect(log).toEqual([]);
   });
 });
@@ -523,12 +523,12 @@ describe('SceneRouter interrupts', () => {
     const { router, log, host, scene, play } = setup({ onInterrupt: logInterrupt });
     const select = scene('select');
     const gameplay = play('play');
-    await router.show(select, { role: 'select' });
-    await router.show(gameplay, { role: 'play' });
+    await router.begin().show(select, { role: 'select' });
+    await router.begin().show(gameplay, { role: 'play' });
     log.length = 0;
 
     // A drop or a skin change during the play: the run ends while the play still shows.
-    const shown = router.show(select, { role: 'select' });
+    const shown = router.begin().show(select, { role: 'select' });
     expect(log).toEqual(['interrupt']);
     expect(host.current).toBe(gameplay);
     await expect(shown).resolves.toBe(true);
@@ -538,39 +538,39 @@ describe('SceneRouter interrupts', () => {
   test("the run's own navigations carry it on: its decide, play, result, next stage and retry", async () => {
     const onInterrupt = vi.fn();
     const { router, scene, play } = setup({ onInterrupt });
-    await router.show(scene('select'), { role: 'select' });
+    await router.begin().show(scene('select'), { role: 'select' });
     onInterrupt.mockClear();
 
     const decide = router.begin({ continuesRun: true });
-    await router.leave({ token: decide });
-    await router.show(scene('decide'), { role: 'decide', token: decide });
+    await decide.leave();
+    await decide.show(scene('decide'), { role: 'decide' });
     const stage = play('stage 1');
-    await router.prepare(stage, { token: decide });
-    await router.show(stage, { role: 'play', token: decide });
-    await router.show(scene('result'), { role: 'result', playDispose: withTail, continuesRun: true });
-    await router.leave({ continuesRun: true });
+    await decide.prepare(stage);
+    await decide.show(stage, { role: 'play' });
+    await router.begin({ continuesRun: true }).show(scene('result'), { role: 'result', playDispose: withTail });
+    await router.begin({ continuesRun: true }).leave();
     const next = router.begin({ continuesRun: true });
-    await router.show(play('stage 2'), { role: 'play', token: next });
-    await router.leave({ playDispose: withTail, continuesRun: true });
+    await next.show(play('stage 2'), { role: 'play' });
+    await router.begin({ continuesRun: true }).leave({ playDispose: withTail });
     expect(onInterrupt).not.toHaveBeenCalled();
   });
 
-  test('begin, and a show or leave with no token, interrupt; a token, prepare and dropSelect begin nothing', async () => {
+  test('beginning interrupts the run once; what a navigation shows, leaves and loads, and dropSelect, do not', async () => {
     const onInterrupt = vi.fn();
     const { router, scene, play } = setup({ onInterrupt });
-    const token = router.begin();
+    const navigation = router.begin();
     expect(onInterrupt).toHaveBeenCalledTimes(1);
-    await router.show(scene('select'), { role: 'select', token });
+    await navigation.show(scene('select'), { role: 'select' });
     const gameplay = play('play');
-    await router.prepare(gameplay, { token });
-    await router.show(gameplay, { role: 'play', token });
-    await router.leave({ token });
+    await navigation.prepare(gameplay);
+    await navigation.show(gameplay, { role: 'play' });
+    await navigation.leave();
     await router.dropSelect();
     expect(onInterrupt).toHaveBeenCalledTimes(1);
 
-    await router.show(scene('result'), { role: 'result' });
+    await router.begin().show(scene('result'), { role: 'result' });
     expect(onInterrupt).toHaveBeenCalledTimes(2);
-    await router.leave();
+    await router.begin().leave();
     expect(onInterrupt).toHaveBeenCalledTimes(3);
   });
 
@@ -583,7 +583,7 @@ describe('SceneRouter interrupts', () => {
       },
     });
     const select = scene('select');
-    await expect(router.show(select, { role: 'select' })).resolves.toBe(true);
+    await expect(router.begin().show(select, { role: 'select' })).resolves.toBe(true);
     expect(host.current).toBe(select);
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'course gone' }), 'interrupt');
   });
@@ -597,10 +597,10 @@ describe('SceneRouter errors', () => {
     broken.dispose = () => {
       throw new Error('dispose failed');
     };
-    await router.show(broken, { role: 'decide' });
+    await router.begin().show(broken, { role: 'decide' });
     finalize.mockRejectedValueOnce(new Error('recorder failed'));
     const next = scene('next');
-    await expect(router.show(next, { role: 'result' })).resolves.toBe(true);
+    await expect(router.begin().show(next, { role: 'result' })).resolves.toBe(true);
     expect(host.current).toBe(next);
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'recorder failed' }), 'finalize');
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'dispose failed' }), 'dispose');
@@ -609,10 +609,10 @@ describe('SceneRouter errors', () => {
   test('a transition that throws leaves the ones after it to run', async () => {
     const { router, host, scene } = setup();
     const failing = vi.spyOn(host, 'setScene').mockRejectedValueOnce(new Error('stage gone'));
-    await expect(router.show(scene('first'), { role: 'decide' })).rejects.toThrow('stage gone');
+    await expect(router.begin().show(scene('first'), { role: 'decide' })).rejects.toThrow('stage gone');
     failing.mockRestore();
     const next = scene('next');
-    await expect(router.show(next, { role: 'result' })).resolves.toBe(true);
+    await expect(router.begin().show(next, { role: 'result' })).resolves.toBe(true);
     expect(router.current).toBe(next);
   });
 });
@@ -622,8 +622,10 @@ describe('SceneRouter over player-browser', () => {
     // Type-level: a `PixiSceneHost` is the stage, a `PixiScene` a scene and a `PlayScene` a play.
     const route = (host: PixiSceneHost, select: PixiScene, play: PlayScene): SceneRouter<PixiScene, PlayScene> => {
       const router = new SceneRouter<PixiScene, PlayScene>({ host, recorder: { finalize: async () => undefined } });
-      void router.show(select, { role: 'select' });
-      void router.show(play, { role: 'play', playDispose: (gone) => gone.dispose({ preserveAudioTail: true }) });
+      void router.begin().show(select, { role: 'select' });
+      void router
+        .begin()
+        .show(play, { role: 'play', playDispose: (gone) => gone.dispose({ preserveAudioTail: true }) });
       return router;
     };
     expect(typeof route).toBe('function');
@@ -637,10 +639,10 @@ describe('SceneRouter over player-browser', () => {
         host,
         recorder: { finalize: async () => undefined },
       });
-      void router.show(select, { role: 'select' });
+      void router.begin().show(select, { role: 'select' });
       // @ts-expect-error -- a scene that is not a select scene is not shown as the select screen.
-      void router.show(other, { role: 'select' });
-      void router.show(other, { role: 'result' });
+      void router.begin().show(other, { role: 'select' });
+      void router.begin().show(other, { role: 'result' });
       return router.select;
     };
     expect(typeof route).toBe('function');

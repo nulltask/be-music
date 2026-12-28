@@ -1,30 +1,32 @@
-import type { BeMusicReplay } from '@be-music/player-engine/replay';
+import { resolveReplayNotesEndUs, type BeMusicReplay } from '@be-music/player-engine/replay';
 
 /**
- * What a replay says about the play beyond its judgments: which chart file it came from, how long it ran, and the
- * lane arrangement it used.
+ * What a replay says about the play beyond its judgments: which chart file it came from, how long it ran, the lane
+ * arrangement it used, and whether the chart is a `.bmd` file.
  */
 export interface PlayedFile {
   fileSha256: string | null;
   fileMd5: string | null;
   durationMs: number;
   laneOption: string;
+  /** Whether the chart is a KaleidBeat `.bmd` file. */
+  bmd: boolean;
 }
 
 /**
  * The chart file of a play (its well-formed `chart.sha256` / `chart.md5`, lowercased) and its length: from the chart's
- * zero to the end of the last note (a long note's tail) or the last input, whichever is later, in milliseconds.
+ * zero to the end of the last note played (a long note's tail) or the last input, whichever is later, in milliseconds.
  */
 export function playedFileOf(replay: Pick<BeMusicReplay, 'chart' | 'inputs' | 'play'>): PlayedFile {
   const hashes = new Map(fileHashAliases(replay.chart).map((alias) => [alias.kind, alias.hash]));
-  let endUs = 0;
-  for (const note of replay.chart.notes) endUs = Math.max(endUs, note.endTimeUs ?? note.timeUs);
+  let endUs = Math.max(0, resolveReplayNotesEndUs(replay.chart) ?? 0);
   for (const input of replay.inputs) endUs = Math.max(endUs, input.timeUs);
   return {
     fileSha256: hashes.get('sha256') ?? null,
     fileMd5: hashes.get('md5') ?? null,
     durationMs: Math.round(endUs / 1000),
     laneOption: laneOptionOf(replay.play),
+    bmd: replay.chart.bmd === true,
   };
 }
 

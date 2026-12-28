@@ -20,6 +20,7 @@ export type {
   BeatorajaSkinFontId,
   BeatorajaSkinFontEntry,
   BeatorajaSkinHeader,
+  BeatorajaSkinCustomNumber,
   BeatorajaSkinProperty,
   BeatorajaSkinPropertyItem,
   BeatorajaSkinSource,
@@ -28,8 +29,11 @@ export type {
 export {
   BEATORAJA_SKIN_TYPE,
   BEATORAJA_PLAY_VARIANTS,
+  buildDefaultSkinConfigNumbers,
   buildDefaultSkinConfigOptions,
+  clampBeatorajaSkinCustomNumber,
   defaultOpForBeatorajaSkinProperty,
+  normalizeBeatorajaSkinCustomNumbers,
   normalizeBeatorajaSkinCustomOffsets,
   playVariantForSkinType,
   sceneForSkinType,
@@ -38,6 +42,8 @@ export type {
   BeatorajaLuaEvaluationError,
   BeatorajaLuaEvaluationResult,
   BeatorajaLuaFunctionValue,
+  BeatorajaLuaInput,
+  BeatorajaLuaInstructions,
   BeatorajaLuaModuleSource,
   BeatorajaLuaOffsetValue,
   BeatorajaLuaRuntimeContext,
@@ -47,6 +53,7 @@ export type {
 } from './lua.ts';
 export {
   describeBeatorajaLuaError,
+  BEATORAJA_LUA_NUMBER_UNSET,
   BEATORAJA_LUA_TIMER_OFF_VALUE,
   evaluateBeatorajaLuaBoolean,
   evaluateBeatorajaLuaNumber,
@@ -54,6 +61,7 @@ export {
   evaluateBeatorajaLuaString,
   isBeatorajaLuaFunctionValue,
 } from './lua.ts';
+export { gdxKeyOfCode } from './gdx-keys.ts';
 export type { BeatorajaSkinFormat, LoadBeatorajaSkinOptions, LoadBeatorajaSkinResult } from './skin.ts';
 export {
   collectBeatorajaLuaModules,
@@ -61,11 +69,18 @@ export {
   extractBeatorajaSkinHeader,
   loadBeatorajaSkin,
 } from './skin.ts';
+export { resolveBeatorajaSkinConditions } from './conditions.ts';
 export { parseBeatorajaSkinJSON, parseBeatorajaSkinJSONHeader, relaxBeatorajaJSON } from './json.ts';
 export type { NormalizedElement, RawElement } from './elements/base.ts';
 export { buildBaseOpSet, flattenBeatorajaElements, isElementVisible } from './elements/base.ts';
 export type { BeatorajaImageElement, BeatorajaImageId } from './elements/image.ts';
-export { imageFrameAt, imageFrameRect, imageRefFrame, normalizeBeatorajaImages } from './elements/image.ts';
+export {
+  imageFrameAt,
+  imageFrameRect,
+  imageListIndex,
+  imageRefFrame,
+  normalizeBeatorajaImages,
+} from './elements/image.ts';
 export type { BeatorajaIntegerPropertyRef, BeatorajaValueDigitCell, BeatorajaValueElement } from './elements/value.ts';
 export {
   composeBeatorajaValueCells,
@@ -81,12 +96,18 @@ export {
   floatValueFrameAt,
   normalizeBeatorajaFloatValues,
 } from './elements/float-value.ts';
-export type { BeatorajaCustomEvent, BeatorajaCustomEventState, BeatorajaCustomTimer } from './elements/custom-event.ts';
+export type {
+  BeatorajaCustomEvent,
+  BeatorajaCustomEventState,
+  BeatorajaCustomTimer,
+  BeatorajaRunEvent,
+} from './elements/custom-event.ts';
 export {
   evaluateBeatorajaCustomEvents,
   evaluateBeatorajaCustomTimers,
   normalizeBeatorajaCustomEvents,
   normalizeBeatorajaCustomTimers,
+  runBeatorajaCustomEvent,
 } from './elements/custom-event.ts';
 export type {
   BeatorajaBooleanPropertyRef,
@@ -96,6 +117,7 @@ export type {
 export type { BeatorajaSkinOffsetValue } from './elements/destination.ts';
 export {
   applyBeatorajaOffsetAlpha,
+  beatorajaOffsetShift,
   centerToAnchor,
   combineBeatorajaOffsets,
   normalizeBeatorajaDestinations,
@@ -104,6 +126,8 @@ export {
 } from './elements/destination.ts';
 export type {
   BeatorajaFontElement,
+  BeatorajaFontFallback,
+  BeatorajaFontType,
   BeatorajaStringPropertyRef,
   BeatorajaTextAlign,
   BeatorajaTextElement,
@@ -111,11 +135,14 @@ export type {
 export { normalizeBeatorajaFonts, normalizeBeatorajaTexts } from './elements/text.ts';
 
 export type {
+  BeatorajaDistributionKind,
   BeatorajaFloatPropertyRef,
   BeatorajaGraphElement,
   BeatorajaGraphFillDirection,
 } from './elements/graph.ts';
 export { normalizeBeatorajaGraphs } from './elements/graph.ts';
+export type { BeatorajaRateBounds, BeatorajaSourceAnimation } from './elements/rate-source.ts';
+export { beatorajaNumberRate } from './elements/rate-source.ts';
 
 export type { BeatorajaBPMGraphElement } from './elements/bpm-graph.ts';
 export { normalizeBeatorajaBPMGraphs } from './elements/bpm-graph.ts';
@@ -123,8 +150,13 @@ export { normalizeBeatorajaBPMGraphs } from './elements/bpm-graph.ts';
 export type { BeatorajaJudgeGraphElement } from './elements/judge-graph.ts';
 export { normalizeBeatorajaJudgeGraphs } from './elements/judge-graph.ts';
 
-export type { BeatorajaGaugeGraphElement } from './elements/gauge-graph.ts';
-export { normalizeBeatorajaGaugeGraphs } from './elements/gauge-graph.ts';
+export type { BeatorajaGaugeGraphColors, BeatorajaGaugeGraphElement } from './elements/gauge-graph.ts';
+export { normalizeBeatorajaGaugeGraphs, resolveBeatorajaGaugeGraphColors } from './elements/gauge-graph.ts';
+
+export type { BeatorajaGraphColor } from './elements/color.ts';
+
+export type { BeatorajaHitErrorVisualizerElement } from './elements/hit-error-visualizer.ts';
+export { normalizeBeatorajaHitErrorVisualizers } from './elements/hit-error-visualizer.ts';
 
 export type { BeatorajaTimingVisualizerElement } from './elements/timing-visualizer.ts';
 export { normalizeBeatorajaTimingVisualizers } from './elements/timing-visualizer.ts';
@@ -140,23 +172,53 @@ export { normalizeBeatorajaImagesets } from './elements/imageset.ts';
 
 export type { BeatorajaGaugeElement, BeatorajaGaugeMode, BeatorajaGaugeState } from './elements/gauge.ts';
 export {
+  beatorajaGaugeFlickerAlpha,
   beatorajaGaugeModeFromString,
   BEATORAJA_GAUGE_ANIMATION,
   BEATORAJA_GAUGE_MODE,
   computeBeatorajaGaugeAnimation,
+  expandBeatorajaGaugeNodes,
   gaugeExBase,
   normalizeBeatorajaGauge,
   pickBeatorajaGaugeNode,
+  resolveBeatorajaGaugeParts,
+  resolveBeatorajaResultGaugeFill,
 } from './elements/gauge.ts';
 
 export type { BeatorajaJudgeElement } from './elements/judge.ts';
-export { expandBeatorajaJudgeDestinations, normalizeBeatorajaJudges } from './elements/judge.ts';
+export {
+  expandBeatorajaJudgeDestinations,
+  normalizeBeatorajaJudges,
+  placeBeatorajaJudgeDestinations,
+} from './elements/judge.ts';
 export type { BeatorajaNoteDestinationBlock, BeatorajaNoteRect, BeatorajaNoteSection } from './elements/note.ts';
 export { normalizeBeatorajaNote, pickBeatorajaNoteRects } from './elements/note.ts';
-export type { BeatorajaSongListLayout, BeatorajaSongListRowRect } from './elements/song-list.ts';
+export type { BeatorajaSongListLayout, BeatorajaSongListPlaces, BeatorajaSongListSlot } from './elements/song-list.ts';
 export { BEATORAJA_SONGLIST_BAR_COUNT, parseBeatorajaSongList } from './elements/song-list.ts';
 export type { BeatorajaPmCharaElement, BeatorajaPmCharaSide, BeatorajaPmCharaType } from './elements/pm-chara.ts';
 export { normalizeBeatorajaPmCharas } from './elements/pm-chara.ts';
+export type {
+  PomyuCharaFile,
+  PomyuCharaImageSlot,
+  PomyuCharaKeyframe,
+  PomyuCharaLayer,
+  PomyuCharaMotions,
+  PomyuCharaPart,
+  PomyuCharaPatternLine,
+  PomyuCharaRect,
+  PomyuCharaSegment,
+} from './pomyu-chara.ts';
+export {
+  compilePomyuChara,
+  parsePomyuChara,
+  POMYU_CHARA_MOTION,
+  POMYU_CHARA_TYPE,
+  resolvePomyuCharaChartSources,
+  resolvePomyuCharaPlayBinding,
+  resolvePomyuCharaStill,
+  resolvePomyuCharaTypeMotion,
+  samplePomyuCharaSegment,
+} from './pomyu-chara.ts';
 export {
   buildDefaultSkinConfigFiles,
   describeMissingWildcardDirectory,
@@ -167,6 +229,8 @@ export {
 export type {
   BeatorajaSourceAsset,
   BeatorajaSourceBundle,
+  BeatorajaSourceMovie,
+  BeatorajaSourcePicture,
   BeatorajaUnresolvedSource,
   BundleBeatorajaSourcesOptions,
 } from './source.ts';
@@ -276,3 +340,4 @@ export {
   TIMER_SONGBAR_CHANGE,
   TIMER_STARTINPUT,
 } from './runtime-ids.ts';
+export { BMZ_NUM, BMZ_OP, BMZ_TEXT, BMZ_TIMER, isBMZIndexId, isBMZNumberId } from './bmz-ids.ts';

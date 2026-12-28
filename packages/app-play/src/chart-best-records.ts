@@ -7,14 +7,18 @@ import {
   courseStageKeepsRecord,
   playKeepsRecord,
   type BestRecord,
+  type RecordEarlyLate,
+  type RecordJudgments,
   type RecordPlayKind,
   type RecordSlot,
 } from '@be-music/player-engine/records';
-import { compileChartPlayOptions } from '@be-music/chart-model';
+import { compileChartPlayOptions, detectFootPedal, resolveOptionWordFlags } from '@be-music/chart-model';
 import { isClearLamp, RULESET_IDS, type RulesetId } from '@be-music/player-engine/ruleset';
-import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
+import { resolveLibraryChartPlayVariant, resolveListedChart, type LibraryChart } from '@be-music/player-scene-model';
+import { isPlaceholderChart } from './services/library-chart-fingerprint.ts';
 
-const STORAGE_KEY = 'be-music.chart-best-records';
+/** `localStorage` key of the best records. */
+export const CHART_BEST_RECORDS_STORAGE_KEY = 'be-music.chart-best-records';
 /**
  * The stored map's revision. `0` while the shape is still being defined: it may change incompatibly without the number
  * moving. The current shape keys every record by its judge ruleset ({@link rulesetRecordKey}). Any other stamp is
@@ -62,13 +66,48 @@ export function rulesetRecords<T>(
   return { get: (key) => records.get(rulesetRecordKey(ruleset, key)) };
 }
 
+type RecordChart = Pick<LibraryChart, 'chartPath'> & Partial<Pick<LibraryChart, 'chart'>>;
+const recordProfiles = new WeakMap<LibraryChart['chart'], { path: string; prefix: string }>();
+
+/** The {@link scoreProfile} of a chart not read yet, which {@link BestRecordKeyIndex} matches with any other. */
+export const UNREAD_SCORE_PROFILE = 'v1:?:';
+
+/**
+ * What a record key says of the way its chart is scored, before the chart's hash: empty for a chart scored as it always
+ * was. Legacy records contain no layout or timing evidence, so they stay under the key without a profile.
+ */
+export function scoreProfile({ chart, chartPath }: RecordChart): string {
+  if (chart === undefined) return '';
+  if (isPlaceholderChart(chart)) return UNREAD_SCORE_PROFILE;
+  // Before any other field of the chart: a library chart unpacks its events and parses its headers when they are read.
+  const cached = recordProfiles.get(chart);
+  if (cached?.path === chartPath) return cached.prefix;
+  if (!chart.events || !chart.bms) return '';
+  const variant = resolveLibraryChartPlayVariant({ chart, chartPath });
+  // As the variant, the pedal is the one the song list shows: a `#DEFAULT` branch can bring it in.
+  const pedal = detectFootPedal(resolveListedChart(chart), variant, chartPath);
+  const conditional =
+    chart.bms.conditionalBlocks?.length ||
+    chart.bmson?.conditional?.blocks.length ||
+    chart.bms.controlFlow?.some((entry) => entry.kind === 'directive' && entry.command === 'CONDITIONAL');
+  const changed =
+    pedal ||
+    conditional ||
+    chart.bms.keyMode ||
+    resolveOptionWordFlags(chart).strictMine ||
+    chart.events.some(({ channel }) => ['SF', 'SG', 'SH', 'SI'].includes(channel));
+  const prefix = changed ? 'v1:' + (pedal ? 'fp' + pedal : variant) + ':' : '';
+  recordProfiles.set(chart, { path: chartPath, prefix });
+  return prefix;
+}
+
 /**
  * The key a play's result is recorded under — its chart's, under the judge ruleset the play ran under — or `undefined`
  * when the play leaves the records alone (`playKeepsRecord`): an auto play, a replay, a course stage (NONSTOP included —
  * the course keeps the record) and a play at another tempo (practice).
  */
 export function playRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
+  chartEntry: RecordChart,
   chartSHA256: string | undefined,
   play: RecordedPlayKind & { course: boolean },
 ): string | undefined {
@@ -83,7 +122,7 @@ export function playRecordKey(
  * play at another tempo.
  */
 export function courseStageRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
+  chartEntry: RecordChart,
   chartSHA256: string | undefined,
   play: RecordedPlayKind,
 ): string | undefined {
@@ -110,12 +149,170 @@ export function chartCopiesItself(chartEntry: LibraryChart): boolean {
  * when known (stable across sessions, machines, and file moves — the same hash the replays record), else its chart
  * path inside the dropped library.
  */
-export function chartBestRecordKey(
-  chartEntry: Pick<LibraryChart, 'chartPath'>,
-  chartSHA256: string | undefined,
-): string {
+export function chartBestRecordKey(chartEntry: RecordChart, chartSHA256: string | undefined): string {
+  return scoreProfile(chartEntry) + chartSourceKey(chartEntry, chartSHA256);
+}
+
+/** A {@link chartBestRecordKey} without its {@link scoreProfile}: which chart it is, whatever way it is scored. */
+export function chartSourceKey(chartEntry: Pick<LibraryChart, 'chartPath'>, chartSHA256: string | undefined): string {
   return chartSHA256 !== undefined && chartSHA256.length > 0 ? `sha256:${chartSHA256}` : `path:${chartEntry.chartPath}`;
 }
+
+/** The profile each chart hash of a record key carries (`''` for none, `?` for a chart not read yet), and the key without. */
+function splitScoreProfiles(key: string): { name: string; profiles: string[] } {
+  const profiles: string[] = [];
+  const name = key
+    .split(',')
+    .map((part) => {
+      const found = /(?:^|:)v1:([^:]+):/.exec(part);
+      profiles.push(found?.[1] ?? '');
+      return part.replace(/(^|:)v1:[^:]+:/, '$1');
+    })
+    .join(',');
+  return { name, profiles };
+}
+
+/** A chart record's key without its {@link scoreProfile}: its ruleset, slot and {@link chartSourceKey}. */
+function chartRecordName(key: string): string {
+  const path = key.indexOf(':path:');
+  // The text of a path may look like a profile, so only what stands before it is read.
+  if (path >= 0) return key.slice(0, path).replace(/:v1:[^:]+$/, '') + key.slice(path);
+  return splitScoreProfiles(key).name;
+}
+
+const countUnread = (profiles: readonly string[]): number => profiles.filter((profile) => profile === '?').length;
+
+/** How many of a record key's charts were not read as the key was made. */
+export function unreadScoreProfiles(key: string): number {
+  return key.includes(UNREAD_SCORE_PROFILE) ? countUnread(splitScoreProfiles(key).profiles) : 0;
+}
+
+/**
+ * Finds the stored key of a chart's or course's record when a chart of it was not read, either now (a Registry chart is
+ * listed before it loads) or as the record was kept (a course run that ended before its last stages loaded): such a chart
+ * matches every profile of its hash.
+ */
+export class BestRecordKeyIndex {
+  private readonly records: ReadonlyMap<string, unknown>;
+  private byName = new Map<string, { key: string; profiles: string[] }[]>();
+  /** The {@link chartRecordName} of every record. */
+  private chartNames = new Set<string>();
+  /** The number of records indexed. Records are only added one by one or cleared, so another number means other keys. */
+  private indexed = 0;
+
+  public constructor(records: ReadonlyMap<string, unknown>) {
+    this.records = records;
+  }
+
+  /** Drops the index after a record moved to another key. */
+  public reset(): void {
+    this.byName = new Map();
+    this.chartNames = new Set();
+    this.indexed = 0;
+  }
+
+  /**
+   * Whether a chart has a record at all, however it is scored. `name` is its ruleset and {@link chartSourceKey}
+   * (`rulesetRecordKey`). A select screen looks up every chart of the library, and most have no record: this tells them
+   * apart without reading the chart, which its {@link scoreProfile} needs.
+   */
+  public hasChart(name: string): boolean {
+    if (this.indexed !== this.records.size) this.build();
+    return this.chartNames.has(name);
+  }
+
+  /** The key `key`'s record is stored under, or `key` itself when there is none. */
+  public resolve(key: string): string {
+    // A path names a file of the library, which is read; its text may look like a profile.
+    if (this.records.has(key) || key.includes(':path:')) return key;
+    if (this.indexed !== this.records.size) this.build();
+    const { name, profiles } = splitScoreProfiles(key);
+    let best: { key: string; known: number; unread: number } | undefined;
+    for (const stored of this.byName.get(name) ?? []) {
+      if (!stored.profiles.every((profile, i) => profile === profiles[i] || profile === '?' || profiles[i] === '?'))
+        continue;
+      const unread = countUnread(stored.profiles);
+      const known = stored.profiles.filter((profile) => profile !== '').length - unread;
+      // A stored profile shows that the chart is scored in a revised way, so its record goes before a legacy one.
+      if (best === undefined || known > best.known || (known === best.known && unread < best.unread))
+        best = { key: stored.key, known, unread };
+    }
+    return best?.key ?? key;
+  }
+
+  private build(): void {
+    this.reset();
+    for (const key of this.records.keys()) {
+      this.chartNames.add(chartRecordName(key));
+      const { name, profiles } = splitScoreProfiles(key);
+      const stored = this.byName.get(name);
+      if (stored === undefined) this.byName.set(name, [{ key, profiles }]);
+      else stored.push({ key, profiles });
+    }
+    this.indexed = this.records.size;
+  }
+}
+
+/** A stored list of `length` counts, or `undefined` for anything else. */
+function storedCounts(value: unknown, length: number): number[] | undefined {
+  return Array.isArray(value) && value.length === length && value.every(isStoredCount)
+    ? (value as number[])
+    : undefined;
+}
+
+function isStoredCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+const JUDGMENT_KINDS = ['PERFECT', 'GREAT', 'GOOD', 'BAD', 'POOR'] as const;
+
+/** The judgments of a record as a list, best first and the empty POORs last: the store holds a record per played chart. */
+function packJudgments({ perfect, great, good, bad, poor, emptyPoor }: RecordJudgments): number[] {
+  return [perfect, great, good, bad, poor, emptyPoor];
+}
+
+function unpackJudgments(value: unknown): RecordJudgments | undefined {
+  const counts = storedCounts(value, 6);
+  if (counts === undefined) return undefined;
+  const [perfect, great, good, bad, poor, emptyPoor] = counts as [number, number, number, number, number, number];
+  return { perfect, great, good, bad, poor, emptyPoor };
+}
+
+/** The early and the late hits of each judgment, best first: `[early, late, early, late, …]`. */
+function packEarlyLate(earlyLate: RecordEarlyLate): number[] {
+  return JUDGMENT_KINDS.flatMap((kind) => [earlyLate[kind].early, earlyLate[kind].late]);
+}
+
+function unpackEarlyLate(value: unknown): RecordEarlyLate | undefined {
+  const counts = storedCounts(value, JUDGMENT_KINDS.length * 2);
+  if (counts === undefined) return undefined;
+  const count = (index: number) => ({ early: counts[index * 2]!, late: counts[index * 2 + 1]! });
+  return { PERFECT: count(0), GREAT: count(1), GOOD: count(2), BAD: count(3), POOR: count(4) };
+}
+
+function readCount(value: unknown): number | undefined {
+  return isStoredCount(value) ? value : undefined;
+}
+
+/**
+ * How each field of a stored record but its lamp is read; `undefined` leaves a malformed one out. A field added to
+ * {@link BestRecord} does not compile until it has an entry, so no record loses it when the page is loaded again.
+ */
+const RECORD_FIELDS: {
+  readonly [Field in keyof Omit<Required<BestRecord>, 'lamp'>]: (value: unknown) => BestRecord[Field];
+} = {
+  exScore: readCount,
+  maxCombo: readCount,
+  missCount: readCount,
+  playCount: readCount,
+  clearCount: readCount,
+  failCount: readCount,
+  score: readCount,
+  lastPlayedAtMs: readCount,
+  lr2ClearOptions: readCount,
+  judgments: unpackJudgments,
+  earlyLate: unpackEarlyLate,
+};
 
 /**
  * Parses stored records, keyed by {@link rulesetRecordKey}. Entries whose lamp is unknown (or whose key names no judge
@@ -140,32 +337,28 @@ export function parseChartBestRecords(raw: string | null | undefined): Map<strin
     const { lamp } = entry as { lamp?: unknown };
     if (!isClearLamp(lamp)) continue;
     const record: BestRecord = { lamp };
-    for (const field of ['exScore', 'maxCombo', 'missCount', 'playCount'] as const) {
-      const value = (entry as Record<string, unknown>)[field];
-      if (typeof value === 'number' && Number.isInteger(value) && value >= 0) record[field] = value;
+    const fields = entry as Record<string, unknown>;
+    for (const [field, read] of Object.entries(RECORD_FIELDS)) {
+      const value = read(fields[field]);
+      if (value !== undefined) Object.assign(record, { [field]: value });
     }
     records.set(key, record);
   }
   return records;
 }
 
-/** Serializes records as `{ version: 0, records: { [rulesetRecordKey]: BestRecord } }`. */
+/**
+ * Serializes records as `{ version: 0, records: { [rulesetRecordKey]: BestRecord } }`, the judgments and the early / late
+ * hits as lists of counts.
+ */
 export function serializeChartBestRecords(records: ReadonlyMap<string, BestRecord>): string {
-  return JSON.stringify({ version: STORAGE_VERSION, records: Object.fromEntries(records) });
-}
-
-export function readStoredChartBestRecords(): Map<string, BestRecord> {
-  try {
-    return parseChartBestRecords(window.localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return new Map();
-  }
-}
-
-export function storeChartBestRecords(records: ReadonlyMap<string, BestRecord>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, serializeChartBestRecords(records));
-  } catch {
-    // Private windows / blocked or full storage: the records still hold for this session.
-  }
+  const stored = Array.from(records, ([key, { judgments, earlyLate, ...record }]) => [
+    key,
+    {
+      ...record,
+      ...(judgments !== undefined ? { judgments: packJudgments(judgments) } : {}),
+      ...(earlyLate !== undefined ? { earlyLate: packEarlyLate(earlyLate) } : {}),
+    },
+  ]);
+  return JSON.stringify({ version: STORAGE_VERSION, records: Object.fromEntries(stored) });
 }

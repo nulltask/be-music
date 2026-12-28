@@ -29,15 +29,46 @@
 ></iframe>
 ```
 
-既定のプレビューは AUTO で再生し、レーン入力は判定しません。`mode=play` を付けると、閲覧者が既定のレーンキーで譜面を遊べます。判定は通常のプレイと同じで、シークは無効です。埋め込みではタッチレーンは使えません。スコアとリプレイはどちらのモードでも記録しません。
+選んだ譜面の取得中やコースの準備中は、ステージの上にカードを表示します。ステージに切り替わったあとは、音声と BGA のロードが終わるまで、スピナーと進捗率を表示します。
+
+プレイは最後の音が鳴り終わるまで続き、プレイ時間とシークバーにもその音の長さを含めます（`PlaySceneSettings.playAudioTail`、既定はオフ）。LRX の譜面は、フォーマットが定める位置で終わります。
+
+既定のプレビューは AUTO で再生し、レーン入力は判定しません。`mode=play` を付けると、閲覧者が既定のレーンキーで譜面を遊べます。判定は通常のプレイと同じです。シークバーも使えますが、練習としてのシークになります。移動先より前のノートは得点なしで飛ばし、スコア、ゲージ、コンボは最初からになります。埋め込みではタッチレーンは使えません。スコアとリプレイはどちらのモードでも記録しません。
 
 手動プレイ中は M と F がレーンキーになります。開始前は M でミュート、F で全画面表示を切り替えます。プレイ中はコントロールバーを使ってください。一時停止にはコントロールバーか一時停止キーを使います。ステージをクリックまたはタップしても再生は続きます。
 
-譜面一覧のヘッダーか、単一譜面の再生ボタンの下にある **AUTO** でモードを切り替えられます。`preview` では最初からオン、`play` ではオフです。再生ボタンの下で切り替えると、選んだモードで譜面を読み込み直します。
+譜面一覧のヘッダーか、単一譜面の再生ボタンの下にある **AUTO** でモードを切り替えられます。`preview` では最初からオン、`play` ではオフです。再生ボタンの下で切り替えると、選んだモードで譜面を読み込み直します。再生中は、動画コントロールのオプションメニューにも同じ **AUTO** があり、その場でレーンを受け渡します（`PlaySceneOptions.autoPlaySwitch`、`PlayScene.setAutoPlay`）。何も読み込み直さず、音、再生位置、スコア、ゲージはそのまま続きます。オフにすると、そこから先のノートを自分でプレイします。オンにすると AUTO が演奏し、押さえていたロングノートも最後まで演奏します。このプレイは練習扱いで、どちらのモードでもシークできます。2 人プレイの譜面はその場では切り替えられないため、もう一方のモードで作り直し、イントロを挟まずに、そこまで進んだ位置から続きを再生します。
+
+全画面ボタンの左にある歯車を押すと、オプションメニューが開きます。変更は再生中のプレイにすぐ反映され、ページを閉じるまで残ります。
+
+| 項目                 | 既定   | 効果                                                                                                              |
+| -------------------- | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| AUTO                 | `mode` | オンなら AUTO が演奏し、オフなら閲覧者がプレイする。                                                              |
+| Key sounds           | オン   | ノートのキー音を鳴らす。                                                                                          |
+| BGM                  | オン   | BGM を鳴らす。                                                                                                    |
+| Show invisible notes | オフ   | レーンを押すと鳴るだけの不可視ノートを、緑のバーで表示する。                                                      |
+| Hi-speed             | 2.0x   | スクロール速度を 1.0x〜10.0x で変える。譜面やコース（`NO_SPEED`）がハイスピードを固定しているときは変更できない。 |
 
 | パラメーター | 意味                                                                     |
 | ------------ | ------------------------------------------------------------------------ |
 | `mode`       | `preview`（既定）は AUTO で再生する。`play` は閲覧者が譜面をプレイする。 |
+
+### Registry のリリースをプレビューする
+
+`/embed/?release=<マニフェストの URL>` は、アーカイブの代わりに Be-Music Registry のリリースをプレビューします。埋め込みはリリースのマニフェストを Registry から直接読み、ブラウザーが対応するプロファイルを選び、各ファイルをマニフェストと照合します。アセットはプレイで必要になったときにだけダウンロードします。リリース ID を渡すと、プレイヤーと同じ環境の Registry を引く近道になります。`play.be-music.app` では `/embed/?release=<リリース ID>` が `https://registry.be-music.app/v0/releases/<リリース ID>/manifest` を読みます。マニフェストの URL は HTTPS か、プレイヤーと同じオリジンに限ります。両方を指定した場合は `track` を優先します。`mode`、`chart`、`course`、`courseName` はアーカイブと同じように使えます（`chart` は、プレイリンクと同じく manifest の譜面 ID も受け付けます）。Load ボタンにはリリースの曲名を表示します。
+
+```html
+<iframe
+  src="https://play.be-music.app/embed/?release=0190f3a4-5b6c-7d8e-9f01-23456789abcd"
+  width="854"
+  height="480"
+  allow="autoplay; fullscreen"
+></iframe>
+```
+
+Registry の曲ページは、この方法で最新のリリースを埋め込み、コピー用の iframe のコードも表示します。
+
+`/embed/?catalog=<カタログの URL>` は、Be-Music Registry のカタログ（BMS Library Catalog v0。Packageのものなど）のリリースをまとめて並べます。埋め込みはカタログをページごとに読み、リリースを最大 100 件、`release` と同じ方法でそれぞれのフォルダーに読み込み、譜面をカタログの順にカタログの名前の下に並べます。読めないリリースは除き、1 件も読めないときだけ失敗します。`/embed/?package=<Package ID>` は、プレイヤーと同じ環境の Registry のPackageを引く近道です。カタログの URL は HTTPS か、プレイヤーと同じオリジンに限ります。`track`、次に `release` がカタログより優先します。Registry のPackageのページはこの方法でカタログを埋め込み、編集ページは公開前のエントリーを、下書きから作る短期のカタログで再生します。
 
 ### 譜面・コースの指定
 
@@ -104,7 +135,7 @@ unsubscribe();
 controller.dispose();
 ```
 
-既存の Pixi scene でも同じ controller を `scene.controller` から参照できる。進行は host が担当するため、購読者はもう一度 advance しない。gameplay preparation と内部の `PlayfieldRuntime` には描画リソースが残り、独立した gameplay controller の公開 interface にはしていない。Canvas のスクリーンショットと録画はプレイヤーの canvas を対象とし、DOM 画面を含まない。そのため Native の画面は映らない。[ADR 0012](./adr/0012-native-skin-screens.ja.md) と [ADR 0014](./adr/0014-native-playfield-components.ja.md) を参照。
+既存の Pixi scene でも同じ controller を `scene.controller` から参照できる。進行は host が担当するため、購読者はもう一度 advance しない。gameplay preparation と内部の `PlayfieldRuntime` には描画リソースが残り、独立した gameplay controller の公開 interface にはしていない。Canvas のスクリーンショットと録画はプレイヤーの canvas を対象とし、DOM 画面を含まない。そのため Native の画面は映らない。Web プレイヤーは **Record every play** がオンのとき、プレイと結果を Native の代わりに Synesthesia で描く。[ADR 0012](./adr/0012-native-skin-screens.ja.md) と [ADR 0014](./adr/0014-native-playfield-components.ja.md) を参照。
 
 Native の各画面は `@be-music/player-ui` の Lit 製 Web Components で組み立て、スキン側はフレームと操作イベントの受け渡しを担当します。同じ画面とパネルを `@be-music/player-ui-react`・`@be-music/player-ui-vue` からも使えます。[Player UI ガイド](../packages/player-ui/README.ja.md) と [ADR 0013](./adr/0013-player-ui-components.ja.md) を参照してください。
 

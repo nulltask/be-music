@@ -285,9 +285,21 @@ describe('resolveGivenUpPlaySeconds', () => {
       },
     } as unknown as BeMusicReplay;
     expect(resolveGivenUpPlaySeconds(settled)).toBe(9.5);
+    // A #CONDITIONAL branch may move the tail of a long note.
+    const moved = structuredClone(settled);
+    moved.chart.notes[1]!.playedEndTimeUs = 8_500_000;
+    expect(resolveGivenUpPlaySeconds(moved)).toBe(8.5);
     // An abort without its time says nothing.
     expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true } })).toBeUndefined();
     expect(resolveGivenUpPlaySeconds({ play: { ...settled.play, aborted: true, abortedAtUs: 3_000_000 } })).toBe(3);
+  });
+
+  test('counts the time played, not the chart time, of a stage played at another tempo', () => {
+    const replay = { play: { tempo: 0.5, aborted: true, abortedAtUs: 3_000_000 } } as unknown as BeMusicReplay;
+    expect(resolveGivenUpPlaySeconds(replay)).toBe(6);
+    // Up to 2 s at 0.5, then a second at 1.
+    replay.play.tempoChanges = [{ timeUs: 2_000_000, tempo: 1 }];
+    expect(resolveGivenUpPlaySeconds(replay)).toBe(5);
   });
 
   test('says nothing for a log without notes', () => {

@@ -3,7 +3,7 @@ import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import { joinCourseStageHistories, playResultFromCourseRun } from './course.ts';
+import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -85,7 +85,52 @@ describe('playResultFromCourseRun', () => {
     expect(data.chart).toMatchObject({ id: 'course:dan#0', title: 'Dan', subtitle: '3 / 3 STAGES · goldmedal' });
     expect(data.course).toMatchObject({ kind: 'expert', title: 'Dan' });
     expect(data.course?.stageIndex).toBeUndefined();
-    expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal' });
+    expect(data.courseRun).toEqual({ stagesPlayed: 3, trophy: 'goldmedal', missCount: 0 });
+  });
+
+  test('shows the song of the stage last played under the course’s name, when asked as beatoraja’s result is', () => {
+    const played = course();
+    const songs = ['a', 'b', 'c'].map((id) => ({
+      ...chart(id),
+      subtitle: `[${id}]`,
+      genre: `genre ${id}`,
+      artist: `artist ${id}`,
+      playLevel: id === 'c' ? 12 : 5,
+    }));
+    const run = { ...played, stages: songs.map((song) => ({ title: song.title, chart: song })) };
+    const shown = (stagesPlayed: number) =>
+      playResultFromCourseRun(run, { ...result, stagesPlayed }, courseLog(), undefined, { lastStageSong: true }).chart;
+    expect(shown(3)).toEqual({ ...songs[2], id: 'course:dan#0', title: 'Dan', totalNotes: 36 });
+    // A run that ended on its second stage.
+    expect(shown(2)).toMatchObject({ title: 'Dan', subtitle: '[b]', artist: 'artist b', chartPath: 'b.bms' });
+    // A stage without a subtitle leaves it blank: the stages reached do not take its place.
+    expect(playResultFromCourseRun(played, result, courseLog(), undefined, { lastStageSong: true }).chart).toEqual({
+      ...chart('c'),
+      id: 'course:dan#0',
+      title: 'Dan',
+      totalNotes: 36,
+    });
+  });
+
+  test('carries the BP the run was summed with, the notes of the stages it never reached included', () => {
+    const judge = { pgreat: 10, great: 0, good: 0, bad: 1, poor: 1, emptyPoor: 2 };
+    const failed: ReplayCourseResult = { ...result, judge, exScore: 20, missCount: 28, stagesPlayed: 1 };
+    expect(playResultFromCourseRun(course(), failed, courseLog()).courseRun?.missCount).toBe(28);
+  });
+
+  test('tells the mine POORs apart, which judge no note', () => {
+    const judge = { ...result.judge, pgreat: 34, poor: 5 };
+    expect(playResultFromCourseRun(course(), { ...result, judge, minePoor: 3 }, courseLog()).score).toMatchObject({
+      poor: 5,
+      minePoor: 3,
+    });
+    expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('minePoor');
+  });
+
+  test('keeps the run’s own count of the notes judged', () => {
+    const score = playResultFromCourseRun(course(), { ...result, judgedNotes: 35 }, courseLog()).score;
+    expect(score.judgedNotes).toBe(35);
+    expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('judgedNotes');
   });
 
   test('keeps the EX score where the ruleset scores with it', () => {
@@ -114,11 +159,83 @@ describe('playResultFromCourseRun', () => {
     expect(data.gaugeHistory).toEqual([{ progress: 1, value: 50 }]);
   });
 
+  test('keeps the scroll modifier of a NONSTOP run’s stitched play', () => {
+    const history = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...history, scrollModifier: 'REMOVE' as const };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), removed).scrollModifier).toBe('REMOVE');
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), history)).not.toHaveProperty(
+      'scrollModifier',
+    );
+    const added = { ...history, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), added)).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
+  });
+
   test('keeps every stage graph for a joined course graph', () => {
     const stage = { gaugeHistory: [{ progress: 0, value: 100 }], scoreHistory: [] };
     const data = playResultFromCourseRun(course(), result, courseLog(), stage, { stageHistories: [stage, stage] });
     expect(data.courseRun?.stageHistories).toEqual([stage, stage]);
   });
+
+  test('joins the timed judgments of the stages that kept them, with those stages’ notes', () => {
+    const stage = (total: number, ...deltas: number[]) => ({
+      gaugeHistory: [],
+      scoreHistory: [],
+      score: { total },
+      judgeTimings: deltas.map((deltaMs) => ({ atMs: 0, deltaMs, judge: 'GREAT' as const })),
+    });
+    const givenUp = { gaugeHistory: [], scoreHistory: [] };
+    const read = (stageHistories: Parameters<typeof playResultFromCourseRun>[4]) => {
+      const { judgeTimings, courseRun } = playResultFromCourseRun(
+        course(),
+        result,
+        courseLog(),
+        stage(9, 9),
+        stageHistories,
+      );
+      return [judgeTimings?.map(({ deltaMs }) => deltaMs), courseRun?.playedNotes];
+    };
+    expect(read({ stageHistories: [stage(10, 1, -2), stage(12, 3)] })).toEqual([[1, -2, 3], 22]);
+    expect(read({ stageHistories: [stage(10, 1), givenUp] })).toEqual([[1], 10]);
+    expect(read({ stageHistories: [givenUp] })).toEqual([undefined, undefined]);
+    // The last stage's own judgments are not the run's; a NONSTOP run is one stitched play.
+    expect(read({})).toEqual([undefined, undefined]);
+    const nonstop = playResultFromCourseRun(course('nonstop'), result, courseLog(), stage(36, 4));
+    expect(nonstop).toMatchObject({ judgeTimings: [{ deltaMs: 4 }], courseRun: { playedNotes: 36 } });
+  });
+
+  test('adds the early and late counts of the stages up, or leaves them out when a stage kept none', () => {
+    const none = { early: 0, late: 0 };
+    const counts = (early: number, late: number) => ({
+      PERFECT: { early, late },
+      GREAT: none,
+      GOOD: none,
+      BAD: none,
+      POOR: { early: 0, late },
+    });
+    const graphs = { gaugeHistory: [], scoreHistory: [] };
+    const first = { ...graphs, earlyLate: counts(3, 1) };
+    const second = { ...graphs, earlyLate: counts(4, 5) };
+    const read = (stageHistories: readonly (typeof graphs)[], history: typeof graphs = second) =>
+      playResultFromCourseRun(course(), result, courseLog(), history, { stageHistories }).earlyLate;
+    expect(read([first, second])).toEqual(counts(7, 6));
+    expect(read([first])).toEqual(counts(3, 1));
+    expect(read([first, graphs])).toBeUndefined();
+    expect(read([])).toBeUndefined();
+    // The last stage's own counts are not the run's; a NONSTOP run is one stitched play.
+    expect(playResultFromCourseRun(course(), result, courseLog(), second)).not.toHaveProperty('earlyLate');
+    expect(playResultFromCourseRun(course('nonstop'), result, courseLog(), second).earlyLate).toEqual(counts(4, 5));
+  });
+});
+
+test.each([
+  ['lr2', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 200_000],
+  ['plugout', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 100_000],
+  ['beatoraja', { pgreat: 15, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0 }, 30],
+])('scores a perfect course run under %s', (ruleset, judge, expected) => {
+  expect(resolveCourseRunScore({ judge, noteCount: 15, exScore: 30 }, ruleset)).toBe(expected);
 });
 
 describe('joinCourseStageHistories', () => {
@@ -164,6 +281,19 @@ describe('joinCourseStageHistories', () => {
       { progress: 0.75, exScore: 40 },
       { progress: 1, exScore: 40 },
     ]);
+  });
+
+  test('keeps the scroll modifier of the last stage played, whose chart the course result plots', () => {
+    const stage = { gaugeHistory: [], scoreHistory: [] };
+    const removed = { ...stage, scrollModifier: 'REMOVE' as const };
+    const added = { ...stage, scrollModifier: 'ADD' as const, scrollModifierTimeline: [{ beat: 0, speed: 1.5 }] };
+    expect(joinCourseStageHistories([removed, added], [1, 1, 1])).toMatchObject({
+      scrollModifier: 'ADD',
+      scrollModifierTimeline: added.scrollModifierTimeline,
+    });
+    const joined = joinCourseStageHistories([added, stage], [1, 1]);
+    expect(joined).not.toHaveProperty('scrollModifier');
+    expect(joined).not.toHaveProperty('scrollModifierTimeline');
   });
 
   test('shares the width evenly when no stage has a length', () => {

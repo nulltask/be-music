@@ -2,12 +2,14 @@ import {
   collectBmsWAVVolumeMultipliers,
   collectBmsWAVPlaybackModifiers,
   collectLNOBJEndEvents,
+  createMIDIFileEvent,
   isBmsBGMVolumeChangeChannel,
   isBMSDynamicVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
   playsAtKeysoundVolume,
   parseBMSDynamicVolumeGain,
   resolveBmsWAVResources,
+  resolveChartMIDIFile,
   usesMonophonicWAVPlayback,
   volWAVToLinearGain,
   type ResolvedChart,
@@ -24,7 +26,13 @@ import {
   type SampleSliceEnvelope,
 } from '@be-music/shared-utils/core';
 import { type BeMusicEvent, normalizeChannel, normalizeObjectKey, resolveBMSBase } from '@be-music/chart-source';
-import { type RenderResult, renderSingleSample } from '@be-music/audio-sample';
+import {
+  measurePeak,
+  renderChartMIDIFile,
+  type RenderResult,
+  renderSingleSample,
+  synthesizeChartBMDSounds,
+} from '@be-music/audio-sample';
 import { createNodeAudioSink, type AudioSink } from './audio-sink.ts';
 import type { AudioSession, CreateAudioSessionContext, PlayerOptions } from '@be-music/player-engine';
 
@@ -142,6 +150,14 @@ export async function createNodeAudioSession({
     chartWAVGain,
     options.signal,
   );
+  const synthesizedByEvent = await synthesizeEventSamples(
+    resolved,
+    options,
+    runtimeSampleRate,
+    chartWAVGain,
+    writeOutput,
+  );
+  const midiFile = await renderMIDIFileSample(json, options, runtimeSampleRate, chartWAVGain, writeOutput);
   // Cache the chart's object-ID radix so the per-event runtime lookup below uses the same case-sensitivity as the keys
   // in `samplesByKey` (which were extracted from `json.resources.wav` and therefore mirror the chart's authored case).
   const runtimeSampleIdBase = resolveBMSBase(json);
@@ -185,8 +201,21 @@ export async function createNodeAudioSession({
   let paused = false;
   let playbackTask: Promise<void> | undefined;
   const activeVoices: ActiveVoice[] = [];
-  let currentBGMDynamicGain = 1;
-  let currentPlayDynamicGain = 1;
+  const voiceContext: NodeAudioVoiceContext = {
+    json,
+    wavResources,
+    lnobjEndEvents,
+    runtimeSampleIdBase,
+    samplesByKey,
+    synthesizedByEvent,
+    midiFile,
+    eventPlaybackMap,
+    activeVoices,
+    output,
+    playVolume,
+    bgmVolume,
+    dynamicGains: { bgm: 1, play: 1 },
+  };
 
   output.onError(() => {
     writeOutput(`Audio playback stream error (${output.label}).\n`);
@@ -258,67 +287,14 @@ export async function createNodeAudioSession({
     },
     getActiveAudioFiles: () => collectActiveAudioFileNames(activeVoices),
     getActiveAudioVoiceCount: () => activeVoices.length,
+    ...(midiFile !== undefined
+      ? { backgroundSounds: [{ event: midiFile.event, seconds: 0, path: midiFile.path }] }
+      : {}),
     triggerEvent: (event: BeMusicEvent) => {
       if (draining || abortRequested || paused) {
         return;
       }
-      const normalizedChannel = normalizeChannel(event.channel);
-      if (isBMSDynamicVolumeChangeChannel(normalizedChannel)) {
-        const dynamicGain = parseBMSDynamicVolumeGain(event.value);
-        if (dynamicGain === undefined) {
-          return;
-        }
-        if (isBMSKeyVolumeChangeChannel(normalizedChannel)) {
-          currentPlayDynamicGain = dynamicGain;
-        } else if (isBmsBGMVolumeChangeChannel(normalizedChannel)) {
-          currentBGMDynamicGain = dynamicGain;
-        }
-        return;
-      }
-      if (lnobjEndEvents.has(event)) {
-        return;
-      }
-      const normalized = normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
-      const sample = samplesByKey.get(normalized);
-      if (!sample) {
-        return;
-      }
-      const playback = eventPlaybackMap.get(event);
-      const window = resolveVoiceFrameWindow(sample.left.length, sample.sampleRate, playback);
-      if (!window) {
-        return;
-      }
-      if (usesMonophonicWAVPlayback(json, normalized)) {
-        removeActiveVoicesInPlace(activeVoices, (voice) => voice.sampleKey === normalized);
-      }
-      const startSeconds = output.getClockState().outputSeconds;
-      if (playback?.sliceId) {
-        if (activeVoices.some((voice) => voice.sliceId === playback.sliceId && voice.startSeconds === startSeconds)) {
-          return;
-        }
-        removeActiveVoicesInPlace(activeVoices, (voice) => voice.sliceId === playback.sliceId);
-      }
-      const isPlayLaneSound = playsAtKeysoundVolume(normalizedChannel, event);
-      const voiceGain =
-        (isPlayLaneSound ? playVolume : bgmVolume) *
-        (isPlayLaneSound ? currentPlayDynamicGain : currentBGMDynamicGain) *
-        (playback?.gain ?? 1);
-      if (voiceGain <= 0) {
-        return;
-      }
-      const balance = resolveStereoBalance(playback?.pan ?? 0);
-      activeVoices.push({
-        sample,
-        ...window,
-        channel: normalizeChannel(event.channel),
-        sampleKey: normalized,
-        samplePath: wavResources[normalized],
-        sliceId: playback?.sliceId,
-        startSeconds,
-        gain: voiceGain,
-        ...(playback?.rate !== undefined && playback.rate > 0 && playback.rate !== 1 ? { rate: playback.rate } : {}),
-        ...(balance.left !== 1 || balance.right !== 1 ? { leftGain: balance.left, rightGain: balance.right } : {}),
-      });
+      triggerNodeAudioVoice(voiceContext, event);
     },
     stopChannel:
       mode === 'manual'
@@ -331,6 +307,105 @@ export async function createNodeAudioSession({
           }
         : undefined,
   };
+}
+
+/** What a triggered event's voice is resolved from, and the BGM / key volume changes (`97` / `98`) it updates. */
+interface NodeAudioVoiceContext {
+  readonly json: ResolvedChart['source'];
+  readonly wavResources: ReturnType<typeof resolveBmsWAVResources>;
+  readonly lnobjEndEvents: ReturnType<typeof collectLNOBJEndEvents>;
+  readonly runtimeSampleIdBase: 36 | 62;
+  readonly samplesByKey: Map<string, RenderResult>;
+  readonly synthesizedByEvent: Map<BeMusicEvent, RenderResult> | undefined;
+  readonly midiFile: MIDIFileSample | undefined;
+  readonly eventPlaybackMap: Map<BeMusicEvent, PlayableNotePlayback>;
+  readonly activeVoices: ActiveVoice[];
+  readonly output: AudioSink;
+  readonly playVolume: number;
+  readonly bgmVolume: number;
+  readonly dynamicGains: { bgm: number; play: number };
+}
+
+/** Apply a dynamic volume change, or start the voice an event plays at its volume and balance. */
+function triggerNodeAudioVoice(context: NodeAudioVoiceContext, event: BeMusicEvent): void {
+  const {
+    json,
+    wavResources,
+    lnobjEndEvents,
+    runtimeSampleIdBase,
+    samplesByKey,
+    synthesizedByEvent,
+    midiFile,
+    eventPlaybackMap,
+    activeVoices,
+    output,
+    playVolume,
+    bgmVolume,
+    dynamicGains,
+  } = context;
+  const normalizedChannel = normalizeChannel(event.channel);
+  if (isBMSDynamicVolumeChangeChannel(normalizedChannel)) {
+    const dynamicGain = parseBMSDynamicVolumeGain(event.value);
+    if (dynamicGain === undefined) {
+      return;
+    }
+    if (isBMSKeyVolumeChangeChannel(normalizedChannel)) {
+      dynamicGains.play = dynamicGain;
+    } else if (isBmsBGMVolumeChangeChannel(normalizedChannel)) {
+      dynamicGains.bgm = dynamicGain;
+    }
+    return;
+  }
+  if (lnobjEndEvents.has(event)) {
+    return;
+  }
+  // The MIDI file's key is no `#WAVxx` key, so it stays as it is.
+  const playsMIDIFile = midiFile !== undefined && event === midiFile.event;
+  const normalized = playsMIDIFile
+    ? event.value
+    : normalizeObjectKey(event.value, runtimeSampleIdBase, json.sourceFormat === 'bmson');
+  // An object of a `.bmd` chart that plays a synthesizer definition has a sound of its own: the same slot is a
+  // different sound at each BPM it is played at.
+  const sample = playsMIDIFile ? midiFile.sample : (synthesizedByEvent?.get(event) ?? samplesByKey.get(normalized));
+  if (!sample) {
+    return;
+  }
+  const playback = eventPlaybackMap.get(event);
+  const window = resolveVoiceFrameWindow(sample.left.length, sample.sampleRate, playback);
+  if (!window) {
+    return;
+  }
+  if (usesMonophonicWAVPlayback(json, normalized)) {
+    removeActiveVoicesInPlace(activeVoices, (voice) => voice.sampleKey === normalized);
+  }
+  const startSeconds = output.getClockState().outputSeconds;
+  if (playback?.sliceId) {
+    if (activeVoices.some((voice) => voice.sliceId === playback.sliceId && voice.startSeconds === startSeconds)) {
+      return;
+    }
+    removeActiveVoicesInPlace(activeVoices, (voice) => voice.sliceId === playback.sliceId);
+  }
+  const isPlayLaneSound = playsAtKeysoundVolume(normalizedChannel, event);
+  const voiceGain =
+    (isPlayLaneSound ? playVolume : bgmVolume) *
+    (isPlayLaneSound ? dynamicGains.play : dynamicGains.bgm) *
+    (playback?.gain ?? 1);
+  if (voiceGain <= 0) {
+    return;
+  }
+  const balance = resolveStereoBalance(playback?.pan ?? 0);
+  activeVoices.push({
+    sample,
+    ...window,
+    channel: normalizeChannel(event.channel),
+    sampleKey: normalized,
+    samplePath: playsMIDIFile ? midiFile.path : wavResources[normalized],
+    sliceId: playback?.sliceId,
+    startSeconds,
+    gain: voiceGain,
+    ...(playback?.rate !== undefined && playback.rate > 0 && playback.rate !== 1 ? { rate: playback.rate } : {}),
+    ...(balance.left !== 1 || balance.right !== 1 ? { leftGain: balance.left, rightGain: balance.right } : {}),
+  });
 }
 
 export interface ActiveVoice {
@@ -813,10 +888,6 @@ function resolvePositiveNumberOption(value: number | undefined, fallback: number
   return value;
 }
 
-export function shouldUseAutoMixBGMHeadroomControl(options: PlayerOptions): boolean {
-  return options.limiter === false;
-}
-
 async function buildRuntimeSampleMap(
   resolved: ResolvedChart,
   options: PlayerOptions,
@@ -873,6 +944,79 @@ async function buildRuntimeSampleMap(
   }
 
   return sampleMap;
+}
+
+/**
+ * The rendered sound of each object of a KaleidBeat `.bmd` chart that plays a synthesizer definition, at the chart's
+ * `#VOLWAV` gain; `undefined` for any other chart, and when no SoundFont can be loaded.
+ */
+async function synthesizeEventSamples(
+  resolved: ResolvedChart,
+  options: PlayerOptions,
+  sampleRate: number,
+  gain: number,
+  writeOutput: (text: string) => void,
+): Promise<Map<BeMusicEvent, RenderResult> | undefined> {
+  const sounds = await synthesizeChartBMDSounds(resolved, {
+    sampleRate,
+    baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+    soundFontPath: options.soundFontPath,
+    signal: options.signal,
+    onWarning: (message) => writeOutput(`${message}\n`),
+  });
+  if (sounds === undefined) return undefined;
+  const results = new Map<object, RenderResult>();
+  const byEvent = new Map<BeMusicEvent, RenderResult>();
+  for (const [event, sound] of sounds) {
+    let result = results.get(sound);
+    if (result === undefined) {
+      result = toRenderResult(sound, gain);
+      results.set(sound, result);
+    }
+    byEvent.set(event, result);
+  }
+  return byEvent;
+}
+
+/** The chart's rendered `#MIDIFILE`, the event the engine starts it with, and the file's name. */
+interface MIDIFileSample {
+  readonly event: BeMusicEvent;
+  readonly path: string;
+  readonly sample: RenderResult;
+}
+
+/** Renders the chart's `#MIDIFILE` at the chart's `#VOLWAV` gain; `undefined` when it names none or it cannot play. */
+async function renderMIDIFileSample(
+  json: ResolvedChart['source'],
+  options: PlayerOptions,
+  sampleRate: number,
+  gain: number,
+  writeOutput: (text: string) => void,
+): Promise<MIDIFileSample | undefined> {
+  const midiFile = resolveChartMIDIFile(json);
+  if (midiFile === undefined) return undefined;
+  const sound = await renderChartMIDIFile(json, {
+    sampleRate,
+    baseDir: options.audioBaseDir ?? resolveDefaultBaseDir(),
+    soundFontPath: options.soundFontPath,
+    signal: options.signal,
+    onWarning: (message) => writeOutput(`${message}\n`),
+  });
+  if (sound === undefined) return undefined;
+  return { event: createMIDIFileEvent(), path: midiFile.path, sample: toRenderResult(sound, gain) };
+}
+
+/** A synthesized sound at `gain`. */
+function toRenderResult(sound: Pick<RenderResult, 'sampleRate' | 'left' | 'right'>, gain: number): RenderResult {
+  const left = gain === 1 ? sound.left : sound.left.map((value) => value * gain);
+  const right = gain === 1 ? sound.right : sound.right.map((value) => value * gain);
+  return {
+    sampleRate: sound.sampleRate,
+    left,
+    right,
+    durationSeconds: left.length / sound.sampleRate,
+    peak: measurePeak(left, right),
+  };
 }
 
 function buildEventPlaybackMap(resolved: ResolvedChart): Map<BeMusicEvent, PlayableNotePlayback> {
@@ -943,42 +1087,6 @@ function normalizeBusVolume(value: number | undefined, fallback: number): number
     return fallback;
   }
   return Math.max(0, value) * fallback;
-}
-
-export function resolveBGMHeadroomGain(playableResult: RenderResult, bgmResult: RenderResult): number {
-  const playableLeft = playableResult.left;
-  const playableRight = playableResult.right;
-  const bgmLeft = bgmResult.left;
-  const bgmRight = bgmResult.right;
-  const frameLength = Math.max(playableLeft.length, bgmLeft.length);
-  let headroomGain = 1;
-
-  // Keep playable/key-sound amplitude intact by shrinking only the BGM side when summed peak would clip.
-  for (let frame = 0; frame < frameLength; frame += 1) {
-    const playableLeftAbs = Math.abs(playableLeft[frame] ?? 0);
-    const playableRightAbs = Math.abs(playableRight[frame] ?? 0);
-    const bgmLeftAbs = Math.abs(bgmLeft[frame] ?? 0);
-    const bgmRightAbs = Math.abs(bgmRight[frame] ?? 0);
-    headroomGain = Math.min(
-      headroomGain,
-      resolveBGMHeadroomGainForChannel(playableLeftAbs, bgmLeftAbs),
-      resolveBGMHeadroomGainForChannel(playableRightAbs, bgmRightAbs),
-    );
-  }
-
-  return Math.max(0, Math.min(1, headroomGain));
-}
-
-function resolveBGMHeadroomGainForChannel(playableAbs: number, bgmAbs: number): number {
-  if (bgmAbs <= 1e-9) {
-    return 1;
-  }
-  const availableHeadroom = 1 - playableAbs;
-  if (availableHeadroom <= 0) {
-    // Play-side already clips by itself: do not force BGM to complete silence here.
-    return 1;
-  }
-  return Math.min(1, availableHeadroom / bgmAbs);
 }
 
 function toPlaybackSampleRate(baseSampleRate: number, speed: number): number {

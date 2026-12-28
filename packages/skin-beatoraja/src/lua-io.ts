@@ -8,15 +8,18 @@
 // This module gives the sandbox a file store that lives in memory for one Lua runtime, which is one evaluation of
 // one skin scene:
 //
-// - A file exists once the skin has written it, and reads back what was written.
-// - Opening a file that was never written for reading fails as Lua specifies: `nil`, a message and an error number,
-//   so a skin's own existence check (`io.open(path, "r") == nil`) and its `pcall` paths see the truth.
-// - Nothing outlives the runtime. No read ever reaches a real file, and no write ever leaves memory.
+// - A file exists once the skin has written it, and reads back what was written. Until then the theme's own file of that
+//   path answers: what was written comes first and the real file second, as in beatoraja's skin preview
+//   (`SkinLuaAccessor.openPreviewFile`).
+// - Opening a file that is in neither for reading fails as Lua specifies: `nil`, a message and an error number, so a
+//   skin's own existence check (`io.open(path, "r") == nil`) and its `pcall` paths see the truth.
+// - Nothing outlives the runtime. No read reaches a file outside the theme, and no write ever leaves memory.
 //
 // Community skins write to files without checking `io.open`'s result (ModernChic's result screen appends its play
 // history that way), so failing every write would raise Lua errors in skins that work in beatoraja. Keeping writes for
 // the runtime's lifetime keeps those skins running, and what they read back is what they wrote.
 
+import { normalizePath } from '@be-music/shared-utils/core';
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
 
@@ -33,9 +36,11 @@ const {
   lua_pushnumber,
   lua_pushstring,
   lua_pushvalue,
+  lua_rawseti,
   lua_setfield,
   lua_tojsstring,
   lua_tonumber,
+  lua_tostring,
   lua_type,
 } = lua;
 const { luaL_error } = lauxlib;
@@ -45,10 +50,30 @@ const LUA_ERRNO_NO_ENTRY = 2;
 /** `EBADF`, the error number Lua reports for a handle used against its mode. */
 const LUA_ERRNO_BAD_FILE = 9;
 
-/** The files one Lua runtime has written, by the path the skin used. Contents are text; nothing is persisted. */
+/**
+ * The files the skins of a theme have written, by the path they used. Contents are bytes, one character of 0 to 255
+ * each ({@link bytesToContent}); nothing is persisted. A store outlives a Lua runtime when the host hands it to the next
+ * one, as the files on beatoraja's disk do.
+ */
 export type LuaVirtualFiles = Map<string, string>;
 
-/** An empty store for one Lua runtime. */
+/**
+ * Bytes as the store keeps them, one character each. A Lua string is bytes, and one cut by `string.sub` can end inside a
+ * letter: as text its last bytes would be lost, and a skin that compares what it reads with what it wrote would find
+ * another string.
+ */
+function bytesToContent(bytes: Uint8Array): string {
+  let content = '';
+  for (const byte of bytes) content += String.fromCharCode(byte);
+  return content;
+}
+
+/** The bytes of a store's content ({@link bytesToContent}). */
+function contentToBytes(content: string): Uint8Array {
+  return Uint8Array.from(content, (character) => character.charCodeAt(0));
+}
+
+/** An empty store. */
 export function createLuaVirtualFiles(): LuaVirtualFiles {
   return new Map();
 }
@@ -80,7 +105,10 @@ export function parseLuaFileMode(mode: string): LuaFileMode | undefined {
   };
 }
 
-/** One `read` format's result from `text` at `position`: the value (`undefined` at end of file) and the next position. */
+/**
+ * One `read` format's result from `text`, a file's content with a character per byte, at `position`: the value
+ * (`undefined` at end of file) and the next position.
+ */
 export function readLuaFileFormat(
   text: string,
   position: number,
@@ -109,8 +137,9 @@ export function readLuaFileFormat(
       if (position >= text.length) return { value: undefined, position };
       const end = text.indexOf('\n', position);
       const stop = end < 0 ? text.length : end + 1;
-      const line = text.slice(position, name.charAt(0) === 'L' || end < 0 ? stop : end);
-      return { value: line, position: stop };
+      if (name.charAt(0) === 'L') return { value: text.slice(position, stop), position: stop };
+      // LuaJ leaves every carriage return out of a line read without its end (`IoLib.freaduntil`).
+      return { value: text.slice(position, end < 0 ? stop : end).replaceAll('\r', ''), position: stop };
     }
     default:
       return { value: undefined, position };
@@ -132,7 +161,7 @@ function pushField(L: lua_State, key: string, fn: LuaCFunction): void {
 function pushReadValue(L: lua_State, value: string | number | undefined): void {
   if (value === undefined) lua_pushnil(L);
   else if (typeof value === 'number') lua_pushnumber(L, value);
-  else lua_pushstring(L, to_luastring(value));
+  else lua_pushstring(L, contentToBytes(value));
 }
 
 /** The argument at `index` as a `read` format: a count, a format name, or `l` when it is neither. */
@@ -141,11 +170,14 @@ function readFormatAt(L: lua_State, index: number): string | number {
   return lua_type(L, index) === LUA_TSTRING ? lua_tojsstring(L, index) : 'l';
 }
 
-/** Pushes an open handle on `path`: a table of methods over the store, called as `f:read()`, `f:write()`, ... */
-function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode: LuaFileMode): void {
-  let position = mode.append ? (files.get(path) ?? '').length : 0;
+/**
+ * Pushes an open handle on `path`: a table of methods over the store, called as `f:read()`, `f:write()`, ... `original`
+ * is the theme's own file, read while the skin has written none of that path.
+ */
+function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode: LuaFileMode, original = ''): void {
+  const text = (): string => files.get(path) ?? original;
+  let position = mode.append ? text().length : 0;
   let closed = false;
-  const text = (): string => files.get(path) ?? '';
   const closedFailure = (state: lua_State): number =>
     pushFailure(state, 'attempt to use a closed file', LUA_ERRNO_BAD_FILE);
 
@@ -189,7 +221,7 @@ function pushFileHandle(L: lua_State, files: LuaVirtualFiles, path: string, mode
       const type = lua_type(state, index);
       if (type !== LUA_TSTRING && type !== LUA_TNUMBER)
         return luaL_error(state, to_luastring(`bad argument #${index - 1} to 'write' (string expected)`));
-      written += lua_tojsstring(state, index);
+      written += bytesToContent(lua_tostring(state, index));
     }
     const current = text();
     const at = mode.append ? current.length : Math.min(position, current.length);
@@ -228,8 +260,21 @@ function pathAt(L: lua_State, index: number): string | undefined {
   return lua_type(L, index) === LUA_TSTRING ? lua_tojsstring(L, index) : undefined;
 }
 
-/** Pushes the `io` table over `files`: `open`, `lines`, `type`, and the standard streams as empty ones. */
-export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
+/**
+ * Pushes the `io` table over `files`: `open`, `lines`, `type`, and the standard streams as empty ones. `read` gives the
+ * theme's own file of a path the skin has not written, or `undefined`.
+ */
+export function pushLuaVirtualIO(
+  L: lua_State,
+  files: LuaVirtualFiles,
+  read: (path: string) => Uint8Array | undefined = () => undefined,
+): void {
+  const contentOf = (path: string): string | undefined => {
+    const written = files.get(path);
+    if (written !== undefined) return written;
+    const bytes = read(path);
+    return bytes === undefined ? undefined : bytesToContent(bytes);
+  };
   lua_createtable(L, 0, 6);
   pushField(L, 'open', (state) => {
     const path = pathAt(state, 1);
@@ -237,14 +282,12 @@ export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
     const modeText = lua_type(state, 2) === LUA_TSTRING ? lua_tojsstring(state, 2) : 'r';
     const mode = parseLuaFileMode(modeText);
     if (mode === undefined) return luaL_error(state, to_luastring("bad argument #2 to 'open' (invalid mode)"));
-    if (!files.has(path)) {
-      // Be-Music reads no real file: one the skin never wrote does not exist.
-      if (mode.mustExist) return pushFailure(state, `${path}: No such file or directory`, LUA_ERRNO_NO_ENTRY);
-      files.set(path, '');
-    } else if (mode.truncate) {
-      files.set(path, '');
-    }
-    pushFileHandle(state, files, path, mode);
+    const content = mode.truncate ? '' : contentOf(path);
+    if (content === undefined && mode.mustExist)
+      return pushFailure(state, `${path}: No such file or directory`, LUA_ERRNO_NO_ENTRY);
+    // Only a handle that may write makes the file one of the skin's.
+    if (mode.writable) files.set(path, content ?? '');
+    pushFileHandle(state, files, path, mode, content);
     return 1;
   });
   pushField(L, 'lines', (state) => {
@@ -258,10 +301,11 @@ export function pushLuaVirtualIO(L: lua_State, files: LuaVirtualFiles): void {
       return 1;
     }
     // Lua raises an error here instead of returning one.
-    if (!files.has(path)) return luaL_error(state, to_luastring(`${path}: No such file or directory`));
+    const original = contentOf(path);
+    if (original === undefined) return luaL_error(state, to_luastring(`${path}: No such file or directory`));
     let position = 0;
     lua_pushjsfunction(state, (inner) => {
-      const result = readLuaFileFormat(files.get(path) ?? '', position, 'l');
+      const result = readLuaFileFormat(files.get(path) ?? original, position, 'l');
       position = result.position;
       pushReadValue(inner, result.value);
       return 1;
@@ -294,5 +338,119 @@ export function pushLuaVirtualFileOps(L: lua_State, files: LuaVirtualFiles): voi
     files.set(to, content);
     lua_pushboolean(state, 1);
     return 1;
+  });
+}
+
+/** The skin's own files, read only: what `main_state.file_*` may look at besides what the skin wrote. */
+export interface LuaBundleFiles {
+  /** The directory a relative path starts from, without a trailing slash; empty for the bundle root. */
+  readonly root: string;
+  /** Every file's path. */
+  paths(): Iterable<string>;
+  /** A file's bytes, or `undefined` for a missing file or one that is not loaded. */
+  read(path: string): Uint8Array | undefined;
+}
+
+/** `Files.readAllLines`: a final line break ends the last line instead of starting another. */
+export function splitFileLines(text: string): string[] {
+  const lines = text.split(/\r\n|\n|\r/u);
+  if (lines.at(-1) === '') lines.pop();
+  return lines;
+}
+
+/** The entries of `directory` among `paths`, files and directories, as beatoraja's directory listing gives them. */
+export function listDirectory(paths: Iterable<string>, directory: string): string[] {
+  const prefix = directory === '' ? '' : `${directory}/`;
+  const entries = new Set<string>();
+  for (const path of paths) {
+    if (!path.toLowerCase().startsWith(prefix.toLowerCase())) continue;
+    const rest = path.slice(prefix.length);
+    const slash = rest.indexOf('/');
+    entries.add(prefix + (slash === -1 ? rest : rest.slice(0, slash)));
+  }
+  return [...entries];
+}
+
+/**
+ * Adds beatoraja's `main_state.file_*` functions (`SkinFileLuaApiExporter`) to the table on top of the stack. They read
+ * the skin's files and `files`, the in-memory store; every write goes to the store and never leaves it.
+ */
+export function pushLuaFileFunctions(L: lua_State, files: LuaVirtualFiles, bundle: LuaBundleFiles | undefined): void {
+  const resolve = (path: string): string => {
+    const normalized = normalizePath(path);
+    const root = bundle?.root ?? '';
+    return root === '' || normalized === root || normalized.startsWith(`${root}/`)
+      ? normalized
+      : `${root}/${normalized}`;
+  };
+  const readContent = (path: string): string | undefined => {
+    const written = files.get(path);
+    if (written !== undefined) return written;
+    const bytes = bundle?.read(path);
+    // The skin's own files are text, read without a byte order mark.
+    return bytes === undefined ? undefined : bytesToContent(to_luastring(new TextDecoder().decode(bytes)));
+  };
+  const allPaths = (): string[] => [...files.keys(), ...(bundle?.paths() ?? [])];
+  const pathField = (key: string, run: (state: lua_State, path: string) => number): void =>
+    pushField(L, key, (state) => run(state, resolve(pathAt(state, 1) ?? '')));
+  const boolean = (state: lua_State, value: boolean): number => {
+    lua_pushboolean(state, value ? 1 : 0);
+    return 1;
+  };
+  const contentAt = (state: lua_State, index: number): string => {
+    const type = lua_type(state, index);
+    return type === LUA_TSTRING || type === LUA_TNUMBER ? bytesToContent(lua_tostring(state, index)) : 'nil';
+  };
+
+  pathField('file_exists', (state, path) => {
+    const lower = path.toLowerCase();
+    return boolean(
+      state,
+      allPaths().some((entry) => entry.toLowerCase() === lower || entry.toLowerCase().startsWith(`${lower}/`)),
+    );
+  });
+  pathField('file_mkdir', (state) => boolean(state, true));
+  // Only what the skin wrote can be deleted.
+  pathField('file_delete', (state, path) => boolean(state, files.delete(path)));
+  pathField('file_clear', (state, path) => {
+    files.set(path, '');
+    return boolean(state, true);
+  });
+  pathField('file_write', (state, path) => {
+    files.set(path, contentAt(state, 2));
+    return boolean(state, true);
+  });
+  pathField('file_append', (state, path) => {
+    files.set(path, (readContent(path) ?? '') + contentAt(state, 2));
+    return boolean(state, true);
+  });
+  pathField('file_read_lines', (state, path) => {
+    const lines = splitFileLines(readContent(path) ?? '');
+    lua_createtable(state, lines.length, 0);
+    for (const [index, line] of lines.entries()) {
+      lua_pushstring(state, contentToBytes(line));
+      lua_rawseti(state, -2, index + 1);
+    }
+    return 1;
+  });
+  pathField('file_count_lines', (state, path) => {
+    lua_pushinteger(state, splitFileLines(readContent(path) ?? '').length);
+    return 1;
+  });
+  pathField('file_list', (state, path) => {
+    let found = listDirectory(allPaths(), path);
+    const pattern = pathAt(state, 2) ?? '';
+    if (pattern !== '') {
+      // beatoraja hands the pattern to a regular expression with Lua's `%` escapes turned into `\\`.
+      try {
+        const expression = new RegExp(pattern.replace(/%(.)/gu, '\\$1'), 'u');
+        found = found.flatMap((entry) => expression.exec(entry)?.[0] ?? []);
+      } catch {
+        found = [];
+      }
+    }
+    lua_pushstring(state, to_luastring(found.map((entry) => `${entry}\n`).join('')));
+    lua_pushinteger(state, found.length);
+    return 2;
   });
 }

@@ -14,8 +14,8 @@
   - every sample trigger
   - the replay chart facts
   - the note list the engine prepares for play
-  - the LR2 / beatoraja / That-Which-Must-Not-Be-Named simulator results for three fixed input streams: `missed` (no input), `perfect` (every note on time), and `offset` (presses cycled across every judge window, with every 7th note skipped)
-  - next to them, under `engine`, the live engine's summary (plus its max combo) from replaying the same stream through `manualPlay` under each judge ruleset
+  - the simulator's results under every judge ruleset for three fixed input streams: `missed` (no input), `perfect` (every note on time), and `offset` (presses cycled across every judge window, with every 7th note skipped)
+  - next to them, under `engine`, the live engine's summary (plus its max combo) from replaying the same stream through `manualPlay` under the same rulesets
 
 Times are integer microseconds and beats are rounded to 1e-6, so floating-point noise never shows up as a diff.
 
@@ -46,3 +46,13 @@ BE_MUSIC_FUZZ_SEEDS=1000 pnpm exec vp test run test/regression/engine-simulator-
 ```
 
 A failing seed reproduces exactly; reduce it to a minimal case in `equivalence.test.ts` alongside the fix.
+
+## Compatibility test suite
+
+Run `pnpm run test:compatibility` from the workspace root. The command writes the reference matrix to `tmp/compatibility/matrix.md` and event differences to `tmp/compatibility/report.json`. CI uploads both as the `compatibility` artifact. The regular regression project runs the same assertions.
+
+The [measurement notes](../../docs/research/chart-semantics.md) describe the captures. CI reuses them offline. For Kaleid Beat 1.0.4, compare 32 AUTO recordings with scheduled tones. The 48 kHz onset detector allows less than 1 ms of drift. Frequency, count and order must match exactly. Sort tones at an identical onset by frequency. For beatoraja, compare REMOVE and ADD on two charts at six bar lines each. Compare time and STOP in integer microseconds, beat, BPM, speed and the assist flag exactly.
+
+Only `match` and `resolved` pass. The suite rejects `known`, `changed` and `regression`. Separate tests require exact agreement with the previous default schedules for all 25 original charts.
+
+The versioned Be-Music trace records source positions, replay timing, inputs, condition values, decisions, visual cues and engine callbacks in order within each stream. Repeat the same seeded play under each ruleset with coarser timers and audio clocks. An 8 ms clock rounds 60 ms releases down to 56 ms. The test checks that change explicitly. These checks cover simulated frame cadence and display commands. Full native rendering, manual judgments and physical latency remain unverified.

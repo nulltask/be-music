@@ -232,12 +232,14 @@ export class PointLayer {
     alpha: number,
   ): void {
     let at = this.reserve(count);
+    const { data, words } = this;
     const packed = packParticleColor(color, alpha);
+    const half = size * 0.5;
     for (let i = 0; i < count; i++, at += POINT_STRIDE) {
-      this.data[at] = cx + offsets[i * 2]! * spread;
-      this.data[at + 1] = cy + offsets[i * 2 + 1]! * spread;
-      this.data[at + 2] = size * 0.5;
-      this.words[at + 3] = packed;
+      data[at] = cx + offsets[i * 2]! * spread;
+      data[at + 1] = cy + offsets[i * 2 + 1]! * spread;
+      data[at + 2] = half;
+      words[at + 3] = packed;
     }
   }
 
@@ -253,27 +255,37 @@ export class PointLayer {
     alpha: number,
   ): void {
     let at = this.reserve(count);
+    const { data, words } = this;
     const packed = packParticleColor(color, alpha);
+    const half = size * 0.5;
     for (let i = 0; i < count; i++, at += POINT_STRIDE) {
       const t = count === 1 ? 0.5 : i / (count - 1);
-      this.data[at] = x + dx * t;
-      this.data[at + 1] = y + dy * t;
-      this.data[at + 2] = size * 0.5;
-      this.words[at + 3] = packed;
+      data[at] = x + dx * t;
+      data[at + 1] = y + dy * t;
+      data[at + 2] = half;
+      words[at + 3] = packed;
     }
   }
 
+  /**
+   * Room for `count` more points, as the index of the first one's first float. Kept small, with the first write of a
+   * frame and the growth apart: the skins' point loops call it thousands of times a frame, and an engine only inlines
+   * so much code into a loop.
+   */
   private reserve(count: number): number {
-    if (!this.touched) {
-      this.attach();
-      this.touched = true;
-      this.cursor = 0;
-    }
+    if (!this.touched) this.open();
     const at = this.cursor * POINT_STRIDE;
     this.cursor += count;
     const required = this.cursor * POINT_STRIDE;
     if (required > this.data.length) this.grow(required);
     return at;
+  }
+
+  /** Starts this frame's points. */
+  private open(): void {
+    this.attach();
+    this.touched = true;
+    this.cursor = 0;
   }
 
   private grow(required: number): void {
@@ -316,7 +328,8 @@ export class PointLayer {
  */
 export function packParticleColor(rgb: number, alpha: number): number {
   const bgr = ((rgb & 0xff) << 16) | (rgb & 0xff00) | ((rgb >> 16) & 0xff);
-  return bgr + (((Math.min(Math.max(alpha, 0), 1) * 255) | 0) << 24);
+  const opacity = alpha > 1 ? 1 : alpha > 0 ? alpha : 0;
+  return bgr + (((opacity * 255) | 0) << 24);
 }
 
 const LAYERS = new WeakMap<Graphics, Map<Texture, PointLayer>>();

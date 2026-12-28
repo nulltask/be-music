@@ -42,10 +42,11 @@
 - `node-web-audio-api` 固定バックエンドで再生
 - `#LNTYPE` 未指定時の自動推測 (`--ln-type-auto` / `--no-ln-type-auto`)
 - 再生前 audio render (`--render-audio`) と bus ごとの音量調整 (`--volume`, `--bgm-volume`, `--key-volume`)
-- compressor / limiter の有効化切り替えと threshold / release 系の出力ダイナミクス調整
+- compressor / limiter の有効化切り替えと threshold / リリース系の出力ダイナミクス調整
+- KaleidBeat の `.bmd` 譜面の合成音と `#MIDIFILE` の BGM (`--soundfont`。[`@be-music/audio-sample`](../audio-sample/README.ja.md#bmd-譜面の合成音) を参照)
 - 構造化ログ出力 (`~/.be-music/logs/player.ndjson`, `--log-file` で上書き)
 - gameplay、TUI 描画、video BGA decode を分離する Node worker 構成
-- 記録したリプレイから LR2 / beatoraja / 名前を言ってはいけないあのゲームの結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
+- 記録したリプレイから LR2 / beatoraja / DX Mode / plugout の結果を再計算する `bms-replay` CLI（[リプレイ仕様](../../docs/replay.ja.md) を参照）
 
 ## 使い方
 
@@ -54,6 +55,9 @@
 ```bash
 # オートプレイ
 pnpm run player chart.bms --auto
+
+# KaleidBeat 1.0.4 の分岐とキー数の解釈を使用
+pnpm run player chart.bms --auto --chart-compatibility kaleidbeat-1.0.4
 
 # スクラッチのみオート (16ch/26ch)
 pnpm run player chart.bms --auto-scratch
@@ -79,6 +83,9 @@ pnpm run player chart.bms --show-invisible-notes
 # Kitty graphics protocol を使って BGA / STAGEFILE / BANNER を画像表示
 pnpm run player chart.bms --kitty-graphics
 
+# SoundFont を指定しない KaleidBeat の .bmd 譜面と #MIDIFILE で使う SoundFont（既定は GeneralUser GS。初回にダウンロード）
+pnpm run player chart.bmd --soundfont ./font.sf2
+
 # 構造化ログ出力先を上書き
 pnpm run player chart.bms --log-file /tmp/be-music.ndjson
 
@@ -97,8 +104,8 @@ pnpm run player chart.bms --render-audio preview.wav --no-audio
 # 高密度譜面向けに可視ノート上限を調整
 pnpm run player chart.bms --tui-visible-notes-limit 4096
 
-# #LNTYPE 未指定時の自動推測を無効化
-pnpm run player chart.bms --no-ln-type-auto
+# #LNTYPE 未指定時に自動推測する（既定は無効）
+pnpm run player chart.bms --ln-type-auto
 ```
 
 ### リプレイの再シミュレーション
@@ -133,13 +140,13 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 - `Space`: 一時停止 / 再開
 - `Alt`/`Option` + 奇数レーン入力: HIGH-SPEED 減少 (`-0.5`)
 - `Alt`/`Option` + 偶数レーン入力: HIGH-SPEED 増加 (`+0.5`)
-- `Esc`: ディレクトリを開いている場合は選曲画面に戻る。単一譜面の場合はプレイを中断する。
+- `Esc`: プレイを終えてリザルトを表示
 - `Ctrl+C`: 終了
 
 ### リザルト画面
 
 - `Enter` または `Esc`: 選曲画面へ戻る
-- `r`: 同じ譜面をもう一度プレイ（単一譜面モード）
+- `r`: 同じ譜面をもう一度プレイ
 
 ## レーンの入力割り当て
 
@@ -161,7 +168,8 @@ pnpm run replay -- /path/to/Song.bmplay.json --ruleset=lr2,beatoraja --json
 - プレイ開始時に kitty keyboard protocol へ自動オプトインします。
 - 対応端末では左 Shift / 右 Shift の押下・離上を個別に処理します。
 - 非対応端末では従来入力へフォールバックします。
-- フォールバック時でもスクラッチ入力は `a` (1P) / `]` (2P) で代替できます。
+- 従来入力では `Shift`、`Ctrl`、`Option` を単独で押しても検出できません。そのため、どの端末でも `a` で `LShift` のスクラッチを、`l` で `RShift` のスクラッチを操作できます。
+- `24 KEY SP` と `48 KEY DP` では、この 2 文字を鍵盤のレーンに使います。従来入力では、ホイールの下方向を操作するキーがありません。
 
 ## BGA 実装
 
@@ -201,4 +209,4 @@ pnpm run player:sea --node-binary /path/to/node
 
 - Node.js 26+ が必要です。
 - SEA 生成は built-in の `--build-sea` を使用します。
-- player SEA 実行ファイルは `@be-music/player-terminal` の release に添付します。
+- player SEA 実行ファイルは `@be-music/player-terminal` のリリースに添付します。

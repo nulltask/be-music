@@ -1,6 +1,5 @@
-import type { WebAudioSessionSlicePlayback } from '../../runtime/web-audio-session.ts';
 import { createOutputLatencySampler, type OutputLatencySampler } from '../../runtime/output-latency.ts';
-import type { BGAOpacityTimelines } from '@be-music/chart-model';
+import type { BGAOpacityTimelines, BGAOverflow } from '@be-music/chart-model';
 /**
  * The state of a play the play session works on, apart from what draws it: the chart and its notes, the audio graph,
  * the engine's handles, the play state (gauge, score, judgements, hi-speed and covers), the lane effects, the BGA's
@@ -12,8 +11,7 @@ import type { BGACameraFeed } from '../../media/bga-camera.ts';
 import type { LRXBGACompositor } from '../../media/lrx-bga-compositor.ts';
 import type { Texture } from 'pixi.js';
 import type { PreparedPlaybackChartData, PlayerSummary } from '@be-music/player-engine';
-import { createEmptyScore, type LongNoteStyle, type ScoreSummary } from '@be-music/player-engine/ruleset';
-import type { SecondPlayerState } from './play-state.ts';
+import { createEmptyDisplayedScore, type SecondPlayerState } from './play-state.ts';
 import type {
   PlayerInputSignalBus,
   PlayerStateSignals,
@@ -27,7 +25,10 @@ import {
   createPlayState,
   DEFAULT_HISPEED,
   HiSpeedTransition,
+  LaneCoverTransition,
+  type DisplayedScore,
   type LaneCover,
+  type PlaySide,
   type LaneCoverState,
   type LibraryChart,
   type ReplayViewCursor,
@@ -50,7 +51,11 @@ import { createPlaceholderGaugeState } from './placeholder-gauge.ts';
 import type { NonstopStageMixer } from '../../runtime/nonstop-audio.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { AudioAnalyzer } from '../../runtime/audio-analysis.ts';
-import type { WebAudioSession } from '../../runtime/web-audio-session.ts';
+import type {
+  WebAudioMIDIFile,
+  WebAudioSession,
+  WebAudioSessionSlicePlayback,
+} from '../../runtime/web-audio-session.ts';
 import type { PlayAudioHandle } from '../../runtime/audio-service.ts';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import type {
@@ -67,7 +72,9 @@ import type { BeMusicJudgeWindows } from '@be-music/player-skin-sdk';
 import type { RuntimeMineNote, RuntimeNote } from '../../view/shared/playfield/context.ts';
 import type { GhostPresentation } from './ghost/ghost.ts';
 import type { PlayLoudnessAnalysis } from './play-loudness.ts';
+import { ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { createAudioClockSmoother } from './play-clock.ts';
+import { AFTER_SAMPLES_LOAD_PROGRESS } from './play-load-progress.ts';
 import type { PlayfieldLaneRect } from '../../view/types.ts';
 
 export class PlaySessionState extends PlayPresentation {
@@ -91,11 +98,24 @@ export class PlaySessionState extends PlayPresentation {
    * keyframes, bar lines and BGA cues are what this scene and the engine play.
    */
   resolvedPlayChart: ResolvedChart | undefined;
+  /**
+   * The chart on the path its `#CONDITIONAL` blocks have picked so far, once the engine reports one: where the bar
+   * lines and tempo differ from {@link resolvedPlayChart}, the play follows this.
+   */
+  activePlayChart: ResolvedChart | undefined;
+  /** In a two-player play, the events of {@link conditionalChart} the 2P player's branches leave in play. */
+  secondPlayerEvents: readonly BeMusicEvent[] | undefined = undefined;
+  /** The visible time the chart's `#OPTION CONSTANT` is fixed at, taken as the chart starts (`ChartConstantLatch`). */
+  readonly chartConstant = new ChartConstantLatch();
   /** The `#RANDOM` / `#SWITCH` draws {@link resolvedChart} was resolved with; handed to the engine with it. */
   randomDraws: RandomDraws | undefined;
+  /** The chart with every KaleidBeat `#CONDITIONAL` branch, handed to the engine with {@link resolvedChart}. */
+  conditionalChart: BeMusicJSON | undefined = undefined;
   randomSeeds: { p1?: string; p2?: string } = {};
   /** The chart's own gameplay options and the lane / mine selection they leave (#844); set by `prepareChart`. */
   chartPlay: PlayChartContext['chartPlay'] = undefined;
+  /** The chart second the play starts at, below 0 when it starts before its chart (`PlayChartContext`). */
+  chartStartSeconds = 0;
   /**
    * `seconds → beat` resolver that properly accounts for `#STOP` windows. During a STOP, this returns the same beat
    * across the window's duration so the playfield freezes in place. Without it the previous hand-rolled `currentBeat`
@@ -143,7 +163,6 @@ export class PlaySessionState extends PlayPresentation {
    */
   invisibleNotes: TimedPlayableNote[] = [];
   maxLongNoteBeatSpan = 0;
-  chartLastNoteEndSeconds = 0;
   chartDurationSeconds = 0;
   laneChannels: string[] = [];
   /**
@@ -153,8 +172,12 @@ export class PlaySessionState extends PlayPresentation {
    * 7K-flavored fallbacks keep behaving as before for skinless / pre-prepare code paths.
    */
   chartPlayVariant: ChartPlayVariant = '7';
+  /** The foot pedal's channel when the engine plays the chart as FOOTPEDAL (a nanasi pedal chart, never a battle). */
+  footPedalChannel: string | undefined = undefined;
   /** The play variant of the chart a battle mode converted, as LR2's key-mode ops read it. */
   battleSourceVariant: ChartPlayVariant | undefined = undefined;
+  /** The side the player plays a single-play chart on (`PlaySessionOptions.playSide`), as the play started. */
+  playSide: PlaySide | undefined = undefined;
   laneX: Map<string, PlayfieldLaneRect> = new Map();
   /**
    * `playClock()` value captured at `start()`. Theme animations (LR2 timer 0/40/41 — scene-start / READY / play-start)
@@ -172,6 +195,10 @@ export class PlaySessionState extends PlayPresentation {
   assetsLoading = false;
   /** Estimated preparation progress, from 0 to 1, while assets load. */
   loadProgress = 0;
+  /** Where `loadProgress` stands once the samples have decoded (`resolveAfterSamplesLoadProgress`). */
+  afterSamplesProgress = AFTER_SAMPLES_LOAD_PROGRESS;
+  /** Whether the play downloads its BGA, which then counts for more of the progress after the samples. */
+  remoteBGA = false;
   /**
    * Between {@link enter} and {@link exit}: the input listeners are attached, and a {@link prepare} running meanwhile
    * shows the playfield (in its loading state) instead of loading off stage.
@@ -325,6 +352,8 @@ export class PlaySessionState extends PlayPresentation {
   wavCmdVolumeMultipliers: Map<string, number> = new Map<string, number>();
   /** `#BGAxx` sub-region slot → its authored `dx dy` on the 256x256 BGA canvas. */
   readonly bgaSubRegionOrigins: Map<string, { x: number; y: number }> = new Map<string, { x: number; y: number }>();
+  /** KaleidBeat's BGA overflow, set once the BGA has loaded. */
+  bgaOverflow: BGAOverflow | undefined = undefined;
   /**
    * bmson per-event slice playback map. For bmson charts `@be-music/chart-model`'s `createBmsonSamplePlaybackMap`
    * precomputes which portion of each `sound_channels[]` WAV a given note is supposed to play — `offsetSeconds` is the
@@ -335,12 +364,21 @@ export class PlaySessionState extends PlayPresentation {
    * Stays `undefined` for charts other than bmson and LRX: each note plays its entire WAV from t=0.
    */
   bmsonSlicePlayback: Map<BeMusicEvent, WebAudioSessionSlicePlayback> | undefined;
+  /**
+   * The synthesized sound of each object of a KaleidBeat `.bmd` chart that plays a synthesizer definition
+   * (`chart/bmd-synthesis.ts`), rendered while the samples decode. `undefined` for any other chart.
+   */
+  synthesizedSamples: Map<BeMusicEvent, AudioBuffer> | undefined;
+  /** The voice each of those objects plays in, which a retrigger cuts in place of its `#WAVxx` slot. */
+  synthesizedVoices: ReadonlyMap<BeMusicEvent, string> | undefined;
+  /** The chart's `#MIDIFILE`, or one for each NONSTOP stage that has one, rendered while the samples decode. */
+  midiFiles: readonly WebAudioMIDIFile[] = [];
   autoSampleTriggers: TimedSampleTrigger[] = [];
   /**
-   * The engine's judgment counts and scores, as the readouts show them: under LR2 the POOR counter folds the empty POORs
-   * in (`resolveDisplayedPoor`).
+   * The engine's judgment counts and scores, with the POOR the readouts show beside them: under LR2 it folds the empty
+   * POORs in (`resolveDisplayedPoor`).
    */
-  score: ScoreSummary = createEmptyScore(0);
+  score: DisplayedScore = createEmptyDisplayedScore(0);
   /**
    * The play as every screen reads it (`@be-music/player-scene-model`): the gauge and EX score with their graphs, the combo,
    * max combo and course combo, the timed judgments with their early / late counts, and the view (the hi-speed with
@@ -358,11 +396,10 @@ export class PlaySessionState extends PlayPresentation {
   /** Callers of {@link waitForReplay} waiting for the engine to record the play. */
   readonly replayWaiters: Array<(replay: BeMusicReplay) => void> = [];
   /**
-   * How the engine's ruleset plays long notes and its judge windows (ms), from `onRulesetResolved` at engine launch.
-   * The windows are the ones in force when the chart starts: an LR2 mid-chart `#EXRANKxx` change narrows or widens
-   * the engine's windows from then on, but is not reflected here.
+   * The ruleset's judge windows (ms), from `onRulesetResolved` at engine launch. The windows are the ones in force when
+   * the chart starts: an LR2 mid-chart `#EXRANKxx` change narrows or widens the engine's windows from then on, but is not
+   * reflected here.
    */
-  longNoteStyle: LongNoteStyle | undefined;
   judgeWindows: BeMusicJudgeWindows | undefined;
   /** The chart's BPM range, worked out once per {@link prepareChart}. */
   chartBPMRange: PlayTempoRange | undefined;
@@ -404,8 +441,8 @@ export class PlaySessionState extends PlayPresentation {
   readonly sceneStageTimeouts: Set<number> = new Set<number>();
   /**
    * True once {@link beginExitSequence} starts the exit (the fade-out, or a failed play's stop) before the host
-   * callback. Re-entry is suppressed so a frantic second ESC press while the fade is animating doesn't leak a second
-   * callback or restart the timeline.
+   * callback. A second ESC while the fade is animating hands over at once; it neither restarts the timeline nor leaves
+   * the first hand-over pending.
    */
   exiting = false;
   /**
@@ -428,6 +465,8 @@ export class PlaySessionState extends PlayPresentation {
    * readouts show the new target at once. Visual only — judging never reads it.
    */
   readonly scrollHiSpeed: HiSpeedTransition = new HiSpeedTransition(DEFAULT_HISPEED);
+  /** The covers as drawn, sliding to each new setting (`LANE_COVER_TRANSITION_MS`) instead of jumping. Visual only. */
+  readonly laneCoverTransition: LaneCoverTransition = new LaneCoverTransition();
   /**
    * BPM-aware seconds → beat resolver, prepared once per song. Used by `renderNotes` to position scrolling notes
    * correctly across `#BPM` change events; the previous hand-rolled `beatAtSeconds` only saw the initial BPM, which
@@ -529,6 +568,11 @@ export class PlaySessionState extends PlayPresentation {
    * promise so the chart itself doesn't begin until the BGA is actually ready.
    */
   bgaReadyPromise: Promise<void> | undefined;
+  /**
+   * Resolves once the ghost is read and placed (`prepareGhost`, which never rejects). Started with the load, so the
+   * decide screen covers the read and the play takes the stage in its final layout, a second playfield included.
+   */
+  ghostReadyPromise: Promise<void> | undefined;
   /**
    * Resolves once the samples have decoded and {@link bgaReadyPromise} has: what {@link start} gates the chart on. A
    * play already on the stage when it loads decodes through its intro, so this can still be pending when it starts.

@@ -1,3 +1,4 @@
+import { RECENT_DATABASE, recentDatabase, unscopedLibraryKey, visibleLibraryKey } from './library-owner.ts';
 // What the player keeps in this browser, read for the local data viewer: its `localStorage` keys, its IndexedDB
 // databases and the browser's storage estimate. Reading never writes: databases are opened at their current version and
 // only the ones the browser lists are opened, so the viewer creates nothing.
@@ -5,17 +6,20 @@
 /** What each `localStorage` key of the player holds. */
 const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.option-settings': 'Every Options dialog setting',
-  'be-music.settings-reset-pending': 'A settings reset still to send to the server',
+  'be-music.settings-reset-pending': 'Settings reset pending server sync',
   'be-music.chart-best-records': 'Best records of each chart, per judge ruleset',
-  'be-music.hi-speed': 'The hi-speed the next play starts at',
-  'be-music.select-position': 'Where the select screen was, to open there on the next visit',
+  'be-music.player-totals': 'How many plays, clears and judgments you have made, and how long you have played',
+  'be-music.hi-speed': 'Initial hi-speed for the next play',
+  'be-music.select-position': 'Last position on the select screen, restored on your next visit',
   'be-music.play-tempo': 'Tempo settings',
   'be-music.replay-view': 'Replay view settings',
   'be-music.render-resolution': 'Render resolution',
   'be-music.compressor-tuning': 'Audio compressor tuning',
   'be-music.volumes': 'Volumes',
+  'be-music.lang': 'The language picked in the header or Help',
   'be-music.built-in-skin': 'The built-in skin',
   'be-music.skin-settings': 'Skin settings',
+  'be-music.lr2-skin-config': 'What you picked for each LR2 skin: options, files and offsets',
   'be-music.skin-effects': 'Skin effects',
   'be-music.play-layout': 'Play layout',
   'be-music.renderer': 'Renderer',
@@ -24,12 +28,25 @@ const LOCAL_STORAGE_KEYS: Readonly<Record<string, string>> = {
   'be-music.play-in-silent-mode': 'Play sound with the device in silent mode',
   'be-music.silent-mode-hint-seen': 'The silent-mode hint was shown',
   'be-music.worker-count': 'Background worker count',
+  'be-music.overtaken-seen': 'The latest rival record the Overtaken folder showed, to mark newer ones NEW',
+  'be-music.withdrawn-registry-charts': 'Kept Registry charts whose release is no longer delivered',
   'be-music.start-account-state': 'The account state the start card last showed, to shape its loading placeholder',
 };
 
 /** What each IndexedDB database and store of the player holds. */
 const DATABASES: Readonly<Record<string, { description: string; stores: Readonly<Record<string, string>> }>> = {
   'be-music': { description: 'Courses you made', stores: { courses: 'Saved courses' } },
+  'be-music-registry-courses': {
+    description: 'Courses you added from the Be-Music Registry',
+    stores: { courses: 'Each Course’s kept revision, by its Registry and Course ID' },
+  },
+  'be-music-recent-plays': {
+    description: 'Charts and courses you played or opened lately',
+    stores: {
+      plays: 'The newest 200 charts, with the title, artist, key mode and level each row showed',
+      courses: 'The newest 200 courses, with their stages and rules',
+    },
+  },
   'be-music-replays': {
     description: 'Replay history and slots',
     stores: {
@@ -54,7 +71,7 @@ const DATABASES: Readonly<Record<string, { description: string; stores: Readonly
     stores: { folders: 'The remembered folders' },
   },
   'be-music-folder-snapshots': {
-    description: 'What each remembered folder held when it was last loaded, so its charts are listed at once',
+    description: 'Cached folder contents for faster chart listings',
     stores: {
       folders: 'The folders that have a snapshot',
       snapshots: 'Each folder’s file listing, and the size, modification time and parse key of its chart files',
@@ -124,9 +141,9 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(1)} ${units[unit]}`;
 }
 
-/** What a `localStorage` key holds, for the player's own keys. */
+/** What a `localStorage` key holds, for the player's own keys, whether kept for the browser or for the library's owner. */
 export function describeLocalStorageKey(key: string): string | undefined {
-  return LOCAL_STORAGE_KEYS[key];
+  return LOCAL_STORAGE_KEYS[unscopedLibraryKey(key)];
 }
 
 /** Every `localStorage` entry: the player's own (`be-music.`) first, each group by key. */
@@ -134,7 +151,7 @@ export function listLocalStorage(storage: Pick<Storage, 'length' | 'key' | 'getI
   const entries: LocalStorageEntry[] = [];
   for (let index = 0; index < storage.length; index++) {
     const key = storage.key(index);
-    if (key === null) continue;
+    if (key === null || !visibleLibraryKey(key)) continue;
     const value = storage.getItem(key) ?? '';
     const description = describeLocalStorageKey(key);
     entries.push({ key, value, bytes: utf8Bytes(key) + utf8Bytes(value), ...(description ? { description } : {}) });
@@ -175,7 +192,7 @@ export function viewStoredValue(value: unknown): StoredValueView {
 
 /** What a database, or one of its stores, holds, for the player's own. */
 export function describeDatabase(name: string, store?: string): string | undefined {
-  const database = DATABASES[name];
+  const database = DATABASES[name === recentDatabase() ? RECENT_DATABASE : name];
   return store === undefined ? database?.description : database?.stores[store];
 }
 
@@ -207,6 +224,7 @@ export async function readIndexedDB(factory: IDBFactory, limit = 200): Promise<S
   const listed = typeof factory.databases === 'function' ? await factory.databases() : [];
   const result: StoredDatabase[] = [];
   for (const info of sortDatabases(listed.flatMap((info) => (info.name ? [{ ...info, name: info.name }] : [])))) {
+    if (info.name.startsWith(RECENT_DATABASE) && info.name !== recentDatabase()) continue;
     const db = await openExisting(factory, info.name);
     if (db === undefined) continue;
     try {
@@ -244,7 +262,7 @@ export function formatKey(key: IDBValidKey): string {
   return `Binary key, ${formatBytes(key.byteLength)}`;
 }
 
-/** The browser's storage estimate for this origin, and whether it is kept from eviction. */
+/** The browser's storage estimate for this origin, and whether it is protected from automatic deletion. */
 export async function readStorageEstimate(): Promise<{ usage?: number; quota?: number; persisted?: boolean }> {
   const storage = typeof navigator !== 'undefined' ? navigator.storage : undefined;
   if (storage === undefined) return {};

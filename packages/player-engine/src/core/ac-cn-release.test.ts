@@ -5,7 +5,7 @@ import { simulateReplay } from '../replay/simulate.ts';
 import { observePlay } from './characterization/harness.ts';
 
 // One charge note held from 2 s to 3 s (120 BPM, a measure is 2 s).
-const chart = () => parseBMS(['#BPM 120', '#LNTYPE 1', '#WAV01 note.wav', '#00151:0101', ''].join('\n'));
+const chart = () => parseBMS(['#BPM 120', '#LNTYPE 1', '#LNMODE 2', '#WAV01 note.wav', '#00151:0101', ''].join('\n'));
 
 test.each([
   // Released 150 ms early: inside the borrowed GOOD bound, so a PGREAT, where beatoraja's own windows give a GREAT.
@@ -20,7 +20,7 @@ test.each([
     const result = await observePlay({
       driver: 'manual',
       chart: chart(),
-      options: { judgeRuleset: '____' },
+      options: { judgeRuleset: 'dx' },
       reportsKeyReleases: true,
       script: [
         { atMs: 2000, down: ['11'] },
@@ -30,7 +30,7 @@ test.each([
     const expected = tail === 'PGREAT' ? { perfect: 2, bad: 0 } : { perfect: 1, bad: 1 };
     expect(result.summary).toMatchObject(expected);
     const saved = parseReplay(serializeReplay(result.replay!));
-    const judge = simulateReplay(saved, { ruleset: '____' }).judge;
+    const judge = simulateReplay(saved, { ruleset: 'dx' }).judge;
     expect(judge).toMatchObject(tail === 'PGREAT' ? { pgreat: 2, bad: 0 } : { pgreat: 1, bad: 1 });
   },
 );

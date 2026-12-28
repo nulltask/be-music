@@ -1,5 +1,4 @@
 import { runBrowserTask, executeBrowserTask } from '@be-music/player-browser/compute';
-
 /**
  * URL-driven auto-load: lets a link pre-load a song and/or skin archive via query parameters, e.g.
  *
@@ -21,14 +20,20 @@ export const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
 export interface URLMediaParams {
   musicURL: string | undefined;
   skinURL: string | undefined;
+  /** `?release=`: a Be-Music Registry release's ID or manifest URL (`parsePlayLink`). */
+  releaseURL: string | undefined;
 }
 
-/** Reads the `?music=` / `?skin=` query parameters out of a full page URL. Missing params come back as `undefined`. */
+/**
+ * Reads the `?music=` / `?skin=` / `?release=` query parameters out of a full page URL. Missing params come back as
+ * `undefined`.
+ */
 export function parseURLMediaParams(href: string): URLMediaParams {
   const params = new URL(href).searchParams;
   return {
     musicURL: params.get('music') ?? undefined,
     skinURL: params.get('skin') ?? undefined,
+    releaseURL: params.get('release') ?? undefined,
   };
 }
 

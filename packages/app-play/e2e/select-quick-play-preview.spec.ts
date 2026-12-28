@@ -8,7 +8,10 @@ test('double clicking a quick option changes it twice without toggling fullscree
   await player.dropText('quick-options.bme', '#TITLE Quick options\n#BPM 120\n#00111:01\n');
   const fullscreen = () => page.evaluate(() => document.fullscreenElement !== null);
   const arrangement = () =>
-    page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings') ?? '{}').settings?.random1P);
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.random1P,
+    );
   const replayDockGap = () =>
     page.locator('#auxiliary-panels[data-below-stage] .replay-slots-card').evaluate((card) => {
       const stage = document.querySelector('#stage')!;
@@ -88,7 +91,8 @@ test('cycles quick play options and opens the selected chart in the practice pic
   const option = (key: string) =>
     expect.poll(() =>
       page.evaluate(
-        (name) => JSON.parse(localStorage.getItem('be-music.option-settings') ?? '{}').settings?.[name],
+        (name) =>
+          JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings') ?? '{}').settings?.[name],
         key,
       ),
     );
@@ -145,10 +149,20 @@ test('cycles quick play options and opens the selected chart in the practice pic
   expect(running.play?.practice).toBe(true);
   expect(running.play?.seconds).toBeGreaterThanOrEqual(2.9);
   expect(running.play?.seconds).toBeLessThan(4.36);
-  await player.waitFor((state) => (state.play?.seconds ?? 0) > 5.4, 'practice to approach the selected bar end', 5_000);
+  const approached = await player.waitFor(
+    (state) => (state.play?.seconds ?? 0) > 5.4,
+    'practice to approach the selected bar end',
+    5_000,
+  );
+  // The clock going back marks the loop: a slow page can read the state less often than the bar's first half lasts.
+  let previous = approached.play?.seconds ?? 0;
   await player.waitFor(
-    (state) =>
-      state.scene.kind === 'play' && (state.play?.seconds ?? Infinity) >= 4.35 && (state.play?.seconds ?? Infinity) < 5,
+    (state) => {
+      const seconds = state.play?.seconds ?? Infinity;
+      const looped = state.scene.kind === 'play' && seconds < previous && seconds >= 4.35;
+      previous = seconds;
+      return looped;
+    },
     'practice to loop back to the selected bar',
     5_000,
   );

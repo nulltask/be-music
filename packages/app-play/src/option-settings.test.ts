@@ -74,6 +74,19 @@ describe('parseOptionSettingsDocument', () => {
     expect((document?.settings as Record<string, unknown> | undefined)?.peakGain).toBeUndefined();
   });
 
+  test('drops a judge ruleset the player does not know, and the options it is the source of', () => {
+    const settings = {
+      judgeRuleset: 'other',
+      gauge: 'other:HARD',
+      gauge2P: 'other:EX-HARD',
+      random1P: 'other:SYNCHRONIZE-RANDOM',
+      battleMode: 'other:BATTLE',
+      autoPlay: true,
+    };
+    const document = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings }));
+    expect(document?.settings).toEqual({ autoPlay: true });
+  });
+
   test('keeps a loudness offset within ±12 dB and drops one outside it', () => {
     const offsetOf = (loudnessOffsetDb: unknown) =>
       parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { loudnessOffsetDb } }))
@@ -184,7 +197,7 @@ describe('source-qualified gauge (ADR 0019, #1171)', () => {
     expect(state).toMatchObject({ gauge: 'lr2:HARD', gauge2P: 'beatoraja:EX-HARD' });
 
     const refused = parseOptionSettingsDocument(
-      JSON.stringify({ version: 0, updatedAt: 1, settings: { gauge: 'lr2:EX-HARD', gauge2P: '____:DEATH' } }),
+      JSON.stringify({ version: 0, updatedAt: 1, settings: { gauge: 'lr2:EX-HARD', gauge2P: 'dx:DEATH' } }),
     );
     expect(refused?.settings.gauge).toBeUndefined();
     expect(refused?.settings.gauge2P).toBeUndefined();
@@ -291,6 +304,7 @@ describe('captureOptionSettings', () => {
       lr2Earthquake: 40,
       lr2Acceleration: 'RANDOM',
       autoScratchNotes: 'HIDE',
+      playSide: '2P',
       judgeTimingMs: 0,
       judgeTimingAutoAdjust: 'OFF',
       visualConstant: false,
@@ -318,6 +332,7 @@ describe('captureOptionSettings', () => {
       mRan1P: false,
       mRan2P: false,
       longNoteMode: 'LN',
+      longNoteOverride: 'AUTO',
       customJudge: false,
       practice: false,
       practiceGauge: 'NORMAL',
@@ -347,6 +362,7 @@ describe('captureOptionSettings', () => {
       scrollRate: 0.25,
       gaugeAutoShift: 'NONE',
       bmsonTotalMode: 'beatoraja',
+      openingMeasure: 'OFF',
       bottomShiftableGauge: 'ASSIST-EASY',
       autoScratch1P: true,
       autoScratch2P: true,
@@ -396,6 +412,9 @@ describe('captureOptionSettings', () => {
       courseTableURLs: ['https://example.com/courses.json'],
       removedDefaultCourseTableURLs: ['https://stellabms.xyz/st/table.html'],
       bemuseServerURLs: ['https://example.com/server/index.json'],
+      folderOnlySourceURLs: ['https://example.com/catalog.json'],
+      externalSources: [{ url: 'https://example.com/catalog.json', kind: 'catalog' }],
+      favorites: { music: ['registry:https://registry.example:r:c'], charts: ['local-a'] },
       replaySlotAutoSave1: 'always',
       replaySlotAutoSave2: 'never',
       replaySlotAutoSave3: 'score-update',
@@ -423,6 +442,8 @@ describe('captureOptionSettings', () => {
       'courseTableURLs',
       'removedDefaultCourseTableURLs',
       'bemuseServerURLs',
+      'externalSources',
+      'favorites',
     ] as const) {
       expect(legacy[key], key).toEqual(expected[key]);
     }
@@ -473,9 +494,9 @@ test('migrates bare S-RANDOM, CONVERGE and BATTLE to the stored ruleset source (
     read({ judgeRuleset: 'beatoraja', random1P: 'RANDOM', random2P: 'S-RANDOM', battleMode: 'BATTLE' }),
   ).toMatchObject({ random1P: 'RANDOM', random2P: 'beatoraja:S-RANDOM', battleMode: 'beatoraja:BATTLE' });
   // AC's S-RANDOM is LR2's.
-  expect(read({ judgeRuleset: '____', random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toMatchObject({
+  expect(read({ judgeRuleset: 'dx', random1P: 'S-RANDOM', battleMode: 'BATTLE' })).toMatchObject({
     random1P: 'lr2:S-RANDOM',
-    battleMode: '____:BATTLE',
+    battleMode: 'dx:BATTLE',
   });
   // Without a stored ruleset the document was saved under LR2 rules, the default.
   expect(read({ random1P: 'CONVERGE', random2P: 'RANDOM' })).toMatchObject({
@@ -483,12 +504,12 @@ test('migrates bare S-RANDOM, CONVERGE and BATTLE to the stored ruleset source (
     random2P: 'RANDOM',
   });
   // Values since merged read as the option they were merged into.
-  expect(read({ random1P: 'beatoraja:RANDOM', random2P: '____:S-RANDOM' })).toMatchObject({
+  expect(read({ random1P: 'beatoraja:RANDOM', random2P: 'dx:S-RANDOM' })).toMatchObject({
     random1P: 'RANDOM',
     random2P: 'lr2:S-RANDOM',
   });
   // A qualified value is kept, and a source that does not define the name is dropped.
-  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', random2P: '____:CONVERGE' })).toEqual({
+  expect(read({ judgeRuleset: 'lr2', random1P: 'beatoraja:S-RANDOM', random2P: 'dx:CONVERGE' })).toEqual({
     judgeRuleset: 'lr2',
     random1P: 'beatoraja:S-RANDOM',
   });
@@ -667,6 +688,7 @@ test('LR2 EXTRA selection and source minimum level survive settings round trips'
     mRan1P: false,
     mRan2P: false,
     longNoteMode: 'LN',
+    longNoteOverride: 'AUTO',
     customJudge: false,
     practice: false,
     practiceGauge: 'NORMAL',
@@ -714,4 +736,9 @@ test('7-to-9 pattern and scratch type persist through settings parsing and GUI r
   const state = { sevenToNinePattern: 0, sevenToNineType: 0 } as PlayerGUIState;
   overlayOptionSettings(state, document!.settings);
   expect(state).toMatchObject({ sevenToNinePattern: 6, sevenToNineType: 2 });
+});
+
+test.each(['KEYS_24', 'KEYS_48', 'KEYS_6', 'KEYS_70'])('restores the %s filter from saved options', (keysFilter) => {
+  const doc = parseOptionSettingsDocument(JSON.stringify({ version: 0, updatedAt: 10, settings: { keysFilter } }));
+  expect(doc?.settings.keysFilter).toBe(keysFilter);
 });

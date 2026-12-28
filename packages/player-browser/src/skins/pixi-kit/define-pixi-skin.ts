@@ -1,4 +1,4 @@
-import { Container, Graphics, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, WebGLRenderer, type Renderer, type Texture } from 'pixi.js';
 import { runGPUPasses } from './gpu-pass.ts';
 import { PIXI_HOST_RENDER, pixiHostTarget } from './host-render.ts';
 import {
@@ -11,8 +11,11 @@ import {
   type BeMusicSkin,
   type BeMusicSurface,
 } from '@be-music/player-skin-sdk';
-import { drawCautionMine } from './mine.ts';
-import { ChildPool, LaggedDisposer } from './pools.ts';
+import { CAUTION_MINE_HEIGHT, drawCautionMine } from './mine.ts';
+import { fontGeneration } from './font-arrival.ts';
+import { drawFreeZoneBand } from './free-zone-band.ts';
+import { noteGraphicsAt } from './note-fade.ts';
+import { ChildPool, clearGraphics, LaggedDisposer } from './pools.ts';
 import { setTextResolution } from './resolution.ts';
 import { collectHitAreas, type PixiHitArea } from './skin-text.ts';
 import type { PixiDecideSkin, PixiSelectFrame, PixiSelectRenderer, PixiSkinDefinition } from './types.ts';
@@ -194,22 +197,46 @@ class GameplayScreen {
   private readonly root = new Container();
   private readonly layer = new Container();
   private readonly lanes = new Graphics();
-  /** Every note and long note this frame, drawn into one Graphics (they only add geometry, in draw order). */
+  /** Every opaque note and long note this frame, drawn into one Graphics (they only add geometry, in draw order). */
   private readonly notes = new Graphics();
+  /** The notes the player fades (`BeMusicNote.alpha`: CONSTANT, HIDDEN, a dummy), under the opaque ones. */
+  private readonly fadedNotes = new Container();
   /**
    * Long notes missed at the head or let go early (`state: 'dropped'`), drawn under the rest at LR2's half alpha
    * (`0x80` of `0xff`) until they go.
    */
   private readonly droppedLongNotes = new Graphics({ alpha: DROPPED_LONG_NOTE_ALPHA });
+  /**
+   * KaleidBeat potions, drawn as mines and shown in inverted colours (alpha kept), as KaleidBeat draws a potion with no
+   * image of its own. One filter over the layer inverts whatever look the skin gives its mines.
+   */
+  private readonly potionLayer = new Container();
+  private readonly fadedPotions = new Container();
+  private readonly potions = new Graphics();
   private readonly bombs = new Container();
   private readonly overlayLayer = new Container();
   private readonly layerPool = new ChildPool(this.layer);
   private readonly overlayLayerPool = new ChildPool(this.overlayLayer);
   private readonly bombPool = new ChildPool(this.bombs);
+  private readonly fadedNotePool = new ChildPool(this.fadedNotes);
+  private readonly fadedPotionPool = new ChildPool(this.fadedPotions);
 
   constructor(definition: PixiSkinDefinition) {
     this.definition = definition;
-    this.root.addChild(this.layer, this.lanes, this.droppedLongNotes, this.notes, this.overlayLayer, this.bombs);
+    this.root.addChild(
+      this.layer,
+      this.lanes,
+      this.droppedLongNotes,
+      this.fadedNotes,
+      this.notes,
+      this.potionLayer,
+      this.overlayLayer,
+      this.bombs,
+    );
+    const invert = new ColorMatrixFilter();
+    invert.negative(false);
+    this.potionLayer.addChild(this.fadedPotions, this.potions);
+    this.potionLayer.filters = [invert];
     // Each rebuilt-every-frame layer is its own render group: a pooled child shown or hidden, or a graphics whose
     // batches change, then re-collects only that layer's instructions instead of the whole screen's.
     this.layer.isRenderGroup = true;
@@ -244,10 +271,11 @@ class GameplayScreen {
       this.overlayLayerPool.end();
     }
 
-    this.lanes.clear();
+    clearGraphics(this.lanes);
     skin.renderLanes({
       graphics: this.lanes,
       lanes: frame.lanes,
+      layout: frame.layout,
       beatPhase: frame.beatPhase,
       nowMs,
       combo,
@@ -256,13 +284,23 @@ class GameplayScreen {
     });
 
     const notes = this.notes;
-    notes.clear();
+    clearGraphics(notes);
     const whiteLaneWidth = findWhiteLaneWidth(frame.lanes);
-    this.droppedLongNotes.clear();
+    clearGraphics(this.droppedLongNotes);
+    this.fadedNotePool.begin();
+    this.fadedPotionPool.begin();
+    // FREE ZONEs first, so the notes draw over them: a band, not a long note.
+    for (const zone of frame.freeZones ?? []) {
+      drawFreeZoneBand(notes, zone.x, zone.w, zone.top, zone.bottom, zone.alpha ?? 1);
+    }
     for (const note of frame.longNotes) {
+      const dropped = note.state === 'dropped';
+      const graphics = noteGraphicsAt(dropped ? this.droppedLongNotes : notes, this.fadedNotePool, note.alpha);
+      if (dropped && graphics !== this.droppedLongNotes) graphics.alpha *= DROPPED_LONG_NOTE_ALPHA;
       skin.renderLongNote({
-        graphics: note.state === 'dropped' ? this.droppedLongNotes : notes,
+        graphics,
         kind: note.kind,
+        button: note.button,
         x: note.x,
         w: note.w,
         top: note.top,
@@ -270,20 +308,50 @@ class GameplayScreen {
         nowMs,
         whiteLaneWidth,
         mode: note.mode,
+        judgedTail: note.judgedTail,
         backSpinScratch: note.backSpinScratch,
+        releaseTail: note.releaseTail,
         state: note.state,
         releasedElapsedMs: note.releasedElapsedMs,
       });
     }
     for (const note of frame.notes) {
-      skin.renderNote({ graphics: notes, kind: note.kind, x: note.x, w: note.w, y: note.y, nowMs, whiteLaneWidth });
+      const graphics = noteGraphicsAt(notes, this.fadedNotePool, note.alpha);
+      skin.renderNote({
+        graphics,
+        kind: note.kind,
+        button: note.button,
+        x: note.x,
+        w: note.w,
+        y: note.y,
+        nowMs,
+        whiteLaneWidth,
+      });
     }
-    // Mines after the notes, so a mine sharing a beat with a note paints on top.
+    // Mines after the notes, so a mine sharing a beat with a note paints on top. Potions go to their inverted layer.
+    const potions = this.potions;
+    clearGraphics(potions);
     for (const mine of frame.mines) {
+      const graphics = mine.potion
+        ? noteGraphicsAt(potions, this.fadedPotionPool, mine.alpha)
+        : noteGraphicsAt(notes, this.fadedNotePool, mine.alpha);
       if (skin.renderMine)
-        skin.renderMine({ graphics: notes, kind: mine.kind, x: mine.x, w: mine.w, y: mine.y, nowMs, whiteLaneWidth });
-      else drawCautionMine(notes, mine.x, mine.w, mine.y);
+        skin.renderMine({
+          graphics,
+          kind: mine.kind,
+          button: mine.button,
+          x: mine.x,
+          w: mine.w,
+          y: mine.y,
+          nowMs,
+          whiteLaneWidth,
+        });
+      else drawCautionMine(graphics, mine.x, mine.w, mine.button ? mine.y + CAUTION_MINE_HEIGHT / 2 : mine.y);
     }
+    this.fadedNotePool.end();
+    this.fadedPotionPool.end();
+    // An empty layer skips the filter pass.
+    this.potionLayer.visible = frame.mines.some((mine) => mine.potion === true);
 
     this.bombPool.begin();
     try {
@@ -305,14 +373,17 @@ class GameplayScreen {
   }
 
   destroy(): void {
-    for (const pool of [this.layerPool, this.overlayLayerPool, this.bombPool]) pool.destroy();
+    for (const pool of [this.layerPool, this.overlayLayerPool, this.bombPool, this.fadedNotePool, this.fadedPotionPool])
+      pool.destroy();
+    for (const filter of [this.potionLayer.filters].flat()) filter?.destroy();
     this.root.destroy({ children: true });
   }
 }
 
 /**
  * Select: the renderer's persistent back / front layers around a layer rebuilt whenever the select state changes, the
- * list is pulled (`frame.listScroll`), or while the renderer asks for it. Hit areas declared during the rebuild are handed to the player on every frame.
+ * list is pulled (`frame.listScroll`), web fonts arrive, or while the renderer asks for it. Hit areas declared during the
+ * rebuild are handed to the player on every frame.
  */
 class SelectScreen {
   private readonly renderer: PixiSelectRenderer;
@@ -324,6 +395,8 @@ class SelectScreen {
   /** `frame.listScroll` the layer was last built with: a drag moves it every frame without moving the revision. */
   private listScroll = 0;
   private needsFrame = false;
+  /** `fontGeneration()` the layer was last built in: a face that arrived since is drawn in by a rebuild. */
+  private fonts = 0;
   private hits: PixiHitArea[] = [];
 
   constructor(renderer: PixiSelectRenderer) {
@@ -332,14 +405,17 @@ class SelectScreen {
   }
 
   build(frame: BeMusicSelectFrame): Container {
+    const fonts = fontGeneration();
     if (
       frame.revision !== this.revision ||
       frame.listScroll !== this.listScroll ||
       this.needsFrame ||
+      fonts !== this.fonts ||
       frame.launchAt !== undefined
     ) {
       this.revision = frame.revision;
       this.listScroll = frame.listScroll;
+      this.fonts = fonts;
       this.disposer.cycle(this.layer);
       // The Pixi renderer declares its click targets through `addHitArea`; they are replayed into `frame.hit` below.
       const pixiFrame: PixiSelectFrame = { ...frame, layer: this.layer };

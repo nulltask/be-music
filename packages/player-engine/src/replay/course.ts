@@ -1,6 +1,9 @@
 import { gaugePickType, splitGaugePick, type GaugePick } from '../ruleset/gauge-type.ts';
-import { resolve____RankLabel } from '../ruleset/score.ts';
-import type { RulesetChartFacts } from '../ruleset/facts.ts';
+import { resolveDXRankLabel } from '../ruleset/score.ts';
+import { countJudgmentUnits, mapLongNoteCounts, type RulesetChartFacts } from '../ruleset/facts.ts';
+import { isLongNoteMode, type LongNoteMode } from '@be-music/chart-model';
+import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
+import { hasLegacyLongNoteStructure, hasNativeLongNotes, legacyLongNoteMode } from './legacy-long-notes.ts';
 import { resolveRuleset, type RulesetId } from '../ruleset/index.ts';
 import {
   CLEAR_LAMPS,
@@ -21,6 +24,7 @@ import {
   parseReplay,
   type BeMusicReplay,
   type ReplayCourseStage,
+  type ReplayGaugeNotes,
   type ReplayJudgmentCounts,
   type ReplayRecorderInfo,
   type ReplayRulesetResult,
@@ -33,9 +37,13 @@ import {
   parseRandomDraws,
   parseRecorder,
   parseResults,
+  parseRulesetNoteCounts,
   ReplayParseError,
 } from './parse.ts';
-import { courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
+import { resolveCourseCarry } from './course-carry.ts';
+import { resolveResultPlayedNoteCount } from './played-note-count.ts';
+import { countResultJudgedNotes } from './result-lamp.ts';
+import { countReplayGaugeNotes, courseStageRulesetOptions, resolveRulesetConfig } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
 import type { ReplayNonstopRun } from './nonstop.ts';
 import { LR2_NONSTOP_CONNECTIONS } from '../course/lr2crs.ts';
@@ -114,7 +122,9 @@ export interface ReplayCourseResult {
   maxCombo: number;
   /** Mine POORs included in judge.poor, not consumed judgment notes. */
   minePoor?: number;
-  /** Final combo eligibility for modes that break combo on empty POOR. */
+  /** The notes judged, where the counts cannot tell (`ReplayRulesetResult.judgedNotes`); absent otherwise. */
+  judgedNotes?: number;
+  /** Whether the run is a full combo, where `noteCount` cannot tell (`ReplayRulesetResult.fullCombo`); absent otherwise. */
   fullCombo?: boolean;
 
   djLevel: string;
@@ -141,7 +151,7 @@ export function resolveCourseLamp(
   pick: GaugePick,
 ): CourseClearLamp {
   const id = ruleset.split('/')[0]!;
-  const fullCombo = result.fullCombo !== false && result.noteCount > 0 && result.maxCombo >= result.noteCount;
+  const fullCombo = result.fullCombo ?? (result.noteCount > 0 && result.maxCombo >= result.noteCount);
   // The HP rule is the course gauge's own: LR2's course gauges keep it under another ruleset's judging (#1171).
   const lr2Gauge = (result.gauge.source ?? id) === 'lr2';
   // CheckCourseClear: HP >= 2 may advance; at course end, HP == 2 clears only through the full-combo branch.
@@ -235,15 +245,15 @@ export function aggregateCourseResult(
     slow += stage.slow;
     exScore += stage.exScore;
     minePoor += stage.minePoor ?? 0;
-    judged +=
-      stage.judge.pgreat +
-      stage.judge.great +
-      stage.judge.good +
-      stage.judge.bad +
-      stage.judge.poor -
-      (stage.minePoor ?? 0);
+    judged += countResultJudgedNotes(stage);
   }
   const noteCount = stageNoteCounts.reduce((sum, count) => sum + count, 0);
+  // What a full run judges: a stage on a chart with `#CONDITIONAL` blocks judges the notes of the branches it took, which
+  // may be more or fewer than its note count.
+  const fullCount = stageNoteCounts.reduce((sum, count, index) => {
+    const stage = stageResults[index];
+    return sum + (stage === undefined ? count : resolveResultPlayedNoteCount({ ...stage, noteCount: count }));
+  }, 0);
   const last = stageResults.at(-1);
   const reachedAll = stageResults.length === stageNoteCounts.length;
   const gauge: ReplayCourseResult['gauge'] = {
@@ -254,7 +264,7 @@ export function aggregateCourseResult(
       reachedAll &&
       last !== undefined &&
       last.gauge.cleared &&
-      (ruleset.split('/')[0] !== 'lr2' || judged === noteCount) &&
+      (ruleset.split('/')[0] !== 'lr2' || judged === fullCount) &&
       // LR2's course gauges go on past a stage given up (`courseGoesOnAfterGivingUp`), which leaves the course FAILED
       // under any judge ruleset; a stage that did not clear is only ever that one, since a failed stage ends the run.
       ((last.gauge.source ?? ruleset.split('/')[0]) !== 'lr2' || stageResults.every((stage) => stage.gauge.cleared)),
@@ -267,12 +277,12 @@ export function aggregateCourseResult(
       ? {
           fullCombo:
             stageResults.every((stage) => stage.fullCombo !== false) &&
-            (last?.course?.combo ?? last?.maxCombo ?? 0) === noteCount,
+            (last?.course?.combo ?? last?.maxCombo ?? 0) === fullCount,
         }
       : {}),
     gauge,
   };
-  const missCount = resolveMissCount(judge, noteCount - judged);
+  const missCount = resolveMissCount(judge, fullCount - judged);
   const result: ReplayCourseResult = {
     ruleset,
     judge,
@@ -283,9 +293,10 @@ export function aggregateCourseResult(
     missCount,
     maxCombo: partial.maxCombo,
     ...(minePoor > 0 ? { minePoor } : {}),
+    ...(stageResults.some((stage) => stage.judgedNotes !== undefined) ? { judgedNotes: judged } : {}),
     ...(partial.fullCombo !== undefined ? { fullCombo: partial.fullCombo } : {}),
 
-    djLevel: resolve____RankLabel(exScore, noteCount),
+    djLevel: resolveDXRankLabel(exScore, noteCount),
     gauge,
     stagesPlayed: stageResults.length,
     lamp: resolveCourseLamp(ruleset.split('/')[0]!, partial, pick),
@@ -316,11 +327,36 @@ function stageEndsRun(result: ReplayRulesetResult, givenUp: boolean): boolean {
   return isCourseStageFailed(result.ruleset, result.gauge);
 }
 
-/** The judgment notes one stage counts under a ruleset, from a stage log or from an unreached stage's facts. */
-function stageNoteCount(entry: ReplayCourseStageEntry, rulesetId: RulesetId): number {
-  return entry.played
-    ? resolveRulesetConfig(entry.replay, rulesetId).noteCount
-    : resolveRuleset(entry.facts, rulesetId).noteCount;
+/**
+ * The judgments one stage counts under a ruleset, from a stage log or from an unreached stage's facts. The facts hold the
+ * chart's own long notes: the run would have played them as its stages were (`run`, a stage it played), with the Long
+ * Note Override, or with the ruleset's conversion in a run recorded before long notes kept their kind.
+ */
+function stageNoteCount(entry: ReplayCourseStageEntry, rulesetId: RulesetId, run: BeMusicReplay | undefined): number {
+  if (entry.played) return resolveRulesetConfig(entry.replay, rulesetId).noteCount;
+  const { facts } = entry;
+  const modeOf = (mode: LongNoteMode): LongNoteMode =>
+    run === undefined || hasNativeLongNotes(run)
+      ? resolveOverriddenLongNoteMode(run?.play.longNoteOverride ?? 'AUTO', mode)
+      : legacyLongNoteMode(rulesetId, mode);
+  return resolveRuleset({ ...facts, notes: mapLongNoteCounts(facts.notes, modeOf) }, rulesetId).noteCount;
+}
+
+/**
+ * Whether a course run from before long notes kept their kind is judged under `ruleset` with another scoring structure
+ * than a run recorded today ({@link hasLegacyLongNoteStructure}), in a stage it played or in one it never reached.
+ */
+export function hasLegacyCourseLongNoteStructure(courseLog: BeMusicCourseReplay, ruleset: RulesetId): boolean {
+  if (courseLog.nonstop !== undefined) return hasLegacyLongNoteStructure(courseLog.nonstop.replay, ruleset);
+  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
+  if (run.some((replay) => hasLegacyLongNoteStructure(replay, ruleset))) return true;
+  if (run[0] === undefined || hasNativeLongNotes(run[0])) return false;
+  return courseLog.stages.some((entry) => {
+    if (entry.played) return false;
+    const { notes } = entry.facts;
+    const played = mapLongNoteCounts(notes, (mode) => legacyLongNoteMode(ruleset, mode));
+    return countJudgmentUnits(played) !== countJudgmentUnits(notes);
+  });
 }
 
 /**
@@ -334,8 +370,9 @@ export function simulateCourseReplay(
   options: Omit<SimulateReplayOptions, 'course'>,
 ): ReplayCourseResult {
   if (courseLog.nonstop !== undefined) {
+    const gaugeNotes = countReplayGaugeNotes(courseLog.nonstop.replay);
     const stageResults = courseLog.stages.flatMap((entry) =>
-      entry.played ? [simulateReplay(entry.replay, options)] : [],
+      entry.played ? [simulateReplay(withGaugeNotes(entry.replay, gaugeNotes), options)] : [],
     );
     return nonstopCourseResult(courseLog, simulateReplay(courseLog.nonstop.replay, options), stageResults);
   }
@@ -352,19 +389,16 @@ export function simulateCourseReplay(
     if (previous === undefined) {
       delete course.carryIn;
     } else {
-      course.carryIn = {
-        gauge: previous.gauge.final,
-        combo: previous.course?.combo ?? 0,
-        maxCombo: previous.course?.maxCombo ?? previous.maxCombo,
-      };
+      course.carryIn = resolveCourseCarry(previous);
     }
     const stageLog: BeMusicReplay = { ...entry.replay, play: { ...entry.replay.play, course } };
     previous = givenUpResult(stageLog, simulateReplay(stageLog, options));
     previousGivenUp = stageLog.play.aborted === true;
     stageResults.push(previous);
   }
+  const run = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : [])).at(0);
   const stageNoteCounts = courseLog.stages.map((entry, index) =>
-    index < stageResults.length ? stageResults[index]!.noteCount : stageNoteCount(entry, options.ruleset),
+    index < stageResults.length ? stageResults[index]!.noteCount : stageNoteCount(entry, options.ruleset, run),
   );
   return aggregateCourseResult(
     stageResults[0]?.ruleset ?? options.ruleset,
@@ -385,7 +419,8 @@ function nonstopCourseResult(
   stageResults: readonly ReplayRulesetResult[],
 ): ReplayCourseResult {
   const { judge, noteCount } = run;
-  const judged = judge.pgreat + judge.great + judge.good + judge.bad + judge.poor - (run.minePoor ?? 0);
+  const judged = countResultJudgedNotes(run);
+  const fullCount = resolveResultPlayedNoteCount(run);
   // A NONSTOP play given up with ESC is a failed run.
   const gauge: ReplayCourseResult['gauge'] = {
     type: run.gauge.type,
@@ -394,7 +429,7 @@ function nonstopCourseResult(
     cleared:
       run.gauge.cleared &&
       courseLog.nonstop?.replay.play.aborted !== true &&
-      (run.ruleset.split('/')[0] !== 'lr2' || judged === noteCount),
+      (run.ruleset.split('/')[0] !== 'lr2' || judged === fullCount),
   };
   const result: ReplayCourseResult = {
     ruleset: run.ruleset,
@@ -403,12 +438,13 @@ function nonstopCourseResult(
     slow: run.slow,
     exScore: run.exScore,
     noteCount,
-    missCount: resolveMissCount(judge, noteCount - judged),
+    missCount: resolveMissCount(judge, fullCount - judged),
     maxCombo: run.maxCombo,
     ...(run.minePoor !== undefined ? { minePoor: run.minePoor } : {}),
+    ...(run.judgedNotes !== undefined ? { judgedNotes: run.judgedNotes } : {}),
     ...(run.fullCombo !== undefined ? { fullCombo: run.fullCombo } : {}),
 
-    djLevel: resolve____RankLabel(run.exScore, noteCount),
+    djLevel: resolveDXRankLabel(run.exScore, noteCount),
     gauge,
     stagesPlayed: courseLog.stages.filter((entry) => entry.played).length,
     lamp: resolveCourseLamp(
@@ -433,7 +469,23 @@ function nonstopCourseResult(
 /** A course stage's own replay, ready to replay or re-simulate as a single-chart log. `undefined` for an unreached stage. */
 export function extractCourseStage(courseLog: BeMusicCourseReplay, index: number): BeMusicReplay | undefined {
   const entry = courseLog.stages[index];
-  return entry?.played === true ? structuredClone(entry.replay) : undefined;
+  if (entry?.played !== true) return undefined;
+  const stage =
+    courseLog.nonstop === undefined
+      ? entry.replay
+      : withGaugeNotes(entry.replay, countReplayGaugeNotes(courseLog.nonstop.replay));
+  return structuredClone(stage);
+}
+
+/**
+ * A cut-out NONSTOP stage with the note counts of the play it was cut out of, which its gauge ran on: a log from before
+ * a stage recorded them (`play.course.gaugeNotes`) gets them from the stitched play.
+ */
+function withGaugeNotes(stage: BeMusicReplay, gaugeNotes: ReplayGaugeNotes): BeMusicReplay {
+  return {
+    ...stage,
+    play: { ...stage.play, course: { ...(stage.play.course ?? { kind: 'nonstop' as const }), gaugeNotes } },
+  };
 }
 
 /**
@@ -480,7 +532,7 @@ export function createCourseReplay(options: {
   if (played.length > 0 && native.every((result) => result !== undefined)) {
     const ruleset = played[0]!.replay.play.judgeRuleset ?? 'lr2';
     const noteCounts = options.stages.map((entry, index) =>
-      index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset),
+      index < native.length ? native[index]!.noteCount : stageNoteCount(entry, ruleset, played[0]!.replay),
     );
     const pick = played.at(-1)!.replay.play.gauge;
     // A live stage's result is labelled `be-music/native`: sum it under the judge ruleset so its course rules apply (an
@@ -551,27 +603,24 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
     throw new ReplayParseError(`${path}.sourceFormat: expected 'bms' | 'bmson' | 'lrx'`);
   }
   const lnMode = facts.lnMode;
-  if (lnMode !== 1 && lnMode !== 2 && lnMode !== 3) {
-    throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3`);
+  if (!isLongNoteMode(lnMode)) {
+    throw new ReplayParseError(`${path}.lnMode: expected 1 | 2 | 3 | 4`);
   }
   const judgeRank = expectRecord(facts.judgeRank, `${path}.judgeRank`);
-  const notes = expectRecord(facts.notes, `${path}.notes`);
-  const long = expectRecord(notes.long, `${path}.notes.long`);
   const parsed: RulesetChartFacts = {
     sourceFormat: facts.sourceFormat,
     laneMode: expectString(facts.laneMode, `${path}.laneMode`),
     lnMode,
     judgeRank: parseJudgeRankFacts(judgeRank, `${path}.judgeRank`),
-    notes: {
-      normal: expectFiniteNumber(notes.normal, `${path}.notes.normal`),
-      long: {
-        1: expectFiniteNumber(long[1], `${path}.notes.long.1`),
-        2: expectFiniteNumber(long[2], `${path}.notes.long.2`),
-        3: expectFiniteNumber(long[3], `${path}.notes.long.3`),
-      },
-    },
+    notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
   if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
+  if (facts.totalUnit !== undefined) {
+    if (facts.totalUnit !== 'absolute' && facts.totalUnit !== 'percent') {
+      throw new ReplayParseError(`${path}.totalUnit: expected absolute or percent`);
+    }
+    parsed.totalUnit = facts.totalUnit;
+  }
   return parsed;
 }
 
@@ -743,6 +792,7 @@ function parseCourseResults(results: Record<string, unknown>): Record<string, Re
       missCount: expectFiniteNumber(record.missCount, `${path}.missCount`),
       maxCombo: base!.maxCombo,
       ...(base!.minePoor !== undefined ? { minePoor: base!.minePoor } : {}),
+      ...(base!.judgedNotes !== undefined ? { judgedNotes: base!.judgedNotes } : {}),
       djLevel: expectString(record.djLevel, `${path}.djLevel`),
       gauge: {
         type: base!.gauge.type,

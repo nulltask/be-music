@@ -1,8 +1,10 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vite-plus/test';
 import {
+  collectBmsWAVPlaybackModifiers,
+  collectBmsWAVVolumeMultipliers,
   eventToBeat,
   isBmsBGMVolumeChangeChannel,
   isBMSKeyVolumeChangeChannel,
@@ -15,13 +17,15 @@ import {
   parseBMSExBMP,
   parseBMSExWAV,
   parseBmsWAVCmd,
+  planBMDSynthesis,
   resolveBMSLongNotes,
+  resolveBmsWAVResources,
   resolveChart,
   resolveChartPlayVariant,
   resolveLNOBJLongNotes,
   type ChartPlayVariant,
 } from '../../chart-model/src/index.ts';
-import { parseChartFile, resolveBMSControlFlow } from './index.ts';
+import { parseChartFile, resolveBMSControlFlow, resolveBMSControlFlowWithDraws } from './index.ts';
 
 /**
  * Tests for the shared chart corpus in `test/fixtures`.
@@ -37,7 +41,7 @@ const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const fixtureDir = resolve(rootDir, 'test/fixtures');
 const fixture = (name: string) => resolve(fixtureDir, name);
 
-const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmson']);
+const CHART_EXTENSIONS = new Set(['.bms', '.bme', '.bml', '.pms', '.bmd', '.bmson']);
 
 describe('test/fixtures corpus', () => {
   test('every chart fixture parses off disk', async () => {
@@ -151,9 +155,9 @@ describe('test/fixtures corpus', () => {
     expect(json.bms.changeOption['01']).toBe('MIRROR');
     const cueChannels = json.events.filter((event) => event.channel === 'A0' || event.channel === 'A6');
     expect(cueChannels.map((event) => event.value).sort()).toEqual(['01', '01', '02', '02']);
-    // A0 is excluded from the audio path; A6 is not, because its runtime reflection is still unimplemented and it
-    // therefore falls through to the default "an object with a value is a keysound" rule.
+    // Rank and option cues never trigger the WAV slot with the same ID.
     expect(isSampleTriggerChannel('A0')).toBe(false);
+    expect(isSampleTriggerChannel('A6')).toBe(false);
 
     expect(json.bms.stp).toEqual(['001.500', '002.250']);
   });
@@ -247,7 +251,7 @@ describe('test/fixtures corpus', () => {
       expect(isSampleTriggerChannel(event.channel), event.channel).toBe(true);
     }
 
-    // The 2P-side invisible channels must not turn a single-player chart into a DP chart.
+    // The 2P-side invisible channels make it a double-play chart, as LR2 and beatoraja read it.
     expect(invisible.some((event) => event.channel.startsWith('4'))).toBe(true);
     expect(
       resolveChartPlayVariant({
@@ -255,7 +259,7 @@ describe('test/fixtures corpus', () => {
         events: json.events,
         bms: json.bms,
       }),
-    ).toBe('7');
+    ).toBe('14');
 
     // Measure 3 is invisible-only: the lane keeps its sample assignment while nothing is judged.
     const measure3 = json.events.filter((event) => event.measure === 3);
@@ -397,5 +401,276 @@ describe('test/fixtures corpus', () => {
     // Resolution is exclusive: an object from the branch that was not taken never survives.
     expect(first.events.some((event) => event.measure === 0 && event.channel === '29')).toBe(false);
     expect(last.events.some((event) => event.measure === 4 && event.channel === '11')).toBe(false);
+  });
+
+  test('kaleidbeat-frog-song.bmd plays nothing but synthesizer definitions, drum kit included', async () => {
+    const json = await parseChartFile(fixture('kaleidbeat-frog-song.bmd'));
+
+    expect(json.bms.bmd).toBe(true);
+    // Base 62 without `#BASE 62`: the half note `0A` and the eighth note `0a` are different slots.
+    expect(json.resources.wav['0A']).toBe('P0 N60 V100 G96 E0=127,96=40');
+    expect(json.resources.wav['0a']).toBe('P0 N60 V90 G24');
+    // `;` comments are cut from a definition.
+    expect(json.resources.wav.D3).toBe('D N42 V70 A80');
+
+    const resolved = resolveChart(json);
+    const plan = planBMDSynthesis(resolved)!;
+    // Every object that plays a sample plays a definition: the chart names no audio file.
+    expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
+    expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
+    // Sixteen slots at one BPM are sixteen sounds: six quarter notes, two half notes, four eighth notes, four drums.
+    expect(plan.renders).toHaveLength(16);
+    const drums = plan.renders.filter((render) => render.definition.drum);
+    expect(drums.map((render) => render.definition.note).sort((a, b) => a - b)).toEqual([36, 38, 42, 49]);
+    expect(drums.every((render) => render.definition.gate === undefined)).toBe(true);
+    // The drum kit is BGM: object data with spaces in it still places a hit on every beat.
+    const kicks = resolved.sampleTriggers.filter((trigger) => trigger.sampleKey === 'D1');
+    expect(kicks).toHaveLength(16);
+    expect(kicks.every((trigger) => trigger.channel === '01')).toBe(true);
+  });
+
+  test('bolero.bmd plays the full score, with the modulation the score asks for', async () => {
+    const json = await parseChartFile(fixture('bolero.bmd'));
+
+    expect(json.bms.bmd).toBe(true);
+    // A count-in and the 340 bars of the score, every one in 3/4.
+    expect(json.measures.length).toBe(341);
+    expect(json.measures.every((measure) => measure.length === 0.75)).toBe(true);
+
+    const resolved = resolveChart(json);
+    const plan = planBMDSynthesis(resolved)!;
+    expect(plan.renderByEvent.size).toBe(resolved.sampleTriggers.length);
+    expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
+
+    const definitions = plan.renders.map((render) => render.definition);
+    // The trombone slides of the coda bend up into their notes, the last one a tritone.
+    const slides = definitions.filter((definition) => definition.pitchBend !== undefined);
+    expect(slides.length).toBeGreaterThan(0);
+    expect(
+      slides.every((definition) => definition.pitchBend![0]![1] < 0 && definition.pitchBend!.at(-1)![1] === 0),
+    ).toBe(true);
+    expect(slides.some((definition) => definition.pitchBend![0]![1] === -600)).toBe(true);
+    // The crescendo before the return to C rises on the volume curve.
+    expect(definitions.some((definition) => definition.expression?.at(-1)?.[1] === 127)).toBe(true);
+    // Every section keeps its seat on the stage.
+    expect(definitions.every((definition) => typeof definition.pan === 'number')).toBe(true);
+    // Vibrato, and reverb and chorus sends.
+    const controllers = new Set(definitions.flatMap((definition) => Object.keys(definition.controllers ?? {})));
+    expect([...controllers].sort()).toEqual(['1', '91', '93']);
+    // The unrendered vibrato curve is left out.
+    expect(definitions.every((definition) => definition.modulation === undefined)).toBe(true);
+
+    // The melody plays on the seven keys; the rest of the orchestra plays as BGM.
+    const lanes = new Set(resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01').map((t) => t.channel));
+    expect([...lanes].sort()).toEqual(['11', '12', '13', '14', '15', '18', '19']);
+  });
+
+  test.each(['prismatic-toybox', 'coat-check'])(
+    '%s names only files that are in its folder, and uses all of them',
+    async (name) => {
+      const song = fixture(name);
+      const inFolder = await readdir(song);
+      const files = inFolder.filter((file) => extname(file) !== '.bmd');
+
+      const named = new Set<string>();
+      for (const chart of inFolder.filter((file) => extname(file) === '.bmd')) {
+        const json = await parseChartFile(resolve(song, chart));
+        const source = await readFile(resolve(song, chart), 'utf8');
+        for (const file of [
+          ...Object.values(resolveBmsWAVResources(json)).filter((value) => extname(value) === '.ogg'),
+          ...Object.values(json.resources.bmp),
+          ...[...source.matchAll(/^#[A-Z]+ (\S+\.(?:png|ogg))\s*$/gm)].map((match) => match[1]!),
+        ]) {
+          named.add(file);
+        }
+      }
+      expect([...named].sort()).toEqual(files.sort());
+    },
+  );
+
+  describe('prismatic-toybox/prismatic-toybox.bmd', () => {
+    const song = fixture('prismatic-toybox');
+    const parse = () => parseChartFile(resolve(song, 'prismatic-toybox.bmd'));
+
+    test('mixes sound files with definitions that use every letter of a synthesizer note', async () => {
+      const json = await parse();
+      expect(json.bms.bmd).toBe(true);
+
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+      const plan = planBMDSynthesis(resolved)!;
+      expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
+      const played = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
+      expect(new Set(played.map((trigger) => trigger.samplePath))).toEqual(new Set(['ratchet.ogg', 'spring.ogg']));
+
+      const definitions = plan.renders.map((render) => render.definition);
+      expect(definitions.some((definition) => definition.drum)).toBe(true);
+      expect(definitions.some((definition) => (definition.bank ?? 0) > 0)).toBe(true);
+      expect(definitions.some((definition) => typeof definition.pan === 'number')).toBe(true);
+      expect(definitions.some((definition) => Array.isArray(definition.pan))).toBe(true);
+      expect(definitions.some((definition) => definition.pitchBend !== undefined)).toBe(true);
+      expect(definitions.some((definition) => definition.expression !== undefined)).toBe(true);
+      const controllers = new Set(definitions.flatMap((definition) => Object.keys(definition.controllers ?? {})));
+      expect([...controllers].sort()).toEqual(['1', '11', '7', '91', '93']);
+      // The vibrato curve is written for KaleidBeat; Be-Music leaves it out.
+      expect(Object.values(json.resources.wav).some((value) => / M\d+=/.test(value))).toBe(true);
+    });
+
+    test('holds the note kinds and the two conditional blocks its text announces', async () => {
+      const json = await parse();
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+
+      const longNotes = resolved.notes.filter((note) => note.kind !== 'tap');
+      // LN, CN, HCN and HLN in one chart, some of them with a sound on release.
+      expect(new Set(longNotes.map((note) => note.lnMode))).toEqual(new Set([1, 2, 3, 4]));
+      expect(resolved.mines.length).toBeGreaterThan(0);
+      expect(resolved.potions.length).toBeGreaterThan(0);
+      expect(resolved.dummyNotes.length).toBeGreaterThan(0);
+      expect(resolved.invisibleNotes.length).toBeGreaterThan(0);
+
+      const all = resolveBMSControlFlowWithDraws(json, [], { conditionalBranches: true });
+      expect(all.bms.conditionalBlocks).toHaveLength(2);
+      // Every branch brings notes of its own, and no text: Be-Music shows the `#DEFAULT` text whichever branch plays.
+      expect(all.events.some((event) => event.channel === '99' && event.conditional !== undefined)).toBe(false);
+      for (const [block, { branches }] of all.bms.conditionalBlocks!.entries()) {
+        expect(branches).toHaveLength(4);
+        for (const branch of branches.keys()) {
+          const own = all.events.filter(
+            (event) => event.conditional?.block === block && event.conditional.branch === branch,
+          );
+          expect(own.some((event) => isPlayableChannel(event.channel))).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('coat-check/coat-check-*.bmd', () => {
+    const parse = (mix = 'hyper') => parseChartFile(resolve(fixture('coat-check'), `coat-check-${mix}.bmd`));
+
+    test('is one song in five difficulties, each harder than the one before', async () => {
+      const charts = await Promise.all(['beginner', 'normal', 'hyper', 'another', 'insane'].map(parse));
+      expect(charts.map((json) => json.metadata.difficulty)).toEqual([1, 2, 3, 4, 5]);
+      expect(new Set(charts.map((json) => json.metadata.title))).toEqual(new Set(['Coat Check']));
+      expect(new Set(charts.map((json) => json.metadata.subtitle)).size).toBe(5);
+
+      const notes = charts.map((json) => resolveChart(resolveBMSControlFlow(json, { random: () => 0 })).notes);
+      const levels = charts.map((json) => Number(json.metadata.playLevel));
+      for (const harder of [1, 2, 3, 4]) {
+        expect(levels[harder]).toBeGreaterThan(levels[harder - 1]!);
+        expect(notes[harder]!.length).toBeGreaterThan(notes[harder - 1]!.length);
+      }
+
+      const mostAtOnce = notes.map((list) => {
+        const chords = new Map<number, number>();
+        for (const { beat } of list) chords.set(beat, (chords.get(beat) ?? 0) + 1);
+        return Math.max(...chords.values());
+      });
+      expect(mostAtOnce.slice(0, 2)).toEqual([1, 2]);
+      // BEGINNER stays on the eighths, which the swing leaves alone.
+      expect(notes[0]!.every(({ beat }) => Number.isInteger(beat * 2))).toBe(true);
+    });
+
+    test('insane runs in sixteenths, but never asks one key for two of them in a row', async () => {
+      const { notes } = resolveChart(resolveBMSControlFlow(await parse('insane'), { random: () => 0 }));
+      const times = [...new Set(notes.map(({ seconds }) => seconds))].sort((a, b) => a - b);
+      const sixteenths = times.filter((seconds, index) => index > 0 && seconds - times[index - 1]! < 0.15);
+      expect(sixteenths.length).toBeGreaterThan(times.length / 2);
+
+      for (const channel of new Set(notes.map((note) => note.channel))) {
+        const lane = notes.filter((note) => note.channel === channel).sort((a, b) => a.seconds - b.seconds);
+        const gaps = lane
+          .slice(1)
+          .map((note, index) => note.seconds - (lane[index]!.endSeconds ?? lane[index]!.seconds));
+        // A sixteenth lasts 0.123 seconds at BPM 122.
+        expect(Math.min(...gaps)).toBeGreaterThan(0.15);
+      }
+    });
+
+    test('plays sound files and synthesizer definitions side by side', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const plan = planBMDSynthesis(resolved)!;
+      expect(plan.renders.some((render) => render.soundFont !== undefined)).toBe(false);
+
+      const fromFile = resolved.sampleTriggers.filter((trigger) => !plan.renderByEvent.has(trigger.event));
+      expect(fromFile.every((trigger) => trigger.samplePath?.endsWith('.ogg'))).toBe(true);
+      // Both kinds sound on the keys as well as in the background.
+      const keys = resolved.sampleTriggers.filter((trigger) => trigger.channel !== '01');
+      expect(keys.some((trigger) => plan.renderByEvent.has(trigger.event))).toBe(true);
+      expect(keys.some((trigger) => !plan.renderByEvent.has(trigger.event))).toBe(true);
+      // The high strings all swell with a volume curve, and some lean into their note from a tone above.
+      const strings = plan.renders.map((render) => render.definition).filter(({ program }) => program === 48);
+      expect(strings.length).toBeGreaterThan(0);
+      expect(strings.every(({ expression }) => expression?.length === 3)).toBe(true);
+      expect(strings.some(({ pitchBend }) => pitchBend?.[0]?.[1] === 200 && pitchBend.at(-1)?.[1] === 0)).toBe(true);
+    });
+
+    test('swings: every second sixteenth of the hi-hats comes 2 ticks late', async () => {
+      const resolved = resolveChart(resolveBMSControlFlow(await parse(), { random: () => 0 }));
+      const hats = resolved.sampleTriggers.filter(
+        (trigger) => trigger.samplePath === 'hat.ogg' && Math.floor(trigger.beat / 4) === 25,
+      );
+      // Ticks from the start of the bar, 48 to a beat.
+      const ticks = [...new Set(hats.map((trigger) => Math.round((trigger.beat - 100) * 48)))].sort((a, b) => a - b);
+      expect(ticks).toEqual([0, 14, 38, 48, 62, 86, 96, 110, 134, 144, 158, 182]);
+    });
+
+    test('cuts its bass line out of three long notes with #WAVCMD', async () => {
+      const json = await parse();
+      const modifiers = collectBmsWAVPlaybackModifiers(json);
+      const roots: Record<string, number> = { 'bass_low.ogg': 32, 'bass_mid.ogg': 38, 'bass_high.ogg': 47 };
+      const bass = Object.entries(json.resources.wav).filter(([, file]) => file in roots);
+      const pitches = bass.map(([slot, file]) => roots[file]! + modifiers.get(slot)!.semitones!);
+      const scale = [29, 30, 32, 34, 35, 36, 37, 38, 39, 40, 41, 43, 44, 46, 48, 49, 51];
+      expect([...new Set(pitches)].sort((a, b) => a - b)).toEqual(scale);
+
+      // A note lasts as long at every pitch: about 0.2 seconds when it is struck, 0.7 when it is held.
+      const lengths = bass.map(([slot]) => modifiers.get(slot)!.durationSeconds!);
+      expect(lengths.every((seconds) => Math.abs(seconds - 0.21) < 0.02 || Math.abs(seconds - 0.7) < 0.02)).toBe(true);
+    });
+
+    test('plays the chords and each repeat of the echo with #EXWAV', async () => {
+      const json = await parse();
+      const files = resolveBmsWAVResources(json);
+      const modifiers = collectBmsWAVPlaybackModifiers(json);
+      const volumes = collectBmsWAVVolumeMultipliers(json);
+      const chords = Object.keys(files).filter((slot) => /^(?:stab_low|stab_high|ring)\.ogg$/.test(files[slot]!));
+      // The file on E flat plays C and F too, and the ones on A flat play G flat and B flat.
+      const frequencies = new Set(chords.map((slot) => modifiers.get(slot)?.frequencyHz ?? 44100));
+      expect([...frequencies].sort((a, b) => a - b)).toEqual([37084, 39289, 44100, 49501]);
+
+      // The first echo of the song: seven repeats, three sixteenths apart, that hop from side to side and fade.
+      const resolved = resolveChart(resolveBMSControlFlow(json, { random: () => 0 }));
+      const repeats = resolved.sampleTriggers
+        .filter(({ sampleKey }) => files[sampleKey]?.startsWith('echo_') === true)
+        .slice(0, 7);
+      expect(repeats.map(({ beat }) => beat)).toEqual([0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25]);
+      const sides = repeats.map(({ sampleKey }) => Math.sign(modifiers.get(sampleKey)!.pan!));
+      expect(sides).toEqual([1, -1, 1, -1, 1, -1, 1]);
+      const levels = repeats.map(({ sampleKey }) => volumes.get(sampleKey)!);
+      expect(levels).toEqual([...levels].sort((a, b) => b - a));
+    });
+
+    const branched = ['hyper', 'another', 'insane'];
+    test.each(branched)('%s sounds the same in every branch of its last chorus, with other keys', async (mix) => {
+      const all = resolveBMSControlFlowWithDraws(await parse(mix), [], { conditionalBranches: true });
+      expect(all.bms.conditionalBlocks).toHaveLength(1);
+      const [block] = all.bms.conditionalBlocks!;
+      expect(block!.measure).toBe(49);
+      expect(block!.branches).toHaveLength(3);
+
+      // `zz` and `zy` end long notes and make no sound.
+      const branches = block!.branches.map((_, branch) =>
+        all.events.filter((event) => event.conditional?.branch === branch && !['zz', 'zy'].includes(event.value)),
+      );
+      const heard = branches.map((events) =>
+        events.map((event) => `${eventToBeat(all, event).toFixed(4)} ${event.value}`).sort(),
+      );
+      expect(heard[0]).toEqual(heard[2]);
+      expect(heard[1]).toEqual(heard[2]);
+
+      // A long combo gets the densest branch, a low gauge the lightest, and #DEFAULT lies between them.
+      const notes = branches.map((events) => events.filter((event) => isPlayableChannel(event.channel)).length);
+      expect(notes[0]).toBeGreaterThan(notes[2]!);
+      expect(notes[2]).toBeGreaterThan(notes[1]!);
+    });
   });
 });

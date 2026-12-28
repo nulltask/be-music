@@ -1,3 +1,14 @@
+import { toJudgeUs } from './judge-core-score.ts';
+import { retireDummyNotes, rewindDummyNotes } from './dummy-notes.ts';
+import { compareJudgedNotes } from './note-order.ts';
+import {
+  advanceConditionalPlay,
+  conditionalPlayValues,
+  nextConditionalSeconds,
+  startConditionalPlay,
+  type ConditionalPlay,
+} from './conditional-play.ts';
+import { collectZoneInnerNotes } from './judged-zones.ts';
 import { normalizeChannel } from '@be-music/chart-source';
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { RulesetConfig } from '../ruleset/definitions.ts';
@@ -11,9 +22,10 @@ import {
 import {
   insertPendingAutoLongNote,
   longNoteScoresTail,
+  refreshPendingAutoLongNotes,
   resolveLoggedLongNoteMode,
   resolveLongNoteEndSeconds,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
   type PendingAutoLongNoteState,
 } from './judge-rules.ts';
@@ -37,6 +49,8 @@ export interface AutoJudgeConfig {
   scorableNotes: TimedPlayableNote[];
   landmineNotes: TimedLandmineNote[];
   invisibleNotes: TimedPlayableNote[];
+  /** KaleidBeat dummy taps and dummy long notes, sorted by time: retired as they reach the judgment line. */
+  dummyNotes?: TimedPlayableNote[] | undefined;
   /** Lane channel → key label, for the trace's `key` field. */
   keyLabels: ReadonlyMap<string, string>;
   /** Skip building `trace` effects (see `JudgeCoreConfig.omitTraceEffects`). */
@@ -47,6 +61,8 @@ export interface AutoJudgeConfig {
    * outstanding empties the gauge.
    */
   reversalSeconds?: number;
+  /** The chart's KaleidBeat `#CONDITIONAL` blocks (`conditional-play.ts`); absent for a chart without any. */
+  conditional?: ConditionalPlay;
 }
 
 export interface AutoJudgeState {
@@ -61,6 +77,10 @@ export interface AutoJudgeState {
   landmineExpireCursor: number;
   invisibleExpireCursor: number;
   readonly pendingLongNotes: PendingAutoLongNoteState[];
+  /** The inner notes of the judged FREE ZONEs, by time: taken off the lane as they pass, not judged themselves. */
+  readonly zoneInnerNotes: TimedPlayableNote[];
+  /** `#CONDITIONAL` blocks before this index are evaluated. */
+  conditionalCursor: number;
 }
 
 export type AutoJudgeInput =
@@ -75,6 +95,7 @@ export function createAutoJudgeState(
   config: AutoJudgeConfig,
   score: Omit<JudgeCoreScore, 'applyGaugeDelta'>,
 ): AutoJudgeState {
+  const conditionalCursor = config.conditional === undefined ? 0 : startConditionalPlay(config.conditional, config);
   return {
     config,
     summary: score.summary,
@@ -86,11 +107,25 @@ export function createAutoJudgeState(
     landmineExpireCursor: 0,
     invisibleExpireCursor: 0,
     pendingLongNotes: [],
+    zoneInnerNotes: collectZoneInnerNotes(config.scorableNotes),
+    conditionalCursor,
   };
 }
 
 /** Applies one input, delivering the effects to `emit` in the order they happen. */
 export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, emit: JudgeCoreEffectSink): void {
+  // A coarse frame can cross multiple blocks. Settle only earlier judgments before each choice.
+  if (input.kind !== 'finish' && state.config.conditional) {
+    const { conditional } = state.config;
+    let block = nextConditionalSeconds(conditional, state.conditionalCursor);
+    while (block !== undefined && toJudgeUs(block) <= toJudgeUs(input.nowSec)) {
+      const at = clampToReversal(state.config, block);
+      applyDueJudgements(state, at, emit);
+      if (input.kind === 'advance') drainPendingLongNotes(state, at, emit);
+      advanceAutoConditionalBlocks(state, block);
+      block = nextConditionalSeconds(conditional, state.conditionalCursor);
+    }
+  }
   switch (input.kind) {
     // Judging is clamped below an LR2 negative-BPM reversal: AUTO play freezes with the pump there too (#134).
     case 'reach':
@@ -101,6 +136,8 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
       drainPendingLongNotes(state, clampToReversal(state.config, input.nowSec), emit);
       markExpiredLandmines(state, clampToReversal(state.config, input.nowSec));
       markExpiredInvisibleNotes(state, input.nowSec);
+      retireDummyNotes(state.config.dummyNotes, input.nowSec);
+      retireDummyNotes(state.zoneInnerNotes, clampToReversal(state.config, input.nowSec));
       return;
     case 'finish': {
       const horizon = input.totalSeconds + autoBadWindowSeconds(state.config);
@@ -135,6 +172,38 @@ export function runAutoJudgeStep(state: AutoJudgeState, input: AutoJudgeInput, e
       return;
     }
   }
+}
+
+/**
+ * Evaluates the `#CONDITIONAL` blocks AUTO play has reached and switches their notes.
+ */
+function advanceAutoConditionalBlocks(state: AutoJudgeState, nowSec: number): void {
+  const { conditional } = state.config;
+  if (conditional === undefined || state.conditionalCursor >= conditional.blocks.length) return;
+  const cursor = state.conditionalCursor;
+  state.conditionalCursor = advanceConditionalPlay(
+    conditional,
+    state.config,
+    cursor,
+    nowSec,
+    () => state.config.reversalSeconds,
+    () =>
+      conditionalPlayValues(
+        conditional,
+        state.config.ruleset.noteCount,
+        state.summary,
+        state.scoreTracker.combo,
+        state.scoreTracker.maxCombo,
+      ),
+  );
+  if (state.conditionalCursor === cursor) return;
+  refreshPendingAutoLongNotes(state.pendingLongNotes);
+  // The branch's tempo can change the order of the notes: the cursors pass those already judged again.
+  state.judgeCursor = 0;
+  state.landmineExpireCursor = 0;
+  state.invisibleExpireCursor = 0;
+  state.zoneInnerNotes.sort(compareJudgedNotes);
+  rewindDummyNotes(state.zoneInnerNotes);
 }
 
 /** {@link runAutoJudgeStep} collecting the effects into an array. */
@@ -212,15 +281,18 @@ function applyAutoPerfect(
 }
 
 function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
-  const { scorableNotes, ruleset } = state.config;
-  const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
+  const { scorableNotes } = state.config;
+  const block = nextConditionalSeconds(state.config.conditional, state.conditionalCursor);
+  const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   while (state.judgeCursor < scorableNotes.length) {
     const note = scorableNotes[state.judgeCursor]!;
-    if (note.seconds > safeReferenceSeconds) {
+    if (note.seconds > safeReferenceSeconds || (block !== undefined && toJudgeUs(note.seconds) >= toJudgeUs(block))) {
       break;
     }
-    note.judged = true;
     state.judgeCursor += 1;
+    // A note the player judged before AUTO took the lanes (`PlayJudge.setAutoPlay`) stays as judged.
+    if (note.judged) continue;
+    note.judged = true;
 
     const endSeconds = resolveLongNoteEndSeconds(note);
     emit({ kind: 'ui', command: { kind: 'flash-lane', channel: note.channel } });
@@ -239,7 +311,7 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
         endSeconds,
       });
       insertPendingAutoLongNote(state.pendingLongNotes, note, endSeconds);
-      if (longNoteScoresTail(ruleset.longNoteStyle, note)) {
+      if (longNoteScoresTail(note)) {
         // Charge modes judge the head and the tail separately: AUTO clears the head now and the tail at the tail, as
         // AUTO SCRATCH and beatoraja's autoplay do. The frame below publishes it.
         applyAutoPerfect(state, note, note.seconds, emit, false);
@@ -250,7 +322,7 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
           kind: 'long-note-start',
           channel: note.channel,
           beat: note.beat,
-          mode: toUILongNoteMode(resolveRulesetLongNoteMode(ruleset.longNoteStyle, note) ?? 2),
+          mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
         },
       });
       emit({ kind: 'frame', seconds: note.seconds, beat: note.beat });
@@ -264,11 +336,15 @@ function applyDueJudgements(state: AutoJudgeState, referenceSeconds: number, emi
 }
 
 function drainPendingLongNotes(state: AutoJudgeState, referenceSeconds: number, emit: JudgeCoreEffectSink): void {
-  const safeReferenceSeconds = Math.max(0, referenceSeconds) + JUDGE_TIME_EPSILON_SECONDS;
+  const block = nextConditionalSeconds(state.config.conditional, state.conditionalCursor);
+  const safeReferenceSeconds = referenceSeconds + JUDGE_TIME_EPSILON_SECONDS;
   const pendingNotes = state.pendingLongNotes;
   while (pendingNotes.length > 0) {
     const pending = pendingNotes[0]!;
-    if (pending.endSeconds > safeReferenceSeconds) {
+    if (
+      pending.endSeconds > safeReferenceSeconds ||
+      (block !== undefined && toJudgeUs(pending.endSeconds) >= toJudgeUs(block))
+    ) {
       break;
     }
     pendingNotes.shift();

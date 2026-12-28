@@ -12,20 +12,9 @@ const DIFFICULTY_LEVELS: Readonly<Record<Exclude<DifficultyFilter, 'ALL'>, numbe
   INSANE: 5,
 };
 
-/** Each key-mode filter's key mode. */
-const FILTER_KEY_MODES: Readonly<Record<Exclude<KeysFilter, 'ALL'>, KeyMode>> = {
-  KEYS_5: 5,
-  KEYS_7: 7,
-  KEYS_9: 9,
-  KEYS_10: 10,
-  KEYS_14: 14,
-  KEYS_24: 24,
-  KEYS_48: 48,
-};
-
-/** The key mode a key-mode filter lists, or `undefined` for `ALL`. */
+/** The numeric key count for a validated key filter. */
 export function keysFilterKeyMode(filter: KeysFilter): KeyMode | undefined {
-  return filter === 'ALL' ? undefined : FILTER_KEY_MODES[filter];
+  return filter === 'ALL' ? undefined : Number(filter.slice('KEYS_'.length));
 }
 
 /**
@@ -38,8 +27,8 @@ export function resolveLR2RandomMixKeyMode(filter: KeysFilter): KeyMode {
 
 /**
  * Whether a chart is listed under a difficulty filter: every chart under `ALL`, else the charts whose `#DIFFICULTY` (or
- * the one estimated from their names, `resolveLibraryChartDifficulty`) is the filter's. A chart with neither has no
- * bucket, so a filter other than `ALL` leaves it out.
+ * the one estimated from their names or note count, `resolveLibraryChartDifficulty`) is the filter's. A chart with
+ * neither has no bucket, so a filter other than `ALL` leaves it out.
  */
 export function chartMatchesDifficultyFilter(chart: LibraryChart, filter: DifficultyFilter): boolean {
   if (filter === 'ALL') return true;

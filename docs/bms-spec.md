@@ -52,7 +52,7 @@ Be-Music reads, writes, and plays BMS through `packages/chart-parser`, `packages
 `CRLF` is treated as a single line terminator, and `CR` single line breaks are accepted as well as `LF`.
 
 EOF terminates the last line even without a final newline.
-However, the exact specification of control syntax compatibility for files containing a mixture of `CRLF` and `LF` remains an unsupported item, which will be discussed later.
+A file may mix the three.
 
 ## Supported Semantics
 
@@ -98,9 +98,9 @@ However, the exact specification of control syntax compatibility for files conta
 - [x] `#PLAYER=4` (BATTLE) is retained. Explicit CHART HEADER selects TWO-PLAYER under LR2: copy SP or preserve authored double-side banks. See [ADR 0028](./adr/0028-player-header-selection.md) for precedence, corpus evidence and replay policy.
 - [x] Interpret channel `D1-D9` (mine)
 - [x] Interpret channel `E1-E9` (mine)
-- [x] Detonate LR2beta3 mines on a key-down strictly inside ahead-only GREAT, or a held crossing; retain hold-only beatoraja, and import LR2's policy under That-Which-Must-Not-Be-Named, which has no mines.
-- [x] Apply mine damage directly, preserving combo and EX-SCORE. LR2, and That-Which-Must-Not-Be-Named with it, also counts one POOR/BP per hit; beatoraja keeps gauge-only accounting.
-- [x] Fall back to a default damage of `4%` when the mine object value is not a two-character upper-case base36 ID or is `00` (under `#BASE 62`, lower-case values also take this default)
+- [x] Detonate LR2beta3 mines on a key-down strictly inside ahead-only GREAT, or a held crossing; retain hold-only beatoraja, and import LR2's policy under DX Mode, which has no mines.
+- [x] Apply mine damage directly, preserving combo and EX-SCORE. LR2, and DX Mode with it, also counts one POOR/BP per hit; beatoraja keeps gauge-only accounting.
+- [x] Fall back to a default damage of `4%` when the mine object value is not a two-character base36 ID or is `00` (case does not count, under `#BASE 62` either: `0a` is 10%, as in beatoraja)
 - [x] When `#WAV00` is defined, use it as the landmine explosion sound on manual mine hit
 - [x] Exclude landmines from the number of target notes for `TOTAL` / `EX-SCORE`
 
@@ -129,11 +129,11 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Handle BGA images assuming a 256x256 canvas
 - [x] Do not normally scale BGA images
 - [x] Images smaller than 256x256 aligned on the center of the X axis / top aligned on the Y axis
-- [x] Images larger than 256x256 (long edge over 256) and videos are stretched over the BGA frame, as in LR2 and beatoraja
+- [x] Images larger than 256x256 (long edge over 256) and videos fill the BGA frame, as in LR2. On a beatoraja skin they fit inside it by the BGA size, which keeps the aspect ratio by default, as beatoraja does; Be-Music's own skins keep a video's aspect inside the frame, over black
 - [x] The base / POOR canvas around a smaller image is black (a 1x1 black `#BMPxx` blanks the BGA); the layer canvas is transparent
 - [x] `#BGAxx` crops are placed at their `dx dy` on the 256x256 canvas (browser player)
 - [x] Undefined in `04` / `07` / `0A` Treated as 256x256 black when referencing `#BMPxx`
-- [x] Play BGA video by drawing (`mpeg1video` / `h264` / `mjpeg`, ignore audio)
+- [x] Play BGA video by drawing (audio ignored)
 - [x] Preserve control construct `#RANDOM` and evaluate at runtime
 - [x] Preserve control construct `#SETRANDOM` and evaluate at runtime
 - [x] Preserve control construct `#ENDRANDOM` and evaluate at runtime
@@ -149,9 +149,9 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Preserve control construct `#ENDSW` and evaluate at runtime
 - [x] Keep extension header `#PREVIEW` in `bms` extension area
 - [x] Keep extension header `#LNTYPE` in `bms` extension area
-- [x] Keep extension header `#LNMODE` in `bms` extension area (`1` = LN, `2` = CN, `3` = HCN)
-- [x] The player plays `#LNMODE 2` / `3` long notes as CN / HCN under the `beatoraja` ruleset; `____` plays every long note as CN (HCN for `#LNMODE 3`), and `lr2` plays every long note as LN
-- [x] Initial `#OPTION charatbeatHDX:LONGMODE 0` / `1` selects CN / HCN after branch selection. Valid explicit `#LNMODE` wins, followed by the last valid HDX declaration, then the user default. Timed A6 LONGMODE is diagnosed without changing notes. Fingerprints, replay modes, bmson conversion and NONSTOP stitch version 3 retain the effective mode. See [ADR 0027](./adr/0027-hdx-long-note-modes.md).
+- [x] Keep extension header `#LNMODE` in `bms` extension area (`1` = LN, `2` = CN, `3` = HCN, `4` = HLN)
+- [x] The player plays `#LNMODE 1` / `2` / `3` / `4` long notes as LN / CN / HCN / HLN under every ruleset ([ADR 0063](./adr/0063-long-note-kinds.md))
+- [x] Initial `#OPTION charatbeatHDX:LONGMODE 0` / `1` selects CN / HCN after branch selection. Valid explicit `#LNMODE` wins, followed by the last valid HDX declaration, then the user default. Timed A6 LONGMODE is diagnosed without changing notes. Fingerprints, replay modes, bmson conversion and NONSTOP stitching (since version 3) retain the effective mode. See [ADR 0027](./adr/0027-hdx-long-note-modes.md).
 - [x] Keep extension header `#LNOBJ` in `bms` extension area
 - [x] Keep extension header `#VOLWAV` in `bms` extension area
 - [x] Keep extension header `#DEFEXRANK` in `bms` extension area
@@ -173,7 +173,8 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Keep extension header `#POORBGA` in `bms` extension area
 - [x] Keep extension header `#SWBGAxx` in `bms` extension area
 - [x] Keep extension header `#VIDEOFILE` in `bms` extension area
-- [x] Keep extension header `#MIDIFILE` in `bms` extension area
+- [x] Keep extension header `#CHARFILE` in `bms` extension area
+- [x] Keep extension header `#MIDIFILE` in `bms` extension area and play it as background music
 - [x] Keep extension header `#MATERIALS` in `bms` extension area
 - [x] Keep extension header `#DIVIDEPROP` in `bms` extension area
 - [x] Keep extension header `#CHARSET` in `bms` extension area
@@ -187,6 +188,7 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Interpret `#EXRANKxx` and `#xxxA0` as dynamic decision width changes of player
 - [x] Supports LR2 100001x BPM gimmick by `#BPMxx` with time resolution
 - [x] Read nanasi `#EXBPMxx` as an alias of `#BPMxx`: it is stored and written as `#BPMxx`, so the later line for one index wins ([cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX))
+- [x] Read `#GENLE`, a misspelling, as `#GENRE`, as uBMplay does ([cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE))
 - [x] Keep every `#WAVCMD` line in `bms.wavCmds`; browser, Node and offline playback apply the `01` percentage-volume parameter
 - [x] Parse `#EXWAVxx` and apply its `v` volume parameter in browser, Node and offline playback
 
@@ -210,9 +212,9 @@ The original BM98-era core BMS specifications do not define landmine damage as p
 - [x] Browser and terminal load filenames declared only by `#EXBMPxx a,r,g,b filename`, including implicit POOR slot `00`; an explicit `#BMPxx` filename takes precedence. The comma-before-filename spelling remains accepted. Standard A5 SWBGA uses the rendering path described above.
 - [x] Terminal renders `#BGAxx` sub-regions on base, both overlays and POOR, including implicit slot `00`. Crop coordinates refer to the original image or video before resizing or video-border trimming; `dx dy` places the crop on the 256×256 canvas, clipped at its edges. Base/replacement POOR uses black outside the crop; overlays retain transparency. Streamed video frames keep the same transform. Explicit BMP/EXBMP resources take precedence over a BGA alias; missing or cyclic aliases use the missing-resource frame.
 - [x] Interpret channels `51-59` / `61-69` (and the extended `5A-5O` / `6A-6O`) as long notes. `#LNTYPE 1`, the default when `#LNTYPE` is omitted, pairs objects as start / end; `#LNTYPE 2` (MGQ) makes a run of consecutive non-`00` cells one long note
-- [x] `#LNOBJ`: every declaration is active and kept in declaration order in `bms.lnObjs`; the object ends the long note started by the previous note on its lane and is not sounded (the HDX key-up sound is not adopted). A `#LNOBJ` object with no note before it becomes an ordinary note
+- [x] `#LNOBJ`: every declaration is kept in declaration order in `bms.lnObjs`, and the last one names the end object, as in LR2 and beatoraja; the object ends the long note started by the previous note on its lane and is not sounded (the HDX key-up sound is not adopted). A `#LNOBJ` object with no note before it becomes an ordinary note, which the next `#LNOBJ` object ends
 - [x] Where `51-69` and `#LNOBJ` long notes start on the same lane and position, the `51-69` long note wins
-- [x] The player keeps one note per lane and position: a long note wins over a tap, otherwise the lowest object ID; the other notes' keysounds play as background ([player spec — Duplicate notes](./player-spec.md#duplicate-notes))
+- [x] The player keeps one note per lane and position: a `51-69` long note wins over a tap, otherwise the object of the later line; a replaced object is dropped with its keysound, and the keysound of a tap at the start of a long note plays as background. A note inside a long note or at its end is dropped with its keysound ([player spec — Duplicate notes](./player-spec.md#duplicate-notes))
 - [x] Play channel `06` as the POOR BGA: it is shown on a miss and takes priority over `04` / `07` / `0A` while shown
 - [x] Unless `#POORBGA` is `2`, use `#BMP00` as the POOR image until the first `06` object (a missing, unparsable or out-of-range `#POORBGA` is `0`)
 - [x] Apply `#STP xxx[.yyy] zzzz` (and the short form `xxx zzzz`, read as `.000`) as a `zzzz` ms stop in timing; stops at one position add up
@@ -230,7 +232,7 @@ LR2 is the baseline (issue #134; verified against OpenLR2's reconstruction of LR
 - **Activation.** The first update strictly past the event captures the clock and chart position used for mirroring judgment and drawing. Replays store the observed time in microseconds.
 - **Initial BPM.** A negative initial `#BPM` integrates signed time and does not itself arm a reversal. Its position conversion checks intervals in chart order and returns the final table position when none contains the clock.
 - **Zero BPM policy.** An initial zero defaults to 130. A zero extended BPM reference keeps the preceding tempo.
-- **Ruleset scope:** the LR2 model applies under every judge ruleset (`lr2` / `beatoraja` / `____`), deliberately. Negative `#BPMxx` is an LR2-ism — the charts that use it (Sofa $15 → $1, U9, …) were authored and tuned against LR2's reverse scroll, so that is the presentation their authors intended. beatoraja itself rejects negative `#BPMxx` definitions at parse time (`BMSDecoder`: "#negative BPMはサポートされていません"), which would silently turn the gimmick into a plain tempo-continuation; we prefer the de facto behavior the charts were made for over that. The judge ruleset only picks windows, gauge, and scoring — chart timing interpretation, the mirrored judge clock, and the FAILED result are shared, and the offline renderer and the select-scene preview (which have no ruleset) agree with gameplay.
+- **Ruleset scope:** the LR2 model applies under every judge ruleset (`lr2` / `beatoraja` / `dx` / `plugout`), deliberately. Negative `#BPMxx` is an LR2-ism — the charts that use it (Sofa $15 → $1, U9, …) were authored and tuned against LR2's reverse scroll, so that is the presentation their authors intended. beatoraja itself rejects negative `#BPMxx` definitions at parse time (`BMSDecoder`: "#negative BPMはサポートされていません"), which would silently turn the gimmick into a plain tempo-continuation; we prefer the de facto behavior the charts were made for over that. The judge ruleset only picks windows, gauge, and scoring — chart timing interpretation, the mirrored judge clock, and the FAILED result are shared, and the offline renderer and the select-scene preview (which have no ruleset) agree with gameplay.
 - Channel 03 (inline hex `01`–`FF`) can express neither zero nor negative values; a `00` pair is a rest.
 
 Fixtures: [`test/fixtures/negative-bpm-reverse.bms`](../test/fixtures/negative-bpm-reverse.bms), [`negative-bpm-zero.bms`](../test/fixtures/negative-bpm-zero.bms), [`negative-bpm-undefined-slot.bms`](../test/fixtures/negative-bpm-undefined-slot.bms).
@@ -326,9 +328,19 @@ Be-Music uses nanasigroove 1.552 as its compatibility reference for legacy `774:
 | `774:GLV-ABYSS`    | Same gauge as `GLV-VERYHARD`             | `unsupported-option`                                   |
 | `774:CRA-2JUDGE`   | Equivalent to `CRAZY_HELLJUDGE`          | Halves judgment windows                                |
 
+## KaleidBeat extensions
+
+KaleidBeat adds its own commands to BMS, in `.bmc` files, and a dialect for synthesized charts, `.bmd`. Be-Music reads both, keeps every command in `bms`, and writes it back.
+
+- Played: `#CNOBJ`, `#HCNOBJ`, `#HLNOBJ` and `#LNMODE 4` (HLN); `#4K`, `#6K` and `#8K`; potion notes (`Fx` / `Gx`); dummy objects (`Hx`–`Ox`); `ST` bar lines; the FREE ZONE objects `SF`–`SI`; the `#OPTION` words `CONSTANT`, `FORECAST`, `DISPLAYINVISIBLE` and `STRICTMINE`; the `.bmd` sound definitions, synthesized with the chart's `#SOUNDFONT` or the default SoundFont; `#MAKER`, shown as the sub-artist when `#SUBARTIST` is absent; `#CONDITIONAL` blocks, whose branch is picked during play; the chart's own loading images and system sounds, with `#SONGSOUNDMODE`; `#BGAOVERFLOW`.
+- A song list counts the notes and the length of a `#CONDITIONAL` block from its first `#DEFAULT` branch, and leaves out a block inside an `#IF` or a `#SWITCH`.
+- Browser only: `#TARGETHASH`. Assets a difficulty patch lacks are looked up beside the chart it names, when the same source holds exactly one such chart.
+
+[KaleidBeat extensions](./research/kaleidbeat-extensions.md) lists each command with its source, the choices Be-Music made and the open questions.
+
 ## Runtime support boundary
 
-Preserving syntax does not imply player execution. `#MIDIFILE` is retained in `bms.midiFile` but not played. `#WAVCMD` applies pitch, percentage volume and playback-duration limits. `#EXWAVxx` applies volume, stereo balance and native-rate frequency; [ADR 0024](./adr/0024-extended-bms-audio.md) defines their composition. The [original MacBeat specification](http://harinezumi.s14.xrea.com/download/mbm.txt) defines pitch 60 as unity, volume 100 as unity and command `02` as duration in 0.5 ms units (zero plays to the original end), not looping. Be-Music multiplies WAVCMD percentage gain, EXWAV attenuation, VOLWAV and dynamic bus gain. For duplicate WAVCMD parameters, the last value for each slot/parameter wins; this is Be-Music policy because MacBeat leaves duplication undefined. EXWAV playback clamps volume to -10000..0, with -10000 silent. `BMSExWAV.volumeMillibels` and `exWAVVolumeMillibelsToLinearGain` use millibels (hundredths of a decibel). `#TEXTxx` drives chart text as described above; pomu's obsolete `#SONGxx` (`bms.songText`) fills an index `#TEXTxx` leaves undefined, whichever line comes first, and is written back as `#SONGxx`. `#CHANGEOPTIONxx` executes supported HI-SPEED, HIDDEN and CHANGE-HS operations and the visual CRAZY options; other families currently produce diagnostics rather than effects.
+Preserving syntax does not imply player execution. `#MIDIFILE` (`bms.midiFile`) is synthesized and played from the start of the chart; [ADR 0069](./adr/0069-midi-file-background-sound.md) defines how. `#WAVCMD` applies pitch, percentage volume and playback-duration limits. `#EXWAVxx` applies volume, stereo balance, native-rate frequency and the `r` rate; [ADR 0024](./adr/0024-extended-bms-audio.md) defines their composition. The [original MacBeat specification](http://harinezumi.s14.xrea.com/download/mbm.txt) defines pitch 60 as unity, volume 100 as unity and command `02` as duration in 0.5 ms units (zero plays to the original end), not looping. Be-Music multiplies WAVCMD percentage gain, EXWAV attenuation, VOLWAV and dynamic bus gain. For duplicate WAVCMD parameters, the last value for each slot/parameter wins; this is Be-Music policy because MacBeat leaves duplication undefined. EXWAV playback clamps volume to -10000..0, with -10000 silent. `BMSExWAV.volumeMillibels` and `exWAVVolumeMillibelsToLinearGain` use millibels (hundredths of a decibel). `#TEXTxx` drives chart text as described above; pomu's obsolete `#SONGxx` (`bms.songText`) fills an index `#TEXTxx` leaves undefined, whichever line comes first, and is written back as `#SONGxx`. `#CHANGEOPTIONxx` executes supported HI-SPEED, HIDDEN and CHANGE-HS operations and the visual CRAZY options; other families currently produce diagnostics rather than effects.
 
 Header and object interpretation follows the support tables above and this document’s control-flow rules. Asset lookup is defined in [format compatibility](./format-compat.md), browser-specific rendering in the [browser player specification](./player-browser.md), and terminal rendering and audio in the [terminal player specification](./player-tui.md).
 
@@ -336,8 +348,9 @@ Header and object interpretation follows the support tables above and this docum
 
 - Automatically determine lane mode from used channel (`5 KEY SP`, `5 KEY DP`, `7 KEY SP`, `14 KEY DP`, `9 KEY`, `24 KEY SP`, `48 KEY DP`)
 - Every host (the engine, the CLI, and the web player) decides the lane mode with one shared rule, `resolveChartPlayVariant` in `@be-music/chart-model`, unless the host declares the variant explicitly. For a play it runs over the chart after `#RANDOM` / `#SWITCH` are resolved, so lanes a chosen branch adds count
-- Lane usage counts the `1x` / `2x` lane channels and the `5x` / `6x` `#LNTYPE` long-note channels on the lanes they map to (so `#LNOBJ` and `#LNTYPE` spellings of a chart agree). Mines (`Dx` / `Ex`) and invisible objects (`3x` / `4x`) never decide the lane mode
-- Extended lane channels (`1A..1O` / `2A..2O`) select `24 KEY SP` / `48 KEY DP` ahead of every other rule
+- Lane usage counts the `1x` / `2x` lane channels and the `5x` / `6x` `#LNTYPE` long-note channels on the lanes they map to (so `#LNOBJ` and `#LNTYPE` spellings of a chart agree). KaleidBeat potion notes and dummy objects count as a use of their lane. Mines (`Dx` / `Ex`) and invisible objects (`3x` / `4x`) count for the 2P side and the 6 / 7 key columns, as in beatoraja (LR2 counts the invisible ones), but are no sign of a 9 KEY or 24 / 48 KEY chart
+- A mode the chart declares comes first: `#4K` / `#6K` / `#8K` (scratchless keyboards), a bmson `mode_hint` that names a keyboard or `generic-Nkeys`, or an LRX `lanetype`
+- Extended lane channels (`1A..1O` / `2A..2O`) then select `24 KEY SP` / `48 KEY DP` ahead of the rules below
 - be-music-specific: channels `1P` / `1Q` (`2P` / `2Q` on the 2P side) are the 24 / 48 KEY wheel, up / down — the BMS spelling of the bmson `keyboard-24k` wheel lanes (`x` = 25 / 26). Other BMS players do not define these channels. They count as extended lanes, so they select the keyboard modes too
 - A `.pms` chart (or a Nanasi Groove 2 `.n2s` chart, which holds one) is `9 KEY` regardless of its channels; this is checked right after the extended-lane rule, before the content rules [n2s implementation specification](./n2s-spec.md)
 - `9 KEY` is also detected from content: `#PLAYER 3` with channel `17` (when the That-Which-Must-Not-Be-Named 2P side `21` / `26..29` is absent; with it the chart is That-Which-Must-Not-Be-Named DP with a FREE ZONE), a 1P chart that uses every channel `11..19`, and a chart that uses `22..25` without `21` / `26..29` (PMS-STD written as `.bms` / `.bme`)
@@ -346,23 +359,23 @@ Header and object interpretation follows the support tables above and this docum
 - FREE ZONE (`17` / `27`) does not create an independent lane and draws on the scratch lane (`16` / `26`); under `9 KEY` and the `24 KEY` / `48 KEY` keyboard modes those channels are ordinary lanes instead
 - FREE ZONE Note length is fixed at quarter note
 - FREE ZONE is not subject to judgment (not included in `TOTAL` / `EX-SCORE` / `SCORE`)
-- BGA viewport background uses black (black even when transparent area/BGA is not displayed)
+- The BGA viewport is black where no picture covers it. On a beatoraja skin the black is drawn only while there is no base image, as in beatoraja, so the skin shows beside a fitted picture
 - For scores containing control syntax, the selected `#RANDOM` pattern is displayed in `RANDOM current/total` format.
 - During play, `Shift+R` will restart the performance from the beginning, and `#RANDOM` will be redrawn.
 - The default keyboard layout for That-Which-Must-Not-Be-Named series is `Z S X D C F V` for 1P and `B H N J M K ,` for 2P.
 - Automatically opt-in to kitty keyboard protocol for key input, use left/right `Shift` for 1P/2P scratch, left/right `Ctrl` for reverse scratch
 - On macOS, use left/right `Option` instead of left/right `Ctrl` for reverse scratch
-- On terminals that do not support kitty, fall back to existing input, and side-specific input of reverse scratch is not guaranteed.
+- Conventional input, on terminals without a key protocol, does not report `Shift`, `Ctrl` or `Option` on their own, so the scratch has no key there. Use `--auto-scratch`.
 - HIGH-SPEED operation is performed with `Alt/Option` + lane input (decelerate on odd lanes, accelerate on even lanes)
-- The song selection screen preview gives priority to `#PREVIEW`, and if it is not specified, it will generate a fallback from the first pronunciation of the score.
+- The song selection screen preview gives priority to `#PREVIEW`, and if it is not specified or its file cannot be played, it will generate a fallback from the first pronunciation of the score.
 - Rendering of the song selection screen preview is interrupted when the focus moves, but if it is the same `#PREVIEW` (same real file) or the same fallback signature, it will continue playing (fallback ignores performance channel arrangement differences)
-- In single song mode (and one score directory), you can wait for the result in `Enter` / `Esc` and replay it in `r`.
+- The result screen waits for `Enter` / `Esc`, and `r` plays the same chart again, in single-chart and directory mode alike.
 - Result transition is executed after waiting for the draining of the audio being played, instead of a fixed waiting time.
 
 ### player judgment/audio rules
 
 - FAST/SLOW adds only `GREAT` / `GOOD`, not `PERFECT`
-- Long notes are determined by the end time, and the end object is not sounded.
+- How a long note is judged depends on its kind and the ruleset ([Player judgment](./player-judgment.md)). The end object is not sounded.
 - Playback audio uses real-time trigger method for any of `AUTO` / `AUTO SCRATCH` / `MANUAL`
 - `--play-volume` applies to performance lanes, `--bgm-volume` applies to non-performance lanes.
 - `SC` / Landmine / `LNOBJ` Exclude terminal suppression target events from audio trigger targets
@@ -402,7 +415,7 @@ Header and object interpretation follows the support tables above and this docum
 
 - Determine intra-measure resolution from denominator information of `position`
 - For the same measure and same channel, the least common multiple of the denominator is used.
-- If `--maxResolution` is specified, it will be aborted at the upper limit.
+- With the `maxResolution` option of `stringifyBMS` (the CLI has none), the resolution stops at that limit. Objects are rounded to that grid, and of those that land on one cell only the last is written.
 - A chart read from bmson is converted where BMS spells things differently: long notes become `#LNTYPE 1` pairs on `5x` / `6x` with `#LNMODE` from `ln_type` / `t`, a mine's value becomes its damage in base 36 (its sample becomes `#WAV00`), `judge_rank` becomes `#DEFEXRANK`, and the percentage `total` is not written as `#TOTAL`. Native bmson BGA becomes `#BMPxx` resources on unused two-character keys and `04` / `07` / `06` objects at their pulses; a clear (id 0) or an id without a header points at one undefined key. bmson sequences, `id_set`, conditions and intervals have no BMS form and are reported through `onDiagnostic` and skipped, as is the difference in layer black transparency (#840). Details: [bmson spec — Converting between BMS and bmson](./bmson-spec.md#converting-between-bms-and-bmson)
 
 ## Evaluation rules for control constructs
@@ -415,6 +428,7 @@ Header and object interpretation follows the support tables above and this docum
 - `#SWITCH` chain evaluates `#CASE` / `#DEF` and aborts at `#SKIP` until `#ENDSW`
 - `#SWITCH` falls through to subsequent `#CASE` / `#DEF` if `#SKIP` is missing
 - Header lines apply in file order, as in LR2 and beatoraja: a definition in a taken branch beats an earlier top-level line of the same header and loses to a later one. The parser marks a branch header that a later top-level line overrides (`overriddenByLaterHeader`) and resolution skips it; repeatable headers (`#STP`, `#WAVCMD`, `#OPTION`) add up
+- BPM, STOP, SCROLL and SPEED objects go by file order too: of several at one position the one of the later line counts, whether that line is in a taken branch or outside. So do measure lengths (`02`): of several for one measure the later line counts. The parser records the order (`bmsLineOrder`) where a measure and channel has several lines, for a measure length where one of them is inside control flow
 
 `evaluateControlFlow` walks `bms.controlFlow` once, line by line, over one stack of `#RANDOM` / `#IF` / `#SWITCH` frames. Each line is handled like this:
 
@@ -425,7 +439,7 @@ flowchart TD
   kind -->|"#IF / #ELSEIF / #ELSE"| ifs["push or update the<br/>innermost #IF frame"]
   kind -->|"#CASE / #DEF / #SKIP"| sw["update the innermost<br/>#SWITCH frame"]
   kind -->|"#ENDIF / #ENDRANDOM / #ENDSW"| pop["remove the innermost<br/>frame of its kind"]
-  kind -->|"header or object"| active{"every #IF and #SWITCH<br/>frame active?"}
+  kind -->|"header or object"| active{"innermost #IF and every<br/>#SWITCH frame active?"}
   active -->|yes| apply["apply the line"]
   active -->|no| skip["skip the line"]
 ```

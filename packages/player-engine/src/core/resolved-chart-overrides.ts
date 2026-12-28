@@ -21,6 +21,9 @@ export function withChartOverrides(source: ResolvedChart, overrides: Partial<Res
     get idBase() {
       return source.idBase;
     },
+    get footPedalChannel() {
+      return source.footPedalChannel;
+    },
     get playVariant() {
       return source.playVariant;
     },
@@ -51,8 +54,17 @@ export function withChartOverrides(source: ResolvedChart, overrides: Partial<Res
     get shadowedNotes() {
       return source.shadowedNotes;
     },
+    get coveredBmsonEvents() {
+      return source.coveredBmsonEvents;
+    },
     get mines() {
       return source.mines;
+    },
+    get potions() {
+      return source.potions;
+    },
+    get dummyNotes() {
+      return source.dummyNotes;
     },
     get invisibleNotes() {
       return source.invisibleNotes;

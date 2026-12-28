@@ -2,7 +2,7 @@ import { createBeatAtSecondsResolverFromTimingResolver, type ResolvedChart } fro
 import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
 import type { BeatorajaGaugeCategory } from '../ruleset/definitions.ts';
 import type { PracticeGaugePick } from '../ruleset/practice-gauge.ts';
-import type { RulesetNoteCounts } from '../ruleset/facts.ts';
+import { countRulesetNotesOf, type RulesetNoteCounts } from '../ruleset/facts.ts';
 import { moveNotesToBackground } from './background-notes.ts';
 import { withChartOverrides } from './resolved-chart-overrides.ts';
 
@@ -105,13 +105,16 @@ function restBarCount(bars: number | undefined): number {
  * chart's end) one bar of rest ends 1000 ms past the range's end whatever the tempo, as before. Rest in bars is Be-Music's
  * policy (#1191): beatoraja pads by time, from `max(starttime - 1000, 0)` to `endtime + 1000` ms (`BMSPlayer`
  * L586-L587 [V]), so a slow bar rests longer than its second and a stop inside a rest bar lengthens it. With `carriedFromMs` (a long note kept from before the range) the bars before are
- * counted from the bar that long note starts in.
+ * counted from the bar that long note starts in. A play that starts `openingMeasureSeconds` before its chart
+ * (`PlayerPlaySettings.openingMeasureSeconds`) has that room in front of the first bar: rest bars that reach past the
+ * first bar start there.
  */
 export function resolvePracticePlayWindow(
   chart: Pick<ResolvedChart, 'beatResolver' | 'timing'>,
   practice: Pick<PlayPractice, 'endMs' | 'restBarsBefore' | 'restBarsAfter'>,
   range: { startMs: number; endMs: number },
   carriedFromMs?: number,
+  openingMeasureSeconds = 0,
 ): { startSeconds: number; endSeconds: number; firstStartSeconds: number } {
   const before = restBarCount(practice.restBarsBefore);
   const after = restBarCount(practice.restBarsAfter);
@@ -119,12 +122,16 @@ export function resolvePracticePlayWindow(
   const leadMs =
     carriedFromMs !== undefined && carriedFromMs < range.startMs ? Math.max(0, carriedFromMs) : range.startMs;
   const startBar = barIndexAt(chart, leadMs);
+  const restBarsHeadSeconds = (bars: number): number =>
+    bars > startBar && openingMeasureSeconds > 0
+      ? -openingMeasureSeconds
+      : barHeadMs(chart, Math.max(0, startBar - bars)) / 1000;
   const startSeconds =
     before === 0
       ? leadMs === range.startMs
         ? range.startMs / 1000
         : barHeadMs(chart, startBar) / 1000
-      : barHeadMs(chart, Math.max(0, startBar - before)) / 1000;
+      : restBarsHeadSeconds(before);
   let endMs: number;
   if (after === 0) endMs = range.endMs;
   else if (practice.endMs === undefined) {
@@ -133,7 +140,7 @@ export function resolvePracticePlayWindow(
   } else endMs = Math.max(range.endMs, barHeadMs(chart, barIndexAt(chart, range.endMs) + after));
   // The first round starts a bar before the range at least, so its notes come down the lane instead of starting on the
   // judgement line; the loop goes back to `startSeconds`.
-  const firstStartSeconds = before >= 1 ? startSeconds : barHeadMs(chart, Math.max(0, startBar - 1)) / 1000;
+  const firstStartSeconds = before >= 1 ? startSeconds : restBarsHeadSeconds(1);
   return {
     startSeconds: Math.min(startSeconds, range.startMs / 1000),
     endSeconds: endMs / 1000,
@@ -154,7 +161,7 @@ export function resolvePracticeLoopShift(
   if (!isSeamlessPracticeLoop(practice)) return undefined;
   const seconds = window.endSeconds - window.startSeconds;
   if (!(seconds > 0)) return undefined;
-  const beatAt = createBeatAtSecondsResolverFromTimingResolver(chart.timing);
+  const beatAt = createBeatAtSecondsResolverFromTimingResolver(chart.timing, window.startSeconds);
   return { seconds, beats: beatAt(window.endSeconds) - beatAt(window.startSeconds) };
 }
 
@@ -168,8 +175,8 @@ export function isSeamlessPracticeLoop(practice: Pick<PlayPractice, 'loop' | 'en
 
 /**
  * What a seamless PRACTICE loop shows past the range's end: the range's notes once more, `shift` later, as the next
- * round brings them down the lane, so they do not appear out of nowhere when the play goes back. They are drawn only:
- * the judge never sees them. Each stands for its note (its lane follows any later change to the note's channel) and
+ * round brings them down the lane, so they do not appear out of nowhere when the play goes back. They are drawn, and
+ * tell which presses are meant for the next round (`practice-loop-input.ts`); no judge judges them. Each stands for its note (its lane follows any later change to the note's channel) and
  * keeps its own judged and visibility marks.
  */
 export function createPracticeLoopPreviewNotes(
@@ -179,11 +186,11 @@ export function createPracticeLoopPreviewNotes(
   return notes.map((note) => {
     const preview = Object.create(note) as TimedPlayableNote;
     Object.defineProperties(preview, {
-      beat: { value: note.beat + shift.beats, enumerable: true },
-      seconds: { value: note.seconds + shift.seconds, enumerable: true },
-      ...(note.endBeat !== undefined ? { endBeat: { value: note.endBeat + shift.beats, enumerable: true } } : {}),
+      beat: { get: () => note.beat + shift.beats, enumerable: true },
+      seconds: { get: () => note.seconds + shift.seconds, enumerable: true },
+      ...(note.endBeat !== undefined ? { endBeat: { get: () => note.endBeat! + shift.beats, enumerable: true } } : {}),
       ...(note.endSeconds !== undefined
-        ? { endSeconds: { value: note.endSeconds + shift.seconds, enumerable: true } }
+        ? { endSeconds: { get: () => note.endSeconds! + shift.seconds, enumerable: true } }
         : {}),
       judged: { value: false, writable: true, enumerable: true },
       visibleUntilBeat: { value: undefined, writable: true, enumerable: true },
@@ -211,13 +218,7 @@ export function applyPracticeRange(
   /** Where the earliest long note kept from before the range starts (`carriedLongNotes`), in chart milliseconds. */
   carriedFromMs?: number;
 } {
-  const long = { 1: 0, 2: 0, 3: 0 };
-  let normal = 0;
-  for (const note of notes) {
-    if (note.endSeconds !== undefined && note.endSeconds > note.seconds) long[note.longNoteMode ?? source.lnMode] += 1;
-    else normal += 1;
-  }
-  const sourceNotes: RulesetNoteCounts = { normal, long };
+  const sourceNotes: RulesetNoteCounts = countRulesetNotesOf(notes, source.lnMode);
   const before = notes.length + mines.length;
   // TimeLine times are whole milliseconds.
   const msOf = (seconds: number): number => Math.floor(seconds * 1000 + 1e-6);

@@ -13,7 +13,7 @@ export interface BmsonExtraFields {
 }
 
 import { normalizeASCIIBase36Code, normalizeASCIIBase62Code } from '@be-music/shared-utils/core';
-import { cloneLRXExtensions, type LRXEventExtensions, type LRXExtensions } from './lrx.ts';
+import type { LRXEventExtensions, LRXExtensions } from './lrx.ts';
 
 export { LRX_TICKS_PER_BEAT, type LRXBGACue, type LRXEventExtensions, type LRXExtensions } from './lrx.ts';
 
@@ -45,6 +45,22 @@ export interface BeMusicMetadata {
   extras: Record<string, string>;
 }
 
+/** The synthesizer sound one WAV slot plays ({@link BMSResources.wavSynthesis}). */
+export interface WAVSlotSynthesis {
+  /** The sound definition, as the `#WAVxx` line of its chart has it. */
+  definition: string;
+  /** The BPM that turns the definition's ticks into time. */
+  bpm: number;
+  /** How long the gate lasts, in milliseconds. Absent for a sound without one. */
+  gateMs?: number;
+  /** The voice the slot plays in: a later sound of the same voice cuts an earlier one. */
+  voice: string;
+  /** The SoundFont file its chart asks for. */
+  soundFont?: string;
+  /** How many times as fast as its own tempo the chart plays the sound (a NONSTOP FIT stage). Absent for 1. */
+  rate?: number;
+}
+
 export interface BMSResources {
   wav: Record<string, string>;
   /** Intrinsic per-slot linear gain, e.g. a composed NONSTOP stage's VOLWAV. Omitted slots use unity. */
@@ -55,6 +71,11 @@ export interface BMSResources {
    * `sourceFormat`.
    */
   wavSourceFormat?: Record<string, BeMusicSourceFormat>;
+  /**
+   * The synthesizer sound of a WAV slot whose length the chart's own tempo does not give: a `.bmd` stage's slot in a
+   * stitched NONSTOP chart, which runs at one tempo. Slots left out follow the chart (`BMSExtensions.bmd`).
+   */
+  wavSynthesis?: Record<string, WAVSlotSynthesis>;
   bmp: Record<string, string>;
   /**
    * The format whose drawing rules a BMP slot follows where it differs from the chart's `sourceFormat`, e.g. a BMS
@@ -69,6 +90,11 @@ export interface BMSResources {
 export interface BeMusicMeasure {
   index: number;
   length: number;
+  /**
+   * The order of the line in a BMS file that sets the length. Set when the file has several such lines (`02`) for the
+   * measure, one of them inside control flow: the later line wins.
+   */
+  bmsLineOrder?: number;
 }
 
 export type BeMusicPosition = readonly [numerator: number, denominator: number];
@@ -82,17 +108,32 @@ export interface BmsonEventExtensions extends BmsonExtraFields {
   l?: number;
   c?: boolean;
   /**
-   * Per-note long-note type (beatoraja bmson extension `notes[].t`): `1` = LN, `2` = CN, `3` = HCN. Only meaningful
-   * on long notes (`l > 0`) and takes precedence over the chart-level `info.ln_type`.
+   * Per-note long-note type (beatoraja bmson extension `notes[].t`): `1` = LN, `2` = CN, `3` = HCN, and KaleidBeat's
+   * `4` = HLN. Only meaningful on long notes (`l > 0`) and takes precedence over the chart-level `info.ln_type`.
    */
   t?: number;
   /**
    * Per-mine gauge damage in 0..100, sourced from a bmson `mine_channels[].notes[].damage` entry (beatoraja
    * extension). Only set on mine events emitted from `mine_channels`; absent on every other event. A bmson mine without
-   * it deals the default 4: its object value is the parser-assigned WAV slot, so the BMS-side rule (the object value
-   * read in base 36 is the damage) does not apply to it.
+   * it deals no damage, as in beatoraja: its object value is the parser-assigned WAV slot, so the BMS-side rule (the
+   * object value read in base 36 is the damage) does not apply to it.
    */
   damage?: number;
+  /**
+   * The gauge recovery (a percentage) of a KaleidBeat potion read from a bmson `potion_notes[].recovery`, which may
+   * have a fraction the object value cannot hold. Only set on potion events; it wins over the object value.
+   */
+  recovery?: number;
+  /**
+   * The KaleidBeat `conditional_blocks` branch the object comes from, set on the objects of each block's `default`
+   * branch, which play like the chart's own until a resolution keeps every branch (`BmsonExtensions.conditional`).
+   */
+  conditional?: BeMusicConditionalTag;
+  /**
+   * Set on the BGM object a KaleidBeat bmson `free_zone_channels[].name` plays at the start of each of its zones, so the
+   * bmson writer leaves it to the document's `free_zone_channels` rather than writing it as a sound channel's note.
+   */
+  freeZoneSound?: true;
 }
 
 export interface BeMusicEvent {
@@ -100,11 +141,52 @@ export interface BeMusicEvent {
   channel: string;
   position: BeMusicPosition;
   value: string;
-  /** Relative BMS source line order for objects on normal note channels. */
+  /**
+   * The order of the object's line in a BMS file. Set on note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and
+   * SPEED objects when the file has several lines of their measure and channel, inside control flow or not: the later
+   * line wins a position, among mines the earlier one.
+   */
   bmsLineOrder?: number;
   bmson?: BmsonEventExtensions;
   /** LRX note values (sound parameters, long-note length, chain notes); only on events of an LRX chart. */
   lrx?: LRXEventExtensions;
+  /**
+   * The KaleidBeat `#CONDITIONAL` branch an object belongs to: `block` indexes `bms.conditionalBlocks`, `branch` that
+   * block's `branches`. Only set on a chart resolved with every branch kept.
+   */
+  conditional?: BeMusicConditionalTag;
+}
+
+export interface BeMusicConditionalTag {
+  block: number;
+  branch: number;
+}
+
+/**
+ * A bmson chart's KaleidBeat `conditional_blocks`: the objects of the branches other than each block's `default`,
+ * which a resolution that keeps every branch adds (`event.conditional`), and the WAV keys only they use. The field
+ * itself stays in the document's unknown fields, which is how the bmson writer puts it back.
+ */
+export interface BmsonConditionalBranches {
+  blocks: BMSConditionalBlock[];
+  events: BeMusicEvent[];
+  wavKeys: string[];
+}
+
+export interface ConditionalReversalPath {
+  blocks: Array<{ branch: number; defaultBranch: number; timeUs: number }>;
+  reversalTimeUs: number | null;
+}
+
+/** A KaleidBeat `#CONDITIONAL` block of a resolved chart. */
+export interface BMSConditionalBlock {
+  /** Only evaluate this block when the enclosing block chose this branch. */
+  parent?: BeMusicConditionalTag;
+  measureLengths?: Array<BeMusicMeasure & { branch: number }>;
+  /** Where the block is evaluated, in measures: the integer part is the measure, the fraction the position in it. */
+  measure: number;
+  /** `#WHEN` / `#ELSEWHEN` branches carry their condition as written; the `#DEFAULT` branch carries `default`. */
+  branches: Array<{ when?: string; default?: true }>;
 }
 
 export interface BmsonInfoExtensions extends BmsonExtraFields {
@@ -124,12 +206,15 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
   resolution?: number;
   modeHint?: string;
   judgeRank?: number;
-  /** A stitched mixed-format course can retain the last BMS stage's absolute TOTAL. */
+  /**
+   * The unit of `total`: `percent` when absent. A v0.21 chart has an absolute TOTAL, and a stitched mixed-format course
+   * can retain the last BMS stage's.
+   */
   totalUnit?: 'absolute' | 'percent';
   total?: number;
   /**
-   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN. A per-note
-   * `t` overrides this; unspecified charts follow the player's default LN mode.
+   * Chart-level long-note type (beatoraja bmson extension `info.ln_type`): `1` = LN, `2` = CN, `3` = HCN, and
+   * KaleidBeat's `4` = HLN. A per-note `t` overrides this; unspecified charts follow the player's default LN mode.
    */
   lnType?: number;
   backImage?: string;
@@ -266,6 +351,8 @@ export interface BmsonExtensions extends BmsonExtraFields {
    * derive-from-events default.
    */
   barlinesSuppressed?: boolean;
+  /** KaleidBeat `conditional_blocks`, see {@link BmsonConditionalBranches}. */
+  conditional?: BmsonConditionalBranches;
 }
 
 export type BMSControlFlowCommand =
@@ -281,7 +368,15 @@ export type BMSControlFlowCommand =
   | 'CASE'
   | 'SKIP'
   | 'DEF'
-  | 'ENDSW';
+  | 'ENDSW'
+  | BMSConditionalCommand;
+
+/**
+ * KaleidBeat's `#CONDITIONAL` block: `#CONDITIONAL <measure>`, then `#WHEN <condition>` / `#ELSEWHEN <condition>`
+ * branches and a `#DEFAULT` branch, closed by `#ENDCONDITIONAL`. The branch is picked during play from live values. A
+ * chart is resolved with every branch kept for that, or with the `#DEFAULT` branches alone.
+ */
+export type BMSConditionalCommand = 'CONDITIONAL' | 'WHEN' | 'ELSEWHEN' | 'DEFAULT' | 'ENDCONDITIONAL';
 
 export interface BMSControlFlowDirectiveEntry {
   kind: 'directive';
@@ -314,6 +409,8 @@ export interface BMSControlFlowObjectEntry {
   channel: string;
   events: BeMusicEvent[];
   measureLength?: number;
+  /** The line order of a measure length ({@link BeMusicMeasure.bmsLineOrder}); that of an object is on the event. */
+  bmsLineOrder?: number;
 }
 
 export type BMSControlFlowEntry = BMSControlFlowDirectiveEntry | BMSControlFlowHeaderEntry | BMSControlFlowObjectEntry;
@@ -329,6 +426,9 @@ export type BMSSourceLineEntry = BMSControlFlowEntry;
 
 export interface BMSExtensions {
   controlFlow: BMSControlFlowEntry[];
+  /** The `#CONDITIONAL` blocks of a chart resolved with every branch kept, which its objects' `conditional` index. */
+  conditionalBlocks?: BMSConditionalBlock[];
+  conditionalReversals?: ConditionalReversalPath[];
   preview?: string;
   lnType?: number;
   lnMode?: number;
@@ -338,6 +438,11 @@ export interface BMSExtensions {
   exRank: Record<string, string>;
   argb: Record<string, string>;
   player?: number;
+  /**
+   * What channel 26 is, when chart preparation settled it: the 2P scratch, or the foot pedal of a chart that is not in
+   * BMS format (a NONSTOP course stitched as bmson). Absent, the lanes of a BMS chart decide.
+   */
+  channel26Role?: 'scratch' | 'pedal';
   pathWAV?: string;
   baseBPM?: number;
   stp: string[];
@@ -374,11 +479,17 @@ export interface BMSExtensions {
   poorBGA?: string;
   swBGA: Record<string, string>;
   videoFile?: string;
+  /** `#CHARFILE`: the chart's POMYU character (`.chp`), a path relative to the chart. */
+  charFile?: string;
   midiFile?: string;
   materials?: string;
   divideProp?: string;
   charset?: string;
-  /** Original first one/two filename bytes, in hex and keyed by WAV path; LR2 EXTRA groups sounds by these bytes. */
+  /**
+   * Original first one/two filename bytes, in hex and keyed by WAV path; LR2 EXTRA groups sounds by these bytes. A
+   * parsed chart lists only the paths whose text does not tell them (`wavNameBytePrefixOfText` in
+   * `@be-music/chart-model`), which few charts have.
+   */
   wavNameBytePrefixes?: Record<string, string>;
   /**
    * `#BASE` directive — the radix used for object IDs (`#WAVxx`, `#BMPxx`, `#BPMxx`, channel object tokens, …). Default
@@ -387,6 +498,47 @@ export interface BMSExtensions {
    * are recognized; the field is omitted for the default base-36 case.
    */
   base?: 62;
+  // The headers only KaleidBeat defines. Paths are relative to the chart, as written. See
+  // `docs/research/kaleidbeat-extensions.md`.
+  /**
+   * `true` for a chart read as `.bmd`: object ids are base 62 without `#BASE 62`, and a `#WAVxx` value may be a
+   * synthesizer sound definition instead of a file name (`parseBMDSoundDefinition` in `@be-music/chart-model`).
+   */
+  bmd?: true;
+  /** `#CNOBJ`: like `#LNOBJ`, but the long note it ends is a CN. Normalized object ids, in source order. */
+  cnObjs?: string[];
+  /** `#HCNOBJ`: like `#LNOBJ`, but the long note it ends is an HCN. */
+  hcnObjs?: string[];
+  /** `#HLNOBJ`: like `#LNOBJ`, but the long note it ends is an HLN. */
+  hlnObjs?: string[];
+  /** `#LOADINGFILE`: image shown while the chart loads, in place of `#STAGEFILE`. */
+  loadingFile?: string;
+  /** `#READYFILE`: image shown from READY on, in place of `#STAGEFILE`. */
+  readyFile?: string;
+  /** `#DECIDEFILE`: sound of the decide screen. */
+  decideFile?: string;
+  /** `#PLAYSTOPFILE`: sound of a survival gauge failing. */
+  playStopFile?: string;
+  /** `#RESULTFILE`: sound of the result screen, whatever the outcome. */
+  resultFile?: string;
+  /** `#RESULTCLEARFILE`: result sound on a clear. */
+  resultClearFile?: string;
+  /** `#RESULTFAILFILE`: result sound on a fail. */
+  resultFailFile?: string;
+  /** `#RESULTFIRSTFILE`: result sound on the first play of the chart. */
+  resultFirstFile?: string;
+  /** `#SONGSOUNDMODE` as written: `EXCLUSIVE` (the default) or `MIX`. */
+  songSoundMode?: string;
+  /** `#BGAOVERFLOW` as written: `0`, `1` or `Y`. */
+  bgaOverflow?: string;
+  /** `#DISPLAYBPM` as written. Only the selection screen uses this value. */
+  displayBPM?: string;
+  /** `#TARGETHASH`: SHA-256 of the chart this one is a difference of. */
+  targetHash?: string;
+  /** `#SOUNDFONT`: the SoundFont a `.bmd` chart asks for. */
+  soundFont?: string;
+  /** Scratchless keyboard declared by Qwilight (`#4K` / `#6K`) or UE-style BMS (`#8K`). */
+  keyMode?: 4 | 6 | 8;
 }
 
 export interface BMSPreservation {
@@ -418,7 +570,8 @@ export interface ChartDiagnostic {
     | 'unsupported-option'
     | 'invalid-option'
     | 'unsupported-lane-type'
-    | 'unsupported-channel';
+    | 'unsupported-channel'
+    | 'unsupported-conditional';
   readonly message: string;
   readonly subject?: string;
   readonly position:
@@ -515,144 +668,63 @@ export function createEmptyJSON(sourceFormat: BeMusicSourceFormat = 'bms'): BeMu
   };
 }
 
-export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
-  const measures = json.measures.map((measure) => ({ index: measure.index, length: measure.length }));
-  const events = json.events.map(cloneEvent);
-  const controlFlow = json.bms.controlFlow.map(cloneControlFlowEntry);
-  const bmsSourceLines = json.preservation.bms.sourceLines.map(cloneControlFlowEntry);
-  const objectLines = json.preservation.bms.objectLines.map(cloneBMSObjectLineEntry);
-  const lines = [...json.preservation.bmson.lines];
-  const bpmEvents = json.preservation.bmson.bpmEvents.map((event) => ({
-    y: event.y,
-    bpm: event.bpm,
-    ...copyExtras(event),
-  }));
-  const stopEvents = json.preservation.bmson.stopEvents.map((event) => ({
-    y: event.y,
-    duration: event.duration,
-    ...copyExtras(event),
-  }));
-  const scrollEvents = json.preservation.bmson.scrollEvents?.map((event) => ({
-    y: event.y,
-    rate: event.rate,
-    ...copyExtras(event),
-  }));
-  const soundChannels = json.preservation.bmson.soundChannels.map((channel) => ({
-    name: channel.name,
-    ...copyExtras(channel),
-    notes: channel.notes.map((note) => ({ ...note, ...copyExtras(note) })),
-  }));
-  const header = json.bmson.bga.header.map((entry) => ({ id: entry.id, name: entry.name, ...copyExtras(entry) }));
-  const cloneBGAEvent = (event: BmsonBGAEvent): BmsonBGAEvent => ({
-    ...event,
-    ...copyExtras(event),
-    ...(event.idSet !== undefined ? { idSet: [...event.idSet] } : {}),
-  });
-  const bgaEvents = json.bmson.bga.events.map(cloneBGAEvent);
-  const layerEvents = json.bmson.bga.layerEvents.map(cloneBGAEvent);
-  const poorEvents = json.bmson.bga.poorEvents.map(cloneBGAEvent);
+/** How to copy the fields of `Source` that are not copied by {@link clonePlain}. */
+type FieldCloners<Source> = { readonly [Key in keyof Source]?: (value: NonNullable<Source[Key]>) => Source[Key] };
 
-  return {
-    format: json.format,
-    sourceFormat: json.sourceFormat,
-    ...(json.diagnostics === undefined ? {} : { diagnostics: json.diagnostics }),
-    metadata: {
-      ...json.metadata,
-      extras: { ...json.metadata.extras },
-    },
-    resources: {
-      wav: { ...json.resources.wav },
-      ...(json.resources.wavGain !== undefined ? { wavGain: { ...json.resources.wavGain } } : {}),
-      ...(json.resources.wavSourceFormat !== undefined
-        ? { wavSourceFormat: { ...json.resources.wavSourceFormat } }
-        : {}),
-      bmp: { ...json.resources.bmp },
-      ...(json.resources.bmpSourceFormat !== undefined
-        ? { bmpSourceFormat: { ...json.resources.bmpSourceFormat } }
-        : {}),
-      bpm: { ...json.resources.bpm },
-      stop: { ...json.resources.stop },
-      text: { ...json.resources.text },
-    },
-    measures,
-    events,
-    bms: {
-      ...json.bms,
-      controlFlow,
-      lnObjs: json.bms.lnObjs ? [...json.bms.lnObjs] : undefined,
-      exRank: { ...json.bms.exRank },
-      argb: { ...json.bms.argb },
-      stp: [...json.bms.stp],
-      wavCmds: [...json.bms.wavCmds],
-      ...(json.bms.options !== undefined ? { options: [...json.bms.options] } : {}),
-      ...(json.bms.wavNameBytePrefixes !== undefined
-        ? { wavNameBytePrefixes: { ...json.bms.wavNameBytePrefixes } }
-        : {}),
-      changeOption: { ...json.bms.changeOption },
-      songText: { ...json.bms.songText },
-      exWAV: { ...json.bms.exWAV },
-      ...(json.bms.exWAVOverridden !== undefined ? { exWAVOverridden: [...json.bms.exWAVOverridden] } : {}),
-      exBMP: { ...json.bms.exBMP },
-      bga: { ...json.bms.bga },
-      scroll: { ...json.bms.scroll },
-      speed: { ...json.bms.speed },
-      swBGA: { ...json.bms.swBGA },
-    },
-    bmson: {
-      ...json.bmson,
-      ...copyExtras(json.bmson),
-      ...(json.bmson.channelKinds ? { channelKinds: { ...json.bmson.channelKinds } } : {}),
-      ...(json.bmson.channelExtraFields
-        ? {
-            channelExtraFields: Object.fromEntries(
-              Object.entries(json.bmson.channelExtraFields).map(([key, fields]) => [key, cloneJSONFields(fields)!]),
-            ),
-          }
-        : {}),
-      ...(json.bmson.lineExtraFields
-        ? {
-            lineExtraFields: Object.fromEntries(
-              Object.entries(json.bmson.lineExtraFields).map(([key, fields]) => [key, cloneJSONFields(fields)!]),
-            ),
-          }
-        : {}),
-      info: {
-        ...json.bmson.info,
-        ...copyExtras(json.bmson.info),
-        subartists: json.bmson.info.subartists ? [...json.bmson.info.subartists] : undefined,
-      },
-      bga: {
-        ...copyExtras(json.bmson.bga),
-        ...(json.bmson.bga.sequences !== undefined
-          ? {
-              sequences: json.bmson.bga.sequences.map((entry) => ({
-                id: entry.id,
-                ...copyExtras(entry),
-                sequence: entry.sequence.map((frame) => ({ ...frame, ...copyExtras(frame) })),
-              })),
-            }
-          : {}),
-        header,
-        events: bgaEvents,
-        layerEvents,
-        poorEvents,
-      },
-    },
-    ...(json.lrx !== undefined ? { lrx: cloneLRXExtensions(json.lrx) } : {}),
-    preservation: {
-      bms: {
-        sourceLines: bmsSourceLines,
-        objectLines,
-      },
-      bmson: {
-        lines,
-        bpmEvents,
-        stopEvents,
-        ...(scrollEvents ? { scrollEvents } : {}),
-        soundChannels,
-      },
-    },
-  };
+/**
+ * A deep copy of a chart. A field needs no line here to be copied: the few named ones are the long lists and tables,
+ * which have a faster copy, and the unknown bmson fields, which are checked as they are copied.
+ */
+export function cloneJSON(json: BeMusicJSON): BeMusicJSON {
+  return cloneFields(json, {
+    resources: (resources) =>
+      cloneFields(resources, {
+        wav: cloneFlatTable,
+        bmp: cloneFlatTable,
+        bpm: cloneFlatTable,
+        stop: cloneFlatTable,
+        text: cloneFlatTable,
+      }),
+    events: cloneEvents,
+    bms: (bms) => cloneFields(bms, { controlFlow: cloneBMSLines }),
+    bmson: (bmson) =>
+      cloneFields(bmson, { channelExtraFields: cloneExtraFieldTable, lineExtraFields: cloneExtraFieldTable }),
+    preservation: (preservation) =>
+      cloneFields(preservation, {
+        bms: (bms) => cloneFields(bms, { sourceLines: cloneBMSLines, objectLines: cloneBMSLines }),
+      }),
+  });
+}
+
+function cloneFields<Source extends object>(source: Source, cloners?: FieldCloners<Source>): Source {
+  const copy = { ...source };
+  // `for…in`, since the notes of a bmson chart come through here one by one and `Object.keys` makes a list for each.
+  for (const key in copy) {
+    const value = copy[key];
+    if (typeof value !== 'object' || value === null) continue;
+    const clone = cloners?.[key];
+    if (clone !== undefined) copy[key] = clone(value);
+    else copy[key] = key === 'extraFields' ? (cloneJSONFields(value) as typeof value) : clonePlain(value);
+  }
+  return copy;
+}
+
+/** A copy of any part of a chart, which is JSON data throughout. */
+function clonePlain<Value>(value: Value): Value {
+  if (typeof value !== 'object' || value === null) return value;
+  return Array.isArray(value) ? (value.map(clonePlain) as Value) : cloneFields(value);
+}
+
+/**
+ * A copy of a table that holds no objects, without a look at each of its hundreds of entries. The type refuses a table
+ * whose values would need a deep copy.
+ */
+function cloneFlatTable<Value extends string | number>(table: Readonly<Record<string, Value>>): Record<string, Value> {
+  return { ...table };
+}
+
+function cloneExtraFieldTable(table: Readonly<Record<string, JSONFields>>): Record<string, JSONFields> {
+  return Object.fromEntries(Object.entries(table).map(([key, fields]) => [key, cloneJSONFields(fields)!]));
 }
 
 /**
@@ -864,6 +936,11 @@ export function ensureMeasure(json: BeMusicJSON, index: number): BeMusicMeasure 
   return created;
 }
 
+/** Copies `events` with every field, as {@link cloneJSON} does for those of a whole chart. */
+export function cloneEvents(events: readonly BeMusicEvent[]): BeMusicEvent[] {
+  return events.map(cloneEvent);
+}
+
 function cloneEvent(event: BeMusicEvent): BeMusicEvent {
   // Optional fields are assigned, not spread, so clones share the hidden classes of parsed events; extra shapes slow
   // every event comparison. The key order matches the declaration's.
@@ -874,28 +951,12 @@ function cloneEvent(event: BeMusicEvent): BeMusicEvent {
     value: event.value,
   };
   if (event.bmsLineOrder !== undefined) cloned.bmsLineOrder = event.bmsLineOrder;
-  if (event.bmson) cloned.bmson = { ...event.bmson, ...copyExtras(event.bmson) };
-  if (event.lrx !== undefined) cloned.lrx = { ...event.lrx };
+  if (event.bmson !== undefined) cloned.bmson = clonePlain(event.bmson);
+  if (event.lrx !== undefined) cloned.lrx = clonePlain(event.lrx);
+  if (event.conditional !== undefined) cloned.conditional = clonePlain(event.conditional);
   return cloned;
 }
 
-function cloneControlFlowEntry(entry: BMSControlFlowEntry): BMSControlFlowEntry {
-  if (entry.kind === 'object') {
-    return {
-      ...entry,
-      events: entry.events.map(cloneEvent),
-    };
-  }
-  return { ...entry };
-}
-
-function cloneBMSObjectLineEntry(entry: BMSObjectLineEntry): BMSObjectLineEntry {
-  return {
-    ...entry,
-    events: entry.events.map(cloneEvent),
-  };
-}
-
-function copyExtras(node: BmsonExtraFields): BmsonExtraFields {
-  return node.extraFields ? { extraFields: cloneJSONFields(node.extraFields) } : {};
+function cloneBMSLines<Line extends BMSControlFlowEntry | BMSObjectLineEntry>(lines: readonly Line[]): Line[] {
+  return lines.map((line) => ('events' in line ? { ...line, events: line.events.map(cloneEvent) } : { ...line }));
 }

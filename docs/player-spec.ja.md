@@ -108,7 +108,7 @@ parser が IR へ保持するだけで、player が実行時に参照しない�
 | `#xxx97`, `#xxx98`                                                  | 以後に鳴る BGM / playable sound の初期 gain を変更する動的音量変更として扱います。                                                                                                                                                                       |
 | `#xxxA0`                                                            | `#EXRANKxx` を参照する動的判定幅変更として扱います。                                                                                                                                                                                                     |
 | `#xxxSC`                                                            | `#SCROLLxx` 参照の scroll segment として描画距離へ反映します。                                                                                                                                                                                           |
-| `#xxxSP`                                                            | `#SPEEDxx` 参照の speed keyframe として描画距離へ反映します。                                                                                                                                                                                            |
+| `#xxxSP`                                                            | `#SPEEDxx` 参照の speed keyframe として、描画距離に掛けます。                                                                                                                                                                                            |
 | `#xxxD1-D9`, `#xxxE1-E9`（拡張の `#xxxDA-DO` / `#xxxEA-EO` を含む） | 地雷として扱います。                                                                                                                                                                                                                                     |
 | `#xxx99`                                                            | 演奏中に表示する `#TEXTxx` の譜面テキストを選びます（[ADR 0025](./adr/0025-chart-text-playback.ja.md)）。同じ番号の WAV は鳴らしません。                                                                                                                 |
 | `#xxxA1`–`#xxxA4`                                                   | BGA base / layer / layer2 / POOR 面の `#ARGBxx` による色と不透明度を選びます。                                                                                                                                                                           |
@@ -149,11 +149,13 @@ parser が IR へ保持するだけで、player が実行時に参照しない�
 ### 一部対応・未対応コマンド
 
 - **`#OPTION`, `#CHANGEOPTIONxx`** 一部対応です。すべての宣言を順序どおり保持します。初期の `charatbeatHDX:LONGMODE` は CN / HCN を選び（[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md)）、HI-SPEED（[ADR 0026](./adr/0026-chart-authored-display-options.ja.md)）と HIDDEN・CHANGE-HS・CRAZY のサイズ / 揺れ（[ADR 0032](./adr/0032-chart-authored-visual-families.ja.md)）、M-SUDDEN・その他の表示系 CRAZY・旧 `HID-*`・`CRA-*` 別名（[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md)）は実行します。初期の RANDOM と判定系 CRAZY も実行します（[ADR 0033](./adr/0033-chart-authored-gameplay-options.ja.md)）。NOTES の DOUBLE・COPY・DBLCOPY も実行し、COPY はコースの外で 5 / 7 KEY の譜面を 10 / 14 KEY として遊ばせます（[ADR 0035](./adr/0035-chart-authored-notes-options.ja.md)）。初期の GAMELEVEL・EXTRA はゲージを選びます（[ADR 0034](./adr/0034-chart-authored-gauge-options.ja.md)）。その他のオプション系列は診断のみです（[対応範囲](./research/chart-authored-options.ja.md#対応範囲決定)）。
-- **`#BACKBMP`** core/terminal runtime には専用挙動がありません。browser LR2 special graphic はこの値を利用できます。
-- **`#MAKER`** metadata-only / unsupported です。
-- **`#VIDEOFILE`, `#MIDIFILE`** LR2・beatoraja と同じく未実装です。保持のみで再生しません。動画 BGA は `#BMPxx` で参照した動画ファイルを使います。後続対応：[#841](https://github.com/nulltask/be-music/issues/841)、[#842](https://github.com/nulltask/be-music/issues/842)。[歴史的なコマンド](./research/historical-bms-commands.ja.md#midifile-と-videofile836)を参照してください。
+- **`#BACKBMP`** core/terminal runtime には専用挙動がありません。ブラウザーでは LR2 と beatoraja のスキンが描画できます。
+- **`#MAKER`** メタデータとしてだけ使います。`#SUBARTIST` がない譜面で、サブアーティストとして表示します。
+- **`#MIDIFILE`** BGM として鳴らします。LR2 と beatoraja は鳴らしません。ファイルはプレイ前に SoundFont で合成し、譜面の 0 秒から 1 回だけ、ファイル自身のテンポと BGM の音量で鳴らします。判定、リプレイ、フィンガープリントには影響しません。ファイルか SoundFont がなければ、この音なしでプレイします。こうした細部は参照実装が定義していないため、Be-Music が決めました（[ADR 0069](./adr/0069-midi-file-background-sound.ja.md)）。
+- **`#VIDEOFILE`** LR2・beatoraja と同じく未実装です。保持のみで再生しません。動画 BGA は `#BMPxx` で参照した動画ファイルを使います。後続対応：[#842](https://github.com/nulltask/be-music/issues/842)。[歴史的なコマンド](./research/historical-bms-commands.ja.md#midifile-と-videofile836)を参照してください。
 - **`#VIDEOf/s`, `#VIDEODLY`** `metadata.extras` に保持し、実行しません。`#VIDEOFILE` を補うだけの命令です（[#842](https://github.com/nulltask/be-music/issues/842)）。
-- **`#CHARFILE`, `#ExtChr`, `#CDDA`, `#VIDEOCOLORS`, `#SEEKxx`, `#MATERIALSBMP`, `#MATERIALSWAV`** 実行せず、往復で失わないよう `metadata.extras` に保持します。後続対応：[#848](https://github.com/nulltask/be-music/issues/848)（`#ExtChr`・`#CHARFILE`）、[#849](https://github.com/nulltask/be-music/issues/849)（`#SEEKxx`・`#VIDEOCOLORS`）。`#CDDA` と Materials 系は未対応のままです（Be-Music には音楽 CD も実行ファイル基準のフォルダーもないため）。出自・使用状況・理由は[歴史的なコマンド](./research/historical-bms-commands.ja.md)を参照してください。
+- **`#CHARFILE`** `pmchara[]` のキャラクターを持つ beatoraja のプレイスキンが、譜面の POMYU キャラクター（`.chp`）を 2P 側に描きます。ほかのスキンでは無視します。このコマンドを読むリファレンスはないため、Be-Music の方針です（[#848](https://github.com/nulltask/be-music/issues/848)）。[歴史的なコマンド](./research/historical-bms-commands.ja.md#後続対応)を参照してください。
+- **`#ExtChr`, `#CDDA`, `#VIDEOCOLORS`, `#SEEKxx`, `#MATERIALSBMP`, `#MATERIALSWAV`** 実行せず、往復で失わないよう `metadata.extras` に保持します。`#ExtChr` は未対応のままです。スプライト番号が BM98 内部のキャラクターマップを指し、Be-Music・LR2・beatoraja のどのスキンにも対応物がありません（[#848](https://github.com/nulltask/be-music/issues/848)）。`#SEEKxx` と `#VIDEOCOLORS` は未対応のままです。LR2 も beatoraja も実装しておらず、`#SEEKxx` を定める一次資料もありません（[#849](https://github.com/nulltask/be-music/issues/849)）。`#CDDA` と Materials 系も未対応のままです（Be-Music には音楽 CD も実行ファイル基準のフォルダーもないため）。出自・使用状況・理由は[歴史的なコマンド](./research/historical-bms-commands.ja.md)を参照してください。
 - **`#MATERIALS`, `#DIVIDEPROP`** `bms` に保持し、実行しません。`<folder>` による Materials 参照は解決しません。位置は厳密な分数で扱うため、`#DIVIDEPROP` で変わるものはありません。
 
 ### HDX の BGA 配置
@@ -190,7 +192,7 @@ flowchart TD
 ```
 
 時間解決では、通常の `#STOPxx` に加えて、BMS 拡張 `#STP` も停止イベントとして扱います。
-同じ位置に `#STOPxx` のオブジェクトが複数あれば、LR2 や beatoraja と同じく最後のものが勝ちます。bmson の同じパルスの `stop_events` は、bmson 仕様のとおり加算します。
+同じ位置に `#STOPxx` のオブジェクトが複数あれば、LR2 や beatoraja と同じく、行が採った分岐の中か外かにかかわらず、ファイルで最後のものが勝ちます。同じチャンネルの BPM 変更も同じです。bmson の同じパルスの `stop_events` は、bmson 仕様のとおり加算します。
 `#STP` は `xxx[.yyy] zzzz` を `measure xxx` の `yyy / 1000` 位置にある `zzzz ms` の停止として解釈し、同位置の複数定義は加算します。`.yyy` が省略された場合は `000` として扱います。書式に合わない `bms.stp` 要素は IR には保持されますが、プレイヤーの時間解決では無視します。
 
 ## 制御構文の扱い
@@ -261,65 +263,88 @@ player はロングノートを「始点 1 ノート + 終点情報」に正規�
 bmson の `l`、FREE ZONE (`17` / `27`)、BMS の `#LNOBJ`、BMS legacy LN (`#mmm51-69`) はすべてこの形へ畳み込みます。
 
 `#LNOBJ` の終端オブジェクト自体は演奏ノート列に残しません。
-そのため、`#LNOBJ` 由来の LN も `#mmm51-69` 由来の LN も、player では 1 本につき 1 ノートです。
+そのため、`#LNOBJ` 由来の LN も `#mmm51-69` 由来の LN も、player では同じ数え方をします。LN と HLN は 1 ノート、CN と HCN は始点と終点で 2 ノートです。
 
 ### 重複ノート
 
 1 つのレーンの同じ位置に置くノートは最大 1 つです。タイムラインがレーンごとに 1 ノートだけを持つ beatoraja と同じです。
 同じレーン・同じ位置から複数のノートが始まる場合（BMS の 2 つのオブジェクト行が同じセルに書く場合、`#mmm51-69` / `#LNOBJ` のロングノートの始点にタップがある場合、`x` と `y` が同じ bmson のレイヤーノート）は、1 つだけを判定します。
 
-- ロングノートはタップより優先します。beatoraja も、`5x` / `6x` のロングノートが始まる位置のタップをロングノートに置き換えます。
-- それ以外は、BMS では beatoraja と同じく、ファイル内で後の行のオブジェクトを採用します。LR2 の選び方は分かっていません。行順を記録する前に JSON として保存した譜面は、以前の規則（最小のオブジェクト ID）のままです。
-- bmson では最初の sound channel のノートを採用します。これが beatoraja の判定するノートです。
+- BMS では、`5x` / `6x` のロングノートがタップより優先します。beatoraja も、ロングノートが始まる位置のタップをロングノートに置き換えます。
+- それ以外は、BMS では beatoraja と同じく、ファイル内で後の行のオブジェクトを採用します。LR2 の選び方は分かっていません。この置き換えは `#LNOBJ` の組を作る前に行います。行順を記録する前に JSON として保存した譜面は、以前の規則（最小のオブジェクト ID）のままです。
+- bmson では、長さにかかわらず最初の sound channel のノートを採用します。これが beatoraja の判定するノートです。
 
-残りのノートは判定・描画せず、`summary.total` にも数えません。BMS のキー音は、採用したノートと同じ `#WAVxx` でない限り、マニュアルプレイでは各ノートの時刻に BGM として鳴らします（AUTO はもともと演奏レーンのオブジェクトをすべて鳴らします）。
+残りのノートは判定・描画せず、`summary.total` にも数えません。BMS では、後の行に置き換えられたオブジェクトはキー音ごと捨てます。ロングノートの始点に重なったタップのキー音は、採用したノートと同じ `#WAVxx` でない限り、そのノートの時刻に BGM として鳴らします。
 bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` を含む構成イベントをすべて保持します。早押し・遅押し・レーンの空打ち音・リプレイでも、そのノートへの入力時に全スライスを鳴らし、ミス時は鳴らしません。AUTO は譜面時刻に全スライスを予約します。最初の sound channel のノートと同じ長さのノートだけを重ねます。長さの異なるノート（ロングノートに重なったタップを含む）は、beatoraja と同じく音ごと捨てます（[BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306)。beatoraja は警告を記録します）。譜面はそのまま読み込めます。
 解決済みの譜面は残りの構成ノートを確認用の `shadowedNotes` として返します（`extractTimedNotes` も同じ）。bmson のホストはこれを BGM として予約しません。
-地雷と不可視ノートはまとめません。
+地雷はレーンの位置ごとに前の行のものを 1 つだけ残します。不可視ノートはまとめません。
+`#CONDITIONAL` ブロックがあるときは、採った分岐のノートを譜面の行として扱い、その位置に残るノートを分岐を選ぶたびに決めます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#conditional)）。
+
+ロングノートの始点より後から終点まで（終点を含む）に、同じレーンで始まるノートも、演奏するノートには入れません。ロングノートを押さえている間は押せないためです。
+
+- BMS では音ごと捨てます。LR2 のレーンは、ロングノートが終わった後に始まるオブジェクトだけを受け付けます。`#LNTYPE 2` のロングノートは最後のオブジェクトの 1 セル後で終わり、次のノートはそこから始められます。
+- bmson では beatoraja と同じく背景音として鳴らします。sound channel の順にノートを置いていくので、ロングノートとそれに隠れるノートのうち、先の sound channel のものを判定します。残りは、解決済みの譜面の `coveredBmsonEvents` に入ります。
+- こうして外したロングノートは、ほかのノートを隠しません。FREE ZONE もノートを隠しません。
+- LRX の譜面と Be-Music JSON では、このようなノートも残して判定します。
+
+これらのノートは描画せず、`summary.total` にも数えません。外すようになる前に記録したリプレイは、記録したノートのまま再生し、再判定します（[リプレイ仕様 — バージョニング](./replay.ja.md#バージョニング)）。このときの譜面は、`resolveChart` の `keepCoveredNotes` で得られます。
 
 ### 地雷
 
 地雷チャンネルは、対応する playable lane に写像したうえで別配列として保持します。
 地雷は `summary.total` に含めません。
+同じレーンのノートと同じ位置の地雷と、ロングノートの始点から終点までにある地雷は、beatoraja と同じく捨てます。LR2 もロングノートの中のものは捨てますが、通常ノートと同じ位置ではどちらが残るか定まりません（[互換仕様](./format-compat-bms.ja.md#26-地雷)）。
 
 地雷がいつ爆発するかは判定 ruleset が決めます（[`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) の `mineTrigger`）。engine と replay simulator は同じ規則を使います。ダメージモデルはどの ruleset でも同じです（beatoraja `JudgeManager` で確認）。
 
-- `lr2` ruleset — LR2beta3 本体の挙動。押下は判定線から早い側の GREAT 境界の手前までで地雷を踏みます（境界は含めない）。押したままなら通過時に爆発します。通過した地雷は最初のポーリングで消費し、遅い押下や、押したまま判定幅に入っただけでは爆発しません。
+- `lr2` ruleset — LR2beta3 本体の挙動。レーンのオブジェクトを時刻順に 1 つずつ扱います。レーンの次のオブジェクトが地雷の間、押下はその地雷だけに向かいます。早い側の GREAT 境界より手前にあれば爆発し（境界は含めない）、それより遠ければ何も起きません。どちらの場合も、押下は地雷の後ろのノートを判定せず、空POOR も出さず、keysound も鳴らしません。押したままなら、地雷が判定線を通過するときに爆発します。地雷以前に未判定のノートがあれば、そのノートが先です。押下はノートが受け、地雷はその後ろで待ちます。ノートが判定されるか見逃しになった時点で、キーが押されていれば爆発し、離れていれば消えます。消えた地雷は、あとから押しても爆発しません。
 - `beatoraja` ruleset — beatoraja のモデル（`JudgeManager` L244）。「**地雷が判定線を通過する瞬間にキーが押されている**」ときだけ爆発します。少し前に押して通過前に離した場合や、通過後の押下では何も起きません。
 - 「押されている」かどうかはレーンごとに記録した押下・離鍵の時刻から判定するため、地雷をいつ確定させてもライブプレイ・リプレイ・シミュレータの結果は一致します。2 つのキーで押さえたレーンは、どちらかが押されている間は押されたままです。通過と同じ瞬間の入力は通過より先に扱い、その µs に押したキーは押されている、その µs に離したキーは離れているものとします。離鍵を送らない入力では、判定が押下を受ける前にエンジンが離鍵を推定し、押下のたびにレーンを 120 ms（ロングノートの始点を弾いた押下では 380 ms）押されたままにします（[解放のない入力](./replay.ja.md#解放のない入力)）。
-- `____` ruleset — 名前を言ってはいけないあのゲームに地雷はないため、再現すべき本家の規則がありません。Be-Music は LR2 の地雷の方針をまとめて取り入れます（[Reference Compatibility Rules](../AGENTS.md#reference-compatibility-rules) の基準）。前方だけに届く押下、押したままの通過、POOR/BP の加算は LR2 と同じです。届く範囲だけは ruleset 自身の判定幅で読み、押下は判定線から `____` の早い側の GREAT 境界（33.33 ms）の手前までで地雷を踏みます（境界は含めない）。これは Be-Music の拡張であり、AC の挙動を示すものではありません。以前の暫定モデル（前後対称の PGREAT 窓内の押下、ゲージのみ減少）を置き換えます。リプレイは取り入れた方針で再判定し、暫定モデルの結果は残しません（[#1169](https://github.com/nulltask/be-music/issues/1169)）。
-- 爆発はゲージを減らし `#WAV00` を鳴らします。LR2 と、その方針を取り入れた `____` は POOR/BP も1回加算しますが、判定表示・コンボ切断・EX-SCORE 変更・通常 POOR 分の追加ゲージダメージは発生しません。`minePoor` は `poor` に含まれる地雷数を記録し、コース BP で未判定ノートの代わりに数えないようにします。beatoraja はゲージのみを減らします。通常ノート判定は独立して行い、地雷は近接ノートの押下を消費しません。
-- ダメージは地雷オブジェクト値（大文字 base36）を **そのままパーセントとして解釈**します（LR2 / beatoraja 準拠。nanasi 系仕様の `value / 2` とは異なります）。bmson の `mine_channels[].notes[].damage` が付いた地雷はその値を優先します。`damage` のない bmson の地雷は 0 % です（オブジェクト値はパーサーが割り当てた WAV スロットでありダメージ表現ではないため、ダメージとしては読みません）。
-- ダメージは HARD の 30% 緩和・`#TOTAL` 補正の対象外です（beatoraja の `gauge.addValue()` 直接加算と同じ）。
+- `dx` ruleset — 名前を言ってはいけないあのゲームに地雷はないため、再現すべき本家の規則がありません。Be-Music は LR2 の地雷の方針をまとめて取り入れます（[Reference Compatibility Rules](../AGENTS.md#reference-compatibility-rules) の基準）。レーンのオブジェクトの順序、前方だけに届く押下、押したままの通過、POOR/BP の加算は LR2 と同じです。届く範囲だけは ruleset 自身の判定幅で読み、押下は判定線から `dx` の早い側の GREAT 境界（33.33 ms）の手前までで地雷を踏みます（境界は含めない）。これは Be-Music の拡張であり、AC の挙動を示すものではありません。以前の暫定モデル（前後対称の PGREAT 窓内の押下、ゲージのみ減少）を置き換えます。リプレイは取り入れた方針で再判定し、暫定モデルの結果は残しません（[#1169](https://github.com/nulltask/be-music/issues/1169)）。
+- `plugout` ruleset — plugout にも地雷はないため、同じ方針を取り入れ、自身の GREAT 窓で読みます。
+- 爆発はゲージを減らし `#WAV00` を鳴らします。LR2 と、その方針を取り入れた `dx` と `plugout` は POOR/BP も1回加算しますが、判定表示・コンボ切断・EX-SCORE 変更・通常 POOR 分の追加ゲージダメージは発生しません。`minePoor` は `poor` に含まれる地雷数を記録し、コース BP で未判定ノートの代わりに数えないようにします。beatoraja はゲージのみを減らします。`beatoraja` では地雷とノートは独立していて、地雷が押下を受けることはありません。
+- ダメージは地雷オブジェクト値（base36。`#BASE 62` でも大文字と小文字を区別しない）を **そのままパーセントとして解釈**します（LR2 / beatoraja 準拠。nanasi 系仕様の `value / 2` とは異なります）。bmson の `mine_channels[].notes[].damage` が付いた地雷はその値を優先します。`damage` のない bmson の地雷は 0 % です（オブジェクト値はパーサーが割り当てた WAV スロットでありダメージ表現ではないため、ダメージとしては読みません）。
+- ダメージは HARD の 32% 未満での緩和・`#TOTAL` 補正の対象外です（beatoraja の `gauge.addValue()` 直接加算と同じ）。
 - `ZZ`（= 1295%）は survival 系（HARD / DEATH）では即 FAILED、GROOVE / EASY では下限 `2%` で止まります。
-- kitty keyboard protocol 入力では押下/解放の実状態を使います。release イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
+- kitty keyboard protocol 入力では押下/解放の実状態を使います。解放イベントの無い入力では、先に離鍵を推定する（`play-key-inference.ts`）ので、判定は常に押下/解放の状態を読みます。
+- KaleidBeat の `#OPTION STRICTMINE` は、その譜面に限り、どの ruleset でも LR2 の規則と同じく地雷に押下を渡し、ポーションも同じに扱います。レーンの 1 秒先までにある先頭の地雷かポーションが押下を受け止めます。ただし、それ以前に未判定のノートがあるレーンでは受け止めません。ruleset の early 側の GREAT 窓の内側にあれば発動します。どちらの場合も、その押下はノートを判定せず、空 `POOR` も出しません。地雷で POOR を数えるかどうかは ruleset のままです。
+- KaleidBeat のポーションノート（`Fx` / `Gx`）は地雷と同じ配列で扱い、レーンを押したまま判定線を通過すると、値の分だけ gauge を回復します。値は譜面のオブジェクト ID の基数で読みます。POOR は出ず、地雷オプションが REMOVE でも残り、LR2 の EXTRA モードでは取り除かれ、AUTO プレイは取りません。
+- KaleidBeat のダミーのオブジェクト（`Hx`〜`Ox`）は描くだけで判定しません。ダミーのノートとロングノートは判定線で消え、ダミーの地雷とポーションは発動しません。KaleidBeat はダミーを元のオブジェクトとまったく同じに描きますが、Be-Music は判定がないことが分かるように、どのスキンでも 40% の不透明度で描きます。レーンモードを決めるときは、ダミーとポーションもそのレーンを使っているものとして数えます。[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)を参照してください。
 
 ### 不可視ノート
 
 不可視ノートは通常の演奏対象とは別に保持します。
-可視ノートと同じタイミングルールで同レーンの keysound fallback state を更新します。不可視オブジェクトの early `BAD` 窓が開いた時点で、その WAV が後続の可視または不可視オブジェクトに置き換わるまで、そのレーンの現在 fallback 音になります。
+不可視ノートは、その時刻に自分の WAV をレーン自身の keysound にします。レーンが後続の可視または不可視ノートに到達するまで、ノートを判定しない押下がその音を鳴らします（[空打鍵](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor)）。空POOR のときは、代わりに対象のノートの音を鳴らします。
 `showInvisibleNotes` が有効な場合だけ UI 描画対象へ含めますが、判定数や `summary.total` には含めません。
 bmson の `key_channels`（beatoraja の隠しノート）は不可視ノートとして読み、`AUTO` と選曲画面のプレビューは 24 / 48 KEY の拡張レーンを含むどのレーンでも発音しません。
 
 ### FREE ZONE
 
-FREE ZONE (`17` / `27`) は 1 beat の終端を持つノートとして扱います。
-通常の score/gauge 対象からは除外し、keysound fallback と描画上の補助対象として扱います。
-判定上の効果はありません。FREE ZONE 中のスクラッチの押下はほかの押下と同じく判定し、空 `POOR` になりえます。LR2 と
-beatoraja はどちらも 7 鍵・14 鍵の譜面で `17` / `27` チャンネルを読み込み時に捨て、名前を言ってはいけないあのゲームにはもともと FREE ZONE が
-ありません（FREE ZONE は beatmania 1st / 2ndMIX の仕組みです）。
-これが適用されるのは 名前を言ってはいけないあのゲーム 系のみです。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では、これらのチャンネルは通常のキーレーンなので、譜面が書いた長さのまま（単押しは単押しのまま）扱います。
+FREE ZONE (`17` / `27`) が適用されるのは 名前を言ってはいけないあのゲーム 系のみです。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では、これらのチャンネルは通常のキーレーンなので、譜面が書いた長さのまま（単押しは単押しのまま）扱います。
+
+これらの系では、どの判定ルールセットでも、ゾーンは描画するだけです。
+
+- ゾーンは判定しません。ノート数、スコア、ゲージのどれにも入らず、オブジェクトの値は keysound の代わりに鳴らすだけです。
+- ゾーンの中のスクラッチのノート（`16` / `26`）はふつうのノートで、1 つずつ判定し、数えます。
+- ゾーン中のスクラッチの押下はほかの押下と同じく判定し、空 `POOR` になりえます。
+- オブジェクトはそれぞれ 1 拍の長さです。オブジェクトの `#LNOBJ` の終端や bmson の `l` は無視します。重なるオブジェクトと、前のオブジェクトの終わりから 6/40 拍以内に始まるオブジェクトは、つながった 1 つのゾーンとして描きます。
+- プレイヤーのビューは、ゾーンを列の隣のスクラッチレーン（`17` → `16`、`27` → `26`）に描きます。ロングノートではなく、両端に線のない、塗りだけの淡い帯としてスクラッチのノートの下に描き、終わりが過ぎたら消します。Be-Music Skin には `frame.freeZones` として渡します。
+- 1 本の譜面につないだ NONSTOP コースには、ゾーンを含めません。
+
+これは意図的に BM98 と違えています。BM98 はゾーンを 1 つのノートとして判定し、中のスクラッチのノートを数えません。LR2 と beatoraja は 7 鍵・14 鍵の譜面で `17` / `27` チャンネルを捨て、そのスクラッチのノートを 1 つずつ数えます。名前を言ってはいけないあのゲームにはもともと FREE ZONE がありません（FREE ZONE は beatmania 1st / 2ndMIX の仕組みです）。Be-Music は、ノート数、`EX-SCORE`、ゲージが LR2 や beatoraja と同じになるようにノートの数え方をこの 2 つに合わせ、描画だけを BM98 から取り入れます。
+
+KaleidBeat の `SF`〜`SI` のオブジェクトが置く FREE ZONE は扱いが違います。見た目は同じですが、列の隣のスクラッチレーンの、1 つの判定されるノートです。中の単ノートをすべて叩けば PGREAT、一度でも押せば GREAT、押さなければ見逃し POOR で、中の単ノートは数えません。詳しくは [KaleidBeat の拡張の FREE ZONE](./research/kaleidbeat-extensions.ja.md#free-zone) を参照してください。
 
 ## レーンモードと入力
 
 レーンモードは、すべての host が共有するひとつのルール `@be-music/chart-model` の `resolveChartPlayVariant` で決めます。
 入力は分岐後の譜面のイベント、`bms.player`、bmson の `mode_hint`、譜面の拡張子 (`PlayerOptions.laneModeExtension`) です。
 bmson の `keyboard-24k` / `keyboard-24k-double` は `24 KEY SP` / `48 KEY DP` をそのまま選ぶため、最初の 9 鍵しか使わない
-キーボード譜面も 7 / 9 KEY とは判定しません。ほかの hint はレーンによる判定に任せます。variant をすでに
+キーボード譜面も 7 / 9 KEY とは判定しません。`generic-Nkeys` は `N KEY GENERIC` を選び、ほかの hint はレーンによる判定に
+任せます。譜面自身が宣言する鍵モード（`bms.keyMode` と LRX のレーン種別）も、レーンより先に見ます。variant をすでに
 知っている host は `PlayerOptions.playVariant` で明示できます。レーン使用は `1x` / `2x` のレーンチャンネルと `5x` / `6x` の
-`#LNTYPE` ロングノートチャンネルで数え、地雷と不可視オブジェはレーンモードを変えません。そのため、これらが beatoraja
-ruleset の 5 KEY / 7 KEY 判定幅を切り替えることもありません。判定順は
-[BMS 仕様 — player 固有挙動](./bms-spec.ja.md#player-固有挙動) にあります。モードを表す拡張子は `.pms` だけで、それ以外の
+`#LNTYPE` ロングノートチャンネルで数えます。地雷と不可視オブジェは、2P 側と 6 / 7 鍵の列の判定でだけ数えます。判定順は
+[BMS 仕様 — player 固有挙動](./bms-spec.ja.md#player-固有挙動) にあります。モードを表す拡張子は `.pms` と `.n2s` だけで、それ以外の
 拡張子では使われているレーンで決めます。そのため 6 / 7 鍵の列がない `.bme` 譜面は、beatoraja と同じく `5 KEY SP` /
 `5 KEY DP` です。
 判定の流れは [`@be-music/chart-model` — レーンモード自動判定](../packages/chart-model/README.ja.md#レーンモード自動判定) にフローチャートで示しています。
@@ -343,18 +368,20 @@ beat 系の配置では、FREE ZONE は対応する scratch レーン (`17 -> 16
 
 名前を言ってはいけないあのゲーム 系の既定キーボード配置は、1P を `Z S X D C F V`、2P を `B H N J M K ,` とします。
 scratch は 1P が左 `Shift`、2P が右 `Shift` です。
-reverse scratch は 1P が左 `Ctrl`、2P が右 `Ctrl` を使います。macOS では `Ctrl` の代わりに左/右 `Option` を使います。
+reverse scratch は 1P が左 `Ctrl` か `Space`、2P が右 `Ctrl` を使います。macOS のターミナルプレイヤーでは `Ctrl` の代わりに左/右 `Option` を使います。
 
 left/right `Ctrl` と left/right `Option` の識別は kitty keyboard protocol で行います。
 kitty 非対応端末へフォールバックした場合、reverse scratch の side-specific 入力は保証しません。
 
-`generic-Nkeys` の bmson 譜面は、1〜70 個の等幅の通常キーを片側に並べる `N KEY GENERIC` を使います。疎な譜面でも宣言したキー数を保持し、チャンネルからのモード推定より優先します。`16` / `17` / `26` / `27` も通常キーであり、scratch・ホイール・FREE ZONE の別名・DP のバンクにはしません。既定の入力は既存の 28 キーのプール、数字 `1..0`、`t y - = [ ] \` とバッククォート、`F1..F24` の順です。Browser はこれらのコードを認識します。F5 がレーンに割り当てられていればレーン入力とし、未割り当てなら再開します。Terminal の kitty／Win32 入力モードは、ファンクションキーの押下・リピート・解放を保持します。多いキー数では適切な入力機器または独自の入力と、十分に横幅のある端末が必要です。割り当てがあっても、一般的なキーボードで全列の同時押しができるとは限りません。
+`generic-Nkeys` の bmson 譜面は、1〜70 個の通常キーを片側に並べる `N KEY GENERIC` を使います。疎な譜面でも宣言したキー数を保持し、チャンネルからのモード推定より優先します。`16` / `17` / `26` / `27` も通常キーであり、scratch・ホイール・FREE ZONE の別名・DP のバンクにはしません。既定の入力は既存の 28 キーのプール、数字 `1..0`、`t y - = [ ] \` とバッククォート、`F1..F24` の順です。Browser はこれらのコードを認識します。F5 がレーンに割り当てられていればレーン入力とし、未割り当てなら再開します。Terminal の kitty／Win32 入力モードは、ファンクションキーの押下・リピート・解放を保持します。多いキー数では適切な入力機器または独自の入力と、十分に横幅のある端末が必要です。割り当てがあっても、一般的なキーボードで全列の同時押しができるとは限りません。
 
-Native・Canvas・LR2 は等幅のフォールバック列を使います。beatoraja のスキンではノート領域の外周を借りて N 等分し、通常キーのフォールバックノートを使います。スキンの scratch 画像は generic のキーへ割り当てません。Terminal は通常の白キーの配色を使います。beatoraja ruleset の判定幅と既定 TOTAL は、N にかかわらず keyboard の規則を使います。beat 固有の BATTLE / SP TO DP 変換は利用できません。NONSTOP はすべてのステージで同じ generic のキー数を保持できます。異なるキー数や beat／keyboard のステージとの混在は `generic-layout-mismatch` として拒否します。Be-Music の方針は [ADR 0023](./adr/0023-generic-bmson-keyboards.ja.md) に記録します。
+Native・Canvas・LR2 では、8 鍵以下のキーボードを 7 KEY の片側と同じ位置に置き、両端から内側へ白・黒を交互に、左右対称に塗り分けます（4 KEY は白・黒・黒・白、6 KEY は白・黒・白・白・黒・白）。白鍵と黒鍵の幅の比は 7 KEY と同じで、幅は 7 KEY の 1.75 倍までです。9 鍵以上は等幅の白いフォールバック列を使います。beatoraja のスキンではノート領域の外周を借りて N 等分し、通常キーのフォールバックノートを使います。スキンの scratch 画像は generic のキーへ割り当てません。Terminal は通常の白キーの配色を使います。beatoraja ruleset の判定幅と既定 TOTAL は、N にかかわらず keyboard の規則を使います。beat 固有の BATTLE / SP TO DP 変換は利用できません。NONSTOP はすべてのステージで同じ generic のキー数を保持できます。異なるキー数や beat／keyboard のステージとの混在は `generic-layout-mismatch` として拒否します。Be-Music の方針は [ADR 0023](./adr/0023-generic-bmson-keyboards.ja.md) に記録します。
+
+nanasi のペダル譜面（FOOTPEDAL）は、組み込みスキンでは 7 KEY の片側として描き、鍵盤をはさんでスクラッチの反対側にペダルのレーンを置きます。並びは 1P 側がスクラッチ・鍵盤・ペダル、2P 側がペダル・鍵盤・スクラッチです。ペダルには専用の色を付けます。譜面がペダルをチャンネル `17` と `26` のどちらに置いていても、判定はプレイヤー側の判定表示 1 か所に出します。ゴーストを横に並べる表示には、ペダルのレーンを置く場所がないため出しません。
 
 ### プレイモード表
 
-すべてのプレイモードは `PLAY_MODE_LAYOUTS`（[`chart/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts)、
+すべてのプレイモードは `PLAY_MODE_LAYOUTS`（[`chart-model/src/play-modes.ts`](../packages/chart-model/src/play-modes.ts)、
 `@be-music/chart-model` から export）の 1 か所で宣言します。レイアウトごとにレーンを左から右へ並べ、各レーンの種類（鍵、scratch、
 ホイールの上 / 下）、side、slot（鍵の番号。scratch は `0`、ホイールは `25` / `26`）、色の分類、そのレーンに載る各オブジェ系統の
 BMS チャンネル（可視 `1x` / `2x`、不可視 `3x` / `4x`、`#LNTYPE` の `5x` / `6x`、地雷 `Dx` / `Ex`。拡張レーン `A`..`Q` を含む）と、
@@ -375,30 +402,28 @@ scratch で扱う FREE ZONE のチャンネルを持ちます。bmson の `mode_
 
 ### 選択できるレーンオプション
 
-新しいプレイでは OFF、MIRROR、RANDOM、S-RANDOM を提供します。SCATTER は前の行・LN の配置条件とアシスト・記録方針を合わせて実装するまで無効化します。新しい SCATTER の直接要求は譜面準備・リプレイ記録より前に失敗し、暗黙に RANDOM を引くことはありません。旧リプレイに SCATTER という名前があっても、保存済みの確定チャンネルをそのまま再生できます。
+レーンオプションは、どの判定ルールセットでもすべて選べ、それぞれの出典のアルゴリズムで動きます。`S-RANDOM` と `CONVERGE` は LR2 と beatoraja でアルゴリズムが違うため、出典ごとに 1 つずつあります（`lr2:S-RANDOM`、`beatoraja:S-RANDOM`）。一覧は[プレイオプション](./play-options-modifiers.ja.md)にあります。リプレイは確定したチャンネルを記録するので、古いリプレイの配置も変わりません。
 
 ### S-RANDOM の配置
 
-`randomizeSRandomNotes`（`@be-music/player-engine/lanes`）は実行環境に依存しない純粋なヘルパーです。確定済みイベントの時刻（ms）、モード・左右の完全な鍵盤範囲、選択した判定ルールセット、外から渡す乱数を受け取り、ノートを変更せず入力順のチャンネルを返します。ブラウザはエンジンが判定するノートと同じオブジェクトに配置を適用し、LN の終端も保持します。スクラッチ・ホイール・反対側のイベントは固定します。
+`randomizeSRandomNotes`（`@be-music/player-engine/lanes`）は実行環境に依存しない純粋なヘルパーです。確定済みイベントの時刻（ms）、モード・左右の完全な鍵盤範囲、どちらの規則を使うか、外から渡す乱数を受け取り、ノートを変更せず入力順のチャンネルを返します。ブラウザはエンジンが判定するノートと同じオブジェクトに配置を適用し、LN の終端も保持します。スクラッチ・ホイール・反対側のイベントは固定します。
 
-| 規則                   | LR2 と暫定 名前を言ってはいけないあのゲーム            | beatoraja                                                |
-| ---------------------- | ------------------------------------------------------ | -------------------------------------------------------- |
-| 保持中の LN            | 終端の行まで配置先を予約                               | 終端の行まで元と先の対応を保持                           |
-| 通常ノート             | 同時刻・保持中の LN が使わない配置先から選択           | 前の得点対象ノートから整数 ms で40msを超えた配置先を優先 |
-| 連打間隔が足りない場合 | 連打間隔の制限なし                                     | 最も古い配置先を使い、同時なら乱数で選択                 |
-| 地雷・不可視ノート     | 地雷は空きに配置し、不可視ノートは元レーンの対応に従う | 行の置換に従い、連打時刻を更新しない                     |
+| 規則                   | LR2 と暫定 DX Mode                                     | beatoraja                                                                |
+| ---------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| 保持中の LN            | 終端の行まで配置先を予約                               | 終端の行まで元と先の対応を保持                                           |
+| 通常ノート             | 同時刻・保持中の LN が使わない配置先から選択           | 前の得点対象ノートから整数 ms で40ms（PMS では 0ms）を超えた配置先を優先 |
+| 連打間隔が足りない場合 | 連打間隔の制限なし                                     | 最も古い配置先を使い、同時なら乱数で選択                                 |
+| 地雷・不可視ノート     | 地雷は空きに配置し、不可視ノートは元レーンの対応に従う | 行の置換に従い、連打時刻を更新しない                                     |
 
-描画ファミリーに関係なく、選択した判定ルールセットが規則を決めます。完全な範囲は PMS の2形式と5/7/9/10/14/24/48鍵を含みます。LR2 で空きレーンよりイベントが多い行は、無限に引き直さず明示的に失敗します。確定したチャンネルを記録し、リプレイは引き直さずそれを適用するため、旧記録の配置も保たれます。
+規則は判定ルールセットではなく、オプションの出どころ（`lr2:S-RANDOM` か `beatoraja:S-RANDOM`）で決まります。古い設定やリプレイにある出どころのない `S-RANDOM` は、判定ルールセット自身のものとして扱います。完全な範囲は PMS の2形式と5/7/9/10/14/24/48鍵を含みます。LR2 で空きレーンよりイベントが多い行は、無限に引き直さず明示的に失敗します。`#CONDITIONAL` の分岐がある譜面は、すべての分岐のノートをまとめて一度に配置します。全部は入りきらない場合、LR2 の S-RANDOM・SCATTER・CONVERGE は、同じプレイに出ることのないノートどうしを同じレーンにまとめて引き直します。1 回のプレイに出るノートだけでも入りきらない場合は失敗します。LR2 には `#CONDITIONAL` がないため、これは Be-Music 独自の規則です。確定したチャンネルを記録し、リプレイは引き直さずそれを適用するため、旧記録の配置も保たれます。
 
 ## 既知の未対応
 
-- browser gameplay での 2P 独立 gauge variant
-- ゲージ推移タイムライン表示
-- beatoraja の非デフォルトのノート選択アルゴリズム（`duration` / `lowest` / `score`）は実装済みですが
-  ライブプレイのオプションとしては公開していません（`bms-replay` のシミュレータでは `--algorithm=` で選べます）
+- ライブプレイでの beatoraja のノート選択アルゴリズム `score`。beatoraja ルールで選べるのは `combo` / `duration` /
+  `lowest` だけです（`bms-replay` のシミュレータでは `--algorithm=` で選べます）
 
 Battle 選択に CHART HEADER（AUTO）と COUPLE を追加します。実際の作者が SP・DP・PMS にも PLAYER 2 を使うため、既定値は OFF を維持します。ヘッダ解釈は明示的な選択を必要とし、LR2・単一譜面・beat 配置だけで有効です。明示的な選択と replay の記録モードを優先します。[ADR 0028](./adr/0028-player-header-selection.ja.md) を参照してください。
 
 ## bmson TOTAL 0 の任意設定
 
-回復・リプレイ・記録への影響は [bmson の変換仕様](./bmson-spec.ja.md#bmson---bmsbmson-中間表現-be-musicchart-source-変換) を参照してください。端末では `--bmson-total-mode spec` で選びます。
+プレイごとの `bmsonTotalMode` は既定で `beatoraja` です。`spec` は、正規化後の百分率 TOTAL が 0 のときだけ、正の回復を止めます。ブラウザ版は Play options の **bmson TOTAL 0**、端末版は `--bmson-total-mode spec` で選びます。判定に使うのは型付きのリプレイフィールドで、省略されていれば、再生する側の設定に関係なく互換モードとして扱います。影響を受けた手動プレイとコースも保存と再シミュレーションの対象ですが、`unranked: 'bmson-total'` が付き、通常のベスト記録とランキングは更新しません。TOTAL が正の譜面で `spec` を選んだプレイは、引き続きほかの記録と比べられます。ダメージ、開始 HP、コースの引き継ぎ、譜面のフィンガープリントは変わりません。[ADR 0030](./adr/0030-bmson-zero-total.ja.md) を参照してください。

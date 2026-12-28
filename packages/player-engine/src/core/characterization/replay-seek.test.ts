@@ -6,17 +6,18 @@ import { command, observePlay, tap } from './harness.ts';
 
 const cases = [
   { name: 'taps and misses', chart: basicChart, at: 2.2 },
-  ...([1, 2, 3] as const).map((mode) => ({
+  ...([1, 2, 3, 4] as const).map((mode) => ({
     name: `long note mode ${mode}`,
     chart: () => longNoteChart(mode),
-    at: 1.2,
+    // Clear of every Hell Charge tick by more than a frame: the two plays are not read on the same frame.
+    at: 1.23,
   })),
   { name: 'mines', chart: mineChart, at: 1.6 },
   { name: 'rank changes and invisible notes', chart: exRankChart, at: 2.6 },
 ];
 
 describe('a replay that seeks', () => {
-  for (const ruleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+  for (const ruleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
     for (const sample of cases) {
       test(`${ruleset} / ${sample.name}: agrees with uninterrupted replay at the target and end`, async () => {
         const chart = sample.chart();
@@ -140,7 +141,7 @@ describe('a replay that seeks', () => {
   );
 });
 
-for (const judgeRuleset of ['lr2', 'beatoraja', '____', 'plugout'] as const) {
+for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
   test(`${judgeRuleset}: NONSTOP replay seeks across a stage's different judge rank`, async () => {
     const { chart, map } = nonstopCourse();
     const at = map.stageRanks[0]!.seconds + 1.7;

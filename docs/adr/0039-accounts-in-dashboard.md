@@ -10,7 +10,7 @@ Accounts (`accounts.be-music.app`) and the Dashboard (`be-music.app`) were two W
 
 ## Decision
 
-Accounts moves into `@be-music/app-dashboard` and the `dashboard` / `dashboard-preview` Worker. Better Auth, the OIDC provider, the profile API, avatars and the `/login` and `/account` pages are served from the Dashboard host:
+Accounts moves into `@be-music/app-dashboard` and the `dashboard` / `dashboard-preview` Worker. Better Auth, the OIDC provider, the profile API, avatars and the `/sign-in` (first `/login`, which now redirects there) and `/account` pages are served from the Dashboard host:
 
 - The issuer becomes `https://be-music.app/api/auth` (`https://preview.be-music.app/api/auth` in preview). Play, the Scoreboard and Donate set it as `AUTH_ISSUER`; the Scoreboard reaches profiles through a Service Binding to the Dashboard Worker.
 - The Dashboard is no longer an OIDC client of itself. It reads the Better Auth session directly; `/sign-out` ends that session. Better Auth owns every `/api/auth/*` path on the host.

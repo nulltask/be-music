@@ -17,7 +17,9 @@ function listingPlayers(db: Database, chartFingerprint: string | SQLWrapper) {
     .where(and(eq(bestScore.chartFingerprint, chartFingerprint), eq(user.isAnonymous, false)));
 }
 
-/** Lists a chart publicly once enough players have played it (see `listingPlayers`). A listed chart stays listed. */
+/**
+ * Lists a chart publicly once enough players have played it (see `listingPlayers`). Table matches are listed when aliases are stored. A listed chart stays listed.
+ */
 export async function refreshChartListing(db: Database, chartFingerprint: string): Promise<boolean> {
   const found = await db.query.chart.findFirst({
     where: eq(chart.chartFingerprint, chartFingerprint),

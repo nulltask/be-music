@@ -9,6 +9,7 @@ export type { ChartTextStage } from './chart-text.ts';
 import type { BattleMode } from './battle-mode.ts';
 import type { LR2ExtraLevel } from './lr2-extra-lanes.ts';
 import type { LongNoteModifier, LongNotePlacement } from './long-note-modifier.ts';
+import type { LongNoteOverride } from './long-note-override.ts';
 import type { MineModifier, MinePlacement } from './mine-modifier.ts';
 import {
   type KeyBoundBGACue,
@@ -27,7 +28,7 @@ import { type AudioSinkClockState } from '../audio-clock.ts';
 import { type PlayerGaugeSummary, type PlayerUISignalBus } from './ui-signal-bus.ts';
 import { type PlayerInputSignalBus } from './input-signal-bus.ts';
 import type { GaugePick, GaugeAutoShift } from '../ruleset/gauge-type.ts';
-import { type LongNoteStyle, type RulesetId, type RulesetWindowTables } from '../ruleset/index.ts';
+import type { RulesetId, RulesetWindowTables } from '../ruleset/index.ts';
 import { type ReplayRecordingOptions } from '../replay/recorder.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayInputSource } from '../replay/format.ts';
 import type { ReplayTempoChange } from '../replay/view.ts';
@@ -110,6 +111,8 @@ export interface PlayerPlaySettings {
   autoScratch?: boolean;
   /** beatoraja's note-selection algorithm; other source rulesets retain their own fixed selection. */
   judgeAlgorithm?: 'combo' | 'duration' | 'lowest';
+  /** The beatoraja release whose rules the play runs on; the current one's when absent. Set to play a replay as it was. */
+  beatorajaRules?: import('../ruleset/beatoraja-rules.ts').BeatorajaRules;
   /** LR2's mania option GAMBOL (LR2 rules only): 1 or 2 fixes the judge windows; 0 or absent is off. Recorded into the replay. */
   lr2Gambol?: 0 | 1 | 2;
   /** beatoraja CUSTOM JUDGE rates; absent while the option is off. Recorded into the replay. */
@@ -129,6 +132,8 @@ export interface PlayerPlaySettings {
   longNoteModifier?: LongNoteModifier;
   /** Probability for source long-note additions, default 1. */
   longNoteRate?: number;
+  /** Plays every long note as one kind; `'AUTO'` (default) keeps the kinds the chart gives them, under every ruleset. */
+  longNoteOverride?: LongNoteOverride;
   /** beatoraja EXTRA: source depth 0..100 (0 disables it), with optional scratch participation. */
   extraNoteDepth?: number;
   extraNoteScratch?: boolean;
@@ -162,15 +167,15 @@ export interface PlayerPlaySettings {
    * active ruleset's own line-up — `'GROOVE'` is beatoraja's `NORMAL`, `'DEATH'` is its `HAZARD`, and so on.
    * Defaults to `recordReplay.gauge`, then `'GROOVE'`. The replay records the gauge the play ran on.
    *
-   * A value qualified with a source (`'lr2:HARD'`, `'beatoraja:EX-HARD'`, `'____:EASY'`) runs that source's gauge
+   * A value qualified with a source (`'lr2:HARD'`, `'beatoraja:EX-HARD'`, `'dx:EASY'`) runs that source's gauge
    * under whichever ruleset judges the play, with the source's auto-shift ladder, fallback gauge and course gauges
    * (ADR 0019, #1171).
    */
   gauge?: GaugePick;
   /**
-   * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'____'`. It owns every judge
+   * The compat ruleset the play is judged under: `'lr2'` (default), `'beatoraja'` or `'dx'`. It owns every judge
    * rule — the windows (beatoraja's SEVENKEYS windows scaled by its judgerank, That-Which-Must-Not-Be-Named's fixed ±16.67 / ±33.33 /
-   * ±116.67 / ±250 ms), which note a press resolves against, the long-note style, the empty-POOR rule, mines, the gauge
+   * ±116.67 / ±250 ms), which note a press resolves against, a long note's end, the empty-POOR rule, mines, the gauge
    * line-up and its curve, and the score — and the replay simulator plays by the same tables. Dynamic `#EXRANKxx`
    * changes are an LR2 concept and only apply under `'lr2'`. Recorded into the replay (`play.judgeRuleset`) so
    * replays and re-simulations judge under the same ruleset.
@@ -184,6 +189,24 @@ export interface PlayerPlaySettings {
    * flow and no draws is rejected with a `TypeError`.
    */
   randomDraws?: RandomDraws;
+  /**
+   * The chart with every KaleidBeat `#CONDITIONAL` branch (`ResolvedPlayChart.conditionalChart`). The play runs on the
+   * chart it is given, the `#DEFAULT` content, and adds the other branches as alternatives each block picks from during
+   * play. Without it only `#DEFAULT` is played.
+   */
+  conditionalChart?: BeMusicJSON;
+  /**
+   * The `LAMP` a `#CONDITIONAL` condition reads: the clear lamp of the player's best on this chart when play started,
+   * as its index in `CLEAR_LAMPS` (beatoraja's `ClearType` order, 0 NO PLAY to 10 MAX). 0 when absent.
+   */
+  conditionalLamp?: number;
+  /**
+   * The branch each `#CONDITIONAL` block took in a replay (`ReplayChart.conditionalBlocks`): played as recorded. In a
+   * two-player play they are the 1P player's, and the 2P player's too without {@link conditionalSelections2P}.
+   */
+  conditionalSelections?: ReadonlyArray<number | undefined>;
+  /** The branches the 2P player of a recorded two-player play took (`ReplayConditionalBlock.secondPlayer`). */
+  conditionalSelections2P?: ReadonlyArray<number | undefined>;
   /** Player tempo multiplier relative to the chart's standard playback rate. */
   speed?: number;
   inferBmsLNTypeWhenMissing?: boolean;
@@ -228,7 +251,7 @@ export interface PlayerPlaySettings {
   /**
    * The judge rank changes of a stitched LR2 NONSTOP chart's later stages (`NonstopStitchMap.stageRanks` from
    * `@be-music/player-engine/course`), in chart seconds: from each change on, the windows of that stage's `#RANK`. Applied under
-   * LR2 (and beatoraja for mixed bmson courses) and recorded into the replay (`chart.judgeRank.stageRanks`), so a replay
+   * LR2 and beatoraja and recorded into the replay (`chart.judgeRank.stageRanks`), so a replay
    * and a re-simulation judge with them.
    */
   stageRanks?: ReadonlyArray<PlayerStageRank>;
@@ -240,6 +263,14 @@ export interface PlayerPlaySettings {
    * partway, through `AudioSession.triggerEventAt`. A play that seeks records no replay.
    */
   startAtSeconds?: number;
+  /**
+   * How long before the chart's second 0 the play starts, in chart seconds: the room in front of a note at the chart's
+   * very start (`resolveOpeningMeasureSeconds`). Chart times stay the chart's own, so those of the lead-in are negative:
+   * the frames, the key inputs and what the replay records of them. The play has nothing to sound or judge until then,
+   * but its clock, audio, input and seeking run as they do later. Recorded into the replay
+   * (`play.openingMeasureUs`). Absent or not above 0: the play starts with the chart.
+   */
+  openingMeasureSeconds?: number;
 }
 
 /** From `seconds` on, mines explode with the `sampleKey` WAV slot (silent without one). */
@@ -316,6 +347,11 @@ export interface PlayerPlayRuntime {
   /** Recorded mine population for deterministic playback of a generated mine option. */
   mineModifierPlacements?: readonly MinePlacement[];
   longNoteModifierPlacements?: readonly LongNotePlacement[];
+  /**
+   * Re-driving a replay recorded before long notes kept their kind under every ruleset (`hasNativeLongNotes`): the
+   * ruleset it was played under, whose conversion the notes take (`legacyLongNoteMode`). Never set for a live play.
+   */
+  legacyLongNotes?: RulesetId;
   createUIRuntime?: (context: CreatePlayerUIRuntimeContext) => Promise<PlayerUIRuntime | undefined>;
   createInputRuntime?: (context: CreatePlayerInputRuntimeContext) => PlayerInputRuntime | undefined;
   /** The host's audio backend. Omitted or returning undefined means playback without audio. */
@@ -337,6 +373,12 @@ export interface PlayerPlayRuntime {
    */
   holdAfterChart?: { signal: AbortSignal; onSettled?: () => void };
   audioBaseDir?: string;
+  /**
+   * A SoundFont file for the chart's `#MIDIFILE` and the synthesizer sounds of a KaleidBeat `.bmd` chart, used when the
+   * chart's own `#SOUNDFONT` is not in its folder. Read by an audio session that reads files; without it such a session
+   * uses its default font.
+   */
+  soundFontPath?: string;
   onLoadProgress?: (progress: PlayerLoadProgress) => void;
   onLoadComplete?: () => void;
   onHighSpeedChange?: (highSpeed: number) => void;
@@ -488,11 +530,9 @@ export interface PlayerTempoChange {
 
 /** The judging setup a play resolved to; see {@link PlayerOptions.onRulesetResolved}. */
 export interface PlayerRulesetInfo {
-  /** Versioned ruleset id (`'lr2/0'`, `'beatoraja/0'`, `'____/0'`). */
+  /** Versioned ruleset id (`'lr2/0'`, `'beatoraja/0'`, `'dx/0'`). */
   id: string;
   rulesetId: RulesetId;
-  /** How the ruleset plays the chart's long notes (LN / per-note / charge). */
-  longNoteStyle: LongNoteStyle;
   /**
    * Judgment windows (µs) at the start of the chart, in the ruleset convention `delta = noteTime - inputTime`: each pair
    * is `[lateBound <= 0, earlyBound >= 0]`, so a positive delta is an EARLY press.
@@ -502,8 +542,7 @@ export interface PlayerRulesetInfo {
 
 export interface PlayerSummary {
   /**
-   * The active ruleset's judgment count — its EX-SCORE denominator. Charge-note styles count a long note's head
-   * and tail separately, so this is NOT always the number of notes on screen.
+   * How many judgments the play yields — its EX-SCORE denominator. A CN or HCN counts its head and tail separately, so this is NOT always the number of notes on screen.
    */
   total: number;
   perfect: number;
@@ -523,6 +562,12 @@ export interface PlayerSummary {
   emptyPoor: number;
   /** LR2 mine hits already included in `poor`; not judgment notes and never a combo break. */
   minePoor?: number;
+  /**
+   * How many notes were judged, under a ruleset that charges a note one miss at most (`RulesetConfig.oneMissPerNote`): a
+   * BAD leaves its note to be judged again, and a note whose miss was charged goes by without a POOR, so the counts do not
+   * add up to it. Absent otherwise: the counts tell.
+   */
+  judgedNotes?: number;
   exScore: number;
   score: number;
   /**
@@ -530,8 +575,18 @@ export interface PlayerSummary {
    * engine's summaries always carry it; it is optional so a summary a host builds itself need not.
    */
   combo?: number;
-  /** Final combo eligibility when empty POOR can break combo; absent in legacy/count-only results. */
+  /**
+   * Whether the play is a full combo, where the counts against `total` cannot tell: a mode whose empty POOR breaks combo
+   * (once one happened, or a BAD that left its note on the lane), and a chart with `#CONDITIONAL` blocks, whose branches differ in notes (live during the play).
+   * Absent otherwise, and in older results: the counts decide.
+   */
   fullCombo?: boolean;
+  /**
+   * How many judgments the play has to make, on a chart with `#CONDITIONAL` blocks: `total`, which counts the `#DEFAULT`
+   * branches, with the notes of the branches taken in their place (live during the play; a block not evaluated counts as
+   * its `#DEFAULT` branch). The notes left unjudged are counted against it. Absent otherwise, and in older results.
+   */
+  playedNoteCount?: number;
 
   /** The highest combo of the play so far; see {@link combo}. */
   maxCombo?: number;
@@ -581,7 +636,12 @@ export class PlayerInterruptedError extends Error {
  * skip clock state, and pure-render backends may not handle `triggerEvent` / `stopChannel`.
  */
 export interface AudioSession {
-  start: () => void;
+  /**
+   * Starts the chart's audio. `chartStartSeconds` is the chart second the play starts at, below 0, when it starts before
+   * its chart ({@link PlayerPlaySettings.openingMeasureSeconds}); absent when it starts at 0. A backend that schedules on
+   * the chart's time starts it there.
+   */
+  start: (chartStartSeconds?: number) => void;
   finish: () => Promise<void>;
   dispose: () => Promise<void>;
   /**
@@ -596,6 +656,12 @@ export interface AudioSession {
   getClockState?: () => AudioSinkClockState;
   getActiveAudioFiles?: () => string[];
   getActiveAudioVoiceCount?: () => number;
+  /**
+   * Background sounds the backend plays beside the chart's own: its `#MIDIFILE`, which no object of the chart plays. The
+   * engine starts each at its chart second and, after a seek, partway, as it does a BGM object's. They are not part of
+   * the chart: no judgment, replay or chart end depends on them.
+   */
+  readonly backgroundSounds?: readonly AudioSessionBackgroundSound[];
   triggerEvent?: (event: BeMusicEvent) => void;
   /**
    * Plays `event`'s sound at `outputSeconds` on the clock {@link getClockState} reports (`outputSeconds`): the engine
@@ -630,6 +696,16 @@ export interface AudioSession {
    * backend without it keeps playing at the tempo it started with.
    */
   setTempo?: (tempo: number) => void;
+}
+
+/** A sound an {@link AudioSession} adds to the chart's background ({@link AudioSession.backgroundSounds}). */
+export interface AudioSessionBackgroundSound {
+  /** What the engine hands back to the session to play the sound; the session knows it by identity. */
+  readonly event: BeMusicEvent;
+  /** The chart second it starts at. */
+  readonly seconds: number;
+  /** The file it comes from, for the event log. */
+  readonly path?: string;
 }
 
 /**
@@ -668,11 +744,22 @@ export interface ResolvedPlayChart {
   chart: BeMusicJSON;
   /** The draws `chart` was resolved with: hand them to the engine (`PlayerOptions.randomDraws`) and the replay. */
   randomDraws: RandomDraws;
+  /**
+   * With `conditionalBranches`, for a chart with KaleidBeat `#CONDITIONAL` blocks: the chart with every branch, tagged.
+   * `chart` is its `#DEFAULT` content. Hand it to the engine (`PlayerOptions.conditionalChart`).
+   */
+  conditionalChart?: BeMusicJSON;
 }
 
 export interface ResolvePlayChartOptions {
+  /** Follow KaleidBeat 1.0.4 for keyboard declarations, branch timing and nested directives. */
+  chartCompatibility?: 'kaleidbeat-1.0.4';
+  /** Path for layout and pedal detection under chartCompatibility. */
+  chartPath?: string;
   /** Random source for the draws, in `[0, 1)`. Defaults to `Math.random`. */
   random?: () => number;
   /** Draws to resolve with instead of drawing, e.g. the ones a replay recorded. */
   randomDraws?: RandomDraws;
+  /** Keep every KaleidBeat `#CONDITIONAL` branch, for a host that plays them (`ResolvedPlayChart.conditionalChart`). */
+  conditionalBranches?: boolean;
 }

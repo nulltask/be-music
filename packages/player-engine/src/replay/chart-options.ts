@@ -113,6 +113,7 @@ export function parseChartPlayOptionProgram(raw: unknown): ChartPlayOptionProgra
       parsed.judge = value as ChartPlayOptions['judge'];
     else if (key === 'hellJudge' && value === true) parsed.hellJudge = true;
     else if (key === 'addMine' && value === true) parsed.addMine = true;
+    else if (key === 'strictMine' && value === true) parsed.strictMine = true;
     else if (key === 'baseSpeed' && version !== 1 && (value === 1.2 || value === 1.5 || value === 2))
       parsed.baseSpeed = value;
     else if (key === 'notes' && (CHART_NOTES_OPTIONS as readonly unknown[]).includes(value))

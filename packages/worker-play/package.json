@@ -1,6 +1,6 @@
 {
   "name": "@be-music/worker-play",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Cloudflare Worker serving the web player, authentication, API forwarding, and asset proxies",
   "type": "module",
@@ -13,9 +13,10 @@
     "@be-music/service-auth-client": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@cloudflare/workers-types": "^5.20261022.1",
-    "cf": "1.0.0-beta.25",
-    "vite-plus": "catalog:",
-    "wrangler": "^4.155.0"
+    "cf": "^1.0.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

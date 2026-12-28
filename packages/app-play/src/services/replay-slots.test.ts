@@ -1,6 +1,10 @@
 import { type BeMusicCourseReplay, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { RecordPlay } from '@be-music/player-engine/records';
 import { describe, expect, test } from 'vite-plus/test';
+import { computeChartFingerprint } from '@be-music/chart-model';
+import { parseBMS } from '@be-music/chart-parser';
+import { createEmptyJSON } from '@be-music/chart-source';
+import type { LibraryChart } from '@be-music/player-scene-model';
 import {
   chartReplaySlotTarget,
   compressReplayText,
@@ -14,6 +18,7 @@ import {
   qualifiesReplayAutoSave,
   replaySlotKey,
   ReplaySlotStore,
+  libraryChartReplaySlotTarget,
   resolveReplayAutoSaveSlots,
   type ReplayHistoryRecord,
   type ReplaySlotBackend,
@@ -94,6 +99,22 @@ describe('replay slot keys and targets', () => {
     expect(chartReplaySlotTarget({ sha256: 'ab' })).toEqual({ kind: 'chart', id: 'sha256:ab' });
     expect(chartReplaySlotTarget({})).toBeUndefined();
   });
+
+  test('takes a library chart by the chart it holds now, as a Registry chart that loads in place', () => {
+    // A Registry chart is listed with an empty placeholder chart, then gets its parsed chart in place.
+    const placeholder = createEmptyJSON('bms');
+    placeholder.metadata.bpm = 150;
+    const row = { id: 'registry:x', chart: placeholder, chartPath: 'release/song_N.bms' } as LibraryChart;
+    const listed = libraryChartReplaySlotTarget(row);
+    expect(listed).toEqual({ kind: 'chart', id: computeChartFingerprint(placeholder, { chartPath: row.chartPath }) });
+
+    const parsed = parseBMS('#BPM 150\n#00111:01010101\n');
+    Object.assign(row, { chart: parsed, chartPath: 'release/folder/song_N.bms' });
+    const loaded = libraryChartReplaySlotTarget(row);
+    expect(loaded).toEqual({ kind: 'chart', id: computeChartFingerprint(parsed, { chartPath: row.chartPath }) });
+    expect(loaded).not.toEqual(listed);
+    expect(libraryChartReplaySlotTarget(row)).toEqual(loaded);
+  });
 });
 
 describe('auto-save rules', () => {
@@ -124,6 +145,25 @@ describe('auto-save rules', () => {
     expect(qualifiesReplayAutoSave('clear-update', undefined, first)).toBe(true);
     expect(qualifiesReplayAutoSave('score-update', undefined, first)).toBe(false);
     expect(qualifiesReplayAutoSave('score-update-or-equal', undefined, first)).toBe(true);
+  });
+
+  test("LR2's own rules look at the play alone, and keep none that scored nothing", () => {
+    const best = { lamp: 'MAX' as const, exScore: 2000, maxCombo: 999, missCount: 0 };
+    const saves = (rule: 'lr2:clear' | 'lr2:full-combo', lamp: RecordPlay['lamp'], exScore = 100) =>
+      qualifiesReplayAutoSave(rule, best, { lamp, exScore, maxCombo: 1, missCount: 9 });
+    expect((['FAILED', 'ASSIST_EASY', 'EASY', 'EX_HARD'] as const).map((lamp) => saves('lr2:clear', lamp))).toEqual([
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect((['EX_HARD', 'FULL_COMBO', 'PERFECT'] as const).map((lamp) => saves('lr2:full-combo', lamp))).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect(saves('lr2:clear', 'EASY', 0)).toBe(false);
+    expect(saves('lr2:full-combo', 'FULL_COMBO', 0)).toBe(false);
   });
 
   test('picks the slots whose rule the play meets', () => {

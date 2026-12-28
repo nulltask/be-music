@@ -9,13 +9,24 @@ import {
   resolveLanePlayLabel,
   LOADING_WORD,
   resolveLaneRuns,
+  type BeMusicButtonColor,
   type BeMusicGameplayFrame,
   type BeMusicGameplayRuntime,
+  type BeMusicNote,
   type BeMusicSurface,
   backSpinChevron,
+  BUTTON_NOTE_LOOKS,
+  buttonLaneColor,
+  buttonNoteBody,
+  fillButtonNote,
+  fillRoundBar,
+  fillTailMark,
+  FREE_ZONE_LOOK,
   hellChargeZigzag,
   findWhiteLaneWidth,
   longNoteCentreLineAlpha,
+  releaseTriangle,
+  resolveButtonNoteHeight,
   resolveNoteHeight,
   resolveHellChargeLook,
   resolveLongNoteMarks,
@@ -98,14 +109,17 @@ export function drawGameplay({ context: ctx, width, height }: BeMusicSurface<'2d
 /** How far down the lanes the judgement word sits on the cabinet layout: low, just above the judgement line. */
 const CABINET_JUDGE_SHARE = 0.68;
 
+/** The dark a 9 KEY lane's button colour is tinted into (`LANE_FILL`'s darker one). */
+const BUTTON_LANE_BED = 0x16161a;
+
 /** Lane backgrounds, a light column for each held key, and the judgement line. */
 function drawLanes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): void {
   for (const lane of frame.lanes) {
-    ctx.fillStyle = LANE_FILL[lane.kind];
+    ctx.fillStyle = lane.button ? css(buttonLaneColor(lane.button, BUTTON_LANE_BED)) : LANE_FILL[lane.kind];
     ctx.fillRect(lane.x, lane.top, lane.w, lane.bottom - lane.top);
     if (lane.beam > 0) {
-      // One gradient serves every lane; how bright the beam is comes from the alpha.
-      ctx.fillStyle = beamGradient(ctx, lane.top, lane.bottom);
+      // One gradient serves every lane of a colour; how bright the beam is comes from the alpha.
+      ctx.fillStyle = beamGradient(ctx, lane.top, lane.bottom, lane.button);
       ctx.globalAlpha = lane.beam;
       ctx.fillRect(lane.x, lane.top, lane.w, lane.bottom - lane.top);
       ctx.globalAlpha = 1;
@@ -153,19 +167,34 @@ function fillPolygon(ctx: CanvasRenderingContext2D, points: readonly number[]): 
   ctx.fill();
 }
 
+/** The key beam's colour in every mode but 9 KEY. */
+const BEAM_COLOR = 0x3d7bff;
+
 const BEAM_GRADIENTS = new WeakMap<
   CanvasRenderingContext2D,
-  { top: number; bottom: number; gradient: CanvasGradient }
+  Map<number, { top: number; bottom: number; gradient: CanvasGradient }>
 >();
 
-/** The key-beam gradient (clear at the top, blue at the judgement line), made once per context and lane height. */
-function beamGradient(ctx: CanvasRenderingContext2D, top: number, bottom: number): CanvasGradient {
-  const cached = BEAM_GRADIENTS.get(ctx);
+/**
+ * The key-beam gradient (clear at the top, blue at the judgement line, in 9 KEY the lane's button colour), made once per
+ * context, colour and lane height.
+ */
+function beamGradient(
+  ctx: CanvasRenderingContext2D,
+  top: number,
+  bottom: number,
+  button: BeMusicButtonColor | undefined,
+): CanvasGradient {
+  const color = button ? BUTTON_NOTE_LOOKS[button].face : BEAM_COLOR;
+  let gradients = BEAM_GRADIENTS.get(ctx);
+  if (!gradients) BEAM_GRADIENTS.set(ctx, (gradients = new Map()));
+  const cached = gradients.get(color);
   if (cached && cached.top === top && cached.bottom === bottom) return cached.gradient;
+  const rgb = `${color >> 16}, ${(color >> 8) & 0xff}, ${color & 0xff}`;
   const gradient = ctx.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, 'rgba(61, 123, 255, 0)');
-  gradient.addColorStop(1, 'rgba(61, 123, 255, 0.45)');
-  BEAM_GRADIENTS.set(ctx, { top, bottom, gradient });
+  gradient.addColorStop(0, `rgba(${rgb}, 0)`);
+  gradient.addColorStop(1, `rgba(${rgb}, 0.45)`);
+  gradients.set(color, { top, bottom, gradient });
   return gradient;
 }
 
@@ -173,17 +202,38 @@ function beamGradient(ctx: CanvasRenderingContext2D, top: number, bottom: number
  * Tap notes as flat bars. Long notes: a translucent body with a white centre line between the head and tail bars; an
  * LN's tail (not judged) is translucent, a CN / HCN tail (judged on release) solid. An HCN's centre line zigzags and it
  * shows how it stands (HELL violet before it is reached, an orange glow while held, a dim red while let go), a back-spin
- * scratch's tail a chevron pointing back up the lane. A long note missed at the head or let go early draws at LR2's half
- * alpha.
+ * scratch's tail a chevron pointing down the lane. A long note missed at the head or let go early draws at LR2's half
+ * alpha. In 9 KEY the bars are round, in the colours of its buttons (`fillButtonNote`).
  */
 function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): void {
   const whiteLaneWidth = findWhiteLaneWidth(frame.lanes);
+  // FREE ZONEs under the notes: a band (`FREE_ZONE_LOOK`), not a long note.
+  ctx.fillStyle = css(FREE_ZONE_LOOK.color);
+  for (const zone of frame.freeZones ?? []) {
+    const height = zone.bottom - zone.top;
+    if (height <= 0) continue;
+    ctx.globalAlpha = FREE_ZONE_LOOK.fillAlpha * (zone.alpha ?? 1);
+    ctx.fillRect(zone.x, zone.top, zone.w, height);
+  }
+  ctx.globalAlpha = 1;
   for (const note of frame.longNotes) {
     const alpha = (note.state === 'dropped' ? DROPPED_LONG_NOTE_ALPHA : 1) * (note.alpha ?? 1);
     // A note is as tall as a share of its lane's width (every note as a white key's), standing on its bottom edge.
-    const noteHeight = resolveNoteHeight(note.w, whiteLaneWidth);
-    const bodyTop = note.top - noteHeight;
+    const { button } = note;
+    const noteHeight = button
+      ? resolveButtonNoteHeight(note.w, whiteLaneWidth)
+      : resolveNoteHeight(note.w, whiteLaneWidth);
+    // A round cap is centred on its judgement position, a flat one stands on it. The body runs between two round caps
+    // along their curves, and the centre line only between them.
+    const capBottom = button ? noteHeight / 2 : 0;
+    const bodyTop = button ? note.top : note.top - noteHeight;
     const bodyHeight = Math.max(1, note.bottom - note.top);
+    const lineTop = bodyTop + capBottom;
+    const lineHeight = button ? Math.max(0, bodyHeight - noteHeight) : bodyHeight;
+    const fillBody = (): void => {
+      if (button) fillPolygon(ctx, buttonNoteBody(note.x, note.w, note.top, note.bottom, noteHeight, 1));
+      else ctx.fillRect(note.x + 1, bodyTop, note.w - 2, bodyHeight);
+    };
     const marks = resolveLongNoteMarks(note);
     // A hell charge note shows how it stands: colour, glow and zigzag motion change together (`resolveHellChargeLook`).
     const look = marks.hellCharge ? resolveHellChargeLook(note.state, frame.nowMs) : undefined;
@@ -192,14 +242,16 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
       if (look.glow > 0) {
         ctx.globalAlpha = 0.3 * look.glow * alpha;
         ctx.fillRect(note.x - 3, bodyTop, note.w + 6, bodyHeight);
-        ctx.fillRect(note.x - 3, note.bottom - noteHeight - 3, note.w + 6, noteHeight + 6);
+        const glow = [note.x - 3, note.bottom + capBottom - noteHeight - 3, note.w + 6, noteHeight + 6] as const;
+        if (button) fillRoundBar(ctx, ...glow);
+        else ctx.fillRect(...glow);
       }
       ctx.globalAlpha = (0.2 + 0.3 * look.glow) * alpha;
-      ctx.fillRect(note.x + 1, bodyTop, note.w - 2, bodyHeight);
+      fillBody();
     } else {
-      ctx.fillStyle = NOTE_FILL[note.kind];
+      ctx.fillStyle = button ? css(BUTTON_NOTE_LOOKS[button].face) : NOTE_FILL[note.kind];
       ctx.globalAlpha = 0.25 * alpha;
-      ctx.fillRect(note.x + 1, bodyTop, note.w - 2, bodyHeight);
+      fillBody();
     }
     // Let go early, the centre line fades out with the hold.
     const line = longNoteCentreLineAlpha(note.releasedElapsedMs);
@@ -211,33 +263,53 @@ function drawNotes(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
       ctx.globalAlpha = (0.55 + 0.45 * look.glow) * alpha * line;
       strokePolyline(
         ctx,
-        hellChargeZigzag(note.x, note.w, bodyTop, bodyTop + bodyHeight, { nowMs: frame.nowMs, flow: look.flow }),
+        hellChargeZigzag(note.x, note.w, lineTop, lineTop + lineHeight, { nowMs: frame.nowMs, flow: look.flow }),
       );
     } else {
       ctx.fillStyle = '#ffffff';
       ctx.globalAlpha = 0.6 * alpha * line;
-      ctx.fillRect(note.x + note.w / 2 - 1, bodyTop, 2, bodyHeight);
+      ctx.fillRect(note.x + note.w / 2 - 1, lineTop, 2, lineHeight);
     }
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = NOTE_FILL[note.kind];
-    ctx.fillRect(note.x, note.bottom - noteHeight, note.w, noteHeight);
-    // An LN's tail is not judged: drawn translucent, where to let go. A CN / HCN tail is judged and stays solid.
-    if (!marks.judgedTail) ctx.globalAlpha = alpha * LN_TAIL_ALPHA;
-    ctx.fillRect(note.x, note.top - noteHeight, note.w, noteHeight);
-    if (marks.backSpin) {
+    // An LN's or an HLN's tail is not judged: drawn translucent, where to let go. A CN / HCN tail is judged and stays solid.
+    const tailAlpha = marks.judgedTail ? alpha : alpha * LN_TAIL_ALPHA;
+    drawCap(ctx, note, note.bottom, noteHeight, alpha);
+    drawCap(ctx, note, note.top, noteHeight, tailAlpha);
+    if (marks.backSpin || marks.release) {
+      // How the tail is taken: a hollow chevron to spin back, a solid triangle to let go.
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#ffffff';
-      fillPolygon(ctx, backSpinChevron(note.x, note.w, note.top, noteHeight));
+      fillTailMark(
+        ctx,
+        marks.backSpin
+          ? backSpinChevron(note.x, note.w, note.top, noteHeight)
+          : releaseTriangle(note.x, note.w, note.top + capBottom, noteHeight, whiteLaneWidth),
+      );
     }
     ctx.globalAlpha = 1;
   }
   for (const note of frame.notes) {
-    const noteHeight = resolveNoteHeight(note.w, whiteLaneWidth);
-    ctx.globalAlpha = note.alpha ?? 1;
-    ctx.fillStyle = NOTE_FILL[note.kind];
-    ctx.fillRect(note.x, note.y - noteHeight, note.w, noteHeight);
+    const noteHeight = note.button
+      ? resolveButtonNoteHeight(note.w, whiteLaneWidth)
+      : resolveNoteHeight(note.w, whiteLaneWidth);
+    drawCap(ctx, note, note.y, noteHeight, note.alpha ?? 1);
     ctx.globalAlpha = 1;
   }
+}
+
+/** One note, or one end of a long note: a flat bar standing on `y`, or in 9 KEY a round one centred on it. */
+function drawCap(
+  ctx: CanvasRenderingContext2D,
+  { button, kind, x, w }: Pick<BeMusicNote, 'button' | 'kind' | 'x' | 'w'>,
+  y: number,
+  noteHeight: number,
+  alpha: number,
+): void {
+  if (button) {
+    fillButtonNote(ctx, button, x, w, y, noteHeight, alpha);
+    return;
+  }
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = NOTE_FILL[kind];
+  ctx.fillRect(x, y - noteHeight, w, noteHeight);
 }
 
 /**
@@ -250,7 +322,7 @@ function drawHolds(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
     const y = lane.bottom;
     const ageMs = frame.nowMs - lane.holdStartedAtMs;
     const centerX = lane.x + lane.w / 2;
-    ctx.fillStyle = HOLD_GLOW;
+    ctx.fillStyle = lane.button ? css(BUTTON_NOTE_LOOKS[lane.button].face) : HOLD_GLOW;
     ctx.globalAlpha = 0.55 + 0.25 * Math.sin(ageMs / 90);
     ctx.fillRect(lane.x, y - 3, lane.w, 6);
     ctx.fillStyle = '#ffffff';
@@ -269,7 +341,7 @@ function drawHolds(ctx: CanvasRenderingContext2D, frame: BeMusicGameplayFrame): 
 /** Largest spark Plain draws (`holdSparks`' largest, 3.5 px, at 1.6x). */
 const PLAIN_SPARK_MAX = 3.5 * 1.6;
 
-/** The held lane's glow on the judgement line: the key beam's blue, brighter. */
+/** The held lane's glow on the judgement line: the key beam's blue, brighter. In 9 KEY it is the button's colour. */
 const HOLD_GLOW = 'rgb(120, 170, 255)';
 
 /** Each hit draws a ring that widens and fades over the effect's lifetime. */

@@ -1,7 +1,10 @@
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 import { CanvasTextMetrics, TextStyle, type Text } from 'pixi.js';
 import { layoutTabularRun } from '@be-music/player-skin-sdk';
+import { textFontGeneration } from '../../skins/pixi-kit/font-arrival.ts';
 import type { ChildPool } from '../../skins/pixi-kit/pools.ts';
+import type { PlayfieldMeasureLine } from '../types.ts';
+import { drawSkinLine } from './playfield/skin-line.ts';
 import type { BeMusicGuideLabelStyle } from '@be-music/player-skin-sdk';
 import {
   DEFAULT_BPM_GUIDE_KINDS,
@@ -135,6 +138,8 @@ export function renderBPMGuide(input: {
   pool: ChildPool;
   /** A source skin may already supply the colored marker lines: `false`, or the kinds whose lines to draw. */
   drawLines?: boolean | ReadonlySet<BPMGuideKind>;
+  /** The skin's own lines for a kind, each drawn once at a change over its own width, in place of the marker line. */
+  skinLines?: (kind: BPMGuideKind) => readonly PlayfieldMeasureLine[] | undefined;
   /** Which kinds of label to show; beatoraja's BPM and STOP by default. */
   kinds?: BPMGuideKinds;
   /** The skin's label look; beatoraja's monospace and colours without one. */
@@ -178,10 +183,16 @@ export function renderBPMGuide(input: {
       if (sides.has(key)) continue;
       sides.add(key);
       const color = style?.colors?.[event.kind] ?? DEFAULT_BPM_GUIDE_COLORS[event.kind];
+      const skinLines = input.skinLines?.(event.kind);
+      if (skinLines !== undefined && sides.size === 1) {
+        for (const line of skinLines) drawSkinLine(input.pool, line, y, alpha, `bpm-guide-line:${event.kind}`);
+      }
       const drawLine =
-        input.drawLines === undefined || input.drawLines === true
-          ? true
-          : input.drawLines !== false && input.drawLines.has(event.kind);
+        skinLines !== undefined
+          ? false
+          : input.drawLines === undefined || input.drawLines === true
+            ? true
+            : input.drawLines !== false && input.drawLines.has(event.kind);
       if (drawLine) input.pool.acquireGraphics().rect(lane.x, Math.round(y), lane.w, 1).fill({ color, alpha });
       const fontFamily = style?.fontFamily ?? 'monospace';
       const fontWeight = style?.fontWeight ?? 'normal';
@@ -202,6 +213,7 @@ export function renderBPMGuide(input: {
         text.style.fontWeight = fontWeight;
         text.style.fontSize = fontSize;
         text.style.fill = color;
+        refreshGuideStyle(text.style, glyph.char);
         text.anchor.set(0.5, 1);
         text.scale.set(place.scale);
         glyphs.push({ text, x: (glyph.x + glyph.w / 2 - run.width) * place.scale });
@@ -233,10 +245,20 @@ export type GuideTextMeasure = (text: string, font: GuideFont) => { width: numbe
 
 const GUIDE_STYLES = new Map<string, TextStyle>();
 const GUIDE_MEASURES = new Map<string, { width: number; height: number }>();
+/** The font generation each pooled label's own style was last drawn in. */
+const GUIDE_GENERATIONS = new WeakMap<TextStyle, number>();
+
+/** Has Pixi measure and rasterize a pooled label again once faces have arrived that draw `text` differently. */
+function refreshGuideStyle(style: TextStyle, text: string): void {
+  const generation = textFontGeneration(text);
+  if ((GUIDE_GENERATIONS.get(style) ?? 0) === generation) return;
+  GUIDE_GENERATIONS.set(style, generation);
+  style.update();
+}
 
 /** {@link GuideTextMeasure} through Pixi's text metrics, cached by font and text. */
 export function measureGuideText(text: string, font: GuideFont): { width: number; height: number } {
-  const fontKey = `${font.fontWeight} ${font.fontSize}px ${font.fontFamily}`;
+  const fontKey = `${textFontGeneration(text)} ${font.fontWeight} ${font.fontSize}px ${font.fontFamily}`;
   const key = `${fontKey}\u0000${text}`;
   let measured = GUIDE_MEASURES.get(key);
   if (measured === undefined) {

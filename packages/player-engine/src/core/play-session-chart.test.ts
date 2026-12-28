@@ -37,6 +37,7 @@ describe('withPreparedChartCalibration', () => {
 describe('resolveSessionStart', () => {
   it('starts at the asked second, or at 0 for an unusable one', () => {
     expect(resolveSessionStart({ startAtSeconds: 12 }, chart())).toEqual({
+      chartStartSeconds: 0,
       startAtSeconds: 12,
       practiceLoopStartSeconds: 12,
     });
@@ -45,13 +46,36 @@ describe('resolveSessionStart', () => {
     expect(resolveSessionStart({}, chart()).startAtSeconds).toBe(0);
   });
 
+  it('starts before the chart by the opening measure, and goes back no further than there', () => {
+    expect(resolveSessionStart({ openingMeasureSeconds: 2 }, chart())).toEqual({
+      chartStartSeconds: -2,
+      startAtSeconds: -2,
+      practiceLoopStartSeconds: -2,
+    });
+    // An asked start is where the play begins; the lead-in stays there to seek back to.
+    expect(resolveSessionStart({ openingMeasureSeconds: 2, startAtSeconds: 12 }, chart())).toMatchObject({
+      chartStartSeconds: -2,
+      startAtSeconds: 12,
+    });
+    for (const openingMeasureSeconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(resolveSessionStart({ openingMeasureSeconds }, chart()).chartStartSeconds).toBe(0);
+    const practice = { startMs: 0 } as NonNullable<PlayerOptions['practice']>;
+    expect(
+      resolveSessionStart(
+        { practice, openingMeasureSeconds: 2 },
+        chart({ practicePlayStartSeconds: -2, practiceLoopStartSeconds: -2 }),
+      ),
+    ).toEqual({ chartStartSeconds: -2, startAtSeconds: -2, practiceLoopStartSeconds: -2 });
+  });
+
   it('starts PRACTICE where the prepared chart says and loops back to its own loop start', () => {
     const practice = { startMs: 5000 } as NonNullable<PlayerOptions['practice']>;
     expect(
       resolveSessionStart({ practice }, chart({ practicePlayStartSeconds: 4, practiceLoopStartSeconds: -1 })),
-    ).toEqual({ startAtSeconds: 4, practiceLoopStartSeconds: 0 });
+    ).toEqual({ chartStartSeconds: 0, startAtSeconds: 4, practiceLoopStartSeconds: 0 });
     // An asked start wins over the loop start too.
     expect(resolveSessionStart({ practice, startAtSeconds: 7 }, chart({ practiceLoopStartSeconds: 3 }))).toEqual({
+      chartStartSeconds: 0,
       startAtSeconds: 7,
       practiceLoopStartSeconds: 7,
     });
@@ -91,14 +115,17 @@ describe('assertPreparedChartModifiers', () => {
 });
 
 describe('removeSessionMines', () => {
-  it('empties the shared mine array and counts the mines as changes under REMOVE only', () => {
+  it('empties the shared mine arrays and counts the mines as changes under REMOVE only', () => {
     const landmineNotes = [{}, {}] as PreparedPlaybackChartData['landmineNotes'];
-    const prepared = chart({ landmineNotes, mineModifierChangeCount: 1 });
+    const renderLandmineNotes = [...landmineNotes];
+    const prepared = chart({ landmineNotes, renderLandmineNotes, mineModifierChangeCount: 1 });
     removeSessionMines(prepared, {});
     expect(landmineNotes).toHaveLength(2);
     removeSessionMines(prepared, { mineModifier: 'REMOVE' });
     expect(prepared.landmineNotes).toBe(landmineNotes);
     expect(landmineNotes).toHaveLength(0);
+    expect(prepared.renderLandmineNotes).toBe(renderLandmineNotes);
+    expect(renderLandmineNotes).toHaveLength(0);
     expect(prepared.mineModifierChangeCount).toBe(3);
   });
 });
@@ -108,13 +135,12 @@ describe('resolveTextPlaybackEndSeconds', () => {
     typeof resolveTextPlaybackEndSeconds
   >[0]['cues'];
 
+  const chartInPlay = { freezeSeconds: Infinity };
+
   it('runs a second past the last option cue before the reversal', () => {
-    expect(resolveTextPlaybackEndSeconds({ cues }, chart(), {})).toBe(10);
-    const reversing = chart({
-      resolvedChart: { reversal: { seconds: 5 } } as PreparedPlaybackChartData['resolvedChart'],
-    });
-    expect(resolveTextPlaybackEndSeconds({ cues }, reversing, {})).toBe(5);
-    expect(resolveTextPlaybackEndSeconds({ cues: [] }, chart(), {})).toBe(0);
+    expect(resolveTextPlaybackEndSeconds({ cues }, { chartInPlay }, {})).toBe(10);
+    expect(resolveTextPlaybackEndSeconds({ cues }, { chartInPlay: { freezeSeconds: 5 } }, {})).toBe(5);
+    expect(resolveTextPlaybackEndSeconds({ cues: [] }, { chartInPlay }, {})).toBe(0);
   });
 
   it('runs to a NONSTOP stage’s last text cue, within the stage', () => {
@@ -126,14 +152,14 @@ describe('resolveTextPlaybackEndSeconds', () => {
       endSeconds: 200,
     };
     const chartTextStages = [stage] as unknown as PlayerOptions['chartTextStages'];
-    expect(resolveTextPlaybackEndSeconds({ cues: [] }, chart(), { chartTextStages })).toBe(102);
+    expect(resolveTextPlaybackEndSeconds({ cues: [] }, { chartInPlay }, { chartTextStages })).toBe(102);
     const short = [{ ...stage, endSeconds: 101 }] as unknown as PlayerOptions['chartTextStages'];
-    expect(resolveTextPlaybackEndSeconds({ cues: [] }, chart(), { chartTextStages: short })).toBe(101);
+    expect(resolveTextPlaybackEndSeconds({ cues: [] }, { chartInPlay }, { chartTextStages: short })).toBe(101);
   });
 
   it('adds nothing to PRACTICE or a chart with a fixed end', () => {
     const practice = { startMs: 0 } as NonNullable<PlayerOptions['practice']>;
-    expect(resolveTextPlaybackEndSeconds({ cues }, chart(), { practice })).toBe(0);
-    expect(resolveTextPlaybackEndSeconds({ cues }, chart({ fixedEnd: true }), {})).toBe(0);
+    expect(resolveTextPlaybackEndSeconds({ cues }, { chartInPlay }, { practice })).toBe(0);
+    expect(resolveTextPlaybackEndSeconds({ cues }, { chartInPlay, fixedEnd: true }, {})).toBe(0);
   });
 });

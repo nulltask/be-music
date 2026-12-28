@@ -2,7 +2,7 @@
 
 # Services and environments
 
-> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. Registry and Editor remain planned.
+> Status: Dashboard, Accounts, Player, Scoreboard and Donate have production and preview deployments. Accounts runs in the Dashboard Worker on the Dashboard host, owns authentication and issues OIDC identities; app cookies are host-only. The Registry Worker (`packages/app-registry`) is deployed to the preview only; Editor remains planned.
 
 ## 1. Services
 
@@ -11,7 +11,7 @@ Be-Music account.
 
 | Service    | Production host           | What it does                                                                                               |
 | ---------- | ------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Dashboard  | `be-music.app`            | The signed-in user's home, linking to every service                                                        |
+| Dashboard  | `be-music.app`            | The top page introduces Be-Music; `/dashboard` is the signed-in user's home, linking to every service      |
 | Accounts   | `be-music.app`            | Sign-in, accounts, passkeys; the OIDC provider every other service uses. Part of the Dashboard Worker      |
 | Player     | `play.be-music.app`       | The browser player                                                                                         |
 | Scoreboard | `scoreboard.be-music.app` | Rankings                                                                                                   |
@@ -40,6 +40,7 @@ flowchart LR
 ```
 
 - The Editor works without signing in for local export; publishing to the Registry needs an account.
+- The Registry's draft design is the [Be-Music Registry implementation specification](./registry-spec.md).
 - Courses and dan certifications refer to charts by the [Be-Music Fingerprint](./fingerprint-spec.md), the same key the
   Scoreboard uses.
 - Donations never unlock features. Supporters are listed only with their consent, as a thank-you.
@@ -67,17 +68,18 @@ secrets and accounts.
 flowchart LR
   M[main] --> PR[production<br/>*.be-music.app]
   V[devel] --> PV[preview<br/>*.preview.be-music.app]
-  B[other branches] --> BV[preview versions<br/>*.be-music.workers.dev]
 ```
 
-- **Branch preview URLs** are not registered OIDC clients. Authentication is supported at the fixed production and preview origins; register another exact client/callback explicitly to add a deployment.
+- **Other branches** are not deployed and have no preview URL. Authentication is supported at the fixed production and preview origins; register another exact client/callback explicitly to add a deployment.
 - **Third-party services** have separate preview credentials: their own Discord and Google OAuth applications, and
   Stripe test-mode keys for `donate-preview`. Discord's redirect URI is
   `https://be-music.app/api/auth/callback/discord` in production and
   `https://preview.be-music.app/api/auth/callback/discord` in preview. Google's redirect URI is
   `https://be-music.app/api/auth/callback/google` in production and
   `https://preview.be-music.app/api/auth/callback/google` in preview.
-- **Visibility**: preview hosts are kept out of search engines and sit behind Cloudflare Access (section 2.1).
+- **Visibility**: preview hosts sit behind Cloudflare Access (section 2.1), which also keeps search engines out. The
+  Player and the Registry, parts of which stay public, send `X-Robots-Tag: noindex` on every preview response,
+  including the user content host's.
 - **Certificates**: hosts two levels below `be-music.app` (`play.preview.be-music.app`) are not covered by the zone's
   universal certificate (`*.be-music.app`). Worker custom domains issue one certificate per hostname; check this on the
   first preview host.
@@ -85,7 +87,8 @@ flowchart LR
 ### 2.1 Preview access
 
 Only allowed people can open the preview. One Cloudflare Access application covers `preview.be-music.app` and
-`*.preview.be-music.app`; its policy allows a list of email addresses, signed in with GitHub. Production stays public.
+`*.preview.be-music.app`; its policy allows the email addresses in one rule group, signed in with GitHub or
+with a one-time PIN sent by email, so testers need no GitHub account. Production stays public.
 
 ```mermaid
 flowchart LR
@@ -101,16 +104,39 @@ flowchart LR
   through its `ACCOUNTS` Service Binding to the Dashboard Worker (`@be-music/service-auth-client`), not the public
   network. A Worker without the binding uses `fetch`, which Access would block. Donate, in its own repository, needs
   the same binding before its preview host can go behind Access.
-- **No other way in**: `play-preview`, `scoreboard-preview` and `dashboard-preview` turn off `workers.dev` and
-  version preview URLs, so they answer only on their custom domains.
+- **No other way in**: `play-preview`, `scoreboard-preview`, `dashboard-preview` and `registry-preview` turn off
+  `workers.dev` and version preview URLs, so they answer only on their custom domains.
 - **The web app manifest** is requested with credentials (`crossorigin="use-credentials"`), so the Player still
   installs behind Access.
+- **One host stays public**: the preview's user content host (`usercontent.preview.be-music.app`) has an Access
+  application of its own with a Bypass policy, which wins over the wildcard for that host alone. Players outside the
+  browser read published files anonymously and cannot sign in to Access; the host serves only files of published
+  releases ([ADR 0048](./adr/0048-user-content-subdomain.md)). `access-apply.ts` creates it when `USER_CONTENT_DOMAIN`
+  is a subdomain of the site.
+- **Four paths of the Registry stay public**: `registry.preview.be-music.app/v0/*`, `/preview/*`, `/bemuse/*` and
+  `/tables/*` have an Access application with the same Bypass policy. The Player reads the Registry's API and a draft's
+  preview link from its own origin, and Bemuse reads the Bemuse catalogs from its own; a cross-origin `fetch` carries no
+  Access session. beatoraja reads the difficulty tables outside a browser and cannot sign in to Access. The Registry's
+  other pages and signing in to Accounts stay behind Access. The API and a table's author pages, which also live under
+  `/tables/`, authorize each request as in production, and a preview link is a signed token that expires.
+- **The Scoreboard summary stays public**: `scoreboard.preview.be-music.app/api/v0/me/summary` has an Access
+  application with the same Bypass policy, because the Dashboard's page reads it from its own origin. The summary
+  answers only a Scoreboard session, and the Scoreboard's pages and signing in to Accounts stay behind Access.
+- **The Player's embed stays public**: `play.preview.be-music.app/embed/*`, `/assets/*`, `/ffmpeg-core/*` and
+  `/favicon.svg` have an Access application with the same Bypass policy, because a Registry track page frames the embed,
+  and an iframe from another site carries no Access session; Access's sign-in page also refuses to be framed. These
+  paths are the player's public build and the embed page, which signs no one in and records nothing. The player's own
+  page, the URL proxy and the Scoreboard API stay behind Access.
 - **Setting it up**: `scripts/cloudflare/access.ts` defines the application and policy, and
   `node scripts/cloudflare/access-apply.ts` prints them; `--apply` creates or updates them. It reads
   `CLOUDFLARE_ACCOUNT_ID`, `SITE_DOMAIN`, `CLOUDFLARE_API_TOKEN` (Access: Apps and Policies Edit; Access: Organizations, Identity
-  Providers, and Groups Read) and `ACCESS_ALLOWED_EMAILS` from the environment or `.env.cloudflare`. The addresses are
-  personal data and stay out of the repository; the rest of the configuration is not secret. Add the GitHub identity
-  provider in Zero Trust (Settings → Authentication) once before the first run.
+  Providers, and Groups Read) from the environment or `.env.cloudflare`. Before the first run, add the GitHub and
+  One-time PIN login methods (Settings → Authentication) and the rule group below in Zero Trust.
+- **Who may open it**: the rule group `Be-Music preview testers` (Zero Trust → Access controls → Policies → Rule groups)
+  lists the allowed addresses in an Include rule with the Emails selector. Add or remove people there; the script
+  refers to the group and never changes it, so nothing needs applying again. The addresses are personal data and stay
+  out of the repository. Access sends no invitation, so send testers the URL. Removing someone stops new sign-ins;
+  revoke their session as well to end one that is still open (up to a month).
 
 ## 3. Sign-in
 
@@ -147,39 +173,39 @@ sequenceDiagram
 - **Calls between services** go through the server: the browser talks to its own service, which calls another
   service's API with the user's access token. The callee verifies the token against Accounts' JWKS, so services share
   no database and need no CORS for signed-in calls. Public read-only endpoints may allow CORS.
-- **Sessions and sign-out**: each app has a separate encrypted `__Host-be-music.session` cookie, valid for at most 10 minutes and never longer than its tokens. Tokens stay in HttpOnly cookies and server-side requests; browser session endpoints expose identity only. There are no refresh tokens. Once an app session expires, use Sign in again; Accounts normally completes the redirect without another credential prompt. App sign-out clears that app's cookie. Accounts sign-out ends SSO; existing app sessions can remain valid for up to 10 minutes. Immediate global logout is not implemented.
+- **Sessions and sign-out**: each app has a separate encrypted `__Host-be-music.session` cookie, valid for at most 10 minutes and never longer than its tokens. Tokens stay in HttpOnly cookies and server-side requests; browser session endpoints expose identity only. There are no refresh tokens. Once an app session expires, the next page the user opens in that app signs them in again through Accounts without a prompt while the Accounts session lasts; Sign in does the same. A page that stays open renews it in a hidden frame before a request that needs it: the Registry when a request is refused, the Player before it sends a play and when a library call is refused. The authorization response carries `Cross-Origin-Resource-Policy: same-site`, because the cross-origin isolated Player would otherwise have that redirect blocked in its frame. Where the services share a site domain, one cookie on that domain carries the sign-in state ([ADR 0050](./adr/0050-shared-sign-in-state.md)): signing in on any host signs the others in on their next page, and signing out on any host signs every host out, Accounts included, on its next request. On `workers.dev`, where each host is a site of its own, app sign-out clears only that app's cookie, and app sessions outlive an Accounts sign-out by up to 10 minutes.
+- **A guest's session**: a guest has no way to sign in again, so its session may register a passkey at any age, where a kept account needs one younger than a day. Keeping the account replaces the Accounts session, so every service that shares the sign-in state reads the account again on its next page instead of showing the guest until its own session ends. A service that lets a guest sign in to another account adds `choose_account=1` to its sign-in URL: Accounts then shows its sign-in page instead of returning as the same guest, and the guest's plays move to the account signed in to.
+- **How long a sign-in may take**: Accounts' signed request (`oauth_query`) lasts 10 minutes. The sign-in page and the welcome make the same request again when it has ended; the app keeps its state for an hour. A silent sign-in that fails for any reason shows the page signed out and pauses for a minute.
 - **Redirect URIs** are registered per client and matched exactly, including in preview. Clients use authorization code + S256 PKCE, `state`, `nonce`, issuer/audience checks and signed ID-token verification. Public first-party clients have no client secret and cannot register other clients. APIs accept resource-bound access tokens with the `be-music:api` scope, not ID tokens.
 
 ### Welcome after sign-up
 
-A new account is welcomed once, on Accounts' `/welcome`, before it goes back to where the sign-up started. The welcome has three steps, and each can be left for later:
+After sign-up, Accounts shows two screens at `/welcome`:
 
-1. **Profile**: the display name (the placeholder `Anonymous` / `Player` is left out of the field), the handle, checked as it is typed (`GET /api/profile/handle`), and the avatar.
-2. **Keep the account** (guests only): what a guest cannot do (sign in on other devices, appear in rankings), and a passkey, Google or Discord to keep it.
-3. **Done**: back to the app that asked for the sign-in, or on to Play, the Scoreboard or the Dashboard.
+1. **Profile**: choose a display name or skip setup. The field omits the placeholders `Anonymous` and `Player`. Expand the optional settings to change the handle (checked as you type with `GET /api/profile/handle`) and avatar.
+2. **Done**: return to the app that requested sign-in. After direct registration, choose Play, Scoreboard, Registry or the dashboard. Guests can add a passkey or link Google or Discord here. Guests who started on the home page can go straight to Play.
 
 ```mermaid
 flowchart LR
   signUp[Sign-up] --> check{welcomed?}
   check -->|no| profile[Profile]
-  profile --> guest{guest?}
-  guest -->|yes| keep[Keep the account]
-  guest -->|no| finish[Done]
-  keep --> finish
-  finish --> back[Back to the app]
+  profile --> finish[Done]
+  finish -->|optional for guests| link[Add a sign-in method]
+  link --> finish
+  finish --> back[Open the app]
   check -->|yes| back
 ```
 
-- **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the last step, or leaving it for later there, records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
+- **Who sees it**: a profile whose `onboarded_at` is empty. Reaching the final screen records the time (`POST /api/profile/onboarded`). Profiles that existed before the welcome count as welcomed (migration `0003`).
 - **Keeping a guest account** welcomes it again: the placeholder name `Anonymous` becomes `Player`, as the Scoreboard renames it, and `onboarded_at` is cleared so the player can name the account they now keep (`onAccountKept`).
-- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and the Dashboard's `/` redirect there too. `next` is a path on this host only.
-- **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees.
+- **Where it comes in**: the sign-in page script sends a new account to `/welcome` before it continues the app's sign-in request (`oauth_query`), so the authorization code is made only afterwards; `/account` and `/dashboard` redirect there too, while the top page stays open. `next` is a path on this host only.
+- **Start with a passkey** on the sign-in page makes a guest account and registers a passkey for it at once, so a passkey can start an account without a guest step the player sees. If the passkey is not created, the welcome says that the account is a guest for now.
 
 ### 3.1 Identity ownership and migration
 
 Accounts has its own D1 (`dashboard` / `dashboard-preview`) for users, provider links, passkeys, sessions, signing keys and OAuth client state. It never calls the Scoreboard during login.
 
-The Scoreboard owns public profiles and scores. `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Scoreboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
+The Scoreboard owns scores and keeps a projection of the public profiles, which Accounts owns ([Storage ownership](#storage-ownership)). `oidc_identity` maps `(issuer, subject)` to its local player ID. A verified token creates the local mirror/profile lazily; email is never a linking key. Existing mappings keep the original player IDs and score ownership. Signed guest-link claims let the Scoreboard transfer guest plays idempotently when an account is linked, without giving Accounts access to score tables.
 
 When Accounts moved into the Dashboard Worker, its database was recreated empty and the one-time identity and profile migration scripts were removed ([ADR 0039](./adr/0039-accounts-in-dashboard.md)). Scoreboard mappings under the former issuer `https://accounts.be-music.app/api/auth` no longer match any account.
 
@@ -187,10 +213,12 @@ When Accounts moved into the Dashboard Worker, its database was recreated empty 
 
 ## 4. User content
 
-- Files users upload to the Registry (BMS, audio, images) are served from a separate registrable domain, never from a
-  subdomain of `be-music.app`, so uploaded content cannot reach the services' cookies or pages.
-- Public files may be served from a public bucket. Private and unlisted files are served through short-lived signed
-  URLs.
+- Files users upload to the Registry (BMS, audio, images) are served from a host that serves nothing else:
+  `usercontent.be-music.app`, and `usercontent.preview.be-music.app` for the preview. It is a subdomain of the site, allowed under
+  the conditions of [ADR 0048](./adr/0048-user-content-subdomain.md): nothing it serves can run script, it sets no
+  cookies, and the services' cookies are host-only. An instance may use a separate registrable domain instead.
+- Every file is served through the Registry's delivery handler, which checks the release's publication state; no bucket
+  is public.
 - The Registry needs terms of use, a takedown request channel and reporting before it accepts uploads, since BMS often
   uses third-party music.
 
@@ -199,16 +227,17 @@ When Accounts moved into the Dashboard Worker, its database was recreated empty 
 The source is public, and an instance may run its services on any hosts. Everything the official instance pins is
 configuration:
 
-| Setting               | Meaning                                                                |
-| --------------------- | ---------------------------------------------------------------------- |
-| `PUBLIC_ORIGIN`       | The service's own origin; callback URLs derive from it                 |
-| `AUTH_ISSUER`         | Exact issuer, e.g. `https://example.com/api/auth`                      |
-| `OIDC_CLIENT_ID`      | Registered public PKCE client ID                                       |
-| `SESSION_SECRET`      | A separate random secret of at least 32 characters per app/environment |
-| `API_AUDIENCE`        | Exact protected API resource URI                                       |
-| `OIDC_CLIENTS`        | Accounts JSON map of client ID to exact app origin                     |
-| `PASSKEY_RP_ID`       | Accounts only; the relying party ID, e.g. the Dashboard host           |
-| `USER_CONTENT_ORIGIN` | Registry only; where uploaded files are served from                    |
+| Setting                 | Meaning                                                                |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `PUBLIC_ORIGIN`         | The service's own origin; callback URLs derive from it                 |
+| `AUTH_ISSUER`           | Exact issuer, e.g. `https://example.com/api/auth`                      |
+| `OIDC_CLIENT_ID`        | Registered public PKCE client ID                                       |
+| `SESSION_SECRET`        | A separate random secret of at least 32 characters per app/environment |
+| `API_AUDIENCE`          | Exact protected API resource URI                                       |
+| `REGISTRY_API_AUDIENCE` | Accounts only; the Registry's API resource URI, a resource of its own  |
+| `OIDC_CLIENTS`          | Accounts JSON map of client ID to exact app origin                     |
+| `PASSKEY_RP_ID`         | Accounts only; the relying party ID, e.g. the Dashboard host           |
+| `USER_CONTENT_ORIGIN`   | Registry only; where uploaded files are served from                    |
 
 - Accounts reads its list of clients and redirect URIs from configuration.
 - Discord and Google are optional: an instance can start with passkeys and guest sessions only. Discord sign-in
@@ -225,35 +254,39 @@ configuration:
 
 ## 6. Deployment
 
-| Service    | Today                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------- |
-| Dashboard  | `dashboard` / `dashboard-preview`, a temporary page showing the session and links      |
-| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                |
-| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build) |
-| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                     |
-| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                      |
+| Service    | Today                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------ |
+| Dashboard  | `dashboard` / `dashboard-preview`: the introduction (`/`) and the Dashboard (`/dashboard`) |
+| Accounts   | Part of `dashboard` / `dashboard-preview`: the OIDC provider and its D1                    |
+| Player     | `play` / `play-preview` (`packages/worker-play`, serving `@be-music/app-play`'s build)     |
+| Scoreboard | `scoreboard` / `scoreboard-preview`, pages at the root of its host                         |
+| Registry   | `registry` / `registry-preview` (`packages/app-registry`), preview only                    |
+| Donate     | `donate` / `donate-preview`, OIDC login and public financial data                          |
 
 The monorepo Workers deploy with `cf` from `cloudflare.config.ts`; Donate uses Wrangler in its private content repository. `.github/workflows/deploy.yml` deploys `main` to
 production and `devel` to the preview. All of them run in the Be-Music Cloudflare account, which bills only Be-Music.
 Its `workers.dev` subdomain is `be-music.workers.dev`.
 
-The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `SCOREBOARD_D1_PREVIEW_ID` and `SCOREBOARD_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). So do where the services answer and where the Workers run, so another operator can deploy Be-Music to their own account, with or without a domain of their own. `SITE_DOMAIN` is the production domain (`be-music.app`), whose zone must be in the account: the Dashboard runs on it, every other service on a subdomain, and the preview under `preview.<SITE_DOMAIN>`. Without a domain, `WORKERS_DEV_SUBDOMAIN` is the account's `workers.dev` subdomain and each Worker answers on `<worker>.<subdomain>.workers.dev` (`dashboard`, `play`, `scoreboard`, and `dashboard-preview` and so on for the preview); the preview is then public unless Access is turned on for each Worker's `workers.dev` route. `WORKER_PLACEMENT_REGION` (`aws:ap-northeast-1`) pins the Scoreboard and Dashboard Workers to the cloud region of their D1 primaries, and leaving it empty runs them next to the visitor. The deploy workflow sets the IDs from GitHub secrets and the rest from GitHub variables of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to (only one of `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN` is needed, and `WORKER_PLACEMENT_REGION` is optional); `cf dev` and `--local` migrations run without them and link the official `be-music.app` hosts.
+The account ID and the D1 database IDs are not in the repository. `cloudflare.config.ts` and the `db:migrate:*` scripts read `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_D1_PREVIEW_ID`, `DASHBOARD_D1_PRODUCTION_ID`, `SCOREBOARD_D1_PREVIEW_ID`, `SCOREBOARD_D1_PRODUCTION_ID`, `REGISTRY_D1_PREVIEW_ID` and `REGISTRY_D1_PRODUCTION_ID` from the environment (`scripts/cloudflare/env.ts`). So do where the services answer and where the Workers run, so another operator can deploy Be-Music to their own account, with or without a domain of their own. `SITE_DOMAIN` is the production domain (`be-music.app`), whose zone must be in the account: the Dashboard runs on it, every other service on a subdomain, and the preview under `preview.<SITE_DOMAIN>`. Without a domain, `WORKERS_DEV_SUBDOMAIN` is the account's `workers.dev` subdomain and each Worker answers on `<worker>.<subdomain>.workers.dev` (`dashboard`, `play`, `scoreboard`, `registry`, and `dashboard-preview` and so on for the preview); the preview is then public unless Access is turned on for each Worker's `workers.dev` route. `WORKER_PLACEMENT_REGION` (`aws:ap-northeast-1`) pins the Scoreboard and Dashboard Workers to the cloud region of their D1 primaries, and leaving it empty runs them next to the visitor. The deploy workflow sets the IDs from GitHub secrets and the rest from GitHub variables of the same names; to deploy from a machine, copy `.env.cloudflare.example` to the git-ignored `.env.cloudflare` and fill it in. A deploy or a remote migration without them fails rather than using whichever account `cf` is signed in to (only one of `SITE_DOMAIN` and `WORKERS_DEV_SUBDOMAIN` is needed, and `WORKER_PLACEMENT_REGION` is optional); `cf dev` and `--local` migrations run without them and link the official `be-music.app` hosts.
 
-The services link to each other through the origins their bindings carry, not by guessing from their own host, because `workers.dev` hosts share no parent domain: the Dashboard and Accounts use `PLAY_ORIGIN`, `SCOREBOARD_ORIGIN` and `OIDC_CLIENTS`, and the Scoreboard uses `AUTH_ISSUER` and `PLAY_ORIGIN`. One Player build serves every deployment, so the `play` Worker writes the origins into each page it serves as a `<meta name="be-music-service-origins">` element (`packages/worker-play/src/service-origins.ts`), and `PLAY_ENVIRONMENT` gives the preview its title on any host. A page without them, such as one from a local dev server, derives its siblings from its host and falls back to `be-music.app`.
+The services link to each other through the origins their bindings carry, not by guessing from their own host, because `workers.dev` hosts share no parent domain: the Dashboard and Accounts use `PLAY_ORIGIN`, `SCOREBOARD_ORIGIN` and `OIDC_CLIENTS`, the Scoreboard uses `AUTH_ISSUER`, `PLAY_ORIGIN` and `REGISTRY_ORIGIN`, and the Registry uses `SCOREBOARD_ORIGIN` for its links to the Scoreboard ([ADR 0055](./adr/0055-registry-scoreboard-bindings.md)). One Player build serves every deployment, so the `play` Worker writes the origins into each page it serves as a `<meta name="be-music-service-origins">` element (`packages/worker-play/src/service-origins.ts`), and `PLAY_ENVIRONMENT` gives the preview its title on any host. A page without them, such as one from a local dev server, derives its siblings from its host and falls back to `be-music.app`.
 
-The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it.
+The Player is an installable web app with a service worker ([player-browser.md](./player-browser.md#installing-the-player)). The `play` Worker serves the service worker (`/sw.js`) with `Cache-Control: no-cache` and the web app manifest (`/manifest.webmanifest`) with `application/manifest+json`, whatever the Static Assets defaults are (`packages/worker-play/src/pwa-assets.ts`). The service worker never caches the Worker's own routes (`/api/*`, `/__url-load-proxy`), so sign-in, player settings and the Scoreboard API always reach the Worker; it keeps the ffmpeg core from R2 once a transcode has loaded it, and the default SoundFont from R2 once a `.bmd` chart has loaded it.
 
-Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (Google Fonts, avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
+Every response from the `play` Worker carries `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: credentialless` (`packages/worker-play/src/cross-origin-isolation.ts`; the dev server sends the same), so the player is cross-origin isolated. Isolation makes the browser coarsen `performance.now()` and input event timestamps less (Chromium: 5 µs instead of 100 µs), so key presses are judged and recorded in replays more finely, and gives the BGA transcode `SharedArrayBuffer`. `credentialless` rather than `require-corp` keeps cross-origin resources that send no `Cross-Origin-Resource-Policy` (avatars on the providers' CDNs) loading, without cookies. Sign-in navigates the whole page, so `same-origin` opener isolation does not affect it. A browser without `credentialless` support (Safari) ignores the header and runs unisolated, as before.
+
+The Registry's deployment, rollback and incident procedures are in [Registry operations](./registry-operations.md).
 
 ## Storage ownership
 
 Accounts owns public profiles and avatars; all edits take place there. Scoreboard retains only its public ranking projection, player identity mappings and score data. See [ADR 0009](./adr/0009-accounts-profiles.md) for synchronization and the migration sequence.
 
-| Worker                              | D1             | R2                                                    |
-| ----------------------------------- | -------------- | ----------------------------------------------------- |
-| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards |
-| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core                           |
-| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars              |
-| `donate` / `donate-preview`         | None           | None; financial data stays in its repository          |
+| Worker                              | D1             | R2                                                                                                                                                                                          |
+| ----------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scoreboard` / `scoreboard-preview` | Same as Worker | Same as Worker: replays, chart documents, share cards                                                                                                                                       |
+| `play` / `play-preview`             | None           | Same as Worker: FFmpeg core, default SoundFont (`soundfont/`)                                                                                                                               |
+| `registry` / `registry-preview`     | Same as Worker | `registry-staging` / `registry-staging-preview`: uploads before the scan; `registry-artifacts` / `registry-artifacts-preview`: blobs of drafts and releases, conversions and Bemuse exports |
+| `dashboard` / `dashboard-preview`   | Same as Worker | `accounts` / `accounts-preview`: avatars                                                                                                                                                    |
+| `donate` / `donate-preview`         | None           | None; financial data stays in its repository                                                                                                                                                |
 
-The static public asset bucket is `assets`, served at `assets.be-music.app`. The FFmpeg upload script defaults to `play`; `pnpm --filter @be-music/app-play run cf:r2:push:preview` updates `play-preview` separately.
+The static public asset bucket is `assets`, served at `assets.be-music.app`. The deploy workflow uploads the FFmpeg core to `play` or `play-preview` when the bucket lacks the installed version (`cf:r2:sync`). It also builds the default SoundFont of `.bmd` charts and uploads it to the same buckets when the bucket does not hold the current one (`cf:r2:sync:soundfont`, [ADR 0057](./adr/0057-bmd-synthesis.md)); its API token needs write access to them. `pnpm --filter @be-music/app-play run cf:r2:push:soundfont` (and `:preview`) uploads it by hand, as `cf:r2:push` does the FFmpeg core.

@@ -1,0 +1,1 @@
+ALTER TABLE `upload_sessions` ADD `sha256` text;

@@ -1,9 +1,11 @@
-import { cp, mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { writeChecklistFixtures, fixtureBMS } from '../../scripts/course-checklist/fixtures.ts';
 export default async function setup() {
-  const families = process.env.PERF_FAMILIES?.split(',');
+  // `PERF_SKINS` alone measures the skins it lists and none of the families.
+  const skins = process.env.PERF_SKINS?.split(',') ?? [];
+  const families = process.env.PERF_FAMILIES?.split(',') ?? (skins.length > 0 ? [] : undefined);
   if ((!families || families.includes('beatoraja')) && !process.env.PERF_MODERN_CHIC)
     throw new Error('Set PERF_MODERN_CHIC to the ModernChic skin directory');
   if ((!families || families.includes('lr2')) && !process.env.PERF_LR2_FILES)
@@ -26,6 +28,9 @@ export default async function setup() {
         recursive: true,
       });
     }
+    // Linked rather than copied: a skin can weigh hundreds of megabytes, and nothing writes to it.
+    await mkdir(join(dir, 'real-skins'));
+    for (const skin of skins) await symlink(resolve(skin), join(dir, 'real-skins', basename(skin)), 'junction');
     const chart = fixtureBMS({
       title: 'Performance chart',
       measures: 64,

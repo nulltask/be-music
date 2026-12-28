@@ -10,6 +10,16 @@ import { HelpTip } from './help-tip.ts';
 import { type Messages } from '../i18n/index.ts';
 import { Icon } from './icon.ts';
 
+export function Card(props: { title: string; description?: string; children: PageContent }) {
+  return html`<section class="card gap-4" data-size="sm">
+    <header>
+      <h2>${props.title}</h2>
+      ${props.description !== undefined ? html`<p>${props.description}</p>` : null}
+    </header>
+    <div class="space-y-4 px-4">${props.children}</div>
+  </section>`;
+}
+
 /** A titled block of details: label / value rows. */
 export function Details(props: { title: string; rows: Array<[PageContent, PageContent]> }) {
   return html`<section class="card gap-4" data-size="sm">
@@ -162,6 +172,38 @@ export function Elsewhere(props: { links: ExternalLink[] }, messages: Messages) 
           </div>`,
       )}
     </div>
+  </section>`;
+}
+
+/** One place the Registry publishes the chart or the course: its page, its name and who publishes it. */
+export interface RegistryLink {
+  url: string;
+  title: string;
+  publisher: string;
+}
+
+/**
+ * Where Be-Music Registry publishes the chart or the course (ADR 0055): first among the places to get it, since the
+ * Registry's own players and downloads are one click away. Nothing when the Registry publishes it nowhere or did not
+ * answer.
+ */
+export function RegistryCard(props: { links: RegistryLink[]; lead: string }, messages: Messages) {
+  const t = messages;
+  if (props.links.length === 0) return null;
+  return html`<section class="card gap-4" data-size="sm" data-registry>
+    <header>
+      <h2>${t.cards.registry}</h2>
+      <p>${props.lead}</p>
+    </header>
+    <ul class="space-y-2 px-4">
+      ${props.links.map(
+        (link) =>
+          html`<li class="flex flex-wrap items-baseline gap-x-2">
+            <a class="font-medium underline underline-offset-4" href=${link.url}>${link.title}</a>
+            <span class="text-muted-foreground text-sm">${t.cards.byPublisher(link.publisher)}</span>
+          </li>`,
+      )}
+    </ul>
   </section>`;
 }
 

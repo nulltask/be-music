@@ -48,7 +48,10 @@ describe('resolveResultTrackRows', () => {
     bpm: 149.6,
     totalNotes: 100,
     chartPath: 'song.bms',
-    chart: { events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }], bms: { player: 1 } },
+    chart: {
+      events: [{ measure: 0, channel: '11', position: [0, 1], value: '01' }],
+      bms: { player: 1, controlFlow: [] },
+    },
   } as unknown as BeMusicResultData['chart'];
 
   it('lists level, rounded tempo and the combo breaks', () => {
@@ -58,6 +61,17 @@ describe('resolveResultTrackRows', () => {
     expect(rows[1]!.value).toBe('12');
     expect(rows[2]!.value).toBe('150');
     expect(rows[3]!.value).toBe('5');
+  });
+
+  it('counts no combo break for the empty POORs and mine hits an LR2 result holds in its POOR', () => {
+    const breaks = (result: Pick<BeMusicResultData, 'score' | 'judgedPoor'>) =>
+      resolveResultTrackRows({ chart: chartEntry, ...result }).at(-1);
+    const fullCombo = score({ perfect: 90, great: 10, poor: 4, emptyPoor: 4, fullCombo: true });
+    expect(resolveResultLamp({ cleared: true, score: fullCombo })).toBe('FULL COMBO');
+    expect(breaks({ score: fullCombo, judgedPoor: 0 })).toEqual({ label: 'COMBO BREAK', value: '0' });
+    // 2 BADs and 1 missed note, with 3 mine hits and 4 empty POORs in the POOR.
+    const broken = score({ perfect: 97, bad: 2, poor: 8, minePoor: 3, emptyPoor: 4 });
+    expect(breaks({ score: broken, judgedPoor: 4 })?.value).toBe('3');
   });
 
   it('dashes out a missing level or tempo', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { buildGhostPace, countJudgedNotes } from './ghost-pace.ts';
+import { buildGhostPace } from './ghost-pace.ts';
 import type { GhostJudgmentCounts, GhostJudgmentStep } from './ghost-timeline.ts';
 
 function step(exScore: number, counts: Partial<GhostJudgmentCounts>): GhostJudgmentStep {
@@ -14,13 +14,6 @@ function step(exScore: number, counts: Partial<GhostJudgmentCounts>): GhostJudgm
     counts: { perfect: 0, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 0, ...counts },
   };
 }
-
-describe('countJudgedNotes', () => {
-  test('counts every judgment that takes a note, not the empty POORs', () => {
-    expect(countJudgedNotes({ perfect: 1, great: 2, good: 3, bad: 4, poor: 5 })).toBe(15);
-    expect(countJudgedNotes({ perfect: 1, great: 0, good: 0, bad: 0, poor: 0, emptyPoor: 9 })).toBe(1);
-  });
-});
 
 describe('buildGhostPace', () => {
   const pace = buildGhostPace({
@@ -46,6 +39,18 @@ describe('buildGhostPace', () => {
     expect(pace.exScoreAt(40)).toBe(5);
     expect(pace.finalEXScore).toBe(5);
     expect(pace.exScoreAt(-1)).toBe(0);
+  });
+
+  test('goes by the ghost’s own count of the notes judged', () => {
+    // A BAD that left its note, the note hit, and a note that went by in silence before the next.
+    const own = buildGhostPace({
+      judgments: [
+        step(0, { bad: 1, judgedNotes: 0 }),
+        step(2, { bad: 1, perfect: 1, judgedNotes: 1 }),
+        step(4, { bad: 1, perfect: 2, judgedNotes: 3 }),
+      ],
+    });
+    expect([0, 1, 2, 3].map((judged) => own.exScoreAt(judged))).toEqual([0, 2, 2, 4]);
   });
 
   test('carries a count the ghost jumped over (a long note’s head and tail settled together)', () => {

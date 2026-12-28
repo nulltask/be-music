@@ -1,14 +1,17 @@
-import { resolveLandmineDamage } from '@be-music/chart-model';
+import { resolveChart, resolveLandmineDamage, resolveLandmineDamageBase } from '@be-music/chart-model';
 import { collectBmsonExtraFields, type JSONFields } from '@be-music/chart-source';
 import { resolveChartLongNoteMode } from '@be-music/chart-model';
 import {
   createBeatResolver,
+  isInvisibleNoteChannel,
   isLandmineChannel,
+  isPlayableChannel,
   isSampleTriggerChannel,
   mapBMSLongNoteChannelToPlayable,
   parseBPMFrom03Token,
   resolveBMSLongNotes,
   resolveChartPlayVariant,
+  resolveExtendedBPM,
   BMSON_MODE_HINT_LAYOUTS,
   getPlayModeLayouts,
   resolveBmsonModeHintLayout,
@@ -17,6 +20,7 @@ import {
 } from '@be-music/chart-model';
 import { parseBmson } from '@be-music/chart-parser/core';
 import {
+  LRX_TICKS_PER_BEAT,
   normalizeChannel,
   normalizeObjectKey,
   resolveBMSBase,
@@ -31,12 +35,24 @@ import {
 } from '@be-music/chart-source';
 import { normalizeSortedUniqueNonNegativeIntegers } from '@be-music/shared-utils/core';
 import { areBmsonChartsEquivalent } from './equivalence.ts';
-import { convertBmsBGAToBmson, type ChartExportDiagnosticHandler } from './bga-export.ts';
+import { convertBmsBGAToBmson } from './bga-export.ts';
+import { chartTotalForOutput } from './chart-total.ts';
+import type { ChartExportDiagnosticHandler } from './diagnostics.ts';
+import { reportLosses } from './losses.ts';
 import type { BmsonStringifyOptions } from './options.ts';
 import { intrinsicWAVGains } from './wav-gain.ts';
 import { DEFAULT_BMSON_RESOLUTION, resolveExactBmsonResolution } from './bmson-output-resolution.ts';
+import { placeNotesForBmson } from './bmson-stacked-objects.ts';
 
 export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions = {}): string {
+  if (json.sourceFormat === 'bms' && json.bms.keyMode) {
+    const packed = resolveChart(json).source;
+    if (packed.events.length !== json.events.length)
+      throw new RangeError(
+        'The chart contains objects outside its declared keyboard. Export Be-Music JSON to keep them.',
+      );
+    json = packed;
+  }
   if (intrinsicWAVGains(json).length)
     throw new RangeError('Intrinsic WAV gain cannot be represented by bmson; export Be-Music JSON.');
   const resolution = resolveBmsonResolutionForOutput(json, options);
@@ -50,204 +66,36 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   if (preservedDocument) {
     return `${JSON.stringify(preservedDocument, null, indent)}\n`;
   }
-  const sortedEvents = sortEvents(json.events);
+  // A KaleidBeat `conditional_blocks` branch goes back out with the document's unknown fields, so its objects (the
+  // `default` branches' among the chart's) and its sounds stay out of the fields written here.
+  const conditional = json.sourceFormat === 'bmson' ? json.bmson.conditional : undefined;
+  const sortedEvents = sortEvents(
+    conditional === undefined ? json.events : json.events.filter((event) => event.bmson?.conditional === undefined),
+  );
+  const conditionalWAVKeys = new Set(conditional?.wavKeys);
   const beatResolver = createBeatResolver(json);
   const bmsLongNotes = resolveBMSLongNotesForBmsonOutput(json);
 
-  // Lanes get bmson `x` numbers from every playable channel in use, plus the lanes mines and invisible objects sit on (a
-  // mine on `D3` or a hidden note on `33` sits on lane `13`), so they keep their lane even where no playable note
-  // shares it.
-  const playableChannelSet = new Set<string>();
-  for (const event of sortedEvents) {
-    const channel = normalizeChannel(event.channel);
-    if (channel === '01' || !isSampleTriggerChannel(channel)) {
-      continue;
-    }
-    const lane = laneExtensionChannelToPlayableChannel(channel) ?? mapBMSLongNoteChannelToPlayable(channel) ?? channel;
-    playableChannelSet.add(lane);
-  }
-  const playableChannels = [...playableChannelSet].sort();
-
+  const playableChannels = collectBmsonPlayableChannels(sortedEvents);
   const modeHint = resolveBmsonModeHintForOutput(json, playableChannels);
   const xMap = createBmsonXMap(playableChannels, modeHint, json.bmson.info.modeHint !== undefined);
 
-  const soundChannels = new Map<
-    string,
-    { name: string; notes: Array<{ x: number; y: number; l: number; c: boolean; t?: number; up?: boolean }> }
-  >();
-  // beatoraja's lane extensions, grouped by sample like `sound_channels`: `key_channels` hold hidden notes (BMS
-  // invisible objects) and `mine_channels` hold mines, each keeping its `damage`.
-  const keyChannels = new Map<string, { name: string; notes: Array<{ x: number; y: number }> }>();
-  const mineChannels = new Map<string, { name: string; notes: Array<{ x: number; y: number; damage?: number }> }>();
-  const bpmEvents: Array<{ y: number; bpm: number }> = [];
-  const stopEvents: Array<{ y: number; duration: number }> = [];
-  const scrollEvents: Array<{ y: number; rate: number }> = [];
-  // Honor `#BASE 62` so a chart whose `event.value` is a case-sensitive lowercase ID resolves to the right sample /
-  // BPM / STOP slot when re-emitted as bmson.
-  const idBase = resolveBMSBase(json);
-
-  // BMS objects bmson has no field for, counted for `onDiagnostic`.
-  let speedObjects = 0;
-  let exRankObjects = 0;
-  // BMS BPM and STOP objects the player plays as LR2 does but bmson cannot hold (`collectTempoChanges`,
-  // `collectStopChanges`): a negative or undefined `#BPMxx`, and a STOP without a positive `#STOPxx`.
-  let reversingBPMObjects = 0;
-  let unsetStopObjects = 0;
-  const playsBMSTimingRules = json.sourceFormat === 'bms';
-  for (const event of sortedEvents) {
-    const channel = normalizeChannel(event.channel);
-    const isSampleChannel = isSampleTriggerChannel(channel);
-    if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') {
-      if (channel === 'SP') speedObjects += 1;
-      else if (channel === 'A0') exRankObjects += 1;
-      continue;
-    }
-
-    const beat = beatResolver.eventToBeat(event);
-    const y = Math.round(beat * resolution);
-    if (isSampleChannel && isLandmineChannel(channel)) {
-      const lane = landmineChannelToPlayableChannel(channel);
-      const x = lane ? xMap.get(lane) : undefined;
-      if (x !== undefined) {
-        const damage = resolveMineDamageForBmsonOutput(json, event, idBase);
-        // A BMS mine's value is its damage, not a WAV slot: every BMS mine explodes with `#WAV00`, so they share one
-        // channel named after it (no sample when the chart has none). bmson-sourced mines keep their WAV slot.
-        const key = json.sourceFormat === 'bmson' ? normalizeObjectKey(event.value, idBase, true) : BMS_MINE_SAMPLE_KEY;
-        const name = json.resources.wav[key] ?? (json.sourceFormat === 'bmson' ? key : '');
-        let slot = mineChannels.get(key);
-        if (slot === undefined) {
-          slot = {
-            ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
-            name,
-            notes: [],
-          };
-          mineChannels.set(key, slot);
-        }
-        const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'mineNote');
-        const note: { x: number; y: number; damage?: number } =
-          extraFields === undefined ? { x, y } : { ...extraFields, x, y };
-        if (damage !== undefined) note.damage = damage;
-        slot.notes.push(note);
-      }
-      continue;
-    }
-    if (isSampleChannel && isInvisibleChannel(channel)) {
-      const lane = invisibleChannelToPlayableChannel(channel);
-      const x = lane ? xMap.get(lane) : undefined;
-      if (x !== undefined) {
-        const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
-        let slot = keyChannels.get(key);
-        if (slot === undefined) {
-          slot = {
-            ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
-            name: json.resources.wav[key] ?? key,
-            notes: [],
-          };
-          keyChannels.set(key, slot);
-        }
-        const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'keyNote');
-        slot.notes.push(extraFields === undefined ? { x, y } : { ...extraFields, x, y });
-      }
-      continue;
-    }
-    if (isSampleChannel) {
-      // The end of a BMS long note (`#LNOBJ` end object, `5x` / `6x` end or continuation) is part of the note that
-      // starts it, which carries the length as `l`.
-      if (bmsLongNotes.endEvents.has(event)) {
-        continue;
-      }
-      const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
-      const fileName = json.resources.wav[key] ?? key;
-      const lane = mapBMSLongNoteChannelToPlayable(channel) ?? channel;
-      const x = channel === '01' ? 0 : (xMap.get(lane) ?? 0);
-      const sourceLength = event.bmson?.l;
-      const longNoteEndBeat =
-        bmsLongNotes.startToEndBeat.get(event) ??
-        (typeof sourceLength === 'number' && Number.isFinite(sourceLength) && sourceLength > 0
-          ? beat + sourceLength / sourceResolution
-          : undefined);
-      // Round both absolute endpoints, just as the separate `up` event is rounded. Scaling l alone can put the
-      // tail one pulse away from its release keysound when the requested ratio is not an integer.
-      const length = longNoteEndBeat === undefined ? 0 : Math.max(0, Math.round(longNoteEndBeat * resolution) - y);
-      if (longNoteEndBeat !== undefined && longNoteEndBeat > beat && length === 0)
-        throw new RangeError('The long note collapses at the output pulse grid; choose a higher resolution.');
-      const continuation = event.bmson?.c === true;
-      // beatoraja bmson extension — per-note long-note type rides along only on actual long notes.
-      const longNoteType =
-        length > 0 && (event.bmson?.t === 1 || event.bmson?.t === 2 || event.bmson?.t === 3)
-          ? event.bmson.t
-          : undefined;
-
-      let slot = soundChannels.get(key);
-      if (slot === undefined) {
-        slot = {
-          ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
-          name: fileName,
-          notes: [],
-        };
-        soundChannels.set(key, slot);
-      }
-      // Nearly every note has no extra field: it is then one literal of one shape, with the rare `t` and `up` added
-      // after it in the order the document lists them, rather than a literal assembled from spreads.
-      const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'note');
-      const note: { x: number; y: number; l: number; c: boolean; t?: number; up?: boolean } =
-        extraFields === undefined
-          ? { x, y, l: length, c: continuation }
-          : { ...extraFields, x, y, l: length, c: continuation };
-      if (longNoteType !== undefined) note.t = longNoteType;
-      if (typeof event.bmson?.up === 'boolean') note.up = event.bmson.up;
-      slot.notes.push(note);
-    }
-
-    if (channel === '03') {
-      const bpm = parseBPMFrom03Token(event.value);
-      if (bpm > 0) {
-        bpmEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'bpm'), y, bpm });
-      }
-      continue;
-    }
-    if (channel === '08') {
-      const bpm = json.resources.bpm[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
-      if (typeof bpm === 'number' && bpm > 0) {
-        bpmEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'bpm'), y, bpm });
-      } else if (playsBMSTimingRules && (bpm === undefined || (Number.isFinite(bpm) && bpm < 0))) {
-        // A zero `#BPMxx` is ignored in play as well, so only these change the chart.
-        reversingBPMObjects += 1;
-      }
-      continue;
-    }
-    if (channel === '09') {
-      // `#STOPxx` counts 1/192 of a 4/4 measure (48 per beat); bmson `duration` counts pulses at `resolution`.
-      const stopUnits = json.resources.stop[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
-      if (typeof stopUnits === 'number' && stopUnits > 0) {
-        stopEvents.push({
-          ...collectBmsonExtraFields(event.bmson?.extraFields, 'stop'),
-          y,
-          duration: Math.round((stopUnits * resolution) / 48),
-        });
-      } else if (playsBMSTimingRules) {
-        unsetStopObjects += 1;
-      }
-      continue;
-    }
-    if (channel === 'SC') {
-      // beatoraja's `scroll_events` extension carries `#SCROLLxx` rates as they are.
-      const rate = json.bms.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
-      if (typeof rate === 'number' && Number.isFinite(rate)) {
-        scrollEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'scroll'), y, rate });
-      }
-    }
-  }
-
-  for (const [key, fields] of Object.entries(json.bmson.channelExtraFields ?? {})) {
-    if (!Object.hasOwn(json.resources.wav, key)) continue;
-    const kind = json.bmson.channelKinds?.[key] ?? 'sound';
-    const channels = kind === 'mine' ? mineChannels : kind === 'key' ? keyChannels : soundChannels;
-    if (!soundChannels.has(key) && !keyChannels.has(key) && !mineChannels.has(key))
-      channels.set(key, { ...collectBmsonExtraFields(fields, 'channel'), name: json.resources.wav[key]!, notes: [] });
-  }
+  const objects = collectBmsonOutputObjects(sortedEvents, {
+    json,
+    resolution,
+    sourceResolution,
+    beatResolver,
+    bmsLongNotes,
+    xMap,
+    // Honor `#BASE 62` so a chart whose `event.value` is a case-sensitive lowercase ID resolves to the right sample /
+    // BPM / STOP slot when re-emitted as bmson.
+    idBase: resolveBMSBase(json),
+  });
+  const { soundChannels, keyChannels, mineChannels } = objects;
+  addFieldOnlyBmsonChannels(json, objects, conditionalWAVKeys);
+  const rootFields = collectBmsonExtraFields(json.bmson.extraFields, 'root');
   const bmson: Record<string, unknown> = {
-    ...collectBmsonExtraFields(json.bmson.extraFields, 'root'),
+    ...(resolution === sourceResolution ? rootFields : rescaleBmsonFields(rootFields, sourceResolution, resolution)),
     version: resolveBmsonVersionForOutput(json),
     info: createBmsonInfoForOutput(json, resolution, modeHint, options.onDiagnostic),
     lines: mapBmsonLineValues(
@@ -255,10 +103,10 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
       json.bmson.lineExtraFields,
       resolution / sourceResolution,
     ),
-    bpm_events: bpmEvents,
-    stop_events: stopEvents,
-    ...(scrollEvents.length > 0 ? { scroll_events: scrollEvents } : {}),
-    sound_channels: [...soundChannels.values()],
+    bpm_events: objects.bpmEvents,
+    stop_events: objects.stopEvents,
+    ...(objects.scrollEvents.length > 0 ? { scroll_events: objects.scrollEvents } : {}),
+    sound_channels: orderSoundChannels(json, soundChannels),
   };
   if (keyChannels.size > 0) {
     bmson.key_channels = [...keyChannels.values()];
@@ -270,13 +118,359 @@ export function stringifyBmson(json: BeMusicJSON, options: BmsonStringifyOptions
   if (bga) {
     bmson.bga = bga;
   }
-  reportBMSOnlyDirectives(
-    json,
-    { speedObjects, exRankObjects, reversingBPMObjects, unsetStopObjects },
-    options.onDiagnostic,
-  );
+  const output = `${JSON.stringify(bmson, null, indent)}\n`;
+  if (options.onDiagnostic !== undefined) {
+    reportUnwrittenTiming(json, objects.counts, options.onDiagnostic);
+    reportOverlaps(objects, options.onDiagnostic);
+    const channels = [...soundChannels.values(), ...keyChannels.values(), ...mineChannels.values()];
+    const laneNotes = channels.reduce((count, { notes }) => count + notes.filter(({ x }) => x !== 0).length, 0);
+    reportLosses({ format: 'bmson', source: json, output: parseBmson(output), laneNotes }, options.onDiagnostic);
+  }
+  return output;
+}
 
-  return `${JSON.stringify(bmson, null, indent)}\n`;
+/**
+ * Lanes get bmson `x` numbers from every playable channel in use, plus the lanes mines and invisible objects sit on (a
+ * mine on `D3` or a hidden note on `33` sits on lane `13`), so they keep their lane even where no playable note
+ * shares it.
+ */
+function collectBmsonPlayableChannels(sortedEvents: readonly BeMusicEvent[]): string[] {
+  const playableChannelSet = new Set<string>();
+  for (const event of sortedEvents) {
+    const channel = normalizeChannel(event.channel);
+    const lane = playableLaneOf(channel);
+    if (lane !== undefined) playableChannelSet.add(lane);
+  }
+  return [...playableChannelSet].sort();
+}
+
+/**
+ * The playable lane the objects of a channel sit on: a note, a long note, a mine or an invisible object. `undefined` for
+ * the others, of which those that sound (`01`, and channels no format defines) play in the background.
+ */
+function playableLaneOf(channel: string): string | undefined {
+  const lane = laneExtensionChannelToPlayableChannel(channel) ?? mapBMSLongNoteChannelToPlayable(channel) ?? channel;
+  return isPlayableChannel(lane) ? lane : undefined;
+}
+
+type BmsonOutputSoundNote = { x: number; y: number; l: number; c: boolean; t?: number; up?: boolean };
+type BmsonOutputMineNote = { x: number; y: number; damage?: number };
+
+/** What the canonical bmson output reads while it walks the chart's events. */
+interface BmsonOutputContext {
+  readonly json: BeMusicJSON;
+  readonly resolution: number;
+  readonly sourceResolution: number;
+  readonly beatResolver: ReturnType<typeof createBeatResolver>;
+  readonly bmsLongNotes: BMSLongNotesForBmsonOutput;
+  readonly xMap: Map<string, number>;
+  readonly idBase: 36 | 62;
+}
+
+/** The bmson channels and timing events the chart's events map to, and the BMS objects bmson has no field for. */
+interface BmsonOutputObjects {
+  readonly soundChannels: Map<string, { name: string; notes: BmsonOutputSoundNote[] }>;
+  // beatoraja's lane extensions, grouped by sample like `sound_channels`: `key_channels` hold hidden notes (BMS
+  // invisible objects) and `mine_channels` hold mines, each keeping its `damage`.
+  readonly keyChannels: Map<string, { name: string; notes: Array<{ x: number; y: number }> }>;
+  readonly mineChannels: Map<string, { name: string; notes: BmsonOutputMineNote[] }>;
+  readonly bpmEvents: Array<{ y: number; bpm: number }>;
+  readonly stopEvents: Array<{ y: number; duration: number }>;
+  readonly scrollEvents: Array<{ y: number; rate: number }>;
+  readonly counts: UnwrittenTiming;
+  /** The long notes that end before the next note on their lane, and the notes that left their lane for a long note. */
+  readonly shortenedLongNotes: number;
+  readonly coveredNotes: number;
+}
+
+/**
+ * The BPM and STOP objects the player plays as LR2 does but bmson cannot hold (`collectTempoChanges`,
+ * `collectStopChanges`): a negative or undefined `#BPMxx`, and a STOP without a positive `#STOPxx`.
+ */
+interface UnwrittenTiming {
+  reversingBPMObjects: number;
+  unsetStopObjects: number;
+}
+
+/** Walk the sorted events into bmson channels and timing events. */
+function collectBmsonOutputObjects(
+  sortedEvents: readonly BeMusicEvent[],
+  context: BmsonOutputContext,
+): BmsonOutputObjects {
+  const { json, resolution, beatResolver, bmsLongNotes } = context;
+  const placement = placeNotesForBmson(
+    json,
+    sortedEvents,
+    beatResolver.eventToBeat,
+    bmsLongNotes.endEvents,
+    resolution,
+  );
+  const objects: BmsonOutputObjects = {
+    soundChannels: new Map(),
+    keyChannels: new Map(),
+    mineChannels: new Map(),
+    bpmEvents: [],
+    stopEvents: [],
+    scrollEvents: [],
+    counts: { reversingBPMObjects: 0, unsetStopObjects: 0 },
+    shortenedLongNotes: placement.ends.size,
+    coveredNotes: placement.coveredNotes,
+  };
+  // The document's `free_zone_channels` goes back as it was, with the sounds it plays at its zones' starts.
+  const keepsFreeZoneChannels =
+    json.sourceFormat === 'bmson' && json.bmson.extraFields?.free_zone_channels !== undefined;
+  const replacedStops = collectReplacedStops(json, sortedEvents, beatResolver);
+  for (const event of sortedEvents) {
+    const channel = normalizeChannel(event.channel);
+    const isSampleChannel = isSampleTriggerChannel(channel);
+    if (keepsFreeZoneChannels && event.bmson?.freeZoneSound === true) continue;
+    // `reportLosses` names the objects of the others.
+    if (!isSampleChannel && channel !== '03' && channel !== '08' && channel !== '09' && channel !== 'SC') continue;
+    if (replacedStops.has(event)) continue;
+
+    const beat = beatResolver.eventToBeat(event);
+    const y = Math.round(beat * resolution);
+    if (isSampleChannel && isLandmineChannel(channel)) {
+      pushBmsonOutputMineNote(context, objects, event, channel, y);
+      continue;
+    }
+    if (isSampleChannel && isInvisibleNoteChannel(channel)) {
+      pushBmsonOutputKeyNote(context, objects, event, channel, y);
+      continue;
+    }
+    if (isSampleChannel) {
+      // The end of a BMS long note (`#LNOBJ` end object, `5x` / `6x` end or continuation) is part of the note that
+      // starts it, which carries the length as `l`.
+      if (bmsLongNotes.endEvents.has(event) || placement.silent.has(event)) {
+        continue;
+      }
+      if (placement.background.has(event)) pushBmsonOutputSoundNote(context, objects, event, '01', beat, y);
+      else if (placement.endSounds.has(event))
+        pushBmsonOutputSoundNote(context, objects, { ...event, bmson: { ...event.bmson, up: true } }, channel, beat, y);
+      else pushBmsonOutputSoundNote(context, objects, event, channel, beat, y, placement.ends.get(event));
+    }
+
+    pushBmsonOutputTimingEvent(context, objects, event, channel, y);
+  }
+  return objects;
+}
+
+/**
+ * The STOP objects of a BMS chart that never play, because a later one at the same position replaces them (as
+ * `collectStopChanges` reads them). bmson adds up the stops of one pulse, so they must not be written.
+ */
+function collectReplacedStops(
+  json: BeMusicJSON,
+  sortedEvents: readonly BeMusicEvent[],
+  beatResolver: ReturnType<typeof createBeatResolver>,
+): Set<BeMusicEvent> {
+  const replaced = new Set<BeMusicEvent>();
+  if (json.sourceFormat !== 'bms') return replaced;
+  const lastByBeat = new Map<number, BeMusicEvent>();
+  for (const event of sortedEvents) {
+    if (normalizeChannel(event.channel) !== '09') continue;
+    const beat = beatResolver.eventToBeat(event);
+    const previous = lastByBeat.get(beat);
+    if (previous !== undefined) replaced.add(previous);
+    lastByBeat.set(beat, event);
+  }
+  return replaced;
+}
+
+/** Add a mine to the `mine_channels` entry of its sample. */
+function pushBmsonOutputMineNote(
+  context: BmsonOutputContext,
+  objects: BmsonOutputObjects,
+  event: BeMusicEvent,
+  channel: string,
+  y: number,
+): void {
+  const { json, xMap, idBase } = context;
+  const lane = landmineChannelToPlayableChannel(channel);
+  const x = lane ? xMap.get(lane) : undefined;
+  if (x === undefined) return;
+  const damage = resolveMineDamageForBmsonOutput(json, event, idBase);
+  // A BMS mine's value is its damage, not a WAV slot: every BMS mine explodes with `#WAV00`, so they share one
+  // channel named after it (no sample when the chart has none). bmson-sourced mines keep their WAV slot.
+  const key = json.sourceFormat === 'bmson' ? normalizeObjectKey(event.value, idBase, true) : BMS_MINE_SAMPLE_KEY;
+  const name = json.resources.wav[key] ?? (json.sourceFormat === 'bmson' ? key : '');
+  let slot = objects.mineChannels.get(key);
+  if (slot === undefined) {
+    slot = {
+      ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
+      name,
+      notes: [],
+    };
+    objects.mineChannels.set(key, slot);
+  }
+  const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'mineNote');
+  const note: BmsonOutputMineNote = extraFields === undefined ? { x, y } : { ...extraFields, x, y };
+  if (damage !== undefined) note.damage = damage;
+  slot.notes.push(note);
+}
+
+/** Add a hidden note to the `key_channels` entry of its sample. */
+function pushBmsonOutputKeyNote(
+  context: BmsonOutputContext,
+  objects: BmsonOutputObjects,
+  event: BeMusicEvent,
+  channel: string,
+  y: number,
+): void {
+  const { json, xMap, idBase } = context;
+  const lane = invisibleChannelToPlayableChannel(channel);
+  const x = lane ? xMap.get(lane) : undefined;
+  if (x === undefined) return;
+  const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
+  let slot = objects.keyChannels.get(key);
+  if (slot === undefined) {
+    slot = {
+      ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
+      name: json.resources.wav[key] ?? key,
+      notes: [],
+    };
+    objects.keyChannels.set(key, slot);
+  }
+  const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'keyNote');
+  slot.notes.push(extraFields === undefined ? { x, y } : { ...extraFields, x, y });
+}
+
+/** Add a playable or BGM note, with its long-note length, to the `sound_channels` entry of its sample. */
+function pushBmsonOutputSoundNote(
+  context: BmsonOutputContext,
+  objects: BmsonOutputObjects,
+  event: BeMusicEvent,
+  channel: string,
+  beat: number,
+  y: number,
+  /** The pulse where a long note ends instead of at its own end. */
+  endY?: number,
+): void {
+  const { json, resolution, sourceResolution, bmsLongNotes, xMap, idBase } = context;
+  const key = normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson');
+  const fileName = json.resources.wav[key] ?? key;
+  const lane = playableLaneOf(channel);
+  const x = lane === undefined ? 0 : (xMap.get(lane) ?? 0);
+  const isLRXSource = json.sourceFormat === 'lrx';
+  const sourceLength = isLRXSource ? (isPlayableChannel(channel) ? event.lrx?.length : undefined) : event.bmson?.l;
+  const longNoteEndBeat =
+    bmsLongNotes.startToEndBeat.get(event) ??
+    (typeof sourceLength === 'number' && Number.isFinite(sourceLength) && sourceLength > 0
+      ? beat + sourceLength / (isLRXSource ? LRX_TICKS_PER_BEAT : sourceResolution)
+      : undefined);
+  // Round both absolute endpoints, just as the separate `up` event is rounded. Scaling l alone can put the
+  // tail one pulse away from its release keysound when the requested ratio is not an integer.
+  const length =
+    longNoteEndBeat === undefined ? 0 : Math.max(0, (endY ?? Math.round(longNoteEndBeat * resolution)) - y);
+  if (longNoteEndBeat !== undefined && longNoteEndBeat > beat && length === 0)
+    throw new RangeError('The long note collapses at the output pulse grid; choose a higher resolution.');
+  const continuation = event.bmson?.c === true;
+  // beatoraja bmson extension — per-note long-note type rides along only on actual long notes.
+  const longNoteType =
+    length > 0 && typeof event.bmson?.t === 'number' && BMSON_LONG_NOTE_TYPES.has(event.bmson.t)
+      ? event.bmson.t
+      : undefined;
+
+  let slot = objects.soundChannels.get(key);
+  if (slot === undefined) {
+    slot = {
+      ...collectBmsonExtraFields(json.bmson.channelExtraFields?.[key], 'channel'),
+      name: fileName,
+      notes: [],
+    };
+    objects.soundChannels.set(key, slot);
+  }
+  // Nearly every note has no extra field: it is then one literal of one shape, with the rare `t` and `up` added
+  // after it in the order the document lists them, rather than a literal assembled from spreads.
+  const extraFields = collectBmsonExtraFields(event.bmson?.extraFields, 'note');
+  const note: BmsonOutputSoundNote =
+    extraFields === undefined
+      ? { x, y, l: length, c: continuation }
+      : { ...extraFields, x, y, l: length, c: continuation };
+  if (longNoteType !== undefined) note.t = longNoteType;
+  if (typeof event.bmson?.up === 'boolean') note.up = event.bmson.up;
+  slot.notes.push(note);
+}
+
+/** Add a `03` / `08` BPM change, a `09` STOP or an `SC` scroll change to its bmson event list. */
+function pushBmsonOutputTimingEvent(
+  context: BmsonOutputContext,
+  objects: BmsonOutputObjects,
+  event: BeMusicEvent,
+  channel: string,
+  y: number,
+): void {
+  const { json, resolution, idBase } = context;
+  const playsBMSTimingRules = json.sourceFormat === 'bms';
+  if (channel === '03') {
+    const bpm = parseBPMFrom03Token(event.value);
+    if (bpm > 0) {
+      objects.bpmEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'bpm'), y, bpm });
+    }
+    return;
+  }
+  if (channel === '08') {
+    const bpm = resolveExtendedBPM(json, event.value, idBase);
+    if (bpm === undefined) return;
+    if (bpm > 0) {
+      objects.bpmEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'bpm'), y, bpm });
+    } else if (playsBMSTimingRules && bpm < 0) {
+      // A zero `#BPMxx` is ignored in play as well, so only these change the chart.
+      objects.counts.reversingBPMObjects += 1;
+    }
+    return;
+  }
+  if (channel === '09') {
+    // `#STOPxx` counts 1/192 of a 4/4 measure (48 per beat); bmson `duration` counts pulses at `resolution`.
+    const stopUnits = json.resources.stop[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
+    if (typeof stopUnits === 'number' && stopUnits > 0) {
+      objects.stopEvents.push({
+        ...collectBmsonExtraFields(event.bmson?.extraFields, 'stop'),
+        y,
+        duration: Math.round((stopUnits * resolution) / 48),
+      });
+    } else if (playsBMSTimingRules) {
+      objects.counts.unsetStopObjects += 1;
+    }
+    return;
+  }
+  if (channel === 'SC') {
+    // beatoraja's `scroll_events` extension carries `#SCROLLxx` rates as they are.
+    const rate = json.bms.scroll[normalizeObjectKey(event.value, idBase, json.sourceFormat === 'bmson')];
+    if (typeof rate === 'number' && Number.isFinite(rate)) {
+      objects.scrollEvents.push({ ...collectBmsonExtraFields(event.bmson?.extraFields, 'scroll'), y, rate });
+    }
+  }
+}
+
+/**
+ * The sound channels in the order of their first notes, or in the chart's own order for a bmson chart: of notes that share
+ * a lane and time, or lie in one another, bmson judges the one of the first channel. The parser numbers their keys.
+ */
+function orderSoundChannels(
+  json: BeMusicJSON,
+  soundChannels: BmsonOutputObjects['soundChannels'],
+): Array<{ name: string; notes: BmsonOutputSoundNote[] }> {
+  if (json.sourceFormat !== 'bmson') return [...soundChannels.values()];
+  return [...soundChannels]
+    .sort(([left], [right]) => left.length - right.length || (left < right ? -1 : 1))
+    .map(([, channel]) => channel);
+}
+
+/** Keep a channel that has extra fields but no notes, in the list its recorded kind names. */
+function addFieldOnlyBmsonChannels(
+  json: BeMusicJSON,
+  objects: BmsonOutputObjects,
+  conditionalWAVKeys: ReadonlySet<string>,
+): void {
+  const { soundChannels, keyChannels, mineChannels } = objects;
+  for (const [key, fields] of Object.entries(json.bmson.channelExtraFields ?? {})) {
+    if (!Object.hasOwn(json.resources.wav, key) || conditionalWAVKeys.has(key)) continue;
+    const kind = json.bmson.channelKinds?.[key] ?? 'sound';
+    const channels = kind === 'mine' ? mineChannels : kind === 'key' ? keyChannels : soundChannels;
+    if (!soundChannels.has(key) && !keyChannels.has(key) && !mineChannels.has(key))
+      channels.set(key, { ...collectBmsonExtraFields(fields, 'channel'), name: json.resources.wav[key]!, notes: [] });
+  }
 }
 
 function resolvePreservedBmsonDocumentForOutput(
@@ -380,7 +574,7 @@ function createPreservedBmsonInfoForOutput(json: BeMusicJSON, resolution: number
   if (typeof info.judgeRank === 'number') {
     output.judge_rank = info.judgeRank;
   }
-  if (info.lnType === 1 || info.lnType === 2 || info.lnType === 3) {
+  if (typeof info.lnType === 'number' && BMSON_LONG_NOTE_TYPES.has(info.lnType)) {
     output.ln_type = info.lnType;
   }
   if (typeof info.total === 'number') {
@@ -502,11 +696,15 @@ function createBmsonInfoForOutput(
     artist: info.artist ?? json.metadata.artist ?? '',
     genre: info.genre ?? json.metadata.genre ?? '',
     level: typeof info.level === 'number' ? info.level : (metadataPlayLevel ?? 0),
-    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : json.metadata.bpm,
+    // A chart cannot start at a negative BPM, which runs the time of a BMS chart backwards; a reader refuses it.
+    init_bpm: typeof info.initBPM === 'number' ? info.initBPM : Math.abs(json.metadata.bpm),
     mode_hint: modeHint,
     resolution,
   };
 
+  if (json.bms.targetHash !== undefined) output.target_hash = json.bms.targetHash;
+  const displayBPM = Number(json.bms.displayBPM);
+  if (Number.isFinite(displayBPM) && displayBPM > 0) output.display_bpm = displayBPM;
   const subartists = normalizeBmsonSubartistsForOutput(info.subartists);
   if (subartists !== undefined) {
     output.subartists = subartists;
@@ -523,34 +721,26 @@ function createBmsonInfoForOutput(
   if (judgeRank !== undefined) {
     output.judge_rank = judgeRank;
   }
-  const total = resolveBmsonTotalForOutput(json);
-  if (total !== undefined) {
-    output.total = total;
-  } else if (
-    typeof json.metadata.total === 'number' &&
-    Number.isFinite(json.metadata.total) &&
-    json.metadata.total > 0
-  ) {
+  const total = chartTotalForOutput(json);
+  if (total?.unit === 'percent') {
+    output.total = total.value;
+  } else if (total !== undefined && total.value > 0) {
     report?.({
       code: 'total',
-      message: `#TOTAL ${json.metadata.total} is an absolute gauge TOTAL, which bmson total (a percentage of the player's default) cannot express; no total is written and the player's default applies.`,
+      message: `#TOTAL ${total.value} is an absolute gauge TOTAL, which bmson total (a percentage of the player's default) cannot express; no total is written and the player's default applies.`,
     });
   }
 
-  if (typeof info.backImage === 'string') {
-    output.back_image = info.backImage;
-  }
-  if (typeof info.eyecatchImage === 'string') {
-    output.eyecatch_image = info.eyecatchImage;
-  }
-  if (typeof info.titleImage === 'string') {
-    output.title_image = info.titleImage;
-  }
-  if (typeof info.bannerImage === 'string') {
-    output.banner_image = info.bannerImage;
-  }
-  if (typeof info.previewMusic === 'string') {
-    output.preview_music = info.previewMusic;
+  // Another format's chart has these in `metadata` and `#PREVIEW` only; an empty header there names no file.
+  const files = {
+    back_image: info.backImage ?? (json.metadata.backBMP || undefined),
+    eyecatch_image: info.eyecatchImage ?? (json.metadata.stageFile || undefined),
+    title_image: info.titleImage ?? (json.metadata.titleImage || undefined),
+    banner_image: info.bannerImage ?? (json.metadata.banner || undefined),
+    preview_music: info.previewMusic ?? (json.bms.preview || undefined),
+  };
+  for (const [field, name] of Object.entries(files)) {
+    if (typeof name === 'string') output[field] = name;
   }
 
   return output;
@@ -596,48 +786,37 @@ function resolveBmsonJudgeRankForOutput(json: BeMusicJSON): number | undefined {
   return undefined;
 }
 
-/**
- * bmson `info.total` is a percentage of the player's default TOTAL (beatoraja scales it by the note-count-based
- * default), while BMS `#TOTAL` — and `metadata.total` on any non-bmson chart — is the absolute gauge TOTAL. Writing the
- * absolute value would make e.g. `#TOTAL 300` mean 300% of the default, and there is no exact conversion here: the
- * default depends on the ruleset and on how it counts long notes. So only a value already in bmson terms is written —
- * `bmson.info.total`, or `metadata.total` of a bmson source (the parser mirrors `info.total` there) — and a BMS / JSON
- * chart's absolute TOTAL is left out, letting the bmson default (100%) apply.
- */
-function resolveBmsonTotalForOutput(json: BeMusicJSON): number | undefined {
-  const authored = json.bmson.info.total;
-  if (typeof authored === 'number' && Number.isFinite(authored)) {
-    return authored;
-  }
-  const total = json.metadata.total;
-  if (json.sourceFormat === 'bmson' && typeof total === 'number' && Number.isFinite(total)) {
-    return total;
-  }
-  return undefined;
+/** Reports the notes that bmson cannot hold where a long note of their lane reaches them. */
+function reportOverlaps(
+  { shortenedLongNotes, coveredNotes }: Pick<BmsonOutputObjects, 'shortenedLongNotes' | 'coveredNotes'>,
+  report: ChartExportDiagnosticHandler,
+): void {
+  if (shortenedLongNotes > 0)
+    report({
+      code: 'long-note-overlap',
+      message: `${shortenedLongNotes} long note(s) reach the next note on their lane, which bmson cannot hold: each ends just before that note.`,
+    });
+  if (coveredNotes > 0)
+    report({
+      code: 'long-note-overlap',
+      message: `${coveredNotes} note(s) lie inside a long note on their lane, which bmson cannot hold: the long note stays, and each plays in the background (x 0).`,
+    });
 }
 
 /**
- * Reports the BMS directives bmson has no field for, which the output leaves out: `#STP` stops, `#EXRANKxx` changes,
- * negative or undefined `#BPMxx` (LR2's reverse scroll) and STOPs without a positive `#STOPxx` (all four change
- * judging), and `SPEED` changes (the scroll).
+ * Reports the BMS timing bmson has no field for, which the output leaves out: `#STP` stops, negative or undefined
+ * `#BPMxx` (LR2's reverse scroll) and STOPs without a positive `#STOPxx`. They all change judging.
  */
-function reportBMSOnlyDirectives(
+function reportUnwrittenTiming(
   json: BeMusicJSON,
-  counts: { speedObjects: number; exRankObjects: number; reversingBPMObjects: number; unsetStopObjects: number },
-  report: ChartExportDiagnosticHandler | undefined,
+  { reversingBPMObjects, unsetStopObjects }: UnwrittenTiming,
+  report: ChartExportDiagnosticHandler,
 ): void {
-  if (report === undefined) return;
-  const { speedObjects, exRankObjects, reversingBPMObjects, unsetStopObjects } = counts;
   const stops = (json.bms.stp ?? []).filter((stp) => typeof stp === 'string' && stp.length > 0).length;
   if (stops > 0)
     report({
       code: 'stp',
       message: `${stops} #STP stop(s) are left out: bmson has no field for them, so every later note comes earlier.`,
-    });
-  if (exRankObjects > 0)
-    report({
-      code: 'exrank',
-      message: `${exRankObjects} #EXRANK change(s) (channel A0) are left out: bmson has no field for them, so the judgment rank stays at judge_rank.`,
     });
   if (reversingBPMObjects > 0)
     report({
@@ -648,11 +827,6 @@ function reportBMSOnlyDirectives(
     report({
       code: 'stop',
       message: `${unsetStopObjects} STOP(s) without a positive #STOP (channel 09) are left out: bmson has no negative stop, so the notes after each stay where they are instead of coming 1/192 of a measure earlier.`,
-    });
-  if (speedObjects > 0)
-    report({
-      code: 'speed',
-      message: `${speedObjects} SPEED change(s) (channel SP) are left out: bmson has no field for them, so the scroll speed does not change.`,
     });
 }
 
@@ -702,9 +876,9 @@ function createBmsonBGAForOutput(
   if (fromBMS) {
     header.push(...fromBMS.header);
     const byPulse = (left: { y: number }, right: { y: number }) => left.y - right.y;
-    events.push(...fromBMS.events);
-    layerEvents.push(...fromBMS.layerEvents);
-    poorEvents.push(...fromBMS.poorEvents);
+    for (const event of fromBMS.events) events.push(event);
+    for (const event of fromBMS.layerEvents) layerEvents.push(event);
+    for (const event of fromBMS.poorEvents) poorEvents.push(event);
     events.sort(byPulse);
     layerEvents.sort(byPulse);
     poorEvents.sort(byPulse);
@@ -752,12 +926,30 @@ function normalizeBmsonSubartistsForOutput(value: string[] | undefined): string[
 
 function resolveBmsonLinesForOutput(json: BeMusicJSON, resolution: number): number[] {
   if (json.bmson.barlinesSuppressed === true) return [];
-  if (json.preservation.bmson.lines.length > 0) {
-    return normalizeBmsonLines(
-      rescaleBmsonLines(json.preservation.bmson.lines, resolveBmsonSourceResolution(json), resolution),
-    );
+  const sourceResolution = resolveBmsonSourceResolution(json);
+  const { lines } = json.preservation.bmson;
+  if (lines.length > 0 && doBmsonLinesMatchMeasures(lines, sourceResolution, json.measures)) {
+    return normalizeBmsonLines(rescaleBmsonLines(lines, sourceResolution, resolution));
   }
   return createDefaultBmsonLines(json, resolution);
+}
+
+/** Whether preserved bar lines still give the chart's measure lengths, which an edit may have changed since. */
+function doBmsonLinesMatchMeasures(
+  lines: number[],
+  sourceResolution: number,
+  measures: BeMusicJSON['measures'],
+): boolean {
+  const sorted = normalizeBmsonLines(lines);
+  const ticksPerMeasure = Math.max(1, Math.floor(sourceResolution * 4));
+  const lengths = new Map(measures.map((measure) => [measure.index, measure.length]));
+  const last = Math.max(sorted.length - 2, ...lengths.keys());
+  for (let index = 0; index <= last; index += 1) {
+    // Past the last line every measure is a 4/4 one, which the parser leaves out of `measures`.
+    const ticks = index + 1 < sorted.length ? sorted[index + 1]! - sorted[index]! : ticksPerMeasure;
+    if (Math.abs(ticks / ticksPerMeasure - (lengths.get(index) ?? 1)) > 1e-9) return false;
+  }
+  return true;
 }
 
 /** Preserved barlines use the normalized source resolution (240 when absent), just like notes and BGA cues. */
@@ -895,13 +1087,9 @@ function landmineChannelToPlayableChannel(channel: string): string | undefined {
   return undefined;
 }
 
-/** `3x` / `4x` — BMS invisible objects, written as bmson `key_channels` (beatoraja's hidden notes). */
-function isInvisibleChannel(channel: string): boolean {
-  return channel.length === 2 && (channel[0] === '3' || channel[0] === '4');
-}
-
+/** `3x` / `4x`: BMS invisible objects, written as bmson `key_channels` (beatoraja's hidden notes). */
 function invisibleChannelToPlayableChannel(channel: string): string | undefined {
-  if (!isInvisibleChannel(channel)) return undefined;
+  if (!isInvisibleNoteChannel(channel)) return undefined;
   return `${channel[0] === '3' ? '1' : '2'}${channel[1]}`;
 }
 
@@ -913,7 +1101,9 @@ function laneExtensionChannelToPlayableChannel(channel: string): string | undefi
 
 /** BMS mines explode with `#WAV00`; their object value is the damage. */
 export const BMS_MINE_SAMPLE_KEY = '00';
-export const BMSON_LONG_NOTE_TYPES: ReadonlySet<number> = new Set([1, 2, 3]);
+export const BMSON_LONG_NOTE_TYPES: ReadonlySet<number> = new Set([1, 2, 3, 4]);
+/** plugout judges an LRX long note's end as a note of its own: a CN, in `#LNMODE` as in bmson `ln_type`. */
+export const LRX_LONG_NOTE_TYPE = 2;
 
 interface BMSLongNotesForBmsonOutput {
   /** Start event → beat of its end. */
@@ -947,18 +1137,79 @@ function resolveBMSLongNotesForBmsonOutput(json: BeMusicJSON): BMSLongNotesForBm
  */
 function resolveMineDamageForBmsonOutput(json: BeMusicJSON, event: BeMusicEvent, idBase: 36 | 62): number | undefined {
   if (json.sourceFormat === 'bmson') return event.bmson?.damage;
-  return resolveLandmineDamage(event, idBase, json.sourceFormat);
+  return resolveLandmineDamage(event, idBase, json.sourceFormat, resolveLandmineDamageBase(json));
 }
 
 /**
- * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN.
+ * bmson `info.ln_type`: the authored `bmson.info.lnType`, else the effective BMS mode (`#LNMODE` or HDX LONGMODE) — both use 1 = LN, 2 = CN, 3 = HCN, 4 = HLN. The long notes of an LRX chart are CN.
  */
 function resolveBmsonLNTypeForOutput(json: BeMusicJSON): number | undefined {
   const authored = json.bmson.info.lnType;
   if (typeof authored === 'number' && BMSON_LONG_NOTE_TYPES.has(authored)) {
     return authored;
   }
+  if (json.sourceFormat === 'lrx' && json.events.some((event) => (event.lrx?.length ?? 0) > 0)) {
+    return LRX_LONG_NOTE_TYPE;
+  }
   const effective = json.sourceFormat === 'bms' ? resolveChartLongNoteMode(json) : undefined;
-  const lnMode = effective === 2 || effective === 3 ? effective : json.bms.lnMode;
+  const lnMode = effective === 2 || effective === 3 || effective === 4 ? effective : json.bms.lnMode;
   return typeof lnMode === 'number' && BMSON_LONG_NOTE_TYPES.has(lnMode) ? lnMode : undefined;
+}
+
+/**
+ * The fields of a bmson document, or of a `conditional_blocks` branch, on another pulse grid. Only visits the fields whose
+ * units are pulses: unknown vendor objects can also contain a y.
+ */
+function rescaleBmsonFields(
+  fields: Record<string, unknown> | undefined,
+  source: number,
+  target: number,
+): Record<string, unknown> {
+  const pulse = (value: number) => Math.round((value * target) / source);
+  type Fields = Record<string, unknown>;
+  function mapFields(value: unknown, convert: (item: Fields) => Fields): unknown {
+    if (!Array.isArray(value)) return value;
+    return value.map((item: unknown) =>
+      item && typeof item === 'object' && !Array.isArray(item) ? convert({ ...item }) : item,
+    );
+  }
+  function position(item: Fields): Fields {
+    if (typeof item.y === 'number') item.y = pulse(item.y);
+    return item;
+  }
+  function note(item: Fields): Fields {
+    if (typeof item.y === 'number' && typeof item.l === 'number' && item.l > 0) {
+      item.l = pulse(item.y + item.l) - pulse(item.y);
+      if (item.l === 0) throw new RangeError('The output resolution collapses a long note to a tap.');
+    }
+    return position(item);
+  }
+  function objects(item: Fields): Fields {
+    for (const key of ['bpm_events', 'scroll_events', 'speed_events', 'judge_rank_events', 'text_events']) {
+      if (key in item) item[key] = mapFields(item[key], position);
+    }
+    for (const key of ['dummy_notes', 'dummy_mine_notes', 'potion_notes', 'dummy_potion_notes']) {
+      if (key in item) item[key] = mapFields(item[key], note);
+    }
+    if ('stop_events' in item)
+      item.stop_events = mapFields(item.stop_events, (event) => {
+        if (typeof event.duration === 'number') event.duration = pulse(event.duration);
+        return position(event);
+      });
+    for (const key of ['sound_channels', 'key_channels', 'mine_channels', 'free_zone_channels']) {
+      if (key in item)
+        item[key] = mapFields(item[key], (channel) => {
+          if ('notes' in channel) channel.notes = mapFields(channel.notes, note);
+          return channel;
+        });
+    }
+    return item;
+  }
+  const rescaled = objects({ ...fields });
+  if ('conditional_blocks' in rescaled)
+    rescaled.conditional_blocks = mapFields(rescaled.conditional_blocks, (block) => {
+      if ('branches' in block) block.branches = mapFields(block.branches, objects);
+      return position(block);
+    });
+  return rescaled;
 }

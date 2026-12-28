@@ -5,6 +5,7 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 import type { PlayerJudgeComboSignalState, PlayerUICommand } from '@be-music/player-engine/signals';
 import type { LaneBinding } from '../manual-input.ts';
 import type { ImageResizeAlgorithm, TUINoteHeight } from '@be-music/player-engine/display';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import type { PlayerUIFramePatch } from './ui-frame-patch.ts';
 
 export interface NodeUIWorkerInitData {
@@ -19,6 +20,7 @@ export interface NodeUIWorkerInitData {
   tuiVisibleNotesLimit?: number;
   tuiNoteHeight: TUINoteHeight;
   judgeWindowMs: number;
+  judgeRuleset: RulesetId;
   highSpeed: number;
   imageResizeAlgorithm: ImageResizeAlgorithm;
   showLaneChannels?: boolean;

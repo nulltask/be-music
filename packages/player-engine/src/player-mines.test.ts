@@ -1,23 +1,9 @@
-import { manualPlay } from './test-support/node-audio-player.ts';
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
-
-// The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
-vi.mock('../../player-node-audio/src/audio-sink.ts', async () =>
-  (await import('./test-support/player-fixtures.ts')).mockAudioSinkModule(),
-);
+import { manualPlay } from './test-support/virtual-player.ts';
+import { describe, expect, test } from 'vite-plus/test';
 
 import { createEmptyJSON } from '../../chart-source/src/index.ts';
 
-import { createVirtualClock } from './core/characterization/virtual-clock.ts';
-import { resetAudioSinkState, createScheduledInputRuntime } from './test-support/player-fixtures.ts';
-
-beforeEach(resetAudioSinkState);
-
-/**
- * Runs a play on a fresh virtual clock, so the scheduled input lands exactly at its delay. The mine tests hinge on a
- * tap's distance from the crossing (PGREAT window, press grace), which a late host timer under load could move.
- */
-const onVirtualClock = <T>(play: () => Promise<T>): Promise<T> => createVirtualClock().run(play);
+import { createScheduledInputRuntime } from './test-support/player-fixtures.ts';
 
 describe('player', () => {
   test('player: holding a key through a passing mine detonates it (LR2 hold-through)', async () => {
@@ -27,18 +13,16 @@ describe('player', () => {
     json.metadata.bpm = 120;
     json.events = [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }]; // raw 10 %
 
-    const summary = await onVirtualClock(() =>
-      manualPlay(json, {
-        speed: 1,
-        leadInMs: 0,
-        audio: false,
-        tui: false,
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 200, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
-          { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      }),
-    );
+    const summary = await manualPlay(json, {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 200, command: { kind: 'kitty-state', pressTokens: ['z'], repeatTokens: [], releaseTokens: [] } },
+        { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
 
     expect(summary.bad).toBe(0);
     expect(summary.gauge?.current).toBeCloseTo(10, 9); // 20 - 10
@@ -49,67 +33,61 @@ describe('player', () => {
     json.metadata.bpm = 120;
     json.events = [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }];
 
-    const summary = await onVirtualClock(() =>
-      manualPlay(json, {
-        speed: 1,
-        leadInMs: 0,
-        audio: false,
-        tui: false,
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      }),
-    );
+    const summary = await manualPlay(json, {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
 
     expect(summary.bad).toBe(0);
     expect(summary.gauge?.current).toBeCloseTo(20, 9);
   });
 
-  test('player: a press outside the PGREAT window does not detonate an approaching mine (LR2)', async () => {
-    // BPM 120, NORMAL rank → PGREAT window ±18 ms. The mine sits at 2.0 s; a tap at ~1.7 s is 300 ms early —
+  test('player: a press outside the GREAT window does not detonate an approaching mine (LR2)', async () => {
+    // BPM 120, NORMAL rank → GREAT window ±40 ms. The mine sits at 2.0 s; a tap at ~1.7 s is 300 ms early —
     // far outside the detonation range — and the key is up again (grace expired) by the time the mine crosses.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
     json.events = [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }];
 
-    const summary = await onVirtualClock(() =>
-      manualPlay(json, {
-        speed: 1,
-        leadInMs: 0,
-        audio: false,
-        tui: false,
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 1700, command: { kind: 'lane-input', tokens: ['z'] } },
-          { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      }),
-    );
+    const summary = await manualPlay(json, {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 1700, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
 
     expect(summary.bad).toBe(0);
     expect(summary.gauge?.current).toBeCloseTo(20, 9);
   });
 
-  test('player: a press inside GOOD but outside the PGREAT window does not detonate a mine (LR2)', async () => {
-    // LR2's changelog pins the press-detonation range to the PGREAT window (±18 ms at NORMAL rank), not GOOD
-    // (±100 ms). The mine passes at 2.0 s; a tap at ~2.04 s — 40 ms late, still inside GOOD — must not detonate
-    // it: the press missed PGREAT, and the crossing-anchored hold-through leg ignores presses that land after the
-    // crossing, so this holds even when the tap is the first processing past the window.
+  test('player: a press after a mine has passed does not detonate it, though still inside GOOD (LR2)', async () => {
+    // A press detonates only a mine still ahead of it, less than the GREAT window (40 ms at NORMAL rank) away. The
+    // mine passes at 2.0 s; a tap at ~2.04 s, late but inside GOOD (100 ms), must not detonate it: the
+    // crossing-anchored hold-through leg ignores presses that land after the crossing, so this holds even when the tap
+    // is the first processing past the window.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
     json.events = [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }];
 
-    const summary = await onVirtualClock(() =>
-      manualPlay(json, {
-        speed: 1,
-        leadInMs: 0,
-        audio: false,
-        tui: false,
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 2040, command: { kind: 'lane-input', tokens: ['z'] } },
-          { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      }),
-    );
+    const summary = await manualPlay(json, {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 2040, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
 
     expect(summary.bad).toBe(0);
     expect(summary.gauge?.current).toBeCloseTo(20, 9);
@@ -118,24 +96,21 @@ describe('player', () => {
   test('player: a tap shortly before a passing mine detonates it (LR2 hold-through via the press grace)', async () => {
     // Non-kitty input has no release events, so a tap counts as "held" for the LN hold-grace window (120 ms).
     // A tap at 1.95 s (exact on the virtual clock) therefore covers the mine's 2.0 s crossing, and the
-    // crossing-anchored hold-through leg detonates it deterministically once the PGREAT window closes — no
-    // positive-coverage dependence on a frame tick sampling the ±18 ms window itself.
+    // crossing-anchored hold-through leg detonates it deterministically, whichever frame tick samples it first.
     const json = createEmptyJSON('bms');
     json.metadata.bpm = 120;
     json.events = [{ measure: 1, channel: 'D1', position: [0, 1] as const, value: '0A' }]; // raw 10 %
 
-    const summary = await onVirtualClock(() =>
-      manualPlay(json, {
-        speed: 1,
-        leadInMs: 0,
-        audio: false,
-        tui: false,
-        createInputRuntime: createScheduledInputRuntime([
-          { delayMs: 1950, command: { kind: 'lane-input', tokens: ['z'] } },
-          { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
-        ]),
-      }),
-    );
+    const summary = await manualPlay(json, {
+      speed: 1,
+      leadInMs: 0,
+      audio: false,
+      tui: false,
+      createInputRuntime: createScheduledInputRuntime([
+        { delayMs: 1950, command: { kind: 'lane-input', tokens: ['z'] } },
+        { delayMs: 2300, command: { kind: 'interrupt', reason: 'escape' } },
+      ]),
+    });
 
     expect(summary.bad).toBe(0);
     expect(summary.gauge?.current).toBeCloseTo(10, 9); // 20 - 10

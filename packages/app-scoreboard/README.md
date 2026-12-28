@@ -22,8 +22,9 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
 
 - OIDC sign-in through the independent Accounts service, with guest accounts, passkeys and configured Discord/Google providers.
 - `POST /api/v0/scores`: submits a replay (gzip). The server checks eligibility and the play and chart fingerprint
-  documents (verification layers L1–L3, and L4 for charts without `#RANDOM`), re-simulates the play under `lr2`,
-  `beatoraja`, `____` and `plugout`, stores the log in R2 and updates personal bests. A retried play is recognised; the same play
+  documents (verification layers L1–L4, and L5 where the replay's chart can be compared with the play
+  document), re-simulates the play under `lr2`,
+  `beatoraja` and `dx`, stores the log in R2 and updates personal bests. A retried play is recognised; the same play
   from a second account is refused.
 - `GET /api/v0/charts/:chartFingerprint/scoreboard` and `.../scoreboard/me`: rankings, with filters for assisted
   plays, anonymous players, and "played under this ruleset".
@@ -35,12 +36,22 @@ This Hono app serves the Be-Music Scoreboard API on Cloudflare Workers and store
   [`openapi.json`](./openapi.json); the test fails when it is out of date, so refresh it with `vp test run -u` after
   changing the API.
 
+- `GET /api/v0/library/subscriptions`, `GET`/`PUT`/`DELETE /api/v0/library/subscriptions/:type/:id` and `GET /api/v0/library/contains?type=&id=`: the signed-in Account's Be-Music Registry subscriptions and why a target is in its library, forwarded to the Registry's `RegistryLibrary` entrypoint through the `REGISTRY` service binding. Signed out they answer 401, a guest 403, and 503 without the binding.
+- The `ScoreboardCharts` entrypoint answers the Registry, over its `SCOREBOARD` service binding, with the chart fingerprints of confirmed chart files, so a Registry Course over charts the Registry does not host shares these rankings. It also answers a listed chart's chartset and LR2 play counts, for the Registry's track and draft pages.
+- Chart and course pages list where the Registry publishes the chart or the Course, and the hourly Cron Trigger follows the Registry's published difficulty tables, all through the `REGISTRY` binding ([ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.md)).
+
 - Pages at the root of `scoreboard.be-music.app`: new scores and course runs (top), a score, a chart's rankings, a chartset, a course, a
   course run, and a player.
 
-Not implemented: L4 for new `#RANDOM` outcomes, L5 and rivals. Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
+- `GET /api/v0/me/rivals/:handle/charts` and `POST /api/v0/charts/offers`: the charts a player and a rival are compared on, and where the Registry delivers charts a library does not hold ([rivals](../../docs/scoreboard.md#9-rivals-targets-and-ghosts)).
+- `GET /api/v0/me/near`: the charts on which the player is just short of a clear or of the place above.
+- `GET /api/v0/charts/:chartFingerprint/opponents`: the players whose best on a chart the caller can race as a ghost.
+- `GET /api/v0/me/overtaken`: the charts on which a rival passed the player in the last 30 days.
+- `POST /api/v0/charts/summaries`: how many players have played and cleared each of many charts, with the caller's rank and best rivals.
 
-The Worker checks submissions in this order (`src/api/v0.ts` and `src/scores/submit.ts`). For the full sequence, including the client, see [docs/scoreboard.md section 5.2](../../docs/scoreboard.md#52-sequence).
+Score share cards are generated in the browser, uploaded through `PUT /api/v0/scores/:id/card` and served by `/scores/:id/card`.
+
+The Worker checks submissions in this order (`src/api/v0.ts` and `src/scores/submit.ts`). [docs/scoreboard.md](../../docs/scoreboard.md) gives the rules behind each step in sections 5 and 6.
 
 ```mermaid
 flowchart TD
@@ -49,27 +60,26 @@ flowchart TD
   gate -->|yes| dup{"submission id<br/>already stored?"}
   dup -->|"yes, same player"| r200["200: the stored result"]
   dup -->|"yes, another account"| e409["409"]
-  dup -->|no| docs{"documents match the<br/>fingerprints (L1–L4)?"}
+  dup -->|no| docs{"documents match the<br/>fingerprints and the<br/>replay's chart (L1–L5)?"}
   docs -->|no| reject["409 / 422"]
-  docs -->|yes| sim["re-simulate under<br/>lr2 · beatoraja · ____ · plugout"]
+  docs -->|yes| sim["re-simulate under<br/>lr2 · beatoraja · dx"]
   sim --> store["R2: replay<br/>D1: score, results, bests"]
   store --> r201["201: results and ranks"]
 ```
 
 ## Setup
 
-The Worker is bundled by Vite+ into `dist/worker.js` (`build:worker`, configured in `vite.worker.config.ts`), which is
-the entrypoint `cloudflare.config.ts` deploys. It reads the workspace packages' sources through their `source` export
-condition, so they need no build of their own. `cf` bundles its entrypoint with its own esbuild, which knows nothing of
-that condition; it only re-reads the finished bundle. `dev` and the deploys run `build:worker` first. After changing
-`src/` while `cf dev` runs, rebuild and `cf dev` reloads:
+`cf dev`, `cf build` and `cf deploy` bundle the Worker with the Cloudflare Vite plugin (`vite.config.ts`) from the
+`src/index.ts` entrypoint `cloudflare.config.ts` names. It reads the workspace packages' sources through their `source`
+export condition, so they need no build of their own. `cf dev` runs the Vite dev server, which reloads the Worker when
+`src/` changes. To check the bundle without deploying:
 
 ```bash
-pnpm --filter @be-music/app-scoreboard run build:worker
+pnpm --filter @be-music/app-scoreboard exec cf build
 ```
 
 The resources already exist in the Be-Music account (D1 and R2 in APAC, one of each per environment); their D1 ids
-are in `cloudflare.config.ts` and the migrate scripts. For a new environment, create them and record the new id:
+come from `SCOREBOARD_D1_PRODUCTION_ID` and `SCOREBOARD_D1_PREVIEW_ID` (`scripts/cloudflare/env.ts`). For a new environment, create them and set its variable:
 
 ```bash
 pnpm exec cf d1 create --name scoreboard-preview --primary-location-hint apac
@@ -97,9 +107,10 @@ d=$(mktemp -d) && mkfifo -m 600 "$d/secrets" && (op inject -i secrets/preview.en
 
 Later deploys keep the secrets already set.
 
-| Secret           | Purpose                                                                                              |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `SESSION_SECRET` | A separate random secret of at least 32 characters per app/environment; encrypts the OIDC app cookie |
+| Secret           | Purpose                                                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET` | A separate random secret of at least 32 characters per app/environment; encrypts the OIDC app cookie                                                                  |
+| `MODERATOR_SUBS` | Optional Worker secret. Set comma-separated Accounts subject IDs separately per environment. Without it, reports are stored and nobody can open the moderation queue. |
 
 ## Database
 
@@ -125,7 +136,8 @@ Two environments, like every service (docs/services.md section 2): `main` is pro
 | preview     | `scoreboard-preview` | `scoreboard.preview.be-music.app` | `scoreboard-preview` | `scoreboard-preview` |
 
 The Deploy workflow (`.github/workflows/deploy.yml`) runs on every push to `main` or `devel`. It applies the migrations
-to the environment's D1, then deploys this Worker before the others, since they bind it:
+to the environment's D1, then deploys the Dashboard, the Registry, this Worker and the Player in that order: this
+Worker signs in through the Dashboard's Accounts and binds the Registry, and the Player binds this Worker.
 
 ```mermaid
 flowchart TD
@@ -140,7 +152,7 @@ flowchart TD
   end
 ```
 
-`deploy` and `deploy:preview` generate the pages' assets, run `build:worker`, then `cf deploy`. To deploy by hand, run
+`deploy` and `deploy:preview` generate the pages' assets, then `cf deploy` builds and deploys the Worker. To deploy by hand, run
 the same commands in this package. A new Worker has no secrets yet, so its first deploy passes them with
 `--secrets-file` (for example `cf deploy --secrets-file <(op inject -i secrets/production.env.tpl)`).
 

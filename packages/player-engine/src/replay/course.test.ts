@@ -1,7 +1,8 @@
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
-import { manualPlay } from '../index.ts';
+import { manualPlay } from '../test-support/virtual-player.ts';
 import type { PlayerOptions } from '../core/engine.ts';
+import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import {
   aggregateCourseResult,
   createCourseReplay,
@@ -17,6 +18,7 @@ import {
   type ReplayCourseStageEntry,
 } from './course.ts';
 import type { BeMusicReplay, ReplayCourseStage, ReplayInputEvent, ReplayRulesetResult } from './format.ts';
+import { ReplayParseError } from './parse.ts';
 import { rulesetChartFactsFromReplay } from './rulesets.ts';
 import { simulateReplay } from './simulate.ts';
 
@@ -62,6 +64,68 @@ describe('course results', () => {
     const full = aggregateCourseResult('beatoraja/0', COURSE, [stageResult({ fullCombo: true })], [10], 'GROOVE');
     expect(full).toMatchObject({ fullCombo: true, lamp: 'FULL_COMBO' });
   });
+
+  test.each(['lr2/0', 'beatoraja/0'])(
+    'a stage with `#CONDITIONAL` blocks makes a %s course full combo by the notes it played, not by its note count',
+    (ruleset) => {
+      const plain = stageResult({ ruleset });
+      const stage = (hits: number, missed: number, fullCombo: boolean): ReplayRulesetResult =>
+        stageResult({
+          ruleset,
+          judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: missed, emptyPoor: 0 },
+          fullCombo,
+          maxCombo: hits,
+          course: { combo: missed > 0 ? 0 : 10 + hits, maxCombo: 10 + hits },
+        });
+      const course = (conditional: ReplayRulesetResult) =>
+        aggregateCourseResult(ruleset, COURSE, [plain, conditional], [10, 10], 'GROOVE');
+      // Every note of a shorter and of a longer branch hit.
+      for (const hits of [7, 13]) {
+        expect(course(stage(hits, 0, true))).toMatchObject({
+          noteCount: 20,
+          fullCombo: true,
+          gauge: { cleared: true },
+          lamp: 'FULL_COMBO',
+        });
+      }
+      // A longer branch whose hits make up for the note missed.
+      const missed = course(stage(12, 1, false));
+      expect(missed.fullCombo).toBe(false);
+      expect(missed.lamp).not.toBe('FULL_COMBO');
+    },
+  );
+
+  test.each(['lr2/0', 'beatoraja/0'])(
+    'a stage with `#CONDITIONAL` blocks leaves a %s course the notes it played and did not judge',
+    (ruleset) => {
+      const plain = stageResult({ ruleset });
+      const stage = (hits: number, playedNoteCount?: number): ReplayRulesetResult =>
+        stageResult({
+          ruleset,
+          judge: { pgreat: hits, great: 0, good: 0, bad: 0, poor: 1, emptyPoor: 0 },
+          fullCombo: false,
+          ...(playedNoteCount !== undefined ? { playedNoteCount } : {}),
+          course: { combo: 0, maxCombo: 10 + hits },
+        });
+      const course = (conditional: ReplayRulesetResult) =>
+        aggregateCourseResult(ruleset, COURSE, [plain, conditional], [10, 10], 'GROOVE');
+      // A shorter and a longer branch played to their end with one POOR each.
+      for (const hits of [6, 12]) {
+        expect(course(stage(hits, hits + 1))).toMatchObject({
+          noteCount: 20,
+          missCount: 1,
+          gauge: { cleared: true },
+          lamp: 'NORMAL',
+        });
+      }
+      // Two notes of the longer branch never judged, though the judgments reach the note count.
+      const unfinished = course(stage(9, 12));
+      expect(unfinished.missCount).toBe(3);
+      expect(unfinished.lamp).toBe(ruleset === 'lr2/0' ? 'FAILED' : 'NORMAL');
+      // An older result, which does not say how many notes it played, is still measured against its note count.
+      expect(course(stage(6)).missCount).toBe(4);
+    },
+  );
 
   test('resolveCourseLamp follows the LR2 pick, the beatoraja class gauge, and full-combo upgrades', () => {
     const base = {
@@ -162,6 +226,7 @@ async function playStage(
 ): Promise<BeMusicReplay> {
   let replay: BeMusicReplay | undefined;
   await manualPlay(stageChart(), {
+    writeOutput: () => undefined,
     speed: 16,
     leadInMs: 0,
     audio: false,
@@ -301,6 +366,11 @@ describe('course replays', () => {
     log.results!.native!.fullCombo = false;
 
     expect(parseCourseReplay(serializeCourseReplay(log))).toEqual(log);
+
+    // A result under a name no map can hold is refused as any other malformed field is.
+    const named = JSON.parse(serializeCourseReplay(log));
+    named.results = JSON.parse(`{"__proto__":${JSON.stringify(named.results.native)}}`);
+    expect(() => parseCourseReplay(named)).toThrow(ReplayParseError);
   });
 
   test('a failed course stops at the failed stage and counts the unreached stage as misses', async () => {
@@ -351,7 +421,7 @@ describe('course replays', () => {
             laneMode: '7-key-sp',
             lnMode: 1,
             judgeRank: { percent: 75 },
-            notes: { normal: 1, long: { 1: 0, 2: 0, 3: 0 } },
+            notes: { normal: 1, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },
       ],
@@ -361,6 +431,22 @@ describe('course replays', () => {
     expect(resolveCourseReplayFilename({ ...log, createdAt: undefined, course: { ...log.course, name: '' } })).toBe(
       'course-unknown-time.bmcourse.json',
     );
+  });
+
+  test('parseCourseReplay keeps every fact of a stage the run did not reach', () => {
+    // `beatorajaRules` names the release a play ran on, and this stage was not played.
+    const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
+      sourceFormat: 'bmson',
+      laneMode: '7-key-sp',
+      total: 300,
+      totalUnit: 'absolute',
+      lnMode: 1,
+      judgeRank: { percent: 75, sourceExRank: 100 },
+      notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+    };
+    const text = serializeCourseReplay(createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] }));
+    expect(parseCourseReplay(text).stages[0]).toMatchObject({ facts });
+    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.totalUnit');
   });
 
   test('parseCourseReplay names the stage and field of a structural problem', () => {
@@ -374,7 +460,7 @@ describe('course replays', () => {
             laneMode: '7-key-sp',
             lnMode: 1,
             judgeRank: { percent: 75 },
-            notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0 } },
+            notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
           },
         },
       ],
@@ -390,7 +476,7 @@ describe('course replays', () => {
     expect(() => parseCourseReplay(corrupt((value) => (value.stages = [])))).toThrow(
       'stages: expected a non-empty array',
     );
-    expect(() => parseCourseReplay(corrupt((value) => (value.stages[0].facts.lnMode = 4)))).toThrow(
+    expect(() => parseCourseReplay(corrupt((value) => (value.stages[0].facts.lnMode = 5)))).toThrow(
       'stages[0].facts.lnMode',
     );
     expect(() =>

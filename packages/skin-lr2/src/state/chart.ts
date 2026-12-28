@@ -1,9 +1,12 @@
 import type { BeMusicJSON } from '@be-music/chart-source';
+import { isSPToDPBattleMode } from '@be-music/player-engine/lanes';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartKeyMode,
+  resolveListedChart,
   type KeyMode,
   type LibraryChart,
+  type PlayOptions,
 } from '@be-music/player-scene-model';
 import { LR2_OP, LR2_TEXT } from '../ids/index.ts';
 
@@ -11,7 +14,7 @@ import { LR2_OP, LR2_TEXT } from '../ids/index.ts';
 export interface LR2ChartFeatures {
   /** A BGA: channel `04`, `06`, `07` or `0A` objects (ops 170 / 171). */
   readonly bga: boolean;
-  /** Long notes: `#LNOBJ`, or channel `5x` / `6x` objects (ops 172 / 173). */
+  /** Long notes: `#LNOBJ`, channel `5x` / `6x` objects, or bmson and LRX key notes with a length (ops 172 / 173). */
   readonly longNote: boolean;
   /** A BPM change: channel `03` or `08` objects (ops 176 / 177). */
   readonly bpmChange: boolean;
@@ -22,18 +25,22 @@ export interface LR2ChartFeatures {
 const FEATURES_BY_CHART = new WeakMap<BeMusicJSON, LR2ChartFeatures>();
 
 /**
- * The features of a chart LR2's chart ops report, read off its objects and control flow. Kept per chart, since a select
- * screen asks again on every frame.
+ * The features of a chart LR2's chart ops report, read off its objects as a list shows them (`resolveListedChart`) and
+ * off its own control flow. Kept per chart, since a select screen asks again on every frame.
  */
 export function resolveLR2ChartFeatures(chart: BeMusicJSON): LR2ChartFeatures {
   const cached = FEATURES_BY_CHART.get(chart);
   if (cached !== undefined) return cached;
+  const listed = resolveListedChart(chart);
   const features: LR2ChartFeatures = {
-    bga: chart.events.some((event) => /^(04|06|07|0a)$/iu.test(event.channel)),
+    bga: listed.events.some((event) => /^(04|06|07|0a)$/iu.test(event.channel)),
     longNote:
-      (chart.bms.lnObjs?.length ?? 0) > 0 ||
-      chart.events.some((event) => event.channel.startsWith('5') || event.channel.startsWith('6')),
-    bpmChange: chart.events.some((event) => event.channel === '03' || event.channel === '08'),
+      (listed.bms.lnObjs?.length ?? 0) > 0 ||
+      listed.events.some(
+        ({ channel, bmson, lrx }) =>
+          /^[56]/u.test(channel) || (/^[12]/u.test(channel) && (bmson?.l ?? lrx?.length ?? 0) > 0),
+      ),
+    bpmChange: listed.events.some((event) => event.channel === '03' || event.channel === '08'),
     random: chart.bms.controlFlow.some(
       (entry) => entry.kind === 'directive' && (entry.command === 'RANDOM' || entry.command === 'SETRANDOM'),
     ),
@@ -80,18 +87,46 @@ export function resolveLR2DifficultyOp(difficulty: number | undefined): number {
   }
 }
 
-/** LR2's judge-rank op (180 VERY HARD … 183 EASY) for a `#RANK`; a chart without one reads NORMAL. */
+/**
+ * LR2's judge-rank op (180 VERY HARD … 183 EASY) for a `#RANK`: a rank below 1 is VERY HARD and one above 2 EASY
+ * (OpenLR2 `GetOptionFlag_dst` 180-183), so a `#RANK 4` reads EASY. A chart without one reads NORMAL.
+ */
 export function resolveLR2JudgeRankOp(rank: number | undefined): number {
-  switch (rank) {
-    case 0:
-      return LR2_OP.JUDGE_VERY_HARD;
-    case 1:
-      return LR2_OP.JUDGE_HARD;
-    case 3:
-      return LR2_OP.JUDGE_EASY;
-    default:
-      return LR2_OP.JUDGE_NORMAL;
-  }
+  if (rank === undefined || !Number.isFinite(rank)) return LR2_OP.JUDGE_NORMAL;
+  if (rank < 1) return LR2_OP.JUDGE_VERY_HARD;
+  if (rank < 2) return LR2_OP.JUDGE_HARD;
+  return rank < 3 ? LR2_OP.JUDGE_NORMAL : LR2_OP.JUDGE_EASY;
+}
+
+/**
+ * The key-mode ops of a chart under a BATTLE option (160-164, OpenLR2 `GetOptionFlag_dst`): the chart's own, and 14 or
+ * 10 KEYS beside it when D-BATTLE or SP TO DP plays a 7 or 5 KEYS chart on both sides.
+ */
+export function resolveLR2KeyModeOps(chart: LibraryChart, battleMode?: PlayOptions['battleMode']): number[] {
+  const op = resolveLR2KeyModeOp(chart);
+  if (battleMode !== 'D-BATTLE' && !isSPToDPBattleMode(battleMode)) return [op];
+  if (op === LR2_OP.KEYS_7) return [op, LR2_OP.KEYS_14];
+  return op === LR2_OP.KEYS_5 ? [op, LR2_OP.KEYS_10] : [op];
+}
+
+/**
+ * Adds the ops of what a chart holds: a chart bar that can be played (2, 5), its BGA, long notes, BPM changes and
+ * `#RANDOM` (170-173, 176-179), its judge rank (180-183) and its images (190-195: STAGEFILE, BANNER and BACKBMP). The
+ * judge rank is the one a play starts with (`resolveListedChart`). LR2 reads them off the selected song on every
+ * screen, and reads 0 for each on a bar that is not a chart.
+ */
+export function addLR2ChartOps(ops: Set<number>, chart: LibraryChart | undefined): void {
+  const features = chart !== undefined ? resolveLR2ChartFeatures(chart.chart) : undefined;
+  if (chart !== undefined) ops.add(LR2_OP.SONG_BAR).add(LR2_OP.PLAYABLE_BAR);
+  ops.add(features?.bga ? LR2_OP.HAS_BGA : LR2_OP.NO_BGA);
+  ops.add(features?.longNote ? LR2_OP.HAS_LN : LR2_OP.NO_LN);
+  ops.add(features?.bpmChange ? LR2_OP.HAS_BPM_CHANGE : LR2_OP.NO_BPM_CHANGE);
+  ops.add(features?.random ? LR2_OP.HAS_RANDOM : LR2_OP.NO_RANDOM);
+  if (chart !== undefined) ops.add(resolveLR2JudgeRankOp(resolveListedChart(chart.chart).metadata.rank));
+  const metadata = chart?.chart.metadata;
+  ops.add(metadata?.stageFile ? LR2_OP.HAS_STAGEFILE : LR2_OP.NO_STAGEFILE);
+  ops.add(metadata?.banner ? LR2_OP.HAS_BANNER : LR2_OP.NO_BANNER);
+  ops.add(metadata?.backBMP ? LR2_OP.HAS_BACKBMP : LR2_OP.NO_BACKBMP);
 }
 
 /** A chart's `#PLAYLEVEL` as a number, `undefined` when it has none or it is not a number. */

@@ -38,7 +38,7 @@ export interface NonstopCourseStage {
    */
   randomDraws?: RandomDraws;
   /** What the stage's cut-out log names its chart by (title, file hashes); its chart fingerprint is computed. */
-  facts?: Omit<NonstopStageChartFacts, 'chartFingerprint'>;
+  facts?: Omit<NonstopStageChartFacts, 'chartFingerprint' | 'bmd'>;
 }
 
 export interface PrepareNonstopCourseOptions {
@@ -153,7 +153,7 @@ export function resolveNonstopRun(course: PreparedNonstopCourse, replay: BeMusic
     stitch: course.stitch,
     replay,
     stages: resolveNonstopReplayStages(course.map, course.stageDraws),
-    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes),
+    noteStages: resolveNonstopNoteStages(course.chart, course.map, replay.chart.notes, { stitch: course.stitch }),
   };
 }
 
@@ -175,9 +175,12 @@ export function buildNonstopCourseReplay(
     const stageLog = cut[index];
     if (stageLog !== undefined) return { played: true, replay: stageLog };
     const facts = stageFacts[index];
+    // The stitched chart has no path of its stages: a channel 17 that a stage's path marks as a foot pedal is a FREE ZONE
+    // there, and counts as one here too.
+    const laneModeExtension = isPMSChartPath(course.stages[index]?.chartPath) ? '.pms' : undefined;
     return {
       played: false,
-      facts: resolveChartRulesetFacts(chart, { laneModeExtension: course.stages[index]?.chartPath }),
+      facts: resolveChartRulesetFacts(chart, { laneModeExtension }),
       ...(facts?.sha256 !== undefined ? { sha256: facts.sha256 } : {}),
       ...(facts?.md5 !== undefined ? { md5: facts.md5 } : {}),
       ...(facts?.chartFingerprint !== undefined ? { chartFingerprint: facts.chartFingerprint } : {}),
@@ -199,6 +202,7 @@ function resolveStageChartFacts(stage: NonstopCourseStage): NonstopStageChartFac
   return {
     ...(title !== undefined ? { title } : {}),
     ...(chartFingerprint !== undefined ? { chartFingerprint } : {}),
+    ...(stage.chart.bms.bmd === true ? { bmd: true as const } : {}),
     ...rest,
   };
 }

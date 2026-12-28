@@ -86,7 +86,7 @@ for (const family of ['native', 'canvas', 'lr2', 'beatoraja'] as const) {
     );
     await player.openFolder('ARGB');
     await player.setOption(['Play options'], 'Auto play', true);
-    await player.key('Enter');
+    await player.startCourse();
     await player.waitFor(
       (state) => state.scene.kind === 'play' && state.play?.title === 'ARGB NONSTOP',
       'opacity NONSTOP play',

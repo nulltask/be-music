@@ -1,18 +1,18 @@
-import { authPanelTemplate } from '@be-music/service-web-theme/client';
 import { collectResultSync } from '@lit-labs/ssr/lib/render-result.js';
-import { describe, expect, test } from 'vite-plus/test';
+import { describe, expect, test, vi } from 'vite-plus/test';
 import {
-  accountProviderFromAction,
+  accountPlayerName,
+  signInToScoreboard,
+  startAccountActionLabels,
   accountSignInPath,
   describeAccountChip,
   describeScoreboardAccount,
-  describeProfileError,
   describeScoreboardAccountForm,
   describeStartAccount,
-  saveProfile,
   shouldTurnOnSubmitting,
   loadScoreboardAccount,
   readScoreboardAccount,
+  silentSignInPath,
   readStartAccountState,
   rememberStartAccountState,
   START_ACCOUNT_STATE_KEY,
@@ -42,17 +42,32 @@ describe('describeScoreboardAccount', () => {
   });
 });
 
+describe('accountPlayerName', () => {
+  const account = { handle: 'player_one', displayName: 'Player One', anonymous: false, passkeys: 1 };
+
+  test('names a kept account by its @handle, else its display name', () => {
+    expect(accountPlayerName(account)).toBe('@player_one');
+    expect(accountPlayerName({ ...account, handle: ' ' })).toBe('Player One');
+    expect(accountPlayerName({ ...account, handle: '', displayName: '' })).toBeUndefined();
+  });
+
+  test('names no one signed out or as a guest', () => {
+    expect(accountPlayerName(undefined)).toBeUndefined();
+    expect(accountPlayerName({ ...account, anonymous: true })).toBeUndefined();
+  });
+});
+
 describe('loadScoreboardAccount', () => {
   test('reads /api/v0/me, and reports no account without a session or a server', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: false, passkeys: 1 };
     const requested: string[] = [];
-    const ok = (async (input: RequestInfo | URL) => {
+    const ok = (async (input: string | URL) => {
       requested.push(String(input));
       return String(input).endsWith('/get-session')
         ? new Response(JSON.stringify({ user: { id: 'u' } }))
         : new Response(JSON.stringify(account));
     }) as typeof fetch;
-    const signedOut = (async (input: RequestInfo | URL) => {
+    const signedOut = (async (input: string | URL) => {
       requested.push(String(input));
       return new Response('null');
     }) as typeof fetch;
@@ -65,6 +80,19 @@ describe('loadScoreboardAccount', () => {
     expect(await loadScoreboardAccount(signedOut)).toBeUndefined();
     expect(requested.splice(0)).toEqual(['/api/auth/get-session']);
     expect(await loadScoreboardAccount(offline)).toBeUndefined();
+  });
+
+  test('says when a silent sign-in would pick up a sign-in on another host', async () => {
+    const hinted = (async () => new Response('null', { headers: { 'be-music-sign-in': 'available' } })) as typeof fetch;
+    expect(await readScoreboardAccount(hinted)).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+      silentSignIn: true,
+    });
+    const plain = (async () => new Response('null')) as typeof fetch;
+    expect(await readScoreboardAccount(plain)).toEqual({ account: undefined, reached: true, owner: 'guest' });
+    expect(silentSignInPath('/?music=a#x')).toBe('/api/auth/sign-in?automatic=1&returnTo=%2F%3Fmusic%3Da%23x');
   });
 });
 
@@ -96,8 +124,8 @@ describe('describeStartAccount', () => {
       state: 'signed-out',
       label: 'Not signed in',
       href: undefined,
-      actions: ['sign-in', 'sign-up'],
-      hint: 'Sign in through Accounts before submitting plays. You can start with a guest account.',
+      actions: ['sign-in'],
+      hint: 'Sign up or sign in with a passkey, Google or Discord before submitting plays. You can also play as a guest.',
     });
   });
 
@@ -109,7 +137,7 @@ describe('describeStartAccount', () => {
       label: '@player-abc · guest',
       href: '/players/player-abc',
       actions: ['keep', 'sign-in', 'sign-out'],
-      hint: 'Rankings leave guest accounts out, and other devices cannot sign in to one. Keep it with a passkey, Google or Discord to join them.',
+      hint: 'Guest accounts work only in this browser. Add a passkey or link Google or Discord to join the rankings and sign in on other devices.',
     });
   });
 
@@ -124,38 +152,6 @@ describe('describeStartAccount', () => {
   });
 });
 
-describe('saveProfile', () => {
-  test('patches the account and explains what the server refused', async () => {
-    const sent: Array<{ url: string; init: RequestInit | undefined }> = [];
-    const answer = (status: number, body: unknown) =>
-      (async (input: RequestInfo | URL, init?: RequestInit) => {
-        sent.push({ url: String(input), init });
-        return new Response(JSON.stringify(body), { status });
-      }) as typeof fetch;
-    expect(await saveProfile({ handle: 'taro_dj', displayName: 'Taro' }, answer(200, {}))).toEqual({ ok: true });
-    expect(sent[0]).toMatchObject({ url: '/api/v0/me', init: { method: 'PATCH' } });
-    expect(JSON.parse(String(sent[0]!.init!.body))).toEqual({ handle: 'taro_dj', displayName: 'Taro' });
-    expect(await saveProfile({ handle: 'x', displayName: 'Taro' }, answer(409, { error: 'handle-taken' }))).toEqual({
-      ok: false,
-      error: 'That handle is taken.',
-      code: 'handle-taken',
-    });
-  });
-});
-
-describe('describeProfileError', () => {
-  test('names each refusal, and falls back to the code', () => {
-    expect(describeProfileError('invalid-handle')).toBe('Handles are 3 to 15 letters, digits or _.');
-    expect(describeProfileError('invalid-handle', 'reserved')).toBe('That handle is reserved. Pick another.');
-    expect(describeProfileError('invalid-display-name', 'empty')).toBe('The name cannot be empty.');
-    expect(describeProfileError('invalid-display-name', 'length')).toBe('Names are at most 32 characters.');
-    expect(describeProfileError('invalid-display-name', 'control')).toBe(
-      'Names cannot contain line breaks or control characters.',
-    );
-    expect(describeProfileError('http-500')).toBe('Something went wrong (http-500).');
-  });
-});
-
 describe('account sign-in', () => {
   test('sends Google and Discord through the same Accounts URL as a passkey', () => {
     expect(accountSignInPath('/play?chart=1')).toBe('/api/auth/sign-in?returnTo=%2Fplay%3Fchart%3D1');
@@ -163,25 +159,28 @@ describe('account sign-in', () => {
       '/api/auth/sign-in?returnTo=%2Fplay%3Fchart%3D1&method=google',
     );
     expect(accountSignInPath('/settings', 'discord')).toBe('/api/auth/sign-in?returnTo=%2Fsettings&method=discord');
-    expect(accountProviderFromAction('sign-in-google')).toBe('google');
-    expect(accountProviderFromAction('sign-up-discord')).toBe('discord');
-    expect(accountProviderFromAction('sign-in')).toBeUndefined();
-  });
-
-  test('the sign-in dialog offers Google and Discord as actions', () => {
-    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-in"');
-    expect(PLAYER_APP_HTML).toContain('id="scoreboard-sign-up"');
-    const panels = collectResultSync(
-      render([
-        authPanelTemplate({ id: 'scoreboard-sign-in', locale: 'en', mode: 'sign-in' }),
-        authPanelTemplate({ id: 'scoreboard-sign-up', locale: 'en', mode: 'sign-up' }),
-      ]),
+    // A guest signing in to another account asks Accounts for its login page.
+    expect(accountSignInPath('/', 'google', true)).toBe(
+      '/api/auth/sign-in?returnTo=%2F&method=google&choose_account=1',
     );
-    expect(panels).toContain('data-auth-action="sign-in-google"');
-    expect(panels).toContain('data-auth-action="sign-up-discord"');
-    expect(panels).toContain('Sign in with a passkey');
-    expect(PLAYER_APP_HTML + panels).not.toContain('Coming soon');
-    expect(PLAYER_APP_HTML + panels).not.toContain('coming soon');
+  });
+  test('opens Accounts without preselecting a provider and keeps the Play link', () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { pathname: '/', search: '?lang=ja&chart=1', assign });
+    try {
+      signInToScoreboard(false);
+      expect(assign).toHaveBeenLastCalledWith('/api/auth/sign-in?returnTo=%2F%3Flang%3Dja%26chart%3D1');
+      signInToScoreboard(true);
+      expect(assign).toHaveBeenLastCalledWith(
+        '/api/auth/sign-in?returnTo=%2F%3Flang%3Dja%26chart%3D1&choose_account=1',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(PLAYER_APP_HTML).not.toContain('id="scoreboard-sign-in"');
+    expect(PLAYER_APP_HTML).not.toContain('id="scoreboard-sign-up"');
+    expect(startAccountActionLabels('signed-out')['sign-in']).toBe('Sign up or sign in');
+    expect(startAccountActionLabels('anonymous')['sign-in']).toBe('Sign in');
   });
 });
 
@@ -203,13 +202,17 @@ describe('readScoreboardAccount', () => {
   test('tells a signed-out answer from a Scoreboard that did not answer', async () => {
     const account = { handle: 'h', displayName: 'D', anonymous: true, passkeys: 0 };
     const respond = (session: Response, me?: Response) =>
-      (async (input: RequestInfo | URL) =>
+      (async (input: string | URL) =>
         String(input).endsWith('/get-session') ? session : (me ?? new Response('null'))) as typeof fetch;
     expect(await readScoreboardAccount(respond(new Response('{}'), new Response(JSON.stringify(account))))).toEqual({
       account,
       reached: true,
     });
-    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({ account: undefined, reached: true });
+    expect(await readScoreboardAccount(respond(new Response('null')))).toEqual({
+      account: undefined,
+      reached: true,
+      owner: 'guest',
+    });
     expect(await readScoreboardAccount(respond(new Response('{}'), new Response('', { status: 401 })))).toEqual({
       account: undefined,
       reached: true,
@@ -257,7 +260,7 @@ describe('start account placeholder', () => {
 
   test('stands in for the actions and hint of the state it was', () => {
     expect(startAccountPlaceholder('signed-out')).toEqual({
-      actions: ['sign-in', 'sign-up'],
+      actions: ['sign-in'],
       hint: describeStartAccount(undefined).hint,
     });
     const guest = startAccountPlaceholder('anonymous');
@@ -268,11 +271,11 @@ describe('start account placeholder', () => {
 });
 
 describe('describeScoreboardAccountForm', () => {
-  test('is a sign-in form while signed out: a passkey first, then Google and Discord, and signing up', () => {
+  test('offers the shared Accounts page while signed out', () => {
     expect(describeScoreboardAccountForm(undefined)).toMatchObject({
       state: 'signed-out',
       title: 'Sign in',
-      actions: ['sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-up'],
+      actions: ['sign-in'],
     });
   });
 
@@ -282,7 +285,7 @@ describe('describeScoreboardAccountForm', () => {
     ).toMatchObject({
       state: 'anonymous',
       title: undefined,
-      actions: ['keep', 'sign-in-passkey', 'sign-in-google', 'sign-in-discord', 'sign-out'],
+      actions: ['keep', 'sign-in', 'sign-out'],
     });
   });
 

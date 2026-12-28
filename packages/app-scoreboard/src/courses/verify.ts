@@ -12,9 +12,9 @@ export type CourseRunRejection =
   | 'course-ruleset-mismatch'
   /** A stage did not play under the course's constraints (gauge set, judge constraint, lane option). */
   | 'course-constraint-mismatch'
-  /** A stage's recorded carry-in is not the state the previous stage, re-simulated, left; or a stage was played after one that failed. */
+  /** A stage's recorded carry-in is not the state the previous stage, re-simulated, left; or a stage was played after one that ended the run. */
   | 'course-carry-in-mismatch'
-  /** The run stopped before the last stage without failing one or being given up on its last stage played. */
+  /** The run stopped before the last stage though its last stage played neither failed nor was given up. */
   | 'aborted';
 
 export type CourseRunCheck = { ok: true } | { ok: false; reason: CourseRunRejection; stage?: number };
@@ -69,8 +69,10 @@ function stageFailed(result: ReplayRulesetResult): boolean {
  *   arrangement (`chart.chartPlayOptions.options.random`, which wins over the lock);
  * - every stage after the first carried in exactly the state the previous stage, re-simulated, left (gauge, course
  *   combo and max combo), and the first carried in nothing;
- * - no stage was played after one that failed, and a run that stopped before the last stage stopped because its last
- *   stage played failed or was given up (ESC, `play.aborted`). A course given up is a failed run, as LR2 records it.
+ * - no stage was played after one that ended the run: one that failed, or one given up (ESC, `play.aborted`) where the
+ *   course gauge does not go on past it (`courseGoesOnAfterGivingUp`: LR2's does while it holds);
+ * - a run that stopped before the last stage stopped because its last stage played failed or was given up. A course with
+ *   a stage given up is a failed run, as LR2 records it.
  *
  * A NONSTOP run was one play of the stitched chart: only that play's settings are checked against the constraints. It
  * carried nothing in, and wherever it stopped (cleared, failed, or given up with ESC) the re-simulation scores it.

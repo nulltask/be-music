@@ -52,7 +52,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 `CRLF` は 1 つの行終端として扱い、`CR` 単独改行も `LF` と同様に受理します。
 
 入力末尾に改行がなくても、EOF を最終行の終端として扱います。
-ただし `CRLF` と `LF` が混在するファイルに対する制御構文互換の厳密仕様は、後述の未対応項目のままです。
+1 つのファイルに 3 種類が混在していてもかまいません。
 
 ## 対応 (意味解釈)
 
@@ -98,9 +98,9 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] `#PLAYER=4`（BATTLE）を保持し、明示的な CHART HEADER で LR2 の TWO-PLAYER を選択する。SP は複製し、二側配置は保持する。優先順位・実譜面の根拠・replay 方針は [ADR 0028](./adr/0028-player-header-selection.ja.md) を参照。
 - [x] チャンネル `D1-D9` (地雷) を解釈
 - [x] チャンネル `E1-E9` (地雷) を解釈
-- [x] LR2beta3 の地雷は早い側の GREAT 境界の手前の押下、または押したままの通過で爆発。beatoraja は通過時のみのモデルを維持し、地雷のない 名前を言ってはいけないあのゲームは LR2 の方針を取り入れる。
-- [x] 地雷ダメージを直接適用し、コンボと EX-SCORE を維持。LR2 と 名前を言ってはいけないあのゲームは被弾ごとに POOR/BP を1回加算し、beatoraja はゲージのみを変更。
-- [x] 地雷のオブジェクト値が 2 文字の大文字 base36 ID でない場合や `00` の場合は既定ダメージ `4%` にフォールバック（`#BASE 62` の小文字の値もこの既定値になる）
+- [x] LR2beta3 の地雷は早い側の GREAT 境界の手前の押下、または押したままの通過で爆発。beatoraja は通過時のみのモデルを維持し、地雷のない DX Mode は LR2 の方針を取り入れる。
+- [x] 地雷ダメージを直接適用し、コンボと EX-SCORE を維持。LR2 と DX Mode は被弾ごとに POOR/BP を1回加算し、beatoraja はゲージのみを変更。
+- [x] 地雷のオブジェクト値が 2 文字の base36 ID でない場合や `00` の場合は既定ダメージ `4%` にフォールバック（`#BASE 62` でも大文字と小文字は区別しない。beatoraja と同じく `0a` は 10%）
 - [x] `#WAV00` が定義されている場合、MANUAL モードの地雷ヒットで爆発音として使用
 - [x] 地雷を `TOTAL` / `EX-SCORE` の対象ノート数から除外
 
@@ -129,11 +129,11 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] BGA 画像を 256x256 キャンバス前提で扱う
 - [x] BGA 画像を通常は拡大縮小しない
 - [x] 256x256 未満の画像を X 軸中央 / Y 軸上詰めで配置
-- [x] 256x256 を超える画像（長辺が 256 超）と動画は、LR2・beatoraja と同じく BGA 枠いっぱいに引き伸ばす
+- [x] 256x256 を超える画像（長辺が 256 超）と動画は、LR2 と同じく BGA 枠いっぱいに描く。beatoraja のスキンでは BGA サイズの設定に従って枠に収め、beatoraja と同じく既定で縦横比を保つ。Be-Music 自身のスキンでは、動画は縦横比を保って枠に収め、余白は黒にする
 - [x] 小さい画像の周りのベース / POOR キャンバスは黒（1x1 の黒 `#BMPxx` で BGA を暗転できる）。レイヤーのキャンバスは透過
 - [x] `#BGAxx` の切り抜きは 256x256 キャンバスの `dx dy` に配置（ブラウザプレイヤー）
 - [x] `04` / `07` / `0A` で未定義 `#BMPxx` 参照時は 256x256 黒として扱う
-- [x] BGA 動画を描画で再生 (`mpeg1video` / `h264` / `mjpeg`, 音声は無視)
+- [x] BGA 動画を描画で再生（音声は無視）
 - [x] 制御構文 `#RANDOM` を保持して実行時評価
 - [x] 制御構文 `#SETRANDOM` を保持して実行時評価
 - [x] 制御構文 `#ENDRANDOM` を保持して実行時評価
@@ -149,9 +149,9 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] 制御構文 `#ENDSW` を保持して実行時評価
 - [x] 拡張ヘッダ `#PREVIEW` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#LNTYPE` を `bms` 拡張領域へ保持
-- [x] 拡張ヘッダ `#LNMODE` を `bms` 拡張領域へ保持（`1` = LN、`2` = CN、`3` = HCN）
-- [x] player は `beatoraja` ルールセットで `#LNMODE 2` / `3` のロングノートを CN / HCN として処理する。`____` はすべてのロングノートを CN（`#LNMODE 3` なら HCN）、`lr2` はすべて LN として処理する
-- [x] 初期 `#OPTION charatbeatHDX:LONGMODE 0` / `1` は、分岐選択後に CN・HCN を指定する。有効な明示的 `#LNMODE`、最後の有効な HDX 宣言、ユーザーの既定値の順で優先する。時刻付き A6 の LONGMODE は診断し、ノートを変更しない。fingerprint・replay・bmson 変換・NONSTOP stitch バージョン3も実効モードを保持する。[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md) を参照。
+- [x] 拡張ヘッダ `#LNMODE` を `bms` 拡張領域へ保持（`1` = LN、`2` = CN、`3` = HCN, `4` = HLN）
+- [x] player はどのルールセットでも、`#LNMODE 1` / `2` / `3` / `4` のロングノートを LN / CN / HCN / HLN として処理する（[ADR 0063](./adr/0063-long-note-kinds.ja.md)）
+- [x] 初期 `#OPTION charatbeatHDX:LONGMODE 0` / `1` は、分岐選択後に CN・HCN を指定する。有効な明示的 `#LNMODE`、最後の有効な HDX 宣言、ユーザーの既定値の順で優先する。時刻付き A6 の LONGMODE は診断し、ノートを変更しない。fingerprint・replay・bmson 変換・NONSTOP の結合（バージョン 3 以降）も実効モードを保持する。[ADR 0027](./adr/0027-hdx-long-note-modes.ja.md) を参照。
 - [x] 拡張ヘッダ `#LNOBJ` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#VOLWAV` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#DEFEXRANK` を `bms` 拡張領域へ保持
@@ -173,7 +173,8 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] 拡張ヘッダ `#POORBGA` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#SWBGAxx` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#VIDEOFILE` を `bms` 拡張領域へ保持
-- [x] 拡張ヘッダ `#MIDIFILE` を `bms` 拡張領域へ保持
+- [x] 拡張ヘッダ `#CHARFILE` を `bms` 拡張領域へ保持
+- [x] 拡張ヘッダ `#MIDIFILE` を `bms` 拡張領域へ保持し、BGM として再生
 - [x] 拡張ヘッダ `#MATERIALS` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#DIVIDEPROP` を `bms` 拡張領域へ保持
 - [x] 拡張ヘッダ `#CHARSET` を `bms` 拡張領域へ保持
@@ -187,6 +188,7 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] `#EXRANKxx` と `#xxxA0` を プレイヤーの動的判定幅変更として解釈
 - [x] `#BPMxx` による LR2 100001倍 BPM 系ギミックを時刻解決でサポート
 - [x] nanasi の `#EXBPMxx` を `#BPMxx` の別名として読む。`#BPMxx` として保存・書き出しするため、同じ番号では後の行が勝つ（[cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX)）
+- [x] 綴りの誤り `#GENLE` を、uBMplay と同じく `#GENRE` として読む（[cmds](https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE)）
 - [x] すべての `#WAVCMD` 行を `bms.wavCmds` に保持し、browser・Node・オフライン再生で `01` の百分率音量を反映
 - [x] `#EXWAVxx` を parse し、`v` volume parameter を browser・Node・オフライン再生で反映
 
@@ -210,9 +212,9 @@ BMS の読み込みは `packages/chart-parser`、書き出しは `packages/chart
 - [x] Browser と terminal は `#EXBMPxx a,r,g,b filename` のみで定義したファイル名を、暗黙の POOR スロット `00` も含めて読み込む。明示的な `#BMPxx` のファイル名を優先する。ファイル名前の区切りがカンマの記法も引き続き受け付ける。標準 A5 SWBGA は前述の描画経路を使う。
 - [x] Terminal は base・両オーバーレイ・POOR で `#BGAxx` の切り出しを描画し、暗黙のスロット `00` にも対応する。座標はリサイズや動画の黒枠除去前の画像・動画を基準とし、`dx dy` で 256×256 キャンバスに配置して領域外を切る。base と置換型 POOR の周囲は黒、オーバーレイの周囲は透過にする。再生中に届く動画フレームにも同じ処理を適用する。明示的な BMP/EXBMP リソースを BGA 別名より優先し、未定義・循環する別名は欠落リソース用フレームにする。
 - [x] チャンネル `51-59` / `61-69`（拡張の `5A-5O` / `6A-6O` を含む）をロングノートとして解釈。`#LNTYPE` 省略時の既定である `#LNTYPE 1` はオブジェクトを始点 / 終点の組にし、`#LNTYPE 2`（MGQ）は `00` 以外が連続するセルの並びを 1 本のロングノートにする
-- [x] `#LNOBJ`: すべての宣言が有効で、宣言順に `bms.lnObjs` へ保持する。このオブジェクトは同じレーンの直前のノートから始まるロングノートを終わらせ、発音しない（HDX の Keyup 発音は採用しない）。直前にノートのない `#LNOBJ` オブジェクトは通常ノートになる
+- [x] `#LNOBJ`: すべての宣言を宣言順に `bms.lnObjs` へ保持し、LR2・beatoraja と同じく最後の宣言が終端オブジェクトを決める。このオブジェクトは同じレーンの直前のノートから始まるロングノートを終わらせ、発音しない（HDX の Keyup 発音は採用しない）。直前にノートのない `#LNOBJ` オブジェクトは通常ノートになり、次の `#LNOBJ` オブジェクトがそれを終わらせる
 - [x] `51-69` と `#LNOBJ` のロングノートが同じレーン・同じ位置から始まる場合は `51-69` を優先
-- [x] player はレーン・位置ごとに 1 ノートだけを残す。ロングノートがタップより優先し、それ以外は最小のオブジェクト ID を採用する。残りのノートのキー音は BGM として鳴らす（[player 仕様 — 重複ノート](./player-spec.ja.md#重複ノート)）
+- [x] player はレーン・位置ごとに 1 ノートだけを残す。`51-69` のロングノートがタップより優先し、それ以外は後の行のオブジェクトを採用する。置き換えられたオブジェクトはキー音ごと捨て、ロングノートの始点に重なったタップのキー音は BGM として鳴らす。ロングノートの中や終点にあるノートは、キー音ごと捨てる（[player 仕様 — 重複ノート](./player-spec.ja.md#重複ノート)）
 - [x] チャンネル `06` を POOR BGA として再生する。ミス時に表示し、表示中は `04` / `07` / `0A` より優先する
 - [x] `#POORBGA` が `2` でなければ、最初の `06` オブジェクトまで `#BMP00` を POOR 画像として使う（`#POORBGA` がない、整数として読めない、0..2 の範囲外のときは `0` とみなす）
 - [x] `#STP xxx[.yyy] zzzz`（`.000` として読む省略形 `xxx zzzz` を含む）を時刻解決で `zzzz` ms の停止として反映し、同じ位置の停止は加算する
@@ -230,7 +232,7 @@ LR2 を基準とします（issue #134。OpenLR2 による LR2 beta3 100201 の�
 - **反転の基準。** イベント時刻を最初に超えた更新で、実際の時刻と譜面位置を判定と描画の反転基準にします。replay はその時刻をマイクロ秒で記録します。
 - **初期 BPM。** 負の初期 `#BPM` は符号付きで時刻を積算し、単独では反転イベントを起こしません。LR2 の位置変換は譜面順に区間を調べ、該当区間がなければタイミング表の末尾位置を返します。
 - **BPM が 0 の場合。** 初期値 0 は 130 に置き換え、値が 0 の拡張 BPM 参照では直前のテンポを保ちます。
-- **ルールセットの適用範囲:** この LR2 モデルは判定ルールセット（`lr2` / `beatoraja` / `____`）に関わらず常に適用します（意図的）。負の `#BPMxx` は LR2 固有の作法で、これを使う譜面（Sofa $15 → $1、U9 など）は LR2 の逆スクロールを前提に作られ調整されています。beatoraja 本体はパース時に負の `#BPMxx` 定義を拒否し（`BMSDecoder`:「#negative BPMはサポートされていません」）、ギミックは単なるテンポ継続になってしまいますが、本実装は譜面が想定する事実上の挙動を優先します。判定ルールセットが選ぶのは判定幅・ゲージ・スコアリングのみで、譜面タイミングの解釈・鏡映判定クロック・FAILED のリザルトは共通です。ルールセットを持たないオフラインレンダラーと選曲プレビューもゲームプレイと一致します。
+- **ルールセットの適用範囲:** この LR2 モデルは判定ルールセット（`lr2` / `beatoraja` / `dx` / `plugout`）に関わらず常に適用します（意図的）。負の `#BPMxx` は LR2 固有の作法で、これを使う譜面（Sofa $15 → $1、U9 など）は LR2 の逆スクロールを前提に作られ調整されています。beatoraja 本体はパース時に負の `#BPMxx` 定義を拒否し（`BMSDecoder`:「#negative BPMはサポートされていません」）、ギミックは単なるテンポ継続になってしまいますが、本実装は譜面が想定する事実上の挙動を優先します。判定ルールセットが選ぶのは判定幅・ゲージ・スコアリングのみで、譜面タイミングの解釈・鏡映判定クロック・FAILED のリザルトは共通です。ルールセットを持たないオフラインレンダラーと選曲プレビューもゲームプレイと一致します。
 - channel 03（inline hex `01`–`FF`）はゼロも負も表現できません。`00` ペアは休符です。
 
 フィクスチャ: [`test/fixtures/negative-bpm-reverse.bms`](../test/fixtures/negative-bpm-reverse.bms)、[`negative-bpm-zero.bms`](../test/fixtures/negative-bpm-zero.bms)、[`negative-bpm-undefined-slot.bms`](../test/fixtures/negative-bpm-undefined-slot.bms)
@@ -323,9 +325,19 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 | `774:GLV-ABYSS`    | `GLV-VERYHARD` と同じゲージ          | `unsupported-option`                           |
 | `774:CRA-2JUDGE`   | `CRAZY_HELLJUDGE` と同じ             | 判定幅を半分にする                             |
 
+## KaleidBeat の拡張
+
+KaleidBeat は BMS に独自の命令を加え（`.bmc` ファイル）、音を合成する譜面のための方言（`.bmd`）も定めています。Be-Music はどちらも読み、すべての命令を `bms` に保持して書き戻します。
+
+- プレイに反映するもの: `#CNOBJ`、`#HCNOBJ`、`#HLNOBJ`、`#LNMODE 4`（HLN）。`#4K`、`#6K`、`#8K`。ポーションノート（`Fx` / `Gx`）。ダミーのオブジェクト（`Hx`〜`Ox`）。`ST` の小節線。FREE ZONE のオブジェクト `SF`〜`SI`。`#OPTION` の語 `CONSTANT`、`FORECAST`、`DISPLAYINVISIBLE`、`STRICTMINE`。`.bmd` の音の定義（譜面の `#SOUNDFONT` か既定の SoundFont で合成）。`#MAKER`（`#SUBARTIST` が無いときにサブアーティストとして表示）。`#CONDITIONAL` ブロック（分岐はプレイ中に選択）。譜面が用意するロード画像とシステム音、`#SONGSOUNDMODE`。`#BGAOVERFLOW`。
+- 曲一覧のノート数と長さは、`#CONDITIONAL` ブロックの最初の `#DEFAULT` の分岐で数えます。`#IF` や `#SWITCH` の中にあるブロックは含めません。
+- ブラウザーだけで使うもの: `#TARGETHASH`。差分譜面に足りない素材を、指定された譜面の隣から探します（同じ読み込み元にその譜面が 1 つだけあるとき）。
+
+命令ごとの出典、Be-Music が選んだ挙動、未解決の点は [KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md)にまとめています。
+
 ## 実行時の対応範囲
 
-構文を保持することと、プレイヤーで実行することは別です。`#MIDIFILE` は `bms.midiFile` に保持しますが再生しません。`#WAVCMD` はピッチ・百分率音量・発音時間の上限を反映します。`#EXWAVxx` は音量・左右バランス・元レートに対する周波数を反映します。合成規則は [ADR 0024](./adr/0024-extended-bms-audio.ja.md) に定義します。[MacBeat の原仕様](http://harinezumi.s14.xrea.com/download/mbm.txt)では、ピッチの基準は 60、音量の基準は 100、コマンド `02` は 0.5 ms 単位の発音時間です。0 は原音の終端まで再生し、ループ指定ではありません。Be-Music は WAVCMD の百分率音量、EXWAV の減衰、VOLWAV、動的バス音量を掛け合わせます。WAVCMD の重複はスロット・パラメーターごとの後勝ちです。MacBeat が重複を定義していないため、これは Be-Music の規則です。EXWAV の再生音量は -10000..0 に制限し、-10000 は無音です。`BMSExWAV.volumeMillibels` と `exWAVVolumeMillibelsToLinearGain` の単位はミリベル（1/100 dB）です。`#TEXTxx` は上記の譜面テキスト表示に反映します。pomu の旧名 `#SONGxx`（`bms.songText`）は、行の順序によらず `#TEXTxx` に定義がない番号だけを補い、書き出しでは `#SONGxx` のまま出力します。`#CHANGEOPTIONxx` は対応する HI-SPEED・HIDDEN・CHANGE-HS の操作と表示系 CRAZY を実行します。他の系列は現時点で診断だけを出します。
+構文を保持することと、プレイヤーで実行することは別です。`#MIDIFILE`（`bms.midiFile`）は合成して譜面の先頭から鳴らします。鳴らし方は [ADR 0069](./adr/0069-midi-file-background-sound.ja.md) に定義します。`#WAVCMD` はピッチ・百分率音量・発音時間の上限を反映します。`#EXWAVxx` は音量・左右バランス・元レートに対する周波数・`r` の再生速度を反映します。合成規則は [ADR 0024](./adr/0024-extended-bms-audio.ja.md) に定義します。[MacBeat の原仕様](http://harinezumi.s14.xrea.com/download/mbm.txt)では、ピッチの基準は 60、音量の基準は 100、コマンド `02` は 0.5 ms 単位の発音時間です。0 は原音の終端まで再生し、ループ指定ではありません。Be-Music は WAVCMD の百分率音量、EXWAV の減衰、VOLWAV、動的バス音量を掛け合わせます。WAVCMD の重複はスロット・パラメーターごとの後勝ちです。MacBeat が重複を定義していないため、これは Be-Music の規則です。EXWAV の再生音量は -10000..0 に制限し、-10000 は無音です。`BMSExWAV.volumeMillibels` と `exWAVVolumeMillibelsToLinearGain` の単位はミリベル（1/100 dB）です。`#TEXTxx` は上記の譜面テキスト表示に反映します。pomu の旧名 `#SONGxx`（`bms.songText`）は、行の順序によらず `#TEXTxx` に定義がない番号だけを補い、書き出しでは `#SONGxx` のまま出力します。`#CHANGEOPTIONxx` は対応する HI-SPEED・HIDDEN・CHANGE-HS の操作と表示系 CRAZY を実行します。他の系列は現時点で診断だけを出します。
 
 ヘッダーとオブジェクトの解釈は上の対応表と本書の制御構文の節に従います。アセットの探索は[互換仕様](./format-compat.ja.md)、ブラウザー固有の描画は[ブラウザープレイヤー仕様](./player-browser.ja.md)、ターミナル固有の描画と音声は[ターミナルプレイヤー仕様](./player-tui.ja.md)を参照してください。
 
@@ -333,8 +345,9 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 
 - 使用チャンネルからレーンモードを自動判定 (`5 KEY SP`, `5 KEY DP`, `7 KEY SP`, `14 KEY DP`, `9 KEY`, `24 KEY SP`, `48 KEY DP`)
 - すべての host（engine、CLI、Web player）は、host が variant を明示しない限り、共通ルール `@be-music/chart-model` の `resolveChartPlayVariant` ひとつでレーンモードを決めます。演奏時は `#RANDOM` / `#SWITCH` 解決後の譜面に対して判定するため、選ばれた分岐が追加するレーンも数えます
-- レーン使用は `1x` / `2x` のレーンチャンネルと、対応レーンに割り当てた `5x` / `6x` の `#LNTYPE` ロングノートチャンネルで数えます（同じ譜面の `#LNOBJ` 表記と `#LNTYPE` 表記で結果が一致します）。地雷 (`Dx` / `Ex`) と不可視オブジェ (`3x` / `4x`) はレーンモードの判定に使いません
-- 拡張レーンチャンネル (`1A..1O` / `2A..2O`) は他のどのルールよりも優先して `24 KEY SP` / `48 KEY DP` を選びます
+- レーン使用は `1x` / `2x` のレーンチャンネルと、対応レーンに割り当てた `5x` / `6x` の `#LNTYPE` ロングノートチャンネルで数えます（同じ譜面の `#LNOBJ` 表記と `#LNTYPE` 表記で結果が一致します）。KaleidBeat のポーションノートとダミーのオブジェクトも、そのレーンを使ったものとして数えます。地雷 (`Dx` / `Ex`) と不可視オブジェ (`3x` / `4x`) は、beatoraja と同じく 2P 側と 6 / 7 鍵の列の判定で数えます（LR2 は不可視オブジェだけを数えます）。`9 KEY` と `24 KEY` / `48 KEY` の手がかりには使いません
+- 譜面が宣言するモードを最初に見ます。`#4K` / `#6K` / `#8K`（スクラッチのない鍵盤）、キーボードか `generic-Nkeys` を表す bmson の `mode_hint`、LRX の `lanetype` です
+- 次に、拡張レーンチャンネル (`1A..1O` / `2A..2O`) が以下のルールより優先して `24 KEY SP` / `48 KEY DP` を選びます
 - Be-Music 独自: チャンネル `1P` / `1Q`（2P 側は `2P` / `2Q`）は 24 / 48 KEY のホイールの上 / 下で、bmson `keyboard-24k` のホイールレーン（`x` = 25 / 26）の BMS 表記です。ほかの BMS プレイヤーはこれらのチャンネルを定義していません。拡張レーンとして数えるため、これらもキーボードモードを選びます
 - `.pms` 譜面（と、それを包むナナシグルーヴ2 の `.n2s` 譜面）はチャンネルにかかわらず `9 KEY` です。この判定は拡張レーンの次、内容による判定より前に行います [n2s 実装仕様](./n2s-spec.ja.md)
 - `9 KEY` は内容からも判定します: `#PLAYER 3` でチャンネル `17` を使う譜面（名前を言ってはいけないあのゲームの 2P 側 `21` / `26..29` がない場合。ある場合は FREE ZONE 付きの 名前を言ってはいけないあのゲーム DP 譜面）、`11..19` をすべて使う 1P 譜面、`21` / `26..29` を使わずに `22..25` を使う譜面（`.bms` / `.bme` で書かれた PMS-STD）
@@ -343,23 +356,23 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 - FREE ZONE (`17` / `27`) は独立レーンを作らずスクラッチレーン (`16` / `26`) 上に描画。`9 KEY` と `24 KEY` / `48 KEY` の keyboard mode では通常レーンとして扱う
 - FREE ZONE ノート長は 4 分音符固定
 - FREE ZONE は判定対象外 (`TOTAL` / `EX-SCORE` / `SCORE` に含めない)
-- BGA ビューポート背景は黒を使用（透明領域・BGA 未表示中も黒）
+- BGA ビューポートは、画像が覆わない部分を黒で描く。beatoraja のスキンでは、beatoraja と同じくベース画像がない間だけ黒を描くので、枠に収めた画像の横にはスキンが見える
 - 制御構文を含む譜面では、選択された `#RANDOM` パターンを `RANDOM 現在/総数` 形式で表示
 - プレイ中に `Shift+R` で演奏を最初から再開し、`#RANDOM` は再抽選する
 - 名前を言ってはいけないあのゲーム 系の既定キーボード配置は、1P を `Z S X D C F V`、2P を `B H N J M K ,` とする
 - キー入力は kitty keyboard protocol を自動オプトインし、1P/2P スクラッチに左/右 `Shift`、reverse scratch に左/右 `Ctrl` を利用する
 - macOS では reverse scratch に左/右 `Ctrl` の代わりに左/右 `Option` を利用する
-- kitty 非対応端末では既存入力へフォールバックし、reverse scratch の side-specific 入力は保証しない
+- キーのプロトコルがない端末の従来の入力では、`Shift`・`Ctrl`・`Option` だけの押下が届かないため、スクラッチに使えるキーがない。`--auto-scratch` を使う
 - HIGH-SPEED 操作は `Alt/Option` + レーン入力（奇数レーンで減速、偶数レーンで加速）で行う
-- 選曲画面プレビューは `#PREVIEW` を優先し、未指定時は譜面先頭発音からフォールバック生成する
+- 選曲画面プレビューは `#PREVIEW` を優先し、未指定のときやファイルを再生できないときは譜面先頭発音からフォールバック生成する
 - 選曲画面プレビューのレンダリングはフォーカス移動時に中断するが、同一 `#PREVIEW`（同一実ファイル）または同一フォールバックシグネチャの場合は継続再生する（フォールバックは演奏チャンネル配置差分を無視）
-- 単曲モード（および譜面1件ディレクトリ）では、リザルトを `Enter` / `Esc` 待ちにし、`r` でリプレイできる
+- 単曲でもディレクトリでも、リザルトは `Enter` / `Esc` を待ち、`r` で同じ譜面をもう一度プレイできる
 - リザルト遷移は固定待機時間ではなく、再生中音声のドレイン完了を待って実行する
 
 ### player 判定/音声ルール
 
 - FAST/SLOW は `GREAT` / `GOOD` のみで加算し、`PERFECT` では加算しない
-- ロングノートは終端時刻で判定し、終端オブジェクトの発音は行わない
+- ロングノートの判定は種別とルールセットで決まる（[プレイヤーの判定](./player-judgment.ja.md)）。終端オブジェクトの発音は行わない
 - `AUTO` / `AUTO SCRATCH` / `MANUAL` のいずれでも、再生音声はリアルタイムトリガ方式を使用する
 - `--play-volume` は演奏レーン系、`--bgm-volume` は非演奏レーン系へ適用する
 - `SC` / 地雷 / `LNOBJ` 終端抑止対象イベントは音声トリガ対象から除外する
@@ -399,7 +412,7 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 
 - `position` の分母情報から小節内解像度を決定
 - 同一小節・同一チャンネルでは分母の最小公倍数を採用
-- `--maxResolution` 指定時は上限で打ち切り
+- `stringifyBMS` の `maxResolution` オプション（CLI にはない）を指定すると、その値で打ち切る。オブジェクトはその分解能に丸め、同じ位置に重なったものは最後の 1 つだけを書き出す
 - bmson から読んだ譜面は、BMS で書き方が異なる部分を変換する: ロングノートは `5x` / `6x` 上の `#LNTYPE 1` のペアにして `ln_type` / `t` から `#LNMODE` を出力し、地雷の値は base36 のダメージに（サンプルは `#WAV00` に）、`judge_rank` は `#DEFEXRANK` にし、百分率の `total` は `#TOTAL` として出力しない。bmson の BGA は、未使用の 2 文字キーの `#BMPxx` と、パルス位置の `04` / `07` / `06` オブジェクトにする。消去（id 0）とヘッダーのない id は 1 つの未定義キーを指す。bmson のシーケンス・`id_set`・条件・間隔は BMS に対応する表現がないため、レイヤーの黒抜きの違いとともに `onDiagnostic` で報告して出力しない（#840）。詳細は [bmson 仕様 — BMS と bmson の相互変換](./bmson-spec.ja.md#bms-と-bmson-の相互変換)
 
 ## 制御構文の評価ルール
@@ -412,6 +425,7 @@ Be-Music は旧 `774:` ID の互換性の基準に nanasigroove 1.552 を採用�
 - `#SWITCH` チェーンは `#CASE` / `#DEF` を評価し、`#SKIP` で `#ENDSW` まで打ち切る
 - `#SWITCH` では `#SKIP` がない場合、後続 `#CASE` / `#DEF` にフォールスルーする
 - ヘッダ行は LR2 や beatoraja と同じくファイル順に適用する。選ばれた分岐内の定義は、前にある同じヘッダのトップレベル行に勝ち、後にあるものに負ける。パーサは後のトップレベル行に上書きされる分岐内のヘッダに印（`overriddenByLaterHeader`）を付け、解決時にはそれを適用しない。繰り返せるヘッダ（`#STP`、`#WAVCMD`、`#OPTION`）は加算する
+- BPM・STOP・SCROLL・SPEED のオブジェクトもファイル順に従う。同じ位置に複数あれば、選ばれた分岐の中か外かにかかわらず、後の行のものが有効になる。小節長（`02`）も同じで、1 つの小節に複数の行があれば後の行が有効になる。同じ小節とチャンネルの行が複数あるとき、パーサは行の順序（`bmsLineOrder`）を記録する。小節長では、そのうちの行が制御構文の中にあるときだけ記録する
 
 `evaluateControlFlow` は `#RANDOM` / `#IF` / `#SWITCH` のフレームを積む 1 本のスタックで、`bms.controlFlow` を 1 行ずつ 1 回たどります。各行は次のように扱います。
 
@@ -422,7 +436,7 @@ flowchart TD
   kind -->|"#IF / #ELSEIF / #ELSE"| ifs["最も内側の #IF フレームを<br/>積む、または更新"]
   kind -->|"#CASE / #DEF / #SKIP"| sw["最も内側の #SWITCH<br/>フレームを更新"]
   kind -->|"#ENDIF / #ENDRANDOM / #ENDSW"| pop["その種類の最も内側の<br/>フレームを外す"]
-  kind -->|"ヘッダかオブジェクト"| active{"#IF と #SWITCH のフレームが<br/>すべて有効?"}
+  kind -->|"ヘッダかオブジェクト"| active{"最も内側の #IF と、<br/>すべての #SWITCH が有効?"}
   active -->|はい| apply["行を適用"]
   active -->|いいえ| skip["行を飛ばす"]
 ```

@@ -7,7 +7,15 @@ import {
   type BeMusicCourseReplay,
   type ReplayCourseStageEntry,
 } from '../replay/course.ts';
-import type { BeMusicReplay, ReplayCourseStage, ReplayRecorderInfo, ReplayRulesetResult } from '../replay/format.ts';
+import { resolveCourseCarry } from '../replay/course-carry.ts';
+import {
+  resolveReplayNotesEndUs,
+  type BeMusicReplay,
+  type ReplayCourseStage,
+  type ReplayRecorderInfo,
+  type ReplayRulesetResult,
+} from '../replay/format.ts';
+import { chartToPlaySeconds, resolvePlayedTempo } from '../replay/view.ts';
 import { computeStageChartFingerprint, resolveReplayCourseInfo } from './course-replay.ts';
 import { isCourseStageFailed, isRulesetId, resolveRuleset } from '../ruleset/index.ts';
 import { courseGoesOnAfterGivingUp } from '../ruleset/course.ts';
@@ -152,12 +160,7 @@ export class CourseRun<
     const course: ReplayCourseStage = resolveCourseStageSettings(this.definition);
     const previous = this.played.at(-1)?.outcome;
     if (previous !== undefined) {
-      course.carryIn = {
-        gauge: previous.gauge.final,
-        ...(previous.gauge.values !== undefined ? { gauges: { ...previous.gauge.values } } : {}),
-        combo: previous.course?.combo ?? 0,
-        maxCombo: previous.course?.maxCombo ?? previous.maxCombo,
-      };
+      course.carryIn = resolveCourseCarry(previous);
     }
     return {
       index,
@@ -330,18 +333,16 @@ export class CourseRun<
 }
 
 /**
- * The play time of a stage given up with ESC: up to where the engine stopped it (`play.abortedAtUs`), or, for a stage
- * left after its chart had settled (every note judged, the play complete), up to its last note. `undefined` when the log
- * says neither.
+ * The play time of a stage given up with ESC, in seconds of play ({@link chartToPlaySeconds}): up to where the engine
+ * stopped it (`play.abortedAtUs`), or, for a stage left after its chart had settled (every note judged, the play
+ * complete), up to its last note. `undefined` when the log says neither.
  */
 export function resolveGivenUpPlaySeconds(replay: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
-  const abortedAtUs = replay.play?.abortedAtUs;
-  if (abortedAtUs !== undefined) return Math.max(0, abortedAtUs) / 1e6;
-  if (replay.play?.aborted === true) return undefined;
-  let lastUs: number | undefined;
-  for (const note of replay.chart?.notes ?? []) {
-    const endUs = note.endTimeUs ?? note.timeUs;
-    if (lastUs === undefined || endUs > lastUs) lastUs = endUs;
-  }
-  return lastUs !== undefined ? Math.max(0, lastUs) / 1e6 : undefined;
+  const leftAtUs = replay.play?.abortedAtUs ?? settledEndUs(replay);
+  return leftAtUs === undefined ? undefined : chartToPlaySeconds(leftAtUs / 1e6, resolvePlayedTempo(replay));
+}
+
+/** The chart time of a complete play's last note; `undefined` for an aborted play, whose log ends elsewhere. */
+function settledEndUs({ play, chart }: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): number | undefined {
+  return play?.aborted === true || chart === undefined ? undefined : resolveReplayNotesEndUs(chart);
 }

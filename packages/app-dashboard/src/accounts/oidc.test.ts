@@ -46,12 +46,16 @@ beforeAll(async () => {
     BETTER_AUTH_SECRET: 'test-provider-secret-with-at-least-32-characters',
     OIDC_CLIENTS: JSON.stringify({ play: app.PUBLIC_ORIGIN, donate: 'https://support.another.net' }),
   };
+  stubAccounts(env);
+});
+/** Route the services' back-channel requests (discovery, token, keys) to Accounts running with `accounts`. */
+function stubAccounts(accounts: Env) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
-    if (new URL(request.url).origin !== env.AUTH_ORIGIN) throw new Error('Unexpected network request');
-    return worker.fetch(request, env);
+    if (new URL(request.url).origin !== accounts.AUTH_ORIGIN) throw new Error('Unexpected network request');
+    return worker.fetch(request, accounts);
   });
-});
+}
 afterAll(async () => {
   vi.unstubAllGlobals();
   await mf.dispose();
@@ -161,12 +165,18 @@ describe('Accounts OIDC across unrelated domains', () => {
     const rejectedURL = new URL(anonymousAuthorization.headers.get('location')!);
     expect(rejectedURL.origin).toBe(app.PUBLIC_ORIGIN);
     expect(rejectedURL.searchParams.get('error')).toBe('login_required');
+    // The isolated player's hidden frame is blocked on a redirect without it.
+    expect(anonymousAuthorization.headers.get('cross-origin-resource-policy')).toBe('same-site');
     const fallback = (await handleAuth(new Request(rejectedURL, { headers: { cookie: cookies(start) } }), app))!;
     expect(fallback.status).toBe(302);
     expect(fallback.headers.get('location')).toBe('/scores?mode=lr2');
     expect(fallback.headers.get('set-cookie')).not.toContain('__Host-be-music.session=');
+    // A navigation while the attempt runs tries too; only the failed attempt pauses the next ones.
     expect(
-      await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(start) } }), app),
+      (await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(start) } }), app))?.status,
+    ).toBe(302);
+    expect(
+      await handleAuth(new Request(entry, { headers: { ...navigation, cookie: cookies(fallback) } }), app),
     ).toBeNull();
     rejectedURL.searchParams.set('state', 'wrong-state');
     expect((await handleAuth(new Request(rejectedURL, { headers: { cookie: cookies(start) } }), app))?.status).toBe(
@@ -258,15 +268,62 @@ describe('Accounts OIDC across unrelated domains', () => {
   });
   test('disables clients removed from deployment configuration', async () => {
     const next = { ...env, OIDC_CLIENTS: JSON.stringify({ play: app.PUBLIC_ORIGIN }) };
-    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/login`), next)).status).toBe(200);
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), next)).status).toBe(200);
     const row = await env.DB.prepare('SELECT disabled FROM oauthClient WHERE clientId = ?')
       .bind('donate')
       .first<{ disabled: number }>();
     expect(row?.disabled).toBe(1);
   });
+  test('issues a token for the Registry only when its audience is provisioned', async () => {
+    const registry: OIDCEnv = {
+      ...app,
+      PUBLIC_ORIGIN: 'https://registry.fourth.dev',
+      API_AUDIENCE: 'https://registry.fourth.dev',
+      OIDC_CLIENT_ID: 'registry',
+    };
+    const clients = JSON.stringify({ play: app.PUBLIC_ORIGIN, registry: registry.PUBLIC_ORIGIN });
+    const signIn = await worker.fetch(
+      new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
+        method: 'POST',
+        headers: { origin: env.AUTH_ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+      env,
+    );
+    const providerCookie = cookies(signIn);
+    async function authorize(config: OIDCEnv, accounts: Env) {
+      const start = (await handleAuth(new Request(`${config.PUBLIC_ORIGIN}/api/auth/sign-in`), config))!;
+      const answer = await worker.fetch(
+        new Request(start.headers.get('location')!, { headers: { cookie: providerCookie } }),
+        accounts,
+      );
+      return { start, callback: new URL(answer.headers.get('location')!) };
+    }
+
+    const without = await authorize(registry, { ...env, OIDC_CLIENTS: clients });
+    expect(without.callback.searchParams.get('error')).toBe('invalid_target');
+
+    const accounts = { ...env, OIDC_CLIENTS: clients, REGISTRY_API_AUDIENCE: registry.API_AUDIENCE };
+    const { start, callback } = await authorize(registry, accounts);
+    expect(callback.searchParams.get('error')).toBeNull();
+    stubAccounts(accounts);
+    const finish = (await handleAuth(new Request(callback, { headers: { cookie: cookies(start) } }), registry))!;
+    expect(finish.status, await finish.clone().text()).toBe(302);
+    const session = await readSession(
+      new Request(registry.PUBLIC_ORIGIN, { headers: { cookie: cookies(finish) } }),
+      registry,
+    );
+    const bearer = { headers: { authorization: `Bearer ${session!.accessToken}` } };
+    expect((await verifyAccess(new Request(`${registry.API_AUDIENCE}/v0/me`, bearer), registry))?.sub).toBeTruthy();
+    // The Scoreboard's audience does not accept the Registry's token.
+    expect(await verifyAccess(new Request(`${app.API_AUDIENCE}/api/v0/me`, bearer), app)).toBeNull();
+    // A client still gets a token for the Scoreboard's audience.
+    expect((await authorize(app, accounts)).callback.searchParams.get('error')).toBeNull();
+    stubAccounts(env);
+  });
   test('moves the API resource to a changed audience', async () => {
     const next = { ...env, API_AUDIENCE: 'https://api.renamed.org' };
-    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/login`), next)).status).toBe(200);
+    expect((await worker.fetch(new Request(`${env.AUTH_ORIGIN}/sign-in`), next)).status).toBe(200);
     const resource = await env.DB.prepare('SELECT identifier FROM oauthResource WHERE id = ?')
       .bind('be-music-api')
       .first<{ identifier: string }>();
@@ -303,6 +360,7 @@ describe('Accounts-owned profiles and avatars', () => {
     await call('/api/profile/onboarded', { method: 'POST' });
     const initial = await call('/api/profile');
     expect(initial.status).toBe(200);
+    const formerHandle = ((await initial.json()) as { handle: string }).handle;
     const updated = await call('/api/profile', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
@@ -315,7 +373,7 @@ describe('Accounts-owned profiles and avatars', () => {
     expect(publicData).toEqual({
       handle: 'profile_owner',
       displayName: 'Profile Owner',
-      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g`,
+      avatarURL: `${env.AUTH_ORIGIN}/profiles/profile_owner/avatar?v=g2`,
     });
     const otherSignIn = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/api/auth/sign-in/anonymous`, {
@@ -353,6 +411,14 @@ describe('Accounts-owned profiles and avatars', () => {
     const image = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/profile_owner/avatar`), profileEnv);
     expect(image.headers.get('content-type')).toBe('image/png');
     expect(image.headers.get('access-control-allow-origin')).toBe('*');
+    expect(image.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    // The address a service read before the handle changed still leads to the picture.
+    const moved = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/${formerHandle}/avatar?v=g`), profileEnv);
+    expect(moved.status).toBe(301);
+    expect(moved.headers.get('location')).toBe('/profiles/profile_owner/avatar?v=g');
+    expect(moved.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    const unknown = await worker.fetch(new Request(`${env.AUTH_ORIGIN}/profiles/nobody_here/avatar`), profileEnv);
+    expect(unknown.status).toBe(404);
     const imageHead = await worker.fetch(
       new Request(`${env.AUTH_ORIGIN}/profiles/profile_owner/avatar`, { method: 'HEAD' }),
       profileEnv,

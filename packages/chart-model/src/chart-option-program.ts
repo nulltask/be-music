@@ -5,6 +5,7 @@ import { isChartGaugeOptionDeclaration } from './chart-gauge-options.ts';
 import { isChartPlayOptionDeclaration } from './chart-play-options.ts';
 import { parseChartVisualOption, type ChartVisualOptionFields } from './chart-option-visual.ts';
 import { resolveChartLegacyOptionAlias } from './chart-option-legacy.ts';
+import { parseOptionWordDeclaration } from './option-words.ts';
 
 export interface ChartOptionState extends ChartVisualOptionFields {
   /** Compulsory visual spacing multiplier, independent of audio tempo and user hi-speed limits. */
@@ -15,7 +16,8 @@ export interface ChartOptionState extends ChartVisualOptionFields {
 /**
  * The effective-program profile this build compiles. Version 1 holds HI-SPEED only; version 2 adds HIDDEN, CHANGE-HS
  * and the CRAZY size / X-wave subfamilies (#843); version 3 adds HIDDEN_M-SUDDEN and the other visual CRAZY options
- * (STAR, SPIN, CLONE, LINEMOVE, the Y / XY / 3D waves, HIDJUDGE, DARK, REVERSE; #931). A replay keeps the version it
+ * (STAR, SPIN, CLONE, LINEMOVE, the Y / XY / 3D waves, HIDJUDGE, DARK, REVERSE; #931); version 4 adds charatbeatHDX's BGA
+ * placement, and only a chart that sets it is version 4. A replay keeps the version it
  * was recorded with, so an older recording never activates a family implemented after it.
  */
 export const CHART_OPTION_PROGRAM_VERSION = 4;
@@ -120,12 +122,14 @@ function compileHiSpeed(declaration: string, timed: boolean): number | ChartOpti
   if (isChartPlayOptionDeclaration(declaration) && parseChartVisualOption(declaration) === undefined)
     return 'initial-only-option';
   if (declaration.startsWith('charatbeatHDX:LONGMODE')) return 'invalid-parameter';
+  // KaleidBeat's words declare a condition of the whole play.
+  if (parseOptionWordDeclaration(declaration) !== undefined) return 'initial-only-option';
   return 'unsupported-option';
 }
 
 /**
  * Compile supported native declarations once. Unknown or disallowed declarations are diagnosed and do not cancel
- * earlier accepted values. Equal-time A6 operations execute in normalized IR order (Be-Music policy).
+ * earlier accepted values. Equal-time A6 operations keep normalized order except for the documented STEALTH/OFF pair.
  */
 export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChartOptions {
   const diagnostics: ChartOptionDiagnostic[] = [];
@@ -136,6 +140,12 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
     if (parseHDXLongNoteMode(declaration) !== undefined) continue;
     // GAMELEVEL and EXTRA choose the play's gauge (`compileChartGaugeOptions`), not a display operation.
     if (isChartGaugeOptionDeclaration(declaration)) continue;
+    // KaleidBeat's words are read by `resolveOptionWordFlags`; a word it does not know is ignored.
+    const words = parseOptionWordDeclaration(declaration);
+    if (words !== undefined) {
+      if (words.unknown.length > 0) diagnostics.push({ code: 'unsupported-option', declaration: source });
+      continue;
+    }
     // RANDOM and gameplay CRAZY are play options (`compileChartPlayOptions`), not display operations; `CRAZY_OFF` is both.
     if (isChartPlayOptionDeclaration(declaration) && parseChartVisualOption(declaration) === undefined) continue;
     const value = compileDeclaration(declaration, false);
@@ -144,6 +154,7 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
   }
   const initial = { ...state };
   const cues: ChartOptionStateCue[] = [];
+  let stealthAt: number | undefined;
   for (const cue of [...timeline.cues].sort((left, right) => left.seconds - right.seconds)) {
     const context = { key: cue.key, seconds: cue.seconds };
     if (cue.declaration === undefined) {
@@ -159,6 +170,12 @@ export function compileChartOptions(timeline: ChartOptionTimeline): CompiledChar
     if (typeof value !== 'function') {
       diagnostics.push({ code: value, declaration: cue.declaration, ...context });
       continue;
+    }
+    // The November 2018 nanasigroove test observed STEALTH after a simultaneous OFF.
+    // Limit this to the HIDDEN family. An earlier STEALTH must still clear at a later time.
+    if (cue.declaration.startsWith('774:HIDDEN_')) {
+      if (cue.declaration === '774:HIDDEN_OFF' && stealthAt === cue.seconds) continue;
+      stealthAt = cue.declaration === '774:HIDDEN_STEALTH' ? cue.seconds : undefined;
     }
     state = value(state);
     cues.push({ timeUs, state });

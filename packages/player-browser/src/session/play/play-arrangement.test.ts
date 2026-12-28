@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
-import { resolvePlayChart } from '@be-music/player-engine';
+import { preparePlaybackChart, resolvePlayChart } from '@be-music/player-engine';
 import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart } from '@be-music/player-scene-model';
@@ -51,7 +52,7 @@ test('manual source seeds reproduce each side independently, including LN channe
 
 test.each([
   ['lr2', 'RANDOM', 'lr2:S-RANDOM'],
-  ['____', 'RANDOM', 'SCATTER'],
+  ['dx', 'RANDOM', 'SCATTER'],
   ['lr2', 'beatoraja:S-RANDOM', 'SPIRAL'],
 ] as const)('%s rules seed the %s and %s arrangements too (#933)', (judgeRuleset, random1P, random2P) => {
   const options = { judgeRuleset, random1P, random2P, randomSeed1P: '12345', randomSeed2P: '67890' } as const;
@@ -145,8 +146,46 @@ test('previous arrangement keeps recorded BMS branch draws instead of a newly pr
   expect(fresh.notes.map((note) => note.channel)).toEqual(first.notes.map((note) => note.channel));
 });
 
+test('S-RANDOM lanes that #CONDITIONAL branches share come back from the replay', () => {
+  // A row of eleven notes at the block, of which a play of either branch shows six.
+  const entry = {
+    ...chart,
+    chart: parseChart(
+      [
+        '#BPM 120',
+        '#LNTYPE 1',
+        '#00011:01',
+        '#00219:01',
+        '#CONDITIONAL 2',
+        '#WHEN MISS>=1',
+        ...['11', '12', '13', '14', '15'].map((channel) => `#002${channel}:0101`),
+        '#DEFAULT',
+        ...['51', '52', '53', '54', '55'].map((channel) => `#002${channel}:0101`),
+        '#ENDCONDITIONAL',
+      ].join('\n'),
+      'bms',
+    ),
+  };
+  const lanes = (play: PlaySession) =>
+    play.notes.map((note) => [note.seconds, note.event.conditional?.branch, note.event.channel, note.channel]);
+  const original = prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry);
+  const replay = parseReplay(
+    serializeReplay(
+      createReplayRecorder({
+        json: entry.chart,
+        chart: original.preparedChart!,
+        play: { mode: 'manual', autoScratch: false, judgeRuleset: 'lr2', options: { randomSeed1P: '7' } },
+      }).finalize({ summary: { ...createEmptyScore(original.notes.length), fast: 0, slow: 0 } }),
+    ),
+  );
+  expect(lanes(prepare({ judgeRuleset: 'lr2', fixedArrangement: replay }, entry))).toEqual(lanes(original));
+  expect(lanes(prepare({ judgeRuleset: 'lr2', random1P: 'S-RANDOM', randomSeed1P: '7' }, entry))).toEqual(
+    lanes(original),
+  );
+});
+
 test('mine REMOVE removes the same mines from the browser judgment and view bundle', () => {
-  const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D1:01', 'bms') };
+  const entry = { ...chart, chart: parseChart('#BPM 120\n#00011:01\n#000D2:01', 'bms') };
   const play = prepare({ judgeRuleset: 'beatoraja', mineModifier: 'REMOVE' }, entry);
   expect(play.mineNotes).toBe(play.preparedChart!.landmineNotes);
   expect(play.mineNotes).toEqual([]);
@@ -293,7 +332,7 @@ test.each(['ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'] as const)(
       // Long-note addition is offered under every judge ruleset (#774); the source's generated type is kept, and the
       // judge reads it as the ruleset's own long notes.
       random.mockReturnValue(0);
-      for (const judgeRuleset of ['lr2', '____'] as const) {
+      for (const judgeRuleset of ['lr2', 'dx'] as const) {
         const other = prepare({ judgeRuleset, longNoteModifier, longNoteRate: 0.5 }, entry);
         expect(other.preparedChart!.longNoteModifierChangeCount).toBe(2);
         expect(other.notes.filter((note) => note.generatedLongNote)).toHaveLength(2);
@@ -583,7 +622,7 @@ const sp7: LibraryChart = {
   ),
 };
 
-test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
   'source-specific lane options arrange the chart under %s rules (#774)',
   (judgeRuleset) => {
     for (const random1P of [
@@ -617,7 +656,7 @@ test('a chart copied onto both sides takes the battle arrangements and two-playe
       .filter((note) => note.channel.startsWith(side) && note.channel !== `${side}6`)
       .map((note) => note.channel.slice(1));
   expect(keys('2')).toEqual(keys('1'));
-  const dBattle = prepare({ judgeRuleset: '____', battleMode: 'D-BATTLE', random1P: 'SYMMETRY-RANDOM' }, sp7);
+  const dBattle = prepare({ judgeRuleset: 'dx', battleMode: 'D-BATTLE', random1P: 'SYMMETRY-RANDOM' }, sp7);
   expect(dBattle.preparedChart!.battleMode).toBe('D-BATTLE');
   const mRan = prepare(
     { judgeRuleset: 'lr2', battleMode: 'TWO-PLAYER', random1P: 'RANDOM', random2P: 'RANDOM', mRan2P: true },
@@ -788,4 +827,153 @@ test('DP FLIP follows LR2: SP TO DP never flips, DP-TO-SP flips onto 2P unless c
   const channels = ['11', '12', '13', '14', '15', '16', '18', '19', '21', '22', '23', '24', '25', '26', '28', '29'];
   expect(doubled(false)).toEqual(channels);
   expect(doubled(true)).toEqual(channels);
+});
+
+test('the Long Note Override and LN MODE read the same under every judge ruleset', () => {
+  const entry = {
+    ...chart,
+    chart: parseChart('#BPM 120\n#LNTYPE 1\n#LNMODE 4\n#00051:01\n#00151:01', 'bms'),
+  };
+  const plain = { ...chart, chart: parseChart('#BPM 120\n#LNTYPE 1\n#00051:01\n#00151:01', 'bms') };
+  for (const judgeRuleset of ['lr2', 'beatoraja', 'dx', 'plugout'] as const) {
+    const mode = (longNoteOverride?: 'AUTO' | 'FORCE_LN' | 'FORCE_CN' | 'FORCE_HCN') =>
+      prepare({ judgeRuleset, ...(longNoteOverride !== undefined ? { longNoteOverride } : {}) }, entry).notes[0]
+        ?.longNoteMode;
+    expect([mode(), mode('AUTO'), mode('FORCE_LN'), mode('FORCE_CN'), mode('FORCE_HCN')]).toEqual([4, 4, 1, 2, 3]);
+    // LN MODE fills in only what the chart leaves out, and the override comes after it.
+    expect(prepare({ judgeRuleset }, plain).notes[0]?.longNoteMode).toBe(1);
+    expect(prepare({ judgeRuleset, longNoteMode: 'HCN' }, plain).notes[0]?.longNoteMode).toBe(3);
+    expect(prepare({ judgeRuleset, longNoteMode: 'HCN' }, entry).notes[0]?.longNoteMode).toBe(4);
+    expect(
+      prepare({ judgeRuleset, longNoteMode: 'HCN', longNoteOverride: 'FORCE_LN' }, plain).notes[0]?.longNoteMode,
+    ).toBe(1);
+  }
+});
+
+test('a replay from before the mines on a note were left out plays with them, and a new one without', () => {
+  const source = parseChart('#BPM 120\n#LNTYPE 1\n#00111:01\n#001D1:0A\n#00252:0101\n#002D2:0A0A\n#003D3:0A', 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'mines.bms',
+    fileLabel: 'mines.bms',
+    totalNotes: 2,
+    chart: source,
+  };
+  const record = (keepCoveredMines: boolean) =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { keepCoveredMines })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(2), fast: 0, slow: 0 } }),
+      ),
+    );
+  const placesOf = (replay: ReturnType<typeof record>) =>
+    prepare({ replay }, entry).mineNotes.map(({ channel, beat }) => [channel, beat]);
+  expect(placesOf(record(true))).toEqual([
+    ['11', 4],
+    ['12', 8],
+    ['12', 10],
+    ['13', 12],
+  ]);
+  expect(placesOf(record(false))).toEqual([['13', 12]]);
+  expect(prepare({}, entry).mineNotes).toHaveLength(1);
+});
+
+test.each([
+  {
+    format: 'bms',
+    // A tap inside a long note and one at its end; the mine at the first one is in either replay.
+    text: '#BPM 120\n#LNTYPE 1\n#WAV01 a.wav\n#00151:01000100\n#00111:00010100\n#001D1:000A0000\n#00211:01\n#003D1:0A',
+    former: [
+      [4, 6],
+      [5, undefined],
+      [6, undefined],
+      [8, undefined],
+    ],
+    mines: [12],
+  },
+  {
+    format: 'bmson',
+    text: JSON.stringify({
+      version: '1.0.0',
+      info: { init_bpm: 120, resolution: 240 },
+      sound_channels: [
+        { name: 'a.wav', notes: [{ x: 1, y: 960, l: 480 }] },
+        {
+          name: 'b.wav',
+          notes: [
+            { x: 1, y: 1200, l: 0 },
+            { x: 1, y: 1920, l: 0 },
+          ],
+        },
+      ],
+    }),
+    former: [
+      [4, 6],
+      [5, undefined],
+      [8, undefined],
+    ],
+    mines: [],
+  },
+] as const)(
+  'a replay from before the notes inside a long note were left out plays with them, and a new one without ($format)',
+  ({ format, text, former, mines }) => {
+    const source = parseChart(text, format);
+    const name = `covered.${format}`;
+    const entry: LibraryChart = { ...chart, chartPath: name, fileLabel: name, totalNotes: 2, chart: source };
+    const record = (keepCoveredNotes: boolean) => {
+      const recorded = preparePlaybackChart(resolveChart(source, { keepCoveredNotes }));
+      return parseReplay(
+        serializeReplay(
+          createReplayRecorder({
+            json: source,
+            chart: recorded,
+            play: { mode: 'manual', autoScratch: false },
+          }).finalize({ summary: { ...createEmptyScore(recorded.notes.length), fast: 0, slow: 0 } }),
+        ),
+      );
+    };
+    const played = (replay?: ReturnType<typeof record>) => {
+      const { notes, mineNotes } = prepare(replay === undefined ? {} : { replay }, entry);
+      return [notes.map(({ beat, endBeat }) => [beat, endBeat]), mineNotes.map(({ beat }) => beat)];
+    };
+    const current = former.filter(([beat]) => beat === 4 || beat === 8);
+    expect(played(record(true))).toEqual([former, mines]);
+    expect(played(record(false))).toEqual([current, mines]);
+    expect(played()).toEqual([current, mines]);
+  },
+);
+
+test.each([
+  ['invisible notes', '#00138:01\n#00241:01'],
+  ['mines', '#001D8:0A\n#002E1:0A'],
+])('a replay from before %s told the lane mode plays in the mode it was recorded in', (_objects, lines) => {
+  const source = parseChart(`#BPM 120\n#WAV01 a.wav\n#00111:01\n${lines}`, 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'former.bms',
+    fileLabel: 'former.bms',
+    totalNotes: 1,
+    chart: source,
+  };
+  const record = (playVariant?: '5') =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { playVariant })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
+      ),
+    );
+  expect(prepare({}, entry).chartPlayVariant).toBe('14');
+  expect(record().chart.laneMode).toBe('14 KEY DP');
+  expect(prepare({ replay: record() }, entry).chartPlayVariant).toBe('14');
+  const former = record('5');
+  expect(former.chart.laneMode).toBe('5 KEY SP');
+  const replayed = prepare({ replay: former }, entry);
+  expect(replayed.chartPlayVariant).toBe('5');
+  expect(replayed.preparedChart?.laneDisplayMode).toBe('5 KEY SP');
 });

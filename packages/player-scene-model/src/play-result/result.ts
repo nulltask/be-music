@@ -1,10 +1,27 @@
-import type { BeMusicReplay, ReplayRulesetResult } from '@be-music/player-engine/replay';
+import type { ScrollTimelinePoint } from '@be-music/chart-model';
+import type { ScrollModifier } from '@be-music/player-engine/lanes';
+import {
+  resolvePlayTime,
+  type BeMusicReplay,
+  type PlayedTempo,
+  type ReplayRulesetResult,
+} from '@be-music/player-engine/replay';
 import { applyRecordPolicyLamp, resolveReplayRecordPolicy } from '@be-music/player-engine/records';
 import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from '@be-music/player-engine/ruleset';
 import type { CourseView } from '../course-view/course-view.ts';
 import type { LibraryChart } from '../library/entries.ts';
+import type { PlayOptions } from '../play-options/options.ts';
+import { playHistoryArray } from '../play-state/history.ts';
+import type { DisplayedScore } from '../play-state/judgment-totals.ts';
 import type { EarlyLateCount, PlayState } from '../play-state/state.ts';
-import type { GaugeHistorySample, JudgmentKind, JudgmentTiming, ScoreHistorySample } from '../play-state/types.ts';
+import type {
+  GaugeHistorySample,
+  JudgmentKind,
+  JudgmentTiming,
+  PlayJudgment,
+  PlayJudgeWindows,
+  ScoreHistorySample,
+} from '../play-state/types.ts';
 import type { CourseStageHistory } from './course.ts';
 
 /**
@@ -38,13 +55,21 @@ export interface PlayResult {
   gauge: number;
   /** The ruleset's clear verdict, including full-combo precedence (a course run: whether the run cleared). */
   cleared: boolean;
-  /** The time played, in seconds (a course run: every stage's). */
+  /**
+   * The time played, in seconds of play, as LR2 and beatoraja count it: at tempo 0.5 a play takes twice its chart time (a
+   * course run: every stage's).
+   */
   playSeconds: number;
+  /**
+   * The time the whole chart takes at the tempo it was played at, on the clock of {@link playSeconds}; absent when the
+   * chart's length is not known and for a course run. {@link chartSeconds} is the chart time of the same span.
+   */
+  playLengthSeconds?: number;
   /** The chart played: its metadata for the song info panel (a course run: the course under its first stage's chart). */
   chart: LibraryChart;
   /** The gauge graph, from the start of the play to its end. */
   gaugeHistory: GaugeHistorySample[];
-  /** The chart's length in seconds, the span the histories' `progress` runs over; absent when it is not known. */
+  /** The chart's length in chart time, the span the histories' `progress` runs over; absent when it is not known. */
   chartSeconds?: number;
   /**
    * The gauge whose graph `gaugeHistory` holds when the result screen stepped the graph off the played gauge
@@ -65,6 +90,13 @@ export interface PlayResult {
    * mark it (LR2 op 33, beatoraja's `OPTION_AUTOPLAYON`); read it through {@link isAutoPlayResult}.
    */
   autoPlay?: boolean;
+  /**
+   * The scroll modifier the play ran with (a replay played back: the recorded one); absent when it had none. The chart
+   * keeps its own tempo, so a graph of it needs this: under REMOVE the play had no BPM changes and no STOPs.
+   */
+  scrollModifier?: ScrollModifier;
+  /** The SCROLL values the play drew in place of the chart's own, under ADD and SOFTLANDING. */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
   /** The clear lamp (FAILED, the gauge cleared on, FULL COMBO, …). */
   lamp?: ClearLamp;
   /** The gauge the play ran on, as the ruleset names it (`GROOVE`, `HARD`, `EX-HARD`, …). */
@@ -82,13 +114,26 @@ export interface PlayResult {
   course?: CourseView;
   /** A course run's facts beside the summed score: the stages reached and the trophy earned. */
   courseRun?: PlayResultCourseRun;
-  /** The judge ruleset the play ran under (`lr2` / `beatoraja` / `____`). */
+  /** The judge ruleset the play ran under (`lr2` / `beatoraja` / `dx`). */
   judgeRuleset?: string;
   /** FAST (early) and SLOW (late) GREAT / GOOD counts. */
   fast?: number;
   slow?: number;
+  /** The options the play ran with, as they stood at its end: the option readouts of a classic skin's result. */
+  playOptions?: PlayOptions;
+  /** The target the play paced against at its end: its EX score over the chart, and its name when it has one. */
+  target?: { readonly exScore: number; readonly name?: string };
+  /** The LR2 play skin asked for the result on the 2P side (`#FLIPRESULT`); the result skin can take it back. */
+  flipResult?: true;
   /** Every timed judgment of the play, oldest first. */
   judgeTimings?: readonly JudgmentTiming[];
+  /**
+   * The judgment of every note the play judged, oldest first, with the autoplayed ones: a graph of the judgments over
+   * the chart.
+   */
+  judgments?: readonly PlayJudgment[];
+  /** The key lanes' judge windows the play was judged by, which a graph of its timings marks. */
+  judgeWindows?: PlayJudgeWindows;
   /** How many of each judgment's timed hits were early and late (beatoraja's early / late counts). */
   earlyLate?: Readonly<Record<JudgmentKind, EarlyLateCount>>;
 }
@@ -99,6 +144,13 @@ export interface PlayResultCourseRun {
   stagesPlayed: number;
   /** The best trophy the run earned, by name. */
   trophy?: string;
+  /**
+   * The run's BP (`ReplayCourseResult.missCount`): the summed BAD, POOR and empty POOR, plus the notes the run never
+   * judged, those of the stages it never reached included.
+   */
+  missCount?: number;
+  /** The notes of the stages whose timed judgments the result holds, which beatoraja's average duration counts. */
+  playedNotes?: number;
   /**
    * Each stage's graphs, in order (an unreached stage left out): beatoraja's course result draws them joined
    * (`joinCourseStageHistories`), LR2's the last one, which the result's own graphs are.
@@ -145,12 +197,12 @@ export function resolveResultPresentation(run: PlayRunKind): ResultPresentation 
 export interface PlayResultFacts {
   practice?: boolean;
   chart: LibraryChart;
-  /** The final judgment counts and scores (the engine's final summary). */
-  score: ScoreSummary;
-  /** Chart time the play ended at, in seconds: the graphs' last sample and the play time. */
+  /** The final judgment counts and scores as the readouts show them: the result's `score.poor` is the POOR shown. */
+  score: DisplayedScore;
+  /** Chart time the play ended at, in seconds: the graphs' last sample. */
   seconds: number;
-  /** The play time when it differs from `seconds` (a play at another tempo). */
-  playSeconds?: number;
+  /** The tempo the play ran at, which turns that chart time into the time played. */
+  tempo: PlayedTempo;
   judgeRuleset?: string;
   fast?: number;
   slow?: number;
@@ -159,6 +211,12 @@ export interface PlayResultFacts {
   fromReplay?: boolean;
   /** The play was a full AUTO play ({@link PlayResult.autoPlay}). */
   autoPlay?: boolean;
+  /** The scroll modifier the play ran with ({@link PlayResult.scrollModifier}). */
+  scrollModifier?: ScrollModifier;
+  /** The SCROLL values that modifier drew ({@link PlayResult.scrollModifierTimeline}). */
+  scrollModifierTimeline?: readonly ScrollTimelinePoint[];
+  /** The key lanes' judge windows ({@link PlayResult.judgeWindows}). */
+  judgeWindows?: PlayJudgeWindows;
   run?: PlayRunKind;
   course?: CourseView;
 }
@@ -188,20 +246,27 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
       ? applyRecordPolicyLamp(gaugeLamp, resolveReplayRecordPolicy(facts.replay, ruleset))
       : gaugeLamp;
   const progress = state.totalSeconds > 0 ? Math.max(0, Math.min(1, facts.seconds / state.totalSeconds)) : 1;
+  const { shownPoor, ...score } = facts.score;
+  const time = resolvePlayTime(facts.seconds, state.totalSeconds, facts.tempo);
   return {
-    score: { ...facts.score },
+    score: { ...score, poor: shownPoor },
+    ...(shownPoor !== score.poor ? { judgedPoor: score.poor } : {}),
     ...(facts.practice === true ? { practice: true } : {}),
     maxCombo: state.maxCombo,
     gauge: state.gauge,
     cleared: lamp !== 'FAILED',
-    playSeconds: facts.playSeconds ?? facts.seconds,
+    playSeconds: time.playedSeconds,
     chart: facts.chart,
     gaugeHistory: [...state.gaugeHistory, { progress, value: state.gauge }],
-    ...(state.totalSeconds > 0 ? { chartSeconds: state.totalSeconds } : {}),
+    ...(state.totalSeconds > 0 ? { chartSeconds: state.totalSeconds, playLengthSeconds: time.lengthSeconds } : {}),
     scoreHistory: [...state.scoreHistory, { progress, exScore: state.exScore }],
     ...(facts.practice !== true && facts.replay !== undefined ? { replay: facts.replay } : {}),
     ...(facts.fromReplay === true ? { fromReplay: true } : {}),
     ...(facts.autoPlay === true ? { autoPlay: true } : {}),
+    ...(facts.scrollModifier !== undefined && facts.scrollModifier !== 'OFF'
+      ? { scrollModifier: facts.scrollModifier }
+      : {}),
+    ...(facts.scrollModifierTimeline !== undefined ? { scrollModifierTimeline: facts.scrollModifierTimeline } : {}),
     lamp,
     ...(state.gaugeType !== undefined ? { gaugeType: state.gaugeType } : {}),
     ...(facts.run !== undefined ? { run: facts.run } : {}),
@@ -209,7 +274,9 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.judgeRuleset !== undefined ? { judgeRuleset: facts.judgeRuleset } : {}),
     ...(facts.fast !== undefined ? { fast: facts.fast } : {}),
     ...(facts.slow !== undefined ? { slow: facts.slow } : {}),
-    judgeTimings: state.judgeTimings,
+    judgeTimings: playHistoryArray(state.judgeTimings),
+    judgments: playHistoryArray(state.judgments),
+    ...(facts.judgeWindows !== undefined ? { judgeWindows: facts.judgeWindows } : {}),
     earlyLate: state.earlyLate,
   };
 }

@@ -26,8 +26,13 @@ export function finishPlay(
   if (interruptedReason === 'ctrl-c' || interruptedReason === 'restart') {
     throw new PlayerInterruptedError(interruptedReason);
   }
-  if (session.ruleset.comboBreaksOnEmptyPoor && summary.emptyPoor > 0) {
-    summary.fullCombo = summary.total > 0 && session.score.scoreTracker.combo === summary.total;
+  // Each player's verdict is their own. A play with `#CONDITIONAL` blocks keeps its own (`createSessionScores`).
+  for (const player of session.secondPlayer === undefined ? [session] : [session, session.secondPlayer]) {
+    const { ruleset, score, summary: own } = player;
+    const mayRecover = own.emptyPoor > 0 || (ruleset.oneMissPerNote === true && own.bad > 0);
+    if (session.conditional === undefined && ruleset.comboBreaksOnEmptyPoor && mayRecover) {
+      own.fullCombo = own.total > 0 && score.scoreTracker.combo === own.total;
+    }
   }
   const aborted = interruptedReason === 'escape';
   const reversal = session.reversalAnchor;
@@ -38,6 +43,7 @@ export function finishPlay(
     Math.round(stoppedAt * 1e6) >= Math.round(reversal.seconds * 1e6) &&
     (!session.replay || options.replayExitedReversal === true);
   if (exitedReversal) judge.finish();
+  else if (aborted) judge.abort?.();
   const reason = aborted ? 'escape' : endedOnFailure ? 'failed' : 'complete';
   const endSeconds = exitedReversal || outcome.completedAtReversal ? stoppedAt : totalSeconds;
   if (!session.uiEnabled) {
@@ -47,8 +53,8 @@ export function finishPlay(
     ]);
     session.stateLogger.logResult(endSeconds, { reason, summary });
   }
-  // A play that sought is practice: its replay was discarded at the first seek.
-  if (replayRecorder && session.seekGeneration === 0) {
+  // A play that sought is practice: its replay was discarded at the first seek. So was one whose lanes AUTO took.
+  if (replayRecorder && session.seekGeneration === 0 && session.autoTakeovers === 0) {
     options.onReplayRecorded?.(
       replayRecorder.finalize({
         summary,

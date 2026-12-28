@@ -333,6 +333,9 @@ export function startPlayLoudnessAnalysis(
     | 'decodedSamples'
     | 'wavCmdVolumeMultipliers'
     | 'bmsonSlicePlayback'
+    | 'synthesizedSamples'
+    | 'synthesizedVoices'
+    | 'midiFiles'
     | 'tempo'
     | 'playbackTempo'
   >,
@@ -360,8 +363,11 @@ export function startPlayLoudnessAnalysis(
       decodedSamples: ctx.decodedSamples,
       wavCmdVolumeMultipliers: ctx.wavCmdVolumeMultipliers,
       ...(ctx.bmsonSlicePlayback !== undefined ? { bmsonSlicePlayback: ctx.bmsonSlicePlayback } : {}),
+      ...(ctx.synthesizedSamples !== undefined ? { synthesizedSamples: ctx.synthesizedSamples } : {}),
+      ...(ctx.synthesizedVoices !== undefined ? { synthesizedVoices: ctx.synthesizedVoices } : {}),
+      midiFiles: ctx.midiFiles,
       playbackRate: samplePlaybackRate(ctx),
-      tempo: ctx.playbackTempo ?? ctx.tempo,
+      tempo: ctx.playbackTempo,
       bus: snapshotAudioBusSettings(ctx.audioBus),
     },
     {

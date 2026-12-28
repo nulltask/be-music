@@ -1,8 +1,11 @@
-import type { BeMusicEvent } from '@be-music/chart-source';
+import { retireDummyNotes } from './dummy-notes.ts';
+import { keepJudgedTail, nextConditionalSeconds } from './conditional-play.ts';
+import { advanceJudgeConditionalBlocks } from './judge-core-conditional.ts';
+import { resolveJudgedZoneDueUs, retireZoneInnerNotes, settlePressedJudgedZone } from './judge-core-zone.ts';
 import { advancePlugoutHiddenSounds, notePlugoutLaneJudged } from './plugout-lane-sound.ts';
-import type { TimedLandmineNote, TimedPlayableNote } from '../playable-notes.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { judgeWindowLateReachUs } from '../ruleset/judge.ts';
-import { addHCNPassing, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
+import { addHCNPassing, hasHellChargeTicks, HCNTickCounter, isChargeLongNoteMode } from '../ruleset/long-note.ts';
 import {
   combineLongNoteJudges,
   insertPendingAutoLongNote,
@@ -11,15 +14,14 @@ import {
   resolveLongNoteEndSeconds,
   resolveLongNoteEarlyReleaseJudge,
   resolveManualTimedJudge,
-  resolveRulesetLongNoteMode,
+  resolvePlayableLongNoteMode,
   toUILongNoteMode,
   type PendingAutoLongNoteState,
   type TimedManualJudge,
 } from './judge-rules.ts';
-import { resolveLandmineGaugeEffect } from './landmine.ts';
+import { nextLandmineCheckUs, processLandminePassage } from './judge-core-mines.ts';
 import { applyJudgeToSummary } from './scoring.ts';
 import {
-  applyGaugeDelta,
   applyGaugeJudge,
   applyResolvedManualJudge,
   applyTailMissPoor,
@@ -29,15 +31,14 @@ import {
   compareJudgeChannels,
   judgeWindowsFor,
   markInvisibleJudged,
-  markLandmineJudged,
   markScorableJudged,
   noteOwesTailMiss,
+  passChargedNote,
   resolveMissDeadlineSeconds,
   resolveMissDeadlineUs,
   setCombo,
   toJudgeClock,
   toJudgeUs,
-  windowTablesAt,
   isJudgingClosed,
 } from './judge-core-score.ts';
 import {
@@ -45,232 +46,12 @@ import {
   type HCNPassingState,
   type JudgeCoreEffectSink,
   type JudgeCoreState,
-  LANDMINE_EXPLOSION_SAMPLE_KEY,
 } from './judge-core-types.ts';
-import { createLaneHoldHistory, type LaneHoldHistory, wasLaneDownAt } from './lane-hold.ts';
 
 /**
- * Judgment-core time steps: long-note holds and tails, HCN ticks, mines, auto-scratch, misses
- * and the end-of-play charge.
+ * Judgment-core time steps: long-note holds and tails, HCN ticks, auto-scratch, misses, the instants the mines
+ * (`judge-core-mines.ts`) are checked at, and the end-of-play charge.
  */
-
-// ---- mines ----------------------------------------------------------------------------------------------------
-
-/** The press / release history of `channel`, created on first use. */
-export function laneHoldHistory(state: JudgeCoreState, channel: string): LaneHoldHistory {
-  let history = state.laneHolds.get(channel);
-  if (history === undefined) {
-    history = createLaneHoldHistory();
-    state.laneHolds.set(channel, history);
-  }
-  return history;
-}
-
-/**
- * Whether `channel`'s key was down at `atMs`, read off the recorded presses and releases, so it does not matter when
- * the question is asked or in what order the driver applied the inputs around `atMs`; an input at `atMs` itself comes
- * first.
- */
-function wasLaneDownAtMs(state: JudgeCoreState, channel: string, atMs: number): boolean {
-  const history = state.laneHolds.get(channel);
-  // A key-state hold that came without a press is only known to be down now.
-  if (history === undefined || history.spans.length === 0) return state.heldChannels.has(channel);
-  return wasLaneDownAt(history, atMs);
-}
-
-/**
- * The explosion sample event of a mine, or `undefined` when its slot (`#WAV00` unless `sampleKey` names another, as
- * a stitched NONSTOP stage's does) has no file.
- */
-export function resolveLandmineExplosionEvent(
-  landmineEvent: BeMusicEvent,
-  resources: Readonly<Record<string, string>>,
-  sampleKey: string = LANDMINE_EXPLOSION_SAMPLE_KEY,
-): BeMusicEvent | undefined {
-  const sourcePath = resources[sampleKey];
-  if (typeof sourcePath !== 'string' || sourcePath.length === 0) {
-    return undefined;
-  }
-  return {
-    ...landmineEvent,
-    value: sampleKey,
-  };
-}
-
-/**
- * The explosion slot of a mine at `seconds` under `cues` (`JudgeCoreConfig.landmineSampleKeys`): the last cue at or
- * before it, `undefined` (silent) when that cue names none, and `#WAV00` without cues or before the first.
- */
-export function resolveLandmineSampleKey(
-  cues: ReadonlyArray<{ seconds: number; sampleKey?: string }> | undefined,
-  seconds: number,
-): string | undefined {
-  let key: string | undefined = LANDMINE_EXPLOSION_SAMPLE_KEY;
-  for (const cue of cues ?? []) {
-    if (cue.seconds > seconds) break;
-    key = cue.sampleKey;
-  }
-  return key;
-}
-
-function detonateLandmine(
-  state: JudgeCoreState,
-  landmine: TimedLandmineNote,
-  nowSec: number,
-  emit: JudgeCoreEffectSink,
-): void {
-  if (!markLandmineJudged(state, landmine)) {
-    return;
-  }
-  const { config } = state;
-  if (isJudgingClosed(state)) {
-    return;
-  }
-  const landmineGaugeEffect = resolveLandmineGaugeEffect(landmine.event, config.idBase, config.sourceFormat);
-  const explosionKey = landmine.silent
-    ? undefined
-    : resolveLandmineSampleKey(config.landmineSampleKeys, landmine.seconds);
-  const landmineExplosionEvent =
-    explosionKey === undefined
-      ? undefined
-      : resolveLandmineExplosionEvent(landmine.event, config.wavResources, explosionKey);
-  if (landmineExplosionEvent) {
-    emit({
-      kind: 'sound',
-      source: 'mine-hit',
-      event: landmineExplosionEvent,
-      seconds: nowSec,
-      channel: landmine.channel,
-    });
-  }
-  // LR2beta3 counts one POOR without applying an ordinary POOR judgment: no combo break or judge gauge damage.
-  // That-Which-Must-Not-Be-Named imports that policy (#1169); beatoraja stays gauge-only. Raw damage bypasses guts and TOTAL modifiers.
-  if (config.ruleset.mineTrigger === 'press-ahead-or-hold') {
-    state.summary.poor += 1;
-    state.summary.minePoor = (state.summary.minePoor ?? 0) + 1;
-  }
-  applyGaugeDelta(state, nowSec, landmineGaugeEffect.gaugeDelta, 'mine-hit', emit);
-  if (!state.config.omitTraceEffects) {
-    emit({
-      kind: 'trace',
-      name: 'mine-hit',
-      seconds: nowSec,
-      fields: [
-        ['channel', landmine.channel],
-        ['value', landmineGaugeEffect.objectValue],
-        ['damage', landmineGaugeEffect.damage],
-      ],
-    });
-  }
-}
-
-/** Upper bound (µs) on the scanned mine reach, so a mine scan can stop at mines too far ahead to matter. */
-const LANDMINE_SCAN_AHEAD_US = 1_000_000;
-
-/**
- * Held mines detonate at crossing, then retire: no ruleset has a late window. The same timed events run in the
- * simulator.
- */
-export function processLandminePassage(
-  state: JudgeCoreState,
-  nowSec: number,
-  nowMs: number,
-  emit: JudgeCoreEffectSink,
-): void {
-  const { config } = state;
-  const landmineNotes = config.landmineNotes;
-  const reversalSeconds = config.reversalSeconds;
-  const nowUs = toJudgeUs(nowSec);
-  // Allocated only once a check falls due: most frames have none.
-  let due: Array<{ atUs: number; landmine: TimedLandmineNote; phase: 2 | 3 }> | undefined;
-  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
-    const landmine = landmineNotes[index]!;
-    if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) {
-      // Mines at or behind the LR2 reversal are frozen with the pump (#134) — they neither detonate nor retire.
-      break;
-    }
-    const mineUs = toJudgeUs(landmine.seconds);
-    if (mineUs - LANDMINE_SCAN_AHEAD_US >= nowUs) {
-      break;
-    }
-    if (landmine.judged) {
-      continue;
-    }
-    // The crossing check (2) runs before the mine retires (3), both at the crossing.
-    if (mineUs < nowUs) {
-      if ((state.landminePhases.get(landmine) ?? 0) < 2) {
-        (due ??= []).push({ atUs: mineUs, landmine, phase: 2 });
-      }
-      (due ??= []).push({ atUs: mineUs, landmine, phase: 3 });
-    }
-  }
-  if (due !== undefined) {
-    due.sort(
-      (left, right) =>
-        left.atUs - right.atUs ||
-        compareJudgeChannels(left.landmine.channel, right.landmine.channel) ||
-        left.phase - right.phase,
-    );
-    for (const check of due) {
-      if (check.landmine.judged) {
-        continue;
-      }
-      state.landminePhases.set(check.landmine, check.phase);
-      if (check.phase === 3) {
-        markLandmineJudged(state, check.landmine);
-        continue;
-      }
-      const atMs = nowMs - (nowSec - check.atUs / 1e6) * config.judgeMsPerChartSecond;
-      if (wasLaneDownAtMs(state, check.landmine.channel, atMs)) {
-        detonateLandmine(state, check.landmine, nowSec, emit);
-      }
-    }
-  }
-  while (state.landmineExpireCursor < landmineNotes.length && landmineNotes[state.landmineExpireCursor]!.judged) {
-    state.landmineExpireCursor += 1;
-  }
-}
-
-/**
- * LR2beta3 key-down detonates only ahead of the line, strictly inside GREAT; That-Which-Must-Not-Be-Named imports the rule on its own
- * GREAT window. Detonation never consumes the press: note judgment still runs.
- */
-export function detonateLandminesOnPress(
-  state: JudgeCoreState,
-  channels: ReadonlySet<string>,
-  nowSec: number,
-  emit: JudgeCoreEffectSink,
-): void {
-  const { config } = state;
-  if (config.ruleset.mineTrigger === 'hold') {
-    return;
-  }
-  const reversalSeconds = config.reversalSeconds;
-  if (reversalSeconds !== undefined && toJudgeUs(nowSec) > toJudgeUs(reversalSeconds)) {
-    // The press leg is dead past the reversal (#134); a press at the reversal itself still counts.
-    return;
-  }
-  const landmineNotes = config.landmineNotes;
-  const nowUs = toJudgeUs(nowSec);
-  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
-    const landmine = landmineNotes[index]!;
-    if (reversalSeconds !== undefined && landmine.seconds >= reversalSeconds) {
-      // The early reach must not detonate mines positioned behind the reversal (#134).
-      break;
-    }
-    const mineUs = toJudgeUs(landmine.seconds);
-    if (mineUs - LANDMINE_SCAN_AHEAD_US > nowUs) {
-      break;
-    }
-    if (landmine.judged || !channels.has(landmine.channel)) {
-      continue;
-    }
-    // Read the window in force at the press (`#EXRANK` can change it).
-    if (mineUs >= nowUs && mineUs - nowUs < windowTablesAt(config, nowSec).note.judges[1][1]) {
-      detonateLandmine(state, landmine, nowSec, emit);
-    }
-  }
-}
 
 function markExpiredInvisibleNotes(state: JudgeCoreState, referenceSeconds: number): void {
   const invisibleNotes = state.config.invisibleNotes;
@@ -397,7 +178,7 @@ function startAutoScratchNote(
       endSeconds,
     });
     insertPendingAutoLongNote(state.pendingAutoScratchLongNotes, note, endSeconds);
-    if (longNoteScoresTail(config.ruleset.longNoteStyle, note)) {
+    if (longNoteScoresTail(note)) {
       // Charge modes judge the head and the tail separately: auto scratch clears the head now, the tail at the tail
       // (beatoraja's autoplay).
       applyAutoPerfect(state, note.channel, referenceSeconds, emit);
@@ -408,7 +189,7 @@ function startAutoScratchNote(
         kind: 'long-note-start',
         channel: note.channel,
         beat: note.beat,
-        mode: toUILongNoteMode(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) ?? 2),
+        mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
       },
     });
     return;
@@ -476,6 +257,12 @@ function completeAutoScratchLongNote(
 
 // ---- misses ---------------------------------------------------------------------------------------------------
 
+/** The microsecond past which a note is settled without a press: its miss deadline, or a judged FREE ZONE's due time. */
+function resolveScorableDeadlineUs(state: JudgeCoreState, note: TimedPlayableNote): number {
+  const zone = note.zone === undefined ? undefined : state.judgedZoneByNote?.get(note);
+  return zone === undefined ? resolveMissDeadlineUs(state.config, note) : resolveJudgedZoneDueUs(zone);
+}
+
 function applyExpiredScorableJudgements(
   state: JudgeCoreState,
   referenceSeconds: number,
@@ -496,7 +283,7 @@ function applyExpiredScorableJudgements(
     if (note.judged) {
       continue;
     }
-    const deadlineUs = resolveMissDeadlineUs(config, note);
+    const deadlineUs = resolveScorableDeadlineUs(state, note);
     if (deadlineUs < nowUs) {
       (due ??= []).push({ atUs: deadlineUs, note });
     }
@@ -519,6 +306,10 @@ function applyMissedScorableNotes(
   const { config } = state;
   due.sort((left, right) => left.atUs - right.atUs || compareJudgeChannels(left.note.channel, right.note.channel));
   for (const { atUs, note } of due) {
+    // A judged FREE ZONE somebody pressed is judged here; one nobody pressed is missed like any note.
+    if (note.zone !== undefined && settlePressedJudgedZone(state, note, referenceSeconds, emit)) {
+      continue;
+    }
     if (!markScorableJudged(state, note)) {
       continue;
     }
@@ -526,7 +317,11 @@ function applyMissedScorableNotes(
     if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
       note.visibleUntilBeat = note.endBeat;
     }
-    if (isJudgingClosed(state)) {
+    const owesTailMiss = noteOwesTailMiss(config.ruleset, note);
+    // A note that drew its one miss before goes by without another. The tail of a charge note is still to be missed.
+    const charged = note.missDeltaMs !== undefined;
+    if (charged) passChargedNote(state, note, emit);
+    if (isJudgingClosed(state) || (charged && !owesTailMiss)) {
       continue;
     }
     applyJudgeToSummary(state.summary, 'POOR', state.scoreTracker);
@@ -555,7 +350,7 @@ function applyMissedScorableNotes(
       channel: note.channel,
       signedDeltaMs: (referenceSeconds - note.seconds) * 1000,
     });
-    if (noteOwesTailMiss(config.ruleset, note)) {
+    if (owesTailMiss && !charged) {
       applyTailMissPoor(state, referenceSeconds, emit);
       if (!state.config.omitTraceEffects) {
         emit({
@@ -575,6 +370,34 @@ function applyMissedScorableNotes(
 
 // ---- long notes -----------------------------------------------------------------------------------------------
 
+/**
+ * Whether an LN let go early for a GOOD or better waits for its tail ({@link RulesetConfig.lnReleaseWaitsForTail}). One
+ * whose tail an LR2 reversal keeps the judge from reaching settles at the release, as beatoraja has no such clock.
+ */
+export function lnReleaseWaitsForTail(config: JudgeCoreState['config'], hold: ActiveLongNoteState): boolean {
+  return (
+    config.ruleset.lnReleaseWaitsForTail === true &&
+    hold.freeRelease !== true &&
+    (config.reversalSeconds === undefined || hold.endSeconds < config.reversalSeconds)
+  );
+}
+
+/** What an LN let go at `releaseSeconds`, before its tail, is judged; an HLN keeps its head's judgment. */
+function earlyReleaseJudge(
+  config: JudgeCoreState['config'],
+  channel: string,
+  hold: ActiveLongNoteState,
+  releaseSeconds: number,
+): TimedManualJudge {
+  if (hold.freeRelease === true) return hold.headJudge;
+  return resolveLongNoteEarlyReleaseJudge(
+    config.ruleset,
+    hold.headJudge,
+    (releaseSeconds - hold.endSeconds) * 1000,
+    judgeWindowsFor(config, channel, releaseSeconds, true),
+  );
+}
+
 export function finalizeActiveLongNote(
   state: JudgeCoreState,
   channel: string,
@@ -591,10 +414,12 @@ export function finalizeActiveLongNote(
   while (passing !== undefined && passing.note !== heldNote) {
     passing = passing.next;
   }
-  if (passing !== undefined && isGoodOrBetter(judge.kind)) {
-    // A Hell Charge tail released at GOOD or better keeps its lane gaining until the tail passes.
+  if (passing !== undefined && hold?.freeRelease !== true && isGoodOrBetter(judge.kind)) {
+    // A Hell Charge tail released at GOOD or better keeps its lane gaining until the tail passes. An HLN has no tail
+    // judgment: once let go it gains only while a key is down.
     passing.tailGood = true;
   }
+  if (hold !== undefined && atSeconds < hold.endSeconds) keepJudgedTail(state.config.conditional, hold.note);
   state.activeLongNotes.delete(channel);
   state.longNoteSettleMs.delete(channel);
   state.longHoldReleaseSeconds.delete(channel);
@@ -633,7 +458,7 @@ export function startHCNPassing(
 ): void {
   const { config } = state;
   const endSeconds = resolveLongNoteEndSeconds(note);
-  if (endSeconds === undefined || resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) !== 3) {
+  if (endSeconds === undefined || !hasHellChargeTicks(resolvePlayableLongNoteMode(note))) {
     return;
   }
   if (config.autoScratch && (config.autoScratchChannels ?? config.scratchChannels).has(note.channel)) {
@@ -764,6 +589,7 @@ export function advanceJudgeState(
 ): void {
   const { config } = state;
   state.advancedThroughSeconds = Math.max(state.advancedThroughSeconds, nowSec);
+  advanceJudgeConditionalBlocks(state, nowSec, emit);
   advancePlugoutHiddenSounds(state, nowSec);
 
   // Holds are judged on the judge clock: past an LR2 reversal it is the mirrored `t' = 2R - now`, which never reaches
@@ -795,17 +621,15 @@ export function advanceJudgeState(
       finalizeActiveLongNote(
         state,
         channel,
-        resolveLongNoteEarlyReleaseJudge(
-          config.ruleset,
-          hold.headJudge,
-          (tailJudgeSeconds - hold.endSeconds) * 1000,
-          judgeWindowsFor(config, channel, tailJudgeSeconds, true),
-        ),
+        earlyReleaseJudge(config, channel, hold, tailJudgeSeconds),
         tailAtSeconds,
         emit,
       );
       continue;
     }
+    // A tail at the reversal itself is frozen with the pump like a note there: the clock runs a frame past it before the
+    // reversal takes effect, which must not complete a hold.
+    if (isHolding && config.reversalSeconds !== undefined && hold.endSeconds >= config.reversalSeconds) continue;
     // A tail settles once time has moved past it (whole microseconds, like every timed judgment).
     if (judgeUs > toJudgeUs(hold.endSeconds)) {
       const heldTail = config.ruleset.heldChargeTail;
@@ -854,7 +678,15 @@ export function advanceJudgeState(
           event: hold.note.event,
           endSeconds: hold.endSeconds,
         });
-        finalizeActiveLongNote(state, channel, hold.headJudge, nowSec, emit);
+        // Let go before the tail and not pressed again: the release judges it.
+        const judge =
+          releaseSeconds !== undefined && tailJudgeSeconds < hold.endSeconds && lnReleaseWaitsForTail(config, hold)
+            ? {
+                kind: earlyReleaseJudge(config, channel, hold, tailJudgeSeconds).kind,
+                signedDeltaMs: (tailJudgeSeconds - hold.endSeconds) * 1000,
+              }
+            : hold.headJudge;
+        finalizeActiveLongNote(state, channel, judge, nowSec, emit);
         continue;
       }
       emit({
@@ -924,9 +756,11 @@ export function advanceJudgeState(
   // it stays unjudged forever — matching LR2's frozen judge pump.
   applyAutoScratchJudgements(state, clampToReversal(config, nowSec), emit);
   applyExpiredScorableJudgements(state, clampToReversal(config, nowSec), emit);
+  retireZoneInnerNotes(state, clampToReversal(config, nowSec), emit);
 
-  processLandminePassage(state, nowSec, nowMs, emit);
+  processLandminePassage(state, nowSec, emit);
   markExpiredInvisibleNotes(state, nowSec);
+  retireDummyNotes(config.dummyNotes, nowSec);
 }
 
 /**
@@ -954,14 +788,23 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
       // The mirrored judge clock never reaches a tail past the LR2 reversal.
       continue;
     }
-    consider(toJudgeUs(hold.endSeconds));
     if (isChargeLongNoteMode(hold.mode)) {
+      // Passing a charge tail settles nothing but plugout's held scratch: the release judges it, until its late window
+      // closes.
+      if (config.ruleset.heldChargeTail !== undefined && config.scratchChannels.has(channel)) {
+        consider(toJudgeUs(hold.endSeconds));
+      }
       consider(resolveChargeTailDeadlineUs(state, channel, hold));
+    } else {
+      consider(toJudgeUs(hold.endSeconds));
     }
   }
   for (const passing of state.hcnPassing.values()) {
     consider(Math.min(passing.counter.nextTickUs(), passing.endUs));
   }
+  // The next `#CONDITIONAL` block is evaluated there, before the notes it switches come into reach.
+  const nextBlockSeconds = nextConditionalSeconds(config.conditional, state.conditionalCursor);
+  if (nextBlockSeconds !== undefined) consider(toJudgeUs(nextBlockSeconds) - 1);
   for (const pending of state.pendingAutoScratchLongNotes) {
     if (toJudgeUs(pending.endSeconds) < reversalUs) consider(toJudgeUs(pending.endSeconds));
   }
@@ -983,22 +826,50 @@ export function nextTimedJudgmentUs(state: JudgeCoreState, afterUs: number): num
     if (note.judged) {
       continue;
     }
-    const deadlineUs = resolveMissDeadlineUs(config, note);
+    const deadlineUs = resolveScorableDeadlineUs(state, note);
     if (deadlineUs < reversalUs) consider(deadlineUs);
   }
-  const landmineNotes = config.landmineNotes;
-  for (let index = state.landmineExpireCursor; index < landmineNotes.length; index += 1) {
-    const landmine = landmineNotes[index]!;
-    const mineUs = toJudgeUs(landmine.seconds);
-    if (mineUs >= reversalUs || mineUs - LANDMINE_SCAN_AHEAD_US > next) {
-      break;
-    }
-    if (landmine.judged) {
-      continue;
-    }
-    consider(mineUs);
+  return nextLandmineCheckUs(state, afterUs, next, reversalUs);
+}
+
+/**
+ * Settles the timed judgments due after `afterUs` and through `throughUs`, one instant per step, in time order, and
+ * keeps the step of the last one for the key events delivered after it ({@link JudgeCoreState.settledThroughSeconds}).
+ */
+function settleTimedJudgments(
+  state: JudgeCoreState,
+  afterUs: number,
+  throughUs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  // The first step also takes what was due before `afterUs`: a long note whose head was pressed after its tail passed.
+  let dueUs = nextTimedJudgmentUs(state, Number.NEGATIVE_INFINITY);
+  for (let judgedThroughUs = afterUs; ;) {
+    const stepUs = Math.max(dueUs, judgedThroughUs) + 1;
+    if (!Number.isFinite(stepUs)) return;
+    // The caller's closing advance settles an overdue judgment that has no step of its own left.
+    if (stepUs <= throughUs || dueUs < judgedThroughUs) state.settledThroughSeconds = stepUs / 1e6;
+    if (stepUs > throughUs) return;
+    const stepSec = stepUs / 1e6;
+    advanceJudgeState(state, stepSec, stepSec * state.config.judgeMsPerChartSecond, emit);
+    judgedThroughUs = stepUs;
+    dueUs = nextTimedJudgmentUs(state, judgedThroughUs);
   }
-  return next;
+}
+
+/**
+ * Advances a live play's judge state to `nowSec`, settling every timed judgment due on the way at its own instant, as a
+ * replay of the play does (`advanceJudgeCoreReplay`). A frame can hold several of them, and their order is part of the
+ * result: the gauge clamps at its bounds, so a Hell Charge gain before a miss is not the same as one after it.
+ */
+export function advanceJudgeStateThrough(
+  state: JudgeCoreState,
+  nowSec: number,
+  nowMs: number,
+  emit: JudgeCoreEffectSink,
+): void {
+  settleTimedJudgments(state, toJudgeUs(state.advancedThroughSeconds), toJudgeUs(nowSec), emit);
+  advanceJudgeState(state, nowSec, nowMs, emit);
 }
 
 /**
@@ -1015,15 +886,7 @@ export function finishJudgeState(state: JudgeCoreState, totalSeconds: number, em
   const { ruleset, reversalSeconds } = config;
   // Settle every timed judgment still pending — misses, tails, AUTO SCRATCH, mines, Hell Charge ticks — each at its
   // own instant, as the replay simulator does when its clock runs out.
-  for (let afterUs = Number.NEGATIVE_INFINITY; ;) {
-    const nextUs = nextTimedJudgmentUs(state, afterUs);
-    if (!Number.isFinite(nextUs)) {
-      break;
-    }
-    const stepSec = (nextUs + 1) / 1e6;
-    advanceJudgeState(state, stepSec, stepSec * config.judgeMsPerChartSecond, emit);
-    afterUs = nextUs + 1;
-  }
+  settleTimedJudgments(state, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, emit);
   let missingCount = 0;
   // Notes the LR2 negative-BPM reversal left unreachable (#134). LR2 never misses them — its mirrored judge clock
   // recedes before their deadline — and zeroes HP when the play ends with them outstanding.
@@ -1037,7 +900,8 @@ export function finishJudgeState(state: JudgeCoreState, totalSeconds: number, em
       outstandingPastReversal = true;
       continue;
     }
-    missingCount += 1;
+    if (note.missDeltaMs !== undefined) passChargedNote(state, note, emit);
+    else missingCount += 1;
     if (noteOwesTailMiss(ruleset, note)) {
       missingCount += 1;
     }

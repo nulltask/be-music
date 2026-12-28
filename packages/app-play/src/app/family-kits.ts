@@ -3,14 +3,16 @@ import type { ResolvedPlayChart } from '@be-music/player-engine';
 // (beatoraja → LR2 → built-in), over what the theme services have loaded (`family-dispatch.ts`).
 
 import type { DecideSceneKit, PlaySceneKit, SelectSceneKit } from '@be-music/player-browser/host';
-import type { SkinFamilyId } from '@be-music/player-browser/skin';
-import { pickLR2PlaySkin, pickLR2PlaySkinVariant } from '@be-music/skin-lr2';
+import { prepareLR2DecideVideos, type SkinFamilyId } from '@be-music/player-browser/skin';
+import type { BeatorajaLuaRuntimeContext } from '@be-music/skin-beatoraja';
+import { pickLR2PlaySkin } from '@be-music/skin-lr2';
 import {
-  resolveCourseView,
+  resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import { resolveLR2GradeCoursePlaySettings } from '@be-music/player-engine/course';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { CourseStagePlay } from '../course-flow.ts';
 import { pickActiveFamilyForScene, type FamilyDispatchState } from '../family-dispatch.ts';
@@ -23,7 +25,7 @@ export interface FamilyKitsOptions {
   /** The LR2 theme: its skins and its select sounds. */
   readonly lr2: Pick<
     LR2ThemeService,
-    'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'courseLR2Skin' | 'selectSoundSet'
+    'playSkins' | 'selectSkin' | 'decideSkin' | 'resultSkin' | 'selectSoundSet' | 'startingSkin'
   >;
   /** The beatoraja theme: its entries loaded as kits, and its select sounds. */
   readonly beatoraja: Pick<
@@ -84,21 +86,32 @@ export class FamilyKits {
     return family === 'beatoraja' ? this.beatoraja.selectSoundSet() : this.lr2.selectSoundSet();
   }
 
+  /** Gets the videos of the LR2 decide screen ready, when that screen follows the select screen about to load. */
+  public prepareDecideVideos(): void {
+    const { decideSkin } = this.lr2;
+    if (decideSkin === undefined || pickActiveFamilyForScene(this.familyDispatchState(), 'decide') !== 'lr2') return;
+    prepareLR2DecideVideos(decideSkin);
+  }
+
   /**
    * The kit the decide splash of `family` is drawn with, or `undefined` for no splash: the beatoraja theme's decide
    * entry, the LR2 theme's decide skin, or the Be-Music Skin's decide screen. A Be-Music Skin's decide screen hands over
    * to the LR2 / default gameplay preloaded behind it, so it is skipped when the play itself runs on a beatoraja theme.
+   * `loadState` is what a beatoraja skin reads of the play as it loads (`createBeatorajaDecideLoadState`).
    */
   public async decideKitFor(
     family: SkinFamilyId,
     chartEntry: LibraryChart,
     playsOnBeatoraja: boolean,
+    loadState?: BeatorajaLuaRuntimeContext,
   ): Promise<DecideSceneKit | undefined> {
     switch (family) {
       case 'beatoraja':
-        return this.beatoraja.loadBeatorajaDecideKit(chartEntry);
+        return this.beatoraja.loadBeatorajaDecideKit(chartEntry, loadState);
       case 'lr2':
-        return this.lr2.decideSkin !== undefined ? { family: 'lr2', skin: this.lr2.decideSkin } : undefined;
+        return this.lr2.decideSkin !== undefined
+          ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }
+          : undefined;
       default:
         return this.builtIn.beMusicSkin.decide !== undefined && !playsOnBeatoraja ? this.builtIn.builtInKit : undefined;
     }
@@ -137,29 +150,29 @@ export class FamilyKits {
     // Picking `'default'` from the Options dialog strips the LR2 skin even when one is loaded for this chart.
     const gameplayFamily = pickActiveFamilyForScene(this.familyDispatchState(), 'gameplay', chartEntry);
     // A battle mode plays on the converted chart's skin (LR2's BATTLE play skin for two players); a replay on its own.
+    const definition = overrides.nonstop?.course.definition ?? overrides.courseStage?.definition;
+    const picked = { battleMode: this.guiState.battleMode };
     const battle = {
-      battleMode: overrides.replay ? (overrides.replay.play.battleMode ?? 'OFF') : this.guiState.battleMode,
+      battleMode: overrides.replay
+        ? (overrides.replay.play.battleMode ?? 'OFF')
+        : (definition === undefined ? picked : resolveLR2GradeCoursePlaySettings(definition, picked)).battleMode,
       judgeRuleset: overrides.replay?.play.judgeRuleset ?? this.guiState.judgeRuleset,
       course: overrides.courseStage !== undefined || overrides.nonstop !== undefined,
     };
-    const skinChart = overrides.preResolved ? { ...chartEntry, chart: overrides.preResolved.chart } : chartEntry;
-    const playSkin =
-      gameplayFamily !== 'lr2'
-        ? undefined
-        : overrides.courseStage !== undefined || overrides.nonstop !== undefined
-          ? this.lr2.courseLR2Skin(
-              pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle),
-              overrides.courseStage?.courseInfo ?? resolveCourseView(overrides.nonstop!.course, 0),
-              { kind: 'play', playVariant: pickLR2PlaySkinVariant(this.lr2.playSkins, skinChart, battle) },
-            )
-          : pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle);
+    // Without a decide screen's draws, the lanes are the listed chart's: a `#CONDITIONAL` default can add some.
+    const skinChart = { ...chartEntry, chart: overrides.preResolved?.chart ?? resolveListedChart(chartEntry.chart) };
+    const playSkin = gameplayFamily === 'lr2' ? pickLR2PlaySkin(this.lr2.playSkins, skinChart, battle) : undefined;
     if (playSkin === undefined) {
       const { builtInKit, recordableKit } = this.builtIn;
       return { kit: this.guiState.recordGameplay ? (recordableKit ?? builtInKit) : builtInKit };
     }
     const invisibleNoteSkin = this.lr2.playSkins['9'];
     return {
-      kit: { family: 'lr2', skin: playSkin, ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}) },
+      kit: {
+        family: 'lr2',
+        skin: this.lr2.startingSkin(playSkin),
+        ...(invisibleNoteSkin !== undefined ? { invisibleNoteSkin } : {}),
+      },
     };
   }
 

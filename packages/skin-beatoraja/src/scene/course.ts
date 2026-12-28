@@ -1,5 +1,5 @@
 import type { CourseConstraint } from '@be-music/player-engine/course';
-import type { CourseView, LibraryCourse } from '@be-music/player-scene-model';
+import { canStartCourse, type CourseView, type LibraryCourse } from '@be-music/player-scene-model';
 import { BEATORAJA_OP, BEATORAJA_TEXT } from '../runtime-ids.ts';
 
 const CONSTRAINT_OPS: Partial<Record<CourseConstraint, number>> = {
@@ -33,13 +33,14 @@ export function resolveBeatorajaCourseConstraintOps(constraints: readonly Course
 /**
  * The ops a focused course bar lights on the select screen (beatoraja `BooleanPropertyFactory`): `OPTION_GRADEBAR` (3)
  * on a fixed course only (`instanceof GradeBar`), `OPTION_RANDOMCOURSEBAR` (1031) on a random course,
- * `OPTION_PLAYABLEBAR` (5) when the course can start (every stage in the library, or every stage filter readable), one
+ * `OPTION_PLAYABLEBAR` (5) when the course can start (`canStartCourse`: every stage in the library or on the Be-Music
+ * Registry, or every stage filter readable), one
  * `OPTION_GRADEBAR_*` op per constraint, and the course's best lamp (`lampOp`, one of `CLEAR_LAMP_*`;
  * `CLEAR_LAMP_NOPLAY` without one, and always on a random course, which keeps no record).
  */
 export function resolveBeatorajaCourseBarOps(course: LibraryCourse, lampOp?: number): number[] {
   const ops: number[] = [course.random !== undefined ? BEATORAJA_OP.RANDOMCOURSEBAR : BEATORAJA_OP.GRADEBAR];
-  if (course.playable) ops.push(BEATORAJA_OP.PLAYABLEBAR);
+  if (canStartCourse(course)) ops.push(BEATORAJA_OP.PLAYABLEBAR);
   ops.push(...resolveBeatorajaCourseConstraintOps(course.definition.constraints));
   ops.push(course.random === undefined ? (lampOp ?? BEATORAJA_OP.CLEAR_LAMP_NOPLAY) : BEATORAJA_OP.CLEAR_LAMP_NOPLAY);
   return ops;

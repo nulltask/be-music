@@ -13,6 +13,8 @@ export const SYN_GLASS = 0x060302;
 /** Electric blue — the cool accent (black keys, below-clear gauge, FAST). */
 export const SYN_CYAN = 0x46c4ff;
 export const SYN_MAGENTA = 0xff3d9e;
+/** The foot pedal's lime: the one lane colour besides ember, electric blue and magenta. */
+export const SYN_LIME = 0xa8e62e;
 export const SYN_EMBER = 0xff6a14;
 export const SYN_AMBER = 0xffb23a;
 export const SYN_FLARE = 0xffe7b8;

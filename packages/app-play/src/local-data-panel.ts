@@ -28,7 +28,7 @@ function valueBlock(text: string): TemplateResult {
   return cut
     ? html`<div>
         ${pre}
-        <p class="local-data-note">Cut at ${MAX_VALUE_CHARS.toLocaleString()} characters.</p>
+        <p class="local-data-note">Showing the first ${MAX_VALUE_CHARS.toLocaleString()} characters.</p>
       </div>`
     : pre;
 }
@@ -108,8 +108,8 @@ export class LocalDataPanel {
     if (generation !== this.generation) return;
     this.usage =
       estimate.usage === undefined
-        ? 'The browser gives no storage estimate.'
-        : `Using about ${formatBytes(estimate.usage)}${estimate.quota !== undefined ? ` of ${formatBytes(estimate.quota)}` : ''}${estimate.persisted ? ', kept from eviction' : ''}.`;
+        ? 'This browser does not provide a storage estimate.'
+        : `Using about ${formatBytes(estimate.usage)}${estimate.quota !== undefined ? ` of ${formatBytes(estimate.quota)}` : ''}${estimate.persisted ? ', protected from automatic deletion' : ''}.`;
     this.databases = !Array.isArray(databases)
       ? html`<p class="local-data-note">Could not read IndexedDB: ${String(databases)}</p>`
       : databases.length === 0
@@ -124,8 +124,8 @@ export class LocalDataPanel {
         <header>
           <h2>Local data</h2>
           <p>
-            What the player keeps in this browser. This view only reads: clear data from its own controls (Reset
-            settings, Clear best records, My courses, the replay-slot card).
+            This read-only view shows data stored in this browser. To delete data, use Reset settings, Clear best
+            records, My courses or the replay slot controls.
           </p>
         </header>
         <p class="local-data-usage">${this.usage}</p>
@@ -236,7 +236,7 @@ export class LocalDataPanel {
                   );
                 }}
               >
-                Show the replay
+                View replay JSON
               </button>`;
             render(initial, body);
           })}

@@ -11,6 +11,7 @@ import {
   momentProgress,
   trackMoments,
   resolveMilestoneArea,
+  resolveRuntimeJudgmentTotals,
   type BeMusicGameplayLayout,
   type BeMusicGameplayRuntime,
   type BeMusicSkinSettingValues,
@@ -60,17 +61,18 @@ export function drawSynesthesiaMoments(
   settings?: BeMusicSkinSettingValues,
 ): void {
   const nowMs = runtime.nowMs ?? 0;
+  const { judgedNotes, notePoor } = resolveRuntimeJudgmentTotals(runtime);
   const moments = trackMoments(chromeLayer, {
     nowMs,
     combo: runtime.combo ?? 0,
     gauge: runtime.gauge ?? 0,
     clearThreshold: runtime.clearThreshold ?? 80,
     survival: runtime.gaugeSurvival === true,
-    judged:
-      (runtime.perfect ?? 0) + (runtime.great ?? 0) + (runtime.good ?? 0) + (runtime.bad ?? 0) + (runtime.poor ?? 0),
+    judged: judgedNotes,
     totalNotes: runtime.totalNotes ?? 0,
     bad: runtime.bad ?? 0,
-    poor: runtime.poor ?? 0,
+    poor: notePoor,
+    ...(runtime.fullCombo !== undefined ? { fullCombo: runtime.fullCombo } : {}),
   });
   const effects = effectProfile(runtime.effects);
   if (!effects.enabled) return;

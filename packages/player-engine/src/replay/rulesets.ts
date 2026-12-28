@@ -5,6 +5,8 @@
  * this module only turns a {@link BeMusicReplay} into the neutral {@link RulesetChartFacts} the tables take, and
  * re-exports the ruleset surface the replay API has always exposed.
  */
+import { CURRENT_BEATORAJA_RULES } from '../ruleset/beatoraja-rules.ts';
+import { judgedZoneLane } from '../ruleset/judged-zone.ts';
 import { resolveAutoScratchChannels } from '../core/auto-scratch.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
 import { resolveScratchChannels } from './scratch-channels.ts';
@@ -14,17 +16,25 @@ import {
   type RulesetConfig,
   type RulesetNoteCounts,
 } from '../ruleset/index.ts';
-import type { LongNoteMode } from '@be-music/chart-model';
-import type { BeMusicReplay, ReplayCourseStage } from './format.ts';
+import {
+  countBaseNotes,
+  createEmptyRulesetNoteCounts,
+  mapLongNoteCounts,
+  type RulesetNoteTally,
+} from '../ruleset/facts.ts';
+import { resolveReplayBeatorajaRules } from './beatoraja-rules.ts';
+import { hasNativeLongNotes, legacyLongNoteMode, withJudgedLongNotes } from './legacy-long-notes.ts';
+import { isReplayDefaultNote, type BeMusicReplay, type ReplayCourseStage, type ReplayGaugeNotes } from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
 
 export * from '../ruleset/index.ts';
 
-/** Derives the ruleset's chart facts from a recorded replay. */
+/** Derives the chart facts from a recorded replay: its notes by their own kinds, whatever ruleset reads them. */
 export function rulesetChartFactsFromReplay(replay: BeMusicReplay): RulesetChartFacts {
   const chart = replay.chart;
-  const counts = createTally();
+  const counts = createEmptyRulesetNoteCounts();
   for (const note of chart.notes) {
+    if (!isReplayDefaultNote(note, chart.conditionalBlocks)) continue;
     if (note.type === 'normal') {
       counts.normal += 1;
     } else if (note.type === 'long') {
@@ -34,58 +44,53 @@ export function rulesetChartFactsFromReplay(replay: BeMusicReplay): RulesetChart
   return createChartFacts(replay, counts);
 }
 
-function createChartFacts(replay: BeMusicReplay, { normal, long }: ReplayNoteTally): RulesetChartFacts {
+function createChartFacts(replay: BeMusicReplay, notes: RulesetNoteCounts): RulesetChartFacts {
   const chart = replay.chart;
   const facts: RulesetChartFacts = {
     sourceFormat: chart.sourceFormat,
     laneMode: chart.laneMode,
     lnMode: chart.lnMode,
     judgeRank: chart.judgeRank,
-    notes: { normal, long },
+    notes,
   };
   if (chart.totalUnit !== undefined) facts.totalUnit = chart.totalUnit;
   if (chart.total !== undefined) facts.total = chart.total;
+  const beatorajaRules = resolveReplayBeatorajaRules(replay.play);
+  if (beatorajaRules !== CURRENT_BEATORAJA_RULES) facts.beatorajaRules = beatorajaRules;
   return facts;
 }
 
 /** Shared empty set for plays without AUTO SCRATCH. */
 const NO_CHANNELS: ReadonlySet<string> = new Set();
 
-interface ReplayNoteTally {
-  normal: number;
-  long: Record<LongNoteMode, number>;
-}
-
-function createTally(): ReplayNoteTally {
-  return { normal: 0, long: { 1: 0, 2: 0, 3: 0 } };
-}
-
-function tallyCounts({ normal, long }: ReplayNoteTally): RulesetNoteCounts | undefined {
-  return normal + long[1] + long[2] + long[3] > 0 ? { normal, long } : undefined;
+function tallyCounts(tally: RulesetNoteTally): RulesetNoteCounts | undefined {
+  return countBaseNotes(tally) > 0 ? tally : undefined;
 }
 
 /**
- * The ruleset inputs a recorded play's notes give, counted in one pass: the chart's facts, the notes AUTO SCRATCH played
- * in a manual play, and the notes plugout leaves out of its count (`ReplayNote.uncounted`) other than AUTO SCRATCH's.
+ * The notes a recorded play's gauge values are resolved with, by the notes' own kinds and counted in one pass: every
+ * scorable note, those AUTO SCRATCH played in a manual play, and those plugout leaves out of its count
+ * (`ReplayNote.uncounted`) other than AUTO SCRATCH's.
  */
-function tallyReplayNotes(replay: BeMusicReplay): {
-  facts: RulesetChartFacts;
-  autoScratchNotes: RulesetNoteCounts | undefined;
-  uncountedNotes: RulesetNoteCounts | undefined;
-} {
+export function countReplayGaugeNotes(replay: BeMusicReplay): ReplayGaugeNotes {
   const chart = replay.chart;
   const auto =
     replay.play.mode === 'auto'
       ? NO_CHANNELS
       : resolveAutoScratchChannels(replay.play, resolveScratchChannels(chart.laneMode));
-  const all = createTally();
-  const autoScratch = createTally();
-  const uncounted = createTally();
+  const all = createEmptyRulesetNoteCounts();
+  const autoScratch = createEmptyRulesetNoteCounts();
+  const uncounted = createEmptyRulesetNoteCounts();
   for (const note of chart.notes) {
-    let tally: ReplayNoteTally | undefined;
-    if (auto.size > 0 && auto.has(note.channel)) tally = autoScratch;
+    // A judged FREE ZONE is one note of its scratch lane, and its inner notes are not counted.
+    if (note.zoneInner === true) continue;
+    // The play counted its `#CONDITIONAL` chart with the `#DEFAULT` branches, whichever it went on to take.
+    if (!isReplayDefaultNote(note, chart.conditionalBlocks)) continue;
+    const lane = note.zone === true ? (judgedZoneLane(note.channel) ?? note.channel) : note.channel;
+    let tally: RulesetNoteTally | undefined;
+    if (auto.size > 0 && auto.has(lane)) tally = autoScratch;
     else if (note.uncounted === true) tally = uncounted;
-    if (note.type === 'normal') {
+    if (note.type === 'normal' || note.zone === true) {
       all.normal += 1;
       if (tally !== undefined) tally.normal += 1;
     } else if (note.type === 'long') {
@@ -94,16 +99,20 @@ function tallyReplayNotes(replay: BeMusicReplay): {
       if (tally !== undefined) tally.long[mode] += 1;
     }
   }
+  const autoScratchNotes = tallyCounts(autoScratch);
+  const uncountedNotes = tallyCounts(uncounted);
   return {
-    facts: createChartFacts(replay, all),
-    autoScratchNotes: tallyCounts(autoScratch),
-    uncountedNotes: tallyCounts(uncounted),
+    all,
+    ...(autoScratchNotes !== undefined ? { autoScratch: autoScratchNotes } : {}),
+    ...(uncountedNotes !== undefined ? { uncounted: uncountedNotes } : {}),
   };
 }
 
 /**
  * Resolves the ruleset a recorded play should be re-simulated under. Thin wrapper over {@link resolveRuleset}
- * that supplies the replay's own gauge pick and debug judge-window override.
+ * that supplies the replay's own gauge pick and debug judge-window override. A replay recorded before long notes kept
+ * their kind is read as `rulesetId` played it ({@link withJudgedLongNotes}). A stage cut out of a NONSTOP play runs on
+ * that play's gauge, whose values come from the whole play's notes (`play.course.gaugeNotes`).
  */
 export function resolveRulesetConfig(
   replay: BeMusicReplay,
@@ -111,10 +120,7 @@ export function resolveRulesetConfig(
   options: ResolveRulesetOptions = {},
 ): RulesetConfig {
   const { course } = replay.play;
-  const { facts, autoScratchNotes, uncountedNotes } = tallyReplayNotes(replay);
-  return resolveRuleset(facts, rulesetId, {
-    ...(autoScratchNotes !== undefined ? { autoScratchNotes } : {}),
-    ...(uncountedNotes !== undefined ? { uncountedNotes } : {}),
+  const playOptions: ResolveRulesetOptions = {
     selectedGauge: replay.play.gauge,
     // Gauge auto-shift is carried (ADR 0019): it shifts along the target ruleset's own ladder.
     ...(replay.play.bottomShiftableGauge !== undefined
@@ -137,7 +143,37 @@ export function resolveRulesetConfig(
     ...options,
     // A legacy replay always uses compatibility, regardless of the viewer's current choice.
     bmsonTotalMode: replay.play.bmsonTotalMode ?? 'beatoraja',
-  });
+  };
+  const resolveWith = (notes: ReplayGaugeNotes): RulesetConfig =>
+    resolveRuleset(createChartFacts(replay, notes.all), rulesetId, {
+      ...(notes.autoScratch !== undefined ? { autoScratchNotes: notes.autoScratch } : {}),
+      ...(notes.uncounted !== undefined ? { uncountedNotes: notes.uncounted } : {}),
+      ...playOptions,
+    });
+  const config = resolveWith(countReplayGaugeNotes(withJudgedLongNotes(replay, rulesetId)));
+  // Only a NONSTOP stage shares its gauge with other notes than its own.
+  if (course?.kind !== 'nonstop' || course.gaugeNotes === undefined) return config;
+  const { gauge, gaugeFallback, gaugeBank, effectiveTotal } = resolveWith(
+    hasNativeLongNotes(replay) ? course.gaugeNotes : legacyGaugeNotes(course.gaugeNotes, rulesetId),
+  );
+  return {
+    ...config,
+    gauge,
+    effectiveTotal,
+    ...(gaugeFallback !== undefined ? { gaugeFallback } : {}),
+    ...(gaugeBank !== undefined ? { gaugeBank } : {}),
+  };
+}
+
+/** `notes` with the long-note modes `ruleset` played them in before long notes kept their kind. */
+function legacyGaugeNotes(notes: ReplayGaugeNotes, ruleset: RulesetId): ReplayGaugeNotes {
+  const played = (counts: RulesetNoteCounts): RulesetNoteCounts =>
+    mapLongNoteCounts(counts, (mode) => legacyLongNoteMode(ruleset, mode));
+  return {
+    all: played(notes.all),
+    ...(notes.autoScratch !== undefined ? { autoScratch: played(notes.autoScratch) } : {}),
+    ...(notes.uncounted !== undefined ? { uncounted: played(notes.uncounted) } : {}),
+  };
 }
 
 /** The ruleset course options a recorded course stage was played under. */

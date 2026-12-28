@@ -2,34 +2,38 @@ import type { BeMusicJSON } from '@be-music/chart-source';
 // The decide route: the decide screen (`createDecideScene`), whichever family draws it, between a start on the select
 // screen and its play. A chart's play is made and loads off stage behind the screen (the scene router's `prepare`), and
 // takes the stage once the screen is done: that play and no other, or one made again with the screen's draws when its
-// load failed (`decide-handoff.ts`). The screen, the play and its load share one navigation. A course's screen leads to
-// its first stage instead, and carries its run on. Without a decide screen the chart plays at once.
+// load failed (`decide-handoff.ts`). The screen, the play and its load share the navigation of the start. A course's
+// screen leads to its first stage instead. Without a decide screen the chart plays at once.
 
 import { logger } from '@be-music/player-browser';
 import type { ResolvedPlayChart } from '@be-music/player-engine';
 import type { AudioService } from '@be-music/player-browser/audio';
-import { resolveChartSource, type ChartFileHashes } from '@be-music/player-browser/collection';
+import { resolveChartSource, type ChartFileHashes, type SceneChartFacts } from '@be-music/player-browser/collection';
 import {
+  createBeatorajaDecideLoadState,
   createDecideScene,
   type ControlSettings,
   type PlayScene,
   type SelectScene,
 } from '@be-music/player-browser/host';
+import { resolveLR2GradeCoursePlaySettings, type CourseDefinition } from '@be-music/player-engine/course';
 import { resolvePlayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
-import { systemSoundSetFromBeatoraja, type LibraryChart } from '@be-music/player-scene-model';
+import { systemSoundSetFromBeatoraja, type CourseView, type LibraryChart } from '@be-music/player-scene-model';
 import { sanitizeFilenameStem } from '../../player-utils.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import { allowsLiveTempo, describePlayingStatus } from '../../play-tempo-settings.ts';
 import { startAutomaticRecording, type RecordingDeps } from '../../recording-controller.ts';
 import type { LibraryService } from '../../services/library.ts';
+import type { ReleaseLoadFailure } from '../../services/release-load-failure.ts';
 import type { PlayOptionsService } from '../../services/play-options.ts';
 import type { RecordsService } from '../../services/records.ts';
+import type { SceneSettings } from '../../services/scene-settings.ts';
 import type { BeatorajaThemeService } from '../../services/themes/beatoraja.ts';
-import type { PlayerGUIState, PlayerScene, PlayAppElements } from '../../types.ts';
+import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
+import type { PlayerGUIState, PlayerNavigation, PlayerRouter, PlayAppElements } from '../../types.ts';
 import type { BeatorajaSkinOptionsPanel } from '../../ui/beatoraja-skin-options.ts';
 import { settleDecidePreload, type DecidePreload } from '../decide-handoff.ts';
 import type { FamilyKits, ResolvedPlayKit } from '../family-kits.ts';
-import type { SceneRouter, SceneRouteToken } from '../scene-router.ts';
 import type { SelectRoute } from './select.ts';
 
 const gamereplay = logger('gameplay');
@@ -42,20 +46,29 @@ interface DecidePlayOverrides {
 }
 
 /**
- * A play started loading as its chart was picked on the select screen, while the screen's launch outro plays
- * (`preloadOnLaunch`): the decide screen that follows takes its navigation, its draws and the play over.
+ * A chart picked on the select screen, while the screen's launch outro plays (`preloadOnLaunch`): the start that follows
+ * takes its navigation over (`beginStart`), and the decide screen its draws and its play once that is loading.
  */
-interface LaunchPreload {
+interface Launch {
   readonly chartEntry: LibraryChart;
   readonly autoPlay: boolean | undefined;
-  readonly token: SceneRouteToken;
-  readonly resolved: ResolvedPlayChart;
-  readonly preload: DecidePreload<PlayScene, DecidePlayOverrides>;
+  readonly navigation: PlayerNavigation;
+  loading?: {
+    readonly resolved: ResolvedPlayChart;
+    readonly preload: DecidePreload<PlayScene, DecidePlayOverrides>;
+  };
 }
 
 /** What a decide screen leads to instead of playing its song: a course's first stage, and what backing out undoes. */
 export interface DecideContinuation {
-  start: () => Promise<void>;
+  /** What plays once the screen is done, in the screen's navigation. */
+  start: (navigation: PlayerNavigation) => Promise<void>;
+  /** The course and the stage about to be played, which the skin shows. */
+  course?: CourseView;
+  /** The course's definition: an LR2 GRADE course turns play options off, which the skin shows as off. */
+  definition?: CourseDefinition;
+  /** A recorded run is played back, which the skin shows. */
+  replay?: boolean;
   cancel?: () => void;
   /** The decide screen mounted, or a direct play loaded successfully. */
   shown?: () => void;
@@ -69,17 +82,16 @@ export function playingFamily(view: PlayScene): { family?: 'beatoraja' } {
 export interface DecideRouteDeps {
   /** The player's keys the screen reads its control buttons by (`ControlSettings`), as it opens. */
   readonly controls: () => ControlSettings;
-  /** The scene router: the select scene it keeps, and the navigation the screen, the play and its load share. */
-  readonly router: Pick<
-    SceneRouter<PlayerScene, PlayScene, SelectScene>,
-    'select' | 'begin' | 'isCurrent' | 'leave' | 'show' | 'prepare'
-  >;
+  /** The player's settings a skin's own controls show and change. */
+  readonly sceneSettings: Pick<SceneSettings, 'volumes' | 'savesScore'>;
+  /** The scene router: the select scene it keeps, and the navigation of a chart picked there. */
+  readonly router: Pick<PlayerRouter, 'select' | 'begin'>;
   /** The select route: where its screen was, for its next showing to come back to. */
   readonly selectRoute: Pick<SelectRoute, 'lastSelectNavigation'>;
   /** The page: the shell's `playing` class. */
   readonly elements: Pick<PlayAppElements, 'shell'>;
   /** The library: the chart's asset source. */
-  readonly library: Pick<LibraryService, 'collection'>;
+  readonly library: Pick<LibraryService, 'collection' | 'needsRegistryChart' | 'loadRegistryChart'>;
   /** The chart hashes the play's log records. */
   readonly records: Pick<RecordsService, 'resolveChartHashes'>;
   /** The family that draws the screen and the play, and the kits they draw with. */
@@ -89,7 +101,14 @@ export interface DecideRouteDeps {
   /** The play options in force, which the screen shows. */
   readonly playOptions: Pick<PlayOptionsService, 'current'>;
   /** The Options dialog's auto play, and the tempo the status line shows. */
-  readonly guiState: Pick<PlayerGUIState, 'autoPlay' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'>;
+  readonly guiState: Pick<
+    PlayerGUIState,
+    'autoPlay' | 'judgeRuleset' | 'tempoEnabled' | 'tempoPercent' | 'tempoPitchMode'
+  >;
+  /** What the player and the library have on a chart, which the screens of a classic skin show. */
+  readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  /** The signed-in player's name, which a classic skin shows. */
+  readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
   readonly audio: AudioService;
   /** The skin-options panel of the beatoraja play showing. */
   readonly beatorajaSkinOptions: Pick<BeatorajaSkinOptionsPanel, 'refreshBeatorajaPlaySkinOptions'>;
@@ -105,9 +124,12 @@ export interface DecideRouteDeps {
   readonly setPlayStatus: (text: string) => void;
   /** Latches the options a play takes for it, and disables their controls. */
   readonly lockReplayOptionsForPlay: (liveTempo?: boolean, chartEntry?: LibraryChart) => void;
-  readonly showSelect: () => Promise<void>;
+  /** Tells why a Registry chart did not load; Try again is offered with `retry`, for a failure that may pass. */
+  readonly showChartLoadFailure: (failure: ReleaseLoadFailure, retry?: () => void) => void;
+  readonly showSelect: (navigation: PlayerNavigation) => Promise<void>;
   /** Plays a chart with no decide screen: one with none, or a play made again after its load failed. */
   readonly playChart: (
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean; practice?: boolean; preResolved?: ResolvedPlayChart },
   ) => Promise<void>;
@@ -130,6 +152,7 @@ export interface DecideRouteDeps {
 export class DecideRoute {
   private readonly router: DecideRouteDeps['router'];
   private readonly controls: DecideRouteDeps['controls'];
+  private readonly sceneSettings: DecideRouteDeps['sceneSettings'];
   private readonly selectRoute: DecideRouteDeps['selectRoute'];
   private readonly elements: DecideRouteDeps['elements'];
   private readonly library: DecideRouteDeps['library'];
@@ -138,6 +161,8 @@ export class DecideRoute {
   private readonly beatoraja: DecideRouteDeps['beatoraja'];
   private readonly playOptions: DecideRouteDeps['playOptions'];
   private readonly guiState: DecideRouteDeps['guiState'];
+  private readonly chartFacts: DecideRouteDeps['chartFacts'];
+  private readonly scoreboard: DecideRouteDeps['scoreboard'];
   private readonly audio: DecideRouteDeps['audio'];
   private readonly beatorajaSkinOptions: DecideRouteDeps['beatorajaSkinOptions'];
   private readonly lastPlay: DecideRouteDeps['lastPlay'];
@@ -147,18 +172,18 @@ export class DecideRoute {
   private readonly showChartDiagnostics: DecideRouteDeps['showChartDiagnostics'];
   private readonly setPlayStatus: DecideRouteDeps['setPlayStatus'];
   private readonly lockReplayOptionsForPlay: DecideRouteDeps['lockReplayOptionsForPlay'];
+  private readonly showChartLoadFailure: DecideRouteDeps['showChartLoadFailure'];
   private readonly showSelect: DecideRouteDeps['showSelect'];
   private readonly playChart: DecideRouteDeps['playChart'];
   private readonly buildPlayScene: DecideRouteDeps['buildPlayScene'];
   private readonly latchPlay: DecideRouteDeps['latchPlay'];
-  /** The play loading since its chart was picked, for the decide screen about to show it. */
-  private launchPreload: LaunchPreload | undefined;
-  /** Bumped on each launch, so a launch's preload that is still deciding whether to start knows it is not the latest. */
-  private launchGeneration = 0;
+  /** The chart picked last, until its start takes it over. */
+  private launch: Launch | undefined;
 
   public constructor(deps: DecideRouteDeps) {
     this.router = deps.router;
     this.controls = deps.controls;
+    this.sceneSettings = deps.sceneSettings;
     this.selectRoute = deps.selectRoute;
     this.elements = deps.elements;
     this.library = deps.library;
@@ -167,6 +192,8 @@ export class DecideRoute {
     this.beatoraja = deps.beatoraja;
     this.playOptions = deps.playOptions;
     this.guiState = deps.guiState;
+    this.chartFacts = deps.chartFacts;
+    this.scoreboard = deps.scoreboard;
     this.audio = deps.audio;
     this.beatorajaSkinOptions = deps.beatorajaSkinOptions;
     this.lastPlay = deps.lastPlay;
@@ -176,6 +203,7 @@ export class DecideRoute {
     this.showChartDiagnostics = deps.showChartDiagnostics;
     this.setPlayStatus = deps.setPlayStatus;
     this.lockReplayOptionsForPlay = deps.lockReplayOptionsForPlay;
+    this.showChartLoadFailure = deps.showChartLoadFailure;
     this.showSelect = deps.showSelect;
     this.playChart = deps.playChart;
     this.buildPlayScene = deps.buildPlayScene;
@@ -190,44 +218,65 @@ export class DecideRoute {
   /**
    * Starts loading the play of a chart picked on the select screen as the pick is made, so the load runs through the
    * select screen's launch outro as well as the decide screen. Only when a decide screen will follow that is known at
-   * once (the Be-Music Skin's or an LR2 theme's; a beatoraja theme's decide entry loads first): `showDecide` takes the
-   * navigation, the chart's draws and the play over. A start that goes elsewhere (no decide screen, or another chart)
-   * begins its own navigation, and the play loaded here is disposed as stale.
+   * once (the Be-Music Skin's or an LR2 theme's; a beatoraja theme's decide entry loads first): the start that follows
+   * ({@link beginStart}) takes the navigation over, and `showDecide` the chart's draws and the play. A start that goes
+   * elsewhere (no decide screen, or another chart) begins its own navigation, and the play loaded here is disposed as
+   * stale.
    */
   public preloadOnLaunch(chartEntry: LibraryChart, overrides: { autoPlay?: boolean } = {}): void {
-    const generation = ++this.launchGeneration;
-    this.launchPreload = undefined;
+    this.launch = undefined;
+    if (this.library.needsRegistryChart(chartEntry)) {
+      void this.library.loadRegistryChart(chartEntry, true);
+      return;
+    }
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     if (decideFamily === 'beatoraja') return;
+    const navigation = this.router.begin();
+    const launch: Launch = { chartEntry, autoPlay: overrides.autoPlay, navigation };
+    this.launch = launch;
     void (async () => {
       const kit = await this.familyKits.decideKitFor(
         decideFamily,
         chartEntry,
         this.familyKits.playsOnBeatoraja(chartEntry),
       );
-      if (kit === undefined || generation !== this.launchGeneration) return;
-      const token = this.router.begin();
+      // The start that took the launch over before its play was loading loads that play itself.
+      if (kit === undefined || !navigation.current || this.launch !== launch) return;
       // The decide screen shows the branches drawn here, and the play plays them.
-      const resolved = resolvePlayChart(chartEntry.chart);
+      const resolved = resolvePlayChart(chartEntry.chart, { conditionalBranches: true });
       const options: DecidePlayOverrides = { ...overrides, preResolved: resolved };
-      const play = this.preloadGameplay(chartEntry, options, token);
+      const play = this.preloadGameplay(navigation, chartEntry, options);
       // A load nobody takes over fails quietly: the decide screen that takes it reports its failure.
       play.catch(() => undefined);
-      this.launchPreload = { chartEntry, autoPlay: overrides.autoPlay, token, resolved, preload: { options, play } };
+      launch.loading = { resolved, preload: { options, play } };
     })();
   }
 
-  /** The launch preload for this start of `chartEntry`, if it is still the newest navigation; it is taken once. */
-  private takeLaunchPreload(
+  /**
+   * The navigation of a start of `chartEntry` on the select screen: the one begun as the chart was picked, whose play is
+   * loading by now ({@link preloadOnLaunch}), or a new one.
+   */
+  public beginStart(
     chartEntry: LibraryChart,
-    overrides: { autoPlay?: boolean },
-    then: DecideContinuation | undefined,
-  ): LaunchPreload | undefined {
-    const launch = this.launchPreload;
-    this.launchPreload = undefined;
-    if (launch === undefined || then !== undefined) return undefined;
-    if (launch.chartEntry.id !== chartEntry.id || launch.autoPlay !== overrides.autoPlay) return undefined;
-    return this.router.isCurrent(launch.token) ? launch : undefined;
+    overrides: { autoPlay?: boolean; practice?: boolean } = {},
+  ): PlayerNavigation {
+    const { launch } = this;
+    const picked =
+      launch !== undefined &&
+      overrides.practice !== true &&
+      launch.chartEntry.id === chartEntry.id &&
+      launch.autoPlay === overrides.autoPlay &&
+      launch.navigation.current;
+    if (picked) return launch.navigation;
+    this.launch = undefined;
+    return this.router.begin();
+  }
+
+  /** The play loading in `navigation` since its chart was picked, if one is; taken once. */
+  private takeLaunch(navigation: PlayerNavigation): Launch['loading'] {
+    const { launch } = this;
+    this.launch = undefined;
+    return launch?.navigation === navigation ? launch.loading : undefined;
   }
 
   /**
@@ -240,34 +289,84 @@ export class DecideRoute {
    * The select screen's decide jingle, started as the chart was picked, plays on through the splash, which visually
    * masks the chart-load + gameplay-mount window that comes next. The beatoraja splash plays its theme's decide sound
    * itself.
+   *
+   * `navigation` is the start's: the select screen's pick, a course's, or the next chart of beatoraja's F10. It covers
+   * everything from here into the play: the downloads, the play loading behind the splash, the splash and the play.
    */
   public async showDecide(
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean; practice?: boolean } = {},
     then?: DecideContinuation,
   ): Promise<void> {
-    const start = then?.start ?? (() => this.playChart(chartEntry, overrides));
+    if (this.library.needsRegistryChart(chartEntry)) {
+      const failure = await this.library.loadRegistryChart(chartEntry);
+      if (!navigation.current) return;
+      if (failure !== undefined) {
+        then?.cancel?.();
+        await this.showSelect(navigation);
+        if (failure === 'cancelled') return;
+        // A course is started anew from its own bar.
+        this.showChartLoadFailure(
+          failure,
+          then === undefined ? () => void this.showDecide(this.router.begin(), chartEntry, overrides) : undefined,
+        );
+        return;
+      }
+    }
+    const start = then?.start ?? (() => this.playChart(navigation, chartEntry, overrides));
     // Family dispatch for the decide splash. Note this is decoupled from the gameplay family pick: a user can be
     // playing in LR2 mode and have a beatoraja-only decide skin, or vice versa. The decide splash is a one-shot
     // overlay so each scene transition consults the family helper afresh.
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
-    const kit = await this.familyKits.decideKitFor(decideFamily, chartEntry, playsOnBeatoraja);
-    const launch = overrides.practice ? undefined : this.takeLaunchPreload(chartEntry, overrides, then);
+    const practice = overrides.practice ?? this.playOptions.current.practice;
+    /** What the screen shows of the play about to start. */
+    const shownPlay = {
+      chart: chartEntry,
+      playOptions: {
+        ...(then?.definition === undefined
+          ? this.playOptions.current
+          : resolveLR2GradeCoursePlaySettings(then.definition, this.playOptions.current)),
+        autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
+        practice,
+      },
+      savesScore: this.sceneSettings.savesScore({ practice }),
+      judgeRuleset: this.guiState.judgeRuleset,
+      ...(this.chartFacts !== undefined ? { chartFacts: this.chartFacts(chartEntry) } : {}),
+      ...(this.scoreboard?.playerName !== undefined ? { playerName: this.scoreboard.playerName } : {}),
+      ...(then?.course !== undefined ? { course: then.course } : {}),
+      ...(then?.replay === true ? { replay: true } : {}),
+    };
+    // A beatoraja skin loads with the play at hand, as beatoraja's does: its script may make a text of the chart's level.
+    // The branches are drawn before it then, so that the skin, the screen and the play have the same.
+    const drawn =
+      decideFamily === 'beatoraja' ? resolvePlayChart(chartEntry.chart, { conditionalBranches: true }) : undefined;
+    const kit = await this.familyKits.decideKitFor(
+      decideFamily,
+      chartEntry,
+      playsOnBeatoraja,
+      drawn !== undefined
+        ? createBeatorajaDecideLoadState({
+            ...shownPlay,
+            playChart: drawn.chart,
+            volumes: this.sceneSettings.volumes.read(),
+          })
+        : undefined,
+    );
+    const launch = this.takeLaunch(navigation);
+    if (!navigation.current) return;
     if (kit === undefined) {
       // No decide splash: a Be-Music Skin without one, an LR2-only setup that didn't ship a decide skin, or a beatoraja
       // theme without a decide skin (or one that failed to load). The select screen's decide jingle still plays.
-      await start();
+      await start(navigation);
       then?.shown?.();
       return;
     }
-    // One navigation from here into the play: the play loading behind the splash, the splash and the play share it. A
-    // course's splash (`then`) carries its run on; a chart's starts a run of its own.
-    const token = launch?.token ?? this.router.begin({ continuesRun: then !== undefined });
     this.selectRoute.lastSelectNavigation = this.selectView?.snapshot();
     // The select screen goes off the stage (kept), and any decide splash or play left over goes.
     // A play loading since the launch stays for the screen to show.
-    if (!(await this.router.leave({ token, ...(launch !== undefined ? { keepHeldPlay: true } : {}) }))) return;
+    if (!(await navigation.leave(launch !== undefined ? { keepHeldPlay: true } : {}))) return;
     // Build the gameplay view eagerly and kick off its heavy load (chart parse, audio decode, BGA preload) IN PARALLEL
     // with the Decide animation, off stage (`prepare` attaches nothing until the play is shown). The Decide splash
     // typically runs ~3 s; chart asset decoding is mostly done by the time the splash auto-advances, so the hand-off to
@@ -289,44 +388,41 @@ export class DecideRoute {
         advance(() => {
           // A course's play takes the stage from the splash as it starts.
           if (preload === undefined) {
-            void start();
+            void start(navigation);
             return;
           }
-          void this.startGameplayAfterDecide(chartEntry, preload, token);
+          void this.startGameplayAfterDecide(navigation, chartEntry, preload);
         }),
       onCancel: () =>
         advance(() => {
           // User backed out of the splash: the select screen comes back, and the play prepared behind the splash goes.
           then?.cancel?.();
-          void this.showSelect();
+          void this.showSelect(this.router.begin({ continuesRun: true }));
         }),
     };
+    const resolved = launch?.resolved ?? drawn;
     const decide = createDecideScene(kit, {
+      ...shownPlay,
       controls: this.controls(),
-      chart: chartEntry,
-      playOptions: {
-        ...this.playOptions.current,
-        autoPlay: overrides.autoPlay ?? this.guiState.autoPlay,
-        practice: overrides.practice ?? this.playOptions.current.practice,
-      },
+      volumes: this.sceneSettings.volumes,
       source: resolveChartSource(this.library.collection, chartEntry),
       // The LR2 / built-in select screen plays the theme's decide jingle as the chart is picked, and lets it ring on
       // into the play, so those screens play none of their own. The beatoraja screen plays its theme's decide sound.
       sounds: kit.family === 'beatoraja' ? systemSoundSetFromBeatoraja({ bgm: this.beatoraja.beatorajaThemeBGM }) : {},
       audio: this.audio,
       on: { continue: callbacks.onContinue, cancel: callbacks.onCancel },
-      ...(launch !== undefined ? { resolved: launch.resolved } : {}),
+      ...(resolved !== undefined ? { resolved } : {}),
     });
     if (launch !== undefined) {
       preload = launch.preload;
     } else if (then === undefined) {
       const options = { ...overrides, preResolved: decide.resolved };
-      const play = this.preloadGameplay(chartEntry, options, token);
+      const play = this.preloadGameplay(navigation, chartEntry, options);
       // The handoff handles the error once Decide advances. Catch it now in case the play fails during the splash.
       play.catch(() => undefined);
       preload = { options, play };
     }
-    const shown = await this.router.show(decide, { role: 'decide', token });
+    const shown = await navigation.show(decide, { role: 'decide' });
     if (shown) {
       this.showChartDiagnostics(decide.resolved.chart, chartEntry.chartPath);
       then?.shown?.();
@@ -336,7 +432,7 @@ export class DecideRoute {
 
   /**
    * Makes the play scene (`createPlayScene`) with the current play-options snapshot and has the router load it off
-   * stage (`prepare`) for the navigation `token`. The returned promise resolves to that play once chart audio is decoded
+   * stage (`prepare`) for `navigation`. The returned promise resolves to that play once chart audio is decoded
    * (`undefined` when a newer navigation replaced it) — the host awaits it inside the Decide `onContinue` handler and
    * shows that play.
    *
@@ -344,9 +440,9 @@ export class DecideRoute {
    * whether we're going through Decide or the no-decide fast-path. `playChart` shares this construction shape.
    */
   private async preloadGameplay(
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     overrides: { autoPlay?: boolean; practice?: boolean; preResolved?: ResolvedPlayChart },
-    token: SceneRouteToken,
   ): Promise<PlayScene | undefined> {
     this.setRecordingFilenameBase(sanitizeFilenameStem(chartEntry.title) || `gameplay-${Date.now()}`);
     // The same kit as `playChart` picks, so the decide → gameplay preload path stays consistent with the no-decide
@@ -357,8 +453,9 @@ export class DecideRoute {
     );
     if (kit === undefined) throw new Error(`no play skin for ${chartEntry.title}`);
     const chartHashes = await this.records.resolveChartHashes(chartEntry);
+    if (!navigation.current) return undefined;
     const view = this.buildPlayScene(chartEntry, kit, { ...overrides, chartHashes });
-    return (await this.router.prepare(view, { token })) ? view : undefined;
+    return (await navigation.prepare(view)) ? view : undefined;
   }
 
   /**
@@ -368,23 +465,23 @@ export class DecideRoute {
    * freeze. A preload that failed makes the play again without one, with the splash's draws (`preResolved`).
    */
   private async startGameplayAfterDecide(
+    navigation: PlayerNavigation,
     chartEntry: LibraryChart,
     preload: DecidePreload<PlayScene, DecidePlayOverrides>,
-    token: SceneRouteToken,
   ): Promise<void> {
-    const handOff = await settleDecidePreload(preload, () => this.router.isCurrent(token));
+    const handOff = await settleDecidePreload(preload, () => navigation.current);
     if (handOff.kind === 'stale') return;
     if (handOff.kind === 'reload') {
       // The play that failed to load is gone already; the splash goes as the play made again takes the stage.
       gamereplay.warn('preload failed; falling back to no-decide path', handOff.error);
-      await this.playChart(chartEntry, handOff.options);
+      await this.playChart(navigation, chartEntry, handOff.options);
       return;
     }
     const view = handOff.play;
     this.elements.shell.classList.add('playing');
     this.selectRoute.lastSelectNavigation = this.selectView?.snapshot();
     // The splash hands the stage over: it exits as the prepared play enters, then goes.
-    if (!(await this.router.show(view, { role: 'play', token }))) return;
+    if (!(await navigation.show(view, { role: 'play' }))) return;
     // Only now does the play put what it was made with in force: a splash backed out of leaves it all as it was.
     this.latchPlay(view);
     this.setPlayStatus(

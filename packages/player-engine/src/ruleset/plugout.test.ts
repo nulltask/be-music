@@ -125,7 +125,9 @@ describe('plugout course gauges', () => {
   test('an EXPERT course scales NORMAL damage by the stage note count and never recovers', () => {
     const stage = (noteCount: number) => resolvePlugoutCourseGauge('NORMAL', 'expert', noteCount).values;
     expect(stage(50)).toEqual([0, 0, 0, -2, -4, -2]);
+    expect(stage(100)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(stage(350)).toEqual([0, 0, 0, -1.5, -3, -1.5]);
+    expect(stage(400)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(stage(500)).toEqual([0, 0, 0, -1, -2, -1]);
     expect(resolvePlugoutCourseGauge('COURSE-HARD', 'expert', 500)).toMatchObject({
       id: 'COURSE-HARD',
@@ -215,21 +217,20 @@ describe("resolveRuleset('plugout')", () => {
     laneMode: '7keys',
     lnMode: 1,
     judgeRank: { percent: 75, sourceRank: 1 },
-    notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 5, 2: 0, 3: 0 } },
+    notes: { ...createEmptyRulesetNoteCounts(), normal: 90, long: { 1: 0, 2: 5, 3: 0, 4: 0 } },
   };
 
-  test('plays every long note as a charge note with a held-tail rule, re-judging only notes the press has reached', () => {
+  test('judges a charge note with a held-tail rule, re-judging only notes the press has reached', () => {
     const config = resolveRuleset(chart, 'plugout');
     expect(config).toMatchObject({
       selection: 'lowest',
       multiBad: true,
       multiBadAheadUs: 3000,
-      longNoteStyle: 'charge',
       headBadSkipsTail: true,
       plugoutScore: true,
       heldChargeTail: { note: 'BAD', scratch: 'PGREAT', earlyRelease: 'BAD' },
     });
-    // 90 taps and 5 long notes judged at the head and the tail.
+    // 90 taps and 5 charge notes judged at the head and the tail.
     expect(config.noteCount).toBe(100);
     expect(config.effectiveTotal).toBe(220);
     expect(config.gauge.id).toBe('NORMAL');

@@ -39,6 +39,30 @@ ESC で中断したログのリプレイは、再シミュレーションと同�
 
 [PRACTICE](./play-options.ja.md#practice) のプレイもリプレイを記録しません。`PlayerOptions.practice` があるあいだエンジンはログを作らないので、保存も自動保存も送信もしません。範囲はエンジンに譜面の時刻（ミリ秒の `practice.startMs` と `practice.endMs`）として渡します。譜面の表示で選んだ小節の、最初の小節の小節線から最後の小節を閉じる小節線までです（`@be-music/player-ui` の `chartScoreRangeTimes`）。小節を選んでいなければ譜面全体です。これまでに記録したリプレイは変わりません。どれも PRACTICE の範囲を持っていません。
 
+## リプレイのリンク
+
+`https://play.be-music.app/?replay=<スコア ID>` を開くと、Scoreboard にあるプレイのリプレイを案内します。スコアページの**リプレイを見る**ボタンがこのリンクを開きます（`services/replay-link.ts`、`replay-link-dialog.ts`）。
+
+```mermaid
+flowchart TD
+  opened["?replay=スコア ID"] --> fetch[リプレイを読む]
+  fetch -->|失敗| reason[理由を表示]
+  fetch --> library{ライブラリに譜面がある?}
+  library -->|はい| ready[「見る」ボタン]
+  library -->|いいえ| registry{Registry にある?}
+  registry -->|はい| load[リリースを読み込む] --> ready
+  registry -->|いいえ| missing[譜面名を表示して待つ]
+  missing -->|譜面を読み込んだ| ready
+  ready -->|押す| play[リプレイ再生]
+```
+
+- **取得元**: パラメーターはスコア ID だけで、URL は受け付けません。プレイヤーは自分のオリジンの Scoreboard API（`GET /api/v0/scores/{id}/replay`）からリプレイを読みます。セッションも送るので、本人は非表示にしたプレイも見られます。公開リプレイならサインインは要りません。
+- **譜面**: 譜面ファイルの SHA-256 が一致する譜面だけを使います。同じタイトルの別ファイルは、譜面フィンガープリントが一致すれば使います。ドロップしたリプレイと違い、記録されたパスやタイトルでは探さないので、別の譜面を再生することはありません。ライブラリになければ Registry に問い合わせ（`GET /v0/charts/resolve`）、その譜面を配信する最新のリリースをその訪問の間だけ読み込みます。
+- **譜面がないとき**: ダイアログに譜面名を表示します。リンクはアドレスに残り、ライブラリに譜面が入るとボタン付きのダイアログをもう一度開きます。
+- **開始**: 閲覧者が操作するまでブラウザーはページの音を止めるため、リプレイは**見る**ボタンから始めます。再生を始めるか断ると、アドレスからパラメーターを消します。ドロップしたリプレイと同じく、記録は残さず、何も送信しません。
+
+コースのプレイにはまだリンクがありません。リプレイをダウンロードしてプレイヤーにドロップしてください。
+
 ## リプレイスロット
 
 Be-Music は、完了した手動プレイやコースのリプレイをブラウザー内の履歴に保存します。譜面とコースにはそれぞれ4つのスロットがあり、各スロットに履歴から1件を割り当てられます。複数のスロットで同じリプレイを選べます。
@@ -55,7 +79,7 @@ flowchart LR
 
 - **履歴の閲覧。** 選曲画面の「リプレイ履歴」を開くと、選択中の譜面やコースのリプレイを新しい順にスクロールできます。「すべての譜面・コースを表示」で全履歴を閲覧できます。各項目は再生、`.bmplay.json` または `.bmcourse.json` 形式でのダウンロード、削除ができます。再生には元の譜面やコースの全ステージの譜面が必要です。再生によるスコア記録やランキングへの送信はありません。
 - **保存対象。** リプレイが記録された手動プレイは、ベスト記録に反映されない場合も履歴に残ります。コースは1回のランとして保存します。AUTO、リプレイ再生、練習は対象外です。「Auto-download replays」設定ではファイルの自動ダウンロードを切り替えます。
-- **スロットの条件。** Options → Library & records → **Replay slots** で各スロットの条件を選べます。対象のリザルトが開くと、beatoraja の `ReplayAutoSaveConstraint` に従って、プレイ前のベスト記録と比較します。既定は EX スコア更新、クリアランプ更新、BP 更新、最新の対象プレイです。リザルトのカード、数字キー 1〜4、beatoraja のリプレイボタンでも割り当てられます。スロットを空にしてもリプレイは履歴に残ります。履歴から削除すると、そのリプレイを選んでいたスロットも空になります。
+- **スロットの条件。** Options → Library & records → **Replay slots** で各スロットの条件を選べます。対象のリザルトが開くと、beatoraja の `ReplayAutoSaveConstraint` に従って、プレイ前のベスト記録と比較します。既定は EX スコア更新、クリアランプ更新、BP 更新、最新の対象プレイです。ほかに LR2 の条件が 2 つあり、自己ベストとは比べません。**Clear (LR2)** はクリアしたプレイを、**Full combo (LR2)** はフルコンボのプレイを毎回選びます。EX スコアが 0 のプレイは選びません。条件はスキンのボタンでも切り替えられます。beatoraja のスキンは選曲画面のボタン 321〜324 で各スロットの条件を、LR2 のスキンはボタン 83 でスロット 1 の条件を切り替えます。リザルトのカード、数字キー 1〜4、beatoraja のリプレイボタンでも割り当てられます。スロットを空にしてもリプレイは履歴に残ります。履歴から削除すると、そのリプレイを選んでいたスロットも空になります。
 - **保存と移行。** IndexedDB の `be-music-replays` データベースは、メタデータとスロットの割り当てを `replaySlots` に、gzip 圧縮したリプレイを `replaySlotData` に保存します。譜面やコースの識別にはフィンガープリントを使います。NONSTOP ではつなぎ方と配置も含みます。保存形式のリビジョン 1 では、既存スロットのリプレイを履歴に移し、割り当てとデータのキーを引き継ぎます。
 - **容量の上限。** 履歴の上限は圧縮後で 500 MiB です。空き容量が必要になると、スロットで選択されていないリプレイを古い順に削除します。容量が足りない場合やブラウザーが書き込みを拒否した場合は、ステータス行に表示します。
 - **スキンの操作。** beatoraja の選曲スキンでは、バーが変わるとリプレイがある最初のスロットを選びます。4 または6番目のレーンキー（F）で次のスロットを選び、V で再生します。スキンのリプレイボタンでも各スロットを再生できます。ほかの選曲スキンではリプレイのパネルからスロットを操作できます。履歴パネルはすべての選曲スキンで利用できます。
@@ -83,7 +107,7 @@ flowchart LR
 ```
 
 - **オプション。** Options ダイアログ → Play options → **Replay / ghost**:
-  - **Ghost** でソースを選びます。OFF（既定）、OWN BEST、REPLAY SLOT 1-4、SCOREBOARD TOP、REPLAY FILE です。
+  - **Ghost** でソースを選びます。OFF（既定）、OWN BEST、REPLAY SLOT 1-4、SCOREBOARD TOP、RIVAL TOP、REPLAY FILE です。
   - **Ghost mode** で見せ方を選びます。SECOND PLAYFIELD（既定）、PACEMAKER、PACEMAKER + LANES です。
   - **Ghost status** は、カーソルのバーで選んだゴーストを見せられるか、見せられない理由を示します。見せ方が組み込みスキン専用、譜面に 2 つ目のプレイフィールドの余地がない、ソースにその譜面のリプレイがない、のいずれかです。
   - **Ghost replay file…** で REPLAY FILE 用の `*.bmplay.json` を選びます。この訪問の間だけ保持し、記録された譜面のゴーストにだけなります。
@@ -94,6 +118,7 @@ flowchart LR
   - OWN BEST は、その譜面のリプレイスロットのうち EX スコアが最も高いもの（同点なら新しい保存）です。スロット 1 の既定の条件がこれを更新し続けます。
   - REPLAY SLOT n は、その譜面のそのスロットです。
   - SCOREBOARD TOP は、プレイを判定するルールセットでの、その譜面の Scoreboard ランキング（アシストなし）の 1 位のリプレイです。`GET /api/v0/charts/:chartFingerprint/scoreboard?limit=1` の後に `GET /api/v0/scores/:id/replay` で取ります。Scoreboard にない譜面や、読めないリプレイではゴーストなしで遊びます。
+  - RIVAL TOP は、ログイン中のプレイヤーの Scoreboard のライバルの中で、その譜面の 1 位のリプレイです。同じ手順に `rivals=1` を付けて取ります。ログインしていないときや、ライバルがその譜面を遊んでいないときは、ゴーストなしで遊びます。ゴーストにはライバルのハンドルが `@handle` の形で（なければ表示名が）付き、スコアグラフのペースメーカー名と、2 つ目のプレイフィールドの 2P 欄に出ます。
   - REPLAY FILE は、選んだファイルがその譜面で記録されたものならそれです。
 
   プレイは読み込み中にソースを読み、譜面は BGA と同じくそれを待ちます。
@@ -112,17 +137,17 @@ flowchart LR
 
 `play.view` と `play.viewChanges` は判定とは別に、どのシーンでも共通の単位で表示設定を記録します。
 
-| フィールド     | 単位                                                                                                                                                                                                 |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hiSpeed`      | シーンが描画に使ったスクロール倍率。そのシーン自身のスケールで、HS-FIX を掛けた値で表します。                                                                                                        |
-| `hiSpeedScale` | `hiSpeed` のスケール。`be-music`（組み込みと LR2 のシーン。1 拍あたり `PIXELS_PER_BEAT × hiSpeed` デザインピクセル）か `beatoraja`（1 のときレーンが 4 拍）。省略時は見る人のスケール。              |
-| `hsFix`        | シーンがスクロールに使った HS-FIX モード（`OFF`、`MAXBPM` など）。どのシーンも記録します。                                                                                                           |
-| `visibleMs`    | ノートが SUDDEN+ の下に見えている時間（整数 ms。白数字で、× 0.6 が緑数字）。譜面のメイン BPM（後述）で、`#SCROLL` / `#SPEED` を除いた値です。                                                        |
-| `covers`       | レーンのあるプレイサイドごとに、レーンの高さに対する割合（0〜1）。`sudden` は上から、`hidden` は判定ラインのすぐ上、`lift` は判定ラインを持ち上げる量。組み込みと LR2 のシーンは LIFT を描きません。 |
+| フィールド     | 単位                                                                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hiSpeed`      | シーンが描画に使ったスクロール倍率。そのシーン自身のスケールで、HS-FIX を掛けた値で表します。                                                                                                                                              |
+| `hiSpeedScale` | `hiSpeed` のスケール。`be-music`（組み込みと LR2 のシーン。1 拍あたり `PIXELS_PER_BEAT × hiSpeed` デザインピクセル）か `beatoraja`（1 のときレーンが 4 拍）。省略時は見る人のスケール。                                                    |
+| `hsFix`        | シーンがスクロールに使った HS-FIX モード（`OFF`、`MAXBPM` など）。どのシーンも記録します。                                                                                                                                                 |
+| `visibleMs`    | ノートが SUDDEN+ の下に見えている時間（整数 ms。白数字で、× 0.6 が緑数字）。譜面のメイン BPM（後述）で、`#SCROLL` / `#SPEED` を除いた値です。                                                                                              |
+| `covers`       | レーンのあるプレイサイドごとに、レーンの高さに対する割合（0〜1）。`sudden` は上から、`hidden` は判定ラインのすぐ上、`lift` は判定ラインを持ち上げる量。LR2 スキンと、Plain・Native・Synesthesia 以外の組み込みスキンは LIFT を描きません。 |
 
-beatoraja のシーンの HIDDEN カバーはリフトより上のレーンに対する比率なので、`比率 × (1 − lift)` を記録します。
+LIFT を描くシーンの HIDDEN カバーはリフトより上のレーンに対する比率なので、`比率 × (1 − lift)` を記録します。
 
-**`visibleMs` と LIFT。** どのシーンも `visibleMs` を beatoraja の白数字として記録し、LIFT は差し引きません。LR2 には LIFT がないため、beatoraja に従います。beatoraja の [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L321-L330) は、持ち上げた判定ラインより上のレーンを、そのレーンに合わせた速さでノートが流れるように描きます（`rxhs = (hu - hl) * hispeed * speed`。`hl` はリフトの分だけ上がります）。そのため LIFT はレーンを短くしますが、ノートがレーンを流れきる時間は変えません。表示する白数字は `region * (1 - lanecover)` で、`region = 240000 / nbpm / hispeed / speed / nscroll` です。リフトの項はありません（`currentduration`、321〜330 行）。ハイスピード固定のモードも同じ式をハイスピードについて解きます（`resetHispeed`、[206〜210 行](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L206-L210)）。シーンモデルはこれを一か所で計算します。`resolveWhiteNumber` はハイスピード 1 で指定した拍数の長さのレーンについて求め（beatoraja のシーンでは 4 拍、組み込みと LR2 のシーンでは配置したレーンを `PIXELS_PER_BEAT` で割った拍数）、`resolveHiSpeedForWhiteNumber` はその逆です。組み込みと LR2 のシーンは LIFT を描かないので、その白数字はノートが見えている時間そのものです。
+**`visibleMs` と LIFT。** どのシーンも `visibleMs` を beatoraja の白数字として記録し、LIFT は差し引きません。LR2 には LIFT がないため、beatoraja に従います。beatoraja の [`LaneRenderer`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L321-L330) は、持ち上げた判定ラインより上のレーンを、そのレーンに合わせた速さでノートが流れるように描きます（`rxhs = (hu - hl) * hispeed * speed`。`hl` はリフトの分だけ上がります）。そのため LIFT はレーンを短くしますが、ノートがレーンを流れきる時間は変えません。表示する白数字は `region * (1 - lanecover)` で、`region = 240000 / nbpm / hispeed / speed / nscroll` です。リフトの項はありません（`currentduration`、321〜330 行）。ハイスピード固定のモードも同じ式をハイスピードについて解きます（`resetHispeed`、[206〜210 行](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L206-L210)）。シーンモデルはこれを一か所で計算します。`resolveWhiteNumber` はハイスピード 1 で指定した拍数の長さのレーンについて求め（beatoraja のシーンでは 4 拍、組み込みと LR2 のシーンでは配置したレーンを `PIXELS_PER_BEAT` で割った拍数）、`resolveHiSpeedForWhiteNumber` はその逆です。LIFT を描かないシーンでは、白数字はノートが見えている時間そのものです。
 
 **メイン BPM。** `visibleMs` は譜面のメイン BPM、つまり判定するノートが最も多く置かれた BPM（`@be-music/chart-model` の `resolveChartMainBPM`）で求めます。これは beatoraja の値です。[`LaneRenderer.init`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/play/LaneRenderer.java#L130-L152) はタイムラインの BPM ごとに [`TimeLine.getTotalNotes()`](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/TimeLine.java#L139-L156)（通常ノート、ロングノートの始点、CN / HCN の終点。地雷と不可視ノートは数えない）を足し合わせ、最も多い BPM を HS-FIX `MAINBPM` の基準にします。メイン BPM での白数字と緑数字も同じ値を読みます（[`IntegerPropertyFactory`](https://github.com/exch-bms2/beatoraja/blob/c2ed5db1a46145ed10790c3872f717e95b59db9d/src/bms/player/beatoraja/skin/property/IntegerPropertyFactory.java#L541-L560)、541〜560 行）。LR2 には従うべきメイン BPM の定義がない（スキンの数値は最高・最低・現在の BPM だけ）ため、beatoraja に従います。どの種類のプレイ画面も、HS-FIX `AVERAGE` がハイスピードを合わせるのと同じメイン BPM を使うので、ログの `visibleMs` を求める BPM は遊んだ種類によって変わりません。同数のときは先に現れる BPM を選びます（beatoraja はハッシュマップの順序）。ノートのない譜面は開始 BPM を使います。
 
@@ -134,7 +159,7 @@ beatoraja のシーンの HIDDEN カバーはリフトより上のレーンに�
 
 **操作ボタン。** `play.controlInputs` には、レーンではない操作ボタン（START と SELECT）の押下と解放を、`inputs` と同じ譜面時刻で `{ seq, timeUs, action: 'down' | 'up', button, code }` として記録します。`button` はホストが名付けた論理ボタン（`'1P-start'`、`'2P-select'`）、`code` は物理キー（`KeyboardEvent.code`）です。診断用で、ボタンが何をしたかはその結果の側（`viewChanges` やプレイの終わり）に記録され、シミュレータは読みません。リプレイの再生では記録しません。
 
-**記録。** すべてのプレイ画面（組み込み、LR2、beatoraja）は開始時の表示設定を `recordReplay.view` として渡し、毎フレーム表示設定を読み取ります。`createReplayViewCoalescer` がそれを変更にまとめます。変わったフィールドだけを持ち（`diffReplayView`。カバーが変わったサイドはそのカバー全体）、描画フレームごとに変わった値を記録します（`minIntervalMs: 0`）。素早く変更した値も再現できます。シーンは変更を `{ kind: 'view', change }` の入力コマンドとして送り、エンジンはそのコマンドを取り出した譜面時刻を付けます。組み込みと LR2 のシーンでプレイ中に変わるのはハイスピード（矢印キー、ホストの `setHiSpeed`）です。カバーはプレイごとに固定で、レーンが配置されると最初の変更が `visibleMs` を運びます。beatoraja のシーンではハイスピード、レーンカバー、リフト、HIDDEN カバーのすべてが変わります（矢印キー、PageUp / PageDown、ホイール、Home / End、譜面のレーンが使わないときの H / J / K、スキンのカバーボタン 330〜332）。開始時のカバーはプレイオプションのとおりです。
+**記録。** すべてのプレイ画面（組み込み、LR2、beatoraja）は開始時の表示設定を `recordReplay.view` として渡し、毎フレーム表示設定を読み取ります。`createReplayViewCoalescer` がそれを変更にまとめます。変わったフィールドだけを持ち（`diffReplayView`。カバーが変わったサイドはそのカバー全体）、描画フレームごとに変わった値を記録します（`minIntervalMs: 0`）。素早く変更した値も再現できます。シーンは変更を `{ kind: 'view', change }` の入力コマンドとして送り、エンジンはそのコマンドを取り出した譜面時刻を付けます。どのシーンでも、プレイ中にハイスピードと SUDDEN+ が変わります（矢印キー、ホストの `setHiSpeed`）。組み込みと LR2 のシーンでは、レーンが配置されると最初の変更が `visibleMs` を運びます。beatoraja スキンと、LIFT を描く組み込みスキンでは、リフトと HIDDEN カバーも変わります（PageUp / PageDown、ホイール、Home / End、譜面のレーンが使わないときの H / J / K、スキンのカバーボタン 330〜332）。開始時のカバーはプレイオプションのとおりです。
 
 **リプレイ。** リプレイは記録された表示設定を再生位置に沿って表示します。再生位置の譜面時刻で `resolveReplayViewAt` を引き、見る人の `ReplayPlaybackOptions`（`tempo`、`hiSpeed`、SUDDEN+ / HIDDEN+ の `covers`、`lift`。既定ですべてオン）で見る人自身の設定と `resolveReplayView` を合わせます。オフにした項目は見る人自身の設定のままです。ハイスピードは `resolveReplayHiSpeed` に従います。
 
@@ -148,4 +173,4 @@ flowchart TD
   visible -->|いいえ| recorded
 ```
 
-同じスケール（または `hiSpeedScale` のないログ）なら、記録されたハイスピードを HS-FIX 込みで描かれたとおりに使い、見る人の HS-FIX は重ねません。スケールが違うと同じ数値でも速さが違うため、記録された表示時間になるハイスピードを、自分のレーンと表示している SUDDEN+ から求めます（`resolveHiSpeedForWhiteNumber`。組み込みと LR2 では配置したレーン、beatoraja では 4 拍のレーン）。リプレイはどの種類のプレイ画面でも再生されます。beatoraja の画面は LIFT を描くので記録された LIFT を見せます（HIDDEN+ はその上のレーンに対して設定し、カバーは記録されたレーンの割合で描かれます）。組み込みと LR2 の画面は LIFT を描かないので、`lift` の切り替えはそこでは何も変えません。`tempo` の切り替えは記録されたテンポ（`play.tempo`、`play.tempoChanges`）を扱います。[ゴースト](#ゴースト)は記録された表示設定を読みません。そのフィールドは今のプレイのハイスピードで流れます。
+同じスケール（または `hiSpeedScale` のないログ）なら、記録されたハイスピードを HS-FIX 込みで描かれたとおりに使い、見る人の HS-FIX は重ねません。スケールが違うと同じ数値でも速さが違うため、記録された表示時間になるハイスピードを、自分のレーンと表示している SUDDEN+ から求めます（`resolveHiSpeedForWhiteNumber`。組み込みと LR2 では配置したレーン、beatoraja では 4 拍のレーン）。リプレイはどの種類のプレイ画面でも再生されます。LIFT を描く画面は記録された LIFT を見せます（HIDDEN+ はその上のレーンに対して設定し、カバーは記録されたレーンの割合で描かれます）。ほかの画面では `lift` の切り替えは何も変えません。`tempo` の切り替えは記録されたテンポ（`play.tempo`、`play.tempoChanges`）を扱います。[ゴースト](#ゴースト)は記録された表示設定を読みません。そのフィールドは今のプレイのハイスピードで流れます。

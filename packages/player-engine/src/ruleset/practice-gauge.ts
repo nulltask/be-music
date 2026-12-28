@@ -30,7 +30,7 @@ export const LR2_PRACTICE_GAUGE_TYPES = [
 ] as const;
 
 /** That-Which-Must-Not-Be-Named's single-play gauges, gentlest first. */
-const ____PRACTICE_GAUGE_TYPES = ['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD'] as const;
+const DX_PRACTICE_GAUGE_TYPES = ['ASSISTED-EASY', 'EASY', 'NORMAL', 'HARD', 'EX-HARD'] as const;
 /** plugout has no PRACTICE: Be-Music's offers its single-play gauges, by their ids (`PLUGOUT_GAUGE_IDS`). */
 const PLUGOUT_PRACTICE_GAUGE_TYPES = [
   'EASY',
@@ -47,7 +47,7 @@ const PLUGOUT_PRACTICE_GAUGE_TYPES = [
 export type PracticeGaugeType =
   | (typeof BEATORAJA_PRACTICE_GAUGE_TYPES)[number]
   | (typeof LR2_PRACTICE_GAUGE_TYPES)[number]
-  | (typeof ____PRACTICE_GAUGE_TYPES)[number]
+  | (typeof DX_PRACTICE_GAUGE_TYPES)[number]
   | (typeof PLUGOUT_PRACTICE_GAUGE_TYPES)[number];
 
 /** Every ruleset's PRACTICE gauge types, each once: what a stored PRACTICE gauge may hold. */
@@ -55,7 +55,7 @@ export const PRACTICE_GAUGE_TYPES: readonly PracticeGaugeType[] = [
   ...new Set<PracticeGaugeType>([
     ...BEATORAJA_PRACTICE_GAUGE_TYPES,
     ...LR2_PRACTICE_GAUGE_TYPES,
-    ...____PRACTICE_GAUGE_TYPES,
+    ...DX_PRACTICE_GAUGE_TYPES,
     ...PLUGOUT_PRACTICE_GAUGE_TYPES,
   ]),
 ];
@@ -70,7 +70,7 @@ export function resolvePracticeGaugeTypes(ruleset: RulesetId): readonly Practice
     case 'plugout':
       return PLUGOUT_PRACTICE_GAUGE_TYPES;
     default:
-      return ____PRACTICE_GAUGE_TYPES;
+      return DX_PRACTICE_GAUGE_TYPES;
   }
 }
 
@@ -90,7 +90,7 @@ export function isPracticeGaugeType(value: unknown, ruleset?: RulesetId): value 
 const PRACTICE_GAUGE_TYPE_SET: ReadonlySet<string> = new Set(PRACTICE_GAUGE_TYPES);
 
 /** The rulesets whose PRACTICE gauges a pick can name. */
-const PRACTICE_GAUGE_SOURCES: readonly RulesetId[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const PRACTICE_GAUGE_SOURCES: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
 /**
  * A PRACTICE `GAUGE TYPE` of one source, whatever ruleset judges the play: `beatoraja:ASSIST-EASY` under LR2 plays on
@@ -136,7 +136,7 @@ const QUALIFIED_PRACTICE_GAUGE_PICKS = [...PRACTICE_GAUGE_PICK_PARTS.keys()].fil
 const PRACTICE_GAUGE_PICKS_BY_RULESET = {
   lr2: new Set([...LR2_PRACTICE_GAUGE_TYPES, ...QUALIFIED_PRACTICE_GAUGE_PICKS]),
   beatoraja: new Set([...BEATORAJA_PRACTICE_GAUGE_TYPES, ...QUALIFIED_PRACTICE_GAUGE_PICKS]),
-  ____: new Set([...____PRACTICE_GAUGE_TYPES, ...QUALIFIED_PRACTICE_GAUGE_PICKS]),
+  dx: new Set([...DX_PRACTICE_GAUGE_TYPES, ...QUALIFIED_PRACTICE_GAUGE_PICKS]),
   plugout: new Set([...PLUGOUT_PRACTICE_GAUGE_TYPES, ...QUALIFIED_PRACTICE_GAUGE_PICKS]),
 };
 
@@ -156,7 +156,7 @@ export function isPracticeGaugePick(value: unknown, ruleset?: RulesetId): value 
     case 'plugout':
       return PRACTICE_GAUGE_PICKS_BY_RULESET.plugout.has(value);
     default:
-      return PRACTICE_GAUGE_PICKS_BY_RULESET.____.has(value);
+      return PRACTICE_GAUGE_PICKS_BY_RULESET.dx.has(value);
   }
 }
 
@@ -166,10 +166,17 @@ export function qualifyPracticeGaugePick(source: RulesetId, type: PracticeGaugeT
 }
 
 /**
- * Whether PRACTICE's `JUDGERANK` and `TOTAL` take effect under `ruleset`. beatoraja and LR2 read them (a judgerank
- * percent on their own window tables, an absolute TOTAL); That-Which-Must-Not-Be-Named's windows are fixed and its
- * gauges do not use TOTAL.
+ * Whether PRACTICE's `JUDGERANK` takes effect under `ruleset`. beatoraja and LR2 read it as a percent on their own window
+ * tables. That-Which-Must-Not-Be-Named's windows are fixed, and plugout indexes its own by the chart's rank.
  */
-export function practiceReadsJudgeRankAndTotal(ruleset: RulesetId): boolean {
-  return ruleset !== '____';
+export function practiceReadsJudgeRank(ruleset: RulesetId): boolean {
+  return ruleset === 'lr2' || ruleset === 'beatoraja';
+}
+
+/**
+ * Whether PRACTICE's `TOTAL` takes effect under `ruleset`: an absolute TOTAL, read by every ruleset but
+ * That-Which-Must-Not-Be-Named, whose gauges do not use it.
+ */
+export function practiceReadsTotal(ruleset: RulesetId): boolean {
+  return ruleset !== 'dx';
 }

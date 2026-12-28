@@ -76,6 +76,91 @@ describe('serveURLLoadProxy', () => {
     expect((await sized('gzip')).headers.get('content-length')).toBeNull();
   });
 
+  test.each([
+    'https://127.0.0.1/file',
+    'https://[::1]/',
+    'https://host.local/file',
+    'https://example.com/?token=private',
+  ])('validates initial and redirected targets before fetching %s', async (url) => {
+    let calls = 0;
+    const fetcher = async () => {
+      calls++;
+      return Response.redirect(url);
+    };
+    expect((await serveURLLoadProxy(new Request(proxyURL(url)), fetcher)).status).toBe(400);
+    expect(calls).toBe(0);
+    const response = await serveURLLoadProxy(new Request(proxyURL(ARCHIVE)), fetcher);
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain(url);
+    expect(calls).toBe(1);
+  });
+
+  test('follows relative redirects, drops validators across origins and bounds loops', async () => {
+    const urls: string[] = [];
+    const request = new Request(proxyURL(ARCHIVE), { headers: { 'if-none-match': 'private' } });
+    const result = await serveURLLoadProxy(request, async (url, init) => {
+      urls.push(url.href);
+      expect(init.redirect).toBe('manual');
+      if (urls.length === 1) return new Response(null, { status: 302, headers: { location: '/next' } });
+      if (urls.length === 2) return Response.redirect('https://cdn.example.com/archive');
+      expect(new Headers(init.headers).has('if-none-match')).toBe(false);
+      return new Response('ok');
+    });
+    expect(await result.text()).toBe('ok');
+    expect(urls).toEqual([ARCHIVE, 'https://example.com/next', 'https://cdn.example.com/archive']);
+    let calls = 0;
+    const loop = await serveURLLoadProxy(request, async () => {
+      calls++;
+      return Response.redirect(ARCHIVE);
+    });
+    expect(loop.status).toBe(502);
+    expect(calls).toBe(6);
+  });
+
+  test.each([
+    ['text/html; charset=utf-8', 'application/octet-stream'],
+    ['application/xhtml+xml', 'application/octet-stream'],
+    ['image/svg+xml', 'application/octet-stream'],
+    ['text/xml', 'application/octet-stream'],
+    ['text/javascript', 'application/octet-stream'],
+    ['application/zip, text/html', 'application/octet-stream'],
+    ['', 'application/octet-stream'],
+    ['application/zip', 'application/zip'],
+    ['application/json; charset=utf-8', 'application/json'],
+    ['Audio/Ogg', 'audio/ogg'],
+    ['image/png', 'image/png'],
+  ])('answers %j as %s, sandboxed and unsniffed, with the bytes as they are', async (type, answered) => {
+    const response = await serveURLLoadProxy(
+      new Request(proxyURL(ARCHIVE)),
+      async () =>
+        new Response(new TextEncoder().encode('body'), { headers: type === '' ? {} : { 'content-type': type } }),
+    );
+    expect(response.headers.get('content-type')).toBe(answered);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect(await response.text()).toBe('body');
+  });
+
+  test('sandboxes every other answer too: a revalidation, a size, an upstream error and a refusal', async () => {
+    const page = async () => new Response('gone', { status: 404, headers: { 'content-type': 'text/html' } });
+    const { fetcher } = upstream('"v1"');
+    const conditional = new Request(proxyURL(ARCHIVE), { headers: { 'if-none-match': '"v1"' } });
+    const answers = [
+      await serveURLLoadProxy(conditional, fetcher),
+      await serveURLLoadProxy(new Request(proxyURL(ARCHIVE), { method: 'HEAD' }), fetcher),
+      await serveURLLoadProxy(new Request(proxyURL(ARCHIVE)), page),
+      await serveURLLoadProxy(new Request(proxyURL(ARCHIVE)), () => Promise.reject(new TypeError('unreachable'))),
+      await serveURLLoadProxy(new Request(proxyURL('http://example.com/a.zip')), fetcher),
+      await serveURLLoadProxy(new Request(proxyURL(ARCHIVE), { method: 'POST' }), fetcher),
+    ];
+    expect(answers.map(({ status }) => status)).toEqual([304, 200, 404, 502, 400, 405]);
+    for (const { headers } of answers) {
+      expect(headers.get('x-content-type-options')).toBe('nosniff');
+      expect(headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      expect(headers.get('content-type')).not.toMatch(/html|javascript|xml/);
+    }
+  });
+
   test('refuses other methods and targets it must not fetch', async () => {
     const { fetcher } = upstream('"v1"');
     expect((await serveURLLoadProxy(new Request(proxyURL(ARCHIVE), { method: 'POST' }), fetcher)).status).toBe(405);

@@ -1,6 +1,6 @@
 import type { ChartPlayOptionProgram } from '@be-music/chart-model';
 import { parseBMS } from '@be-music/chart-parser';
-import { createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
+import { chartToPlaySeconds, createReplayRecorder, parseReplay, serializeReplay } from '@be-music/player-engine/replay';
 import { arrangeChartPlayLanes } from '@be-music/player-engine';
 import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -10,6 +10,7 @@ import { applyRandomMode } from '@be-music/player-engine/lanes';
 import { prepareChart } from './play-chart.ts';
 import type { PlaySessionOptions } from './play-options.ts';
 import { PlaySession } from './play-session.ts';
+import { followTempoChange } from './play-view-settings.ts';
 
 /** Chart-authored RANDOM and ADDMINE (#844) replace the player's lane and mine options when the chart is prepared. */
 
@@ -87,14 +88,14 @@ test('chart ALL shuffles across both sides of a DP chart', () => {
 test('chart ALL+ draws the same nanasigroove shuffle under every judge ruleset (#1245)', () => {
   const source =
     '#BPM 120\n#OPTION 774:RANDOM_ALL+\n#00111:01\n#00112:01\n#00113:01\n#00116:01\n#00121:01\n#00125:01\n#00126:01\n';
-  const channelsUnder = (judgeRuleset: 'lr2' | 'beatoraja' | '____') => {
+  const channelsUnder = (judgeRuleset: 'lr2' | 'beatoraja' | 'dx') => {
     const play = new PlaySession({ judgeRuleset, randomSeed1P: '42', random1P: 'OFF', random2P: 'OFF' });
     prepareChart(play, entry(source));
     return play.notes.map((note) => note.channel);
   };
   const lr2 = channelsUnder('lr2');
   expect(channelsUnder('beatoraja')).toEqual(lr2);
-  expect(channelsUnder('____')).toEqual(lr2);
+  expect(channelsUnder('dx')).toEqual(lr2);
   // The draw is the one the browser made before #1245, so a seed keeps its arrangement.
   const values = [0.1, 0.7, 0.3, 0.9, 0.5, 0.2, 0.8, 0.4, 0.6, 0.05, 0.95, 0.15];
   const sequence = () => {
@@ -214,6 +215,11 @@ test('BASE-SPEED bypasses the user tempo cap and replays use their recorded prog
   const original = prepare(source, { tempo: 1.25 });
   expect(original.getTempo()).toBe(1.25);
   expect(original.playbackTempo).toBe(2.5);
+  // 10 s of chart take 4 s to play, up to where a change of the player's tempo takes over.
+  expect(chartToPlaySeconds(10, original.playedTempo)).toBe(4);
+  followTempoChange(original, { seconds: 5, tempo: 0.5 });
+  expect(original.playbackTempo).toBe(1);
+  expect(chartToPlaySeconds(10, original.playedTempo)).toBe(7);
   const record = (chartPlayOptions: ChartPlayOptionProgram | undefined) =>
     parseReplay(
       serializeReplay(
@@ -228,5 +234,6 @@ test('BASE-SPEED bypasses the user tempo cap and replays use their recorded prog
   const replay = record(original.chartPlay?.program);
   expect(replay.chart.chartPlayOptions).toEqual({ version: 2, options: { baseSpeed: 2 } });
   expect(prepare(source, { replay }).playbackTempo).toBe(2.5);
+  expect(chartToPlaySeconds(10, prepare(source, { replay }).playedTempo)).toBe(4);
   expect(prepare(source, { replay: record(undefined) }).playbackTempo).toBe(1.25);
 });

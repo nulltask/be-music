@@ -5,11 +5,10 @@ import {
   integerPropertyField,
   numberArrayField,
   numberField,
-  pickHex,
   positiveIntField,
   sourceIdField,
   sourceIdValueField,
-  stringField,
+  timerIdField,
 } from './fields.ts';
 
 const luaFunction: BeatorajaLuaFunctionValue = {
@@ -25,7 +24,7 @@ describe('beatoraja element field helpers', () => {
   });
 
   it('collects only finite numbers from arrays', () => {
-    expect(numberArrayField({ offsets: [1, Number.NaN, '2', 3] }, 'offsets')).toEqual([1, 3]);
+    expect(numberArrayField({ offsets: [1, Number.NaN, 'x', 3] }, 'offsets')).toEqual([1, 3]);
     expect(numberArrayField({ offsets: 'nope' }, 'offsets')).toEqual([]);
   });
 
@@ -46,14 +45,19 @@ describe('beatoraja element field helpers', () => {
     expect(positiveIntField({ divx: 0 }, 'divx', 1)).toBe(1);
   });
 
-  it('reads string and first non-empty hex aliases', () => {
-    expect(stringField({ color: 'ffffff' }, 'color', '')).toBe('ffffff');
-    expect(pickHex({ PGColor: 'ffaa00', pgColor: '' }, ['pgColor', 'PGColor'])).toBe('ffaa00');
-  });
-
   it('preserves numeric and Lua-backed property refs', () => {
     expect(integerPropertyField(10)).toBe(10);
     expect(integerPropertyField(luaFunction)).toBe(luaFunction);
     expect(integerPropertyField({ kind: 'beatoraja-lua-function' })).toBeUndefined();
+  });
+});
+
+describe('timerIdField', () => {
+  it("reads a timer's id, and the scene's own clock for a negative or missing one", () => {
+    expect(timerIdField(143)).toBe(143);
+    expect(timerIdField(0)).toBe(0);
+    expect(timerIdField(-1)).toBe(0);
+    expect(timerIdField(undefined)).toBe(0);
+    expect(timerIdField('143x')).toBe(0);
   });
 });

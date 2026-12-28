@@ -150,6 +150,21 @@ describe('CourseRunService', () => {
     expect(courses.takeReturnNavigation()).toBe(AT_COURSE_BAR);
   });
 
+  test("F10 plays a folder's charts in order, each once, and an ended run leaves none", () => {
+    const courses = new CourseRunService();
+    expect(courses.takeFolderChart()).toBeUndefined();
+    const charts = ['a', 'b', 'c'].map(chartEntry);
+    courses.startFolder(charts);
+    expect(courses.takeFolderChart()?.id).toBe('a');
+    expect(courses.takeFolderChart()?.id).toBe('b');
+    expect(charts).toHaveLength(3);
+    courses.endRun();
+    expect(courses.takeFolderChart()).toBeUndefined();
+    courses.startFolder([chartEntry('d')]);
+    expect(courses.takeFolderChart()?.id).toBe('d');
+    expect(courses.takeFolderChart()).toBeUndefined();
+  });
+
   test('an interrupt ends the run unrecorded and hands back where the course started', () => {
     const courses = new CourseRunService();
     courses.start(true);

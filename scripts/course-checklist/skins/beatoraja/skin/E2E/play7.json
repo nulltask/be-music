@@ -44,7 +44,7 @@
     "hcnactive": ["note-w", "note-b", "note-w", "note-b", "note-w", "note-b", "note-w", "note-s"],
     "hcndamage": ["note-w", "note-b", "note-w", "note-b", "note-w", "note-b", "note-w", "note-s"],
     "hcnreactive": ["note-w", "note-b", "note-w", "note-b", "note-w", "note-b", "note-w", "note-s"],
-    "mine": ["note-w", "note-b", "note-w", "note-b", "note-w", "note-b", "note-w", "note-s"],
+    "mine": ["note-b", "note-w", "note-b", "note-w", "note-b", "note-w", "note-b", "note-w"],
     "hidden": [],
     "processed": [],
     "dst": [

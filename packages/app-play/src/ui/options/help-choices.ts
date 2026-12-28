@@ -1,3 +1,4 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 /**
  * One choice of a list in the Options help: the option texts it covers, what picking it does, and the name shown
  * instead of those texts when it covers a group.
@@ -10,7 +11,10 @@ export type OptionHelpChoices = Readonly<Record<string, Readonly<Record<string, 
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
 const GAUGES: readonly OptionHelpChoice[] = [
   ['GROOVE', "LR2's normal gauge: starts at 20 % and clears when it ends at 80 % or more (default under LR2 rules)."],
-  ['NORMAL', 'The normal gauge: clears when it ends at its border or above (default under beatoraja and ???? rules).'],
+  [
+    'NORMAL',
+    'The normal gauge: clears when it ends at its border or above (default under beatoraja and DX Mode rules).',
+  ],
   ['EASY', 'A recovery gauge that loses less on a miss than the normal gauge, with the same clear border.'],
   ['ASSIST EASY', "beatoraja's gentlest gauge, with a lower clear border: 60 % in 7-key play, 50 % in 5-key play."],
   ['ASSISTED EASY', "AC's gentlest gauge: clears at 60 % and earns the ASSIST EASY lamp."],
@@ -39,7 +43,7 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ['MIRROR', 'Reverses the order of the key lanes; the scratch stays.'],
   ['RANDOM', 'Shuffles the key lanes once for the whole chart; the scratch stays.'],
   [
-    'S-RANDOM (LR2 / ????)',
+    'S-RANDOM (LR2 / DX Mode)',
     'Puts each note on a random key lane, timeline by timeline, without avoiding repeated hits on one lane.',
   ],
   [
@@ -78,8 +82,8 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
     '9KEY only: places notes timeline by timeline, keeping chords of three to six notes in playable shapes.',
   ],
   ['CONVERGE (beatoraja)', '9KEY only: sends each note to the free lane with the longest current streak.'],
-  ['SYNCHRONIZE RANDOM (????)', 'One RANDOM for the 1P keys; the 2P keys take the same lane numbers.'],
-  ['SYMMETRY RANDOM (????)', 'One RANDOM for the 1P keys; the 2P keys take its mirror image.'],
+  ['SYNCHRONIZE RANDOM (DX Mode)', 'One RANDOM for the 1P keys; the 2P keys take the same lane numbers.'],
+  ['SYMMETRY RANDOM (DX Mode)', 'One RANDOM for the 1P keys; the 2P keys take its mirror image.'],
 ];
 
 const LANE_COVERS: readonly OptionHelpChoice[] = [
@@ -101,14 +105,16 @@ const REPLAY_AUTO_SAVE_RULES: readonly OptionHelpChoice[] = [
   ['Better or equal clear lamp', 'Saves when the clear lamp beats or equals the best record.'],
   ['Any of them better', 'Saves when the EX score, BP, max combo or clear lamp is better.'],
   ['Always', "Saves every play that may keep a score, so the slot holds the latest (slot 4's default)."],
+  ['Clear (LR2)', 'Saves every clear, whatever the best record is.'],
+  ['Full combo (LR2)', 'Saves every full combo, whatever the best record is.'],
 ];
 
 export const OPTION_HELP_CHOICES: OptionHelpChoices = {
   'Play options': {
     'Judgment windows': [
       ['LR2', "LR2's windows, gauges and lamps; a long note is judged at its head only (default)."],
-      ['beatoraja', "beatoraja's windows and gauges, with LN MODE, CUSTOM JUDGE and the judge algorithm choices."],
-      ['????', "AC's fixed windows and its gauges; every long note is a charge note, and ANY KEY (PC) is offered."],
+      ['beatoraja', "beatoraja's windows and gauges, with the CUSTOM JUDGE and judge algorithm choices."],
+      ['DX Mode', "AC's fixed windows and its gauges; every long note is a charge note, and ANY KEY (PC) is offered."],
       [
         'plugout',
         "plugout4 -ARCADE EDITION-'s windows by rank, its gauges, 100,000-point score and lamps; every long note is a charge note.",
@@ -116,7 +122,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
     ],
     Gauge: GAUGES,
     'Judge algorithm': [
-      ['Source default', 'LR2 and ???? rules always judge the earliest note in reach.'],
+      ['Source default', 'LR2 and DX Mode rules always judge the earliest note in reach.'],
       ['Combo', 'Moves to a later note only once the earlier one is past its GOOD window (default).'],
       ['Duration', 'Judges the note closest in time to the press.'],
       ['Lowest', 'Always judges the earliest note in reach.'],
@@ -183,10 +189,20 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ],
       ['Alternate', 'Uses whichever of the scratch and spare lanes was hit less recently.'],
     ],
+    'Play side (SP)': [
+      [
+        '1P',
+        'Plays a 5KEY or 7KEY chart on the 1P side: Z S X D C F V and Left Shift, the scratch on the left (default).',
+      ],
+      [
+        '2P',
+        'Plays it on the 2P side: B H N J M K , and Right Shift (your own 2P keys, if set), and the built-in skins draw the lanes on the right with the scratch on their right.',
+      ],
+    ],
     Battle: [
       ['OFF', 'Plays the chart as it is.'],
       ['CHART HEADER', "Under LR2 rules, follows a BMS chart's #PLAYER: 2 plays as COUPLE and 4 as two-player BATTLE."],
-      ['BATTLE (LR2)', 'Two players, each with its own judgment and gauge; a 5KEY or 7KEY chart is copied for each.'],
+      ['BATTLE (LR2)', 'Both players get a copy of the 5KEY or 7KEY chart, with separate judgments and gauges.'],
       ['COUPLE (LR2)', 'Two players, each on one side of a 10KEY or 14KEY chart as written.'],
       [
         'D-BATTLE (LR2)',
@@ -205,13 +221,20 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'One player on both sides: a 5, 7 or 24KEY chart is copied onto the 2P side, mines included.',
       ],
       ['BATTLE AS (beatoraja)', "BATTLE (beatoraja) with both sides' scratch notes as background sound."],
-      ['BATTLE (????)', 'One player on both sides of a copied 7KEY chart; the play saves no record.'],
+      ['BATTLE (DX Mode)', 'One player on both sides of a copied 7KEY chart; the play saves no record.'],
       [
-        '2P PLAY (????)',
-        'Two players, each with its own judgment and gauge; a 5KEY or 7KEY chart is copied whole, mines included.',
+        '2P PLAY (DX Mode)',
+        'Both players get the full 5KEY or 7KEY chart, including mines, with separate judgments and gauges.',
       ],
     ],
     'Gauge 2P': GAUGES,
+    'Note at measure 0': [
+      [
+        'Shift one measure (LR2)',
+        'A chart with a note at its very start plays one measure later, behind an empty measure, as LR2 plays it (default).',
+      ],
+      ['Do not shift', 'The chart plays as written: that note is on the judgment line as the play starts.'],
+    ],
     Scroll: [
       ['OFF', 'The chart scrolls as written (default).'],
       ['REMOVE (beatoraja)', 'Draws the chart at its first BPM, without BPM changes, STOPs or scroll changes.'],
@@ -234,9 +257,15 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ],
       ['LN REMOVE (beatoraja)', 'Turns every long note into its head note, scratch lanes included.'],
       ['ADD LN (beatoraja)', 'Holds notes to the next row as LN, as often as Long-note add rate says.'],
-      ['ADD CN (beatoraja)', 'As ADD LN, adding CN; it differs from LN only under beatoraja rules.'],
-      ['ADD HCN (beatoraja)', 'As ADD LN, adding HCN; it differs from LN only under beatoraja rules.'],
+      ['ADD CN (beatoraja)', 'As ADD LN, adding CN: the tail is judged too.'],
+      ['ADD HCN (beatoraja)', 'As ADD LN, adding HCN: the tail is judged, and the gauge drains while it is not held.'],
       ['ADD ALL (beatoraja)', 'As ADD LN, drawing LN, CN or HCN for each added note.'],
+    ],
+    'Long Note Override': [
+      ['AUTO', 'Each long note keeps the kind the chart gives it: LN, CN, HCN or HLN (default).'],
+      ['FORCE LN', 'Every long note plays as LN: one judgment, and the tail is not judged.'],
+      ['FORCE CN', 'Every long note plays as CN: the tail is judged too.'],
+      ['FORCE HCN', 'Every long note plays as HCN: the tail is judged, and the gauge drains while it is not held.'],
     ],
     'EXTRA minimum level (LR2)': [
       ['LEVEL 1', 'The widest gap kept around existing notes, so the fewest added notes (default).'],
@@ -332,8 +361,23 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
           'IR RANK TOP 45%',
           'IR RANK TOP 50%',
         ],
-        'The score that share of the players down the ranking.',
+        'The score at the selected percentage from the top of the ranking.',
         'IR RANK TOP n%',
+      ],
+      [
+        ['RIVAL TOP', 'RIVAL RANK 2', 'RIVAL RANK 3'],
+        'The score at place n among your Scoreboard rivals and your own best, or at the last place when there are fewer.',
+        'RIVAL TOP / RIVAL RANK n',
+      ],
+      [
+        ['RIVAL NEXT 1', 'RIVAL NEXT 2', 'RIVAL NEXT 3'],
+        'Among your rivals and your own best: your own best (1), or the score one (2) or two (3) places above it. As in beatoraja.',
+        'RIVAL NEXT n',
+      ],
+      [
+        ['RIVAL 1', 'RIVAL 2', 'RIVAL 3'],
+        'The best of your nth Scoreboard rival in the order you set on the Rivals page. No target when that rival has not played the chart.',
+        'RIVAL n',
       ],
       ['SCORE RATE', 'Target score rate (%) of the maximum score.'],
     ],
@@ -346,6 +390,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
         'REPLAY SLOT 1 – 4',
       ],
       ['SCOREBOARD TOP', "The first run on the chart's Scoreboard ranking under the rules in force."],
+      ['RIVAL TOP', 'The best run on the chart among your Scoreboard rivals under the rules in force. Needs sign-in.'],
       ['REPLAY FILE', 'The file picked with Ghost replay file…, when it was recorded on the chart.'],
     ],
     'Ghost mode': [
@@ -449,6 +494,9 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['LEVEL', 'By play level, lowest first, then by title.'],
       ['TITLE', 'By title.'],
       ['CLEAR', 'By clear lamp; until the records feed the sort, it orders by title.'],
+      ['RIVAL_DIFF', 'By your EX score less your best rival’s, the charts you trail most on first.'],
+      ['RANK', 'By your place on the Scoreboard, the best first.'],
+      ['CLEAR_RATE', 'By the share of players who cleared the chart, the highest first.'],
     ],
     'Key filter': [
       ['ALL', 'Lists every key mode.'],
@@ -457,6 +505,13 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
       ['KEYS_10', 'Lists 10KEY (double play) charts only.'],
       ['KEYS_14', 'Lists 14KEY (double play) charts only.'],
       ['KEYS_9', 'Lists 9KEY charts only.'],
+      ['KEYS_24', 'Lists 24-key charts only.'],
+      ['KEYS_48', 'Lists 48-key (double play) charts only.'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        'Lists charts with the selected key count.',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'Lists every difficulty.'],
@@ -469,7 +524,7 @@ export const OPTION_HELP_CHOICES: OptionHelpChoices = {
   },
   Course: {
     'NONSTOP placement': [
-      ['intended', 'Starts each stage where the previous one was placed; bmson stages can be stitched too (default).'],
+      ['intended', 'Starts each stage at the previous stage’s last bar line. Supports bmson stages (default).'],
       ['lr2', 'Places the stages exactly as LR2 does, its quirks included; BMS stages only.'],
     ],
   },

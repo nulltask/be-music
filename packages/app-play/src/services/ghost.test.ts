@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
   createGhostSource,
+  createBestScoreReplaySource,
   createOwnBestGhostSource,
   createReplayFileGhostSource,
   createReplaySlotGhostSource,
@@ -158,6 +159,25 @@ describe('createGhostSource', () => {
     expect([top?.kind, top?.label]).toEqual(['scoreboard', 'TOP']);
     await top?.load();
     expect(fetched).toEqual([TARGET.id]);
+    const rival = createGhostSource('RIVAL_TOP', TARGET, {
+      fetchRivalTopReplay: (fingerprint) => {
+        fetched.push(`rival ${fingerprint}`);
+        return Promise.resolve(undefined);
+      },
+    });
+    expect([rival?.kind, rival?.label]).toEqual(['scoreboard', 'RIVAL']);
+    await rival?.load();
+    expect(fetched).toEqual([TARGET.id, `rival ${TARGET.id}`]);
+    // Without a run, the rival ghost keeps its generic name.
+    expect(rival?.label).toBe('RIVAL');
+    expect(createGhostSource('RIVAL_TOP', TARGET, {})).toBeUndefined();
+    expect(
+      createGhostSource(
+        'RIVAL_TOP',
+        { kind: 'chart', id: 'sha256:abc' },
+        { fetchRivalTopReplay: () => Promise.resolve(undefined) },
+      ),
+    ).toBeUndefined();
     // A chart named only by its file hash is not on the Scoreboard.
     expect(
       createGhostSource(
@@ -166,6 +186,21 @@ describe('createGhostSource', () => {
         { fetchScoreboardTopReplay: () => Promise.resolve(undefined) },
       ),
     ).toBeUndefined();
+  });
+
+  test('names a rival ghost after the rival who set the run, once it is read', async () => {
+    const replay = {} as never;
+    const rival = createGhostSource('RIVAL_TOP', TARGET, {
+      fetchRivalTopReplay: () => Promise.resolve({ replay, playerName: 'Rival One' }),
+    });
+    expect(rival?.label).toBe('RIVAL');
+    await expect(rival?.load()).resolves.toBe(replay);
+    expect(rival?.label).toBe('Rival One');
+    const top = createGhostSource('SCOREBOARD_TOP', TARGET, {
+      fetchScoreboardTopReplay: () => Promise.resolve({ replay, playerName: 'Someone' }),
+    });
+    await expect(top?.load()).resolves.toBe(replay);
+    expect(top?.label).toBe('TOP');
   });
 
   test('reads one replay slot', async () => {
@@ -193,6 +228,27 @@ describe('selectOwnBestReplaySlot', () => {
         ?.slot,
     ).toBe(2);
     expect(selectOwnBestReplaySlot([undefined, undefined, undefined, undefined])).toBeUndefined();
+  });
+});
+
+describe('createBestScoreReplaySource', () => {
+  test('reads the latest slot of that very score, and there is none when no slot keeps it', async () => {
+    const reads: number[] = [];
+    const store = {
+      slots: () => [
+        record(0, 150, '2026-01-01T00:00:00.000Z'),
+        record(1, 180),
+        record(2, 150, '2026-02-01T00:00:00.000Z'),
+        undefined,
+      ],
+      read: (_target: ReplaySlotTarget, slot: number) => {
+        reads.push(slot);
+        return Promise.resolve(undefined);
+      },
+    };
+    await createBestScoreReplaySource(store, TARGET, 150)?.load();
+    expect(reads).toEqual([2]);
+    expect(createBestScoreReplaySource(store, TARGET, 160)).toBeUndefined();
   });
 });
 

@@ -2,13 +2,13 @@
 // switch on (`silent-mode-playback.ts`). The setting is kept in the Options dialog's state and remembered, shows on the
 // Options dialog and the start card where the browser offers it, and a hint points at it the first time sound can start.
 
+import { playerLang } from '../player-copy.ts';
 import { applySilentModePlayback, supportsSystemAudioSession } from '@be-music/player-browser/audio';
 import {
   SILENT_MODE_STRINGS,
   installSilentModePlayback,
   mountSilentModeHint,
   readSilentModeHintSeen,
-  resolveSilentModeLanguage,
   shouldShowSilentModeHint,
   storePlayInSilentMode,
   storeSilentModeHintSeen,
@@ -29,7 +29,7 @@ export class SilentModeSetting {
   /** The Options dialog's "Play in silent mode" checkbox, when the browser offers the setting. */
   public controller: { refresh(): unknown } | undefined;
   /** The start card's "Play in silent mode" checkbox, when the browser offers the setting. */
-  public startOption: Pick<StartSilentModeOption, 'setChecked'> | undefined;
+  public startOption: Pick<StartSilentModeOption, 'setChecked' | 'setStrings'> | undefined;
   private readonly settings: { playInSilentMode: boolean };
   private readonly touchFirst: boolean;
   private readonly onRemember: (() => void) | undefined;
@@ -79,7 +79,7 @@ export class SilentModeSetting {
     if (!show) return;
     storeSilentModeHintSeen();
     mountSilentModeHint({
-      strings: SILENT_MODE_STRINGS[resolveSilentModeLanguage(navigator.language)],
+      strings: SILENT_MODE_STRINGS[playerLang()],
       onEnable: () => this.set(true),
     });
   }

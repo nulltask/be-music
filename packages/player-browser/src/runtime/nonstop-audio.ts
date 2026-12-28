@@ -1,3 +1,4 @@
+import { midiFileSampleKey } from '@be-music/chart-model';
 import type { NonstopFade, NonstopStitchMap, NonstopStitchStage } from '@be-music/player-engine/course';
 
 /**
@@ -75,7 +76,11 @@ export function createNonstopStageMixer(
   options: { keepPitch?: boolean } = {},
 ): NonstopStageMixer {
   const stageOfKey = new Map<string, number>();
-  map.stages.forEach((stage, index) => stage.wavKeys.forEach((key) => stageOfKey.set(key, index)));
+  map.stages.forEach((stage, index) => {
+    stage.wavKeys.forEach((key) => stageOfKey.set(key, index));
+    // The stage's MIDI file is background sound of the stage as well.
+    stageOfKey.set(midiFileSampleKey(index), index);
+  });
   const gains = map.stages.map((stage) => {
     const gain = audioContext.createGain();
     gain.gain.value = stage.soundFadeIn !== undefined ? 0 : 1;

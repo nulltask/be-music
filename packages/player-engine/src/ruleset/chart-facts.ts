@@ -1,5 +1,6 @@
-import { resolveChart, resolveChartLongNoteMode, type LongNoteMode, type ResolvedChart } from '@be-music/chart-model';
+import { resolveChart, resolveChartLongNoteMode, type ResolvedChart } from '@be-music/chart-model';
 import { type BeMusicJSON } from '@be-music/chart-source';
+import { isConditionalAlternative } from '../core/conditional-branches.ts';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import type { TimedPlayableNote } from '../playable-notes.ts';
 import { createEmptyRulesetNoteCounts, type RulesetChartFacts } from './facts.ts';
@@ -14,7 +15,12 @@ export interface EngineRulesetChartInput {
   /** `resolveLaneDisplayMode` output — picks beatoraja's per-mode window tables. */
   laneDisplayMode: string;
   /** The resolved chart the notes came from (`PreparedPlaybackChartData.resolvedChart`); resolved from `json` if absent. */
-  resolvedChart?: ResolvedChart;
+  resolvedChart?: ChartJudgeRankSource & Pick<ResolvedChart, 'lnMode' | 'total'>;
+}
+
+/** The chart's own judge rank, which holds from its start. */
+interface ChartJudgeRankSource {
+  readonly judgeRank: Pick<ResolvedChart['judgeRank'], 'rank' | 'exRank'>;
 }
 
 /**
@@ -23,7 +29,7 @@ export interface EngineRulesetChartInput {
  */
 export function resolveChartJudgeRankFacts(
   json: BeMusicJSON,
-  resolved: ResolvedChart,
+  resolved: ChartJudgeRankSource,
 ): { percent: number; sourceRank?: number; sourceExRank?: number } {
   const judgeRank: { percent: number; sourceRank?: number; sourceExRank?: number } = {
     percent: resolveJudgeRankPercent(json),
@@ -35,6 +41,13 @@ export function resolveChartJudgeRankFacts(
     judgeRank.sourceExRank = resolved.judgeRank.exRank;
   }
   return judgeRank;
+}
+
+/** `#EXRANKxx` changes as `RulesetChartFacts` and `ReplayChart` record them, in microseconds. */
+export function toRulesetRankTimeline(
+  changes: ReadonlyArray<{ seconds: number; exRankValue: number }>,
+): Array<{ timeUs: number; exRankValue: number }> {
+  return changes.map(({ seconds, exRankValue }) => ({ timeUs: Math.round(seconds * 1_000_000), exRankValue }));
 }
 
 /** Chart-level long-note mode after `#LNMODE` / bmson `info.ln_type` resolution (`@be-music/chart-model`). */
@@ -58,24 +71,21 @@ export function rulesetChartFactsFromChart(
   const resolved = chart.resolvedChart ?? resolveChart(json);
   const chartLNMode = resolved.lnMode;
   const notes = createEmptyRulesetNoteCounts();
-  const long: Record<LongNoteMode, number> = { 1: 0, 2: 0, 3: 0 };
-  let normal = 0;
   for (const note of chart.scorableNotes) {
+    // A `#CONDITIONAL` block's alternatives are not counted: the chart is counted with its `#DEFAULT` branches.
+    if (isConditionalAlternative(note.event, json.bms.conditionalBlocks)) continue;
     const hasTail =
       typeof note.endSeconds === 'number' && Number.isFinite(note.endSeconds) && note.endSeconds > note.seconds;
     if (hasTail) {
-      long[note.longNoteMode ?? chartLNMode] += 1;
+      notes.long[note.longNoteMode ?? chartLNMode] += 1;
     } else {
-      normal += 1;
+      notes.normal += 1;
     }
   }
 
   const judgeRank: RulesetChartFacts['judgeRank'] = resolveChartJudgeRankFacts(json, resolved);
   if (dynamicJudgeRankChanges.length > 0) {
-    judgeRank.timeline = dynamicJudgeRankChanges.map((change) => ({
-      timeUs: Math.round(change.seconds * 1_000_000),
-      exRankValue: change.exRankValue,
-    }));
+    judgeRank.timeline = toRulesetRankTimeline(dynamicJudgeRankChanges);
   }
   if (stageRanks.length > 0) {
     judgeRank.stageRanks = stageRanks.map((change) => ({
@@ -90,7 +100,7 @@ export function rulesetChartFactsFromChart(
     laneMode: chart.laneDisplayMode,
     lnMode: chartLNMode,
     judgeRank,
-    notes: { ...notes, normal, long },
+    notes,
   };
   if (json.bmson.info.totalUnit !== undefined) facts.totalUnit = json.bmson.info.totalUnit;
   if (resolved.total.value !== undefined) {

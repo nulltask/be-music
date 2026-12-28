@@ -21,7 +21,7 @@
   - [Volume separation](#volume-separation)
   - [`#VOLWAV`](#volwav)
   - [`#xxx97` / `#xxx98`](#xxx97--xxx98)
-  - [BGM headroom control](#bgm-headroom-control)
+  - [Output limiter and compressor](#output-limiter-and-compressor)
   - [Long stop](#long-stop)
 - [UI and display](#ui-and-display)
   - [UI runtime](#ui-runtime)
@@ -43,8 +43,8 @@ Pause, resume, restart, and hi-speed controls remain available.
 ### `MANUAL`
 
 `MANUAL` selects the most appropriate candidate note within the `BAD` window from the set of lanes corresponding to the input token.
-If there are no candidates, the runtime may play the latest same-lane keysound whose early `BAD` window has already opened, then applies LR2-compatible empty POOR unless, without key-state input, the press falls before the tail of a long note played on that lane.
-It does not play the next pending lane keysound before that note's judgment window opens.
+If there are no candidates, the runtime applies the ruleset's empty POOR unless, without key-state input, the press falls before the tail of a long note played on that lane.
+Such a press sounds as well: the note the empty POOR is about, or else the lane's own keysound. While a mine takes the press, there is neither. See [Blank keystroke](./player-judgment.md#blank-keystroke-no-candidate--lr2-compatible-empty-poor).
 
 In manual input, objects that pass the `BAD` window without any note input are automatically set to `POOR`.
 Invisible notes are not included in this miss judgment.
@@ -65,7 +65,7 @@ Both `AUTO` and `MANUAL` are used to convert seconds on the musical score to rea
 The engine re-anchors its clock at the chart time it drains the command (`createTempoClock`), so chart time stays continuous and runs at the new tempo from then on.
 It records the change in the replay (`play.tempoChanges`), calls `AudioSession.setTempo` and reports the change through `onTempoChange`.
 Judgments and recorded inputs stay in chart time, so a re-simulation is unaffected.
-A replay follows its log's changes when the host passes them as `replayTempoChanges`.
+A replay follows its recorded changes when the host passes them as `replayTempoChanges`.
 The Node audio adapter renders its audio for the starting tempo and does not follow a change.
 
 ### Seek
@@ -78,6 +78,8 @@ The judge state becomes the one a play from the start reaches at the target: the
 The UI gets a `seek` command, the long notes held across the target again and a frame at the target with the next `generation`; the hold after the chart is re-armed.
 A play that seeks records no replay.
 AUTO play, manual play and replays all seek: manual play starts its judge state again at the target, and a replay rebuilds it by running the recorded inputs up to the target.
+
+A host hands the lanes of a manual play to AUTO, or back to the player, with the `{ kind: 'auto-play', enabled }` input command ([ADR 0049](./adr/0049-auto-takeover-of-a-manual-play.md)). It is not a seek: the audio, the clock, the score, the gauge and the combo go on, AUTO plays the notes still unjudged and finishes the long notes in flight, and the player gets the notes after the hand-back. During the lead-in it sets who starts the chart. Such a play records no replay; a replay, an AUTO play and a two-player play ignore the command.
 
 ### `highSpeed`
 
@@ -137,10 +139,11 @@ Voices that are already playing will not be changed. If CLI's `playVolume` / `bg
 The reason for this interpretation is that if the PCM gain is changed instantly during playback, discontinuous steps are likely to occur, which can easily be heard as clicks or unstable volume changes.
 Also, since `#xxx98` can be read as a command close to the pronunciation conditions of a playable/key sound, it is easier to understand the correspondence between the implementation and the result if you interpret it as ``change the initial gain of the sound that will be played afterward.''
 
-### BGM headroom control
+### Output limiter and compressor
 
-When `limiter === false`, enable BGM headroom control for auto mix.
-In this mode, while maintaining the amplitude of the playable/key-sound side, only the BGM side is reduced to the extent that the peak after addition does not clip.
+The Node audio adapter runs the mixed output through a limiter, on by default (ceiling -0.3 dB, release 80 ms), and through a compressor before it when `compressor` is set.
+With `limiter: false` nothing lowers a peak above full scale, and the output clips it. No option lowers the BGM alone to make room for the keysounds.
+The browser player has its own [compressor stages](./player-browser-media.md).
 
 ### Long stop
 
@@ -153,14 +156,14 @@ With `LNMODE=3`, the gauge continues to decrease even during hold break.
 
 The player body is independent of the UI implementation and notifies the state through `stateSignals` and `uiSignals`.
 Judgment/combo, frame information, POOR BGA, lane flash, and lane hold indication are communicated via this signal.
-The UI command queue also carries long-note lifecycle commands: `long-note-start` (with `mode`: `ln` / `cn` / `hcn`, the mode the active ruleset actually plays the note in, which can differ from the chart's `#LNMODE`) when a hold begins, and `long-note-end` (with `outcome`: `complete` / `dropped`) when it finishes.
+The UI command queue also carries long-note lifecycle commands: `long-note-start` (with `mode`: `ln` / `cn` / `hcn`, the kind the note plays in after the Long Note Override; an HLN is sent as `hcn`, which it is drawn as) when a hold begins, and `long-note-end` (with `outcome`: `complete` / `dropped`) when it finishes.
 A hell charge note (an HCN, a hell-charge back-spin scratch included) also sends `hell-charge` (with its `channel`, the head's `beat` and `state`) from the judge core each time its gauge ticks switch: `gaining` while the lane gains, `draining` while it does not (let go early, or the head missed: a press makes it gain again), and `passed` once its end point has passed. Only a switch is sent, and a replay sends the same commands as the play it records; a seek sends the state of each hell charge note passing the judge line after the held long notes. AUTO and AUTO SCRATCH lanes send none, since their notes always gain.
 A seek pushes `seek` (with its `generation`, the `seconds` sought and a `snapshot`: the summary, the combo, the max combo and every judgment before the target) after dropping the commands and judge cues still queued.
 Every frame carries its seek `generation` (0 until the first seek) and the `clock` its chart time holds at (`outputSeconds` of the audio session's output clock, `tempo`, `paused`), and the summary carries `combo` and `maxCombo`.
 
-`PlayerOptions.onRulesetResolved` is called once before playback starts with a `PlayerRulesetInfo` (`id`, `rulesetId`, `longNoteStyle`, and the judge `windows` in µs at the start of the chart), so a host can show the windows the engine actually uses instead of re-deriving them.
+`PlayerOptions.onRulesetResolved` is called once before playback starts with a `PlayerRulesetInfo` (`id`, `rulesetId`, and the judge `windows` in µs at the start of the chart), so a host can show the windows the engine actually uses instead of re-deriving them.
 
-Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. NONSTOP sequence placement remains pending in #826.
+Conditional bmson BGA state is carried on `PlayerUIFramePayload.bmsonBGA`: the active image filename, layer/POOR plane, trigger time and source-frame start time. The engine derives it from actual judgments using [ADR 0022](./adr/0022-bmson-bga-events.md). The terminal worker forwards it as the optional third argument to `BgaANSIRenderer.getANSILines` / `getKittyImage`, preserving source alpha and movie timing through the existing compositor. Browser Native/Canvas/LR2/beatoraja consume the same state through their BGA stacks, preload every alternative and retain independent base/layer/POOR video handles. A stitched NONSTOP chart carries the sequences of its stages too.
 
 The [terminal player notes](./player-tui.md) cover loading, Music Select, and TUI rendering.
 
@@ -168,7 +171,7 @@ The [terminal player notes](./player-tui.md) cover loading, Music Select, and TU
 
 Even on judged notes, drawing will remain until the judge line is crossed or the `visibleUntilBeat` expires.
 A long note is drawn as a single note with a body and tail lane, and the highlight continues while being held.
-The visual distance of a note is determined by the integral of the piecewise-constant coefficient of `#SCROLLxx` / `#xxxSC` multiplied by the piecewise-linear interpolation coefficient of `#SPEEDxx` / `#xxxSP`. If there is no `#SPEEDxx`, it is always `1`, and multiple keyframes with the same beat are the last to win. Before the first keyframe, the coefficient ramps linearly from `1` at beat 0 to the first keyframe's value, as beatoraja ramps from 1.0 at time 0 (a keyframe at beat 0 applies at once; Bemuse instead holds the first value). If the value of `#SPEEDxx` is a negative number, a non-number, or an undefined reference, that keyframe will be ignored from drawing calculations.
+The visual distance of a note is the integral of the piecewise-constant coefficient of `#SCROLLxx` / `#xxxSC` from the current beat to the note, multiplied by the coefficient of `#SPEEDxx` / `#xxxSP` at the current beat. The `#SPEEDxx` coefficient therefore scales the whole lane at once. It is linear in beats between keyframes, and holds the first keyframe's value before it and the last one's after it, as in Bemuse and beatoraja 0.9.0. If there is no `#SPEEDxx`, it is always `1`, and of several keyframes on one beat the last one wins. A keyframe whose `#SPEEDxx` is a non-number or an undefined reference is ignored.
 
 ### Negative BPM — LR2 reverse scroll
 
@@ -176,7 +179,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 - Timing stays monotonic: the resolver integrates |BPM|, so every note keeps a forward `seconds` and audio scheduling is unaffected before the reversal.
 - From the reversal on, the engine publishes `displayBeat = 2 × beat(reversal) − beat(now)` on the UI frame — a mirror in chart-position space, as LR2 draws it. The TUI grid and the web scenes scroll from it, so the chart visibly runs backwards at the post-reversal tempo (pausing through post-reversal STOPs, following later BPM changes, continuing past beat zero) while the status clock and summary stay on the true clock.
-- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal; a press at the reversal instant itself still detonates a mine within its PGREAT reach.
+- Presses keep being judged on the mirrored clock `t' = 2 × reversal − now`: notes around the reversal stay hittable just after it, empty POORs fire while the lane's next note is within the ruleset's empty-POOR reach of `t'`, and there is no miss sweep past the reversal. A hold spanning the reversal BADs on release and stays open otherwise. Mines freeze at the reversal: those behind it never go off, and a press past it detonates none.
 - Realtime audio freezes with LR2's event pump: BGM / keysound triggers behind the reversal never fire, while BGM and BGA on the reversal tick itself still do (LR2's op order). BGA cues stop changing; a movie that is already playing keeps running. NOWBPM holds `|trunc(BPM)|` of the negative value.
 - The reversing update ends the stage if it consumes the last internal event or the song deadline has already passed. Otherwise play waits for an exit or gauge failure. Outstanding scorable notes drain the gauge on exit. The replay records both the event time and the update that mirrored judgment and drawing.
 
@@ -184,7 +187,7 @@ A negative `#BPMxx` referenced through channel 08 (truncated to an integer first
 
 If TUI is disabled, the mode start message, lane assignment, judgment log, and final result are output as text.
 `renderSummary()` formats the result in the following order: `TOTAL / GAUGE / PGREAT / GREAT / GOOD / BAD / POOR / EMPTY / FAST / SLOW / EX-SCORE / SCORE`.
-`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the `lr2` ruleset, the only one that defines a money score.
+`EMPTY` is the empty-POOR count. The `SCORE` line is printed only under the rulesets with a score of their own: `lr2` (out of 200000) and `plugout` (out of 100000).
 
 ## `PlayerSummary`
 

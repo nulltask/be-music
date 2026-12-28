@@ -1,10 +1,13 @@
+import { DeferredDroppedFile } from '../collection/dropped-file.ts';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { Texture, TextureSource } from 'pixi.js';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 import { keyBoundBGAResourceKey } from './key-bound-bga.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import {
+  bgaVideoKeys,
   collectPlayBGAResources,
+  estimateBGADownloadBytes,
   loadPlayBGA,
   registerSubRegionBGATextures,
   resolvePoorBGAFallbackKey,
@@ -604,6 +607,52 @@ describe('loadPlayBGA', () => {
     expect(mocks.loadAssetFile).not.toHaveBeenCalled();
     expect(into.textures.size).toBe(0);
   });
+
+  test('frees the #SWBGA videos a play left while they load had already', async () => {
+    const revoked: string[] = [];
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => void revoked.push(url));
+    const textures: Texture[] = [];
+    const videoOf = (name: string) => {
+      const texture = sourceTexture();
+      textures.push(texture);
+      const video = { pause: vi.fn(), removeAttribute: vi.fn(), load: vi.fn() } as unknown as HTMLVideoElement;
+      return { video, objectURL: `blob:${name}`, texture };
+    };
+    const stopKeying = vi.fn();
+    mocks.createColorKeyVideoTexture.mockImplementation(() => {
+      const texture = sourceTexture();
+      textures.push(texture);
+      return { texture, dispose: stopKeying };
+    });
+    let finishSecond: (video: ReturnType<typeof videoOf>) => void = () => {};
+    const second = new Promise<ReturnType<typeof videoOf>>((resolve) => (finishSecond = resolve));
+    mocks.loadVideoTexture.mockImplementation((path: string) =>
+      path === 'one.mp4' ? Promise.resolve(videoOf('one')) : second,
+    );
+    const chart = bmsChart({ '01': 'one.mp4', '02': 'two.mp4' });
+    chart.bms.swBGA = { '61': '500:0:11:1:255,255,255,255 0102' };
+    chart.events = [{ measure: 0, channel: 'A5', position: [0, 1], value: '61' }];
+    const into = emptyResources();
+    let left = false;
+    const loading = loadPlayBGA({
+      chart,
+      source: SOURCE,
+      chartPath: 'x.bms',
+      timeline: { base: [], layer: [], poor: [] },
+      into,
+      tempo: 1,
+      isCancelled: () => left,
+    });
+    await vi.waitFor(() => expect(textures).toHaveLength(2));
+    left = true;
+    finishSecond(videoOf('two'));
+    await loading;
+    expect(revoked.sort()).toEqual(['blob:one', 'blob:two']);
+    expect(stopKeying).toHaveBeenCalledOnce();
+    expect(textures.map(({ destroyed }) => destroyed)).toEqual([true, true, true]);
+    expect([into.videos.size, into.layerTextures.size]).toEqual([0, 0]);
+    revoke.mockRestore();
+  });
 });
 
 describe('registerSubRegionBGATextures', () => {
@@ -758,4 +807,50 @@ test('loads mapped NONSTOP bmson alternatives without source header metadata', a
   expect(mocks.loadTextureFromBytes.mock.calls.map((call) => call[0])).toEqual(
     expect.arrayContaining(['stage/image.png', 'stage/other.png']),
   );
+});
+
+test('estimates known BGA download bytes once per file without opening it', () => {
+  const chart = bmsChart({ '00': 'movie.mp4', '01': 'movie.mp4', '02': 'unused.png' });
+  chart.events = [{ measure: 1, channel: '04', position: [0, 1], value: '01' }];
+  const open = vi.fn();
+  const file = new DeferredDroppedFile({ name: 'movie.mp4', file: open }, 'movie.mp4', 4097);
+  mocks.resolveChartBGAAsset.mockReset().mockReturnValue({ entry: file });
+  try {
+    expect(estimateBGADownloadBytes({ chart, source: SOURCE, chartPath: 'chart.bms' })).toBe(4097);
+    expect(mocks.resolveChartBGAAsset.mock.calls.map((call) => call[2])).toEqual(['movie.mp4', 'movie.mp4']);
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    mocks.resolveChartBGAAsset.mockReset();
+  }
+});
+
+describe('bgaVideoKeys', () => {
+  const nul = String.fromCharCode(0);
+  const tracks = (shown: { base?: boolean; firstLayer?: boolean; secondLayer?: boolean; poor?: boolean }) => {
+    const keys = (shows: boolean | undefined) => new Set(shows ? ['01'] : []);
+    return {
+      base: keys(shown.base),
+      firstLayer: keys(shown.firstLayer),
+      secondLayer: keys(shown.secondLayer),
+      poor: keys(shown.poor),
+    };
+  };
+
+  test('gives a video on one track its own key alone', () => {
+    expect(bgaVideoKeys('01', tracks({ base: true }), true)).toEqual(['01']);
+    expect(bgaVideoKeys('01', tracks({ secondLayer: true }), false)).toEqual(['01']);
+  });
+
+  test('gives each further track a key of its own', () => {
+    expect(bgaVideoKeys('01', tracks({ base: true, firstLayer: true, secondLayer: true, poor: true }), true)).toEqual([
+      '01',
+      `${nul}layer:01`,
+      `${nul}layer2:01`,
+      `${nul}poor:01`,
+    ]);
+    expect(bgaVideoKeys('01', tracks({ firstLayer: true, secondLayer: true }), false)).toEqual([
+      '01',
+      `${nul}layer2:01`,
+    ]);
+  });
 });

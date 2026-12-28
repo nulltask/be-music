@@ -11,7 +11,7 @@ import {
   HISPEED_MIN,
   HISPEED_STEP,
   JUDGE_POSITION_LIMIT,
-  KEYS_FILTER_CYCLE,
+  SUPPORTED_KEYS_FILTERS,
   parseRankingScoreTarget,
   PLAY_OPTION_CHOICES,
   resolveScoreTarget,
@@ -73,7 +73,7 @@ function buildJudgeRulesetRows(this: OptionsDialog): void {
     selectBinding(this.place('judgeRuleset'), this.guiState, 'judgeRuleset', 'Judgment windows', {
       LR2: 'lr2',
       beatoraja: 'beatoraja',
-      '????': '____',
+      'DX Mode': 'dx',
       plugout: 'plugout',
     }).on('change', () => {
       this.refreshRulesetChoices();
@@ -235,9 +235,6 @@ function buildLaneArrangementRows(this: OptionsDialog): void {
     .addButton({ title: 'New arrangement' })
     .on('click', () => {
       this.deps.clearArrangement?.();
-      // The menu's seeds too, which the saved settings keep.
-      this.guiState.randomSeed1P = '-1';
-      this.guiState.randomSeed2P = '-1';
       this.setPlayOptions({ randomSeed1P: '-1', randomSeed2P: '-1' });
       this.refreshPlayOptionControllers();
       this.setStatus('A new arrangement will be drawn for the next play.');
@@ -285,9 +282,15 @@ function buildGaugeShiftRows(this: OptionsDialog): void {
   );
 }
 
-/** LR2's mania chart generators and beatoraja's scroll and mine modifiers. */
+/** LR2's measure in front of a first note, its mania chart generators and beatoraja's scroll and mine modifiers. */
 function buildChartModifierRows(this: OptionsDialog): void {
   const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
+  trackPlayOption(
+    selectBinding(this.place('openingMeasure'), this.guiState, 'openingMeasure', 'Note at measure 0', {
+      'Shift one measure (LR2)': 'lr2',
+      'Do not shift': 'OFF',
+    }).on('change', ({ value }) => this.setPlayOptions({ openingMeasure: value })),
+  );
   // LR2's mania chart generators: 0 is off, 10–100 the rate, as LR2's panel steps them. They build the chart before the
   // play, so they are locked during one.
   for (const [key, label] of [
@@ -350,9 +353,16 @@ function buildChartModifierRows(this: OptionsDialog): void {
   );
 }
 
-/** DP flip, AUTO SCRATCH per side, beatoraja's GUIDE SE and the PC edition's ANY KEY. */
+/** The play side, DP flip, AUTO SCRATCH per side, beatoraja's GUIDE SE and the PC edition's ANY KEY. */
 function buildAssistRows(this: OptionsDialog): void {
   const trackPlayOption = (controller: PaneBinding): PaneBinding => this.trackPlayOption(controller);
+  // The side a 5 / 7 KEY chart is played on: its keys, and where the built-in skins draw its lanes. Read as a play starts.
+  trackPlayOption(
+    selectBinding(this.place('playSide'), this.guiState, 'playSide', 'Play side (SP)', {
+      '1P': '1P',
+      '2P': '2P',
+    }).on('change', ({ value }) => this.setPlayOptions({ playSide: value })),
+  );
   trackPlayOption(
     this.place('dpFlip')
       .addBinding(this.guiState, 'dpFlip', { label: 'DP flip' })
@@ -382,7 +392,7 @@ function buildAssistRows(this: OptionsDialog): void {
         this.setPlayOptions({ guideSE: value });
       }),
   );
-  // The PC edition's ANY KEY (#751), offered with the `____` judge rules (`refreshRulesetChoices`); saves no record.
+  // The PC edition's ANY KEY (#751), offered with the `dx` judge rules (`refreshRulesetChoices`); saves no record.
   this.anyKeyController = trackPlayOption(
     this.place('anyKey').addBinding(this.guiState, 'anyKey', { label: 'ANY KEY (PC)' }),
   );
@@ -411,6 +421,22 @@ function buildBattleRows(this: OptionsDialog): void {
       this.setPlayOptions({ longNoteModifier: value });
       this.refreshRulesetChoices();
     }),
+  );
+  // Any ruleset plays the same notes with it: it changes the chart's long notes, not how a ruleset reads them.
+  this.longNoteOverrideController = selectBinding(
+    this.place('longNoteOverride'),
+    this.guiState,
+    'longNoteOverride',
+    'Long Note Override',
+    {
+      AUTO: 'AUTO',
+      'FORCE LN': 'FORCE_LN',
+      'FORCE CN': 'FORCE_CN',
+      'FORCE HCN': 'FORCE_HCN',
+    },
+  );
+  trackPlayOption(
+    this.longNoteOverrideController.on('change', ({ value }) => this.setPlayOptions({ longNoteOverride: value })),
   );
   this.battleModeController = selectBinding(this.place('battleMode'), this.guiState, 'battleMode', 'Battle', {
     OFF: 'OFF',
@@ -546,13 +572,14 @@ function buildPracticeRows(this: OptionsDialog): void {
     ])[],
   ): void => {
     for (const [key, label, min, max, step] of entries) {
-      this.practiceControllers.push(
-        trackPlayOption(
-          this.place(key)
-            .addBinding(this.guiState, key, { label, min, max, step })
-            .on('change', ({ value }) => this.setPlayOptions({ [key]: value })),
-        ),
+      const controller = trackPlayOption(
+        this.place(key)
+          .addBinding(this.guiState, key, { label, min, max, step })
+          .on('change', ({ value }) => this.setPlayOptions({ [key]: value })),
       );
+      this.practiceControllers.push(controller);
+      if (key === 'practiceJudgeRank') this.practiceJudgeRankController = controller;
+      if (key === 'practiceTotal') this.practiceTotalController = controller;
     }
   };
   addPracticeNumbers([
@@ -608,8 +635,6 @@ function buildPracticeRows(this: OptionsDialog): void {
   );
   trackPlayOption(practiceCategory.on('change', ({ value }) => this.setPlayOptions({ practiceGaugeCategory: value })));
   this.practiceGaugeCategoryController = practiceCategory;
-  // JUDGERANK and TOTAL, after GAUGE VALUE.
-  this.practiceJudgeRankAndTotalControllers = this.practiceControllers.slice(2, 4);
   this.practiceControllers.push(practiceGauge);
 }
 
@@ -670,10 +695,13 @@ function buildNoteAdditionRows(this: OptionsDialog): void {
 function buildSelectRows(this: OptionsDialog): void {
   // The built-in and LR2 select screens' sort and filters (an LR2 skin's buttons change them too); the list keeps
   // the bar under the cursor. A play does not read them, so they stay enabled during one.
-  selectBinding(this.place('sort'), this.guiState, 'sort', 'Sort', [...SORT_CYCLE]).on('change', ({ value }) => {
-    this.setPlayOptions({ sort: value });
-  });
-  selectBinding(this.place('keysFilter'), this.guiState, 'keysFilter', 'Key filter', [...KEYS_FILTER_CYCLE]).on(
+  this.sortController = selectBinding(this.place('sort'), this.guiState, 'sort', 'Sort', [...SORT_CYCLE]).on(
+    'change',
+    ({ value }) => {
+      this.setPlayOptions({ sort: value });
+    },
+  );
+  selectBinding(this.place('keysFilter'), this.guiState, 'keysFilter', 'Key filter', [...SUPPORTED_KEYS_FILTERS]).on(
     'change',
     ({ value }) => {
       this.setPlayOptions({ keysFilter: value });
@@ -858,10 +886,6 @@ function buildHiSpeedRows(this: OptionsDialog): void {
     this.place('normalHiSpeed')
       .addBinding(normal, 'enabled', { label: 'Normal HI-SPEED (AC 32 measured)' })
       .on('change', ({ value }) => {
-        if (value) {
-          state.classicHiSpeed = false;
-          state.hsFix = 'OFF';
-        }
         this.setPlayOptions({
           normalHiSpeedLevel: state.normalHiSpeedLevel,
           ...(value ? { classicHiSpeed: false, hsFix: 'OFF' } : {}),
@@ -904,11 +928,7 @@ function buildHiSpeedRows(this: OptionsDialog): void {
       .addBinding(this.guiState, 'classicHiSpeed', { label: 'CLASSIC HI-SPEED' })
       .on('change', ({ value }) => {
         this.setPlayOptions({ classicHiSpeed: value, ...(value ? { hsFix: 'OFF', normalHiSpeedLevel: 0 } : {}) });
-        if (value) {
-          this.guiState.hsFix = 'OFF';
-          this.guiState.normalHiSpeedLevel = 0;
-          this.deps.rememberHiSpeed(snapClassicHiSpeed(this.guiState.hiSpeed)!, 'menu');
-        }
+        if (value) this.deps.rememberHiSpeed(snapClassicHiSpeed(this.guiState.hiSpeed)!, 'menu');
         this.refreshRulesetChoices();
         this.refreshPlayOptionControllers();
       }),
@@ -1035,6 +1055,7 @@ export function buildReplayViewFolder(this: OptionsDialog): void {
     'REPLAY SLOT 3': 'REPLAY_SLOT_3',
     'REPLAY SLOT 4': 'REPLAY_SLOT_4',
     'SCOREBOARD TOP': 'SCOREBOARD_TOP',
+    'RIVAL TOP': 'RIVAL_TOP',
     'REPLAY FILE': 'REPLAY_FILE',
   });
   this.ghostController.on('change', refresh);
@@ -1062,14 +1083,17 @@ export function buildReplayViewFolder(this: OptionsDialog): void {
       refresh();
     });
   });
-  const menu = this;
+  const isLocked = (): boolean => this.ghostLocked;
+  const setLocked = (locked: boolean): void => {
+    this.ghostLocked = locked;
+    this.refreshGhostAvailability();
+  };
   this.trackPlayOption({
     get disabled(): boolean {
-      return menu.ghostLocked;
+      return isLocked();
     },
     set disabled(locked: boolean) {
-      menu.ghostLocked = locked;
-      menu.refreshGhostAvailability();
+      setLocked(locked);
     },
   });
   refresh();

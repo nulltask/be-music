@@ -136,3 +136,53 @@ for (const mode of ['remembered', 'session-only', 'worker-transfer-fails'] as co
     }
   });
 }
+
+test('plays an early chart while the last file in a dropped folder is still pending', async ({ player }) => {
+  const { page } = player;
+  await page.route('**/api/player-settings', (route) => route.fulfill({ status: 204 }));
+  await player.open({ 'be-music.lang': 'en' });
+  await page.evaluate(() => {
+    const directory = {
+      isDirectory: true,
+      isFile: false,
+      name: 'Pack',
+      fullPath: '/Pack',
+      createReader() {
+        let read = false;
+        return {
+          readEntries(done: (files: unknown[]) => void) {
+            if (read) return done([]);
+            read = true;
+            done(
+              Array.from({ length: 130 }, (_, index) => {
+                const name = String(index).padStart(3, '0') + '.bms';
+                return {
+                  isFile: true,
+                  isDirectory: false,
+                  name,
+                  fullPath: '/Pack/' + name,
+                  file(accept: (file: File) => void) {
+                    const send = () =>
+                      accept(new File(['#TITLE Track ' + index + '\n#BPM 120\n#00111:01\n#01011:01\n'], name));
+                    if (index === 129) window.addEventListener('finish-import', send, { once: true });
+                    else send();
+                  },
+                };
+              }),
+            );
+          },
+        };
+      },
+    };
+    const event = new Event('drop', { cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { items: [{ kind: 'file', webkitGetAsEntry: () => directory }], files: [], types: ['Files'] },
+    });
+    window.dispatchEvent(event);
+  });
+  await player.waitFor((state) => state.library.charts === 32 && !state.loading, 'the first batch');
+  await player.browseTo('Pack', 'Track 0');
+  await player.key('Enter');
+  await player.waitFor((state) => state.scene.kind === 'play', 'play before the last file opens');
+  await page.evaluate(() => window.dispatchEvent(new Event('finish-import')));
+});

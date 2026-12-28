@@ -20,10 +20,20 @@ export function oidcEnv(env: Env): OIDCEnv {
     SESSION_SECRET: env.SESSION_SECRET,
     API_AUDIENCE: env.API_AUDIENCE,
     ACCOUNTS: env.ACCOUNTS,
+    SHARED_SIGN_IN_DOMAIN: env.SHARED_SIGN_IN_DOMAIN,
   };
 }
 export async function oidcAuth(request: Request, env: Env): Promise<Response | null> {
   return handleAuth(request, oidcEnv(env));
+}
+
+/** The local ID a new player gets: one deterministic namespaced ID, so concurrent first requests agree on it. */
+async function mirrorUserId(identity: Pick<Identity, 'issuer' | 'sub'>): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify([identity.issuer, identity.sub])),
+  );
+  return `oidc_${Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** The identity mapping, not email, connects an issuer/subject to a local player. */
@@ -33,12 +43,7 @@ export async function syncIdentity(env: Env, identity: Identity): Promise<string
     where: and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, identity.sub)),
   });
   if (!mapped) {
-    // Use one deterministic namespaced ID so concurrent first requests cannot create duplicate mirror accounts.
-    const digest = await crypto.subtle.digest(
-      'SHA-256',
-      new TextEncoder().encode(JSON.stringify([identity.issuer, identity.sub])),
-    );
-    const id = `oidc_${Array.from(new Uint8Array(digest), (n) => n.toString(16).padStart(2, '0')).join('')}`;
+    const id = await mirrorUserId(identity);
     await db.batch([
       db
         .insert(user)
@@ -75,15 +80,37 @@ export async function syncIdentity(env: Env, identity: Identity): Promise<string
     const account = await db.query.user.findFirst({ where: eq(user.id, guest.userId) });
     if (account?.isAnonymous !== true) continue;
     await reassignScores(db, guest.userId, mapped.userId);
-    // Keep the mapping as a tombstone: an old guest token must never recreate the same account.
-    await db
-      .update(oidcIdentity)
-      .set({ userId: mapped.userId })
-      .where(and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject)));
-    await db.delete(user).where(eq(user.id, guest.userId));
+    // Keep the mapping as a tombstone: an old guest token must never recreate the same account. The guest goes in the
+    // same transaction, as a mapping moved on its own would keep the next request from finishing the merge.
+    await db.batch([
+      db
+        .update(oidcIdentity)
+        .set({ userId: mapped.userId })
+        .where(and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, subject))),
+      db.delete(user).where(eq(user.id, guest.userId)),
+    ]);
   }
   await syncAccountProfile(env, identity.sub, mapped.userId);
   return mapped.userId;
+}
+
+/**
+ * `identity` as the account is now: a token made while the account was a guest outlives that state by up to its
+ * lifetime. Null when the guest was merged into another account, whose token it is not.
+ */
+export async function currentIdentity(env: Env, identity: Identity): Promise<Identity | null> {
+  if (!identity.anonymous) return identity;
+  const db = openDatabase(env.DB);
+  const mapped = await db.query.oidcIdentity.findFirst({
+    where: and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, identity.sub)),
+  });
+  if (!mapped) return identity;
+  const account = await db.query.user.findFirst({ where: eq(user.id, mapped.userId) });
+  if (account?.isAnonymous !== false) return identity;
+  // The mapping of a merged guest is a tombstone that names the other account. A migrated player's local ID is its
+  // subject.
+  const own = mapped.userId === identity.sub || mapped.userId === (await mirrorUserId(identity));
+  return own ? { ...identity, anonymous: false, passkeys: account.passkeyCount ?? 0 } : null;
 }
 
 export async function loadSession(env: Env, request: Request) {
@@ -93,19 +120,18 @@ export async function loadSession(env: Env, request: Request) {
     return loadLegacySession(env, request);
   }
   const settings = oidcEnv(env);
-  const identity = request.headers.has('authorization')
+  let identity: Identity | null | undefined = request.headers.has('authorization')
     ? await verifyAccess(request, settings)
     : (await readSession(request, settings))?.identity;
   if (!identity) return { session: null, setCookies: [] };
-  // A guest token that has been linked is no longer authorized, even while its JWT is otherwise valid.
-  const db = openDatabase(env.DB);
-  const old = await db.query.oidcIdentity.findFirst({
-    where: and(eq(oidcIdentity.issuer, identity.issuer), eq(oidcIdentity.subject, identity.sub)),
-  });
-  if (old && identity.anonymous) {
-    const account = await db.query.user.findFirst({ where: eq(user.id, old.userId) });
-    if (account?.isAnonymous === false) return { session: null, setCookies: [] };
-  }
+  identity = await currentIdentity(env, identity);
+  if (!identity) return { session: null, setCookies: [] };
   const userId = await syncIdentity(env, identity);
-  return { session: { user: { id: userId, name: identity.name, isAnonymous: identity.anonymous } }, setCookies: [] };
+  return {
+    session: {
+      user: { id: userId, name: identity.name, isAnonymous: identity.anonymous },
+      account: { sub: identity.sub, anonymous: identity.anonymous },
+    },
+    setCookies: [],
+  };
 }

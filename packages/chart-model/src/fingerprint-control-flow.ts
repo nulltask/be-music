@@ -4,7 +4,7 @@
  * `evaluateControlFlow` (`control-flow.ts`) is the one evaluator of the branch semantics: one shared frame stack,
  * every `#RANDOM n` / `#SWITCH n` line drawing a value whether or not it sits in an active branch, `#IF` / `#ELSEIF`
  * comparing with the innermost random frame, `#ELSE` / `#ELSEIF` / `#ENDIF` acting on the innermost `#IF` frame
- * anywhere on the stack, and a line applied when every `#IF` and `#SWITCH` frame on the stack is active. It evaluates
+ * anywhere on the stack, and a line applied when the innermost `#IF` frame and every `#SWITCH` frame are active. It evaluates
  * one set of draws. This module drives the same frame operations (`pushValueFrame`, `applyBranchCommand`,
  * `isControlFlowActive`) for every outcome at once: it builds, per **segment** (a stretch of the capture from an empty
  * stack back to an empty stack), a reduced ordered decision diagram whose paths are the outcomes and whose leaves are
@@ -25,6 +25,7 @@ import {
   isRandomDrawCommand,
   parseControlFlowInteger,
   pushValueFrame,
+  resizesBegunMeasure,
   type ControlFlowFrame,
   type RandomDraws,
 } from './control-flow.ts';
@@ -144,7 +145,8 @@ export function analyzeControlFlow(
         } else if (command === 'CASE') {
           recordTest(getCurrentFrame(stack, 'switch')?.origin, parseControlFlowInteger(entry.value), index);
         }
-        info.mergePoint = command === 'ENDIF' || command === 'ENDRANDOM' || command === 'ENDSW';
+        info.mergePoint =
+          command === 'ENDIF' || command === 'ENDRANDOM' || command === 'ENDSW' || command === 'ENDCONDITIONAL';
         applyBranchCommand(stack, command, entry.value, index);
       }
     }
@@ -287,6 +289,7 @@ class SegmentEvaluator {
           }
         } else if (
           isControlFlowActive(walk.frames) &&
+          !resizesBegunMeasure(walk.frames, entry) &&
           !(entry.kind === 'header' && entry.overriddenByLaterHeader === true)
         ) {
           walk.emitted.push(walk.position);
@@ -365,6 +368,10 @@ class SegmentEvaluator {
     for (const frame of frames) {
       if (frame.type === 'if') {
         key += `|i${frame.active ? 1 : 0}${frame.matched ? 1 : 0}${frame.hasElse ? 1 : 0}`;
+        continue;
+      }
+      if (frame.type === 'conditional') {
+        key += `|c${frame.active ? 1 : 0}${frame.matched ? 1 : 0}`;
         continue;
       }
       const last = this.#lastTests.get(frame.origin)?.get(frame.value);

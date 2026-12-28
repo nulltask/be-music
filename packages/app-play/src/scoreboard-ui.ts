@@ -1,6 +1,7 @@
+import { localOnly } from './local-only.ts';
+import { currentLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import {
   accountIdentityTemplate,
-  authButtonTemplate,
   skeletonGroupTemplate,
   skeletonTemplate,
   type BeMusicStatusElement,
@@ -9,17 +10,20 @@ import { html, nothing, render, type TemplateResult } from 'lit';
 import { paneOptions, selectBinding, setDisabled, type PaneBinding } from './pane-controls.ts';
 import { optionLabel } from './ui/options/labels.ts';
 import type { BeMusicReplay, ReplayRecorderInfo } from '@be-music/player-engine/replay';
-import type { LibraryChart } from '@be-music/player-scene-model';
+import type { ChartRanking, LibraryChart } from '@be-music/player-scene-model';
 import type { OptionContainer } from './ui/options-controls.ts';
 
 import {
   keepScoreboardAccount,
+  signInToScoreboard,
   describeAccountChip,
   readScoreboardAccount,
+  silentSignInPath,
   readStartAccountState,
   rememberStartAccountState,
   startAccountPlaceholder,
   type AccountChip,
+  accountPlayerName,
   describeScoreboardAccountForm,
   describeStartAccount,
   shouldTurnOnSubmitting,
@@ -30,7 +34,6 @@ import {
 } from './account.ts';
 import { onPlayerLangChange, playerLang, playerText } from './player-copy.ts';
 import { setPlayerHeaderAccount } from './player-header.ts';
-import { wireAccountDialogs } from './account-dialogs.ts';
 import { defaultStorage } from './player-storage.ts';
 import { scoreboardAvatarURL, scoreboardLink } from './service-links.ts';
 import type { BeMusicCourseReplay } from '@be-music/player-engine/replay';
@@ -45,6 +48,13 @@ import {
   submitCourseToScoreboard,
   submitToScoreboard,
 } from './scoreboard.ts';
+import {
+  answeredPlayRanking,
+  failedPlayRanking,
+  sendingPlayRanking,
+  unsentPlayRanking,
+  withSummaryCounts,
+} from './services/sent-play-ranking.ts';
 import { shouldSubmitPlay, type ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 /** The "Submit when" choices, by their English text (`OPTION_LABELS_JA` has their Japanese). */
 const SUBMIT_RULE_CHOICES: Record<string, ScoreboardSubmitRule> = {
@@ -58,12 +68,20 @@ export interface ScoreboardPanelHost {
     submitToScoreboard: boolean;
     scoreboardSubmitRule: ScoreboardSubmitRule;
   };
+  /** Remembers {@link settings}, as an edit in the Options dialog does. */
+  saveSettings(): void;
   /**
    * The player's own best EX-SCORE on `chartEntry` under the judge ruleset in force, from the local best records
    * (`be-music.chart-best-records`); `undefined` before its first recorded play. Read as a play starts, before its result
    * updates the record.
    */
   bestEXScore(chartEntry: LibraryChart): number | undefined;
+  /** The internet ranking of a chart as it is known now, for the result a play of it shows. */
+  chartRanking?(chartEntry: LibraryChart): ChartRanking;
+  /** The Scoreboard said who is signed in (`undefined`: no one). Not called when it could not be reached. */
+  accountRead?(account: { readonly handle: string } | undefined): void;
+  /** A play reached the Scoreboard, so what it lists may have changed. */
+  submitted?(): void;
   setStatus(text: string): void;
   warn(message: string, error: unknown): void;
   recorder: Omit<ReplayRecorderInfo, 'engine'>;
@@ -83,7 +101,7 @@ export function startAccountLoadingTemplates(state: AccountChip['state'] = readS
   actions: TemplateResult;
 } {
   const placeholder = startAccountPlaceholder(state);
-  const labels = startAccountActionLabels();
+  const labels = startAccountActionLabels(state);
   return {
     label: skeletonGroupTemplate({
       locale: playerLang(),
@@ -124,17 +142,44 @@ export class ScoreboardPanel {
   private submitRuleController: PaneBinding | undefined;
   /** The Options dialog's account form, rendered again whenever the account or the language changes. */
   private accountForm: HTMLElement | undefined;
-  /** Opens the sign-in / sign-up dialogs the start card's buttons lead to. */
-  private readonly openDialog = wireAccountDialogs({
-    onChanged: () => void this.refreshAccount(),
-    // Signing in is choosing to take part: plays from now on are submitted.
-    onSignedIn: () => this.setSubmitting(true),
-  });
   /** The account state last shown, so signing in (or arriving signed in) can be told from a refresh. */
   private shownState: 'signed-in' | 'anonymous' | 'signed-out' | undefined;
   /** The account last painted, so a Help language switch can paint it again. */
   private shownAccount: Awaited<ReturnType<typeof loadScoreboardAccount>> | undefined;
   private accountReady = false;
+  private firstResult = false;
+  private signedOut = false;
+
+  /** Offer sign-in only on the first counted result, after the account service confirms there is no session. */
+  public setFirstResult(first: boolean): void {
+    if (first === this.firstResult) return;
+    this.firstResult = first;
+    this.renderRankingInvitation();
+  }
+
+  private renderRankingInvitation(): void {
+    const root = document.querySelector<HTMLElement>('#result-ranking');
+    if (!root) return;
+    const copy = playerText().lb;
+    render(
+      this.firstResult && this.signedOut && !localOnly
+        ? html`<aside class="ranking-invitation" aria-label="Scoreboard">
+            <div><strong>${copy.joinRanking}</strong><span id="ranking-hint">${copy.joinRankingHint}</span></div>
+            <button
+              class="btn"
+              data-size="sm"
+              type="button"
+              aria-describedby="ranking-hint"
+              @click=${() => this.openSignIn()}
+            >
+              <span>${copy.joinRankingAction}</span><span>${copy.joinRankingCompact}</span>
+            </button>
+          </aside>`
+        : nothing,
+      root,
+    );
+  }
+
   private signedInName: string | undefined;
   /** The name of a kept (non-guest) account, which a play shows; `undefined` signed out or as a guest. */
   get playerName(): string | undefined {
@@ -155,6 +200,7 @@ export class ScoreboardPanel {
         renderStartAccountLoading();
         return;
       }
+      this.renderRankingInvitation();
       this.renderAccountForm();
       this.renderStartAccount(this.shownAccount);
     });
@@ -176,8 +222,6 @@ export class ScoreboardPanel {
         settings.submitToScoreboard = value;
         if (startCheckbox !== null) startCheckbox.checked = value;
       });
-    // The start card's checkbox is the same setting: it goes through the controller, so it is remembered like any
-    // Options dialog change.
     // When a play is sent: only when it beats the player's best EX-SCORE on the chart (its first play always), or always.
     const submitRule = selectBinding(
       place('scoreboardSubmitRule'),
@@ -199,11 +243,19 @@ export class ScoreboardPanel {
     relabelChoices();
     onPlayerLangChange(relabelChoices);
     this.submitRuleController = submitRule;
+    // The start card's checkbox is the same setting, and is remembered like any Options dialog change.
     if (startCheckbox !== null) {
       startCheckbox.checked = settings.submitToScoreboard;
-      startCheckbox.addEventListener('change', () => this.setSubmitting(startCheckbox.checked));
+      startCheckbox.addEventListener('change', () => {
+        this.setSubmitting(startCheckbox.checked);
+        this.host.saveSettings();
+      });
     }
-    void this.refreshAccount();
+    void this.refreshAccount({ signInSilently: true });
+    // A page restored from the back-forward cache missed what happened on other hosts meanwhile.
+    addEventListener('pageshow', (event) => {
+      if (event.persisted) void this.refreshAccount({ signInSilently: true });
+    });
   }
   /** Runs an account action, reporting it in the status line and under the start card's account row. */
   private async runAccountAction(
@@ -235,7 +287,7 @@ export class ScoreboardPanel {
    */
   lockForPlay(chartEntry?: LibraryChart): void {
     const settings = this.host.settings();
-    this.submitThisPlay = settings.submitToScoreboard;
+    this.submitThisPlay = !localOnly && settings.submitToScoreboard;
     this.submitRuleThisPlay = settings.scoreboardSubmitRule;
     this.previousBestEXScore = chartEntry !== undefined ? this.host.bestEXScore(chartEntry) : undefined;
     setDisabled(this.submitController, true);
@@ -249,32 +301,50 @@ export class ScoreboardPanel {
    * Sends the play to the Scoreboard when "Submit to Scoreboard" was on at song start and the "Submit when" rule
    * latched with it lets the play through (`shouldSubmitPlay`, against `exScore`, the play's own EX-SCORE). Runs in the
    * background: the result screen never waits for it, and its outcome (rank, or why it was not sent) goes to the status
-   * line.
+   * line. Returns the ranking the play was sent to as it stands whenever it is asked, for the result skins; `undefined`
+   * when plays are not submitted.
    */
-  maybeSubmit(replay: BeMusicReplay | undefined, chartEntry: LibraryChart, exScore?: number): void {
-    if (!this.submitThisPlay || replay === undefined) return;
+  maybeSubmit(
+    replay: BeMusicReplay | undefined,
+    chartEntry: LibraryChart,
+    exScore?: number,
+  ): (() => ChartRanking) | undefined {
+    if (!this.submitThisPlay || replay === undefined) return undefined;
+    const notSent = (message: string): (() => ChartRanking) => {
+      this.host.setStatus(message);
+      const ranking = unsentPlayRanking(message);
+      return () => ranking;
+    };
     if (!shouldSubmitPlay(this.submitRuleThisPlay, exScore, this.previousBestEXScore)) {
-      this.host.setStatus(playerText().lb.notImproved);
-      return;
+      return notSent(playerText().lb.notImproved);
     }
     const prepared = prepareScoreboardSubmission(replay, chartEntry.chart, chartEntry.chartPath);
-    if (!prepared.ok) {
-      this.host.setStatus(describeSkippedSubmission(prepared.reason));
-      return;
-    }
+    if (!prepared.ok) return notSent(describeSkippedSubmission(prepared.reason));
     const playedRuleset = replay.play.judgeRuleset ?? 'lr2';
+    const board = resolveReplayRecordPolicy(replay).scoreboard;
+    let sent = sendingPlayRanking(this.host.chartRanking?.(chartEntry), board, performance.now());
     void submitToScoreboard(prepared.submission, { client: describeSubmittingClient(this.host.recorder) })
       .then((result) => {
-        this.host.setStatus(
-          describeScoreboardResult(result, playedRuleset, resolveReplayRecordPolicy(replay).scoreboard),
-        );
+        const outcome = describeScoreboardResult(result, playedRuleset, board);
+        this.host.setStatus(outcome);
+        const now = performance.now();
+        if (result.status === 'failed') {
+          sent = failedPlayRanking(sent, now, outcome);
+        } else {
+          // A ranked play's place has readouts of its own: the message says only that it was sent.
+          const message = result.unranked === undefined ? playerText().lb.submitted : outcome;
+          sent = answeredPlayRanking(sent, result, playedRuleset, now, message);
+          this.host.submitted?.();
+        }
         // Refresh the account row; the submission may have changed what it shows.
         void this.refreshAccount();
       })
       .catch((error: unknown) => {
         this.host.warn('scoreboard submission failed', error);
         this.host.setStatus(playerText().lb.network);
+        if (sent.state === 'loading') sent = failedPlayRanking(sent, performance.now(), playerText().lb.network);
       });
+    return () => withSummaryCounts(sent, this.host.chartRanking?.(chartEntry));
   }
   /**
    * Sends a finished course run to the Scoreboard when "Submit to Scoreboard" was on when its last stage started,
@@ -307,19 +377,39 @@ export class ScoreboardPanel {
         this.host.setStatus(playerText().lb.courseNetwork);
       });
   }
-  /** Re-reads the account into the Options dialog's "Account" row and the shared header. */
-  async refreshAccount(): Promise<void> {
-    const { account, reached } = await readScoreboardAccount();
+  /**
+   * Re-reads the account into the Options dialog's "Account" row and the shared header. With `signInSilently`, a page
+   * that is signed out while someone signed in on another host goes to pick that sign-in up, as a page load through
+   * the Worker does; the service worker's cached shell and the back-forward cache skip the Worker.
+   */
+  async refreshAccount({ signInSilently = false }: { signInSilently?: boolean } = {}): Promise<void> {
+    const { account, reached, silentSignIn, owner } = await readScoreboardAccount();
+    if (
+      owner &&
+      currentLibraryOwner() &&
+      currentLibraryOwner() !== UNVERIFIED_OWNER &&
+      owner !== currentLibraryOwner()
+    ) {
+      location.reload();
+      return;
+    }
+    if (signInSilently && silentSignIn === true && window.top === window) {
+      location.assign(silentSignInPath(`${location.pathname}${location.search}${location.hash}`));
+      return;
+    }
     this.shownAccount = account;
     this.accountReady = true;
-    this.signedInName = account !== undefined && !account.anonymous ? account.displayName : undefined;
+    this.signedInName = accountPlayerName(account);
     const state = describeAccountChip(account).state;
     // A player who is signed in takes part: submitting turns on when they arrive signed in or sign in, not on every
     // refresh, so unticking it during a session sticks.
     if (shouldTurnOnSubmitting(this.shownState, state)) this.setSubmitting(true);
     this.shownState = state;
+    this.signedOut = reached && state === 'signed-out';
+    this.renderRankingInvitation();
     // Only an answer shapes the next visit's placeholder: a failed request (offline, a reload mid-request) says nothing.
     if (reached) rememberStartAccountState(state, defaultStorage());
+    if (reached) this.host.accountRead?.(account);
     this.renderAccountForm();
     this.renderStartAccount(account);
     setPlayerHeaderAccount(
@@ -333,11 +423,7 @@ export class ScoreboardPanel {
           },
     );
   }
-  /**
-   * Fills the Options dialog's account form: a skeleton until the account is read, then the account (or a Sign in
-   * heading) and its actions. The passkey, Google, Discord and Sign up buttons carry `data-auth-action`, which the
-   * account dialogs' handler runs; keeping and signing out run here and report in the status line.
-   */
+  /** Shows account controls in Options. Accounts owns registration, guest creation and sign-in. */
   private renderAccountForm(): void {
     const root = this.accountForm;
     if (root === undefined) return;
@@ -358,26 +444,6 @@ export class ScoreboardPanel {
     const locale = playerLang();
     const has = (action: Parameters<typeof view.actions.includes>[0]) => view.actions.includes(action);
     const takePart = () => this.setSubmitting(true);
-    const methods = has('sign-in-passkey')
-      ? html`${authButtonTemplate({
-            action: 'sign-in',
-            method: 'passkey',
-            label: copy.signInPasskey,
-            ...(view.state === 'anonymous' ? { variant: 'outline' as const } : {}),
-          })}
-          <div class="text-muted-foreground flex items-center gap-3 text-xs" role="separator">
-            <span class="bg-border h-px flex-1"></span>${copy.or}<span class="bg-border h-px flex-1"></span>
-          </div>
-          <div class="grid gap-2 sm:grid-cols-2">
-            ${authButtonTemplate({ action: 'sign-in-google', method: 'google', variant: 'outline', label: copy.signInGoogle })}
-            ${authButtonTemplate({
-              action: 'sign-in-discord',
-              method: 'discord',
-              variant: 'outline',
-              label: copy.signInDiscord,
-            })}
-          </div>`
-      : nothing;
     render(
       html`<section class="grid gap-3 border-b pb-4" data-state=${view.state}>
         ${
@@ -433,23 +499,18 @@ export class ScoreboardPanel {
               </button>`
             : nothing
         }
-        ${methods}
-        <be-music-status class="text-destructive text-sm" data-auth-status role="status" hidden></be-music-status>
-        ${
-          has('sign-up')
-            ? html`<footer class="text-muted-foreground flex items-center gap-1 text-sm">
-                ${copy.noAccount}
-                ${authButtonTemplate({ action: 'open-sign-up', label: copy.signUp, variant: 'link', className: 'btn px-0' })}
-              </footer>`
-            : nothing
-        }
+        ${has('sign-in') ? html`<button class="btn w-full" type="button" data-variant=${view.state === 'anonymous' ? 'outline' : nothing} @click=${() => this.openSignIn()}>${view.state === 'anonymous' ? copy.signIn : copy.entry}</button>` : nothing}
       </section>`,
       root,
     );
   }
-  /** Opens the sign-in dialog. The header's Sign in control calls this. */
+  /** Continue on Accounts and return to the current Play URL. */
   public openSignIn(): void {
-    this.openDialog('sign-in');
+    signInToScoreboard(this.shownAccount?.anonymous === true);
+  }
+  /** Signs out, as the account form's Sign out does; the header's account menu calls it. */
+  public signOut(): void {
+    void this.runAccountAction(playerText().account.signOut, signOutOfScoreboard);
   }
   /** Fills the start card's account row: who the plays go to, a link to their page, and the actions that fit. */
   private renderStartAccount(account: Awaited<ReturnType<typeof loadScoreboardAccount>>): void {
@@ -481,21 +542,24 @@ export class ScoreboardPanel {
             class="btn"
             type="button"
             data-size="sm"
-            data-variant=${action !== 'sign-up' && action !== 'keep' ? 'outline' : nothing}
+            data-variant=${action !== 'keep' && view.state !== 'signed-out' ? 'outline' : nothing}
             @click=${() => {
               const copy = playerText();
               if (action === 'sign-out') void this.runAccountAction(copy.account.signOut, signOutOfScoreboard);
               else if (action === 'keep') void this.runAccountAction(copy.account.manage, keepScoreboardAccount);
-              else if (action === 'sign-up') this.openDialog('sign-up');
-              else this.openDialog('sign-in');
+              else this.openSignIn();
             }}
           >
-            ${startAccountActionLabels()[action]}
+            ${startAccountActionLabels(view.state)[action]}
           </button>`,
       ),
       actions,
     );
   }
+  /**
+   * Turns submitting on or off everywhere it shows. Signing in turns it on without saving the settings, as arriving
+   * signed in does again: a save would make this browser's options look newer than the account's, about to be read.
+   */
   private setSubmitting(value: boolean): void {
     this.host.settings().submitToScoreboard = value;
     const checkbox = document.querySelector<HTMLInputElement>('#start-submit');

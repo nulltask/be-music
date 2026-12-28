@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { formatPlaybackTime, resolvePlaybackSeconds, resolveSeekTarget } from './playback.ts';
+import { formatPlaybackTime, resolvePlaybackSeconds, resolveSeekTarget, resolveHiSpeedPercent } from './playback.ts';
 
 describe('formatPlaybackTime', () => {
   it('shows minutes and seconds, and hours from an hour', () => {
@@ -33,4 +33,8 @@ describe('resolvePlaybackSeconds', () => {
     expect(resolvePlaybackSeconds(12, 90, 200)).toBe(90);
     expect(resolvePlaybackSeconds(Number.NaN, 90)).toBe(0);
   });
+});
+
+it('places a hi-speed on the 1 to 10 slider', () => {
+  expect([1, 5.5, 10, 0.5, 100].map(resolveHiSpeedPercent)).toEqual([0, 50, 100, 0, 100]);
 });

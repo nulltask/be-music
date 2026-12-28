@@ -4,6 +4,8 @@ async function notePixels(player: Player): Promise<number> {
   const nativeNotes = player.page.locator('be-music-notes canvas');
   const native = (await nativeNotes.count()) > 0;
   const canvas = native ? nativeNotes : player.page.locator('#stage canvas');
+  // The native playfield hides its notes canvas while no note is on the lanes: nothing to screenshot, and no pixel.
+  if (native && !(await nativeNotes.isVisible())) return 0;
   return player.page.evaluate(
     async ({ base64, native }) => {
       const image = new Image();

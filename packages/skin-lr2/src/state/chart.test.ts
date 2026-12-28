@@ -1,4 +1,4 @@
-import { createEmptyJSON } from '@be-music/chart-source';
+import { createEmptyJSON, type BeMusicEvent, type BMSControlFlowEntry } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_OP, LR2_TEXT } from '../ids/index.ts';
 import {
@@ -44,6 +44,43 @@ describe('resolveLR2ChartFeatures', () => {
     const random = createEmptyJSON();
     random.bms.controlFlow = [{ kind: 'directive', command: 'RANDOM', value: '2' }];
     expect(resolveLR2ChartFeatures(random).random).toBe(true);
+  });
+
+  it('tells a bmson or LRX key note with a length from a held sound of the background', () => {
+    const chart = (channel: string, note: Pick<BeMusicEvent, 'bmson' | 'lrx'>) => {
+      const json = createEmptyJSON();
+      json.events = [{ measure: 0, channel, position: [0, 1], value: '01', ...note }];
+      return resolveLR2ChartFeatures(json).longNote;
+    };
+    expect(chart('11', { bmson: { l: 240 } })).toBe(true);
+    expect(chart('11', { bmson: { l: 0 } })).toBe(false);
+    expect(chart('01', { bmson: { l: 240 } })).toBe(false);
+    expect(chart('28', { lrx: { length: 1 } })).toBe(true);
+  });
+
+  it('reads the #DEFAULT branch of a #CONDITIONAL block, not one a #RANDOM draw decides', () => {
+    const line = (channel: string): BMSControlFlowEntry => ({
+      kind: 'object',
+      measure: 1,
+      channel,
+      events: [{ measure: 1, channel, position: [0, 1], value: '01' }],
+    });
+    const block = (...lines: BMSControlFlowEntry[]): BMSControlFlowEntry[] => [
+      { kind: 'directive', command: 'CONDITIONAL', value: '1' },
+      { kind: 'directive', command: 'DEFAULT' },
+      ...lines,
+      { kind: 'directive', command: 'ENDCONDITIONAL' },
+    ];
+    const chart = createEmptyJSON();
+    chart.bms.controlFlow = [
+      ...block(line('04'), line('51')),
+      { kind: 'directive', command: 'RANDOM', value: '2' },
+      { kind: 'directive', command: 'IF', value: '1' },
+      ...block(line('08')),
+      { kind: 'directive', command: 'ENDIF' },
+      { kind: 'directive', command: 'ENDRANDOM' },
+    ];
+    expect(resolveLR2ChartFeatures(chart)).toEqual({ bga: true, longNote: true, bpmChange: false, random: true });
   });
 });
 

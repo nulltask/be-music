@@ -134,6 +134,83 @@
       "when": 1793578541557,
       "tag": "0019_rejudge_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797171770349,
+      "tag": "0020_replay_reuse",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797171771349,
+      "tag": "0021_rivals",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797171772349,
+      "tag": "0022_difficulty_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797171773349,
+      "tag": "0023_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797171774349,
+      "tag": "0024_replay_stats",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1797171775349,
+      "tag": "0025_score_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797192089386,
+      "tag": "0026_rival_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797412875531,
+      "tag": "0027_score_bmd",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1797650000000,
+      "tag": "0028_legacy_long_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798250000000,
+      "tag": "0029_dx_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1798425500537,
+      "tag": "0030_chart_file_claims",
+      "breakpoints": true
     }
   ]
 }

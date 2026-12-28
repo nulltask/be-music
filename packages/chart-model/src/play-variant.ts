@@ -2,7 +2,12 @@ import { resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './gen
 import { KEYBOARD_MODE_HINT_VARIANTS, resolveKeyboardModeHint } from './keyboard-mode-hint.ts';
 import { normalizeChannel } from '@be-music/chart-source';
 import { PLAY_MODE_LAYOUTS } from './play-modes.ts';
-import { EXTENDED_LANE_CODE_MIN, isPlayableChannel, mapBMSLongNoteChannelToPlayable } from './channels.ts';
+import {
+  EXTENDED_LANE_CODE_MIN,
+  isPlayableNormalizedChannel,
+  mapBMSLongNoteNormalizedChannelToPlayable,
+} from './channels.ts';
+import { classifyExtensionChannel } from './extension-channels.ts';
 
 /**
  * LR2 / beatoraja play-skin lane family. `'24'` / `'48'` are the Keyboardmania-style keyboard modes whose lanes run
@@ -17,6 +22,7 @@ export interface ChartPlayVariantInput {
   events: ReadonlyArray<{ channel: string }>;
   bms?: {
     player?: number;
+    keyMode?: 4 | 6 | 8;
   };
   /**
    * The bmson `mode_hint` (`json.bmson.info.modeHint`). The Keyboardmania and generic hints are authoritative — see
@@ -40,12 +46,12 @@ const BME_NINE_KEY_CHANNELS: readonly string[] = laneChannelsOf('9-bme');
 /** PMS-STD keys 6..9, authored on the 2P bank (`22..25`). */
 const PMS_STD_2P_CHANNELS: readonly string[] = laneChannelsOf('9-pms').filter((channel) => channel.startsWith('2'));
 /** The That-Which-Must-Not-Be-Named 2P side PMS-STD never uses: `21`, the 6 / 7 keys `28` / `29`, the scratch `26` and the FREE ZONE `27`. */
-const _____ONLY_2P_CHANNELS: readonly string[] = [
+const DX_ONLY_2P_CHANNELS: readonly string[] = [
   ...laneChannelsOf('14'),
   ...PLAY_MODE_LAYOUTS['14'].freeZones.map((zone) => zone.channel),
 ].filter((channel) => channel.startsWith('2') && !PMS_STD_2P_CHANNELS.includes(channel));
 /** The 6 / 7 key columns (`18` / `19` / `28` / `29`): the lanes 14 KEY has and 10 KEY lacks. */
-const _____SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter(
+const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter(
   (channel) => !laneChannelsOf('10').includes(channel),
 );
 
@@ -59,7 +65,9 @@ const _____SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filt
  *
  * Lane usage counts the `1x` / `2x` lane channels plus the `5x` / `6x` `#LNTYPE` long-note channels mapped to their
  * lanes, so `#LNOBJ` and `#LNTYPE` notations of the same chart classify alike. Mines (`Dx` / `Ex`) and invisible
- * objects (`3x` / `4x`) never count.
+ * objects (`3x` / `4x`) count for the 2P side and the 6 / 7 key columns (rule 5, and the 2P side of the others), as in
+ * beatoraja; LR2 counts the invisible ones. They are no sign of a 24-key or POPN-9 chart, which neither player reads
+ * from the lanes: rules 0, 2, 3 and 4 look for their channels among the notes alone.
  *
  * Detection order — first match wins:
  *
@@ -95,6 +103,31 @@ const _____SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filt
  *      `5` / `10` like beatoraja reads it (Be-Music decision, see docs/format-compat.md §5).
  */
 export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlayVariant {
+  return resolvePlayVariantOfChannels(chart, () => collectAuthoredChannels(chart.events));
+}
+
+/**
+ * The channels `events` are on, as authored. A chart has thousands of events on a few dozen channels, so what depends on
+ * the channels alone looks at each once. Not part of the package API.
+ */
+export function collectAuthoredChannels(events: ReadonlyArray<{ channel: string }>): ReadonlySet<string> {
+  const channels = new Set<string>();
+  // Objects of one channel follow each other in a chart, and comparing two strings costs less than looking one up.
+  let previous: string | undefined;
+  for (const { channel } of events) {
+    if (channel === previous) continue;
+    channels.add(channel);
+    previous = channel;
+  }
+  return channels;
+}
+
+/** {@link resolveChartPlayVariant} for a caller that keeps the chart's channels. Not part of the package API. */
+export function resolvePlayVariantOfChannels(
+  chart: Omit<ChartPlayVariantInput, 'events'>,
+  listChannels: () => ReadonlySet<string>,
+): ChartPlayVariant {
+  if (chart.bms?.keyMode) return `generic-${chart.bms.keyMode}`;
   const genericKeys = resolveGenericBmsonKeyCount(chart.bmson?.info?.modeHint);
   if (genericKeys !== undefined) return `generic-${genericKeys}`;
   const keyboardHint = resolveKeyboardModeHint(chart.bmson?.info?.modeHint);
@@ -104,25 +137,26 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   }
   const lrxVariant = resolveLRXLaneTypeVariant(chart.lrx?.laneType);
   if (lrxVariant !== undefined) return lrxVariant;
-  const channels = new Set<string>();
-  for (const event of chart.events) {
-    const channel = normalizeChannel(event.channel);
-    if (isPlayableChannel(channel)) {
-      channels.add(channel);
-      continue;
-    }
-    // `#LNTYPE` long notes live on `5x` / `6x` but occupy the same lane as `1x` / `2x`, so they count as that lane.
-    const longNoteLane = mapBMSLongNoteChannelToPlayable(channel);
-    if (longNoteLane !== undefined) {
-      channels.add(longNoteLane);
-    }
+  const noteLanes = new Set<string>();
+  /** {@link noteLanes} and the lanes of the mines and invisible objects. */
+  const lanes = new Set<string>();
+  let usesPlayer2 = false;
+  let usesExtendedLane = false;
+  for (const authored of listChannels()) {
+    const channel = normalizeChannel(authored);
+    const noteLane = resolveUsedLane(channel);
+    const lane = noteLane ?? resolveUnjudgedLane(channel);
+    if (lane === undefined) continue;
+    lanes.add(lane);
+    if (lane.charCodeAt(0) === 0x32) usesPlayer2 = true;
+    if (noteLane === undefined) continue;
+    noteLanes.add(noteLane);
+    if (noteLane.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN) usesExtendedLane = true;
   }
-  const usesPlayer2 = [...channels].some((channel) => channel.startsWith('2'));
 
   // Rule 0 — 24-key (Keyboardmania) family. Lanes past the classic nine columns are only reachable through the
   // extended `1A..1Z` / `2A..2Z` channels, so a single extended lane is an unambiguous marker. Checked before every
   // other rule because a 24-key chart also populates all nine classic 1P columns, which rule 3 would claim for `'9'`.
-  const usesExtendedLane = [...channels].some((channel) => channel.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN);
   if (usesExtendedLane) {
     return usesPlayer2 ? '48' : '24';
   }
@@ -132,14 +166,14 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   }
   // `#PLAYER 3` is "DP or 9-key", so the POPN-9 reading needs the That-Which-Must-Not-Be-Named 2P side (`21` / `26..29`) to be absent: a
   // double-play chart with a FREE ZONE on `17` stays That-Which-Must-Not-Be-Named DP.
-  const usesOther2P = _____ONLY_2P_CHANNELS.some((c) => channels.has(c));
-  if (chart.bms?.player === 3 && channels.has('17') && !usesOther2P) {
+  const usesOther2P = DX_ONLY_2P_CHANNELS.some((c) => lanes.has(c));
+  if (chart.bms?.player === 3 && noteLanes.has('17') && !usesOther2P) {
     return '9';
   }
 
   // Rule 3 — BME POPN-9: 1P chart that authors every one of `11..19`. The That-Which-Must-Not-Be-Named 7K format never populates all
   // nine, so a full 1P keyboard is a strong POPN-9 signal regardless of `#PLAYER` or filename extension.
-  if (BME_NINE_KEY_CHANNELS.every((c) => channels.has(c)) && !usesPlayer2) {
+  if (BME_NINE_KEY_CHANNELS.every((c) => noteLanes.has(c)) && !usesPlayer2) {
     return '9';
   }
 
@@ -150,18 +184,68 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   // WITHOUT `21` / `26..29` is a reliable PMS-STD signal regardless of 1P-side scratch (`16`) or 6/7K
   // column (`18` / `19`) use. (A chart that combines `22..25` with 1P scratch is a non-standard hybrid
   // — we resolve it as POPN-9 since `22..25` is the POPN-specific signature.)
-  const usesPMSStd2P = PMS_STD_2P_CHANNELS.some((c) => channels.has(c));
+  const usesPMSStd2P = PMS_STD_2P_CHANNELS.some((c) => noteLanes.has(c));
   if (usesPMSStd2P && !usesOther2P) {
     return '9';
   }
 
   // Rule 5 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
   // does not complete the mode: beatoraja reads the mode from the lanes in use, and so do we.
-  const uses6or7 = _____SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
+  const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => lanes.has(channel));
   if (usesPlayer2) {
     return uses6or7 ? '14' : '10';
   }
   return uses6or7 ? '7' : '5';
+}
+
+/** The `1x` / `2x` lane an object of a normalized channel counts as using, or `undefined` when it uses none. */
+function resolveUsedLane(channel: string): string | undefined {
+  if (isPlayableNormalizedChannel(channel)) return channel;
+  // `#LNTYPE` long notes live on `5x` / `6x` but occupy the same lane as `1x` / `2x`, so they count as that lane.
+  return mapBMSLongNoteNormalizedChannelToPlayable(channel) ?? resolveExtensionLane(channel);
+}
+
+/**
+ * The `1x` / `2x` lane a mine (`Dx` / `Ex`) or an invisible object (`3x` / `4x`) of a normalized channel sits on, or
+ * `undefined` for any other channel.
+ */
+function resolveUnjudgedLane(channel: string): string | undefined {
+  if (channel.length !== 2) return undefined;
+  const kind = channel[0]!;
+  const side = kind === 'D' || kind === '3' ? '1' : kind === 'E' || kind === '4' ? '2' : undefined;
+  if (side === undefined) return undefined;
+  const lane = `${side}${channel[1]!}`;
+  return isPlayableNormalizedChannel(lane) ? lane : undefined;
+}
+
+/**
+ * {@link resolveUnjudgedLane} for a lane that can change the lane mode: the 2P side and the 1P 6 / 7 key columns. A mine
+ * or an invisible object on any other lane leaves the mode as it is.
+ */
+export function resolveModeDecidingUnjudgedLane(channel: string): string | undefined {
+  const lane = resolveUnjudgedLane(channel);
+  return lane !== undefined && (lane.charCodeAt(0) === 0x32 || DX_SIX_SEVEN_KEY_CHANNELS.includes(lane))
+    ? lane
+    : undefined;
+}
+
+/**
+ * The lane an object of a KaleidBeat potion or dummy channel counts as using, as a note there does: a lane that only
+ * they sit on is still one of the chart's lanes. `undefined` for any other channel, and for their `x7`, which is not a
+ * lane of the classic layouts and decides nothing.
+ */
+export function resolveExtensionLane(channel: string): string | undefined {
+  const extension = classifyExtensionChannel(channel);
+  if (
+    extension === undefined ||
+    extension.kind === 'barline' ||
+    extension.kind === 'free-zone' ||
+    extension.kind === 'free-zone-long' ||
+    extension.lane.endsWith('7')
+  ) {
+    return undefined;
+  }
+  return extension.lane;
 }
 
 /**

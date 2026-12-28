@@ -9,6 +9,9 @@ describe('OpenAPI document', () => {
   test('describes every route of /api/v0 from its schemas', async () => {
     const spec = await generateSpecs(api, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] });
     expect(Object.keys(spec.paths ?? {}).sort()).toEqual([
+      '/charts/offers',
+      '/charts/summaries',
+      '/charts/{chartFingerprint}/opponents',
       '/charts/{chartFingerprint}/scoreboard',
       '/charts/{chartFingerprint}/scoreboard/me',
       '/course-scores',
@@ -18,22 +21,36 @@ describe('OpenAPI document', () => {
       '/courses/{courseFingerprint}',
       '/courses/{courseFingerprint}/scoreboard',
       '/courses/{courseFingerprint}/scoreboard/me',
+      '/events',
+      '/events/{id}',
+      '/events/{id}/entry',
       '/me',
       '/me/avatar',
+      '/me/blocks',
+      '/me/blocks/{handle}',
+      '/me/events',
+      '/me/near',
+      '/me/overtaken',
+      '/me/rivals',
+      '/me/rivals/{handle}',
+      '/me/rivals/{handle}/charts',
+      '/me/summary',
+      '/players/{handle}/tables/{tableId}',
       '/scores',
       '/scores/{id}',
       '/scores/{id}/card',
       '/scores/{id}/replay',
+      '/tables',
     ]);
     const ranking = spec.paths?.['/charts/{chartFingerprint}/scoreboard']?.get;
     // The query parameters come from the validator the route runs.
     expect(ranking?.parameters?.map((parameter) => ('name' in parameter ? parameter.name : undefined))).toEqual(
-      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'offset', 'limit']),
+      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'rivals', 'offset', 'limit']),
     );
     // A course ranking takes the same filters as a chart's.
     const courseRanking = spec.paths?.['/courses/{courseFingerprint}/scoreboard']?.get;
     expect(courseRanking?.parameters?.map((parameter) => ('name' in parameter ? parameter.name : undefined))).toEqual(
-      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'offset', 'limit']),
+      expect.arrayContaining(['ruleset', 'assisted', 'anonymous', 'played', 'rivals', 'offset', 'limit']),
     );
     // Committed next to the package so API changes show up in review; refresh it with `vp test run -u`.
     await expect(`${JSON.stringify(spec, null, 2)}\n`).toMatchFileSnapshot('../../openapi.json');

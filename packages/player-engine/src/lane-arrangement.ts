@@ -6,11 +6,13 @@
  * Every draw comes from a side's seed through Java's `Random`, or from the `random` the caller passes, so the
  * arrangement is reproducible from the seeds it returns.
  */
+import { linkJudgedZones } from './core/judged-zones.ts';
 import { PLAY_MODE_LAYOUTS, type ChartPlayVariant } from '@be-music/chart-model';
 import { isOnePlayerBattleMode } from './core/battle-mode.ts';
 import type { PreparedPlaybackChartData } from './core/bootstrap.ts';
 import { arrangeChartPlayLanes } from './core/chart-play-lanes.ts';
 import type { ChartPlayArrangement, ChartPlaySelection } from './core/chart-play-options.ts';
+import { resolveConditionalPlayBlocks } from './core/conditional-play.ts';
 import { resolveLaneOptionChannels } from './core/lane-layout.ts';
 import { collectLR2SortObjects } from './lane-lr2-sort-objects.ts';
 import { createBeatorajaLaneRandom, parseLaneRandomSeed } from './lane-random-source.ts';
@@ -72,15 +74,22 @@ export function arrangeChartLanes(
 ): ChartLaneArrangementResult {
   const { selection: lanes } = options;
   const ruleset = options.ruleset ?? 'lr2';
-  const playVariant = prepared.resolvedChart.playVariant;
-  const arrays = [prepared.notes, prepared.landmineNotes, prepared.invisibleNotes] as Array<Array<{ channel: string }>>;
+  // Both pedal encodings have one seven-key side and a dedicated, fixed pedal.
+  const pedal = prepared.laneDisplayMode === 'FOOTPEDAL';
+  const playVariant = pedal ? '7' : prepared.resolvedChart.playVariant;
+  // KaleidBeat dummy taps and long notes take the lane options with the notes, placed as invisible objects are.
+  const invisibleObjects =
+    prepared.dummyNotes === undefined
+      ? prepared.invisibleNotes
+      : [...prepared.invisibleNotes, ...prepared.dummyNotes].sort((left, right) => left.seconds - right.seconds);
+  const arrays = [prepared.notes, prepared.landmineNotes, invisibleObjects] as Array<Array<{ channel: string }>>;
   const [notes, mines, invisibles] = arrays as [
     Array<{ channel: string }>,
     Array<{ channel: string }>,
     Array<{ channel: string }>,
   ];
   const battleDuplicated = isDuplicatedBattle(prepared.battleMode ?? 'OFF');
-  const dpFlipped = applyDPFlip(prepared, options, battleDuplicated, arrays);
+  const dpFlipped = !pedal && applyDPFlip(prepared, options, battleDuplicated, arrays);
   const seeds: { p1?: string; p2?: string } = {};
   const laneChannels = (side: LaneSide) => resolveLaneOptionChannels(side, playVariant, prepared.laneBindings);
   const laneRandom = (side: LaneSide): (() => number) =>
@@ -105,8 +114,13 @@ export function arrangeChartLanes(
     applyBattleRandomMode(battleRandom, laneChannels('1P'), laneChannels('2P'), laneRandom('1P'), ...arrays);
 
   const lr2Sort = collectLR2SortInput(prepared, lanes, ruleset, playVariant, options.course === true, arrays);
+  const conditionalBlocks = resolveConditionalPlayBlocks(
+    prepared.resolvedChart.source.bms.conditionalBlocks ?? [],
+    prepared.resolvedChart,
+  );
   for (const side of ['1P', '2P'] as const) {
     const first = side === '1P';
+    if (pedal && !first) continue;
     const selected = (first ? lanes.random1P : lanes.random2P) ?? 'OFF';
     applyRandomMode(
       notes,
@@ -125,6 +139,7 @@ export function arrangeChartLanes(
         side,
         flipped: dpFlipped,
         playVariant,
+        conditionalBlocks,
         ...lr2Sort,
       },
       mines,
@@ -152,6 +167,8 @@ export function arrangeChartLanes(
         applyRandomMode(notes, laneChannels(side), 'MIRROR', options.random, {}, mines, invisibles);
     }
   }
+  // The lanes moved: a judged FREE ZONE is played on the scratch lane beside its column as it is now.
+  linkJudgedZones(prepared);
   return { seeds };
 }
 
@@ -183,8 +200,11 @@ function applyDPFlip(
     !chartCopied &&
     flipVariant !== undefined &&
     DOUBLE_PLAY_VARIANTS.includes(flipVariant);
-  if (flipped) for (const array of arrays) for (const object of array) object.channel = flipDPChannel(object.channel);
-  return flipped;
+  if (!flipped) return false;
+  for (const array of arrays) for (const object of array) object.channel = flipDPChannel(object.channel);
+  // A FREE ZONE column changes sides with its notes, or they would play and record as long notes.
+  prepared.activeFreeZoneChannels = new Set([...prepared.activeFreeZoneChannels].map(flipDPChannel));
+  return true;
 }
 
 /**

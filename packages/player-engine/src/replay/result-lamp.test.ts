@@ -28,6 +28,19 @@ describe('resolveRulesetResultLamp', () => {
     expect(resolveRulesetResultLamp(broken, 'beatoraja')).toBe('NORMAL');
   });
 
+  test('a stored verdict decides over the counts; a result stored without one keeps the lamp the counts give', () => {
+    // A `#CONDITIONAL` branch longer than the default's: seven notes judged on a chart that counts four.
+    const longer = { ...result({ type: 'GROOVE', cleared: true }, { pgreat: 5, great: 0, good: 0, bad: 0, poor: 2 }) };
+    longer.noteCount = 4;
+    expect(resolveRulesetResultLamp({ ...longer, fullCombo: false }, 'lr2')).toBe('NORMAL');
+    expect(resolveRulesetResultLamp(longer, 'lr2')).toBe('FULL_COMBO');
+    // A shorter one: four notes judged on a chart that counts seven.
+    const shorter = result({ type: 'NORMAL', cleared: true }, { pgreat: 4, great: 0, good: 0, bad: 0, poor: 0 });
+    shorter.noteCount = 7;
+    expect(resolveRulesetResultLamp({ ...shorter, fullCombo: true }, 'beatoraja')).toBe('MAX');
+    expect(resolveRulesetResultLamp(shorter, 'beatoraja')).toBe('NORMAL');
+  });
+
   test('LR2 awards a full combo before gauge failure, while other rulesets still require a clear', () => {
     expect(resolveRulesetResultLamp(result({ type: 'HARD', cleared: false }, { bad: 0, poor: 0 }), 'lr2')).toBe(
       'FULL_COMBO',
@@ -36,7 +49,7 @@ describe('resolveRulesetResultLamp', () => {
 
   test('an incomplete LR2 play and an uncleared beatoraja or That-Which-Must-Not-Be-Named full combo still fail', () => {
     expect(resolveRulesetResultLamp(result({ type: 'GROOVE', cleared: false }), 'lr2')).toBe('FAILED');
-    for (const ruleset of ['beatoraja', '____'] as const) {
+    for (const ruleset of ['beatoraja', 'dx'] as const) {
       expect(resolveRulesetResultLamp(result({ type: 'NORMAL', cleared: false }, { bad: 0, poor: 0 }), ruleset)).toBe(
         'FAILED',
       );
@@ -45,12 +58,12 @@ describe('resolveRulesetResultLamp', () => {
 
   test.each([
     ['ASSIST-EASY', 'beatoraja', 'LIGHT_ASSIST_EASY'],
-    ['ASSISTED-EASY', '____', 'ASSIST_EASY'],
-    ['ASSISTED-EASY', '____', 'ASSIST_EASY'],
+    ['ASSISTED-EASY', 'dx', 'ASSIST_EASY'],
+    ['ASSISTED-EASY', 'dx', 'ASSIST_EASY'],
     ['EASY', 'lr2', 'EASY'],
     ['GROOVE', 'lr2', 'NORMAL'],
     ['NORMAL', 'beatoraja', 'NORMAL'],
-    ['HARD', '____', 'HARD'],
+    ['HARD', 'dx', 'HARD'],
     ['EX-HARD', 'beatoraja', 'EX_HARD'],
     ['DEATH', 'lr2', 'NORMAL'],
     ['DEATH', 'beatoraja', 'EX_HARD'],
@@ -71,7 +84,7 @@ describe('resolveRulesetResultLamp', () => {
     expect(resolveRulesetResultLamp(perfect, 'beatoraja')).toBe('PERFECT');
     expect(resolveRulesetResultLamp(max, 'beatoraja')).toBe('MAX');
     expect(resolveRulesetResultLamp(max, 'lr2')).toBe('FULL_COMBO');
-    expect(resolveRulesetResultLamp(max, '____')).toBe('FULL_COMBO');
+    expect(resolveRulesetResultLamp(max, 'dx')).toBe('FULL_COMBO');
   });
 
   test('a chart without notes takes its gauge’s lamp', () => {
@@ -95,5 +108,25 @@ describe('resolveRulesetResultMissCount', () => {
     const mines = { ...result({ type: 'GROOVE', cleared: false }, { poor: 3 }), noteCount: 21, minePoor: 2 };
     // 1 BAD + 3 POORs + 3 empty POORs, plus the 2 notes the mine POORs do not stand for.
     expect(resolveRulesetResultMissCount(mines)).toBe(9);
+  });
+
+  test('the play’s own count tells the notes never judged where a note goes by without a POOR', () => {
+    const early = { ...result({ type: 'HARD', cleared: false }), noteCount: 40, judgedNotes: 22 };
+    // 1 BAD + 1 POOR + 3 empty POORs, plus the 18 notes never reached.
+    expect(resolveRulesetResultMissCount(early)).toBe(23);
+  });
+
+  test('a play of a chart with `#CONDITIONAL` blocks counts the unjudged notes of the branches it took', () => {
+    // 19 of the notes are judged, 5 of them (with the empty POORs) in the BP.
+    const ended = { ...result({ type: 'NORMAL', cleared: true }), fullCombo: false, playedNoteCount: 19 };
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 30 })).toBe(5);
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10 })).toBe(5);
+    expect(resolveRulesetResultMissCount({ ...ended, noteCount: 10, playedNoteCount: 25 })).toBe(11);
+  });
+
+  test('an older result without the played notes left none unjudged when it is a full combo by its own verdict', () => {
+    const shorter = { ...result({ type: 'NORMAL', cleared: true }, { bad: 0, poor: 0, emptyPoor: 0 }), noteCount: 30 };
+    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: true })).toBe(0);
+    expect(resolveRulesetResultMissCount({ ...shorter, fullCombo: false })).toBeGreaterThan(0);
   });
 });

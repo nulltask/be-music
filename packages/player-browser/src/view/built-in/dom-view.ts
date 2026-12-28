@@ -121,6 +121,7 @@ export class DOMSelectView
         focus: (index) => send({ type: 'browse', command: { type: 'jump', index } }),
         activate: () => send({ type: 'activate' }),
         back: () => send({ type: 'browse', command: { type: 'close' } }),
+        filterFolder: (filter) => send({ type: 'browse', command: { type: 'folder-filter', filter } }),
         search: (text) => send({ type: 'browse', command: { type: 'search', text } }),
         play: (autoPlay) => send({ type: 'start', autoPlay }),
         setPlayOption: (key, value) => send({ type: 'set-play-option', key, value }),
@@ -164,17 +165,26 @@ export class DOMSelectView
     if (frame.revision === this.revision && this.launching === launching) return;
     this.revision = frame.revision;
     this.launching = launching;
+    const folder = frame.browse.path.at(-1);
     const focused = frame.entries[frame.cursor];
+    const { records } = frame;
     this.mount.update({
       ...this.presentation,
       revision: frame.revision,
+      // New functions with every revision, so an element that keeps them draws again.
+      chartBestRecord: (chart) => records.chart(chart),
+      chartScoreboard: (chart) => records.scoreboard?.(chart),
       entries: frame.entries,
       selectedIndex: frame.cursor,
+      folderMenu: frame.panel === 9,
       folderLabel: frame.browse.path.at(-1)?.label,
       searchQuery: frame.browse.searchText,
+      ...(folder && !folder.courses && !folder.folders && !frame.browse.searchText
+        ? { folderFilter: frame.browse.folderFilter ?? null, hiddenOfflineCount: frame.hiddenOfflineCount ?? 0 }
+        : {}),
       ...(frame.searchError !== undefined ? { searchError: frame.searchError } : {}),
       playOptions: frame.playOptions,
-      playOptionChoices: PLAY_OPTION_CHOICES,
+      playOptionChoices: { ...PLAY_OPTION_CHOICES, sort: frame.sortChoices },
       hasReadme: focused?.kind === 'chart' && hasReadtextForChart(frame.library, focused.chart),
       launching,
     });

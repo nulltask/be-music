@@ -1,6 +1,7 @@
 import {
   playsAtKeysoundVolume,
   resolveChart,
+  resolveChartMIDIFile,
   volWAVToLinearGain,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
@@ -40,6 +41,7 @@ interface FallbackSignaturePayload {
   baseBPM: number;
   tempoPoints: Array<[beat: number, bpm: number, seconds: number]>;
   stopPoints: Array<[beat: number, seconds: number]>;
+  midiFile?: string;
   triggers: Array<
     [
       seconds: number,
@@ -470,14 +472,19 @@ async function resolveFallbackPreviewIdentity(
   const resolved = resolveChart(chart);
   const resolver = resolved.timing;
   const triggers = resolved.sampleTriggers;
-  if (triggers.length === 0) {
+  const midiFile = resolveChartMIDIFile(chart);
+  if (triggers.length === 0 && midiFile === undefined) {
     return undefined;
   }
 
-  const firstTriggerSeconds = Math.max(
-    0,
-    triggers.reduce((minimum, trigger) => Math.min(minimum, trigger.seconds), Number.POSITIVE_INFINITY),
-  );
+  // The chart's `#MIDIFILE` starts with the chart, before any object.
+  const firstTriggerSeconds =
+    midiFile !== undefined
+      ? 0
+      : Math.max(
+          0,
+          triggers.reduce((minimum, trigger) => Math.min(minimum, trigger.seconds), Number.POSITIVE_INFINITY),
+        );
   if (!Number.isFinite(firstTriggerSeconds)) {
     return undefined;
   }
@@ -486,6 +493,7 @@ async function resolveFallbackPreviewIdentity(
     baseBPM: chart.metadata.bpm,
     tempoPoints: resolver.tempoPoints.map((point) => [point.beat, point.bpm, point.seconds]),
     stopPoints: resolver.stopPoints.map((point) => [point.beat, point.seconds]),
+    ...(midiFile !== undefined ? { midiFile: midiFile.path } : {}),
     triggers: triggers.map((trigger) => [
       trigger.seconds,
       trigger.beat,
@@ -545,6 +553,7 @@ function computeFallbackContinueKey(payload: FallbackSignaturePayload): string {
   for (const [beat, seconds] of payload.stopPoints) {
     lines.push(`stop:${encodeSignatureNumber(beat)}:${encodeSignatureNumber(seconds)}`);
   }
+  if (payload.midiFile !== undefined) lines.push(`midi:${normalizePath(payload.midiFile)}`);
   const normalizedTriggers = payload.triggers
     .map(
       ([seconds, beat, sampleKey, samplePath, sampleOffsetSeconds, sampleDurationSeconds, sampleSliceId, voice]) =>

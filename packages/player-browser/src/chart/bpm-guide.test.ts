@@ -41,7 +41,8 @@ test('labels actual #SCROLL and #SPEED changes from a rate of 1, with up to two 
     ],
   );
   expect(events.map(({ beat, kind, text, seconds }) => ({ beat, kind, text, seconds }))).toEqual([
-    { beat: 6, kind: 'speed', text: 'SPEED 2', seconds: 3 },
+    // The first #SPEED counts from the start of the chart.
+    { beat: 0, kind: 'speed', text: 'SPEED 2', seconds: 0 },
     { beat: 8, kind: 'scroll', text: 'SCROLL 0.5', seconds: 4 },
     { beat: 10, kind: 'speed', text: 'SPEED 1', seconds: 5 },
     { beat: 16, kind: 'scroll', text: 'SCROLL -1.26', seconds: 8 },

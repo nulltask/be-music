@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '../../chart-source/src/index.ts';
-import { countScoredNotes, isFreeZoneChannel, isHeldLongNote, isInvisibleNoteChannel, resolveChart } from './index.ts';
+import {
+  countScoredNotes,
+  detectFootPedal,
+  isCountedNote,
+  isFreeZoneChannel,
+  isHeldLongNote,
+  isInvisibleNoteChannel,
+  resolveChart,
+} from './index.ts';
 
 function event(measure: number, channel: string, value: string, position: [number, number] = [0, 1]): BeMusicEvent {
   return { measure, channel, position, value };
@@ -45,6 +53,59 @@ describe('resolveChart', () => {
     expect(resolved.shadowedNotes.map((note) => note.sampleKey)).toEqual(['02']);
   });
 
+  test('drops the mines a note of their lane takes the place of', () => {
+    const json = bmsChart([
+      event(1, '11', '01'),
+      event(1, 'D1', '0A'),
+      event(1, 'D2', '0A'),
+      event(2, '53', '01'),
+      event(2, 'D3', '01'),
+      event(2, 'D3', '02', [1, 2]),
+      event(3, '53', '01'),
+      event(3, 'D3', '03'),
+      event(3, 'D3', '04', [1, 192]),
+    ]);
+    json.bms.lnType = 1;
+    const mines = resolveChart(json).mines.map(({ channel, beat, damage }) => [channel, beat, damage]);
+    expect(mines).toEqual([
+      ['12', 4, 10],
+      ['13', 12 + 4 / 192, 4],
+    ]);
+  });
+
+  test('keeps every mine with keepCoveredMines', () => {
+    const json = bmsChart([
+      { channel: '11', measure: 0, position: [0, 4], value: '01' },
+      { channel: 'D1', measure: 0, position: [0, 4], value: '0A' },
+      { channel: 'D2', measure: 0, position: [1, 4], value: '0B' },
+      { channel: 'D2', measure: 0, position: [1, 4], value: '0C' },
+    ]);
+    const damageOf = (keepCoveredMines?: boolean) =>
+      resolveChart(json, { keepCoveredMines }).mines.map(({ channel, damage }) => [channel, damage]);
+    expect(damageOf(true)).toEqual([
+      ['11', 10],
+      ['12', 11],
+      ['12', 12],
+    ]);
+    expect(damageOf()).toEqual([['12', 11]]);
+  });
+
+  test('keeps the mine of the first line at one position', () => {
+    const at = (value: string, bmsLineOrder: number): BeMusicEvent => ({ ...event(1, 'D1', value), bmsLineOrder });
+    for (const events of [
+      [at('0A', 2), at('05', 7)],
+      [at('05', 7), at('0A', 2)],
+    ])
+      expect(resolveChart(bmsChart(events)).mines.map(({ damage }) => damage)).toEqual([10]);
+  });
+
+  test('drops a mine on a FREE ZONE note, but not one under its tail', () => {
+    const mines = resolveChart(
+      bmsChart([event(0, '16', '01'), event(1, '17', '01'), event(1, 'D7', '01'), event(1, 'D7', '02', [1, 8])]),
+    ).mines;
+    expect(mines.map(({ channel, beat }) => [channel, beat])).toEqual([['17', 4.5]]);
+  });
+
   test('gives FREE ZONE notes their fixed tail only in the That-Which-Must-Not-Be-Named families', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01')]);
     expect(resolveChart(json).notes.find((note) => note.channel === '17')).toMatchObject({
@@ -56,6 +117,19 @@ describe('resolveChart', () => {
     const popn = resolveChart(json, { chartPath: 'chart.pms' });
     expect(popn.playVariant).toBe('9');
     expect(popn.notes.find((note) => note.channel === '17')).toMatchObject({ kind: 'tap' });
+  });
+
+  test('sounds the notes it judges where 17 is an ordinary key: a long note in place of a tap of its sample', () => {
+    const json = bmsChart([event(0, '17', '02'), event(0, '57', '02'), event(0, '57', '02', [1, 2])]);
+    json.bms.lnType = 1;
+    const sounded = (options: Parameters<typeof resolveChart>[1]) => {
+      const { notes, sampleTriggers } = resolveChart(json, options);
+      return [notes.map((note) => note.event.channel), sampleTriggers.map((trigger) => trigger.channel)];
+    };
+    // As a FREE ZONE, the object on 17 holds the place.
+    expect(sounded({ playVariant: '7' })).toEqual([['17'], ['17']]);
+    expect(sounded({ chartPath: 'chart.pms' })).toEqual([['57'], ['57']]);
+    expect(sounded({ playVariant: '24' })).toEqual([['57'], ['57']]);
   });
 
   test('countScoredNotes counts the resolved notes without FREE ZONE ones, with the variant that decided it', () => {
@@ -112,7 +186,11 @@ describe('resolveChart', () => {
     json.bms.defExRank = 120;
     json.bms.exRank['01'] = '50';
     const resolved = resolveChart(json);
-    expect(resolved.judgeRank).toEqual({ rank: 3, exRank: 120, changes: [{ seconds: 2, exRankValue: 50 }] });
+    expect(resolved.judgeRank).toEqual({
+      rank: 3,
+      exRank: 120,
+      changes: [{ seconds: 2, exRankValue: 50, event: json.events[0] }],
+    });
     expect(resolved.total).toEqual({ value: 300, unit: 'absolute' });
   });
 
@@ -225,6 +303,40 @@ describe('bmson layered sound events', () => {
   });
 });
 
+test('a bmson long note that ends on the pulse of a STOP ends before the STOP, on any grid and bar lines', () => {
+  const resolution = 240;
+  const late: string[] = [];
+  for (const measureLength of [1, 0.75, 1 / 3]) {
+    const measurePulses = resolution * 4 * measureLength;
+    const at = (pulse: number, channel: string): BeMusicEvent =>
+      event(Math.floor(pulse / measurePulses), channel, '01', [pulse % measurePulses, measurePulses]);
+    for (const step of [80, 40, 20, 60]) {
+      for (let start = 0; start < 24; start += 1) {
+        for (let length = 1; length <= 24; length += 1) {
+          const end = (start + length) * step;
+          const json = createEmptyJSON('bmson');
+          json.metadata.bpm = 120;
+          json.bmson.info.resolution = resolution;
+          json.resources.stop = { '01': 48 };
+          if (measureLength !== 1)
+            json.measures = Array.from({ length: 16 }, (_, index) => ({ index, length: measureLength }));
+          json.events = [{ ...at(start * step, '11'), bmson: { l: length * step } }, at(end, '09')];
+          const { endSeconds } = resolveChart(json).notes[0]!;
+          if (Math.abs(endSeconds! - end / resolution / 2) > 1e-6) late.push(`${start * step}-${end}`);
+        }
+      }
+    }
+  }
+  expect(late).toEqual([]);
+});
+
+test('a bmson long note keeps an end between two pulses', () => {
+  const json = createEmptyJSON('bmson');
+  json.bmson.info.resolution = 240;
+  json.events = [{ ...event(0, '11', '01', [1, 4]), bmson: { l: 100.5 } }];
+  expect(resolveChart(json).notes[0]!.endBeat).toBe(1 + 100.5 / 240);
+});
+
 test('pairs bmson LN end sounds by pulse despite floating-point beat addition', () => {
   const source = createEmptyJSON('bmson');
   source.bmson.info.resolution = 10;
@@ -233,7 +345,9 @@ test('pairs bmson LN end sounds by pulse despite floating-point beat addition', 
     { ...event(0, '11', '02', [3, 40]), bmson: { up: true } },
   ];
   const note = resolveChart(source).notes[0]!;
-  expect(note.endBeat).not.toBe(0.3);
+  // 0.1 + 2 / 10 is one rounding step more than 0.3, the beat of the end sound's own event.
+  expect(note.beat + 2 / 10).not.toBe(0.3);
+  expect(note.endBeat).toBe(0.3);
   expect(note.endSoundEvent).toBe(source.events[1]);
 });
 
@@ -244,10 +358,47 @@ describe('isHeldLongNote / isFreeZoneChannel', () => {
     expect(isHeldLongNote({ kind: 'tap', endBeat: undefined })).toBe(false);
   });
 
+  test('a FREE ZONE of 17 / 27 and a tap inside a judged zone are not counted, a judged zone is', () => {
+    expect(isCountedNote({ freeZone: true })).toBe(false);
+    expect(isCountedNote({ zoneInner: true })).toBe(false);
+    expect(isCountedNote({})).toBe(true);
+  });
+
   test('17 and 27 are FREE ZONE only where the play variant has one', () => {
     expect(isFreeZoneChannel('17', '7')).toBe(true);
     expect(isFreeZoneChannel('27', '14')).toBe(true);
     expect(isFreeZoneChannel('17', '9')).toBe(false);
     expect(isFreeZoneChannel('16', '7')).toBe(false);
   });
+});
+
+test('identifies pedal lanes without reinterpreting PMS or double play', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '57', '01')]);
+  expect(detectFootPedal(chart, '7', 'FP.bms')).toBe('17');
+  expect(detectFootPedal(chart, '7', 'FP.pms')).toBeUndefined();
+  expect(detectFootPedal(chart, '7')).toBeUndefined();
+  const second = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(detectFootPedal(second, '14')).toBe('26');
+  second.events.push(event(2, '21', '01'));
+  expect(detectFootPedal(second, '14')).toBeUndefined();
+});
+
+test('recorded pedal and scratch modes take priority over live channel 26 detection', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01')]);
+  expect(resolveChart(chart, { recordedLaneMode: '5 KEY DP' }).footPedalChannel).toBeUndefined();
+  chart.bms.channel26Role = 'scratch';
+  expect(detectFootPedal(chart, '10', 'pedal.bms')).toBeUndefined();
+  expect(resolveChart(chart).footPedalChannel).toBeUndefined();
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+});
+
+test('a bmson chart has a foot pedal only where its preparation says channel 26 is one', () => {
+  const chart = bmsChart([event(0, '11', '01'), event(1, '26', '01'), event(2, '17', '01')]);
+  chart.sourceFormat = 'bmson';
+  expect(detectFootPedal(chart, '14', 'FP.bmson')).toBeUndefined();
+  chart.bms.channel26Role = 'pedal';
+  expect(detectFootPedal(chart, '14')).toBe('26');
+  expect(resolveChart(chart, { recordedLaneMode: 'FOOTPEDAL' }).footPedalChannel).toBe('26');
+  chart.events = chart.events.filter(({ channel }) => channel !== '26');
+  expect(detectFootPedal(chart, '7', 'FP.bmson')).toBeUndefined();
 });

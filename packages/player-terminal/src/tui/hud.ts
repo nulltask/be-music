@@ -1,6 +1,7 @@
 import type { BeMusicPlayLevel } from '@be-music/chart-source';
 import { clamp } from '@be-music/shared-utils/core';
 import type { PlayerSummary } from '@be-music/player-engine';
+import { countJudgedNotes } from '@be-music/player-engine/ruleset';
 import { normalizeHighSpeed } from './high-speed.ts';
 import { type RGBColor, colorizeText, dimRGB } from './ansi-text.ts';
 import { colorizeLaneOuterBorder } from './lane-rows.ts';
@@ -184,10 +185,10 @@ export function formatPlayLevelLabel(value: BeMusicPlayLevel | undefined): strin
   return rounded.toFixed(2).replace(/(?:\.0+|(\.\d+?)0+)$/, '$1');
 }
 
+/** The notes judged so far out of the chart's. */
 export function formatNotesProgress(summary: PlayerSummary): string {
   const total = Math.max(0, summary.total);
-  const judged = Math.max(0, summary.perfect + summary.great + summary.good + summary.bad + summary.poor);
-  return `${Math.min(total, judged)}/${total}`;
+  return `${Math.min(total, countJudgedNotes(summary))}/${total}`;
 }
 
 export function formatGrooveGaugeLine(summary: PlayerSummary, laneBlockWidth: number, leftPadding = 0): string {

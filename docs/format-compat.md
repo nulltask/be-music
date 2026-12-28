@@ -13,7 +13,7 @@ These notes compare the written BMS and bmson specifications with observed playe
   - [1.3 Evidence labels](#13-evidence-labels)
 - [Comparisons by format](#comparisons-by-format)
 - [4. Converting between BMS and bmson](#4-converting-between-bms-and-bmson)
-  - [4.1 Losses that change gameplay](#41-losses-that-change-gameplay)
+  - [4.1 Reported losses](#41-reported-losses)
 - [5. Be-Music decisions in short](#5-be-music-decisions-in-short)
 - [6. Known open questions](#6-known-open-questions)
 - [7. LRX](#7-lrx)
@@ -72,7 +72,7 @@ A round trip goes through the IR both ways (the readers and writers are drawn in
 ```mermaid
 flowchart LR
   bms["BMS chart"] -->|parseBMS| ir1["IR"]
-  ir1 -->|"stringifyBmson<br/>drops SPEED, #STP,<br/>#EXRANK, #TOTAL"| bmson["bmson"]
+  ir1 -->|"stringifyBmson<br/>drops SPEED, #STP, #EXRANK,<br/>#TOTAL, branches, texts"| bmson["bmson"]
   bmson -->|parseBmson| ir2["IR"]
   ir2 -->|"stringifyBMS<br/>drops c, up, total"| back["BMS chart<br/>LNs as #LNTYPE 1 pairs"]
 ```
@@ -86,21 +86,27 @@ flowchart LR
 
 - **BMS → bmson** Not written: an absolute `#TOTAL` has no exact percentage, so the bmson default `100` applies
 - **bmson → BMS** Not written: a percentage of the player's default has no exact absolute `#TOTAL`, so the BMS default applies, which is what bmson's default `100` means
+- A bmson chart whose TOTAL Be-Music JSON marks as absolute (`info.totalUnit`, set on a v0.21 chart and on one stitched from a NONSTOP course) follows the unit, not the format: BMS gets it as `#TOTAL`, bmson does not get it
 
 **STOP**
 
-- **BMS → bmson** `#STOP` units become pulses (`× resolution / 48`)
-- **bmson → BMS** Pulses become `#STOP` units
+- **BMS → bmson** `#STOP` units become pulses (`× resolution / 48`). Of several STOPs at one position only the last, which is the one that counts in BMS, is written: bmson adds them up
+- **bmson → BMS** Pulses become `#STOP` units, rounded to a whole number of at least 1: `#STOP` holds no fraction
 
 **Lanes and `mode_hint`**
 
-- **BMS → bmson** The chart's own hint if it has one; `keyboard-24k(-double)` for 24 / 48 KEY; otherwise the canonical hint of the chart's play variant (`beat-5k`, `beat-7k`, `beat-10k`, `beat-14k`, `popn-9k`) when every lane in use, mines and invisible notes included, is in its table, with `x` from the parser's table so the chart reads back onto the same lanes; else the spec's `generic-<lanes>keys` with `x` numbered over the lanes in use, left to right. `beat-5k` / `beat-10k` put the scratch on `x` 8 / 16 as the spec does ([§3.2](./format-compat-bmson.md#32-mode_hint-and-x))
+- **BMS → bmson** The chart's own hint if it has one; `keyboard-24k(-double)` for 24 / 48 KEY; otherwise the canonical hint of the chart's play variant (`beat-5k`, `beat-7k`, `beat-10k`, `beat-14k`, `popn-9k`) when every lane in use, mines and invisible notes included, is in its table, with `x` from the parser's table so the chart reads back onto the same lanes; else the spec's `generic-<lanes>keys` with `x` numbered over the lanes in use, left to right. `beat-5k` / `beat-10k` put the scratch on `x` 8 / 16 as the spec does ([§3.2](./format-compat-bmson.md#32-mode_hint-and-x)). An object on a channel that no format defines (`AA`) is a background note (`x` 0) and takes no lane, as it only sounds in BMS
 - **bmson → BMS** Lanes come from the hint's table
 
 **Long notes**
 
 - **BMS → bmson** `#LNOBJ` pairs and `5x` / `6x` LNs (`#LNTYPE 1` / `2`, Type 1 when `#LNTYPE` is omitted) become one note with `l`; `#LNMODE` becomes `ln_type`
 - **bmson → BMS** A note with `l > 0` becomes a `#LNTYPE 1` start / end pair on `5x` / `6x`. `#LNMODE` comes from the notes' `t` (else `ln_type`) when they agree, else from `ln_type`; per-note `t` values that disagree with it are lost
+
+**Notes that share a lane and time**
+
+- **BMS → bmson** The object that plays is written, the last one of several on a lane. A tap at the start of a long note only sounds in BMS, so it becomes a background note (`x` 0). A note inside a long note or at its end, which is not played, is left out
+- **bmson → BMS** The first sound channel's note, which is the one judged, stays on the lane; the sounds layered on it move to channel `01`, and a note of another length at its start, which players drop, is left out. A note that a long note of its lane covers moves to channel `01`, as it is not judged in bmson either. Stops on one pulse become one `#STOPxx` of their total length
 
 **Mines**
 
@@ -127,28 +133,46 @@ flowchart LR
 - **BMS → bmson** —
 - **bmson → BMS** Lost: BMS has no sample slicing or LN end sound
 
-### 4.1 Losses that change gameplay
+### 4.1 Reported losses
 
-Some of these differences change how the chart plays, not only how it is stored. The writers report each one through `onDiagnostic` (`ChartExportDiagnostic`), so a converted chart does not pass for a lossless one ([#1198](https://github.com/nulltask/be-music/issues/1198)):
+The writers report everything the output does not hold as the chart does through `onDiagnostic` (`ChartExportDiagnostic`), so a converted chart does not pass for a lossless one ([#1198](https://github.com/nulltask/be-music/issues/1198)). They read the output back and compare it with the chart, so a field they do not write cannot go unnoticed. `bms-stringify` and `bms-editor export` print the reports to standard error.
 
-| Code                 | Direction   | Reported when                                                                                                       | What the output plays                                                       |
-| -------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `mine-damage`        | bmson → BMS | A mine's `damage` is not a whole number from 1 to 1295 (fractions, `0`, larger values), or the mine has no `damage` | The rounded or clamped value (`0` becomes `01`), or the default damage      |
-| `total`              | bmson → BMS | `total` is set and is not `100`                                                                                     | No `#TOTAL`: the player's default TOTAL for the chart                       |
-| `total`              | BMS → bmson | The chart has a positive `#TOTAL`                                                                                   | No `total`: 100 % of the player's default                                   |
-| `long-note-mode`     | bmson → BMS | Long notes have different types (`ln_type` / `t`), and the chart has no `#LNMODE`                                   | Every long note under the chart-wide mode                                   |
-| `stp`                | BMS → bmson | The chart has `#STP` stops                                                                                          | No stops: every note after one comes earlier                                |
-| `exrank`             | BMS → bmson | The chart has `#EXRANKxx` changes (channel `A0`)                                                                    | The judgment rank stays at `judge_rank` for the whole chart                 |
-| `bpm`                | BMS → bmson | A BPM change (channel `08`) names a negative or undefined `#BPMxx`                                                  | The chart keeps its previous BPM and never reverses (no LR2 reverse scroll) |
-| `stop`               | BMS → bmson | A STOP (channel `09`) has no positive `#STOPxx` (zero, negative or undefined)                                       | The notes after it stay put instead of coming 1/192 of a measure earlier    |
-| `speed`              | BMS → bmson | The chart has `SPEED` changes (channel `SP`)                                                                        | The scroll speed does not change; judging is not affected                   |
-| `ln-end-sound`       | bmson → BMS | Long notes have an end keysound (beatoraja's `up`)                                                                  | The long note ends silently; judging is not affected                        |
-| `sound-continuation` | bmson → BMS | Notes continue their sound slice (`c` is `true`)                                                                    | Each note plays its sample from the start; judging is not affected          |
+| Code                 | Direction              | Reported when                                                                                                        | What the output plays                                                                                                 |
+| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `mine-damage`        | bmson → BMS            | A mine's `damage` is not a whole number from 1 to 1295 (fractions, `0`, larger values), or the mine has no `damage`  | The rounded or clamped value (`0` becomes `01`), or the default damage                                                |
+| `total`              | bmson → BMS            | `total` is set and is not `100`                                                                                      | No `#TOTAL`: the player's default TOTAL for the chart                                                                 |
+| `total`              | BMS → bmson            | The chart has a positive `#TOTAL`                                                                                    | No `total`: 100 % of the player's default                                                                             |
+| `long-note-mode`     | bmson → BMS            | Long notes have different types (`ln_type` / `t`), and the chart has no `#LNMODE`                                    | Every long note under the chart-wide mode                                                                             |
+| `long-note-overlap`  | LRX, JSON → BMS, bmson | A note starts inside a long note of its lane or where it ends, which LRX and Be-Music JSON judge                     | A long note that reaches another, or a tap at its end, ends one pulse before it; a tap inside plays in the background |
+| `long-note-overlap`  | BMS → bmson            | An `#LNTYPE 2` long note ends where the next note on its lane starts                                                 | The long note ends one pulse before that note                                                                         |
+| `stp`                | BMS → bmson            | The chart has `#STP` stops                                                                                           | No stops: every note after one comes earlier                                                                          |
+| `exrank`             | BMS → bmson            | The chart has `#EXRANKxx` changes (channel `A0`)                                                                     | The judgment rank stays at `judge_rank` for the whole chart                                                           |
+| `bpm`                | BMS → bmson            | A BPM change (channel `08`) names a negative or undefined `#BPMxx`                                                   | The chart keeps its previous BPM and never reverses (no LR2 reverse scroll)                                           |
+| `stop`               | BMS → bmson            | A STOP (channel `09`) has no positive `#STOPxx` (zero, negative or undefined)                                        | The notes after it stay put instead of coming 1/192 of a measure earlier                                              |
+| `stop`               | bmson → BMS            | A stop is not a whole number of 1/192 measures                                                                       | The rounded stop, at least 1/192: the notes after it move by the difference                                           |
+| `speed`              | BMS → bmson            | The chart has `SPEED` changes (channel `SP`)                                                                         | The scroll speed does not change; judging is not affected                                                             |
+| `layered-note`       | bmson → BMS            | Notes of several sound channels share a lane, time and length                                                        | The other sounds play in the background; judging is not affected                                                      |
+| `ln-end-sound`       | bmson → BMS            | Long notes have an end keysound (beatoraja's `up`)                                                                   | The long note ends silently; judging is not affected                                                                  |
+| `sound-continuation` | bmson → BMS            | Notes continue their sound slice (`c` is `true`)                                                                     | Each note plays its sample from the start; judging is not affected                                                    |
+| `control-flow`       | both                   | The chart has `#RANDOM` / `#SWITCH` branches or `conditional_blocks` the output has no form for                      | Only the lines outside the branches, or those of the default branch                                                   |
+| `play-mode`          | both                   | The output has another play mode, or a note is on a lane `mode_hint` has no key for                                  | Other keys; a note without a key only sounds                                                                          |
+| `free-zone`          | BMS → bmson            | The chart has the FREE ZONEs KaleidBeat judges (channels `SF`–`SI`)                                                  | No judged FREE ZONE, so fewer notes                                                                                   |
+| `potion`             | both                   | The chart has potions the format has no object for, or a recovery that is not a whole number                         | No recovery, or the rounded one                                                                                       |
+| `option`             | both                   | The chart sets options with `#OPTION` or `#CHANGEOPTIONxx`                                                           | The chart without these options                                                                                       |
+| `sound-file`         | both                   | The name or the place of a sound file changes (`#PATH_WAV`, the synthesizer sounds of a `.bmd` chart)                | No sound where the file is not found                                                                                  |
+| `sound-playback`     | both                   | The chart sets the volume, pan, pitch or slice of its sounds (`#VOLWAV`, `#WAVCMD`, `#EXWAVxx`, channel `97` / `98`) | The sounds as they are in their files; judging is not affected                                                        |
+| `text`               | BMS → bmson            | The chart shows texts (`#TEXTxx`, channel `99`)                                                                      | No texts; judging is not affected                                                                                     |
+| `bar-lines`          | both                   | The chart hides its bar lines or places them itself (`lines: []`, channel `ST`)                                      | A bar line at the start of every measure; judging is not affected                                                     |
+| `object`             | BMS → bmson            | The chart has dummy notes (channels `H1`–`O9`) or objects no player reads (`05`)                                     | The chart without them; judging is not affected                                                                       |
+| `metadata`           | both                   | The format has no field for a header or an `info` field (`#COMMENT`, `#DIFFICULTY`, `subartists`, `chart_name`)      | The same; other screens show less                                                                                     |
+| `unknown-field`      | bmson → BMS            | The chart has fields Be-Music does not read                                                                          | The same                                                                                                              |
 
-- Each message carries the number of mines, objects or notes affected. Exact values round-trip: a whole `damage` from 1 to 1295, `total` 100 or unset, and long notes of one type report nothing.
+- A message names what is lost, with the number of objects where it counts them. Exact values round-trip: a whole `damage` from 1 to 1295, `total` 100 or unset, and long notes of one type report nothing.
+- A chart written in its own format is checked too: an edit the format has no field for is reported.
+- How the text was written is no loss and is not reported: `#CHARSET`, `#BASE`, and `#WAVxx` or `#BPMxx` definitions that no object uses.
 - The conversion stays best-effort and still writes the chart. A caller that must not convert with such a loss throws from the handler, which stops the conversion.
 - A replay does not depend on the conversion: it records the effective chart it was played on, with each mine's damage, the chart's TOTAL and its unit, and each long note's mode, so every ruleset re-judges the play on those facts.
-- `speed`, `ln-end-sound`, `sound-continuation` and the `bga-*` codes report what is drawn or heard differently; they do not change judging. The other codes do.
+- `speed`, `layered-note`, `ln-end-sound`, `sound-continuation`, `sound-file`, `sound-playback`, `text`, `bar-lines`, `object` and the `bga-*` codes report what is drawn or heard differently; they do not change judging. `metadata` and `unknown-field` change nothing in the play. The other codes change judging.
 
 ## 5. Be-Music decisions in short
 
@@ -158,20 +182,21 @@ Judgment and gauges are defined in the [player specification](./player-spec.md),
 - On normal note channels the later nonzero object replaces the earlier one, including across active control-flow branches. Replaced keysounds are discarded. When a dedicated long note starts at the same position, the surviving tap plays as BGM if its keysound differs. Legacy JSON without line order keeps the previous resolution rule.
 - Detect encodings without trusting `#CHARSET` alone, with Japanese encodings, Korean EUC-KR (as beatoraja and Bemuse) and UTF-8 as candidates ([§2.2](./format-compat-bms.md#22-character-encoding)).
 - `#BASE 62` is read anywhere in the file and the last `#BASE` line wins, as in beatoraja ([§2.3](./format-compat-bms.md#23-object-ids-and-base-62)).
-- One lane-mode rule for every host; only visible and `#LNTYPE` lanes count; the lanes in use win over the extension, so a `.bme` chart without 6th / 7th key columns is 5 / 10 KEY as in beatoraja (only `.pms` names a mode) ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)).
+- One lane-mode rule for every host; only visible and `#LNTYPE` lanes count; the lanes in use win over the extension, so a `.bme` chart without 6th / 7th key columns is 5 / 10 KEY as in beatoraja (only `.pms` and `.n2s` name a mode) ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)).
 - Implement FREE ZONE, `#LNTYPE 2`, the 24 / 48 KEY extended channels and a BMS wheel spelling, none of which LR2 or beatoraja play ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts), [§2.5](./format-compat-bms.md#25-long-notes)).
 - Also play what neither LR2 nor beatoraja reads: `#STP`, the `#WAVCMD` / `#EXWAVxx` volume, `#PATH_WAV`, the `0A` second layer and `#BGA` sub-regions in browser and terminal. EXBMP still-image/opaque-video color keys, channel-scoped ARGB and input-bound SWBGA also render; NONSTOP also remaps SWBGA resources and bounds activation to each stage. The `lr2` ruleset also applies `#DEFEXRANK` and `#EXRANKxx`, which real LR2 ignores ([§2.9](./format-compat-bms.md#29-stop-and-stp), [§2.12](./format-compat-bms.md#212-judgment-rank), [§2.15](./format-compat-bms.md#215-audio-commands-and-keysounds), [§2.17](./format-compat-bms.md#217-bga)).
 - A `#LNOBJ` end with no note before it and a `5x` / `6x` start with no end play as taps, as in LR2; beatoraja drops them ([§2.5](./format-compat-bms.md#25-long-notes)).
-- Long-note style, judge windows, TOTAL defaults and gauge curves belong to the selected ruleset (`lr2`, `beatoraja`, `____`), not to the chart parser ([§2.5](./format-compat-bms.md#25-long-notes), [§2.12](./format-compat-bms.md#212-judgment-rank), [§2.13](./format-compat-bms.md#213-total)).
-- Mines: raw base-36 damage (LR2 / beatoraja, not nanasi's halving), detonation by the judge ruleset (LR2's model under `lr2` and `____`, beatoraja's under `beatoraja`), default 4 %; a mine on a note or inside a long note is kept, as in LR2, where beatoraja drops it (BMS and bmson alike) ([§2.6](./format-compat-bms.md#26-mines), [§3.5](./format-compat-bmson.md#35-mines-and-hidden-notes)).
+- The chart and the LN MODE option decide a note's kind (LN, CN, HCN or HLN), under every ruleset ([ADR 0063](./adr/0063-long-note-kinds.md)). How each kind is judged, judge windows, TOTAL defaults and gauge curves belong to the selected ruleset (`lr2`, `beatoraja`, `dx`, `plugout`), not to the chart parser ([§2.5](./format-compat-bms.md#25-long-notes), [§2.12](./format-compat-bms.md#212-judgment-rank), [§2.13](./format-compat-bms.md#213-total)).
+- Mines: raw base-36 damage (LR2 / beatoraja, not nanasi's halving), detonation by the judge ruleset (LR2's model under `lr2`, `dx` and `plugout`, beatoraja's under `beatoraja`), default 4 %; a mine on a note or inside a long note is dropped, as in beatoraja and, inside a long note, LR2 (BMS and bmson alike) ([§2.6](./format-compat-bms.md#26-mines), [§3.5](./format-compat-bmson.md#35-mines-and-hidden-notes)).
+- A note inside a long note of its lane or at its end is not judged. In BMS its sound is dropped too, as in LR2, where beatoraja plays that of a note inside as BGM. In bmson it plays in the background, as in beatoraja ([§2.5](./format-compat-bms.md#25-long-notes), [§3.4](./format-compat-bmson.md#34-long-notes-l-c-ln_type-t-up)).
 - HS-FIX `AVERAGE` pegs the hi-speed to the main BPM (the BPM the most notes sit at), beatoraja's `MAINBPM`, rather than a time average that BPM × N + STOP gimmicks skew; ties go to the BPM reached first, where beatoraja follows its hash-map order ([Browser player — HS-FIX](./player-browser.md#hs-fix)).
 - Bar lines start each measure up to the last one, with no extra line after it (as beatoraja); a bmson chart's authored `lines` are drawn as they are ([§3.3](./format-compat-bmson.md#33-lines-resolution-and-y)).
 - A chart without `#BPM` plays at BM98's 130, where LR2 does not scroll and beatoraja refuses the chart ([§2.8](./format-compat-bms.md#28-bpm)).
 - A negative `#BPMxx` plays LR2's reverse-scroll gimmick under every ruleset: timing at the absolute value, the reversal armed only when `trunc(BPM) < 0`, the scroll mirrored in chart-position space, presses judged on the mirrored clock with no miss sweep, BGM and BGA on the reversal tick still firing, and a run that leaves notes unjudged ending FAILED. An undefined `#BPMxx` slot reverses at 1 BPM, as LR2's `-1` sentinel does, and the mirror keeps receding past the chart head. The first update strictly past the event activates reversal and checks once whether the internal event queue or the song has ended ([§2.8](./format-compat-bms.md#28-bpm), [BMS spec](./bms-spec.md#negative-bpm-bpmxx-via-channel-08-basis)).
 - A negative initial BPM integrates signed time. A zero header defaults to 130; a STOP whose `#STOPxx` is zero, negative or undefined moves what follows it `1/192` of a measure earlier, as in LR2; of several BMS `#STOP`s at one position the last wins (LR2, beatoraja), while bmson stops and `#STP` lines add up; notes at a STOP are hit before it; STOP lengths stay exact where beatoraja truncates each to whole microseconds (its note times drift up to a few ms early on charts with thousands of stops) ([§2.8](./format-compat-bms.md#28-bpm), [§2.9](./format-compat-bms.md#29-stop-and-stp)).
-- Drawing is not part of a judge ruleset: every chart draws by LR2's rules, whatever the ruleset and the skin. A passed object sits on the judgement line, a note goes once it is judged and its beat has passed (so an unhit note waits on the line for the ruleset's miss, and an early hit keeps scrolling), an LN head stays on the line and a missed or dropped LN is dimmed, and a bar line under a STOP stays on the line ([§2.18](./format-compat-bms.md#218-note-drawing), [Browser player — Note visibility](./player-browser.md#note-visibility)).
+- Drawing is not part of a judge ruleset: whatever the ruleset and the skin, the web player draws a chart with `#SCROLL` / `#SPEED` by beatoraja's rules and every other chart by LR2's. Under LR2's, a passed object sits on the judgement line, a note goes once it is judged and its beat has passed (so an unhit note waits on the line for the ruleset's miss, and an early hit keeps scrolling), an LN head stays on the line and a missed or dropped LN is dimmed, and a bar line under a STOP stays on the line. The terminal player chooses its rules in the same way and holds an unjudged note on the line under LR2's, but it does not dim an LN, and draws a held LN by its body alone ([§2.18](./format-compat-bms.md#218-note-drawing), [Browser player — Note visibility](./player-browser.md#note-visibility)).
 - Only charts with SCROLL or SPEED, which LR2 cannot play, are drawn by beatoraja's `LaneRenderer` rules: the lane is walked from the playhead and nothing past the first point beyond its top is drawn, and a note, mine or bar line disappears once its time has come, judged or not ([§2.10](./format-compat-bms.md#210-scroll-and-speed)).
-- SPEED follows Bemuse's spacing model, but ramps from 1.0 before the first keyframe as beatoraja does, where Bemuse holds the first value ([§2.10](./format-compat-bms.md#210-scroll-and-speed)).
+- SPEED follows Bemuse and beatoraja 0.9.0, not the time-based ramp from 1.0 of beatoraja's earlier source: one factor for the whole lane, linear in beats, with the first value held before the first keyframe ([§2.10](./format-compat-bms.md#210-scroll-and-speed)).
 - Every control-flow command is supported, `#RANDOM` is drawn per play, and branch definitions apply in file order as in LR2 and beatoraja ([§2.14](./format-compat-bms.md#214-control-flow)).
 - `#VOLWAV` applies only in beatoraja's `0 < n < 200` range ([§2.15](./format-compat-bms.md#215-audio-commands-and-keysounds)).
 - A missing asset is looked up under other extensions, as cmds asks: keysounds and images by a fixed list, videos among the video extensions first and as a still image last; then, as LR2 does, in the chart's parent folder, so 差分 charts in sub-folders play in place. Every host tries the written name first, as LR2 does, because a same-named file of another type is not guaranteed to hold the same content. The one exception is a video the browser cannot play (`.mpg`, `.wmv`, `.avi`, ...): the web player tries a browser-native `.mp4`, `.webm` or `.m4v` of the same name before it, as beatoraja tries `.mp4` first, so the video plays without a transcode. Otherwise only the order of the alternatives is Be-Music's own: the web player tries `.opus` and `.webp` first, for packs re-encoded to save space ([§2.19](./format-compat-bms.md#219-asset-file-lookup)).
@@ -184,8 +209,7 @@ Judgment and gauges are defined in the [player specification](./player-spec.md),
 
 These are points where Be-Music disagrees with a de facto implementation without a recorded reason, or where the evidence is incomplete.
 
-1. **Lane mode from mines and invisible notes** — beatoraja counts them when choosing 5K / 7K / 10K / 14K, Be-Music does not ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)). beatoraja's rule is verified, LR2's is not: the OpenLR2 reconstruction lacks the song scanner that stores the key mode. Following beatoraja would turn an SP chart whose only 2P objects are invisible keysounds (`test/fixtures/invisible-notes.bms`) into a DP chart with an empty 2P side, which is not what its author meant, so this stays open until LR2's rule is known.
-2. **LR2 evidence gaps** — zero BPM, duplicate object lines, `#TOTAL ≤ 0`, and the exact mine detonation window rest on community reports or on a reconstruction, and the sources partly disagree. They need checking against LR2 itself; source code alone cannot settle them. (Negative `#BPMxx` was checked against LR2 itself as well as OpenLR2; see [§2.8](./format-compat-bms.md#28-bpm).)
+1. **LR2 evidence gaps** — what a zero BPM does rests on community reports and on the way LR2 derives time: it starts the tempo at 0 and divides 240 by it [P], so times would become infinite [I]. It needs checking in LR2 itself. Lane mode, objects at one position ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts), [§2.6](./format-compat-bms.md#26-mines)), `#TOTAL ≤ 0` (a value below 1 uses the default curve) and the mine window (a press less than the GREAT window ahead of the mine) follow LR2 itself [P]. (Negative `#BPMxx` was checked against LR2 itself as well as OpenLR2; see [§2.8](./format-compat-bms.md#28-bpm).)
 
 ## 7. LRX
 
@@ -244,7 +268,7 @@ LRX is the chart format of plugout4 -ARCADE EDITION- (2012), whose player lavals
 **Sound parameters**
 
 - **plugout4 -ARCADE EDITION-** `vol` (gain `vol/127`), `pan` (`(pan − 64)/64`), `frq` (rate `frq/44100`), `atk` / `rls` (fade-in / fade-out ms), `ost` / `len` (start / length ms). `rev` (the editor's "Reverse") changes nothing: only a chain note's queued playback keeps it, and the queue never passes it on when it plays the note
-- **Be-Music** Each note plays with its own gain, balance (the far channel attenuated), rate, window and linear ramps, in every player and the offline renderer; `len` / `atk` / `rls` stretch by plugout's integer `44100 / frq` factor, kept at 1 above 44100 Hz. The select-screen preview applies gain and rate only. `rev` is not played: plugout passes it only to chain notes. `rev` is kept as `lrx.reverse` and, as in plugout, plays nothing reversed
+- **Be-Music** Each note plays with its own gain, balance (the far channel attenuated), rate, window and linear ramps, in every player and the offline renderer; `len` / `atk` / `rls` stretch by plugout's integer `44100 / frq` factor, kept at 1 above 44100 Hz. The select-screen preview and the PRACTICE bar auditions play it the same way. `rev` is kept as `lrx.reverse` and, as in plugout, plays nothing reversed
 
 **Mixer groups**
 
@@ -259,7 +283,7 @@ LRX is the chart format of plugout4 -ARCADE EDITION- (2012), whose player lavals
 **Sound ids**
 
 - **plugout4 -ARCADE EDITION-** `id` from 0; a missing file is retried with `.ogg`
-- **Be-Music** Slot `id + 1` (base 62 past 1,294 ids); the asset lookup tries `.ogg` and others as for BMS ([§2.19](./format-compat-bms.md#219-asset-file-lookup))
+- **Be-Music** Slot `id + 1` (base 62 past id 1,294); the asset lookup tries `.ogg` and others as for BMS ([§2.19](./format-compat-bms.md#219-asset-file-lookup))
 
 **BGA**
 
@@ -343,12 +367,6 @@ These are the places where an LRX chart under the `plugout` ruleset does not pla
 - **Be-Music** Only the web player composites `lrx.bga`. Other hosts show the BMS planes the cues were converted to, without crop, placement, tint, blend, rotation or keyframes
 - **Why** The compositor needs WebGL
 
-**Select-screen preview**
-
-- **plugout4 -ARCADE EDITION-** Not traced
-- **Be-Music** Plays each sound with its gain and rate only
-- **Why** The preview is a short loop, not a play
-
 **Screens and data outside play**
 
 - **plugout4 -ARCADE EDITION-** Its select, result and operator screens, unlocks (`phase`, `unlock`, `songid`), course lists and score database
@@ -367,6 +385,6 @@ These are the places where an LRX chart under the `plugout` ruleset does not pla
 - **Be-Music** Judging, gauges, chain notes, sounds and BGA follow plugout4 and are checked by tests; no play was compared side by side with a running plugout
 - **Why** No recording of plugout's inputs and results is available
 
-Under the `plugout` ruleset, a BMS or bmson chart also gets rules plugout never had: a chart without a rank falls back to the nearest plugout rank, and mines follow LR2 ([ADR 0044](./adr/0044-plugout-ruleset.md)). Under `lr2`, `beatoraja` and `____`, an LRX chart is judged by that ruleset, not as plugout judges it.
+Under the `plugout` ruleset, a BMS or bmson chart also gets rules plugout never had: a chart without a rank falls back to the nearest plugout rank, and mines follow LR2 ([ADR 0044](./adr/0044-plugout-ruleset.md)). Under `lr2`, `beatoraja` and `dx`, an LRX chart is judged by that ruleset, not as plugout judges it.
 
 [bm-lrx]: ../packages/chart-parser/src/core/lrx.ts

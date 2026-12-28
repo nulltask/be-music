@@ -219,7 +219,7 @@ describe('resolveLaneChannels', () => {
     const notes = [
       { channel: '11' },
       { channel: '15' },
-      { channel: '17' }, // FREE ZONE on ____-side — should NOT participate
+      { channel: '17' }, // FREE ZONE on dx-side — should NOT participate
       { channel: '18' },
       { channel: '19' },
     ];
@@ -507,6 +507,42 @@ describe('lane keys', () => {
     expect(keyOf(seven, '11')?.inputTokens).toEqual(['z']);
     const keyboard = createLaneBindings(['11'], { playVariant: '24', laneKeys: { beat: { '11': ['q'] } } });
     expect(keyOf(keyboard, '11')?.inputTokens).toEqual(['a']);
+  });
+
+  test("the 2P play side binds a single-play chart's lanes to the 2P side's keys, the player's own included", () => {
+    const channels = ['16', '11', '12', '13', '14', '15', '18', '19'];
+    const twoP = createLaneBindings(channels, { playVariant: '7', playSide: '2P', platform: 'linux' });
+    expect(twoP.map((binding) => binding.channel)).toEqual(
+      createLaneBindings(channels, { playVariant: '7' }).map((binding) => binding.channel),
+    );
+    expect(['11', '12', '13', '14', '15', '18', '19'].map((channel) => keyOf(twoP, channel)?.inputTokens[0])).toEqual([
+      'b',
+      'h',
+      'n',
+      'j',
+      'm',
+      'k',
+      ',',
+    ]);
+    // The scratch takes Right Shift, and Right Ctrl as its second key, and stays a 1P scratch lane.
+    expect(keyOf(twoP, '16')).toMatchObject({
+      side: '1P',
+      isScratch: true,
+      keyLabel: 'RShift',
+      inputKeys: [['shift-right'], ['ctrl-right', 'control-right']],
+    });
+    const custom = createLaneBindings(channels, {
+      playVariant: '7',
+      playSide: '2P',
+      laneKeys: { beat: { '11': ['a'], '21': ['l'], '26': ['enter'] } },
+    });
+    expect(keyOf(custom, '11')?.inputTokens).toEqual(['l']);
+    expect(keyOf(custom, '16')?.inputKeys?.[0]).toEqual(['enter']);
+    // Other play modes ignore the play side.
+    expect(keyOf(createLaneBindings(['11', '21'], { playVariant: '14', playSide: '2P' }), '11')?.inputTokens).toEqual([
+      'z',
+    ]);
+    expect(keyOf(createLaneBindings(['11'], { playVariant: '9', playSide: '2P' }), '11')?.inputTokens).toEqual(['z']);
   });
 
   test('an empty key list leaves the lane on its default', () => {

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, ne, sql, type SQL } from 'drizzle-orm';
 import type { RulesetId } from '@be-music/player-engine/replay';
 import { avatarURL } from '../avatars.ts';
 import type { Database } from '../db/client.ts';
@@ -13,6 +13,8 @@ export interface CourseRankingFilter {
   includeAnonymous: boolean;
   /** Only players who ran the course under this ruleset at least once. */
   playedHereOnly: boolean;
+  /** Only the rivals of this player, ranked among themselves; the player is left out. */
+  rivalsOf?: string;
 }
 
 export interface CourseRankingEntry {
@@ -44,6 +46,11 @@ export function courseFilterConditions(filter: CourseRankingFilter): SQL[] {
   ];
   if (!filter.includeAnonymous) conditions.push(eq(user.isAnonymous, false));
   if (filter.playedHereOnly) conditions.push(eq(courseBestScore.playedHere, true));
+  if (filter.rivalsOf !== undefined) {
+    conditions.push(
+      sql`${courseBestScore.userId} in (select rival_user_id from rival where user_id = ${filter.rivalsOf})`,
+    );
+  }
   return conditions;
 }
 
@@ -98,7 +105,7 @@ export async function loadCourseRanking(
         : index === 0
           ? page.offset === 0
             ? 1
-            : await rankOfCourseExScore(db, filter, row.exScore)
+            : await rankOfCourseExScore(db, filter, row.exScore, undefined)
           : page.offset + index + 1;
     previous = { exScore: row.exScore, rank };
     const { avatarKey, ...rest } = row;
@@ -113,13 +120,24 @@ export async function loadCourseRanking(
   return { entries, players };
 }
 
-/** Competition rank of a best EX score on a course: one more than the number of players strictly above it. */
-export async function rankOfCourseExScore(db: Database, filter: CourseRankingFilter, exScore: number): Promise<number> {
+/** Competition rank of a best EX score on a course, as `rankOfExScore` counts it on a chart. */
+export async function rankOfCourseExScore(
+  db: Database,
+  filter: CourseRankingFilter,
+  exScore: number,
+  playerId: string | undefined,
+): Promise<number> {
   const [{ above }] = await db
     .select({ above: count() })
     .from(courseBestScore)
     .innerJoin(user, eq(user.id, courseBestScore.userId))
-    .where(and(...courseFilterConditions(filter), gt(courseBestScore.bestEx, exScore)));
+    .where(
+      and(
+        ...courseFilterConditions(filter),
+        gt(courseBestScore.bestEx, exScore),
+        playerId === undefined ? undefined : ne(courseBestScore.userId, playerId),
+      ),
+    );
   return (above ?? 0) + 1;
 }
 

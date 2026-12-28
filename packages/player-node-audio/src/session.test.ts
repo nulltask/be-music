@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vite-plus/test';
 import { resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import { createNodeAudioSession, loadNodeAudioSampleDurations } from './index.ts';
-import { renderSingleSample } from '@be-music/audio-sample';
-import { createNodeAudioSink } from './audio-sink.ts';
+import { renderChartMIDIFile, renderSingleSample, synthesizeChartBMDSounds } from '@be-music/audio-sample';
+import { createNodeAudioSink, type AudioSink } from './audio-sink.ts';
 import { mixActiveVoices, resolveVoiceFrameWindow, type ActiveVoice } from './session.ts';
 
 vi.mock('@be-music/audio-sample', () => ({
@@ -14,6 +14,9 @@ vi.mock('@be-music/audio-sample', () => ({
     durationSeconds: 2,
     peak: 0,
   })),
+  synthesizeChartBMDSounds: vi.fn(async () => undefined),
+  renderChartMIDIFile: vi.fn(async () => undefined),
+  measurePeak: vi.fn(() => 0.5),
 }));
 vi.mock('./audio-sink.ts', () => ({ createNodeAudioSink: vi.fn(async () => undefined) }));
 
@@ -285,5 +288,92 @@ describe('voices with their own rate and balance', () => {
     })!;
     expect(window).toMatchObject({ startPosition: 0, endPosition: 2800 });
     expect(window.slice?.envelope).toEqual({ fadeIn: 0, fadeOut: 800 });
+  });
+});
+
+function silentSink(): AudioSink {
+  return {
+    runtime: 'node',
+    engine: 'webaudio',
+    label: 'test',
+    write: () => true,
+    waitWritable: async () => undefined,
+    end: async () => undefined,
+    destroy: () => undefined,
+    onError: () => undefined,
+    getClockState: () => ({ outputSeconds: 0, scheduledSeconds: 0 }),
+    suspend: async () => undefined,
+    resume: async () => undefined,
+  };
+}
+
+test('an object of a .bmd chart plays its synthesized sound, not the slot’s file', async () => {
+  // Drops a decode an earlier test queued and did not use: every file decodes to nothing again.
+  vi.mocked(renderSingleSample).mockReset();
+  const json = createEmptyJSON('bms');
+  json.metadata.bpm = 120;
+  json.bms.bmd = true;
+  json.resources.wav = { '01': 'P0 N60 V100 G48', '02': 'hand.wav' };
+  json.events = [
+    { measure: 0, channel: '11', position: [0, 1], value: '01' },
+    { measure: 0, channel: '12', position: [0, 1], value: '02' },
+  ];
+  const sound = { sampleRate: 44_100, left: new Float32Array(1000).fill(0.25), right: new Float32Array(1000) };
+  vi.mocked(synthesizeChartBMDSounds).mockResolvedValueOnce(new Map([[json.events[0]!, sound]]));
+  vi.mocked(createNodeAudioSink).mockResolvedValueOnce(silentSink());
+  const session = await createNodeAudioSession({
+    json,
+    resolvedChart: resolveChart(json),
+    options: { audioBaseDir: '/charts', soundFontPath: '/fonts/gm.sf2', writeOutput: () => undefined },
+    mode: 'manual',
+  });
+  expect(synthesizeChartBMDSounds).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ sampleRate: 44_100, baseDir: '/charts', soundFontPath: '/fonts/gm.sf2' }),
+  );
+  // The slot's file decodes to nothing here, so only the synthesized object starts a voice.
+  session!.triggerEvent?.(json.events[1]!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(0);
+  session!.triggerEvent?.(json.events[0]!);
+  expect(session!.getActiveAudioVoiceCount?.()).toBe(1);
+  await session!.dispose();
+});
+
+describe('the chart’s #MIDIFILE', () => {
+  const midiChart = () => {
+    const json = createEmptyJSON('bms');
+    json.bms.midiFile = 'song.mid';
+    json.bms.volWAV = 50;
+    return json;
+  };
+  const open = (json: ReturnType<typeof midiChart>) =>
+    createNodeAudioSession({
+      json,
+      resolvedChart: resolveChart(json),
+      options: { audioBaseDir: '/charts', soundFontPath: '/fonts/gm.sf2', writeOutput: () => undefined },
+      mode: 'auto',
+    });
+
+  test('is a background sound the engine starts with the chart', async () => {
+    const sound = { sampleRate: 44_100, left: new Float32Array(1000).fill(0.25), right: new Float32Array(1000) };
+    vi.mocked(renderChartMIDIFile).mockResolvedValueOnce(sound);
+    vi.mocked(createNodeAudioSink).mockResolvedValueOnce(silentSink());
+    const json = midiChart();
+    const session = await open(json);
+    expect(renderChartMIDIFile).toHaveBeenLastCalledWith(
+      json,
+      expect.objectContaining({ sampleRate: 44_100, baseDir: '/charts', soundFontPath: '/fonts/gm.sf2' }),
+    );
+    expect(session!.backgroundSounds).toEqual([{ event: expect.anything(), seconds: 0, path: 'song.mid' }]);
+    session!.triggerEvent?.(session!.backgroundSounds![0]!.event);
+    expect(session!.getActiveAudioFiles?.()).toEqual(['song.mid']);
+    await session!.dispose();
+  });
+
+  test('adds nothing when it could not be rendered', async () => {
+    vi.mocked(createNodeAudioSink).mockResolvedValueOnce(silentSink());
+    const session = await open(midiChart());
+    expect(session!.backgroundSounds).toBeUndefined();
+    await session!.dispose();
   });
 });

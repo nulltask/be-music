@@ -1,9 +1,11 @@
+import { recordSourceAddition } from '../../services/source-additions.ts';
 // The player's Options dialog: its tabs and folders, the controllers the app reaches after building them, and the locks
 // a play puts on them. The tabs, folders and pages, and where each option goes among them, are `options-layout.json`'s
 // (`layout.ts`); each option is built in a module of its own (`play-options.ts`, `tempo.ts`, …) with the dialog as
 // `this`, which places it by its id (`place`). The dialog reaches the app only through `OptionsDialogDeps`, which the
 // app (`app/app.ts`) builds.
-import { pickLiveDisplayPlayOptions } from '@be-music/player-scene-model';
+import { readStoredFavorites } from '../../services/favorites-storage.ts';
+import { pickLiveDisplayPlayOptions, SORT_CYCLE } from '@be-music/player-scene-model';
 import type { BeatorajaSkinConfig, BeatorajaSkinHeader } from '@be-music/skin-beatoraja';
 import type { LR2DiscoveredTheme } from '@be-music/skin-lr2';
 import type { TunableCompressor } from '@be-music/player-browser/audio';
@@ -26,11 +28,18 @@ import {
   type OptionRow,
 } from '../options-controls.ts';
 import { paneOptions, type PaneBinding } from '../../pane-controls.ts';
-import { migrateOptionValue, practiceReadsJudgeRankAndTotal, type GaugePick } from '@be-music/player-engine/ruleset';
+import {
+  migrateOptionValue,
+  practiceReadsJudgeRank,
+  practiceReadsTotal,
+  type GaugePick,
+} from '@be-music/player-engine/ruleset';
 import { readStoredCompressorTunings, type CompressorTuning } from '../../compressor-tuning.ts';
 import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../course-table-import.ts';
 import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
-import { captureOptionSettings } from '../../option-settings.ts';
+import { readStoredExternalSources } from '../../services/external-sources.ts';
+import type { LibraryAddRequest } from '../../services/registry-library.ts';
+import { captureOptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -46,7 +55,7 @@ import type { LibraryService } from '../../services/library.ts';
 import type { RecordsService } from '../../services/records.ts';
 import type { BGACameraService } from '../../services/bga-camera.ts';
 import type { SilentModeSetting } from '../../services/silent-mode.ts';
-import type { StoredSkinSettings } from '../../skin-settings.ts';
+import type { SkinSettingsStore } from '../../skin-settings.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../../types.ts';
 import type { ActiveBeatorajaPlay } from '../beatoraja-skin-options.ts';
 import type { SkinDropFamily } from '../skin-drop-prompt.ts';
@@ -86,6 +95,7 @@ import { relabelOptions } from './labels.ts';
 import { buildTempoFolder } from './tempo.ts';
 import { onPlayerLangChange, playerLang, playerText } from '../../player-copy.ts';
 import { describeRecordConsequence } from '../../services/record-consequence.ts';
+import type { SceneSettingOption } from '../../services/scene-settings.ts';
 import { describeLiveOutputLatency, describeOutputLatency } from '../../services/output-latency-status.ts';
 import {
   createOutputLatencyMonitor,
@@ -130,16 +140,21 @@ export interface OptionsDialogDeps {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
+    | 'previewUpdates'
+    | 'refreshRegistryLibrary'
   >;
   /** The records service, whose best records "Clear best records" empties. */
   readonly records: Pick<RecordsService, 'chartBestRecords'>;
   /** The course-maker service, whose card "My courses…" opens. */
   readonly courseMaker: Pick<CourseMakerService, 'panel'>;
   /** Each Be-Music Skin's stored settings by skin id, which the "Skin settings" folder edits. */
-  readonly skinSettings: StoredSkinSettings;
+  readonly skinSettings: SkinSettingsStore;
   /** The beatoraja skin entry picked for each scene type (`SkinType`), which the "Beatoraja skins" pickers write. */
   readonly beatorajaSkinOverridesByType: Map<number, string>;
   /** The compressor architecture every play mounts with (`?compressor=`), read once at boot. */
@@ -174,6 +189,8 @@ export interface OptionsDialogDeps {
   beatorajaSkinConfig(entryPath: string, header: BeatorajaSkinHeader): BeatorajaSkinConfig;
   /** Shows a status line. */
   setStatus(text: string): void;
+  /** Asks whether to follow or add a Registry target, as an add link does (`openLibraryAddDialog`). */
+  openLibraryAdd(request: LibraryAddRequest): void;
   /** Keeps play options set from the menu for every screen and play, and hands them to the select screen. */
   reusePreviousArrangement?(): Partial<PlayOptions> | undefined;
   clearArrangement?(): void;
@@ -204,6 +221,19 @@ export interface OptionsDialogDeps {
   /** Loads a play entry again with other options and hands it to the beatoraja play on the stage. */
   applyBeatorajaPlaySkinConfig(entryPath: string, config: BeatorajaSkinConfig): Promise<void>;
 }
+/** Opens the dialog and scrolls to the folder `id`. Returns whether the layout has it. */
+function openOptionsAt({ gui, layout }: Pick<OptionsDialog, 'gui' | 'layout'>, id: string): boolean {
+  if (gui === undefined || layout === undefined) return false;
+  const path = layout.path(id);
+  if (path.length === 0) return false;
+  const folder = layout.folder(id).element;
+  if (folder.closest('[data-option-omitted]') !== null) return false;
+  gui.expanded = true;
+  for (const step of path) layout.tabs(step.tabs).select(step.page);
+  folder.scrollIntoView({ block: 'start' });
+  return true;
+}
+
 /**
  * The Options dialog, opened from the header's Settings button. {@link buildGUI} makes it; then the app reaches it
  * through the methods it calls on a change of its own: a theme load rebuilds the pickers, a status line repaints the
@@ -226,13 +256,18 @@ export class OptionsDialog {
     | 'courseTableLabel'
     | 'onCourseTablesChange'
     | 'loadFromURL'
+    | 'membership'
     | 'loadBemuseServers'
     | 'refreshBemuseReplayGain'
     | 'reloadCharts'
+    | 'explore'
+    | 'tableCharts'
+    | 'previewUpdates'
+    | 'refreshRegistryLibrary'
   >;
   public readonly records: Pick<RecordsService, 'chartBestRecords'>;
   public readonly courseMaker: Pick<CourseMakerService, 'panel'>;
-  public readonly skinSettings: StoredSkinSettings;
+  public readonly skinSettings: SkinSettingsStore;
   public readonly beatorajaSkinOverridesByType: Map<number, string>;
   public readonly compressorMode: 'split' | 'legacy';
   /**
@@ -283,6 +318,10 @@ export class OptionsDialog {
   public readonly playOptionControllers: { disabled: boolean; refresh?: () => void }[] = [];
   /** The "Hi-speed" slider — left enabled during a play (it applies live) and repainted by {@link refreshHiSpeed}. */
   public hiSpeedController: PaneBinding | undefined;
+  /** The options a skin's own controls change too (`scene-settings.ts`). */
+  public readonly sceneSettingControllers: Partial<Record<SceneSettingOption, { refresh(): void }>> = {};
+  /** The "Key config" pages: the screens' keys, then each lane group's. */
+  public keyConfigTabs: { select(index: number): void } | undefined;
   public judgeTimingController: PaneBinding | undefined;
   public judgeTimingAutoAdjustController: PaneBinding | undefined;
   public hsFixController: OptionBinding<PlayOptions['hsFix']> | undefined;
@@ -302,12 +341,14 @@ export class OptionsDialog {
   public quickOptionsPanel: OptionFolder | undefined;
   public quickRandom1PController: OptionBinding<PlayOptions['random1P']> | undefined;
   public quickGaugeController: OptionBinding<GaugePick> | undefined;
+  public sortController: OptionBinding<PlayOptions['sort']> | undefined;
   public quickHsFixController: OptionBinding<PlayOptions['hsFix']> | undefined;
   public quickHiSpeedController: PaneBinding | undefined;
   public bottomShiftableGaugeController: OptionBinding<PlayOptions['bottomShiftableGauge']> | undefined;
   public gaugeAutoShiftController: OptionBinding<PlayOptions['gaugeAutoShift']> | undefined;
   public longNoteModifierController: OptionBinding<PlayOptions['longNoteModifier']> | undefined;
   public longNoteRateController: PaneBinding | undefined;
+  public longNoteOverrideController: OptionBinding<PlayOptions['longNoteOverride']> | undefined;
   public sevenToNinePatternController: OptionBinding<PlayOptions['sevenToNinePattern']> | undefined;
   public sevenToNineTypeController: OptionBinding<PlayOptions['sevenToNineType']> | undefined;
   public battleModeController: OptionBinding<PlayOptions['battleMode']> | undefined;
@@ -327,7 +368,8 @@ export class OptionsDialog {
   /** PRACTICE's GAUGE CATEGORY, which only beatoraja has. */
   public practiceGaugeCategoryController: PaneBinding | undefined;
   /** PRACTICE's JUDGERANK and TOTAL, which That-Which-Must-Not-Be-Named does not read. */
-  public practiceJudgeRankAndTotalControllers: PaneBinding[] = [];
+  public practiceJudgeRankController: PaneBinding | undefined;
+  public practiceTotalController: PaneBinding | undefined;
   public longNoteModeController: OptionBinding<PlayOptions['longNoteMode']> | undefined;
   public customJudgeRateControllers: PaneBinding[] = [];
   public extraNoteScratchController: PaneBinding | undefined;
@@ -487,15 +529,15 @@ export class OptionsDialog {
   }
   /** Opens and scrolls to the LR2 mania section at its current location in the layout. */
   public openLR2ManiaOptions(): void {
-    const { gui, layout } = this;
-    if (gui === undefined || layout === undefined) return;
-    const path = layout.path('lr2Mania');
-    if (path.length === 0) return;
-    const folder = layout.folder('lr2Mania').element;
-    if (folder.closest('[data-option-omitted]') !== null) return;
-    gui.expanded = true;
-    for (const step of path) layout.tabs(step.tabs).select(step.page);
-    folder.scrollIntoView({ block: 'start' });
+    openOptionsAt(this, 'lr2Mania');
+  }
+  /** Opens and scrolls to the lanes' keys: the first lane group's page, after the screens' keys. */
+  public openKeyConfig(): void {
+    if (openOptionsAt(this, 'keys')) this.keyConfigTabs?.select(1);
+  }
+  /** Shows the value an option was given on a screen. */
+  public refreshSceneSetting(option: SceneSettingOption): void {
+    this.sceneSettingControllers[option]?.refresh();
   }
   /**
    * Builds the Options dialog (`#options-modal`) and wires every controller to the gameplay / scene state. Centralizing
@@ -507,6 +549,7 @@ export class OptionsDialog {
    * its options, placing each by its id. An option the layout hides is still made, so its value and behaviour stay.
    */
   public buildGUI(): void {
+    optionSettingsSync.open(this.captureSettings());
     const dialog = document.querySelector<HTMLDialogElement>('#options-modal');
     const body = document.querySelector<HTMLElement>('#options-modal-body');
     if (dialog === null || body === null) return;
@@ -604,17 +647,30 @@ export class OptionsDialog {
    * Writes every Options dialog setting locally immediately; remote publishing is debounced for slider changes.
    * Status and the FPS graph are not settings and do not come through here.
    */
-  public scheduleSettingsSave(): void {
+  public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
+    optionSettingsSync.save(this.captureSettings(mode));
+    if (mode) this.library.membership.refreshSourceModes();
+  }
+  /** Every setting as it is now, with `mode` as where the songs of one source are listed. */
+  private captureSettings(mode?: { url: string; folderOnly: boolean }): OptionSettingsDocument {
     const courseTableURLs = readStoredCourseTableURLs();
-    const document = captureOptionSettings(this.guiState, {
+    const bemuseServerURLs = readStoredBemuseServerURLs();
+    const externalSources = readStoredExternalSources();
+    const folders = new Set(optionSettingsSync.folderOnlySourceURLs);
+    if (mode?.folderOnly) folders.add(mode.url);
+    else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
+    const active = [...bemuseServerURLs, ...externalSources.map((source) => source.url)];
+    return captureOptionSettings(this.guiState, {
+      folderOnlySourceURLs: active.filter((url) => folders.has(url)),
       compressorTuning: this.compressorTunings,
-      skinSettings: this.skinSettings,
+      skinSettings: this.skinSettings.current,
       courseTableURLs,
       removedDefaultCourseTableURLs: removedDefaultCourseTableURLs(courseTableURLs),
-      bemuseServerURLs: readStoredBemuseServerURLs(),
+      bemuseServerURLs,
+      externalSources,
+      favorites: readStoredFavorites(),
       workerCount: getBrowserWorkerCount(),
     });
-    optionSettingsSync.save(document);
   }
   /**
    * Options read when a play starts, which are disabled while one runs (`lockReplayOptionsForPlay`); returns the
@@ -726,8 +782,17 @@ export class OptionsDialog {
     const migrated = migrateOptionValue(value, this.guiState.judgeRuleset) as T;
     return choices.includes(migrated) ? migrated : ('OFF' as T);
   }
+  /** Offers the sorts the select screen has where the player is, with the one in force. */
+  public refreshSortChoices(): void {
+    if (this.sortController === undefined) return;
+    const choices = this.selectView?.sortChoices() ?? SORT_CYCLE;
+    const { sort } = this.guiState;
+    this.sortController.options = paneOptions(choices.includes(sort) ? choices : [...choices, sort]);
+  }
+
   /** Repaints the "Play options" controllers after an external write (the LR2 select panel's edits). */
   public refreshRulesetChoices(): void {
+    this.refreshSortChoices();
     // Options that only transform the chart or the view are offered under every judge ruleset (#774): HS-FIX CONSTANT,
     // the measured hi-speed modes, automatic display timing, scroll and mine modifiers, both EXTRAs, 7-to-9, the battle
     // chart constructions and the source-specific lane options.
@@ -754,12 +819,10 @@ export class OptionsDialog {
       this.quickHsFixController.unavailable = this.guiState.classicHiSpeed || normal || floating;
     if (this.classicSpeedController)
       this.classicSpeedController.unavailable = !this.guiState.classicHiSpeed || floating;
-    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== '____';
+    if (this.anyKeyController) this.anyKeyController.hidden = this.guiState.judgeRuleset !== 'dx';
     const ruleset = this.guiState.judgeRuleset;
     const beatoraja = ruleset === 'beatoraja';
-    // Long-note addition is offered under every ruleset (#774): the added long notes are judged as the ruleset's long
-    // notes, so ADD CN / ADD HCN differ from ADD LN only under beatoraja rules.
-    // BATTLE names LR2's two-player play and the beatoraja / ???? one-player copy, so each carries its source
+    // BATTLE names LR2's two-player play and the beatoraja / DX Mode one-player copy, so each carries its source
     // (ADR 0019); the choices are grouped by source, the judge ruleset's own first.
     const battleChoices = battleModeItems(ruleset);
     const battleMode = this.keepChoice(
@@ -781,11 +844,6 @@ export class OptionsDialog {
     if (this.lr2ExtraLevelController) this.lr2ExtraLevelController.unavailable = !this.guiState.lr2ExtraMode;
     // nanasigroove's ADDMINE replaces the beatoraja mine option while it is on.
     if (this.mineModifierController) this.mineModifierController.unavailable = this.guiState.crazyAddMine;
-    if (!beatoraja && this.guiState.longNoteMode !== 'LN') {
-      this.guiState.longNoteMode = 'LN';
-      this.setPlayOptions({ longNoteMode: 'LN' });
-    }
-    if (this.longNoteModeController) this.longNoteModeController.hidden = !beatoraja;
     // PRACTICE is offered under every ruleset (#933): its gauge list is the judge ruleset's own gauges, then the other
     // sources' (ADR 0019), GAUGE CATEGORY is beatoraja's alone, and AC reads neither JUDGERANK nor TOTAL.
     const practice = this.guiState.practice;
@@ -804,8 +862,9 @@ export class OptionsDialog {
     if (this.practiceGaugeCategoryController)
       this.practiceGaugeCategoryController.hidden =
         !practice || practiceGaugeSource(this.guiState.practiceGauge, ruleset) !== 'beatoraja';
-    for (const controller of this.practiceJudgeRankAndTotalControllers)
-      controller.hidden = !practice || !practiceReadsJudgeRankAndTotal(ruleset);
+    if (this.practiceJudgeRankController)
+      this.practiceJudgeRankController.hidden = !practice || !practiceReadsJudgeRank(ruleset);
+    if (this.practiceTotalController) this.practiceTotalController.hidden = !practice || !practiceReadsTotal(ruleset);
     if (!beatoraja && this.guiState.customJudge) {
       this.guiState.customJudge = false;
       this.setPlayOptions({ customJudge: false });
@@ -893,6 +952,7 @@ export class OptionsDialog {
     }
   }
   public refreshPlayOptionControllers(): void {
+    this.refreshSortChoices();
     for (const controller of this.playOptionControllers) {
       controller.refresh?.();
     }

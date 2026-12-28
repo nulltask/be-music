@@ -1,8 +1,15 @@
+import { MAX_GENERIC_BMSON_KEYS } from '@be-music/chart-model';
 import { clampScoreTargetRate, DEFAULT_SCORE_TARGET_RATE, SCORE_TARGET_IDS } from './score-target.ts';
 import { clampExtraNoteDepth, isOnePlayerBattleMode } from '@be-music/player-engine/lanes';
 import { clampScrollSection, clampScrollRate } from '@be-music/player-engine/lanes';
 import { clampFloatingHiSpeed } from './floating-hi-speed.ts';
-import { clampLongNoteRate, clampHRandomThresholdBPM, parseLaneRandomSeed } from '@be-music/player-engine/lanes';
+import {
+  clampLongNoteRate,
+  LONG_NOTE_OVERRIDES,
+  OPENING_MEASURES,
+  clampHRandomThresholdBPM,
+  parseLaneRandomSeed,
+} from '@be-music/player-engine/lanes';
 import { resolveConstantVisibility } from './constant-visibility.ts';
 import { clampJudgeTimingMs } from './judge-timing.ts';
 import { JUDGE_TIMING_AUTO_ADJUST_MODES } from '@be-music/player-engine/display';
@@ -23,7 +30,7 @@ import {
   splitOptionSource,
   type RulesetId,
 } from '@be-music/player-engine/ruleset';
-import type { BrowseSort, DifficultyFilter, KeysFilter } from '../browse/list-options.ts';
+import { isScoreboardSort, type BrowseSort, type DifficultyFilter, type KeysFilter } from '../browse/list-options.ts';
 import { DEFAULT_HISPEED, snapHiSpeed, snapClassicHiSpeed } from './hi-speed.ts';
 import type {
   BGAMode,
@@ -66,7 +73,21 @@ export const DIFFICULTY_FILTER_CYCLE: readonly DifficultyFilter[] = [
  */
 export const KEYS_FILTER_CYCLE: readonly KeysFilter[] = ['ALL', 'KEYS_5', 'KEYS_7', 'KEYS_10', 'KEYS_14', 'KEYS_9'];
 
-/** Cycle order for {@link PlayOptions.sort}. LR2 button cells 0 / 1 / 2 / 3 = off / level / title / clear. */
+/** The built-in screen extends LR2's key filters with the two keyboard modes. */
+export const BUILT_IN_KEYS_FILTER_CYCLE: readonly KeysFilter[] = [...KEYS_FILTER_CYCLE, 'KEYS_24', 'KEYS_48'];
+
+/** The settings dialog accepts every key count the bmson parser can represent. */
+export const SUPPORTED_KEYS_FILTERS: readonly KeysFilter[] = [
+  ...BUILT_IN_KEYS_FILTER_CYCLE,
+  ...Array.from({ length: MAX_GENERIC_BMSON_KEYS }, (_, index): KeysFilter => `KEYS_${index + 1}`).filter(
+    (key) => !BUILT_IN_KEYS_FILTER_CYCLE.includes(key),
+  ),
+];
+
+/**
+ * Cycle order for {@link PlayOptions.sort}. LR2 button cells 0 / 1 / 2 / 3 = off / level / title / clear. The built-in
+ * screen adds the Scoreboard's sorts itself (`SCOREBOARD_SORTS`), which no LR2 button has a cell for.
+ */
 export const SORT_CYCLE: readonly BrowseSort[] = ['OFF', 'LEVEL', 'TITLE', 'CLEAR'];
 
 /**
@@ -160,7 +181,7 @@ export function resolveRandomModes(ruleset: RulesetId, duplicatedBattle1P = fals
 /**
  * Whether `mode` is one of {@link resolveRandomModes}'s choices, a bare colliding name (S-RANDOM, CONVERGE) that stored
  * settings and replays from before ADR 0019 hold, read as the judge ruleset's own, or a value since merged into one
- * (`lr2:RANDOM` is RANDOM, `____:S-RANDOM` is `lr2:S-RANDOM`; `canonicalOptionValue` reads it).
+ * (`lr2:RANDOM` is RANDOM, `dx:S-RANDOM` is `lr2:S-RANDOM`; `canonicalOptionValue` reads it).
  */
 export function isRandomModeChoice(mode: unknown, duplicatedBattle1P = false): mode is RandomMode {
   if (typeof mode !== 'string') return false;
@@ -218,6 +239,7 @@ export const DEFAULT_PLAY_OPTIONS: Readonly<PlayOptions> = {
   lr2Earthquake: 0,
   lr2Acceleration: 'OFF',
   autoScratchNotes: 'SHOW',
+  playSide: '1P',
   judgeTimingAutoAdjust: 'OFF',
   autoPlay: false,
   bga: 'ON',
@@ -244,6 +266,7 @@ export const DEFAULT_PLAY_OPTIONS: Readonly<PlayOptions> = {
   judgeAlgorithm: 'combo',
   longNoteModifier: 'OFF',
   longNoteRate: 1,
+  longNoteOverride: 'AUTO',
   extraNoteDepth: 0,
   extraNoteScratch: false,
   sevenToNinePattern: 0,
@@ -282,6 +305,7 @@ export const DEFAULT_PLAY_OPTIONS: Readonly<PlayOptions> = {
   scrollRate: 0.5,
   gaugeAutoShift: 'NONE',
   bmsonTotalMode: 'beatoraja',
+  openingMeasure: 'lr2',
   bottomShiftableGauge: 'ASSIST-EASY',
   autoScratch1P: false,
   autoScratch2P: false,
@@ -326,6 +350,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
   liftOn2P: BOOLEAN_CYCLE,
   judgeAlgorithm: ['combo', 'duration', 'lowest'],
   longNoteModifier: ['OFF', 'LEGACY', 'REMOVE', 'ADD_LN', 'ADD_CN', 'ADD_HCN', 'ADD_ALL'],
+  longNoteOverride: LONG_NOTE_OVERRIDES,
   mineModifier: ['OFF', 'REMOVE', 'ADD_RANDOM', 'ADD_NEAR', 'ADD_BLANK'],
   crazyJudge: ['OFF', 'GOOD2BAD', 'GREAT2BAD'],
   crazyHellJudge: BOOLEAN_CYCLE,
@@ -334,6 +359,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
   scrollModifier: ['OFF', 'REMOVE', 'ADD', 'SOFTLANDING-1', 'SOFTLANDING-2'],
   gaugeAutoShift: GAUGE_AUTO_SHIFTS,
   bmsonTotalMode: ['beatoraja', 'spec'],
+  openingMeasure: OPENING_MEASURES,
   bottomShiftableGauge: ['ASSIST-EASY', 'EASY', 'GROOVE'],
   classicHiSpeed: BOOLEAN_CYCLE,
   floatingHiSpeed: BOOLEAN_CYCLE,
@@ -368,6 +394,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
   lr2Earthquake: LR2_MANIA_LEVELS,
   lr2Acceleration: ['OFF', 'ACCELERATION', 'DECELERATION', 'RANDOM'],
   autoScratchNotes: ['SHOW', 'HIDE'],
+  playSide: ['1P', '2P'],
   judgeTimingAutoAdjust: JUDGE_TIMING_AUTO_ADJUST_MODES,
   visualConstant: BOOLEAN_CYCLE,
   extraNoteScratch: BOOLEAN_CYCLE,
@@ -381,7 +408,7 @@ export const PLAY_OPTION_CHOICES: PlayOptionChoices = {
     'SP-TO-DP-CORRECTED',
     'D-BATTLE',
     'beatoraja:BATTLE',
-    '____:BATTLE',
+    'dx:BATTLE',
     'BATTLE-AS',
     'TWO-PLAYER',
   ],
@@ -489,6 +516,9 @@ export function resolvePlayOptionValue<K extends keyof PlayOptions>(
   if (key === 'random1P' || key === 'random2P')
     return isRandomModeChoice(value, true) ? (canonicalOptionValue(value) as PlayOptions[K]) : undefined;
   if (key === 'battleMode' && value === 'BATTLE') return value as PlayOptions[K];
+  // The built-in screen's, off LR2's cycle.
+  if (key === 'keysFilter' && SUPPORTED_KEYS_FILTERS.some((choice) => choice === value)) return value as PlayOptions[K];
+  if (key === 'sort' && isScoreboardSort(value)) return value as PlayOptions[K];
   // Settings and replays from before the modes store beatoraja's switch as a boolean.
   if (key === 'judgeTimingAutoAdjust' && typeof value === 'boolean')
     return (value ? 'BEATORAJA' : 'OFF') as PlayOptions[K];

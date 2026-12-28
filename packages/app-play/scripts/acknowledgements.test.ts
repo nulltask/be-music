@@ -9,6 +9,7 @@ import {
   licenseOverrideFileName,
   packageRootOfModule,
   readAcknowledgement,
+  readAssetAcknowledgement,
   sortAcknowledgements,
 } from './acknowledgements.ts';
 
@@ -129,5 +130,21 @@ describe('Acknowledgements list', () => {
       // Neither an own LICENSE nor a stand-in: no text.
       expect((await readAcknowledgement(pkg, join(root, 'nowhere')))?.licenseText).toBeUndefined();
     });
+  });
+
+  test('lists an asset that is not an npm package with the license file kept for it', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'be-music-ack-asset-'));
+    try {
+      await writeFile(join(root, 'font.txt'), 'Free to use\r\nin software projects');
+      const asset = { name: 'A Font', version: '1.0', license: 'Font License', author: 'Someone' };
+      expect(await readAssetAcknowledgement({ ...asset, licenseFile: join(root, 'font.txt') })).toEqual({
+        ...asset,
+        licenseText: 'Free to use\nin software projects',
+      });
+      // A missing file leaves the entry without a text instead of failing the build.
+      expect(await readAssetAcknowledgement({ ...asset, licenseFile: join(root, 'none.txt') })).toEqual(asset);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

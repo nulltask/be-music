@@ -100,6 +100,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "DEATH",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "endOnFailure": true
       },
       "results": {
@@ -154,7 +156,7 @@
         "score": 12500
       }
     },
-    "notSimulated": {"____":"gauge"},
+    "notSimulated": {"dx":"gauge"},
     "audio": [
       "0.000 start",
       "0.000 trigger 01:01@0+0/1",
@@ -170,7 +172,7 @@
       "625.000 PERFECT combo=2 ch=12 delta=0 gauge=100",
       "750.000 PERFECT combo=3 ch=13 delta=0 gauge=100",
       "875.000 PERFECT combo=4 ch=14 delta=0 gauge=100",
-      "1208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0"
+      "1208.333 POOR combo=0 ch=11 delta=200.001 gauge=0"
     ],
     "ui": [
       "500.000 flash-lane 11",
@@ -193,7 +195,7 @@
       "875.000 clear-poor-bga",
       "875.000 press-lane 14",
       "925.000 release-lane 14",
-      "1208.333 trigger-poor-bga seconds=1.208333"
+      "1208.333 trigger-poor-bga seconds=1.200001"
     ],
     "frames": {
       "count": 85,
@@ -207,7 +209,7 @@
       "last": "1208.333 seconds=1.208333 beat=2.416667"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -283,7 +285,9 @@
         ],
         "mode": "manual",
         "autoScratch": false,
-        "gauge": "DEATH"
+        "gauge": "DEATH",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0"
       },
       "results": {
         "native": {
@@ -337,7 +341,7 @@
         "score": 12500
       }
     },
-    "notSimulated": {"____":"gauge"},
+    "notSimulated": {"dx":"gauge"},
     "audio": [
       "0.000 start",
       "0.000 trigger 01:01@0+0/1",
@@ -354,34 +358,34 @@
       "625.000 PERFECT combo=2 ch=12 delta=0 gauge=100",
       "750.000 PERFECT combo=3 ch=13 delta=0 gauge=100",
       "875.000 PERFECT combo=4 ch=14 delta=0 gauge=100",
-      "1208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "1341.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "1458.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "1591.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "1708.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "1841.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "1958.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "2091.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "2208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "2341.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "2458.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "2591.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "2708.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "2841.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "2958.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "3091.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "3208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "3341.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "3458.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "3591.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "3708.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "3841.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "3958.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "4091.667 POOR combo=0 ch=14 delta=216.666667 gauge=0",
-      "4208.333 POOR combo=0 ch=11 delta=208.333333 gauge=0",
-      "4341.667 POOR combo=0 ch=12 delta=216.666667 gauge=0",
-      "4458.333 POOR combo=0 ch=13 delta=208.333333 gauge=0",
-      "4591.667 POOR combo=0 ch=14 delta=216.666667 gauge=0"
+      "1208.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "1341.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "1458.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "1591.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "1708.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "1841.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "1958.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "2091.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "2208.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "2341.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "2458.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "2591.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "2708.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "2841.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "2958.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "3091.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "3208.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "3341.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "3458.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "3591.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "3708.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "3841.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "3958.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "4091.667 POOR combo=0 ch=14 delta=200.001 gauge=0",
+      "4208.333 POOR combo=0 ch=11 delta=200.001 gauge=0",
+      "4341.667 POOR combo=0 ch=12 delta=200.001 gauge=0",
+      "4458.333 POOR combo=0 ch=13 delta=200.001 gauge=0",
+      "4591.667 POOR combo=0 ch=14 delta=200.001 gauge=0"
     ],
     "ui": [
       "500.000 flash-lane 11",
@@ -404,34 +408,34 @@
       "875.000 clear-poor-bga",
       "875.000 press-lane 14",
       "925.000 release-lane 14",
-      "1208.333 trigger-poor-bga seconds=1.208333",
-      "1341.667 trigger-poor-bga seconds=1.341667",
-      "1458.333 trigger-poor-bga seconds=1.458333",
-      "1591.667 trigger-poor-bga seconds=1.591667",
-      "1708.333 trigger-poor-bga seconds=1.708333",
-      "1841.667 trigger-poor-bga seconds=1.841667",
-      "1958.333 trigger-poor-bga seconds=1.958333",
-      "2091.667 trigger-poor-bga seconds=2.091667",
-      "2208.333 trigger-poor-bga seconds=2.208333",
-      "2341.667 trigger-poor-bga seconds=2.341667",
-      "2458.333 trigger-poor-bga seconds=2.458333",
-      "2591.667 trigger-poor-bga seconds=2.591667",
-      "2708.333 trigger-poor-bga seconds=2.708333",
-      "2841.667 trigger-poor-bga seconds=2.841667",
-      "2958.333 trigger-poor-bga seconds=2.958333",
-      "3091.667 trigger-poor-bga seconds=3.091667",
-      "3208.333 trigger-poor-bga seconds=3.208333",
-      "3341.667 trigger-poor-bga seconds=3.341667",
-      "3458.333 trigger-poor-bga seconds=3.458333",
-      "3591.667 trigger-poor-bga seconds=3.591667",
-      "3708.333 trigger-poor-bga seconds=3.708333",
-      "3841.667 trigger-poor-bga seconds=3.841667",
-      "3958.333 trigger-poor-bga seconds=3.958333",
-      "4091.667 trigger-poor-bga seconds=4.091667",
-      "4208.333 trigger-poor-bga seconds=4.208333",
-      "4341.667 trigger-poor-bga seconds=4.341667",
-      "4458.333 trigger-poor-bga seconds=4.458333",
-      "4591.667 trigger-poor-bga seconds=4.591667"
+      "1208.333 trigger-poor-bga seconds=1.200001",
+      "1341.667 trigger-poor-bga seconds=1.325001",
+      "1458.333 trigger-poor-bga seconds=1.450001",
+      "1591.667 trigger-poor-bga seconds=1.575001",
+      "1708.333 trigger-poor-bga seconds=1.700001",
+      "1841.667 trigger-poor-bga seconds=1.825001",
+      "1958.333 trigger-poor-bga seconds=1.950001",
+      "2091.667 trigger-poor-bga seconds=2.075001",
+      "2208.333 trigger-poor-bga seconds=2.200001",
+      "2341.667 trigger-poor-bga seconds=2.325001",
+      "2458.333 trigger-poor-bga seconds=2.450001",
+      "2591.667 trigger-poor-bga seconds=2.575001",
+      "2708.333 trigger-poor-bga seconds=2.700001",
+      "2841.667 trigger-poor-bga seconds=2.825001",
+      "2958.333 trigger-poor-bga seconds=2.950001",
+      "3091.667 trigger-poor-bga seconds=3.075001",
+      "3208.333 trigger-poor-bga seconds=3.200001",
+      "3341.667 trigger-poor-bga seconds=3.325001",
+      "3458.333 trigger-poor-bga seconds=3.450001",
+      "3591.667 trigger-poor-bga seconds=3.575001",
+      "3708.333 trigger-poor-bga seconds=3.700001",
+      "3841.667 trigger-poor-bga seconds=3.825001",
+      "3958.333 trigger-poor-bga seconds=3.950001",
+      "4091.667 trigger-poor-bga seconds=4.075001",
+      "4208.333 trigger-poor-bga seconds=4.200001",
+      "4341.667 trigger-poor-bga seconds=4.325001",
+      "4458.333 trigger-poor-bga seconds=4.450001",
+      "4591.667 trigger-poor-bga seconds=4.575001"
     ],
     "frames": {
       "count": 346,
@@ -472,7 +476,7 @@
       "last": "5575.000 seconds=5.558333 beat=11.116667"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -534,7 +538,15 @@
       "clock": {"unit":"us","origin":"chart-zero"},
       "chart": "(same as manualEnding)",
       "inputs": [],
-      "play": {"inputSources":[],"mode":"auto","autoScratch":false,"gauge":"DEATH","endOnFailure":true},
+      "play": {
+        "inputSources": [],
+        "mode": "auto",
+        "autoScratch": false,
+        "gauge": "DEATH",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
+        "endOnFailure": true
+      },
       "results": {
         "native": {
           "ruleset": "be-music/native",
@@ -587,7 +599,7 @@
         "score": 100000
       }
     },
-    "notSimulated": {"____":"gauge"},
+    "notSimulated": {"dx":"gauge"},
     "audio": [
       "0.000 start",
       "0.000 trigger 01:01@0+0/1",
@@ -734,7 +746,7 @@
       "last": "5583.333 seconds=5.566667 beat=11.133333"
     },
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

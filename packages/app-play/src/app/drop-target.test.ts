@@ -8,7 +8,7 @@ import {
 } from '../services/folder-handle.ts';
 import type { FolderListing } from '../services/folder-listing.ts';
 import type { FolderSnapshot, FolderSnapshotStore } from '../services/folder-snapshots.ts';
-import type { LibraryLoadOrigin } from '../services/library.ts';
+import type { LibraryLoadOrigin } from '../services/library-options.ts';
 import type { RememberedFolder } from '../services/remembered-folder.ts';
 
 // The remembered folders' own store and the browser's pickers: the folders are handed in by each test.
@@ -206,6 +206,37 @@ function memorySnapshots(initial?: FolderSnapshot): FolderSnapshotStore & { kept
   };
   return store;
 }
+
+describe('DropTarget file pickers', () => {
+  /** Picks `file` in the "Open files" input, as the browser fires its `change`. */
+  function pick(overrides: Partial<DropTargetOptions>, file = new File(['{}'], 'settings.json')) {
+    const h = harness(overrides);
+    const listeners = new Map<string, () => void>();
+    const listen = (type: string, listener: () => void) => void listeners.set(type, listener);
+    Object.assign(h.elements.chartInput, { addEventListener: () => {} });
+    Object.assign(h.elements.filesInput, { addEventListener: listen, files: [file], value: file.name });
+    vi.stubGlobal('window', { addEventListener: () => {} });
+    vi.stubGlobal('document', { querySelectorAll: () => [], querySelector: () => null, body: fakeElement() });
+    h.target.wire();
+    listeners.get('change')!();
+    return h;
+  }
+
+  test('puts the select screen back after files that hold nothing to import', async () => {
+    const { options, elements } = pick({});
+    await vi.waitFor(() => expect(options.resumeSelect).toHaveBeenCalledOnce());
+    expect(options.loadPickedFiles).toHaveBeenCalledOnce();
+    expect(options.recordLoad).toHaveBeenCalledOnce();
+    expect(elements.loadingOverlay.classList.contains('visible')).toBe(false);
+  });
+
+  test('leaves the stage alone when the select screen was not on it', async () => {
+    const { options } = pick({ leaveSelect: vi.fn(async () => false) });
+    await vi.waitFor(() => expect(options.recordLoad).toHaveBeenCalledOnce());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(options.resumeSelect).not.toHaveBeenCalled();
+  });
+});
 
 describe('remembered folders', () => {
   beforeEach(() => {
@@ -406,7 +437,10 @@ describe('remembered folders', () => {
     await target.handleDrop(drop.transfer);
     await vi.waitFor(() => expect(snapshots.kept).toBeDefined());
     expect(remembered.saved).toEqual([folder]);
-    expect(snapshots.kept?.charts).toEqual([{ path: 'Pack/a.bms', size: 8, lastModified: 1, key: 'dropped-key' }]);
+    // The drop dates the chart as one the player added.
+    expect(snapshots.kept?.charts).toEqual([
+      { path: 'Pack/a.bms', size: 8, lastModified: 1, key: 'dropped-key', addedAt: expect.any(Number) },
+    ]);
     expect(snapshots.prune).toHaveBeenCalledWith([folder]);
   });
 });

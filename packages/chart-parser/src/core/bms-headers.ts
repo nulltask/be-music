@@ -1,4 +1,12 @@
-import { normalizeObjectKey, type BeMusicJSON } from '@be-music/chart-source';
+import {
+  createEmptyJSON,
+  normalizeObjectKey,
+  resolveBMSBase,
+  type BeMusicJSON,
+  type BMSControlFlowEntry,
+} from '@be-music/chart-source';
+import { updateControlFlowCaptureStack, type ControlFlowCaptureFrameType } from './control-flow.ts';
+import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
 
 const INDEXED_HEADER_COMMAND =
   /^(WAV|BMP|BPM|STOP|TEXT|SONG|EXRANK|ARGB|CHANGEOPTION|EXWAV|EXBMP|BGA|SCROLL|SPEED|SWBGA)([0-9A-Za-z]{2})$/;
@@ -25,12 +33,14 @@ const EXBPM_HEADER_COMMAND = /^EXBPM([0-9A-Za-z]{2})$/;
 /**
  * Maps a header alias onto its canonical command, so file order, control flow, fingerprints and output all see one
  * definition. `#EXBPMxx` is nanasi's alias of `#BPMxx`, added to dodge a BMSC bug that confused `#BPMxx` with `#BPM`
- * (https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX).
+ * (https://hitkey.nekokan.dyndns.info/cmds.htm#EXBPMXX). `#GENLE` is a misspelling of `#GENRE` that uBMplay reads
+ * (https://hitkey.nekokan.dyndns.info/cmds.htm#GENLE).
  */
 export function resolveHeaderCommandAlias(
   command: string,
   commandRaw: string,
 ): { readonly command: string; readonly commandRaw: string } {
+  if (command === 'GENLE') return { command: 'GENRE', commandRaw: 'GENRE' };
   const exBPM = command.match(EXBPM_HEADER_COMMAND);
   if (exBPM) {
     return { command: `BPM${exBPM[1]!}`, commandRaw: `BPM${commandRaw.slice('EXBPM'.length)}` };
@@ -46,7 +56,7 @@ const REPEATABLE_HEADER_COMMANDS: ReadonlySet<string> = new Set(['STP', 'WAVCMD'
  * indexed header (`WAV01`). `undefined` for repeatable headers.
  */
 export function resolveHeaderDefinitionKey(command: string, commandRaw: string, base: 36 | 62): string | undefined {
-  if (REPEATABLE_HEADER_COMMANDS.has(command)) {
+  if (REPEATABLE_HEADER_COMMANDS.has(command) || isRepeatableExtensionHeaderCommand(command)) {
     return undefined;
   }
   const indexed = command.match(INDEXED_HEADER_COMMAND);
@@ -57,6 +67,81 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
     return `${directive === 'EXWAV' ? 'WAV' : directive}${normalizeObjectKey(keyRaw, base)}`;
   }
   return command;
+}
+
+/**
+ * Sets a BMS header (`VOLWAV`, `wav0a`; no `#`) of a parsed chart in place, as one more line at the end of its file would:
+ * into the field the chart keeps it in, or `metadata.extras`. A value the parser would ignore changes nothing.
+ */
+export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
+  const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
+  pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
+  if (command === 'OPTION' && value.length > 0 && json.bms.optionHeadersInControlFlow) {
+    const { controlFlow } = json.bms;
+    // A line after a branch that is never closed would be in that branch, so the new one goes before it.
+    const end = outsideBranches(controlFlow).lastIndexOf(true);
+    controlFlow.splice(end, 0, { kind: 'header', command, value });
+  }
+}
+
+/** Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. */
+function outsideBranches(controlFlow: readonly BMSControlFlowEntry[]): boolean[] {
+  const stack: ControlFlowCaptureFrameType[] = [];
+  const outside = [true];
+  for (const entry of controlFlow) {
+    if (entry.kind === 'directive') updateControlFlowCaptureStack(stack, entry.command);
+    outside.push(stack.length === 0);
+  }
+  return outside;
+}
+
+/**
+ * Takes a BMS header (`VOLWAV`, `wav0a`; no `#`) out of a parsed chart in place: what its line sets goes back to what a
+ * chart without the line has, and a header whose lines add up loses all of them. Lines inside a branch stay, and so
+ * does `#BASE 62`, without which ids that differ in case only would become one.
+ */
+export function removeBMSHeader(json: BeMusicJSON, header: string): void {
+  const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
+  // The fields a line sets are read off an empty chart, so they are not listed a second time. Every header takes a `1`.
+  const without = createEmptyJSON(json.sourceFormat);
+  const withLine = createEmptyJSON(json.sourceFormat);
+  pushHeaderLine(withLine, command, commandRaw, '1', resolveBMSBase(json));
+  // `#4K`, `#6K` and `#8K` share a field, which only the one that set it may clear.
+  if (json.bms.keyMode !== withLine.bms.keyMode) delete withLine.bms.keyMode;
+
+  restoreFields(json.metadata, withLine.metadata, without.metadata);
+  restoreFields(json.resources, withLine.resources, without.resources);
+  restoreFields(json.bms, withLine.bms, without.bms);
+  // `bms-editor` stores a `#BASE` here, and earlier versions stored emptied headers here too.
+  delete json.metadata.extras[command];
+
+  if (command === 'OPTION' && json.bms.optionHeadersInControlFlow) {
+    const outside = outsideBranches(json.bms.controlFlow);
+    const isOption = (entry: BMSControlFlowEntry) => entry.kind === 'header' && entry.command === command;
+    json.bms.controlFlow = json.bms.controlFlow.filter((entry, index) => !isOption(entry) || !outside[index]);
+    if (!json.bms.controlFlow.some(isOption)) delete json.bms.optionHeadersInControlFlow;
+  }
+
+  // Without its `#WAVxx` or its `#EXWAVxx`, a slot has nothing that one of them replaces.
+  const overridden = json.bms.exWAVOverridden?.filter(
+    (slot) => !(slot in withLine.resources.wav) && !(slot in withLine.bms.exWAV),
+  );
+  if (overridden !== undefined && overridden.length > 0) json.bms.exWAVOverridden = overridden;
+  else delete json.bms.exWAVOverridden;
+}
+
+/** Gives `target` the values of `without` in the fields, and the slots of tables, where `withLine` differs from it. */
+function restoreFields<Fields extends object>(target: Fields, withLine: Fields, without: Fields): void {
+  for (const key of Object.keys(withLine) as Array<keyof Fields>) {
+    const set = withLine[key];
+    if (typeof set === 'object' && set !== null && !Array.isArray(set)) {
+      const table = target[key] as Record<string, unknown>;
+      for (const slot of Object.keys(set)) delete table[slot];
+    } else if (JSON.stringify(set) !== JSON.stringify(without[key])) {
+      if (without[key] === undefined) delete target[key];
+      else target[key] = without[key];
+    }
+  }
 }
 
 export function pushHeaderLine(
@@ -165,6 +250,14 @@ export function pushHeaderLine(
         json.bms.defExRank = numericValue;
       }
       return;
+    case '8K':
+      json.bms.keyMode = 8;
+      return;
+    case '4K':
+    case '6K':
+      // Qwilight's key-mode headers take no value.
+      if (json.bms.keyMode !== 4) json.bms.keyMode = command === '4K' ? 4 : 6;
+      return;
     case 'PLAYER':
       if (Number.isFinite(numericValue) && numericValue > 0) {
         json.bms.player = Math.floor(numericValue);
@@ -194,7 +287,7 @@ export function pushHeaderLine(
       return;
     case 'WAVCMD':
       if (value.length > 0) {
-        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / loop). Real charts
+        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / duration). Real charts
         // emit ONE line per `(parameter, slot)` pair, so we collect every line into `wavCmds`. The legacy single-string
         // `wavCmd` field is preserved for the first occurrence so older consumers that only read the head value keep
         // compiling.
@@ -212,6 +305,11 @@ export function pushHeaderLine(
     case 'VIDEOFILE':
       if (value.length > 0) {
         json.bms.videoFile = value;
+      }
+      return;
+    case 'CHARFILE':
+      if (value.length > 0) {
+        json.bms.charFile = value;
       }
       return;
     case 'MIDIFILE':
@@ -240,6 +338,9 @@ export function pushHeaderLine(
       // it doesn't leak into `metadata.extras`.
       return;
     default:
+      if (applyExtensionHeaderLine(json, command, value, base)) {
+        return;
+      }
       if (value.length > 0) {
         json.metadata.extras[command] = value;
       }

@@ -10,12 +10,13 @@ import {
   bemusePackPayload,
   bemuseServerIndexURL,
   bemuseServerLabel,
+  bemuseTrackVersionJSON,
   extractBemuseAssetFile,
   parseBemuseAssetIndex,
   parseBemuseServerIndex,
   parseStoredBemuseServerURLs,
   readStoredBemuseServerURLs,
-  storeBemuseServerURLs,
+  bemuseServerList,
 } from './bemuse-server.ts';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -229,9 +230,9 @@ describe('stored Bemuse servers', () => {
     expect(parseStoredBemuseServerURLs('{')).toEqual([]);
     expect(
       parseStoredBemuseServerURLs(
-        JSON.stringify(['https://a.example/server', 'https://a.example/server/index.json', 'nope', 3]),
+        JSON.stringify(['https://a.example.com/server', 'https://a.example.com/server/index.json', 'nope', 3]),
       ),
-    ).toEqual(['https://a.example/server/index.json']);
+    ).toEqual(['https://a.example.com/server/index.json']);
   });
 
   test('readStoredBemuseServerURLs starts with the default servers until the list is changed', () => {
@@ -239,7 +240,7 @@ describe('stored Bemuse servers', () => {
     expect(readStoredBemuseServerURLs(storage)).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
     expect(parseStoredBemuseServerURLs(JSON.stringify(DEFAULT_BEMUSE_SERVER_URLS))).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
     // Removing every server is the player's choice too: an empty list stays empty.
-    storeBemuseServerURLs([], storage);
+    bemuseServerList.change(() => [], storage);
     expect(readStoredBemuseServerURLs(storage)).toEqual([]);
     expect(
       readStoredBemuseServerURLs({
@@ -250,18 +251,18 @@ describe('stored Bemuse servers', () => {
     ).toEqual(DEFAULT_BEMUSE_SERVER_URLS);
   });
 
-  test('storeBemuseServerURLs round-trips through storage', () => {
+  test('an edit of bemuseServerList round-trips through storage', () => {
     const storage = memoryStorage();
-    expect(storeBemuseServerURLs(['https://a.example/s', 'https://b.example/'], storage)).toEqual([
-      'https://a.example/s/index.json',
-      'https://b.example/index.json',
+    expect(bemuseServerList.change(() => ['https://a.example.com/s', 'https://b.example.com/'], storage)).toEqual([
+      'https://a.example.com/s/index.json',
+      'https://b.example.com/index.json',
     ]);
     expect(storage.getItem(BEMUSE_SERVER_URLS_STORAGE_KEY)).toBe(
-      JSON.stringify(['https://a.example/s/index.json', 'https://b.example/index.json']),
+      JSON.stringify(['https://a.example.com/s/index.json', 'https://b.example.com/index.json']),
     );
     expect(readStoredBemuseServerURLs(storage)).toEqual([
-      'https://a.example/s/index.json',
-      'https://b.example/index.json',
+      'https://a.example.com/s/index.json',
+      'https://b.example.com/index.json',
     ]);
   });
 
@@ -367,6 +368,14 @@ describe('scanChartFileReferences', () => {
     });
   });
 
+  test('lists files after another separator than a space', () => {
+    const bms = new TextEncoder().encode('#WAV01:kick.wav\n#WAVCMD 00 01 50\n#BMPZY:_BGA.wmv\n#BANNER:banner.png\n');
+    expect(scanChartFileReferences('x.bms', bms)).toEqual({
+      sounds: ['kick.wav'],
+      images: ['_BGA.wmv', 'banner.png'],
+    });
+  });
+
   test('lists the files a bmson chart names', () => {
     const bmson = new TextEncoder().encode(
       JSON.stringify({
@@ -381,4 +390,79 @@ describe('scanChartFileReferences', () => {
     });
     expect(scanChartFileReferences('x.bmson', new TextEncoder().encode('{'))).toEqual({ sounds: [], images: [] });
   });
+});
+
+describe('index extras Be-Music keeps', () => {
+  const indexURL = 'https://example.com/server/index.json';
+  const song = {
+    path: 's',
+    charts: [
+      {
+        file: 'a.bms',
+        md5: 'A'.repeat(32),
+        noteCount: 1234,
+        bpm: { init: 150, min: 75, median: 150, max: 300, extra: 'x' },
+        duration: 123.5,
+        keys: '7K',
+        scratch: true,
+        bga: { file: 'bga.mp4', offset: 1 },
+      },
+      { file: 'b.bms', noteCount: -1, bpm: { init: 'fast' }, duration: Number.NaN },
+    ],
+    preview_start: 42.5,
+    readme: 'README.md',
+    chart_names: { 'a.bms': 'NORMAL', 'b.bms': 7 },
+  };
+
+  test('keeps preview_start, readme, chart_names and each chart’s extras', () => {
+    const [track] = parseBemuseServerIndex({ songs: [song] }, indexURL).tracks;
+    expect(track!.indexMetadata).toEqual({
+      previewStartSeconds: 42.5,
+      readmeURL: 'https://example.com/server/s/README.md',
+      chartNames: { 'a.bms': 'NORMAL' },
+    });
+    expect(track!.charts).toEqual([
+      {
+        file: 'a.bms',
+        md5: 'a'.repeat(32),
+        indexInfo: {
+          noteCount: 1234,
+          bpm: { init: 150, min: 75, median: 150, max: 300 },
+          durationSeconds: 123.5,
+          keys: '7K',
+          scratch: true,
+          bga: { file: 'bga.mp4', offset: 1 },
+        },
+      },
+      { file: 'b.bms', md5: undefined },
+    ]);
+  });
+
+  test('leaves the extras out of a song’s version, so keeping them refetches nothing', () => {
+    const [withExtras] = parseBemuseServerIndex({ songs: [song] }, indexURL).tracks;
+    const plain = {
+      path: 's',
+      charts: [{ file: 'a.bms', md5: 'a'.repeat(32) }, { file: 'b.bms' }],
+    };
+    const [withoutExtras] = parseBemuseServerIndex({ songs: [plain] }, indexURL).tracks;
+    expect(bemuseTrackVersionJSON(withExtras!)).toBe(bemuseTrackVersionJSON(withoutExtras!));
+    const [otherMD5] = parseBemuseServerIndex(
+      { songs: [{ ...plain, charts: [{ file: 'a.bms', md5: 'b'.repeat(32) }, { file: 'b.bms' }] }] },
+      indexURL,
+    ).tracks;
+    expect(bemuseTrackVersionJSON(otherMD5!)).not.toBe(bemuseTrackVersionJSON(withoutExtras!));
+  });
+});
+
+test.each([
+  'http://music.example.com',
+  'https://localhost',
+  'https://user@music.example.com',
+  'https://music.example.com/?token=unused',
+])('keeps non-public Bemuse URLs out of settings (%s)', (url) => {
+  expect(bemuseServerIndexURL(url)).toBeUndefined();
+  const storage = memoryStorage();
+  expect(bemuseServerList.change(() => [url], storage)).toEqual([]);
+  expect(readStoredBemuseServerURLs(storage)).toEqual([]);
+  expect(parseStoredBemuseServerURLs(JSON.stringify([url]), DEFAULT_BEMUSE_SERVER_URLS)).toEqual([]);
 });

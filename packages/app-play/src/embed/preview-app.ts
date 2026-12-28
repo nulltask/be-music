@@ -1,7 +1,8 @@
 import { html, nothing, render, type TemplateResult } from 'lit';
-import { ifDefined } from 'lit/directives/if-defined.js';
-// The embed's preview player: loads the `?track=` archive, lists its charts when it has several, and plays the one
-// picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared. `?course=` selects an LR2 / beatoraja course file;
+// The embed's preview player: loads the `?track=` archive (or the `?release=` Registry release, or every release of a
+// `?catalog=` / `?package=` Registry catalog), lists its charts when it has several, and plays the one
+// picked from the preview skin, with video controls: in AUTO, or played by the viewer with `?mode=play` or the AUTO checkbox cleared
+// (before or during the play). `?course=` selects an LR2 / beatoraja course file;
 // staged courses advance automatically, NONSTOP courses use the shared stitching pipeline. `?chart=` naming a chart
 // (`findEmbedChart`) plays it on its own, as a track of one chart does. A play ends back on the list, or — for a chart played on its own — on a
 // replay button. Nothing is recorded.
@@ -14,6 +15,7 @@ import {
   resolveChartImageAsset,
   resolveChartSource,
   type BrowserChartCollection,
+  type BrowserDroppedFile,
 } from '@be-music/player-browser/collection';
 import {
   createPlayScene,
@@ -29,22 +31,33 @@ import { prepareNonstopPlay } from '../nonstop-course.ts';
 import { describeUnplayableCourse, describeNonstopPrepareFailure } from '../course-flow.ts';
 import { loadEmbedCourses, previewCourseOptions, PreviewCourseRun } from './course-preview.ts';
 import {
+  BeMusicPlaybackControlsElement,
   defineBeMusicElements,
   resolveSeekTarget,
   type BeMusicPreviewSelectElement,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
+import { progressTemplate } from '@be-music/service-web-theme/client';
 import { previewArtworkPath } from './artwork.ts';
 import { findEmbedChart } from './chart-match.ts';
+import { applyPlaybackOption, DEFAULT_EMBED_PLAYBACK_OPTIONS, playbackOptionSettings } from './playback-options.ts';
 import { createPreviewSkin, type PreviewChrome, type PreviewChromeState } from './preview-skin.ts';
 import {
   embedModeOfAutoPlay,
+  embedResumeSeconds,
   embedStageTapPauses,
   embedWaitsToDownload,
+  type EmbedArchive,
+  type EmbedCatalog,
   type EmbedMode,
+  type EmbedRelease,
   type EmbedTrack,
 } from './track-url.ts';
+import { readRegistryReleaseFiles } from '../services/registry-releases.ts';
+import { readCatalog } from '../services/registry-library.ts';
+import { RegistryCatalogCharts } from '../services/registry-catalog-charts.ts';
+import { catalogReleaseEntries, orderChartsByFolder, readCatalogReleases } from './catalog-releases.ts';
 import { readDeviceSignals, resolveDeviceProfile } from '../device-profile.ts';
 import { describeDownload, readDownloadSize } from './download-size.ts';
 
@@ -77,12 +90,23 @@ export class PreviewApp {
   private readonly chrome: PreviewChromeController;
   /** AUTO (`'preview'`), or the viewer's own play (`'play'`): `?mode=` at first, then the AUTO checkbox. */
   private mode: EmbedMode = 'preview';
+  /** The controls' options menu, kept from one play to the next. */
+  private playbackOptions = DEFAULT_EMBED_PLAYBACK_OPTIONS;
   private collection: BrowserChartCollection | undefined;
-  /** The track's name, from its archive's file name. */
+  private readonly registryCharts = new RegistryCatalogCharts();
+  /** The list's heading: the archive's file name, the release's track title, or the catalog's name. */
   private trackName = '';
+  /** A `?release=` release's chart paths by chart ID, so `?chart=` may name a chart as a play link does. */
+  private releaseChartPaths = new Map<string, string>();
+  /** A catalog's release folders in its order, which the list follows; `undefined` for one track. */
+  private releaseFolders: readonly string[] | undefined;
+  private orderedCharts: readonly LibraryChart[] | undefined;
   private scene: PlayScene | undefined;
   /** The chart the scene plays, and whether it has started (its play button was pressed, or it was picked). */
-  private current: { chart: LibraryChart; started: boolean } | undefined;
+  /** The play shown, with what `prepare` made it from, so the AUTO checkbox can make it again in the other mode. */
+  private current:
+    | { chart: LibraryChart; started: boolean; button: 'play' | 'replay' | undefined; overrides: PrepareOverrides }
+    | undefined;
   /** The chart played on its own (`?chart=`, or a track of one chart): its play ends on a replay button. */
   private single: LibraryChart | undefined;
   private courses: readonly LibraryCourse[] | undefined;
@@ -98,7 +122,10 @@ export class PreviewApp {
   }
 
   private get charts(): readonly LibraryChart[] {
-    return this.collection?.charts ?? [];
+    const charts = this.collection?.charts ?? [];
+    if (this.releaseFolders === undefined) return charts;
+    this.orderedCharts ??= orderChartsByFolder(charts, this.releaseFolders);
+    return this.orderedCharts;
   }
 
   /** Loads `track` and shows its list, or its single chart behind a play button. */
@@ -108,7 +135,7 @@ export class PreviewApp {
       return;
     }
     this.mode = track.mode;
-    this.trackName = track.fileName.replace(/\.zip$/iu, '');
+    this.trackName = track.kind === 'archive' ? track.fileName.replace(/\.zip$/iu, '') : '';
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
     if (embedWaitsToDownload(resolveDeviceProfile(readDeviceSignals()), saveData)) await this.waitForLoad(track);
     const progress = new LoadingProgress();
@@ -116,12 +143,17 @@ export class PreviewApp {
     try {
       await this.host.mount(this.elements.stage);
       window.addEventListener('keydown', this.handleKey, true);
-      const bytes = await downloadTrack(track.fetchURL, (loaded, total) => progress.downloading(loaded, total));
-      const file = new File([bytes], track.fileName);
+      const files =
+        track.kind === 'archive'
+          ? await this.downloadArchive(track, progress)
+          : track.kind === 'release'
+            ? await this.readRelease(track)
+            : await this.readCatalogReleases(track, progress);
       progress.reading(0, 0);
-      this.collection = await new BrowserChartCollectionStore().loadFromFiles([file], {
+      const collection = await new BrowserChartCollectionStore().loadFromFiles(files, {
         onProgress: ({ current, total }) => progress.reading(current, total),
       });
+      this.collection = this.registryCharts.withCollection(collection);
     } catch (error) {
       this.showMessage(playerText().embed.loadFailed(error instanceof Error ? error.message : String(error)));
       return;
@@ -140,10 +172,22 @@ export class PreviewApp {
       });
       return;
     }
-    const named = track.chart === undefined ? undefined : findEmbedChart(this.charts, track.chart);
+    // `?chart=` names a release's chart by its ID, as on Be-Music Play, or any track's by its path.
+    const chartQuery =
+      track.chart === undefined ? undefined : (this.releaseChartPaths.get(track.chart.toLowerCase()) ?? track.chart);
+    const named = chartQuery === undefined ? undefined : findEmbedChart(this.charts, chartQuery);
     this.single = named ?? (this.charts.length === 1 ? this.charts[0] : undefined);
     if (this.single !== undefined) {
-      await this.prepare(this.single, 'play');
+      const chart = this.single;
+      if (this.registryCharts.needsLoading(chart)) {
+        const start = document.createElement('be-music-preview-start');
+        Object.assign(start, { mode: 'play', autoPlay: this.mode === 'preview', caption: chart.title });
+        start.addEventListener('play-request', () => void this.tryPlay(() => this.play(chart)), { once: true });
+        start.addEventListener('auto-play-change', (event) => {
+          this.mode = embedModeOfAutoPlay((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay);
+        });
+        this.showOverlay(start);
+      } else await this.prepare(chart, 'play');
     } else if (this.charts.length === 0) {
       this.showMessage(playerText().embed.noChart);
     } else {
@@ -151,19 +195,91 @@ export class PreviewApp {
     }
   }
 
+  /** Downloads a `?track=` archive as the one file the collection opens. */
+  private async downloadArchive(track: EmbedArchive, progress: LoadingProgress): Promise<File[]> {
+    const bytes = await downloadTrack(track.fetchURL, (loaded, total) => progress.downloading(loaded, total));
+    return [new File([bytes], track.fileName)];
+  }
+
   /**
-   * Shows the Load button with the track's file name, and its size once a HEAD request tells it, and resolves once the
-   * button is pressed.
+   * Reads a `?release=` Registry release into the folder the collection opens: its charts now, checked against the
+   * manifest, and its assets as a play opens them. The list is headed with the release's track title.
+   */
+  private async readRelease(track: EmbedRelease): Promise<BrowserDroppedFile[]> {
+    const release = await readRegistryReleaseFiles(track.manifestURL);
+    this.trackName = release.manifest.track.title;
+    this.releaseChartPaths = new Map(
+      release.manifest.charts.map(({ chartId, sourcePath }) => [chartId.toLowerCase(), sourcePath]),
+    );
+    for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
+    return release.files;
+  }
+
+  /**
+   * Reads every release of a `?catalog=` catalog, each into its own folder, and lists their charts together in the
+   * catalog's order under the catalog's name. A release that cannot be read is left out.
+   */
+  private async readCatalogReleases(track: EmbedCatalog, progress: LoadingProgress): Promise<BrowserDroppedFile[]> {
+    const snapshot = await readCatalog(track.catalogURL);
+    const entries = catalogReleaseEntries(snapshot.entries);
+    if (track.course === undefined && entries.every((entry) => entry.charts !== undefined)) {
+      this.registryCharts.replace(entries.map((entry) => ({ entry, issuer: snapshot.issuer })));
+      this.trackName = snapshot.target.name;
+      return [];
+    }
+    const catalog = await readCatalogReleases(track.catalogURL, {
+      readCatalog: async () => snapshot,
+      readRelease: async (url, entry) => {
+        const release = await readRegistryReleaseFiles(url, {
+          chartIds: entry.chartIds,
+          expectedRelease: {
+            issuer: snapshot.issuer,
+            releaseId: entry.releaseId,
+            manifestDigest: entry.manifestDigest,
+          },
+        });
+        for (const { path, reason } of release.skipped) console.warn(`Registry release: skipped ${path}: ${reason}`);
+        return release;
+      },
+      onProgress: (done, total) => progress.releases(done, total),
+    });
+    for (const { title, reason } of catalog.failures) console.warn(`Registry catalog: skipped ${title}: ${reason}`);
+    if (catalog.omitted > 0)
+      console.warn(`Registry catalog: listed only the first releases, ${catalog.omitted} left out`);
+    this.trackName = catalog.name;
+    this.releaseFolders = catalog.folders;
+    return catalog.files;
+  }
+
+  /**
+   * Shows the Load button with the track's name, and an archive's size once a HEAD request tells it (a release's
+   * title once its manifest does), and resolves once the button is pressed.
    */
   private waitForLoad(track: EmbedTrack): Promise<void> {
     const load = document.createElement('be-music-preview-start');
-    Object.assign(load, { mode: 'load', caption: describeDownload(track.fileName, undefined) });
+    const name =
+      track.kind === 'archive'
+        ? track.fileName
+        : track.kind === 'release'
+          ? playerText().embed.registryRelease
+          : playerText().embed.registryCatalog;
+    Object.assign(load, { mode: 'load', caption: describeDownload(name, undefined) });
     this.showOverlay(load);
-    void fetch(track.fetchURL, { method: 'HEAD', redirect: 'follow' })
-      .then((response) => {
-        if (response.ok) load.caption = describeDownload(track.fileName, readDownloadSize(response.headers));
-      })
-      .catch(() => undefined);
+    if (track.kind === 'archive') {
+      void fetch(track.fetchURL, { method: 'HEAD', redirect: 'follow' })
+        .then((response) => {
+          if (response.ok) load.caption = describeDownload(track.fileName, readDownloadSize(response.headers));
+        })
+        .catch(() => undefined);
+    } else {
+      void fetch(track.kind === 'release' ? track.manifestURL : track.catalogURL)
+        .then((response) => (response.ok ? (response.json() as Promise<unknown>) : undefined))
+        .then((document) => {
+          const title = track.kind === 'release' ? releaseTitleOf(document) : catalogNameOf(document);
+          if (title !== undefined) load.caption = title;
+        })
+        .catch(() => undefined);
+    }
     return new Promise((resolve) => load.addEventListener('play-request', () => resolve(), { once: true }));
   }
 
@@ -203,7 +319,7 @@ export class PreviewApp {
       const path = previewArtworkPath(chart);
       const source = path === undefined ? undefined : resolveChartSource(collection, chart);
       if (path === undefined || source === undefined) continue;
-      const bytes = await loadAssetBytes(resolveChartImageAsset(source, chart.chartPath, path));
+      const bytes = await loadAssetBytes(resolveChartImageAsset(source, chart.chartPath, path)).catch(() => undefined);
       if (this.elements.overlay.firstElementChild !== list || bytes === undefined) continue;
       const url = URL.createObjectURL(new Blob([bytes.slice()], { type: imageType(path) }));
       this.artworkUrls.push(url);
@@ -219,7 +335,7 @@ export class PreviewApp {
 
   /** Plays `chart` at once: picking it from the list is the gesture that lets the audio start. */
   private async play(chart: LibraryChart): Promise<void> {
-    this.showOverlay(undefined);
+    this.showPreparing();
     await this.prepare(chart, undefined);
     this.begin();
   }
@@ -231,52 +347,118 @@ export class PreviewApp {
   private async prepare(
     chart: LibraryChart,
     button: 'play' | 'replay' | undefined,
-    overrides: { source?: BrowserAssetSource; course?: PlaySceneCourse; settings?: PlaySceneSettings } = {},
+    overrides: PrepareOverrides = {},
   ): Promise<void> {
+    if (this.collection !== undefined && this.registryCharts.needsLoading(chart)) {
+      await this.registryCharts.load(chart);
+      this.collection = this.registryCharts.withCollection(this.collection);
+    }
     await this.closeScene();
     const scene = createPlayScene(
       {
         family: 'built-in',
-        skin: createPreviewSkin(this.chrome, { stageTapPauses: embedStageTapPauses(this.mode) }),
+        skin: createPreviewSkin(this.chrome, {
+          stageTapPauses: embedStageTapPauses(this.mode),
+          autoPlay: this.mode === 'preview',
+          onAutoPlayChange: (autoPlay) => void this.tryPlay(() => this.switchAutoPlay(scene, autoPlay)),
+          playbackOptions: () => this.playbackOptions,
+          onPlaybackOptionChange: (change) => {
+            this.playbackOptions = applyPlaybackOption(this.playbackOptions, change, scene);
+          },
+        }),
       },
       {
         chart,
         ...this.sourceOf(chart),
         ...overrides,
-        settings: { ...overrides.settings, autoPlay: this.mode === 'preview', layoutMode: 'standard' },
+        // The AUTO checkbox hands the lanes over while the play runs.
+        autoPlaySwitch: true,
+        settings: {
+          ...playbackOptionSettings(this.playbackOptions),
+          ...overrides.settings,
+          autoPlay: this.mode === 'preview',
+          layoutMode: 'standard',
+          // A preview is for listening: it ends once the last sound has rung out.
+          playAudioTail: true,
+        },
         audio: this.audio,
         host: this.host,
         on: {
           finish: (result) => void this.tryPlay(() => this.ended(scene, result)),
           exit: () => void this.tryPlay(() => this.ended(scene)),
           restart: () => void this.tryPlay(() => this.ended(scene)),
+          // ↑ / ↓ stepped it during the play.
+          hiSpeed: (hiSpeed) => {
+            this.playbackOptions = { ...this.playbackOptions, hiSpeed };
+          },
         },
       },
     );
     this.scene = scene;
-    this.current = { chart, started: false };
+    this.current = { chart, started: false, button, overrides };
     await this.host.setScene(scene);
     let start: HTMLElement | undefined;
     if (button !== undefined) {
       start = document.createElement('be-music-preview-start');
       Object.assign(start, { mode: button, disabled: true, autoPlay: this.mode === 'preview' });
       start.addEventListener('play-request', () => this.begin());
-      // The scene was made for the other mode: make it again, behind the same button.
+      // The scene starts in the mode picked; one that cannot switch is made again, behind the same button.
       start.addEventListener('auto-play-change', (event) => {
-        this.mode = embedModeOfAutoPlay((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay);
+        const { autoPlay } = (event as BeMusicUIEvent<'auto-play-change'>).detail;
+        this.mode = embedModeOfAutoPlay(autoPlay);
+        if (this.scene === scene && scene.setAutoPlay(autoPlay)) return;
         void this.tryPlay(() => this.prepare(chart, button, overrides));
       });
       this.showOverlay(start);
+    } else {
+      // The scene is on the stage: its HUD shows the rest of the loading.
+      this.showOverlay(undefined);
     }
     await scene.prepare();
     if (this.scene !== scene) return;
     if (start !== undefined) Object.assign(start, { disabled: false });
   }
 
+  /**
+   * The AUTO checkbox changed during the play: the running play hands its lanes to AUTO or back to the viewer
+   * (`PlayScene.setAutoPlay`), and its sound, its position and its score go on. A play that cannot switch (a two-player
+   * chart) is made again in the other mode, without its intro, and goes on from the second it had reached.
+   */
+  private async switchAutoPlay(scene: PlayScene, autoPlay: boolean): Promise<void> {
+    const current = this.current;
+    const mode = embedModeOfAutoPlay(autoPlay);
+    if (this.scene !== scene || current === undefined || mode === this.mode) return;
+    if (scene.setAutoPlay(autoPlay)) {
+      this.mode = mode;
+      return;
+    }
+    const resumeSeconds = embedResumeSeconds(current.started, scene.controller.getSnapshot()?.seconds);
+    this.mode = mode;
+    await this.prepare(
+      current.chart,
+      current.started ? undefined : current.button,
+      resumeSeconds === undefined
+        ? current.overrides
+        : { ...current.overrides, allowSeek: 'practice', skipIntro: true },
+    );
+    // The next switch, and a replay, start from the play's own options again.
+    if (this.current !== undefined) this.current.overrides = current.overrides;
+    if (!current.started) return;
+    this.begin();
+    const next = this.scene;
+    if (next === undefined || resumeSeconds === undefined) return;
+    // The play takes a seek once its intro is over.
+    const unsubscribe = next.controller.subscribe(() => {
+      if (this.scene === next && next.controller.getSnapshot()?.seekable !== true) return;
+      unsubscribe();
+      if (this.scene === next) void next.seek(resumeSeconds);
+    });
+  }
+
   /** Prepares a course from its first stage; its Replay button also starts from the first stage. */
   private async startCourse(course: LibraryCourse, button?: 'play' | 'replay'): Promise<void> {
     if (!course.playable) throw new Error(describeUnplayableCourse(course));
-    this.showOverlay(undefined);
+    this.showPreparing();
     this.courseRun = undefined;
     if (course.definition.kind === 'nonstop') {
       const result = await prepareNonstopPlay(course, {
@@ -361,6 +543,13 @@ export class PreviewApp {
     scene.dispose();
   }
 
+  /** Covers the stage until a play's scene is on it: a catalog's chart is fetched, or a NONSTOP course joined, first. */
+  private showPreparing(): void {
+    const progress = new LoadingProgress();
+    progress.preparing();
+    this.showOverlay(progress.element);
+  }
+
   private showMessage(text: string): void {
     this.showOverlay(html`<p class="preview-message text-muted-foreground text-sm">${text}</p>`);
   }
@@ -377,6 +566,16 @@ export class PreviewApp {
    */
   private readonly handleKey = (event: KeyboardEvent): void => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const controls = event
+      .composedPath()
+      .find((node): node is BeMusicPlaybackControlsElement => node instanceof BeMusicPlaybackControlsElement);
+    // Escape closes the options menu before it leaves the play.
+    if (event.code === 'Escape' && controls?.optionsOpen) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      controls.closeOptions();
+      return;
+    }
     const target = event.composedPath()[0];
     if (
       target instanceof HTMLElement &&
@@ -436,6 +635,14 @@ export class PreviewApp {
   }
 }
 
+type PrepareOverrides = {
+  source?: BrowserAssetSource;
+  course?: PlaySceneCourse;
+  settings?: PlaySceneSettings;
+  allowSeek?: 'practice';
+  skipIntro?: boolean;
+};
+
 /** The page's volume, mute and full-screen state, shared with the preview HUD. */
 class PreviewChromeController implements PreviewChrome {
   private current: PreviewChromeState = { volume: 1, muted: false, fullscreen: false };
@@ -475,6 +682,24 @@ class PreviewChromeController implements PreviewChrome {
     this.current = { ...this.current, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+/** The track title a release manifest names, for the Load button before the release is read; `undefined` if none. */
+function releaseTitleOf(manifest: unknown): string | undefined {
+  if (typeof manifest !== 'object' || manifest === null) return undefined;
+  const track = (manifest as { track?: unknown }).track;
+  if (typeof track !== 'object' || track === null) return undefined;
+  const title = (track as { title?: unknown }).title;
+  return typeof title === 'string' && title.trim() !== '' ? title : undefined;
+}
+
+/** The name a catalog page gives its subject, for the Load button before the catalog is read; `undefined` if none. */
+function catalogNameOf(catalog: unknown): string | undefined {
+  if (typeof catalog !== 'object' || catalog === null) return undefined;
+  const target = (catalog as { target?: unknown }).target;
+  if (typeof target !== 'object' || target === null) return undefined;
+  const name = (target as { name?: unknown }).name;
+  return typeof name === 'string' && name.trim() !== '' ? name : undefined;
 }
 
 /**
@@ -524,20 +749,35 @@ class LoadingProgress {
     this.show(playerText().embed.downloading(size), loaded, total);
   }
 
+  public releases(done: number, total: number): void {
+    this.show(playerText().embed.readingReleases(done, total), done, total);
+  }
+
   public reading(current: number, total: number): void {
     this.show(playerText().embed.reading(current, total), current, total);
   }
 
-  /** An indeterminate bar while the total is unknown. */
+  /** A play's chart is on its way. Usually over at once, so the card appears only after a moment. */
+  public preparing(): void {
+    this.element.classList.add('preview-preparing');
+    this.show(playerText().embed.preparing, 0, 0);
+  }
+
+  /**
+   * Basecoat's progress bar. While the total is unknown the bar is indeterminate: a `progressbar` with no value whose
+   * span sweeps across the track (`.preview-loading-indeterminate`), as a native `<progress>` without a value does.
+   */
   private show(text: string, value: number, max: number): void {
+    const label = playerText().embed.loadingTrack;
     render(
       html`<p class="text-muted-foreground text-sm">${text}</p>
-        <progress
-          class="progress"
-          aria-label=${playerText().embed.loadingTrack}
-          max=${max > 0 ? max : 1}
-          value=${ifDefined(max > 0 ? Math.min(value, max) : undefined)}
-        ></progress>`,
+        ${
+          max > 0
+            ? progressTemplate({ value, max, label })
+            : html`<div class="progress" role="progressbar" aria-label=${label}>
+                <span class="preview-loading-indeterminate"></span>
+              </div>`
+        }`,
       this.element,
     );
   }

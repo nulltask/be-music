@@ -1,5 +1,5 @@
 import { cloneJSON } from '@be-music/chart-source';
-import { resolveChart } from '@be-music/chart-model';
+import { createPlayFingerprintDocument, resolveChart } from '@be-music/chart-model';
 import { parseChart } from '@be-music/chart-parser';
 import * as playerAPI from '@be-music/player-engine';
 import * as courseAPI from '@be-music/player-engine/course';
@@ -12,7 +12,9 @@ import * as signalsAPI from '@be-music/player-engine/signals';
 import type { PlayerOptions } from '@be-music/player-engine';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { PlayerUIFramePayload } from '@be-music/player-engine/signals';
-import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
+import type { BenchFixtures, DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
+import { oncePerFixtures } from '../../../scripts/bench/once-per-fixtures.ts';
+import { largeReplay, largeReplayOf } from './large-play.ts';
 
 const BENCH_PLAYER_OPTIONS: PlayerOptions = {
   audio: false,
@@ -45,6 +47,60 @@ const SEEK_REBUILD_CHART = parseChart(
 );
 const SEEK_REBUILD_SECONDS = 64 * 1.6;
 
+const resolvedLargeChart = oncePerFixtures((fixtures) => resolveChart(fixtures.largeBmsJSON));
+const largeReplayText = oncePerFixtures((fixtures) => JSON.stringify(largeReplay(fixtures)));
+const largePlayDocument = oncePerFixtures(({ largeBmsJSON }) =>
+  createPlayFingerprintDocument(largeBmsJSON, { chartPath: 'bench.bms' }),
+);
+
+/** The large replay as recorded before replays told how their long notes were judged. */
+const largeLegacyReplay = oncePerFixtures((fixtures): BeMusicReplay => {
+  const { play, ...replay } = largeReplay(fixtures);
+  const { longNoteSemantics: _, ...legacyPlay } = play;
+  return { ...replay, play: legacyPlay };
+});
+
+/** Two large charts, their `#RANDOM` undrawn, as one NONSTOP course. */
+function prepareLargeCourse({ largeControlFlowJSON: chart }: BenchFixtures) {
+  const stages = ['A', 'B'].map((title) => ({ chart, chartPath: `${title}.bms`, facts: { title } }));
+  const options = { constraints: ['cn' as const], connections: ['fade' as const], random: () => 0 };
+  const prepared = courseAPI.prepareNonstopCourse(stages, options);
+  if (!prepared.ok) throw new Error(`bench NONSTOP course failed to stitch: ${prepared.reason}`);
+  return prepared.course;
+}
+const largeCourse = oncePerFixtures(prepareLargeCourse);
+const largeCourseReplay = largeReplayOf(largeCourse);
+
+/** The large replay cut in the middle of the play, as the two stages of a NONSTOP course. */
+const largeSplitInput = oncePerFixtures((fixtures) => {
+  const replay = largeReplay(fixtures);
+  const cutUs = 100_000_000;
+  const chartOptions = {
+    version: 1 as const,
+    initial: { hiSpeed: 0.77 },
+    cues: [{ timeUs: 1_000_000, state: { hiSpeed: 100 } }],
+  };
+  return {
+    replay: { ...replay, chart: { ...replay.chart, chartOptions } },
+    stages: [
+      { offsetUs: 0, windowStartUs: 0, windowEndUs: cutUs, rate: 1 },
+      { offsetUs: 500_000, windowStartUs: cutUs, rate: 1 },
+    ],
+    noteStages: replay.chart.notes.map(({ timeUs }) => (timeUs < cutUs ? 0 : 1)),
+  };
+});
+
+/** The large chart's notes as the lane options take them. */
+const largeLaneNotes = oncePerFixtures((fixtures) =>
+  resolvedLargeChart(fixtures).notes.map(({ channel, seconds, endSeconds }) => ({
+    channel,
+    timeMs: seconds * 1000,
+    ...(endSeconds === undefined ? {} : { endTimeMs: endSeconds * 1000 }),
+  })),
+);
+const BENCH_KEY_LANES = ['11', '12', '13', '14', '15', '18', '19'];
+const BENCH_PMS_LANES = ['11', '12', '13', '14', '15', '16', '17', '18', '19'];
+
 export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.resolveGuideSound', {
     run: () => {
@@ -53,8 +109,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.resolveChartRulesetFacts', {
+    revision: 2,
     run: (fixtures) => {
-      playerAPI.resolveChartRulesetFacts(fixtures.sampleBmsJSON);
+      playerAPI.resolveChartRulesetFacts(fixtures.largeBmsJSON);
     },
   });
   define('player-engine.createTempoClock', {
@@ -70,18 +127,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.resolvePlayChart', {
+    revision: 2,
     run: (fixtures) => {
-      playerAPI.resolvePlayChart(fixtures.controlFlowJSON, { random: () => 0.42 });
+      playerAPI.resolvePlayChart(fixtures.largeControlFlowJSON, { random: () => 0.42 });
     },
   });
   define('player-engine.replay.resolveChartRulesetFacts', {
+    revision: 2,
     run: (fixtures) => {
-      replayAPI.resolveChartRulesetFacts(fixtures.sampleBmsJSON);
+      replayAPI.resolveChartRulesetFacts(fixtures.largeBmsJSON);
     },
   });
   define('player-engine.replay.resolvePlayChart', {
+    revision: 2,
     run: (fixtures) => {
-      replayAPI.resolvePlayChart(fixtures.controlFlowJSON, { random: () => 0.42 });
+      replayAPI.resolvePlayChart(fixtures.largeControlFlowJSON, { random: () => 0.42 });
     },
   });
   define('player-engine.lanes.isOnePlayerBattleMode', {
@@ -100,19 +160,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.applySevenToNine', {
+    revision: 2,
     run: (fixtures) => {
-      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.sampleBmsJSON, { playVariant: '7' }));
+      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }));
       lanesAPI.applySevenToNine(prepared, { sevenToNinePattern: 3, sevenToNineType: 1 });
     },
   });
   define('player-engine.preparePlaybackChart', {
+    revision: 2,
     run: (fixtures) => {
       playerAPI.preparePlaybackChart(
-        resolveChart(fixtures.sampleBmsJSON, { chartPath: '.bms', inferBmsLNTypeWhenMissing: true }),
+        resolveChart(fixtures.largeBmsJSON, { chartPath: '.bms', inferBmsLNTypeWhenMissing: true }),
         { laneModeExtension: '.bms', longNoteModifier: 'REMOVE', scrollModifier: 'REMOVE' },
       );
       playerAPI.preparePlaybackChart(
-        resolveChart(fixtures.sampleBmsJSON),
+        resolveChart(fixtures.largeBmsJSON),
         { scrollModifier: 'ADD', scrollSection: 1 },
         0,
         () => 0.25,
@@ -242,8 +304,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.course.createNonstopStageTiming', {
-    run: () => {
-      courseAPI.createNonstopStageTiming(benchNonstopChart);
+    revision: 2,
+    run: (fixtures) => {
+      courseAPI.createNonstopStageTiming(fixtures.largeBmsJSON);
     },
   });
   const benchNonstopInputs = [benchNonstopChart, benchNonstopChart, benchNonstopChart].map((chart) => ({ chart }));
@@ -260,8 +323,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   extendedBGAChart.bms.swBGA['61'] = '100:0:11:1:255,255,255,255 0004';
   extendedBGAChart.events.push({ measure: 0, position: [0, 1], channel: 'A5', value: '61' });
   define('player-engine.course.stitchNonstopCourse', {
-    run: () => {
-      courseAPI.stitchNonstopCourse(benchNonstopInputs, { connections: ['fade', 'cut-fit'] });
+    revision: 2,
+    run: (fixtures) => {
+      const { largeBmsJSON: chart } = fixtures;
+      courseAPI.stitchNonstopCourse([{ chart }, { chart }], { connections: ['cut-fit'] });
+      // The BGA extensions, and a bmson stage after a BMS one.
       courseAPI.stitchNonstopCourse([{ chart: extendedBGAChart }, { chart: bmsonNonstopChart }], {
         connections: ['cut'],
       });
@@ -361,69 +427,43 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       courseAPI.resolveNonstopStageRanks(benchReadoutStages, benchReadoutPlacements, { placement: 'lr2' });
     },
   });
-  const benchStitchedChart = benchStitched.ok ? benchStitched.chart : benchNonstopChart;
-  const benchSplitStages = [
-    { offsetUs: 0, windowStartUs: 0, windowEndUs: 1_500_000, rate: 1 },
-    { offsetUs: 500_000, windowStartUs: 1_500_000, rate: 1 },
-  ];
-  const benchSplitNoteStages = BENCH_REPLAY.chart.notes.map((note) => (note.timeUs < 1_500_000 ? 0 : 1));
   define('player-engine.replay.resolveNonstopReplayStages', {
     run: () => {
       replayAPI.resolveNonstopReplayStages(benchStitchedMap);
     },
   });
   define('player-engine.replay.resolveNonstopNoteStages', {
-    run: () => {
-      replayAPI.resolveNonstopNoteStages(benchStitchedChart, benchStitchedMap, BENCH_REPLAY.chart.notes);
+    revision: 2,
+    run: (fixtures) => {
+      const { chart, map } = largeCourse(fixtures);
+      replayAPI.resolveNonstopNoteStages(chart, map, largeCourseReplay(fixtures).chart.notes);
     },
   });
   define('player-engine.replay.splitNonstopReplay', {
-    run: () => {
-      replayAPI.splitNonstopReplay(
-        {
-          replay: {
-            ...BENCH_REPLAY,
-            chart: {
-              ...BENCH_REPLAY.chart,
-              chartOptions: {
-                version: 1 as const,
-                initial: { hiSpeed: 0.77 },
-                cues: [{ timeUs: 1_000_000, state: { hiSpeed: 100 } }],
-              },
-            },
-          },
-          stages: benchSplitStages,
-          noteStages: benchSplitNoteStages,
-        },
-        [{ title: 'A' }, { title: 'B' }],
-        { ruleset: 'lr2' },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.splitNonstopReplay(largeSplitInput(fixtures), [{ title: 'A' }, { title: 'B' }], { ruleset: 'lr2' });
     },
   });
-  const benchPipelineStages = benchNonstopInputs.map((input, index) => ({
-    chart: input.chart,
-    chartPath: `stage${index}.bms`,
-    facts: { title: `Stage ${index + 1}` },
-  }));
-  const benchPipelineOptions = { constraints: ['cn' as const], connections: ['fade' as const, 'cut-fit' as const] };
   define('player-engine.course.prepareNonstopCourse', {
-    run: () => {
-      courseAPI.prepareNonstopCourse(benchPipelineStages, { ...benchPipelineOptions, random: () => 0 });
+    revision: 2,
+    run: (fixtures) => {
+      prepareLargeCourse(fixtures);
     },
   });
-  const benchPrepared = courseAPI.prepareNonstopCourse(benchPipelineStages, benchPipelineOptions);
-  if (!benchPrepared.ok) throw new Error(`bench NONSTOP course failed to stitch: ${benchPrepared.reason}`);
   define('player-engine.course.resolveNonstopRun', {
-    run: () => {
-      courseAPI.resolveNonstopRun(benchPrepared.course, BENCH_REPLAY);
+    revision: 2,
+    run: (fixtures) => {
+      courseAPI.resolveNonstopRun(largeCourse(fixtures), largeCourseReplay(fixtures));
     },
   });
   define('player-engine.course.buildNonstopCourseReplay', {
-    run: () => {
+    revision: 2,
+    run: (fixtures) => {
       courseAPI.buildNonstopCourseReplay(
         { name: 'Nonstop', kind: 'nonstop', constraints: ['cn'], trophies: [], release: true },
-        benchPrepared.course,
-        BENCH_REPLAY,
+        largeCourse(fixtures),
+        largeCourseReplay(fixtures),
       );
     },
   });
@@ -756,29 +796,32 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.checkReplayEligibility(BENCH_COUPLE_REPLAY);
     },
   });
+  define('player-engine.replay.verifyReplayChart', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.verifyReplayChart(largeReplay(fixtures), largePlayDocument(fixtures));
+    },
+  });
   define('player-engine.replay.resolveReplaySourceChannel', {
     run() {
       replayAPI.resolveReplaySourceChannel({ channel: '15', event: { channel: 'D1' } });
     },
   });
   define('player-engine.replay.serializeReplay', {
-    run: () => {
-      replayAPI.serializeReplay(BENCH_REPLAY);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.serializeReplay(largeReplay(fixtures));
     },
   });
+  const preparedLargeChart = oncePerFixtures((fixtures) =>
+    playerAPI.preparePlaybackChart(resolvedLargeChart(fixtures)),
+  );
   define('player-engine.replay.createReplayRecorder', {
-    run: () => {
-      const json = parseChart('#BPM 120\n#00111:01\n');
+    revision: 2,
+    run: (fixtures) => {
       const recorder = replayAPI.createReplayRecorder({
-        json,
-        chart: {
-          notes: [],
-          landmineNotes: [],
-          invisibleNotes: [],
-          activeFreeZoneChannels: new Set<string>(),
-          scorableNotes: [],
-          laneDisplayMode: '7keys',
-        },
+        json: fixtures.largeBmsJSON,
+        chart: preparedLargeChart(fixtures),
         play: { mode: 'manual', autoScratch: false },
       });
       recorder.recordInput('down', 0.5, { kind: 'key', device: 'keyboard', label: 'z' }, ['11']);
@@ -787,7 +830,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.replay.ReplayParseError', {
     run: () => {
-      void new replayAPI.ReplayParseError('bench');
+      new replayAPI.ReplayParseError('bench');
     },
   });
   define('player-engine.replay.resolveReplayFilename', {
@@ -796,15 +839,17 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.replay.resolveRulesetConfig', {
-    run: () => {
-      replayAPI.resolveRulesetConfig(BENCH_REPLAY, 'beatoraja');
-      replayAPI.resolveRulesetConfig(BENCH_REPLAY, 'lr2', { selectedGauge: 'P-ATTACK' });
-      replayAPI.resolveRulesetConfig(BENCH_REPLAY, 'lr2', { selectedGauge: 'G-ATTACK' });
-      replayAPI.resolveRulesetConfig(BENCH_REPLAY, 'beatoraja', {
+    revision: 2,
+    run: (fixtures) => {
+      const replay = largeReplay(fixtures);
+      replayAPI.resolveRulesetConfig(replay, 'beatoraja');
+      replayAPI.resolveRulesetConfig(replay, 'lr2', { selectedGauge: 'P-ATTACK' });
+      replayAPI.resolveRulesetConfig(replay, 'lr2', { selectedGauge: 'G-ATTACK' });
+      replayAPI.resolveRulesetConfig(replay, 'beatoraja', {
         gaugeAutoShift: 'BEST_CLEAR',
         bottomShiftableGauge: 'EASY',
       });
-      replayAPI.resolveRulesetConfig(BENCH_REPLAY, 'beatoraja', {
+      replayAPI.resolveRulesetConfig(replay, 'beatoraja', {
         selectedGauge: 'DEATH',
         gaugeAutoShift: 'SURVIVAL_TO_GROOVE',
       });
@@ -820,9 +865,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveBeatorajaDefaultTotal(1200);
     },
   });
-  define('player-engine.replay.resolve____GaugeUnit', {
+  define('player-engine.replay.resolveDXGaugeUnit', {
     run: () => {
-      replayAPI.resolve____GaugeUnit(1200);
+      replayAPI.resolveDXGaugeUnit(1200);
     },
   });
   define('player-engine.replay.resolveLR2HardDamageMultiplier', {
@@ -836,45 +881,52 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.replay.parseReplay', {
-    run: () => {
-      replayAPI.parseReplay(BENCH_REPLAY_JSON);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.parseReplay(largeReplayText(fixtures));
     },
   });
   define('player-engine.replay.simulateReplay', {
-    run: () => {
-      replayAPI.simulateReplay(BENCH_REPLAY, { ruleset: 'lr2' });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.simulateReplay(largeReplay(fixtures), { ruleset: 'lr2' });
       replayAPI.simulateReplay(BENCH_COUPLE_REPLAY, { ruleset: 'lr2', player: 2 });
     },
   });
   define('player-engine.replay.resolveReplayJudgmentTimeline', {
-    run: () => {
-      replayAPI.resolveReplayJudgmentTimeline(BENCH_REPLAY, { ruleset: 'lr2' });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.resolveReplayJudgmentTimeline(largeReplay(fixtures), { ruleset: 'lr2' });
     },
   });
   define('player-engine.replay.resolveReplayGaugeHistories', {
-    run: () => {
-      replayAPI.resolveReplayGaugeHistories(BENCH_REPLAY, { ruleset: 'lr2' });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.resolveReplayGaugeHistories(largeReplay(fixtures), { ruleset: 'lr2' });
     },
   });
   define('player-engine.replay.simulateReplayRulesets', {
-    run: () => {
-      replayAPI.simulateReplayRulesets(BENCH_REPLAY);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.simulateReplayRulesets(largeReplay(fixtures));
     },
   });
   define('player-engine.replay.findReplayNotSimulatedReason', {
     run: () => {
       replayAPI.findReplayNotSimulatedReason(BENCH_REPLAY, 'beatoraja');
-      replayAPI.findReplayNotSimulatedReason(BENCH_COUPLE_REPLAY, '____', 2);
+      replayAPI.findReplayNotSimulatedReason(BENCH_COUPLE_REPLAY, 'dx', 2);
     },
   });
   define('player-engine.replay.rejudgeReplay', {
-    run: () => {
-      replayAPI.rejudgeReplay(BENCH_REPLAY, { ruleset: 'beatoraja' });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.rejudgeReplay(largeReplay(fixtures), { ruleset: 'beatoraja' });
     },
   });
   define('player-engine.replay.rejudgeReplayRulesets', {
-    run: () => {
-      replayAPI.rejudgeReplayRulesets(BENCH_REPLAY, ['lr2', 'beatoraja', '____']);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.rejudgeReplayRulesets(largeReplay(fixtures), ['lr2', 'beatoraja', 'dx']);
     },
   });
   const benchCourseInfo = {
@@ -890,18 +942,30 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       { played: true, replay: BENCH_REPLAY },
     ],
   });
-  const benchCourseText = replayAPI.serializeCourseReplay(benchCourseLog);
+  const gradeReplayOf = (replay: BeMusicReplay) => {
+    const stage = { played: true as const, replay };
+    return replayAPI.createCourseReplay({ course: benchCourseInfo, stages: [stage, stage] });
+  };
+  const largeGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeReplay(fixtures)));
+  const largeLegacyGradeReplay = oncePerFixtures((fixtures) => gradeReplayOf(largeLegacyReplay(fixtures)));
+  const largeGradeReplayText = oncePerFixtures((fixtures) =>
+    replayAPI.serializeCourseReplay(largeGradeReplay(fixtures)),
+  );
   const benchStageResult = replayAPI.simulateReplay(BENCH_REPLAY, { ruleset: 'lr2' });
-  const benchRunStageLog: BeMusicReplay = { ...BENCH_REPLAY, results: { native: benchStageResult } };
-  const benchRunStages = [
-    { chart: benchNonstopChart, chartPath: 'a.bms' },
-    { chart: benchNonstopChart, chartPath: 'b.bms' },
+  const largeRunStageLog = oncePerFixtures((fixtures): BeMusicReplay => {
+    const replay = largeReplay(fixtures);
+    return { ...replay, results: { native: replayAPI.simulateReplay(replay, { ruleset: 'lr2' }) } };
+  });
+  const largeRunStages = ({ largeBmsJSON: chart }: BenchFixtures) => [
+    { chart, chartPath: 'a.bms' },
+    { chart, chartPath: 'b.bms' },
   ];
   define('player-engine.course.CourseRun', {
-    run: () => {
-      const run = new courseAPI.CourseRun(benchCourse, benchRunStages);
+    revision: 2,
+    run: (fixtures) => {
+      const run = new courseAPI.CourseRun(benchCourse, largeRunStages(fixtures));
       run.nextStage();
-      run.recordStage(benchRunStageLog, { playSeconds: 16 });
+      run.recordStage(largeRunStageLog(fixtures), { playSeconds: 200 });
       run.nextStage();
       run.buildReplay();
       run.recordStage(undefined, { practice: true, stageOutcome: benchStageResult });
@@ -909,8 +973,9 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.course.resolveGivenUpPlaySeconds', {
-    run: () => {
-      courseAPI.resolveGivenUpPlaySeconds(BENCH_REPLAY);
+    revision: 2,
+    run: (fixtures) => {
+      courseAPI.resolveGivenUpPlaySeconds(largeReplay(fixtures));
       courseAPI.resolveGivenUpPlaySeconds({ play: { ...BENCH_REPLAY.play, aborted: true, abortedAtUs: 4_000_000 } });
     },
   });
@@ -926,18 +991,24 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.replay.createCourseReplay', {
-    run: () => {
-      replayAPI.createCourseReplay({ course: benchCourseInfo, stages: [{ played: true, replay: BENCH_REPLAY }] });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.createCourseReplay({
+        course: benchCourseInfo,
+        stages: [{ played: true, replay: largeReplay(fixtures) }],
+      });
     },
   });
   define('player-engine.replay.extractCourseStage', {
-    run: () => {
-      replayAPI.extractCourseStage(benchCourseLog, 1);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.extractCourseStage(largeGradeReplay(fixtures), 1);
     },
   });
   define('player-engine.replay.parseCourseReplay', {
-    run: () => {
-      replayAPI.parseCourseReplay(benchCourseText);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.parseCourseReplay(largeGradeReplayText(fixtures));
     },
   });
   define('player-engine.replay.listCourseReplayStageCharts', {
@@ -1008,6 +1079,24 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.records.courseRunRecordPlay', {
     run: () => {
       recordsAPI.courseRunRecordPlay(benchRecordPlay);
+    },
+  });
+  define('player-engine.records.resolveLR2ClearOptions', {
+    run: () => {
+      recordsAPI.resolveLR2ClearOptions({ play: { gauge: 'HARD', autoScratch: false } }, 'HARD');
+    },
+  });
+  const benchJudgments = Array.from({ length: 1000 }, (_, i) =>
+    i % 100 === 99 ? ('POOR' as const) : ('PERFECT' as const),
+  );
+  define('player-engine.records.resolvePlayComboRuns', {
+    run: () => {
+      recordsAPI.resolvePlayComboRuns(benchJudgments);
+    },
+  });
+  define('player-engine.records.addPlayToTotals', {
+    run: () => {
+      recordsAPI.addPlayToTotals(recordsAPI.EMPTY_PLAYER_TOTALS, { cleared: true, playSeconds: 120 });
     },
   });
   define('player-engine.records.playKeepsRecord', {
@@ -1130,7 +1219,17 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.resolveChartGaugeType', {
     run() {
-      rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, '____');
+      rulesetAPI.resolveChartGaugeType({ gameLevel: 'DANGER', extra: 'HARD' }, 'dx');
+    },
+  });
+  define('player-engine.ruleset.resolveGaugeClearPercent', {
+    run() {
+      rulesetAPI.resolveGaugeClearPercent('beatoraja', 'NORMAL', '7K');
+    },
+  });
+  define('player-engine.ruleset.resolveGaugeBorders', {
+    run() {
+      rulesetAPI.resolveGaugeBorders('beatoraja', '9');
     },
   });
   define('player-engine.ruleset.isQualifiedOptionName', {
@@ -1165,7 +1264,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.canonicalOptionValue', {
     run() {
-      rulesetAPI.canonicalOptionValue('____:S-RANDOM');
+      rulesetAPI.canonicalOptionValue('dx:S-RANDOM');
     },
   });
   define('player-engine.ruleset.optionValueSources', {
@@ -1175,7 +1274,7 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   });
   define('player-engine.ruleset.isKnownOptionSource', {
     run() {
-      rulesetAPI.isKnownOptionSource('____:CONVERGE');
+      rulesetAPI.isKnownOptionSource('dx:CONVERGE');
     },
   });
   define('player-engine.applyChartPlayOptions', {
@@ -1215,6 +1314,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.resolveChartNotesPlayVariant', {
     run() {
       playerAPI.resolveChartNotesPlayVariant('7', 'COPY');
+    },
+  });
+  define('player-engine.resolveOpeningMeasureSeconds', {
+    run() {
+      playerAPI.resolveOpeningMeasureSeconds(SEEK_REBUILD_CHART, 'lr2');
     },
   });
   define('player-engine.ruleset.clampCustomJudgeRate', {
@@ -1344,20 +1448,20 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     run() {
       rulesetAPI.resolvePracticeGaugeTypes('lr2');
       rulesetAPI.resolvePracticeGaugeTypes('beatoraja');
-      rulesetAPI.resolvePracticeGaugeTypes('____');
+      rulesetAPI.resolvePracticeGaugeTypes('dx');
     },
   });
   define('player-engine.ruleset.resolveDefaultPracticeGauge', {
     run() {
       rulesetAPI.resolveDefaultPracticeGauge('lr2');
-      rulesetAPI.resolveDefaultPracticeGauge('____');
+      rulesetAPI.resolveDefaultPracticeGauge('dx');
     },
   });
   define('player-engine.ruleset.isPracticeGaugeType', {
     run() {
       rulesetAPI.isPracticeGaugeType('HAZARD');
       rulesetAPI.isPracticeGaugeType('GROOVE', 'lr2');
-      rulesetAPI.isPracticeGaugeType('HAZARD', '____');
+      rulesetAPI.isPracticeGaugeType('HAZARD', 'dx');
     },
   });
   define('player-engine.ruleset.splitPracticeGaugePick', {
@@ -1380,10 +1484,16 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.qualifyPracticeGaugePick('lr2', 'G-ATTACK');
     },
   });
-  define('player-engine.ruleset.practiceReadsJudgeRankAndTotal', {
+  define('player-engine.ruleset.practiceReadsJudgeRank', {
     run() {
-      rulesetAPI.practiceReadsJudgeRankAndTotal('lr2');
-      rulesetAPI.practiceReadsJudgeRankAndTotal('____');
+      rulesetAPI.practiceReadsJudgeRank('lr2');
+      rulesetAPI.practiceReadsJudgeRank('dx');
+    },
+  });
+  define('player-engine.ruleset.practiceReadsTotal', {
+    run() {
+      rulesetAPI.practiceReadsTotal('lr2');
+      rulesetAPI.practiceReadsTotal('dx');
     },
   });
   define('player-engine.ruleset.resolveGaugeTypes', {
@@ -1431,19 +1541,39 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       rulesetAPI.computeScoreRate({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolve____RankIndexFromScore', {
+  define('player-engine.ruleset.resolveDXRankIndexFromScore', {
     run: () => {
-      rulesetAPI.resolve____RankIndexFromScore({ total: 1000, exScore: 1650 });
+      rulesetAPI.resolveDXRankIndexFromScore({ total: 1000, exScore: 1650 });
     },
   });
-  define('player-engine.ruleset.resolve____RankLabel', {
+  define('player-engine.ruleset.resolveNextDXRank', {
     run: () => {
-      rulesetAPI.resolve____RankLabel(1650, 1000);
+      rulesetAPI.resolveNextDXRank(1650, 1000);
+    },
+  });
+  define('player-engine.ruleset.resolveDXRankLabel', {
+    run: () => {
+      rulesetAPI.resolveDXRankLabel(1650, 1000);
     },
   });
   define('player-engine.ruleset.resolveLR2MoneyScore', {
     run: () => {
       rulesetAPI.resolveLR2MoneyScore({ total: 1000, perfect: 700, great: 250, good: 30 });
+    },
+  });
+  define('player-engine.ruleset.countJudgedNotes', {
+    run: () => {
+      rulesetAPI.countJudgedNotes({ perfect: 900, great: 80, good: 10, bad: 3, poor: 5, minePoor: 1 });
+    },
+  });
+  define('player-engine.ruleset.countJudgmentTotals', {
+    run: () => {
+      rulesetAPI.countJudgmentTotals({ perfect: 900, great: 80, good: 10, bad: 3, poor: 5, emptyPoor: 4, minePoor: 1 });
+    },
+  });
+  define('player-engine.ruleset.resolveResultJudgments', {
+    run: () => {
+      rulesetAPI.resolveResultJudgments({ score: { poor: 9, emptyPoor: 4 }, judgedPoor: 5 });
     },
   });
   define('player-engine.ruleset.resolveDisplayedPoor', {
@@ -1464,6 +1594,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.resolveRulesetResultLamp', {
     run: () => {
       replayAPI.resolveRulesetResultLamp(benchStageResult, 'lr2');
+    },
+  });
+  define('player-engine.replay.countResultJudgedNotes', {
+    run: () => {
+      replayAPI.countResultJudgedNotes(benchStageResult);
     },
   });
   define('player-engine.replay.resolveRulesetResultMissCount', {
@@ -1491,18 +1626,26 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.replay.serializeCourseReplay', {
-    run: () => {
-      replayAPI.serializeCourseReplay(benchCourseLog);
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.serializeCourseReplay(largeGradeReplay(fixtures));
     },
   });
   define('player-engine.replay.simulateCourseReplay', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.simulateCourseReplay(largeGradeReplay(fixtures), { ruleset: 'lr2' });
+    },
+  });
+  define('player-engine.replay.findCourseReplayNotSimulatedReason', {
     run: () => {
-      replayAPI.simulateCourseReplay(benchCourseLog, { ruleset: 'lr2' });
+      replayAPI.findCourseReplayNotSimulatedReason(benchCourseLog, 'beatoraja');
     },
   });
   define('player-engine.replay.rejudgeCourseReplay', {
-    run: () => {
-      replayAPI.rejudgeCourseReplay(benchCourseLog, { ruleset: 'beatoraja' });
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.rejudgeCourseReplay(largeGradeReplay(fixtures), { ruleset: 'beatoraja' });
     },
   });
   const benchKeyedCourseLog = replayAPI.createCourseReplay({
@@ -1527,11 +1670,70 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
           laneMode: '7keys',
           lnMode: 1,
           judgeRank: { percent: 75 },
-          notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0 } },
+          notes: { normal: 64, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
         },
         chartFingerprint: 'bmfp0:bench-stage-2',
       },
     ],
+  });
+  define('player-engine.course.resolveCourseLongNoteOverride', {
+    run: () => {
+      courseAPI.resolveCourseLongNoteOverride(['grade_mirror', 'ln'], 'FORCE_CN');
+    },
+  });
+  define('player-engine.lanes.isLongNoteOverride', {
+    run: () => {
+      lanesAPI.isLongNoteOverride('FORCE_HCN');
+    },
+  });
+  define('player-engine.lanes.resolveOverriddenLongNoteMode', {
+    run: () => {
+      lanesAPI.resolveOverriddenLongNoteMode('FORCE_CN', 4);
+    },
+  });
+  define('player-engine.lanes.resolvePlayedLongNoteOverride', {
+    run: () => {
+      lanesAPI.resolvePlayedLongNoteOverride({ longNoteOverride: 'FORCE_CN', replay: BENCH_REPLAY });
+    },
+  });
+  define('player-engine.replay.hasLegacyCourseLongNoteStructure', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.hasLegacyCourseLongNoteStructure(largeLegacyGradeReplay(fixtures), 'lr2');
+    },
+  });
+  define('player-engine.replay.hasLegacyLongNoteStructure', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.hasLegacyLongNoteStructure(largeLegacyReplay(fixtures), 'lr2');
+    },
+  });
+  define('player-engine.replay.resolveReplayBeatorajaRules', {
+    run: () => {
+      replayAPI.resolveReplayBeatorajaRules(BENCH_REPLAY.play);
+    },
+  });
+  define('player-engine.replay.hasNativeLongNotes', {
+    run: () => {
+      replayAPI.hasNativeLongNotes(BENCH_REPLAY);
+    },
+  });
+  define('player-engine.replay.legacyLongNoteMode', {
+    run: () => {
+      replayAPI.legacyLongNoteMode('dx', 4);
+    },
+  });
+  define('player-engine.replay.resolveReplayNoteStatistics', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.resolveReplayNoteStatistics(largeReplay(fixtures));
+    },
+  });
+  define('player-engine.replay.withJudgedLongNotes', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.withJudgedLongNotes(largeLegacyReplay(fixtures), 'dx');
+    },
   });
   define('player-engine.replay.createCourseFingerprintDocument', {
     run: () => {
@@ -1584,6 +1786,21 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.resolveReplayTempoAt(1, benchTempoChanges, 1_500_000);
     },
   });
+  define('player-engine.replay.resolvePlayedTempo', {
+    run: () => {
+      replayAPI.resolvePlayedTempo(BENCH_REPLAY);
+    },
+  });
+  define('player-engine.replay.chartToPlaySeconds', {
+    run: () => {
+      replayAPI.chartToPlaySeconds(90, { tempo: 0.8, changes: benchTempoChanges });
+    },
+  });
+  define('player-engine.replay.resolvePlayTime', {
+    run: () => {
+      replayAPI.resolvePlayTime(30, 90, { tempo: 0.8, changes: benchTempoChanges });
+    },
+  });
   define('player-engine.replay.playedAtAnotherTempo', {
     run: () => {
       replayAPI.playedAtAnotherTempo({ tempoChanges: benchTempoChanges });
@@ -1630,6 +1847,34 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
   define('player-engine.replay.parseReplayAnalogScratch', {
     run: () => {
       replayAPI.parseReplayAnalogScratch({ algorithm: 'be-music/1', thresholdTicks: 2, stopMs: 100 });
+    },
+  });
+  const benchConditionalBlocks = [{ timeUs: 2_000_000, defaultBranch: 1, branch: 0 }];
+  const benchConditionalNote = { channel: '11', timeUs: 2_500_000, conditional: { block: 0, branch: 0 } };
+  define('player-engine.replay.resolveReplayConditionalBranch', {
+    run: () => {
+      replayAPI.resolveReplayConditionalBranch(benchConditionalBlocks[0]!, '21');
+    },
+  });
+  define('player-engine.replay.isReplayNotePlayed', {
+    run: () => {
+      replayAPI.isReplayNotePlayed(benchConditionalNote, benchConditionalBlocks);
+    },
+  });
+  define('player-engine.replay.resolveReplayNotesEndUs', {
+    revision: 2,
+    run: (fixtures) => {
+      replayAPI.resolveReplayNotesEndUs(largeReplay(fixtures).chart);
+    },
+  });
+  define('player-engine.replay.resolveReplayArrangedNotes', {
+    run: () => {
+      replayAPI.resolveReplayArrangedNotes({ notes: [] });
+    },
+  });
+  define('player-engine.replay.isReplayDefaultNote', {
+    run: () => {
+      replayAPI.isReplayDefaultNote(benchConditionalNote, benchConditionalBlocks);
     },
   });
   define('player-engine.replay.parseReplayViewState', {
@@ -1843,28 +2088,16 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.randomizeHRandomNotes', {
-    run: () => {
-      lanesAPI.randomizeHRandomNotes(
-        [
-          { channel: '11', timeMs: 0, endTimeMs: 1000 },
-          { channel: '12', timeMs: 125 },
-          { channel: '12', timeMs: 1100 },
-        ],
-        ['11', '12', '13', '14', '15'],
-        { random: () => 0.5 },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizeHRandomNotes(largeLaneNotes(fixtures), BENCH_KEY_LANES, { random: () => 0.5 });
     },
   });
   define('player-engine.lanes.randomizeLR2ScatterNotes', {
-    run() {
-      lanesAPI.randomizeLR2ScatterNotes(
-        [
-          { channel: '11', timeMs: 100 },
-          { channel: '11', timeMs: 200 },
-        ],
-        ['11', '12', '13', '14', '15'],
-        { random: () => 0.5 },
-      );
+    revision: 2,
+    run(fixtures) {
+      lanesAPI.randomizeLR2ScatterNotes(largeLaneNotes(fixtures), BENCH_KEY_LANES, { random: () => 0.5 });
+      // The nine-key destination outside the playfield.
       for (const correctedNineKey of [false, true]) {
         lanesAPI.randomizeLR2ScatterNotes(
           [
@@ -1878,68 +2111,40 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.randomizeLR2ConvergeNotes', {
-    run: () => {
-      lanesAPI.randomizeLR2ConvergeNotes(
-        [
-          { channel: '11', timeMs: 0, endTimeMs: 1000 },
-          { channel: '12', timeMs: 125 },
-          { channel: '12', timeMs: 1100 },
-        ],
-        ['11', '12', '13', '14', '15'],
-        { target: '16', scratch: '16', random: () => 0.5 },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizeLR2ConvergeNotes(largeLaneNotes(fixtures), BENCH_KEY_LANES, {
+        target: '16',
+        scratch: '16',
+        random: () => 0.5,
+      });
     },
   });
   define('player-engine.lanes.randomizeAllScratchNotes', {
-    run: () => {
-      lanesAPI.randomizeAllScratchNotes(
-        [
-          { channel: '11', timeMs: 0, endTimeMs: 1000 },
-          { channel: '12', timeMs: 125 },
-          { channel: '12', timeMs: 1100 },
-        ],
-        ['11', '12', '13', '14', '15', '16'],
-        { scratchLanes: ['16'], random: () => 0.5 },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizeAllScratchNotes(largeLaneNotes(fixtures), [...BENCH_KEY_LANES, '16'], {
+        scratchLanes: ['16'],
+        random: () => 0.5,
+      });
     },
   });
   define('player-engine.lanes.randomizePMSConvergeNotes', {
-    run: () => {
-      lanesAPI.randomizePMSConvergeNotes(
-        [
-          { channel: '11', timeMs: 0, endTimeMs: 1000 },
-          { channel: '12', timeMs: 125 },
-          { channel: '12', timeMs: 1100 },
-        ],
-        ['11', '12', '13', '14', '15', '16', '17', '18', '19'],
-        { random: () => 0.5 },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizePMSConvergeNotes(largeLaneNotes(fixtures), BENCH_PMS_LANES, { random: () => 0.5 });
     },
   });
   define('player-engine.lanes.randomizePMSPlayableLanes', {
-    run: () => {
-      lanesAPI.randomizePMSPlayableLanes(
-        [
-          { channel: '11', timeMs: 0 },
-          { channel: '14', timeMs: 0 },
-          { channel: '17', timeMs: 0 },
-        ],
-        ['11', '12', '13', '14', '15', '16', '17', '18', '19'],
-        () => 0.5,
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizePMSPlayableLanes(largeLaneNotes(fixtures), BENCH_PMS_LANES, () => 0.5);
     },
   });
   define('player-engine.lanes.randomizePMSPlayableNotes', {
-    run: () => {
-      lanesAPI.randomizePMSPlayableNotes(
-        [
-          { channel: '11', timeMs: 0 },
-          { channel: '14', timeMs: 0 },
-          { channel: '17', timeMs: 0 },
-        ],
-        ['11', '12', '13', '14', '15', '16', '17', '18', '19'],
-        { random: () => 0.5 },
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizePMSPlayableNotes(largeLaneNotes(fixtures), BENCH_PMS_LANES, { random: () => 0.5 });
     },
   });
   define('player-engine.lanes.createBeatorajaLaneRandom', {
@@ -1957,9 +2162,16 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
       lanesAPI.drawLaneRandomIndex(9, () => 0.5);
     },
   });
+  const judgeTimingCorrection = displayAPI.createBeatorajaJudgeTimingCorrection();
   define('player-engine.display.adjustBeatorajaJudgeTiming', {
+    revision: 2,
     run() {
-      displayAPI.adjustBeatorajaJudgeTiming(0, 'GREAT', 45);
+      displayAPI.adjustBeatorajaJudgeTiming(0, judgeTimingCorrection, 'GREAT', 45);
+    },
+  });
+  define('player-engine.display.createBeatorajaJudgeTimingCorrection', {
+    run() {
+      displayAPI.createBeatorajaJudgeTimingCorrection();
     },
   });
   define('player-engine.display.resolveJudgeTimingAutoAdjust', {
@@ -1993,35 +2205,45 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.addLongNotes', {
+    revision: 2,
     run(fixtures) {
-      const resolved = resolveChart(fixtures.sampleBmsJSON);
+      const resolved = resolveChart(fixtures.largeBmsJSON);
       const prepared = playerAPI.preparePlaybackChart(resolved);
       lanesAPI.addLongNotes(resolved, prepared.notes, 'ADD_LN', { random: () => 0 });
     },
   });
   define('player-engine.lanes.prepareMineModifier', {
+    revision: 2,
     run: (fixtures) => {
-      lanesAPI.prepareMineModifier(resolveChart(fixtures.sampleBmsJSON), 'ADD_RANDOM', { random: () => 0.95 });
+      lanesAPI.prepareMineModifier(resolveChart(fixtures.largeBmsJSON), 'ADD_RANDOM', { random: () => 0.95 });
     },
   });
+  // The arrangements move the notes among the lanes given, so a call can start from the last one's result.
+  const arrangedNotes = Array.from({ length: 2000 }, (_, index) => ({
+    channel: BENCH_KEY_LANES[index % 7]!,
+    seconds: index / 8,
+  }));
   define('player-engine.lanes.applyRandomMode', {
+    revision: 2,
     run: () => {
-      const keys = ['11', '12', '13', '14', '15', '18', '19'];
-      const notes = Array.from({ length: 64 }, (_, index) => ({ channel: keys[index % 7]!, seconds: index / 8 }));
-      lanesAPI.applyRandomMode(notes, keys, 'S-RANDOM', () => 0.5, { ruleset: 'lr2', playVariant: '7' });
+      const options = { ruleset: 'lr2', playVariant: '7' } as const;
+      lanesAPI.applyRandomMode(arrangedNotes, BENCH_KEY_LANES, 'S-RANDOM', () => 0.5, options);
     },
   });
+  const battleLanes2P = BENCH_KEY_LANES.map((channel) => `2${channel[1]}`);
+  const battleNotes = Array.from({ length: 2000 }, (_, index) => ({
+    channel: [...BENCH_KEY_LANES, ...battleLanes2P][index % 14]!,
+  }));
   define('player-engine.lanes.applyBattleRandomMode', {
+    revision: 2,
     run: () => {
-      const lanes1P = ['11', '12', '13', '14', '15', '18', '19'];
-      const lanes2P = ['21', '22', '23', '24', '25', '28', '29'];
-      const notes = [...lanes1P, ...lanes2P].map((channel) => ({ channel }));
-      lanesAPI.applyBattleRandomMode('SYMMETRY-RANDOM', lanes1P, lanes2P, () => 0.5, notes);
+      lanesAPI.applyBattleRandomMode('SYMMETRY-RANDOM', BENCH_KEY_LANES, battleLanes2P, () => 0.5, battleNotes);
     },
   });
   define('player-engine.lanes.arrangeChartLanes', {
+    revision: 2,
     run: (fixtures) => {
-      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.sampleBmsJSON, { playVariant: '7' }));
+      const prepared = playerAPI.preparePlaybackChart(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }));
       lanesAPI.arrangeChartLanes(prepared, {
         selection: { random1P: 'RANDOM' },
         randomSeed1P: '1234',
@@ -2030,8 +2252,9 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.collectLR2SortObjects', {
+    revision: 2,
     run: (fixtures) => {
-      lanesAPI.collectLR2SortObjects(resolveChart(fixtures.sampleBmsJSON, { playVariant: '7' }));
+      lanesAPI.collectLR2SortObjects(resolveChart(fixtures.largeBmsJSON, { playVariant: '7' }));
     },
   });
   define('player-engine.lanes.flipDPChannel', {
@@ -2039,41 +2262,27 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
       for (const channel of ['11', '16', '21', '26', '01', 'D1']) lanesAPI.flipDPChannel(channel);
     },
   });
+  const twinNotes = Array.from({ length: 2000 }, (_, index) => ({
+    channel: `${index % 2 === 0 ? 1 : 2}${((index >> 1) % 5) + 1}`,
+    seconds: Math.floor(index / 10),
+  }));
   define('player-engine.lanes.pairTwoPlayerTwins', {
+    revision: 2,
     run: () => {
-      const objects = Array.from({ length: 32 }, (_, index) => ({
-        channel: `${index % 2 === 0 ? 1 : 2}${((index >> 1) % 5) + 1}`,
-        seconds: Math.floor(index / 10),
-      }));
-      lanesAPI.pairTwoPlayerTwins([objects]);
+      lanesAPI.pairTwoPlayerTwins([twinNotes]);
     },
   });
   define('player-engine.lanes.randomizeSpiralNotes', {
-    run: () => {
-      lanesAPI.randomizeSpiralNotes(
-        [
-          { channel: '11', timeMs: 0, endTimeMs: 1000 },
-          { channel: '12', timeMs: 500 },
-          { channel: '12', timeMs: 1100 },
-        ],
-        ['11', '12', '13', '14', '15'],
-        () => 0.5,
-      );
+    revision: 2,
+    run: (fixtures) => {
+      lanesAPI.randomizeSpiralNotes(largeLaneNotes(fixtures), BENCH_KEY_LANES, () => 0.5);
     },
   });
   define('player-engine.lanes.randomizeSRandomNotes', {
-    run: () => {
+    revision: 2,
+    run: (fixtures) => {
       for (const ruleset of ['lr2', 'beatoraja'] as const) {
-        lanesAPI.randomizeSRandomNotes(
-          [
-            { channel: '11', timeMs: 0, endTimeMs: 1000 },
-            { channel: '12', timeMs: 10 },
-            { channel: '12', timeMs: 30 },
-            { channel: '12', timeMs: 1100 },
-          ],
-          ['11', '12', '13', '14', '15'],
-          { ruleset, random: () => 0.5 },
-        );
+        lanesAPI.randomizeSRandomNotes(largeLaneNotes(fixtures), BENCH_KEY_LANES, { ruleset, random: () => 0.5 });
       }
     },
   });
@@ -2102,11 +2311,13 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.lanes.resolveLaneChannels', {
+    revision: 2,
     run: () => {
       lanesAPI.resolveLaneChannels(BENCH_LANE_NOTES, '7');
     },
   });
   define('player-engine.lanes.resolvePlayVariantLaneChannels', {
+    revision: 2,
     run: () => {
       lanesAPI.resolvePlayVariantLaneChannels(BENCH_LANE_NOTES, '7');
     },
@@ -2194,8 +2405,9 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.display.extractTimedNotes', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.extractTimedNotes(fixtures.sampleBmsJSON, {
+      displayAPI.extractTimedNotes(fixtures.largeBmsJSON, {
         includeLandmine: true,
         includeInvisible: true,
         inferBmsLNTypeWhenMissing: true,
@@ -2203,33 +2415,39 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.display.extractPlayableNotes', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.extractPlayableNotes(fixtures.sampleBmsJSON, { inferBmsLNTypeWhenMissing: true });
+      displayAPI.extractPlayableNotes(fixtures.largeBmsJSON, { inferBmsLNTypeWhenMissing: true });
     },
   });
   define('player-engine.display.extractLandmineNotes', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.extractLandmineNotes(fixtures.sampleBmsJSON);
+      displayAPI.extractLandmineNotes(fixtures.largeBmsJSON);
     },
   });
   define('player-engine.display.extractInvisiblePlayableNotes', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.extractInvisiblePlayableNotes(fixtures.sampleBmsJSON);
+      displayAPI.extractInvisiblePlayableNotes(fixtures.largeBmsJSON);
     },
   });
   define('player-engine.display.toTimedPlayableNote', {
+    revision: 2,
     run: (fixtures) => {
-      resolveChart(fixtures.sampleBmsJSON).notes.map(displayAPI.toTimedPlayableNote);
+      resolvedLargeChart(fixtures).notes.map(displayAPI.toTimedPlayableNote);
     },
   });
   define('player-engine.display.toTimedInvisibleNote', {
+    revision: 2,
     run: (fixtures) => {
-      resolveChart(fixtures.sampleBmsJSON).notes.map(displayAPI.toTimedInvisibleNote);
+      resolvedLargeChart(fixtures).invisibleNotes.map(displayAPI.toTimedInvisibleNote);
     },
   });
   define('player-engine.display.toTimedLandmineNote', {
+    revision: 2,
     run: (fixtures) => {
-      resolveChart(fixtures.sampleBmsJSON).notes.map(displayAPI.toTimedLandmineNote);
+      resolvedLargeChart(fixtures).mines.map(displayAPI.toTimedLandmineNote);
     },
   });
   define('player-engine.display.ScrollDistanceMapper', {
@@ -2257,6 +2475,11 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
       mapper.hasBidirectionalScrollWithinLookahead(2);
     },
   });
+  define('player-engine.display.resolveConditionalBranches', {
+    run: () => {
+      displayAPI.resolveConditionalBranches(BENCH_CONDITIONAL_BLOCKS, [undefined, 0]);
+    },
+  });
   define('player-engine.display.pickActiveBGACue', {
     run: () => {
       displayAPI.pickActiveBGACue(BENCH_BGA_CUES, 37.3);
@@ -2268,13 +2491,15 @@ function registerDisplayCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-engine.display.resolveDisplayedJudgeRankValue', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.resolveDisplayedJudgeRankValue(fixtures.sampleBmsJSON);
+      displayAPI.resolveDisplayedJudgeRankValue(fixtures.largeBmsJSON);
     },
   });
   define('player-engine.display.resolveDisplayedJudgeRankLabel', {
+    revision: 2,
     run: (fixtures) => {
-      displayAPI.resolveDisplayedJudgeRankLabel(fixtures.sampleBmsonJSON);
+      displayAPI.resolveDisplayedJudgeRankLabel(fixtures.largeBmsonJSON);
     },
   });
   define('player-engine.display.resolveDisplayedPlayLevelValue', {
@@ -2351,7 +2576,7 @@ const BENCH_UI_FRAME: PlayerUIFramePayload = {
 };
 const BENCH_7KEY_CHANNELS = ['16', '11', '12', '13', '14', '15', '18', '19'];
 const BENCH_7KEY_BINDINGS = lanesAPI.createLaneBindings(BENCH_7KEY_CHANNELS, { playVariant: '7', platform: 'linux' });
-const BENCH_LANE_NOTES = Array.from({ length: 256 }, (_, index) => ({
+const BENCH_LANE_NOTES = Array.from({ length: 2000 }, (_, index) => ({
   channel: BENCH_7KEY_CHANNELS[index % BENCH_7KEY_CHANNELS.length]!,
 }));
 const BENCH_SCROLL_TIMELINE = [
@@ -2364,6 +2589,10 @@ const BENCH_SPEED_TIMELINE = [
   { beat: 0, speed: 1 },
   { beat: 12, speed: 2 },
 ];
+const BENCH_CONDITIONAL_BLOCKS = Array.from({ length: 16 }, (_, measure) => ({
+  measure,
+  branches: [{ when: 'COMBO>=10' }, { default: true as const }],
+}));
 const BENCH_BGA_CUES = Array.from({ length: 512 }, (_, index) => ({ seconds: index * 0.125, key: `${index}` }));
 
 const BENCH_REPLAY: BeMusicReplay = {
@@ -2408,8 +2637,6 @@ const BENCH_COUPLE_REPLAY: BeMusicReplay = {
   ...BENCH_REPLAY,
   play: { ...BENCH_REPLAY.play, battleMode: 'COUPLE', gauge2P: 'HARD' },
 };
-const BENCH_REPLAY_JSON = JSON.stringify(BENCH_REPLAY);
-
 async function runSilently<T>(task: () => Promise<T>): Promise<T> {
   const stdout = process.stdout as NodeJS.WriteStream & { write: typeof process.stdout.write };
   const stderr = process.stderr as NodeJS.WriteStream & { write: typeof process.stderr.write };

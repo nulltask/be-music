@@ -26,36 +26,50 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
+test('opens on selection with local and Registry actions outside the drop card', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const page = await plainShell();
+  expect(page).toContain('class="shell no-chart"');
+  const actions = page.slice(page.indexOf('class="select-start"'), page.indexOf('<main'));
+  expect(actions).toContain('data-discover="exploreNewest"');
+  expect(actions).toContain('data-discover="explorePackages"');
+  expect(actions).toContain('Drop a folder or ZIP here');
+  expect(actions).toContain('Open folder');
+  expect(actions).toContain('Open ZIP');
+});
+
 test('shows fixed build metadata in the page footer and the help overlay', TEMPLATE_IMPORT_TIMEOUT, async () => {
   vi.stubGlobal('__BE_MUSIC_BUILD_TIME__', '2026-10-20T08:00:00Z');
   vi.stubGlobal('__BE_MUSIC_BUILD_REVISION__', '0123456789abcdef');
   const pageHTML = await shellHTML();
-  expect(pageHTML.match(/2026-10-20 08:00:00 UTC/g)).toHaveLength(2);
+  expect(pageHTML.match(/>2026-10-20 08:00:00 UTC<\/time>/g)).toHaveLength(2);
+  expect(pageHTML.match(/<be-music-local-time/g)).toHaveLength(2);
   expect(pageHTML.match(/>01234567<\/code>/g)).toHaveLength(2);
   expect(pageHTML).toContain('class="service-build-footer"');
   const footer = pageHTML.slice(pageHTML.lastIndexOf('<footer'));
   expect(footer).toContain('service-page-footer');
   expect(footer).toContain('aria-current="page">Play</span>');
   expect(footer).not.toContain('>Play</a>');
-  expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
-  expect(footer).toContain('href="https://be-music.app/account">Accounts</a>');
+  expect(footer).toContain('href="https://be-music.app/dashboard">Dashboard</a>');
+  expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
+  expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://scoreboard.be-music.app/">Scoreboard</a>');
-  expect(footer).toContain('© 2026 nulltask · MIT License');
+  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
   // Build line on the left, service links in the centre, copyright on the right.
   expect(footer.indexOf('class="build-info"')).toBeLessThan(footer.indexOf('<nav'));
-  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 nulltask'));
+  expect(footer.indexOf('<nav')).toBeLessThan(footer.indexOf('© 2026 Be-Music Dev Team'));
   // Public Beta sits in the drop card, not the footer.
   expect(footer).not.toContain('data-public-beta-notice');
-  const dropCard = pageHTML.slice(
-    pageHTML.indexOf('class="card drop-card'),
-    pageHTML.indexOf('id="scoreboard-sign-in"'),
+  const dropCard = pageHTML.slice(pageHTML.indexOf('class="card drop-card'), pageHTML.indexOf('id="skin-drop"'));
+  expect(dropCard).toContain(
+    '<p data-public-beta-notice="en" lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
   );
   expect(dropCard).toContain(
-    '<p data-public-beta-notice="en" lang="en">Public Beta. Data may be deleted without notice.</p>',
+    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
   );
-  expect(dropCard).toContain(
-    '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのためデータは予告なく削除されることがあります。</p>',
-  );
+  // The card's content scrolls on a short screen, and the close button stays out of the scrolling part.
+  const dropCardBody = dropCard.indexOf('class="drop-card-body');
+  expect(dropCard.indexOf('drop-card-close')).toBeLessThan(dropCardBody);
+  expect(dropCard.indexOf('class="drop-title"')).toBeGreaterThan(dropCardBody);
   expect(footer).not.toContain('>beta</span>');
   expect(footer).not.toContain('>Beta</span>');
   expect(pageHTML).toContain('id="player-service-header"');
@@ -63,11 +77,15 @@ test('shows fixed build metadata in the page footer and the help overlay', TEMPL
   const mainEnd = pageHTML.lastIndexOf('</main>');
   const main = pageHTML.slice(mainStart, mainEnd);
   expect(mainStart).toBeGreaterThan(pageHTML.indexOf('id="player-service-header"'));
+  expect(pageHTML.slice(pageHTML.indexOf('class="player-service-header"'), mainStart)).toContain('id="result-ranking"');
+  expect(main).not.toContain('id="result-ranking"');
   expect(main).not.toContain('service-page-footer');
   expect(main).not.toContain('id="player-service-header"');
   expect(pageHTML.indexOf('service-page-footer')).toBeGreaterThan(mainEnd);
   // The shell reserves a host; the bootstrap mounts this view into it exactly once.
-  expect(pageHTML).toContain('<div id="player-service-header" class="player-service-header"></div>');
+  expect(pageHTML).toContain(
+    '<div class="player-service-header"><div id="player-service-header"></div><div class="select-start">',
+  );
   const { playerServiceHeaderTemplate } = await import('./player-header.ts');
   const header = collectResultSync(
     render(playerServiceHeaderTemplate({ locale: 'en', hostname: 'localhost', requestURL: '/' })),
@@ -98,7 +116,7 @@ test('uses chart and replay vocabulary in bilingual help', TEMPLATE_IMPORT_TIMEO
   expect(pageHTML).toContain('Loading charts');
   expect(pageHTML).toContain('Chart select');
   expect(pageHTML).toContain('譜面の読み込み');
-  expect(pageHTML).toContain('リプレイ (<code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>)');
+  expect(pageHTML).toContain('リプレイ（単曲は <code>*.bmplay.json</code>、コースは <code>*.bmcourse.json</code>）');
   expect(pageHTML).not.toContain('チャート');
   expect(pageHTML).not.toContain('Loading songs');
   expect(pageHTML).toContain('is a Public Beta: its rankings may be reset.');
@@ -140,4 +158,24 @@ test('builds Help as a Basecoat dialog with Basecoat tabs', TEMPLATE_IMPORT_TIME
   expect(pageHTML).toContain('<div id="options-help-content" hidden>');
   expect(help).toContain('<button type="button" id="help-modal-close" aria-label="Close"');
   expect(help).not.toContain('help-modal-backdrop');
+});
+
+test('names each icon-only button in a tooltip, except the touch controls', TEMPLATE_IMPORT_TIMEOUT, async () => {
+  const pageHTML = await plainShell();
+  const tag = (selector: RegExp) => pageHTML.match(new RegExp(`<button[^>]*${selector.source}[^>]*>`))![0];
+  const attribute = (html: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(html)?.[1];
+  for (const selector of [
+    /class="btn drop-card-close"/,
+    /id="options-modal-close"/,
+    /id="help-modal-close"/,
+    /id="help-open"/,
+    /id="options-open"/,
+    /id="fullscreen-exit"/,
+  ]) {
+    const button = tag(selector);
+    expect(attribute(button, 'data-tooltip'), selector.source).toBeTruthy();
+    expect(attribute(button, 'data-tooltip')).toBe(attribute(button, 'aria-label'));
+  }
+  // A touch screen has no hover, and a tapped tooltip would stay over the stage.
+  expect(tag(/id="touch-pause"/)).not.toContain('data-tooltip');
 });

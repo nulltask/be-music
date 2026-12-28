@@ -12,7 +12,7 @@ import {
   resolveBMSControlFlow,
   resolveBMSControlFlowWithDraws,
 } from './index.ts';
-import { drawRandomOutcomes } from '../../chart-model/src/index.ts';
+import { drawRandomOutcomes, resolveChart } from '../../chart-model/src/index.ts';
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const unifiedBMSChartPath = resolve(rootDir, 'test/fixtures/four-measure-command-combo-test.bms');
@@ -161,19 +161,80 @@ describe('parser', () => {
     expect(endOther.metadata.extras.END).toBe('CREDITS');
   });
 
-  test('BMS: object data is truncated at the first whitespace', () => {
-    // De-facto rule: the channel stream is one contiguous token run. Trailing text after whitespace must neither
-    // fabricate events (e.g. "junk" → JU/NK) nor inflate the denominator of the tokens before it.
-    const parsed = parseChart('#BPM 120\n#00111:0102 0304\n#00211:0102  junk words\n');
+  test.each([
+    // An unusable pair is a rest, and the objects around it stay in place.
+    ['01--02', ['0/3=01', '2/3=02']],
+    // LR2 reads an unusable character as 0 and keeps the other one of its slot. beatoraja drops the whole slot.
+    ['0!02', ['1/2=02']],
+    ['!102', ['0/2=01', '1/2=02']],
+    // Whitespace takes slots too, and text after the data is read as objects.
+    ['0102  03', ['0/4=01', '1/4=02', '3/4=03']],
+    ['0102 0304', ['0/4=01', '1/4=02', '3/4=30']],
+    [' 0102', ['1/2=10']],
+    // A trailing odd character is dropped.
+    ['01020', ['0/2=01', '1/2=02']],
+  ])('BMS: every two characters of the object data %j are one slot', (data, expected) => {
+    const slots = (events: ReturnType<typeof parseChart>['events']) =>
+      events.map(({ position, value }) => `${position.join('/')}=${value}`);
+    expect(slots(parseChart(`#BPM 120\n#00111:${data}\n`).events)).toEqual(expected);
 
-    expect(parsed.events.filter((event) => event.measure === 1)).toEqual([
-      { measure: 1, channel: '11', position: [0, 2], value: '01' },
-      { measure: 1, channel: '11', position: [1, 2], value: '02' },
-    ]);
-    expect(parsed.events.filter((event) => event.measure === 2)).toEqual([
-      { measure: 2, channel: '11', position: [0, 2], value: '01' },
-      { measure: 2, channel: '11', position: [1, 2], value: '02' },
-    ]);
+    const branched = parseChart(`#BPM 120\n#RANDOM 1\n#IF 1\n#00111:${data}\n#ENDIF\n#ENDRANDOM\n`);
+    expect(slots(resolveBMSControlFlow(branched, { random: () => 0 }).events)).toEqual(expected);
+  });
+
+  test.each([
+    ['#WAV01:a.wav', { resources: { wav: { '01': 'a.wav' } } }],
+    // The value starts at a fixed column, so the first letter of the name is taken as the separator.
+    ['#WAV2Nsyn_pon.wav', { resources: { wav: { '2N': 'yn_pon.wav' } } }],
+    ['#BMPZY:_BGA.wmv', { resources: { bmp: { ZY: '_BGA.wmv' } } }],
+    ['#BPM01:150.5', { resources: { bpm: { '01': 150.5 } } }],
+    ['#STOP01=48', { resources: { stop: { '01': 48 } } }],
+    ['#SCROLL01:0.5', { bms: { scroll: { '01': 0.5 } } }],
+    ['#SPEED01:2', { bms: { speed: { '01': 2 } } }],
+    ['#TITLE:abc', { metadata: { title: 'abc' } }],
+    ['#SUBTITLE<SP ANOTHER>', { metadata: { subtitle: 'SP ANOTHER>' } }],
+    ['#playlevel:5', { metadata: { playLevel: 5 } }],
+    ['#GENLE Trance', { metadata: { genre: 'Trance', extras: {} } }],
+    ['#WAVCMD 00 01 50', { bms: { wavCmds: ['00 01 50'] } }],
+  ])('BMS: reads the header %s', (line, expected) => {
+    expect(parseChart(`#BPM 120\n${line}\n`, 'chart.bms')).toMatchObject(expected);
+  });
+
+  test('BMS: a header that LR2 reads only with a space, or a longer name, is not read without one', () => {
+    const parsed = parseChart('#BPM 120\n#RANK:3\n#TOTAL:300\n#LNOBJ:ZZ\n#TITLES:abc\n#TITLE2 abc\n', 'chart.bms');
+    expect(parsed.metadata).toMatchObject({ extras: { TITLE2: 'abc' } });
+    expect(parsed.metadata.rank).toBeUndefined();
+    expect(parsed.metadata.total).toBeUndefined();
+    expect(parsed.metadata.title).toBeUndefined();
+    expect(parsed.bms.lnObjs ?? []).toEqual([]);
+  });
+
+  test.each(['#ENDIF;', '#ENDIF//end', '#ENDIF2', '#endif:'])('BMS: %s closes the #IF block', (endIf) => {
+    const parsed = parseChart(`#BPM 120\n#RANDOM 2\n#IF 1\n#00111:01\n${endIf}\n#00211:02\n`);
+    const values = (roll: number) =>
+      resolveBMSControlFlow(parsed, { random: () => roll }).events.map((event) => event.value);
+    expect(values(0)).toEqual(['01', '02']);
+    expect(values(0.99)).toEqual(['02']);
+  });
+
+  test('BMS: #RANDOM and #IF take any character before their number', () => {
+    const parsed = parseChart('#BPM 120\n#RANDOM:2\n#IF:2\n#00111:01\n#ENDIF\n#ENDRANDOM;\n');
+    expect(resolveBMSControlFlow(parsed, { random: () => 0 }).events).toEqual([]);
+    expect(resolveBMSControlFlow(parsed, { random: () => 0.99 }).events).toHaveLength(1);
+  });
+
+  test('BMS: of #GENRE and #GENLE the later line counts', () => {
+    expect(parseChart('#GENRE A\n#GENLE B\n', 'chart.bms').metadata.genre).toBe('B');
+    expect(parseChart('#GENLE B\n#GENRE A\n', 'chart.bms').metadata.genre).toBe('A');
+  });
+
+  test('Be-Music JSON: a #GENLE kept in metadata.extras becomes the genre unless there is one', () => {
+    const legacy = parseChart('#BPM 120\n', 'chart.bms');
+    legacy.metadata.extras = { GENLE: 'Trance' };
+    const reparsed = parseChart(JSON.stringify(legacy), 'chart.json');
+    expect(reparsed.metadata).toMatchObject({ genre: 'Trance', extras: {} });
+    legacy.metadata.genre = 'House';
+    expect(parseChart(JSON.stringify(legacy), 'chart.json').metadata.genre).toBe('House');
   });
 
   test('BMS: accepts CR-only line endings', () => {
@@ -434,16 +495,24 @@ describe('parser', () => {
     expect(parsed.bms.controlFlow.find((entry) => entry.kind === 'object')?.events[0]?.bmsLineOrder).toBe(4);
   });
 
+  test.each([
+    [['#001D1:0B', '#001D1:0A'], 11],
+    [['#001D1:0A', '#001D1:0B'], 10],
+    [['#RANDOM 1', '#IF 1', '#001D1:0A', '#ENDIF', '#ENDRANDOM', '#001D1:0B'], 10],
+    [['#001D1:0B', '#RANDOM 1', '#IF 1', '#001D1:0A', '#ENDIF', '#ENDRANDOM'], 11],
+  ])('BMS: of two mines at one position the one of the first line counts (%s)', (lines, damage) => {
+    const resolved = resolveBMSControlFlow(parseChart(lines.join('\n')), { random: () => 0 });
+    expect(resolveChart(resolved).mines.map((mine) => mine.damage)).toEqual([damage]);
+  });
+
   test('BMS: counts complete slots in captured and preserved object streams', () => {
     const parsed = parseChart(
-      ['#BASE 62', '#00111:0a!000BZ discarded', '#RANDOM 1', '#IF 1', '#00211:000aZ', '#ENDIF', '#ENDRANDOM'].join(
-        '\n',
-      ),
+      ['#BASE 62', '#00111:0a!000BZ', '#RANDOM 1', '#IF 1', '#00211:000aZ', '#ENDIF', '#ENDRANDOM'].join('\n'),
     );
     const eventSlots = (events: typeof parsed.events) => events.map(({ position, value }) => [position, value]);
     expect(eventSlots(parsed.events)).toEqual([
-      [[0, 3], '0a'],
-      [[2, 3], '0B'],
+      [[0, 4], '0a'],
+      [[3, 4], 'BZ'],
     ]);
     expect(eventSlots(parsed.preservation.bms.objectLines[0]!.events)).toEqual(eventSlots(parsed.events));
     const captured = parsed.bms.controlFlow.find((entry) => entry.kind === 'object');
@@ -1386,6 +1455,21 @@ describe('parser', () => {
     expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(3);
   });
 
+  test('bmson: KaleidBeat reads ln_type and t 4 as HLN', () => {
+    const json = parseBmson(
+      JSON.stringify({
+        version: '1.0.0',
+        info: { init_bpm: 120, ln_type: 4 },
+        sound_channels: [{ name: 'a.wav', notes: [{ x: 1, y: 0, l: 240, t: 4 }] }],
+      }),
+    );
+    expect(json.bmson.info.lnType).toBe(4);
+    expect(json.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
+    const reparsed = parseChart(JSON.stringify(json), 'json');
+    expect(reparsed.bmson.info.lnType).toBe(4);
+    expect(reparsed.events.find((event) => event.channel === '11')?.bmson?.t).toBe(4);
+  });
+
   test('bmson: mine_channels become mines and key_channels become invisible notes through the mode_hint lane map', async () => {
     const json = await parseChartFile(resolve(rootDir, 'test/fixtures/bmson-mine-key-channels.bmson'));
 
@@ -2036,5 +2120,28 @@ describe('#WAV and #EXWAV share a slot, the later line winning as in nanasigroov
     expect(laterWAV.bms.exWAV['01']).toBe('v -600 ex.wav');
     expect(laterWAV.bms.exWAVOverridden).toEqual(['01']);
     expect(source('#WAV01 plain.wav', '#EXWAV01 v -600 ex.wav', '#ENDIF').bms.exWAVOverridden).toBeUndefined();
+  });
+
+  test('BMS: reads #CHARFILE as the character of the chart, in any case', () => {
+    expect(parseChart('#CHARFILE chara/dancer.chp\n').bms.charFile).toBe('chara/dancer.chp');
+    const lower = parseChart('#CharFile dancer.chp\n');
+    expect(lower.bms.charFile).toBe('dancer.chp');
+    expect(lower.metadata.extras.CHARFILE).toBeUndefined();
+    expect(parseChart('#TITLE none\n').bms.charFile).toBeUndefined();
+  });
+
+  test('JSON: keeps charFile and moves a legacy CHARFILE extra into it', () => {
+    const json = parseChart('#CHARFILE dancer.chp\n');
+    expect(parseChart(JSON.stringify(json), 'json').bms.charFile).toBe('dancer.chp');
+    const legacy = parseChart(
+      JSON.stringify({
+        format: BMS_JSON_FORMAT,
+        sourceFormat: 'json',
+        metadata: { bpm: 120, extras: { CHARFILE: 'old.chp' } },
+      }),
+      'json',
+    );
+    expect(legacy.bms.charFile).toBe('old.chp');
+    expect(legacy.metadata.extras.CHARFILE).toBeUndefined();
   });
 });

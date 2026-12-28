@@ -48,6 +48,12 @@ Decisions that shape the code and would be costly to reverse, with why they were
 
 - [0026: Record effective chart display operations separately from user settings](./0026-chart-authored-display-options.md)
 
+- [0027: Resolve HDX LONGMODE before preparing notes](./0027-hdx-long-note-modes.md)
+
+- [0028: Make PLAYER header execution an explicit selection](./0028-player-header-selection.md)
+
+- [0029: Keep nonexecuted bmson fields on their normalized nodes](./0029-opaque-bmson-fields.md)
+
 - [0030: Make bmson zero-total recovery an explicit play policy](./0030-bmson-zero-total.md)
 
 - [0031: Classify assists by option source, decide consequences by judge ruleset, and append lamps](./0031-assist-record-policy.md)
@@ -76,3 +82,28 @@ Decisions that shape the code and would be costly to reverse, with why they were
 - [0043: Read LRX charts as their own source format](./0043-lrx-charts.md)
 - [0044: Judge plugout's rules as a ruleset of their own](./0044-plugout-ruleset.md)
 - [0045: Measure the loudness analysis mix with Be-Music's own meter](./0045-own-loudness-meter.md)
+- [0046: Share the Registry's document rules in @be-music/registry-schema](./0046-registry-schema-package.md)
+- [0047: Read the Registry summary from the Dashboard page in the browser](./0047-dashboard-reads-registry-summary.md)
+- [0048: Serve user content from a subdomain of the site](./0048-user-content-subdomain.md)
+- [0049: AUTO takes the lanes of a manual play in place](./0049-auto-takeover-of-a-manual-play.md)
+- [0050: Share the sign-in state across the site in one cookie](./0050-shared-sign-in-state.md)
+- [0051: Skip the upload of a file the Registry holds, on proof of possession](./0051-registry-upload-claims.md)
+- [0052: Keep an index of a release's ZIP and make the ZIP when it is read](./0052-registry-archives-made-on-read.md)
+- [0053: Store small assets in their delivery bundles](./0053-registry-bundle-slices.md)
+- [0054: Record matching replay inputs without changing rankings](./0054-replay-reuse.md)
+- [0055: Connect the Registry and the Scoreboard through one typed binding each way](./0055-registry-scoreboard-bindings.md)
+- [0056: Search the Registry's lists through FTS5 trigram indexes](./0056-registry-fts5-trigram-search.md)
+- [0057: Render `.bmd` sounds to PCM before play, with a default SoundFont served from R2](./0057-bmd-synthesis.md)
+- [0058: Arrange the select list by skin family: categories on the built-in screen, the references' trees on LR2 and beatoraja](./0058-select-tree-per-skin-family.md)
+- [0059: Name a Registry catalog row by its release and chart, not its manifest digest](./0059-registry-chart-row-id.md)
+- [0060: Search the whole library from any folder on the built-in select screen](./0060-built-in-search-whole-library.md)
+- [0061: Subscribe to one chart, and ask why something is in the library](./0061-registry-chart-subscriptions.md)
+- [0062: Keep a Registry Course by its ID and revision, apart from the player's own courses](./0062-registry-course-storage.md)
+- [0063: A judge ruleset never changes a long note's kind](./0063-long-note-kinds.md)
+- [0064: Keep favourites apart from the library](./0064-favorites-not-library-membership.md)
+- [0065: Offer only "Add to library", with no separate Follow](./0065-add-to-library-without-follow.md)
+- [0066: Separate Recent and Favorites by account](./0066-library-owner.md)
+- [0067: Name the ruleset that follows That-Which-Must-Not-Be-Named DX Mode](./0067-dx-mode-ruleset.md)
+- [0068: Start a play before its chart instead of moving the chart](./0068-play-starts-before-its-chart.md)
+- [0069: Render a chart's `#MIDIFILE` before play and sound it from the chart's start](./0069-midi-file-background-sound.md)
+- [0070: Play by the newest beatoraja's rules, and record which release's they were](./0070-beatoraja-release-rules.md)

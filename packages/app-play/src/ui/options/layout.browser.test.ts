@@ -10,6 +10,7 @@ import { OptionLayout, parseOptionsLayout } from './layout.ts';
 import { rebuildSkinSettingsFolder } from './skin.ts';
 import { rebuildBeatorajaSkinPickers } from './skin-pickers.ts';
 import { runtimeOptionDefaults } from './runtime-defaults.ts';
+import { storedSkinSettings } from '../../skin-settings.ts';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -54,6 +55,20 @@ test('keyboard navigation and the LR2 shortcut respect a page omitted by the lay
   OptionsDialog.prototype.openLR2ManiaOptions.call(menu);
   expect(tabs.pages[1]!.element.hidden).toBe(false);
   expect(setting.element.getClientRects().length).toBeGreaterThan(0);
+});
+
+test('the key config opens on the first lane group’s page', () => {
+  const mounted = mount([
+    { title: 'Play', items: [] },
+    { title: 'Keys', items: [{ folder: 'keys', title: 'Key config', items: [{ group: 'keyConfigPages' }] }] },
+  ]);
+  const keyConfigTabs = mounted
+    .place('keyConfigPages')
+    .addTab({ pages: [{ title: 'Screens' }, { title: '5 / 7 / 10 / 14 KEY' }, { title: '9 KEY' }] });
+  OptionsDialog.prototype.openKeyConfig.call({ ...mounted, keyConfigTabs } as unknown as OptionsDialog);
+  expect(mounted.dialog.open).toBe(true);
+  expect(mounted.tabs.pages.map(({ element }) => element.hidden)).toEqual([true, false]);
+  expect(keyConfigTabs.pages.map(({ element }) => element.hidden)).toEqual([true, false, true]);
 });
 
 test('no panel is selected when all pages are omitted, and selection returns when a page is restored', () => {
@@ -108,7 +123,7 @@ test('rebuilding the skin controls replaces only the relocated group and preserv
   const menu = {
     ...mounted,
     skinSettingRows: [],
-    skinSettings: new Map(),
+    skinSettings: storedSkinSettings(),
     deps: { beMusicSkin: () => skin },
   } as unknown as OptionsDialog;
   rebuildSkinSettingsFolder.call(menu);
@@ -185,6 +200,7 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
   const menu = {
     ...mounted,
     guiState: state,
+    sceneSettingControllers: {},
     compressorMode: 'split',
     compressorStageControllers: [],
     loudnessOffsetController: undefined as OptionRow | undefined,
@@ -196,6 +212,8 @@ test('relocated compressor stages follow the mode while unrelated settings stay 
   };
   const options = menu as unknown as OptionsDialog;
   buildAudioFolder.call(options);
+  // A skin's sliders set the volumes too, and refresh these rows.
+  expect(Object.keys(menu.sceneSettingControllers)).toEqual(['masterVolume', 'keyVolume', 'bgmVolume']);
   gui.expanded = true;
   const moved = tabs.pages[1]!.children[0]!;
   const stages = layout.folder('compressorStages').element;

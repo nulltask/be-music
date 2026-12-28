@@ -1,4 +1,4 @@
-import { resolveChart } from '@be-music/chart-model';
+import { createMIDIFileEvent, midiFileSampleKey, resolveChart } from '@be-music/chart-model';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, it } from 'vite-plus/test';
 import { DEFAULT_COMPRESSOR_PARAMS } from './audio-bus.ts';
@@ -91,6 +91,18 @@ describe('planLoudnessMix', () => {
     const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 3 }, { tempo: 2, playbackRate: 2 }));
     expect(plan.sounds[0]!.outputSeconds).toBe(1);
     expect(plan.endSeconds).toBeCloseTo(2.5);
+  });
+
+  it('counts the chart’s MIDI file, at the play tempo, until it rings out', () => {
+    const chart = chartOf([{ measure: 1, channel: '01', position: [0, 1], value: 'AA' }], { AA: 'a.wav' });
+    const midiFiles = [{ event: createMIDIFileEvent(), seconds: 0, buffer: buffer(12) }];
+    const plan = planLoudnessMix(inputOf(chart, { 'a.wav': 1 }, { midiFiles, tempo: 2, playbackRate: 2 }));
+    expect(plan.sounds.map((sound) => [sound.sampleKey, sound.outputSeconds])).toEqual([
+      [midiFileSampleKey(), 0],
+      ['AA', 1],
+    ]);
+    expect(plan.endSeconds).toBeCloseTo(6);
+    expect(plan.missingSampleKeys).toEqual([]);
   });
 
   it('queues a volume change before a sample at the same time', () => {

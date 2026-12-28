@@ -1,6 +1,64 @@
 import * as chartAPI from '@be-music/chart-model';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
+import { oncePerFixtures } from '../../../scripts/bench/once-per-fixtures.ts';
+
+const resolvedLargeChart = oncePerFixtures((fixtures) =>
+  chartAPI.resolveChart(fixtures.largeBmsJSON, { chartPath: 'sample.bms' }),
+);
+
+/** The events as a file writes them, a line per channel and measure, which is the order the parser sorts. */
+const eventsInFileOrder = oncePerFixtures(({ largeBmsJSON }) => {
+  const lines = new Map<string, typeof largeBmsJSON.events>();
+  for (const event of largeBmsJSON.events) {
+    const key = `${event.measure}/${event.channel}`;
+    const line = lines.get(key);
+    if (line === undefined) lines.set(key, [event]);
+    else line.push(event);
+  }
+  return [...lines.values()].flat();
+});
+
+/** The large chart with an `#EXWAV`, a `#WAVCMD` and a gain on every seventh of its 700 samples. */
+const largeWAVChart = oncePerFixtures(({ largeBmsJSON }) => {
+  const keys = Object.keys(largeBmsJSON.resources.wav).filter((_, index) => index % 7 === 0);
+  return {
+    ...largeBmsJSON,
+    bms: {
+      ...largeBmsJSON.bms,
+      exWAV: Object.fromEntries(keys.map((key) => [key, `pvf 500 -600 48000 extended_${key}.wav`])),
+      exWAVOverridden: keys.slice(0, 10),
+      wavCmds: keys.flatMap((key) => [`00 ${key} 62`, `01 ${key} 64`]),
+    },
+    resources: { ...largeBmsJSON.resources, wavGain: Object.fromEntries(keys.map((key) => [key, 0.77])) },
+  };
+});
+
+/** The large chart with BGA planes that fade and frames bound to a key, and its timing. */
+const largeBGAControlChart = oncePerFixtures(({ largeBmsJSON }) => {
+  const chart = {
+    ...largeBmsJSON,
+    bms: {
+      ...largeBmsJSON.bms,
+      argb: { '01': '128,40,175,48' },
+      swBGA: { '61': '100:400:16:0:255,255,255,255 00010203' },
+    },
+    events: largeBmsJSON.events.concat(
+      Array.from({ length: 32 }, (_, index) => ({
+        measure: index * 3,
+        position: [0, 1] as const,
+        ...[
+          { channel: 'A2', value: '01' },
+          { channel: '0C', value: '80' },
+          { channel: 'A5', value: '61' },
+        ][index % 3]!,
+      })),
+    ),
+  };
+  return { chart, timing: chartAPI.createTimingResolver(chart) };
+});
+
+const largeBmsonTiming = oncePerFixtures(({ largeBmsonJSON }) => chartAPI.createTimingResolver(largeBmsonJSON));
 
 const BENCH_RANDOM_DRAWS_CACHE = new WeakMap<object, chartAPI.RandomDraws>();
 
@@ -16,8 +74,26 @@ function benchRandomDraws(source: chartAPI.ControlFlowSource): chartAPI.RandomDr
 const BENCH_COLOR_KEY_PIXELS = Uint8Array.from({ length: 256 * 256 * 4 }, (_, index) =>
   (index & 3) === 3 ? 255 : ((index >>> 2) & 1) === 1 ? 127 : 32,
 );
+const BENCH_LANE = Array.from({ length: 512 }, (_, at): chartAPI.LaneSpot => ({
+  at,
+  role: (['note', 'lnobj', 'in-turn', 'in-turn'] as const)[at % 4]!,
+}));
 const BENCH_COLOR_KEY_CHART = createEmptyJSON('bms');
-const BENCH_EXWAV_CHART = createEmptyJSON('bms');
+const BENCH_BMD_CHART = createEmptyJSON('bms');
+BENCH_BMD_CHART.metadata.bpm = 120;
+BENCH_BMD_CHART.bms.bmd = true;
+BENCH_BMD_CHART.resources.wav = { '01': 'P0 N60 V100 G48', '02': 'D N38 V100' };
+BENCH_BMD_CHART.events = Array.from({ length: 2000 }, (_, index) => ({
+  measure: index >> 4,
+  channel: index % 2 === 0 ? '11' : '01',
+  position: [index & 15, 16] as const,
+  value: index % 2 === 0 ? '01' : '02',
+}));
+const BENCH_MIDI_CHART = createEmptyJSON('bms');
+BENCH_MIDI_CHART.bms.midiFile = 'song.mid';
+BENCH_MIDI_CHART.bms.soundFont = 'own.sf2';
+
+let BENCH_BMD_RESOLVED: chartAPI.ResolvedChart | undefined;
 const BENCH_TEXT_CHART = createEmptyJSON('bms');
 BENCH_TEXT_CHART.resources.text = { '00': '"MISS"', '01': '"Hello"', '02': '""' };
 BENCH_TEXT_CHART.events = [
@@ -33,12 +109,23 @@ const BENCH_CHART_OPTIONS = chartAPI.compileChartOptions(chartAPI.buildChartOpti
 const BENCH_HDX_CHART = createEmptyJSON('bms');
 BENCH_HDX_CHART.bms.options = ['774:HI-SPEED_x0.77', 'charatbeatHDX:LONGMODE 1'];
 const BENCH_TEXT_TIMELINE = chartAPI.buildChartTextTimeline(BENCH_TEXT_CHART);
-BENCH_EXWAV_CHART.resources.wav = { '01': 'ordinary.wav' };
-BENCH_EXWAV_CHART.bms.exWAV = { '01': 'pvf 500 -600 48000 extended.wav', '02': 'v 0 only.wav' };
 BENCH_COLOR_KEY_CHART.bms.exBMP['01'] = '0,127,127,127 image.png';
 
 const BENCH_FINGERPRINT_OPTIONS: chartAPI.BeMusicFingerprintOptions = { chartPath: 'sample.bms' };
 const BENCH_FINGERPRINT_DOCUMENTS = new WeakMap<object, chartAPI.BeMusicFingerprintDocument>();
+
+/** The play document of the bench chart's content outside control flow, to look for among its chart document's outcomes. */
+function getBenchPlayDocument(
+  json: Parameters<typeof chartAPI.createPlayFingerprintDocument>[0],
+): chartAPI.BeMusicPlayFingerprintDocument {
+  let document = BENCH_PLAY_DOCUMENTS.get(json);
+  if (!document) {
+    document = chartAPI.createPlayFingerprintDocument(json, BENCH_FINGERPRINT_OPTIONS);
+    BENCH_PLAY_DOCUMENTS.set(json, document);
+  }
+  return document;
+}
+const BENCH_PLAY_DOCUMENTS = new WeakMap<object, chartAPI.BeMusicPlayFingerprintDocument>();
 
 function getBenchFingerprintDocument(
   json: Parameters<typeof chartAPI.createChartFingerprintDocument>[0],
@@ -79,6 +166,12 @@ const BENCH_BMSON_BGA_SEQUENCE = chartAPI.buildBmsonBGAEventTimeline(BENCH_BMSON
   .sequences[0]!;
 
 export function registerChartExportsCases(define: DefineBenchmarkCase): void {
+  define('chart-model.wavNameBytePrefixOfText', {
+    run: () => {
+      chartAPI.wavNameBytePrefixOfText('kick_01.wav');
+      chartAPI.wavNameBytePrefixOfText('あ.wav');
+    },
+  });
   define('chart-model.compileChartOptions', {
     run: () => {
       chartAPI.compileChartOptions(chartAPI.buildChartOptionTimeline(BENCH_TEXT_CHART));
@@ -241,13 +334,15 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.buildChartOptionTimeline', {
-    run: () => {
-      chartAPI.buildChartOptionTimeline(BENCH_TEXT_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.buildChartOptionTimeline(fixtures.largeBmsJSON);
     },
   });
   define('chart-model.buildChartTextTimeline', {
-    run: () => {
-      chartAPI.buildChartTextTimeline(BENCH_TEXT_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.buildChartTextTimeline(fixtures.largeBmsJSON);
     },
   });
   define('chart-model.pickChartText', {
@@ -256,7 +351,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.buildBmsonBGAEventTimeline', {
-    run: () => {
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.buildBmsonBGAEventTimeline(fixtures.largeBmsonJSON, largeBmsonTiming(fixtures), {
+        includeOrdinaryLayerClears: true,
+      });
+      // The large chart has no sequences.
       chartAPI.buildBmsonBGAEventTimeline(BENCH_BMSON_BGA, BENCH_BMSON_BGA_TIMING);
     },
   });
@@ -286,13 +386,10 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.buildKeyBoundBGATimeline', {
+    revision: 2,
     run: (fixtures) => {
-      const chart = {
-        ...fixtures.emptyBmsJSON,
-        bms: { ...fixtures.emptyBmsJSON.bms, swBGA: { '61': '100:400:16:0:255,255,255,255 00010203' } },
-        events: [{ measure: 0, position: [0, 1] as [number, number], channel: 'A5', value: '61' }],
-      };
-      chartAPI.buildKeyBoundBGATimeline(chart, chartAPI.createTimingResolver(chart));
+      const { chart, timing } = largeBGAControlChart(fixtures);
+      chartAPI.buildKeyBoundBGATimeline(chart, timing);
     },
   });
   define('chart-model.resolveBMSExBMPColorKey', {
@@ -306,16 +403,10 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.buildBGAOpacityTimelines', {
+    revision: 2,
     run: (fixtures) => {
-      const chart = {
-        ...fixtures.emptyBmsJSON,
-        bms: { ...fixtures.emptyBmsJSON.bms, argb: { '01': '128,40,175,48' } },
-        events: [
-          { measure: 0, position: [0, 1] as [number, number], channel: 'A2', value: '01' },
-          { measure: 1, position: [0, 1] as [number, number], channel: '0C', value: '80' },
-        ],
-      };
-      chartAPI.buildBGAOpacityTimelines(chart, chartAPI.createTimingResolver(chart));
+      const { chart, timing } = largeBGAControlChart(fixtures);
+      chartAPI.buildBGAOpacityTimelines(chart, timing);
     },
   });
   define('chart-model.pickBGATint', {
@@ -361,28 +452,33 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.measureToBeat', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.measureToBeat(fixtures.sampleBmsJSON, 2, 0.5);
+      chartAPI.measureToBeat(fixtures.largeBmsJSON, 90, 0.5);
     },
   });
   define('chart-model.eventToBeat', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.eventToBeat(fixtures.sampleBmsJSON, fixtures.eventA);
+      chartAPI.eventToBeat(fixtures.largeBmsJSON, fixtures.largeBmsJSON.events.at(-1)!);
     },
   });
   define('chart-model.createBeatResolver', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createBeatResolver(fixtures.sampleBmsJSON);
+      chartAPI.createBeatResolver(fixtures.largeBmsJSON);
     },
   });
   define('chart-model.sortEvents', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.sortEvents(fixtures.sampleBmsJSON.events);
+      chartAPI.sortEvents(fixtures.largeBmsJSON.events);
     },
   });
   define('chart-model.sortEventsInPlace', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.sortEventsInPlace([...fixtures.sampleBmsJSON.events]);
+      chartAPI.sortEventsInPlace([...eventsInFileOrder(fixtures)]);
     },
   });
   define('chart-model.compareEvents', {
@@ -398,11 +494,12 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.resolveChartPlayVariant', {
+    revision: 2,
     run: (fixtures) => {
       chartAPI.resolveChartPlayVariant({
         chartPath: 'sample.bme',
-        events: fixtures.sampleBmsJSON.events,
-        bms: fixtures.sampleBmsJSON.bms,
+        events: fixtures.largeBmsJSON.events,
+        bms: fixtures.largeBmsJSON.bms,
       });
     },
   });
@@ -414,6 +511,11 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.findPlayModeLane', {
     run: () => {
       chartAPI.findPlayModeLane('48', '2Q');
+    },
+  });
+  define('chart-model.resolveLaneSide', {
+    run: () => {
+      chartAPI.resolveLaneSide('22', '9');
     },
   });
   define('chart-model.resolvePlayLaneChannels', {
@@ -438,11 +540,10 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveChartReferenceBPM(fixtures.sampleBmsJSON, 120);
     },
   });
-  let mainBPMChart: ReturnType<typeof chartAPI.resolveChart> | undefined;
   define('chart-model.resolveChartMainBPM', {
+    revision: 2,
     run: (fixtures) => {
-      mainBPMChart ??= chartAPI.resolveChart(fixtures.sampleBmsJSON, { chartPath: 'sample.bms' });
-      chartAPI.resolveChartMainBPM(mainBPMChart);
+      chartAPI.resolveChartMainBPM(resolvedLargeChart(fixtures));
     },
   });
   define('chart-model.parseBMSExWAV', {
@@ -456,11 +557,9 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.collectBMSExWAVVolumeMultipliers', {
-    run: () => {
-      chartAPI.collectBMSExWAVVolumeMultipliers({
-        '01': 'v -200 kick.wav',
-        '02': 'pv 0,-600 snare.wav',
-      });
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectBMSExWAVVolumeMultipliers(largeWAVChart(fixtures).bms.exWAV);
     },
   });
   define('chart-model.parseBMSExBMP', {
@@ -490,23 +589,27 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.resolveBmsWAVResources', {
-    run: () => {
-      chartAPI.resolveBmsWAVResources(BENCH_EXWAV_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.resolveBmsWAVResources(largeWAVChart(fixtures));
     },
   });
   define('chart-model.resolveReferencedBmsWAVResources', {
-    run: () => {
-      chartAPI.resolveReferencedBmsWAVResources(BENCH_EXWAV_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.resolveReferencedBmsWAVResources(largeWAVChart(fixtures));
     },
   });
   define('chart-model.resolveBmsExWAVDeclarations', {
-    run: () => {
-      chartAPI.resolveBmsExWAVDeclarations(BENCH_EXWAV_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.resolveBmsExWAVDeclarations(largeWAVChart(fixtures));
     },
   });
   define('chart-model.collectBmsWAVPlaybackModifiers', {
-    run: () => {
-      chartAPI.collectBmsWAVPlaybackModifiers(BENCH_EXWAV_CHART);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectBmsWAVPlaybackModifiers(largeWAVChart(fixtures));
     },
   });
   define('chart-model.resolveBmsWAVPlayback', {
@@ -520,16 +623,15 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.collectBmsWAVCmdVolumeMultipliers', {
-    run: () => {
-      chartAPI.collectBmsWAVCmdVolumeMultipliers(['01 0A 64', '00 0A 2', '01 0B 127']);
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectBmsWAVCmdVolumeMultipliers(largeWAVChart(fixtures).bms.wavCmds);
     },
   });
   define('chart-model.collectBmsWAVVolumeMultipliers', {
-    run: () => {
-      chartAPI.collectBmsWAVVolumeMultipliers({
-        bms: { ...BENCH_EXWAV_CHART.bms, wavCmds: ['01 01 33'] },
-        resources: { ...BENCH_EXWAV_CHART.resources, wavGain: { '01': 0.77 } },
-      });
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectBmsWAVVolumeMultipliers(largeWAVChart(fixtures));
     },
   });
   define('chart-model.isTempoChannel', {
@@ -540,6 +642,16 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
   define('chart-model.isStopChannel', {
     run: () => {
       chartAPI.isStopChannel('09');
+    },
+  });
+  define('chart-model.isFileOrderChannel', {
+    run: () => {
+      chartAPI.isFileOrderChannel('08');
+    },
+  });
+  define('chart-model.replacesMeasureLength', {
+    run: () => {
+      chartAPI.replacesMeasureLength({ bmsLineOrder: 2 }, { bmsLineOrder: 1 });
     },
   });
   define('chart-model.isScrollChannel', {
@@ -628,38 +740,55 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.resolveBMSLongNotes', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.resolveBMSLongNotes(fixtures.sampleBmsJSON, { inferLNTypeWhenMissing: true });
+      chartAPI.resolveBMSLongNotes(fixtures.largeBmsJSON, { inferLNTypeWhenMissing: true });
     },
   });
   define('chart-model.collectLNOBJEndEvents', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.collectLNOBJEndEvents(fixtures.sampleBmsJSON);
+      chartAPI.collectLNOBJEndEvents(fixtures.largeBmsJSON);
     },
   });
   define('chart-model.resolveLNOBJLongNotes', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.resolveLNOBJLongNotes(fixtures.sampleBmsJSON);
+      chartAPI.resolveLNOBJLongNotes(fixtures.largeBmsJSON);
+    },
+  });
+  define('chart-model.createLaneRoleReader', {
+    run: (fixtures) => {
+      chartAPI.createLaneRoleReader(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.pairLaneObjects', {
+    run: () => {
+      chartAPI.pairLaneObjects(BENCH_LANE);
     },
   });
   define('chart-model.createChartFingerprintDocument', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createChartFingerprintDocument(fixtures.sampleBmsJSON, BENCH_FINGERPRINT_OPTIONS);
+      chartAPI.createChartFingerprintDocument(fixtures.largeControlFlowJSON, BENCH_FINGERPRINT_OPTIONS);
     },
   });
   define('chart-model.createPlayFingerprintDocument', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createPlayFingerprintDocument(fixtures.sampleBmsJSON, BENCH_FINGERPRINT_OPTIONS);
+      chartAPI.createPlayFingerprintDocument(fixtures.largeBmsJSON, BENCH_FINGERPRINT_OPTIONS);
     },
   });
   define('chart-model.canonicalizeFingerprintDocument', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.canonicalizeFingerprintDocument(getBenchFingerprintDocument(fixtures.sampleBmsJSON));
+      chartAPI.canonicalizeFingerprintDocument(getBenchFingerprintDocument(fixtures.largeControlFlowJSON));
     },
   });
   define('chart-model.computeChartFingerprint', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.computeChartFingerprint(fixtures.sampleBmsJSON, BENCH_FINGERPRINT_OPTIONS);
+      chartAPI.computeChartFingerprint(fixtures.largeControlFlowJSON, BENCH_FINGERPRINT_OPTIONS);
     },
   });
   define('chart-model.canonicalizeJSONValue', {
@@ -678,23 +807,109 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.computeFingerprintOfDocument', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.computeFingerprintOfDocument(getBenchFingerprintDocument(fixtures.sampleBmsJSON));
+      chartAPI.computeFingerprintOfDocument(getBenchFingerprintDocument(fixtures.largeControlFlowJSON));
+    },
+  });
+  define('chart-model.matchChartDocumentOutcome', {
+    revision: 2,
+    run: (fixtures) => {
+      // The outcome played is the first one tried: trying all 256 of the large chart takes a quarter of a second.
+      chartAPI.matchChartDocumentOutcome(
+        getBenchFingerprintDocument(fixtures.largeControlFlowJSON),
+        getBenchPlayDocument(fixtures.largeBmsJSON),
+      );
     },
   });
   define('chart-model.computePlayFingerprint', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.computePlayFingerprint(fixtures.sampleBmsJSON, BENCH_FINGERPRINT_OPTIONS);
+      chartAPI.computePlayFingerprint(fixtures.largeBmsJSON, BENCH_FINGERPRINT_OPTIONS);
     },
   });
   define('chart-model.drawRandomOutcomes', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.drawRandomOutcomes(fixtures.controlFlowJSON, () => 0.25);
+      chartAPI.drawRandomOutcomes(fixtures.largeControlFlowJSON, () => 0.25);
+    },
+  });
+  define('chart-model.hasConditionalBlock', {
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.hasConditionalBlock(fixtures.largeControlFlowJSON);
+    },
+  });
+  define('chart-model.collectUndrawnControlFlow', {
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectUndrawnControlFlow(fixtures.largeControlFlowJSON);
+    },
+  });
+  define('chart-model.collectConditionalBranches', {
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.collectConditionalBranches(
+        fixtures.largeControlFlowJSON,
+        benchRandomDraws(fixtures.largeControlFlowJSON),
+      );
+    },
+  });
+  const conditionalState = {
+    SCORE: 1200,
+    RATE: 80,
+    COMBO: 50,
+    MAXCOMBO: 300,
+    PGREAT: 500,
+    GREAT: 200,
+    GOOD: 30,
+    BAD: 5,
+    POOR: 10,
+    MISS: 15,
+    GAUGE: 72,
+    LAMP: 5,
+    AUTO: 0,
+  };
+  const conditionalBlock = {
+    measure: 65.5,
+    branches: [{ when: 'MISS>=100' }, { when: 'GAUGE<30' }, { default: true as const }],
+  };
+  define('chart-model.parseConditionalCondition', {
+    run: () => {
+      chartAPI.parseConditionalCondition('MISS>=100');
+    },
+  });
+  define('chart-model.evaluateConditionalCondition', {
+    run: () => {
+      chartAPI.evaluateConditionalCondition({ variable: 'GAUGE', operator: '<', value: 30 }, conditionalState);
+    },
+  });
+  define('chart-model.selectConditionalBranch', {
+    run: () => {
+      chartAPI.selectConditionalBranch(conditionalBlock, conditionalState);
+    },
+  });
+  define('chart-model.findConditionalDefaultBranch', {
+    run: () => {
+      chartAPI.findConditionalDefaultBranch(conditionalBlock);
+    },
+  });
+  const conditionalTempoChanges = Array.from({ length: 64 }, (_, index) => ({
+    measure: 64 + (index % 4),
+    channel: '08',
+    position: [index % 8, 8] as const,
+    value: '01',
+    conditional: { block: 0, branch: index % 3 },
+  }));
+  define('chart-model.settleConditionalTiming', {
+    run: () => {
+      chartAPI.settleConditionalTiming(conditionalTempoChanges, [conditionalBlock]);
     },
   });
   define('chart-model.evaluateControlFlow', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.evaluateControlFlow(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
+      chartAPI.evaluateControlFlow(fixtures.largeControlFlowJSON, benchRandomDraws(fixtures.largeControlFlowJSON));
     },
   });
   define('chart-model.hasControlFlow', {
@@ -703,19 +918,32 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.createTimingResolver', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createTimingResolver(fixtures.sampleBmsJSON);
+      chartAPI.createTimingResolver(fixtures.largeBmsJSON);
+    },
+  });
+  define('chart-model.resolveExtendedBPM', {
+    run: (fixtures) => {
+      chartAPI.resolveExtendedBPM(fixtures.sampleBmsJSON, '01');
+    },
+  });
+  define('chart-model.isReversingBPMEvent', {
+    run: (fixtures) => {
+      chartAPI.isReversingBPMEvent(fixtures.sampleBmsJSON, { channel: '08', value: '01' });
     },
   });
   define('chart-model.createTimingBuildContext', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createTimingBuildContext(fixtures.sampleBmsJSON);
+      chartAPI.createTimingBuildContext(fixtures.largeBmsJSON);
     },
   });
   define('chart-model.createTimingResolverWithContext', {
+    revision: 2,
     run: (fixtures) => {
-      const context = chartAPI.createTimingBuildContext(fixtures.sampleBmsJSON);
-      chartAPI.createTimingResolverWithContext(fixtures.sampleBmsJSON, context);
+      const context = chartAPI.createTimingBuildContext(fixtures.largeBmsJSON);
+      chartAPI.createTimingResolverWithContext(fixtures.largeBmsJSON, context);
     },
   });
   define('chart-model.mirrorBeatAtTempoReversal', {
@@ -736,86 +964,94 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-model.collectSampleTriggers', {
+    revision: 2,
     run: (fixtures) => {
-      const resolver = chartAPI.createTimingResolver(fixtures.sampleBmsJSON);
-      chartAPI.collectSampleTriggers(fixtures.sampleBmsJSON, resolver, { inferBmsLNTypeWhenMissing: true });
+      const resolver = chartAPI.createTimingResolver(fixtures.largeBmsJSON);
+      chartAPI.collectSampleTriggers(fixtures.largeBmsJSON, resolver, { inferBmsLNTypeWhenMissing: true });
     },
   });
   define('chart-model.collectSampleTriggersWithContext', {
+    revision: 2,
     run: (fixtures) => {
-      const context = chartAPI.createTimingBuildContext(fixtures.sampleBmsJSON);
-      const resolver = chartAPI.createTimingResolverWithContext(fixtures.sampleBmsJSON, context);
-      chartAPI.collectSampleTriggersWithContext(fixtures.sampleBmsJSON, resolver, context, {
+      const context = chartAPI.createTimingBuildContext(fixtures.largeBmsJSON);
+      const resolver = chartAPI.createTimingResolverWithContext(fixtures.largeBmsJSON, context);
+      chartAPI.collectSampleTriggersWithContext(fixtures.largeBmsJSON, resolver, context, {
         inferBmsLNTypeWhenMissing: true,
       });
     },
   });
   define('chart-model.createBmsonSamplePlaybackMap', {
+    revision: 2,
     run: (fixtures) => {
-      const context = chartAPI.createTimingBuildContext(fixtures.sampleBmsonJSON);
-      const resolver = chartAPI.createTimingResolverWithContext(fixtures.sampleBmsonJSON, context);
+      const context = chartAPI.createTimingBuildContext(fixtures.largeBmsonJSON);
+      const resolver = chartAPI.createTimingResolverWithContext(fixtures.largeBmsonJSON, context);
       chartAPI.createBmsonSamplePlaybackMap(
-        fixtures.sampleBmsonJSON,
+        fixtures.largeBmsonJSON,
         resolver,
-        fixtures.sampleBmsonJSON.events,
+        fixtures.largeBmsonJSON.events,
         context.beatResolver,
       );
     },
   });
   define('chart-model.createMeasureTimeline', {
+    revision: 2,
     run: (fixtures) => {
-      const json = fixtures.sampleBmsJSON;
+      const json = fixtures.largeBmsJSON;
       chartAPI.createMeasureTimeline(json, chartAPI.createTimingResolver(json), chartAPI.createBeatResolver(json));
     },
   });
   define('chart-model.createBPMTimeline', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createBPMTimeline(fixtures.sampleBmsJSON, chartAPI.createTimingResolver(fixtures.sampleBmsJSON));
+      chartAPI.createBPMTimeline(fixtures.largeBmsJSON, chartAPI.createTimingResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.createScrollTimeline', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createScrollTimeline(fixtures.sampleBmsJSON, chartAPI.createBeatResolver(fixtures.sampleBmsJSON));
+      chartAPI.createScrollTimeline(fixtures.largeBmsJSON, chartAPI.createBeatResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.createSpeedTimeline', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createSpeedTimeline(fixtures.sampleBmsJSON, chartAPI.createBeatResolver(fixtures.sampleBmsJSON));
+      chartAPI.createSpeedTimeline(fixtures.largeBmsJSON, chartAPI.createBeatResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.createStopBeatWindows', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createStopBeatWindows(chartAPI.createTimingResolver(fixtures.sampleBmsJSON));
+      chartAPI.createStopBeatWindows(chartAPI.createTimingResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.createBeatAtSecondsResolver', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createBeatAtSecondsResolver(fixtures.sampleBmsJSON)(1.5);
+      chartAPI.createBeatAtSecondsResolver(fixtures.largeBmsJSON)(150);
     },
   });
   define('chart-model.createBeatAtSecondsResolverFromTimingResolver', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createBeatAtSecondsResolverFromTimingResolver(chartAPI.createTimingResolver(fixtures.sampleBmsJSON))(
-        1.5,
-      );
+      chartAPI.createBeatAtSecondsResolverFromTimingResolver(chartAPI.createTimingResolver(fixtures.largeBmsJSON))(150);
     },
   });
   define('chart-model.createMeasureBoundariesBeats', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.createMeasureBoundariesBeats(
-        fixtures.sampleBmsJSON,
-        chartAPI.createBeatResolver(fixtures.sampleBmsJSON),
-      );
+      chartAPI.createMeasureBoundariesBeats(fixtures.largeBmsJSON, chartAPI.createBeatResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.buildBGATimelines', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.buildBGATimelines(fixtures.sampleBmsJSON, chartAPI.createTimingResolver(fixtures.sampleBmsJSON));
+      chartAPI.buildBGATimelines(fixtures.largeBmsJSON, chartAPI.createTimingResolver(fixtures.largeBmsJSON));
     },
   });
   define('chart-model.buildBmsBGATimeline', {
+    revision: 2,
     run: (fixtures) => {
-      const json = fixtures.sampleBmsJSON;
+      const json = fixtures.largeBmsJSON;
       chartAPI.buildBmsBGATimeline(json.events, chartAPI.createTimingResolver(json), '04');
     },
   });
@@ -825,23 +1061,158 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.resolveChartLongNoteMode(BENCH_HDX_CHART);
     },
   });
+  define('chart-model.resolvePotionRecovery', {
+    run: () => {
+      chartAPI.resolvePotionRecovery({ value: '0A' });
+    },
+  });
+  define('chart-model.parseOptionWordDeclaration', {
+    run: () => {
+      chartAPI.parseOptionWordDeclaration('CONSTANT, forecast STRICTMINE');
+      chartAPI.parseOptionWordDeclaration('774:RANDOM_MIRROR');
+    },
+  });
+  define('chart-model.resolveOptionWordFlags', {
+    run: (fixtures) => {
+      chartAPI.resolveOptionWordFlags(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.resolveBMSSubartist', {
+    run: (fixtures) => {
+      chartAPI.resolveBMSSubartist(fixtures.sampleBmsJSON);
+    },
+  });
+  define('chart-model.classifyExtensionChannel', {
+    run: () => {
+      chartAPI.classifyExtensionChannel('F1');
+      chartAPI.classifyExtensionChannel('SG');
+      chartAPI.classifyExtensionChannel('11');
+    },
+  });
+  define('chart-model.isExtensionChannel', {
+    run: () => {
+      chartAPI.isExtensionChannel('ST');
+    },
+  });
+  const overflowEvidence = {
+    imagePaths: ['a.bmp', 'b.bmp'],
+    imageSizes: [
+      { width: 256, height: 256 },
+      { width: 512, height: 384 },
+    ],
+    oldestFileTime: Date.UTC(2008, 5, 1),
+  };
+  define('chart-model.readBGAOverflowDeclaration', {
+    run: () => {
+      chartAPI.readBGAOverflowDeclaration({ bms: { bgaOverflow: 'Y' }, bmson: undefined } as never);
+    },
+  });
+  define('chart-model.detectBGAOverflow', {
+    run: () => {
+      chartAPI.detectBGAOverflow(overflowEvidence);
+    },
+  });
+  define('chart-model.resolveBGAOverflow', {
+    run: () => {
+      chartAPI.resolveBGAOverflow({ bms: {}, bmson: undefined } as never, overflowEvidence);
+    },
+  });
+  define('chart-model.resolveLandmineDamageBase', {
+    run: () => {
+      chartAPI.resolveLandmineDamageBase({ bms: { bmd: true } });
+    },
+  });
+  define('chart-model.resolveChartMIDIFile', {
+    run: () => {
+      chartAPI.resolveChartMIDIFile(BENCH_MIDI_CHART);
+    },
+  });
+  define('chart-model.midiFileSampleKey', {
+    run: () => {
+      chartAPI.midiFileSampleKey(3);
+    },
+  });
+  define('chart-model.createMIDIFileEvent', {
+    run: () => {
+      chartAPI.createMIDIFileEvent(3);
+    },
+  });
+  define('chart-model.parseBMDSoundDefinition', {
+    run: () => {
+      chartAPI.parseBMDSoundDefinition('P0 N60 V100 G48');
+    },
+  });
+  define('chart-model.isBMDSoundTempoDependent', {
+    run: () => {
+      chartAPI.isBMDSoundTempoDependent({ drum: false, bank: 0, program: 0, note: 60, gate: 48 });
+    },
+  });
+  define('chart-model.bmdGateMilliseconds', {
+    run: () => {
+      chartAPI.bmdGateMilliseconds((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)).timing, 4, 48);
+    },
+  });
+  define('chart-model.bmdVoiceKey', {
+    run: () => {
+      chartAPI.bmdVoiceKey('01', 500);
+    },
+  });
+  define('chart-model.planBMDSynthesis', {
+    revision: 2,
+    run: () => {
+      chartAPI.planBMDSynthesis((BENCH_BMD_RESOLVED ??= chartAPI.resolveChart(BENCH_BMD_CHART)));
+    },
+  });
+  define('chart-model.isLongNoteMode', {
+    run: () => {
+      chartAPI.isLongNoteMode(4);
+    },
+  });
   define('chart-model.resolveLandmineDamage', {
     run: () => {
       chartAPI.resolveLandmineDamage({ value: '0A' }, 36, 'bms');
     },
   });
   define('chart-model.resolveChart', {
+    revision: 2,
     run: (fixtures) => {
-      const resolved = chartAPI.resolveChart(fixtures.sampleBmsJSON, { chartPath: 'sample.bms' });
-      void resolved.notes;
-      void resolved.mines;
-      void resolved.invisibleNotes;
-      void resolved.sampleTriggers;
+      const resolved = chartAPI.resolveChart(fixtures.largeBmsJSON, { chartPath: 'sample.bms' });
+      // Reads the lazily built lists, which are what the case measures.
+      /* eslint-disable no-unused-expressions */
+      resolved.notes;
+      resolved.mines;
+      resolved.invisibleNotes;
+      resolved.sampleTriggers;
+      /* eslint-enable no-unused-expressions */
+    },
+  });
+  define('chart-model.readConditionalReversalPaths', {
+    run: () => {
+      chartAPI.readConditionalReversalPaths([
+        { blocks: [{ branch: 0, defaultBranch: 1, timeUs: 100 }], reversalTimeUs: 200 },
+      ]);
+    },
+  });
+  define('chart-model.conditionalReversalPaths', {
+    run: (fixtures) => {
+      chartAPI.conditionalReversalPaths(fixtures.controlFlowJSON);
+    },
+  });
+  define('chart-model.detectFootPedal', {
+    revision: 2,
+    run: (fixtures) => {
+      chartAPI.detectFootPedal(fixtures.largeBmsJSON, '7', 'song.bms');
+    },
+  });
+  define('chart-model.hasFootPedalPath', {
+    run: () => {
+      chartAPI.hasFootPedalPath('songs/FP/song.bms');
     },
   });
   define('chart-model.countScoredNotes', {
+    revision: 2,
     run: (fixtures) => {
-      chartAPI.countScoredNotes(fixtures.sampleBmsJSON, { chartPath: 'sample.bms', inferBmsLNTypeWhenMissing: true });
+      chartAPI.countScoredNotes(fixtures.largeBmsJSON, { chartPath: 'sample.bms', inferBmsLNTypeWhenMissing: true });
     },
   });
   define('chart-model.isInvisibleNoteChannel', {
@@ -854,9 +1225,84 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFreeZoneChannel('17', '7');
     },
   });
+  const mineCovers = Array.from({ length: 256 }, (_, index) => ({
+    lane: `1${(index % 7) + 1}`,
+    from: index * 4,
+    to: index % 3 === 0 ? index * 4 + 12 : index * 4,
+  }));
+  define('chart-model.createMineCoverTest', {
+    run: () => {
+      const isCovered = chartAPI.createMineCoverTest(mineCovers, (left, right) => left - right);
+      for (let at = 0; at < 1024; at += 4) isCovered('11', at);
+    },
+  });
+  define('chart-model.isCountedNote', {
+    run: () => {
+      chartAPI.isCountedNote({ zoneInner: true });
+    },
+  });
   define('chart-model.isHeldLongNote', {
     run: () => {
       chartAPI.isHeldLongNote({ kind: 'ln', endBeat: 4, freeZone: true });
+    },
+  });
+  const assetFiles = new Map(
+    ['songs/a/kick.ogg', 'songs/a/bga.mp4', 'songs/a/back.png'].map((path) => [path.toLowerCase(), path]),
+  );
+  const assetLookup = (candidate: string) => assetFiles.get(candidate.toLowerCase());
+  define('chart-model.chartAssetLookupFolders', {
+    run: () => {
+      chartAPI.chartAssetLookupFolders('songs/a/extra/7key.bms');
+    },
+  });
+  define('chart-model.chartAssetCandidatesInFolder', {
+    run: () => {
+      chartAPI.chartAssetCandidatesInFolder('songs/a/7key.bms', 'wav/kick.wav');
+    },
+  });
+  define('chart-model.chartAudioFallbackPaths', {
+    run: () => {
+      chartAPI.chartAudioFallbackPaths('kick.wav');
+    },
+  });
+  define('chart-model.chartAudioPathsInFolder', {
+    run: () => {
+      chartAPI.chartAudioPathsInFolder('kick.wav', 'wav/');
+    },
+  });
+  define('chart-model.joinChartPathWAVPrefix', {
+    run: () => {
+      chartAPI.joinChartPathWAVPrefix('wav/', 'kick.wav');
+    },
+  });
+  define('chart-model.chartImageFallbackPaths', {
+    run: () => {
+      chartAPI.chartImageFallbackPaths('bga.mpg');
+    },
+  });
+  define('chart-model.chartStillImageFallbackPaths', {
+    run: () => {
+      chartAPI.chartStillImageFallbackPaths('back');
+    },
+  });
+  define('chart-model.isChartVideoPath', {
+    run: () => {
+      chartAPI.isChartVideoPath('bga.wmv');
+    },
+  });
+  define('chart-model.resolveChartAssetKey', {
+    run: () => {
+      chartAPI.resolveChartAssetKey('songs/a/extra/7key.bms', 'back.png', assetLookup);
+    },
+  });
+  define('chart-model.resolveChartAudioKey', {
+    run: () => {
+      chartAPI.resolveChartAudioKey('songs/a/extra/7key.bms', 'kick.wav', assetLookup);
+    },
+  });
+  define('chart-model.resolveChartBGAKey', {
+    run: () => {
+      chartAPI.resolveChartBGAKey('songs/a/7key.bms', 'bga.mpg', assetLookup);
     },
   });
 }

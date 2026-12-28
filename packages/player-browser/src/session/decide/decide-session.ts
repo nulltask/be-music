@@ -21,8 +21,10 @@ import {
   type PlayOptions,
   type SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { SceneChartFacts } from '../../collection/chart-facts.ts';
 import type { AudioService } from '../../runtime/audio-service.ts';
 import type { DecideFrame, DecideIntent, SceneLeaving, SceneViewTiming } from '../../view/types.ts';
+import { setSceneVolume, type SceneVolumeSettings } from '../scene-volumes.ts';
 import type { SceneSession, SessionKeyEvent } from '../session-scene.ts';
 import {
   DEFAULT_CONTROL_ACTIONS,
@@ -31,6 +33,8 @@ import {
 } from '../controls/control-actions.ts';
 import { controlButtonsOfKey, DEFAULT_CONTROL_BUTTONS } from '../controls/control-buttons.ts';
 import { createControlButtonTracker, isStartAndSelectDown } from '../controls/button-tracker.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
+import { playChartLayeredSound } from '../chart-sounds.ts';
 
 /** What a key press does on the decide screen. */
 export type DecideKeyAction = 'continue' | 'cancel';
@@ -68,8 +72,16 @@ export interface DecideSessionOptions {
   readonly course?: CourseView;
   /** The options the play will run with. Defaults to `DEFAULT_PLAY_OPTIONS`. */
   readonly playOptions?: PlayOptions;
+  /** What the player and the library have on the chart, for the frame. */
+  readonly chartFacts?: SceneChartFacts;
+  /** The signed-in player's name, for the frame. */
+  readonly playerName?: string;
+  /** Whether the play about to start is a replay played back, for the frame. */
+  readonly replay?: boolean;
   /** The theme's sounds: the decide jingle is `decideBGM`, none without it. */
   readonly sounds: SystemSoundSet;
+  /** The chart's own sounds (KaleidBeat's): its `decide` plays in place of `decideBGM`, or with it under MIX. */
+  readonly chartSounds?: ChartSystemSoundLoads;
   readonly audio: DecideAudio;
   /** When the screen takes input and how it leaves, as the view's skin authors it. */
   readonly timing: SceneViewTiming;
@@ -78,6 +90,12 @@ export interface DecideSessionOptions {
    * the screen shows how much of its auto advance has gone by.
    */
   readonly progress?: () => number | undefined;
+  /** The player's volume settings, for the frame and a skin's volume sliders. */
+  readonly volumes?: SceneVolumeSettings;
+  /** Whether the play about to start may better the record's score. */
+  readonly savesScore?: boolean;
+  /** The judge ruleset the play will run under. */
+  readonly judgeRuleset?: string;
   /** The random source the chart's `#RANDOM` / `#SWITCH` branches are drawn with, in `[0, 1)`. Defaults to `Math.random`. */
   readonly random?: () => number;
   /**
@@ -123,7 +141,11 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
     this.playOptions = options.playOptions ?? DEFAULT_PLAY_OPTIONS;
     this.resolved =
       options.resolved ??
-      resolvePlayChart(options.chart.chart, options.random !== undefined ? { random: options.random } : {});
+      resolvePlayChart(options.chart.chart, {
+        ...(options.random !== undefined ? { random: options.random } : {}),
+        // The screen shows the `#DEFAULT` content; the play takes the other `#CONDITIONAL` branches from here.
+        conditionalBranches: true,
+      });
   }
 
   /** On the clock, when input opens. */
@@ -139,16 +161,27 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
     this.nowMs = nowMs;
     this.leaving = undefined;
     this.completed = false;
-    const jingle = this.options.sounds.decideBGM;
-    if (jingle !== undefined) void this.options.audio.playJingle(jingle, { owner: this });
+    const entry = this.enteredAtMs;
+    playChartLayeredSound(
+      (sound) => void this.options.audio.playJingle(sound, { owner: this }),
+      this.options.sounds.decideBGM,
+      this.options.chartSounds?.decide,
+      this.options.chartSounds?.mix ?? false,
+      () => this.entered && this.enteredAtMs === entry,
+    );
   }
 
   /** Stops the screen's time and the jingle. */
   public exit(): void {
     if (!this.entered) return;
     this.entered = false;
-    this.buttons.reset();
+    this.releaseKeys();
     this.options.audio.stopOwned(this);
+  }
+
+  /** Lets the held buttons go (the window lost focus, the screen left). */
+  public releaseKeys(): void {
+    this.buttons.reset();
   }
 
   public dispose(): void {
@@ -175,7 +208,8 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
 
   public dispatch(intent: DecideIntent): void {
     if (!this.entered) return;
-    this.request(intent.type, this.nowMs);
+    if (intent.type === 'set-volume') setSceneVolume(this.options.volumes, intent);
+    else this.request(intent.type, this.nowMs);
   }
 
   public frame(nowMs: number): DecideFrame {
@@ -194,7 +228,13 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
       playChart: this.resolved.chart,
       ...(this.options.course !== undefined ? { course: this.options.course } : {}),
       playOptions: this.playOptions,
+      ...(this.options.chartFacts !== undefined ? { chartFacts: this.options.chartFacts } : {}),
+      ...(this.options.playerName !== undefined ? { playerName: this.options.playerName } : {}),
+      ...(this.options.replay === true ? { replay: true } : {}),
       ...(progress !== undefined ? { progress } : {}),
+      ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
+      ...(this.options.savesScore !== undefined ? { savesScore: this.options.savesScore } : {}),
+      ...(this.options.judgeRuleset !== undefined ? { judgeRuleset: this.options.judgeRuleset } : {}),
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };

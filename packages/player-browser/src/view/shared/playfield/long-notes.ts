@@ -1,10 +1,11 @@
-import { isBackSpinScratchLongNote } from '@be-music/player-skin-sdk';
 import { drawLabel } from '../../../stage/draw-label.ts';
 /** The long notes of the shared playfield: one long note's body and caps. */
 
 import { resolveLongNoteAlpha } from '../../../chart/note-draw-window.ts';
-import { resolveBeMusicLaneKind } from '../../../skin/be-music/registry.ts';
+import { resolveButtonColor } from '@be-music/player-skin-sdk';
+import { resolvePlayLaneKind } from '../../../skin/be-music/play-lane.ts';
 import { renderDefaultLongNote } from './default-playfield.ts';
+import { resolveLongNoteTail } from './long-note-tail.ts';
 import type { PlayfieldLaneRect } from '../../types.ts';
 import type { PlayfieldContext, RuntimeNote } from './context.ts';
 
@@ -13,7 +14,8 @@ import type { PlayfieldContext, RuntimeNote } from './context.ts';
  * The body / caps come from the skin by channel when it draws them (`PlayfieldSkin.noteCell`); otherwise the
  * body falls back to the Be-Music Skin's long-note drawing. A long note missed at the head or let go early draws at
  * half alpha until it goes, as in LR2 ({@link resolveLongNoteAlpha}); a Be-Music Skin gets its `state` and dims it
- * itself.
+ * itself. `cut` tells that Visual CONSTANT ends the body at `yEnd` before the note's own end: no end cap is drawn, and
+ * nothing is judged there.
  */
 export function renderLongNote(
   ctx: PlayfieldContext,
@@ -24,6 +26,7 @@ export function renderLongNote(
   yEnd: number,
   drawBottom: number,
   visibilityAlpha = 1,
+  cut = false,
 ): void {
   const channel = note.channel;
   const state = ctx.play.longNotes.stateOf(channel, note.beat, note.judged);
@@ -39,35 +42,39 @@ export function renderLongNote(
   // where the head has already passed but the tail is still above.
   const top = Math.max(lane.top - ctx.noteOverscan, Math.min(yStart, yEnd));
   const bottom = Math.min(drawBottom, Math.max(yStart, yEnd));
-  const bodyCell = ctx.playfieldSkin.noteCell('lnbody', channel);
+  const look = ctx.play.resolveLongNoteLook(note);
+  const bodyCell = ctx.playfieldSkin.noteCell('lnbody', channel, look);
   if (bodyCell) {
     if (bodyCell.texture) {
       const sprite = ctx.noteLayerPool.acquireSprite();
       sprite.texture = bodyCell.texture;
       sprite.label = drawLabel(ctx, 'ln-body', laneIndex, channel);
-      sprite.x = lane.x + (lane.w - bodyCell.width) / 2;
+      sprite.x = lane.x + (lane.w - bodyCell.width) / 2 + (bodyCell.dx ?? 0);
       // Shift the body up by one cell-height so the body's bottom edge aligns with the LN_START's bottom edge (=
       // judgement line at the head's just-timing). Without this, the body sticks out ~half a note below the line at
       // perfect timing.
-      sprite.y = top - bodyCell.height;
+      const inset = bodyCell.headInset ?? 0;
+      sprite.y = top - bodyCell.height + inset + (bodyCell.dy ?? 0);
       sprite.width = bodyCell.width;
-      sprite.height = Math.max(1, bottom - top);
+      sprite.height = Math.max(1, bottom - top - inset);
       sprite.alpha = alpha;
     }
   } else {
-    const kind = resolveBeMusicLaneKind(channel, laneIndex, ctx.play.chartPlayVariant);
+    const kind = resolvePlayLaneKind(ctx.play, channel, laneIndex);
     const binding = ctx.skinBinding;
     if (binding) {
       const mode = ctx.play.resolveLongNoteMode(note);
+      const button = resolveButtonColor(laneIndex, ctx.play.chartPlayVariant);
       binding.addLongNote({
         ...(visibilityAlpha !== 1 ? { alpha: visibilityAlpha } : {}),
         kind,
+        ...(button !== undefined ? { button } : {}),
         x: lane.x,
         w: lane.w,
         top,
         bottom,
         mode,
-        ...(isBackSpinScratchLongNote(kind, mode) ? { backSpinScratch: true } : {}),
+        ...(cut ? { judgedTail: false } : resolveLongNoteTail(kind, look.family, ctx.play.resolveJudgeRuleset())),
         state,
         ...(releasedElapsedMs !== undefined ? { releasedElapsedMs } : {}),
         autoplay: ctx.play.isAutoplayedChannel(channel),
@@ -89,13 +96,13 @@ export function renderLongNote(
     }
   }
   // LN_END at the top (yEnd), LN_START at the bottom (yStart).
-  const endCell = ctx.playfieldSkin.noteCell('lnend', channel);
+  const endCell = cut ? undefined : ctx.playfieldSkin.noteCell('lnend', channel, look);
   if (endCell?.texture) {
     const sprite = ctx.noteLayerPool.acquireSprite();
     sprite.texture = endCell.texture;
     sprite.label = drawLabel(ctx, 'ln-end', laneIndex, channel);
-    sprite.x = lane.x + (lane.w - endCell.width) / 2;
-    sprite.y = yEnd - endCell.height;
+    sprite.x = lane.x + (lane.w - endCell.width) / 2 + (endCell.dx ?? 0);
+    sprite.y = yEnd - endCell.height + (endCell.dy ?? 0);
     sprite.width = endCell.width;
     sprite.height = endCell.height;
     sprite.alpha = alpha;
@@ -103,13 +110,13 @@ export function renderLongNote(
   // The head draws wherever it is above the draw bottom: on the judgement line once passed (both rule sets hold it
   // there), and under beatoraja's rules skipped while a negative `#SCROLL` has it below the stage.
   if (yStart <= drawBottom) {
-    const startCell = ctx.playfieldSkin.noteCell('lnstart', channel);
+    const startCell = ctx.playfieldSkin.noteCell('lnstart', channel, look);
     if (startCell?.texture) {
       const sprite = ctx.noteLayerPool.acquireSprite();
       sprite.texture = startCell.texture;
       sprite.label = drawLabel(ctx, 'ln-start', laneIndex, channel);
-      sprite.x = lane.x + (lane.w - startCell.width) / 2;
-      sprite.y = yStart - startCell.height;
+      sprite.x = lane.x + (lane.w - startCell.width) / 2 + (startCell.dx ?? 0);
+      sprite.y = yStart - startCell.height + (startCell.dy ?? 0);
       sprite.width = startCell.width;
       sprite.height = startCell.height;
       sprite.alpha = alpha;

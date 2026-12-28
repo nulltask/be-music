@@ -50,7 +50,7 @@ function simulatedJudgments(result: ReplayRulesetResult): Record<string, number>
   return { ...result.judge };
 }
 
-const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', '____', 'plugout'];
+const RULESETS: readonly RulesetId[] = ['lr2', 'beatoraja', 'dx', 'plugout'];
 
 async function playAndSimulate(json: BeMusicJSON, inputs: readonly ReplayInputEvent[], ruleset: RulesetId) {
   const { summary, replay } = await runRecordedPlay(json, inputs, ruleset, {
@@ -66,7 +66,7 @@ async function playAndSimulate(json: BeMusicJSON, inputs: readonly ReplayInputEv
   return { summary, replay, simulated };
 }
 
-describe.concurrent('ANY KEY engine / simulator equivalence', () => {
+describe('ANY KEY engine / simulator equivalence', () => {
   test.each(RULESETS)('%s: one key takes the notes of every lane, the scratch included', async (ruleset) => {
     const json = chart([
       { measure: 1, channel: '11', position: [0, 1], value: '01' }, // 1.000

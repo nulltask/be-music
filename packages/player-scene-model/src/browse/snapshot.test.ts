@@ -30,6 +30,33 @@ function run(library: Library, state: BrowseState, ...commands: BrowseCommand[])
 }
 
 describe('captureBrowse / restoreBrowse', () => {
+  test('walks back into a folder inside a folder of folders', () => {
+    const library: Library = {
+      charts: [makeChart('a', 'Alpha/x')],
+      courseFolders: [
+        {
+          label: 'Registry',
+          charts: [],
+          folders: [makeCourseFolder('Dan', [makeCourse('first'), makeCourse('second')])],
+        },
+      ],
+    };
+    const state = run(
+      library,
+      createBrowseState(),
+      { type: 'move', delta: 1 },
+      { type: 'open' },
+      { type: 'open' },
+      { type: 'move', delta: 1 },
+    );
+    const snapshot = captureBrowse(library, state);
+    expect(snapshot.folderPath).toEqual(['Registry', 'Dan']);
+    const { state: restored, restoredDepth } = restoreBrowse(library, snapshot);
+    expect(restoredDepth).toBe(2);
+    expect(focusedCourse(library, restored)?.id).toBe('second');
+    expect(browseCursor(run(library, restored, { type: 'close' }, { type: 'close' }))).toBe(1);
+  });
+
   test('stays at the root when the saved server folder is unavailable', () => {
     const library = { charts: [], bemuseServerFolders: ['Bemuse Alpha'] };
     const restored = restoreBrowse(library, { folderPath: ['Bemuse Alpha'], cursors: [0, 0] });
@@ -171,5 +198,58 @@ describe('restoreBrowse over the cursors a select screen kept', () => {
     const library = makeLibrary();
     expect(browseCursor(restoreBrowse(library, { folderPath: ['Dan'], cursors: [0, 9] }).state)).toBe(2);
     expect(restoreBrowse(library, { folderPath: ['gone'], cursors: [0, 0] }).restoredDepth).toBe(0);
+  });
+});
+
+describe('restoring duplicate folder labels', () => {
+  test('follows a chart through renamed and reordered folders and keeps the parent cursor', () => {
+    const a = makeChart('a', 'Pack');
+    const b = makeChart('b', 'Pack');
+    const pack = { label: 'Pack', charts: [b] };
+    const group = { label: 'New', charts: [], folders: [pack] };
+    const library = {
+      charts: [a, b],
+      rootFolders: [{ label: 'New', charts: [], folders: [{ label: 'Pack', charts: [a] }] }, group],
+    };
+    const { state } = restoreBrowse(library, {
+      folderPath: ['Old', 'Pack'],
+      folderFilter: { text: '', source: 'Old', playableOnly: false },
+      cursors: [0, 0, 0],
+      focusKey: 'chart:b',
+    });
+    expect(state.path[0]).toBe(group);
+    expect(state.folderFilter).toBeUndefined();
+    expect(state.cursors).toEqual([1, 0, 0]);
+    expect(focusedChart(library, state)).toBe(b);
+  });
+
+  test('skips disabled duplicates and restores a course by id', () => {
+    const target = makeCourse('target');
+    const library = {
+      charts: [],
+      rootFolders: [
+        { ...makeCourseFolder('Dan', [target]), disabled: true as const },
+        makeCourseFolder('Dan', [makeCourse('other')]),
+        makeCourseFolder('Dan', [target]),
+      ],
+    };
+    const { state } = restoreBrowse(library, { folderPath: ['Dan'], cursors: [0, 0], focusKey: 'course:target' });
+    expect(focusedCourse(library, state)).toBe(target);
+    expect(state.cursors).toEqual([2, 0]);
+  });
+
+  test('keeps the saved sibling when the chart disappears and when restoring its folder bar', () => {
+    const library = {
+      charts: [],
+      rootFolders: [
+        { label: 'Pack', charts: [] },
+        { label: 'Pack', charts: [] },
+      ],
+    };
+    const { state } = restoreBrowse(library, { folderPath: ['Pack'], cursors: [1, 3], focusKey: 'chart:removed' });
+    expect(state.path[0]).toBe(library.rootFolders[1]);
+    expect(state.cursors).toEqual([1, 0]);
+    const parent = restoreBrowse(library, { folderPath: [], cursors: [1], focusKey: 'folder:Pack' });
+    expect(parent.state.cursors).toEqual([1]);
   });
 });

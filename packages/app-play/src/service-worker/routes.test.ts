@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
 import {
-  FFMPEG_CORE_URLS,
+  SOUND_FONT_CACHE_NAME,
+  staleFontURLs,
+  staleSoundFontURLs,
   FONT_CACHE_NAME,
   currentCacheNames,
-  extractFontFileURLs,
   ffmpegCoreCacheName,
-  fontFetchInit,
+  ffmpegCoreURLs,
   isCacheableResponse,
   routeRequest,
   shellCacheName,
@@ -81,8 +82,9 @@ describe('routeRequest', () => {
       expect(route(get('/assets/main-abc.js', { method }))).toBe('network');
       expect(route(navigate('/', { method }))).toBe('network');
     }
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm', { hasRange: true }))).toBe('network');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm', { hasRange: true }))).toBe('network');
     expect(route(get('/sw.js'))).toBe('network');
+    expect(route(get('/session-renewed'))).toBe('network');
   });
 
   test('leaves page loads of files and frames to the network', () => {
@@ -97,8 +99,14 @@ describe('routeRequest', () => {
     expect(route(get('/favicon.svg'))).toBe('precached');
     expect(route(get('/manifest.webmanifest', { destination: 'manifest' }))).toBe('precached');
     expect(route(get('/acknowledgements.json'))).toBe('precached');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.js'))).toBe('ffmpeg-core');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm'))).toBe('ffmpeg-core');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.js'))).toBe('ffmpeg-core');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm'))).toBe('ffmpeg-core');
+  });
+
+  test('caches the default SoundFont when a chart asks for it', () => {
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe'))).toBe('soundfont');
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe?v=2'))).toBe('network');
+    expect(route(get('/soundfont/GeneralUser-GS-2.0.3-vorbis-q5.sfe', { hasRange: true }))).toBe('network');
   });
 
   test('serves the exact versioned icon and manifest URLs offline', () => {
@@ -109,22 +117,23 @@ describe('routeRequest', () => {
 
   test('sends an unlisted file, or a precached one with a query, to the network', () => {
     expect(route(get('/favicon.svg?v=2'))).toBe('network');
-    expect(route(get('/ffmpeg-core/ffmpeg-core.wasm?v=2'))).toBe('network');
+    expect(route(get('/ffmpeg-core/0.12.10/ffmpeg-core.wasm?v=2'))).toBe('network');
     expect(route(get('/robots.txt'))).toBe('network');
   });
 
-  test('caches the UI fonts and nothing else from another origin', () => {
-    expect(route(get('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500&display=swap'))).toBe(
-      'font-stylesheet',
-    );
-    expect(route(get('https://fonts.gstatic.com/s/orbitron/v31/abc.woff2', { destination: 'font' }))).toBe('font-file');
+  test('keeps the UI fonts apart from the other build assets', () => {
+    expect(route(get('/assets/orbitron-latin-400-normal-abc.woff2', { destination: 'font' }))).toBe('font-file');
+    expect(route(get('/assets/main-abc.css', { destination: 'style' }))).toBe('hashed-asset');
+  });
+
+  test('leaves every other origin to the network', () => {
     for (const url of [
       'https://host.example/song.zip',
       'https://scoreboard.be-music.app/api/v0/charts',
       'https://accounts.be-music.app/api/auth/session',
-      'http://fonts.gstatic.com/s/orbitron/v31/abc.woff2',
-      'https://fonts.googleapis.com/icon?family=Material+Icons',
+      'https://fonts.gstatic.com/s/orbitron/v31/abc.woff2',
       'https://play.preview.be-music.app/assets/main-abc.js',
+      'https://play.preview.be-music.app/assets/orbitron-latin-400-normal-abc.woff2',
     ]) {
       expect(route(get(url))).toBe('network');
     }
@@ -147,23 +156,20 @@ describe('isCacheableResponse', () => {
     expect(isCacheableResponse({ status: 0, type: 'opaqueredirect' })).toBe(false);
   });
 
-  test('never stores an opaque answer, which a cross-origin isolated page cannot read back', () => {
+  test('never stores an opaque answer', () => {
     expect(isCacheableResponse({ status: 0, type: 'opaque' })).toBe(false);
-  });
-
-  test('fetches the fonts with CORS and no credentials, whatever mode the page asked in', () => {
-    expect(fontFetchInit).toEqual({ mode: 'cors', credentials: 'omit' });
   });
 });
 
 describe('cache names', () => {
-  const manifest: PrecacheManifest = { version: 'v2', urls: ['/'], ffmpegCoreVersion: '0.12.10', fontStylesheets: [] };
+  const manifest: PrecacheManifest = { version: 'v2', urls: ['/'], ffmpegCoreVersion: '0.12.10', fontFiles: [] };
 
   test('name the shell by deploy and the ffmpeg core by version', () => {
     expect(currentCacheNames(manifest)).toEqual([
       shellCacheName('v2'),
       ffmpegCoreCacheName('0.12.10'),
       FONT_CACHE_NAME,
+      SOUND_FONT_CACHE_NAME,
     ]);
     expect(shellCacheName('v2')).not.toBe(shellCacheName('v1'));
   });
@@ -175,33 +181,42 @@ describe('cache names', () => {
       ffmpegCoreCacheName('0.12.9'),
       ffmpegCoreCacheName('0.12.10'),
       FONT_CACHE_NAME,
+      SOUND_FONT_CACHE_NAME,
       'some-other-cache',
     ];
     expect(staleCacheNames(existing, manifest)).toEqual([shellCacheName('v1'), ffmpegCoreCacheName('0.12.9')]);
   });
 
-  test('drop the first font cache, which could hold opaque answers', () => {
-    expect(FONT_CACHE_NAME).not.toBe('be-music-play-fonts');
-    expect(staleCacheNames(['be-music-play-fonts', FONT_CACHE_NAME], manifest)).toEqual(['be-music-play-fonts']);
+  test('drop the cache of the core under its earlier URLs, which had no version', () => {
+    const earlier = 'be-music-play-ffmpeg-0.12.10';
+    expect(staleCacheNames([earlier, ffmpegCoreCacheName('0.12.10')], manifest)).toEqual([earlier]);
+  });
+
+  test('drop the caches of the Google Fonts the player loaded before it bundled its own', () => {
+    const earlier = ['be-music-play-fonts', 'be-music-play-fonts-v2'];
+    expect(staleCacheNames([...earlier, FONT_CACHE_NAME], manifest)).toEqual(earlier);
   });
 });
 
-test('lists the font files a Google Fonts stylesheet names, each once', () => {
-  const css = `
-@font-face { font-family: 'Orbitron'; src: url(https://fonts.gstatic.com/s/orbitron/v31/a.woff2) format('woff2'); }
-@font-face { font-family: 'M PLUS 1p'; src: url("https://fonts.gstatic.com/s/mplus1p/v28/b.woff2") format('woff2'); unicode-range: U+3000-30FF; }
-@font-face { font-family: 'M PLUS 1p'; src: url(https://fonts.gstatic.com/s/mplus1p/v28/b.woff2) format('woff2'); }
-@font-face { src: url(https://example.com/elsewhere.woff2); }`;
-  expect(extractFontFileURLs(css)).toEqual([
-    'https://fonts.gstatic.com/s/orbitron/v31/a.woff2',
-    'https://fonts.gstatic.com/s/mplus1p/v28/b.woff2',
+test('keeps the SoundFont cache to the font asked for', () => {
+  const origin = 'https://play.be-music.app/soundfont/';
+  expect(staleSoundFontURLs([`${origin}old.sfe`, `${origin}new.sfe`], `${origin}new.sfe`)).toEqual([
+    `${origin}old.sfe`,
   ]);
-  expect(extractFontFileURLs('')).toEqual([]);
+  expect(staleSoundFontURLs([], `${origin}new.sfe`)).toEqual([]);
+});
+
+test('drops the cached fonts a build no longer names', () => {
+  const origin = 'https://play.be-music.app';
+  expect(staleFontURLs([`${origin}/assets/a-1.woff2`, `${origin}/assets/a-2.woff2`], ['/assets/a-2.woff2'])).toEqual([
+    `${origin}/assets/a-1.woff2`,
+  ]);
+  expect(staleFontURLs([], ['/assets/a-2.woff2'])).toEqual([]);
 });
 
 test('caches the ffmpeg core the player loads, which the ffmpeg route answers', () => {
   const origin = 'https://play.be-music.app';
-  for (const path of FFMPEG_CORE_URLS) {
+  for (const path of ffmpegCoreURLs('0.12.10')) {
     expect(
       routeRequest(
         { url: origin + path, method: 'GET', mode: 'cors', destination: '', hasRange: false },

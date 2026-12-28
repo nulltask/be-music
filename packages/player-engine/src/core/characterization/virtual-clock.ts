@@ -17,6 +17,8 @@ export interface VirtualClock extends EngineScheduler {
 }
 
 export interface VirtualClockOptions {
+  /** Round engine timers up while preserving scripted input deadlines. */
+  timerQuantumMs?: number;
   /** `wallClockNow()` at virtual time 0. */
   wallClockOriginMs?: number;
   /** A run that reaches this virtual time fails, so a play that never ends cannot hang the test. Default 10 minutes. */
@@ -31,6 +33,9 @@ interface VirtualTimer {
 
 /** Real turns of the event loop a run waits for something outside the clock (a module load, say) before it fails. */
 const MAX_IDLE_TURNS = 200;
+
+/** Whether a clock runs a play now. The engine has one scheduler, so two plays at once would share a clock. */
+let running = false;
 
 const hostTimers = globalThis as {
   setImmediate?: (callback: () => void) => unknown;
@@ -82,10 +87,16 @@ export function createVirtualClock(options: VirtualClockOptions = {}): VirtualCl
   const clock: VirtualClock = {
     now: () => nowMs,
     wallClockNow: () => wallClockOriginMs + nowMs,
-    setTimeout: (callback, ms) => schedule(nowMs + Math.max(0, Number.isFinite(ms) ? ms : 0), callback),
+    setTimeout: (callback, ms) => {
+      const delay = Math.max(0, Number.isFinite(ms) ? ms : 0);
+      const q = options.timerQuantumMs;
+      return schedule(nowMs + (q && q > 0 ? Math.ceil(delay / q) * q : delay), callback);
+    },
     setImmediate: (callback) => schedule(nowMs, callback),
     at: (atMs, callback) => schedule(atMs, callback),
     run: async (play) => {
+      if (running) throw new Error('Another play is running on a virtual clock. Play them one after the other.');
+      running = true;
       setEngineScheduler(clock);
       try {
         let settled = false;
@@ -121,6 +132,7 @@ export function createVirtualClock(options: VirtualClockOptions = {}): VirtualCl
       } finally {
         timers.length = 0;
         setEngineScheduler(undefined);
+        running = false;
       }
     },
   };

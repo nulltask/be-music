@@ -1,0 +1,1 @@
+ALTER TABLE `drafts` ADD `archived_at` integer;

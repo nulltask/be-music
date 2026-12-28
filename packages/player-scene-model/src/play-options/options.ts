@@ -1,5 +1,5 @@
 import type { BattleMode, LR2ExtraLevel } from '@be-music/player-engine/lanes';
-import type { MineModifier, LongNoteModifier, ScrollModifier } from '@be-music/player-engine/lanes';
+import type { MineModifier, LongNoteModifier, LongNoteOverride, ScrollModifier } from '@be-music/player-engine/lanes';
 
 /** The player's nanasigroove GOOD2BAD / GREAT2BAD choice. */
 export type CrazyJudgeOption = 'OFF' | 'GOOD2BAD' | 'GREAT2BAD';
@@ -13,6 +13,7 @@ export type PlayerMineModifier = Exclude<MineModifier, 'NANASI_ADD'>;
 import type { GaugePick, GaugeAutoShift, QualifiedOptionValue } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
 import type { BrowseSort, DifficultyFilter, KeysFilter } from '../browse/list-options.ts';
+import type { PlaySide } from '../play-state/types.ts';
 
 /**
  * Per-session gameplay tweaks the player picks on the select screen: hi-speed, autoplay, note arrangement, gauge type,
@@ -24,6 +25,11 @@ import type { BrowseSort, DifficultyFilter, KeysFilter } from '../browse/list-op
 export interface PlayOptions {
   /** bmson zero-total recovery policy, shared by every skin family. */
   bmsonTotalMode: import('@be-music/player-engine/ruleset').BmsonTotalMode;
+  /**
+   * A chart whose first note stands at its very start: `lr2` plays it one measure later, as LR2 does; `OFF` as written.
+   * Shared by every judge ruleset and skin family.
+   */
+  openingMeasure: import('@be-music/player-engine/lanes').OpeningMeasure;
   /**
    * Visual scroll-speed multiplier. The chart's note-to-second mapping is unchanged; only the on-screen pixels-per-beat
    * scaling moves. Range matches gameplay's runtime adjust hotkeys (`ArrowUp` / `ArrowDown` during play).
@@ -114,6 +120,12 @@ export interface PlayOptions {
   /** AC 34 オートスクラッチ表示: whether the scratch notes AUTO SCRATCH plays are drawn. Display only. */
   autoScratchNotes: 'SHOW' | 'HIDE';
   /**
+   * The side a 5 / 7 KEY single-play chart is played on. `'2P'` plays its lanes with the 2P side's keys (`B H N J M K ,`
+   * and Right Shift by default) and the built-in skins draw them on the 2P side, the scratch on the right. LR2 and
+   * beatoraja skins keep their own 1P / 2P option. Read as the play starts; the chart, judgment and replay do not change.
+   */
+  playSide: PlaySide;
+  /**
    * The automatic judge-timing adjustment of a manual play: beatoraja 0.8.9's calibration on PG/GR/GD, or LR2's ON /
    * SILENT (`autojudge` 1 / 2: a 1 ms step per ten hits; SILENT also loads no keysounds, BGM or BGA and hides the judge
    * display). Display-only; AUTO and replays never adjust. Stored settings and replays from before the modes hold a
@@ -157,7 +169,7 @@ export interface PlayOptions {
   keysFilter: KeysFilter;
   /**
    * Sort order for the bar list. Mirrors `#SRC_BUTTON,type=12` cycling (off / level / title / clear); beatoraja's SORT
-   * button adds artist, genre, BPM, notes and last play (see `BrowseSort`).
+   * button adds artist, genre, BPM, notes and last play, and the built-in screen the Scoreboard's (see `BrowseSort`).
    */
   sort: BrowseSort;
   /**
@@ -212,6 +224,8 @@ export interface PlayOptions {
   longNoteModifier: LongNoteModifier;
   /** beatoraja ADD probability, 0..1, default 1. */
   longNoteRate: number;
+  /** Plays every long note as one kind, under every ruleset; `AUTO` keeps the kinds the chart gives them. */
+  longNoteOverride: LongNoteOverride;
   /** beatoraja EXTRA; source type selector is unimplemented upstream. */
   extraNoteDepth: number;
   extraNoteScratch: boolean;
@@ -230,7 +244,7 @@ export interface PlayOptions {
   mRan1P: boolean;
   mRan2P: boolean;
   /** beatoraja CUSTOM JUDGE (`PlayerConfig.customJudge`) and its window / long-note margin rates in percent. */
-  /** beatoraja LN MODE (`PlayerConfig.lnmode`): the mode of a chart whose long-note mode is undefined. */
+  /** beatoraja LN MODE (`PlayerConfig.lnmode`): the mode of a chart whose long-note mode is undefined, under every ruleset. */
   longNoteMode: 'LN' | 'CN' | 'HCN';
   customJudge: boolean;
   /**
@@ -327,7 +341,7 @@ export interface PlayOptions {
    *
    * S-RANDOM and CONVERGE name a different algorithm in each source, so they carry it (`lr2:S-RANDOM`,
    * `beatoraja:CONVERGE`); a bare one runs the judge ruleset's own (ADR 0019). Older values `lr2:RANDOM`,
-   * `beatoraja:RANDOM`, `____:RANDOM` and `____:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM`.
+   * `beatoraja:RANDOM`, `dx:RANDOM` and `dx:S-RANDOM` read as `RANDOM` and `lr2:S-RANDOM`.
    */
   random1P: RandomMode;
   /** beatoraja H-RANDOM jack threshold in 16th-note BPM units (1..1000, default 120). */

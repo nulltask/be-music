@@ -2,7 +2,7 @@ import { renderAccountPage } from '../../app-dashboard/src/accounts/page.ts';
 import { renderDashboard } from '../../app-dashboard/src/page.ts';
 import { CLIENT_JS as ACCOUNTS_CLIENT_JS } from '../../app-dashboard/src/accounts/client.generated.ts';
 import { CLIENT_JS } from '../../app-scoreboard/src/pages/client.generated.ts';
-import { expect, test } from './support.ts';
+import { expect, smokeGroup, test } from './support.ts';
 
 test('Lit status messages survive htmx partial navigation without exposing markup', async ({ page }) => {
   let partialRequests = 0;
@@ -108,7 +108,7 @@ test('Dashboard server templates render localized navigation without client Java
   await page.goto('/__dashboard-ui-test');
   await expect(page.getByRole('heading', { name: 'ダッシュボード', exact: true })).toBeVisible();
   await expect(page.locator('main [data-state]')).toHaveAttribute('data-state', 'anonymous');
-  await expect(page.locator('main nav a')).toHaveCount(2);
+  await expect(page.locator('main nav a')).toHaveCount(3);
   await expect(page.locator('main nav a').first()).toHaveAttribute('href', 'https://play.preview.be-music.app/');
   await expect(page.locator('script')).toHaveCount(0);
   await page.locator('[popovertarget="language-menu"]').click();
@@ -153,7 +153,7 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await expect(page.locator('body > footer')).toContainText('パブリックベータ');
     await page.locator('[data-account-action="open-sign-in"]').click();
-    await expect(page.locator('dialog[open]')).toBeVisible();
+    await expect(page.locator('dialog[open] [data-auth-action="close"]')).toBeVisible();
     await page.locator('dialog[open] [data-auth-action="close"]').click();
     const signedIn = await page.request.post(origin + '/api/auth/sign-in/anonymous', { data: {}, headers: { origin } });
     expect(signedIn.ok()).toBe(true);
@@ -162,12 +162,15 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
     const identity = (await me.json()) as { handle: string };
     await page.goto(origin + '/?lang=en');
     const account = page.locator('[popovertarget="account-menu"]');
-    await expect(account).toContainText('@' + identity.handle);
+    await expect(account).toHaveAttribute('data-tooltip', `@${identity.handle} (guest)`);
+    await expect(account).not.toContainText(identity.handle);
     await expect(account.locator('img')).toHaveAttribute('width', '24');
     await account.click();
     await expect(page.locator('#account-menu [data-account-identity]')).toBeVisible();
     await expect(page.locator('#account-menu [data-account-identity]')).toContainText('@' + identity.handle);
     await expect(page.locator('#account-menu .badge')).toHaveText('guest');
+    // The tooltip does not show from behind the open menu.
+    expect(await account.evaluate((button) => getComputedStyle(button, '::before').display)).toBe('none');
     await page.keyboard.press('Escape');
     await expect(page.locator('#account-menu')).toBeHidden();
     await expect(account).toBeFocused();
@@ -176,56 +179,46 @@ test('Scoreboard Lit pages keep real htmx filters and header ruleset updates', a
   }
 });
 
-test('Play uses the shared auth panel without losing sign-up edits during language changes', async ({
-  player,
-}, info) => {
+test('Play opens Accounts once for sign-up, sign-in and guest access', async ({ player }) => {
   const { page } = player;
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
-  await page.route('**/api/v0/me', (route) => route.fulfill({ status: 409, json: { error: 'handle-taken' } }));
   await page.route('**/api/auth/sign-in?*', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Accounts route reached</h1>' }),
   );
   await player.open();
+  const before = new URL(page.url());
   await page.locator('[data-service-header="account"]').click();
-  const signIn = page.locator('#scoreboard-sign-in');
-  await expect(signIn).toHaveAttribute('open', '');
-  await expect(signIn.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
-  await signIn.locator('[data-auth-action="open-sign-up"]').click();
-  const signUp = page.locator('#scoreboard-sign-up');
-  await expect(signUp).toHaveAttribute('open', '');
-  const handle = signUp.locator('input[name="handle"]');
-  const name = signUp.locator('input[name="displayName"]');
-  await handle.fill('alice_test');
-  await name.fill('Alice');
-  await page.setViewportSize({ width: 390, height: 600 });
-  await signUp.getByRole('button', { name: 'Create passkey', exact: true }).click();
-  await expect(signUp.locator('[data-auth-status]')).toBeVisible();
-  await expect(signUp.locator('[data-auth-status]')).toContainText('taken');
-  await expect(signUp.getByRole('button', { name: 'Create passkey', exact: true })).toBeEnabled();
-  await page.screenshot({ path: info.outputPath('shared-auth-panel.png') });
-  await handle.focus();
-  const original = await handle.elementHandle();
-  await page.locator('#language-menu a[lang="ja"]').dispatchEvent('click');
-  await expect(signUp.getByRole('heading', { name: 'アカウントを作成', exact: true })).toBeVisible();
-  await expect(signUp.getByRole('button', { name: 'Google で登録', exact: true })).toBeVisible();
-  await expect(handle).toHaveValue('alice_test');
-  await expect(name).toHaveValue('Alice');
-  await expect(handle).toBeFocused();
-  expect(await handle.evaluate((current, previous) => current === previous, original)).toBe(true);
-  await signUp.locator('[data-auth-action="close"]').click();
-  await expect(signUp).not.toHaveAttribute('open', '');
-  await page.locator('[popovertarget="language-menu"]').click();
-  await page.locator('#language-menu a[lang="en"]').click();
-  await page.locator('[data-service-header="account"]').click();
-  await signIn.getByRole('button', { name: 'Sign in with Google' }).click();
   await expect(page.getByRole('heading', { name: 'Accounts route reached' })).toBeVisible();
-  await expect(page).toHaveURL(/\/api\/auth\/sign-in\?.*method=google/);
+  const target = new URL(page.url());
+  expect(target.searchParams.get('returnTo')).toBe(before.pathname + before.search);
+  expect(target.searchParams.has('method')).toBe(false);
 });
+
+test(
+  'the language picked in the header stays after a reload, and ?lang= picks one too',
+  smokeGroup(3),
+  async ({ player, page }) => {
+    const html = page.locator('html');
+    await player.open();
+    await expect(html).toHaveAttribute('lang', 'en');
+    await page.locator('[popovertarget="language-menu"]').click();
+    await page.locator('#language-menu a[lang="ja"]').click();
+    await expect(html).toHaveAttribute('lang', 'ja');
+    await page.reload();
+    await player.waitFor((state) => state.scene.kind === 'select', 'the select screen');
+    await expect(html).toHaveAttribute('lang', 'ja');
+
+    await player.open({}, { lang: 'en' });
+    await expect(html).toHaveAttribute('lang', 'en');
+    expect(new URL(page.url()).searchParams.has('lang')).toBe(false);
+    expect(new URL(page.url()).searchParams.get('e2e')).toBe('1');
+  },
+);
 
 for (const method of ['google', 'discord'] as const) {
   test(`Accounts auto-starts the shared ${method} action once when requested by another site`, async ({ page }) => {
     const requests: string[] = [];
-    await page.route('**/login?*', (route) =>
+    await page.route('**/sign-in?*', (route) =>
       route.fulfill({
         contentType: 'text/html',
         body: renderAccountPage({
@@ -247,11 +240,14 @@ for (const method of ['google', 'discord'] as const) {
       requests.push(route.request().postDataJSON().provider as string);
       return route.fulfill({ status: 400, json: { code: 'TEST_ERROR', message: '<img src=x> provider error' } });
     });
-    await page.goto('/login?sign_in_method=' + method);
+    await page.goto('/sign-in?sign_in_method=' + method);
     await expect(page.locator('#status')).toContainText('<img src=x> provider error');
     await expect(page.locator('#status img')).toHaveCount(0);
     expect(requests).toEqual([method]);
-    await expect(page.locator(`[data-auth-action="${method}"]`)).toBeEnabled();
+    // The page offers the provider twice, to sign up and to sign in; the failed request leaves both usable.
+    const actions = page.locator(`[data-auth-action="${method}"]`);
+    await expect(actions).toHaveCount(2);
+    for (const action of await actions.all()) await expect(action).toBeEnabled();
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-auth-ready', 'true');
     await page.waitForLoadState('networkidle');
@@ -264,7 +260,7 @@ test('Accounts leaves an unavailable or malformed requested provider inactive', 
   let requests = 0;
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.route('**/login?*', (route) =>
+  await page.route('**/sign-in?*', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: renderAccountPage({
@@ -287,7 +283,7 @@ test('Accounts leaves an unavailable or malformed requested provider inactive', 
     return route.fulfill({ status: 400, json: {} });
   });
   for (const method of ['google', 'google"][data-auth-action="guest']) {
-    await page.goto('/login?sign_in_method=' + encodeURIComponent(method));
+    await page.goto('/sign-in?sign_in_method=' + encodeURIComponent(method));
     await expect(page.locator('html')).toHaveAttribute('data-auth-ready', 'true');
     await page.waitForLoadState('networkidle');
     expect(requests).toBe(0);

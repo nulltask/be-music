@@ -65,6 +65,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
@@ -108,8 +110,8 @@
         "djLevel": "F",
         "gauge": {"type":"NORMAL","final":20,"cleared":false}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":0,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
@@ -137,7 +139,7 @@
     "ui": [],
     "frames": {"count":1,"judged":[],"last":"0.000 seconds=0 beat=0"},
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -208,6 +210,8 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "aborted": true,
         "abortedAtUs": 0,
         "endOnFailure": true
@@ -220,7 +224,7 @@
     "ui": [],
     "frames": {"count":1,"judged":[],"last":"0.000 seconds=0 beat=0"},
     "host": [
-      "0.000 ruleset lr2/0 ln note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,1000000]}",
+      "0.000 ruleset lr2/0 note={\"judges\":[[-18000,18000],[-40000,40000],[-100000,100000],[-200000,200000]],\"ms\":[0,999999]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

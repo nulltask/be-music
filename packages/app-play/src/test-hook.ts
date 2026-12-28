@@ -144,7 +144,7 @@ export interface TestHookState {
   loading: boolean;
   /** Drops (and file picks) finished so far. */
   loads: number;
-  /** Charts listed (`songs`, contract v1's name) and the course folders. */
+  /** Charts listed (`songs`, contract v1's name) and the course folders, those inside a folder of folders included. */
   library: { charts: number; courseFolders: string[] };
   cursor?: TestHookCursor;
   play?: TestHookPlay;

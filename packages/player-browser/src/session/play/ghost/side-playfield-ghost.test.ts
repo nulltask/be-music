@@ -128,13 +128,13 @@ describe('buildGhostField', () => {
 });
 
 describe('SidePlayfieldGhost', () => {
-  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2') {
+  function makeGhost(ruleset: GhostTimeline['ruleset'] = 'lr2', name?: string) {
     const side = resolveGhostSide(SEVEN_KEY, '7')!;
     const notes = [liveNote(1), liveNote(2), liveNote(3)];
     const live = { notes, drawNotes: notes, mineNotes: [], timingResolver: undefined, maxLongNoteBeatSpan: 0 };
     const field = buildGhostField(timeline(), live);
     const effects = target();
-    return { ghost: new SidePlayfieldGhost(timeline({ ruleset }), side, field, effects), field, effects, live };
+    return { ghost: new SidePlayfieldGhost(timeline({ ruleset }), side, field, effects, name), field, effects, live };
   }
 
   test('settles the notes, lights the lanes and shows the plate as the play reaches them', () => {
@@ -163,6 +163,17 @@ describe('SidePlayfieldGhost', () => {
     expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 2, score: 2 });
     ghost.update(0, 0);
     expect(ghost.present(play).secondPlayer?.score).toMatchObject({ exScore: 0, score: 0 });
+  });
+
+  test('names the 2P player after the ghost, through a rewind', () => {
+    const named = makeGhost('lr2', 'Rival One');
+    const play = named.live as unknown as PlayfieldRuntime;
+    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
+    named.ghost.update(1.02, 0);
+    named.ghost.update(0, 0);
+    expect(named.ghost.present(play).secondPlayer?.name).toBe('Rival One');
+    const unnamed = makeGhost();
+    expect(unnamed.ghost.present(unnamed.live as unknown as PlayfieldRuntime).secondPlayer).not.toHaveProperty('name');
   });
 
   test('catches up a jump ahead without the effects on the way, and rewinds a jump back', () => {
@@ -233,13 +244,81 @@ describe('SidePlayfieldGhost', () => {
 
   test('includes a 2P long note in the lookback span used by the note renderer', () => {
     const side = resolveGhostSide(SEVEN_KEY, '7')!;
-    const live = { notes: [liveNote(1)], drawNotes: [liveNote(1)], mineNotes: [], maxLongNoteBeatSpan: 2 };
+    const live = {
+      notes: [liveNote(1)],
+      drawNotes: [liveNote(1)],
+      mineNotes: [],
+      timingResolver: { beatToSeconds: (beat: number) => beat / 2 },
+      maxLongNoteBeatSpan: 2,
+    };
     const replay = timeline({ notes: [{ channel: '11', seconds: 1, endSeconds: 4 }] });
-    const field = buildGhostField(replay, { ...live, timingResolver: { beatToSeconds: (beat) => beat / 2 } });
+    const field = buildGhostField(replay, live);
     const ghost = new SidePlayfieldGhost(replay, side, field, target());
     const presented = ghost.present(live as unknown as PlayfieldRuntime);
 
     expect(presented.maxLongNoteBeatSpan).toBe(6);
     expect(live.maxLongNoteBeatSpan).toBe(2);
+  });
+
+  test('places the ghost by the notes in play, not by those of another #CONDITIONAL branch', () => {
+    // At 2 s and 3 s, the notes of the branch the play is not taking are on a clock of their own.
+    const hidden = [liveNote(2), liveNote(3)].map((note) => ({
+      ...note,
+      beat: note.beat * 4,
+      conditionalHidden: true as const,
+    }));
+    const mine = { ...liveNote(2.5), mine: true as const };
+    const field = buildGhostField(timeline(), {
+      notes: [liveNote(1), ...hidden],
+      mineNotes: [{ ...mine, beat: 40, conditionalHidden: true }, mine] as never,
+      timingResolver: { beatToSeconds: (beat) => beat / 2 },
+      conditionalChart: { bms: { conditionalBlocks: [] } } as never,
+      activePlayChart: {} as never,
+    });
+    expect(field.notes.map((note) => Number(note.beat.toFixed(6)))).toEqual([2, 4, 6]);
+    expect(field.mines[0]!.beat).toBeCloseTo(5);
+  });
+
+  test('follows the live chart’s clock when a #CONDITIONAL branch replaces it', () => {
+    const side = resolveGhostSide(SEVEN_KEY, '7')!;
+    const clock = (beatsPerSecond: number) => ({ beatToSeconds: (beat: number) => beat / beatsPerSecond });
+    const notes = [liveNote(1), liveNote(2), liveNote(3)];
+    const live = { notes, drawNotes: notes, mineNotes: [], timingResolver: clock(2), maxLongNoteBeatSpan: 0 };
+    const replay = timeline({
+      notes: [
+        { channel: '11', seconds: 1, settledAtSeconds: 1.01 },
+        { channel: '13', seconds: 2.25, endSeconds: 3.5, settledAtSeconds: 3.5 },
+      ],
+    });
+    const ghost = new SidePlayfieldGhost(replay, side, buildGhostField(replay, live), target());
+    const play = live as unknown as PlayfieldRuntime;
+    const drawn = () => ghost.present(play).drawNotes.map((note) => [note.channel, note.beat, note.judged]);
+    ghost.update(1.5, 0);
+    expect(drawn()).toEqual([
+      ['11', 2, false],
+      ['21', 2, true],
+      ['11', 4, false],
+      ['23', 4.5, false],
+      ['11', 6, false],
+    ]);
+    // The branch taken at 1.5 s halves the tempo: the engine moves its own notes, and the clock is another one.
+    notes[1]!.beat = 3.5;
+    notes[2]!.beat = 4;
+    const slow = (beat: number): number => (beat <= 3 ? beat / 2 : beat - 1.5);
+    live.timingResolver = { beatToSeconds: slow };
+    notes[1]!.seconds = slow(3.5);
+    notes[2]!.seconds = slow(4);
+    const after = drawn().map(([channel, beat, judged]) => [channel, Number((beat as number).toFixed(6)), judged]);
+    expect(after).toEqual([
+      ['11', 2, false],
+      ['21', 2, true],
+      ['11', 3.5, false],
+      ['23', 3.75, false],
+      ['11', 4, false],
+    ]);
+    expect(ghost.present(play).mineNotes[0]!.beat).toBeCloseTo(4);
+    expect(ghost.present(play).maxLongNoteBeatSpan).toBeCloseTo(1.25);
+    // The notes are placed once per clock.
+    expect(ghost.present(play).drawNotes).toBe(ghost.present(play).drawNotes);
   });
 });

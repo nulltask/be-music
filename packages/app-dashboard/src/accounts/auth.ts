@@ -4,6 +4,8 @@ import { anonymous } from 'better-auth/plugins/anonymous';
 import { jwt } from 'better-auth/plugins/jwt';
 import { passkey } from '@better-auth/passkey';
 import { oauthProvider } from '@better-auth/oauth-provider';
+import { accountsCookieOptions } from './cookies.ts';
+import { sessionReissue } from './session-reissue.ts';
 import { drizzle } from 'drizzle-orm/d1';
 import { eq, count, notInArray } from 'drizzle-orm';
 import { createProfile, onAccountKept } from './profiles.ts';
@@ -18,9 +20,17 @@ export interface Env {
   BUILD_REVISION?: string;
   SHOW_DONATE_LINK?: string;
   PASSKEY_RP_ID: string;
+  /**
+   * The site domain whose cookie carries the sign-in state Accounts shares with the services
+   * (`@be-music/service-auth-client/shared-sign-in`). Unset, signing in or out stays on each host.
+   */
+  SHARED_SIGN_IN_DOMAIN?: string;
   /** JSON map of first-party client IDs to exact origins. */
   OIDC_CLIENTS: string;
+  /** The Scoreboard's API audience. */
   API_AUDIENCE: string;
+  /** The Registry's API audience: a resource of its own, so neither service accepts a token issued for the other. */
+  REGISTRY_API_AUDIENCE?: string;
   BETTER_AUTH_SECRET: string;
   DISCORD_CLIENT_ID?: string;
   DISCORD_CLIENT_SECRET?: string;
@@ -77,9 +87,8 @@ function buildAuth(env: Env) {
     secret: env.BETTER_AUTH_SECRET,
     // Every ceremony takes place at the issuer origin. Never trust arbitrary subdomains or branch previews.
     trustedOrigins: [env.AUTH_ORIGIN],
-    advanced: {
-      cookiePrefix: 'be-music-accounts',
-    },
+    // Host-only cookies (`__Host-`), which no subdomain can overwrite (accounts/cookies.ts).
+    advanced: accountsCookieOptions(env.AUTH_ORIGIN),
     database: drizzleAdapter(db, { provider: 'sqlite', schema }),
     account: {
       accountLinking: {
@@ -121,17 +130,18 @@ function buildAuth(env: Env) {
             .where(eq(schema.identityLink.toUserId, anonymousUser.user.id));
         },
       }),
+      sessionReissue(),
       passkey({ rpID: env.PASSKEY_RP_ID, rpName: 'Be-Music', origin: env.AUTH_ORIGIN }),
       jwt({ jwt: { issuer: `${env.AUTH_ORIGIN}/api/auth` }, jwks: { keyPairConfig: { alg: 'RS256' } } }),
       oauthProvider({
-        loginPage: '/login',
+        loginPage: '/sign-in',
         consentPage: '/consent',
         scopes: ['openid', 'profile', 'be-music:api'],
         grantTypes: ['authorization_code'],
         allowDynamicClientRegistration: false,
         clientPrivileges: () => false,
         resourcePrivileges: () => false,
-        // Only explicitly provisioned public PKCE clients exist; all use the single first-party API resource.
+        // Only explicitly provisioned public PKCE clients exist; each may ask for any first-party API resource.
         enforcePerClientResources: true,
         cachedTrustedClients: new Set(Object.keys(clients)),
         customIdTokenClaims: ({ user }) => claims(user),
@@ -152,19 +162,33 @@ export async function provisionClients(env: Env): Promise<void> {
     .update(schema.oauthClient)
     .set({ disabled: true })
     .where(notInArray(schema.oauthClient.clientId, Object.keys(clients)));
-  const resourceId = 'be-music-api';
-  // Follow `API_AUDIENCE` when it changes (the Leaderboard became the Scoreboard): a stale identifier rejects every
-  // authorization request for the new audience with `invalid_target`.
-  await db
-    .insert(schema.oauthResource)
-    .values({
-      id: resourceId,
-      identifier: env.API_AUDIENCE,
-      name: 'Be-Music API',
-      allowedScopes: ['openid', 'profile', 'be-music:api'],
-      accessTokenTtl: 900,
-    })
-    .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: env.API_AUDIENCE } });
+  // One resource per service API. A client names the one it wants (`resource`), and the token is bound to it. An
+  // audience that is not provisioned rejects every authorization request for it with `invalid_target`.
+  const resources = [
+    { id: 'be-music-api', key: 'api', identifier: env.API_AUDIENCE, name: 'Be-Music API' },
+    ...(env.REGISTRY_API_AUDIENCE
+      ? [
+          {
+            id: 'be-music-registry-api',
+            key: 'registry-api',
+            identifier: env.REGISTRY_API_AUDIENCE,
+            name: 'Be-Music Registry API',
+          },
+        ]
+      : []),
+  ];
+  // Follow an audience when it changes (the Leaderboard became the Scoreboard): the row keeps its ID.
+  for (const resource of resources)
+    await db
+      .insert(schema.oauthResource)
+      .values({
+        id: resource.id,
+        identifier: resource.identifier,
+        name: resource.name,
+        allowedScopes: ['openid', 'profile', 'be-music:api'],
+        accessTokenTtl: 900,
+      })
+      .onConflictDoUpdate({ target: schema.oauthResource.id, set: { identifier: resource.identifier } });
   for (const [clientId, origin] of Object.entries(clients)) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://'))
       throw new Error('Invalid OIDC client origin');
@@ -187,10 +211,11 @@ export async function provisionClients(env: Env): Promise<void> {
       .insert(schema.oauthClient)
       .values(value)
       .onConflictDoUpdate({ target: schema.oauthClient.clientId, set: value });
-    await db
-      .insert(schema.oauthClientResource)
-      .values({ id: `${clientId}-api`, clientId, resourceId: env.API_AUDIENCE })
-      .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: env.API_AUDIENCE } });
+    for (const resource of resources)
+      await db
+        .insert(schema.oauthClientResource)
+        .values({ id: `${clientId}-${resource.key}`, clientId, resourceId: resource.identifier })
+        .onConflictDoUpdate({ target: schema.oauthClientResource.id, set: { resourceId: resource.identifier } });
   }
   provisioned.add(env);
 }

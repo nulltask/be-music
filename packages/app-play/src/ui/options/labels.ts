@@ -80,6 +80,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   '7-to-9 scratch': '7to9 のスクラッチ',
   'Reuse previous arrangement': '前回の配置を使う',
   'New arrangement': '新しい配置',
+  'Play side (SP)': 'プレイサイド (SP)',
   'DP flip': 'DP フリップ',
   'Auto scratch 1P': 'オートスクラッチ 1P',
   'Auto scratch 2P': 'オートスクラッチ 2P',
@@ -89,12 +90,14 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'M-RAN 2P': 'M-RAN 2P',
   'D-BATTLE scratch (LR2)': 'D-BATTLE のスクラッチ (LR2)',
   // Notes
+  'Note at measure 0': '0 小節目のノーツ',
   Scroll: 'スクロール',
   'Scroll section lines': 'スクロール変化の小節数',
   'Scroll rate': 'スクロール変化の強さ',
   'Mines (beatoraja)': '地雷 (beatoraja)',
   'ANY KEY (PC)': 'ANY KEY (PC)',
   'Long notes': 'ロングノーツ',
+  'Long Note Override': 'ロングノーツの種類を固定',
   'EXTRA MODE (LR2)': 'EXTRA MODE (LR2)',
   'EXTRA minimum level (LR2)': 'EXTRA の最低レベル (LR2)',
   'EXTRA depth (beatoraja)': 'EXTRA の深さ (beatoraja)',
@@ -186,6 +189,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Ghost replay file…': 'ゴーストのリプレイファイル…',
   // Key config
   ...Object.fromEntries([
+    ['Foot pedal', 'フットペダル'],
     ['1P scratch', '1P スクラッチ'],
     ['2P scratch', '2P スクラッチ'],
     ...[1, 2, 3, 4, 5, 6, 7].flatMap((key) => [
@@ -246,6 +250,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Master (%)': '全体 (%)',
   'Key sound (%)': 'キー音 (%)',
   'BGM (%)': 'BGM (%)',
+  'Play in silent mode': '消音モードでも再生',
   'Silent switch': '消音スイッチ',
   'Loudness normalization (next play)': '音量の正規化 (次のプレイから)',
   'Loudness offset (dB)': '正規化の音量補正 (dB)',
@@ -282,6 +287,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'Local folders': 'ローカルフォルダ',
   'Bemuse servers': 'Bemuse サーバー',
   'Difficulty tables': '難易度表',
+  Catalogs: 'カタログ',
   'Video format': '動画の形式',
   'Video quality': '動画の画質',
   'Transcode quality': '変換の画質',
@@ -296,7 +302,7 @@ export const OPTION_LABELS_JA: Readonly<Record<string, string>> = {
   'EX-SCORE improves (first play always)': 'EX-SCORE 更新時 (初回は必ず)',
   Always: '毎回',
   Account: 'アカウント',
-  'Keep this account': 'このアカウントを保存',
+  'Add a sign-in method': 'ログイン方法を追加',
   'Sign in': 'ログイン',
   'Sign out': 'ログアウト',
   // Developer

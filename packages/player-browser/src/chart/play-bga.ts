@@ -19,9 +19,10 @@ import {
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { loadAssetBytes, loadAssetFile, resolveChartBGAAsset } from '../collection/collection.ts';
+import { followRemoteLoad, remoteBytesOf } from '../collection/remote-downloads.ts';
 import type { BrowserAssetSource } from '../collection/types.ts';
 import { loadTextureFromBytes, loadVideoTexture, type VideoTranscodeOptions } from '../media/textures.ts';
-import { collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
+import { buildBGATimeline, collectBGATextureLoadKeys, isVideoExtension, type BGACue } from './bga-timeline.ts';
 import { logger } from '../logger.ts';
 import { collectBGASubRegions } from './bga-subregions.ts';
 
@@ -180,14 +181,73 @@ export async function loadPlayBGA(options: LoadPlayBGAOptions): Promise<void> {
       },
       definition.argb,
     );
+    // An abandoned play has let go of its own maps already, and frees nothing put there now.
+    if (options.isCancelled?.()) return releaseResources(into);
     for (const [key, texture] of into.layerTextures)
       options.into.layerTextures.set(keyBoundBGAResourceKey(id, key), texture);
     for (const [key, origin] of into.subRegionOrigins)
       options.into.subRegionOrigins.set(keyBoundBGAResourceKey(id, key), origin);
     for (const [key, video] of into.videos) options.into.videos.set(keyBoundBGAResourceKey(id, key), video);
-    if (options.isCancelled?.()) return;
     completedSets++;
   }
+}
+
+/**
+ * Known remote image and video bytes for a full chart with BGA enabled. Uses declared file sizes without fetching
+ * media. A runtime setting, practice range or missing file size can change the actual transfer.
+ */
+export function estimateBGADownloadBytes(options: Pick<LoadPlayBGAOptions, 'chart' | 'source' | 'chartPath'>): number {
+  const { chart } = options;
+  if (
+    !Object.keys(chart.resources.bmp).length &&
+    !Object.keys(chart.bms.exBMP).length &&
+    !chart.bmson.bga.header.length
+  )
+    return 0;
+  const poorFallbackKey = resolvePoorBGAFallbackKey(chart);
+  return playBGARemoteBytes({
+    ...options,
+    timeline: buildBGATimeline(chart, createTimingResolver(chart)),
+    ...(poorFallbackKey ? { poorFallbackKey } : {}),
+  });
+}
+
+/** The bytes the play's BGA downloads before it decodes (`remoteBytesOf`): 0 for files on this device. */
+export function playBGARemoteBytes(
+  options: Pick<LoadPlayBGAOptions, 'chart' | 'source' | 'chartPath' | 'timeline' | 'poorFallbackKey' | 'bmsonBGACues'>,
+): number {
+  const { paths } = collectPlayBGAResources(
+    options.chart,
+    options.timeline,
+    options.poorFallbackKey,
+    true,
+    options.bmsonBGACues,
+  );
+  return remoteBytesOf(
+    [...paths.values()].map((path) => resolveChartBGAAsset(options.source, options.chartPath, path)?.entry),
+  );
+}
+
+/** The BMP keys each track of a play shows. */
+export interface BGATrackKeys {
+  base: ReadonlySet<string>;
+  firstLayer: ReadonlySet<string>;
+  secondLayer: ReadonlySet<string>;
+  poor: ReadonlySet<string>;
+}
+
+/**
+ * The keys a video is loaded under: its own, and one more for each further track that shows it, since every track needs
+ * a playhead of its own. The further keys begin with NUL, so none is the key of an asset. `loadsBase` says whether the
+ * play loads the video for the base track, which the POOR layer alone can also ask for.
+ */
+export function bgaVideoKeys(key: string, tracks: BGATrackKeys, loadsBase: boolean): string[] {
+  const keys = [key];
+  const further = (track: string) => keys.push(`${String.fromCharCode(0)}${track}:${key}`);
+  if (loadsBase && tracks.firstLayer.has(key)) further('layer');
+  if ((loadsBase || tracks.firstLayer.has(key)) && tracks.secondLayer.has(key)) further('layer2');
+  if (tracks.poor.has(key) && tracks.base.has(key)) further('poor');
+  return keys;
 }
 
 async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: BmsARGB): Promise<void> {
@@ -210,17 +270,19 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
     swBGAColorKey === undefined
       ? collectBmsonBGAFrameKeys(chart, options.bmsonBGACues)
       : { layer: new Set<string>(), poor: new Set<string>() };
-  const firstLayer = trackKeys([
-    ...options.timeline.layer,
-    ...[...sequenceKeys.layer].map((bmpKey) => ({ seconds: 0, bmpKey })),
-  ]);
-  const secondLayer = trackKeys(options.timeline.layer2 ?? []);
-  const baseOnly = trackKeys(options.timeline.base);
-  const poor = trackKeys([
-    ...options.timeline.poor,
-    ...[...sequenceKeys.poor].map((bmpKey) => ({ seconds: 0, bmpKey })),
-    ...(options.poorFallbackKey ? [{ seconds: 0, bmpKey: options.poorFallbackKey }] : []),
-  ]);
+  const tracks: BGATrackKeys = {
+    firstLayer: trackKeys([
+      ...options.timeline.layer,
+      ...[...sequenceKeys.layer].map((bmpKey) => ({ seconds: 0, bmpKey })),
+    ]),
+    secondLayer: trackKeys(options.timeline.layer2 ?? []),
+    base: trackKeys(options.timeline.base),
+    poor: trackKeys([
+      ...options.timeline.poor,
+      ...[...sequenceKeys.poor].map((bmpKey) => ({ seconds: 0, bmpKey })),
+      ...(options.poorFallbackKey ? [{ seconds: 0, bmpKey: options.poorFallbackKey }] : []),
+    ]),
+  };
   const loadResource = async ([key, path]: [string, string], report: (fraction: number) => void): Promise<void> => {
     if (isCancelled()) return;
     const resolved = resolveChartBGAAsset(source, chartPath, path);
@@ -229,13 +291,7 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
         // A video plays (and transcodes) from its file, which is not read into memory.
         const file = await loadAssetFile(resolved?.entry);
         if (!file || isCancelled()) return;
-        // Reused video BMPs need an independent playhead on each track.
-        // NUL-prefixed keys are internal and cannot collide with an external asset path.
-        const videoKeys = [key];
-        if (base.has(key) && firstLayer.has(key)) videoKeys.push(String.fromCharCode(0) + 'layer:' + key);
-        if ((base.has(key) || firstLayer.has(key)) && secondLayer.has(key))
-          videoKeys.push(String.fromCharCode(0) + 'layer2:' + key);
-        if (poor.has(key) && baseOnly.has(key)) videoKeys.push(String.fromCharCode(0) + 'poor:' + key);
+        const videoKeys = bgaVideoKeys(key, tracks, base.has(key));
         for (const [index, videoKey] of videoKeys.entries()) {
           const transcode = aliasSources.has(key) ? { ...options.transcode, maxLongEdgePx: 0 } : options.transcode;
           const handle = await loadVideoTexture(
@@ -308,18 +364,27 @@ async function loadBGAResourceSet(options: LoadPlayBGAOptions, swBGAColorKey?: B
       log.debug('bga decode skipped', { key, path, error });
     }
   };
+  // An image or a video read from a server downloads first: the progress follows the bytes as well as the files.
+  const progress = followRemoteLoad(
+    remoteBytesOf([...paths.values()].map((path) => resolveChartBGAAsset(source, chartPath, path)?.entry)),
+    (fraction) => options.onProgress?.(fraction),
+  );
   let processed = 0;
-  await runWithConcurrency([...paths], BGA_DECODE_CONCURRENCY, async (resource) => {
-    let resourceProgress = 0;
-    const report = (fraction: number): void => {
-      if (isCancelled() || fraction <= resourceProgress) return;
-      processed += fraction - resourceProgress;
-      resourceProgress = fraction;
-      options.onProgress?.(Math.min(1, processed / paths.size));
-    };
-    await loadResource(resource, report);
-    report(1);
-  });
+  try {
+    await runWithConcurrency([...paths], BGA_DECODE_CONCURRENCY, async (resource) => {
+      let resourceProgress = 0;
+      const report = (fraction: number): void => {
+        if (isCancelled() || fraction <= resourceProgress) return;
+        processed += fraction - resourceProgress;
+        resourceProgress = fraction;
+        progress.items(Math.min(1, processed / paths.size));
+      };
+      await loadResource(resource, report);
+      report(1);
+    });
+  } finally {
+    progress.close();
+  }
   if (!isCancelled()) {
     registerSubRegionBGATextures(chart, into);
     if (paths.size === 0) options.onProgress?.(1);
@@ -417,6 +482,12 @@ export function releaseVideo({ video, objectURL, dispose }: PlayBGAVideo): void 
     // `load()` can throw on a detached video.
   }
   URL.revokeObjectURL(objectURL);
+}
+
+/** Frees what a set holds: its videos first, then its textures. */
+function releaseResources({ textures, layerTextures, videos }: PlayBGAResources): void {
+  for (const video of new Set(videos.values())) releaseVideo(video);
+  for (const texture of new Set([...textures.values(), ...layerTextures.values()])) destroyTexture(texture);
 }
 
 function destroyTexture(texture: Texture | undefined): void {

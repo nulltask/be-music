@@ -1,6 +1,6 @@
 import { classifyReplayAssists, resolveAssistClass } from '@be-music/player-engine/records';
-import { resolveClearLamp } from '@be-music/player-engine/ruleset';
-import { isAutoPlayResult } from '@be-music/player-scene-model';
+import { resolveClearLamp, resolveResultJudgments } from '@be-music/player-engine/ruleset';
+import { countJudgmentTotals, isAutoPlayResult } from '@be-music/player-scene-model';
 import type { BeMusicResultData } from './result-data.ts';
 import { formatPlayVariantLabel } from './chart-stats.ts';
 import { COURSE_KIND_LABELS } from './select-list.ts';
@@ -72,10 +72,12 @@ export interface ResultTrackRow {
 
 /**
  * The chart facts the 16:9 result screens list beside the score grid: play mode, level, tempo, and the combo breaks
- * (BAD + POOR) of the run.
+ * (the BADs and the notes missed) of the run.
  */
-export function resolveResultTrackRows(result: Pick<BeMusicResultData, 'score' | 'chart'>): ResultTrackRow[] {
-  const { chart: chartEntry, score } = result;
+export function resolveResultTrackRows(
+  result: Pick<BeMusicResultData, 'score' | 'chart' | 'judgedPoor'>,
+): ResultTrackRow[] {
+  const { chart: chartEntry } = result;
   return [
     { label: 'MODE', value: formatPlayVariantLabel(chartEntry) },
     {
@@ -87,7 +89,7 @@ export function resolveResultTrackRows(result: Pick<BeMusicResultData, 'score' |
       label: 'BPM',
       value: chartEntry.bpm !== undefined && Number.isFinite(chartEntry.bpm) ? String(Math.round(chartEntry.bpm)) : '-',
     },
-    { label: 'COMBO BREAK', value: String(Math.max(0, score.bad + score.poor)) },
+    { label: 'COMBO BREAK', value: String(countJudgmentTotals(resolveResultJudgments(result)).comboBreaks) },
   ];
 }
 

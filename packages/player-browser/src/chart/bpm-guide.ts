@@ -40,8 +40,10 @@ export function showsAnyGuide(kinds: BPMGuideKinds): boolean {
 
 /**
  * The guide labels of a chart, in beat order. BPM changes and positive STOPs as beatoraja 0.8.9's `LaneRenderer` labels
- * them (`BPM <n>`, `STOP <n>ms`, integers; beatoraja writes `BPM<n>`, Be-Music spaces every label's number alike), and Be-Music's `#SCROLL` / `#SPEED` changes (`SCROLL <x>`, `SPEED <x>`, up to
- * two decimals), each where the value actually changes from the one before (starting from 1).
+ * them (`BPM <n>`, `STOP <n>ms`, integers; beatoraja writes `BPM<n>`, Be-Music spaces every label's number alike), and
+ * Be-Music's `#SCROLL` / `#SPEED` changes (`SCROLL <x>`, `SPEED <x>`, up to two decimals), each where the value actually
+ * changes from the one before (starting from 1). The first `#SPEED` counts from the start of the chart, so it is
+ * labelled there, wherever its keyframe is.
  */
 export function collectBPMGuideEvents(
   timing: TimingResolver,
@@ -71,7 +73,13 @@ export function collectBPMGuideEvents(
       });
   }
   pushKeyframes(result, timing, scroll, 'scroll', 'SCROLL');
-  pushKeyframes(result, timing, speed, 'speed', 'SPEED');
+  pushKeyframes(
+    result,
+    timing,
+    speed.map((point, index) => (index === 0 ? { ...point, beat: 0 } : point)),
+    'speed',
+    'SPEED',
+  );
   return result.sort((a, b) => a.beat - b.beat || a.seconds - b.seconds);
 }
 

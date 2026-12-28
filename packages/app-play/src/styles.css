@@ -31,15 +31,8 @@ textarea {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 0;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  text-align: start;
-  text-wrap: wrap;
 }
 
 /*
@@ -190,6 +183,17 @@ textarea {
 .remembered-folder-list li > span {
   flex: 1 1 auto;
   overflow-wrap: anywhere;
+}
+.library-source-list li > span {
+  flex-basis: 8rem;
+  min-inline-size: 0;
+}
+.library-source-list .source-folder-control {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-end: 0.5rem;
 }
 .bemuse-server-form {
   display: flex;
@@ -469,7 +473,7 @@ textarea {
   padding: 2px;
 }
 /*
- * The help a "?" button shows (ui/options/help.ts): the header's tooltip (#player-service-header [data-tooltip]),
+ * The help a "?" button shows (ui/options/help.ts): the buttons' tooltip ([data-tooltip], tooltip.css),
  * a black bubble whose point aims at the button, wrapped over several lines for a longer description. It opens below
  * the button (`data-side="bottom"`) or above it, and `--options-help-tip-arrow-x` puts the point under the button.
  */
@@ -817,7 +821,7 @@ textarea {
 }
 .quick-options-dock[hidden],
 /* The start screen, before any chart is loaded, keeps the page footer there instead. */
-.shell.empty .quick-options-dock {
+.shell.no-chart .quick-options-dock {
   display: none;
 }
 .auxiliary-panel-content,
@@ -912,7 +916,7 @@ textarea {
    * Synesthesia's select screen keeps the dock below its stage, clear of the options along the stage's bottom, even when
    * the canvas fills the viewport. The strip belongs to the screen: a panel opening or closing never moves the stage.
    */
-  .shell:not(.empty) .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
+  .shell .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) {
     .stage {
       bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     }
@@ -971,6 +975,8 @@ textarea {
   position: absolute;
   inset: 0;
   display: none;
+  /* The row is the stage's height, not the card's, so the card's `max-height` has something to resolve against. */
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   pointer-events: none;
   z-index: 2;
@@ -999,12 +1005,18 @@ textarea {
 
 .drop-card-close {
   position: absolute;
+  z-index: 1;
   inset-block-start: 0.625rem;
   inset-inline-end: 0.625rem;
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
   pointer-events: auto;
+}
+
+/* The card's own colour, so the content scrolling under the button does not show through it. */
+.drop-card-close:not(:hover) {
+  background: var(--card);
 }
 
 .shell:not(.drop-prompt-open) .drop-card-close {
@@ -1023,8 +1035,10 @@ textarea {
 
 .drop-card {
   position: relative;
-  align-items: center;
   width: min(32rem, calc(100% - 3rem));
+  /* Never taller than the stage: past that the card would run under the site header, its close button with it. */
+  max-height: calc(100% - 1.5rem);
+  padding: 0;
   text-align: center;
   /*
    * Initial entry animation. The state-driven property changes
@@ -1055,6 +1069,47 @@ textarea {
     background 220ms ease-out,
     border-color 220ms ease-out,
     box-shadow 220ms ease-out;
+}
+
+/* The card's content, with the padding and gap of a Basecoat card. It scrolls when the card is at its `max-height`. */
+.drop-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5rem;
+  min-height: 0;
+  padding-block: 1.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drop-card-body > * {
+  flex: none;
+}
+/*
+ * A landscape phone: without the icon and with tighter gaps, the Scoreboard row under the load buttons shows that the card
+ * goes on. The sides keep the scrolling content clear of the close button.
+ */
+@media (max-height: 30rem) {
+  .drop-card-body {
+    gap: 0.75rem;
+    padding: 1rem 3.5rem;
+  }
+  .drop-card-body > .drop-icon {
+    display: none;
+  }
+}
+
+/* The open card takes the pointer, so a swipe or the wheel anywhere on it scrolls it and not the song list behind. */
+.shell.drop-prompt-open .drop-card {
+  pointer-events: auto;
+}
+
+/* On a small screen the fullscreen buttons (`.fullscreen-actions`) reach over the card's corner; it opens below them. */
+@media (max-width: 50rem) and (max-height: 40rem) {
+  .player-main:fullscreen .drop,
+  .player-main:-webkit-full-screen .drop {
+    padding-top: 2.75rem;
+  }
 }
 
 .drop-icon {
@@ -1743,8 +1798,8 @@ textarea {
    */
   width: min(80vw, 480px);
   /*
-   * Card has its own pointer-events so a future "Cancel" button
-   * inside it would be clickable; the parent overlay stays
+   * Card has its own pointer-events so the Cancel button
+   * inside it is clickable; the parent overlay stays
    * pointer-event-none so the user can still interact with the
    * background canvas in case loading runs in the background.
    */
@@ -1862,11 +1917,6 @@ textarea {
   overflow-y: auto;
   padding-right: 8px;
 }
-/* The shell's `.empty` is also Basecoat's empty state, which centers text; Help reads from the start. */
-.help-dialog {
-  text-align: start;
-  text-wrap: wrap;
-}
 
 .help-section-title {
   margin: 0 0 8px;
@@ -1958,29 +2008,6 @@ textarea {
 .help-list em {
   font-style: normal;
   color: var(--primary);
-}
-
-/*
- * Keyboard-key pill. Mimics the on-the-key look readers
- * expect from documentation surfaces (Notion, GitHub docs,
- * MDN). Drop shadow gives the 3-D affordance without an
- * inset border that would clash with the modal's flat tone.
- */
-.help-list kbd,
-.help-keymap kbd {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: 5px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(20 24 34 / 0.9);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.05) inset,
-    0 1px 0 rgb(0 0 0 / 0.4);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  color: #f8fafc;
-  line-height: 1;
 }
 
 .help-keymap {
@@ -2134,17 +2161,7 @@ textarea {
   justify-content: flex-end;
   gap: 3px;
 }
-.help-keyboard-keys kbd {
-  display: inline-block;
-  padding: 2px 6px;
-  border-radius: 5px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(20 24 34 / 0.9);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
-  font-weight: 600;
-  color: #f8fafc;
-  line-height: 1.2;
+.help-keyboard-keys .kbd {
   white-space: nowrap;
 }
 
@@ -2551,6 +2568,7 @@ html.touch-first .search-input:focus {
   z-index: 9;
   display: none;
   gap: 8px;
+  align-items: center;
 }
 
 html.touch-first .shell.in-gameplay.touch-play .touch-controls {
@@ -2563,6 +2581,12 @@ html.touch-first .shell.in-gameplay.touch-play .touch-controls {
 
 .shell.play-paused .touch-control--text {
   display: inline-flex;
+}
+
+/* Solid: a phone's upright stage has its header under the controls, and the text there must not show through. */
+.touch-control--text,
+.touch-control--text:hover {
+  background-color: var(--background);
 }
 
 /* Phones held upright: ask for landscape, unless the screen is drawn on the skin's portrait stage. */
@@ -3002,6 +3026,16 @@ html.touch-first .search-input.search-inline:focus {
 .shell:not(.drop-prompt-open) .start-load-actions {
   display: none;
 }
+/*
+ * Basecoat's separator label masks the rule with the page background; the account form sits on the Options dialog. The
+ * rule drops the margin Basecoat gives every `hr`, which would push it below the label's middle.
+ */
+.scoreboard-account-form .field-separator > span {
+  background: var(--popover);
+}
+.scoreboard-account-form .field-separator > hr {
+  margin-block: 0;
+}
 .start-scoreboard {
   border-top: 1px solid var(--border);
   padding-top: 16px;
@@ -3106,7 +3140,7 @@ html.touch-first .search-input.search-inline:focus {
 }
 
 /*
- * The header's icon buttons name themselves in a black tooltip that opens just below the button and points at it. The
+ * Icon-only buttons name themselves in a black tooltip that points at the button. The
  * Options dialog's help (`.options-help-tip`) draws the same bubble from these colours.
  */
 :root {
@@ -3114,35 +3148,23 @@ html.touch-first .search-input.search-inline:focus {
   --player-tooltip-foreground: #fff;
   --player-tooltip-border: rgb(255 255 255 / 0.16);
 }
-#player-service-header [data-tooltip]::before {
-  margin-top: 10px;
+[data-tooltip]::before {
   border: 1px solid var(--player-tooltip-border);
   background: var(--player-tooltip-background);
   color: var(--player-tooltip-foreground);
 }
-/* The point on top of the bubble, aimed at the button. */
-#player-service-header [data-tooltip]::after {
-  content: '';
-  position: absolute;
-  z-index: 61;
-  top: 100%;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-top: 5px;
+/* The point the shared tooltip styles draw between the bubble and its button, in the bubble's colours: it keeps the
+   bubble's border on the two sides that face out. */
+[data-tooltip]:is(:not([data-side]), [data-side='top'], [data-side='bottom'])::after {
+  background: var(--player-tooltip-background);
+}
+[data-tooltip]:is(:not([data-side]), [data-side='top'])::after {
+  border-right: 1px solid var(--player-tooltip-border);
+  border-bottom: 1px solid var(--player-tooltip-border);
+}
+[data-tooltip][data-side='bottom']::after {
   border-top: 1px solid var(--player-tooltip-border);
   border-left: 1px solid var(--player-tooltip-border);
-  background: var(--player-tooltip-background);
-  translate: -50% 0;
-  rotate: 45deg;
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 150ms ease-out;
-}
-#player-service-header [data-tooltip]:hover::after {
-  visibility: visible;
-  opacity: 1;
 }
 
 /* The page footer is the start screen only, so it stays off the skin's playfield. */
@@ -3152,22 +3174,16 @@ html.touch-first .search-input.search-inline:focus {
   transition:
     transform 200ms cubic-bezier(0.2, 0, 0, 1),
     opacity 200ms ease-out;
-  position: absolute;
-  z-index: 4;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  flex: none;
   background: color-mix(in oklch, var(--background) 92%, transparent);
 }
-/* Basecoat's `.empty` caps a direct footer at the small container; this one spans the page. */
-.shell > .service-page-footer {
-  max-width: none;
-}
-.shell:not(.empty) .service-page-footer {
+.shell:not(.no-chart) .service-page-footer {
   display: none;
 }
-.shell.empty .drop {
-  padding-bottom: 3rem;
+@media (max-height: 480px) {
+  .shell.no-chart .service-page-footer {
+    display: none;
+  }
 }
 
 /* A DOM skin owns a real search input; remove the Canvas overlay from focus and accessibility as well. */
@@ -3253,10 +3269,25 @@ html.touch-first .search-input.search-inline:focus {
 .practice-bars-dialog:focus {
   outline: none;
 }
+/* In a window too low for the whole picker it scrolls under its buttons. */
 .practice-bars-dialog > * {
   width: min(1100px, calc(100% - 2rem));
   max-width: none;
-  max-height: min(92vh, 900px);
+  max-height: min(calc(100dvh - 2rem), 900px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A bar or a field the keyboard moves to stops clear of the buttons, which take two rows on a phone. */
+  scroll-padding-bottom: 7rem;
+}
+/* Nothing in it shrinks to fit instead: that would cut the lowest bars off the score. */
+.practice-bars-dialog > * > * {
+  flex-shrink: 0;
+}
+/* A little closer together, the whole picker still fits a 720 px window. */
+@media (max-height: 47rem) {
+  .practice-bars-dialog > * {
+    gap: 1rem;
+  }
 }
 .practice-bars-chart {
   font-weight: 600;
@@ -3282,7 +3313,17 @@ html.touch-first .search-input.search-inline:focus {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+/*
+ * The buttons stay in reach at the bottom of the scrolling dialog. Its padding is inside its scrolling area, so they go
+ * down to its edge and across it, in its own background (Basecoat's `bg-popover`), and nothing shows around them.
+ */
 .practice-bars-buttons {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 1;
+  margin: -0.75rem -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1.5rem;
+  background: var(--popover);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -3331,6 +3372,8 @@ html.touch-first .search-input.search-inline:focus {
 }
 .practice-bars-field {
   display: grid;
+  /* Beside a field whose label wraps, the controls still line up. */
+  align-content: end;
   gap: 4px;
   font-size: 12px;
   color: var(--muted-foreground);
@@ -3377,4 +3420,158 @@ html.touch-first .search-input.search-inline:focus {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
+}
+
+.select-start {
+  display: none;
+}
+/** Background catalogs can populate the library before the player has chosen anything. */
+.shell.built-in-select:not(.played, .off-select, .playing):has(.auxiliary-panels[data-screen='select']) .select-start {
+  display: flex;
+}
+.select-start {
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--background);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.select-start .local-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.select-start .drag-hint {
+  display: none;
+  color: var(--muted-foreground);
+  margin-inline: 10px 4px;
+  white-space: nowrap;
+}
+@media (min-width: 1120px) {
+  .player-service-header .select-start {
+    position: absolute;
+    z-index: 41;
+    inset: 0 300px 0 220px;
+    background: transparent;
+    border: none;
+    padding: 0;
+    pointer-events: none;
+  }
+  .select-start .btn {
+    pointer-events: auto;
+  }
+}
+@media (min-width: 921px) and (pointer: fine) {
+  .select-start .drag-hint {
+    display: block;
+  }
+}
+.select-start .btn {
+  height: 32px;
+  padding-inline: 12px;
+  font-size: inherit;
+}
+.select-start .registry-label {
+  margin-right: 4px;
+  font-weight: 600;
+}
+.shell:not(.has-newest) [data-discover='exploreNewest'],
+.shell:not(.has-packages) [data-discover='explorePackages'],
+.shell:not(.has-newest, .has-packages) .registry-label {
+  display: none;
+}
+@media (1120px <= width < 1370px) {
+  .select-start .registry-label {
+    display: none;
+  }
+  .select-start .btn {
+    padding-inline: 6px;
+  }
+  .select-start .drag-hint {
+    margin-inline: 4px;
+  }
+  .player-service-header .select-start {
+    font-size: 12px;
+    right: 275px;
+  }
+}
+@media (max-width: 640px) {
+  .select-start .registry-label {
+    display: none;
+  }
+  .select-start .btn {
+    padding-inline: 7px;
+    font-size: 12px;
+  }
+}
+
+@media (orientation: portrait) {
+  .shell.no-chart .player-main:has(.auxiliary-panels[data-screen='select'][data-below-stage]) .stage {
+    bottom: 44px;
+  }
+}
+
+/* The first result uses the header's existing height. Its action replaces the regular sign-in link. */
+.player-service-header:has(.ranking-invitation) [data-service-header='account'] {
+  display: none;
+}
+.ranking-invitation {
+  position: absolute;
+  inset: 0 225px;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ranking-invitation > div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.45;
+}
+.ranking-invitation #ranking-hint {
+  color: var(--muted-foreground);
+}
+.ranking-invitation .btn {
+  pointer-events: auto;
+  app-region: no-drag;
+}
+.ranking-invitation .btn span:last-child {
+  display: none;
+}
+@media (width < 1000px) {
+  .ranking-invitation #ranking-hint {
+    display: none;
+  }
+}
+@media (width < 800px) {
+  .ranking-invitation > div,
+  .ranking-invitation .btn span:first-child {
+    display: none;
+  }
+  .ranking-invitation .btn span:last-child {
+    display: inline;
+  }
+  .ranking-invitation {
+    inset-inline: 0;
+  }
+}
+@media (width < 560px) {
+  .player-service-header:has(.ranking-invitation) header a[href='/'] {
+    display: none;
+  }
+  .ranking-invitation {
+    left: 50px;
+    right: auto;
+  }
+  .ranking-invitation .btn {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
 }

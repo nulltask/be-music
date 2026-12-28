@@ -47,11 +47,14 @@ export interface NodeGameplayWorkerPlayOptions {
   gauge?: GaugePick;
   debugActiveAudio?: boolean;
   leadInMs?: number;
+  /** How long before the chart the play starts, in chart seconds (`resolveOpeningMeasureSeconds`). */
+  openingMeasureSeconds?: number;
   audio?: boolean;
   volume?: number;
   bgmVolume?: number;
   playVolume?: number;
   audioBaseDir?: string;
+  soundFontPath?: string;
   audioTailSeconds?: number;
   audioHeadPaddingMs?: number;
   audioLeadMs?: number;
@@ -69,6 +72,8 @@ export interface NodeGameplayWorkerInitData {
   json: BeMusicJSON;
   /** The `#RANDOM` / `#SWITCH` draws `json` was resolved with. */
   randomDraws?: RandomDraws;
+  /** The chart with every KaleidBeat `#CONDITIONAL` branch (`ResolvedPlayChart.conditionalChart`), when it has blocks. */
+  conditionalChart?: BeMusicJSON;
   mode: 'auto' | 'manual';
   autoScratch?: boolean;
   playOptions: NodeGameplayWorkerPlayOptions;
@@ -91,6 +96,7 @@ export interface NodeGameplayUIRuntimeInit {
   tuiVisibleNotesLimit?: number;
   tuiNoteHeight: TUINoteHeight;
   judgeWindowMs: number;
+  judgeRuleset: RulesetId;
   highSpeed: number;
   imageResizeAlgorithm: ImageResizeAlgorithm;
   showLaneChannels: boolean;

@@ -734,7 +734,7 @@ describe('player bga', () => {
     }
   });
 
-  test('player bga: tracks gameplay playback end through the last BGA video cue duration', async () => {
+  test('player bga: a video that outlasts the chart does not keep the play going', async () => {
     const baseDir = await mkdtemp(join(tmpdir(), 'be-music-bga-video-size-'));
     try {
       await writeFile(join(baseDir, 'movie.mp4'), '');
@@ -750,7 +750,7 @@ describe('player bga', () => {
         height: 20,
       });
 
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
     } finally {
       await rm(baseDir, { recursive: true, force: true });
     }
@@ -832,7 +832,7 @@ describe('player bga', () => {
       expect(readyState).toBe('ready');
 
       const renderer = await rendererPromise;
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
       expect(parseANSIPixels(renderer?.getANSILines(1.1) ?? [])[10]?.[20]).toEqual({ r: 255, g: 0, b: 0 });
       expect(decodeVideoFramesStreamMock.mock.calls.length - initialDecodeCallCount).toBe(1);
 
@@ -902,7 +902,7 @@ describe('player bga', () => {
       const renderer = await rendererPromise;
 
       expect(decodeVideoFramesStreamMock.mock.calls.length - initialDecodeCallCount).toBe(1);
-      expect(renderer?.playbackEndSeconds).toBeCloseTo(3.5, 6);
+      expect(renderer?.playbackEndSeconds).toBeCloseTo(1, 6);
       expect(parseANSIPixels(renderer?.getANSILines(2.1) ?? [])[10]?.[20]).toEqual({ r: 0, g: 255, b: 0 });
     } finally {
       releaseRemainingFrames?.();
@@ -1606,9 +1606,9 @@ test('HDX terminal BGA uses the full viewport or clips a top-centred source', ()
   const filled = placeHDXBGAFrame(source, 16, 16, 0);
   expect([...filled.opaqueMask]).toEqual(Array(256).fill(1));
   const original = placeHDXBGAFrame(source, 16, 16, 1);
-  expect([...original.opaqueMask.slice(0, 16)]).toEqual(Array(16).fill(1));
+  expect(Array.from(original.opaqueMask).slice(0, 16)).toEqual(Array(16).fill(1));
   expect(original.opaqueMask[8 * 16]).toBe(0);
   const smaller = placeHDXBGAFrame(createSolidANSIFrame(160, 80, 255, 0, 0, 1), 16, 16, 2);
-  expect([...smaller.opaqueMask.slice(0, 16)]).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
+  expect(Array.from(smaller.opaqueMask).slice(0, 16)).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]);
   expect(smaller.opaqueMask[4 * 16 + 4]).toBe(0);
 });

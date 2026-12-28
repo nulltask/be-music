@@ -1,5 +1,7 @@
 import { throwIfAborted } from './abort.ts';
 
+export { withoutUndefined, type EveryField, type NoneLeftOut } from './every-field.ts';
+
 /**
  * Browser-safe equivalent of `node:path.extname`. Returns the trailing-dot suffix of `path` (including the dot
  * itself) or an empty string when the path has no extension. Matches Node's behavior for the cases the
@@ -436,6 +438,13 @@ export function normalizeASCIIBase62Code(code: number): number {
 }
 
 /**
+ * What {@link isMaliciousAssetPath} refuses, as one pattern: a null byte, a leading `/` or `\` (absolute and UNC), a
+ * drive letter, or a segment that is exactly `..`. One test instead of a split per path: asset lookups check every
+ * candidate.
+ */
+const MALICIOUS_ASSET_PATH = /\0|^[/\\]|^[A-Za-z]:[/\\]|(?:^|[/\\])\.\.(?:[/\\]|$)/;
+
+/**
  * bmson 1.0.0 spec MUST — "The implementation must protect from malicious paths. Absolute path: `C:\password.txt` or
  * `/etc/passwd`. Reference to parent directory: `../../../var/www/html/config.php`. Null characters (`\0`)."
  *
@@ -455,24 +464,7 @@ export function isMaliciousAssetPath(path: string): boolean {
   if (typeof path !== 'string' || path.length === 0) {
     return false;
   }
-  if (path.includes('\0')) {
-    return true;
-  }
-  if (path.startsWith('/') || path.startsWith('\\')) {
-    return true;
-  }
-  if (/^[A-Za-z]:[\\/]/.test(path)) {
-    return true;
-  }
-  if (path.startsWith('//') || path.startsWith('\\\\')) {
-    return true;
-  }
-  for (const segment of path.split(/[/\\]/)) {
-    if (segment === '..') {
-      return true;
-    }
-  }
-  return false;
+  return MALICIOUS_ASSET_PATH.test(path);
 }
 
 /**

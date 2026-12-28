@@ -8,11 +8,18 @@ import type { ReplayPlaybackOptions } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { BrowseSort, DifficultyFilter, KeysFilter, HSFix, PlayOptions } from '@be-music/player-scene-model';
 import type { PlayTempoSettings } from './play-tempo-settings.ts';
+import type { SceneNavigation, SceneRouter } from './app/scene-router.ts';
 import type { ReplayAutoSaveRule } from './services/replay-slots.ts';
 import type { ScoreboardSubmitRule } from './scoreboard-submit-rule.ts';
 
 /** Every screen the player shows, each made by its `create*Scene`. */
 export type PlayerScene = SelectScene | DecideScene | PlayScene | ResultScene;
+
+/** What the player asked for, from the moment it was asked: the only way a screen reaches the stage. */
+export type PlayerNavigation = SceneNavigation<PlayerScene, PlayScene, SelectScene>;
+
+/** The player's scene router. */
+export type PlayerRouter = SceneRouter<PlayerScene, PlayScene, SelectScene>;
 
 /**
  * DOM handles passed into the `PlayApp` constructor. The lookups happen once at boot in `main.ts`; the app
@@ -45,6 +52,7 @@ export interface PlayAppElements {
   loadingLabel: HTMLDivElement;
   loadingBarFill: HTMLElement;
   loadingCounter: HTMLDivElement;
+  loadingCancel: HTMLButtonElement;
 }
 
 /**
@@ -241,8 +249,8 @@ export interface PlayerGUIState extends PlayTempoSettings {
    */
   scoreboardSubmitRule: ScoreboardSubmitRule;
   /**
-   * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / That-Which-Must-Not-Be-Named.
-   * It owns every judge rule: the windows, note selection, empty POOR, the long-note style, the gauge and the score.
+   * The compat ruleset the shared engine judges under (`PlayerOptions.judgeRuleset`): LR2 (default) / beatoraja / DX Mode.
+   * It owns every judge rule: the windows, note selection, empty POOR, how a long note is judged (never which kind it is), the gauge and the score.
    * Latched at song start (the Play options folder is disabled during a play) and recorded into the replay.
    */
   judgeRuleset: RulesetId;
@@ -324,10 +332,12 @@ export interface PlayerGUIState extends PlayTempoSettings {
   lr2Earthquake: PlayOptions['lr2Earthquake'];
   lr2Acceleration: PlayOptions['lr2Acceleration'];
   autoScratchNotes: PlayOptions['autoScratchNotes'];
+  playSide: PlayOptions['playSide'];
   judgeTimingAutoAdjust: PlayOptions['judgeTimingAutoAdjust'];
   judgeAlgorithm: PlayOptions['judgeAlgorithm'];
   longNoteModifier: PlayOptions['longNoteModifier'];
   longNoteRate: number;
+  longNoteOverride: PlayOptions['longNoteOverride'];
   extraNoteDepth: number;
   extraNoteScratch: boolean;
   sevenToNinePattern: PlayOptions['sevenToNinePattern'];
@@ -368,12 +378,13 @@ export interface PlayerGUIState extends PlayTempoSettings {
   gaugeAutoShift: PlayOptions['gaugeAutoShift'];
   bottomShiftableGauge: PlayOptions['bottomShiftableGauge'];
   bmsonTotalMode: PlayOptions['bmsonTotalMode'];
+  openingMeasure: PlayOptions['openingMeasure'];
   autoScratch1P: boolean;
   /** 2P auto scratch for the next play. Two-way synced with the LR2 select panel. */
   autoScratch2P: boolean;
   /**
    * ANY KEY (That-Which-Must-Not-Be-Named PC, #751) for the next play: each press takes the nearest note on any lane.
-   * Offered with the `____` judge rules only; a play with it saves no record.
+   * Offered with the `dx` judge rules only; a play with it saves no record.
    */
   anyKey: boolean;
   /** The player's own lane keys over the defaults (Options → Keys, `lane-keys.ts`); read as each play starts. */

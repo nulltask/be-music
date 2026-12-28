@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS, parseBmson } from '../../chart-parser/src/index.ts';
-import { areBMSChartsEquivalent, areBmsonChartsEquivalent, areEventBmsonExtensionsEqual } from './equivalence.ts';
+import {
+  areBMSChartsEquivalent,
+  areBmsonChartsEquivalent,
+  areEventBmsonExtensionsEqual,
+  areFieldsEqual,
+  areObjectsEqual,
+  areValuesEqual,
+} from './equivalence.ts';
 
 const bms = (title: string): string => [`#TITLE ${title}`, '#BPM 150', '#WAV01 kick.wav', '#00111:01'].join('\n');
 
@@ -32,10 +39,74 @@ describe('areEventBmsonExtensionsEqual', () => {
   });
 });
 
+describe('areFieldsEqual', () => {
+  test('compares the fields of either side, one without a value or entries being the same as none', () => {
+    type Fields = Readonly<Record<string, unknown>>;
+    const same: ReadonlyArray<readonly [Fields, Fields]> = [
+      [{}, { a: undefined, b: [], c: {} }],
+      [
+        { a: undefined, b: 1 },
+        { b: 1, c: undefined },
+      ],
+      [
+        { b: 1, a: { x: [1] } },
+        { a: { x: [1], y: undefined }, b: 1 },
+      ],
+    ];
+    const different: ReadonlyArray<readonly [Fields, Fields]> = [
+      [{}, { a: 1 }],
+      [{ a: undefined }, { b: 1 }],
+      [
+        { a: 1, b: undefined },
+        { a: 1, c: null },
+      ],
+      [{ a: [1] }, { a: [2] }],
+    ];
+    for (const [left, right] of same) {
+      expect([areFieldsEqual(left, right), areFieldsEqual(right, left)]).toEqual([true, true]);
+    }
+    for (const [left, right] of different) {
+      expect([areFieldsEqual(left, right), areFieldsEqual(right, left)]).toEqual([false, false]);
+    }
+  });
+
+  test('compares a named field its own way, on whichever side it is', () => {
+    const comparisons = { a: () => true, b: (left: unknown, right: unknown) => (left ?? 0) === (right ?? 0) };
+    expect(areFieldsEqual<{ a?: number; b?: number }>({ a: 1 }, { b: 0 }, comparisons)).toBe(true);
+    expect(areFieldsEqual<{ a?: number; b?: number }>({ a: 1 }, { b: 2 }, comparisons)).toBe(false);
+  });
+});
+
+test('areValuesEqual takes no inherited property for a key', () => {
+  const own = JSON.parse('{"__proto__": {}}') as unknown;
+  expect(areValuesEqual(own, { x: 1 })).toBe(false);
+  expect(areValuesEqual({ toString: 'a' }, { x: 1 })).toBe(false);
+  expect(areValuesEqual(own, JSON.parse('{"__proto__": {}}'))).toBe(true);
+});
+
 describe('areBMSChartsEquivalent', () => {
   test('holds for the same BMS source and fails when a header differs', () => {
     expect(areBMSChartsEquivalent(parseBMS(bms('A')), parseBMS(bms('A')))).toBe(true);
     expect(areBMSChartsEquivalent(parseBMS(bms('A')), parseBMS(bms('B')))).toBe(false);
+  });
+});
+
+describe('areObjectsEqual', () => {
+  const object = { measure: 1, channel: '08', position: [0, 1], value: '01' } as const;
+
+  test('compares the place, channel and value, also of the objects that keep the order of their lines', () => {
+    expect(areObjectsEqual(object, { ...object, position: [0, 4] })).toBe(true);
+    expect(areObjectsEqual(object, { ...object, value: '02' })).toBe(false);
+    expect(areObjectsEqual(object, { ...object, channel: '09' })).toBe(false);
+    expect(areObjectsEqual(object, { ...object, position: [1, 4] })).toBe(false);
+  });
+
+  test('takes no notice of the line an object stands on', () => {
+    expect(areObjectsEqual({ ...object, bmsLineOrder: 3 }, { ...object, bmsLineOrder: 12 })).toBe(true);
+    expect(areObjectsEqual({ ...object, bmsLineOrder: 3 }, object)).toBe(true);
+    const lines = ['#00108:01', '#00108:02'];
+    const [near, far] = [lines, ['#TITLE', ...lines]].map((each) => parseBMS(each.join('\n')).events);
+    expect(near!.every((event, index) => areObjectsEqual(event, far![index]!))).toBe(true);
   });
 });
 

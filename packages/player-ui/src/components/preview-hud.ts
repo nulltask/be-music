@@ -1,6 +1,7 @@
 import { css, html, nothing, type CSSResultGroup, type PropertyDeclarations, type TemplateResult } from 'lit';
 import type { BeMusicDOMGameplayFrame } from '@be-music/player-skin-sdk';
 import { FrameElement } from '../base.ts';
+import type { BeMusicPlaybackOptions } from '../models.ts';
 import { resolveGameplayPanels } from '../gameplay-data.ts';
 import { PREVIEW_PORTRAIT_FONT_RATIO, resolvePreviewInfoBox } from '../preview-layout.ts';
 import { structureStyles } from '../styles/structure.ts';
@@ -12,6 +13,9 @@ import { structureStyles } from '../styles/structure.ts';
  * them. Lay it over `be-music-playfield`; the volume, mute and full-screen state are the
  * host's, set as properties, and so is hiding the controls (`controlsHidden`) while the viewer is idle. A click on the
  * stage pauses and resumes the play unless the host turns it off (`stageTapPauses`), as it does while the viewer plays.
+ * With `autoPlay` or `playbackOptions` set, the controls have a gear that opens their options menu
+ * (`auto-play-change`, `playback-option-change`).
+ * A play still loading its samples and BGA shows a centred spinner with the loaded share (`buffering` part).
  * A paused play shows a centred play button and, under it, Back (`quit-request`), which leaves the play.
  */
 export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFrame> {
@@ -22,6 +26,8 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
     fullscreen: { type: Boolean },
     controlsHidden: { type: Boolean, attribute: 'controls-hidden', reflect: true },
     stageTapPauses: { type: Boolean, attribute: false },
+    autoPlay: { attribute: false },
+    playbackOptions: { attribute: false },
   };
   static override styles: CSSResultGroup = [
     structureStyles,
@@ -125,6 +131,44 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         background: none;
         fill: currentColor;
       }
+      /* Appears after a moment, so a play that loads at once does not flash it. */
+      .buffering {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        display: grid;
+        justify-items: center;
+        gap: 0.6em;
+        padding: 1em 1.2em;
+        border-radius: 0.75em;
+        background: #05070bb3;
+        transform: translate(-50%, -50%);
+        animation: buffering-appear 0.2s ease-out 0.2s backwards;
+      }
+      .spinner {
+        box-sizing: border-box;
+        width: clamp(30px, 10cqh, 52px);
+        height: clamp(30px, 10cqh, 52px);
+        border: 3px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-top-color: currentColor;
+        border-radius: 50%;
+        animation: buffering-spin 0.9s linear infinite;
+      }
+      @keyframes buffering-appear {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes buffering-spin {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation: none;
+        }
+      }
       /* Leaves a paused play: the way back to the list for a phone or tablet, which has no Escape key. */
       .back {
         position: absolute;
@@ -154,6 +198,10 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
   declare controlsHidden: boolean;
   /** A click on the stage pauses and resumes the play. Off, the stage takes no clicks: only the controls pause. */
   declare stageTapPauses: boolean;
+  /** AUTO plays the chart by itself; off, the viewer plays it. No checkbox while unset. */
+  declare autoPlay: boolean | undefined;
+  /** The options menu's sounds, invisible notes and hi-speed. Not in the menu while unset. */
+  declare playbackOptions: BeMusicPlaybackOptions | undefined;
 
   constructor() {
     super();
@@ -214,7 +262,8 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
                 ['GR', judgments.great],
                 ['GD', judgments.good],
                 ['BD', judgments.bad],
-                ['PR', judgments.poor + judgments.emptyPoor],
+                // Every POOR, the empty ones too, under every ruleset.
+                ['PR', score.missCount - judgments.bad],
                 ['FAST', judgments.fast],
                 ['SLOW', judgments.slow],
               ] as const
@@ -227,6 +276,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
             )}
           </dl>
         </div>
+        ${f.stage === 'loading' ? renderBuffering(f.progress) : nothing}
         ${
           f.stage === 'paused'
             ? html`<button
@@ -234,6 +284,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
                   data-size="icon-lg"
                   part="resume"
                   aria-label="Play"
+                  data-tooltip="Play"
                   @click=${() => this.emit('pause-request', undefined)}
                 >
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
@@ -251,7 +302,7 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
         }
       </section>
       <be-music-playback-controls
-        exportparts="bar:controls,seek,play,mute,volume,time,fullscreen"
+        exportparts="bar:controls,seek,play,mute,volume,time,options,options-menu,auto-play,fullscreen"
         .data=${{
           currentSeconds: seconds,
           durationSeconds: f.state.totalSeconds,
@@ -260,7 +311,26 @@ export class BeMusicPreviewHUDElement extends FrameElement<BeMusicDOMGameplayFra
           volume: this.volume,
           muted: this.muted,
           fullscreen: this.fullscreen,
+          ...(this.autoPlay === undefined ? {} : { autoPlay: this.autoPlay }),
+          ...(this.playbackOptions === undefined ? {} : { options: this.playbackOptions }),
         }}
       ></be-music-playback-controls>`;
   }
+}
+
+/** The loading sign over the stage; `progress` is the loaded share from 0 to 1. */
+function renderBuffering(progress = 0): TemplateResult {
+  const percent = Math.round(progress * 100);
+  return html`<div
+    class="buffering"
+    part="buffering"
+    role="progressbar"
+    aria-label="Loading"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow=${percent}
+  >
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Loading ${percent}%</span>
+  </div>`;
 }

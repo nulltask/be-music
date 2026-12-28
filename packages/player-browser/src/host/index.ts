@@ -25,8 +25,10 @@ export {
 // The host API: each screen as a scene, made of its session and the view of the kit's family.
 export { createDecideScene, type DecideScene, type DecideSceneKit, type DecideSceneOptions } from './decide.ts';
 export type { DecideSessionEvents } from '../session/decide/decide-session.ts';
+export { createBeatorajaDecideLoadState, type BeatorajaDecideLoadInput } from '../view/beatoraja/decide-view.ts';
 export { createResultScene, type ResultScene, type ResultSceneKit, type ResultSceneOptions } from './result.ts';
 export type { ResultGaugeGraph, ResultSessionEvents } from '../session/result/result-session.ts';
+export { createBeatorajaResultLoadState, type BeatorajaResultLoadInput } from '../view/beatoraja/result-view.ts';
 export {
   createPlayScene,
   type BGACamera,
@@ -55,7 +57,17 @@ export {
   type SelectSceneKit,
   type SelectSceneOptions,
 } from './select.ts';
-export type { SelectCourseMaker, SelectSessionEvents, SelectStartEntry } from '../session/select/select-session.ts';
+export type {
+  ScoreboardSortRequest,
+  ScoreboardSortSource,
+  SelectCourseMaker,
+  SelectSessionEvents,
+  SelectStartEntry,
+} from '../session/select/select-session.ts';
+
+export type { ReplayAutoSaveSettings } from '../session/select/select-settings.ts';
+export type { SceneVolumeSettings } from '../session/scene-volumes.ts';
+export type { SceneVolumeChannel, SceneVolumes } from '../view/types.ts';
 
 export { SceneController, createSelectController, type SceneStore } from './controllers.ts';
 
@@ -64,6 +76,10 @@ export { keyboardEventToTokens } from '../runtime/web-input-runtime.ts';
 export { PLAY_SCENE_KEY_CODES } from '../session/play/play-keys.ts';
 // What a gamepad's buttons are on the select, decide and result screens.
 export {
+  createGamepadMenuInput,
+  type GamepadMenuInput,
+  type GamepadMenuInputOptions,
+  type GamepadMenuEvent,
   IIDX_GAMEPAD_MENU_BUTTONS,
   STANDARD_GAMEPAD_MENU_BUTTONS,
   type GamepadMenuButton,

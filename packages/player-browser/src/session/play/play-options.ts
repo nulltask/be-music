@@ -1,10 +1,10 @@
-import type { BattleMode, LaneKeyOverrides, LR2ExtraLevel } from '@be-music/player-engine/lanes';
+import type { BattleMode, LaneKeyOverrides, LongNoteOverride, LR2ExtraLevel } from '@be-music/player-engine/lanes';
 /**
  * The options of a play session (`PlaySession`) and of its disposal: everything a host sets for a play, whichever family
  * draws it. `createPlayScene` takes them as its `settings`, `course`, `replay`, `preResolved`, `audio` and `on`.
  */
 
-import type { CourseView, PlayResult, HSFix, RandomMode, SystemSound } from '@be-music/player-scene-model';
+import type { CourseView, PlayResult, HSFix, PlaySide, RandomMode, SystemSound } from '@be-music/player-scene-model';
 import type { GameplayLayoutMode } from '@be-music/player-skin-sdk';
 import type { NonstopStitchMap } from '@be-music/player-engine/course';
 import type {
@@ -15,7 +15,7 @@ import type {
 } from '@be-music/player-engine/replay';
 import type { GaugePick, RulesetId } from '@be-music/player-engine/ruleset';
 import type { JudgeTimingAutoAdjust } from '@be-music/player-engine/display';
-import type { GuideSound, ResolvedPlayChart } from '@be-music/player-engine';
+import type { GuideSound, OpeningMeasure, ResolvedPlayChart } from '@be-music/player-engine';
 import type { CompressorEngine, CompressorParams, TunableCompressor } from '../../runtime/audio-bus.ts';
 import type { AudioOutputBuffer } from '../../runtime/play-audio-graph.ts';
 import type { OutputLatencyCompensation, PlayOutputLatency } from '../../runtime/output-latency.ts';
@@ -82,8 +82,16 @@ export interface PlaySessionOptions {
   onChartFinished?: (result: PlayResult) => void;
   /** When true, every note is auto-judged as PERFECT at its scheduled time. */
   autoPlay?: boolean;
+  /**
+   * The play can hand its lanes between the player and AUTO while it runs (`PlaySession.setAutoPlay`): it runs as a
+   * manual play whose lanes AUTO has while {@link autoPlay} is true, it can seek either way, and it is practice from
+   * its start (no saved results, no replay).
+   */
+  autoPlaySwitch?: boolean;
   /** Opt in to manual seeking; seeking turns the play into practice. */
   allowSeek?: 'practice';
+  /** Start the chart as soon as it is ready, without the theme's intro (`playIntroMs`). */
+  skipIntro?: boolean;
   /** A previous course stage sought: keep this stage out of recording and records too. */
   practice?: boolean;
   /**
@@ -100,12 +108,25 @@ export interface PlaySessionOptions {
    * `DEFAULT_HISPEED` (2.0).
    */
   initialHiSpeed?: number;
+  /** The fastest hi-speed the player can pick in this play; `HISPEED_MAX` (6.0) without one. */
+  hiSpeedMax?: number;
+  /**
+   * Whether the chart lasts until its last sound has rung out: the play time, the seek range and the end of the play all
+   * wait for it. Off by default, where the chart ends with its last note or sound start, as LR2 and beatoraja end it.
+   * An LRX chart keeps the end its format defines, and a PRACTICE play the end of its range.
+   */
+  playAudioTail?: boolean;
   /**
    * Fires when the player changes the hi-speed during play (`ArrowUp` / `ArrowDown`), with the new value on the same
    * scale as {@link initialHiSpeed} — before any HS-FIX rescaling — so a host can remember it and seed the next play
    * with it. Not fired for `PlaySession.setHiSpeed` writes, which come from the host.
    */
   onHiSpeedChange?: (hiSpeed: number, normalLevel?: number, floating?: boolean) => void;
+  /**
+   * Fires when the player changes a side's LIFT during play (its height or whether it is on), with the height as a
+   * fraction of the lane, so a host can remember it for the next play as it does the hi-speed. Not fired for a replay.
+   */
+  onLiftChange?: (side: PlaySide, lift: number, liftOn: boolean) => void;
   /**
    * Where the play skin is moved to and how far it is scaled (LR2's 1 / 2 + the arrows), in design pixels: the play
    * starts with it, and reports each change through {@link onSkinAdjustChange} for the next play.
@@ -203,13 +224,15 @@ export interface PlaySessionOptions {
   customJudge?: import('@be-music/player-engine/ruleset').BeatorajaCustomJudge;
   longNoteModifier?: import('@be-music/player-scene-model').PlayOptions['longNoteModifier'];
   longNoteRate?: number;
+  /** Long Note Override: every long note as one kind, under every ruleset; `'AUTO'` (default) keeps the chart's. */
+  longNoteOverride?: LongNoteOverride;
   sevenToNinePattern?: import('@be-music/player-engine/lanes').SevenToNinePattern;
   sevenToNineType?: import('@be-music/player-engine/lanes').SevenToNineType;
   battleMode?: BattleMode;
   dBattleScratch?: boolean;
   /** PRACTICE range and rules (`PlayerOptions.practice`), under every ruleset; set with `practice` so nothing is saved. */
   practiceRange?: import('@be-music/player-engine').PlayerOptions['practice'];
-  /** beatoraja LN MODE for charts whose long-note mode is undefined. */
+  /** beatoraja LN MODE for charts whose long-note mode is undefined, under every ruleset. */
   longNoteMode?: 'LN' | 'CN' | 'HCN';
   lr2ExtraMode?: boolean;
   lr2ExtraLevel?: LR2ExtraLevel;
@@ -233,6 +256,11 @@ export interface PlaySessionOptions {
   bottomShiftableGauge?: import('@be-music/player-scene-model').PlayOptions['bottomShiftableGauge'];
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
   /**
+   * What to do with a chart whose first note stands at its very start: `'lr2'` (default) plays it one measure later, as
+   * LR2 does; `'OFF'` plays it as written. A replay plays as it was recorded.
+   */
+  openingMeasure?: OpeningMeasure;
+  /**
    * 1P side auto-scratch flag — when true, the scratch lane (channel 16) auto-judges as PERFECT at every note's
    * scheduled time even when {@link autoPlay} is off. The player only has to play the keys.
    */
@@ -246,6 +274,12 @@ export interface PlaySessionOptions {
   anyKey?: boolean;
   /** The player's own lane keys over the defaults (`LaneModeOptions.laneKeys`); a replay plays its recorded channels. */
   laneKeys?: LaneKeyOverrides;
+  /**
+   * The side a 5 / 7 KEY single-play chart is played on (`LaneModeOptions.playSide`): `'2P'` plays its lanes with the 2P
+   * side's keys and draws them on the 2P side in the built-in skins. Defaults to `'1P'`. The chart, its judgment and the
+   * replay are the same on either side.
+   */
+  playSide?: PlaySide;
   /** The player's own START / SELECT keys over the defaults; the play records their presses in the replay. */
   controlKeys?: ControlKeyOverrides;
   /** The player's own keys for the play's operations (`control-actions.ts`), over their defaults. */
@@ -312,7 +346,7 @@ export interface PlaySessionOptions {
   replayView?: Readonly<ReplayPlaybackOptions>;
   /**
    * Judgment-window ruleset for the shared engine (`PlayerOptions.judgeRuleset`): `'lr2'` (default) / `'beatoraja'`
-   * / `'____'`. Recorded into the replay; replays re-apply the log's own value instead.
+   * / `'dx'`. Recorded into the replay; replays re-apply the log's own value instead.
    */
   judgeRuleset?: RulesetId;
   /**
@@ -493,9 +527,16 @@ export interface PlaySessionOptions {
   showInvisibleNotes?: boolean;
   /**
    * The chart's `#RANDOM` / `#SWITCH` branches as the decide screen drew them (`DecideScene.resolved`), so the play
-   * plays the branches the screen showed. Without it the play draws its own; a replay always plays its log's.
+   * plays the branches the screen showed. Without it the play draws its own; a replay always plays its log's. A host
+   * that resolves the chart itself keeps the `#CONDITIONAL` branches (`resolvePlayChart` with `conditionalBranches`);
+   * without them the play takes `#DEFAULT` only.
    */
   preResolved?: ResolvedPlayChart;
+  /**
+   * The `LAMP` a KaleidBeat `#CONDITIONAL` condition reads: the clear lamp of the player's best on the chart when the
+   * play starts, as its index in `CLEAR_LAMPS` (`PlayerOptions.conditionalLamp`). 0 when absent.
+   */
+  conditionalLamp?: number;
   /**
    * The host's audio service: the play opens its own context and bus through it (`openPlayGraph`). Without one the play
    * makes them itself.

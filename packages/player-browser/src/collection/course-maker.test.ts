@@ -9,7 +9,7 @@ import {
   type CourseMakerChange,
 } from './course-maker.ts';
 import { createChartHashLookup } from './course.ts';
-import type { CourseDefinition } from '@be-music/player-engine/course';
+import { createRandomMixCourse, type CourseDefinition } from '@be-music/player-engine/course';
 import type { LibraryChart } from '@be-music/player-scene-model';
 
 function chartEntry(id: string, text: string): LibraryChart {
@@ -65,6 +65,16 @@ describe('CourseMaker', () => {
     expect(changes).toContain('settings');
   });
 
+  test.each([4, 6, 8])('makes a course of charts that declare #%sK, apart from other key modes', async (keys) => {
+    const courses = maker();
+    const declared = ['a', 'b'].map((id) => chartEntry(id, `#${keys}K\n#00111:01\n#00112:01`));
+    courses.start('nonstop');
+    expect(await courses.append(declared[0]!)).toEqual({ ok: true });
+    expect(await courses.append(declared[1]!)).toEqual({ ok: true });
+    expect(await courses.append(SEVEN[2]!)).toEqual({ ok: false, reason: 'key-mode' });
+    expect(courses.finish()).toMatchObject({ keyMode: keys, stages: [{ title: 'A' }, { title: 'B' }] });
+  });
+
   test('cancels or trims a course being made, and keeps an empty one unsaved', async () => {
     const courses = maker();
     courses.start('grade');
@@ -76,6 +86,17 @@ describe('CourseMaker', () => {
     courses.cancel();
     expect(courses.draft).toBeUndefined();
     expect(courses.courses).toEqual([]);
+  });
+
+  test('steps any connection of a long NONSTOP course from the one it has', () => {
+    const stages = Array.from({ length: 12 }, (_, index) => ({ md5: `${index}`.padStart(32, '0'), keyMode: 7 }));
+    const drawn = createRandomMixCourse('nonstop', stages, { defaultConnection: 'cut' })!;
+    const courses = maker();
+    courses.keepRandomMix(drawn);
+    const stepped = courses.stepConnection(courses.stepConnection(drawn, 5, 1)!, 10, 1)!;
+    expect(stepped.connections).toEqual(
+      Array.from({ length: 11 }, (_, index) => (index === 5 || index === 10 ? 'cut-fit' : 'cut')),
+    );
   });
 
   test('edits, renames and deletes a saved course', async () => {
@@ -258,6 +279,16 @@ describe('RANDOM MIX', () => {
     expect(named.difficulty).toBeUndefined();
     expect(createRandomMixCandidate(DOUBLE)).toMatchObject({ keyMode: 10, level: 0, estimatedDifficulty: 1 });
     expect(createRandomMixCandidate(DOUBLE).difficulty).toBeUndefined();
+  });
+
+  test('reads the key count a chart declares, whatever lanes it uses', () => {
+    const declared = chartEntry('k', '#4K\n#00111:01');
+    expect(createRandomMixChart(declared, 'a'.repeat(32)).keyMode).toBe(4);
+    expect(createRandomMixCandidate(declared).keyMode).toBe(4);
+    const hinted = chartEntry('m', '#00111:01');
+    hinted.chart.bmson.info = { ...hinted.chart.bmson.info, modeHint: 'beat-7k' };
+    expect(createRandomMixChart(hinted, 'b'.repeat(32)).keyMode).toBe(7);
+    expect(createRandomMixCandidate(hinted).keyMode).toBe(7);
   });
 
   test('saves a played RANDOM MIX as a course of the player own', () => {

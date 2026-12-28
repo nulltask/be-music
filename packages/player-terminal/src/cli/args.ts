@@ -44,7 +44,10 @@ export interface CLIArgs {
   judgeWindowMs?: number;
   /** Compat ruleset the engine judges under (`PlayerOptions.judgeRuleset`). Defaults to LR2. */
   judgeRuleset?: RulesetId;
+  chartCompatibility?: 'kaleidbeat-1.0.4';
   bmsonTotalMode?: import('@be-music/player-engine/ruleset').BmsonTotalMode;
+  /** What to do with a note at the very start of the chart (`resolveOpeningMeasureSeconds`). Defaults to `lr2`. */
+  openingMeasure?: import('@be-music/player-engine/lanes').OpeningMeasure;
   /**
    * Gauge pick, in LR2's names; each ruleset maps it onto its own line-up. Defaults to `GROOVE`. Qualified with a source
    * (`lr2:HARD`), it runs that source's gauge under whichever ruleset judges.
@@ -54,6 +57,8 @@ export interface CLIArgs {
   endOnFailure?: boolean;
   debugActiveAudio: boolean;
   renderAudioPath?: string;
+  /** A SoundFont file for a chart that needs one and brings none (`PlayerOptions.soundFontPath`). */
+  soundFontPath?: string;
   audio: boolean;
   volume?: number;
   bgmVolume?: number;
@@ -270,6 +275,10 @@ function consumeCLIValueArg(args: CLIArgs, rawArgs: string[], index: number): nu
     case '--debug-judge-window':
       args.judgeWindowMs = Number.parseInt(rawValue, 10);
       return index + 1;
+    case '--chart-compatibility':
+      if (rawValue !== 'kaleidbeat-1.0.4') throw new Error('Expected --chart-compatibility kaleidbeat-1.0.4.');
+      args.chartCompatibility = rawValue;
+      return index + 1;
     case '--ruleset':
       args.judgeRuleset = parseCLIRuleset(rawValue);
       return index + 1;
@@ -278,11 +287,18 @@ function consumeCLIValueArg(args: CLIArgs, rawArgs: string[], index: number): nu
         throw new Error('Expected --bmson-total-mode beatoraja or spec.');
       args.bmsonTotalMode = rawValue;
       return index + 1;
+    case '--opening-measure':
+      if (rawValue !== 'lr2' && rawValue !== 'off') throw new Error('Expected --opening-measure lr2 or off.');
+      args.openingMeasure = rawValue === 'off' ? 'OFF' : 'lr2';
+      return index + 1;
     case '--gauge':
       args.gauge = parseCLIGauge(rawValue);
       return index + 1;
     case '--render-audio':
       args.renderAudioPath = rawValue;
+      return index + 1;
+    case '--soundfont':
+      args.soundFontPath = readRequiredCLIPathArg(rawValue, '--soundfont');
       return index + 1;
     case '--audio-tail':
       args.audioTailSeconds = Number.parseFloat(rawValue);
@@ -431,7 +447,7 @@ function parseImageResizeAlgorithmArg(raw: string | undefined): ImageResizeAlgor
 export function printUsage(): void {
   process.stdout.write(
     [
-      'Usage: bms-player <input.(bms|bme|bml|pms|bmson|n2s|lrs|json)|directory> [options]',
+      'Usage: bms-player <input.(bms|bme|bml|pms|bmc|bmd|bmson|n2s|lrs|json)|directory> [options]',
       '',
       'Essential options:',
       '  --auto                    Enable auto play mode (default: off)',
@@ -443,6 +459,7 @@ export function printUsage(): void {
       '  --high-speed <rate>       TUI note fall speed multiplier, 0.5-10.0 in 0.5 steps (default: 1.0)',
       '  --audio / --no-audio      Enable or disable in-game audio playback (default: on)',
       '                           Audio backend: node-web-audio-api (fixed)',
+      '  --soundfont <path>        SoundFont for a .bmd chart or #MIDIFILE without one (default: fetched once and cached)',
       '  --tui / --no-tui          Enable or disable TUI play screen (default: on in TTY)',
       '                           When disabled, playback runs in AUTO mode and prints realtime trigger logs',
       '  --kitty-graphics          Enable Kitty graphics protocol BGA rendering when supported (default: on)',
@@ -481,7 +498,9 @@ export function printUsage(): void {
       'Developer/debug:',
       '  --debug-active-audio      Show currently sounding key-sound filenames on play screen (default: off)',
       '  --bmson-total-mode <mode>  bmson TOTAL 0: beatoraja (default) | spec (no recovery)',
-      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | ____ | plugout',
+      '  --opening-measure <mode>  Chart with a note at its very start: lr2 (default, one measure later) | off',
+      '  --chart-compatibility kaleidbeat-1.0.4   Use KaleidBeat branch and keyboard handling',
+      '  --ruleset <name>       Compat ruleset: lr2 (default) | beatoraja | dx | plugout',
       `  --gauge <name>         Gauge: GROOVE (default) | ${CLI_GAUGES.slice(1).join(' | ')},`,
       "                         or <source>:<NAME> for a source's gauge under any ruleset (lr2:HARD, beatoraja:EX-HARD)",
       '  --no-end-on-failure    Keep playing after a survival gauge empties (default: the play ends there)',

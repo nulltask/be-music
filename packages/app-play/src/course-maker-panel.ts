@@ -13,7 +13,6 @@ import {
   LR2_MAX_PLAYED_STAGES,
   LR2_NONSTOP_CONNECTIONS,
   LR2_RANDOM_MIX_SETTING_RANGES,
-  parseLR2NonstopConnections,
   serializeBeatorajaCourseFile,
   serializeLR2CourseFile,
   type CourseConstraint,
@@ -40,11 +39,10 @@ export const CONNECTION_LABELS: Readonly<Record<NonstopConnection, string>> = {
 
 const KIND_LABELS: Readonly<Record<CourseKind, string>> = { expert: 'EXPERT', nonstop: 'NONSTOP', grade: 'GRADE' };
 
-/** The connection after each stage but the last of a saved NONSTOP course, as its header holds them. */
+/** The connection after each stage but the last of a saved NONSTOP course; a missing one plays as FADE. */
 export function madeCourseConnections(course: CourseDefinition): NonstopConnection[] {
   if (course.kind !== 'nonstop') return [];
-  const header = course.source.format === 'lr2crs' ? course.source.header : '';
-  return parseLR2NonstopConnections(header).slice(0, Math.max(0, course.stages.length - 1));
+  return course.stages.slice(1).map((_stage, index) => course.connections?.[index] ?? 'fade');
 }
 
 /** The constraint choices of each group, as beatoraja's course editor offers them; the first one is "none". */

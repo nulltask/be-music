@@ -62,8 +62,9 @@ export class RecordingService {
       const fadeWindowMs = fadeMs + 50;
       if (holdMs >= fadeWindowMs && gameplay.fadeOutRecording) {
         await new Promise<void>((resolve) => setTimeout(resolve, entranceMs + holdMs - fadeWindowMs));
-        gameplay.fadeOutRecording(fadeMs);
-        await new Promise<void>((resolve) => setTimeout(resolve, fadeWindowMs));
+        // The recorder resolves once its fully faded frame is captured, which a slow scene renders late; hold black after.
+        await gameplay.fadeOutRecording(fadeMs);
+        await new Promise<void>((resolve) => setTimeout(resolve, fadeWindowMs - fadeMs));
       } else {
         await new Promise<void>((resolve) => setTimeout(resolve, entranceMs + holdMs));
       }

@@ -185,6 +185,27 @@ describe('io in the Lua sandbox', () => {
     });
   });
 
+  it('keeps the bytes of what the skin wrote, and counts and seeks in them', () => {
+    // A Japanese title cut to 5 bytes ends inside its second letter.
+    expect(
+      run([
+        'local cut = string.sub("あい", 1, 5)',
+        'local all = ""',
+        'for byte = 0, 255 do all = all .. string.char(byte) end',
+        'local f = io.open("g.txt", "w") f:write(cut, "\\n", all) f:close()',
+        'f = io.open("g.txt")',
+        'local size = f:seek("end")',
+        'f:seek("set")',
+        'local first = f:read(3)',
+        'local tail = f:read()',
+        'local rest = f:read("a")',
+        'f:close()',
+        'local line for text in io.lines("g.txt") do line = line or text end',
+        'return { size = size, first = first, tail = tail == string.sub(cut, 4), rest = rest == all, line = line == cut }',
+      ]),
+    ).toEqual({ size: 262, first: 'あ', tail: true, rest: true, line: true });
+  });
+
   it('keeps nothing from one runtime to the next', () => {
     run(['local f = io.open("f.txt", "w") f:write("state") f:close()', 'return {}']);
     expect(run(['return { missing = io.open("f.txt") == nil }'])).toEqual({ missing: true });
@@ -215,5 +236,92 @@ describe('io in the Lua sandbox', () => {
         'return { read = io.read() == nil, write = io.write("x") == nil, lines = lines }',
       ]),
     ).toEqual({ read: true, write: true, lines: 0 });
+  });
+});
+
+describe('the files of the theme', () => {
+  const FILES = new Map([
+    ['m_select/list.txt', 'one\r\ntwo\r\n'],
+    ['m_select/log.txt', 'old\n'],
+  ]);
+  const read = (lines: readonly string[], writtenFiles = new Map<string, string>()): unknown => {
+    const result = evaluateBeatorajaLuaSkin({
+      entry: enc(lines.join('\n')),
+      modules: [],
+      writtenFiles,
+      dofileResolver: (path) => {
+        const text = FILES.get(path);
+        return text === undefined ? undefined : enc(text);
+      },
+    });
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  };
+
+  it('reads one the skin ships, by its path from the working directory, without the carriage returns of its lines', () => {
+    const writtenFiles = new Map<string, string>();
+    expect(
+      read(
+        [
+          'local path, names = "skin/m_select/list.txt", {}',
+          'for line in io.open(path, "r"):lines() do names[#names + 1] = line end',
+          'for line in io.lines(path) do names[#names + 1] = line end',
+          'return { names = names, raw = #io.open(path, "rb"):read("*a") }',
+        ],
+        writtenFiles,
+      ),
+    ).toEqual({ names: ['one', 'two', 'one', 'two'], raw: 10 });
+    expect(writtenFiles.size).toBe(0);
+  });
+
+  it('appends to it and empties it in memory, and then reads what was written', () => {
+    expect(
+      read([
+        'local path = "m_select/log.txt"',
+        'local f = io.open(path, "a") f:write("new") f:close()',
+        'local appended = io.open(path):read("*a")',
+        'f = io.open(path, "w") f:close()',
+        'return { appended = appended, emptied = io.open(path):read("*a") }',
+      ]),
+    ).toEqual({ appended: 'old\nnew', emptied: '' });
+    expect(FILES.get('m_select/log.txt')).toBe('old\n');
+  });
+});
+
+describe('a file a host hands from one evaluation to the next', () => {
+  /** ModernChic's play skin in short: the last title played, cut to 32 bytes, on the first line of a file. */
+  const SKIN = [
+    'local title = string.sub(require("main_state").text(12), 1, 32)',
+    'local before',
+    'local file = io.open("last.txt", "r")',
+    'if file then',
+    '  for line in file:lines() do before = before or line end',
+    '  file:close()',
+    'end',
+    'file = io.open("last.txt", "w")',
+    'file:write(title .. "\\n")',
+    'file:close()',
+    'return { same = title == before }',
+  ].join('\n');
+
+  it.each([
+    ['an ASCII title', 'A title of more than thirty-two characters'],
+    ['a Japanese title cut between two letters', `ab${'あ'.repeat(20)}`],
+    ['a Japanese title cut inside a letter', 'あ'.repeat(20)],
+  ])('finds %s again', (_name, title) => {
+    const writtenFiles = new Map<string, string>();
+    const play = (): unknown => {
+      const result = evaluateBeatorajaLuaSkin({
+        entry: enc(SKIN),
+        modules: [],
+        skinConfig: {},
+        runtimeContext: { text: () => title },
+        writtenFiles,
+      });
+      if (!result.ok) throw new Error(result.error.message);
+      return result.value;
+    };
+    expect(play()).toEqual({ same: false });
+    expect(play()).toEqual({ same: true });
   });
 });

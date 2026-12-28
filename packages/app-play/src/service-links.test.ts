@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vite-plus/test';
-import { footerServiceOrigins, scoreboardAvatarURL, scoreboardLink, siteOfPlayHost } from './service-links.ts';
+import {
+  footerServiceOrigins,
+  scoreboardAvatarURL,
+  scoreboardLink,
+  siteOfPlayHost,
+  registryOrigin,
+  isRegistryIssuer,
+} from './service-links.ts';
 
 describe('siteOfPlayHost', () => {
   test('finds the site under a play host, preview included', () => {
@@ -48,11 +55,11 @@ describe('configured origins', () => {
     );
   });
 
-  test('the footer links the configured services, with Accounts under the Dashboard', () => {
-    expect(footerServiceOrigins(origins)).toEqual({
+  test('the footer links the configured services', () => {
+    expect(footerServiceOrigins({ ...origins, registry: 'https://registry.someone.workers.dev' })).toEqual({
       dashboard: 'https://dashboard.someone.workers.dev/',
-      accounts: 'https://dashboard.someone.workers.dev/account',
       scoreboard: 'https://scoreboard.someone.workers.dev/',
+      registry: 'https://registry.someone.workers.dev/',
     });
     expect(footerServiceOrigins({})).toEqual({});
   });
@@ -72,5 +79,42 @@ describe('scoreboardLink', () => {
 
   test('anywhere else links production', () => {
     expect(scoreboardLink('/players/abc', 'localhost')).toBe('https://scoreboard.be-music.app/players/abc');
+  });
+});
+
+describe('registryOrigin', () => {
+  test('follows the configured Registry, else the site next to the player', () => {
+    expect(registryOrigin('play.be-music.app', { registry: 'https://registry.example/x' })).toBe(
+      'https://registry.example',
+    );
+    expect(registryOrigin('play.preview.be-music.app', {})).toBe('https://registry.preview.be-music.app');
+    expect(registryOrigin('localhost', {})).toBe('https://registry.be-music.app');
+  });
+});
+
+test('routes only configured avatar images through the preview player', () => {
+  const hostname = 'play.preview.be-music.app';
+  const dashboard = 'https://preview.be-music.app';
+  const scoreboard = 'https://scoreboard.preview.be-music.app';
+  const origins = { dashboard, scoreboard, sameOriginAvatars: true };
+  const path = '/profiles/nulltask/avatar?v=g';
+  expect(scoreboardAvatarURL(dashboard + path, hostname, origins)).toBe(path);
+  expect(scoreboardAvatarURL('/players/a_b/avatar?v=123', hostname, origins)).toBe('/players/a_b/avatar?v=123');
+  expect(scoreboardAvatarURL(dashboard + path, hostname, { dashboard, scoreboard })).toBe(dashboard + path);
+  for (const other of [
+    scoreboard + path,
+    'https://cdn.example' + path,
+    dashboard + '/profiles/nulltask',
+    dashboard + path.replace('/avatar', '/avatar/extra'),
+  ]) {
+    expect(scoreboardAvatarURL(other, hostname, origins)).toBe(other);
+  }
+});
+
+describe('isRegistryIssuer', () => {
+  test('matches the Registry by origin only', () => {
+    expect(isRegistryIssuer('https://registry.be-music.app', 'https://registry.be-music.app/')).toBe(true);
+    expect(isRegistryIssuer('https://registry.example', 'https://registry.be-music.app')).toBe(false);
+    expect(isRegistryIssuer('not a url', 'https://registry.be-music.app')).toBe(false);
   });
 });

@@ -1,8 +1,7 @@
 import { html, nothing, render } from 'lit';
-import { resolveChart } from '@be-music/chart-model';
 import type { AudioService } from '@be-music/player-browser/audio';
 import type { BrowserAssetSource } from '@be-music/player-browser/collection';
-import { practiceReadsJudgeRankAndTotal, type RulesetId } from '@be-music/player-engine/ruleset';
+import { practiceReadsJudgeRank, practiceReadsTotal, type RulesetId } from '@be-music/player-engine/ruleset';
 import {
   keepPracticeGauge,
   practiceGaugeSource,
@@ -13,7 +12,6 @@ import {
 import {
   chartScoreRangeTimes,
   defineBeMusicElements,
-  layoutChartScore,
   type BeMusicUIEvent,
   type ChartScoreBarRange,
   type ChartScoreLayout,
@@ -25,6 +23,7 @@ import { optionLabel } from './options/labels.ts';
 import { practiceGaugeItems } from './options/play-option-items.ts';
 import {
   describePracticeBars,
+  layoutPracticeScore,
   practiceBarWindow,
   practiceBaseBPM,
   shouldPreviewPickedBar,
@@ -115,12 +114,7 @@ const LAYOUTS = new WeakMap<LibraryChart, ChartScoreLayout | null>();
 function layoutOf(chart: LibraryChart): ChartScoreLayout | undefined {
   let layout = LAYOUTS.get(chart);
   if (layout === undefined) {
-    try {
-      const laidOut = layoutChartScore(resolveChart(chart.chart), { omitEmptyFirstBar: true });
-      layout = laidOut.bars.length > 0 ? laidOut : null;
-    } catch {
-      layout = null;
-    }
+    layout = layoutPracticeScore(chart.chart) ?? null;
     LAYOUTS.set(chart, layout);
   }
   return layout ?? undefined;
@@ -387,6 +381,7 @@ export class PracticeBarsDialog {
         ${number('practiceRestAfter', 'REST AFTER (bars)', 0, 8)}
         <label class="practice-bars-check">
           <input
+            class="input"
             type="checkbox"
             .checked=${options.practiceCarriedLongNotes}
             @change=${(event: Event) =>
@@ -435,12 +430,8 @@ export class PracticeBarsDialog {
             : nothing
         }
         ${number('practiceStartGauge', 'GAUGE VALUE', 1, 120)}
-        ${
-          practiceReadsJudgeRankAndTotal(ruleset)
-            ? html`${number('practiceJudgeRank', 'JUDGERANK (0 = chart)', 0, 400)}
-              ${number('practiceTotal', 'TOTAL (0 = chart)', 0, 5000)}`
-            : nothing
-        }
+        ${practiceReadsJudgeRank(ruleset) ? number('practiceJudgeRank', 'JUDGERANK (0 = chart)', 0, 400) : nothing}
+        ${practiceReadsTotal(ruleset) ? number('practiceTotal', 'TOTAL (0 = chart)', 0, 5000) : nothing}
       </fieldset>
     </div>`;
   }

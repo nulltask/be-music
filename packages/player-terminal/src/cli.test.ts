@@ -107,12 +107,20 @@ describe('player cli', () => {
     expect(parseArgs(['chart.bms', '--ln-type-auto']).inferBmsLNTypeWhenMissing).toBe(true);
   });
 
+  test('keeps chart compatibility independent of judgment rules', () => {
+    expect(parseArgs(['chart.bms']).chartCompatibility).toBeUndefined();
+    expect(
+      parseArgs(['chart.bms', '--chart-compatibility', 'kaleidbeat-1.0.4', '--ruleset', 'beatoraja']),
+    ).toMatchObject({ chartCompatibility: 'kaleidbeat-1.0.4', judgeRuleset: 'beatoraja' });
+    expect(() => parseArgs(['chart.bms', '--chart-compatibility', 'other'])).toThrow(/chart-compatibility/);
+  });
+
   test('parses --ruleset and --gauge, and rejects unknown values', () => {
     expect(parseArgs(['chart.bms']).judgeRuleset).toBeUndefined(); // LR2 is the engine default
     expect(parseArgs(['chart.bms']).gauge).toBeUndefined();
 
     expect(parseArgs(['chart.bms', '--ruleset', 'beatoraja']).judgeRuleset).toBe('beatoraja');
-    expect(parseArgs(['chart.bms', '--ruleset', '____']).judgeRuleset).toBe('____');
+    expect(parseArgs(['chart.bms', '--ruleset', 'dx']).judgeRuleset).toBe('dx');
     expect(parseArgs(['chart.bms', '--gauge', 'hard']).gauge).toBe('HARD');
     expect(parseArgs(['chart.bms', '--gauge', 'death-corrected']).gauge).toBe('DEATH-CORRECTED');
 
@@ -495,6 +503,39 @@ describe('player cli', () => {
 
     expect(lines[0]).toContain('\u001b[38;2;0;0;0;48;2;255;255;255mL');
     expect(lines[1]).toContain('\u001b[38;2;255;255;255;48;2;0;0;0m[');
+  });
+
+  test('cli: fits loading lines with full-width text into the terminal', () => {
+    const stageFileImage = { width: 48, height: 6, rgb: new Uint8Array(48 * 6 * 3), lines: [] };
+    const kittyImage = { pixelWidth: 1, pixelHeight: 1, cellWidth: 48, cellHeight: 6, rgb: new Uint8Array(3) };
+    for (const options of [
+      {},
+      { stageFileImage },
+      { stageFileImage: { ...stageFileImage, kittyImage }, useKittyGraphics: true },
+    ]) {
+      const lines = createPlayLoadingProgressScreenLines(
+        '/譜面/桜の花びら.bms',
+        { ratio: 0.5, message: 'Parsing chart file...' },
+        { columns: 48, ...options },
+      );
+      expect(lines.map(measureMusicSelectTestDisplayWidth)).toEqual(Array.from({ length: 6 }, () => 48));
+      expect(stripANSITestCodes(lines[5]!).trimEnd()).toBe('File: /譜面/桜の花びら.bms');
+    }
+  });
+
+  test('cli: colours a character after full-width text by the stage pixel under its own column', () => {
+    // Black up to column 11, white from column 12 on: `File: /譜面` takes 11 columns, and the slash after it one more.
+    const rgb = new Uint8Array(48 * 6 * 3).fill(255);
+    for (let column = 0; column < 12; column += 1) rgb.fill(0, (5 * 48 + column) * 3, (5 * 48 + column + 1) * 3);
+    const lines = createPlayLoadingProgressScreenLines(
+      '/譜面/a.bms',
+      { ratio: 0.5, message: 'Parsing chart file...' },
+      { columns: 48, stageFileImage: { width: 48, height: 6, rgb, lines: [] } },
+    );
+
+    expect(lines[5]).toContain(
+      '\u001b[38;2;255;255;255;48;2;0;0;0mFile: /譜面/\u001b[38;2;0;0;0;48;2;255;255;255ma.bms',
+    );
   });
 
   test('cli: overlays loading text onto full-screen STAGEFILE output', () => {
@@ -943,6 +984,11 @@ describe('player cli', () => {
     expect(resolveMusicSelectNavigationAction(undefined, createKey('f', undefined, true))).toBe('page-down');
   });
 
+  test('cli: interprets g/G as the first and last music-select entry', () => {
+    expect(resolveMusicSelectNavigationAction('g', createKey('g'))).toBe('first');
+    expect(resolveMusicSelectNavigationAction('G', createKey('g', 'G', false))).toBe('last');
+  });
+
   test('cli: interprets s/S as music-select HIGH-SPEED controls', () => {
     expect(resolveMusicSelectNavigationAction('s', createKey('s'))).toBe('increase-high-speed');
     expect(resolveMusicSelectNavigationAction('S', createKey('s', 'S', false))).toBe('decrease-high-speed');
@@ -989,4 +1035,11 @@ test('bmson TOTAL zero policy is explicit and validates its mode', () => {
   expect(parseArgs(['chart.bmson', '--bmson-total-mode', 'spec']).bmsonTotalMode).toBe('spec');
   expect(parseArgs(['chart.bmson', '--bmson-total-mode', 'beatoraja']).bmsonTotalMode).toBe('beatoraja');
   expect(() => parseArgs(['chart.bmson', '--bmson-total-mode', 'invalid'])).toThrow(/bmson-total-mode/);
+});
+
+test('--opening-measure picks LR2’s blank measure or the chart as written, and validates its value', () => {
+  expect(parseArgs(['chart.bms']).openingMeasure).toBeUndefined();
+  expect(parseArgs(['chart.bms', '--opening-measure', 'lr2']).openingMeasure).toBe('lr2');
+  expect(parseArgs(['chart.bms', '--opening-measure', 'off']).openingMeasure).toBe('OFF');
+  expect(() => parseArgs(['chart.bms', '--opening-measure', 'on'])).toThrow(/opening-measure/);
 });

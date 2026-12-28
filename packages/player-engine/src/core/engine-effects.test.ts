@@ -34,21 +34,22 @@ function setup(mode: JudgeTimingAutoAdjust = 'BEATORAJA', audioSession?: { playG
 
 test('records every accepted calibration before publishing it, including several hits in one frame', () => {
   const play = setup();
+  play.timing.value = 100;
   play.effect({ kind: 'judge-combo', seconds: 1.9, judge: 'GOOD', combo: 1, channel: '16', signedDeltaMs: 150 });
   play.effect({ kind: 'judge-combo', seconds: 1.95, judge: 'GREAT', combo: 2, channel: '11', signedDeltaMs: -45 });
   expect(play.recordOptionChange.mock.calls).toEqual([
-    [2, { judgeTimingMs: 505 }],
-    [2, { judgeTimingMs: 503 }],
+    [2, { judgeTimingMs: 105 }],
+    [2, { judgeTimingMs: 104 }],
   ]);
   expect(play.pushCommand.mock.calls).toEqual([
-    [{ kind: 'judge-timing', value: 505 }],
-    [{ kind: 'judge-timing', value: 503 }],
+    [{ kind: 'judge-timing', value: 105 }],
+    [{ kind: 'judge-timing', value: 104 }],
   ]);
-  expect(play.timing.value).toBe(503);
+  expect(play.timing.value).toBe(104);
   expect(play.publishJudgeCombo).toHaveBeenCalledTimes(2);
-  // A later manual adjustment is the next sample's base.
+  // A later manual adjustment is the next sample's base; the half millisecond left over still counts.
   play.timing.value = -10;
-  play.effect({ kind: 'judge-combo', seconds: 2, judge: 'PERFECT', combo: 3, signedDeltaMs: 15 });
+  play.effect({ kind: 'judge-combo', seconds: 2, judge: 'PERFECT', combo: 3, signedDeltaMs: 45 });
   expect(play.timing.value).toBe(-9);
 });
 
@@ -121,4 +122,39 @@ test('each judgment plays its guide sound through an audio session that has them
   // A session without guide sounds is left alone.
   const silent = setup('OFF', {});
   expect(() => silent.effect({ kind: 'judge-combo', judge: 'GREAT', combo: 1 })).not.toThrow();
+});
+
+test('an empty POOR is published with the lane pressed and what it is, a missed note without', () => {
+  const play = setup('OFF');
+  play.effect({
+    kind: 'judge-combo',
+    judge: 'POOR',
+    combo: 4,
+    channel: '21',
+    poor: 'empty',
+    emptyPoorDeltaMs: -300,
+  });
+  play.effect({ kind: 'judge-combo', seconds: 3, judge: 'POOR', combo: 0, channel: '12', signedDeltaMs: 300 });
+  expect(play.publishJudgeCombo.mock.calls).toEqual([
+    ['POOR', 4, '21', undefined, undefined, 'empty', -300, undefined],
+    ['POOR', 0, '12', undefined, 300, undefined, undefined, undefined],
+  ]);
+  play.effect({
+    kind: 'judge-combo',
+    judge: 'BAD',
+    combo: 0,
+    channel: '12',
+    signedDeltaMs: -150,
+    keepsNote: true,
+  });
+  expect(play.publishJudgeCombo.mock.calls.at(-1)).toEqual([
+    'BAD',
+    0,
+    '12',
+    undefined,
+    -150,
+    undefined,
+    undefined,
+    true,
+  ]);
 });

@@ -41,6 +41,26 @@ describe('resolvePlayChart', () => {
     const plain = parseChart('#00111:01', 'bms');
     expect(resolvePlayChart(plain, { random: () => 0.5 })).toEqual({ chart: plain, randomDraws: [] });
   });
+
+  test('asked to keep the #CONDITIONAL branches, resolves a chart without any as it does unasked', () => {
+    for (const chart of [SOURCE, parseChart('#00111:01', 'bms')]) {
+      const options = { random: () => 0.9 };
+      expect(resolvePlayChart(chart, { ...options, conditionalBranches: true })).toEqual(
+        resolvePlayChart(chart, options),
+      );
+    }
+  });
+
+  test('keeps the #CONDITIONAL branches of a chart that was resolved before', () => {
+    const source = parseChart(
+      ['#CONDITIONAL 1', '#WHEN MISS>=1', '#00111:01', '#DEFAULT', '#00112:01', '#ENDCONDITIONAL'].join('\n'),
+      'bms',
+    );
+    const first = resolvePlayChart(source, { conditionalBranches: true });
+    expect(first.conditionalChart?.bms.conditionalBlocks).toHaveLength(1);
+    const again = resolvePlayChart(first.conditionalChart!, { conditionalBranches: true });
+    expect(again.conditionalChart).toEqual(first.conditionalChart);
+  });
 });
 
 describe('resolveChartRulesetFacts', () => {
@@ -49,6 +69,9 @@ describe('resolveChartRulesetFacts', () => {
     ['9 KEY (PMS-STD)', '#00111:01\n#00122:01\n#001D1:01\n#00232:01', '.pms'],
     ['5 KEY SP', '#001D1:01\n#00232:01', '.bms'],
     ['UNKNOWN', '#TITLE Empty', '.bms'],
+    // A nanasi pedal chart scores its pedal lane, long notes included, where a FREE ZONE would not count.
+    ['FOOTPEDAL', '#LNTYPE 1\n#00111:01\n#00117:01010101\n#00257:0101', 'songs/FP/a.bms'],
+    ['FOOTPEDAL', '#LNTYPE 1\n#00111:01\n#00126:01010101\n#00266:0101', 'songs/a.bms'],
   ])('matches playback facts for %s', (laneMode, input, laneModeExtension) => {
     const json = parseChart(input, 'bms');
     const options = { laneModeExtension };

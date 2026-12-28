@@ -1,0 +1,63 @@
+import { migrateStorage, migrationSchema } from '../gc/migrate.ts';
+import { reportBlobGC } from '../gc/report.ts';
+import type { Hono } from 'hono';
+import type { AppEnv } from '../context.ts';
+import { readJSONBody } from '../http/body.ts';
+import {
+  decideReport,
+  decisionSchema,
+  listReports,
+  moderatorTakedown,
+  requireModerator,
+  takedownSchema,
+} from '../moderation/moderation.ts';
+import { intakeSchema, readIntake, setIntake } from '../operations/intake.ts';
+import { deliverOutbox } from './v0-releases.ts';
+import { privateJSON, uuidParam } from './v0.ts';
+
+/**
+ * The moderators' API (docs/registry-spec.md section 10): reports and takedowns. Anyone who is not a moderator gets
+ * 404, as for a route that does not exist.
+ */
+export function mountAdminRoutes(v0: Hono<AppEnv>): void {
+  v0.get('/admin/gc/report', async (c) => {
+    await requireModerator(c);
+    return privateJSON(c, await reportBlobGC(c.env, c.get('deps').now()));
+  });
+
+  v0.post('/admin/storage/migrate', async (c) => {
+    const actor = await requireModerator(c);
+    return privateJSON(c, await migrateStorage(c, actor, await readJSONBody(c.req.raw, migrationSchema)));
+  });
+
+  v0.get('/admin/reports', async (c) => {
+    await requireModerator(c);
+    return privateJSON(c, { items: await listReports(c, c.req.query()) });
+  });
+
+  v0.post('/admin/reports/:id/decision', async (c) => {
+    const actor = await requireModerator(c);
+    const input = await readJSONBody(c.req.raw, decisionSchema);
+    const decided = await decideReport(c, actor, uuidParam(c, 'id'), input);
+    deliverOutbox(c);
+    return privateJSON(c, decided);
+  });
+
+  v0.get('/admin/intake', async (c) => {
+    await requireModerator(c);
+    return privateJSON(c, await readIntake(c.env.DB));
+  });
+
+  v0.put('/admin/intake', async (c) => {
+    const actor = await requireModerator(c);
+    return privateJSON(c, await setIntake(c, actor, await readJSONBody(c.req.raw, intakeSchema)));
+  });
+
+  v0.post('/admin/releases/:id/takedown', async (c) => {
+    const actor = await requireModerator(c);
+    const { reason } = await readJSONBody(c.req.raw, takedownSchema);
+    const release = await moderatorTakedown(c, actor, uuidParam(c, 'id'), reason);
+    deliverOutbox(c);
+    return privateJSON(c, release);
+  });
+}

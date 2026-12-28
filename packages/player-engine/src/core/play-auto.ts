@@ -1,3 +1,4 @@
+import { collectZoneInnerNotes } from './judged-zones.ts';
 import type { PlayerHCNLaneState } from './ui-signal-bus.ts';
 import { resolveAltModifierLabel } from '../utils.ts';
 import {
@@ -7,13 +8,21 @@ import {
   type AutoJudgeConfig,
   type AutoJudgeInput,
 } from './auto-judge-core.ts';
+import type { TimedPlayableNote } from '../playable-notes.ts';
 import { clampToReversal } from './judge-core.ts';
-import { resolveLongNoteEndSeconds, resolveRulesetLongNoteMode, toUILongNoteMode } from './judge-rules.ts';
+import { hasHellChargeTicks } from '../ruleset/long-note.ts';
+import {
+  insertPendingAutoLongNote,
+  resolveLongNoteEndSeconds,
+  resolvePlayableLongNoteMode,
+  toUILongNoteMode,
+} from './judge-rules.ts';
 import { printLaneMap, writePlayableSampleTriggerEventLog } from './engine-trace.ts';
 import { createRealtimeAudioCursor } from './play-audio-cursor.ts';
 import type { PlaySession } from './play-session.ts';
 import { createSeekRebuildSink } from './play-seek.ts';
 import type { JudgeStrategy, PlayJudge, PlayJudgeSeek } from './play-strategy.ts';
+import type { LaneHandover } from './play-takeover.ts';
 
 /**
  * The AUTO judge strategy: the auto judge core (`auto-judge-core.ts`) resolves every note as chart time reaches it,
@@ -49,20 +58,36 @@ function rebuildSteps(config: AutoJudgeConfig, seconds: number): number[] {
   return [...steps].sort((a, b) => a - b);
 }
 
-function createAutoJudge(session: PlaySession): PlayJudge {
-  const { playbackChart, uiEnabled, writeOutput, wavResources, idBase, audioSession, totalSeconds } = session;
+/** The judge of AUTO play, which can hand its lanes on (`play-takeover.ts`). */
+export interface AutoPlayJudge extends PlayJudge {
+  /** What the judge taking the lanes at chart second `nowSec` goes on from. */
+  handOver(nowSec: number): LaneHandover;
+}
+
+/**
+ * The AUTO judge. With `takeover` it takes the lanes of a manual play partway: it goes on from the combo so far,
+ * finishes the long notes in flight, leaves the notes already judged as they are and plays the rest, the ones just
+ * past (still unjudged) at once. A manual play keeps its LRX chain notes out of the background audio, so AUTO sounds
+ * them after each note here.
+ */
+export function createAutoJudge(session: PlaySession, takeover?: LaneHandover): AutoPlayJudge {
+  const { playbackChart, uiEnabled, writeOutput, wavResources, idBase, audioSession } = session;
   const { scorableNotes } = playbackChart;
   const config: AutoJudgeConfig = {
     ruleset: session.ruleset,
     scorableNotes,
     landmineNotes: playbackChart.landmineNotes,
     invisibleNotes: playbackChart.invisibleNotes,
+    dummyNotes: playbackChart.dummyNotes,
     keyLabels: new Map(playbackChart.laneBindings.map((binding) => [binding.channel, binding.keyLabel])),
     // Only the terminal log writes traces; with a UI they would be built and discarded on every judgment.
     omitTraceEffects: uiEnabled,
     // LR2 negative-BPM reversal (#134): AUTO play freezes there like manual play — no judging and no audio past it
     // (the realtime streams are cut in `collectRealtimeAudioTriggers`), and a mirrored display clock.
-    reversalSeconds: session.resolvedChart.reversal?.seconds,
+    get reversalSeconds() {
+      return session.chartInPlay.reversal?.seconds;
+    },
+    ...(session.conditional !== undefined ? { conditional: session.conditional } : {}),
   };
   let autoJudge = createAutoJudgeState(config, session.score);
   const empty: readonly PlayerHCNLaneState[] = [];
@@ -70,11 +95,7 @@ function createAutoJudge(session: PlaySession): PlayJudge {
     if (autoJudge.pendingLongNotes.length === 0) return empty;
     const lanes: PlayerHCNLaneState[] = [];
     for (const { note, endSeconds } of autoJudge.pendingLongNotes) {
-      if (
-        seconds >= note.seconds &&
-        seconds < endSeconds &&
-        resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) === 3
-      ) {
+      if (seconds >= note.seconds && seconds < endSeconds && hasHellChargeTicks(resolvePlayableLongNoteMode(note))) {
         lanes.push({ channel: note.channel, gaining: true });
       }
     }
@@ -84,15 +105,39 @@ function createAutoJudge(session: PlaySession): PlayJudge {
     runAutoJudgeStep(autoJudge, input, session.applyJudgeEffect);
   };
   // Note keysounds freeze with the judge pump at an LR2 negative-BPM reversal (#134).
+  // The tail sounds of long notes, by copies of their notes, which do not follow the notes' `judged` mark.
+  const tailSounds = new Map<object, TimedPlayableNote>();
+  // The inner notes of a judged FREE ZONE sound as the notes do; the zone's own note is silent.
+  const soundingNotes = [...scorableNotes, ...collectZoneInnerNotes(scorableNotes)];
+  // The notes the player hit before AUTO took the lanes have sounded. AUTO can judge a note before it sounds it, where a
+  // `#CONDITIONAL` block brings the note in, and the notes of a branch not taken are marked judged as well.
+  const playerNotes = new Set<object>(
+    takeover === undefined ? [] : soundingNotes.filter((note) => note.judged && !note.conditionalHidden),
+  );
+  // Whether a keysound's note is in play. A tail belongs to the `#CONDITIONAL` branch its note is in.
+  const isInPlay = (note: TimedPlayableNote): boolean => !(tailSounds.get(note) ?? note).conditionalHidden;
   const noteKeysounds = createRealtimeAudioCursor(
-    scorableNotes
-      .flatMap((note) =>
-        note.endSoundEvent && note.endSeconds !== undefined
-          ? [note, { ...note, seconds: note.endSeconds, event: note.endSoundEvent, soundEvents: undefined }]
-          : [note],
-      )
+    soundingNotes
+      .flatMap((note) => {
+        if (!note.endSoundEvent || note.endSeconds === undefined) return [note];
+        const tail = {
+          ...note,
+          get seconds() {
+            return note.endSeconds!;
+          },
+          event: note.endSoundEvent,
+          soundEvents: undefined,
+        };
+        tailSounds.set(tail, note);
+        return [note, tail];
+      })
       .sort((left, right) => left.seconds - right.seconds),
     (note) => {
+      if (!isInPlay(note)) return;
+      if (takeover !== undefined && !tailSounds.has(note)) {
+        if (playerNotes.has(note)) return;
+        if (note.chainSounds) session.chainSounds.schedule(note.seconds, note.chainSounds);
+      }
       for (const event of note.soundEvents ?? [note.event]) {
         if (!uiEnabled) {
           writePlayableSampleTriggerEventLog(
@@ -109,17 +154,31 @@ function createAutoJudge(session: PlaySession): PlayJudge {
       }
     },
     (seconds) => clampToReversal(autoJudge.config, seconds),
+    session.conditional,
   );
-  let judgedThroughSeconds = 0;
+  let judgedThroughSeconds = session.chartStartSeconds;
+  if (takeover !== undefined) {
+    autoJudge.combo = takeover.combo;
+    for (const held of takeover.longNotes)
+      insertPendingAutoLongNote(autoJudge.pendingLongNotes, held.note, held.endSeconds);
+    // The notes just past that the player had not hit yet sound now, partway; AUTO judges them on its first tick.
+    noteKeysounds.seek(takeover.fromSeconds, (note, offsetSeconds) => {
+      if (note.judged || tailSounds.has(note) || !isInPlay(note)) return;
+      for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
+    });
+    judgedThroughSeconds = takeover.fromSeconds;
+  }
 
   /** A fresh judge re-simulated from the start to `seconds`, the keysounds still ringing there started partway. */
   const seek = (seconds: number): PlayJudgeSeek => {
     autoJudge = createAutoJudgeState(config, session.score);
+    playerNotes.clear();
     const rebuild = createSeekRebuildSink(session.summary);
     for (const at of [...rebuildSteps(config, seconds), seconds]) {
       runAutoJudgeStep(autoJudge, { kind: 'advance', nowSec: at }, rebuild.emit);
     }
     noteKeysounds.seek(seconds, (note, offsetSeconds) => {
+      if (!isInPlay(note)) return;
       for (const event of note.soundEvents ?? [note.event]) audioSession?.triggerEventAt?.(event, offsetSeconds);
     });
     judgedThroughSeconds = seconds;
@@ -131,23 +190,31 @@ function createAutoJudge(session: PlaySession): PlayJudge {
         channel: note.channel,
         beat: note.beat,
         endBeat: typeof note.endBeat === 'number' && note.endBeat > note.beat ? note.endBeat : undefined,
-        mode: toUILongNoteMode(resolveRulesetLongNoteMode(config.ruleset.longNoteStyle, note) ?? 2),
+        mode: toUILongNoteMode(resolvePlayableLongNoteMode(note) ?? 2),
       })),
     };
   };
 
   return {
     judge: (tick) => {
+      // The keysounds from a block on wait for its branch, which the step takes after judging the notes before the block.
       noteKeysounds.triggerUntil(tick.scheduledSec);
       step({ kind: 'advance', nowSec: tick.nowSec });
+      if (session.conditional) noteKeysounds.triggerUntil(tick.scheduledSec);
       judgedThroughSeconds = tick.nowSec;
     },
     seek,
+    advanceTo: (seconds) => step({ kind: 'advance', nowSec: seconds }),
     judgedThroughSeconds: (tick) => tick.nowSec,
     isSettled: () => noteKeysounds.done && isAutoJudgeSettled(autoJudge),
     isClosed: () => false,
-    finish: () => step({ kind: 'finish', totalSeconds }),
+    finish: () => step({ kind: 'finish', totalSeconds: session.totalSeconds }),
     settledThroughSeconds: () => judgedThroughSeconds,
+    handOver: (nowSec) => ({
+      fromSeconds: nowSec,
+      combo: autoJudge.combo,
+      longNotes: [...autoJudge.pendingLongNotes],
+    }),
   };
 }
 

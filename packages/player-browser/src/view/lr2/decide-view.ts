@@ -6,13 +6,7 @@
  * ({@link resolveLR2DecideTiming}).
  */
 
-import {
-  LR2_SPECIAL_GRAPHIC,
-  type LR2DestinationRect,
-  type LR2ImageElement,
-  type LR2Skin,
-  type LR2SpecialGraphic,
-} from '@be-music/skin-lr2';
+import { LR2_SPECIAL_GRAPHIC, loadedLR2Skin, type LR2Skin, type LR2SpecialGraphic } from '@be-music/skin-lr2';
 import { LR2_TIMER } from '@be-music/skin-lr2/ids';
 import { resolveLR2DecideState, resolveLR2DecideTimers, type LR2SceneState } from '@be-music/skin-lr2/state';
 import type { LibraryChart } from '@be-music/player-scene-model';
@@ -21,18 +15,21 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { LR2Kit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
-import { disposeChildren } from '../../stage/pixi-utils.ts';
-import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
-import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
-import { evaluateElementDestination, makeLR2StaticImageSprite } from '../../skin/lr2/render.ts';
-import { isDestinationVisible, makeLR2TextSprite, resolveScaledViewport } from '../../skin/lr2/scene-render.ts';
+import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import { listLR2SceneElements, type LR2SceneContext, type LR2SceneElement } from '../../skin/lr2/scene-elements.ts';
+import { resolveScaledViewport } from '../../skin/lr2/scene-render.ts';
 import {
   LR2ChartGraphicTextureStore,
   LR2SkinTextureStore,
-  collectDecideSkinTexturePaths,
-  resolveSolidSpecialGraphicTexture,
+  collectSceneSkinTexturePaths,
 } from '../../skin/lr2/scene-textures.ts';
+import { LR2SkinText } from '../../skin/lr2/skin-text.ts';
 import type { DecideFrame, DecideIntent, DecideView, IntentSink, SceneViewTiming } from '../types.ts';
+import { readDecideIds, withBeatorajaIds } from './dialect-state.ts';
+import { FrameRate } from '../beatoraja/screen-clock.ts';
+import { releaseLR2FontSheets } from './scene-fonts.ts';
+import { LR2FrameRate, lr2SceneInputs } from './scene-inputs.ts';
 
 const log = logger('decide');
 
@@ -81,10 +78,10 @@ export class LR2DecideView implements DecideView {
   private readonly background = new Graphics();
   /**
    * The chart's `#STAGEFILE`, drawn over the whole canvas between the background and the skin, so the skin's chrome
-   * (title plates, difficulty stickers, slide-in lines) paints over it, as on LR2's decide screen. Empty for a chart
+   * (title plates, difficulty stickers, slide-in lines) paints over it, as on LR2's decide screen. Hidden for a chart
    * without one.
    */
-  private readonly stageFileLayer = new Container();
+  private readonly stageFile = new Sprite();
   private readonly skinLayer = new Container();
   /** Keeps the skin's artwork out of the letterbox bars. */
   private readonly designClipMask = new Graphics();
@@ -97,11 +94,16 @@ export class LR2DecideView implements DecideView {
   private readonly source: BrowserAssetSource | undefined;
   private readonly skinTextures = new LR2SkinTextureStore();
   private readonly chartGraphicTextures = new LR2ChartGraphicTextureStore();
-  /** The skin's `#LR2FONT` bitmap fonts, once loaded. */
-  private bitmapFonts: ReadonlyMap<number, LR2LoadedFont> = new Map();
+  /** The skin's elements in the order it declares them. */
+  private elements: readonly LR2SceneElement[] | undefined;
+  /** The skin's sprites and texts, kept from one frame to the next. */
+  private readonly skinSlice = new LR2DrawSlice(this.skinLayer);
+  private readonly skinText: LR2SkinText;
   /** The frame being drawn: its clock and its running timers. */
   private nowMs = 0;
   private timers: ReadonlyMap<number, number> = new Map();
+  private readonly frameRate = new LR2FrameRate();
+  private readonly beatorajaFrameRate = new FrameRate();
   private host: PixiSceneHost | undefined;
   private emit: IntentSink<DecideIntent> | undefined;
   private built = false;
@@ -110,12 +112,14 @@ export class LR2DecideView implements DecideView {
   public constructor(kit: LR2Kit, options: LR2DecideViewOptions = {}) {
     this.kit = kit;
     this.source = options.source;
+    this.skinText = new LR2SkinText(kit.skin.systemFonts);
     this.timing = resolveLR2DecideTiming(kit.skin);
   }
 
   /** An LR2 kit carries nothing but its skin, which the view keeps: another skin needs another view. */
   public updateKit(kit: LR2Kit): void {
-    if (kit.skin !== this.kit.skin) log.warn('a decide view keeps its skin; ignoring a kit of another skin');
+    if (loadedLR2Skin(kit.skin) !== loadedLR2Skin(this.kit.skin))
+      log.warn('a decide view keeps its skin; ignoring a kit of another skin');
   }
 
   /**
@@ -142,9 +146,13 @@ export class LR2DecideView implements DecideView {
 
   public dispose(): void {
     if (this.disposed) return;
+    const host = this.host;
     this.detach();
     this.disposed = true;
     this.root.parent?.removeChild(this.root);
+    this.skinSlice.destroy();
+    releaseLR2FontSheets(host, this.skinText.fonts);
+    this.skinText.clear();
     try {
       this.skinTextures.dispose();
       this.chartGraphicTextures.dispose();
@@ -182,14 +190,21 @@ export class LR2DecideView implements DecideView {
       this.cachedDesignWidth = designWidth;
       this.cachedDesignHeight = designHeight;
     }
-    disposeChildren(this.stageFileLayer);
-    disposeChildren(this.skinLayer);
     this.drawStageFile(frame.chart, designWidth, designHeight);
     // The decide skin's ops and texts: the chart's difficulty and key mode, its title, artist, …, and the course's.
+    const state = resolveLR2DecideState({
+      ...lr2SceneInputs(frame, frame.playChart, this.frameRate),
+      chart: frame.chart,
+      options: frame.playOptions,
+      ...(frame.volumes !== undefined ? { volumes: frame.volumes } : {}),
+      customOps: skin.customOps,
+      ...(frame.course !== undefined ? { course: frame.course } : {}),
+      ...(frame.replay === true ? { replay: true } : {}),
+    });
     this.drawSkin(
       skin,
       frame.chart,
-      resolveLR2DecideState({ chart: frame.chart, ...(frame.course !== undefined ? { course: frame.course } : {}) }),
+      skin.dialect === 'beatoraja' ? withBeatorajaIds(state, readDecideIds(frame, this.beatorajaFrameRate)) : state,
     );
   }
 
@@ -200,24 +215,26 @@ export class LR2DecideView implements DecideView {
     this.designRoot.label = 'decide/root';
     this.viewportBackground.label = 'decide/viewport-bg';
     this.background.label = 'decide/background';
-    this.stageFileLayer.label = 'decide/stagefile';
+    this.stageFile.label = 'decide/stagefile-backdrop';
+    this.stageFile.visible = false;
     this.skinLayer.label = 'decide/skin';
     this.designClipMask.label = 'decide/design-clip';
     this.root.addChild(this.viewportBackground, this.designRoot);
-    this.designRoot.addChild(this.background, this.stageFileLayer, this.skinLayer, this.designClipMask);
+    this.designRoot.addChild(this.background, this.stageFile, this.skinLayer, this.designClipMask);
     this.designRoot.mask = this.designClipMask;
   }
 
   private async loadSkinTextures(): Promise<void> {
     const skin = this.kit.skin;
-    await this.skinTextures.preload(skin, collectDecideSkinTexturePaths(skin), () => !this.disposed);
+    await this.skinTextures.preload(skin, collectSceneSkinTexturePaths(skin), () => !this.disposed);
   }
 
   private async loadBitmapFonts(): Promise<void> {
     const skin = this.kit.skin;
     if (skin.lr2FontPaths.length === 0) return;
-    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files);
-    if (!this.disposed) this.bitmapFonts = loaded;
+    const loaded = await loadSkinBitmapFonts(skin.lr2FontPaths, skin.files, listUsedLR2FontSlots(skin));
+    if (this.disposed) releaseLR2FontSheets(this.host, loaded);
+    else this.skinText.fonts = loaded;
   }
 
   /**
@@ -226,45 +243,31 @@ export class LR2DecideView implements DecideView {
    * frame and shows from a later one; without a stage file the background shows through.
    */
   private drawStageFile(chart: LibraryChart, designWidth: number, designHeight: number): void {
-    if (!chart.chart.metadata.stageFile) return;
-    const texture = this.chartGraphicTexture(chart, LR2_SPECIAL_GRAPHIC.STAGEFILE);
+    const texture = chart.chart.metadata.stageFile
+      ? this.chartGraphicTexture(chart, LR2_SPECIAL_GRAPHIC.STAGEFILE)
+      : undefined;
+    this.stageFile.visible = texture !== undefined;
     if (texture === undefined) return;
-    const sprite = new Sprite(texture);
-    sprite.label = 'decide/stagefile-backdrop';
-    sprite.position.set(0, 0);
-    sprite.width = designWidth;
-    sprite.height = designHeight;
-    this.stageFileLayer.addChild(sprite);
+    this.stageFile.texture = texture;
+    this.stageFile.width = designWidth;
+    this.stageFile.height = designHeight;
   }
 
   private drawSkin(skin: LR2Skin, chart: LibraryChart, state: LR2SceneState): void {
-    const { ops } = state;
-    for (const image of skin.images) {
-      const dst = this.evaluateElementDst(image);
-      if (!isDestinationVisible(dst, ops, this.timerActive)) continue;
-      const sprite = this.makeStaticImageSprite(image, dst, chart);
-      if (sprite) this.skinLayer.addChild(sprite);
-    }
-    for (const text of skin.texts) {
-      const dst = this.evaluateElementDst(text);
-      if (!isDestinationVisible(dst, ops, this.timerActive)) continue;
-      const value = state.text(text.st);
-      if (value === undefined || value.length === 0) continue;
-      this.skinLayer.addChild(
-        makeLR2TextSprite(value, text, dst, {
-          maxFontSize: 22,
-          bitmapFonts: this.bitmapFonts,
-          systemFontSizes: skin.systemFontSizes,
-        }),
-      );
-    }
-  }
-
-  private evaluateElementDst(element: {
-    destination: LR2DestinationRect;
-    keyframes: LR2DestinationRect[];
-  }): LR2DestinationRect {
-    return evaluateElementDestination(element, this.elapsedSinceTimer);
+    this.elements ??= listLR2SceneElements(skin);
+    const context: LR2SceneContext = {
+      skin,
+      state,
+      textures: this.skinTextures.asReadonlyMap(),
+      text: this.skinText,
+      elapsedSinceTimer: this.elapsedSinceTimer,
+      timerActive: this.timerActive,
+      resolveSpecialGraphicTexture: (path) => this.chartGraphicTexture(chart, path),
+    };
+    this.skinText.begin();
+    this.skinSlice.begin();
+    for (const element of this.elements) element.draw(context, this.skinSlice);
+    this.skinSlice.end();
   }
 
   /** How long `timer` has run on the frame's clock; 0 before it starts, which holds an element at its first keyframe. */
@@ -276,23 +279,12 @@ export class LR2DecideView implements DecideView {
   /** Whether `timer` runs on the frame: timer 0 always does; an element on a timer that has not started stays hidden. */
   private readonly timerActive = (timer: number): boolean => timer === LR2_TIMER.SCENE_START || this.timers.has(timer);
 
-  private makeStaticImageSprite(image: LR2ImageElement, dst: LR2DestinationRect, chart: LibraryChart) {
-    return makeLR2StaticImageSprite(image, dst, {
-      textures: this.skinTextures.asReadonlyMap(),
-      elapsedSinceTimer: this.elapsedSinceTimer,
-      resolveSpecialGraphicTexture: (path) => this.chartGraphicTexture(chart, path),
-    });
-  }
-
   /**
-   * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`, or the solid `*BLACK` /
-   * `*WHITE`) for the chart; the first miss starts loading it, and a later frame draws it.
+   * The texture of one of LR2's chart-bound images (`*BANNER`, `*STAGEFILE`, `*BACKBMP`) for the chart; the first miss
+   * starts loading it, and a later frame draws it.
    */
   private chartGraphicTexture(chart: LibraryChart, path: LR2SpecialGraphic): Texture | undefined {
-    return (
-      resolveSolidSpecialGraphicTexture(path) ??
-      this.chartGraphicTextures.resolveFromSource(this.source, chart, path, () => undefined)
-    );
+    return this.chartGraphicTextures.resolveFromSource(this.source, chart, path, () => undefined);
   }
 
   private readonly handlePointerDown = (): void => {

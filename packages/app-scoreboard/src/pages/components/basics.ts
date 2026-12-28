@@ -1,8 +1,8 @@
-import { avatarTemplate } from '@be-music/service-web-theme/server';
+import { avatarTemplate, localTimeTemplate } from '@be-music/service-web-theme/server';
 import type { PageContent } from '../template.ts';
 import { html, nothing } from '@be-music/service-web-theme/server';
 /** Shared building blocks of the Scoreboard pages: links, tags, lamps, filter chips, table frames. */
-import type { HelpId } from '../help-topics.ts';
+import { helpHref, type HelpId } from '../help-topics.ts';
 import { HelpTip } from './help-tip.ts';
 import { formatTimestamp, lampStyle } from '../format.ts';
 import { type Messages } from '../i18n/index.ts';
@@ -21,6 +21,14 @@ export function playerAppHref(pageURL: string): string {
   const match = /^scoreboard\.(.+)$/.exec(new URL(pageURL).hostname.toLowerCase());
   return `https://play.${match?.[1] ?? 'be-music.app'}/`;
 }
+
+/** The link that plays a score's replay in the web player at `playerURL` (docs/replay-browser.md, "Replay links"). */
+export function watchReplayHref(playerURL: string, scoreId: string): string {
+  const url = new URL('/', playerURL);
+  url.searchParams.set('replay', scoreId);
+  return url.href;
+}
+
 export const courseHref = (courseFingerprint: string): string => `/courses/${encodeURIComponent(courseFingerprint)}`;
 export const courseRunHref = (courseScoreId: string): string => `/course-scores/${encodeURIComponent(courseScoreId)}`;
 
@@ -30,6 +38,16 @@ export const NUM = 'text-end tabular-nums';
 /** What the column abbreviations stand for, shown on hover. */
 export const BP_MEANING = 'BP = B+P: BADs plus POORs (empty POORs count as POORs). Lower is better.';
 export const DJ_MEANING = 'DJ Rank: the score rate in ninths, from F up to AAA (8/9 of the maximum EX-Score).';
+
+/** Says that the Scoreboard calculated a play's score itself, with the help on what it checks. */
+export function CalculatedScoreNote(messages: Messages) {
+  const t = messages.score;
+  return html`<p class="text-muted-foreground text-sm">
+    ${t.calculatedFrom}${' '}<a class="underline underline-offset-4" href=${helpHref('verification')}
+      >${t.whatWeCheck}</a
+    >
+  </p>`;
+}
 
 /** A small outlined label next to a name or a title. */
 export function Tag(props: { children: PageContent }) {
@@ -163,17 +181,12 @@ export function Avatar(props: { src: string; size: number; class?: string }) {
   return avatarTemplate({ src: props.src, size: props.size, className: props.class });
 }
 
-/** UTC fallback for no-script visitors; the Lit custom element owns the localized shadow content. */
+/** UTC fallback for no-script visitors; `<be-music-local-time>` shows the viewer's zone over it. */
 export function LocalTime(props: { at: number; precision?: 'minute' | 'day' | 'relative'; compact?: boolean }) {
   const utc = formatTimestamp(props.at);
   const precision = props.precision ?? 'minute';
   const text = precision === 'day' ? utc.slice(0, 10) : props.compact ? utc.replace(' UTC', '') : utc;
-  const dateTime = new Date(props.at).toISOString();
-  return html`<be-music-local-time datetime=${dateTime} utc=${utc} precision=${precision}
-    ><time datetime=${dateTime} data-local=${precision ?? nothing} title=${utc ?? nothing}
-      >${text}</time
-    ></be-music-local-time
-  >`;
+  return localTimeTemplate({ at: props.at, fallback: utc, text, precision });
 }
 
 /** A section's heading with an optional note at its end (a count, a hint), on one baseline. */

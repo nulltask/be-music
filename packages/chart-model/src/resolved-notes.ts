@@ -6,16 +6,22 @@ import {
   type BeMusicJSON,
 } from '@be-music/chart-source';
 import { resolveBMSLongNotes, resolveLNOBJLongNotes, type BeatResolver, type ChartPlayVariant } from './index.ts';
+import { classifyExtensionChannel } from './extension-channels.ts';
 import {
   DEFAULT_LONG_NOTE_MODE,
+  isLongNoteMode,
   resolveChartLongNoteMode,
   resolveLandmineDamage,
+  resolveLandmineDamageBase,
   type LongNoteMode,
 } from './note-rules.ts';
 import type { TimingResolver } from './timing.ts';
 
-/** What a resolved note is: a judged tap, a judged long note, a landmine, or an invisible (keysound-only) object. */
-export type ResolvedNoteKind = 'tap' | 'ln' | 'mine' | 'invisible';
+/**
+ * What a resolved note is: a judged tap, a judged long note, a landmine, an invisible (keysound-only) object, or a
+ * KaleidBeat potion (the opposite of a mine).
+ */
+export type ResolvedNoteKind = 'tap' | 'ln' | 'mine' | 'invisible' | 'potion';
 
 /**
  * One note of a resolved chart, with every format rule already applied: the lane is the playable `1x` / `2x` channel
@@ -35,10 +41,24 @@ export interface ResolvedNote {
   readonly lnMode?: LongNoteMode;
   /** `ln` only: the note sits on a FREE ZONE column (`17` / `27` in the That-Which-Must-Not-Be-Named families), which has a fixed one-beat tail. */
   readonly freeZone?: true;
+  /**
+   * `ln` only: a judged FREE ZONE (KaleidBeat's `SF`-`SI` objects) on the FREE ZONE column `17` / `27`, from `beat` to
+   * `endBeat`. The whole zone is one judged note of the scratch lane beside it (`16` / `26`).
+   */
+  readonly judgedZone?: true;
+  /**
+   * `tap` only: the note lies inside a {@link judgedZone} of its lane. Hitting it counts towards the zone's judgment;
+   * it has none of its own and is not counted as a note.
+   */
+  readonly zoneInner?: true;
   /** The keysound slot (the object value normalized under the chart's `#BASE`). For a mine, its object value. */
   readonly sampleKey: string;
   /** `mine` only: the gauge damage in percent (`resolveLandmineDamage`). */
   readonly damage?: number;
+  /** `potion` only: the gauge recovery in percent (`resolvePotionRecovery`). */
+  readonly recovery?: number;
+  /** A KaleidBeat dummy note (`ResolvedChart.dummyNotes`): drawn like its `kind` and never judged. */
+  readonly dummy?: true;
   /** The source event the note was resolved from, for keysound lookup and diagnostics. */
   readonly event: BeMusicEvent;
   /** bmson layered note: every constituent source event, including `event`, triggered by one press. */
@@ -68,6 +88,8 @@ export interface ResolvedNoteLists {
    * them on the judged note in `soundEvents`.
    */
   shadowedNotes: ResolvedNote[];
+  /** The bmson notes a long note of their lane covers ({@link takeCoveredBmsonNotes}): background sounds, not notes. */
+  coveredBmsonEvents?: ReadonlySet<BeMusicEvent>;
 }
 
 export interface ResolvedNoteContext {
@@ -79,6 +101,8 @@ export interface ResolvedNoteContext {
   /** The play variant (only judged notes need it, for FREE ZONE), resolved on demand. */
   resolvePlayVariant: () => ChartPlayVariant;
   inferBmsLNTypeWhenMissing: boolean;
+  /** Keep the notes a long note of their lane covers (see `ResolveChartOptions.keepCoveredNotes`). */
+  keepCoveredNotes?: boolean;
   /**
    * Overrides whether `17` / `27` are FREE ZONE instead of reading it from the play variant. The chart fingerprint
    * resolves with `false` and applies FREE ZONE itself once an outcome's lane mode is known.
@@ -89,13 +113,15 @@ export interface ResolvedNoteContext {
 /**
  * Where a judged long note's tail comes from, exactly: the `#LNOBJ` end object or the closing `#LNTYPE 1` object
  * (`event`), one cell after the last object of an `#LNTYPE 2` run (`after-event`), a bmson length in pulses or an LRX
- * length in ticks (`pulses`), or the fixed one-beat FREE ZONE tail (`free-zone`).
+ * length in ticks (`pulses`), the fixed one-beat FREE ZONE tail (`free-zone`), or one beat after the last object of a
+ * judged zone (`beat-after-event`).
  */
 export type JudgedNoteTail =
   | { readonly kind: 'event'; readonly event: BeMusicEvent }
   | { readonly kind: 'after-event'; readonly event: BeMusicEvent }
   | { readonly kind: 'pulses'; readonly pulses: number }
-  | { readonly kind: 'free-zone' };
+  | { readonly kind: 'free-zone' }
+  | { readonly kind: 'beat-after-event'; readonly event: BeMusicEvent };
 
 /** A judged note before freezing: what {@link resolveJudgedNotes} keeps, plus the exact source of its tail. */
 export interface JudgedNoteEntry {
@@ -105,6 +131,10 @@ export interface JudgedNoteEntry {
   readonly lnMode?: LongNoteMode;
   /** A FREE ZONE note (`17` / `27` under a variant that has FREE ZONE): judged by nobody, so not scored. */
   readonly freeZone?: true;
+  /** A judged FREE ZONE (see `ResolvedNote.judgedZone`). */
+  readonly judgedZone?: true;
+  /** A tap inside a judged FREE ZONE of its lane (see `ResolvedNote.zoneInner`). */
+  readonly zoneInner?: true;
   /** Set exactly when the note is a long note. */
   readonly tail?: JudgedNoteTail;
 }
@@ -124,6 +154,8 @@ interface MutableNote {
   endSeconds?: number;
   lnMode?: LongNoteMode;
   freeZone?: true;
+  judgedZone?: true;
+  zoneInner?: true;
   tail?: JudgedNoteTail;
   soundEvents?: BeMusicEvent[];
   endSoundEvent?: BeMusicEvent;
@@ -136,13 +168,17 @@ interface MutableNote {
  * Each lane and position holds at most one judged note, as in beatoraja, whose timeline keeps one note per lane: a
  * later BMS normal-channel object replaces an earlier one before long-note pairing. Dedicated long notes take
  * precedence over taps at their start. bmson layers notes from different sound channels.
+ *
+ * A note inside a long note of its lane or at its end is none ({@link dropCoveredBMSNotes},
+ * {@link takeCoveredBmsonNotes}): the lane is held there. LRX keeps such notes.
  */
 export function resolveJudgedNotes(
   context: ResolvedNoteContext,
   droppedStackedNotes?: BeMusicEvent[],
 ): ResolvedNoteLists {
-  const { notes, shadowed } = resolveMutableJudgedNotes(context, droppedStackedNotes);
+  const { notes, shadowed, covered } = resolveMutableJudgedNotes(context, droppedStackedNotes);
   return {
+    ...(covered.length > 0 ? { coveredBmsonEvents: new Set(covered.map(({ event }) => event)) } : {}),
     notes: notes.map((note) => freezeJudgedNote(note, context.idBase, context.json.sourceFormat === 'bmson')),
     shadowedNotes: shadowed.map((note) =>
       freezeJudgedNote(note, context.idBase, context.json.sourceFormat === 'bmson'),
@@ -164,16 +200,38 @@ export function resolveJudgedNoteEntries(context: ResolvedNoteContext): {
 function resolveMutableJudgedNotes(
   context: ResolvedNoteContext,
   droppedStackedNotes?: BeMusicEvent[],
-): { notes: MutableNote[]; shadowed: MutableNote[] } {
+): { notes: MutableNote[]; shadowed: MutableNote[]; covered: MutableNote[] } {
   const { json, timing, beatResolver } = context;
   const freeZoneActive = context.freeZone ?? variantUsesFreeZone(context.resolvePlayVariant());
   const bmsonResolution = json.sourceFormat === 'bmson' ? Math.max(1, json.bmson.info.resolution || 240) : undefined;
+  const pulsesPerBeat = json.sourceFormat === 'lrx' ? LRX_TICKS_PER_BEAT : bmsonResolution;
+  const beatAfter =
+    pulsesPerBeat === undefined ? undefined : createPulseOffsetResolver(json, beatResolver, pulsesPerBeat);
   const lnType = json.bmson.info.lnType;
-  const chartLongNoteType: LongNoteMode | undefined = lnType === 1 || lnType === 2 || lnType === 3 ? lnType : undefined;
+  const chartLongNoteType: LongNoteMode | undefined = isLongNoteMode(lnType) ? lnType : undefined;
   const notes: MutableNote[] = [];
 
+  // KaleidBeat's FREE ZONE objects, in chart order: `SF` / `SH` objects by lane, and `SG` / `SI` objects by lane.
+  let zoneObjects: Map<string, ZoneObject[]> | undefined;
   for (const event of context.sortedEvents) {
     const channel = normalizeChannel(event.channel);
+    if (channel.charCodeAt(0) === 0x53) {
+      // Only where `17` / `27` are FREE ZONE columns, as for the objects written there. A bmson chart has them from
+      // KaleidBeat's `free_zone_channels`.
+      const zone =
+        freeZoneActive && (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson')
+          ? classifyExtensionChannel(channel)
+          : undefined;
+      if (zone?.kind !== 'free-zone' && zone?.kind !== 'free-zone-long') continue;
+      const value = event.value.toUpperCase();
+      if (value === '' || value === '00') continue;
+      const key = `${zone.kind}:${zone.lane}`;
+      const object = { event, lane: zone.lane, beat: beatResolver.eventToBeat(event) };
+      const list = (zoneObjects ??= new Map()).get(key);
+      if (list) list.push(object);
+      else zoneObjects.set(key, [object]);
+      continue;
+    }
     if (!isLaneChannel(channel) || (channel.charCodeAt(0) !== 0x31 && channel.charCodeAt(0) !== 0x32)) {
       continue;
     }
@@ -185,10 +243,10 @@ function resolveMutableJudgedNotes(
       note.freeZone = true;
       note.tail = { kind: 'free-zone' };
     } else if (event.bmson?.l && event.bmson.l > 0 && bmsonResolution !== undefined) {
-      note.endBeat = beat + event.bmson.l / bmsonResolution;
+      note.endBeat = beatAfter!(event, event.bmson.l);
       note.tail = { kind: 'pulses', pulses: event.bmson.l };
     } else if (json.sourceFormat === 'lrx' && event.lrx?.length && event.lrx.length > 0) {
-      note.endBeat = beat + event.lrx.length / LRX_TICKS_PER_BEAT;
+      note.endBeat = beatAfter!(event, event.lrx.length);
       note.tail = { kind: 'pulses', pulses: event.lrx.length };
     }
     if (note.endBeat !== undefined) {
@@ -200,12 +258,37 @@ function resolveMutableJudgedNotes(
     notes.push(note);
   }
 
+  if (zoneObjects !== undefined) {
+    const endObject = resolveZoneEndObject(json, context.idBase);
+    for (const [key, objects] of zoneObjects) {
+      const zones = key.startsWith('free-zone-long')
+        ? pairJudgedZones(objects)
+        : mergeJudgedZones(objects, endObject, context.idBase);
+      for (const zone of zones) {
+        notes.push({
+          event: zone.start.event,
+          channel: zone.start.lane,
+          beat: zone.start.beat,
+          seconds: timing.beatToSeconds(zone.start.beat),
+          endBeat: zone.endBeat,
+          endSeconds: timing.beatToSeconds(zone.endBeat),
+          lnMode: resolveBmsonLongNoteMode(zone.start.event, chartLongNoteType),
+          judgedZone: true,
+          tail: zone.tail,
+        });
+      }
+    }
+  }
+
   const bmsLongNoteMode = resolveBMSLongNoteMode(json);
   const normalObjects = json.sourceFormat === 'bms' ? selectBMSNormalObjects(notes) : notes;
-  const withLNOBJ = applyLNOBJLongNotes(json, normalObjects, timing, bmsLongNoteMode);
+  const withLNOBJ = applyLNOBJLongNotes(context, normalObjects, bmsLongNoteMode);
   appendLNTypeLongNotes(context, withLNOBJ, bmsLongNoteMode);
   withLNOBJ.sort(compareNotes);
+  const dropsCovered = context.keepCoveredNotes !== true;
+  const covered = dropsCovered && json.sourceFormat === 'bmson' ? takeCoveredBmsonNotes(withLNOBJ) : [];
   const shadowed = collapseSamePositionNotes(withLNOBJ, json.sourceFormat === 'bmson', droppedStackedNotes);
+  if (dropsCovered && json.sourceFormat === 'bms') dropCoveredBMSNotes(withLNOBJ, shadowed);
   if (json.sourceFormat === 'bmson') {
     const endSounds = new Map<string, BeMusicEvent>();
     const endKey = (channel: string, beat: number): string => `${channel}:${Math.round(beat * bmsonResolution!)}`;
@@ -219,7 +302,158 @@ function resolveMutableJudgedNotes(
     }
   }
   if (json.sourceFormat === 'lrx') linkLRXChainSounds(context, withLNOBJ);
-  return { notes: withLNOBJ, shadowed };
+  if (zoneObjects !== undefined) markZoneInnerNotes(withLNOBJ);
+  return { notes: withLNOBJ, shadowed, covered };
+}
+
+/** How far off a whole pulse a position may be and still be one: beats are sums of measure lengths. */
+const PULSE_EPSILON = 1e-3;
+
+/**
+ * Finds the beat a number of pulses after an event, as the beat of an event there is found: from its measure and its
+ * position in that measure. The plain sum of beats can be one rounding step more, which put the end of a long note after
+ * a STOP on the same pulse. An end between two pulses keeps the sum.
+ */
+function createPulseOffsetResolver(
+  json: BeMusicJSON,
+  { eventToBeat, measureToBeat }: BeatResolver,
+  pulsesPerBeat: number,
+): (event: BeMusicEvent, pulses: number) => number {
+  let definedMeasures = 0;
+  for (const { index } of json.measures) definedMeasures = Math.max(definedMeasures, Math.floor(index) + 1);
+  return (event, pulses) => {
+    const endBeat = eventToBeat(event) + pulses / pulsesPerBeat;
+    // The measure that starts on the end pulse holds it, even when the sum falls just short of it.
+    const reached = endBeat + PULSE_EPSILON / pulsesPerBeat;
+    let measure = Math.max(0, Math.floor(event.measure));
+    while (measure < definedMeasures && measureToBeat(measure + 1) <= reached) measure += 1;
+    // Past the measures with a length of their own, each is four beats.
+    if (measure >= definedMeasures) measure += Math.max(0, Math.floor((reached - measureToBeat(measure)) / 4));
+    const start = measureToBeat(measure);
+    const position = (endBeat - start) * pulsesPerBeat;
+    const length = (measureToBeat(measure + 1) - start) * pulsesPerBeat;
+    return isWholePulse(position) && isWholePulse(length)
+      ? measureToBeat(measure, Math.round(position) / Math.round(length))
+      : endBeat;
+  };
+}
+
+function isWholePulse(pulse: number): boolean {
+  return Math.abs(pulse - Math.round(pulse)) <= PULSE_EPSILON;
+}
+
+/** One object of KaleidBeat's FREE ZONE channels (`SF`-`SI`), on the FREE ZONE column `lane` (`17` / `27`). */
+interface ZoneObject {
+  event: BeMusicEvent;
+  lane: string;
+  beat: number;
+}
+
+interface JudgedZone {
+  start: ZoneObject;
+  endBeat: number;
+  tail: JudgedNoteTail;
+}
+
+/** Slack when a zone object sits exactly where the zone before it ends: beats are sums of measure lengths. */
+const ZONE_MERGE_EPSILON_BEATS = 1e-9;
+
+/**
+ * The object `#LNOBJ` names (the last such header), which ends a zone when it follows the zone's first object. Not part
+ * of the package API.
+ */
+export function resolveZoneEndObject(json: BeMusicJSON, idBase: 36 | 62): string | undefined {
+  let last: string | undefined;
+  for (const value of json.bms.lnObjs ?? []) {
+    if (typeof value === 'string' && value.length > 0) last = value;
+  }
+  return last === undefined ? undefined : normalizeObjectKey(last, idBase);
+}
+
+/**
+ * The zones of one lane's `SF` / `SH` objects, as KaleidBeat builds them. A zone starts on an object. When the next
+ * object of the lane is the `#LNOBJ` object, the zone ends there. Otherwise it lasts one beat, and every further object
+ * that starts no later than the zone ends extends it to one beat after itself.
+ */
+function mergeJudgedZones(objects: ZoneObject[], endObject: string | undefined, idBase: 36 | 62): JudgedZone[] {
+  const zones: JudgedZone[] = [];
+  for (let index = 0; index < objects.length;) {
+    const start = objects[index]!;
+    const next = objects[index + 1];
+    if (
+      next !== undefined &&
+      endObject !== undefined &&
+      next.beat > start.beat &&
+      normalizeObjectKey(next.event.value, idBase) === endObject
+    ) {
+      zones.push({ start, endBeat: next.beat, tail: { kind: 'event', event: next.event } });
+      index += 2;
+      continue;
+    }
+    let last = start;
+    index += 1;
+    while (
+      index < objects.length &&
+      objects[index]!.beat <= last.beat + FREE_ZONE_BEAT_LENGTH + ZONE_MERGE_EPSILON_BEATS
+    ) {
+      last = objects[index]!;
+      index += 1;
+    }
+    zones.push({
+      start,
+      endBeat: last.beat + FREE_ZONE_BEAT_LENGTH,
+      tail: { kind: 'beat-after-event', event: last.event },
+    });
+  }
+  return zones;
+}
+
+/**
+ * The zones of one lane's `SG` / `SI` objects: each two objects in a row are the start and the end of a zone. A start
+ * nothing ends (or whose end is not after it) makes a zone of one beat.
+ */
+function pairJudgedZones(objects: ZoneObject[]): JudgedZone[] {
+  const zones: JudgedZone[] = [];
+  for (let index = 0; index < objects.length; index += 2) {
+    const start = objects[index]!;
+    const end = objects[index + 1];
+    zones.push(
+      end !== undefined && end.beat > start.beat
+        ? { start, endBeat: end.beat, tail: { kind: 'event', event: end.event } }
+        : {
+            start,
+            endBeat: start.beat + FREE_ZONE_BEAT_LENGTH,
+            tail: { kind: 'beat-after-event', event: start.event },
+          },
+    );
+  }
+  return zones;
+}
+
+/**
+ * Marks the taps inside a judged zone: those of the scratch lane beside the zone's column (`16` for `17`, `26` for
+ * `27`) from the zone's start to its end, both included. A tap inside two zones belongs to the one that starts first.
+ * Long notes keep their own judgment. `notes` is in beat order, so the zones that start by a note are followed along
+ * with it, and the latest end among them tells whether one still covers it.
+ */
+function markZoneInnerNotes(notes: MutableNote[]): void {
+  const zonesByLane = new Map<string, { zones: MutableNote[]; next: number; coveredUntil: number }>();
+  for (const note of notes) {
+    if (note.judgedZone !== true) continue;
+    const lane = note.channel === '17' ? '16' : '26';
+    const list = zonesByLane.get(lane);
+    if (list) list.zones.push(note);
+    else zonesByLane.set(lane, { zones: [note], next: 0, coveredUntil: Number.NEGATIVE_INFINITY });
+  }
+  if (zonesByLane.size === 0) return;
+  for (const note of notes) {
+    if (note.endBeat !== undefined) continue;
+    const lane = zonesByLane.get(note.channel);
+    if (lane === undefined) continue;
+    for (; lane.next < lane.zones.length && lane.zones[lane.next]!.beat <= note.beat; lane.next += 1)
+      lane.coveredUntil = Math.max(lane.coveredUntil, lane.zones[lane.next]!.endBeat!);
+    if (note.beat <= lane.coveredUntil + ZONE_MERGE_EPSILON_BEATS) note.zoneInner = true;
+  }
 }
 
 /**
@@ -245,9 +479,16 @@ function linkLRXChainSounds(context: ResolvedNoteContext, notes: MutableNote[]):
   }
 }
 
-/** Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. */
-export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
+/**
+ * Resolves the landmines (`Dx` / `Ex`), on the lane they sit on, with their gauge damage. Of several mines at one
+ * position of a lane one counts, as in LR2. LR2 does not define which; this is the one of the first line, as in
+ * beatoraja. The notes of the lane can still take the place of a mine ({@link dropCoveredMines}). With `keepStacked`,
+ * every mine of a position counts.
+ */
+export function resolveMineNotes(context: ResolvedNoteContext, keepStacked = false): ResolvedNote[] {
   const mines: ResolvedNote[] = [];
+  /** The index in `mines` of the last mine of each lane. */
+  const lastOfLane = new Map<string, number>();
   for (const event of context.sortedEvents) {
     const channel = normalizeChannel(event.channel);
     const side = channel.charCodeAt(0);
@@ -255,17 +496,92 @@ export function resolveMineNotes(context: ResolvedNoteContext): ResolvedNote[] {
       continue;
     }
     const beat = context.beatResolver.eventToBeat(event);
-    mines.push({
+    const lane = `${side === 0x44 ? '1' : '2'}${channel[1]!}`;
+    const last = lastOfLane.get(lane);
+    const stacked = !keepStacked && last !== undefined && mines[last]!.beat === beat;
+    if (stacked && lineOrderOf(mines[last]!.event) <= lineOrderOf(event)) continue;
+    const index = stacked ? last : mines.length;
+    lastOfLane.set(lane, index);
+    mines[index] = {
       kind: 'mine',
-      channel: `${side === 0x44 ? '1' : '2'}${channel[1]!}`,
+      channel: lane,
       beat,
       seconds: context.timing.beatToSeconds(beat),
       sampleKey: normalizeObjectKey(event.value, context.idBase, context.json.sourceFormat === 'bmson'),
-      damage: resolveLandmineDamage(event, context.idBase, context.json.sourceFormat),
+      damage: resolveLandmineDamage(
+        event,
+        context.idBase,
+        context.json.sourceFormat,
+        resolveLandmineDamageBase(context.json),
+      ),
       event,
-    });
+    };
   }
   return mines;
+}
+
+/** The place of an event's line in the file; an event that does not tell it comes after those that do. */
+function lineOrderOf(event: BeMusicEvent): number {
+  return event.bmsLineOrder ?? Number.POSITIVE_INFINITY;
+}
+
+/**
+ * The `mines` that no judged note of their lane takes the place of: a note at the same position, or a long note from its
+ * start to its end, both included. LR2 sorts the objects of a lane into one list that holds one object at a time, and
+ * drops what falls in a long note; beatoraja drops the same mines. Which of a note and a mine at one position LR2 keeps
+ * depends on its sort, so this follows beatoraja, where the note always stays.
+ *
+ * A FREE ZONE note only covers its own position, as its tail is no long note, and a judged zone, which sits beside the
+ * lanes, covers nothing.
+ */
+export function dropCoveredMines(mines: ResolvedNote[], notes: readonly ResolvedNote[]): ResolvedNote[] {
+  if (mines.length === 0) return mines;
+  const spans: MineCover<number>[] = [];
+  for (const { channel, beat, endBeat, freeZone, judgedZone } of notes) {
+    if (judgedZone !== true)
+      spans.push({ lane: channel, from: beat, to: freeZone === true ? beat : (endBeat ?? beat) });
+  }
+  const isCovered = createMineCoverTest(spans, (left, right) => left - right);
+  return mines.filter(({ channel, beat }) => !isCovered(channel, beat));
+}
+
+/** The stretch of a lane where a judged note leaves no place for a mine, both ends included. */
+export interface MineCover<Time> {
+  readonly lane: string;
+  readonly from: Time;
+  readonly to: Time;
+}
+
+/** Tells whether one of `covers` holds a place on a lane. The rule of {@link dropCoveredMines}, on any clock. */
+export function createMineCoverTest<Time>(
+  covers: Iterable<MineCover<Time>>,
+  compare: (left: Time, right: Time) => number,
+): (lane: string, at: Time) => boolean {
+  const lanes = new Map<string, { from: Time; to: Time }[]>();
+  for (const { lane, from, to } of covers) {
+    const list = lanes.get(lane);
+    if (list) list.push({ from, to });
+    else lanes.set(lane, [{ from, to }]);
+  }
+  for (const list of lanes.values()) {
+    list.sort((left, right) => compare(left.from, right.from));
+    // Each entry then tells how far the lane is covered by the notes up to it.
+    for (let index = 1; index < list.length; index += 1) {
+      if (compare(list[index - 1]!.to, list[index]!.to) > 0) list[index]!.to = list[index - 1]!.to;
+    }
+  }
+  return (lane, at) => {
+    const list = lanes.get(lane);
+    if (list === undefined) return false;
+    let low = 0;
+    let high = list.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (compare(list[middle]!.from, at) <= 0) low = middle + 1;
+      else high = middle;
+    }
+    return low > 0 && compare(at, list[low - 1]!.to) <= 0;
+  };
 }
 
 /**
@@ -327,11 +643,21 @@ export function isFreeZoneChannel(channel: string, variant: ChartPlayVariant): b
 }
 
 /**
- * Whether a resolved note is a long note a player holds: an `ln` note with a tail, not a FREE ZONE note, whose fixed
- * tail only marks the zone. What a chart lists as its long notes (the LN tag, the LN feature) counts these.
+ * Whether a resolved note is a long note a player holds: an `ln` note with a tail, not a FREE ZONE note or a judged
+ * zone, whose tail only marks the zone. What a chart lists as its long notes (the LN tag, the LN feature) counts these.
  */
-export function isHeldLongNote(note: Pick<ResolvedNote, 'kind' | 'endBeat' | 'freeZone'>): boolean {
-  return note.kind === 'ln' && note.endBeat !== undefined && note.freeZone !== true;
+export function isHeldLongNote(
+  note: Pick<ResolvedNote, 'kind' | 'endBeat' | 'freeZone'> & Pick<Partial<ResolvedNote>, 'judgedZone'>,
+): boolean {
+  return note.kind === 'ln' && note.endBeat !== undefined && note.freeZone !== true && note.judgedZone !== true;
+}
+
+/**
+ * Whether a judged note counts as one note of the chart: not a FREE ZONE note of `17` / `27`, which nobody judges,
+ * and not a tap inside a judged FREE ZONE, which counts as one note itself.
+ */
+export function isCountedNote(note: Pick<ResolvedNote, 'freeZone' | 'zoneInner'>): boolean {
+  return note.freeZone !== true && note.zoneInner !== true;
 }
 
 /**
@@ -365,6 +691,7 @@ function freezeJudgedNote(note: MutableNote, idBase: 36 | 62, allowLongKeys: boo
       channel: note.channel,
       beat: note.beat,
       seconds: note.seconds,
+      ...(note.zoneInner ? { zoneInner: true as const } : {}),
       sampleKey,
       event: note.event,
       ...(note.soundEvents ? { soundEvents: note.soundEvents } : {}),
@@ -389,6 +716,9 @@ function freezeJudgedNote(note: MutableNote, idBase: 36 | 62, allowLongKeys: boo
   };
   if (note.freeZone) {
     resolved.freeZone = true;
+  }
+  if (note.judgedZone) {
+    resolved.judgedZone = true;
   }
   return resolved;
 }
@@ -464,6 +794,115 @@ function collapseSamePositionNotes(
   return shadowed;
 }
 
+/** Whether a player holds `note`: the tail of a FREE ZONE only marks the zone. */
+function isHeld(note: MutableNote): boolean {
+  return note.endBeat !== undefined && note.freeZone !== true && note.judgedZone !== true;
+}
+
+/**
+ * Takes the notes that start after a long note of their lane and no later than its end out of `notes` (sorted, one per
+ * lane and position) and `shadowed`, sound included, as LR2 does: a lane takes the next object only once the long note
+ * has ended. A long note taken out so covers nothing itself.
+ *
+ * An `#LNTYPE 2` run ends one cell after its last object, where the next note can stand: neither LR2 nor beatoraja reads
+ * such runs, and the run itself has no object there.
+ */
+function dropCoveredBMSNotes(notes: MutableNote[], shadowed: MutableNote[]): void {
+  const held = new Map<string, MutableNote>();
+  const dropped = new Set<string>();
+  const placeOf = ({ channel, beat }: MutableNote): string => `${channel}:${beat}`;
+  let kept = 0;
+  for (const note of notes) {
+    const before = held.get(note.channel);
+    if (
+      before !== undefined &&
+      note.judgedZone !== true &&
+      (note.beat < before.endBeat! || (note.beat === before.endBeat && before.tail?.kind !== 'after-event'))
+    ) {
+      dropped.add(placeOf(note));
+      continue;
+    }
+    if (isHeld(note)) held.set(note.channel, note);
+    notes[kept] = note;
+    kept += 1;
+  }
+  notes.length = kept;
+  if (dropped.size === 0) return;
+  kept = 0;
+  for (const note of shadowed) {
+    if (dropped.has(placeOf(note))) continue;
+    shadowed[kept] = note;
+    kept += 1;
+  }
+  shadowed.length = kept;
+}
+
+/**
+ * Takes the bmson notes a long note of their lane leaves no place for out of `notes` (sorted) and returns them. LR2 has
+ * no bmson, so this follows beatoraja, which goes through the sound channels in order: a note after the start of a long
+ * note and no later than its end is not judged, nor is a long note that would run over a note placed before it. Both
+ * sound in the background instead.
+ */
+function takeCoveredBmsonNotes(notes: MutableNote[]): MutableNote[] {
+  const lanes = new Map<string, MutableNote[]>();
+  /** How far the long notes of each lane reach, and the lanes where a note starts within that. */
+  const reach = new Map<string, number>();
+  const contested = new Set<string>();
+  for (const note of notes) {
+    if (note.freeZone === true || note.judgedZone === true) continue;
+    const lane = lanes.get(note.channel);
+    if (lane) lane.push(note);
+    else lanes.set(note.channel, [note]);
+    const reached = reach.get(note.channel);
+    if (reached !== undefined && note.beat <= reached) contested.add(note.channel);
+    if (note.endBeat !== undefined) reach.set(note.channel, Math.max(reached ?? note.endBeat, note.endBeat));
+  }
+  const covered = new Set<MutableNote>();
+  for (const channel of contested) {
+    /** The notes placed so far, by start. None reaches the next one. */
+    const placed: MutableNote[] = [];
+    // `notes` is in beat order, and so stay the notes of one sound channel.
+    const inChannelOrder = lanes
+      .get(channel)!
+      .sort((left, right) => compareSampleKeys(left.event.value, right.event.value));
+    for (const note of inChannelOrder) {
+      let low = 0;
+      let high = placed.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (placed[middle]!.beat < note.beat) low = middle + 1;
+        else high = middle;
+      }
+      const before = placed[low - 1];
+      const next = placed[low];
+      if (before?.endBeat !== undefined && note.beat <= before.endBeat) {
+        covered.add(note);
+        continue;
+      }
+      // Notes of one position share it or give way to the first (`collapseSamePositionNotes`).
+      if (next?.beat === note.beat) continue;
+      if (next !== undefined && note.endBeat !== undefined && next.beat <= note.endBeat) covered.add(note);
+      else placed.splice(low, 0, note);
+    }
+  }
+  if (covered.size === 0) return [];
+  let kept = 0;
+  for (const note of notes) {
+    if (covered.has(note)) continue;
+    notes[kept] = note;
+    kept += 1;
+  }
+  notes.length = kept;
+  return [...covered];
+}
+
+/** The order of the sound channels of a bmson chart, which the parser numbers: past two digits a key is longer. */
+function compareSampleKeys(left: string, right: string): number {
+  if (left.length !== right.length) return left.length - right.length;
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 function compareNotes(left: MutableNote, right: MutableNote): number {
   if (left.beat !== right.beat) {
     return left.beat - right.beat;
@@ -471,10 +910,7 @@ function compareNotes(left: MutableNote, right: MutableNote): number {
   if (left.channel !== right.channel) {
     return left.channel < right.channel ? -1 : 1;
   }
-  if (left.event.value !== right.event.value) {
-    return left.event.value < right.event.value ? -1 : 1;
-  }
-  return 0;
+  return compareSampleKeys(left.event.value, right.event.value);
 }
 
 /** Apply normal-channel replacement before pairing LNOBJ. Older IR without line order keeps its legacy behavior. */
@@ -500,21 +936,20 @@ function selectBMSNormalObjects(notes: MutableNote[]): MutableNote[] {
 
 /** Turns `#LNOBJ` starts into long notes and drops their end objects. Returns the kept notes. */
 function applyLNOBJLongNotes(
-  json: BeMusicJSON,
+  { json, timing, inferBmsLNTypeWhenMissing }: ResolvedNoteContext,
   notes: MutableNote[],
-  timing: TimingResolver,
   longNoteMode: LongNoteMode,
 ): MutableNote[] {
   if (json.sourceFormat !== 'bms') {
     return notes;
   }
-  const resolved = resolveLNOBJLongNotes(json);
-  if (resolved.startToEndBeat.size === 0) {
+  const resolved = resolveLNOBJLongNotes(json, { inferLNTypeWhenMissing: inferBmsLNTypeWhenMissing });
+  if (resolved.endEvents.size === 0) {
     return notes;
   }
   const kept: MutableNote[] = [];
   for (const note of notes) {
-    if (resolved.endEvents.has(note.event)) {
+    if (resolved.endEvents.has(note.event) || resolved.endSoundEvents.has(note.event)) {
       continue;
     }
     if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
@@ -526,8 +961,11 @@ function applyLNOBJLongNotes(
     if (typeof endBeat === 'number' && Number.isFinite(endBeat) && endBeat > note.beat && endEvent !== undefined) {
       note.endBeat = endBeat;
       note.endSeconds = timing.beatToSeconds(endBeat);
-      note.lnMode = longNoteMode;
+      // A KaleidBeat `#CNOBJ` / `#HCNOBJ` / `#HLNOBJ` end names the note's mode; `#LNOBJ` leaves it to the chart.
+      note.lnMode = resolved.startToMode.get(note.event) ?? longNoteMode;
       note.tail = { kind: 'event', event: endEvent };
+      const endSound = resolved.startToEndSoundEvent.get(note.event);
+      if (endSound !== undefined) note.endSoundEvent = endSound;
     }
     kept.push(note);
   }
@@ -576,7 +1014,7 @@ export function resolveBmsonLongNoteMode(
   chartLongNoteType: LongNoteMode | undefined,
 ): LongNoteMode {
   const noteType = event.bmson?.t;
-  if (noteType === 1 || noteType === 2 || noteType === 3) {
+  if (isLongNoteMode(noteType)) {
     return noteType;
   }
   return chartLongNoteType ?? DEFAULT_LONG_NOTE_MODE;

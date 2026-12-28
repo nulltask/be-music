@@ -1,21 +1,24 @@
 import type { BuildInfo } from './build-info.ts';
 import type { Locale } from './locale.ts';
 
-/** Dashboard, Accounts, Play, then Scoreboard. Donate is not in this row. */
-export const SERVICE_NAMES = ['dashboard', 'accounts', 'play', 'scoreboard'] as const;
+/**
+ * Dashboard, Play, Scoreboard, then Registry. Accounts is reached from the Dashboard, and Donate is not in this row.
+ */
+export const SERVICE_NAMES = ['dashboard', 'play', 'scoreboard', 'registry'] as const;
 
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
-/** Public names. Accounts is the site title (`Be-Music Accounts`), not the signed-in person's account. */
+/** Public names. */
 export const SERVICE_LABELS: Record<ServiceName, string> = {
   dashboard: 'Dashboard',
-  accounts: 'Accounts',
   play: 'Play',
   scoreboard: 'Scoreboard',
+  registry: 'Registry',
 };
 
-/** The footer frame used on Accounts and Dashboard, with room for the four regions. */
-export const SERVICE_FOOTER_CLASS = 'text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs';
+/** Wide pages place release details beside the service links. */
+export const SERVICE_FOOTER_CLASS =
+  'text-muted-foreground mx-auto grid max-w-5xl gap-x-10 gap-y-4 border-t px-4 pt-6 pb-8 text-xs leading-relaxed lg:grid-cols-[1fr_auto] lg:gap-y-2';
 
 export const SERVICE_FOOTER_NAV_CLASS = 'flex flex-wrap items-center gap-x-4 gap-y-1';
 
@@ -29,9 +32,9 @@ export const SERVICE_FOOTER_LINK_CLASS = 'underline underline-offset-4 hover:tex
 export const SERVICE_FOOTER_COLUMNS_CLASS =
   'text-muted-foreground grid w-full grid-cols-1 items-center justify-items-center gap-x-4 gap-y-1 border-t px-4 py-3 text-xs sm:grid-cols-[1fr_auto_1fr]';
 
-export const SERVICE_COPYRIGHT = '© 2026 nulltask · MIT License';
+export const SERVICE_COPYRIGHT = '© 2026 Be-Music Dev Team · MIT License';
 
-const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'donate'] as const;
+const SERVICE_PREFIXES = ['accounts', 'play', 'scoreboard', 'registry', 'donate'] as const;
 
 export interface ServiceFooterInput {
   /** The service this page is. Omit it on Donate, which is not in the link row. */
@@ -88,11 +91,12 @@ export interface ConfiguredServiceOrigins {
   dashboard?: string;
   play?: string;
   scoreboard?: string;
+  registry?: string;
 }
 
 /**
- * The footer's origins for the services a deployment configures, each with a trailing slash; Accounts is `/account`
- * on the Dashboard. An empty or malformed value is left out, so the footer derives that one from the page's host.
+ * The footer's origins for the services a deployment configures, each with a trailing slash. An empty or malformed
+ * value is left out, so the footer derives that one from the page's host.
  */
 export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): Partial<Record<ServiceName, string>> {
   const origin = (value: string | undefined): string | undefined => {
@@ -106,15 +110,31 @@ export function configuredServiceOrigins(configured: ConfiguredServiceOrigins): 
   };
   const dashboard = origin(configured.dashboard);
   const result: Partial<Record<ServiceName, string>> = {};
-  if (dashboard !== undefined) {
-    result.dashboard = dashboard;
-    result.accounts = `${dashboard}account`;
-  }
+  if (dashboard !== undefined) result.dashboard = dashboard;
   const play = origin(configured.play);
   if (play !== undefined) result.play = play;
   const scoreboard = origin(configured.scoreboard);
   if (scoreboard !== undefined) result.scoreboard = scoreboard;
+  const registry = origin(configured.registry);
+  if (registry !== undefined) result.registry = registry;
   return result;
+}
+
+/** The Dashboard's page on its host, whose top page introduces Be-Music. */
+const DASHBOARD_PATH = 'dashboard';
+
+/**
+ * Where each service's link goes: the configured origins, then those next to `hostname`. Every service opens at its
+ * top page except the Dashboard, whose host shows the introduction of Be-Music there.
+ */
+export function serviceHrefs(input: Pick<ServiceFooterInput, 'hostname' | 'origins'>): Record<ServiceName, string> {
+  const hrefs = serviceOrigins(input.hostname ?? '');
+  for (const name of SERVICE_NAMES) {
+    const origin = input.origins?.[name];
+    if (origin !== undefined && origin !== '') hrefs[name] = origin;
+  }
+  hrefs.dashboard = `${hrefs.dashboard.replace(/\/$/, '')}/${DASHBOARD_PATH}`;
+  return hrefs;
 }
 
 /** Absolute origins of the four services next to `hostname`, each with a trailing slash. */
@@ -122,8 +142,8 @@ export function serviceOrigins(hostname: string): Record<ServiceName, string> {
   const site = serviceSite(hostname);
   return {
     dashboard: `https://${site}/`,
-    accounts: `https://${site}/account`,
     play: `https://play.${site}/`,
     scoreboard: `https://scoreboard.${site}/`,
+    registry: `https://registry.${site}/`,
   };
 }

@@ -1,3 +1,4 @@
+import { readSourceSetting } from './services/library-owner.ts';
 // Importing the courses a difficulty table publishes in its header (`header.json`), from the table's URL. The fetch,
 // the stored URL list and the group merge live here; the Options dialog's Course folder only binds the controls, and the
 // library service (`services/library.ts`) refreshes the course folders.
@@ -9,6 +10,7 @@ import {
   type RemoteCacheSource,
   type RemoteCacheStore,
 } from './services/remote-cache.ts';
+import { StoredList } from './services/stored-list.ts';
 import { PLAYER_STORAGE_PREFIX } from './ui/options/folders.ts';
 import { resolveURLLoadFetchURL } from './url-load.ts';
 
@@ -20,7 +22,7 @@ export const REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY = `${PLAYER_STORAGE_P
 /**
  * Well-known difficulty tables whose headers list courses, imported until the player stores a list of their own. Each
  * is the page URL players share; its `bmstable` meta names the header. Tables whose header lists no course (Overjoy,
- * DP Stella) are left out, since an import of one only reports that it has none.
+ * DP Stella) are not among them: the player adds those for their charts by level.
  */
 export const DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
   // NEW GENERATION 通常難易度表 (▽) and 発狂難易度表 (▼)
@@ -41,8 +43,14 @@ export const DEFAULT_COURSE_TABLE_URLS: readonly string[] = [
 export interface ImportedCourseTable {
   group: CourseDefinitionGroup;
   headerURL: string;
-  /** The table's song list (`data_url`), where the download pages of its courses' stages are looked up. */
+  /** The table's song list (`data_url`): its charts by level, and the download pages of its courses' stages. */
   dataURL?: string;
+  /** The table's symbol, which its levels are shown with (`★12`). */
+  symbol?: string;
+  /** The table's levels in its own order (`level_order`). */
+  levelOrder?: string[];
+  /** The key count of the table's charts, when its `mode` names one. */
+  keyMode?: number;
 }
 
 /** The trimmed URL when it is an absolute http(s) URL, else `undefined`. */
@@ -83,8 +91,12 @@ export function parseStoredCourseTableURLs(raw: string | null | undefined): stri
 export function readStoredCourseTableURLs(storage: Pick<Storage, 'getItem'> | undefined = defaultStorage()): string[] {
   if (storage === undefined) return [];
   try {
-    const urls = parseStoredCourseTableURLs(storage.getItem(COURSE_TABLE_URLS_STORAGE_KEY));
-    const removed = parseStoredCourseTableURLs(storage.getItem(REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY));
+    const urls = parseStoredCourseTableURLs(
+      readSourceSetting(storage, COURSE_TABLE_URLS_STORAGE_KEY, 'courseTableURLs'),
+    );
+    const removed = parseStoredCourseTableURLs(
+      readSourceSetting(storage, REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY, 'removedDefaultCourseTableURLs'),
+    );
     return (urls.length > 0 ? urls : [...DEFAULT_COURSE_TABLE_URLS]).filter((url) => !removed.includes(url));
   } catch {
     return [];
@@ -96,35 +108,22 @@ export function removedDefaultCourseTableURLs(urls: readonly string[]): string[]
   return DEFAULT_COURSE_TABLE_URLS.filter((url) => !urls.includes(url));
 }
 
-/**
- * Stores `urls` as the remembered tables, with the well-known tables it lacks as removed, and returns what was stored;
- * blocked storage keeps it for this session.
- */
-export function storeCourseTableURLs(
-  urls: readonly string[],
-  storage: Pick<Storage, 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const stored = parseStoredCourseTableURLs(JSON.stringify(urls));
-  try {
-    storage?.setItem(COURSE_TABLE_URLS_STORAGE_KEY, JSON.stringify(stored));
-    storage?.setItem(
-      REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY,
-      JSON.stringify(removedDefaultCourseTableURLs(stored)),
-    );
-  } catch {
-    // Private windows / blocked storage: the list still applies for this session.
-  }
-  return stored;
-}
+/** The remembered tables. An edit also records which well-known tables the list lacks, so an empty list stays empty. */
+export const courseTableList = new StoredList<string>({
+  read: readStoredCourseTableURLs,
+  clean: (urls) => parseStoredCourseTableURLs(JSON.stringify(urls)),
+  keys: {
+    [COURSE_TABLE_URLS_STORAGE_KEY]: (urls) => urls,
+    [REMOVED_DEFAULT_COURSE_TABLE_URLS_STORAGE_KEY]: removedDefaultCourseTableURLs,
+  },
+});
 
 /** Adds `url` to the remembered table URLs (once) and returns the new list; blocked storage keeps it for this session. */
 export function rememberCourseTableURL(
   url: string,
   storage: Pick<Storage, 'getItem' | 'setItem'> | undefined = defaultStorage(),
-): string[] {
-  const urls = readStoredCourseTableURLs(storage);
-  if (urls.includes(url)) return urls;
-  return storeCourseTableURLs([...urls, url], storage);
+): readonly string[] {
+  return courseTableList.change((urls) => (urls.includes(url) ? urls : [...urls, url]), storage);
 }
 
 /** `groups` with `group` added, replacing the group that has the same label in place. */
@@ -211,17 +210,23 @@ export function createCachedCourseTableFetchText(options: {
   };
 }
 
-/** Reads a difficulty table's courses from its page or header URL. Throws when the table has no course. */
+/**
+ * Reads a difficulty table's courses and where its song list is from its page or header URL. Throws when the table has
+ * neither a course nor a song list.
+ */
 export async function importCourseTable(
   url: string,
   fetchText: TableFetchText = fetchCourseTableText,
 ): Promise<ImportedCourseTable> {
   const table = await fetchTableHeaderCourses(url, fetchText);
-  if (table.courses.length === 0) throw new Error(`${table.label} lists no course`);
+  if (table.courses.length === 0 && table.dataURL === undefined) throw new Error(`${table.label} lists no chart`);
   return {
     group: { label: table.label, kind: 'difficulty-table', courses: table.courses },
     headerURL: table.headerURL,
     ...(table.dataURL !== undefined ? { dataURL: table.dataURL } : {}),
+    ...(table.symbol !== undefined ? { symbol: table.symbol } : {}),
+    ...(table.levelOrder !== undefined ? { levelOrder: table.levelOrder } : {}),
+    ...(table.keyMode !== undefined ? { keyMode: table.keyMode } : {}),
   };
 }
 

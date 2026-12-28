@@ -10,7 +10,7 @@ import { isRulesetId, type RulesetId } from './definitions.ts';
 export const QUALIFIED_OPTION_SOURCES: {
   readonly 'S-RANDOM': readonly ['lr2', 'beatoraja'];
   readonly CONVERGE: readonly ['lr2', 'beatoraja'];
-  readonly BATTLE: readonly ['beatoraja', '____'];
+  readonly BATTLE: readonly ['beatoraja', 'dx'];
 } = {
   /** LR2's free-lane draw, which AC's matches (no jack avoidance), and beatoraja's 40 ms jack avoidance. */
   'S-RANDOM': ['lr2', 'beatoraja'],
@@ -20,15 +20,15 @@ export const QUALIFIED_OPTION_SOURCES: {
    * One player on both sides: beatoraja's BATTLE (5/7/24 KEY, LIGHT_ASSIST) and AC's DP BATTLE (7 KEY, no score saved).
    * LR2's BATTLE is two-player play, stored as `TWO-PLAYER`.
    */
-  BATTLE: ['beatoraja', '____'],
+  BATTLE: ['beatoraja', 'dx'],
 } as const satisfies Record<string, readonly RulesetId[]>;
 
 /**
  * The source whose value a ruleset's bare colliding name runs where that ruleset defines the name alike to another
- * source: AC's S-RANDOM places notes as LR2's does, so `____` reads a bare S-RANDOM as `lr2:S-RANDOM`.
+ * source: AC's S-RANDOM places notes as LR2's does, so `dx` reads a bare S-RANDOM as `lr2:S-RANDOM`.
  */
 const SHARED_OPTION_SOURCES: Readonly<Partial<Record<QualifiedOptionName, Partial<Record<RulesetId, RulesetId>>>>> = {
-  'S-RANDOM': { ____: 'lr2' },
+  'S-RANDOM': { dx: 'lr2' },
 };
 
 /**
@@ -39,8 +39,8 @@ const SHARED_OPTION_SOURCES: Readonly<Partial<Record<QualifiedOptionName, Partia
 const MERGED_OPTION_VALUES: ReadonlyMap<string, string> = new Map([
   ['lr2:RANDOM', 'RANDOM'],
   ['beatoraja:RANDOM', 'RANDOM'],
-  ['____:RANDOM', 'RANDOM'],
-  ['____:S-RANDOM', 'lr2:S-RANDOM'],
+  ['dx:RANDOM', 'RANDOM'],
+  ['dx:S-RANDOM', 'lr2:S-RANDOM'],
 ]);
 
 /** The value `value` reads as now: a merged qualified value becomes its current value; any other stays as it is. */
@@ -97,7 +97,7 @@ export function resolveOptionSource(value: string, ruleset: RulesetId): OptionSo
 
 /**
  * `name` qualified with `source` when the name collides and `source` defines it, or with the source whose value
- * `source` shares (`____`'s S-RANDOM is `lr2:S-RANDOM`); the bare name otherwise (a name only one source defines, or a
+ * `source` shares (`dx`'s S-RANDOM is `lr2:S-RANDOM`); the bare name otherwise (a name only one source defines, or a
  * source that does not define it).
  */
 export function qualifyOptionValue(source: RulesetId, name: string): string {
@@ -117,7 +117,7 @@ export function migrateOptionValue(value: string, ruleset: RulesetId): string {
 }
 
 /**
- * The sources whose option `value` is, its own first: `lr2:S-RANDOM` is LR2's and AC's (`['lr2', '____']`),
+ * The sources whose option `value` is, its own first: `lr2:S-RANDOM` is LR2's and AC's (`['lr2', 'dx']`),
  * `beatoraja:CONVERGE` beatoraja's. A bare value has none.
  */
 export function optionValueSources(value: string): RulesetId[] {

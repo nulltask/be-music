@@ -1,9 +1,10 @@
+import { parseChart } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
 import type { BeatorajaSkinEntry } from '@be-music/skin-beatoraja';
 import type { LR2PlaySkinMap, LR2Skin } from '@be-music/skin-lr2';
 import type { BeatorajaKit, BuiltInKit } from '@be-music/player-browser/host';
 import type { BeatorajaThemeBundle } from '@be-music/player-browser/skin';
-import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
+import { parseBeatorajaCourseData, type CourseSource } from '@be-music/player-engine/course';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import {
   resolveCourseView,
@@ -15,7 +16,13 @@ import type { BeMusicSkin } from '@be-music/player-skin-sdk';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import type { CourseStagePlay } from '../course-flow.ts';
 import type { PlayerGUIState, SkinFamilyOverride } from '../types.ts';
+import { prepareLR2DecideVideos } from '@be-music/player-browser/skin';
 import { FamilyKits, type FamilyKitsOptions } from './family-kits.ts';
+
+vi.mock('@be-music/player-browser/skin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@be-music/player-browser/skin')>()),
+  prepareLR2DecideVideos: vi.fn(),
+}));
 
 function skin(name: string): LR2Skin {
   return { name } as unknown as LR2Skin;
@@ -82,7 +89,7 @@ function fakes(
     selectSkin: undefined,
     decideSkin: loaded.decideSkin,
     resultSkin: undefined,
-    courseLR2Skin: vi.fn((mounted: LR2Skin | undefined) => mounted && skin(`${mounted.name} (course)`)),
+    startingSkin: vi.fn((starting) => starting),
     selectSoundSet: vi.fn(() => LR2_SOUNDS),
   };
   const beatoraja: Fakes['beatoraja'] = {
@@ -126,8 +133,9 @@ describe('FamilyKits.decideKitFor', () => {
     const decide = skin('decide');
     const { kits, beatoraja, builtIn } = fakes({ decideSkin: decide });
     const chartEntry = chart();
-    expect(await kits.decideKitFor('beatoraja', chartEntry, true)).toBe(BEATORAJA_KIT);
-    expect(beatoraja.loadBeatorajaDecideKit).toHaveBeenCalledWith(chartEntry);
+    const state = {};
+    expect(await kits.decideKitFor('beatoraja', chartEntry, true, state)).toBe(BEATORAJA_KIT);
+    expect(beatoraja.loadBeatorajaDecideKit).toHaveBeenCalledWith(chartEntry, state);
     expect(await kits.decideKitFor('lr2', chartEntry, false)).toEqual({ family: 'lr2', skin: decide });
     // A Be-Music Skin without a decide screen shows no splash.
     expect(await kits.decideKitFor('default', chartEntry, false)).toBeUndefined();
@@ -169,22 +177,25 @@ describe('FamilyKits.resolvePlayKit', () => {
     expect(beatoraja.loadBeatorajaPlayKit).not.toHaveBeenCalled();
   });
 
-  test("a course stage and a NONSTOP run play on the LR2 skin parsed again with the course's ops", async () => {
+  test("without a decide screen's draws, a lane used only in a #CONDITIONAL default counts", async () => {
     const play7 = skin('play7');
-    const { kits, lr2 } = fakes({ playSkins: { '7': play7 } });
-    const courseInfo = resolveCourseView(course(), 0);
-    const courseStage = { courseInfo } as CourseStagePlay;
-    expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({
-      kit: { family: 'lr2', skin: skin('play7 (course)') },
+    const { kits } = fakes({ playSkins: { '5': skin('play5'), '7': play7 } });
+    const json = parseChart(
+      '#00111:01\n#CONDITIONAL 2\n#WHEN MISS>=1\n#00211:01\n#DEFAULT\n#00218:01\n#ENDCONDITIONAL',
+      'bms',
+    );
+    expect(await kits.resolvePlayKit({ ...chart(), chart: json }, {})).toEqual({
+      kit: { family: 'lr2', skin: play7 },
     });
-    expect(lr2.courseLR2Skin).toHaveBeenLastCalledWith(play7, courseInfo, { kind: 'play', playVariant: '7' });
+  });
 
-    const nonstop = course();
-    await kits.resolvePlayKit(chart(), { nonstop: { course: nonstop } });
-    expect(lr2.courseLR2Skin).toHaveBeenLastCalledWith(play7, resolveCourseView(nonstop, 0), {
-      kind: 'play',
-      playVariant: '7',
-    });
+  test('a course stage and a NONSTOP run play on the LR2 skin the scene reads for the course', async () => {
+    const play7 = skin('play7');
+    const { kits } = fakes({ playSkins: { '7': play7 } });
+    const courseStage = { courseInfo: resolveCourseView(course(), 0) } as CourseStagePlay;
+    const kit = { family: 'lr2', skin: play7 };
+    expect(await kits.resolvePlayKit(chart(), { courseStage })).toEqual({ kit });
+    expect(await kits.resolvePlayKit(chart(), { nonstop: { course: course() } })).toEqual({ kit });
   });
 
   test('a battle mode plays on the converted chart’s LR2 skin, a replay on its recorded one', async () => {
@@ -198,6 +209,17 @@ describe('FamilyKits.resolvePlayKit', () => {
     expect(await kits.resolvePlayKit(chart(), {})).toEqual({ kit: { family: 'lr2', skin: play14 } });
     const replay = { play: { battleMode: 'OFF' } } as BeMusicReplay;
     expect(await kits.resolvePlayKit(chart(), { replay })).toEqual({ kit: { family: 'lr2', skin: play7 } });
+    // An LR2 GRADE course turns the mode off, so its stage plays on the chart's own skin.
+    const { definition } = course();
+    const stageOf = (source: CourseSource) =>
+      ({ definition: { ...definition, kind: 'grade', source } }) as unknown as CourseStagePlay;
+    expect(await kits.resolvePlayKit(chart(), { courseStage: stageOf({ format: 'beatoraja-json' }) })).toEqual({
+      kit: { family: 'lr2', skin: play14 },
+    });
+    const lr2Grade = stageOf({ format: 'lr2crs', type: 2, header: '', hash: '' });
+    expect(await kits.resolvePlayKit(chart(), { courseStage: lr2Grade })).toEqual({
+      kit: { family: 'lr2', skin: play7 },
+    });
   });
 
   test('the built-in kit with no LR2 skin loaded, or with Skin system on Built-in', async () => {
@@ -231,4 +253,17 @@ test('header-mode skins use the same pre-resolved chart as gameplay and old repl
     }),
   ).toEqual({ kit: { family: 'lr2', skin: play7 } });
   expect(entry.chart.bms.player).toBeUndefined();
+});
+
+test('prepares the videos of the LR2 decide screen only when that screen is the one shown', () => {
+  const prepare = vi.mocked(prepareLR2DecideVideos).mockClear();
+  fakes().kits.prepareDecideVideos();
+  const decideSkin = skin('decide');
+  const { kits, guiState } = fakes({ decideSkin });
+  guiState.skinFamilyOverride = 'default';
+  kits.prepareDecideVideos();
+  expect(prepare).not.toHaveBeenCalled();
+  guiState.skinFamilyOverride = 'lr2';
+  kits.prepareDecideVideos();
+  expect(prepare.mock.calls).toEqual([[decideSkin]]);
 });

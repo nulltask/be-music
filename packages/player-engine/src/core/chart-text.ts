@@ -31,11 +31,19 @@ export function resolveChartTextInput(effect: JudgeCoreEffect): ChartTextInput |
 export class ChartTextController {
   private inputs: ChartTextInput[] = [];
   private readonly stages?: { definition: ChartTextStage; controller: ChartTextController }[];
-  private readonly timeline: ChartTextTimeline;
-  private readonly freezeSeconds: number;
-  constructor(timeline: ChartTextTimeline, freezeSeconds: number = Infinity, stages?: readonly ChartTextStage[]) {
+  private timeline: ChartTextTimeline;
+  replaceTimeline(timeline: ChartTextTimeline): void {
     this.timeline = timeline;
-    this.freezeSeconds = freezeSeconds;
+  }
+  private readonly freeze: { readonly freezeSeconds: number };
+  /** `freeze` is where the text stops: a second, or the `ChartInPlay` whose branches move it. */
+  constructor(
+    timeline: ChartTextTimeline,
+    freeze: number | { readonly freezeSeconds: number } = Infinity,
+    stages?: readonly ChartTextStage[],
+  ) {
+    this.timeline = timeline;
+    this.freeze = typeof freeze === 'number' ? { freezeSeconds: freeze } : freeze;
     this.stages = stages?.map((definition) => ({
       definition,
       controller: new ChartTextController(definition.timeline, definition.freezeSeconds),
@@ -47,8 +55,7 @@ export class ChartTextController {
       if (stage) stage.controller.addInput({ ...input, seconds: this.sourceSeconds(stage.definition, input.seconds) });
       return;
     }
-    if (this.timeline.missText === undefined || !Number.isFinite(input.seconds) || input.seconds > this.freezeSeconds)
-      return;
+    if (this.timeline.missText === undefined || !Number.isFinite(input.seconds)) return;
     const index = findLastIndexAtOrBefore(this.inputs, input.seconds, (entry) => entry.seconds);
     this.inputs.splice(index + 1, 0, { ...input });
   }
@@ -65,7 +72,7 @@ export class ChartTextController {
       return;
     }
     this.inputs = inputs
-      .filter((input) => Number.isFinite(input.seconds) && input.seconds <= this.freezeSeconds)
+      .filter((input) => Number.isFinite(input.seconds))
       .map((input) => ({ ...input }))
       .sort((left, right) => left.seconds - right.seconds);
   }
@@ -76,7 +83,7 @@ export class ChartTextController {
     return this.stages?.find(({ definition }) => seconds >= definition.startSeconds && seconds < definition.endSeconds);
   }
   read(seconds: number): string {
-    const at = Math.min(seconds, this.freezeSeconds);
+    const at = Math.min(seconds, this.freeze.freezeSeconds);
     if (this.stages) {
       const stage = this.stageAt(at);
       return stage ? stage.controller.read(this.sourceSeconds(stage.definition, at)) : '';

@@ -37,6 +37,7 @@ function entry(type: number, entryPath: string): BeatorajaSkinEntry {
 }
 
 const SELECT = entry(BEATORAJA_SKIN_TYPE.MUSIC_SELECT, 'skin/select.luaskin');
+const SELECT_JSON = entry(BEATORAJA_SKIN_TYPE.MUSIC_SELECT, 'skin/select.json');
 const DECIDE = entry(BEATORAJA_SKIN_TYPE.DECIDE, 'skin/decide.luaskin');
 const DECIDE_B = entry(BEATORAJA_SKIN_TYPE.DECIDE, 'skin/decide-b.luaskin');
 const RESULT = entry(BEATORAJA_SKIN_TYPE.RESULT, 'skin/result.luaskin');
@@ -271,6 +272,14 @@ describe('BeatorajaThemeService kits', () => {
     expect(await service.loadBeatorajaDecideKit(chart())).toBeUndefined();
   });
 
+  test("a decide skin's script reads the play it is given as it loads", async () => {
+    const { service } = harness();
+    await drop(service, FULL());
+    await service.loadBeatorajaDecideKit(chart(), { number: (id) => (id === 96 ? 5 : undefined) });
+    const context = loadKit.mock.calls[0]![0].runtimeContext!({ option: {} } as unknown as BeatorajaSkinConfig);
+    expect(context.number?.(96)).toBe(5);
+  });
+
   test("a course run's result takes the COURSE_RESULT skin, falling back to the result skin", async () => {
     const { service } = harness();
     expect(await service.loadBeatorajaResultKit(chart(), true)).toBeUndefined();
@@ -287,13 +296,48 @@ describe('BeatorajaThemeService kits', () => {
     expect(await service.loadBeatorajaResultKit(chart(), false)).toBeUndefined();
   });
 
-  test('the select entry is loaded once per theme and entry, and taken again on each return', async () => {
-    const { service, options } = harness();
+  test("a result skin's main() reads the state it is loaded with besides the chart's difficulty", async () => {
+    const { service } = harness();
+    await drop(service, FULL());
+    await service.loadBeatorajaResultKit(chart(), false, { number: () => 71, option: (id) => id === 300 });
+    const state = loadKit.mock.calls[0]![0].runtimeContext!({ option: {} });
+    expect(state.number?.(1)).toBe(71);
+    expect([300, 301].map((id) => state.option?.(id))).toEqual([true, false]);
+  });
+
+  test('a Lua select entry is loaded again on each return, so its own timers start over', async () => {
+    const { service } = harness();
     await drop(service, FULL());
     const first = await service.loadBeatorajaSelectKit();
-    expect(await service.loadBeatorajaSelectKit()).toBe(first);
-    expect(service.beatorajaSelectKit?.entryPath).toBe(SELECT.entryPath);
+    const second = await service.loadBeatorajaSelectKit();
+    expect(second).not.toBe(first);
+    expect(service.beatorajaSelectKit?.kit).toBe(second);
+    expect(loadKit).toHaveBeenCalledTimes(2);
+    // Its textures and options are the kept ones.
+    expect(loadKit.mock.calls[1]![0].caches).toBe(service.beatorajaKitCaches);
+    expect(loadKit.mock.calls[1]![0].reloadTextures).toBeUndefined();
+  });
+
+  test('a Lua select entry goes on while its screen is up, until the player picks another', async () => {
+    const { service } = harness();
     await drop(service, FULL());
+    const first = await service.loadBeatorajaSelectKit();
+    expect(await service.loadBeatorajaSelectKit(true)).toBe(first);
+    expect(loadKit).toHaveBeenCalledTimes(1);
+    // A new theme's is another entry, whatever is up.
+    await drop(service, FULL());
+    expect(await service.loadBeatorajaSelectKit(true)).not.toBe(first);
+    expect(loadKit).toHaveBeenCalledTimes(2);
+  });
+
+  test('a JSON select entry is loaded once per theme and entry, and taken again on each return', async () => {
+    const { service, options } = harness();
+    const theme = (): BeatorajaThemeBundle => bundle([SELECT_JSON, DECIDE], { selectSkin: SELECT_JSON });
+    await drop(service, theme());
+    const first = await service.loadBeatorajaSelectKit();
+    expect(await service.loadBeatorajaSelectKit()).toBe(first);
+    expect(service.beatorajaSelectKit?.entryPath).toBe(SELECT_JSON.entryPath);
+    await drop(service, theme());
     expect(await service.loadBeatorajaSelectKit()).not.toBe(first);
     expect(loadKit).toHaveBeenCalledTimes(2);
     await drop(service, bundle([DECIDE], { decideSkin: DECIDE }));
@@ -367,6 +411,51 @@ describe('BeatorajaThemeService skin options', () => {
     await service.applyBeatorajaPlaySkinConfig(PLAY_7.entryPath, config);
     expect(updateKit).toHaveBeenCalledOnce();
     expect(options.refreshBeatorajaPlaySkinOptions).toHaveBeenCalledOnce();
+  });
+
+  test('options picked in quick succession: the ones picked last stay, whichever load finishes last', async () => {
+    const { service, select, play } = harness();
+    await drop(service, FULL());
+    const early = { offset: 1 } as unknown as BeatorajaSkinConfig;
+    const late = { offset: 2 } as unknown as BeatorajaSkinConfig;
+    const updateSelect = vi.fn();
+    select.current = { identity: { family: 'beatoraja' }, updateKit: updateSelect } as unknown as SelectScene;
+    const updatePlay = vi.fn();
+    play.current = { identity: { family: 'beatoraja' }, updateKit: updatePlay } as unknown as PlayScene;
+    service.activeBeatorajaPlay = { entryPath: PLAY_7.entryPath, header: PLAY_7.header, variant: '7' };
+
+    for (const [apply, updateKit, entryPath] of [
+      [service.applyBeatorajaSelectSkinConfig.bind(service), updateSelect, SELECT.entryPath],
+      [service.applyBeatorajaPlaySkinConfig.bind(service), updatePlay, PLAY_7.entryPath],
+    ] as const) {
+      let finish!: () => void;
+      const slow = new Promise<void>((resolve) => (finish = resolve));
+      loadKit.mockImplementationOnce(async (load) => {
+        await slow;
+        return loaded(load.entryPath, load.skinConfig);
+      });
+      const first = apply(entryPath, early);
+      await apply(entryPath, late);
+      finish();
+      await first;
+      expect(updateKit).toHaveBeenCalledExactlyOnceWith({ family: 'beatoraja', kit: { entryPath, skinConfig: late } });
+    }
+    expect(service.beatorajaSelectKit?.kit).toMatchObject({ kit: { skinConfig: late } });
+  });
+
+  test('options for a play that draws with another family by the time they load are dropped', async () => {
+    const { service, play } = harness();
+    await drop(service, FULL());
+    const updateKit = vi.fn();
+    const identity = { family: 'beatoraja' };
+    play.current = { identity, updateKit } as unknown as PlayScene;
+    service.activeBeatorajaPlay = { entryPath: PLAY_7.entryPath, header: PLAY_7.header, variant: '7' };
+    loadKit.mockImplementationOnce(async (load) => {
+      identity.family = 'lr2';
+      return loaded(load.entryPath, load.skinConfig);
+    });
+    await service.applyBeatorajaPlaySkinConfig(PLAY_7.entryPath, {} as BeatorajaSkinConfig);
+    expect(updateKit).not.toHaveBeenCalled();
   });
 
   test('the play entry belongs to the play it was set for: another play held, or none, has none', async () => {

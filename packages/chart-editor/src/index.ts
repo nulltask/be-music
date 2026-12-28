@@ -4,6 +4,7 @@ import { extname, resolve } from 'node:path';
 import {
   BMS_JSON_FORMAT,
   DEFAULT_BPM,
+  cloneEvents,
   cloneJSON,
   createEmptyJSON,
   ensureMeasure,
@@ -12,9 +13,10 @@ import {
   resolveBMSBase,
   type BeMusicEvent,
   type BeMusicJSON,
+  type BmsonInfoExtensions,
 } from '@be-music/chart-source';
-import { parseChart, parseChartFile } from '@be-music/chart-parser';
-import { stringifyBmson, stringifyBMS } from '@be-music/chart-writer';
+import { applyBMSHeader, parseChart, parseChartFile, removeBMSHeader } from '@be-music/chart-parser';
+import { stringifyBmson, stringifyBMS, type ChartExportDiagnosticHandler } from '@be-music/chart-writer';
 
 export async function importChart(inputPath: string): Promise<BeMusicJSON> {
   return parseChartFile(resolve(inputPath));
@@ -30,70 +32,81 @@ export async function saveJSONFile(filePath: string, json: BeMusicJSON): Promise
   await writeFile(resolve(filePath), `${JSON.stringify(normalized, null, 2)}\n`, 'utf8');
 }
 
-export async function exportChart(filePath: string, json: BeMusicJSON): Promise<void> {
+export interface ExportChartOptions {
+  /** Receives what the written file does not hold as the chart does. */
+  onDiagnostic?: ChartExportDiagnosticHandler;
+}
+
+export async function exportChart(
+  filePath: string,
+  json: BeMusicJSON,
+  { onDiagnostic }: ExportChartOptions = {},
+): Promise<void> {
   const outputPath = resolve(filePath);
   const extension = extname(outputPath).toLowerCase();
-  const content = extension === '.bmson' ? stringifyBmson(json) : stringifyBMS(json);
+  const content =
+    extension === '.bmson'
+      ? stringifyBmson(json, { onDiagnostic })
+      : stringifyBMS(json, { charset: 'UTF-8', onDiagnostic });
   await writeFile(outputPath, content, 'utf8');
 }
 
-export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
-  const normalized = normalizeJSON(json);
-  const property = key.toLowerCase();
+/**
+ * The headers a bmson chart keeps in `bmson.info` too, which the bmson writer and the players read first: what each one's
+ * field there becomes once the header is set.
+ */
+const BMSON_INFO_BY_HEADER: Readonly<Record<string, (json: BeMusicJSON) => Partial<BmsonInfoExtensions>>> = {
+  title: ({ metadata }) => ({ title: metadata.title }),
+  subtitle: ({ metadata }) => ({ subtitle: metadata.subtitle }),
+  artist: ({ metadata }) => ({ artist: metadata.artist }),
+  genre: ({ metadata }) => ({ genre: metadata.genre }),
+  stagefile: ({ metadata }) => ({ eyecatchImage: metadata.stageFile }),
+  backbmp: ({ metadata }) => ({ backImage: metadata.backBMP }),
+  banner: ({ metadata }) => ({ bannerImage: metadata.banner }),
+  preview: ({ bms }) => ({ previewMusic: bms.preview }),
+  playlevel: ({ metadata }) => ({ level: finiteNumber(metadata.playLevel) }),
+  rank: ({ metadata }) => ({ judgeRank: finiteNumber(metadata.rank) }),
+  total: ({ metadata }) => ({ total: finiteNumber(metadata.total) }),
+  bpm: ({ metadata }) => ({ initBPM: metadata.bpm }),
+  lnmode: ({ bms }) => ({ lnType: bms.lnMode }),
+};
 
-  switch (property) {
-    case 'title':
-      normalized.metadata.title = value;
-      return normalized;
-    case 'subtitle':
-      normalized.metadata.subtitle = value;
-      return normalized;
-    case 'artist':
-      normalized.metadata.artist = value;
-      return normalized;
-    case 'genre':
-      normalized.metadata.genre = value;
-      return normalized;
-    case 'comment':
-      normalized.metadata.comment = value;
-      return normalized;
-    case 'stagefile':
-      normalized.metadata.stageFile = value;
-      return normalized;
-    case 'playlevel':
-      normalized.metadata.playLevel = parsePlayLevelValue(value);
-      return normalized;
-    case 'rank':
-      normalized.metadata.rank = Number.parseFloat(value);
-      return normalized;
-    case 'total':
-      normalized.metadata.total = Number.parseFloat(value);
-      return normalized;
-    case 'difficulty':
-      normalized.metadata.difficulty = Number.parseFloat(value);
-      return normalized;
-    case 'bpm': {
-      const bpm = Number.parseFloat(value);
-      if (Number.isFinite(bpm) && bpm > 0) {
-        normalized.metadata.bpm = bpm;
-      }
-      return normalized;
-    }
-    default:
-      normalized.metadata.extras[key.toUpperCase()] = value;
-      return normalized;
+/**
+ * Sets a BMS header (`title`, `volwav`, …; any case) of a chart of any format. A header whose lines add up (`#STP`,
+ * `#WAVCMD`, `#OPTION`, `#LNOBJ`) gets one more. An empty value takes the header out, and one that the parser would ignore
+ * changes nothing.
+ */
+export function setMetadata(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
+  const normalized = setHeader(json, key, value);
+  const info = BMSON_INFO_BY_HEADER[key.toLowerCase()]?.(normalized);
+  if (info !== undefined && normalized.sourceFormat === 'bmson') {
+    normalized.bmson.info = { ...normalized.bmson.info, ...info };
   }
+  return normalized;
 }
 
-function parsePlayLevelValue(value: string): number | string {
-  const trimmed = value.trim();
-  if (/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) {
-    const parsed = Number.parseFloat(trimmed);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function setHeader(json: BeMusicJSON, key: string, value: string): BeMusicJSON {
+  const normalized = normalizeJSON(json);
+  const header = key.toUpperCase();
+  if (value.trim().length === 0) {
+    removeBMSHeader(normalized, key);
+  } else if (header === 'BASE') {
+    // The parser reads `#BASE` before the other headers, to know how their ids are written.
+    normalized.metadata.extras[header] = value;
+  } else if (header !== 'BPM' || normalized.sourceFormat !== 'bmson' || Number.parseFloat(value) > 0) {
+    // A bmson chart's `init_bpm` has to be positive.
+    applyBMSHeader(normalized, key, value);
   }
-  return trimmed;
+  return normalized;
+}
+
+/** Whether a chart can start at `bpm`: a negative one runs its time backwards, and the parser takes 0 as no BPM. */
+function isInitialBPM(bpm: number): boolean {
+  return Number.isFinite(bpm) && bpm !== 0;
 }
 
 export function addNote(
@@ -148,12 +161,13 @@ export function deleteNote(
   return normalized;
 }
 
+/**
+ * The events of a chart, or of one of its measures, in the order they play. They are copies, so changing one does not
+ * change the chart.
+ */
 export function listNotes(json: BeMusicJSON, measure?: number): BeMusicEvent[] {
-  const target = normalizeJSON(json);
-  if (measure === undefined) {
-    return [...target.events];
-  }
-  return target.events.filter((event) => event.measure === measure);
+  const events = sortEvents(json.events ?? []);
+  return cloneEvents(measure === undefined ? events : events.filter((event) => event.measure === measure));
 }
 
 export function createBlankJSON(): BeMusicJSON {
@@ -161,7 +175,7 @@ export function createBlankJSON(): BeMusicJSON {
 }
 
 function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
-  const cloned = canCloneJSONFast(json) ? cloneJSON(json) : structuredClone(json);
+  const cloned = cloneJSON(json);
   if (!cloned.metadata) {
     cloned.metadata = {
       bpm: DEFAULT_BPM,
@@ -169,8 +183,7 @@ function normalizeJSON(json: BeMusicJSON): BeMusicJSON {
     };
   }
   cloned.metadata.extras = cloned.metadata.extras ?? {};
-  cloned.metadata.bpm =
-    Number.isFinite(cloned.metadata.bpm) && cloned.metadata.bpm > 0 ? cloned.metadata.bpm : DEFAULT_BPM;
+  cloned.metadata.bpm = isInitialBPM(cloned.metadata.bpm) ? cloned.metadata.bpm : DEFAULT_BPM;
   cloned.resources = cloned.resources ?? {
     wav: {},
     bmp: {},
@@ -212,8 +225,7 @@ function canSerializeJSONAsIs(json: BeMusicJSON): boolean {
   return (
     json.format === BMS_JSON_FORMAT &&
     json.metadata !== undefined &&
-    Number.isFinite(json.metadata.bpm) &&
-    json.metadata.bpm > 0 &&
+    isInitialBPM(json.metadata.bpm) &&
     json.metadata.extras !== undefined &&
     hasCompleteResources(json) &&
     hasCompletePreservation(json) &&
@@ -221,18 +233,6 @@ function canSerializeJSONAsIs(json: BeMusicJSON): boolean {
     hasOnlyFiniteMeasures(json.measures) &&
     Array.isArray(json.events) &&
     areEventsSorted(json.events)
-  );
-}
-
-function canCloneJSONFast(json: BeMusicJSON): boolean {
-  return (
-    json.metadata !== undefined &&
-    json.metadata.extras !== undefined &&
-    hasCompleteResources(json) &&
-    Array.isArray(json.measures) &&
-    Array.isArray(json.events) &&
-    hasFastCloneBMSState(json) &&
-    hasFastCloneBmsonState(json)
   );
 }
 
@@ -258,39 +258,6 @@ function hasCompletePreservation(json: BeMusicJSON): boolean {
     Array.isArray(json.preservation.bmson.bpmEvents) &&
     Array.isArray(json.preservation.bmson.stopEvents) &&
     Array.isArray(json.preservation.bmson.soundChannels)
-  );
-}
-
-function hasFastCloneBMSState(json: BeMusicJSON): boolean {
-  return (
-    json.bms !== undefined &&
-    hasCompletePreservation(json) &&
-    Array.isArray(json.bms.controlFlow) &&
-    (json.bms.lnObjs === undefined || Array.isArray(json.bms.lnObjs)) &&
-    json.bms.exRank !== undefined &&
-    json.bms.argb !== undefined &&
-    Array.isArray(json.bms.stp) &&
-    json.bms.changeOption !== undefined &&
-    json.bms.songText !== undefined &&
-    json.bms.exWAV !== undefined &&
-    json.bms.exBMP !== undefined &&
-    json.bms.bga !== undefined &&
-    json.bms.scroll !== undefined &&
-    json.bms.speed !== undefined &&
-    json.bms.swBGA !== undefined
-  );
-}
-
-function hasFastCloneBmsonState(json: BeMusicJSON): boolean {
-  return (
-    json.bmson !== undefined &&
-    hasCompletePreservation(json) &&
-    json.bmson.info !== undefined &&
-    json.bmson.bga !== undefined &&
-    Array.isArray(json.bmson.bga.header) &&
-    Array.isArray(json.bmson.bga.events) &&
-    Array.isArray(json.bmson.bga.layerEvents) &&
-    Array.isArray(json.bmson.bga.poorEvents)
   );
 }
 

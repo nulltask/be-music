@@ -24,6 +24,32 @@ export interface JudgmentTiming {
 }
 
 /**
+ * One judgment that settled a note, timed or not: an autoplayed note has no timing. A BAD that leaves its note on the
+ * lane is none, and a note that then goes by has a POOR at the time of the press that drew its miss.
+ */
+export interface PlayJudgment {
+  judge: JudgmentKind;
+  /** The chart second it was made at. */
+  seconds: number;
+  /** Signed offset (ms): > 0 late, < 0 early; absent for an autoplayed note. A missed note's is how late it was given up. */
+  deltaMs?: number;
+  /** Lane channel of the judged note. */
+  channel?: string;
+}
+
+/** How early and how late a press may be for a judgment, both as positive ms. */
+export interface PlayJudgeWindow {
+  readonly earlyMs: number;
+  readonly lateMs: number;
+}
+
+/** The judge windows of a play's key lanes, as its ruleset and its chart's rank set them. */
+export type PlayJudgeWindows = Readonly<Record<'perfect' | 'great' | 'good' | 'bad', PlayJudgeWindow>> & {
+  /** The window of an empty POOR, when the ruleset has one. */
+  readonly emptyPoor?: PlayJudgeWindow;
+};
+
+/**
  * One sample of the gauge graph. `progress` is the chart-time fraction (0 = the start, 1 = the end of the chart); `value`
  * is the gauge in percent (0..100) at that moment.
  */
@@ -98,6 +124,8 @@ export interface PlaySeekSnapshot {
   readonly combo: number;
   readonly maxCombo: number;
   readonly judgments: readonly PlaySeekJudgment[];
+  /** The notes that went by after they had drawn their miss. */
+  readonly passedNotes?: readonly PlayPassedNote[];
 }
 
 /** What a play state reads of a judgment the engine published (`PlayerJudgeComboSignalState`). */
@@ -108,6 +136,19 @@ export interface PlayJudgeInput {
   readonly channel?: string;
   /** Signed offset (ms), when the judgment has a timing (not an autoplayed note, a mine or a miss). */
   readonly deltaMs?: number;
+  /** A POOR that takes no note: an empty POOR, or the one that sums up the notes a stopped play left. */
+  readonly poor?: 'empty' | 'remaining';
+  /** A BAD that leaves its note on the lane, to be judged again (`RulesetConfig.oneMissPerNote`). */
+  readonly keepsNote?: true;
+}
+
+/** A note that went by after it had drawn its one miss (`PlayerUIPassedNote`): missed, without a judgment. */
+export interface PlayPassedNote {
+  readonly channel: string;
+  /** The chart second of the press that drew the miss. */
+  readonly seconds: number;
+  /** How late (ms, < 0 early) that press was. */
+  readonly deltaMs: number;
 }
 
 /**
@@ -122,6 +163,10 @@ export interface PlayScoreInput {
   readonly good: number;
   readonly bad: number;
   readonly poor: number;
+  /** LR2's mine hits counted into `poor`. */
+  readonly minePoor?: number;
+  /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`). */
+  readonly judgedNotes?: number;
 }
 
 /** The gauge as a percentage (0..100) of its maximum; 0 for a gauge without one. */

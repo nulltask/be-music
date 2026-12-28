@@ -1,10 +1,15 @@
+import { applyBranchScroll } from './scroll-modifier.ts';
 import { BmsonBGAController } from './bmson-bga.ts';
+import { resolveConditionalBranches } from './conditional-branches.ts';
+import { isConditionalSoundPlayed, type ConditionalPlay } from './conditional-play.ts';
 import { resolveChartJudgeOption } from '../ruleset/chart-judge.ts';
+import { countJudgedNotes } from '../ruleset/judgment-totals.ts';
 import { ChartTextController } from './chart-text.ts';
 import type { SecondPlayer } from './two-player.ts';
 import { buildAutoKeyBoundBGAInputs, KeyBoundBGAController } from './key-bound-bga.ts';
 import { resolveAutoScratchChannels, resolveAutoScratchSides } from './auto-scratch.ts';
 import {
+  firesBeforeTempoReversal,
   buildKeyBoundBGATimeline,
   buildBmsonBGAEventTimeline,
   buildChartTextTimeline,
@@ -23,7 +28,7 @@ import { createNoopPlaybackStateLogger, createUIFramePublisher, type PlaybackSta
 import { judgeWindowLateReachUs, type RulesetConfig } from '../ruleset/index.ts';
 import type { JudgeCoreEffectSink, JudgeCoreScore } from './judge-core.ts';
 import type { ReplayRecorder } from '../replay/recorder.ts';
-import type { PreparedPlaybackChartData } from './bootstrap.ts';
+import type { ChartInPlay, SessionPlaybackChart } from './chart-in-play.ts';
 import { createDebugActiveAudioEstimator } from './engine-audio.ts';
 import { createAudioPlaybackClockSource, type PlaybackClock, type PlaybackClockSource } from './engine-clock.ts';
 import { createJudgeEffectHandler } from './engine-effects.ts';
@@ -47,13 +52,14 @@ import {
 } from './engine-trace.ts';
 import type {
   AudioSession,
+  AudioSessionBackgroundSound,
   CreatePlayerUIRuntimeContext,
   PlayerInputRuntime,
   PlayerOptions,
   PlayerSummary,
   PlayerUIRuntime,
 } from './engine-types.ts';
-import { createRealtimeAudioCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
+import { createRealtimeAudioCursor, createVolumeChangeCursor, type RealtimeAudioCursor } from './play-audio-cursor.ts';
 import { createChainSoundQueue, type ChainSoundQueue } from './chain-audio.ts';
 import type { JudgeStrategy } from './play-strategy.ts';
 import {
@@ -79,11 +85,15 @@ export interface PlaySession {
   readonly writeOutput: (text: string) => void;
   /** The chart after control flow, as the engine plays it. */
   readonly resolvedJSON: BeMusicJSON;
-  readonly resolvedChart: ResolvedChart;
+  /** What a `#CONDITIONAL` branch can change about the chart. */
+  readonly chartInPlay: ChartInPlay;
   readonly reversalAnchor?: TempoReversalPoint;
-  /** LR2 checks this deadline once, immediately after dispatching the reversing event. */
-  readonly reversalEndSeconds?: number;
-  readonly playbackChart: PreparedPlaybackChartData;
+  /**
+   * The chart's KaleidBeat `#CONDITIONAL` blocks in play, when the host plays them: the 1P player's in a two-player play
+   * (the 2P player's are `secondPlayer.conditional`).
+   */
+  readonly conditional?: ConditionalPlay;
+  readonly playbackChart: SessionPlaybackChart;
   readonly randomPatternSummary: string | undefined;
   readonly ruleset: RulesetConfig;
   /** The score and gauge every judgment goes through; `score.summary` is the play's summary. */
@@ -98,7 +108,15 @@ export interface PlaySession {
   /** The play tempo over the play clock: `speed` at the start, re-anchored by every tempo change. */
   readonly tempoClock: TempoClock;
   readonly leadInMs: number;
-  /** The chart second the play starts at (`PlayerOptions.startAtSeconds`, its first seek): 0 unless asked for later. */
+  /**
+   * Where the play's chart time starts: 0, or below it for a play that starts before its chart
+   * (`PlayerOptions.openingMeasureSeconds`). The earliest second it can be sought to.
+   */
+  readonly chartStartSeconds: number;
+  /**
+   * The chart second the play starts at (`PlayerOptions.startAtSeconds`, its first seek): {@link chartStartSeconds} unless
+   * asked for later.
+   */
   readonly startAtSeconds: number;
   /** Where a looping PRACTICE play goes back to (`restartPractice`): its start, unless the first round led in earlier. */
   readonly practiceLoopStartSeconds: number;
@@ -153,6 +171,10 @@ export interface PlaySession {
   clock: PlaybackClock | undefined;
   /** The seek generation: one more for every seek applied (`play-seek.ts`); a play that sought records no replay. */
   seekGeneration: number;
+  /** The last seek went past a reversal the play ends at (`ChartInPlay.reversalEndSeconds`): it ends on the next tick. */
+  endsAtReversal: boolean;
+  /** How often the lanes changed hands between the player and AUTO (`play-takeover.ts`); such a play records no replay. */
+  autoTakeovers: number;
   /** Puts the score, the gauge and the combos back to the play's start, in place (a seek rebuilds from there). */
   readonly resetScore: () => void;
   /** The 2P player of a two-player play (`battleMode: 'TWO-PLAYER'`); the session's own score is the 1P player's. */
@@ -163,6 +185,27 @@ export interface PlaySession {
 function uiModeLabel(strategy: JudgeStrategy, autoScratch: boolean): CreatePlayerUIRuntimeContext['mode'] {
   if (strategy.mode === 'auto') return 'AUTO';
   return autoScratch ? 'AUTO SCRATCH' : 'MANUAL';
+}
+
+function reportPlaybackPrepared(options: PlayerOptions, facts: Parameters<typeof emitPlayerLog>[3]): void {
+  reportLoadProgress(options, 1, 'Ready');
+  options.onLoadComplete?.();
+  emitPlayerLog(options, 'info', 'playback.prepared', facts);
+}
+
+/**
+ * When the play ends: `totalSeconds`, or with `#CONDITIONAL` blocks as the branches taken so far have it. The host's end
+ * can follow the branches too (its last sound, as the browser player's audio tail).
+ */
+function resolveSessionEndSeconds(
+  options: PlayerOptions,
+  conditional: ConditionalPlay | undefined,
+  totalSeconds: number,
+  hostEndSeconds: number | undefined,
+): number {
+  if (options.practice) return conditional?.endSeconds ?? totalSeconds;
+  if (conditional?.playEndSeconds === undefined) return totalSeconds;
+  return Math.max(conditional.playEndSeconds(hostEndSeconds !== undefined), hostEndSeconds ?? 0);
 }
 
 /** Sets a play up: resolves its chart, builds its judging setup and starts its runtimes (not the play itself). */
@@ -178,9 +221,8 @@ export async function createPlaySession(
   throwIfAborted(options.signal);
   const writeOutput = resolveOutputWriter(options);
   const chart = await prepareSessionChart(json, options, mode);
-  const { resolvedJSON, playbackChart, chartPlay, chartOptions, judgeRankChanges, beatAtSeconds } = chart;
-  const { startAtSeconds, practiceLoopStartSeconds, reversalAnchor, reversalEndSeconds } = chart;
-  const resolvedChart = playbackChart.resolvedChart;
+  const { resolvedJSON, playbackChart, chartInPlay, startChart, chartPlay, chartOptions, beatAtSeconds } = chart;
+  const { chartStartSeconds, startAtSeconds, practiceLoopStartSeconds, reversalAnchor } = chart;
   const chartPlayOptions = chartPlay.program;
   const chartJudge = resolveChartJudgeOption(chartPlayOptions);
   const scratchSides = resolveAutoScratchSides(options);
@@ -194,10 +236,18 @@ export async function createPlaySession(
   const idBase = resolveBMSBase(resolvedJSON);
   const wavResources = resolvedJSON.resources.wav;
 
-  const rulesetInput = { resolvedJSON, playbackChart, options, replay, autoScratch, judgeRankChanges, chartJudge };
+  const rulesetInput = {
+    resolvedJSON,
+    playbackChart,
+    options,
+    replay,
+    autoScratch,
+    chartInPlay,
+    chartJudge,
+  };
   const sessionRuleset = resolveSessionRuleset(rulesetInput);
   const { ruleset, twoPlayer, endOnFailure } = sessionRuleset;
-  const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset);
+  const { score, summary, resetScore, secondPlayer } = createSessionScores(rulesetInput, sessionRuleset, chart);
   const replayRecorder = createSessionReplayRecorder({
     json,
     chart,
@@ -213,15 +263,14 @@ export async function createPlaySession(
 
   const { highSpeed, stateSignals, uiSignals, inputSignals, playEndSeconds } = createSessionSignals(
     options,
-    playbackChart,
-    chartOptions,
+    chart,
     summary,
   );
   const { laneBindings, laneDisplayMode, inputTokenToChannels } = playbackChart;
   const { uiRuntime, totalSeconds, uiEnabled, activeStateSignals, audioSession } =
     await initializePlaybackRuntimeResources({
       resolvedJSON,
-      resolvedChart,
+      resolvedChart: startChart,
       options,
       mode: uiModeLabel(strategy, autoScratch),
       laneDisplayMode,
@@ -239,42 +288,32 @@ export async function createPlaySession(
     });
 
   const inputRuntime = options.createInputRuntime?.({ mode, inputSignals, inputTokenToChannels });
-  const { tracer, stateLogger } = createSessionTraces(uiEnabled, resolvedChart, writeOutput, options, summary, idBase);
+  const { tracer, stateLogger } = createSessionTraces(uiEnabled, startChart, writeOutput, options, summary, idBase);
 
   throwIfAborted(options.signal);
   const audioBackendLabel = resolveAudioBackendLabel(options, audioSession);
-  const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, resolvedChart, options);
-  reportLoadProgress(options, 1, 'Ready');
-  options.onLoadComplete?.();
-  emitPlayerLog(options, 'info', 'playback.prepared', {
-    mode,
-    uiEnabled,
-    audioEnabled: audioSession !== undefined,
-    totalSeconds,
-  });
-  const tempoClock = createTempoClock(speed);
+  const activeAudioEstimator = await createSessionActiveAudioEstimator(strategy, startChart, options);
+  reportPlaybackPrepared(options, { mode, uiEnabled, audioEnabled: audioSession !== undefined, totalSeconds });
+  const tempoClock = createTempoClock(speed, chartStartSeconds);
   const clockSource = createAudioPlaybackClockSource(audioSession);
   // `session` is returned below; the frames read its clock and seek generation as they are published.
   let session: PlaySession | undefined;
-  const presentation = createChartPresentation(playbackChart, options, mode);
+  const presentation = createChartPresentation(chart, options, mode);
   const { keyBoundBGA, bmsonBGA, chartText } = presentation;
   const publishUIFrame = createSessionFramePublisher({
     current: () => session,
     options,
-    resolvedChart,
-    playbackChart,
+    chart,
     uiEnabled,
     uiSignals,
     totalSeconds,
     summary,
     ruleset,
     secondPlayer,
-    chartOptions,
     presentation,
     audioSession,
     audioBackendLabel,
     activeAudioEstimator,
-    reversalAnchor,
     tempoClock,
     clockSource,
   });
@@ -286,13 +325,12 @@ export async function createPlaySession(
     wavResources,
     idBase,
     tempoClock,
-    volumeEvents: chart.volumeEvents,
-    backgroundTriggers: chart.backgroundTriggers,
+    chart,
   });
   const applyJudgeEffect = createJudgeEffectHandler({
     ...presentationInputHandlers(presentation, replay),
     chainSounds: audio.chainSounds,
-    judgeTiming: createSessionJudgeTiming(options, mode, twoPlayer, () => session, tempoClock),
+    judgeTiming: createSessionJudgeTiming(options, mode, twoPlayer, () => session, tempoClock, chartStartSeconds),
     uiEnabled,
     writeOutput,
     wavResources,
@@ -312,18 +350,21 @@ export async function createPlaySession(
     strategy,
     writeOutput,
     resolvedJSON,
-    resolvedChart,
+    chartInPlay,
     playbackChart,
     randomPatternSummary: chart.randomPatternSummary,
     ruleset,
     score,
     summary,
-    totalSeconds,
+    get totalSeconds() {
+      return resolveSessionEndSeconds(options, chart.conditional, totalSeconds, uiRuntime?.playbackEndSeconds);
+    },
     speed,
     chartBaseSpeed,
     highSpeed,
     tempoClock,
     leadInMs: options.leadInMs ?? 1500,
+    chartStartSeconds,
     startAtSeconds,
     practiceLoopStartSeconds,
     audioOffsetMs: options.audioOffsetMs ?? 0,
@@ -355,10 +396,12 @@ export async function createPlaySession(
     ...audio,
     clockSource,
     clock: undefined,
-    reversalEndSeconds,
     seekGeneration: 0,
+    endsAtReversal: false,
+    autoTakeovers: 0,
     resetScore,
     reversalAnchor,
+    ...(chart.conditional !== undefined ? { conditional: chart.conditional } : {}),
     ...(secondPlayer !== undefined ? { secondPlayer } : {}),
   };
   return session;
@@ -367,8 +410,7 @@ export async function createPlaySession(
 /** The play's state, UI and input buses, and the second its UI runs to (its notes, or the chart text after them). */
 function createSessionSignals(
   options: PlayerOptions,
-  playbackChart: PreparedPlaybackChartData,
-  chartOptions: ChartOptionProgram,
+  { playbackChart, chartInPlay, chartOptions, conditional, chartStartSeconds, beatAtSeconds }: SessionChart,
   summary: PlayerSummary,
 ): {
   highSpeed: number;
@@ -378,21 +420,23 @@ function createSessionSignals(
   playEndSeconds: number;
 } {
   const highSpeed = resolveHighSpeedMultiplier(options.highSpeed);
-  const playEndSeconds = Math.max(
-    playbackChart.totalSeconds,
-    resolveTextPlaybackEndSeconds(chartOptions, playbackChart, options),
-  );
+  const playEndSeconds =
+    conditional?.playEndSeconds?.() ??
+    Math.max(
+      playbackChart.totalSeconds,
+      resolveTextPlaybackEndSeconds(chartOptions, { fixedEnd: playbackChart.fixedEnd, chartInPlay }, options),
+    );
   return {
     highSpeed,
     stateSignals: createPlayerStateSignals(highSpeed),
     uiSignals: createPlayerUISignalBus({
-      currentBeat: 0,
-      currentSeconds: 0,
+      currentBeat: beatAtSeconds(chartStartSeconds),
+      currentSeconds: chartStartSeconds,
       totalSeconds: playEndSeconds,
       summary,
       notes: playbackChart.renderNotes,
-      landmineNotes: playbackChart.landmineNotes,
-      invisibleNotes: playbackChart.invisibleNotes,
+      landmineNotes: playbackChart.renderLandmineNotes,
+      invisibleNotes: playbackChart.renderInvisibleNotes,
     }),
     inputSignals: createPlayerInputSignalBus(),
     playEndSeconds,
@@ -437,57 +481,61 @@ function presentationInputHandlers(
   };
 }
 
+/** A chart's events and when they are due. */
+type PlacedChart = Pick<ResolvedChart, 'source' | 'timing'>;
+
 /** The session as it is once built: the closures below read its clock and seek generation as they run. */
 type CurrentSession = () => PlaySession | undefined;
 
 interface SessionFramePublisherInput {
   readonly current: CurrentSession;
   readonly options: PlayerOptions;
-  readonly resolvedChart: ResolvedChart;
-  readonly playbackChart: PreparedPlaybackChartData;
+  readonly chart: SessionChart;
   readonly uiEnabled: boolean;
   readonly uiSignals: PlayerUISignalBus;
   readonly totalSeconds: number;
   readonly summary: PlayerSummary;
   readonly ruleset: RulesetConfig;
   readonly secondPlayer: SecondPlayer | undefined;
-  readonly chartOptions: ChartOptionProgram;
   readonly presentation: ReturnType<typeof createChartPresentation>;
   readonly audioSession: AudioSession | undefined;
   readonly audioBackendLabel: ReturnType<typeof resolveAudioBackendLabel>;
   readonly activeAudioEstimator: Awaited<ReturnType<typeof createSessionActiveAudioEstimator>>;
-  readonly reversalAnchor: TempoReversalPoint | undefined;
   readonly tempoClock: TempoClock;
   readonly clockSource: PlaybackClockSource;
 }
 
 /** Publishes the play's UI frames: the score, the chart's BGA and text, and the clock the host draws against. */
 function createSessionFramePublisher(input: SessionFramePublisherInput): (seconds: number, beat: number) => void {
-  const { current, options, resolvedChart, playbackChart, summary, chartOptions, audioSession } = input;
+  const { current, options, chart, summary, audioSession } = input;
+  const { playbackChart, chartInPlay, chartOptions } = chart;
   const { keyBoundBGA, bmsonBGA, chartText } = input.presentation;
   const { activeAudioEstimator, tempoClock, clockSource } = input;
-  const freezeSeconds = resolvedChart.reversal?.seconds ?? Infinity;
-  return createUIFramePublisher({
+  const publish = createUIFramePublisher({
     uiEnabled: input.uiEnabled,
     uiSignals: input.uiSignals,
-    totalSeconds: input.totalSeconds,
+    get totalSeconds() {
+      return current()?.totalSeconds ?? input.totalSeconds;
+    },
     summary,
     notes: playbackChart.renderNotes,
-    landmineNotes: playbackChart.landmineNotes,
-    invisibleNotes: playbackChart.invisibleNotes,
+    landmineNotes: playbackChart.renderLandmineNotes,
+    invisibleNotes: playbackChart.renderInvisibleNotes,
     audioBackend: input.audioBackendLabel,
     ...(input.secondPlayer !== undefined ? { summary2P: input.secondPlayer.summary } : {}),
     ...(bmsonBGA ? { resolveBmsonBGA: (seconds: number) => bmsonBGA.read(seconds) } : {}),
-    ...(Object.keys(chartOptions.initial).length > 0 || chartOptions.cues.length > 0
+    ...(Object.keys(chartOptions.initial).length > 0 ||
+    chartOptions.cues.length > 0 ||
+    playbackChart.conditionalTimeline?.events.some((event) => event.channel === 'A6')
       ? {
           resolveChartOptions: (seconds: number) =>
-            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, freezeSeconds) * 1_000_000)),
+            resolveChartOptionsAt(chartOptions, Math.round(Math.min(seconds, chartInPlay.freezeSeconds) * 1_000_000)),
         }
       : {}),
     ...(chartText ? { resolveChartText: (seconds: number) => chartText.read(seconds) } : {}),
     resolveHCNLanes: (seconds) => current()?.readHCNLanes?.(seconds),
     ...(keyBoundBGA ? { resolveKeyBoundBGA: (seconds: number) => keyBoundBGA.read(seconds) } : {}),
-    resolveJudgedNoteCount: () => countDisplayedJudgedNotes(summary, input.ruleset),
+    resolveJudgedNoteCount: () => countJudgedNotes(summary),
     resolveDebugActiveAudioState: (seconds) => {
       if (options.debugActiveAudio !== true) {
         return {};
@@ -503,8 +551,10 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
         activeAudioVoiceCount: estimated?.activeAudioVoiceCount ?? 0,
       };
     },
-    reversal: resolvedChart.reversal,
-    reversalAnchor: input.reversalAnchor,
+    get reversal() {
+      return chartInPlay.reversal;
+    },
+    reversalAnchor: chart.reversalAnchor,
     resolveClock: (seconds) => {
       const clock = current()?.clock;
       return {
@@ -518,6 +568,24 @@ function createSessionFramePublisher(input: SessionFramePublisherInput): (second
       };
     },
   });
+  const { conditional, conditional2P: second, readBranchChart } = chart;
+  const blocks = options.conditionalChart?.bms.conditionalBlocks;
+  if (conditional === undefined || readBranchChart === undefined) return publish;
+  let revision = conditional.revision;
+  let secondRevision = second?.revision;
+  return (seconds, beat) => {
+    if (revision !== conditional.revision || secondRevision !== second?.revision) {
+      revision = conditional.revision;
+      secondRevision = second?.revision;
+      input.presentation.follow(readBranchChart());
+      playbackChart.onConditionalTimeline?.(
+        applyBranchScroll(readBranchChart(), playbackChart),
+        resolveConditionalBranches(blocks, conditional.selections),
+        second && resolveConditionalBranches(blocks, second.selections),
+      );
+    }
+    publish(seconds, beat);
+  };
 }
 
 /** LR2's automatic judge timing (`judgeTimingAutoAdjust`): what it adjusts, and when it runs. */
@@ -527,6 +595,7 @@ function createSessionJudgeTiming(
   twoPlayer: boolean,
   current: CurrentSession,
   tempoClock: TempoClock,
+  chartStartSeconds: number,
 ): Parameters<typeof createJudgeEffectHandler>[0]['judgeTiming'] {
   return {
     // Manual play only, under any judge rules; LR2 skips its own adjustment in a two-player BATTLE (`battle` 1).
@@ -538,7 +607,7 @@ function createSessionJudgeTiming(
         : (options.judgeTimingAutoAdjust ?? 'OFF'),
     currentSeconds: () => {
       const clock = current()?.clock;
-      return clock ? tempoClock.chartSecondsAt(clock.nowMs()) : 0;
+      return clock ? tempoClock.chartSecondsAt(clock.nowMs()) : chartStartSeconds;
     },
     get value() {
       return options.judgeTimingMs ?? 0;
@@ -557,8 +626,7 @@ interface SessionRealtimeAudioInput {
   readonly wavResources: Readonly<Record<string, string>>;
   readonly idBase: 36 | 62;
   readonly tempoClock: TempoClock;
-  readonly volumeEvents: SessionChart['volumeEvents'];
-  readonly backgroundTriggers: SessionChart['backgroundTriggers'];
+  readonly chart: Pick<SessionChart, 'volumeEvents' | 'backgroundTriggers' | 'conditional' | 'chartInPlay'>;
 }
 
 /** The chart's realtime audio: volume changes, background sounds and LRX chain notes, queued to the audio session. */
@@ -583,36 +651,56 @@ function createSessionRealtimeAudio(
     }
     audioSession?.triggerEvent?.(event);
   };
-  const volumeChanges = createRealtimeAudioCursor(queuesAudio ? input.volumeEvents : [], (change) => {
-    if (!uiEnabled) {
-      writeRealtimeVolumeEventLog(writeOutput, change.seconds, change.event);
-    }
-    queueAudioEvent(change.event, change.seconds);
-  });
-  const backgroundAudio = createRealtimeAudioCursor(queuesAudio ? input.backgroundTriggers : [], (trigger) => {
-    if (!uiEnabled) {
-      writeRealtimeTriggeredEventLog(writeOutput, trigger, wavResources[trigger.sampleKey], 'realtime');
-    }
-    queueAudioEvent(trigger.event, trigger.seconds);
-  });
+  const { volumeEvents, backgroundTriggers, conditional, chartInPlay } = input.chart;
+  const volumeChanges = createVolumeChangeCursor(
+    queuesAudio ? volumeEvents : [],
+    conditional,
+    chartInPlay,
+    (change) => {
+      if (!uiEnabled) {
+        writeRealtimeVolumeEventLog(writeOutput, change.seconds, change.event);
+      }
+      queueAudioEvent(change.event, change.seconds);
+    },
+  );
+  const added = new Map(audioSession?.backgroundSounds?.map((sound) => [sound.event, sound]));
+  const backgroundAudio = createRealtimeAudioCursor(
+    queuesAudio ? withSessionSounds(backgroundTriggers, [...added.values()]) : [],
+    (trigger) => {
+      // A `#CONDITIONAL` branch sounds only where it is played: the play loop queues these sounds after the judge on such
+      // a chart, so a block the tick reaches has taken its branch. In a two-player play they follow the 1P player's.
+      if (!firesBeforeTempoReversal(chartInPlay.reversal, trigger.seconds, trigger.channel)) return;
+      if (!isConditionalSoundPlayed(conditional, trigger.event, trigger.seconds)) return;
+      if (!uiEnabled) {
+        const path = added.get(trigger.event)?.path ?? wavResources[trigger.sampleKey];
+        writeRealtimeTriggeredEventLog(writeOutput, trigger, path, 'realtime');
+      }
+      queueAudioEvent(trigger.event, trigger.seconds);
+    },
+    undefined,
+    conditional,
+  );
   return { queueAudioEvent, volumeChanges, backgroundAudio, chainSounds };
 }
 
-/** The judged notes the play's judgment display counts: empty POORs and mine POORs are not notes. */
-export function countDisplayedJudgedNotes(
-  summary: Pick<PlayerSummary, 'perfect' | 'great' | 'good' | 'bad' | 'poor' | 'emptyPoor'>,
-  ruleset: Pick<RulesetConfig, 'emptyPoorCountsInPoorDisplay'>,
-): number {
-  return Math.max(
-    0,
-    summary.perfect +
-      summary.great +
-      summary.good +
-      summary.bad +
-      summary.poor -
-      (ruleset.emptyPoorCountsInPoorDisplay ? summary.emptyPoor : 0) -
-      ('minePoor' in summary && typeof summary.minePoor === 'number' ? summary.minePoor : 0),
-  );
+type BackgroundTrigger = Pick<
+  SessionChart['backgroundTriggers'][number],
+  'event' | 'seconds' | 'channel' | 'sampleKey'
+>;
+
+/** The chart's background sounds with the audio session's own (`AudioSession.backgroundSounds`) in time order. */
+function withSessionSounds(
+  triggers: readonly BackgroundTrigger[],
+  sounds: readonly AudioSessionBackgroundSound[],
+): readonly BackgroundTrigger[] {
+  if (sounds.length === 0) return triggers;
+  const added = sounds.map(({ event, seconds }) => ({
+    event,
+    seconds,
+    channel: event.channel,
+    sampleKey: event.value,
+  }));
+  return [...added, ...triggers].sort((left, right) => left.seconds - right.seconds);
 }
 
 /** The estimate of the sounds still ringing that `debugActiveAudio` shows, for a strategy that wants one. */
@@ -633,52 +721,77 @@ async function createSessionActiveAudioEstimator(
   return estimator;
 }
 
-/** The chart's key-bound BGA, bmson BGA events and chart text, each only when the chart has any. */
+/** What the frames show besides the notes and the ordinary BGA, each only when the chart has any. */
+interface ChartPresentation {
+  readonly keyBoundBGA?: KeyBoundBGAController;
+  readonly bmsonBGA?: BmsonBGAController;
+  readonly chartText?: ChartTextController;
+  /** Puts them on `active`, the chart of the branches in play, after a `#CONDITIONAL` block picked one. */
+  readonly follow: (active: ResolvedChart) => void;
+}
+
+/** The chart's key-bound BGA, bmson BGA events and chart text. */
 function createChartPresentation(
-  playbackChart: PreparedPlaybackChartData,
+  { playbackChart, chartInPlay }: Pick<SessionChart, 'playbackChart' | 'chartInPlay'>,
   options: PlayerOptions,
   mode: 'auto' | 'manual',
-): { keyBoundBGA?: KeyBoundBGAController; bmsonBGA?: BmsonBGAController; chartText?: ChartTextController } {
-  const resolvedChart = playbackChart.resolvedChart;
-  const freezeSeconds = resolvedChart.reversal?.seconds ?? Infinity;
-  const keyBoundCues = options.keyBoundBGACues ?? buildKeyBoundBGATimeline(resolvedChart.source, resolvedChart.timing);
+): ChartPresentation {
+  const { resolvedChart } = playbackChart;
+  const branchEvents = options.conditionalChart?.events ?? [];
+  const readKeyBoundCues = ({ source, timing }: PlacedChart) =>
+    options.keyBoundBGACues ?? buildKeyBoundBGATimeline(source, timing);
+  const readBmsonCues = ({ source, timing }: PlacedChart) =>
+    options.bmsonBGACues ?? buildBmsonBGAEventTimeline(source, timing, { includeOrdinaryLayerClears: true });
+
   const assistedChannels = resolveAutoScratchChannels(
     options,
     playbackChart.laneBindings.filter((lane) => lane.isScratch).map((lane) => lane.channel),
   );
+  /** The key presses known ahead: a replay's, and those AUTO makes on the notes in play. */
+  const readKeyBoundInputs = () => [
+    ...(options.replayInputs ?? []).map((input) => ({
+      seconds: input.timeUs / 1e6,
+      action: input.action,
+      channels: input.channels,
+    })),
+    ...buildAutoKeyBoundBGAInputs(
+      playbackChart.scorableNotes.filter(
+        (note) =>
+          note.conditionalHidden !== true &&
+          note.seconds <= chartInPlay.freezeSeconds &&
+          (mode === 'auto' || assistedChannels.has(note.channel)),
+      ),
+    ),
+  ];
+  const keyBoundCues = readKeyBoundCues(resolvedChart);
   const keyBoundBGA =
-    keyBoundCues.length === 0
-      ? undefined
-      : new KeyBoundBGAController(keyBoundCues, {
-          freezeSeconds,
-          inputs: [
-            ...(options.replayInputs ?? []).map((input) => ({
-              seconds: input.timeUs / 1e6,
-              action: input.action,
-              channels: input.channels,
-            })),
-            ...buildAutoKeyBoundBGAInputs(
-              playbackChart.scorableNotes.filter(
-                (note) => note.seconds <= freezeSeconds && (mode === 'auto' || assistedChannels.has(note.channel)),
-              ),
-            ),
-          ],
-        });
-  const bmsonCues =
-    options.bmsonBGACues ??
-    buildBmsonBGAEventTimeline(resolvedChart.source, resolvedChart.timing, {
-      includeOrdinaryLayerClears: true,
-    });
-  const bmsonBGA = bmsonCues.length > 0 ? new BmsonBGAController(bmsonCues, freezeSeconds) : undefined;
+    keyBoundCues.length > 0 || branchEvents.some((event) => event.channel === 'A5')
+      ? new KeyBoundBGAController(keyBoundCues, {
+          inputs: readKeyBoundInputs(),
+          get freezeSeconds() {
+            return chartInPlay.freezeSeconds;
+          },
+        })
+      : undefined;
+  const bmsonCues = readBmsonCues(resolvedChart);
+  const bmsonBGA = bmsonCues.length > 0 ? new BmsonBGAController(bmsonCues, chartInPlay) : undefined;
   const textTimeline = buildChartTextTimeline(resolvedChart.source, resolvedChart.timing);
   const chartText =
-    options.chartTextStages !== undefined || textTimeline.cues.length || textTimeline.missText !== undefined
-      ? new ChartTextController(textTimeline, freezeSeconds, options.chartTextStages)
+    branchEvents.some((event) => event.channel === '99') ||
+    options.chartTextStages !== undefined ||
+    textTimeline.cues.length ||
+    textTimeline.missText !== undefined
+      ? new ChartTextController(textTimeline, chartInPlay, options.chartTextStages)
       : undefined;
   return {
     ...(keyBoundBGA ? { keyBoundBGA } : {}),
     ...(bmsonBGA ? { bmsonBGA } : {}),
     ...(chartText ? { chartText } : {}),
+    follow: (active) => {
+      keyBoundBGA?.replaceChart(readKeyBoundCues(active), readKeyBoundInputs());
+      bmsonBGA?.replaceCues(readBmsonCues(active));
+      chartText?.replaceTimeline(buildChartTextTimeline(active.source, active.timing));
+    },
   };
 }
 
@@ -692,6 +805,7 @@ function assertPracticeOptions(options: Readonly<PlayerOptions>): void {
     (options.battleMode ?? 'OFF') !== 'OFF' ||
     (options.scrollModifier ?? 'OFF') !== 'OFF' ||
     (options.longNoteModifier ?? 'OFF') !== 'OFF' ||
+    (options.longNoteOverride ?? 'AUTO') !== 'AUTO' ||
     (options.mineModifier ?? 'OFF') !== 'OFF' ||
     (options.extraNoteDepth ?? 0) > 0 ||
     options.lr2ExtraMode === true

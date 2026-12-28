@@ -7,7 +7,7 @@ import {
   isChargeLongNoteMode,
   isMultiBadCollectorTarget,
   longNoteOwesTailMiss,
-  resolveEffectiveLongNoteMode,
+  longNoteJudgmentUnits,
   HCN_TICK_US,
   HCNTickCounter,
   resolveLNEarlyRelease,
@@ -25,10 +25,8 @@ const END_WINDOWS: JudgeWindowSetUs = {
 };
 
 describe('ruleset long-note rules', () => {
-  test('resolveEffectiveLongNoteMode maps the chart mode through the ruleset style', () => {
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('ln', mode as 1 | 2 | 3))).toEqual([1, 1, 1]);
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('per-note', mode as 1 | 2 | 3))).toEqual([1, 2, 3]);
-    expect([1, 2, 3].map((mode) => resolveEffectiveLongNoteMode('charge', mode as 1 | 2 | 3))).toEqual([2, 2, 3]);
+  test('longNoteJudgmentUnits: an LN and an HLN yield one judgment, a CN and an HCN two', () => {
+    expect(([1, 2, 3, 4] as const).map(longNoteJudgmentUnits)).toEqual([1, 2, 2, 1]);
   });
 
   test('isChargeLongNoteMode is true for CN and HCN only', () => {
@@ -51,12 +49,12 @@ describe('ruleset long-note rules', () => {
 
   test('longNoteOwesTailMiss charges a missed charge note twice unless the head cancels the tail', () => {
     const beatoraja = { headBadSkipsTail: false };
-    const ____ = { headBadSkipsTail: true };
+    const dx = { headBadSkipsTail: true };
     expect(longNoteOwesTailMiss(beatoraja, 2)).toBe(true);
     expect(longNoteOwesTailMiss(beatoraja, 3)).toBe(true);
     expect(longNoteOwesTailMiss(beatoraja, 1)).toBe(false);
     expect(longNoteOwesTailMiss(beatoraja, undefined)).toBe(false);
-    expect(longNoteOwesTailMiss(____, 2)).toBe(false);
+    expect(longNoteOwesTailMiss(dx, 2)).toBe(false);
   });
 
   test('ignoresLateLongNoteHeadBad only drops a late BAD on an LN head under LR2', () => {
@@ -169,6 +167,16 @@ describe('ruleset long-note rules', () => {
       expect(run(counter, 600_000)).toEqual([[false, 500_001]]);
     });
 
+    test('a switch stamped before the last advance counts from its own instant', () => {
+      // A live play ran past the release before the key event reached it, without a tick in between.
+      const late = new HCNTickCounter(0);
+      late.setGaining(true, 0, () => undefined);
+      expect(run(late, 170_000)).toEqual([]);
+      late.setGaining(false, 150_000, () => undefined);
+      expect(late.nextTickUs()).toBe(150_000 + 350_001);
+      expect(run(late, 600_000)).toEqual([[false, 500_001]]);
+    });
+
     test('a tick exactly at the limit waits for time to move past it', () => {
       const counter = new HCNTickCounter(0);
       counter.setGaining(true, 0, () => undefined);
@@ -190,9 +198,7 @@ describe('isBackSpinScratch', () => {
     expect(isBackSpinScratch(undefined, true)).toBe(false);
   });
 
-  test('the played mode decides it: LR2 plays every long note as an LN', () => {
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('ln', 2), true)).toBe(false);
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('charge', 1), true)).toBe(true);
-    expect(isBackSpinScratch(resolveEffectiveLongNoteMode('per-note', 3), true)).toBe(true);
+  test('an HLN has no tail to judge, so it ends as an LN does', () => {
+    expect(isBackSpinScratch(4, true)).toBe(false);
   });
 });

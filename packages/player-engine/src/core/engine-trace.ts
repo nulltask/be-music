@@ -19,7 +19,7 @@ import {
 import { type LaneBinding } from './lane-layout.ts';
 import { formatSeconds } from '../utils.ts';
 import { type PlaybackStateLogger } from './playback-support.ts';
-import { _____EX_SCORE_PER_PGREAT, LR2_MONEY_SCORE_MAX } from './scoring.ts';
+import { DX_EX_SCORE_PER_PGREAT, LR2_MONEY_SCORE_MAX } from './scoring.ts';
 import { resolveBMSJudgeWindowsMsForExRankValue } from './judge-window.ts';
 import { type JudgeWindowSetUs } from '../ruleset/index.ts';
 import { RULESET_JUDGE_KINDS } from './judge-rules.ts';
@@ -521,22 +521,23 @@ export function createNoopPlaybackEventTracer(): NoTUIPlaybackEventTracer {
   };
 }
 
-export function createNoTUIPlaybackEventTracer(params: {
-  resolved: ResolvedChart;
-  writeOutput: (text: string) => void;
-  judgeWindowMs?: number;
-}): NoTUIPlaybackEventTracer {
-  const { resolved, writeOutput, judgeWindowMs } = params;
+/**
+ * The trace lines of a chart's timing changes (measure lengths, BPM, scroll, speed, stops and judge ranks), one group
+ * each, numbered from `order` in that order.
+ */
+function scheduleChartTimingTraceEvents(
+  resolved: ResolvedChart,
+  judgeWindowMs: number | undefined,
+  order: { next: number },
+): NoTUIScheduledPlaybackEvent[][] {
   const json = resolved.source;
   const resolver = resolved.timing;
   const beatResolver = resolved.beatResolver;
-  const sortedEvents = resolved.sortedEvents;
-  let nextOrder = 0;
   const measureLengthEvents = resolveLoggedMeasureLengthTimeline(json, resolver, beatResolver)
     .map((point) =>
       createScheduledPlaybackEvent(
         point.seconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('measure-length-change', [
           ['time', formatSeconds(point.seconds)],
           ['measure', point.measure],
@@ -549,7 +550,7 @@ export function createNoTUIPlaybackEventTracer(params: {
     .map((point) =>
       createScheduledPlaybackEvent(
         point.seconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('bpm-change', [
           ['time', formatSeconds(point.seconds)],
           ['value', formatLoggedNumericValue(point.bpm)],
@@ -562,7 +563,7 @@ export function createNoTUIPlaybackEventTracer(params: {
       const seconds = resolver.beatToSeconds(point.beat);
       return createScheduledPlaybackEvent(
         seconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('scroll-change', [
           ['time', formatSeconds(seconds)],
           ['value', formatLoggedNumericValue(point.speed)],
@@ -575,7 +576,7 @@ export function createNoTUIPlaybackEventTracer(params: {
       const seconds = resolver.beatToSeconds(point.beat);
       return createScheduledPlaybackEvent(
         seconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('speed-change', [
           ['time', formatSeconds(seconds)],
           ['value', formatLoggedNumericValue(point.speed)],
@@ -587,7 +588,7 @@ export function createNoTUIPlaybackEventTracer(params: {
     .flatMap((window) => [
       createScheduledPlaybackEvent(
         window.startSeconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('stop', [
           ['time', formatSeconds(window.startSeconds)],
           ['state', 'start'],
@@ -596,7 +597,7 @@ export function createNoTUIPlaybackEventTracer(params: {
       ),
       createScheduledPlaybackEvent(
         window.endSeconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('stop', [
           ['time', formatSeconds(window.endSeconds)],
           ['state', 'end'],
@@ -609,7 +610,7 @@ export function createNoTUIPlaybackEventTracer(params: {
       const badWindow = resolveBMSJudgeWindowsMsForExRankValue(change.exRankValue, judgeWindowMs).bad;
       return createScheduledPlaybackEvent(
         change.seconds,
-        nextOrder++,
+        order.next++,
         createRuntimeEventLine('judge-rank-change', [
           ['time', formatSeconds(change.seconds)],
           ['rank', formatLoggedNumericValue(change.exRankValue)],
@@ -618,6 +619,32 @@ export function createNoTUIPlaybackEventTracer(params: {
       );
     })
     .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
+
+  return [measureLengthEvents, bpmEvents, scrollEvents, speedEvents, stopEvents, judgeRankEvents];
+}
+
+/** The trace lines of a BGA layer's cues, numbered from `order`. */
+function scheduleBGACueTraceEvents(
+  timeline: readonly LoggedBGACue[],
+  order: { next: number },
+): NoTUIScheduledPlaybackEvent[] {
+  return timeline
+    .map((cue) => createScheduledPlaybackEvent(cue.seconds, order.next++, formatLoggedBGACueText(cue)))
+    .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
+}
+
+export function createNoTUIPlaybackEventTracer(params: {
+  resolved: ResolvedChart;
+  writeOutput: (text: string) => void;
+  judgeWindowMs?: number;
+}): NoTUIPlaybackEventTracer {
+  const { resolved, writeOutput, judgeWindowMs } = params;
+  const json = resolved.source;
+  const resolver = resolved.timing;
+  const sortedEvents = resolved.sortedEvents;
+  // One counter orders the events that share an instant, in the order they are scheduled.
+  const order = { next: 0 };
+  const timingEventGroups = scheduleChartTimingTraceEvents(resolved, judgeWindowMs, order);
 
   const idBase = resolveBMSBase(json);
   const baseBGATimeline = buildLoggedBGACueTimeline(
@@ -652,29 +679,11 @@ export function createNoTUIPlaybackEventTracer(params: {
     'layer2',
     idBase,
   );
-  const baseBGAEvents = baseBGATimeline
-    .map((cue) => createScheduledPlaybackEvent(cue.seconds, nextOrder++, formatLoggedBGACueText(cue)))
-    .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
-  const poorBGAEvents = poorBGATimeline
-    .map((cue) => createScheduledPlaybackEvent(cue.seconds, nextOrder++, formatLoggedBGACueText(cue)))
-    .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
-  const layerBGAEvents = layerBGATimeline
-    .map((cue) => createScheduledPlaybackEvent(cue.seconds, nextOrder++, formatLoggedBGACueText(cue)))
-    .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
-  const layer2BGAEvents = layer2BGATimeline
-    .map((cue) => createScheduledPlaybackEvent(cue.seconds, nextOrder++, formatLoggedBGACueText(cue)))
-    .filter((event): event is NoTUIScheduledPlaybackEvent => event !== undefined);
   const scheduledEvents = mergeScheduledPlaybackEventGroups([
-    measureLengthEvents,
-    bpmEvents,
-    scrollEvents,
-    speedEvents,
-    stopEvents,
-    judgeRankEvents,
-    baseBGAEvents,
-    poorBGAEvents,
-    layerBGAEvents,
-    layer2BGAEvents,
+    ...timingEventGroups,
+    ...[baseBGATimeline, poorBGATimeline, layerBGATimeline, layer2BGATimeline].map((timeline) =>
+      scheduleBGACueTraceEvents(timeline, order),
+    ),
   ]);
 
   // LR2 starts its miss layer from `#BMP00`; only `#POORBGA 2` (no POOR image) turns that off, and a missing,
@@ -707,7 +716,7 @@ export function createNoTUIPlaybackEventTracer(params: {
 
   return {
     flushUntil: (seconds) => {
-      const safeSeconds = Math.max(0, seconds) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
+      const safeSeconds = seconds + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
       while (cursor < scheduledEvents.length) {
         const scheduledEvent = scheduledEvents[cursor]!;
         if (scheduledEvent.seconds > safeSeconds) {
@@ -767,7 +776,7 @@ function formatGrooveGaugeStatus(summary: PlayerSummary): string {
 }
 
 export function renderSummary(summary: PlayerSummary, moneyScore: boolean | number): string {
-  const maxExScore = Math.max(0, summary.total * _____EX_SCORE_PER_PGREAT);
+  const maxExScore = Math.max(0, summary.total * DX_EX_SCORE_PER_PGREAT);
   const exScoreRate = maxExScore > 0 ? summary.exScore / maxExScore : 0;
   // `true` is LR2's money score; a number is a ruleset score's maximum (plugout's 100000).
   const scoreMax = moneyScore === true ? LR2_MONEY_SCORE_MAX : moneyScore === false ? undefined : moneyScore;
@@ -791,8 +800,7 @@ export function renderSummary(summary: PlayerSummary, moneyScore: boolean | numb
       `FAST   : ${summary.fast}`,
       `SLOW   : ${summary.slow}`,
       `EX-SCORE: ${summary.exScore} / ${maxExScore} (${(exScoreRate * 100).toFixed(2)}%)`,
-      // Only LR2 defines a money score; the other rulesets report EX-SCORE in this field, so printing a
-      // percentage of 200000 there would be meaningless.
+      // A ruleset without a score of its own reports EX-SCORE in this field, which has no percentage to print.
       ...(scoreMax !== undefined
         ? [`SCORE   : ${summary.score} / ${scoreMax} (${(scoreRate * 100).toFixed(2)}%)`]
         : []),

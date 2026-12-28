@@ -14,8 +14,8 @@ Be-Music is an open-source toolkit for BMS and bmson charts. It includes browser
 
 ### One engine, several rule sets
 
-- LR2, beatoraja and That-Which-Must-Not-Be-Named judgment, gauges and scoring, switchable on one engine.
-- The play options of all three in one place; options that only transform the chart or the view work under every rule set.
+- LR2, beatoraja, DX Mode and plugout judgment, gauges and scoring, switchable on one engine.
+- The play options of LR2, beatoraja and DX Mode in one place; options that only transform the chart or the view work under every rule set.
 - Seek to any point during AUTO, replay or manual play, and two-player modes (BATTLE / COUPLE / 2P PLAY).
 
 ### Skins
@@ -56,9 +56,10 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/chart-source`](./packages/chart-source/README.md): pure IR of BMS/bmson intermediate representation (JSON compatible) dedicated to Be-Music internal processing
 - [`@be-music/chart-model`](./packages/chart-model/README.md): chart semantics helper such as beat resolution, event order, long note resolution, etc.
 - [`@be-music/shared-utils`](./packages/shared-utils/README.md): Generic utilities reused across all packages, with narrow subpath exports for browser-safe core helpers and Node-facing helpers
-- [`@be-music/chart-parser`](./packages/chart-parser/README.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON parser
+- [`@be-music/chart-parser`](./packages/chart-parser/README.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmc` / `.bmd` / `.bmson` / `.n2s` / LRX / JSON parser
 - [`@be-music/chart-writer`](./packages/chart-writer/README.md): Stringization from JSON to `.bms` / `.bmson`
 - [`@be-music/audio-sample`](./packages/audio-sample/README.md) resolves individual chart samples and decodes them to stereo PCM.
+- [`@be-music/audio-synth`](./packages/audio-synth/README.md) renders the synthesizer sounds of KaleidBeat `.bmd` charts to PCM with a SoundFont.
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.md): Render the music score and output `.wav` / `.aiff`
 - [`@be-music/player-engine`](./packages/player-engine/README.md): Shared rules and playback engine: one play loop (manual, auto, replay), judgment, scoring, gauges and clear lamps, best records, course runs and NONSTOP, the replay format, and the runtime contracts hosts plug into
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.md): Host adapter for Node audio sessions, sample decoding, and PCM output
@@ -71,14 +72,16 @@ Each package's README covers its usage, options and compatibility status.
 - [`@be-music/player-browser`](./packages/player-browser/README.md): Browser PixiJS runtime: every select, decide, play and result screen as a scene session drawn by a built-in, LR2 or beatoraja family view, behind one host API, plus the audio service, the chart collection, skin loading and gameplay recording
 - [`@be-music/app-play`](./packages/app-play/README.md): Private Vite player that wires folder/ZIP drops, LR2/beatoraja themes, the Options dialog and browser playback together, as services behind one scene router
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.md): Private Scoreboard API on Cloudflare Workers: replay submission, verification by re-simulation, and rankings
+- [`@be-music/app-registry`](./packages/app-registry/README.md): Private Be-Music Registry Worker on Cloudflare Workers: publishers, uploads, releases, catalogs, courses and difficulty tables
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.md): Private service dashboard and the Accounts service: the OIDC provider for sign-in, passkeys, and linked providers
 - [`@be-music/worker-play`](./packages/worker-play/README.md): Player delivery Worker for static assets, OIDC sessions, settings, Scoreboard forwarding, and URL/media proxies
 - [`@be-music/service-avatar`](./packages/service-avatar/README.md) validates avatar uploads, derives storage keys and generates default images.
+- [`@be-music/registry-schema`](./packages/registry-schema/README.md): Be-Music Registry manifest and catalog types, validator, JSON Schemas, digest and UUID v7
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.md): Shared OIDC client, service sessions, and API token verification
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.md): Shared service styles and Lit views, with separate client and server entries
 - [`@be-music/chart-editor`](./packages/chart-editor/README.md): CLI editor (import/edit/export)
 
-The diagram shows the chart and player layers, including the Scoreboard's engine dependency. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
+The diagram shows the chart and player layers, including the Scoreboard's engine dependency. The Registry and the other service packages are left out. An arrow points from a package to a package that depends on it; a dependency already reached through another arrow is not drawn again (`@be-music/shared-utils` sits under almost every package). [Architecture — Target architecture](./docs/architecture.md#target-architecture) shows the same layers inside the packages.
 
 ```mermaid
 flowchart TD
@@ -114,6 +117,8 @@ flowchart TD
   chart-writer --> editor
   parser --> player
   chart --> sample["audio-sample"] --> renderer
+  chart --> synth["audio-synth"] --> sample
+  synth --> web
   sample --> nodeaudio
   renderer --> tui
   player --> scene
@@ -132,7 +137,7 @@ flowchart TD
 
 ## Required environment
 
-- Node.js `>= 26`
+- Node.js `>=26.13.1 <27`
 - pnpm workspaces
 
 ## Setup
@@ -140,6 +145,8 @@ flowchart TD
 ```bash
 pnpm install
 ```
+
+`pnpm run worktree:prune` lists the Git worktrees that are finished, wherever a coding agent or a person created them, and deletes nothing. Run `git fetch` first, then add `--apply` to remove them. A worktree stays when it is locked, was created or committed to within the last day (`--days`), has a process running in it, has uncommitted changes, or is not merged into `origin/devel` (`--base`). It also stays when it holds an ignored file that no build can recreate, such as `.dev.vars`. Branches are never deleted. With `--caches`, the command also clears the Vite and Vitest caches of idle worktrees that stay.
 
 ## Build and Verification
 
@@ -150,7 +157,7 @@ pnpm run check
 pnpm run test
 ```
 
-The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` plays the course browser checklist in the web player end to end with Playwright (a few minutes, so `pnpm run test` leaves it out); see [docs/player-browser.md#browser-verification](docs/player-browser.md#browser-verification).
+The toolchain is [Vite+](https://viteplus.dev/) (`vite-plus`), configured from the root `vite.config.ts`. `pnpm run build` runs each workspace's `build` script through the Vite+ task runner (`vp run -r --cache build`) in dependency order, replaying unchanged packages from the task cache; library packages build with `vp pack` (tsdown) from the `pack` block in their `vite.config.ts` and emit the bundle and type definitions (`.d.ts`) together. `pnpm run check` runs formatting, linting, and type checking (Oxfmt, Oxlint, and tsgolint) across the whole workspace in one pass, then checks the file-size budget and the English and Japanese document pairs; `pnpm run format` / `pnpm run lint` / `pnpm run typecheck` run the individual steps. Each package's `tsconfig.json` is its type-check project, while `tsconfig.build.json` drives declaration output. Installing dependencies also registers a Vite+ pre-commit hook that runs `vp check --fix` on staged files. `pnpm run test:e2e` runs the web player's end-to-end specs (`packages/app-play/e2e/*.spec.ts`) with Playwright, which `pnpm run test` leaves out; see [docs/player-browser.md#browser-verification](docs/player-browser.md#browser-verification).
 
 Run `pnpm exec playwright install chromium` after installing dependencies. Both `pnpm run test` and `pnpm run test:coverage` run the DOM tests in Chromium through Vitest Browser Mode.
 

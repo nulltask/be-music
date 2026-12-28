@@ -15,14 +15,23 @@ import { refreshChartsetIfUnchecked, type ChartsetLookup } from '../chartsets/re
 import { isOn } from '../http/query.ts';
 import { afterResponse } from '../http/after-response.ts';
 import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/detail.ts';
+import { confirmByRegistry } from '../scores/chart-files.ts';
 import { submitScore } from '../scores/submit.ts';
+import { replayResponse } from './replay-response.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
+import { mountLibraryRoutes } from '../library.ts';
+import { mountChartRoutes } from './v0-charts.ts';
+import { mountRivalRoutes } from './v0-rivals.ts';
+import { mountTableRoutes } from './v0-tables.ts';
+import { mountEventRoutes } from './v0-events.ts';
 import { canSeeScore, setScoreHidden } from '../scores/visibility.ts';
+import { dashboardCORS, loadPlayerSummary } from '../summary.ts';
 import {
   accountResponse,
   errorResponse,
   myRankQuery,
   myRankResponse,
+  playerSummaryResponse,
   profileUpdateBody,
   rankingQuery,
   rankingResponse,
@@ -70,6 +79,7 @@ export function createV0API(options: { now: () => number; newId: () => string; c
     // Signed-out reads (most of the API's traffic) carry no session cookie and skip the session lookup altogether.
     const { session, setCookies } = await loadSession(c.env, c.req.raw);
     c.set('userId', session?.user.id);
+    c.set('account', session !== null && 'account' in session ? session.account : undefined);
     await next();
     passOnSetCookies(c.res, setCookies);
   });
@@ -78,6 +88,24 @@ export function createV0API(options: { now: () => number; newId: () => string; c
     '/openapi.json',
     openAPIRouteHandler(v0, { documentation: OPENAPI_DOCUMENTATION, exclude: ['/openapi.json'] }),
   );
+
+  mountAccountRoutes(v0, { now });
+  mountScoreSubmissionRoute(v0, { now, newId, chartsetLookup });
+  mountScoreRoutes(v0, { now });
+  mountChartRankingRoutes(v0);
+  mountCourseRoutes(v0, { now, newId });
+  mountLibraryRoutes(v0);
+  mountRivalRoutes(v0, { now });
+  mountChartRoutes(v0);
+  mountTableRoutes(v0);
+  mountEventRoutes(v0, { now, newId });
+
+  return v0;
+}
+
+/** Mounts the signed-in account's routes: the account, its totals, its handle and display name, and its icon. */
+function mountAccountRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/me',
@@ -96,6 +124,35 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       const account = await loadAccount(c.get('db'), userId);
       if (account === undefined) return c.json({ error: 'not-found' }, 404);
       return c.json(account);
+    },
+  );
+
+  // Read by the Dashboard's page from the browser, as the Registry's summary is (ADR 0047): a 401 carries the CORS
+  // headers too, so the page can tell a signed-out Scoreboard from one that does not answer.
+  v0.get(
+    '/me/summary',
+    describeRoute({
+      tags: ['Account'],
+      summary: 'My totals',
+      description:
+        'Totals for the signed-in Accounts account, for the Dashboard. Answers the Accounts issuer’s origin with CORS and credentials.',
+      responses: {
+        200: json('My totals.', playerSummaryResponse),
+        401: signInRequired,
+        404: notFound('The account'),
+      },
+    }),
+    async (c) => {
+      const headers = {
+        ...dashboardCORS(c.req.header('origin'), c.env.AUTH_ISSUER),
+        'cache-control': 'private, no-store',
+      };
+      const userId = c.get('userId');
+      const account = c.get('account');
+      if (userId === undefined || account === undefined) return c.json({ error: 'sign-in-required' }, 401, headers);
+      const summary = await loadPlayerSummary(c.get('db'), { userId, accountId: account.sub, now: now() });
+      if (summary === undefined) return c.json({ error: 'not-found' }, 404, headers);
+      return c.json(summary, 200, headers);
     },
   );
 
@@ -193,6 +250,14 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       return c.json(account);
     },
   );
+}
+
+/** Mounts `POST /scores`, which takes a play's replay and its fingerprint documents. */
+function mountScoreSubmissionRoute(
+  v0: Hono<AppEnv>,
+  options: { now: () => number; newId: () => string; chartsetLookup: ChartsetLookup },
+): void {
+  const { now, newId, chartsetLookup } = options;
 
   v0.post(
     '/scores',
@@ -225,8 +290,10 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         415: json('Not gzip-compressed JSON.', errorResponse(['expected-json', 'unsupported-encoding'])),
         422: json(
           'The play cannot be stored: an auto play, a malformed replay, a replay without fingerprints, a ' +
-            'fingerprint document that does not hash to the replay’s fingerprint, or a replay whose chart gameplay ' +
-            'options are not the ones its chart runs.',
+            'fingerprint document that does not hash to the replay’s fingerprint, a play document that is no ' +
+            'outcome of the chart’s `#RANDOM` branches, a replay whose chart gameplay ' +
+            'options are not the ones its chart runs, or a replay whose notes, judge rank or TOTAL are not the ' +
+            'ones its play document describes.',
           errorResponse([
             'invalid-replay',
             'auto-play',
@@ -236,7 +303,9 @@ export function createV0API(options: { now: () => number; newId: () => string; c
             'play-document-fingerprint-mismatch',
             'chart-document-not-a-document',
             'chart-document-fingerprint-mismatch',
+            'play-not-a-chart-outcome',
             'chart-play-options-mismatch',
+            'replay-chart-mismatch',
           ]),
         ),
         429: json('Too many submissions; retry after `Retry-After` seconds.', errorResponse(['rate-limited'])),
@@ -278,16 +347,28 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         },
       );
       if (outcome.status === 'rejected') {
-        return c.json({ error: outcome.reason }, outcome.httpStatus);
+        return c.json(
+          { error: outcome.reason, ...(outcome.detail !== undefined ? { detail: outcome.detail } : {}) },
+          outcome.httpStatus,
+        );
       }
       const { status, ...rest } = outcome;
-      // A chart seen for the first time is filed under its chartset after the response, without holding it up.
+      // After the response, without holding it up: the Registry says whether it knows the chart's file, and a chart seen
+      // for the first time is filed under its chartset.
       if (status === 'accepted') {
-        afterResponse(c, () => refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now()));
+        afterResponse(c, async () => {
+          await confirmByRegistry(c.get('db'), c.env, now(), { chartFingerprint: rest.chartFingerprint });
+          await refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now());
+        });
       }
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },
   );
+}
+
+/** Mounts the routes of one stored play: reading it, hiding it, its share card and its replay. */
+function mountScoreRoutes(v0: Hono<AppEnv>, options: { now: () => number }): void {
+  const { now } = options;
 
   v0.get(
     '/scores/:id',
@@ -316,7 +397,10 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       responses: {
         200: json('The play’s visibility after the change.', scoreVisibilityResponse),
         401: signInRequired,
-        403: json('Someone else played it.', errorResponse(['not-your-score'])),
+        403: json(
+          'Someone else played it or a moderator has hidden it.',
+          errorResponse(['not-your-score', 'score-moderated']),
+        ),
         404: notFound('The score'),
       },
     }),
@@ -378,39 +462,39 @@ export function createV0API(options: { now: () => number; newId: () => string; c
         404: notFound('The score or its replay'),
       },
     }),
-    async (c) => {
-      const access = await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'));
-      if (access === undefined) return c.json({ error: 'not-found' }, 404);
-      const object = await c.env.BLOBS.get(access.key);
-      if (object === null) return c.json({ error: 'not-found' }, 404);
-      return new Response(object.body, {
-        headers: {
-          'content-type': 'application/json',
-          'content-encoding': 'gzip',
-          'cache-control': access.public ? 'public, max-age=31536000, immutable' : 'private',
-        },
-        encodeBody: 'manual',
-      });
-    },
+    async (c) => replayResponse(c, await loadReplayAccess(c.get('db'), c.req.param('id'), c.get('userId'))),
   );
+}
 
+/** Mounts a chart's ranking and my rank on it. */
+function mountChartRankingRoutes(v0: Hono<AppEnv>): void {
   v0.get(
     '/charts/:chartFingerprint/scoreboard',
     describeRoute({
       tags: ['Rankings'],
       summary: 'A chart’s ranking',
-      description: 'Players by best EX-Score under one ruleset; ties share a rank.',
-      responses: { 200: json('A page of the ranking.', rankingResponse) },
+      description:
+        'Players by best EX-Score under one ruleset; ties share a rank. With `rivals`, only my rivals, guests among them included.',
+      responses: {
+        200: json('A page of the ranking.', rankingResponse),
+        401: json('`rivals` was asked for without a session.', errorResponse(['sign-in-required'])),
+      },
     }),
     validator('query', rankingQuery),
     async (c) => {
       const query = c.req.valid('query');
+      const rivals = isOn(query.rivals);
+      const userId = c.get('userId');
+      if (rivals) c.header('cache-control', 'private, no-store');
+      if (rivals && userId === undefined) return c.json({ error: 'sign-in-required' }, 401);
       const filter: RankingFilter = {
         chartFingerprint: c.req.param('chartFingerprint'),
         ruleset: query.ruleset,
         assisted: isOn(query.assisted),
-        includeAnonymous: isOn(query.anonymous),
+        // A rival is someone the player picked, guest or not.
+        includeAnonymous: rivals || isOn(query.anonymous),
         playedHereOnly: isOn(query.played),
+        ...(rivals && userId !== undefined ? { rivalsOf: userId } : {}),
       };
       const ranking = await loadRanking(c.get('db'), filter, { offset: query.offset, limit: query.limit });
       return c.json({ ...ranking, offset: query.offset, limit: query.limit });
@@ -444,8 +528,4 @@ export function createV0API(options: { now: () => number; newId: () => string; c
       return c.json(mine);
     },
   );
-
-  mountCourseRoutes(v0, { now, newId });
-
-  return v0;
 }

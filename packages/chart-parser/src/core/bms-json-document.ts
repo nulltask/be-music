@@ -1,3 +1,4 @@
+import { readConditionalReversalPaths } from '@be-music/chart-model';
 import {
   type BMSControlFlowEntry,
   type BMSObjectLineEntry,
@@ -9,7 +10,7 @@ import {
   normalizeObjectKey,
   resolveBMSBase,
 } from '@be-music/chart-source';
-import { buildBMSObjectLineEntry, sortAndNormalizeEvents } from './event-utils.ts';
+import { buildBMSObjectLineEntry, lineOrderOf, sortAndNormalizeEvents } from './event-utils.ts';
 import {
   normalizeBmsonBPMEvents,
   normalizeBmsonExtensions,
@@ -18,7 +19,14 @@ import {
   normalizeBmsonSoundChannels,
   normalizeBmsonStopEvents,
 } from './bmson.ts';
+import { normalizeBmsonConditionalBranches, normalizeConditionalBlocks } from './conditional-blocks.ts';
 import { normalizeControlFlowCommand } from './control-flow.ts';
+import {
+  applyExtensionHeaderLine,
+  hasExtensionHeaderValue,
+  isExtensionHeaderCommand,
+  normalizeExtensionHeaders,
+} from './extension-headers.ts';
 import { normalizeLRXExtensions } from './lrx-extensions.ts';
 
 export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
@@ -50,6 +58,7 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
     .map((measure) => ({
       index: Number.isFinite(measure.index) ? Number(measure.index) : 0,
       length: Number.isFinite(measure.length) && (measure.length ?? 0) > 0 ? Number(measure.length) : 1,
+      ...lineOrderOf(measure.bmsLineOrder),
     }))
     .filter((measure) => measure.length > 0)
     .sort((left, right) => left.index - right.index);
@@ -81,9 +90,14 @@ export function parseJSONDocument(raw: Partial<BeMusicJSON>): BeMusicJSON {
   }
   json.bms = normalizeBMSExtensions(rawBMS, json.sourceFormat === 'bmson');
   json.bmson = normalizeBmsonExtensions(rawBmson);
+  const conditional = normalizeBmsonConditionalBranches(
+    (rawBmson as { conditional?: unknown } | undefined)?.conditional,
+    reparseBase,
+  );
+  if (conditional) json.bmson.conditional = conditional;
   const lrx = normalizeLRXExtensions(structured.lrx);
   if (lrx) json.lrx = lrx;
-  json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson);
+  json.preservation = normalizePreservation(structured.preservation, rawBMS, rawBmson, reparseBase);
   migrateBMSExtensionHeadersFromExtras(json);
   return json;
 }
@@ -97,232 +111,13 @@ function migrateBMSExtensionHeadersFromExtras(json: BeMusicJSON): void {
 
   for (const [command, value] of Object.entries(json.metadata.extras ?? {})) {
     const upper = command.toUpperCase();
-    if (upper === 'PREVIEW') {
-      if (typeof json.bms.preview !== 'string' && value.length > 0) {
-        json.bms.preview = value;
-      }
-      continue;
-    }
-    if (upper === 'LNTYPE') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.lnType !== 'number' && typeof parsed === 'number' && parsed > 0) {
-        json.bms.lnType = Math.floor(parsed);
-      }
-      continue;
-    }
-    if (upper === 'LNMODE') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.lnMode !== 'number' && typeof parsed === 'number' && parsed > 0) {
-        json.bms.lnMode = Math.floor(parsed);
-      }
-      continue;
-    }
-    if (upper === 'LNOBJ') {
-      if (value.length > 0) {
-        // The migration's `value` is the directive payload (e.g. `AA` for `#LNOBJ AA`), so the chart-base case-rule
-        // applies just like for any other indexed key.
-        const normalizedValue = normalizeObjectKey(value, idBase);
-        json.bms.lnObjs = [...(json.bms.lnObjs ?? []), normalizedValue];
-      }
-      continue;
-    }
-    if (upper === 'VOLWAV') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.volWAV !== 'number' && typeof parsed === 'number' && parsed >= 0) {
-        json.bms.volWAV = parsed;
-      }
-      continue;
-    }
-    if (upper === 'DEFEXRANK') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.defExRank !== 'number' && typeof parsed === 'number') {
-        json.bms.defExRank = parsed;
-      }
-      continue;
-    }
-    if (upper === 'PLAYER') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.player !== 'number' && typeof parsed === 'number' && parsed > 0) {
-        json.bms.player = Math.floor(parsed);
-      }
-      continue;
-    }
-    if (upper === 'PATH_WAV') {
-      if (typeof json.bms.pathWAV !== 'string' && value.length > 0) {
-        json.bms.pathWAV = value;
-      }
-      continue;
-    }
-    if (upper === 'BASEBPM') {
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (typeof json.bms.baseBPM !== 'number' && typeof parsed === 'number' && parsed > 0) {
-        json.bms.baseBPM = parsed;
-      }
-      continue;
-    }
-    if (upper === 'STP') {
-      if (value.length > 0 && !json.bms.stp.includes(value)) {
-        json.bms.stp.push(value);
-      }
-      continue;
-    }
-    if (upper === 'OPTION') {
-      if (typeof json.bms.option !== 'string' && value.length > 0) {
-        json.bms.option = value;
-        json.bms.options = [value];
-      }
-      continue;
-    }
-    if (upper === 'WAVCMD') {
-      if (value.length > 0) {
-        // Mirror the strict-path collection so non-strict ingestion (chart roundtrips through `metadata.extras`) also
-        // retains every line of `#WAVCMD pp xx vv`.
-        if (!json.bms.wavCmds.includes(value)) {
-          json.bms.wavCmds.push(value);
-        }
-        if (typeof json.bms.wavCmd !== 'string') {
-          json.bms.wavCmd = value;
-        }
-      }
-      continue;
-    }
-    if (upper === 'POORBGA') {
-      if (typeof json.bms.poorBGA !== 'string' && value.length > 0) {
-        json.bms.poorBGA = value;
-      }
-      continue;
-    }
-    if (upper === 'VIDEOFILE') {
-      if (typeof json.bms.videoFile !== 'string' && value.length > 0) {
-        json.bms.videoFile = value;
-      }
-      continue;
-    }
-    if (upper === 'MIDIFILE') {
-      if (typeof json.bms.midiFile !== 'string' && value.length > 0) {
-        json.bms.midiFile = value;
-      }
-      continue;
-    }
-    if (upper === 'MATERIALS') {
-      if (typeof json.bms.materials !== 'string' && value.length > 0) {
-        json.bms.materials = value;
-      }
-      continue;
-    }
-    if (upper === 'DIVIDEPROP') {
-      if (typeof json.bms.divideProp !== 'string' && value.length > 0) {
-        json.bms.divideProp = value;
-      }
-      continue;
-    }
-    if (upper === 'CHARSET') {
-      if (typeof json.bms.charset !== 'string' && value.length > 0) {
-        json.bms.charset = value;
-      }
-      continue;
-    }
+    if (migrateBMSScalarExtensionHeader(json, upper, value, idBase)) continue;
+    if (migrateBMSIndexedExtensionHeader(json, command, upper, value, idBase)) continue;
 
-    // Be-Music JSON written before `#EXBPMxx` became a `#BPMxx` alias kept it here; a `#BPMxx` definition still wins.
-    const exBPMMatch = command.match(/^EXBPM([0-9A-Za-z]{2})$/i);
-    if (exBPMMatch) {
-      const key = normalizeObjectKey(exBPMMatch[1]!, idBase);
-      const parsed = Number.parseFloat(value);
-      if (!(key in json.resources.bpm) && Number.isFinite(parsed)) {
-        json.resources.bpm[key] = parsed;
-      }
-      continue;
-    }
-
-    const exRankMatch = upper.match(/^EXRANK([0-9A-Z]{2})$/);
-    if (exRankMatch) {
-      const key = normalizeObjectKey(exRankMatch[1]);
-      if (!(key in json.bms.exRank) && value.length > 0) {
-        json.bms.exRank[key] = value;
-      }
-      continue;
-    }
-
-    const argbMatch = upper.match(/^ARGB([0-9A-Z]{2})$/);
-    if (argbMatch) {
-      const key = normalizeObjectKey(argbMatch[1]);
-      if (!(key in json.bms.argb) && value.length > 0) {
-        json.bms.argb[key] = value;
-      }
-      continue;
-    }
-
-    const songMatch = command.match(/^SONG([0-9A-Za-z]{2})$/i);
-    if (songMatch) {
-      const key = normalizeObjectKey(songMatch[1]!, idBase);
-      if (!(key in json.bms.songText) && value.length > 0) {
-        json.bms.songText[key] = value;
-      }
-      continue;
-    }
-
-    const changeOptionMatch = upper.match(/^CHANGEOPTION([0-9A-Z]{2})$/);
-    if (changeOptionMatch) {
-      const key = normalizeObjectKey(changeOptionMatch[1]);
-      if (!(key in json.bms.changeOption) && value.length > 0) {
-        json.bms.changeOption[key] = value;
-      }
-      continue;
-    }
-
-    const exWAVMatch = upper.match(/^EXWAV([0-9A-Z]{2})$/);
-    if (exWAVMatch) {
-      const key = normalizeObjectKey(exWAVMatch[1]);
-      if (!(key in json.bms.exWAV) && value.length > 0) {
-        json.bms.exWAV[key] = value;
-      }
-      continue;
-    }
-
-    const exBMPMatch = upper.match(/^EXBMP([0-9A-Z]{2})$/);
-    if (exBMPMatch) {
-      const key = normalizeObjectKey(exBMPMatch[1]);
-      if (!(key in json.bms.exBMP) && value.length > 0) {
-        json.bms.exBMP[key] = value;
-      }
-      continue;
-    }
-
-    const bgaMatch = upper.match(/^BGA([0-9A-Z]{2})$/);
-    if (bgaMatch) {
-      const key = normalizeObjectKey(bgaMatch[1]);
-      if (!(key in json.bms.bga) && value.length > 0) {
-        json.bms.bga[key] = value;
-      }
-      continue;
-    }
-
-    const scrollMatch = upper.match(/^SCROLL([0-9A-Z]{2})$/);
-    if (scrollMatch) {
-      const key = normalizeObjectKey(scrollMatch[1]);
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (!(key in json.bms.scroll) && typeof parsed === 'number') {
-        json.bms.scroll[key] = parsed;
-      }
-      continue;
-    }
-
-    const speedMatch = upper.match(/^SPEED([0-9A-Z]{2})$/);
-    if (speedMatch) {
-      const key = normalizeObjectKey(speedMatch[1]);
-      const parsed = normalizeNumericBMSExtensionValue(value);
-      if (!(key in json.bms.speed) && typeof parsed === 'number') {
-        json.bms.speed[key] = parsed;
-      }
-      continue;
-    }
-
-    const swBGAMatch = upper.match(/^SWBGA([0-9A-Z]{2})$/);
-    if (swBGAMatch) {
-      const key = normalizeObjectKey(swBGAMatch[1]);
-      if (!(key in json.bms.swBGA) && value.length > 0) {
-        json.bms.swBGA[key] = value;
-      }
+    // Be-Music JSON written before these headers had fields of their own kept them here.
+    if (isExtensionHeaderCommand(upper)) {
+      // A field the document already has wins over the leftover header.
+      if (!hasExtensionHeaderValue(json, upper)) applyExtensionHeaderLine(json, upper, value, idBase);
       continue;
     }
 
@@ -330,6 +125,260 @@ function migrateBMSExtensionHeadersFromExtras(json: BeMusicJSON): void {
   }
 
   json.metadata.extras = migratedExtras;
+}
+
+/** Migrate a leftover scalar BMS header (`#PREVIEW`, `#LNTYPE`, ...) from `metadata.extras`; false when `upper` is not one. */
+function migrateBMSScalarExtensionHeader(json: BeMusicJSON, upper: string, value: string, idBase: 36 | 62): boolean {
+  // Be-Music JSON written before `#GENLE` became a `#GENRE` alias kept it here.
+  if (upper === 'GENLE') {
+    json.metadata.genre ||= value;
+    return true;
+  }
+  if (upper === 'PREVIEW') {
+    if (typeof json.bms.preview !== 'string' && value.length > 0) {
+      json.bms.preview = value;
+    }
+    return true;
+  }
+  if (upper === 'LNTYPE') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.lnType !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.lnType = Math.floor(parsed);
+    }
+    return true;
+  }
+  if (upper === 'LNMODE') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.lnMode !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.lnMode = Math.floor(parsed);
+    }
+    return true;
+  }
+  if (upper === 'LNOBJ') {
+    if (value.length > 0) {
+      // The migration's `value` is the directive payload (e.g. `AA` for `#LNOBJ AA`), so the chart-base case-rule
+      // applies just like for any other indexed key.
+      const normalizedValue = normalizeObjectKey(value, idBase);
+      json.bms.lnObjs = [...(json.bms.lnObjs ?? []), normalizedValue];
+    }
+    return true;
+  }
+  if (upper === 'VOLWAV') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.volWAV !== 'number' && typeof parsed === 'number' && parsed >= 0) {
+      json.bms.volWAV = parsed;
+    }
+    return true;
+  }
+  if (upper === 'DEFEXRANK') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.defExRank !== 'number' && typeof parsed === 'number') {
+      json.bms.defExRank = parsed;
+    }
+    return true;
+  }
+  if (upper === 'PLAYER') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.player !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.player = Math.floor(parsed);
+    }
+    return true;
+  }
+  if (upper === 'PATH_WAV') {
+    if (typeof json.bms.pathWAV !== 'string' && value.length > 0) {
+      json.bms.pathWAV = value;
+    }
+    return true;
+  }
+  if (upper === 'BASEBPM') {
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (typeof json.bms.baseBPM !== 'number' && typeof parsed === 'number' && parsed > 0) {
+      json.bms.baseBPM = parsed;
+    }
+    return true;
+  }
+  if (upper === 'STP') {
+    if (value.length > 0 && !json.bms.stp.includes(value)) {
+      json.bms.stp.push(value);
+    }
+    return true;
+  }
+  if (upper === 'OPTION') {
+    if (typeof json.bms.option !== 'string' && value.length > 0) {
+      json.bms.option = value;
+      json.bms.options = [value];
+    }
+    return true;
+  }
+  if (upper === 'WAVCMD') {
+    if (value.length > 0) {
+      // Mirror the strict-path collection so non-strict ingestion (chart roundtrips through `metadata.extras`) also
+      // retains every line of `#WAVCMD pp xx vv`.
+      if (!json.bms.wavCmds.includes(value)) {
+        json.bms.wavCmds.push(value);
+      }
+      if (typeof json.bms.wavCmd !== 'string') {
+        json.bms.wavCmd = value;
+      }
+    }
+    return true;
+  }
+  if (upper === 'POORBGA') {
+    if (typeof json.bms.poorBGA !== 'string' && value.length > 0) {
+      json.bms.poorBGA = value;
+    }
+    return true;
+  }
+  if (upper === 'VIDEOFILE') {
+    if (typeof json.bms.videoFile !== 'string' && value.length > 0) {
+      json.bms.videoFile = value;
+    }
+    return true;
+  }
+  if (upper === 'CHARFILE') {
+    if (typeof json.bms.charFile !== 'string' && value.length > 0) {
+      json.bms.charFile = value;
+    }
+    return true;
+  }
+  if (upper === 'MIDIFILE') {
+    if (typeof json.bms.midiFile !== 'string' && value.length > 0) {
+      json.bms.midiFile = value;
+    }
+    return true;
+  }
+  if (upper === 'MATERIALS') {
+    if (typeof json.bms.materials !== 'string' && value.length > 0) {
+      json.bms.materials = value;
+    }
+    return true;
+  }
+  if (upper === 'DIVIDEPROP') {
+    if (typeof json.bms.divideProp !== 'string' && value.length > 0) {
+      json.bms.divideProp = value;
+    }
+    return true;
+  }
+  if (upper === 'CHARSET') {
+    if (typeof json.bms.charset !== 'string' && value.length > 0) {
+      json.bms.charset = value;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Migrate a leftover indexed BMS header (`#EXBPMxx`, `#ARGBxx`, ...) from `metadata.extras`; false when `command` is not one. */
+function migrateBMSIndexedExtensionHeader(
+  json: BeMusicJSON,
+  command: string,
+  upper: string,
+  value: string,
+  idBase: 36 | 62,
+): boolean {
+  // Be-Music JSON written before `#EXBPMxx` became a `#BPMxx` alias kept it here; a `#BPMxx` definition still wins.
+  const exBPMMatch = command.match(/^EXBPM([0-9A-Za-z]{2})$/i);
+  if (exBPMMatch) {
+    const key = normalizeObjectKey(exBPMMatch[1]!, idBase);
+    const parsed = Number.parseFloat(value);
+    if (!(key in json.resources.bpm) && Number.isFinite(parsed)) {
+      json.resources.bpm[key] = parsed;
+    }
+    return true;
+  }
+
+  const exRankMatch = upper.match(/^EXRANK([0-9A-Z]{2})$/);
+  if (exRankMatch) {
+    const key = normalizeObjectKey(exRankMatch[1]);
+    if (!(key in json.bms.exRank) && value.length > 0) {
+      json.bms.exRank[key] = value;
+    }
+    return true;
+  }
+
+  const argbMatch = upper.match(/^ARGB([0-9A-Z]{2})$/);
+  if (argbMatch) {
+    const key = normalizeObjectKey(argbMatch[1]);
+    if (!(key in json.bms.argb) && value.length > 0) {
+      json.bms.argb[key] = value;
+    }
+    return true;
+  }
+
+  const songMatch = command.match(/^SONG([0-9A-Za-z]{2})$/i);
+  if (songMatch) {
+    const key = normalizeObjectKey(songMatch[1]!, idBase);
+    if (!(key in json.bms.songText) && value.length > 0) {
+      json.bms.songText[key] = value;
+    }
+    return true;
+  }
+
+  const changeOptionMatch = upper.match(/^CHANGEOPTION([0-9A-Z]{2})$/);
+  if (changeOptionMatch) {
+    const key = normalizeObjectKey(changeOptionMatch[1]);
+    if (!(key in json.bms.changeOption) && value.length > 0) {
+      json.bms.changeOption[key] = value;
+    }
+    return true;
+  }
+
+  const exWAVMatch = upper.match(/^EXWAV([0-9A-Z]{2})$/);
+  if (exWAVMatch) {
+    const key = normalizeObjectKey(exWAVMatch[1]);
+    if (!(key in json.bms.exWAV) && value.length > 0) {
+      json.bms.exWAV[key] = value;
+    }
+    return true;
+  }
+
+  const exBMPMatch = upper.match(/^EXBMP([0-9A-Z]{2})$/);
+  if (exBMPMatch) {
+    const key = normalizeObjectKey(exBMPMatch[1]);
+    if (!(key in json.bms.exBMP) && value.length > 0) {
+      json.bms.exBMP[key] = value;
+    }
+    return true;
+  }
+
+  const bgaMatch = upper.match(/^BGA([0-9A-Z]{2})$/);
+  if (bgaMatch) {
+    const key = normalizeObjectKey(bgaMatch[1]);
+    if (!(key in json.bms.bga) && value.length > 0) {
+      json.bms.bga[key] = value;
+    }
+    return true;
+  }
+
+  const scrollMatch = upper.match(/^SCROLL([0-9A-Z]{2})$/);
+  if (scrollMatch) {
+    const key = normalizeObjectKey(scrollMatch[1]);
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (!(key in json.bms.scroll) && typeof parsed === 'number') {
+      json.bms.scroll[key] = parsed;
+    }
+    return true;
+  }
+
+  const speedMatch = upper.match(/^SPEED([0-9A-Z]{2})$/);
+  if (speedMatch) {
+    const key = normalizeObjectKey(speedMatch[1]);
+    const parsed = normalizeNumericBMSExtensionValue(value);
+    if (!(key in json.bms.speed) && typeof parsed === 'number') {
+      json.bms.speed[key] = parsed;
+    }
+    return true;
+  }
+
+  const swBGAMatch = upper.match(/^SWBGA([0-9A-Z]{2})$/);
+  if (swBGAMatch) {
+    const key = normalizeObjectKey(swBGAMatch[1]);
+    if (!(key in json.bms.swBGA) && value.length > 0) {
+      json.bms.swBGA[key] = value;
+    }
+    return true;
+  }
+  return false;
 }
 
 function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusicJSON['bms'] {
@@ -363,13 +412,15 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   if (Array.isArray(raw.controlFlow)) {
     const entries: BMSControlFlowEntry[] = [];
     for (const item of raw.controlFlow) {
-      const entry = normalizeBMSControlFlowEntry(item);
+      const entry = normalizeBMSControlFlowEntry(item, idBase);
       if (entry) {
         entries.push(entry);
       }
     }
     normalized.controlFlow = entries;
   }
+
+  Object.assign(normalized, normalizeExtensionHeaders(raw, idBase));
 
   if (typeof raw.preview === 'string' && raw.preview.length > 0) {
     normalized.preview = raw.preview;
@@ -408,6 +459,9 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.player = Math.floor(player);
   }
 
+  if (raw.keyMode === 4 || raw.keyMode === 6 || raw.keyMode === 8) normalized.keyMode = raw.keyMode;
+  if (raw.channel26Role === 'scratch' || raw.channel26Role === 'pedal') normalized.channel26Role = raw.channel26Role;
+
   const pathWAV = raw.pathWAV ?? raw.pathWav ?? raw.path_wav;
   if (typeof pathWAV === 'string' && pathWAV.length > 0) {
     normalized.pathWAV = pathWAV;
@@ -432,6 +486,13 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     else delete normalized.option;
   }
   if (raw.optionHeadersInControlFlow === true) normalized.optionHeadersInControlFlow = true;
+  if (raw.conditionalReversals !== undefined) {
+    const paths = readConditionalReversalPaths(raw.conditionalReversals);
+    if (!paths) throw new TypeError('invalid bms.conditionalReversals');
+    normalized.conditionalReversals = paths;
+  }
+  const conditionalBlocks = normalizeConditionalBlocks(raw.conditionalBlocks);
+  if (conditionalBlocks !== undefined) normalized.conditionalBlocks = conditionalBlocks;
 
   const wavCmd = raw.wavCmd ?? raw.wavcmd ?? raw.wav_cmd;
   if (typeof wavCmd === 'string' && wavCmd.length > 0) {
@@ -483,6 +544,10 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
     normalized.videoFile = videoFile;
   }
 
+  if (typeof raw.charFile === 'string' && raw.charFile.length > 0) {
+    normalized.charFile = raw.charFile;
+  }
+
   const midiFile = raw.midiFile ?? raw.midi_file;
   if (typeof midiFile === 'string' && midiFile.length > 0) {
     normalized.midiFile = midiFile;
@@ -515,7 +580,12 @@ function normalizeBMSExtensions(input: unknown, allowLongKeys: boolean): BeMusic
   return normalized;
 }
 
-function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: unknown): BeMusicJSON['preservation'] {
+function normalizePreservation(
+  input: unknown,
+  bmsInput: unknown,
+  bmsonInput: unknown,
+  base: 36 | 62,
+): BeMusicJSON['preservation'] {
   const normalized = createEmptyJSON('json').preservation;
 
   const raw = input && typeof input === 'object' ? (input as Record<string, unknown>) : undefined;
@@ -536,7 +606,7 @@ function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: un
   if (Array.isArray(rawSourceLines)) {
     const entries: BMSSourceLineEntry[] = [];
     for (const item of rawSourceLines) {
-      const entry = normalizeBMSControlFlowEntry(item);
+      const entry = normalizeBMSControlFlowEntry(item, base);
       if (entry) {
         entries.push(entry);
       }
@@ -548,7 +618,7 @@ function normalizePreservation(input: unknown, bmsInput: unknown, bmsonInput: un
   if (Array.isArray(rawObjectLines)) {
     const entries: BMSObjectLineEntry[] = [];
     for (const item of rawObjectLines) {
-      const entry = normalizeBMSObjectLineEntry(item);
+      const entry = normalizeBMSObjectLineEntry(item, base);
       if (entry) {
         entries.push(entry);
       }
@@ -641,7 +711,7 @@ function normalizeBMSExtensionStringList(input: unknown): string[] {
   return normalized;
 }
 
-function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | undefined {
+function normalizeBMSControlFlowEntry(input: unknown, base: 36 | 62): BMSControlFlowEntry | undefined {
   if (!input || typeof input !== 'object') {
     return undefined;
   }
@@ -682,19 +752,20 @@ function normalizeBMSControlFlowEntry(input: unknown): BMSControlFlowEntry | und
     };
   }
   if (kind === 'object') {
-    const objectLine = normalizeBMSObjectLineEntry(raw);
+    const objectLine = normalizeBMSObjectLineEntry(raw, base);
     if (!objectLine) {
       return undefined;
     }
     return {
       kind: 'object',
       ...objectLine,
+      ...(objectLine.measureLength !== undefined ? lineOrderOf(raw.bmsLineOrder) : {}),
     };
   }
   return undefined;
 }
 
-function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undefined {
+function normalizeBMSObjectLineEntry(input: unknown, base: 36 | 62): BMSObjectLineEntry | undefined {
   if (!input || typeof input !== 'object') {
     return undefined;
   }
@@ -706,20 +777,12 @@ function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undef
   const channel = normalizeChannel(raw.channel);
 
   const rawEvents = Array.isArray(raw.events) ? raw.events : [];
-  const normalizedEvents = sortAndNormalizeEvents(rawEvents as Array<BeMusicEvent | Record<string, unknown>>)
-    .filter(
-      (event) =>
-        event.measure === measure &&
-        normalizeChannel(event.channel) === channel &&
-        normalizeObjectKey(event.value) !== '00',
-    )
-    .map((event) => {
-      // Optional fields are assigned, not spread, to keep the hidden classes of parsed events.
-      const copy: BeMusicEvent = { measure, channel, position: event.position, value: event.value };
-      if (event.bmsLineOrder !== undefined) copy.bmsLineOrder = event.bmsLineOrder;
-      if (event.bmson) copy.bmson = event.bmson;
-      return copy;
-    });
+  const normalizedEvents = sortAndNormalizeEvents(
+    rawEvents as Array<BeMusicEvent | Record<string, unknown>>,
+    base,
+  ).filter(
+    (event) => event.measure === measure && event.channel === channel && normalizeObjectKey(event.value, base) !== '00',
+  );
 
   const measureLength =
     typeof raw.measureLength === 'number' && Number.isFinite(raw.measureLength) && raw.measureLength > 0
@@ -728,7 +791,7 @@ function normalizeBMSObjectLineEntry(input: unknown): BMSObjectLineEntry | undef
 
   if (normalizedEvents.length === 0 && measureLength === undefined) {
     const fallbackData = typeof raw.data === 'string' ? raw.data.trim() : '';
-    return buildBMSObjectLineEntry(measure, channel, fallbackData);
+    return buildBMSObjectLineEntry(measure, channel, fallbackData, base);
   }
 
   return {

@@ -27,6 +27,7 @@ export {
   type ScrollDistanceMapperLike,
   type ScrollDistanceMapperOptions,
 } from './core/scroll-distance.ts';
+export { resolveConditionalBranches } from './core/conditional-branches.ts';
 export { DEFAULT_POOR_BGA_DISPLAY_SECONDS, pickActiveBGACue, pickActiveBGAKey } from './core/bga-timeline.ts';
 export {
   formatSeconds,
@@ -60,9 +61,11 @@ export {
 
 export {
   adjustBeatorajaJudgeTiming,
+  createBeatorajaJudgeTimingCorrection,
   isLR2JudgeTimingAutoAdjust,
   JUDGE_TIMING_AUTO_ADJUST_MODES,
   resolveJudgeTimingAutoAdjust,
+  type BeatorajaJudgeTimingCorrection,
   type JudgeTimingAutoAdjust,
 } from './core/judge-timing.ts';
 

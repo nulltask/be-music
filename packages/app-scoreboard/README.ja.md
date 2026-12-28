@@ -22,7 +22,7 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
 
 - 独立した Accounts に OIDC でログイン。ゲスト、パスキー、設定済みの Discord／Google に対応。
 - `POST /api/v0/scores`: リプレイ（gzip）を送信します。サーバーは対象かどうかの判定と、play / chart fingerprint の
-  ドキュメントの確認（検証レイヤー L1〜L3、`#RANDOM` のない譜面では L4 も）を行い、`lr2`・`beatoraja`・`____`・`plugout` で再計算し、
+  ドキュメントの確認（検証レイヤー L1〜L4、リプレイの譜面を play document と照合できるときは L5）を行い、`lr2`・`beatoraja`・`dx` で再計算し、
   ログを R2 に保存して自己ベストを更新します。再送された同じプレイはそれと分かり、別のアカウントからの同じプレイは
   拒否します。
 - `GET /api/v0/charts/:chartFingerprint/scoreboard` と `.../scoreboard/me`: ランキング。アシスト付きのプレイ、匿名の
@@ -32,12 +32,22 @@ Be-Music Scoreboard の API を Cloudflare Workers 上で提供する Hono ア�
   プレイの非表示、コース、そのランキングと自分の順位。コースとルールセットごとのベスト（トロフィーのベストを含む）を持ちます。
 - `GET /api/v0/openapi.json`: OpenAPI 3.1 のドキュメント。ルートの valibot スキーマ（`src/api/schemas.ts`）から生成します。リファレンスページは `/api-reference` です。コピーを [`openapi.json`](./openapi.json) としてコミットしており、古くなるとテストが失敗します。API を変えたら `vp test run -u` で更新してください。
 
+- `GET /api/v0/library/subscriptions`、`GET`/`PUT`/`DELETE /api/v0/library/subscriptions/:type/:id`、`GET /api/v0/library/contains?type=&id=`: サインイン中の Account の Be-Music Registry のサブスクリプションと、対象がライブラリにある理由。`REGISTRY` service binding を通じて Registry の `RegistryLibrary` エントリポイントに渡します。サインインしていなければ 401、ゲストなら 403、binding がなければ 503 を返します。
+- `ScoreboardCharts` エントリポイントは、Registry の `SCOREBOARD` service binding に、確認済みの譜面ファイルに対応する譜面 fingerprint を返します。これで、Registry にない譜面を含む Registry のコースも、このランキングを共有できます。Registry の楽曲ページとドラフトページのために、公開一覧にある譜面の chartset と LR2 でのプレイ数も返します。
+- 譜面ページとコースページには、Registry で公開されている楽曲やコースを表示します。1 時間ごとの Cron Trigger は、Registry が公開している難易度表も取り込みます。どちらも `REGISTRY` binding を通します（[ADR 0055](../../docs/adr/0055-registry-scoreboard-bindings.ja.md)）。
+
 - `scoreboard.be-music.app` のルートのページ: 新着スコアとコースのプレイ（トップ）、スコア、譜面のランキング、作品、コース、
   コースのプレイ、プレイヤー。
 
-未実装: 新しい `#RANDOM` の結果に対する L4 と L5、ライバル。スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
+- `GET /api/v0/me/rivals/:handle/charts` と `POST /api/v0/charts/offers`: 本人とライバルを譜面ごとに比べた一覧と、ライブラリにない譜面を Registry が配布している場所（[ライバル](../../docs/scoreboard.ja.md#9-ライバルターゲットゴースト)）。
+- `GET /api/v0/me/near`: クリアか 1 つ上の順位まであと少しの譜面。
+- `GET /api/v0/charts/:chartFingerprint/opponents`: 譜面のベストをゴーストにして競える相手。
+- `GET /api/v0/me/overtaken`: 30 日以内にライバルに抜かれた譜面。
+- `POST /api/v0/charts/summaries`: 複数の譜面の遊んだ人数とクリアした人数、自分の順位、上位のライバルの記録。
 
-Worker はスコアの送信を次の順で検証します（`src/api/v0.ts`、`src/scores/submit.ts`）。クライアントを含む処理全体は [docs/scoreboard.ja.md 5.2 節](../../docs/scoreboard.ja.md#52-送信処理) を参照してください。
+スコア共有画像はブラウザーで生成し、`PUT /api/v0/scores/:id/card` で送信して `/scores/:id/card` で配信します。
+
+Worker はスコアの送信を次の順で検証します（`src/api/v0.ts`、`src/scores/submit.ts`）。各段階の規則は [docs/scoreboard.ja.md](../../docs/scoreboard.ja.md) の 5 章と 6 章にあります。
 
 ```mermaid
 flowchart TD
@@ -46,27 +56,26 @@ flowchart TD
   gate -->|はい| dup{"submission id が<br/>保存済み?"}
   dup -->|"はい、同じプレイヤー"| r200["200: 保存済みの結果"]
   dup -->|"はい、別のアカウント"| e409["409"]
-  dup -->|いいえ| docs{"ドキュメントが fingerprint<br/>と一致（L1〜L4）?"}
+  dup -->|いいえ| docs{"ドキュメントが fingerprint<br/>やリプレイの譜面<br/>と一致（L1〜L5）?"}
   docs -->|いいえ| reject["409 / 422"]
-  docs -->|はい| sim["lr2・beatoraja・____・plugout<br/>で再計算"]
+  docs -->|はい| sim["lr2・beatoraja・dx<br/>で再計算"]
   sim --> store["R2: リプレイ<br/>D1: スコア、結果、ベスト"]
   store --> r201["201: 結果と順位"]
 ```
 
 ## 準備
 
-Worker は Vite+ で `dist/worker.js` にバンドルします（`build:worker`、設定は `vite.worker.config.ts`）。これが
-`cloudflare.config.ts` がデプロイするエントリポイントです。ワークスペースのパッケージは `source` エクスポート条件で
-ソースを直接読むので、個別のビルドは要りません。`cf` は自前の esbuild でエントリポイントをバンドルしますが、この条件を
-知らないので、出来上がったバンドルを読み直すだけにしています。`dev` とデプロイは先に `build:worker` を実行します。
-`cf dev` の実行中に `src/` を変えたら作り直すと、`cf dev` が読み込み直します。
+`cf dev`、`cf build`、`cf deploy` は、`cloudflare.config.ts` が指定するエントリポイント `src/index.ts` から、
+Cloudflare Vite プラグイン（`vite.config.ts`）で Worker をバンドルします。ワークスペースのパッケージは `source`
+エクスポート条件でソースを直接読むので、個別のビルドは要りません。`cf dev` は Vite の開発サーバーを動かし、`src/` を
+変えると Worker を読み込み直します。デプロイせずにバンドルを確かめるには次を実行します。
 
 ```bash
-pnpm --filter @be-music/app-scoreboard run build:worker
+pnpm --filter @be-music/app-scoreboard exec cf build
 ```
 
 リソースは Be-Music のアカウントに作成済みです（D1 と R2 を APAC に、環境ごとに 1 つずつ）。D1 の id は
-`cloudflare.config.ts` とマイグレーションのスクリプトに書いてあります。新しい環境では作成して id を記録します。
+環境変数 `SCOREBOARD_D1_PRODUCTION_ID` と `SCOREBOARD_D1_PREVIEW_ID` から読みます（`scripts/cloudflare/env.ts`）。新しい環境では作成して、その環境の変数に id を設定します。
 
 ```bash
 pnpm exec cf d1 create --name scoreboard-preview --primary-location-hint apac
@@ -92,9 +101,10 @@ d=$(mktemp -d) && mkfifo -m 600 "$d/secrets" && (op inject -i secrets/preview.en
 
 以降のデプロイでは設定済みの secret が引き継がれます。
 
-| Secret           | 用途                                                                         |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `SESSION_SECRET` | アプリ・環境ごとに異なる 32 文字以上のランダムな値。OIDC Cookie を暗号化する |
+| Secret           | 用途                                                                                                                                                           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SESSION_SECRET` | アプリ・環境ごとに異なる 32 文字以上のランダムな値。OIDC Cookie を暗号化する                                                                                   |
+| `MODERATOR_SUBS` | 任意の Worker シークレット。環境ごとに Accounts の subject ID をカンマ区切りで設定します。未設定でも通報は保存されますが、管理画面には誰もアクセスできません。 |
 
 ## データベース
 
@@ -120,8 +130,8 @@ pnpm --filter @be-music/app-scoreboard run db:migrate:preview
 | プレビュー | `scoreboard-preview` | `scoreboard.preview.be-music.app` | `scoreboard-preview` | `scoreboard-preview` |
 
 `main` か `devel` に push するたびに、Deploy ワークフロー（`.github/workflows/deploy.yml`）が動きます。その環境の D1 に
-マイグレーションを適用してから、ほかの Worker より先にこの Worker をデプロイします。ほかの Worker がこの Worker を
-バインドしているためです。
+マイグレーションを適用してから、Dashboard、Registry、この Worker、Player の順にデプロイします。この Worker は
+Dashboard の Accounts でサインインし、Registry をバインドしていて、Player はこの Worker をバインドしているためです。
 
 ```mermaid
 flowchart TD
@@ -136,7 +146,7 @@ flowchart TD
   end
 ```
 
-`deploy` と `deploy:preview` は、ページのアセットを生成し、`build:worker` を実行してから `cf deploy` します。手で
+`deploy` と `deploy:preview` は、ページのアセットを生成してから `cf deploy` で Worker をビルドしてデプロイします。手で
 デプロイするときは、このパッケージで同じコマンドを実行します。新しい Worker にはまだ secret がないので、最初の
 デプロイでは `--secrets-file` で渡します（例: `cf deploy --secrets-file <(op inject -i secrets/production.env.tpl)`）。
 

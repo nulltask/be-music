@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { pickBeatorajaPlaySkin } from '@be-music/skin-beatoraja';
 import {
   chartPlayVariantForBeatorajaVariant,
@@ -56,6 +56,21 @@ describe('loadBeatorajaThemeFromFiles', () => {
     expect(bundle.warnings.length).toBeGreaterThan(0);
   });
 
+  it('warns of a file it cannot read, and loads the theme without it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lost = new FakeFile('skin/default/system.png', enc(''));
+    lost.arrayBuffer = () => Promise.reject(new Error('gone'));
+    const bundle = await loadBeatorajaThemeFromFiles([
+      new FakeFile('skin/default/select.json', enc(jsonSkin(5))),
+      lost,
+    ]);
+    expect(bundle.theme.selectSkin?.entryPath).toBe('skin/default/select.json');
+    expect(bundle.files.has('skin/default/system.png')).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(' ')).toContain('skin/default/system.png');
+    warn.mockRestore();
+  });
+
   it('keeps unrelated beatoraja distribution binaries deferred', async () => {
     const files = [
       new FakeFile('skin/default/play7.json', enc(jsonSkin(0))),
@@ -69,6 +84,29 @@ describe('loadBeatorajaThemeFromFiles', () => {
     expect(bundle.files.get('skin/default/system.png')).toBeInstanceOf(Uint8Array);
     expect(bundle.files.get('beatoraja/jre/lib/modules')).toBe(files[2]);
     expect(bundle.files.get('beatoraja/beatoraja.jar')).toBe(files[3]);
+  });
+
+  it('reads the images a skin may ship, libGDX pixmaps (.cim) included, as bytes', async () => {
+    const names = ['notes.png', 'notes.tga', 'notes.CIM'].map((name) => `skin/default/${name}`);
+    const files = [
+      new FakeFile('skin/default/play7.json', enc(jsonSkin(0))),
+      ...names.map((name) => new FakeFile(name, enc('image bytes'))),
+    ];
+    const bundle = await loadBeatorajaThemeFromFiles(files);
+    for (const name of names) expect(bundle.files.get(name), name).toBeInstanceOf(Uint8Array);
+  });
+
+  it('reads the text files a Lua skin opens, and leaves its videos for when a skin names them', async () => {
+    const files = [
+      new FakeFile('skin/default/play7.json', enc(jsonSkin(0))),
+      new FakeFile('skin/default/parts.txt', enc('a')),
+      new FakeFile('skin/default/table.CSV', enc('a,b')),
+      new FakeFile('skin/default/bg.mp4', enc('movie')),
+    ];
+    const bundle = await loadBeatorajaThemeFromFiles(files);
+    expect(bundle.files.get('skin/default/parts.txt')).toBeInstanceOf(Uint8Array);
+    expect(bundle.files.get('skin/default/table.CSV')).toBeInstanceOf(Uint8Array);
+    expect(bundle.files.get('skin/default/bg.mp4')).toBe(files[3]);
   });
 });
 

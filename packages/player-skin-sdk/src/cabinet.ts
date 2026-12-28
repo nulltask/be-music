@@ -4,9 +4,19 @@ import {
   type CourseView,
   type LibraryChartDifficultySource,
 } from '@be-music/player-scene-model';
+import { resolveButtonNoteHeight } from './button-notes.ts';
+import { resolveRuntimeJudgmentTotals } from './judgment-totals.ts';
+import { findWhiteLaneWidth } from './lane-geometry.ts';
+import { mirrorRect } from './play-side.ts';
 import { PLAYFIELD } from './playfield.ts';
 import { STAGE_HEIGHT, STAGE_MARGIN, STAGE_WIDTH } from './stage.ts';
-import type { BeMusicGameplayLayout, BeMusicGameplayRuntime, BeMusicRect, BeMusicStage } from './types.ts';
+import type {
+  BeMusicGameplayLayout,
+  BeMusicGameplayRuntime,
+  BeMusicLayoutLane,
+  BeMusicRect,
+  BeMusicStage,
+} from './types.ts';
 
 /**
  * The cabinet layout of the 16:9 play screen: the play area on the left (the lanes over the keys, the gauge, then the
@@ -22,7 +32,10 @@ export interface CabinetLayout {
   play: BeMusicRect;
   /** The chart's progress, a thin bar left of the lanes; omitted when the lanes start at the stage's edge. */
   progress?: BeMusicRect;
-  /** The key and scratch strip under the judgement line. */
+  /**
+   * The key and scratch strip under the judgement line. In 9 KEY it starts lower, clear of the notes: they are centred on
+   * the line, so half of one reaches below it.
+   */
   keys: BeMusicRect;
   /** The gauge bar; its label and percentage go on the line above it, inside {@link gaugeLabelY}. */
   gauge: BeMusicRect;
@@ -48,8 +61,8 @@ export interface CabinetLayout {
    * True when the chart panel is a narrow stack beside a field of two banks. On the 16:9 {@link cabinetStage}, a
    * double-play field centred on the stage (its `doublePlayCenterX`): the stage band, the chart, the BGA and the
    * judgement panel take the left column, the graph and the tempo the right one, and the score, the gauge, the hi-speed
-   * and the BPM sit under the lanes. On a {@link narrowCabinetStage}, double play and two players alike, with the banks
-   * at the stage's edges and the stage band, the chart, the BGA and the judgement panel in the column between them (see
+   * and the BPM sit under the lanes. On a {@link narrowCabinetStage}, two players, with the banks at the stage's
+   * edges and the stage band, the chart, the BGA and the judgement panel in the column between them (see
    * {@link isSplitPlayfield}).
    */
   doublePlay: boolean;
@@ -66,8 +79,11 @@ export interface CabinetLayout {
 const GAP = 8;
 /** Width of the score graph column. */
 const GRAPH_WIDTH = 132;
-/** The right-hand column is never narrower than this; a wider chart gives up the graph first. */
-const MIN_INFO_WIDTH = 300;
+/**
+ * The right-hand column is never narrower than this; a wider chart gives up the graph first. It is what a 7 or 9 KEY
+ * play leaves beside the graph on the 4:3 stage, so single play keeps the graph at every width a landscape stage takes.
+ */
+const MIN_INFO_WIDTH = 240;
 /** Narrowest the play area gets, so a 5 KEY chart still fits the score and the hi-speed under it. */
 const MIN_PLAY_WIDTH = 210;
 /** Top of the BGA area and of the bottom panels. */
@@ -106,8 +122,9 @@ const SPLIT_GAP = 120;
 
 /**
  * Whether `playfield`'s 1P and 2P banks stand at the stage's edges with the monitor between them: two players on the
- * {@link cabinetStage}, and double play or two players on a {@link narrowCabinetStage}. Skins draw such banks (their
- * wells, frames and key strips) one by one, so nothing crosses the monitor.
+ * {@link cabinetStage} or a {@link narrowCabinetStage}, and double play on a stage of a skin's own that sets
+ * `doublePlaySideInset`. Skins draw such banks (their wells, frames and key strips) one by one, so nothing crosses the
+ * monitor.
  */
 export function isSplitPlayfield(playfield: Pick<BeMusicGameplayLayout['playfield'], 'sides'>): boolean {
   const one = playfield.sides['1P'];
@@ -116,8 +133,8 @@ export function isSplitPlayfield(playfield: Pick<BeMusicGameplayLayout['playfiel
 }
 
 /**
- * Widest a single-play field gets on a {@link narrowCabinetStage} (9 KEY): a wider one there is split double play or two
- * players, whose monitor sits between the banks.
+ * Widest a single-play field gets on a {@link narrowCabinetStage} (9 KEY): a wider one there is a split field, whose
+ * monitor sits between the banks.
  */
 const NARROW_SINGLE_PLAY_MAX_WIDTH = 2 * TWO_PLAYER_BANK_WIDTH;
 
@@ -257,8 +274,8 @@ export function resolveNarrowCabinetStage(width: number): BeMusicStage {
       standard: {
         top: PLAYFIELD.y,
         judgementY: PLAYFIELD.judgementY + 12,
+        doublePlayCenterX: clamped / 2,
         twoPlayerSideInset: 33,
-        doublePlaySideInset: 33,
       },
     },
     resolveBGARect: (playfieldRight, playfieldLeft, twoPlayer) =>
@@ -273,19 +290,73 @@ export function resolveNarrowCabinetStage(width: number): BeMusicStage {
 /**
  * The cabinet layout for landscape screens nearer 4:3 than 16:9 (a tablet): the {@link cabinetStage}'s lanes, HUD and
  * height on a stage that follows the screen's width from 640 px (4:3) up to 854 px, so a tablet shows the desktop play
- * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph gives way first.
- * Double play and two players put their banks at the stage's edges, as LR2's 4:3 double play does, with the monitor
- * between them. Gameplay only, and not the keyboard modes (see `supportsNarrowLayout`); declared as
- * `BeMusicSkin.narrowStage`.
+ * screen without letterbox bars. The right-hand column narrows with the stage, and the score graph stays beside the play
+ * area; only a keyboard chart whose lanes leave the column no room gives it up.
+ * Two players put their banks at the stage's edges, as LR2's 4:3 BATTLE does, with the monitor between them. Gameplay
+ * only, and neither double play, whose banks stay together at the centre of the {@link cabinetStage}, nor the keyboard
+ * modes (see `supportsNarrowLayout`); declared as `BeMusicSkin.narrowStage`.
  */
 export const narrowCabinetStage: BeMusicStage = resolveNarrowCabinetStage(NARROW_STAGE_MIN_WIDTH);
 
 /**
  * The {@link CabinetLayout} of a landscape gameplay `layout` on the {@link cabinetStage} or a
- * {@link narrowCabinetStage} (`layout.stage`, the 854 px stage when omitted).
+ * {@link narrowCabinetStage} (`layout.stage`, the 854 px stage when omitted). On the 2P side (`layout.playSide`) every
+ * panel is reflected, so the play area stands on the right and the information column on the left.
  */
 export function resolveCabinetLayout(
-  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & { readonly stage?: { readonly width: number } },
+  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer' | 'playSide'> & {
+    readonly stage?: { readonly width: number };
+    readonly lanes?: readonly BeMusicLayoutLane[];
+  },
+): CabinetLayout {
+  if (layout.playSide !== '2P') return resolve1PSideCabinetLayout(layout);
+  // The 2P side is the 1P side's arrangement reflected: the lanes on the right, the panels on the left.
+  const stageWidth = layout.stage?.width ?? STAGE_WIDTH;
+  const { playfield } = layout;
+  const sides: BeMusicGameplayLayout['playfield']['sides'] = {};
+  for (const side of ['1P', '2P'] as const) {
+    const bounds = playfield.sides[side];
+    if (bounds) sides[side] = { ...bounds, left: stageWidth - bounds.right, right: stageWidth - bounds.left };
+  }
+  const cabinet = resolve1PSideCabinetLayout({
+    ...layout,
+    playfield: {
+      ...playfield,
+      left: stageWidth - playfield.right,
+      right: stageWidth - playfield.left,
+      centerX: stageWidth - playfield.centerX,
+      sides,
+    },
+  });
+  return mirrorCabinetLayout(cabinet, stageWidth);
+}
+
+/** `cabinet` reflected across the vertical centre line of a stage `stageWidth` wide. */
+function mirrorCabinetLayout(cabinet: CabinetLayout, stageWidth: number): CabinetLayout {
+  const mirrored: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(cabinet)) {
+    mirrored[key] = mirrorCabinetValue(value, stageWidth);
+  }
+  return mirrored as unknown as CabinetLayout;
+}
+
+function mirrorCabinetValue(value: unknown, stageWidth: number): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if ('x' in value && 'w' in value) return mirrorRect(value as BeMusicRect, stageWidth);
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, mirrorCabinetValue(inner, stageWidth)]));
+}
+
+/** How far a note on the judgement line reaches below it: half a 9 KEY note, nothing in the other modes. */
+function resolveNoteOverhang(lanes: readonly BeMusicLayoutLane[] = []): number {
+  const lane = lanes.find(({ button }) => button !== undefined);
+  return lane ? resolveButtonNoteHeight(lane.w, findWhiteLaneWidth(lanes)) / 2 : 0;
+}
+
+function resolve1PSideCabinetLayout(
+  layout: Pick<BeMusicGameplayLayout, 'playfield' | 'twoPlayer'> & {
+    readonly stage?: { readonly width: number };
+    readonly lanes?: readonly BeMusicLayoutLane[];
+  },
 ): CabinetLayout {
   const { playfield } = layout;
   const stageWidth = layout.stage?.width ?? STAGE_WIDTH;
@@ -296,7 +367,13 @@ export function resolveCabinetLayout(
   if (isCentred(playfield.left)) return resolveDoublePlayCabinet(playfield);
   const right = playRight(playfield.right);
   const play = { x: STAGE_MARGIN, y: playfield.top, w: right - STAGE_MARGIN, h: STAGE_HEIGHT - 12 - playfield.top };
-  const keys = { x: playfield.left, y: playfield.judgementY + 2, w: playfield.right - playfield.left, h: 28 };
+  const keysGap = 2 + resolveNoteOverhang(layout.lanes);
+  const keys = {
+    x: playfield.left,
+    y: playfield.judgementY + keysGap,
+    w: playfield.right - playfield.left,
+    h: 30 - keysGap,
+  };
   const gauge = { x: STAGE_MARGIN + 4, y: keys.y + keys.h + 28, w: play.w - 8, h: 12 };
   const gaugeLabelY = (keys.y + keys.h + gauge.y) / 2;
   const scoreY = gauge.y + gauge.h + 8;
@@ -538,6 +615,14 @@ function aaaLine(max: number): number {
   return Math.ceil((max * 8) / 9);
 }
 
+/**
+ * A judge ruleset ({@link BeMusicGameplayRuntime.rulesetLabel}) in a HUD's capitals: `LR2`, `BEATORAJA`, and `DX MODE` for
+ * `dx`, whose name is not its id.
+ */
+export function formatRulesetLabel(ruleset: string): string {
+  return ruleset === 'dx' ? 'DX MODE' : ruleset.toUpperCase();
+}
+
 /** The longest pacemaker name the score graph's box holds after the word PACEMAKER, in characters. */
 export const PACEMAKER_NAME_LIMIT = 9;
 
@@ -567,6 +652,7 @@ export function resolveScorePace(
     | 'good'
     | 'bad'
     | 'poor'
+    | 'judgmentTotals'
     | 'bestEXScore'
     | 'targetEXScore'
     | 'targetPaceEXScore'
@@ -576,9 +662,7 @@ export function resolveScorePace(
   const exScore = runtime.exScore ?? 0;
   const max = Math.max(0, runtime.exScoreMax ?? 0);
   const total = runtime.totalNotes ?? 0;
-  const judged =
-    (runtime.perfect ?? 0) + (runtime.great ?? 0) + (runtime.good ?? 0) + (runtime.bad ?? 0) + (runtime.poor ?? 0);
-  const progress = total > 0 ? Math.min(1, judged / total) : 0;
+  const progress = total > 0 ? Math.min(1, resolveRuntimeJudgmentTotals(runtime).judgedNotes / total) : 0;
   const against = (label: string, score: number): ScorePaceTarget => {
     const pace = Math.round(score * progress);
     return { label, exScore: score, pace, diff: exScore - pace };

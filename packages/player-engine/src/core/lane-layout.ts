@@ -126,13 +126,19 @@ export interface LaneModeOptions {
   playVariant?: ChartPlayVariant;
   /** The player's own lane keys, over the defaults (`LANE_KEY_CONFIG`). */
   laneKeys?: LaneKeyOverrides;
+  /**
+   * The side the player plays a 5 / 7 KEY single-play chart on. On `'2P'` each lane takes the keys of its 2P
+   * counterpart (`11` the keys of `21`, the scratch `16` those of `26`, the player's own `laneKeys` included), as a
+   * cabinet's 2P side plays a single-play chart. The lanes keep their channels. Other play modes ignore it.
+   */
+  playSide?: '1P' | '2P';
 }
 
 /**
  * The lanes a player's own keys cover. The beatmania-style layouts (5 / 7 / 10 / 14 KEY) share their keys lane by lane
  * (`beat`, by channel), and the 9 KEY layouts by key number (`popn`, `1`..`9`); the 24 / 48 KEY layouts keep theirs.
  */
-export type LaneKeyGroup = 'beat' | 'popn';
+export type LaneKeyGroup = 'beat' | 'popn' | 'footPedal';
 
 /** A player's own lane keys: for each group and lane (a channel, or a key number), the input tokens it takes. */
 export type LaneKeyOverrides = Partial<Record<LaneKeyGroup, Readonly<Record<string, readonly string[]>>>>;
@@ -216,12 +222,12 @@ export function resolveSideRelativeLaneIndex(channel: string, playVariant?: Char
 }
 
 /** The That-Which-Must-Not-Be-Named scratch lanes (`16` / `26`), whatever the play variant. */
-const _____SCRATCH_CHANNELS: ReadonlySet<string> = new Set(
+const DX_SCRATCH_CHANNELS: ReadonlySet<string> = new Set(
   PLAY_MODE_LAYOUTS['14'].lanes.filter((lane) => lane.kind === 'scratch').map((lane) => lane.channel),
 );
 
 export function isScratch(channel: string): boolean {
-  return _____SCRATCH_CHANNELS.has(channel);
+  return DX_SCRATCH_CHANNELS.has(channel);
 }
 
 /**
@@ -293,14 +299,14 @@ function preferredLaneOrder(playVariant?: ChartPlayVariant): readonly string[] {
   if (playVariant?.startsWith('generic-')) return layoutChannels(getPlayModeLayouts(playVariant)[0]!);
   if (playVariant === '24' || playVariant === '48') return KEYBOARD_LANE_ORDER[playVariant];
   if (playVariant === '9') return POPN_9KEY_LANE_ORDER;
-  return _____LANE_ORDER;
+  return DX_LANE_ORDER;
 }
 
 function layoutChannels(layout: PlayModeLayout): readonly string[] {
   return layout.lanes.map((lane) => lane.channel);
 }
 
-const _____LANE_ORDER: readonly string[] = [...PLAY_MODE_LAYOUTS['14'].lanes]
+const DX_LANE_ORDER: readonly string[] = [...PLAY_MODE_LAYOUTS['14'].lanes]
   .sort((left, right) => left.side.localeCompare(right.side) || left.slot - right.slot)
   .map((lane) => lane.channel);
 const KEYBOARD_LANE_ORDER: Record<'24' | '48', readonly string[]> = {
@@ -339,7 +345,7 @@ export function resolvePlayVariantLaneChannels(
 }
 
 /** Default keys of the That-Which-Must-Not-Be-Named lanes: `Z S X D C F V` (1P) and `B H N J M K ,` (2P), the scratches on the Shift keys. */
-const _____DEFAULT_KEYS: Record<string, { keyLabel: string; token: string }> = {
+const DX_DEFAULT_KEYS: Record<string, { keyLabel: string; token: string }> = {
   '16': { keyLabel: 'LShift', token: 'shift-left' },
   '11': { keyLabel: 'z', token: 'z' },
   '12': { keyLabel: 's', token: 's' },
@@ -368,9 +374,15 @@ export const LANE_KEY_CONFIG: Readonly<Record<LaneKeyGroup, readonly LaneKeyConf
       id: channel,
       side: channel.startsWith('1') ? '1P' : '2P',
       scratch: channel === '16' || channel === '26',
-      defaultToken: _____DEFAULT_KEYS[channel]!.token,
+      defaultToken: DX_DEFAULT_KEYS[channel]!.token,
     }),
   ),
+  footPedal: ['11', '12', '13', '14', '15', '18', '19', 'fp', '16'].map((id) => ({
+    id,
+    side: '1P',
+    scratch: id === '16',
+    defaultToken: id === 'fp' ? 'b' : DX_DEFAULT_KEYS[id]!.token,
+  })),
   popn: POPN_DEFAULT_KEYS.map((token, index) => ({
     id: String(index + 1),
     side: '1P',
@@ -441,7 +453,7 @@ function createFixedBindings(layout: PlayModeLayout): FixedLaneDefinition[] {
       const key = POPN_DEFAULT_KEYS[lane.slot - 1]!;
       return { keyLabel: key, token: key };
     }
-    return _____DEFAULT_KEYS[lane.channel]!;
+    return DX_DEFAULT_KEYS[lane.channel]!;
   };
   return layout.lanes.map((lane) => {
     const key = defaultKey(lane);
@@ -488,6 +500,29 @@ function applyLaneKeys(
   });
 }
 
+/**
+ * A single-play layout's lanes with the keys of their 2P counterparts (`createLaneBindings`' `playSide` `'2P'`): each
+ * lane takes the definition of the 2P channel of the same key in the double-play layout, then its own channel and side.
+ */
+function bindTo2PSideKeys(
+  definitions: readonly FixedLaneDefinition[],
+  laneKeys: LaneKeyOverrides | undefined,
+): FixedLaneDefinition[] {
+  const doublePlay = new Map(
+    applyLaneKeys(FIXED_BINDINGS_BY_LAYOUT['14'], '14', laneKeys).map((definition) => [definition.channel, definition]),
+  );
+  return definitions.map((definition) => {
+    const counterpart = doublePlay.get(`2${definition.channel.slice(1)}`);
+    if (counterpart === undefined) return definition;
+    return { ...counterpart, channel: definition.channel, side: definition.side };
+  });
+}
+
+/** Whether a lane layout's lanes take the 2P side's keys under `playSide`: the 5 / 7 KEY single-play layouts. */
+function plays2PSideKeys(layoutId: PlayModeLayoutId, playSide: LaneModeOptions['playSide']): boolean {
+  return playSide === '2P' && (layoutId === '5' || layoutId === '7');
+}
+
 export function createLaneBindings(channels: string[], options: LaneModeOptions = {}): LaneBinding[] {
   const existing = new Set(channels.map((channel) => normalizeChannel(channel)));
   if (existing.size === 0 && !options.playVariant?.startsWith('generic-')) {
@@ -495,12 +530,16 @@ export function createLaneBindings(channels: string[], options: LaneModeOptions 
   }
 
   const layoutId = resolveLaneLayout(existing, options);
-  const modeBindings = applyLaneKeys(
-    FIXED_BINDINGS_BY_LAYOUT[layoutId] ?? createFixedBindings(PLAY_MODE_LAYOUTS[layoutId]),
-    layoutId,
-    options.laneKeys,
+  const twoPSide = plays2PSideKeys(layoutId, options.playSide);
+  const fixedBindings = FIXED_BINDINGS_BY_LAYOUT[layoutId] ?? createFixedBindings(PLAY_MODE_LAYOUTS[layoutId]);
+  const modeBindings = twoPSide
+    ? bindTo2PSideKeys(fixedBindings, options.laneKeys)
+    : applyLaneKeys(fixedBindings, layoutId, options.laneKeys);
+  const scratchReverseTokensByChannel = createScratchReverseTokensByChannel(
+    modeBindings,
+    options.platform,
+    twoPSide ? '2P' : '1P',
   );
-  const scratchReverseTokensByChannel = createScratchReverseTokensByChannel(modeBindings, options.platform);
   const bindings: LaneBinding[] = [];
   const usedTokens = new Set<string>();
   const definedChannels = new Set(modeBindings.map((definition) => definition.channel));
@@ -578,7 +617,7 @@ export function appendFreeZoneInputChannels(
     }
   };
 
-  for (const zone of _____FREE_ZONES) {
+  for (const zone of DX_FREE_ZONES) {
     appendAlias(zone.channel, zone.scratch);
   }
 }
@@ -622,19 +661,16 @@ function resolveLaneLayout(existing: ReadonlySet<string>, options: LaneModeOptio
 function createScratchReverseTokensByChannel(
   bindings: readonly FixedLaneDefinition[],
   platform: NodeJS.Platform = resolveDefaultPlatform(),
+  singlePlaySide: '1P' | '2P' = '1P',
 ): Map<string, readonly string[]> {
   const scratchChannels = bindings.filter((binding) => binding.isScratch).map((binding) => binding.channel);
   const tokenMap = new Map<string, readonly string[]>();
+  const left = platform === 'darwin' ? ['option-left', 'alt-left', 'space'] : ['ctrl-left', 'control-left', 'space'];
+  const right = platform === 'darwin' ? ['option-right', 'alt-right'] : ['ctrl-right', 'control-right'];
 
-  if (scratchChannels.includes('16')) {
-    tokenMap.set(
-      '16',
-      platform === 'darwin' ? ['option-left', 'alt-left', 'space'] : ['ctrl-left', 'control-left', 'space'],
-    );
-  }
-  if (scratchChannels.includes('26')) {
-    tokenMap.set('26', platform === 'darwin' ? ['option-right', 'alt-right'] : ['ctrl-right', 'control-right']);
-  }
+  // A single-play chart on the 2P side spins its scratch with the 2P scratch's second key.
+  if (scratchChannels.includes('16')) tokenMap.set('16', singlePlaySide === '2P' ? right : left);
+  if (scratchChannels.includes('26')) tokenMap.set('26', right);
 
   return tokenMap;
 }
@@ -675,11 +711,11 @@ function countExistingChannels(existing: ReadonlySet<string>, channels: readonly
 }
 
 /** The That-Which-Must-Not-Be-Named FREE ZONE channels, each played on its side's scratch (`17` → `16`, `27` → `26`). */
-const _____FREE_ZONES = PLAY_MODE_LAYOUTS['14'].freeZones;
+const DX_FREE_ZONES = PLAY_MODE_LAYOUTS['14'].freeZones;
 
 function resolveFreeZoneScratchChannel(channel: string): string | undefined {
   const normalized = normalizeChannel(channel);
-  return _____FREE_ZONES.find((zone) => zone.channel === normalized)?.scratch;
+  return DX_FREE_ZONES.find((zone) => zone.channel === normalized)?.scratch;
 }
 
 const EXTENDED_LANE_DIGITS = '123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';

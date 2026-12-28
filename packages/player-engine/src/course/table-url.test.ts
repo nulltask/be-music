@@ -6,6 +6,8 @@ const HEADER = {
   name: 'Example table',
   symbol: 'ex',
   data_url: 'data.json',
+  level_order: [1, '2', '?', null],
+  mode: 'beat-14k',
   course: [[{ name: 'ex0', md5: [MD5_A] }], [{ name: 'ex1', md5: [MD5_A, MD5_A] }]],
 };
 
@@ -49,6 +51,15 @@ describe('resolveTableHeaderURL', () => {
     );
   });
 
+  test('reads a page whose tags hold a character reference past the last character', () => {
+    expect(
+      resolveTableHeaderURL(
+        page,
+        '<meta name="description" content="&#x110000;"><meta name="bmstable" content="h.json">',
+      ),
+    ).toBe('https://example.com/sl/h.json');
+  });
+
   test('skips other meta tags and returns undefined without a bmstable meta', () => {
     expect(
       resolveTableHeaderURL(
@@ -72,6 +83,9 @@ describe('fetchTableHeaderCourses', () => {
     expect(result.label).toBe('Example table');
     expect(result.headerURL).toBe('https://example.com/sl/header.json');
     expect(result.courses.map((course) => course.name)).toEqual(['ex0', 'ex1']);
+    expect(result.symbol).toBe('ex');
+    expect(result.levelOrder).toEqual(['1', '2', '?']);
+    expect(result.keyMode).toBe(14);
     // The song list behind data_url is never fetched.
     expect(fetched).toEqual(['https://example.com/sl/table.html', 'https://example.com/sl/header.json']);
   });

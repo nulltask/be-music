@@ -128,20 +128,3 @@ export interface LRXBGACue {
   /** `acc`: how a keyframe chain eases from this note, 0 linear, 1 accelerating, 2 decelerating. */
   accel?: number;
 }
-
-export function cloneLRXExtensions(lrx: LRXExtensions): LRXExtensions {
-  return {
-    ...lrx,
-    ...(lrx.barTicks !== undefined ? { barTicks: [...lrx.barTicks] } : {}),
-    ...(lrx.bga !== undefined ? { bga: lrx.bga.map(cloneLRXBGACue) } : {}),
-  };
-}
-
-function cloneLRXBGACue(cue: LRXBGACue): LRXBGACue {
-  return {
-    ...cue,
-    ...(cue.src !== undefined ? { src: [...cue.src] } : {}),
-    ...(cue.dst !== undefined ? { dst: [...cue.dst] } : {}),
-    ...(cue.color !== undefined ? { color: [...cue.color] } : {}),
-  };
-}

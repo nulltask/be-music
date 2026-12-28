@@ -92,14 +92,20 @@ export function applyChartGaugeModifiers(spec: GaugeSpec, modifiers: ChartJudgeM
   };
 }
 
-/** The `chartJudge` ruleset option of a chart play program: `{}` when it forces no judge modifier. */
+/**
+ * The ruleset options of a chart play program: `chartJudge` when it forces a judge modifier, `strictMine` when the
+ * chart declares KaleidBeat's `STRICTMINE`; `{}` when it sets neither.
+ */
 export function resolveChartJudgeOption(program: ChartPlayOptionProgram | undefined): {
   chartJudge?: ChartJudgeModifiers;
+  strictMine?: true;
 } {
   const options = program?.options;
-  if (program === undefined || options === undefined || (options.judge === undefined && options.hellJudge !== true))
-    return {};
+  if (program === undefined || options === undefined) return {};
+  const strictMine = options.strictMine === true ? { strictMine: true as const } : {};
+  if (options.judge === undefined && options.hellJudge !== true) return strictMine;
   return {
+    ...strictMine,
     chartJudge: {
       ...(options.judge !== undefined ? { judge: options.judge } : {}),
       ...(options.hellJudge === true ? { hellJudge: true as const } : {}),

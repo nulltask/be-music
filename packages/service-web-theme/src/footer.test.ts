@@ -7,6 +7,7 @@ import {
   SERVICE_FOOTER_COLUMNS_CLASS,
   SERVICE_FOOTER_LINK_CLASS,
   configuredServiceOrigins,
+  serviceHrefs,
   serviceOrigins,
   serviceSite,
 } from './footer.ts';
@@ -23,6 +24,8 @@ describe('serviceSite', () => {
     expect(serviceSite('play.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('scoreboard.be-music.app')).toBe('be-music.app');
     expect(serviceSite('donate.preview.be-music.app')).toBe('preview.be-music.app');
+    expect(serviceSite('registry.be-music.app')).toBe('be-music.app');
+    expect(serviceSite('registry.preview.be-music.app')).toBe('preview.be-music.app');
     expect(serviceSite('PLAY.be-music.app')).toBe('be-music.app');
   });
 
@@ -37,28 +40,30 @@ describe('serviceOrigins', () => {
   test('links the four services of the same environment', () => {
     expect(serviceOrigins('play.be-music.app')).toEqual({
       dashboard: 'https://be-music.app/',
-      accounts: 'https://be-music.app/account',
       play: 'https://play.be-music.app/',
       scoreboard: 'https://scoreboard.be-music.app/',
+      registry: 'https://registry.be-music.app/',
     });
     expect(serviceOrigins('scoreboard.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
+    expect(serviceOrigins('registry.preview.be-music.app').play).toBe('https://play.preview.be-music.app/');
     expect(serviceOrigins('localhost').dashboard).toBe('https://be-music.app/');
   });
 });
 
 describe('configuredServiceOrigins', () => {
-  test('links each configured service, with Accounts under the Dashboard', () => {
+  test('links each configured service by its origin', () => {
     expect(
       configuredServiceOrigins({
         dashboard: 'https://dashboard.someone.workers.dev',
         play: 'https://play.someone.workers.dev/',
         scoreboard: 'https://scoreboard.someone.workers.dev/api/auth',
+        registry: 'https://registry.someone.workers.dev/drafts',
       }),
     ).toEqual({
       dashboard: 'https://dashboard.someone.workers.dev/',
-      accounts: 'https://dashboard.someone.workers.dev/account',
       play: 'https://play.someone.workers.dev/',
       scoreboard: 'https://scoreboard.someone.workers.dev/',
+      registry: 'https://registry.someone.workers.dev/',
     });
   });
 
@@ -78,27 +83,55 @@ describe('configuredServiceOrigins', () => {
         play: 'https://play-preview.someone.workers.dev',
       }),
     });
-    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/">Dashboard</a>');
-    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/account">Accounts</a>');
+    expect(html).toContain('href="https://dashboard-preview.someone.workers.dev/dashboard">Dashboard</a>');
+    expect(html).not.toContain('Accounts');
     expect(html).toContain('href="https://play-preview.someone.workers.dev/">Play</a>');
   });
 });
 
+describe('serviceHrefs', () => {
+  test('opens each service at its top page and the Dashboard at its own', () => {
+    expect(serviceHrefs({ hostname: 'play.be-music.app' })).toEqual({
+      dashboard: 'https://be-music.app/dashboard',
+      play: 'https://play.be-music.app/',
+      scoreboard: 'https://scoreboard.be-music.app/',
+      registry: 'https://registry.be-music.app/',
+    });
+  });
+
+  test('takes the configured origins, with or without a trailing slash', () => {
+    const origins = { play: 'https://play.example/', scoreboard: '' };
+    const hrefs = serviceHrefs({ hostname: 'be-music.app', origins });
+    expect(hrefs.play).toBe('https://play.example/');
+    expect(hrefs.scoreboard).toBe('https://scoreboard.be-music.app/');
+    for (const dashboard of ['https://dashboard.example', 'https://dashboard.example/'])
+      expect(serviceHrefs({ origins: { dashboard } }).dashboard).toBe('https://dashboard.example/dashboard');
+  });
+});
+
 describe('renderServiceFooter', () => {
+  test('matches the centered header width and horizontal padding at every breakpoint', () => {
+    expect(SERVICE_FOOTER_CLASS.split(' ')).toEqual(expect.arrayContaining(['mx-auto', 'max-w-5xl', 'px-4']));
+    expect(SERVICE_FOOTER_CLASS).not.toMatch(/:(?:max-w|px)-/);
+  });
+
   test('links the other services and leaves the current one as text', () => {
-    const html = renderServiceFooter({ current: 'accounts', hostname: 'accounts.preview.be-music.app' });
+    const html = renderServiceFooter({ current: 'registry', hostname: 'registry.preview.be-music.app' });
     expect(html).toContain(`class="${SERVICE_FOOTER_CLASS}"`);
-    expect(html).toContain('<span aria-current="page">Accounts</span>');
-    expect(html).not.toContain('>Accounts</a>');
+    expect(html).toContain('<span aria-current="page">Registry</span>');
+    expect(html).not.toContain('>Registry</a>');
     expect(html).toContain(
-      `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/">Dashboard</a>`,
+      `<a class="${SERVICE_FOOTER_LINK_CLASS}" data-service="dashboard" href="https://preview.be-music.app/dashboard">Dashboard</a>`,
     );
     expect(html).toContain('href="https://play.preview.be-music.app/">Play</a>');
     expect(html).toContain('href="https://scoreboard.preview.be-music.app/">Scoreboard</a>');
     expect(html).not.toContain('Donate');
     expect(html).toContain(`<p>${SERVICE_COPYRIGHT}</p>`);
-    expect(html).toContain('<p lang="en">Public Beta. Data may be deleted without notice.</p>');
-    expect(html.indexOf('Public Beta. Data may be deleted without notice.')).toBeLessThan(html.indexOf('<nav'));
+    expect(html).toContain(
+      '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+    );
+    expect(html.indexOf('</nav>')).toBeLessThan(html.indexOf('During the Public Beta,'));
+    expect(html.indexOf('During the Public Beta,')).toBeLessThan(html.indexOf(SERVICE_COPYRIGHT));
     expect(html).not.toContain('>beta</span>');
     expect(html).not.toContain('>Beta</span>');
     expect(html).not.toContain('パブリックベータ');
@@ -106,14 +139,16 @@ describe('renderServiceFooter', () => {
 
   test('states Public Beta in the page language, or both languages for the player', () => {
     const japanese = renderServiceFooter({ current: 'dashboard', locale: 'ja' });
-    expect(japanese).toContain('<p lang="ja">パブリックベータのためデータは予告なく削除されることがあります。</p>');
+    expect(japanese).toContain(
+      '<p lang="ja">パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
+    );
     expect(japanese).not.toContain('Public Beta');
     const both = renderServiceFooter({ current: 'play', locale: 'both' });
     expect(both).toContain(
-      '<p data-public-beta-notice="en" lang="en">Public Beta. Data may be deleted without notice.</p>',
+      '<p data-public-beta-notice="en" lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
     );
     expect(both).toContain(
-      '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータのためデータは予告なく削除されることがあります。</p>',
+      '<p data-public-beta-notice="ja" lang="ja" hidden>パブリックベータ期間中は、スコアや登録データを予告なく削除する場合があります。</p>',
     );
     expect(both.indexOf('data-public-beta-notice="en"')).toBeLessThan(both.indexOf('data-public-beta-notice="ja"'));
   });
@@ -138,7 +173,7 @@ describe('renderServiceFooter', () => {
   test('keeps the Public Beta line above the columns, across the row', () => {
     const html = renderServiceFooter({ layout: 'columns', siteHTML: 'Be-Music' });
     expect(html).toContain(
-      '<div class="sm:col-span-3"><p lang="en">Public Beta. Data may be deleted without notice.</p></div>',
+      '<div class="sm:col-span-3"><p lang="en">During the Public Beta, we may delete scores and account data without notice.</p></div>',
     );
     expect(html).toContain(`<p class="sm:justify-self-end">Be-Music · ${SERVICE_COPYRIGHT}</p>`);
   });
@@ -185,7 +220,7 @@ describe('renderServiceFooter', () => {
 
   test('on Donate, every one of the four services is a link', () => {
     const html = renderServiceFooter({ hostname: 'donate.be-music.app' });
-    for (const label of ['Dashboard', 'Accounts', 'Play', 'Scoreboard']) {
+    for (const label of ['Dashboard', 'Play', 'Scoreboard', 'Registry']) {
       expect(html).toContain(`>${label}</a>`);
       expect(html).not.toContain(`>${label}</span>`);
     }

@@ -1,5 +1,58 @@
 # @be-music/player-skin-sdk
 
+## 0.17.0
+
+### Minor Changes
+
+- c75f0fa: Keep double play's lanes together at the centre of the stage on screens narrower than 16:10. `supportsNarrowLayout` and `resolveBeMusicStage` put a 10 / 14 KEY chart on `narrowStage` only for two players, which a host says with the new `twoPlayer` input, and `narrowCabinetStage` no longer sets `doublePlaySideInset`. A stage of a skin's own may still set it.
+- 1b45c02: Tell a skin the colour of the 9 KEY button a note and a lane belong to: `button` on `BeMusicNote`, `BeMusicLongNote`, `BeMusicMine`, `BeMusicInvisibleNote`, `BeMusicLayoutLane` and `BeMusicLaneFrame`, from `resolveButtonColor`.
+  
+  The built-in skins draw 9 KEY in those colours (`BUTTON_NOTE_LOOKS`), and export what they draw with:
+  
+  - `resolveButtonNoteHeight` and `buttonNoteBars` give a round, glossy note, centred on the judgement position, and `buttonNoteBody` a long note's body between two of them. `fillButtonNote` and `fillRoundBar` draw them on a Canvas 2D context.
+  - `buttonLaneColor` tints a skin's own lane colour with the button's, and `buttonKeyCircle` places the round key under the lane.
+  
+  `resolveCabinetLayout` starts the 9 KEY keys lower, clear of the notes on the judgement line.
+- ab02cc7: Export `canStartCourse`, so a skin greys out only a course bar that cannot start, and not one whose missing stages the Be-Music Registry delivers.
+- 8b8b93c: Add `describeChartUnavailability`, which says in the player's language why a chart cannot be played, such as that it needs an internet connection.
+- b4514b6: `BeMusicSelectFrame` has an optional `chartScoreboard(chart)`: how many players the Be-Music Scoreboard has on a chart and how many cleared it, the player's place, and one rival to compare with. It answers `undefined` while nothing is known. `describeChartScoreboard` gives a select card's texts for it in English or Japanese. A DOM select screen gets it too, with `chartBestRecord`.
+- 5e00958: Lay generic keyboards of up to 8 keys out where a 7 KEY side goes, with white and black keys in 7 KEY's proportions, instead of stretching equal white lanes across the page. They also fit a portrait stage. Add `resolveFixedLaneWidths` and `isCompactGenericVariant`.
+- 6c4fc9d: `BeMusicGameplayRuntime` has an optional `fullCombo`: whether the play is a full combo so far, on a chart with `#CONDITIONAL` blocks, where the judgments cannot be compared with `totalNotes`. `updateMoments` takes it as an optional input and follows it when stamping the full combo.
+- 071bc57: Name the ruleset DX Mode by its new id `dx`. A skin that compares the ruleset id has to use `dx`. The lane geometry exports that carried the earlier id are now `DX_LANE_WIDTHS`, `DX_DP_SIDE_GAP` and `usesDXLaneWidths`. Add `formatRulesetLabel`, a ruleset id as a HUD shows it: `LR2`, `BEATORAJA`, `DX MODE`.
+- 21c32f5: A chart entry of the select list can carry a `note`, what the folder it is listed in says of the chart (how far the best record is from the next rank, say): a skin draws it on the chart's row.
+- 4cac77a: `browseEntryCount` counts the new kinds of folder on the select screen: a folder of folders by its folders (`2 folders`), and a difficulty table or one of its levels, which has the new `count`, by the charts it names and how many of them can be played (`40 charts · 12 playable`, or `12+` while not every chart has been looked up). Its type, `LibraryFolderCount`, is re-exported.
+  
+  It shows a folder's loading text while the folder is read, and nothing on a folder that is read only once it is opened (a Registry Package, a difficulty table) until it has been. The loading bar listed after a folder's entries and the headings of the search results (`LibraryFolder.kind` `loading` and `section`) show nothing, and `browseEntryBadge` leaves both blank.
+- 895ed3d: Let a DOM skin narrow the list of the open folder. The select frame has optional `folderFilter` (the filter in use, `null` without one), `folderMenu` (whether the folder menu is offered) and `hiddenOfflineCount` (the charts the filter hides because they need a connection), and the actions an optional `filterFolder`.
+- b6c8411: Add `frame.folderLamps(folder)` to the select frame: how many of a folder's charts the player holds each clear lamp on, with all the charts it lists told from the playable ones. `folderLampRows` gives the rows a card lists them in, and `BeMusicFolderLamps` and `FolderLampRow` are their types.
+- b82132b: Give the foot pedal of a nanasi pedal chart a lane of its own: `resolveGameplayLayout`, `resolveGameplayLaneGeometry` and the other lane layouts take a `footPedalChannel` and lay the chart out as a 7 KEY side with the pedal across the keys from the scratch. The lane has the new `BeMusicLaneKind` `'pedal'`, so a skin that picks colours by lane kind needs one for it. Add `resolveLanePlayVariant`, `resolveLaneSide` and `FOOT_PEDAL_LANE_WIDTH`.
+- 5fe6511: Add `lang` to the select and result frames, so a skin can draw its words in the player's language (`BeMusicLang`: English or Japanese). `browseEntryCount` and `describeCourseCard` take it too and return their counts in Japanese for `'ja'`; English stays the default.
+- b89810c: Add `frame.freeZones` (`BeMusicFreeZone`): the FREE ZONEs on screen, laid out like long notes, for a skin to draw under the scratch notes inside them. `FREE_ZONE_LOOK` gives the built-in skins' band.
+- f927977: A skin can draw the invisible notes itself: set `gameplay.drawsInvisibleNotes` and read `frame.invisibleNotes`, filled while the player shows them.
+- 4edadee: Add `judgmentTotals` to the gameplay runtime and to its second player: the notes judged, the notes missed, the combo breaks, the empty POORs and the BP, counted the same way under every ruleset. `resolveRuntimeJudgmentTotals` returns them, or works them out where a host gives none. `poor` stays the count the ruleset shows.
+  
+  Hold the pacemaker and the best score to the notes judged. Under LR2 each empty POOR and mine hit moved `resolveScorePace` a note ahead, so the target ran away from a player who had missed nothing.
+  
+  Show no combo break for the empty POORs and mine hits of an LR2 result: `resolveResultTrackRows` counted them, so a full combo could read COMBO BREAK 4.
+- e5552d5: Add `BeMusicMine.potion`, set on a KaleidBeat potion, so a Be-Music Skin that draws mines can draw a potion apart from a mine.
+- 135d241: Add the 2P play side for single play: `resolveGameplayLaneGeometry` and `resolveGameplayLayout` take a `playSide`, and on `'2P'` put a 5 / 7 KEY chart's lanes at the stage's right edge with the scratch on their right and set `BeMusicGameplayLayout.playSide`. `resolveCabinetLayout` reflects every panel for such a layout. New helpers: `supportsPlaySide`, `mirrorRect`, `placeLanesOn2PSide` and `resolvePlaySideBGARect`.
+- a12157f: Tell a skin how a long note's tail is taken: `BeMusicLongNote.releaseTail` is set on a charge note whose tail is judged on the release, and `judgedTail` is `false` where nothing is judged at the tail, as on an HLN, which reads `'hcn'`. `resolveLongNoteMarks` reports the first as `release`.
+  
+  `releaseTriangle` gives the solid triangle the built-in skins point down at a tail to let go of, at one size on every lane when it is given the white lane's width. `backSpinChevron` points down at the tail too, instead of up the lane. The built-in skins draw both in lime (`TAIL_MARK_COLOR`) inside a dark rim (`TAIL_MARK_RIM`), so they stand out from the white notes beside them and from a lit key beam, and `fillTailMark` draws one on a Canvas 2D context.
+- 3513216: Add `firstScoreCaption`, `secondScoreCaption` and `namesPlayersOnScore`: a cabinet's score panel captions, which name each side's player in the narrow double-play layout with two playfields, whose chart panel has no player plates.
+- f44ed5a: `BeMusicSelectSort` includes the sorts by the Be-Music Scoreboard's records, `RIVAL_DIFF`, `RANK` and `CLEAR_RATE`. Take the sorts to offer from `playOptionChoices.sort`, which lists them only where they can be picked.
+- 8e3f8c7: Add `BeMusicSecondPlayerRuntime.name`: the 2P player's name, where it has one, such as a replay ghost's.
+
+### Patch Changes
+
+- 5b21378: Fix the cabinet layout dropping the score graph in a window narrower than about 3:2. `resolveCabinetLayout` gave the graph up when the right-hand column would fall under 300 px, which a 7 KEY play reached at 1472×1054; the column now narrows to 240 px first, so 5, 7 and 9 KEY keep the graph down to 4:3.
+- 0b88b4a: Show the facts of a chart that a catalog such as the Be-Music Registry lists, before the chart itself is read: `resolveChartRowFacts` formats the note count, length and BPM the catalog gives (`LibraryChart.catalogStats`), with a dash for one it does not give, and `formatPlayVariantLabel` names the play variant its loader recorded (`resolveLibraryChartPlayVariant`).
+- fe648a3: Count the `#DEFAULT` branches of KaleidBeat `#CONDITIONAL` blocks in `resolveChartStats` and `resolveChartRowFacts`. The length, BPM range and LN / STOP / MINE tags of such a chart left the blocks out.
+- 6a4c7e6: Type `state` and `state2P` of a DOM gameplay frame as `SkinPlayState`, whose histories are the arrays they were. Each array is made when the skin reads it.
+- 3ac0a62: Name 4, 6 and 8 KEY charts and other generic keyboards by their key count in `formatPlayVariantLabel` (`4 KEYS`), which read `generic-4 KEYS`, and a nanasi pedal chart as `7K+PEDAL` instead of `7 KEYS` or `14 KEYS`.
+- 2fe705c: Drop the `SOFLAN` tag from `resolveChartTags` and `resolveChartRowFacts`: the BPM range beside it already shows that the tempo changes.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-source@0.10.0`, `@be-music/player-scene-model@0.13.0`, `@be-music/player-engine@0.21.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.16.0
 
 ### Minor Changes
@@ -176,7 +229,7 @@
 - dc961da: Allow `BeMusicSkin` to mount native DOM select, decide and result screens and a DOM gameplay screen alongside Canvas surfaces, with DOM frame, action and lifecycle contracts and validated screen factories. DOM gameplay frames carry the stage geometry (playfield bounds per input layout, and the BGA rect in `layout`) so native HUDs can avoid the lanes, and DOM skins get the shared gameplay HUD runtime, play options, course context and full immutable play state.
   A skin that sets `gameplay.drawsOnDOM` draws the playfield in its DOM gameplay screen: it receives every `BeMusicGameplayFrame` through the screen's `drawPlayfield(frame)` (`BeMusicDOMGameplayScreen`) and needs no Canvas surface for gameplay. Validation reports `drawsOnDOM` without a `dom.gameplay` screen.
   DOM gameplay screens can seek through `BeMusicDOMGameplayActions.seek(seconds)` and `BeMusicDOMGameplayFrame.seekable`.
-- 7e0797c: Rename the That-Which-Must-Not-Be-Named lane geometry constants and helper to use `____` in their exported names.
+- 7e0797c: Rename the exported That-Which-Must-Not-Be-Named lane geometry constants and helper.
 - 3c18fef: A stage can be fluid: `BeMusicStage.resize(size)` lets a skin lay its stage out at the screen's aspect ratio instead of being letterboxed into it. `resolveBeMusicStage` resizes a fluid stage to the screen, keeping its 480 px short side, and the new `resolveFluidStageSize` and `resolveFluidStage` expose that sizing. Stages without `resize` keep their fixed size.
 - 2c0e32c: Add a two-player play's 2P player to the gameplay runtime and DOM frame (`runtime.secondPlayer`, `state2P`), the floating hi-speed flag, per-side LIFT and note opacity for CONSTANT, so skins can draw them.
 - e929109: Expose optional `poorOverlays` on BGA frames so skins can render `#POORBGA 1` over the normal layers.

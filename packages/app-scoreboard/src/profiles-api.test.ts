@@ -45,6 +45,17 @@ describe('profiles', () => {
     const old = await fetchApp(`/players/${before.handle}?x=1`);
     expect(old.status).toBe(301);
     expect(old.headers.get('location')).toBe('/players/dj_taro?x=1');
+    // The player may take the handle back, which turns the redirect around: a browser must not keep this one.
+    expect(old.headers.get('cache-control')).toBe('no-cache');
+    const avatar = await fetchApp(`/players/${before.handle}/avatar?v=2`);
+    expect(avatar.headers.get('location')).toBe('/players/dj_taro/avatar?v=2');
+    expect(avatar.headers.get('cache-control')).toBe('no-cache');
+    const table = await app.request(`${ORIGIN}/players/${before.handle}/tables/insane?level=1`, undefined, {
+      ...env,
+      SHOW_TABLE_PROGRESS: 'true',
+    });
+    expect(table.status).toBe(301);
+    expect(table.headers.get('location')).toBe('/players/dj_taro/tables/insane?level=1');
     expect((await fetchApp('/players/DJ_TARO')).status).toBe(200);
 
     // Another player can take neither the new handle nor the old one.
@@ -55,6 +66,7 @@ describe('profiles', () => {
     // The player can take their old handle back.
     expect(await (await patchMe(cookie, { handle: before.handle })).json()).toMatchObject({ handle: before.handle });
     expect((await fetchApp(`/players/${before.handle}`)).status).toBe(200);
+    expect((await fetchApp('/players/dj_taro')).headers.get('location')).toBe(`/players/${before.handle}`);
   });
 
   test('broken rules answer 400 with the reason, and the account is unchanged', async () => {
@@ -77,7 +89,7 @@ describe('profiles', () => {
   test('an uploaded icon replaces the generated one until it is removed', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const me = (await (await fetchApp('/api/v0/me', { headers: { cookie } })).json()) as Account;
-    expect(me.avatarUrl).toMatch(/\?v=g$/);
+    expect(me.avatarUrl).toMatch(/\?v=g2$/);
     const generated = await fetchApp(me.avatarUrl);
     expect(generated.headers.get('content-type')).toBe('image/svg+xml');
 
@@ -112,7 +124,7 @@ describe('profiles', () => {
     const removed = (await (
       await fetchApp('/api/v0/me/avatar', { method: 'DELETE', headers: { cookie } })
     ).json()) as Account;
-    expect(removed.avatarUrl).toMatch(/\?v=g$/);
+    expect(removed.avatarUrl).toMatch(/\?v=g2$/);
     expect((await fetchApp(removed.avatarUrl)).headers.get('content-type')).toBe('image/svg+xml');
   });
 });

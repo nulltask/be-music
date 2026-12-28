@@ -1,0 +1,1 @@
+ALTER TABLE `upload_sessions` ADD `modified_at` text;

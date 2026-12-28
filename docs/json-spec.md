@@ -33,6 +33,8 @@ Also, as it is still in the early stages of development, backward compatibility 
 
 `resources.wavSourceFormat` and `resources.bmpSourceFormat` are optional maps from WAV / BMP slot ids to the format (`bms` or `bmson`) whose rules that slot follows where it differs from `sourceFormat`; missing slots follow `sourceFormat`. They are Be-Music JSON fields. A NONSTOP chart stitched as bmson lists its BMS stages' slots as `bms`, so those keysounds stay monophonic (`usesMonophonicWAVPlayback(json, key)`) and those layer images keep their black keyed out (`keysOutBGALayerBlack(json, key)`). Cloning copies the maps independently.
 
+`resources.wavSynthesis` is an optional map from WAV slot ids to the synthesizer sound the slot plays (`WAVSlotSynthesis`): the KaleidBeat `definition`, the `bpm` it is rendered at, `gateMs` (how long its gate lasts; absent for a sound without one), the `voice` it plays in, its `soundFont` (absent for the default font) and the `rate` its stage plays at (absent for 1). A NONSTOP chart gives its BMD stages' slots one, because the stitched chart runs at one tempo and the stages can have different fonts. A `.bmd` chart does not need it: its sounds come from its `#WAVxx` definitions and its own timeline. Native export does not write the map.
+
 `collectBmsWAVVolumeMultipliers` multiplies WAVCMD percentage volume, EXWAV attenuation and intrinsic gain. The backend applies the target chart's VOLWAV and dynamic bus gain separately. Browser, Node and offline playback share this calculation. Gain affects audio only; timing, scoring and fingerprints are unchanged.
 
 BMS export converts intrinsic gain into a final integer WAVCMD volume only when that volume reproduces the combined gain exactly. It never rounds, and unresolved BMS control flow must be resolved first. bmson has no supported per-channel gain field, so non-unity intrinsic gain cannot be exported to bmson. These checks also apply when preservation validation is skipped; export Be-Music JSON to retain unrepresentable gain. Unity-only maps do not change native output.
@@ -181,6 +183,7 @@ A full example:
       "01": "02"
     },
     "videoFile": "movie.mp4",
+    "charFile": "dancer.chp",
     "midiFile": "song.mid",
     "materials": "materials.def",
     "divideProp": "lane=2",
@@ -310,15 +313,16 @@ A full example:
 
 - `preview`: value of `#PREVIEW`
 - `lnType`: value of `#LNTYPE`
-- `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN); only positive values are kept
+- `lnMode`: value of `#LNMODE` (`1` = LN, `2` = CN, `3` = HCN, `4` = KaleidBeat's HLN); only positive values are kept
 - `lnObjs`: Array of `#LNOBJ` declarations in declaration order. Playback uses only the final ID after resolving the selected branches.
+- `bmd`, `cnObjs`, `hcnObjs`, `hlnObjs` and the fields below: the commands only KaleidBeat defines, each omitted when the chart does not use it. `bmd` is `true` for a chart read from the `.bmd` dialect. `cnObjs`, `hcnObjs` and `hlnObjs` are the IDs of `#CNOBJ`, `#HCNOBJ` and `#HLNOBJ` in declaration order; the last of each is the one in effect. `loadingFile`, `readyFile`, `decideFile`, `playStopFile`, `resultFile`, `resultClearFile`, `resultFailFile`, `resultFirstFile`, `songSoundMode`, `bgaOverflow`, `displayBPM`, `targetHash` and `soundFont` hold the value of the header of the same name. `keyMode` is `4`, `6` or `8` for `#4K`, `#6K` or `#8K`. See [KaleidBeat extensions](./research/kaleidbeat-extensions.md).
 - `volWAV`: value of `#VOLWAV`
 - `defExRank`: value of `#DEFEXRANK`
 - `exRank`: Map of `#EXRANKxx`
 - `argb`: map of `#ARGBxx`
 - `player`: value of `#PLAYER`
 - `pathWAV`: value of `#PATH_WAV`
-- `base`: `62` when the chart declares `#BASE 62`; omitted otherwise, which means `36`.
+- `base`: `62` when the chart declares `#BASE 62`, is a `.bmd` chart, or is a bmson or LRX chart that needs more than 1,295 keys in one table; omitted otherwise, which means `36`.
 - `baseBPM`: value of `#BASEBPM`
 - `stp`: `#STP` value array
 - `option`: legacy last unconditional `#OPTION` payload; after branch resolution, the last active declaration
@@ -336,12 +340,18 @@ A full example:
 - `poorBGA`: value of `#POORBGA`
 - `swBGA`: Map of `#SWBGAxx`
 - `videoFile`: value of `#VIDEOFILE`
-- `midiFile`: value of `#MIDIFILE`
+- `charFile`: value of `#CHARFILE`, the chart's POMYU character (`.chp`)
+- `midiFile`: value of `#MIDIFILE`, a MIDI file the players synthesize as background music ([ADR 0069](./adr/0069-midi-file-background-sound.md))
 - `materials`: value of `#MATERIALS`
 - `divideProp`: value of `#DIVIDEPROP`
 - `charset`: value of `#CHARSET`
 - `controlFlow`: Control syntax (`#RANDOM`/`#IF`/`#SWITCH` series) and the header/object lines inside it (plus unconditional OPTION declarations when marked above)
 - `controlFlow.kind = "object"` is kept in the same `events` format as normal events (with `measureLength` if necessary)
+- `bmsLineOrder` of an event, here and in `events`: optional. The order of its line in the BMS file, set on the note (`1x` / `2x`), mine (`Dx` / `Ex`), BPM, STOP, SCROLL and SPEED objects of a measure and channel with several lines, inside control flow or not. The one with the greatest order wins a position (of mines the one with the least), so a later line outside the control flow replaces the object of a branch. An object without it counts as before the others
+- `bmsLineOrder` of a measure length: optional, on an entry of `measures`, a `controlFlow` object entry with `measureLength`, and an entry of a block's `measureLengths`. Set when several lines (`02`) set the length of the measure, one of them inside control flow. The one with the greatest order wins, and of those without it the one applied last
+- `conditionalBlocks`: optional. A chart resolved with every KaleidBeat `#CONDITIONAL` branch kept (`resolveBMSControlFlowWithDraws(json, draws, { conditionalBranches: true })`) lists its blocks here, in order of position, those at one position in file order: `measure` (where the block is evaluated; the fraction is the position in the measure) and `branches` (`{ "when": "MISS>=100" }` or `{ "default": true }`). A nested block has `parent` (`{ block, branch }`), the branch it is in, and comes after that block. `measureLengths` (`{ branch, index, length }`) lists the measure lengths its branches set. Each object of a branch carries `conditional: { block, branch }`, indexing this list.
+- `conditionalReversals`: optional. The LR2 reversals that the branches of a resolved chart can lead to: each path has `blocks` (`{ branch, defaultBranch, timeUs }`) and `reversalTimeUs` (`null` for none). See [Fingerprint specification](./fingerprint-spec.md#1-two-fingerprints).
+- `channel26Role`: optional. `"scratch"` when the KaleidBeat 1.0.4 profile assigns channel 26 to the second scratch, and `"pedal"` when 26 is the foot pedal of a chart that is not in BMS format (a NONSTOP course stitched as bmson); absent, the lanes of a BMS chart decide whether 26 is a foot pedal.
 - `controlFlow.kind = "header"` has `overriddenByLaterHeader: true` when a top-level line later in the file defines the same nonrepeatable header; replacing headers apply in file order, so resolving the control flow skips it
 - Parser keeps control syntax in this array and branches are executed at playback/render time
 - `scroll` values ​​allow finite numbers, `0` and negative values ​​are also retained
@@ -364,9 +374,10 @@ This keeps `0a` and `0A` distinct for base-62 charts while preserving base-36 be
 `bmson` is an extension area that holds additional bmson-specific information.
 
 - `version`: bmson version string
-- `info`: In addition to `resolution`, retains `subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN), and image/preview fields.
+- `info`: In addition to `resolution`, retains `subartists`, `chartName`, `level`, `initBPM`, `modeHint`, `judgeRank`, `total`, `lnType` (beatoraja `info.ln_type`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN), and image/preview fields.
 - `barlinesSuppressed`: `true` only when the bmson source authored an explicit `lines: []`; missing `lines` remains distinct and means the default 4/4 barline model.
-- `bga`: Keep `header`, `events`, `layerEvents`, `poorEvents`
+- `bga`: Keep `header`, `sequences`, `events`, `layerEvents`, `poorEvents`
+- `conditional`: KaleidBeat's `conditional_blocks`: the blocks, the objects of the branches other than `default`, and the WAV keys only branches use
 
 `preservation` is an auxiliary layer that maintains source-level information for round-trips.
 
@@ -395,18 +406,22 @@ interface BeMusicEvent {
     l?: number;
     c?: boolean;
     t?: number;
+    up?: boolean;
     damage?: number;
+    recovery?: number;
     sampleOffsetSeconds?: number;
     sampleDurationSeconds?: number;
+    conditional?: { block: number; branch: number };
   };
 }
 ```
 
 `bmson.damage` is used for mines from the beatoraja bmson extension `mine_channels`.
 It stores the authored gauge damage as a non-negative number and is absent on every other event, including the invisible objects read from `key_channels` (beatoraja's hidden notes).
-`bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
+`bmson.t` is the beatoraja per-note long-note type (`notes[].t`: `1` = LN, `2` = CN, `3` = HCN; KaleidBeat's `4` = HLN). It is kept only on long notes (`l > 0`) and overrides `bmson.info.lnType`.
+`bmson.freeZoneSound: true` marks the BGM object a KaleidBeat `free_zone_channels` entry's `name` plays at the start of each of its zones. The bmson writer leaves it out while the document keeps its `free_zone_channels`.
 
-Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. `bmson.info.totalUnit` retains the last stage's TOTAL unit (`absolute` or `percent`). These are Be-Music IR fields, not external bmson keys.
+Stitched bmson NONSTOP charts can use resource keys longer than two characters. `normalizeObjectKey(value, base, true)` preserves them; BMS token normalization is unchanged. `bmson.sampleOffsetSeconds` and `bmson.sampleDurationSeconds` retain source-audio coordinates independently of placed chart time. An explicit offset with no duration plays to the end of the sample. `bmson.info.totalUnit` retains the last stage's TOTAL unit (`absolute` or `percent`); a v0.21 chart has `absolute` too. These are Be-Music IR fields, not external bmson keys.
 
 ## Meaning of `position`
 
@@ -426,7 +441,7 @@ Event comparison order:
 1. `measure`
 2. `position` (exact comparison of fractions)
 3. `channel`
-4. `value`
+4. for `03`, `08`, `09`, `SC` and `SP`, `bmsLineOrder` (the later line comes last); for other channels, `value`
 
 Fraction comparisons do not use floating point numbers and are determined by cross products.
 
@@ -437,8 +452,10 @@ Every format is read into the IR and written from it; nothing converts between B
 ```mermaid
 flowchart LR
   subgraph in["Read"]
-    bmsIn[".bms / .bme / .bml / .pms"]
+    bmsIn[".bms / .bme / .bml / .pms / .bmc / .bmd"]
     bmsonIn[".bmson"]
+    lrxIn[".lrs"]
+    n2sIn[".n2s"]
     jsonIn[".json"]
   end
   ir["BeMusicJSON<br/>(@be-music/chart-source)"]
@@ -449,6 +466,8 @@ flowchart LR
   end
   bmsIn -->|parseBMS| ir
   bmsonIn -->|parseBmson| ir
+  lrxIn -->|parseLRXBytes| ir
+  n2sIn -->|parseN2SBytes| ir
   jsonIn -->|"parseChart(…, 'json')"| ir
   ir -->|stringifyBMS| bmsOut
   ir -->|stringifyBmson| bmsonOut
@@ -456,7 +475,7 @@ flowchart LR
 ```
 
 - `chart-writer` uses `position` denominator information to determine intra-bar resolution
-- `parseJson` requires `position` tuple and treats missing events as errors
+- `parseChart(…, 'json')` requires a `position` tuple on every event and throws without one; a document without `events` is an empty chart
 - Score semantics helpers such as beat conversion and event order are provided by `@be-music/chart-model`
 
 ## LRX values

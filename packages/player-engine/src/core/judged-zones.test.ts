@@ -1,0 +1,88 @@
+import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
+import { describe, expect, test } from 'vite-plus/test';
+import { resolveChart } from '@be-music/chart-model';
+import { toTimedPlayableNote, type TimedPlayableNote } from '../playable-notes.ts';
+import { collectZoneInnerNotes, linkJudgedZones } from './judged-zones.ts';
+
+function event(measure: number, channel: string, position: [number, number] = [0, 1]): BeMusicEvent {
+  return { measure, channel, position, value: '01' };
+}
+
+/** BPM 240: measure `n` starts at `n` s. */
+function prepare(events: BeMusicEvent[], active = ['17', '27']) {
+  const json = createEmptyJSON('bms');
+  json.metadata.bpm = 240;
+  json.events = events;
+  const notes = resolveChart(json).notes.map(toTimedPlayableNote);
+  const activeFreeZoneChannels = new Set(active);
+  const scorableNotes = notes.filter((note) => !activeFreeZoneChannels.has(note.channel));
+  const chart = { notes, scorableNotes, activeFreeZoneChannels };
+  linkJudgedZones(chart);
+  return chart;
+}
+
+const describeNote = (note: TimedPlayableNote) => `${note.channel}@${note.seconds}${note.zone ? ' zone' : ''}`;
+
+describe('linkJudgedZones', () => {
+  test('a zone becomes one silent note of its scratch lane at its end, and its taps leave the judged notes', () => {
+    const chart = prepare([
+      event(1, '11'),
+      event(2, 'SG'),
+      event(2, '16'),
+      event(3, '16'),
+      event(4, '16'),
+      event(4, 'SG'),
+      event(5, '16'),
+    ]);
+    expect(chart.scorableNotes.map(describeNote)).toEqual(['11@1', '16@4 zone', '16@5']);
+    const zone = chart.scorableNotes[1]!;
+    expect(zone.soundEvents).toEqual([]);
+    expect(zone.zone!.column).toMatchObject({ channel: '17', seconds: 2, endSeconds: 4 });
+    expect(zone.zone!.inner.map((note) => note.seconds)).toEqual([2, 3, 4]);
+    expect(collectZoneInnerNotes(chart.scorableNotes).map((note) => note.seconds)).toEqual([2, 3, 4]);
+    // The column and the inner notes stay among the notes that are drawn and sounded.
+    expect(chart.notes).toHaveLength(6);
+  });
+
+  test('a chart without judged zones is left untouched', () => {
+    const chart = prepare([event(1, '11'), event(2, '17'), event(2, '16')]);
+    expect(chart.scorableNotes.map(describeNote)).toEqual(['11@1', '16@2']);
+    expect(collectZoneInnerNotes(chart.scorableNotes)).toEqual([]);
+  });
+
+  test('a tap inside two zones belongs to the one that starts first', () => {
+    const chart = prepare([event(1, 'SF'), event(1, 'SG', [1, 8]), event(1, '16', [3, 16]), event(2, 'SG')]);
+    const zones = chart.scorableNotes.filter((note) => note.zone !== undefined);
+    expect(zones.map((note) => [note.zone!.column.seconds, note.zone!.inner.length])).toEqual([
+      [1, 1],
+      [1.125, 0],
+    ]);
+  });
+
+  test('linking again after the lanes moved follows them and keeps the zone notes', () => {
+    const chart = prepare([event(1, 'SF'), event(1, '16'), event(2, 'SH'), event(2, '26')]);
+    const before = chart.scorableNotes.filter((note) => note.zone !== undefined);
+    expect(before.map(describeNote)).toEqual(['16@1.25 zone', '26@2.25 zone']);
+    // DP FLIP swaps the sides.
+    for (const note of chart.notes) note.channel = `${note.channel[0] === '1' ? '2' : '1'}${note.channel[1]}`;
+    linkJudgedZones(chart);
+    const after = chart.scorableNotes.filter((note) => note.zone !== undefined);
+    expect(after.map(describeNote)).toEqual(['26@1.25 zone', '16@2.25 zone']);
+    expect(after[0]).toBe(before[0]);
+    expect(after.map((note) => note.zone!.inner.map((inner) => inner.channel))).toEqual([['26'], ['16']]);
+    expect(chart.scorableNotes).toHaveLength(2);
+  });
+
+  test('a tap that left the zone lane is judged on its own again', () => {
+    const chart = prepare([event(1, 'SF'), event(1, '16')]);
+    chart.notes.find((note) => note.channel === '16')!.channel = '13';
+    linkJudgedZones(chart);
+    expect(chart.scorableNotes.map(describeNote)).toEqual(['13@1', '16@1.25 zone']);
+    expect(chart.scorableNotes[1]!.zone!.inner).toEqual([]);
+  });
+
+  test('a lane mode without a FREE ZONE column has no zone', () => {
+    const chart = prepare([event(1, 'SF'), event(1, '16')], []);
+    expect(chart.scorableNotes.some((note) => note.zone !== undefined)).toBe(false);
+  });
+});

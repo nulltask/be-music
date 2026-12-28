@@ -56,9 +56,43 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.preview-loading progress {
-  width: 100%;
-  accent-color: var(--primary);
+/* Getting a play ready is usually over at once: the card waits a moment, so it does not flash. */
+.preview-preparing {
+  animation: preview-preparing-appear 0.2s ease-out 0.2s backwards;
+}
+
+@keyframes preview-preparing-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Behind the play button the play loads too; its loading sign shows once the button is pressed. */
+.preview:has(be-music-preview-start) be-music-preview-hud::part(buffering) {
+  display: none;
+}
+
+/* The bar sweeps while the download's total is unknown. */
+.preview-loading-indeterminate {
+  width: 40%;
+  animation: preview-loading-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes preview-loading-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-loading-indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
 }
 
 /* The pointer hides with the video controls while a play runs untouched. */
@@ -73,4 +107,16 @@ body {
   top: max(8px, env(safe-area-inset-top, 0px));
   left: max(8px, env(safe-area-inset-left, 0px));
   pointer-events: none;
+}
+
+/*
+ * Over the chart list the badge sits in the heading's row, so the heading starts past it: the list pads 16px and its
+ * 24px header centres a 20px badge 18px down; 3rem clears the 44px badge from its 8px inset with a 12px gap.
+ */
+.preview:has(be-music-preview-select) .preview-beta {
+  top: max(18px, env(safe-area-inset-top, 0px));
+}
+
+be-music-preview-select::part(header) {
+  padding-left: 3rem;
 }

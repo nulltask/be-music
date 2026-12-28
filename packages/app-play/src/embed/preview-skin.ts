@@ -21,10 +21,13 @@ import {
   resolvePreviewBGARect as resolvePreviewBGARectOnStage,
   resolvePreviewPortrait,
   resolvePlayfieldParts,
+  type BeMusicPlaybackOptionChange,
   type BeMusicUIEvent,
 } from '@be-music/player-ui';
 import { basecoatTheme } from '@be-music/player-ui/themes/basecoat';
 import { ControlsIdleController } from './controls-idle.ts';
+import type { EmbedPlaybackOptions } from './playback-options.ts';
+import { embedModeOfAutoPlay, embedStageTapPauses } from './track-url.ts';
 
 /** Between HUD redraws (12 a second); a stage, view or seekability change redraws at once. */
 const HUD_INTERVAL_MS = 80;
@@ -86,6 +89,16 @@ export function createPreviewStage(size: { width: number; height: number }): BeM
 export interface PreviewSkinOptions {
   /** A click on the stage pauses and resumes the play (`embedStageTapPauses`); on by default. */
   readonly stageTapPauses?: boolean;
+  /** The play's mode, shown by the controls' AUTO checkbox; unset, the controls have no checkbox. */
+  readonly autoPlay?: boolean;
+  /**
+   * The viewer changed the AUTO checkbox during the play. With it the controls follow the play's frames: the checkbox
+   * shows who has the lanes, and a click on the stage pauses only while AUTO has them (`embedStageTapPauses`).
+   */
+  readonly onAutoPlayChange?: (autoPlay: boolean) => void;
+  /** The sounds and invisible notes the options menu shows; the hi-speed it shows is the play's own. */
+  readonly playbackOptions?: () => EmbedPlaybackOptions;
+  readonly onPlaybackOptionChange?: (change: BeMusicPlaybackOptionChange) => void;
 }
 
 /** The embed's Be-Music Skin: a DOM playfield and preview HUD, no Canvas of its own. */
@@ -108,6 +121,7 @@ export function createPreviewSkin(chrome: PreviewChrome, options: PreviewSkinOpt
       drawsOnDOM: true,
       drawsBGA: true,
       drawsMines: true,
+      drawsInvisibleNotes: true,
       drawsLaneCover: true,
       drawsMeasureLines: true,
     },
@@ -152,6 +166,7 @@ function mountPreviewGameplay(
   const playfield = document.createElement('be-music-playfield');
   const hud = document.createElement('be-music-preview-hud');
   hud.stageTapPauses = options.stageTapPauses ?? true;
+  hud.autoPlay = options.onAutoPlayChange === undefined ? undefined : options.autoPlay;
   const showChrome = (): void => {
     const state = chrome.state();
     hud.volume = state.volume;
@@ -171,6 +186,10 @@ function mountPreviewGameplay(
       chrome.setVolume(volume, muted);
     },
     'fullscreen-request': () => chrome.toggleFullscreen(),
+    'auto-play-change': (event) =>
+      options.onAutoPlayChange?.((event as BeMusicUIEvent<'auto-play-change'>).detail.autoPlay),
+    'playback-option-change': (event) =>
+      options.onPlaybackOptionChange?.((event as BeMusicUIEvent<'playback-option-change'>).detail),
   };
   for (const [name, listener] of Object.entries(listeners)) hud.addEventListener(name, listener);
   container.append(playfield, hud);
@@ -184,12 +203,21 @@ function mountPreviewGameplay(
         previous !== undefined &&
         previous.stage === frame.stage &&
         previous.seekable === frame.seekable &&
+        previous.autoPlay === frame.autoPlay &&
         previous.layout.stage === frame.layout.stage &&
         nowMs - shownAtMs < HUD_INTERVAL_MS
       )
         return;
       previous = frame;
       shownAtMs = nowMs;
+      if (options.onAutoPlayChange !== undefined) {
+        hud.autoPlay = frame.autoPlay;
+        hud.stageTapPauses = embedStageTapPauses(embedModeOfAutoPlay(frame.autoPlay));
+      }
+      if (options.playbackOptions !== undefined) {
+        const { player, locked } = frame.state.view.hiSpeed;
+        hud.playbackOptions = { ...options.playbackOptions(), hiSpeed: player, hiSpeedLocked: locked };
+      }
       hud.frame = frame;
     },
     drawPlayfield(frame) {

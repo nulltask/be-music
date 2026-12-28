@@ -1,6 +1,6 @@
 /**
  * `@be-music/player-engine/ruleset`: the vocabulary hosts, skins and the Scoreboard share about how a play is judged — the
- * judge rulesets and how each plays long notes, the judge windows a play is judged by, the gauge the player picks,
+ * judge rulesets, the judge windows a play is judged by, the gauge the player picks,
  * clear lamps and BP, the score a play earns (its judgment counts, score rate, DJ Rank and LR2's money score) — and the
  * one rule that lamps a play or a course run.
  */
@@ -16,12 +16,12 @@ export {
 } from './custom-judge.ts';
 export * from './practice-gauge.ts';
 export { resolveGaugeShiftLadder } from './gauge-shift.ts';
+export { resolveGaugeBorders, resolveGaugeClearPercent, type GaugeBorder } from './gauge-clear.ts';
 export {
   isRulesetId,
   RULESET_IDS,
   type BeatorajaGaugeCategory,
   type JudgeWindowSetUs,
-  type LongNoteStyle,
   type RulesetId,
   type RulesetWindowTables,
   type WindowPairUs,
@@ -29,15 +29,17 @@ export {
 export { resolveJudgeWindowsMs, type JudgeWindowsMs } from '../core/judge-window.ts';
 export { resolveChartGaugeType } from './chart-gauge.ts';
 export { resolvePlugoutScore } from './plugout.ts';
+export * from './judgment-totals.ts';
 export {
   computeScoreRate,
   createEmptyScore,
-  _____RANK_LABELS,
+  DX_RANK_LABELS,
   resolveDisplayedPoor,
-  resolve____RankIndexFromScore,
-  resolve____RankLabel,
+  resolveDXRankIndexFromScore,
+  resolveNextDXRank,
+  resolveDXRankLabel,
   resolveLR2MoneyScore,
-  type ____RankLabel,
+  type DXRankLabel,
   type JudgmentKind,
   type ScoreSummary,
 } from './score.ts';

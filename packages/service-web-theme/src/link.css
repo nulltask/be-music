@@ -1,0 +1,31 @@
+/* Links in a page's body take a colour of their own, so they read apart from the sentence around them. Blue on the
+   light scheme, a lighter blue on the dark one; both keep a contrast of 4.5:1 or more on the page and on a card.
+   Basecoat switches its tokens on `html.dark` (the Scoreboard) and these pages follow the system scheme (the theme),
+   so the dark value is set both ways. */
+:root {
+  --link: oklch(48.8% 0.243 264.376);
+}
+.dark {
+  --link: oklch(70.7% 0.165 254.624);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --link: oklch(70.7% 0.165 254.624);
+  }
+}
+
+/* Every text link in `<main>` takes it, also one whose template names a text colour, so the rule stays outside the
+   cascade layers. A link drawn as a button, a badge, a card, a menu item or a navigation entry keeps its own look, and
+   so do the links in the Registry's compact lists (`data-compact-list`), whose rows read as list entries. */
+:where(main)
+  a:where(:not(.btn, .badge, .card, .no-underline, [role], [class*='hover:bg-'])):where(
+    :not(nav a, [role='menu'] a, [role='tablist'] a, [data-compact-list] a)
+  ) {
+  color: var(--link);
+}
+
+/* A link the rule above leaves out can ask for the colour with `data-link`: a card's own "Open …" link, which carries
+   `no-underline` for the card, or text links grouped in a `<nav>` inside the body. */
+:where(main) a[data-link] {
+  color: var(--link);
+}

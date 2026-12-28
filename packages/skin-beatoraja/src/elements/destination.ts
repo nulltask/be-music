@@ -6,6 +6,8 @@
 // static rectangle.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { finiteNumber, numberField } from './convert.ts';
+import { timerIdField } from './fields.ts';
 import type { BeatorajaImageId } from './image.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 
@@ -35,6 +37,15 @@ export interface BeatorajaDestinationKeyframe {
    * "from" keyframe of each interpolation segment.
    */
   acc: number;
+  /** The part of the canvas the element shows in (`clip_x` … `clip_h`, y up); set once all four are given. */
+  clip?: BeatorajaClipRect;
+}
+
+export interface BeatorajaClipRect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 export interface BeatorajaDestinationGroup {
@@ -76,10 +87,13 @@ export interface BeatorajaDestinationGroup {
    */
   offset: number;
   /**
-   * Op-codes that gate visibility (group level, AND-merged with each parent `if`). Negative codes mean negation.
+   * Op-codes that gate visibility (group level, AND-merged with each parent `if`). Negative codes mean negation. With a
+   * {@link draw} both have to hold.
    */
   op: ReadonlyArray<number>;
-  /** Optional `draw` BooleanProperty. Beatoraja evaluates this instead of `op` when authored. */
+  /** The Lua functions among `op`, conditions like the codes (beatoraja 0.9's `DestinationOption`). */
+  opFunctions?: ReadonlyArray<BeatorajaLuaFunctionValue>;
+  /** The `draw` BooleanProperty, a condition beside `op`. */
   draw?: BeatorajaBooleanPropertyRef;
   /**
    * Blend mode. 0 = normal alpha, 1 = additive, 2 = multiply, etc. Beatoraja uses LR2-compatible numbering.
@@ -101,6 +115,11 @@ export interface BeatorajaDestinationGroup {
    */
   center: number;
   /**
+   * The point of the rect that stays put when an offset changes its size (`offsetcenter`), on the grid of
+   * {@link center}. Left out for 0: the rect grows about its middle, or, when {@link relative}, away from its corner.
+   */
+  offsetCenter?: number;
+  /**
    * User-adjustable offset ids the renderer additively applies before painting. Each id maps to a
    * `(x, y, w, h, r, a)` 6-tuple in the skin's offset table (`SkinProperty.OFFSET_*`); enabled
    * skins let the user shift judge / lanecover / notes positions via in-game sliders. The
@@ -109,8 +128,11 @@ export interface BeatorajaDestinationGroup {
    * Empty when the author didn't author offsets on this destination. Defaults to `[]`.
    */
   offsets: ReadonlyArray<number>;
-  /** Positional offsets of an expanded judge word, inherited by its relative combo number without size or color. */
-  parentOffsets?: ReadonlyArray<number>;
+  /**
+   * The judge word a combo number belongs to (`SkinJudge.prepare`): the number stands from the corner of the word's
+   * rect as it is this frame, and shows only while the word does.
+   */
+  parent?: BeatorajaDestinationGroup;
   /** `if` codes from any wrapping conditional group, AND-merged with `op`. */
   ifCodes: ReadonlyArray<number>;
   /**
@@ -150,6 +172,8 @@ export interface BeatorajaDestinationGroup {
    * last non-default value so multi-keyframe authoring stays consistent.
    */
   stretch: number;
+  /** Set when the skin gives a {@link stretch}; without one a BGA takes the player's BGA size. */
+  hasStretch?: true;
   /**
    * Custom mouse-hover rectangle (audit C-12). Beatoraja's `JSONSkinObjectLoader.java:723-725`
    * parses `dst.mouseRect` as a `{x, y, w, h}` Rect object (NOT an integer index — the
@@ -180,11 +204,10 @@ export interface BeatorajaDestinationGroup {
    *     `x += offset.x - offset.w / 2; y += offset.y - offset.h / 2; w += offset.w; h += offset.h`.
    *     Authors expect this for lanecover / hidden-cover / sprite expansions where the visual
    *     should "breathe" around the same focal point as the original rect.
-   *   - `true` — offset is **anchor-relative**. The rect grows from its top-left corner:
-   *     `x += offset.x; y += offset.y; w += offset.w; h += offset.h`.
-   *     Set by `JsonPlaySkinObjectLoader` only on per-digit numbers inside the judgement-detail
-   *     value object — those digits are positioned by their own offset and shouldn't re-center
-   *     when the parent's offset.w/h grows.
+   *   - `true` — the rect stays where it is and only its size changes:
+   *     `w += offset.w; h += offset.h`.
+   *     Set by `JsonPlaySkinObjectLoader` only on a judge's combo numbers, which are placed from
+   *     the judge word and already follow the offsets the two share.
    *
    * Authored as `relative: true` on the JSON record. Most destinations omit it (= `false`).
    */
@@ -233,26 +256,36 @@ function normalizeOne(
   const rawDst = f.dst;
   if (!Array.isArray(rawDst) || rawDst.length === 0) return undefined;
 
-  const keyframes = normalizeKeyframes(rawDst, activeOps);
+  const keyframes = normalizeKeyframes(rawDst, activeOps, f.ignoresClip === true);
   if (keyframes.length === 0) return undefined;
   const timerFunction = isBeatorajaLuaFunctionValue(f.timer) ? f.timer : undefined;
   const draw = booleanPropertyField(f.draw);
+  const opFunctions = Array.isArray(f.op) ? f.op.filter(isBeatorajaLuaFunctionValue) : undefined;
+  const offsetCenter = clampCenter(finiteNumber(f.offsetcenter) ?? 0);
+  const parent = isPlainObject(f.parent)
+    ? normalizeOne({ fields: f.parent, ifCodes: [] }, declarationOrder, activeOps)
+    : undefined;
+  const stretch = pickStretchMode(f, rawDst);
 
+  // Every group has the same fields in the same order, an unused one as `undefined`: the renderer reads all of them each
+  // frame, which costs several times as much over objects of many shapes.
   return {
     id,
-    timer: numberField(f, 'timer', 0),
-    ...(timerFunction !== undefined ? { timerFunction } : {}),
+    timer: timerIdField(f.timer),
+    timerFunction,
     // Default to `0` matching beatoraja's Java int default — see field doc above for why this
     // matters for static (length-1) destinations.
-    loop: numberField(f, 'loop', 0),
-    offset: numberField(f, 'offset', 0),
+    loop: finiteNumber(f.loop) ?? 0,
+    offset: finiteNumber(f.offset) ?? 0,
     op: normalizeOpArray(f.op),
-    ...(draw !== undefined ? { draw } : {}),
-    blend: numberField(f, 'blend', 0),
-    filter: numberField(f, 'filter', 0),
-    center: clampCenter(numberField(f, 'center', 0)),
+    opFunctions: opFunctions !== undefined && opFunctions.length > 0 ? opFunctions : undefined,
+    draw,
+    blend: finiteNumber(f.blend) ?? 0,
+    filter: finiteNumber(f.filter) ?? 0,
+    center: clampCenter(finiteNumber(f.center) ?? 0),
+    offsetCenter: offsetCenter !== 0 ? offsetCenter : undefined,
     offsets: normalizeOpArray(f.offsets),
-    ...(Array.isArray(f.parentOffsets) ? { parentOffsets: normalizeOpArray(f.parentOffsets) } : {}),
+    parent,
     ifCodes: entry.ifCodes,
     dst: keyframes,
     // Element-level easing: first non-zero acc across all keyframes wins (matches beatoraja's
@@ -262,7 +295,8 @@ function normalizeOne(
     // each keyframe; last-write wins). The JSON / Lua entry sometimes places it on the outer
     // record, sometimes on individual keyframes; we read whichever the author chose, walking the
     // keyframes for the LAST non-default value.
-    stretch: pickStretchMode(f, rawDst),
+    stretch: stretch ?? 0,
+    hasStretch: stretch !== undefined ? true : undefined,
     mouseRect: parseMouseRectField(f.mouseRect),
     // `relative` flips offset application from center-anchored to anchor-relative — see field
     // doc. Boolean parse: any truthy authored value (including the literal `1` skins
@@ -298,19 +332,17 @@ function pickElementAcc(keyframes: ReadonlyArray<BeatorajaDestinationKeyframe>):
  * each call overwrites the previous, the LAST keyframe with a valid stretch value wins.
  *
  * Skins occasionally put `stretch` on the outer destination record instead of per-keyframe
- * (Lua-driven skins especially); we honor either form. Default `0` = `STRETCH` = free-stretch
- * ignoring aspect ratio, matching beatoraja's enum-zero default.
+ * (Lua-driven skins especially); we honor either form. `undefined` without one, which stands for
+ * `STRETCH`, beatoraja's default, on everything but a BGA.
  */
-function pickStretchMode(outer: Readonly<Record<string, unknown>>, dst: ReadonlyArray<unknown>): number {
-  const fromOuter = outer.stretch;
-  let resolved = typeof fromOuter === 'number' && Number.isFinite(fromOuter) && fromOuter >= 0 ? fromOuter : 0;
+function pickStretchMode(outer: Readonly<Record<string, unknown>>, dst: ReadonlyArray<unknown>): number | undefined {
+  const own = numberField(outer, 'stretch', -1);
+  let resolved = own >= 0 ? own : undefined;
   // Walk keyframes; last non-default wins.
   for (const entry of dst) {
     if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const v = (entry as Readonly<Record<string, unknown>>).stretch;
-    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-      resolved = v;
-    }
+    const v = numberField(entry as Readonly<Record<string, unknown>>, 'stretch', -1);
+    if (v >= 0) resolved = v;
   }
   return resolved;
 }
@@ -386,20 +418,23 @@ export const ZERO_BEATORAJA_OFFSET: Readonly<BeatorajaSkinOffsetValue> = Object.
  * application, which differs from a single final clamp whenever any intermediate step
  * saturates. The `.a` field is kept on the return type for back-compat but should not be
  * fed into Pixi alpha directly.
+ *
+ * A renderer that asks for one per destination every frame gives `out` to be written into.
  */
 export function combineBeatorajaOffsets(
   ids: ReadonlyArray<number>,
   resolve: (offsetId: number) => Readonly<BeatorajaSkinOffsetValue> | undefined,
+  out?: BeatorajaSkinOffsetValue,
 ): Readonly<BeatorajaSkinOffsetValue> {
-  if (ids.length === 0) return ZERO_BEATORAJA_OFFSET;
+  if (ids.length === 0 && out === undefined) return ZERO_BEATORAJA_OFFSET;
   let x = 0;
   let y = 0;
   let w = 0;
   let h = 0;
   let r = 0;
   let aSum = 0; // raw sum — see `applyBeatorajaOffsetAlpha` for the upstream-faithful clamp.
-  for (const id of ids) {
-    const v = resolve(id);
+  for (let index = 0; index < ids.length; index += 1) {
+    const v = resolve(ids[index]!);
     if (v === undefined) continue;
     x += v.x;
     y += v.y;
@@ -408,7 +443,14 @@ export function combineBeatorajaOffsets(
     r += v.r;
     aSum += v.a;
   }
-  return { x, y, w, h, r, a: aSum };
+  if (out === undefined) return { x, y, w, h, r, a: aSum };
+  out.x = x;
+  out.y = y;
+  out.w = w;
+  out.h = h;
+  out.r = r;
+  out.a = aSum;
+  return out;
 }
 
 /**
@@ -445,8 +487,8 @@ export function applyBeatorajaOffsetAlpha(
   let a = baseAlpha;
   if (a > 1) a = 1;
   else if (a < 0) a = 0;
-  for (const id of ids) {
-    const v = resolve(id);
+  for (let index = 0; index < ids.length; index += 1) {
+    const v = resolve(ids[index]!);
     if (v === undefined) continue;
     a += v.a / 255;
     if (a > 1) a = 1;
@@ -478,12 +520,37 @@ const BEATORAJA_CENTER_X: ReadonlyArray<number> = [0.5, 0, 0.5, 1, 0, 0.5, 1, 0,
 /** libGDX Y-UP origin Y values. We subtract from 1 to land in Pixi Y-DOWN anchor space. */
 const BEATORAJA_CENTER_Y_UP: ReadonlyArray<number> = [0.5, 0, 0, 0, 0.5, 0.5, 0.5, 1, 1, 1];
 
-export function centerToAnchor(center: number): { x: number; y: number } {
-  const c = clampCenter(center);
-  return {
-    x: BEATORAJA_CENTER_X[c]!,
-    y: 1 - BEATORAJA_CENTER_Y_UP[c]!,
-  };
+export function centerToAnchor(center: number): Readonly<{ x: number; y: number }> {
+  return BEATORAJA_ANCHORS[clampCenter(center)]!;
+}
+
+/** The anchor of each `center`; every element asks for its own every frame. */
+const BEATORAJA_ANCHORS: ReadonlyArray<Readonly<{ x: number; y: number }>> = BEATORAJA_CENTER_X.map((x, center) => ({
+  x,
+  y: 1 - BEATORAJA_CENTER_Y_UP[center]!,
+}));
+
+/**
+ * How far an offset moves the corner of a destination's rect, y up (`SkinObject.applyOffsets`): by the offset itself,
+ * less what keeps the point `offsetCenter` names in place as the size grows. A `relative` rect takes the size alone, and
+ * keeps its corner unless it names a point. Written into `out`.
+ */
+export function beatorajaOffsetShift(
+  group: Pick<BeatorajaDestinationGroup, 'relative' | 'offsetCenter'>,
+  offset: Pick<BeatorajaSkinOffsetValue, 'x' | 'y' | 'w' | 'h'>,
+  out: { x: number; y: number } = { x: 0, y: 0 },
+): { x: number; y: number } {
+  const center = group.offsetCenter ?? 0;
+  const x = offset.w * BEATORAJA_CENTER_X[center]!;
+  const y = offset.h * BEATORAJA_CENTER_Y_UP[center]!;
+  if (!group.relative) {
+    out.x = offset.x - x;
+    out.y = offset.y - y;
+  } else {
+    out.x = center === 0 ? 0 : -x;
+    out.y = center === 0 ? 0 : -y;
+  }
+  return out;
 }
 
 /**
@@ -540,6 +607,7 @@ function resolveKeyframeAlternative(
 function normalizeKeyframes(
   raw: ReadonlyArray<unknown>,
   activeOps: ReadonlySet<number>,
+  ignoresClip: boolean,
 ): BeatorajaDestinationKeyframe[] {
   const out: BeatorajaDestinationKeyframe[] = [];
   // Beatoraja keyframes carry forward the previous frame's value when a field is omitted. e.g.
@@ -559,6 +627,14 @@ function normalizeKeyframes(
     angle: 0,
     acc: 0,
   };
+  const clip: ClipState = { x: undefined, y: undefined, w: undefined, h: undefined };
+  const push = (fields: Readonly<Record<string, unknown>>): void => {
+    applyKeyframeFields(fields, state);
+    if (!ignoresClip) applyClipFields(fields, clip);
+    const { x, y, w, h } = clip;
+    const isSet = x !== undefined && y !== undefined && w !== undefined && h !== undefined;
+    out.push({ ...state, clip: isSet ? { x, y, w, h } : undefined });
+  };
   for (const rawItem of raw) {
     if (Array.isArray(rawItem)) {
       // Inner if-gated array: a single keyframe slot whose rect varies by skin-config layout
@@ -568,10 +644,7 @@ function normalizeKeyframes(
       // this expansion the renderer reads the array as a degenerate object and emits an
       // all-zero keyframe (BGA invisible, lane offsets null, etc.).
       const resolved = resolveKeyframeAlternative(rawItem, activeOps);
-      if (resolved !== undefined) {
-        applyKeyframeFields(resolved, state);
-        out.push({ ...state });
-      }
+      if (resolved !== undefined) push(resolved);
       continue;
     }
     if (rawItem === null || rawItem === undefined || typeof rawItem !== 'object') continue;
@@ -591,11 +664,8 @@ function normalizeKeyframes(
     //
     // Without expansion the inner wrapper is read as a plain keyframe with no rect fields →
     // `state.x/y/w/h` carry forward 0 → judge popup paints at zero size → invisible.
-    const expanded = expandKeyframeIfWrapper(obj, activeOps);
-    for (const entry of expanded) {
-      applyKeyframeFields(entry, state);
-      out.push({ ...state });
-    }
+    if ('if' in obj) for (const entry of expandKeyframeIfWrapper(obj, activeOps)) push(entry);
+    else push(obj);
   }
   return out;
 }
@@ -612,17 +682,28 @@ function normalizeKeyframes(
  * back half of the fade).
  */
 function applyKeyframeFields(obj: Readonly<Record<string, unknown>>, state: BeatorajaDestinationKeyframe): void {
-  state.time = numberField(obj, 'time', state.time);
-  state.x = numberField(obj, 'x', state.x);
-  state.y = numberField(obj, 'y', state.y);
-  state.w = numberField(obj, 'w', state.w);
-  state.h = numberField(obj, 'h', state.h);
-  state.r = numberField(obj, 'r', state.r);
-  state.g = numberField(obj, 'g', state.g);
-  state.b = numberField(obj, 'b', state.b);
-  state.a = numberField(obj, 'a', state.a);
-  state.angle = numberField(obj, 'angle', state.angle);
-  state.acc = numberField(obj, 'acc', state.acc);
+  state.time = finiteNumber(obj.time) ?? state.time;
+  state.x = finiteNumber(obj.x) ?? state.x;
+  state.y = finiteNumber(obj.y) ?? state.y;
+  state.w = finiteNumber(obj.w) ?? state.w;
+  state.h = finiteNumber(obj.h) ?? state.h;
+  state.r = finiteNumber(obj.r) ?? state.r;
+  state.g = finiteNumber(obj.g) ?? state.g;
+  state.b = finiteNumber(obj.b) ?? state.b;
+  state.a = finiteNumber(obj.a) ?? state.a;
+  state.angle = finiteNumber(obj.angle) ?? state.angle;
+  state.acc = finiteNumber(obj.acc) ?? state.acc;
+}
+
+type ClipState = { -readonly [Side in keyof BeatorajaClipRect]?: number };
+
+/** `clip_x` … `clip_h` carry forward from the keyframe before, each on its own, like the other fields. */
+function applyClipFields(obj: Readonly<Record<string, unknown>>, clip: ClipState): void {
+  // Each key is spelled out: built for every keyframe, it would cost more than the rest of the keyframe.
+  clip.x = finiteNumber(obj.clip_x) ?? clip.x;
+  clip.y = finiteNumber(obj.clip_y) ?? clip.y;
+  clip.w = finiteNumber(obj.clip_w) ?? clip.w;
+  clip.h = finiteNumber(obj.clip_h) ?? clip.h;
 }
 
 /**
@@ -651,7 +732,6 @@ function expandKeyframeIfWrapper(
   item: Readonly<Record<string, unknown>>,
   activeOps: ReadonlySet<number>,
 ): ReadonlyArray<Readonly<Record<string, unknown>>> {
-  if (!('if' in item)) return [item];
   const valueField = item.value;
   const valuesField = item.values;
   const hasValue = isPlainObject(valueField);
@@ -726,20 +806,15 @@ function normalizeOpArray(value: unknown): ReadonlyArray<number> {
   if (!Array.isArray(value)) return [];
   const out: number[] = [];
   for (const v of value) {
-    if (typeof v === 'number' && Number.isFinite(v)) out.push(v);
+    const code = finiteNumber(v);
+    if (code !== undefined) out.push(code);
   }
   return out;
 }
 
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
-}
-
+/** A `draw` condition. No property has the id 0, so beatoraja reads it as none and goes by the `op` codes. */
 function booleanPropertyField(value: unknown): BeatorajaBooleanPropertyRef | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (isBeatorajaLuaFunctionValue(value)) return value;
-  return undefined;
+  return isBeatorajaLuaFunctionValue(value) ? value : finiteNumber(value) || undefined;
 }
 
 /**
@@ -793,11 +868,8 @@ function parseMouseRectField(value: unknown): { x: number; y: number; w: number;
  *
  *          (time - dstloop) % (lasttime - dstloop) + dstloop = time, when time ≤ lasttime.
  *
- *   2. **`period ≤ 0` defensive return.** Upstream divides by zero (or negative) when
- *      authors mis-author `loop ≥ lasttime` — undefined behavior in Java. We treat this as
- *      "hold the last frame static" so the renderer doesn't propagate NaN into sprite
- *      coordinates. Matches upstream's `lasttime == dstloop` branch (which freezes time at
- *      `dstloop`) for the equality case; differs only for the rarely-authored `loop > lasttime`.
+ *   2. **`loop ≥ lasttime`.** `loop == lasttime` freezes time there, on the last frame. A `loop` past it leaves every
+ *      time after the last keyframe past it as well, where `getRate` finds no segment and falls back to the FIRST one.
  */
 export function sampleBeatorajaDestination(
   group: BeatorajaDestinationGroup,
@@ -820,11 +892,8 @@ export function sampleBeatorajaDestination(
   if (t > last.time) {
     if (group.loop < 0) return undefined;
     const period = last.time - group.loop;
-    // Degenerate case: single-keyframe dst with `loop >= 0`. The wraparound period collapses
-    // to 0 (or negative, when authors mis-author loop > last.time) — beatoraja itself is
-    // undefined here (division by zero in `(time - dstloop) % (lasttime - dstloop)`). Treat
-    // as "hold the last frame static" rather than producing NaN.
-    if (period <= 0) return last;
+    if (period === 0) return last;
+    if (period < 0) return first;
     t = group.loop + ((elapsedMs - group.loop) % period);
     // After wrap, t is in `[loop, last.time]`. If the wrap landed BEFORE the first keyframe's
     // time (when authors loop with `loop < first.time`), beatoraja's same `starttime > time`
@@ -893,7 +962,9 @@ function interpolate(
   b: BeatorajaDestinationKeyframe,
   u: number,
 ): BeatorajaDestinationKeyframe {
+  const clip = interpolateClip(a.clip, b.clip, u);
   return {
+    ...(clip !== undefined ? { clip } : {}),
     time: a.time + (b.time - a.time) * u,
     x: a.x + (b.x - a.x) * u,
     y: a.y + (b.y - a.y) * u,
@@ -907,5 +978,21 @@ function interpolate(
     // The interpolated keyframe uses the FROM frame's curve label — same convention beatoraja
     // uses internally. Only matters if a downstream consumer inspects the curve flag.
     acc: a.acc,
+  };
+}
+
+/** A clip moves along with its keyframes, and stands still toward one without a clip (`SkinObject.prepareClip`). */
+function interpolateClip(
+  a: BeatorajaClipRect | undefined,
+  b: BeatorajaClipRect | undefined,
+  u: number,
+): BeatorajaClipRect | undefined {
+  if (u === 1) return b;
+  if (a === undefined || b === undefined || u === 0) return a;
+  return {
+    x: a.x + (b.x - a.x) * u,
+    y: a.y + (b.y - a.y) * u,
+    w: a.w + (b.w - a.w) * u,
+    h: a.h + (b.h - a.h) * u,
   };
 }

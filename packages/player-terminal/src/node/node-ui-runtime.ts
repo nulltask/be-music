@@ -10,6 +10,7 @@ import {
   type PlayerUISignalBus,
 } from '@be-music/player-engine/signals';
 import type { ImageResizeAlgorithm, TUINoteHeight } from '@be-music/player-engine/display';
+import type { RulesetId } from '@be-music/player-engine/ruleset';
 import { createDeferredUIFlush } from './deferred-ui-flush.ts';
 import { createSEAWorker, isSEARuntime } from './sea-worker.ts';
 import { createUIFramePatchBuilder } from './ui-frame-patch.ts';
@@ -31,6 +32,7 @@ export interface NodeUIRuntimeOptions {
   tuiVisibleNotesLimit?: number;
   tuiNoteHeight: TUINoteHeight;
   judgeWindowMs: number;
+  judgeRuleset: RulesetId;
   highSpeed: number;
   imageResizeAlgorithm: ImageResizeAlgorithm;
   showLaneChannels?: boolean;
@@ -290,6 +292,7 @@ function createWorkerInitData(options: NodeUIRuntimeOptions): NodeUIWorkerInitDa
     tuiVisibleNotesLimit: options.tuiVisibleNotesLimit,
     tuiNoteHeight: options.tuiNoteHeight,
     judgeWindowMs: options.judgeWindowMs,
+    judgeRuleset: options.judgeRuleset,
     highSpeed: resolveHighSpeedMultiplier(options.highSpeed),
     imageResizeAlgorithm: options.imageResizeAlgorithm,
     showLaneChannels: options.showLaneChannels,

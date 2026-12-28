@@ -1,3 +1,5 @@
+import { chartDeclaredOptions } from '../../../chart/chart-declared-options.ts';
+import { resolvePlayfieldConstantDurationMs } from './constant-duration.ts';
 import { resolveConstantVisibility, resolveConstantAlpha } from '@be-music/player-scene-model';
 import { drawLabel } from '../../../stage/draw-label.ts';
 /**
@@ -5,7 +7,6 @@ import { drawLabel } from '../../../stage/draw-label.ts';
  * Be-Music Skin, or as a thin bar across each run of adjacent lanes.
  */
 
-import { resolveChart } from '@be-music/chart-model';
 import { findFirstIndexNumberAtOrAfter } from '@be-music/shared-utils/core';
 import {
   isDrawnAtTime,
@@ -13,22 +14,17 @@ import {
   resolveDrawY,
   type NoteDrawWindow,
 } from '../../../chart/note-draw-window.ts';
+import { resolvePlayLaneSide } from '../../../skin/be-music/play-lane.ts';
 import type { PlayfieldContext } from './context.ts';
 import { resolveSideLaneRuns, type SideLaneRun } from './measure-line-runs.ts';
+import { drawSkinLine } from './skin-line.ts';
 
-function resolveMeasureBeats(ctx: PlayfieldContext): number[] {
-  const chartEntry = ctx.play.chart;
-  if (!chartEntry) {
-    return [];
-  }
-  if (ctx.measureBeatCache.chartId === chartEntry.id) {
-    return ctx.measureBeatCache.beats;
-  }
-  // The resolved chart's bar lines: one per measure start up to the last measure, using the chosen `#RANDOM` branch's
-  // `#xxx02` lengths, and none when a bmson chart opts out with `lines: []`.
-  const beats = [...(ctx.play.resolvedPlayChart ?? resolveChart(chartEntry.chart)).barLines];
-  ctx.measureBeatCache = { chartId: chartEntry.id, beats };
-  return beats;
+/**
+ * The bar lines of the path in play: one per measure start up to the last measure, using the `#xxx02` lengths of the
+ * `#RANDOM` and `#CONDITIONAL` branches chosen, and none when a bmson chart opts out with `lines: []`.
+ */
+function resolveMeasureBeats(ctx: PlayfieldContext): readonly number[] {
+  return (ctx.play.activePlayChart ?? ctx.play.resolvedPlayChart)?.barLines ?? [];
 }
 
 /**
@@ -83,10 +79,11 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
     ? (toBeat: number): number => ctx.play.scrollMapper!.distanceBetween(currentBeat, toBeat)
     : (toBeat: number): number => toBeat - currentBeat;
   const drawBottom = resolveDrawBottom(drawWindow, bottom);
-  const lineY = (beat: number): number => resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat, bottom);
+  const lineY = (beat: number): number =>
+    resolveDrawY(drawWindow, bottom - beatDistance(beat) * pixelsPerBeat * (left.scrollScale ?? 1), bottom);
   const constant = resolveConstantVisibility({
-    enabled: ctx.options?.visualConstant,
-    durationMs: ctx.options?.noteDurationMs,
+    enabled: ctx.options?.visualConstant === true || chartDeclaredOptions(ctx.play.resolvedChart).constant,
+    durationMs: resolvePlayfieldConstantDurationMs(ctx, drawWindow.nowSeconds),
     fadeMs: ctx.options?.constantFadeMs,
     noSpeed: ctx.play.playState.view.hiSpeed.locked,
   });
@@ -99,8 +96,7 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
     // Each of the skin's lines (one per side under double play) at every boundary, in the skin's order.
     for (let lineIndex = 0; lineIndex < skinLines.length; lineIndex += 1) {
       const line = skinLines[lineIndex]!;
-      const texture = line.cell.texture;
-      if (texture === undefined) continue;
+      if (line.cell.texture === undefined) continue;
       for (let beatIndex = firstBeatIndex; beatIndex < beats.length; beatIndex += 1) {
         const beat = beats[beatIndex]!;
         if (beat > maxBeat) {
@@ -112,14 +108,7 @@ export function renderMeasureLines(ctx: PlayfieldContext, drawWindow: NoteDrawWi
         }
         const alpha = alphaAt(beat);
         if (alpha <= 0) continue;
-        const sprite = ctx.noteLayerPool.acquireSprite();
-        sprite.texture = texture;
-        sprite.label = drawLabel(ctx, 'measure-line', lineIndex, beat);
-        sprite.position.set(line.x, Math.round(y + (line.yOffset ?? 0)));
-        sprite.width = line.width;
-        sprite.height = line.height;
-        line.applyToSprite?.(sprite);
-        if (alpha !== 1) sprite.alpha *= alpha;
+        drawSkinLine(ctx.noteLayerPool, line, y, alpha, drawLabel(ctx, 'measure-line', lineIndex, beat));
       }
     }
     return;
@@ -185,7 +174,7 @@ function resolveMeasureLineRuns(ctx: PlayfieldContext): readonly SideLaneRun[] {
   }
   const cached = ctx.measureLineRuns;
   if (cached && cached.signature === signature) return cached.runs;
-  const runs = resolveSideLaneRuns(ctx.play.laneX);
+  const runs = resolveSideLaneRuns(ctx.play.laneX, (channel) => resolvePlayLaneSide(ctx.play, channel));
   ctx.measureLineRuns = { signature, runs };
   return runs;
 }

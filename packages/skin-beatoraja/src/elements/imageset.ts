@@ -3,12 +3,12 @@
 // An `imageset` aggregates multiple `image[]` entries under a single id, with the live render picking
 // one of the children based on a runtime numeric reference. Beatoraja's reference theme uses this for
 // per-lane chrome that flips state — the lane keybeam toggling between "neutral" and "perfect-judge
-// flash" variants, the bomb cycling between frames of an animation strip, etc:
+// flash" variants, the bomb picking the strip of its judgment, etc:
 //
 //   { id = "keybeam1", ref = 501, images = { "keybeam-w", "keybeam-w-pg" } }
 //
-// When op `501` (per-lane state) reads `0`, the destination renders `keybeam-w`; when it reads `1`,
-// `keybeam-w-pg` paints instead. The image ids inside `images[]` are normal `image[].id` references —
+// When ref `501` (the lane's judgment value) reads `1` (PERFECT), `keybeam-w-pg` paints; when it reads `0`,
+// or a value past the end of the list, the destination renders `keybeam-w`. The image ids inside `images[]` are normal `image[].id` references —
 // the renderer crops them through the standard texture pipeline.
 //
 // Imageset ids share the namespace with `image[]`, `value[]`, `text[]`, `graph[]`, `slider[]` —
@@ -16,8 +16,9 @@
 // beatoraja's resolver order).
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
+import { numberField } from './convert.ts';
 import type { BeatorajaImageId } from './image.ts';
-import { isBeatorajaLuaFunctionValue } from '../lua.ts';
+import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaIntegerPropertyRef } from './value.ts';
 
 export interface BeatorajaImagesetElement {
@@ -25,8 +26,8 @@ export interface BeatorajaImagesetElement {
   id: BeatorajaImageId;
   /**
    * Op-code reference whose runtime value picks the active sub-image. The value is treated as an
-   * index into `images[]`; out-of-range values clamp to `images[0]` (the "neutral" state).
-   * `0` means "no ref" — always render `images[0]`.
+   * index into `images[]`; a value past the end renders `images[0]` (the "neutral" state) and a
+   * negative one renders nothing (`imageListIndex`). `0` means "no ref" — always render `images[0]`.
    */
   ref: number;
   /** Optional `value` IntegerProperty. Beatoraja evaluates this instead of `ref` when authored. */
@@ -42,10 +43,11 @@ export interface BeatorajaImagesetElement {
    * data layer.
    */
   act: number;
+  /** An `act` given as a Lua function, which a click runs with the step it makes (1 or -1). */
+  actFunction?: BeatorajaLuaFunctionValue;
   /**
-   * Click mode tag (`int click = 0` in beatoraja). Identifies how the host should interpret
-   * the click — typical values are `0` (= regular tap), `1` (= long-press / hold), etc. The
-   * renderer forwards this verbatim to the host callback so per-skin variants work.
+   * Which way a click steps the setting (`int click = 0` in beatoraja): 0 forward, 1 back, 2 by the half it lands on
+   * (right forward, left back), 3 likewise (top forward, bottom back).
    */
   click: number;
   /** `if` codes that gate visibility (AND-merged with the destination's `op[]`). */
@@ -80,14 +82,10 @@ function normalizeOne(entry: NormalizedElement): BeatorajaImagesetElement | unde
     ...(valueProperty !== undefined ? { valueProperty } : {}),
     images,
     act: numberField(f, 'act', 0),
+    ...(isBeatorajaLuaFunctionValue(f.act) ? { actFunction: f.act } : {}),
     click: numberField(f, 'click', 0),
     ifCodes: entry.ifCodes,
   };
-}
-
-function numberField(record: Readonly<Record<string, unknown>>, key: string, fallback: number): number {
-  const v = record[key];
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
 function integerPropertyField(value: unknown): BeatorajaIntegerPropertyRef | undefined {

@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
-import { test as base, type Page } from '@playwright/test';
+import { test as base, type BrowserContext, type Page } from '@playwright/test';
 import type { BeMusicReplay } from '@be-music/player-engine/replay';
 import type { TestHookBar, TestHookState } from '../src/test-hook.ts';
 
@@ -65,6 +65,8 @@ function describeState(state: TestHookState | undefined): string {
 
 export class Player {
   readonly page: Page;
+  /** The console errors a spec causes on purpose; any other fails it (the `player` fixture). */
+  readonly expectedErrors: RegExp[] = [];
 
   constructor(page: Page) {
     this.page = page;
@@ -73,14 +75,12 @@ export class Player {
   /**
    * Opens the player with the test hook on the empty select screen. `storage` seeds `localStorage` (the settings the
    * player remembers) before it starts; the built-in skin's effects are off and the render resolution is 1× unless a spec
-   * asks otherwise. `query` adds URL parameters (e.g. `{ renderer: 'webgl' }`). The initial Drop card is closed, since
-   * only a dropped folder with content closes it and it covers the screen the pixel checks read; `keepDropCard` leaves
-   * it open for the specs that test it.
+   * asks otherwise. `query` adds URL parameters (e.g. `{ renderer: 'webgl' }`). `path` opens another address of the player, such as `/library/add`.
    */
   async open(
     storage: Readonly<Record<string, string>> = {},
     query: Readonly<Record<string, string>> = {},
-    { keepDropCard = false }: { keepDropCard?: boolean } = {},
+    { path = '/' }: { path?: string } = {},
   ): Promise<TestHookState> {
     await this.page.route(`**${FILE_ROUTE}**`, async (route) => {
       const path = decodeURIComponent(new URL(route.request().url()).pathname.slice(FILE_ROUTE.length));
@@ -93,10 +93,8 @@ export class Player {
       // A stored render resolution keeps the first-run resolution benchmark from resizing the canvas mid-spec.
       { 'be-music.skin-effects': 'off', 'be-music.render-resolution': '1', ...storage },
     );
-    await this.page.goto(`/?${new URLSearchParams({ e2e: '1', ...query })}`);
+    await this.page.goto(`${path}?${new URLSearchParams({ e2e: '1', ...query })}`);
     const state = await this.waitFor((state) => state.scene.kind === 'select', 'the select screen');
-    const close = this.page.locator('.drop-card-close');
-    if (!keepDropCard && (await close.isVisible())) await close.click();
     return state;
   }
 
@@ -132,33 +130,46 @@ export class Player {
 
   /**
    * Drops the fixture folder `root` (a path under the fixtures dir) as a person drops it: every file, its path under
-   * `prefix` (the dropped folder's name), filtered by `only`. Resolves once the player has loaded it.
+   * `prefix` (the dropped folder's name), filtered by `only`. Resolves once the player has loaded it. `beforeDrop` runs
+   * when the files are in the page and only the drop is left, to time the load alone.
    */
   async drop(
     root: string,
-    options: { prefix?: string; only?: (path: string) => boolean } = {},
+    options: { prefix?: string; only?: (path: string) => boolean; beforeDrop?: () => Promise<void> } = {},
   ): Promise<TestHookState> {
     const files = (await listFiles(join(fixturesDir(), root))).filter(options.only ?? (() => true));
     if (files.length === 0) throw new Error(`nothing to drop under ${root}`);
     const before = (await this.state()).loads;
-    await this.page.evaluate(
+    const dropped = await this.page.evaluateHandle(
       async ({ route, root, files, prefix }) => {
-        const dropped = await Promise.all(
-          files.map(async (path) => {
+        const dropped: File[] = [];
+        let next = 0;
+        // A skin of thousands of files: the browser refuses that many requests at once.
+        const fetchFiles = async () => {
+          while (next < files.length) {
+            const index = next;
+            next += 1;
+            const path = files[index]!;
             const url = `${route}${[...root.split('/'), ...path.split('/')].map(encodeURIComponent).join('/')}`;
             const bytes = await (await fetch(url)).arrayBuffer();
             const relativePath = prefix.length > 0 ? `${prefix}/${path}` : path;
             const file = new File([bytes], relativePath.split('/').pop()!);
             Object.defineProperty(file, 'webkitRelativePath', { value: relativePath });
-            return file;
-          }),
-        );
-        const event = new Event('drop', { cancelable: true });
-        Object.defineProperty(event, 'dataTransfer', { value: { items: [], files: dropped, types: ['Files'] } });
-        window.dispatchEvent(event);
+            dropped[index] = file;
+          }
+        };
+        await Promise.all(Array.from({ length: 24 }, fetchFiles));
+        return dropped;
       },
       { route: FILE_ROUTE, root, files, prefix: options.prefix ?? '' },
     );
+    await options.beforeDrop?.();
+    await dropped.evaluate((files) => {
+      const event = new Event('drop', { cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { items: [], files, types: ['Files'] } });
+      window.dispatchEvent(event);
+    });
+    await dropped.dispose();
     // Theme imports now wait for an explicit choice before loading assets.
     await this.page.waitForFunction(
       (before) => {
@@ -203,6 +214,61 @@ export class Player {
         window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }));
       },
       { code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
+   * Presses `code` twice in the page, 30 ms apart, for a double press: two `key` calls are two round trips to the page,
+   * which a slow runner can space past the player's double-press window. The gap keeps the second press's `timeStamp`
+   * later than the first's however coarse the clock is.
+   */
+  async keyTwice(code: string): Promise<void> {
+    await this.page.evaluate(
+      async ({ code, key }) => {
+        for (let i = 0; i < 2; i++) {
+          if (i > 0) await new Promise((resolve) => setTimeout(resolve, 30));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true }));
+        }
+      },
+      { code, key: KEY_OF_CODE[code] ?? code },
+    );
+  }
+
+  /**
+   * Presses `code` at each chart time in `seconds` (ascending), timed in the page between frames. The play's clock
+   * reaches the test hook once a frame, which a runner without a GPU draws a few times a second, so a press on the first
+   * frame past a time can land hundreds of milliseconds late. Each press instead fires from a short timer, at the chart
+   * time extrapolated from the freshest frame seen (the one with the least lag between its clock and `performance.now()`)
+   * and stamped when it fires, as the player reads `KeyboardEvent.timeStamp`.
+   */
+  async keyAtSeconds(seconds: readonly number[], code: string): Promise<void> {
+    await this.page.evaluate(
+      ({ seconds, code, key }) =>
+        new Promise<void>((resolve) => {
+          // `performance.now()` minus the chart clock, sampled when the clock has just moved, over the last second.
+          let samples: { at: number; offsetMs: number }[] = [];
+          let last: number | undefined;
+          let next = 0;
+          const poll = (): void => {
+            const now = performance.now();
+            const played = window.__beMusicTest?.state().play?.seconds;
+            if (played !== undefined && played > 0 && played !== last)
+              samples.push({ at: now, offsetMs: now - played * 1_000 });
+            last = played;
+            samples = samples.filter((sample) => now - sample.at <= 1_000);
+            const offsetMs = Math.min(...samples.map((sample) => sample.offsetMs));
+            while (next < seconds.length && Number.isFinite(offsetMs) && now - offsetMs >= seconds[next]! * 1_000) {
+              for (const type of ['keydown', 'keyup'])
+                window.dispatchEvent(new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true }));
+              next += 1;
+            }
+            if (next < seconds.length) setTimeout(poll, 1);
+            else resolve();
+          };
+          poll();
+        }),
+      { seconds, code, key: KEY_OF_CODE[code] ?? code },
     );
   }
 
@@ -396,13 +462,19 @@ export class Player {
     );
   }
 
-  /** Moves the select screen's cursor down the list (wrapping) until `match` holds for the bar under it. */
-  async cursorTo(match: (bar: TestHookBar) => boolean, what: string): Promise<TestHookState> {
+  /**
+   * Moves the select screen's cursor down the list (wrapping) until `match` holds for the bar under it. With `once`, it
+   * gives up once the cursor comes back to a bar it passed, rather than after 64 steps.
+   */
+  async cursorTo(match: (bar: TestHookBar) => boolean, what: string, once = false): Promise<TestHookState> {
     let state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
+    const passed = new Set<string>();
     for (let step = 0; step < 64; step += 1) {
       const bar = state.cursor?.bar;
       if (bar !== undefined && match(bar)) return state;
       const before = JSON.stringify(state.cursor);
+      if (once && passed.has(before)) break;
+      passed.add(before);
       await this.key('ArrowDown');
       state = await this.waitFor(
         (current) => current.scene.kind === 'select' && JSON.stringify(current.cursor) !== before,
@@ -413,10 +485,9 @@ export class Player {
     throw new Error(`no bar ${what} on the select screen; cursor: ${JSON.stringify(state.cursor)}`);
   }
 
-  /** Goes up to the root of the select screen, then into the folder `label`. */
-  async openFolder(label: string): Promise<TestHookState> {
+  /** Backs the select screen out to the root of its list. */
+  async toRoot(): Promise<TestHookState> {
     let state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
-    if (state.cursor?.folderPath.at(-1) === label) return state;
     for (let depth = state.cursor?.folderPath.length ?? 0; depth > 0; depth -= 1) {
       await this.key('Escape');
       state = await this.waitFor(
@@ -425,18 +496,59 @@ export class Player {
         10_000,
       );
     }
-    await this.cursorTo((bar) => bar.kind === 'folder' && bar.title === label, `the folder ${label}`);
-    await this.key('Enter');
-    return this.waitFor(
-      (current) => current.scene.kind === 'select' && current.cursor?.folderPath.at(-1) === label,
-      `the folder ${label} to open`,
-    );
+    return state;
+  }
+
+  /** Goes up to the root of the select screen, then into the folders `path`, root first. */
+  async openPath(path: readonly string[], once = false): Promise<TestHookState> {
+    let state = await this.toRoot();
+    for (const label of path) {
+      await this.cursorTo((bar) => bar.kind === 'folder' && bar.title === label, `the folder ${label}`, once);
+      const depth = state.cursor?.folderPath.length ?? 0;
+      await this.key('Enter');
+      state = await this.waitFor(
+        (current) =>
+          current.scene.kind === 'select' &&
+          current.cursor?.folderPath.length === depth + 1 &&
+          current.cursor.folderPath.at(-1) === label,
+        `the folder ${label} to open`,
+      );
+    }
+    return state;
+  }
+
+  /**
+   * Goes up to the root of the select screen, then into the folder `label`: at the root on the LR2 and beatoraja
+   * screens, under its category on the built-in one ({@link folderParents}).
+   */
+  async openFolder(label: string): Promise<TestHookState> {
+    const state = await this.waitFor((current) => current.scene.kind === 'select', 'the select screen');
+    if (state.cursor?.folderPath.at(-1) === label) return state;
+    for (const parents of folderParents(state, label)) {
+      try {
+        return await this.openPath([...parents, label], true);
+      } catch {
+        // Not under this parent: try the next.
+      }
+    }
+    throw new Error(`no folder ${label} on the select screen`);
   }
 
   /** Opens `folder` and puts the cursor on the bar titled `title`. */
   async browseTo(folder: string, title: string): Promise<TestHookState> {
     await this.openFolder(folder);
     return this.cursorTo((bar) => bar.title === title, `"${title}" in ${folder}`);
+  }
+
+  /**
+   * Starts the fixed course under the cursor with `press` (Enter by default). The built-in select screens open a dialog
+   * to review the stages first, so there it also presses Start; the LR2 and beatoraja ones start at once.
+   */
+  async startCourse(press = () => this.key('Enter')): Promise<void> {
+    // Read before the press: a course started from another family's select screen may play on a built-in one.
+    const { family } = (await this.state()).scene;
+    await press();
+    if (family === 'built-in') await this.page.locator('dialog.course-start-dialog button[value=start]').click();
   }
 
   /** The number of results shown so far, to wait for the next one. */
@@ -491,9 +603,79 @@ export class Player {
   }
 }
 
-/** Playwright's `test` with a `player` fixture that has the player open, the fixture library not yet dropped. */
+/** Where the built-in select screen lists a folder the LR2 and beatoraja screens list at their root. */
+export const BUILT_IN_FOLDER_PARENTS = {
+  local: ['Added from', 'Folders and servers', 'Local'],
+  bemuse: ['Added from', 'Folders and servers', 'Bemuse'],
+  courses: ['Courses'],
+} as const;
+
+/**
+ * The folders to look for `label` under on the select screen `state` shows, likeliest first. A wrong guess is slow, not
+ * only wasted keys: in a list of one bar the cursor cannot move, so the walk waits its whole timeout before giving up.
+ */
+function folderParents(state: TestHookState, label: string): readonly (readonly string[])[] {
+  if (state.scene.family !== 'built-in') return [[]];
+  const { local, bemuse, courses } = BUILT_IN_FOLDER_PARENTS;
+  const { cursor } = state;
+  if (cursor?.bar?.kind === 'folder' && cursor.bar.title === label) return [cursor.folderPath];
+  if (state.library.courseFolders.includes(label)) return [courses, local, bemuse, []];
+  if (label.startsWith('Bemuse ')) return [bemuse, local, courses, []];
+  return [local, bemuse, courses, []];
+}
+
+/** The first bar at the root of the built-in select screen's list. */
+export const BUILT_IN_ROOT_TOP = 'Library';
+
+/**
+ * Launch options for specs that time key presses against the chart clock. A CI runner has no GPU: left to fall back,
+ * Chromium draws WebGL on SwiftShader but composites the page in software, reading the canvas back every frame and
+ * holding the page's main thread until SwiftShader finishes it (hundreds of milliseconds), so presses and the engine's
+ * input handling run that late. Running all of Chromium's GPU work on ANGLE's SwiftShader keeps compositing on the GPU
+ * path: the frame rate stays low but the main thread stays free. Only these specs use it, in their own workers: the
+ * whole suite on it read the automatic recording spec's video back as black.
+ */
+export const PRESS_TIMING_LAUNCH_OPTIONS = {
+  args: [
+    '--autoplay-policy=no-user-gesture-required',
+    ...(process.env.CI === 'true'
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+      : []),
+  ],
+};
+
+/** The preview server's hosts. */
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Answers every request to any other host with 404, so no run reaches a public Bemuse server or difficulty table. A page's
+ * routes come before its context's, so a spec still mocks a server with `page.route`. Returns the URLs it answered.
+ */
+export async function blockExternalHosts(context: BrowserContext): Promise<readonly string[]> {
+  const blocked: string[] = [];
+  await context.route(
+    (url) => (url.protocol === 'http:' || url.protocol === 'https:') && !ALLOWED_HOSTS.has(url.hostname),
+    (route) => {
+      blocked.push(route.request().url());
+      return route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+    },
+  );
+  return blocked;
+}
+
+/**
+ * Playwright's `test` with external hosts blocked (`blockExternalHosts`) and a `player` fixture that has the player open,
+ * the fixture library not yet dropped.
+ */
 export const test = base.extend<{ player: Player }>({
+  context: async ({ context }, use, info) => {
+    const blocked = await blockExternalHosts(context);
+    await use(context);
+    for (const url of new Set(blocked)) info.annotations.push({ type: 'blocked external request', description: url });
+  },
   player: async ({ page }, use) => {
+    // The preview server has no auth worker. Model a verified guest unless a spec supplies its own session.
+    await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(`uncaught: ${error.message}`));
     page.on('console', (message) => {
@@ -518,7 +700,8 @@ export const test = base.extend<{ player: Player }>({
     const player = new Player(page);
     await use(player);
     // Checklist item 11: nothing in the flow throws or logs an error.
-    if (errors.length > 0) throw new Error(`errors in the page:\n${errors.join('\n')}`);
+    const unexpected = errors.filter((error) => !player.expectedErrors.some((expected) => expected.test(error)));
+    if (unexpected.length > 0) throw new Error(`errors in the page:\n${unexpected.join('\n')}`);
   },
 });
 
@@ -530,7 +713,10 @@ export { expect } from '@playwright/test';
  */
 export const SMOKE = { tag: '@smoke' } as const;
 
-/** Assign a smoke test to a CI group. Smoke tests without a group run in the fourth job. */
+/**
+ * Assigns a smoke test to a CI group. Smoke tests without a group run in the fourth job, which is kept the lightest since
+ * new ones land there. When one job comes to run much longer than the others, move tests to even out their times.
+ */
 export function smokeGroup(group: 1 | 2 | 3): { tag: string[] } {
   return { tag: [SMOKE.tag, `@smoke-group-${group}`] };
 }

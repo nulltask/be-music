@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { claimAccount } from './accounts.ts';
+import { mountPublicReads } from './api/public.ts';
 import { createV0API } from './api/v0.ts';
 import { createAuth, oidcAuth } from './auth.ts';
 import { bmsSearchLookup, type ChartsetLookup } from './chartsets/refresh.ts';
@@ -12,6 +13,8 @@ import type { Viewer } from './pages/viewer.ts';
 interface Variables {
   db: Database;
   userId: string | undefined;
+  /** The signed-in Account's Accounts `sub` and whether it is a guest, with OIDC sessions only (src/library.ts). */
+  account: { sub: string; anonymous: boolean } | undefined;
   /** The signed-in player on the pages (src/pages/viewer.ts); null when signed out. */
   viewer: Viewer | null;
 }
@@ -28,6 +31,8 @@ export function createApp(options: { now?: () => number; newId?: () => string; c
 
   // Every response says how long it took and how much of that the database did.
   app.use('*', serverTiming<AppEnv>());
+
+  mountPublicReads(app);
 
   app.use('*', async (c, next) => {
     if (c.env.AUTH_ISSUER && !c.req.path.startsWith('/api/')) {

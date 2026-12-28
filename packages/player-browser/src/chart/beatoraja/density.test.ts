@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test';
-import { createEmptyJSON, type BeMusicEvent, type BeMusicJSON } from '@be-music/chart-source';
+import { resolveChart, type ResolvedChart } from '@be-music/chart-model';
+import { parseChart } from '@be-music/chart-parser';
+import { createEmptyJSON, type BeMusicEvent } from '@be-music/chart-source';
 import {
+  beatorajaLastTimeMs,
   computeBeatorajaChartDensity,
   computeBeatorajaChartDensityValues,
   toBeatorajaDensityReadout,
@@ -9,15 +12,15 @@ import {
 /** BPM 240: one measure is one second, so `measure` reads as the second a note lands in. */
 function chart(
   events: BeMusicEvent[],
-  options: { total?: number; lnObj?: string; lnMode?: 1 | 2 | 3 } = {},
-): BeMusicJSON {
+  options: { total?: number; lnObj?: string; lnMode?: 1 | 2 | 3 | 4 } = {},
+): ResolvedChart {
   const json = createEmptyJSON('bms');
   json.metadata.bpm = 240;
   if (options.total !== undefined) json.metadata.total = options.total;
   if (options.lnObj !== undefined) json.bms.lnObjs = [options.lnObj];
   if (options.lnMode !== undefined) json.bms.lnMode = options.lnMode;
   json.events = events;
-  return json;
+  return resolveChart(json);
 }
 
 /** `count` taps spread evenly over second `measure` on lane `11`. */
@@ -39,6 +42,33 @@ describe('computeBeatorajaChartDensityValues (beatoraja SongInformation)', () =>
     expect(values.average).toBe(1.25);
     // No #TOTAL reads as 100: the border is 0 and the end window starts at second 0, three seconds wide (4 - 0 - 1).
     expect(values.end).toBeCloseTo(5 / 3, 10);
+  });
+
+  it('leaves a judged FREE ZONE out and keeps the notes inside it, as beatoraja reads the chart', () => {
+    const zone: BeMusicEvent[] = [
+      { measure: 1, channel: 'SF', position: [0, 1], value: '01' },
+      { measure: 1, channel: '16', position: [0, 1], value: '01' },
+    ];
+    const withZone = computeBeatorajaChartDensityValues(chart([...taps(1, 3), ...zone, ...taps(2, 1)]));
+    const without = computeBeatorajaChartDensityValues(chart([...taps(1, 3), zone[1]!, ...taps(2, 1)]));
+    expect(withZone).toEqual(without);
+    expect(withZone.peak).toBe(4);
+  });
+
+  it('counts an HLN once, as an LN: it has no judged end', () => {
+    const held = (lnMode: 1 | 2 | 4) =>
+      computeBeatorajaChartDensityValues(
+        chart(
+          [
+            ...taps(1, 8),
+            { measure: 2, channel: '12', position: [0, 1], value: '01' },
+            { measure: 3, channel: '12', position: [0, 1], value: 'ZZ' },
+            ...taps(4, 8),
+          ],
+          { lnMode, lnObj: 'ZZ', total: 110 },
+        ),
+      );
+    expect(held(4)).toEqual(held(1));
   });
 
   it('averages only the seconds that hold at least a quarter of the mean', () => {
@@ -74,6 +104,27 @@ describe('computeBeatorajaChartDensityValues (beatoraja SongInformation)', () =>
 
   it('leaves a chart without timelines at zero', () => {
     expect(computeBeatorajaChartDensityValues(chart([]))).toEqual({ peak: 0, end: 0, average: 0 });
+  });
+});
+
+describe('beatorajaLastTimeMs (the length of the chart)', () => {
+  const lengthOf = (...lines: string[]) => beatorajaLastTimeMs(resolveChart(parseChart(lines.join('\n'), 'bms')));
+
+  it('is absent for a chart with nothing but its tempo', () => {
+    expect(lengthOf('#BPM 120', '#00003:F0')).toBeUndefined();
+  });
+
+  it.each([
+    { name: 'half-length', length: 0.5, ms: 500 },
+    { name: '6/4', length: 1.5, ms: 1500 },
+  ])('ends at a note in the middle of a $name measure', ({ length, ms }) => {
+    expect(lengthOf('#BPM 120', `#00002:${length}`, '#00011:0001')).toBe(ms);
+  });
+
+  it('adds the BPM changes and STOPs where they fall in short and long measures', () => {
+    // 1 beat at 120, 1 beat at 240, a 1-beat STOP at 240 in the middle of the 6/4 measure, then its last 3 beats.
+    const lines = ['#STOP01 48', '#00002:0.5', '#00102:1.5', '#00003:00F0', '#00109:0001', '#00211:01'];
+    expect(lengthOf('#BPM 120', ...lines)).toBe(2500);
   });
 });
 

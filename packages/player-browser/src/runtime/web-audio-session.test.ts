@@ -1,3 +1,4 @@
+import { createMIDIFileEvent } from '@be-music/chart-model';
 import { describe, expect, test, vi } from 'vite-plus/test';
 import { createEmptyJSON, type BeMusicEvent } from '../../../chart-source/src/index.ts';
 import type { AudioBusHandle } from './audio-bus.ts';
@@ -493,6 +494,31 @@ describe('createWebAudioSession', () => {
     expect(contextTimeAt(3)(5)).toBe(11);
   });
 
+  test("schedules a NONSTOP chart's fades from the second before the chart a play starts at", () => {
+    const { audioContext, audioBus } = createMocks();
+    (audioContext as { currentTime: number }).currentTime = 5;
+    // At tempo 2 chart second 0 is one second after the start, or two after a start delayed by one.
+    for (const [chartStartDelayMs, zeroAt] of [
+      [undefined, 6],
+      [1000, 7],
+    ] as const) {
+      const retime = vi.fn();
+      createWebAudioSession({
+        audioContext,
+        audioBus,
+        chart: makeChartWithSamples(),
+        decodedSamples: new Map(),
+        wavCmdVolumeMultipliers: new Map(),
+        playbackRate: 2,
+        playbackRateFollowsTempo: true,
+        chartStartDelayMs,
+        stageMixer: { stageOf: () => undefined, rate: () => 1, bgmInput: () => undefined, retime },
+      }).start(-2);
+      const contextTimeAt = retime.mock.calls[0]![1] as (seconds: number) => number;
+      expect(contextTimeAt(0)).toBe(zeroAt);
+    }
+  });
+
   test('applies #WAVCMD per-slot gain via an intermediate GainNode', () => {
     const { audioContext, audioBus, trackedBufferSources, keyMixer } = createMocks();
     const session = createWebAudioSession({
@@ -703,6 +729,67 @@ describe('createWebAudioSession', () => {
     expect(trackedBufferSources).toHaveLength(2);
     expect(firstSource.stop).toHaveBeenCalledTimes(1);
     expect(firstSource.disconnect).toHaveBeenCalled();
+  });
+
+  test('cuts a synthesized sound only by a later sound of its voice, not of its whole slot', () => {
+    const { audioContext, audioBus, trackedBufferSources } = createMocks();
+    const short = mkEvent('11', '01');
+    const long = mkEvent('12', '01');
+    const shortAgain = mkEvent('13', '01');
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map(),
+      wavCmdVolumeMultipliers: new Map(),
+      synthesizedSamples: new Map([
+        [short, makeMockAudioBuffer(1)],
+        [long, makeMockAudioBuffer(2)],
+        [shortAgain, makeMockAudioBuffer(1)],
+      ]),
+      synthesizedVoices: new Map([
+        [short, '01@500ms'],
+        [long, '01@1000ms'],
+        [shortAgain, '01@500ms'],
+      ]),
+    });
+
+    session.triggerEvent?.(short);
+    session.triggerEvent?.(long);
+    const [first, second] = trackedBufferSources.map((tracked) => tracked.node);
+    // A gate of another length is another voice: both sound.
+    expect(first!.stop).not.toHaveBeenCalled();
+    session.triggerEvent?.(shortAgain);
+    expect(first!.stop).toHaveBeenCalledTimes(1);
+    expect(second!.stop).not.toHaveBeenCalled();
+  });
+
+  test('plays the chart’s MIDI file on the BGM bus, and partway after a seek', () => {
+    const { audioContext, audioBus, trackedBufferSources, bgmMixer } = createMocks();
+    const midiFile = { event: createMIDIFileEvent(), seconds: 0, path: 'song.mid', buffer: makeMockAudioBuffer(60) };
+    const session = createWebAudioSession({
+      audioContext,
+      audioBus,
+      chart: makeChartWithSamples(),
+      decodedSamples: new Map(),
+      wavCmdVolumeMultipliers: new Map(),
+      midiFiles: [midiFile],
+    });
+    expect(session.backgroundSounds).toEqual([midiFile]);
+
+    session.triggerEvent?.(midiFile.event);
+    expect(trackedBufferSources[0]!.buffer).toBe(midiFile.buffer);
+    session.triggerEventAt?.(midiFile.event, 12.5);
+    expect(trackedBufferSources).toHaveLength(2);
+    expect(vi.mocked(trackedBufferSources[1]!.node.start).mock.calls[0]![1]).toBeCloseTo(12.5, 9);
+    // Past its end nothing is left to hear.
+    session.triggerEventAt?.(midiFile.event, 61);
+    expect(trackedBufferSources).toHaveLength(2);
+    // A voice reaches the BGM bus itself or through its own gain.
+    const { connectedTo } = trackedBufferSources[0]!;
+    const reached =
+      connectedTo === bgmMixer ? [bgmMixer] : vi.mocked(connectedTo!.connect).mock.calls.map(([to]) => to);
+    expect(reached).toContain(bgmMixer);
   });
 
   test('schedules the previous BMS source to stop when a later same-slot BGM cue starts', () => {

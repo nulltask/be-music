@@ -2,6 +2,26 @@ import { parseChart } from '@be-music/chart-parser';
 import * as skinSdkAPI from '@be-music/player-skin-sdk';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
+const BAR_CONTEXT = {
+  fillStyle: '' as unknown,
+  globalAlpha: 1,
+  beginPath: () => {},
+  arc: () => {},
+  closePath: () => {},
+  fill: () => {},
+};
+const MARK_CONTEXT = {
+  fillStyle: '' as unknown,
+  strokeStyle: '' as unknown,
+  lineWidth: 1,
+  lineJoin: 'miter',
+  beginPath: () => {},
+  moveTo: () => {},
+  lineTo: () => {},
+  closePath: () => {},
+  stroke: () => {},
+  fill: () => {},
+};
 const BENCH_CHART = parseChart(
   ['#BPM 150', '#WAV01 a.wav', '#00111:01010101', '#00112:00010001', '#00216:01000000', '#00311:01000000'].join('\n'),
   'bms',
@@ -38,6 +58,10 @@ const BENCH_COURSE_ENTRY = {
     playable: false,
   },
 } satisfies skinSdkAPI.LibraryEntry;
+const BENCH_FOLDER_LAMPS = {
+  ...Object.fromEntries(Object.keys(skinSdkAPI.CLEAR_LAMP_LABELS).map((lamp) => [lamp, 0])),
+  HARD: 9,
+} as skinSdkAPI.BeMusicFolderLamps['lamps'];
 const BENCH_BROWSE_ENTRIES: readonly skinSdkAPI.LibraryEntry[] = [
   { kind: 'chart', chart: BENCH_SONG },
   { kind: 'folder', folder: { label: 'Bench', charts: [BENCH_SONG] } },
@@ -178,6 +202,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       ]);
     },
   });
+  define('player-skin-sdk.folderLampRows', {
+    run: () => {
+      skinSdkAPI.folderLampRows({ total: 12, playable: 9, lamps: BENCH_FOLDER_LAMPS });
+    },
+  });
   define('player-skin-sdk.describeBestRecord', {
     run: () => {
       skinSdkAPI.describeBestRecord({ lamp: 'HARD', exScore: 1650, maxCombo: 812, missCount: 14, playCount: 9 }, 1000);
@@ -301,6 +330,56 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.backSpinChevron(100, 48, 200, 12);
     },
   });
+  define('player-skin-sdk.releaseTriangle', {
+    run: () => {
+      skinSdkAPI.releaseTriangle(100, 48, 200, 12, 48);
+    },
+  });
+  define('player-skin-sdk.fillTailMark', {
+    run: () => {
+      skinSdkAPI.fillTailMark(MARK_CONTEXT, [108, 180, 120, 190, 132, 180]);
+    },
+  });
+  define('player-skin-sdk.resolveButtonColor', {
+    run: () => {
+      skinSdkAPI.resolveButtonColor(5, '9');
+    },
+  });
+  define('player-skin-sdk.buttonLaneColor', {
+    run: () => {
+      skinSdkAPI.buttonLaneColor('red', 0x152031);
+    },
+  });
+  define('player-skin-sdk.buttonKeyCircle', {
+    run: () => {
+      skinSdkAPI.buttonKeyCircle(100, 24, 200, 40);
+    },
+  });
+  define('player-skin-sdk.resolveButtonNoteHeight', {
+    run: () => {
+      skinSdkAPI.resolveButtonNoteHeight(19, 24);
+    },
+  });
+  define('player-skin-sdk.buttonNoteBars', {
+    run: () => {
+      skinSdkAPI.buttonNoteBars('red', 100, 24, 200, 12);
+    },
+  });
+  define('player-skin-sdk.buttonNoteBody', {
+    run: () => {
+      skinSdkAPI.buttonNoteBody(100, 24, 50, 200, 12);
+    },
+  });
+  define('player-skin-sdk.fillRoundBar', {
+    run: () => {
+      skinSdkAPI.fillRoundBar(BAR_CONTEXT, 100, 188, 24, 12);
+    },
+  });
+  define('player-skin-sdk.fillButtonNote', {
+    run: () => {
+      skinSdkAPI.fillButtonNote(BAR_CONTEXT, 'red', 100, 24, 200, 12);
+    },
+  });
   define('player-skin-sdk.holdSeed', {
     run: () => {
       skinSdkAPI.holdSeed('11', 123_456);
@@ -390,8 +469,28 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
         playVariant: '7',
         x: 33,
         w: 194,
-        fixedWidths: skinSdkAPI._____LANE_WIDTHS,
+        fixedWidths: skinSdkAPI.DX_LANE_WIDTHS,
       });
+    },
+  });
+  define('player-skin-sdk.resolveFixedLaneWidths', {
+    run: () => {
+      skinSdkAPI.resolveFixedLaneWidths('generic-6');
+    },
+  });
+  define('player-skin-sdk.resolveLanePlayVariant', {
+    run: () => {
+      skinSdkAPI.resolveLanePlayVariant('14', '26');
+    },
+  });
+  define('player-skin-sdk.resolveLaneSide', {
+    run: () => {
+      skinSdkAPI.resolveLaneSide('21', '14');
+    },
+  });
+  define('player-skin-sdk.isCompactGenericVariant', {
+    run: () => {
+      skinSdkAPI.isCompactGenericVariant('generic-6');
     },
   });
   define('player-skin-sdk.resolveFallbackPlayfieldSpan', {
@@ -454,6 +553,27 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveTouchLaneLayout(BENCH_CHANNELS_7K, BENCH_CHANNELS_7K.length, '7');
     },
   });
+  define('player-skin-sdk.supportsPlaySide', {
+    run: () => {
+      skinSdkAPI.supportsPlaySide('7');
+    },
+  });
+  define('player-skin-sdk.mirrorRect', {
+    run: () => {
+      skinSdkAPI.mirrorRect({ x: 16, y: 8, w: 240, h: 400 }, 854);
+    },
+  });
+  const benchLanes1P = skinSdkAPI.resolveGameplayLaneGeometry(BENCH_CHANNELS_7K, BENCH_CHANNELS_7K.length, '7');
+  define('player-skin-sdk.placeLanesOn2PSide', {
+    run: () => {
+      skinSdkAPI.placeLanesOn2PSide(benchLanes1P.lanes, benchLanes1P.left, benchLanes1P.right, 854);
+    },
+  });
+  define('player-skin-sdk.resolvePlaySideBGARect', {
+    run: () => {
+      skinSdkAPI.resolvePlaySideBGARect(skinSdkAPI.cabinetStage, 598, 838, false, '2P');
+    },
+  });
   define('player-skin-sdk.supportsTouchLayout', {
     run: () => {
       skinSdkAPI.supportsTouchLayout('7');
@@ -493,6 +613,11 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveFluidStage(skinSdkAPI.wideStage, { width: 1024, height: 768 });
     },
   });
+  define('player-skin-sdk.canStartCourse', {
+    run: () => {
+      skinSdkAPI.canStartCourse(BENCH_COURSE_ENTRY.course);
+    },
+  });
   define('player-skin-sdk.selectListRows', {
     run: () => {
       skinSdkAPI.selectListRows(
@@ -526,13 +651,35 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-skin-sdk.resolveChartRowFacts', {
-    run: () => {
-      skinSdkAPI.resolveChartRowFacts(BENCH_SONG);
+    revision: 2,
+    run: (fixtures) => {
+      // A new chart object each time, which no cache knows; the second call finds its facts in the cache.
+      const song = { ...BENCH_SONG, chart: { ...fixtures.largeControlFlowJSON } };
+      skinSdkAPI.resolveChartRowFacts(song);
+      skinSdkAPI.resolveChartRowFacts(song);
     },
   });
   define('player-skin-sdk.resolveChartStats', {
+    revision: 2,
+    run: (fixtures) => {
+      const song = { ...BENCH_SONG, chart: { ...fixtures.largeControlFlowJSON } };
+      skinSdkAPI.resolveChartStats(song);
+      // From the cache.
+      skinSdkAPI.resolveChartStats(song);
+    },
+  });
+  define('player-skin-sdk.describeChartUnavailability', {
     run: () => {
-      skinSdkAPI.resolveChartStats(BENCH_SONG);
+      skinSdkAPI.describeChartUnavailability({ availability: 'unavailable', unavailableReason: 'taken-down' }, 'ja');
+    },
+  });
+  define('player-skin-sdk.describeChartScoreboard', {
+    run: () => {
+      skinSdkAPI.describeChartScoreboard(
+        { players: 340, clearedPlayers: 166, myRank: 12, rival: { name: 'Alice', exScore: 712, lamp: 'HARD' } },
+        { exScore: 700 },
+        'ja',
+      );
     },
   });
   define('player-skin-sdk.resolveChartTags', {
@@ -576,9 +723,35 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.resolveCabinetLayout(cabinetLayout);
     },
   });
+  const cabinet = skinSdkAPI.resolveCabinetLayout(cabinetLayout);
+  define('player-skin-sdk.namesPlayersOnScore', {
+    run: () => {
+      skinSdkAPI.namesPlayersOnScore(cabinet);
+    },
+  });
+  define('player-skin-sdk.firstScoreCaption', {
+    run: () => {
+      skinSdkAPI.firstScoreCaption(cabinet, { playerName: 'Player One' });
+    },
+  });
+  define('player-skin-sdk.secondScoreCaption', {
+    run: () => {
+      skinSdkAPI.secondScoreCaption(cabinet, {});
+    },
+  });
   define('player-skin-sdk.formatPacemakerLabel', {
     run: () => {
       skinSdkAPI.formatPacemakerLabel('SCORE RATE 90%');
+    },
+  });
+  define('player-skin-sdk.formatRulesetLabel', {
+    run: () => {
+      skinSdkAPI.formatRulesetLabel('dx');
+    },
+  });
+  define('player-skin-sdk.resolveRuntimeJudgmentTotals', {
+    run: () => {
+      skinSdkAPI.resolveRuntimeJudgmentTotals({ perfect: 200, great: 50, good: 10, bad: 3, poor: 2 }, 4);
     },
   });
   define('player-skin-sdk.resolveScorePace', {
@@ -647,9 +820,9 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
       skinSdkAPI.updateMoments(skinSdkAPI.createMomentState(), BENCH_MOMENT_INPUT);
     },
   });
-  define('player-skin-sdk.uses____LaneWidths', {
+  define('player-skin-sdk.usesDXLaneWidths', {
     run: () => {
-      skinSdkAPI.uses____LaneWidths('7');
+      skinSdkAPI.usesDXLaneWidths('7');
     },
   });
   define('player-skin-sdk.validateBeMusicSkin', {

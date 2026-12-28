@@ -4,7 +4,12 @@ import { html as serverHTML, renderHTML, popoverTemplate as serverPopoverTemplat
 import { authButtonTemplate, authPanelTemplate } from './auth-template.ts';
 import { accountIdentityTemplate, avatarTemplate } from './account-identity-template.ts';
 import { resolveAccountIdentity } from './account-model.ts';
-import { languageLinksTemplate, languageMenuTemplate, popoverTemplate } from './popover-template.ts';
+import {
+  serviceSwitcherTemplate,
+  languageLinksTemplate,
+  languageMenuTemplate,
+  popoverTemplate,
+} from './popover-template.ts';
 
 const compact = (value: unknown) => renderHTML(value).replace(/\s+/g, ' ').replace(/\s+>/g, '>');
 const account = { handle: 'alice', displayName: 'Alice', anonymous: false, avatarURL: '/avatar' };
@@ -25,11 +30,15 @@ test('auth actions escape caller text and emit one app-independent intent', () =
   expect(output).toContain('data-variant="outline"');
   const submit = compact(authButtonTemplate({ type: 'submit', label: 'Create', method: 'passkey' }));
   expect(submit).toContain('type="submit"');
+  expect(submit).not.toContain('disabled');
+  const linked = compact(authButtonTemplate({ method: 'google', label: 'Google (linked)', disabled: true }));
+  expect(linked).toMatch(/<button[^>]* disabled/);
+  expect(linked).not.toContain('data-auth-action=');
   expect(submit).not.toContain('data-auth-action=');
   expect(submit).not.toContain('data-variant=');
 });
 
-test('auth panels share localized providers, field constraints, fallback status, and action intents', () => {
+test('auth panels share localized providers, fallback status, and action intents', () => {
   const signIn = compact(authPanelTemplate({ id: 'login', locale: 'en', mode: 'sign-in' }));
   expect(signIn).toContain('id="login-title"');
   expect(signIn).toContain('data-auth-action="sign-in"');
@@ -45,24 +54,23 @@ test('auth panels share localized providers, field constraints, fallback status,
   expect(signUp).toContain('アカウントを作成');
   expect(signUp).toContain('Google で登録');
   expect(signUp).toContain('Discord で登録');
-  expect(signUp).toContain('data-auth-sign-up-form method="dialog"');
-  expect(signUp).toContain('name="handle" required minlength="3" maxlength="15"');
-  expect(signUp).toContain('pattern="[A-Za-z0-9_]{3,15}"');
-  expect(signUp).toContain('name="displayName" required maxlength="64"');
-  expect(signUp).toContain('type="submit"');
-  expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Keep this account');
-  expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('このアカウントを残す');
+  expect(signUp).toContain('data-auth-action="sign-up"');
+  expect(signUp).toContain('パスキーで登録');
+  // Accounts asks for the handle and the name, so the panel collects nothing it could not pass on.
+  expect(signUp).not.toContain('<input');
+  expect(compact(authPanelTemplate({ id: 'keep', locale: 'en', mode: 'keep' }))).toContain('Add a sign-in method');
+  expect(compact(authPanelTemplate({ id: 'keep', locale: 'ja', mode: 'keep' }))).toContain('ログイン方法を追加');
 });
 
 test('identity decisions agree for named, anonymous, and handle-less accounts', () => {
   expect(resolveAccountIdentity(account, 'en')).toEqual({
     label: '@alice',
     ariaLabel: 'Account of @alice',
-    title: 'Alice',
+    tooltip: '@alice',
     guest: 'guest',
   });
   expect(resolveAccountIdentity({ ...account, anonymous: true }, 'ja')).toMatchObject({
-    title: 'Alice (ゲスト)',
+    tooltip: '@alice (ゲスト)',
     ariaLabel: '@alice のアカウント',
   });
   expect(resolveAccountIdentity({ ...account, handle: '' }, 'en')).toMatchObject({
@@ -77,12 +85,10 @@ test('avatars are always round, cropped squares with lazy decorative defaults an
   expect(decorative).toContain('src="/avatar?a=1&amp;b=2"');
   expect(decorative).toContain('width="24" height="24"');
   expect(decorative).toContain('alt="" loading="lazy" decoding="async"');
-  expect(decorative).toContain(
-    'class="bg-muted ring-foreground/10 inline-block aspect-square shrink-0 rounded-full object-cover ring-1"',
-  );
+  expect(decorative).toContain('<span class="avatar bg-muted" style="inline-size:24px;block-size:24px"><img');
   const preview = compact(avatarTemplate({ src: '/avatar', size: 96, className: 'size-24', alt: '"Your avatar"' }));
   expect(preview).toContain('alt="&quot;Your avatar&quot;"');
-  expect(preview).toContain('rounded-full object-cover ring-1 size-24"');
+  expect(preview).toContain('class="avatar bg-muted size-24"');
   expect(preview).not.toContain('rounded-lg');
 });
 
@@ -97,7 +103,12 @@ test('compact and detailed identities retain escaping and anonymous presentation
   expect(compact(accountIdentityTemplate({ account, locale: 'en', showAvatar: false }))).not.toContain('<img');
   const small = compact(accountIdentityTemplate({ account, locale: 'en', variant: 'compact' }));
   expect(small).toContain('width="24"');
-  expect(small).toContain('@alice');
+  expect(small).not.toContain('@alice');
+  expect(
+    compact(
+      accountIdentityTemplate({ account: { ...account, avatarURL: undefined }, locale: 'en', variant: 'compact' }),
+    ),
+  ).toContain('lucide-circle-user');
   expect(small).not.toContain('data-account-identity');
 });
 
@@ -121,6 +132,22 @@ test('popover frame owns native semantics and responsive anchoring without clien
   expect(output).toContain('w-72');
   expect(output).toContain('href="/rules/lr2"');
   expect(output).not.toContain('<script');
+});
+
+test('popover button is a quiet small button unless a list row asks for an outlined icon', () => {
+  const header = compact(popoverTemplate({ id: 'a', label: 'A', trigger: 'A', content: 'A' }));
+  expect(header).toContain('data-size="sm" data-variant="ghost"');
+  const row = compact(
+    popoverTemplate({
+      id: 'b',
+      label: 'B',
+      trigger: 'B',
+      content: 'B',
+      buttonSize: 'icon',
+      buttonVariant: 'outline',
+    }),
+  );
+  expect(row).toContain('data-size="icon" data-variant="outline"');
 });
 
 test('language picker preserves caller URL policy and marks only the current locale', () => {
@@ -150,4 +177,25 @@ test('server popovers accept server-only fragments through their rendering adapt
   expect(output).toContain('<p>&lt;script&gt;</p>');
   expect(output).not.toContain('<script>');
   expect(output).not.toContain('<!--lit-');
+});
+
+test('service switcher uses configured destinations and preview siblings with localized descriptions', () => {
+  const menu = compact(
+    serviceSwitcherTemplate({
+      locale: 'ja',
+      hostname: 'registry.preview.be-music.app',
+      current: 'registry',
+      origins: { play: 'https://player.example/' },
+    }),
+  );
+  expect(menu).toContain('popovertarget="service-switcher"');
+  expect(menu).toContain('▶︎');
+  expect(menu).toContain('href="https://player.example/"');
+  expect(menu).toContain('href="https://registry.preview.be-music.app/" aria-current="true"');
+  expect(menu).toContain('href="https://preview.be-music.app/dashboard"');
+  expect(menu).toContain('href="https://scoreboard.preview.be-music.app/"');
+  expect(menu).toContain('ブラウザで譜面をプレイ');
+  const english = compact(serviceSwitcherTemplate({ locale: 'en' }));
+  expect(english).toContain('Switch services');
+  expect(english).toContain('Browse rankings and watch replays');
 });

@@ -1,3 +1,4 @@
+import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
 import { ChartTextOverlay } from '../shared/chart-text.ts';
 import { DisplayAreaInfoOverlay, resolveDisplayAreaLabels } from '../shared/display-area-info.ts';
 import { BPMChangeWarningOverlay } from '../shared/bpm-change-warning.ts';
@@ -27,6 +28,7 @@ import {
   stageProgress,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
+import { skinPlayState } from '@be-music/player-scene-model';
 import type { Application, Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BuiltInKit } from '../../host/family-kit.ts';
@@ -36,6 +38,7 @@ import { KEY_ON_FADE_OUT_MS } from '../../stage/design.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import { BeMusicGameplayBinding, resolveBeMusicSkinStage } from '../../skin/be-music/binding.ts';
 import { ChartImageCache } from '../../skin/be-music/chart-images.ts';
+import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import type { BeMusicStage } from '../../skin/be-music/types.ts';
 import { DEFAULT_BOMB_DURATION_MS } from '../shared/playfield/default-playfield.ts';
 import { build, render, type PlayFrameContext } from '../shared/play-frame.ts';
@@ -43,7 +46,15 @@ import { PlayLayers } from '../shared/play-layers.ts';
 import type { PlayChrome, PlayfieldRuntime } from '../shared/playfield/context.ts';
 import { uploadTextures } from '../shared/texture-upload.ts';
 import { playfieldTouchLanes, TouchLaneInput } from '../shared/touch-lane-input.ts';
-import type { IntentSink, PlayFrame, PlayIntent, PlayView, PlayViewTiming, PlayfieldSkin } from '../types.ts';
+import type {
+  IntentSink,
+  PlayFrame,
+  PlayfieldBGATarget,
+  PlayIntent,
+  PlayView,
+  PlayViewTiming,
+  PlayfieldSkin,
+} from '../types.ts';
 import {
   collectBGATargets,
   firstBGAVideoSize,
@@ -165,8 +176,9 @@ export class BuiltInPlayView
 
   /**
    * The skin's stage: its portrait stage while the screen is upright and the chart fits a portrait playfield, its
-   * narrow stage on a landscape screen nearer 4:3 than 16:9 in the standard layout, its landscape stage otherwise. Read
-   * every frame, so a rotation or a resize mid-play re-lays the screen out on the next frame.
+   * narrow stage on a landscape screen nearer 4:3 than 16:9 in the standard layout (double play excepted, two players
+   * not), its landscape stage otherwise. Read every frame, so a rotation or a resize mid-play re-lays the screen out on
+   * the next frame.
    */
   get beMusicStage(): BeMusicStage | undefined {
     const screen = this.host?.app.screen;
@@ -176,7 +188,9 @@ export class BuiltInPlayView
       {
         laneChannels: this.play.laneChannels,
         playVariant: this.play.chartPlayVariant,
+        ...(this.play.footPedalChannel !== undefined ? { footPedalChannel: this.play.footPedalChannel } : {}),
         layoutMode: this.layoutMode,
+        twoPlayer: this.play.secondPlayer !== undefined,
       },
     );
   }
@@ -277,17 +291,18 @@ export class BuiltInPlayView
     this.chromeRuntime = undefined;
     // With effects off the skins' audio drive is silent, so the frame's analysis is left unread (and unrun).
     const reactsToAudio = frame.playfield.audioAnalyzer !== undefined && this.options.beMusicEffects !== 'off';
-    render(this, frame.seconds, reactsToAudio ? frame.audio : undefined);
+    render(this, frame.seconds, reactsToAudio ? () => frame.audio : undefined);
     // A skin drawing through the player's renderer or on its DOM screen draws the frame just collected now.
     const overlayLanes = Array.from(this.play.laneX, ([channel, lane]) => ({
       ...lane,
-      side: this.play.chartPlayVariant === '9' || !channel.startsWith('2') ? ('1P' as const) : ('2P' as const),
+      side: resolvePlayLaneSide(this.play, channel),
     }));
     this.displayInfo.update(
       resolveDisplayAreaLabels({
         mode: frame.playOptions.displayAreaInfo,
         lanes: overlayLanes,
         covers: this.play.resolveLaneCovers(),
+        settled: this.play.resolveSettledLaneCovers(),
         visibleMs: (cover) =>
           this.play.resolveVisibleMs(
             cover,
@@ -298,8 +313,23 @@ export class BuiltInPlayView
       this.playfieldSkin.stage,
       this.app.screen,
       this.designRoot.alpha,
+      // The readouts take the skin's type and panel frame, as its BPM-change warning does.
+      resolveBuiltInBPMChangeWarningStyle(this.kit.skin.id),
+      this.app.renderer.resolution,
     );
-    this.chartText.show(frame.chartText ?? '', this.playfieldSkin.stage, this.app.screen, this.designRoot.alpha);
+    this.chartText.show({
+      text: frame.chartText ?? '',
+      stage: this.playfieldSkin.stage,
+      screen: this.app.screen,
+      opacity: this.designRoot.alpha,
+      resolution: this.app.renderer.resolution,
+      lanes: overlayLanes,
+      frames: () => {
+        const frames: PlayfieldBGATarget[] = [];
+        this.playfieldSkin.bgaTargets(frames);
+        return frames;
+      },
+    });
     // LR2's EARTHQUAKE sways the whole play screen.
     const quake = resolveLR2Earthquake(
       resolveLR2ManiaVisual(frame.playOptions),
@@ -308,7 +338,7 @@ export class BuiltInPlayView
     );
     this.root.position.set(quake.x, quake.y);
     this.bpmChangeWarning.show({
-      enabled: frame.playOptions.bpmChangeWarning,
+      enabled: frame.playOptions.bpmChangeWarning || chartDeclaredOptions(this.play.resolvedChart).forecast,
       judgePosition: frame.playOptions.judgePosition,
       timing: this.play.timingResolver,
       seconds: frame.seconds,
@@ -326,11 +356,11 @@ export class BuiltInPlayView
       settings: this.domSettings,
       effects: this.kit.effects ?? 'full',
       chart: frame.chart,
-      state: frame.state,
+      state: skinPlayState(frame.state),
       runtime: this.resolveChromeRuntime(),
       playOptions: frame.playOptions,
       emptyPoor: frame.playfield.score.emptyPoor,
-      ...(frame.state2P !== undefined ? { state2P: frame.state2P } : {}),
+      ...(frame.state2P !== undefined ? { state2P: skinPlayState(frame.state2P) } : {}),
       course: frame.course,
       seconds: frame.seconds,
       bpm: frame.bpm,

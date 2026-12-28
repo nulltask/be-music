@@ -60,13 +60,13 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 90 }}
     # The 4-vCPU runner renders in software: several browsers at once space frames far enough apart that tests pressing
-    # keys at a time on the page miss their windows or race the end of a short chart (#792). Both runs are split over
-    # four runners: the full run with one browser each and the smoke run with two. A grep run stays on one.
+    # keys at a time on the page miss their windows or race the end of a short chart (#792). The full run is split over
+    # eight runners with one browser each, and the smoke run over four with two. A grep run stays on one.
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((inputs.grep != '' && inputs.grep != null) && '[1]' || '[1, 2, 3, 4]') }}
-        shards: ${{ fromJSON((inputs.grep != '' && inputs.grep != null) && '[1]' || '[4]') }}
+        shard: ${{ fromJSON((inputs.grep != '' && inputs.grep != null) && '[1]' || (github.event_name == 'pull_request' || inputs.scope == 'smoke') && '[1, 2, 3, 4]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
+        shards: ${{ fromJSON((inputs.grep != '' && inputs.grep != null) && '[1]' || (github.event_name == 'pull_request' || inputs.scope == 'smoke') && '[4]' || '[8]') }}
     env:
       CI: 'true'
       E2E_WORKERS: ${{ (github.event_name == 'pull_request' || inputs.scope == 'smoke') && 2 || 1 }}
@@ -80,7 +80,7 @@ jobs:
       # Installs vp (version from the `vite-plus` catalog entry), the `.node-version` runtime, and managed
       # `pnpm`, and caches the package store.
       - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        uses: voidzero-dev/setup-vp@f73b5bad028718b08aaee25279c97aecd73644b3 # v1.23.2
         with:
           node-version-file: .node-version
           cache: true
@@ -114,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$E2E_GREP" = '@smoke' ] && [ "$E2E_SHARD" != '1/1' ]; then
-            # Spread the long GRADE and replay journeys across the four jobs.
+            # The groups (`smokeGroup` in e2e/support.ts) even out the four jobs' times.
             # The fourth job picks up smoke tests without a group, including new tests.
             case "$E2E_SHARD" in
               4/4) args=(--grep '@smoke' --grep-invert '@smoke-group-[123]\b') ;;

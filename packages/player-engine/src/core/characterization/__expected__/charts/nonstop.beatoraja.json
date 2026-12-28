@@ -5,19 +5,19 @@
     "summary": {
       "total": 5,
       "perfect": 1,
-      "fast": 2,
-      "slow": 2,
-      "great": 4,
+      "fast": 1,
+      "slow": 1,
+      "great": 2,
       "good": 0,
-      "bad": 0,
+      "bad": 2,
       "poor": 0,
       "emptyPoor": 0,
-      "exScore": 6,
-      "score": 6,
-      "combo": 5,
-      "maxCombo": 5,
+      "exScore": 4,
+      "score": 4,
+      "combo": 0,
+      "maxCombo": 3,
       "gauge": {
-        "current": 100,
+        "current": 99,
         "max": 100,
         "clearThreshold": 0,
         "initial": 100,
@@ -27,7 +27,7 @@
         "survival": true,
         "failedMidPlay": false
       },
-      "course": {"combo":5,"maxCombo":5}
+      "course": {"combo":0,"maxCombo":3}
     },
     "replay": {
       "format": "be-music-replay",
@@ -73,6 +73,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"nonstop"},
@@ -81,15 +83,15 @@
       "results": {
         "native": {
           "ruleset": "be-music/native",
-          "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
-          "fast": 2,
-          "slow": 2,
-          "exScore": 6,
+          "judge": {"pgreat":1,"great":2,"good":0,"bad":2,"poor":0,"emptyPoor":0},
+          "fast": 1,
+          "slow": 1,
+          "exScore": 4,
           "noteCount": 5,
-          "maxCombo": 5,
-          "djLevel": "B",
-          "gauge": {"type":"CLASS","final":100,"cleared":true},
-          "course": {"combo":5,"maxCombo":5}
+          "maxCombo": 3,
+          "djLevel": "D",
+          "gauge": {"type":"CLASS","final":99,"cleared":true},
+          "course": {"combo":0,"maxCombo":3}
         }
       }
     },
@@ -109,18 +111,18 @@
       },
       "beatoraja": {
         "ruleset": "beatoraja/0",
-        "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
-        "fast": 2,
-        "slow": 2,
-        "exScore": 6,
+        "judge": {"pgreat":1,"great":2,"good":0,"bad":2,"poor":0,"emptyPoor":0},
+        "fast": 1,
+        "slow": 1,
+        "exScore": 4,
         "noteCount": 5,
-        "maxCombo": 5,
-        "djLevel": "B",
-        "gauge": {"type":"CLASS","final":100,"cleared":true},
-        "course": {"combo":5,"maxCombo":5}
+        "maxCombo": 3,
+        "djLevel": "D",
+        "gauge": {"type":"CLASS","final":99,"cleared":true},
+        "course": {"combo":0,"maxCombo":3}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":1,"great":4,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 2,
         "slow": 2,
@@ -163,8 +165,8 @@
       "1030.000 GREAT combo=1 ch=11 delta=30 gauge=100",
       "1470.000 GREAT combo=2 ch=12 delta=-30 gauge=100",
       "2000.000 PERFECT combo=3 ch=11 delta=0 gauge=100",
-      "2030.000 GREAT combo=4 ch=14 delta=30 gauge=100",
-      "2770.000 GREAT combo=5 ch=14 delta=-30 gauge=100"
+      "2030.000 BAD combo=0 ch=14 delta=30 gauge=99.5",
+      "2770.000 BAD combo=0 ch=14 delta=-30 gauge=99"
     ],
     "ui": [
       "1030.000 flash-lane 11",
@@ -183,13 +185,11 @@
       "2000.000 press-lane 11",
       "2030.000 flash-lane 14",
       "2030.000 flash-lane 14",
-      "2030.000 clear-poor-bga",
       "2030.000 press-lane 14",
       "2050.000 release-lane 11",
       "2080.000 release-lane 14",
       "2770.000 flash-lane 14",
       "2770.000 flash-lane 14",
-      "2770.000 clear-poor-bga",
       "2770.000 press-lane 14",
       "2820.000 release-lane 14"
     ],
@@ -205,7 +205,7 @@
       "last": "4070.000 seconds=4.053333 beat=10.133333"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -224,16 +224,16 @@
       "Audio backend: characterization",
       "--- Result ---",
       "TOTAL  : 5",
-      "GAUGE  : 100.00 / 100.00 CLEAR (TOTAL 260)",
+      "GAUGE  : 99.00 / 100.00 CLEAR (TOTAL 260)",
       "PGREAT : 1",
-      "GREAT  : 4",
+      "GREAT  : 2",
       "GOOD   : 0",
-      "BAD    : 0",
+      "BAD    : 2",
       "POOR   : 0",
       "EMPTY  : 0",
-      "FAST   : 2",
-      "SLOW   : 2",
-      "EX-SCORE: 6 / 10 (60.00%)"
+      "FAST   : 1",
+      "SLOW   : 1",
+      "EX-SCORE: 4 / 10 (40.00%)"
     ]
   },
   "replay": {
@@ -242,19 +242,19 @@
     "summary": {
       "total": 5,
       "perfect": 1,
-      "fast": 2,
-      "slow": 2,
-      "great": 4,
+      "fast": 1,
+      "slow": 1,
+      "great": 2,
       "good": 0,
-      "bad": 0,
+      "bad": 2,
       "poor": 0,
       "emptyPoor": 0,
-      "exScore": 6,
-      "score": 6,
-      "combo": 5,
-      "maxCombo": 5,
+      "exScore": 4,
+      "score": 4,
+      "combo": 0,
+      "maxCombo": 3,
       "gauge": {
-        "current": 100,
+        "current": 99,
         "max": 100,
         "clearThreshold": 0,
         "initial": 100,
@@ -264,7 +264,7 @@
         "survival": true,
         "failedMidPlay": false
       },
-      "course": {"combo":5,"maxCombo":5}
+      "course": {"combo":0,"maxCombo":3}
     },
     "replay": {
       "format": "be-music-replay",
@@ -281,6 +281,8 @@
         "mode": "manual",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"nonstop"},
@@ -307,8 +309,8 @@
       "1033.333 GREAT combo=1 ch=11 delta=30 gauge=100",
       "1483.333 GREAT combo=2 ch=12 delta=-30 gauge=100",
       "2000.000 PERFECT combo=3 ch=11 delta=0 gauge=100",
-      "2033.333 GREAT combo=4 ch=14 delta=30 gauge=100",
-      "2783.333 GREAT combo=5 ch=14 delta=-30 gauge=100"
+      "2033.333 BAD combo=0 ch=14 delta=30 gauge=99.5",
+      "2783.333 BAD combo=0 ch=14 delta=-30 gauge=99"
     ],
     "ui": [
       "1033.333 press-lane 11",
@@ -328,13 +330,11 @@
       "2033.333 press-lane 14",
       "2033.333 flash-lane 14",
       "2033.333 flash-lane 14",
-      "2033.333 clear-poor-bga",
       "2050.000 release-lane 11",
       "2083.333 release-lane 14",
       "2783.333 press-lane 14",
       "2783.333 flash-lane 14",
       "2783.333 flash-lane 14",
-      "2783.333 clear-poor-bga",
       "2833.333 release-lane 14"
     ],
     "frames": {
@@ -349,7 +349,7 @@
       "last": "4066.667 seconds=4.05 beat=10.125"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create manual",
       "0.000 load-complete",
       "0.000 ui start",
@@ -402,6 +402,8 @@
         "mode": "auto",
         "autoScratch": false,
         "gauge": "GROOVE",
+        "longNoteSemantics": 1,
+        "beatorajaRules": "0.9.0",
         "judgeRuleset": "beatoraja",
         "endOnFailure": true,
         "course": {"kind":"nonstop"},
@@ -448,8 +450,8 @@
         "gauge": {"type":"CLASS","final":100,"cleared":true},
         "course": {"combo":5,"maxCombo":5}
       },
-      "____": {
-        "ruleset": "____/0",
+      "dx": {
+        "ruleset": "dx/0",
         "judge": {"pgreat":5,"great":0,"good":0,"bad":0,"poor":0,"emptyPoor":0},
         "fast": 0,
         "slow": 0,
@@ -514,7 +516,7 @@
       "last": "4066.667 seconds=4.05 beat=10.125"
     },
     "host": [
-      "0.000 ruleset beatoraja/0 per-note note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
+      "0.000 ruleset beatoraja/0 note={\"judges\":[[-20000,20000],[-50000,50000],[-100000,100000],[-150000,150000]],\"ms\":[-150000,500000]}",
       "0.000 input-runtime create auto",
       "0.000 load-complete",
       "0.000 ui start",

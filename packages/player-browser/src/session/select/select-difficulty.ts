@@ -4,17 +4,8 @@
  * BMS track keeps its charts together. They are taken in the list's order, which the sort decides, wrapping around.
  */
 
-import type { LibraryChart, LibraryEntry } from '@be-music/player-scene-model';
-
-/** Whether two charts are of one track: the same source, and the same directory inside it. */
-export function isSameTrack(left: LibraryChart, right: LibraryChart): boolean {
-  return left.sourceId === right.sourceId && chartDirectory(left.chartPath) === chartDirectory(right.chartPath);
-}
-
-function chartDirectory(chartPath: string): string {
-  const slash = chartPath.replaceAll('\\', '/').lastIndexOf('/');
-  return slash < 0 ? '' : chartPath.slice(0, slash);
-}
+import type { LibraryEntry } from '@be-music/player-scene-model';
+import { isSameTrack } from '../../collection/chart-facts.ts';
 
 /**
  * The index of the bar the difficulty change moves the cursor to from `cursor`: the next chart of the focused chart's

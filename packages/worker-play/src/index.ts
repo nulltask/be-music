@@ -6,23 +6,34 @@
 // `/api/*` goes to the Scoreboard Worker through the `SCOREBOARD` Service Binding, so the player's API requests and
 // host-only OIDC session stays on its own origin; the upstream receives only a resource-bound access token.
 //
-// Almost everything is served straight from Workers Static Assets (`env.ASSETS`; wrangler.config.ts points at the
-// player's `dist`). The exceptions are the ffmpeg.wasm core under `/ffmpeg-core/` and URL auto-load archives under
-// `/__url-load-proxy`. The core lives in R2 because `ffmpeg-core.wasm` is ~31 MB, which blows past the 25 MiB per-file
-// limit for Static Assets. The URL proxy lets shared player links load cross-origin archive URLs even when the host does
+// Almost everything is served straight from Workers Static Assets (`env.ASSETS`; vite.config.ts copies the
+// player's `dist`). The exceptions are the ffmpeg.wasm core under `/ffmpeg-core/`, the default SoundFont under
+// `/soundfont/` and URL auto-load archives under `/__url-load-proxy`. The core lives in R2 because `ffmpeg-core.wasm`
+// is ~31 MB, which blows past the 25 MiB per-file limit for Static Assets; the SoundFont (`bucket-files.ts`) is kept
+// out of the repository and the build, and the deploy workflow puts it there. The URL proxy lets shared player links load cross-origin archive URLs even when the host does
 // not send browser CORS headers. `assets.runWorkerFirst` (cloudflare.config.ts) routes both paths here before asset
 // matching.
 //
-// The core files only change when the pinned `@ffmpeg/core` version changes — upload them with the `cf:r2:push` script.
+// The deploy workflow uploads the core of the pinned `@ffmpeg/core` version when the bucket lacks it (`cf:r2:sync`).
 
 import { handleAuth, readSession, type OIDCEnv } from '@be-music/service-auth-client';
 import { playAppShortName, playAppTitle, retitleManifest } from '@be-music/app-play/app-title';
 import { playEnvironment } from './app-environment.ts';
+import { PLAY_AVATAR_PATH } from '@be-music/app-play/service-origins';
+import { serveAvatar } from './avatars.ts';
+import {
+  FFMPEG_CORE_PREFIX,
+  ffmpegCoreBucketKey,
+  serveBucketFile,
+  soundFontBucketKey,
+  SOUND_FONT_PREFIX,
+} from './bucket-files.ts';
 import { serviceOriginsMetaHTML } from './service-origins.ts';
 import { withCrossOriginIsolation } from './cross-origin-isolation.ts';
-import { isScoreboardPath } from './scoreboard-paths.ts';
-import { handlePlayerSettings, PLAYER_SETTINGS_PATH } from './player-settings.ts';
+import { isScoreboardPath, librarySessionError } from './scoreboard-paths.ts';
+import { handlePlayerSettings, PLAYER_SETTINGS_PATH, LIBRARY_PREFERENCES_PATH } from './player-settings.ts';
 import { withPWAAssetHeaders } from './pwa-assets.ts';
+import { withSearchIndexing } from './search-indexing.ts';
 import { serveURLLoadProxy } from './url-load-proxy.ts';
 
 interface Env extends OIDCEnv {
@@ -34,10 +45,11 @@ interface Env extends OIDCEnv {
   ACCOUNTS: Fetcher;
   /** `preview` or `production` (`app-environment.ts`). */
   PLAY_ENVIRONMENT?: string;
+  LIBRARY_PREFERENCES_SYNC?: string;
 }
 
-const FFMPEG_PREFIX = '/ffmpeg-core/';
 const URL_LOAD_PROXY_PATH = '/__url-load-proxy';
+const SESSION_RENEWED_PATH = '/session-renewed';
 
 // `toBlobURL` (in @be-music/player-browser) re-wraps the fetched bytes in a blob with its own explicit MIME, so the
 // Content-Type here is mostly cosmetic — but keeping it correct makes a direct fetch / debugging session behave sanely.
@@ -47,36 +59,13 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 async function serveFFmpegCore(request: Request, env: Env, pathname: string): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
-  }
-
-  // Only the flat core files live in the bucket — reject empty keys and any nested path so a stray request can't probe
-  // the bucket beyond what we put there.
-  const key = pathname.slice(FFMPEG_PREFIX.length);
-  if (!key || key.includes('/')) {
+  const key = ffmpegCoreBucketKey(pathname);
+  if (key === undefined) {
     return new Response('Not Found', { status: 404 });
   }
 
-  const object = await env.FFMPEG_CORE.get(key);
-  if (object === null) {
-    return new Response('Not Found', { status: 404 });
-  }
-
-  const headers = new Headers();
-  object.writeHttpMetadata(headers);
-  headers.set('etag', object.httpEtag);
-  const ext = key.slice(key.lastIndexOf('.') + 1);
-  const contentType = CONTENT_TYPES[ext];
-  if (contentType) {
-    headers.set('content-type', contentType);
-  }
-  // The bytes are pinned to the deployed `@ffmpeg/core` version, so they're safe to cache indefinitely.
-  headers.set('cache-control', 'public, max-age=31536000, immutable');
-  // The page lives on the same origin as this Worker, but state the policy explicitly.
-  headers.set('cross-origin-resource-policy', 'same-origin');
-
-  return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+  // The path names the `@ffmpeg/core` version, so the bytes are safe to cache indefinitely.
+  return serveBucketFile(request, env.FFMPEG_CORE, key, CONTENT_TYPES[key.slice(key.lastIndexOf('.') + 1)]);
 }
 
 /**
@@ -130,17 +119,37 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (auth) return auth;
   const { pathname, origin } = new URL(request.url);
   if (origin !== env.PUBLIC_ORIGIN) return new Response('Unknown origin', { status: 400 });
-  if (pathname.startsWith(FFMPEG_PREFIX)) {
+  if (PLAY_AVATAR_PATH.test(pathname) && playEnvironment(env) === 'preview') return serveAvatar(request, env);
+  if (pathname.startsWith(FFMPEG_CORE_PREFIX)) {
     return serveFFmpegCore(request, env, pathname);
+  }
+  if (pathname.startsWith(SOUND_FONT_PREFIX)) {
+    const key = soundFontBucketKey(pathname);
+    if (key === undefined) return new Response('Not Found', { status: 404 });
+    // The file's name carries what it was built from, so its bytes never change.
+    return serveBucketFile(request, env.FFMPEG_CORE, key, 'application/octet-stream');
   }
   if (pathname === URL_LOAD_PROXY_PATH) {
     return serveURLLoadProxy(request);
   }
+  // Where the player's hidden frame lands after renewing the session (`@be-music/app-play` session-renewal.ts): a
+  // page with nothing in it, not the whole player.
+  if (pathname === SESSION_RENEWED_PATH) {
+    return new Response('<!doctype html><title>Be-Music Play</title>', {
+      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+    });
+  }
   // Options dialog settings. Handled here, not forwarded: the Scoreboard does not keep them. The device cookie and
   // the R2 copy survive Safari deleting script-written storage.
-  if (pathname === PLAYER_SETTINGS_PATH) {
+  if (pathname === PLAYER_SETTINGS_PATH || pathname === LIBRARY_PREFERENCES_PATH) {
     const session = await readSession(request, env);
-    return handlePlayerSettings(request, env.FFMPEG_CORE, session?.identity.sub);
+    return handlePlayerSettings(
+      request,
+      env.FFMPEG_CORE,
+      session?.identity.sub,
+      Date.now(),
+      env.LIBRARY_PREFERENCES_SYNC !== 'off',
+    );
   }
   // The browser only calls this origin. Strip browser credentials and forward the server-held API token.
   if (isScoreboardPath(pathname)) {
@@ -148,6 +157,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       return new Response('Invalid origin', { status: 403 });
     const session = await readSession(request, env);
     const headers = new Headers(request.headers);
+    const mismatch = librarySessionError(pathname, headers.get('be-music-library-owner'), session?.identity.sub);
+    if (mismatch)
+      return Response.json(
+        { error: 'session-changed' },
+        { status: mismatch, headers: { 'cache-control': 'no-store' } },
+      );
+    headers.delete('be-music-library-owner');
     headers.delete('cookie');
     headers.delete('authorization');
     if (session) headers.set('authorization', `Bearer ${session.accessToken}`);
@@ -164,8 +180,9 @@ async function route(request: Request, env: Env): Promise<Response> {
 
 export default {
   // Every response carries the cross-origin isolation headers (`cross-origin-isolation.ts`): the pages need them to be
-  // isolated, and their workers and the service worker need them too to share that isolation.
+  // isolated, and their workers and the service worker need them too to share that isolation. The preview's also keep
+  // it out of search engines (`search-indexing.ts`).
   async fetch(request: Request, env: Env): Promise<Response> {
-    return withCrossOriginIsolation(await route(request, env));
+    return withCrossOriginIsolation(withSearchIndexing(await route(request, env), env));
   },
 } satisfies ExportedHandler<Env>;

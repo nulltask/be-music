@@ -1,19 +1,21 @@
 import * as playerBrowserAPI from '@be-music/player-browser';
-import type {
-  BeatorajaDestinationGroup,
-  BeatorajaPlaySkinMap,
-  BeatorajaSkin,
-  BeatorajaSkinEntry,
-  BeatorajaSkinFileEntry,
-  BeatorajaSkinHeader,
-  BeatorajaSourceBundle,
+import {
+  evaluateBeatorajaLuaSkin,
+  type BeatorajaDestinationGroup,
+  type BeatorajaLuaFunctionValue,
+  type BeatorajaPlaySkinMap,
+  type BeatorajaSkin,
+  type BeatorajaSkinEntry,
+  type BeatorajaSkinFileEntry,
+  type BeatorajaSkinHeader,
+  type BeatorajaSourceBundle,
 } from '@be-music/skin-beatoraja';
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import { parseBeatorajaCourseData, parseBeatorajaRandomCourseData } from '@be-music/player-engine/course';
-import type { LibraryChart, PlayResult } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
-import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
+import type { BenchFixtures, DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
 /** Minimal stand-in for an `AudioContext` (Node has none) — enough for `masterOutput` to create and wire its gain. */
 const BENCH_AUDIO_CONTEXT = {
@@ -22,6 +24,19 @@ const BENCH_AUDIO_CONTEXT = {
   createGain: () => ({ gain: { value: 1 }, connect: () => undefined }),
   addEventListener: () => undefined,
 } as unknown as BaseAudioContext;
+
+let benchLuaTimer: BeatorajaLuaFunctionValue | undefined;
+
+/** The Lua timer every run reads, made at the first one so the other cases load no Lua skin. */
+function resolveBenchLuaTimer(): BeatorajaLuaFunctionValue {
+  if (benchLuaTimer === undefined) {
+    const entry = new TextEncoder().encode('return { timer = function() return 500000 end }');
+    const result = evaluateBeatorajaLuaSkin({ entry, modules: [], skinConfig: {} });
+    if (!result.ok) throw new Error(result.error.message);
+    benchLuaTimer = (result.value as { timer: BeatorajaLuaFunctionValue }).timer;
+  }
+  return benchLuaTimer;
+}
 
 /** One stand-in system context shared by every run, so `masterOutput` keeps one gain for it. */
 const BENCH_SYSTEM_AUDIO_CONTEXT = createFakeSystemAudioContext();
@@ -55,10 +70,13 @@ const BENCH_LR2_DECIDE_SKIN = {
   height: 480,
   timing: { startInput: 300 },
   images: [],
+  buttons: [],
   numbers: [],
   texts: [],
+  bargraphs: [],
+  sliders: [],
   lr2FontPaths: [],
-  systemFontSizes: [],
+  systemFonts: [],
   files: new Map(),
 } as unknown as LR2Skin;
 /** An LR2 result skin with nothing to draw, for the LR2 result scene. */
@@ -67,6 +85,7 @@ const BENCH_LR2_RESULT_SKIN = {
   height: 480,
   timing: { startInput: 300 },
   images: [],
+  buttons: [],
   numbers: [],
   texts: [],
   bargraphs: [],
@@ -74,7 +93,7 @@ const BENCH_LR2_RESULT_SKIN = {
   gaugeCharts: [],
   scoreCharts: [],
   lr2FontPaths: [],
-  systemFontSizes: [],
+  systemFonts: [],
   files: new Map(),
 } as unknown as LR2Skin;
 /** No keys reach a benchmarked scene. */
@@ -306,7 +325,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       const bus = playerBrowserAPI.buildAudioBus(createFakeAudioContext(), 'split');
       bus.setStageEnabled('master', false);
       bus.setMode('legacy');
-      bus.dispose();
+      void bus.dispose();
     },
   });
   define('player-browser.blendCodeToPixi', {
@@ -335,24 +354,32 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.checkBrowserCompat();
     },
   });
+  const largeChartSource = ({ largeBMSBuffer }: BenchFixtures) => ({
+    ...BENCH_SOURCE,
+    files: new Map([['Songs/Bench/main.bms', largeBMSBuffer]]),
+  });
   define('player-browser.computeChartFileSHA256', {
-    run: async () => {
-      await playerBrowserAPI.computeChartFileSHA256(BENCH_SOURCE, 'Songs/Bench/main.bms');
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeChartFileSHA256(largeChartSource(fixtures), 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.computeChartFileHashes', {
-    run: async () => {
-      await playerBrowserAPI.computeChartFileHashes(BENCH_SOURCE, 'Songs/Bench/main.bms');
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeChartFileHashes(largeChartSource(fixtures), 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.md5HexOfBytes', {
-    run: () => {
-      playerBrowserAPI.md5HexOfBytes(BENCH_BYTES);
+    revision: 2,
+    run: (fixtures) => {
+      playerBrowserAPI.md5HexOfBytes(fixtures.largeBMSBuffer);
     },
   });
   define('player-browser.computeSHA256Hex', {
-    run: async () => {
-      await playerBrowserAPI.computeSHA256Hex(BENCH_BYTES);
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeSHA256Hex(fixtures.largeBMSBuffer);
     },
   });
   define('player-browser.parsedChartPathKind', {
@@ -368,7 +395,9 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
     },
   });
   define('player-browser.parseChartThroughCache', {
-    run: async () => {
+    revision: 2,
+    run: async (fixtures) => {
+      const file = { path: 'Songs/Bench/main.bms', bytes: fixtures.largeBMSBuffer };
       const entries = new Map<string, Awaited<ReturnType<typeof playerBrowserAPI.parseChartThroughCache>>>();
       const cache = {
         get: async (key: string) => entries.get(key),
@@ -376,8 +405,8 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
           entries.set(key, value);
         },
       };
-      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
-      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
+      await playerBrowserAPI.parseChartThroughCache(file, cache);
+      await playerBrowserAPI.parseChartThroughCache(file, cache);
     },
   });
   define('player-browser.chartFileHashesOfCacheKey', {
@@ -395,13 +424,16 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.seededChartFileHashes(BENCH_HASHED_CHART);
     },
   });
+  let benchParsedChart: ReturnType<typeof playerBrowserAPI.parseChartThroughCache> | undefined;
   define('player-browser.readParsedCharts', {
+    revision: 2,
     run: async () => {
-      const parsed = await playerBrowserAPI.parseChartThroughCache(
+      // Parsed once: the case times reading the cache, not parsing the chart kept in it.
+      benchParsedChart ??= playerBrowserAPI.parseChartThroughCache(
         { path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES },
         undefined,
       );
-      const entries = new Map([['kept', parsed]]);
+      const entries = new Map([['kept', await benchParsedChart]]);
       const cache = {
         get: async (key: string) => entries.get(key),
         getMany: async (keys: readonly string[]) => keys.map((key) => entries.get(key)),
@@ -449,6 +481,23 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       }
     },
   });
+  define('player-browser.createBeatorajaDecideLoadState', {
+    run: () => {
+      playerBrowserAPI
+        .createBeatorajaDecideLoadState({
+          chart: BENCH_SONG,
+          playChart: BENCH_SONG.chart,
+          playOptions: DEFAULT_PLAY_OPTIONS,
+        })
+        .number?.(96);
+    },
+  });
+  define('player-browser.createBeatorajaResultLoadState', {
+    run: () => {
+      playerBrowserAPI.createBeatorajaResultLoadState({ result: BENCH_PLAY_RESULT, playerName: 'DJ' }).number?.(71);
+    },
+  });
+
   define('player-browser.createResultScene', {
     run: () => {
       const kits: playerBrowserAPI.ResultSceneKit[] = [
@@ -556,6 +605,24 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       );
     },
   });
+  define('player-browser.timerStartFromLuaFunction', {
+    run: () => {
+      playerBrowserAPI.timerStartFromLuaFunction(resolveBenchLuaTimer(), {
+        activeOps: new Set(),
+        getTimerStart: () => 0,
+        nowMs: 0,
+      });
+    },
+  });
+  define('player-browser.resolveBeatorajaStretch', {
+    run: () => {
+      playerBrowserAPI.resolveBeatorajaStretch(
+        { x: 0, y: 0, width: 256, height: 256 },
+        { x: 0, y: 0, w: 640, h: 480 },
+        2,
+      );
+    },
+  });
   define('player-browser.DeferredDroppedFile', {
     run: async () => {
       const file = new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav');
@@ -619,6 +686,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.createChartHashLookup(BENCH_HASHED_SONGS);
     },
   });
+  define('player-browser.resolveSceneChartFacts', {
+    run: () => {
+      playerBrowserAPI.resolveSceneChartFacts(BENCH_COLLECTION, BENCH_SONG, { recordOf: () => undefined });
+    },
+  });
   define('player-browser.resolveCourseFolders', {
     run: () => {
       playerBrowserAPI.resolveCourseFolders(BENCH_COURSE_GROUPS, BENCH_COURSE_LOOKUP);
@@ -631,8 +703,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.createCourseChartRecord', {
     run: () => {
-      const record = playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
-      void record.level;
+      playerBrowserAPI.createCourseChartRecord(BENCH_SONG, { md5: BENCH_SONG_MD5 });
     },
   });
   define('player-browser.drawBrowserRandomCourse', {
@@ -716,6 +787,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.isLR2SkinFilePath', {
     run: () => {
       playerBrowserAPI.isLR2SkinFilePath('theme/play_7.lr2skin');
+    },
+  });
+  define('player-browser.prepareLR2DecideVideos', {
+    run: () => {
+      playerBrowserAPI.prepareLR2DecideVideos(BENCH_LR2_DECIDE_SKIN);
     },
   });
   define('player-browser.loadAssetBytes', {
@@ -869,6 +945,27 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       ]);
     },
   });
+  define('player-browser.createRemoteDownloads', {
+    run: () => {
+      playerBrowserAPI.createRemoteDownloads().add(1024);
+    },
+  });
+  define('player-browser.remoteBytesOf', {
+    run: () => {
+      playerBrowserAPI.remoteBytesOf([
+        new playerBrowserAPI.DeferredDroppedFile(BENCH_DROPPED_ENTRY, 'Songs/Bench/kick.wav', 1024),
+      ]);
+    },
+  });
+  define('player-browser.followRemoteLoad', {
+    run: () => {
+      const downloads = playerBrowserAPI.createRemoteDownloads();
+      const progress = playerBrowserAPI.followRemoteLoad(2048, () => undefined, downloads);
+      downloads.add(1024);
+      progress.items(1);
+      progress.close();
+    },
+  });
   define('player-browser.parseCompressorMode', {
     run: () => {
       playerBrowserAPI.parseCompressorMode('split');
@@ -945,6 +1042,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.readOutputLatencySeconds', {
     run: () => {
       playerBrowserAPI.readOutputLatencySeconds(BENCH_OUTPUT_LATENCY_SOURCE, 1010);
+    },
+  });
+  define('player-browser.canDecodeOggOpus', {
+    run: async () => {
+      await playerBrowserAPI.canDecodeOggOpus(async (bytes) => bytes.byteLength);
     },
   });
   define('player-browser.createOutputLatencySampler', {
@@ -1076,7 +1178,7 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   });
   define('player-browser.PlayOptionMismatchError', {
     run: () => {
-      void new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined).options;
+      new playerBrowserAPI.PlayOptionMismatchError(['Random 1P: CONVERGE'], undefined);
     },
   });
   define('player-browser.dropEntries', {
@@ -1103,6 +1205,24 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.resolveChartAsset', {
     run: () => {
       playerBrowserAPI.resolveChartAsset(BENCH_SOURCE, BENCH_SONG.chartPath, 'kick.wav');
+    },
+  });
+  define('player-browser.estimateBGADownloadBytes', {
+    run: () => {
+      playerBrowserAPI.estimateBGADownloadBytes({
+        chart: BENCH_SONG.chart,
+        source: BENCH_SOURCE,
+        chartPath: BENCH_SONG.chartPath,
+      });
+    },
+  });
+  define('player-browser.playSampleRemoteBytes', {
+    run: () => {
+      playerBrowserAPI.playSampleRemoteBytes({
+        chart: BENCH_SONG.chart,
+        source: BENCH_SOURCE,
+        chartPath: BENCH_SONG.chartPath,
+      });
     },
   });
   define('player-browser.resolveChartAudioAsset', {
@@ -1138,6 +1258,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.effectiveControlKey', {
     run: () => {
       playerBrowserAPI.effectiveControlKey({ '1P-start': ['tab'] }, '1P-start');
+    },
+  });
+  define('player-browser.createGamepadMenuInput', {
+    run: () => {
+      playerBrowserAPI.createGamepadMenuInput().stop();
     },
   });
   define('player-browser.resolveControlButtons', {

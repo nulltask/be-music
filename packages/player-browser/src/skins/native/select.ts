@@ -7,6 +7,7 @@ export function mountSelect(
   actions: BeMusicDOMSelectActions,
 ): BeMusicDOMScreen<BeMusicDOMSelectFrame> {
   return mountElement(container, 'be-music-select-screen', {
+    'folder-filter-change': (event) => actions.filterFolder?.((event as BeMusicUIEvent<'folder-filter-change'>).detail),
     'search-change': (event) => actions.search((event as BeMusicUIEvent<'search-change'>).detail.value),
     'selection-change': (event) => actions.focus((event as BeMusicUIEvent<'selection-change'>).detail.index),
     'activate-request': () => actions.activate(),

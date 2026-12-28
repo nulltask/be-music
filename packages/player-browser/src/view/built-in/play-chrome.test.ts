@@ -1,4 +1,4 @@
-import { cabinetStage } from '@be-music/player-skin-sdk';
+import { cabinetStage, resolveScorePace } from '@be-music/player-skin-sdk';
 import { Container } from 'pixi.js';
 import { expect, test, vi } from 'vite-plus/test';
 import {
@@ -74,6 +74,33 @@ test('hands the frame’s best record, course, player and lane option to the ski
     keyBeams: { '11': 1 },
   });
   expect(runtime.targetEXScore).toBeUndefined();
+});
+
+test('paces the target and the judgment’s difference by the notes judged, whatever the empty POORs and mine hits', () => {
+  // Halfway through a 100-note chart, every note a PGREAT; LR2's POOR counts the presses that hit nothing and the mines.
+  const runtimeOf = (emptyPoor: number, minePoor: number) => {
+    const ctx = chromeContext({
+      scoreTargets: { targetEXScore: 180, targetLabel: 'RIVAL', bestEXScore: 160 },
+      playOptions: { random1P: 'OFF', judgeTargetDiff: true } as never,
+    });
+    const hits = { total: 100, score: 0, exScore: 100, perfect: 50, great: 0, good: 0, bad: 0 };
+    const score = { ...hits, poor: minePoor, shownPoor: emptyPoor + minePoor, emptyPoor, minePoor };
+    Object.assign(ctx.play, {
+      score,
+      judgeSideState: { '1P': { judge: 'PERFECT', combo: 50, until: 1 } },
+      secondPlayer: { score, playState: ctx.play.playState },
+    });
+    return resolveSkinlessGameplayChromeRuntime(ctx);
+  };
+  const clean = runtimeOf(0, 0);
+  const stray = runtimeOf(20, 5);
+  expect(resolveScorePace(clean)).toMatchObject({ target: { pace: 90, diff: 10 }, best: { pace: 80 } });
+  expect(resolveScorePace(stray)).toMatchObject({ target: { pace: 90, diff: 10 }, best: { pace: 80 } });
+  expect(stray.judgeSides?.[0]?.targetDiff).toBeDefined();
+  expect(stray.judgeSides?.[0]?.targetDiff).toEqual(clean.judgeSides?.[0]?.targetDiff);
+  // The POOR shown keeps them, and so does the BP of either player.
+  expect(stray).toMatchObject({ poor: 25, judgmentTotals: { judgedNotes: 50, comboBreaks: 0, missCount: 25 } });
+  expect(stray.secondPlayer).toMatchObject({ poor: 25, judgmentTotals: { judgedNotes: 50, missCount: 25 } });
 });
 
 test('leaves out a best record of zero and what a frame does not carry', () => {
@@ -291,4 +318,41 @@ test('the judgment’s target difference follows its own option and the score gr
   expect(
     resolveJudgeTargetDiff({ judgeTargetDiff: true }, { ...score, targetEXScore: 150, targetPaceEXScore: 68 }),
   ).toEqual({ diff: 12, text: '+12', tone: 'ahead' });
+});
+
+test.each([
+  ['26', '14'],
+  ['17', '7'],
+] as const)('shows a foot pedal chart on %s as one 7 KEY side with one judgment plate', (pedal, chartPlayVariant) => {
+  const context = chromeContext();
+  Object.assign(context.play, {
+    chartPlayVariant,
+    footPedalChannel: pedal,
+    laneChannels: ['11', '12', '13', '14', '15', '18', '19', pedal, '16'],
+    judgeSideState: {
+      '1P': { until: 1, judge: 'GREAT', combo: 3, timings: {} },
+      '2P': { until: 1, judge: 'POOR', combo: 0, timings: {} },
+    },
+  });
+  const runtime = resolveSkinlessGameplayChromeRuntime(context);
+  expect(runtime.playVariant).toBe('7');
+  expect(runtime.judgeSides?.map((state) => state.side)).toEqual(['1P']);
+});
+
+test('lays the lanes out again when the foot pedal changes', () => {
+  const play = {
+    chartPlayVariant: '7',
+    laneChannels: ['11', '12', '13', '14', '15', '18', '19', '17', '16'],
+  };
+  const context = {
+    play,
+    layoutMode: 'standard',
+    beMusicStage: cabinetStage,
+    laneGeometryCache: undefined,
+  } as unknown as LaneGeometryContext;
+  const plain = resolveLaneGeometry(context);
+  expect(resolveLaneGeometry(context)).toBe(plain);
+  Object.assign(play, { footPedalChannel: '17' });
+  const pedal = resolveLaneGeometry(context);
+  expect(pedal.lanes.find((lane) => lane.channel === '17')).toMatchObject({ isPedal: true, side: '1P' });
 });

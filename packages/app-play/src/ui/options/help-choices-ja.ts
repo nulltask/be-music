@@ -1,9 +1,10 @@
+import { SUPPORTED_KEYS_FILTERS, BUILT_IN_KEYS_FILTER_CYCLE } from '@be-music/player-scene-model';
 import type { OptionHelpChoice, OptionHelpChoices } from './help-choices.ts';
 
 // The union of every ruleset's gauges: the help drops the ones the list does not offer under the rules in force.
 const GAUGES: readonly OptionHelpChoice[] = [
   ['GROOVE', 'LR2 の通常ゲージ。20 % から始まり、80 % 以上で終えるとクリアです (LR2 のルールでの既定)。'],
-  ['NORMAL', '通常ゲージ。ボーダー以上で終えるとクリアです (beatoraja と ???? のルールでの既定)。'],
+  ['NORMAL', '通常ゲージ。ボーダー以上で終えるとクリアです (beatoraja と DX Mode のルールでの既定)。'],
   ['EASY', '通常ゲージよりミスで減りにくい回復ゲージ。クリアのボーダーは通常ゲージと同じです。'],
   ['ASSIST EASY', 'beatoraja の最もやさしいゲージ。クリアのボーダーが低く、7 鍵で 60 %、5 鍵で 50 % です。'],
   ['ASSISTED EASY', 'AC の最もやさしいゲージ。60 % でクリアになり、ランプは ASSIST EASY です。'],
@@ -29,7 +30,7 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ['MIRROR', '鍵盤のレーンの並びを左右反転します。スクラッチはそのままです。'],
   ['RANDOM', '鍵盤のレーンを譜面全体で 1 回だけ入れ替えます。スクラッチはそのままです。'],
   [
-    'S-RANDOM (LR2 / ????)',
+    'S-RANDOM (LR2 / DX Mode)',
     'ノーツをタイムラインごとにランダムな鍵盤のレーンへ置きます。同じレーンの連打は避けません。',
   ],
   [
@@ -62,8 +63,8 @@ const LANE_OPTIONS: readonly OptionHelpChoice[] = [
   ],
   ['S-RANDOM PLAYABLE (beatoraja)', '9 鍵専用。タイムラインごとに置き、3〜6 個の同時押しを押せる形に保ちます。'],
   ['CONVERGE (beatoraja)', '9 鍵専用。空いているレーンのうち、連打がいちばん長く続いているレーンへ置きます。'],
-  ['SYNCHRONIZE RANDOM (????)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤も同じレーン番号にします。'],
-  ['SYMMETRY RANDOM (????)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤はその左右反転にします。'],
+  ['SYNCHRONIZE RANDOM (DX Mode)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤も同じレーン番号にします。'],
+  ['SYMMETRY RANDOM (DX Mode)', '1P の鍵盤に RANDOM を 1 回かけ、2P の鍵盤はその左右反転にします。'],
 ];
 
 const LANE_COVERS: readonly OptionHelpChoice[] = [
@@ -85,14 +86,16 @@ const REPLAY_AUTO_SAVE_RULES: readonly OptionHelpChoice[] = [
   ['Better or equal clear lamp', 'クリアランプがベスト記録以上のときに保存します。'],
   ['Any of them better', 'EX スコア、BP、最大コンボ、クリアランプのどれかが更新されたときに保存します。'],
   ['Always', 'スコアを残せるプレイを毎回保存します。最新のプレイが残ります (スロット 4 の既定)。'],
+  ['Clear (LR2)', 'ベスト記録にかかわらず、クリアしたプレイを毎回保存します。'],
+  ['Full combo (LR2)', 'ベスト記録にかかわらず、フルコンボのプレイを毎回保存します。'],
 ];
 
 export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
   'Play options': {
     'Judgment windows': [
       ['LR2', 'LR2 の判定幅、ゲージ、ランプ。ロングノートは始点だけを判定します (既定)。'],
-      ['beatoraja', 'beatoraja の判定幅とゲージ。LN MODE、CUSTOM JUDGE、Judge algorithm を選べます。'],
-      ['????', 'AC の固定の判定幅とゲージ。ロングノートはすべてチャージノートで、ANY KEY (PC) を選べます。'],
+      ['beatoraja', 'beatoraja の判定幅とゲージ。CUSTOM JUDGE と Judge algorithm を選べます。'],
+      ['DX Mode', 'AC の固定の判定幅とゲージ。ロングノートはすべてチャージノートで、ANY KEY (PC) を選べます。'],
       [
         'plugout',
         'plugout4 -ARCADE EDITION- のランクごとの判定幅、ゲージ、10 万点満点のスコアとランプ。ロングノートはすべてチャージノートです。',
@@ -100,10 +103,10 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
     ],
     Gauge: GAUGES,
     'Judge algorithm': [
-      ['Source default', 'LR2 と ???? のルールでは、届く範囲でいちばん早いノーツを常に判定します。'],
+      ['Source default', 'LR2 と DX Mode のルールでは、判定範囲内で最も早いノーツを判定します。'],
       ['Combo', '前のノーツが GOOD の判定幅を過ぎてから、後ろのノーツの判定に移ります (既定)。'],
       ['Duration', '押した時刻にいちばん近いノーツを判定します。'],
-      ['Lowest', '届く範囲でいちばん早いノーツを常に判定します。'],
+      ['Lowest', '判定範囲内で最も早いノーツを判定します。'],
     ],
     'bmson TOTAL 0': [
       ['Native compatibility', 'TOTAL が 0 の bmson 譜面を、beatoraja と同じく既定の TOTAL で回復させます (既定)。'],
@@ -161,6 +164,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['Alternate', 'スクラッチのレーンと予備のレーンのうち、最後に叩いてから長く空いているほうに置きます。'],
     ],
+    'Play side (SP)': [
+      ['1P', '5 鍵と 7 鍵の譜面を 1P 側で遊びます。Z S X D C F V と左 Shift で、スクラッチは左です (既定)。'],
+      [
+        '2P',
+        '2P 側で遊びます。B H N J M K , と右 Shift (2P のキーを設定していればそのキー) で、内蔵スキンはレーンを右に、スクラッチをその右に描きます。',
+      ],
+    ],
     Battle: [
       ['OFF', '譜面をそのまま遊びます。'],
       ['CHART HEADER', 'LR2 のルールで BMS 譜面の #PLAYER に従います。2 は COUPLE、4 は 2 人プレイの BATTLE です。'],
@@ -180,13 +190,20 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['BATTLE (beatoraja)', '1 人で両側を遊びます。5 鍵、7 鍵、24 鍵の譜面を地雷も含めて 2P 側に複製します。'],
       ['BATTLE AS (beatoraja)', 'BATTLE (beatoraja) に加えて、両側のスクラッチのノーツを BGM にします。'],
-      ['BATTLE (????)', '7 鍵の譜面を両側に複製し、1 人で両側を遊びます。プレイの記録は残りません。'],
+      ['BATTLE (DX Mode)', '7 鍵の譜面を両側に複製し、1 人で両側を遊びます。プレイの記録は残りません。'],
       [
-        '2P PLAY (????)',
+        '2P PLAY (DX Mode)',
         '2 人プレイ。判定とゲージはプレイヤーごとです。5 鍵と 7 鍵の譜面は地雷も含めてまるごと複製します。',
       ],
     ],
     'Gauge 2P': GAUGES,
+    'Note at measure 0': [
+      [
+        'Shift one measure (LR2)',
+        '先頭にノーツがある譜面を、LR2 と同じく空の小節を 1 つ挟んで 1 小節ずらして再生します (既定)。',
+      ],
+      ['Do not shift', '譜面のとおりに再生します。先頭のノーツは、プレイが始まった時点で判定ラインの上にあります。'],
+    ],
     Scroll: [
       ['OFF', '譜面のとおりにスクロールします (既定)。'],
       ['REMOVE (beatoraja)', 'BPM の変化、STOP、スクロールの変化をなくし、最初の BPM のまま描きます。'],
@@ -212,9 +229,15 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ],
       ['LN REMOVE (beatoraja)', 'スクラッチのレーンも含め、すべてのロングノートを始点のノーツにします。'],
       ['ADD LN (beatoraja)', 'ノーツを次の行まで伸ばして LN にします。割合は Long-note add rate で決まります。'],
-      ['ADD CN (beatoraja)', 'ADD LN と同じく CN を作ります。LN と違うのは beatoraja のルールのときだけです。'],
-      ['ADD HCN (beatoraja)', 'ADD LN と同じく HCN を作ります。LN と違うのは beatoraja のルールのときだけです。'],
+      ['ADD CN (beatoraja)', 'ADD LN と同じく CN を作ります。終点も判定します。'],
+      ['ADD HCN (beatoraja)', 'ADD LN と同じく HCN を作ります。終点も判定し、押していない間はゲージが減ります。'],
       ['ADD ALL (beatoraja)', 'ADD LN と同じく作り、足すノーツごとに LN、CN、HCN のどれかを選びます。'],
+    ],
+    'Long Note Override': [
+      ['AUTO', '譜面が指定した種類 (LN、CN、HCN、HLN) のまま遊びます (既定)。'],
+      ['FORCE LN', 'すべてのロングノートを LN で遊びます。判定は 1 回で、終点は判定しません。'],
+      ['FORCE CN', 'すべてのロングノートを CN で遊びます。終点も判定します。'],
+      ['FORCE HCN', 'すべてのロングノートを HCN で遊びます。終点も判定し、押していない間はゲージが減ります。'],
     ],
     'EXTRA minimum level (LR2)': [
       ['LEVEL 1', '元のノーツとの間隔を最も広く取ります。足すノーツは最も少なくなります (既定)。'],
@@ -310,8 +333,23 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
           'IR RANK TOP 45%',
           'IR RANK TOP 50%',
         ],
-        'ランキングの上位からその割合の位置のスコア。',
+        'ランキングの上位から数えて、指定した割合に当たる順位のスコア。',
         'IR RANK TOP n%',
+      ],
+      [
+        ['RIVAL TOP', 'RIVAL RANK 2', 'RIVAL RANK 3'],
+        'Scoreboard のライバルと自己ベストを並べたときの n 位のスコア。n 位までいないときは最下位のスコア。',
+        'RIVAL TOP / RIVAL RANK n',
+      ],
+      [
+        ['RIVAL NEXT 1', 'RIVAL NEXT 2', 'RIVAL NEXT 3'],
+        'ライバルと自己ベストを並べたときの、自己ベスト (1)、その 1 つ上 (2)、2 つ上 (3) のスコア。beatoraja と同じ数え方です。',
+        'RIVAL NEXT n',
+      ],
+      [
+        ['RIVAL 1', 'RIVAL 2', 'RIVAL 3'],
+        'Scoreboard のライバルページで並べた順で n 番目のライバルの自己ベスト。そのライバルがこの譜面を遊んでいなければ、ターゲットは出ません。',
+        'RIVAL n',
       ],
       ['SCORE RATE', '最大スコアに対する Target score rate (%) の割合のスコア。'],
     ],
@@ -324,6 +362,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
         'REPLAY SLOT 1 – 4',
       ],
       ['SCOREBOARD TOP', 'その譜面の Scoreboard ランキング (今のルール) の 1 位のリプレイ。'],
+      ['RIVAL TOP', 'Scoreboard のライバルの中で、その譜面 (今のルール) の 1 位のリプレイ。ログインが必要です。'],
       ['REPLAY FILE', 'Ghost replay file… で選んだファイル。その譜面で記録したものだけ使えます。'],
     ],
     'Ghost mode': [
@@ -433,6 +472,12 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['LEVEL', 'レベルの低い順に並べます。同じレベルはタイトル順です。'],
       ['TITLE', 'タイトル順に並べます。'],
       ['CLEAR', 'クリアランプ順。記録が並び順に反映されるまでは、タイトル順に並べます。'],
+      [
+        'RIVAL_DIFF',
+        '自分の EX スコアから、その譜面で最もスコアの高いライバルの EX スコアを引いた差の順。大きく負けている譜面から並べます。',
+      ],
+      ['RANK', 'Scoreboard での自分の順位の順。上位の譜面から並べます。'],
+      ['CLEAR_RATE', '遊んだ人のうちクリアした人の割合の順。割合の高い譜面から並べます。'],
     ],
     'Key filter': [
       ['ALL', 'すべてのキーモードを並べます。'],
@@ -441,6 +486,13 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
       ['KEYS_10', '10 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_14', '14 鍵 (DP) の譜面だけを並べます。'],
       ['KEYS_9', '9 鍵の譜面だけを並べます。'],
+      ['KEYS_24', '24 鍵の譜面だけを並べます。'],
+      ['KEYS_48', '48 鍵（DP）の譜面だけを並べます。'],
+      [
+        SUPPORTED_KEYS_FILTERS.slice(BUILT_IN_KEYS_FILTER_CYCLE.length),
+        '選んだ鍵数の譜面だけを並べます。',
+        'generic-Nkeys',
+      ],
     ],
     'Difficulty filter': [
       ['ALL', 'すべての難易度を並べます。'],
@@ -453,7 +505,7 @@ export const OPTION_HELP_CHOICES_JA: OptionHelpChoices = {
   },
   Course: {
     'NONSTOP placement': [
-      ['intended', '各ステージを前のステージの位置から始めます。bmson のステージもつなげます (既定)。'],
+      ['intended', '前のステージの最後の小節線から次のステージを始めます。bmson のステージにも対応します（既定）。'],
       ['lr2', 'LR2 の挙動 (不具合も含む) のとおりにステージを置きます。BMS のステージだけ使えます。'],
     ],
   },

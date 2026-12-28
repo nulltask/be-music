@@ -1,0 +1,390 @@
+import type { Locale } from '@be-music/service-web-theme';
+
+interface Item {
+  title: string;
+  text: string;
+}
+
+/** One service's section: what it is for, its button, its features and its screenshot. */
+export interface ServiceCopy {
+  lead: string;
+  open: string;
+  items: readonly Item[];
+  screenshotAlt: string;
+}
+
+/** What the Registry offers to one group of its users. */
+export interface RegistryAudience {
+  heading: string;
+  items: readonly Item[];
+}
+
+export interface IntroductionCopy {
+  title: string;
+  description: string;
+  heading: string;
+  lead: readonly [string, string];
+  play: string;
+  signUp: string;
+  dashboard: string;
+  cost: string;
+  services: {
+    play: ServiceCopy;
+    scoreboard: ServiceCopy & { submissionNote: string };
+    /** The two audiences stand side by side, so both have the same number of items. */
+    registry: Omit<ServiceCopy, 'items'> & {
+      audiences: readonly [players: RegistryAudience, authors: RegistryAudience];
+    };
+  };
+  account: Item & { benefits: readonly string[] };
+  source: Item;
+  sourceLink: string;
+  faq: { heading: string; items: readonly Item[] };
+  closing: { heading: string; text: string };
+}
+
+const ja: IntroductionCopy = {
+  title: 'Be-Music - BMS を、ブラウザで。',
+  description:
+    'Be-Music は、BMS・bmson の譜面をブラウザで遊び、スコアを比べ、自分の作品を公開できるオープンソースの Web サービスです。',
+  heading: 'BMS を、ブラウザで。',
+  lead: [
+    'お気に入りの譜面を遊ぶ。ライバルとスコアを競う。自分の作品を公開する。',
+    'Be-Music なら、すべてブラウザで楽しめます。',
+  ],
+  play: 'プレイする',
+  signUp: '新規登録・ログイン',
+  dashboard: 'ダッシュボードを開く',
+  cost: '無料・インストール不要。アカウントなしでも遊べます。',
+  services: {
+    play: {
+      lead: 'いつもの譜面も、初めて出会う楽曲も。インストール不要の BMS プレイヤーです。',
+      open: 'Play を開く',
+      screenshotAlt:
+        'Be-Music Play のプレイ画面。左にスクラッチと 7 鍵のレーン、中央にスコアグラフ、右に曲名と判定の内訳が並ぶ。',
+      items: [
+        {
+          title: '手元の譜面をそのままプレイ',
+          text: 'BMS、PMS、bmson に対応。フォルダや ZIP をそのまま開けます。ファイルはサーバーに送信されません。',
+        },
+        {
+          title: '新しい楽曲に出会う',
+          text: 'Registry で公開されている楽曲を、選曲画面から探してすぐに遊べます。',
+        },
+        {
+          title: 'PC でも、スマートフォンでも',
+          text: '5、7、9、10、14、24、48 鍵に対応。キーボード、コントローラー、タッチ操作で遊べます。',
+        },
+        {
+          title: '慣れ親しんだプレイ環境で',
+          text: 'LR2・beatoraja のスキンやコースファイルを読み込めます。判定ルールとゲージの仕様も、LR2・beatoraja からそれぞれ独立して選べます。',
+        },
+        {
+          title: '苦手なところを集中練習',
+          text: '練習したい小節を選んで、何度でもくり返しプレイ。テンポを落として練習することもできます。',
+        },
+        {
+          title: 'ゴーストに挑戦',
+          text: '自己ベスト、ライバル、ランキング 1\u00a0位のリプレイと競えます。',
+        },
+      ],
+    },
+    scoreboard: {
+      lead: 'ライバルと競う。自己ベストを更新する。毎日のプレイが記録に残る、オンラインランキングです。',
+      submissionNote: '※ スコアの送信は、Play の設定で有効にした場合のみ行われます。',
+      open: 'Scoreboard を開く',
+      screenshotAlt:
+        'Scoreboard の譜面ごとのランキング。順位、クリアランプ、プレイヤー名、BP、EX スコアとランクが 1 行ずつ並ぶ。',
+      items: [
+        {
+          title: 'ひとつのプレイで、3\u00a0つのランキングに',
+          text: 'リプレイをサーバーで再判定し、LR2、beatoraja、DX Mode それぞれのルールでスコアを記録します。',
+        },
+        {
+          title: 'ライバルと競う',
+          text: '自己ベストを抜かれた譜面とその点差を、Play の選曲画面で確認できます。',
+        },
+        {
+          title: '次の目標を見つける',
+          text: 'あと少しでクリアできる譜面や、もう少しで順位が上がる譜面を、Play の選曲画面から探せます。',
+        },
+      ],
+    },
+    registry: {
+      lead: 'BMS の楽曲を見つけて遊べます。作者は、アップロードから公開までをブラウザだけで済ませられます。',
+      open: 'Registry を開く',
+      screenshotAlt:
+        'Registry の楽曲のページ。曲名の下に、プレイ、ダウンロード、ライブラリへの追加のボタンと、譜面のプレビューがある。',
+      audiences: [
+        {
+          heading: '楽曲に出会う',
+          items: [
+            {
+              title: '気になる楽曲をその場でプレイ',
+              text: '楽曲のページでプレビューを試聴。気に入ったら、ダウンロードせずにそのまま Play で遊べます。',
+            },
+            {
+              title: '好きなアーティストの新作をチェック',
+              text: 'アーティストやチームをライブラリに追加すると、新作が自動的に Play の選曲画面に並びます。',
+            },
+            {
+              title: 'パッケージでまとめて追加',
+              text: '気になるパッケージを選んで、収録曲をまとめて Play に追加できます。',
+            },
+            {
+              title: '手元のプレイヤーでも楽しめる',
+              text: '作者がダウンロードを許可している楽曲は、ZIP で保存して、普段使っている BMS プレイヤーでも遊べます。',
+            },
+          ],
+        },
+        {
+          heading: '作品を届ける',
+          items: [
+            {
+              title: '公開まで、すべてブラウザで',
+              text: '作品のアップロードからファイルのチェック、テストプレイ、公開までをブラウザで完結できます。',
+            },
+            {
+              title: '作品に合わせた配信設定',
+              text: 'ブラウザでのプレイ、ダウンロード、ファイルの変換など、許可する用途を楽曲ごとに選べます。',
+            },
+            {
+              title: '仲間と一緒に作品を管理',
+              text: 'チームを作成し、メンバーの役割に応じて作品を共同管理できます。',
+            },
+            {
+              title: '作品をまとめて配信',
+              text: '複数の楽曲をパッケージにまとめて公開できます。アルバムやイベントの作品集にも活用できます。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  account: {
+    title: 'アカウントを作ると、もっと楽しめます。',
+    benefits: [
+      'ランキングに参加してライバルと競う',
+      '複数の端末でライブラリを同期する',
+      '自分の作品を Registry で公開する',
+      'チームを作って仲間と作品を管理する',
+    ],
+    text: 'パスキーならメールアドレスもパスワードも不要。Google や Discord でも登録できます。',
+  },
+  source: {
+    title: '一緒に、Be-Music を育てよう。',
+    text: 'Be-Music はオープンソースのプロジェクトです。不具合の報告、機能の提案、コードの改善など、どなたでも開発に参加できます。',
+  },
+  sourceLink: 'GitHub で見る',
+  faq: {
+    heading: 'よくある質問',
+    items: [
+      {
+        title: 'BMS とは何ですか？',
+        text: 'BMS（Be-Music Source）は、音楽ゲームのための譜面フォーマットです。1998 年に誕生し、現在も世界中のクリエイターによって新しい作品が発表されています。',
+      },
+      {
+        title: '無料で遊べますか？',
+        text: 'はい。Be-Music のすべてのサービスを無料で利用できます。',
+      },
+      {
+        title: 'アカウント登録は必要ですか？',
+        text: '遊ぶだけなら登録は不要です。ランキングへの参加や作品の公開には、アカウント登録が必要です。',
+      },
+      {
+        title: 'スマートフォンでも遊べますか？',
+        text: 'はい。スマートフォンやタブレットでもタッチ操作で遊べます。ただし、端末やブラウザによっては、音声の遅延や描画性能に差があります。',
+      },
+      {
+        title: '楽曲はどこで手に入りますか？',
+        text: 'Registry で公開されている楽曲を、そのままブラウザで遊べます。作者のサイトや BMS イベントなどで配布されている作品も、フォルダや ZIP から読み込めます。',
+      },
+      {
+        title: '手元のファイルはサーバーに送信されますか？',
+        text: 'Play で読み込んだファイルは端末内で処理されます。スコアの送信を有効にした場合は、リプレイなどのプレイデータが Scoreboard に送信されます。',
+      },
+      {
+        title: 'パブリックベータとは何ですか？',
+        text: '正式リリースに向けて、開発中のサービスを公開している期間です。機能や仕様の変更に伴い、スコアや登録データを予告なく削除する場合があります。',
+      },
+    ],
+  },
+  closing: {
+    heading: 'はじめての BMS も、いつもの BMS も。',
+    text: '譜面を持っていなくても大丈夫。公開中の楽曲から選んで、すぐに遊べます。',
+  },
+};
+
+const en: IntroductionCopy = {
+  title: 'Be-Music - Play BMS in your browser',
+  description:
+    'Be-Music is a set of open-source web services for BMS and bmson charts: play them in your browser, compare scores and publish your own.',
+  heading: 'Play BMS in your browser',
+  lead: [
+    'Play your favorite charts. Beat your rivals’ scores. Publish your own work.',
+    'With Be-Music, you can do it all in your browser.',
+  ],
+  play: 'Play',
+  signUp: 'Sign up or sign in',
+  dashboard: 'Open the Dashboard',
+  cost: 'Free to play. No installation or account required.',
+  services: {
+    play: {
+      lead: 'Rediscover your favorite charts and find new tracks to play. This BMS player runs in your browser with nothing to install.',
+      open: 'Open Play',
+      screenshotAlt:
+        'The Be-Music Play screen: the turntable and seven key lanes on the left, a score graph in the middle, the track title and judge counts on the right.',
+      items: [
+        {
+          title: 'Play your own charts',
+          text: 'Open a folder or ZIP file containing BMS, PMS or bmson charts. Your files stay on your device.',
+        },
+        {
+          title: 'Discover new tracks',
+          text: 'Browse tracks from the Registry on the music selection screen and play them right away.',
+        },
+        {
+          title: 'Play on your computer or phone',
+          text: 'Play 5-, 7-, 9-, 10-, 14-, 24- and 48-key charts with a keyboard, a controller or a touchscreen.',
+        },
+        {
+          title: 'Keep your familiar setup',
+          text: 'Load your LR2 or beatoraja skins and course files. Choose LR2 or beatoraja independently for judgment rules and gauge behavior.',
+        },
+        {
+          title: 'Practice tricky sections',
+          text: 'Select the bars you want to practice and loop them as often as you like. You can slow down the tempo, too.',
+        },
+        {
+          title: 'Challenge a ghost',
+          text: 'Play against a replay of your personal best, a rival’s run or the top score on the chart.',
+        },
+      ],
+    },
+    scoreboard: {
+      lead: 'Compete with rivals. Beat your personal best. Track your progress day by day in the online rankings.',
+      submissionNote: 'Play only sends your scores if you enable score submission in its settings.',
+      open: 'Open the Scoreboard',
+      screenshotAlt:
+        "A chart's ranking on the Scoreboard: each row has a position, clear lamp, player, bad and poor count, EX score and rank.",
+      items: [
+        {
+          title: 'One play, three rankings',
+          text: 'The server scores your replay under the LR2, beatoraja and DX Mode rules and records a score for each.',
+        },
+        {
+          title: 'Compete with rivals',
+          text: 'When a rival beats your personal best, the music selection screen in Play shows the chart and the point difference.',
+        },
+        {
+          title: 'Find your next goal',
+          text: 'Use the music selection screen in Play to find charts where you’re close to a clear or just a few points from moving up a rank.',
+        },
+      ],
+    },
+    registry: {
+      lead: 'Find BMS tracks and play them. Authors do everything from upload to release in the browser.',
+      open: 'Open the Registry',
+      screenshotAlt:
+        "A track's page on the Registry: buttons to play it, download it and add it to a library, above a preview of the chart.",
+      audiences: [
+        {
+          heading: 'Discover tracks',
+          items: [
+            {
+              title: 'Play a track on the spot',
+              text: 'Listen to a preview on the track page. If you like it, open it in Play without downloading it first.',
+            },
+            {
+              title: 'Keep up with your favorite artists',
+              text: 'Add an artist or team to your library and their new tracks will automatically appear on the music selection screen in Play.',
+            },
+            {
+              title: 'Add a whole package',
+              text: 'Choose a package and add all its tracks to Play at once.',
+            },
+            {
+              title: 'Play in your favorite BMS player',
+              text: 'If the author allows downloads, save the track as a ZIP file and play it in your usual BMS player.',
+            },
+          ],
+        },
+        {
+          heading: 'Share your work',
+          items: [
+            {
+              title: 'Publish right from your browser',
+              text: 'Upload your work, check the files, test your charts and publish, all in your browser.',
+            },
+            {
+              title: 'Choose how to share each track',
+              text: 'Decide whether to allow browser play, downloads and file conversion for each track.',
+            },
+            {
+              title: 'Manage your work as a team',
+              text: 'Create a team and manage your work together. Each member’s role determines what they can do.',
+            },
+            {
+              title: 'Release tracks together',
+              text: 'Publish multiple tracks as a package to share an album or a collection of entries from a BMS event.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  account: {
+    title: 'What you can do with an account',
+    benefits: [
+      'Compete with rivals in the rankings',
+      'Sync your library across devices',
+      'Publish your work on the Registry',
+      'Create a team and manage your work together',
+    ],
+    text: 'Sign up with a passkey without an email address or password. You can also use Google or Discord.',
+  },
+  source: {
+    title: 'Help shape Be-Music',
+    text: 'Be-Music is an open-source project. Anyone can contribute by reporting bugs, suggesting features or improving the code.',
+  },
+  sourceLink: 'View on GitHub',
+  faq: {
+    heading: 'Questions',
+    items: [
+      {
+        title: 'What is BMS?',
+        text: 'BMS (Be-Music Source) is a chart format for rhythm games. It dates back to 1998, and creators around the world still release new works today.',
+      },
+      {
+        title: 'Can I play for free?',
+        text: 'Yes. All Be-Music services are free.',
+      },
+      {
+        title: 'Do I need an account?',
+        text: 'You can play without an account. You need one to join the rankings or publish your work.',
+      },
+      {
+        title: 'Can I play on a smartphone?',
+        text: 'Yes. You can play on a smartphone or tablet using touch controls. Audio latency and graphics performance may vary by device and browser.',
+      },
+      {
+        title: 'Where can I find tracks?',
+        text: 'You can play tracks from the Registry directly in your browser. You can also load tracks distributed through creators’ websites or BMS events from a folder or ZIP file.',
+      },
+      {
+        title: 'Does Play upload my files?',
+        text: 'Play processes your files on your device. If you enable score submission, Play sends gameplay data, including replays, to the Scoreboard.',
+      },
+      {
+        title: 'What is the public beta?',
+        text: 'The public beta lets you try Be-Music while we prepare for the official release. As features and specifications change, we may delete scores and account data without notice.',
+      },
+    ],
+  },
+  closing: {
+    heading: 'Your first BMS chart or an old favorite.',
+    text: 'No charts of your own? Pick a track from the Registry and start playing right away.',
+  },
+};
+
+export const INTRODUCTION_COPY: Readonly<Record<Locale, IntroductionCopy>> = { ja, en };

@@ -85,12 +85,12 @@ describe('chart selection', () => {
   });
 
   test('listChartFiles: picks up every chart extension the test/fixtures corpus uses', async () => {
-    // The allow-list has four BMS-family extensions plus `.bmson`. Pointing it at the shared fixture directory keeps
+    // The allow-list has the BMS-family extensions, KaleidBeat's `.bmd` and `.bmson`. Pointing it at the shared fixture directory keeps
     // it honest against real files instead of synthetic names — `.bml` in particular had no fixture to open.
     const files = await listChartFiles(resolve(rootDir, 'test/fixtures'));
     const extensions = new Set(files.map((file) => extname(file).toLowerCase()));
 
-    expect(extensions).toEqual(new Set(['.bms', '.bme', '.bml', '.pms', '.bmson']));
+    expect(extensions).toEqual(new Set(['.bms', '.bme', '.bml', '.pms', '.bmd', '.bmson']));
     expect(files.some((file) => file.endsWith('7key-longnote.bml'))).toBe(true);
   });
 
@@ -118,7 +118,9 @@ describe('chart selection', () => {
   });
 
   test('buildChartSelectionEntries: counts the notes a play scores (no FREE ZONE, .pms channel 17 is a key)', async () => {
-    const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-notes-'));
+    // Not mkdtemp: `fp` among its random letters would make channel 17 a foot pedal.
+    const chartDir = join(tmpdir(), `be-music-chart-selection-notes-${process.pid}`);
+    await mkdir(chartDir, { recursive: true });
     tempDirectories.push(chartDir);
     const body = ['#BPM 120', '#00111:01', '#00116:01', '#00117:01', '#00118:01'].join('\n');
     const bmsPath = join(chartDir, 'free-zone.bms');
@@ -133,6 +135,17 @@ describe('chart selection', () => {
     };
     expect(totalNotes(bmsPath)).toBe(3);
     expect(totalNotes(pmsPath)).toBe(3);
+  });
+
+  test('buildChartSelectionEntries: counts a judged FREE ZONE once and leaves the scratch notes inside it out', async () => {
+    const chartDir = await mkdtemp(join(tmpdir(), 'be-music-chart-selection-zone-'));
+    tempDirectories.push(chartDir);
+    const zonePath = join(chartDir, 'zone.bms');
+    // A tap, a one-beat zone at the start of measure 1 with two scratch notes in it, and a scratch note after it.
+    await writeFile(zonePath, ['#BPM 120', '#00011:01', '#001SF:01000000', '#00116:0101000000000100'].join('\n'));
+    const entries = await buildChartSelectionEntries(chartDir, [zonePath]);
+    const entry = entries.find((candidate) => candidate.kind === 'chart');
+    expect(entry?.kind === 'chart' ? entry.totalNotes : undefined).toBe(3);
   });
 
   test('buildChartSelectionEntries: carries BMS #BANNER into music-select metadata', async () => {

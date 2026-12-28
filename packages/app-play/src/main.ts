@@ -1,3 +1,5 @@
+import { localOnly } from './local-only.ts';
+import { LOCAL_OWNER, readLibraryOwner, setLibraryOwner, UNVERIFIED_OWNER } from './services/library-owner.ts';
 import { onPlayerLangChange } from './player-copy.ts';
 import { defineServiceUI } from '@be-music/service-web-theme/client';
 import { render } from 'lit';
@@ -28,6 +30,7 @@ import { waitForDefaultUIFonts } from './services/built-in-skins.ts';
 import { isTestHookEnabled, TestHookRecorder } from './test-hook.ts';
 import { liveTestHookState } from './services/test-hook.ts';
 import { registerServiceWorker, shouldRegisterServiceWorker } from './service-worker/register.ts';
+import './web-fonts.ts';
 import './styles.css';
 
 let workerStorage: Storage | undefined;
@@ -46,6 +49,7 @@ configureBGAVideoWorkers({
 });
 // Loudness normalization measures a chart's mix once and keeps the result in IndexedDB.
 configureLoudnessMeasurementStore(createIndexedDBLoudnessStore());
+window.addEventListener('online', () => void optionSettingsSync.retryLibraryEdits());
 window.addEventListener('pagehide', (event) => {
   void optionSettingsSync.flush();
   if (!event.persisted) disposeBrowserWorkers();
@@ -64,6 +68,7 @@ renderStartAccountLoading(app);
 // do this BEFORE constructing the player app so that even a hard-fail (Pixi `Application.init()` throwing on a no-WebGL2
 // browser) still leaves the user looking at the unsupported-browser message rather than a blank canvas.
 const browserCompat = checkBrowserCompat();
+if (!browserCompat.ok) app.querySelector('.shell')?.classList.add('drop-prompt-open');
 renderBrowserCompatPanel(browserCompat);
 onPlayerLangChange(() => renderBrowserCompatPanel(browserCompat));
 
@@ -87,6 +92,7 @@ installDialogShortcuts();
 
 // The installable app's offline shell (`service-worker/`): production builds only, and never under the test hook.
 if (
+  !localOnly &&
   shouldRegisterServiceWorker({
     production: import.meta.env.PROD,
     testHook: isTestHookEnabled(window.location.href, import.meta.env.DEV),
@@ -96,8 +102,13 @@ if (
   registerServiceWorker(navigator.serviceWorker);
 }
 
-void waitForDefaultUIFonts()
-  .then(() => optionSettingsSync.reconcile())
+void Promise.all([
+  waitForDefaultUIFonts(),
+  localOnly
+    ? setLibraryOwner(LOCAL_OWNER)
+    : readLibraryOwner().then((owner) => setLibraryOwner(owner ?? UNVERIFIED_OWNER)),
+])
+  .then(() => (localOnly ? undefined : optionSettingsSync.reconcile()))
   .finally(() => {
     setBrowserWorkerCount(readWorkerCount(workerStorage, navigator.hardwareConcurrency));
     // `window.__beMusicTest` for the end-to-end suite (`?e2e=1` or a development build; `test-hook.ts`).
@@ -113,6 +124,7 @@ void waitForDefaultUIFonts()
         loadingLabel: document.querySelector<HTMLDivElement>('#loading-label')!,
         loadingBarFill: document.querySelector<HTMLElement>('#loading-bar-fill')!,
         loadingCounter: document.querySelector<HTMLDivElement>('#loading-counter')!,
+        loadingCancel: document.querySelector<HTMLButtonElement>('#loading-cancel')!,
       },
       deviceProfile,
       testHook,

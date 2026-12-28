@@ -118,14 +118,14 @@ export function collectScrollChanges(json: BeMusicJSON, sortedEvents: ReadonlyAr
     resolveBMSBase(json),
     sortedEvents,
     isScrollChannel,
-    true,
     json.sourceFormat === 'bmson',
   );
 }
 
 /**
- * The SPEED keyframes of a chart, in chart order: `SP` objects whose `#SPEEDxx` is a finite number of at least 0. Not
- * part of the package API (the chart fingerprint reads exact positions from the events).
+ * The SPEED keyframes of a chart, in chart order: `SP` objects whose `#SPEEDxx` is a finite number (negative values
+ * included, as in Bemuse and beatoraja). Not part of the package API (the chart fingerprint reads exact positions from
+ * the events).
  */
 export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArray<BeMusicEvent>): KeyframeChange[] {
   return collectKeyframeChanges(
@@ -133,7 +133,6 @@ export function collectSpeedChanges(json: BeMusicJSON, sortedEvents: ReadonlyArr
     resolveBMSBase(json),
     sortedEvents,
     (channel) => normalizeChannel(channel) === 'SP',
-    false,
     json.sourceFormat === 'bmson',
   );
 }
@@ -143,7 +142,6 @@ function collectKeyframeChanges(
   idBase: 36 | 62,
   sortedEvents: ReadonlyArray<BeMusicEvent>,
   isChannel: (channel: string) => boolean,
-  allowNegative: boolean,
   allowLongKeys: boolean,
 ): KeyframeChange[] {
   const changes: KeyframeChange[] = [];
@@ -156,7 +154,7 @@ function collectKeyframeChanges(
       continue;
     }
     const value = values[key];
-    if (typeof value !== 'number' || !Number.isFinite(value) || (!allowNegative && value < 0)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
       continue;
     }
     changes.push({ event, value });
@@ -180,7 +178,24 @@ export function createBeatAtSecondsResolver(json: BeMusicJSON): (seconds: number
   return createBeatAtSecondsResolverFromTimingResolver(resolver);
 }
 
-export function createBeatAtSecondsResolverFromTimingResolver(resolver: TimingResolver): (seconds: number) => number {
+/**
+ * The beat a chart is at `seconds` into it. A play can start before the chart does: with `startSeconds` below 0, the beats
+ * from there to beat 0 are negative and run at the header BPM ({@link TimingResolver.openingBPM}). A time before
+ * `startSeconds` stands at the start.
+ */
+export function createBeatAtSecondsResolverFromTimingResolver(
+  resolver: TimingResolver,
+  startSeconds = 0,
+): (seconds: number) => number {
+  const start = startSeconds < 0 && Number.isFinite(startSeconds) ? startSeconds : 0;
+  const beatAt = createBeatInChartResolver(resolver);
+  if (start === 0) return beatAt;
+  const openingBPM = resolver.openingBPM ?? resolver.bpmAtBeat(0);
+  return (seconds) => (seconds < 0 ? (Math.max(start, seconds) * openingBPM) / 60 : beatAt(seconds));
+}
+
+/** The beat at `seconds` from the chart's start on; 0 before it. */
+function createBeatInChartResolver(resolver: TimingResolver): (seconds: number) => number {
   const stopWindows = createStopBeatWindows(resolver);
   if (resolver.nonMonotonicEndBeat !== undefined) {
     // LR2 scans the table in chart order for the first closed interval
@@ -294,7 +309,28 @@ export function createMeasureBoundariesBeats(json: BeMusicJSON, beatResolver: Be
     previous = beat;
   }
 
-  return boundaries;
+  return json.sourceFormat === 'bms' ? addExtraBarLines(json, beatResolver, boundaries) : boundaries;
+}
+
+/**
+ * Adds the bar lines a chart places itself: KaleidBeat's channel `ST`, one line at each object, whatever its value.
+ * A line on top of another one (a measure start, or a second object) is drawn once.
+ */
+function addExtraBarLines(json: BeMusicJSON, beatResolver: BeatResolver, boundaries: number[]): number[] {
+  let extra: number[] | undefined;
+  for (const event of json.events) {
+    if (event.channel.length !== 2 || normalizeChannel(event.channel) !== 'ST') continue;
+    const value = event.value.toUpperCase();
+    if (value === '' || value === '00') continue;
+    const beat = beatResolver.eventToBeat(event);
+    if (Number.isFinite(beat)) (extra ??= []).push(beat);
+  }
+  if (extra === undefined) return boundaries;
+  const merged: number[] = [];
+  for (const beat of [...boundaries, ...extra].sort((left, right) => left - right)) {
+    if (merged.length === 0 || Math.abs(beat - merged.at(-1)!) >= 1e-9) merged.push(beat);
+  }
+  return merged;
 }
 
 function secondsToBeatWithoutStops(

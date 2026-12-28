@@ -1,5 +1,25 @@
 # @be-music/chart-editor
 
+## 0.5.0
+
+### Minor Changes
+
+- 0f99973: `bms-editor export` names what the written file cannot hold as the chart has it, on standard error; it only said the chart was exported. `exportChart` passes the same reports to its new `onDiagnostic` option.
+
+### Patch Changes
+
+- c630370: `listNotes` copied the whole chart, its headers and `#WAV` table included, to return some of its events. It copies only the events it returns: listing one measure of a chart with 2,000 notes and 700 keysounds takes about a tenth of the time.
+- bbf202e: An exported BMS chart that declares `#CHARSET Shift_JIS` came out garbled, since the file is written as UTF-8. Its `#CHARSET` line now says so.
+- a3f5f28: Fix edits that an export lost or changed:
+  
+  - `set-meta` had no effect on a bmson chart: the export wrote the old title, BPM, level, total and other `info` fields.
+  - `set-meta` had no effect on a BMS header with a field of its own, such as `#VOLWAV`, `#LNTYPE` or `#PLAYER`, and wrote a second `#BANNER` line.
+  - `set-meta` with an empty value left the old one: `#VOLWAV` kept it, and `#BANNER` or `#WAV01` got a second, empty line. It takes the header out now.
+  - `set-meta option` had no effect on a chart that has an `#OPTION` inside control flow. A new one now follows the others, outside the branches, and an empty value takes out those outside the branches.
+  - `set-meta` with a `#RANK`, `#TOTAL` or `#DIFFICULTY` that is not a number dropped the one the chart had. It changes nothing now.
+  - A chart with a negative initial `#BPM` was saved with `#BPM 130`, even without an edit. `set-meta` takes a negative BPM for a BMS chart too.
+- Updated dependencies: `@be-music/chart-model@0.14.0`, `@be-music/chart-parser@0.9.0`, `@be-music/chart-source@0.10.0`, `@be-music/chart-writer@0.8.0`, `@be-music/shared-utils@0.9.0`
+
 ## 0.4.7
 
 ### Patch Changes

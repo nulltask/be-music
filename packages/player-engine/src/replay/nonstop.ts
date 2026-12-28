@@ -1,10 +1,14 @@
-import { shiftChartOptionProgram } from './chart-options.ts';
-import { resolveChart, type RandomDraw } from '@be-music/chart-model';
+import { resolveChart, type RandomDraw, type ResolvedNote } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import type { NonstopConnection } from '../course/definition.ts';
 import type { NonstopStitchMap } from '../course/nonstop/compose.ts';
-import type { BeMusicReplay, ReplayChart, ReplayInputEvent, ReplayJudgeRank, ReplayNote } from './format.ts';
+import { resolveCourseCarry } from './course-carry.ts';
+import type { BeMusicReplay, ReplayChart, ReplayCourseCarry, ReplayNote } from './format.ts';
+import { resolveReplayJudgedAtUs } from './judged-time.ts';
+import { cutNonstopStage } from './nonstop-cut.ts';
+import { countReplayGaugeNotes } from './rulesets.ts';
 import { simulateReplay, type SimulateReplayOptions } from './simulate.ts';
+import { resolveReplaySourceChannel } from './source-channel.ts';
 
 /**
  * A NONSTOP course run (`BeMusicCourseReplay.nonstop`): the play of the stitched chart, which is what was judged, and
@@ -65,16 +69,25 @@ export function resolveNonstopReplayStages(
   });
 }
 
+/** The stitching rules from which a run's `noteStages` finds a note by its lane as well ({@link resolveNonstopNoteStages}). */
+const NOTE_STAGES_BY_LANE_VERSION = 6;
+
 /**
  * The stage of every note of a stitched replay, by note id. A judged or invisible note belongs to the stage whose
- * keysound it plays (the stitched keys are per stage); a mine, whose value is its damage, to the stage whose window it
- * falls in. Notes are matched to the stitched chart by time and type, since a replay lists them by time and lane after
- * the lane options moved them.
+ * keysound it plays (the stitched keys are per stage); a mine, whose value is its damage, and a judged FREE ZONE, which
+ * plays none, to the stage whose window it falls in. Notes are matched to the stitched chart by time and by the lane the
+ * chart has them on (`sourceChannel`), since a replay lists them after the lane options moved them. A note the chart
+ * does not have there, one a play option made, goes to the stage whose window it falls in.
+ *
+ * `options.stitch` is the run's stitching rule version (the current rules by default). A run of a version before 6 was
+ * matched by time and type only, which can swap the stages of two notes at one time at a seam. Its list is resolved that
+ * way still, so it stays the list the run recorded.
  */
 export function resolveNonstopNoteStages(
   stitchedChart: BeMusicJSON,
   map: NonstopStitchMap,
   notes: readonly ReplayNote[],
+  options: { stitch?: number } = {},
 ): number[] {
   const stageOfKey = new Map<string, number>();
   map.stages.forEach((stage, index) => stage.wavKeys.forEach((key) => stageOfKey.set(key, index)));
@@ -83,45 +96,64 @@ export function resolveNonstopNoteStages(
     const index = windows.findIndex((window) => window.windowEndUs === undefined || timeUs < window.windowEndUs);
     return index < 0 ? windows.length - 1 : index;
   };
+  const byLane = options.stitch === undefined || options.stitch >= NOTE_STAGES_BY_LANE_VERSION;
   const resolved = resolveChart(stitchedChart);
-  const pending = new Map<string, number[]>();
-  const add = (timeUs: number, type: string, stage: number): void => {
-    const slot = `${timeUs}:${type}`;
-    pending.set(slot, [...(pending.get(slot) ?? []), stage]);
+  /** The stitched chart's notes no replay note was matched to yet, by time. */
+  const pending = new Map<number, StitchedNote[]>();
+  const add = (note: ResolvedNote, type: StitchedNote['type']): void => {
+    const timeUs = toUs(note.seconds);
+    // A judged FREE ZONE's value names no sound.
+    const keyStage = byLane && note.judgedZone === true ? undefined : stageOfKey.get(note.sampleKey);
+    const stitched = { type, lane: resolveReplaySourceChannel(note), stage: keyStage ?? stageAt(timeUs), taken: false };
+    const others = pending.get(timeUs);
+    if (others === undefined) pending.set(timeUs, [stitched]);
+    else others.push(stitched);
   };
-  for (const note of resolved.notes) {
-    const type = note.kind === 'ln' ? 'long' : 'normal';
-    add(toUs(note.seconds), type, stageOfKey.get(note.sampleKey) ?? stageAt(toUs(note.seconds)));
-  }
-  for (const note of resolved.invisibleNotes) {
-    add(toUs(note.seconds), 'invisible', stageOfKey.get(note.sampleKey) ?? stageAt(toUs(note.seconds)));
-  }
-  for (const [slot, stages] of pending)
-    pending.set(
-      slot,
-      stages.sort((left, right) => left - right),
-    );
+  for (const note of resolved.notes) add(note, note.kind === 'ln' ? 'long' : 'normal');
+  for (const note of resolved.invisibleNotes) add(note, 'invisible');
   return notes.map((note) => {
-    if (note.type === 'mine') return stageAt(note.timeUs);
+    if (note.type === 'mine' || note.type === 'potion') return stageAt(note.timeUs);
     const type = note.type === 'freezone' ? 'long' : note.type;
-    return pending.get(`${note.timeUs}:${type}`)?.shift() ?? stageAt(note.timeUs);
+    const lane = note.sourceChannel ?? note.channel;
+    // Of several at one place, the replay lists the earlier stage's first.
+    let match: StitchedNote | undefined;
+    for (const stitched of pending.get(note.timeUs) ?? []) {
+      const here = byLane
+        ? stitched.lane === lane && (stitched.type === 'invisible') === (type === 'invisible')
+        : stitched.type === type;
+      if (here && !stitched.taken && (match === undefined || stitched.stage < match.stage)) match = stitched;
+    }
+    if (match === undefined) return stageAt(note.timeUs);
+    match.taken = true;
+    return match.stage;
   });
+}
+
+/** A note of the stitched chart as {@link resolveNonstopNoteStages} matches a replay's notes to it. */
+interface StitchedNote {
+  readonly type: 'normal' | 'long' | 'invisible';
+  readonly lane: string;
+  readonly stage: number;
+  taken: boolean;
 }
 
 /** The facts of a stage chart its cut-out log names: what identifies it and its title. */
 export type NonstopStageChartFacts = Pick<
   ReplayChart,
-  'title' | 'subtitle' | 'artist' | 'genre' | 'playLevel' | 'difficulty' | 'sha256' | 'md5' | 'chartFingerprint'
+  'title' | 'subtitle' | 'artist' | 'genre' | 'playLevel' | 'difficulty' | 'sha256' | 'md5' | 'chartFingerprint' | 'bmd'
 >;
 
 /**
  * Cuts each reached stage out of a stitched NONSTOP replay as a self-contained single-chart log:
  *
- * - its notes, timed from the stage's own zero (`offsetUs`), still at the FIT-stretched speed it was played at
- *   (`play.course.rate` records the stretch);
+ * - its notes and every other time of the play, from the stage's own zero (`offsetUs`), still at the FIT-stretched speed
+ *   it was played at (`play.course.rate` records the stretch);
  * - the inputs that played them: a press goes to the stage of the nearest note on its lanes (to the stage whose window it
- *   falls in when its lanes have none), a release with the press it ends;
- * - the state the stitched play was in when the stage began (`play.course.carryIn`), simulated under `options`.
+ *   falls in when its lanes have none), a release with the press it ends. After an LR2 reversal that is the time the
+ *   press was judged at, on the mirrored clock;
+ * - the options, view and tempo the stage began with, and their changes in its window;
+ * - the state the stitched play was in when the stage began (`play.course.carryIn`), simulated under `options`;
+ * - the whole play's note counts (`play.course.gaugeNotes`): the play ran on one gauge, whose values come from them.
  *
  * A stage is reached when the play got to its window. Judgments of a cut-out stage can differ from the stitched play at
  * the seams (a press there may have judged the other stage's note); the course result always comes from the stitched
@@ -139,70 +171,30 @@ export function splitNonstopReplay(
     for (const note of replay.chart.notes) reachedUntil = Math.max(reachedUntil, note.timeUs);
   }
   const inputStages = assignInputs(replay, noteStages, stages);
+  const gaugeNotes = countReplayGaugeNotes(replay);
   const logs: BeMusicReplay[] = [];
   stages.forEach((stage, index) => {
     if (index > 0 && stage.windowStartUs > reachedUntil) return;
-    const notes = replay.chart.notes
-      .filter((note) => noteStages[note.id] === index)
-      .map((note, id): ReplayNote => {
-        const local: ReplayNote = { ...note, id, timeUs: note.timeUs - stage.offsetUs };
-        if (note.endTimeUs !== undefined) local.endTimeUs = note.endTimeUs - stage.offsetUs;
-        return local;
-      });
-    const inputs = replay.inputs
-      .filter((_input, position) => inputStages[position] === index)
-      .map((input, seq): ReplayInputEvent => ({ ...input, seq, timeUs: input.timeUs - stage.offsetUs }));
-    const course = { ...(replay.play.course ?? { kind: 'nonstop' as const }), rate: stage.rate };
+    const course = { ...(replay.play.course ?? { kind: 'nonstop' as const }), rate: stage.rate, gaugeNotes };
     delete course.carryIn;
     if (index > 0) {
-      const before = carryAt(replay, stage.windowStartUs, options);
-      course.carryIn = before;
+      course.carryIn = carryAt(replay, stage.windowStartUs, options);
     }
-    const facts = stageCharts[index] ?? {};
-    const stageLog: BeMusicReplay = {
-      format: replay.format,
-      version: replay.version,
-      ...(replay.createdAt !== undefined ? { createdAt: replay.createdAt } : {}),
-      ...(replay.recorder !== undefined ? { recorder: replay.recorder } : {}),
-      clock: replay.clock,
-      chart: {
-        ...facts,
-        ...(replay.chart.chartOptions
-          ? { chartOptions: shiftChartOptionProgram(replay.chart.chartOptions, stage) }
+    logs.push(
+      cutNonstopStage(replay, {
+        index,
+        stage,
+        facts: stageCharts[index] ?? {},
+        notes: replay.chart.notes.filter((note) => noteStages[note.id] === index),
+        inputs: replay.inputs.filter((_input, position) => inputStages[position] === index),
+        course,
+        ...(endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY)
+          ? { abortedAtUs: endUs }
           : {}),
-        sourceFormat: replay.chart.sourceFormat,
-        ...(replay.chart.totalUnit !== undefined ? { totalUnit: replay.chart.totalUnit } : {}),
-        laneMode: replay.chart.laneMode,
-        lnMode: replay.chart.lnMode,
-        judgeRank: shiftJudgeRank(replay.chart.judgeRank, stage.offsetUs),
-        noteCount: notes.filter((note) => note.type === 'normal' || note.type === 'long').length,
-        notes,
-        ...(replay.chart.total !== undefined ? { total: replay.chart.total } : {}),
-      },
-      inputs,
-      play: { ...replay.play, course },
-    };
-    if (endUs !== undefined && endUs < (stage.windowEndUs ?? Number.POSITIVE_INFINITY)) {
-      stageLog.play.abortedAtUs = endUs - stage.offsetUs;
-    } else {
-      delete stageLog.play.aborted;
-      delete stageLog.play.abortedAtUs;
-    }
-    logs.push(stageLog);
+      }),
+    );
   });
   return logs;
-}
-
-/** The stitched play's judge rank in a stage's own clock: its rank changes moved by the stage's offset. */
-function shiftJudgeRank(judgeRank: ReplayJudgeRank, offsetUs: number): ReplayJudgeRank {
-  const shifted: ReplayJudgeRank = { ...judgeRank };
-  if (judgeRank.timeline !== undefined) {
-    shifted.timeline = judgeRank.timeline.map((change) => ({ ...change, timeUs: change.timeUs - offsetUs }));
-  }
-  if (judgeRank.stageRanks !== undefined) {
-    shifted.stageRanks = judgeRank.stageRanks.map((change) => ({ ...change, timeUs: change.timeUs - offsetUs }));
-  }
-  return shifted;
 }
 
 /** The stage each input of a stitched play goes to (see {@link splitNonstopReplay}). */
@@ -232,22 +224,22 @@ function assignInputs(
   };
   const held = new Map<string, number>();
   return replay.inputs.map((input) => {
+    const timeUs = resolveReplayJudgedAtUs(replay.chart, input.timeUs);
     if (input.action === 'up') {
       const stage = input.channels.map((channel) => held.get(channel)).find((value) => value !== undefined);
       for (const channel of input.channels) held.delete(channel);
-      return stage ?? windowStage(input.timeUs);
+      return stage ?? windowStage(timeUs);
     }
     let nearest: ReplayNote | undefined;
     for (const channel of input.channels) {
       const notes = byChannel.get(channel);
       if (notes === undefined) continue;
-      const note = findNearestInputNote(notes, input.timeUs);
-      if (nearest === undefined || Math.abs(note.timeUs - input.timeUs) < Math.abs(nearest.timeUs - input.timeUs)) {
+      const note = findNearestInputNote(notes, timeUs);
+      if (nearest === undefined || Math.abs(note.timeUs - timeUs) < Math.abs(nearest.timeUs - timeUs)) {
         nearest = note;
       }
     }
-    const stage =
-      nearest !== undefined ? (noteStages[nearest.id] ?? windowStage(input.timeUs)) : windowStage(input.timeUs);
+    const stage = (nearest !== undefined ? noteStages[nearest.id] : undefined) ?? windowStage(timeUs);
     for (const channel of input.channels) held.set(channel, stage);
     return stage;
   });
@@ -278,21 +270,16 @@ function findNearestInputNote(notes: readonly IndexedReplayNote[], timeUs: numbe
     : after.note;
 }
 
-/** The gauge and combo a stitched play had reached at `timeUs`: the play simulated up to that point. */
+/** The gauges and combo a stitched play had reached at `timeUs`: the play simulated up to that point. */
 function carryAt(
   replay: BeMusicReplay,
   timeUs: number,
   options: Omit<SimulateReplayOptions, 'course'>,
-): { gauge: number; combo: number; maxCombo: number } {
+): ReplayCourseCarry {
   const upTo: BeMusicReplay = {
     ...replay,
     inputs: replay.inputs.filter((input) => input.timeUs < timeUs),
     play: { ...replay.play, aborted: true, abortedAtUs: timeUs },
   };
-  const result = simulateReplay(upTo, options);
-  return {
-    gauge: result.gauge.final,
-    combo: result.course?.combo ?? 0,
-    maxCombo: result.course?.maxCombo ?? result.maxCombo,
-  };
+  return resolveCourseCarry(simulateReplay(upTo, options));
 }

@@ -19,7 +19,7 @@ function gaugeLabel(pick: string): string {
   const colon = pick.indexOf(':');
   if (colon < 0) return pick;
   const source = pick.slice(0, colon);
-  return `${pick.slice(colon + 1)} (${source === 'lr2' ? 'LR2' : source === '____' ? '????' : source})`;
+  return `${pick.slice(colon + 1)} (${source === 'lr2' ? 'LR2' : source === 'dx' ? 'DX Mode' : source})`;
 }
 
 export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData> {
@@ -65,7 +65,7 @@ export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData>
       <section class="panel" part="panel">
         <h3>Play settings</h3>
         ${stats([
-          ['Ruleset', r.rulesetLabel === '____' ? '????' : (r.rulesetLabel ?? '—')],
+          ['Ruleset', r.rulesetLabel === 'dx' ? 'DX Mode' : (r.rulesetLabel ?? '—')],
           ['Random 1P / 2P', `${o.random1P} / ${o.random2P}`],
           ['Effective gauge', r.gaugeLabel ?? '—'],
           ['Gauge auto-shift', o.gaugeAutoShift.replaceAll('_', ' ')],
@@ -84,6 +84,7 @@ export class BeMusicPlaySettingsElement extends DataElement<BeMusicSettingsData>
           ],
           ['Gauge 1P / 2P', `${gaugeLabel(o.gauge1P)} / ${gaugeLabel(o.gauge2P)}`],
           ['Long notes', o.longNoteModifier === 'LEGACY' ? 'LEGACY NOTE' : o.longNoteModifier.replaceAll('_', ' ')],
+          ['LN override', o.longNoteOverride.replaceAll('_', ' ')],
           ['LN add rate', o.longNoteModifier.startsWith('ADD_') ? `${Math.round(o.longNoteRate * 1000) / 10}%` : '—'],
           ['Auto scratch', `1P ${o.autoScratch1P ? 'ON' : 'OFF'} / 2P ${o.autoScratch2P ? 'ON' : 'OFF'}`],
           ['Judge timing', `${o.judgeTimingMs} ms${JUDGE_TIMING_AUTO_ADJUST_LABELS[o.judgeTimingAutoAdjust] ?? ''}`],

@@ -1,4 +1,4 @@
-import { isHeldLongNote, resolveChart } from '@be-music/chart-model';
+import { isHeldLongNote, resolveBMSSubartist, resolveChart } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import {
   createCourseChartScore,
@@ -19,16 +19,18 @@ import {
 } from '@be-music/player-engine/course';
 import type { BestRecord } from '@be-music/player-engine/records';
 import { resolveBeatorajaDefaultTotal } from '@be-music/player-engine/replay';
-import { isScratchLaneForVariant } from '@be-music/player-skin-sdk';
 import { dirname, normalizePath } from '@be-music/shared-utils/core';
 import {
   resolveLibraryChartDifficultyValue,
   resolveLibraryChartPlayVariant,
+  resolveListedChart,
   type LibraryChart,
   type LibraryCourse,
   type LibraryFolder,
 } from '@be-music/player-scene-model';
-import { computeBeatorajaChartDensityValues } from '../chart/beatoraja/density.ts';
+import { beatorajaLastTimeMs, computeBeatorajaChartDensityValues } from '../chart/beatoraja/density.ts';
+import { computeBeatorajaNoteBreakdown } from '../chart/beatoraja/note-counts.ts';
+import { hasBeatorajaStop } from '../chart/beatoraja/play-facts.ts';
 import { resolveChartBPMRange } from '../chart/bpm-range.ts';
 import { resolveShownChartMainBPM } from '../chart/main-bpm.ts';
 
@@ -106,6 +108,39 @@ export interface HashedLibraryChart {
   md5?: string;
 }
 
+/** The ends of a path at each folder boundary, the longest first: `b/c.bms` and `c.bms` of `a/b/c.bms`. */
+function pathEnds(path: string): string[] {
+  const ends: string[] = [];
+  for (let at = path.indexOf('/'); at >= 0; at = path.indexOf('/', at + 1)) ends.push(path.slice(at + 1));
+  return ends;
+}
+
+/** Finds the chart {@link bindCourseStagePaths} binds a path to, without passing the whole library for each stage. */
+function createChartPathLookup(
+  entries: readonly HashedLibraryChart[],
+): (path: string) => HashedLibraryChart | undefined {
+  // The place in library order of the first chart at a path, and of the first whose path ends with one.
+  const at = new Map<string, number>();
+  const endingWith = new Map<string, number>();
+  for (const [index, { chart }] of entries.entries()) {
+    const path = normalizePath(chart.chartPath).toLowerCase();
+    if (!at.has(path)) at.set(path, index);
+    for (const end of pathEnds(path)) if (!endingWith.has(end)) endingWith.set(end, index);
+  }
+  return (stagePath) => {
+    const path = stagePath.toLowerCase();
+    let found = at.get(path);
+    if (found === undefined) {
+      found = endingWith.get(path);
+      for (const end of pathEnds(path)) {
+        const index = at.get(end);
+        if (index !== undefined && (found === undefined || index < found)) found = index;
+      }
+    }
+    return found === undefined ? undefined : entries[found];
+  };
+}
+
 /**
  * The course groups with each stage named by path (an `.n2x` list's) bound to the chart at that path: the stage takes
  * the chart's hashes and title, so it resolves, keys records and replays like any other stage. A path matches a chart's
@@ -122,19 +157,7 @@ export function bindCourseStagePaths(
   ) {
     return [...groups];
   }
-  const entries = [...chartEntries].map((entry) => ({
-    entry,
-    path: normalizePath(entry.chart.chartPath).toLowerCase(),
-  }));
-  const byPath = new Map<string, HashedLibraryChart>();
-  for (const { entry, path } of entries) if (!byPath.has(path)) byPath.set(path, entry);
-  const find = (stagePath: string): HashedLibraryChart | undefined => {
-    const path = stagePath.toLowerCase();
-    return (
-      byPath.get(path) ??
-      entries.find((candidate) => candidate.path.endsWith(`/${path}`) || path.endsWith(`/${candidate.path}`))?.entry
-    );
-  };
+  const find = createChartPathLookup([...chartEntries]);
   return groups.map((group) => {
     let changed = false;
     const courses = group.courses.map((course) => {
@@ -272,7 +295,7 @@ export function createCourseChartRecord(
     typeof chartEntry.playLevel === 'number'
       ? chartEntry.playLevel
       : Number.parseInt(String(chartEntry.playLevel ?? ''), 10);
-  const subartist = chart.metadata.extras.SUBARTIST ?? chart.bmson.info.subartists?.join(' ');
+  const subartist = resolveBMSSubartist(chart) ?? chart.bmson.info.subartists?.join(' ');
   const record: CourseChartRecord & { chart: LibraryChart } = {
     chart: chartEntry,
     title: chartEntry.title,
@@ -281,7 +304,7 @@ export function createCourseChartRecord(
     // The chart's own `#DIFFICULTY`, else the one estimated from its names, as beatoraja's song database fills it.
     difficulty: resolveLibraryChartDifficultyValue(chartEntry) ?? 0,
     notes: chartEntry.totalNotes,
-    judge: Math.trunc(chart.metadata.rank ?? 0) || 0,
+    judge: Math.trunc(resolveListedChart(chart).metadata.rank ?? 0) || 0,
     ...(hashes.md5 !== undefined ? { md5: hashes.md5.toLowerCase() } : {}),
     ...(hashes.sha256 !== undefined ? { sha256: hashes.sha256.toLowerCase() } : {}),
     ...(chartEntry.subtitle !== undefined ? { subtitle: chartEntry.subtitle } : {}),
@@ -290,7 +313,8 @@ export function createCourseChartRecord(
     ...(chartEntry.genre !== undefined ? { genre: chartEntry.genre } : {}),
   };
   let resolved: ResolvedChart | undefined;
-  const resolve = (): ResolvedChart => (resolved ??= resolveChart(chart));
+  const resolve = (): ResolvedChart =>
+    (resolved ??= resolveChart(resolveListedChart(chart), { chartPath: chartEntry.chartPath }));
   const lazy = <K extends keyof CourseChartRecord>(key: K, read: () => NonNullable<CourseChartRecord[K]>): void => {
     let value: CourseChartRecord[K] | undefined;
     Object.defineProperty(record, key, { enumerable: true, get: () => (value ??= read()) });
@@ -301,11 +325,8 @@ export function createCourseChartRecord(
   });
   lazy('minbpm', () => Math.trunc(resolveChartBPMRange(chart).min));
   lazy('maxbpm', () => Math.trunc(resolveChartBPMRange(chart).max));
-  lazy('length', () => {
-    const last = resolve().sortedEvents.at(-1);
-    return last === undefined ? 0 : Math.trunc(resolve().timing.eventToSeconds(last) * 1000);
-  });
-  lazy('feature', () => songFeatureBits(chart, resolve()));
+  lazy('length', () => Math.max(0, beatorajaLastTimeMs(resolve()) ?? 0));
+  lazy('feature', () => songFeatureBits(resolveListedChart(chart), resolve()));
   lazy('information', () => songInformation(chartEntry, resolve()));
   if (bestRecord !== undefined) {
     Object.defineProperty(record, 'score', {
@@ -326,24 +347,9 @@ export function createCourseChartRecord(
  * ({@link computeBeatorajaChartDensityValues}) and the main BPM ({@link resolveShownChartMainBPM}).
  */
 function songInformation(chartEntry: LibraryChart, resolved: ResolvedChart): CourseChartInformation {
-  const variant = resolveLibraryChartPlayVariant(chartEntry);
-  let n = 0;
-  let ln = 0;
-  let s = 0;
-  let ls = 0;
-  for (const note of resolved.notes) {
-    // beatoraja drops FREE ZONE (`17` / `27`): judged by nobody, it is no note at all.
-    if (note.freeZone === true) continue;
-    const scratch = isScratchLaneForVariant(note.channel, variant);
-    if (note.kind === 'ln') {
-      const count = (note.lnMode ?? resolved.lnMode) === 1 ? 1 : 2;
-      if (scratch) ls += count;
-      else ln += count;
-    } else if (scratch) s += 1;
-    else n += 1;
-  }
+  const { normal: n, ln, scratch: s, bss: ls } = computeBeatorajaNoteBreakdown(resolved);
   const notes = n + ln + s + ls;
-  const keyboard = variant === '24' || variant === '48';
+  const keyboard = resolved.playVariant === '24' || resolved.playVariant === '48';
   const fallback = keyboard
     ? Math.max(300, (7.605 * (notes + 100)) / (0.01 * notes + 6.5))
     : resolveBeatorajaDefaultTotal(notes);
@@ -374,7 +380,7 @@ function songFeatureBits(chart: BeMusicJSON, resolved: ResolvedChart): number {
   }
   if (resolved.mines.length > 0) feature |= 2;
   if (resolved.hasUnresolvedControlFlow) feature |= 4;
-  if (resolved.timing.stopPoints.length > 0) feature |= 64;
+  if (hasBeatorajaStop(resolved)) feature |= 64;
   if (resolved.scroll.some((point) => point.speed !== 1)) feature |= 128;
   return feature;
 }

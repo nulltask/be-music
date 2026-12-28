@@ -34,8 +34,8 @@ export function resolveBmsonBGAEventInput(effect: JudgeCoreEffect): BmsonBGAEven
  * A new selection ends the previous animation; successful judgment clears an active MISS animation.
  */
 export class BmsonBGAController {
-  private readonly cues: BmsonBGAEventCue[];
-  private readonly freezeSeconds: number;
+  private cues: BmsonBGAEventCue[];
+  private readonly freeze: { readonly freezeSeconds: number };
   private inputs: BmsonBGAEventInput[] = [];
   private cueCursor = 0;
   private inputCursor = 0;
@@ -45,22 +45,20 @@ export class BmsonBGAController {
   private lastTrigger = -Infinity;
   private ordinal = 0;
 
-  constructor(cues: readonly BmsonBGAEventCue[], freezeSeconds: number = Infinity) {
-    this.freezeSeconds = freezeSeconds;
-    this.cues = cues
-      .filter((cue) => Number.isFinite(cue.seconds) && cue.seconds <= freezeSeconds)
-      .map((cue) => ({
-        ...cue,
-        sequences: cue.sequences.map((sequence) => ({
-          ...sequence,
-          frames: sequence.frames.map((frame) => ({ ...frame })),
-        })),
-      }))
-      .sort((left, right) => left.seconds - right.seconds);
+  /** `freeze` is where the events stop: a second, or the `ChartInPlay` whose branches move it. */
+  constructor(cues: readonly BmsonBGAEventCue[], freeze: number | { readonly freezeSeconds: number } = Infinity) {
+    this.freeze = typeof freeze === 'number' ? { freezeSeconds: freeze } : freeze;
+    this.cues = copyCues(cues);
+  }
+
+  /** Takes the cues of the branch a `#CONDITIONAL` block just picked, whose tempo can move them. The judgments stay. */
+  replaceCues(cues: readonly BmsonBGAEventCue[]): void {
+    this.cues = copyCues(cues);
+    this.rewind();
   }
 
   addInput(input: BmsonBGAEventInput): void {
-    if (!Number.isFinite(input.seconds) || input.seconds > this.freezeSeconds) return;
+    if (!Number.isFinite(input.seconds)) return;
     let low = 0,
       high = this.inputs.length;
     while (low < high) {
@@ -75,7 +73,7 @@ export class BmsonBGAController {
   /** A seek replaces live history with the exact judgments rebuilt by the selected judge strategy. */
   reset(inputs: readonly BmsonBGAEventInput[] = []): void {
     this.inputs = inputs
-      .filter((input) => Number.isFinite(input.seconds) && input.seconds <= this.freezeSeconds)
+      .filter((input) => Number.isFinite(input.seconds))
       .map((input) => ({ ...input }))
       .sort((left, right) => left.seconds - right.seconds);
     this.rewind();
@@ -83,7 +81,7 @@ export class BmsonBGAController {
 
   read(seconds: number): BmsonBGAFrame | undefined {
     if (!Number.isFinite(seconds)) return undefined;
-    seconds = Math.min(seconds, this.freezeSeconds);
+    seconds = Math.min(seconds, this.freeze.freezeSeconds);
     if (seconds < this.through) this.rewind();
     while (true) {
       const cue = this.cues[this.cueCursor];
@@ -148,4 +146,17 @@ export class BmsonBGAController {
     this.lastTrigger = -Infinity;
     this.ordinal = 0;
   }
+}
+
+function copyCues(cues: readonly BmsonBGAEventCue[]): BmsonBGAEventCue[] {
+  return cues
+    .filter((cue) => Number.isFinite(cue.seconds))
+    .map((cue) => ({
+      ...cue,
+      sequences: cue.sequences.map((sequence) => ({
+        ...sequence,
+        frames: sequence.frames.map((frame) => ({ ...frame })),
+      })),
+    }))
+    .sort((left, right) => left.seconds - right.seconds);
 }

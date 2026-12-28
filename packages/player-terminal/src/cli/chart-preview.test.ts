@@ -83,6 +83,24 @@ describe('player chart preview', () => {
     expect(continueKeyA).toBe(continueKeyB);
   });
 
+  test('keys a chart by its MIDI file, also when nothing else of it sounds', async () => {
+    const keyOf = (midiFile: string | undefined, key: string | undefined = 'same.ogg') => {
+      const chart = createEmptyJSON('bms');
+      chart.metadata.bpm = 130;
+      if (midiFile !== undefined) chart.bms.midiFile = midiFile;
+      if (key.length > 0) {
+        chart.resources.wav['01'] = key;
+        chart.events = [{ measure: 0, channel: '11', position: [0, 1], value: '01' }];
+      }
+      return resolvePreviewContinueKeyFromChart(chart, '/songs/example/a.bms');
+    };
+    expect(await keyOf('song.mid')).toBe(await keyOf('song.mid'));
+    expect(await keyOf('song.mid')).not.toBe(await keyOf(undefined));
+    expect(await keyOf('song.mid')).not.toBe(await keyOf('other.mid'));
+    expect(await keyOf('song.mid', '')).toBeDefined();
+    expect(await keyOf(undefined, '')).toBeUndefined();
+  });
+
   test('returns different fallback continue key when tempo-related specs differ', async () => {
     const chart = createEmptyJSON('bms');
     chart.metadata.bpm = 130;

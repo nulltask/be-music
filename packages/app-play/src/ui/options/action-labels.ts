@@ -33,7 +33,7 @@ export const ACTION_LABELS_JA: Readonly<Record<string, string>> = {
   Sort: 'ソート',
   'Key mode filter': '鍵盤数の絞り込み',
   'LN mode': 'LN モード',
-  'BATTLE (????)': 'BATTLE (????)',
+  'BATTLE (DX Mode)': 'BATTLE (DX Mode)',
   'M-RAN 1P': 'M-RAN 1P',
   'M-RAN 2P': 'M-RAN 2P',
   Search: '検索',
@@ -136,6 +136,7 @@ export function actionKeyLabel(key: ControlActionKey): string {
 
 /** A lane's name in the key config (`1P scratch`, `2P key 3`, `Key 9`), which `labels.ts` translates. */
 export function laneKeyConfigLabel(group: LaneKeyGroup, lane: LaneKeyConfigLane): string {
+  if (lane.id === 'fp') return 'Foot pedal';
   if (group === 'popn') return `Key ${lane.id}`;
   if (lane.scratch) return `${lane.side} scratch`;
   const keys = LANE_KEY_CONFIG.beat.filter((entry) => entry.side === lane.side && !entry.scratch);

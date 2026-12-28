@@ -17,30 +17,41 @@ These are the terms used in the `be-music` specifications and implementation. Th
 
 Use these terms in documentation, source comments, and user-facing text. Code identifiers follow [the naming rules](../AGENTS.md); preserve names required by BMS, bmson and external services while aligning project-owned names with this vocabulary.
 
-| Concept                               | English              | Japanese              | Code                                                                |
-| ------------------------------------- | -------------------- | --------------------- | ------------------------------------------------------------------- |
-| Playable arrangement                  | chart                | 譜面                  | `chart`                                                             |
-| Musical work shared by charts         | track                | 楽曲                  | `track`                                                             |
-| JSON-based chart format               | bmson                | bmson                 | `bmson` / `Bmson`; existing `BMSON_*` constants remain unchanged    |
-| Judgment result                       | judgment             | 判定                  | `judge` in existing APIs                                            |
-| Recorded input replay                 | replay               | リプレイ              | `replay` / `Replay`                                                 |
-| Profile image                         | avatar               | アバター              | `avatar`                                                            |
-| Unique public user name               | handle               | ユーザー名            | `handle`                                                            |
-| Name shown beside an avatar           | display name         | 表示名                | `displayName`                                                       |
-| Enter or end an authenticated session | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`; preserve authentication library contracts     |
-| Deployment environments               | production / preview | 本番 / プレビュー     | `production` / `preview`                                            |
-| Product name                          | Be-Music             | Be-Music              | `be-music` only in identifiers; `BeMusic` / `beMusic` in code names |
-| Code-based browser-player skin        | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
+| Concept                                                                 | English              | Japanese              | Code                                                                |
+| ----------------------------------------------------------------------- | -------------------- | --------------------- | ------------------------------------------------------------------- |
+| Playable arrangement                                                    | chart                | 譜面                  | `chart`                                                             |
+| Musical work shared by charts                                           | track                | 楽曲                  | `track`                                                             |
+| JSON-based chart format                                                 | bmson                | bmson                 | `bmson` / `Bmson`; existing `BMSON_*` constants remain unchanged    |
+| Judgment result                                                         | judgment             | 判定                  | `judge` in existing APIs                                            |
+| Recorded input replay                                                   | replay               | リプレイ              | `replay` / `Replay`                                                 |
+| Profile image                                                           | avatar               | アバター              | `avatar`                                                            |
+| Unique public user name                                                 | handle               | ユーザー名            | `handle`                                                            |
+| Name shown beside an avatar                                             | display name         | 表示名                | `displayName`                                                       |
+| Enter or end an authenticated session                                   | sign in / sign out   | ログイン / ログアウト | `signIn` / `signOut`; preserve authentication library contracts     |
+| Deployment environments                                                 | production / preview | 本番 / プレビュー     | `production` / `preview`                                            |
+| Product name                                                            | Be-Music             | Be-Music              | `be-music` only in identifiers; `BeMusic` / `beMusic` in code names |
+| Code-based browser-player skin                                          | Be-Music Skin        | Be-Music Skin         | `BeMusicSkin`; family id `built-in`                                 |
+| Opening a release in Be-Music Play to try it, without adding it         | try                  | テストプレイ          | `try` (`tryURL`, `tryInPlay`)                                       |
+| Files of one BMS uploaded to the Registry                               | BMS                  | BMS                   | `distribution` (`distributionPathOf`)                               |
+| One published, immutable version of a BMS in the Registry               | release              | リリース              | `release` (`releaseId`)                                             |
+| Personal publishing name of one account in the Registry                 | Artist               | アーティスト          | `artist` (`artistId`)                                               |
+| Group of accounts that manage and publish work together in the Registry | Team                 | チーム                | `team` (`teamId`)                                                   |
+| Artist or Team, as one who publishes in the Registry                    | Creator              | クリエイター          | `publisher` (`publisherId`)                                         |
+| Curated collection of Registry releases                                 | Package              | パッケージ            | `package` (`packageId`); `pkg` for a variable                       |
 
 Use **play history** for a collection or list of plays, and **replay** for one recorded replay; these are different concepts. Use **sign-in** and **sign-out** as modifiers or nouns, and **sign in** and **sign out** as verbs. A UI **icon** is a symbol for an action or entity; a user's profile image is an **avatar**.
 
 Use **replay** for recorded playback data: `BeMusicReplay` for its type, `replay` for data, and verbs such as `parseReplay`, `serializeReplay` and `simulateReplay` for operations. Reserve **log** for diagnostic or execution logs.
 
+In the Be-Music Registry, a **Package** is a collection of releases that an Artist or a Team curates and publishes in Editions; it was called a Compilation before. The files uploaded for one work are a **BMS**, and a Distribution in code and the data model. Qualify other packages: an npm package, a Bemuse asset package. The manifest of one release is the **BMS Release Manifest**.
+
+Call an Artist or a Team a **Creator** in prose and UI text, and keep `publisher` for the code, the API and the data model. A Team's members manage its tracks, Packages, Courses and difficulty tables together, each with their own role. In Japanese prose and UI text, write the Registry's Artist, Team, Creator and release as **アーティスト**, **チーム**, **クリエイター** and **リリース**. Keep the English names only in code, API paths and data model names. Call the release of a held key 解放 in Japanese, so it does not read as a Registry release.
+
 Use **chart** in code names for playable arrangements and **track** for musical works. Keep external names such as beatoraja’s `song` table and `BMSONDecoder` unchanged.
 
-Use `____` in source identifiers and project-owned serialized values, `????` for the displayed game name, and **That-Which-Must-Not-Be-Named** in English or **名前を言ってはいけないあのゲーム** in Japanese when describing the game. Previous identifiers are not supported or migrated.
+Call the judge ruleset that follows That-Which-Must-Not-Be-Named **DX Mode**: `DX Mode` in prose and on screen, `dx` in serialized values (`dx`, `dx/0`, `dx:BATTLE`) and `DX` in code names. Write **That-Which-Must-Not-Be-Named** in English or **名前を言ってはいけないあのゲーム** in Japanese for the game itself. Code names of the game's own things that no ruleset owns, such as its lane layouts and DJ LEVEL ninths, use `DX` too. Do not write the ruleset's earlier id or label; nothing reads the earlier id any more ([ADR 0067](./adr/0067-dx-mode-ruleset.md)).
 
-Write the product name **Be-Music** in all prose and user-facing text: documentation, READMEs, source comments, UI copy, page metadata and package descriptions. Service names follow it (**Be-Music Play**, **Be-Music Scoreboard**, **Be-Music Accounts**, **Be-Music Dashboard**), and so do glossary terms built on it: a code-based skin is a **Be-Music Skin** (plural **Be-Music Skins**), capital S, in English and Japanese alike. Keep lowercase `be-music` only where it is an identifier or machine-read: package names (`@be-music/*`), the repository name in code formatting, domains and URLs (`be-music.app`), file, format and MIME names (`be-music-playlog`, `.bmplay`), custom element and CSS names (`be-music-*`), OAuth scopes and client ids (`be-music:api`), the passkey `rpID`, storage keys, database values, log paths (`~/.be-music/...`) and anything else persisted or compared by code. Existing CHANGELOG entries stay as written.
+Write the product name **Be-Music** in all prose and user-facing text: documentation, READMEs, source comments, UI copy, page metadata and package descriptions. Service names follow it (**Be-Music Play**, **Be-Music Scoreboard**, **Be-Music Accounts**, **Be-Music Dashboard**), and so do glossary terms built on it: a code-based skin is a **Be-Music Skin** (plural **Be-Music Skins**), capital S, in English and Japanese alike. Keep lowercase `be-music` only where it is an identifier or machine-read: package names (`@be-music/*`), the repository name in code formatting, domains and URLs (`be-music.app`), file, format and MIME names (`be-music-replay`, `.bmplay`), custom element and CSS names (`be-music-*`), OAuth scopes and client ids (`be-music:api`), the passkey `rpID`, storage keys, database values, log paths (`~/.be-music/...`) and anything else persisted or compared by code. Existing CHANGELOG entries stay as written.
 
 ## Score And Resources
 
@@ -63,7 +74,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **channel**: Source-level score lane or event identifier. BMS uses values such as `11`, `16`, and `54`; bmson derives channel identity from fields such as `notes.x`.
 - **lane**: Runtime input, drawing, and judgment unit. The player maps source channels to lanes according to the chart mode.
 - **scratch**: Scratch lane. SP uses `16`; DP uses `16` and `26`.
-- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane and excluded from normal score and gauge targets.
+- **FREE ZONE**: Special `17` / `27` note. Outside 9KEY it is drawn over the scratch lane and excluded from normal score and gauge targets. A **judged zone** is a FREE ZONE placed by KaleidBeat's `SF`–`SI` objects: one judged note, whose **inner notes** (the scratch taps inside it) are not counted.
 - **measure**: Score division. BMS uses the `mmm` part of `#mmmcc`; IR uses `measure`.
 - **beat**: Musical position measured in quarter-note units; an ordinary 4/4 measure spans four beats, while a measure-length multiplier changes its span. Beats are distinct from seconds and from the fractional `position` inside a measure.
 - **BPM**: Beats per minute. It controls score-time progression.
@@ -72,17 +83,23 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **SPEED**: Interpolated visual spacing factor used with `SCROLL`.
 - **long note (LN)**: Note with a start and end point. Hold, release, and end judgment depend on `LNMODE`.
 - **LNOBJ**: BMS long-note terminator object declared by `#LNOBJ`.
-- **LNMODE**: BMS long-note judgment rule. `1`, `2`, and `3` change end judgment and hold-break behavior.
-- **charge note (CN) / hell charge note (HCN)**: Long notes whose tail is judged too (`#LNMODE 2` / `3` as the ruleset plays them). An HCN also drains the gauge while it is not held: while it passes the judgement line it is **gaining** (a key on its lane is down, or its tail was released at GOOD or better) or **draining** (the lane is up; pressing it gains again). Code: the `hell-charge` UI command, the `'draining'` long-note state. An **LN** in the narrow sense (`#LNMODE 1`) judges only its head.
-- **back-spin scratch (BSS)**: A charge note (CN / HCN) on a scratch lane. Its tail is judged on a press from another **input source** than the press that hit its head, not on the release. Only the rulesets that judge a long note's tail have one (beatoraja's CN / HCN and every That-Which-Must-Not-Be-Named long note); LR2 plays it as an LN. Code: `isBackSpinScratch`, `backSpinScratch`.
+- **LNMODE**: BMS header for the kind of a chart's long notes: `1` LN, `2` CN, `3` HCN, `4` HLN. Every ruleset plays the kind the chart names.
+- **judgment unit**: One judgment a chart owes. A tap, an LN and an HLN are one unit; a CN and an HCN are two. `noteCount` of a ruleset or a result counts units, while `noteCount` of a replay's chart counts note objects. Code: `longNoteJudgmentUnits`, `countJudgmentUnits`.
+- **Long Note Override**: Play option that plays every judged long note as one kind (FORCE LN / CN / HCN), or keeps the chart's (AUTO). Code: `LongNoteOverride`.
+- **canonical chart / effective chart**: The chart as its source defines it, and the one a play uses after its play options. Rulesets judge the effective chart and change neither.
+- **charge note (CN) / hell charge note (HCN)**: Long notes whose tail is judged too (`#LNMODE 2` / `3`). An HCN also drains the gauge while it is not held: while it passes the judgement line it is **gaining** (a key on its lane is down, or its tail was released at GOOD or better) or **draining** (the lane is up; pressing it gains again). Code: the `hell-charge` UI command, the `'draining'` long-note state. An **LN** in the narrow sense (`#LNMODE 1`) gives one judgment: its head's, made worse when it is let go too early.
+- **back-spin scratch (BSS)**: A charge note (CN / HCN) on a scratch lane. Its tail is judged on a press from another **input source** than the press that hit its head, not on the release. LR2 has no charge notes of its own and takes beatoraja's rule; plugout ends a scratch charge note on its release. Code: `isBackSpinScratch`, `backSpinScratch`.
 - **scratch spin**: The way a scratch press turned the turntable, `'cw'` or `'ccw'` (`ScratchSpin`, the replay's `spin`), for display only. A controller that reports rotation sends the direction it turned; a keyboard uses **odd-even**: a scratch lane's keys alternate as the two directions.
 - **input source**: The physical input a lane press or release came from: one keyboard key, one controller button, a touch zone, or one rotation direction of a turntable. A replay lists them in `play.inputSources` and every input names one by `source`; a source has a coarse `device` class and a normalised `label`, and a controller's own name (`deviceName`) only when the player opts in to recording it. Code: `InputSource`, `inputSourceKey`.
-- **mine**: Damage note. Following LR2, a mine explodes when its lane is held as it crosses the judge line or pressed within the `PGREAT` window; the explosion only drains the gauge by the chart-defined damage and is not a judgment.
+- **mine**: Damage note. Following LR2, a mine explodes when its lane is held as it crosses the judge line or pressed ahead of the line inside the early `GREAT` window (beatoraja: only held). The explosion drains the gauge by the chart-defined damage. It is not a judgment, but every ruleset except beatoraja counts one `POOR` for it.
+- **potion note**: KaleidBeat's recovery note (`Fx` / `Gx`), the opposite of a mine: held through, it restores the gauge by the chart-defined value and is not a judgment.
+- **dummy note**: A KaleidBeat object (`Hx`–`Ox`) that is drawn and never judged; there are dummy notes, long notes, mines and potions.
+- **HLN**: KaleidBeat's long-note mode 4 (`#LNMODE 4`, `#HLNOBJ`): one judgment and no tail, so an early release costs nothing, with an HCN's gauge ticks while it passes.
 - **judgment**: A note evaluation such as `PERFECT`, `GREAT`, `GOOD`, `BAD`, or `POOR`. Use judgment for the result and judge for the verb; use `JudgmentKind` for a kind and `JudgmentTiming` for a timed result. Verb-led engine names and format fields such as `judge` and `judgeRuleset` retain their roles.
 - **FAST/SLOW**: Timing-direction display for early or late hits. The current implementation aggregates only `GREAT` and `GOOD`.
 - **EX-SCORE**: That-Which-Must-Not-Be-Named-compatible score where `PERFECT=2`, `GREAT=1`, and other judgments add `0`.
-- **SCORE**: The displayed score: LR2 uses its normalized 200,000-point money score; the other current rulesets display EX-SCORE.
-- **groove gauge**: Clear gauge. The shared core defaults to LR2-compatible `GROOVE` (`NORMAL`); the exported helper also supports `HARD`, `DEATH`, and `EASY` for browser play options.
+- **SCORE**: The displayed score: LR2 uses its normalized 200,000-point money score and plugout its own 100,000-point score; beatoraja and DX Mode display EX-SCORE.
+- **groove gauge**: Clear gauge. The default pick is `GROOVE` (LR2's `NORMAL`); the other picks are its gauge types, and the judge ruleset owns each gauge's rules.
 - **hi-speed**: The visual note-scroll setting; it changes the presentation and visible interval without changing note timing or playback tempo. External skin labels such as `HI-SPEED` and `HIGH-SPEED`, and existing `hiSpeed` names, keep their spellings.
 - **MANUAL / AUTO SCRATCH / AUTO**: Playback modes. `MANUAL` uses player input, `AUTO SCRATCH` automates scratch lanes only, and `AUTO` automates all playable notes.
 - **control flow**: BMS branch directives such as `#RANDOM`, `#IF`, and `#SWITCH`. The parser retains them; hosts resolve them once per play, before playback or rendering, with explicit `RandomDraws`.
@@ -138,8 +155,8 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 ## Runtime And Display
 
 - **candidate note**: Unjudged note searched as the judgment target when an input event arrives for a lane set.
-- **keysound fallback**: LR2-compatible blank-press sound routing. If no note is judged, manual play may retrigger the latest same-lane visible or invisible WAV whose early BAD window has already opened; it never looks ahead to a future pending WAV before that note's window opens.
-- **empty POOR**: LR2-compatible blank-keystroke side effect. It flashes `POOR`, triggers POOR BGA, and applies the `EMPTY_POOR` gauge delta without changing judgment counters, combo, EX-SCORE, or score.
+- **keysound fallback**: The sound of a press that judges no note, as LR2 and beatoraja play it. An empty POOR plays the note it is about. Any other press plays the lane's own keysound: the last visible or invisible note the lane has got to, or its first visible note before that.
+- **empty POOR**: LR2-compatible blank-keystroke side effect. It flashes `POOR`, triggers POOR BGA, and applies the `EMPTY_POOR` gauge delta without changing judgment counters, combo, EX-SCORE, or score. It is counted apart (`emptyPoor`), and beatoraja's five-key and PMS rules also break the combo on it.
 - **stateSignals / uiSignals**: Signal groups that send engine state to UI adapters, including judge, combo, frame, lane flash, and hold state (`createPlayerStateSignals`, `createPlayerUISignalBus` on `@be-music/player-engine/signals`).
 - **UI runtime**: Runtime display adapter between the player core and a concrete frontend such as TUI or PixiJS.
 - **gameplay worker / UI worker**: Node worker split used by the terminal frontend for heavier gameplay, rendering, and video BGA work.
@@ -153,7 +170,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **Sound / Visual status**: Separate loading-screen progress states for audio and visual resources.
 - **structured log**: NDJSON execution log written separately from TUI output, usually under `~/.be-music/logs/player.ndjson`.
 - **video BGA streaming**: Policy that prepares only the first video frame before gameplay starts, then decodes remaining frames progressively.
-- **replay**: A recording for deterministic replay of one play (`*.bmplay.json`), including the resolved chart, input events, and play settings. It is distinct from the summary of the play and from the collection called play history. `bms-replay` re-simulates it under the LR2, beatoraja, and That-Which-Must-Not-Be-Named rulesets.
+- **replay**: A recording for deterministic replay of one play (`*.bmplay.json`), including the resolved chart, input events, and play settings. It is distinct from the summary of the play and from the collection called play history. `bms-replay` re-simulates it under the LR2, beatoraja, DX Mode and plugout rulesets.
 - **ghost**: A recorded play shown beside the live one, re-derived from its replay; it only draws, and the live play's judging, records and replay never see it. A ghost's **source** says which replay it plays (the player's own best, a replay slot, a Scoreboard run or a replay file), its **presentation** how it shows (a second playfield, a pacemaker, or a pacemaker with the recorded inputs over the player's own lanes). See [replay.md](./replay-browser.md#ghost).
 - **PlayerSummary**: Final playback summary containing judgment counts, FAST/SLOW, EX-SCORE, SCORE, gauge, and clear state.
 
@@ -165,8 +182,8 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **give up**: Leaving a course run with ESC. A run given up is a failed run.
 - **stitched play**: The single chart a NONSTOP course is played as, built by stitching its stages with their connections and placement.
 - **IR flag**: Whether a course's runs are ranked, LR2's `ir` column (IR: LR2's internet ranking, not the chart IR above) and beatoraja's `release`; code names it `release`. A course the player made starts unflagged; flagging it is one-way and makes the course read-only.
-- **judge ruleset**: The game whose judge windows, gauges and lamps a play is judged and ranked by: `lr2`, `beatoraja`, `____` or `plugout`.
-- **gauge type**: The gauge the player picks, in LR2's names: `GROOVE`, `HARD`, `DEATH` or `EASY` (`GaugeType`). Each judge ruleset plays it on a gauge of its own line-up, named by its gauge id (`NORMAL`, `HAZARD`, `CLASS`, ...).
+- **judge ruleset**: The game whose judge windows, gauges and lamps a play is judged and ranked by: `lr2`, `beatoraja`, `dx` (DX Mode) or `plugout`.
+- **gauge type**: The gauge the player picks (`GaugeType`), such as `GROOVE`, `HARD`, `DEATH`, `EASY` or `EX-HARD`; each judge ruleset offers its own menu (`resolveGaugeTypes`) and plays the pick on a gauge of its own line-up, named by its gauge id (`NORMAL`, `HAZARD`, `CLASS`, ...).
 - **clear lamp**: The class of clear a play earned (FAILED to MAX, `ClearLamp`), stored by an append-only rank that is not its order (LIGHT ASSIST EASY, between ASSIST EASY and EASY, is rank 10). Each judge ruleset awards its own subset; one rule lamps every play (`resolveClearLamp`, `resolveCourseClearLamp` in `@be-music/player-engine/ruleset`).
 - **assist class**: How assisted a play is, by the rules of each option's source: `none`, `light`, `assist` or `no-save` (`AssistClass`, `classifyReplayAssists` in `@be-music/player-engine/records`). The judge ruleset decides what follows from it (`resolveRecordPolicy`).
 - **BP**: The miss count: BADs, POORs and empty POORs, plus the notes the play never judged because it failed or was given up mid-way (for a course, the notes the run never reached too) (`resolveMissCount`).
@@ -193,6 +210,7 @@ Write the product name **Be-Music** in all prose and user-facing text: documenta
 - **intent**: What a player's action on a view means for the scene: open a folder, start a course, cycle the gauge.
 - **play loop / judge strategy**: The one engine loop every play runs through, and the manual, auto or replay judging plugged into it. See [ADR 0003](./adr/0003-one-play-loop.md).
 - **seek**: Moving a running play to another chart second: a command to the play loop (`{ kind: 'seek' }`), never a new run. The judge state there is the one a play from the start reaches, and every seek starts a new frame generation. A play that seeks is practice and records no replay. See [ADR 0016](./adr/0016-seek-play-loop-command.md).
+- **AUTO takeover**: AUTO taking the lanes of a running manual play, and handing them back: a command to the play loop (`{ kind: 'auto-play' }`), never a new run and not a seek. The audio, the position, the score, the gauge and the combo go on. A play whose lanes changed hands records no replay. See [ADR 0049](./adr/0049-auto-takeover-of-a-manual-play.md).
 - **scene router**: The host's single owner of the current scene and every transition (`app/scene-router.ts` in the web player). See [ADR 0006](./adr/0006-scene-router.md).
 - **audio service**: The one way the web player plays sounds outside a play's chart (`createAudioService` on `@be-music/player-browser/audio`): the select BGM, cues, jingles, chart preview and skin sounds, on one system `AudioContext`. Each play opens its own context through it (`openPlayGraph`). A scene passes itself as the owner of what it starts and stops it with `stopOwned`. See [ADR 0007](./adr/0007-one-system-audio-context.md).
 

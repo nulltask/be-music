@@ -14,6 +14,7 @@ const japanese: Record<ChartDiagnostic['code'], string> = {
   'invalid-option': '無効な譜面オプションです。',
   'unsupported-lane-type': '未対応のレーン構成です。',
   'unsupported-channel': '未対応のチャンネルです。',
+  'unsupported-conditional': '条件分岐 (#CONDITIONAL) は #DEFAULT の内容で再生します。',
 };
 
 /**
@@ -69,8 +70,12 @@ export function createChartDiagnosticsPanel(fallback?: HTMLElement) {
         diagnostics = [];
         expanded = false;
       } else {
+        // The play takes every `#CONDITIONAL` branch, so the parser's note that only `#DEFAULT` is played does not apply.
         diagnostics =
-          cache.get(chart) ?? resolveChart(chart, { chartPath, inferBmsLNTypeWhenMissing: false }).diagnostics;
+          cache.get(chart) ??
+          resolveChart(chart, { chartPath, inferBmsLNTypeWhenMissing: false }).diagnostics.filter(
+            (diagnostic) => diagnostic.code !== 'unsupported-conditional',
+          );
         cache.set(chart, diagnostics);
       }
       update();

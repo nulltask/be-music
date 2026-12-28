@@ -13,11 +13,13 @@ resolution. Add a chart here and it is picked up automatically; break one and th
 ## Conventions
 
 - Name a chart after the feature it exercises, in kebab-case.
-- Pick the extension deliberately. `.bms` / `.bme` / `.bml` / `.pms` feed lane-mode detection, so the extension is part
-  of what a fixture asserts.
+- Pick the extension deliberately. `.bms` / `.bme` / `.bml` / `.pms` feed lane-mode detection, and `.bmd` selects
+  KaleidBeat's dialect, so the extension is part of what a fixture asserts.
 - Open with the `*---------------------- ... FIELD` section banners the existing charts use, and explain in a `*`
   comment block what the chart is for and which behaviour would break if it changed.
 - Reference only audio files that already exist in this directory, so every chart is actually playable by hand.
+- Give a chart with many files of its own a folder, named after the chart, and a test of its own: the corpus scan reads
+  only this directory.
 
 ## Charts by feature
 
@@ -38,6 +40,9 @@ resolution. Add a chart here and it is picked up automatically; break one and th
 | `measure-length.bms`        | A single shortened measure surrounded by normal ones.                                                                                                          |
 | `bus-volume-channels.bms`   | Channels `97` (BGM bus) and `98` (key bus) dynamic volume, including both buses moving on the same beat.                                                       |
 | `nonpositive-bpm.bms`       | Channel `08` pointed at a zero slot, a negative slot, and an undefined slot — the tempo points the timeline has to drop while still leaving a playable chart.   |
+| `negative-bpm-reverse.bms` | A negative `#BPMxx` through channel `08`: LR2 scrolls the chart backwards from there, and nothing after it sounds. |
+| `negative-bpm-undefined-slot.bms` | Channel `08` pointed at an undefined `#BPMxx`, which LR2 reads as a BPM of -1. |
+| `negative-bpm-zero.bms` | A `#BPMxx` of 0 through channel `08`: the scroll stops in LR2 and no later event fires. |
 
 ### Long notes
 
@@ -107,6 +112,10 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `retrigger-same-key-cut.bms`            | BMS monophonic playback: a second trigger on the same lane cuts the first voice.               |
 | `retrigger-different-key-overlap.bms`   | A different lane does not cut, even when both slots point at the same file.                    |
 | `ogg-test.bms`                          | A chart whose `#WAV` names a non-wav codec, so the loader has to reach the Vorbis decoder.     |
+| `kaleidbeat-frog-song.bmd`              | A KaleidBeat `.bmd` chart with no audio file: every `#WAVxx` is a synthesizer definition (piano with gates and a volume curve, a drum kit as BGM), with base-62 ids, `;` comments and spaced object data. The offline renderer plays it with a SoundFont. |
+| `bolero.bmd` | Ravel's Bolero as a `.bmd` chart: all 340 bars of the 1929 Durand full score in 3/4 at quarter = 72 (about 14 minutes), every part of the orchestra a synthesizer definition. The melody plays on the seven keys, the rest as BGM. The definitions use what the score asks for: `A` fixed pans for the seats, `C` vibrato (CC 1), reverb and chorus sends, `E` the crescendo before the return to C, and `W` the trombone slides of the coda. |
+| `prismatic-toybox/prismatic-toybox.bmd` | An original two-minute song for 7 KEY that uses most of what a `.bmd` chart can do, with its own pictures and sounds in one folder that plays on its own. The definitions use every letter (`P` `D` `B` `N` `V` `G` `A` `W` `E` `M` `C`) next to `.ogg` files. The chart adds BPM changes, a STOP, `#SCROLL` and `#SPEED`, 3/4 bars, the four kinds of long note with release sounds, mines, potions, dummies, invisible notes, FREE ZONEs, extra bar lines, `#EXRANK` changes, `#BGA` crops with `#BGAOVERFLOW`, texts, the song's own system sounds and two `#CONDITIONAL` blocks of four branches. |
+| `coat-check/coat-check-*.bmd` | An original garage house track for 7 KEY, about two minutes at BPM 122 with a 58% swing, in a folder that plays on its own. It comes in five mixes, one for each difficulty: `beginner` is a dub on the eighths with one key at a time, `normal` has an organ lead, `hyper` is the original, `another` adds a busier riff and bass line and a piano solo, and `insane` fills the bass line with soft sixteenths, puts the congas and timbales on the keys and plays the solo in sixteenths. They mix 26 `.ogg` key sounds (drum machine, organ bass, string machine, and one minor ninth chord played at several pitches as from a sampler) with synthesizer definitions (piano, electric piano, organ, vibraphone, high strings, hand percussion). The high strings swell on `E` curves and lean into their notes on `W` curves. `#WAVCMD` cuts the whole bass line out of three long notes by pitch, volume and length, and `#EXWAV` plays the chords, the hi-hats and each repeat of the echo at their pitch, level and side. In `hyper`, `another` and `insane`, one `#CONDITIONAL` block of three branches moves more or fewer sounds of the last chorus to the keys; every branch sounds the same. |
 
 ## Audio assets
 
@@ -116,11 +125,23 @@ Regenerate them through the editor API rather than by hand — that is what keep
 | `branch.wav`, `right.wav`, `wrong.wav`                     | Secondary keysounds, mostly for telling control-flow branches apart by ear.       |
 | `retrigger_a.wav`, `retrigger_b.wav`                       | The 2.2 s samples the retrigger charts need in order to overlap at all.           |
 | `ogg-test.ogg`                                             | The Vorbis sample `ogg-test.bms` declares.                                        |
+| `negative-bpm-beep1.wav`, `negative-bpm-beep2.wav`, `negative-bpm-bgm.wav` | The keysounds and the BGM of the `negative-bpm-*.bms` charts. |
 | `render-codec-test.mp3` / `.ogg` / `.opus`                 | The chart-audio-renderer's per-codec decode cases, and its missing-`.wav` fallback case. |
+
+`prismatic-toybox/` and `coat-check/` keep their files to themselves. Their songs, charts, pictures and sound files are original, contain no third-party media and are dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The sounds were synthesized from oscillators and noise. The folders hold no SoundFont, whose license is its own: the charts play with the player's default one.
 
 ## Video assets
 
 `bga-hevc.mp4` and `bga-vp9.webm` are generated 16×16 red clips (two frames at 1 fps), used by `player-terminal/src/bga-video.test.ts` to exercise real HEVC and VP9 decoding and the first-frame limit. They contain no third-party media. Regenerate with FFmpeg color input, `-frames:v 2 -pix_fmt yuv420p`, and respectively `-c:v libx265 -tag:v hvc1` or `-c:v libvpx-vp9`.
+
+`bga-mpeg1.m1v`, `bga-mpeg1.mpg` and `bga-mpeg2.m2v` are generated 32×32 clips (25 fps, 20 frames) that change from red to blue at 0.4 seconds, with B-frames. The first and last are bare MPEG streams, which carry no container timestamps. Terminal tests verify that each frame plays at the rate of the video. They contain no third-party media. Regenerate with:
+
+```bash
+src='color=red:s=32x32:r=25:d=0.4[a];color=blue:s=32x32:r=25:d=0.4[b];[a][b]concat=n=2:v=1'
+ffmpeg -f lavfi -i "$src" -c:v mpeg1video -bf 2 -g 10 -bitexact bga-mpeg1.m1v
+ffmpeg -f lavfi -i "$src" -c:v mpeg1video -bf 2 -bitexact bga-mpeg1.mpg
+ffmpeg -f lavfi -i "$src" -c:v mpeg2video -bf 2 -g 10 -bitexact bga-mpeg2.m2v
+```
 
 `bga-bordered.webm` is a generated 32×32 VP9 clip with a black border and a 16×16 center that changes from red to green (two frames at 2 fps). Terminal tests verify native crop coordinates and late streaming frames against it. Generate red and lime 16×16 FFmpeg color inputs, each with `r=2:d=0.5,pad=32:32:8:8:color=black`; concatenate with `[0:v][1:v]concat=n=2:v=1:a=0` and encode with `-c:v libvpx-vp9 -lossless 1 -pix_fmt yuv420p`. It contains no third-party media.
 

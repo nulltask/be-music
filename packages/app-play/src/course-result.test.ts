@@ -3,7 +3,13 @@ import { parseBeatorajaCourseData, type NonstopConnection } from '@be-music/play
 import type { LibraryChart, LibraryCourse } from '@be-music/player-scene-model';
 import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { describe, expect, test } from 'vite-plus/test';
-import { courseBestRecordKey, lookupCourseBestRecord, skipsCourseStageResult } from './course-result.ts';
+import {
+  courseBestRecordKey,
+  lookupCourseBestRecord,
+  resolveCourseTarget,
+  skipsCourseStageResult,
+} from './course-result.ts';
+import { seedPlaceholderChartFingerprint } from './services/library-chart-fingerprint.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -32,11 +38,56 @@ function course(constraint: string[] = ['MIRROR', 'GAUGE_LR2', 'NO_SPEED', 'HCN'
   };
 }
 
+describe('resolveCourseTarget', () => {
+  test('takes the target over the notes of the whole course', () => {
+    const of = (scoreTarget: Parameters<typeof resolveCourseTarget>[0]['scoreTarget'], bestEXScore?: number) =>
+      resolveCourseTarget(
+        { scoreTarget, scoreTargetRate: 50 },
+        { totalNotes: 270, ...(bestEXScore !== undefined ? { bestEXScore } : {}) },
+      );
+    expect(of('RATE_AAA')).toEqual({ name: 'RANK AAA', exScore: 480 });
+    expect(of('MAX')).toEqual({ name: 'MAX', exScore: 540 });
+    expect(of('SCORE_RATE')).toEqual({ name: 'SCORE RATE 50%', exScore: 270 });
+    expect(of('RANK_NEXT', 300)).toEqual({ name: 'NEXT RANK', exScore: 320 });
+  });
+
+  test('reads NO DATA with a score of 0 for a target the course has no score for', () => {
+    const options = { scoreTarget: 'IR_RANK_1', scoreTargetRate: 90 } as const;
+    expect(resolveCourseTarget(options, { totalNotes: 270 })).toEqual({ name: 'NO DATA', exScore: 0 });
+  });
+});
+
 describe('courseBestRecordKey', () => {
   test('courseBestRecordKey is stable across constraint order', () => {
     const a = courseBestRecordKey(course(['MIRROR', 'GAUGE_LR2']));
     expect(a).toBe(courseBestRecordKey(course(['GAUGE_LR2', 'MIRROR'])));
     expect(a).toBe(`course:grade:gauge_lr2+grade_mirror:${MD5.join(',')}`);
+  });
+
+  test('separates revised stage layouts without moving legacy course records', () => {
+    const original = course();
+    const revised = course();
+    revised.stages[1]!.chart!.chart.bms.keyMode = 4;
+    const other = course();
+    other.stages[0]!.chart!.chart.bms.keyMode = 4;
+    const legacy = courseBestRecordKey(original);
+    const key = courseBestRecordKey(revised);
+    expect(key).not.toBe(legacy);
+    expect(key).not.toBe(courseBestRecordKey(other));
+    const records = new Map<string, BeMusicChartBestRecord>([[legacy, { lamp: 'HARD' }]]);
+    expect(lookupCourseBestRecord(revised, records)).toBeUndefined();
+    records.set(key, { lamp: 'NORMAL' });
+    expect(lookupCourseBestRecord(revised, records)?.lamp).toBe('NORMAL');
+    expect(lookupCourseBestRecord(original, records)?.lamp).toBe('HARD');
+  });
+
+  test('marks the stages whose charts are not read yet', () => {
+    const entry = course();
+    seedPlaceholderChartFingerprint(entry.stages[1]!.chart!.chart, 'bmfp0:x');
+    delete entry.stages[2]!.chart;
+    expect(courseBestRecordKey(entry)).toBe(
+      courseBestRecordKey(course()).replace(`${MD5[1]},${MD5[2]}`, `v1:?:${MD5[1]},v1:?:${MD5[2]}`),
+    );
   });
 
   test('courseBestRecordKey keys a NONSTOP course by its connections and placement', () => {

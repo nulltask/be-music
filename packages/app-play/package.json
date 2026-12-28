@@ -1,20 +1,30 @@
 {
   "name": "@be-music/app-play",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "private": true,
   "description": "Web player application for browsing charts, gameplay, and replays",
   "type": "module",
   "exports": {
+    "./external-url": "./src/services/external-url.ts",
     "./app-title": "./src/app-title.ts",
     "./service-origins": "./src/service-origins.ts"
   },
   "scripts": {
+    "prepare": "node --experimental-strip-types scripts/build-basecoat.ts",
     "dev": "vp dev --host 0.0.0.0",
     "build": "vp build",
     "build:cf": "vp build && printf 'ffmpeg-core/\\n.DS_Store\\n' > dist/.assetsignore",
-    "cf:r2:create": "wrangler r2 bucket create play && wrangler r2 bucket create play-preview",
-    "cf:r2:push": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force",
-    "cf:r2:push:preview": "pnpm run build:cf && node scripts/sync-ffmpeg-core.ts --force --preview",
+    "cf:r2:create": "pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play && pnpm --filter @be-music/worker-play exec cf r2 buckets create --name play-preview",
+    "cf:r2:push": "node scripts/sync-ffmpeg-core.ts --force",
+    "cf:r2:push:preview": "node scripts/sync-ffmpeg-core.ts --force --preview",
+    "cf:r2:sync": "node scripts/sync-ffmpeg-core.ts",
+    "cf:r2:sync:preview": "node scripts/sync-ffmpeg-core.ts --preview",
+    "cf:r2:push:soundfont": "node scripts/sync-soundfont.ts --force",
+    "cf:r2:push:soundfont:preview": "node scripts/sync-soundfont.ts --force --preview",
+    "cf:r2:sync:soundfont": "node scripts/sync-soundfont.ts",
+    "cf:r2:sync:soundfont:preview": "node scripts/sync-soundfont.ts --preview",
+    "cf:r2:check:soundfont": "node scripts/sync-soundfont.ts --check",
+    "cf:r2:check:soundfont:preview": "node scripts/sync-soundfont.ts --check --preview",
     "clean": "rimraf dist node_modules/.vite",
     "build:icons": "node scripts/build-icons.ts",
     "bench": "node --conditions=source scripts/bench.ts"
@@ -28,22 +38,25 @@
     "@be-music/player-scene-model": "workspace:*",
     "@be-music/player-skin-sdk": "workspace:*",
     "@be-music/player-ui": "workspace:*",
+    "@be-music/registry-schema": "workspace:*",
     "@be-music/service-web-theme": "workspace:*",
     "@be-music/shared-utils": "workspace:*",
     "@be-music/skin-beatoraja": "workspace:*",
     "@be-music/skin-lr2": "workspace:*",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "lit": "^3.3.3"
   },
   "devDependencies": {
+    "@be-music/chart-writer": "workspace:*",
+    "@fontsource/m-plus-1p": "5.3.1",
+    "@fontsource/orbitron": "5.3.1",
     "@lit-labs/ssr": "^4.1.0",
     "@tailwindcss/vite": "^4.3.3",
     "basecoat-css": "^1.0.2",
-    "fake-indexeddb": "^6.2.8",
+    "fake-indexeddb": "^6.2.9",
     "tailwindcss": "^4.3.3",
     "vite": "catalog:",
     "vite-plus": "catalog:",
-    "vitest": "catalog:",
-    "wrangler": "^4.155.0"
+    "vitest": "catalog:"
   }
 }

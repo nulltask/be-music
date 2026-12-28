@@ -7,6 +7,7 @@ import { chart as chartTable } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import {
   makeChart,
+  makeRandomChart,
   makeReplay,
   ORIGIN,
   signInAnonymously,
@@ -140,6 +141,12 @@ describe('page language', () => {
     expect(about).toContain('id="replays"');
     const help = await html('/help', ja);
     expect(help).toContain('>プレイの見方<');
+    expect(help).toMatch(/>B<[^>]*>\s*64\.48%/);
+    expect(help).toContain('plugout');
+    expect(help).toContain('プレイの表示例');
+    expect(help).toContain('LR2 ルールでプレイ');
+    expect(help).toContain('popovertarget="info-example-details"');
+    expect(help).toContain('22.22% 未満');
     expect(help).toContain('クリアに届かなかった。');
     expect(help).toContain('id="lamps"');
     expect(await html('/settings', ja)).toContain('パスキーでログイン');
@@ -155,7 +162,7 @@ describe('about and help pages', () => {
     expect(about.status).toBe(200);
     expect(about.html).toContain('How a play is scored');
     expect(about.html).toContain('What sets it apart');
-    expect(about.html).toContain('One play, three sets of rules');
+    expect(about.html).toContain('One play, three rulesets');
     expect(about.html).toContain('id="replays"');
     expect(about.html).toContain('href="#replays"');
     expect(about.html).toContain('Public Beta');
@@ -176,6 +183,18 @@ describe('about and help pages', () => {
     for (const id of ['lamps', 'scores', 'judgments', 'rules', 'verification'])
       expect(help.html).toContain(`id="${id}"`);
     expect(help.html).toContain('EX HARD CLEAR');
+    expect(help.html).toContain('whether a person played');
+    expect(help.html).toMatch(/>B<[^>]*>\s*64\.48%/);
+    expect(help.html).toContain('plugout');
+    expect(help.html).toContain('Example play');
+    expect(help.html).toContain('played with LR2 rules');
+    expect(help.html).toContain('popovertarget="info-example"');
+    expect(help.html).toContain('id="info-example-details"');
+    expect(help.html).toContain('>+23</span');
+    expect(help.html).toContain('>−5</span');
+    const lamps = help.html.split('id="lamps"')[1]!.split('id="scores"')[0]!;
+    expect(lamps).toMatch(/>ASSIST EASY<[^]*>LIGHT ASSIST EASY<[^]*>EASY CLEAR</);
+    expect(help.html).toContain('below 22.22%');
     const top = await page('/');
     expect(top.html).toContain('href="/help"');
     expect(top.html).not.toContain('What the clear lamps mean');
@@ -225,7 +244,7 @@ describe('API reference', () => {
 });
 
 describe('Scoreboard pages', () => {
-  const chart = makeChart(['#00111:0101', '#00211:010101', '#00311:01010101']);
+  const chart = makeChart(['#00111:0101', '#00211:01010101', '#00311:01010101']);
   const evil = '<script>alert(1)</script>';
   let firstScore: string;
   let firstHandle: string;
@@ -273,7 +292,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('the anonymous filter brings in anonymous players', async () => {
-    const other = makeChart(['#00111:01010101', '#00211:01']);
+    const other = makeChart(['#00111:01010101', '#00211:0101010101', '#00311:01']);
     const carol = await signInAnonymously(fetchApp);
     await submit(carol, other, 5, 'Only Carol');
 
@@ -285,10 +304,8 @@ describe('Scoreboard pages', () => {
     expect(own.html).toContain('>not public<');
     // Both reasons: the chart is not listed, and Carol's account is anonymous (with how to change that).
     expect(own.html).toContain('Its chart is not listed yet');
-    expect(own.html).toContain('It was played as a guest');
-    expect(own.html).toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
-    );
+    expect(own.html).toContain('You played as a guest');
+    expect(own.html).toContain('Add a passkey or link Google or Discord to make your previous guest plays public.');
 
     // On a listed chart, Carol's play is left out by default and comes in with anonymous players on.
     const carolsPlay = `/scores/${await submit(carol, chart, 7, 'Carol on a listed chart', 2)}`;
@@ -297,7 +314,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('a play shows what it changed on the player’s best, and the chart’s mode and level', async () => {
-    const levelled = makeChart(['#00111:0101', '#00211:01010101']);
+    const levelled = makeChart(['#00111:0101', '#00211:01010101', '#00318:01010101']);
     const dave = await signInAnonymously(fetchApp);
     await claimAccount(openDatabase(env.DB), await userIdOf(dave));
     const replay = makeReplay(levelled, { noteCount: 10, hits: 3 });
@@ -332,14 +349,8 @@ describe('Scoreboard pages', () => {
   test('the chart page shows the LN mode only for a chart with long notes', async () => {
     const heidi = await signInAnonymously(fetchApp);
     const lnMode = 'LN — the start is judged; hold to the end';
-    const submitWith = async (target: TestChart, longNotes: boolean, hits = 5) => {
+    const submitWith = async (target: TestChart, hits = 5) => {
       const replay = makeReplay(target, { noteCount: 10, hits });
-      if (longNotes) {
-        const first = replay.chart.notes[0]!;
-        first.type = 'long';
-        first.endTimeUs = first.timeUs + 200_000;
-        first.lnMode = 1;
-      }
       const response = await fetchApp('/api/v0/scores', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', cookie: heidi },
@@ -350,35 +361,39 @@ describe('Scoreboard pages', () => {
     const chartPage = (target: TestChart) => page(`/charts/${encodeURIComponent(target.chartFingerprint)}`, heidi);
     const db = openDatabase(env.DB);
 
-    const plain = makeChart(['#00111:01', '#00211:0101', '#00311:010101']);
-    await submitWith(plain, false);
+    // One chart whose `#RANDOM` makes its first note a tap or a long note.
+    const branching = ['#LNOBJ ZZ', '#RANDOM 2', '#IF 1', '#00112:01', '#ENDIF', '#IF 2', '#00112:01ZZ', '#ENDIF'];
+    const outcome = (value: number) =>
+      makeRandomChart([...branching, '#00212:0101', '#00312:01010101010101'], 2, value);
+    const plain = outcome(1);
+    await submitWith(plain);
     const plainPage = (await chartPage(plain)).html;
     expect(plainPage).toContain('>Notes<');
     expect(plainPage).not.toContain(lnMode);
     expect(plainPage).not.toContain('>LN mode');
 
-    const held = makeChart(['#00111:01', '#00211:0101', '#00311:01010101']);
-    await submitWith(held, true);
+    const held = makeChart(['#LNOBJ ZZ', '#00113:01ZZ', '#00213:0101', '#00313:01010101010101']);
+    await submitWith(held);
     expect((await chartPage(held)).html).toContain(lnMode);
 
     // A later play with long notes (another `#RANDOM` outcome) shows it on a chart that had none so far.
-    await submitWith(plain, true, 6);
+    await submitWith(outcome(2), 6);
     expect((await chartPage(plain)).html).toContain(lnMode);
 
     // A chart registered before this was kept still shows it, until its next play tells.
-    const older = makeChart(['#00111:0101', '#00211:01', '#00311:010101']);
-    await submitWith(older, false);
+    const older = makeChart(['#00114:0101', '#00214:01', '#00314:01010101010101']);
+    await submitWith(older);
     await db
       .update(chartTable)
       .set({ hasLongNotes: null })
       .where(eq(chartTable.chartFingerprint, older.chartFingerprint));
     expect((await chartPage(older)).html).toContain(lnMode);
-    await submitWith(older, false, 6);
+    await submitWith(older, 6);
     expect((await chartPage(older)).html).not.toContain(lnMode);
   });
 
   test('a chart not listed yet keeps out of search engines and shows each player only their own record', async () => {
-    const lonely = makeChart(['#00111:01', '#00211:0101', '#00311:01']);
+    const lonely = makeChart(['#00115:01', '#00215:0101', '#00315:01010101010101']);
     const erin = await signInAnonymously(fetchApp);
     const scoreId = await submit(erin, lonely, 4, 'Lonely chart');
     const chartPath = new URL(
@@ -395,14 +410,15 @@ describe('Scoreboard pages', () => {
     // The play's page says why it is not public; only Erin reads how to change the anonymous part.
     const playPage = await page(`/scores/${scoreId}`);
     expect(playPage.html).toContain('This play is not public');
+    expect(playPage.html).toContain(`href="https://play.be-music.app/?replay=${scoreId}"`);
     expect(playPage.html).toContain('Its chart is not listed yet');
-    expect(playPage.html).toContain('It was played as a guest');
+    expect(playPage.html).toContain('You played as a guest');
     expect(playPage.html).not.toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
+      'Add a passkey or link Google or Discord to make your previous guest plays public.',
     );
     expect(playPage.html).toContain('href="/help#visibility"');
     expect((await page(`/scores/${scoreId}`, erin)).html).toContain(
-      'Keep your account with a passkey, Google or Discord and your earlier plays become public too.',
+      'Add a passkey or link Google or Discord to make your previous guest plays public.',
     );
 
     const own = await page(chartPath, erin);
@@ -416,7 +432,7 @@ describe('Scoreboard pages', () => {
   });
 
   test('a player hides a play and shows it again; hidden, only they see it, and it leaves the rankings', async () => {
-    const hideable = makeChart(['#00111:0101', '#00211:0101', '#00311:0101']);
+    const hideable = makeChart(['#00112:0101', '#00212:0101', '#00312:010101010101']);
     const db = openDatabase(env.DB);
     const frank = await signInAnonymously(fetchApp);
     const grace = await signInAnonymously(fetchApp);
@@ -501,8 +517,13 @@ describe('Scoreboard pages', () => {
     expect(score.html).toContain('property="og:title"');
     expect(score.html).toContain('LR2 rules');
     expect(score.html).toContain('Scored with');
+    expect(score.html).toContain('The Scoreboard calculated this score from the key presses in the replay.');
+    expect(score.html).toMatch(/href="\/help#verification"\s*>What we check</);
+    expect((await page(`/scores/${firstScore}?lang=ja`)).html).toContain(
+      'このスコアは、リプレイの打鍵をもとに Scoreboard が計算しました。',
+    );
     expect(score.html).toContain('beatoraja');
-    expect(score.html).toContain('????');
+    expect(score.html).toContain('DX Mode');
     expect(score.html).toContain(`/api/v0/scores/${firstScore}/replay`);
 
     const ranking = await page(`/charts/${encodeURIComponent(chart.chartFingerprint)}`);
@@ -524,6 +545,8 @@ describe('Scoreboard pages', () => {
     expect(ranking.html).toContain('popover="auto"');
     // The card is a tooltip anchored to its icon.
     expect(ranking.html).toMatch(/data-tooltip-for="(info-[^"]+)"[^>]*style="anchor-name:--\1"/);
+    expect(ranking.html).toContain("card.style.setProperty('--tip-x'");
+    expect(ranking.html).toMatch(/card\.dataset\.point = box\.top\s*>= r\.bottom \? 'up' : 'down'/);
     expect(ranking.html).toContain('position-area:block-end span-inline-start');
     expect(ranking.html).toContain('Recorded with');
     // The breadcrumb trail starts at the Scoreboard.
@@ -624,11 +647,16 @@ test('renders deployment metadata in the shared page footer', async () => {
   const footer = html.slice(html.lastIndexOf('<footer')).replace(/\s+>/g, '>');
   expect(footer).toContain('aria-current="page">Scoreboard</span>');
   expect(footer).not.toContain('>Scoreboard</a>');
-  expect(footer).toContain('href="https://be-music.app/">Dashboard</a>');
-  expect(footer).toContain('href="https://be-music.app/account">Accounts</a>');
+  expect(footer).toContain('href="https://be-music.app/dashboard">Dashboard</a>');
+  expect(footer).toContain('href="https://registry.be-music.app/">Registry</a>');
+  expect(footer).not.toContain('>Accounts</a>');
   expect(footer).toContain('href="https://play.be-music.app/">Play</a>');
   expect(footer).toContain('href="/about"');
-  expect(footer).toContain('© 2026 nulltask · MIT License');
-  expect(footer).toContain('<p lang="en">Public Beta. Data may be deleted without notice.</p>');
-  expect(footer.indexOf('Public Beta. Data may be deleted without notice.')).toBeLessThan(footer.indexOf('<nav'));
+  expect(footer).toContain('© 2026 Be-Music Dev Team · MIT License');
+  expect(footer).toContain(
+    '<p lang="en">During the Public Beta, we may delete scores and account data without notice.</p>',
+  );
+  expect(
+    footer.indexOf('During the Public Beta, we may delete scores and account data without notice.'),
+  ).toBeGreaterThan(footer.lastIndexOf('</nav>'));
 });

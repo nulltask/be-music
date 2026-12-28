@@ -1,11 +1,13 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import type {
+  ChartRanking,
   LibraryChart,
   PlayResult,
   PlayRunKind,
   ReplaySlotState,
   SystemSoundSet,
 } from '@be-music/player-scene-model';
+import type { BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import type { ResultViewTiming } from '../../view/types.ts';
 import type { SessionKeyEvent } from '../session-scene.ts';
@@ -18,6 +20,7 @@ import {
   type ResultGaugeGraph,
 } from './result-session.ts';
 import { resolveControlActions, type ControlActionMap } from '../controls/control-actions.ts';
+import type { ChartSystemSoundLoads } from '../../chart/chart-system-sounds.ts';
 
 const CHART: LibraryChart = {
   id: 'chart',
@@ -98,9 +101,13 @@ function createSession(
     retry?: boolean;
     timing?: Partial<ResultViewTiming>;
     playChart?: ReturnType<typeof createEmptyJSON>;
+    previousBest?: BeMusicChartBestRecord;
+    ranking?: () => ChartRanking | undefined;
     replaySlots?: () => readonly ReplaySlotState[];
     actions?: ControlActionMap;
     gaugeGraphs?: () => readonly ResultGaugeGraph[];
+    chartSounds?: ChartSystemSoundLoads;
+    firstPlay?: boolean;
   } = {},
 ) {
   const audio = createAudio();
@@ -113,18 +120,38 @@ function createSession(
     result: options.result ?? playResult(),
     ...(options.run !== undefined ? { run: options.run } : {}),
     ...(options.playChart !== undefined ? { playChart: options.playChart } : {}),
+    ...(options.previousBest !== undefined ? { previousBest: options.previousBest } : {}),
+    ...(options.ranking !== undefined ? { ranking: options.ranking } : {}),
     sounds: options.sounds ?? ALL_JINGLES,
     audio,
     timing: { inputDelayMs: 1500, fadeOutMs: 0, ...options.timing },
     ...(options.replaySlots !== undefined ? { replaySlots: options.replaySlots } : {}),
     ...(options.actions !== undefined ? { actions: options.actions } : {}),
     ...(options.gaugeGraphs !== undefined ? { gaugeGraphs: options.gaugeGraphs } : {}),
+    ...(options.chartSounds !== undefined ? { chartSounds: options.chartSounds } : {}),
+    ...(options.firstPlay !== undefined ? { firstPlay: options.firstPlay } : {}),
     on: options.retry === false ? { continue: on.continue } : on,
   });
   return { session, audio, on };
 }
 
 describe('ResultSession', () => {
+  it('shows the player’s volumes, and sets one a view asks for', () => {
+    const volumes = { read: () => ({ master: 1, key: 0.5, bgm: 0.5 }), set: vi.fn() };
+    const session = new ResultSession({
+      result: playResult(),
+      sounds: {},
+      audio: createAudio(),
+      timing: { inputDelayMs: 0, fadeOutMs: 0 },
+      volumes,
+      on: { continue: vi.fn() },
+    });
+    session.enter(0);
+    expect(session.frame(0).volumes).toEqual(volumes.read());
+    session.dispatch({ type: 'set-volume', channel: 'master', value: 0.25 });
+    expect(volumes.set.mock.calls).toEqual([['master', 0.25]]);
+  });
+
   it('defers leaving until recording finishes, then starts the normal result fade', () => {
     const { session, on } = createSession({ timing: { inputDelayMs: 0, fadeOutMs: 500, skipsResultSteps: true } });
     session.setRecordingHeld(true);
@@ -159,9 +186,47 @@ describe('ResultSession', () => {
       result,
       presentation: { courseResultSkin: false, courseJingles: false, quickRetry: true },
       inputOpenAtMs: 2500,
+      heldButtons: { start: false, select: false },
     });
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS - 1)).not.toHaveProperty('graphShownAtMs');
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS + 16).graphShownAtMs).toBe(2500 + RESULT_GRAPH_DRAW_MS);
+  });
+
+  it("draws the graphs when the skin says, and waits for each step as long as it says (LR2's #STARTINPUT)", () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 }, updateDelayMs: 600, leaveDelayMs: 400 },
+    });
+    session.enter(1000);
+    expect(session.frame(1000)).toMatchObject({ inputOpenAtMs: 1300, graphStartAtMs: 1500 });
+    expect(session.frame(2999)).not.toHaveProperty('graphShownAtMs');
+    expect(session.frame(3010).graphShownAtMs).toBe(3000);
+    session.handleKey(key('Enter', 3599));
+    expect(session.frame(3599)).not.toHaveProperty('updateShownAtMs');
+    session.handleKey(key('Enter', 3600));
+    expect(session.frame(3600).updateShownAtMs).toBe(3600);
+    session.handleKey(key('Enter', 3999));
+    expect(on.continue).not.toHaveBeenCalled();
+    session.handleKey(key('Enter', 4000));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the record update with the graphs where the skin has no step for it', () => {
+    const { session, on } = createSession({
+      timing: { inputDelayMs: 300, graphs: { startMs: 0, endMs: 0 }, showsUpdateWithGraphs: true },
+    });
+    session.enter(1000);
+    expect(session.frame(1016)).toMatchObject({ graphShownAtMs: 1000, updateShownAtMs: 1000 });
+    session.handleKey(key('Enter', 1300));
+    expect(on.continue).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips graphs the skin times with a press once input is open', () => {
+    const { session } = createSession({ timing: { inputDelayMs: 300, graphs: { startMs: 500, endMs: 2000 } } });
+    session.enter(0);
+    session.handleKey(key('Enter', 299));
+    expect(session.frame(299)).not.toHaveProperty('graphShownAtMs');
+    session.handleKey(key('Enter', 700));
+    expect(session.frame(700).graphShownAtMs).toBe(700);
   });
 
   it('steps on with Enter, Space or a click once input is open: graphs, record update, then continue', () => {
@@ -250,6 +315,25 @@ describe('ResultSession', () => {
     expect(createSession().session.frame(0)).not.toHaveProperty('playChart');
   });
 
+  it('carries the best record from before the play, when there was one', () => {
+    const previousBest = { lamp: 'EASY' as const, exScore: 10 };
+    const { session } = createSession({ previousBest });
+    session.enter(0);
+    expect(session.frame(0).previousBest).toBe(previousBest);
+    expect(createSession().session.frame(0)).not.toHaveProperty('previousBest');
+  });
+
+  it('carries the ranking the play was sent to as it stands each frame, and none before it is sent', () => {
+    let sent: ChartRanking | undefined;
+    const { session } = createSession({ ranking: () => sent });
+    session.enter(0);
+    expect(session.frame(0)).not.toHaveProperty('ranking');
+    sent = { state: 'loading', sinceMs: 5 };
+    expect(session.frame(10).ranking).toBe(sent);
+    sent = { state: 'loaded', sinceMs: 20, players: 4 };
+    expect(session.frame(30).ranking).toBe(sent);
+  });
+
   it('retries on a bare R once input is open, on a run that offers it', () => {
     const { session, on } = createSession();
     session.enter(0);
@@ -307,6 +391,33 @@ describe('ResultSession', () => {
     const failed = createSession({ result: playResult({ cleared: false }) });
     failed.session.enter(0);
     expect(failed.audio.playJingle).toHaveBeenCalledWith(FAIL, { owner: failed.session });
+  });
+
+  it("plays the chart's result sound in place of the jingle: the first-play one, else the verdict's", async () => {
+    const first = { path: 'first.wav' };
+    const clear = { path: 'clear.wav' };
+    const chartSounds = { first: Promise.resolve(first), clear: Promise.resolve(clear), mix: false };
+    const firstPlay = createSession({ chartSounds, firstPlay: true });
+    firstPlay.session.enter(0);
+    await Promise.resolve();
+    expect(firstPlay.audio.playJingle.mock.calls).toEqual([[first, { owner: firstPlay.session }]]);
+
+    const again = createSession({ chartSounds });
+    again.session.enter(0);
+    await Promise.resolve();
+    expect(again.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([clear]);
+
+    // A fail with no chart sound for it keeps the theme's jingle.
+    const failed = createSession({ result: playResult({ cleared: false }), chartSounds });
+    failed.session.enter(0);
+    await Promise.resolve();
+    expect(failed.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([FAIL]);
+
+    // A course run plays its course jingles, not the chart's sounds.
+    const course = createSession({ run: 'course', chartSounds, firstPlay: true });
+    course.session.enter(0);
+    await Promise.resolve();
+    expect(course.audio.playJingle.mock.calls.map(([sound]) => sound)).toEqual([COURSE_CLEAR]);
   });
 
   it('plays the course jingles for a course run, from the run it is given or its own', () => {
@@ -430,6 +541,21 @@ describe('ResultSession', () => {
   });
 });
 
+describe('ResultSession: START and SELECT', () => {
+  it('shows on the frame which are held, until they are let go or the window loses focus', () => {
+    const { session } = createSession({ run: 'single' });
+    session.enter(0);
+    expect(session.frame(10).heldButtons).toEqual({ start: false, select: false });
+    session.handleKey(key('q', 20));
+    expect(session.frame(30).heldButtons).toEqual({ start: true, select: false });
+    session.handleKey(key('w', 40));
+    session.handleKey({ ...key('q', 50), type: 'up' });
+    expect(session.frame(60).heldButtons).toEqual({ start: false, select: true });
+    session.releaseKeys();
+    expect(session.frame(70).heldButtons).toEqual({ start: false, select: false });
+  });
+});
+
 describe('ResultSession: keys held as it leaves', () => {
   const up = (code: string, timeStamp: number) => ({ ...key(code, timeStamp), type: 'up' as const });
 
@@ -495,6 +621,16 @@ describe('ResultSession: keys held as it leaves', () => {
     session.handleKey(key('Escape', 1500));
     session.frame(1500 + QUICK_RETRY_HOLD_MS + 100);
     expect(on.retry).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['s', 'z'], ['Escape']])('moves on without a retry when the window loses focus with %s held', (...held) => {
+    const fadeOutMs = QUICK_RETRY_HOLD_MS + 100;
+    const { session, on } = createSession({ run: 'single', timing: { fadeOutMs, skipsResultSteps: true } });
+    session.enter(0);
+    held.forEach((code, index) => session.handleKey(key(code, 1500 + index)));
+    session.releaseKeys();
+    session.frame(1600 + fadeOutMs);
+    expect(on.retry).not.toHaveBeenCalled();
   });
 });
 

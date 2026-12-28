@@ -43,6 +43,7 @@ function createFakeSession(handledCodes: readonly string[] = ['Escape']) {
     exit: vi.fn<() => void>(),
     dispose: vi.fn<() => void>(),
     handleKey: vi.fn((event: SessionKeyEvent) => handledCodes.includes(event.code)),
+    releaseKeys: vi.fn<() => void>(),
     dispatch: vi.fn<(intent: Intent) => void>(),
     frame: vi.fn((nowMs: number): Frame => ({ nowMs, index: index++ })),
   } satisfies SceneSession<Frame, Intent>;
@@ -71,7 +72,10 @@ function createFakeView(options: { attach?: () => Promise<void>; family?: SceneF
 /** A key target that keeps its listeners, to fire fake key events at them. */
 function createKeyTarget(): SessionKeyTarget & {
   listeners: Map<string, Set<(event: KeyboardEvent) => void>>;
-  fire: (type: 'keydown' | 'keyup', init: Partial<KeyboardEvent>) => { preventDefault: ReturnType<typeof vi.fn> };
+  fire: (
+    type: 'keydown' | 'keyup' | 'blur',
+    init: Partial<KeyboardEvent>,
+  ) => { preventDefault: ReturnType<typeof vi.fn> };
 } {
   const listeners = new Map<string, Set<(event: KeyboardEvent) => void>>();
   return {
@@ -200,6 +204,17 @@ describe('SessionScene', () => {
     expect(session.handleKey).toHaveBeenLastCalledWith(expect.objectContaining({ buttons: ['1P-start'] }));
     keys.fire('keydown', { code: 'KeyQ', key: 'q' });
     expect(session.handleKey).toHaveBeenLastCalledWith(expect.objectContaining({ buttons: [] }));
+  });
+
+  it('has the session let its held keys go as the window loses focus, while the scene is entered', async () => {
+    const { scene, session, keys } = createScene();
+    await scene.enter(createFakeHost().host);
+    keys.fire('blur', {});
+    expect(session.releaseKeys).toHaveBeenCalledTimes(1);
+    scene.exit();
+    keys.fire('blur', {});
+    expect(session.releaseKeys).toHaveBeenCalledTimes(1);
+    expect(keys.listeners.get('blur')?.size).toBe(0);
   });
 
   it('leaves keys typed into a text field to the field', async () => {
@@ -356,11 +371,13 @@ describe('toSessionKeyEvent', () => {
       metaKey: true,
     });
     // The control buttons the key is, by the default keys or the player's.
-    expect(toSessionKeyEvent('down', { ...event, code: 'KeyQ' } as KeyboardEvent).buttons).toEqual(['1P-start']);
+    expect(
+      toSessionKeyEvent('down', { ...(event as Partial<KeyboardEvent>), code: 'KeyQ' } as KeyboardEvent).buttons,
+    ).toEqual(['1P-start']);
     expect(
       toSessionKeyEvent(
         'down',
-        { ...event, code: 'KeyA' } as KeyboardEvent,
+        { ...(event as Partial<KeyboardEvent>), code: 'KeyA' } as KeyboardEvent,
         resolveControlButtons({ laneKeys: { beat: { '11': ['a'] } } }),
       ).buttons,
     ).toEqual(['1P-key1']);

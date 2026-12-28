@@ -1,4 +1,9 @@
-import { MAX_GENERIC_BMSON_KEYS, resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './generic-bmson.ts';
+import {
+  MAX_COMPACT_GENERIC_KEYS,
+  MAX_GENERIC_BMSON_KEYS,
+  resolveGenericBmsonKeyCount,
+  type GenericBmsonPlayVariant,
+} from './generic-bmson.ts';
 import type { ChartPlayVariant } from './index.ts';
 
 /**
@@ -15,7 +20,8 @@ export type PlaySide = '1P' | '2P';
 
 /**
  * Colour class of a key. The That-Which-Must-Not-Be-Named and pop'n layouts alternate by key number (odd keys white, even keys black); the
- * keyboard modes follow the piano, repeating every octave. The scratch and the wheel have none.
+ * keyboard modes follow the piano, repeating every octave; a generic keyboard of up to 8 keys mirrors its two hands, and a
+ * larger one is all white. The scratch and the wheel have none.
  */
 export type PlayKeyTone = 'white' | 'black';
 
@@ -145,18 +151,18 @@ function alternatingKey(side: PlaySide, laneCode: string, slot: number, channel?
 }
 
 /** That-Which-Must-Not-Be-Named keys of one side: `x1..x5`, then `x8` / `x9` as keys 6 / 7 for the 7-key layouts. */
-function ____Keys(side: PlaySide, keys: 5 | 7): PlayLane[] {
+function dxKeys(side: PlaySide, keys: 5 | 7): PlayLane[] {
   const codes = keys === 7 ? '1234589' : '12345';
   return Array.from(codes, (code, index) => alternatingKey(side, code, index + 1));
 }
 
 /** One That-Which-Must-Not-Be-Named side, in drawing order: the scratch (`x6`) on the outer edge. */
-function ____Side(side: PlaySide, keys: 5 | 7): PlayLane[] {
+function dxSide(side: PlaySide, keys: 5 | 7): PlayLane[] {
   const scratch = lane(side, '6', 'scratch', 0);
-  return side === '1P' ? [scratch, ...____Keys(side, keys)] : [...____Keys(side, keys), scratch];
+  return side === '1P' ? [scratch, ...dxKeys(side, keys)] : [...dxKeys(side, keys), scratch];
 }
 
-const _____FREE_ZONES: Record<PlaySide, PlayFreeZone> = {
+const DX_FREE_ZONES: Record<PlaySide, PlayFreeZone> = {
   '1P': { channel: '17', scratch: '16' },
   '2P': { channel: '27', scratch: '26' },
 };
@@ -182,16 +188,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
     id: '5',
     variant: '5',
     label: '5 KEY SP',
-    lanes: ____Side('1P', 5),
-    freeZones: [_____FREE_ZONES['1P']],
+    lanes: dxSide('1P', 5),
+    freeZones: [DX_FREE_ZONES['1P']],
     bmsonModeHint: 'beat-5k',
   },
   '7': {
     id: '7',
     variant: '7',
     label: '7 KEY SP',
-    lanes: ____Side('1P', 7),
-    freeZones: [_____FREE_ZONES['1P']],
+    lanes: dxSide('1P', 7),
+    freeZones: [DX_FREE_ZONES['1P']],
     bmsonModeHint: 'beat-7k',
   },
   '9-pms': {
@@ -217,16 +223,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
     id: '10',
     variant: '10',
     label: '5 KEY DP',
-    lanes: [...____Side('1P', 5), ...____Side('2P', 5)],
-    freeZones: [_____FREE_ZONES['1P'], _____FREE_ZONES['2P']],
+    lanes: [...dxSide('1P', 5), ...dxSide('2P', 5)],
+    freeZones: [DX_FREE_ZONES['1P'], DX_FREE_ZONES['2P']],
     bmsonModeHint: 'beat-10k',
   },
   '14': {
     id: '14',
     variant: '14',
     label: '14 KEY DP',
-    lanes: [...____Side('1P', 7), ...____Side('2P', 7)],
-    freeZones: [_____FREE_ZONES['1P'], _____FREE_ZONES['2P']],
+    lanes: [...dxSide('1P', 7), ...dxSide('2P', 7)],
+    freeZones: [DX_FREE_ZONES['1P'], DX_FREE_ZONES['2P']],
     bmsonModeHint: 'beat-14k',
   },
   '24': {
@@ -247,6 +253,16 @@ export const PLAY_MODE_LAYOUTS: Readonly<Record<PlayModeLayoutId, PlayModeLayout
   },
 };
 
+/**
+ * The tone of a generic keyboard's key, from 0 on the left. A compact keyboard ({@link MAX_COMPACT_GENERIC_KEYS})
+ * alternates inwards from both edges, white first, so its two hands mirror each other: 4 keys are white, black, black,
+ * white and 6 keys white, black, white, white, black, white. More keys than that are all white.
+ */
+function resolveGenericKeyTone(index: number, count: number): PlayKeyTone {
+  if (count > MAX_COMPACT_GENERIC_KEYS) return 'white';
+  return Math.min(index, count - 1 - index) % 2 === 0 ? 'white' : 'black';
+}
+
 for (let count = 1; count <= MAX_GENERIC_BMSON_KEYS; count++) {
   const id: GenericBmsonPlayVariant = `generic-${count}`;
   const layout: PlayModeLayout = {
@@ -262,7 +278,7 @@ for (let count = 1; count <= MAX_GENERIC_BMSON_KEYS; count++) {
         kind: 'key',
         side: '1P',
         slot: index + 1,
-        tone: 'white',
+        tone: resolveGenericKeyTone(index, count),
         channels: resolvePlayLaneChannels(channel)!,
       };
     }),
@@ -301,6 +317,20 @@ export function findPlayModeLane(variant: ChartPlayVariant, channel: string): Pl
     if (found !== undefined) return found;
   }
   return undefined;
+}
+
+/**
+ * The play side the lane of a visible channel is on. The bank alone does not tell it: PMS-STD's keys 6..9 (`22..25`) and
+ * a generic keyboard's keys past 35 are on `2x` channels and belong to the one player, and so does a foot pedal
+ * chart's pedal on `26`. Ask this, not the channel's first character, whose side a lane is on.
+ */
+export function resolveLaneSide(
+  channel: string | undefined,
+  playVariant?: ChartPlayVariant,
+  footPedalChannel?: string,
+): PlaySide {
+  if (footPedalChannel !== undefined || playVariant === '9' || playVariant?.startsWith('generic-')) return '1P';
+  return channel?.startsWith('2') === true ? '2P' : '1P';
 }
 
 /**

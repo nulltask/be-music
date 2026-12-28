@@ -34,6 +34,28 @@ Chart preview and gameplay use Web Audio.
 - **Options → Audio → Output buffer (next play)** (`PlaySessionOptions.audioOutputBuffer`) picks the buffer the play's own context renders through. **Standard** (the default) asks for `latencyHint: 'interactive'`. **Small** asks for `latencyHint: 0`, the smallest buffer the browser offers. In Chromium on macOS that halves the buffer from 256 to 128 frames: `baseLatency` drops from 5.8 to 2.9 ms, `outputLatency` from 24 to 16 ms, and the measured output latency from about 24 to about 18.5 ms. Hints from 3 ms up keep the 256-frame buffer. With less in reserve, a busy moment can underrun. In a one-minute stress chart (about 100 overlapping two-second samples, low-latency compressors on), neither buffer underran while the chart sounded, but the small one underran once or twice, for 3–11 ms, while the play loaded or handed over to the result screen. The audio service's system context keeps `interactive`, so the select screen and the result screen do not take that risk. Verified only in Chromium on macOS; other browsers may offer no smaller buffer, and then both settings behave the same.
 - beatoraja theme audio uses the same browser bundle lookup for Lua `main_state.audio_play` / `audio_loop` calls, select BGM, navigation system sounds, decide BGM, and result jingles.
 
+### Synthesized sounds of `.bmd` charts
+
+A KaleidBeat `.bmd` chart may define its sounds as synthesizer notes instead of audio files ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#bmd-synthesis)). A play renders them once its samples are decoded (`chart/bmd-synthesis.ts`) and plays each as an `AudioBuffer`, through the same bus as a sample.
+
+- **Font.** The file the chart's `#SOUNDFONT` names, read from the chart's folder or archive. Otherwise the default font, fetched from the player's own origin at `/soundfont/`; the service worker keeps it ([Installing the player](./player-browser.md#installing-the-player)). When neither loads, the play goes on without those sounds and logs a warning.
+- **Code.** `@be-music/audio-synth` and its synthesizer load on the first play that needs them, so no other play downloads them.
+- **Rendering.** It runs on the main thread in slices of 12 ms while the loading screen shows. The renders of the chart played last are kept, so a retry does not render again.
+- **Tempo.** With **Keep pitch**, a sound with a gate or a curve is rendered at the play's tempo instead of being stretched. With **Pitch follows tempo (LR2)** it is rendered at the chart's BPM and played at the play's rate, as a sample is.
+- **Loudness normalization** measures them with the samples.
+- The select screen's preview of a chart without a preview file and the PRACTICE bar auditions render them too.
+
+### `#MIDIFILE`
+
+A play renders the MIDI file a chart names with `#MIDIFILE` while its samples decode (`chart/midi-file.ts`), and waits for it before the chart starts. The file then plays as one long BGM from second 0 of the chart. [ADR 0069](./adr/0069-midi-file-background-sound.md) says how it follows seeks, the tempo and NONSTOP stages.
+
+- **Font.** As for `.bmd` sounds. The font is looked up only when the MIDI file is found.
+- **Rendering.** It runs in the CPU worker pool, or on the main thread in short slices when there are no workers. The files of the last play are kept with its decoded samples, so a retry or another difficulty of the track does not render again.
+- **Tempo.** With **Keep pitch**, the file is rendered at the play's tempo. With **Pitch follows tempo (LR2)** it plays at the play's rate, as a sample does.
+- **Loudness normalization** measures it with the samples.
+- **After the chart.** A file longer than the chart keeps sounding on the way to the result screen, for 30 seconds at most, as any long sound does.
+- **Previews.** The select screen's preview of a chart without a preview file includes it. The PRACTICE bar auditions leave it out.
+
 ### Loudness normalization
 
 **Options → Audio → Loudness normalization (next play)** (`PlaySessionOptions.loudnessNormalization`, off by default) plays each chart at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping the mix's true peak at −3 dBTP or lower and boosting by +12 dB at most. While the play loads, Be-Music renders the mix offline through the play's own audio path and measures it with its own BS.1770 meter. It keeps each chart's measurement, and the chart starts at the gain once it is settled. **Loudness offset (dB)** moves the target by −12 to +12 dB.
@@ -93,13 +115,13 @@ Course runs bypass this filter because they rank on more than EX-SCORE and produ
 
 When the result scene mounts, the browser rebuilds the fingerprint documents from the chart and checks them against the replay. If the server requests the chart document, the browser includes it when resending. The rank appears in the status line. [Scoreboard specification](./scoreboard.md)
 
-The deployed Worker forwards `/api/*` and `/scoreboard/*` to the Scoreboard Worker through a Service Binding. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
+The deployed Worker forwards `/api/*` to the Scoreboard Worker through a Service Binding, except the player settings and library preferences, which it serves itself. With `pnpm player:web`, start the local Scoreboard with `pnpm --filter @be-music/app-scoreboard run dev` or set `SCOREBOARD_DEV_ORIGIN` to choose the proxy destination.
 
 To keep a guest account, choose **Keep this account** in Options → Scoreboard and register a passkey or link Google or Discord. The Scoreboard then lists the plays under the account’s handle. **Sign in** opens Accounts and moves the guest plays from this browser to the account you sign into.
 
 ### BGA video transcode
 
-When the browser can't decode a BGA video, `loadVideoTextureFromBytes` transcodes it to H.264 and plays the result in the same `<video>` / Pixi `VideoSource` path as a native video. With the host's workers installed (`configureBGAVideoWorkers` from `./compute`, whose entries call `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()`) and Media Source Extensions in the browser, the transcode streams: the video plays fragmented MP4 through a `MediaSource` (`ManagedMediaSource` where there is one, as on iPhone) as the fragments come, so the BGA is ready as soon as its first frame is.
+When the browser can't decode a BGA video, `loadVideoTexture` transcodes it to H.264 and plays the result in the same `<video>` / Pixi `VideoSource` path as a native video. With the host's workers installed (`configureBGAVideoWorkers` from `./compute`, whose entries call `runBGAVideoDecodeWorker()` / `runBGAVideoEncodeWorker()`) and Media Source Extensions in the browser, the transcode streams: the video plays fragmented MP4 through a `MediaSource` (`ManagedMediaSource` where there is one, as on iPhone) as the fragments come, so the BGA is ready as soon as its first frame is.
 
 ```mermaid
 flowchart LR
@@ -119,6 +141,7 @@ flowchart LR
 - On a cross-origin isolated page, ffmpeg writes raw y4m frames that the encode worker encodes with WebCodecs (hardware first) and muxes with Mediabunny. The decoder waits on a `SharedArrayBuffer` counter (`Atomics.wait`) while it is more than a few frames ahead of the encoder, so no frame is dropped and raw frames don't pile up.
 - Elsewhere (a browser that cannot isolate the page, such as Safari, which does not support `Cross-Origin-Embedder-Policy: credentialless`), or with "Use WebCodecs encoder" off, or when the WebCodecs encoder fails, ffmpeg encodes with its own libx264 straight to fragmented MP4. Encoding on the decoding thread paces the decode by itself.
 - The media source declares a provisional duration until the stream ends, so a cue seeking past what has been transcoded waits there for the frames. The same bytes on several tracks share one transcode, two transcodes run at a time, and closing the last video using one cancels it.
+- An LR2 skin's videos take the same path. The decide screen lasts a few seconds, too short to wait for the select screen's videos, so its own are transcoded in a third slot while the select screen shows (`prepareLR2DecideVideos`).
 - Without the workers or MSE, or when the stream fails before its first frame, the whole file is transcoded before it plays (the earlier path).
 - **Transcode quality** (Options → Advanced → BGA video transcode; Low, Standard by default, High, Very high) sets what every path spends: libx264's `-crf` (34, 30, 25, 21; `resolveBGATranscodeCRF`) and the WebCodecs encoders' bitrate (0.05, 0.08, 0.15, 0.25 bits per pixel per frame, at least 500 kb/s; `estimateBGATranscodeBitrate`). It applies to the next chart loaded; a stream already transcoded at another quality is not reused.
 

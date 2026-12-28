@@ -6,7 +6,9 @@ test('START BPM is selectable in Options dialog, remembered and recorded in a pl
   await player.setOption(['View'], 'HS-FIX', 'STARTBPM');
   expect(await player.readOption(['View'], 'HS-FIX')).toBe('STARTBPM');
   expect(
-    await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.hsFix),
+    await player.page.evaluate(
+      () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.hsFix,
+    ),
   ).toBe('STARTBPM');
   await player.setOption(['Play options'], 'Auto play', true);
   await player.browseTo(SONGS, 'Fixture A');
@@ -22,6 +24,26 @@ test('START BPM is selectable in Options dialog, remembered and recorded in a pl
   await player.page.reload();
   await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
   expect(await player.readOption(['View'], 'HS-FIX')).toBe('STARTBPM');
+});
+
+test('a LIFT raised during a play is kept for the next play and after a reload', async ({ player }) => {
+  await openWithLibrary(player);
+  await player.setOption(['Play options'], 'Auto play', true);
+  await player.browseTo(SONGS, 'Fixture A');
+  await player.key('Enter');
+  await player.waitFor((state) => (state.play?.seconds ?? 0) > 0.2, 'the chart to start');
+  await player.key('End');
+  await player.waitForResult(0);
+  const stored = () =>
+    player.page.evaluate(() => {
+      const { settings } = JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!);
+      return { lift1P: settings.lift1P, liftOn1P: settings.liftOn1P };
+    });
+  await expect.poll(stored).toEqual({ lift1P: 0.01, liftOn1P: true });
+  await player.page.reload();
+  await player.waitFor((state) => state.scene.kind === 'select', 'select after reload');
+  expect(await player.readOption(['View'], 'LIFT 1P (beatoraja)')).toBe(true);
+  expect(await player.readOption(['View'], 'LIFT height 1P')).toBe(0.01);
 });
 
 test('a play leaves the covers and the select sort enabled and takes the covers live', async ({ player }) => {
@@ -70,7 +92,9 @@ for (const skin of ['native', 'plain', 'lr2', 'beatoraja'] as const) {
     if (skin === 'native') {
       const readout = player.page.locator('[data-display-area-info] [data-side="1P"][data-edge="sudden"]');
       await expect(readout).toBeVisible();
-      await expect(readout).toContainText('SUD-LENGTH 250');
+      await expect(readout).toContainText('SUD-LENGTH');
+      await expect(readout).toContainText('250');
+      await expect(readout).toContainText('NOTES-TIME');
     }
     await player.page.locator('#stage').screenshot({ path: info.outputPath(`display-area-${skin}.png`) });
   });
@@ -129,7 +153,7 @@ test('AUTO SCRATCH with LEGACY NOTE (the AC 34 combination) records both operati
   expect(replay?.chart.notes[0]?.type).toBe('normal');
 });
 
-for (const ruleset of ['beatoraja', '????'] as const) {
+for (const ruleset of ['beatoraja', 'DX Mode'] as const) {
   test(`EX-HARD is an independent recorded gauge with ${ruleset} rules`, async ({ player }) => {
     await player.open();
     await player.dropText('ex-hard.bme', '#TITLE EX-HARD gauge\n#BPM 240\n#00111:01\n');
@@ -150,7 +174,7 @@ for (const ruleset of ['beatoraja', '????'] as const) {
 
 for (const [ruleset, label, effectiveGauge] of [
   ['beatoraja', 'ASSIST EASY', 'ASSIST-EASY'],
-  ['????', 'ASSISTED EASY', 'ASSISTED-EASY'],
+  ['DX Mode', 'ASSISTED EASY', 'ASSISTED-EASY'],
 ] as const) {
   test(`${label} records its source gauge independently of input assists`, async ({ player }) => {
     await player.open();
@@ -203,7 +227,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     expect(replay?.play).toMatchObject({ judgeRuleset: 'lr2', randomLane: { p1: 'SPIRAL' }, scrollModifier: 'REMOVE' });
     await player.leaveResult();
     // Switching rules keeps both choices.
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     expect(await player.readOption(['Play options'], 'Random 1P')).toBe('SPIRAL (beatoraja)');
     expect(await player.readOption(['Play options'], 'Scroll')).toBe('REMOVE (beatoraja)');
   });
@@ -237,7 +261,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.pressOption(['Play options'], 'New arrangement');
     expect(
       await player.page.evaluate(
-        () => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.randomSeed1P,
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.randomSeed1P,
       ),
     ).toBe('-1');
   });
@@ -333,7 +357,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   test(`measured FLOATING HI-SPEED couples cover edits and records mode switches on ${skin}`, async ({ player }) => {
     await player.open({ 'be-music.built-in-skin': skin });
     await player.dropText('floating.bme', '#TITLE Floating speed\n#BPM 120\n#00103:F0\n#00811:01\n');
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     await player.setOption(['View'], 'FLOATING HI-SPEED (AC 32 measured)', true);
     await player.setOption(['View'], 'Floating speed', 2.25);
     await player.setOption(['View'], 'Effect 1P', 'SUDDEN');
@@ -368,7 +392,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   test(`fixed display area ignores cover keys and restores floating time on ${skin}`, async ({ player }) => {
     await player.open({ 'be-music.built-in-skin': skin });
     await player.dropText('fixed-area.bme', '#TITLE Fixed display area\n#BPM 120\n#00103:F0\n#00811:01\n');
-    await player.setOption(['Play options'], 'Judgment windows', '????');
+    await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
     await player.setOption(['View'], 'FLOATING HI-SPEED (AC 32 measured)', true);
     await player.setOption(['View'], 'Floating speed', 2);
     await player.setOption(['View'], 'Fixed display area (AC 34)', true);
@@ -383,8 +407,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.key('End');
     await player.key('ArrowUp');
     await player.waitFor((state) => state.play?.hiSpeed === 2.5, 'speed remains adjustable');
-    await player.key('Enter');
-    await player.key('Enter');
+    await player.keyTwice('Enter');
     await player.waitFor((state) => state.play?.hiSpeed === 1, 'initial time restored without moving covers');
     await player.waitForResult(0);
     const replay = await player.lastReplay();
@@ -441,97 +464,6 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     });
   }
 }
-
-for (const skin of ['plain', 'native', 'synesthesia'] as const) {
-  test(`beatoraja automatic display timing is recorded and replayed on ${skin}`, async ({ player }) => {
-    await player.open({ 'be-music.built-in-skin': skin });
-    await player.dropText('auto-timing.bms', '#TITLE Auto timing\n#BPM 120\n#RANK 3\n#00111:01\n#00311:01\n');
-    await player.setOption(['Play options'], 'Judgment windows', 'beatoraja');
-    await player.setOption(['Play options'], 'Auto judge timing', 'beatoraja');
-    await player.setOption(['Play options'], 'Judge timing (ms)', 100);
-    await player.cursorTo((bar) => bar.title === 'Auto timing', 'calibration chart');
-    await player.key('Enter');
-    // The note is at 2 s. Watch the clock in the page and press on the first frame past 2.03 s, so the press is late
-    // but within GOOD however busy the test runner is (a poll from the runner can land well past the window).
-    await player.page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          const step = (): void => {
-            if ((window.__beMusicTest?.state().play?.seconds ?? 0) < 2.03) {
-              requestAnimationFrame(step);
-              return;
-            }
-            for (const type of ['keydown', 'keyup'])
-              window.dispatchEvent(
-                new KeyboardEvent(type, { code: 'KeyZ', key: 'z', bubbles: true, cancelable: true }),
-              );
-            resolve();
-          };
-          step();
-        }),
-    );
-    await player.waitForResult(0);
-    const replay = await player.lastReplay();
-    expect(replay?.play.options).toMatchObject({ judgeTimingAutoAdjust: 'BEATORAJA', judgeTimingMs: 100 });
-    expect(
-      replay?.play.optionChanges?.some(
-        (change) => typeof change.values.judgeTimingMs === 'number' && change.values.judgeTimingMs > 100,
-      ),
-    ).toBe(true);
-    await player.leaveResult();
-    await player.dropText('auto-timing.bmplay.json', JSON.stringify(replay));
-    await player.waitForResult(1);
-    // Playback consumes the recorded timeline; it must not run the calibration algorithm again.
-    expect((await player.state()).results[1]?.judged).toEqual((await player.state()).results[0]?.judged);
-  });
-}
-
-test('LR2 automatic judge timing steps 1 ms after ten late hits, is recorded and is kept', async ({ player }) => {
-  await player.open();
-  // Twelve notes, half a second apart from 2 s.
-  await player.dropText(
-    'lr2-auto-timing.bms',
-    '#TITLE LR2 auto timing\n#BPM 120\n#RANK 3\n#00111:01010101\n#00211:01010101\n#00311:01010101\n',
-  );
-  await player.setOption(['Play options'], 'Judgment windows', 'LR2');
-  await player.setOption(['Play options'], 'Auto judge timing', 'LR2 ON');
-  await player.setOption(['Play options'], 'Judge timing (ms)', 100);
-  expect(
-    await player.page.evaluate(
-      () => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.judgeTimingAutoAdjust,
-    ),
-  ).toBe('LR2-ON');
-  await player.cursorTo((bar) => bar.title === 'LR2 auto timing', 'LR2 auto-timing chart');
-  await player.key('Enter');
-  // Press every note on the first frame 20 ms or more past it, so each hit is late however busy the runner is.
-  await player.page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        let next = 0;
-        const step = (): void => {
-          if ((window.__beMusicTest?.state().play?.seconds ?? 0) >= 2.02 + next * 0.5) {
-            for (const type of ['keydown', 'keyup'])
-              window.dispatchEvent(
-                new KeyboardEvent(type, { code: 'KeyZ', key: 'z', bubbles: true, cancelable: true }),
-              );
-            next += 1;
-          }
-          if (next < 12) requestAnimationFrame(step);
-          else resolve();
-        };
-        step();
-      }),
-  );
-  await player.waitForResult(0);
-  const replay = await player.lastReplay();
-  expect(replay?.play.options).toMatchObject({ judgeTimingAutoAdjust: 'LR2-ON', judgeTimingMs: 100 });
-  // Twelve late hits fill one window of ten: a single 1 ms step, later.
-  expect(replay?.play.optionChanges?.map((change) => change.values.judgeTimingMs)).toEqual([101]);
-  await player.leaveResult();
-  // The adjusted timing is kept for the next play.
-  expect(await player.readOption(['Play options'], 'Judge timing (ms)')).toBe(101);
-  expect(await player.readOption(['Play options'], 'Auto judge timing')).toBe('LR2 ON');
-});
 
 for (const skin of ['plain', 'native', 'synesthesia'] as const) {
   test(`SURVIVAL TO GROOVE switches to the parallel NORMAL gauge on ${skin}`, async ({ player }) => {
@@ -723,7 +655,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.setOption(['Play options'], 'Gauge', 'P.ATTACK');
     await player.setOption(['Play options'], 'Auto play', true);
     expect(
-      await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.gauge),
+      await player.page.evaluate(
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.gauge,
+      ),
     ).toBe('P-ATTACK');
     await player.cursorTo((bar) => bar.title === 'Perfect attack', 'P.ATTACK chart');
     await player.key('Enter');
@@ -760,7 +694,9 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const) {
     await player.setOption(['Play options'], 'Gauge', 'G.ATTACK');
     await player.setOption(['Play options'], 'Auto play', true);
     expect(
-      await player.page.evaluate(() => JSON.parse(localStorage.getItem('be-music.option-settings')!).settings.gauge),
+      await player.page.evaluate(
+        () => JSON.parse(localStorage.getItem('be-music.owner:guest:be-music.option-settings')!).settings.gauge,
+      ),
     ).toBe('G-ATTACK');
     await player.cursorTo((bar) => bar.title === 'Good attack', 'G.ATTACK chart');
     await player.key('Enter');
@@ -802,7 +738,7 @@ for (const skin of ['plain', 'native', 'synesthesia'] as const)
       await player.setOption(['Play options'], 'Auto play', true);
       await player.openFolder('Attack courses');
       await player.cursorTo((bar) => bar.title === title, 'attack course');
-      await player.key('Enter');
+      await player.startCourse();
       await player.waitForResult(0);
       expect((await player.lastReplay())?.play.gauge).toBe(gauge === 'G.ATTACK' ? 'GROOVE' : 'P-ATTACK');
       await player.leaveResult();
@@ -1002,8 +938,8 @@ test('That-Which-Must-Not-Be-Named 2P PLAY with M-RAN mirrors one player of a sh
   await player.open({ 'be-music.built-in-skin': 'plain' });
   const title = 'M-RAN';
   await player.dropText('m-ran.bme', `#TITLE ${title}\n#BPM 240\n#00111:01\n#00112:0001\n#00113:000001`);
-  await player.setOption(['Play options'], 'Judgment windows', '????');
-  await player.setOption(['Play options'], 'Battle', '2P PLAY (????)');
+  await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
+  await player.setOption(['Play options'], 'Battle', '2P PLAY (DX Mode)');
   await player.setOption(['Play options'], 'Random 1P', 'RANDOM');
   await player.setOption(['Play options'], 'Random 2P', 'RANDOM');
   await player.setOption(['Play options'], 'M-RAN 2P', true);

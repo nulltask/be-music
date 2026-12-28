@@ -1,3 +1,4 @@
+import type { BeMusicReplay } from './format.ts';
 import { expectFiniteNumber, expectRecord, ReplayParseError } from './parse.ts';
 
 /**
@@ -103,6 +104,66 @@ export function resolveReplayTempoAt(
     tempo = change.tempo;
   }
   return tempo;
+}
+
+/**
+ * The tempo a play ran at: the one it started at, the changes during it (in chart time) and the speed the chart itself
+ * sets (`#OPTION`), which multiplies them all.
+ */
+export interface PlayedTempo {
+  /** The player's tempo at the start; 1 when absent. */
+  readonly tempo?: number;
+  readonly changes?: readonly ReplayTempoChange[];
+  /** The chart's own speed (`chart.chartPlayOptions`); 1 when absent. */
+  readonly baseSpeed?: number;
+}
+
+/**
+ * Where a play is, in seconds of play. Chart time is not that: at tempo 0.5 the chart takes twice as long to play as its
+ * own length says.
+ */
+export interface PlayTime {
+  /** How long the play has run. */
+  readonly playedSeconds: number;
+  /** How long the whole chart takes: what was played as it was played, the rest at the tempo now in force. */
+  readonly lengthSeconds: number;
+}
+
+/** The tempo the play of `replay` ran at. */
+export function resolvePlayedTempo(replay: Partial<Pick<BeMusicReplay, 'play' | 'chart'>>): PlayedTempo {
+  const baseSpeed = replay.chart?.chartPlayOptions?.options.baseSpeed;
+  return {
+    ...(replay.play?.tempo !== undefined ? { tempo: replay.play.tempo } : {}),
+    ...(replay.play?.tempoChanges !== undefined ? { changes: replay.play.tempoChanges } : {}),
+    ...(baseSpeed !== undefined ? { baseSpeed } : {}),
+  };
+}
+
+/**
+ * The seconds of play the chart takes from chart second `startSeconds` (its start; below 0 for a play that starts before
+ * its chart) to `chartSeconds` at the tempo `played`; 0 before the start.
+ */
+export function chartToPlaySeconds(chartSeconds: number, played: PlayedTempo, startSeconds = 0): number {
+  if (!(chartSeconds > startSeconds)) return 0;
+  let tempo = played.tempo ?? 1;
+  let from = startSeconds;
+  let seconds = 0;
+  for (const change of played.changes ?? []) {
+    const at = Math.max(from, change.timeUs / 1e6);
+    if (at >= chartSeconds) break;
+    seconds += (at - from) / tempo;
+    from = at;
+    tempo = change.tempo;
+  }
+  return (seconds + (chartSeconds - from) / tempo) / (played.baseSpeed ?? 1);
+}
+
+/** The {@link PlayTime} of a play at chart second `chartSeconds` of a chart `totalSeconds` of chart time long. */
+export function resolvePlayTime(chartSeconds: number, totalSeconds: number, played: PlayedTempo): PlayTime {
+  return {
+    playedSeconds: chartToPlaySeconds(chartSeconds, played),
+    lengthSeconds: chartToPlaySeconds(totalSeconds, played),
+  };
 }
 
 /** Whether a play ran at any tempo other than 1, at its start or after a change. */

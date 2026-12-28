@@ -3,7 +3,8 @@
 
 import type { BuiltInKit } from '@be-music/player-browser/host';
 import type { BeMusicSkin } from '@be-music/player-skin-sdk';
-import { readStoredSkinSettings, type StoredSkinSettings } from '../../skin-settings.ts';
+import { storedSkinSettings } from '../../skin-settings.ts';
+import { playerLang } from '../../player-copy.ts';
 import type { PlayerGUIState } from '../../types.ts';
 import { BE_MUSIC_SKINS, loadSkinFonts } from '../built-in-skins.ts';
 
@@ -18,7 +19,7 @@ export interface BuiltInThemeServiceOptions {
 /** The Be-Music Skin the built-in screens draw with, the player's settings for each skin, and adding skins. */
 export class BuiltInThemeService {
   /** Each Be-Music Skin's `settings` values by skin id, persisted in `localStorage` and handed to its scenes. */
-  public readonly skinSettings: StoredSkinSettings = readStoredSkinSettings();
+  public readonly skinSettings = storedSkinSettings();
   private readonly guiState: BuiltInThemeServiceOptions['guiState'];
   private readonly setStatus: BuiltInThemeServiceOptions['setStatus'];
   private readonly handleBuiltInSkinChange: BuiltInThemeServiceOptions['handleBuiltInSkinChange'];
@@ -80,13 +81,17 @@ export class BuiltInThemeService {
     return this.skinSettings.get(this.beMusicSkin.id);
   }
 
-  /** The kit the built-in scenes draw with: the active Be-Music Skin, its stored settings and the effect level. */
+  /**
+   * The kit the built-in scenes draw with: the active Be-Music Skin, its stored settings, the effect level and the
+   * player's language.
+   */
   public get builtInKit(): BuiltInKit {
     return {
       family: 'built-in',
       skin: this.beMusicSkin,
       settings: this.beMusicSkinSettings,
       effects: this.guiState.skinEffects,
+      lang: playerLang(),
     };
   }
 

@@ -274,3 +274,105 @@ test('returns a conflict when conditional writes keep racing', async () => {
 test('limits UTF-8 request bytes rather than JavaScript character count', async () => {
   expect((await put(bucket(), { ...document, settings: { text: 'あ'.repeat(23000) } })).status).toBe(413);
 });
+
+test('keeps favourites separate on one device and rejects a stale session', async () => {
+  const store = bucket();
+  const cookie = `__Host-be-music.device=${'a'.repeat(32)}`;
+  const request = (owner: string, subject?: string, chart?: string) =>
+    handlePlayerSettings(
+      new Request('https://play.be-music.app/api/player-settings', {
+        headers: { cookie, origin: 'https://play.be-music.app', 'be-music-library-owner': owner },
+        ...(chart
+          ? {
+              method: 'PUT',
+              body: JSON.stringify({ ...document, settings: { favorites: { charts: [chart], music: [] } } }),
+            }
+          : {}),
+      }),
+      store,
+      subject,
+    );
+  expect((await request('account-a', 'a', 'first')).status).toBe(200);
+  expect((await request('guest')).status).toBe(204);
+  expect((await request('account-b', 'b')).status).toBe(204);
+  expect((await request('account-a', 'b', 'wrong')).status).toBe(409);
+  expect((await request('account-a', 'a')).status).toBe(200);
+  expect(await (await request('account-a', 'a')).json()).toMatchObject({
+    settings: { favorites: { charts: ['first'] } },
+  });
+});
+
+describe('account library preferences', () => {
+  const origin = 'https://play.be-music.app';
+  const folder = 'package:12345678-1234-1234-1234-123456789abc';
+  const base = { revision: 0, folders: [], excluded: [] };
+  function request(subject: string, document?: unknown, source = origin) {
+    return new Request(origin + '/api/library-preferences', {
+      headers: { origin: source, 'be-music-library-owner': 'account-' + subject },
+      ...(document ? { method: 'PUT', body: JSON.stringify(document) } : {}),
+    });
+  }
+
+  test('requires the matching account and same-origin writes', async () => {
+    const store = bucket();
+    expect((await handlePlayerSettings(request('a'), store, undefined)).status).toBe(409);
+    expect((await handlePlayerSettings(request('a'), store, 'b')).status).toBe(409);
+    expect((await handlePlayerSettings(request('a', base, 'https://other.example'), store, 'a')).status).toBe(403);
+    expect((await handlePlayerSettings(request('a', { ...base, excluded: ['local:path'] }), store, 'a')).status).toBe(
+      400,
+    );
+    expect(store.values.size).toBe(0);
+  });
+
+  test('pauses account sync independently of legacy settings and restores the same revision', async () => {
+    const store = bucket();
+    const snapshot = { ...base, folders: [folder] };
+    const call = (doc?: unknown) => handlePlayerSettings(request('a', doc), store, 'a', 1000, false);
+    expect((await handlePlayerSettings(request('a', snapshot), store, 'a')).status).toBe(200);
+    expect((await call()).status).toBe(503);
+    expect((await call({ ...base, revision: 1 })).status).toBe(503);
+    const options = new Request(origin + '/api/player-settings', {
+      method: 'PUT',
+      headers: { origin, 'be-music-library-owner': 'account-a' },
+      body: JSON.stringify({ version: 0, updatedAt: 1000, settings: { gauge: 'HARD' } }),
+    });
+    expect((await handlePlayerSettings(options, store, 'a', 1000, false)).status).toBe(200);
+    expect(await (await handlePlayerSettings(request('a'), store, 'a')).json()).toEqual({ ...snapshot, revision: 1 });
+  });
+
+  test('isolates accounts and preserves a removal against concurrent and stale writes', async () => {
+    const store = bucket();
+    const call = (body?: unknown) => handlePlayerSettings(request('a', body), store, 'a');
+    expect(await (await call()).json()).toEqual(base);
+    const add = { ...base, folders: [folder, folder] };
+    const replies = await Promise.all([call(add), call(add)]);
+    expect(replies.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(await (await call()).json()).toEqual({ ...base, revision: 1, folders: [folder] });
+    expect(await (await handlePlayerSettings(request('b'), store, 'b')).json()).toEqual(base);
+    expect((await call({ ...base, revision: 1 })).status).toBe(200);
+    expect((await call(add)).status).toBe(409);
+    expect(await (await call()).json()).toEqual({ ...base, revision: 2 });
+  });
+});
+
+test('rejects a stale signed-in settings base even with a later client timestamp', async () => {
+  const store = bucket();
+  const save = (base: number, updatedAt: number) =>
+    handlePlayerSettings(
+      new Request('https://play.be-music.app/api/player-settings', {
+        method: 'PUT',
+        headers: {
+          origin: 'https://play.be-music.app',
+          'be-music-library-owner': 'account-a',
+          'be-music-settings-base': String(base),
+        },
+        body: JSON.stringify({ ...document, updatedAt }),
+      }),
+      store,
+      'a',
+    );
+  expect((await save(-1, 10)).status).toBe(200);
+  expect((await save(10, 20)).status).toBe(200);
+  expect((await save(10, 100)).status).toBe(409);
+  expect((await save(20, 21)).status).toBe(200);
+});

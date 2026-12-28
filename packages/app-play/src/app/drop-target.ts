@@ -14,6 +14,7 @@ import {
   showLoadingOverlay,
   type LoadingOverlayElements,
 } from '../loading-overlay.ts';
+import { OfflineFolders } from '../ui/offline-folders.ts';
 import { html, render } from 'lit';
 import { playerText } from '../player-copy.ts';
 import { localized } from '../ui/localized.ts';
@@ -34,7 +35,7 @@ import {
   type RememberedFolderSessionDeps,
   type SnapshotFolder,
 } from '../services/folder-snapshots.ts';
-import type { LibraryLoadOrigin } from '../services/library.ts';
+import type { LibraryLoadOrigin } from '../services/library-options.ts';
 import type { PlayAppElements } from '../types.ts';
 
 export interface DropTargetOptions {
@@ -98,7 +99,7 @@ export class DropTarget {
         return;
       }
       const folder = await picker;
-      await this.loadFolder(folder);
+      await this.loadFolder(folder, false, undefined, undefined, Date.now());
       await this.rememberLoadedFolders([folder]);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) this.reportFolderError(error);
@@ -160,6 +161,23 @@ export class DropTarget {
     }
   }
 
+  private readonly offlineFolders = new OfflineFolders(
+    () => this.renderFolderManager(),
+    async (files) => {
+      if (this.folderBusy) throw new Error('Folder loading in progress');
+      this.folderBusy = true;
+      let left = false;
+      try {
+        left = await this.leaveSelect();
+        await this.processIncomingFiles(files, { showLibraryRoot: true });
+        this.recordLoad();
+      } finally {
+        this.folderBusy = false;
+        if (left) await this.options.resumeSelect();
+      }
+    },
+  );
+
   private renderFolderManager(): void {
     const root = document.querySelector<HTMLElement>('[data-remembered-folder-manager]');
     if (!root) return;
@@ -217,7 +235,10 @@ export class DropTarget {
             </section>
           `
         : null;
-    render(html`${canPick || this.savedFolders.length > 0 ? savedFolders : null}${sessionFolders}`, root);
+    render(
+      html`${canPick || this.savedFolders.length > 0 ? savedFolders : null}${sessionFolders}${this.offlineFolders.view()}`,
+      root,
+    );
   }
 
   private async editSavedFolder(previous: RememberedFolder | undefined, pick: boolean): Promise<void> {
@@ -333,6 +354,7 @@ export class DropTarget {
     startup = false,
     cached?: { files: BrowserDroppedFile[]; refreshAfter: Promise<void> },
     signal?: AbortSignal,
+    addedAt?: number,
   ): Promise<void> {
     const loaded = this.sessionOf(folder);
     if (!startup) showLoadingOverlay(this.elements);
@@ -350,10 +372,13 @@ export class DropTarget {
           : (fileCount) => applyLoadProgress(this.elements, { phase: 'enumerating', current: fileCount, total: -1 }),
         signal,
       );
+      if (addedAt !== undefined && !restored) loaded.noteAddition(addedAt);
       await this.processIncomingFiles(
         files,
         {
           startup,
+          addedAt,
+          chartDates: loaded,
           readFiles: (signal) => loaded.read(undefined, signal),
           chartKeys: loaded,
           ...(cached === undefined
@@ -436,7 +461,7 @@ export class DropTarget {
         // shows progress too. Take the select scene off the stage up-front so its rendering / BGM stays paused while we
         // read + parse — the user shouldn't see the song list flicker mid-load.
         showLoadingOverlay(this.elements);
-        await this.leaveSelect();
+        const leftSelect = await this.leaveSelect();
         try {
           // Route through the same post-enumeration pipeline as drag-drop so the picker's selection produces a theme +
           // songs split (handy when a user hand-picks a folder whose root carries both an LR2 theme and a BMS pack),
@@ -445,6 +470,8 @@ export class DropTarget {
         } finally {
           hideLoadingOverlay(this.elements);
           this.recordLoad();
+          // Files with nothing to import, or a load that failed, leave the select screen to be put back here.
+          if (leftSelect) await this.options.resumeSelect();
         }
       })();
     };
@@ -556,7 +583,9 @@ export class DropTarget {
       // path, and go without.
       const names = new Set(handles.map((handle) => handle.name));
       const sessions = names.size === handles.length ? handles.map((handle) => this.sessionOf(handle)) : [];
+      const addedAt = Date.now();
       await this.processIncomingFiles(files, {
+        addedAt,
         ...(entries.length > 0 ? { entries } : {}),
         ...(isFolderDrop && this.elements.shell.classList.contains('drop-prompt-open')
           ? {
@@ -582,7 +611,7 @@ export class DropTarget {
         try {
           await this.rememberLoadedFolders(handles);
           for (const session of sessions) {
-            void session.capture().catch((error: unknown) => console.warn('folder snapshot not kept', error));
+            void session.capture(addedAt).catch((error: unknown) => console.warn('folder snapshot not kept', error));
           }
         } catch (error) {
           this.reportFolderError(error);

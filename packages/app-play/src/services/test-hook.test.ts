@@ -83,12 +83,13 @@ function selectScene(entry: LibraryEntry | undefined, snapshot?: Partial<BrowseS
 }
 
 /** A play scene with its tempo, hi-speed and running result. */
-function playScene(progress?: Partial<PlayResult>): PlayScene {
+function playScene(progress?: Partial<PlayResult>, chartSeconds = 0): PlayScene {
   return {
     identity: { kind: 'play', family: 'beatoraja' },
     getTempo: () => 0.8,
     getHiSpeed: () => 2.5,
     progress: () => progress,
+    getChartSeconds: () => chartSeconds,
   } as unknown as PlayScene;
 }
 
@@ -140,6 +141,19 @@ describe('liveTestHookState', () => {
       play: undefined,
       courseDraft: undefined,
     });
+  });
+
+  test('lists the course folders inside a folder of folders after it', () => {
+    const { deps } = harness();
+    deps.library.collection.courseFolders = [
+      {
+        label: 'Registry',
+        charts: [],
+        folders: [{ label: 'Tables', charts: [], folders: [{ label: 'Table', charts: [], courses: [dan()] }] }],
+      },
+      { label: 'courses', charts: [], courses: [dan()] },
+    ];
+    expect(liveTestHookState(deps).library.courseFolders).toEqual(['Registry', 'Tables', 'Table', 'courses']);
   });
 
   test("reports the select screen's cursor: its folders, the bar under it with its record, and the list's shape", () => {
@@ -213,7 +227,7 @@ describe('liveTestHookState', () => {
     // JudgmentKind windows picks the ruleset whose records the select screen shows, and the hook reports the same.
     h.ruleset.current = 'beatoraja';
     expect(liveTestHookState(h.deps).cursor?.bar).toMatchObject({ lamp: 'HARD', trophy: 'bronzemedal' });
-    h.ruleset.current = '____';
+    h.ruleset.current = 'dx';
     const bar = liveTestHookState(h.deps).cursor?.bar;
     expect(bar?.lamp).toBeUndefined();
     expect(bar?.trophy).toBeUndefined();
@@ -228,12 +242,16 @@ describe('liveTestHookState', () => {
 
   test('reports the play on the stage: its start, tempo, hi-speed, running result and course stage', () => {
     const h = harness();
-    const play = playScene({
-      playSeconds: 4.5,
-      score: { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 2, emptyPoor: 0, exScore: 7, score: 0 },
-      gaugeType: 'GRADE',
-      gauge: 88,
-    });
+    const play = playScene(
+      {
+        // 4.5 s of the chart at tempo 0.8.
+        playSeconds: 5.625,
+        score: { total: 4, perfect: 3, great: 1, good: 0, bad: 0, poor: 2, emptyPoor: 0, exScore: 7, score: 0 },
+        gaugeType: 'GRADE',
+        gauge: 88,
+      },
+      4.5,
+    );
     h.router.current = play;
     h.router.play = play;
     const deps: LiveTestHookDeps = {

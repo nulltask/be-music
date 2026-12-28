@@ -15,7 +15,7 @@
  *
  * LR2 character codes are NOT Unicode. They follow:
  *
- * - `0..255` — ASCII direct
+ * - `0..255` — ASCII and the single-byte half-width katakana (`161..223`) direct
  * - `256..8126` — Shift-JIS multibyte minus `32832` offset
  * - `8127..15306` — Shift-JIS multibyte minus `49281` offset
  *
@@ -29,6 +29,8 @@ const SJIS_OFFSET_RANGE_2 = 49281;
 const SJIS_RANGE_1_END = 8126;
 const SJIS_RANGE_2_START = 8127;
 const SJIS_RANGE_2_END = 15306;
+const HALF_WIDTH_KATAKANA_START = 0xff61;
+const HALF_WIDTH_KATAKANA_END = 0xff9f;
 
 /** Glyph rect inside a font's source image. */
 export interface LR2FontGlyph {
@@ -63,9 +65,13 @@ export function parseLR2Font(source: string): LR2BitmapFont {
     images: new Map(),
     glyphs: new Map(),
   };
-  const lines = source.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const line = stripLineComment(rawLine).trim();
+  let end = -1;
+  while (end < source.length) {
+    const start = end + 1;
+    end = source.indexOf('\n', start);
+    if (end < 0) end = source.length;
+    if (readPlainGlyph(source, start, end, font.glyphs)) continue;
+    const line = stripLineComment(source.slice(start, end)).trim();
     if (line.length === 0) continue;
     const tokens = line.split(/[\s,]+/).filter((token) => token.length > 0);
     const head = tokens[0];
@@ -94,6 +100,53 @@ export function parseLR2Font(source: string): LR2BitmapFont {
   return font;
 }
 
+const PLAIN_GLYPH = '#R';
+/** The numbers of the `#R` line {@link readPlainGlyph} reads: code, image, x, y, width and height. */
+const plainNumbers = new Int32Array(6);
+
+/**
+ * Reads the line of `source` from `start` to `end` if it is a `#R` with nothing but whole numbers, and answers whether
+ * it was. A Japanese font has thousands of these lines and little else, and a split of each into strings leaves tens of
+ * megabytes of garbage as a song starts.
+ */
+function readPlainGlyph(source: string, start: number, end: number, glyphs: LR2BitmapFont['glyphs']): boolean {
+  if (!source.startsWith(PLAIN_GLYPH, start)) return false;
+  const numbers = plainNumbers.fill(0);
+  let at = start + PLAIN_GLYPH.length;
+  let count = 0;
+  while (at < end) {
+    const separators = at;
+    while (at < end && isPlainSeparator(source.charCodeAt(at))) at += 1;
+    if (at === end) break;
+    if (at === separators) return false;
+    const isNegative = source.charCodeAt(at) === MINUS;
+    if (isNegative) at += 1;
+    const digits = at;
+    let value = 0;
+    for (; at < end; at += 1) {
+      const digit = source.charCodeAt(at) - ZERO;
+      if (digit < 0 || digit > 9) break;
+      value = value * 10 + digit;
+    }
+    if (at === digits || at - digits > PLAIN_DIGITS) return false;
+    if (count < numbers.length) numbers[count] = isNegative ? -value : value;
+    count += 1;
+  }
+  const [code, gr, x, y, w, h] = numbers as unknown as [number, number, number, number, number, number];
+  if (w > 0 && h > 0) glyphs.set(code, { gr, x, y, w, h });
+  return true;
+}
+
+const MINUS = 0x2d;
+const ZERO = 0x30;
+/** As many digits as always fit in 32 bits. */
+const PLAIN_DIGITS = 9;
+
+function isPlainSeparator(code: number): boolean {
+  // Space, comma, tab and the carriage return of a Windows line.
+  return code === 0x20 || code === 0x2c || code === 0x09 || code === 0x0d;
+}
+
 function stripLineComment(line: string): string {
   // LR2 conventionally uses `//` (C++) line comments inside skin files. `.lr2font` follows the same convention for
   // compatibility with FontUtil-generated output.
@@ -117,9 +170,13 @@ function toIntOrZero(value: string | undefined): number {
 export function unicodeToLR2CharCode(char: string): number | undefined {
   if (char.length === 0) return undefined;
   const codePoint = char.codePointAt(0)!;
-  // ASCII branch — LR2 maps `0..255` straight to ASCII.
+  // ASCII branch — LR2 maps `0..255` straight to the single byte.
   if (codePoint < 0x80) {
     return codePoint;
+  }
+  // Half-width katakana (U+FF61..U+FF9F) are the single SJIS bytes 0xA1..0xDF, which LR2 maps straight as well.
+  if (codePoint >= HALF_WIDTH_KATAKANA_START && codePoint <= HALF_WIDTH_KATAKANA_END) {
+    return codePoint - HALF_WIDTH_KATAKANA_START + 0xa1;
   }
   const sjis = unicodeToSJIS(codePoint);
   if (sjis === undefined) return undefined;
@@ -165,6 +222,9 @@ function buildUnicodeToSJISTable(): Map<number, number> {
   ];
   for (const [highStart, highEnd] of ranges) {
     for (let high = highStart; high <= highEnd; high += 1) {
+      // NEC's copy of the IBM extension characters (0xED, 0xEE). Windows encodes them as IBM's own codes (0xFA..0xFC),
+      // so those are the ones LR2 looks up and its fonts carry.
+      if (high === 0xed || high === 0xee) continue;
       for (let low = 0x40; low <= 0xfc; low += 1) {
         if (low === 0x7f) continue; // SJIS reserves 0x7F.
         buffer[0] = high;

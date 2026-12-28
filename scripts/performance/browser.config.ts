@@ -12,6 +12,15 @@ function perfViewport(value: string | undefined): { width: number; height: numbe
   return { width: Number(match[1]), height: Number(match[2]) };
 }
 
+/** `PERF_BROWSER=webkit` measures Playwright's WebKit, which takes none of Chromium's launch options. */
+const browser =
+  process.env.PERF_BROWSER === 'webkit'
+    ? { browserName: 'webkit' as const, channel: undefined, launchOptions: {} }
+    : // `PERF_CHANNEL=chrome` measures the installed Chrome instead of Playwright's Chromium build.
+      process.env.PERF_CHANNEL
+      ? { channel: process.env.PERF_CHANNEL }
+      : {};
+
 export default defineConfig({
   ...base,
   testDir: import.meta.dirname,
@@ -23,8 +32,7 @@ export default defineConfig({
   fullyParallel: false,
   use: {
     ...base.use,
-    // `PERF_CHANNEL=chrome` measures the installed Chrome instead of Playwright's Chromium build.
-    ...(process.env.PERF_CHANNEL ? { channel: process.env.PERF_CHANNEL } : {}),
+    ...browser,
     viewport: perfViewport(process.env.PERF_VIEWPORT),
     // Playwright's DOM snapshots on every input can dominate selection CPU and allocation profiles.
     trace: 'off',

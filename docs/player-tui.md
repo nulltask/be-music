@@ -58,9 +58,9 @@ Passing `--no-tui` also disables the TUI path; in that mode the effective play m
 ## Entry flow
 
 When the input path is a single chart, the CLI parses that chart, prepares the loading screen, runs gameplay, and then shows a result screen.
-The result screen accepts replay for single-chart mode.
+The result screen can replay the chart (`r`), as in directory mode.
 
-When the input path is a directory, the CLI recursively discovers `.bms`, `.bme`, `.bml`, `.pms`, `.bmson`, `.n2s` (Nanasi Groove 2), and LRX `.lrs` files.
+When the input path is a directory, the CLI recursively discovers `.bms`, `.bme`, `.bml`, `.pms`, KaleidBeat `.bmc` and `.bmd`, `.bmson`, `.n2s` (Nanasi Groove 2), and LRX `.lrs` files.
 It builds a Music Select list, then moves through a small state machine:
 
 - `select`: browse charts, filter difficulty, change play mode, change high-speed, or choose the random entry.
@@ -73,9 +73,9 @@ stateDiagram-v2
   [*] --> select
   select --> play: chart picked
   select --> exit: Esc / Ctrl+C
-  play --> result: play ends
+  play --> result: play ends / Esc
   play --> play: restart
-  play --> select: Esc
+  play --> select: Esc while loading
   play --> exit: Ctrl+C
   result --> play: replay (r)
   result --> select: Enter / Esc
@@ -83,7 +83,7 @@ stateDiagram-v2
   exit --> [*]
 ```
 
-`Esc` from gameplay returns to Music Select in directory mode.
+`Esc` during gameplay ends the play and shows its result; `Esc` on the loading screen returns to Music Select.
 `Ctrl+C` exits with code `130`.
 Restart creates a fresh playback run and redraws control-flow random branches.
 
@@ -134,11 +134,12 @@ The engine converts that timestamp back to the playback clock so a key press tha
 
 The TUI displays song metadata, mode, BPM/SCROLL/STOP status, progress, current measure, judgment window, high-speed, score counters, FAST/SLOW, lane body, judge/combo state, input labels, groove gauge, BGA, and optional audio debug lines.
 The default target refresh rate is `60fps`; `--tui-fps <value>` accepts any positive value.
+The play and result screens show `SCORE` out of the maximum of the judge ruleset in use. A ruleset whose [score](./player-judgment.md#score) is the EX-SCORE shows only that.
 
 The UI worker receives compact frame patches instead of full frame payloads whenever possible.
 It also tracks terminal resize events, pause state, high-speed changes, judge/combo updates, and deferred UI command flushing.
 
-The renderer draws long-note heads and tails above their bodies, and mines above those. The playback progress indicator outside the lanes highlights the row closest to the current position.
+The renderer draws long-note heads and tails above their bodies, and mines below both. A note the player has not hit waits on the judge line until it is judged a miss, as in LR2; a chart with `#SCROLL` / `#SPEED` follows beatoraja, where a note goes at its beat ([Note drawing](./format-compat-bms.md#218-note-drawing)). The playback progress indicator outside the lanes highlights the row closest to the current position.
 
 ## BGA and terminal images
 
@@ -152,6 +153,7 @@ Video codecs are handled by the bundled LibAV decoder, including H.264, HEVC and
 Kitty graphics is enabled by default on capable terminals.
 Use `--no-kitty-graphics` to force ANSI rendering.
 Video BGA decodes progressively by default; `--no-video-bga-streaming` restores the older full-predecode behavior.
+A play lasts until its last BGA cue at least, but does not wait for a video still running at the end, as in the browser player.
 
 ## Loading screen
 
@@ -190,9 +192,13 @@ Use `--log-file <path>` to write them elsewhere.
 The terminal player does not load LR2 or beatoraja skin files.
 It renders its own TUI and uses shared engine semantics for notes, scoring, gauge, input, timing, BGA cues, and result summaries.
 
-The compat ruleset and the gauge are selectable: `--ruleset <lr2|beatoraja|____>` (default `lr2`) and
-`--gauge <GROOVE|EASY|HARD|DEATH>` (default `GROOVE`). See [judgment and gauges](./player-judgment.md) for what each ruleset
-governs. A survival gauge that empties ends the play there; `--no-end-on-failure` keeps judging to the end
+The compat ruleset and the gauge are selectable: `--ruleset <lr2|beatoraja|dx|plugout>` (default `lr2`) and
+`--gauge <GROOVE|EASY|HARD|DEATH|DEATH-CORRECTED>` (default `GROOVE`). `--gauge <source>:<NAME>` picks a gauge of another
+source, whatever ruleset judges (`lr2:HARD`, `beatoraja:EX-HARD`). See [judgment and gauges](./player-judgment.md) for what each
+ruleset governs. A survival gauge that empties ends the play there; `--no-end-on-failure` keeps judging to the end
 (`PlayerOptions.endOnFailure: false`), for practice.
+
+`--opening-measure <lr2|off>` (default `lr2`) decides whether a chart with a note at its very start plays one measure later
+([Note at measure 0](./play-options-modifiers.md#note-at-measure-0)).
 
 Independent 2P gauge variants and LR2/beatoraja skin option panels are browser-side concerns.

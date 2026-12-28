@@ -5,20 +5,37 @@
 // renderer wants a flat "id → bytes" map so it can build its `Texture` cache up-front; `bundleBeatorajaSources`
 // produces that map and surfaces unresolved entries as warnings instead of throwing.
 
-import { dirname, normalizePath } from '@be-music/shared-utils/core';
+import { normalizePath } from '@be-music/shared-utils/core';
 import { asLoadedBytes, lookupBytesCaseInsensitive } from './file-lookup.ts';
 import type { BeatorajaSkinFileEntry } from './file-lookup.ts';
 import { describeMissingWildcardDirectory, resolveSourcePath } from './resolver.ts';
 import type { BeatorajaSkinFilepath, BeatorajaSkinSource, BeatorajaSkinSourceId } from './types.ts';
 
-export interface BeatorajaSourceAsset {
+interface BeatorajaSourceFile {
   /** Source slot id — matches `image[].src`. May be numeric or a symbolic string. */
   id: BeatorajaSkinSourceId;
   /** Canonical case-corrected path inside the bundle. Useful for cache keys. */
   path: string;
+}
+
+/** A source that is a picture. */
+export interface BeatorajaSourcePicture extends BeatorajaSourceFile {
+  movie: false;
   /** Decoded bytes, ready to feed into `Texture.from(...)` / `Image.decode`. */
   bytes: Uint8Array;
 }
+
+/** A source that is a video, which beatoraja plays in a loop as the picture of every image cut from it (`SkinSourceMovie`). */
+export interface BeatorajaSourceMovie extends BeatorajaSourceFile {
+  movie: true;
+  /** The theme's file as it is: a theme loads without reading its videos, which can take tens of megabytes. */
+  file: BeatorajaSkinFileEntry;
+}
+
+export type BeatorajaSourceAsset = BeatorajaSourcePicture | BeatorajaSourceMovie;
+
+/** The video files beatoraja plays, and two more containers browsers read. */
+const MOVIE_PATH = /\.(?:mp4|wmv|m4v|webm|mpg|mpeg|m1v|m2v|avi|mov|mkv)$/i;
 
 export interface BeatorajaUnresolvedSource {
   id: BeatorajaSkinSourceId;
@@ -52,8 +69,8 @@ export interface BundleBeatorajaSourcesOptions {
 
 /**
  * Resolve every `source[]` entry's path and (when the entry's bytes have been loaded already) bundle them into a
- * renderer-ready map. Deferred file handles are reported as unresolved for now — the caller is expected to
- * pre-load image bytes via `readFilesIntoBytesMap({ deferAudio: true })` so that `.png`/`.jpg`/`.tga` arrive as
+ * renderer-ready map. A movie is bundled as the file it is, loaded or not. Any other deferred file handle is reported as
+ * unresolved — the caller is expected to pre-load image bytes via `readFilesIntoBytesMap({ deferAudio: true })` so that `.png`/`.jpg`/`.tga` arrive as
  * `Uint8Array`s by the time this runs.
  */
 export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): BeatorajaSourceBundle {
@@ -90,7 +107,12 @@ export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): 
 
     const entry = lookupBytesCaseInsensitive(options.files, resolved);
     const bytes = asLoadedBytes(entry);
-    if (bytes === undefined) {
+    let asset: BeatorajaSourceAsset;
+    if (entry !== undefined && MOVIE_PATH.test(resolved)) {
+      asset = { id: source.id, path: resolved, movie: true, file: entry };
+    } else if (bytes !== undefined) {
+      asset = { id: source.id, path: resolved, movie: false, bytes };
+    } else {
       unresolved.push({
         id: source.id,
         path: source.path,
@@ -99,23 +121,6 @@ export function bundleBeatorajaSources(options: BundleBeatorajaSourcesOptions): 
       continue;
     }
 
-    // Movie / video sources (audit 3.7). Beatoraja's `JSONSkinLoader.getSource` dispatches
-    // `.mp4` / `.mov` / `.webm` / `.mkv` source paths to `SkinSourceMovie`. Our renderer
-    // only handles static textures today — surface the file as unresolved with a clear
-    // "movie sources not yet supported" reason so the host can warn the user (the wildcard
-    // diagnostic reuses the same `unresolved` array so the call site doesn't need a separate
-    // collection). Skins authoring movie sources stay otherwise functional; the matching
-    // destination just hides instead of crashing on a non-image bind.
-    if (isMovieSourcePath(resolved)) {
-      unresolved.push({
-        id: source.id,
-        path: source.path,
-        reason: `movie sources not yet supported (resolved to '${resolved}')`,
-      });
-      continue;
-    }
-
-    const asset: BeatorajaSourceAsset = { id: source.id, path: resolved, bytes };
     assets.push(asset);
     byId.set(source.id, asset);
   }
@@ -147,17 +152,6 @@ function coerceSource(raw: Readonly<Record<string, unknown>>): BeatorajaSkinSour
  * `entryPath` accepts the same shape as {@link BundleBeatorajaSourcesOptions.entryPath}; the helper normalizes it
  * the same way the bundler does.
  */
-/**
- * Detect movie / video extensions beatoraja's `JSONSkinLoader.getSource` would route through
- * `SkinSourceMovie`. Match upstream's set: `.mp4` / `.mov` / `.webm` / `.mkv` (case-insensitive
- * via lowercased compare). Returning `true` means our renderer will hide the destination
- * gracefully rather than crashing on a non-image bind.
- */
-function isMovieSourcePath(path: string): boolean {
-  const lower = path.toLowerCase();
-  return lower.endsWith('.mp4') || lower.endsWith('.mov') || lower.endsWith('.webm') || lower.endsWith('.mkv');
-}
-
 export function listBeatorajaSourcePaths(
   files: ReadonlyMap<string, BeatorajaSkinFileEntry>,
   entryPath: string,
@@ -166,8 +160,6 @@ export function listBeatorajaSourcePaths(
   filepathOverrides?: Readonly<Record<string, string>>,
 ): Array<{ id: BeatorajaSkinSourceId; path: string; resolved: string | undefined }> {
   const normalizedEntry = normalizePath(entryPath);
-  const baseDir = dirname(normalizedEntry);
-  void baseDir; // Reserved for future per-id diagnostics; resolveSourcePath already takes the entry path.
   return sources
     .map(coerceSource)
     .filter((s): s is BeatorajaSkinSource => s !== undefined)

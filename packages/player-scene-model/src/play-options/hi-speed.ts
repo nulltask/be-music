@@ -21,11 +21,12 @@ export const HISPEED_STEP = 0.1;
  * Snaps `value` to the 1/1000 grid and clamps it to [{@link HISPEED_MIN}, {@link HISPEED_MAX}]. The snap absorbs the
  * float drift of repeated ±{@link HISPEED_STEP} steps (`0.1` has no exact IEEE-754 representation, so 13 presses would
  * otherwise land on `1.3000000000000003`). `NaN` / non-finite input returns `undefined` so callers keep their value.
+ * `max` is the fastest allowed, for a host that offers a wider range.
  */
-export function snapHiSpeed(value: number): number | undefined {
+export function snapHiSpeed(value: number, max: number = HISPEED_MAX): number | undefined {
   if (!Number.isFinite(value)) return undefined;
   const snapped = Math.round(value * 1000) / 1000;
-  return Math.max(HISPEED_MIN, Math.min(HISPEED_MAX, snapped));
+  return Math.max(HISPEED_MIN, Math.min(max, snapped));
 }
 
 /**
@@ -39,11 +40,16 @@ export function stepPlayerHiSpeed(
   delta: number,
   multiplier: number,
   classic = false,
+  max: number = HISPEED_MAX,
 ): { player: number; drawn: number } | undefined {
-  const next = classic ? stepClassicHiSpeed(player, delta) : snapHiSpeed(player + delta);
+  const next = classic ? stepClassicHiSpeed(player, delta) : snapHiSpeed(player + delta, max);
   if (next === undefined) return undefined;
   const rawDrawn = next * multiplier;
-  const drawn = classic ? (Number.isFinite(rawDrawn) && rawDrawn > 0 ? rawDrawn : undefined) : snapHiSpeed(rawDrawn);
+  const drawn = classic
+    ? Number.isFinite(rawDrawn) && rawDrawn > 0
+      ? rawDrawn
+      : undefined
+    : snapHiSpeed(rawDrawn, max);
   return drawn === undefined ? undefined : { player: next, drawn };
 }
 

@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'vite-plus/test';
+import { BUTTON_NOTE_LOOKS } from './button-notes.ts';
 import {
   backSpinChevron,
+  fillTailMark,
   hellChargeZigzag,
   isBackSpinScratchLongNote,
+  releaseTriangle,
   resolveHellChargeLook,
   resolveLongNoteMarks,
+  TAIL_MARK_COLOR,
+  TAIL_MARK_RIM,
 } from './long-note-marks.ts';
 
 describe('long-note marks', () => {
@@ -17,18 +22,31 @@ describe('long-note marks', () => {
   });
 
   test.each([
-    [{ mode: 'ln' as const }, { judgedTail: false, hellCharge: false, backSpin: false }],
-    [{ mode: 'cn' as const }, { judgedTail: true, hellCharge: false, backSpin: false }],
-    [{ mode: 'hcn' as const }, { judgedTail: true, hellCharge: true, backSpin: false }],
+    [{ mode: 'ln' as const }, { judgedTail: false, hellCharge: false, backSpin: false, release: false }],
+    [{ mode: 'cn' as const }, { judgedTail: true, hellCharge: false, backSpin: false, release: false }],
+    [{ mode: 'hcn' as const }, { judgedTail: true, hellCharge: true, backSpin: false, release: false }],
     [
       { mode: 'cn' as const, backSpinScratch: true },
-      { judgedTail: true, hellCharge: false, backSpin: true },
+      { judgedTail: true, hellCharge: false, backSpin: true, release: false },
     ],
     [
       { mode: 'hcn' as const, backSpinScratch: true },
-      { judgedTail: true, hellCharge: true, backSpin: true },
+      { judgedTail: true, hellCharge: true, backSpin: true, release: false },
     ],
-    [{}, { judgedTail: true, hellCharge: false, backSpin: false }],
+    [
+      { mode: 'cn' as const, releaseTail: true },
+      { judgedTail: true, hellCharge: false, backSpin: false, release: true },
+    ],
+    [
+      { mode: 'hcn' as const, releaseTail: true },
+      { judgedTail: true, hellCharge: true, backSpin: false, release: true },
+    ],
+    // An HLN: it ticks like an HCN, but nothing is judged at its tail.
+    [
+      { mode: 'hcn' as const, judgedTail: false },
+      { judgedTail: false, hellCharge: true, backSpin: false, release: false },
+    ],
+    [{}, { judgedTail: true, hellCharge: false, backSpin: false, release: false }],
   ])('marks of %o', (note, marks) => {
     expect(resolveLongNoteMarks(note)).toEqual(marks);
   });
@@ -115,17 +133,78 @@ describe('long-note marks', () => {
     }
   });
 
-  test('the chevron points up, centred on the lane, inside a tall cap and above a thin one', () => {
+  test('the chevron points down, centred on the lane, inside a tall cap and above a thin one', () => {
     const inside = backSpinChevron(100, 40, 200, 16);
     expect(inside).toHaveLength(12);
     const xs = inside.filter((_, index) => index % 2 === 0);
     const ys = inside.filter((_, index) => index % 2 === 1);
     expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(240);
-    // The apex is the highest point.
-    expect(ys[1]).toBe(Math.min(...ys));
+    // The apex is the lowest point.
+    expect(ys[1]).toBe(Math.max(...ys));
     expect(Math.max(...ys)).toBeLessThanOrEqual(200);
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(184);
     const above = backSpinChevron(100, 40, 200, 4);
-    expect(Math.max(...above.filter((_, index) => index % 2 === 1))).toBeLessThan(196);
+    // As clear of a thin cap (196..200) as the release triangle.
+    expect(Math.max(...above.filter((_, index) => index % 2 === 1))).toBe(194);
+  });
+
+  test('the release triangle points down, centred on the lane, clear above the cap at any cap height', () => {
+    expect(releaseTriangle(100, 40, 200, 8)).toEqual([108, 180.4, 120, 190, 132, 180.4]);
+    // A narrow lane keeps a mark that shows, and a wide one does not outgrow the chevron's 12 px half-width.
+    expect(releaseTriangle(0, 7, 50, 2)).toEqual([0.5, 43.6, 3.5, 46, 6.5, 43.6]);
+    const wide = releaseTriangle(0, 100, 200, 21);
+    expect(wide[4]! - wide[0]!).toBe(24);
+    expect(wide[3]).toBeLessThan(200 - 21);
+  });
+
+  test('the tail marks have a colour of their own, neither white nor any 9 KEY button', () => {
+    const faces = Object.values(BUTTON_NOTE_LOOKS).map((look) => look.face);
+    expect([0xffffff, ...faces]).not.toContain(TAIL_MARK_COLOR);
+  });
+
+  test('a tail mark is filled inside a dark rim with round corners, and the line style is put back', () => {
+    const calls: string[] = [];
+    const ctx = {
+      fillStyle: '' as unknown,
+      strokeStyle: '' as unknown,
+      lineWidth: 1,
+      lineJoin: 'miter',
+      beginPath: () => calls.push('beginPath'),
+      moveTo: (x: number, y: number) => calls.push(`moveTo ${x},${y}`),
+      lineTo: (x: number, y: number) => calls.push(`lineTo ${x},${y}`),
+      closePath: () => calls.push('closePath'),
+      stroke: () => calls.push(`stroke ${String(ctx.strokeStyle)} ${ctx.lineWidth} ${ctx.lineJoin}`),
+      fill: () => calls.push(`fill ${String(ctx.fillStyle)}`),
+    };
+    fillTailMark(ctx, [8, 0, 20, 10, 32, 0]);
+    expect(calls).toEqual([
+      'beginPath',
+      'moveTo 8,0',
+      'lineTo 20,10',
+      'lineTo 32,0',
+      'closePath',
+      'stroke #05010a 3 round',
+      'fill #7dff00',
+    ]);
+    // The canvas keeps its state between frames, so a leaked width would thicken the next frame's outlines.
+    expect(ctx).toMatchObject({ lineWidth: 1, lineJoin: 'miter' });
+  });
+
+  test('the rim fits in the gap between a mark and the tail cap', () => {
+    // Caps 8 px and 4 px tall standing on y = 200.
+    expect(releaseTriangle(0, 40, 200, 8)[3]! + TAIL_MARK_RIM.width / 2).toBeLessThanOrEqual(192);
+    expect(backSpinChevron(0, 40, 200, 4)[3]! + TAIL_MARK_RIM.width / 2).toBeLessThanOrEqual(196);
+  });
+
+  test('the release triangle is as large on every lane as on a black key when the white lane width is known', () => {
+    const width = (points: number[]): number => points[4]! - points[0]!;
+    // The arcade lanes: scratch 41, white 24, black 19.
+    const black = releaseTriangle(0, 19, 200, 5);
+    for (const lane of [41, 24, 19]) {
+      const mark = releaseTriangle(0, lane, 200, 5, 24);
+      expect(width(mark)).toBeCloseTo(width(black));
+      expect(mark[3]! - mark[1]!).toBeCloseTo(black[3]! - black[1]!);
+      expect(mark[2]).toBe(lane / 2);
+    }
   });
 });

@@ -1,7 +1,13 @@
-/** Authorization parameter the Accounts login page reads to start Google or Discord. */
+/** Authorization parameter the Accounts sign-in page reads to start Google or Discord. */
 export const SOCIAL_SIGN_IN_PARAM = 'sign_in_method';
 
-/** A provider Accounts can start from the login page. Passkeys stay a click on that page. */
+/**
+ * Asks for an account other than the guest's: on a service's sign-in URL, and from there on the Accounts authorization
+ * request. Accounts then shows its sign-in page to a guest; a kept account signs in at once, as without it.
+ */
+export const CHOOSE_ACCOUNT_PARAM = 'choose_account';
+
+/** A provider Accounts can start from the sign-in page. Passkeys stay a click on that page. */
 export type SocialSignInMethod = 'google' | 'discord';
 
 /** Google or Discord, when `value` names one. Anything else is ignored. */
@@ -28,16 +34,15 @@ export function applySocialSignInMethod(target: URL, method: string | null | und
 }
 
 /**
- * The provider the Accounts login page should start immediately. A missing button, an error, or an
- * account that only needs Continue stays on the page.
+ * The provider the Accounts sign-in page should start immediately. An error or a missing button stays on the page; an
+ * account that only needs Continue has no button that signs in with a provider.
  */
 export function socialSignInToStart(input: {
   pathname: string;
   search: string;
   providerConfigured: boolean;
-  alreadyContinuing: boolean;
 }): SocialSignInMethod | undefined {
-  if (input.pathname !== '/login' || !input.providerConfigured || input.alreadyContinuing) return undefined;
+  if (input.pathname !== '/sign-in' || !input.providerConfigured) return undefined;
   const params = new URLSearchParams(input.search.startsWith('?') ? input.search.slice(1) : input.search);
   if (params.has('error')) return undefined;
   return socialSignInMethod(params.get(SOCIAL_SIGN_IN_PARAM));

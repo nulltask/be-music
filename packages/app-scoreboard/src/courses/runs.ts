@@ -1,8 +1,9 @@
-import { and, desc, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, or, sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from '../avatars.ts';
+import { listableResult } from '../counted-plays.ts';
 import type { Database } from '../db/client.ts';
 import { course, courseScore, courseScoreResult, profile, user } from '../db/schema.ts';
-import type { RulesetId } from '../rulesets.ts';
+import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 
 /** One course run in a list of the latest runs, with its figures under the list's ruleset. */
 export interface RecentCourseRun {
@@ -16,7 +17,7 @@ export interface RecentCourseRun {
   displayName: string;
   anonymous: boolean;
   avatarUrl: string;
-  playedRuleset: RulesetId;
+  playedRuleset: PlayedRulesetId;
   assisted: boolean;
   /** Hidden by its player; a hidden run reaches lists only for its own player. */
   hidden: boolean;
@@ -55,8 +56,12 @@ export async function loadRecentCourseRuns(db: Database, filter: RecentCourseRun
     filter.ownerUserId === undefined ? condition : or(condition, eq(courseScore.userId, filter.ownerUserId))!;
   if (!filter.includeAnonymous) conditions.push(own(eq(user.isAnonymous, false)));
   conditions.push(own(eq(courseScore.hidden, false)));
-  // Runs stored without ranking (another tempo, an unreleased course) stay out of every list.
-  conditions.push(isNull(courseScore.unranked));
+  // Runs without a listable result under the ruleset (stored without ranking, or a truncated result) stay out of every
+  // list. The page leaves them out itself: dropped after it, they would take the place of the runs before them.
+  conditions.push(
+    sql`exists (select 1 from course_score_result r where r.course_score_id = ${courseScore.id}
+      and r.ruleset = ${filter.ruleset} and ${listableResult('course_score', 'r')})`,
+  );
   if (filter.handle !== undefined) conditions.push(eq(profile.handle, filter.handle));
   const page = db
     .select({ id: courseScore.id, createdAt: courseScore.createdAt })
@@ -99,12 +104,7 @@ export async function loadRecentCourseRuns(db: Database, filter: RecentCourseRun
     .innerJoin(courseScore, eq(courseScore.id, page.id))
     .innerJoin(
       courseScoreResult,
-      // A truncated result stays out of the lists, as an unranked run does (ADR 0019).
-      and(
-        eq(courseScoreResult.courseScoreId, courseScore.id),
-        eq(courseScoreResult.ruleset, filter.ruleset),
-        isNull(courseScoreResult.outcome),
-      ),
+      and(eq(courseScoreResult.courseScoreId, courseScore.id), eq(courseScoreResult.ruleset, filter.ruleset)),
     )
     .innerJoin(course, eq(course.courseFingerprint, courseScore.courseFingerprint))
     .innerJoin(user, eq(user.id, courseScore.userId))

@@ -45,10 +45,13 @@ describe('the beatoraja scene mapping', () => {
   it('stays out of the Lua VM and the skin parser', () => {
     const { files } = runtimeImports(BARREL);
     expect(files.filter((file) => !file.startsWith('scene/'))).toEqual([
+      'bmz-ids.ts',
       'elements/base.ts',
+      'elements/convert.ts',
       'elements/gauge.ts',
       'file-lookup.ts',
       'runtime-ids.ts',
+      'runtime-value-ids.ts',
     ]);
   });
 });

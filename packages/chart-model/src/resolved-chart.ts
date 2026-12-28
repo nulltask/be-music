@@ -1,3 +1,4 @@
+import { resolveDummyNotes, resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   normalizeChannel,
   normalizeObjectKey,
@@ -6,6 +7,7 @@ import {
   type ChartDiagnostic,
   type BeMusicJSON,
   type BeMusicSourceFormat,
+  type BMSControlFlowEntry,
 } from '@be-music/chart-source';
 import { buildBGATimelines, type BGATimelines } from './bga.ts';
 import { collectChartDiagnostics } from './chart-diagnostics.ts';
@@ -21,16 +23,20 @@ import {
 } from './index.ts';
 import { resolveChartLongNoteMode, type LongNoteMode } from './note-rules.ts';
 import { getPlayModeLayouts, type PlayModeLayout } from './play-modes.ts';
+import { collectAuthoredChannels, resolvePlayVariantOfChannels } from './play-variant.ts';
 import {
+  isCountedNote,
   resolveInvisibleNotes,
   resolveJudgedNoteEntries,
   resolveJudgedNotes,
+  dropCoveredMines,
   resolveMineNotes,
   type ResolvedNote,
   type ResolvedNoteContext,
   type ResolvedNoteLists,
+  variantUsesFreeZone,
 } from './resolved-notes.ts';
-import { collectSampleTriggersWithContext, type TimedSampleTrigger } from './sample-triggers.ts';
+import { collectSampleTriggersOfNotes, type TimedSampleTrigger } from './sample-triggers.ts';
 import {
   createMeasureBoundariesBeats,
   createScrollTimeline,
@@ -54,6 +60,8 @@ export interface ResolveChartOptions {
   randomDraws?: RandomDraws;
   /** The chart's path or extension (`.pms` names 9 KEY). Only consulted when `playVariant` is omitted. */
   chartPath?: string;
+  /** A replay retains the original lane interpretation even if the file moved. */
+  recordedLaneMode?: string;
   /** The play variant, when the host already decided it. Defaults to `resolveChartPlayVariant` over the chart. */
   playVariant?: ChartPlayVariant;
   /**
@@ -61,6 +69,16 @@ export interface ResolveChartOptions {
    * otherwise such a chart reads `5x` / `6x` the strict way. Defaults to `false`, the engine's default.
    */
   inferBmsLNTypeWhenMissing?: boolean;
+  /**
+   * Keep every mine the chart has: those a note takes the place of (`dropCoveredMines`), and all that share a position.
+   * For a replay recorded with them, and for a chart whose objects go into another chart. Defaults to `false`.
+   */
+  keepCoveredMines?: boolean;
+  /**
+   * Keep the notes that start inside a long note of their lane or at its end, which are otherwise left out. For a replay
+   * recorded with them. Defaults to `false`.
+   */
+  keepCoveredNotes?: boolean;
 }
 
 /** The judge-rank inputs a ruleset turns into judge windows. Raw chart values: each ruleset applies its own defaults. */
@@ -70,7 +88,11 @@ export interface ResolvedJudgeRank {
   /** `#DEFEXRANK` (BMS) or `info.judge_rank` (bmson), when the chart has one. */
   readonly exRank?: number;
   /** `#EXRANKxx` changes placed on channel `A0` (BMS), in time order, with the raw `#EXRANK` value (100 = NORMAL). */
-  readonly changes: ReadonlyArray<{ readonly seconds: number; readonly exRankValue: number }>;
+  readonly changes: ReadonlyArray<{
+    readonly seconds: number;
+    readonly exRankValue: number;
+    readonly event: BeMusicEvent;
+  }>;
 }
 
 /** A BMS dynamic volume change (`#xxx97` BGM / `#xxx98` key sounds). */
@@ -109,12 +131,15 @@ export interface ResolvedChart {
   /** The `#RANDOM` / `#SWITCH` outcomes the source was resolved with (`[]` when the chart had none or none were given). */
   readonly randomDraws: RandomDraws;
   /**
-   * `true` when the source still carries `#RANDOM` / `#SWITCH` control flow. Only its unconditional content is then
-   * resolved — what a song list shows before any draw; a play must resolve the control flow first.
+   * `true` when the source still carries `#RANDOM` / `#SWITCH` control flow. Only the content outside it is then
+   * resolved. A song list shows that before any draw, with the `#CONDITIONAL` defaults no draw decides taken out of the
+   * control flow first (`resolveUndrawnControlFlow` in `@be-music/chart-parser`); a play must resolve all of it.
    */
   readonly hasUnresolvedControlFlow: boolean;
   /** The object-ID base (`#BASE 62` or 36) keysound and resource keys are normalized under. */
   readonly idBase: 36 | 62;
+  /** KaleidBeat pedal input, distinct from scratch and BM98 FREE ZONE. */
+  readonly footPedalChannel?: '17' | '26';
   readonly playVariant: ChartPlayVariant;
   /** The play-mode table layouts of `playVariant` (two for 9 KEY: PMS-STD and BME-type). */
   readonly layouts: ReadonlyArray<PlayModeLayout>;
@@ -135,7 +160,16 @@ export interface ResolvedChart {
   readonly notes: ReadonlyArray<ResolvedNote>;
   /** Duplicate notes that lost their lane and position to a judged note but carry another keysound. */
   readonly shadowedNotes: ReadonlyArray<ResolvedNote>;
+  /**
+   * The objects on a bmson lane that are background sounds, because a long note of the lane leaves no place for them as
+   * notes. Their `sampleTriggers` are on channel `01`. Empty for other formats, where such an object does not sound.
+   */
+  readonly coveredBmsonEvents: ReadonlySet<BeMusicEvent>;
   readonly mines: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat potion notes (`Fx` / `Gx`): held through, they refill the gauge. Never scored. */
+  readonly potions: ReadonlyArray<ResolvedNote>;
+  /** KaleidBeat dummy notes (`Hx`-`Ox`): drawn like the tap, long note, mine or potion they copy, never judged. */
+  readonly dummyNotes: ReadonlyArray<ResolvedNote>;
   readonly invisibleNotes: ReadonlyArray<ResolvedNote>;
   /**
    * Every sound the chart triggers by itself or from a lane: BGM (`01`), lane keysounds and invisible objects, with
@@ -157,26 +191,135 @@ export interface ResolvedChart {
   readonly lastNoteSeconds: number;
 }
 
+// Qwilight BMSCompiler.GetBMSInput packs sparse lanes into an ordinary scratchless keyboard.
+// Keep the input document intact so writing BMS still uses the authored channel numbers.
+export function normalizeQwilightKeyboard(chart: BeMusicJSON): BeMusicJSON {
+  const count = chart.bms.keyMode;
+  if (chart.sourceFormat !== 'bms' || !count) return chart;
+  const lanes = count === 4 ? '1245' : count === 6 ? '123589' : '61234589';
+  /** The packed channel; the channel itself for one that is no lane, `undefined` for a lane the keyboard leaves out. */
+  const pack = (raw: string): string | undefined => {
+    const channel = normalizeChannel(raw);
+    if (!/^[1-6D-O][1-9]$/.test(channel)) return raw;
+    const slot = lanes.indexOf(channel[1]!);
+    if (slot < 0 || !'135DFHJLN'.includes(channel[0]!)) return undefined;
+    return channel[0]! + String(slot + 1);
+  };
+  const packEvents = (source: readonly BeMusicEvent[]): BeMusicEvent[] => {
+    const events: BeMusicEvent[] = [];
+    for (const event of source) {
+      const channel = pack(event.channel);
+      if (channel !== undefined) events.push(channel === event.channel ? event : { ...event, channel });
+    }
+    return events;
+  };
+  const events = packEvents(chart.events);
+  const bms = {
+    ...chart.bms,
+    // The lines inside `#RANDOM` / `#SWITCH` / `#CONDITIONAL` hold the same keyboard's lanes.
+    controlFlow: chart.bms.controlFlow.flatMap((entry): BMSControlFlowEntry[] => {
+      if (entry.kind !== 'object') return [entry];
+      const channel = pack(entry.channel);
+      return channel === undefined ? [] : [{ ...entry, channel, events: packEvents(entry.events) }];
+    }),
+  };
+  delete bms.keyMode;
+  return {
+    ...chart,
+    bms,
+    events,
+    bmson: { ...chart.bmson, info: { ...chart.bmson.info, modeHint: `generic-${count}keys` } },
+  };
+}
+
 /**
  * The single Source → Resolved step: resolves `chart` for play and returns its {@link ResolvedChart}.
  *
  * `chart` should already carry no control flow (resolve it with `resolveBMSControlFlowWithDraws` or `resolvePlayChart`
- * and pass the draws as `options.randomDraws`); a chart that still does is resolved from its unconditional content
- * only, as a song list sees it.
+ * and pass the draws as `options.randomDraws`); a chart that still does is resolved from the content outside its control
+ * flow only.
  */
 export function resolveChart(chart: BeMusicJSON, options: ResolveChartOptions = {}): ResolvedChart {
-  return new LazyResolvedChart(chart, options);
+  return new LazyResolvedChart(normalizeQwilightKeyboard(chart), options);
 }
 
 /** What {@link countScoredNotes} reports: the scored notes and the play variant they were resolved under. */
 export interface ScoredNoteCount {
-  /** The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). */
+  /**
+   * The notes the engine scores: the judged notes without FREE ZONE ones (a long note counts once). A judged FREE ZONE
+   * counts once and the taps inside it do not.
+   */
   readonly notes: number;
   readonly playVariant: ChartPlayVariant;
 }
 
 /** Notes carry their time in seconds; counting them needs none, so this stands in for a BPM / STOP timing resolver. */
 const NO_SECONDS = { beatToSeconds: () => 0 } as unknown as TimingResolver;
+
+// KaleidBeat format manual: PMS wins. A bare extension cannot distinguish a nanasi pedal from BM98 FREE ZONE.
+export function detectFootPedal(
+  chart: {
+    sourceFormat?: string;
+    bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'>;
+    events: readonly { channel: string }[];
+  },
+  variant: ChartPlayVariant,
+  path?: string,
+): '17' | '26' | undefined {
+  return detectFootPedalOfChannels(chart, () => collectAuthoredChannels(chart.events), variant, path);
+}
+
+/** {@link detectFootPedal} for a caller that keeps the chart's channels. */
+function detectFootPedalOfChannels(
+  chart: { sourceFormat?: string; bms?: Pick<BeMusicJSON['bms'], 'player' | 'channel26Role'> },
+  listChannels: () => ReadonlySet<string>,
+  variant: ChartPlayVariant,
+  path: string | undefined,
+): '17' | '26' | undefined {
+  if (chart.sourceFormat !== 'bms' && chart.bms?.channel26Role !== 'pedal') return undefined;
+  if (!variantUsesFreeZone(variant) || (path !== undefined && /\.pms$/i.test(path))) return undefined;
+  const { key, zone, secondKey, secondScratch, secondZone } = readPedalLanes(listChannels());
+  if (secondKey || secondZone) return undefined;
+  if (secondScratch) return key && chart.bms?.channel26Role !== 'scratch' ? '26' : undefined;
+  return zone && chart.sourceFormat === 'bms' && hasFootPedalPath(path) ? '17' : undefined;
+}
+
+/** Which of the lanes that decide a foot pedal hold notes. */
+export interface PedalLanes {
+  /** A 1P key: `11`-`15`, `18`, `19` or their `5x`. */
+  key: boolean;
+  /** The 1P FREE ZONE (`17` / `57`). */
+  zone: boolean;
+  secondKey: boolean;
+  /** The 2P scratch (`26` / `66`). */
+  secondScratch: boolean;
+  secondZone: boolean;
+}
+
+/** Reads the {@link PedalLanes} of a chart from the channels its objects are on. Not part of the package API. */
+export function readPedalLanes(channels: Iterable<string>): PedalLanes {
+  const lanes: PedalLanes = { key: false, zone: false, secondKey: false, secondScratch: false, secondZone: false };
+  for (const channel of channels) {
+    if (channel.length !== 2) continue;
+    const side = channel.charCodeAt(0);
+    const lane = channel.charCodeAt(1);
+    if (lane < 0x31 || lane > 0x39) continue;
+    if (side === 0x31 || side === 0x35) {
+      if (lane === 0x37) lanes.zone = true;
+      else if (lane !== 0x36) lanes.key = true;
+    } else if (side === 0x32 || side === 0x36) {
+      if (lane === 0x37) lanes.secondZone = true;
+      else if (lane === 0x36) lanes.secondScratch = true;
+      else lanes.secondKey = true;
+    }
+  }
+  return lanes;
+}
+
+/** Whether a chart's file or folder name marks channel 17 as nanasi's foot pedal. */
+export function hasFootPedalPath(path: string | undefined): boolean {
+  return /fp|pedal/i.test(path ?? '');
+}
 
 /**
  * How many notes a chart scores, as `resolveChart(chart, options).notes` counts them without its FREE ZONE notes, and
@@ -187,6 +330,7 @@ export function countScoredNotes(
   chart: BeMusicJSON,
   options: Omit<ResolveChartOptions, 'randomDraws'> = {},
 ): ScoredNoteCount {
+  chart = normalizeQwilightKeyboard(chart);
   const playVariant =
     options.playVariant ??
     resolveChartPlayVariant({
@@ -204,16 +348,23 @@ export function countScoredNotes(
     sortedEvents: context.sortedEvents,
     idBase: resolveBMSBase(chart),
     resolvePlayVariant: () => playVariant,
+    freeZone:
+      (options.recordedLaneMode === undefined || options.recordedLaneMode === 'FOOTPEDAL') &&
+      detectFootPedal(chart, playVariant, options.recordedLaneMode === 'FOOTPEDAL' ? 'FP' : options.chartPath) === '17'
+        ? false
+        : undefined,
     inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
   });
   let count = 0;
   for (const note of notes) {
-    if (note.freeZone !== true) {
+    if (isCountedNote(note)) {
       count += 1;
     }
   }
   return { notes: count, playVariant };
 }
+
+const NO_EVENTS: ReadonlySet<BeMusicEvent> = new Set();
 
 class LazyResolvedChart implements ResolvedChart {
   readonly source: BeMusicJSON;
@@ -227,12 +378,19 @@ class LazyResolvedChart implements ResolvedChart {
   readonly timing: TimingResolver;
   readonly reversal: TempoReversalPoint | undefined;
   private readonly playVariantInput: ChartPlayVariant | undefined;
+  private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
+  private readonly keepCoveredMines: boolean;
+  private readonly keepCoveredNotes: boolean;
+  private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
+  private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
   private judgedCache: ResolvedNoteLists | undefined;
   private diagnosticsCache: ChartDiagnostic[] | undefined;
   private readonly droppedStackedNotes: BeMusicEvent[] = [];
   private minesCache: ResolvedNote[] | undefined;
+  private potionsCache: ResolvedNote[] | undefined;
+  private dummyCache: ResolvedNote[] | undefined;
   private invisibleCache: ResolvedNote[] | undefined;
   private triggersCache: TimedSampleTrigger[] | undefined;
   private bgaCache: BGATimelines | undefined;
@@ -250,6 +408,9 @@ class LazyResolvedChart implements ResolvedChart {
     this.idBase = resolveBMSBase(chart);
     this.playVariantInput = options.playVariant;
     this.chartPath = options.chartPath;
+    this.recordedLaneMode = options.recordedLaneMode;
+    this.keepCoveredMines = options.keepCoveredMines === true;
+    this.keepCoveredNotes = options.keepCoveredNotes === true;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -269,14 +430,33 @@ class LazyResolvedChart implements ResolvedChart {
   get playVariant(): ChartPlayVariant {
     this.playVariantCache ??=
       this.playVariantInput ??
-      resolveChartPlayVariant({
-        chartPath: this.chartPath,
-        events: this.source.events,
-        bms: this.source.bms,
-        bmson: this.source.bmson,
-        lrx: this.source.lrx,
-      });
+      resolvePlayVariantOfChannels(
+        { chartPath: this.chartPath, bms: this.source.bms, bmson: this.source.bmson, lrx: this.source.lrx },
+        this.listAuthoredChannels,
+      );
     return this.playVariantCache;
+  }
+
+  private readonly listAuthoredChannels = (): ReadonlySet<string> =>
+    (this.authoredChannelsCache ??= collectAuthoredChannels(this.source.events));
+
+  get footPedalChannel() {
+    if (this.footPedalCache === undefined) {
+      const recorded = this.recordedLaneMode;
+      this.footPedalCache = {
+        channel:
+          recorded !== undefined && recorded !== 'FOOTPEDAL'
+            ? undefined
+            : detectFootPedalOfChannels(
+                // A recorded pedal is one whatever the chart says of its channel 26.
+                recorded === 'FOOTPEDAL' ? { sourceFormat: 'bms' } : this.source,
+                this.listAuthoredChannels,
+                this.playVariant,
+                recorded === 'FOOTPEDAL' ? 'FP' : this.chartPath,
+              ),
+      };
+    }
+    return this.footPedalCache.channel;
   }
 
   get layouts(): ReadonlyArray<PlayModeLayout> {
@@ -295,9 +475,25 @@ class LazyResolvedChart implements ResolvedChart {
     return this.judged().shadowedNotes;
   }
 
+  get coveredBmsonEvents(): ReadonlySet<BeMusicEvent> {
+    return this.judged().coveredBmsonEvents ?? NO_EVENTS;
+  }
+
   get mines(): ReadonlyArray<ResolvedNote> {
-    this.minesCache ??= resolveMineNotes(this.noteContext());
+    this.minesCache ??= this.keepCoveredMines
+      ? resolveMineNotes(this.noteContext(), true)
+      : dropCoveredMines(resolveMineNotes(this.noteContext()), this.notes);
     return this.minesCache;
+  }
+
+  get potions(): ReadonlyArray<ResolvedNote> {
+    this.potionsCache ??= resolvePotionNotes(this.noteContext());
+    return this.potionsCache;
+  }
+
+  get dummyNotes(): ReadonlyArray<ResolvedNote> {
+    this.dummyCache ??= resolveDummyNotes(this.noteContext());
+    return this.dummyCache;
   }
 
   get invisibleNotes(): ReadonlyArray<ResolvedNote> {
@@ -306,11 +502,12 @@ class LazyResolvedChart implements ResolvedChart {
   }
 
   get sampleTriggers(): ReadonlyArray<TimedSampleTrigger> {
-    this.triggersCache ??= collectSampleTriggersWithContext(
+    this.triggersCache ??= collectSampleTriggersOfNotes(
       this.source,
       this.timing,
       { sortedEvents: this.sortedEvents as BeMusicEvent[], beatResolver: this.beatResolver },
       { inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing },
+      () => this.judged(),
     );
     return this.triggersCache;
   }
@@ -380,7 +577,9 @@ class LazyResolvedChart implements ResolvedChart {
       sortedEvents: this.sortedEvents,
       idBase: this.idBase,
       resolvePlayVariant: () => this.playVariant,
+      freeZone: this.footPedalChannel === '17' ? false : undefined,
       inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing,
+      keepCoveredNotes: this.keepCoveredNotes,
     };
   }
 }
@@ -420,6 +619,7 @@ function resolveJudgeRank(
   const changes = collectExRankChanges(json, sortedEvents, idBase).map((change) => ({
     seconds: timing.eventToSeconds(change.event),
     exRankValue: change.exRankValue,
+    event: change.event,
   }));
   return { ...resolveJudgeRankFacts(json), changes };
 }
@@ -450,8 +650,9 @@ export interface ExRankChange {
 }
 
 /**
- * The `#EXRANKxx` changes of a BMS chart in chart order (none for bmson): `A0` objects whose `#EXRANKxx` reads as a
- * positive number. Not part of the package API.
+ * The `#EXRANKxx` changes of a BMS chart in chart order: `A0` objects whose `#EXRANKxx` reads as a positive number.
+ * A bmson chart has them for KaleidBeat's `judge_rank_events`, on the same percentage as `info.judge_rank`. Not part of
+ * the package API.
  */
 export function collectExRankChanges(
   json: BeMusicJSON,
@@ -459,7 +660,7 @@ export function collectExRankChanges(
   idBase: 36 | 62,
 ): ExRankChange[] {
   const changes: ExRankChange[] = [];
-  if (json.sourceFormat !== 'bms') {
+  if (json.sourceFormat !== 'bms' && json.sourceFormat !== 'bmson') {
     return changes;
   }
   for (const event of sortedEvents) {

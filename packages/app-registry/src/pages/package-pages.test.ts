@@ -1,0 +1,410 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { validateBMSLibraryCatalog } from '@be-music/registry-schema';
+import type { Env } from '../env.ts';
+import { draftSteps, WEB_ONLY } from '../test-support/drafts.ts';
+import { createTestRegistry, startTestBindings } from '../test-support/support.ts';
+import { changeEntries } from './package-routes.ts';
+
+let env: Env;
+let dispose: () => Promise<void>;
+let registry: ReturnType<typeof createTestRegistry>;
+let steps: ReturnType<typeof draftSteps>;
+let keys = 0;
+
+beforeAll(async () => {
+  ({ env, dispose } = await startTestBindings());
+  registry = createTestRegistry(env);
+  steps = draftSteps(registry);
+}, 60_000);
+
+afterAll(async () => {
+  await dispose();
+});
+
+const post = (path: string, as: string, fields: Record<string, string>) =>
+  registry.request(path, { method: 'POST', as, body: new URLSearchParams(fields), redirect: 'manual' });
+
+async function published(as: string, title: string) {
+  const draft = await steps.readyDraft(as, { rights: WEB_ONLY, config: { track: { title, artist: as } } });
+  const response = await registry.request(`/v0/drafts/${draft.id}/publish`, {
+    method: 'POST',
+    as,
+    key: `page-publish-${(keys += 1)}`,
+    headers: { 'if-match': `"${draft.generation}"` },
+    json: { visibility: 'public' },
+  });
+  await registry.runBackground();
+  return { draft, release: (await response.json()) as { id: string } };
+}
+
+const generationOn = (page: string) => /name="generation" value="(\d+)"/.exec(page)![1]!;
+
+describe('changeEntries', () => {
+  const entries = [
+    { releaseId: 'a', chartIds: null },
+    { releaseId: 'b', chartIds: ['x'] },
+  ];
+  test('drops an entry at the target position and preserves chart selections', () => {
+    const third = { releaseId: 'c', chartIds: ['z'] };
+    const original = [...entries, third];
+    expect(changeEntries(original, 'move', 'a', 'c')).toEqual([entries[1], third, entries[0]]);
+    expect(changeEntries(original, 'move', 'c', 'a')).toEqual([third, ...entries]);
+    expect(changeEntries(original, 'move', 'b', 'b')).toEqual(original);
+    expect(changeEntries(original, 'move', 'b', 'missing')).toEqual(original);
+  });
+  test('adds once, removes and moves within bounds', () => {
+    expect(changeEntries(entries, 'add', 'c').map((entry) => entry.releaseId)).toEqual(['a', 'b', 'c']);
+    expect(changeEntries(entries, 'add', 'a')).toEqual(entries);
+    expect(changeEntries(entries, 'remove', 'a')).toEqual([entries[1]]);
+    expect(changeEntries(entries, 'down', 'a').map((entry) => entry.releaseId)).toEqual(['b', 'a']);
+    expect(changeEntries(entries, 'up', 'a')).toEqual(entries);
+    expect(changeEntries(entries, 'down', 'b')).toEqual(entries);
+    expect(changeEntries(entries, 'remove', 'z')).toEqual(entries);
+  });
+});
+
+describe('Package pages', () => {
+  test('create, fill, publish and show a Package, with the public pages', async () => {
+    const first = await published('cpage-ann', 'Page One');
+    const second = await published('cpage-ann', 'Page Two');
+    const ownerPublisherId = first.draft.publisherId;
+    const created = await post('/packages', 'cpage-ann', {
+      ownerPublisherId,
+      slug: 'page-pack',
+      title: 'Page Pack',
+      visibility: 'public',
+    });
+    expect(created.status).toBe(303);
+    const edit = created.headers.get('location')!;
+    const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const list = await (await registry.request('/studio/packages', { as: 'cpage-ann' })).text();
+    expect(list).toContain(`href="/packages/${id}/edit"`);
+    // The public list holds neither the author's unpublished Package nor the form that makes one.
+    const publicList = await (await registry.request('/packages', { as: 'cpage-ann' })).text();
+    expect(publicList).not.toContain(`/packages/${id}/edit`);
+    expect(publicList).not.toContain('method="post" action="/packages"');
+    expect(publicList).toContain('href="/studio/packages"');
+    let page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    // The Account's own releases are offered.
+    expect(page).toContain(`value="${first.release.id}"`);
+    // The editor's forms send themselves in place and still post the plain way without the script.
+    for (const action of [`/packages/${id}/entries`, `/packages/${id}/draft`, `/packages/${id}/publish`]) {
+      expect(page).toMatch(
+        new RegExp(
+          `action="${action}"\\s+hx-post="${action}"\\s+hx-target="#main"\\s+hx-select="#main"\\s+hx-swap="outerMorph"`,
+        ),
+      );
+    }
+
+    for (const release of [first.release, second.release]) {
+      const added = await post(`/packages/${id}/entries`, 'cpage-ann', {
+        op: 'add',
+        ownReleaseId: release.id,
+        generation: generationOn(page),
+      });
+      expect(added.headers.get('location')).toBe(`/packages/${id}/edit?notice=saved`);
+      page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    }
+    expect(page).toContain('data-package-move');
+    expect(page).toContain(`data-package-release="${second.release.id}"`);
+    const drop = async (releaseId: string, targetId: string) => {
+      const result = await post(`/packages/${id}/entries`, 'cpage-ann', {
+        op: 'move',
+        releaseId,
+        targetId,
+        generation: generationOn(page),
+      });
+      expect(result.headers.get('location')).toContain('notice=saved');
+      page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+      expect(page.indexOf(`data-package-release="${targetId}"`)).toBeLessThan(
+        page.indexOf(`data-package-release="${releaseId}"`),
+      );
+    };
+    await drop(first.release.id, second.release.id);
+    await drop(second.release.id, first.release.id);
+    const moved = await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'up',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    expect(moved.headers.get('location')).toContain('notice=saved');
+    // A form from an older read says the Package changed.
+    const stale = await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'remove',
+      releaseId: first.release.id,
+      generation: generationOn(page),
+    });
+    expect(stale.headers.get('location')).toContain('notice=stale');
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    expect(page.indexOf('Page Two')).toBeLessThan(page.indexOf('Page One'));
+
+    // The field that adds a registered Release suggests public ones by part of a title or an artist, to authors only.
+    const suggestions = `/packages/${id}/release-suggestions`;
+    expect(page).toContain(`data-suggest-url="${suggestions}"`);
+    const suggest = async (q: string) =>
+      (
+        (await (await registry.request(`${suggestions}?q=${encodeURIComponent(q)}`, { as: 'cpage-ann' })).json()) as {
+          items: { id: string; label: string }[];
+        }
+      ).items;
+    expect((await suggest('page')).map((item) => item.id).sort()).toEqual([first.release.id, second.release.id].sort());
+    const [two] = await suggest('PAGE tw');
+    expect(two).toMatchObject({ id: second.release.id });
+    expect(two!.label).toContain('Page Two');
+    expect(await suggest('')).toEqual([]);
+    expect(await suggest('nothing-like-it')).toEqual([]);
+    expect((await registry.request(`${suggestions}?q=page`)).status).toBe(404);
+    expect((await registry.request(`${suggestions}?q=page`, { as: 'cpage-other' })).status).toBe(404);
+    // Sent without the page's script, a title that finds one Release adds it; one that finds several is refused.
+    await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'remove',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    const vague = await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'add',
+      releaseId: 'page',
+      generation: generationOn(page),
+    });
+    expect(vague.status).toBeGreaterThanOrEqual(400);
+    const byTitle = await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'add',
+      releaseId: 'page two',
+      generation: generationOn(page),
+    });
+    expect(byTitle.headers.get('location')).toContain('notice=saved');
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    expect(page.indexOf('Page One')).toBeLessThan(page.lastIndexOf('Page Two'));
+    await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'up',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+
+    // Before it is published, the edit page plays the draft's entries in Be-Music Play's embed, through a path that
+    // hands out a fresh link to a catalog of the draft.
+    const frame = `/packages/${id}/preview-embed`;
+    expect(page).toMatch(new RegExp(`<iframe[^>]*src="${frame}"`));
+    const embedded = await registry.request(frame, { as: 'cpage-ann', redirect: 'manual' });
+    expect(embedded.status).toBe(302);
+    expect(embedded.headers.get('cache-control')).toBe('private, no-store');
+    const embedURL = new URL(embedded.headers.get('location')!);
+    expect(`${embedURL.origin}${embedURL.pathname}`).toBe('https://play.be-music.app/embed/');
+    const previewCatalog = new URL(embedURL.searchParams.get('catalog')!).pathname;
+    expect(previewCatalog).toMatch(/^\/preview\/packages\/[^/]+\/catalog\.json$/);
+    const catalogResponse = await registry.request(previewCatalog);
+    expect(catalogResponse.status).toBe(200);
+    expect(catalogResponse.headers.get('access-control-allow-origin')).toBe('*');
+    const draftCatalog = validateBMSLibraryCatalog(await catalogResponse.json());
+    if (!draftCatalog.ok) throw new Error(draftCatalog.issues[0]?.message);
+    expect(draftCatalog.catalog.target).toMatchObject({ type: 'package', id, name: 'Page Pack' });
+    expect(draftCatalog.catalog.entries.map((entry) => [entry.title, entry.position])).toEqual([
+      ['Page Two', 0],
+      ['Page One', 1],
+    ]);
+    expect((await registry.request(frame, { redirect: 'manual' })).status).toBe(404);
+    expect((await registry.request(frame, { as: 'cpage-stranger', redirect: 'manual' })).status).toBe(404);
+    expect((await registry.request(previewCatalog.replace('catalog.json', 'x/catalog.json'))).status).toBe(404);
+
+    // Unpublished, the public page sends an editor to the edit page and is not there for anyone else.
+    expect((await registry.request('/packages/page-pack', { as: 'cpage-ann', redirect: 'manual' })).status).toBe(303);
+    expect((await registry.request('/packages/page-pack')).status).toBe(404);
+
+    const publishing = await post(`/packages/${id}/publish`, 'cpage-ann', { generation: generationOn(page) });
+    expect(publishing.headers.get('location')).toContain('notice=saved');
+    await registry.runBackground();
+    const publicPage = await (await registry.request('/packages/page-pack')).text();
+    expect(publicPage).toContain('Page Pack');
+    expect(publicPage.indexOf('Page Two')).toBeLessThan(publicPage.indexOf('Page One'));
+    // The public page embeds every entry; the draft's preview link stops once the draft changes.
+    page = await (await registry.request(edit, { as: 'cpage-ann' })).text();
+    await post(`/packages/${id}/entries`, 'cpage-ann', {
+      op: 'down',
+      releaseId: second.release.id,
+      generation: generationOn(page),
+    });
+    expect((await registry.request(previewCatalog)).status).toBe(410);
+    expect(publicPage).toContain(
+      `src="https://play.be-music.app/embed/?catalog=http%3A%2F%2Flocalhost%2Fv0%2Fcatalogs%2Fpackage%2F${id}"`,
+    );
+    expect(publicPage).toContain(`https://play.be-music.app/library/add?type=package&amp;id=${id}`);
+    // Each entry links its track and plays its release in the player, in the Package's folder.
+    expect(publicPage).toMatch(/href="\/tracks\/[0-9a-f-]{36}"/);
+    expect(publicPage).toMatch(
+      new RegExp(`href="https://play\\.be-music\\.app/\\?release=[0-9a-f-]{36}&amp;from=package%3A${id}"`),
+    );
+    // Each entry's row also adds its track to the library.
+    expect(publicPage).toMatch(
+      /library\/add\?type=track&amp;id=[0-9a-f-]{36}"[^>]*aria-label="Add the track to your library"/,
+    );
+    // A visitor has nothing in a library, so the Package only offers to be added.
+    expect(publicPage).toMatch(/data-library="add"[^>]*>[\s\S]*?Add to library/);
+    // Anyone finds the published Package in the list; only its author sees the link that edits it.
+    const listed = await (await registry.request('/packages?q=page')).text();
+    expect(listed).toContain('href="/packages/page-pack"');
+    // Its row adds it to the library in Be-Music Play; it has no Download menu while none of its entries may be downloaded.
+    expect(listed).toMatch(
+      new RegExp(`href="https://play.be-music.app/library/add\\?type=package&amp;id=${id}"[^>]*data-library="add"`),
+    );
+    expect(listed).not.toContain(`download-package-${id}`);
+    const profile = await (await registry.request('/users/cpage-ann')).text();
+    expect(profile).toContain('href="/packages/page-pack"');
+    expect(profile).toMatch(/href="#tracks"[\s\S]*href="#package"/);
+    expect(profile).toMatch(/id="tracks"[\s\S]*id="package"/);
+    expect(listed).not.toContain(`href="/packages/${id}/edit"`);
+    expect(await (await registry.request('/packages?q=nothing-like-it')).text()).not.toContain('page-pack');
+
+    const artist = await (await registry.request('/artists/cpage-ann')).text();
+    expect(artist).toContain(`library/add?type=artist&amp;id=${ownerPublisherId}`);
+    expect(artist).toContain('Page One');
+    expect((await registry.request('/artists/nobody-here')).status).toBe(404);
+    const manifest = (await (await registry.request(`/v0/packages/${id}/editions/1`)).json()) as {
+      entries: { distributionId: string }[];
+    };
+    expect(manifest.entries).toHaveLength(2);
+
+    // Once an Account adds the Package to its library, its page and the pages of its tracks say so and why.
+    await registry.artistOf('cpage-fan');
+    expect(
+      (await registry.request(`/v0/me/subscriptions/package/${id}`, { method: 'PUT', as: 'cpage-fan' })).status,
+    ).toBe(201);
+    const following = await (await registry.request('/packages/page-pack', { as: 'cpage-fan' })).text();
+    expect(following).toMatch(/data-library="in"[^>]*>[\s\S]*?In your library \(Package “Page Pack”\)/);
+    const trackId = /href="\/tracks\/([0-9a-f-]{36})"/.exec(publicPage)![1]!;
+    const trackPage = (await registry.request(`/tracks/${trackId}`, { redirect: 'manual' })).headers.get('location')!;
+    const track = await (await registry.request(trackPage, { as: 'cpage-fan' })).text();
+    expect(track).toContain('In your library (Package “Page Pack”)');
+
+    // Its edit page changes its visibility at once, to private and back.
+    expect(await (await registry.request(`/packages/${id}/edit`, { as: 'cpage-ann' })).text()).toContain(
+      `action="/packages/${id}/visibility"`,
+    );
+    expect((await post(`/packages/${id}/visibility`, 'cpage-ann', { visibility: 'private' })).status).toBe(303);
+    await registry.runBackground();
+    expect((await registry.request('/packages/page-pack')).status).toBe(404);
+    expect((await post(`/packages/${id}/visibility`, 'cpage-ann', { visibility: 'public' })).status).toBe(303);
+    expect((await registry.request('/packages/page-pack')).status).toBe(200);
+
+    expect((await post(`/packages/${id}/take-down`, 'cpage-ann', {})).status).toBe(400);
+    expect((await registry.request('/packages/page-pack')).status).toBe(200);
+    const takeDown = await post(`/packages/${id}/take-down`, 'cpage-ann', { confirm: 'yes' });
+    expect(takeDown.status).toBe(303);
+    await registry.runBackground();
+    expect((await registry.request('/packages/page-pack')).status).toBe(404);
+    expect(await (await registry.request('/packages')).text()).not.toContain('page-pack');
+  });
+
+  test('refuse an edit form opened before the visibility changed, which would change it back', async () => {
+    const as = 'cpage-stale';
+    const { draft, release } = await published(as, 'Stale Form');
+    const created = await post('/packages', as, {
+      ownerPublisherId: draft.publisherId,
+      title: 'Stale Pack',
+      visibility: 'public',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    const generation = async () => generationOn(await (await registry.request(edit, { as })).text());
+    await post(`/packages/${id}/entries`, as, {
+      op: 'add',
+      ownReleaseId: release.id,
+      generation: await generation(),
+    });
+    await post(`/packages/${id}/publish`, as, { generation: await generation() });
+
+    // Another tab has the edit page open: its form holds the visibility and the generation of that read.
+    const opened = await generation();
+    const changed = await post(`/packages/${id}/visibility`, as, { visibility: 'private' });
+    expect(changed.headers.get('location')).toBe(`${edit}?notice=saved`);
+    const saved = await post(`/packages/${id}/draft`, as, {
+      title: 'Stale Pack, renamed',
+      description: '',
+      visibility: 'public',
+      generation: opened,
+    });
+    expect(saved.headers.get('location')).toBe(`${edit}?notice=stale`);
+
+    // The next Edition keeps the Package private.
+    const again = await post(`/packages/${id}/publish`, as, { generation: await generation() });
+    expect(again.headers.get('location')).toBe(`${edit}?notice=saved`);
+    expect((await registry.request(`/v0/packages/${id}`)).status).toBe(404);
+  });
+
+  test('let every public Package list a Release from its draft page', async () => {
+    const { draft, release } = await published('cpage-ben', 'Shared Page');
+    let page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();
+    expect(page).toContain(`action="/drafts/${draft.id}/package-grant"`);
+    const allowed = await post(`/drafts/${draft.id}/package-grant`, 'cpage-ben', {
+      releaseId: release.id,
+      allow: '1',
+    });
+    expect(allowed.status).toBe(303);
+    const grants = (await (
+      await registry.request(`/v0/releases/${release.id}/package-grants`, { as: 'cpage-ben' })
+    ).json()) as { items: { scope: string }[] };
+    expect(grants.items).toEqual([expect.objectContaining({ scope: 'public_packages' })]);
+    page = await (await registry.request(`/drafts/${draft.id}`, { as: 'cpage-ben' })).text();
+    expect(page).toContain('value="0"');
+    await post(`/drafts/${draft.id}/package-grant`, 'cpage-ben', { releaseId: release.id, allow: '0' });
+    const after = (await (
+      await registry.request(`/v0/releases/${release.id}/package-grants`, { as: 'cpage-ben' })
+    ).json()) as { items: unknown[] };
+    expect(after.items).toEqual([]);
+  });
+
+  test('start a registration from a Package, listed there and linked back', async () => {
+    const ownerPublisherId = await registry.artistOf('cpage-reg');
+    const created = await post('/packages', 'cpage-reg', {
+      ownerPublisherId,
+      slug: 'reg-page-pack',
+      title: 'Reg Page Pack',
+      visibility: 'public',
+    });
+    const edit = created.headers.get('location')!;
+    const id = /\/packages\/([0-9a-f-]+)\/edit$/.exec(edit)![1]!;
+    // The page's first section is the upload, which starts a registration for the Package under its owner; adding
+    // a Release that is already registered is folded away below the entries.
+    const fresh = await (await registry.request(edit, { as: 'cpage-reg' })).text();
+    expect(fresh).toMatch(
+      new RegExp(
+        `data-upload\\s+data-publisher-id="${ownerPublisherId}"\\s+data-terms-version="([^"]+)"\\s+data-package-id="${id}"`,
+      ),
+    );
+    expect(fresh).toContain('href="/terms"');
+    expect(fresh.indexOf('id="uploads"')).toBeLessThan(fresh.indexOf('id="entries"'));
+    expect(fresh).toMatch(/<details[^>]*data-add-registered/);
+    expect(fresh).not.toContain(`action="/packages/${id}/drafts"`);
+    expect(fresh).not.toContain('data-package-uploads');
+
+    const termsVersion = /data-terms-version="([^"]+)"/.exec(fresh)![1]!;
+    const started = await registry.request('/v0/registrations', {
+      method: 'POST',
+      as: 'cpage-reg',
+      key: 'cpage-reg-start',
+      json: { publisherId: ownerPublisherId, packageId: id, termsVersion },
+    });
+    expect(started.status).toBe(201);
+    const draftURL = `/drafts/${((await started.json()) as { id: string }).id}`;
+    const draftPage = await (await registry.request(draftURL, { as: 'cpage-reg' })).text();
+    expect(draftPage).toContain(`href="/packages/${id}/edit"`);
+    expect(draftPage).toContain('Reg Page Pack');
+    const editPage = await (await registry.request(edit, { as: 'cpage-reg' })).text();
+    expect(editPage).toContain(`href="${draftURL}"`);
+    expect(editPage).toContain('data-package-uploads');
+    // An archived draft leaves the Package's list too.
+    const archive = `/v0${draftURL}/archive`;
+    expect((await registry.request(archive, { method: 'PUT', as: 'cpage-reg' })).status).toBe(204);
+    expect(await (await registry.request(edit, { as: 'cpage-reg' })).text()).not.toContain(`href="${draftURL}"`);
+
+    // Someone who cannot author the owner's drafts cannot start one.
+    const refused = await registry.request('/v0/registrations', {
+      method: 'POST',
+      as: 'cpage-other',
+      key: 'cpage-other-start',
+      json: { publisherId: ownerPublisherId, packageId: id, termsVersion },
+    });
+    expect([403, 404]).toContain(refused.status);
+  });
+});

@@ -1,7 +1,8 @@
 import { expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { autoPlay, preparePlaybackChart } from '../index.ts';
+import { preparePlaybackChart } from '../index.ts';
+import { autoPlay } from '../test-support/virtual-player.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';
 import { simulateReplay } from './simulate.ts';
@@ -59,6 +60,7 @@ test('AUTO keeps the source scratch configuration for layout reproduction indepe
   const json = parseBMS('#BPM 240\n#00116:01\n#00111:0001\n#00113:000001');
   let recorded: BeMusicReplay | undefined;
   await autoPlay(json, {
+    writeOutput: () => undefined,
     audio: false,
     tui: false,
     speed: 16,

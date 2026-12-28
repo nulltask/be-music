@@ -2,6 +2,7 @@ import { resolveBmsonBGAEventInput, type BmsonBGAEventInput } from './bmson-bga.
 import { resolveChartTextInput, type ChartTextInput } from './chart-text.ts';
 import {
   adjustBeatorajaJudgeTiming,
+  createBeatorajaJudgeTimingCorrection,
   createLR2JudgeTimingSamples,
   isLR2JudgeTimingAutoAdjust,
   sampleLR2JudgeTiming,
@@ -82,9 +83,10 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
   const judgeTimingMode = judgeTiming?.mode ?? 'OFF';
   // LR2's window starts empty with the play (OpenLR2 leaves the reset at play start undetermined).
   const lr2Samples = isLR2JudgeTimingAutoAdjust(judgeTimingMode) ? createLR2JudgeTimingSamples() : undefined;
+  const beatorajaCorrection = createBeatorajaJudgeTimingCorrection();
   const changeJudgeTiming = (next: number, seconds: number): void => {
     judgeTiming!.value = next;
-    replayRecorder?.recordOptionChange(Math.max(0, seconds, judgeTiming!.currentSeconds?.() ?? 0), {
+    replayRecorder?.recordOptionChange(Math.max(seconds, judgeTiming!.currentSeconds?.() ?? seconds), {
       judgeTimingMs: next,
     });
     uiSignals.pushCommand({ kind: 'judge-timing', value: next });
@@ -107,7 +109,11 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.inferred,
           effect.spin,
           effect.code,
+          effect.undecided,
         );
+        return;
+      case 'record-wait':
+        replayRecorder?.recordWait();
         return;
       case 'record-empty-poor':
         replayRecorder?.recordEmptyPoor();
@@ -194,7 +200,12 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
         return;
       case 'judge-combo':
         if (judgeTimingMode === 'BEATORAJA' && effect.seconds !== undefined) {
-          const next = adjustBeatorajaJudgeTiming(judgeTiming!.value, effect.judge, effect.signedDeltaMs);
+          const next = adjustBeatorajaJudgeTiming(
+            judgeTiming!.value,
+            beatorajaCorrection,
+            effect.judge,
+            effect.signedDeltaMs,
+          );
           if (next !== judgeTiming!.value) changeJudgeTiming(next, effect.seconds);
         } else if (lr2Samples !== undefined) {
           sampleLR2JudgeTiming(lr2Samples, effect.judge, effect.signedDeltaMs, effect.longNote === true);
@@ -205,6 +216,9 @@ export function createJudgeEffectHandler(host: JudgeEffectHost): JudgeEffectHand
           effect.channel,
           undefined,
           effect.signedDeltaMs,
+          effect.poor,
+          effect.emptyPoorDeltaMs,
+          effect.keepsNote,
         );
         // beatoraja's GUIDE SE: the judgment's sound, from an audio session that has the sound set's.
         if (audioSession?.playGuideSound !== undefined) {

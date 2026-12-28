@@ -1,5 +1,7 @@
+import type { DeviceClass } from './scores/device.ts';
 import { sql, type SQL } from 'drizzle-orm';
 import { avatarURL } from './avatars.ts';
+import { countedPlay, countedResult } from './counted-plays.ts';
 import type { Database } from './db/client.ts';
 import type { RankingEntry, RankingFilter } from './ranking.ts';
 import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.ts';
@@ -8,12 +10,15 @@ import { rawToPlayInfo, type PlayInfo, type RawPlayInfoRow } from './play-info.t
 export interface PlayRankingOptions {
   /** Every play gets its own row, so a player can appear more than once. Off: each player's best play. */
   everyPlay: boolean;
+  /** Input sources that produced events in the replay. */
+  device?: DeviceClass;
   /** Only plays of this chart file (its SHA-256). */
   fileSha256?: string;
 }
 
 interface PlayRow extends RawPlayInfoRow {
   ex_score: number;
+  note_count: number;
   clear_lamp: number;
   miss_count: number;
   handle: string;
@@ -42,19 +47,22 @@ export async function loadPlayRanking(
   const conditions: SQL[] = [
     sql`s.chart_fingerprint = ${filter.chartFingerprint}`,
     sql`s.assisted = ${filter.assisted ? 1 : 0}`,
-    sql`s.hidden = 0`,
-    sql`s.unranked is null`,
+    countedResult('s', 'r'),
   ];
   if (!filter.includeAnonymous) conditions.push(sql`coalesce(u.is_anonymous, 0) = 0`);
   if (filter.playedHereOnly) conditions.push(sql`s.played_ruleset = ${filter.ruleset}`);
+  if (options.device !== undefined) conditions.push(sql`s.device = ${options.device}`);
   if (options.fileSha256 !== undefined) conditions.push(sql`s.file_sha256 = ${options.fileSha256}`);
   if (filter.onlyUserId !== undefined) conditions.push(sql`s.user_id = ${filter.onlyUserId}`);
+  if (filter.rivalsOf !== undefined) {
+    conditions.push(sql`s.user_id in (select rival_user_id from rival where user_id = ${filter.rivalsOf})`);
+  }
   const rows = await db.all<PlayRow>(sql`
     with plays as (
       select s.id as score_id, s.created_at, s.played_ruleset, s.user_id,
-        s.gauge, s.assist_flags, s.lane_option, s.duration_ms, s.verification, s.recorded_by, s.submitted_by,
+        s.gauge, s.assist_flags, s.lane_option, s.bmd, s.duration_ms, s.verification, s.recorded_by, s.submitted_by,
         s.server_engine,
-        r.ex_score, r.clear_lamp, r.miss_count,
+        r.ex_score, r.note_count, r.clear_lamp, r.miss_count,
         p.handle, p.display_name, p.avatar_key, u.is_anonymous,
         row_number() over (partition by s.user_id order by r.ex_score desc, s.created_at asc) as nth,
         count(*) over (partition by s.user_id) as play_count
@@ -87,6 +95,7 @@ export async function loadPlayRanking(
       avatarUrl: avatarURL(row.handle, row.avatar_key),
       exScore: Number(row.ex_score),
       exScoreId: row.score_id,
+      noteCount: Number(row.note_count),
       clearLamp: Number(row.clear_lamp),
       missCount: Number(row.miss_count),
       playCount: Number(row.play_count),
@@ -108,14 +117,19 @@ export interface ChartFile {
 
 /**
  * The chart files the plays of a chart came from (by SHA-256, with the MD5 the same plays reported), most played
- * first. One chart fingerprint can cover several files: re-saves, re-encodes, a fixed typo in the metadata.
+ * first. One chart fingerprint can cover several files: re-saves, re-encodes, a fixed typo in the metadata. With
+ * `onlyUserId`, from that player's plays alone.
  */
-export async function loadChartFiles(db: Database, chartFingerprint: string): Promise<ChartFile[]> {
+export async function loadChartFiles(
+  db: Database,
+  chartFingerprint: string,
+  onlyUserId?: string,
+): Promise<ChartFile[]> {
   const rows = await db.all<{ sha256: string; md5: string | null; plays: number; players: number }>(sql`
     select file_sha256 as sha256, max(file_md5) as md5, count(*) as plays, count(distinct user_id) as players
     from score
-    where chart_fingerprint = ${chartFingerprint} and file_sha256 is not null and hidden = 0
-      and unranked is null
+    where chart_fingerprint = ${chartFingerprint} and file_sha256 is not null and ${countedPlay('score')}
+      ${onlyUserId === undefined ? sql`` : sql`and user_id = ${onlyUserId}`}
     group by file_sha256
     order by plays desc, sha256 asc
   `);

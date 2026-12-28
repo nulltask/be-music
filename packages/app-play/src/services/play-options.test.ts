@@ -48,6 +48,7 @@ const gui: GUIPlayOptions = {
   lr2Earthquake: 40,
   lr2Acceleration: 'RANDOM',
   autoScratchNotes: 'HIDE',
+  playSide: '2P',
   judgeTimingMs: 0,
   judgeTimingAutoAdjust: 'OFF',
   visualConstant: false,
@@ -75,6 +76,7 @@ const gui: GUIPlayOptions = {
   mRan1P: false,
   mRan2P: false,
   longNoteMode: 'LN',
+  longNoteOverride: 'AUTO',
   customJudge: false,
   practice: false,
   practiceGauge: 'NORMAL',
@@ -104,6 +106,7 @@ const gui: GUIPlayOptions = {
   scrollRate: 0.5,
   gaugeAutoShift: 'NONE',
   bmsonTotalMode: 'beatoraja',
+  openingMeasure: 'lr2',
   bottomShiftableGauge: 'ASSIST-EASY',
   autoScratch1P: true,
   autoScratch2P: false,
@@ -169,6 +172,7 @@ describe('playOptionsFromGUI', () => {
       lr2Earthquake: 40,
       lr2Acceleration: 'RANDOM',
       autoScratchNotes: 'HIDE',
+      playSide: '2P',
       judgeTimingMs: 0,
       judgeTimingAutoAdjust: 'OFF',
       visualConstant: false,
@@ -196,6 +200,7 @@ describe('playOptionsFromGUI', () => {
       mRan1P: false,
       mRan2P: false,
       longNoteMode: 'LN',
+      longNoteOverride: 'AUTO',
       customJudge: false,
       practice: false,
       practiceGauge: 'NORMAL',
@@ -225,6 +230,7 @@ describe('playOptionsFromGUI', () => {
       scrollRate: 0.5,
       gaugeAutoShift: 'NONE',
       bmsonTotalMode: 'beatoraja',
+      openingMeasure: 'lr2',
       bottomShiftableGauge: 'ASSIST-EASY',
       autoScratch1P: true,
       autoScratch2P: false,
@@ -302,6 +308,7 @@ describe('copyPlayOptionsToGUI', () => {
       lr2Earthquake: 0,
       lr2Acceleration: 'OFF',
       autoScratchNotes: 'SHOW',
+      playSide: '1P',
       judgeTimingMs: 0,
       judgeTimingAutoAdjust: 'OFF',
       visualConstant: false,
@@ -327,6 +334,7 @@ describe('copyPlayOptionsToGUI', () => {
       scrollRate: 0.5,
       gaugeAutoShift: 'NONE',
       bmsonTotalMode: 'beatoraja',
+      openingMeasure: 'lr2',
       bottomShiftableGauge: 'ASSIST-EASY',
       longNoteModifier: 'OFF',
       longNoteRate: 1,
@@ -340,6 +348,7 @@ describe('copyPlayOptionsToGUI', () => {
       mRan1P: false,
       mRan2P: false,
       longNoteMode: 'LN',
+      longNoteOverride: 'AUTO',
       customJudge: false,
       practice: false,
       practiceGauge: 'NORMAL',
@@ -418,6 +427,27 @@ describe('PlayOptionsService', () => {
     service.update({ random1P: 'BACKWARDS' as PlayOptions['random1P'], hiSpeed: 2.0000000001 });
     expect(service.current.random1P).toBe(DEFAULT_PLAY_OPTIONS.random1P);
     expect(service.current.hiSpeed).toBe(2);
+  });
+
+  test("mirrors a change into the Options dialog's state, whoever makes it, and nothing else of it", () => {
+    const state: GUIPlayOptions = { ...gui, hsFix: 'MAXBPM', random1P: 'MIRROR', hiSpeed: 2 };
+    const service = new PlayOptionsService(playOptionsFromGUI(state), state);
+    // Set in the dialog, and not handed over yet.
+    state.scoreGraph = true;
+    service.update({ floatingHiSpeed: true, hsFix: 'OFF', gauge1P: 'EASY', hiSpeed: 4 });
+    expect(state).toEqual({
+      ...gui,
+      random1P: 'MIRROR',
+      scoreGraph: true,
+      floatingHiSpeed: true,
+      hsFix: 'OFF',
+      gauge: 'EASY',
+      // Whoever changes the hi-speed also remembers it (`PlayRoute.rememberHiSpeed`).
+      hiSpeed: 2,
+    });
+    // A value the option does not take goes back to the default on both sides.
+    service.update({ hsFix: 'NONE' as PlayOptions['hsFix'] });
+    expect(state.hsFix).toBe(service.current.hsFix);
   });
 
   test('hands out copies, so a reader cannot change the options in force', () => {
@@ -517,6 +547,23 @@ describe('previous arrangement selection', () => {
     service.update({ longNoteRate: 0.5 });
     expect(service.arrangementFor('chart')).toBeUndefined();
   });
+  test.each([{ longNoteMode: 'HCN' }, { openingMeasure: 'OFF' }] as const)(
+    'restores what the arrangement plays as recorded beside its lanes, and unpins it when that changes: %o',
+    (change) => {
+      const service = new PlayOptionsService(change);
+      const replay = previous();
+      replay.play.options = { ...replay.play.options, longNoteMode: 'CN', openingMeasure: 'lr2' };
+      service.rememberArrangement('chart', replay);
+      expect(service.reusePreviousArrangement('beatoraja')).toMatchObject({
+        longNoteMode: 'CN',
+        openingMeasure: 'lr2',
+      });
+      expect(service.current).toMatchObject({ longNoteMode: 'CN', openingMeasure: 'lr2' });
+      expect(service.arrangementFor('chart')).toBeDefined();
+      service.update(change);
+      expect(service.arrangementFor('chart')).toBeUndefined();
+    },
+  );
   test("restores nanasigroove's ADDMINE as its own option, keeping the Mines choice beside it", () => {
     const service = new PlayOptionsService();
     const replay = previous();

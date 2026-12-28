@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { RULESET_IDS } from '../rulesets.ts';
+import { PLAYED_RULESET_IDS, RESULT_OUTCOMES } from '../rulesets.ts';
 import type { CourseStageFigures } from '../courses/figures.ts';
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const timestamps = {
   createdAt: integer('created_at', { mode: 'timestamp_ms' })
@@ -113,8 +113,49 @@ export const profile = sqliteTable('profile', {
   displayName: text('display_name').notNull(),
   /** Accounts avatar URL in OIDC deployments; a legacy R2 key only for standalone local development. */
   avatarKey: text('avatar_key'),
+  /** Whether other players may add this one as a rival (docs/scoreboard.md section 9). On by default. */
+  allowRivals: integer('allow_rivals', { mode: 'boolean' }).notNull().default(true),
   ...timestamps,
 });
+
+/**
+ * A rival: `userId` follows `rivalUserId`, one way and without approval (docs/scoreboard.md section 9). The rival is
+ * not told. A player who does not allow rivals, or who blocks the follower, has no row pointing at them.
+ */
+export const rival = sqliteTable(
+  'rival',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    rivalUserId: text('rival_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /** Where the player put this rival in their list, from 0; beatoraja's `RIVAL_<n>` target reads the n-th. */
+    position: integer('position').notNull().default(0),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.rivalUserId] }),
+    // The players following one player, to drop them when that player stops allowing rivals.
+    index('rival_followed_idx').on(table.rivalUserId),
+  ],
+);
+
+/** A block: `blockedUserId` cannot add `userId` as a rival, and loses them as one. */
+export const rivalBlock = sqliteTable(
+  'rival_block',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    blockedUserId: text('blocked_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.blockedUserId] })],
+);
 
 /**
  * Handles an account used before. They stay reserved for that account, and their URLs redirect to its current handle.
@@ -164,7 +205,7 @@ export const chart = sqliteTable(
     laneMode: text('lane_mode'),
     /** Raw `#TOTAL` / bmson `info.total`, when the chart wrote one. */
     total: real('total'),
-    /** Long-note mode: 1 LN, 2 CN, 3 HCN. */
+    /** Long-note mode: 1 LN, 2 CN, 3 HCN, 4 HLN. */
     lnMode: integer('ln_mode'),
     /**
      * Whether a play of the chart had long notes (FREE ZONE notes aside). Null for charts registered before this was
@@ -197,7 +238,35 @@ export const chart = sqliteTable(
   ],
 );
 
-/** File-hash aliases of a chart (`sha256` of the chart file, later `md5`), many to one. */
+/**
+ * The chart each known chart file (by its `sha256` or `md5`) is, many files to one chart. A client only claims what
+ * file it played ({@link chartFileClaim}), so a file is listed here once that is confirmed: by the players who claim it,
+ * or by the Registry, which reads the file itself and overrides them (src/scores/chart-files.ts).
+ */
+export const confirmedChartFile = sqliteTable(
+  'confirmed_chart_file',
+  {
+    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
+    hash: text('hash').notNull(),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
+    confirmedBy: text('confirmed_by', { enum: ['players', 'registry'] }).notNull(),
+    /** When the file was found to be this chart; a chart confirmed since its last BMS Search lookup is asked again. */
+    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.hash] }),
+    // Every chart page reads the confirmed files of its chart, for the links to it elsewhere.
+    index('confirmed_chart_file_chart_idx').on(table.chartFingerprint),
+  ],
+);
+
+/**
+ * The first chart each file was reported as, which the Scoreboard went by before {@link confirmedChartFile}. Nothing
+ * reads or writes it now. The previous Worker still does while a migration runs (docs/scoreboard.md section 2.1), so a
+ * later migration drops it.
+ */
 export const chartAlias = sqliteTable(
   'chart_alias',
   {
@@ -209,8 +278,30 @@ export const chartAlias = sqliteTable(
   },
   (table) => [
     primaryKey({ columns: [table.kind, table.hash] }),
-    // A chart's files (its page, its links elsewhere).
     index('chart_alias_chart_idx').on(table.chartFingerprint),
+  ],
+);
+
+/** The chart a player's client says a chart file is: one claim a player for each file, the latest. */
+export const chartFileClaim = sqliteTable(
+  'chart_file_claim',
+  {
+    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
+    hash: text('hash').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
+    /** When the Registry was last asked about the file; null until it has been. */
+    registryCheckedAt: integer('registry_checked_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.hash, table.userId] }),
+    // A player's files of a chart, and all their files when the account is merged or signs up.
+    index('chart_file_claim_user_idx').on(table.userId, table.chartFingerprint),
+    index('chart_file_claim_checked_idx').on(table.registryCheckedAt),
   ],
 );
 
@@ -219,6 +310,9 @@ export const score = sqliteTable(
   'score',
   {
     id: text('id').primaryKey(),
+    /** Internal observation only. A match does not establish who recorded the inputs. */
+    inputSignature: text('input_signature'),
+    matchingScoreId: text('matching_score_id').references((): AnySQLiteColumn => score.id, { onDelete: 'set null' }),
     submissionId: text('submission_id').notNull().unique(),
     userId: text('user_id')
       .notNull()
@@ -241,7 +335,12 @@ export const score = sqliteTable(
      * appended for a swapped double play), `OFF` for none. Null until filled in from the replay.
      */
     laneOption: text('lane_option'),
-    playedRuleset: text('played_ruleset', { enum: RULESET_IDS }).notNull(),
+    /**
+     * Whether the play's chart is a KaleidBeat `.bmd` file (`chart.bmd` of the replay), whose sounds a synthesizer may
+     * render. Such a play is ranked like any other; the pages mark it.
+     */
+    bmd: integer('bmd', { mode: 'boolean' }).notNull().default(false),
+    playedRuleset: text('played_ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     gauge: text('gauge').notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     assistFlags: text('assist_flags', { mode: 'json' }).$type<string[]>().notNull(),
@@ -256,6 +355,9 @@ export const score = sqliteTable(
     replayVisibility: text('replay_visibility', { enum: ['public', 'private'] })
       .notNull()
       .default('public'),
+    device: text('device').notNull().default('unknown'),
+    /** A moderator hold prevents the owner from showing the score again. */
+    moderated: integer('moderated', { mode: 'boolean' }).notNull().default(false),
     /**
      * Hidden by its player: kept, but out of the rankings, the personal bests, the figures and every list, and shown
      * to no one else. The player can show it again.
@@ -271,6 +373,12 @@ export const score = sqliteTable(
     ...timestamps,
   },
   (table) => [
+    index('score_input_signature_idx')
+      .on(table.inputSignature, table.userId, table.id)
+      .where(sql`${table.inputSignature} is not null`),
+    index('score_matching_score_idx')
+      .on(table.matchingScoreId)
+      .where(sql`${table.matchingScoreId} is not null`),
     index('score_user_chart_idx').on(table.userId, table.chartFingerprint),
     index('score_chart_file_idx').on(table.chartFingerprint, table.fileSha256),
     // The newest plays (the top page) and a player's newest plays. `id` breaks ties as the lists order them, so the
@@ -287,14 +395,31 @@ export const score = sqliteTable(
   ],
 );
 
-/** The figures of one score under one ruleset (every play is simulated under all three). */
+export const scoreReport = sqliteTable(
+  'score_report',
+  {
+    scoreId: text('score_id')
+      .notNull()
+      .references(() => score.id, { onDelete: 'cascade' }),
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    createdAt: timestamps.createdAt,
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    resolvedBy: text('resolved_by'),
+  },
+  (t) => [primaryKey({ columns: [t.scoreId, t.reporterId] }), index('open_report_idx').on(t.resolvedAt, t.createdAt)],
+);
+
+/** The figures of one score under one ruleset (every play is simulated under each ranked ruleset). */
 export const scoreResult = sqliteTable(
   'score_result',
   {
     scoreId: text('score_id')
       .notNull()
       .references(() => score.id, { onDelete: 'cascade' }),
-    ruleset: text('ruleset', { enum: RULESET_IDS }).notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     rulesetRevision: text('ruleset_revision').notNull(),
     exScore: integer('ex_score').notNull(),
     noteCount: integer('note_count').notNull(),
@@ -304,13 +429,16 @@ export const scoreResult = sqliteTable(
     gaugeType: text('gauge_type').notNull(),
     /** Gauge at the end of the play, in percent. Null for plays stored before it was recorded. */
     gaugeFinal: real('gauge_final'),
+    /** Chart-time decile of the first survival gauge failure, zero based. */
+    failureSegment: integer('failure_segment'),
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
     /**
      * `truncated` when the play stopped where its played gauge emptied and this ruleset's gauge would have carried on: its
-     * figures go only up to that point, and it moves no personal best (ADR 0019). Null for a play simulated in full. A
-     * ruleset the play cannot be judged under ("not simulated") has no row.
+     * figures go only up to that point, and it moves no personal best (ADR 0019). `legacy-long-notes` when an
+     * old replay's long notes are judged by the conversion its ruleset made then (ADR 0063). Null for a play judged in
+     * full by today's rules. A ruleset the play cannot be judged under ("not simulated") has no row.
      */
-    outcome: text('outcome', { enum: ['truncated'] }),
+    outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },
   (table) => [primaryKey({ columns: [table.scoreId, table.ruleset] })],
 );
@@ -325,7 +453,7 @@ export const bestScore = sqliteTable(
     chartFingerprint: text('chart_fingerprint')
       .notNull()
       .references(() => chart.chartFingerprint),
-    ruleset: text('ruleset', { enum: RULESET_IDS }).notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     bestEx: integer('best_ex').notNull(),
     bestExScoreId: text('best_ex_score_id').notNull(),
@@ -370,6 +498,11 @@ export const courseScore = sqliteTable(
   'course_score',
   {
     id: text('id').primaryKey(),
+    /** Internal observation only. A match does not establish who recorded the inputs. */
+    inputSignature: text('input_signature'),
+    matchingScoreId: text('matching_score_id').references((): AnySQLiteColumn => courseScore.id, {
+      onDelete: 'set null',
+    }),
     submissionId: text('submission_id').notNull().unique(),
     userId: text('user_id')
       .notNull()
@@ -377,7 +510,7 @@ export const courseScore = sqliteTable(
     courseFingerprint: text('course_fingerprint')
       .notNull()
       .references(() => course.courseFingerprint),
-    playedRuleset: text('played_ruleset', { enum: RULESET_IDS }).notNull(),
+    playedRuleset: text('played_ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     /** The gauge the player picked on the last stage played, which the course lamp follows. */
     gauge: text('gauge').notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
@@ -403,6 +536,12 @@ export const courseScore = sqliteTable(
     ...timestamps,
   },
   (table) => [
+    index('course_score_input_signature_idx')
+      .on(table.inputSignature, table.userId, table.id)
+      .where(sql`${table.inputSignature} is not null`),
+    index('course_score_matching_score_idx')
+      .on(table.matchingScoreId)
+      .where(sql`${table.matchingScoreId} is not null`),
     index('course_score_user_course_idx').on(table.userId, table.courseFingerprint),
     index('course_score_course_created_idx').on(table.courseFingerprint, table.createdAt),
     // The latest course runs, everyone's and one player's (`loadRecentCourseRuns`).
@@ -418,7 +557,7 @@ export const courseScoreResult = sqliteTable(
     courseScoreId: text('course_score_id')
       .notNull()
       .references(() => courseScore.id, { onDelete: 'cascade' }),
-    ruleset: text('ruleset', { enum: RULESET_IDS }).notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     rulesetRevision: text('ruleset_revision').notNull(),
     exScore: integer('ex_score').notNull(),
     /** Judgment notes over every stage, reached or not. */
@@ -441,8 +580,8 @@ export const courseScoreResult = sqliteTable(
     gaugeType: text('gauge_type').notNull(),
     gaugeFinal: real('gauge_final').notNull(),
     judges: text('judges', { mode: 'json' }).$type<Record<string, number>>().notNull(),
-    /** `truncated` when the run stopped at a failed stage this ruleset's gauge would have survived, as for a play. */
-    outcome: text('outcome', { enum: ['truncated'] }),
+    /** `truncated` when the run stopped at a failed stage this ruleset's gauge would have survived; see `score_result`. */
+    outcome: text('outcome', { enum: RESULT_OUTCOMES }),
   },
   (table) => [primaryKey({ columns: [table.courseScoreId, table.ruleset] })],
 );
@@ -457,7 +596,7 @@ export const courseBestScore = sqliteTable(
     courseFingerprint: text('course_fingerprint')
       .notNull()
       .references(() => course.courseFingerprint),
-    ruleset: text('ruleset', { enum: RULESET_IDS }).notNull(),
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
     assisted: integer('assisted', { mode: 'boolean' }).notNull(),
     bestEx: integer('best_ex').notNull(),
     bestExScoreId: text('best_ex_score_id').notNull(),
@@ -493,4 +632,104 @@ export const oidcIdentity = sqliteTable(
       .references(() => user.id),
   },
   (table) => [primaryKey({ columns: [table.issuer, table.subject] })],
+);
+
+/**
+ * A BMS difficulty table the Scoreboard follows (docs/scoreboard.md section 7): its header, refreshed from its site.
+ * `id` is the Scoreboard's own slug for it (`src/tables/sources.ts`).
+ */
+export const difficultyTable = sqliteTable('difficulty_table', {
+  id: text('id').primaryKey(),
+  /** The page players share; its `bmstable` meta names the header. */
+  sourceURL: text('source_url').notNull(),
+  name: text('name').notNull(),
+  symbol: text('symbol').notNull().default(''),
+  /** The header's `level_order`; levels it leaves out follow in the order the entries first name them. */
+  levelOrder: text('level_order', { mode: 'json' })
+    .$type<string[]>()
+    .notNull()
+    .default(sql`'[]'`),
+  entryCount: integer('entry_count').notNull().default(0),
+  /** When the table was last asked for, read or not. */
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }),
+  /** When its entries were last stored. */
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
+  /** Why the last read failed; null after a read that worked. */
+  error: text('error'),
+});
+
+/** One chart of a difficulty table, named by its file hashes as the table's `data.json` names it. */
+export const difficultyTableEntry = sqliteTable(
+  'difficulty_table_entry',
+  {
+    tableId: text('table_id')
+      .notNull()
+      .references(() => difficultyTable.id, { onDelete: 'cascade' }),
+    /** The entry's place in `data.json`. */
+    position: integer('position').notNull(),
+    md5: text('md5'),
+    sha256: text('sha256'),
+    level: text('level').notNull(),
+    title: text('title').notNull().default(''),
+    artist: text('artist').notNull().default(''),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tableId, table.position] }),
+    index('difficulty_table_entry_level_idx').on(table.tableId, table.level),
+    index('difficulty_table_entry_md5_idx').on(table.md5),
+    index('difficulty_table_entry_sha256_idx').on(table.sha256),
+  ],
+);
+
+/**
+ * An event: a ranking over a few charts and a period, joined through its link (docs/scoreboard.md section 9.1). It is
+ * not listed anywhere; whoever has the link can read it and join. `id` is the unguessable part of the link.
+ */
+export const event = sqliteTable(
+  'event',
+  {
+    id: text('id').primaryKey(),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    /** The ruleset the event ranks under. */
+    ruleset: text('ruleset', { enum: PLAYED_RULESET_IDS }).notNull(),
+    /** Plays accepted from `startsAt` up to, not including, `endsAt` count. */
+    startsAt: integer('starts_at', { mode: 'timestamp_ms' }).notNull(),
+    endsAt: integer('ends_at', { mode: 'timestamp_ms' }).notNull(),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [index('event_owner_idx').on(table.ownerUserId)],
+);
+
+/** The charts of an event, in the order its owner gave them. */
+export const eventChart = sqliteTable(
+  'event_chart',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint),
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.position] })],
+);
+
+/** A player who joined an event. Only their plays are ranked in it. */
+export const eventEntry = sqliteTable(
+  'event_entry',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: timestamps.createdAt,
+  },
+  (table) => [primaryKey({ columns: [table.eventId, table.userId] }), index('event_entry_user_idx').on(table.userId)],
 );

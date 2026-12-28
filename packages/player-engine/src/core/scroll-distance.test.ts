@@ -3,6 +3,48 @@ import { createEmptyJSON } from '@be-music/chart-source';
 import { createTimingResolver, createBeatAtSecondsResolverFromTimingResolver } from '@be-music/chart-model';
 import { createScrollDistanceMapper, createLR2ConstantScrollMapper } from './scroll-distance.ts';
 
+interface BeatorajaTimeline {
+  section: number;
+  time: number;
+  stop: number;
+  scroll: number;
+  speed: number | undefined;
+}
+
+/**
+ * The timelines still ahead at `now` and how high they stand, in lane heights at hi-speed 1: a port of `getCurrentSpeed`
+ * and the walk of `drawLane` in beatoraja 0.9.0's `LaneRenderer`.
+ */
+function beatorajaNoteHeights(timelines: readonly BeatorajaTimeline[], now: number): Array<[beat: number, y: number]> {
+  const next = timelines.findIndex((timeline) => timeline.time > now);
+  const keyframes = timelines.filter((timeline) => timeline.speed !== undefined);
+  const before = keyframes.filter((timeline) => timeline.time <= now).at(-1);
+  const after = keyframes.find((timeline) => timeline.time > now);
+  let speed = before?.speed ?? after?.speed ?? 1;
+  if (before !== undefined && after !== undefined) {
+    const current = timelines[next - 1]!;
+    const following = timelines[next]!;
+    const scrollStart = current.time + current.stop;
+    let { section } = current;
+    if (now > scrollStart)
+      section += ((following.section - section) * (now - scrollStart)) / (following.time - scrollStart);
+    speed += ((after.speed! - speed) * (section - before.section)) / (after.section - before.section);
+  }
+  const heights: Array<[number, number]> = [];
+  let y = 0;
+  for (let index = next; index < timelines.length; index += 1) {
+    const timeline = timelines[index]!;
+    const previous = timelines[index - 1]!;
+    const gap = (timeline.section - previous.section) * previous.scroll * speed;
+    y +=
+      previous.time + previous.stop > now
+        ? gap
+        : (gap * (timeline.time - now)) / (timeline.time - previous.time - previous.stop);
+    heights.push([timeline.section * 4, y]);
+  }
+  return heights;
+}
+
 describe('scroll distance', () => {
   test('measures from a remembered start exactly as from a fresh one', () => {
     const timeline = [
@@ -28,7 +70,7 @@ describe('scroll distance', () => {
     expect(mapper.distanceBetween(Number.NaN, 2)).toBeNaN();
   });
 
-  test('distanceBetween integrates #SCROLL and interpolated #SPEED segments', () => {
+  test('distanceBetween sums the #SCROLL steps and scales them by the #SPEED at the playhead', () => {
     const mapper = createScrollDistanceMapper(
       [{ beat: 4, speed: 2 }],
       [
@@ -37,23 +79,71 @@ describe('scroll distance', () => {
       ],
     );
 
-    // Before the first #SPEED keyframe the speed ramps from 1 at beat 0 to its value (3), as beatoraja ramps from 1.0
-    // at time 0, while #SCROLL stays at the implicit 1 until its first event: (1 + 3) / 2 × 4 beats.
-    expect(mapper.distanceBetween(0, 4)).toBeCloseTo(8, 6);
-    expect(mapper.distanceBetween(4, 8)).toBeCloseTo(16, 6);
+    // #SPEED is 3 up to its first keyframe, 2 halfway to the second and 1 from there: one factor for the whole lane,
+    // whatever #SPEED the notes further up stand at.
+    expect(mapper.distanceBetween(0, 4)).toBeCloseTo(12, 6);
+    expect(mapper.distanceBetween(0, 8)).toBeCloseTo((4 + 8) * 3, 6);
+    expect(mapper.distanceBetween(6, 8)).toBeCloseTo(4 * 2, 6);
+    expect(mapper.distanceBetween(6, 4)).toBeCloseTo(-4 * 2, 6);
+    expect(mapper.distanceBetween(8, 10)).toBeCloseTo(4, 6);
   });
 
-  test('#SPEED ramps from 1 at beat 0 to the first keyframe, as beatoraja does', () => {
+  test('#SPEED holds its first value before the first keyframe, as Bemuse and beatoraja 0.9.0 do', () => {
     const mapper = createScrollDistanceMapper(undefined, [{ beat: 4, speed: 2 }]);
-
-    // Speed 1 → 2 across beats 0..4: (1 + 2) / 2 × 4 beats; the value holds after the last keyframe.
-    expect(mapper.distanceBetween(0, 4)).toBeCloseTo(6, 6);
-    expect(mapper.distanceBetween(4, 6)).toBeCloseTo(4, 6);
-    // A keyframe on beat 0 applies from the start, with no ramp.
-    expect(createScrollDistanceMapper(undefined, [{ beat: 0, speed: 2 }]).distanceBetween(0, 4)).toBeCloseTo(8, 6);
+    for (const beat of [-1, 0, 2, 4, 9]) expect(mapper.rateAt(beat)).toBe(2);
+    expect(mapper.distanceBetween(0, 4)).toBeCloseTo(8, 6);
     // #SCROLL is a step: 1 until its first event.
     const scrollOnly = createScrollDistanceMapper([{ beat: 4, speed: 2 }], undefined);
     expect(scrollOnly.distanceBetween(0, 4)).toBeCloseTo(4, 6);
+  });
+
+  test('of several #SPEED keyframes on one beat the last counts, and negative ones turn the lane over', () => {
+    const mapper = createScrollDistanceMapper(undefined, [
+      { beat: 0, speed: 1 },
+      { beat: 4, speed: 5 },
+      { beat: 4, speed: 3 },
+      { beat: 6, speed: -2 },
+      { beat: 8, speed: 1 },
+    ]);
+    expect([2, 4, 5, 6, 8].map((beat) => mapper.rateAt(beat))).toEqual([2, 3, 0.5, -2, 1]);
+    expect(mapper.distanceBetween(6, 8)).toBe(-4);
+    expect(mapper.maxBeatWithinDistance(6, 4)).toBe(8);
+  });
+
+  test('places notes as beatoraja 0.9.0 across tempo changes, STOPs, #SCROLL and #SPEED', () => {
+    let seed = 7;
+    const random = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const pick = (values: readonly number[]): number => values[Math.floor(random() * values.length)]!;
+    for (let round = 0; round < 200; round += 1) {
+      // A timeline at every beat, as `LaneRenderer` walks them; `section` is in measures of 4 beats.
+      const timelines: BeatorajaTimeline[] = [];
+      let bpm = pick([60, 120, 200]);
+      let scroll = 1;
+      let time = 0;
+      for (let beat = 0; beat <= 24; beat += 1) {
+        const previous = timelines.at(-1);
+        if (previous !== undefined) time += previous.stop + 60 / bpm;
+        if (random() < 0.2) bpm = pick([60, 90, 120, 300]);
+        if (random() < 0.3) scroll = pick([-1, 0, 0.5, 1, 2]);
+        const speed = random() < 0.25 ? pick([-1, 0, 0.5, 1, 2, 4]) : undefined;
+        timelines.push({ section: beat / 4, time, stop: random() < 0.15 ? pick([0.1, 0.7]) : 0, scroll, speed });
+      }
+      const mapper = createScrollDistanceMapper(
+        timelines.map((timeline) => ({ beat: timeline.section * 4, speed: timeline.scroll })),
+        timelines.flatMap((timeline) => {
+          return timeline.speed === undefined ? [] : [{ beat: timeline.section * 4, speed: timeline.speed }];
+        }),
+      );
+      const now = random() * timelines.at(-1)!.time * 0.99;
+      const current = timelines.filter((timeline) => timeline.time <= now).length - 1;
+      const { stop, time: from } = timelines[current]!;
+      const span = timelines[current + 1]!.time - from - stop;
+      const fromBeat = current + Math.max(0, now - from - stop) / span;
+      for (const [toBeat, height] of beatorajaNoteHeights(timelines, now)) {
+        // A lane height at hi-speed 1 is a measure of 4 beats.
+        expect(mapper.distanceBetween(fromBeat, toBeat) / 4).toBeCloseTo(height, 9);
+      }
+    }
   });
 
   test('lookahead helpers handle bidirectional and zero-scroll segments', () => {
@@ -71,7 +161,7 @@ describe('scroll distance', () => {
     expect(mapper.maxBeatWithinDistance(4, 1)).toBeCloseTo(7, 6);
   });
 
-  test('maxBeatWithinDistance solves within interpolated speed segments', () => {
+  test('maxBeatWithinDistance measures at the #SPEED of the playhead', () => {
     const mapper = createScrollDistanceMapper(
       undefined,
       [
@@ -81,9 +171,14 @@ describe('scroll distance', () => {
       { lookaheadBeats: 12 },
     );
 
-    // Speed holds 1 until beat 4, then ramps 1 → 3 toward beat 8: distance(4..t) = (t - 4) + (t - 4)² / 4.
-    // distance(0, t) = 8 → solve 4 + (t-4) + (t-4)²/4 = 8 → t = 4 + (-2 + 2√5).
-    expect(mapper.maxBeatWithinDistance(0, 8)).toBeCloseTo(4 + (-2 + 2 * Math.sqrt(5)), 6);
+    // 1 until beat 4, 2 at beat 6 and 3 from beat 8: the same lane holds fewer beats as #SPEED grows.
+    expect(mapper.maxBeatWithinDistance(0, 8)).toBeCloseTo(8, 6);
+    expect(mapper.maxBeatWithinDistance(6, 8)).toBeCloseTo(10, 6);
+    expect(mapper.maxBeatWithinDistance(8, 6)).toBeCloseTo(10, 6);
+    // At #SPEED 0 the whole chart stands on the judgement line.
+    const still = createScrollDistanceMapper(undefined, [{ beat: 0, speed: 0 }], { lookaheadBeats: 12 });
+    expect(still.maxBeatWithinDistance(1, 0.5)).toBe(13);
+    expect(still.distanceBetween(1, 9)).toBe(0);
   });
 
   test('firstBeatBeyondDistance finds where the lane is first overrun, through negative and zero scroll', () => {
@@ -118,12 +213,26 @@ describe('scroll distance', () => {
     expect(createScrollDistanceMapper().firstBeatBeyondDistance(5, 4)).toBeCloseTo(9, 6);
   });
 
-  test('firstBeatBeyondDistance solves within interpolated #SPEED segments', () => {
-    const mapper = createScrollDistanceMapper(undefined, [
-      { beat: 4, speed: 1 },
-      { beat: 8, speed: 3 },
-    ]);
-    expect(mapper.firstBeatBeyondDistance(0, 8)).toBeCloseTo(mapper.maxBeatWithinDistance(0, 8), 6);
+  test('firstBeatBeyondDistance measures at the #SPEED of the playhead', () => {
+    const mapper = createScrollDistanceMapper(
+      [{ beat: 10, speed: -1 }],
+      [
+        { beat: 4, speed: 1 },
+        { beat: 8, speed: 3 },
+      ],
+    );
+    expect(mapper.firstBeatBeyondDistance(0, 8)).toBeCloseTo(8, 6);
+    expect(mapper.firstBeatBeyondDistance(6, 6)).toBeCloseTo(9, 6);
+    // Two beats up at #SPEED 3 before the chart turns back: a lane 6 beats tall is never overrun.
+    expect(mapper.firstBeatBeyondDistance(8, 5.9)).toBeCloseTo(8 + 5.9 / 3, 6);
+    expect(mapper.firstBeatBeyondDistance(8, 6)).toBe(Number.POSITIVE_INFINITY);
+    // A negative #SPEED sends the lane down, and a negative #SCROLL under it back up.
+    const turned = createScrollDistanceMapper([{ beat: 10, speed: -1 }], [{ beat: 0, speed: -2 }]);
+    expect(turned.firstBeatBeyondDistance(6, 6)).toBe(10 + 4 + 3);
+    expect(turned.firstBeatBeyondDistance(-1, 6)).toBe(10 + 11 + 3);
+    expect(createScrollDistanceMapper([], [{ beat: 0, speed: -2 }]).firstBeatBeyondDistance(0, 1)).toBe(
+      Number.POSITIVE_INFINITY,
+    );
   });
 
   test('rateAt is the scroll distance per beat at a beat: #SCROLL times the interpolated #SPEED', () => {
@@ -142,6 +251,24 @@ describe('scroll distance', () => {
     expect(mapper.rateAt(5)).toBeCloseTo(-6, 9);
     expect(mapper.rateAt(9)).toBe(0);
     expect(createScrollDistanceMapper().rateAt(3)).toBe(1);
+  });
+
+  test('before the chart scrolls at #SCROLL 1 and at the first #SPEED', () => {
+    // beatoraja puts a timeline at SCROLL 1.0 in front of a chart it moves back. #SPEED scales the lane there too.
+    const mapper = createScrollDistanceMapper([{ beat: 0, speed: 2 }], [{ beat: 0, speed: 3 }]);
+    expect(mapper.distanceBetween(-4, 0)).toBe(12);
+    expect(mapper.distanceBetween(-4, 1)).toBe(18);
+    expect(mapper.distanceBetween(1, -4)).toBe(-18);
+    expect(mapper.rateAt(-1)).toBe(3);
+    expect(mapper.rateAt(0)).toBe(6);
+    expect(mapper.firstBeatBeyondDistance(-4, 6)).toBe(-2);
+    expect(mapper.firstBeatBeyondDistance(-4, 18)).toBe(1);
+    expect(mapper.maxBeatWithinDistance(-4, 6)).toBe(-2);
+    expect(mapper.maxBeatWithinDistance(-4, 18)).toBeCloseTo(1, 6);
+    // The lane is still coming up when a chart opens scrolling backwards.
+    const reversed = createScrollDistanceMapper([{ beat: 0, speed: -1 }]);
+    expect(reversed.hasBidirectionalScrollWithinLookahead(-1)).toBe(true);
+    expect(reversed.hasBidirectionalScrollWithinLookahead(0)).toBe(false);
   });
 
   test('invalidDistance option customizes invalid input fallback', () => {
@@ -192,6 +319,15 @@ describe('LR2 HS-FIX CONSTANT', () => {
     expect(mapper.distanceBetween(0, 1000)).toBeCloseTo(1);
     expect(mapper.firstBeatBeyondDistance(0, 3)).toBeCloseTo(3000);
     expect(mapper.maxBeatWithinDistance(0, 3)).toBeCloseTo(3000);
+  });
+
+  test('runs the beats before the chart at the header BPM when the first beat changes it', () => {
+    const mapper = createLR2ConstantScrollMapper([{ beat: 0, bpm: 300 }], 75);
+    // Two seconds of beats at 75 BPM, then two at 300: the same distance.
+    expect(mapper.distanceBetween(-2.5, 0)).toBe(5);
+    expect(mapper.distanceBetween(0, 10)).toBe(5);
+    expect(mapper.firstBeatBeyondDistance(-2.5, 6)).toBe(2);
+    expect(createLR2ConstantScrollMapper([{ beat: 0, bpm: 300 }]).distanceBetween(-10, 0)).toBe(5);
   });
 
   test('uses the magnitude for a negative-BPM tempo and rejects incomplete or invalid maps', () => {

@@ -1,6 +1,6 @@
 {
   "name": "@be-music/audio-sample",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Resolve and decode individual chart audio samples",
   "license": "MIT",
   "files": [
@@ -23,6 +23,7 @@
     "bench": "node --conditions=source scripts/bench.ts"
   },
   "dependencies": {
+    "@be-music/audio-synth": "workspace:*",
     "@be-music/chart-model": "workspace:*",
     "@be-music/chart-source": "workspace:*",
     "@be-music/shared-utils": "workspace:*",

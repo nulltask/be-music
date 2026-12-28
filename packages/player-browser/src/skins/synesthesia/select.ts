@@ -5,32 +5,33 @@ import { bindGlassSurface, drawGlassSurface, frostedGlassEnabled } from './glass
 import { createFlock, stepFlock } from './boids.ts';
 import { ChargeCloud } from './charge-cloud.ts';
 import { KICK_REST, stepKick, type KickState } from './kick.ts';
-import { drawPointCloud, drawReticle, drawSchool, sharedShapeBatch } from './draw.ts';
+import { drawReticle, sharedShapeBatch } from './draw.ts';
 import {
-  floorRise,
+  drawLightCloud,
+  drawLightFloor,
+  drawLightRiver,
+  drawSchool,
+  fieldClip,
+  fieldView,
+  lightCloud,
+  lightRiver,
+  type LightCloud,
+} from './light-field.ts';
+import {
   flyPast,
   cameraBasis,
   emberColor,
   hsvToHex,
   mixCamera,
-  particleRiverPointInto,
   pointCloudPyramid,
   projectPoint,
-  projectViewInto,
   REST_CAMERA,
   roamingCamera,
-  scratchProjected,
   viewPoint,
   wanderPoint,
   type RiverOptions,
 } from './space.ts';
-import {
-  SPECTRUM_RIDGE_HEIGHT,
-  SpectrumHistory,
-  floorRowStep,
-  spectrumLevels,
-  spectrumRise,
-} from './spectrum-floor.ts';
+import { SpectrumHistory, spectrumLevels } from './spectrum-floor.ts';
 
 import {
   SYN_AMBER,
@@ -53,17 +54,16 @@ import {
   type LibraryEntry,
   type LibraryChart,
   describeBestRecord,
+  describeChartUnavailability,
   describeCourseCard,
   formatPlayVariantLabel,
-  resolveChartStats,
-  resolveDifficultyName,
-  hash01,
   resolveChartRowFacts,
   stageProgress,
   selectListRows,
   browseEntryBadge,
   browseEntryCount,
   browseEntryTitle,
+  canStartCourse,
   type BeMusicChartBestRecord,
   type BestRecordSummary,
 } from '@be-music/player-skin-sdk';
@@ -77,8 +77,10 @@ import {
 } from '../pixi-kit/index.ts';
 import { addSynesthesiaText } from './figures.ts';
 import { canStartFocusedEntry, drawPlayButton, drawSecondaryButton } from './select-buttons.ts';
-import { drawSelectEntryArrow, drawSelectEntryIcon, drawSelectEntryMark } from './select-entry-mark.ts';
-import { drawBarLamp, drawBestRecordPanel, LampLights } from './select-record.ts';
+import { drawSelectEntryArrow, SelectEntryIcons, drawSelectEntryMark } from './select-entry-mark.ts';
+import { drawBarLamp, drawBestRecordPanel, drawRivalLamp, focusedScoreboard, LampLights } from './select-record.ts';
+import { drawFolderLampPanel, focusedFolder } from './select-folder.ts';
+import { listScope } from './select-scope.ts';
 import {
   recordLaunchHandoff,
   resolveDecideLayout,
@@ -95,6 +97,22 @@ import {
   STAR_COUNT,
   WARP_STAR_COUNT,
 } from './warp-field.ts';
+import { synesthesiaText } from './copy.ts';
+import {
+  drawDifficulty,
+  drawJudgeRank,
+  drawPortraitButtons,
+  drawPortraitCardFacts,
+  drawPortraitCardTitle,
+  drawPortraitFooter,
+  drawPortraitHeader,
+  drawPortraitSearch,
+  drawReadmeChip,
+  framePanel,
+  labelStyle,
+  README_CHIP_W,
+  shownText,
+} from './select-card.ts';
 
 const LAYOUT: BeMusicSelectLayout = {
   listX: 322,
@@ -131,15 +149,20 @@ const DISABLED_ROW_ALPHA = 0.45;
  * columns, so its count takes what it needs up to this and the title gets the rest.
  */
 const ROW_COUNT_MAX_W = 150;
+/** The widest a row's note gets: what the folder says of the chart (`AAA まで 12 点`). */
+const ROW_NOTE_MAX_W = 150;
 const SLIDE_MS = 320;
 const INTRO_STAGGER_MS = 45;
-const RIVER_PARTICLES = 340;
+/** The golden river of particles sweeping across the floor. */
+const RIVER = lightRiver({ particles: 340, y: 110, z: 620, slope: 0.5, streak: 30, nearWidth: 1 }, 7, (heat) =>
+  heat > 0.85 ? SYN_WHITE : emberColor(0.5 + 0.5 * heat),
+);
+/** The floor of light points, 150 under the camera. */
+const FLOOR = { spacing: 100, far: 2600, halfWidth: 1800, height: 150, nearSize: 1.5 } as const;
 /** How far the select camera roams around the pyramid field. */
 const CAMERA_RANGE = { x: 240, y: 110, yaw: 0.38, pitch: 0.16 } as const;
 const CAMERA_CYCLE_S = 6;
 const SCHOOL_SIZE = 80;
-/** Screen gap (px) the floor rows' points aim for, so near rows read as waveforms. */
-const FLOOR_SCREEN_GAP = 6;
 /**
  * Three schools in the floor frame (floor at y 150), each with its own box, light, and seed, and each glowing with its
  * own range of the music: the ember school with the bass, the blue with the mids, the magenta with the highs.
@@ -164,9 +187,23 @@ const SCHOOL_SPECS = [
     bounds: { minX: -900, maxX: 900, minY: -280, maxY: 60, minZ: 800, maxZ: 1900 },
   },
 ] as const;
+/** Bounds that leave nothing out. */
+const UNBOUNDED = {
+  left: Number.NEGATIVE_INFINITY,
+  top: Number.NEGATIVE_INFINITY,
+  right: Number.POSITIVE_INFINITY,
+  bottom: Number.POSITIVE_INFINITY,
+};
 /** Depth the world shots pivot around — the pyramid field. */
 const WORLD_ORBIT = 900;
-const PYRAMIDS = [pointCloudPyramid(12, 900), pointCloudPyramid(4, 560), pointCloudPyramid(9, 520)];
+const pyramid = (seed: number, points: number): LightCloud =>
+  lightCloud(pointCloudPyramid(seed, points), ({ weight }) => emberColor(0.3 + 0.6 * weight));
+/** The pyramids behind the list, far to near: cloud, x, z, scale and resting yaw. */
+const PYRAMIDS = [
+  [pyramid(12, 900), -120, 1700, 700, 0.3],
+  [pyramid(4, 560), -760, 1100, 420, 0.7],
+  [pyramid(9, 520), 620, 1250, 440, -0.4],
+] as const;
 
 export const synesthesiaSelectSkin: PixiSelectSkin = {
   outroMs: SELECT_LAUNCH_OUTRO_MS,
@@ -176,75 +213,6 @@ export const synesthesiaSelectSkin: PixiSelectSkin = {
   portraitLayout: PORTRAIT_LAYOUT,
   createRenderer: () => new SynesthesiaSelectRenderer(),
 };
-
-function labelStyle(fill: number = SYN_DIM): SkinTextOptions {
-  return { size: 9, fill, fontFamily: SYN_DISPLAY_FONT, letterSpacing: 2 };
-}
-
-/**
- * `JUDGE <rank>` (the chart's #RANK / #DEFEXRANK), starting at `left` and centred on `centerY`. Label and value share one
- * size, so their capitals line up top and bottom; colour and tracking tell them apart.
- */
-function drawJudgeRank(
-  addText: (text: string, x: number, y: number, options?: SkinTextOptions) => Container,
-  chartEntry: LibraryChart | undefined,
-  left: number,
-  centerY: number,
-): void {
-  const label = addText('JUDGE', left, centerY, { ...labelStyle(), anchorY: 0.5 });
-  addText(chartEntry ? resolveChartStats(chartEntry).judgeRank : '-', left + label.width + 8, centerY, {
-    size: 9,
-    fill: SYN_WHITE,
-    fontFamily: SYN_DISPLAY_FONT,
-    anchorY: 0.5,
-    dropShadow: { color: SYN_WHITE, distance: 0, blur: 6, alpha: 0.4 },
-  });
-}
-
-function drawDifficulty(
-  graphics: Graphics,
-  addText: (text: string, x: number, y: number, options?: SkinTextOptions) => Container,
-  chart: LibraryChart | undefined,
-  x: number,
-  y: number,
-): void {
-  const label = addText('DIFFICULTY', x, y, { ...labelStyle(), anchorY: 0.5 });
-  const badgeX = x + label.width + 10;
-  graphics.rect(badgeX, y - 8, 108, 16).stroke({ color: SYN_AMBER, width: 1, alpha: 0.7 });
-  addText(resolveDifficultyName(chart) ?? '-', badgeX + 54, y, {
-    ...labelStyle(),
-    fill: SYN_AMBER,
-    anchorY: 0.5,
-    maxWidth: 98,
-    anchorX: 0.5,
-  });
-}
-
-/** The README chip's size: a small outline on the info card's genre line. */
-const README_CHIP_W = 56;
-const README_CHIP_H = 18;
-
-/**
- * README at (`x`, `y`): a small outlined chip that opens the chart's README, drawn faint and without a hit area on a
- * chart that has none.
- */
-function drawReadmeChip(
-  chrome: Graphics,
-  addText: (text: string, x: number, y: number, options?: SkinTextOptions) => Container,
-  frame: PixiSelectFrame,
-  x: number,
-  y: number,
-): void {
-  const enabled = frame.hasReadme === true;
-  drawSecondaryButton(chrome, addText, 'README', x, y, README_CHIP_W, README_CHIP_H, 8, enabled, 2);
-  if (enabled) addHitArea(x - 2, y - 4, README_CHIP_W + 4, README_CHIP_H + 8, 'pointer', frame.actions.toggleReadme);
-}
-
-function framePanel(graphics: Graphics, x: number, y: number, w: number, h: number, rim: number): void {
-  drawGlassSurface(graphics, x, y, w, h, 0.94);
-  graphics.rect(x, y, w, h).stroke({ color: rim, width: 1, alpha: 0.28 });
-  drawReticle(graphics, x - 1, y - 1, w + 2, h + 2, SYN_WHITE, 0.85, { arm: 10, width: 1.25 });
-}
 
 /**
  * Synesthesia song select, set in a cosmic particle world. The persistent back layer is a particle world — data dust
@@ -292,9 +260,6 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private readonly starLayer = new Container();
   /** Scratch objects for the allocation-free projection in `tick`'s per-particle loops. */
   private readonly scratchBasis = cameraBasis(REST_CAMERA);
-  private readonly scratchPoint = { x: 0, y: 0, z: 0 };
-  private readonly scratchHead = scratchProjected();
-  private readonly scratchTail = scratchProjected();
   private readonly starScratch = createWarpStarScratch();
   private readonly riverOptions: RiverOptions = { length: 1800, speed: 120, amplitude: 36, width: 20, seed: 2 };
   /** Each star's trail during the launch warp, drawn behind the stars. */
@@ -321,6 +286,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   private lastTickMs: number | undefined;
   private effects: PixiSelectFrame['effects'] = 'full';
   private activeCard: { x: number; y: number; w: number; h: number } | undefined;
+  private readonly entryIcons = new SelectEntryIcons();
   /** This rebuild's clear lamps, flickering and cycling in `tick`. */
   private readonly lampLights = new LampLights();
 
@@ -338,6 +304,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         : input;
     this.ensureBuilt(frame.designWidth, frame.designHeight);
     this.activeCard = undefined;
+    this.entryIcons.reset();
     this.lampLights.reset();
     this.glass.clear();
     const portrait = frame.designHeight > frame.designWidth;
@@ -352,8 +319,17 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         (portrait
           ? this.renderPortraitRow(frame, entry, entryIndex, slot, listWidth)
           : this.renderRow(frame, entry, entryIndex, slot, listWidth)) || needsFrame;
+      // A folder being read, a course with a stage missing, a table's chart not found and a chart out of reach or
+      // not supported are drawn faint.
       const disabled =
-        entry.kind === 'folder' ? entry.folder.disabled : entry.kind === 'course' && !entry.course.playable;
+        entry.kind === 'folder'
+          ? entry.folder.disabled
+          : entry.kind === 'course'
+            ? !canStartCourse(entry.course)
+            : entry.chart.availability === 'unresolved' ||
+              entry.chart.availability === 'looking' ||
+              entry.chart.availability === 'unavailable' ||
+              entry.chart.availability === 'unsupported';
       fadeChildrenFrom(frame.layer, from, disabled ? alpha * DISABLED_ROW_ALPHA : alpha);
     }
     const visible = this.activeCard !== undefined;
@@ -393,6 +369,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     launchAt?: number,
     audio?: BeMusicAudioFrame,
   ): void {
+    this.entryIcons.tick(nowMs, this.effects);
     this.lampLights.tick(nowMs, this.effects === 'off');
     // Ambient motion: frozen with effects off, half speed when reduced.
     const rate = this.effects === 'off' ? 0 : this.effects === 'reduced' ? 0.5 : 1;
@@ -464,87 +441,32 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const world = this.world;
     world.clear();
     const floorY = this.designHeight * 0.7;
-    // Point-cloud pyramids, far to near.
-    const view = { cx, cy: floorY, focal: 200, camera, orbit: WORLD_ORBIT };
-    for (const [pyramid, x, z, scale, yaw] of [
-      [PYRAMIDS[0]!, -120, 1700, 700, 0.3],
-      [PYRAMIDS[1]!, -760, 1100, 420, 0.7],
-      [PYRAMIDS[2]!, 620, 1250, 440, -0.4],
-    ] as const) {
-      drawPointCloud(world, pyramid, { scale, x, y: 150, z, yaw: yaw + seconds * 0.03 }, view, {
-        colorOf: (point) => emberColor(0.3 + 0.6 * point.weight),
-        alpha: 0.7 * (1 - warp),
-        size: 0.9,
-        seconds,
-        shimmer: 0.3,
-        referenceScale: 200 / (200 + z),
-      });
+    const view = fieldView(camera, cx, floorY, 200, WORLD_ORBIT);
+    // The world runs a little past the screen's edges, and no monitor covers any of it.
+    const everywhere = fieldClip(UNBOUNDED);
+    for (const [cloud, x, z, scale, yaw] of PYRAMIDS) {
+      const transform = { scale, x, y: FLOOR.height, z, yaw: yaw + seconds * 0.03 };
+      const style = { alpha: 0.7 * (1 - warp), size: 0.9, seconds, shimmer: 0.3, referenceScale: 200 / (200 + z) };
+      drawLightCloud(world, cloud, transform, style, view, everywhere);
     }
-    // Floor of light points scrolling toward the viewer, written with the music's spectrum: bass on the left to highs on
-    // the right, rising as ridges that leave the viewer and roll out into the distance, over low Perlin-noise ground.
     this.spectrum.push(spectrumLevels(drive.bands, this.spectrumScratch), dt);
-    const spacing = 100;
-    const offset = this.travel % spacing;
-    // Floor points and the river go out as a few batched instructions.
-    const batch = sharedShapeBatch;
-    for (let z = spacing - offset; z < 2600; z += spacing) {
-      const nearness = 1 - z / 2600;
-      const size = 0.6 + 1.5 * nearness * nearness;
-      const color = emberColor(0.3 + 0.65 * nearness);
-      const alpha = Math.min(1, (0.12 + 0.7 * nearness * nearness) * (0.7 + 0.3 * pulse) * (1 + drive.bass));
-      // Near rows get more points, so they read as continuous waveforms.
-      const step = floorRowStep(z, 200, FLOOR_SCREEN_GAP);
-      for (let x = -1800; x <= 1800; x += step) {
-        // The band follows where the point sits on screen: bass at the left edge, highs at the right.
-        const ground = projectViewInto(this.scratchHead, x, 150, z, basis, cx, floorY, 200, WORLD_ORBIT);
-        if (!ground.visible || ground.x < -4 || ground.x > this.designWidth + 4) continue;
-        const ridge = spectrumRise(this.spectrum, ground.x / this.designWidth, z);
-        const rise = ridge + floorRise(x, z + this.travel, seconds, 10);
-        const point = projectViewInto(this.scratchHead, x, 150 - rise, z, basis, cx, floorY, 200, WORLD_ORBIT);
-        if (!point.visible || point.x < -4 || point.x > this.designWidth + 4 || point.y > this.designHeight + 4) {
-          continue;
-        }
-        // Crests catch more light than the valleys.
-        const lit = Math.min(1, alpha * (1 + (1.4 * ridge) / SPECTRUM_RIDGE_HEIGHT));
-        batch.rect(world, color, lit, point.x - size / 2, point.y - size / 2, size, size);
-      }
-    }
-    // A golden river of particles sweeping across the floor.
+    drawLightFloor(
+      world,
+      FLOOR,
+      {
+        distance: this.travel,
+        seconds,
+        spectrum: this.spectrum,
+        gain: (0.7 + 0.3 * pulse) * (1 + drive.bass),
+        width: this.designWidth,
+      },
+      view,
+      fieldClip({ ...UNBOUNDED, left: -4, right: this.designWidth + 4, bottom: this.designHeight + 4 }),
+    );
     const riverOptions = this.riverOptions;
     riverOptions.speed = 120 + beatsPerSecond * 60;
     riverOptions.amplitude = 36 * (1 + 1.3 * drive.mid);
-    const local = this.scratchPoint;
-    for (let index = 0; index < RIVER_PARTICLES; index += 1) {
-      particleRiverPointInto(local, index, this.travel / 90, riverOptions);
-      const y = 110 + local.y;
-      const z = 620 + local.z;
-      const head = projectViewInto(
-        this.scratchHead,
-        local.x,
-        y,
-        z + local.x * 0.5,
-        basis,
-        cx,
-        floorY,
-        200,
-        WORLD_ORBIT,
-      );
-      const tailX = local.x - 30;
-      const tail = projectViewInto(this.scratchTail, tailX, y, z + tailX * 0.5, basis, cx, floorY, 200, WORLD_ORBIT);
-      if (!head.visible || !tail.visible) continue;
-      const heat = hash01(index * 3 + 7);
-      batch.line(
-        world,
-        heat > 0.85 ? SYN_WHITE : emberColor(0.5 + 0.5 * heat),
-        (0.25 + 0.55 * heat) * (1 - warp),
-        0.4 + 1 * Math.min(1, head.scale) * (0.5 + heat),
-        tail.x,
-        tail.y,
-        head.x,
-        head.y,
-      );
-    }
-    batch.flush();
+    drawLightRiver(world, RIVER, { options: riverOptions, seconds: this.travel / 90 }, 1 - warp, view, everywhere);
     // Schools of light fish sweeping through the pyramids: tight on the beat, scattering when the cursor moves.
     if (rate > 0) {
       const scatter = Math.max(Math.max(0, 1 - (nowMs - this.cursorChangedAt) / 600) ** 2, 0.8 * drive.onset) + warp;
@@ -555,17 +477,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
           gather: Math.max(pulse * 0.6, drive.bass),
           scatter,
         });
+        const { palette, band } = SCHOOL_SPECS[school]!;
         drawSchool(
           world,
           this.flocks[school]!,
-          (out, point) => projectViewInto(out, point.x, point.y, point.z, basis, cx, floorY, 200, WORLD_ORBIT),
-          {
-            alpha: 0.95 * (1 - warp),
-            palette: SCHOOL_SPECS[school]!.palette,
-            swell: this.kick.swell,
-            glowLevel: drive[SCHOOL_SPECS[school]!.band],
-            seconds,
-          },
+          { alpha: 0.95 * (1 - warp), palette, swell: this.kick.swell, glowLevel: drive[band], seconds },
+          view,
+          everywhere,
         );
       }
     }
@@ -648,6 +566,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
   }
 
   private renderChrome(frame: PixiSelectFrame): boolean {
+    const copy = synesthesiaText(frame.lang);
     const { layer, designWidth, designHeight, entries, focusedChart: chartEntry } = frame;
     const chrome = new Graphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
@@ -664,14 +583,23 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // A focused course takes the song's place: its name, then its kind and stage count.
     const course =
       chartEntry === undefined && frame.focusedCourse !== undefined
-        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse))
+        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
-    const chartTitle = chartEntry?.title ?? course?.title ?? 'No chart selected';
-    const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
+    const folder = chartEntry === undefined ? focusedFolder(frame) : undefined;
+    const chartTitle = chartEntry?.title ?? course?.title ?? folder?.title ?? copy.noChartSelected;
+    // Why the chart cannot be played takes the place of its artist.
+    const obstacle = chartEntry && describeChartUnavailability(chartEntry, frame.lang);
+    const chartArtist =
+      obstacle ?? (chartEntry?.artist || chartEntry?.subtitle || course?.detail || folder?.detail || '');
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
-    const chartBPM = chartEntry?.bpm !== undefined ? String(Math.round(chartEntry.bpm)) : '-';
+    const chartBPM =
+      chartEntry?.catalogStats !== undefined
+        ? resolveChartRowFacts(chartEntry).bpm
+        : chartEntry?.bpm !== undefined
+          ? String(Math.round(chartEntry.bpm))
+          : '-';
     const modeLabel = chartEntry ? formatPlayVariantLabel(chartEntry) : '- KEYS';
-    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery);
+    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery, copy);
     const position =
       entries.length > 0 ? `${Math.min(frame.selectedIndex + 1, entries.length)} / ${entries.length}` : '0 / 0';
 
@@ -699,8 +627,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       maxWidth: designWidth - 300,
     });
 
-    const scope = frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS';
-    addText(`${scope} · ${entries.length} shown / ${frame.totalCharts} charts`, designWidth - 18, 22, {
+    const scope = listScope(frame.searchQuery, frame.folderLabel, entries);
+    addText([copy.scope[scope], shownText(copy, frame, entries.length)].join(' · '), designWidth - 18, 22, {
       ...labelStyle(),
       anchorX: 1,
       maxWidth: designWidth - 300,
@@ -708,7 +636,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
 
     // Info panel.
     const cardTop = 56;
-    const bannerTop = 351;
+    const bannerTop = 355;
     const bannerWidth = 258;
     const bannerBottomPadding = 12;
     const cardBottom = designHeight - LANDSCAPE_QUICK_OPTIONS_INSET - 8;
@@ -746,8 +674,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (chartArtist) {
       addText(chartArtist, 30 + slide * 40, 114, {
         size: 10,
-        weight: '300',
-        fill: SYN_MIST,
+        weight: obstacle === undefined ? '300' : '500',
+        fill: obstacle === undefined ? SYN_MIST : 0xff9b9b,
         fontFamily: SYN_TEXT_FONT,
         maxWidth: 258,
         alpha: 1 - slide,
@@ -761,7 +689,10 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       [202, 86, 'LEVEL', playLevel, SYN_AMBER],
     ];
     const statsY = 143;
-    for (const [x, w, label, value, fill] of stats) {
+    // A folder has none of a chart's facts: the player's lamps in it take their place.
+    const lamps = folder?.lamps;
+    if (lamps) drawFolderLampPanel(chrome, addText, lamps, { x: 30, y: statsY, w: 258, accent, size: 8 });
+    for (const [x, w, label, value, fill] of lamps ? [] : stats) {
       chrome.rect(x, statsY, w, 44).fill({ color: SYN_VOID, alpha: 0.5 });
       chrome.rect(x, statsY, w, 44).stroke({ color: accent, width: 1, alpha: 0.25 });
       drawReticle(chrome, x, statsY, w, 44, SYN_MIST, 0.6, { arm: 5, width: 1 });
@@ -776,8 +707,10 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // The judge rank (#RANK / #DEFEXRANK) under the stat chips.
-    drawDifficulty(chrome, addText, chartEntry, 30, 201);
-    drawJudgeRank(addText, chartEntry, 30, 220);
+    if (!lamps) {
+      drawDifficulty(chrome, addText, chartEntry, 30, 201);
+      drawJudgeRank(addText, chartEntry, 30, 220);
+    }
 
     // The file name and the list position share the row under the judge rank.
     if (chartEntry?.fileLabel) {
@@ -791,11 +724,18 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         maxWidth: 200,
       });
     }
-    addText(position, 288, 238, { size: 9, fill: SYN_MIST, fontFamily: SYN_DISPLAY_FONT, anchorX: 1, anchorY: 0.5 });
+    addText(position, 288, lamps ? 290 : 238, {
+      size: 9,
+      fill: SYN_MIST,
+      fontFamily: SYN_DISPLAY_FONT,
+      anchorX: 1,
+      anchorY: 0.5,
+    });
 
     // The player's best on the focused chart or course: lamp, score, DJ Rank. Nothing on a folder.
     if (chartEntry !== undefined || frame.focusedCourse !== undefined) {
       drawBestRecordPanel(chrome, layer, addText, this.lampLights, focusedBestRecord(frame), {
+        scoreboard: focusedScoreboard(frame),
         x: 30,
         y: 250,
         w: 258,
@@ -806,7 +746,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline).
-    const buttonY = bannerTop - 50;
+    const buttonY = bannerTop - 47;
     // PLAY and AUTO start nothing from a folder; PRACTICE needs a chart.
     const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
     drawPlayButton(chrome, addText, 26, buttonY, 105, 40, accent, canStart);
@@ -824,7 +764,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     addText('SEARCH', 334, 69, { ...labelStyle(accent), anchorY: 0.5 });
     // While the player types in the host's field laid over the box, the field shows the text.
     if (!frame.searchEditing) {
-      addText(frame.searchQuery || 'Title / artist / genre', 418, 69, {
+      addText(frame.searchQuery || copy.searchPlaceholder, 418, 69, {
         size: 10,
         anchorY: 0.5,
         weight: '300',
@@ -847,7 +787,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
    * full width between them. Nothing is set smaller than 10 design px.
    */
   private renderPortraitChrome(frame: PixiSelectFrame): boolean {
-    const { layer, designWidth, designHeight, entries, focusedChart: chartEntry } = frame;
+    const copy = synesthesiaText(frame.lang);
+    const { layer, designHeight, entries, focusedChart: chartEntry } = frame;
     const chrome = new Graphics();
     if (this.frosted) bindGlassSurface(chrome, this.glass);
     chrome.label = 'synesthesia-select/chrome';
@@ -858,41 +799,22 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       else if (y >= designHeight - 36) node.label = 'synesthesia-select/footer';
       return node;
     };
-    const label = (fill: number = SYN_DIM): SkinTextOptions => ({ ...labelStyle(fill), size: 10 });
-
     const course =
       chartEntry === undefined && frame.focusedCourse !== undefined
-        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse))
+        ? describeCourseCard(frame.focusedCourse, frame.courseBestRecord?.(frame.focusedCourse), frame.lang)
         : undefined;
-    const chartArtist = chartEntry?.artist || chartEntry?.subtitle || course?.detail || '';
+    const folder = chartEntry === undefined ? focusedFolder(frame) : undefined;
+    // Why the chart cannot be played takes the place of its artist.
+    const obstacle = chartEntry && describeChartUnavailability(chartEntry, frame.lang);
+    const chartArtist =
+      obstacle ?? (chartEntry?.artist || chartEntry?.subtitle || course?.detail || folder?.detail || '');
     const playLevel = chartEntry?.playLevel !== undefined ? String(chartEntry.playLevel) : '-';
-    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery);
+    const categoryName = formatSelectBreadcrumb(frame.folderPath, frame.folderLabel, frame.searchQuery, copy);
     const position =
       entries.length > 0 ? `${Math.min(frame.selectedIndex + 1, entries.length)} / ${entries.length}` : '0 / 0';
 
     // Header: title as light, a hairline, and the folder on the right.
-    const header = new Graphics();
-    header.label = 'synesthesia-select/header';
-    layer.addChild(header);
-    header.rect(0, 0, designWidth, 40).fill({ color: SYN_VOID, alpha: 0.5 });
-    header.rect(0, 40, designWidth, 1).fill({ color: accent, alpha: 0.5 });
-    const intro = easeOutCubic(stageProgress(frame.nowMs - frame.sceneStartedAt, 0, 900));
-    addText('MUSIC SELECT', 16, 14, {
-      size: 12,
-      fill: SYN_WHITE,
-      fontFamily: SYN_DISPLAY_FONT,
-      letterSpacing: 4 + 8 * (1 - intro) + 2,
-      alpha: intro,
-      dropShadow: { color: accent, distance: 0, blur: 8, alpha: 0.9 },
-    });
-    addText(categoryName, designWidth - 16, 15, {
-      size: 11,
-      weight: '500',
-      fill: SYN_MIST,
-      fontFamily: SYN_TEXT_FONT,
-      anchorX: 1,
-      maxWidth: 200,
-    });
+    const intro = drawPortraitHeader(frame, addText, accent, categoryName);
 
     // The focused-song card.
     const card = PORTRAIT_CARD;
@@ -900,87 +822,24 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const left = card.x + 16;
     const innerW = card.w - 32;
     const slide = 1 - easeOutCubic(stageProgress(frame.nowMs - frame.cursorChangedAt, 0, SLIDE_MS));
-    const genre = chartEntry?.genre?.trim() || (chartEntry ? '----' : undefined);
-    if (genre) {
-      addText(genre.toUpperCase(), left + slide * 16, card.y + 14, {
-        size: 10,
-        weight: '500',
-        fill: accent,
-        fontFamily: SYN_TEXT_FONT,
-        letterSpacing: 2,
-        // Clear of the README chip at the row's end.
-        maxWidth: chartEntry ? innerW - README_CHIP_W - 8 : innerW,
-        alpha: 1 - slide,
-      });
-    }
-    // README at the card's top right, on the genre line; the title starts under it.
-    if (chartEntry) drawReadmeChip(chrome, addText, frame, left + innerW - README_CHIP_W, card.y + 10);
-    addText(chartEntry?.title ?? course?.title ?? 'No chart selected', left + slide * 24, card.y + 30, {
-      size: 18,
-      weight: '500',
-      fill: SYN_WHITE,
-      fontFamily: SYN_TEXT_FONT,
-      maxWidth: innerW,
-      alpha: 1 - slide,
-      dropShadow: { color: accent, distance: 0, blur: 10, alpha: 0.8 },
-    });
-    if (chartArtist) {
-      addText(chartArtist, left + slide * 40, card.y + 56, {
-        size: 11,
-        weight: '300',
-        fill: SYN_MIST,
-        fontFamily: SYN_TEXT_FONT,
-        maxWidth: innerW,
-        alpha: 1 - slide,
-      });
-    }
-    chrome.rect(left, card.y + 78, innerW, 1).fill({ color: accent, alpha: 0.35 });
+    drawPortraitCardTitle(
+      chrome,
+      addText,
+      frame,
+      card,
+      slide,
+      accent,
+      chartEntry?.title ?? course?.title ?? folder?.title ?? copy.noChartSelected,
+      chartArtist,
+      obstacle,
+    );
 
-    const chipGap = 8;
-    const chipW = (innerW - 2 * chipGap) / 3;
-    const stats: ReadonlyArray<readonly [label: string, value: string, fill: number]> = [
-      ['MODE', chartEntry ? formatPlayVariantLabel(chartEntry) : '- KEYS', SYN_WHITE],
-      ['BPM', chartEntry?.bpm !== undefined ? String(Math.round(chartEntry.bpm)) : '-', SYN_WHITE],
-      ['LEVEL', playLevel, SYN_AMBER],
-    ];
-    stats.forEach(([name, value, fill], index) => {
-      const x = left + index * (chipW + chipGap);
-      const y = card.y + 90;
-      chrome.rect(x, y, chipW, 46).fill({ color: SYN_VOID, alpha: 0.5 });
-      chrome.rect(x, y, chipW, 46).stroke({ color: accent, width: 1, alpha: 0.25 });
-      drawReticle(chrome, x, y, chipW, 46, SYN_MIST, 0.6, { arm: 5, width: 1 });
-      addText(name, x + 10, y + 8, label());
-      addText(value, x + 10, y + 23, {
-        size: 14,
-        fill,
-        fontFamily: SYN_DISPLAY_FONT,
-        maxWidth: chipW - 18,
-        dropShadow: { color: fill, distance: 0, blur: 6, alpha: 0.6 },
-      });
-    });
-
-    // The judge rank (#RANK / #DEFEXRANK) under the stat chips.
-    drawDifficulty(chrome, addText, chartEntry, left, card.y + 154);
-    drawJudgeRank(addText, chartEntry, left + 238, card.y + 154);
-
-    // The file name and the list position share the row under the judge rank.
-    const fileRowY = card.y + 180;
-    addText(position, left + innerW, fileRowY, { ...label(SYN_MIST), anchorX: 1, anchorY: 0.5 });
-    if (chartEntry?.fileLabel) {
-      addText(chartEntry.fileLabel, left, fileRowY, {
-        size: 10,
-        weight: '300',
-        fill: SYN_DIM,
-        fontFamily: SYN_TEXT_FONT,
-        anchorY: 0.5,
-        // Clear of the list position at the row's end.
-        maxWidth: innerW - 64,
-      });
-    }
+    drawPortraitCardFacts(chrome, addText, chartEntry, folder?.lamps, card, accent, playLevel, position);
 
     // The player's best on the focused chart or course: lamp, score, DJ Rank. Nothing on a folder.
     if (chartEntry !== undefined || frame.focusedCourse !== undefined) {
       drawBestRecordPanel(chrome, frame.layer, addText, this.lampLights, focusedBestRecord(frame), {
+        scoreboard: focusedScoreboard(frame),
         x: left,
         y: card.y + 194,
         w: innerW,
@@ -992,73 +851,17 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     }
 
     // PLAY (primary glowing pill) / AUTO PLAY (secondary outline), thumb-sized.
-    const buttonY = card.y + 246;
-    const playW = Math.round(innerW * 0.42);
-    const canStart = canStartFocusedEntry({ chart: chartEntry, course: frame.focusedCourse });
-    drawPlayButton(chrome, addText, left - 4, buttonY - 4, playW + 8, 44, accent, canStart);
-    const practice = chartEntry !== undefined ? frame.actions.practice : undefined;
-    const practiceX = left + playW + 12;
-    const practiceW = Math.round(innerW * 0.32);
-    drawSecondaryButton(
-      chrome,
-      addText,
-      'PRACTICE',
-      practiceX,
-      buttonY + 2,
-      practiceW,
-      32,
-      10,
-      practice !== undefined,
-      2,
-    );
-    if (practice) addHitArea(practiceX, buttonY - 2, practiceW, 40, 'pointer', practice);
-    const autoX = practiceX + practiceW + 8;
-    const autoW = left + innerW - autoX;
-    drawSecondaryButton(chrome, addText, 'AUTO', autoX, buttonY + 2, autoW, 32, 10, canStart);
-    if (canStart) addHitArea(left - 4, buttonY - 4, playW + 8, 44, 'pointer', frame.actions.play);
-    if (canStart) addHitArea(autoX - 2, buttonY - 2, autoW + 4, 40, 'pointer', frame.actions.autoPlay);
+    drawPortraitButtons(chrome, addText, frame, card, accent);
 
     const banner = chartEntry ? frame.chartImage(chartEntry, 'banner') : undefined;
     const bannerHeight = banner ? Math.min(48, (innerW * banner.height) / banner.width) : 0;
-    this.drawBanner(frame, left, card.y + 286 + (card.h - 286 - bannerHeight) / 2, innerW, 48);
+    this.drawBanner(frame, left, card.y + 296 + (card.h - 296 - bannerHeight) / 2, innerW, 48);
 
-    // Search.
-    const searchY = card.y + card.h + 10;
-    framePanel(chrome, card.x, searchY, card.w, 32, accent);
-    addText('SEARCH', left, searchY + 16, { ...label(accent), anchorY: 0.5 });
-    // While the player types in the host's field laid over the box, the field shows the text.
-    if (!frame.searchEditing) {
-      addText(frame.searchQuery || 'Title / artist / genre', left + 84, searchY + 16, {
-        size: 11,
-        anchorY: 0.5,
-        weight: '300',
-        fill: frame.searchQuery ? SYN_WHITE : SYN_DIM,
-        fontFamily: SYN_TEXT_FONT,
-        maxWidth: innerW - 84,
-      });
-    }
-    // The label and the text strip both start typing; the strip comes last, so the host lays its field over the text.
-    addHitArea(card.x, searchY, left + 80 - card.x, 32, 'text', frame.actions.activateSearch);
-    addHitArea(left + 80, searchY, card.x + card.w - (left + 80), 32, 'text', frame.actions.activateSearch);
+    drawPortraitSearch(chrome, addText, frame, copy, card, accent);
 
     // Library line at the foot.
     drawQuickPlayOptions(chrome, addText, frame, accent, true);
-    const footY = designHeight - 17;
-    const footer = new Graphics();
-    footer.label = 'synesthesia-select/footer';
-    layer.addChild(footer);
-    footer.rect(0, designHeight - 32, designWidth, 1).fill({ color: accent, alpha: 0.3 });
-    addText(`${entries.length} shown / ${frame.totalCharts} charts`, 16, footY, {
-      size: 11,
-      fill: SYN_MIST,
-      fontFamily: SYN_DISPLAY_FONT,
-      anchorY: 0.5,
-    });
-    addText(frame.searchQuery ? 'SEARCH RESULTS' : frame.folderLabel ? 'CHARTS' : 'FOLDERS', designWidth - 16, footY, {
-      ...label(),
-      anchorX: 1,
-      anchorY: 0.5,
-    });
+    drawPortraitFooter(frame, addText, copy, accent);
 
     layer.addChildAt(chrome, 0);
     return slide > 0 || intro < 1;
@@ -1108,10 +911,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const orbColor = chartEntry ? levelColor(Math.min(1, Number.parseFloat(level) / 12 || 0)) : SYN_MIST;
     if (entry.kind === 'chart') {
       row.circle(rowX + PORTRAIT_ROW_LEVEL_X, midY, 12).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
-    } else {
-      drawSelectEntryIcon(row, entry, rowX + 19, midY);
     }
     frame.layer.addChild(row);
+    if (entry.kind !== 'chart') this.entryIcons.draw(frame.layer, row, entry, rowX + 19, midY);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
       frame.layer,
@@ -1124,6 +926,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
+    drawRivalLamp(row, frame, entry, rowX + 7, y, rowH);
     if (chartEntry)
       addSynesthesiaText(frame.layer, level, rowX + PORTRAIT_ROW_LEVEL_X, midY, {
         size: 10,
@@ -1135,8 +938,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         maxWidth: 22,
       });
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
-    let factsW = 84;
-    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 12, midY);
+    let factsW = chartEntry?.catalogStats === undefined ? 84 : 104;
+    if (entry.kind === 'folder' && entry.folder.disabled !== true) drawSelectEntryArrow(row, rowX + rowW - 12, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 26 : 10);
     const factStyle = (fill: number, maxWidth: number = factsW): SkinTextOptions => ({
       size: 10,
@@ -1152,15 +955,22 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (facts) {
       addSynesthesiaText(
         frame.layer,
-        `${facts.bpm} BPM`,
+        facts.bpm === '—' ? facts.bpm : `${facts.bpm} BPM`,
         factsRight,
         midY - 7,
         factStyle(active ? SYN_WHITE : SYN_MIST),
       );
-      addSynesthesiaText(frame.layer, `${facts.notes} NOTES`, factsRight, midY + 8, factStyle(SYN_DIM));
+      const notes = facts.notes === '—' ? facts.notes : `${facts.notes} NOTES`;
+      addSynesthesiaText(
+        frame.layer,
+        chartEntry?.catalogStats === undefined ? notes : `${notes}  ${facts.length}`,
+        factsRight,
+        midY + 8,
+        factStyle(SYN_DIM),
+      );
     } else {
       // A folder or course count takes what it needs (`4 stages · 1 missing`), up to ROW_COUNT_MAX_W.
-      const count = browseEntryCount(entry) ?? '';
+      const count = browseEntryCount(entry, frame.lang) ?? '';
       const countNode = addSynesthesiaText(frame.layer, count, factsRight, midY, factStyle(SYN_MIST, ROW_COUNT_MAX_W));
       factsW = count ? Math.max(factsW, Math.min(ROW_COUNT_MAX_W, countNode.width)) : factsW;
     }
@@ -1173,7 +983,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       alpha,
     );
     const textW = Math.max(24, factsRight - factsW - 10 - textX);
-    const artist = chartEntry?.artist?.trim();
+    // What the folder says of the chart takes the artist's line: the card names the artist.
+    const note = entry.kind === 'chart' ? entry.note : undefined;
+    const artist = note ?? chartEntry?.artist?.trim();
     const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, artist ? midY - 7 : midY, {
       size: 12,
       weight: active ? '500' : '300',
@@ -1189,8 +1001,8 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     if (artist) {
       addSynesthesiaText(frame.layer, artist, textX, midY + 8, {
         size: 10,
-        weight: '300',
-        fill: active ? SYN_MIST : SYN_DIM,
+        weight: note === undefined ? '300' : '500',
+        fill: note !== undefined ? SYN_FLARE : active ? SYN_MIST : SYN_DIM,
         fontFamily: SYN_TEXT_FONT,
         anchorY: 0.5,
         alpha,
@@ -1242,10 +1054,9 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     const midY = y + (rowHeight - 4) / 2;
     if (entry.kind === 'chart') {
       row.circle(rowX + ROW_LEVEL_X, midY, 9).fill({ color: orbColor, alpha: active ? 0.35 : 0.18 });
-    } else {
-      drawSelectEntryIcon(row, entry, rowX + 17, midY);
     }
     frame.layer.addChild(row);
+    if (entry.kind !== 'chart') this.entryIcons.draw(frame.layer, row, entry, rowX + 17, midY);
     // The best clear lamp lights the bar's leading edge, rippling down the list.
     drawBarLamp(
       frame.layer,
@@ -1258,6 +1069,7 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
       frame.nowMs,
       frame.effects === 'off',
     );
+    drawRivalLamp(row, frame, entry, rowX + 7, y, rowHeight - 4);
     if (chartEntry)
       addSynesthesiaText(frame.layer, level, rowX + ROW_LEVEL_X, midY, {
         size: level.length > 2 ? 7 : 9,
@@ -1271,8 +1083,13 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
     // On the right, the facts a player checks before picking — gimmick tags, note count, length and tempo range — in
     // fixed columns so they line up down the list. Folders show their size instead.
     const facts = chartEntry ? resolveChartRowFacts(chartEntry) : undefined;
-    const meta = facts ? `${facts.bpm} BPM` : (browseEntryCount(entry) ?? '');
-    if (entry.kind === 'folder') drawSelectEntryArrow(row, rowX + rowW - 13, midY);
+    const meta =
+      facts === undefined
+        ? (browseEntryCount(entry, frame.lang) ?? '')
+        : facts.bpm === '—'
+          ? facts.bpm
+          : `${facts.bpm} BPM`;
+    if (entry.kind === 'folder' && entry.folder.disabled !== true) drawSelectEntryArrow(row, rowX + rowW - 13, midY);
     const factsRight = rowX + rowW - (entry.kind === 'folder' ? 27 : 14);
     const metaNode = addSynesthesiaText(frame.layer, meta, factsRight, midY, {
       size: 9,
@@ -1336,6 +1153,20 @@ class SynesthesiaSelectRenderer implements PixiSelectRenderer {
         factsLeft -= 5;
       }
       factsLeft -= 6;
+    }
+    // What the folder says of the chart, whole before the facts whatever the title's length.
+    if (entry.kind === 'chart' && entry.note !== undefined) {
+      const note = addSynesthesiaText(frame.layer, entry.note, factsLeft - 4, midY, {
+        size: 10,
+        weight: '500',
+        fill: SYN_FLARE,
+        fontFamily: SYN_TEXT_FONT,
+        anchorX: 1,
+        anchorY: 0.5,
+        alpha,
+        maxWidth: ROW_NOTE_MAX_W,
+      });
+      factsLeft -= Math.min(ROW_NOTE_MAX_W, note.width) + 16;
     }
     const textX = drawSelectEntryMark(row, frame.layer, entry, rowX + (chartEntry ? ROW_TITLE_X : 34), midY, alpha);
     const title = addSynesthesiaText(frame.layer, browseEntryTitle(entry), textX, midY, {

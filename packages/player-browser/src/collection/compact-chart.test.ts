@@ -49,7 +49,7 @@ describe('compactCollectionChart', () => {
     const target = compactCollectionChart(chartOf('Target'), strings);
     const before = target.events;
     for (let index = 0; index < 80; index += 1) {
-      void compactCollectionChart(chartOf(`Other ${index}`), strings).events;
+      expect(compactCollectionChart(chartOf(`Other ${index}`), strings).events).toBeDefined();
     }
     const after = target.events;
     expect(after).not.toBe(before);
@@ -96,6 +96,28 @@ describe('deferChartFields / restoreDeferredChartFields', () => {
     expect(chart.metadata.title).toBe('Deferred');
     expect(deferred.keys).toEqual(['resources', 'measures', 'bms', 'bmson', 'preservation']);
     expect((JSON.parse(deferred.json) as { resources: unknown }).resources).toEqual(original.resources);
+  });
+
+  test('writes a WAV line that repeats the resource as its id, and restores every line in its order', () => {
+    const text = [
+      '#BASE 62',
+      '#WAV01 replaced.wav',
+      '#WAV0b lower.wav',
+      '#RANDOM 2',
+      '#IF 1',
+      '#WAV02 branch.wav',
+      '#ENDIF',
+      '#ENDRANDOM',
+      '#WAV01 kick.wav',
+      '#WAV02 snare.wav',
+    ].join('\n');
+    const expected = parseBMS(text);
+    const { chart, deferred } = structuredClone(deferChartFields(parseBMS(text)));
+    const { sourceLines } = (JSON.parse(deferred.json) as typeof expected).preservation.bms;
+    expect(sourceLines.filter((line) => typeof line === 'string')).toEqual(['01', '02']);
+    restoreDeferredChartFields(chart, deferred);
+    expect(chart).toEqual(expected);
+    expect(JSON.stringify(chart.preservation)).toBe(JSON.stringify(expected.preservation));
   });
 
   test('puts the fields back as they were, parsed once when one is first read', () => {

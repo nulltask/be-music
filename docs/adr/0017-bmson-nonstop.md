@@ -17,4 +17,4 @@ flowchart TD
 
 The bmson IR carries source-audio offsets and durations on events, so FIT does not turn a source offset into a chart-time offset. Long notes retain per-note modes. Resource keys can grow beyond two characters through explicit bmson normalization. Stage rank changes name their units, including an initial entry at zero, and TOTAL can explicitly retain its last stage's unit. These fields survive JSON and replay round-trips.
 
-This adds IR and replay metadata instead of guessing conversions from the output format. The original stage fingerprints still determine course identity. Stitch version 1 remains valid: existing BMS output is unchanged and bmson-containing courses could not previously run. Ordinary charts and replays omit these added fields.
+This adds IR and replay metadata instead of guessing conversions from the output format. The original stage fingerprints still determine course identity. Stitch version 1 remains valid: existing BMS output is unchanged and bmson-containing courses could not previously run. (Later changes raised the version; see [courses](../course.md).) Ordinary charts and replays omit these added fields.

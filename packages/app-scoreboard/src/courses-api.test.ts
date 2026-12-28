@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test';
 import { ORIGIN, signInAnonymously, startTestBindings } from './test-support/support.ts';
 import {
   courseBody,
@@ -11,8 +11,9 @@ import {
 } from './test-support/courses.ts';
 import { createApp } from './app.ts';
 import { openDatabase } from './db/client.ts';
-import { course, courseScore, score } from './db/schema.ts';
+import { confirmedChartFile, course, courseScore, score } from './db/schema.ts';
 import type { Env } from './env.ts';
+import { simulateReplay, type ReplayRulesetResult } from '@be-music/player-engine/replay';
 import { clearLampRank } from '@be-music/player-engine/ruleset';
 
 const noChartsets = async () => undefined;
@@ -60,7 +61,7 @@ describe('POST /api/v0/course-scores', () => {
     expect(accepted.status).toBe(201);
     const body = (await accepted.json()) as CourseOutcome;
     expect(body.courseFingerprint).toMatch(/^bmcourse0:[0-9a-f]{64}$/);
-    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', '____', 'plugout']);
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
     for (const result of body.results) {
       expect(result).toMatchObject({ exScore: 60, noteCount: 30, missCount: 0, stagesPlayed: 3, rank: 1, players: 1 });
       expect(result.clearLamp).toBeGreaterThanOrEqual(clearLampRank('FULL_COMBO'));
@@ -77,7 +78,7 @@ describe('POST /api/v0/course-scores', () => {
       stageChartFingerprints: charts.map((chart) => chart.chartFingerprint),
     });
     const run = await db.query.courseScore.findFirst({ where: eq(courseScore.id, body.courseScoreId) });
-    expect(run).toMatchObject({ playedRuleset: 'lr2', stagesPlayed: 3, verification: 'L4' });
+    expect(run).toMatchObject({ playedRuleset: 'lr2', stagesPlayed: 3, verification: 'L5' });
     expect(await env.BLOBS.head(run!.replayKey)).not.toBeNull();
 
     // The same run again answers the stored result; from another account it is a copied replay.
@@ -86,6 +87,75 @@ describe('POST /api/v0/course-scores', () => {
     expect(((await again.json()) as CourseOutcome).courseScoreId).toBe(body.courseScoreId);
     const other = await signInAnonymously(fetchApp);
     expect((await submitCourse(other, courseBody(log, charts))).status).toBe(409);
+  });
+
+  test('asks the Registry about the files of the stages once the run is stored', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const played = [stageChart('16'), stageChart('17')];
+    const files = [
+      { kind: 'sha256' as const, hash: '1'.repeat(64) },
+      { kind: 'sha256' as const, hash: '2'.repeat(64) },
+    ];
+    const log = courseRun(played, [10, 10], {
+      tamper: (stage, index) => {
+        stage.chart.sha256 = files[index]!.hash;
+      },
+    });
+    const chartFiles = vi.fn(async () => ({ [`sha256:${files[0]!.hash}`]: [played[0]!.chartFingerprint] }));
+    const pending: Promise<unknown>[] = [];
+    const context = { waitUntil: (work: Promise<unknown>) => pending.push(work), passThroughOnException: () => {} };
+    const submit = (path: string, init?: RequestInit) =>
+      Promise.resolve(
+        app.request(
+          `${ORIGIN}${path}`,
+          init,
+          { ...env, REGISTRY: { chartFiles } as unknown as Env['REGISTRY'] },
+          context as unknown as ExecutionContext,
+        ),
+      );
+    expect((await postCourse(submit, cookie, courseBody(log, played))).status).toBe(201);
+    await Promise.all(pending);
+    expect(chartFiles).toHaveBeenCalledTimes(1);
+    expect(chartFiles).toHaveBeenCalledWith(expect.arrayContaining(files));
+    const confirmed = await openDatabase(env.DB).select().from(confirmedChartFile);
+    expect(confirmed).toMatchObject([
+      { ...files[0]!, chartFingerprint: played[0]!.chartFingerprint, confirmedBy: 'registry' },
+    ]);
+    // The run sent again is stored already and has nothing to ask.
+    pending.length = 0;
+    expect((await postCourse(submit, cookie, courseBody(log, played))).status).toBe(200);
+    expect(pending).toEqual([]);
+  });
+
+  test('names the rulesets that cannot judge a run again when it is sent again', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const others = [stageChart('15'), stageChart('18'), stageChart('19')];
+    const body = () => courseBody(courseRun(others, [10, 10, 10], { gauge: 'P-ATTACK' }), others);
+    const accepted = await submitCourse(cookie, body());
+    expect(accepted.status).toBe(201);
+    const first = (await accepted.json()) as CourseOutcome;
+    expect(first.results.map((result) => result.ruleset)).toEqual(['lr2']);
+    expect(first.notSimulated).toEqual([
+      { ruleset: 'beatoraja', reason: 'gauge' },
+      { ruleset: 'dx', reason: 'gauge' },
+    ]);
+    const again = await submitCourse(cookie, body());
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as CourseOutcome).notSimulated).toEqual(first.notSimulated);
+  });
+
+  test('checks a run under the plugout ruleset it was played with, and ranks it under the ranked rulesets only', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const played = [stageChart('21')];
+    const log = courseRun(played, [10], { play: { judgeRuleset: 'plugout' }, course: { name: 'Plugout Dan' } });
+    const response = await submitCourse(cookie, courseBody(log, played));
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as CourseOutcome;
+    expect(body.results.map((result) => result.ruleset)).toEqual(['lr2', 'beatoraja', 'dx']);
+    const run = await openDatabase(env.DB).query.courseScore.findFirst({
+      where: eq(courseScore.id, body.courseScoreId),
+    });
+    expect(run?.playedRuleset).toBe('plugout');
   });
 
   test('stores a failed run, counting the unreached stage as misses, on the same course', async () => {
@@ -129,7 +199,19 @@ describe('POST /api/v0/course-scores', () => {
     expect(await response.json()).toEqual({ error: 'course-carry-in-mismatch', detail: 'stage 2' });
   });
 
-  test('refuses stages played outside the course constraints, auto play and aborted stages', async () => {
+  test('refuses a stage whose replay does not hold the notes of its play document', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = courseRun(charts, [10, 9, 8], {
+      tamper: (stage, index) => {
+        if (index === 2) stage.chart.notes[0]!.timeUs += 150_000;
+      },
+    });
+    const response = await submitCourse(cookie, courseBody(log, charts));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'replay-chart-mismatch', detail: 'stage 3' });
+  });
+
+  test('refuses stages played outside the course constraints and auto play', async () => {
     const cookie = await signInAnonymously(fetchApp);
     const random = courseRun(charts, [10, 10, 10], { play: { randomLane: { p1: 'RANDOM' } } });
     const randomResponse = await submitCourse(cookie, courseBody(random, charts));
@@ -141,16 +223,47 @@ describe('POST /api/v0/course-scores', () => {
       error: 'auto-play',
       detail: 'stage 1',
     });
-    // A stage given up before another one was played is not one run.
-    const abortedEarly = courseRun(charts, [10, 10, 10], {
+  });
+
+  /** A run whose first stage is given up after five notes, with the stages after it played from what it left. */
+  function runPastStageGivenUp(judgeRuleset: 'lr2' | 'beatoraja') {
+    let left: ReplayRulesetResult | undefined;
+    return courseRun(charts, [5, 10, 10], {
+      play: { judgeRuleset },
       tamper: (stage, index) => {
-        if (index === 0) stage.play.aborted = true;
+        if (index === 0) {
+          stage.play.aborted = true;
+          stage.play.abortedAtUs = stage.chart.notes[4]!.timeUs + 100_000;
+        }
+        if (left !== undefined) {
+          const { combo, maxCombo } = left.course!;
+          stage.play.course!.carryIn = { gauge: left.gauge.final, combo, maxCombo };
+        }
+        left = simulateReplay(stage, { ruleset: judgeRuleset });
       },
     });
-    expect(await (await submitCourse(cookie, courseBody(abortedEarly, charts))).json()).toEqual({
-      error: 'aborted',
-      detail: 'stage 1',
-    });
+  }
+
+  test("stores a run LR2's course gauge went on with past a stage given up, as a failed run", async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitCourse(cookie, courseBody(runPastStageGivenUp('lr2'), charts));
+    const body = (await response.json()) as CourseOutcome;
+    expect(response.status).toBe(201);
+    const lr2 = body.results.find((result) => result.ruleset === 'lr2')!;
+    // The gauge held to the end; the five notes the stage given up never judged count as misses.
+    expect(lr2).toMatchObject({ clearLamp: clearLampRank('FAILED'), stagesPlayed: 3, exScore: 50, missCount: 5 });
+    expect(lr2).not.toHaveProperty('outcome');
+    // beatoraja's class gauge ends the run on the stage given up: a complete failed run too.
+    const beatoraja = body.results.find((result) => result.ruleset === 'beatoraja')!;
+    expect(beatoraja).toMatchObject({ clearLamp: clearLampRank('FAILED'), stagesPlayed: 1, exScore: 10 });
+    expect(beatoraja).not.toHaveProperty('outcome');
+  });
+
+  test('refuses a stage played after one given up where the course gauge ends the run there', async () => {
+    const cookie = await signInAnonymously(fetchApp);
+    const response = await submitCourse(cookie, courseBody(runPastStageGivenUp('beatoraja'), charts));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ error: 'course-carry-in-mismatch', detail: 'stage 2' });
   });
 
   test('stores a course given up with ESC as a failed run', async () => {
@@ -284,7 +397,7 @@ describe('course read endpoints', () => {
       courseFingerprint: submitted.courseFingerprint,
       playedRuleset: 'lr2',
       stagesPlayed: 2,
-      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: '____' }, { ruleset: 'plugout' }],
+      results: [{ ruleset: 'lr2', exScore: 36 }, { ruleset: 'beatoraja' }, { ruleset: 'dx' }],
     });
     expect((await fetchApp('/api/v0/course-scores/nothing')).status).toBe(404);
   });
@@ -393,13 +506,14 @@ describe('PATCH /api/v0/course-scores/:id', () => {
     expect((await fetchApp(replayPath)).status).toBe(404);
     const ownLog = await fetchApp(replayPath, { headers: { cookie } });
     expect(ownLog.status).toBe(200);
-    expect(ownLog.headers.get('cache-control')).toBe('private');
+    expect(ownLog.headers.get('cache-control')).toBe('private, no-store');
 
     await setHidden(best.courseScoreId, false, cookie);
     const shownLog = await fetchApp(replayPath);
     expect(shownLog.status).toBe(200);
     expect(shownLog.headers.get('content-encoding')).toBe('gzip');
-    expect(shownLog.headers.get('cache-control')).toContain('public');
+    // The run can be hidden later, so a cache asks again before it answers.
+    expect(shownLog.headers.get('cache-control')).toBe('public, no-cache');
     const log = JSON.parse(gunzipSync(new Uint8Array(await shownLog.arrayBuffer())).toString('utf8')) as {
       format: string;
       course: { name: string };
@@ -462,7 +576,7 @@ describe('GET /api/v0/course-scores', () => {
 describe('reassignScores', () => {
   test('moves course runs to the linked account and rebuilds its course bests', async () => {
     const { reassignScores } = await import('./scores/reassign.ts');
-    const charts = [stageChart('17'), stageChart('18')];
+    const charts = [stageChart('22'), stageChart('23')];
     const anonymous = await signInAnonymously(fetchApp);
     const linked = await signInAnonymously(fetchApp);
     const best = (await (
@@ -481,4 +595,25 @@ describe('reassignScores', () => {
     );
     expect(await mine.json()).toMatchObject({ exScore: 40, exScoreId: best.courseScoreId, playCount: 2 });
   });
+});
+
+test('observes a shifted course run across accounts and still ranks both runs', async () => {
+  const charts = [stageChart('16'), stageChart('15')];
+  const run = async (shift: number) => {
+    const cookie = await signInAnonymously(fetchApp);
+    const log = courseRun(charts, [10, 10], {
+      tamper(stage, index) {
+        for (const input of stage.inputs) input.timeUs += shift * (index + 1);
+      },
+    });
+    const response = await submitCourse(cookie, courseBody(log, charts));
+    expect(response.status).toBe(201);
+    return (await response.json()) as CourseOutcome;
+  };
+  const original = await run(0);
+  const shifted = await run(1);
+  const db = openDatabase(env.DB);
+  const stored = await db.query.courseScore.findFirst({ where: eq(courseScore.id, shifted.courseScoreId) });
+  expect(stored).toMatchObject({ matchingScoreId: original.courseScoreId, unranked: null });
+  for (const result of shifted.results) expect(result).toMatchObject({ rank: 1, players: 2, exScore: 40 });
 });

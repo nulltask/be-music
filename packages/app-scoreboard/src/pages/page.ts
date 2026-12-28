@@ -85,6 +85,7 @@ export function meta(c: Context, title: string, description: string, crumbs: Cru
     path: `${url.pathname}${url.search}`,
     locale: pageLocale(c),
     ruleset: resolveDisplayRuleset(getCookie(c, RULESET_COOKIE)),
+    showEvents: env?.SHOW_EVENTS === 'true',
     viewer: (c as Context<AppEnv>).get('viewer') ?? null,
     // Accounts' issuer runs on the Dashboard host.
     services: configuredServiceOrigins({
@@ -100,7 +101,10 @@ export function displayRuleset(c: Context) {
   return resolveDisplayRuleset(getCookie(c, RULESET_COOKIE));
 }
 
-export function notFound(c: Context<AppEnv>, kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'page') {
+export function notFound(
+  c: Context<AppEnv>,
+  kind: 'chart' | 'chartset' | 'course' | 'player' | 'score' | 'table' | 'event' | 'page',
+) {
   const t = pageMessages(c).notFound;
   const what = t[kind];
   return c.html(

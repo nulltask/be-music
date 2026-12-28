@@ -4,7 +4,7 @@
 // The worker only touches what makes the app shell start offline (with the ffmpeg core and the UI fonts). Everything dynamic goes straight to the network and
 // is never cached: the Worker's own routes (`/api/*` with sign-in, accounts, player settings and the Scoreboard API,
 // `/__url-load-proxy`), the embed page (`/embed/`), the archives a `?music=` / `?skin=` link loads (through the proxy or
-// cross-origin), every request that is not a GET, range requests, and cross-origin requests other than the UI fonts.
+// cross-origin), every request that is not a GET, range requests, and every cross-origin request.
 
 /** What the build hands the service worker (`scripts/service-worker-plugin.ts`). */
 export interface PrecacheManifest {
@@ -12,10 +12,10 @@ export interface PrecacheManifest {
   version: string;
   /** Same-origin paths cached on install: the shell's HTML (`/`), its hashed assets, the icons and the manifest. */
   urls: readonly string[];
-  /** The `@ffmpeg/core` version the build serves under `/ffmpeg-core/`; names the ffmpeg core's cache. */
+  /** The `@ffmpeg/core` version the build serves under `/ffmpeg-core/<version>/`; names the ffmpeg core's cache. */
   ffmpegCoreVersion: string;
-  /** The Google Fonts stylesheets the shell links to, cached on install with the font files they name. */
-  fontStylesheets: readonly string[];
+  /** Same-origin paths of the UI fonts' files, cached on install apart from the shell. */
+  fontFiles: readonly string[];
 }
 
 /** How the service worker answers a request. */
@@ -28,9 +28,9 @@ export type RequestRoute =
   | 'hashed-asset'
   /** The ffmpeg.wasm core: cached on install (or on first use if that failed), by the core's version. */
   | 'ffmpeg-core'
-  /** The Google Fonts stylesheet: the cache at once, refreshed from the network behind it. */
-  | 'font-stylesheet'
-  /** A Google Fonts file (its URL is versioned): the cache, else the network, kept for later. */
+  /** The default SoundFont of KaleidBeat `.bmd` charts: cached when a chart first needs it, by its file name. */
+  | 'soundfont'
+  /** A UI font file (content-hashed, under `/assets/`): the fonts' own cache, else the network, kept for later. */
   | 'font-file'
   /** Not handled: the browser fetches it as if there were no service worker. */
   | 'network';
@@ -50,37 +50,52 @@ export interface RequestFacts {
 /** Every cache this worker creates starts with this, so activation can drop the ones a deploy no longer uses. */
 export const CACHE_PREFIX = 'be-music-play-';
 /**
- * The UI fonts' cache. Font URLs are versioned by Google, so it outlives deploys. `v2` drops the first cache, which could
- * hold opaque answers: under the cross-origin isolation the player now runs with (COEP), reading one back throws, and
- * the page lost the Google Fonts stylesheet and drew every skin with fallback faces.
+ * The UI fonts' cache. The files are content-hashed and seldom change, and there are a few hundred of them, so they have
+ * a cache that outlives deploys instead of a place in each deploy's shell; activation drops the files a new build no
+ * longer names ({@link staleFontURLs}). `v3` drops the caches of the Google Fonts the player loaded before it bundled its own.
  */
-export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v2`;
+export const FONT_CACHE_NAME = `${CACHE_PREFIX}fonts-v3`;
 /** The cache key of the app shell's HTML. */
 export const SHELL_URL = '/';
-/** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
-export const FFMPEG_CORE_URLS: readonly string[] = ['/ffmpeg-core/ffmpeg-core.js', '/ffmpeg-core/ffmpeg-core.wasm'];
+/**
+ * The cache of the default SoundFont (`DEFAULT_SOUND_FONT.servedPath` in `@be-music/audio-synth`). The file's name
+ * carries what it was built from, so the cache outlives deploys and holds the one font fetched last
+ * ({@link staleSoundFontURLs}).
+ */
+export const SOUND_FONT_CACHE_NAME = `${CACHE_PREFIX}soundfont-v1`;
 /** How long a page load waits for the network before it serves the cached shell. */
 export const NAVIGATION_TIMEOUT_MS = 5000;
 
-const FONT_STYLESHEET_HOST = 'fonts.googleapis.com';
-const FONT_FILE_HOST = 'fonts.gstatic.com';
 /** Same-origin paths that are dynamic: the Worker's routes and the embed page, which stays outside the app. */
 const NETWORK_ONLY_PREFIXES = ['/api/', '/__url-load-proxy', '/embed/'];
-const NETWORK_ONLY_PATHS = new Set(['/api', '/embed', '/sw.js']);
+const NETWORK_ONLY_PATHS = new Set(['/api', '/embed', '/sw.js', '/session-renewed']);
 
 /** The cache of one deploy's shell. */
 export function shellCacheName(version: string): string {
   return `${CACHE_PREFIX}shell-${version}`;
 }
 
-/** The cache of one `@ffmpeg/core` version. */
+/** The ffmpeg.wasm core the player loads (`FFMPEG_CORE_URL` / `FFMPEG_WASM_URL` in player-browser), cached on install. */
+export function ffmpegCoreURLs(ffmpegCoreVersion: string): string[] {
+  return ['ffmpeg-core.js', 'ffmpeg-core.wasm'].map((name) => `/ffmpeg-core/${ffmpegCoreVersion}/${name}`);
+}
+
+/**
+ * The cache of one `@ffmpeg/core` version. Named `ffmpeg-core-` rather than the earlier `ffmpeg-`, so activation drops
+ * the caches that hold the core under its earlier URLs, which had no version.
+ */
 export function ffmpegCoreCacheName(ffmpegCoreVersion: string): string {
-  return `${CACHE_PREFIX}ffmpeg-${ffmpegCoreVersion}`;
+  return `${CACHE_PREFIX}ffmpeg-core-${ffmpegCoreVersion}`;
 }
 
 /** The caches a worker built from `manifest` keeps; activation deletes every other cache of this worker. */
 export function currentCacheNames(manifest: PrecacheManifest): string[] {
-  return [shellCacheName(manifest.version), ffmpegCoreCacheName(manifest.ffmpegCoreVersion), FONT_CACHE_NAME];
+  return [
+    shellCacheName(manifest.version),
+    ffmpegCoreCacheName(manifest.ffmpegCoreVersion),
+    FONT_CACHE_NAME,
+    SOUND_FONT_CACHE_NAME,
+  ];
 }
 
 /** The caches to delete on activation: this worker's caches from earlier deploys. Other caches on the origin stay. */
@@ -113,49 +128,33 @@ export function routeRequest(request: RequestFacts, origin: string, precached: R
   } catch {
     return 'network';
   }
-  if (url.origin !== origin) {
-    if (url.protocol !== 'https:') return 'network';
-    if (url.hostname === FONT_STYLESHEET_HOST && url.pathname.startsWith('/css')) return 'font-stylesheet';
-    if (url.hostname === FONT_FILE_HOST) return 'font-file';
-    return 'network';
-  }
+  if (url.origin !== origin) return 'network';
   const { pathname } = url;
   if (isNetworkOnlyPath(pathname)) return 'network';
   if (request.mode === 'navigate') {
     return request.destination === 'document' && !looksLikeFile(pathname) ? 'shell-navigation' : 'network';
   }
-  if (pathname.startsWith('/assets/')) return 'hashed-asset';
+  if (pathname.startsWith('/assets/')) return pathname.endsWith('.woff2') ? 'font-file' : 'hashed-asset';
   if (pathname.startsWith('/ffmpeg-core/')) return url.search === '' ? 'ffmpeg-core' : 'network';
+  if (pathname.startsWith('/soundfont/')) return url.search === '' ? 'soundfont' : 'network';
   if (precached.has(pathname + url.search)) return 'precached';
   return 'network';
 }
 
-/**
- * Whether a network response may be stored: a complete, successful answer, never an opaque one. The worker fetches the
- * fonts with CORS ({@link fontFetchInit}), because an opaque answer carries no `Cross-Origin-Resource-Policy` and a
- * cross-origin isolated page (and this worker, served with the same COEP) cannot read it back from the cache.
- */
+/** The SoundFonts to drop from the cache once `current` is asked for: every other one, as a newer build names its own. */
+export function staleSoundFontURLs(cached: readonly string[], current: string): string[] {
+  return cached.filter((url) => url !== current);
+}
+
+/** The cached font files to drop on activation: those the build's `fontFiles` no longer name. */
+export function staleFontURLs(cached: readonly string[], fontFiles: readonly string[]): string[] {
+  const current = new Set(fontFiles);
+  return cached.filter((url) => !current.has(new URL(url).pathname));
+}
+
+/** Whether a network response may be stored: a complete, successful answer whose body can be read back. */
 export function isCacheableResponse(response: { status: number; type: string }): boolean {
   return (
     response.status === 200 && (response.type === 'basic' || response.type === 'cors' || response.type === 'default')
   );
-}
-
-/**
- * How the worker fetches a Google Fonts stylesheet or file: with CORS and no credentials, whatever mode the page asked
- * in (a `<link rel="stylesheet">` asks `no-cors`). Google answers with `Access-Control-Allow-Origin: *`, so the answer
- * is a readable `cors` one the cache can hand back under COEP.
- */
-export const fontFetchInit: RequestInit = { mode: 'cors', credentials: 'omit' };
-
-/**
- * The font files a Google Fonts stylesheet names (`url(https://fonts.gstatic.com/…)`), each once, in order. Install
- * caches them so the UI fonts show offline from the first start.
- */
-export function extractFontFileURLs(css: string): string[] {
-  const urls = new Set<string>();
-  for (const match of css.matchAll(/url\((['"]?)(https:\/\/fonts\.gstatic\.com\/[^'")\s]+)\1\)/g)) {
-    urls.add(match[2]!);
-  }
-  return [...urls];
 }

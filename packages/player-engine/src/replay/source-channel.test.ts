@@ -12,6 +12,13 @@ test.each([
   ['4O', '2O'],
   ['5Q', '1Q'],
   ['d1', '11'],
+  // KaleidBeat's potions and judged FREE ZONEs.
+  ['F3', '13'],
+  ['G6', '26'],
+  ['SF', '17'],
+  ['SG', '17'],
+  ['SH', '27'],
+  ['SI', '27'],
 ])('original event channel %s resolves to playable lane %s', (channel, expected) => {
   expect(resolveReplaySourceChannel({ channel: '15', event: { channel } })).toBe(expected);
 });

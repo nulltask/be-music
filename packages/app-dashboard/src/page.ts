@@ -1,21 +1,27 @@
 import {
   html,
   nothing,
-  unsafeHTML,
   renderHTML,
+  avatarTemplate,
   serviceHeaderTemplate,
   serviceFooterTemplate,
   serviceSkipLinkTemplate,
 } from '@be-music/service-web-theme/server';
 import {
   resolveLocale,
-  SERVICE_CSS,
+  SERVICE_STYLESHEET_PATH,
+  SERVICE_LABELS,
   SERVICE_FOOTER_LINK_CLASS,
   configuredServiceOrigins,
   serviceOrigins,
+  serviceSite,
   type BuildInfo,
   type Locale,
+  type ServiceAccountMenu,
+  type ServiceAccountMenuLink,
 } from '@be-music/service-web-theme';
+import { buttonIcon } from './button-icon.ts';
+import { IMAGES } from './images.generated.ts';
 
 /** The public profile combined with the Accounts session's guest status. */
 export interface DashboardAccount {
@@ -33,6 +39,9 @@ export function serviceLinks(hostname: string): { play: string; scoreboard: stri
   return { play: origins.play, scoreboard: origins.scoreboard };
 }
 
+/** The Registry next to this Dashboard host (`registry.be-music.app` beside `be-music.app`). */
+export const registryLink = (hostname: string) => `https://registry.${serviceSite(hostname)}/`;
+
 /** Japanese when the browser prefers it, English otherwise. `?lang=` and the language cookie win in `resolveLocale`. */
 export function pickLocale(acceptLanguage: string | null): Locale {
   return resolveLocale({ acceptLanguage: acceptLanguage ?? undefined });
@@ -40,24 +49,28 @@ export function pickLocale(acceptLanguage: string | null): Locale {
 
 const TEXT = {
   ja: {
-    title: 'Be-Music Dashboard',
-    signedIn: (name: string, handle: string) => `${name}（@${handle}）でログイン中です。`,
-    anonymous: (handle: string) =>
-      `ゲストアカウント @${handle} でログイン中です。パスキー・Google・Discord で保存すると、ほかの端末でも使えます。`,
-    signedOut: 'ログインしていません。',
+    title: 'ダッシュボード',
+    guest: 'ゲスト',
+    guestHint: 'ログイン方法を追加すると、ほかの端末でもこのアカウントを使えます。',
+    signedOut: 'ログインすると、プレイの記録やライブラリを確認できます。',
+    signIn: '新規登録・ログイン',
     play: 'プレイする',
-    scoreboard: 'ランキングを見る',
-    note: 'このページは仮のダッシュボードです。',
+    history: 'プレイの記録',
+    collection: 'ライブラリと作品',
+    services: 'サービス',
+    descriptions: { play: '楽曲をプレイする', scoreboard: 'ランキングを見る', registry: '楽曲を探す・公開する' },
   },
   en: {
-    title: 'Be-Music Dashboard',
-    signedIn: (name: string, handle: string) => `Signed in as ${name} (@${handle}).`,
-    anonymous: (handle: string) =>
-      `Signed in as a guest, @${handle}. Keep the account with a passkey, Google or Discord to use it on other devices.`,
-    signedOut: 'Not signed in.',
-    play: 'Play',
-    scoreboard: 'Scoreboard',
-    note: 'This is a temporary dashboard.',
+    title: 'Dashboard',
+    guest: 'Guest',
+    guestHint: 'Add a sign-in method to use this account on other devices.',
+    signedOut: 'Sign in to see your play history and library.',
+    signIn: 'Sign up or sign in',
+    play: 'Play now',
+    history: 'Play history',
+    collection: 'Library and releases',
+    services: 'Services',
+    descriptions: { play: 'Play tracks', scoreboard: 'View rankings', registry: 'Find and publish tracks' },
   },
 } as const;
 
@@ -70,56 +83,102 @@ export function escapeHTML(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+function dashboardActivity(input: {
+  locale: Locale;
+  accountId: string;
+  play: string;
+  scoreboard: string;
+  registry: string;
+}) {
+  const t = TEXT[input.locale];
+  return html`<div class="grid gap-4 md:grid-cols-2">
+    <section class="grid min-w-0 content-start gap-5 rounded-xl border p-5 sm:p-6" aria-labelledby="history-heading">
+      <h2 class="text-lg font-semibold tracking-tight" id="history-heading">${t.history}</h2>
+      <div
+        data-scoreboard-summary
+        data-scoreboard-origin=${input.scoreboard}
+        data-play-origin=${input.play}
+        data-account-id=${input.accountId}
+      ></div>
+    </section>
+    <section class="grid min-w-0 content-start gap-5 rounded-xl border p-5 sm:p-6" aria-labelledby="collection-heading">
+      <h2 class="text-lg font-semibold tracking-tight" id="collection-heading">${t.collection}</h2>
+      <div
+        data-registry-summary
+        data-registry-origin=${input.registry}
+        data-play-origin=${input.play}
+        data-account-id=${input.accountId}
+      ></div>
+    </section>
+  </div>`;
+}
+
+/**
+ * The account menu on this host: the Dashboard when the page is another one (`dashboard`), the player's Scoreboard
+ * page, then Account settings and the sign-out form.
+ */
+export function dashboardAccountMenu(
+  locale: Locale,
+  account: DashboardAccount | undefined,
+  scoreboard: string,
+  options: { dashboard?: boolean } = {},
+): ServiceAccountMenu {
+  const ja = locale === 'ja';
+  const links: ServiceAccountMenuLink[] = [];
+  if (options.dashboard === true)
+    links.push({ kind: 'dashboard', label: ja ? 'ダッシュボード' : 'Dashboard', href: '/dashboard' });
+  if (account !== undefined && account.handle !== '')
+    links.push({
+      kind: 'player',
+      label: ja ? 'Scoreboard の自分のページ' : 'Your Scoreboard page',
+      href: new URL(`/players/${encodeURIComponent(account.handle)}`, scoreboard).href,
+    });
+  return { links, signOut: { formAction: '/sign-out' } };
+}
+
 export function renderDashboard(input: {
   account: DashboardAccount | undefined;
+  /** The Accounts `sub` of the signed-in account; the Registry and Scoreboard cards show this account's summary only. */
+  accountId?: string;
   hostname: string;
   locale: Locale;
   showDonateLink?: boolean;
   buildInfo?: BuildInfo;
   requestURL?: string;
-  links?: { play: string; scoreboard: string; donate: string };
+  links?: { play: string; scoreboard: string; donate: string; registry?: string };
 }): string {
   const t = TEXT[input.locale];
   const links = input.links ?? { ...serviceLinks(input.hostname), donate: `https://donate.${input.hostname}/` };
+  const registry = links.registry ?? registryLink(input.hostname);
   const donate = input.showDonateLink
     ? html` ·
         <a class=${SERVICE_FOOTER_LINK_CLASS} href=${links.donate}>${input.locale === 'ja' ? '寄付' : 'Donate'}</a>`
     : nothing;
-  const footer = serviceFooterTemplate({
-    current: 'dashboard',
+  const services = {
+    current: 'dashboard' as const,
     hostname: input.hostname,
     // The Worker's own origin and its configured siblings: a workers.dev deployment shares no parent domain.
-    origins: configuredServiceOrigins({ dashboard: input.requestURL, play: links.play, scoreboard: links.scoreboard }),
+    origins: configuredServiceOrigins({
+      dashboard: input.requestURL,
+      play: links.play,
+      scoreboard: links.scoreboard,
+      registry,
+    }),
+  };
+  const footer = serviceFooterTemplate({
+    ...services,
     navLabel: input.locale === 'ja' ? 'サービス' : 'Services',
-    siteHTML: renderHTML(html`Be-Music${donate}`),
+    siteHTML: renderHTML(
+      html`<a class=${SERVICE_FOOTER_LINK_CLASS} href="/"
+          >${input.locale === 'ja' ? 'Be-Music について' : 'About Be-Music'}</a
+        >${donate}`,
+    ),
     buildInfo: input.buildInfo,
     locale: input.locale,
   });
-  const status =
-    input.account === undefined
-      ? t.signedOut
-      : input.account.anonymous
-        ? t.anonymous(input.account.handle)
-        : t.signedIn(input.account.displayName, input.account.handle);
-  const accountHref = input.account === undefined ? '/login' : '/account';
-  const accountLabel =
-    input.account === undefined
-      ? input.locale === 'ja'
-        ? 'ログイン'
-        : 'Sign in'
-      : input.locale === 'ja'
-        ? 'アカウント管理'
-        : 'Manage account';
-  const serviceCard = (href: string, title: string, description: string, open: string) =>
-    html` <a
-      class="card hover:bg-accent focus-visible:ring-ring/50 focus-visible:ring-3 gap-3 px-4 no-underline outline-none"
-      data-size="sm"
-      href=${href}
-    >
-      <h3 class="font-medium">${title}</h3>
-      <p class="text-muted-foreground flex-1">${description}</p>
-      <span class="font-medium">${open} <span aria-hidden="true">→</span></span>
-    </a>`;
+  const account = input.account;
+  const accountHref = account === undefined ? '/sign-in' : '/account';
+  const destinations = { play: links.play, scoreboard: links.scoreboard, registry };
   return renderHTML(
     html`<!doctype html>
       <html lang=${input.locale}>
@@ -127,55 +186,81 @@ export function renderDashboard(input: {
           <meta charset="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="robots" content="noindex" />
-          <title>${t.title}</title>
-          ${unsafeHTML(`<style>${SERVICE_CSS}</style>`)}
+          <title>Be-Music Dashboard</title>
+          <link rel="icon" type="image/svg+xml" href=${IMAGES.favicon.path} />
+          <link rel="stylesheet" href=${SERVICE_STYLESHEET_PATH} />
         </head>
-        <body class="bg-background text-foreground min-h-svh antialiased">
+        <body
+          class="bg-background text-foreground min-h-svh antialiased max-[380px]:[&>header>div:first-child]:flex-wrap"
+        >
           ${serviceSkipLinkTemplate(input.locale)}
           ${serviceHeaderTemplate({
+            services,
             locale: input.locale,
             title: 'Be-Music Dashboard',
-            homeHref: '/',
+            homeHref: '/dashboard',
             playHref: links.play,
             accountHref,
             account: input.account,
-            requestURL: input.requestURL ?? '/',
+            accountMenu: dashboardAccountMenu(input.locale, input.account, links.scoreboard),
+            requestURL: input.requestURL ?? '/dashboard',
           })}
           <main class="mx-auto max-w-5xl px-4 pt-8 pb-12" id="main">
-            <div class="mb-6">
-              <h1 class="text-2xl font-semibold tracking-tight">
-                ${input.locale === 'ja' ? 'ダッシュボード' : 'Dashboard'}
-              </h1>
-              <p class="text-muted-foreground text-sm">
-                ${input.locale === 'ja' ? 'アカウントと、それぞれの Be-Music サービスへ。' : 'Your account and Be-Music services, in one place.'}
-              </p>
+            <h1 class="text-2xl font-semibold tracking-tight">${t.title}</h1>
+            <div
+              class="my-7 flex flex-wrap items-center justify-between gap-5"
+              data-state=${!account ? 'signed-out' : account.anonymous ? 'anonymous' : 'signed-in'}
+            >
+              ${
+                account
+                  ? html`
+                      <div class="flex min-w-0 flex-1 basis-56 items-center gap-4">
+                        ${avatarTemplate({ src: account.avatarURL, size: 64, className: 'shrink-0', alt: '' })}
+                        <div class="min-w-0 [overflow-wrap:anywhere]">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <bdi class="text-xl font-semibold">${account.displayName}</bdi>
+                            ${account.anonymous ? html`<span class="badge" data-variant="outline">${t.guest}</span>` : nothing}
+                          </div>
+                          <p class="text-muted-foreground text-sm">@${account.handle}</p>
+                          ${account.anonymous ? html`<p class="text-muted-foreground mt-1 text-sm">${t.guestHint}</p>` : nothing}
+                        </div>
+                      </div>
+                    `
+                  : html`<div class="grid justify-items-start gap-3">
+                      <p class="text-muted-foreground text-sm">${t.signedOut}</p>
+                      <a class="btn no-underline" data-size="sm" href="/sign-in">${t.signIn}</a>
+                    </div>`
+              }
+              <a class="btn min-h-11 w-full no-underline sm:w-auto sm:min-w-36" href=${links.play}
+                >${buttonIcon('play')}${t.play}</a
+              >
             </div>
-            <section class="card mb-8" data-size="sm" aria-labelledby="account-heading">
-              <header><h2 id="account-heading">${input.locale === 'ja' ? 'アカウント' : 'Account'}</h2></header>
-              <section class="grid gap-4">
-                <p
-                  class="text-muted-foreground text-sm"
-                  data-state=${input.account === undefined ? 'signed-out' : input.account.anonymous ? 'anonymous' : 'signed-in'}
-                >
-                  ${status}
-                </p>
-                <div class="flex flex-wrap gap-2">
-                  <a class="btn no-underline" data-size="sm" href=${accountHref}>${accountLabel}</a>
-                  ${input.account === undefined ? nothing : html`<form method="post" action="/sign-out"><button class="btn" data-size="sm" data-variant="outline" type="submit">${input.locale === 'ja' ? 'ログアウト' : 'Sign out'}</button></form>`}
-                </div>
-              </section>
-            </section>
-            <section aria-labelledby="services-heading">
-              <h2 class="mb-4 text-lg font-semibold tracking-tight" id="services-heading">
-                ${input.locale === 'ja' ? 'サービス' : 'Services'}
-              </h2>
-              <nav class="grid gap-4 sm:grid-cols-2" aria-label=${input.locale === 'ja' ? 'サービス' : 'Services'}>
-                ${serviceCard(links.play, 'Play', input.locale === 'ja' ? 'BMS・bmson の譜面をブラウザでプレイ。' : 'Play BMS and bmson charts in your browser.', t.play)}
-                ${serviceCard(links.scoreboard, 'Scoreboard', input.locale === 'ja' ? 'スコアやプレイヤーの記録をチェック。' : 'Explore scores, rankings and player records.', t.scoreboard)}
+            ${account && input.accountId ? dashboardActivity({ locale: input.locale, accountId: input.accountId, ...destinations }) : nothing}
+            <section class="mt-9" aria-labelledby="services-heading">
+              <h2 class="mb-4 text-lg font-semibold tracking-tight" id="services-heading">${t.services}</h2>
+              <nav class="grid gap-3 md:grid-cols-3" aria-label=${t.services}>
+                ${(['play', 'scoreboard', 'registry'] as const).map(
+                  (service) =>
+                    html` <a
+                      class="hover:bg-muted flex items-center gap-3 rounded-xl border p-4 no-underline"
+                      data-card-link
+                      href=${destinations[service]}
+                    >
+                      <span class="bg-muted grid size-9 shrink-0 place-items-center rounded-lg"
+                        >${buttonIcon(service)}</span
+                      >
+                      <span class="grid min-w-0 gap-1 text-sm"
+                        ><span class="font-semibold">${SERVICE_LABELS[service]}</span>
+                        <span class="text-muted-foreground">${t.descriptions[service]}</span></span
+                      >
+                      <span class="text-muted-foreground ms-auto" aria-hidden="true">→</span>
+                    </a>`,
+                )}
               </nav>
             </section>
           </main>
           ${footer}
+          ${input.accountId === undefined ? nothing : html`<script type="module" src="/assets/dashboard.js"></script>`}
         </body>
       </html>`,
   );

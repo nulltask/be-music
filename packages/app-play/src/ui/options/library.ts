@@ -1,3 +1,5 @@
+import { optionSettingsSync } from '../../option-settings-sync.ts';
+import { localOnly } from '../../local-only.ts';
 import { optionDefault } from '../../option-defaults.ts';
 import { paneOptions, selectBinding } from '../../pane-controls.ts';
 import { onPlayerLangChange, playerLang } from '../../player-copy.ts';
@@ -7,10 +9,11 @@ import { optionLabel } from './labels.ts';
 import { LocalDataPanel } from '../../local-data-panel.ts';
 import { parseURLMediaParams } from '../../url-load.ts';
 import { mountBemuseServerManager } from './bemuse-servers.ts';
+import { mountExternalSourceManager } from './external-sources.ts';
 import { mountCourseTableManager } from './course-tables.ts';
 import type { ReplayAutoSaveRule } from '../../services/replay-slots.ts';
 import type { OptionsDialog } from './index.ts';
-/** Each replay slot auto-save rule, as beatoraja's launcher names it. */
+/** Each replay slot auto-save rule: beatoraja's as its launcher names them, then LR2's own. */
 const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
   'Never (save by hand)': 'never',
   'Better EX score': 'score-update',
@@ -23,6 +26,8 @@ const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
   'Better or equal clear lamp': 'clear-update-or-equal',
   'Any of them better': 'any-update',
   Always: 'always',
+  'Clear (LR2)': 'lr2:clear',
+  'Full combo (LR2)': 'lr2:full-combo',
 };
 
 /**
@@ -32,6 +37,7 @@ const REPLAY_AUTO_SAVE_LABELS: Record<string, ReplayAutoSaveRule> = {
 export function buildLibraryFolder(this: OptionsDialog): void {
   // Where charts come from, one tab each (`librarySources`): folders and files on this device, Bemuse music servers,
   // difficulty tables.
+  optionSettingsSync.onSourceSyncChange(() => this.library.membership.refreshSourceModes());
   const folderManager = document.createElement('div');
   folderManager.dataset.rememberedFolderManager = '';
   this.place('localFolders').addElement(folderManager);
@@ -44,7 +50,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   mountBemuseServerManager(bemuseServers, {
     library: this.library,
     setStatus: (text) => this.setStatus(text),
-    saveSettings: () => this.scheduleSettingsSave(),
+    saveSettings: (mode) => this.scheduleSettingsSave(mode),
   });
   // Bemuse's own volume for each server song (its `replaygain`). Read as a play starts, so it is locked while one runs.
   this.trackPlayOption(
@@ -59,9 +65,19 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   const courseTables = document.createElement('div');
   this.place('courseTables').addElement(courseTables);
   mountCourseTableManager(courseTables, {
+    localOnly,
     library: this.library,
     setStatus: (text) => this.setStatus(text),
     saveSettings: () => this.scheduleSettingsSave(),
+  });
+  // Catalogs and release manifests from other sites, synced with the settings and listed on every load.
+  const externalSources = document.createElement('div');
+  this.place('externalSources').addElement(externalSources);
+  mountExternalSourceManager(externalSources, {
+    library: this.library,
+    setStatus: (text) => this.setStatus(text),
+    saveSettings: (mode) => this.scheduleSettingsSave(mode),
+    openLibraryAdd: (request) => this.deps.openLibraryAdd(request),
   });
 
   const urlParams = parseURLMediaParams(window.location.href);
@@ -85,7 +101,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
     .on('click', () => urls['load']());
   // Play-history auto-save — OFF by default. When enabled, every finished play downloads its replay
   // (`*.bmplay.json`, the raw input replay defined in `@be-music/player-engine/replay`) as soon as the result scene
-  // mounts. The file feeds the `bms-replay` CLI, which re-derives LR2 / beatoraja / That-Which-Must-Not-Be-Named scores from the replay.
+  // mounts. The file feeds the `bms-replay` CLI, which re-derives LR2 / beatoraja / DX Mode scores from the replay.
   // The value is LATCHED at song start (`lockReplayOptionsForPlay`) and the controller is disabled while a song
   // is playing — replay options cannot change mid-play.
   this.replaySaveController = this.place('autoSaveReplay')
@@ -105,7 +121,7 @@ export function buildLibraryFolder(this: OptionsDialog): void {
   );
   // Slots select a replay from history when its result meets the rule or the player assigns it by hand.
   for (const slot of [1, 2, 3, 4] as const) {
-    selectBinding(
+    this.sceneSettingControllers[`replaySlotAutoSave${slot}`] = selectBinding(
       this.place(`replaySlotAutoSave${slot}`),
       this.guiState,
       `replaySlotAutoSave${slot}`,

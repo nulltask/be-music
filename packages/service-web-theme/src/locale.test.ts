@@ -18,9 +18,13 @@ describe('locale cookie and links', () => {
     expect(localeFromCookie(null)).toBeUndefined();
   });
 
+  test('ignores a cookie it cannot decode', () => {
+    expect(localeFromCookie('be-music-lang=%')).toBeUndefined();
+  });
+
   test('keeps the other query parameters when switching language', () => {
-    expect(withLocale('https://accounts.be-music.app/login?client_id=play', 'ja')).toBe(
-      '/login?client_id=play&lang=ja',
+    expect(withLocale('https://accounts.be-music.app/sign-in?client_id=play', 'ja')).toBe(
+      '/sign-in?client_id=play&lang=ja',
     );
   });
 

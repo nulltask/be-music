@@ -22,18 +22,13 @@ const TEXT = {
     cancel: 'Cancel',
     or: 'or',
     signUpTitle: 'Create your account',
-    signUpLead: 'Pick a handle and a name. Your browser then makes a passkey for it.',
-    keepTitle: 'Keep this account',
+    signUpLead: 'Choose a sign-in method. After you create your account, choose a handle and display name.',
+    keepTitle: 'Add a sign-in method',
     keepLead:
-      'Give your anonymous account a handle and a name. Your browser then makes a passkey, so its plays join the rankings.',
+      'Add a sign-in method to your guest account to join the rankings. Next, choose a handle and display name.',
     signUpGoogle: 'Sign up with Google',
     signUpDiscord: 'Sign up with Discord',
-    orPasskey: 'or with a passkey',
-    handle: 'Handle',
-    handleHint: '3 to 15 letters, digits or _. It names your page.',
-    displayName: 'Name',
-    nameHint: 'Up to 32 characters, in any script. The rankings show it.',
-    createPasskey: 'Create passkey',
+    signUpPasskey: 'Sign up with a passkey',
   },
   ja: {
     signIn: 'ログイン',
@@ -45,24 +40,20 @@ const TEXT = {
     cancel: 'キャンセル',
     or: 'または',
     signUpTitle: 'アカウントを作成',
-    signUpLead: 'ユーザー名と表示名を決めます。そのあと、ブラウザがパスキーを作ります。',
-    keepTitle: 'このアカウントを残す',
+    signUpLead: 'ログイン方法を選んでください。ユーザー名と表示名は、アカウントを作ったあとに決めます。',
+    keepTitle: 'ログイン方法を追加',
     keepLead:
-      '匿名アカウントにユーザー名と表示名を付けます。ブラウザがパスキーを作ると、そのプレイがランキングに載ります。',
+      'ゲストアカウントにログイン方法を追加すると、ランキングに参加できます。ユーザー名と表示名は、そのあとに決めます。',
     signUpGoogle: 'Google で登録',
     signUpDiscord: 'Discord で登録',
-    orPasskey: 'またはパスキーで',
-    handle: 'ユーザー名',
-    handleHint: '英数字と _ で 3〜15 文字。ページの名前になります。',
-    displayName: '表示名',
-    nameHint: 'どの文字でも 32 文字まで。ランキングに表示されます。',
-    createPasskey: 'パスキーを作成',
+    signUpPasskey: 'パスキーで登録',
   },
 } as const;
 
 export interface AuthButtonInput {
   label: string;
   action?: string;
+  disabled?: boolean;
   method?: keyof typeof ICONS;
   type?: 'button' | 'submit';
   variant?: 'outline' | 'ghost' | 'link';
@@ -74,6 +65,7 @@ export function authButtonTemplate(input: AuthButtonInput): TemplateResult {
   return html`<button
     class=${input.className ?? 'btn w-full whitespace-normal'}
     type=${input.type ?? 'button'}
+    ?disabled=${input.disabled === true}
     data-auth-action=${ifDefined(input.action)}
     data-variant=${ifDefined(input.variant)}
   >
@@ -111,10 +103,10 @@ export function authPanelTemplate(input: {
       }),
     )}
   </div>`;
-  const divider = html`<div class="text-muted-foreground flex items-center gap-3 text-xs" role="separator">
-    <span class="bg-border h-px flex-1"></span>${signingIn ? t.or : t.orPasskey}<span
-      class="bg-border h-px flex-1"
-    ></span>
+  // Basecoat's separator; its label masks the rule with the dialog's popover colour rather than the page's.
+  const divider = html`<div class="field-separator">
+    <hr class="my-0" role="separator" />
+    <span class="bg-popover">${t.or}</span>
   </div>`;
   const status = html`<be-music-status
     class="text-destructive text-sm"
@@ -133,35 +125,11 @@ export function authPanelTemplate(input: {
           ${authButtonTemplate({ action: 'open-sign-up', label: t.noAccount, variant: 'link', className: 'btn px-0' })}${cancel}
         </footer>
       </div>`
-    : html`<form
-        class="account-dialog-body max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto"
-        data-auth-sign-up-form
-        method="dialog"
-      >
-        ${heading}${providers}${divider}
-        <label class="field grid gap-2"
-          ><span>${t.handle}</span
-          ><input
-            class="input"
-            name="handle"
-            required
-            minlength="3"
-            maxlength="15"
-            pattern="[A-Za-z0-9_]{3,15}"
-            autocomplete="username webauthn"
-            spellcheck="false"
-          /><small class="text-muted-foreground text-xs">${t.handleHint}</small></label
-        >
-        <label class="field grid gap-2"
-          ><span>${t.displayName}</span
-          ><input class="input" name="displayName" required maxlength="64" autocomplete="nickname" /><small
-            class="text-muted-foreground text-xs"
-            >${t.nameHint}</small
-          ></label
-        >
-        ${status}
-        <footer class="flex justify-end gap-2">
-          ${cancel}${authButtonTemplate({ type: 'submit', label: t.createPasskey, method: 'passkey', className: 'btn' })}
-        </footer>
-      </form>`;
+    : html`<div class="account-dialog-body max-h-[calc(100dvh-4rem)] space-y-4 overflow-y-auto">
+        ${heading}
+        <section class="grid gap-3">
+          ${authButtonTemplate({ action: 'sign-up', method: 'passkey', label: t.signUpPasskey })}${divider}${providers}${status}
+        </section>
+        <footer class="flex justify-end gap-2">${cancel}</footer>
+      </div>`;
 }

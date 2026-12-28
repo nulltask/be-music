@@ -32,7 +32,7 @@ import {
 } from '@be-music/player-engine/course';
 import {
   resolveLibraryChartDifficulty,
-  resolveLibraryChartPlayVariant,
+  resolveLibraryChartKeyMode,
   type LibraryChart,
   type LibraryCourse,
   type LibraryFolder,
@@ -191,7 +191,7 @@ export class CourseMaker {
     if (draft === undefined) return { ok: false, reason: 'not-making' };
     const result = appendCourseDraftStage(draft, {
       md5: md5 ?? '',
-      keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+      keyMode: resolveLibraryChartKeyMode(chartEntry),
       title: chartEntry.title,
       ...(chartEntry.subtitle !== undefined ? { subtitle: chartEntry.subtitle } : {}),
       ...(chartEntry.artist !== undefined ? { artist: chartEntry.artist } : {}),
@@ -341,13 +341,14 @@ export class CourseMaker {
   }
 
   /**
-   * Steps the connection after stage `slot + 1` of a saved NONSTOP course (LR2's buttons 240-248). Returns the edited
-   * course, or `undefined` when `course` is not a saved NONSTOP course or is read-only.
+   * Steps the connection after stage `slot + 1` of a saved NONSTOP course (LR2's buttons 240-248; past the last stage,
+   * the one LR2 keeps in the course's header). Returns the edited course, or `undefined` when `course` is not a saved
+   * NONSTOP course or is read-only.
    */
   stepConnection(course: CourseDefinition, slot: number, delta: number): CourseDefinition | undefined {
     if (!this.owns(course) || course.release || course.kind !== 'nonstop' || course.source.format !== 'lr2crs')
       return undefined;
-    const current = parseLR2NonstopConnections(course.source.header)[slot] ?? 'fade';
+    const current = course.connections?.[slot] ?? parseLR2NonstopConnections(course.source.header)[slot] ?? 'fade';
     const edited = withNonstopConnection(course, slot, stepLR2NonstopConnection(current, delta));
     return this.replace(course, edited);
   }
@@ -450,9 +451,10 @@ export function createRandomMixEntry(kind: 'expert' | 'nonstop'): LibraryCourse 
 }
 
 /**
- * The course folders of the player's own courses, one per course kind (EXPERT, NONSTOP, GRADE): each lists its saved
- * courses, newest first and matched to local charts, then a NEW COURSE bar, then (EXPERT and NONSTOP only) a RANDOM
- * MIX bar, as LR2's course folders do. A drawn RANDOM MIX is one of the saved courses.
+ * The course folders of the player's own courses, one per course kind (EXPERT, NONSTOP, GRADE): each lists the saved
+ * courses, newest first and matched to local charts, then a NEW
+ * COURSE bar, then (EXPERT and NONSTOP only) a RANDOM MIX bar, as LR2's course folders do. A drawn RANDOM MIX is one of
+ * the saved courses.
  */
 export function resolveCourseMakerFolders(
   courses: readonly CourseDefinition[],
@@ -493,7 +495,7 @@ export function createRandomMixChart(
     chart: chartEntry,
     md5: md5.toLowerCase(),
     folder: `${chartEntry.sourceId}/${slash < 0 ? '' : chartEntry.chartPath.slice(0, slash)}`,
-    keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+    keyMode: resolveLibraryChartKeyMode(chartEntry),
     level: Number.isFinite(level) ? Math.trunc(level) : 0,
     minBPM: Math.trunc(bpm.min),
     maxBPM: Math.trunc(bpm.max),
@@ -522,7 +524,7 @@ export function createRandomMixCandidate(
   return {
     chart: chartEntry,
     folder: `${chartEntry.sourceId}/${slash < 0 ? '' : chartEntry.chartPath.slice(0, slash)}`,
-    keyMode: Number(resolveLibraryChartPlayVariant(chartEntry)),
+    keyMode: resolveLibraryChartKeyMode(chartEntry),
     level: Number.isFinite(level) ? Math.trunc(level) : 0,
     ...(difficulty === undefined
       ? {}

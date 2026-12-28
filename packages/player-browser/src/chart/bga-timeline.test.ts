@@ -12,6 +12,7 @@ import {
   pickActiveBGAKey,
   resolveBGAImageRect,
   resolveBGAStacks,
+  resolveOverflowBGAImageRect,
   resolveNonstopBGAAlpha,
   splitNonstopBGATimeline,
   toBrowserBGATimeline,
@@ -133,6 +134,8 @@ describe('isVideoExtension', () => {
   it('recognizes browser/video BGA extensions case-insensitively', () => {
     expect(isVideoExtension('movie.MPG')).toBe(true);
     expect(isVideoExtension('movie.webm')).toBe(true);
+    expect(isVideoExtension('movie.m1v')).toBe(true);
+    expect(isVideoExtension('movie.M2V')).toBe(true);
     expect(isVideoExtension('image.png')).toBe(false);
   });
 });
@@ -532,5 +535,43 @@ describe('clipBGACuesToWindow', () => {
       'B2',
     ]);
     expect(clipBGACuesToWindow([], { startSeconds: 0, endSeconds: 3 })).toEqual([]);
+  });
+});
+
+describe('resolveOverflowBGAImageRect', () => {
+  const rect = { x: 100, y: 50, w: 512, h: 512 };
+  const bms = { up: false, baseWidth: 256, baseHeight: 256 };
+
+  it('leaves an image that fits the base canvas to the usual placement', () => {
+    expect(resolveOverflowBGAImageRect(256, 256, rect, bms)).toBeUndefined();
+    expect(resolveOverflowBGAImageRect(200, 100, rect, bms)).toBeUndefined();
+  });
+
+  it('keeps a larger image at its scale, centred horizontally and against the top edge', () => {
+    expect(resolveOverflowBGAImageRect(512, 384, rect, bms)).toEqual({ x: -156, y: 50, w: 1024, h: 768 });
+  });
+
+  it('centres it vertically too when it may spill upwards', () => {
+    expect(resolveOverflowBGAImageRect(512, 384, rect, { ...bms, up: true })).toEqual({
+      x: -156,
+      y: -78,
+      w: 1024,
+      h: 768,
+    });
+  });
+
+  it('measures against a bmson base size', () => {
+    expect(
+      resolveOverflowBGAImageRect(
+        1920,
+        1080,
+        { x: 0, y: 0, w: 640, h: 360 },
+        {
+          up: false,
+          baseWidth: 1280,
+          baseHeight: 720,
+        },
+      ),
+    ).toEqual({ x: -160, y: 0, w: 960, h: 540 });
   });
 });

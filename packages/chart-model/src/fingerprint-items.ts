@@ -8,10 +8,13 @@
  * the drops that depend on the state in effect (a BPM change to the BPM already in effect, …) and the FREE ZONE rule
  * (which depends on the lane mode) are applied afterwards by {@link canonicalizeItems}.
  */
+import { classifyExtensionChannel } from './extension-channels.ts';
+import { resolvePotionNotes } from './potion-dummy-notes.ts';
 import {
   DEFAULT_BPM,
   LRX_TICKS_PER_BEAT,
   normalizeChannel,
+  normalizeObjectKey,
   resolveBMSBase,
   type BeMusicEvent,
   type BeMusicJSON,
@@ -29,24 +32,41 @@ import {
   type ChartPlayVariant,
 } from './index.ts';
 import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-options.ts';
-import { isLRXLaneType, isPMSChartPath } from './play-variant.ts';
+import {
+  collectAuthoredChannels,
+  isLRXLaneType,
+  isPMSChartPath,
+  resolveExtensionLane,
+  resolveModeDecidingUnjudgedLane,
+} from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
-import { collectExRankChanges, resolveJudgeRankFacts, resolveTotalFacts } from './resolved-chart.ts';
 import {
+  collectExRankChanges,
+  detectFootPedal,
+  hasFootPedalPath,
+  readPedalLanes,
+  resolveJudgeRankFacts,
+  resolveTotalFacts,
+} from './resolved-chart.ts';
+import {
+  createMineCoverTest,
   resolveBmsonLongNoteMode,
   resolveJudgedNoteEntries,
+  resolveZoneEndObject,
   resolveMineNotes,
   type JudgedNoteEntry,
   type ResolvedNoteContext,
   variantUsesFreeZone,
 } from './resolved-notes.ts';
 import { collectScrollChanges, collectSpeedChanges } from './timelines.ts';
+import { isLongNoteMode } from './note-rules.ts';
 import {
   collectStopChanges,
   collectTempoChanges,
   createTimingBuildContext,
   parseStpStop,
+  resolveInitialBPM,
   type TimingResolver,
 } from './timing.ts';
 import {
@@ -90,6 +110,11 @@ export interface NoteItem {
    * when the lane mode turns that lane into a FREE ZONE (every mode but 9 / 24 / 48 KEY).
    */
   fz?: number;
+  /**
+   * Set on an object of KaleidBeat's FREE ZONE channels, whose `lane` is that channel (`SF`-`SI`), when its value is
+   * the `#LNOBJ` object: it ends the zone the object before it starts.
+   */
+  zoneEnd?: true;
 }
 
 export interface MineItem {
@@ -119,6 +144,16 @@ export interface HeaderItems {
   modeHint: KeyboardModeHint | `generic-${number}keys` | null;
   /** The LRX `lanetype` when it names a mode, one of the lane-mode inputs. */
   lrxLaneType: number | null;
+  /**
+   * The lanes KaleidBeat potions and dummy objects use, ascending, one of the lane-mode inputs: they count as notes do
+   * (`resolveExtensionLane`), but the dummy objects are no items of their own.
+   */
+  extensionLanes: readonly string[];
+  /**
+   * The lanes mines and invisible objects use, ascending, of those where they can change the lane mode
+   * (`resolveModeDecidingUnjudgedLane`), one of the lane-mode inputs. The invisible objects are no items of their own.
+   */
+  unjudgedLanes: readonly string[];
   /** `false` only for a bmson chart with an explicit `lines: []` (no bar lines drawn). */
   barLines: boolean;
   /**
@@ -245,6 +280,16 @@ export function parseTime(m: string, p: string): FpTime {
 export const MINES_BUCKET = 'mines';
 export const LENGTHS_BUCKET = 'lengths';
 export const HEADER_BUCKET = 'header';
+/**
+ * KaleidBeat's dummy objects and the invisible objects: they are no items, only lanes the lane mode reads
+ * ({@link HeaderItems.extensionLanes}, {@link HeaderItems.unjudgedLanes}).
+ */
+export const LANES_ONLY_BUCKET = 'lanes-only';
+
+/** Whether the header lists the lane an object of `channel` sits on, as a lane-mode input. */
+export function isLaneModeChannel(channel: string): boolean {
+  return resolveExtensionLane(channel) !== undefined || resolveModeDecidingUnjudgedLane(channel) !== undefined;
+}
 
 /**
  * The bucket an event of the given normalized channel feeds, or `undefined` for channels the fingerprint ignores. The
@@ -259,8 +304,17 @@ export function bucketOfChannel(channel: string): string | undefined {
   if (longNoteLane !== undefined) {
     return `lane:${longNoteLane}`;
   }
-  if (isLandmineChannel(channel)) {
+  // A KaleidBeat potion is the opposite of a mine and is listed with them (see `computeMines`).
+  if (isLandmineChannel(channel) || classifyExtensionChannel(channel)?.kind === 'potion') {
     return MINES_BUCKET;
+  }
+  // KaleidBeat's FREE ZONE objects are listed as written, each channel a lane of its own (see `computeLaneNotes`).
+  const extension = classifyExtensionChannel(channel)?.kind;
+  if (extension === 'free-zone' || extension === 'free-zone-long') {
+    return `lane:${channel}`;
+  }
+  if (isLaneModeChannel(channel)) {
+    return LANES_ONLY_BUCKET;
   }
   if (isTempoChannel(channel)) {
     return 'tl:bpm';
@@ -441,7 +495,7 @@ export function computeChartItems(
     mines: wants(MINES_BUCKET) ? computeMines(context, bucketed.get(MINES_BUCKET) ?? []) : reuse!.mines,
     timeline,
     lengths: wants(LENGTHS_BUCKET) ? computeLengths(context) : reuse!.lengths,
-    header: wants(HEADER_BUCKET) ? computeHeader(json) : reuse!.header,
+    header: wants(HEADER_BUCKET) ? computeHeader(json, bucketed) : reuse!.header,
   };
 }
 
@@ -580,7 +634,40 @@ function computeLaneNotes(context: ItemContext, events: BeMusicEvent[]): Map<str
   }
   const json = withEvents(context, events);
   const lnType = json.bmson.info.lnType;
-  const chartLongNoteType = lnType === 1 || lnType === 2 || lnType === 3 ? lnType : undefined;
+  const chartLongNoteType = isLongNoteMode(lnType) ? lnType : undefined;
+  if (json.sourceFormat === 'bms' || json.sourceFormat === 'bmson') {
+    // KaleidBeat's FREE ZONE objects (`SF`-`SI`, from bmson's `free_zone_channels` in a bmson chart): one item per object, on the lane named after its channel. The zones
+    // they build and the notes inside them follow from these, the notes and the measure lengths.
+    let endObject: string | undefined | null = null;
+    const seen = new Set<string>();
+    for (const event of events) {
+      const channel = normalizeChannel(event.channel);
+      if (channel !== 'SF' && channel !== 'SG' && channel !== 'SH' && channel !== 'SI') continue;
+      const value = event.value.toUpperCase();
+      if (value === '' || value === '00') continue;
+      if (endObject === null) endObject = resolveZoneEndObject(json, context.base);
+      const time = eventTime(event);
+      const note: NoteItem = { t: time, lane: channel };
+      // Only an `SF` / `SH` object can be the `#LNOBJ` end of a zone; `SG` / `SI` objects pair up by order.
+      if (
+        endObject !== undefined &&
+        (channel === 'SF' || channel === 'SH') &&
+        normalizeObjectKey(event.value, context.base) === endObject
+      ) {
+        note.zoneEnd = true;
+      }
+      const key = `${channel}|${time.m}|${time.n}/${time.d}|${note.zoneEnd === true ? 1 : 0}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const bucket = `lane:${channel}`;
+      const list = lanes.get(bucket);
+      if (list) {
+        list.push(note);
+      } else {
+        lanes.set(bucket, [note]);
+      }
+    }
+  }
   for (const entry of resolveJudgedNoteEntries(noteContext(json, false)).notes) {
     const time = eventTime(entry.event);
     const note: NoteItem = { t: time, lane: entry.channel };
@@ -665,16 +752,29 @@ export function bmsonPulseToTime(geometry: BmsonGeometry, pulse: number): FpTime
   return createTime(last + measureOffset, offset - measureOffset * ticksPerMeasure, ticksPerMeasure);
 }
 
-/** Mines with their damage (`resolveMineNotes`: bmson `damage`, else the BMS value in base 36, else 4). */
+/**
+ * Mines with their damage (`resolveMineNotes`: bmson `damage`, else the BMS value in base 36, else 4), those a note takes
+ * the place of included: which these are is only known once an outcome's notes are ({@link dropCoveredMineItems}).
+ */
 function computeMines(context: ItemContext, events: BeMusicEvent[]): MineItem[] {
   if (events.length === 0) {
     return [];
   }
-  return resolveMineNotes(noteContext(withEvents(context, events), false)).map((mine) => ({
+  const resolveContext = noteContext(withEvents(context, events), false);
+  const mines = resolveMineNotes(resolveContext).map((mine) => ({
     t: eventTime(mine.event),
     lane: mine.channel,
     damage: snapValue(rationalFromNumber(mine.damage ?? 0) ?? RATIONAL_ZERO),
   }));
+  // A potion refills the gauge where a mine drains it: its recovery is listed as a negative damage.
+  for (const potion of resolvePotionNotes(resolveContext)) {
+    mines.push({
+      t: eventTime(potion.event),
+      lane: potion.channel,
+      damage: snapValue(rationalFromNumber(-(potion.recovery ?? 0)) ?? RATIONAL_ZERO),
+    });
+  }
+  return mines;
 }
 
 function computeTimeline(context: ItemContext, type: FingerprintTimelineType, events: BeMusicEvent[]): TimelineItem[] {
@@ -832,11 +932,11 @@ function optionalSnapped(value: number | undefined): Rational | undefined {
 }
 
 /** Header values, from the same chart facts the Resolved layer exposes (`judgeRank`, `total`, `barLinesSuppressed`). */
-function computeHeader(json: BeMusicJSON): HeaderItems {
-  const bpm = optionalSnapped(json.metadata.bpm);
-  const genericKeys = resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
+function computeHeader(json: BeMusicJSON, bucketed: ReadonlyMap<string, readonly BeMusicEvent[]>): HeaderItems {
+  const bpm = optionalSnapped(resolveInitialBPM(json));
+  const genericKeys = json.bms.keyMode ?? resolveGenericBmsonKeyCount(json.bmson?.info?.modeHint);
   return {
-    bpm: bpm !== undefined && bpm.n > 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
+    bpm: bpm !== undefined && bpm.n !== 0n ? bpm : createRational(BigInt(DEFAULT_BPM)),
     baseBPM:
       (typeof json.bms.baseBPM === 'number' && json.bms.baseBPM > 0 && optionalSnapped(json.bms.baseBPM)) || null,
     judge: resolveJudge(json),
@@ -847,11 +947,28 @@ function computeHeader(json: BeMusicJSON): HeaderItems {
         ? `generic-${genericKeys}keys`
         : (resolveKeyboardModeHint(json.bmson?.info?.modeHint) ?? null),
     lrxLaneType: json.sourceFormat === 'lrx' && isLRXLaneType(json.lrx?.laneType) ? json.lrx.laneType : null,
+    extensionLanes: collectLanes(bucketed, resolveExtensionLane),
+    unjudgedLanes: collectLanes(bucketed, resolveModeDecidingUnjudgedLane),
     barLines: json.bmson.barlinesSuppressed !== true,
     playOptions: compileChartPlayOptions({
       initial: json.bms.options ?? (json.bms.option ? [json.bms.option] : []),
     }).options,
   };
+}
+
+/** The lanes `resolveLane` finds for the objects that are no notes, ascending. */
+function collectLanes(
+  bucketed: ReadonlyMap<string, readonly BeMusicEvent[]>,
+  resolveLane: (channel: string) => string | undefined,
+): string[] {
+  const lanes = new Set<string>();
+  for (const bucket of [MINES_BUCKET, LANES_ONLY_BUCKET]) {
+    for (const event of bucketed.get(bucket) ?? []) {
+      const lane = resolveLane(normalizeChannel(event.channel));
+      if (lane !== undefined) lanes.add(lane);
+    }
+  }
+  return [...lanes].sort();
 }
 
 /**
@@ -931,6 +1048,11 @@ export interface FingerprintNote {
    * mode of the outcome uses FREE ZONE.
    */
   fz?: true | string;
+  /**
+   * On an object of KaleidBeat's FREE ZONE channels (`lane` is `SF`-`SI`): its value is the `#LNOBJ` object, which
+   * ends the zone the object before it starts.
+   */
+  zoneEnd?: true;
 }
 
 export interface FingerprintMine {
@@ -966,6 +1088,9 @@ export function formatNote(note: NoteItem, freeZone: 'raw' | 'apply' | 'drop'): 
   }
   if (note.fz !== undefined && freeZone === 'raw') {
     formatted.fz = String(note.fz);
+  }
+  if (note.zoneEnd === true) {
+    formatted.zoneEnd = true;
   }
   return formatted;
 }
@@ -1005,6 +1130,9 @@ export function parseNote(note: FingerprintNote): NoteItem {
   }
   if (typeof note.fz === 'string') {
     item.fz = Number.parseInt(note.fz, 10);
+  }
+  if (note.zoneEnd === true) {
+    item.zoneEnd = true;
   }
   return item;
 }
@@ -1064,7 +1192,11 @@ export function compareNoteItems(left: NoteItem, right: NoteItem): number {
       return byEnd;
     }
   }
-  return (left.ln ?? 0) - (right.ln ?? 0) || (left.fz ?? 0) - (right.fz ?? 0);
+  return (
+    (left.ln ?? 0) - (right.ln ?? 0) ||
+    (left.fz ?? 0) - (right.fz ?? 0) ||
+    (left.zoneEnd === true ? 1 : 0) - (right.zoneEnd === true ? 1 : 0)
+  );
 }
 
 export function compareMineItems(left: MineItem, right: MineItem): number {
@@ -1089,17 +1221,30 @@ export interface FlatItems {
 export function flattenItems(items: ChartItems): FlatItems {
   const notes: NoteItem[] = [];
   for (const list of items.lanes.values()) {
-    notes.push(...list);
+    // One by one: a call takes only so many arguments, and a lane can hold more notes than that.
+    for (const note of list) notes.push(note);
   }
   const timeline: TimelineItem[] = [];
   for (const list of items.timeline.values()) {
-    timeline.push(...list);
+    for (const item of list) timeline.push(item);
   }
   return { notes, mines: [...items.mines], timeline, lengths: items.lengths, header: items.header };
 }
 
 /** The chart-file extension the lane mode reads (spec 3.5, `.n2s` reads as `.pms`); any other counts as none. */
 export type LaneModeExtension = '.pms' | null;
+
+export type FootPedalChannel = '17' | '26';
+
+/** The lane-mode inputs that come from outside the notes and headers of an outcome (spec 3.5). */
+export interface LaneModeSource {
+  extension: LaneModeExtension;
+  /**
+   * The channels that are the foot pedal in an outcome whose lanes allow it; absent when no outcome has a pedal. Which
+   * lanes an outcome uses is only known per outcome, so a chart document keeps this input rather than the answer.
+   */
+  footPedal?: readonly FootPedalChannel[];
+}
 
 /**
  * The lane-mode extension of a chart path or bare extension: only the last path segment counts, as in
@@ -1109,9 +1254,59 @@ export function resolveLaneModeExtension(chartPath: string | undefined): LaneMod
   return isPMSChartPath(chartPath) ? '.pms' : null;
 }
 
+/** The {@link LaneModeSource} of a chart, whose control flow may be unresolved. */
+export function resolveLaneModeSource(chartPath: string | undefined, json: BeMusicJSON): LaneModeSource {
+  const extension = resolveLaneModeExtension(chartPath);
+  const footPedal = extension === null ? resolveFootPedalCandidates(chartPath, json) : [];
+  return footPedal.length > 0 ? { extension, footPedal } : { extension };
+}
+
+/**
+ * The channels `detectFootPedal` can answer for some outcome of a chart: an object of the channel is outside control flow
+ * or on one of its lines, and nothing outside control flow, which every outcome holds, rules the pedal out.
+ */
+function resolveFootPedalCandidates(chartPath: string | undefined, json: BeMusicJSON): FootPedalChannel[] {
+  const bms = json.sourceFormat === 'bms';
+  if (!bms && json.bms.channel26Role !== 'pedal') return [];
+  const channels = collectAuthoredChannels(json.events);
+  const always = readPedalLanes(channels);
+  // A 2P key or a 2P FREE ZONE outside control flow makes every outcome a double-play chart.
+  if (always.secondKey || always.secondZone) return [];
+  const possibleChannels = new Set(channels);
+  for (const entry of json.bms.controlFlow) {
+    if (entry.kind === 'object' && entry.events.length > 0) possibleChannels.add(entry.channel);
+  }
+  const possible = possibleChannels.size === channels.size ? always : readPedalLanes(possibleChannels);
+  const candidates: FootPedalChannel[] = [];
+  if (bms && possible.zone && !always.secondScratch && hasFootPedalPath(chartPath)) candidates.push('17');
+  if (json.bms.channel26Role !== 'scratch' && possible.secondScratch && possible.key) candidates.push('26');
+  return candidates;
+}
+
+/** The foot pedal of one outcome, from the lanes that hold notes in it and the chart's candidates. */
+function resolveFingerprintFootPedal(
+  notes: ReadonlyArray<NoteItem>,
+  laneMode: ChartPlayVariant,
+  candidates: readonly FootPedalChannel[] | undefined,
+): FootPedalChannel | undefined {
+  if (candidates === undefined || candidates.length === 0) return undefined;
+  const lanes = new Set<string>();
+  for (const note of notes) lanes.add(note.lane);
+  return detectFootPedal(
+    {
+      sourceFormat: 'bms',
+      bms: candidates.includes('26') ? {} : { channel26Role: 'scratch' },
+      events: [...lanes].map((channel) => ({ channel })),
+    },
+    laneMode,
+    candidates.includes('17') ? 'FP' : undefined,
+  );
+}
+
 /**
  * Lane mode from the lane-mode inputs: the lanes that hold notes, the extension, `#PLAYER 3`, the bmson keyboard
- * `mode_hint` and the LRX `lanetype` (spec 3.5).
+ * `mode_hint`, the LRX `lanetype`, the lanes of KaleidBeat's potions and dummy objects and those of the mines and
+ * invisible objects (spec 3.5).
  */
 export function resolveFingerprintLaneMode(
   notes: ReadonlyArray<NoteItem>,
@@ -1119,8 +1314,12 @@ export function resolveFingerprintLaneMode(
   player3: boolean,
   modeHint: KeyboardModeHint | `generic-${number}keys` | null,
   lrxLaneType: number | null = null,
+  extensionLanes: readonly string[] = [],
+  unjudgedLanes: readonly string[] = [],
 ): ChartPlayVariant {
-  const lanes = new Set<string>();
+  const lanes = new Set<string>(extensionLanes);
+  // As invisible objects (`3x` / `4x`), which count for the mode just as mines do.
+  for (const lane of unjudgedLanes) lanes.add(`${lane[0] === '1' ? '3' : '4'}${lane[1]!}`);
   for (const note of notes) {
     lanes.add(note.lane);
   }
@@ -1163,17 +1362,18 @@ export function dropNoOpChanges(
 }
 
 /**
- * SPEED is interpolated linearly (in beats) between keyframes and holds the last one's value after it. Before the first
- * keyframe it ramps from 1 at measure 0, position 0, as beatoraja ramps from 1.0 at time 0; a keyframe at that position
- * applies at once instead. So the curve runs through a head keyframe (0, 1), replaced by a keyframe at 0, and the
- * keyframes. Within each maximal run of equal consecutive values (head included) only the run's first and last
- * keyframes matter, and the trailing run only its first. The head is written only when a keyframe at 0 sets a value
- * other than 1, so a curve that is 1 throughout has no keyframes.
+ * SPEED is interpolated linearly (in beats) between keyframes, and holds the first one's value before it and the last
+ * one's after it, as in Bemuse and beatoraja 0.9.0. So the curve runs through a head keyframe of the first value at
+ * measure 0, position 0, whether the chart has one there or not. Within each maximal run of equal consecutive values
+ * (head included) only the run's first and last keyframes matter, and the trailing run only its first. The head is
+ * written only when its value is not 1, so a curve that is 1 throughout has no keyframes.
  */
 function dropRedundantSpeedKeyframes(sorted: ReadonlyArray<TimelineItem>): TimelineItem[] {
+  const opening = sorted[0];
+  if (opening === undefined) return [];
   const origin: FpTime = { m: 0, n: 0, d: 1 };
-  const explicitHead = sorted[0] !== undefined && compareTime(sorted[0].t, origin) === 0 ? sorted[0] : undefined;
-  const head: TimelineItem = explicitHead ?? { t: origin, type: 'speed', v: RATIONAL_ONE };
+  const explicitHead = compareTime(opening.t, origin) === 0;
+  const head: TimelineItem = explicitHead ? opening : { t: origin, type: 'speed', v: opening.v };
   const points = explicitHead ? sorted : [head, ...sorted];
   const runs: Array<{ first: TimelineItem; last: TimelineItem }> = [];
   for (const item of points) {
@@ -1196,6 +1396,7 @@ function dropRedundantSpeedKeyframes(sorted: ReadonlyArray<TimelineItem>): Timel
 
 export interface CanonicalLists {
   laneMode: ChartPlayVariant;
+  footPedalChannel: FootPedalChannel | undefined;
   notes: FingerprintNote[];
   mines: FingerprintMine[];
   timeline: FingerprintTimelineEvent[];
@@ -1204,19 +1405,40 @@ export interface CanonicalLists {
 }
 
 /**
- * Canonical play lists of a fully resolved outcome: lane mode, FREE ZONE, the state-dependent drops, and sorting.
+ * The mines the Resolved layer plays among `notes` (`dropCoveredMines`). Potions, listed as mines of negative damage, all
+ * stay. With `freeZone`, the notes of a FREE ZONE cover only their own position.
  */
-export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension): CanonicalLists {
+export function dropCoveredMineItems(
+  mines: readonly MineItem[],
+  notes: readonly NoteItem[],
+  freeZone: boolean,
+): MineItem[] {
+  if (mines.length === 0) return [];
+  const isCovered = createMineCoverTest(
+    notes.map(({ lane, t, end, fz }) => ({ lane, from: t, to: freeZone && fz !== undefined ? t : (end ?? t) })),
+    compareTime,
+  );
+  return mines.filter(({ lane, t, damage }) => damage.n < 0n || !isCovered(lane, t));
+}
+
+/**
+ * Canonical play lists of a fully resolved outcome: lane mode, FREE ZONE, the mines notes take the place of, the
+ * state-dependent drops, and sorting.
+ */
+export function canonicalizeItems(items: FlatItems, source: LaneModeSource): CanonicalLists {
   const laneMode = resolveFingerprintLaneMode(
     items.notes,
-    extension,
+    source.extension,
     items.header.player3,
     items.header.modeHint,
     items.header.lrxLaneType,
+    items.header.extensionLanes,
+    items.header.unjudgedLanes,
   );
-  const freeZone = variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
+  const footPedalChannel = resolveFingerprintFootPedal(items.notes, laneMode, source.footPedal);
+  const freeZone = footPedalChannel !== '17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';
   const notes = [...items.notes].sort(compareNoteItems);
-  const mines = [...items.mines].sort(compareMineItems);
+  const mines = dropCoveredMineItems(items.mines, items.notes, freeZone === 'apply').sort(compareMineItems);
   const byType = new Map<FingerprintTimelineType, TimelineItem[]>();
   for (const item of items.timeline) {
     const list = byType.get(item.type);
@@ -1228,7 +1450,7 @@ export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension
   }
   const timeline: TimelineItem[] = [];
   for (const [type, list] of byType) {
-    timeline.push(...dropNoOpChanges(type, list, items.header.bpm));
+    for (const item of dropNoOpChanges(type, list, items.header.bpm)) timeline.push(item);
   }
   timeline.sort(compareTimelineItems);
   let maxMeasure = -1;
@@ -1247,6 +1469,7 @@ export function canonicalizeItems(items: FlatItems, extension: LaneModeExtension
   }
   return {
     laneMode,
+    footPedalChannel,
     notes: notes.map((note) => formatNote(note, freeZone)),
     mines: mines.map(formatMine),
     timeline: timeline.map(formatTimeline),

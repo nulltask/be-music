@@ -1,5 +1,8 @@
+import { PLAY_MODE_LAYOUTS, resolveLaneSide } from '@be-music/chart-model';
+import { resolveReplayBeatorajaRules } from '../replay/beatoraja-rules.ts';
 import type { BeMusicReplay } from '../replay/format.ts';
 import type { ReplayOptionChange, ReplayOptionState } from '../replay/options.ts';
+import { hasBeatorajaRulesSince } from '../ruleset/beatoraja-rules.ts';
 import { isCustomJudgeAssist } from '../ruleset/custom-judge.ts';
 import { compareClearLamps, type ClearLamp } from '../ruleset/clear-lamp.ts';
 import type { RulesetId } from '../ruleset/definitions.ts';
@@ -48,7 +51,8 @@ export interface AssistFinding {
 
 /** The facts of a play the classification reads: its recorded options and chart. */
 export type AssistReplay = Pick<BeMusicReplay, 'play'> & {
-  chart: Pick<BeMusicReplay['chart'], 'notes' | 'bpmRange'> & Partial<Pick<BeMusicReplay['chart'], 'chartPlayOptions'>>;
+  chart: Pick<BeMusicReplay['chart'], 'notes' | 'bpmRange'> &
+    Partial<Pick<BeMusicReplay['chart'], 'laneMode' | 'chartPlayOptions'>>;
 };
 
 /** beatoraja's lane options that declare LIGHT_ASSIST (0.8.9 `Random`, `LaneShuffleModifier`, `NoteShuffleModifier`). */
@@ -86,15 +90,23 @@ function usedHSFixConstant(play: BeMusicReplay['play']): boolean {
   return optionEverTook(play.options, play.optionChanges, 'hsFix', 'CONSTANT');
 }
 
-/** Whether the chart has a 2P side: a note on a 2P channel (2x, 6x), where the 2P AUTO SCRATCH plays a part. */
-function hasSecondPlayerSide(notes: AssistReplay['chart']['notes']): boolean {
-  return notes.some((note) => note.channel.startsWith('2') || note.channel.startsWith('6'));
+/** The play variant behind each lane mode a replay records. */
+const VARIANT_BY_LANE_MODE = new Map(Object.values(PLAY_MODE_LAYOUTS).map((layout) => [layout.label, layout.variant]));
+
+/**
+ * Whether the chart has a 2P side, where the 2P AUTO SCRATCH plays a part: a note on a lane of that side. 9 KEY, a generic
+ * keyboard and a foot pedal chart have none, though their lanes can be on 2P channels.
+ */
+function hasSecondPlayerSide({ notes, laneMode }: Pick<AssistReplay['chart'], 'notes' | 'laneMode'>): boolean {
+  if (laneMode === 'FOOTPEDAL') return false;
+  const variant = laneMode === undefined ? undefined : VARIANT_BY_LANE_MODE.get(laneMode);
+  return notes.some((note) => resolveLaneSide(note.channel, variant) === '2P');
 }
 
 /** Whether a long-note modifier generated a CN or HCN (beatoraja `LongNoteModifier` marks only those ASSIST). */
 function generatedChargeNote(replay: AssistReplay): boolean {
   return replay.chart.notes.some(
-    (note) => note.generatedLongNote === true && note.lnMode !== undefined && note.lnMode !== 1,
+    (note) => note.generatedLongNote === true && note.lnMode !== undefined && (note.sourceLNMode ?? note.lnMode) !== 1,
   );
 }
 
@@ -136,12 +148,12 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   // AUTO SCRATCH: LR2 caps the lamp at EASY (`p1_assist` / `p2_assist`), That-Which-Must-Not-Be-Named lists it as an assist option;
   // beatoraja has no standalone switch, so LR2's rule stands in.
   const autoScratch1P = play.autoScratch1P ?? play.autoScratch;
-  const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart.notes);
+  const autoScratch2P = (play.autoScratch2P ?? play.autoScratch) && hasSecondPlayerSide(replay.chart);
   if (autoScratch1P || autoScratch2P)
-    add({ option: 'auto-scratch', source: playedRuleset === '____' ? '____' : 'lr2', assistClass: 'light' });
+    add({ option: 'auto-scratch', source: playedRuleset === 'dx' ? 'dx' : 'lr2', assistClass: 'light' });
 
   // ANY KEY is the PC edition's assist, and the PC edition saves no play data from it (NO PLAY).
-  if (play.anyKey === true) add({ option: 'any-key', source: '____', assistClass: 'no-save' });
+  if (play.anyKey === true) add({ option: 'any-key', source: 'dx', assistClass: 'no-save' });
   if (play.judgeWindowOverrideMs !== undefined)
     add({ option: 'judge-window-override', source: 'be-music', assistClass: 'assist' });
   if (play.customJudge !== undefined && isCustomJudgeAssist(play.customJudge))
@@ -176,7 +188,10 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     const secondSide = laneFinding(play.randomLane?.p2, playedRuleset);
     // Without the chart's notes the side is unknown, so the option counts.
     const notes = replay.chart?.notes;
-    if (secondSide !== undefined && (secondSide.source === 'lr2' || notes === undefined || hasSecondPlayerSide(notes)))
+    if (
+      secondSide !== undefined &&
+      (secondSide.source === 'lr2' || notes === undefined || hasSecondPlayerSide(replay.chart))
+    )
       add(secondSide);
   }
 
@@ -186,13 +201,18 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
       // beatoraja's BATTLE is LIGHT_ASSIST (`BMSPlayer` L252); That-Which-Must-Not-Be-Named's saves no score data. A
       // qualified value keeps its source; a bare one is the played ruleset's (LR2 defines no one-player BATTLE).
       add(
-        sourceOf(battle.source, playedRuleset) === '____'
-          ? { option: 'BATTLE', source: '____', assistClass: 'no-save' }
+        sourceOf(battle.source, playedRuleset) === 'dx'
+          ? { option: 'BATTLE', source: 'dx', assistClass: 'no-save' }
           : { option: 'BATTLE', source: 'beatoraja', assistClass: 'light' },
       );
       break;
     case 'BATTLE-AS':
-      add({ option: 'BATTLE-AS', source: 'beatoraja', assistClass: 'light' });
+      // `KeyModeConvert.assist`: ASSIST since beatoraja 0.9.0, LIGHT_ASSIST before (`BMSPlayer` L252).
+      add({
+        option: 'BATTLE-AS',
+        source: 'beatoraja',
+        assistClass: hasBeatorajaRulesSince(resolveReplayBeatorajaRules(play), '0.9.0') ? 'assist' : 'light',
+      });
       break;
     case 'D-BATTLE':
       add({ option: 'D-BATTLE', source: 'lr2', assistClass: 'light', lr2Slot: 'd-battle' });
@@ -225,7 +245,7 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
   // LEGACY NOTE assists only a chart it converted: a chart without charge notes keeps its standard lamp (RemyWiki's
   // IIDX Glossary; the official page names no lamp). A replay recorded before the count was stored reads as converted.
   if (longNotes === 'LEGACY' && (play.longNoteModifierChangeCount ?? 1) > 0)
-    add({ option: 'long-note:LEGACY', source: '____', assistClass: 'light' });
+    add({ option: 'long-note:LEGACY', source: 'dx', assistClass: 'light' });
   else if (longNotes === 'REMOVE' && (play.longNoteModifierChangeCount ?? 0) > 0)
     add({ option: 'long-note:REMOVE', source: 'beatoraja', assistClass: 'assist' });
   else if (
@@ -234,6 +254,15 @@ export function classifyReplayAssists(replay: AssistReplay): AssistFinding[] {
     generatedChargeNote(replay)
   )
     add({ option: `long-note:${longNotes}`, source: 'beatoraja', assistClass: 'assist' });
+  // A play whose notes the Long Note Override changed yields other judgments than the chart's, so its figures compare
+  // with no play of the chart: it keeps no record. Be-Music's rule, as no reference has the option; a chart whose long
+  // notes are of the forced kind already keeps its record.
+  if (
+    play.longNoteOverride !== undefined &&
+    play.longNoteOverride !== 'AUTO' &&
+    (play.longNoteOverrideChangeCount ?? 0) > 0
+  )
+    add({ option: `long-note-override:${play.longNoteOverride}`, source: 'be-music', assistClass: 'no-save' });
   return findings;
 }
 
@@ -281,7 +310,7 @@ export interface RecordPolicy {
  *   D-BATTLE excepted, as LR2's `isForceEasy` exempts it).
  * - `beatoraja` (`BMSPlayer.createScoreData`, `PlayDataAccessor.updateScore`): a cleared LIGHT_ASSIST play is LIGHT ASSIST
  *   EASY and an ASSIST one ASSIST EASY; `updateScore` is off, so only the lamp and play count update.
- * - `____`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
+ * - `dx`: an assisted clear is ASSIST CLEAR (the ASSIST EASY lamp) and saves no score, as the original pages leave the
  *   score open and both LR2 and beatoraja block it.
  *
  * `no-save` keeps nothing under any ruleset. A course run with any assisted stage keeps no course record (LR2's

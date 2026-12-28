@@ -14,8 +14,8 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 
 ### 1 つのエンジンで複数のルール
 
-- LR2、beatoraja、That-Which-Must-Not-Be-Named の判定・ゲージ・スコアを、1 つのエンジンの上で切り替えられます。
-- 3 つのプレイオプションをまとめて持っていて、譜面や表示を変えるだけのものはどのルールでも使えます。
+- LR2、beatoraja、DX Mode、plugout の判定・ゲージ・スコアを、1 つのエンジンの上で切り替えられます。
+- LR2、beatoraja、DX Mode のプレイオプションをまとめて持っていて、譜面や表示を変えるだけのものはどのルールでも使えます。
 - オート、リプレイ、手動のどのプレイでも好きな位置にシークでき、2 人プレイ (BATTLE / COUPLE / 2P PLAY) もあります。
 
 ### スキン
@@ -56,9 +56,10 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/chart-source`](./packages/chart-source/README.ja.md): Be-Music 内部処理専用の BMS/bmson 中間表現 (JSON互換) の pure IR
 - [`@be-music/chart-model`](./packages/chart-model/README.ja.md): beat 解決、イベント順序、ロングノート解決などの譜面意味論 helper
 - [`@be-music/shared-utils`](./packages/shared-utils/README.ja.md): 全パッケージで再利用する汎用ユーティリティ。browser-safe な core helper と Node 向け helper は狭い subpath export で分けています
-- [`@be-music/chart-parser`](./packages/chart-parser/README.ja.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmson` / `.n2s` / LRX / JSON のパーサ
+- [`@be-music/chart-parser`](./packages/chart-parser/README.ja.md): `.bms` / `.bme` / `.bml` / `.pms` / `.bmc` / `.bmd` / `.bmson` / `.n2s` / LRX / JSON のパーサ
 - [`@be-music/chart-writer`](./packages/chart-writer/README.ja.md): JSON から `.bms` / `.bmson` への文字列化
 - [`@be-music/audio-sample`](./packages/audio-sample/README.ja.md) は譜面の音声サンプルを解決し、ステレオ PCM に変換します。
+- [`@be-music/audio-synth`](./packages/audio-synth/README.ja.md) は KaleidBeat の `.bmd` 譜面に書かれたシンセサイザーの音を、SoundFont で PCM にレンダリングします。
 - [`@be-music/chart-audio-renderer`](./packages/chart-audio-renderer/README.ja.md): 譜面をレンダリングして `.wav` / `.aiff` を出力
 - [`@be-music/player-engine`](./packages/player-engine/README.ja.md): 規則と再生 engine を共有する package。1 つのプレイループ（手動・AUTO・リプレイ）、判定、score、gauge とクリアランプ、自己ベスト、コースの実行と NONSTOP、リプレイの形式、ホストが差し込む runtime 契約
 - [`@be-music/player-node-audio`](./packages/player-node-audio/README.ja.md): Node 用の音声セッション、サンプルデコード、PCM 出力を提供するホストアダプター
@@ -71,14 +72,16 @@ Be-Music は BMS・bmson 譜面を扱うオープンソースのツールキッ�
 - [`@be-music/player-browser`](./packages/player-browser/README.ja.md): browser の PixiJS ランタイム。選曲・決定・プレイ・リザルトの各画面を、built-in・LR2・beatoraja のファミリービューが描くシーンセッションとして 1 つのホスト向け API から作る。音声サービス、譜面のコレクション、スキンの読み込み、gameplay の録画も持つ
 - [`@be-music/app-play`](./packages/app-play/README.ja.md): folder / ZIP drop、LR2 / beatoraja theme、Options ダイアログ、browser 再生を、1 つのシーンルーターの下のサービスとして接続する private Vite プレイヤー
 - [`@be-music/app-scoreboard`](./packages/app-scoreboard/README.ja.md): Cloudflare Workers で動く private な Scoreboard API。リプレイの投稿、再シミュレーションによる検証、ランキング
+- [`@be-music/app-registry`](./packages/app-registry/README.ja.md): Cloudflare Workers で動く private な Be-Music Registry の Worker。発行者、アップロード、リリース、カタログ、コース、難易度表を扱う
 - [`@be-music/app-dashboard`](./packages/app-dashboard/README.ja.md): 非公開のサービスダッシュボードと Accounts サービス（ログイン、パスキー、連携プロバイダーを扱う OIDC プロバイダー）
 - [`@be-music/worker-play`](./packages/worker-play/README.ja.md): 静的アセット、OIDC セッション、設定、Scoreboard 転送、URL・メディアプロキシを扱うプレイヤー配信用 Worker
 - [`@be-music/service-avatar`](./packages/service-avatar/README.ja.md) はアバター画像の検証、保存キーの決定、既定画像の生成を担当します。
+- [`@be-music/registry-schema`](./packages/registry-schema/README.ja.md): Be-Music Registry の manifest とカタログの型、検証器、JSON Schema、digest、UUID v7
 - [`@be-music/service-auth-client`](./packages/service-auth-client/README.ja.md): 共通の OIDC クライアント、サービスセッション、API トークン検証
 - [`@be-music/service-web-theme`](./packages/service-web-theme/README.ja.md): クライアントとサーバーのエントリーを分けた、サービス共通のスタイルと Lit ビュー
 - [`@be-music/chart-editor`](./packages/chart-editor/README.ja.md): CLI エディタ (インポート・編集・エクスポート)
 
-図は譜面処理とプレイヤーのレイヤー、および Scoreboard のエンジンへの依存を示します。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
+図は譜面処理とプレイヤーのレイヤー、および Scoreboard のエンジンへの依存を示します。Registry と、そのほかのサービスのパッケージは省いています。矢印は、パッケージからそれに依存するパッケージへ向かいます。ほかの矢印を通じて既に届く依存は重ねて描いていません（`@be-music/shared-utils` はほぼすべてのパッケージの下にあります）。パッケージの内側の同じレイヤーは [アーキテクチャ — 目指す構造](./docs/architecture.ja.md#目指す構造) にあります。
 
 ```mermaid
 flowchart TD
@@ -114,6 +117,8 @@ flowchart TD
   chart-writer --> editor
   parser --> player
   chart --> sample["audio-sample"] --> renderer
+  chart --> synth["audio-synth"] --> sample
+  synth --> web
   sample --> nodeaudio
   renderer --> tui
   player --> scene
@@ -132,7 +137,7 @@ flowchart TD
 
 ## 必要環境
 
-- Node.js `>= 26`
+- Node.js `>=26.13.1 <27`
 - pnpm workspaces
 
 ## セットアップ
@@ -140,6 +145,8 @@ flowchart TD
 ```bash
 pnpm install
 ```
+
+`pnpm run worktree:prune` は、作業の終わった Git worktree を一覧にします。コーディングエージェントが作ったものも人が作ったものも対象で、このコマンドだけでは何も削除しません。削除するときは、先に `git fetch` を実行してから `--apply` を付けます。ロックされている worktree、直近 1 日 (`--days`) に作成またはコミットした worktree、プロセスが動いている worktree、未コミットの変更がある worktree、`origin/devel` (`--base`) にマージされていない worktree は残します。`.dev.vars` のように、Git が無視していてビルドでは作り直せないファイルがある worktree も残します。ブランチは削除しません。`--caches` を付けると、残す worktree のうち使われていないものの Vite と Vitest のキャッシュも削除します。
 
 ## ビルド・検証
 
@@ -150,7 +157,7 @@ pnpm run check
 pnpm run test
 ```
 
-ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーでコースのブラウザ確認を Playwright で端から端まで実行します（数分かかるため `pnpm run test` には含めていません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
+ツールチェーンは [Vite+](https://viteplus.dev/) (`vite-plus`) で、ルートの `vite.config.ts` に設定を集約しています。`pnpm run build` は Vite+ のタスクランナー (`vp run -r --cache build`) で各ワークスペースの `build` スクリプトを依存順に実行し、変更のない package はタスクキャッシュから再生します。ライブラリ package は各 `vite.config.ts` の `pack` ブロックから `vp pack` (tsdown) でビルドし、bundle と型定義 (`.d.ts`) をまとめて出力します。`pnpm run check` はフォーマット・lint・型チェック (Oxfmt / Oxlint / tsgolint) をワークスペース全体に対して一度に実行してから、ファイルサイズの上限と文書の日英の対応を検査し、`pnpm run format` / `pnpm run lint` / `pnpm run typecheck` で個別に実行できます。各 package の `tsconfig.json` は型チェック用のプロジェクトで、型定義の出力には `tsconfig.build.json` を使います。依存関係をインストールすると、ステージされたファイルに `vp check --fix` を実行する Vite+ の pre-commit フックも登録されます。`pnpm run test:e2e` は Web プレイヤーの E2E テスト（`packages/app-play/e2e/*.spec.ts`）を Playwright で実行します（`pnpm run test` には含まれません）。[docs/player-browser.ja.md#ブラウザー検証](docs/player-browser.ja.md#ブラウザー検証) を参照してください。
 
 依存関係のインストール後に `pnpm exec playwright install chromium` を実行してください。`pnpm run test` と `pnpm run test:coverage` は、DOM テストを Vitest Browser Mode で Chromium 上で実行します。
 
@@ -162,7 +169,7 @@ pnpm run test
 
 ローカルで同じレポートを取得するには、`pnpm run test:coverage` を実行し、`coverage/index.html` を開いてください。
 
-## package ごとの release
+## package ごとのリリース
 
 このリポジトリでは `Changesets` で package ごとの version と changelog を管理します。
 
@@ -173,10 +180,10 @@ pnpm run release:version
 ```
 
 - 通常の feature PR では、変更した package に対する `.changeset/*.md` を追加します
-- release したいタイミングで `devel` 上で `pnpm run release:version` を実行し、生成された `packages/*/package.json` と `packages/*/CHANGELOG.md` の更新をまとめてコミットします
-- その状態で `devel -> main` の release PR を merge すると、version が上がった公開 package だけ GitHub Release が個別に作成されます（プレイヤーのプレイヤーや Scoreboard などの private package は対象外です）
-- player SEA 実行ファイルは `@be-music/player-terminal` から build し、`@be-music/player-terminal` release に添付します。`@be-music/chart-audio-renderer` も SEA zip を添付します
-- private な repository root の `package.json` は `0.0.0` のままで、release 対象 version は `packages/*/package.json` で管理します
+- リリースしたいタイミングで `devel` 上で `pnpm run release:version` を実行し、生成された `packages/*/package.json` と `packages/*/CHANGELOG.md` の更新をまとめてコミットします
+- その状態で `devel -> main` のリリース PR を merge すると、version が上がった公開 package だけ GitHub リリースが個別に作成されます（プレイヤーのプレイヤーや Scoreboard などの private package は対象外です）
+- player SEA 実行ファイルは `@be-music/player-terminal` から build し、`@be-music/player-terminal` リリースに添付します。`@be-music/chart-audio-renderer` も SEA zip を添付します
+- private な repository root の `package.json` は `0.0.0` のままで、リリース対象 version は `packages/*/package.json` で管理します
 - changelog の行は `scripts/release/changelog.ts` が書きます。changeset ごとに `- <commit>: <summary>`、workspace の依存が上がっただけの package には、依存の新しい version を並べた `- Updated dependencies: ...` を 1 行だけ書きます
 
 tag は `@be-music/package-name@x.y.z` 形式で作成されます。

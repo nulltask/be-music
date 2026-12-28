@@ -76,6 +76,59 @@ describe('browse entry row text', () => {
     playable: false,
   } as unknown as LibraryCourse;
 
+  test('counts in Japanese', () => {
+    const folder = { label: 'pack', charts: [chart] };
+    expect(browseEntryCount({ kind: 'chart', chart }, 'ja')).toBeUndefined();
+    expect(browseEntryCount({ kind: 'folder', folder }, 'ja')).toBe('1 譜面');
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'R', charts: [], folders: [folder] } }, 'ja')).toBe(
+      '1 フォルダ',
+    );
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'dan', charts: [], courses: [course] } }, 'ja')).toBe(
+      '1 コース',
+    );
+    expect(browseEntryCount({ kind: 'course', course }, 'ja')).toBe('2 ステージ · 1 譜面なし');
+    const random = { ...course, random: {} } as unknown as LibraryCourse;
+    expect(browseEntryCount({ kind: 'course', course: random }, 'ja')).toBe('2 ステージ · ランダム');
+    const newCourse = { ...course, stages: [], newCourse: true } as unknown as LibraryCourse;
+    expect(describeCourseCard(newCourse, undefined, 'ja').detail).toBe('コースを作る');
+    const randomMix = { ...course, stages: [], randomMix: true } as unknown as LibraryCourse;
+    expect(browseEntryCount({ kind: 'course', course: randomMix }, 'ja')).toBe('コースを抽選');
+    // A folder still being read says so in the host's words; its loading bar shows no count or badge.
+    const reading = { label: 'New', charts: [chart], loading: { label: '読み込み中…' } };
+    expect(browseEntryCount({ kind: 'folder', folder: reading }, 'ja')).toBe('読み込み中…');
+    // One read once it is opened shows no size until then, and its size while more of it can be read.
+    const unread = { label: 'Pack', charts: [], moreId: 'pack' };
+    expect(browseEntryCount({ kind: 'folder', folder: unread }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, folders: [] } }, 'ja')).toBe('');
+    expect(browseEntryCount({ kind: 'folder', folder: { ...unread, charts: [chart] } }, 'ja')).toBe('1 譜面');
+    const bar = {
+      kind: 'folder',
+      folder: { label: '読み込み中…', kind: 'loading', disabled: true, charts: [] },
+    } as const;
+    expect(browseEntryCount(bar, 'ja')).toBe('');
+    // A heading of the search results counts nothing either, and has no badge.
+    const heading = {
+      kind: 'folder',
+      folder: { label: 'Registry', kind: 'section', disabled: true, charts: [] },
+    } as const;
+    expect(browseEntryCount(heading, 'ja')).toBe('');
+    expect(browseEntryBadge(heading)).toBe('');
+    expect(browseEntryBadge(bar)).toBe('');
+    // The kind, lamp and trophy keep their names.
+    expect(describeCourseCard(course, { lamp: 'EX_HARD', trophy: 'goldmedal' }, 'ja').detail).toBe(
+      'DAN · 2 ステージ · 1 譜面なし · EX HARD · goldmedal',
+    );
+  });
+
+  test('tells the charts of a difficulty table from those that can be played', () => {
+    const count = (value: { total: number; playable: number; partial?: true }, lang: 'en' | 'ja' = 'en') =>
+      browseEntryCount({ kind: 'folder', folder: { label: '★1', charts: [], folders: [], count: value } }, lang);
+    expect(count({ total: 40, playable: 12 })).toBe('40 charts · 12 playable');
+    expect(count({ total: 40, playable: 12, partial: true })).toBe('40 charts · 12+ playable');
+    expect(count({ total: 40, playable: 0, partial: true }, 'ja')).toBe('40 譜面 · 遊べる 0+');
+    expect(count({ total: 1, playable: 1 })).toBe('1 chart');
+  });
+
   test('titles, counts and badges for charts, folders, course folders and courses', () => {
     expect(browseEntryTitle({ kind: 'chart', chart })).toBe('Song');
     expect(browseEntryCount({ kind: 'chart', chart })).toBeUndefined();
@@ -83,6 +136,9 @@ describe('browse entry row text', () => {
     const folder = { label: 'pack', charts: [chart] };
     expect(browseEntryTitle({ kind: 'folder', folder })).toBe('pack');
     expect(browseEntryCount({ kind: 'folder', folder })).toBe('1 chart');
+    expect(browseEntryCount({ kind: 'folder', folder: { label: 'R', charts: [], folders: [folder, folder] } })).toBe(
+      '2 folders',
+    );
     expect(browseEntryBadge({ kind: 'folder', folder })).toBe('DIR');
     expect(browseEntryCount({ kind: 'folder', folder: { label: 'dan', charts: [], courses: [course, course] } })).toBe(
       '2 courses',

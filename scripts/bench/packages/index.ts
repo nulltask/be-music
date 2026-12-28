@@ -1,6 +1,8 @@
 import { playerUIBenchmarkPackage, playerUIReactBenchmarkPackage, playerUIVueBenchmarkPackage } from './player-ui.ts';
 import { audioSampleBenchmarkPackage } from './audio-sample.ts';
+import { audioSynthBenchmarkPackage } from './audio-synth.ts';
 import { serviceAvatarBenchmarkPackage } from './service-avatar.ts';
+import { registrySchemaBenchmarkPackage } from './registry-schema.ts';
 import { nodeAudioBenchmarkPackage } from './player-node-audio.ts';
 import {
   PACKAGE_NAMES,
@@ -30,8 +32,10 @@ export const PACKAGE_DEFINITIONS: Record<PackageName, BenchmarkPackageDefinition
   'chart-parser': parserBenchmarkPackage,
   'chart-writer': stringifierBenchmarkPackage,
   'chart-editor': editorBenchmarkPackage,
+  'audio-synth': audioSynthBenchmarkPackage,
   'audio-sample': audioSampleBenchmarkPackage,
   'service-avatar': serviceAvatarBenchmarkPackage,
+  'registry-schema': registrySchemaBenchmarkPackage,
   'chart-audio-renderer': audioRendererBenchmarkPackage,
   'player-engine': playerBenchmarkPackage,
   'player-node-audio': nodeAudioBenchmarkPackage,

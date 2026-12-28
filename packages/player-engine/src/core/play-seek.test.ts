@@ -38,6 +38,32 @@ describe('createSeekRebuildSink', () => {
       { judge: 'POOR', combo: 0, channel: '12', deltaMs: 120, seconds: 0.75, gauge: 15, exScore: 2 },
     ]);
   });
+
+  test('tells an empty POOR, which takes no note, from a missed one', () => {
+    const sink = createSeekRebuildSink(structuredClone(SUMMARY));
+    const cue = { kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11' } as const;
+    sink.emit({ ...cue, seconds: 0.5, poor: 'empty', emptyPoorDeltaMs: -300 });
+    sink.emit({ ...cue, seconds: 1 });
+    const judgment = { judge: 'POOR', combo: 0, channel: '11', gauge: 20, exScore: 0 };
+    expect(sink.judgments).toEqual([
+      { ...judgment, seconds: 0.5, poor: 'empty' },
+      { ...judgment, seconds: 1 },
+    ]);
+  });
+});
+
+test('seek rebuild tells an empty POOR from a missed note', () => {
+  const sink = createSeekRebuildSink(structuredClone(SUMMARY));
+  sink.emit({ kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11', poor: 'empty' });
+  sink.emit({ kind: 'judge-combo', judge: 'POOR', combo: 0, channel: '11', signedDeltaMs: 200 });
+  expect(sink.judgments.map(({ poor }) => poor)).toEqual(['empty', undefined]);
+});
+
+test('seek rebuild tells a BAD that leaves its note from one that takes it', () => {
+  const sink = createSeekRebuildSink(structuredClone(SUMMARY));
+  sink.emit({ kind: 'judge-combo', judge: 'BAD', combo: 0, channel: '11', signedDeltaMs: -150, keepsNote: true });
+  sink.emit({ kind: 'judge-combo', judge: 'BAD', combo: 0, channel: '11', signedDeltaMs: -150 });
+  expect(sink.judgments.map(({ keepsNote }) => keepsNote)).toEqual([true, undefined]);
 });
 
 describe('resetPlayNotes', () => {
@@ -49,6 +75,7 @@ describe('resetPlayNotes', () => {
     const prepared = preparePlaybackChart(resolveChart(chart), {}, 0);
     for (const note of [...prepared.notes, ...prepared.invisibleNotes]) {
       note.judged = true;
+      note.missDeltaMs = -150;
       note.visibleUntilBeat = 4;
     }
     for (const mine of prepared.landmineNotes) mine.judged = true;
@@ -57,6 +84,7 @@ describe('resetPlayNotes', () => {
     resetPlayNotes(prepared);
     expect(prepared.notes.every((note) => !note.judged && note.visibleUntilBeat === undefined)).toBe(true);
     expect(prepared.scorableNotes.every((note) => !note.judged)).toBe(true);
+    expect(prepared.notes.every((note) => note.missDeltaMs === undefined)).toBe(true);
     expect(prepared.landmineNotes.every((mine) => !mine.judged)).toBe(true);
   });
 });

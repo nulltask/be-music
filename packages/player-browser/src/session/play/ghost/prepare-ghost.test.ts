@@ -110,6 +110,23 @@ describe('prepareGhost', () => {
     expect(overlay.ghost).toBeInstanceOf(LaneOverlayGhost);
   });
 
+  test('names the ghost as its source does once read, as a rival ghost names its rival', async () => {
+    let label = 'RIVAL';
+    const named: GhostSource = {
+      kind: 'test',
+      get label() {
+        return label;
+      },
+      load: () => {
+        label = 'Rival One';
+        return Promise.resolve(replay());
+      },
+    };
+    const ctx = context({ ghost: named, ghostMode: 'pacemaker' });
+    await prepareGhost(ctx);
+    expect(ctx.ghost?.scoreTarget?.({ perfect: 0, great: 0, good: 0, bad: 0, poor: 0 }).targetLabel).toBe('Rival One');
+  });
+
   test('goes on without a ghost when there is no replay, it does not fit, or the source fails', async () => {
     const none = context({ ghost: source(undefined) });
     await prepareGhost(none);

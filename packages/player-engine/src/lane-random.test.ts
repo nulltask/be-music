@@ -18,7 +18,7 @@ function random(seed: number): () => number {
 }
 
 describe('randomizeSRandomNotes', () => {
-  test.each(['lr2', 'beatoraja', '____', 'plugout'] as const)(
+  test.each(['lr2', 'beatoraja', 'dx', 'plugout'] as const)(
     '%s reserves long-note destinations through the tail row',
     (ruleset) => {
       const notes: SRandomNote[] = [
@@ -441,9 +441,28 @@ describe('randomizePMSPlayableNotes', () => {
     expect(result[4]).toBe(result[5]);
     expect(notes).toEqual(original);
   });
-  test('reports the pinned source empty-candidate failure explicitly', () => {
-    const notes = [0, 1].flatMap((timeMs) => lanes.slice(0, 6).map((channel) => ({ channel, timeMs })));
-    expect(() => randomizePMSPlayableNotes(notes, lanes, { random: zero })).toThrow(/upstream nextInt\(0\)/);
+  test.each([0, 0.5, 0.99])('a chord no combination takes without a jack goes into one with jacks (%s)', (draw) => {
+    const notes = [0, 1, 2].flatMap((timeMs) => lanes.slice(0, 6).map((channel) => ({ channel, timeMs })));
+    const result = randomizePMSPlayableNotes(notes, lanes, { random: () => draw });
+    for (const row of [0, 1, 2]) {
+      const placed = result.slice(row * 6, row * 6 + 6).map((channel) => lanes.indexOf(channel));
+      expect(allowed).toContainEqual(placed.sort((a, b) => a - b));
+    }
+  });
+  test('such a chord keeps to the shapes around a held lane, and does not count for later jacks', () => {
+    const last = (): number => 0.99;
+    // Six keys at 0 and 100 ms take the last shape twice. 126 ms is past the threshold (125 ms) of the first chord only.
+    const chord = (timeMs: number) => lanes.slice(0, 6).map((channel) => ({ channel, timeMs }));
+    const later = randomizePMSPlayableNotes([...chord(0), ...chord(100), { channel: lanes[0]!, timeMs: 126 }], lanes, {
+      random: last,
+    });
+    expect(later.at(-1)).toBe(lanes[8]);
+    const held: SRandomNote = { channel: lanes[8]!, timeMs: 0, endTimeMs: 500 };
+    const five = (timeMs: number) => lanes.slice(0, 5).map((channel) => ({ channel, timeMs }));
+    const around = randomizePMSPlayableNotes([held, ...five(10), ...five(20)], lanes, { random: zero });
+    const placed = (row: number) => around.slice(1 + row * 5, 6 + row * 5).map((channel) => lanes.indexOf(channel));
+    expect(around[0]).toBe(lanes[0]);
+    for (const row of [0, 1]) expect(allowed).toContainEqual([0, ...placed(row)].sort((a, b) => a - b));
   });
   test('rejects a non-nine-key domain', () => {
     expect(() => randomizePMSPlayableNotes([], lanes.slice(0, 5), { random: zero })).toThrow(RangeError);

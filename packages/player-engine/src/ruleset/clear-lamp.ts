@@ -97,7 +97,7 @@ export function betterClearLamp(current: ClearLamp, candidate: ClearLamp): Clear
 export function topClearLamp(ruleset: string | undefined): ClearLamp {
   // plugout's lamps end at PERFECT.
   if (ruleset === 'plugout') return 'PERFECT';
-  return ruleset === 'lr2' || ruleset === '____' ? 'FULL_COMBO' : 'MAX';
+  return ruleset === 'lr2' || ruleset === 'dx' ? 'FULL_COMBO' : 'MAX';
 }
 
 /**
@@ -207,7 +207,9 @@ function finishClearLamp(play: {
 
 /**
  * Whether a play is a full combo: it has notes and judged every one of them GOOD or better. A play that stopped before
- * its last note is none. A mode that breaks combo on empty POOR also supplies its final combo eligibility.
+ * its last note is none. The play's own verdict (`fullCombo`) stands where the counts cannot tell: in a mode that breaks
+ * combo on empty POOR, and on a chart with `#CONDITIONAL` blocks, where `total` counts the `#DEFAULT` branches and not
+ * the notes played.
  */
 export function isFullCombo(score: {
   total: number;
@@ -216,12 +218,12 @@ export function isFullCombo(score: {
   good: number;
   fullCombo?: boolean;
 }): boolean {
-  return score.fullCombo !== false && score.total > 0 && score.perfect + score.great + score.good >= score.total;
+  return score.fullCombo ?? (score.total > 0 && score.perfect + score.great + score.good >= score.total);
 }
 
 /** What the clear lamp of a single play is read from. */
 export interface PlayClearLampFacts {
-  /** The judge ruleset the play ran under (`lr2`, `beatoraja`, `____`); an unknown or missing value uses the shared defaults. */
+  /** The judge ruleset the play ran under (`lr2`, `beatoraja`, `dx`); an unknown or missing value uses the shared defaults. */
   ruleset?: string;
   /** The ruleset's verdict on the gauge the play ended on. */
   cleared: boolean;
@@ -273,7 +275,7 @@ export interface CourseClearLampFacts {
   noteCount: number;
   /** The course-wide max combo. */
   maxCombo: number;
-  /** The final combo eligibility, where the mode breaks combo on empty POOR. */
+  /** The run's own verdict, where `noteCount` cannot tell ({@link isFullCombo}). */
   fullCombo?: boolean;
   /** The judgments summed over the stages played. */
   judge: { great: number; good: number };
@@ -287,12 +289,12 @@ export interface CourseClearLampFacts {
  */
 export function resolveCourseClearLamp(run: CourseClearLampFacts): ClearLamp {
   const known =
-    run.ruleset === 'lr2' || run.ruleset === 'beatoraja' || run.ruleset === '____' || run.ruleset === 'plugout';
+    run.ruleset === 'lr2' || run.ruleset === 'beatoraja' || run.ruleset === 'dx' || run.ruleset === 'plugout';
   return finishClearLamp({
     top: known ? topClearLamp(run.ruleset) : 'FULL_COMBO',
     cleared: run.cleared,
     gaugeLamp: courseGaugeClearLamp(run.gauge, run.gaugeSource ?? run.ruleset, run.gaugeType),
-    fullCombo: run.fullCombo !== false && run.noteCount > 0 && run.maxCombo >= run.noteCount,
+    fullCombo: run.fullCombo ?? (run.noteCount > 0 && run.maxCombo >= run.noteCount),
     great: run.judge.great,
     good: run.judge.good,
   });

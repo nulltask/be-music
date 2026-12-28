@@ -44,12 +44,7 @@
       "swBGA": {},
       "player": 1,
       "lnType": 1,
-      "lnMode": 1,
-      "wavNameBytePrefixes": {
-        "sample.wav": "7361",
-        "branch.wav": "6272",
-        "right.wav": "7269"
-      }
+      "lnMode": 1
     },
     "controlFlow": [],
     "events": [
@@ -257,8 +252,8 @@
               "cleared": false
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
               "pgreat": 0,
               "great": 0,
@@ -270,7 +265,7 @@
             "fast": 0,
             "slow": 0,
             "exScore": 0,
-            "noteCount": 30,
+            "noteCount": 25,
             "maxCombo": 0,
             "djLevel": "F",
             "gauge": {
@@ -292,7 +287,7 @@
             "fast": 0,
             "slow": 0,
             "exScore": 0,
-            "noteCount": 30,
+            "noteCount": 25,
             "maxCombo": 0,
             "djLevel": "F",
             "gauge": {
@@ -355,8 +350,8 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
-              "total": 30,
+            "dx": {
+              "total": 25,
               "perfect": 0,
               "fast": 0,
               "slow": 0,
@@ -374,6 +369,32 @@
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 300,
+                "cleared": false,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 25,
+              "perfect": 0,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 25,
+              "emptyPoor": 0,
+              "exScore": 0,
+              "score": 0,
+              "combo": 0,
+              "maxCombo": 0,
+              "gauge": {
+                "current": 2,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 300,
                 "cleared": false,
                 "type": "NORMAL",
@@ -430,10 +451,10 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
-              "pgreat": 30,
+              "pgreat": 25,
               "great": 0,
               "good": 0,
               "bad": 0,
@@ -442,9 +463,9 @@
             },
             "fast": 0,
             "slow": 0,
-            "exScore": 60,
-            "noteCount": 30,
-            "maxCombo": 30,
+            "exScore": 50,
+            "noteCount": 25,
+            "maxCombo": 25,
             "djLevel": "AAA",
             "gauge": {
               "type": "NORMAL",
@@ -455,7 +476,7 @@
           "plugout": {
             "ruleset": "plugout/0",
             "judge": {
-              "pgreat": 30,
+              "pgreat": 25,
               "great": 0,
               "good": 0,
               "bad": 0,
@@ -464,9 +485,9 @@
             },
             "fast": 0,
             "slow": 0,
-            "exScore": 60,
-            "noteCount": 30,
-            "maxCombo": 30,
+            "exScore": 50,
+            "noteCount": 25,
+            "maxCombo": 25,
             "djLevel": "AAA",
             "gauge": {
               "type": "NORMAL",
@@ -528,9 +549,9 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
-              "total": 30,
-              "perfect": 30,
+            "dx": {
+              "total": 25,
+              "perfect": 25,
               "fast": 0,
               "slow": 0,
               "great": 0,
@@ -538,15 +559,41 @@
               "bad": 0,
               "poor": 0,
               "emptyPoor": 0,
-              "exScore": 60,
-              "score": 60,
-              "combo": 30,
-              "maxCombo": 30,
+              "exScore": 50,
+              "score": 50,
+              "combo": 25,
+              "maxCombo": 25,
               "gauge": {
                 "current": 100,
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 300,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 25,
+              "perfect": 25,
+              "fast": 0,
+              "slow": 0,
+              "great": 0,
+              "good": 0,
+              "bad": 0,
+              "poor": 0,
+              "emptyPoor": 0,
+              "exScore": 50,
+              "score": 100000,
+              "combo": 25,
+              "maxCombo": 25,
+              "gauge": {
+                "current": 100,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 300,
                 "cleared": true,
                 "type": "NORMAL",
@@ -603,10 +650,10 @@
               "cleared": true
             }
           },
-          "____": {
-            "ruleset": "____/0",
+          "dx": {
+            "ruleset": "dx/0",
             "judge": {
-              "pgreat": 14,
+              "pgreat": 10,
               "great": 5,
               "good": 4,
               "bad": 3,
@@ -615,9 +662,9 @@
             },
             "fast": 4,
             "slow": 5,
-            "exScore": 33,
-            "noteCount": 30,
-            "maxCombo": 7,
+            "exScore": 25,
+            "noteCount": 25,
+            "maxCombo": 6,
             "djLevel": "C",
             "gauge": {
               "type": "NORMAL",
@@ -628,7 +675,7 @@
           "plugout": {
             "ruleset": "plugout/0",
             "judge": {
-              "pgreat": 14,
+              "pgreat": 10,
               "great": 5,
               "good": 4,
               "bad": 3,
@@ -637,16 +684,16 @@
             },
             "fast": 4,
             "slow": 5,
-            "exScore": 33,
-            "noteCount": 30,
-            "maxCombo": 7,
+            "exScore": 25,
+            "noteCount": 25,
+            "maxCombo": 6,
             "djLevel": "C",
             "gauge": {
               "type": "NORMAL",
               "final": 97,
               "cleared": true
             },
-            "score": 58332
+            "score": 54000
           },
           "engine": {
             "lr2": {
@@ -701,9 +748,9 @@
                 "failedMidPlay": false
               }
             },
-            "____": {
-              "total": 30,
-              "perfect": 14,
+            "dx": {
+              "total": 25,
+              "perfect": 10,
               "fast": 4,
               "slow": 5,
               "great": 5,
@@ -711,15 +758,41 @@
               "bad": 3,
               "poor": 3,
               "emptyPoor": 0,
-              "exScore": 33,
-              "score": 33,
+              "exScore": 25,
+              "score": 25,
               "combo": 0,
-              "maxCombo": 7,
+              "maxCombo": 6,
               "gauge": {
                 "current": 98,
                 "max": 100,
                 "clearThreshold": 80,
                 "initial": 22,
+                "effectiveTotal": 300,
+                "cleared": true,
+                "type": "NORMAL",
+                "survival": false,
+                "failedMidPlay": false
+              }
+            },
+            "plugout": {
+              "total": 25,
+              "perfect": 10,
+              "fast": 4,
+              "slow": 5,
+              "great": 5,
+              "good": 4,
+              "bad": 3,
+              "poor": 3,
+              "emptyPoor": 0,
+              "exScore": 25,
+              "score": 54000,
+              "combo": 0,
+              "maxCombo": 6,
+              "gauge": {
+                "current": 97,
+                "max": 100,
+                "clearThreshold": 80,
+                "initial": 20,
                 "effectiveTotal": 300,
                 "cleared": true,
                 "type": "NORMAL",

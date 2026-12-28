@@ -44,8 +44,7 @@ function playingStage(player: Player, course: string, stage: number): Promise<Te
 /** Starts the course `title` from its bar, with AUTO or as a manual play. */
 async function startCourse(player: Player, setup: FamilyCase, title: string, auto: boolean): Promise<void> {
   await player.browseTo(COURSES, title);
-  if (auto) await setup.startAuto(player);
-  else await player.key('Enter');
+  await player.startCourse(auto ? () => setup.startAuto(player) : undefined);
   await player.waitFor((state) => state.scene.kind === 'decide' || state.scene.kind === 'play', `${title} to start`);
 }
 
@@ -56,7 +55,7 @@ async function startCourse(player: Player, setup: FamilyCase, title: string, aut
 async function expectBackOnCourseBar(player: Player, title: string, record?: { lamp: string }): Promise<void> {
   await player.leaveResult();
   const state = await player.waitFor((current) => current.scene.kind === 'select', 'the select screen');
-  expect(state.cursor?.folderPath).toEqual([COURSES]);
+  expect(state.cursor?.folderPath.at(-1)).toBe(COURSES);
   expect(state.cursor?.bar).toMatchObject({ kind: 'course', title, ...record });
 }
 

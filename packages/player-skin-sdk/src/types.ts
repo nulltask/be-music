@@ -3,6 +3,7 @@ import type {
   CourseView,
   JudgmentKind,
   JudgmentTiming,
+  JudgmentTotals,
   LaneCover,
   PlayOptionChoices,
   PlaySide,
@@ -12,12 +13,15 @@ import type { BeMusicPlayOptions } from './play-options.ts';
 import type { BeMusicResultData, GaugeHistorySample, ScoreHistorySample } from './result-data.ts';
 import type { BeMusicSkinSetting, BeMusicSkinSettingValues } from './settings.ts';
 import type {
+  BeMusicChartScoreboard,
   BeMusicCourseBestRecord,
   BeMusicDanRank,
+  BeMusicFolderLamps,
   BeMusicChartImageKind,
   BeMusicChartBestRecord,
   LibraryChart,
   LibraryCourse,
+  LibraryFolder,
   LibraryEntry,
 } from './chart.ts';
 
@@ -172,8 +176,8 @@ export interface BeMusicStage {
         /** Places independent players at opposite edges, leaving the monitor between them. */
         readonly twoPlayerSideInset?: number;
         /**
-         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them,
-         * as on a stage too narrow for a centred field. Takes the place of `doublePlayCenterX`.
+         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them.
+         * Takes the place of `doublePlayCenterX`. No built-in stage sets it: they keep double play's banks together.
          */
         readonly doublePlaySideInset?: number;
       }
@@ -206,8 +210,17 @@ export interface BeMusicStage {
  */
 export type BeMusicEffectLevel = 'full' | 'reduced' | 'off';
 
+/** The language the player shows its text in: English or Japanese. A skin draws its own words in it. */
+export type BeMusicLang = 'en' | 'ja';
+
 /** A judgement grade, best first (`JudgmentKind` of `@be-music/player-scene-model`). */
 export type BeMusicJudgmentKind = JudgmentKind;
+
+/**
+ * What a play's judgment counts come to: the notes judged POOR, the empty POORs, the notes judged, the combo breaks and
+ * the BP (`JudgmentTotals` of `@be-music/player-scene-model`).
+ */
+export type BeMusicJudgmentTotals = JudgmentTotals;
 
 /** A play side. `'2P'` only exists in double play (`PlaySide` of `@be-music/player-scene-model`). */
 export type BeMusicSide = PlaySide;
@@ -218,14 +231,20 @@ export type BeMusicImage = CanvasImageSource;
 /**
  * Visual class of a lane, resolved from its channel — skins pick colours per class. `'wheel-up'` / `'wheel-down'` are
  * the 24 / 48 KEY modes' wheel lanes, on the outer edge of each side where the That-Which-Must-Not-Be-Named modes keep their scratch: draw them
- * apart from the keys (like a scratch) and show which way each one turns.
+ * apart from the keys (like a scratch) and show which way each one turns. `'pedal'` is the foot pedal of a nanasi pedal
+ * chart, on the other side of the keys from the scratch: give it a colour of its own and draw no key or disc under it.
  */
-export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down';
+export type BeMusicLaneKind = 'white' | 'black' | 'scratch' | 'wheel-up' | 'wheel-down' | 'pedal';
+
+/** The colour of a 9 KEY button. */
+export type BeMusicButtonColor = 'white' | 'yellow' | 'green' | 'blue' | 'red';
 
 /** One lane of the gameplay layout, in design pixels. */
 export interface BeMusicLayoutLane {
   channel: string | undefined;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   side: BeMusicSide;
   x: number;
   w: number;
@@ -247,6 +266,12 @@ export type GameplayLayoutMode = 'standard' | 'touch';
 export interface BeMusicGameplayLayout {
   /** Independent players (including a side-playfield ghost), rather than one double-play chart. */
   twoPlayer?: boolean;
+  /**
+   * `'2P'` when the player plays a single-play chart on the 2P side: the lanes stand on the right of the stage with the
+   * scratch on their right, and a skin puts its panels on the left (`resolveCabinetLayout` does). The lanes keep their
+   * 1P channels and `side`. Absent on the 1P side.
+   */
+  playSide?: BeMusicSide;
   /**
    * The layout mode the host resolved. Optional so a layout built by hand stays valid; absent means `'standard'`. In
    * `'touch'` the lanes and playfield bounds already describe the touch geometry and `bga` is `undefined` on a
@@ -329,6 +354,8 @@ export interface BeMusicJudgmentState {
 
 /** The 2P player's live values in a two-player play (LR2 BATTLE): its own score, combo and gauge. */
 export interface BeMusicSecondPlayerRuntime {
+  /** The 2P player's name, where it has one (a replay ghost's, such as the rival who set its run). */
+  name?: string;
   score: number;
   exScore: number;
   exScoreMax: number;
@@ -339,6 +366,8 @@ export interface BeMusicSecondPlayerRuntime {
   good: number;
   bad: number;
   poor: number;
+  /** What the 2P player's judgment counts come to; see {@link BeMusicGameplayRuntime.judgmentTotals}. */
+  judgmentTotals?: BeMusicJudgmentTotals;
   /** The gauge in percent (0..100). */
   gauge: number;
   clearThreshold?: number;
@@ -382,7 +411,13 @@ export interface BeMusicGameplayRuntime {
   great?: number;
   good?: number;
   bad?: number;
+  /** The POOR count as the ruleset shows it: under LR2 it includes the empty POORs and the mine hits. */
   poor?: number;
+  /**
+   * What the judgment counts come to: the notes judged, the combo breaks and the BP. Read these rather than adding
+   * {@link poor} up, which holds different POORs from ruleset to ruleset (`resolveRuntimeJudgmentTotals`).
+   */
+  judgmentTotals?: BeMusicJudgmentTotals;
   gauge?: number;
   clearThreshold?: number;
   laneCount?: number;
@@ -414,7 +449,7 @@ export interface BeMusicGameplayRuntime {
   keyBeams?: Readonly<Record<string, number>>;
   /** Side occupied by a replay ghost, when presented beside the live play. */
   ghostSide?: BeMusicSide;
-  /** Active compat ruleset id (`lr2` / `beatoraja` / `____`). */
+  /** Active compat ruleset id (`lr2` / `beatoraja` / `dx` / `plugout`). */
   rulesetLabel?: string;
   /** Ruleset-scoped gauge id (`GROOVE` / `HARD` / `HAZARD` / ...) labelling the gauge. */
   gaugeLabel?: string;
@@ -426,6 +461,11 @@ export interface BeMusicGameplayRuntime {
   slow?: number;
   /** Playable notes in the chart (0 while unknown). */
   totalNotes?: number;
+  /**
+   * Whether the play is a full combo so far, where the counts against {@link totalNotes} cannot tell: on a chart with
+   * `#CONDITIONAL` blocks, the branch taken may hold more or fewer notes. Absent otherwise.
+   */
+  fullCombo?: boolean;
   /**
    * Milliseconds since the chart's first beat: negative during the intro count-in, `undefined` before the play has
    * been scheduled. Lets chrome stage entrance cut-ins against the real start.
@@ -568,10 +608,12 @@ export interface BeMusicJudgeWindows {
 export interface BeMusicLaneFrame {
   channel: string;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
-  /** Judgement line y — notes land with their bottom edge here. */
+  /** Judgement line y — notes land with their bottom edge here, 9 KEY notes with their middle. */
   bottom: number;
   /** Key-beam intensity in [0, 1]: 1 while held, decaying after release. */
   beam: number;
@@ -601,20 +643,48 @@ export interface BeMusicNote {
   x: number;
   w: number;
   y: number;
+  /**
+   * In 9 KEY, the colour of the button this note is for (`resolveButtonColor`); omitted in every other mode. The built-in
+   * skins centre such a note on its judgement position instead of standing it there.
+   */
+  button?: BeMusicButtonColor;
   /** True when autoplay (or auto-scratch) will hit this note. */
   autoplay?: boolean;
 }
 
 /**
  * A mine (landmine) note as drawn this frame: its lane rect and the y its bottom edge sits at (below the judgement line
- * when a negative `#SCROLL` puts it there, as for {@link BeMusicNote}). A mine detonates when its lane
- * is held as it crosses the judgement line (under the LR2 ruleset also on a press inside the PGREAT window) and drains
- * the gauge, so draw it as something to avoid. Only handed to skins that set
- * {@link BeMusicGameplaySkin.drawsMines}.
+ * when a negative `#SCROLL` puts it there, as for {@link BeMusicNote}). A mine detonates when its lane is held as it
+ * crosses the judgement line (under the LR2 ruleset also on a press before it, inside the GREAT window) and drains the
+ * gauge, so draw it as something to avoid. Only handed to skins that set {@link BeMusicGameplaySkin.drawsMines}.
  */
 export interface BeMusicMine {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
+  /**
+   * A KaleidBeat potion, the opposite of a mine: taken while its lane is held as it crosses the judgement line, it
+   * restores the gauge. KaleidBeat draws one with the mine's look in inverted colours when the skin has no potion
+   * image, and the built-in skins do the same.
+   */
+  potion?: true;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
+  kind: BeMusicLaneKind;
+  x: number;
+  w: number;
+  y: number;
+}
+
+/**
+ * An invisible note as drawn this frame: its lane rect and the y its bottom edge sits at. It sounds when its lane is
+ * pressed but is never judged, so draw it apart from the notes to hit. Only handed to skins that set
+ * {@link BeMusicGameplaySkin.drawsInvisibleNotes}, and only while the player shows invisible notes.
+ */
+export interface BeMusicInvisibleNote {
+  /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
+  alpha?: number;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   kind: BeMusicLaneKind;
   x: number;
   w: number;
@@ -629,6 +699,8 @@ export interface BeMusicLongNote {
   /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
   alpha?: number;
   kind: BeMusicLaneKind;
+  /** In 9 KEY, the colour of the lane's button, as on {@link BeMusicNote.button}. */
+  button?: BeMusicButtonColor;
   x: number;
   w: number;
   top: number;
@@ -639,11 +711,22 @@ export interface BeMusicLongNote {
    */
   mode?: BeMusicLongNoteMode;
   /**
+   * False when nothing is judged at the tail: on an LN, and on a KaleidBeat HLN, which reads `'hcn'` since it ticks like
+   * one. Omitted, the `mode` says. The built-in skins draw such a tail cap faint.
+   */
+  judgedTail?: boolean;
+  /**
    * True when the long note is a back-spin scratch (BSS): a charge note (`'cn'` / `'hcn'`) on a scratch lane, whose tail
    * is judged on a spin the other way rather than on the release (`isBackSpinScratchLongNote`). The built-in skins mark
    * its tail cap with a chevron (`backSpinChevron`); `resolveLongNoteMarks` gathers the marks of every kind.
    */
   backSpinScratch?: boolean;
+  /**
+   * True when the tail is judged on the release: a charge note (`'cn'` / `'hcn'`) to let go of at its end. Not set on a
+   * back-spin scratch, nor on a KaleidBeat HLN, which reads `'hcn'` but has no judged tail. The built-in skins point a
+   * solid triangle at its tail cap (`releaseTriangle`).
+   */
+  releaseTail?: boolean;
   /**
    * Where the long note is in its life (see {@link BeMusicLongNoteState}). LR2 draws a dropped long note at half alpha
    * until it goes; the built-in skins do the same. A hell charge note reads `'held'` while it fills the gauge and
@@ -660,6 +743,22 @@ export interface BeMusicLongNote {
 }
 
 export type BeMusicLongNoteMode = 'ln' | 'cn' | 'hcn';
+
+/**
+ * A FREE ZONE as drawn this frame: the stretch of a scratch lane, from `bottom` (its start, held on the line once passed)
+ * up to `top` (its end). It is not a note to hit, whether nobody judges it (`17` / `27`) or it is judged as one note
+ * (KaleidBeat's `SF`-`SI`): the scratch notes inside it are, and are in {@link BeMusicGameplayFrame.notes}. Draw it
+ * under them; the built-in skins draw a band (`FREE_ZONE_LOOK`).
+ */
+export interface BeMusicFreeZone {
+  /** Source visibility opacity (0..1); omitted means fully visible. Multiply by the skin's own opacity. */
+  alpha?: number;
+  kind: BeMusicLaneKind;
+  x: number;
+  w: number;
+  top: number;
+  bottom: number;
+}
 
 /**
  * Where a long note is in its life:
@@ -761,8 +860,15 @@ export interface BeMusicGameplayFrame {
   lanes: readonly BeMusicLaneFrame[];
   notes: readonly BeMusicNote[];
   longNotes: readonly BeMusicLongNote[];
+  /** FREE ZONEs on screen. Absent from hosts that predate them. */
+  freeZones?: readonly BeMusicFreeZone[];
   /** Mine notes still ahead of the player. Always empty unless the skin sets {@link BeMusicGameplaySkin.drawsMines}. */
   mines: readonly BeMusicMine[];
+  /**
+   * Invisible notes still ahead of the player, while the player shows them (an option, off by default). Absent unless
+   * the skin sets {@link BeMusicGameplaySkin.drawsInvisibleNotes}, and from hosts that predate it.
+   */
+  invisibleNotes?: readonly BeMusicInvisibleNote[];
   /** Live hit effects with their age. */
   bombs: readonly BeMusicBomb[];
   /**
@@ -826,6 +932,11 @@ export interface BeMusicGameplaySkin<K extends BeMusicSurfaceContextKind = BeMus
    */
   readonly drawsMines?: boolean;
   /**
+   * Set to `true` when the skin draws invisible notes itself from `frame.invisibleNotes`. Otherwise the player draws
+   * them over the skin in its own built-in style.
+   */
+  readonly drawsInvisibleNotes?: boolean;
+  /**
    * Set to `true` when the skin draws the lane covers (SUDDEN+ / HIDDEN+) itself from `runtime.laneCovers`. Otherwise
    * the player draws its own covers over the skin.
    */
@@ -851,8 +962,8 @@ export interface BeMusicGameplaySkin<K extends BeMusicSurfaceContextKind = BeMus
    * Set to `true` when the skin's DOM gameplay screen ({@link BeMusicSkin.dom}) draws the playfield from
    * `drawPlayfield`. Hosts that mount it create no Canvas surface for gameplay and may take their own canvas out of the
    * page; {@link draw} remains for hosts without DOM screens. Nothing the player draws shows then, so such a skin also
-   * draws the BGA, mines, lane covers and measure lines ({@link drawsBGA}, {@link drawsMines}, {@link drawsLaneCover},
-   * {@link drawsMeasureLines}).
+   * draws the BGA, mines, invisible notes, lane covers and measure lines ({@link drawsBGA}, {@link drawsMines},
+   * {@link drawsInvisibleNotes}, {@link drawsLaneCover}, {@link drawsMeasureLines}).
    */
   readonly drawsOnDOM?: boolean;
 }
@@ -937,6 +1048,8 @@ export interface BeMusicSelectFrame {
   hasReadme?: boolean;
   actions: BeMusicSelectActions;
   effects: BeMusicEffectLevel;
+  /** The language to draw the screen's words in; English when absent (hosts that predate it). */
+  lang?: BeMusicLang;
   /** `performance.now()` when a chart was launched and the skin's outro is playing, otherwise `undefined`. */
   launchAt: number | undefined;
   /** What is playing right now: the BGM or the chart preview (see {@link BeMusicAudioFrame}). */
@@ -950,10 +1063,23 @@ export interface BeMusicSelectFrame {
   /** The player's best record on `song`, or `undefined` when the host keeps none (or it was never played). */
   chartBestRecord(chartEntry: LibraryChart): BeMusicChartBestRecord | undefined;
   /**
+   * What the Be-Music Scoreboard knows of a chart, or `undefined` while it is not known: a chart without records, one
+   * not asked for yet (the host asks for the charts around the cursor once it rests), or no connection. It can arrive
+   * while the list is on screen, with a new {@link revision}, so keep its place free and move nothing for it.
+   * {@link describeChartScoreboard} gives the texts. Absent from hosts that predate it.
+   */
+  chartScoreboard?(chartEntry: LibraryChart): BeMusicChartScoreboard | undefined;
+  /**
    * The player's best record on `course` (a course bar), or `undefined` when the host keeps none, the course was never
    * played, or it is a random course or a NEW COURSE bar. Absent from hosts that predate it.
    */
   courseBestRecord?(course: LibraryCourse): BeMusicCourseBestRecord | undefined;
+  /**
+   * How many of `folder`'s charts (and of the folders' inside it) the player holds each clear lamp on, or `undefined`
+   * for a folder without charts; {@link folderLampRows} gives the rows a card lists them in. Counted once per
+   * `revision`. Absent from hosts that predate it.
+   */
+  folderLamps?(folder: LibraryFolder): BeMusicFolderLamps | undefined;
   /**
    * The player's dan rank in each key mode they hold one in, fewest keys first, under the judge ruleset whose records
    * the screen shows. Empty before any GRADE course is cleared; absent from hosts that keep none.
@@ -1005,6 +1131,8 @@ export interface BeMusicResultFrame {
   shownMs: number;
   nowMs: number;
   effects: BeMusicEffectLevel;
+  /** The language to draw the screen's words in; English when absent (hosts that predate it). */
+  lang?: BeMusicLang;
   chartImage: BeMusicChartImageLookup;
   /** The player's values for the skin's {@link BeMusicSkin.settings}. */
   settings: BeMusicSkinSettingValues;

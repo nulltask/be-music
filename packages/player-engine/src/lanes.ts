@@ -88,6 +88,15 @@ export {
   type LongNotePlacement,
 } from './core/long-note-modifier.ts';
 
+export {
+  isLongNoteOverride,
+  LONG_NOTE_OVERRIDES,
+  resolveOverriddenLongNoteMode,
+  resolvePlayedLongNoteOverride,
+  type LongNoteOverride,
+} from './core/long-note-override.ts';
+export { OPENING_MEASURES, type OpeningMeasure } from './core/opening-measure.ts';
+
 export { randomizeLR2ScatterNotes } from './lane-scatter.ts';
 
 export { collectLR2SortObjects } from './lane-lr2-sort-objects.ts';

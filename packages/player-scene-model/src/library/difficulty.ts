@@ -13,11 +13,15 @@ import type { LibraryChart } from './entries.ts';
 export type LibraryChartDifficultySource = Pick<LibraryChart, 'chart'> &
   Partial<Pick<LibraryChart, 'fileLabel' | 'chartPath' | 'totalNotes'>>;
 
-/** The estimate of each chart, from its names (which do not change); `null` for a chart its names give none. */
-const estimates = new WeakMap<LibraryChartDifficultySource, number | null>();
+/**
+ * The estimate of each chart, from its names, which change only with its parsed chart (a Registry chart's once its file
+ * is read); `null` for a chart its names give none.
+ */
+const estimates = new WeakMap<LibraryChartDifficultySource, { parsed: LibraryChart['chart']; value: number | null }>();
 
 function estimate(chart: LibraryChartDifficultySource): number | undefined {
-  let value = estimates.get(chart);
+  const kept = estimates.get(chart);
+  let value = kept?.parsed === chart.chart ? kept.value : undefined;
   if (value === undefined) {
     const { metadata, bmson } = chart.chart;
     value =
@@ -27,7 +31,7 @@ function estimate(chart: LibraryChartDifficultySource): number | undefined {
         chartName: bmson.info.chartName,
         fileName: chart.fileLabel ?? chart.chartPath,
       }) ?? null;
-    estimates.set(chart, value);
+    estimates.set(chart, { parsed: chart.chart, value });
   }
   return value ?? undefined;
 }

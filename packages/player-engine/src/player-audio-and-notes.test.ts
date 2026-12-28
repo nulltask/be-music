@@ -1,4 +1,5 @@
-import { autoPlay, manualPlay } from './test-support/node-audio-player.ts';
+import * as nodeAudioPlayer from './test-support/node-audio-player.ts';
+import { autoPlay, manualPlay } from './test-support/virtual-player.ts';
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test';
 
 // The engine writes to a mocked Node audio sink (shared state in test-support/player-fixtures.ts).
@@ -314,7 +315,7 @@ describe('player', () => {
   test('player: manual landmine hit sounds #WAV00 when audio is enabled', async () => {
     // `explode.wav` doesn't exist on disk, so the audible assertion opts into the debug fallback tone — the
     // spec-compliant default for a missing sample is silence (covered by the companion test below).
-    await manualPlay(createLandmineOnlyChart(), {
+    await nodeAudioPlayer.manualPlay(createLandmineOnlyChart(), {
       speed: 1,
       leadInMs: 0,
       audio: true,
@@ -338,7 +339,7 @@ describe('player', () => {
       { measure: 1, channel, position: [0, 1] as const, value: '10' },
     ];
     const details: Array<string | undefined> = [];
-    await manualPlay(json, {
+    await nodeAudioPlayer.manualPlay(json, {
       speed: 1,
       leadInMs: 0,
       audio: true,
@@ -359,7 +360,7 @@ describe('player', () => {
   });
 
   test('player: missing #WAVxx files are silent by default (no fallback tone)', async () => {
-    await manualPlay(createLandmineOnlyChart(), {
+    await nodeAudioPlayer.manualPlay(createLandmineOnlyChart(), {
       speed: 1,
       leadInMs: 0,
       audio: true,
@@ -728,7 +729,7 @@ describe('player', () => {
     expect(summary.total).toBe(1);
   });
 
-  test('player: mines and invisible objects on a duplicated note position are untouched', () => {
+  test('player: of a duplicated note position, the invisible object stays and the mine does not', () => {
     const json = parseChart(
       ['#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav', '#00111:01', '#00111:02', '#00131:01', '#001D1:10', ''].join('\n'),
     );
@@ -736,7 +737,7 @@ describe('player', () => {
     const timed = extractTimedNotes(json, { includeLandmine: true, includeInvisible: true });
     expect(timed.playableNotes).toHaveLength(1);
     expect(timed.invisibleNotes.map((note) => note.channel)).toEqual(['11']);
-    expect(timed.landmineNotes.map((note) => note.channel)).toEqual(['11']);
+    expect(timed.landmineNotes).toEqual([]);
   });
 
   test('player: manual play sounds a shadowed duplicate keysound as background and judges one note', async () => {
@@ -791,8 +792,8 @@ describe('player', () => {
     };
 
     // That-Which-Must-Not-Be-Named 7 KEY — `17` keeps the quarter-note FREE ZONE tail.
-    const ____ = extractPlayableNotes(createChart(['11', '17', '18']));
-    expect(____.find((note) => note.channel === '17')?.endBeat).toBeCloseTo(1, 6);
+    const dx = extractPlayableNotes(createChart(['11', '17', '18']));
+    expect(dx.find((note) => note.channel === '17')?.endBeat).toBeCloseTo(1, 6);
 
     // 24 KEY — `17` is lane 7 of the keyboard bank, so it stays an ordinary tap. Classified from the
     // chart's own extended lane channel, without the host passing a variant.

@@ -139,10 +139,10 @@ export function resolveReversedDrawClock(
 
 /**
  * LR2's `draw_count` per object: once a note or mine has gone under LR2's rules ({@link isDrawnUntilJudged}) it stays
- * gone. Without a negative-BPM reversal the playhead only moves forward, so the per-frame test already never brings an
- * object back; past one the mirrored playhead runs back over objects that went before it, and LR2 does not draw them
- * again. {@link sync} starts over when the playhead's chart time moves back (a restart or a seek), not when the
- * reversal mirrors the scroll.
+ * gone. Past a negative-BPM reversal the mirrored playhead runs back over objects that went before it, and LR2 does not
+ * draw them again. The objects are kept from the start of the play, whether a reversal lies ahead or not: a
+ * `#CONDITIONAL` branch can still bring one. {@link sync} starts over when the playhead's chart time moves back (a
+ * restart or a seek), not when the reversal mirrors the scroll.
  */
 export class GoneDrawObjects {
   private gone = new WeakSet<JudgedDrawObject>();
@@ -158,6 +158,7 @@ export class GoneDrawObjects {
 
   /** Whether `object` has gone by this frame or an earlier one. */
   isGone(window: NoteDrawWindow, object: JudgedDrawObject, autoplayed: boolean): boolean {
+    if (window.rules !== 'lr2') return false;
     if (this.gone.has(object)) return true;
     if (isDrawnUntilJudged(window, object, autoplayed)) return false;
     this.gone.add(object);

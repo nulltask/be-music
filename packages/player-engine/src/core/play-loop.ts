@@ -1,6 +1,7 @@
 import { throwIfAborted } from '@be-music/shared-utils/core';
 import { formatSeconds } from '../utils.ts';
 import { maxJudgeReachSeconds } from './judge-core.ts';
+import { nextConditionalSeconds } from './conditional-play.ts';
 import { createInputWakeUp, type InputWakeUp } from './input-wakeup.ts';
 import {
   createPlaybackClock,
@@ -20,15 +21,17 @@ import { emitPlayerLog, writeRuntimeEventLog } from './engine-trace.ts';
 import type { PlayerInterruptReason } from './engine-types.ts';
 import type { PlayControls } from './play-controls.ts';
 import { applySeek, clampSeekSeconds, isPracticeLoopDue, restartPractice } from './play-seek.ts';
+import { applyAutoPlay } from './play-takeover.ts';
 import { isSeamlessPracticeLoop } from './practice.ts';
+import { activateReversal } from './play-reversal.ts';
 import type { PlaySession } from './play-session.ts';
 import type { PlayJudge, PlayTick } from './play-strategy.ts';
 
 /**
  * The play loop: one for every judge strategy. It opens the play (the UI or the no-TUI introduction), waits out the
  * lead-in, starts the chart's audio and the play clock, and then ticks at 60 Hz (or sooner, when input arrives): input
- * commands, a seek (the last one asked for, `play-seek.ts`), realtime audio against the audio write head, the judge, a
- * UI frame. It ends at an interrupt, when judging
+ * commands, the lanes changing hands (`play-takeover.ts`), a seek (the last one asked for, `play-seek.ts`), realtime
+ * audio against the audio write head, the judge, a UI frame. It ends at an interrupt, when judging
  * closes on a failed gauge, once the chart is over and judged, or at its horizon — held open past it while the host
  * holds the play (`holdAfterChart`) — and always closes the audio session, the input runtime and the UI runtime. A
  * looping PRACTICE play (`PlayPractice.loop`) ends only at an interrupt: where another play would end, it goes back to
@@ -43,12 +46,16 @@ export interface PlayOutcome {
   completedAtReversal: boolean;
 }
 
-/** The widest reach any lane's windows have anywhere in the chart, in seconds: a mid-chart `#EXRANKxx` can widen it. */
+/**
+ * The widest reach any lane's windows have anywhere in the chart, in seconds: a mid-chart `#EXRANKxx` can widen it, on a
+ * chart with `#CONDITIONAL` blocks one of the branches in play.
+ */
 function widestJudgeReachSeconds(session: PlaySession): number {
   const { ruleset } = session;
+  const changes = session.chartInPlay.judgeRankChanges;
   return Math.max(
     maxJudgeReachSeconds({ ruleset }, 0),
-    ...session.resolvedChart.judgeRank.changes.map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
+    ...changes.map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
     ...(session.options.stageRanks ?? []).map((change) => maxJudgeReachSeconds({ ruleset }, change.seconds)),
   );
 }
@@ -63,8 +70,10 @@ function openPlay(session: PlaySession): void {
   emitPlayerLog(options, 'info', 'ui.start', { mode: strategy.mode });
   session.uiRuntime?.start();
   session.activeStateSignals?.publishJudgeCombo('READY', 0);
-  session.publishUIFrame(0, 0);
-  emitPlayerLog(options, 'debug', 'ui.initial-frame.published', { mode: strategy.mode, seconds: 0, beat: 0 });
+  const seconds = session.chartStartSeconds;
+  const beat = session.beatAtSeconds(seconds);
+  session.publishUIFrame(seconds, beat);
+  emitPlayerLog(options, 'debug', 'ui.initial-frame.published', { mode: strategy.mode, seconds, beat });
 }
 
 /**
@@ -85,14 +94,18 @@ async function waitOutLeadIn(session: PlaySession, controls: PlayControls, wakeU
   }
 }
 
-/** Starts the chart's audio and the play clock (chart second 0; a play starting partway seeks on its first tick). */
+/**
+ * Starts the chart's audio and the play clock (chart second 0, or below it for a play that starts before its chart; a
+ * play starting partway seeks on its first tick).
+ */
 function startChart(session: PlaySession): PlaybackClock {
-  const { options, strategy, audioSession, uiEnabled } = session;
+  const { options, strategy, audioSession, uiEnabled, chartStartSeconds } = session;
   emitPlayerLog(options, 'info', 'audio.start', { mode: strategy.mode });
-  audioSession?.start();
+  if (chartStartSeconds < 0) audioSession?.start(chartStartSeconds);
+  else audioSession?.start();
   if (!uiEnabled) {
     writeRuntimeEventLog(session.writeOutput, 'playback-start', [
-      ['time', formatSeconds(0)],
+      ['time', formatSeconds(chartStartSeconds)],
       ['mode', strategy.mode === 'auto' ? 'auto' : session.autoScratch ? 'auto-scratch' : 'manual'],
     ]);
   }
@@ -101,7 +114,7 @@ function startChart(session: PlaySession): PlaybackClock {
     session.audioOffsetMs + (audioSession?.chartStartDelayMs ?? 0),
   );
   session.clock = clock;
-  session.tracer.flushUntil(0);
+  session.tracer.flushUntil(chartStartSeconds);
   return clock;
 }
 
@@ -118,7 +131,7 @@ async function playChart(
   controls: PlayControls,
   wakeUp: InputWakeUp,
 ): Promise<ChartEnding> {
-  const { options, tempoClock, totalSeconds, tracer, publishUIFrame, beatAtSeconds } = session;
+  const { options, tempoClock, tracer, publishUIFrame, beatAtSeconds } = session;
   const clock = startChart(session);
   controls.chartStarted();
 
@@ -126,8 +139,15 @@ async function playChart(
   const hold = options.holdAfterChart;
   // The chart's end, the widest BAD reach (its last notes can still be judged until then) and a second of grace for the
   // audio to play out. On the play clock, which starts after the lead-in, so a tempo change during the play moves it.
-  const widestReachMs = 1000 * widestJudgeReachSeconds(session);
-  const horizonMs = (): number => tempoClock.clockMsAt(totalSeconds) + widestReachMs + 1000;
+  let widestReachMs = 1000 * widestJudgeReachSeconds(session);
+  let reachRevision = session.conditional?.revision;
+  const horizonMs = (): number => {
+    if (reachRevision !== session.conditional?.revision) {
+      reachRevision = session.conditional?.revision;
+      widestReachMs = 1000 * widestJudgeReachSeconds(session);
+    }
+    return tempoClock.clockMsAt(session.totalSeconds) + widestReachMs + 1000;
+  };
   // Without audio to play out a play ends as soon as its chart is over and judged — unless the host holds it open.
   const endsWithChart = session.audioSession === undefined && hold === undefined;
   // A looping PRACTICE play (`PlayPractice.loop`) never reaches its horizon: it goes back to its start before it.
@@ -141,17 +161,16 @@ async function playChart(
     session.replay && options.replayCompletedAtReversal && replayStopSeconds === undefined
       ? session.reversalAnchor?.seconds
       : undefined;
-  const reversedStage = session.resolvedChart.reversal !== undefined;
   // Once the reversing dispatch finishes, later ticks cannot advance the frozen pump. A recorded
   // play has its own end: legacy completed recordings still finish at their original horizon.
-  const waitsForExit =
-    reversedStage &&
+  const waitsForExit = () =>
+    session.chartInPlay.reversal !== undefined &&
     (!session.replay || replayStopSeconds !== undefined || recordedCompletion !== undefined) &&
     !options.practice;
   const stopAt = replayStopSeconds ?? recordedCompletion;
   let settled = false;
   const pastHorizon = (): boolean => {
-    if (waitsForExit) return hold?.signal.aborted === true && judge.isSettled();
+    if (waitsForExit()) return hold?.signal.aborted === true && judge.isSettled();
     // A host that lets go of its hold before the horizon (ESC once every note is judged) ends the play as soon as
     // nothing is left to judge, the way the chart's end does.
     if (hold?.signal.aborted === true && judge.isSettled()) return true;
@@ -173,15 +192,18 @@ async function playChart(
       return 'complete';
     }
     const nowMs = clock.nowMs();
+    // Before the seek, which rebuilds as whoever has the lanes: AUTO starting a chart sought during the lead-in counts
+    // the notes before the target.
+    const autoPlay = controls.takeAutoPlay();
+    if (autoPlay !== undefined) applyAutoPlay(session, judge, autoPlay, tempoClock.chartSecondsAt(nowMs));
     const seekSeconds = controls.takeSeek();
     if (seekSeconds !== undefined) {
       controls.seekReplayTempoChanges(clampSeekSeconds(session, seekSeconds), nowMs);
       const sought = applySeek(session, judge, seekSeconds, nowMs);
       if (sought !== undefined) {
-        if (!session.replay && session.reversalAnchor) session.reversalAnchor.seconds = Infinity;
         lastFrameSeconds = sought;
         // A play sought back out of its hold after the chart settles again; the host's outro is its to cancel.
-        if (sought < totalSeconds) settled = false;
+        if (sought < session.totalSeconds) settled = false;
       }
     }
     if (clock.isPaused()) {
@@ -201,29 +223,28 @@ async function playChart(
         ? { nowMs, nowSec: stopAt, scheduledSec: stopAt }
         : { nowMs, nowSec, scheduledSec: tempoClock.chartSecondsAt(clock.scheduledMs()) };
     const anchor = session.reversalAnchor;
-    let completesAtReversal = false;
-    const clockMs = Math.floor(tick.nowSec * 1000);
-    if (
-      !session.replay &&
-      anchor &&
-      clockMs > session.resolvedChart.reversal!.seconds * 1000 &&
-      !Number.isFinite(anchor.seconds)
-    ) {
-      // The pump fires on the first tick strictly past the event. Store its observed clock in replay precision.
-      anchor.seconds = Math.round(tick.nowSec * 1e6) / 1e6;
-      anchor.beat = beatAtSeconds(anchor.seconds);
-      // LR2 checks for exhaustion and song_runtime here, before subsequent ticks freeze the pump.
-      completesAtReversal = session.reversalEndSeconds !== undefined && clockMs > session.reversalEndSeconds * 1000;
-    }
+    // Only defer activation if a choice on this tick can replace the reversal.
+    const pending =
+      session.conditional && anchor && !Number.isFinite(anchor.seconds)
+        ? session.conditional.selections.indexOf(undefined)
+        : -1;
+    const deferred =
+      pending >= 0 &&
+      session.conditional!.blocks[pending]!.seconds <= Math.min(tick.nowSec, session.chartInPlay.freezeSeconds);
+    let completesAtReversal = session.endsAtReversal || (!deferred && activateReversal(session, tick.nowSec));
     judge.beforeAudio?.(tick);
     tracer.flushUntil(tick.nowSec);
     // Queue audio against the write head, then judge and render against what is actually audible.
     session.volumeChanges.triggerUntil(tick.scheduledSec);
-    session.backgroundAudio.triggerUntil(tick.scheduledSec);
+    if (session.conditional === undefined) session.backgroundAudio.triggerUntil(tick.scheduledSec);
     // A chain note waits on the clock its press was judged on, so it sounds as long after the press's keysound as it
     // follows its note in the chart.
     session.chainSounds.triggerUntil(tick.nowSec);
     judge.judge(tick);
+    if (deferred) completesAtReversal = activateReversal(session, tick.nowSec);
+    // On a chart with `#CONDITIONAL` blocks the background sounds wait for the judge: the tick that takes a block's
+    // branch can reach the block's sounds too, at the chart's start or after a stall.
+    if (session.conditional !== undefined) session.backgroundAudio.triggerUntil(tick.scheduledSec);
     publishUIFrame(tick.nowSec, beatAtSeconds(tick.nowSec));
     lastFrameSeconds = tick.nowSec;
 
@@ -232,14 +253,14 @@ async function playChart(
       loopsPractice &&
       isPracticeLoopDue({
         nowSec: tick.nowSec,
-        totalSeconds,
+        totalSeconds: session.totalSeconds,
         settled: judge.isSettled(),
         closed: judge.isClosed(),
         pastHorizon: clock.nowMs() >= horizonMs(),
         seamless: seamlessPractice,
       })
     ) {
-      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - totalSeconds : 0;
+      const overshoot = seamlessPractice && !judge.isClosed() ? tick.nowSec - session.totalSeconds : undefined;
       const restarted = restartPractice(session, judge, tick.nowMs, overshoot);
       if (restarted !== undefined) lastFrameSeconds = restarted;
       await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);
@@ -257,28 +278,37 @@ async function playChart(
     }
     if (completesAtReversal || (recordedCompletion !== undefined && tick.nowSec >= recordedCompletion)) {
       end = 'reversal';
-      lastFrameSeconds = anchor!.seconds;
+      // A play that sought past the reversal already showed a later second.
+      lastFrameSeconds = session.endsAtReversal ? tick.nowSec : anchor!.seconds;
       break;
     }
-    const safeNowSeconds = Math.max(0, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
-    if (!waitsForExit && endsWithChart && judge.isSettled() && safeNowSeconds >= totalSeconds) {
+    const safeNowSeconds =
+      Math.max(session.chartStartSeconds, judge.judgedThroughSeconds(tick)) + REALTIME_AUDIO_TRIGGER_EPSILON_SECONDS;
+    if (!waitsForExit() && endsWithChart && judge.isSettled() && safeNowSeconds >= session.totalSeconds) {
       break;
     }
-    // Race the 60 Hz tick against the next input arrival.
-    await waitPreciseOrInput(TUI_FRAME_INTERVAL_MS, wakeUp);
+    // A branch sound cannot be queued ahead of its decision. Wake at the audible
+    // boundary even between frames, accounting for time spent judging and publishing.
+    const next = nextConditionalSeconds(session.secondPlayer?.conditional ?? session.conditional);
+    let delay = TUI_FRAME_INTERVAL_MS;
+    if (next !== undefined && next > tick.nowSec && next <= session.chartInPlay.freezeSeconds) {
+      const remaining = tempoClock.clockMsAt(next) - clock.nowMs();
+      delay = Math.min(delay, Math.max(1, remaining));
+    }
+    await waitPreciseOrInput(delay, wakeUp);
   }
 
-  if (waitsForExit && end === 'complete' && hold?.signal.aborted) {
+  if (waitsForExit() && end === 'complete' && hold?.signal.aborted) {
     // The browser releases its hold when the player leaves a stage with every note judged.
     controls.interrupt('escape', judge.settledThroughSeconds());
     return 'complete';
   }
   judge.beforeFinish?.();
-  tracer.flushUntil(end === 'reversal' ? lastFrameSeconds! : totalSeconds);
+  tracer.flushUntil(end === 'reversal' ? lastFrameSeconds! : session.totalSeconds);
   judge.finish();
   // A closing frame shows the state `finish` left, at the time of the loop's last frame — past the chart's end, or
   // where the play failed — so the time a host is shown never steps back.
-  const endSeconds = lastFrameSeconds ?? totalSeconds;
+  const endSeconds = lastFrameSeconds ?? session.totalSeconds;
   publishUIFrame(endSeconds, beatAtSeconds(endSeconds));
   return end;
 }

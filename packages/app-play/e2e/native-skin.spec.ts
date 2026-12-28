@@ -5,7 +5,7 @@ const smoke = smokeGroup(1);
 test('native screens browse, search, play, show results and switch back to Canvas', smoke, async ({ player }, info) => {
   await openWithLibrary(player, { 'be-music.built-in-skin': 'native' });
   const { page } = player;
-  await player.setOption(['Play options'], 'Judgment windows', '????');
+  await player.setOption(['Play options'], 'Judgment windows', 'DX Mode');
   const select = page.locator('[data-be-music-screen="select"]');
   await expect(select.getByRole('heading', { name: 'Collection' })).toBeVisible();
   await expect(page.locator('#search')).toBeHidden();
@@ -29,8 +29,8 @@ test('native screens browse, search, play, show results and switch back to Canva
   await expect(hud.getByRole('button', { name: 'Resume', exact: true })).toBeVisible();
   // The landscape HUD is the cabinet arrangement: the play information opens from its Info button.
   await hud.getByRole('button', { name: 'Info', exact: true }).click();
-  await expect(hud.locator('be-music-play-settings')).toContainText('????');
-  await expect(hud.locator('be-music-play-settings')).not.toContainText('____');
+  await expect(hud.locator('be-music-play-settings')).toContainText('DX Mode');
+  await expect(hud.locator('be-music-play-settings')).not.toContainText('dx');
   // Checked while paused, before the short chart ends. No stage-sized canvas: each part of the playfield, BGA
   // included, draws on a canvas of its own.
   await expect(page.locator('canvas[aria-label="Be-Music stage"]')).toHaveCount(0);
@@ -47,7 +47,7 @@ test('native screens browse, search, play, show results and switch back to Canva
   await page.screenshot({ path: info.outputPath('native-play.png') });
   await player.waitForResult(0);
   const replay = await player.lastReplay();
-  expect(replay?.play.judgeRuleset).toBe('____');
+  expect(replay?.play.judgeRuleset).toBe('dx');
   expect(replay?.results?.native?.ruleset).toBe('be-music/native');
   const result = page.locator('[data-be-music-screen="result"]');
   await expect(result.getByRole('heading', { name: 'Fixture A' })).toBeVisible();
@@ -84,7 +84,10 @@ test('native collection fits a portrait screen and waits for IME composition to 
   });
   await expect(rows).toHaveCount(count);
   await search.evaluate((element) => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
-  await expect(rows).toHaveCount(1);
+  // The library's one match, then the Registry's part of the results.
+  await expect(rows.filter({ hasText: 'Fixture' })).toHaveCount(1);
+  await expect(rows.nth(0)).toContainText('Fixture A');
+  await expect(rows.nth(1)).toContainText('Be-Music Registry');
   expect(await screen.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await player.page.screenshot({ path: info.outputPath('native-portrait.png') });
 });

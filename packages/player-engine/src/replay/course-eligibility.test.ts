@@ -10,7 +10,7 @@ const FACTS: RulesetChartFacts = {
   laneMode: '7keys',
   lnMode: 1,
   judgeRank: { percent: 75 },
-  notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0 } },
+  notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
 };
 
 function stage(fingerprint: string, play: Partial<BeMusicReplay['play']> = {}): ReplayCourseStageEntry {
@@ -99,14 +99,13 @@ describe('checkCourseReplayEligibility', () => {
     );
   });
 
-  test('accepts a course given up on its last played stage as a failed run, and no other abort', () => {
+  test('accepts a course with a stage given up, on its last played stage or before it', () => {
     const givenUp = courseLog([stage('bmfp0:a'), stage('bmfp0:b', { aborted: true }), unreached('bmfp0:c')]);
     expect(checkCourseReplayEligibility(givenUp)).toMatchObject({ eligible: true });
-    expect(checkCourseReplayEligibility(courseLog([stage('bmfp0:a', { aborted: true }), stage('bmfp0:b')]))).toEqual({
-      eligible: false,
-      reason: 'aborted',
-      stage: 0,
-    });
+    // LR2's course gauges go on past a stage given up.
+    const wentOn = courseLog([stage('bmfp0:a', { aborted: true }), stage('bmfp0:b')]);
+    expect(checkCourseReplayEligibility(wentOn)).toMatchObject({ eligible: true });
+    expect(checkCourseReplayEligibility(wentOn)).not.toHaveProperty('unranked');
   });
 
   test('needs every stage chart fingerprint, unreached stages included', () => {

@@ -334,7 +334,7 @@ export function createRandomMixCourse(
   options: { defaultConnection?: NonstopConnection } = {},
 ): CourseDefinition | undefined {
   if (stages.length === 0) return undefined;
-  const course = finishCourseDraft(
+  return finishCourseDraft(
     {
       kind,
       name: LR2_RANDOM_MIX_NAME,
@@ -348,12 +348,4 @@ export function createRandomMixCourse(
     },
     options.defaultConnection !== undefined ? { defaultConnection: options.defaultConnection } : {},
   );
-  // `finishCourseDraft` gives the default only after LR2's five course-maker stages; a draw has it after every one.
-  if (course?.kind === 'nonstop') {
-    const connection = options.defaultConnection ?? 'fade';
-    const connections: NonstopConnection[] = [];
-    for (let index = 1; index < stages.length; index += 1) connections.push(connection);
-    course.connections = connections;
-  }
-  return course;
 }

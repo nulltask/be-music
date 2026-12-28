@@ -217,6 +217,22 @@ export function buildDiffMarkdown(
     lines.push('', `### Removed exports (${removed.length})`, ...removed.map((key) => `- \`${key}\``));
   }
 
+  const revised = resolveRevisedCaseKeys(baseSnapshot, headSnapshot);
+  if (revised.length > 0) {
+    lines.push(
+      '',
+      `<details><summary>Not compared: the case measures other work now (${revised.length})</summary>`,
+      '',
+    );
+    lines.push('| API | Base | Head |', '| --- | ---: | ---: |');
+    for (const key of revised) {
+      lines.push(
+        `| \`${key}\` | ${formatDuration(perCallMs(baseSnapshot.results[key]))} | ${formatDuration(perCallMs(headSnapshot.results[key]))} |`,
+      );
+    }
+    lines.push('', '</details>');
+  }
+
   if (noisy.length > 0) {
     lines.push(
       '',
@@ -359,7 +375,7 @@ export function compareSnapshots(
     if (!baseResult) {
       continue;
     }
-    if (isUnreliableCase(baseResult, headResult)) {
+    if (hasNewRevision(baseSnapshot, headSnapshot, key) || isUnreliableCase(baseResult, headResult)) {
       continue;
     }
     const baseHz = resolveComparisonHz(baseResult);
@@ -381,6 +397,25 @@ export function compareSnapshots(
   }
   rows.sort((left, right) => left.key.localeCompare(right.key));
   return rows;
+}
+
+/** Whether the case measures other work on the two sides (`BenchmarkCaseDefinition.revision`), so its times say nothing. */
+function hasNewRevision(
+  baseSnapshot: ExportsBenchmarkSnapshot,
+  headSnapshot: ExportsBenchmarkSnapshot,
+  key: string,
+): boolean {
+  return (baseSnapshot.revisions?.[key] ?? 1) !== (headSnapshot.revisions?.[key] ?? 1);
+}
+
+/** The cases of both sides that are not compared because what they measure changed, in order. */
+export function resolveRevisedCaseKeys(
+  baseSnapshot: ExportsBenchmarkSnapshot,
+  headSnapshot: ExportsBenchmarkSnapshot,
+): string[] {
+  return Object.keys(headSnapshot.results)
+    .filter((key) => key in baseSnapshot.results && hasNewRevision(baseSnapshot, headSnapshot, key))
+    .sort((left, right) => left.localeCompare(right));
 }
 
 /** Count of comparable keys (present on both sides) excluded from `compareSnapshots` as sub-timer-resolution noise. */
@@ -448,7 +483,7 @@ function resolveUnreliableCaseKeys(
   const keys: string[] = [];
   for (const [key, headResult] of Object.entries(headSnapshot.results)) {
     const baseResult = baseSnapshot.results[key];
-    if (baseResult && isUnreliableCase(baseResult, headResult)) {
+    if (baseResult && !hasNewRevision(baseSnapshot, headSnapshot, key) && isUnreliableCase(baseResult, headResult)) {
       keys.push(key);
     }
   }

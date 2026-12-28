@@ -50,6 +50,7 @@ export type RecordConsequenceState = Pick<
   | 'crazyNotes'
   | 'scrollModifier'
   | 'longNoteModifier'
+  | 'longNoteOverride'
   | 'extraNoteDepth'
   | 'sevenToNinePattern'
 >;
@@ -67,8 +68,8 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
     judgeRuleset: ruleset,
     autoScratch1P: state.autoScratch1P,
     autoScratch2P: state.autoScratch2P,
-    // ANY KEY is offered with the `____` judge rules only, and CUSTOM JUDGE with beatoraja's.
-    anyKey: state.anyKey && ruleset === '____',
+    // ANY KEY is offered with the `dx` judge rules only, and CUSTOM JUDGE with beatoraja's.
+    anyKey: state.anyKey && ruleset === 'dx',
     ...(state.customJudge && ruleset === 'beatoraja'
       ? {
           customJudge: {
@@ -84,7 +85,7 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
       : {}),
     options: { bpmGuide: state.bpmGuide, hsFix: ownHiSpeed ? 'OFF' : state.hsFix, practice: state.practice },
     randomLane: { p1: state.random1P, p2: state.random2P },
-    battleMode: state.battleMode as NonNullable<PlannedPlay['battleMode']>,
+    battleMode: plannedBattleMode(state.battleMode),
     lr2Mania: {
       addNotes: state.lr2AddNotes,
       loudness: state.lr2Loudness,
@@ -97,9 +98,19 @@ export function plannedPlayOf(state: RecordConsequenceState): PlannedPlay {
     mineModifier: state.crazyAddMine ? 'NANASI_ADD' : state.mineModifier,
     scrollModifier: state.scrollModifier,
     longNoteModifier: state.longNoteModifier,
+    longNoteOverride: state.longNoteOverride,
     extraNotes: state.extraNoteDepth > 0,
     sevenToNine: state.sevenToNinePattern !== 0,
   };
+}
+
+/**
+ * The mode a replay would record: SP TO DP corrected plays as SP TO DP, and AUTO is the chart's `#PLAYER` to decide, so
+ * it reads as off.
+ */
+function plannedBattleMode(picked: RecordConsequenceState['battleMode']): NonNullable<PlannedPlay['battleMode']> {
+  if (picked === 'SP-TO-DP-CORRECTED') return 'SP-TO-DP';
+  return picked === 'AUTO' ? 'OFF' : picked;
 }
 
 /** An assisted option's name on the line: the dialog's own name for it, or the lane option's as recorded. */
@@ -125,6 +136,9 @@ const FINDING_NAMES: Readonly<Record<string, string>> = {
   'long-note:ADD_CN': 'ADD CN',
   'long-note:ADD_HCN': 'ADD HCN',
   'long-note:ADD_ALL': 'ADD ALL',
+  'long-note-override:FORCE_LN': 'FORCE LN',
+  'long-note-override:FORCE_CN': 'FORCE CN',
+  'long-note-override:FORCE_HCN': 'FORCE HCN',
   'nanasi-notes:COPY': 'NOTES COPY',
   'nanasi-notes:DBLCOPY': 'NOTES DBLCOPY',
 };

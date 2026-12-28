@@ -11,15 +11,19 @@ Render a chart from the repository root:
 ```bash
 pnpm run audio-render chart.bms out.wav
 pnpm run audio-render chart.bms out.aiff --sample-rate 48000
+pnpm run audio-render chart.bmd out.wav --soundfont ./font.sf2
 ```
+
+A KaleidBeat `.bmd` chart, or a chart with a `#MIDIFILE`, is rendered with the SoundFont its `#SOUNDFONT` names, then with `--soundfont <path>`, then with the default font, which is downloaded into the user's cache folder on first use ([`@be-music/audio-sample`](../audio-sample/README.md#synthesized-sounds-of-bmd-charts)).
 
 ## Compatibility
 
 - Supports BMS / bmson / JSON input
+- Synthesizes the sound definitions of KaleidBeat `.bmd` charts, and the MIDI file a `#MIDIFILE` names, with a SoundFont
 - Output format `.wav` / `.aiff`
 - Sample loading: `WAV` / `MP3` / `OGG` (Vorbis/Opus) / `OPUS`
 - Reflects bar length / BPM / STOP
-- 100001 times the BPM gimmick value of LR2 series is processed by time resolution
+- Resolves the timing of charts that use LR2's 100001× BPM gimmick
 - Applies `#VOLWAV`, `#xxx97` / `#xxx98`, bmson `notes.c`, `#WAVCMD 01 xx vv`, and `#EXWAVxx v` volume scaling
 
 ## SEA (Single Executable Applications)

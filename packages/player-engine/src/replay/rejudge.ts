@@ -111,8 +111,8 @@ function findFailureStop(replay: BeMusicReplay, options: Omit<SimulateReplayOpti
   const ruleset = playedRuleset(replay);
   const gaugeKey = options.player === 2 && replay.play.gauge2P !== undefined ? 'gauge2P' : 'gauge';
   const gauge = replay.play[gaugeKey];
-  // Older ____ replays used EX-HARD for a bare DEATH pick. Reconstruct their stop on that curve.
-  if (ruleset === '____' && replay.play.course === undefined && (gauge === 'DEATH' || gauge === 'DEATH-CORRECTED')) {
+  // Older dx replays used EX-HARD for a bare DEATH pick. Reconstruct their stop on that curve.
+  if (ruleset === 'dx' && replay.play.course === undefined && (gauge === 'DEATH' || gauge === 'DEATH-CORRECTED')) {
     replay = { ...replay, play: { ...replay.play, [gaugeKey]: 'EX-HARD' } };
   }
   let stoppedAtUs: number | undefined;
@@ -161,40 +161,77 @@ function endedOnFailedStage(result: ReplayCourseResult): boolean {
   return last !== undefined && isCourseStageFailed(last.ruleset, last.gauge);
 }
 
+/** The course replay with its last play, `lastLog`, cut where judging stopped ({@link stopReplayAt}). */
+function stopCourseReplayAt(
+  courseLog: BeMusicCourseReplay,
+  lastLog: BeMusicReplay,
+  stoppedAtUs: number,
+): BeMusicCourseReplay {
+  const cut = stopReplayAt(lastLog, stoppedAtUs);
+  if (courseLog.nonstop !== undefined) return { ...courseLog, nonstop: { ...courseLog.nonstop, replay: cut } };
+  return {
+    ...courseLog,
+    stages: courseLog.stages.map((entry) =>
+      entry.played && entry.replay === lastLog ? { played: true, replay: cut } : entry,
+    ),
+  };
+}
+
+const playedStageLogs = (courseLog: BeMusicCourseReplay): BeMusicReplay[] =>
+  courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
+
+/**
+ * Why a course replay cannot be judged under `ruleset`, or `undefined` when it can: the reason of its stitched NONSTOP
+ * play, else of the first played stage that has one, with that stage's index ({@link findReplayNotSimulatedReason}).
+ */
+export function findCourseReplayNotSimulatedReason(
+  courseLog: BeMusicCourseReplay,
+  ruleset: RulesetId,
+  player: 1 | 2 = 1,
+): { reason: ReplayNotSimulatedReason; stage?: number } | undefined {
+  if (courseLog.nonstop !== undefined) {
+    const reason = findReplayNotSimulatedReason(courseLog.nonstop.replay, ruleset, player);
+    if (reason !== undefined) return { reason };
+  }
+  for (const [stage, log] of playedStageLogs(courseLog).entries()) {
+    const reason = findReplayNotSimulatedReason(log, ruleset, player);
+    if (reason !== undefined) return { reason, stage };
+  }
+  return undefined;
+}
+
 /**
  * Re-judges a course replay under `options.ruleset` by ADR 0019's rules, as {@link rejudgeReplay} does for one play:
  * a stage log the ruleset cannot read makes the run `not-simulated`. A run that the played ruleset ended at a failed
  * stage (its last played stage cut where its gauge emptied, or followed by unreached stages) is `truncated` under a
  * ruleset whose gauge would have carried on, since the stages and notes after that point were never played. So is a
  * run that ended on a stage given up, under a ruleset whose course gauge goes on past one (`courseGoesOnAfterGivingUp`).
+ * A run this ruleset ends before the last stage played is complete: what the stages after it did is not its own.
  */
 export function rejudgeCourseReplay(
   courseLog: BeMusicCourseReplay,
   options: Omit<SimulateReplayOptions, 'course'>,
 ): ReplayCourseRejudgeOutcome {
-  const logs = courseLog.nonstop !== undefined ? [courseLog.nonstop.replay] : [];
-  const stageLogs = courseLog.stages.flatMap((entry) => (entry.played ? [entry.replay] : []));
-  for (const [index, log] of [...logs, ...stageLogs].entries()) {
-    const reason = findReplayNotSimulatedReason(log, options.ruleset, options.player);
-    if (reason !== undefined) {
-      const stage = index - logs.length;
-      return { status: 'not-simulated', reason, ...(stage >= 0 ? { stage } : {}) };
-    }
-  }
+  const refusal = findCourseReplayNotSimulatedReason(courseLog, options.ruleset, options.player);
+  if (refusal !== undefined) return { status: 'not-simulated', ...refusal };
+  const stageLogs = playedStageLogs(courseLog);
   const lastLog = courseLog.nonstop?.replay ?? stageLogs.at(-1);
   if (lastLog === undefined || options.ruleset === playedRuleset(lastLog)) {
     return { status: 'simulated', result: simulateCourseReplay(courseLog, options) };
   }
   const stoppedAtUs = findFailureStop(lastLog, options);
+  const judged = stoppedAtUs === undefined ? courseLog : stopCourseReplayAt(courseLog, lastLog, stoppedAtUs);
+  const result = simulateCourseReplay(judged, options);
+  if (courseLog.nonstop === undefined && result.stages.length < stageLogs.length) {
+    return { status: 'simulated', result };
+  }
   if (stoppedAtUs === undefined) {
-    const result = simulateCourseReplay(courseLog, options);
     if (courseLog.nonstop === undefined && lastLog.play.aborted === true) {
       // The played run ended on a stage given up. Where this ruleset's course gauge goes on past it (LR2's), the stages
       // after it were never played, so the result stops short of the run this ruleset would have had.
       const givenUp = result.stages.at(-1);
       const goesOn =
         stageLogs.length < courseLog.stages.length &&
-        result.stages.length === stageLogs.length &&
         givenUp !== undefined &&
         courseGoesOnAfterGivingUp(givenUp.ruleset, givenUp);
       return goesOn ? { status: 'truncated', result } : { status: 'simulated', result };
@@ -206,20 +243,9 @@ export function rejudgeCourseReplay(
     const played = simulateCourseReplay(courseLog, { ...options, ruleset: playedRuleset(lastLog) });
     return endedOnFailedStage(played) ? { status: 'truncated', result } : { status: 'simulated', result };
   }
-  const cut = stopReplayAt(lastLog, stoppedAtUs);
-  const judged: BeMusicCourseReplay =
-    courseLog.nonstop !== undefined
-      ? { ...courseLog, nonstop: { ...courseLog.nonstop, replay: cut } }
-      : {
-          ...courseLog,
-          stages: courseLog.stages.map((entry) =>
-            entry.played && entry.replay === lastLog ? { played: true, replay: cut } : entry,
-          ),
-        };
-  const result = simulateCourseReplay(judged, options);
   const failed =
-    courseLog.nonstop !== undefined
-      ? simulateReplay(cut, options).gauge.failedMidPlay === true
+    judged.nonstop !== undefined
+      ? simulateReplay(judged.nonstop.replay, options).gauge.failedMidPlay === true
       : result.stages.at(-1)?.gauge.failedMidPlay === true;
   return failed ? { status: 'simulated', result } : { status: 'truncated', result };
 }

@@ -4,14 +4,16 @@
 // do in beatoraja; every other chart draws by LR2's, as in the other skins — a skin is a display choice, not a ruleset.
 
 import {
-  createBeatResolver,
-  createScrollTimeline,
-  createSpeedTimeline,
+  createBeatAtSecondsResolverFromTimingResolver,
   resolveChart,
+  type ChartPlayVariant,
+  type ResolvedChart,
   type TempoReversalPoint,
 } from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { createScrollDistanceMapper, type ScrollDistanceMapperLike } from '@be-music/player-engine/display';
+import type { ScrollModifier } from '@be-music/player-engine/lanes';
+import { flipDPChart } from '../../../chart/beatoraja/dp-flip.ts';
 import {
   changesScrollRate,
   collectResolvedLaneTimelineBeats,
@@ -22,33 +24,91 @@ import {
 } from '../../../chart/note-draw-window.ts';
 
 /**
- * The chart's `#SCROLL` / `#SPEED` distance integrator, or `undefined` when it has neither (or only points at 1).
+ * A resolved chart's `#SCROLL` / `#SPEED` distance integrator, or `undefined` when it has neither (or only points at 1).
  * `ignoreSpeed` leaves `#SPEED` out, as beatoraja's `LaneRenderer` does while Visual CONSTANT is drawn.
  */
-export function createBeatorajaScrollMapper(
-  chart: BeMusicJSON,
+export function mapBeatorajaScroll(
+  chart: Pick<ResolvedChart, 'scroll' | 'speed'>,
   options: { readonly ignoreSpeed?: boolean } = {},
 ): ScrollDistanceMapperLike | undefined {
-  const beatResolver = createBeatResolver(chart);
-  const scroll = createScrollTimeline(chart, beatResolver);
-  const speed = options.ignoreSpeed === true ? [] : createSpeedTimeline(chart, beatResolver);
-  if (!changesScrollRate(scroll, speed)) {
-    return undefined;
-  }
-  return createScrollDistanceMapper(scroll, speed, { invalidDistance: 0 });
+  const speed = options.ignoreSpeed === true ? [] : chart.speed;
+  return changesScrollRate(chart.scroll, speed)
+    ? createScrollDistanceMapper(chart.scroll, speed, { invalidDistance: 0 })
+    : undefined;
 }
 
-/** The chart's lane timelines as beatoraja's `LaneRenderer` walks them. */
-export interface BeatorajaLaneTimelines {
-  /** Beats of the lane timelines, for the last timeline drawn past the lane top. */
-  beats: Float64Array;
+/** The prepared play, as far as the skin's scroll reads it: the play session's members of these names. */
+export interface BeatorajaPreparedScroll {
+  /** The chart the engine plays: its scroll modifier is applied, so its beats and timelines are the effective ones. */
+  readonly resolvedPlayChart: ResolvedChart | undefined;
+  readonly preparedChart?: { readonly scrollModifierApplied?: ScrollModifier } | undefined;
+  /** The chart second the play starts at: 0, or below 0 when it starts before its chart. */
+  readonly chartStartSeconds?: number;
+}
+
+/** What a play scrolls by, in the beats its notes are at. */
+export interface BeatorajaPlayScroll {
+  readonly scrollMapper: ScrollDistanceMapperLike | undefined;
+  /** The `#SCROLL` × `#SPEED` rate at a chart time, in seconds; `undefined` when the play scrolls at 1 throughout. */
+  readonly rateAtSeconds?: ((seconds: number) => number) | undefined;
+  /** Beats of the lane timelines, for the last timeline drawn past the lane top. Only a chart that scrolls has them. */
+  readonly timelineBeats: Float64Array | undefined;
   /** Chart time of a beat, in seconds, for hiding bar lines whose time has come. */
-  beatToSeconds: (beat: number) => number;
+  readonly beatToSeconds: (beat: number) => number;
+  readonly barLines: readonly number[];
+  /** The BPM scroll REMOVE holds the whole play at; `undefined` when the chart keeps its tempo. */
+  readonly steadyBPM: number | undefined;
+  /** The chart the scroll is of, in the time the play runs on. */
+  readonly source: ResolvedChart;
 }
 
-export function createBeatorajaLaneTimelines(chart: BeMusicJSON): BeatorajaLaneTimelines {
-  const resolved = resolveChart(chart);
-  return { beats: collectResolvedLaneTimelineBeats(resolved), beatToSeconds: resolved.timing.beatToSeconds };
+/**
+ * The chart a play plays, resolved in its own tempo for what a beatoraja skin reads of it (`beatorajaPlayChartTraits`, the
+ * note graphs and counts): `source` is the chart with its branches drawn, and the lanes are the play's.
+ */
+export function resolveBeatorajaPlayedChart(
+  source: BeMusicJSON,
+  play: { readonly chartPlayVariant: ChartPlayVariant; readonly footPedalChannel?: string | undefined },
+  dpFlip = false,
+): ResolvedChart {
+  return resolveChart(dpFlip ? flipDPChart(source) : source, {
+    playVariant: play.chartPlayVariant,
+    ...(play.footPedalChannel !== undefined ? { recordedLaneMode: 'FOOTPEDAL' } : {}),
+  });
+}
+
+/**
+ * The scroll of a play. It comes from the prepared play, not from the chart's own events: beatoraja's
+ * `ScrollSpeedModifier` rewrites the timelines `LaneRenderer` walks. ADD, and LR2's SOFTLANDING, replace the SCROLL
+ * values; REMOVE also moves every timeline, bar lines included, to its time at the first BPM and drops the BPM changes
+ * and STOPs. `chart` is read only when no play is prepared.
+ */
+export function resolveBeatorajaPlayScroll(
+  chart: BeMusicJSON,
+  play: BeatorajaPreparedScroll,
+  options: { readonly ignoreSpeed?: boolean } = {},
+): BeatorajaPlayScroll {
+  const resolved = play.resolvedPlayChart ?? resolveChart(chart);
+  const scrollMapper = mapBeatorajaScroll(resolved, options);
+  return {
+    scrollMapper,
+    rateAtSeconds:
+      scrollMapper !== undefined ? createRateAtSeconds(scrollMapper, resolved, play.chartStartSeconds) : undefined,
+    timelineBeats: scrollMapper !== undefined ? collectResolvedLaneTimelineBeats(resolved) : undefined,
+    beatToSeconds: resolved.timing.beatToSeconds,
+    barLines: resolved.barLines,
+    steadyBPM: play.preparedChart?.scrollModifierApplied === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
+    source: resolved,
+  };
+}
+
+function createRateAtSeconds(
+  mapper: ScrollDistanceMapperLike,
+  chart: Pick<ResolvedChart, 'timing'>,
+  startSeconds: number | undefined,
+): (seconds: number) => number {
+  const beatAtSeconds = createBeatAtSecondsResolverFromTimingResolver(chart.timing, startSeconds);
+  return (seconds) => mapper.rateAt?.(beatAtSeconds(seconds)) ?? 1;
 }
 
 export interface BeatorajaScrollPlacementInput {
@@ -61,7 +121,7 @@ export interface BeatorajaScrollPlacementInput {
   mapper: ScrollDistanceMapperLike | undefined;
   /** The lane's height in beats of scroll distance (lane pixels over pixels per beat). */
   laneBeats: number;
-  /** Beats of the chart's lane timelines ({@link createBeatorajaLaneTimelines}). */
+  /** Beats of the chart's lane timelines ({@link BeatorajaPlayScroll.timelineBeats}). */
   timelineBeats?: ArrayLike<number>;
   /** Bottom edge of the stage, in the lanes' coordinates (y grows downward). */
   stageBottomY: number;
