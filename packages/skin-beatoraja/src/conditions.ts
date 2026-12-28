@@ -43,7 +43,8 @@ function resolveValue(value: unknown, picked: ReadonlySet<number>): unknown {
 
 function resolveObject(fields: Fields, picked: ReadonlySet<number>): Fields {
   let resolved: Record<string, unknown> | undefined;
-  for (const name of Object.keys(fields)) {
+  // `for…in` over a skin's plain objects reads a field without looking its name up again.
+  for (const name in fields) {
     const value = fields[name];
     // Nearly every field of a skin is a number or a text, which holds no condition.
     if (typeof value !== 'object' || value === null) continue;
@@ -58,19 +59,25 @@ function resolveObject(fields: Fields, picked: ReadonlySet<number>): Fields {
 }
 
 function resolveArray(items: readonly unknown[], picked: ReadonlySet<number>): readonly unknown[] {
-  const resolved: unknown[] = [];
-  for (const item of items) {
-    if (isFields(item) && 'if' in item && ('value' in item || 'values' in item)) {
+  // Made at the first item that changes: nearly every list of a skin comes back as it is.
+  let resolved: unknown[] | undefined;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    if (typeof item !== 'object' || item === null) {
+      resolved?.push(item);
+    } else if (isFields(item) && 'if' in item && ('value' in item || 'values' in item)) {
+      resolved ??= items.slice(0, index);
       if (!holds(item.if, picked)) continue;
       if ('value' in item) push(resolved, resolveItem(item.value, picked));
-      if (Array.isArray(item.values)) resolved.push(...resolveArray(item.values, picked));
+      if (Array.isArray(item.values)) for (const part of resolveArray(item.values, picked)) resolved.push(part);
       else if (isFields(item.values)) push(resolved, resolveItem(item.values, picked));
     } else {
-      push(resolved, resolveItem(item, picked));
+      const next = resolveItem(item, picked);
+      if (resolved === undefined && next !== item) resolved = items.slice(0, index);
+      if (resolved !== undefined) push(resolved, next);
     }
   }
-  const isSame = resolved.length === items.length && resolved.every((item, index) => item === items[index]);
-  return isSame ? items : resolved;
+  return resolved ?? items;
 }
 
 function push(items: unknown[], item: unknown): void {
