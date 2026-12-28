@@ -10,6 +10,8 @@ import {
   resolvePoorBGAMode,
   type PoorBGAMode,
   resolveChart,
+  resolveChartMIDIFile,
+  type ChartMIDIFile,
   resolveBmsWAVResources,
   type ResolvedChart,
   type ResolvedNote,
@@ -95,10 +97,11 @@ export interface StitchNonstopOptions extends NonstopPlanOptions {
   /** The stitched chart's title, e.g. the course name. */
   title?: string;
   /**
-   * The path a stitched resource is loaded from: a stage's WAV, BMP or SoundFont path as its chart names it. Hosts put
-   * each stage's files under their own prefix (stage charts can come from different folders); defaults to the path itself.
+   * The path a stitched resource is loaded from: a stage's WAV, BMP, MIDI or SoundFont path as its chart names it. Hosts
+   * put each stage's files under their own prefix (stage charts can come from different folders); defaults to the path
+   * itself.
    */
-  assetPath?: (stage: number, kind: 'wav' | 'bmp' | 'soundfont', path: string) => string;
+  assetPath?: (stage: number, kind: 'wav' | 'bmp' | 'midi' | 'soundfont', path: string) => string;
 }
 
 /** A sound or BGA fade, in stitched seconds: the level ramps from one end to the other over `[start, end]`. */
@@ -147,6 +150,11 @@ export interface NonstopStitchStage {
   banner?: string;
   playLevel?: BeMusicJSON['metadata']['playLevel'];
   difficulty?: number;
+  /**
+   * The stage's `#MIDIFILE` and the `#SOUNDFONT` beside it, through `assetPath`. It starts where the stage's own time 0
+   * falls ({@link NonstopStagePlacement.offsetSeconds}); the stitched chart names none, so it changes no object of it.
+   */
+  midiFile?: ChartMIDIFile;
 }
 
 export interface NonstopStitchMap {
@@ -883,7 +891,7 @@ function buildStitchMap(
   { readouts, stageRanks }: ReturnType<typeof resolveStitchedReadouts>,
   { backBMPs, stageFiles, banners }: ReturnType<typeof writeStitchedMetadata>,
 ): NonstopStitchMap {
-  const { stages, options, placements, windows, stageOpacity, stageWAV, stageBMP } = state;
+  const { stages, options, placements, windows, stageOpacity, stageWAV, stageBMP, assetPath } = state;
   const { chartOptionCues, chartOptionDiagnostics, chartText, keyBoundBGA, bmsonBGA, landmineSampleKeys } = state;
   const { hasChartOptions } = state;
   return {
@@ -914,6 +922,7 @@ function buildStitchMap(
       const previousBoundary = index > 0 ? placements[index - 1]!.boundarySeconds : 0;
       const fadeOut = after !== undefined ? FADES[after].out : undefined;
       const fadeIn = before !== undefined ? FADES[before].in : undefined;
+      const midiFile = resolveChartMIDIFile(stages[index]!.chart);
       return {
         placement,
         windowStart: Math.max(0, windows[index]!.start),
@@ -940,6 +949,16 @@ function buildStitchMap(
           : {}),
         ...(stages[index]!.chart.metadata.difficulty !== undefined
           ? { difficulty: stages[index]!.chart.metadata.difficulty }
+          : {}),
+        ...(midiFile !== undefined
+          ? {
+              midiFile: {
+                path: assetPath(index, 'midi', midiFile.path),
+                ...(midiFile.soundFont !== undefined
+                  ? { soundFont: assetPath(index, 'soundfont', midiFile.soundFont) }
+                  : {}),
+              },
+            }
           : {}),
       };
     }),

@@ -50,6 +50,21 @@ test('NONSTOP retains EXWAV-only filenames and stage-owned audio modifiers', () 
   ).toEqual(['stage0/only.wav', 'stage1/only.wav']);
 });
 
+test('NONSTOP keeps each stage’s MIDI file and font beside the stage, not on the course', () => {
+  const plain = bms('#BPM 120', '#WAV01 a.wav', '#00111:01');
+  const midi = bms('#BPM 120', '#MIDIFILE song.mid', '#SOUNDFONT own.sf2', '#WAV01 a.wav', '#00111:01');
+  const result = stitchNonstopCourse([{ chart: plain }, { chart: midi }], {
+    connections: ['cut'],
+    assetPath: (index, kind, path) => `${kind}${index}/${path}`,
+  });
+  if (!result.ok) throw new Error('stitch failed');
+  expect(result.map.stages.map((stage) => stage.midiFile)).toEqual([
+    undefined,
+    { path: 'midi1/song.mid', soundFont: 'soundfont1/own.sf2' },
+  ]);
+  expect(result.chart.bms.midiFile).toBeUndefined();
+});
+
 /** Stage A: 120 BPM, a note every measure on lanes 1 / 2, BGM at measure 1, last note at measure 4. */
 const stageA = bms(
   '#BPM 120',
