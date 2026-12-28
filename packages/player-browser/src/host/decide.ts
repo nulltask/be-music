@@ -60,6 +60,8 @@ export interface DecideSceneOptions extends SessionSceneOptions {
    * an assist on.
    */
   readonly savesScore?: boolean;
+  /** The judge ruleset the play will run under, which a skin written for bmz-player shows. */
+  readonly judgeRuleset?: string;
   /** Whether the play about to start is a replay played back, which an LR2 or beatoraja skin marks. */
   readonly replay?: boolean;
   /** Where the chart's files are, for the images a skin shows. */
@@ -207,6 +209,7 @@ export function createDecideScene(loadedKit: DecideSceneKit, options: DecideScen
     ...(options.playerName !== undefined ? { playerName: options.playerName } : {}),
     ...(options.volumes !== undefined ? { volumes: options.volumes } : {}),
     ...(options.savesScore !== undefined ? { savesScore: options.savesScore } : {}),
+    ...(options.judgeRuleset !== undefined ? { judgeRuleset: options.judgeRuleset } : {}),
     ...(options.replay === true ? { replay: true } : {}),
     sounds: options.sounds,
     ...chartSoundsOf(loadChartSystemSounds(options.chart, options.source, ['decide'])),

@@ -311,6 +311,35 @@ describe('BeatorajaPlayBridge — the play and its options', () => {
   });
 });
 
+describe("BeatorajaPlayBridge — bmz-player's ids", () => {
+  const chart = parseBMS('#BPM 120\n#TEXT01 one\n#00199:01\n#00203:F0\n#00311:01');
+  const scroll = resolveBeatorajaPlayScroll(chart, { resolvedPlayChart: undefined });
+
+  it('answers them beside its own, without a value where BMZ has none', () => {
+    const { bridge, frame } = createHarness({ chart, scroll, bmz: { facts: { keyMode: 7 }, bpmLeadMs: 2000 } });
+    frame({ currentSeconds: 3 });
+    expect([1903, 19060, 19061, 160].map((id) => bridge.resolveNumberValue(id))).toEqual([7, 1000, 240, 120]);
+    expect([1908, 19064].map((op) => bridge.hasOp(op))).toEqual([true, true]);
+    frame({ currentSeconds: 5 });
+    expect([bridge.resolveNumberValue(19060), bridge.hasOp(19064)]).toEqual([undefined, false]);
+    expect(bridge.getTimerStart(19069)).toBe(-1000);
+  });
+
+  it("splits the judgments of the keys and the scratch, and tells the 1P plate's direction", () => {
+    const { bridge, judge, seek } = createHarness({ chart, scroll });
+    expect(bridge.resolveNumberValue(19170)).toBe(0);
+    judge({ judge: 'GREAT', combo: 1, channel: '16', deltaMs: 12 });
+    judge({ judge: 'PERFECT', combo: 2, channel: '11', deltaMs: -3 });
+    expect([19040, 19021].map((op) => bridge.hasOp(op))).toEqual([true, true]);
+    expect([19050, 19051].map((id) => bridge.resolveNumberValue(id))).toEqual([-12, 3]);
+    judge({ judge: 'GREAT', combo: 3, channel: '11', deltaMs: 9 });
+    expect(bridge.resolveNumberValue(19170)).toBe(2);
+    seek(0, 20, [], 0);
+    expect([19040, 19041].map((op) => bridge.hasOp(op))).toEqual([false, false]);
+    expect([19010, 19011].map((id) => bridge.getTimerStart(id))).toEqual([undefined, undefined]);
+  });
+});
+
 describe('BeatorajaPlayBridge — what the chart holds', () => {
   it('lights the long note op, and counts the notes, of an `#LNOBJ` chart', () => {
     const { bridge } = createHarness({ chart: parseBMS('#BPM 120\n#LNOBJ ZZ\n#00111:01ZZ\n#00112:01') });

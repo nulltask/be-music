@@ -127,6 +127,8 @@ describe('what `main_state` reads of the screen', () => {
   test('reads a hidden image index as `Integer.MIN_VALUE`, and runs custom events', () => {
     const { lua, exec } = contextOf({ resolveRefValue: () => -1 });
     expect(lua.eventIndex?.(370)).toBe(-2_147_483_648);
+    // One of bmz-player's reads 0, as there.
+    expect(lua.eventIndex?.(1987)).toBe(0);
     expect(lua.eventExec?.(1000, [2])).toBe(true);
     expect(exec).toEqual([[1000, [2]]]);
   });

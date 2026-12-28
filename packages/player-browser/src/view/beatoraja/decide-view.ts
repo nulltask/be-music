@@ -17,7 +17,12 @@ import {
   resolveBeatorajaDecideGraphValue,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
+  resolveBMZIndex,
+  resolveBMZNumber,
+  resolveBMZOps,
+  resolveBMZText,
   type BeatorajaDecideInput,
+  type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
@@ -41,6 +46,7 @@ import {
   resolveSkinCustomOffsets,
   resolveBeatorajaChartText,
 } from './scene-frame.ts';
+import { readBMZDecideFacts } from './bmz-scene-facts.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
 import { beatorajaHostInputs, type BeatorajaHostInputs } from './host-inputs.ts';
 import { beatorajaVolumeIntent, beatorajaVolumesOf } from './volumes.ts';
@@ -110,6 +116,7 @@ export class BeatorajaDecideView implements DecideView {
   private frame: DecideFrame | undefined;
   private input: BeatorajaDecideInput | undefined;
   private hostInputs: BeatorajaHostInputs | undefined;
+  private bmz: BMZFacts = {};
   private graphs: ShownGraphs | undefined;
   private readonly frameRate = new FrameRate();
   private baseOps: ReadonlySet<number> | undefined;
@@ -133,8 +140,11 @@ export class BeatorajaDecideView implements DecideView {
           resolveBeatorajaOptionRef(
             ref,
             this.frame !== undefined ? { chart: this.frame.playChart, playOptions: this.frame.playOptions } : {},
-          ) ?? 0,
+          ) ??
+          resolveBMZIndex(ref, this.bmz) ??
+          0,
         resolveTextContent: (ref) =>
+          resolveBMZText(ref, this.bmz) ??
           resolveBeatorajaChartText(ref, {
             ...(this.frame !== undefined
               ? {
@@ -148,7 +158,8 @@ export class BeatorajaDecideView implements DecideView {
               : {}),
             skin: this.kit.kit.skin,
           }),
-        resolveNumberValue: (ref) => this.read((input) => resolveBeatorajaDecideNumber(ref, input)),
+        resolveNumberValue: (ref) =>
+          this.read((input) => resolveBeatorajaDecideNumber(ref, input)) ?? resolveBMZNumber(ref, this.bmz),
         resolveFloatValue: (id) => this.read((input) => resolveBeatorajaDecideFloat(id, input)),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
@@ -248,10 +259,11 @@ export class BeatorajaDecideView implements DecideView {
       progress: frame.progress ?? 1,
     };
     this.input = input;
+    this.bmz = readBMZDecideFacts(frame);
     const timers = resolveBeatorajaSceneTimers(frame, 'input');
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
-      activeOps: new Set([...this.skinOptionOps(), ...resolveBeatorajaDecideOps(input)]),
+      activeOps: new Set([...this.skinOptionOps(), ...resolveBeatorajaDecideOps(input), ...resolveBMZOps(this.bmz)]),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
       getTimerStart: (timerId) => timers.get(timerId),
       nowMs: beatorajaSceneNowMs(frame.clock),

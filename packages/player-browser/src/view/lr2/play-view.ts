@@ -440,7 +440,7 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
       this.app.renderer.resolution,
     );
     this.chartText.show({
-      text: frame.chartText ?? '',
+      text: this.beatorajaIds?.drawsChartText === true ? '' : (frame.chartText ?? ''),
       stage: this.playfieldSkin.stage,
       screen: this.app.screen,
       opacity: this.designRoot.alpha,

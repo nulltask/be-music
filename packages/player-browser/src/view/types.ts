@@ -351,6 +351,8 @@ export interface DecideFrame {
   readonly playerName?: string;
   /** Whether the play about to start is a replay played back. */
   readonly replay?: boolean;
+  /** The judge ruleset the play will run under, when the host tells. */
+  readonly judgeRuleset?: string;
   /**
    * How far the play behind the screen has loaded, 0..1: the host's progress, else how much of the auto advance has
    * gone by (the screen stands for the load as it moves on by itself). Absent with neither.

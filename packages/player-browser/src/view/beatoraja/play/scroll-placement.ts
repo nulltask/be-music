@@ -58,6 +58,8 @@ export interface BeatorajaPlayScroll {
   readonly barLines: readonly number[];
   /** The BPM scroll REMOVE holds the whole play at; `undefined` when the chart keeps its tempo. */
   readonly steadyBPM: number | undefined;
+  /** The chart the scroll is of, in the time the play runs on. */
+  readonly source: ResolvedChart;
 }
 
 /**
@@ -96,6 +98,7 @@ export function resolveBeatorajaPlayScroll(
     beatToSeconds: resolved.timing.beatToSeconds,
     barLines: resolved.barLines,
     steadyBPM: play.preparedChart?.scrollModifierApplied === 'REMOVE' ? resolved.timing.bpmAtBeat(0) : undefined,
+    source: resolved,
   };
 }
 
