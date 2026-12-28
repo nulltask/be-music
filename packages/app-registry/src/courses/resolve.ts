@@ -1,4 +1,4 @@
-import { chartHashKey, type ChartHash, type ScoreboardChartsAPI } from '@be-music/registry-schema';
+import { bindingHashes, chartHashKey, type ChartHash, type ScoreboardChartsAPI } from '@be-music/registry-schema';
 import type { Env } from '../env.ts';
 import type { CourseDraftStage, PublishedCourseStage } from './definition.ts';
 
@@ -11,7 +11,10 @@ export type ScoreboardChartsBinding = ScoreboardChartsAPI;
  * The chart fingerprints the Registry knows each hash by: chart revisions a published Release delivers, unless it is
  * private, held or taken down, so a lookup tells nothing about what is not public.
  */
-async function registryFingerprints(env: Env, hashes: readonly ChartHash[]): Promise<Map<string, Set<string>>> {
+async function registryFingerprints(
+  env: Pick<Env, 'DB'>,
+  hashes: readonly ChartHash[],
+): Promise<Map<string, Set<string>>> {
   const found = new Map<string, Set<string>>();
   for (const kind of ['sha256', 'md5'] as const) {
     const values = [...new Set(hashes.filter((hash) => hash.kind === kind).map((hash) => hash.hash))];
@@ -34,7 +37,11 @@ async function registryFingerprints(env: Env, hashes: readonly ChartHash[]): Pro
 }
 
 /** The chart fingerprints chart files identified for Courses and tables know each hash by (`chart_identities`). */
-async function identifiedFingerprints(env: Env, hashes: readonly ChartHash[], found: Map<string, Set<string>>) {
+async function identifiedFingerprints(
+  env: Pick<Env, 'DB'>,
+  hashes: readonly ChartHash[],
+  found: Map<string, Set<string>>,
+) {
   for (const kind of ['sha256', 'md5'] as const) {
     const values = [...new Set(hashes.filter((hash) => hash.kind === kind).map((hash) => hash.hash))];
     if (values.length === 0) continue;
@@ -59,14 +66,32 @@ function stageHashes(stage: CourseDraftStage): ChartHash[] {
   ];
 }
 
+/** The chart fingerprints each hash names by the files the Registry has read, keyed by {@link chartHashKey}. */
+async function readFileFingerprints(
+  env: Pick<Env, 'DB'>,
+  hashes: readonly ChartHash[],
+): Promise<Map<string, Set<string>>> {
+  const known = await registryFingerprints(env, hashes);
+  await identifiedFingerprints(env, hashes, known);
+  return known;
+}
+
+/**
+ * The same for the Scoreboard (`RegistryLibrary.chartFiles`), which has only its players' word for what a chart file is.
+ * It never asks the Scoreboard back.
+ */
+export async function chartFiles(env: Pick<Env, 'DB'>, hashes: unknown): Promise<Record<string, string[]>> {
+  const known = await readFileFingerprints(env, bindingHashes(hashes));
+  return Object.fromEntries([...known].map(([key, fingerprints]) => [key, [...fingerprints].sort()]));
+}
+
 /**
  * The chart fingerprints each hash names, keyed by {@link chartHashKey}: those the Registry's listed charts and the
- * chart files identified for Courses and tables know, then, for the rest, those the Scoreboard's file-hash aliases
+ * chart files identified for Courses and tables know, then, for the rest, those the Scoreboard's confirmed chart files
  * know. A hash none knows is absent.
  */
 export async function resolveChartHashes(env: Env, hashes: readonly ChartHash[]): Promise<Map<string, Set<string>>> {
-  const known = await registryFingerprints(env, hashes);
-  await identifiedFingerprints(env, hashes, known);
+  const known = await readFileFingerprints(env, hashes);
   const missing = [...new Map(hashes.map((hash) => [chartHashKey(hash), hash])).values()].filter(
     (hash) => !known.has(chartHashKey(hash)),
   );
@@ -91,7 +116,7 @@ export interface StageResolution {
 
 /**
  * Each stage's chart fingerprint (docs/registry-spec.md section 3.7): looked up in the Registry's chart revisions and
- * identified chart files, then in the Scoreboard's file-hash aliases. A stage is resolved by its strongest hash that names exactly one chart;
+ * identified chart files, then in the Scoreboard's confirmed chart files. A stage is resolved by its strongest hash that names exactly one chart;
  * when its hashes name different charts, or none, it stays unresolved and the Course stays a draft.
  */
 export async function resolveStageFingerprints(

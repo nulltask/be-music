@@ -1,4 +1,4 @@
-/** A chart file hash the Scoreboard knows for a chart (`chart_alias`). */
+/** A chart file hash the Scoreboard knows for a chart (`confirmed_chart_file`). */
 export interface ChartAlias {
   kind: 'sha256' | 'md5';
   hash: string;

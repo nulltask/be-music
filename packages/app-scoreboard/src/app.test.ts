@@ -767,8 +767,8 @@ describe('accounts', () => {
 
     const counted = countingStatements(env.DB);
     await claimAccount(openDatabase(counted.d1), await userIdOf(alice));
-    // The same three statements however many charts Alice played.
-    expect(counted.statements()).toBe(3);
+    // The same five statements however many charts Alice played.
+    expect(counted.statements()).toBe(5);
     const after = await statuses();
     for (const chart of shared) expect(after.get(chart.chartFingerprint)).toBe('listed');
     // Alice alone, and Alice with Carol (still anonymous), are one player with an account each.

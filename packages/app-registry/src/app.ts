@@ -21,6 +21,7 @@ import { createDeliveryRoutes } from './releases/delivery.ts';
 import { contentOriginOf } from './releases/publish.ts';
 import { renamedPackagePath } from './http/legacy-paths.ts';
 import { rateLimit } from './http/rate-limit.ts';
+import { INERT_HEADERS } from './http/inert-headers.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -34,15 +35,17 @@ const isPagePath = (path: string) =>
 
 const isContentHost = (url: string, content: string) => content !== '' && new URL(url).origin === content;
 
+/** Whether a request is for uploaded files: a published one on whichever host serves it, or a draft's preview. */
+const isFileRequest = (c: AppContext) =>
+  c.req.path.startsWith('/releases/') ||
+  c.req.path.startsWith('/preview/') ||
+  isContentHost(c.req.url, contentOriginOf(c.env));
+
 /** A problem as the content host answers it: the status and one line of plain text, not a Registry page. */
 const plainProblem = (problem: Problem) =>
   new Response(`${problem.message}\n`, {
     status: problem.status,
-    headers: {
-      'content-type': 'text/plain; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    },
+    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
   });
 
 function defaultDependencies(): RegistryDependencies {
@@ -72,6 +75,13 @@ export function createApp(overrides: Partial<RegistryDependencies> = {}) {
   app.use('*', async (c, next) => {
     await next();
     if (c.env.REGISTRY_ENVIRONMENT === 'preview') c.header('x-robots-tag', 'noindex');
+  });
+
+  // Also ahead of everything that answers, so errors, redirects and preflights beside the files carry the headers too.
+  app.use('*', async (c, next) => {
+    await next();
+    if (!isFileRequest(c)) return;
+    for (const [name, value] of Object.entries(INERT_HEADERS)) c.header(name, value);
   });
 
   // `?lang=` on a page picks its language for the next ones too, as on the Dashboard. Only a page of the viewer's own

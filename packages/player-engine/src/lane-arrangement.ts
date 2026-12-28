@@ -200,8 +200,11 @@ function applyDPFlip(
     !chartCopied &&
     flipVariant !== undefined &&
     DOUBLE_PLAY_VARIANTS.includes(flipVariant);
-  if (flipped) for (const array of arrays) for (const object of array) object.channel = flipDPChannel(object.channel);
-  return flipped;
+  if (!flipped) return false;
+  for (const array of arrays) for (const object of array) object.channel = flipDPChannel(object.channel);
+  // A FREE ZONE column changes sides with its notes, or they would play and record as long notes.
+  prepared.activeFreeZoneChannels = new Set([...prepared.activeFreeZoneChannels].map(flipDPChannel));
+  return true;
 }
 
 /**

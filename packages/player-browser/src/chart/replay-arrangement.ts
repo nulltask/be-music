@@ -36,6 +36,7 @@ export function applyReplayArrangement(
       dummy?: true;
     }>;
     invisibleNotes: Array<{ channel: string; seconds: number; event?: SourceEvent }>;
+    /** The FREE ZONE columns with notes, rewritten where a recorded DP FLIP moved them. */
     activeFreeZoneChannels: ReadonlySet<string>;
   },
 ): { ok: true } | { ok: false; reason: string } {
@@ -55,6 +56,7 @@ export function applyReplayArrangement(
   interface Assignment {
     note: { channel: string };
     channel: string;
+    freeZone?: boolean;
   }
   const assignments: Assignment[] = [];
   const takeChannel = (key: string, note: { channel: string; event?: SourceEvent }): string | undefined => {
@@ -83,7 +85,7 @@ export function applyReplayArrangement(
     if (channel === undefined) {
       return { ok: false, reason: `no recorded ${kind} note at ${timeUs}µs` };
     }
-    assignments.push({ note, channel });
+    assignments.push({ note, channel, freeZone: kind === 'freezone' });
   }
   for (const mine of target.landmineNotes) {
     // A KaleidBeat dummy is not recorded and keeps its lane; a potion is recorded as one.
@@ -108,9 +110,12 @@ export function applyReplayArrangement(
     }
   }
 
-  for (const { note, channel } of assignments) {
+  const freeZoneChannels = new Set<string>();
+  for (const { note, channel, freeZone } of assignments) {
     note.channel = channel;
+    if (freeZone) freeZoneChannels.add(channel);
   }
+  target.activeFreeZoneChannels = freeZoneChannels;
   return { ok: true };
 }
 

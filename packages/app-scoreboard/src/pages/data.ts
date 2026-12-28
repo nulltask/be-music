@@ -6,7 +6,8 @@ import type { Database } from '../db/client.ts';
 import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 import {
   chart,
-  chartAlias,
+  confirmedChartFile,
+  chartFileClaim,
   chartset,
   courseScore,
   courseScoreResult,
@@ -305,13 +306,25 @@ export async function loadPlayer(db: Database, handle: string) {
       };
 }
 
-/** The file hashes known for a chart, in a stable order. */
-export async function loadChartAliases(db: Database, chartFingerprint: string): Promise<ChartAlias[]> {
-  return db
-    .select({ kind: chartAlias.kind, hash: chartAlias.hash })
-    .from(chartAlias)
-    .where(eq(chartAlias.chartFingerprint, chartFingerprint))
-    .orderBy(chartAlias.kind, chartAlias.hash);
+/** The file hashes confirmed for a chart, with those of the viewer's own plays of it, in a stable order. */
+export async function loadChartAliases(
+  db: Database,
+  chartFingerprint: string,
+  viewerId: string | undefined,
+): Promise<ChartAlias[]> {
+  const confirmed = db
+    .select({ kind: confirmedChartFile.kind, hash: confirmedChartFile.hash })
+    .from(confirmedChartFile)
+    .where(eq(confirmedChartFile.chartFingerprint, chartFingerprint));
+  if (viewerId === undefined) return confirmed.orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
+  return confirmed
+    .union(
+      db
+        .select({ kind: chartFileClaim.kind, hash: chartFileClaim.hash })
+        .from(chartFileClaim)
+        .where(and(eq(chartFileClaim.userId, viewerId), eq(chartFileClaim.chartFingerprint, chartFingerprint))),
+    )
+    .orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
 }
 
 /** One course run with its player (null when the profile is gone) and its figures under every ruleset, for its page. */

@@ -64,4 +64,15 @@ describe('Long Note Override', () => {
     ]);
     expect(notes.map((note) => note.endSeconds)).toEqual(tails);
   });
+
+  test('leaves FREE ZONEs, which are no long notes', () => {
+    const notes = extractPlayableNotes(
+      parseBMS(['#PLAYER 1', '#BPM 120', '#00111:01', '#00117:01', '#002SF:01'].join('\n')),
+    );
+    expect(notes.filter((note) => note.freeZone === true || note.judgedZone === true)).toHaveLength(2);
+    const before = structuredClone(notes);
+    for (const override of ['FORCE_LN', 'FORCE_CN', 'FORCE_HCN'] as const)
+      expect(applyLongNoteOverride(notes, override, 1)).toBe(0);
+    expect(notes).toEqual(before);
+  });
 });

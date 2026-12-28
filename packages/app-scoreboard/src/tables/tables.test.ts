@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { courseBody, courseRun, stageChart, submitCourse } from '../test-support/courses.ts';
+import { claimAccount } from '../accounts.ts';
 import { createApp } from '../app.ts';
 import { openDatabase, type Database } from '../db/client.ts';
 import type { Env } from '../env.ts';
@@ -141,7 +142,7 @@ describe('difficulty tables in the database', () => {
   }
 
   const alias = (kind: 'md5' | 'sha256', hash: string, chart: TestChart) =>
-    env.DB.prepare('insert into chart_alias (kind, hash, chart_fingerprint) values (?, ?, ?)')
+    env.DB.prepare("insert into confirmed_chart_file values (?, ?, ?, 'players', 0)")
       .bind(kind, hash, chart.chartFingerprint)
       .run();
 
@@ -280,12 +281,23 @@ describe('difficulty tables in the database', () => {
       { chartFingerprint: hard.chartFingerprint },
     ]);
     const stage = stageChart('15');
-    const log = courseRun([stage], [10], {
-      tamper(replay) {
-        replay.chart.md5 = stageMD5;
-      },
-    });
-    expect((await submitCourse(fetchApp, player.cookie, courseBody(log, [stage]))).status).toBe(201);
-    expect(await statusOf(stage)).toBe('listed');
+    // One player's word names the entry for nobody else; two players who are not guests list the chart.
+    for (const [hits, status] of [
+      [10, 'provisional'],
+      [9, 'listed'],
+    ] as const) {
+      const log = courseRun([stage], [hits], {
+        tamper(replay) {
+          replay.chart.md5 = stageMD5;
+        },
+      });
+      const cookie = await signInAnonymously(fetchApp);
+      const session = (await (await fetchApp('/api/auth/get-session', { headers: { cookie } })).json()) as {
+        user: { id: string };
+      };
+      await claimAccount(db, session.user.id);
+      expect((await submitCourse(fetchApp, cookie, courseBody(log, [stage]))).status).toBe(201);
+      expect(await statusOf(stage)).toBe(status);
+    }
   });
 });

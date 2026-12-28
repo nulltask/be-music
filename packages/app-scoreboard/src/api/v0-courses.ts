@@ -14,8 +14,10 @@ import { loadCourseRanking } from '../courses/ranking.ts';
 import { loadRecentCourseRuns } from '../courses/runs.ts';
 import { submitCourseScore } from '../courses/submit.ts';
 import { setCourseScoreHidden } from '../courses/visibility.ts';
+import { afterResponse } from '../http/after-response.ts';
 import { readJSONBody, SUBMISSION_LIMITS } from '../http/body.ts';
 import { isOn } from '../http/query.ts';
+import { confirmByRegistry } from '../scores/chart-files.ts';
 import { replayResponse } from './replay-response.ts';
 import {
   courseRankingResponse,
@@ -161,6 +163,10 @@ function mountCourseSubmissionRoute(v0: Hono<AppEnv>, options: { now: () => numb
         );
       }
       const { status, ...rest } = outcome;
+      // After the response, without holding it up: the Registry says whether it knows the files of the stages played.
+      if (status === 'accepted') {
+        afterResponse(c, () => confirmByRegistry(c.get('db'), c.env, now(), { userId }));
+      }
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },
   );

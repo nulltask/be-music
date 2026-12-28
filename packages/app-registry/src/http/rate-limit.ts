@@ -20,6 +20,11 @@ const SEARCHED = /^\/v0\/(?:artists|teams|packages|courses|tables|tracks|charts\
 const SEARCHED_PAGES = /^\/(?:artists|tracks|packages|courses|difficulty-tables)$/;
 const PUBLISHED = /^(?:\/v0)?\/(?:drafts|packages|courses|tables)\/[^/]+\/(?:publish|editions)$/;
 
+/** The API's report and the form of the report page. */
+const REPORTED = /^\/(?:v0\/reports|report\/[^/]+)$/;
+/** Every request that starts a draft: a new one, a registration with its declaration, and the update of a release. */
+const STARTED = /^(?:(?:\/v0)?\/drafts|\/v0\/registrations|\/drafts\/[^/]+\/update)$/;
+
 /** Which limit a request counts against, if any. */
 export function limitClassOf(method: string, path: string): LimitClass | undefined {
   if (method === 'GET' || method === 'HEAD')
@@ -27,8 +32,8 @@ export function limitClassOf(method: string, path: string): LimitClass | undefin
   if (method !== 'POST') return undefined;
   if (/^\/v0\/drafts\/[^/]+\/(?:uploads|upload-bundles|upload-claims)$/.test(path)) return 'upload';
   if (PUBLISHED.test(path)) return 'publish';
-  if (path === '/v0/reports') return 'report';
-  if (/^(?:\/v0)?\/drafts$/.test(path)) return 'draft';
+  if (REPORTED.test(path)) return 'report';
+  if (STARTED.test(path)) return 'draft';
   if (/^(?:\/v0)?\/jobs\/[^/]+\/retry$/.test(path)) return 'retry';
   return undefined;
 }

@@ -594,6 +594,22 @@ describe('the content host', () => {
       expect(await missing.text()).toMatch(/^No such (resource|file)\.\n$/);
     }
     expect((await hosted.request(`/releases/${release.id}/files/${KICK}`)).status).toBe(404);
+    // Whatever the host answers, a browser runs none of it (registry-spec section 9.1).
+    for (const [url, init, status] of [
+      [`${base}files/${KICK}`, {}, 200],
+      [`${base}files/${KICK}`, { method: 'HEAD' }, 200],
+      [`${base}files/${KICK}`, { headers: { range: 'bytes=9-' } }, 416],
+      [`${base}files/${KICK}`, { method: 'OPTIONS' }, 204],
+      [`${base}files/${'0'.repeat(64)}`, {}, 404],
+      ['https://files.example/', {}, 404],
+      ['https://files.example/', { method: 'OPTIONS' }, 404],
+      ['https://files.example/compilations/x/index.json', {}, 404],
+    ] as const) {
+      const answer = await hosted.app.request(url, init, contentEnv);
+      expect([url, answer.status]).toEqual([url, status]);
+      expect(answer.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(answer.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    }
     await bindings.dispose();
   }, 60_000);
 });

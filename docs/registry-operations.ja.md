@@ -106,7 +106,7 @@ flowchart LR
 | 冪等キー                             | リクエストから 24 時間で削除                                    | `purgeExpiredIdempotencyKeys`（毎時）                                   |
 | 変換 Container                       | 16 インスタンス。動画、SoundFont、プレビュー用は 2 インスタンス | `cloudflare.config.ts` の `maxInstances`                                |
 
-Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。上限は、直近 24 時間に Account が始めて、まだ残っているドラフトの数で数えます。開いているかどうかは問いません。削除したドラフトは数えません。レート制限や Container 数の変更にはデプロイが必要です。
+Cloudflare はレート制限を拠点ごとに数えるので、制限はおおよその値です。429 は `rate-limited` を、断られた準備や再試行は `too-many-jobs` を、1 日の上限を超えたドラフトは `draft-quota` を返します。上限は、直近 24 時間に Account が始めたドラフトの数で数えます。削除したドラフトも含みます。レート制限や Container 数の変更にはデプロイが必要です。
 
 送信済みの登録が準備の枠を待っているときは、枠が空きしだい始まります。準備が終わると、Registry は空いた枠を Publisher に順に割り当てます。各 Publisher のいちばん古い登録から、準備中の件数が少ない Publisher を先にするので、一人の一括登録がほかの Publisher を待たせません。Cron も毎分同じことをします。
 
@@ -185,7 +185,7 @@ await migrateStorage('files');
 
 ### 6.4 シークレットが漏れた
 
-- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text <value>` で新しい値を設定します _（未検証）_。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
+- **`SESSION_SECRET`**: `cf workers secrets update SESSION_SECRET --worker registry --type secret_text --text "$(openssl rand -base64 32)"` で新しい値を設定します _（未検証）_。値はシェルがその場で作るので、画面にもシェルの履歴にも残りません。Registry のセッションはすべて切れ、作者はサインインし直します。この値で署名したプレビューのリンクも使えなくなります。
 - **OIDC や Accounts のシークレット**: Dashboard の手順に従います。Registry 側の変更は要りません。
 - **モデレーターのアカウント**: その `sub` を `MODERATOR_SUBS` から外し、`audit_events` で何をしたかを確認します。
 

@@ -21,6 +21,7 @@ overrides:
   brace-expansion: 5.0.12
   esbuild@0.18.20: 0.25.12
   launch-editor: 2.14.2
+  parse5: 8.1.1
   shell-quote: 1.11.0
   tmp: 0.2.7
   vite@*: 'catalog:'
