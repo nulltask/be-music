@@ -176,8 +176,8 @@ export interface BeMusicStage {
         /** Places independent players at opposite edges, leaving the monitor between them. */
         readonly twoPlayerSideInset?: number;
         /**
-         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them,
-         * as on a stage too narrow for a centred field. Takes the place of `doublePlayCenterX`.
+         * Places a double-play field's banks (10 / 14 KEY) at opposite edges as well, leaving the monitor between them.
+         * Takes the place of `doublePlayCenterX`. No built-in stage sets it: they keep double play's banks together.
          */
         readonly doublePlaySideInset?: number;
       }
