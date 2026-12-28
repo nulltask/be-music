@@ -63,4 +63,21 @@ describe('textureFromBitmap', () => {
     await expect(textureFromBitmap(bitmap as unknown as ImageBitmap, 'cells.png')).rejects.toThrow('no memory');
     expect(bitmap.close).toHaveBeenCalledOnce();
   });
+
+  it('keeps the bitmap open until its texture is destroyed: Pixi may upload it again', async () => {
+    const bitmap = new FakeBitmap(640, 480);
+    const texture = await textureFromBitmap(bitmap as unknown as ImageBitmap, 'sheet.png');
+    texture.source.unload();
+    expect(bitmap.close).not.toHaveBeenCalled();
+    texture.destroy(true);
+    expect(bitmap.close).toHaveBeenCalledOnce();
+  });
+
+  it('closes the smaller bitmap it drew with the texture as well', async () => {
+    const texture = await textureFromBitmap(new FakeBitmap(32000, 800) as unknown as ImageBitmap, 'cells.png');
+    const drawn = texture.source.resource as FakeBitmap;
+    expect(drawn.close).not.toHaveBeenCalled();
+    texture.destroy(true);
+    expect(drawn.close).toHaveBeenCalledOnce();
+  });
 });
