@@ -456,7 +456,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 - **一覧のクリック**：`songlist.clickable` のバーをクリックすると、フォルダを開くか、譜面を始めます。ほかのマウスボタンはフォルダを閉じます。ホイールは 1 段ごとにカーソルを 1 つ動かします。オプションのパネルを開いている間は、一覧はどちらの操作も受け付けません。
 - **ポインター**：`mouseRect` のある要素は、どの画面でも、ポインターが重なっている間だけ表示します。ポインターが初めて動くまでは、キャンバスの外にあるものとして扱います。
 - **選曲画面**：Lua の選曲スキンは、関数が状態を持つので、beatoraja と同じく、画面に戻るたびに読み込み直します。JSON のスキンは、読み込んだものをそのまま使います。
-- **読み込み時の状態**：読み込みの途中で play の結果を読む result のスキン（Lua とその `main_state`）には、これから表示する play を渡します（`createBeatorajaResultLoadState`）。
+- **読み込み時の状態**：読み込みの途中で play を読む decide と result のスキン（Lua とその `main_state`）には、これから表示する play を渡します（`createBeatorajaDecideLoadState`、`createBeatorajaResultLoadState`）。decide の画面では、play はまだ読み込み中として扱います。
 
 beatoraja と違う描き方をするもの：
 
