@@ -16,7 +16,7 @@ let keyCounter = 0;
 
 beforeAll(async () => {
   ({ env, dispose } = await startTestBindings());
-  registry = createTestRegistry(env);
+  registry = createTestRegistry({ ...env, SHOW_COURSES_AND_TABLES: 'true' });
 }, 60_000);
 
 afterAll(async () => {
@@ -135,6 +135,42 @@ describe('showsFileSection', () => {
     expect(showsFileSection('PUBLISHED')).toBe(false);
     expect(showsFileSection('YANKED')).toBe(false);
   });
+});
+
+test('the initial release shows tracks and packages without course or difficulty table pages', async ({
+  onTestFinished,
+}) => {
+  const { env, dispose } = await startTestBindings();
+  onTestFinished(dispose);
+  const initial = createTestRegistry(env);
+  const as = 'initial-artist';
+  await initial.artistOf(as);
+  for (const path of ['/', '/search?q=initial', '/studio', '/studio/tracks', '/artists/initial-artist']) {
+    const response = await initial.request(path, { as });
+    expect(response.status, path).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('/packages');
+    expect(html).not.toMatch(
+      /href="\/(studio\/)?(courses|tables|difficulty-tables)|data-(studio-)?count="(courses|tables)"|Difficulty tables|Courses/,
+    );
+  }
+  for (const path of [
+    '/courses',
+    '/courses/dan',
+    '/courses/x/edit',
+    '/difficulty-tables',
+    '/difficulty-tables/x',
+    '/studio/courses',
+    '/studio/tables',
+    '/tables',
+    '/tables/x/',
+    '/tables/x/edit',
+  ]) {
+    expect((await initial.request(path, { as })).status, path).toBe(404);
+  }
+  for (const path of ['/courses', '/tables']) {
+    expect((await initial.request(path, { as, method: 'POST' })).status, path).toBe(404);
+  }
 });
 
 describe('author pages', () => {

@@ -25,11 +25,13 @@ async function homeLists(
   side: number,
 ): Promise<{ lists: HomeLists; more: Set<keyof HomeLists> }> {
   const query = q === undefined ? {} : { q };
+  const showCoursesAndTables = c.env.SHOW_COURSES_AND_TABLES === 'true';
+  const empty = { items: [], nextCursor: null };
   const [tracks, packages, courses, tables, artists] = await Promise.all([
     browseTracks(c, query, main),
     searchPackages(c, { ...query, limit: main }),
-    searchCourses(c, { ...query, limit: side }),
-    searchTables(c, { ...query, limit: side }),
+    showCoursesAndTables ? searchCourses(c, { ...query, limit: side }) : empty,
+    showCoursesAndTables ? searchTables(c, { ...query, limit: side }) : empty,
     browseArtists(c, query, side),
   ]);
   const [trackItems, packageItems] = await Promise.all([
@@ -75,7 +77,13 @@ export function mountHomePages(pages: Hono<AppEnv>): void {
       c,
       frame,
       'Be-Music Registry',
-      landingBody(frame.locale, { ...lists, issuer: c.env.AUTH_ISSUER, viewer, counts }),
+      landingBody(frame.locale, {
+        ...lists,
+        showCoursesAndTables: frame.showCoursesAndTables,
+        issuer: c.env.AUTH_ISSUER,
+        viewer,
+        counts,
+      }),
     );
   });
 
