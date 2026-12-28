@@ -11,6 +11,7 @@ import {
   type LR2SkinConfig,
   type LR2ThemeSkins,
 } from '@be-music/skin-lr2';
+import { logger } from '@be-music/player-browser';
 import type { SystemSoundSet } from '@be-music/player-scene-model';
 import { applyLoadProgress, type LoadingOverlayElements } from '../../loading-overlay.ts';
 import type { LR2ResultJingles } from '../../result-jingles.ts';
@@ -20,6 +21,8 @@ import {
   storedLR2SkinConfigs,
   type LR2ScreenSkins,
 } from './lr2-skin-config.ts';
+
+const log = logger('drop');
 
 export interface LR2ThemeServiceOptions {
   /** The loading overlay a theme load reports its progress on. */
@@ -189,6 +192,7 @@ export class LR2ThemeService {
     this.setStatus(themeName ? `Loading LR2 theme "${themeName}"...` : 'Loading LR2 theme...');
     const loadedTheme = await loadLR2ThemeSkinsFromFiles([...files], {
       onProgress: (progress) => applyLoadProgress(this.elements, progress),
+      onReadError: (path, error) => log.warn(`could not read a file of the LR2 theme: ${path}`, error),
     });
     if (!activate) {
       this.pendingTheme = { theme: loadedTheme, name: themeName };

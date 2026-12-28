@@ -24,6 +24,9 @@
  *   the target) come through each screen's own resolver.
  * - Course: the course bar, stage and text ids from a `CourseView` / `LibraryCourse`.
  * - Replay slots: the slot ops of the select and result screens and the replay buttons.
+ * - bmz-player's own ids: {@link resolveBMZNumber}, {@link resolveBMZText}, {@link resolveBMZIndex} and
+ *   {@link resolveBMZOps} from what a screen knows, its judge areas ({@link resolveBMZSplitJudge}) and the BPM changes
+ *   ahead ({@link planBMZBPMChanges}).
  * - System sounds: the cue, select BGM and jingle files of a theme.
  */
 export * from './inputs.ts';
@@ -59,3 +62,6 @@ export * from './option-index.ts';
 export { beatorajaRankingTimerStart, type BeatorajaRankingScreen } from './ranking.ts';
 export * from './animation-timers.ts';
 export * from './assigned-lanes.ts';
+export * from './bmz.ts';
+export * from './bmz-bpm-changes.ts';
+export { resolveBMZSplitJudge, type BMZSplitJudge } from './bmz-split-judge.ts';

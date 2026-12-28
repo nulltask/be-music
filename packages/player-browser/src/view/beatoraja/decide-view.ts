@@ -10,14 +10,19 @@
  */
 
 import { resolveBeatorajaOptionRef } from './option-refs.ts';
-import { buildBaseOpSet, type BeatorajaSkin } from '@be-music/skin-beatoraja';
+import { buildBaseOpSet, type BeatorajaLuaRuntimeContext, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import {
   beatorajaPlannedPlayStyle,
   resolveBeatorajaDecideFloat,
   resolveBeatorajaDecideGraphValue,
   resolveBeatorajaDecideNumber,
   resolveBeatorajaDecideOps,
+  resolveBMZIndex,
+  resolveBMZNumber,
+  resolveBMZOps,
+  resolveBMZText,
   type BeatorajaDecideInput,
+  type BMZFacts,
 } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveLibraryChartPlayVariant, type LibraryChart } from '@be-music/player-scene-model';
@@ -28,6 +33,8 @@ import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
 import { BeatorajaPlaySkinView } from './skin-view.ts';
+import { BeatorajaSkinLuaContext } from './skin-view/lua-context.ts';
+import type { BeatorajaPlaySkinViewOptions } from './skin-view/options.ts';
 import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaSkinAudio } from '../../skin/beatoraja/audio.ts';
 import type { DecideFrame, DecideIntent, DecideView, IntentSink, SceneViewTiming } from '../types.ts';
@@ -41,6 +48,8 @@ import {
   resolveSkinCustomOffsets,
   resolveBeatorajaChartText,
 } from './scene-frame.ts';
+import { skinPropertyOps } from './bmz-buttons.ts';
+import { readBMZDecideFacts } from './bmz-scene-facts.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
 import { beatorajaHostInputs, type BeatorajaHostInputs } from './host-inputs.ts';
 import { beatorajaVolumeIntent, beatorajaVolumesOf } from './volumes.ts';
@@ -88,6 +97,140 @@ interface ShownGraphs {
   readonly of: BeatorajaChartGraphs;
 }
 
+/** What a decide skin reads of the play about to start: its {@link DecideFrame} without the screen's own times. */
+type BeatorajaDecideFacts = Omit<DecideFrame, 'clock' | 'inputOpenAtMs' | 'leaving'>;
+
+/** The play a skin is loaded for ({@link createBeatorajaDecideLoadState}): what its {@link DecideFrame} will hold. */
+export type BeatorajaDecideLoadInput = Omit<BeatorajaDecideFacts, 'progress'>;
+
+/** {@link BeatorajaDecideFacts} as the scene mapping takes them. */
+interface BeatorajaDecideReading {
+  readonly facts: BeatorajaDecideFacts;
+  readonly input: BeatorajaDecideInput;
+  readonly hostInputs: BeatorajaHostInputs;
+  /** What bmz-player's own ids read. */
+  readonly bmz: BMZFacts;
+  /** The ops lit, without the ones of the skin's options. */
+  readonly ops: readonly number[];
+  /** bmz-player's own ops lit, which give way to the skin's options. */
+  readonly bmzOps: readonly number[];
+}
+
+function readBeatorajaDecide(facts: BeatorajaDecideFacts, frameRate: FrameRate): BeatorajaDecideReading {
+  const { chart, playChart, playOptions, course } = facts;
+  const hostInputs = beatorajaHostInputs(facts.chartFacts, facts.playerName);
+  const input: BeatorajaDecideInput = {
+    chart,
+    facts: selectChartFacts(chart),
+    bga: showsChartBGA(playOptions.bga, playOptions.autoPlay),
+    playConfig: playOptions,
+    online: hostInputs.online,
+    ...(hostInputs.readme !== undefined ? { readme: hostInputs.readme } : {}),
+    ...(hostInputs.playerTotals !== undefined ? { playerTotals: hostInputs.playerTotals } : {}),
+    ...readScreenClock(frameRate),
+    volumes: beatorajaVolumesOf(facts.volumes),
+    savesScore: facts.savesScore,
+    playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(chart), playOptions.battleMode),
+    // Resolving the chart takes a while and few skins show the number, so it waits for one that does.
+    get mainBPM(): number | undefined {
+      return resolveShownChartMainBPM(playChart, chart.chartPath);
+    },
+    ...(course !== undefined ? { course } : {}),
+    // Without the host's progress or an auto advance, nothing is loading: the play is ready.
+    progress: facts.progress ?? 1,
+  };
+  const bmz = readBMZDecideFacts(facts);
+  return { facts, input, hostInputs, bmz, ops: resolveBeatorajaDecideOps(input), bmzOps: resolveBMZOps(bmz) };
+}
+
+/**
+ * How a skin reads the play `readingOf` gives by beatoraja's property ids; numbers and texts of it are `undefined`
+ * before there is one.
+ */
+function decideSkinResolvers(
+  readingOf: () => BeatorajaDecideReading | undefined,
+  skinOf: () => Pick<BeatorajaSkin, 'name' | 'author'>,
+): Pick<
+  BeatorajaPlaySkinViewOptions,
+  | 'resolveRefValue'
+  | 'resolveTextContent'
+  | 'resolveNumberValue'
+  | 'resolveFloatValue'
+  | 'resolveGraphValue'
+  | 'resolveSliderValue'
+> {
+  const read = <T>(resolve: (input: BeatorajaDecideInput) => T): T | undefined => {
+    const reading = readingOf();
+    return reading !== undefined ? resolve(reading.input) : undefined;
+  };
+  const bmzOf = (): BMZFacts => readingOf()?.bmz ?? {};
+  return {
+    resolveRefValue: (ref) => {
+      const { facts } = readingOf() ?? {};
+      return (
+        resolveBeatorajaOptionRef(
+          ref,
+          facts !== undefined ? { chart: facts.playChart, playOptions: facts.playOptions } : {},
+        ) ??
+        resolveBMZIndex(ref, bmzOf()) ??
+        0
+      );
+    },
+    resolveTextContent: (ref) => {
+      const { facts, hostInputs } = readingOf() ?? {};
+      return (
+        resolveBMZText(ref, bmzOf()) ??
+        resolveBeatorajaChartText(ref, {
+          ...(facts !== undefined
+            ? {
+                chart: facts.chart,
+                course: facts.course,
+                playerName: facts.playerName,
+                hostFacts: facts.chartFacts,
+                host: hostInputs?.host,
+                playOptions: facts.playOptions,
+              }
+            : {}),
+          skin: skinOf(),
+        })
+      );
+    },
+    resolveNumberValue: (ref) =>
+      read((input) => resolveBeatorajaDecideNumber(ref, input)) ?? resolveBMZNumber(ref, bmzOf()),
+    resolveFloatValue: (id) => read((input) => resolveBeatorajaDecideFloat(id, input)),
+    // beatoraja's graphs and sliders share their types.
+    resolveGraphValue: (type) => read((input) => resolveBeatorajaDecideGraphValue(type, input)),
+    resolveSliderValue: (type) => read((input) => resolveBeatorajaDecideGraphValue(type, input)),
+  };
+}
+
+/**
+ * What `main_state` reads of the play about to start while a decide skin's Lua `main()` runs, for the `state` of
+ * `createBeatorajaSkinLoadContext`. beatoraja loads the skin with the chart chosen, so a skin can make a text of its
+ * level and its table then (mz-select's decide skin does). The play reads as still loading. It reads values only: no
+ * timer runs yet, and there is no event to start.
+ */
+export function createBeatorajaDecideLoadState(load: BeatorajaDecideLoadInput): BeatorajaLuaRuntimeContext {
+  const reading = readBeatorajaDecide({ ...load, progress: 0 }, new FrameRate());
+  const lua = new BeatorajaSkinLuaContext(
+    decideSkinResolvers(
+      () => reading,
+      () => ({}),
+    ),
+  );
+  const {
+    setTimer: _setTimer,
+    eventExec: _eventExec,
+    screenSize: _screenSize,
+    ...state
+  } = lua.buildLuaRuntimeContext({
+    activeOps: new Set([...reading.ops, ...reading.bmzOps]),
+    getTimerStart: () => undefined,
+    nowMs: 0,
+  });
+  return state;
+}
+
 export interface BeatorajaDecideViewOptions {
   /** The chart about to be played, whose images the view loads before its first frame. */
   readonly chart?: Pick<LibraryChart, 'chart' | 'chartPath'>;
@@ -106,13 +249,12 @@ export class BeatorajaDecideView implements DecideView {
   private offsets: ReturnType<typeof resolveSkinCustomOffsets>;
   private readonly options: BeatorajaDecideViewOptions;
   private readonly stage: BeatorajaSkinStage;
-  /** The frame being drawn and what the scene mapping reads of it; the skin view's resolvers read them. */
-  private frame: DecideFrame | undefined;
-  private input: BeatorajaDecideInput | undefined;
-  private hostInputs: BeatorajaHostInputs | undefined;
+  /** What the skin reads of the frame being drawn; the skin view's resolvers read it. */
+  private reading: BeatorajaDecideReading | undefined;
   private graphs: ShownGraphs | undefined;
   private readonly frameRate = new FrameRate();
   private baseOps: ReadonlySet<number> | undefined;
+  private readonly propertyOps: ReadonlySet<number>;
   private readonly chartImages: BeatorajaViewChartImages;
   private host: PixiSceneHost | undefined;
   private emit: IntentSink<DecideIntent> | undefined;
@@ -124,40 +266,21 @@ export class BeatorajaDecideView implements DecideView {
     this.options = options;
     this.chartImages = new BeatorajaViewChartImages(options.chart, options.source);
     const { skin, textures, fonts } = kit.kit;
+    this.propertyOps = skinPropertyOps(skin);
     this.timing = resolveBeatorajaDecideTiming(skin);
     this.stage = new BeatorajaSkinStage(
       new BeatorajaPlaySkinView({
         skin,
         textures,
-        resolveRefValue: (ref) =>
-          resolveBeatorajaOptionRef(
-            ref,
-            this.frame !== undefined ? { chart: this.frame.playChart, playOptions: this.frame.playOptions } : {},
-          ) ?? 0,
-        resolveTextContent: (ref) =>
-          resolveBeatorajaChartText(ref, {
-            ...(this.frame !== undefined
-              ? {
-                  chart: this.frame.chart,
-                  course: this.frame.course,
-                  playerName: this.frame.playerName,
-                  hostFacts: this.frame.chartFacts,
-                  host: this.hostInputs?.host,
-                  playOptions: this.frame.playOptions,
-                }
-              : {}),
-            skin: this.kit.kit.skin,
-          }),
-        resolveNumberValue: (ref) => this.read((input) => resolveBeatorajaDecideNumber(ref, input)),
-        resolveFloatValue: (id) => this.read((input) => resolveBeatorajaDecideFloat(id, input)),
+        ...decideSkinResolvers(
+          () => this.reading,
+          () => this.kit.kit.skin,
+        ),
         resolveFontFamily: fonts !== undefined ? (id) => fonts.family(id) : undefined,
         resolveFontKind: fonts !== undefined ? (id) => fonts.kind(id) : undefined,
         resolveBPMGraphData: () => this.graphs?.of.bpmGraph,
         resolveNoteDistribution: () => this.graphs?.of.distribution,
         resolveJudgeStateBuckets: (type) => this.graphs?.of.judgeStates?.graph(type),
-        // beatoraja's graphs and sliders share their types.
-        resolveGraphValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
-        resolveSliderValue: (type) => this.read((input) => resolveBeatorajaDecideGraphValue(type, input)),
         chartImageProvider: (id) => this.chartImages.resolve(id),
         onSetRate: (id, value) => {
           const intent = beatorajaVolumeIntent(id, value);
@@ -218,40 +341,22 @@ export class BeatorajaDecideView implements DecideView {
     const host = this.host;
     if (host === undefined || this.disposed) return;
     this.stage.fitTo(host);
-    this.frame = frame;
     const { playChart } = frame;
     const { chartPath } = frame.chart;
     if (this.graphs?.playChart !== playChart) {
       this.graphs = { playChart, of: new BeatorajaChartGraphs(() => resolveShownChart(playChart, chartPath)) };
     }
-    // Without the host's progress or an auto advance, nothing is loading: the play is ready.
     this.frameRate.tick(frame.clock.nowMs);
-    const hostInputs = beatorajaHostInputs(frame.chartFacts, frame.playerName);
-    this.hostInputs = hostInputs;
-    const input: BeatorajaDecideInput = {
-      chart: frame.chart,
-      facts: selectChartFacts(frame.chart),
-      bga: showsChartBGA(frame.playOptions.bga, frame.playOptions.autoPlay),
-      playConfig: frame.playOptions,
-      online: hostInputs.online,
-      ...(hostInputs.readme !== undefined ? { readme: hostInputs.readme } : {}),
-      ...(hostInputs.playerTotals !== undefined ? { playerTotals: hostInputs.playerTotals } : {}),
-      ...readScreenClock(this.frameRate),
-      volumes: beatorajaVolumesOf(frame.volumes),
-      savesScore: frame.savesScore,
-      playStyle: beatorajaPlannedPlayStyle(resolveLibraryChartPlayVariant(frame.chart), frame.playOptions.battleMode),
-      // Resolving the chart takes a while and few skins show the number, so it waits for one that does.
-      get mainBPM(): number | undefined {
-        return resolveShownChartMainBPM(playChart, chartPath);
-      },
-      ...(frame.course !== undefined ? { course: frame.course } : {}),
-      progress: frame.progress ?? 1,
-    };
-    this.input = input;
+    const reading = readBeatorajaDecide(frame, this.frameRate);
+    this.reading = reading;
     const timers = resolveBeatorajaSceneTimers(frame, 'input');
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
-      activeOps: new Set([...this.skinOptionOps(), ...resolveBeatorajaDecideOps(input)]),
+      activeOps: new Set([
+        ...this.skinOptionOps(),
+        ...reading.ops,
+        ...reading.bmzOps.filter((op) => !this.propertyOps.has(op)),
+      ]),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
       getTimerStart: (timerId) => timers.get(timerId),
       nowMs: beatorajaSceneNowMs(frame.clock),
@@ -262,11 +367,6 @@ export class BeatorajaDecideView implements DecideView {
       audioLoop: skinSounds === undefined ? undefined : (path, volume) => skinSounds.loop(path, volume),
       audioStop: skinSounds === undefined ? undefined : (path) => skinSounds.stop(path),
     });
-  }
-
-  /** Reads the frame being drawn through `resolve`; `undefined` before the first one. */
-  private read<T>(resolve: (input: BeatorajaDecideInput) => T): T | undefined {
-    return this.input !== undefined ? resolve(this.input) : undefined;
   }
 
   /** The ops of the player's picks for the skin's options. */

@@ -1,3 +1,5 @@
+import { resolveBMZOps } from '@be-music/skin-beatoraja/scene';
+import { readBMZResultFacts } from './bmz-scene-facts.ts';
 import {
   BEATORAJA_NUM,
   BEATORAJA_OP,
@@ -69,8 +71,8 @@ function pointerDown(pointerType: string): Event {
   return Object.assign(new Event('pointerdown'), { pointerType });
 }
 
-function createView() {
-  const skin: BeatorajaSkin = { type: 7, w: 1280, h: 720, image: [], destination: [] };
+function createView(property: BeatorajaSkin['property'] = []) {
+  const skin: BeatorajaSkin = { type: 7, w: 1280, h: 720, image: [], destination: [], property };
   const empty = new Map<number | string, Texture>();
   const textures: BeatorajaTextureCache = {
     get: (id) => empty.get(id),
@@ -118,6 +120,47 @@ describe('BeatorajaResultView', () => {
     expect(leaving.activeOps).toBe(context.activeOps);
     expect(leaving.getTimerStart(TIMER_FADEOUT)).toBe(600);
     view.dispose();
+  });
+
+  it('tells the skin that START and SELECT are held, by Lua and by the ids of bmz-player', async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const drawAt = (nowMs: number, start: boolean, select = false) => {
+      view.draw(frame({ clock: { nowMs, enteredAtMs: 1000 }, heldButtons: { start, select } }));
+      const { activeOps, getTimerStart } = update.mock.lastCall![0] as BeatorajaRenderContext;
+      return {
+        ops: [1920, 1921, 1928].filter((op) => activeOps.has(op)),
+        timers: [19000, 19001, 19008, 19009].map((id) => getTimerStart(id)),
+        lua: skinViewOptions(view).resolveHeldButtons?.(),
+      };
+    };
+    expect(drawAt(1200, false)).toMatchObject({ ops: [], lua: { start: false, select: false } });
+    expect(drawAt(1300, true)).toEqual({
+      ops: [1920, 1928],
+      timers: [300, undefined, 300, undefined],
+      lua: { start: true, select: false },
+    });
+    expect(drawAt(1400, false, true).ops).toEqual([1921, 1928]);
+    expect(drawAt(1500, false)).toMatchObject({ ops: [], timers: [undefined, undefined, undefined, 500] });
+    view.dispose();
+  });
+
+  it("leaves the ops of bmz-player's to the skin whose own options take them", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const litOf = async (ops: readonly number[]) => {
+      const view = createView([{ name: 'x', item: ops.map((op) => ({ name: String(op), op })) }]);
+      await view.attach(HOST, () => {});
+      view.draw(frame({ heldButtons: { start: true, select: false } }));
+      view.dispose();
+      return (update.mock.lastCall![0] as BeatorajaRenderContext).activeOps;
+    };
+    const taken = [...resolveBMZOps(readBMZResultFacts(RESULT, frame())), 1920];
+    const lit = await litOf([]);
+    const left = await litOf(taken);
+    expect(taken.length).toBeGreaterThan(1);
+    expect(taken.every((op) => lit.has(op))).toBe(true);
+    expect(taken.some((op) => left.has(op))).toBe(false);
   });
 
   it('compares the run with the record before it, and names the player', async () => {

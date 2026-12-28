@@ -27,19 +27,20 @@ import {
 import type { PlayerHCNLaneState } from '@be-music/player-engine/signals';
 import type { PlayFrame } from '../types.ts';
 import {
+  BEATORAJA_NUM,
   BEATORAJA_OP,
   JUDGE_LANE_REF_RANGE,
   TIMER_FADEOUT,
   TIMER_FAILED,
   TIMER_PLAY,
   TIMER_MUSIC_END,
-  TIMER_PREVIEW,
   TIMER_READY,
   TIMER_RHYTHM,
   TIMER_SCENE_START,
   TIMER_STARTINPUT,
   type BeatorajaSide,
   type BeatorajaSkinOffsetValue,
+  isBMZNumberId,
 } from '@be-music/skin-beatoraja';
 import {
   advanceBeatorajaRhythm,
@@ -106,11 +107,13 @@ import {
   type CourseView,
   type JudgmentTiming,
   type LaneCoverState,
+  type PlayHistory,
   type PlayState,
 } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
 import { isMissLayerShown } from '../../chart/bga-timeline.ts';
 import { extractChartSubartist } from '../../chart/beatoraja/meta.ts';
+import { resolveBMZLongNoteProfile } from '../../chart/beatoraja/bmz-chart.ts';
 import { computeBeatorajaChartDensity } from '../../chart/beatoraja/density.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import {
@@ -132,6 +135,7 @@ import { resolveJudgePlate } from './play/skin-metrics.ts';
 import { FrameRate, readScreenClock } from './screen-clock.ts';
 import { beatorajaHostChartText, beatorajaHostInputs, type BeatorajaHostFacts } from './host-inputs.ts';
 import { beatorajaVolumesOf } from './volumes.ts';
+import { BMZPlayState, type BMZPlayFrame, type BMZPlayOptions } from './bmz-play-state.ts';
 
 export interface BeatorajaPlayBridgeOptions {
   /** The chart's play variant (`ChartPlayVariant`): which lane each channel is on. */
@@ -175,7 +179,9 @@ export interface BeatorajaPlayBridgeOptions {
    * The play's scroll, which gives the BPM scroll REMOVE holds and scales the white and green numbers. Omitted: the
    * chart's own tempo, at a scroll rate of 1.
    */
-  readonly scroll?: Pick<BeatorajaPlayScroll, 'steadyBPM' | 'rateAtSeconds'>;
+  readonly scroll?: Pick<BeatorajaPlayScroll, 'steadyBPM' | 'rateAtSeconds'> & Partial<BeatorajaPlayScroll>;
+  /** What bmz-player's own ids need beside the chart and the scroll. */
+  readonly bmz?: Omit<BMZPlayOptions, 'chart'>;
   /** The skin's name and author (texts 50 / 51). */
   readonly skinHeaderName?: string;
   readonly skinHeaderAuthor?: string;
@@ -213,6 +219,10 @@ export interface BeatorajaPlayEngineInput {
   readonly time: PlayTime;
   /** Chart time of an LR2 negative-BPM reversal, when the chart has one. */
   readonly reversalSeconds?: number;
+  /** Seconds of play from the start to a chart second; one for one without it. */
+  readonly playSecondsAt?: (chartSeconds: number) => number;
+  /** How fast the chart runs; 1 without it. */
+  readonly speed?: number;
   readonly summary: BeatorajaPlaySummaryInput;
   readonly hcnLanes?: readonly PlayerHCNLaneState[];
   readonly judgedNoteCount?: number;
@@ -242,6 +252,10 @@ export interface BeatorajaPlayBridgeFrame {
   readonly savesScore?: PlayFrame['savesScore'];
   /** The player's options, whose names the skin's texts show. */
   readonly playOptions?: PlayFrame['playOptions'];
+  /** The kinds the play's long notes are played in, which a replay brings with it. */
+  readonly longNotes?: BMZPlayFrame['longNotes'];
+  /** The chart's text shown now (`#TEXTxx`). */
+  readonly chartText?: string;
   /** The host's clock, in ms, for the frame rate; the play clock without it. */
   readonly hostNowMs?: number;
   readonly state: PlayState;
@@ -292,7 +306,7 @@ const COVER_CHANGING_WINDOW_MS = 500;
 
 /** Timed judgments the timing visualizer reads. */
 const RECENT_TIMINGS_CAPACITY = 100;
-const NO_TIMINGS: readonly JudgmentTiming[] = [];
+const NO_TIMINGS: PlayHistory<JudgmentTiming> = [];
 /** A target and a judged score, with which a play shows every number it covers. */
 const EVERY_NUMBER_SHOWN = {
   targetEXScore: 0,
@@ -331,6 +345,7 @@ export class BeatorajaPlayBridge {
   private readonly timerStartedAt = new Map<number, number>();
   /** Timers that start once per play (failure, end of notes, full combo, full gauge) and already did. */
   private readonly firedOnce = new Set<number>();
+  private readonly bmz: BMZPlayState;
   private readonly renderContext: BeatorajaRenderContext;
   private readonly chartPlayVariant: ChartPlayVariant;
   private readonly footPedal: BeatorajaPlayBridgeOptions['footPedal'];
@@ -418,7 +433,7 @@ export class BeatorajaPlayBridge {
   private judgeState: BeatorajaJudgeStateTracker | undefined;
   /** The latest presses as the timing visualizers read them, and the last of them. */
   private timingSamples: {
-    source: readonly JudgmentTiming[];
+    source: PlayHistory<JudgmentTiming>;
     latest: JudgmentTiming | undefined;
     samples: Array<{ deltaMs: number; kind: string }>;
   } = { source: [], latest: undefined, samples: [] };
@@ -456,7 +471,7 @@ export class BeatorajaPlayBridge {
     const skinSounds = options.skinSounds;
     this.renderContext = {
       activeOps: this.activeOps,
-      getTimerStart: (id) => this.timerStartedAt.get(id),
+      getTimerStart: (id) => this.getTimerStart(id),
       nowMs: 0,
       resolveOffset: (id) => this.resolveOffset(id),
       resolveGaugeState: () => this.resolveGaugeState(),
@@ -470,6 +485,16 @@ export class BeatorajaPlayBridge {
     };
     const chart = options.chart;
     this.chart = chart;
+    const timeline = options.scroll?.source ?? chart;
+    this.bmz = new BMZPlayState({
+      ...options.bmz,
+      facts: {
+        ...options.bmz?.facts,
+        ...(chart !== undefined ? { longNoteProfile: resolveBMZLongNoteProfile(chart) } : {}),
+        ...(options.judgeRuleset !== undefined ? { judgeRuleset: options.judgeRuleset } : {}),
+      },
+      ...(timeline !== undefined ? { chart: timeline } : {}),
+    });
     this.steadyBPM = options.scroll?.steadyBPM;
     this.rateAtSeconds = options.scroll?.rateAtSeconds;
     this.startTraits = chart !== undefined ? beatorajaPlayChartTraits(chart, this.steadyBPM) : undefined;
@@ -539,12 +564,13 @@ export class BeatorajaPlayBridge {
    */
   public followPath(
     path: ResolvedChart,
-    scroll: Pick<BeatorajaPlayScroll, 'rateAtSeconds'>,
+    scroll: Pick<BeatorajaPlayScroll, 'rateAtSeconds'> & Partial<BeatorajaPlayScroll>,
     secondPlayerPath: ResolvedChart = path,
   ): void {
     const { mainBPM = 0 } = this.play.chart;
     const { bpmSegments } = computeBeatorajaChartNoteDistribution(path);
     this.rateAtSeconds = scroll.rateAtSeconds;
+    this.bmz.followChart(scroll.source ?? path);
     this.barBeats = computeBeatorajaMeasureBaseBeats(path.source);
     const { 1: first } = computeBeatorajaLastNoteBeats(path, this.steadyBPM);
     const { 2: second } = computeBeatorajaLastNoteBeats(secondPlayerPath, this.steadyBPM);
@@ -623,7 +649,39 @@ export class BeatorajaPlayBridge {
     ))
       this.activeOps.add(op);
     this.judgeWindows = frame.judgeWindows;
+    this.applyBMZ(frame);
     return this.renderContextAt(frame.nowMs);
+  }
+
+  /** What bmz-player's own ids read of the frame. */
+  private applyBMZ(frame: BeatorajaPlayBridgeFrame): void {
+    const { engine, heldButtons, judgeWindows, longNotes } = frame;
+    const greenNumber = resolveBeatorajaPlayNumber(BEATORAJA_NUM.DURATION_GREEN, this.play);
+    this.bmz.update(
+      {
+        nowMs: frame.nowMs,
+        playing: this.timerStartedAt.has(TIMER_PLAY),
+        stopped: frame.exiting === true || this.timerStartedAt.has(TIMER_FAILED),
+        ...(engine !== undefined
+          ? {
+              seconds: Math.min(engine.currentSeconds, engine.reversalSeconds ?? Number.POSITIVE_INFINITY),
+              score: engine.summary,
+            }
+          : {}),
+        judgeTimingMs: frame.judgeTimingMs ?? 0,
+        playSecondsAt: engine?.playSecondsAt ?? ((seconds) => seconds),
+        speed: engine?.speed ?? 1,
+        text: frame.chartText ?? '',
+        hiSpeed: frame.state.view.hiSpeed,
+        judgedNotes: engine === undefined ? 0 : (engine.judgedNoteCount ?? beatorajaNotesJudged(engine.summary)),
+        firstPlay: frame.hostFacts !== undefined && frame.record === undefined,
+        ...(greenNumber !== undefined ? { greenNumber } : {}),
+        ...(heldButtons !== undefined ? { heldButtons } : {}),
+        ...(judgeWindows !== undefined ? { judgeWindows } : {}),
+        ...(longNotes !== undefined ? { longNotes } : {}),
+      },
+      this.activeOps,
+    );
   }
 
   /** The scores the play runs against, the names, the buttons held and the volumes. */
@@ -696,10 +754,6 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * Starts the scene's timers (scene start, preview: ModernChic's lane reveal) on the first frame shown, or when the
-   * play's scene starts, whichever comes first.
-   */
-  /**
    * The scene, ready and play timers a view that joins mid-play starts at `atMs` (the play clock when the chart
    * started, or now while the intro is still running). Later frames move the play timer onto the engine clock.
    */
@@ -711,15 +765,19 @@ export class BeatorajaPlayBridge {
     if (!this.timerStartedAt.has(TIMER_PLAY)) this.timerStartedAt.set(TIMER_PLAY, atMs);
   }
 
+  /**
+   * Starts the scene's timer on the first frame shown, or when the play's scene starts, whichever comes first. The
+   * preview timer (141) stays off: it runs only in beatoraja's chart preview, which Be-Music does not have.
+   */
   public startScene(atMs: number): void {
     if (this.sceneStarted) return;
     this.sceneStarted = true;
     this.timerStartedAt.set(TIMER_SCENE_START, atMs);
-    this.timerStartedAt.set(TIMER_PREVIEW, atMs);
   }
 
   /** One event of the play: its stages, a lane, a long note held, a judgment, the POOR image. */
   public handle(event: PlayViewEvent): void {
+    this.bmz.handle(event);
     switch (event.kind) {
       case 'scene-start':
         this.startScene(event.atMs);
@@ -1075,6 +1133,7 @@ export class BeatorajaPlayBridge {
     }
     this.applyTimers(effect.timers);
     this.applySplitJudge(judge, placement);
+    this.bmz.judge(this.nowMs, judge, placement);
     if (channel !== undefined && effect.laneJudge !== undefined) this.setLaneJudgeValue(channel, effect.laneJudge);
   }
 
@@ -1192,6 +1251,8 @@ export class BeatorajaPlayBridge {
    * ({@link resolveBeatorajaPlayText}). Without a chart every text renders empty.
    */
   public resolveTextContent(refOp: number): string | undefined {
+    const text = this.bmz.readText(refOp);
+    if (text !== undefined) return text;
     if (this.chart === undefined) return undefined;
     const value = resolveBeatorajaPlayText(refOp, this.texts);
     if (value === undefined && !this.unresolvedTextRefs.has(refOp)) {
@@ -1204,12 +1265,27 @@ export class BeatorajaPlayBridge {
 
   /**
    * An `image[].ref` / `imageset[].ref` value: each lane's judgment value, which picks its key beam and bomb images
-   * (refs 500-519); 0 for any other ref.
+   * (refs 500-519), or an index of bmz-player's; 0 for any other ref.
    */
   public resolveRefValue(refOp: number): number {
     const ref = beatorajaLaneJudgeRef(refOp);
-    if (ref === undefined) return 0;
+    if (ref === undefined) return this.resolveBMZIndex(refOp) ?? 0;
     return this.laneJudgeValues[ref.side][ref.lane]!;
+  }
+
+  /** An image index of bmz-player's, hidden without a value; `undefined` for another ref. */
+  public resolveBMZIndex(refOp: number): number | undefined {
+    return this.bmz.index(refOp);
+  }
+
+  /** Whether the skin draws the chart's text itself, so that Be-Music's own does not show. */
+  public get drawsChartText(): boolean {
+    return this.bmz.drawsChartText;
+  }
+
+  /** The skin was loaded again with other options. */
+  public setBMZSkin(skinOps: ReadonlySet<number>, bpmLeadMs: number | undefined): void {
+    this.bmz.setSkin(skinOps, bpmLeadMs);
   }
 
   /**
@@ -1218,8 +1294,8 @@ export class BeatorajaPlayBridge {
    * cover, which is logged once.
    */
   public resolveNumberValue(refOp: number): number | undefined {
-    const value = resolveBeatorajaPlayNumber(refOp, this.play);
-    if (value === undefined && !this.unresolvedNumberRefs.has(refOp)) {
+    const value = resolveBeatorajaPlayNumber(refOp, this.play) ?? this.bmz.number(refOp, this.activeOps);
+    if (value === undefined && !isBMZNumberId(refOp) && !this.unresolvedNumberRefs.has(refOp)) {
       this.unresolvedNumberRefs.add(refOp);
       if (resolveBeatorajaPlayNumber(refOp, { ...this.play, ...EVERY_NUMBER_SHOWN }) !== undefined) return undefined;
       // eslint-disable-next-line no-console
@@ -1268,14 +1344,14 @@ export class BeatorajaPlayBridge {
     const source = this.state?.judgeTimings ?? NO_TIMINGS;
     if (this.timingSamples.source === source) return this.timingSamples.samples;
     let last = source.length - 1;
-    while (source[last]?.judge === 'POOR') last -= 1;
-    const latest = source[last];
+    while (last >= 0 && source.at(last)!.judge === 'POOR') last -= 1;
+    const latest = last >= 0 ? source.at(last) : undefined;
     if (this.timingSamples.latest === latest) {
       this.timingSamples.source = source;
     } else {
       const samples: Array<{ deltaMs: number; kind: string }> = [];
       for (let index = last; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
-        const { deltaMs, judge } = source[index]!;
+        const { deltaMs, judge } = source.at(index)!;
         if (judge !== 'POOR') samples.push({ deltaMs, kind: judge });
       }
       this.timingSamples = { source, latest, samples: samples.reverse() };
@@ -1363,7 +1439,7 @@ export class BeatorajaPlayBridge {
 
   /** When `timerId` started on the play clock, or `undefined` (diagnostics, tests). */
   public getTimerStart(timerId: number): number | undefined {
-    return this.timerStartedAt.get(timerId);
+    return this.timerStartedAt.get(timerId) ?? this.bmz.timerStart(timerId);
   }
 
   /** Every started timer as `[id, atMs]`, by id (diagnostics). */

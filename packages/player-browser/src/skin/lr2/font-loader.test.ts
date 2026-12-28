@@ -77,4 +77,28 @@ describe('LR2 bitmap font sheets', () => {
       ]),
     ).toEqual({ read: ['LR2beta3/Theme/font.png', 'LR2beta3/skins/Theme/font.png'], bytes: far });
   });
+
+  it('warns of the sheets with characters that are missing or cannot be decoded', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    loadImage.mockClear().mockImplementation(async (path: string) => (path === 'ok.png' ? Texture.WHITE : undefined));
+    const font = new TextEncoder().encode(
+      ['#S,84', '#T,0,ok.png', '#T,1,gone.png', '#T,2,broken.png', '#T,3,unused.png']
+        .concat([0, 1, 2].map((sheet) => `#R,${82 + sheet},${sheet},0,0,42,82`))
+        .join('\n'),
+    );
+    const loaded = await loadSkinBitmapFonts(
+      ['title.lr2font'],
+      new Map([
+        ['title.lr2font', font],
+        ['ok.png', new Uint8Array([1])],
+        ['broken.png', new Uint8Array()],
+      ]),
+    );
+    expect([...loaded.get(0)!.textures.keys()]).toEqual([0]);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(' ')).toContain(
+      'title.lr2font lacks sheets: broken.png (cannot be decoded), gone.png (not found)',
+    );
+    warn.mockRestore();
+  });
 });

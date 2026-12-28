@@ -28,6 +28,7 @@ import {
   stageProgress,
   type GameplayLayoutMode,
 } from '@be-music/player-skin-sdk';
+import { skinPlayState } from '@be-music/player-scene-model';
 import type { Application, Texture } from 'pixi.js';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BuiltInKit } from '../../host/family-kit.ts';
@@ -353,11 +354,11 @@ export class BuiltInPlayView
       settings: this.domSettings,
       effects: this.kit.effects ?? 'full',
       chart: frame.chart,
-      state: frame.state,
+      state: skinPlayState(frame.state),
       runtime: this.resolveChromeRuntime(),
       playOptions: frame.playOptions,
       emptyPoor: frame.playfield.score.emptyPoor,
-      ...(frame.state2P !== undefined ? { state2P: frame.state2P } : {}),
+      ...(frame.state2P !== undefined ? { state2P: skinPlayState(frame.state2P) } : {}),
       course: frame.course,
       seconds: frame.seconds,
       bpm: frame.bpm,

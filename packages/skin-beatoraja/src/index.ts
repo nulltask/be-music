@@ -229,6 +229,8 @@ export {
 export type {
   BeatorajaSourceAsset,
   BeatorajaSourceBundle,
+  BeatorajaSourceMovie,
+  BeatorajaSourcePicture,
   BeatorajaUnresolvedSource,
   BundleBeatorajaSourcesOptions,
 } from './source.ts';
@@ -338,3 +340,4 @@ export {
   TIMER_SONGBAR_CHANGE,
   TIMER_STARTINPUT,
 } from './runtime-ids.ts';
+export { BMZ_NUM, BMZ_OP, BMZ_TEXT, BMZ_TIMER, isBMZIndexId, isBMZNumberId } from './bmz-ids.ts';

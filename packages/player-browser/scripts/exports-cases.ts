@@ -13,7 +13,7 @@ import {
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import { parseBeatorajaCourseData, parseBeatorajaRandomCourseData } from '@be-music/player-engine/course';
-import type { LibraryChart, PlayResult } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
@@ -468,6 +468,17 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       }
     },
   });
+  define('player-browser.createBeatorajaDecideLoadState', {
+    run: () => {
+      playerBrowserAPI
+        .createBeatorajaDecideLoadState({
+          chart: BENCH_SONG,
+          playChart: BENCH_SONG.chart,
+          playOptions: DEFAULT_PLAY_OPTIONS,
+        })
+        .number?.(96);
+    },
+  });
   define('player-browser.createBeatorajaResultLoadState', {
     run: () => {
       playerBrowserAPI.createBeatorajaResultLoadState({ result: BENCH_PLAY_RESULT, playerName: 'DJ' }).number?.(71);
@@ -763,6 +774,11 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
   define('player-browser.isLR2SkinFilePath', {
     run: () => {
       playerBrowserAPI.isLR2SkinFilePath('theme/play_7.lr2skin');
+    },
+  });
+  define('player-browser.prepareLR2DecideVideos', {
+    run: () => {
+      playerBrowserAPI.prepareLR2DecideVideos(BENCH_LR2_DECIDE_SKIN);
     },
   });
   define('player-browser.loadAssetBytes', {
