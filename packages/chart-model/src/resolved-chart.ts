@@ -74,6 +74,11 @@ export interface ResolveChartOptions {
    * For a replay recorded with them, and for a chart whose objects go into another chart. Defaults to `false`.
    */
   keepCoveredMines?: boolean;
+  /**
+   * Keep the notes that start inside a long note of their lane or at its end, which are otherwise left out. For a replay
+   * recorded with them. Defaults to `false`.
+   */
+  keepCoveredNotes?: boolean;
 }
 
 /** The judge-rank inputs a ruleset turns into judge windows. Raw chart values: each ruleset applies its own defaults. */
@@ -155,6 +160,11 @@ export interface ResolvedChart {
   readonly notes: ReadonlyArray<ResolvedNote>;
   /** Duplicate notes that lost their lane and position to a judged note but carry another keysound. */
   readonly shadowedNotes: ReadonlyArray<ResolvedNote>;
+  /**
+   * The objects on a bmson lane that are background sounds, because a long note of the lane leaves no place for them as
+   * notes. Their `sampleTriggers` are on channel `01`. Empty for other formats, where such an object does not sound.
+   */
+  readonly coveredBmsonEvents: ReadonlySet<BeMusicEvent>;
   readonly mines: ReadonlyArray<ResolvedNote>;
   /** KaleidBeat potion notes (`Fx` / `Gx`): held through, they refill the gauge. Never scored. */
   readonly potions: ReadonlyArray<ResolvedNote>;
@@ -354,6 +364,8 @@ export function countScoredNotes(
   return { notes: count, playVariant };
 }
 
+const NO_EVENTS: ReadonlySet<BeMusicEvent> = new Set();
+
 class LazyResolvedChart implements ResolvedChart {
   readonly source: BeMusicJSON;
   readonly sourceFormat: BeMusicSourceFormat;
@@ -369,6 +381,7 @@ class LazyResolvedChart implements ResolvedChart {
   private readonly recordedLaneMode: string | undefined;
   private readonly chartPath: string | undefined;
   private readonly keepCoveredMines: boolean;
+  private readonly keepCoveredNotes: boolean;
   private authoredChannelsCache: ReadonlySet<string> | undefined;
   private playVariantCache: ChartPlayVariant | undefined;
   private footPedalCache: { readonly channel: '17' | '26' | undefined } | undefined;
@@ -397,6 +410,7 @@ class LazyResolvedChart implements ResolvedChart {
     this.chartPath = options.chartPath;
     this.recordedLaneMode = options.recordedLaneMode;
     this.keepCoveredMines = options.keepCoveredMines === true;
+    this.keepCoveredNotes = options.keepCoveredNotes === true;
     this.inferBmsLNTypeWhenMissing = options.inferBmsLNTypeWhenMissing === true;
     const context = createTimingBuildContext(chart);
     this.beatResolver = context.beatResolver;
@@ -459,6 +473,10 @@ class LazyResolvedChart implements ResolvedChart {
 
   get shadowedNotes(): ReadonlyArray<ResolvedNote> {
     return this.judged().shadowedNotes;
+  }
+
+  get coveredBmsonEvents(): ReadonlySet<BeMusicEvent> {
+    return this.judged().coveredBmsonEvents ?? NO_EVENTS;
   }
 
   get mines(): ReadonlyArray<ResolvedNote> {
@@ -561,6 +579,7 @@ class LazyResolvedChart implements ResolvedChart {
       resolvePlayVariant: () => this.playVariant,
       freeZone: this.footPedalChannel === '17' ? false : undefined,
       inferBmsLNTypeWhenMissing: this.inferBmsLNTypeWhenMissing,
+      keepCoveredNotes: this.keepCoveredNotes,
     };
   }
 }

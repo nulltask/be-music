@@ -88,6 +88,8 @@ export interface ResolvedNoteLists {
    * them on the judged note in `soundEvents`.
    */
   shadowedNotes: ResolvedNote[];
+  /** The bmson notes a long note of their lane covers ({@link takeCoveredBmsonNotes}): background sounds, not notes. */
+  coveredBmsonEvents?: ReadonlySet<BeMusicEvent>;
 }
 
 export interface ResolvedNoteContext {
@@ -99,6 +101,8 @@ export interface ResolvedNoteContext {
   /** The play variant (only judged notes need it, for FREE ZONE), resolved on demand. */
   resolvePlayVariant: () => ChartPlayVariant;
   inferBmsLNTypeWhenMissing: boolean;
+  /** Keep the notes a long note of their lane covers (see `ResolveChartOptions.keepCoveredNotes`). */
+  keepCoveredNotes?: boolean;
   /**
    * Overrides whether `17` / `27` are FREE ZONE instead of reading it from the play variant. The chart fingerprint
    * resolves with `false` and applies FREE ZONE itself once an outcome's lane mode is known.
@@ -164,13 +168,17 @@ interface MutableNote {
  * Each lane and position holds at most one judged note, as in beatoraja, whose timeline keeps one note per lane: a
  * later BMS normal-channel object replaces an earlier one before long-note pairing. Dedicated long notes take
  * precedence over taps at their start. bmson layers notes from different sound channels.
+ *
+ * A note inside a long note of its lane or at its end is none ({@link dropCoveredBMSNotes},
+ * {@link takeCoveredBmsonNotes}): the lane is held there. LRX keeps such notes.
  */
 export function resolveJudgedNotes(
   context: ResolvedNoteContext,
   droppedStackedNotes?: BeMusicEvent[],
 ): ResolvedNoteLists {
-  const { notes, shadowed } = resolveMutableJudgedNotes(context, droppedStackedNotes);
+  const { notes, shadowed, covered } = resolveMutableJudgedNotes(context, droppedStackedNotes);
   return {
+    ...(covered.length > 0 ? { coveredBmsonEvents: new Set(covered.map(({ event }) => event)) } : {}),
     notes: notes.map((note) => freezeJudgedNote(note, context.idBase, context.json.sourceFormat === 'bmson')),
     shadowedNotes: shadowed.map((note) =>
       freezeJudgedNote(note, context.idBase, context.json.sourceFormat === 'bmson'),
@@ -192,7 +200,7 @@ export function resolveJudgedNoteEntries(context: ResolvedNoteContext): {
 function resolveMutableJudgedNotes(
   context: ResolvedNoteContext,
   droppedStackedNotes?: BeMusicEvent[],
-): { notes: MutableNote[]; shadowed: MutableNote[] } {
+): { notes: MutableNote[]; shadowed: MutableNote[]; covered: MutableNote[] } {
   const { json, timing, beatResolver } = context;
   const freeZoneActive = context.freeZone ?? variantUsesFreeZone(context.resolvePlayVariant());
   const bmsonResolution = json.sourceFormat === 'bmson' ? Math.max(1, json.bmson.info.resolution || 240) : undefined;
@@ -277,7 +285,10 @@ function resolveMutableJudgedNotes(
   const withLNOBJ = applyLNOBJLongNotes(context, normalObjects, bmsLongNoteMode);
   appendLNTypeLongNotes(context, withLNOBJ, bmsLongNoteMode);
   withLNOBJ.sort(compareNotes);
+  const dropsCovered = context.keepCoveredNotes !== true;
+  const covered = dropsCovered && json.sourceFormat === 'bmson' ? takeCoveredBmsonNotes(withLNOBJ) : [];
   const shadowed = collapseSamePositionNotes(withLNOBJ, json.sourceFormat === 'bmson', droppedStackedNotes);
+  if (dropsCovered && json.sourceFormat === 'bms') dropCoveredBMSNotes(withLNOBJ, shadowed);
   if (json.sourceFormat === 'bmson') {
     const endSounds = new Map<string, BeMusicEvent>();
     const endKey = (channel: string, beat: number): string => `${channel}:${Math.round(beat * bmsonResolution!)}`;
@@ -292,7 +303,7 @@ function resolveMutableJudgedNotes(
   }
   if (json.sourceFormat === 'lrx') linkLRXChainSounds(context, withLNOBJ);
   if (zoneObjects !== undefined) markZoneInnerNotes(withLNOBJ);
-  return { notes: withLNOBJ, shadowed };
+  return { notes: withLNOBJ, shadowed, covered };
 }
 
 /** How far off a whole pulse a position may be and still be one: beats are sums of measure lengths. */
@@ -783,6 +794,115 @@ function collapseSamePositionNotes(
   return shadowed;
 }
 
+/** Whether a player holds `note`: the tail of a FREE ZONE only marks the zone. */
+function isHeld(note: MutableNote): boolean {
+  return note.endBeat !== undefined && note.freeZone !== true && note.judgedZone !== true;
+}
+
+/**
+ * Takes the notes that start after a long note of their lane and no later than its end out of `notes` (sorted, one per
+ * lane and position) and `shadowed`, sound included, as LR2 does: a lane takes the next object only once the long note
+ * has ended. A long note taken out so covers nothing itself.
+ *
+ * An `#LNTYPE 2` run ends one cell after its last object, where the next note can stand: neither LR2 nor beatoraja reads
+ * such runs, and the run itself has no object there.
+ */
+function dropCoveredBMSNotes(notes: MutableNote[], shadowed: MutableNote[]): void {
+  const held = new Map<string, MutableNote>();
+  const dropped = new Set<string>();
+  const placeOf = ({ channel, beat }: MutableNote): string => `${channel}:${beat}`;
+  let kept = 0;
+  for (const note of notes) {
+    const before = held.get(note.channel);
+    if (
+      before !== undefined &&
+      note.judgedZone !== true &&
+      (note.beat < before.endBeat! || (note.beat === before.endBeat && before.tail?.kind !== 'after-event'))
+    ) {
+      dropped.add(placeOf(note));
+      continue;
+    }
+    if (isHeld(note)) held.set(note.channel, note);
+    notes[kept] = note;
+    kept += 1;
+  }
+  notes.length = kept;
+  if (dropped.size === 0) return;
+  kept = 0;
+  for (const note of shadowed) {
+    if (dropped.has(placeOf(note))) continue;
+    shadowed[kept] = note;
+    kept += 1;
+  }
+  shadowed.length = kept;
+}
+
+/**
+ * Takes the bmson notes a long note of their lane leaves no place for out of `notes` (sorted) and returns them. LR2 has
+ * no bmson, so this follows beatoraja, which goes through the sound channels in order: a note after the start of a long
+ * note and no later than its end is not judged, nor is a long note that would run over a note placed before it. Both
+ * sound in the background instead.
+ */
+function takeCoveredBmsonNotes(notes: MutableNote[]): MutableNote[] {
+  const lanes = new Map<string, MutableNote[]>();
+  /** How far the long notes of each lane reach, and the lanes where a note starts within that. */
+  const reach = new Map<string, number>();
+  const contested = new Set<string>();
+  for (const note of notes) {
+    if (note.freeZone === true || note.judgedZone === true) continue;
+    const lane = lanes.get(note.channel);
+    if (lane) lane.push(note);
+    else lanes.set(note.channel, [note]);
+    const reached = reach.get(note.channel);
+    if (reached !== undefined && note.beat <= reached) contested.add(note.channel);
+    if (note.endBeat !== undefined) reach.set(note.channel, Math.max(reached ?? note.endBeat, note.endBeat));
+  }
+  const covered = new Set<MutableNote>();
+  for (const channel of contested) {
+    /** The notes placed so far, by start. None reaches the next one. */
+    const placed: MutableNote[] = [];
+    // `notes` is in beat order, and so stay the notes of one sound channel.
+    const inChannelOrder = lanes
+      .get(channel)!
+      .sort((left, right) => compareSampleKeys(left.event.value, right.event.value));
+    for (const note of inChannelOrder) {
+      let low = 0;
+      let high = placed.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (placed[middle]!.beat < note.beat) low = middle + 1;
+        else high = middle;
+      }
+      const before = placed[low - 1];
+      const next = placed[low];
+      if (before?.endBeat !== undefined && note.beat <= before.endBeat) {
+        covered.add(note);
+        continue;
+      }
+      // Notes of one position share it or give way to the first (`collapseSamePositionNotes`).
+      if (next?.beat === note.beat) continue;
+      if (next !== undefined && note.endBeat !== undefined && next.beat <= note.endBeat) covered.add(note);
+      else placed.splice(low, 0, note);
+    }
+  }
+  if (covered.size === 0) return [];
+  let kept = 0;
+  for (const note of notes) {
+    if (covered.has(note)) continue;
+    notes[kept] = note;
+    kept += 1;
+  }
+  notes.length = kept;
+  return [...covered];
+}
+
+/** The order of the sound channels of a bmson chart, which the parser numbers: past two digits a key is longer. */
+function compareSampleKeys(left: string, right: string): number {
+  if (left.length !== right.length) return left.length - right.length;
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
 function compareNotes(left: MutableNote, right: MutableNote): number {
   if (left.beat !== right.beat) {
     return left.beat - right.beat;
@@ -790,10 +910,7 @@ function compareNotes(left: MutableNote, right: MutableNote): number {
   if (left.channel !== right.channel) {
     return left.channel < right.channel ? -1 : 1;
   }
-  if (left.event.value !== right.event.value) {
-    return left.event.value < right.event.value ? -1 : 1;
-  }
-  return 0;
+  return compareSampleKeys(left.event.value, right.event.value);
 }
 
 /** Apply normal-channel replacement before pairing LNOBJ. Older IR without line order keeps its legacy behavior. */

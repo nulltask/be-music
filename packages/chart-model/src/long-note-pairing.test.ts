@@ -58,10 +58,9 @@ describe('a 5x start that an #LNOBJ object ends', () => {
     ]);
   });
 
-  test('ends at the 5x object when both share the position', () => {
+  test('ends at the 5x object when both share the position, and covers the #LNOBJ one', () => {
     expect(notes('#LNTYPE 1', '#LNOBJ ZZ', '#00151:AA', '#00211:ZZ', '#00251:AA', '#00351:BB')).toEqual([
       ['AA', 4, 8],
-      ['ZZ', 8, undefined],
       ['BB', 12, undefined],
     ]);
   });
