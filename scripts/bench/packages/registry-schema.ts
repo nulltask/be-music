@@ -133,6 +133,16 @@ export const registrySchemaBenchmarkPackage: BenchmarkPackageDefinition = {
       },
     });
     const fingerprints = Array.from({ length: 50 }, (_, i) => `bmfp0:${i.toString(16).padStart(64, '0')}`);
+    const hashes = Array.from({ length: api.MAX_BINDING_HASHES }, (_, index) =>
+      index % 2 === 0
+        ? { kind: 'sha256', hash: index.toString(16).padStart(64, '0') }
+        : { kind: 'md5', hash: index.toString(16).padStart(32, '0') },
+    );
+    define('registry-schema.bindingHashes', {
+      run: () => {
+        api.bindingHashes(hashes);
+      },
+    });
     define('registry-schema.bindingFingerprints', {
       run: () => {
         api.bindingFingerprints(fingerprints);
