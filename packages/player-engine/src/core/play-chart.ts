@@ -1,7 +1,13 @@
 import { applyKaleidBeatLayout, kaleidBeatChart } from './kaleidbeat-chart.ts';
 import { linkJudgedZones } from './judged-zones.ts';
 import { selectConditionalDefaultChart } from './conditional-branches.ts';
-import { drawRandomOutcomes, resolveChart, settleConditionalTiming, type ResolvedChart } from '@be-music/chart-model';
+import {
+  drawRandomOutcomes,
+  hasConditionalBlock,
+  resolveChart,
+  settleConditionalTiming,
+  type ResolvedChart,
+} from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveBMSControlFlowWithDraws } from '@be-music/chart-parser/core';
 import { rulesetChartFactsFromChart, type RulesetChartFacts } from '../ruleset/index.ts';
@@ -29,7 +35,7 @@ export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartO
   const native = options.chartCompatibility === 'kaleidbeat-1.0.4';
   const input = native ? kaleidBeatChart(source) : source;
   const randomDraws = options.randomDraws ?? drawRandomOutcomes(input, options.random ?? Math.random);
-  if (options.conditionalBranches === true) {
+  if (options.conditionalBranches === true && holdsConditionalBlocks(input)) {
     const conditionalChart = resolveBMSControlFlowWithDraws(input, randomDraws, { conditionalBranches: true });
     const blocks = conditionalChart.bms.conditionalBlocks;
     if (blocks !== undefined && blocks.length > 0) {
@@ -41,6 +47,13 @@ export function resolvePlayChart(source: BeMusicJSON, options: ResolvePlayChartO
   const chart = resolveBMSControlFlowWithDraws(input, randomDraws);
   if (native) applyKaleidBeatLayout(chart, options.chartPath);
   return { chart, randomDraws };
+}
+
+/** Whether resolving `chart` can keep a `#CONDITIONAL` block: one it is written with, or kept when it was resolved before. */
+function holdsConditionalBlocks(chart: BeMusicJSON): boolean {
+  return (
+    chart.bms.conditionalBlocks !== undefined || chart.bmson.conditional !== undefined || hasConditionalBlock(chart)
+  );
 }
 
 /**
