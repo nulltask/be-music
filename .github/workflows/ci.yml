@@ -141,7 +141,7 @@ jobs:
           if-no-files-found: error
 
   coverage-shard:
-    name: Test (${{ matrix.shard }}/3)
+    name: Test (${{ matrix.shard }}/5)
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-24.04-arm
@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,7 +168,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           BE_MUSIC_COVERAGE_SHARD: '1'
         run: >-
-          vp test run --shard="$SHARD/3" --reporter=default --reporter=blob
+          vp test run --shard="$SHARD/5" --reporter=default --reporter=blob
           --outputFile="tmp/coverage-shard-$SHARD.json" --coverage --coverage.reportOnFailure
       - name: Upload shard data
         if: ${{ !cancelled() && hashFiles('tmp/coverage-shard-*.json') != '' }}
@@ -207,9 +207,9 @@ jobs:
       - name: Merge test and coverage reports
         shell: bash
         run: |
-          for shard in 1 2 3; do
+          for shard in 1 2 3 4 5; do
             if [ ! -s "tmp/coverage-shards/coverage-shard-$shard.json" ]; then
-              echo "::error::Missing coverage data from shard $shard/3"
+              echo "::error::Missing coverage data from shard $shard/5"
               exit 1
             fi
           done
