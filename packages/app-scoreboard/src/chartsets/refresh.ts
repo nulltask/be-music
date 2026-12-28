@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, eq, exists, gt, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { chart, chartAlias, chartset } from '../db/schema.ts';
 import { lookupBMSSearchPattern, type BMSSearchPattern } from './bms-search.ts';
@@ -21,10 +21,24 @@ export const bmsSearchLookup =
   (aliases) =>
     lookupBMSSearchPattern(fetcher, aliases);
 
+/** Whether one of a chart's files was confirmed after BMS Search was last asked about the chart. */
+const confirmedSinceCheck = (db: Database) =>
+  exists(
+    db
+      .select({ hash: chartAlias.hash })
+      .from(chartAlias)
+      .where(
+        and(
+          eq(chartAlias.chartFingerprint, chart.chartFingerprint),
+          gt(chartAlias.confirmedAt, chart.chartsetCheckedAt),
+        ),
+      ),
+  );
+
 /**
  * Asks BMS Search which work a chart belongs to and files the chart under that chartset (or under none). A chart with
- * no file hash has nothing to look up and is only marked checked. When BMS Search cannot be reached the chart stays
- * unchecked, so the next run tries again.
+ * no confirmed file has nothing to look up: it stays where it is filed and is only marked checked. When BMS Search
+ * cannot be reached the chart stays unchecked, so the next run tries again.
  */
 export async function refreshChartset(
   db: Database,
@@ -38,7 +52,14 @@ export async function refreshChartset(
     .where(eq(chartAlias.chartFingerprint, chartFingerprint));
   let found: BMSSearchPattern | undefined;
   try {
-    found = aliases.length === 0 ? undefined : await lookup(aliases);
+    if (aliases.length === 0) {
+      await db
+        .update(chart)
+        .set({ chartsetCheckedAt: new Date(now) })
+        .where(eq(chart.chartFingerprint, chartFingerprint));
+      return;
+    }
+    found = await lookup(aliases);
   } catch (error) {
     console.warn(`chartset lookup failed for ${chartFingerprint}`, error);
     return;
@@ -60,24 +81,26 @@ export async function refreshChartset(
     .where(eq(chart.chartFingerprint, chartFingerprint));
 }
 
-/** Files a newly seen chart: only when BMS Search has not been asked about it yet. */
+/** Files a chart BMS Search has not been asked about yet, or not since one of its files was confirmed. */
 export async function refreshChartsetIfUnchecked(
   db: Database,
   lookup: ChartsetLookup,
   chartFingerprint: string,
   now: number,
 ): Promise<void> {
-  const found = await db.query.chart.findFirst({
-    where: eq(chart.chartFingerprint, chartFingerprint),
-    columns: { chartsetCheckedAt: true },
-  });
-  if (found === undefined || found.chartsetCheckedAt !== null) return;
+  const [due] = await db
+    .select({ chartFingerprint: chart.chartFingerprint })
+    .from(chart)
+    .where(
+      and(eq(chart.chartFingerprint, chartFingerprint), or(isNull(chart.chartsetCheckedAt), confirmedSinceCheck(db))),
+    );
+  if (due === undefined) return;
   await refreshChartset(db, lookup, chartFingerprint, now);
 }
 
 /**
- * The scheduled run: asks BMS Search about up to {@link REFRESH_BATCH} charts, never-checked ones first, then the ones
- * whose answer is oldest past its re-check period. Returns how many charts it asked about.
+ * The scheduled run: asks BMS Search about up to {@link REFRESH_BATCH} charts, never-checked ones first, then, oldest
+ * answer first, the ones past their re-check period or with a file confirmed since. Returns how many it asked about.
  */
 export async function refreshStaleChartsets(
   db: Database,
@@ -91,6 +114,7 @@ export async function refreshStaleChartsets(
     .where(
       or(
         isNull(chart.chartsetCheckedAt),
+        confirmedSinceCheck(db),
         and(isNotNull(chart.chartsetId), lt(chart.chartsetCheckedAt, new Date(now - RECHECK_LINKED_MS))),
         and(isNull(chart.chartsetId), lt(chart.chartsetCheckedAt, new Date(now - RECHECK_UNLINKED_MS))),
       ),

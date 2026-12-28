@@ -1,4 +1,5 @@
 import type {
+  ChartHash,
   RegistryChartEntry,
   RegistryChartStatsPage,
   RegistryChartTrack,
@@ -8,6 +9,7 @@ import type {
 } from '@be-music/registry-schema';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { createApp } from '../app.ts';
+import { chartFiles } from '../courses/resolve.ts';
 import type { Env } from '../env.ts';
 import { catalogStatsPage } from './chart-stats.ts';
 import {
@@ -34,8 +36,8 @@ let app: ReturnType<typeof createApp> | undefined;
  * What the Scoreboard asks the Registry over a service binding (ADR 0055). The subscription operations serve the
  * player's `/api/*` on the player's origin (docs/registry-spec.md section 3.5): the Scoreboard calls them with the
  * Account its session holds, and vouches for `accountSub` (an Accounts `sub` of a non-guest Account). The reads answer
- * only what the Registry's public pages already show: where a chart or a Course is published, the chart statistics
- * of a catalog, and the difficulty tables it publishes. No public route reaches this entrypoint; only a bound Worker
+ * only what the Registry's public pages and lookups already show: where a chart or a Course is published, which chart a
+ * file hash names, the chart statistics of a catalog, and the difficulty tables it publishes. No public route reaches this entrypoint; only a bound Worker
  * can.
  */
 export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLibraryAPI {
@@ -58,6 +60,10 @@ export class RegistryLibrary extends WorkerEntrypoint<Env> implements RegistryLi
 
   async chartEntries(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>> {
     return chartEntries(this.context(), fingerprints);
+  }
+
+  async chartFiles(hashes: ChartHash[]): Promise<Record<string, string[]>> {
+    return chartFiles(this.env, hashes);
   }
 
   async coursesByFingerprint(courseFingerprint: string): Promise<RegistryCourseLink[]> {

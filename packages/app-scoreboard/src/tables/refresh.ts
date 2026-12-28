@@ -110,7 +110,7 @@ export async function storeDifficultyTable(
   ]);
 }
 
-/** Lists every provisional chart a table's entries name by a file hash a play has reported. */
+/** Lists every provisional chart a table's entries name by a confirmed chart file. */
 const LIST_TABLE_CHARTS = `
   update chart set status = 'listed'
   where status = 'provisional' and chart_fingerprint in (

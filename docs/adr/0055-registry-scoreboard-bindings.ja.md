@@ -13,7 +13,7 @@ Be-Music Registry は譜面、コース、難易度表を公開し、Be-Music Sc
 方向ごとにサービスバインディングを 1 本ずつに保ち、既存のエントリポイントを、公開ページに必要な範囲まで広げます。
 
 - **Registry は `ScoreboardCharts` に問い合わせる**: ファイルハッシュからの譜面 fingerprint（`chartFingerprints`）、公開中の譜面が分類されている chartset（BMS Search の作品。`chartsets`）、ページがある各譜面を LR2 で何人が遊んだか（`chartSummaries`。公開一覧に載るまでは 0）。
-- **Scoreboard は `RegistryLibrary` に問い合わせる**: 購読と `chartStatsPage` に加え、譜面を配布している公開楽曲（`chartTracks`）、Web プレイヤーが譜面を一覧に出すための最新の公開リリースのカタログエントリー（`chartEntries`）、コース fingerprint が一致する公開コース（`coursesByFingerprint`）、Registry が公開している難易度表（`publishedTables`）、その表のファイル（`fetch`。`/tables/{slug}/`、`header.json`、`data.json` に限る）。
+- **Scoreboard は `RegistryLibrary` に問い合わせる**: 購読と `chartStatsPage` に加え、譜面を配布している公開楽曲（`chartTracks`）、Web プレイヤーが譜面を一覧に出すための最新の公開リリースのカタログエントリー（`chartEntries`）、Registry が読んだファイルがどの譜面かをファイルハッシュで引く問い合わせ（`chartFiles`）、コース fingerprint が一致する公開コース（`coursesByFingerprint`）、Registry が公開している難易度表（`publishedTables`）、その表のファイル（`fetch`。`/tables/{slug}/`、`header.json`、`data.json` に限る）。
 
 ```mermaid
 flowchart LR
@@ -26,10 +26,10 @@ flowchart LR
     SP[ページと cron]
   end
   RP -- 作品・集計・ハッシュ --> SC
-  SP -- 楽曲・コース・難易度表 --> RL
+  SP -- 楽曲・譜面ファイル・コース・難易度表 --> RL
 ```
 
-どの呼び出しも、答える側の公開ページがすでに見せている情報しか返しません。仮登録の譜面、非公開・限定公開・保留・取り下げ済みのリリース、停止中の Publisher は含めません。両方のインターフェイス（`RegistryLibraryAPI`、`ScoreboardChartsAPI`）と、境界を越える値の型は `@be-music/registry-schema` で宣言します。これにより、片方の変更はもう片方の型チェックで検出できます。1 回の呼び出しで受け付ける譜面 fingerprint は `MAX_BINDING_FINGERPRINTS` 件までで、形式に合わないものは捨てます（`bindingFingerprints`）。
+どの呼び出しも、答える側の公開ページがすでに見せている情報しか返しません。仮登録の譜面、非公開・限定公開・保留・取り下げ済みのリリース、停止中の Publisher は含めません。両方のインターフェイス（`RegistryLibraryAPI`、`ScoreboardChartsAPI`）と、境界を越える値の型は `@be-music/registry-schema` で宣言します。これにより、片方の変更はもう片方の型チェックで検出できます。1 回の呼び出しで受け付ける譜面 fingerprint は `MAX_BINDING_FINGERPRINTS` 件までで、形式に合わないものは捨てます（`bindingFingerprints`）。ファイルハッシュで引く呼び出しは `MAX_BINDING_HASHES` 件までです（`bindingHashes`）。
 
 2 つの Worker は別々にデプロイされます。そのため、あとから追加したメソッドは、呼び出す側のバインディングでは省略可能として扱います。ページは `askBinding` を通して問い合わせます。`askBinding` は、バインディングやメソッドがない場合、呼び出しが失敗した場合、`BINDING_TIMEOUT_MS` を超えた場合に空の値を返します。相手の Worker が応答しなくても、ページは失敗せず、待ち時間もこの上限を超えません。
 
@@ -40,6 +40,7 @@ flowchart LR
 - **Scoreboard の譜面ページとコースページ**: Registry で公開されている楽曲やコースを、ほかのサイトより先に表示します。プレイから名前がわからない譜面は、Registry のタイトルとアーティストで表示します。プレイから得た名前があれば、そちらを優先します。
 - **Registry の楽曲ページ**: Scoreboard にページがある譜面について、ランキングへリンクし、プレイ人数を表示します。譜面がそろって 1 つの作品に分類されていれば、その作品も表示します。コースページからは、コースのランキング、NONSTOP コースの LR2 配置でのランキング、Scoreboard にページがある各ステージの譜面へリンクします。誰もプレイしていない譜面には Scoreboard のページがないため、リンクしません。Scoreboard が応答しないときも、譜面へのリンクは出しません。
 - **Registry の楽曲に作品を記録する**（`tracks.chartset_id`）: 1 時間ごとの処理で、最後に問い合わせてから最も時間の経った楽曲を Scoreboard に問い合わせ、各楽曲を週に 1 回確かめ直します。ドラフトのページには、その作品と、Registry にある同じ作品のほかの楽曲を表示します。[Registry 仕様](../registry-spec.ja.md) §5.2 のとおり、これは候補の提示に限ります。chartset で楽曲の所有権や権限を決めることはなく、楽曲どうしを自動で統合することもありません。
+- **Scoreboard はプレイヤーが申告した譜面ファイルを Registry で確かめる**: クライアントは遊んだファイルのハッシュを申告するだけですが、Registry はファイルそのものからハッシュと譜面 fingerprint を計算します。そのため、Registry の答えをプレイヤーの申告より優先します（[Be-Music Scoreboard](../scoreboard.ja.md) 7 節）。`chartFiles` が Scoreboard に問い合わせ返すことはありません。
 - **Scoreboard は Registry の難易度表も追う**: 固定のリストに加え、Registry の表を `registry-{slug}` という ID で追います。1 時間ごとの cron で古くなった表を 1 つ読み直します。Registry の表はバインディング経由で読むので、プレビューのホストが Cloudflare Access の内側にあっても読めます。Registry が公開をやめた表は削除しますが、Registry が一覧に応答したときに限ります。
 
 ## 結果

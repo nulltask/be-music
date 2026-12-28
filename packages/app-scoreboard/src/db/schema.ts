@@ -238,7 +238,11 @@ export const chart = sqliteTable(
   ],
 );
 
-/** File-hash aliases of a chart (`sha256` of the chart file, later `md5`), many to one. */
+/**
+ * The chart each known chart file (by its `sha256` or `md5`) is, many files to one chart. A client only claims what
+ * file it played ({@link chartFileClaim}), so a file is listed here once that is confirmed: by the players who claim it,
+ * or by the Registry, which reads the file itself and overrides them (src/scores/chart-files.ts).
+ */
 export const chartAlias = sqliteTable(
   'chart_alias',
   {
@@ -247,11 +251,41 @@ export const chartAlias = sqliteTable(
     chartFingerprint: text('chart_fingerprint')
       .notNull()
       .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
+    confirmedBy: text('confirmed_by', { enum: ['players', 'registry'] })
+      .notNull()
+      .default('players'),
+    /** When the file was found to be this chart; a chart confirmed since its last BMS Search lookup is asked again. */
+    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' })
+      .notNull()
+      .default(sql`0`),
   },
   (table) => [
     primaryKey({ columns: [table.kind, table.hash] }),
     // A chart's files (its page, its links elsewhere).
     index('chart_alias_chart_idx').on(table.chartFingerprint),
+  ],
+);
+
+/** The chart a player's client says a chart file is: one claim a player for each file, the latest. */
+export const chartFileClaim = sqliteTable(
+  'chart_file_claim',
+  {
+    kind: text('kind', { enum: ['sha256', 'md5'] }).notNull(),
+    hash: text('hash').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    chartFingerprint: text('chart_fingerprint')
+      .notNull()
+      .references(() => chart.chartFingerprint, { onDelete: 'cascade' }),
+    /** When the Registry was last asked about the file; null until it has been. */
+    registryCheckedAt: integer('registry_checked_at', { mode: 'timestamp_ms' }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.kind, table.hash, table.userId] }),
+    // A player's files of a chart, and all their files when the account is merged or signs up.
+    index('chart_file_claim_user_idx').on(table.userId, table.chartFingerprint),
+    index('chart_file_claim_checked_idx').on(table.registryCheckedAt),
   ],
 );
 

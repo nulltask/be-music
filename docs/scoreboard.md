@@ -58,7 +58,7 @@ Accounts supports guests, passkeys and configured Discord/Google providers. Sign
 
 ## 4. Chart identity
 
-The [Be-Music Fingerprint](./fingerprint-spec.md) `chartFingerprint` identifies the chart across all branches and keys its ranking. `playFingerprint` identifies the selected outcome. Chart-file SHA-256 and MD5 values are stored as aliases.
+The [Be-Music Fingerprint](./fingerprint-spec.md) `chartFingerprint` identifies the chart across all branches and keys its ranking. `playFingerprint` identifies the selected outcome. A chart file's SHA-256 and MD5 name the chart once they are confirmed (section 7, "Chart files").
 
 `bmfp0` and the result revisions `lr2/0`, `beatoraja/0` and `dx/0` are development definitions. They may change incompatibly, and beta rankings may be reset.
 
@@ -339,15 +339,30 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
   - The hourly Cron Trigger reads one table again when its entries are a day old: the table's page, the header its
     `bmstable` meta names (`name`, `symbol`, `level_order`) and the chart list behind `data_url`. Calls identify the
     Scoreboard in their `User-Agent`. A table that cannot be read keeps its entries and records the error.
-  - An entry names a chart by its file MD5 and, where the table gives one, SHA-256. It joins a chart through
-    `chart_alias`, the SHA-256 first. A chart nobody has submitted a play of has no alias, so the Scoreboard does not
-    know it and counts it as not played.
+  - An entry names a chart by its file MD5 and, where the table gives one, SHA-256. It joins a chart through the
+    confirmed chart files, the SHA-256 first. On a player's own progress, an entry whose file is not confirmed joins the
+    chart that player reported the file as. Any other entry counts as not played.
   - Storing a table lists the provisional charts it names; a chart's own submission checks the tables too.
+- **Chart files** (`chart_alias`, `chart_file_claim`): a replay reports the SHA-256 and MD5 of the file it was played
+  from, and the server, which never receives the file, cannot check them. Each report is stored as that player's claim,
+  one chart for each file, the latest. A file is **confirmed** to be a chart in one of two ways:
+  - Two players who are not guests claim it. When players disagree, the chart most of them claim has the file, and an
+    even split changes nothing.
+  - The Registry has read the file: one a published Release delivers, or one identified for a Course or a table. The
+    Scoreboard asks it (`RegistryLibrary.chartFiles`) after a submission and once an hour, and again after a week about
+    files it did not know. Its answer overrides the players', so identifying the file on the Registry also corrects a
+    wrong one.
+
+  Only confirmed files list a chart through a difficulty table, look its work up on BMS Search, answer the Registry, and
+  show on the chart's page. A player also sees their own claims there. A guest's claims count once the guest has an
+  account, and move with the account when it is merged.
+
 - **Chartsets** group the charts of one work: the original package's charts and the add-ons (差分). The grouping
   comes from BMS Search (https://bmssearch.net), whose maintainers file each chart, by its file SHA-256 or MD5, under a
   work by hand. `chartset.id` is BMS Search's id for the work; `chart.chartset_id` and `chart.pack_type` (original or
   add-on) hold the answer, and `chart.chartset_checked_at` says when BMS Search was asked.
-  - A chart seen for the first time is looked up right after its submission (`waitUntil`).
+  - A chart seen for the first time is looked up right after its submission (`waitUntil`), and again once a file of it
+    is confirmed. A chart without a confirmed file is not looked up and stays where it is filed.
   - An hourly Cron Trigger asks about up to 20 charts. It takes unchecked charts first, then unlinked charts a week
     after their last check and linked charts a month after theirs, since a link may be added or changed.
   - A chart BMS Search does not know, or has not linked, stays on its own. Calls identify the Scoreboard in their
@@ -513,7 +528,7 @@ The Scoreboard and Be-Music Registry ask each other over one service binding eac
 - **Chart and course pages** list the Registry's public tracks that deliver the chart, and its published Courses with the course fingerprint, above the other sites (`RegistryLibrary.chartTracks`, `coursesByFingerprint`). A chart whose plays never gave a title or artist shows the Registry's. Links use `REGISTRY_ORIGIN`, or the sibling of the request's host.
 - **Playing a listed chart**: `POST /charts/offers` takes up to 200 chart fingerprints and answers, for each chart the Registry delivers, the newest public Release as a catalog entry of that chart alone (`RegistryLibrary.chartEntries`), so the web player can list a chart its library does not hold. It needs no session. `available` is `false` when the Registry cannot be asked, which is not the same as a chart it does not list.
 - **Difficulty tables**: the hourly Cron Trigger also follows the tables the Registry publishes (`publishedTables`) and reads them through the binding (`RegistryLibrary.fetch`, table files only), so it reads them while the preview's hosts are behind Cloudflare Access. When the Registry answers the list, the tables it no longer publishes are removed with their entries. When it does not answer, the tables stay.
-- **What the Registry reads** (`ScoreboardCharts`): the chart fingerprints of file hashes, the chartset of a listed chart, and the LR2 players, plays and clears of each chart that has a page here (zero until it is listed). A provisional chart's chartset stays out.
+- **What the Registry reads** (`ScoreboardCharts`): the chart fingerprints of confirmed chart files, the chartset of a listed chart, and the LR2 players, plays and clears of each chart that has a page here (zero until it is listed). A provisional chart's chartset stays out.
 
 ### Public chart reads
 

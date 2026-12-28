@@ -1,7 +1,7 @@
 import { parseBeatorajaCourseFile, parseLR2CourseFile } from '@be-music/player-engine/course';
 import { computeCourseFingerprint } from '@be-music/player-engine/replay';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
-import type { ChartHash } from './courses/resolve.ts';
+import { chartFiles, type ChartHash } from './courses/resolve.ts';
 import type { Env } from './env.ts';
 import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings } from './test-support/support.ts';
@@ -219,6 +219,7 @@ describe('Courses', () => {
     const refused = await publish('course-private', course.id, withScoreboard);
     expect(await json(refused)).toMatchObject({ code: 'chart-not-found' });
     expect(asked.at(-1)).toEqual([{ kind: 'md5', hash: hidden.md5 }]);
+    expect(await chartFiles(env, [{ kind: 'md5', hash: hidden.md5 }])).toEqual({});
 
     await editDraft('course-private', course.id, { stages: [{ md5: 'e'.repeat(32) }] }, withScoreboard);
     const published = await publish('course-private', course.id, withScoreboard);
@@ -247,6 +248,15 @@ describe('Courses', () => {
     expect(identified.status).toBe(200);
     const [identity] = (await json(identified)).identities;
     expect(identity).toMatchObject({ md5, format: 'bms', title: 'Song', artist: 'Ann' });
+
+    // The Scoreboard is told of the files the Registry has read, delivered or identified, and of no other.
+    const delivered = await publishedChart('course-files', `${TEST_CHART}\n#00611:01`);
+    const hashes = [md5, delivered.md5, 'f'.repeat(32), 'not hex'].map((hash) => ({ kind: 'md5', hash }));
+    expect(await chartFiles(env, [...hashes, { kind: 'sha256', hash: identity.sha256 }])).toEqual({
+      [`md5:${md5}`]: [identity.chartFingerprint],
+      [`md5:${delivered.md5}`]: [delivered.chart_fingerprint],
+      [`sha256:${identity.sha256}`]: [identity.chartFingerprint],
+    });
 
     const course = await createCourse('course-files', 'identified', 'expert');
     await editDraft('course-files', course.id, { stages: [{ md5 }] });
