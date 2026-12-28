@@ -37,7 +37,7 @@ import { problemText, problemTitle } from '../http/problem-text.ts';
 import { dispatchJob } from '../jobs/dispatch.ts';
 import { createPreview } from '../prepare/preview.ts';
 import { issuerOf } from '../prepare/run.ts';
-import { loadPrepared, startPrepare } from '../prepare/start.ts';
+import { loadPrepared, loadPrepareSummary, startPrepare } from '../prepare/start.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
 import { decideReport, decisionSchema, isModerator, listReports, requireModerator } from '../moderation/moderation.ts';
 import { publishDraft, releaseOfDraft, yankRelease } from '../releases/publish.ts';
@@ -222,7 +222,9 @@ async function draftPageInput(c: AppContext, actor: Actor, draftId: string): Pro
           ({ summary }) => summary,
           () => null,
         )
-      : null,
+      : view.state === 'PUBLISHED'
+        ? loadPrepareSummary(c, draft.id, draft.generation)
+        : null,
     view.state === 'PUBLISHED' || view.state === 'YANKED' ? releaseOfDraft(c, draft.id) : null,
     publisherAllows(c, actor, publisher.id, 'publish'),
     draft.addOnReleaseId === null ? null : addOnBaseForRelease(c.env.DB, draft.addOnReleaseId),

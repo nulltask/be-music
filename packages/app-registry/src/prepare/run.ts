@@ -23,7 +23,8 @@ import type { UploadSessionSource } from '../db/schema.ts';
 import { crc32OfStream, storeOriginalArchive } from './archive-run.ts';
 import { storeCompactArchive } from './compact-archive.ts';
 import { crc32Update } from './original-archive.ts';
-import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult } from './bemuse-run.ts';
+import type { BemuseExclusion } from './bemuse-export.ts';
+import { BEMUSE_SONG_URL, exportBemuse, type BemuseExportResult, type BemuseSkip } from './bemuse-run.ts';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { sha256HexAsync } from '@be-music/shared-utils/hash';
 import {
@@ -94,8 +95,8 @@ export interface PrepareSummary {
     charts: number;
     chunks: number;
     bytes: number;
-    excludedCharts: { path: string; reason: string }[];
-    skipped?: string;
+    excludedCharts: { path: string; reason: BemuseExclusion }[];
+    skipped?: BemuseSkip;
   };
 }
 
