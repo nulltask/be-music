@@ -15,6 +15,7 @@ import { normalizePath } from '@be-music/shared-utils/core';
 import { unzipEntries } from '@be-music/shared-utils/zip';
 import { packEvents, PackedEventStrings, type PackedEvents } from '../collection/packed-events.ts';
 import { meterLoudnessPart, type LoudnessMeterInput } from '../runtime/loudness-meter.ts';
+import { renderMIDITask, type RenderMIDITaskInput } from '../runtime/midi-render.ts';
 import { timeStretchChannels } from '../runtime/time-stretch.ts';
 import { decodeVorbisTask, type DecodeVorbisTaskInput } from '../runtime/vorbis-decode.ts';
 
@@ -118,6 +119,8 @@ export function executeBrowserTask(name: string, input: unknown): unknown {
     case 'decode-vorbis':
       // Resolves later: the worker entry and `runBrowserTask` both wait for it.
       return decodeVorbisTask(input as DecodeVorbisTaskInput);
+    case 'render-midi':
+      return renderMIDITask(input as RenderMIDITaskInput);
     case 'loudness-meter':
       return meterLoudnessPart(input as LoudnessMeterInput);
     default:

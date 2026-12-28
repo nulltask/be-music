@@ -54,6 +54,22 @@ describe('fallbackPreviewKey', () => {
     expect(keyOf(entry('hyper', { bgmVolume: '80' }))).not.toBe(base);
   });
 
+  it('differs for another MIDI file or font, and is there for a chart of a MIDI file alone', () => {
+    const withMIDI = (midiFile: string, soundFont?: string) => {
+      const chartEntry = entry('midi');
+      chartEntry.chart.bms = { ...chartEntry.chart.bms, midiFile, soundFont };
+      return chartEntry;
+    };
+    const base = keyOf(withMIDI('song.mid'));
+    expect(base).not.toBe(keyOf(entry('midi')));
+    expect(keyOf(withMIDI('SONG.MID'))).toBe(base);
+    expect(keyOf(withMIDI('other.mid'))).not.toBe(base);
+    expect(keyOf(withMIDI('song.mid', 'own.sf2'))).not.toBe(base);
+    const alone = withMIDI('song.mid');
+    alone.chart.events = [];
+    expect(keyOf(alone)).toBeDefined();
+  });
+
   it('has no key without a trigger', () => {
     const chartEntry = entry('a');
     expect(fallbackPreviewKey(chartEntry, [], resolvePreviewSounds(resolveChart(chartEntry.chart)), 1)).toBeUndefined();

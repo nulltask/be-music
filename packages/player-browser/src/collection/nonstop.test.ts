@@ -49,6 +49,16 @@ describe('createNonstopAssets', () => {
     expect(resolveChartAsset(stitched, NONSTOP_CHART_PATH, assetPath(0, 'soundfont', 'gone.sf2'))).toBeUndefined();
   });
 
+  test('files a stage’s MIDI file for the stitched chart', () => {
+    const song = bytes(9);
+    const { source: stitched, assetPath } = createNonstopAssets([
+      { chart: createEmptyJSON('bms'), source: source('a', { 'Song/SONG.MID': song }), chartPath: 'Song/a.bms' },
+    ]);
+    const path = assetPath(0, 'midi', 'song.mid');
+    expect(resolveChartAsset(stitched, NONSTOP_CHART_PATH, path)).toBe(song);
+    expect(resolveChartAsset(stitched, NONSTOP_CHART_PATH, assetPath(0, 'midi', 'gone.mid'))).toBeUndefined();
+  });
+
   test('looks the declared files up ahead of the stitch, yielding between slices, and files only what is asked for', async () => {
     const chart = createEmptyJSON('bms');
     chart.resources.wav = { '01': 'kick.wav', '02': 'snare.wav', '03': 'gone.wav' };
