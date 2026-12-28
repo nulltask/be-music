@@ -20,7 +20,7 @@ export interface RulesetChartFacts {
    * specified none; each ruleset applies its own default.
    */
   total?: number;
-  /** Override for a mixed-format stitched chart; absent on ordinary charts. */
+  /** Override for a v0.21 bmson or a mixed-format stitched chart; absent on other charts. */
   totalUnit?: 'absolute' | 'percent';
   /** Chart-level long-note mode after `#LNMODE` / `info.ln_type` resolution. */
   lnMode: LongNoteMode;
