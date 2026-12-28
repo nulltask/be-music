@@ -1,5 +1,5 @@
 import { basename } from '@be-music/shared-utils/core';
-import { readLR2FileBytes, readFilesIntoBytesMap } from './file-lookup.ts';
+import { readFilesIntoBytesMap, readLR2SkinInformationType } from './file-lookup.ts';
 import type { LR2SkinFileEntry, LR2SkinInputFile } from './file-lookup.ts';
 import {
   informationTypeToKind,
@@ -7,7 +7,6 @@ import {
   LR2_SKIN_INFORMATION_TYPE,
   informationTypeToPlayVariant,
   isSkinPathOfKind,
-  peekLR2SkinInformationType,
   scoreSkinPath,
   type LR2PlayVariant,
   type LR2SkinKind,
@@ -97,7 +96,7 @@ export function loadLR2SkinFromSourceFiles(
   const lr2SkinPaths = [...sourceFiles.keys()].filter((path) => path.toLowerCase().endsWith('.lr2skin'));
   const skinTypeByPath = new Map<string, number>();
   for (const path of lr2SkinPaths) {
-    const type = peekLR2SkinInformationType(readLR2FileBytes(sourceFiles.get(path)));
+    const type = readLR2SkinInformationType(sourceFiles.get(path));
     if (type !== undefined) skinTypeByPath.set(path, type);
   }
   // Two-tier filter:
@@ -139,14 +138,12 @@ export function loadLR2SkinFromSourceFiles(
   }
 
   const informationType = skinTypeByPath.get(entryPath);
+  const defaultOps = defaultParseOps(informationTypeToPlayVariant(informationType ?? -1) ?? variant);
   return readLR2SkinEntry(sourceFiles, {
     entryPath,
     ...(informationType !== undefined ? { informationType } : {}),
     ...(options.resources !== undefined ? { inherited: options.resources } : {}),
-    stateOps: [
-      ...defaultParseOps(informationTypeToPlayVariant(informationType ?? -1) ?? variant),
-      ...(options.parseOps ?? []),
-    ],
+    stateOps: options.parseOps === undefined ? defaultOps : [...defaultOps, ...options.parseOps],
     ...(options.config !== undefined ? { config: options.config } : {}),
     ...(options.random !== undefined ? { pickRandomFile: randomFilePick(options.random) } : {}),
   });
@@ -234,7 +231,12 @@ function readLR2SkinEntry(
   sourceFiles: ReadonlyMap<string, LR2SkinFileEntry>,
   { entryPath, informationType, inherited, stateOps, canvas, config, pickRandomFile = () => 0 }: LR2SkinEntry,
 ): LR2Skin {
-  const sceneOps = [...stateOps].filter((op) => op < 900);
+  const heldOps = (dialect: LR2SkinDialect): Set<number> => {
+    const ops = new Set<number>();
+    for (const op of stateOps) if (op < 900) ops.add(op);
+    if (dialect === 'beatoraja') ops.add(pickJudgeDetailOp(config ?? {}));
+    return ops;
+  };
   const createContext = (dialect: LR2SkinDialect): ParseContext => ({
     imagePaths: [],
     helpFiles: [],
@@ -292,7 +294,7 @@ function readLR2SkinEntry(
     customOptions: [],
     customFiles: [],
     customFileEntries: [],
-    trueOps: new Set([...sceneOps, ...(dialect === 'beatoraja' ? [pickJudgeDetailOp(config ?? {})] : [])]),
+    trueOps: heldOps(dialect),
     stateConditions: new Map(),
     ownOps: new Set(),
     timing: {},
@@ -426,6 +428,15 @@ function readLR2SkinEntry(
   };
 }
 
+const DEFAULT_PARSE_OPS = new Map<LR2PlayVariant, readonly number[]>();
+
+/** {@link listDefaultParseOps}, listed once for each variant. */
+function defaultParseOps(variant: LR2PlayVariant = '7'): readonly number[] {
+  let ops = DEFAULT_PARSE_OPS.get(variant);
+  if (ops === undefined) DEFAULT_PARSE_OPS.set(variant, (ops = listDefaultParseOps(variant)));
+  return ops;
+}
+
 /**
  * Static ops that are conventionally true at parse time so that `#IF` / `#ELSEIF` chains in the LR2 default skins
  * resolve to a sensible default branch. The runtime renderer overrides specific values (key mode, autoplay, etc.) at
@@ -434,8 +445,8 @@ function readLR2SkinEntry(
  * Includes the selected skin's key mode and autoplay-off, so their #IF blocks survive parsing before runtime state
  * is available.
  */
-function defaultParseOps(variant: LR2PlayVariant = '7'): Set<number> {
-  return new Set<number>([
+function listDefaultParseOps(variant: LR2PlayVariant): readonly number[] {
+  return [
     LR2_OP.PLAYABLE_BAR,
     LR2_OP.AUTOPLAY_OFF,
     // Result-screen clear / fail flags. These are runtime-resolved (the parser doesn't know whether the player
@@ -476,5 +487,5 @@ function defaultParseOps(variant: LR2PlayVariant = '7'): Set<number> {
     LR2_OP.HAS_BANNER,
     LR2_OP.HAS_BACKBMP,
     LR2_OP.NO_REPLAY,
-  ]);
+  ];
 }

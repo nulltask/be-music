@@ -97,26 +97,44 @@ export function resolveNonstopNoteStages(
     return index < 0 ? windows.length - 1 : index;
   };
   const byLane = options.stitch === undefined || options.stitch >= NOTE_STAGES_BY_LANE_VERSION;
-  const slotOf = (timeUs: number, type: 'normal' | 'long' | 'invisible', lane: string): string =>
-    byLane ? `${timeUs}:${type === 'invisible' ? type : 'judged'}:${lane}` : `${timeUs}:${type}`;
   const resolved = resolveChart(stitchedChart);
-  const pending = new Map<string, number[]>();
-  const add = (note: ResolvedNote, type: 'normal' | 'long' | 'invisible'): void => {
+  /** The stitched chart's notes no replay note was matched to yet, by time. */
+  const pending = new Map<number, StitchedNote[]>();
+  const add = (note: ResolvedNote, type: StitchedNote['type']): void => {
     const timeUs = toUs(note.seconds);
     // A judged FREE ZONE's value names no sound.
     const keyStage = byLane && note.judgedZone === true ? undefined : stageOfKey.get(note.sampleKey);
-    const slot = slotOf(timeUs, type, resolveReplaySourceChannel(note));
-    pending.set(slot, [...(pending.get(slot) ?? []), keyStage ?? stageAt(timeUs)]);
+    const stitched = { type, lane: resolveReplaySourceChannel(note), stage: keyStage ?? stageAt(timeUs), taken: false };
+    const others = pending.get(timeUs);
+    if (others === undefined) pending.set(timeUs, [stitched]);
+    else others.push(stitched);
   };
   for (const note of resolved.notes) add(note, note.kind === 'ln' ? 'long' : 'normal');
   for (const note of resolved.invisibleNotes) add(note, 'invisible');
-  for (const stages of pending.values()) stages.sort((left, right) => left - right);
   return notes.map((note) => {
     if (note.type === 'mine' || note.type === 'potion') return stageAt(note.timeUs);
     const type = note.type === 'freezone' ? 'long' : note.type;
-    const stages = pending.get(slotOf(note.timeUs, type, note.sourceChannel ?? note.channel));
-    return stages?.shift() ?? stageAt(note.timeUs);
+    const lane = note.sourceChannel ?? note.channel;
+    // Of several at one place, the replay lists the earlier stage's first.
+    let match: StitchedNote | undefined;
+    for (const stitched of pending.get(note.timeUs) ?? []) {
+      const here = byLane
+        ? stitched.lane === lane && (stitched.type === 'invisible') === (type === 'invisible')
+        : stitched.type === type;
+      if (here && !stitched.taken && (match === undefined || stitched.stage < match.stage)) match = stitched;
+    }
+    if (match === undefined) return stageAt(note.timeUs);
+    match.taken = true;
+    return match.stage;
   });
+}
+
+/** A note of the stitched chart as {@link resolveNonstopNoteStages} matches a replay's notes to it. */
+interface StitchedNote {
+  readonly type: 'normal' | 'long' | 'invisible';
+  readonly lane: string;
+  readonly stage: number;
+  taken: boolean;
 }
 
 /** The facts of a stage chart its cut-out log names: what identifies it and its title. */

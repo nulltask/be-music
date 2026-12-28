@@ -125,8 +125,15 @@ function compileEntry(
 /** Maps the objects of a list, those in `{ if, value, values }` too, or the one object in its place. */
 function mapEntries(value: unknown, map: (entry: Fields) => Fields): unknown {
   if (Array.isArray(value)) {
-    const mapped = value.map((item: unknown) => mapEntries(item, map));
-    return mapped.every((item, index) => item === value[index]) ? value : mapped;
+    // Made at the first entry that changes: nearly every list of a skin comes back as it is.
+    let mapped: unknown[] | undefined;
+    for (let index = 0; index < value.length; index += 1) {
+      const item: unknown = value[index];
+      const next = mapEntries(item, map);
+      if (mapped === undefined && next !== item) mapped = value.slice(0, index);
+      mapped?.push(next);
+    }
+    return mapped ?? value;
   }
   if (!isFields(value)) return value;
   if (!isConditional(value)) return map(value);
@@ -145,7 +152,8 @@ function isConditional(entry: Fields): boolean {
 /** Maps the fields of an object: `undefined` takes one away, and an object none of whose fields change is itself. */
 function mapFields(fields: Fields, map: (name: string, value: unknown) => unknown): Fields {
   let mapped: Record<string, unknown> | undefined;
-  for (const name of Object.keys(fields)) {
+  // `for…in` over a skin's plain objects reads a field without looking its name up again.
+  for (const name in fields) {
     const value = fields[name];
     const next = map(name, value);
     if (next === value) continue;

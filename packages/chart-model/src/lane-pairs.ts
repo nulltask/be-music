@@ -41,44 +41,62 @@ export function pairLaneObjects<T extends LaneSpot>(
   objects: readonly T[],
   { inTurn = true }: { inTurn?: boolean } = {},
 ): LanePairs<T> {
-  const pairs: Array<{ start: T; end: T }> = [];
-  const strayEnds: T[] = [];
-  const endSounds = new Map<T, T>();
-  let open: T | undefined;
-  /** Whether no object has come since `open`. */
-  let isNext = false;
-  let last: T | undefined;
+  const lane = new LanePairing<T>();
   for (let from = 0, to = 0; from < objects.length; from = to) {
-    while (to < objects.length && objects[to]!.at === objects[from]!.at) to += 1;
-    const place = to - from === 1 ? [objects[from]!] : objects.slice(from, to);
-    const turns = place.filter(({ role }) => role === 'in-turn');
-    if (turns.length > 0) {
-      last = undefined;
-      if (!inTurn) continue;
-      for (const object of turns) {
-        if (open !== undefined) pairs.push({ start: open, end: object });
-        open = open === undefined ? object : undefined;
-        isNext = true;
-      }
+    const first = objects[from]!;
+    to = from + 1;
+    while (to < objects.length && objects[to]!.at === first.at) to += 1;
+    // Nearly every place holds one object, so it is taken without a list of its place.
+    if (to - from === 1) {
+      if (first.role !== 'in-turn') lane.takeObject(first);
+      else lane.takeTurn(first, inTurn);
       continue;
     }
-    for (const object of keepLaneObjects(place, endSounds)) {
-      const { role } = object;
-      const start = role === 'lnobj' && isNext && open !== undefined ? open : last;
-      if (role === 'note') last = object;
-      else if (start === undefined || (role === 'end' && start.role === 'lnobj')) {
-        strayEnds.push(object);
-        last = role === 'lnobj' ? object : undefined;
-      } else {
-        if (object.at > start.at) pairs.push({ start, end: object });
-        else strayEnds.push(object);
-        if (start === open) open = undefined;
-        last = undefined;
-      }
-      isNext = false;
-    }
+    const place = objects.slice(from, to);
+    const turns = place.filter(({ role }) => role === 'in-turn');
+    if (turns.length > 0) for (const object of turns) lane.takeTurn(object, inTurn);
+    else for (const object of keepLaneObjects(place, lane.endSounds)) lane.takeObject(object);
   }
+  const { pairs, open, strayEnds, endSounds } = lane;
   return { pairs, open, strayEnds, endSounds };
+}
+
+/** The long notes of a lane while {@link pairLaneObjects} goes along it. */
+class LanePairing<T extends LaneSpot> {
+  readonly pairs: Array<{ start: T; end: T }> = [];
+  readonly strayEnds: T[] = [];
+  readonly endSounds = new Map<T, T>();
+  open: T | undefined = undefined;
+  /** Whether no object has come since `open`. */
+  private isNext = false;
+  /** The object an end object to come ends. */
+  private last: T | undefined = undefined;
+
+  /** Takes a `5x` / `6x` object. */
+  takeTurn(object: T, inTurn: boolean): void {
+    this.last = undefined;
+    if (!inTurn) return;
+    if (this.open !== undefined) this.pairs.push({ start: this.open, end: object });
+    this.open = this.open === undefined ? object : undefined;
+    this.isNext = true;
+  }
+
+  /** Takes an ordinary or end object that counts at its place. */
+  takeObject(object: T): void {
+    const { role } = object;
+    const start = role === 'lnobj' && this.isNext && this.open !== undefined ? this.open : this.last;
+    if (role === 'note') this.last = object;
+    else if (start === undefined || (role === 'end' && start.role === 'lnobj')) {
+      this.strayEnds.push(object);
+      this.last = role === 'lnobj' ? object : undefined;
+    } else {
+      if (object.at > start.at) this.pairs.push({ start, end: object });
+      else this.strayEnds.push(object);
+      if (start === this.open) this.open = undefined;
+      this.last = undefined;
+    }
+    this.isNext = false;
+  }
 }
 
 /**

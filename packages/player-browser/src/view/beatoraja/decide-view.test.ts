@@ -182,6 +182,27 @@ describe('BeatorajaDecideView', () => {
     view.dispose();
   });
 
+  it('shows the main BPM of the chart the play will play (92), and the judge graphs with no note judged', async () => {
+    vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const playChart = parseChart(['#BPM 60', '#00111:01', '#00203:F0', '#00211:01010101'].join('\n'), 'bms');
+    const view = createView();
+    await view.attach(HOST, () => undefined);
+    view.draw(frame({ playChart }));
+    const options = skinViewOptions(view);
+    expect(options.resolveNumberValue?.(92)).toBe(240);
+    expect(
+      options
+        .resolveNoteDistribution?.()
+        ?.buckets.flat()
+        .reduce((sum, count) => sum + count, 0),
+    ).toBe(5);
+    // The judge graphs' first category counts the notes nothing has judged yet.
+    expect(options.resolveJudgeStateBuckets?.(1)?.buckets.map((bucket) => bucket[0])).toEqual([
+      0, 0, 0, 0, 1, 0, 0, 0, 4,
+    ]);
+    view.dispose();
+  });
+
   it('draws nothing while detached or once disposed', async () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();

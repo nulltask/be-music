@@ -2,6 +2,7 @@ import { DEFAULT_PLAY_OPTIONS, type PlayOptions } from '@be-music/player-scene-m
 import { describe, expect, it } from 'vite-plus/test';
 import { LR2_BUTTON, LR2_NUM, LR2_OP, LR2_SLIDER, LR2_TEXT } from '../ids/index.ts';
 import {
+  addLR2PlayOptionOps,
   isLR2RedGauge,
   lr2TargetName,
   resolveLR2OptionButton,
@@ -9,20 +10,21 @@ import {
   resolveLR2OptionNumber,
   resolveLR2OptionSlider,
   resolveLR2OptionText,
-  resolveLR2PlayOptionOps,
   type LR2OpContext,
   type LR2OpOptions,
 } from './options.ts';
 
 function lit(options: LR2OpOptions, context?: LR2OpContext): Set<number> {
-  return new Set(resolveLR2PlayOptionOps(options, context));
+  const ops = new Set<number>();
+  addLR2PlayOptionOps(ops, options, context);
+  return ops;
 }
 
 function within(ops: ReadonlySet<number>, from: number, to: number): number[] {
   return [...ops].filter((op) => op >= from && op <= to).sort((a, b) => a - b);
 }
 
-describe('resolveLR2PlayOptionOps', () => {
+describe('addLR2PlayOptionOps', () => {
   it.each<[string, LR2OpOptions, LR2OpContext, number, number, number[]]>([
     // [what, options, context, from, to, the ops lit from … to]
     ['the BGA off', { bga: 'OFF' }, { autoPlay: true }, 40, 41, [LR2_OP.BGA_OFF]],

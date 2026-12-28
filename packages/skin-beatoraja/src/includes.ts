@@ -6,8 +6,6 @@
 // The path is relative to the file that names it. A file that is not there stands for nothing. Conditions are resolved
 // afterwards (`conditions.ts`), so an included file can hold them too.
 
-import { isBeatorajaLuaFunctionValue } from './lua.ts';
-
 type Fields = Readonly<Record<string, unknown>>;
 
 /** A file an include names. */
@@ -63,7 +61,7 @@ interface Context {
 }
 
 function isFields(value: unknown): value is Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value) && !isBeatorajaLuaFunctionValue(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isInclude(value: unknown): value is Fields & { readonly include: string } {
@@ -73,7 +71,8 @@ function isInclude(value: unknown): value is Fields & { readonly include: string
 /** `owner` is the field the object was found in. */
 function resolveObject(fields: Fields, owner: string, context: Context): Fields {
   let resolved: Record<string, unknown> | undefined;
-  for (const name of Object.keys(fields)) {
+  // `for…in` over JSON's plain objects reads a field without looking its name up again.
+  for (const name in fields) {
     const value = fields[name];
     // Nearly every field of a skin is a number or a text, which includes nothing.
     if (typeof value !== 'object' || value === null) continue;
@@ -100,18 +99,22 @@ function resolveValue(value: unknown, owner: string, context: Context): unknown 
 }
 
 function resolveArray(items: readonly unknown[], owner: string, context: Context): readonly unknown[] {
-  const resolved: unknown[] = [];
-  for (const item of items) {
+  // Made at the first item that changes: nearly every list of a skin comes back as it is.
+  let resolved: unknown[] | undefined;
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
     if (!isInclude(item) || ('if' in item && ('value' in item || 'values' in item))) {
-      resolved.push(resolveValue(item, owner, context));
+      const next = resolveValue(item, owner, context);
+      if (resolved === undefined && next !== item) resolved = items.slice(0, index);
+      resolved?.push(next);
       continue;
     }
+    resolved ??= items.slice(0, index);
     const included = resolveInclude(item.include, owner, context);
-    if (Array.isArray(included)) resolved.push(...included);
+    if (Array.isArray(included)) for (const part of included) resolved.push(part);
     else if (isFields(included)) resolved.push(included);
   }
-  const isSame = resolved.length === items.length && resolved.every((item, index) => item === items[index]);
-  return isSame ? items : resolved;
+  return resolved ?? items;
 }
 
 function resolveInclude(path: string, owner: string, context: Context): unknown {

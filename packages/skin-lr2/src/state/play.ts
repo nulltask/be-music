@@ -244,21 +244,15 @@ export function resolveLR2PlayKeyModeOps(
 }
 
 /** The ops of a play that hold from its start to its end. */
-function setupOps(setup: LR2PlaySetup): readonly number[] {
-  const ops = resolveLR2SongSceneOps(
-    setup.chart,
-    {
-      ...setup,
-      options: { ...setup.options, gauge1P: setup.gauge, gauge2P: setup.gauge2P ?? setup.gauge },
-    },
-    {
-      autoPlay: setup.options.autoPlay,
-      replay: setup.replay === true,
-      // A course stage runs on the course gauge, which LR2 reports as the red one.
-      course: setup.courseGauge === true,
-      keyModeOps: resolveLR2PlayKeyModeOps(setup.lanes, setup.options.battleMode),
-    },
-  );
+function setupOps(setup: LR2PlaySetup): ReadonlySet<number> {
+  const ops = resolveLR2SongSceneOps(setup.chart, setup, {
+    options: { ...setup.options, gauge1P: setup.gauge, gauge2P: setup.gauge2P ?? setup.gauge },
+    autoPlay: setup.options.autoPlay,
+    replay: setup.replay === true,
+    // A course stage runs on the course gauge, which LR2 reports as the red one.
+    course: setup.courseGauge === true,
+    keyModeOps: resolveLR2PlayKeyModeOps(setup.lanes, setup.options.battleMode),
+  });
   // A play knows its chart without a list entry too, and its own features: those of the branch and modifiers played.
   ops.add(LR2_OP.PLAYABLE_BAR);
   const { longNote, bpmChange, bga } = setup.features;
@@ -273,7 +267,7 @@ function setupOps(setup: LR2PlaySetup): readonly number[] {
   ops.add(setup.flipResult === true ? LR2_OP.RESULT_FLIP_ON : LR2_OP.RESULT_FLIP_OFF);
   // The course's stage moves with a NONSTOP play: the frame's.
   if (setup.course !== undefined) for (const op of resolveLR2CourseOps(setup.course)) ops.delete(op);
-  return [...ops];
+  return ops;
 }
 
 /**
@@ -539,7 +533,7 @@ const JUDGMENT_OPS: Record<JudgmentKind | 'EMPTY_POOR', number> = {
   EMPTY_POOR: LR2_OP.JUDGE_1P_MISS,
 };
 
-const SETUP_OPS = new WeakMap<LR2PlaySetup, readonly number[]>();
+const SETUP_OPS = new WeakMap<LR2PlaySetup, ReadonlySet<number>>();
 
 /** The ops of the miss layer, the lane cover and the last judgment on a side (241-248, 261-268, 270 / 271, 274 / 275). */
 function sideOps(setup: LR2PlaySetup, frame: LR2PlayFrame, side: PlaySide): number[] {

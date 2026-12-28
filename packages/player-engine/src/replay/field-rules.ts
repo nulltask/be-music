@@ -1,9 +1,12 @@
 /**
- * What becomes of one field of a record that {@link applyFieldRules} rewrites: it is kept as it is, left out (only a
- * field the record can do without), or made by a function.
+ * What becomes of one field of a record that {@link applyFieldRules} rewrites: it is kept as it is, moved by the offset
+ * (only a time), given by the caller, which puts it in the copy, left out (only a field the record can do without), or
+ * made by a function.
  */
 export type FieldRule<Source, Key extends keyof Source, Context> =
   | 'keep'
+  | 'given'
+  | (Source[Key] extends number | undefined ? 'shift' : never)
   | (undefined extends Source[Key] ? 'drop' : never)
   | ((value: Source[Key], context: Context) => Source[Key]);
 
@@ -15,39 +18,73 @@ export type FieldRules<Source, Context> = {
   readonly [Key in keyof Source]-?: FieldRule<Source, Key, Context>;
 };
 
-/** A table of rules without the fields it drops, as two lists: a record of a play is rewritten some thousand times. */
-interface RuleList {
-  readonly keys: readonly PropertyKey[];
-  readonly rules: readonly ('keep' | ((value: never, context: never) => unknown))[];
+/** What a table of rules changes, without the fields it keeps: records of a play are rewritten some thousand times. */
+interface RuleChanges {
+  readonly shifted: readonly string[];
+  readonly dropped: readonly string[];
+  readonly made: readonly { readonly key: string; readonly rule: (value: unknown, context: unknown) => unknown }[];
 }
 
-const RULE_LISTS = new WeakMap<object, RuleList>();
+const RULE_CHANGES = new WeakMap<object, RuleChanges>();
 
-function ruleListOf(table: Readonly<Record<string, unknown>>): RuleList {
-  let list = RULE_LISTS.get(table);
-  if (list === undefined) {
-    const keys = Object.keys(table).filter((key) => table[key] !== 'drop');
-    list = { keys, rules: keys.map((key) => table[key] as RuleList['rules'][number]) };
-    RULE_LISTS.set(table, list);
+function ruleChangesOf(table: Readonly<Record<string, unknown>>): RuleChanges {
+  let changes = RULE_CHANGES.get(table);
+  if (changes === undefined) {
+    const keys = Object.keys(table);
+    changes = {
+      shifted: keys.filter((key) => table[key] === 'shift'),
+      dropped: keys.filter((key) => table[key] === 'drop'),
+      made: keys
+        .filter((key) => typeof table[key] === 'function')
+        .map((key) => ({ key, rule: table[key] as RuleChanges['made'][number]['rule'] })),
+    };
+    RULE_CHANGES.set(table, changes);
   }
-  return list;
+  return changes;
 }
 
-/** `source` rewritten field by field by `rules`. A field without a value is left out. */
+/**
+ * Rewrites the fields of `copy`, a copy the caller makes of a record of the play (`{ ...note }`), by `rules`, and returns
+ * it. Times move `offsetUs` earlier. A field that a rule makes no value for is left out. The copy is the caller's because
+ * a spread is fast only where it meets a few kinds of records.
+ */
 export function applyFieldRules<Source extends object, Context>(
-  source: Source,
+  copy: Source,
   rules: FieldRules<Source, Context>,
+  offsetUs: number,
   context: Context,
 ): Source {
-  const list = ruleListOf(rules);
-  const result: Partial<Source> = {};
-  for (let index = 0; index < list.keys.length; index += 1) {
-    const key = list.keys[index] as keyof Source;
-    const rule = list.rules[index] as
-      | 'keep'
-      | ((value: Source[keyof Source], context: Context) => Source[keyof Source]);
-    const value = rule === 'keep' ? source[key] : rule(source[key], context);
-    if (value !== undefined) result[key] = value;
+  rewriteFields(copy as Record<string, unknown>, ruleChangesOf(rules), offsetUs, context);
+  return copy;
+}
+
+/** {@link applyFieldRules} for a list of copies: a play has thousands of notes and inputs to rewrite by one table. */
+export function applyFieldRulesToAll<Source extends object, Context>(
+  copies: Source[],
+  rules: FieldRules<Source, Context>,
+  offsetUs: number,
+  context: Context,
+): Source[] {
+  const changes = ruleChangesOf(rules);
+  for (const copy of copies) rewriteFields(copy as Record<string, unknown>, changes, offsetUs, context);
+  return copies;
+}
+
+function rewriteFields(
+  record: Record<string, unknown>,
+  { shifted, dropped, made }: RuleChanges,
+  offsetUs: number,
+  context: unknown,
+): void {
+  for (const key of shifted) {
+    const timeUs = record[key] as number | undefined;
+    if (timeUs !== undefined) record[key] = timeUs - offsetUs;
   }
-  return result as Source;
+  for (const key of dropped) if (record[key] !== undefined) delete record[key];
+  for (const { key, rule } of made) {
+    const old = record[key];
+    const value = rule(old, context);
+    if (value !== undefined) record[key] = value;
+    else if (old !== undefined) delete record[key];
+  }
 }

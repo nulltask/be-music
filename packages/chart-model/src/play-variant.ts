@@ -2,7 +2,11 @@ import { resolveGenericBmsonKeyCount, type GenericBmsonPlayVariant } from './gen
 import { KEYBOARD_MODE_HINT_VARIANTS, resolveKeyboardModeHint } from './keyboard-mode-hint.ts';
 import { normalizeChannel } from '@be-music/chart-source';
 import { PLAY_MODE_LAYOUTS } from './play-modes.ts';
-import { EXTENDED_LANE_CODE_MIN, isPlayableChannel, mapBMSLongNoteChannelToPlayable } from './channels.ts';
+import {
+  EXTENDED_LANE_CODE_MIN,
+  isPlayableNormalizedChannel,
+  mapBMSLongNoteNormalizedChannelToPlayable,
+} from './channels.ts';
 import { classifyExtensionChannel } from './extension-channels.ts';
 
 /**
@@ -97,6 +101,30 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *      `5` / `10` like beatoraja reads it (Be-Music decision, see docs/format-compat.md §5).
  */
 export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlayVariant {
+  return resolvePlayVariantOfChannels(chart, () => collectAuthoredChannels(chart.events));
+}
+
+/**
+ * The channels `events` are on, as authored. A chart has thousands of events on a few dozen channels, so what depends on
+ * the channels alone looks at each once. Not part of the package API.
+ */
+export function collectAuthoredChannels(events: ReadonlyArray<{ channel: string }>): ReadonlySet<string> {
+  const channels = new Set<string>();
+  // Objects of one channel follow each other in a chart, and comparing two strings costs less than looking one up.
+  let previous: string | undefined;
+  for (const { channel } of events) {
+    if (channel === previous) continue;
+    channels.add(channel);
+    previous = channel;
+  }
+  return channels;
+}
+
+/** {@link resolveChartPlayVariant} for a caller that keeps the chart's channels. Not part of the package API. */
+export function resolvePlayVariantOfChannels(
+  chart: Omit<ChartPlayVariantInput, 'events'>,
+  listChannels: () => ReadonlySet<string>,
+): ChartPlayVariant {
   if (chart.bms?.keyMode) return `generic-${chart.bms.keyMode}`;
   const genericKeys = resolveGenericBmsonKeyCount(chart.bmson?.info?.modeHint);
   if (genericKeys !== undefined) return `generic-${genericKeys}`;
@@ -107,31 +135,20 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
   }
   const lrxVariant = resolveLRXLaneTypeVariant(chart.lrx?.laneType);
   if (lrxVariant !== undefined) return lrxVariant;
-  // A chart has thousands of events on a few dozen channels, so each channel is resolved once.
-  const authored = new Set<string>();
-  for (const event of chart.events) authored.add(event.channel);
   const channels = new Set<string>();
-  for (const authoredChannel of authored) {
-    const channel = normalizeChannel(authoredChannel);
-    if (isPlayableChannel(channel)) {
-      channels.add(channel);
-      continue;
-    }
-    // `#LNTYPE` long notes live on `5x` / `6x` but occupy the same lane as `1x` / `2x`, so they count as that lane.
-    const longNoteLane = mapBMSLongNoteChannelToPlayable(channel);
-    if (longNoteLane !== undefined) {
-      channels.add(longNoteLane);
-      continue;
-    }
-    const extensionLane = resolveExtensionLane(channel);
-    if (extensionLane !== undefined) channels.add(extensionLane);
+  let usesPlayer2 = false;
+  let usesExtendedLane = false;
+  for (const authored of listChannels()) {
+    const lane = resolveUsedLane(normalizeChannel(authored));
+    if (lane === undefined) continue;
+    channels.add(lane);
+    if (lane.charCodeAt(0) === 0x32) usesPlayer2 = true;
+    if (lane.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN) usesExtendedLane = true;
   }
-  const usesPlayer2 = [...channels].some((channel) => channel.startsWith('2'));
 
   // Rule 0 — 24-key (Keyboardmania) family. Lanes past the classic nine columns are only reachable through the
   // extended `1A..1Z` / `2A..2Z` channels, so a single extended lane is an unambiguous marker. Checked before every
   // other rule because a 24-key chart also populates all nine classic 1P columns, which rule 3 would claim for `'9'`.
-  const usesExtendedLane = [...channels].some((channel) => channel.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN);
   if (usesExtendedLane) {
     return usesPlayer2 ? '48' : '24';
   }
@@ -171,6 +188,13 @@ export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlay
     return uses6or7 ? '14' : '10';
   }
   return uses6or7 ? '7' : '5';
+}
+
+/** The `1x` / `2x` lane an object of a normalized channel counts as using, or `undefined` when it uses none. */
+function resolveUsedLane(channel: string): string | undefined {
+  if (isPlayableNormalizedChannel(channel)) return channel;
+  // `#LNTYPE` long notes live on `5x` / `6x` but occupy the same lane as `1x` / `2x`, so they count as that lane.
+  return mapBMSLongNoteNormalizedChannelToPlayable(channel) ?? resolveExtensionLane(channel);
 }
 
 /**

@@ -129,6 +129,23 @@ function barLampIndex(lamp: ClearLamp | undefined): number {
   return LR2_BAR_LAMP_KINDS.indexOf(resolveLR2BarLamp(lamp));
 }
 
+/** `folder` with the chart itself listed for its own difficulty. */
+function withOwnChart(
+  folder: FolderDifficulties,
+  chart: LibraryChart,
+  lamp: ClearLamp | undefined,
+): FolderDifficulties {
+  const index = (resolveLibraryChartDifficultyValue(chart) ?? 0) - 1;
+  if (index < 0 || index > 4) return folder;
+  const levels = [...folder.levels];
+  const lamps = [...folder.lamps];
+  const counts = [...folder.counts];
+  levels[index] = lr2PlayLevel(chart) ?? 0;
+  lamps[index] = barLampIndex(lamp);
+  counts[index] = Math.max(1, counts[index]!);
+  return { levels, lamps, counts };
+}
+
 function listFolder(charts: readonly LR2FolderChart[]): FolderDifficulties {
   const levels = [...NO_FOLDER.levels];
   const lamps = [...NO_FOLDER.lamps];
@@ -150,9 +167,9 @@ const FOLDERS = new WeakMap<readonly LR2FolderChart[], Map<KeyMode, FolderDiffic
  * Where the folder has several of one difficulty the last listed counts, but the chart itself for its own.
  */
 function folderDifficulties(chart: LibraryChart, facts: LR2ChartFacts): FolderDifficulties {
-  const own = { chart, ...(facts.record?.lamp !== undefined ? { lamp: facts.record.lamp } : {}) };
+  const lamp = facts.record?.lamp;
   const siblings = facts.siblings;
-  if (siblings === undefined || siblings.length === 0) return listFolder([own]);
+  if (siblings === undefined || siblings.length === 0) return withOwnChart(NO_FOLDER, chart, lamp);
   const keyMode = resolveLibraryChartKeyMode(chart);
   let byKeyMode = FOLDERS.get(siblings);
   if (byKeyMode === undefined) FOLDERS.set(siblings, (byKeyMode = new Map()));
@@ -161,15 +178,7 @@ function folderDifficulties(chart: LibraryChart, facts: LR2ChartFacts): FolderDi
     folder = listFolder(siblings.filter((sibling) => resolveLibraryChartKeyMode(sibling.chart) === keyMode));
     byKeyMode.set(keyMode, folder);
   }
-  const index = (resolveLibraryChartDifficultyValue(chart) ?? 0) - 1;
-  if (index < 0 || index > 4) return folder;
-  const levels = [...folder.levels];
-  const lamps = [...folder.lamps];
-  const counts = [...folder.counts];
-  levels[index] = lr2PlayLevel(chart) ?? 0;
-  lamps[index] = barLampIndex(own.lamp);
-  counts[index] = Math.max(1, counts[index]!);
-  return { levels, lamps, counts };
+  return withOwnChart(folder, chart, lamp);
 }
 
 /** The most a level graph and the level ops hold for a key mode: 9 for 5 / 10 KEYS, 12 for 7 / 14 KEYS, 42 for 9 KEYS. */
@@ -193,11 +202,11 @@ function isPlayed(record: LR2BestRecord | undefined): boolean {
   return record?.lamp !== undefined && record.lamp !== 'NO_PLAY';
 }
 
-/** The op of the rank held by the best record (110 AAA … 117 F): none without a play or a known EX score. */
-function bestRankOps(chart: LibraryChart, record: LR2BestRecord | undefined): number[] {
-  if (!isPlayed(record) || record?.exScore === undefined) return [];
+/** Adds the op of the rank held by the best record (110 AAA … 117 F): none without a play or a known EX score. */
+function addBestRankOp(ops: Set<number>, chart: LibraryChart, record: LR2BestRecord | undefined): void {
+  if (!isPlayed(record) || record?.exScore === undefined) return;
   const rank = lr2RankIndex(record.exScore, lr2ChartNotes(chart) ?? 0);
-  return rank === undefined ? [] : [LR2_OP.BEST_RANK_AAA + rank];
+  if (rank !== undefined) ops.add(LR2_OP.BEST_RANK_AAA + rank);
 }
 
 /** LR2's op for a ranking that is not loaded. LR2 names `BUSY` and `BANNED` too, which Be-Music's never is. */
@@ -214,11 +223,14 @@ function onlineRanking({ ranking }: LR2ChartFacts): LR2Ranking | undefined {
 }
 
 /**
- * The ops of the internet ranking (OpenLR2 `GetOptionFlag_dst` 50 / 51, 600-608 and 610-616): OFFLINE and nothing
+ * Adds the ops of the internet ranking (OpenLR2 `GetOptionFlag_dst` 50 / 51, 600-608 and 610-616): OFFLINE and nothing
  * loaded without one, else ONLINE with how the reading of it stands and how many players it has.
  */
-function rankingOps(ranking: LR2Ranking | undefined): number[] {
-  if (ranking === undefined) return [LR2_OP.OFFLINE, LR2_OP.IR_NONE, LR2_OP.RANKING_EMPTY];
+function addRankingOps(ops: Set<number>, ranking: LR2Ranking | undefined): void {
+  if (ranking === undefined) {
+    ops.add(LR2_OP.OFFLINE).add(LR2_OP.IR_NONE).add(LR2_OP.RANKING_EMPTY);
+    return;
+  }
   const { state = 'loaded', players = 0 } = ranking;
   const stateOp =
     state === 'loaded' || state === 'offline'
@@ -226,10 +238,9 @@ function rankingOps(ranking: LR2Ranking | undefined): number[] {
         ? LR2_OP.IR_LOADED
         : LR2_OP.IR_NO_PLAYERS
       : RANKING_STATE_OPS[state];
-  const ops: number[] = [LR2_OP.ONLINE, stateOp];
-  if (players <= 0) return [...ops, LR2_OP.RANKING_EMPTY];
-  for (let over = 0; over < Math.min(6, players); over += 1) ops.push(LR2_OP.RANKING_OVER_0 + over);
-  return ops;
+  ops.add(LR2_OP.ONLINE).add(stateOp);
+  if (players <= 0) ops.add(LR2_OP.RANKING_EMPTY);
+  for (let over = 0; over < Math.min(6, players); over += 1) ops.add(LR2_OP.RANKING_OVER_0 + over);
 }
 
 /**
@@ -271,69 +282,63 @@ function barRecord({ record, separateLamps }: LR2ChartFacts): LR2BestRecord | un
   return { ...record, playCount, clearCount, failCount, lr2ClearOptions };
 }
 
-/** The ops of the options the bar was cleared with (118-145), one for each bit LR2 keeps. */
-function clearOptionOps(record: LR2BestRecord | undefined): number[] {
+/** Adds the ops of the options the bar was cleared with (118-145), one for each bit LR2 keeps. */
+function addClearOptionOps(ops: Set<number>, record: LR2BestRecord | undefined): void {
   const options = record?.lr2ClearOptions ?? 0;
-  const ops: number[] = [];
+  if (options === 0) return;
   for (let op: number = LR2_OP.CLEARED_GROOVE; op <= LR2_OP.CLEARED_SP_TO_DP; op += 1)
-    if ((options & (1 << (op - LR2_OP.CLEARED_GROOVE))) !== 0) ops.push(op);
-  return ops;
+    if ((options & (1 << (op - LR2_OP.CLEARED_GROOVE))) !== 0) ops.add(op);
 }
 
-/** The ops of the rival's record (624 / 625, 640-645 and 650-657): the lamp and rank only on a chart. */
-function rivalOps(chart: LibraryChart | undefined, rival: LR2Rival | undefined): number[] {
-  const ops: number[] = [rival !== undefined && rival.exScore > 0 ? LR2_OP.RIVAL_SCORE_SHOWN : LR2_OP.RIVAL_SCORE_NONE];
-  if (chart === undefined) return ops;
-  ops.push(LR2_OP.RIVAL_LAMP_NO_PLAY + barLampIndex(rival?.lamp));
+/** Adds the ops of the rival's record (624 / 625, 640-645 and 650-657): the lamp and rank only on a chart. */
+function addRivalOps(ops: Set<number>, chart: LibraryChart | undefined, rival: LR2Rival | undefined): void {
+  ops.add(rival !== undefined && rival.exScore > 0 ? LR2_OP.RIVAL_SCORE_SHOWN : LR2_OP.RIVAL_SCORE_NONE);
+  if (chart === undefined) return;
+  ops.add(LR2_OP.RIVAL_LAMP_NO_PLAY + barLampIndex(rival?.lamp));
   if (rival !== undefined && rival.lamp !== 'NO_PLAY') {
     const rank = lr2RankIndex(rival.exScore, lr2ChartNotes(chart) ?? 0);
-    if (rank !== undefined) ops.push(LR2_OP.RIVAL_RANK_AAA + rank);
+    if (rank !== undefined) ops.add(LR2_OP.RIVAL_RANK_AAA + rank);
   }
-  return ops;
 }
 
-/** The ops of the level and of the folder's charts (70-79, 185 / 186 and 500-565). */
-function levelOps(chart: LibraryChart, facts: LR2ChartFacts): number[] {
+/** Adds the ops of the level and of the folder's charts (70-79, 185 / 186 and 500-565). */
+function addLevelOps(ops: Set<number>, chart: LibraryChart, facts: LR2ChartFacts): void {
   const { levels, lamps, counts } = folderDifficulties(chart, facts);
   const limit = levelLimit(resolveLR2KeyModeOp(chart));
-  const ops: number[] = [(lr2PlayLevel(chart) ?? 0) <= limit ? LR2_OP.LEVEL_WITHIN : LR2_OP.LEVEL_OVER];
+  ops.add((lr2PlayLevel(chart) ?? 0) <= limit ? LR2_OP.LEVEL_WITHIN : LR2_OP.LEVEL_OVER);
   for (let index = 0; index < 5; index += 1) {
     const level = levels[index]!;
     // A difficulty the folder does not have holds level -1, which is within the limit.
-    ops.push((level <= limit ? LR2_OP.LEVEL_WITHIN_BEGINNER : LR2_OP.LEVEL_OVER_BEGINNER) + index);
-    ops.push((level === -1 ? LR2_OP.FOLDER_NO_BEGINNER : LR2_OP.FOLDER_HAS_BEGINNER) + index);
-    if (counts[index] === 1) ops.push(LR2_OP.FOLDER_ONE_BEGINNER + index);
-    else if (counts[index]! > 1) ops.push(LR2_OP.FOLDER_SEVERAL_BEGINNER + index);
-    if (lamps[index]! >= 0) ops.push(LR2_OP.FOLDER_DIFFICULTY_LAMP + index * 10 + lamps[index]!);
+    ops.add((level <= limit ? LR2_OP.LEVEL_WITHIN_BEGINNER : LR2_OP.LEVEL_OVER_BEGINNER) + index);
+    ops.add((level === -1 ? LR2_OP.FOLDER_NO_BEGINNER : LR2_OP.FOLDER_HAS_BEGINNER) + index);
+    if (counts[index] === 1) ops.add(LR2_OP.FOLDER_ONE_BEGINNER + index);
+    else if (counts[index]! > 1) ops.add(LR2_OP.FOLDER_SEVERAL_BEGINNER + index);
+    if (lamps[index]! >= 0) ops.add(LR2_OP.FOLDER_DIFFICULTY_LAMP + index * 10 + lamps[index]!);
   }
-  return ops;
 }
 
 /**
- * The ops LR2 reads off the selected bar on every screen beside its key mode, features and images: the lamp and rank of
+ * Adds the ops LR2 reads off the selected bar on every screen beside its key mode, features and images: the lamp and rank of
  * the best record (100-117) and the options it was cleared with (118-145), the difficulty (150-155), the level against its limit (70-79, 185 / 186), the folder's
  * charts (500-565), the readme and the replay (174 / 175, 196 / 197), the internet ranking (50 / 51, 600-616), and the
  * ranking list and ghost battle, which Be-Music does not have (620, 622), and the rival (624-657). Without a chart, a
  * bar that is not one: no difficulty, no level and no lamp (LR2 lights 100-105 for a chart or a course only).
  */
-export function resolveLR2ChartFactOps(chart: LibraryChart | undefined, facts: LR2ChartFacts): number[] {
-  const ops: number[] = [
-    facts.readme === true ? LR2_OP.HAS_TEXT : LR2_OP.NO_TEXT,
-    facts.replayExists === true ? LR2_OP.HAS_REPLAY : LR2_OP.NO_REPLAY,
-    ...rankingOps(onlineRanking(facts)),
-    ...clearOptionOps(barRecord(facts)),
-    LR2_OP.RANKING_HIDDEN,
-    LR2_OP.GHOST_BATTLE_OFF,
-    ...rivalOps(chart, facts.rival),
-  ];
-  if (chart === undefined) return [...ops, LR2_OP.DIFFICULTY_UNDEFINED];
-  ops.push(
-    resolveLR2LampOp(facts.record?.lamp),
-    ...bestRankOps(chart, facts.record),
-    resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(chart)),
-    ...levelOps(chart, facts),
-  );
-  return ops;
+export function addLR2ChartFactOps(ops: Set<number>, chart: LibraryChart | undefined, facts: LR2ChartFacts): void {
+  ops.add(facts.readme === true ? LR2_OP.HAS_TEXT : LR2_OP.NO_TEXT);
+  ops.add(facts.replayExists === true ? LR2_OP.HAS_REPLAY : LR2_OP.NO_REPLAY);
+  addRankingOps(ops, onlineRanking(facts));
+  addClearOptionOps(ops, barRecord(facts));
+  ops.add(LR2_OP.RANKING_HIDDEN).add(LR2_OP.GHOST_BATTLE_OFF);
+  addRivalOps(ops, chart, facts.rival);
+  if (chart === undefined) {
+    ops.add(LR2_OP.DIFFICULTY_UNDEFINED);
+    return;
+  }
+  ops.add(resolveLR2LampOp(facts.record?.lamp));
+  addBestRankOp(ops, chart, facts.record);
+  ops.add(resolveLR2DifficultyOp(resolveLibraryChartDifficultyValue(chart)));
+  addLevelOps(ops, chart, facts);
 }
 
 /** The numbers of the best record (70-89) and of the rival's (270-289), which LR2 keeps in one layout 200 apart. */

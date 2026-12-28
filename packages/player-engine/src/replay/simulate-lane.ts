@@ -1,7 +1,15 @@
+import type { LongNoteMode } from '@be-music/chart-model';
 import type { InputSource } from '../core/input-source.ts';
-import type { GaugeJudgeIndex, HCNTickCounter } from '../ruleset/index.ts';
+import {
+  hasHellChargeTicks,
+  noteLateReachUs,
+  selectJudgeWindowSet,
+  type GaugeJudgeIndex,
+  type HCNTickCounter,
+} from '../ruleset/index.ts';
 import { isReplayNotePlayed, resolveReplayNoteEntry, type ReplayNoteEntry } from './conditional-blocks.ts';
 import type { ReplayChart, ReplayNote } from './format.ts';
+import type { RulesetConfig } from './rulesets.ts';
 import type { SimZone } from './simulate-zone.ts';
 
 /** The lanes of the replay simulator (`simulate.ts`): their notes and mines, and which of them a press sees. */
@@ -237,6 +245,66 @@ export function firstNoteInReach(notes: readonly SimNote[], pressUs: number, lat
 }
 
 /**
+ * A note of a lane (`scratch`: a scratch lane) with its miss deadline under `config`. `entry` is what `#CONDITIONAL`
+ * blocks have to do with it, and `chartMode` the mode of a long note that has none of its own.
+ */
+export function createSimNote(
+  config: RulesetConfig,
+  scratch: boolean,
+  note: ReplayNote,
+  chartMode: LongNoteMode,
+  entry: SimEntry | undefined,
+): SimNote {
+  const endTimeUs = note.playedEndTimeUs ?? note.endTimeUs;
+  const isLong = note.type === 'long' && typeof endTimeUs === 'number' && endTimeUs > note.timeUs;
+  const playedMode = isLong ? (note.lnMode ?? chartMode) : undefined;
+  // An HLN is judged as an LN; only its gauge ticks set it apart.
+  const longStyle: SimLongStyle | undefined = playedMode === 4 ? 1 : playedMode;
+  const windows = selectJudgeWindowSet(config.windowsAt(note.timeUs), { scratch });
+  const simNote: SimNote = {
+    timeUs: note.timeUs,
+    scratch,
+    isLong,
+    judged: false,
+    holding: false,
+    missDeadlineUs: note.timeUs + noteLateReachUs(config, windows, longStyle),
+  };
+  if (entry !== undefined) {
+    simNote.entry = entry;
+    // A block that stood back behind a later one brings its notes in after their time: they are missed right then.
+    if (entry.blockUs !== undefined && entry.fromUs >= entry.blockUs)
+      simNote.missDeadlineUs = Math.max(simNote.missDeadlineUs, entry.blockUs - 1);
+  }
+  if (isLong) {
+    simNote.endTimeUs = endTimeUs;
+    simNote.longStyle = longStyle;
+    if (hasHellChargeTicks(playedMode)) simNote.hellTicks = true;
+    if (playedMode === 4) simNote.freeRelease = true;
+  }
+  return simNote;
+}
+
+/** A mine, or a `potion`, whose `damage` is its recovery negated. */
+export function createSimMine(
+  timeUs: number,
+  damage: number,
+  entry: SimEntry | undefined,
+  { potion = false }: { potion?: boolean } = {},
+): SimMine {
+  const mine: SimMine = { timeUs, damage, applied: false };
+  if (potion) mine.potion = true;
+  if (entry !== undefined) mine.entry = entry;
+  return mine;
+}
+
+/** The order of a lane's notes and mines: by time. */
+export function compareTimeUs(left: { readonly timeUs: number }, right: { readonly timeUs: number }): number {
+  return left.timeUs - right.timeUs;
+}
+
+const NO_MINES: readonly SimMine[] = [];
+
+/**
  * The mines and potions of `lane` a press can still set off, by time: those in play, and those a `#CONDITIONAL` block
  * ahead decides. The ones at or past an LR2 negative-BPM reversal (`reversalUs`) stay out of reach.
  */
@@ -244,7 +312,8 @@ export function minesAhead(
   lane: SimLane,
   press: SimView & { readonly timeUs: number },
   reversalUs = Number.POSITIVE_INFINITY,
-): SimMine[] {
+): readonly SimMine[] {
+  if (lane.mineCursor >= lane.mines.length && lane.untaken === undefined) return NO_MINES;
   // Mines further ahead than any GREAT reach cannot be hit.
   const inReach = (mine: SimMine): boolean => mine.timeUs < reversalUs && mine.timeUs - press.timeUs <= 1_000_000;
   const canGoOff = (mine: SimMine): boolean =>

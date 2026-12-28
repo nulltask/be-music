@@ -1,5 +1,10 @@
+// Kept, since making one looks its encoding up again, and a theme's skins read dozens of files.
+let shiftJISDecoder: TextDecoder | undefined;
+
+/** The text of a skin's file, in Shift_JIS as LR2 reads it. */
 export function decodeText(bytes: Uint8Array): string {
-  return new TextDecoder('shift_jis').decode(bytes).replace(/^\ufeff/u, '');
+  const text = (shiftJISDecoder ??= new TextDecoder('shift_jis')).decode(bytes);
+  return text.startsWith('\ufeff') ? text.slice(1) : text;
 }
 
 /** The rows of a skin's text whose first column starts with `#`. A theme's CSV files hold thousands of other lines. */
