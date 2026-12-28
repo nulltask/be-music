@@ -368,6 +368,14 @@ describe('scanChartFileReferences', () => {
     });
   });
 
+  test('lists files after another separator than a space', () => {
+    const bms = new TextEncoder().encode('#WAV01:kick.wav\n#WAVCMD 00 01 50\n#BMPZY:_BGA.wmv\n#BANNER:banner.png\n');
+    expect(scanChartFileReferences('x.bms', bms)).toEqual({
+      sounds: ['kick.wav'],
+      images: ['_BGA.wmv', 'banner.png'],
+    });
+  });
+
   test('lists the files a bmson chart names', () => {
     const bmson = new TextEncoder().encode(
       JSON.stringify({
