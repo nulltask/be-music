@@ -7,6 +7,7 @@ import { Bench } from 'tinybench';
 import * as jsonAPI from '@be-music/chart-source';
 import * as parserAPI from '@be-music/chart-parser';
 import type { RenderResult } from '@be-music/chart-audio-renderer';
+import { LARGE_BMS_TEXT, LARGE_BMSON_TEXT } from './chart-fixtures.ts';
 import { parseNonNegativeCLINumber, parsePositiveCLINumber, resolveCLIValue, runCLIMain } from './cli-utils.ts';
 import {
   convertTaskResult,
@@ -347,6 +348,7 @@ async function createBenchFixtures(): Promise<BenchFixtures> {
   const sampleJsonIR = parserAPI.parseChart(jsonText, 'json');
   const controlFlowJSON = parserAPI.parseBMS(BENCH_BMS_TEXT);
   const emptyBmsJSON = jsonAPI.createEmptyJSON('bms');
+  const largeControlFlowJSON = parserAPI.parseBMS(LARGE_BMS_TEXT);
 
   await writeFile(bmsPath, BENCH_BMS_TEXT, 'utf8');
   await writeFile(bmsonPath, BENCH_BMSON_TEXT, 'utf8');
@@ -373,6 +375,12 @@ async function createBenchFixtures(): Promise<BenchFixtures> {
     sampleJsonIR,
     controlFlowJSON,
     emptyBmsJSON,
+    largeBMSText: LARGE_BMS_TEXT,
+    largeBMSBuffer: Buffer.from(LARGE_BMS_TEXT, 'utf8'),
+    largeBmsonText: LARGE_BMSON_TEXT,
+    largeControlFlowJSON,
+    largeBmsJSON: parserAPI.resolveBMSControlFlow(largeControlFlowJSON, { random: () => 0.25 }),
+    largeBmsonJSON: parserAPI.parseBmson(LARGE_BMSON_TEXT),
     eventA,
     eventB,
     fractionItems,

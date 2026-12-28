@@ -135,8 +135,12 @@ export function registerLR2SkinStateExportsCases(define: DefineBenchmarkCase): v
     },
   });
   define('skin-lr2.state.resolveLR2ChartFeatures', {
-    run: () => {
-      lr2StateAPI.resolveLR2ChartFeatures(BENCH_CHART.chart);
+    revision: 2,
+    run: (fixtures) => {
+      // A new chart object each time, which no cache knows; the second call finds its features in the cache.
+      const chart = { ...fixtures.largeControlFlowJSON };
+      lr2StateAPI.resolveLR2ChartFeatures(chart);
+      lr2StateAPI.resolveLR2ChartFeatures(chart);
     },
   });
   define('skin-lr2.state.resolveLR2DecideState', {

@@ -15,7 +15,7 @@ import type { LR2Skin } from '@be-music/skin-lr2';
 import { parseBeatorajaCourseData, parseBeatorajaRandomCourseData } from '@be-music/player-engine/course';
 import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
-import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
+import type { BenchFixtures, DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
 /** Minimal stand-in for an `AudioContext` (Node has none) — enough for `masterOutput` to create and wire its gain. */
 const BENCH_AUDIO_CONTEXT = {
@@ -354,24 +354,32 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
       playerBrowserAPI.checkBrowserCompat();
     },
   });
+  const largeChartSource = ({ largeBMSBuffer }: BenchFixtures) => ({
+    ...BENCH_SOURCE,
+    files: new Map([['Songs/Bench/main.bms', largeBMSBuffer]]),
+  });
   define('player-browser.computeChartFileSHA256', {
-    run: async () => {
-      await playerBrowserAPI.computeChartFileSHA256(BENCH_SOURCE, 'Songs/Bench/main.bms');
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeChartFileSHA256(largeChartSource(fixtures), 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.computeChartFileHashes', {
-    run: async () => {
-      await playerBrowserAPI.computeChartFileHashes(BENCH_SOURCE, 'Songs/Bench/main.bms');
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeChartFileHashes(largeChartSource(fixtures), 'Songs/Bench/main.bms');
     },
   });
   define('player-browser.md5HexOfBytes', {
-    run: () => {
-      playerBrowserAPI.md5HexOfBytes(BENCH_BYTES);
+    revision: 2,
+    run: (fixtures) => {
+      playerBrowserAPI.md5HexOfBytes(fixtures.largeBMSBuffer);
     },
   });
   define('player-browser.computeSHA256Hex', {
-    run: async () => {
-      await playerBrowserAPI.computeSHA256Hex(BENCH_BYTES);
+    revision: 2,
+    run: async (fixtures) => {
+      await playerBrowserAPI.computeSHA256Hex(fixtures.largeBMSBuffer);
     },
   });
   define('player-browser.parsedChartPathKind', {
@@ -387,7 +395,9 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
     },
   });
   define('player-browser.parseChartThroughCache', {
-    run: async () => {
+    revision: 2,
+    run: async (fixtures) => {
+      const file = { path: 'Songs/Bench/main.bms', bytes: fixtures.largeBMSBuffer };
       const entries = new Map<string, Awaited<ReturnType<typeof playerBrowserAPI.parseChartThroughCache>>>();
       const cache = {
         get: async (key: string) => entries.get(key),
@@ -395,8 +405,8 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
           entries.set(key, value);
         },
       };
-      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
-      await playerBrowserAPI.parseChartThroughCache({ path: 'Songs/Bench/main.bms', bytes: BENCH_BYTES }, cache);
+      await playerBrowserAPI.parseChartThroughCache(file, cache);
+      await playerBrowserAPI.parseChartThroughCache(file, cache);
     },
   });
   define('player-browser.chartFileHashesOfCacheKey', {
