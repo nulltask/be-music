@@ -34,21 +34,22 @@ function setup(mode: JudgeTimingAutoAdjust = 'BEATORAJA', audioSession?: { playG
 
 test('records every accepted calibration before publishing it, including several hits in one frame', () => {
   const play = setup();
+  play.timing.value = 100;
   play.effect({ kind: 'judge-combo', seconds: 1.9, judge: 'GOOD', combo: 1, channel: '16', signedDeltaMs: 150 });
   play.effect({ kind: 'judge-combo', seconds: 1.95, judge: 'GREAT', combo: 2, channel: '11', signedDeltaMs: -45 });
   expect(play.recordOptionChange.mock.calls).toEqual([
-    [2, { judgeTimingMs: 505 }],
-    [2, { judgeTimingMs: 503 }],
+    [2, { judgeTimingMs: 105 }],
+    [2, { judgeTimingMs: 104 }],
   ]);
   expect(play.pushCommand.mock.calls).toEqual([
-    [{ kind: 'judge-timing', value: 505 }],
-    [{ kind: 'judge-timing', value: 503 }],
+    [{ kind: 'judge-timing', value: 105 }],
+    [{ kind: 'judge-timing', value: 104 }],
   ]);
-  expect(play.timing.value).toBe(503);
+  expect(play.timing.value).toBe(104);
   expect(play.publishJudgeCombo).toHaveBeenCalledTimes(2);
-  // A later manual adjustment is the next sample's base.
+  // A later manual adjustment is the next sample's base; the half millisecond left over still counts.
   play.timing.value = -10;
-  play.effect({ kind: 'judge-combo', seconds: 2, judge: 'PERFECT', combo: 3, signedDeltaMs: 15 });
+  play.effect({ kind: 'judge-combo', seconds: 2, judge: 'PERFECT', combo: 3, signedDeltaMs: 45 });
   expect(play.timing.value).toBe(-9);
 });
 

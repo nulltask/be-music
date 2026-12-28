@@ -2128,9 +2128,16 @@ function registerLanesCases(define: DefineBenchmarkCase): void {
       lanesAPI.drawLaneRandomIndex(9, () => 0.5);
     },
   });
+  const judgeTimingCorrection = displayAPI.createBeatorajaJudgeTimingCorrection();
   define('player-engine.display.adjustBeatorajaJudgeTiming', {
+    revision: 2,
     run() {
-      displayAPI.adjustBeatorajaJudgeTiming(0, 'GREAT', 45);
+      displayAPI.adjustBeatorajaJudgeTiming(0, judgeTimingCorrection, 'GREAT', 45);
+    },
+  });
+  define('player-engine.display.createBeatorajaJudgeTimingCorrection', {
+    run() {
+      displayAPI.createBeatorajaJudgeTimingCorrection();
     },
   });
   define('player-engine.display.resolveJudgeTimingAutoAdjust', {
