@@ -514,6 +514,15 @@ function mountDraftSettingsPages(pages: Hono<AppEnv>) {
 export function createPages() {
   const pages = new Hono<AppEnv>();
 
+  // Keep the published table files available to existing clients while hiding the HTML pages and forms.
+  for (const path of ['/courses/*', '/difficulty-tables/*', '/tables/*', '/studio/courses', '/studio/tables']) {
+    pages.use(path, async (c, next) => {
+      if (c.env.SHOW_COURSES_AND_TABLES === 'true' || /^\/tables\/[^/]+\/(header|data)\.json$/.test(c.req.path))
+        return next();
+      return c.notFound();
+    });
+  }
+
   pages.get('/assets/upload-zip.js', (c) =>
     c.body(UPLOAD_ZIP_JS, 200, {
       'content-type': 'text/javascript; charset=utf-8',

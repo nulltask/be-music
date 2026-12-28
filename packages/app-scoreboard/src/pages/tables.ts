@@ -116,6 +116,7 @@ export function PlayerTablesCard(
  * three rulesets side by side, and with `?level=` the charts of that level (docs/scoreboard.md section 10).
  */
 export async function playerTablePage(c: PageContext<'/players/:handle/tables/:tableId'>) {
+  if (c.env.SHOW_TABLE_PROGRESS !== 'true') return notFound(c, 'page');
   const db = openDatabase(c.env.DB);
   const player = await loadPlayer(db, c.req.param('handle'));
   if (player === undefined) return (await redirectFormerHandle(c, c.req.param('handle'))) ?? notFound(c, 'player');

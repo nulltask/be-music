@@ -163,6 +163,7 @@ export interface PageMeta {
   ruleset: RulesetId;
   /** The language the page is in. */
   locale: Locale;
+  showEvents?: boolean;
   /** The signed-in player, or null. */
   viewer: Viewer | null;
   /** The services' origins the deployment configures (`configuredServiceOrigins`); the rest follow this page's host. */
@@ -178,7 +179,7 @@ export interface PageMeta {
  * player's icon, opening a menu with their page, Settings and Sign out. The buttons are wired by the client script
  * (client/main.ts); `data-account-status` shows what went wrong.
  */
-function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
+function AccountMenu(props: Pick<PageMeta, 'viewer' | 'showEvents'>, messages: Messages) {
   const t = messages;
   const viewer = props.viewer;
   if (viewer === null) {
@@ -219,9 +220,15 @@ function AccountMenu(props: { viewer: Viewer | null }, messages: Messages) {
         >${EntityIcon({ kind: 'player', size: 'md', class: 'text-current' })}${t.account.yourPage}</a
       ><a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/rivals"
         >${EntityIcon({ kind: 'rivals', size: 'md', class: 'text-current' })}${t.account.rivals}</a
-      ><a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/events"
-        >${EntityIcon({ kind: 'event', size: 'md', class: 'text-current' })}${t.account.events}</a
-      ><a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/settings"
+      >
+      ${
+        props.showEvents
+          ? html`<a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/events"
+              >${EntityIcon({ kind: 'event', size: 'md', class: 'text-current' })}${t.account.events}</a
+            >`
+          : nothing
+      }
+      <a class="hover:bg-muted flex items-center gap-2 rounded-md px-2 py-1.5" href="/settings"
         >${EntityIcon({ kind: 'settings', size: 'md', class: 'text-current' })}${t.account.settings}</a
       ><button
         type="button"
@@ -552,7 +559,7 @@ export function Layout(props: { meta: PageMeta; children: PageContent }) {
               data-side="bottom"
               aria-label=${t.nav.help ?? nothing}
               >${EntityIcon({ kind: 'help', size: 'md', class: 'text-current' })}</a
-            >${AccountMenu({ viewer: props.meta.viewer }, t)}<a
+            >${AccountMenu(props.meta, t)}<a
               class="btn lg:before:hidden"
               data-size="sm"
               href=${props.meta.services?.play ?? playerAppHref(props.meta.url)}
