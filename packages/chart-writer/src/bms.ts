@@ -484,10 +484,17 @@ function renderObjectLines(group: GroupedEventLine, rules: ObjectLineRules, maxR
   if (layers.length === 0) return [`${prefix}${'00'.repeat(resolution)}`];
   return layers.map((layer) => {
     const length = layers.length === 1 ? resolution : chooseResolution(layer, maxResolution, cells);
-    const line = Array.from({ length }, () => '00');
+    const line = emptyCells(length);
     for (const event of layer) line[resolveCellIndex(event, length)] = event.value;
     return `${prefix}${line.join('')}`;
   });
+}
+
+/** The cells of a line without objects. */
+function emptyCells(length: number): string[] {
+  const cells: string[] = [];
+  for (let index = 0; index < length; index += 1) cells.push('00');
+  return cells;
 }
 
 function resolveCellIndex(event: BeMusicEvent, resolution: number): number {
@@ -634,13 +641,49 @@ function serializeBMSObjectLineEvents(
   rules: ObjectLineRules,
 ): string[] {
   const normalizedChannel = normalizeChannel(channel);
-  const lineEvents = sortEvents(events).filter(
+  const lineEvents = events.filter(
     (event) =>
       event.measure === measure &&
       normalizeChannel(event.channel) === normalizedChannel &&
       normalizeObjectKey(event.value, rules.base) !== '00',
   );
-  return groupEvents(lineEvents, rules).flatMap((group) => renderObjectLines(group, rules));
+  if (lineEvents.length === 0) return [];
+  const line = renderUnstackedLine(measure, normalizedChannel, lineEvents, rules);
+  if (line !== undefined) return [line];
+  return groupEvents(sortEvents(lineEvents), rules).flatMap((group) => renderObjectLines(group, rules));
+}
+
+/**
+ * The line `renderObjectLines` makes of objects each on a cell of its own, as those of a line that was read are.
+ * `undefined` when two share a cell or were written on grids that need a line each.
+ */
+function renderUnstackedLine(
+  measure: number,
+  channel: string,
+  events: readonly BeMusicEvent[],
+  rules: ObjectLineRules,
+): string | undefined {
+  const grid = keptGrid(events[0]!, channel, rules);
+  for (const event of events) if (keptGrid(event, channel, rules) !== grid) return undefined;
+  const resolution = chooseResolution(events, undefined, grid);
+  const cells = emptyCells(resolution);
+  for (const event of events) {
+    const index = resolveCellIndex(event, resolution);
+    if (cells[index] !== '00') return undefined;
+    cells[index] = normalizeObjectKey(event.value, rules.base);
+  }
+  return `#${toMeasure(Math.floor(measure))}${channel}:${cells.join('')}`;
+}
+
+/** The number of cells of the line an object was written on, where the output keeps it. */
+function keptGrid(
+  event: BeMusicEvent,
+  channel: string,
+  { keepLongNoteGrid }: Pick<ObjectLineRules, 'keepLongNoteGrid'>,
+): number | undefined {
+  return keepLongNoteGrid && (channel[0] === '5' || channel[0] === '6')
+    ? normalizePositiveInt(event.position[1], 1)
+    : undefined;
 }
 
 interface GroupedEventLine {
@@ -651,16 +694,13 @@ interface GroupedEventLine {
   cells?: number;
 }
 
-function groupEvents(events: BeMusicEvent[], { base, keepLongNoteGrid }: ObjectLineRules): GroupedEventLine[] {
+function groupEvents(events: BeMusicEvent[], rules: ObjectLineRules): GroupedEventLine[] {
   const groupedByMeasure = new Map<number, Map<string, GroupedEventLine>>();
   for (const event of events) {
     const measure = Math.max(0, Math.floor(event.measure));
     const channel = normalizeChannel(event.channel);
     const { numerator, denominator } = resolveEventFraction(event);
-    const cells =
-      keepLongNoteGrid && (channel[0] === '5' || channel[0] === '6')
-        ? normalizePositiveInt(event.position[1], 1)
-        : undefined;
+    const cells = keptGrid(event, channel, rules);
     const groupedByChannel = groupedByMeasure.get(measure) ?? new Map<string, GroupedEventLine>();
     if (!groupedByMeasure.has(measure)) {
       groupedByMeasure.set(measure, groupedByChannel);
@@ -675,14 +715,14 @@ function groupEvents(events: BeMusicEvent[], { base, keepLongNoteGrid }: ObjectL
       measure,
       channel,
       position: [numerator, denominator],
-      value: normalizeObjectKey(event.value, base),
+      value: normalizeObjectKey(event.value, rules.base),
       ...(event.bmsLineOrder !== undefined ? { bmsLineOrder: event.bmsLineOrder } : {}),
     });
   }
   return [...groupedByMeasure.values()].flatMap((groupedByChannel) => [...groupedByChannel.values()]);
 }
 
-function chooseResolution(events: BeMusicEvent[], maxResolution?: number, cells = 1): number {
+function chooseResolution(events: readonly BeMusicEvent[], maxResolution?: number, cells = 1): number {
   let resolution = cells;
   if (typeof maxResolution === 'number' && resolution >= maxResolution) {
     return maxResolution;
