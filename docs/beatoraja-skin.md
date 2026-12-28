@@ -713,8 +713,9 @@ The browser gameplay path mounts every chart variant the parser discovers — `5
   moves it counts as off the canvas.
 - **Select screen**: a Lua select skin is loaded again on every return to the screen, as beatoraja loads it, since its
   functions keep state. A JSON one is taken again as it is.
-- **Load-time state**: a result skin that reads the play as it is loaded (Lua, and `main_state` in it) gets the play it is
-  about to show (`createBeatorajaResultLoadState`).
+- **Load-time state**: a decide or result skin that reads the play as it is loaded (Lua, and `main_state` in it) gets the
+  play it is about to show (`createBeatorajaDecideLoadState`, `createBeatorajaResultLoadState`). On the decide screen the
+  play reads as still loading.
 
 What it draws differently from beatoraja:
 

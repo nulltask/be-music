@@ -10,7 +10,7 @@ import type { PixiSceneHost } from '../../host/scene-host.ts';
 import type { BeatorajaRenderContext } from '../../skin/beatoraja/render.ts';
 import type { BeatorajaTextureCache } from '../../skin/beatoraja/textures.ts';
 import type { DecideFrame } from '../types.ts';
-import { BeatorajaDecideView } from './decide-view.ts';
+import { BeatorajaDecideView, createBeatorajaDecideLoadState } from './decide-view.ts';
 
 const chart = createEmptyJSON('bms');
 chart.metadata.difficulty = 3;
@@ -214,5 +214,33 @@ describe('BeatorajaDecideView', () => {
     await view.attach(HOST, () => undefined);
     view.draw(frame());
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('createBeatorajaDecideLoadState', () => {
+  const load = (overrides: Partial<LibraryChart> = {}) =>
+    createBeatorajaDecideLoadState({
+      chart: { ...CHART, ...overrides },
+      playChart: chart,
+      playOptions: DEFAULT_PLAY_OPTIONS,
+      playerName: 'DJ',
+    });
+
+  it('reads the play about to start as the screen will, and starts nothing', () => {
+    const state = load({ playLevel: 5, totalNotes: 17 });
+    expect(state.number?.(96)).toBe(5);
+    expect(state.number?.(74)).toBe(17);
+    expect(state.text?.(2)).toBe('DJ');
+    expect(state.text?.(10)).toBe('Chart');
+    expect(state.option?.(BEATORAJA_OP.DIFFICULTY_HYPER)).toBe(true);
+    expect(state.option?.(BEATORAJA_OP.DIFFICULTY_ANOTHER)).toBe(false);
+    // The play has not loaded yet.
+    expect(state.option?.(BEATORAJA_OP.NOW_LOADING)).toBe(true);
+    expect(state).not.toHaveProperty('setTimer');
+    expect(state).not.toHaveProperty('eventExec');
+  });
+
+  it('reads each chart its own level', () => {
+    expect([5, 12].map((playLevel) => load({ playLevel }).number?.(96))).toEqual([5, 12]);
   });
 });

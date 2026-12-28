@@ -13,7 +13,7 @@ import {
 import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import type { LR2Skin } from '@be-music/skin-lr2';
 import { parseBeatorajaCourseData, parseBeatorajaRandomCourseData } from '@be-music/player-engine/course';
-import type { LibraryChart, PlayResult } from '@be-music/player-scene-model';
+import { DEFAULT_PLAY_OPTIONS, type LibraryChart, type PlayResult } from '@be-music/player-scene-model';
 import { Container } from 'pixi.js';
 import type { DefineBenchmarkCase } from '../../../scripts/bench/exports.types.ts';
 
@@ -466,6 +466,17 @@ export function registerPlayerBrowserExportsCases(define: DefineBenchmarkCase): 
         scene.exit();
         scene.dispose();
       }
+    },
+  });
+  define('player-browser.createBeatorajaDecideLoadState', {
+    run: () => {
+      playerBrowserAPI
+        .createBeatorajaDecideLoadState({
+          chart: BENCH_SONG,
+          playChart: BENCH_SONG.chart,
+          playOptions: DEFAULT_PLAY_OPTIONS,
+        })
+        .number?.(96);
     },
   });
   define('player-browser.createBeatorajaResultLoadState', {
