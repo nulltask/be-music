@@ -122,12 +122,12 @@ export function placementOf(
 /** A source with its picture, or `undefined` when the skin declares no picture at its `gr`. */
 export function imageRectOf(context: ParseContext, source: SourceRect): LR2ImageRect | undefined {
   const imagePath = resolveImagePath(context, source.gr);
-  return imagePath === undefined ? undefined : { ...rectOf(source), imagePath };
+  return imagePath === undefined ? undefined : withPath(source, imagePath);
 }
 
-function rectOf(source: SourceRect): Omit<LR2ImageRect, 'imagePath'> {
-  const { gr: _gr, ...rect } = source;
-  return rect;
+/** Written out rather than spread: a large skin makes thousands, and leaving `gr` out of a spread is slow. */
+function withPath({ x, y, w, h, divx, divy, cycle, timer }: SourceRect, imagePath: string): LR2ImageRect {
+  return { x, y, w, h, divx, divy, cycle, timer, imagePath };
 }
 
 /** Joins each source of a paired list with its destination chain and picture; an incomplete one is dropped. */
@@ -137,11 +137,13 @@ function pairElements<Entry extends { source: SourceRect }, Element>(
   groups: readonly (readonly LR2DestinationRect[])[],
   build: (entry: Entry, source: LR2ImageRect, placement: ElementPlacement) => Element,
 ): Element[] {
-  return entries.flatMap((entry, index) => {
+  const elements: Element[] = [];
+  for (const [index, entry] of entries.entries()) {
     const placement = placementOf(context, groups[index]);
     const source = placement ? imageRectOf(context, entry.source) : undefined;
-    return placement && source ? [build(entry, source, placement)] : [];
-  });
+    if (placement && source) elements.push(build(entry, source, placement));
+  }
+  return elements;
 }
 
 /** The same for the slots of an indexed command. */
@@ -309,7 +311,7 @@ function createChartElements(context: ParseContext, slots: ParseContext['scoreCh
     }
     const { source, ...chart } = slot.source;
     const imagePath = resolveImagePath(context, source.gr) ?? context.imagePaths[0] ?? '';
-    elements.push({ source: { ...rectOf(source), imagePath, index, ...chart }, ...placement });
+    elements.push({ source: { ...withPath(source, imagePath), index, ...chart }, ...placement });
   }
   return elements;
 }
