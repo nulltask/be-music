@@ -7,7 +7,13 @@ import { REPORT_CATEGORIES } from '../db/schema.ts';
 import { Problem } from '../http/problem.ts';
 import { problemText } from '../http/problem-text.ts';
 import { deliverOutbox } from '../api/v0-releases.ts';
-import { fileReport, reportSchema } from '../releases/reports.ts';
+import {
+  fileReport,
+  reportSchema,
+  RIGHTS_REPORT_FIELDS,
+  RIGHTS_REPORT_LENGTHS,
+  type RightsReportField,
+} from '../releases/reports.ts';
 import { authorOrSignIn, frameFor, idParam, page, parse, text } from './page-kit.ts';
 
 type Category = (typeof REPORT_CATEGORIES)[number];
@@ -26,13 +32,23 @@ const TEXT = {
       broken: 'It does not load or play',
       other: 'Something else',
     } satisfies Record<Category, string>,
-    rightsLead:
-      'A rights report suspends distribution until a moderator reviews the case and makes a decision. Include your contact details.',
     details: 'Details',
     contact: 'Contact (an email address or a URL; required for a rights report)',
+    rights: 'About the right (all required)',
+    rightsLead: 'A rights report suspends distribution until a moderator reviews the case and makes a decision.',
+    name: 'Name of the rights holder or their agent',
+    work: 'The work (the song, sound, image or chart, and where it was published)',
+    basis: 'Basis of the right (for example, you made the work, or its rights holder asked you to act for them)',
     submit: 'Send the report',
     sent: 'Thank you. The moderators will look at your report.',
-    contactRequired: 'Include your contact details when reporting a rights violation.',
+    missing: 'A rights report also needs: ',
+    fields: {
+      name: 'the name',
+      contact: 'the contact',
+      work: 'the work',
+      basis: 'the basis of the right',
+    } satisfies Record<RightsReportField, string>,
+    separator: ', ',
   },
   ja: {
     heading: 'このリリースを通報する',
@@ -46,20 +62,29 @@ const TEXT = {
       broken: '読み込めない、プレイできない',
       other: 'その他',
     } satisfies Record<Category, string>,
-    rightsLead:
-      '権利侵害の通報があると、モデレーターが判断するまで該当するリリースの配信を停止します。連絡先を書いてください。',
     details: '詳しい内容',
     contact: '連絡先（メールアドレスか URL。権利侵害の通報では必須）',
+    rights: '権利について（すべて必須）',
+    rightsLead: '権利侵害の通報があると、モデレーターが判断するまで該当するリリースの配信を停止します。',
+    name: '権利者または代理人の氏名',
+    work: '対象の作品（曲、音声、画像、譜面など。公開されている場所も）',
+    basis: '権利の根拠（自分で制作した、権利者から依頼を受けているなど）',
     submit: '通報する',
     sent: '通報を受け付けました。モデレーターが確認します。',
-    contactRequired: '権利侵害の通報には、連絡先が必要です。',
+    missing: '権利侵害の通報には、次の項目も必要です：',
+    fields: {
+      name: '氏名',
+      contact: '連絡先',
+      work: '対象の作品',
+      basis: '権利の根拠',
+    } satisfies Record<RightsReportField, string>,
+    separator: '、',
   },
 } as const;
 
-interface ReportFormState {
+interface ReportFormState extends Partial<Record<RightsReportField, string>> {
   category?: string;
   details?: string;
-  contact?: string;
   /** Why the form was refused, in the page's language. */
   error?: string;
 }
@@ -75,7 +100,7 @@ export function reportBody(locale: Locale, releaseId: string, state: ReportFormS
         ? nothing
         : html`<div class="alert" data-variant="destructive" role="alert"><section>${state.error}</section></div>`
     }
-    <form class="grid gap-3" method="post" action=${`/report/${releaseId}`}>
+    <form class="group/report grid gap-3" method="post" action=${`/report/${releaseId}`}>
       <fieldset class="grid gap-1 text-sm">
         <legend class="font-medium">${t.category}</legend>
         ${REPORT_CATEGORIES.map(
@@ -93,7 +118,6 @@ export function reportBody(locale: Locale, releaseId: string, state: ReportFormS
             >`,
         )}
       </fieldset>
-      <p class="text-muted-foreground text-sm">${t.rightsLead}</p>
       <label class="grid gap-1 text-sm"
         >${t.details}
         <textarea
@@ -110,8 +134,24 @@ ${state.details ?? ''}</textarea
         ></label
       >
       <label class="grid gap-1 text-sm"
-        >${t.contact} <input class="input" name="contact" maxlength="254" value=${state.contact ?? ''}
+        >${t.contact}
+        <input class="input" name="contact" maxlength=${RIGHTS_REPORT_LENGTHS.contact} value=${state.contact ?? ''}
       /></label>
+      <fieldset class="hidden gap-3 text-sm group-has-[input[value=rights]:checked]/report:grid" data-rights>
+        <legend class="font-medium">${t.rights}</legend>
+        <p class="text-muted-foreground">${t.rightsLead}</p>
+        <label class="grid gap-1"
+          >${t.name} <input class="input" name="name" maxlength=${RIGHTS_REPORT_LENGTHS.name} value=${state.name ?? ''}
+        /></label>
+        ${(['work', 'basis'] as const).map(
+          (field) =>
+            html`<label class="grid gap-1"
+              >${t[field]}
+              <textarea class="textarea" name=${field} rows="3" maxlength=${RIGHTS_REPORT_LENGTHS[field]}>
+${state[field] ?? ''}</textarea>
+            </label>`,
+        )}
+      </fieldset>
       <div><button class="btn" type="submit">${actionIcon('Send')} ${t.submit}</button></div>
     </form>
   </div>`;
@@ -143,27 +183,36 @@ export function mountReportPages(pages: Hono<AppEnv>): void {
     if ('response' in author) return author.response;
     const releaseId = idParam(c);
     const form = await c.req.formData();
-    const sent = { category: text(form, 'category'), details: text(form, 'details'), contact: text(form, 'contact') };
+    const sent: ReportFormState = { category: text(form, 'category'), details: text(form, 'details') };
+    for (const field of RIGHTS_REPORT_FIELDS) {
+      const value = text(form, field);
+      if (value !== undefined) sent[field] = value;
+    }
     const frame = await frameFor(c, author.actor);
     try {
       const input = parse(reportSchema, {
+        ...sent,
         releaseId,
         category: sent.category ?? '',
         details: sent.details ?? '',
-        ...(sent.contact === undefined ? {} : { contact: sent.contact }),
       });
       await fileReport(c, author.actor, input);
       deliverOutbox(c);
     } catch (error) {
       if (!(error instanceof Problem) || error.status >= 500 || error.status === 404) throw error;
+      const t = TEXT[frame.locale];
+      const missing =
+        sent.category === 'rights'
+          ? RIGHTS_REPORT_FIELDS.filter((field) => error.issues?.some((issue) => issue.path === field))
+          : [];
       const explained =
-        error.issues?.some((issue) => issue.path === 'contact') === true
-          ? TEXT[frame.locale].contactRequired
+        missing.length > 0
+          ? t.missing + missing.map((field) => t.fields[field]).join(t.separator)
           : (problemText(frame.locale, error.code) ?? error.message);
       return page(
         c,
         frame,
-        TEXT[frame.locale].heading,
+        t.heading,
         reportBody(frame.locale, releaseId, { ...sent, error: explained }),
         error.status,
       );
