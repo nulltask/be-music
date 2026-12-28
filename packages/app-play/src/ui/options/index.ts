@@ -39,7 +39,7 @@ import { readStoredCourseTableURLs, removedDefaultCourseTableURLs } from '../../
 import { readStoredBemuseServerURLs } from '../../bemuse-server.ts';
 import { readStoredExternalSources } from '../../services/external-sources.ts';
 import type { LibraryAddRequest } from '../../services/registry-library.ts';
-import { captureOptionSettings } from '../../option-settings.ts';
+import { captureOptionSettings, type OptionSettingsDocument } from '../../option-settings.ts';
 import { optionSettingsSync } from '../../option-settings-sync.ts';
 import type { FamilyDispatchState } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
@@ -549,6 +549,7 @@ export class OptionsDialog {
    * its options, placing each by its id. An option the layout hides is still made, so its value and behaviour stay.
    */
   public buildGUI(): void {
+    optionSettingsSync.open(this.captureSettings());
     const dialog = document.querySelector<HTMLDialogElement>('#options-modal');
     const body = document.querySelector<HTMLElement>('#options-modal-body');
     if (dialog === null || body === null) return;
@@ -647,6 +648,11 @@ export class OptionsDialog {
    * Status and the FPS graph are not settings and do not come through here.
    */
   public scheduleSettingsSave(mode?: { url: string; folderOnly: boolean }): void {
+    optionSettingsSync.save(this.captureSettings(mode));
+    if (mode) this.library.membership.refreshSourceModes();
+  }
+  /** Every setting as it is now, with `mode` as where the songs of one source are listed. */
+  private captureSettings(mode?: { url: string; folderOnly: boolean }): OptionSettingsDocument {
     const courseTableURLs = readStoredCourseTableURLs();
     const bemuseServerURLs = readStoredBemuseServerURLs();
     const externalSources = readStoredExternalSources();
@@ -654,7 +660,7 @@ export class OptionsDialog {
     if (mode?.folderOnly) folders.add(mode.url);
     else if (mode && folders.delete(mode.url)) recordSourceAddition(mode.url, Date.now());
     const active = [...bemuseServerURLs, ...externalSources.map((source) => source.url)];
-    const document = captureOptionSettings(this.guiState, {
+    return captureOptionSettings(this.guiState, {
       folderOnlySourceURLs: active.filter((url) => folders.has(url)),
       compressorTuning: this.compressorTunings,
       skinSettings: this.skinSettings.current,
@@ -665,8 +671,6 @@ export class OptionsDialog {
       favorites: readStoredFavorites(),
       workerCount: getBrowserWorkerCount(),
     });
-    optionSettingsSync.save(document);
-    if (mode) this.library.membership.refreshSourceModes();
   }
   /**
    * Options read when a play starts, which are disabled while one runs (`lockReplayOptionsForPlay`); returns the
