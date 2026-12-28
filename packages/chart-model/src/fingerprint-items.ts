@@ -1330,17 +1330,18 @@ export function dropNoOpChanges(
 }
 
 /**
- * SPEED is interpolated linearly (in beats) between keyframes and holds the last one's value after it. Before the first
- * keyframe it ramps from 1 at measure 0, position 0, as beatoraja ramps from 1.0 at time 0; a keyframe at that position
- * applies at once instead. So the curve runs through a head keyframe (0, 1), replaced by a keyframe at 0, and the
- * keyframes. Within each maximal run of equal consecutive values (head included) only the run's first and last
- * keyframes matter, and the trailing run only its first. The head is written only when a keyframe at 0 sets a value
- * other than 1, so a curve that is 1 throughout has no keyframes.
+ * SPEED is interpolated linearly (in beats) between keyframes, and holds the first one's value before it and the last
+ * one's after it, as in Bemuse and beatoraja 0.9.0. So the curve runs through a head keyframe of the first value at
+ * measure 0, position 0, whether the chart has one there or not. Within each maximal run of equal consecutive values
+ * (head included) only the run's first and last keyframes matter, and the trailing run only its first. The head is
+ * written only when its value is not 1, so a curve that is 1 throughout has no keyframes.
  */
 function dropRedundantSpeedKeyframes(sorted: ReadonlyArray<TimelineItem>): TimelineItem[] {
+  const opening = sorted[0];
+  if (opening === undefined) return [];
   const origin: FpTime = { m: 0, n: 0, d: 1 };
-  const explicitHead = sorted[0] !== undefined && compareTime(sorted[0].t, origin) === 0 ? sorted[0] : undefined;
-  const head: TimelineItem = explicitHead ?? { t: origin, type: 'speed', v: RATIONAL_ONE };
+  const explicitHead = compareTime(opening.t, origin) === 0;
+  const head: TimelineItem = explicitHead ? opening : { t: origin, type: 'speed', v: opening.v };
   const points = explicitHead ? sorted : [head, ...sorted];
   const runs: Array<{ first: TimelineItem; last: TimelineItem }> = [];
   for (const item of points) {
