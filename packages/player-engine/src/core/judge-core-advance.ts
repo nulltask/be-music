@@ -37,6 +37,7 @@ import {
   markLandmineJudged,
   markScorableJudged,
   noteOwesTailMiss,
+  passChargedNote,
   resolveMissDeadlineSeconds,
   resolveMissDeadlineUs,
   setCombo,
@@ -706,7 +707,11 @@ function applyMissedScorableNotes(
     if (typeof note.endBeat === 'number' && Number.isFinite(note.endBeat) && note.endBeat > note.beat) {
       note.visibleUntilBeat = note.endBeat;
     }
-    if (isJudgingClosed(state)) {
+    const owesTailMiss = noteOwesTailMiss(config.ruleset, note);
+    // A note that drew its one miss before goes by without another. The tail of a charge note is still to be missed.
+    const charged = note.missDeltaMs !== undefined;
+    if (charged) passChargedNote(state, note, emit);
+    if (isJudgingClosed(state) || (charged && !owesTailMiss)) {
       continue;
     }
     applyJudgeToSummary(state.summary, 'POOR', state.scoreTracker);
@@ -735,7 +740,7 @@ function applyMissedScorableNotes(
       channel: note.channel,
       signedDeltaMs: (referenceSeconds - note.seconds) * 1000,
     });
-    if (noteOwesTailMiss(config.ruleset, note)) {
+    if (owesTailMiss && !charged) {
       applyTailMissPoor(state, referenceSeconds, emit);
       if (!state.config.omitTraceEffects) {
         emit({
@@ -1271,7 +1276,8 @@ export function finishJudgeState(state: JudgeCoreState, totalSeconds: number, em
       outstandingPastReversal = true;
       continue;
     }
-    missingCount += 1;
+    if (note.missDeltaMs !== undefined) passChargedNote(state, note, emit);
+    else missingCount += 1;
     if (noteOwesTailMiss(ruleset, note)) {
       missingCount += 1;
     }

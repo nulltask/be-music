@@ -614,7 +614,8 @@
               "type": "NORMAL",
               "final": 1.666667,
               "cleared": false
-            }
+            },
+            "judgedNotes": 144
           },
           "dx": {
             "ruleset": "dx/0",
@@ -698,6 +699,7 @@
               "bad": 0,
               "poor": 144,
               "emptyPoor": 0,
+              "judgedNotes": 144,
               "exScore": 0,
               "score": 0,
               "combo": 0,
@@ -813,7 +815,8 @@
               "type": "NORMAL",
               "final": 100,
               "cleared": true
-            }
+            },
+            "judgedNotes": 144
           },
           "dx": {
             "ruleset": "dx/0",
@@ -897,6 +900,7 @@
               "bad": 0,
               "poor": 0,
               "emptyPoor": 0,
+              "judgedNotes": 144,
               "exScore": 288,
               "score": 288,
               "combo": 144,
@@ -1012,7 +1016,9 @@
               "type": "NORMAL",
               "final": 5.972238,
               "cleared": false
-            }
+            },
+            "judgedNotes": 144,
+            "fullCombo": false
           },
           "dx": {
             "ruleset": "dx/0",
@@ -1096,6 +1102,7 @@
               "bad": 16,
               "poor": 20,
               "emptyPoor": 0,
+              "judgedNotes": 144,
               "exScore": 126,
               "score": 126,
               "combo": 0,
@@ -1110,7 +1117,8 @@
                 "type": "NORMAL",
                 "survival": false,
                 "failedMidPlay": false
-              }
+              },
+              "fullCombo": false
             },
             "dx": {
               "total": 144,

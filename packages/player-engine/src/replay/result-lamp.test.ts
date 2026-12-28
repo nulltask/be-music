@@ -110,6 +110,12 @@ describe('resolveRulesetResultMissCount', () => {
     expect(resolveRulesetResultMissCount(mines)).toBe(9);
   });
 
+  test('the play’s own count tells the notes never judged where a note goes by without a POOR', () => {
+    const early = { ...result({ type: 'HARD', cleared: false }), noteCount: 40, judgedNotes: 22 };
+    // 1 BAD + 1 POOR + 3 empty POORs, plus the 18 notes never reached.
+    expect(resolveRulesetResultMissCount(early)).toBe(23);
+  });
+
   test('a play of a chart with `#CONDITIONAL` blocks counts the unjudged notes of the branches it took', () => {
     // 19 of the notes are judged, 5 of them (with the empty POORs) in the BP.
     const ended = { ...result({ type: 'NORMAL', cleared: true }), fullCombo: false, playedNoteCount: 19 };

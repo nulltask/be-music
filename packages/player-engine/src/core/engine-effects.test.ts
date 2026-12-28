@@ -135,7 +135,25 @@ test('an empty POOR is published with the lane pressed and what it is, a missed 
   });
   play.effect({ kind: 'judge-combo', seconds: 3, judge: 'POOR', combo: 0, channel: '12', signedDeltaMs: 300 });
   expect(play.publishJudgeCombo.mock.calls).toEqual([
-    ['POOR', 4, '21', undefined, undefined, 'empty', -300],
-    ['POOR', 0, '12', undefined, 300, undefined, undefined],
+    ['POOR', 4, '21', undefined, undefined, 'empty', -300, undefined],
+    ['POOR', 0, '12', undefined, 300, undefined, undefined, undefined],
+  ]);
+  play.effect({
+    kind: 'judge-combo',
+    judge: 'BAD',
+    combo: 0,
+    channel: '12',
+    signedDeltaMs: -150,
+    keepsNote: true,
+  });
+  expect(play.publishJudgeCombo.mock.calls.at(-1)).toEqual([
+    'BAD',
+    0,
+    '12',
+    undefined,
+    -150,
+    undefined,
+    undefined,
+    true,
   ]);
 });

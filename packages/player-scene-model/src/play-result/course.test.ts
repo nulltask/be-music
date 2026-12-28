@@ -127,6 +127,12 @@ describe('playResultFromCourseRun', () => {
     expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('minePoor');
   });
 
+  test('keeps the run’s own count of the notes judged', () => {
+    const score = playResultFromCourseRun(course(), { ...result, judgedNotes: 35 }, courseLog()).score;
+    expect(score.judgedNotes).toBe(35);
+    expect(playResultFromCourseRun(course(), result, courseLog()).score).not.toHaveProperty('judgedNotes');
+  });
+
   test('keeps the EX score where the ruleset scores with it', () => {
     expect(playResultFromCourseRun(course(), result, courseLog('beatoraja')).score.score).toBe(72);
   });

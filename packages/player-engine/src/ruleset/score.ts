@@ -22,6 +22,8 @@ export interface ScoreSummary {
   emptyPoor: number;
   /** LR2 mine hits already included in `poor`; not judgment notes and never a combo break. */
   minePoor?: number;
+  /** The notes judged, where the counts cannot tell (`PlayerSummary.judgedNotes`); absent otherwise. */
+  judgedNotes?: number;
   exScore: number;
   score: number;
 }
