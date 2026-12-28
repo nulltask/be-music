@@ -182,7 +182,13 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
       beatorajaThemeBGM: { decide: new Uint8Array([1, 2, 3]) } as DecideRouteDeps['beatoraja']['beatorajaThemeBGM'],
     },
     playOptions: new PlayOptionsService({ hiSpeed: 3 }),
-    guiState: { autoPlay: false, tempoEnabled: true, tempoPercent: 0, tempoPitchMode: 'pitch' as const },
+    guiState: {
+      autoPlay: false,
+      judgeRuleset: 'lr2' as const,
+      tempoEnabled: true,
+      tempoPercent: 0,
+      tempoPitchMode: 'pitch' as const,
+    },
     audio: {} as AudioService,
     beatorajaSkinOptions: { refreshBeatorajaPlaySkinOptions: vi.fn() },
     lastPlay: vi.fn<DecideRouteDeps['lastPlay']>(() => undefined),
@@ -252,7 +258,11 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
     const h = await harness();
     vi.mocked(h.deps.sceneSettings.savesScore).mockReturnValue(false);
     await h.start(chartEntry('a'), { practice: true });
-    expect(h.decides[0]!.options).toMatchObject({ volumes: h.deps.sceneSettings.volumes, savesScore: false });
+    expect(h.decides[0]!.options).toMatchObject({
+      volumes: h.deps.sceneSettings.volumes,
+      savesScore: false,
+      judgeRuleset: 'lr2',
+    });
     expect(h.deps.sceneSettings.savesScore).toHaveBeenCalledWith({ practice: true });
   });
 
