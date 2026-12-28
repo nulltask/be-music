@@ -116,7 +116,7 @@ async function loadFontFromBareFile(
   if (!text) return undefined;
   const font = parseLR2Font(text);
   const fontDir = directoryOf(fontPath);
-  const textures = await loadFontTextures(font, (relPath) => {
+  const textures = await loadFontTextures(font, fontPath, (relPath) => {
     const resolved = joinRelative(fontDir, relPath);
     return lookupCaseInsensitive(files, resolved);
   });
@@ -147,7 +147,7 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
     return undefined;
   }
   const font = parseLR2Font(text);
-  const textures = await loadFontTextures(font, (relPath) => {
+  const textures = await loadFontTextures(font, fontPath, (relPath) => {
     const normalized = normalizePath(relPath).toLowerCase();
     return archiveFiles.get(normalized)?.read();
   });
@@ -160,17 +160,23 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
 
 async function loadFontTextures(
   font: LR2BitmapFont,
+  fontPath: string,
   resolver: (relativePath: string) => Uint8Array | undefined,
 ): Promise<Map<number, Texture>> {
   const out = new Map<number, Texture>();
+  // A font may declare sheets no character is on; tricoro's bar font declares six it does not ship.
+  const drawn = new Set([...font.glyphs.values()].map((glyph) => glyph.gr));
+  const lost: string[] = [];
   await Promise.all(
     [...font.images.entries()].map(async ([gr, relPath]) => {
       const bytes = resolver(relPath);
-      if (!bytes) return;
-      const texture = await loadTextureFromBytes(bytes, relPath);
+      const texture = bytes && (await loadTextureFromBytes(bytes, relPath));
       if (texture) out.set(gr, texture);
+      else if (drawn.has(gr)) lost.push(`${relPath} (${bytes ? 'cannot be decoded' : 'not found'})`);
     }),
   );
+  // The characters on a lost sheet are not drawn, which reads as a hole in the text.
+  if (lost.length > 0) log.warn(`font ${fontPath} lacks sheets: ${lost.sort().join(', ')}`);
   return out;
 }
 

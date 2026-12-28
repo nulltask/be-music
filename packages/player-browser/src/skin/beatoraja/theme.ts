@@ -25,6 +25,9 @@ import type {
 } from '@be-music/skin-beatoraja';
 import type { ChartPlayVariant } from '@be-music/chart-model';
 import type { LoadProgressCallback } from '../../collection/types.ts';
+import { logger } from '../../logger.ts';
+
+const log = logger('beatoraja-theme');
 
 /** Single discovered skin entry, sized to live alongside its loaded byte map. */
 export interface BeatorajaThemeBundle {
@@ -59,6 +62,7 @@ export async function loadBeatorajaThemeFromFiles(
     onRead: (_path, current) => {
       options.onProgress?.({ phase: 'reading', current, total });
     },
+    onReadError: (path, error) => log.warn(`could not read a file of the beatoraja theme: ${path}`, error),
   });
   const { theme, warnings } = discoverBeatorajaTheme(fileMap);
   return { files: fileMap, theme, warnings };

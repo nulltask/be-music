@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { pickBeatorajaPlaySkin } from '@be-music/skin-beatoraja';
 import {
   chartPlayVariantForBeatorajaVariant,
@@ -54,6 +54,21 @@ describe('loadBeatorajaThemeFromFiles', () => {
     const bundle = await loadBeatorajaThemeFromFiles(files);
     expect(bundle.theme.selectSkin?.entryPath).toBe('skin/default/select.json');
     expect(bundle.warnings.length).toBeGreaterThan(0);
+  });
+
+  it('warns of a file it cannot read, and loads the theme without it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lost = new FakeFile('skin/default/system.png', enc(''));
+    lost.arrayBuffer = () => Promise.reject(new Error('gone'));
+    const bundle = await loadBeatorajaThemeFromFiles([
+      new FakeFile('skin/default/select.json', enc(jsonSkin(5))),
+      lost,
+    ]);
+    expect(bundle.theme.selectSkin?.entryPath).toBe('skin/default/select.json');
+    expect(bundle.files.has('skin/default/system.png')).toBe(false);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(' ')).toContain('skin/default/system.png');
+    warn.mockRestore();
   });
 
   it('keeps unrelated beatoraja distribution binaries deferred', async () => {
