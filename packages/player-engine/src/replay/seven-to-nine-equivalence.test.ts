@@ -1,7 +1,8 @@
 import { expect, test } from 'vite-plus/test';
 import { parseBMS } from '@be-music/chart-parser';
 import { resolveChart } from '@be-music/chart-model';
-import { autoPlay, preparePlaybackChart } from '../index.ts';
+import { preparePlaybackChart } from '../index.ts';
+import { autoPlay } from '../test-support/virtual-player.ts';
 import { applySevenToNine } from '../lanes.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';

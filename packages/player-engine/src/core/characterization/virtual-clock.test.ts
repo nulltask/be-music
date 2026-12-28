@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vite-plus/test';
 import { delay, getEngineScheduler } from '../engine-clock.ts';
 import { basicChart, longNoteChart } from './charts.ts';
 import { observePlay, realTime, tap, virtualTime, type PlayObservation } from './harness.ts';
-import { createVirtualClock } from './virtual-clock.ts';
+import { createVirtualClock, type VirtualClock } from './virtual-clock.ts';
 
 describe('createVirtualClock', () => {
   test('fires timers exactly when due, in time order and then in the order they were set', async () => {
@@ -17,6 +17,16 @@ describe('createVirtualClock', () => {
       fired.push(`delay@${clock.now()}`);
     });
     expect(fired).toEqual(['now@0', 'a@10', 'b@20', 'c@20', 'delay@25']);
+  });
+
+  test('refuses a second play while one runs, and takes the next once it has ended', async () => {
+    const wait = (clock: VirtualClock) => () => new Promise<void>((resolve) => clock.setTimeout(resolve, 10));
+    const [first, second] = [createVirtualClock(), createVirtualClock()];
+    const running = first.run(wait(first));
+    await expect(second.run(wait(second))).rejects.toThrow('Another play is running');
+    await running;
+    await second.run(wait(second));
+    expect(second.now()).toBe(10);
   });
 
   test('a cancelled timer does not fire', async () => {
