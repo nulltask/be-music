@@ -1337,7 +1337,7 @@ flowchart TD
 - Registry は任意外部URLをサーバで取得しない。Player の既存 `/__url-load-proxy` は対象外（§6.4）。Registry に将来proxyを実装する場合はSSRF対策、DNS再解決、redirect先再検査、内部/予約IP拒否、サイズ・時間制限が必須。
 - README、title、artist、画像・メディアは信頼しない。MarkdownをsanitizeしHTML/scriptを禁止。SVG/HTMLを生の公開インライン資産として配信しない。`X-Content-Type-Options: nosniff` と適切なCSPを設定。ユーザー素材はサブドメイン `usercontent.be-music.app`（`USER_CONTENT_ORIGIN`）に置く。[サービスと環境](./services.ja.md) §4 は別の登録ドメインを求めていたため、[ADR 0048](./adr/0048-user-content-subdomain.ja.md) で次の条件に改める。
   - **実行させない:** HTML・SVG・XML 等のスクリプトを実行しうる形式は配信しない。全応答に `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` を付ける。原本 ZIP 等のダウンロードは `Content-Disposition: attachment` で返す。
-  - **cookie を守る:** Accounts を含む全サービスの cookie を `__Host-` 付き（ホスト専用、`Domain` 属性なし）にし、サブドメインからの上書き（cookie tossing）を防ぐ。Delivery Worker は cookie を発行しない。各サービスの `__Host-be-music.session` は満たしている。Accounts（better-auth）の cookie も、cookie の接頭辞の設定で `__Host-` 付きにしている（`packages/app-dashboard/src/accounts/cookies.ts`）。
+  - **cookie を守る:** Accounts を含む全サービスの cookie のうち、認証情報を持つものとサインインの処理に使うものを `__Host-` 付き（ホスト専用、`Domain` 属性なし）にし、サブドメインからの上書き（cookie tossing）を防ぐ。設定を覚えておくだけの cookie には付けなくてもよい。どの cookie が当たるかと理由は [ADR 0048](./adr/0048-user-content-subdomain.ja.md) にある。Delivery Worker は cookie を発行しない。各サービスの `__Host-be-music.session` は満たしている。Accounts（better-auth）の cookie も、cookie の接頭辞の設定で `__Host-` 付きにしている（`packages/app-dashboard/src/accounts/cookies.ts`）。
   - **Origin で守る:** 同じ site として扱われるので SameSite は CSRF 対策にならない。更新系の操作は従来どおり Origin の完全一致で守る（[ADR 0009](./adr/0009-accounts-profiles.ja.md)）。
   - **評判を守る:** マルウェア入りの原本が上がると `be-music.app` 全体が Safe Browsing 等で危険と判定されうる。原本アーカイブを scan でマルウェア検査し（SHOULD）、Google Search Console 等でドメインの警告を監視し、通報から即時停止できるようにする。
 - 権利申告は原本配信、ブラウザ再生、トランスコード/プレビュー生成、Bemuse等第三者プレイヤー配信を区別する。差分作者は元の音源/BGAの再配布権を自動的に持たない。外部リンク参照と再ホストを区別する。権利申告の日時・規約版・主体を保存。
@@ -1399,7 +1399,7 @@ flowchart TD
 | AC-34 | 公開したコースの course fingerprint が Scoreboard と一致し、書き出した `.lr2crs`・beatoraja JSON・難易度表 header の `course` を Be-Music Play の既存パーサが同じ `CourseDefinition` として読める |
 | AC-35 | Registry の難易度表 URL を Be-Music Play と beatoraja が読め、非公開・unlisted・停止済みのリリースが掲載されず、全 entry に `md5` がある                                                          |
 | AC-36 | Dashboard がサインイン中のアカウントの Registry の要約だけを表示し、Registry が応答しなくても Dashboard の表示が壊れない                                                                          |
-| AC-37 | `usercontent.be-music.app` が HTML・SVG を配信せず、全応答に `nosniff` と `sandbox` の CSP が付き、Accounts と各サービスの cookie がすべて `__Host-` 付きである                                   |
+| AC-37 | `usercontent.be-music.app` が HTML・SVG を配信せず、全応答に `nosniff` と `sandbox` の CSP が付き、ADR 0048 が求める cookie がすべて `__Host-` 付きである                                         |
 | AC-38 | guest アカウントは公開できず、Publisher の初回公開は審査待ちになり、権利侵害の通報で対象が一時非公開になって作者に通知され、異議申立てから再公開できる                                            |
 
 テスト層: parser/resolver・schema・packerのunit、API/D1/R2のintegration、ブラウザE2E、実Bemuseとの互換性テスト、Cloudflare preview負荷テスト。小さい自作fixtureをリポジトリに置き、第三者楽曲の無断再配布を避ける。Bemuse本体の検証対象commitまたはリリースと検証日を記録する。ブラウザのオーディオautoplay制限はユーザー操作を用いたE2Eで検証する。
