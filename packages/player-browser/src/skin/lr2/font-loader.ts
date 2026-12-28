@@ -5,6 +5,7 @@ import {
   isTGAImage,
   parseLR2Font,
   type LR2BitmapFont,
+  type LR2Skin,
   openDxaArchive,
   readLR2FileBytes,
   type LR2SkinFileEntry,
@@ -12,12 +13,21 @@ import {
 import { normalizePath } from '@be-music/shared-utils/core';
 import type { LR2LoadedFont } from './bitmap-text.ts';
 import { loadTextureFromBytes as loadImageTextureFromBytes } from '../../media/textures.ts';
+import { yieldToTask } from '../../compute/yield.ts';
 import { logger } from '../../logger.ts';
 
 const log = logger('lr2-font');
 
+/** The `#LR2FONT` slots an LR2 skin draws with: those of its texts and of the titles on its bars. */
+export function listUsedLR2FontSlots(skin: Pick<LR2Skin, 'texts' | 'barLayout'>): Set<number> {
+  const slots = new Set(skin.texts.map((text) => text.font));
+  for (const title of skin.barLayout.titles) if (title !== undefined) slots.add(title.font);
+  return slots;
+}
+
 /**
- * Loads the skin's `#LR2FONT` declarations, optionally limiting them to the slots a scene uses.
+ * Loads the `#LR2FONT` declarations of a skin that are in `used` ({@link listUsedLR2FontSlots}); their sheets take
+ * megabytes, and themes declare one list of fonts for all their screens.
  * Skipping a sheet preserves the original font indices referenced by `#SRC_TEXT`.
  *
  * Each declared path can resolve to either:
@@ -34,14 +44,14 @@ const log = logger('lr2-font');
 export async function loadSkinBitmapFonts(
   fontPaths: ReadonlyArray<string>,
   files: ReadonlyMap<string, LR2SkinFileEntry>,
-  used?: ReadonlySet<number>,
+  used: ReadonlySet<number>,
 ): Promise<Map<number, LR2LoadedFont>> {
   const declared = fontPaths.filter((path) => path.length > 0).length;
   log.info(`start: ${declared}/${fontPaths.length} non-empty font slots, ${files.size} files in source`);
   const out = new Map<number, LR2LoadedFont>();
   await Promise.all(
     fontPaths.map(async (path, index) => {
-      if (path.length === 0 || (used !== undefined && !used.has(index))) return;
+      if (path.length === 0 || !used.has(index)) return;
       const loaded = await tryLoadFont(path, files);
       if (loaded) out.set(index, loaded);
     }),
@@ -55,7 +65,7 @@ async function tryLoadFont(
   files: ReadonlyMap<string, LR2SkinFileEntry>,
 ): Promise<LR2LoadedFont | undefined> {
   const lower = declaredPath.toLowerCase();
-  const direct = lookupCaseInsensitive(files, declaredPath);
+  const direct = lookupCaseInsensitive(files, declaredPath, readFontFile);
   // Direct hit on a `.dxa` declaration.
   if (lower.endsWith('.dxa')) {
     if (!direct) {
@@ -74,15 +84,15 @@ async function tryLoadFont(
   if (lower.endsWith('.lr2font')) {
     const archivePath = collapseLR2FontDirectoryToDxa(declaredPath);
     if (archivePath) {
-      const archiveBytes = lookupCaseInsensitive(files, archivePath);
-      if (archiveBytes) return loadFontFromDxa(archiveBytes, archivePath);
+      const archive = lookupCaseInsensitive(files, archivePath, readFontFile);
+      if (archive) return loadFontFromDxa(archive, archivePath);
       log.info(`miss: collapsed-dir .dxa not found: ${declaredPath} → tried ${archivePath}`);
     }
   }
   // Some themes name the path without an extension. Try both common siblings before giving up.
-  const dxa = lookupCaseInsensitive(files, `${declaredPath}.dxa`);
+  const dxa = lookupCaseInsensitive(files, `${declaredPath}.dxa`, readFontFile);
   if (dxa) return loadFontFromDxa(dxa, declaredPath);
-  const lr2font = lookupCaseInsensitive(files, `${declaredPath}.lr2font`);
+  const lr2font = lookupCaseInsensitive(files, `${declaredPath}.lr2font`, readFontFile);
   if (lr2font) return loadFontFromBareFile(lr2font, declaredPath, files);
   // Nothing matched — emit a diagnostic listing the candidate paths we tried so the user can match against their actual
   // file layout. The most common cause is a filename-encoding mismatch (Shift-JIS path in the CSV vs. UTF-8 keys in the
@@ -107,24 +117,56 @@ function collapseLR2FontDirectoryToDxa(declaredPath: string): string | undefined
   return `${normalized.slice(0, lastSlash)}.dxa`;
 }
 
+/**
+ * The characters of the fonts read so far, by the file of a skin they come from: a `.lr2font`, or a `.dxa` that holds
+ * one. A Japanese font lists thousands, and every screen of a song loads its fonts anew.
+ */
+const readFonts = new WeakMap<LR2SkinFileEntry, LR2BitmapFont>();
+
+/** A file a font is declared by. */
+interface FontFile {
+  readonly entry: LR2SkinFileEntry;
+  /** Its bytes, unless its font was read before: a file in an archive is unpacked at every read. */
+  readonly bytes: Uint8Array | undefined;
+}
+
+function readFontFile(entry: LR2SkinFileEntry | undefined): FontFile | undefined {
+  if (entry === undefined) return undefined;
+  if (readFonts.has(entry)) return { entry, bytes: undefined };
+  const bytes = readLR2FileBytes(entry);
+  return bytes && { entry, bytes };
+}
+
+/** The font of a file, read from the text of its `.lr2font` the first time; `undefined` for one that cannot be. */
+function readFontOnce(file: FontFile, readText: () => Uint8Array | undefined): LR2BitmapFont | undefined {
+  const known = readFonts.get(file.entry);
+  if (known !== undefined) return known;
+  const bytes = readText();
+  const text = bytes && decodeText(bytes);
+  if (!text) return undefined;
+  const font = parseLR2Font(text);
+  readFonts.set(file.entry, font);
+  return font;
+}
+
 async function loadFontFromBareFile(
-  bytes: Uint8Array,
+  file: FontFile,
   fontPath: string,
   files: ReadonlyMap<string, LR2SkinFileEntry>,
 ): Promise<LR2LoadedFont | undefined> {
-  const text = decodeText(bytes);
-  if (!text) return undefined;
-  const font = parseLR2Font(text);
+  const font = readFontOnce(file, () => file.bytes);
+  if (font === undefined) return undefined;
   const fontDir = directoryOf(fontPath);
   const textures = await loadFontTextures(font, fontPath, (relPath) => {
     const resolved = joinRelative(fontDir, relPath);
-    return lookupCaseInsensitive(files, resolved);
+    return lookupCaseInsensitive(files, resolved, readLR2FileBytes);
   });
   return { font, textures };
 }
 
-async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2LoadedFont | undefined> {
-  const archive = openDxaArchive(bytes);
+async function loadFontFromDxa(file: FontFile, fontPath: string): Promise<LR2LoadedFont | undefined> {
+  const bytes = file.bytes ?? readLR2FileBytes(file.entry);
+  const archive = bytes && openDxaArchive(bytes);
   if (!archive) {
     // Decode failed — most often because the archive is encrypted (the LR2 default theme bundles use a non-default key
     // we can't recover) or because the format isn't a DXA V3 we recognize. The renderer falls back to a system font so
@@ -140,13 +182,11 @@ async function loadFontFromDxa(bytes: Uint8Array, fontPath: string): Promise<LR2
     log.info(`DXA decoded OK but contained no .lr2font: ${fontPath}`);
     return undefined;
   }
-  const fontBytes = lr2FontFile.read();
-  const text = fontBytes && decodeText(fontBytes);
-  if (!text) {
+  const font = readFontOnce(file, () => lr2FontFile.read());
+  if (font === undefined) {
     log.info(`DXA .lr2font text decode failed: ${fontPath}`);
     return undefined;
   }
-  const font = parseLR2Font(text);
   const textures = await loadFontTextures(font, fontPath, (relPath) => {
     const normalized = normalizePath(relPath).toLowerCase();
     return archiveFiles.get(normalized)?.read();
@@ -169,6 +209,8 @@ async function loadFontTextures(
   const lost: string[] = [];
   await Promise.all(
     [...font.images.entries()].map(async ([gr, relPath]) => {
+      // One sheet a task: a font has megabytes of them, and unpacking them all at once holds up the frames of the screen.
+      await yieldToTask();
       const bytes = resolver(relPath);
       const texture = bytes && (await loadTextureFromBytes(bytes, relPath));
       if (texture) out.set(gr, texture);
@@ -282,9 +324,14 @@ function joinRelative(base: string, rel: string): string {
   return stack.join('/');
 }
 
-function lookupCaseInsensitive(files: ReadonlyMap<string, LR2SkinFileEntry>, path: string): Uint8Array | undefined {
-  const direct = readLR2FileBytes(files.get(path));
-  if (direct) return direct;
+/** What `read` gives of the file of a path; one it gives nothing for, as it is damaged, makes way for the next match. */
+function lookupCaseInsensitive<Value>(
+  files: ReadonlyMap<string, LR2SkinFileEntry>,
+  path: string,
+  read: (entry: LR2SkinFileEntry | undefined) => Value | undefined,
+): Value | undefined {
+  const direct = read(files.get(path));
+  if (direct !== undefined) return direct;
   const target = normalizePath(path).toLowerCase();
   // Suffix-match fallback. Common case: the user dropped the `LR2beta3/` parent folder, so file keys look like
   // `LR2beta3/LR2files/Theme/LR2/Select/barfnt.dxa` while the skin CSV declares `LR2files/Theme/LR2/Select/barfnt.dxa`.
@@ -300,8 +347,8 @@ function lookupCaseInsensitive(files: ReadonlyMap<string, LR2SkinFileEntry>, pat
   }
   // Only the match taken is read: a file in an archive is unpacked as it is.
   for (const key of [...exact, ...nested.sort((left, right) => left.length - right.length)]) {
-    const bytes = readLR2FileBytes(files.get(key));
-    if (bytes) return bytes;
+    const found = read(files.get(key));
+    if (found !== undefined) return found;
   }
   return undefined;
 }

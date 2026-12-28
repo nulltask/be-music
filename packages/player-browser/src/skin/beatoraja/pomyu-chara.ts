@@ -4,10 +4,11 @@
  */
 
 import { parsePomyuChara, type PomyuCharaFile, type PomyuCharaImageSlot } from '@be-music/skin-beatoraja';
-import { Texture } from 'pixi.js';
+import type { Texture } from 'pixi.js';
 import { loadFileEntryBytes } from '@be-music/shared-utils/core';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import { logger } from '../../logger.ts';
+import { textureFromBitmap } from '../../media/bitmap-texture.ts';
 import { destroyTextureAndRevokeBlobURL, loadImageBitmapFromBytes } from '../../media/textures.ts';
 
 const log = logger('beatoraja-tex');
@@ -145,7 +146,7 @@ async function decodeCharaImage(path: string, bytes: Uint8Array, colorKey: boole
         bitmap = await createImageBitmap(image);
       }
     }
-    const texture = Texture.from(bitmap);
+    const texture = await textureFromBitmap(bitmap, path);
     texture.source.scaleMode = 'nearest';
     texture.label = path;
     texture.source.label = path;

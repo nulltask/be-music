@@ -17,6 +17,7 @@ import {
   layoutNoteGraphStacks,
   NOTE_GRAPH_CELL,
   noteGraphColors,
+  recordNoteGraphCounts,
 } from './graph-layout.ts';
 import type { BeatorajaPlaySkinViewOptions } from './options.ts';
 
@@ -41,8 +42,12 @@ export interface BPMGraphEntry {
 /** The part of a note graph that holds {@link SECONDS_PER_CHUNK} seconds. */
 interface NoteGraphChunk {
   readonly graphics: Graphics;
-  /** What was painted last: the counts, the colours and how far the graph had opened. */
-  signature: string;
+  /** The counts painted last (`recordNoteGraphCounts`). */
+  readonly counts: number[];
+  /** The rest of what was painted last: the height in notes, how far the graph had opened and the colours. */
+  max: number;
+  opened: number;
+  colors: readonly number[] | undefined;
 }
 
 export interface JudgeGraphEntry {
@@ -148,19 +153,23 @@ export class BeatorajaChartGraphRenderer {
     const { buckets, maxCount: max } = graph;
     const colors = noteGraphColors(element.type, graph.popn === true);
     const count = Math.ceil(buckets.length / SECONDS_PER_CHUNK);
-    while (chunks.length < count) chunks.push({ graphics: stacks.addChild(new Graphics()), signature: '' });
+    while (chunks.length < count) {
+      const graphics = stacks.addChild(new Graphics());
+      chunks.push({ graphics, counts: [], max: -1, opened: -1, colors: undefined });
+    }
     for (const [index, chunk] of chunks.entries()) {
       const from = index * SECONDS_PER_CHUNK;
       chunk.graphics.visible = index < count && from * NOTE_GRAPH_CELL < limit;
       if (!chunk.graphics.visible) continue;
       const to = Math.min(from + SECONDS_PER_CHUNK, buckets.length);
       const opened = Math.min(limit, to * NOTE_GRAPH_CELL);
-      let signature = `${max}|${opened}|${colors[1]}`;
-      for (let second = from; second < to; second += 1) signature += `|${buckets[second]!.join(',')}`;
-      if (signature === chunk.signature) continue;
+      const counted = recordNoteGraphCounts(chunk.counts, buckets, { from, to });
+      if (!counted && chunk.max === max && chunk.opened === opened && chunk.colors === colors) continue;
       const rects = layoutNoteGraphStacks(buckets, { from, to }, max, colors, element);
       paintGraphRects(chunk.graphics, clipGraphRects(rects, opened));
-      chunk.signature = signature;
+      chunk.max = max;
+      chunk.opened = opened;
+      chunk.colors = colors;
     }
   }
 }
