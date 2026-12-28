@@ -280,6 +280,15 @@ The resolved chart returns the remaining source notes as `shadowedNotes` for ins
 A lane keeps one landmine per position, the one of the earlier line. Invisible notes are not collapsed.
 With `#CONDITIONAL` blocks, the notes of the branches taken count as lines of the chart: which note a place holds is settled at each choice ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#conditional)).
 
+A note that starts after a long note of its lane and no later than its end is not a note of the play either: whoever holds the long note cannot press it.
+
+- In BMS it is dropped with its sound, as LR2's lanes take the next object only once the long note has ended. An `#LNTYPE 2` long note ends one cell after its last object, and the next note may start there.
+- In bmson it plays as background sound, as in beatoraja. The sound channels take their places in order: of a long note and a note it would cover, the one of the earlier sound channel is judged. `coveredBmsonEvents` of the resolved chart lists the others.
+- A long note left out so covers nothing itself, and a FREE ZONE covers no note.
+- LRX charts and Be-Music JSON keep such notes, and they are judged.
+
+These notes are not drawn or counted in `summary.total`. A replay recorded before they were left out plays, and is judged again, with the notes it holds ([replay spec — Versioning](./replay.md#versioning)). `keepCoveredNotes` of `resolveChart` gives such a chart.
+
 ### Landmines
 
 Mine channels are mapped to their corresponding playable lane and kept in a separate array.
