@@ -3,6 +3,7 @@ import type { Database } from './db/client.ts';
 import { avatarURL } from './avatars.ts';
 import { refreshPlayedChartListings } from './charts.ts';
 import { passkey, profile, user } from './db/schema.ts';
+import { recountChartFileStatements } from './scores/chart-files.ts';
 
 /** The signed-in player's own view of their account (`GET /api/v0/me`). */
 export interface AccountSummary {
@@ -46,14 +47,16 @@ export async function loadAccount(db: Database, userId: string): Promise<Account
  * behind the "Guests" filter. The display
  * name generated for anonymous accounts becomes the regular default; a name the player chose is kept.
  */
-export async function claimAccount(db: Database, userId: string): Promise<void> {
+export async function claimAccount(db: Database, userId: string, now = Date.now()): Promise<void> {
   await db.batch([
     db.update(user).set({ isAnonymous: false }).where(eq(user.id, userId)),
     db
       .update(profile)
       .set({ displayName: 'Player' })
       .where(and(eq(profile.userId, userId), eq(profile.displayName, 'Anonymous'))),
-    // The player now counts towards listing the charts they played (the batch runs in order, after the first update).
+    // The player now counts towards listing the charts they played and confirming their files (the batch runs in order,
+    // after the first update).
     refreshPlayedChartListings(db, userId),
+    ...recountChartFileStatements(db, userId, now),
   ]);
 }

@@ -1,5 +1,6 @@
 import {
   askBinding,
+  type ChartHash,
   type RegistryChartEntry,
   type RegistryChartTrack,
   type RegistryCourseLink,
@@ -59,6 +60,18 @@ export function registryChartEntries(
       ? undefined
       : async () => ({ available: true, entries: await registry.chartEntries!(chartFingerprints) }),
     { available: false, entries: {} },
+  );
+}
+
+/** The charts the Registry's own reading of the files gives each hash, or `undefined` when it cannot say. */
+export function registryChartFiles(
+  env: Pick<Env, 'REGISTRY'>,
+  hashes: ChartHash[],
+): Promise<Record<string, string[]> | undefined> {
+  const registry = env.REGISTRY;
+  return askBinding<Record<string, string[]> | undefined>(
+    registry?.chartFiles === undefined ? undefined : () => registry.chartFiles!(hashes),
+    undefined,
   );
 }
 

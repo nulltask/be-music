@@ -127,7 +127,13 @@ export const auditEvents = sqliteTable(
     createdAt: integer('created_at').notNull(),
     detailJSON: text('detail_json').notNull().default('{}'),
   },
-  (table) => [index('audit_events_target_idx').on(table.targetId, table.createdAt)],
+  (table) => [
+    index('audit_events_target_idx').on(table.targetId, table.createdAt),
+    // The drafts an Account started, which the daily quota counts.
+    index('audit_events_draft_starts_idx')
+      .on(table.actorSub, table.createdAt)
+      .where(sql`${table.action} = 'draft.create'`),
+  ],
 );
 
 /** A draft's states (docs/registry-spec.md section 8); this Worker moves it as far as UPLOADED. */

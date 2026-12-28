@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../db/client.ts';
-import { chart } from '../db/schema.ts';
+import { chart, confirmedChartFile } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import {
   makeChart,
@@ -17,6 +17,7 @@ import {
   RECHECK_LINKED_MS,
   RECHECK_UNLINKED_MS,
   refreshChartset,
+  refreshChartsetIfUnchecked,
   refreshStaleChartsets,
   type ChartsetLookup,
 } from './refresh.ts';
@@ -40,7 +41,7 @@ afterAll(async () => {
 });
 
 /** Submits one play of a fresh chart whose file has the given SHA-256, and returns the chart fingerprint. */
-async function submitChart(cookie: string, lines: string[], sha256: string, title: string): Promise<string> {
+async function submitClaim(cookie: string, lines: string[], sha256: string, title: string): Promise<string> {
   const testChart = makeChart(lines);
   const replay = makeReplay(testChart, { noteCount: 4, hits: 4 });
   replay.chart.title = title;
@@ -52,6 +53,15 @@ async function submitChart(cookie: string, lines: string[], sha256: string, titl
   });
   expect(response.status).toBe(201);
   return ((await response.json()) as { chartFingerprint: string }).chartFingerprint;
+}
+
+/** As `submitClaim`, with the file confirmed to be the chart's. */
+async function submitChart(cookie: string, lines: string[], sha256: string, title: string): Promise<string> {
+  const chartFingerprint = await submitClaim(cookie, lines, sha256, title);
+  await openDatabase(env.DB)
+    .insert(confirmedChartFile)
+    .values({ kind: 'sha256', hash: sha256, chartFingerprint, confirmedBy: 'players', confirmedAt: new Date(0) });
+  return chartFingerprint;
 }
 
 /** A lookup answering from a table of SHA-256 → pattern, counting its calls. */
@@ -150,5 +160,38 @@ describe('chartsets', () => {
     expect(chartPage).toContain('add-on (差分)');
 
     expect((await fetchApp('/chartsets/nothing')).status).toBe(404);
+  });
+
+  test('looks a chart up by its confirmed files only, once one is confirmed', async () => {
+    const db = openDatabase(env.DB);
+    const claimed = '4'.repeat(64);
+    const cookie = await signInAnonymously(fetchApp);
+    const fingerprint = await submitClaim(cookie, ['#00111:0101', '#00411:0101'], claimed, 'Claimed');
+    const work = { id: 'work4', title: 'Work 4', event: null };
+    const { lookup, calls } = stubLookup({ [claimed]: { chartset: work, packType: 'included' } });
+    const chartsetOf = async () => (await db.select().from(chart).where(eq(chart.chartFingerprint, fingerprint)))[0];
+
+    await refreshChartsetIfUnchecked(db, lookup, fingerprint, NOW);
+    expect(calls).toEqual([]);
+    expect(await chartsetOf()).toMatchObject({ chartsetId: null, chartsetCheckedAt: new Date(NOW) });
+
+    await db.insert(confirmedChartFile).values({
+      kind: 'sha256',
+      hash: claimed,
+      chartFingerprint: fingerprint,
+      confirmedBy: 'players',
+      confirmedAt: new Date(NOW + 1),
+    });
+    await refreshChartsetIfUnchecked(db, lookup, fingerprint, NOW + 2);
+    expect(calls).toEqual([claimed]);
+    expect(await chartsetOf()).toMatchObject({ chartsetId: 'work4', packType: 'included' });
+    // Asked since: nothing is left to do.
+    await refreshChartsetIfUnchecked(db, lookup, fingerprint, NOW + 3);
+    expect(calls).toEqual([claimed]);
+
+    // A chart that has no confirmed file any more stays where it is filed.
+    await db.delete(confirmedChartFile).where(eq(confirmedChartFile.hash, claimed));
+    await refreshChartset(db, lookup, fingerprint, NOW + 4);
+    expect(await chartsetOf()).toMatchObject({ chartsetId: 'work4', chartsetCheckedAt: new Date(NOW + 4) });
   });
 });

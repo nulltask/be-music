@@ -411,7 +411,9 @@ async function courseRunStatements(
     // their charts' own.
     ...(nonstop
       ? []
-      : playedLogs.flatMap((replay, index) => playedChartStatements(db, replay, playedCharts[index]!, now))),
+      : playedLogs.flatMap((replay, index) =>
+          playedChartStatements(db, input.userId, replay, playedCharts[index]!, now),
+        )),
     db
       .insert(course)
       .values({

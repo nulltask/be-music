@@ -1,8 +1,20 @@
-import { readConditionalReversalPaths, getPlayModeLayouts, type ChartPlayVariant } from '@be-music/chart-model';
+import {
+  readConditionalReversalPaths,
+  getPlayModeLayouts,
+  type ChartPlayVariant,
+  type PlayModeLayout,
+} from '@be-music/chart-model';
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { resolveJudgeRankPercent } from '../core/judge-window.ts';
 import { resolveOverriddenLongNoteMode } from '../core/long-note-override.ts';
 import { classifyReplayAssists } from '../records/assist-policy.ts';
+import {
+  findZoneMismatch,
+  zoneInnerCheck,
+  zoneStartCheck,
+  type DocumentTime,
+  type DocumentZoneObject,
+} from './chart-verification-zones.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayChart, type ReplayNote } from './format.ts';
 
 /** Why a replay's chart was left unchecked against its play document. */
@@ -172,6 +184,8 @@ interface DocumentNote extends DocumentPosition {
   end?: DocumentPosition;
   lnMode?: number;
   freeZone: boolean;
+  /** A zone object that is the chart's `#LNOBJ` object. */
+  zoneEnd: boolean;
 }
 
 interface DocumentValue extends DocumentPosition {
@@ -239,6 +253,7 @@ function readPlayDocument(input: unknown): PlayDocument {
         ...(note.end !== undefined ? { end: position(record(note.end, 'notes.end'), 'notes.end') } : {}),
         ...(note.ln !== undefined ? { lnMode: rational(note.ln, 'notes.ln') } : {}),
         freeZone: note.fz === true,
+        zoneEnd: note.zoneEnd === true,
       };
     }),
     mines: list(document.mines, 'mines').map((entry) => {
@@ -292,11 +307,16 @@ function position(value: Record<string, unknown>, path: string): DocumentPositio
 
 /** The engine's lane-mode labels of a document's lane mode, or `undefined` for one this build does not know. */
 function laneModeLabels(laneMode: string): string[] | undefined {
+  const layouts = playModeLayoutsOf(laneMode);
+  return layouts.length > 0 ? layouts.map((layout) => layout.label) : undefined;
+}
+
+/** The layouts of a document's lane mode; none for one this build does not know. */
+function playModeLayoutsOf(laneMode: string): readonly PlayModeLayout[] {
   try {
-    const layouts = getPlayModeLayouts(laneMode as ChartPlayVariant);
-    return layouts.length > 0 ? layouts.map((layout) => layout.label) : undefined;
+    return getPlayModeLayouts(laneMode as ChartPlayVariant);
   } catch {
-    return undefined;
+    return [];
   }
 }
 
@@ -309,6 +329,11 @@ interface DocumentTiming {
   timeUs(at: DocumentPosition): number;
   /** How far a recorded time may lie from {@link timeUs} of the same position. */
   toleranceUs(at: DocumentPosition, timeUs: number): number;
+  beatOf(at: DocumentPosition): number;
+  /** The time one beat after a position. */
+  oneBeatAfter(at: DocumentPosition): DocumentTime;
+  /** How far the distance between positions in two measures may be off by the snapped measure lengths, in beats. */
+  snapBeats(fromMeasure: number, toMeasure: number): number;
 }
 
 function createDocumentTiming(document: PlayDocument): DocumentTiming {
@@ -400,19 +425,37 @@ function createDocumentTiming(document: PlayDocument): DocumentTiming {
     snapSecondsThrough.push(snapSeconds);
   }
 
+  const beatTimeUs = (beat: number): number => {
+    if (beat <= 0) return 0;
+    const point = points[pointAt(beat)]!;
+    return (point.seconds + ((beat - point.beat) * 60) / point.bpm + stoppedBefore(beat)) * 1e6;
+  };
+  /** The tolerance of a time behind the first `measures` listed measures. */
+  const toleranceBehind = (measures: number, timeUs: number): number => {
+    const snap = measures === 0 ? 0 : snapSecondsThrough[measures - 1]!;
+    return BASE_TOLERANCE_US + RELATIVE_TOLERANCE * Math.abs(timeUs) + snap * 1e6;
+  };
+
   return {
-    timeUs(at) {
-      const beat = beatOf(at);
-      if (beat <= 0) return 0;
-      const point = points[pointAt(beat)]!;
-      return (point.seconds + ((beat - point.beat) * 60) / point.bpm + stoppedBefore(beat)) * 1e6;
+    beatOf,
+    timeUs: (at) => beatTimeUs(beatOf(at)),
+    // The listed measures up to and including the position's own.
+    toleranceUs: (at, timeUs) => toleranceBehind(lengthIndexBefore(at.measure + 1), timeUs),
+    oneBeatAfter(at) {
+      const beat = beatOf(at) + 1;
+      const timeUs = beatTimeUs(beat);
+      // The listed measures that start before it, too.
+      let measures = lengthIndexBefore(at.measure + 1);
+      let high = lengths.length;
+      while (measures < high) {
+        const middle = (measures + high) >> 1;
+        if (4 * (lengths[middle]!.measure + extraBefore[middle]!) < beat) measures = middle + 1;
+        else high = middle;
+      }
+      return { timeUs, toleranceUs: toleranceBehind(measures, timeUs) };
     },
-    toleranceUs(at, timeUs) {
-      // The listed measures up to and including the position's own.
-      const index = lengthIndexBefore(at.measure + 1);
-      const snap = index === 0 ? 0 : snapSecondsThrough[index - 1]!;
-      return BASE_TOLERANCE_US + RELATIVE_TOLERANCE * Math.abs(timeUs) + snap * 1e6;
-    },
+    snapBeats: (fromMeasure, toMeasure) =>
+      (lengthIndexBefore(toMeasure + 1) - lengthIndexBefore(fromMeasure)) * MEASURE_SNAP_BEATS,
   };
 }
 
@@ -647,53 +690,64 @@ const GENERATED_LONG_NOTE_MODES: Readonly<Record<string, 1 | 2 | 3 | undefined>>
 /** The FREE ZONE column each channel of KaleidBeat's zone objects draws on. */
 const ZONE_OBJECT_COLUMNS: Record<string, string | undefined> = { SF: '17', SG: '17', SH: '27', SI: '27' };
 
+/** The columns a play of the document judges zones on: the FREE ZONEs of its lane mode. */
+function zoneColumnsOf(document: PlayDocument): ReadonlySet<string> {
+  if (document.footPedalChannel === '17') return new Set();
+  // A pedal play on channel 26 takes that lane from the 2P side and keeps the 1P FREE ZONE.
+  if (document.footPedalChannel === '26') return new Set(['17']);
+  return new Set(
+    playModeLayoutsOf(document.laneMode).flatMap((layout) => layout.freeZones.map(({ channel }) => channel)),
+  );
+}
+
 /**
- * Compares the recorded judged FREE ZONEs with the document's zone objects, column by column: each recorded zone
- * starts on an object, no two start together, and each object lies inside a recorded zone. A replay that records no
- * zone at all is not compared: a lane mode without a FREE ZONE column resolves none.
+ * Compares the recorded judged FREE ZONEs with those the document's zone objects place. Objects on a column that is no
+ * FREE ZONE in the document's lane mode place none.
  */
 function checkJudgedZones(
-  chart: BeMusicReplay['chart'],
+  zones: readonly ReplayNote[],
   document: PlayDocument,
   timing: DocumentTiming,
 ): ReplayChartVerification | undefined {
-  const recorded = chart.notes.filter((note) => note.zone === true);
-  if (recorded.length === 0) return undefined;
+  const columns = zoneColumnsOf(document);
   const objects = document.notes
-    .map((note) => ({ note, column: ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()], timeUs: timing.timeUs(note) }))
-    .filter((object) => object.column !== undefined)
-    .sort((left, right) => left.timeUs - right.timeUs);
-  const starts = new Set<string>();
-  for (const zone of recorded) {
-    const column = sourceLane(zone);
-    const start = `${column}:${zone.timeUs}`;
-    if (starts.has(start)) return mismatch('notes', `lane ${column}: two zones at ${zone.timeUs} us`);
-    starts.add(start);
-    if (
-      !objects.some(
-        (object) =>
-          object.column === column &&
-          Math.abs(zone.timeUs - object.timeUs) <= timing.toleranceUs(object.note, object.timeUs),
-      )
-    )
-      return mismatch('notes', `lane ${column}: a zone at ${zone.timeUs} us, document none`);
-  }
+    .flatMap((note): DocumentZoneObject[] => {
+      const channel = note.lane.toUpperCase();
+      const column = ZONE_OBJECT_COLUMNS[channel];
+      if (column === undefined || !columns.has(column)) return [];
+      return [
+        {
+          column,
+          paired: channel === 'SG' || channel === 'SI',
+          ends: note.zoneEnd,
+          measure: note.measure,
+          beat: timing.beatOf(note),
+          at: documentTime(timing, note),
+          tail: timing.oneBeatAfter(note),
+        },
+      ];
+    })
+    .sort((left, right) => left.beat - right.beat);
+  // An `#LNOBJ` object and another one at one position are one object that may end a zone.
+  const merged = new Map<string, DocumentZoneObject>();
   for (const object of objects) {
-    const toleranceUs = timing.toleranceUs(object.note, object.timeUs);
-    if (
-      !recorded.some(
-        (zone) =>
-          sourceLane(zone) === object.column &&
-          object.timeUs >= zone.timeUs - toleranceUs &&
-          object.timeUs <= (zone.endTimeUs ?? zone.timeUs) + toleranceUs,
-      )
-    )
-      return mismatch(
-        'notes',
-        `lane ${object.note.lane}: an object at ${Math.round(object.timeUs)} us is in no recorded zone`,
-      );
+    const place = `${object.column}:${object.paired}:${object.beat}`;
+    const same = merged.get(place);
+    if (same === undefined) merged.set(place, object);
+    else if (object.ends) same.ends = true;
   }
-  return undefined;
+  const freeZoneNotes = document.notes.flatMap((note) =>
+    note.freeZone ? [{ column: note.lane, at: documentTime(timing, note) }] : [],
+  );
+  const detail = findZoneMismatch(zones, [...merged.values()], freeZoneNotes, (from, to) =>
+    timing.snapBeats(from.measure, to.measure),
+  );
+  return detail === undefined ? undefined : mismatch('notes', detail);
+}
+
+function documentTime(timing: DocumentTiming, at: DocumentPosition): DocumentTime {
+  const timeUs = timing.timeUs(at);
+  return { timeUs, toleranceUs: timing.toleranceUs(at, timeUs) };
 }
 
 function checkNotes(
@@ -705,16 +759,24 @@ function checkNotes(
   const modifier = play.longNoteModifier ?? 'OFF';
   const generates = modifier in GENERATED_LONG_NOTE_MODES;
   // A judged FREE ZONE is not a note of a lane: its objects are compared on their own.
-  const zones = checkJudgedZones(chart, document, timing);
-  if (zones !== undefined) return zones;
+  const zones = chart.notes.filter((note) => note.zone === true);
+  const zoneMismatch = checkJudgedZones(zones, document, timing);
+  if (zoneMismatch !== undefined) return zoneMismatch;
   const recorded = byLane(
     chart.notes.filter(
       (note) => note.type === 'normal' || note.type === 'long' || (note.type === 'freezone' && note.zone !== true),
     ),
     sourceLane,
   );
+  const startsZone = zoneStartCheck(zones);
+  const marksInner = zoneInnerCheck(zones);
   const expected = byLane(
-    document.notes.filter((note) => ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined),
+    document.notes.filter(
+      (note) =>
+        ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] === undefined &&
+        // A FREE ZONE note that starts with a recorded zone is played as that zone.
+        !(note.freeZone && startsZone(note.lane, documentTime(timing, note))),
+    ),
     (note) => note.lane,
   );
   // What the long-note modifier changed: tails removed, or long notes generated on charted taps.
@@ -736,6 +798,8 @@ function checkNotes(
       // A FREE ZONE note is not scored, so a judged note must not pass for one.
       if (note.type === 'freezone' && !source.freeZone) return mismatch('notes', `lane ${lane} note ${index}: type`);
       if (source.freeZone) continue;
+      if (!marksInner(note, lane, source.end === undefined))
+        return mismatch('notes', `lane ${lane} note ${index}: inner note of a zone`);
       const mode = note.sourceLNMode ?? note.lnMode ?? chart.lnMode;
       if (note.type === 'long') {
         const played = note.lnMode ?? chart.lnMode;

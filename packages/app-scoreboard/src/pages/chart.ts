@@ -89,7 +89,7 @@ export async function chartPage(c: PageContext<'/charts/:chartFingerprint'>) {
       !rivalsOnly
         ? undefined
         : countPlayers(db, { ...everyoneFilter, includeAnonymous: true }),
-      loadChartAliases(db, chartFingerprint),
+      loadChartAliases(db, chartFingerprint, viewer?.userId),
       loadChartStats(db, filter),
       loadChartsetOf(db, found.chartsetId),
       loadChartFiles(db, chartFingerprint, filter.onlyUserId),
