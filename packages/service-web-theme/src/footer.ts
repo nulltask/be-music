@@ -16,8 +16,9 @@ export const SERVICE_LABELS: Record<ServiceName, string> = {
   registry: 'Registry',
 };
 
-/** The footer frame used on Accounts and Dashboard, with room for the four regions. */
-export const SERVICE_FOOTER_CLASS = 'text-muted-foreground mx-auto max-w-5xl space-y-2 border-t px-4 pt-4 pb-8 text-xs';
+/** Wide pages place release details beside the service links. */
+export const SERVICE_FOOTER_CLASS =
+  'text-muted-foreground mx-auto grid max-w-5xl gap-x-10 gap-y-4 border-t px-4 pt-6 pb-8 text-xs leading-relaxed lg:grid-cols-[1fr_auto] lg:gap-y-2';
 
 export const SERVICE_FOOTER_NAV_CLASS = 'flex flex-wrap items-center gap-x-4 gap-y-1';
 
