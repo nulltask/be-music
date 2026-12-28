@@ -1,4 +1,10 @@
-import { gaugePercent, resolveLaneCover, type LaneCoverState, type PlayJudgment } from '@be-music/player-scene-model';
+import {
+  gaugePercent,
+  resolveLaneCover,
+  type LaneCoverState,
+  type PlayHistory,
+  type PlayJudgment,
+} from '@be-music/player-scene-model';
 import { beatorajaGaugeModeFromString, type BeatorajaGaugeState } from '../elements/gauge.ts';
 import {
   JUDGE_LANE_REF_1P_BASE,
@@ -172,7 +178,7 @@ export class BeatorajaJudgeStateTracker {
   private readonly graphs: { readonly 1: BeatorajaNoteGraph; readonly 2: BeatorajaNoteGraph };
   private readonly judges: number[][];
   private readonly earlyLate: number[][];
-  private followed: readonly PlayJudgment[] = [];
+  private followed: PlayHistory<PlayJudgment> = [];
 
   /** `seconds` is how many seconds the chart's graphs have; `totalMs` is its end; `popn` whether it is for 9 keys. */
   public constructor(notes: readonly BeatorajaJudgeGraphNote[], seconds: number, totalMs: number, popn = false) {
@@ -205,13 +211,13 @@ export class BeatorajaJudgeStateTracker {
    * Brings the graphs to `judgments`, those of the play so far, oldest first: takes the ones added since the last call,
    * and starts over for a list that does not continue the last one (after a seek).
    */
-  public follow(judgments: readonly PlayJudgment[]): void {
+  public follow(judgments: PlayHistory<PlayJudgment>): void {
     const { followed } = this;
     if (judgments === followed) return;
     const taken = followed.length;
-    const continues = taken === 0 || judgments[taken - 1] === followed[taken - 1];
+    const continues = taken === 0 || judgments.at(taken - 1) === followed.at(taken - 1);
     if (!continues) this.reset();
-    for (let index = continues ? taken : 0; index < judgments.length; index += 1) this.judge(judgments[index]!);
+    for (let index = continues ? taken : 0; index < judgments.length; index += 1) this.judge(judgments.at(index)!);
     this.followed = judgments;
   }
 
