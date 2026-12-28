@@ -583,8 +583,9 @@ S-RANDOM-EX) unless the focused chart is PMS, else `Random.OPTION_PMS` (OFF, MIR
 H-RANDOM, CONVERGE, RANDOM_PLAYABLE, S_RANDOM_PLAYABLE). A choice from the other list steps on from its slot, and one
 beatoraja does not offer (SCATTER, …) reads as slot 0. The label images read the same options, the RANDOM labels showing
 the slot (`resolveBeatorajaPlayOptionIndex`). PLAY and PRACTICE (315)
-start in the regular and the practice mode. The LNMODE image shows the player's LN MODE on the select and decide
-screens and the played chart's long-note mode on the play and result screens, as beatoraja's does.
+start in the regular and the practice mode. The LNMODE image shows the player's LN MODE on the select
+screen. On the later screens it shows the mode the chart names itself, or the player's for a chart that names none, as
+beatoraja's does.
 The play view draws through `BeatorajaPlayBridge`: the play's state is the play session's `PlayState`, and the bridge
 applies the ops and timers the mapping resolves for each frame, judgment and lane action
 ([player-browser.md](./player-browser-scenes.md#the-play-screen)).
