@@ -36,6 +36,14 @@ describe('withResolvedSounds', () => {
     expect(sounds).toEqual({ '01': '0.wav', '02': '1.wav' });
   });
 
+  test('leaves the MIDI file out', () => {
+    const chart = parse('#MIDIFILE song.mid\n#WAV01 a.wav\n#00111:01');
+    expect(chart.bms.midiFile).toBe('song.mid');
+    expect(withResolvedSounds(chart, 'song/a.bms', caseInsensitiveLookup([]), () => undefined).bms).not.toHaveProperty(
+      'midiFile',
+    );
+  });
+
   test('applies #PATH_WAV once, and drops it from the chart', () => {
     const { chart, sounds } = soundsOf('#PATH_WAV se\n#WAV01 kick.wav\n#00111:01', ['song/se/kick.wav']);
     expect(sounds).toEqual({ '01': '0.wav' });

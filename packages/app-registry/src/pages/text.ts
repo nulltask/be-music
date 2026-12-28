@@ -279,6 +279,7 @@ const TEXT = {
       'missing-audio': 'Sounds the chart uses are missing.',
       'missing-image': 'Images the chart uses are missing.',
       'missing-soundfont': 'The SoundFont the chart names is missing; the player plays it with its default one.',
+      'missing-midi': 'The MIDI file the chart names is missing; the player plays the chart without it.',
     } satisfies Record<ScanIssue['code'], string>,
   },
   ja: {
@@ -551,6 +552,7 @@ const TEXT = {
       'missing-audio': '譜面が使う音声ファイルが見つかりません。',
       'missing-image': '譜面が使う画像ファイルが見つかりません。',
       'missing-soundfont': '譜面が指定する SoundFont が見つかりません。プレイヤーは既定の音源で鳴らします。',
+      'missing-midi': '譜面が指定する MIDI ファイルが見つかりません。プレイヤーは MIDI なしで譜面を再生します。',
     } satisfies Record<ScanIssue['code'], string>,
   },
 } as const;
