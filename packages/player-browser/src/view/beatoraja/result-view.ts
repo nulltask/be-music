@@ -39,15 +39,12 @@ import {
 } from '@be-music/player-scene-model';
 import { isRulesetId, resolveGaugePickSource, type GaugeBorder } from '@be-music/player-engine/ruleset';
 import { Point, type Container, type Renderer } from 'pixi.js';
-import { computeBeatorajaShownBPMGraph, type BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
+import type { BeatorajaBPMGraph } from '../../chart/beatoraja/bpm-graph.ts';
 import { changedModeGauges } from '../../chart/beatoraja/changed-mode-gauges.ts';
+import { BeatorajaChartGraphs } from '../../chart/beatoraja/chart-graphs.ts';
 import { computeBeatorajaNoteBreakdown } from '../../chart/beatoraja/note-counts.ts';
 import { resolveShownChart } from '../../chart/main-bpm.ts';
-import {
-  computeBeatorajaChartNoteDistribution,
-  trackBeatorajaJudgeStates,
-  type BeatorajaChartNoteDistribution,
-} from '../../chart/beatoraja/note-distribution.ts';
+import type { BeatorajaChartNoteDistribution } from '../../chart/beatoraja/note-distribution.ts';
 import type { BrowserAssetSource } from '../../collection/types.ts';
 import type { BeatorajaKit } from '../../host/family-kit.ts';
 import { logger } from '../../logger.ts';
@@ -103,7 +100,10 @@ export function resolveBeatorajaResultPointerIntent(pointerType: string): Result
   return pointerType === 'touch' || pointerType === 'pen' ? { type: 'continue' } : undefined;
 }
 
-/** What the result skin reads of one result, worked out once per result ({@link readBeatorajaResult}). */
+/**
+ * What the result skin reads of one result, worked out once per result ({@link readBeatorajaResult}): the ops at once,
+ * each graph the first time a skin draws it.
+ */
 export interface BeatorajaResultReading {
   readonly result: PlayResult;
   readonly playChart: BeMusicJSON | undefined;
@@ -478,7 +478,12 @@ export function readBeatorajaResult(
 ): BeatorajaResultReading {
   let breakdown: BeatorajaNoteBreakdown | undefined;
   const { chartPath } = result.chart;
-  const resolved = playChart !== undefined ? resolveShownChart(playChart, chartPath) : undefined;
+  const { judgments, scrollModifier, scrollModifierTimeline } = result;
+  const graphs = new BeatorajaChartGraphs(
+    () => (playChart !== undefined ? resolveShownChart(playChart, chartPath) : undefined),
+    { played: { scrollModifier, scrollModifierTimeline }, ...(judgments !== undefined ? { judgments } : {}) },
+  );
+  let timingDistribution: TimingDistribution | undefined;
   const chartEntry = beatorajaChartTextOf(result.chart);
   const { playOptions } = result;
   const { chartFacts, playerName } = player;
@@ -501,26 +506,14 @@ export function readBeatorajaResult(
     ...(playerName !== undefined ? { playerName } : {}),
     ...(playChart?.metadata.total !== undefined ? { chartTotal: playChart.metadata.total } : {}),
     get breakdown(): BeatorajaNoteBreakdown | undefined {
-      if (resolved === undefined) return undefined;
-      breakdown ??= computeBeatorajaNoteBreakdown(resolved);
+      const { chart } = graphs;
+      if (chart === undefined) return undefined;
+      breakdown ??= computeBeatorajaNoteBreakdown(chart);
       return breakdown;
     },
     ...(chartEntry !== undefined ? { chart: { ...chartEntry, ...beatorajaHostChartText(chartFacts) } } : {}),
     skin: { name: skin.name, author: skin.author },
   };
-  const { judgments } = result;
-  let bpmGraph: BeatorajaBPMGraph | undefined;
-  let distribution: BeatorajaChartNoteDistribution | undefined;
-  let judgeStates: BeatorajaJudgeStateTracker | undefined;
-  if (playChart !== undefined && resolved !== undefined) {
-    const { scrollModifier, scrollModifierTimeline } = result;
-    bpmGraph = computeBeatorajaShownBPMGraph(playChart, { chartPath, scrollModifier, scrollModifierTimeline });
-    distribution = computeBeatorajaChartNoteDistribution(resolved);
-    if (judgments !== undefined) {
-      judgeStates = trackBeatorajaJudgeStates(distribution);
-      judgeStates.follow(judgments);
-    }
-  }
   return {
     result,
     playChart,
@@ -531,11 +524,20 @@ export function readBeatorajaResult(
     },
     input,
     ops: resolveBeatorajaResultOps(input),
-    bpmGraph,
-    distribution,
-    judgeStates,
-    // An autoplayed note has no offset: beatoraja's autoplay presses it on time.
-    timingDistribution:
-      judgments !== undefined ? countTimingDistribution(judgments.map(({ deltaMs = 0 }) => deltaMs)) : undefined,
+    get bpmGraph(): BeatorajaBPMGraph | undefined {
+      return graphs.bpmGraph;
+    },
+    get distribution(): BeatorajaChartNoteDistribution | undefined {
+      return graphs.distribution;
+    },
+    get judgeStates(): BeatorajaJudgeStateTracker | undefined {
+      return judgments !== undefined ? graphs.judgeStates : undefined;
+    },
+    get timingDistribution(): TimingDistribution | undefined {
+      if (judgments === undefined) return undefined;
+      // An autoplayed note has no offset: beatoraja's autoplay presses it on time.
+      timingDistribution ??= countTimingDistribution(judgments.map(({ deltaMs = 0 }) => deltaMs));
+      return timingDistribution;
+    },
   };
 }
