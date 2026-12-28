@@ -71,9 +71,11 @@ const POPN_JUDGE_GRAPH_COLORS: readonly (readonly number[])[] = [
   [0x555555, 0xff5eb0, 0x0088ff, 0x0066cc, 0x004488, 0x002244, 0xff8800, 0xcc6600, 0x884400, 0x442200],
 ];
 
-/** The colours of a note graph of `type`, in the order of its counts. */
+const NO_COLORS: readonly number[] = [];
+
+/** The colours of a note graph of `type`, in the order of its counts: the same array for the same colours. */
 export function noteGraphColors(type: number, popn: boolean): readonly number[] {
-  return (popn && type > 0 ? POPN_JUDGE_GRAPH_COLORS[type - 1] : NOTE_GRAPH_COLORS[type]) ?? [];
+  return (popn && type > 0 ? POPN_JUDGE_GRAPH_COLORS[type - 1] : NOTE_GRAPH_COLORS[type]) ?? NO_COLORS;
 }
 
 /** A colour whose channels are fractions of white, as libGDX rounds them down. */
@@ -273,6 +275,37 @@ export function layoutGaugeGraphLine(
     }
   }
   return rects;
+}
+
+/**
+ * Notes the counts the seconds `from` to `to` of a note graph are painted from in `painted`, and returns whether any
+ * differs from what was there. It runs every frame, so it compares the counts in place: a key built to compare them
+ * would be garbage each time.
+ */
+export function recordNoteGraphCounts(
+  painted: number[],
+  buckets: readonly (readonly number[])[],
+  { from, to }: { from: number; to: number },
+): boolean {
+  let changed = false;
+  let size = 0;
+  const record = (value: number): void => {
+    if (painted[size] !== value) {
+      painted[size] = value;
+      changed = true;
+    }
+    size += 1;
+  };
+  for (let second = from; second < to; second += 1) {
+    const counts = buckets[second]!;
+    record(counts.length);
+    for (let kind = 0; kind < counts.length; kind += 1) record(counts[kind]!);
+  }
+  if (painted.length !== size) {
+    painted.length = size;
+    changed = true;
+  }
+  return changed;
 }
 
 /** What of `rects` is left of `limit`, for a graph that opens from the left. */
