@@ -194,6 +194,7 @@ describe('parser', () => {
     ['#TITLE:abc', { metadata: { title: 'abc' } }],
     ['#SUBTITLE<SP ANOTHER>', { metadata: { subtitle: 'SP ANOTHER>' } }],
     ['#playlevel:5', { metadata: { playLevel: 5 } }],
+    ['#GENLE Trance', { metadata: { genre: 'Trance', extras: {} } }],
     ['#WAVCMD 00 01 50', { bms: { wavCmds: ['00 01 50'] } }],
   ])('BMS: reads the header %s', (line, expected) => {
     expect(parseChart(`#BPM 120\n${line}\n`, 'chart.bms')).toMatchObject(expected);
@@ -220,6 +221,20 @@ describe('parser', () => {
     const parsed = parseChart('#BPM 120\n#RANDOM:2\n#IF:2\n#00111:01\n#ENDIF\n#ENDRANDOM;\n');
     expect(resolveBMSControlFlow(parsed, { random: () => 0 }).events).toEqual([]);
     expect(resolveBMSControlFlow(parsed, { random: () => 0.99 }).events).toHaveLength(1);
+  });
+
+  test('BMS: of #GENRE and #GENLE the later line counts', () => {
+    expect(parseChart('#GENRE A\n#GENLE B\n', 'chart.bms').metadata.genre).toBe('B');
+    expect(parseChart('#GENLE B\n#GENRE A\n', 'chart.bms').metadata.genre).toBe('A');
+  });
+
+  test('Be-Music JSON: a #GENLE kept in metadata.extras becomes the genre unless there is one', () => {
+    const legacy = parseChart('#BPM 120\n', 'chart.bms');
+    legacy.metadata.extras = { GENLE: 'Trance' };
+    const reparsed = parseChart(JSON.stringify(legacy), 'chart.json');
+    expect(reparsed.metadata).toMatchObject({ genre: 'Trance', extras: {} });
+    legacy.metadata.genre = 'House';
+    expect(parseChart(JSON.stringify(legacy), 'chart.json').metadata.genre).toBe('House');
   });
 
   test('BMS: accepts CR-only line endings', () => {
