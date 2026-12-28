@@ -48,6 +48,7 @@ import {
   resolveSkinCustomOffsets,
   resolveBeatorajaChartText,
 } from './scene-frame.ts';
+import { skinPropertyOps } from './bmz-buttons.ts';
 import { readBMZDecideFacts } from './bmz-scene-facts.ts';
 import { FrameRate, readScreenClock, showsChartBGA } from './screen-clock.ts';
 import { beatorajaHostInputs, type BeatorajaHostInputs } from './host-inputs.ts';
@@ -111,6 +112,8 @@ interface BeatorajaDecideReading {
   readonly bmz: BMZFacts;
   /** The ops lit, without the ones of the skin's options. */
   readonly ops: readonly number[];
+  /** bmz-player's own ops lit, which give way to the skin's options. */
+  readonly bmzOps: readonly number[];
 }
 
 function readBeatorajaDecide(facts: BeatorajaDecideFacts, frameRate: FrameRate): BeatorajaDecideReading {
@@ -137,7 +140,7 @@ function readBeatorajaDecide(facts: BeatorajaDecideFacts, frameRate: FrameRate):
     progress: facts.progress ?? 1,
   };
   const bmz = readBMZDecideFacts(facts);
-  return { facts, input, hostInputs, bmz, ops: [...resolveBeatorajaDecideOps(input), ...resolveBMZOps(bmz)] };
+  return { facts, input, hostInputs, bmz, ops: resolveBeatorajaDecideOps(input), bmzOps: resolveBMZOps(bmz) };
 }
 
 /**
@@ -220,7 +223,11 @@ export function createBeatorajaDecideLoadState(load: BeatorajaDecideLoadInput): 
     eventExec: _eventExec,
     screenSize: _screenSize,
     ...state
-  } = lua.buildLuaRuntimeContext({ activeOps: new Set(reading.ops), getTimerStart: () => undefined, nowMs: 0 });
+  } = lua.buildLuaRuntimeContext({
+    activeOps: new Set([...reading.ops, ...reading.bmzOps]),
+    getTimerStart: () => undefined,
+    nowMs: 0,
+  });
   return state;
 }
 
@@ -247,6 +254,7 @@ export class BeatorajaDecideView implements DecideView {
   private graphs: ShownGraphs | undefined;
   private readonly frameRate = new FrameRate();
   private baseOps: ReadonlySet<number> | undefined;
+  private readonly propertyOps: ReadonlySet<number>;
   private readonly chartImages: BeatorajaViewChartImages;
   private host: PixiSceneHost | undefined;
   private emit: IntentSink<DecideIntent> | undefined;
@@ -258,6 +266,7 @@ export class BeatorajaDecideView implements DecideView {
     this.options = options;
     this.chartImages = new BeatorajaViewChartImages(options.chart, options.source);
     const { skin, textures, fonts } = kit.kit;
+    this.propertyOps = skinPropertyOps(skin);
     this.timing = resolveBeatorajaDecideTiming(skin);
     this.stage = new BeatorajaSkinStage(
       new BeatorajaPlaySkinView({
@@ -343,7 +352,11 @@ export class BeatorajaDecideView implements DecideView {
     const timers = resolveBeatorajaSceneTimers(frame, 'input');
     const skinSounds = this.options.skinSounds;
     this.stage.view.update({
-      activeOps: new Set([...this.skinOptionOps(), ...reading.ops]),
+      activeOps: new Set([
+        ...this.skinOptionOps(),
+        ...reading.ops,
+        ...reading.bmzOps.filter((op) => !this.propertyOps.has(op)),
+      ]),
       // A timer that has not started reads `undefined`, which hides what is gated on it (the fade-out's black overlay).
       getTimerStart: (timerId) => timers.get(timerId),
       nowMs: beatorajaSceneNowMs(frame.clock),

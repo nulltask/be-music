@@ -1,3 +1,5 @@
+import { resolveBMZOps } from '@be-music/skin-beatoraja/scene';
+import { readBMZDecideFacts } from './bmz-scene-facts.ts';
 import { BEATORAJA_OP, TIMER_FADEOUT, TIMER_STARTINPUT, type BeatorajaSkin } from '@be-music/skin-beatoraja';
 import { parseChart } from '@be-music/chart-parser';
 import { createEmptyJSON } from '@be-music/chart-source';
@@ -32,8 +34,11 @@ const HOST = {
   app: { screen: { width: 1280, height: 720 } },
 } as unknown as PixiSceneHost;
 
-function createView(skinSounds?: { play: () => boolean; loop: () => boolean; stop: () => boolean }) {
-  const skin: BeatorajaSkin = { type: 6, w: 1280, h: 720, image: [], destination: [] };
+function createView(
+  skinSounds?: { play: () => boolean; loop: () => boolean; stop: () => boolean },
+  property: BeatorajaSkin['property'] = [],
+) {
+  const skin: BeatorajaSkin = { type: 6, w: 1280, h: 720, image: [], destination: [], property };
   const empty = new Map<number | string, Texture>();
   const textures: BeatorajaTextureCache = {
     get: (id) => empty.get(id),
@@ -92,6 +97,20 @@ describe('BeatorajaDecideView', () => {
     const stage = update.mock.calls[2]![0] as BeatorajaRenderContext;
     expect([BEATORAJA_OP.MODE_COURSE, BEATORAJA_OP.COURSE_STAGE1].every((op) => stage.activeOps.has(op))).toBe(true);
     view.dispose();
+  });
+
+  it("leaves an op of bmz-player's to the skin whose own option takes it", async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const litOf = async (op?: number) => {
+      const view = createView(undefined, op === undefined ? [] : [{ name: 'x', item: [{ name: 'on', op }] }]);
+      await view.attach(HOST, () => undefined);
+      view.draw(frame());
+      view.dispose();
+      return (update.mock.lastCall![0] as BeatorajaRenderContext).activeOps;
+    };
+    const taken = resolveBMZOps(readBMZDecideFacts(frame()))[0]!;
+    expect((await litOf()).has(taken)).toBe(true);
+    expect((await litOf(taken)).has(taken)).toBe(false);
   });
 
   it('tells a chart with a text file from one without', async () => {

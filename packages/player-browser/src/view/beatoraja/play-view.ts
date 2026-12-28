@@ -1,3 +1,4 @@
+import { skinPropertyOps } from './bmz-buttons.ts';
 import { followConditionalTimeline, type ConditionalTimeline } from './play/conditional-layout.ts';
 import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
@@ -157,8 +158,7 @@ function resolveSkinConfigOps(
 /** What a skin tells bmz-player's ids: the ops its own options take, and when it announces a BPM change. */
 function readBMZSkin(skin: BeatorajaSkin): { readonly skinOps: ReadonlySet<number>; readonly bpmLeadMs?: number } {
   const bpmLeadMs = resolveBMZBPMLeadMs((skin as { bmzBpmChangePreview?: unknown }).bmzBpmChangePreview);
-  const skinOps = (skin.property ?? []).flatMap(({ item }) => (item ?? []).map(({ op }) => Number(op)));
-  return { skinOps: new Set(skinOps), ...(bpmLeadMs !== undefined ? { bpmLeadMs } : {}) };
+  return { skinOps: skinPropertyOps(skin), ...(bpmLeadMs !== undefined ? { bpmLeadMs } : {}) };
 }
 
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */

@@ -357,7 +357,7 @@ beatoraja 0.9 には、プレートの鍵盤とスクラッチを別々に表示
 
 ### bmz-player の id
 
-[bmz-player](https://github.com/hyrorre/bmz-player) は、beatoraja の id に独自の id を足しています。beatoraja スキンと、[beatoraja 向けに書かれた LR2 スキン](./lr2-skin.ja.md#beatoraja-向けに書かれたスキン)は、そのうち下の表にある decide・play・result 画面の id を使えます。beatoraja の id の意味は変わりません。スキンが自分のオプションに割り当てた op は、スキンのものとして扱います。挙動は bmz-player の `docs/skin.md`（`4ba148f1e3f20763555fbc5225c1d9e6dc559068`）に合わせています（`bmz-ids.ts`、`scene/bmz*.ts`）。
+[bmz-player](https://github.com/hyrorre/bmz-player) は、beatoraja の id に独自の id を足しています。beatoraja スキンと、[beatoraja 向けに書かれた LR2 スキン](./lr2-skin.ja.md#beatoraja-向けに書かれたスキン)は、そのうち下の表にある decide・play・result 画面の id を使えます。beatoraja の id の意味は変わりません。beatoraja スキンが自分のオプションに割り当てた op は、スキンのものとして扱います。result 画面で START と SELECT を読めるのは、beatoraja スキンだけです。挙動は bmz-player の `docs/skin.md`（`4ba148f1e3f20763555fbc5225c1d9e6dc559068`）に合わせています（`bmz-ids.ts`、`scene/bmz*.ts`）。
 
 | id                                                     | 画面         | 読む内容                                                                                |
 | ------------------------------------------------------ | ------------ | --------------------------------------------------------------------------------------- |

@@ -531,8 +531,8 @@ of its own latest judgment [V]
 
 [bmz-player](https://github.com/hyrorre/bmz-player) adds ids of its own to beatoraja's. A beatoraja skin, and an LR2 skin
 [written for beatoraja](./lr2-skin.md#skins-written-for-beatoraja), may use those of the decide, play and result screens
-below. None of them changes what an id of beatoraja's means, and an op the skin gives to one of its own options stays the
-skin's. The behaviour follows bmz-player's `docs/skin.md` at `4ba148f1e3f20763555fbc5225c1d9e6dc559068` (`bmz-ids.ts`,
+below. None of them changes what an id of beatoraja's means, and an op a beatoraja skin gives to one of its own options stays
+the skin's. On the result screen only a beatoraja skin reads START and SELECT. The behaviour follows bmz-player's `docs/skin.md` at `4ba148f1e3f20763555fbc5225c1d9e6dc559068` (`bmz-ids.ts`,
 `scene/bmz*.ts`).
 
 | Ids                                                   | Screens      | What they read                                                                                           |

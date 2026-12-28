@@ -239,7 +239,7 @@ export class ResultIds {
       volumes: beatorajaVolumesOf(frame.volumes),
     });
     return {
-      ops: [...reading.ops, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
+      ops: [...reading.ops, ...reading.bmzOps, ...resolveBeatorajaResultReplayOps(frame.replaySlots ?? [])],
       number: (id) => resolveBeatorajaResultNumber(id, input) ?? resolveBMZNumber(id, reading.bmz),
       text: (id) => resolveBMZText(id, reading.bmz) ?? resolveBeatorajaResultText(id, input),
       button: (type) =>
