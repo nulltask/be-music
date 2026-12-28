@@ -113,6 +113,18 @@ describe('editor', () => {
       }
     }
 
+    test('adds and takes out an #OPTION of a chart that has one inside #RANDOM', async () => {
+      const branches = ['#RANDOM 2', '#IF 1', '#OPTION 774:B', '#ENDIF', '#ENDRANDOM'];
+      const source = ['#BPM 120', '#OPTION 774:A', ...branches, '#00111:01'].join('\n');
+      const written = async (value?: string) =>
+        (await edit(source, 'bms', value === undefined ? undefined : 'option', value))
+          .split(/\r?\n/)
+          .filter((line) => /^#(?:OPTION|RANDOM|IF|END)/.test(line));
+      expect(await written()).toEqual(['#OPTION 774:A', ...branches]);
+      expect(await written('774:C')).toEqual(['#OPTION 774:A', ...branches, '#OPTION 774:C']);
+      expect(await written('')).toEqual(branches);
+    });
+
     test.each([
       ['title', 'new', ['#TITLE new']],
       ['banner', 'new.png', ['#BANNER new.png']],

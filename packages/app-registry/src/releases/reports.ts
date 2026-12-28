@@ -5,12 +5,36 @@ import { distributions, REPORT_CATEGORIES, releases } from '../db/schema.ts';
 import { publisherAllows } from '../drafts/access.ts';
 import { notFound, Problem } from '../http/problem.ts';
 
+/** What a rights report needs besides its category and details (docs/registry-spec.md section 10). */
+export const RIGHTS_REPORT_FIELDS = ['name', 'contact', 'work', 'basis'] as const;
+export type RightsReportField = (typeof RIGHTS_REPORT_FIELDS)[number];
+
+/** The longest text each of them holds. */
+export const RIGHTS_REPORT_LENGTHS: Readonly<Record<RightsReportField, number>> = {
+  name: 200,
+  contact: 254,
+  work: 1000,
+  basis: 2000,
+};
+const REQUIRED_FOR_RIGHTS: Readonly<Record<RightsReportField, string>> = {
+  name: 'The name of the rights holder or their agent is required for a rights report.',
+  contact: 'The contact of the rights holder or their agent is required for a rights report.',
+  work: 'The work is required for a rights report.',
+  basis: 'The basis of the right is required for a rights report.',
+};
+
 export const reportSchema = v.strictObject({
   releaseId: v.pipe(v.string(), v.uuid()),
   category: v.picklist(REPORT_CATEGORIES),
   details: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
-  /** Where the operator can reach the reporter, for a rights holder writing on someone's behalf. */
-  contact: v.optional(v.pipe(v.string(), v.trim(), v.minLength(3), v.maxLength(254))),
+  /** The rights holder, or the agent who writes for them. */
+  name: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(RIGHTS_REPORT_LENGTHS.name))),
+  /** Where the operator can reach the reporter. */
+  contact: v.optional(v.pipe(v.string(), v.trim(), v.minLength(3), v.maxLength(RIGHTS_REPORT_LENGTHS.contact))),
+  /** The work whose right is infringed. */
+  work: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(RIGHTS_REPORT_LENGTHS.work))),
+  /** Why the right is theirs. */
+  basis: v.optional(v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(RIGHTS_REPORT_LENGTHS.basis))),
 });
 export type ReportInput = v.InferOutput<typeof reportSchema>;
 
@@ -19,8 +43,8 @@ export const reportEvidenceKey = (reportId: string) => `reports/${reportId}.json
 
 /**
  * Files a report about a Release (docs/registry-spec.md section 10): rights infringement, abuse, impersonation, malware
- * or a broken release. A rights report needs the reporter's contact and holds the Release until a moderator decides. The
- * reporter's text goes to R2, D1 keeps only the reference; the report is open until a moderator decides it.
+ * or a broken release. A rights report needs {@link RIGHTS_REPORT_FIELDS} and holds the Release until a moderator decides.
+ * The reporter's text goes to R2, D1 keeps only the reference; the report is open until a moderator decides it.
  * A private Release can be reported only by those who can see it, so a report never reveals that one exists.
  */
 export async function fileReport(c: AppContext, actor: Actor, input: ReportInput) {
@@ -37,10 +61,14 @@ export async function fileReport(c: AppContext, actor: Actor, input: ReportInput
   ) {
     throw notFound('The release');
   }
-  if (input.category === 'rights' && input.contact === undefined) {
-    throw new Problem(400, 'invalid-body', 'A rights report needs the contact of the rights holder or their agent.', [
-      { path: 'contact', message: 'Required for a rights report.' },
-    ]);
+  const missing = input.category === 'rights' ? RIGHTS_REPORT_FIELDS.filter((field) => input[field] === undefined) : [];
+  if (missing.length > 0) {
+    throw new Problem(
+      400,
+      'invalid-body',
+      'A rights report needs the name and contact of the rights holder or their agent, the work and the basis of the right.',
+      missing.map((field) => ({ path: field, message: REQUIRED_FOR_RIGHTS[field] })),
+    );
   }
   if (c.env.ARTIFACTS === undefined) throw new Problem(503, 'not-configured', 'Storage is not configured.');
   const id = newId(c);

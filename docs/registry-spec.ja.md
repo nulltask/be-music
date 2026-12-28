@@ -888,7 +888,7 @@ flowchart TD
 
 ### 6.1 互換範囲
 
-Importer: Player（`@be-music/app-play`）はすでに `index.json` の `songs[]`、`assets/metadata.json`、`.bemuse` チャンクを読み、Cache Storage に保持している（[Bemuse 実装仕様](./bemuse-spec.ja.md)、`bemuse-server.ts`、`services/bemuse-servers.ts`）。v0 ではこれを拡張し、単曲 `bemuse-song.json` の入力など [Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリストの未完了項目を埋める。新しい Importer を別に作らない。Exporter: 自サービスの公開リリースから同形式を生成する。Bemuseの現行Song Workshop方式を優先。legacy Music Serverの既定ファイル配置はfixtureで確認後に追加する。未知フィールドを無視しつつ、必須フィールド・URL・サイズ・ハッシュを検証する。
+Importer: Player（`@be-music/app-play`）はすでに `index.json` の `songs[]`、`assets/metadata.json`、`.bemuse` チャンクを読み、Cache Storage に保持している（[Bemuse 実装仕様](./bemuse-spec.ja.md)、`bemuse-server.ts`、`services/bemuse-servers.ts`）。単曲の `bemuse-song.json` も入力にできる。v0 ではこれを拡張し、[Bemuse 実装仕様](./bemuse-spec.ja.md) のチェックリストに残る未完了項目を埋める。新しい Importer を別に作らない。Exporter: 自サービスの公開リリースから同形式を生成する。Bemuseの現行Song Workshop方式を優先。legacy Music Serverの既定ファイル配置はfixtureで確認後に追加する。未知フィールドを無視しつつ、必須フィールド・URL・サイズ・ハッシュを検証する。
 
 公式カタログは楽曲メタデータと譜面一覧を展開した `songs` 配列を持つ。`path` は楽曲のベースURLとして取り扱う。単曲manifestは実際のmanifest URLを基準に相対URLを解決する。`path` とmanifest URLの優先順位やlegacy既定パスはBemuse本体の対象commitで確認し、fixtureに固定する。
 
@@ -903,7 +903,7 @@ registry.be-music.app/bemuse/teams/{id}/index.json
 registry.be-music.app/bemuse/packages/{id}/index.json
 {USER_CONTENT_ORIGIN}/releases/{releaseId}/bemuse/
   bemuse-song.json
-  charts/...
+  hyper.bms
   assets/metadata.json
   assets/ogg.0.{md5-8}.bemuse
 ```
@@ -940,7 +940,7 @@ registry.be-music.app/bemuse/packages/{id}/index.json
           "duration": 120,
           "scratch": true,
           "keys": "7K",
-          "file": "charts/hyper.bms"
+          "file": "hyper.bms"
         }
       ]
     }
@@ -958,7 +958,7 @@ registry.be-music.app/bemuse/packages/{id}/index.json
 - 読み込み: payload は `14 + metadataLength` から始まる。`metadataLength` を 0 と仮定しない（公式コードはこの値を読む）。
 - 書き出し: 公式ツールの現行出力と同じく、メタデータ領域を空（`metadataLength = 0`）にする。
 - `metadata.json.files[].ref` は `[chunkIndex, start, end]`。start・end は payload 先頭からの相対位置で、`[start, end)`。
-- `refs[].path` は metadata.json 基準の相対URL、`hash` は payload の MD5（小文字16進）。Player は一致したチャンクだけをキャッシュするので、ヘッダーを含めて計算すると既存の Player がキャッシュしなくなる。`size` はチャンクファイル全体のバイト長とし、読み込み側は任意項目として扱う。
+- `refs[].path` は metadata.json 基準の相対URL、`hash` は payload の MD5（小文字16進）。Player は一致したチャンクだけをキャッシュするので、ヘッダーを含めて計算すると既存の Player がキャッシュしなくなる。`size`（チャンクファイル全体のバイト長）は、公式 packer と同じく書き出さない。読み込み側は任意項目として扱う。
 - チャンクの上限は公式 packer の `max` と同じ 1,474,560 バイト。素材はサイズの降順に詰める。1素材が上限を超える場合は素材を途中で分割せず単独chunkにする。
 - ファイル名はBemuseの実際のresolver（小文字化した名前の対応表、`SamplesLoader` の拡張子代替）に従う。変換による同名衝突を検出し、元のキー音を取り違えない。
 

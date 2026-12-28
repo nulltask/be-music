@@ -1,4 +1,11 @@
-import { createEmptyJSON, normalizeObjectKey, resolveBMSBase, type BeMusicJSON } from '@be-music/chart-source';
+import {
+  createEmptyJSON,
+  normalizeObjectKey,
+  resolveBMSBase,
+  type BeMusicJSON,
+  type BMSControlFlowEntry,
+} from '@be-music/chart-source';
+import { updateControlFlowCaptureStack, type ControlFlowCaptureFrameType } from './control-flow.ts';
 import { applyExtensionHeaderLine, isRepeatableExtensionHeaderCommand } from './extension-headers.ts';
 
 const INDEXED_HEADER_COMMAND =
@@ -67,11 +74,28 @@ export function resolveHeaderDefinitionKey(command: string, commandRaw: string, 
 export function applyBMSHeader(json: BeMusicJSON, header: string, value: string): void {
   const { command, commandRaw } = resolveHeaderCommandAlias(header.toUpperCase(), header);
   pushHeaderLine(json, command, commandRaw, value, resolveBMSBase(json));
+  if (command === 'OPTION' && value.length > 0 && json.bms.optionHeadersInControlFlow) {
+    const { controlFlow } = json.bms;
+    // A line after a branch that is never closed would be in that branch, so the new one goes before it.
+    const end = outsideBranches(controlFlow).lastIndexOf(true);
+    controlFlow.splice(end, 0, { kind: 'header', command, value });
+  }
+}
+
+/** Whether a line put before each entry of `controlFlow`, or after the last one, is outside every branch. */
+function outsideBranches(controlFlow: readonly BMSControlFlowEntry[]): boolean[] {
+  const stack: ControlFlowCaptureFrameType[] = [];
+  const outside = [true];
+  for (const entry of controlFlow) {
+    if (entry.kind === 'directive') updateControlFlowCaptureStack(stack, entry.command);
+    outside.push(stack.length === 0);
+  }
+  return outside;
 }
 
 /**
  * Takes a BMS header (`VOLWAV`, `wav0a`; no `#`) out of a parsed chart in place: what its line sets goes back to what a
- * chart without the line has, and a header whose lines add up loses all of them. Lines inside control flow stay, and so
+ * chart without the line has, and a header whose lines add up loses all of them. Lines inside a branch stay, and so
  * does `#BASE 62`, without which ids that differ in case only would become one.
  */
 export function removeBMSHeader(json: BeMusicJSON, header: string): void {
@@ -88,6 +112,13 @@ export function removeBMSHeader(json: BeMusicJSON, header: string): void {
   restoreFields(json.bms, withLine.bms, without.bms);
   // `bms-editor` stores a `#BASE` here, and earlier versions stored emptied headers here too.
   delete json.metadata.extras[command];
+
+  if (command === 'OPTION' && json.bms.optionHeadersInControlFlow) {
+    const outside = outsideBranches(json.bms.controlFlow);
+    const isOption = (entry: BMSControlFlowEntry) => entry.kind === 'header' && entry.command === command;
+    json.bms.controlFlow = json.bms.controlFlow.filter((entry, index) => !isOption(entry) || !outside[index]);
+    if (!json.bms.controlFlow.some(isOption)) delete json.bms.optionHeadersInControlFlow;
+  }
 
   // Without its `#WAVxx` or its `#EXWAVxx`, a slot has nothing that one of them replaces.
   const overridden = json.bms.exWAVOverridden?.filter(
@@ -254,7 +285,7 @@ export function pushHeaderLine(
       return;
     case 'WAVCMD':
       if (value.length > 0) {
-        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / loop). Real charts
+        // BMS spec — `#WAVCMD pp xx vv` declares per-slot WAV playback overrides (pitch / volume / duration). Real charts
         // emit ONE line per `(parameter, slot)` pair, so we collect every line into `wavCmds`. The legacy single-string
         // `wavCmd` field is preserved for the first occurrence so older consumers that only read the head value keep
         // compiling.

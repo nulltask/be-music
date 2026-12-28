@@ -1,4 +1,4 @@
-import { expect, openWithLibrary, test } from './support.ts';
+import { expect, openWithLibrary, Player, test } from './support.ts';
 
 test('the header opens the Options dialog, with sections, Play options pages, hover help and read-only monitors', async ({
   player,
@@ -74,6 +74,40 @@ test('Options save immediately across reloads and reset cancels pending publicat
   expect(await player.page.evaluate(() => localStorage.getItem('be-music.chart-best-records'))).toBe('keep');
   expect(methods).toContain('DELETE');
   expect(remote).toMatchObject({ deleted: true, settings: {} });
+});
+
+test('two open pages keep the options each changed, and one does not bring back what the other reset', async ({
+  player,
+}) => {
+  const context = player.page.context();
+  await context.route('**/api/auth/get-session', (route) => route.fulfill({ json: null }));
+  await context.route('**/api/player-settings', (route) => route.fulfill({ status: 404 }));
+  const other = new Player(await context.newPage());
+  await player.open();
+  await other.open();
+  await player.setOption(['Play options'], 'Auto play', true);
+  await player.setOption(['Audio', 'Compressor', 'Key compressor'], 'Threshold (dB)', -30);
+  await other.setOption(['Play options'], 'Gauge', 'EASY');
+  await other.setOption(['Audio', 'Compressor', 'BGM compressor'], 'Ratio (x:1)', 8);
+  // What the other page changed waits for a reload, so it cannot change a play in progress here.
+  expect(await player.readOption(['Play options'], 'Gauge')).toBe('GROOVE');
+  for (const page of [player, other]) {
+    await page.page.reload();
+    await page.waitFor((state) => state.scene.kind === 'select', 'select after reload');
+    expect(await page.readOption(['Play options'], 'Auto play')).toBe(true);
+    expect(await page.readOption(['Play options'], 'Gauge')).toBe('EASY');
+    expect(await page.readOption(['Audio', 'Compressor', 'Key compressor'], 'Threshold (dB)')).toBe(-30);
+    expect(await page.readOption(['Audio', 'Compressor', 'BGM compressor'], 'Ratio (x:1)')).toBe(8);
+  }
+  player.page.once('dialog', (dialog) => void dialog.accept());
+  await Promise.all([player.page.waitForEvent('load'), player.pressOption(['Advanced'], 'Reset settings and reload')]);
+  await player.waitFor((state) => state.scene.kind === 'select', 'select after reset');
+  await other.setOption(['View'], 'Show invisible notes', true);
+  await player.page.reload();
+  await player.waitFor((state) => state.scene.kind === 'select', 'select after the other page saved');
+  expect(await player.readOption(['View'], 'Show invisible notes')).toBe(true);
+  expect(await player.readOption(['Play options'], 'Auto play')).toBe(false);
+  expect(await player.readOption(['Play options'], 'Gauge')).toBe('GROOVE');
 });
 
 for (const hasCurrentCourses of [false, true]) {

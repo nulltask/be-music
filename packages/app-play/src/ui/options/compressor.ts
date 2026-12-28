@@ -6,12 +6,7 @@ import {
   type CompressorParams,
   type TunableCompressor,
 } from '@be-music/player-browser/audio';
-import {
-  TUNABLE_COMPRESSORS,
-  defaultCompressorTunings,
-  paramsFromTuning,
-  storeCompressorTunings,
-} from '../../compressor-tuning.ts';
+import { TUNABLE_COMPRESSORS, defaultCompressorTunings, paramsFromTuning } from '../../compressor-tuning.ts';
 import type { OptionsDialog } from './index.ts';
 /** Bus `CompressorParams` for every compressor, from the Options dialog's tuning. */
 export function resolveCompressorParamOverrides(this: OptionsDialog): Record<TunableCompressor, CompressorParams> {
@@ -59,7 +54,6 @@ export function buildCompressorTuningGUI(this: OptionsDialog, parent: Pick<Optio
     const apply = () => {
       const params = paramsFromTuning(tuning, DEFAULT_COMPRESSOR_PARAMS[compressor]);
       this.gameplayView?.setAudioCompressorParams(compressor, params);
-      storeCompressorTunings(this.compressorTunings);
     };
     const controllers = [
       folder.addBinding(tuning, 'thresholdDb', { label: 'Threshold (dB)', min: -60, max: 0, step: 0.5 }),

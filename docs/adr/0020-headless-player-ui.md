@@ -6,7 +6,7 @@
 
 ## Decision
 
-**The elements carry structure only.** Their own styles cover layout, sizing, scrolling and container queries. Spacing reads documented `--be-music-*` lengths, with small defaults so an unthemed element still reads. They set no colour, border, background or font family.
+**The elements carry structure only.** Their own styles cover layout, sizing, scrolling and container queries. Spacing reads documented `--be-music-*` lengths, with small defaults so an unthemed element still reads. They set no colour, border, background or font family, except where an element draws over the play or needs one to work: the playback controls, the preview overlays, the playfield's stage and letterbox, the printed score and the README's fixed-width text. Those read theme tokens or `--be-music-*` properties where a theme may change them, with a default.
 
 **A theme supplies the look.** A theme is a list of style sheets. `defineBeMusicElements(registry, { theme })` keeps it for the registry, and each element adopts it into its shadow root after its own styles. `@be-music/player-ui/themes/basecoat` exports `basecoatTheme`: Basecoat and the elements' colours from the page's Basecoat tokens. The main entry does not import it, so a headless application does not bundle Basecoat.
 
