@@ -61,7 +61,7 @@ MIRROR / RANDOM / DP フリップなどのレーンオプションは譜面で�
 | 判定ランク: `#RANK`、`#DEFEXRANK`、bmson の `judge_rank`、`#EXRANKxx` による変化（`A0`） | レーンの中や上に描かれないもの                                                                                        |
 | `#TOTAL` / bmson の `total`                                                              |                                                                                                                       |
 
-`#CHANGEOPTION` は現在、表示だけを変える HI-SPEED を実行し、ユーザーのハイスピードと同様に fingerprint から除外します。他の時刻付き系列は診断だけを出します。将来、ノート配置や判定を変える操作に対応する場合は、バージョンを上げて実効的な意味を含める必要があります（5 章）。
+`#CHANGEOPTION` が実行するのは、表示だけを変える操作です。HI-SPEED と、[ADR 0032](./adr/0032-chart-authored-visual-families.ja.md)・[ADR 0036](./adr/0036-chart-authored-skin-level-options.ja.md) の表示系の系列が当たり、ユーザーのハイスピードと同様に fingerprint から除外します。それ以外の時刻付きの宣言は、診断だけを出します。将来、ノート配置や判定を変える操作に対応する場合は、バージョンを上げて実効的な意味を含める必要があります（5 章）。
 
 ## 3. 正規化
 

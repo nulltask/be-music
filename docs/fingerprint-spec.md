@@ -61,7 +61,7 @@ Lane options such as MIRROR / RANDOM / DP flip are play options, not part of the
 | Judgment rank: `#RANK`, `#DEFEXRANK`, bmson `judge_rank`, and `#EXRANKxx` changes (`A0`) | Anything a player does not draw in or over the lanes                                                            |
 | `#TOTAL` / bmson `total`                                                                 |                                                                                                                 |
 
-`#CHANGEOPTION` currently executes display-only HI-SPEED, which is excluded like user hi-speed. Other timed families are diagnosed without effects. If a future operation changes note placement or judging, its effective semantics must join the fingerprint with a version bump (section 5).
+`#CHANGEOPTION` executes display-only operations: HI-SPEED and the visual families of [ADR 0032](./adr/0032-chart-authored-visual-families.md) and [ADR 0036](./adr/0036-chart-authored-skin-level-options.md). They are excluded, like the user's hi-speed. Other timed declarations are diagnosed without effect. If a future operation changes note placement or judging, its effective semantics must join the fingerprint with a version bump (section 5).
 
 ## 3. Normalization
 

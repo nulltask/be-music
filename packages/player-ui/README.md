@@ -153,7 +153,7 @@ Vue emits the event detail directly: `@selection-change="({ index }) => select(i
 
 ## Styling and composition
 
-The elements are headless. Their shadow styles cover layout, sizing, scrolling and container queries only, and set no colour, border, background or font family. The look comes from three places, from broadest to narrowest:
+The elements are headless. Their shadow styles cover layout, sizing, scrolling and container queries only, and set no colour, border, background or font family, except where an element draws over the play or needs one to work: the playback controls, the preview overlays, the playfield's stage and letterbox, the printed score and the README's fixed-width text. Those read theme tokens or `--be-music-*` properties where a theme may change them, with a default. The look comes from three places, from broadest to narrowest:
 
 1. **A theme**: style sheets every element adopts into its shadow root after its own styles. Pass one when registering: `defineBeMusicElements(registry, { theme })`. `@be-music/player-ui/themes/basecoat` exports `basecoatTheme`, which is the Basecoat components the elements use (listed in `scripts/build-css.ts`) plus the elements' colours, borders and backgrounds from the page's Basecoat tokens (`--background`, `--foreground`, `--primary`, `--muted-foreground`, `--card`, `--border`, `--radius`, and the rest). A theme of your own may select parts inside the shadow root (`[part~='panel']`). Without a theme the elements render with browser defaults. A later call without `theme` keeps the one set, and a theme applies when an element first renders.
 2. **Custom properties**, inherited from any ancestor (table below).
