@@ -728,7 +728,7 @@ describe('player', () => {
     expect(summary.total).toBe(1);
   });
 
-  test('player: mines and invisible objects on a duplicated note position are untouched', () => {
+  test('player: of a duplicated note position, the invisible object stays and the mine does not', () => {
     const json = parseChart(
       ['#BPM 120', '#WAV01 a.wav', '#WAV02 b.wav', '#00111:01', '#00111:02', '#00131:01', '#001D1:10', ''].join('\n'),
     );
@@ -736,7 +736,7 @@ describe('player', () => {
     const timed = extractTimedNotes(json, { includeLandmine: true, includeInvisible: true });
     expect(timed.playableNotes).toHaveLength(1);
     expect(timed.invisibleNotes.map((note) => note.channel)).toEqual(['11']);
-    expect(timed.landmineNotes.map((note) => note.channel)).toEqual(['11']);
+    expect(timed.landmineNotes).toEqual([]);
   });
 
   test('player: manual play sounds a shadowed duplicate keysound as background and judges one note', async () => {

@@ -425,7 +425,8 @@ describe('bmson NONSTOP stitching', () => {
 });
 
 test('mixed NONSTOP keeps native stage judge windows and TOTAL units through replay facts', () => {
-  const bmsRanked = bms('#BPM 120', '#RANK 1', '#TOTAL 250', '#00111:01', '#00211:01');
+  // 7 KEY, as the mine on key 6 makes the bmson stage: a course has the windows of one lane mode.
+  const bmsRanked = bms('#BPM 120', '#RANK 1', '#TOTAL 250', '#00111:01', '#00218:01');
   for (const stages of [
     [bmsRanked, bmsonStage(150)],
     [bmsonStage(150), bmsRanked],

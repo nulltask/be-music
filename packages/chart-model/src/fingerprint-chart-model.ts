@@ -15,6 +15,7 @@ import {
   type BMSControlFlowEntry,
 } from '@be-music/chart-source';
 import { replacesMeasureLength } from './beats.ts';
+import { isLandmineChannel } from './channels.ts';
 import { formatRational, isRationalEqual } from './fingerprint-rational.ts';
 import {
   analyzeControlFlow,
@@ -33,7 +34,6 @@ import {
   compareTimelineItems,
   computeChartItems,
   dropNoOpChanges,
-  DUMMIES_BUCKET,
   eventTime,
   flattenItems,
   formatJudge,
@@ -42,6 +42,7 @@ import {
   formatNote,
   formatTimeline,
   formatTotal,
+  LANES_ONLY_BUCKET,
   TIMELINE_TYPES,
   type ChartItems,
   type FlatItems,
@@ -263,7 +264,7 @@ function resolveMeasureLimit(top: ChartItems, entries: ReadonlyArray<BMSControlF
     }
     const channel = normalizeChannel(entry.channel);
     const bucket = bucketOfChannel(channel);
-    if (bucket === undefined || bucket === DUMMIES_BUCKET) {
+    if (bucket === undefined || bucket === LANES_ONLY_BUCKET) {
       continue;
     }
     const legacy = streamOfChannel(channel)?.legacy === true;
@@ -412,6 +413,13 @@ function collectStaticKeys(model: SegmentModel, entries: ReadonlyArray<BMSContro
       }
       continue;
     }
+    if (isLandmineChannel(channel)) {
+      // A lane keeps one mine per position too.
+      for (const event of entry.events) {
+        model.timeKeys.add(`${channel}|${timeKey(eventTime({ ...event, measure: entry.measure }))}`);
+      }
+      continue;
+    }
     const definition =
       channel === '08'
         ? 'BPM'
@@ -480,6 +488,7 @@ function collectDynamicKeys(
   for (const delta of model.deltas ?? []) {
     // Each segment lists the lanes with only its own objects added, so two that change them depend on each other.
     if (delta.header.extensionLanes !== undefined) model.sets.add('H:EXTENSION-LANES');
+    if (delta.header.unjudgedLanes !== undefined) model.sets.add('H:UNJUDGED-LANES');
     for (const lists of [delta.add, delta.remove]) {
       for (const { item } of lists.timeline) {
         model.timeKeys.add(`tl:${item.type}|${timeKey(item.t)}`);
@@ -950,6 +959,7 @@ function assembleChartDocument(
       ...(header.modeHint !== null ? { modeHint: header.modeHint } : {}),
       ...(header.lrxLaneType !== null ? { lrxLaneType: header.lrxLaneType } : {}),
       ...(header.extensionLanes.length > 0 ? { extensionLanes: header.extensionLanes } : {}),
+      ...(header.unjudgedLanes.length > 0 ? { unjudgedLanes: header.unjudgedLanes } : {}),
     },
     bpm: formatRational(header.bpm),
     baseBPM:

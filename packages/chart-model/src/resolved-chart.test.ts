@@ -53,6 +53,42 @@ describe('resolveChart', () => {
     expect(resolved.shadowedNotes.map((note) => note.sampleKey)).toEqual(['02']);
   });
 
+  test('drops the mines a note of their lane takes the place of', () => {
+    const json = bmsChart([
+      event(1, '11', '01'),
+      event(1, 'D1', '0A'),
+      event(1, 'D2', '0A'),
+      event(2, '53', '01'),
+      event(2, 'D3', '01'),
+      event(2, 'D3', '02', [1, 2]),
+      event(3, '53', '01'),
+      event(3, 'D3', '03'),
+      event(3, 'D3', '04', [1, 192]),
+    ]);
+    json.bms.lnType = 1;
+    const mines = resolveChart(json).mines.map(({ channel, beat, damage }) => [channel, beat, damage]);
+    expect(mines).toEqual([
+      ['12', 4, 10],
+      ['13', 12 + 4 / 192, 4],
+    ]);
+  });
+
+  test('keeps the mine of the first line at one position', () => {
+    const at = (value: string, bmsLineOrder: number): BeMusicEvent => ({ ...event(1, 'D1', value), bmsLineOrder });
+    for (const events of [
+      [at('0A', 2), at('05', 7)],
+      [at('05', 7), at('0A', 2)],
+    ])
+      expect(resolveChart(bmsChart(events)).mines.map(({ damage }) => damage)).toEqual([10]);
+  });
+
+  test('drops a mine on a FREE ZONE note, but not one under its tail', () => {
+    const mines = resolveChart(
+      bmsChart([event(0, '16', '01'), event(1, '17', '01'), event(1, 'D7', '01'), event(1, 'D7', '02', [1, 8])]),
+    ).mines;
+    expect(mines.map(({ channel, beat }) => [channel, beat])).toEqual([['17', 4.5]]);
+  });
+
   test('gives FREE ZONE notes their fixed tail only in the That-Which-Must-Not-Be-Named families', () => {
     const json = bmsChart([event(0, '11', '01'), event(0, '16', '01'), event(0, '17', '01')]);
     expect(resolveChart(json).notes.find((note) => note.channel === '17')).toMatchObject({

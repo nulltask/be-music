@@ -324,7 +324,7 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     expect(counts).toEqual({ ...NONE, pgreat: 4 });
   });
 
-  test('is one of two mines written alike, and both go off', async () => {
+  test('is one mine with a mine of the branch at its place, as written out', async () => {
     const lines = ['#LNTYPE 1', '#00151:01', '#002D2:0Z', ...block(TAKEN, ['#002D2:0Z', '#00251:01'], ['#00351:01'])];
     const script = [...tap(1000, '11', 1020), ...tap(1900, '12', 200), ...last];
     const { summary, replay } = await playConditional({
@@ -339,7 +339,30 @@ describe.each(RULESETS)('a note at the place of a note of a branch under %s', (j
     });
     expect(summary).toMatchObject({ gauge: written.summary.gauge });
     const mines = replay.chart.notes.filter(({ type }) => type === 'mine');
-    expect(mines.filter((mine) => isReplayNotePlayed(mine, replay.chart.conditionalBlocks))).toHaveLength(2);
+    expect(mines.filter((mine) => isReplayNotePlayed(mine, replay.chart.conditionalBlocks))).toHaveLength(1);
+  });
+
+  test.each([
+    ['note', '#00212:01', '#002D2:0Z'],
+    ['long note', '#00252:0101', '#002D2:000Z0000'],
+  ] as const)('is a mine only where the branch taken has no %s at its place', async (_name, taken, mine) => {
+    for (const [condition, mines] of [
+      [TAKEN, 0],
+      [NOT_TAKEN, 1],
+    ] as const) {
+      const lines = [
+        '#RANK 3',
+        '#LNTYPE 1',
+        '#00111:01',
+        mine,
+        ...block(condition, [taken], ['#00313:01']),
+        '#00512:01',
+      ];
+      const { replay } = await playConditional({ lines, judgeRuleset, script: [...tap(1000, '11'), ...last] });
+      const written = replay.chart.notes.filter(({ type }) => type === 'mine');
+      const played = written.filter((note) => isReplayNotePlayed(note, replay.chart.conditionalBlocks));
+      expect(played, condition).toHaveLength(mines);
+    }
   });
 
   test('is one note where a nested block has a note', async () => {
