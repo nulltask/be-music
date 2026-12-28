@@ -202,6 +202,14 @@ export class BeatorajaSkinLuaContext {
     return evaluateBeatorajaLuaNumber(property, luaContext) ?? 0;
   }
 
+  /** Calls the Lua function behind `property`, if it is one, for what it does rather than for its value. */
+  runFunction(
+    property: BeatorajaIntegerPropertyRef | BeatorajaStringPropertyRef | BeatorajaFloatPropertyRef | undefined,
+    luaContext: BeatorajaLuaRuntimeContext,
+  ): void {
+    if (property !== undefined && typeof property !== 'number') property.evaluate(luaContext);
+  }
+
   /** The skin's own canvas, for a host that gives no window size. */
   private get canvasSize(): { width: number; height: number } {
     const { w, h } = this.options.skin ?? {};
