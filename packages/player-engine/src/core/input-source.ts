@@ -96,7 +96,8 @@ export function inputSourceKey(source: InputSource): string {
 
 /** True when both are the same source, or both are unknown. */
 export function isSameInputSource(left: InputSource | undefined, right: InputSource | undefined): boolean {
-  if (left === undefined || right === undefined) return left === right;
+  if (left === right) return true;
+  if (left === undefined || right === undefined) return false;
   return inputSourceKey(left) === inputSourceKey(right);
 }
 

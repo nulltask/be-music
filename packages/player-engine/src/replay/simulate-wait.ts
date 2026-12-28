@@ -57,11 +57,12 @@ export class ReplayBlockWaits {
 
   /** The chart µs of the next block, or `undefined` when none is left to wait for. */
   get nextUs(): number | undefined {
-    return this.stops[this.cursor]?.timeUs;
+    return this.cursor < this.stops.length ? this.stops[this.cursor]!.timeUs : undefined;
   }
 
   /** Whether an input on one of `lanes` is waiting. An ANY KEY press is on no lane until it is routed. */
   holdsLane(lanes: readonly SimLane[]): boolean {
+    if (this.waiting.length === 0) return false;
     return this.waiting.some((input) => input.keys === undefined && input.lanes.some((lane) => lanes.includes(lane)));
   }
 
@@ -170,6 +171,6 @@ export class ReopenedMines {
 
   /** The lane of a mine still to be settled, if there is one. */
   get pendingLane(): SimLane | undefined {
-    return this.mines[0]?.lane;
+    return this.mines.length === 0 ? undefined : this.mines[0]!.lane;
   }
 }
