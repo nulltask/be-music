@@ -5,6 +5,7 @@ import { computeFingerprintOfDocument, createPlayFingerprintDocument, resolveCha
 import type { BeMusicJSON } from '@be-music/chart-source';
 import { parseBMS, parseChartFile } from '@be-music/chart-parser';
 import { preparePlaybackChart, resolvePlayChart } from '../index.ts';
+import { arrangeChartLanes } from '../lane-arrangement.ts';
 import { runRecordedPlay } from '../test-support/recorded-play.ts';
 import { verifyReplayChart } from './chart-verification.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';
@@ -33,6 +34,17 @@ async function record(
     replay: parseReplay(serializeReplay(replay)),
     playDocument: JSON.parse(JSON.stringify(createPlayFingerprintDocument(chart, { chartPath }))),
   };
+}
+
+/** Records a play whose lanes a host arranged, as the browser player does. */
+async function recordArranged(
+  lines: readonly string[],
+  arrangement: Omit<Parameters<typeof arrangeChartLanes>[1], 'random'>,
+): Promise<Awaited<ReturnType<typeof record>>> {
+  const source = bms(lines);
+  const preparedChart = preparePlaybackChart(resolveChart(source), {}, 0, () => 0);
+  arrangeChartLanes(preparedChart, { ...arrangement, randomSeed1P: '1234', randomSeed2P: '5678', random: () => 0 });
+  return record(source, undefined, { preparedChart });
 }
 
 function bms(lines: readonly string[]): BeMusicJSON {
@@ -176,6 +188,100 @@ describe('verifyReplayChart', () => {
       }
     });
 
+    test('a play that records none of its zones is a mismatch', async () => {
+      const { replay, playDocument } = await record(bms(ZONE_CHART), undefined);
+      const inner = replay.chart.notes.filter((note) => note.zoneInner === true);
+      replay.chart.notes = replay.chart.notes.filter((note) => note.zone !== true);
+      for (const note of inner) delete note.zoneInner;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+
+    test.each([
+      // Lane 7 is a key of a nine-key chart, and channel 17 the pedal of a foot-pedal chart.
+      ['a nine-key chart', ['#00111:0101', '#00122:01', '#002SF:0100'], 'nine.pms', '9 KEY (PMS-STD)', 0],
+      ['a pedal on channel 17', ['#00111:0101', '#00117:01', '#002SF:0100'], 'pedal(FP).bms', 'FOOTPEDAL', 0],
+      ['a pedal on channel 26', ['#00111:0101', '#00126:01', '#002SF:0100'], 'pedal.bms', 'FOOTPEDAL', 1],
+      ['a five-key chart', ['#00111:0101', '#002SG:0100'], undefined, '5 KEY SP', 1],
+    ] as const)('zone objects build zones on a FREE ZONE only: %s', async (_name, lines, path, laneMode, zones) => {
+      const { replay, playDocument } = await record(bms(lines), path);
+      expect(replay.chart.laneMode).toBe(laneMode);
+      expect(zonesOf(replay)).toHaveLength(zones);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    });
+
+    test('a zone that ends later than its objects place it is a mismatch', async () => {
+      const { replay, playDocument } = await record(bms(ZONE_CHART), undefined);
+      for (const index of zonesOf(replay).keys()) {
+        const edited = structuredClone(replay);
+        zonesOf(edited)[index]!.endTimeUs! += 200_000;
+        expect(verifyReplayChart(edited, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+      }
+    });
+
+    test('a tap inside a zone is marked as its inner note, and no other note there is', async () => {
+      const { replay, playDocument } = await record(bms(ZONE_CHART), undefined);
+      const unmarked = structuredClone(replay);
+      delete unmarked.chart.notes.find((note) => note.zoneInner === true)!.zoneInner;
+      expect(verifyReplayChart(unmarked, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+      // Outside every zone of its lane the mark changes nothing.
+      const marked = structuredClone(replay);
+      marked.chart.notes.find((note) => note.channel === '11')!.zoneInner = true;
+      expect(verifyReplayChart(marked, playDocument)).toEqual({ status: 'verified' });
+    });
+
+    test.each([
+      // The #LNOBJ object right after a zone's first object ends the zone, however far away it is.
+      ['ended by #LNOBJ', ['#LNOBJ ZZ', '#00111:01', '#002SF:0100', '#003SF:00ZZ', '#00216:0101'], 1],
+      // Two zones meet where a channel has two objects at one position, which the document lists once.
+      ['with a doubled object', ['#00111:01', '#002SG:0101', '#002SG:0001', '#003SG:0100'], 2],
+      // Objects one beat apart make one zone, across a measure whose length the document rounds.
+      ['across an odd measure', ['#00111:01', '#00202:0.3333', '#002SF:01', '#003SF:01010000'], 2],
+      // A FREE ZONE note that starts with a zone is played as one of them.
+      ['starting with a FREE ZONE note', ['#00111:01', '#00217:02', '#002SF:01'], 1],
+      ['of both channels at one position', ['#00111:01', '#002SF:01', '#002SG:01'], 1],
+    ] as const)('zones %s verify, and not with another end', async (_name, lines, count) => {
+      const { replay, playDocument } = await record(bms(lines), undefined);
+      expect(zonesOf(replay)).toHaveLength(count);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      zonesOf(replay)[0]!.endTimeUs! += 200_000;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+
+    test('a zone that a FREE ZONE note starts with may be missing', async () => {
+      const { replay, playDocument } = await record(bms(['#00111:01', '#00217:01', '#002SF:02']), undefined);
+      expect(zonesOf(replay)).toHaveLength(0);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    });
+
+    test.each([
+      { longNoteModifier: 'REMOVE' },
+      { longNoteModifier: 'ADD_LN', longNoteRate: 1 },
+      { longNoteOverride: 'FORCE_CN' },
+    ] as const)('zones and FREE ZONE notes are no long notes under %o', async (options) => {
+      const source = bms([...ZONE_CHART, '#00417:01000000']);
+      const preparedChart = preparePlaybackChart(resolveChart(source), options, 0, () => 0);
+      const { replay, playDocument } = await record(source, undefined, { ...options, preparedChart });
+      expect(zonesOf(replay)).toHaveLength(4);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    });
+
+    test.each([
+      { selection: { random1P: 'MIRROR' } },
+      { selection: { random1P: 'S-RANDOM-EX', random2P: 'S-RANDOM-EX' } },
+      { selection: { random1P: 'ALL-SCRATCH' } },
+      { selection: {}, dpFlip: true },
+      { selection: { random1P: 'RANDOM-EX', random2P: 'OFF' }, dpFlip: true },
+    ] as const)('zones and their inner notes verify where %o plays them', async (arrangement) => {
+      const { replay, playDocument } = await recordArranged(
+        ['#PLAYER 3', ...ZONE_CHART, '#00126:01000000'],
+        arrangement,
+      );
+      expect(zonesOf(replay)).toHaveLength(4);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+      zonesOf(replay)[0]!.endTimeUs! += 200_000;
+      expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    });
+
     test('a zone on a chart without zone objects is a mismatch', async () => {
       const { replay, playDocument } = await record(bms(['#00111:01010101', '#00117:01000000']), undefined);
       const column = replay.chart.notes.find((note) => note.type === 'freezone')!;
@@ -183,6 +289,25 @@ describe('verifyReplayChart', () => {
       expect(verifyReplayChart(replay, playDocument)).toMatchObject({ status: 'mismatch', reason: 'notes' });
     });
   });
+
+  test.each([{ selection: { random1P: 'MIRROR' } }, { selection: {}, dpFlip: true }] as const)(
+    'FREE ZONE notes, potions and mines keep their charted lane when %o moves them',
+    async (arrangement) => {
+      const { replay, playDocument } = await recordArranged(
+        ['#PLAYER 3', '#00111:0101', '#00121:01', '#00117:01', '#001F1:000A', '#001D2:000A'],
+        arrangement,
+      );
+      expect(replay.chart.notes.map((note) => note.type).sort()).toEqual([
+        'freezone',
+        'mine',
+        'normal',
+        'normal',
+        'normal',
+        'potion',
+      ]);
+      expect(verifyReplayChart(replay, playDocument)).toEqual({ status: 'verified' });
+    },
+  );
 
   test('a chart with tempo changes, stops, odd measures, long notes, mines and #EXRANK verifies', async () => {
     const { replay, playDocument } = await record(bms(GIMMICK_CHART), undefined);
@@ -524,6 +649,22 @@ describe('verifyReplayChart with #CONDITIONAL', () => {
     expect(verifyReplayChart(replay, document)).toEqual({ status: 'unchecked', reason: 'conditional' });
     replay.chart.notes.shift();
     expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+  });
+
+  test('the zones of the #DEFAULT branches are checked, whichever branch was taken', async () => {
+    const lines = CONDITIONAL.flatMap((line) =>
+      line === '#DEFAULT' ? ['#003SF:0100', line, '#003SF:0001', '#00316:0001'] : [line],
+    );
+    for (const [chartLines, status] of [
+      [lines, 'unchecked'],
+      [lines.map((line) => line.replace('>=4', '>=5')), 'verified'],
+    ] as const) {
+      const { replay, document } = await recordMissing([...chartLines]);
+      expect(verifyReplayChart(replay, document)).toMatchObject({ status });
+      const zone = replay.chart.notes.find((note) => note.zone === true && note.conditional?.branch === 1)!;
+      zone.endTimeUs! += 200_000;
+      expect(verifyReplayChart(replay, document)).toMatchObject({ status: 'mismatch', reason: 'notes' });
+    }
   });
 
   test('the #EXRANK changes are checked up to the branch taken', async () => {
