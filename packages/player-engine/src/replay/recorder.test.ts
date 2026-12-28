@@ -346,6 +346,7 @@ describe('replay recorder', () => {
     expect(replay.play).toEqual({
       inputSources: [],
       longNoteSemantics: 1,
+      beatorajaRules: '0.9.0',
       mode: 'manual',
       autoScratch: true,
       gauge: 'HARD',
@@ -395,6 +396,7 @@ describe('replay recorder', () => {
     expect(replay.play).toEqual({
       inputSources: [],
       longNoteSemantics: 1,
+      beatorajaRules: '0.9.0',
       mode: 'manual',
       autoScratch: false,
       gauge: 'GROOVE',

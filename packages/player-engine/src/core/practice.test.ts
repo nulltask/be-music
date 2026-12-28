@@ -110,6 +110,27 @@ test('PRACTICE scales TOTAL by the remaining notes up to NORMAL and sets the gau
   );
 });
 
+test.each([
+  // beatoraja 0.9.0's `GaugeModifier.lr2NoteDamageMultiplier`: 1 from 1000 notes on, then steeper at each step down.
+  [1000, 1],
+  [750, 1.5],
+  [500, 2],
+  [250, 3],
+  [125, 4],
+  [60, 5],
+  [30, 7],
+  [29, 8.2],
+  [20, 10],
+  [19, 10],
+  [1, 10],
+])('PRACTICE’s LR2 HARD gauge loses more on a chart of %i notes: × %f', (normal, factor) => {
+  const notes = { normal, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
+  const { gauge } = resolveRuleset({ ...FACTS, notes }, 'beatoraja', {
+    practice: { sourceNotes: notes, gauge: 'HARD', gaugeCategory: 'LR2', startGauge: 100, total: 300 },
+  });
+  expect(gauge.values[3]! / -6).toBeCloseTo(factor, 5);
+});
+
 test('PRACTICE under LR2 rules plays LR2’s gauges, reads JUDGERANK on LR2’s #RANK table and TOTAL as is (#933)', () => {
   const sourceNotes = { normal: 200, long: { 1: 0, 2: 0, 3: 0, 4: 0 } };
   const groove = resolveRuleset(FACTS, 'lr2', { practice: { sourceNotes, gauge: 'GROOVE', startGauge: 1 } });
