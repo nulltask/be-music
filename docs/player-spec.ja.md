@@ -334,8 +334,9 @@ bmson の `keyboard-24k` / `keyboard-24k-double` は `24 KEY SP` / `48 KEY DP` �
 キーボード譜面も 7 / 9 KEY とは判定しません。`generic-Nkeys` は `N KEY GENERIC` を選び、ほかの hint はレーンによる判定に
 任せます。譜面自身が宣言する鍵モード（`bms.keyMode` と LRX のレーン種別）も、レーンより先に見ます。variant をすでに
 知っている host は `PlayerOptions.playVariant` で明示できます。レーン使用は `1x` / `2x` のレーンチャンネルと `5x` / `6x` の
-`#LNTYPE` ロングノートチャンネルで数え、地雷と不可視オブジェはレーンモードを変えません。そのため、これらが beatoraja
-ruleset の 5 KEY / 7 KEY 判定幅を切り替えることもありません。判定順は
+`#LNTYPE` ロングノートチャンネルで数えます。5・7・10・14 KEY の判定では、LR2 や beatoraja と同じく `3x` / `4x` の
+不可視オブジェも数えます。地雷はレーンモードを変えないので、beatoraja ruleset の 5 KEY / 7 KEY 判定幅を
+切り替えることもありません。判定順は
 [BMS 仕様 — player 固有挙動](./bms-spec.ja.md#player-固有挙動) にあります。モードを表す拡張子は `.pms` と `.n2s` だけで、それ以外の
 拡張子では使われているレーンで決めます。そのため 6 / 7 鍵の列がない `.bme` 譜面は、beatoraja と同じく `5 KEY SP` /
 `5 KEY DP` です。

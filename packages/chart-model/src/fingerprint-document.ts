@@ -84,6 +84,11 @@ export interface FingerprintLaneModeInputs {
   lrxLaneType?: number;
   /** The lanes KaleidBeat potions and dummy objects use outside control flow; omitted when there are none. */
   extensionLanes?: readonly string[];
+  /**
+   * What the invisible notes outside control flow tell the lane mode that the notes there do not: `18` for a 6 or 7 key,
+   * `21` for a 2P lane 9 KEY lacks, `22` for a 2P side. Omitted when that is nothing.
+   */
+  invisibleLanes?: readonly string[];
 }
 
 export interface FingerprintDeltaLists {
@@ -91,6 +96,8 @@ export interface FingerprintDeltaLists {
   mines?: FingerprintMine[];
   timeline?: FingerprintTimelineEvent[];
   lengths?: FingerprintLength[];
+  /** Only added, never removed: `lanes.invisibleLanes` for the invisible notes of the branch. */
+  invisibleLanes?: readonly string[];
 }
 
 export interface FingerprintHeaderChange {

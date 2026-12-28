@@ -178,6 +178,41 @@ describe('matchChartDocumentOutcome', () => {
     }
   });
 
+  test('names what invisible notes tell the lane mode, once and only where notes do not', () => {
+    const document = (lines: readonly string[], chartPath?: string) =>
+      createChartFingerprintDocument(parseBMS(['#BPM 120', '#00111:01', ...lines].join('\n')), { chartPath });
+    const random = (...branches: string[][]) => [
+      `#RANDOM ${branches.length}`,
+      ...branches.flatMap((lines, index) => [`#IF ${index + 1}`, ...lines, '#ENDIF']),
+      '#ENDRANDOM',
+    ];
+    const notes = random(['#00212:01'], ['#00213:01']);
+    // Outside control flow.
+    expect(document(['#00149:01', ...notes])).toMatchObject({ lanes: { invisibleLanes: ['18', '21', '22'] } });
+    // In a branch, and moved out of the block when every branch has it.
+    const inOne = document(random(['#00212:01', '#00138:01'], ['#00213:01'])) as BeMusicChartFingerprintDocument;
+    expect(inOne.lanes).not.toHaveProperty('invisibleLanes');
+    expect(inOne.random).toEqual([
+      expect.objectContaining({
+        branches: [
+          expect.objectContaining({ add: expect.objectContaining({ invisibleLanes: ['18'] }) }),
+          expect.objectContaining({ add: { notes: [expect.anything()] } }),
+        ],
+      }),
+    ]);
+    expect(document(random(['#00212:01', '#00138:01'], ['#00213:01', '#00239:01']))).toEqual(
+      document(['#00138:01', ...notes]),
+    );
+    // Not where a note tells the same, wherever it stands, nor in a `.pms` chart.
+    expect(document(['#00118:01', '#00139:01', ...notes])).toEqual(document(['#00118:01', ...notes]));
+    expect(document([...random(['#00138:01'], []), ...random(['#00119:01'], ['#00119:01', '#00212:01'])])).toEqual(
+      document(['#00119:01', ...random([], ['#00212:01'])]),
+    );
+    expect(document(['#00149:01', ...notes], 'main.pms')).toEqual(document(notes, 'main.pms'));
+    // A block that only chooses invisible notes the lane mode does not read plays the same for every outcome.
+    expect(document(random(['#00131:01'], ['#00132:01']))).toEqual(document([]));
+  });
+
   test('leaves a keyboard declared inside a branch undecided', () => {
     const chart = chartOf(['#00111:0101', '#00114:01', ...branch(['#4K'], ['#00212:01'])]);
     for (const value of [0, 0.9])

@@ -335,10 +335,13 @@ describe('resolveLR2ResultState ops', () => {
       expect(ops.has(LR2_OP.KEYS_10)).toBe(false);
     });
 
-    it('reads the key mode from the lanes, not from mines or invisible notes', () => {
-      const ops = resultOps(makeResult({ channels: ['11', '12', '13', '14', '15', '16', 'D8', '39'] }), makeSkin());
-      expect(ops.has(LR2_OP.KEYS_5)).toBe(true);
-      expect(ops.has(LR2_OP.KEYS_7)).toBe(false);
+    it('reads the key mode from the lanes, those of invisible notes included, not from mines', () => {
+      const lanes = ['11', '12', '13', '14', '15', '16'];
+      const mine = resultOps(makeResult({ channels: [...lanes, 'D8'] }), makeSkin());
+      expect(mine.has(LR2_OP.KEYS_5)).toBe(true);
+      expect(mine.has(LR2_OP.KEYS_7)).toBe(false);
+      const invisible = resultOps(makeResult({ channels: [...lanes, '39'] }), makeSkin());
+      expect(invisible.has(LR2_OP.KEYS_7)).toBe(true);
     });
 
     it('counts #LNTYPE long-note lanes toward the key mode', () => {

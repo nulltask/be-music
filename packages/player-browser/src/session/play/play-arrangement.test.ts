@@ -880,3 +880,32 @@ test('a replay from before the mines on a note were left out plays with them, an
   expect(placesOf(record(false))).toEqual([['13', 12]]);
   expect(prepare({}, entry).mineNotes).toHaveLength(1);
 });
+
+test('a replay from before invisible notes told the lane mode plays in the mode it was recorded in', () => {
+  const source = parseChart('#BPM 120\n#WAV01 a.wav\n#00111:01\n#00138:01\n#00241:01', 'bms');
+  const entry: LibraryChart = {
+    ...chart,
+    chartPath: 'invisible.bms',
+    fileLabel: 'invisible.bms',
+    totalNotes: 1,
+    chart: source,
+  };
+  const record = (playVariant?: '5') =>
+    parseReplay(
+      serializeReplay(
+        createReplayRecorder({
+          json: source,
+          chart: preparePlaybackChart(resolveChart(source, { playVariant })),
+          play: { mode: 'manual', autoScratch: false },
+        }).finalize({ summary: { ...createEmptyScore(1), fast: 0, slow: 0 } }),
+      ),
+    );
+  expect(prepare({}, entry).chartPlayVariant).toBe('14');
+  expect(record().chart.laneMode).toBe('14 KEY DP');
+  expect(prepare({ replay: record() }, entry).chartPlayVariant).toBe('14');
+  const former = record('5');
+  expect(former.chart.laneMode).toBe('5 KEY SP');
+  const replayed = prepare({ replay: former }, entry);
+  expect(replayed.chartPlayVariant).toBe('5');
+  expect(replayed.preparedChart?.laneDisplayMode).toBe('5 KEY SP');
+});

@@ -52,6 +52,8 @@ const CONTENT_LINES: ReadonlyArray<(pick: (n: number) => number) => string> = [
   (pick) => `#00${pick(3) + 1}F1:${['0A', '01'][pick(2)]}`,
   // KaleidBeat: dummy objects, on lanes that can decide the lane mode.
   (pick) => `#00${pick(3) + 1}${['H8', 'H9', 'J1', 'I2'][pick(4)]}:${['01', '0001'][pick(2)]}`,
+  // Invisible notes, on lanes that can decide the lane mode and on one that cannot.
+  (pick) => `#00${pick(3) + 1}${['38', '41', '42', '49', '31'][pick(5)]}:${['01', '0001'][pick(2)]}`,
   // KaleidBeat: FREE ZONE objects, one of which `#LNOBJ ZZ` can turn into the end of a zone.
   (pick) => `#00${pick(3) + 1}${['SF', 'SG', 'SH', 'SI'][pick(4)]}:${['01', '0001', '01ZZ', '01000100'][pick(4)]}`,
   (pick) => `#LNTYPE ${[1, 2][pick(2)]}`,

@@ -182,7 +182,7 @@ Judgment and gauges are defined in the [player specification](./player-spec.md),
 - On normal note channels the later nonzero object replaces the earlier one, including across active control-flow branches. Replaced keysounds are discarded. When a dedicated long note starts at the same position, the surviving tap plays as BGM if its keysound differs. Legacy JSON without line order keeps the previous resolution rule.
 - Detect encodings without trusting `#CHARSET` alone, with Japanese encodings, Korean EUC-KR (as beatoraja and Bemuse) and UTF-8 as candidates ([§2.2](./format-compat-bms.md#22-character-encoding)).
 - `#BASE 62` is read anywhere in the file and the last `#BASE` line wins, as in beatoraja ([§2.3](./format-compat-bms.md#23-object-ids-and-base-62)).
-- One lane-mode rule for every host; only visible and `#LNTYPE` lanes count; the lanes in use win over the extension, so a `.bme` chart without 6th / 7th key columns is 5 / 10 KEY as in beatoraja (only `.pms` and `.n2s` name a mode) ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)).
+- One lane-mode rule for every host; visible, `#LNTYPE` and invisible notes count, as in LR2 and beatoraja, and mines do not, as in LR2; invisible notes tell 5, 7, 10 and 14 KEY apart but never make a chart 9, 24 or 48 KEY; the lanes in use win over the extension, so a `.bme` chart without 6th / 7th key columns is 5 / 10 KEY as in beatoraja (only `.pms` and `.n2s` name a mode) ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)).
 - Implement FREE ZONE, `#LNTYPE 2`, the 24 / 48 KEY extended channels and a BMS wheel spelling, none of which LR2 or beatoraja play ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts), [§2.5](./format-compat-bms.md#25-long-notes)).
 - Also play what neither LR2 nor beatoraja reads: `#STP`, the `#WAVCMD` / `#EXWAVxx` volume, `#PATH_WAV`, the `0A` second layer and `#BGA` sub-regions in browser and terminal. EXBMP still-image/opaque-video color keys, channel-scoped ARGB and input-bound SWBGA also render; NONSTOP also remaps SWBGA resources and bounds activation to each stage. The `lr2` ruleset also applies `#DEFEXRANK` and `#EXRANKxx`, which real LR2 ignores ([§2.9](./format-compat-bms.md#29-stop-and-stp), [§2.12](./format-compat-bms.md#212-judgment-rank), [§2.15](./format-compat-bms.md#215-audio-commands-and-keysounds), [§2.17](./format-compat-bms.md#217-bga)).
 - A `#LNOBJ` end with no note before it and a `5x` / `6x` start with no end play as taps, as in LR2; beatoraja drops them ([§2.5](./format-compat-bms.md#25-long-notes)).
@@ -208,8 +208,7 @@ Judgment and gauges are defined in the [player specification](./player-spec.md),
 
 These are points where Be-Music disagrees with a de facto implementation without a recorded reason, or where the evidence is incomplete.
 
-1. **Lane mode from invisible notes** — LR2 and beatoraja both count them when choosing 5K / 7K / 10K / 14K, Be-Music does not ([§2.4](./format-compat-bms.md#24-lane-modes-and-channel-layouts)). Following them turns an SP chart whose only 2P objects are invisible keysounds (`test/fixtures/invisible-notes.bms`) into a DP chart with an empty 2P side. Mines are settled: beatoraja counts them and LR2 does not, and Be-Music follows LR2.
-2. **Taps inside a long note** — LR2 and beatoraja both leave out a note that starts inside a `5x` / `6x` long note of its lane or at its end; Be-Music keeps it and judges it beside the long note ([§2.5](./format-compat-bms.md#25-long-notes)).
+1. **Taps inside a long note** — LR2 and beatoraja both leave out a note that starts inside a `5x` / `6x` long note of its lane or at its end; Be-Music keeps it and judges it beside the long note ([§2.5](./format-compat-bms.md#25-long-notes)).
 
 ## 7. LRX
 

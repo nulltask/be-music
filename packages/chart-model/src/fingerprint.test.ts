@@ -203,7 +203,7 @@ describe('fingerprint invariance', () => {
       chart('#BMP01 bg.bmp', '#00104:01', '#00107:01', '#00106:01'),
       chart('#00101:0102', '#00201:02'),
       chart().replace('#00111:01020102', '#00111:02010201'),
-      chart('#00131:01', '#00241:02'),
+      chart('#00131:01', '#00236:02'),
       chart('#GENRE other', '#PLAYLEVEL 12', '#DIFFICULTY 4', '#STAGEFILE s.png', '#BANNER b.png', '#COMMENT hi'),
       chart('#WAV03 c.wav', '#VOLWAV 50', '#00197:80'),
       chart('#CHANGEOPTION01 MIRROR', '#OPTION HRAN'),
@@ -211,6 +211,13 @@ describe('fingerprint invariance', () => {
     for (const variant of variants) {
       expect(playFingerprint(variant)).toBe(base);
     }
+  });
+
+  test('lists the lane mode invisible notes decide, and nothing else of them', () => {
+    const base = createPlayFingerprintDocument(parseBMS(chart()), { chartPath: undefined });
+    const doubled = createPlayFingerprintDocument(parseBMS(chart('#00241:02')), { chartPath: undefined });
+    expect(doubled).toEqual({ ...base, laneMode: base.laneMode === '7' ? '14' : '10' });
+    expect(playFingerprint(chart('#00341:0202', '#00442:02'))).toBe(playFingerprint(chart('#00241:02')));
   });
 
   test('treats LNOBJ and channel 5x long notes alike', () => {

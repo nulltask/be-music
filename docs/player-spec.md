@@ -334,8 +334,9 @@ A bmson `keyboard-24k` / `keyboard-24k-double` hint selects `24 KEY SP` / `48 KE
 only uses its first nine keys is not read as 7 / 9 KEY, and `generic-Nkeys` selects `N KEY GENERIC`; every other hint
 leaves the decision to the lanes. A key mode the chart itself declares (`bms.keyMode`, an LRX lane type) comes before the
 lanes too. A host that already knows the variant can declare it with `PlayerOptions.playVariant`. Lane usage counts the `1x` / `2x` lane channels and
-the `5x` / `6x` `#LNTYPE` long-note channels; mines and invisible objects never change the lane mode, so they cannot
-switch the beatoraja ruleset between its 5 KEY and 7 KEY judge windows. The detection order is listed in
+the `5x` / `6x` `#LNTYPE` long-note channels, and the `3x` / `4x` invisible objects between 5, 7, 10 and 14 KEY, as LR2 and
+beatoraja do. Mines never change the lane mode, so they cannot switch the beatoraja ruleset between its 5 KEY and 7 KEY
+judge windows. The detection order is listed in
 [BMS spec — Player-Specific Behavior](./bms-spec.md#player-specific-behavior). Only `.pms` and `.n2s` name a mode; every other
 extension leaves the decision to the lanes in use, so a `.bme` chart without a 6 / 7 key column is `5 KEY SP` /
 `5 KEY DP`, as in beatoraja.

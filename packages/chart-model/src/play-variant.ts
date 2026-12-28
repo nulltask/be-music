@@ -64,8 +64,9 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  * path or a bare extension (`.pms`).
  *
  * Lane usage counts the `1x` / `2x` lane channels plus the `5x` / `6x` `#LNTYPE` long-note channels mapped to their
- * lanes, so `#LNOBJ` and `#LNTYPE` notations of the same chart classify alike. Mines (`Dx` / `Ex`) and invisible
- * objects (`3x` / `4x`) never count.
+ * lanes, so `#LNOBJ` and `#LNTYPE` notations of the same chart classify alike. Invisible objects (`3x` / `4x`) tell a
+ * 5, 7, 10 and 14 KEY chart apart (rule 5) and speak against 9 KEY, but never make a chart 9, 24 or 48 KEY: LR2 and
+ * beatoraja count them, and neither knows 9 KEY by its lanes. Mines (`Dx` / `Ex`) never count, as in LR2.
  *
  * Detection order — first match wins:
  *
@@ -78,7 +79,7 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *      leaves the 2P scratch and first key empty is still 10 KEY rather than PMS-STD (rule 4).
  *   0. **Extended lane channels (`1A..1Z` / `2A..2Z`)** — the 24-key (Keyboardmania) lane bank. Only these modes
  *      author lanes past the classic nine columns, so one extended channel decides it: `'48'` when the chart also
- *      uses the 2P side, `'24'` otherwise. Checked first because a 24-key chart fills all nine classic 1P columns
+ *      has notes on the 2P side, `'24'` otherwise. Checked first because a 24-key chart fills all nine classic 1P columns
  *      too, which rule 3 would otherwise claim for `'9'`.
  *   1. **`.pms` extension** — unambiguous POPN-9 marker. Trumps all content heuristics so a `.pms` file authored
  *      with `#PLAYER 1` and an unusual channel layout still routes to `'9'`.
@@ -97,7 +98,7 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *      usage. Catches PMS-STD authored as `.bme` / `.bms` (common when chart authors export PMS charts
  *      to `.bme` for table-friendly tooling) without requiring an explicit `.pms` extension.
  *   5. **That-Which-Must-Not-Be-Named fallback** — classify by `2X` presence (`usesPlayer2`) and `18/19/28/29` (`uses6or7`) as That-Which-Must-Not-Be-Named
- *      `5/7/10/14`. The lanes in use decide, whatever the extension: a `.bme` chart without a 6 / 7 key column is
+ *      `5/7/10/14`, the lanes of invisible objects included. The lanes in use decide, whatever the extension: a `.bme` chart without a 6 / 7 key column is
  *      `5` / `10` like beatoraja reads it (Be-Music decision, see docs/format-compat.md §5).
  */
 export function resolveChartPlayVariant(chart: ChartPlayVariantInput): ChartPlayVariant {
@@ -136,11 +137,16 @@ export function resolvePlayVariantOfChannels(
   const lrxVariant = resolveLRXLaneTypeVariant(chart.lrx?.laneType);
   if (lrxVariant !== undefined) return lrxVariant;
   const channels = new Set<string>();
+  const invisible = new Set<string>();
   let usesPlayer2 = false;
   let usesExtendedLane = false;
   for (const authored of listChannels()) {
-    const lane = resolveUsedLane(normalizeChannel(authored));
-    if (lane === undefined) continue;
+    const channel = normalizeChannel(authored);
+    const lane = resolveUsedLane(channel);
+    if (lane === undefined) {
+      for (const sign of readInvisibleLane(channel)) invisible.add(sign);
+      continue;
+    }
     channels.add(lane);
     if (lane.charCodeAt(0) === 0x32) usesPlayer2 = true;
     if (lane.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN) usesExtendedLane = true;
@@ -158,14 +164,15 @@ export function resolvePlayVariantOfChannels(
   }
   // `#PLAYER 3` is "DP or 9-key", so the POPN-9 reading needs the That-Which-Must-Not-Be-Named 2P side (`21` / `26..29`) to be absent: a
   // double-play chart with a FREE ZONE on `17` stays That-Which-Must-Not-Be-Named DP.
-  const usesOther2P = DX_ONLY_2P_CHANNELS.some((c) => channels.has(c));
+  const usesOther2P = invisible.has(INVISIBLE_DX_2P) || DX_ONLY_2P_CHANNELS.some((c) => channels.has(c));
+  const usesSecondSide = usesPlayer2 || invisible.has(INVISIBLE_2P);
   if (chart.bms?.player === 3 && channels.has('17') && !usesOther2P) {
     return '9';
   }
 
   // Rule 3 — BME POPN-9: 1P chart that authors every one of `11..19`. The That-Which-Must-Not-Be-Named 7K format never populates all
   // nine, so a full 1P keyboard is a strong POPN-9 signal regardless of `#PLAYER` or filename extension.
-  if (BME_NINE_KEY_CHANNELS.every((c) => channels.has(c)) && !usesPlayer2) {
+  if (BME_NINE_KEY_CHANNELS.every((c) => channels.has(c)) && !usesSecondSide) {
     return '9';
   }
 
@@ -183,11 +190,47 @@ export function resolvePlayVariantOfChannels(
 
   // Rule 5 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
   // does not complete the mode: beatoraja reads the mode from the lanes in use, and so do we.
-  const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
-  if (usesPlayer2) {
+  const uses6or7 =
+    invisible.has(INVISIBLE_KEY_6_7) || DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
+  if (usesSecondSide) {
     return uses6or7 ? '14' : '10';
   }
   return uses6or7 ? '7' : '5';
+}
+
+/**
+ * What an invisible note tells the lane mode, each named by a lane that says it: that the chart has a 6 or 7 key, that
+ * it has a 2P lane 9 KEY lacks, and that it has a 2P side at all.
+ */
+const INVISIBLE_KEY_6_7 = '18';
+const INVISIBLE_DX_2P = '21';
+const INVISIBLE_2P = '22';
+
+/** What an object of a normalized channel tells the lane mode as an invisible note; nothing for any other channel. */
+export function readInvisibleLane(channel: string): string[] {
+  if (channel.length !== 2 || channel[1]! < '1' || channel[1]! > '9') return [];
+  const side = channel[0] === '3' ? '1' : channel[0] === '4' ? '2' : undefined;
+  if (side === undefined) return [];
+  const lane = `${side}${channel[1]}`;
+  const signs: string[] = [];
+  if (DX_SIX_SEVEN_KEY_CHANNELS.includes(lane)) signs.push(INVISIBLE_KEY_6_7);
+  if (DX_ONLY_2P_CHANNELS.includes(lane)) signs.push(INVISIBLE_DX_2P);
+  if (side === '2') signs.push(INVISIBLE_2P);
+  return signs;
+}
+
+/** Those of `signs` ({@link readInvisibleLane}) that notes on `lanes` do not tell already, in ascending order. */
+export function untoldInvisibleLanes(signs: Iterable<string>, lanes: ReadonlySet<string>): string[] {
+  const held = [...lanes];
+  // An extended lane alone decides the mode (rule 0).
+  if (held.some((lane) => /^[12][A-Z]$/.test(lane))) return [];
+  const told = (sign: string): boolean =>
+    sign === INVISIBLE_KEY_6_7
+      ? held.some((lane) => DX_SIX_SEVEN_KEY_CHANNELS.includes(lane))
+      : sign === INVISIBLE_DX_2P
+        ? held.some((lane) => DX_ONLY_2P_CHANNELS.includes(lane))
+        : held.some((lane) => lane.startsWith('2'));
+  return [...new Set(signs)].filter((sign) => !told(sign)).sort();
 }
 
 /** The `1x` / `2x` lane an object of a normalized channel counts as using, or `undefined` when it uses none. */

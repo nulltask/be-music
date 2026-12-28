@@ -34,6 +34,7 @@ import {
   computeChartItems,
   dropNoOpChanges,
   DUMMIES_BUCKET,
+  INVISIBLE_BUCKET,
   eventTime,
   flattenItems,
   formatJudge,
@@ -80,6 +81,7 @@ import {
   timeKey,
 } from './fingerprint-delta.ts';
 import { selectReachableFootPedals } from './fingerprint-foot-pedal.ts';
+import { untoldInvisibleLanes } from './play-variant.ts';
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Chart model: segments, factors, decision trees
@@ -145,6 +147,8 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
   const source = resolveLaneModeSource(chartPath, json);
   const entries = appliedEntries(json);
   const topBuckets = bucketEvents(json.events);
+  const readsInvisibleLanes = source.extension === null;
+  if (!readsInvisibleLanes) topBuckets.delete(INVISIBLE_BUCKET);
   const topItems = computeChartItems(json, topBuckets);
   if (entries.length === 0) {
     return { document: assemblePlayDocument(flattenItems(topItems), source), factors: [], source };
@@ -157,6 +161,7 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
     topBuckets,
     topItems,
     base: resolveBMSBase(json),
+    readsInvisibleLanes,
     laneCache: new Map(),
   };
   const pairing = resolvePairingStreams(json, entries, topBuckets);
@@ -209,6 +214,7 @@ export function buildChartModel(chart: BeMusicJSON, chartPath: string | undefine
       factor.tree = hoistCommon(factor.tree, topFlat);
     }
   }
+  dropToldInvisibleLanes(factors, topFlat);
   const liveFactors = factors.filter(
     (factor) => factor.opaque !== undefined || (factor.tree && !isEmptyTree(factor.tree)),
   );
@@ -263,7 +269,7 @@ function resolveMeasureLimit(top: ChartItems, entries: ReadonlyArray<BMSControlF
     }
     const channel = normalizeChannel(entry.channel);
     const bucket = bucketOfChannel(channel);
-    if (bucket === undefined || bucket === DUMMIES_BUCKET) {
+    if (bucket === undefined || bucket === DUMMIES_BUCKET || bucket === INVISIBLE_BUCKET) {
       continue;
     }
     const legacy = streamOfChannel(channel)?.legacy === true;
@@ -807,6 +813,7 @@ function hoistCommon(tree: DeltaTree, top: FlatItems): DeltaTree {
       mines: commonKeyed(leaves.map((leaf) => leaf[side].mines)),
       timeline: commonKeyed(leaves.map((leaf) => leaf[side].timeline)),
       lengths: commonKeyed(leaves.map((leaf) => leaf[side].lengths)),
+      invisibleLanes: commonKeyed(leaves.map((leaf) => leaf[side].invisibleLanes)),
     };
   }
   for (const field of HEADER_FIELDS) {
@@ -829,17 +836,40 @@ function hoistCommon(tree: DeltaTree, top: FlatItems): DeltaTree {
       mines: subtractKeyed(delta.add.mines, common.add.mines),
       timeline: subtractKeyed(delta.add.timeline, common.add.timeline),
       lengths: subtractKeyed(delta.add.lengths, common.add.lengths),
+      invisibleLanes: subtractKeyed(delta.add.invisibleLanes, common.add.invisibleLanes),
     },
     remove: {
       notes: subtractKeyed(delta.remove.notes, common.remove.notes),
       mines: subtractKeyed(delta.remove.mines, common.remove.mines),
       timeline: subtractKeyed(delta.remove.timeline, common.remove.timeline),
       lengths: subtractKeyed(delta.remove.lengths, common.remove.lengths),
+      invisibleLanes: [],
     },
     header: Object.fromEntries(
       Object.entries(delta.header).filter(([field]) => !(field in common.header)),
     ) as Partial<HeaderItems>,
   }));
+}
+
+/**
+ * Takes out of `top` and of every branch what the notes outside control flow tell the lane mode by now, those moved there
+ * by {@link hoistCommon} included, so a chart has one document however its lines are spread over `#RANDOM` blocks.
+ */
+function dropToldInvisibleLanes(factors: ReadonlyArray<FactorModel>, top: FlatItems): void {
+  const adds = (tree: DeltaTree): boolean => treeLeaves(tree).some((leaf) => leaf.add.invisibleLanes.length > 0);
+  const readers = factors.filter((factor) => factor.tree !== undefined && adds(factor.tree));
+  if (top.invisibleLanes.length === 0 && readers.length === 0) return;
+  const lanes = new Set(top.header.extensionLanes);
+  for (const note of top.notes) lanes.add(note.lane);
+  top.invisibleLanes = untoldInvisibleLanes(top.invisibleLanes, lanes);
+  const untold = (lane: string): boolean =>
+    !top.invisibleLanes.includes(lane) && untoldInvisibleLanes([lane], lanes).length > 0;
+  for (const factor of readers) {
+    factor.tree = mapTree(factor.tree!, (delta) => ({
+      ...delta,
+      add: { ...delta.add, invisibleLanes: delta.add.invisibleLanes.filter(({ item }) => untold(item)) },
+    }));
+  }
 }
 
 function mapTree(tree: DeltaTree, transform: (delta: ItemDelta) => ItemDelta): DeltaTree {
@@ -950,6 +980,7 @@ function assembleChartDocument(
       ...(header.modeHint !== null ? { modeHint: header.modeHint } : {}),
       ...(header.lrxLaneType !== null ? { lrxLaneType: header.lrxLaneType } : {}),
       ...(header.extensionLanes.length > 0 ? { extensionLanes: header.extensionLanes } : {}),
+      ...(top.invisibleLanes.length > 0 ? { invisibleLanes: top.invisibleLanes } : {}),
     },
     bpm: formatRational(header.bpm),
     baseBPM:

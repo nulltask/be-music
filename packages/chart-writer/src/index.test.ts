@@ -696,14 +696,14 @@ describe('chart-writer', () => {
       key_channels?: Array<{ name: string; notes: Array<{ x: number; y: number }> }>;
     };
 
-    // Lanes 11 and 23 are numbered `x` 1 / 2; the hidden notes take those lanes instead of new ones.
-    expect(output.info.mode_hint).toBe('generic-2keys');
+    // The hidden note on `43` makes this a 10 KEY chart; the hidden notes keep the lanes they have there.
+    expect(output.info.mode_hint).toBe('beat-10k');
     expect(output.sound_channels).toEqual([{ name: 'key.wav', notes: [{ x: 1, y: 960, l: 0, c: false }] }]);
     expect(output.key_channels).toEqual([
       {
         name: 'hidden.wav',
         notes: [
-          { x: 2, y: 960 },
+          { x: 11, y: 960 },
           { x: 1, y: 1440 },
         ],
       },
@@ -712,7 +712,7 @@ describe('chart-writer', () => {
       parseBmson(JSON.stringify(output))
         .events.filter((event) => /^[34]/.test(event.channel))
         .map((event) => event.channel),
-    ).toEqual(['32', '31']);
+    ).toEqual(['43', '31']);
   });
 
   test('bmson stringify: writes a 24 KEY chart as keyboard-24k with fixed x lanes, wheel included', () => {

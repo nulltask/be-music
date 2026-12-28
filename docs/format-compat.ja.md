@@ -182,7 +182,7 @@ flowchart LR
 - 通常ノートチャンネルでは、選択された制御構文の分岐も含め、同じ位置の後の非 `00` オブジェクトが前の定義を置き換える。置き換えられたキー音は鳴らない。専用ロングノートの開始位置に残った通常ノートは、キー音が異なる場合に BGM として鳴る。行順のない旧 JSON には従来の解決規則を適用する。
 - 文字コードは `#CHARSET` だけを信用せずに判別し、日本語の文字コード、韓国語の EUC-KR（beatoraja や Bemuse と同じ）、UTF-8 を候補にする（[§2.2](./format-compat-bms.ja.md#22-文字コード)）。
 - `#BASE 62` はファイルのどこにあっても読み、beatoraja と同じく最後の `#BASE` 行が勝つ（[§2.3](./format-compat-bms.ja.md#23-オブジェクト-id-と-base-62)）。
-- レーンモードはすべてのホストで 1 つの規則を使い、数えるのは可視レーンと `#LNTYPE` のレーンだけ。拡張子より使われているレーンを優先し、6・7 鍵目の列がない `.bme` 譜面は beatoraja と同じく 5 / 10 KEY（モードを表す拡張子は `.pms` と `.n2s` だけ）（[§2.4](./format-compat-bms.ja.md#24-レーンモードとチャンネル配置)）。
+- レーンモードはすべてのホストで 1 つの規則を使う。LR2 や beatoraja と同じく可視ノート・`#LNTYPE` のノート・不可視ノートを数え、地雷は LR2 と同じく数えない。不可視ノートは 5・7・10・14 KEY の判定だけに使い、それだけで 9・24・48 KEY にはしない。拡張子より使われているレーンを優先し、6・7 鍵目の列がない `.bme` 譜面は beatoraja と同じく 5 / 10 KEY（モードを表す拡張子は `.pms` と `.n2s` だけ）（[§2.4](./format-compat-bms.ja.md#24-レーンモードとチャンネル配置)）。
 - FREE ZONE、`#LNTYPE 2`、24 / 48 KEY の拡張チャンネル、BMS でのホイール表記を実装する。いずれも LR2 や beatoraja では遊べない（[§2.4](./format-compat-bms.ja.md#24-レーンモードとチャンネル配置)、[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
 - LR2 も beatoraja も読まないものも使う：`#STP`、`#WAVCMD` / `#EXWAVxx` の音量、`#PATH_WAV`、`0A` の第 2 レイヤー、browser と terminal の `#BGA` の切り出し。EXBMP 静止画・不透明動画の透過色指定、各面への ARGB、キー連動 SWBGA も描画する。NONSTOP は SWBGA のリソースも変換し、開始と表示を各ステージ内に制限する。`lr2` ルールセットは、実際の LR2 が無視する `#DEFEXRANK` と `#EXRANKxx` も適用する（[§2.9](./format-compat-bms.ja.md#29-stop-と-stp)、[§2.12](./format-compat-bms.ja.md#212-判定ランク)、[§2.15](./format-compat-bms.ja.md#215-音声系コマンドとキー音)、[§2.17](./format-compat-bms.ja.md#217-bga)）。
 - 前にノートのない `#LNOBJ` の終点と、終点のない `5x` / `6x` の始点は、LR2 と同じく単押しとして遊ぶ。beatoraja は捨てる（[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
@@ -208,8 +208,7 @@ flowchart LR
 
 Be-Music が de facto の実装と理由を記録しないまま食い違っている点と、根拠が不十分な点です。
 
-1. **不可視ノートによるレーンモード**：5K / 7K / 10K / 14K の判定に、LR2 と beatoraja はどちらも不可視ノートを数え、Be-Music は数えない（[§2.4](./format-compat-bms.ja.md#24-レーンモードとチャンネル配置)）。合わせると、2P 側に不可視のキー音しかない SP 譜面（`test/fixtures/invisible-notes.bms`）が 2P 側の空いた DP 譜面になる。地雷は解決済み：beatoraja は数えるが LR2 は数えず、Be-Music は LR2 に従う。
-2. **LN の中のタップ**：同じレーンの `5x` / `6x` の LN の途中や終点に置かれたノートを、LR2 と beatoraja はどちらも譜面から外す。Be-Music は残して、LN とは別に判定する（[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
+1. **LN の中のタップ**：同じレーンの `5x` / `6x` の LN の途中や終点に置かれたノートを、LR2 と beatoraja はどちらも譜面から外す。Be-Music は残して、LN とは別に判定する（[§2.5](./format-compat-bms.ja.md#25-ロングノート)）。
 
 ## 7. LRX
 

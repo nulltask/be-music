@@ -251,7 +251,7 @@ describe('test/fixtures corpus', () => {
       expect(isSampleTriggerChannel(event.channel), event.channel).toBe(true);
     }
 
-    // The 2P-side invisible channels must not turn a single-player chart into a DP chart.
+    // The 2P-side invisible channels make this a 14 KEY chart beside the `18` / `19` notes, as in LR2 and beatoraja.
     expect(invisible.some((event) => event.channel.startsWith('4'))).toBe(true);
     expect(
       resolveChartPlayVariant({
@@ -259,7 +259,7 @@ describe('test/fixtures corpus', () => {
         events: json.events,
         bms: json.bms,
       }),
-    ).toBe('7');
+    ).toBe('14');
 
     // Measure 3 is invisible-only: the lane keeps its sample assignment while nothing is judged.
     const measure3 = json.events.filter((event) => event.measure === 3);

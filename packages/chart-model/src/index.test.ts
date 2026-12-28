@@ -660,9 +660,29 @@ describe('chart', () => {
     expect(resolveChartPlayVariant(chart('main.bms', ['11', '61']))).toBe('10');
     expect(resolveChartPlayVariant(chart('main.bms', ['11', '61', '69']))).toBe('14');
     expect(resolveChartPlayVariant(chart('main.bms', ['5a']))).toBe('24');
-    // Mines (`D*` / `E*`) and invisible objects (`3*` / `4*`) are not lanes the player presses, so they never
-    // decide the lane mode.
-    expect(resolveChartPlayVariant(chart('main.bms', ['11', 'D8', '39', 'E1', '41']))).toBe('5');
+    // Mines (`D*` / `E*`) never decide the lane mode, as in LR2.
+    expect(resolveChartPlayVariant(chart('main.bms', ['11', 'D8', 'E1']))).toBe('5');
+  });
+
+  test.each([
+    ['a 6 or 7 key', ['11', '39'], '7'],
+    ['a 2P side', ['11', '43'], '10'],
+    ['both', ['11', '49'], '14'],
+    ['a 2P side beside a 7 key', ['11', '18', '43'], '14'],
+    ['nothing on the first keys and the scratch', ['11', '32', '36', '37'], '5'],
+    // Against 9 KEY: every column of `11`-`19`, or `22`-`25` alone, reads as 9 KEY without the invisible 2P notes.
+    ['a 2P side beside nine columns', ['11', '12', '13', '14', '15', '16', '17', '18', '19', '42'], '14'],
+    ['the first 2P key beside `22`', ['11', '22', '41'], '10'],
+    // For neither 9 KEY nor 24 KEY: only notes tell those.
+    ['the 2P lanes of 9 KEY', ['11', '22', '43'], '9'],
+    ['an extended lane', ['11', '3A'], '5'],
+    ['a 2P side beside an extended lane', ['11', '1A', '41'], '24'],
+  ])('resolveChartPlayVariant reads %s from invisible notes', (_what, channels, variant) => {
+    const events = channels.map((channel) => ({ channel }));
+    expect(resolveChartPlayVariant({ chartPath: 'main.bms', events, bms: {} })).toBe(variant);
+    expect(resolveChartPlayVariant({ chartPath: 'main.pms', events, bms: {} })).toBe(
+      channels.includes('1A') ? '24' : '9',
+    );
   });
 
   test('resolveChartPlayVariant takes 5 / 10 KEY vs 7 / 14 KEY from the lanes in use, not the `.bme` extension', () => {

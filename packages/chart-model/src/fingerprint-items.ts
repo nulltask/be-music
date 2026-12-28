@@ -32,7 +32,14 @@ import {
   type ChartPlayVariant,
 } from './index.ts';
 import { compileChartPlayOptions, type ChartPlayOptions } from './chart-play-options.ts';
-import { collectAuthoredChannels, isLRXLaneType, isPMSChartPath, resolveExtensionLane } from './play-variant.ts';
+import {
+  collectAuthoredChannels,
+  isLRXLaneType,
+  isPMSChartPath,
+  readInvisibleLane,
+  resolveExtensionLane,
+  untoldInvisibleLanes,
+} from './play-variant.ts';
 import { resolveGenericBmsonKeyCount } from './generic-bmson.ts';
 import { resolveKeyboardModeHint, type KeyboardModeHint } from './keyboard-mode-hint.ts';
 import {
@@ -159,6 +166,8 @@ export interface ChartItems {
   /** Snapped measure lengths other than 1, by measure. */
   lengths: Map<number, Rational>;
   header: HeaderItems;
+  /** What the invisible notes tell the lane mode that nothing else does, one of its inputs (`readInvisibleLane`). */
+  invisibleLanes: readonly string[];
 }
 
 export const TIMELINE_TYPES: ReadonlyArray<FingerprintTimelineType> = [
@@ -270,6 +279,8 @@ export const LENGTHS_BUCKET = 'lengths';
 export const HEADER_BUCKET = 'header';
 /** KaleidBeat's dummy objects: they are no items, only lanes the lane mode reads ({@link HeaderItems.extensionLanes}). */
 export const DUMMIES_BUCKET = 'dummies';
+/** Invisible notes the lane mode reads: they are no items either ({@link ChartItems.invisibleLanes}). */
+export const INVISIBLE_BUCKET = 'invisible';
 
 /**
  * The bucket an event of the given normalized channel feeds, or `undefined` for channels the fingerprint ignores. The
@@ -295,6 +306,9 @@ export function bucketOfChannel(channel: string): string | undefined {
   }
   if (resolveExtensionLane(channel) !== undefined) {
     return DUMMIES_BUCKET;
+  }
+  if (readInvisibleLane(channel).length > 0) {
+    return INVISIBLE_BUCKET;
   }
   if (isTempoChannel(channel)) {
     return 'tl:bpm';
@@ -470,12 +484,14 @@ export function computeChartItems(
     }
   }
 
+  const header = wants(HEADER_BUCKET) ? computeHeader(json, bucketed) : reuse!.header;
   return {
     lanes,
     mines: wants(MINES_BUCKET) ? computeMines(context, bucketed.get(MINES_BUCKET) ?? []) : reuse!.mines,
     timeline,
     lengths: wants(LENGTHS_BUCKET) ? computeLengths(context) : reuse!.lengths,
-    header: wants(HEADER_BUCKET) ? computeHeader(json, bucketed) : reuse!.header,
+    header,
+    invisibleLanes: collectInvisibleLanes(bucketed, lanes, header),
   };
 }
 
@@ -943,6 +959,23 @@ function collectExtensionLanes(bucketed: ReadonlyMap<string, readonly BeMusicEve
   return [...lanes].sort();
 }
 
+/** What the chart's invisible notes tell the lane mode that its other objects do not ({@link readInvisibleLane}). */
+function collectInvisibleLanes(
+  bucketed: ReadonlyMap<string, readonly BeMusicEvent[]>,
+  lanes: ReadonlyMap<string, readonly NoteItem[]>,
+  header: HeaderItems,
+): readonly string[] {
+  const events = bucketed.get(INVISIBLE_BUCKET);
+  if (events === undefined || header.modeHint !== null || header.lrxLaneType !== null) return NO_LANES;
+  const signs = new Set<string>();
+  for (const event of events) for (const sign of readInvisibleLane(normalizeChannel(event.channel))) signs.add(sign);
+  const held = new Set(header.extensionLanes);
+  for (const [bucket, notes] of lanes) if (notes.length > 0) held.add(bucket.slice('lane:'.length));
+  return untoldInvisibleLanes(signs, held);
+}
+
+const NO_LANES: readonly string[] = [];
+
 /**
  * The judge axis: bmson `judge_rank` (100 when absent or not positive); otherwise a positive `#DEFEXRANK`; otherwise
  * `#RANK` (NORMAL when absent), from `resolveJudgeRankFacts`.
@@ -1188,6 +1221,7 @@ export interface FlatItems {
   timeline: TimelineItem[];
   lengths: Map<number, Rational>;
   header: HeaderItems;
+  invisibleLanes: readonly string[];
 }
 
 export function flattenItems(items: ChartItems): FlatItems {
@@ -1200,7 +1234,8 @@ export function flattenItems(items: ChartItems): FlatItems {
   for (const list of items.timeline.values()) {
     for (const item of list) timeline.push(item);
   }
-  return { notes, mines: [...items.mines], timeline, lengths: items.lengths, header: items.header };
+  const { lengths, header, invisibleLanes } = items;
+  return { notes, mines: [...items.mines], timeline, lengths, header, invisibleLanes };
 }
 
 /** The chart-file extension the lane mode reads (spec 3.5, `.n2s` reads as `.pms`); any other counts as none. */
@@ -1277,7 +1312,8 @@ function resolveFingerprintFootPedal(
 
 /**
  * Lane mode from the lane-mode inputs: the lanes that hold notes, the extension, `#PLAYER 3`, the bmson keyboard
- * `mode_hint`, the LRX `lanetype` and the lanes of KaleidBeat's potions and dummy objects (spec 3.5).
+ * `mode_hint`, the LRX `lanetype`, the lanes of KaleidBeat's potions and dummy objects, and those of invisible notes
+ * (spec 3.5).
  */
 export function resolveFingerprintLaneMode(
   notes: ReadonlyArray<NoteItem>,
@@ -1286,6 +1322,7 @@ export function resolveFingerprintLaneMode(
   modeHint: KeyboardModeHint | `generic-${number}keys` | null,
   lrxLaneType: number | null = null,
   extensionLanes: readonly string[] = [],
+  invisibleLanes: readonly string[] = [],
 ): ChartPlayVariant {
   const lanes = new Set<string>(extensionLanes);
   for (const note of notes) {
@@ -1293,7 +1330,10 @@ export function resolveFingerprintLaneMode(
   }
   return resolveChartPlayVariant({
     chartPath: extension ?? undefined,
-    events: [...lanes].map((channel) => ({ channel })),
+    events: [
+      ...[...lanes].map((channel) => ({ channel })),
+      ...invisibleLanes.map((lane) => ({ channel: `${lane.startsWith('1') ? '3' : '4'}${lane[1]}` })),
+    ],
     bms: { player: player3 ? 3 : 1 },
     ...(modeHint !== null ? { bmson: { info: { modeHint } } } : {}),
     ...(lrxLaneType !== null ? { lrx: { laneType: lrxLaneType } } : {}),
@@ -1382,6 +1422,7 @@ export function canonicalizeItems(items: FlatItems, source: LaneModeSource): Can
     items.header.modeHint,
     items.header.lrxLaneType,
     items.header.extensionLanes,
+    items.invisibleLanes,
   );
   const footPedalChannel = resolveFingerprintFootPedal(items.notes, laneMode, source.footPedal);
   const freeZone = footPedalChannel !== '17' && variantUsesFreeZone(laneMode) ? 'apply' : 'drop';

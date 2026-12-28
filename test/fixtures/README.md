@@ -74,7 +74,7 @@ One fixture per branch of `resolveChartPlayVariant`.
 
 | File                    | Covers                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `invisible-notes.bms`   | Invisible keysound channels `3x` / `4x` — they sound but are neither drawn nor judged, and the 2P-side `4x` channels must not turn a single-player chart into a DP chart. |
+| `invisible-notes.bms`   | Invisible keysound channels `3x` / `4x` — they sound but are neither drawn nor judged, and the 2P-side `4x` channels make the chart a DP chart, as in LR2 and beatoraja. |
 
 ### Control flow
 

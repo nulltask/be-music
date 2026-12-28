@@ -28,6 +28,7 @@ import {
   formatTimeline,
   formatTotal,
   HEADER_BUCKET,
+  INVISIBLE_BUCKET,
   LENGTHS_BUCKET,
   MINES_BUCKET,
   parseJudge,
@@ -69,6 +70,8 @@ interface DeltaLists {
   mines: Array<Keyed<MineItem>>;
   timeline: Array<Keyed<TimelineItem>>;
   lengths: Array<Keyed<[number, Rational]>>;
+  /** Only ever added: an outcome has all the invisible notes outside control flow. */
+  invisibleLanes: Array<Keyed<string>>;
 }
 
 type HeaderField = 'bpm' | 'baseBPM' | 'judge' | 'total' | 'player3' | 'extensionLanes' | 'playOptions';
@@ -89,7 +92,7 @@ export interface ItemDelta {
 }
 
 export function emptyLists(): DeltaLists {
-  return { notes: [], mines: [], timeline: [], lengths: [] };
+  return { notes: [], mines: [], timeline: [], lengths: [], invisibleLanes: [] };
 }
 
 export function timeKey(time: FpTime): string {
@@ -292,7 +295,11 @@ function diffKeyedAgainstTop<T>(
 
 function isEmptyLists(lists: DeltaLists): boolean {
   return (
-    lists.notes.length === 0 && lists.mines.length === 0 && lists.timeline.length === 0 && lists.lengths.length === 0
+    lists.notes.length === 0 &&
+    lists.mines.length === 0 &&
+    lists.timeline.length === 0 &&
+    lists.lengths.length === 0 &&
+    lists.invisibleLanes.length === 0
   );
 }
 
@@ -314,6 +321,8 @@ export interface ReplayContext {
   topBuckets: Map<string, BeMusicEvent[]>;
   topItems: ChartItems;
   base: 36 | 62;
+  /** Whether invisible notes can change the lane mode: a `.pms` chart is 9 KEY whatever they are. */
+  readsInvisibleLanes: boolean;
   /** Lane notes shared by the outcomes that change only events ({@link LaneNotesCache}). */
   laneCache?: LaneNotesCache;
 }
@@ -380,7 +389,7 @@ function replayEntries(
     }
     const channel = normalizeChannel(entry.channel);
     const bucket = bucketOfChannel(channel);
-    if (bucket === undefined) {
+    if (bucket === undefined || (bucket === INVISIBLE_BUCKET && !context.readsInvisibleLanes)) {
       continue;
     }
     if (entry.events.length > 0 && resolveExtensionLane(channel) !== undefined) touched.add(HEADER_BUCKET);
@@ -571,6 +580,9 @@ export function computeDelta(
   const eventsOnly = !touched.has(LENGTHS_BUCKET) && applied.every((index) => entries[index]!.kind !== 'header');
   const items = computeChartItems(json, buckets, touched, context.topItems, eventsOnly ? context.laneCache : undefined);
   const top = context.topItems;
+  for (const lane of items.invisibleLanes) {
+    if (!top.invisibleLanes.includes(lane)) delta.add.invisibleLanes.push({ key: lane, item: lane });
+  }
   for (const bucket of touched) {
     if (bucket.startsWith('lane:')) {
       diffKeyedAgainstTop(
@@ -643,6 +655,11 @@ export function applyDelta(top: FlatItems, delta: ItemDelta): void {
   }
   top.lengths = lengths;
   top.header = { ...top.header, ...delta.header };
+  top.invisibleLanes = mergeLanes(top.invisibleLanes, delta.add.invisibleLanes);
+}
+
+function mergeLanes(lanes: readonly string[], added: ReadonlyArray<Keyed<string>>): readonly string[] {
+  return added.length === 0 ? lanes : [...new Set([...lanes, ...added.map((entry) => entry.item)])].sort();
 }
 
 /**
@@ -714,6 +731,9 @@ function formatDeltaLists(lists: DeltaLists): FingerprintDeltaLists {
       .sort((left, right) => left[0] - right[0])
       .map(([measure, length]): FingerprintLength => [String(measure), formatRational(length)]);
   }
+  if (lists.invisibleLanes.length > 0) {
+    formatted.invisibleLanes = lists.invisibleLanes.map((entry) => entry.item).sort();
+  }
   return formatted;
 }
 
@@ -748,6 +768,7 @@ function parseDeltaLists(lists: FingerprintDeltaLists | undefined): DeltaLists {
       const item: [number, Rational] = [Number(measure), parseRational(length)];
       return { key: `${item[0]}|${length}`, item };
     }),
+    invisibleLanes: (lists?.invisibleLanes ?? []).map((lane) => ({ key: lane, item: lane })),
   };
 }
 

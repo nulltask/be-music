@@ -118,6 +118,7 @@ function topItems(document: BeMusicChartFingerprintDocument): FlatItems {
       barLines: true,
       playOptions: { ...document.playOptions },
     },
+    invisibleLanes: document.lanes.invisibleLanes ?? [],
   };
 }
 
