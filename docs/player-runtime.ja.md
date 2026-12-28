@@ -172,7 +172,7 @@ UI コマンドキューはロングノートの開始・終了も伝えます�
 
 judge 済みノートでも、judge line を跨ぐまで、または `visibleUntilBeat` が切れるまでは描画を残します。
 long note は body と tail を持つ 1 本のノートとして描画し、保持中は lane highlight も継続します。
-ノートの視覚距離は、`#SCROLLxx` / `#xxxSC` の piecewise-constant 係数と、`#SPEEDxx` / `#xxxSP` の piecewise-linear 補間係数を掛け合わせて積分した値で決めます。`#SPEEDxx` がない場合は常に `1`、同一 beat の複数 keyframe は後勝ちです。最初の keyframe より前の区間は、beatoraja が時刻 0 の 1.0 から変化させるのと同じく、beat 0 の `1` から最初の keyframe の値まで線形に変化します（beat 0 の keyframe はすぐに効きます。Bemuse は最初の値で一定にします）。`#SPEEDxx` の値が負数、非数、未定義参照の場合、その keyframe は描画計算から無視します。
+ノートの視覚距離は、`#SCROLLxx` / `#xxxSC` の piecewise-constant 係数を現在の beat からノートまで積分し、現在の beat における `#SPEEDxx` / `#xxxSP` の係数を掛けた値で決めます。つまり `#SPEEDxx` の係数は、レーン全体を一度に拡大・縮小します。係数は keyframe 間を beat について線形補間し、最初の keyframe より前は最初の値、最後の keyframe より後は最後の値を保ちます（Bemuse と beatoraja 0.9.0 に同じ）。`#SPEEDxx` がない場合は常に `1`、同一 beat の複数 keyframe は後勝ちです。`#SPEEDxx` の値が非数、または未定義参照の keyframe は無視します。
 
 ### 負の BPM — LR2 逆スクロール
 

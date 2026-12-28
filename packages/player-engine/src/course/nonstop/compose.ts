@@ -82,12 +82,13 @@ export interface NonstopStageInput {
 /**
  * The version of the stitching rules {@link stitchNonstopCourse} follows. A NONSTOP replay records it
  * (`ReplayNonstopRun.stitch`), so a stitched chart is rebuilt by the rules it was played on. Raise it whenever a change
- * moves a stitched note, sound, rank or timing, or changes gauge inputs; keep earlier rules reachable through `options.stitch`.
+ * moves a stitched note, sound, rank, timing or scroll change, or changes gauge inputs; keep earlier rules reachable
+ * through `options.stitch`.
  */
-export const NONSTOP_STITCH_VERSION = 7;
+export const NONSTOP_STITCH_VERSION = 8;
 
 /** The stitching rule versions {@link stitchNonstopCourse} can follow. */
-export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+export const NONSTOP_STITCH_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export interface StitchNonstopOptions extends NonstopPlanOptions {
   /** The stitching rules to follow ({@link NONSTOP_STITCH_VERSION} by default); one it does not know is refused. */
@@ -716,7 +717,7 @@ function placeStageRules(state: StitchState, index: number, wav: StageSampleKey)
     for (const keyframe of placeNonstopKeyframes(own, window, {
       interpolate,
       carried: keyframeChannels.has(channel),
-      origin: placements[index]!.offsetSeconds,
+      ...((state.options.stitch ?? NONSTOP_STITCH_VERSION) < 8 ? { rampOrigin: placements[index]!.offsetSeconds } : {}),
     })) {
       let key = keys.byValue.get(keyframe.value);
       if (key === undefined) {

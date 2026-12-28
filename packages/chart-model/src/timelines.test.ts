@@ -253,17 +253,20 @@ describe('timeline', () => {
     ]);
   });
 
-  test('createScrollTimeline and createSpeedTimeline ignore missing, invalid, and negative values', () => {
+  test('createScrollTimeline and createSpeedTimeline ignore missing and invalid values', () => {
     const json = createEmptyJSON('bms');
     json.bms.scroll['01'] = 1.5;
     json.bms.scroll['02'] = Number.NaN;
     json.bms.speed['01'] = 1;
     json.bms.speed['02'] = -1;
+    json.bms.speed['03'] = Number.POSITIVE_INFINITY;
     json.events = [
       { measure: -1, channel: 'SC', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SC', position: [0, 1], value: '02' },
       { measure: 1, channel: 'SC', position: [0, 1], value: '01' },
       { measure: 0, channel: 'SP', position: [0, 1], value: '02' },
+      { measure: 1, channel: 'SP', position: [0, 1], value: '03' },
+      { measure: 1, channel: 'SP', position: [0, 1], value: '04' },
       { measure: 2, channel: 'SP', position: [0, 1], value: '01' },
     ];
 
@@ -276,7 +279,11 @@ describe('timeline', () => {
       },
     } as unknown as ReturnType<typeof createBeatResolver>;
     expect(createScrollTimeline(json, beatResolver)).toEqual([{ beat: 4, speed: 1.5 }]);
-    expect(createSpeedTimeline(json, beatResolver)).toEqual([{ beat: 8, speed: 1 }]);
+    // A negative SPEED counts, as in Bemuse and beatoraja.
+    expect(createSpeedTimeline(json, beatResolver)).toEqual([
+      { beat: 0, speed: -1 },
+      { beat: 8, speed: 1 },
+    ]);
   });
 
   test('createBeatAtSecondsResolverFromTimingResolver falls back cleanly without tempo points', () => {
