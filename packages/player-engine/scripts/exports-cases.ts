@@ -1637,6 +1637,11 @@ export function registerPlayerExportsCases(define: DefineBenchmarkCase): void {
       replayAPI.hasLegacyLongNoteStructure(BENCH_REPLAY, 'lr2');
     },
   });
+  define('player-engine.replay.resolveReplayBeatorajaRules', {
+    run: () => {
+      replayAPI.resolveReplayBeatorajaRules(BENCH_REPLAY.play);
+    },
+  });
   define('player-engine.replay.hasNativeLongNotes', {
     run: () => {
       replayAPI.hasNativeLongNotes(BENCH_REPLAY);

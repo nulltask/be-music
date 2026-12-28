@@ -117,6 +117,7 @@ export function replayPlaySettings(input: ReplayPlayFacts, host: HostPlaySetting
     judgeAlgorithm: input.ruleset.rulesetId === 'beatoraja' ? (options.judgeAlgorithm ?? 'combo') : undefined,
     bmsonTotalMode: options.bmsonTotalMode,
     customJudge: options.customJudge && { ...options.customJudge },
+    beatorajaRules: options.beatorajaRules,
     lr2Gambol: options.lr2Gambol === 1 || options.lr2Gambol === 2 ? options.lr2Gambol : undefined,
     autoScratch1P: hasSideScratch ? mode === 'manual' && scratchSides.autoScratch1P : undefined,
     autoScratch2P: hasSideScratch ? mode === 'manual' && scratchSides.autoScratch2P : undefined,

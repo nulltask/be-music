@@ -22,6 +22,7 @@ import {
   mapLongNoteCounts,
   type RulesetNoteTally,
 } from '../ruleset/facts.ts';
+import { resolveReplayBeatorajaRules } from './beatoraja-rules.ts';
 import { hasNativeLongNotes, legacyLongNoteMode, withJudgedLongNotes } from './legacy-long-notes.ts';
 import { isReplayDefaultNote, type BeMusicReplay, type ReplayCourseStage, type ReplayGaugeNotes } from './format.ts';
 import type { RulesetId, ResolveRulesetOptions, RulesetCourseOptions } from '../ruleset/index.ts';
@@ -54,7 +55,7 @@ function createChartFacts(replay: BeMusicReplay, notes: RulesetNoteCounts): Rule
   };
   if (chart.totalUnit !== undefined) facts.totalUnit = chart.totalUnit;
   if (chart.total !== undefined) facts.total = chart.total;
-  const { beatorajaRules = '0.8.9' } = replay.play;
+  const beatorajaRules = resolveReplayBeatorajaRules(replay.play);
   if (beatorajaRules !== CURRENT_BEATORAJA_RULES) facts.beatorajaRules = beatorajaRules;
   return facts;
 }

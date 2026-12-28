@@ -18,7 +18,7 @@ import {
   isSingleJudgmentLongNoteMode,
 } from '../ruleset/long-note.ts';
 import { preferJudgeCandidate, type JudgeSelectionCandidate } from '../ruleset/selection.ts';
-import { awaitsConditionalBlock, nextConditionalSeconds } from './conditional-play.ts';
+import { awaitsConditionalBlock, keepJudgedTail, nextConditionalSeconds } from './conditional-play.ts';
 import {
   isLongPlayableNote,
   judgeDeltaUs,
@@ -33,6 +33,7 @@ import {
   detonateLandminesOnPress,
   finalizeActiveLongNote,
   laneHoldHistory,
+  lnReleaseWaitsForTail,
   processLandminePassage,
   setHCNGaining,
   startHCNPassing,
@@ -1031,9 +1032,15 @@ function releaseLongNote(
   notePlugoutLaneReleased(state, channel);
   state.longHoldReleaseSeconds.set(channel, input.nowSec);
   const marginMs = resolveLongNoteReleaseMarginMs(state, channel, input.nowSec);
-  // A release settles its long note at once, unless the ruleset lets a BAD-or-worse early release wait out a
-  // margin in which the lane can be pressed again (beatoraja's `longnoteMargin`).
+  // A release settles its long note at once, unless the ruleset lets it wait, for a margin (beatoraja's
+  // `longnoteMargin`) or for the tail, while the lane can be pressed again.
   state.longNoteSettleMs.set(channel, marginMs > 0 ? input.nowMs + marginMs : Number.NEGATIVE_INFINITY);
+  if (marginMs > 0 && hold.mode === 1 && lnReleaseWaitsForTail(state.config, hold)) {
+    // The release was judged against this tail, though the judgment waits to be given. A tempo change of a
+    // `#CONDITIONAL` branch leaves the tail there, as it does one that settled, also when the lane is pressed again: a
+    // replay holds one tail for the note.
+    keepJudgedTail(state.config.conditional, hold.note);
+  }
   return marginMs === 0;
 }
 
@@ -1087,7 +1094,8 @@ function endsBackSpinScratchOnRelease(
 
 /**
  * How long (ms on the judge's clock) a long note released at `nowSec` waits before it settles: the ruleset's release
- * margin when the release would score an early BAD or worse before the tail (`JudgeManager` L509, L537), 0 otherwise.
+ * margin when the release would score an early BAD or worse before the tail (`JudgeManager` L509, L537), until the tail
+ * for a better LN under `lnReleaseWaitsForTail` (`Infinity`), 0 otherwise.
  */
 function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, nowSec: number): number {
   const { config } = state;
@@ -1095,7 +1103,8 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   const margins = config.ruleset.longNoteReleaseMarginUs;
   const marginUs = config.scratchChannels.has(channel) ? margins.scratch : margins.note;
   const judgeSec = toJudgeClock(config, nowSec);
-  if (marginUs === 0 || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
+  const waitsForTail = hold.mode === 1 && lnReleaseWaitsForTail(config, hold);
+  if ((marginUs === 0 && !waitsForTail) || judgeSec >= hold.endSeconds || hold.freeRelease === true) {
     return 0;
   }
   const releaseDeltaMs = (judgeSec - hold.endSeconds) * 1000;
@@ -1106,6 +1115,7 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
       : resolveManualTimedJudge(releaseDeltaMs, endWindows);
   // beatoraja waits only when the judgment is BAD or worse AND its timing is early (`judge >= 3 && dmtime > 0`); an
   // LN's timing is the head's when the head was further off than the release, so a late head settles at once.
-  const waits = (judge.kind === 'BAD' || judge.kind === 'POOR') && judge.signedDeltaMs < 0;
-  return waits ? (marginUs / 1e6) * config.judgeMsPerChartSecond : 0;
+  if (judge.signedDeltaMs >= 0) return 0;
+  if (judge.kind === 'BAD' || judge.kind === 'POOR') return (marginUs / 1e6) * config.judgeMsPerChartSecond;
+  return waitsForTail ? Number.POSITIVE_INFINITY : 0;
 }

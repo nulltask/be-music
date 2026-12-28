@@ -1,6 +1,6 @@
 import { parseBMS } from '@be-music/chart-parser';
 import { describe, expect, test } from 'vite-plus/test';
-import { observePlay } from '../core/characterization/harness.ts';
+import { observePlay, tap, type ScriptStep } from '../core/characterization/harness.ts';
 import { parseReplay, serializeReplay, type BeMusicReplay } from './format.ts';
 import { resolveRulesetConfig, rulesetChartFactsFromReplay } from './rulesets.ts';
 import { simulateReplay } from './simulate.ts';
@@ -61,5 +61,75 @@ describe('replays played by the rules of beatoraja 0.8.9', () => {
   test('7 KEY plays the same either way', async () => {
     const replay = await record(7);
     expect(losses(legacy(replay))).toEqual(losses(replay));
+  });
+});
+
+describe('an LN let go early', () => {
+  // At BPM 240: a long note on 11 from 1 s to 2 s, one on 12 at 1.8125 s, and a last note on 11 at 3 s.
+  const longNote = parseBMS(
+    [
+      '#BPM 240',
+      '#RANK 2',
+      '#TOTAL 200',
+      '#WAV01 a.wav',
+      '#00151:01',
+      '#00251:01',
+      `#00112:${'00'.repeat(13)}010000`,
+      '#00311:01',
+    ].join('\n'),
+  );
+  const play = async (beatorajaRules: '0.8.9' | '0.9.0', script: ScriptStep[], laneModeExtension = '.bms') => {
+    const { replay } = await observePlay({
+      driver: 'manual',
+      chart: longNote,
+      options: { judgeRuleset: 'beatoraja', gauge: 'GROOVE', beatorajaRules, laneModeExtension },
+      script: [{ atMs: 1000, down: ['11'] }, ...script],
+    });
+    const recorded = parseReplay(serializeReplay(replay!));
+    expect(recorded.play.beatorajaRules).toBe(beatorajaRules);
+    // The play and its replay agree, each by the rules it names.
+    const simulated = simulateReplay(recorded, { ruleset: 'beatoraja' });
+    const native = recorded.results!.native!;
+    expect(simulated.judge).toEqual(native.judge);
+    expect(simulated).toMatchObject({ fast: native.fast, slow: native.slow, maxCombo: native.maxCombo });
+    return { recorded, judge: native.judge, fast: native.fast, maxCombo: native.maxCombo };
+  };
+
+  // 150 ms before the tail: a GOOD against beatoraja's long-note-end windows.
+  const letGo: ScriptStep = { atMs: 1850, up: ['11'] };
+  const pressedAgain: ScriptStep[] = [letGo, { atMs: 1900, down: ['11'] }, { atMs: 2050, up: ['11'] }];
+
+  test('is judged by the release under either release', async () => {
+    for (const rules of ['0.8.9', '0.9.0'] as const) {
+      const { judge, fast } = await play(rules, [letGo]);
+      expect(judge).toMatchObject({ pgreat: 0, good: 1, bad: 0 });
+      expect(fast).toBe(1);
+    }
+  });
+
+  test('keeps the judgment of its head when it is pressed again before the tail, since 0.9.0', async () => {
+    const { recorded, judge } = await play('0.9.0', pressedAgain);
+    expect(judge).toMatchObject({ pgreat: 1, good: 0 });
+    // By 0.8.9 the release settled it, and the press was one of its own.
+    expect((await play('0.8.9', pressedAgain)).judge).toMatchObject({ pgreat: 0, good: 1 });
+    expect(simulateReplay(legacy(recorded), { ruleset: 'beatoraja' }).judge).toMatchObject({ pgreat: 0, good: 1 });
+  });
+
+  test('is judged when its tail passes, after what was judged in between', async () => {
+    // A BAD on 12 between the release and the tail breaks the combo the long note would have started.
+    const released: ScriptStep = { atMs: 1880, up: ['11'] };
+    const script = [released, ...tap(1905, '12', 40), ...tap(3000, '11')];
+    const current = await play('0.9.0', script);
+    expect(current.judge).toMatchObject({ pgreat: 1, good: 1, bad: 1 });
+    expect(current.maxCombo).toBe(2);
+    expect((await play('0.8.9', script)).maxCombo).toBe(1);
+  });
+
+  test('is a BAD at the tail when its margin has not run out by then, since 0.9.0', async () => {
+    // Nine keys give a BAD release 0.2 s; the tail comes first.
+    const script: ScriptStep[] = [{ atMs: 1820, up: ['11'] }];
+    const judged = async (rules: '0.8.9' | '0.9.0') => (await play(rules, script, '.pms')).judge;
+    expect(await judged('0.9.0')).toMatchObject({ pgreat: 0, bad: 1 });
+    expect(await judged('0.8.9')).toMatchObject({ pgreat: 1, bad: 0 });
   });
 });
