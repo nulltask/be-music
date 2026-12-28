@@ -127,8 +127,9 @@ describe('FamilyKits.decideKitFor', () => {
     const decide = skin('decide');
     const { kits, beatoraja, builtIn } = fakes({ decideSkin: decide });
     const chartEntry = chart();
-    expect(await kits.decideKitFor('beatoraja', chartEntry, true)).toBe(BEATORAJA_KIT);
-    expect(beatoraja.loadBeatorajaDecideKit).toHaveBeenCalledWith(chartEntry);
+    const state = {};
+    expect(await kits.decideKitFor('beatoraja', chartEntry, true, state)).toBe(BEATORAJA_KIT);
+    expect(beatoraja.loadBeatorajaDecideKit).toHaveBeenCalledWith(chartEntry, state);
     expect(await kits.decideKitFor('lr2', chartEntry, false)).toEqual({ family: 'lr2', skin: decide });
     // A Be-Music Skin without a decide screen shows no splash.
     expect(await kits.decideKitFor('default', chartEntry, false)).toBeUndefined();
