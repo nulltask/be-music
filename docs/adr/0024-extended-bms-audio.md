@@ -29,7 +29,7 @@ Host tempo/FIT processing follows preparation, so authored pitch remains audible
 
 ## Consequences
 
-The public `BmsWAVCmdParam` discriminator uses `duration` for command 02. The deprecated byte-named volume helper delegates to the percentage helper. The legacy EXWAV volume field/function names remain for API compatibility; their numerical unit is a hundredth of a decibel.
+The public `BmsWAVCmdParam` discriminator uses `duration` for command 02. The deprecated byte-named volume helper and the `volumeCentibels` names, which this decision first kept for API compatibility, were removed later. The EXWAV volume is `volumeMillibels`, in hundredths of a decibel.
 
 Linear sample interpolation matches the existing offline resampler; device/browser resampling can produce different individual PCM values. Tests verify pitch, time, channel separation and backend wiring, not bit-identical browser/Node decoding. NONSTOP preserves exact per-stage VOLWAV in optional `resources.wavGain`, multiplied by any existing intrinsic gain. Shared slot-volume resolution applies it once across browser, Node and offline playback. JSON retains this metadata; BMS output only converts it when an integer percentage reproduces the combined gain exactly, and bmson rejects non-unity values. See the [IR specification](../json-spec.md#intrinsic-sample-gain).
 

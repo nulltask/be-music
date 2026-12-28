@@ -25,7 +25,7 @@ flowchart LR
   lr2["LR2<br/>(OpenLR2)"] -. "数値を移植" .-> lo
 ```
 
-lr2oraja は beatoraja の `master` を追い、定期的に取り込みます（最後の取り込みは 2024-10-31 で、0.8.9 より前）。独自のコミットは `lr2oraja` ブランチの `wcko87` によるもので、コースの選択、コースの結果、IR に触れるものはありません。コースのプレイを変えるのは [`2e4dc9a`](https://github.com/wcko87/lr2oraja/commit/2e4dc9a0ec)（全モードで LR2 のゲージと判定を既定にする）と [`3d64953`](https://github.com/wcko87/lr2oraja/commit/3d64953581)（LR2 のゲージは 2 % 未満で死亡、被ダメージ軽減は 32 % 未満）です。基にした beatoraja が古いことだけによる違い（リファクタリング、ログ）は除きました。Endless Dream は同じ LR2 の規則の上に作られ（`BMSPlayerRule` は lr2oraja のもの）、その周りにツールと IR の閲覧機能を足しています。
+lr2oraja は beatoraja の `master` を追い、定期的に取り込みます（調査時点の最後の取り込みは 2024-10-31 で、0.8.9 より前。0.8.9 は 2026-11-08 に取り込みました）。独自のコミットは `lr2oraja` ブランチの `wcko87` によるもので、コースの選択、コースの結果、IR に触れるものはありません。コースのプレイを変えるのは [`2e4dc9a`](https://github.com/wcko87/lr2oraja/commit/2e4dc9a0ec)（全モードで LR2 のゲージと判定を既定にする）と [`3d64953`](https://github.com/wcko87/lr2oraja/commit/3d64953581)（LR2 のゲージは 2 % 未満で死亡、被ダメージ軽減は 32 % 未満）です。基にした beatoraja が古いことだけによる違い（リファクタリング、ログ）は除きました。Endless Dream は同じ LR2 の規則の上に作られ（`BMSPlayerRule` は lr2oraja のもの）、その周りにツールと IR の閲覧機能を足しています。
 
 ## 一覧
 
@@ -122,7 +122,7 @@ lr2oraja が beatoraja の LR2 段位ゲージで変えたのは死亡ライン�
 
 ### D9. Endless Dream は CONSTANT をアシストとして扱う
 
-- **Endless Dream。** beatoraja 0.8.8 の表示の CONSTANT でアシストのレベルを 2 にするので（[BMSPlayer.java L298-L302](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/play/BMSPlayer.java#L298-L302)、[issue #42](https://github.com/seraxis/lr2oraja-endlessdream/issues/42)）、これを使ってクリアしたコースは ASSIST EASY になります（[MusicResult.java L415-L417](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/result/MusicResult.java#L415-L417)）。プロジェクト自身の記述は食い違っており、`CHANGELOG.md` の 0.4.0 は CONSTANT のコースがアシストクリアに「ならなくなった」と書き（PR [#86](https://github.com/seraxis/lr2oraja-endlessdream/pull/86)）、`doc/WHATSNEW.md` は ASSIST CLEAR になったと書いています。本書は固定したコミットのコードを読み、それは ASSIST EASY を付けます。
+- **Endless Dream。** beatoraja 0.8.8 の表示の CONSTANT でアシストのレベルを 2 にするので（[BMSPlayer.java L298-L302](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/play/BMSPlayer.java#L298-L302)、[issue #42](https://github.com/seraxis/lr2oraja-endlessdream/issues/42)）、これを使ってクリアしたコースは ASSIST EASY になります（[MusicResult.java L415-L417](https://github.com/seraxis/lr2oraja-endlessdream/blob/d4995153b0a759859ebc8f859dd868abae39db5a/core/src/bms/player/beatoraja/result/MusicResult.java#L415-L417)）。プロジェクト自身の記述は食い違っており、`CHANGELOG.md` の 0.4.0 は CONSTANT のコースがアシストクリアに「ならなくなった」と書き（PR [#86](https://github.com/seraxis/lr2oraja-endlessdream/pull/86)）、`doc/WHATSNEW.md` は ASSIST CLEAR になったと書いています。コードを見ると結論が出ます。v0.4.0 も固定したコミットも、コースを例外にせずアシストのレベルを上げるので、ASSIST EASY になります。
 - **beatoraja 0.8.9。** CONSTANT をアシストにしません。**LR2** にその設定はありません。
 - **Be-Music。** 表示の CONSTANT は描画の設定でアシストにせず、何を順位に入れるかは Scoreboard が決めます（[play-options.ja.md、表示用 CONSTANT](../play-options.ja.md#表示用-constant)）。
 
