@@ -4,6 +4,7 @@ import { extname, resolve } from 'node:path';
 import {
   BMS_JSON_FORMAT,
   DEFAULT_BPM,
+  cloneEvents,
   cloneJSON,
   createEmptyJSON,
   ensureMeasure,
@@ -160,12 +161,13 @@ export function deleteNote(
   return normalized;
 }
 
+/**
+ * The events of a chart, or of one of its measures, in the order they play. They are copies, so changing one does not
+ * change the chart.
+ */
 export function listNotes(json: BeMusicJSON, measure?: number): BeMusicEvent[] {
-  const target = normalizeJSON(json);
-  if (measure === undefined) {
-    return [...target.events];
-  }
-  return target.events.filter((event) => event.measure === measure);
+  const events = sortEvents(json.events ?? []);
+  return cloneEvents(measure === undefined ? events : events.filter((event) => event.measure === measure));
 }
 
 export function createBlankJSON(): BeMusicJSON {
