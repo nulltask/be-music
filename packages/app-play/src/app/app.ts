@@ -529,6 +529,7 @@ export class PlayApp {
       replayAutoSave: this.replayAutoSave,
       scoreboard: this.scoreboard,
       familyKits: this.familyKits,
+      playOptions: this.playOptions,
       replayRecorder: REPLAY_RECORDER,
       selectNavigation: () => this.selectView?.snapshot() ?? this.lastSelectNavigation,
       setStatus: (text) => this.status.set(text),
