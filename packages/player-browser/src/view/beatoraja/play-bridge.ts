@@ -107,6 +107,7 @@ import {
   type CourseView,
   type JudgmentTiming,
   type LaneCoverState,
+  type PlayHistory,
   type PlayState,
 } from '@be-music/player-scene-model';
 import type { BeMusicJudgeWindows, BeMusicJudgeWindowSet } from '@be-music/player-skin-sdk';
@@ -305,7 +306,7 @@ const COVER_CHANGING_WINDOW_MS = 500;
 
 /** Timed judgments the timing visualizer reads. */
 const RECENT_TIMINGS_CAPACITY = 100;
-const NO_TIMINGS: readonly JudgmentTiming[] = [];
+const NO_TIMINGS: PlayHistory<JudgmentTiming> = [];
 /** A target and a judged score, with which a play shows every number it covers. */
 const EVERY_NUMBER_SHOWN = {
   targetEXScore: 0,
@@ -432,7 +433,7 @@ export class BeatorajaPlayBridge {
   private judgeState: BeatorajaJudgeStateTracker | undefined;
   /** The latest presses as the timing visualizers read them, and the last of them. */
   private timingSamples: {
-    source: readonly JudgmentTiming[];
+    source: PlayHistory<JudgmentTiming>;
     latest: JudgmentTiming | undefined;
     samples: Array<{ deltaMs: number; kind: string }>;
   } = { source: [], latest: undefined, samples: [] };
@@ -1343,14 +1344,14 @@ export class BeatorajaPlayBridge {
     const source = this.state?.judgeTimings ?? NO_TIMINGS;
     if (this.timingSamples.source === source) return this.timingSamples.samples;
     let last = source.length - 1;
-    while (source[last]?.judge === 'POOR') last -= 1;
-    const latest = source[last];
+    while (last >= 0 && source.at(last)!.judge === 'POOR') last -= 1;
+    const latest = last >= 0 ? source.at(last) : undefined;
     if (this.timingSamples.latest === latest) {
       this.timingSamples.source = source;
     } else {
       const samples: Array<{ deltaMs: number; kind: string }> = [];
       for (let index = last; index >= 0 && samples.length < RECENT_TIMINGS_CAPACITY; index -= 1) {
-        const { deltaMs, judge } = source[index]!;
+        const { deltaMs, judge } = source.at(index)!;
         if (judge !== 'POOR') samples.push({ deltaMs, kind: judge });
       }
       this.timingSamples = { source, latest, samples: samples.reverse() };
