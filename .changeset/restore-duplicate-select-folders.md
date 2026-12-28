@@ -2,4 +2,4 @@
 '@be-music/player-scene-model': patch
 ---
 
-Restore the selected chart or course when several folders share a name. Keep the parent cursor on the matching folder and drop the old folder filter when locating a chart elsewhere.
+Fix `restoreBrowse` when several folders share a name: it opened the first of them. It restores the selected chart or course in the folder that lists it, and keeps the parent cursor on that folder.

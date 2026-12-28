@@ -8,6 +8,7 @@ Leave a play once. A second Escape during the fade-out moves on at once, but the
 
 Quit on START + SELECT only when both are held for a whole second. Letting go and pressing them again within the second quit too early, and holding them as the play left could act after it.
 
-Let the last sounds of a play ring out: a keep-pitch play above normal speed cut them short, and a NONSTOP play lost its background sound as the result appeared.
+Let the last sounds of a play ring out:
 
-Forget the keys held on the select, decide and result screens when the window loses focus. On the select screen LR2's key 6, 4 or F3 stayed held after switching to another application, so the next tap could play the saved replay, open the ranking or edit the level; on the result screen a key left held could start a retry.
+- A keep-pitch play above normal speed cut them short.
+- A NONSTOP play lost its background sound as the result appeared, and cut its last sound off when FIT slowed its stage down with the pitch following the tempo.

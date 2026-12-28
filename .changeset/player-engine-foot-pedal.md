@@ -2,14 +2,9 @@
 '@be-music/player-engine': minor
 ---
 
-Judge KaleidBeat foot pedals independently of scratches and FREE ZONE. Bind the pedal through `laneKeys.footPedal.fp` and record the FOOTPEDAL lane mode for replay.
+Judge KaleidBeat foot pedals independently of scratches and FREE ZONEs. `laneKeys.footPedal.fp` binds the pedal, and a replay records the FOOTPEDAL lane mode.
 
-Keep the pedal fixed when applying lane shuffles, MIRROR and DP FLIP. Use seven keys for pedal charts even when their source channels suggest double play.
-
-Take the source chart's path as `recordReplay.chartPath` and compute the replay's fingerprints with it, so that a pedal chart keeps its identity when a `#RANDOM` branch or a battle mode leaves the pedal out.
-
-Keep channel 17 the pedal or the FREE ZONE it is outside the block in every `#CONDITIONAL` branch.
-
-Count the pedal's notes in a course stage the run never reached.
-
-Keep channel 26 the pedal in a NONSTOP course that is stitched as bmson.
+- The pedal stays in place under lane shuffles, MIRROR and DP FLIP, and a pedal chart plays on seven keys even when its source channels suggest double play.
+- `recordReplay.chartPath` takes the source chart's path, and the replay's fingerprints are computed with it, so that a pedal chart keeps its identity when a `#RANDOM` branch or a battle mode leaves the pedal out.
+- Channel 17 is the pedal or the FREE ZONE it is outside the block in every `#CONDITIONAL` branch.
+- A course counts the pedal's notes in a stage the run never reached, and channel 26 stays the pedal in a NONSTOP course that is stitched as bmson.

@@ -2,58 +2,36 @@
 '@be-music/player-engine': minor
 ---
 
-Play KaleidBeat `#CONDITIONAL` branches: `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, and a play given it (`PlayerOptions.conditionalChart`) evaluates each block at its chart position from the play's values (`conditionalLamp` supplies `LAMP`), plays the notes and sounds of the branch taken, and counts the chart with its `#DEFAULT` branches; so does plugout when it leaves the AUTO SCRATCH notes out of the count. The replay records each block and the branch it took (`chart.conditionalBlocks`, note `conditional` tags); re-judging, chart verification and replay playback (`conditionalSelections`) follow them, and `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played, and `resolveReplayNotesEndUs` when the last of them ends.
+Play KaleidBeat's `#CONDITIONAL` branches. Each block is evaluated at its chart position, in the order of the positions, from the values of the play, and the play then sounds and is judged as the same chart written without the blocks, with only the lines of the branches taken. A block without a `#DEFAULT` takes no branch when none of its conditions holds. A nested block is evaluated only on the branch taken, and closes when its parent takes another one. The note count, TOTAL and the maximum score are those of the chart with its `#DEFAULT` branches; plugout's AUTO SCRATCH leaves only the scratch notes of those branches out of the count.
 
-Apply BPM and STOP changes across conditional blocks to later decisions, notes, sounds and beat position. Keep early hits and their long-note tails across branch switches so the same lane and beat cannot score twice.
+How a host plays such a chart:
 
-Judge a long note or FREE ZONE held into a branch that changes the tempo at its new end, in live play, AUTO and re-judging; the replay records that end as the note's `playedEndTimeUs`. Once a block has picked its branch, measure empty POORs against the notes of that branch.
+- `resolvePlayChart(source, { conditionalBranches: true })` returns the chart with every branch as `conditionalChart`, which `PlayerOptions.conditionalChart` and `preparePlaybackChart` take. Without it a play has the `#DEFAULT` branches only.
+- `PlayerOptions.conditionalLamp` supplies `LAMP`. `RATE` is the score rate the result shows.
+- A frame note carries `conditionalHidden` for a note of a branch the play is not taking. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes the branches with the new timeline, those of the 2P player as a third argument.
+- `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` follows KaleidBeat's keyboard declarations, branch timing restrictions and treatment of nested blocks; `chartPath` tells it the layout. Channel 26 then stays on the second side unless `#PLAYER 3` and the lane arrangement make it a pedal. Default chart handling does not change.
 
-Refresh channel 99 text, the key-bound BGA (channel A5, `#SWBGA`) and the displayed play duration when a conditional choice changes the timeline, and stop the text, the key-bound BGA and the CHANGEOPTION cues where the negative BPM of the branches in play stops them, as in the same chart written without the block.
+What a branch changes:
 
-Evaluate nested BMS choices only on the selected path, and close a nested block when its parent takes another branch. Keep sibling notes and sounds out of play and preserve the default layout for replay verification.
+- Notes, mines, invisible objects and background sounds, and the notes outside the block that share a place with them. A long note begun outside a block ends where the branch taken has its end, or at the block when that branch has none.
+- BPM, STOP, SCROLL and SPEED objects and measure lengths, with the time of all that follows, up to the next change in play. A negative STOP lasts as long as LR2's unset slot. Of several changes at one place, the later line of the file counts. A BPM, STOP or SCROLL object that a branch places before its block cannot depend on the choice: that of `#DEFAULT` holds in every branch.
+- LR2's negative-BPM reversal, which a branch can bring in or take away, and scroll REMOVE, ADD and SOFTLANDING.
+- The volume (`97` / `98`), `#EXRANKxx` (`A0`), the text (`99`), the key-bound BGA (`A5`, `#SWBGA`), the CHANGEOPTION cues, and the duration and the end of the play.
 
-Recalculate subsequent decisions, notes and sounds after a branch changes measure lengths. Apply the LR2 unset-slot duration to negative STOP declarations.
+A seek, a start partway, a PRACTICE range and its loop, and AUTO taking over a manual play follow the branches in play in the same way, their sounds included. PRACTICE keeps the selected notes and moves the range with the music.
 
-Apply LR2 negative-BPM reversals on the selected path, including when the choice removes a reversal. Record the effective reversal and activation time for replay.
+How presses and results count:
 
-Leave the chart time already played alone when a branch places a BPM, STOP or SCROLL object before its block: that of `#DEFAULT` holds in every branch, and the others are ignored. Such an object moved notes already judged, so re-judging gave another result or the replay failed chart verification.
+- A press shortly before a block sounds at once and waits for the branch, then is judged at its own time against the notes of that branch, after the judgments made meanwhile on other lanes. So does a press that the block decides the ANY KEY lane, a mine or a potion for, and one inside a FREE ZONE. An empty POOR does not wait: it is charged at the press, against the notes on the lane then.
+- A play is a full combo when every note it judged is GOOD or better. The BP and the clear of an LR2 course count the notes left unjudged in the branches taken. LR2's money score stops at 200000. The summary and the replay results carry `fullCombo` and `playedNoteCount` for such a chart, and `isFullCombo` and `resolveCourseClearLamp` follow the verdict when it is present.
+- In a two-player play each player takes the branches by their own values. What the players share follows the 1P player's branches: the background sounds, the clock, the volume and the `#EXRANKxx` changes.
+- LR2's S-RANDOM, SCATTER and CONVERGE let notes that no play shows together share a lane when the notes of every branch do not fit side by side.
 
-Rebuild overlapping BPM and STOP changes on the selected path. In practice, keep the selected notes and move the start and end of the range and the loop preview with the music. The start stayed on the default clock, so a branch before the range that sped the tempo up skipped notes of the range.
+Replays:
 
-Check replay reversals against the branch choices and timing in the play fingerprint.
+- A replay records each block with the branch it took (`chart.conditionalBlocks`, `secondPlayer` for the 2P player's), the notes with the block they belong to (`conditional`, `conditional.clock` for one that the 1P player's tempo moved), the `LAMP` the play started with (`chart.conditionalLamp`), the end a note was played to (`playedEndTimeUs`), what a press near a block had ahead of it (`ReplayInputEvent.undecided`, `ReplayNote.movedAtUs`), and the notes as the play laid them out when a branch moved, replaced or left out any (`chart.arrangedNotes`). It also records the effective reversal, `#EXRANKxx` changes and CHANGEOPTION cues. Re-judging follows them and gives the result of the play.
+- `PlayerOptions.conditionalSelections` and `conditionalSelections2P` play a replay back on its branches.
+- `isReplayNotePlayed` and `isReplayDefaultNote` tell which notes a replay played, `resolveReplayNotesEndUs` when the last of them ends, `resolveReplayConditionalBranch` the branch a block took for the player of a lane, and `resolveReplayArrangedNotes` where the play had its notes.
+- Parsing rejects a note tagged with a block that the replay does not have.
 
-Recalculate practice loops when a branch adds or removes a negative BPM. Keep BGM after the reversal silent when seeking.
-
-Apply branch-specific CHANGEOPTION cues on the selected tempo map and save their effective times in replays.
-
-Keep conditional timing, playback and replay in sync with scroll REMOVE, ADD and SOFTLANDING. Record whether REMOVE changed the selected path.
-
-Sound the notes a block brings in at its own time when AUTO took the lanes of a manual play. AUTO had judged them before it sounded them, and took them for notes the player had hit.
-
-End a play that a negative BPM reverses at the reversal when only a branch not taken has notes ahead, as LR2 ends one without them; it went on until it was left.
-
-Wake the play loop at conditional decisions between frames to reduce late branch sounds without evaluating conditions early.
-
-Set `chartCompatibility: 'kaleidbeat-1.0.4'` on `resolvePlayChart` to follow KaleidBeat's keyboard declarations, branch timing restrictions and treatment of nested blocks. Pass `chartPath` for layout detection. Default chart handling stays unchanged.
-
-BGA transitions no longer flash the previous image when a frame clock rounds down immediately after a cue.
-
-With the KaleidBeat 1.0.4 profile, channel 26 stays on the second side unless `#PLAYER 3` and the lane arrangement qualify it as a pedal.
-
-Judge a press just before a block against the notes of the branch the block then picks, at the time of the press. Such a press charged an empty POOR and left the note to be missed, while re-judging the replay counted a hit. An LR2 BAD also goes on to the notes of that branch. A press waits for the block too when it decides the lane an ANY KEY press goes to, or whether a mine or potion is there to go off. Presses inside a FREE ZONE wait as well, and those still waiting when the player gives up or the gauge fails the play are judged against the notes in play.
-
-Charge an empty POOR near a block at the press, against the notes on the lane then. Re-judging measured it against the notes of the branch taken, so its count could differ from the play's, and could give a press to a note that the tempo of the branch had only brought near later. The replay now records what such a press had ahead of it (`ReplayInputEvent.undecided`, `ReplayNote.movedAtUs`).
-
-Take no block a failed play never reached when seeking past its end.
-
-Set off the mines a branch brings sooner than the default tempo had them. Record a shared note hit early, before a branch that changes the tempo, at the time it was hit, so re-judging the replay hits it too.
-
-End a play when the branches taken end, as the same chart without the block would, but not before a block that can still bring in notes or background sound. `resolveConditionalBranches` (`@be-music/player-engine/display`) gives the branch in play of each block, and `PreparedPlaybackChartData.onConditionalTimeline` passes them with the new timeline.
-
-Record `chart.arrangedNotes`, the notes as the play laid them out, when a branch moved, replaced or left out any, so that a playback and a retry can match them with the chart (`resolveReplayArrangedNotes`).
-
-Judge a FREE ZONE by the inner notes of the branch taken, and keep the tail of a long note let go before the block where it was judged. Keep a long note hit before a block a long note when the branch speeds the tempo up so much that its tail would come before its head; the replay of such a play could not be read.
-
-Leave a reversal on another branch unchecked in chart verification when the play document cannot decide it, instead of refusing the replay. A play in which either player took a branch other than `#DEFAULT` is `unchecked` (`conditional`) too, because the document does not hold that branch's notes, and a `playedEndTimeUs` that no branch explains is a mismatch. Parsing rejects a note tagged with a block the replay does not have: the simulation left such a note out while the verification counted it, so a replay with missed notes could pass as a verified full combo.
-
-Seek past a block on the clock of the branch it takes, so that the branch's notes before the target do not come back as misses.
+A BGA change no longer flashes the previous image when the frame clock rounds to just below the cue (`pickActiveBGACue`).
