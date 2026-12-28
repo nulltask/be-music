@@ -33,6 +33,7 @@ import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
 import { archiveIndexKey } from '../storage/blob-key.ts';
 import { isArchiveRole } from './archive-rights.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
+import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
 
@@ -91,39 +92,17 @@ export async function releaseOfDraft(c: AppContext, draftId: string): Promise<Re
   return row === undefined ? null : releaseView(c, row);
 }
 
-/**
- * The chart IDs an update keeps: a chart of the new Release takes the ID of the earlier Releases' chart at the same
- * path, or else of the one with the same bytes, so courses and scores keep pointing at it (section 4.2). Every path is
- * matched before any bytes, so a copy of the earlier file at another path does not take the ID of the chart that kept
- * its path, and the latest Release's match comes first.
- */
-async function carriedChartIds(
-  c: RegistryData,
-  distributionId: string,
-  charts: BMSReleaseManifestV0['charts'],
-): Promise<Map<string, string>> {
+/** The charts of a distribution's Releases, the latest Release's first. */
+async function releasedCharts(c: RegistryData, distributionId: string): Promise<ReleasedChart[]> {
   const rows = await c.env.DB.prepare(
-    `select rc.source_path as path, cr.sha256 as sha256, cr.chart_id as chart_id
+    `select rc.source_path as sourcePath, cr.sha256 as sha256, cr.chart_id as chartId
      from release_charts rc join chart_revisions cr on cr.id = rc.chart_revision_id
        join releases r on r.id = rc.release_id
      where r.distribution_id = ? order by r.revision desc, rc.source_path`,
   )
     .bind(distributionId)
-    .all<{ path: string; sha256: string; chart_id: string }>();
-  const carried = new Map<string, string>();
-  const taken = new Set<string>();
-  const carry = (matches: (chart: (typeof charts)[number], row: (typeof rows.results)[number]) => boolean) => {
-    for (const row of rows.results) {
-      if (taken.has(row.chart_id)) continue;
-      const chart = charts.find((candidate) => !carried.has(candidate.chartId) && matches(candidate, row));
-      if (chart === undefined) continue;
-      carried.set(chart.chartId, row.chart_id);
-      taken.add(row.chart_id);
-    }
-  };
-  carry((chart, row) => chart.sourcePath === row.path);
-  carry((chart, row) => chart.sha256 === row.sha256);
-  return carried;
+    .all<{ sourcePath: string; sha256: string; chartId: string }>();
+  return rows.results;
 }
 
 /** The prepared manifest of a READY draft at `generation`, and the preparation that wrote it. */
@@ -270,7 +249,7 @@ export async function commitRelease(
     distributionId = existing.id;
     trackId = existing.trackId;
     revision = existing.nextRevision;
-    chartIds = await carriedChartIds(c, distributionId, prepared.charts);
+    chartIds = matchCarriedCharts(prepared.charts, await releasedCharts(c, distributionId));
   }
 
   const now = c.get('deps').now();
