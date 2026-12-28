@@ -141,7 +141,7 @@ jobs:
           if-no-files-found: error
 
   coverage-shard:
-    name: Test (${{ matrix.shard }}/5)
+    name: Test (${{ matrix.shard }}${{ matrix.shard != 'browser' && '/5' || '' }})
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.code_changed == 'true'
     runs-on: ubuntu-24.04-arm
@@ -149,7 +149,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        # The tests of the `browser` project are the only ones that need Chromium, which takes about 30 s to install. They
+        # run in a job of their own, so the shards of the others go without it.
+        shard: [1, 2, 3, 4, 5, browser]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -162,14 +164,21 @@ jobs:
       - name: Install dependencies
         run: vp install
       - name: Install Chromium
+        if: matrix.shard == 'browser'
         run: pnpm exec playwright install --with-deps chromium
       - name: Run test shard with coverage
+        shell: bash
         env:
           SHARD: ${{ matrix.shard }}
           BE_MUSIC_COVERAGE_SHARD: '1'
-        run: >-
-          vp test run --shard="$SHARD/5" --reporter=default --reporter=blob
-          --outputFile="tmp/coverage-shard-$SHARD.json" --coverage --coverage.reportOnFailure
+        run: |
+          if [ "$SHARD" = browser ]; then
+            tests=(--project=browser)
+          else
+            tests=(--project='!browser' --shard="$SHARD/5")
+          fi
+          vp test run "${tests[@]}" --reporter=default --reporter=blob \
+            --outputFile="tmp/coverage-shard-$SHARD.json" --coverage --coverage.reportOnFailure
       - name: Upload shard data
         if: ${{ !cancelled() && hashFiles('tmp/coverage-shard-*.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -207,9 +216,9 @@ jobs:
       - name: Merge test and coverage reports
         shell: bash
         run: |
-          for shard in 1 2 3 4 5; do
+          for shard in 1 2 3 4 5 browser; do
             if [ ! -s "tmp/coverage-shards/coverage-shard-$shard.json" ]; then
-              echo "::error::Missing coverage data from shard $shard/5"
+              echo "::error::Missing coverage data from shard $shard"
               exit 1
             fi
           done
