@@ -211,12 +211,13 @@ export const DRAFT_QUOTA = 100;
 export const DRAFT_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Throws 429 `draft-quota` when the Account started {@link DRAFT_QUOTA} drafts in the last day. Drafts are never
- * deleted, so the quota counts drafts started rather than drafts open: an abandoned draft stops counting a day later.
+ * Throws 429 `draft-quota` when the Account started {@link DRAFT_QUOTA} drafts in the last day. The audit trail keeps
+ * every start, so a deleted draft counts as one that is still open does, until a day after it was started.
  */
 async function assertDraftQuota(c: AppContext, actor: Actor, now: number): Promise<void> {
   const row = await c.env.DB.prepare(
-    'select count(*) as started from drafts where created_by_account_sub = ?1 and created_at > ?2',
+    // The action is part of the text: SQLite uses the partial index for a constant only.
+    `select count(*) as started from audit_events where actor_sub = ?1 and action = 'draft.create' and created_at > ?2`,
   )
     .bind(actor.sub, now - DRAFT_QUOTA_WINDOW_MS)
     .first<{ started: number }>();

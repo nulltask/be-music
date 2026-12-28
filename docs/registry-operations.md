@@ -106,7 +106,7 @@ Both are audited (`intake.pause`, `intake.resume`), and the setting takes effect
 | Idempotency keys                  | deleted 24 hours after the request                                                 | `purgeExpiredIdempotencyKeys`, hourly                                   |
 | Conversion Containers             | 16 instances, and 2 for videos, SoundFonts and previews                            | `maxInstances` in `cloudflare.config.ts`                                |
 
-Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours that still exist, open or not; a deleted draft no longer counts. Changing a rate limit or the Container count takes a deploy.
+Cloudflare counts rate limits per location, so a limit is approximate. A 429 answers `rate-limited`; a refused preparation or retry answers `too-many-jobs`, and a draft over the daily quota `draft-quota`. The quota counts the drafts an Account started in the last 24 hours, deleted ones included. Changing a rate limit or the Container count takes a deploy.
 
 A submitted registration that waits for a preparation slot starts as soon as one is free: when a preparation ends, the Registry gives the free slots round the Publishers, each Publisher's oldest waiting registration first and the Publishers with the fewest preparations under way before the others, so one Publisher's batch does not hold back the rest. The Cron sweep does the same every minute.
 
