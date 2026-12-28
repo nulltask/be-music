@@ -26,7 +26,7 @@ describe('Accounts page', () => {
   });
   test.each(['en', 'ja'] as const)('separates registration, sign-in and guest access in %s', (locale) => {
     const page = renderAccountPage({ ...input, locale, google: true, discord: true });
-    const [register, login] = page.split('id="login-title"');
+    const [register, login] = page.split('id="login-panel"');
     expect(buttonHTML(register, 'passkey-start')).toContain(
       locale === 'ja' ? 'パスキーで新規登録' : 'Sign up with a passkey',
     );
@@ -40,7 +40,26 @@ describe('Accounts page', () => {
       );
     }
     expect(register).not.toContain('data-auth-action="guest"');
-    expect(login).toContain(locale === 'ja' ? 'このブラウザだけ' : 'only in this browser');
+    expect(login).toContain(locale === 'ja' ? 'このブラウザでのみ' : 'only in this browser');
+  });
+  test.each(['ja', 'en'] as const)('keeps guest access outside the two entry panels in %s', (locale) => {
+    for (const register of [true, false]) {
+      const page = renderAccountPage({ ...input, register, locale });
+      expect(page).toContain(locale === 'ja' ? 'メールアドレスの入力は不要です。' : 'No email address required.');
+      for (const id of ['register', 'login']) {
+        const selected = (id === 'register') === register;
+        expect(page).toContain(
+          `id="${id}-tab" aria-controls="${id}-panel" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"`,
+        );
+        expect(page).toContain(
+          `role="tabpanel" id="${id}-panel" aria-labelledby="${id}-tab"${selected ? '' : ' hidden'}>`,
+        );
+      }
+      expect(page.match(/data-auth-action="guest"/g)).toHaveLength(1);
+      expect(page.indexOf('data-auth-action="guest"')).toBeGreaterThan(
+        page.indexOf('</section>', page.indexOf('id="login-panel"')),
+      );
+    }
   });
   test('escapes names and offers account management and return links when signed in', () => {
     const page = renderAccountPage({
@@ -302,20 +321,61 @@ describe('Welcome page', () => {
     expect(page).toContain('data-welcome-next="/account"');
   });
 
+  test.each(['ja', 'en'] as const)('shows the display name before optional profile settings in %s', (locale) => {
+    const page = welcome({ locale });
+    const [before, after] = page.split('<details class="group border-y">');
+    const [settings, actions] = after!.split('</details>');
+    expect(before).toContain(locale === 'ja' ? 'どんな名前で遊びますか？' : 'What name would you like to play under?');
+    expect(before).toContain('id="welcome-display-name"');
+    expect(settings).toContain(locale === 'ja' ? 'ユーザー名とアバターを設定する' : 'Set your handle and avatar');
+    expect(settings).toContain('id="welcome-handle"');
+    expect(settings).toContain('id="avatar-input"');
+    expect(actions).toContain('type="submit"');
+    expect(actions).toContain(locale === 'ja' ? 'あとで設定する' : 'Set up later');
+  });
+
+  test('pairs the welcome controls with the profile preview, including on the final step', () => {
+    for (const step of ['profile', 'finish'] as const) {
+      const page = welcome({ step, profile: { handle: 'haru', displayName: 'Haru & Co', avatarURL: '/avatar' } });
+      expect(page).toMatch(/<output for="welcome-display-name"[^>]*>Haru &amp; Co<\/output/u);
+      expect(page).toMatch(/<output for="welcome-handle"[^>]*>@haru<\/output/u);
+      expect(page).toContain('aria-labelledby="welcome-title"');
+    }
+  });
+
   test('keeps a name the player chose in the field', () => {
     expect(welcome({ profile: { handle: 'taro', displayName: 'Taro', avatarURL: '/a' } })).toMatch(
       /name="displayName" value="Taro"/u,
     );
   });
 
-  test('gives a guest the step that keeps the account, with the providers not yet linked', () => {
+  test('offers optional linking on the guest finish screen with only the providers not yet linked', () => {
     const page = welcome({ anonymous: true, linkedDiscord: true });
-    expect(page).toContain('data-welcome-step="keep"');
+    expect(page).not.toContain('data-welcome-step="keep"');
+    expect(page.indexOf('data-guest-methods')).toBeGreaterThan(page.indexOf('data-welcome-step="finish"'));
     expect(page).toContain('data-auth-action="add-passkey"');
     expect(page).toContain('data-auth-action="link-google"');
     expect(page).not.toContain('data-auth-action="link-discord"');
-    expect(page).toContain('Step 1 of 3');
-    expect(page).toContain('data-next="keep"');
+    expect(page).toContain('Step 1 of 2');
+    expect(page).toContain('data-next="finish"');
+  });
+
+  test.each(['ja', 'en'] as const)('prioritizes Play for guests and preserves a pending return in %s', (locale) => {
+    const guest = { locale, anonymous: true, step: 'finish' as const };
+    const finish = welcome(guest).split('data-welcome-step="finish"')[1]!;
+    expect(finish).toContain(locale === 'ja' ? '準備ができました！' : 'You’re all set!');
+    expect(finish).toContain(locale === 'ja' ? 'プレイする' : 'Play now');
+    expect(finish).toContain('href="https://play.example/api/auth/sign-in"');
+    expect(finish).toContain('data-guest-methods');
+    expect(finish).not.toContain('data-guest-methods open');
+    expect(finish).toContain('data-auth-action="link-discord"');
+    for (const request of [{ continuing: true }, { next: '/dashboard' }, { apps: {} }]) {
+      const back = welcome({ ...guest, ...request }).split('data-welcome-step="finish"')[1]!;
+      expect(back).toContain('data-action="welcome-finish"');
+      expect(back).not.toContain('href="https://play.example/api/auth/sign-in"');
+    }
+    expect(welcome({ ...guest, notice: 'Cancelled' })).toContain('data-guest-methods open');
+    expect(welcome({ locale })).not.toContain('data-guest-methods');
   });
 
   test('takes anyone else from the profile straight to the end', () => {
@@ -329,9 +389,32 @@ describe('Welcome page', () => {
     const page = welcome({ step: 'finish' });
     expect(page).toMatch(/data-welcome-step="profile" hidden/u);
     expect(page).toMatch(/data-welcome-step="finish"(?! hidden)/u);
-    const playLink = 'data-variant="outline" href="https://play.example/api/auth/sign-in"';
-    expect(page).toContain(playLink);
-    expect(welcome({ step: 'finish', continuing: true })).not.toContain(playLink);
+    const playLink = 'href="https://play.example/api/auth/sign-in"';
+    expect(page.split('data-welcome-step="finish"')[1]).toContain(playLink);
+    const returning = welcome({ step: 'finish', continuing: true }).split('data-welcome-step="finish"')[1]!;
+    expect(returning).not.toContain(playLink);
+    expect(returning).toContain('data-action="welcome-finish"');
+  });
+
+  test.each(['ja', 'en'] as const)('offers configured services and the dashboard after sign-up in %s', (locale) => {
+    const apps = {
+      play: 'https://play.example',
+      scoreboard: 'https://scores.example',
+      registry: 'https://registry.example',
+    };
+    const finish = welcome({ locale, apps }).split('data-welcome-step="finish"')[1]!.split('</section>')[0]!;
+    expect(finish.match(/<svg /g)).toHaveLength(7);
+    for (const origin of Object.values(apps)) expect(finish).toContain(`href="${origin}/api/auth/sign-in"`);
+    for (const text of locale === 'ja'
+      ? ['楽曲をプレイする', 'ランキングを見る', '楽曲を探す・公開する', 'ダッシュボードを開く']
+      : ['Play tracks', 'View rankings', 'Find and publish tracks', 'Open the dashboard'])
+      expect(finish).toContain(text);
+    expect(finish).toContain('href="/dashboard"');
+    expect(finish).not.toContain('data-action="welcome-finish"');
+    expect(welcome({ locale, continuing: true, returnClient: 'registry' })).toContain(
+      locale === 'ja' ? 'Registry に戻る' : 'Return to Registry',
+    );
+    expect(welcome({ locale, continuing: true, returnClient: 'untrusted' })).not.toContain('untrusted');
   });
 
   test('speaks Japanese', () => {

@@ -1,3 +1,4 @@
+import { buttonIcon } from './button-icon.ts';
 import {
   html,
   nothing,
@@ -39,30 +40,6 @@ const SECTION_SPACE_CLASS = 'mt-24 sm:mt-32';
 /** A section's left side. It stays in view beside contents taller than the screen. */
 function sectionHead(contents: unknown) {
   return html`<div class="flex flex-col items-start lg:sticky lg:top-24 lg:self-start lg:pe-10">${contents}</div>`;
-}
-
-const buttonPaths = {
-  play: 'M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z',
-  signIn: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 7l5 5-5 5M15 12H3',
-  dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
-  scoreboard: 'M8 21V4h8v17M8 10H2v11h20v-8h-6',
-  registry: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18',
-};
-
-function buttonIcon(name: keyof typeof buttonPaths) {
-  return html`<svg
-    aria-hidden="true"
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  >
-    <path d=${buttonPaths[name]}></path>
-  </svg>`;
 }
 
 /** A service's name, what it is for and its button. */
@@ -271,7 +248,7 @@ export function renderIntroduction(input: {
   };
   const accountAction =
     input.account === undefined
-      ? html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/sign-in"
+      ? html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/sign-up"
           >${buttonIcon('signIn')}${copy.signUp}</a
         >`
       : html`<a class="btn no-underline" data-size="lg" data-variant="outline" href="/dashboard"

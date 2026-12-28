@@ -81,7 +81,18 @@ describe('Welcome after sign-up', () => {
     expect(((await (await call('/api/profile', { cookie })).json()) as { onboarded: boolean }).onboarded).toBe(false);
     const page = await call('/welcome?next=%2Faccount', { cookie });
     expect(page.status).toBe(200);
-    expect(await page.text()).toContain('data-welcome-step="keep"');
+    const html = await page.text();
+    expect(html).toContain('data-next="finish"');
+    expect(html).not.toContain('data-welcome-step="keep"');
+    expect(html).toContain('data-guest-methods');
+    for (const step of ['finish', 'keep']) {
+      const retry = await call(`/welcome?step=${step}&error=access_denied&oauth_query=client_id%3Dplay`, { cookie });
+      const body = await retry.text();
+      expect(body).toMatch(/data-welcome-step="profile"\s+hidden/);
+      expect(body).toMatch(/data-guest-methods\s+open/);
+      expect(body).toContain('data-action="welcome-finish"');
+      expect(body).toContain('Return to Play');
+    }
 
     expect((await call('/api/profile/onboarded', { method: 'POST', cookie })).status).toBe(200);
     expect((await call('/account', { cookie })).status).toBe(200);
@@ -95,6 +106,17 @@ describe('Welcome after sign-up', () => {
     const { cookie } = await startGuest();
     const page = await (await call('/welcome?next=https%3A%2F%2Fevil.example', { cookie })).text();
     expect(page).toContain('data-welcome-next="/account"');
+  });
+
+  test.each([
+    ['/sign-up', 'register'],
+    ['/sign-in', 'login'],
+  ])('opens the intended tab on %s', async (path, id) => {
+    const response = await call(path);
+    expect(response.status).toBe(200);
+    expect((await response.text()).replace(/\s+/g, ' ')).toContain(
+      `id="${id}-tab" aria-controls="${id}-panel" aria-selected="true"`,
+    );
   });
 
   test('redirects the former sign-in address, keeping the signed request as it came', async () => {
