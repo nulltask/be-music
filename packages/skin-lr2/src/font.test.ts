@@ -57,3 +57,54 @@ describe('the IBM extension characters of an LR2 font', () => {
     expect(copies.filter((char) => unicodeToLR2CharCode(char) === undefined)).toEqual([]);
   });
 });
+
+describe('parseLR2Font', () => {
+  /** The one glyph of a font of this line, or `undefined`. */
+  const glyphOf = (line: string) => [...parseLR2Font(line).glyphs][0];
+
+  it('reads the lines a font tool writes, with either line end', () => {
+    const lines = ['#S 32', '#M -2', '#T 0 a b.png', '#T 1 c.png', '#R 65 0 1 2 3 4', '#R\t12353\t1\t10\t20\t30\t40'];
+    const font = parseLR2Font(lines.join('\r\n'));
+    expect(font).toMatchObject({ baseSize: 32, spacing: -2 });
+    expect([...font.images]).toEqual([
+      [0, 'a b.png'],
+      [1, 'c.png'],
+    ]);
+    expect([...font.glyphs]).toEqual([
+      [65, { gr: 0, x: 1, y: 2, w: 3, h: 4 }],
+      [12353, { gr: 1, x: 10, y: 20, w: 30, h: 40 }],
+    ]);
+    expect(parseLR2Font(lines.join('\n'))).toEqual(font);
+  });
+
+  it('reads a glyph however its line is written', () => {
+    const glyph = [65, { gr: 1, x: 2, y: 3, w: 4, h: 5 }];
+    for (const line of [
+      '#R,65,1,2,3,4,5',
+      '#r 65 1 2 3 4 5',
+      '  #R  65 , 1,2,3,4,5,  ',
+      '#R 65 1 2 3 4 5 99 98',
+      '#R 65 1 2 3 4 5 // A',
+      '#R 65 1 2 3 4 5//A',
+      '#R 65 1 2 3 4 5 A',
+      '#R 65x 1 2.9 3 +4 5',
+      '#R\u300065 1 2 3 4 5',
+    ]) {
+      expect([line, glyphOf(line)]).toEqual([line, glyph]);
+    }
+    expect(glyphOf('#R 65 1 -2 -3 4 5')).toEqual([65, { gr: 1, x: -2, y: -3, w: 4, h: 5 }]);
+  });
+
+  it('skips a glyph without a size, a comment and what it does not know', () => {
+    for (const line of [
+      '#R 65 1 2 3 4',
+      '#R 65 1 2 3 0 5',
+      '#R 65 1 2 3 4 -5',
+      '#R',
+      '// #R 65 1 2 3 4 5',
+      '#RX 65 1 2 3 4 5',
+    ]) {
+      expect([line, glyphOf(line)]).toEqual([line, undefined]);
+    }
+  });
+});
