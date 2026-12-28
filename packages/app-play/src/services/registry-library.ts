@@ -59,9 +59,13 @@ export function parseLibraryAddURL(href: string): LibraryAddRequest | undefined 
   const named = url.searchParams.get('type') ?? '';
   // A Package was called a Compilation when the first add links were written.
   const type = named === 'compilation' ? 'package' : named;
-  const id = url.searchParams.get('id') ?? '';
-  const types: readonly string[] = [...SUBSCRIPTION_TYPES, ...LIST_TYPES];
-  if (!types.includes(type) || !UUID.test(id)) return undefined;
+  return addRequestOf(type, url.searchParams.get('id'));
+}
+
+/** The request for a target of `type` with `id`, when both can name one. */
+function addRequestOf(type: unknown, id: unknown): LibraryAddRequest | undefined {
+  const types: readonly unknown[] = [...SUBSCRIPTION_TYPES, ...LIST_TYPES];
+  if (!types.includes(type) || typeof id !== 'string' || !UUID.test(id)) return undefined;
   return { type: type as LibraryAddRequest['type'], id };
 }
 
@@ -489,6 +493,25 @@ export async function fetchRegistryCourse(
     if (!response.ok) return { ok: false, failure: failureOf(response.status === 401 ? 404 : response.status) };
     const course = registryCourseOf(await response.json());
     return course === undefined ? { ok: false, failure: 'not-found' } : { ok: true, value: course };
+  } catch {
+    return { ok: false, failure: 'unavailable' };
+  }
+}
+
+/** What the public Registry page at `path` is about, by the ID an add request needs, read without credentials. */
+export async function fetchRegistryPage(
+  registryOrigin: string,
+  path: string,
+  doFetch: Fetch = fetch,
+): Promise<LibraryAnswer<LibraryAddRequest>> {
+  try {
+    const url = new URL('/v0/pages/resolve', registryOrigin);
+    url.searchParams.set('path', path);
+    const response = await doFetch(url.href, { credentials: 'omit' });
+    if (!response.ok) return { ok: false, failure: failureOf(response.status) };
+    const { type, id } = ((await response.json()) ?? {}) as { type?: unknown; id?: unknown };
+    const request = addRequestOf(type, id);
+    return request === undefined ? { ok: false, failure: 'not-found' } : { ok: true, value: request };
   } catch {
     return { ok: false, failure: 'unavailable' };
   }
