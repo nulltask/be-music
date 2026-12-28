@@ -24,6 +24,7 @@ import { basename, normalizePath } from '@be-music/shared-utils/core';
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
 import { setupLuaBase } from './lua-base.ts';
+import { loadLuaFile } from './lua-chunks.ts';
 import { logLuaDofile } from './lua-diagnostics.ts';
 import {
   createLuaVirtualFiles,
@@ -492,14 +493,7 @@ export function evaluateBeatorajaLuaSkin(options: EvaluateBeatorajaLuaSkinOption
   let retainedByReturnValue = false;
   try {
     const entryName = options.entryName ?? 'skin.luaskin';
-    const loadStatus = luaL_loadbufferx(
-      L,
-      options.entry,
-      options.entry.length,
-      to_luastring(`@${entryName}`),
-      to_luastring('t'),
-    );
-    if (loadStatus !== LUA_OK) {
+    if (loadLuaFile(L, options.entry, entryName) !== LUA_OK) {
       return errorResultFromTop(L);
     }
 
@@ -641,8 +635,7 @@ function setupDofile(L: lua_State, resolver: ((path: string) => Uint8Array | und
       luaL_error(state, to_luastring(`cannot open '${path}': not found in skin bundle`));
       return 0;
     }
-    const loadStatus = luaL_loadbufferx(state, bytes, bytes.length, to_luastring(`@${path}`), to_luastring('t'));
-    if (loadStatus !== LUA_OK) {
+    if (loadLuaFile(state, bytes, path) !== LUA_OK) {
       const msg = lua_tojsstring(state, -1);
       // eslint-disable-next-line no-console
       console.warn(`[beatoraja-lua] dofile(${JSON.stringify(path)}) FAILED to compile: ${msg}`);

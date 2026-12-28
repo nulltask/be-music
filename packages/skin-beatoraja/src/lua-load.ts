@@ -3,6 +3,7 @@
 
 import fengariWeb from 'fengari-web';
 import type { lua_State, LuaCFunction } from 'fengari-web';
+import { loadLuaFile } from './lua-chunks.ts';
 
 const { lauxlib, lua, to_luastring } = fengariWeb;
 const {
@@ -41,13 +42,13 @@ export function setupLuaLoad(L: lua_State, read: (path: string) => Uint8Array | 
     const type = lua_type(state, 1);
     // Without a name LuaJ reads its standard input, which a skin does not have: an empty chunk.
     if (lua_gettop(state) === 0 || type === LUA_TNIL) {
-      return pushChunk(state, new Uint8Array(), to_luastring('=stdin'), LOADFILE_ENVIRONMENT);
+      return pushChunk(state, loadText(state, new Uint8Array(), to_luastring('=stdin')), LOADFILE_ENVIRONMENT);
     }
     if (type !== LUA_TSTRING) return raiseArgument(state, 'loadfile', 'string');
     const path = lua_tojsstring(state, 1);
     const source = read(path);
     if (source === undefined) return pushFailure(state, `cannot open ${path}: No such file or directory`);
-    return pushChunk(state, source, to_luastring(`@${path}`), LOADFILE_ENVIRONMENT);
+    return pushChunk(state, loadLuaFile(state, source, path), LOADFILE_ENVIRONMENT);
   });
   lua_setglobal(L, to_luastring('loadfile'));
 }
@@ -59,7 +60,7 @@ const load: LuaCFunction = (state) => {
   const source = isSource ? lua_tostring(state, 1).slice() : readPieces(state);
   const named = lua_type(state, 2) === LUA_TSTRING;
   const name = named ? lua_tostring(state, 2).slice() : isSource ? source : to_luastring('=(load)');
-  return pushChunk(state, source, name, LOAD_ENVIRONMENT);
+  return pushChunk(state, loadText(state, source, name), LOAD_ENVIRONMENT);
 };
 
 /** Calls the function at 1 until it returns nil or an empty string, and joins what it returned. */
@@ -88,11 +89,16 @@ function readPieces(L: lua_State): Uint8Array {
   return source;
 }
 
-/** Pushes the function of a chunk, with the argument at `environment` as its globals if there is one. */
-function pushChunk(L: lua_State, source: Uint8Array, name: Uint8Array, environment: number): number {
-  const argumentCount = lua_gettop(L);
-  // 't' refuses compiled code whatever mode the skin asks for.
-  if (luaL_loadbufferx(L, source, source.length, name, to_luastring('t')) !== LUA_OK) {
+/** Compiles a text. 't' refuses compiled code whatever mode the skin asks for. */
+function loadText(L: lua_State, source: Uint8Array, name: Uint8Array): number {
+  return luaL_loadbufferx(L, source, source.length, name, to_luastring('t'));
+}
+
+/** Returns the function a load left, with the argument at `environment` as its globals if there is one, or the error. */
+function pushChunk(L: lua_State, status: number, environment: number): number {
+  // The load pushed one value over the arguments.
+  const argumentCount = lua_gettop(L) - 1;
+  if (status !== LUA_OK) {
     lua_pushnil(L);
     lua_insert(L, -2);
     return 2;
