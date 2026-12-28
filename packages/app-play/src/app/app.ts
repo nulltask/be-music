@@ -767,6 +767,7 @@ export class PlayApp {
   private decideRouteDeps(elements: PlayAppElements): ConstructorParameters<typeof DecideRoute>[0] {
     return {
       chartFacts: (chartEntry) => this.sceneChartFacts(chartEntry),
+      practiceSkipped: (chartEntry) => this.practiceBars.skipsPractice(chartEntry.id),
       scoreboard: this.scoreboard,
       controls: () => controlSettingsOf(this.guiState),
       sceneSettings: this.sceneSettings,

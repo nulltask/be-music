@@ -197,6 +197,7 @@ async function harness(options: { decideFamily?: Family | null; playFamily?: Fam
       tempoPitchMode: 'pitch' as const,
     },
     audio: {} as AudioService,
+    practiceSkipped: vi.fn(() => false),
     beatorajaSkinOptions: { refreshBeatorajaPlaySkinOptions: vi.fn() },
     lastPlay: vi.fn<DecideRouteDeps['lastPlay']>(() => undefined),
     recordingDeps: () => recording,
@@ -271,6 +272,14 @@ describe('DecideRoute: a chart’s built-in decide screen', () => {
       judgeRuleset: 'lr2',
     });
     expect(h.deps.sceneSettings.savesScore).toHaveBeenCalledWith({ practice: true });
+  });
+
+  test('a chart picked to play without practice shows as a regular play', async () => {
+    const h = await harness();
+    h.deps.practiceSkipped.mockReturnValue(true);
+    await h.start(chartEntry('a'), { practice: true });
+    expect(h.decides[0]!.options.playOptions?.practice).toBe(false);
+    expect(h.deps.sceneSettings.savesScore).toHaveBeenCalledWith({ practice: false });
   });
 
   test('the Options dialog’s auto play goes on the screen when the start set none', async () => {
