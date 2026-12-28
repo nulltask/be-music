@@ -12,6 +12,7 @@ import {
   writeOptionSettings,
   type OptionSettingsDocument,
 } from './option-settings.ts';
+import { mergeOptionEdits } from './option-settings-merge.ts';
 import { clearPlayerSettings, type PlayerStorage } from './player-storage.ts';
 
 export const PLAYER_SETTINGS_PATH = '/api/player-settings';
@@ -99,6 +100,10 @@ export class OptionSettingsSync {
   private pending: { fallback?: OptionSettingsDocument } | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<void> = Promise.resolve();
+  /** The page's settings at its last save, or as it opened. What it has different now was changed on it since. */
+  private saved: Settings | undefined;
+  /** Whether this page has seen a stored document. One that is gone since then was reset in another tab. */
+  private documentSeen = false;
 
   public constructor(options: { storage?: PlayerStorage; fetch?: typeof fetch; now?: () => number } = {}) {
     this.storage = options.storage ?? defaultStorage();
@@ -106,7 +111,17 @@ export class OptionSettingsSync {
     this.now = options.now ?? Date.now;
   }
 
-  /** Persists immediately, even when the page closes before the remote debounce expires. */
+  /** Takes the settings the page starts with, before anything on it changes one: {@link save} writes what differs. */
+  public open(document: OptionSettingsDocument): void {
+    this.saved = document.settings;
+    this.documentSeen = this.local() !== undefined;
+  }
+
+  /**
+   * Stores what was changed on this page since its last save, over the document as it is stored now, so what another tab
+   * changed stays and what it reset does not come back. The first document this browser gets holds all of `document`.
+   * Persists immediately, even when the page closes before the remote debounce expires.
+   */
   public save(document: OptionSettingsDocument): void {
     if (this.resetting) return;
     const base = this.base();
@@ -116,8 +131,18 @@ export class OptionSettingsSync {
     ) {
       this.acknowledge(this.local() ?? { version: 0, updatedAt: 0, settings: {} });
     }
-    const saved = { ...document, updatedAt: this.nextTimestamp(document.updatedAt) };
+    const stored = this.local();
+    const settings =
+      this.saved && (stored || this.documentSeen)
+        ? mergeOptionEdits(stored?.settings ?? {}, this.saved, document.settings)
+        : document.settings;
+    const saved = { ...document, settings, updatedAt: this.nextTimestamp(document.updatedAt) };
     writeOptionSettings(saved, this.storage);
+    // Full or blocked storage kept nothing: the changes stay unsaved, and are written with the next one.
+    if (this.local()?.updatedAt === saved.updatedAt) {
+      this.saved = document.settings;
+      this.documentSeen = true;
+    }
     if (currentLibraryOwner() === LOCAL_OWNER) return;
     // Only keep a fallback when browser storage was unavailable. A persisted
     // document that disappears before publication may have been reset in another tab.
