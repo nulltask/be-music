@@ -1,5 +1,5 @@
 // Options dialog state for the audio bus's compressor tuning: the Web Audio parameters in units that read well on a slider
-// (dB and milliseconds), conversion to and from the bus's `CompressorParams`, and persistence across reloads.
+// (dB and milliseconds), conversion to and from the bus's `CompressorParams`, and reading the last visit's.
 
 import {
   DEFAULT_COMPRESSOR_PARAMS,
@@ -82,18 +82,11 @@ function pickNumbers(entry: Record<string, unknown>): Partial<CompressorTuning> 
   return picked;
 }
 
+/** The tunings the last visit left, which the options document writes (`writeOptionSettings`). */
 export function readStoredCompressorTunings(): Record<TunableCompressor, CompressorTuning> {
   try {
     return parseCompressorTunings(window.localStorage.getItem(STORAGE_KEY));
   } catch {
     return defaultCompressorTunings();
-  }
-}
-
-export function storeCompressorTunings(tunings: Record<TunableCompressor, CompressorTuning>): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(tunings));
-  } catch {
-    // Private windows / blocked storage: the tuning still applies for this session.
   }
 }
