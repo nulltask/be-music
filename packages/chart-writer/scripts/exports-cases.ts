@@ -32,13 +32,27 @@ export function registerStringifierExportsCases(define: DefineBenchmarkCase): vo
     run: () => void stringifierAPI.writeBemuseChunkGroup(0, bemuseSounds.slice(0, 8)),
   });
   define('chart-writer.writeBemuseChunk', { run: () => void stringifierAPI.writeBemuseChunk(bemuseSounds[63]!.bytes) });
-  define('chart-writer.bemuseKeysOf', { run: () => void stringifierAPI.bemuseKeysOf(bemuseChart) });
-  define('chart-writer.bemuseHasScratch', { run: () => void stringifierAPI.bemuseHasScratch(bemuseChart) });
-  define('chart-writer.bemuseNoteCount', { run: () => void stringifierAPI.bemuseNoteCount(bemuseChart) });
-  define('chart-writer.bemuseTiming', { run: () => void stringifierAPI.bemuseTiming(bemuseChart) });
+  define('chart-writer.bemuseKeysOf', {
+    revision: 2,
+    run: (fixtures) => void stringifierAPI.bemuseKeysOf(fixtures.largeBmsJSON),
+  });
+  define('chart-writer.bemuseHasScratch', {
+    revision: 2,
+    run: (fixtures) => void stringifierAPI.bemuseHasScratch(fixtures.largeBmsJSON),
+  });
+  define('chart-writer.bemuseNoteCount', {
+    revision: 2,
+    run: (fixtures) => void stringifierAPI.bemuseNoteCount(fixtures.largeBmsJSON),
+  });
+  define('chart-writer.bemuseTiming', {
+    revision: 2,
+    run: (fixtures) => void stringifierAPI.bemuseTiming(fixtures.largeBmsJSON),
+  });
   define('chart-writer.bemuseChartInfo', { run: () => void stringifierAPI.bemuseChartInfo(bemuseChart) });
   define('chart-writer.bemuseChartEntry', {
-    run: () => void stringifierAPI.bemuseChartEntry(bemuseChart, { md5: '0'.repeat(32), file: 'a.bms' }),
+    revision: 2,
+    run: (fixtures) =>
+      void stringifierAPI.bemuseChartEntry(fixtures.largeBmsJSON, { md5: '0'.repeat(32), file: 'a.bms' }),
   });
   define('chart-writer.bemuseSongEntry', {
     run: () =>
@@ -47,17 +61,20 @@ export function registerStringifierExportsCases(define: DefineBenchmarkCase): vo
       ]),
   });
   define('chart-writer.bemuseExportSupport', {
-    run: () => void stringifierAPI.bemuseExportSupport(bemuseChart, 'a.bme'),
+    revision: 2,
+    run: (fixtures) => void stringifierAPI.bemuseExportSupport(fixtures.largeBmsJSON, 'a.bme'),
   });
   define('chart-writer.stringifyBMS', {
+    revision: 2,
     run: (fixtures) => {
-      stringifierAPI.stringifyBMS(fixtures.sampleBmsJSON);
+      stringifierAPI.stringifyBMS(fixtures.largeBmsJSON);
       stringifierAPI.stringifyBMS(intrinsicGainChart);
     },
   });
   define('chart-writer.stringifyBmson', {
+    revision: 2,
     run: (fixtures) => {
-      stringifierAPI.stringifyBmson(fixtures.sampleBmsonJSON);
+      stringifierAPI.stringifyBmson(fixtures.largeBmsonJSON);
       stringifierAPI.stringifyBmson(resolutionChart, { resolution: 480 });
       stringifierAPI.stringifyBmson({
         ...fixtures.sampleBmsonJSON,

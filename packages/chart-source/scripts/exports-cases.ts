@@ -18,8 +18,9 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-source.cloneJSON', {
+    revision: 2,
     run: (fixtures) => {
-      jsonAPI.cloneJSON(fixtures.sampleBmsJSON);
+      jsonAPI.cloneJSON(fixtures.largeBmsJSON);
       jsonAPI.cloneJSON({
         ...fixtures.sampleBmsJSON,
         bmson: {
@@ -62,9 +63,12 @@ export function registerJSONExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('chart-source.ensureMeasure', {
+    revision: 2,
     run: (fixtures) => {
-      const cloned = jsonAPI.cloneJSON(fixtures.sampleBmsJSON);
-      jsonAPI.ensureMeasure(cloned, 32);
+      // It adds to the list, so each call gets its own: a measure past the last one, then one that the list has.
+      const chart = { ...fixtures.largeBmsJSON, measures: [...fixtures.largeBmsJSON.measures] };
+      jsonAPI.ensureMeasure(chart, 200);
+      jsonAPI.ensureMeasure(chart, 90);
     },
   });
 }

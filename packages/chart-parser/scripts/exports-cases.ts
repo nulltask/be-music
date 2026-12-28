@@ -15,17 +15,22 @@ function benchRandomDraws(source: Parameters<typeof drawRandomOutcomes>[0]): Ran
   return draws;
 }
 
-/** A chart with four `#CONDITIONAL` blocks: 32 notes outside them, and 16 in their `#DEFAULT` branches. */
+/** A chart of 100 measures with 20 `#CONDITIONAL` blocks: 1,600 notes outside them, and 160 in their `#DEFAULT` branches. */
 const BENCH_CONDITIONAL_CHART = parserAPI.parseBMS(
-  Array.from({ length: 4 }, (_, index) => [
-    `#0${index}111:0101010101010101`,
-    `#CONDITIONAL 0${index}2`,
-    '#WHEN MISS>=1',
-    `#0${index}211:01010101`,
-    '#DEFAULT',
-    `#0${index}218:01010101`,
-    '#ENDCONDITIONAL',
-  ])
+  Array.from({ length: 100 }, (_, index) => {
+    const measure = String(index).padStart(3, '0');
+    const notes = `#${measure}11:${'01'.repeat(16)}`;
+    if (index % 5 !== 4) return [notes];
+    return [
+      notes,
+      `#CONDITIONAL ${measure}`,
+      '#WHEN MISS>=1',
+      `#${measure}12:0101010101010101`,
+      '#DEFAULT',
+      `#${measure}18:0101010101010101`,
+      '#ENDCONDITIONAL',
+    ];
+  })
     .flat()
     .join('\n'),
 );
@@ -111,13 +116,15 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   defineCore('chart-parser.decodeBMSText', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.decodeBMSText(fixtures.bmsBuffer);
+      parserAPI.decodeBMSText(fixtures.largeBMSBuffer);
     },
   });
   defineCore('chart-parser.decodeUTF8Text', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.decodeUTF8Text(fixtures.bmsBuffer);
+      parserAPI.decodeUTF8Text(fixtures.largeBMSBuffer);
     },
   });
   defineCore('chart-parser.extractDeclaredBMSCharset', {
@@ -126,18 +133,22 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   defineCore('chart-parser.parseBMS', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.parseBMS(fixtures.bmsText);
+      parserAPI.parseBMS(fixtures.largeBMSText);
     },
   });
   defineCore('chart-parser.parseBMSBytes', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.parseBMSBytes(fixtures.bmsBuffer);
+      parserAPI.parseBMSBytes(fixtures.largeBMSBuffer);
     },
   });
   defineCore('chart-parser.parseBmson', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.parseBmson(fixtures.bmsonText);
+      parserAPI.parseBmson(fixtures.largeBmsonText);
+      // Fields that the format does not define take a path of their own.
       parserAPI.parseBmson(JSON.stringify({ ...JSON.parse(fixtures.bmsonText), vendor: { tags: [null, 1] } }));
     },
   });
@@ -148,13 +159,15 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   defineCore('chart-parser.readN2SArchive', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.readN2SArchive(benchN2S(fixtures.bmsBuffer));
+      parserAPI.readN2SArchive(benchN2S(fixtures.largeBMSBuffer));
     },
   });
   defineCore('chart-parser.parseN2SBytes', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.parseN2SBytes(benchN2S(fixtures.bmsBuffer));
+      parserAPI.parseN2SBytes(benchN2S(fixtures.largeBMSBuffer));
     },
   });
   defineCore('chart-parser.parseLRX', {
@@ -178,8 +191,9 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   defineCore('chart-parser.parseChart', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.parseChart(fixtures.bmsText);
+      parserAPI.parseChart(fixtures.largeBMSText);
     },
   });
   define('chart-parser.parseChartFile', {
@@ -189,18 +203,24 @@ export function registerParserExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   defineCore('chart-parser.resolveBMSControlFlow', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.resolveBMSControlFlow(fixtures.controlFlowJSON, { random: () => 0.25 });
+      parserAPI.resolveBMSControlFlow(fixtures.largeControlFlowJSON, { random: () => 0.25 });
     },
   });
   defineCore('chart-parser.resolveUndrawnControlFlow', {
+    revision: 2,
     run: () => {
       parserAPI.resolveUndrawnControlFlow(BENCH_CONDITIONAL_CHART);
     },
   });
   defineCore('chart-parser.resolveBMSControlFlowWithDraws', {
+    revision: 2,
     run: (fixtures) => {
-      parserAPI.resolveBMSControlFlowWithDraws(fixtures.controlFlowJSON, benchRandomDraws(fixtures.controlFlowJSON));
+      parserAPI.resolveBMSControlFlowWithDraws(
+        fixtures.largeControlFlowJSON,
+        benchRandomDraws(fixtures.largeControlFlowJSON),
+      );
     },
   });
 }
