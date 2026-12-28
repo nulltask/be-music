@@ -651,13 +651,21 @@ export function registerSkinSDKExportsCases(define: DefineBenchmarkCase): void {
     },
   });
   define('player-skin-sdk.resolveChartRowFacts', {
-    run: () => {
-      skinSdkAPI.resolveChartRowFacts(BENCH_SONG);
+    revision: 2,
+    run: (fixtures) => {
+      // A new chart object each time, which no cache knows; the second call finds its facts in the cache.
+      const song = { ...BENCH_SONG, chart: { ...fixtures.largeControlFlowJSON } };
+      skinSdkAPI.resolveChartRowFacts(song);
+      skinSdkAPI.resolveChartRowFacts(song);
     },
   });
   define('player-skin-sdk.resolveChartStats', {
-    run: () => {
-      skinSdkAPI.resolveChartStats(BENCH_SONG);
+    revision: 2,
+    run: (fixtures) => {
+      const song = { ...BENCH_SONG, chart: { ...fixtures.largeControlFlowJSON } };
+      skinSdkAPI.resolveChartStats(song);
+      // From the cache.
+      skinSdkAPI.resolveChartStats(song);
     },
   });
   define('player-skin-sdk.describeChartUnavailability', {

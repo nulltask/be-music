@@ -123,6 +123,19 @@ export interface BenchFixtures {
   sampleJsonIR: BeMusicJSON;
   controlFlowJSON: BeMusicJSON;
   emptyBmsJSON: BeMusicJSON;
+  /**
+   * A chart of a real size (`LARGE_CHART_SIZE` in `chart-fixtures.ts`), for every case whose cost grows with the chart.
+   * On a handful of notes such a case measures its fixed cost, and a change of 1 µs there reads as a regression. Cases
+   * share these objects, so none may change them.
+   */
+  largeBMSText: string;
+  largeBMSBuffer: Buffer;
+  largeBmsonText: string;
+  /** The BMS chart as parsed, its `#RANDOM` blocks still undrawn. */
+  largeControlFlowJSON: BeMusicJSON;
+  /** The BMS chart as played: every `#RANDOM` drew 1. */
+  largeBmsJSON: BeMusicJSON;
+  largeBmsonJSON: BeMusicJSON;
   eventA: BeMusicEvent;
   eventB: BeMusicEvent;
   fractionItems: ReadonlyArray<{ value: number }>;
