@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import type { Env } from './env.ts';
 import { blobKey } from './prepare/run.ts';
 import { archiveIndexKey } from './storage/blob-key.ts';
-import { draftSteps, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
+import { draftSteps, RIGHTS_REPORT, TEST_CHART, WEB_ONLY } from './test-support/drafts.ts';
 import { createTestRegistry, startTestBindings, wavText } from './test-support/support.ts';
 
 let env: Env;
@@ -557,13 +557,14 @@ describe('search, resolution and reports', () => {
       method: 'POST',
       as: 'rep-bob',
       key: steps.key(),
-      json: { releaseId: release.id, category: 'rights', details: 'This is my song.', contact: 'ann@example.com' },
+      json: { releaseId: release.id, category: 'rights', details: 'This is my song.', ...RIGHTS_REPORT },
     });
     expect(filed.status).toBe(201);
     const report = await json(filed);
     expect(report).toMatchObject({ releaseId: release.id, status: 'open' });
     expect(await (await env.ARTIFACTS!.get(`reports/${report.id}.json`))!.json()).toMatchObject({
       details: 'This is my song.',
+      ...RIGHTS_REPORT,
       reporterSub: 'rep-bob',
     });
     const hidden = await published('rep-cid', {}, 'private');
