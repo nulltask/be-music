@@ -28,6 +28,7 @@ import type { PlayOptions, PlaySide } from '@be-music/player-scene-model';
 import {
   countJudgmentTotals,
   formatGaugeLabel,
+  playHistoryArray,
   recentJudgeTimings,
   resolveGreenNumber,
 } from '@be-music/player-scene-model';
@@ -344,9 +345,13 @@ export function resolveSkinlessGameplayChromeRuntime(ctx: PlayChromeContext): Sk
     outroAtMs: ctx.play.playMoments.outroAtMs,
     gaugeRiseAtMs: ctx.play.playMoments.gaugeRiseAtMs,
     gaugeMaxAtMs: ctx.play.playMoments.gaugeMaxAtMs,
-    // The play state's own arrays, shared by reference: skins are told not to mutate them.
-    scoreHistory: play.scoreHistory,
-    gaugeHistory: play.gaugeHistory,
+    // Shared by reference, so skins are told not to mutate them, and made only when a skin reads them.
+    get scoreHistory() {
+      return playHistoryArray(play.scoreHistory);
+    },
+    get gaugeHistory() {
+      return playHistoryArray(play.gaugeHistory);
+    },
     judgeWindows: ctx.play.judgeWindows,
     laneCovers,
     visibleMs,

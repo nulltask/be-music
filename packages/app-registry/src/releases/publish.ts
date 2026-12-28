@@ -10,7 +10,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { runWithConcurrency } from '@be-music/shared-utils/core';
 import * as v from 'valibot';
-import { catalogChartsOf, chartMetadata } from '../catalogs/chart-summaries.ts';
+import { catalogChartsOf } from '../catalogs/chart-summaries.ts';
 import { entryAllowed, MAX_PACKAGE_ENTRIES } from '../packages/rules.ts';
 import { newId, type Actor, type AppContext, type RegistryData } from '../context.ts';
 import {
@@ -30,12 +30,12 @@ import { bemuseExportPrefix } from '../prepare/bemuse-run.ts';
 import { R2_CONCURRENCY } from '../jobs/runner.ts';
 import { blobKey } from '../prepare/run.ts';
 import { archiveSizeOf, readArchiveIndex } from '../prepare/archive-run.ts';
-import { archiveIndexKey } from '../storage/blob-key.ts';
 import { isArchiveRole } from './archive-rights.ts';
 import { latestPrepareJob } from '../prepare/start.ts';
 import { matchCarriedCharts, type ReleasedChart } from './carried-charts.ts';
 import { releaseManifestKey, releaseManifestPath } from './manifest-path.ts';
 import { releaseBlobsOf, stampReleaseManifest, trackSearchText } from './stamp.ts';
+import { releaseBlobRows, releaseChartRows } from './release-rows.ts';
 
 export const publishSchema = v.strictObject({ visibility: v.picklist(RELEASE_VISIBILITIES) });
 
@@ -281,27 +281,59 @@ export async function commitRelease(
     httpMetadata: { contentType: 'application/json; charset=utf-8' },
   });
 
+  await c.env.DB.batch(
+    releaseStatements(c, actor, {
+      draft,
+      publisherId: publisher.id,
+      automatic,
+      addOn,
+      newDistribution,
+      visibility,
+      manifest,
+      manifestKey,
+      manifestDigest,
+      bemusePrefix,
+      indexed: indexes,
+      now,
+    }),
+  );
+  const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
+  if (row === undefined) throw generationMismatch();
+  return row;
+}
+
+/** What {@link releaseStatements} writes: a stamped manifest whose objects are all stored, and what was read for it. */
+interface ReleaseCommit {
+  draft: { id: string; generation: number; configJSON: string };
+  publisherId: string;
+  automatic: boolean;
+  addOn: unknown;
+  newDistribution: boolean;
+  visibility: ReleaseVisibility;
+  manifest: BMSReleaseManifestV0;
+  manifestKey: string;
+  manifestDigest: string;
+  bemusePrefix: string | null;
+  /** The ZIPs R2 holds an index of ({@link releaseBlobRows}). */
+  indexed: ReadonlySet<string> | undefined;
+  now: number;
+}
+
+/**
+ * The statements that make a checked manifest a Release, for one D1 batch: the compare-and-set that inserts the
+ * Release, and the rows that are written only if it did. Nothing is read or stored here.
+ */
+function releaseStatements(c: RegistryData, actor: Actor, input: ReleaseCommit): D1PreparedStatement[] {
+  const { draft, publisherId, addOn, newDistribution, visibility, manifest, manifestKey, manifestDigest } = input;
+  const { bemusePrefix, now } = input;
+  const { id: draftId, generation } = draft;
+  const { distributionId, trackId, releaseId, revision } = manifest;
   const DB = c.env.DB;
-  const draftReady = draftReadyCondition(automatic);
+  const draftReady = draftReadyCondition(input.automatic);
   const released = `exists (select 1 from releases where id = ?1)`;
-  const chartRows = manifest.charts.map((chart) => ({
-    chartId: chart.chartId,
-    revisionId: newId(c),
-    path: chart.sourcePath,
-    sha256: chart.sha256,
-    md5: chart.md5,
-    fingerprint: chart.chartFingerprint,
-    format: chart.format,
-    metadata: JSON.stringify(chartMetadata(chart)),
-  }));
+  const chartRows = JSON.stringify(releaseChartRows(manifest.charts, () => newId(c)));
   const catalogCharts = catalogChartsOf(manifest);
-  const blobRows = releaseBlobsOf(manifest, true).map((blob) => ({
-    ...blob,
-    key:
-      isArchiveRole(blob.role) && (indexes?.has(blob.sha256) ?? true)
-        ? archiveIndexKey(blob.sha256)
-        : blobKey(blob.sha256),
-  }));
+  const blobRows = JSON.stringify(releaseBlobRows(manifest, input.indexed));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const statements: D1PreparedStatement[] = [];
   const { addOnPolicy } = JSON.parse(draft.configJSON) as DraftConfig;
@@ -314,7 +346,7 @@ export async function commitRelease(
       addOnPolicy,
       trackId,
       distributionId,
-      publisherId: publisher.id,
+      publisherId,
       track: manifest.track,
       now,
     }),
@@ -338,31 +370,31 @@ export async function commitRelease(
       visibility,
       JSON.stringify(manifest.rights),
       now,
-      publisher.id,
+      publisherId,
       JSON.stringify(catalogCharts),
     ),
     DB.prepare(
       `insert or ignore into charts (id, track_id, owner_publisher_id, logical_label)
        select ${field('chartId')}, ?2, ?3, ${field('path')} from json_each(?4) j where ${released}`,
-    ).bind(releaseId, trackId, publisher.id, JSON.stringify(chartRows)),
+    ).bind(releaseId, trackId, publisherId, chartRows),
     DB.prepare(
       `insert or ignore into chart_revisions (id, chart_id, sha256, md5, chart_fingerprint, format, metadata_json)
        select ${field('revisionId')}, ${field('chartId')}, ${field('sha256')}, ${field('md5')},
          ${field('fingerprint')}, ${field('format')}, ${field('metadata')} from json_each(?2) j where ${released}`,
-    ).bind(releaseId, JSON.stringify(chartRows)),
+    ).bind(releaseId, chartRows),
     DB.prepare(
       `insert into release_charts (release_id, chart_revision_id, source_path)
        select ?1, (select id from chart_revisions where chart_id = ${field('chartId')} and sha256 = ${field('sha256')}),
          ${field('path')} from json_each(?2) j where ${released}`,
-    ).bind(releaseId, JSON.stringify(chartRows)),
+    ).bind(releaseId, chartRows),
     DB.prepare(
       `insert or ignore into blobs (sha256, size, r2_key, created_at)
        select ${field('sha256')}, ${field('size')}, ${field('key')}, ?2 from json_each(?3) j where ${released}`,
-    ).bind(releaseId, now, JSON.stringify(blobRows)),
+    ).bind(releaseId, now, blobRows),
     DB.prepare(
       `insert into release_blobs (release_id, sha256, role, media_type)
        select ?1, ${field('sha256')}, ${field('role')}, ${field('mediaType')} from json_each(?2) j where ${released}`,
-    ).bind(releaseId, JSON.stringify(blobRows)),
+    ).bind(releaseId, blobRows),
     DB.prepare(
       `update distributions set next_revision = ?3 + 1, current_release_id = ?1 where id = ?2 and ${released}`,
     ).bind(releaseId, distributionId, revision),
@@ -379,16 +411,13 @@ export async function commitRelease(
       releaseId,
       newId(c),
       actor.sub,
-      publisher.id,
+      publisherId,
       c.get('requestId'),
       now,
       JSON.stringify({ draftId, generation, distributionId, revision, visibility, manifestDigest }),
     ),
   );
-  await DB.batch(statements);
-  const row = await db.query.releases.findFirst({ where: eq(releases.id, releaseId) });
-  if (row === undefined) throw generationMismatch();
-  return row;
+  return statements;
 }
 
 /** The SQL condition that the draft is still READY at the chosen generation, with the automatic guards if asked. */
