@@ -263,7 +263,7 @@ export interface DraftPageInput {
   autoPublication?: 'pending' | 'blocked';
   job: JobView | null;
   report: ScanReport | null;
-  /** The summary of the latest preparation of the current generation, once one succeeded. */
+  /** The summary of the latest preparation of the current generation, once one succeeded: of a READY draft or a Release. */
   prepared: PrepareSummary | null;
   /** The Release the draft became, once published. */
   release?: ReleaseView | null;
@@ -1055,6 +1055,35 @@ function prepareStatus(t: PageText, locale: Locale, input: DraftPageInput) {
   }
 }
 
+/**
+ * How many charts the Bemuse export has and why each other one is left out (docs/registry-spec.md section 6.1), for a
+ * preparation whose rights ask for Bemuse delivery.
+ */
+function bemuseExportView(t: PageText, prepared: PrepareSummary | null) {
+  const bemuse = prepared?.bemuse;
+  if (bemuse === undefined) return nothing;
+  const texts = t.prepare.bemuse;
+  const paths = new Map<keyof typeof texts.reasons, string[]>();
+  for (const { path, reason } of bemuse.excludedCharts) paths.set(reason, [...(paths.get(reason) ?? []), path]);
+  return html`<div class="grid gap-1 text-sm" data-bemuse-export>
+    <p>${bemuse.skipped === undefined ? texts.charts(bemuse.charts) : texts.skipped[bemuse.skipped]}</p>
+    ${
+      paths.size === 0
+        ? nothing
+        : html`<p>${texts.excluded}</p>
+            <ul class="list-disc ps-5">
+              ${[...paths].map(
+                ([reason, charts]) =>
+                  html`<li>
+                    ${texts.reasons[reason]}:
+                    ${charts.map((path, index) => html`${index === 0 ? '' : ', '}<code>${path}</code>`)}
+                  </li>`,
+              )}
+            </ul>`
+    }
+  </div>`;
+}
+
 /** Preparing the release and trying it in the player (docs/registry-spec.md sections 3.3 and 5). */
 function prepareSection(t: PageText, input: DraftPageInput) {
   const { draft, prepared } = input;
@@ -1094,6 +1123,7 @@ function prepareSection(t: PageText, input: DraftPageInput) {
                   ${t.prepare.excluded} ${prepared.excludedCharts.map((chart) => html`<code>${chart.path}</code> `)}
                 </p>`
           }
+          ${bemuseExportView(t, prepared)}
           ${playEmbedFrame(`/drafts/${draft.id}/preview-embed`, t.prepare.previewTitle)}
           <form method="post" action=${`/drafts/${draft.id}/try`} target="_blank">
             <button class="btn" data-variant="outline" type="submit">${actionIcon('Play')} ${t.prepare.tryIt}</button>
@@ -1164,6 +1194,7 @@ function publishSection(t: PageText, locale: Locale, input: DraftPageInput) {
           release.state === 'yanked'
             ? nothing
             : html`${release.held ? nothing : shareView(t, release.visibility, input.share)}
+                ${bemuseExportView(t, input.prepared)}
                 ${input.embedURL === undefined ? nothing : playEmbedFrame(input.embedURL, t.publish.previewTitle)}
                 <p class="text-sm"><a href=${release.manifestURL}>${t.publish.manifest}</a></p>
                 <p class="text-sm">${t.publish.releaseId} <code data-release-id>${release.id}</code></p>

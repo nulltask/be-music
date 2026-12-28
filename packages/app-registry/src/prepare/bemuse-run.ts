@@ -121,10 +121,12 @@ export async function exportBemuse(
   /** A stored blob's bytes: from memory when `stored` kept them, otherwise read on its own. */
   const blobBytes = async (sha256: string, size: number): Promise<Uint8Array> =>
     input.stored?.kept(sha256, size) ?? readBytes(artifacts, input.blobKey(sha256));
-  const exported = input.report.charts.flatMap((chart) => {
+  // A chart without an ID is in the release's own `excludedCharts`; every other one is exported or says why not.
+  const delivered = input.report.charts.flatMap((chart) => {
     const chartId = input.chartIds.get(chart.path);
-    return chartId === undefined || !BEMUSE_CHART_FORMATS.has(chart.format) ? [] : [{ chart, chartId }];
+    return chartId === undefined ? [] : [{ chart, chartId }];
   });
+  const exported = delivered.filter(({ chart }) => BEMUSE_CHART_FORMATS.has(chart.format));
   const charts: { path: string; chartId: string; md5: string; bytes: Uint8Array }[] = Array.from({
     length: exported.length,
   });
@@ -140,13 +142,19 @@ export async function exportBemuse(
     };
   });
   const plan = planBemuseExport(charts, files.keys());
+  const excludedCharts: BemuseExportResult['excludedCharts'] = [
+    ...plan.excluded,
+    ...delivered
+      .filter(({ chart }) => !BEMUSE_CHART_FORMATS.has(chart.format))
+      .map(({ chart }) => ({ path: chart.path, reason: 'not-bms' as const })),
+  ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const sources = bemuseSoundSources(plan.sounds, files, input.vorbisSounds);
   const converter = runner.converter;
   const skipped = bemuseSkipReason(plan, files, sources, {
     derivatives: input.rights.derivatives,
     converter: converter !== undefined,
   });
-  if (skipped !== undefined) return { chartIds: [], excludedCharts: plan.excluded, skipped, chunks: 0, bytes: 0 };
+  if (skipped !== undefined) return { chartIds: [], excludedCharts, skipped, chunks: 0, bytes: 0 };
 
   // Where each sound's Ogg bytes are, and their size: the source blob, or its stored conversion. A blob has its
   // SHA-256, by which `stored` may hold it.
@@ -248,7 +256,7 @@ export async function exportBemuse(
   );
   return {
     chartIds: plan.charts.map((chart) => chart.chartId),
-    excludedCharts: plan.excluded,
+    excludedCharts,
     chunks: groups.length,
     bytes,
   };

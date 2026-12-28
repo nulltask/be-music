@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { changeReleaseVisibility } from '../releases/visibility.ts';
 import { visibilitySchema } from '../http/visibility.ts';
+import { resolvePage } from '../browse/page-subject.ts';
 import { RELEASE_VISIBILITIES } from '../db/schema.ts';
 import { processOutbox } from '../catalogs/outbox.ts';
 import { requireAccount, type AppContext, type AppEnv } from '../context.ts';
@@ -95,6 +96,13 @@ export function mountReleaseRoutes(v0: Hono<AppEnv>): void {
     c.header('cache-control', SHORT_PUBLIC_CACHE);
     c.header('access-control-allow-origin', '*');
     return c.json(await resolveCharts(c, c.req.query()));
+  });
+
+  // A public page's URL has a slug; what follows or adds its subject needs the ID (section 3.5).
+  v0.get('/pages/resolve', async (c) => {
+    const subject = await resolvePage(c, c.req.query());
+    c.header('cache-control', SHORT_PUBLIC_CACHE);
+    return c.json(subject);
   });
 
   v0.get('/tracks', async (c) => {
