@@ -5,6 +5,8 @@
 // siblings), misspellings included, because the name is what a skin writes. The key-config and practice names are left
 // out: Be-Music has neither screen.
 
+import { BMZ_OP, BMZ_TEXT } from './bmz-ids.ts';
+
 /** `IntegerPropertyFactory`: `main_state.number(name)`. */
 const NUMBER_NAMES: Readonly<Record<string, number>> = {
   hispeed_lr2: 10,
@@ -704,10 +706,24 @@ const NAMES = {
   event: EVENT_NAMES,
 } as const;
 
-/** The id a property name stands for, or `undefined` for a name beatoraja does not define. */
+/** The names bmz-player adds, kept apart from beatoraja's. */
+const BMZ_NAMES: { readonly [Kind in keyof typeof NAMES]?: Readonly<Record<string, number>> } = {
+  option: {
+    bmz_chart_text_visible: BMZ_OP.CHART_TEXT_VISIBLE,
+    bmz_chart_miss_text_active: BMZ_OP.CHART_MISS_TEXT_ACTIVE,
+  },
+  text: {
+    bmz_chart_text: BMZ_TEXT.CHART_TEXT,
+    bmz_chart_miss_text: BMZ_TEXT.CHART_MISS_TEXT,
+  },
+};
+
+/** The id a property name stands for, or `undefined` for a name neither beatoraja nor bmz-player defines. */
 export function beatorajaPropertyId(kind: keyof typeof NAMES, name: string): number | undefined {
   const names = NAMES[kind];
-  return Object.hasOwn(names, name) ? names[name] : undefined;
+  if (Object.hasOwn(names, name)) return names[name];
+  const added = BMZ_NAMES[kind];
+  return added !== undefined && Object.hasOwn(added, name) ? added[name] : undefined;
 }
 
 // The ids beatoraja computes from a range instead of naming: judge counts and rates, the rival's, the counts by side
