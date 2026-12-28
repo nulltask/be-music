@@ -142,7 +142,15 @@ describe('classifyReplayAssists', () => {
     ],
     ['PC ANY KEY', { anyKey: true, judgeRuleset: 'dx' }, {}, 'any-key', 'dx', 'no-save'],
     ['PC ANY KEY under LR2 rules', { anyKey: true, judgeRuleset: 'lr2' }, {}, 'any-key', 'dx', 'no-save'],
-    ['BATTLE AS', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'light'],
+    ['BATTLE AS under 0.8.9 rules', { battleMode: 'BATTLE-AS' }, {}, 'BATTLE-AS', 'beatoraja', 'light'],
+    [
+      'BATTLE AS under 0.9.0 rules',
+      { battleMode: 'BATTLE-AS', beatorajaRules: '0.9.0' },
+      {},
+      'BATTLE-AS',
+      'beatoraja',
+      'assist',
+    ],
     ['7 TO 9', { sevenToNineApplied: true }, {}, 'seven-to-nine', 'beatoraja', 'light'],
     [
       'BPM GUIDE on a BPM-changing chart',
