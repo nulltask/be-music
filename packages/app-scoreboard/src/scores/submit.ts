@@ -192,7 +192,7 @@ export async function submitScore(deps: SubmissionDeps, input: SubmissionInput):
   const ranked = figures.filter(({ outcome }) => outcome === undefined);
 
   const statements: BatchItem<'sqlite'>[] = [
-    ...playedChartStatements(db, input.replay, played, now),
+    ...playedChartStatements(db, input.userId, input.replay, played, now),
     db.insert(score).values({
       id: scoreId,
       submissionId,

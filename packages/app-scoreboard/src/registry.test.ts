@@ -2,6 +2,7 @@ import type { RegistryLibraryAPI } from '@be-music/registry-schema';
 import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   registryChartEntries,
+  registryChartFiles,
   registryChartTracks,
   registryCourses,
   registryCourseURL,
@@ -65,6 +66,16 @@ describe('Registry lookups', () => {
     expect(await registryChartEntries({ REGISTRY: binding({ chartEntries: unused }) }, ['bmfp0:a'])).toEqual(
       unavailable,
     );
+  });
+
+  it('tells files the Registry does not know from a Registry that cannot say', async () => {
+    const file = { kind: 'md5' as const, hash: 'a'.repeat(32) };
+    const chartFiles = vi.fn(async () => ({}));
+    expect(await registryChartFiles({ REGISTRY: binding({ chartFiles }) }, [file])).toEqual({});
+    expect(chartFiles).toHaveBeenCalledWith([file]);
+    expect(await registryChartFiles({ REGISTRY: binding({}) }, [file])).toBeUndefined();
+    expect(await registryChartFiles({}, [file])).toBeUndefined();
+    expect(await registryChartFiles({ REGISTRY: binding({ chartFiles: unused }) }, [file])).toBeUndefined();
   });
 
   it('passes the course fingerprint on', async () => {

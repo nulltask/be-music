@@ -17,7 +17,7 @@ import { listedChartSummaries, listedChartsets } from './registry-reads.ts';
  */
 export class ScoreboardCharts extends WorkerEntrypoint<Env> implements ScoreboardChartsAPI {
   async chartFingerprints(hashes: ChartHash[]): Promise<Record<string, string[]>> {
-    return chartFingerprintsByHash(this.env.DB, Array.isArray(hashes) ? hashes : []);
+    return chartFingerprintsByHash(this.env.DB, hashes);
   }
 
   async chartsets(fingerprints: string[]): Promise<Record<string, ScoreboardChartset>> {

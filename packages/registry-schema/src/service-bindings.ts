@@ -39,6 +39,27 @@ export function bindingFingerprints(value: unknown): string[] {
   return [...found];
 }
 
+/** The most file hashes one call takes: a Course's or a table page's worth. */
+export const MAX_BINDING_HASHES = 1000;
+
+const HASH_PATTERNS = { sha256: /^[0-9a-f]{64}$/, md5: /^[0-9a-f]{32}$/ } as const;
+
+/**
+ * The well-formed file hashes of a call's argument, at most {@link MAX_BINDING_HASHES}: what either end accepts from the
+ * other, whatever the caller sent.
+ */
+export function bindingHashes(value: unknown): ChartHash[] {
+  if (!Array.isArray(value)) return [];
+  const found: ChartHash[] = [];
+  for (const item of value) {
+    const { kind, hash } = (typeof item === 'object' && item !== null ? item : {}) as Partial<ChartHash>;
+    if ((kind === 'sha256' || kind === 'md5') && typeof hash === 'string' && HASH_PATTERNS[kind].test(hash))
+      found.push({ kind, hash });
+    if (found.length >= MAX_BINDING_HASHES) break;
+  }
+  return found;
+}
+
 /** How long a page waits for the other Worker before it renders without what it asked. */
 export const BINDING_TIMEOUT_MS = 1500;
 
@@ -87,7 +108,7 @@ export interface ScoreboardChartSummary {
 
 /** The Scoreboard's `ScoreboardCharts` entrypoint, as the Registry's `SCOREBOARD` binding reaches it. */
 export interface ScoreboardChartsAPI {
-  /** The chart fingerprints the Scoreboard's file-hash aliases know each hash by, keyed by {@link chartHashKey}. */
+  /** The chart fingerprint the Scoreboard's confirmed chart files give each hash, keyed by {@link chartHashKey}. */
   chartFingerprints(hashes: ChartHash[]): Promise<Record<string, string[]>>;
   /** The chartset each listed chart is filed under, by chart fingerprint; charts in none are left out. */
   chartsets?(fingerprints: string[]): Promise<Record<string, ScoreboardChartset>>;
@@ -168,6 +189,11 @@ export interface RegistryLibraryAPI {
    * does not list are left out.
    */
   chartEntries?(fingerprints: string[]): Promise<Record<string, RegistryChartEntry>>;
+  /**
+   * The charts each file hash names, keyed by {@link chartHashKey}, by the files the Registry has read itself; a hash of
+   * no such file is left out.
+   */
+  chartFiles?(hashes: ChartHash[]): Promise<Record<string, string[]>>;
   /** The published Courses with this course fingerprint, newest first. */
   coursesByFingerprint?(courseFingerprint: string): Promise<RegistryCourseLink[]>;
   /** Every difficulty table the Registry publishes now. */

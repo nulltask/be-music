@@ -1,5 +1,4 @@
-import { ENTRY_CHART } from '../tables/matching.ts';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   matchChartDocumentOutcome,
   type BeMusicFingerprintDocument,
@@ -8,8 +7,9 @@ import {
 import type { BatchItem } from 'drizzle-orm/batch';
 import { verifyReplayChart, type BeMusicReplay } from '@be-music/player-engine/replay';
 import type { Database } from '../db/client.ts';
-import { chart, chartAlias } from '../db/schema.ts';
+import { chart } from '../db/schema.ts';
 import { checkFingerprintDocument } from '../submission/documents.ts';
+import { chartFileStatements } from './chart-files.ts';
 import { nextHasLongNotes, replayHasLongNotes } from './long-notes.ts';
 import { fileHashAliases } from './played-file.ts';
 import { readStoredJSON } from './stored-json.ts';
@@ -147,11 +147,12 @@ export async function putChartDocument(blobs: R2Bucket, played: PlayedChart): Pr
 
 /**
  * The statements that record what one play says about its chart: a new chart's row, what a known chart learns from the
- * play (the level of charts registered before replays carried it, whether it has long notes), and the file hashes the
- * client claims as aliases.
+ * play (the level of charts registered before replays carried it, whether it has long notes), and the chart file the
+ * player's client says it is.
  */
 export function playedChartStatements(
   db: Database,
+  userId: string,
   replay: BeMusicReplay,
   played: PlayedChart,
   now: number,
@@ -202,33 +203,9 @@ export function playedChartStatements(
     Object.keys(learned).length > 0
       ? [db.update(chart).set(learned).where(eq(chart.chartFingerprint, chartFingerprint))]
       : [];
-  // The file hashes the client claims (`chart.sha256`, `chart.md5`). The server cannot check them without the file, so
-  // they identify the chart in difficulty tables and on other sites; well-formed ones are kept, lowercased.
-  const aliasValues = fileHashAliases(replay.chart).map((alias) =>
-    db
-      .insert(chartAlias)
-      .values({ ...alias, chartFingerprint })
-      .onConflictDoNothing(),
-  );
-  const statements: BatchItem<'sqlite'>[] = [...chartValues, ...learnedValues, ...aliasValues];
-  // Course stages register aliases too. Use the indexed hashes to narrow candidates before resolving conflicts.
-  if (known?.status !== 'listed') {
-    statements.push(
-      db
-        .update(chart)
-        .set({ status: 'listed' })
-        .where(
-          and(
-            eq(chart.chartFingerprint, chartFingerprint),
-            eq(chart.status, 'provisional'),
-            sql`exists (select 1 from chart_alias a
-        join difficulty_table_entry e on (a.kind = 'sha256' and a.hash = e.sha256) or (a.kind = 'md5' and a.hash = e.md5)
-        where a.chart_fingerprint = ${chartFingerprint} and a.chart_fingerprint = ${sql.raw(ENTRY_CHART)})`,
-          ),
-        ),
-    );
-  }
-  return statements;
+  // The file hashes the client claims (`chart.sha256`, `chart.md5`): well-formed ones are kept, lowercased.
+  const fileValues = chartFileStatements(db, userId, chartFingerprint, fileHashAliases(replay.chart), now);
+  return [...chartValues, ...learnedValues, ...fileValues];
 }
 
 /** The chart's own judge rank, without the in-play changes (`timeline`). */

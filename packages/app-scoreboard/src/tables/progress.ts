@@ -2,7 +2,7 @@ import { asc, eq, gt, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { difficultyTable } from '../db/schema.ts';
 import { isRuleset, RULESET_IDS, type RulesetId } from '../rulesets.ts';
-import { ENTRY_CHART } from './matching.ts';
+import { playerEntryChart } from './matching.ts';
 import { orderTableLevels } from './format.ts';
 
 export interface DifficultyTableSummary {
@@ -60,7 +60,7 @@ function emptyLamps(): Record<RulesetId, LevelLamps> {
 
 /**
  * A player's progress through a difficulty table: per level, the lamps of their unassisted bests under each ruleset the
- * Scoreboard ranks. A chart nobody has submitted a play of is not known to the Scoreboard and counts as not played.
+ * Scoreboard ranks. An entry whose file is neither confirmed nor one the player played counts as not played.
  * `undefined` when there is no such table.
  */
 export async function loadTableProgress(
@@ -76,7 +76,7 @@ export async function loadTableProgress(
       where e.table_id = ${tableId} group by e.level order by min(e.position)`),
     db.all<{ level: string; ruleset: string; lamp: number; count: number }>(sql`
       select m.level, b.ruleset, b.best_lamp as lamp, count(*) as count
-      from (select e.level, ${sql.raw(ENTRY_CHART)} as chart_fingerprint from difficulty_table_entry e
+      from (select e.level, ${playerEntryChart(userId)} as chart_fingerprint from difficulty_table_entry e
         where e.table_id = ${tableId}) m
       join best_score b on b.chart_fingerprint = m.chart_fingerprint and b.user_id = ${userId} and b.assisted = 0
       group by m.level, b.ruleset, b.best_lamp`),
@@ -101,7 +101,7 @@ export async function loadTableProgress(
 export interface TableLevelChart {
   title: string;
   artist: string;
-  /** The chart as the Scoreboard knows it, or null while no play of it has been submitted. */
+  /** The entry's chart, or null while its file is neither confirmed nor one the player played. */
   chartFingerprint: string | null;
   /** The player's best lamp under each ruleset they have an unassisted best under. */
   lamps: Partial<Record<RulesetId, number>>;
@@ -123,7 +123,7 @@ export async function loadTableLevelCharts(
     lamp: number | null;
   }>(sql`
     select m.position, m.title, m.artist, m.chart_fingerprint, b.ruleset, b.best_lamp as lamp
-    from (select e.position, e.title, e.artist, ${sql.raw(ENTRY_CHART)} as chart_fingerprint from difficulty_table_entry e
+    from (select e.position, e.title, e.artist, ${playerEntryChart(userId)} as chart_fingerprint from difficulty_table_entry e
       where e.table_id = ${tableId} and e.level = ${level}) m
     left join best_score b on b.chart_fingerprint = m.chart_fingerprint and b.user_id = ${userId} and b.assisted = 0
     order by m.position`);

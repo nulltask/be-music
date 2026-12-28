@@ -88,8 +88,10 @@ export { UUID_V7_RANDOM_BYTES, createUUIDv7, readUUIDv7Time } from './uuid-v7.ts
 export {
   BINDING_TIMEOUT_MS,
   MAX_BINDING_FINGERPRINTS,
+  MAX_BINDING_HASHES,
   askBinding,
   bindingFingerprints,
+  bindingHashes,
   chartHashKey,
   type ChartHash,
   type LibraryResult,

@@ -7,6 +7,7 @@ import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 import {
   chart,
   chartAlias,
+  chartFileClaim,
   chartset,
   courseScore,
   courseScoreResult,
@@ -305,12 +306,24 @@ export async function loadPlayer(db: Database, handle: string) {
       };
 }
 
-/** The file hashes known for a chart, in a stable order. */
-export async function loadChartAliases(db: Database, chartFingerprint: string): Promise<ChartAlias[]> {
-  return db
+/** The file hashes confirmed for a chart, with those of the viewer's own plays of it, in a stable order. */
+export async function loadChartAliases(
+  db: Database,
+  chartFingerprint: string,
+  viewerId: string | undefined,
+): Promise<ChartAlias[]> {
+  const confirmed = db
     .select({ kind: chartAlias.kind, hash: chartAlias.hash })
     .from(chartAlias)
-    .where(eq(chartAlias.chartFingerprint, chartFingerprint))
+    .where(eq(chartAlias.chartFingerprint, chartFingerprint));
+  if (viewerId === undefined) return confirmed.orderBy(chartAlias.kind, chartAlias.hash);
+  return confirmed
+    .union(
+      db
+        .select({ kind: chartFileClaim.kind, hash: chartFileClaim.hash })
+        .from(chartFileClaim)
+        .where(and(eq(chartFileClaim.userId, viewerId), eq(chartFileClaim.chartFingerprint, chartFingerprint))),
+    )
     .orderBy(chartAlias.kind, chartAlias.hash);
 }
 

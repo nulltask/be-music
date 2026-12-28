@@ -15,6 +15,7 @@ import { refreshChartsetIfUnchecked, type ChartsetLookup } from '../chartsets/re
 import { isOn } from '../http/query.ts';
 import { afterResponse } from '../http/after-response.ts';
 import { loadReplayAccess, loadScoreDetail, toScoreResponse } from '../scores/detail.ts';
+import { confirmByRegistry } from '../scores/chart-files.ts';
 import { submitScore } from '../scores/submit.ts';
 import { replayResponse } from './replay-response.ts';
 import { mountCourseRoutes } from './v0-courses.ts';
@@ -352,9 +353,13 @@ function mountScoreSubmissionRoute(
         );
       }
       const { status, ...rest } = outcome;
-      // A chart seen for the first time is filed under its chartset after the response, without holding it up.
+      // After the response, without holding it up: the Registry says whether it knows the chart's file, and a chart seen
+      // for the first time is filed under its chartset.
       if (status === 'accepted') {
-        afterResponse(c, () => refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now()));
+        afterResponse(c, async () => {
+          await confirmByRegistry(c.get('db'), c.env, now(), rest.chartFingerprint);
+          await refreshChartsetIfUnchecked(c.get('db'), chartsetLookup, rest.chartFingerprint, now());
+        });
       }
       return c.json(rest, status === 'accepted' ? 201 : 200);
     },

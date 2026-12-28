@@ -4,10 +4,11 @@ import type { Database } from '../db/client.ts';
 import { score } from '../db/schema.ts';
 import { reassignCourseScores } from '../courses/bests.ts';
 import { bestScoreRebuildStatements } from './bests.ts';
+import { reassignChartFiles } from './chart-files.ts';
 
 /**
- * Moves every play (and every course run) of one account to another, rebuilds the receiver's personal bests on the affected charts and lists
- * the charts the receiver now counts towards. Used when a guest is merged into another account (docs/scoreboard.md
+ * Moves every play (and every course run) of one account to another, rebuilds the receiver's personal bests on the affected charts, lists
+ * the charts the receiver now counts towards and moves the chart files the account claims. Used when a guest is merged into another account (docs/scoreboard.md
  * section 3); the guest account's own best rows go with the account when Better Auth deletes
  * it. Plays move in the transaction that rebuilds the bests, so a run that fails partway leaves the guest every play
  * whose bests are not rebuilt, and the next run finishes the merge.
@@ -36,5 +37,6 @@ export async function reassignScores(db: Database, fromUserId: string, toUserId:
     ]);
   }
   await refreshPlayedChartListings(db, toUserId);
+  await reassignChartFiles(db, fromUserId, toUserId, Date.now());
   await reassignCourseScores(db, fromUserId, toUserId);
 }
