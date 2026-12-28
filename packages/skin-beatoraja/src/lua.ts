@@ -675,7 +675,7 @@ function setupDofile(L: lua_State, resolver: ((path: string) => Uint8Array | und
  * picking a random background image, persisting state across runs) loads without
  * crashing. Process operations are inert; the clock reads the runtime context. Files are
  * kept in memory for this runtime only (`lua-io.ts`): nothing reaches a real file system and
- * nothing is persisted, and a file the skin never wrote does not exist.
+ * nothing is persisted.
  *
  * Without these, `customfunction.lua` modules in community skins crash at module-load
  * time because `local luajava = require("luajava")` followed by
@@ -732,9 +732,12 @@ function setupCompatStubs(L: lua_State, owner: LuaRuntimeOwner): void {
   lua_setglobal(L, to_luastring('os'));
 
   // ── `io` ────────────────────────────────────────────────────────────────────────
-  // Files live in memory for this runtime only (`lua-io.ts`): a file exists once the skin has written it and reads
-  // back what was written; opening one it never wrote for reading fails as Lua specifies. Nothing is persisted.
-  pushLuaVirtualIO(L, owner.files);
+  // Writes live in memory (`lua-io.ts`) and read back from there; a path the skin has not written reads the theme's own
+  // file, and one that is in neither fails as Lua specifies. Nothing is persisted.
+  pushLuaVirtualIO(L, owner.files, (path) => {
+    const { bundle } = owner;
+    return bundle && readFromWorkingDirectory((file) => bundle.read(file), normalizePath(path));
+  });
   lua_setglobal(L, to_luastring('io'));
 
   // ── `luajava` ───────────────────────────────────────────────────────────────────

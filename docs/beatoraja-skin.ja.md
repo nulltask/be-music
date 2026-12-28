@@ -15,10 +15,10 @@
 
 beatoraja theme は 2 種類の interchangeable な entry format を持ちます。
 
-| 拡張子                     | format                                      | discovery                      |
-| -------------------------- | ------------------------------------------- | ------------------------------ |
-| `*.json`                   | static JSON skin tree (trailing comma 含む) | `JSON.parse` で eager に parse |
-| `*.luaskin` + 兄弟 `*.lua` | `require()` で兄弟 module を読む Lua script | Fengari で評価 (下記参照)      |
+| 拡張子                     | format                                                              | discovery                      |
+| -------------------------- | ------------------------------------------------------------------- | ------------------------------ |
+| `*.json`                   | static JSON skin tree (trailing comma 含む。UTF-8 または Shift_JIS) | `JSON.parse` で eager に parse |
+| `*.luaskin` + 兄弟 `*.lua` | `require()` で兄弟 module を読む Lua script                         | Fengari で評価 (下記参照)      |
 
 どちらも `BeatorajaSkin` (full) / `BeatorajaSkinHeader` (selector UI summary) と一致する value を返します。
 
@@ -64,10 +64,11 @@ beatoraja は skin を LuaJ（Lua 5.2 系）で動かし、Fengari は Lua 5.3 �
 - `pairs` と `next` は、テーブルの配列部分を順番にたどってから、残りのキーに進みます。残りのキーの順番は、LuaJ ではハッシュで決まり、sandbox では追加した順です。
 - `table.sort` は LuaJ のヒープソートと同じ結果になります。等しい要素の並びも LuaJ と同じで、比較関数の答えが矛盾していてもエラーになりません。
 - `0xFFFFFFFF` は 4294967295 です。終わりが整数の最大値の `for` も、そこで終わります。
+- エスケープにならない文字の前のバックスラッシュは、その文字だけを表します（`"\("` は `(`）。5.3 はスクリプト全体を読み込みません。`\u` もエスケープではありません。
 - `os.time` は日付のテーブルを受け取れます。`os.difftime` もあります。
 - `math.pow`、`atan2`、`cosh`、`sinh`、`tanh`、`ldexp`、`frexp` と `bit32` ライブラリも使えます。`//` や `utf8` など、5.3 にしかないものも動きます。
 
-数の扱いは `fengari-web` の bundle への patch で変えていて、[`patch-fengari.ts`](../packages/skin-beatoraja/scripts/patch-fengari.ts) で作ります。それ以外は [`lua-base.ts`](../packages/skin-beatoraja/src/lua-base.ts) にあります。
+数とエスケープの扱いは `fengari-web` の bundle への patch で変えていて、[`patch-fengari.ts`](../packages/skin-beatoraja/scripts/patch-fengari.ts) で作ります。それ以外は [`lua-base.ts`](../packages/skin-beatoraja/src/lua-base.ts) にあります。
 
 スキンが返すテーブルは、beatoraja の `LuaSkinLoader` と同じように読みます。リストはすべてのキーの値を受け取るので、途中に空きがあっても、要素に名前付きのものが混ざっていても（`dst = { {...}, stretch = 1 }`）、欠けるものはありません。関数が返す数は引用符付きでもよく、数でない値は 0 として扱います。timer がオフになるのは、`timer_off_value` を返したときと関数がエラーになったときだけです。シーンの開始より前の時刻を返しても、オンとして扱います。
 
@@ -78,11 +79,12 @@ beatoraja は skin を LuaJ（Lua 5.2 系）で動かし、Fengari は Lua 5.3 �
 
 `os.clock()` は host が渡す scene の経過時間を秒単位で返します。これにより、WMII_FHD のレーザーやキー発光など、遅延付き Lua draw 条件が描画とともに進みます。標準ライブラリを除外した後、限定的な `os` / `io` の代替を用意します。プロセスの操作は何も実行しません（`os.execute` と `os.getenv` は nil を返します）。
 
-beatoraja は `io.open` でスキンに実際のファイルを渡します [V]（[SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)）。Be-Music には渡せるファイルシステムがないため、プラットフォーム上の方針として、`io` はメモリに置いたファイルを扱います（[`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)）。host は、theme のどの画面にも同じファイルを渡します（`LoadBeatorajaSkinOptions.writtenFiles`）。
+beatoraja は `io.open` でスキンに実際のファイルを渡します [V]（[SkinLuaAccessor](https://github.com/exch-bms2/beatoraja/blob/83574048ba489082eb46df7fe9806b464bf1f526/src/bms/player/beatoraja/skin/lua/SkinLuaAccessor.java#L318-L370)）。Be-Music には渡せるファイルシステムがないため、プラットフォーム上の方針として、`io` は theme のファイルを読み、スキンが書いた内容はメモリに置きます（[`lua-io.ts`](../packages/skin-beatoraja/src/lua-io.ts)）。host は、theme のどの画面にも同じファイルを渡します（`LoadBeatorajaSkinOptions.writtenFiles`）。
 
-- ファイルは、スキンが書き込んだ時点で存在し、書き込んだ内容をそのまま読み戻せます。`os.remove` と `os.rename` も同じファイルを扱います。
-- スキンが書いていないファイルを読み取りで開くと、Lua の仕様どおり失敗します（`nil`、メッセージ、エラー番号 2）。`io.lines` はエラーを送出します。スキン自身の存在確認や `pcall` の分岐は、ファイルがないことを正しく検出できます。`close` 後のハンドルや、開いたモードに合わない操作も失敗を返します。
-- スキンが書いた内容は、別の theme を読み込むかページを閉じるまで残り、次の画面や同じ theme のほかのスキンからも読めます。たとえば ModernChic のサイドメニューは、閉じたときの状態のまま戻ります。ディスクには保存せず、実際のファイルも読みません。host がファイルを渡さなければ、評価のたびに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
+- スキンが書いた内容を先に、theme のファイルを次に探します。beatoraja のスキンプレビューと同じ順です。theme のファイルを追記や更新で開くと、メモリに写してから書き込みます。`io` で読めるのは、host がスキンより先に読み込んだファイルだけです。Web プレイヤーは、スクリプトや画像と一緒に `.txt` と `.csv` も読み込みます。`os.remove` と `os.rename` が扱うのは、スキンが書いたファイルだけです。
+- 行を読むと、beatoraja の LuaJ と同じく復帰文字（CR）を除きます。
+- どちらにもないファイルを読み取りで開くと、Lua の仕様どおり失敗します（`nil`、メッセージ、エラー番号 2）。`io.lines` はエラーを送出します。スキン自身の存在確認や `pcall` の分岐は、ファイルがないことを正しく検出できます。`close` 後のハンドルや、開いたモードに合わない操作も失敗を返します。
+- スキンが書いた内容は、別の theme を読み込むかページを閉じるまで残り、次の画面や同じ theme のほかのスキンからも読めます。たとえば ModernChic のサイドメニューは、閉じたときの状態のまま戻ります。ディスクには保存せず、theme の外のファイルも読みません。host がファイルを渡さなければ、評価のたびに空から始まります。`io.open` の結果を確認せずに書き込むスキン（ModernChic のリザルト画面など）もそのまま動きます。
 - `luajava` の `java.io.File` は、theme のファイルと skin が書いたファイルを見せます。使えるのは `exists`、`isFile`、`isDirectory`、`listFiles`、`getName`、`getPath`、`mkdir(s)` です（[`lua-java-file.ts`](../packages/skin-beatoraja/src/lua-java-file.ts)）。ほかに使える class は、`com.badlogic.gdx.Gdx`、`Gdx.input` の `Input` とその `Keys`・`Buttons`、コントローラーを 1 台も返さない `com.badlogic.gdx.controllers.Controllers` です。それ以外の class は空のテーブルなので、そのメソッド呼び出しは Lua のエラーになり、スキンは `pcall` で捕捉できます。beatoraja は、class を取り出した時点でエラーにします。
 - `skin_config.file_path` は、beatoraja と同じく、`filepath[].name` ごとに選ばれたファイルかフォルダーの名前を返します。
 
@@ -222,7 +224,7 @@ clock を読まず、呼び出しの間に state を持ちません。chart time
 beatoraja の `IntegerPropertyFactory` が 1 つの id に 1 通りで答えるのと同じく、画面どうしは表を共有します。
 
 - score の表（`resolveBeatorajaScoreNumber`）：score とその rate、combo、判定数とその割合、early / late の内訳、gauge、chart の TOTAL。
-- 比較の表（`comparison.ts`）：自己ベスト（150、152、170、172、183 / 184）、ターゲット（108、121-123、128、135 / 136、151、153、157 / 158、271）、次のランクまでの点数（154）と、op 320-327、335 / 1335、352-354、グラフの type 110-115。play 中の自己ベストとターゲットは、それまでに判定した note の割合で数えます。ターゲットに ghost があれば、ghost の値を使います。
+- 比較の表（`comparison.ts`）：自己ベスト（150、152、170、172、183 / 184）、ターゲット（108、121-123、128、135 / 136、151、153、157 / 158、271）、次のランクまでの点数（154）と、op 320-327、335 / 1335、352-354、グラフの type 110-115。play 中の自己ベストとターゲットは、それまでに判定した note の割合で数えます。ターゲットに ghost があれば、ghost の値を使います。コースの結果には、beatoraja と同じく必ずターゲットがあります。プレイヤーの目標をコース全体のノート数に当てはめ、ランキングやライバルの目標では NO DATA（スコア 0）とします。
 - chart の number（BPM、`#PLAYLEVEL`、`#TOTAL`、note の種類、密度、長さ）、プレイオプション（10、12、310-313）、時計、frame rate、音量。`#PLAYLEVEL` を数として読めない chart は、どの画面でもレベル 0 です。
 
 画面が値を持たない id の number は、beatoraja の `Integer.MIN_VALUE` と同じく隠れます。0 とは読みません。
@@ -451,7 +453,7 @@ keyboard mode のレーンは、upstream の `play24main.lua` が使う `1000` �
 - **BGA**：`stretch` のない `bga` の destination は、プレイヤーの BGA size に従います。EXTEND は beatoraja の既定と同じく、縦横比を保って枠の中に収め、NORMAL も同じく収めますが、元の大きさより拡大はしません。余った部分には、後ろのスキンが見えます。`#BGAOVERFLOW` のある譜面では、destination 全体を使います。
 - **ゲージ**：play の途中で gauge が変わっても、マスの数は変わりません。オプション（7 TO 9、BATTLE）でモードが変わった play では、そのモードのどの border もマスの境目に来るように、マスの数を決め直します（`resolveBeatorajaGaugeParts`）。beatoraja の判定では、50 マスが 7 TO 9 で 96 マスになります。
 - **グラフ**：BPM、ノート、判定、gauge、timing のグラフは、beatoraja と同じ pixel で組み立ててから destination に引き伸ばします。ノートと判定のグラフの横軸は、譜面の終わりまでを秒単位に切り上げた長さで、ノートのグラフが 1 秒長くなります。BPM のグラフは譜面の終わりの 1 秒後までで、BPM に `#SCROLL` を掛けた値を描き、停止は 0 です。
-- **動画**：動画の `source[]` は、画面の始まりから無音で繰り返し再生し、切り出した画像には全体を表示します。ブラウザが再生できない動画は、BGA と同じく先に変換します。
+- **動画**：動画の `source[]` は、画面の始まりから無音で繰り返し再生し、切り出した画像には全体を表示します。テーマは動画を読まずに読み込み、スキンが指定したときに 1 本ずつ読みます。ブラウザが再生できない動画は、BGA と同じく先に変換します。
 - **曲の一覧**：`songlist` を `BarRenderer` と同じように描きます。各枠のバーは、中身（曲、フォルダ、難易度表、コース、手元にない譜面）に応じた画像を `imageset` から選びます。タイトル、レベル、ランプ、トロフィー、ラベル（LN、CN、HCN、RANDOM、地雷）、フォルダのグラフは、バーの左下を基準に、種類ごとに全部のバーへ重ねます。カーソルが動くと、バーは隣の枠へ滑り、位置は常に整数の pixel です。ライブラリに追加してから 24 時間以内の譜面と、それを含むフォルダには、`songlist.text` の 1・3・5 のタイトルを使います。規則は `resolveBeatorajaBar*`、描画は `view/beatoraja/select/bars.ts` にあります。
 - **一覧のクリック**：`songlist.clickable` のバーをクリックすると、フォルダを開くか、譜面を始めます。ほかのマウスボタンはフォルダを閉じます。ホイールは 1 段ごとにカーソルを 1 つ動かします。オプションのパネルを開いている間は、一覧はどちらの操作も受け付けません。
 - **ポインター**：`mouseRect` のある要素は、どの画面でも、ポインターが重なっている間だけ表示します。ポインターが初めて動くまでは、キャンバスの外にあるものとして扱います。

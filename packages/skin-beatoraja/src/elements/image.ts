@@ -7,7 +7,7 @@
 // list of `BeatorajaImageElement` with every field present and validated.
 
 import { flattenBeatorajaElements, type NormalizedElement } from './base.ts';
-import { boolField, numberField, positiveIntField, sourceIdField } from './fields.ts';
+import { boolField, numberField, positiveIntField, sourceIdField, timerIdField } from './fields.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaFunctionValue } from '../lua.ts';
 import type { BeatorajaSkinSourceId } from '../types.ts';
 
@@ -134,7 +134,7 @@ function normalizeOne(entry: NormalizedElement, linksLift: boolean): BeatorajaIm
     h: numberField(f, 'h', 0),
     divx: positiveIntField(f, 'divx', 1),
     divy: positiveIntField(f, 'divy', 1),
-    timer: numberField(f, 'timer', 0),
+    timer: timerIdField(f.timer),
     ...(timerFunction !== undefined ? { timerFunction } : {}),
     cycle: numberField(f, 'cycle', 0),
     ref: numberField(f, 'ref', 0),
