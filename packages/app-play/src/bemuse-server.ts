@@ -422,8 +422,8 @@ export interface ChartFileReferences {
   images: string[];
 }
 
-const BMS_SOUND_HEADER = /^\s*#(?:WAV[0-9A-Za-z]{2}|PREVIEW)[ \t]+(.+?)\s*$/i;
-const BMS_IMAGE_HEADER = /^\s*#(?:BMP[0-9A-Za-z]{2}|STAGEFILE|BANNER|BACKBMP)[ \t]+(.+?)\s*$/i;
+const BMS_SOUND_HEADER = /^\s*#(?:WAV(?!CMD\s)[0-9A-Z]{2}.|PREVIEW\W)\s*(.+?)\s*$/i;
+const BMS_IMAGE_HEADER = /^\s*#(?:BMP[0-9A-Z]{2}.|(?:STAGEFILE|BANNER|BACKBMP)\W)\s*(.+?)\s*$/i;
 
 /**
  * The files a chart file names, read from its text without parsing it: a BMS chart's `#WAVxx` / `#PREVIEW` and `#BMPxx`
