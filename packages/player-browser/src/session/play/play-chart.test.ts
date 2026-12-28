@@ -9,7 +9,7 @@ import { createEmptyScore } from '@be-music/player-engine/ruleset';
 import { applyReplayArrangement } from '../../chart/replay-arrangement.ts';
 
 import { describe, expect, test } from 'vite-plus/test';
-import { applyRandomMode, resolveLaneOptionChannels } from '@be-music/player-engine/lanes';
+import { applyRandomMode, arrangeChartLanes, resolveLaneOptionChannels } from '@be-music/player-engine/lanes';
 import { extractChartExtension, prepareChart } from './play-chart.ts';
 
 /** A seeded random (mulberry32), so every draw is the same on every run. */
@@ -86,6 +86,27 @@ test('R-RANDOM keeps LN ends, both DP sides and recorded arrangements stable', (
   expect(chart.notes.every((note) => note.endSeconds !== undefined)).toBe(true);
   expect(chart.notes[0]!.channel).toMatch(/^1/);
   expect(chart.notes[1]!.channel).toMatch(/^2/);
+});
+
+test('a replay of a DP FLIP play brings the FREE ZONE columns back on the side it moved them to', () => {
+  const json = parseChart(
+    ['#PLAYER 3', '#BPM 120', '#00111:01', '#00121:01', '#00116:01', '#00117:01', '#002SF:01', '#00216:01'].join('\n'),
+    'bms',
+  );
+  const prepare = () => preparePlaybackChart(resolveChart(json, { playVariant: '14' }));
+  const chart = prepare();
+  arrangeChartLanes(chart, { selection: {}, dpFlip: true, random: () => 0 });
+  const replay = createReplayRecorder({ json, chart, play: { mode: 'auto', autoScratch: false } }).finalize({
+    summary: { ...createEmptyScore(1), fast: 0, slow: 0 },
+  });
+  expect(replay.chart.notes.filter((note) => note.type === 'freezone')).toMatchObject([
+    { channel: '27', sourceChannel: '17', timeUs: 2_000_000 },
+    { channel: '27', sourceChannel: '17', timeUs: 4_000_000, zone: true },
+  ]);
+  const target = prepare();
+  expect(applyReplayArrangement(replay.chart.notes, target)).toEqual({ ok: true });
+  expect(target.notes.map((note) => note.channel)).toEqual(chart.notes.map((note) => note.channel));
+  expect(target.activeFreeZoneChannels).toEqual(new Set(['27']));
 });
 
 test('RANDOM-EX records the effective LN placement for replay without re-rolling', () => {

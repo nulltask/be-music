@@ -54,6 +54,15 @@ describe('arrangeChartLanes', () => {
     expect(prepared.notes.find((note) => note.event.channel === '11')?.channel).toBe('21');
   });
 
+  test('DP FLIP moves a FREE ZONE column with its notes', () => {
+    const prepared = prepare(`${FOURTEEN_KEY}\n#00117:01\n#001SF:0001`, '14');
+    expect([...prepared.activeFreeZoneChannels]).toEqual(['17']);
+    arrangeChartLanes(prepared, { selection: {}, dpFlip: true, random: () => 0 });
+    expect([...prepared.activeFreeZoneChannels]).toEqual(['27']);
+    // The four taps and the judged zone, on the scratch lane beside its column.
+    expect(prepared.scorableNotes.map((note) => note.channel).sort()).toEqual(['11', '12', '21', '22', '26']);
+  });
+
   test('an invalid seed is rejected', () => {
     expect(() =>
       arrangeChartLanes(prepare(SEVEN_KEY, '7'), {
