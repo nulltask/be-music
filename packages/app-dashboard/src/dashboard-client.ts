@@ -54,13 +54,13 @@ if (registry !== null) {
 
 const scoreboard = document.querySelector<HTMLElement>('[data-scoreboard-summary]');
 if (scoreboard !== null) {
-  const { scoreboardOrigin, accountId } = scoreboard.dataset;
-  if (scoreboardOrigin !== undefined && accountId !== undefined) {
+  const { scoreboardOrigin, playOrigin, accountId } = scoreboard.dataset;
+  if (scoreboardOrigin !== undefined && playOrigin !== undefined && accountId !== undefined) {
     fill<ScoreboardSummaryState>(
       scoreboard,
       new URL('/api/v0/me/summary', scoreboardOrigin),
       (status, body) => scoreboardSummaryState(status, body, accountId),
-      (state) => scoreboardSummaryTemplate(state, locale, scoreboardOrigin),
+      (state) => scoreboardSummaryTemplate(state, locale, scoreboardOrigin, playOrigin),
     );
   }
 }
