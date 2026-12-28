@@ -1,6 +1,11 @@
 import { scoreProfile, UNREAD_SCORE_PROFILE } from './chart-best-records.ts';
 import { resolveCourseTrophy } from '@be-music/player-engine/replay';
-import type { LibraryCourse } from '@be-music/player-scene-model';
+import {
+  resolveScoreTarget,
+  type LibraryCourse,
+  type PlayOptions,
+  type PlayResult,
+} from '@be-music/player-scene-model';
 import type { BeMusicCourseBestRecord, BeMusicChartBestRecord } from '@be-music/player-skin-sdk';
 
 /*
@@ -29,6 +34,19 @@ export function skipsCourseStageResult(options: {
   courseGoesOn: boolean;
 }): boolean {
   return options.skipStageResults || (options.autoPlay && options.courseGoesOn);
+}
+
+/**
+ * The target a course run's result is compared with on a beatoraja skin: the player's target taken over the notes of the
+ * whole course, as beatoraja's `TargetProperty.getCourseTarget` does. A course is always compared with one there, so a
+ * target the course has no score for (a ranking's or a rival's) reads NO DATA with an EX score of 0.
+ */
+export function resolveCourseTarget(
+  options: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'>,
+  course: { readonly totalNotes: number; readonly bestEXScore?: number },
+): NonNullable<PlayResult['target']> {
+  const target = resolveScoreTarget(options.scoreTarget, { ...course, rate: options.scoreTargetRate });
+  return target === undefined ? { name: 'NO DATA', exScore: 0 } : { name: target.label, exScore: target.exScore };
 }
 
 /**
