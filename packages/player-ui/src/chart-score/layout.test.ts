@@ -100,7 +100,7 @@ describe('layoutChartScore', () => {
   });
 
   it('lays out a 14 KEY chart with each side scratch on the outer edge and mines on their lanes', () => {
-    const score = layout(['#BPM 150', '#PLAYER 3', '#00111:01', '#00128:01', '#00226:01', '#001D1:02']);
+    const score = layout(['#BPM 150', '#PLAYER 3', '#00111:01', '#00128:01', '#00226:01', '#001D2:02']);
     expect(score.layoutId).toBe('14');
     expect(score.lanes.map((lane) => lane.channel)).toEqual([
       '16',
@@ -125,7 +125,7 @@ describe('layoutChartScore', () => {
       { lane: 13, position: 0 },
     ]);
     expect(score.bars[2]!.notes).toEqual([{ lane: 15, position: 0 }]);
-    expect(score.bars[1]!.mines).toEqual([{ lane: 1, position: 0 }]);
+    expect(score.bars[1]!.mines).toEqual([{ lane: 2, position: 0 }]);
   });
 
   it('lays out a 5 KEY and a 10 KEY chart on their own lanes', () => {

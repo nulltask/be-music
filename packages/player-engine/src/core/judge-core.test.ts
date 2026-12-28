@@ -765,9 +765,9 @@ describe('practice start', () => {
   });
 
   describe('past a `#CONDITIONAL` block', () => {
-    // A block at 3 s: its first branch has a tap, a mine and an invisible note on key 3 at 3 and at 3.5 s, its default a
-    // tap on key 1 at 3 s. Taps outside it at 1 and 5 s.
-    const lanes = ['13', 'D3', '33'];
+    // A block at 3 s: its first branch has a tap and an invisible note on key 3 and a mine on key 4 at 3 and at 3.5 s,
+    // its default a tap on key 1 at 3 s. Taps outside it at 1 and 5 s.
+    const lanes = ['13', 'D4', '33'];
     const branches = chart([
       { measure: 1, channel: '12', position: [0, 1], value: '01' },
       ...lanes.flatMap((channel) =>

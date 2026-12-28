@@ -65,7 +65,9 @@ const DX_SIX_SEVEN_KEY_CHANNELS: readonly string[] = laneChannelsOf('14').filter
  *
  * Lane usage counts the `1x` / `2x` lane channels plus the `5x` / `6x` `#LNTYPE` long-note channels mapped to their
  * lanes, so `#LNOBJ` and `#LNTYPE` notations of the same chart classify alike. Mines (`Dx` / `Ex`) and invisible
- * objects (`3x` / `4x`) never count.
+ * objects (`3x` / `4x`) count for the 2P side and the 6 / 7 key columns (rule 5, and the 2P side of the others), as in
+ * beatoraja; LR2 counts the invisible ones. They are no sign of a 24-key or POPN-9 chart, which neither player reads
+ * from the lanes: rules 0, 2, 3 and 4 look for their channels among the notes alone.
  *
  * Detection order — first match wins:
  *
@@ -135,15 +137,21 @@ export function resolvePlayVariantOfChannels(
   }
   const lrxVariant = resolveLRXLaneTypeVariant(chart.lrx?.laneType);
   if (lrxVariant !== undefined) return lrxVariant;
-  const channels = new Set<string>();
+  const noteLanes = new Set<string>();
+  /** {@link noteLanes} and the lanes of the mines and invisible objects. */
+  const lanes = new Set<string>();
   let usesPlayer2 = false;
   let usesExtendedLane = false;
   for (const authored of listChannels()) {
-    const lane = resolveUsedLane(normalizeChannel(authored));
+    const channel = normalizeChannel(authored);
+    const noteLane = resolveUsedLane(channel);
+    const lane = noteLane ?? resolveUnjudgedLane(channel);
     if (lane === undefined) continue;
-    channels.add(lane);
+    lanes.add(lane);
     if (lane.charCodeAt(0) === 0x32) usesPlayer2 = true;
-    if (lane.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN) usesExtendedLane = true;
+    if (noteLane === undefined) continue;
+    noteLanes.add(noteLane);
+    if (noteLane.charCodeAt(1) >= EXTENDED_LANE_CODE_MIN) usesExtendedLane = true;
   }
 
   // Rule 0 — 24-key (Keyboardmania) family. Lanes past the classic nine columns are only reachable through the
@@ -158,14 +166,14 @@ export function resolvePlayVariantOfChannels(
   }
   // `#PLAYER 3` is "DP or 9-key", so the POPN-9 reading needs the That-Which-Must-Not-Be-Named 2P side (`21` / `26..29`) to be absent: a
   // double-play chart with a FREE ZONE on `17` stays That-Which-Must-Not-Be-Named DP.
-  const usesOther2P = DX_ONLY_2P_CHANNELS.some((c) => channels.has(c));
-  if (chart.bms?.player === 3 && channels.has('17') && !usesOther2P) {
+  const usesOther2P = DX_ONLY_2P_CHANNELS.some((c) => lanes.has(c));
+  if (chart.bms?.player === 3 && noteLanes.has('17') && !usesOther2P) {
     return '9';
   }
 
   // Rule 3 — BME POPN-9: 1P chart that authors every one of `11..19`. The That-Which-Must-Not-Be-Named 7K format never populates all
   // nine, so a full 1P keyboard is a strong POPN-9 signal regardless of `#PLAYER` or filename extension.
-  if (BME_NINE_KEY_CHANNELS.every((c) => channels.has(c)) && !usesPlayer2) {
+  if (BME_NINE_KEY_CHANNELS.every((c) => noteLanes.has(c)) && !usesPlayer2) {
     return '9';
   }
 
@@ -176,14 +184,14 @@ export function resolvePlayVariantOfChannels(
   // WITHOUT `21` / `26..29` is a reliable PMS-STD signal regardless of 1P-side scratch (`16`) or 6/7K
   // column (`18` / `19`) use. (A chart that combines `22..25` with 1P scratch is a non-standard hybrid
   // — we resolve it as POPN-9 since `22..25` is the POPN-specific signature.)
-  const usesPMSStd2P = PMS_STD_2P_CHANNELS.some((c) => channels.has(c));
+  const usesPMSStd2P = PMS_STD_2P_CHANNELS.some((c) => noteLanes.has(c));
   if (usesPMSStd2P && !usesOther2P) {
     return '9';
   }
 
   // Rule 5 — That-Which-Must-Not-Be-Named families. A 6 / 7 key column decides 7 / 14 KEY, anything else is 5 / 10 KEY. The `.bme` extension
   // does not complete the mode: beatoraja reads the mode from the lanes in use, and so do we.
-  const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => channels.has(channel));
+  const uses6or7 = DX_SIX_SEVEN_KEY_CHANNELS.some((channel) => lanes.has(channel));
   if (usesPlayer2) {
     return uses6or7 ? '14' : '10';
   }
@@ -195,6 +203,30 @@ function resolveUsedLane(channel: string): string | undefined {
   if (isPlayableNormalizedChannel(channel)) return channel;
   // `#LNTYPE` long notes live on `5x` / `6x` but occupy the same lane as `1x` / `2x`, so they count as that lane.
   return mapBMSLongNoteNormalizedChannelToPlayable(channel) ?? resolveExtensionLane(channel);
+}
+
+/**
+ * The `1x` / `2x` lane a mine (`Dx` / `Ex`) or an invisible object (`3x` / `4x`) of a normalized channel sits on, or
+ * `undefined` for any other channel.
+ */
+function resolveUnjudgedLane(channel: string): string | undefined {
+  if (channel.length !== 2) return undefined;
+  const kind = channel[0]!;
+  const side = kind === 'D' || kind === '3' ? '1' : kind === 'E' || kind === '4' ? '2' : undefined;
+  if (side === undefined) return undefined;
+  const lane = `${side}${channel[1]!}`;
+  return isPlayableNormalizedChannel(lane) ? lane : undefined;
+}
+
+/**
+ * {@link resolveUnjudgedLane} for a lane that can change the lane mode: the 2P side and the 1P 6 / 7 key columns. A mine
+ * or an invisible object on any other lane leaves the mode as it is.
+ */
+export function resolveModeDecidingUnjudgedLane(channel: string): string | undefined {
+  const lane = resolveUnjudgedLane(channel);
+  return lane !== undefined && (lane.charCodeAt(0) === 0x32 || DX_SIX_SEVEN_KEY_CHANNELS.includes(lane))
+    ? lane
+    : undefined;
 }
 
 /**
