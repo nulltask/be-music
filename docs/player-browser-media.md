@@ -45,6 +45,17 @@ A KaleidBeat `.bmd` chart may define its sounds as synthesizer notes instead of 
 - **Loudness normalization** measures them with the samples.
 - The select screen's preview of a chart without a preview file and the PRACTICE bar auditions render them too.
 
+### `#MIDIFILE`
+
+A play renders the MIDI file a chart names with `#MIDIFILE` while its samples decode (`chart/midi-file.ts`), and waits for it before the chart starts. The file then plays as one long BGM from second 0 of the chart. [ADR 0069](./adr/0069-midi-file-background-sound.md) says how it follows seeks, the tempo and NONSTOP stages.
+
+- **Font.** As for `.bmd` sounds. The font is looked up only when the MIDI file is found.
+- **Rendering.** It runs in the CPU worker pool, or on the main thread in short slices when there are no workers. The files of the last play are kept with its decoded samples, so a retry or another difficulty of the track does not render again.
+- **Tempo.** With **Keep pitch**, the file is rendered at the play's tempo. With **Pitch follows tempo (LR2)** it plays at the play's rate, as a sample does.
+- **Loudness normalization** measures it with the samples.
+- **After the chart.** A file longer than the chart keeps sounding on the way to the result screen, for 30 seconds at most, as any long sound does.
+- **Previews.** The select screen's preview of a chart without a preview file includes it. The PRACTICE bar auditions leave it out.
+
 ### Loudness normalization
 
 **Options → Audio → Loudness normalization (next play)** (`PlaySessionOptions.loudnessNormalization`, off by default) plays each chart at one fixed gain that brings its AUTO play mix to −18 LUFS (ReplayGain 2.0), keeping the mix's true peak at −3 dBTP or lower and boosting by +12 dB at most. While the play loads, Be-Music renders the mix offline through the play's own audio path and measures it with its own BS.1770 meter. It keeps each chart's measurement, and the chart starts at the gain once it is settled. **Loudness offset (dB)** moves the target by −12 to +12 dB.
