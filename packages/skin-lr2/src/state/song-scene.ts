@@ -1,12 +1,12 @@
 import type { CourseView, LibraryChart, PlayOptions, PlaySide, ReplayAutoSaveRule } from '@be-music/player-scene-model';
 import { LR2_NUM, LR2_OP, LR2_TEXT } from '../ids/index.ts';
 import {
+  addLR2ChartFactOps,
   resolveLR2ChartFactBargraph,
   resolveLR2ChartFactNumber,
-  resolveLR2ChartFactOps,
   type LR2ChartFacts,
 } from './chart-facts.ts';
-import { LR2_NO_CHART_OPS, resolveLR2ChartOps, resolveLR2ChartText, resolveLR2KeyModeOps } from './chart.ts';
+import { addLR2ChartOps, resolveLR2ChartText, resolveLR2KeyModeOps } from './chart.ts';
 import { resolveLR2CourseNumber, resolveLR2CourseOps, resolveLR2CourseText } from './course.ts';
 import {
   lr2ReplaySaveText,
@@ -16,12 +16,12 @@ import {
   type LR2Volumes,
 } from './host-settings.ts';
 import {
+  addLR2PlayOptionOps,
   lr2TargetName,
   resolveLR2OptionButton,
   resolveLR2OptionNumber,
   resolveLR2OptionSlider,
   resolveLR2OptionText,
-  resolveLR2PlayOptionOps,
   type LR2OpContext,
 } from './options.ts';
 
@@ -55,13 +55,15 @@ export interface LR2SongSceneInput extends LR2ChartFacts {
 
 /** What a screen knows of the play beside the options, for {@link resolveLR2SongSceneOps}. */
 export interface LR2SongSceneContext extends Omit<LR2OpContext, 'doublePlay' | 'customBGASize'> {
+  /** The options the play ran with, where they say more than the input's. */
+  readonly options?: Partial<PlayOptions>;
   /** The key-mode ops where the lanes played say more than the chart (`resolveLR2PlayKeyModeOps`). */
   readonly keyModeOps?: readonly number[];
 }
 
 /**
  * The ops the decide, play and result screens share: the chart's (2 / 5, 160-164, 170-195), the player's facts on it
- * (`resolveLR2ChartFactOps`), the options' (`resolveLR2PlayOptionOps`), no option panel (20), the course's and the
+ * (`addLR2ChartFactOps`), the options' (`addLR2PlayOptionOps`), no option panel (20), the course's and the
  * skin's custom ones. A course takes op 3 (a course bar) in place of 2, as the bar chosen is the course.
  */
 export function resolveLR2SongSceneOps(
@@ -69,22 +71,22 @@ export function resolveLR2SongSceneOps(
   input: LR2SongSceneInput,
   context: LR2SongSceneContext = {},
 ): Set<number> {
-  const options = input.options ?? {};
-  const customOps = [...(input.customOps ?? [])];
+  const options = context.options ?? input.options ?? {};
   const keyModeOps = context.keyModeOps ?? (chart !== undefined ? resolveLR2KeyModeOps(chart, options.battleMode) : []);
-  const ops = new Set<number>([
-    LR2_OP.NO_PANEL,
-    ...customOps,
-    ...(chart !== undefined ? resolveLR2ChartOps(chart) : LR2_NO_CHART_OPS),
-    ...keyModeOps,
-    ...resolveLR2ChartFactOps(chart, input),
-    ...resolveLR2PlayOptionOps(options, {
-      ...context,
-      course: context.course ?? input.course !== undefined,
-      doublePlay: keyModeOps.includes(LR2_OP.KEYS_14) || keyModeOps.includes(LR2_OP.KEYS_10),
-      customBGASize: customOps.includes(LR2_OP.BGA_NORMAL) || customOps.includes(LR2_OP.BGA_EXTEND),
-    }),
-  ]);
+  const ops = new Set<number>([LR2_OP.NO_PANEL]);
+  if (input.customOps !== undefined) for (const op of input.customOps) ops.add(op);
+  // Read before the option ops, which add the player's size.
+  const customBGASize = ops.has(LR2_OP.BGA_NORMAL) || ops.has(LR2_OP.BGA_EXTEND);
+  addLR2ChartOps(ops, chart);
+  for (const op of keyModeOps) ops.add(op);
+  addLR2ChartFactOps(ops, chart, input);
+  addLR2PlayOptionOps(ops, options, {
+    autoPlay: context.autoPlay === true,
+    replay: context.replay === true,
+    course: context.course ?? input.course !== undefined,
+    doublePlay: keyModeOps.includes(LR2_OP.KEYS_14) || keyModeOps.includes(LR2_OP.KEYS_10),
+    customBGASize,
+  });
   if (input.course !== undefined) {
     ops.delete(LR2_OP.SONG_BAR);
     ops.add(LR2_OP.COURSE_BAR);
