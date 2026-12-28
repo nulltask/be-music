@@ -182,6 +182,46 @@ describe('parser', () => {
     expect(slots(resolveBMSControlFlow(branched, { random: () => 0 }).events)).toEqual(expected);
   });
 
+  test.each([
+    ['#WAV01:a.wav', { resources: { wav: { '01': 'a.wav' } } }],
+    // The value starts at a fixed column, so the first letter of the name is taken as the separator.
+    ['#WAV2Nsyn_pon.wav', { resources: { wav: { '2N': 'yn_pon.wav' } } }],
+    ['#BMPZY:_BGA.wmv', { resources: { bmp: { ZY: '_BGA.wmv' } } }],
+    ['#BPM01:150.5', { resources: { bpm: { '01': 150.5 } } }],
+    ['#STOP01=48', { resources: { stop: { '01': 48 } } }],
+    ['#SCROLL01:0.5', { bms: { scroll: { '01': 0.5 } } }],
+    ['#SPEED01:2', { bms: { speed: { '01': 2 } } }],
+    ['#TITLE:abc', { metadata: { title: 'abc' } }],
+    ['#SUBTITLE<SP ANOTHER>', { metadata: { subtitle: 'SP ANOTHER>' } }],
+    ['#playlevel:5', { metadata: { playLevel: 5 } }],
+    ['#WAVCMD 00 01 50', { bms: { wavCmds: ['00 01 50'] } }],
+  ])('BMS: reads the header %s', (line, expected) => {
+    expect(parseChart(`#BPM 120\n${line}\n`, 'chart.bms')).toMatchObject(expected);
+  });
+
+  test('BMS: a header that LR2 reads only with a space, or a longer name, is not read without one', () => {
+    const parsed = parseChart('#BPM 120\n#RANK:3\n#TOTAL:300\n#LNOBJ:ZZ\n#TITLES:abc\n#TITLE2 abc\n', 'chart.bms');
+    expect(parsed.metadata).toMatchObject({ extras: { TITLE2: 'abc' } });
+    expect(parsed.metadata.rank).toBeUndefined();
+    expect(parsed.metadata.total).toBeUndefined();
+    expect(parsed.metadata.title).toBeUndefined();
+    expect(parsed.bms.lnObjs ?? []).toEqual([]);
+  });
+
+  test.each(['#ENDIF;', '#ENDIF//end', '#ENDIF2', '#endif:'])('BMS: %s closes the #IF block', (endIf) => {
+    const parsed = parseChart(`#BPM 120\n#RANDOM 2\n#IF 1\n#00111:01\n${endIf}\n#00211:02\n`);
+    const values = (roll: number) =>
+      resolveBMSControlFlow(parsed, { random: () => roll }).events.map((event) => event.value);
+    expect(values(0)).toEqual(['01', '02']);
+    expect(values(0.99)).toEqual(['02']);
+  });
+
+  test('BMS: #RANDOM and #IF take any character before their number', () => {
+    const parsed = parseChart('#BPM 120\n#RANDOM:2\n#IF:2\n#00111:01\n#ENDIF\n#ENDRANDOM;\n');
+    expect(resolveBMSControlFlow(parsed, { random: () => 0 }).events).toEqual([]);
+    expect(resolveBMSControlFlow(parsed, { random: () => 0.99 }).events).toHaveLength(1);
+  });
+
   test('BMS: accepts CR-only line endings', () => {
     const parsed = parseChart('#TITLE CR Only\r#BPM 150\r#00111:01\r');
 
