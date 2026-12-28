@@ -26,8 +26,10 @@ describe('note rules', () => {
     expect(resolveLandmineDamage({ value: '0A' })).toBe(10);
     expect(resolveLandmineDamage({ value: 'ZZ' })).toBe(1295);
     expect(resolveLandmineDamage({ value: '00' })).toBe(DEFAULT_LANDMINE_DAMAGE);
-    // Base 62 lowercase IDs are not a damage encoding.
-    expect(resolveLandmineDamage({ value: 'az' }, 62)).toBe(DEFAULT_LANDMINE_DAMAGE);
+    // Case does not count under #BASE 62 either.
+    expect(resolveLandmineDamage({ value: '0a' }, 62)).toBe(10);
+    expect(resolveLandmineDamage({ value: 'az' }, 62)).toBe(10 * 36 + 35);
+    expect(resolveLandmineDamage({ value: '0!' }, 62)).toBe(DEFAULT_LANDMINE_DAMAGE);
   });
 
   test('resolveLandmineDamage reads a value in base 62, case kept, when asked to', () => {
@@ -49,6 +51,7 @@ describe('note rules', () => {
       resolveChart(parseBMS(text, { bmd })).mines.map((note) => note.damage);
     expect(damages('#001D1:10', true)).toEqual([62]);
     expect(damages('#BASE 62\n#001D1:10', false)).toEqual([36]);
+    expect(damages('#BASE 62\n#001D1:0a', false)).toEqual([10]);
   });
 
   test('resolveLandmineDamage prefers bmson damage and never reads a bmson WAV slot as damage', () => {
