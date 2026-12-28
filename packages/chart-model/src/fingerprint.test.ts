@@ -754,6 +754,9 @@ describe('engine fallbacks (findings A10 – A13)', () => {
       computePlayFingerprint(parseBmson(bmson({ total: 100 })), NO_PATH),
     );
     expect(document(bmson({ total: 0 })).total).toBeNull();
+    // v0.21's TOTAL is absolute, as `#TOTAL`.
+    const legacy = { info: { initBPM: 120, total: 300, judgeRank: 80 }, soundChannel: [] };
+    expect(document(JSON.stringify(legacy))).toMatchObject({ total: { bms: '300' }, judge: { exRank: '80' } });
     expect(document(bmson({ total: 120 })).total).toEqual({ bmson: '120' });
     expect(document(bmson({})).judge).toEqual({ exRank: '100' });
     const mines = { mine_channels: [{ name: 'mine.wav', notes: [{ x: 2, y: 960 }] }] };
