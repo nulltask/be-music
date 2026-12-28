@@ -44,6 +44,12 @@ test('CR, LF and CRLF preserve paths, a one-byte filename, lowercase headers and
   expect(chart.bms.wavNameBytePrefixes).toEqual({ ｱ: 'b1', 'bｲ.wav': '62b2', 'ｳe.wav': 'b365' });
 });
 
+test('a filename after another separator than a space keeps its bytes', () => {
+  const chart = parseBMSBytes(Uint8Array.from([...utf8('#WAV01:'), 0xb1, ...utf8('.wav\n#WAVCMD 00 01 50')]));
+  expect(chart.resources.wav).toEqual({ '01': 'ｱ.wav' });
+  expect(chart.bms.wavNameBytePrefixes).toEqual({ 'ｱ.wav': 'b12e' });
+});
+
 test('a name whose text tells its bytes is left out', () => {
   expect(parseBMSBytes(utf8('#WAV01 aa.wav\n#WAV02 b\n#WAV03 c あ.wav')).bms.wavNameBytePrefixes).toBeUndefined();
   const chart = parseBMSBytes(utf8('#WAV01 aa.wav\n#WAV02 あ.wav'));
