@@ -26,7 +26,11 @@ import {
   resolvePoorBGAMode,
   buildBGAOpacityTimelines,
   buildKeyBoundBGATimeline,
+  getPlayModeLayouts,
+  isInvisibleNoteChannel,
+  isLandmineChannel,
   resolveChart,
+  resolveChartPlayVariant,
   resolveChartReferenceBPM,
   type RandomDraws,
   type ResolvedChart,
@@ -49,6 +53,8 @@ import {
   hasNativeLongNotes,
   resolveChartPlayProgram,
   resolveReplayArrangedNotes,
+  type BeMusicReplay,
+  type ReplayNote,
 } from '@be-music/player-engine/replay';
 import { resolvePlayedLongNoteOverride } from '@be-music/player-engine/lanes';
 import {
@@ -334,7 +340,10 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // of the engine's content heuristic: a `.bme` POPN-9 chart would otherwise classify as 7 KEY, and a `.bms` chart of
   // PMS-STD content as 10 KEY. Classify the RESOLVED chart: lanes that only a chosen `#RANDOM` / `#SWITCH` branch adds
   // are not in `song.chart.events`, and missing them would lay out (and judge) a 7 KEY play as 5 KEY.
-  const sourceVariant = arrangement?.play.battleSourceVariant ?? resolveLibraryChartPlayVariant(chartEntry, resolved);
+  const sourceVariant =
+    arrangement === undefined
+      ? resolveLibraryChartPlayVariant(chartEntry, resolved)
+      : resolveReplaySourceVariant(arrangement, chartEntry, resolved);
   if (ctx.options.replay === undefined) validateLaneOptions(ctx.options, sourceVariant);
   const chartPlayEffect = resolveChartPlayEffect(ctx.options, arrangement, resolved, sourceVariant);
   const chartNotes = chartPlayEffect.program?.options.notes;
@@ -365,21 +374,31 @@ export function prepareChart(ctx: PlayChartContext, chartEntry: LibraryChart): v
   // The engine's own preparation builds the playable / landmine / invisible note arrays, so the view holds the exact
   // instances the engine judges: there is no second extract that could disagree with it (`engineOptions.preparedChart`).
   // The invisible / keysound array is always prepared, so the overlay can turn on mid-song without a chart restart.
-  const prepared = preparePlaybackChart(
-    resolveChart(resolved, {
-      chartPath: ctx.chart?.chartPath,
-      recordedLaneMode: arrangement?.chart.laneMode,
-      randomDraws,
-      playVariant: sourceVariant,
-      inferBmsLNTypeWhenMissing: false,
-    }),
-    {
-      ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
-      ...(conditionalChart !== undefined ? { conditionalChart } : {}),
-    },
-    0,
-    Math.random,
-  );
+  const preparation = {
+    ...resolvePlaybackPreparation(ctx, arrangement, lanes, chartPlayEffect.program),
+    ...(conditionalChart !== undefined ? { conditionalChart } : {}),
+  };
+  const prepare = (keepCoveredMines: boolean): PreparedPlaybackChartData =>
+    preparePlaybackChart(
+      resolveChart(resolved, {
+        chartPath: ctx.chart?.chartPath,
+        recordedLaneMode: arrangement?.chart.laneMode,
+        randomDraws,
+        playVariant: sourceVariant,
+        inferBmsLNTypeWhenMissing: false,
+        keepCoveredMines,
+      }),
+      preparation,
+      0,
+      Math.random,
+    );
+  let prepared = prepare(false);
+  // A replay from before the mines on a note or inside a long note were left out plays, and is judged, with them.
+  if (
+    arrangement !== undefined &&
+    countRecordedMines(arrangement.chart.notes) > countChartMines(prepared.landmineNotes)
+  )
+    prepared = prepare(true);
   if (arrangement !== undefined) validateRecordedLR2Mania(arrangement, prepared);
   ctx.preparedChart = prepared;
   ctx.touchTokenByChannel = undefined;
@@ -718,6 +737,41 @@ function resolvePlaybackPreparation(
       (note) => note.type === 'mine' && (note.sourceChannel ?? note.channel).startsWith('2'),
     ),
   };
+}
+
+/** The mines of a replay, without the KaleidBeat potions, which it records as notes of their own type. */
+function countRecordedMines(notes: readonly ReplayNote[]): number {
+  return notes.reduce((count, note) => (note.type === 'mine' ? count + 1 : count), 0);
+}
+
+/** The mines of a prepared chart as a replay counts them: without the KaleidBeat potions and dummies beside them. */
+function countChartMines(mines: PreparedPlaybackChartData['landmineNotes']): number {
+  return mines.reduce((count, mine) => (mine.potion === true || mine.dummy === true ? count : count + 1), 0);
+}
+
+/**
+ * The play variant of a replay's chart when it was played. In a replay from before mines and invisible notes counted,
+ * it is the one the other notes tell, so the play keeps the lanes, the judge windows and the gauge it had.
+ */
+function resolveReplaySourceVariant(
+  arrangement: Pick<BeMusicReplay, 'chart' | 'play'>,
+  chartEntry: LibraryChart,
+  resolved: BeMusicJSON,
+): ChartPlayVariant {
+  if (arrangement.play.battleSourceVariant !== undefined) return arrangement.play.battleSourceVariant;
+  const variant = resolveLibraryChartPlayVariant(chartEntry, resolved);
+  const former = resolveChartPlayVariant({
+    ...resolved,
+    chartPath: chartEntry.chartPath,
+    events: resolved.events.filter(({ channel }) => !isLandmineChannel(channel) && !isInvisibleNoteChannel(channel)),
+  });
+  if (former === variant) return variant;
+  const notes = arrangement.chart.chartPlayOptions?.options.notes;
+  const isRecorded = (mode: ChartPlayVariant): boolean =>
+    getPlayModeLayouts(resolveChartNotesPlayVariant(mode, notes)).some(
+      (layout) => layout.label === arrangement.chart.laneMode,
+    );
+  return isRecorded(former) && !isRecorded(variant) ? former : variant;
 }
 
 /** The beats the longest long note of `notes` covers: how far behind the playhead a note still drawn can start. */

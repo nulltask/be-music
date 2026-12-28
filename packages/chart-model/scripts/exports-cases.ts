@@ -1132,6 +1132,17 @@ export function registerChartExportsCases(define: DefineBenchmarkCase): void {
       chartAPI.isFreeZoneChannel('17', '7');
     },
   });
+  const mineCovers = Array.from({ length: 256 }, (_, index) => ({
+    lane: `1${(index % 7) + 1}`,
+    from: index * 4,
+    to: index % 3 === 0 ? index * 4 + 12 : index * 4,
+  }));
+  define('chart-model.createMineCoverTest', {
+    run: () => {
+      const isCovered = chartAPI.createMineCoverTest(mineCovers, (left, right) => left - right);
+      for (let at = 0; at < 1024; at += 4) isCovered('11', at);
+    },
+  });
   define('chart-model.isCountedNote', {
     run: () => {
       chartAPI.isCountedNote({ zoneInner: true });

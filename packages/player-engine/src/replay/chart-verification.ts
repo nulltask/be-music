@@ -1,4 +1,5 @@
 import {
+  createMineCoverTest,
   readConditionalReversalPaths,
   getPlayModeLayouts,
   type ChartPlayVariant,
@@ -880,6 +881,17 @@ function checkMines(
     sourceLane,
   );
   const expected = byLane(document.mines, (mine) => mine.lane);
+  // The document leaves out the mines a note takes the place of, and all but one of a position (`dropCoveredMines`). A
+  // replay from before that rule holds them all, and is still a play of this chart.
+  const isCovered = createMineCoverTest(
+    document.notes.flatMap((note) => {
+      if (ZONE_OBJECT_COLUMNS[note.lane.toUpperCase()] !== undefined) return [];
+      const from = documentTime(timing, note);
+      const to = note.freeZone || note.end === undefined ? from : documentTime(timing, note.end);
+      return [{ lane: note.lane.toUpperCase(), from: from.timeUs - from.toleranceUs, to: to.timeUs + to.toleranceUs }];
+    }),
+    (left, right) => left - right,
+  );
   let removed = 0;
   for (const lane of new Set([...recorded.keys(), ...expected.keys()])) {
     const mines = (recorded.get(lane) ?? []).sort((left, right) => left.timeUs - right.timeUs);
@@ -887,11 +899,18 @@ function checkMines(
       .map((mine) => ({ mine, timeUs: timing.timeUs(mine) }))
       .sort((left, right) => left.timeUs - right.timeUs);
     // Both lists are in time order, so the charted mines are matched in one pass; a recorded mine between two of them
-    // is an added one.
+    // is an added one, or one the document leaves out.
     let next = 0;
+    let lastCharted: DocumentTime | undefined;
+    const mayAdd = (mine: ReplayNote): boolean =>
+      adds ||
+      (mine.type === 'mine' &&
+        (isCovered(lane, mine.timeUs) ||
+          (lastCharted !== undefined && Math.abs(mine.timeUs - lastCharted.timeUs) <= lastCharted.toleranceUs)));
     for (const [index, { mine, timeUs }] of charted.entries()) {
       const toleranceUs = timing.toleranceUs(mine, timeUs);
-      while (adds && next < mines.length && mines[next]!.timeUs < timeUs - toleranceUs) next += 1;
+      while (next < mines.length && mines[next]!.timeUs < timeUs - toleranceUs && mayAdd(mines[next]!)) next += 1;
+      lastCharted = { timeUs, toleranceUs };
       if (next < mines.length && Math.abs(mines[next]!.timeUs - timeUs) <= toleranceUs) {
         next += 1;
         continue;
@@ -899,12 +918,14 @@ function checkMines(
       if (!removes) return mismatch('mines', `lane ${lane} mine ${index}`);
       removed += 1;
     }
-    if (!adds && next !== mines.length)
+    while (next < mines.length && mayAdd(mines[next]!)) next += 1;
+    if (next !== mines.length)
       return mismatch('mines', `lane ${lane}: ${mines.length} mines, document ${charted.length}`);
   }
-  // As for long notes: the count decides the assist class.
+  // As for long notes: the count decides the assist class. A replay from before the rule on covered mines counts those
+  // too, and a count that is too high never makes a play less assisted.
   const reported = play.mineModifierChangeCount ?? 0;
-  if (removes && removed !== reported)
+  if (removes && removed > reported)
     return mismatch('mines', `mine modifier removed ${removed} mines, replay reports ${reported}`);
   return undefined;
 }

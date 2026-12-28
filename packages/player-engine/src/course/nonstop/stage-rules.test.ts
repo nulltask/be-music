@@ -156,6 +156,23 @@ describe('NONSTOP stitching keeps each stage’s own rules (rule version 4)', ()
     expect(stitch([plain('#WAV00 boom.wav')], { stitch: 3 }).map.landmineSampleKeys).toBeUndefined();
   });
 
+  test.each([
+    ['BMS', plain('#001D1:0A', '#002D2:0B', '#002D2:0A')],
+    ['bmson', plain('#001D1:0A', '#002D2:0B', '#002D2:0A', '#LNTYPE 1', '#LNMODE 2', '#00452:0101')],
+  ])('a stage’s covered mines are in the stitched chart, which leaves them out (%s output)', (_format, stage) => {
+    const { chart } = stitch([stage, plain()]);
+    const damageOf = (keepCoveredMines: boolean) =>
+      resolveChart(chart, { keepCoveredMines }).mines.map(({ channel, damage }) => [channel, damage]);
+    // Of two at one position, the one of the first line stays.
+    expect(damageOf(false)).toEqual([['12', 11]]);
+    // A replay from before covered mines were left out holds them all.
+    expect(damageOf(true)).toEqual([
+      ['11', 10],
+      ['12', 10],
+      ['12', 11],
+    ]);
+  });
+
   test('each stage’s #BACKBMP goes to the map, through assetPath, and the first one to the chart', () => {
     const { chart, map } = stitch([plain('#BACKBMP back.png'), plain(), plain('#BACKBMP other.png')], {
       assetPath: (stage, kind, path) => `s${stage}/${kind}/${path}`,
