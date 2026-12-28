@@ -33,7 +33,11 @@ export interface ReportListing {
   createdAt: string;
   reporterSub: string | null;
   details: string | null;
+  /** What a rights report names; a report filed before these were asked for has only the contact. */
+  name: string | null;
   contact: string | null;
+  work: string | null;
+  basis: string | null;
   release: {
     id: string;
     distributionId: string;
@@ -80,7 +84,10 @@ export async function listReports(
   for (const row of rows.results) {
     const evidence = (await (await c.env.ARTIFACTS?.get(row.evidence_key))?.json().catch(() => null)) as {
       details?: string;
+      name?: string;
       contact?: string;
+      work?: string;
+      basis?: string;
     } | null;
     listings.push({
       id: row.id,
@@ -89,7 +96,10 @@ export async function listReports(
       createdAt: new Date(row.created_at).toISOString(),
       reporterSub: row.reporter_sub,
       details: evidence?.details ?? null,
+      name: evidence?.name ?? null,
       contact: evidence?.contact ?? null,
+      work: evidence?.work ?? null,
+      basis: evidence?.basis ?? null,
       release: {
         id: row.release_id,
         distributionId: row.distribution_id,

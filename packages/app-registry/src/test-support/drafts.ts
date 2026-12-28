@@ -96,3 +96,11 @@ export function draftSteps(registry: ReturnType<typeof createTestRegistry>) {
 
   return { key, json, scannedDraft, readyDraft };
 }
+
+/** What a rights report names besides its details. */
+export const RIGHTS_REPORT = {
+  name: 'Ann Owner',
+  contact: 'ann@example.com',
+  work: 'The song and its keysounds',
+  basis: 'I made them.',
+} as const;

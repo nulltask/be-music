@@ -514,16 +514,23 @@ describe('the report form', () => {
       headers: { 'accept-language': 'ja' },
     });
 
-  test('files a report from the track page, and keeps what was typed when a rights report lacks a contact', async () => {
+  test('files a report from the track page, and keeps what was typed when a rights report lacks an item', async () => {
     const shown = await published('report-eve', 'Reported Kappa');
     const track = await text(trackPath({ kind: 'artist', slug: 'report-eve' }, shown.trackId));
     expect(track).toContain(`href="/report/${shown.release.id}"`);
     expect(await text(`/report/${shown.release.id}`, 'report-fox')).toContain('name="category"');
 
-    const refused = await report('report-fox', shown.release.id, { category: 'rights', details: 'My song.' });
+    const refused = await report('report-fox', shown.release.id, {
+      category: 'rights',
+      details: 'My song.',
+      name: 'Fox',
+      basis: 'I wrote it.',
+    });
     expect(refused.status).toBe(400);
     const page = await refused.text();
-    expect(page).toContain('連絡先が必要です');
+    expect(page).toContain('権利侵害の通報には、次の項目も必要です：連絡先、対象の作品');
+    expect(page).toMatch(/name="name"[^>]*value="Fox"/);
+    expect(page).toMatch(/name="basis"[^>]*>\n?I wrote it\.<\/textarea/);
     expect(page).toMatch(/name="details"[^>]*>\n?My song\.<\/textarea/);
 
     const sent = await report('report-fox', shown.release.id, { category: 'broken', details: 'No sound.' });
