@@ -34,7 +34,6 @@ import {
   TIMER_FAILED,
   TIMER_PLAY,
   TIMER_MUSIC_END,
-  TIMER_PREVIEW,
   TIMER_READY,
   TIMER_RHYTHM,
   TIMER_SCENE_START,
@@ -754,10 +753,6 @@ export class BeatorajaPlayBridge {
   }
 
   /**
-   * Starts the scene's timers (scene start, preview: ModernChic's lane reveal) on the first frame shown, or when the
-   * play's scene starts, whichever comes first.
-   */
-  /**
    * The scene, ready and play timers a view that joins mid-play starts at `atMs` (the play clock when the chart
    * started, or now while the intro is still running). Later frames move the play timer onto the engine clock.
    */
@@ -769,11 +764,14 @@ export class BeatorajaPlayBridge {
     if (!this.timerStartedAt.has(TIMER_PLAY)) this.timerStartedAt.set(TIMER_PLAY, atMs);
   }
 
+  /**
+   * Starts the scene's timer on the first frame shown, or when the play's scene starts, whichever comes first. The
+   * preview timer (141) stays off: it runs only in beatoraja's chart preview, which Be-Music does not have.
+   */
   public startScene(atMs: number): void {
     if (this.sceneStarted) return;
     this.sceneStarted = true;
     this.timerStartedAt.set(TIMER_SCENE_START, atMs);
-    this.timerStartedAt.set(TIMER_PREVIEW, atMs);
   }
 
   /** One event of the play: its stages, a lane, a long note held, a judgment, the POOR image. */
