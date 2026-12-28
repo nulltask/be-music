@@ -68,6 +68,9 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
   '.json',
   '.luaskin',
   '.lua',
+  // Text files a Lua skin reads with `io.open`, which cannot wait for one to load.
+  '.txt',
+  '.csv',
   '.png',
   '.jpg',
   '.jpeg',
@@ -80,8 +83,8 @@ const EAGER_BEATORAJA_THEME_EXTENSIONS = [
 ] as const;
 
 function shouldDeferBeatorajaThemeFile(path: string): boolean {
-  // Whole beatoraja folder drops often include JRE/runtime artifacts. Keep only skin scripts and
-  // images eager; fonts/audio/other files are loaded on demand by their dedicated loaders.
+  // Whole beatoraja folder drops often include JRE/runtime artifacts. Keep only skin scripts, text
+  // files and images eager; fonts/audio/other files are loaded on demand by their dedicated loaders.
   const lower = path.toLowerCase();
   return !EAGER_BEATORAJA_THEME_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }

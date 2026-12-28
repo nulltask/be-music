@@ -9,6 +9,7 @@ import {
   resolveBGATranscodeCRF,
   type BGATranscodeQuality,
 } from './bga-stream/ffmpeg-args.ts';
+import { textureFromBitmap } from './bitmap-texture.ts';
 import { attachBGAVideoStream } from './bga-stream/media-source.ts';
 import { canStreamBGAVideo, openBGAVideoStream, pickInputExtension } from './bga-stream/stream.ts';
 import { loadFFmpeg, withExclusiveFFmpeg } from './ffmpeg-instance.ts';
@@ -1050,13 +1051,7 @@ async function loadTextureFromImageData(
         finalBitmap = keyedBitmap;
       }
     }
-    let texture: Texture;
-    try {
-      texture = Texture.from(finalBitmap);
-    } catch (error) {
-      finalBitmap.close();
-      throw error;
-    }
+    const texture = await textureFromBitmap(finalBitmap, label);
     // Match the blob-path's pixel-art policy: nearest-neighbor sampling so the upscaled decoded chrome stays crisp
     // (LR2 themes are typically authored at 1280×720 design space and scaled to the canvas).
     texture.source.scaleMode = 'nearest';
@@ -1133,13 +1128,7 @@ async function loadTextureFromBlob(
         finalBitmap = keyedBitmap;
       }
     }
-    let texture: Texture;
-    try {
-      texture = Texture.from(finalBitmap);
-    } catch (error) {
-      finalBitmap.close();
-      throw error;
-    }
+    const texture = await textureFromBitmap(finalBitmap, label ?? 'image');
     // Force nearest-neighbor sampling on every loaded texture. LR2 skin / BGA assets are pixel-art; bilinear filtering
     // blurs them when the design space is scaled up to the canvas. Mirrors the user-requested "disable all
     // interpolation / AA" policy.
