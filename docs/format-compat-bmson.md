@@ -68,6 +68,7 @@ The spec defines `l` (L630-631: `l > 0` is a long note ending at `y + l`) and `c
 - Be-Music: `t` > `ln_type` > LN, under every ruleset, as for BMS `#LNMODE` ([§2.5](./format-compat-bms.md#25-long-notes), [`resolved-notes.ts`][bm-resolved-notes]). `up` is read as the long note's end sound. `c` follows the spec, including "any `false` on the pulse restarts" ([`sample-triggers.ts`][bm-sample-triggers] `createBmsonSamplePlaybackMap`).
 - Bemuse ignores `ln_type`; Qwilight plays 2 and 3 as CN-like [V].
 - KaleidBeat adds `4`, an HLN, to `ln_type` and `t` [C]. Be-Music reads it as BMS `#LNMODE 4` ([KaleidBeat extensions](./research/kaleidbeat-extensions.md#hln)).
+- A note inside a long note of its lane is not in the spec either. beatoraja goes through the sound channels in order: a note after the start of a long note already placed, up to and including its end, plays as background sound, and so does a long note that would run over a note already placed [V] ([BMSONDecoder L213-296][j-bmson-ln]). Be-Music does the same under every ruleset, as LR2 has no bmson ([`resolved-notes.ts`][bm-resolved-notes] `takeCoveredBmsonNotes`).
 
 ### 3.5 Mines and hidden notes
 

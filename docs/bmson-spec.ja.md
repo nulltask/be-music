@@ -132,6 +132,7 @@ beatoraja など他のプレイヤーが同じフィールドをどう読むか�
 - [x] sound channel スライス規則（`c` と restart）に基づく再生
 - [x] 同じ sound channel 内で playable ノートと BGM ノートが同じ `y` にある場合の BGM 破棄（parse 時に BGM ノートを捨てる）
 - [x] レイヤーノート（複数の sound channel が同じ `x` と `y` にノートを持つ場合）は 1 つの判定ノートにまとめます。早押し・遅押し・リプレイでも入力時に構成スライスをすべて鳴らし、ミス時は鳴らしません。最初の sound channel のノートと長さが異なるノートは、beatoraja と同じく音ごと捨てます。NONSTOP でも入力との結び付きを維持します（[player 仕様 — 重複ノート](./player-spec.ja.md#重複ノート)）
+- [x] 同じレーンのロングノートの中や終点にあるノートは、beatoraja と同じく、判定せずに背景音として鳴らします。どちらを判定するかは sound channel の順で決まります
 
 各 sound channel は異なる pulse ごとに独立したスライスへ切り出す。`c=true` は直前の再始動からの音源オフセットを継続し、ノートの発音を省略する指定ではない。同一 pulse のノートは一つのスライスを共有し、`c` が混在する場合は再始動する。異なるスライスは手動入力で独立して発音でき、後続ノートを見逃しても先行スライスがその音を鳴らし続けることはない。browser、Node、オフラインレンダラーでこの規則を共有する。
 
@@ -226,7 +227,7 @@ flowchart TD
 - beatoraja 拡張は jbms-parser（beatoraja）と同じく読む。どちらも `sound_channels` と同じ `mode_hint` lane map を通り、`x` に対応するレーンがないノートは捨てる。WAV は `sound_channels` の後に `key_channels`、`mine_channels` の順で登録する
   - `key_channels` は隠しノート: 各ノートは BMS 不可視オブジェクト（`3x` / `4x`。拡張の `3A`〜`3Q` / `4A`〜`4Q` を含む）になり、チャンネルのサンプルをそのレーンの keysound として鳴らし、判定はしない。読むのは `x` と `y` だけ
   - `mine_channels` は地雷: 各ノートは BMS 地雷（`Dx` / `Ex`）になり、`damage` を `events[].bmson.damage` に保持。event の値は mine channel 用に登録した WAV スロットなので player はダメージとして読まず、`damage` のない地雷のダメージは 0 %。
-  - beatoraja はロングノート内やノートのある位置の地雷を捨てるが、Be-Music は LR2 が BMS のそうした地雷を残すのと同じく残す（[BMS / bmson 互換性ノート §2.6](./format-compat-bms.ja.md#26-地雷) を参照）
+  - ロングノートの中やノートのある位置の地雷は、beatoraja と同じく捨てる（[BMS / bmson 互換性ノート §2.6](./format-compat-bms.ja.md#26-地雷) を参照）
 - `bga` は `bmson.bga` へ保持
 
 ## BMS/bmson 中間表現 -> bmson 変換 (chart-writer)
