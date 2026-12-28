@@ -13,7 +13,7 @@ import {
   type BeatResolver,
 } from './index.ts';
 import { isPlayableNormalizedChannel, mapBMSLongNoteNormalizedChannelToPlayable } from './channels.ts';
-import { resolveJudgedNotes } from './resolved-notes.ts';
+import { resolveJudgedNotes, type ResolvedNoteLists } from './resolved-notes.ts';
 import { resolveChartPlayVariant } from './play-variant.ts';
 import { resolveBmsWAVResources } from './wav-directives.ts';
 import { resolveLRXSamplePlayback } from './lrx-playback.ts';
@@ -87,6 +87,30 @@ export function collectSampleTriggersWithContext(
   context: TimingBuildContext,
   options: CollectSampleTriggersOptions = {},
 ): TimedSampleTrigger[] {
+  return collectSampleTriggersOfNotes(json, resolver, context, options, () =>
+    resolveJudgedNotes({
+      json,
+      timing: resolver,
+      beatResolver: context.beatResolver,
+      sortedEvents: context.sortedEvents,
+      idBase: resolveBMSBase(json),
+      resolvePlayVariant: () => resolveChartPlayVariant(json),
+      inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
+    }),
+  );
+}
+
+/**
+ * {@link collectSampleTriggersWithContext} for a caller that keeps the chart's judged notes, so the notes left out with
+ * their sound are the ones its player leaves out. Not part of the package API.
+ */
+export function collectSampleTriggersOfNotes(
+  json: BeMusicJSON,
+  resolver: TimingResolver,
+  context: TimingBuildContext,
+  options: CollectSampleTriggersOptions,
+  resolveNotes: () => ResolvedNoteLists,
+): TimedSampleTrigger[] {
   const { sortedEvents, beatResolver } = context;
   const isBMSChart = json.sourceFormat === 'bms';
   const longNoteOptions = { inferLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true };
@@ -120,15 +144,7 @@ export function collectSampleTriggersWithContext(
   const hasUp = json.sourceFormat === 'bmson' && events.some((event) => event.bmson?.up === true);
   const judged =
     hasUp || ((json.sourceFormat === 'bmson' || isBMSChart) && hasStackedLaneEvents(selectedEvents, beatResolver))
-      ? resolveJudgedNotes({
-          json,
-          timing: resolver,
-          beatResolver,
-          sortedEvents,
-          idBase,
-          resolvePlayVariant: () => resolveChartPlayVariant(json),
-          inferBmsLNTypeWhenMissing: options.inferBmsLNTypeWhenMissing === true,
-        })
+      ? resolveNotes()
       : undefined;
   const endSounds = hasUp
     ? new Set(judged!.notes.flatMap((note) => (note.endSoundEvent ? [note.endSoundEvent] : [])))
@@ -172,7 +188,7 @@ export function collectSampleTriggersWithContext(
 /** The lane objects of a BMS chart that the player neither judges nor sounds in the background or at a note's end. */
 function collectSilentBMSObjects(
   items: ReadonlyArray<{ event: BeMusicEvent; normalizedChannel: string }>,
-  judged: ReturnType<typeof resolveJudgedNotes>,
+  judged: ResolvedNoteLists,
 ): Set<BeMusicEvent> {
   const heard = new Set(judged.shadowedNotes.map((note) => note.event));
   for (const note of judged.notes) {
