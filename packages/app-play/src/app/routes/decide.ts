@@ -107,6 +107,8 @@ export interface DecideRouteDeps {
   >;
   /** What the player and the library have on a chart, which the screens of a classic skin show. */
   readonly chartFacts?: (chartEntry: LibraryChart) => SceneChartFacts;
+  /** Whether the chart plays without PRACTICE while the option is on, as picked on its bar picker (`PlayRouteDeps`). */
+  readonly practiceSkipped?: (chartEntry: LibraryChart) => boolean;
   /** The signed-in player's name, which a classic skin shows. */
   readonly scoreboard?: Partial<Pick<ScoreboardPanel, 'playerName'>>;
   readonly audio: AudioService;
@@ -162,6 +164,7 @@ export class DecideRoute {
   private readonly playOptions: DecideRouteDeps['playOptions'];
   private readonly guiState: DecideRouteDeps['guiState'];
   private readonly chartFacts: DecideRouteDeps['chartFacts'];
+  private readonly practiceSkipped: DecideRouteDeps['practiceSkipped'];
   private readonly scoreboard: DecideRouteDeps['scoreboard'];
   private readonly audio: DecideRouteDeps['audio'];
   private readonly beatorajaSkinOptions: DecideRouteDeps['beatorajaSkinOptions'];
@@ -193,6 +196,7 @@ export class DecideRoute {
     this.playOptions = deps.playOptions;
     this.guiState = deps.guiState;
     this.chartFacts = deps.chartFacts;
+    this.practiceSkipped = deps.practiceSkipped;
     this.scoreboard = deps.scoreboard;
     this.audio = deps.audio;
     this.beatorajaSkinOptions = deps.beatorajaSkinOptions;
@@ -320,7 +324,8 @@ export class DecideRoute {
     // overlay so each scene transition consults the family helper afresh.
     const decideFamily = pickActiveFamilyForScene(this.familyKits.familyDispatchState(), 'decide', chartEntry);
     const playsOnBeatoraja = this.familyKits.playsOnBeatoraja(chartEntry);
-    const practice = overrides.practice ?? this.playOptions.current.practice;
+    const practice =
+      this.practiceSkipped?.(chartEntry) !== true && (overrides.practice ?? this.playOptions.current.practice);
     /** What the screen shows of the play about to start. */
     const shownPlay = {
       chart: chartEntry,
