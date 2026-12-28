@@ -148,6 +148,8 @@ export interface PlayResultCourseRun {
    * judged, those of the stages it never reached included.
    */
   missCount?: number;
+  /** The notes of the stages whose timed judgments the result holds, which beatoraja's average duration counts. */
+  playedNotes?: number;
   /**
    * Each stage's graphs, in order (an unreached stage left out): beatoraja's course result draws them joined
    * (`joinCourseStageHistories`), LR2's the last one, which the result's own graphs are.

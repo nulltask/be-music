@@ -63,6 +63,13 @@ describe('resolveBeatorajaDecideOps', () => {
     expect(resolveBeatorajaDecideOps(decide({}, 3))).toContain(BEATORAJA_OP.LOADED);
   });
 
+  it("lights the player's CONSTANT setting", () => {
+    const ops = (visualConstant: boolean) =>
+      resolveBeatorajaDecideOps({ ...decide({}, 1), playConfig: { visualConstant } });
+    expect(ops(true)).toContain(BEATORAJA_OP.CONSTANT);
+    expect(ops(false)).not.toContain(BEATORAJA_OP.CONSTANT);
+  });
+
   it('lights the stage of a course about to be played, the last one as the final stage', () => {
     const stages = [{ title: 'a' }, { title: 'b' }, { title: 'c' }];
     const ops = (stageIndex: number) =>

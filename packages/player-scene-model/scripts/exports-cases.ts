@@ -805,6 +805,11 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.resolveCourseRunScore(BENCH_COURSE_RESULT, 'lr2');
     },
   });
+  define('player-scene-model.resolveCourseRunTarget', {
+    run: () => {
+      sceneModelAPI.resolveCourseRunTarget({ scoreTarget: 'RANK_NEXT' }, 1234, 2000);
+    },
+  });
   define('player-scene-model.playResultFromCourseRun', {
     run: () => {
       sceneModelAPI.playResultFromCourseRun(BENCH_COURSE, BENCH_COURSE_RESULT, BENCH_COURSE_LOG, BENCH_STAGE_HISTORY);

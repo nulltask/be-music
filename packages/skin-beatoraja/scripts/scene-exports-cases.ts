@@ -510,6 +510,11 @@ export function registerBeatorajaSkinSceneExportsCases(define: DefineBenchmarkCa
       sceneAPI.beatorajaAverageDurationMs(BENCH_TIMINGS, 1200);
     },
   });
+  define('skin-beatoraja.scene.beatorajaResultDurationMs', {
+    run: () => {
+      sceneAPI.beatorajaResultDurationMs(BENCH_RESULT.result);
+    },
+  });
   define('skin-beatoraja.scene.resolveBeatorajaResultNumber', {
     run: () => {
       sceneAPI.resolveBeatorajaResultNumber(BEATORAJA_NUM.STDDEV_TIMING, BENCH_RESULT);

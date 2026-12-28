@@ -96,10 +96,13 @@ describe('score timers', () => {
     ).toEqual([348, 349, 350, 351, 352]);
     expect(resolveBeatorajaScoreTimers({ ...input, totalNotes: 0 }).start).toEqual([]);
   });
-  test('defaults missing or invalid comparison targets to zero', () => {
+  test('compares with 0 without a record or on an invalid score, and with no target not at all', () => {
     expect(resolveBeatorajaScoreTimers({ ...input, bestEXScore: undefined, targetEXScore: undefined }).start).toEqual([
-      351, 352,
+      351,
     ]);
+    expect(
+      resolveBeatorajaScoreTimers({ ...input, targetEXScore: undefined, started: new Set([351, 352]) }).stop,
+    ).toContain(352);
     expect(resolveBeatorajaScoreTimers({ ...input, bestEXScore: Number.NaN, targetEXScore: -1 }).start).toEqual([
       351, 352,
     ]);
