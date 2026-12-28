@@ -1,0 +1,1 @@
+CREATE INDEX `audit_events_draft_starts_idx` ON `audit_events` (`actor_sub`,`created_at`) WHERE "audit_events"."action" = 'draft.create';

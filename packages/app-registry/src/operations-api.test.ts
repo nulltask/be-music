@@ -73,6 +73,9 @@ describe('limitClassOf', () => {
     expect(limitClassOf('POST', '/v0/drafts/x/upload-bundles')).toBe('upload');
     expect(limitClassOf('POST', '/v0/drafts')).toBe('draft');
     expect(limitClassOf('POST', '/drafts')).toBe('draft');
+    expect(limitClassOf('POST', '/v0/registrations')).toBe('draft');
+    expect(limitClassOf('POST', '/drafts/x/update')).toBe('draft');
+    expect(limitClassOf('POST', '/drafts/x/settings')).toBeUndefined();
     expect(limitClassOf('POST', '/v0/jobs/x/retry')).toBe('retry');
     expect(limitClassOf('POST', '/jobs/x/retry')).toBe('retry');
     expect(limitClassOf('POST', '/v0/jobs/x/cancel')).toBeUndefined();
@@ -80,6 +83,8 @@ describe('limitClassOf', () => {
     expect(limitClassOf('POST', '/v0/drafts/x/publish')).toBe('publish');
     expect(limitClassOf('POST', '/courses/x/publish')).toBe('publish');
     expect(limitClassOf('POST', '/v0/reports')).toBe('report');
+    expect(limitClassOf('POST', '/report/x')).toBe('report');
+    expect(limitClassOf('GET', '/report/x')).toBeUndefined();
     expect(limitClassOf('GET', '/v0/tracks')).toBe('search');
     expect(limitClassOf('GET', '/v0/charts/resolve')).toBe('search');
     expect(limitClassOf('GET', '/v0/tracks/x')).toBeUndefined();
@@ -210,30 +215,38 @@ describe('preparations', () => {
 describe('draft quota', () => {
   test('an Account starts at most DRAFT_QUOTA drafts a day', async () => {
     const draft = await newDraft('tess');
-    const row = await env.DB.prepare('select publisher_id, created_by_account_sub, created_at from drafts where id = ?')
+    // A deleted draft still counts as started.
+    const deleted = await registry.request(`/v0/drafts/${draft.id}`, { method: 'DELETE', as: 'tess', key: key() });
+    expect(deleted.status).toBe(204);
+    const row = await env.DB.prepare(
+      `select actor_sub, created_at from audit_events where target_id = ? and action = 'draft.create'`,
+    )
       .bind(draft.id)
-      .first<{ publisher_id: string; created_by_account_sub: string; created_at: number }>();
+      .first<{ actor_sub: string; created_at: number }>();
     const insert = env.DB.prepare(
-      `insert into drafts (id, publisher_id, created_by_account_sub, generation, state, config_json, created_at, updated_at)
-       values (?1, ?2, ?3, 1, 'DRAFT', '{}', ?4, ?4)`,
+      `insert into audit_events (id, actor_sub, action, target_id, request_id, created_at)
+       values (?1, ?2, 'draft.create', ?1, 'test', ?3)`,
     );
     await env.DB.batch(
-      Array.from({ length: DRAFT_QUOTA - 1 }, () =>
-        insert.bind(crypto.randomUUID(), row!.publisher_id, row!.created_by_account_sub, row!.created_at),
-      ),
+      Array.from({ length: DRAFT_QUOTA - 1 }, () => insert.bind(crypto.randomUUID(), row!.actor_sub, row!.created_at)),
     );
     const publisherId = await registry.artistOf('tess');
-    const refused = await registry.request('/v0/drafts', {
-      method: 'POST',
-      as: 'tess',
-      key: key(),
-      json: { publisherId, config: { rights: WEB_ONLY } },
-    });
-    expect(refused.status).toBe(429);
-    expect(await json(refused)).toMatchObject({ code: 'draft-quota' });
+    for (const path of ['/v0/drafts', '/v0/registrations']) {
+      const refused = await registry.request(path, {
+        method: 'POST',
+        as: 'tess',
+        key: key(),
+        json:
+          path === '/v0/drafts'
+            ? { publisherId, config: { rights: WEB_ONLY } }
+            : { publisherId, declareAfterUpload: true, termsVersion: DEFAULT_TERMS_VERSION },
+      });
+      expect(await json(refused)).toMatchObject({ code: 'draft-quota' });
+      expect(refused.status).toBe(429);
+    }
     // A day later the drafts no longer count.
-    await env.DB.prepare('update drafts set created_at = created_at - ?2 where created_by_account_sub = ?1')
-      .bind(row!.created_by_account_sub, DRAFT_QUOTA_WINDOW_MS)
+    await env.DB.prepare('update audit_events set created_at = created_at - ?2 where actor_sub = ?1')
+      .bind(row!.actor_sub, DRAFT_QUOTA_WINDOW_MS)
       .run();
     expect((await newDraft('tess')).id).toBeTypeOf('string');
   });
