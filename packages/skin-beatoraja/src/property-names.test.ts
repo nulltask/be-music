@@ -10,6 +10,10 @@ describe('beatorajaPropertyId', () => {
     expect(beatorajaPropertyId('number', 'hispeed_lr2')).toBe(BEATORAJA_NUM.HISPEED_LR2);
   });
 
+  it("resolves bmz-player's names after beatoraja's", () => {
+    expect(beatorajaPropertyId('text', 'bmz_chart_text')).toBe(20100);
+  });
+
   it('knows no other name, an inherited one of the table included', () => {
     expect(beatorajaPropertyId('number', 'no_such_number')).toBeUndefined();
     expect(beatorajaPropertyId('number', 'constructor')).toBeUndefined();

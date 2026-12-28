@@ -529,6 +529,7 @@ export class PlayApp {
       replayAutoSave: this.replayAutoSave,
       scoreboard: this.scoreboard,
       familyKits: this.familyKits,
+      playOptions: this.playOptions,
       replayRecorder: REPLAY_RECORDER,
       selectNavigation: () => this.selectView?.snapshot() ?? this.lastSelectNavigation,
       setStatus: (text) => this.status.set(text),
@@ -741,8 +742,10 @@ export class PlayApp {
 
   /** What the player and the library have on a chart, for its decide, play and result screens. */
   private sceneChartFacts(chart: LibraryChart): SceneChartFacts {
+    // A decide skin loads while the select screen still shows, before its place is kept.
+    const place = this.selectView?.snapshot() ?? this.lastSelectNavigation;
     // A course names no table for its stages.
-    const path = this.courses.active === undefined ? (this.lastSelectNavigation?.folderPath ?? []) : [];
+    const path = this.courses.active === undefined ? (place?.folderPath ?? []) : [];
     const table = pickedTableOf(chart, path, this.library.collection.categories?.tables);
     return resolveSceneChartFacts(this.library.collection, chart, {
       recordOf: (each) => this.records.peekChartBestRecord(each),

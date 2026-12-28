@@ -124,7 +124,8 @@ export function collectBMSExWAVVolumeMultipliers(entries: Readonly<Record<string
 export function resolveBmsExWAVDeclarations(json: Pick<BeMusicJSON, 'bms'>): Record<string, string> {
   const overridden = json.bms.exWAVOverridden;
   if (overridden === undefined || overridden.length === 0) return json.bms.exWAV;
-  return Object.fromEntries(Object.entries(json.bms.exWAV).filter(([key]) => !overridden.includes(key)));
+  const redefined = new Set(overridden);
+  return Object.fromEntries(Object.entries(json.bms.exWAV).filter(([key]) => !redefined.has(key)));
 }
 
 /**

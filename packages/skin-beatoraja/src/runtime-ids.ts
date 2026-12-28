@@ -112,10 +112,10 @@ export const TIMER_ENDOFNOTE_2P = 144;
 export const TIMER_RHYTHM: typeof LR2_TIMER.RHYTHM = LR2_TIMER.RHYTHM;
 
 /**
- * prop.lua `preview = 141` — fires when the chart's "preview" state begins (post-decode,
- * pre-audible-playback). ModernChic gates its lane chrome reveal on this so the playfield
- * fades in once the chart has finished loading. Stamped at scene-start in our runtime since
- * we don't have a separate preview phase.
+ * Timer 141, which `SkinProperty` does not name (ModernChic's `maintimer.lua` calls it `PREVIEW`): beatoraja's chart
+ * preview. It runs only while the chart loads and START or SELECT is held, and stops before READY (40) starts
+ * (`BMSPlayer.render`, `STATE_PRELOAD`). ModernChic shows its "Pattern Preview..." text while it runs. Be-Music has no
+ * chart preview in the lanes, so its play screen never starts it.
  */
 export const TIMER_PREVIEW = 141;
 

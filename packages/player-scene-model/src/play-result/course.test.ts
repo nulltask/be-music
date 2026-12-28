@@ -3,12 +3,7 @@ import { parseBeatorajaCourseData } from '@be-music/player-engine/course';
 import type { BeMusicCourseReplay, BeMusicReplay, ReplayCourseResult } from '@be-music/player-engine/replay';
 import { describe, expect, test } from 'vite-plus/test';
 import type { LibraryChart, LibraryCourse } from '../library/entries.ts';
-import {
-  joinCourseStageHistories,
-  playResultFromCourseRun,
-  resolveCourseRunScore,
-  resolveCourseRunTarget,
-} from './course.ts';
+import { joinCourseStageHistories, playResultFromCourseRun, resolveCourseRunScore } from './course.ts';
 
 const MD5 = ['1', '2', '3'].map((digit) => digit.repeat(32));
 
@@ -299,14 +294,4 @@ describe('joinCourseStageHistories', () => {
     const joined = joinCourseStageHistories([], [0, 0]);
     expect(joined.gaugeHistory.map((sample) => sample.progress)).toEqual([0, 0.5, 0.5, 1]);
   });
-});
-
-test('a course run’s target is the player’s option over the whole course', () => {
-  expect(resolveCourseRunTarget({ scoreTarget: 'MAX' }, 36)).toEqual({ exScore: 72, name: 'MAX' });
-  expect(resolveCourseRunTarget({ scoreTarget: 'RATE_AAA' }, 36)?.exScore).toBe(64);
-  expect(resolveCourseRunTarget({ scoreTarget: 'SCORE_RATE', scoreTargetRate: 50 }, 36)?.exScore).toBe(36);
-  // The next rank above the course's best: 57 of 72 is past AA (56), so AA+ (22/27).
-  expect(resolveCourseRunTarget({ scoreTarget: 'RANK_NEXT' }, 36, 57)?.exScore).toBe(59);
-  expect(resolveCourseRunTarget({ scoreTarget: 'IR_RANK_1' }, 36)).toBeUndefined();
-  expect(resolveCourseRunTarget({ scoreTarget: 'MAX' }, 0)).toBeUndefined();
 });

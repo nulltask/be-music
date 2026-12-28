@@ -189,6 +189,22 @@ describe('the scripts of a skin', () => {
     expect(values[2]).toEqual({ id: 'c' });
   });
 
+  it("reads bmz-player's conditions in a Lua skin, which has no global `number`", () => {
+    const skin = load(
+      'Theme/play.luaskin',
+      `return { type = 0, destination = {
+        { id = "a", draw = "number(19062) >= 0 && number(19061) < 0" }, { id = "b", op = { 19064, "option(1) && option(-2)" } },
+      } }`,
+    );
+    const destinations = skin.destination as unknown as ReadonlyArray<Record<string, unknown>>;
+    const bpm = (from: number, to: number) => ({ number: (id: number) => (id === 19062 ? from : to) });
+    expect(evaluate(destinations[0]!.draw, bpm(120, -60))).toBe(true);
+    expect(evaluate(destinations[0]!.draw, bpm(120, 180))).toBe(false);
+    const op = destinations[1]!.op as readonly unknown[];
+    expect(op[0]).toBe(19064);
+    expect(evaluate(op[1], { option: (id) => id === 1 })).toBe(true);
+  });
+
   it('reach nothing outside of the sandbox and end', () => {
     const skin = load(
       'Theme/play.json',

@@ -1,4 +1,5 @@
 import { readBlob } from '../storage/blob-read.ts';
+import { BundleAssembly, type AssembledBundle } from './bundle-assembly.ts';
 import { bundleMembers } from './bundle-members.ts';
 import { addOnBaseForRelease } from '../drafts/add-ons.ts';
 import { createUUIDv7, UUID_V7_RANDOM_BYTES, type Rights } from '@be-music/registry-schema';
@@ -203,46 +204,12 @@ async function storeAndConvert(
     cache.set(sha256, bytes);
     cached += bytes.length;
   };
-  // A group's bytes are put together as its files arrive, and the group is dropped once it is stored.
   const bundles = new Map<string, StoredBundle>();
-  const groupOf = new Map<
-    string,
-    {
-      files: readonly { sha256: string; size: number }[];
-      left: number;
-      bytes?: Uint8Array;
-      offsets: Map<string, number>;
-    }
-  >();
-  for (const files of input.groups) {
-    const offsets = new Map<string, number>();
-    let offset = 0;
-    for (const file of files) {
-      offsets.set(file.sha256, offset);
-      offset += file.size;
-    }
-    const group = { files, left: files.length, offsets };
-    for (const file of files) groupOf.set(file.sha256, group);
-  }
-  const addToGroup = async (sha256: string, bytes: Uint8Array): Promise<boolean> => {
-    const group = groupOf.get(sha256);
-    if (group === undefined) return false;
-    group.bytes ??= new Uint8Array(group.files.reduce((total, file) => total + file.size, 0));
-    group.bytes.set(bytes, group.offsets.get(sha256)!);
-    group.left -= 1;
-    if (group.left === 0) {
-      const whole = group.bytes;
-      group.bytes = undefined;
-      const sha256Bundle = await sha256HexAsync(whole);
-      await r2(() =>
-        ARTIFACTS.put(blobKey(sha256Bundle), whole, {
-          sha256: sha256Bundle,
-          httpMetadata: { contentType: BUNDLE_MEDIA_TYPE },
-        }),
-      );
-      bundles.set(bundleKey(group.files), { sha256: sha256Bundle, size: whole.length, offsets: group.offsets });
-    }
-    return true;
+  const assembly = new BundleAssembly(input.groups);
+  const storeBundle = async ({ files, bytes, offsets }: AssembledBundle) => {
+    const sha256 = await sha256HexAsync(bytes);
+    await r2(() => ARTIFACTS.put(blobKey(sha256), bytes, { sha256, httpMetadata: { contentType: BUNDLE_MEDIA_TYPE } }));
+    bundles.set(bundleKey(files), { sha256, size: bytes.length, offsets });
   };
   // A file to convert is held from its read to its results: the budget bounds what is in memory meanwhile.
   const holding = byteBudget(CONVERSION_BYTES_IN_FLIGHT);
@@ -290,14 +257,13 @@ async function storeAndConvert(
         input.crc32s?.set(file.sha256, crc32Update(0, bytes));
         await r2(() => ARTIFACTS.put(input.destination(file.sha256, file.size), bytes, options));
       }
-      const grouped = await addToGroup(file.sha256, bytes);
+      const bundle = assembly.add(file.sha256, bytes);
+      if (bundle !== undefined) await storeBundle(bundle);
       if (toConvert) {
         const results = await web!.convert(file.sha256, bytes);
         for (const result of results) keep(result.sha256, result.bytes);
       }
-      if (!grouped) {
-        keep(file.sha256, bytes);
-      }
+      if (!assembly.has(file.sha256)) keep(file.sha256, bytes);
     } else if (held) {
       // Nothing reads a large file here, so the blob is only looked at: a release must not name a blob that is gone.
       await r2(async () => {
@@ -340,7 +306,7 @@ async function storeAndConvert(
   const grouped = input.groups.map((files) =>
     files.flatMap((file) => bySha256.get(file.sha256) ?? []).filter((file) => !storedFirst.has(file.sha256)),
   );
-  const rest = unique.filter((file) => !storedFirst.has(file.sha256) && !groupOf.has(file.sha256));
+  const rest = unique.filter((file) => !storedFirst.has(file.sha256) && !assembly.has(file.sha256));
   await Promise.all([
     // In the groups' order and `OPEN_BUNDLES` groups at a time, so only that many bundles' bytes are in memory.
     runOpenGroups(grouped, OPEN_BUNDLES, Math.max(CONVERSIONS_IN_FLIGHT, others), storeOne),

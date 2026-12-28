@@ -12,15 +12,13 @@ import { unzipTask } from '../compute/tasks.ts';
 import { yieldToTask } from '../compute/yield.ts';
 import { seedLibraryChartPlayVariant, type ChartSourceKind, type LibraryChart } from '@be-music/player-scene-model';
 import {
-  basename,
-  dirname,
   findCaseInsensitiveMapPath,
   normalizePath,
   readFilesIntoEntryMap,
   runWithConcurrency,
 } from '@be-music/shared-utils/core';
 import type { BrowserAssetEntry, BrowserAssetSource, BrowserChartCollection, LoadProgressCallback } from './types.ts';
-import { createEagerDropPathPredicate, isChartFilePath } from '../browser/drop.ts';
+import { createEagerDropPathPredicate } from '../browser/drop.ts';
 import { restoreDeferredChartFields, restorePackedCollectionChart } from './compact-chart.ts';
 import {
   type BrowserDroppedFile,
@@ -36,6 +34,7 @@ import {
   type ChartCacheKeyBook,
   type ParsedChartCache,
 } from './parsed-chart-cache.ts';
+import { createLibraryChart, listChartPaths, splitDroppedArchives } from './library-chart.ts';
 import { hasChartSiblings, loadChartSiblings } from './chart-siblings.ts';
 import {
   chartFileHashesOfCacheKey,
@@ -447,7 +446,6 @@ export async function loadChartCollectionFromFiles(
   signal?.throwIfAborted();
   const sources: BrowserAssetSource[] = [];
   const looseFiles = new Map<string, BrowserAssetEntry>();
-  const looseLabels = new Set<string>();
   const errors: BrowserChartCollection['errors'] = [];
 
   // Materialize the iterable so we can report "X / N" totals up front. The callers always pass an array today, so this
@@ -456,16 +454,7 @@ export async function loadChartCollectionFromFiles(
   onProgress?.({ phase: 'reading', current: 0, total: fileList.length });
   // Split ZIPs out before the parallel-read pool so we can keep each archive's expansion tied to its own source label.
   // Everything else lands in the shared `looseFiles` map.
-  const zipFiles: BrowserDroppedFile[] = [];
-  const looseEntries: BrowserDroppedFile[] = [];
-  for (const file of fileList) {
-    if (extensionOf(file.name) === '.zip' && !file.webkitRelativePath) {
-      zipFiles.push(file);
-    } else {
-      looseEntries.push(file);
-      looseLabels.add(firstPathSegment(normalizePath(file.webkitRelativePath || file.name)) || file.name);
-    }
-  }
+  const { archives: zipFiles, loose: looseEntries, label: looseLabel } = splitDroppedArchives(fileList);
   // Defer EVERY song-bundle file. Charts get read on demand by the parse loop below (each chart's bytes are released as
   // soon as the parser produces its `BeMusicJSON`), and asset files (BGA images, audio, video, banner, …) stay as lazy
   // `File` references until gameplay-mount actually needs them. This keeps the at-rest heap to "parsed chart metadata
@@ -519,7 +508,7 @@ export async function loadChartCollectionFromFiles(
     sources.push({
       id: `files:${sources.length}`,
       kind: inferSourceKind(looseFiles),
-      label: looseLabels.size === 1 ? [...looseLabels][0]! : 'Dropped files',
+      label: looseLabel,
       files: looseFiles,
     });
   }
@@ -528,14 +517,7 @@ export async function loadChartCollectionFromFiles(
   // Build the chart-path lists in one pass per source so we don't sort + filter the full path table twice (once for the
   // count, once for the parse loop). Sort the chart paths only — the non-chart paths don't need ordering since they're
   // just asset lookups.
-  const chartPathsBySource = sources.map((source) => {
-    const paths: string[] = [];
-    for (const path of source.files.keys()) {
-      if (isChartFilePath(path)) paths.push(path);
-    }
-    paths.sort(JAPANESE_COLLATOR.compare);
-    return paths;
-  });
+  const chartPathsBySource = sources.map((source) => listChartPaths(source.files.keys()));
   const chartCount = chartPathsBySource.reduce((acc, list) => acc + list.length, 0);
   let parsedSoFar = 0;
   if (chartCount > 0) {
@@ -548,32 +530,11 @@ export async function loadChartCollectionFromFiles(
   /** The difficulty patches of the load, with the hash of the chart each names (`ParseChartTaskResult.targetHash`). */
   const patches = new Map<LibraryChart, string>();
   /** Lists a parsed chart: the library entry kept for as long as the chart is in the collection. */
-  const listChart = (
-    index: number,
-    { chart, scored, packed, strings, deferred, md5, targetHash }: ParseChartTaskResult,
-    key: string | undefined,
-  ): void => {
-    const { source, path } = items[index]!;
+  const listChart = (index: number, parsed: ParseChartTaskResult, key: string | undefined): void => {
     // The scored notes and the play variant they were read under, without timing every note: the list shows a count.
-    const libraryChart: LibraryChart = {
-      id: `${source.id}:${path}`,
-      sourceId: source.id,
-      sourceLabel: source.label,
-      sourceKind: source.kind,
-      chartPath: path,
-      directoryLabel: dirname(path) || source.label,
-      fileLabel: basename(path),
-      title: chart.metadata.title || basenameWithoutExtension(path),
-      subtitle: chart.metadata.subtitle,
-      artist: chart.metadata.artist,
-      genre: chart.metadata.genre,
-      playLevel: chart.metadata.playLevel,
-      bpm: chart.metadata.bpm,
-      // The notes the engine scores: a FREE ZONE of `17` / `27` is drawn only, a judged zone (KaleidBeat's) counts
-      // once without the scratch notes inside it, and mines / invisible objects are not notes. A long note counts once.
-      totalNotes: scored.notes,
-      chart,
-    };
+    const { source, path } = items[index]!;
+    const libraryChart = createLibraryChart(source, path, parsed);
+    const { chart, scored, packed, strings, deferred, md5, targetHash } = parsed;
     loadedCharts[index] = libraryChart;
     // Every parsed chart stays resident for as long as the song is in the collection, so trim it before keeping
     // it. Keep the play variant first, while the events are still plain objects: select screens filter the whole
@@ -785,12 +746,6 @@ function formatBytes(bytes: number): string {
   return `${gib.toFixed(gib >= 10 ? 0 : 1)} GiB`;
 }
 
-/**
- * `localeCompare(…, 'ja')` as one collator: the same order, without setting up a collator for each of the thousands of
- * comparisons a large drop's path sort makes.
- */
-const JAPANESE_COLLATOR = new Intl.Collator('ja');
-
 function inferSourceKind(files: ReadonlyMap<string, BrowserAssetEntry>): ChartSourceKind {
   for (const path of files.keys()) {
     if (path.includes('/')) return 'directory';
@@ -946,19 +901,4 @@ export function resolveChartBGAAsset(
     if (entry !== undefined) return { entry, path: found.path, key: found.key };
   }
   return undefined;
-}
-
-function basenameWithoutExtension(path: string): string {
-  const name = basename(path);
-  const dotIndex = name.lastIndexOf('.');
-  return dotIndex >= 0 ? name.slice(0, dotIndex) : name;
-}
-
-function firstPathSegment(path: string): string {
-  return normalizePath(path).split('/')[0] ?? '';
-}
-
-function extensionOf(path: string): string {
-  const dotIndex = path.lastIndexOf('.');
-  return dotIndex >= 0 ? path.slice(dotIndex).toLowerCase() : '';
 }

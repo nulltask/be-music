@@ -23,7 +23,12 @@ import { isFreeZoneNote, resolveFreeZoneEndBeat, resolveNoteDrawChannel } from '
 import { resolveConstantCutBeat } from '../../../chart/constant-cut.ts';
 import { resolvePedalSkinLane } from '../../../chart/pedal-lane.ts';
 import { Container, Graphics, Sprite, type Texture } from 'pixi.js';
-import { resolveConstantAlpha, type ConstantVisibility, type PlayJudgment } from '@be-music/player-scene-model';
+import {
+  resolveConstantAlpha,
+  type ConstantVisibility,
+  type PlayHistory,
+  type PlayJudgment,
+} from '@be-music/player-scene-model';
 import { findFirstIndexAtOrAfter } from '@be-music/shared-utils/core';
 import { resolveSideKeySlot } from '@be-music/player-engine/lanes';
 import type { PlayerUIFrameNote, PlayerUIFramePayload } from '@be-music/player-engine/signals';
@@ -280,7 +285,7 @@ export interface BeatorajaNoteFrameState {
   /** The play's bar lines, in beats. */
   readonly barLines?: ArrayLike<number>;
   /** The play's judgments so far, for a skin that lets missed notes fall (`note.dst2`). */
-  readonly judgments?: readonly PlayJudgment[];
+  readonly judgments?: PlayHistory<PlayJudgment>;
   /** How long after its time a missed note stays on the line before it falls, in ms. */
   readonly fallAfterMs?: number;
   readonly beatAtSeconds?: ((seconds: number) => number) | undefined;

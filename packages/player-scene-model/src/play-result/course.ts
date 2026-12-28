@@ -6,7 +6,6 @@ import type { BeMusicCourseReplay, ReplayCourseResult } from '@be-music/player-e
 import { resolveCourseView } from '../course-view/course-view.ts';
 import type { LibraryCourse } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
-import { resolveScoreTarget } from '../play-options/score-target.ts';
 import type { EarlyLateCount } from '../play-state/state.ts';
 import type { GaugeHistorySample, ScoreHistorySample } from '../play-state/types.ts';
 import type { PlayResult } from './result.ts';
@@ -104,24 +103,6 @@ function runTimingsOf(stages: readonly CourseStageHistory[]): {
   return timed.length > 0
     ? { judgeTimings: timed.flatMap(({ judgeTimings }) => judgeTimings!), playedNotes }
     : { playedNotes };
-}
-
-/**
- * The target a course run's result is compared with: the one of the player's options for the notes and the best EX score
- * of the whole course, as beatoraja 0.9.0's `CourseResult.updateCourseTarget` resolves it. `undefined` for a ranking or
- * rival target, whose score on the course is not known, and for a course without notes.
- */
-export function resolveCourseRunTarget(
-  options: Pick<PlayOptions, 'scoreTarget'> & Partial<Pick<PlayOptions, 'scoreTargetRate'>>,
-  noteCount: number,
-  bestEXScore?: number,
-): PlayResult['target'] {
-  const target = resolveScoreTarget(options.scoreTarget, {
-    totalNotes: noteCount,
-    ...(bestEXScore !== undefined ? { bestEXScore } : {}),
-    ...(options.scoreTargetRate !== undefined ? { rate: options.scoreTargetRate } : {}),
-  });
-  return target === undefined ? undefined : { exScore: target.exScore, name: target.label };
 }
 
 function addEarlyLate(a: EarlyLateCount, b: EarlyLateCount): EarlyLateCount {

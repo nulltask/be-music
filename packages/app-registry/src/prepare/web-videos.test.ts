@@ -4,7 +4,9 @@ import type { VideoConverter } from '../convert/converter.ts';
 import type { ClaimedJob, JobRunner } from '../jobs/runner.ts';
 import type { ScanReport } from '../scan/analyze.ts';
 import {
+  chooseVideoSource,
   convertWebVideos,
+  groupVideos,
   isBGAVideoSource,
   isWebVideoSource,
   pickVideoSource,
@@ -123,5 +125,47 @@ describe('convertWebVideos', () => {
       ['video', 0, 1],
       ['video', 0.5, 1],
     ]);
+  });
+});
+
+describe('groupVideos', () => {
+  const file = (path: string, sha256 = path, size = 1) => ({ path, sha256, size });
+
+  test('groups the named videos with every other format of the same folder and name', () => {
+    const files = [
+      file('song/bga.wmv'),
+      file('song/bga.mpg'),
+      file('song/end.avi'),
+      file('song/bga.wav'),
+      file('song/unused.mpg'),
+    ];
+    expect(groupVideos(files, ['song/bga.mpg', 'song/end.avi', 'song/bga.wav', 'song/missing.mpg'])).toEqual([
+      { named: [files[1]], candidates: [files[1], files[0]] },
+      { named: [files[2]], candidates: [files[2]] },
+    ]);
+  });
+
+  test('names a file two paths share once, and leaves out one too large to convert', () => {
+    const files = [file('a.mpg', 'same'), file('A.avi', 'same'), file('a.wmv', 'large', Number.MAX_SAFE_INTEGER)];
+    expect(groupVideos(files, ['a.mpg', 'A.avi'])).toEqual([{ named: [files[0]], candidates: [files[0]] }]);
+  });
+});
+
+describe('chooseVideoSource', () => {
+  const mpg = { path: 'bga.mpg', sha256: 'mpg' };
+  const mp4 = { path: 'bga.mp4', sha256: 'mp4' };
+
+  test('takes the largest frame measured, and the named file where none was', () => {
+    const group = { named: [mpg], candidates: [mpg, mp4] };
+    const frames = new Map([
+      ['mpg', { width: 320, height: 240 }],
+      ['mp4', { width: 640, height: 480 }],
+    ]);
+    expect(chooseVideoSource(group, frames)).toBe(mp4);
+    expect(chooseVideoSource(group, new Map())).toBe(mpg);
+  });
+
+  test('converts no video a browser plays as it is', () => {
+    expect(chooseVideoSource({ named: [mp4], candidates: [mp4] }, new Map())).toBeUndefined();
   });
 });

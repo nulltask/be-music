@@ -11,6 +11,7 @@ import { isRulesetId, resolveClearLamp, type ClearLamp, type ScoreSummary } from
 import type { CourseView } from '../course-view/course-view.ts';
 import type { LibraryChart } from '../library/entries.ts';
 import type { PlayOptions } from '../play-options/options.ts';
+import { playHistoryArray } from '../play-state/history.ts';
 import type { DisplayedScore } from '../play-state/judgment-totals.ts';
 import type { EarlyLateCount, PlayState } from '../play-state/state.ts';
 import type {
@@ -273,8 +274,8 @@ export function playResultFromPlayState(state: PlayState, facts: PlayResultFacts
     ...(facts.judgeRuleset !== undefined ? { judgeRuleset: facts.judgeRuleset } : {}),
     ...(facts.fast !== undefined ? { fast: facts.fast } : {}),
     ...(facts.slow !== undefined ? { slow: facts.slow } : {}),
-    judgeTimings: state.judgeTimings,
-    judgments: state.judgments,
+    judgeTimings: playHistoryArray(state.judgeTimings),
+    judgments: playHistoryArray(state.judgments),
     ...(facts.judgeWindows !== undefined ? { judgeWindows: facts.judgeWindows } : {}),
     earlyLate: state.earlyLate,
   };

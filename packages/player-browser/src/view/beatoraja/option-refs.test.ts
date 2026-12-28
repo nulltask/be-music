@@ -1,7 +1,8 @@
 import { createEmptyJSON } from '@be-music/chart-source';
 import { BEATORAJA_BUTTON } from '@be-music/skin-beatoraja';
 import { describe, expect, test } from 'vite-plus/test';
-import { chartOwnLongNoteMode, isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
+import { chartOwnLongNoteMode } from '../../chart/beatoraja/bmz-chart.ts';
+import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 
 describe('beatoraja option images on the decide, play and result screens', () => {
   test("shows the chart's own LN mode, else the player's LN MODE", () => {

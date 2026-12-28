@@ -114,10 +114,10 @@ const replayPresses = (
     .sort((left, right) => left.timeUs - right.timeUs)
     .map((event, seq) => ({ ...event, seq }));
 
-const exScores = (state: PlayState): number[] => state.scoreHistory.map((sample) => sample.exScore);
+const exScores = (state: PlayState): number[] => [...state.scoreHistory].map((sample) => sample.exScore);
 const timings = (state: PlayState) =>
-  state.judgeTimings.map(({ judge, channel, deltaMs }) => ({ judge, channel, deltaMs: Math.round(deltaMs) }));
-const gauges = (state: PlayState): number[] => state.gaugeHistory.map((sample) => sample.value);
+  [...state.judgeTimings].map(({ judge, channel, deltaMs }) => ({ judge, channel, deltaMs: Math.round(deltaMs) }));
+const gauges = (state: PlayState): number[] => [...state.gaugeHistory].map((sample) => sample.value);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -149,8 +149,8 @@ describe('a two-player play that seeks', () => {
     expect(exScores(second.playState)).toEqual([0, 2]);
     expect(gauges(play.playState)).toEqual(gauges(reached.first));
     expect(gauges(second.playState)).toEqual(gauges(reached.second));
-    expect(play.playState.scoreHistory.map((sample) => sample.progress)).toEqual([0, 0.125, 0.1875]);
-    expect(second.playState.scoreHistory.map((sample) => sample.progress)).toEqual([0, 0.125]);
+    expect([...play.playState.scoreHistory].map((sample) => sample.progress)).toEqual([0, 0.125, 0.1875]);
+    expect([...second.playState.scoreHistory].map((sample) => sample.progress)).toEqual([0, 0.125]);
     expect(play.playState).toMatchObject({ exScore: 4, combo: 2, maxCombo: 2, gaugeType: 'GROOVE' });
     expect(second.playState).toMatchObject({ exScore: 2, combo: 1, maxCombo: 1, gaugeType: 'HARD' });
     expect(second.score).toMatchObject({ perfect: 1, exScore: 2 });
@@ -197,7 +197,7 @@ describe('a two-player play that seeks', () => {
     expect(exScores(play.playState)).toEqual([0, 2, 3]);
     expect(exScores(second.playState)).toEqual([0, 1]);
     // Both players' timings sit on the one play clock: 1P's 990 ms and 2P's 1035 ms are 45 ms apart.
-    expect(second.playState.judgeTimings[0]!.atMs - play.playState.judgeTimings[0]!.atMs).toBeCloseTo(45);
+    expect(second.playState.judgeTimings.at(0)!.atMs - play.playState.judgeTimings.at(0)!.atMs).toBeCloseTo(45);
     await end();
   });
 

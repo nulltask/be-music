@@ -212,6 +212,7 @@ function harness(options: { charts?: LibraryChart[] } = {}) {
     },
     familyKits: {
       familyDispatchState: state,
+      prepareDecideVideos: vi.fn(),
       selectSoundSet: vi.fn((kitFamily: Family) => ({ selectBGM: { path: `${kitFamily}.ogg` } })),
     },
     lr2,
@@ -312,6 +313,8 @@ describe('SelectRoute: the first select screen', () => {
     expect(scene.options.audio).toBe(h.deps.audio);
     expect(scene.options.courseMaker).toBe(h.deps.courseMaker.maker);
     expect(scene.options.playerName?.()).toBe('NAME');
+    // The decide screen is too short to wait for its videos: they are transcoded from here on.
+    expect(h.deps.familyKits.prepareDecideVideos).toHaveBeenCalledOnce();
     // The router shows it as its select scene, and keeps it.
     expect(h.router.current).toBe(scene);
     expect(h.router.select).toBe(scene);

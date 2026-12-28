@@ -718,6 +718,17 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
       sceneModelAPI.recentJudgeTimings(BENCH_PLAYED, 16);
     },
   });
+  define('player-scene-model.playHistoryArray', {
+    run: () => {
+      sceneModelAPI.playHistoryArray(BENCH_PLAYED.gaugeHistory);
+    },
+  });
+  define('player-scene-model.skinPlayState', {
+    run: () => {
+      // A new state each time, as at every judgment of a play.
+      sceneModelAPI.skinPlayState({ ...BENCH_PLAYED });
+    },
+  });
   define('player-scene-model.resolveWhiteNumber', {
     run: () => {
       sceneModelAPI.resolveWhiteNumber({ laneBeats: 4, hiSpeed: 2.5, sudden: 0.3, bpm: 150 });
@@ -803,11 +814,6 @@ export function registerSceneModelExportsCases(define: DefineBenchmarkCase): voi
   define('player-scene-model.resolveCourseRunScore', {
     run: () => {
       sceneModelAPI.resolveCourseRunScore(BENCH_COURSE_RESULT, 'lr2');
-    },
-  });
-  define('player-scene-model.resolveCourseRunTarget', {
-    run: () => {
-      sceneModelAPI.resolveCourseRunTarget({ scoreTarget: 'RANK_NEXT' }, 1234, 2000);
     },
   });
   define('player-scene-model.playResultFromCourseRun', {
@@ -981,8 +987,8 @@ const BENCH_SCORE = {
   score: 333,
 };
 const BENCH_STAGE_HISTORY: sceneModelAPI.CourseStageHistory = {
-  gaugeHistory: BENCH_PLAYED.gaugeHistory,
-  scoreHistory: BENCH_PLAYED.scoreHistory,
+  gaugeHistory: sceneModelAPI.playHistoryArray(BENCH_PLAYED.gaugeHistory),
+  scoreHistory: sceneModelAPI.playHistoryArray(BENCH_PLAYED.scoreHistory),
   playSeconds: 100,
 };
 const BENCH_COURSE_RESULT: Parameters<typeof sceneModelAPI.playResultFromCourseRun>[1] = {

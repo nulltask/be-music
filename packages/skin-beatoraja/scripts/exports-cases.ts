@@ -970,4 +970,14 @@ export function registerBeatorajaSkinExportsCases(define: DefineBenchmarkCase): 
       skinAPI.isPerfectJudge('PERFECT');
     },
   });
+  define('skin-beatoraja.isBMZIndexId', {
+    run: () => {
+      skinAPI.isBMZIndexId(19_140);
+    },
+  });
+  define('skin-beatoraja.isBMZNumberId', {
+    run: () => {
+      skinAPI.isBMZNumberId(19_140);
+    },
+  });
 }

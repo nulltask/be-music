@@ -469,9 +469,13 @@ export class BeatorajaThemeService {
   /**
    * The beatoraja theme's decide skin for `song`, loaded as a scene kit, or `undefined` when there is none to show: no
    * beatoraja theme, no decide skin in it, or one that failed to load. The player's pick in the Options dialog wins over the
-   * discovery's (`theme.decideSkin`, not `decideCandidates[0]`, which is only the first in the file walk).
+   * discovery's (`theme.decideSkin`, not `decideCandidates[0]`, which is only the first in the file walk). `state` is
+   * what the skin's `main()` reads of the play about to start as it loads (`createBeatorajaDecideLoadState`).
    */
-  public async loadBeatorajaDecideKit(chartEntry: LibraryChart): Promise<DecideSceneKit | undefined> {
+  public async loadBeatorajaDecideKit(
+    chartEntry: LibraryChart,
+    state?: BeatorajaLuaRuntimeContext,
+  ): Promise<DecideSceneKit | undefined> {
     const bundle = this.beatorajaTheme;
     if (bundle === undefined) return undefined;
     const decideCandidates = bundle.theme.entries.filter((entry) => entry.header.type === BEATORAJA_SKIN_TYPE.DECIDE);
@@ -488,7 +492,7 @@ export class BeatorajaThemeService {
       files: bundle.files,
       entryPath: selectedEntry.entryPath,
       caches: this.beatorajaKitCaches,
-      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig),
+      runtimeContext: (skinConfig) => this.buildBeatorajaSkinLoadContext(chartEntry, skinConfig, state),
     });
     if (!load.ok) {
       gamereplay.warn(`beatoraja decide: ${load.message}`);

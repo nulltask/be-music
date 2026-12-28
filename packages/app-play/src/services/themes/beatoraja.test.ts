@@ -272,6 +272,14 @@ describe('BeatorajaThemeService kits', () => {
     expect(await service.loadBeatorajaDecideKit(chart())).toBeUndefined();
   });
 
+  test("a decide skin's script reads the play it is given as it loads", async () => {
+    const { service } = harness();
+    await drop(service, FULL());
+    await service.loadBeatorajaDecideKit(chart(), { number: (id) => (id === 96 ? 5 : undefined) });
+    const context = loadKit.mock.calls[0]![0].runtimeContext!({ option: {} } as unknown as BeatorajaSkinConfig);
+    expect(context.number?.(96)).toBe(5);
+  });
+
   test("a course run's result takes the COURSE_RESULT skin, falling back to the result skin", async () => {
     const { service } = harness();
     expect(await service.loadBeatorajaResultKit(chart(), true)).toBeUndefined();
