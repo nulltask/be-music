@@ -558,11 +558,16 @@ describe('evaluation budget (finding A7)', () => {
   test('a chart below the budget is not opaque', () => {
     const lines: string[] = ['#BPM 150', '#RANDOM 8'];
     for (let label = 1; label <= 8; label += 1) {
-      lines.push(`#IF ${label}`, '#RANDOM 4');
-      for (let inner = 1; inner <= 4; inner += 1) {
-        lines.push(`#IF ${inner}`, `#00${label}1${inner}:01`, '#ENDIF');
+      lines.push(`#IF ${label}`, `#00${label}11:01`);
+      // A nested #RANDOM counts in every outcome of the outer one, so each multiplies the paths (8 * 4 ** 3).
+      if (label <= 3) {
+        lines.push('#RANDOM 4');
+        for (let inner = 1; inner <= 4; inner += 1) {
+          lines.push(`#IF ${inner}`, `#00${label}1${inner + 1}:01`, '#ENDIF');
+        }
+        lines.push('#ENDRANDOM');
       }
-      lines.push('#ENDRANDOM', '#ENDIF');
+      lines.push('#ENDIF');
     }
     lines.push('#ENDRANDOM');
     const result = timed(lines.join('\n'));
