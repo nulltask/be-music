@@ -186,6 +186,7 @@ describe('ResultSession', () => {
       result,
       presentation: { courseResultSkin: false, courseJingles: false, quickRetry: true },
       inputOpenAtMs: 2500,
+      heldButtons: { start: false, select: false },
     });
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS - 1)).not.toHaveProperty('graphShownAtMs');
     expect(session.frame(2500 + RESULT_GRAPH_DRAW_MS + 16).graphShownAtMs).toBe(2500 + RESULT_GRAPH_DRAW_MS);
@@ -537,6 +538,21 @@ describe('ResultSession', () => {
     session.handleKey(key('Escape', 10));
     expect(audio.stopOwned).not.toHaveBeenCalled();
     expect(audio.playJingle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ResultSession: START and SELECT', () => {
+  it('shows on the frame which are held, until they are let go or the window loses focus', () => {
+    const { session } = createSession({ run: 'single' });
+    session.enter(0);
+    expect(session.frame(10).heldButtons).toEqual({ start: false, select: false });
+    session.handleKey(key('q', 20));
+    expect(session.frame(30).heldButtons).toEqual({ start: true, select: false });
+    session.handleKey(key('w', 40));
+    session.handleKey({ ...key('q', 50), type: 'up' });
+    expect(session.frame(60).heldButtons).toEqual({ start: false, select: true });
+    session.releaseKeys();
+    expect(session.frame(70).heldButtons).toEqual({ start: false, select: false });
   });
 });
 

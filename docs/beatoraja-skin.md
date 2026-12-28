@@ -540,7 +540,7 @@ skin's. The behaviour follows bmz-player's `docs/skin.md` at `4ba148f1e3f2076355
 | 1900-1902, 1916-1918                                  | all three    | The hi-speed: floating or not, the green number, NORMAL or CLASSIC, the level of NORMAL                  |
 | 1903-1915, 20500, 20501                               | all three    | The key mode the play is judged on; 1904 counts the lanes with the scratches                             |
 | 19180-19188, 20502, 20503                             | all three    | The key mode of the chart before BATTLE or 7 TO 9                                                        |
-| 1920, 1921, 1928; timers 19000, 19001, 19008, 19009   | play         | START (E1) and SELECT (E2)                                                                               |
+| 1920, 1921, 1928; timers 19000, 19001, 19008, 19009   | play, result | START (E1) and SELECT (E2)                                                                               |
 | 1971-1985                                             | play, result | The current, the next and the nearest grade, and the EX score from their borders                         |
 | 1986                                                  | all three    | The player had no record on the chart before this play                                                   |
 | 1987, 1988-1991                                       | all three    | The judge ruleset: beatoraja, DX or LR2                                                                  |

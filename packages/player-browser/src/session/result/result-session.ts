@@ -145,7 +145,7 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
   public readonly presentation: ResultPresentation;
   private readonly options: ResultSessionOptions;
   private entered = false;
-  /** The control buttons held, for a retry asked by keys held as the screen leaves. */
+  /** The control buttons held, for the frame and for a retry asked by keys held as the screen leaves. */
   private readonly buttons = createControlButtonTracker();
   /** When the leave key (Escape) went down, while it is down. */
   private leaveKeyDownAtMs: number | undefined;
@@ -325,6 +325,10 @@ export class ResultSession implements SceneSession<ResultFrame, ResultIntent> {
       ...(this.graphShownAtMs !== undefined ? { graphShownAtMs: this.graphShownAtMs } : {}),
       ...(this.updateShownAtMs !== undefined ? { updateShownAtMs: this.updateShownAtMs } : {}),
       ...(this.options.replaySlots !== undefined ? { replaySlots: this.options.replaySlots() } : {}),
+      heldButtons: {
+        start: this.buttons.isDown('1P-start') || this.buttons.isDown('2P-start'),
+        select: this.buttons.isDown('1P-select') || this.buttons.isDown('2P-select'),
+      },
       ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };

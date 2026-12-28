@@ -120,6 +120,30 @@ describe('BeatorajaResultView', () => {
     view.dispose();
   });
 
+  it('tells the skin that START and SELECT are held, by Lua and by the ids of bmz-player', async () => {
+    const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
+    const view = createView();
+    await view.attach(HOST, () => {});
+    const drawAt = (nowMs: number, start: boolean, select = false) => {
+      view.draw(frame({ clock: { nowMs, enteredAtMs: 1000 }, heldButtons: { start, select } }));
+      const { activeOps, getTimerStart } = update.mock.lastCall![0] as BeatorajaRenderContext;
+      return {
+        ops: [1920, 1921, 1928].filter((op) => activeOps.has(op)),
+        timers: [19000, 19001, 19008, 19009].map((id) => getTimerStart(id)),
+        lua: skinViewOptions(view).resolveHeldButtons?.(),
+      };
+    };
+    expect(drawAt(1200, false)).toMatchObject({ ops: [], lua: { start: false, select: false } });
+    expect(drawAt(1300, true)).toEqual({
+      ops: [1920, 1928],
+      timers: [300, undefined, 300, undefined],
+      lua: { start: true, select: false },
+    });
+    expect(drawAt(1400, false, true).ops).toEqual([1921, 1928]);
+    expect(drawAt(1500, false)).toMatchObject({ ops: [], timers: [undefined, undefined, undefined, 500] });
+    view.dispose();
+  });
+
   it('compares the run with the record before it, and names the player', async () => {
     const update = vi.spyOn(BeatorajaPlaySkinView.prototype, 'update').mockImplementation(() => undefined);
     const view = createView();
