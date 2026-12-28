@@ -29,15 +29,8 @@ import {
   resolvePlayableLongNoteMode,
   toUILongNoteMode,
 } from './judge-rules.ts';
-import {
-  advanceJudgeState,
-  detonateLandminesOnPress,
-  finalizeActiveLongNote,
-  laneHoldHistory,
-  processLandminePassage,
-  setHCNGaining,
-  startHCNPassing,
-} from './judge-core-advance.ts';
+import { advanceJudgeState, finalizeActiveLongNote, setHCNGaining, startHCNPassing } from './judge-core-advance.ts';
+import { detonateLandminesOnPress, laneHoldHistory, processLandminePassage } from './judge-core-mines.ts';
 import { recordLaneDown, recordLaneUp } from './lane-hold.ts';
 import type { ScratchSpin } from './scratch-spin.ts';
 import {
