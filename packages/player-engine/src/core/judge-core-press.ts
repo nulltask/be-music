@@ -1095,7 +1095,7 @@ function endsBackSpinScratchOnRelease(
 /**
  * How long (ms on the judge's clock) a long note released at `nowSec` waits before it settles: the ruleset's release
  * margin when the release would score an early BAD or worse before the tail (`JudgeManager` L509, L537), until the tail
- * for a better LN under `lnReleaseWaitsForTail` (`Infinity`), 0 otherwise.
+ * for a better LN under `lnReleaseWaitsForTail` (`Infinity`) that has the lane to itself, 0 otherwise.
  */
 function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, nowSec: number): number {
   const { config } = state;
@@ -1117,5 +1117,17 @@ function resolveLongNoteReleaseMarginMs(state: JudgeCoreState, channel: string, 
   // LN's timing is the head's when the head was further off than the release, so a late head settles at once.
   if (judge.signedDeltaMs >= 0) return 0;
   if (judge.kind === 'BAD' || judge.kind === 'POOR') return (marginUs / 1e6) * config.judgeMsPerChartSecond;
-  return waitsForTail ? Number.POSITIVE_INFINITY : 0;
+  return waitsForTail && !hasNoteInLongNote(state, channel, hold) ? Number.POSITIVE_INFINITY : 0;
+}
+
+/**
+ * Whether a note stands on the lane after the head of `hold` and no later than its tail. beatoraja drops such notes, so
+ * it has no rule for them. Here a release settles the long note at once, and the next press is free to hit the note.
+ */
+function hasNoteInLongNote(state: JudgeCoreState, channel: string, { note, endSeconds }: ActiveLongNoteState): boolean {
+  const noteTimes = state.scorableNoteSecondsByChannel.get(channel) ?? [];
+  const headUs = toJudgeUs(note.seconds);
+  let index = findFirstIndexNumberAtOrAfter(noteTimes, note.seconds);
+  while (index < noteTimes.length && toJudgeUs(noteTimes[index]!) === headUs) index += 1;
+  return index < noteTimes.length && toJudgeUs(noteTimes[index]!) <= toJudgeUs(endSeconds);
 }

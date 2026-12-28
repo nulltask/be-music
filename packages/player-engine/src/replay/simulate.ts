@@ -19,6 +19,7 @@ import {
   type SimMine,
   type SimNote,
   type SimView,
+  hasNoteInLongNote,
 } from './simulate-lane.ts';
 import {
   classifyJudge,
@@ -1180,7 +1181,7 @@ class ReplaySimulation {
         hold.pendingRelease = { atUs: clockUs + marginUs, tailDmUs: waitsForTail ? dmUs : undefined, ...released };
         return;
       }
-      if (released.judge < JUDGE_BAD && waitsForTail) {
+      if (released.judge < JUDGE_BAD && waitsForTail && !hasNoteInLongNote(lane, note, clockUs)) {
         hold.pendingRelease = { atUs: Number.POSITIVE_INFINITY, tailDmUs: dmUs, ...released };
         return;
       }

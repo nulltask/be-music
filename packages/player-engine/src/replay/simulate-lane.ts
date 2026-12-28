@@ -246,6 +246,19 @@ export function firstNoteInReach(notes: readonly SimNote[], pressUs: number, lat
 }
 
 /**
+ * Whether a note is on the lane after the head of `hold` and no later than its tail, at chart µs `viewUs`: a release
+ * then settles the LN at once, as in the engine's judge core.
+ */
+export function hasNoteInLongNote({ notes }: Pick<SimLane, 'notes'>, hold: SimNote, viewUs: number): boolean {
+  for (let index = firstNoteInReach(notes, hold.timeUs + 1, 0); index < notes.length; index += 1) {
+    const note = notes[index]!;
+    if (note.timeUs > hold.endTimeUs!) return false;
+    if (note.zone === undefined && isInView(note, viewUs)) return true;
+  }
+  return false;
+}
+
+/**
  * A note of a lane (`scratch`: a scratch lane) with its miss deadline under `config`. `entry` is what `#CONDITIONAL`
  * blocks have to do with it, and `chartMode` the mode of a long note that has none of its own.
  */
