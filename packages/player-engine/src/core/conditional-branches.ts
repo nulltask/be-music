@@ -10,13 +10,21 @@ import {
   type ResolvedVolumeChange,
   type TimedSampleTrigger,
 } from '@be-music/chart-model';
-import type { BMSConditionalBlock, BeMusicConditionalTag, BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
+import {
+  normalizeChannel,
+  type BMSConditionalBlock,
+  type BeMusicConditionalTag,
+  type BeMusicEvent,
+  type BeMusicJSON,
+} from '@be-music/chart-source';
 import {
   LANE_OBJECT_LISTS,
   chartPosition,
+  collectBlockLanes,
   collectSharedObjects,
   findMeetingBlocks,
   isLaneObject,
+  laneName,
   laneObjectKey,
   selectContestedObjects,
   type LaneObject,
@@ -299,7 +307,8 @@ export function addConditionalAlternatives(
 ): ConditionalAlternatives {
   const blocks = all.bms.conditionalBlocks;
   if (blocks === undefined || blocks.length === 0) return { chart: resolved };
-  const resolveAlternative = createAlternativeResolver(resolved, all, blocks, options);
+  const lanes = collectBlockLanes(all, blocks, options);
+  const resolveAlternative = createAlternativeResolver(resolved, all, blocks, options, lanes);
   const intervalsForChart = timingIntervals(all, blocks, resolved, resolveAlternative);
   const dynamicOptions = all.events.some(
     (event) => event.channel === 'A6' && (event.conditional || intervalsForChart?.length),
@@ -308,13 +317,14 @@ export function addConditionalAlternatives(
   const plan =
     dynamicOptions || liveScroll || (useLiveClock && intervalsForChart?.length) ? undefined : intervalsForChart;
   const collect = (intervals: readonly TimingInterval[] | undefined) =>
-    collectAlternatives(resolved, all, blocks, intervals, resolveAlternative);
+    collectAlternatives(resolved, all, blocks, intervals, resolveAlternative, lanes);
   const meeting = findMeetingBlocks(all);
   let alternatives = collect(meeting.length > 0 ? undefined : plan);
   const settles = meeting.length > 0 || alternatives.settles;
   // The notes a play settles follow a live clock, so no branch comes timed on its own.
   if (alternatives.settles && meeting.length === 0 && plan !== undefined) alternatives = collect(undefined);
-  if (settles && blocks.length > 1) addUnmetObjects(alternatives.lists, meeting, all, blocks, resolved, options);
+  if (settles && blocks.length > 1)
+    addUnmetObjects(alternatives.lists, meeting, all, blocks, resolved, options, lanes !== undefined);
   const intervals = settles ? undefined : plan;
   const { lists, timings } = alternatives;
   const changes = collectConditionalChanges(all, resolved, options, intervals ?? [], timings);
@@ -336,9 +346,13 @@ export function addConditionalAlternatives(
   };
 }
 
-/** Resolves the chart a branch makes in place of its block's default, with the other blocks at their defaults. */
+/**
+ * Resolves the chart a branch makes in place of its block's default, with the other blocks at their defaults. Without
+ * `whole`, a chart whose `lanes` are known can lack what the branch leaves as the default chart has it: the objects of
+ * the lanes the block does not change, and the BGM outside the blocks. Its tempo is always that of the branch.
+ */
 type AlternativeResolver = {
-  (block: number, branch: number): ResolvedChart;
+  (block: number, branch: number, whole?: boolean): ResolvedChart;
   /** Lets go of the charts of the branches of `block`. */
   forget: (block: number) => void;
 };
@@ -348,16 +362,24 @@ function createAlternativeResolver(
   all: BeMusicJSON,
   blocks: readonly BMSConditionalBlock[],
   options: ResolveChartOptions,
+  lanes: ReadonlyArray<ReadonlySet<string>> | undefined,
 ): AlternativeResolver {
   const filled = new Set<string>();
   for (const { conditional: tag } of all.events) if (tag) filled.add(tag.block + '/' + tag.branch);
+  const nesting = new Set(blocks.map(({ parent }) => parent?.block));
+  // An event without a lane here is in every chart: it can change the tempo, or it is a block's own.
+  const laneOf = all.events.map((event): string | undefined => {
+    if (isLaneObject(event)) return laneName(event.channel);
+    return event.conditional === undefined && normalizeChannel(event.channel) === '01' ? 'BGM' : undefined;
+  });
   // Every branch without an object makes the same chart.
-  const cache = new Map<number, Map<number, ResolvedChart>>();
-  const resolve = (block: number, branch: number): ResolvedChart => {
-    const charts = cache.get(block) ?? new Map<number, ResolvedChart>();
+  const cache = new Map<number, Map<string, ResolvedChart>>();
+  const resolve = (block: number, branch: number, whole = false): ResolvedChart => {
+    const charts = cache.get(block) ?? new Map<string, ResolvedChart>();
     cache.set(block, charts);
-    const nests = blocks.some(({ parent }) => parent?.block === block);
-    const slot = nests || filled.has(block + '/' + branch) ? branch : -1;
+    const changed = whole ? undefined : lanes?.[block];
+    const isOwn = nesting.has(block) || filled.has(block + '/' + branch);
+    const slot = `${isOwn ? branch : ''}/${changed === undefined}`;
     const cached = charts.get(slot);
     if (cached) return cached;
     // Resolve on the path to this branch, so a sibling's default cannot shadow the same lane.
@@ -374,7 +396,11 @@ function createAlternativeResolver(
         owner && choices[owner.block] !== owner.branch ? undefined : (path.get(index) ?? defaultBranchOf(current)),
       );
     }
-    const events = all.events.filter(({ conditional: tag }) => !tag || choices[tag.block] === tag.branch);
+    const events = all.events.filter(({ conditional: tag }, index) => {
+      if (tag && choices[tag.block] !== tag.branch) return false;
+      const lane = laneOf[index];
+      return changed === undefined || lane === undefined || changed.has(lane);
+    });
     const chart = resolveChart({ ...all, measures: resolved.source.measures, events }, options);
     charts.set(slot, chart);
     return chart;
@@ -402,30 +428,35 @@ function collectAlternatives(
   blocks: readonly BMSConditionalBlock[],
   intervals: readonly TimingInterval[] | undefined,
   resolveAlternative: AlternativeResolver,
+  lanes: ReadonlyArray<ReadonlySet<string>> | undefined,
 ): {
   lists: LaneObjects;
   timings: Map<number, Map<number, ResolvedChart['timing']>>;
   added: boolean;
   settles: boolean;
 } {
-  const shared = collectSharedObjects(resolved, blocks);
+  const shared = collectSharedObjects(resolved, blocks, lanes);
   const timings = new Map<number, Map<number, ResolvedChart['timing']>>();
   const added = Object.fromEntries(LANE_OBJECT_LISTS.map((list) => [list, []])) as unknown as LaneObjects;
   let adds = false;
   let crossesClock = false;
-  const intervalOf = (event: BeMusicEvent): TimingInterval | undefined =>
-    event.conditional
-      ? undefined
-      : intervals?.find((range) => chartPosition(event) > range.after && chartPosition(event) < range.until);
+  const intervalOf = (event: BeMusicEvent): TimingInterval | undefined => {
+    if (event.conditional || !intervals?.length) return undefined;
+    const at = chartPosition(event);
+    return intervals.find((range) => at > range.after && at < range.until);
+  };
+  const eventsOf = blocks.map((): BeMusicEvent[] => []);
+  for (const event of all.events) if (event.conditional) eventsOf[event.conditional.block]?.push(event);
   for (let block = 0; block < blocks.length; block += 1) {
-    const own = all.events.filter((event) => event.conditional?.block === block);
+    const own = eventsOf[block]!;
     const interval = intervals?.find((range) => range.block === block);
     const defaultBranch = baselineBranch(blocks, block);
     const onLanes = own.some(isLaneObject);
     const alternatives = blocks[block]!.branches.flatMap((_, branch) =>
       branch !== defaultBranch &&
       (interval !== undefined || onLanes || own.some(({ conditional }) => conditional!.branch === branch))
-        ? [{ branch, chart: resolveAlternative(block, branch) }]
+        ? // The clock of a branch moves everything up to the next block.
+          [{ branch, chart: resolveAlternative(block, branch, interval !== undefined) }]
         : [],
     );
     if (onLanes) for (const { chart } of alternatives) shared.compare(block, chart);
@@ -439,9 +470,9 @@ function collectAlternatives(
         const into: LaneObject[] = added[list];
         for (const item of chart[list]) {
           const { event } = item;
-          const isDecided = shared.isDecidedBy(block, list, item);
-          const clock = intervalOf(event);
           const isOwn = event.conditional?.block === block && event.conditional.branch === branch;
+          const isDecided = !isOwn && shared.isDecidedBy(block, list, item);
+          const clock = intervalOf(event);
           if (!isOwn && !isDecided && clock?.block !== block) continue;
           if (isDecided && clock !== undefined && clock.block !== block) crossesClock = true;
           const tagged = isOwn ? item : { ...item, event: { ...event, conditional: { block, branch } } };
@@ -492,9 +523,11 @@ function addUnmetObjects(
   blocks: readonly BMSConditionalBlock[],
   resolved: ResolvedChart,
   options: ResolveChartOptions,
+  areLanesApart: boolean,
 ): void {
   const objects = selectContestedObjects(all);
   if (objects.length === 0) return;
+  const laneOf = objects.map(({ channel }) => laneName(channel));
   const kindOf = (item: LaneObject): string =>
     `${laneObjectKey(item.event)}/${'kind' in item ? `${item.kind}/${item.endBeat !== undefined}` : ''}`;
   const known = new Map(LANE_OBJECT_LISTS.map((list) => [list, new Set(lists[list].map(kindOf))]));
@@ -510,8 +543,15 @@ function addUnmetObjects(
     for (const tag of together)
       for (let at: BeMusicConditionalTag | undefined = tag; at !== undefined; at = blocks[at.block]?.parent)
         path.add(`${at.block}/${at.branch}`);
+    const isOnPath = ({ conditional: tag }: BeMusicEvent): boolean =>
+      tag !== undefined && path.has(`${tag.block}/${tag.branch}`);
+    // The chart without a branch, which comes first, has all the other lanes play.
+    const changed =
+      areLanesApart && path.size > 0 ? new Set(laneOf.filter((_, index) => isOnPath(objects[index]!))) : undefined;
     // The tempo does not matter: the objects go on the default clock.
-    const events = objects.filter(({ conditional: tag }) => !tag || path.has(`${tag.block}/${tag.branch}`));
+    const events = objects.filter((event, index) =>
+      event.conditional ? isOnPath(event) : changed === undefined || changed.has(laneOf[index]!),
+    );
     const chart = resolveChart({ ...all, measures: resolved.source.measures, events }, options);
     const unmet = new Set<string>();
     for (const list of LANE_OBJECT_LISTS) {

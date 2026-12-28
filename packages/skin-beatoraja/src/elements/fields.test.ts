@@ -8,6 +8,7 @@ import {
   positiveIntField,
   sourceIdField,
   sourceIdValueField,
+  timerIdField,
 } from './fields.ts';
 
 const luaFunction: BeatorajaLuaFunctionValue = {
@@ -48,5 +49,15 @@ describe('beatoraja element field helpers', () => {
     expect(integerPropertyField(10)).toBe(10);
     expect(integerPropertyField(luaFunction)).toBe(luaFunction);
     expect(integerPropertyField({ kind: 'beatoraja-lua-function' })).toBeUndefined();
+  });
+});
+
+describe('timerIdField', () => {
+  it("reads a timer's id, and the scene's own clock for a negative or missing one", () => {
+    expect(timerIdField(143)).toBe(143);
+    expect(timerIdField(0)).toBe(0);
+    expect(timerIdField(-1)).toBe(0);
+    expect(timerIdField(undefined)).toBe(0);
+    expect(timerIdField('143x')).toBe(0);
   });
 });

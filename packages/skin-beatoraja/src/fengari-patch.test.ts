@@ -18,6 +18,10 @@ describe('the patch of fengari-web', () => {
     expect(bundle).not.toMatch(/\.next=null,(q\(|e=t\.ci)/);
   });
 
+  it('reads an escape LuaJ does not know as the character after the backslash', () => {
+    expect(bundle).not.toContain('invalid escape sequence');
+  });
+
   it('prints numbers with the function the skin elements use', () => {
     expect(bundle.match(/lua_number2str=function luaNumberText\(/g)).toHaveLength(1);
   });

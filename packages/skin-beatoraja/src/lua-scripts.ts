@@ -1,9 +1,11 @@
 // Texts in the place of a property: `"draw": "number(100) > 5"`, `value = "score"`. beatoraja reads one as a property's
-// name and, where it is none, as Lua (`JsonSkinSerializer.LuaScriptSerializer`, `LuaSkinLoader.serializeLuaScript`).
+// name and, where it is none, as Lua (`JsonSkinSerializer.LuaScriptSerializer`, `LuaSkinLoader.serializeLuaScript`). An
+// op may also be a condition of bmz-player's (`bmz-conditions.ts`).
 //
 // This runs once over a loaded skin and puts the id of the name or the function of the script in its place, so what
 // reads the skin after it meets no text.
 
+import { compileBMZCondition } from './bmz-conditions.ts';
 import { isBeatorajaLuaFunctionValue, type BeatorajaLuaScriptCompiler } from './lua.ts';
 import { beatorajaPropertyId } from './property-names.ts';
 
@@ -80,7 +82,7 @@ function readProperty(
   }
   switch (property) {
     case 'option':
-      return optionId(text) ?? compile('expression', text);
+      return optionId(text) ?? compileBMZCondition(text) ?? compile('expression', text);
     case 'number':
     case 'rate':
     case 'text':

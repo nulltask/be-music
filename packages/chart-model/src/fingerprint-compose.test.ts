@@ -98,6 +98,25 @@ describe('matchChartDocumentOutcome', () => {
     expect(matchChartDocumentOutcome(chart.document, emptied)).toBe('undecidable');
   });
 
+  test('narrows to a leaf whose mine a note takes the place of', () => {
+    const chart = chartOf([
+      '#00111:0101',
+      ...randomBlocks(3),
+      '#RANDOM 2',
+      '#IF 1',
+      '#001D1:0A',
+      '#ENDIF',
+      '#ENDRANDOM',
+    ]);
+    expect(
+      matchChartDocumentOutcome(
+        chart.document,
+        chart.play(() => 0),
+        8,
+      ),
+    ).toBe('outcome');
+  });
+
   test('gives up over the limit when the play document does not narrow the factors', () => {
     const chart = chartOf(['#00111:0101', ...randomBlocks(3)]);
     const outcome = chart.play(() => 0);

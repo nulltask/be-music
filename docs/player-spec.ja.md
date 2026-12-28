@@ -277,13 +277,14 @@ bmson の `l`、FREE ZONE (`17` / `27`)、BMS の `#LNOBJ`、BMS legacy LN (`#mm
 残りのノートは判定・描画せず、`summary.total` にも数えません。BMS では、後の行に置き換えられたオブジェクトはキー音ごと捨てます。ロングノートに隠れたタップのキー音は、採用したノートと同じ `#WAVxx` でない限り、そのノートの時刻に BGM として鳴らします。
 bmson では 1 つの判定ノートの `soundEvents` に、代表の `event` を含む構成イベントをすべて保持します。早押し・遅押し・レーンの空打ち音・リプレイでも、そのノートへの入力時に全スライスを鳴らし、ミス時は鳴らしません。AUTO は譜面時刻に全スライスを予約します。最初の sound channel のノートと同じ長さのノートだけを重ねます。長さの異なるノート（ロングノートに重なったタップを含む）は、beatoraja と同じく音ごと捨てます（[BMSONDecoder](https://github.com/exch-bms2/jbms-parser/blob/8108cd54a19275810e1f5d2c9586f008eb6db95e/src/bms/model/BMSONDecoder.java#L243-L306)。beatoraja は警告を記録します）。譜面はそのまま読み込めます。
 解決済みの譜面は残りの構成ノートを確認用の `shadowedNotes` として返します（`extractTimedNotes` も同じ）。bmson のホストはこれを BGM として予約しません。
-地雷と不可視ノートはまとめません。
+地雷はレーンの位置ごとに前の行のものを 1 つだけ残します。不可視ノートはまとめません。
 `#CONDITIONAL` ブロックがあるときは、採った分岐のノートを譜面の行として扱い、その位置に残るノートを分岐を選ぶたびに決めます（[KaleidBeat の拡張](./research/kaleidbeat-extensions.ja.md#conditional)）。
 
 ### 地雷
 
 地雷チャンネルは、対応する playable lane に写像したうえで別配列として保持します。
 地雷は `summary.total` に含めません。
+同じレーンのノートと同じ位置の地雷と、ロングノートの始点から終点までにある地雷は、beatoraja と同じく捨てます。LR2 もロングノートの中のものは捨てますが、通常ノートと同じ位置ではどちらが残るか定まりません（[互換仕様](./format-compat-bms.ja.md#26-地雷)）。
 
 地雷がいつ爆発するかは判定 ruleset が決めます（[`definitions.ts`](../packages/player-engine/src/ruleset/definitions.ts) の `mineTrigger`）。engine と replay simulator は同じ規則を使います。ダメージモデルはどの ruleset でも同じです（beatoraja `JudgeManager` で確認）。
 
@@ -333,8 +334,7 @@ bmson の `keyboard-24k` / `keyboard-24k-double` は `24 KEY SP` / `48 KEY DP` �
 キーボード譜面も 7 / 9 KEY とは判定しません。`generic-Nkeys` は `N KEY GENERIC` を選び、ほかの hint はレーンによる判定に
 任せます。譜面自身が宣言する鍵モード（`bms.keyMode` と LRX のレーン種別）も、レーンより先に見ます。variant をすでに
 知っている host は `PlayerOptions.playVariant` で明示できます。レーン使用は `1x` / `2x` のレーンチャンネルと `5x` / `6x` の
-`#LNTYPE` ロングノートチャンネルで数え、地雷と不可視オブジェはレーンモードを変えません。そのため、これらが beatoraja
-ruleset の 5 KEY / 7 KEY 判定幅を切り替えることもありません。判定順は
+`#LNTYPE` ロングノートチャンネルで数えます。地雷と不可視オブジェは、2P 側と 6 / 7 鍵の列の判定でだけ数えます。判定順は
 [BMS 仕様 — player 固有挙動](./bms-spec.ja.md#player-固有挙動) にあります。モードを表す拡張子は `.pms` と `.n2s` だけで、それ以外の
 拡張子では使われているレーンで決めます。そのため 6 / 7 鍵の列がない `.bme` 譜面は、beatoraja と同じく `5 KEY SP` /
 `5 KEY DP` です。

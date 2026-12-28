@@ -13,6 +13,7 @@ export * from './registry.ts';
 
 // LR2 family registration entry + the targeted public texture helper.
 export * from './lr2/family.ts';
+export { prepareLR2DecideVideos } from './lr2/scene-textures.ts';
 export { loadTextureFromBytes } from './lr2/textures.ts';
 
 // beatoraja family — theme loaders, audio / fonts / textures.

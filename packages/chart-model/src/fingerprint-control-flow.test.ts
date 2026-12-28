@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { parseBMS, resolveBMSControlFlowWithDraws } from '../../chart-parser/src/index.ts';
 import { drawRandomOutcomes, type RandomDraws } from './control-flow.ts';
+import { resolveChart } from './resolved-chart.ts';
 import { createOutcomeComposer, expandChartFingerprintDocument } from './fingerprint-compose.ts';
 import {
   canonicalizeFingerprintDocument,
@@ -35,7 +36,9 @@ const CONTENT_LINES: ReadonlyArray<(pick: (n: number) => number) => string> = [
   (pick) => `#00${pick(3) + 1}SC:${['01', '0001'][pick(2)]}`,
   (pick) => `#00${pick(3) + 1}SP:${['01', '0001', '02'][pick(3)]}`,
   (pick) => `#00${pick(3) + 1}02:${['0.75', '1.5', '1'][pick(3)]}`,
-  (pick) => `#00${pick(3) + 1}D1:${['0A', '01'][pick(2)]}`,
+  // Mines, also at the place of a note or of each other, and invisible objects, on lanes that can decide the lane mode.
+  (pick) => `#00${pick(3) + 1}${['D1', 'D1', 'D2', 'D8', 'E3'][pick(5)]}:${['0A', '01', '000A', '00050000'][pick(4)]}`,
+  (pick) => `#00${pick(3) + 1}${['31', '39', '42'][pick(3)]}:01`,
   (pick) => `#BPM01 ${[200, 300, 120][pick(3)]}`,
   (pick) => `#BPM02 ${[180, 150][pick(2)]}`,
   (pick) => `#STOP01 ${[48, 96][pick(2)]}`,
@@ -180,6 +183,15 @@ function checkAgainstParser(text: string, label: string): number {
   for (const vector of outcomes) {
     const draws = drawsFor(text, vector);
     const expected = createPlayFingerprintDocument(resolveBMSControlFlowWithDraws(json, draws), OPTIONS);
+    // The Resolved layer plays what the fingerprint lists.
+    const resolved = resolveChart(resolveBMSControlFlowWithDraws(json, draws), OPTIONS);
+    expect(expected.laneMode, `${label}\n${text}`).toBe(resolved.playVariant);
+    expect(
+      expected.mines
+        .flatMap(({ m, lane, damage }) => (damage.startsWith('-') ? [] : [`${m}/${lane}/${damage}`]))
+        .sort(),
+      `${label}, outcome ${vector.join(',')}\n${text}`,
+    ).toEqual(resolved.mines.map(({ event, channel, damage }) => `${event.measure}/${channel}/${damage}`).sort());
     const composed = compose(draws);
     expect(composed, `${label}, outcome ${vector.join(',')}\n${text}`).toEqual(expected);
     const key = canonicalizeFingerprintDocument(expected);
@@ -355,6 +367,43 @@ describe('reviewer repros (finding A6)', () => {
         '#002I1:01',
         '#ENDIF',
         '#ENDRANDOM',
+      ],
+    ],
+    [
+      'a mine in one block at the place of a note in another',
+      [
+        '#BPM 150',
+        '#00111:01',
+        '#002D1:0A',
+        '#RANDOM 2',
+        '#IF 1',
+        '#00211:01',
+        '#ENDIF',
+        '#ENDRANDOM',
+        '#RANDOM 2',
+        '#IF 1',
+        '#001D1:0A',
+        '#ENDIF',
+        '#IF 2',
+        '#002D1:05',
+        '#ENDIF',
+        '#ENDRANDOM',
+      ],
+    ],
+    [
+      'mines of two blocks at one position',
+      [
+        '#BPM 150',
+        '#00111:01',
+        ...['0A', '05'].flatMap((value) => ['#RANDOM 2', '#IF 1', `#002D2:${value}`, '#ENDIF', '#ENDRANDOM']),
+      ],
+    ],
+    [
+      'a mine and an invisible object of two blocks that decide the lane mode together',
+      [
+        '#BPM 150',
+        '#00111:01',
+        ...['D8', '41', '31'].flatMap((channel) => ['#RANDOM 2', '#IF 1', `#002${channel}:01`, '#ENDIF', '#ENDRANDOM']),
       ],
     ],
     [

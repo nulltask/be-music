@@ -305,6 +305,22 @@ async function defaultPreviewExists(
   return exists;
 }
 
+/** The files of each package by path in lower case, the first of a name: a play reads hundreds of them. */
+const filesOfPackage = new WeakMap<BemuseAssetIndex, Map<string, BemuseAssetIndex['files'][number]>>();
+
+function packedFiles(index: BemuseAssetIndex): Map<string, BemuseAssetIndex['files'][number]> {
+  let files = filesOfPackage.get(index);
+  if (files === undefined) {
+    files = new Map();
+    for (const file of index.files) {
+      const path = songRelativePath(file.name).toLowerCase();
+      if (!files.has(path)) files.set(path, file);
+    }
+    filesOfPackage.set(index, files);
+  }
+  return files;
+}
+
 async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, now, signal }: SongContext): Promise<{
   files: BrowserDroppedFile[];
   song: BemuseServerSong;
@@ -329,8 +345,7 @@ async function readSong({ track, folder, fetcher, chunks, cached, remoteStore, n
   let renewed: Promise<BemuseAssetIndex | undefined> | undefined;
   const readPacked = async (name: string): Promise<Uint8Array> => {
     const from = async (index: BemuseAssetIndex) => {
-      const lower = name.toLowerCase();
-      const file = index.files.find((entry) => songRelativePath(entry.name).toLowerCase() === lower);
+      const file = packedFiles(index).get(name.toLowerCase());
       if (file === undefined) throw new Error(`${name} is not in the song's package`);
       return extractBemuseAssetFile(
         await chunks.payload(index.chunkURLs[file.chunk]!, index.chunkHashes[file.chunk]),
@@ -493,6 +508,21 @@ export async function keepBemuseLibraryIndex(
     bytes: new TextEncoder().encode(JSON.stringify(index)),
     fetchedAt: Date.now(),
   });
+}
+
+/** The parse keys of `index` that still hold: those of the songs `songs` lists with the same files as it does. */
+export function reusableChartKeys(
+  index: BemuseLibraryIndex | undefined,
+  songs: readonly IndexedBemuseSong[],
+): Map<string, string> {
+  if (index === undefined) return new Map();
+  const before = new Map(index.songs.map(({ folder, track }) => [folder, bemuseTrackVersionJSON(track)]));
+  const unchanged = new Set<string>();
+  for (const { folder, track, paths } of songs) {
+    if (before.get(folder) !== bemuseTrackVersionJSON(track)) continue;
+    for (const path of paths) unchanged.add(`${folder}/${path}`);
+  }
+  return new Map(index.chartKeys.filter(([path]) => unchanged.has(path)));
 }
 
 /** Rebuilds the last file inventory. The first read of a song connects its files to the usual Bemuse readers. */

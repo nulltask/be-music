@@ -185,3 +185,32 @@ test('a Bemuse server added while the play holds the library still is read once 
   await loading;
   expect(fetched).toHaveBeenCalled();
 });
+
+test('Bemuse servers are read at once and listed in the order given, a failed one left out', async () => {
+  stubStorage({ [COURSE_TABLE_URLS_STORAGE_KEY]: '[]', [BEMUSE_SERVER_URLS_STORAGE_KEY]: '[]' });
+  const urlOf = (name: string) => `https://${name}.example.org/index.json`;
+  const answers = new Map<string, () => void>();
+  const fetched = vi.fn(async (url: string) => {
+    if (url.endsWith('.bms')) return new Response(`#TITLE ${new URL(url).host}\n#00111:01\n`);
+    if (!url.endsWith('/index.json')) return new Response('missing', { status: 404 });
+    await new Promise<void>((resolve) => answers.set(url, resolve));
+    if (url === urlOf('down')) throw new TypeError('Failed to fetch');
+    return Response.json({ songs: [{ path: 'song', bemusepack_url: null, charts: [{ file: 'a.bms' }] }] });
+  });
+  vi.stubGlobal('fetch', fetched);
+  const { library } = harness();
+  const urls = ['first', 'down', 'second'].map(urlOf);
+  const loading = library.loadBemuseServers([...urls, urls[0]!]);
+  // Every index is asked for before any has answered, a repeated one once.
+  await vi.waitFor(() => expect([...answers.keys()]).toEqual(urls));
+  for (const url of [...urls].reverse()) {
+    answers.get(url)!();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await loading;
+  expect(library.collection.charts.map(({ chart }) => chart.metadata.title)).toEqual([
+    'first.example.org',
+    'second.example.org',
+  ]);
+  expect(fetched.mock.calls.filter(([url]) => url === urls[0])).toHaveLength(1);
+});

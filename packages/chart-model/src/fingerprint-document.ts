@@ -84,6 +84,8 @@ export interface FingerprintLaneModeInputs {
   lrxLaneType?: number;
   /** The lanes KaleidBeat potions and dummy objects use outside control flow; omitted when there are none. */
   extensionLanes?: readonly string[];
+  /** The lanes mines and invisible objects use outside control flow, of `18`, `19` and `2x`; omitted when there are none. */
+  unjudgedLanes?: readonly string[];
 }
 
 export interface FingerprintDeltaLists {
@@ -101,6 +103,8 @@ export interface FingerprintHeaderChange {
   player3?: boolean;
   /** The lanes the outcome's potions and dummy objects use, those outside control flow included. */
   extensionLanes?: readonly string[];
+  /** The lanes the outcome's mines and invisible objects use, as `lanes.unjudgedLanes` lists them. */
+  unjudgedLanes?: readonly string[];
   /** The outcome's gameplay options in full; `{}` when the outcome has none. */
   playOptions?: FingerprintPlayOptions;
 }

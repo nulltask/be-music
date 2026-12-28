@@ -1,3 +1,4 @@
+import { skinPropertyOps } from './bmz-buttons.ts';
 import { followConditionalTimeline, type ConditionalTimeline } from './play/conditional-layout.ts';
 import { resolveConstantDurationMs, type ChartConstantLatch } from '../../chart/chart-constant.ts';
 import { chartDeclaredOptions } from '../../chart/chart-declared-options.ts';
@@ -44,7 +45,7 @@ import {
   type BeatorajaSkin,
   type BeatorajaSkinConfig,
 } from '@be-music/skin-beatoraja';
-import { withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
+import { resolveBMZBPMLeadMs, withBeatorajaCourseStageOps } from '@be-music/skin-beatoraja/scene';
 import type { BeMusicEvent, BeMusicJSON } from '@be-music/chart-source';
 import {
   createBeatAtSecondsResolverFromTimingResolver,
@@ -86,7 +87,7 @@ import type {
 } from '../types.ts';
 import { isGaugeRef, resolveBeatorajaOptionRef } from './option-refs.ts';
 import { BeatorajaPlayBridge } from './play-bridge.ts';
-import { beatorajaPlayBridgeFrame, beatorajaPlayBridgeStart } from './play-bridge-frame.ts';
+import { beatorajaPlayBridgeFrame, beatorajaPlayBridgeStart, type RecordedPlay } from './play-bridge-frame.ts';
 import { resolveBGASizeStretch } from './play/bga-surface.ts';
 import { BeatorajaPlayStage, type BeatorajaPlayBGA, type BeatorajaPlayChartLayout } from './play-stage.ts';
 import {
@@ -154,6 +155,12 @@ function resolveSkinConfigOps(
   return withBeatorajaCourseStageOps(buildBaseOpSet(skinConfig?.option), course);
 }
 
+/** What a skin tells bmz-player's ids: the ops its own options take, and when it announces a BPM change. */
+function readBMZSkin(skin: BeatorajaSkin): { readonly skinOps: ReadonlySet<number>; readonly bpmLeadMs?: number } {
+  const bpmLeadMs = resolveBMZBPMLeadMs((skin as { bmzBpmChangePreview?: unknown }).bmzBpmChangePreview);
+  return { skinOps: skinPropertyOps(skin), ...(bpmLeadMs !== undefined ? { bpmLeadMs } : {}) };
+}
+
 /** What the beatoraja play view reads of the running play: the play session's members of these names. */
 export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPreparedScroll {
   readonly conditionalChart?: BeMusicJSON;
@@ -184,7 +191,7 @@ export interface BeatorajaPlayRuntime extends ConditionalTimeline, BeatorajaPrep
     /** How the BGA fills a destination without a `stretch`. */
     readonly bgaSize?: 'NORMAL' | 'EXTEND';
     /** The replay played back, when the play is one's. */
-    readonly replay?: unknown;
+    readonly replay?: RecordedPlay;
     /** The BATTLE option. */
     readonly battleMode?: PlayFrame['playOptions']['battleMode'];
   };
@@ -479,8 +486,10 @@ export class BeatorajaPlayView implements PlayView {
     const { play } = this;
     const judgePlates = countJudgePlates(skin);
     const bombJudge = Number((skin as { judgetimer?: unknown }).judgetimer ?? Number.NaN);
+    const start = beatorajaPlayBridgeStart(play, this.options.autoPlay === true);
     const bridge = new BeatorajaPlayBridge({
-      ...beatorajaPlayBridgeStart(play, this.options.autoPlay === true),
+      ...start,
+      bmz: { ...start.bmz, ...readBMZSkin(skin) },
       ...(this.play.footPedalChannel !== undefined
         ? {
             footPedal: {
@@ -723,7 +732,7 @@ export class BeatorajaPlayView implements PlayView {
     );
     this.chartText.attachCanvas(stage.canvas);
     this.chartText.show({
-      text: frame.chartText ?? '',
+      text: bridge.drawsChartText ? '' : (frame.chartText ?? ''),
       stage: { width: stage.width, height: stage.height },
       screen: host.app.screen,
       opacity: stage.canvas.alpha,
@@ -777,6 +786,8 @@ export class BeatorajaPlayView implements PlayView {
     const bridge = this.bridge;
     if (bridge === undefined) return;
     bridge.setBaseOps(resolveSkinConfigOps(kit.kit.skinConfig, this.options.course));
+    const { skinOps, bpmLeadMs } = readBMZSkin(kit.kit.skin);
+    bridge.setBMZSkin(skinOps, bpmLeadMs);
     for (const [id, value] of resolveSkinCustomOffsets(kit.kit)) bridge.setOffset(id, value);
     this.buildStage();
     log.info('beatoraja play skin replaced', {

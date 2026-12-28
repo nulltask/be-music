@@ -245,3 +245,17 @@ describe('relaxBeatorajaJSON — run copying', () => {
     expect(relaxBeatorajaJSON(text)).toBe(text);
   });
 });
+
+describe('parseBeatorajaSkinJSON — text encoding', () => {
+  it('reads a Shift_JIS skin, whose characters may end in a backslash byte', () => {
+    // 0x95 0x5c is \u8868: read as UTF-8, its second byte escapes the closing quote.
+    const bytes = Uint8Array.from([...new TextEncoder().encode('{"name":"'), 0x95, 0x5c, 0x22, 0x7d]);
+    expect(parseBeatorajaSkinJSON(bytes)).toEqual({ name: '\u8868' });
+  });
+
+  it('reads a UTF-8 skin, with or without a byte order mark', () => {
+    const encode = (text: string) => new TextEncoder().encode(text);
+    expect(parseBeatorajaSkinJSON(encode('{"name":"\u8868"}'))).toEqual({ name: '\u8868' });
+    expect(parseBeatorajaSkinJSON(encode('\ufeff{"name":"\u8868"}'))).toEqual({ name: '\u8868' });
+  });
+});

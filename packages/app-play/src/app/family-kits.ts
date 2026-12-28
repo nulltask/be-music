@@ -3,7 +3,8 @@ import type { ResolvedPlayChart } from '@be-music/player-engine';
 // (beatoraja → LR2 → built-in), over what the theme services have loaded (`family-dispatch.ts`).
 
 import type { DecideSceneKit, PlaySceneKit, SelectSceneKit } from '@be-music/player-browser/host';
-import type { SkinFamilyId } from '@be-music/player-browser/skin';
+import { prepareLR2DecideVideos, type SkinFamilyId } from '@be-music/player-browser/skin';
+import type { BeatorajaLuaRuntimeContext } from '@be-music/skin-beatoraja';
 import { pickLR2PlaySkin } from '@be-music/skin-lr2';
 import {
   resolveListedChart,
@@ -85,19 +86,28 @@ export class FamilyKits {
     return family === 'beatoraja' ? this.beatoraja.selectSoundSet() : this.lr2.selectSoundSet();
   }
 
+  /** Gets the videos of the LR2 decide screen ready, when that screen follows the select screen about to load. */
+  public prepareDecideVideos(): void {
+    const { decideSkin } = this.lr2;
+    if (decideSkin === undefined || pickActiveFamilyForScene(this.familyDispatchState(), 'decide') !== 'lr2') return;
+    prepareLR2DecideVideos(decideSkin);
+  }
+
   /**
    * The kit the decide splash of `family` is drawn with, or `undefined` for no splash: the beatoraja theme's decide
    * entry, the LR2 theme's decide skin, or the Be-Music Skin's decide screen. A Be-Music Skin's decide screen hands over
    * to the LR2 / default gameplay preloaded behind it, so it is skipped when the play itself runs on a beatoraja theme.
+   * `loadState` is what a beatoraja skin reads of the play as it loads (`createBeatorajaDecideLoadState`).
    */
   public async decideKitFor(
     family: SkinFamilyId,
     chartEntry: LibraryChart,
     playsOnBeatoraja: boolean,
+    loadState?: BeatorajaLuaRuntimeContext,
   ): Promise<DecideSceneKit | undefined> {
     switch (family) {
       case 'beatoraja':
-        return this.beatoraja.loadBeatorajaDecideKit(chartEntry);
+        return this.beatoraja.loadBeatorajaDecideKit(chartEntry, loadState);
       case 'lr2':
         return this.lr2.decideSkin !== undefined
           ? { family: 'lr2', skin: this.lr2.startingSkin(this.lr2.decideSkin) }

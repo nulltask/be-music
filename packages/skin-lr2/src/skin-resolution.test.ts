@@ -85,6 +85,26 @@ describe('LR2 CSV resolution declarations', () => {
     const directives = '#INFORMATION,0,Sized,Be-Music,,0,1920,1080\n#RESOLUTION,1';
     expect(loadSkin(directives)).toMatchObject({ width: 1280, height: 720 });
   });
+
+  it.each(['#RESOLUTION,3', '#INFORMATION,0,Sized,Be-Music,,0,3840,2160'])(
+    'ignores a size an included file declares: %s',
+    (directive) => {
+      const encode = (rows: readonly string[]) => new TextEncoder().encode(rows.join('\n'));
+      const included = [
+        directive,
+        '#IMAGE,chrome.png',
+        '#SRC_IMAGE,0,0,0,0,100,100,1,1,0,0',
+        '#DST_IMAGE,0,0,0,0,1280,720,0,255,255,255,255',
+      ];
+      const skin = loadLR2SkinFromSourceFiles(
+        new Map([
+          ['theme/play.lr2skin', encode(['#INFORMATION,0,Included,Be-Music', '#INCLUDE,parts.csv'])],
+          ['theme/parts.csv', encode(included)],
+        ]),
+      );
+      expect(skin).toMatchObject({ width: 1280, height: 720 });
+    },
+  );
 });
 
 describe('the canvas of a skin read again for a state', () => {

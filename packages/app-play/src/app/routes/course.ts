@@ -43,6 +43,7 @@ import {
   type CourseView,
   type LibraryChart,
   type LibraryCourse,
+  type PlayOptions,
   type PlayResult,
 } from '@be-music/player-scene-model';
 import {
@@ -61,7 +62,12 @@ import {
   type CourseStagePlay,
   type EndlessRandomMix,
 } from '../../course-flow.ts';
-import { buildCourseResultData, courseBestRecordKey, joinCourseStageHistories } from '../../course-result.ts';
+import {
+  buildCourseResultData,
+  courseBestRecordKey,
+  joinCourseStageHistories,
+  resolveCourseTarget,
+} from '../../course-result.ts';
 import { pickActiveFamilyForScene } from '../../family-dispatch.ts';
 import type { ScoreboardPanel } from '../../scoreboard-ui.ts';
 import type { CourseRunService } from '../../services/courses.ts';
@@ -134,6 +140,8 @@ export interface CourseRouteDeps {
   readonly scoreboard: Pick<ScoreboardPanel, 'maybeSubmitCourse'>;
   /** The family the course result is drawn by. */
   readonly familyKits: Pick<FamilyKits, 'familyDispatchState'>;
+  /** The play options in force, whose target a beatoraja skin's course result is compared with. */
+  readonly playOptions: { readonly current: Pick<PlayOptions, 'scoreTarget' | 'scoreTargetRate'> };
   /** This app as the recorder of its replays (`recorder` in the course replay). */
   readonly replayRecorder: Omit<ReplayRecorderInfo, 'engine'>;
   /** Where the select screen is: its position on the stage or off it, else the one last kept. */
@@ -212,6 +220,7 @@ export class CourseRoute {
   private readonly replayAutoSave: CourseRouteDeps['replayAutoSave'];
   private readonly scoreboard: CourseRouteDeps['scoreboard'];
   private readonly familyKits: CourseRouteDeps['familyKits'];
+  private readonly playOptions: CourseRouteDeps['playOptions'];
   private readonly replayRecorder: CourseRouteDeps['replayRecorder'];
   private readonly selectNavigation: CourseRouteDeps['selectNavigation'];
   private readonly router: CourseRouteDeps['router'];
@@ -240,6 +249,7 @@ export class CourseRoute {
     this.replayAutoSave = deps.replayAutoSave;
     this.scoreboard = deps.scoreboard;
     this.familyKits = deps.familyKits;
+    this.playOptions = deps.playOptions;
     this.replayRecorder = deps.replayRecorder;
     this.selectNavigation = deps.selectNavigation;
     this.router = deps.router;
@@ -665,16 +675,24 @@ export class CourseRoute {
           : active.unkept === true
             ? undefined
             : this.records.peekCourseRecord(course, runResult.judgeRuleset);
-      const mounted = await this.showBeatorajaResult(navigation, runResult, {
-        run: 'course',
-        course: {
-          info: courseInfo,
-          ...(courseLog !== undefined ? { result: { log: courseLog, native: result } } : {}),
-        },
-        ...(active.lastStageChart !== undefined ? { playChart: active.lastStageChart } : {}),
-        ...(replaySlots !== undefined ? { replaySlots } : {}),
-        ...(previousBest !== undefined ? { previousBest } : {}),
+      const target = resolveCourseTarget(this.playOptions.current, {
+        totalNotes: runResult.score.total,
+        ...(previousBest?.exScore !== undefined ? { bestEXScore: previousBest.exScore } : {}),
       });
+      const mounted = await this.showBeatorajaResult(
+        navigation,
+        { ...runResult, target },
+        {
+          run: 'course',
+          course: {
+            info: courseInfo,
+            ...(courseLog !== undefined ? { result: { log: courseLog, native: result } } : {}),
+          },
+          ...(active.lastStageChart !== undefined ? { playChart: active.lastStageChart } : {}),
+          ...(replaySlots !== undefined ? { replaySlots } : {}),
+          ...(previousBest !== undefined ? { previousBest } : {}),
+        },
+      );
       if (mounted) {
         this.unlockReplayOptions();
         return;

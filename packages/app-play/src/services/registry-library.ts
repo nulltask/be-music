@@ -10,6 +10,7 @@ import {
   type BMSLibraryCatalogV0,
   type CatalogEntry,
 } from '@be-music/registry-schema';
+import { runWithConcurrency } from '@be-music/shared-utils/core';
 import { ensureSession, readSession, renewSession } from '../session-renewal.ts';
 import { currentLibraryOwner, UNVERIFIED_OWNER } from './library-owner.ts';
 import type { Fetch } from './bemuse-fetch.ts';
@@ -526,10 +527,14 @@ export interface LibraryCatalogEntries {
   readonly entries: LibraryCatalog['entries'];
 }
 
+/** How many catalogs are read at once. */
+const CATALOGS_AT_ONCE = 6;
+
 /**
- * Reads the catalogs the library lists, the subscriptions' then the external ones, each from where `read` left it. A
- * catalog that cannot be read keeps what it listed before, unless it is gone (404, 410). `contextNames` learns the name
- * of each Package and creator subscribed to, by `package:<id>` / `creator:<id>`, for a play link's `?from=`.
+ * Reads the catalogs the library lists, a few at once and each from where `read` left it, and gives the subscriptions'
+ * then the external ones. A catalog that cannot be read keeps what it listed before, unless it is gone (404, 410).
+ * `contextNames` learns the name of each Package and creator subscribed to, by `package:<id>` / `creator:<id>`, for a
+ * play link's `?from=`.
  */
 export async function readLibraryCatalogs(input: {
   readonly subscriptions: readonly LibrarySubscription[];
@@ -543,8 +548,11 @@ export async function readLibraryCatalogs(input: {
   readonly externalFetch: Fetch;
 }): Promise<LibraryCatalogEntries[]> {
   const { read, signal } = input;
-  const catalogs: LibraryCatalogEntries[] = [];
-  const visit = async (url: string, doFetch: Fetch, subscription?: LibrarySubscription) => {
+  const visit = async (
+    url: string,
+    doFetch: Fetch,
+    subscription?: LibrarySubscription,
+  ): Promise<LibraryCatalogEntries | undefined> => {
     let catalog = read.get(url);
     try {
       const next = await readCatalog(url, doFetch, signal, catalog);
@@ -568,12 +576,12 @@ export async function readLibraryCatalogs(input: {
         catalog = undefined;
       }
     }
-    if (catalog === undefined) return;
+    if (catalog === undefined) return undefined;
     const name = subscription?.name ?? catalog.target.name;
     if (subscription !== undefined && subscription.type !== 'track') {
       input.contextNames.set(`${subscription.type === 'package' ? 'package' : 'creator'}:${subscription.id}`, name);
     }
-    catalogs.push({
+    return {
       ...(subscription
         ? { subscription: { type: subscription.type, id: subscription.id }, subscribedAt: subscription.subscribedAt }
         : { externalURL: url }),
@@ -581,12 +589,19 @@ export async function readLibraryCatalogs(input: {
       issuer: catalog.issuer,
       source: { type: catalog.target.type, name },
       entries: catalog.entries,
-    });
+    };
   };
-  for (const subscription of input.subscriptions)
-    await visit(subscription.catalogURL, input.fetch ?? fetch, subscription);
-  for (const url of input.externalURLs) await visit(url, input.externalFetch);
-  return catalogs;
+  const visits = [
+    ...input.subscriptions.map(
+      (subscription) => () => visit(subscription.catalogURL, input.fetch ?? fetch, subscription),
+    ),
+    ...input.externalURLs.map((url) => () => visit(url, input.externalFetch)),
+  ];
+  const catalogs = visits.map((): LibraryCatalogEntries | undefined => undefined);
+  await runWithConcurrency(visits, CATALOGS_AT_ONCE, async (run, index) => {
+    catalogs[index] = await run();
+  });
+  return catalogs.filter((catalog) => catalog !== undefined);
 }
 
 /** Compare complete catalog snapshots without updating the rows under the cursor or publishing a partial page. */

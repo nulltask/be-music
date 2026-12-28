@@ -245,15 +245,31 @@ describe('BeatorajaPlayBridge — construction', () => {
     expect(bridge.hasOp(BEATORAJA_OP.AUTOPLAY_OFF)).toBe(false);
   });
 
-  it('starts the scene and preview timers on the first frame shown, or at the scene start before it', () => {
+  it('starts the scene timer on the first frame shown, or at the scene start before it', () => {
     const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
     const state = createPlayState();
     bridge.update({ nowMs: 300, state, events: [{ kind: 'scene-start', atMs: 250 }] });
     expect(bridge.getTimerStart(TIMER_SCENE_START)).toBe(250);
-    expect(bridge.getTimerStart(TIMER_PREVIEW)).toBe(250);
-    // Once started, a later scene start does not start them again.
+    // Once started, a later scene start does not start it again.
     bridge.update({ nowMs: 900, state, events: [{ kind: 'scene-start', atMs: 900 }] });
     expect(bridge.getTimerStart(TIMER_SCENE_START)).toBe(250);
+  });
+
+  it('never starts the preview timer, which gates the "Pattern Preview..." text of ModernChic', () => {
+    const bridge = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    const state = createPlayState();
+    const previewAfter = (nowMs: number, events: Parameters<typeof bridge.update>[0]['events']) => {
+      bridge.update({ nowMs, state, events });
+      return bridge.getTimerStart(TIMER_PREVIEW);
+    };
+    expect(previewAfter(0, [{ kind: 'scene-start', atMs: 0 }])).toBeUndefined();
+    expect(previewAfter(500, [{ kind: 'load-end', atMs: 500 }])).toBeUndefined();
+    expect(previewAfter(1500, [{ kind: 'play-start', atMs: 1500 }])).toBeUndefined();
+
+    const joined = new BeatorajaPlayBridge({ chartPlayVariant: '7', baseOps: new Set() });
+    joined.joinRunning(100, true);
+    expect(joined.getTimerStart(TIMER_PLAY)).toBe(100);
+    expect(joined.getTimerStart(TIMER_PREVIEW)).toBeUndefined();
   });
 
   it('lights OPTION_CONSTANT (400) while the frame carries Visual CONSTANT on', () => {
@@ -308,6 +324,35 @@ describe('BeatorajaPlayBridge — the play and its options', () => {
     expect(bridge.resolveTextContent(1011)).toBe('beatoraja');
     expect(bridge.resolveTextContent(61)).toBeTruthy();
     expect(bridge.resolveNumberValue(400)).toBe(3);
+  });
+});
+
+describe("BeatorajaPlayBridge — bmz-player's ids", () => {
+  const chart = parseBMS('#BPM 120\n#TEXT01 one\n#00199:01\n#00203:F0\n#00311:01');
+  const scroll = resolveBeatorajaPlayScroll(chart, { resolvedPlayChart: undefined });
+
+  it('answers them beside its own, without a value where BMZ has none', () => {
+    const { bridge, frame } = createHarness({ chart, scroll, bmz: { facts: { keyMode: 7 }, bpmLeadMs: 2000 } });
+    frame({ currentSeconds: 3 });
+    expect([1903, 19060, 19061, 160].map((id) => bridge.resolveNumberValue(id))).toEqual([7, 1000, 240, 120]);
+    expect([1908, 19064].map((op) => bridge.hasOp(op))).toEqual([true, true]);
+    frame({ currentSeconds: 5 });
+    expect([bridge.resolveNumberValue(19060), bridge.hasOp(19064)]).toEqual([undefined, false]);
+    expect(bridge.getTimerStart(19069)).toBe(-1000);
+  });
+
+  it("splits the judgments of the keys and the scratch, and tells the 1P plate's direction", () => {
+    const { bridge, judge, seek } = createHarness({ chart, scroll });
+    expect(bridge.resolveNumberValue(19170)).toBe(0);
+    judge({ judge: 'GREAT', combo: 1, channel: '16', deltaMs: 12 });
+    judge({ judge: 'PERFECT', combo: 2, channel: '11', deltaMs: -3 });
+    expect([19040, 19021].map((op) => bridge.hasOp(op))).toEqual([true, true]);
+    expect([19050, 19051].map((id) => bridge.resolveNumberValue(id))).toEqual([-12, 3]);
+    judge({ judge: 'GREAT', combo: 3, channel: '11', deltaMs: 9 });
+    expect(bridge.resolveNumberValue(19170)).toBe(2);
+    seek(0, 20, [], 0);
+    expect([19040, 19041].map((op) => bridge.hasOp(op))).toEqual([false, false]);
+    expect([19010, 19011].map((id) => bridge.getTimerStart(id))).toEqual([undefined, undefined]);
   });
 });
 
