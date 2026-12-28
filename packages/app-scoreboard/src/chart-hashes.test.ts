@@ -15,7 +15,8 @@ beforeAll(async () => {
          (?2, 1, '[]', 'd2')`,
     ).bind(fingerprint('1'), fingerprint('2')),
     env.DB.prepare(
-      'insert into chart_alias (kind, hash, chart_fingerprint) values (?, ?, ?), (?, ?, ?), (?, ?, ?)',
+      `insert into confirmed_chart_file (kind, hash, chart_fingerprint, confirmed_by, confirmed_at)
+       values (?, ?, ?, 'players', 0), (?, ?, ?, 'players', 0), (?, ?, ?, 'players', 0)`,
     ).bind(
       'md5',
       'a'.repeat(32),

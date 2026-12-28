@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, gt, isNotNull, isNull, lt, or } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
-import { chart, chartAlias, chartset } from '../db/schema.ts';
+import { chart, confirmedChartFile, chartset } from '../db/schema.ts';
 import { lookupBMSSearchPattern, type BMSSearchPattern } from './bms-search.ts';
 
 /** How long a chart's BMS Search answer stands before it is asked again. */
@@ -25,12 +25,12 @@ export const bmsSearchLookup =
 const confirmedSinceCheck = (db: Database) =>
   exists(
     db
-      .select({ hash: chartAlias.hash })
-      .from(chartAlias)
+      .select({ hash: confirmedChartFile.hash })
+      .from(confirmedChartFile)
       .where(
         and(
-          eq(chartAlias.chartFingerprint, chart.chartFingerprint),
-          gt(chartAlias.confirmedAt, chart.chartsetCheckedAt),
+          eq(confirmedChartFile.chartFingerprint, chart.chartFingerprint),
+          gt(confirmedChartFile.confirmedAt, chart.chartsetCheckedAt),
         ),
       ),
   );
@@ -47,9 +47,9 @@ export async function refreshChartset(
   now: number,
 ): Promise<void> {
   const aliases = await db
-    .select({ kind: chartAlias.kind, hash: chartAlias.hash })
-    .from(chartAlias)
-    .where(eq(chartAlias.chartFingerprint, chartFingerprint));
+    .select({ kind: confirmedChartFile.kind, hash: confirmedChartFile.hash })
+    .from(confirmedChartFile)
+    .where(eq(confirmedChartFile.chartFingerprint, chartFingerprint));
   let found: BMSSearchPattern | undefined;
   try {
     if (aliases.length === 0) {

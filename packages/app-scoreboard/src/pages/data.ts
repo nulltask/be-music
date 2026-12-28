@@ -6,7 +6,7 @@ import type { Database } from '../db/client.ts';
 import type { PlayedRulesetId, RulesetId } from '../rulesets.ts';
 import {
   chart,
-  chartAlias,
+  confirmedChartFile,
   chartFileClaim,
   chartset,
   courseScore,
@@ -313,10 +313,10 @@ export async function loadChartAliases(
   viewerId: string | undefined,
 ): Promise<ChartAlias[]> {
   const confirmed = db
-    .select({ kind: chartAlias.kind, hash: chartAlias.hash })
-    .from(chartAlias)
-    .where(eq(chartAlias.chartFingerprint, chartFingerprint));
-  if (viewerId === undefined) return confirmed.orderBy(chartAlias.kind, chartAlias.hash);
+    .select({ kind: confirmedChartFile.kind, hash: confirmedChartFile.hash })
+    .from(confirmedChartFile)
+    .where(eq(confirmedChartFile.chartFingerprint, chartFingerprint));
+  if (viewerId === undefined) return confirmed.orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
   return confirmed
     .union(
       db
@@ -324,7 +324,7 @@ export async function loadChartAliases(
         .from(chartFileClaim)
         .where(and(eq(chartFileClaim.userId, viewerId), eq(chartFileClaim.chartFingerprint, chartFingerprint))),
     )
-    .orderBy(chartAlias.kind, chartAlias.hash);
+    .orderBy(confirmedChartFile.kind, confirmedChartFile.hash);
 }
 
 /** One course run with its player (null when the profile is gone) and its figures under every ruleset, for its page. */

@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test';
 import { createApp } from '../app.ts';
 import { openDatabase } from '../db/client.ts';
-import { chart, chartAlias } from '../db/schema.ts';
+import { chart, confirmedChartFile } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import {
   makeChart,
@@ -58,7 +58,9 @@ async function submitClaim(cookie: string, lines: string[], sha256: string, titl
 /** As `submitClaim`, with the file confirmed to be the chart's. */
 async function submitChart(cookie: string, lines: string[], sha256: string, title: string): Promise<string> {
   const chartFingerprint = await submitClaim(cookie, lines, sha256, title);
-  await openDatabase(env.DB).insert(chartAlias).values({ kind: 'sha256', hash: sha256, chartFingerprint });
+  await openDatabase(env.DB)
+    .insert(confirmedChartFile)
+    .values({ kind: 'sha256', hash: sha256, chartFingerprint, confirmedBy: 'players', confirmedAt: new Date(0) });
   return chartFingerprint;
 }
 
@@ -173,10 +175,11 @@ describe('chartsets', () => {
     expect(calls).toEqual([]);
     expect(await chartsetOf()).toMatchObject({ chartsetId: null, chartsetCheckedAt: new Date(NOW) });
 
-    await db.insert(chartAlias).values({
+    await db.insert(confirmedChartFile).values({
       kind: 'sha256',
       hash: claimed,
       chartFingerprint: fingerprint,
+      confirmedBy: 'players',
       confirmedAt: new Date(NOW + 1),
     });
     await refreshChartsetIfUnchecked(db, lookup, fingerprint, NOW + 2);
@@ -187,7 +190,7 @@ describe('chartsets', () => {
     expect(calls).toEqual([claimed]);
 
     // A chart that has no confirmed file any more stays where it is filed.
-    await db.delete(chartAlias).where(eq(chartAlias.hash, claimed));
+    await db.delete(confirmedChartFile).where(eq(confirmedChartFile.hash, claimed));
     await refreshChartset(db, lookup, fingerprint, NOW + 4);
     expect(await chartsetOf()).toMatchObject({ chartsetId: 'work4', chartsetCheckedAt: new Date(NOW + 4) });
   });

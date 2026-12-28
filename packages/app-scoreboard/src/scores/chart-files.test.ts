@@ -58,7 +58,7 @@ async function claim(player: Player, chart: string, files: ChartHash[] = [SHA], 
 const known = () => loadChartAliases(db, genuine, undefined);
 const chartOf = async (file: ChartHash) =>
   await env.DB.prepare(
-    'select chart_fingerprint as chart, confirmed_by as by, confirmed_at as at from chart_alias where hash = ?',
+    'select chart_fingerprint as chart, confirmed_by as by, confirmed_at as at from confirmed_chart_file where hash = ?',
   )
     .bind(file.hash)
     .first<{ chart: string; by: string; at: number }>();
@@ -209,8 +209,8 @@ test('the migration keeps the files two players with accounts reported', async (
   await fixtures.addPlay(carol, other, { ex: 1, fileSha256: solo.hash });
   await env.DB.batch([
     env.DB.prepare('drop table chart_file_claim'),
-    env.DB.prepare('alter table chart_alias drop column confirmed_by'),
-    env.DB.prepare('alter table chart_alias drop column confirmed_at'),
+    env.DB.prepare('drop table confirmed_chart_file'),
+    // What the Worker before it kept: the first chart each file was reported as, by anyone.
     env.DB.prepare("insert into chart_alias values ('sha256', ?, ?), ('sha256', ?, ?)").bind(
       SHA.hash,
       other,

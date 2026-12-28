@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a30dd01e-a83a-48ab-9425-54a608c444b1",
+  "id": "7e35b1aa-63f9-43fe-9a29-a8f176567987",
   "prevId": "2fa97835-dbbe-41ff-9309-ebe01f3b5ccd",
   "tables": {
     "account": {
@@ -505,22 +505,6 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
-        },
-        "confirmed_by": {
-          "name": "confirmed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'players'"
-        },
-        "confirmed_at": {
-          "name": "confirmed_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "0"
         }
       },
       "indexes": {
@@ -700,6 +684,81 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "confirmed_chart_file": {
+      "name": "confirmed_chart_file",
+      "columns": {
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hash": {
+          "name": "hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "chart_fingerprint": {
+          "name": "chart_fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "confirmed_by": {
+          "name": "confirmed_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "confirmed_chart_file_chart_idx": {
+          "name": "confirmed_chart_file_chart_idx",
+          "columns": [
+            "chart_fingerprint"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "confirmed_chart_file_chart_fingerprint_chart_chart_fingerprint_fk": {
+          "name": "confirmed_chart_file_chart_fingerprint_chart_chart_fingerprint_fk",
+          "tableFrom": "confirmed_chart_file",
+          "tableTo": "chart",
+          "columnsFrom": [
+            "chart_fingerprint"
+          ],
+          "columnsTo": [
+            "chart_fingerprint"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "confirmed_chart_file_kind_hash_pk": {
+          "columns": [
+            "kind",
+            "hash"
+          ],
+          "name": "confirmed_chart_file_kind_hash_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

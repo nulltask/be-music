@@ -2,7 +2,7 @@ import { and, eq, inArray, notExists, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { chartHashKey, MAX_BINDING_HASHES, type ChartHash } from '@be-music/registry-schema';
 import type { Database } from '../db/client.ts';
-import { chart, chartAlias, chartFileClaim } from '../db/schema.ts';
+import { chart, confirmedChartFile, chartFileClaim } from '../db/schema.ts';
 import type { Env } from '../env.ts';
 import { registryChartFiles } from '../registry.ts';
 import { ENTRY_CHART } from '../tables/matching.ts';
@@ -31,7 +31,7 @@ const claimsOf = ({ userId, chartFingerprint }: ClaimScope): SQL =>
  */
 function confirmByPlayers(db: Database, scope: ClaimScope, now: number): BatchItem<'sqlite'> {
   return db
-    .insert(chartAlias)
+    .insert(confirmedChartFile)
     .select(
       sql`select kind, hash, chart_fingerprint, 'players', ${now} from (
         select c.kind, c.hash, c.chart_fingerprint, count(*) as players, row_number() over (
@@ -40,15 +40,15 @@ function confirmByPlayers(db: Database, scope: ClaimScope, now: number): BatchIt
         ) as place
         from chart_file_claim c
         join user u on u.id = c.user_id and u.is_anonymous = 0
-        left join chart_alias a on a.kind = c.kind and a.hash = c.hash and a.chart_fingerprint = c.chart_fingerprint
+        left join confirmed_chart_file a on a.kind = c.kind and a.hash = c.hash and a.chart_fingerprint = c.chart_fingerprint
         where (c.kind, c.hash) in (${claimsOf(scope)})
         group by c.kind, c.hash, c.chart_fingerprint
       ) where place = 1 and players >= ${CONFIRMING_PLAYERS}`,
     )
     .onConflictDoUpdate({
-      target: [chartAlias.kind, chartAlias.hash],
+      target: [confirmedChartFile.kind, confirmedChartFile.hash],
       set: { chartFingerprint: sql`excluded.chart_fingerprint`, confirmedAt: sql`excluded.confirmed_at` },
-      setWhere: sql`${chartAlias.confirmedBy} = 'players' and ${chartAlias.chartFingerprint} <> excluded.chart_fingerprint`,
+      setWhere: sql`${confirmedChartFile.confirmedBy} = 'players' and ${confirmedChartFile.chartFingerprint} <> excluded.chart_fingerprint`,
     });
 }
 
@@ -62,7 +62,7 @@ function listTableCharts(db: Database, files: SQL): BatchItem<'sqlite'> {
         eq(chart.status, 'provisional'),
         inArray(
           chart.chartFingerprint,
-          sql`(select a.chart_fingerprint from chart_alias a
+          sql`(select a.chart_fingerprint from confirmed_chart_file a
             join difficulty_table_entry e
               on (a.kind = 'sha256' and a.hash = e.sha256) or (a.kind = 'md5' and a.hash = e.md5)
             where (a.kind, a.hash) in (${files}) and a.chart_fingerprint = ${sql.raw(ENTRY_CHART)})`,
@@ -95,7 +95,7 @@ export function chartFileStatements(
         }),
     ),
     ...(files.length === 0 ? [] : [confirmByPlayers(db, { userId, chartFingerprint }, now)]),
-    listTableCharts(db, sql`select kind, hash from chart_alias where chart_fingerprint = ${chartFingerprint}`),
+    listTableCharts(db, sql`select kind, hash from confirmed_chart_file where chart_fingerprint = ${chartFingerprint}`),
   ];
 }
 
@@ -145,13 +145,13 @@ export async function confirmByRegistry(
         sql`(${chartFileClaim.registryCheckedAt} is null or ${chartFileClaim.registryCheckedAt} < ${now - RECHECK_FILE_MS})`,
         notExists(
           db
-            .select({ hash: chartAlias.hash })
-            .from(chartAlias)
+            .select({ hash: confirmedChartFile.hash })
+            .from(confirmedChartFile)
             .where(
               and(
-                eq(chartAlias.kind, chartFileClaim.kind),
-                eq(chartAlias.hash, chartFileClaim.hash),
-                eq(chartAlias.confirmedBy, 'registry'),
+                eq(confirmedChartFile.kind, chartFileClaim.kind),
+                eq(confirmedChartFile.hash, chartFileClaim.hash),
+                eq(confirmedChartFile.confirmedBy, 'registry'),
               ),
             ),
         ),
@@ -173,7 +173,7 @@ export async function confirmByRegistry(
   const [stored] = await db.batch([
     // A chart nobody has submitted a play of has no row to name.
     db
-      .insert(chartAlias)
+      .insert(confirmedChartFile)
       .select(
         sql`select json_extract(j.value, '$.kind'), json_extract(j.value, '$.hash'), c.chart_fingerprint, 'registry', ${now}
           from json_each(${JSON.stringify(confirmed)}) j
@@ -181,12 +181,12 @@ export async function confirmByRegistry(
           where true`,
       )
       .onConflictDoUpdate({
-        target: [chartAlias.kind, chartAlias.hash],
+        target: [confirmedChartFile.kind, confirmedChartFile.hash],
         set: {
           chartFingerprint: sql`excluded.chart_fingerprint`,
           confirmedBy: 'registry',
           // The chart's own files are the same as before when the players had it right.
-          confirmedAt: sql`iif(${chartAlias.chartFingerprint} = excluded.chart_fingerprint, ${chartAlias.confirmedAt}, excluded.confirmed_at)`,
+          confirmedAt: sql`iif(${confirmedChartFile.chartFingerprint} = excluded.chart_fingerprint, ${confirmedChartFile.confirmedAt}, excluded.confirmed_at)`,
         },
       }),
     db

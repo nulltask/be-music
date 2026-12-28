@@ -343,7 +343,7 @@ The `score` and `course_score` tables store the hash in `input_signature`. To re
     confirmed chart files, the SHA-256 first. On a player's own progress, an entry whose file is not confirmed joins the
     chart that player reported the file as. Any other entry counts as not played.
   - Storing a table lists the provisional charts it names; a chart's own submission checks the tables too.
-- **Chart files** (`chart_alias`, `chart_file_claim`): a replay reports the SHA-256 and MD5 of the file it was played
+- **Chart files** (`confirmed_chart_file`, `chart_file_claim`): a replay reports the SHA-256 and MD5 of the file it was played
   from, and the server, which never receives the file, cannot check them. Each report is stored as that player's claim,
   one chart for each file, the latest. A file is **confirmed** to be a chart in one of two ways:
   - Two players who are not guests claim it. When players disagree, the chart most of them claim has the file, and an

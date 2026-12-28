@@ -142,7 +142,7 @@ describe('difficulty tables in the database', () => {
   }
 
   const alias = (kind: 'md5' | 'sha256', hash: string, chart: TestChart) =>
-    env.DB.prepare('insert into chart_alias (kind, hash, chart_fingerprint) values (?, ?, ?)')
+    env.DB.prepare("insert into confirmed_chart_file values (?, ?, ?, 'players', 0)")
       .bind(kind, hash, chart.chartFingerprint)
       .run();
 
