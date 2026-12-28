@@ -6,7 +6,9 @@ export type EveryField<Source> = { [Field in keyof Required<Source>]: Source[Fie
 
 /** The object without the fields that are `undefined`, in the order it names them. */
 export function withoutUndefined<Source extends object>(fields: EveryField<Source>): Source {
-  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as Source;
+  const kept: Partial<Source> = {};
+  for (const field in fields) if (fields[field] !== undefined) kept[field] = fields[field];
+  return kept as Source;
 }
 
 /**
