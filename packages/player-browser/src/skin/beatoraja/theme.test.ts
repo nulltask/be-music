@@ -80,6 +80,19 @@ describe('loadBeatorajaThemeFromFiles', () => {
     const bundle = await loadBeatorajaThemeFromFiles(files);
     for (const name of names) expect(bundle.files.get(name), name).toBeInstanceOf(Uint8Array);
   });
+
+  it('reads the text files a Lua skin opens, and leaves its videos for when a skin names them', async () => {
+    const files = [
+      new FakeFile('skin/default/play7.json', enc(jsonSkin(0))),
+      new FakeFile('skin/default/parts.txt', enc('a')),
+      new FakeFile('skin/default/table.CSV', enc('a,b')),
+      new FakeFile('skin/default/bg.mp4', enc('movie')),
+    ];
+    const bundle = await loadBeatorajaThemeFromFiles(files);
+    expect(bundle.files.get('skin/default/parts.txt')).toBeInstanceOf(Uint8Array);
+    expect(bundle.files.get('skin/default/table.CSV')).toBeInstanceOf(Uint8Array);
+    expect(bundle.files.get('skin/default/bg.mp4')).toBe(files[3]);
+  });
 });
 
 describe('summarizeBeatorajaPlaySkins', () => {

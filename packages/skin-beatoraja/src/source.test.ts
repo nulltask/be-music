@@ -27,7 +27,7 @@ describe('bundleBeatorajaSources', () => {
     expect(bundle.assets.map((a) => a.id)).toEqual([0, 2]);
     expect(bundle.byId.get(0)?.path).toBe('skin/default/system.png');
     expect(bundle.byId.get(2)?.path).toBe('skin/default/playbg.png');
-    expect(new TextDecoder().decode(bundle.byId.get(0)!.bytes)).toBe('sys-bytes');
+    expect(bundle.byId.get(0)).toMatchObject({ movie: false, bytes: enc('sys-bytes') });
   });
 
   it('expands wildcard paths to the first sorted match', () => {
@@ -217,5 +217,21 @@ describe('movie sources', () => {
       [0, false],
       ...movies.map((_, index) => [index + 1, true]),
     ]);
+  });
+
+  it('bundles a video the theme has not read as its file, unlike an image', () => {
+    const file = { name: 'bg.mp4', arrayBuffer: async () => new ArrayBuffer(0) } as BeatorajaSkinFileEntry;
+    const files = new Map<string, BeatorajaSkinFileEntry>([
+      ['skin/default/play24.json', enc('{}')],
+      ['skin/default/bg.mp4', file],
+      ['skin/default/still.png', file],
+    ]);
+    const bundle = bundleBeatorajaSources({
+      files,
+      entryPath: 'skin/default/play24.json',
+      sources: ['bg.mp4', 'still.png'].map((path, id) => ({ id, path })),
+    });
+    expect(bundle.assets).toEqual([{ id: 0, path: 'skin/default/bg.mp4', movie: true, file }]);
+    expect(bundle.unresolved.map(({ id }) => id)).toEqual([1]);
   });
 });
