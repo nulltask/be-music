@@ -10,6 +10,7 @@ import {
   layoutNoteGraphBackdrop,
   layoutNoteGraphStacks,
   noteGraphColors,
+  recordNoteGraphCounts,
 } from './graph-layout.ts';
 import type { BeatorajaBPMGraph } from '../../../chart/beatoraja/bpm-graph.ts';
 
@@ -49,6 +50,12 @@ describe('noteGraphColors', () => {
     expect(noteGraphColors(0, true)).toBe(noteGraphColors(0, false));
     expect(noteGraphColors(1, true)[1]).toBe(0xff5eb0);
     expect(noteGraphColors(3, false)).toEqual([]);
+  });
+
+  it('returns the same array each time, so a graph compares it by identity', () => {
+    for (const type of [0, 1, 2, 9]) expect(noteGraphColors(type, false)).toBe(noteGraphColors(type, false));
+    expect(noteGraphColors(1, true)).toBe(noteGraphColors(1, true));
+    expect(noteGraphColors(9, false)).toEqual([]);
   });
 });
 
@@ -307,5 +314,41 @@ describe('a graph that opens', () => {
       { ...rect, x: 0, width: 5 },
       { ...rect, x: 5, width: 3 },
     ]);
+  });
+});
+
+describe('recordNoteGraphCounts', () => {
+  const seconds = { from: 1, to: 3 };
+
+  it('reports the first counts, then only a change in the seconds it covers', () => {
+    const painted: number[] = [];
+    const buckets = [
+      [9, 9],
+      [1, 0],
+      [0, 2],
+      [9, 9],
+    ];
+    expect(recordNoteGraphCounts(painted, buckets, seconds)).toBe(true);
+    expect(recordNoteGraphCounts(painted, buckets, seconds)).toBe(false);
+    // A bridge moves the counts of a judged note in place.
+    buckets[2]![0] = 1;
+    expect(recordNoteGraphCounts(painted, buckets, seconds)).toBe(true);
+    expect(recordNoteGraphCounts(painted, buckets, seconds)).toBe(false);
+    buckets[0]![0] = 1;
+    buckets[3]![0] = 1;
+    expect(recordNoteGraphCounts(painted, buckets, seconds)).toBe(false);
+  });
+
+  it('reports fewer seconds, and the same numbers split over the seconds in another way', () => {
+    const painted: number[] = [];
+    expect(recordNoteGraphCounts(painted, [[], [1, 2], [3]], seconds)).toBe(true);
+    expect(recordNoteGraphCounts(painted, [[], [1], [2, 3]], seconds)).toBe(true);
+    expect(recordNoteGraphCounts(painted, [[], [1]], { from: 1, to: 2 })).toBe(true);
+    expect(recordNoteGraphCounts(painted, [[], [1]], { from: 1, to: 2 })).toBe(false);
+  });
+
+  it('reports the empty chunk of a graph without seconds once it had some', () => {
+    expect(recordNoteGraphCounts([], [], { from: 0, to: 0 })).toBe(false);
+    expect(recordNoteGraphCounts([1, 5], [], { from: 0, to: 0 })).toBe(true);
   });
 });
