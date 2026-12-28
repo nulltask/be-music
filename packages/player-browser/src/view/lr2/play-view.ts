@@ -51,7 +51,7 @@ import { releaseTexturesOnHost } from '../../stage/pixi-utils.ts';
 import { LR2TextureRetainer } from './texture-retainer.ts';
 import { resolvePlayLaneSide } from '../../skin/be-music/play-lane.ts';
 import { LR2DrawSlice } from '../../skin/lr2/draw-slice.ts';
-import { loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
+import { listUsedLR2FontSlots, loadSkinBitmapFonts } from '../../skin/lr2/font-loader.ts';
 import type { LR2LoadedFont } from '../../skin/lr2/bitmap-text.ts';
 import {
   collectPlaySkinTexturePaths,
@@ -887,10 +887,9 @@ export class LR2PlayView extends PlayLayers implements PlayView, PlayFrameContex
   }
 
   private async loadFonts(): Promise<void> {
-    const { texts, lr2FontPaths, files } = this.skin;
-    const used = new Set(texts.map((text) => text.font));
+    const { lr2FontPaths, files } = this.skin;
     try {
-      const fonts = await loadSkinBitmapFonts(lr2FontPaths, files, used);
+      const fonts = await loadSkinBitmapFonts(lr2FontPaths, files, listUsedLR2FontSlots(this.skin));
       const sheets = [...fonts.values()].flatMap((font) => [...font.textures.values()]);
       if (this.isGone()) {
         releaseTexturesOnHost(this.host, sheets);

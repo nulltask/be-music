@@ -1184,7 +1184,8 @@ async function applyChromaKeyToBitmap(
   const canvas = document.createElement('canvas');
   canvas.width = imageBitmap.width;
   canvas.height = imageBitmap.height;
-  const context = canvas.getContext('2d');
+  // The pixels are read back at once; without the hint the image goes to the GPU for that and stalls it.
+  const context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) {
     return undefined;
   }
@@ -1195,21 +1196,35 @@ async function applyChromaKeyToBitmap(
   const transparent = hasAlphaChannel ? undefined : options.transparentColor;
   const keyOutBlack =
     options.keyOutBlack === true && options.bmsColorKey === undefined && options.swBGAColorKey === undefined;
-  for (let index = 0; index < data.length; index += 4) {
-    const r = data[index] ?? 0;
-    const g = data[index + 1] ?? 0;
-    const b = data[index + 2] ?? 0;
-    if (transparent && r === transparent.r && g === transparent.g && b === transparent.b) {
-      data[index + 3] = 0;
-      continue;
-    }
-    if (keyOutBlack && r === 0 && g === 0 && b === 0) {
-      data[index + 3] = 0;
-    }
-  }
-  context.putImageData(imageData, 0, 0);
-  return createImageBitmap(canvas);
+  keyOutColors(data, transparent, keyOutBlack);
+  return createImageBitmap(imageData);
 }
+
+/**
+ * Clears the alpha of the pixels of `transparent`, and of the black ones with `keyOutBlack`, in place (RGBA8). A skin
+ * loads dozens of sheets of megapixels as a song starts, so it compares two bytes at a time. Four would not fit the small
+ * integers of a JavaScript engine, which then leaves megabytes of numbers on the heap until the loop is optimized.
+ */
+function keyOutColors(
+  data: Uint8Array | Uint8ClampedArray,
+  transparent: Readonly<{ r: number; g: number; b: number }> | undefined,
+  keyOutBlack: boolean,
+): void {
+  if (transparent === undefined && !keyOutBlack) return;
+  // Browsers run on little-endian machines alone: a pixel is red and green, then blue and alpha.
+  const halves = new Uint16Array(data.buffer, data.byteOffset, data.length >> 1);
+  const { r, g, b } = transparent ?? BLACK;
+  const redGreen = r | (g << 8);
+  const black = keyOutBlack ? 0 : redGreen;
+  for (let index = 0; index < halves.length; index += 2) {
+    const half = halves[index]!;
+    if (half !== redGreen && half !== black) continue;
+    const blue = halves[index + 1]! & 0xff;
+    if ((half === redGreen && blue === b) || (keyOutBlack && half === 0 && blue === 0)) halves[index + 1] = blue;
+  }
+}
+
+const BLACK = { r: 0, g: 0, b: 0 } as const;
 
 async function decodeTGATexture(
   bytes: Uint8Array,
