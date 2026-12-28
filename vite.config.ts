@@ -273,8 +273,11 @@ const generatedTestSetups: Partial<Record<(typeof workspacePackages)[number], st
 };
 /** Packages with a browser client next to `src/`, whose node tests run with the package's. */
 const clientTestPackages = new Set<string>(['app-registry']);
-/** Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. */
-const workerdTestPackages = new Set<string>(['app-registry']);
+/**
+ * Packages whose API tests start a workerd process (Miniflare) for real D1 and R2 bindings. Every statement is a round
+ * trip to that process, so on a busy runner such a test outlasts Vitest's default timeout of 5 s.
+ */
+const workerdTestPackages = new Set<string>(['app-dashboard', 'app-registry']);
 /** Packages with tests that start Miniflare, which leaves its temp folder behind; see the setup file. */
 const miniflareTestPackages = new Set<string>(['app-dashboard', 'app-registry', 'service-web-theme']);
 const miniflareTestSetup = 'scripts/test/own-temp-folder.ts';
