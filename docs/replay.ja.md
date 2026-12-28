@@ -409,7 +409,7 @@ flowchart TD
 
 NONSTOP の `nonstop.stitch` が 5 以降の場合、FREE ZONE を 1 つの採点単位として再構築します。1〜4 では従来どおり内側のノートを個別に採点するため、同じ譜面でも満点が異なる場合があります。
 
-bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja は、BMS でも bmson でも、NONSTOP のリプレイをステージ別のランクで判定します。結合規則バージョン 4 以降の NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。通常のリプレイでは従来どおり `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
+bmson を含む NONSTOP の `chart.judgeRank.stageRanks` は、`table: "bmson"`（生の `judge_rank`）と `table: "bms-exrank"`（生の `#DEFEXRANK`）も受け付け、時刻0の初期エントリーを持ちます。LR2 と beatoraja は、BMS でも bmson でも、NONSTOP のリプレイをステージ別のランクで判定します。結合規則バージョン 4 以降の NONSTOP のリプレイは `table: "bms-exrank-change"`（ステージ自身の `#EXRANKxx` の変更、チャンネル `A0`、`#DEFEXRANK` と同じ単位）も持ち、単体の譜面と同じく LR2 だけが適用します。省略可能な `chart.totalUnit` は TOTAL の単位を `absolute` または `percent` で指定します。v0.21 の譜面のプレイには `absolute` が付き、ほかの通常のリプレイでは `sourceFormat` から単位を決めます。`chart.sourceFormat` は `bms`、`bmson`、`lrx` のどれかで、LRX 譜面のランクと TOTAL は BMS 譜面と同じく読みます。`uncounted: true` の付いたノーツは、レーンの先頭にある LRX のチェインノーツです。どの ruleset も判定し、plugout と同じく `plugout` だけがノーツ数から除きます。
 
 ### コースのリプレイを再生する
 
@@ -492,10 +492,10 @@ DX Mode/0         1102   77.61%   AA   ...
 - **ロングノートや地雷に続く BAD**（`lr2/0`）。BAD は、BAD 窓の中にあるレーンの次のオブジェクトへ押下を渡します。LN と地雷も含みます（[multi-BAD](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor)）。以前はロングノートで止まり、地雷は素通りしていました。このような押下を含むリプレイは、以前と違う結果になることがあります。
 - **9 KEY のノートにつくミスは 1 回まで**（`beatoraja/0`）。9 KEY では、beatoraja の `JudgeProperty.PMS` と同じく、プレイでも再判定でも 1 つのノートにつくミスは 1 回までです（[空 POOR](./player-judgment.ja.md#空打鍵candidate-なし-lr2-互換-空poor)）。以前は BAD がノートを取り、1 つのノートに空 POOR が何度でもつき、さらに見逃し POOR もついていたため、ゲージの減りと BP が多くなっていました。9 KEY のリプレイは、判定し直した結果が以前と変わり、取れたノートが増えることがあります。
 - **負の BPM による反転のあとの離鍵マージン**（`beatoraja/0`）。再判定でも、実際のプレイと同じく、ロングノートの離鍵マージンは反転のあとも進み、マージンの途中でプレイが終わればそこで確定します。以前はマージンが終わらず、ロングノートが未判定のまま残るか、次の押鍵で押し直したことになっていました。このような離鍵を含むリプレイは、判定し直した結果が以前と変わることがあります。
-- **NONSTOP のプレイから切り出したステージ**（すべての `/0`）。再判定では、ゲージの増減量を、プレイと同じく全体のノーツ数（`play.course.gaugeNotes`）から決めます。以前はステージ自身のノーツ数から決めていたため、たとえば LR2 の HARD では、プレイのときよりゲージが大きく減っていました。以前に記録したコースのリプレイもつないだプレイを持っているので、全体のノーツ数はそこから求めます。コースの結果は変わりません。
 - **5 鍵と 10 鍵の EX-HARD**（`beatoraja/0`、およびすべてのルールセットの `beatoraja:EX-HARD`）。プレイは、従った規則の beatoraja の版を `play.beatorajaRules: "0.9.0"` として記録します。0.9.0 では、5 鍵と 10 鍵の EX-HARD の減少量が譜面によらず 10 / 20 / 10 です。この項目のないリプレイは 0.8.9 の規則でプレイしたものです。0.8.9 では、TOTAL が 240 未満の譜面やノートがごく少ない譜面で減少量が増えていました。再判定でも同じ規則を使うため、結果は変わりません。
 - **LN の早い離し**（`beatoraja/0`）。0.9.0 の規則（`play.beatorajaRules`）では、`GOOD` 以上の離しは終点を過ぎたときに確定し、それまでにレーンを押し直すと取り消されます。終点で離しマージンが残っている `BAD` は `BAD` になります。0.8.9 の規則では、離した時点で確定し、その後の押下は次のノートを判定し、マージンの途中で終点を過ぎた LN は始点の判定になりました。この項目のないリプレイは 0.8.9 の規則で再判定するため、結果は変わりません。
 - **BATTLE AS**（`beatoraja/0`、およびすべてのルールセットでのアシストの区分）。0.9.0 の規則（`play.beatorajaRules`）では ASSIST として扱います。このフィールドがないリプレイは、0.8.9 の区分どおり LIGHT ASSIST のままです。
+- **NONSTOP のプレイから切り出したステージ**（すべての `/0`）。再判定では、ゲージの増減量を、プレイと同じく全体のノーツ数（`play.course.gaugeNotes`）から決めます。以前はステージ自身のノーツ数から決めていたため、たとえば LR2 の HARD では、プレイのときよりゲージが大きく減っていました。以前に記録したコースのリプレイもつないだプレイを持っているので、全体のノーツ数はそこから求めます。コースの結果は変わりません。
 - **`plugout/0`** 最初のリビジョン。plugout4 -ARCADE EDITION- の判定幅、チャージノーツ、ゲージ、コースゲージ、スコア、ランプ（[ADR 0044](./adr/0044-plugout-ruleset.ja.md)）。
 
 ## 譜面の実効表示オプション

@@ -2,6 +2,7 @@ import { createEmptyJSON, type BeMusicJSON } from '@be-music/chart-source';
 import { describe, expect, test } from 'vite-plus/test';
 import { manualPlay } from '../test-support/virtual-player.ts';
 import type { PlayerOptions } from '../core/engine.ts';
+import type { RulesetChartFacts } from '../ruleset/facts.ts';
 import {
   aggregateCourseResult,
   createCourseReplay,
@@ -430,6 +431,22 @@ describe('course replays', () => {
     expect(resolveCourseReplayFilename({ ...log, createdAt: undefined, course: { ...log.course, name: '' } })).toBe(
       'course-unknown-time.bmcourse.json',
     );
+  });
+
+  test('parseCourseReplay keeps every fact of a stage the run did not reach', () => {
+    // `beatorajaRules` names the release a play ran on, and this stage was not played.
+    const facts: Required<Omit<RulesetChartFacts, 'beatorajaRules'>> = {
+      sourceFormat: 'bmson',
+      laneMode: '7-key-sp',
+      total: 300,
+      totalUnit: 'absolute',
+      lnMode: 1,
+      judgeRank: { percent: 75, sourceExRank: 100 },
+      notes: { normal: 4, long: { 1: 0, 2: 0, 3: 0, 4: 0 } },
+    };
+    const text = serializeCourseReplay(createCourseReplay({ course: COURSE, stages: [{ played: false, facts }] }));
+    expect(parseCourseReplay(text).stages[0]).toMatchObject({ facts });
+    expect(() => parseCourseReplay(text.replace('"absolute"', '"bad"'))).toThrow('stages[0].facts.totalUnit');
   });
 
   test('parseCourseReplay names the stage and field of a structural problem', () => {

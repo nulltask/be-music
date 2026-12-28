@@ -615,6 +615,12 @@ function parseFacts(value: unknown, path: string): RulesetChartFacts {
     notes: parseRulesetNoteCounts(facts.notes, `${path}.notes`),
   };
   if (facts.total !== undefined) parsed.total = expectFiniteNumber(facts.total, `${path}.total`);
+  if (facts.totalUnit !== undefined) {
+    if (facts.totalUnit !== 'absolute' && facts.totalUnit !== 'percent') {
+      throw new ReplayParseError(`${path}.totalUnit: expected absolute or percent`);
+    }
+    parsed.totalUnit = facts.totalUnit;
+  }
   return parsed;
 }
 

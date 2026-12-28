@@ -205,7 +205,10 @@ export interface BmsonInfoExtensions extends BmsonExtraFields {
   resolution?: number;
   modeHint?: string;
   judgeRank?: number;
-  /** A stitched mixed-format course can retain the last BMS stage's absolute TOTAL. */
+  /**
+   * The unit of `total`: `percent` when absent. A v0.21 chart has an absolute TOTAL, and a stitched mixed-format course
+   * can retain the last BMS stage's.
+   */
   totalUnit?: 'absolute' | 'percent';
   total?: number;
   /**
