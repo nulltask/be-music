@@ -94,6 +94,8 @@ export interface DecideSessionOptions {
   readonly volumes?: SceneVolumeSettings;
   /** Whether the play about to start may better the record's score. */
   readonly savesScore?: boolean;
+  /** The judge ruleset the play will run under. */
+  readonly judgeRuleset?: string;
   /** The random source the chart's `#RANDOM` / `#SWITCH` branches are drawn with, in `[0, 1)`. Defaults to `Math.random`. */
   readonly random?: () => number;
   /**
@@ -232,6 +234,7 @@ export class DecideSession implements SceneSession<DecideFrame, DecideIntent> {
       ...(progress !== undefined ? { progress } : {}),
       ...(this.options.volumes !== undefined ? { volumes: this.options.volumes.read() } : {}),
       ...(this.options.savesScore !== undefined ? { savesScore: this.options.savesScore } : {}),
+      ...(this.options.judgeRuleset !== undefined ? { judgeRuleset: this.options.judgeRuleset } : {}),
       inputOpenAtMs: this.inputOpenAtMs,
       ...(this.leaving !== undefined ? { leaving: this.leaving } : {}),
     };

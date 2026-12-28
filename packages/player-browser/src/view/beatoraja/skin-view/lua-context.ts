@@ -4,6 +4,7 @@ import {
   BEATORAJA_NUM,
   evaluateBeatorajaLuaNumber,
   evaluateBeatorajaLuaString,
+  isBMZIndexId,
   type BeatorajaFloatPropertyRef,
   type BeatorajaIntegerPropertyRef,
   type BeatorajaLuaRuntimeContext,
@@ -99,10 +100,11 @@ export class BeatorajaSkinLuaContext {
         return start === undefined ? BEATORAJA_LUA_TIMER_OFF_VALUE : start * 1000;
       },
       time: () => frame().nowMs * 1000,
-      // Lua sees beatoraja's `Integer.MIN_VALUE` where an image set is hidden.
+      // Lua sees beatoraja's `Integer.MIN_VALUE` where an image set is hidden, and 0 for one of bmz-player's.
       eventIndex: (id) => {
         const index = this.resolveRefValue(id);
-        return index < 0 ? BEATORAJA_LUA_NUMBER_UNSET : index;
+        if (index >= 0) return index;
+        return isBMZIndexId(id) ? 0 : BEATORAJA_LUA_NUMBER_UNSET;
       },
       eventExec: (id, args) => {
         this.execEvent(id, args);
@@ -198,6 +200,14 @@ export class BeatorajaSkinLuaContext {
   ): number | undefined {
     if (typeof property === 'number') return this.resolveFloat(property);
     return evaluateBeatorajaLuaNumber(property, luaContext) ?? 0;
+  }
+
+  /** Calls the Lua function behind `property`, if it is one, for what it does rather than for its value. */
+  runFunction(
+    property: BeatorajaIntegerPropertyRef | BeatorajaStringPropertyRef | BeatorajaFloatPropertyRef | undefined,
+    luaContext: BeatorajaLuaRuntimeContext,
+  ): void {
+    if (property !== undefined && typeof property !== 'number') property.evaluate(luaContext);
   }
 
   /** The skin's own canvas, for a host that gives no window size. */

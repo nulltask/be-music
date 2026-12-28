@@ -152,8 +152,8 @@ export interface BeatorajaSkinLoadContextOptions {
   /** The options the skin is loaded with; their ops are lit. */
   readonly skinConfig: BeatorajaSkinConfig;
   /**
-   * What the screen the skin is loaded for can already tell (`createBeatorajaResultLoadState` for a result); without it
-   * every number, text and op but the ones above reads its default.
+   * What the screen the skin is loaded for can already tell (`createBeatorajaDecideLoadState`,
+   * `createBeatorajaResultLoadState`); without it every number, text and op but the ones above reads its default.
    */
   readonly state?: BeatorajaLuaRuntimeContext;
   /** Plays the Lua `main_state.audio_play` / `audio_loop` / `audio_stop` sounds; without one they do nothing. */

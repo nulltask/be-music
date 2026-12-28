@@ -89,8 +89,8 @@ export function pushBeatorajaMainState(
     defineBoolean(key, (state) => run(state) !== false);
 
   // Properties, by id or by name.
-  defineBoolean('option', (state) => readOption(context(), propertyArgument(state)));
-  defineNumber('number', (state) => readNumber(context(), numberId(propertyArgument(state), 'number')));
+  defineBoolean('option', (state) => readBeatorajaLuaOption(context(), propertyArgument(state)));
+  defineNumber('number', (state) => readBeatorajaLuaNumber(context(), propertyArgument(state)));
   defineNumber('float_number', (state) => {
     const id = numberId(propertyArgument(state), 'float');
     return id === undefined ? 0 : context().floatNumber?.(id);
@@ -243,7 +243,10 @@ function numberId(property: number | string | undefined, kind: 'number' | 'float
 }
 
 /** `BooleanPropertyFactory.getBooleanProperty`: a negative id, or a name behind `!`, is the op's negation. */
-function readOption(context: Context, property: number | string | undefined): boolean {
+export function readBeatorajaLuaOption(
+  context: BeatorajaLuaRuntimeContext,
+  property: number | string | undefined,
+): boolean {
   if (context.option === undefined || property === undefined) return false;
   if (typeof property === 'number') {
     return property < 0 ? !context.option(-property) : context.option(property);
@@ -257,7 +260,11 @@ function readOption(context: Context, property: number | string | undefined): bo
 }
 
 /** A number without a value now is `Integer.MIN_VALUE`, which skins test for; an id beatoraja lacks is 0. */
-function readNumber(context: Context, id: number | undefined): number {
+export function readBeatorajaLuaNumber(
+  context: BeatorajaLuaRuntimeContext,
+  property: number | string | undefined,
+): number {
+  const id = numberId(property, 'number');
   if (id === undefined || context.number === undefined) return 0;
   return context.number(id) ?? (isBeatorajaNumberId(id) ? BEATORAJA_LUA_NUMBER_UNSET : 0);
 }
