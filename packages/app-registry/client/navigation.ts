@@ -84,8 +84,27 @@ export function mountNavigation(hooks: NavigationHooks): void {
     if (!isPageSwap(event)) return;
     hooks.leaving();
     // The body swap leaves `<html>` alone; the page's language (a language link changes it) comes from the answer.
-    const lang = languageOf((event as CustomEvent<{ ctx: { text?: string } }>).detail.ctx.text ?? '');
+    const { ctx, tasks } = (
+      event as CustomEvent<{
+        ctx: { text?: string };
+        tasks: { type: string; fragment: DocumentFragment; swapSpec: { transition?: boolean } }[];
+      }>
+    ).detail;
+    const lang = languageOf(ctx.text ?? '');
     if (lang !== undefined) document.documentElement.lang = lang;
+
+    // Both link navigation and history restores swap the body without a document navigation.
+    // Let htmx animate the named underlines only when the active link changes.
+    const page = tasks.find((task) => task.type === 'main');
+    if (page && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      page.swapSpec.transition = ['scope', 'section'].some((row) => {
+        const selector = `[data-nav-underline="${row}"]`;
+        return (
+          document.querySelector(selector)?.closest('a')?.getAttribute('href') !==
+          page.fragment.querySelector(selector)?.closest('a')?.getAttribute('href')
+        );
+      });
+    }
   });
   document.addEventListener('htmx:after:swap', (event) => {
     if (isPageSwap(event)) hooks.arrived();
